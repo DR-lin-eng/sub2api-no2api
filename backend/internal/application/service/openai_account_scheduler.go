@@ -723,17 +723,31 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 	}
 
 	cfg := s.service.schedulingConfig()
+	// Keep a healthy sticky conversation on its account while the bounded wait
+	// queue still has room. Escaping on the first full-slot observation made
+	// short bursts migrate to a cache-cold account even though the original
+	// account could have admitted the request shortly afterwards. Only spill
+	// over once the queue is saturated (or when no queue is configured).
 	// WaitPlan.MaxConcurrency 使用 Concurrency（非 EffectiveLoadFactor），因为 WaitPlan 控制的是 Redis 实际并发槽位等待。
 	if s.service.concurrencyService != nil {
 		if escapeCfg.enabled && !contentSessionOverflow && acquireErr == nil && result != nil && !result.Acquired {
-			errorRate, ttft, _ := s.stats.snapshot(accountID)
-			slog.Info("sticky_escape_triggered",
-				"account_id", accountID,
-				"reason", "concurrency_full",
-				"error_rate", errorRate,
-				"ttft", ttft,
-			)
-			return nil, accountID, nil
+			waitingCount, waitErr := s.service.concurrencyService.GetAccountWaitingCount(ctx, accountID)
+			queueSaturated := cfg.StickySessionMaxWaiting <= 0 || (waitErr == nil && waitingCount >= cfg.StickySessionMaxWaiting)
+			if queueSaturated {
+				errorRate, ttft := 0.0, 0.0
+				if s.stats != nil {
+					errorRate, ttft, _ = s.stats.snapshot(accountID)
+				}
+				slog.Info("sticky_escape_triggered",
+					"account_id", accountID,
+					"reason", "concurrency_full_queue_saturated",
+					"waiting_count", waitingCount,
+					"max_waiting", cfg.StickySessionMaxWaiting,
+					"error_rate", errorRate,
+					"ttft", ttft,
+				)
+				return nil, accountID, nil
+			}
 		}
 		return &AccountSelectionResult{
 			Account: account,
@@ -809,6 +823,18 @@ func openAIAccountSchedulingPriority(account *Account) int {
 	return account.Priority
 }
 
+func openAIAccountCandidatePoolOAuthOnly(candidates []*Account) bool {
+	if len(candidates) == 0 {
+		return false
+	}
+	for _, candidate := range candidates {
+		if candidate == nil || !candidate.IsOpenAIOAuth() {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *defaultOpenAIAccountScheduler) shouldEscapeStickyAccount(accountID int64, cfg openAIStickyEscapeConfig) (reason string, errorRate float64, ttft float64, shouldEscape bool) {
 	if !cfg.enabled || s == nil || s.stats == nil || accountID <= 0 {
 		return "", 0, 0, false
@@ -828,6 +854,7 @@ type openAIAccountCandidateScore struct {
 	loadInfo           *AccountLoadInfo
 	loadKnown          bool
 	channelKey         string
+	selectionTieBreak  uint64
 	score              float64
 	upstreamCostFactor float64
 	priority           int
@@ -899,6 +926,9 @@ func isOpenAIAccountCandidateBetter(left openAIAccountCandidateScore, right open
 	}
 	if leftShare != rightShare {
 		return leftShare > rightShare
+	}
+	if left.selectionTieBreak != right.selectionTieBreak {
+		return left.selectionTieBreak < right.selectionTieBreak
 	}
 	return left.account.ID < right.account.ID
 }
@@ -1049,8 +1079,10 @@ func deriveOpenAISelectionSeed(req OpenAIAccountScheduleRequest) uint64 {
 	}
 
 	seed := hasher.Sum64()
-	// 对“无会话锚点”的纯负载均衡请求引入时间熵，避免固定命中同一账号。
-	if (strings.TrimSpace(req.SessionHash) == "" || req.ContentSessionConcurrent) && strings.TrimSpace(req.PreviousResponseID) == "" {
+	// 对“无会话锚点”的纯负载均衡请求，以及已从粘性账号溢出的请求
+	// 引入时间熵，避免固定命中同一账号。保留粘性绑定时仍不改写绑定，
+	// 这里只让备用候选在相同负载下拥有不同的平局顺序。
+	if req.PreserveStickyBinding || ((strings.TrimSpace(req.SessionHash) == "" || req.ContentSessionConcurrent) && strings.TrimSpace(req.PreviousResponseID) == "") {
 		seed ^= uint64(time.Now().UnixNano())
 	}
 	if seed == 0 {
@@ -1098,6 +1130,17 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(
 			streamTier:     streamTier,
 			streamDegraded: streamDegraded,
 		})
+	}
+	// A bounded Top-K is important for large pools, but an ID-based final
+	// tiebreak would permanently favor the first few OAuth accounts whenever
+	// Redis reports the same load for all of them. Use request-scoped entropy
+	// only for exact scheduling ties; real load, queue, priority and health
+	// signals continue to dominate the ordering.
+	if openAIAccountCandidatePoolOAuthOnly(filtered) {
+		tieBreakRNG := newOpenAISelectionRNG(deriveOpenAISelectionSeed(req))
+		for i := range allCandidates {
+			allCandidates[i].selectionTieBreak = tieBreakRNG.nextUint64()
+		}
 	}
 
 	candidates := allCandidates
