@@ -12,17 +12,18 @@ import (
 const PermissionGroupsSettingKey = "permission_groups"
 
 const (
-	PermissionSupportRead      = "support.read"
-	PermissionSupportWrite     = "support.write"
-	PermissionSupportTransfer  = "support.balance_transfer"
-	PermissionUsersReadBasic   = "users.read_basic"
-	PermissionUsersManage      = "users.manage"
-	PermissionUsersCredentials = "users.credentials"
-	PermissionUsersBilling     = "users.billing"
-	PermissionDashboardRead    = "dashboard.read"
-	PermissionSettingsManage   = "settings.manage"
-	PermissionGroupsManage     = "groups.manage"
-	PermissionAccountsManage   = "accounts.manage"
+	PermissionSupportRead         = "support.read"
+	PermissionSupportWrite        = "support.write"
+	PermissionSupportTransfer     = "support.balance_transfer"
+	PermissionUsersReadBasic      = "users.read_basic"
+	PermissionUsersManage         = "users.manage"
+	PermissionUsersCredentials    = "users.credentials"
+	PermissionUsersBilling        = "users.billing"
+	PermissionDashboardRead       = "dashboard.read"
+	PermissionAnnouncementsManage = "announcements.manage"
+	PermissionSettingsManage      = "settings.manage"
+	PermissionGroupsManage        = "groups.manage"
+	PermissionAccountsManage      = "accounts.manage"
 )
 
 type PermissionDefinition struct {
@@ -50,6 +51,7 @@ func PermissionDefinitions() []PermissionDefinition {
 		{Key: PermissionUsersCredentials, Name: "用户：身份和密钥", Description: "查看和管理用户 API Key、登录身份绑定"},
 		{Key: PermissionUsersBilling, Name: "用户：余额和配额", Description: "查看和修改用户余额、配额和 RPM 状态"},
 		{Key: PermissionDashboardRead, Name: "仪表盘：查看", Description: "查看管理仪表盘和基础运营概览"},
+		{Key: PermissionAnnouncementsManage, Name: "公告：管理", Description: "查看、发布、编辑、删除公告并查看阅读状态"},
 		{Key: PermissionSettingsManage, Name: "系统设置：管理", Description: "修改系统设置；权限组和管理员密钥仅限完整管理员"},
 		{Key: PermissionGroupsManage, Name: "分组：管理", Description: "管理模型分组和分组路由"},
 		{Key: PermissionAccountsManage, Name: "账号：管理", Description: "管理上游账号、代理和出口配置"},
