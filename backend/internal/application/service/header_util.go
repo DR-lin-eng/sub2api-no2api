@@ -34,8 +34,11 @@ var headerWireCasing = map[string]string{
 	"content-type":                              "content-type",
 	"accept-language":                           "accept-language",
 	"sec-fetch-mode":                            "sec-fetch-mode",
-	"accept-encoding":                           "accept-encoding",
-	"authorization":                             "authorization",
+	// Keep the canonical spelling so net/http emits one negotiated header. A
+	// lower-case raw key can coexist with Transport's automatic gzip value and
+	// produce duplicate Accept-Encoding fields on the wire.
+	"accept-encoding": "Accept-Encoding",
+	"authorization":   "authorization",
 
 	// Claude Code 2.1.87+ 新增 header
 	"x-claude-code-session-id": "X-Claude-Code-Session-Id",

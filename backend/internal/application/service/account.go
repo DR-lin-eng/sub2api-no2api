@@ -19,6 +19,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/shared/codexsimulation"
 	"github.com/Wei-Shaw/sub2api/internal/shared/openai_compat"
 	"github.com/Wei-Shaw/sub2api/internal/shared/xai"
+	"github.com/google/uuid"
 )
 
 type Account struct {
@@ -147,6 +148,12 @@ const CodexPrewarmContinuationExtraKey = "codex_prewarm_continuation_enabled"
 // credential: a shadow account may carry the parent's principal namespace here
 // without receiving the parent's access/refresh token.
 const CodexVirtualClientKeyExtraKey = "codex_virtual_client_key"
+
+// CodexContextWindowIDExtraKey stores the account-scoped context window UUID
+// used by full Codex simulation. It is generated once with crypto-random
+// entropy and then persisted in Account.Extra so every request for this
+// account presents the same context window identity.
+const CodexContextWindowIDExtraKey = "codex_context_window_id"
 
 // CodexThinkingTagNormalizationExtraKey enables conversion of a complete
 // leading <thinking>...</thinking> block returned as ordinary Chat
@@ -405,8 +412,17 @@ func (a *Account) IsGrokOAuth() bool {
 	return a.IsGrok() && a.Type == AccountTypeOAuth
 }
 
+func (a *Account) IsKimi() bool     { return a != nil && a.Platform == PlatformKimi }
+func (a *Account) IsZhipu() bool    { return a != nil && a.Platform == PlatformZhipu }
+func (a *Account) IsDeepseek() bool { return a != nil && a.Platform == PlatformDeepseek }
+func (a *Account) IsMiniMax() bool  { return a != nil && a.Platform == PlatformMiniMax }
+
+func (a *Account) IsCNProvider() bool {
+	return a != nil && IsCNProvider(a.Platform)
+}
+
 func (a *Account) IsOpenAICompatible() bool {
-	return a != nil && (a.Platform == PlatformOpenAI || a.Platform == PlatformGrok)
+	return a != nil && (a.Platform == PlatformOpenAI || a.Platform == PlatformGrok || a.IsCNProvider() || a.IsOpenCodeGo())
 }
 
 func (a *Account) GeminiOAuthType() string {
@@ -821,6 +837,16 @@ func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]stri
 				"gemini-3.6-flash-low",
 				"gemini-3.6-flash-medium",
 				"gemini-3.6-flash-tiered",
+				"gemini-3.7-flash",
+				"gemini-3.7-flash-high",
+				"gemini-3.7-flash-low",
+				"gemini-3.7-flash-medium",
+				"gemini-3.7-flash-tiered",
+				"gemini-3.8-flash",
+				"gemini-3.8-flash-high",
+				"gemini-3.8-flash-low",
+				"gemini-3.8-flash-medium",
+				"gemini-3.8-flash-tiered",
 			})
 			applyAntigravityGemini31ProAliases(result)
 		}
@@ -1031,6 +1057,9 @@ func (a *Account) IsModelSupportedForRequest(requestedModel, routedModel string)
 	if len(mapping) == 0 {
 		if a.IsOpenAIOAuth() {
 			return isOpenAIOAuthServableModel(firstNonEmptyModel(routedModel, requestedModel))
+		}
+		if a.Platform == PlatformDeepseek {
+			return isDeepseekServableModel(firstNonEmptyModel(routedModel, requestedModel))
 		}
 		return true // 无映射 = 允许所有
 	}
@@ -1637,16 +1666,226 @@ func (a *Account) IsOpenAIApiKey() bool {
 }
 
 func (a *Account) GetOpenAIBaseURL() string {
-	if !a.IsOpenAI() {
+	if a == nil || (!a.IsOpenAI() && !a.IsCNProvider() && !a.IsOpenCodeGo()) {
 		return ""
 	}
+	if a.IsMultiProtocolAPIKey() && a.IsAdaptiveAPIProtocol() {
+		if baseURLs, ok := a.Credentials["api_base_urls"].(map[string]any); ok {
+			if baseURL, ok := baseURLs[APIProtocolChatCompletions].(string); ok && strings.TrimSpace(baseURL) != "" {
+				return strings.TrimSpace(baseURL)
+			}
+		}
+	}
 	if a.Type == AccountTypeAPIKey {
-		baseURL := a.GetCredential("base_url")
+		baseURL := strings.TrimSpace(a.GetCredential("base_url"))
 		if baseURL != "" {
 			return baseURL
 		}
 	}
-	return "https://api.openai.com"
+	switch a.Platform {
+	case PlatformKimi:
+		if a.GetAccountMode() == AccountModeCoding {
+			return DefaultKimiCodingBaseURL
+		}
+		return DefaultKimiPayGBaseURL
+	case PlatformZhipu:
+		if a.GetAccountMode() == AccountModeCoding {
+			return DefaultZhipuCodingBaseURL
+		}
+		return DefaultZhipuPayGBaseURL
+	case PlatformDeepseek:
+		return DefaultDeepseekBaseURL
+	case PlatformMiniMax:
+		return DefaultMiniMaxBaseURL
+	case PlatformOpenCodeGo:
+		return a.openCodeDefaultChatBaseURL()
+	default:
+		return "https://api.openai.com"
+	}
+}
+
+func (a *Account) GetAccountMode() string {
+	if a == nil || !a.IsCNProvider() {
+		return ""
+	}
+	switch mode := strings.TrimSpace(a.GetCredential("account_mode")); mode {
+	case AccountModePayG, AccountModeCoding:
+		return mode
+	default:
+		return AccountModePayG
+	}
+}
+
+func (a *Account) IsCodingPlan() bool {
+	return a.GetAccountMode() == AccountModeCoding
+}
+
+// GetAPIProtocol returns the pinned or adaptive upstream protocol for a
+// multi-protocol API-key provider. OpenCode defaults to adaptive routing.
+func (a *Account) GetAPIProtocol() string {
+	if a == nil || !a.IsMultiProtocolAPIKey() {
+		return APIProtocolChatCompletions
+	}
+	switch strings.TrimSpace(a.GetCredential("api_protocol")) {
+	case APIProtocolAdaptive:
+		return APIProtocolAdaptive
+	case APIProtocolAnthropic:
+		return APIProtocolAnthropic
+	case APIProtocolResponses:
+		if a.SupportsNativeCNResponses() {
+			return APIProtocolResponses
+		}
+	case APIProtocolChatCompletions:
+		return APIProtocolChatCompletions
+	}
+	if a.IsOpenCodeGo() {
+		return APIProtocolAdaptive
+	}
+	return APIProtocolChatCompletions
+}
+
+func (a *Account) SupportsNativeCNResponses() bool {
+	if a == nil || a.Type != AccountTypeAPIKey {
+		return false
+	}
+	switch a.Platform {
+	case PlatformDeepseek, PlatformKimi, PlatformMiniMax, PlatformOpenCodeGo:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *Account) UsesNativeCNResponses() bool {
+	if a == nil || !a.SupportsNativeCNResponses() {
+		return false
+	}
+	switch a.GetAPIProtocol() {
+	case APIProtocolResponses, APIProtocolAdaptive:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *Account) IsAnthropicProtocol() bool {
+	return a.GetAPIProtocol() == APIProtocolAnthropic
+}
+
+func (a *Account) IsAdaptiveAPIProtocol() bool {
+	return a.GetAPIProtocol() == APIProtocolAdaptive
+}
+
+func (a *Account) GetCNProtocolBaseURL(protocol string) string {
+	if a == nil || !a.IsMultiProtocolAPIKey() {
+		return ""
+	}
+	if a.IsAdaptiveAPIProtocol() {
+		if baseURLs, ok := a.Credentials["api_base_urls"].(map[string]any); ok {
+			if value, ok := baseURLs[protocol].(string); ok && strings.TrimSpace(value) != "" {
+				return strings.TrimSpace(value)
+			}
+		}
+		if protocol == APIProtocolChatCompletions {
+			if base := strings.TrimSpace(a.GetCredential("base_url")); base != "" {
+				return base
+			}
+		}
+	}
+	return a.defaultCNProtocolBaseURL(protocol)
+}
+
+func (a *Account) defaultCNProtocolBaseURL(protocol string) string {
+	switch protocol {
+	case APIProtocolAnthropic:
+		switch a.Platform {
+		case PlatformKimi:
+			if a.GetAccountMode() == AccountModeCoding {
+				return DefaultKimiCodingAnthropicBaseURL
+			}
+			return DefaultKimiPayGAnthropicBaseURL
+		case PlatformZhipu:
+			return DefaultZhipuAnthropicBaseURL
+		case PlatformDeepseek:
+			return DefaultDeepseekAnthropicBaseURL
+		case PlatformMiniMax:
+			return DefaultMiniMaxAnthropicBaseURL
+		case PlatformOpenCodeGo:
+			return a.openCodeDefaultAnthropicBaseURL()
+		}
+	case APIProtocolChatCompletions, APIProtocolResponses:
+		switch a.Platform {
+		case PlatformKimi:
+			if a.GetAccountMode() == AccountModeCoding {
+				return DefaultKimiCodingBaseURL
+			}
+			return DefaultKimiPayGBaseURL
+		case PlatformZhipu:
+			if a.GetAccountMode() == AccountModeCoding {
+				return DefaultZhipuCodingBaseURL
+			}
+			return DefaultZhipuPayGBaseURL
+		case PlatformDeepseek:
+			return DefaultDeepseekBaseURL
+		case PlatformMiniMax:
+			return DefaultMiniMaxBaseURL
+		case PlatformOpenCodeGo:
+			return a.openCodeDefaultChatBaseURL()
+		}
+	}
+	return ""
+}
+
+func (a *Account) GetAnthropicProtocolBaseURL() string {
+	if a == nil || (!a.IsAnthropicProtocol() && !a.IsAdaptiveAPIProtocol()) {
+		return ""
+	}
+	if a.IsAdaptiveAPIProtocol() {
+		return a.GetCNProtocolBaseURL(APIProtocolAnthropic)
+	}
+	if a.Type == AccountTypeAPIKey {
+		if base := strings.TrimSpace(a.GetCredential("base_url")); base != "" {
+			return base
+		}
+	}
+	return a.defaultCNProtocolBaseURL(APIProtocolAnthropic)
+}
+
+func (a *Account) GetOpenAIFormatBaseURL() string {
+	if a == nil || !a.IsAnthropicProtocol() {
+		return a.GetOpenAIBaseURL()
+	}
+	return a.defaultCNProtocolBaseURL(APIProtocolChatCompletions)
+}
+
+func (a *Account) GetCNAPIKey() string {
+	if a == nil || !a.IsMultiProtocolAPIKey() {
+		return ""
+	}
+	return a.GetCredential("api_key")
+}
+
+func (a *Account) GetCodingPlanProvider() string {
+	if a == nil {
+		return ""
+	}
+	if a.IsOpenCodeGoPlan() {
+		return PlatformOpenCodeGo
+	}
+	if a.GetAccountMode() != AccountModeCoding {
+		return ""
+	}
+	baseURL := strings.ToLower(a.GetOpenAIBaseURL())
+	switch {
+	case strings.Contains(baseURL, "api.kimi.com/coding"):
+		return PlatformKimi
+	case strings.Contains(baseURL, "bigmodel.cn"), strings.Contains(baseURL, "api.z.ai"):
+		return PlatformZhipu
+	case strings.Contains(baseURL, "minimax.io"), strings.Contains(baseURL, "minimaxi.com"), strings.Contains(baseURL, "minimax.com"):
+		return PlatformMiniMax
+	default:
+		return ""
+	}
 }
 
 func (a *Account) GetOpenAIAccessToken() string {
@@ -1737,6 +1976,13 @@ func (a *Account) GetOpenAIApiKey() string {
 	return a.GetCredential("api_key")
 }
 
+func (a *Account) GetOpenAIProtocolAPIKey() string {
+	if a == nil || a.Type != AccountTypeAPIKey || (!a.IsOpenAI() && !a.IsMultiProtocolAPIKey()) {
+		return ""
+	}
+	return a.GetCredential("api_key")
+}
+
 func (a *Account) GetOpenAIUserAgent() string {
 	if !a.IsOpenAI() {
 		return ""
@@ -1814,6 +2060,42 @@ func (a *Account) GetOpenAISessionID() string {
 		return ""
 	}
 	return strings.TrimSpace(a.GetExtraString("openai_session_id"))
+}
+
+// GetCodexContextWindowID returns the validated account-scoped context window
+// identity. Invalid or legacy values are treated as missing and healed by
+// EnsureCodexContextWindowID.
+func (a *Account) GetCodexContextWindowID() string {
+	if a == nil || !a.IsOpenAIOAuth() {
+		return ""
+	}
+	value := strings.TrimSpace(a.GetExtraString(CodexContextWindowIDExtraKey))
+	parsed, err := uuid.Parse(value)
+	if err != nil || parsed == uuid.Nil {
+		return ""
+	}
+	return parsed.String()
+}
+
+// EnsureCodexContextWindowID lazily creates the account-scoped context window
+// identity. Callers must persist the resulting Extra field when the account
+// came from durable storage; subsequent calls reuse the same value.
+func (a *Account) EnsureCodexContextWindowID() string {
+	if a == nil || !a.IsOpenAIOAuth() {
+		return ""
+	}
+	if existing := a.GetCodexContextWindowID(); existing != "" {
+		return existing
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		id = uuid.New()
+	}
+	if a.Extra == nil {
+		a.Extra = make(map[string]any)
+	}
+	a.Extra[CodexContextWindowIDExtraKey] = id.String()
+	return id.String()
 }
 
 func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapability) bool {
@@ -2446,10 +2728,13 @@ func (a *Account) IsSessionIDMaskingEnabled() bool {
 	return false
 }
 
-// IsCustomBaseURLEnabled 检查是否启用自定义 base URL 中继转发
-// 仅适用于 Anthropic OAuth/SetupToken 类型账号
+// IsCustomBaseURLEnabled 检查是否启用自定义 base URL 中继转发。
+// Anthropic OAuth/SetupToken and OpenAI OAuth (Codex) accounts support this
+// account-level forwarding override.  OAuth authorization and refresh
+// endpoints remain on their provider-owned URLs; this flag only affects model
+// request egress.
 func (a *Account) IsCustomBaseURLEnabled() bool {
-	if !a.IsAnthropicOAuthOrSetupToken() {
+	if a == nil || (!a.IsAnthropicOAuthOrSetupToken() && !a.IsOpenAIOAuth()) {
 		return false
 	}
 	if a.Extra == nil {
@@ -2463,8 +2748,13 @@ func (a *Account) IsCustomBaseURLEnabled() bool {
 	return false
 }
 
-// GetCustomBaseURL 返回自定义中继服务的 base URL
+// GetCustomBaseURL 返回自定义中继服务的 base URL。
+// The value is deliberately kept separate from credentials so it cannot alter
+// OAuth token exchange or refresh destinations.
 func (a *Account) GetCustomBaseURL() string {
+	if a == nil {
+		return ""
+	}
 	return a.GetExtraString("custom_base_url")
 }
 
