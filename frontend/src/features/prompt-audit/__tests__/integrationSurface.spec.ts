@@ -19,16 +19,16 @@ describe('Prompt Audit integration surface', () => {
   })
 
   it('keeps security audit available while guarding only feature-specific children', () => {
-    const sidebar = read('../../../common/widgets/layout/AppSidebar.vue')
-    const group = sidebar.slice(sidebar.indexOf("path: '/admin/security-audit'"), sidebar.indexOf("path: '/admin/redeem'"))
+    const sidebar = read('../../../common/widgets/layout/sidebarNavigation.ts')
+    const group = sidebar.slice(sidebar.indexOf("path: '/admin/security-audit'"), sidebar.indexOf("path: '/admin/system-ops'"))
     const groupHeader = group.slice(0, group.indexOf('children:'))
     expect(group).toContain('expandOnly: true')
-    expect(groupHeader).not.toContain('featureFlag: flagRiskControl')
+    expect(groupHeader).not.toContain('featureFlag: flags.flagRiskControl')
     expect(group).toContain("path: '/admin/security-audit/ingress'")
     expect(group).toContain("path: '/admin/risk-control'")
     expect(group).toContain("path: '/admin/prompt-audit'")
-    expect(group.match(/featureFlag: flagRiskControl/g)).toHaveLength(2)
-    expect(group).toContain('featureFlag: flagOpsMonitoring')
+    expect(group.match(/featureFlag: flags\.flagRiskControl/g)).toHaveLength(2)
+    expect(group).toContain('featureFlag: flags.flagOpsMonitoring')
   })
 
   it('keeps Prompt Audit locale trees symmetric and all operational controls named', () => {

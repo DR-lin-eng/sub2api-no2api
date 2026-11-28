@@ -201,21 +201,30 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     expect(wrapper.find('#create-account-api-key').exists()).toBe(false)
   })
 
-  it('keeps the chosen OAuth TLS policy in the session import request', async () => {
+  it('defaults OpenAI OAuth TLS policy on in the session import request and lets admins toggle it off', async () => {
     const wrapper = mountModal()
     await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')
     await selectButtonByText(wrapper, 'OAuth')
     await wrapper.get('[data-tour="account-tab-openai"]').trigger('click')
-    const title = wrapper.get('[data-account-tab="openai"]').findAll('label')
-      .find(label => label.text() === 'admin.accounts.quotaControl.tlsFingerprint.label')
-    const toggle = title?.element.parentElement?.parentElement?.querySelector('button')
-    expect(toggle).toBeInstanceOf(HTMLButtonElement)
-    toggle!.click()
+    const toggle = wrapper.get('[data-testid="create-openai-tls-fingerprint-toggle"]')
+    expect(toggle.attributes('aria-checked')).toBe('true')
     await wrapper.get('#create-account-name').setValue('TLS import')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await wrapper.get('[data-testid="import-codex-session"]').trigger('click')
     await flushPromises()
     expect(importCodexSessionMock.mock.calls[0]?.[0]?.extra).toMatchObject({ enable_tls_fingerprint: true })
+
+    importCodexSessionMock.mockClear()
+    const disabledWrapper = mountModal()
+    await disabledWrapper.get('[data-testid="account-platform-openai"]').trigger('click')
+    await selectButtonByText(disabledWrapper, 'OAuth')
+    await disabledWrapper.get('[data-testid="create-openai-tls-fingerprint-toggle"]').trigger('click')
+    expect(disabledWrapper.get('[data-testid="create-openai-tls-fingerprint-toggle"]').attributes('aria-checked')).toBe('false')
+    await disabledWrapper.get('#create-account-name').setValue('TLS off')
+    await disabledWrapper.get('form#create-account-form').trigger('submit.prevent')
+    await disabledWrapper.get('[data-testid="import-codex-session"]').trigger('click')
+    await flushPromises()
+    expect(importCodexSessionMock.mock.calls[0]?.[0]?.extra).not.toHaveProperty('enable_tls_fingerprint')
   })
 
   it('submits OpenAI account policies selected in the provider tab', async () => {
@@ -267,13 +276,12 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       expect(wrapper.find('[data-testid="create-openai-flatten-namespaces-toggle"]').exists()).toBe(false)
     })
 
-    it('stores Codex prewarm continuation for OpenAI OAuth imports only', async () => {
+    it('enables Codex prewarm continuation by default for OpenAI OAuth imports only', async () => {
       const wrapper = mountModal()
       await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')
       await selectButtonByText(wrapper, 'OAuth')
       const toggle = wrapper.get('[data-testid="create-codex-prewarm-continuation"]')
-      expect(toggle.attributes('aria-checked')).toBe('false')
-      await toggle.trigger('click')
+      expect(toggle.attributes('aria-checked')).toBe('true')
       await wrapper.get('form#create-account-form input[type="text"]').setValue('Codex prewarm')
       await wrapper.get('form#create-account-form').trigger('submit.prevent')
       await wrapper.get('[data-testid="import-codex-session"]').trigger('click')
@@ -284,6 +292,18 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
         importCodexSessionMock.mock.calls[0]?.[0]?.extra?.codex_prewarm_continuation_enabled
       ).toBe(true)
 
+      importCodexSessionMock.mockClear()
+      const offWrapper = mountModal()
+      await offWrapper.get('[data-testid="account-platform-openai"]').trigger('click')
+      await selectButtonByText(offWrapper, 'OAuth')
+      await offWrapper.get('[data-testid="create-codex-prewarm-continuation"]').trigger('click')
+      expect(offWrapper.get('[data-testid="create-codex-prewarm-continuation"]').attributes('aria-checked')).toBe('false')
+      await offWrapper.get('form#create-account-form input[type="text"]').setValue('Codex prewarm off')
+      await offWrapper.get('form#create-account-form').trigger('submit.prevent')
+      await offWrapper.get('[data-testid="import-codex-session"]').trigger('click')
+      await flushPromises()
+      expect(importCodexSessionMock.mock.calls[0]?.[0]?.extra).not.toHaveProperty('codex_prewarm_continuation_enabled')
+
       const apiKeyWrapper = mountModal()
       await apiKeyWrapper.get('[data-testid="account-platform-openai"]').trigger('click')
       await selectButtonByText(apiKeyWrapper, 'API Key')
@@ -292,19 +312,28 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       ).toBe(false)
     })
 
-    it('keeps Codex fingerprint convergence off by default and stores explicit session mode', async () => {
+    it('defaults Codex fingerprint convergence to full and stores explicit overrides', async () => {
       const wrapper = mountModal()
       await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')
       await selectButtonByText(wrapper, 'OAuth')
       const select = wrapper.get('[data-testid="create-codex-fingerprint-mode-select"]')
-      expect((select.element as HTMLSelectElement).value).toBe('off')
+      expect((select.element as HTMLSelectElement).value).toBe('full')
 
-      await select.setValue('session')
-      await wrapper.get('form#create-account-form input[type="text"]').setValue('Codex fingerprint')
+      await wrapper.get('form#create-account-form input[type="text"]').setValue('Codex fingerprint default')
       await wrapper.get('form#create-account-form').trigger('submit.prevent')
       await wrapper.get('[data-testid="import-codex-session"]').trigger('click')
       await flushPromises()
+      expect(importCodexSessionMock.mock.calls[0]?.[0]?.extra?.codex_fingerprint_mode).toBe('full')
 
+      importCodexSessionMock.mockClear()
+      const sessionWrapper = mountModal()
+      await sessionWrapper.get('[data-testid="account-platform-openai"]').trigger('click')
+      await selectButtonByText(sessionWrapper, 'OAuth')
+      await sessionWrapper.get('[data-testid="create-codex-fingerprint-mode-select"]').setValue('session')
+      await sessionWrapper.get('form#create-account-form input[type="text"]').setValue('Codex fingerprint')
+      await sessionWrapper.get('form#create-account-form').trigger('submit.prevent')
+      await sessionWrapper.get('[data-testid="import-codex-session"]').trigger('click')
+      await flushPromises()
       expect(importCodexSessionMock.mock.calls[0]?.[0]?.extra?.codex_fingerprint_mode).toBe('session')
 
       const apiKeyWrapper = mountModal()

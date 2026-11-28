@@ -17,6 +17,7 @@ const pagePermissions: Record<string, string> = {
   '/admin/state-diagnostics': 'accounts.manage',
   '/admin/proxies': 'accounts.manage',
   '/admin/egress': 'accounts.manage',
+  '/admin/commerce': 'payment.manage',
   '/admin/orders': 'payment.manage',
   '/admin/orders/dashboard': 'payment.manage',
   '/admin/orders/plans': 'payment.manage',

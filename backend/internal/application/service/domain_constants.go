@@ -529,6 +529,10 @@ const (
 	// It is opt-in so rolling upgrades do not expose a new campaign workspace unexpectedly.
 	SettingKeyActivityCenterEnabled = "activity_center_enabled"
 
+	// SettingKeySubscriptionsEnabled is a DB-backed soft switch for subscription plans and user-facing subscription entry points.
+	// It is opt-out (defaults to true) so existing deployments preserve subscription functionality until explicitly turned off.
+	SettingKeySubscriptionsEnabled = "subscriptions_enabled"
+
 	// SettingKeyCustomModelConfigEnabled enables the custom model configuration feature,
 	// allowing administrators to manually configure model capabilities (image, video, audio).
 	SettingKeyCustomModelConfigEnabled = "custom_model_config_enabled"

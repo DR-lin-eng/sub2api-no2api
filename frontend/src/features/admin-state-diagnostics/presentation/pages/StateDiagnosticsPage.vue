@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <main class="mx-auto max-w-[1600px] space-y-5 pb-12">
+    <div class="mx-auto max-w-[1600px] space-y-5 pb-12">
       <header class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 pb-4 dark:border-dark-700">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
@@ -127,7 +127,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
-              <tr v-for="row in filteredRows" :key="row.account.id" class="align-top">
+              <tr v-for="row in paginatedRows" :key="row.account.id" class="align-top">
                 <td class="px-4 py-3">
                   <p class="truncate font-medium text-gray-900 dark:text-white" :title="row.account.name">{{ row.account.name }}</p>
                   <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">#{{ row.account.id }} · {{ row.account.platform }} · {{ row.account.type }}</p>
@@ -207,9 +207,18 @@
               </tr>
             </tbody>
           </table>
+          <Pagination
+            v-if="filteredRows.length > 0"
+            :page="currentPage"
+            :total="filteredRows.length"
+            :page-size="pageSize"
+            :show-jump="true"
+            @update:page="handlePageChange"
+            @update:pageSize="handlePageSizeChange"
+          />
         </div>
       </section>
-    </main>
+    </div>
   </AppLayout>
 </template>
 
@@ -219,6 +228,8 @@ import { useI18n } from 'vue-i18n'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
+import Pagination from '@/common/widgets/data/Pagination.vue'
+import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
 import type { CodexTurnStateObservation, CodexTurnStateObservability } from '@/features/admin-settings/data/dtos/adminSettingsDtos'
 import type { StateDiagnosticsFilter } from '../../data/dtos/stateDiagnosticsDtos'
@@ -234,11 +245,37 @@ const search = ref('')
 const healthFilter = ref<StateDiagnosticsFilter>('all')
 const modelFilter = ref('')
 const autoRefresh = ref(false)
+const currentPage = ref(1)
+const pageSize = ref(getPersistedPageSize(50))
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 let requestController: AbortController | null = null
 
 const rows = computed(() => buildAccountRows(accounts.value, snapshot.value?.items ?? []))
 const filteredRows = computed(() => filterAccountRows(rows.value, search.value, healthFilter.value, modelFilter.value))
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / pageSize.value)))
+const paginatedRows = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  return filteredRows.value.slice(start, start + pageSize.value)
+})
+
+function handlePageChange(nextPage: number): void {
+  currentPage.value = Math.min(Math.max(1, nextPage), totalPages.value)
+}
+
+function handlePageSizeChange(nextSize: number): void {
+  pageSize.value = nextSize
+  currentPage.value = 1
+}
+
+watch([search, healthFilter, modelFilter], () => {
+  currentPage.value = 1
+})
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) {
+    currentPage.value = pages
+  }
+})
 const models = computed(() => [...new Set((snapshot.value?.items ?? []).map((item) => item.model))].sort())
 const coveragePercent = computed(() => rows.value.length ? Math.round((rows.value.filter((row) => row.observations.length > 0).length / rows.value.length) * 100) : 0)
 const countFor = (health: StateDiagnosticsFilter) => rows.value.filter((row) => row.health === health).length

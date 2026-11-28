@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <main class="mx-auto max-w-[1600px] space-y-5 pb-12">
+    <div class="mx-auto max-w-[1600px] space-y-5 pb-12">
       <header class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 pb-4 dark:border-dark-700">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
@@ -186,7 +186,7 @@
           <Pagination v-if="pagination.total > 0" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="changePage" @update:pageSize="changePageSize" />
         </div>
       </section>
-    </main>
+    </div>
   </AppLayout>
 </template>
 

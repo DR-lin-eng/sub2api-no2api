@@ -95,7 +95,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 
 	updates, err := svc.buildSystemSettingsUpdates(context.Background(), settings)
 	require.NoError(t, err)
-	require.Equal(t, 247, len(updates), "system setting key count")
+	require.Equal(t, 248, len(updates), "system setting key count")
 	require.NotContains(t, updates, SettingPaymentVisibleMethodAlipayEnabled)
 	require.NotContains(t, updates, SettingPaymentVisibleMethodWxpayEnabled)
 	require.Equal(t, "false", updates[SettingKeyOpenAIImagesLegacyEnabled])
@@ -129,6 +129,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 		SettingKeyOpenAIRequestTimezoneEnabled,
 		SettingKeyOpenAIRequestTimezone,
 		SettingKeyActivityCenterEnabled,
+		SettingKeySubscriptionsEnabled,
 		SettingKeyOpenAIOAuthGatewayRateLimitEnabled,
 		SettingKeyOpenAIOAuthGatewayRateLimitRPM,
 		SettingKeyOpenAIOAuthGatewayRateLimitBurst,

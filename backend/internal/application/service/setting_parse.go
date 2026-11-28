@@ -220,6 +220,9 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		// Activity Center feature (default disabled; opt-in)
 		SettingKeyActivityCenterEnabled: "false",
 
+		// Subscriptions feature (default enabled; opt-out)
+		SettingKeySubscriptionsEnabled: "true",
+
 		// Custom model configuration feature (default disabled; opt-in)
 		SettingKeyCustomModelConfigEnabled: "false",
 

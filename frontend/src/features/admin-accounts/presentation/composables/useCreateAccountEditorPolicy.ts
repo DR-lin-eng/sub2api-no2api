@@ -57,6 +57,7 @@ type EditorFields =
     | 'allowOverages'
       | 'anthropicAPIKeyAuthScheme'
     | 'anthropicPassthroughEnabled'
+    | 'codexFingerprintMode'
     | 'codexPrewarmContinuationEnabled'
     | 'codexThinkingTagNormalizationEnabled'
       | 'codexCLIOnlyAppServerEnabled'
@@ -70,6 +71,7 @@ type EditorFields =
     | 'openaiPassthroughModelFilterEnabled'
     | 'tempUnschedEnabled'
     | 'tempUnschedRules'
+    | 'tlsFingerprintEnabled'
     | 'tlsFingerprintProfiles'
     | 'webSearchEmulationMode'
   > &
@@ -112,7 +114,8 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
     antigravityModelRestrictionMode, antigravityOAuth, antigravityProjectId,
     antigravityWhitelistModels, apiKeyBaseUrl, bedrockAccessKeyId, bedrockApiKeyValue,
     bedrockAuthMode, bedrockForceGlobal, bedrockRegion, bedrockSecretAccessKey,
-      bedrockSessionToken, codexPrewarmContinuationEnabled, codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
+    bedrockSessionToken, codexFingerprintMode, codexPrewarmContinuationEnabled,
+    codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
     customErrorCodeInput, form, geminiAIStudioOAuthEnabled, geminiOAuth, geminiOAuthType,
     grokOAuth, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled,
     headerOverrideRows, interceptWarmupRequests, loadTLSFingerprintProfiles, modelMappings,
@@ -122,8 +125,8 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
     openaiOAuthResponsesWebSocketV2Mode, openaiFlattenNamespacesEnabled,
     openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled,
     selectedErrorCodes, show, t, tempUnschedEnabled, tempUnschedRules,
-    tlsFingerprintProfiles, vertexClientEmail, vertexLocation, vertexProjectId,
-    vertexServiceAccountJson, webSearchEmulationMode,
+    tlsFingerprintEnabled, tlsFingerprintProfiles, vertexClientEmail, vertexLocation,
+    vertexProjectId, vertexServiceAccountJson, webSearchEmulationMode,
   } = context
 
   // Each mounted editor owns one provider draft, including while the picker covers it.
@@ -221,16 +224,22 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
       if (newPlatform !== 'anthropic' && newPlatform !== 'antigravity') {
         interceptWarmupRequests.value = false
       }
-      if (newPlatform !== 'openai') {
+      if (newPlatform === 'openai') {
+        tlsFingerprintEnabled.value = true
+        codexPrewarmContinuationEnabled.value = true
+        codexFingerprintMode.value = 'full'
+      } else {
         openaiFlattenNamespacesEnabled.value = false
         openaiPassthroughEnabled.value = false
-  openaiPassthroughModelFilterEnabled.value = false
+        openaiPassthroughModelFilterEnabled.value = false
         openAIEndpointCapabilities.value = ['chat_completions', 'embeddings', 'decisions']
         openAIForceImageAPIEnabled.value = false
         openaiOAuthResponsesWebSocketV2Mode.value = OPENAI_WS_MODE_OFF
-          openaiAPIKeyResponsesWebSocketV2Mode.value = OPENAI_WS_MODE_OFF
-          codexPrewarmContinuationEnabled.value = false
-          codexCLIOnlyEnabled.value = false
+        openaiAPIKeyResponsesWebSocketV2Mode.value = OPENAI_WS_MODE_OFF
+        tlsFingerprintEnabled.value = false
+        codexPrewarmContinuationEnabled.value = false
+        codexFingerprintMode.value = 'off'
+        codexCLIOnlyEnabled.value = false
         codexCLIOnlyAppServerEnabled.value = false
       }
       if (newPlatform !== 'anthropic') {
@@ -259,9 +268,8 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
   watch(
     [accountCategory, () => form.platform],
     ([category, platform]) => {
-        if (platform === 'openai' && category !== 'oauth-based') {
-          codexPrewarmContinuationEnabled.value = false
-          codexCLIOnlyEnabled.value = false
+      if (platform === 'openai' && category !== 'oauth-based') {
+        codexCLIOnlyEnabled.value = false
         codexCLIOnlyAppServerEnabled.value = false
       }
       if (platform !== 'anthropic' || category !== 'apikey') {

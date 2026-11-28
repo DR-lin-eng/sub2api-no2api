@@ -394,6 +394,7 @@ export function createSettingsForm(localText: LocalText): SettingsForm {
     model_plaza_description: "",
     media_studio_enabled: false,
     activity_center_enabled: false,
+    subscriptions_enabled: true,
     ipv6_egress_ui_enabled: false,
     affiliate_enabled: false,
     allow_user_view_error_requests: false,

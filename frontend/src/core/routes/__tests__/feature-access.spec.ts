@@ -28,6 +28,7 @@ const appStore = vi.hoisted(() => ({
     support_chat_enabled?: boolean
     media_studio_enabled?: boolean
     activity_center_enabled?: boolean
+    subscriptions_enabled?: boolean
     ipv6_egress_ui_enabled?: boolean
     custom_menu_items?: []
   },
@@ -168,6 +169,7 @@ describe('feature route guard', () => {
 
   it.each([
     ['payment', { requiresPayment: true }, '/purchase'],
+    ['subscriptions', { requiresSubscriptions: true }, '/subscriptions'],
     ['risk control', { requiresRiskControl: true }, '/admin/risk-control'],
   ])('does not treat a failed %s settings load as explicitly disabled', async (_name, meta, path) => {
     authStore.isAdmin = meta.requiresRiskControl === true
@@ -193,6 +195,12 @@ describe('feature route guard', () => {
 
   it.each([
     ['payment', { requiresPayment: true }, { payment_enabled: false }, '/dashboard'],
+    [
+      'subscriptions',
+      { requiresSubscriptions: true },
+      { subscriptions_enabled: false },
+      '/dashboard',
+    ],
     [
       'risk control',
       { requiresRiskControl: true },

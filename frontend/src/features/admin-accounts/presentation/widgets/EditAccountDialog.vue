@@ -7,50 +7,70 @@
     @close="handleClose"
   >
     <template #after-title>
-      <span v-if="account" class="ml-3 flex flex-1 items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-        <PlatformIcon :platform="account.platform" size="sm" />{{ modelProviderLabel(t, account.platform) }}
-      </span>
+      <EditAccountHeaderMeta
+        v-if="account"
+        :account="account"
+        :name="form.name"
+        :status="form.status"
+      />
     </template>
     <form
       v-if="account"
       id="edit-account-form"
       @submit.prevent="handleSubmit"
-      class="mx-auto max-w-5xl"
+      class="mx-auto max-w-7xl"
       @invalid.capture="revealInvalid"
     >
-      <AccountFormTabs :openai="account.platform === 'openai'" v-model="tab" />
+      <AccountFormTabs :openai="account.platform === 'openai'" :badges="tabBadges" v-model="tab" />
+
       <div v-show="tab === 'connection'" data-account-tab="connection" class="space-y-5">
-        <EditAccountCredentialFields :context="editAccountCredentialContext" />
+        <div class="grid items-start gap-5 lg:grid-cols-2">
+          <AccountSectionCard
+            icon="key"
+            :title="t('admin.accounts.providerSetup.basicsAndCredentials')"
+          >
+            <EditAccountCredentialFields :context="editAccountCredentialContext" />
+          </AccountSectionCard>
+
+          <EditAccountScheduleCard
+            :advanced="editAccountAdvancedContext"
+            :credential="editAccountCredentialContext"
+            :policy="editAccountPolicyContext"
+          />
+        </div>
         <GrokModelDiagnosticsPanel v-if="show && account.platform === 'grok'" :account-id="account.id" />
       </div>
-      <div v-if="account.platform === 'openai'" v-show="tab === 'openai'" data-account-tab="openai" class="space-y-4">
-        <EditOpenAISettings :context="editAccountAdvancedContext" />
-        <EditResponsesSettings :context="editAccountAdvancedContext" />
-        <EditOpenAIPolicy :context="editAccountPolicyContext" />
-        <OpenAIImageSizeTiersField v-model="openAIImageSizeTiers" />
+
+      <div v-if="account.platform === 'openai'" v-show="tab === 'openai'" data-account-tab="openai" class="mx-auto max-w-5xl space-y-5">
+        <EditOpenAISettings :context="editAccountAdvancedContext" :policy="editAccountPolicyContext">
+          <template #connection-extra>
+            <EditResponsesSettings :context="editAccountAdvancedContext" />
+          </template>
+          <template #models-tools-extra>
+            <OpenAIImageSizeTiersField v-model="openAIImageSizeTiers" />
+          </template>
+        </EditOpenAISettings>
       </div>
-      <div v-show="tab === 'scheduling'" data-account-tab="scheduling" class="space-y-5">
+
+      <div v-show="tab === 'scheduling'" data-account-tab="scheduling" class="mx-auto max-w-5xl space-y-5">
         <EditAccountAdvancedFields :context="editAccountAdvancedContext" />
+        <EditAccountResilienceFields :context="editAccountCredentialContext" />
         <EditAccountPolicyFields :context="editAccountPolicyContext" />
       </div>
     </form>
 
     <template #footer>
-      <div v-if="account" class="flex justify-end gap-3">
-        <button @click="handleClose" type="button" class="btn btn-secondary">
-          {{ t('common.cancel') }}
-        </button>
-        <button
-          type="submit"
-          form="edit-account-form"
-          :disabled="submitting"
-          class="btn btn-primary"
-          data-tour="account-form-submit"
-        >
-          <LoadingSpinner v-if="submitting" size="sm" color="white" />
-          {{ submitting ? t('admin.accounts.updating') : t('common.update') }}
-        </button>
-      </div>
+      <EditAccountDialogFooter
+        v-if="account"
+        :submitting="submitting"
+        :is-simple-mode="isSimpleMode"
+        :is-spark-shadow="isSparkShadow"
+        :group-count="form.group_ids.length"
+        :proxy-id="form.proxy_id"
+        :proxies="availableProxies"
+        :concurrency="form.concurrency"
+        @close="handleClose"
+      />
     </template>
   </BaseDialog>
 
@@ -68,15 +88,14 @@
 </template>
 
 <script setup lang="ts">
-import { modelProviderLabel } from '@/core/constants/modelProviders'
 import GrokModelDiagnosticsPanel from './GrokModelDiagnosticsPanel.vue'
 import { supportsAccountQuota } from '@/features/admin-accounts/presentation/accountQuota'
 
 import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import PlatformIcon from '@/common/widgets/icons/PlatformIcon.vue'
-import LoadingSpinner from '@/common/widgets/feedback/LoadingSpinner.vue'
 import AccountFormTabs from './AccountFormTabs.vue'
+import AccountSectionCard from './AccountSectionCard.vue'
+import { computeAccountFormBadges } from '../accountFormBadges'
 import { useAccountFormTab } from '../composables/useAccountFormTab'
 import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
@@ -137,9 +156,12 @@ import {
   splitModelMappingObject,
   isValidWildcardPattern
 } from '@/features/admin-accounts/presentation/composables/useModelWhitelist'
+import EditAccountHeaderMeta from './edit/EditAccountHeaderMeta.vue'
+import EditAccountDialogFooter from './edit/EditAccountDialogFooter.vue'
 import EditAccountCredentialFields from './edit/EditAccountCredentialFields.vue'
+import EditAccountScheduleCard from './edit/EditAccountScheduleCard.vue'
+import EditAccountResilienceFields from './edit/EditAccountResilienceFields.vue'
 import EditOpenAISettings from './edit/EditOpenAISettings.vue'
-import EditOpenAIPolicy from './edit/EditOpenAIPolicy.vue'
 import EditResponsesSettings from './edit/EditResponsesSettings.vue'
 import EditAccountAdvancedFields from './edit/EditAccountAdvancedFields.vue'
 import OpenAIImageSizeTiersField from './OpenAIImageSizeTiersField.vue'
@@ -1419,6 +1441,45 @@ const editAccountAdvancedContext = {
   upstreamBillingRateSyncEnabled,
   webSearchEmulationMode, webSearchGlobalEnabled,
 } satisfies EditAccountAdvancedContext
+
+const tabBadges = computed(() => {
+  const acct = props.account
+  if (!acct) return {}
+  return computeAccountFormBadges({
+    platform: acct.platform,
+    type: acct.type,
+    tlsFingerprintEnabled: tlsFingerprintEnabled.value,
+    codexPrewarmContinuationEnabled: codexPrewarmContinuationEnabled.value,
+    codexFingerprintMode: codexFingerprintMode.value,
+    customBaseUrlEnabled: customBaseUrlEnabled.value,
+    openaiFlattenNamespacesEnabled: openaiFlattenNamespacesEnabled.value,
+    codexCLIOnlyEnabled: codexCLIOnlyEnabled.value,
+    planType: editPlanType.value,
+    excelBpsEnabled: excelBpsEnabled.value,
+    codexThinkingTagNormalizationEnabled: codexThinkingTagNormalizationEnabled.value,
+    openAIForceImageAPIEnabled: openAIForceImageAPIEnabled.value,
+    openAIResponsesMode: openAIResponsesMode.value,
+    openAIEndpointCapabilitiesCount: openAIEndpointCapabilities.value.length,
+    openaiPassthroughEnabled: openaiPassthroughEnabled.value,
+    openaiResponsesWebSocketV2Mode: openaiResponsesWebSocketV2Mode.value,
+    openAILongContextBillingEnabled: openAILongContextBillingEnabled.value,
+    openAICompactMode: openAICompactMode.value,
+    codexImageToolMode: codexImageToolMode.value,
+    autoPause5hDisabled: autoPause5hDisabled.value,
+    autoPause5hThreshold: autoPause5hThreshold.value,
+    autoPause7dDisabled: autoPause7dDisabled.value,
+    autoPause7dThreshold: autoPause7dThreshold.value,
+    tempUnschedEnabled: tempUnschedEnabled.value,
+    poolModeEnabled: poolModeEnabled.value,
+    cpaModeEnabled: cpaModeEnabled.value,
+    customErrorCodesEnabled: customErrorCodesEnabled.value,
+    headerOverrideEnabled: headerOverrideEnabled.value,
+    interceptWarmupRequests: interceptWarmupRequests.value,
+    anthropicPassthroughEnabled: anthropicPassthroughEnabled.value,
+    hasQuotaLimit: Boolean(editQuotaLimit.value || editQuotaDailyLimit.value || editQuotaWeeklyLimit.value),
+    hasAnthropicQuotaControl: Boolean(windowCostEnabled.value || sessionLimitEnabled.value || rpmLimitEnabled.value || sessionIdMaskingEnabled.value || cacheTTLOverrideEnabled.value),
+  })
+})
 
 const editAccountPolicyContext = {
   account: activeAccount, addOpenAICompactModelMapping, allowOverages, isSimpleMode,

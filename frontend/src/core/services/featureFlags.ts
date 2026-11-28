@@ -130,6 +130,11 @@ export const FeatureFlags = {
     mode: 'opt-in',
     label: 'Activity Center',
   }),
+  subscriptions: defineFlag({
+    key: 'subscriptions_enabled',
+    mode: 'opt-out',
+    label: 'Subscriptions',
+  }),
   ipv6Egress: defineFlag({
     key: 'ipv6_egress_ui_enabled',
     mode: 'opt-in',
