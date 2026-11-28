@@ -76,6 +76,8 @@ export default {
       copyProxyUrl: 'Copy Proxy URL',
       urlCopied: 'Proxy URL copied',
       searchProxies: 'Search proxies...',
+      selectorAccountCount: '{count} account | {count} accounts',
+      selectorAccountCountTitle: 'Accounts currently using this proxy',
       allProtocols: 'All Protocols',
       allStatus: 'All Status',
       protocols: {
@@ -123,6 +125,7 @@ export default {
       batchTest: 'Test All Proxies',
       testFailed: 'Failed',
       latencyFailed: 'Connection failed',
+      latencyCheckedAt: 'Tested {time}',
       batchTestEmpty: 'No proxies available for testing',
       batchTestDone: 'Batch test completed for {count} proxies',
       batchTestFailed: 'Batch test failed',
@@ -714,6 +717,7 @@ export default {
 
     // Usage Records
     usage: {
+      username: 'Username',
       title: 'Usage Records',
       description: 'View and manage all user usage records',
       userFilter: 'User',

@@ -188,6 +188,10 @@ func (s *GatewayService) ForwardAsResponses(
 		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 	}
 
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 && s.rateLimitService != nil && account.IsAnthropicOAuthOrSetupToken() {
+		s.rateLimitService.UpdateSessionWindow(ctx, account, resp.Header)
+	}
+
 	// 13. Handle normal response (convert Anthropic → Responses)
 	var result *ForwardResult
 	var handleErr error
@@ -544,7 +548,8 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 		}
 	}
 
-	writeEvent := func(evt apicompat.ResponsesStreamEvent) bool {
+	toolRestorer := newToolNameStreamRestorer(c)
+	writeRawEvent := func(evt apicompat.ResponsesStreamEvent) bool {
 		if clientToolRestorer == nil {
 			sse, err := apicompat.ResponsesEventToSSE(evt)
 			if err != nil {
@@ -554,7 +559,7 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 				)
 				return false
 			}
-			if _, err := c.Writer.Write(reverseToolNamesIfPresent(c, []byte(sse))); err != nil {
+			if _, err := fmt.Fprint(c.Writer, sse); err != nil {
 				logger.L().Info("forward_as_responses stream: client disconnected",
 					zap.String("request_id", requestID),
 				)
@@ -571,7 +576,6 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 			)
 			return false
 		}
-		payload = reverseToolNamesIfPresent(c, payload)
 		payloads, _, err := clientToolRestorer.RestoreEvent(payload)
 		if err != nil {
 			logger.L().Warn("forward_as_responses stream: failed to restore client tools",
@@ -586,6 +590,14 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 				logger.L().Info("forward_as_responses stream: client disconnected",
 					zap.String("request_id", requestID),
 				)
+				return true
+			}
+		}
+		return false
+	}
+	writeEvent := func(evt apicompat.ResponsesStreamEvent) bool {
+		for _, restored := range toolRestorer.RestoreResponsesEvent(evt) {
+			if writeRawEvent(restored) {
 				return true
 			}
 		}
@@ -642,6 +654,18 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 					stream.markClientDisconnected()
 					return resultWithUsage(), nil
 				}
+			}
+			if flushed, ok := toolRestorer.flushResponsesEvent(); ok {
+				if writeRawEvent(flushed) {
+					stream.markClientDisconnected()
+					return resultWithUsage(), nil
+				}
+			}
+			c.Writer.Flush()
+		} else if flushed, ok := toolRestorer.flushResponsesEvent(); ok {
+			if writeRawEvent(flushed) {
+				stream.markClientDisconnected()
+				return resultWithUsage(), nil
 			}
 			c.Writer.Flush()
 		}

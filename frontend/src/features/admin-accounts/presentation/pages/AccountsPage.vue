@@ -2,7 +2,7 @@
   <AppLayout>
     <AccountsTableView :context="accountTableViewContext" />
     <UpstreamModelSyncResultsDialog :show="showModelSyncResults" :running="syncingUpstreamModels" :results="modelSyncResults" :completed="modelSyncCompleted" :total="modelSyncTotal" @close="showModelSyncResults = false" />
-    <CreateAccountModal :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="reload" />
+    <CreateAccountModal :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="handleAccountsCreated" />
     <EditAccountModal :show="showEdit" :account="edAcc" :proxies="proxies" :groups="groups" @close="showEdit = false" @updated="handleAccountUpdated" />
     <ReAuthAccountModal :show="showReAuth" :account="reAuthAcc" @close="closeReAuthModal" @reauthorized="handleAccountUpdated" />
     <AccountTestModal :show="showTest" :account="testingAcc" @close="closeTestModal" />
@@ -46,7 +46,7 @@ import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
 import * as accountQueries from '@/features/admin-accounts/data/datasources/adminAccountQueries'
 import * as accountActions from '@/features/admin-accounts/data/datasources/adminAccountActions'
-import { getAll as getAllProxies } from '@/features/admin-proxies/data/datasources/adminProxiesDatasource'
+import { getAllWithCount as getAllProxies } from '@/features/admin-proxies/data/datasources/adminProxiesDatasource'
 import { getAll as getAllGroups } from '@/features/admin-groups/data/datasources/adminGroupQueries'
 import { useTableLoader } from '@/common/composables/useTableLoader'
 import { useSwipeSelect, type SwipeSelectVirtualContext } from '@/common/composables/useSwipeSelect'
@@ -1479,17 +1479,37 @@ const handleClickOutside = (event: MouseEvent) => {
   }
 }
 
+let proxyRequest = 0
+let appliedProxyRequest = 0
+async function loadProxies() {
+  const seq = ++proxyRequest
+  try {
+    const options = await getAllProxies()
+    if (seq > appliedProxyRequest) {
+      appliedProxyRequest = seq
+      proxies.value = options
+    }
+  } catch (error) {
+    console.error('Failed to load proxies:', error)
+  }
+}
+
+watch([showCreate, showEdit, showBulkEdit], (current, previous) => {
+  if (current.some((open, i) => open && !previous[i])) void loadProxies()
+})
+
+function handleAccountsCreated() {
+  void reload()
+  if (showCreate.value) void loadProxies()
+}
+
 onMounted(async () => {
   load()
   loadUpstreamBillingProbeGlobalState()
   resumeUpstreamBillingRateRefresh()
-  try {
-    const [p, g] = await Promise.all([getAllProxies(), getAllGroups()])
-    proxies.value = p
-    groups.value = g
-  } catch (error) {
-    console.error('Failed to load proxies/groups:', error)
-  }
+  const [, g] = await Promise.allSettled([loadProxies(), getAllGroups()])
+  if (g.status === 'fulfilled') groups.value = g.value
+  else console.error('Failed to load groups:', g.reason)
   window.addEventListener('scroll', handleScroll, true)
   window.addEventListener('resize', handleViewportResize)
   document.addEventListener('click', handleClickOutside)

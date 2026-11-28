@@ -53,8 +53,10 @@
 | 文档 | 内容 |
 | --- | --- |
 | [历史上游差异当前台账](UPSTREAM_DEFERRED_STATUS.md) | 198 个历史暂缓/部分项的当前决策、54 项适配、重复关闭、明确未采用范围和 Docker 验证 |
-| [上游主线增量审查（2026-11-20）](UPSTREAM_SYNC_20261120.md) | 39 个 PR、OAuth 写回、网关性能、账号配置与滚动升级 |
+| [上游主线增量审查（2026-11-27）](UPSTREAM_SYNC_20261127.md) | `0f6671457..81ce8356d` 共 22 个 PR 的分层适配、流式与队列性能重构、平滑升级及关闭台账 |
+| [上游主线增量审查（2026-11-28）](UPSTREAM_SYNC_20261128.md) | 104 个提交、协议兼容、请求内存和滚动升级 |
 | [上游主线增量审查（2026-11-24）](UPSTREAM_SYNC_20261124.md) | #9008/#9045/#9052 的当前 owner 适配、性能边界、Docker 验证与关闭台账 |
+| [上游主线增量审查（2026-11-20）](UPSTREAM_SYNC_20261120.md) | 39 个 PR、OAuth 写回、网关性能、账号配置与滚动升级 |
 | [PR #231 网关热路径性能审查](PR231_GATEWAY_HOTPATH_REVIEW.md) | 请求体索引、Responses/Chat 流式快路径、Flush 合并、beta 缓存、Docker 升级回退与差异关闭 |
 | [上游主线增量审查（2026-11-18）](UPSTREAM_SYNC_20261118.md) | 8 个 PR、缓存 TTL 用量与计费、流式性能和有界超时换号、Docker 升级回退与 CI |
 | [上游主线增量审查（2026-11-17）](UPSTREAM_SYNC_20261117.md) | 2 个 PR、已覆盖 Ultra Fast 计费、已核实 Qwen 输入价卡、能力边界与 Docker 升级回退 |
@@ -123,6 +125,7 @@
 | [保留 zstd 的 Codex 400 恢复](../diagnostics/issue-8636-fix-20261113/README.md) | 默认压缩继续启用、精确错误分类、请求级单次恢复及 Docker 结算验证 |
 | [HTTP 200 流内失败与断流恢复](../diagnostics/http200-stream-20261113/README.md) | Codex 通用错误信封、单账号恢复、失败终态、残留正文及编码组合的 Docker 验证 |
 | [2026-11-14 OAuth 请求与压缩对齐](../diagnostics/oauth-alignment-20261114/README.md) | 对照桌面报告核验 OAuth 身份、最终 zstd 请求字节、响应解压和四阶段 Docker 回滚 |
+| [2026-11-27 Codex WS 图片压缩](../diagnostics/ws-image-compression-20261127/README.md) | 132 MiB WS 读取边界、双预算路由、内嵌图片压缩、流式恢复和 Docker benchmark |
 
 
 ## 长期优化计划

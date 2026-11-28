@@ -112,6 +112,8 @@ export default {
       allProtocols: '全部协议',
       allStatus: '全部状态',
       searchProxies: '搜索代理...',
+      selectorAccountCount: '{count} 个账号',
+      selectorAccountCountTitle: '当前绑定此代理的账号数',
       protocols: {
         http: 'HTTP',
         https: 'HTTPS',
@@ -140,6 +142,7 @@ export default {
       batchTest: '批量测试',
       testFailed: '失败',
       latencyFailed: '链接失败',
+      latencyCheckedAt: '检测于 {time}',
       batchTestEmpty: '暂无可测试的代理',
       batchTestDone: '批量测试完成，共测试 {count} 个代理',
       batchTestFailed: '批量测试失败',
@@ -711,6 +714,7 @@ export default {
 
     // Usage Records
     usage: {
+      username: '用户名',
       title: '使用记录',
       description: '查看和管理所有用户的使用记录',
       userFilter: '用户',
