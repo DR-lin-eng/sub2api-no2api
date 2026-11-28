@@ -244,6 +244,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyModelPlazaRequireAuth,
 		SettingKeyMediaStudioEnabled,
 		SettingKeyActivityCenterEnabled,
+		SettingKeySubscriptionsEnabled,
 		SettingKeyCustomModelConfigEnabled,
 		SettingKeyIPv6EgressUIEnabled,
 		SettingKeyAffiliateEnabled,
@@ -389,6 +390,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 
 		MediaStudioEnabled:       settings[SettingKeyMediaStudioEnabled] == "true",
 		ActivityCenterEnabled:    settings[SettingKeyActivityCenterEnabled] == "true",
+		SubscriptionsEnabled:     !isFalseSettingValue(settings[SettingKeySubscriptionsEnabled]),
 		CustomModelConfigEnabled: settings[SettingKeyCustomModelConfigEnabled] == "true",
 		IPv6EgressUIEnabled:      ipv6EgressEnabled == "true",
 
@@ -740,6 +742,7 @@ type PublicSettingsInjectionPayload struct {
 	ModelPlazaRequireAuth                bool   `json:"model_plaza_require_auth"`
 	MediaStudioEnabled                   bool   `json:"media_studio_enabled"`
 	ActivityCenterEnabled                bool   `json:"activity_center_enabled"`
+	SubscriptionsEnabled                 bool   `json:"subscriptions_enabled"`
 	CustomModelConfigEnabled             bool   `json:"custom_model_config_enabled"`
 	IPv6EgressUIEnabled                  bool   `json:"ipv6_egress_ui_enabled"`
 	AffiliateEnabled                     bool   `json:"affiliate_enabled"`
@@ -832,6 +835,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		ModelPlazaRequireAuth:                settings.ModelPlazaRequireAuth,
 		MediaStudioEnabled:                   settings.MediaStudioEnabled,
 		ActivityCenterEnabled:                settings.ActivityCenterEnabled,
+		SubscriptionsEnabled:                 settings.SubscriptionsEnabled,
 		CustomModelConfigEnabled:             settings.CustomModelConfigEnabled,
 		IPv6EgressUIEnabled:                  settings.IPv6EgressUIEnabled,
 		AffiliateEnabled:                     settings.AffiliateEnabled,

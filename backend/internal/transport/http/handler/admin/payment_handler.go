@@ -46,6 +46,30 @@ func (h *PaymentHandler) GetDashboard(c *gin.Context) {
 	response.Success(c, stats)
 }
 
+// GetCommerceOverview returns unified business/commerce analytics: orders,
+// recharge totals, completion rates, redeem-code pool & redemptions, promo codes,
+// and admin balance adjustments.
+// GET /api/v1/admin/payment/commerce-overview
+func (h *PaymentHandler) GetCommerceOverview(c *gin.Context) {
+	days := 30
+	if d := c.Query("days"); d != "" {
+		if v, err := strconv.Atoi(d); err == nil && v > 0 {
+			days = v
+		}
+	}
+	overview, err := h.paymentService.GetCommerceOverview(c.Request.Context(), days)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if overview != nil && !middleware.CanReadRedeemSecrets(c) {
+		for i := range overview.RedeemCodes.RecentRedemptions {
+			overview.RedeemCodes.RecentRedemptions[i].CodeMasked = "********"
+		}
+	}
+	response.Success(c, overview)
+}
+
 // --- Orders ---
 
 // ListOrders returns a paginated list of all payment orders.

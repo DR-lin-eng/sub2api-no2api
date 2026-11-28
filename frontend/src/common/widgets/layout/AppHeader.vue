@@ -52,7 +52,7 @@
         <LocaleSwitcher />
 
         <!-- Subscription Progress (for users with active subscriptions) -->
-        <SubscriptionProgressMini v-if="user" />
+        <SubscriptionProgressMini v-if="user && subscriptionsEnabled" />
 
         <!-- Balance Display -->
         <div
@@ -181,7 +181,12 @@
                   {{ t('nav.profile') }}
                 </router-link>
 
-                <router-link to="/keys" @click="closeDropdown" class="dropdown-item">
+                <router-link
+                  v-if="!appStore.backendModeEnabled || authStore.isAdmin"
+                  to="/keys"
+                  @click="closeDropdown"
+                  class="dropdown-item"
+                >
                   <Icon name="key" size="sm" />
                   {{ t('nav.apiKeys') }}
                 </router-link>
@@ -276,8 +281,10 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
-import { useAdminSettingsStore } from '@/features/admin-settings/presentation/stores/adminSettingsStore'
+import { useAppStore } from '@/core/stores/appStore'
+import { useOnboardingStore } from '@/core/stores/onboardingStore'
+import { useAuthStore } from '@/features/auth'
+import { useAdminSettingsStore } from '@/features/admin-settings/adminSettingsStore'
 import LocaleSwitcher from '@/common/widgets/data/LocaleSwitcher.vue'
 import SubscriptionProgressMini from '@/common/widgets/data/SubscriptionProgressMini.vue'
 import AnnouncementBell from '@/common/widgets/data/AnnouncementBell.vue'
@@ -299,6 +306,7 @@ const dropdownRef = ref<HTMLElement | null>(null)
 const contactInfo = computed(() => appStore.contactInfo)
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl))
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
+const subscriptionsEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.subscriptions))
 const avatarUrl = computed(() => user.value?.avatar_url?.trim() || '')
 const walletSyncUnavailable = computed(() => user.value?.balance_sync_status === 'unavailable')
 const availableBalance = computed(() => {
@@ -309,16 +317,20 @@ const pendingSettlement = computed(() => Number(user.value?.pending_settlement |
 const frozenBalance = computed(() => Number(user.value?.frozen_balance || 0))
 const ledgerBalance = computed(() => Number(user.value?.balance || 0))
 const totalBalance = computed(() => ledgerBalance.value + frozenBalance.value)
-const balanceAvailableText = computed(() => t('common.availableBalance') === 'common.availableBalance' ? '可用余额' : t('common.availableBalance'))
-const balancePendingText = computed(() => t('common.pendingSettlement') === 'common.pendingSettlement' ? '待结算' : t('common.pendingSettlement'))
-const balanceFrozenText = computed(() => t('common.frozenBalance') === 'common.frozenBalance' ? '冻结金额' : t('common.frozenBalance'))
-const balanceLedgerText = computed(() => t('common.ledgerBalance') === 'common.ledgerBalance' ? '账面余额' : t('common.ledgerBalance'))
-const balanceTotalText = computed(() => t('common.totalBalance') === 'common.totalBalance' ? '总余额' : t('common.totalBalance'))
-const balanceSyncingText = computed(() => t('common.balanceSyncing') === 'common.balanceSyncing' ? '余额同步中' : t('common.balanceSyncing'))
+const balanceAvailableText = computed(() => t('common.availableBalance'))
+const balancePendingText = computed(() => t('common.pendingSettlement'))
+const balanceFrozenText = computed(() => t('common.frozenBalance'))
+const balanceLedgerText = computed(() => t('common.ledgerBalance'))
+const balanceTotalText = computed(() => t('common.totalBalance'))
+const balanceSyncingText = computed(() => t('common.balanceSyncing'))
 const balancePendingLabel = computed(() => `${balancePendingText.value} ${formatHeaderMoney(pendingSettlement.value)}`)
 const balanceFrozenLabel = computed(() => `${balanceFrozenText.value} ${formatHeaderMoney(frozenBalance.value)}`)
 const displayRole = computed(() => (
-  authStore.isAdmin ? t('profile.administrator') : t('profile.user')
+  authStore.isAdmin
+    ? t('profile.administrator')
+    : authStore.canAccessAdmin
+      ? t('nav.roleStaff')
+      : t('profile.user')
 ))
 
 // 只在标准模式的管理员下显示新手引导按钮

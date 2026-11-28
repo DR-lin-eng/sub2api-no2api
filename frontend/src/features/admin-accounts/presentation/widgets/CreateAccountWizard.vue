@@ -2,27 +2,48 @@
   <BaseDialog :show="show" :title="t('admin.accounts.createAccount')" width="drawer"
     :close-label="t('common.close')" @close="close">
     <template #after-title>
-      <div v-if="selected && !picking" class="ml-3 min-w-0 flex-1">
-        <button v-if="editor?.step === 1" type="button" :disabled="editor.submitting" data-tour="account-change-provider"
-          class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-sm font-medium hover:border-primary-400 dark:border-dark-600"
-          @click="picking = true">
-          <PlatformIcon :platform="selected" size="sm" />{{ modelProviderLabel(t, selected) }}
-          <span class="hidden sm:inline">{{ t('admin.accounts.providerSetup.change') }}</span>
-          <span class="sr-only sm:hidden">{{ t('admin.accounts.providerSetup.change') }}</span><Icon name="chevronDown" size="xs" />
+      <div v-if="selected && !picking" class="ml-3 flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <span
+          :class="[
+            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold',
+            platformBadgeClass(selected)
+          ]"
+        >
+          <PlatformIcon :platform="selected" size="xs" />
+          <span>{{ modelProviderLabel(t, selected) }}</span>
+        </span>
+        <button
+          v-if="editor?.step === 1"
+          type="button"
+          :disabled="editor.submitting"
+          data-tour="account-change-provider"
+          class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-600 transition-colors hover:border-primary-400 hover:bg-primary-50/60 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700/80 dark:text-gray-300 dark:hover:border-primary-500 dark:hover:bg-primary-900/20 dark:hover:text-primary-300"
+          @click="picking = true"
+        >
+          <Icon name="arrowLeft" size="xs" />
+          <span>{{ t('admin.accounts.providerSetup.change') }}</span>
         </button>
-        <span v-else class="text-sm text-gray-500">{{ modelProviderLabel(t, selected) }}</span>
+      </div>
+      <div v-else-if="selected && picking" class="ml-3 hidden min-w-0 flex-1 items-center gap-2 sm:flex">
+        <span class="text-xs text-gray-400 dark:text-dark-400">/</span>
+        <span class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+          {{ t('admin.accounts.providerSetup.change') }}
+        </span>
       </div>
     </template>
     <ModelProviderPicker v-if="picking" grid-tour="account-form-platform"
-      :hint="t('admin.accounts.providerSetup.chooseHint')" :current="selected" @select="choose" />
+      :hint="selected ? t('admin.accounts.providerSetup.switchHint') : t('admin.accounts.providerSetup.chooseHint')"
+      :current="selected" @select="choose" />
     <div v-if="show && selected" v-show="!picking" :inert="picking">
       <CreateAccountDialog ref="editor" :key="selected" :show="!picking" :platform="selected" :groups="groups" :proxies="proxies"
         @created="emit('created')" @close="emit('close')" />
     </div>
     <template #footer>
-      <button v-if="picking" type="button" class="btn btn-secondary" @click="close">
-        {{ selected ? t('admin.accounts.providerSetup.back') : t('common.cancel') }}
-      </button>
+      <div v-if="picking" class="flex w-full items-center justify-end gap-3">
+        <button type="button" class="btn btn-secondary" @click="close">
+          {{ selected ? t('admin.accounts.providerSetup.back') : t('common.cancel') }}
+        </button>
+      </div>
       <CreateAccountDialogFooter v-else-if="editor" :context="editor.footer" />
     </template>
   </BaseDialog>
@@ -30,6 +51,7 @@
 
 <script setup lang="ts">
 import { modelProviderLabel } from '@/core/constants/modelProviders'
+import { platformBadgeClass } from '@/core/utils/platformColors'
 import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'

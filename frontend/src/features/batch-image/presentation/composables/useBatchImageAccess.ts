@@ -71,6 +71,13 @@ async function loadBatchImageAccess(force = false): Promise<boolean> {
   return pendingLoad
 }
 
+export function resetBatchImageAccess(): void {
+  loaded.value = false
+  loading.value = false
+  hasAllowedBatchImageKey.value = false
+  pendingLoad = null
+}
+
 export function useBatchImageAccess() {
   const canUseBatchImage = computed(() => hasAllowedBatchImageKey.value)
 
@@ -79,5 +86,6 @@ export function useBatchImageAccess() {
     batchImageAccessLoaded: computed(() => loaded.value),
     batchImageAccessLoading: computed(() => loading.value),
     refreshBatchImageAccess: loadBatchImageAccess,
+    resetBatchImageAccess,
   }
 }

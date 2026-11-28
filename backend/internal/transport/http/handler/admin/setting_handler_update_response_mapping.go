@@ -315,6 +315,7 @@ func buildSettingsUpdateResponsePayload(
 
 		MediaStudioEnabled:       updatedSettings.MediaStudioEnabled,
 		ActivityCenterEnabled:    updatedSettings.ActivityCenterEnabled,
+		SubscriptionsEnabled:     updatedSettings.SubscriptionsEnabled,
 		CustomModelConfigEnabled: updatedSettings.CustomModelConfigEnabled,
 		IPv6EgressUIEnabled:      updatedSettings.IPv6EgressUIEnabled,
 

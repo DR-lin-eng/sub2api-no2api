@@ -752,6 +752,9 @@ export interface SystemSettings {
   // Activity Center feature switch
   activity_center_enabled: boolean;
 
+  // Subscriptions feature switch
+  subscriptions_enabled: boolean;
+
   // Custom Model Config feature switch
   custom_model_config_enabled: boolean;
 
@@ -1105,6 +1108,9 @@ export interface UpdateSettingsRequest {
 
   // Activity Center feature switch
   activity_center_enabled?: boolean;
+
+  // Subscriptions feature switch
+  subscriptions_enabled?: boolean;
 
   // Custom Model Config feature switch
   custom_model_config_enabled?: boolean;

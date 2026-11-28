@@ -33,7 +33,7 @@ describe('permission group navigation', () => {
   it('requires a payment grant and lands payment-only staff on orders', () => {
     const payment = staff(['payment.manage'])
     expect(adminLandingPath(payment, true)).toBe('/admin/orders')
-    for (const path of ['/admin/orders', '/admin/orders/dashboard', '/admin/orders/plans']) {
+    for (const path of ['/admin/commerce', '/admin/orders', '/admin/orders/dashboard', '/admin/orders/plans']) {
       expect(canAccessAdminPage(payment, path)).toBe(true)
       expect(canAccessAdminPage(staff(['dashboard.read']), path)).toBe(false)
     }

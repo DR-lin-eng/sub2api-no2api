@@ -232,6 +232,7 @@ import Icon from '@/common/widgets/icons/Icon.vue'
 import UserErrorRequestsTable from '@/features/usage/presentation/widgets/UserErrorRequestsTable.vue'
 import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
 import { formatReasoningEffort } from '@/core/utils/format'
+import { safeLocalStorage } from '@/core/utils/safeStorage'
 import { getLast24HourRange, parseRangeBoundary, toDateInputValue } from '@/core/utils/dateRange'
 import { BILLING_MODE_IMAGE, getBillingModeLabel } from '@/core/utils/billingMode'
 import { calculateOutputTokensPerSecond } from '@/core/utils/usageMetrics'
@@ -740,11 +741,11 @@ const isColumnVisible = (key: string) => !hiddenColumns.has(key)
 const toggleColumn = (key: string) => {
   if (hiddenColumns.has(key)) hiddenColumns.delete(key)
   else hiddenColumns.add(key)
-  localStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...hiddenColumns]))
+  safeLocalStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...hiddenColumns]))
 }
 const loadSavedColumns = () => {
   try {
-    const saved = localStorage.getItem(HIDDEN_COLUMNS_KEY)
+    const saved = safeLocalStorage.getItem(HIDDEN_COLUMNS_KEY)
     const values = saved ? JSON.parse(saved) as string[] : DEFAULT_HIDDEN_COLUMNS
     values.forEach((key) => hiddenColumns.add(key))
   } catch {
@@ -786,11 +787,11 @@ const isErrColumnVisible = (key: string) => !errHiddenColumns.has(key)
 const toggleErrColumn = (key: string) => {
   if (errHiddenColumns.has(key)) errHiddenColumns.delete(key)
   else errHiddenColumns.add(key)
-  localStorage.setItem(ERR_HIDDEN_COLUMNS_KEY, JSON.stringify([...errHiddenColumns]))
+  safeLocalStorage.setItem(ERR_HIDDEN_COLUMNS_KEY, JSON.stringify([...errHiddenColumns]))
 }
 const loadSavedErrColumns = () => {
   try {
-    const saved = localStorage.getItem(ERR_HIDDEN_COLUMNS_KEY)
+    const saved = safeLocalStorage.getItem(ERR_HIDDEN_COLUMNS_KEY)
     const values = saved ? (JSON.parse(saved) as string[]) : ERR_DEFAULT_HIDDEN_COLUMNS
     values.forEach((key) => errHiddenColumns.add(key))
   } catch {

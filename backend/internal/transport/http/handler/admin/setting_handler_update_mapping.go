@@ -288,6 +288,7 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 		ModelPlazaDescription:                              stringSetting(req.ModelPlazaDescription, previousSettings.ModelPlazaDescription),
 		MediaStudioEnabled:                                 boolValueOrDefault(req.MediaStudioEnabled, previousSettings.MediaStudioEnabled),
 		ActivityCenterEnabled:                              boolValueOrDefault(req.ActivityCenterEnabled, previousSettings.ActivityCenterEnabled),
+		SubscriptionsEnabled:                               boolValueOrDefault(req.SubscriptionsEnabled, previousSettings.SubscriptionsEnabled),
 		CustomModelConfigEnabled:                           boolValueOrDefault(req.CustomModelConfigEnabled, previousSettings.CustomModelConfigEnabled),
 		IPv6EgressUIEnabled:                                boolValueOrDefault(req.IPv6EgressUIEnabled, previousSettings.IPv6EgressUIEnabled),
 		AffiliateEnabled:                                   boolValueOrDefault(req.AffiliateEnabled, previousSettings.AffiliateEnabled),
