@@ -26,6 +26,7 @@ const (
 	ContentModerationActionHashBlock    = "hash_block"
 	ContentModerationActionKeywordBlock = "keyword_block"
 	ContentModerationActionError        = "error"
+	ContentModerationActionImageSafety  = "image_safety"
 	ContentModerationActionCyberPolicy  = "cyber_policy" // cyber_policy 硬阻断的风控日志 action（封号计数排除按此值过滤）
 
 	contentModerationKeywordCategory = "keyword"
@@ -495,7 +496,11 @@ type ContentModerationService struct {
 	emailService             *EmailService
 	httpClient               *http.Client
 	moderationProxyCache     atomic.Pointer[moderationProxyURLCacheEntry]
-	asyncQueue               chan *contentModerationTask
+	asyncMu                  sync.Mutex
+	asyncBuf                 []*contentModerationTask
+	asyncHead                int
+	asyncSize                int
+	asyncNotify              chan struct{}
 	lifecycleCtx             context.Context
 	lifecycleCancel          context.CancelFunc
 	workerMu                 sync.Mutex

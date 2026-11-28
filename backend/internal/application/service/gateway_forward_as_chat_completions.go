@@ -191,6 +191,10 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	// 且客户端在 body 里传了 thinking.type=enabled，补中默认 effort。
 	reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, body, mappedModel)
 
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 && s.rateLimitService != nil && account.IsAnthropicOAuthOrSetupToken() {
+		s.rateLimitService.UpdateSessionWindow(ctx, account, resp.Header)
+	}
+
 	// 14. Handle normal response
 	// Read Anthropic SSE → convert to Responses events → convert to CC format
 	var result *ForwardResult
@@ -443,16 +447,22 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 		}
 	}
 
-	writeChunk := func(chunk apicompat.ChatCompletionsChunk) bool {
+	toolRestorer := newToolNameStreamRestorer(c)
+	writeRawChunk := func(chunk apicompat.ChatCompletionsChunk) bool {
 		sse, err := apicompat.ChatChunkToSSE(chunk)
 		if err != nil {
 			return false
 		}
-		// Reverse tool name mapping: fake → real, per-chunk bytes.Replace.
-		// c 可能持有请求侧注入的 ToolNameRewrite；无则仅做静态前缀还原。
-		out := reverseToolNamesIfPresentString(c, sse)
-		if _, err := fmt.Fprint(c.Writer, out); err != nil {
+		if _, err := fmt.Fprint(c.Writer, sse); err != nil {
 			return true // client disconnected
+		}
+		return false
+	}
+	writeChunk := func(chunk apicompat.ChatCompletionsChunk) bool {
+		for _, restored := range toolRestorer.RestoreChatChunk(chunk) {
+			if writeRawChunk(restored) {
+				return true
+			}
 		}
 		return false
 	}
@@ -558,6 +568,9 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	finalCCChunks := apicompat.FinalizeResponsesChatStream(ccState)
 	for _, chunk := range finalCCChunks {
 		writeChunk(chunk) //nolint:errcheck
+	}
+	if flushed, ok := toolRestorer.flushChatChunk(ccState.ID, "chat.completion.chunk", ccState.Created, ccState.Model); ok {
+		writeRawChunk(flushed) //nolint:errcheck
 	}
 
 	// Write [DONE] marker
