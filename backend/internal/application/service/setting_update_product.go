@@ -100,6 +100,7 @@ func writeFeatureSystemSettingUpdates(updates map[string]string, settings *Syste
 	updates[SettingKeyModelPlazaDescription] = settings.ModelPlazaDescription
 	updates[SettingKeyMediaStudioEnabled] = strconv.FormatBool(settings.MediaStudioEnabled)
 	updates[SettingKeyActivityCenterEnabled] = strconv.FormatBool(settings.ActivityCenterEnabled)
+	updates[SettingKeySubscriptionsEnabled] = strconv.FormatBool(settings.SubscriptionsEnabled)
 	updates[SettingKeyCustomModelConfigEnabled] = strconv.FormatBool(settings.CustomModelConfigEnabled)
 	updates[SettingKeyIPv6EgressUIEnabled] = strconv.FormatBool(settings.IPv6EgressUIEnabled)
 	updates[SettingKeyAffiliateEnabled] = strconv.FormatBool(settings.AffiliateEnabled)

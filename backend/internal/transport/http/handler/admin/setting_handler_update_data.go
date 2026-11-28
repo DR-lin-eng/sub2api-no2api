@@ -377,6 +377,9 @@ type UpdateSettingsRequest struct {
 	// Activity Center feature switch
 	ActivityCenterEnabled *bool `json:"activity_center_enabled"`
 
+	// Subscription plans feature switch
+	SubscriptionsEnabled *bool `json:"subscriptions_enabled"`
+
 	// Custom model configuration feature switch
 	CustomModelConfigEnabled *bool `json:"custom_model_config_enabled"`
 

@@ -7,7 +7,7 @@ import type {
   ProviderInstance,
   SubscriptionPlan,
 } from '@/features/billing/paymentContracts'
-import type { AdminPaymentConfig, AdminPaymentOrderQuery } from '../dtos/adminPaymentDtos'
+import type { AdminPaymentConfig, AdminPaymentOrderQuery, CommerceOverview } from '../dtos/adminPaymentDtos'
 
 export function getConfig() {
   return apiClient.get<AdminPaymentConfig>('/admin/payment/config')
@@ -15,6 +15,12 @@ export function getConfig() {
 
 export function getDashboard(days?: number) {
   return apiClient.get<DashboardStats>('/admin/payment/dashboard', {
+    params: days ? { days } : undefined,
+  })
+}
+
+export function getCommerceOverview(days?: number) {
+  return apiClient.get<CommerceOverview>('/admin/payment/commerce-overview', {
     params: days ? { days } : undefined,
   })
 }

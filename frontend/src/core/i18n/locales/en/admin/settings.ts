@@ -108,6 +108,13 @@ export default {
           enabled: 'Enable Media Studio',
           enabledHint: 'When off, the user sidebar entry is hidden and direct visits to /media-studio return to the dashboard.',
         },
+        subscriptions: {
+          title: 'Subscription Plans',
+          description: 'Control whether subscription plans and the My Subscriptions entry are shown to users. Enabled by default; disable for balance-only sites.',
+          configureLink: 'View existing subscriptions in Subscriptions',
+          enabled: 'Enable subscription plans',
+          enabledHint: 'When off, hides the My Subscriptions sidebar button, header subscription progress, and checkout Subscribe tab, and blocks new subscription orders. Existing active subscriptions continue working.',
+        },
         activityCenter: {
           title: 'Activity Center',
           description: 'Control activity campaigns and rewards. Disabled by default.',

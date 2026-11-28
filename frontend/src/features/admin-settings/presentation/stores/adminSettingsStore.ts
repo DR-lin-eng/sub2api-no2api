@@ -2,54 +2,44 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getSettings } from '@/features/admin-settings/data/datasources/adminSettingsQueries'
 import { getConfig as getAdminPaymentConfig } from '@/features/admin-orders/data/datasources/adminPaymentQueries'
+import { safeLocalStorage } from '@/core/utils/safeStorage'
 import type { CustomMenuItem } from '@/types'
+
+const OPS_MONITORING_CACHE_KEY = 'ops_monitoring_enabled_cached'
+const OPS_REALTIME_CACHE_KEY = 'ops_realtime_monitoring_enabled_cached'
+const OPS_QUERY_MODE_CACHE_KEY = 'ops_query_mode_default_cached'
+const PAYMENT_ENABLED_CACHE_KEY = 'payment_enabled_cached'
 
 export const useAdminSettingsStore = defineStore('adminSettings', () => {
   const loaded = ref(false)
   const loading = ref(false)
 
   const readCachedBool = (key: string, defaultValue: boolean): boolean => {
-    try {
-      const raw = localStorage.getItem(key)
-      if (raw === 'true') return true
-      if (raw === 'false') return false
-    } catch {
-      // ignore localStorage failures
-    }
+    const raw = safeLocalStorage.getItem(key)
+    if (raw === 'true') return true
+    if (raw === 'false') return false
     return defaultValue
   }
 
   const writeCachedBool = (key: string, value: boolean) => {
-    try {
-      localStorage.setItem(key, value ? 'true' : 'false')
-    } catch {
-      // ignore localStorage failures
-    }
+    safeLocalStorage.setItem(key, value ? 'true' : 'false')
   }
 
   const readCachedString = (key: string, defaultValue: string): string => {
-    try {
-      const raw = localStorage.getItem(key)
-      if (typeof raw === 'string' && raw.length > 0) return raw
-    } catch {
-      // ignore localStorage failures
-    }
+    const raw = safeLocalStorage.getItem(key)
+    if (typeof raw === 'string' && raw.length > 0) return raw
     return defaultValue
   }
 
   const writeCachedString = (key: string, value: string) => {
-    try {
-      localStorage.setItem(key, value)
-    } catch {
-      // ignore localStorage failures
-    }
+    safeLocalStorage.setItem(key, value)
   }
 
   // Default open, but honor cached value to reduce UI flicker on first paint.
-  const opsMonitoringEnabled = ref(readCachedBool('ops_monitoring_enabled_cached', true))
-  const opsRealtimeMonitoringEnabled = ref(readCachedBool('ops_realtime_monitoring_enabled_cached', true))
-  const opsQueryModeDefault = ref(readCachedString('ops_query_mode_default_cached', 'auto'))
-  const paymentEnabled = ref(readCachedBool('payment_enabled_cached', false))
+  const opsMonitoringEnabled = ref(readCachedBool(OPS_MONITORING_CACHE_KEY, true))
+  const opsRealtimeMonitoringEnabled = ref(readCachedBool(OPS_REALTIME_CACHE_KEY, true))
+  const opsQueryModeDefault = ref(readCachedString(OPS_QUERY_MODE_CACHE_KEY, 'auto'))
+  const paymentEnabled = ref(readCachedBool(PAYMENT_ENABLED_CACHE_KEY, false))
   const customMenuItems = ref<CustomMenuItem[]>([])
 
   async function fetch(force = false): Promise<void> {
@@ -105,8 +95,22 @@ export const useAdminSettingsStore = defineStore('adminSettings', () => {
 
   function setOpsQueryModeDefaultLocal(value: string) {
     opsQueryModeDefault.value = value || 'auto'
-    writeCachedString('ops_query_mode_default_cached', opsQueryModeDefault.value)
+    writeCachedString(OPS_QUERY_MODE_CACHE_KEY, opsQueryModeDefault.value)
     loaded.value = true
+  }
+
+  function reset() {
+    loaded.value = false
+    loading.value = false
+    opsMonitoringEnabled.value = true
+    opsRealtimeMonitoringEnabled.value = true
+    opsQueryModeDefault.value = 'auto'
+    paymentEnabled.value = false
+    customMenuItems.value = []
+    safeLocalStorage.removeItem(OPS_MONITORING_CACHE_KEY)
+    safeLocalStorage.removeItem(OPS_REALTIME_CACHE_KEY)
+    safeLocalStorage.removeItem(OPS_QUERY_MODE_CACHE_KEY)
+    safeLocalStorage.removeItem(PAYMENT_ENABLED_CACHE_KEY)
   }
 
   // Keep UI consistent if we learn that ops is disabled via feature-gated 404s.
@@ -145,6 +149,7 @@ export const useAdminSettingsStore = defineStore('adminSettings', () => {
     setOpsMonitoringEnabledLocal,
     setOpsRealtimeMonitoringEnabledLocal,
     setPaymentEnabledLocal,
-    setOpsQueryModeDefaultLocal
+    setOpsQueryModeDefaultLocal,
+    reset
   }
 })

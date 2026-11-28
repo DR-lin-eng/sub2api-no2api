@@ -75,6 +75,12 @@ declare module 'vue-router' {
     requiresActivityCenter?: boolean
 
     /**
+     * Whether this route requires subscription plans to be enabled.
+     * @default false
+     */
+    requiresSubscriptions?: boolean
+
+    /**
      * Whether this route requires the IPv6 egress management UI to be enabled.
      * @default false
      */

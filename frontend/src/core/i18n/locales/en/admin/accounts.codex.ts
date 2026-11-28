@@ -4,7 +4,7 @@ export default {
     'OAuth compatibility switch for relays that reject namespace tools. Disabled by default so native Codex requests preserve namespace declarations; compact requests always use flattened tools.',
   codexFingerprintMode: 'Codex fingerprint convergence',
   codexFingerprintModeDesc:
-    'Opt-in for OpenAI OAuth accounts. Existing and newly created accounts remain off unless an administrator selects a convergence mode.',
+    'Applies to OpenAI OAuth accounts. Newly created accounts default to Device, session, and thread; existing accounts keep their saved mode.',
   codexFingerprintModeOff: 'Off (preserve client identifiers)',
   codexFingerprintModeDevice: 'Device only',
   codexFingerprintModeSession: 'Device and session',

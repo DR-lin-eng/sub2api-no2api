@@ -293,6 +293,13 @@ export function useOnboardingTour(options: OnboardingOptions) {
         if (!element && step.element === '[data-tour="account-form-platform"]') {
           document.querySelector<HTMLButtonElement>('[data-tour="account-change-provider"]')?.click()
         }
+        // Admin's "My Account" sidebar section defaults to collapsed; expand it before highlighting API Keys.
+        if (!element && step.element === '[data-tour="sidebar-my-keys"]') {
+          const toggleBtn = document.querySelector<HTMLButtonElement>('[data-tour-expand="admin-my-account"]')
+          if (toggleBtn && toggleBtn.getAttribute('aria-expanded') !== 'true') {
+            toggleBtn.click()
+          }
+        }
         const accountPanel = element?.closest<HTMLElement>('[data-account-tab]')
         if (accountPanel && !accountPanel.getClientRects().length) {
           document.querySelector<HTMLButtonElement>(`[data-tour="account-tab-${accountPanel.dataset.accountTab}"]`)?.click()

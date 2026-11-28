@@ -10,9 +10,10 @@ import promptAudit from './promptAudit'
 import cluster from './cluster'
 import ingressRisk from './ingressRisk'
 import egress from './egress'
-import customModelConfig from './customModelConfig'
 import accountInspection from './accountInspection'
 import stateDiagnostics from './stateDiagnostics'
+import customModelConfig from './customModelConfig'
+import commerce from './commerce'
 
 export default {
   ...overview,
@@ -27,7 +28,8 @@ export default {
   ...cluster,
   ...ingressRisk,
   ...egress,
-  ...accountInspection,
   customModelConfig,
+  ...accountInspection,
   ...stateDiagnostics,
+  commerce,
 }

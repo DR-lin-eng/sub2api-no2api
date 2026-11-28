@@ -278,6 +278,8 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/features/activity-center/presentation/pages/ActivityRecordsPage.vue'),
     meta: {
       requiresAuth: true,
+      requiresAdmin: false,
+      requiresActivityCenter: true,
       title: 'Activity Records',
       titleKey: 'activityCenter.records.title'
     }
@@ -387,6 +389,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
+      requiresSubscriptions: true,
       title: 'My Subscriptions',
       titleKey: 'userSubscriptions.title',
       descriptionKey: 'userSubscriptions.description'
@@ -911,6 +914,18 @@ const routes: RouteRecordRaw[] = [
 
   // ==================== Payment Admin Routes ====================
   {
+    path: '/admin/commerce',
+    name: 'AdminCommerceOverview',
+    component: () => import('@/features/admin-orders/presentation/pages/AdminCommerceOverviewPage.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Commerce Overview',
+      titleKey: 'nav.commerceOverview',
+      descriptionKey: 'admin.commerce.description',
+    }
+  },
+  {
     path: '/admin/orders/dashboard',
     name: 'AdminPaymentDashboard',
     component: () => import('@/features/admin-orders/presentation/pages/AdminPaymentDashboardPage.vue'),
@@ -1197,7 +1212,7 @@ router.beforeEach(async (to, _from, next) => {
   // 公共设置可能尚未加载（App.vue 的 onMounted 异步拉取晚于首次导航，且纯静态部署
   // 无 __APP_CONFIG__ 注入）。此时 cachedPublicSettings 为空会把 payment/risk_control
   // 误判为“未启用”而错误拦截，故这里先确保设置加载完成。
-  if ((to.meta.requiresMCP || to.meta.requiresPayment || to.meta.requiresRiskControl || to.meta.requiresSupportChat || to.meta.requiresMediaStudio || to.meta.requiresActivityCenter || to.meta.requiresIPv6Egress) && !appStore.publicSettingsLoaded) {
+  if ((to.meta.requiresMCP || to.meta.requiresPayment || to.meta.requiresSubscriptions || to.meta.requiresRiskControl || to.meta.requiresSupportChat || to.meta.requiresMediaStudio || to.meta.requiresActivityCenter || to.meta.requiresIPv6Egress) && !appStore.publicSettingsLoaded) {
     try {
       await appStore.fetchPublicSettings()
     } catch (error) {
@@ -1220,6 +1235,15 @@ router.beforeEach(async (to, _from, next) => {
     to.meta.requiresPayment &&
     appStore.publicSettingsLoaded &&
     appStore.cachedPublicSettings?.payment_enabled === false
+  ) {
+    next(landingPath())
+    return
+  }
+
+  if (
+    to.meta.requiresSubscriptions &&
+    appStore.publicSettingsLoaded &&
+    appStore.cachedPublicSettings?.subscriptions_enabled === false
   ) {
     next(landingPath())
     return
@@ -1269,11 +1293,26 @@ router.beforeEach(async (to, _from, next) => {
   // 简易模式下限制访问某些页面
   if (authStore.isSimpleMode) {
     const restrictedPaths = [
+      '/admin/users',
       '/admin/groups',
+      '/admin/channels',
       '/admin/subscriptions',
       '/admin/redeem',
+      '/admin/promo-codes',
+      '/admin/affiliates',
+      '/admin/commerce',
+      '/admin/orders',
+      '/admin/audit-logs',
+      '/admin/security-audit/ingress',
       '/subscriptions',
-      '/redeem'
+      '/redeem',
+      '/purchase',
+      '/orders',
+      '/affiliate',
+      '/usage',
+      '/available-channels',
+      '/batch-image',
+      '/media-studio',
     ]
 
     if (restrictedPaths.some((path) => to.path.startsWith(path))) {

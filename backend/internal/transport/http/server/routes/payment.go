@@ -92,8 +92,9 @@ func RegisterPaymentRoutes(
 	adminGroup.Use(gin.HandlerFunc(auditLog))
 	adminGroup.Use(middleware.AdminComplianceGuard(settingService))
 	{
-		// Dashboard
+		// Dashboard & Commerce Overview
 		adminGroup.GET("/dashboard", adminPaymentHandler.GetDashboard)
+		adminGroup.GET("/commerce-overview", adminPaymentHandler.GetCommerceOverview)
 
 		// Config
 		adminGroup.GET("/config", adminPaymentHandler.GetConfig)

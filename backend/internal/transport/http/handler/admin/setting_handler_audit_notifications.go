@@ -69,6 +69,9 @@ func appendNotificationAndRiskSettingChanges(changed []string, before, after *se
 	if before.ActivityCenterEnabled != after.ActivityCenterEnabled {
 		changed = append(changed, "activity_center_enabled")
 	}
+	if before.SubscriptionsEnabled != after.SubscriptionsEnabled {
+		changed = append(changed, "subscriptions_enabled")
+	}
 	if before.CustomModelConfigEnabled != after.CustomModelConfigEnabled {
 		changed = append(changed, "custom_model_config_enabled")
 	}

@@ -72,6 +72,9 @@ func (s *SettingService) applyFeatureSettings(result *SystemSettings, settings m
 	// Activity Center feature (default: disabled; strict true)
 	result.ActivityCenterEnabled = settings[SettingKeyActivityCenterEnabled] == "true"
 
+	// Subscriptions feature (default: enabled; opt-out)
+	result.SubscriptionsEnabled = !isFalseSettingValue(settings[SettingKeySubscriptionsEnabled])
+
 	// Custom model configuration feature (default: disabled; strict true)
 	result.CustomModelConfigEnabled = settings[SettingKeyCustomModelConfigEnabled] == "true"
 
