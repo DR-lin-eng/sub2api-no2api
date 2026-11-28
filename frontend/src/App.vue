@@ -10,6 +10,7 @@ import { useSubscriptionStore } from '@/features/subscriptions/presentation/stor
 import { useAnnouncementStore } from '@/features/announcements/presentation/stores/announcementsStore'
 import { useAdminComplianceStore } from '@/features/admin-settings/presentation/stores/adminComplianceStore'
 import { useAdminSettingsStore } from '@/features/admin-settings/presentation/stores/adminSettingsStore'
+import { resetBatchImageAccess } from '@/features/batch-image/presentation/composables/useBatchImageAccess'
 import { getSetupStatus } from '@/features/setup/data/datasources/setupDatasource'
 import { useSupportUnreadPolling } from '@/features/support-chat/presentation/composables/useSupportUnreadPolling'
 import { useSupportBrowserNotifications } from '@/features/support-chat/presentation/composables/useSupportBrowserNotifications'
@@ -96,9 +97,19 @@ function onAdminComplianceRequired(event: Event) {
   adminComplianceStore.requireAcknowledgement(detail)
 }
 
+let announcementLoginTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearAnnouncementLoginTimer() {
+  if (announcementLoginTimer !== null) {
+    clearTimeout(announcementLoginTimer)
+    announcementLoginTimer = null
+  }
+}
+
 watch(
   () => authStore.isAuthenticated,
   (isAuthenticated, oldValue) => {
+    clearAnnouncementLoginTimer()
     if (isAuthenticated) {
       if (authStore.canAccessAdmin) {
         adminComplianceStore.fetchStatus().catch((error) => {
@@ -115,7 +126,12 @@ watch(
       // Announcements: new login vs page refresh restore
       if (oldValue === false) {
         // New login: delay 3s then force fetch
-        setTimeout(() => announcementStore.fetchAnnouncements(true), 3000)
+        announcementLoginTimer = setTimeout(() => {
+          announcementLoginTimer = null
+          if (authStore.isAuthenticated) {
+            announcementStore.fetchAnnouncements(true)
+          }
+        }, 3000)
       } else {
         // Page refresh restore (oldValue was undefined)
         announcementStore.fetchAnnouncements()
@@ -128,6 +144,8 @@ watch(
       subscriptionStore.clear()
       announcementStore.reset()
       adminComplianceStore.reset()
+      adminSettingsStore.reset()
+      resetBatchImageAccess()
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   },
@@ -142,6 +160,7 @@ router.afterEach(() => {
 })
 
 onBeforeUnmount(() => {
+  clearAnnouncementLoginTimer()
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('admin-compliance-required', onAdminComplianceRequired)
 })

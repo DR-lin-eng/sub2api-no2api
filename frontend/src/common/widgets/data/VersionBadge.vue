@@ -891,6 +891,8 @@ async function handleRollback() {
   }
 }
 
+let countdownInterval: ReturnType<typeof setInterval> | null = null
+
 async function handleRestart() {
   if (restarting.value) return
   if (!window.confirm(t('version.confirmRestartAction'))) return
@@ -903,14 +905,17 @@ async function handleRestart() {
     // Service will restart, page will reload automatically or show disconnected
   } catch {
     // Expected - connection will be lost during restart
-    console.log('Service restarting...')
   }
 
   // Start countdown
-  const countdownInterval = setInterval(() => {
+  if (countdownInterval) clearInterval(countdownInterval)
+  countdownInterval = setInterval(() => {
     restartCountdown.value--
     if (restartCountdown.value <= 0) {
-      clearInterval(countdownInterval)
+      if (countdownInterval) {
+        clearInterval(countdownInterval)
+        countdownInterval = null
+      }
       // Try to check if service is back before reload
       checkServiceAndReload()
     }
@@ -962,6 +967,10 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (countdownInterval) {
+    clearInterval(countdownInterval)
+    countdownInterval = null
+  }
   document.removeEventListener('click', handleClickOutside)
 })
 </script>

@@ -433,6 +433,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 
 		MediaStudioEnabled:       settings.MediaStudioEnabled,
 		ActivityCenterEnabled:    settings.ActivityCenterEnabled,
+		SubscriptionsEnabled:     settings.SubscriptionsEnabled,
 		CustomModelConfigEnabled: settings.CustomModelConfigEnabled,
 		IPv6EgressUIEnabled:      settings.IPv6EgressUIEnabled,
 

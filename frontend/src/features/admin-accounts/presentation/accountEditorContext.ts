@@ -260,11 +260,14 @@ export interface CreateAccountAdvancedContext
 export interface CreateAccountFooterContext {
   canExchangeCode: ComputedRef<boolean | ''>
   currentOAuthLoading: ComputedRef<boolean>
+  form: CreateAccountFormState
   goBackToBasicInfo: () => void
   handleClose: () => void
   handleExchangeCode: () => Promise<void>
   isManualInputMethod: ComputedRef<boolean>
   isOAuthFlow: ComputedRef<boolean>
+  isSimpleMode: ComputedRef<boolean>
+  proxies: ComputedRef<Proxy[]>
   step: Ref<number>
   submitting: Ref<boolean>
   t: Translate

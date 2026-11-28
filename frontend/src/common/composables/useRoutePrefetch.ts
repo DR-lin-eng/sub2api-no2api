@@ -22,15 +22,25 @@ type ComponentImportFn = () => Promise<unknown>
 const PREFETCH_ADJACENCY: Record<string, string[]> = {
   // Admin routes - 预加载最常访问的相邻页面
   '/admin/dashboard': ['/admin/accounts', '/admin/users'],
+  '/admin/usage': ['/admin/dashboard', '/admin/ops'],
+  '/admin/ops': ['/admin/dashboard', '/admin/usage'],
   '/admin/accounts': ['/admin/dashboard', '/admin/users'],
+  '/admin/account-inspection': ['/admin/account-quality', '/admin/state-diagnostics'],
+  '/admin/account-quality': ['/admin/account-inspection', '/admin/state-diagnostics'],
+  '/admin/state-diagnostics': ['/admin/accounts', '/admin/account-quality'],
   '/admin/users': ['/admin/groups', '/admin/dashboard'],
   '/admin/groups': ['/admin/subscriptions', '/admin/users'],
+  '/admin/channels/pricing': ['/admin/channels/monitor', '/admin/groups'],
   '/admin/subscriptions': ['/admin/groups', '/admin/redeem'],
+  '/admin/orders': ['/admin/orders/dashboard', '/admin/orders/plans'],
+  '/admin/settings': ['/admin/dashboard', '/admin/audit-logs'],
   // User routes
   '/dashboard': ['/keys', '/usage'],
   '/activity-center': ['/dashboard', '/keys', '/usage'],
   '/keys': ['/dashboard', '/usage'],
   '/usage': ['/keys', '/redeem'],
+  '/purchase': ['/subscriptions', '/orders'],
+  '/subscriptions': ['/purchase', '/orders'],
   '/redeem': ['/usage', '/profile'],
   '/profile': ['/dashboard', '/keys']
 }

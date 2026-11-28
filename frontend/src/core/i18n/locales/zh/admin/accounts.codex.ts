@@ -4,7 +4,7 @@ export default {
     '仅用于不接受 namespace 工具的 OAuth 中继兼容。默认关闭以保留原生 Codex namespace 声明；compact 请求始终使用摊平工具。',
   codexFingerprintMode: 'Codex 指纹收敛',
   codexFingerprintModeDesc:
-    '仅对 OpenAI OAuth 账号按需启用。旧账号升级和新建账号均保持关闭，只有管理员显式选择后才会收敛标识。',
+    '仅对 OpenAI OAuth 账号生效。新建账号默认使用「设备、会话与线程」收敛标识；存量账号保持原配置。',
   codexFingerprintModeOff: '关闭（保留客户端标识）',
   codexFingerprintModeDevice: '仅设备',
   codexFingerprintModeSession: '设备与会话',

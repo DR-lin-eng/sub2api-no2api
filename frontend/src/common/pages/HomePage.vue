@@ -493,6 +493,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/features/auth'
 import { useAppStore } from '@/core/stores/appStore'
+import { adminLandingPath } from '@/core/routes/adminPermissions'
 import LocaleSwitcher from '@/common/widgets/data/LocaleSwitcher.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/core/services/featureFlags'
@@ -534,8 +535,9 @@ const githubUrl = 'https://github.com/DR-lin-eng/sub2api-no2api'
 
 // Auth state
 const isAuthenticated = computed(() => authStore.isAuthenticated)
-const isAdmin = computed(() => authStore.isAdmin)
-const dashboardPath = computed(() => isAdmin.value ? '/admin/dashboard' : '/dashboard')
+const dashboardPath = computed(() =>
+  adminLandingPath(authStore, appStore.cachedPublicSettings?.support_chat_enabled === true),
+)
 const userInitial = computed(() => {
   const user = authStore.user
   if (!user || !user.email) return ''

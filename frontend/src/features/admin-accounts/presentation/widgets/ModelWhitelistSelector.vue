@@ -6,7 +6,10 @@
         @click="toggleDropdown"
         class="cursor-pointer rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-dark-500 dark:bg-dark-700"
       >
-        <div class="grid grid-cols-2 gap-1.5">
+        <div
+          v-if="modelValue.length > 0"
+          class="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto pr-1"
+        >
           <span
             v-for="model in modelValue"
             :key="model"
@@ -25,7 +28,13 @@
             </button>
           </span>
         </div>
-        <div class="mt-2 flex items-center justify-between border-t border-gray-200 pt-2 dark:border-dark-600">
+        <p v-else class="py-1 text-xs text-gray-400 dark:text-gray-500">
+          {{ t('admin.accounts.selectAllowedModels') }}
+        </p>
+        <div
+          class="flex items-center justify-between border-t border-gray-200 pt-2 dark:border-dark-600"
+          :class="modelValue.length > 0 ? 'mt-2' : 'mt-1'"
+        >
           <span class="text-xs text-gray-400">{{ t('admin.accounts.modelCount', { count: modelValue.length }) }}</span>
           <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />

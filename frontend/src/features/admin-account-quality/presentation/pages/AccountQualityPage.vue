@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <main class="mx-auto max-w-[1400px] space-y-5 pb-12">
+    <div class="mx-auto max-w-[1400px] space-y-5 pb-12">
       <header class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200 pb-4 dark:border-dark-700">
         <div>
           <div class="flex items-center gap-2">
@@ -21,7 +21,7 @@
         </div>
       </header>
 
-      <div v-if="errorMessage || run?.error" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ errorMessage || run?.error }}</div>
+      <div v-if="errorMessage || run?.error" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">{{ errorMessage || run?.error }}</div>
 
       <section v-if="run?.progress" class="rounded-lg border border-primary-200 bg-primary-50 p-4 dark:border-primary-900/60 dark:bg-primary-950/30">
         <div class="flex flex-wrap items-center justify-between gap-2 text-sm font-medium"><span>{{ t('admin.accountQuality.progressTitle') }}</span><span>{{ runProgress.completed }} / {{ runProgress.total }}</span></div>
@@ -94,7 +94,7 @@
         <span>{{ page }} / {{ overview?.results.pages }} · {{ overview?.results.total }}</span>
         <button class="btn btn-secondary" :disabled="page >= (overview?.results.pages || 1) || loading" @click="changePage(1)">{{ t('common.next') }}</button>
       </div>
-    </main>
+    </div>
   </AppLayout>
 </template>
 
@@ -113,7 +113,7 @@ import type { AccountQualityOverview, AccountQualityResult, AccountQualitySettin
 
 const { t } = useI18n(); const appStore = useAppStore(); const loading = ref(false); const saving = ref(false); const running = ref(false); const errorMessage = ref(''); const overview = ref<AccountQualityOverview | null>(null); const results = computed<AccountQualityResult[]>(() => overview.value?.results.items ?? []); const run = computed(() => overview.value?.run); const runProgress = computed(() => run.value?.progress ?? { total: 0, completed: 0 }); const progressPercent = computed(() => { const progress = runProgress.value; return progress.total <= 0 ? 0 : Math.min(100, Math.round((progress.completed / progress.total) * 100)) })
 const settings = reactive<AccountQualitySettings>({ enabled: false, interval_minutes: 10, timeout_seconds: 120, model: '', effort: 'medium', stage1_enabled: true, stage1_prompt: '', stage1_answer: '21', stage2_enabled: true, stage2_prompt: '', failure_threshold: 2, recovery_threshold: 2, degraded_group_id: null, source_group_id: null, max_concurrent: 4, min_confidence: 0.85, code_match_threshold: 55, code_match_normal_class: 'model_a', min_reasoning_tokens: 0, inject_turn_state: false, public_enabled: false }); const groups = ref<Array<{ id: number; name: string; platform?: string }>>([]); let timer: ReturnType<typeof setInterval> | null = null
-const statusLabel = computed(() => run.value?.status === 'running' ? t('admin.accountInspection.status.running') : run.value?.status === 'failed' ? t('admin.accountInspection.status.failed') : run.value?.status === 'succeeded' ? t('admin.accountInspection.status.succeeded') : t('admin.accountInspection.status.idle')); const statusClass = computed(() => run.value?.status === 'failed' ? 'bg-red-50 text-red-700' : run.value?.status === 'succeeded' ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'); const summaryItems = computed(() => { const s = run.value?.summary ?? { inspected: 0, passed: 0, degraded: 0, uncertain: 0, errors: 0, switched: 0, reasoning_token_distribution: { average_tokens: null, measured_accounts: 0, unknown_accounts: 0, buckets: [] } }; return [{ key: 'inspected', label: t('admin.accountInspection.summary.inspected'), value: s.inspected }, { key: 'passed', label: t('admin.accountQuality.passed'), value: s.passed }, { key: 'degraded', label: t('admin.accountInspection.summary.qualityDegraded'), value: s.degraded }, { key: 'uncertain', label: t('admin.accountQuality.uncertain'), value: s.uncertain }, { key: 'errors', label: t('admin.accountQuality.errors'), value: s.errors }, { key: 'switched', label: t('admin.accountInspection.summary.qualitySwitched'), value: s.switched }] })
+const statusLabel = computed(() => run.value?.status === 'running' ? t('admin.accountInspection.status.running') : run.value?.status === 'failed' ? t('admin.accountInspection.status.failed') : run.value?.status === 'succeeded' ? t('admin.accountInspection.status.succeeded') : t('admin.accountInspection.status.idle')); const statusClass = computed(() => run.value?.status === 'failed' ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300' : run.value?.status === 'succeeded' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300'); const summaryItems = computed(() => { const s = run.value?.summary ?? { inspected: 0, passed: 0, degraded: 0, uncertain: 0, errors: 0, switched: 0, reasoning_token_distribution: { average_tokens: null, measured_accounts: 0, unknown_accounts: 0, buckets: [] } }; return [{ key: 'inspected', label: t('admin.accountInspection.summary.inspected'), value: s.inspected }, { key: 'passed', label: t('admin.accountQuality.passed'), value: s.passed }, { key: 'degraded', label: t('admin.accountInspection.summary.qualityDegraded'), value: s.degraded }, { key: 'uncertain', label: t('admin.accountQuality.uncertain'), value: s.uncertain }, { key: 'errors', label: t('admin.accountQuality.errors'), value: s.errors }, { key: 'switched', label: t('admin.accountInspection.summary.qualitySwitched'), value: s.switched }] })
 const reasoningDistribution = computed(() => run.value?.summary.reasoning_token_distribution ?? { average_tokens: null, measured_accounts: 0, unknown_accounts: 0, buckets: [] }); const reasoningBuckets = computed(() => reasoningDistribution.value.buckets); const reasoningAverage = computed(() => reasoningDistribution.value.average_tokens == null ? '-' : reasoningDistribution.value.average_tokens.toFixed(1)); const reasoningMeasured = computed(() => reasoningDistribution.value.measured_accounts); const reasoningUnknown = computed(() => reasoningDistribution.value.unknown_accounts)
 function reasoningBucketLabel(key: string): string { const labels: Record<string, string> = { '0_49': t('admin.accountQuality.reasoningBuckets.0_49'), '50_99': t('admin.accountQuality.reasoningBuckets.50_99'), '100_249': t('admin.accountQuality.reasoningBuckets.100_249'), '250_499': t('admin.accountQuality.reasoningBuckets.250_499'), '500_999': t('admin.accountQuality.reasoningBuckets.500_999'), '1000_plus': t('admin.accountQuality.reasoningBuckets.1000_plus') }; return labels[key] ?? key }
 function qualityStageLabel(status?: string): string { if (status === 'running') return t('admin.accountInspection.running'); if (status === 'queued') return t('admin.accountQuality.queued'); if (status === 'passed') return t('admin.accountQuality.stagePassed'); if (status === 'wrong') return t('admin.accountQuality.stageWrong'); if (status === 'interrupted') return t('admin.accountQuality.outputInterrupted'); if (status === 'uncertain') return t('admin.accountQuality.uncertain'); if (status === 'error') return t('admin.accountQuality.errors'); if (status === 'disabled') return t('admin.accountQuality.stageDisabled'); return '-' }
@@ -184,7 +184,7 @@ onBeforeUnmount(() => { disposed = true; if (timer) clearInterval(timer); clearI
 
 <style scoped>
 .field-group { display: flex; flex-direction: column; gap: 0.35rem; }
-.field-label { color: rgb(107 114 128); font-size: 0.75rem; line-height: 1rem; }
-.field-hint { color: rgb(156 163 175); font-size: 0.7rem; line-height: 1rem; }
-.toggle-field { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-radius: .375rem; background: rgb(249 250 251); padding: .625rem .75rem; font-size: .875rem; color: rgb(55 65 81); }
+.field-label { @apply text-xs text-gray-500 dark:text-dark-400; }
+.field-hint { @apply text-[11px] leading-4 text-gray-400 dark:text-dark-500; }
+.toggle-field { @apply flex items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-700 dark:border-dark-700 dark:bg-dark-800/70 dark:text-gray-200; }
 </style>

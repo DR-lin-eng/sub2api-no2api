@@ -105,7 +105,11 @@ describe('auth and profile modularization', () => {
 
     expect(findings).toEqual([])
     expect(appHeaderSource).not.toContain('{{ user.role }}')
-    expect(appHeaderSource).toContain("authStore.isAdmin ? t('profile.administrator') : t('profile.user')")
+    expect(appHeaderSource).toContain("authStore.isAdmin")
+    expect(appHeaderSource).toContain("t('profile.administrator')")
+    expect(appHeaderSource).toContain("authStore.canAccessAdmin")
+    expect(appHeaderSource).toContain("t('nav.roleStaff')")
+    expect(appHeaderSource).toContain("t('profile.user')")
   })
 
   it('keeps the compatibility facade network-free and delegates by concern', () => {

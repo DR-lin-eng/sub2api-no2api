@@ -108,6 +108,13 @@ export default {
           enabled: '启用媒体工坊',
           enabledHint: '关闭后用户侧边栏隐藏媒体工坊入口，直接访问 /media-studio 会返回控制台。',
         },
+        subscriptions: {
+          title: '订阅套餐',
+          description: '控制是否向用户开放订阅套餐与「我的订阅」入口。默认开启，适合仅按余额计费的站点按需关闭。',
+          configureLink: '前往 订阅管理 查看存量订阅',
+          enabled: '启用订阅套餐功能',
+          enabledHint: '关闭后将隐藏用户侧边栏「我的订阅」按钮、顶栏订阅进度与充值页「订阅套餐」标签，并禁止创建新的订阅订单；存量订阅不受影响。',
+        },
         activityCenter: {
           title: '活动中心',
           description: '控制活动中心活动和奖励功能。默认关闭。',

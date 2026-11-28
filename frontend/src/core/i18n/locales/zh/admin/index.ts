@@ -13,6 +13,7 @@ import egress from './egress'
 import accountInspection from './accountInspection'
 import stateDiagnostics from './stateDiagnostics'
 import customModelConfig from './customModelConfig'
+import commerce from './commerce'
 
 export default {
   ...overview,
@@ -30,4 +31,5 @@ export default {
   customModelConfig,
   ...accountInspection,
   ...stateDiagnostics,
+  commerce,
 }

@@ -1,7 +1,13 @@
 <template>
     <CreateAccountStepIndicator :context="createAccountStepIndicatorContext" />
 
-    <AccountFormTabs v-if="step === 1" :openai="form.platform === 'openai'" v-model="tab" class="mx-auto max-w-7xl" />
+    <AccountFormTabs
+      v-if="step === 1"
+      :openai="form.platform === 'openai'"
+      :badges="tabBadges"
+      v-model="tab"
+      class="mx-auto max-w-7xl"
+    />
 
     <!-- Step 1: Basic Info -->
     <form
@@ -11,39 +17,74 @@
       class="mx-auto max-w-7xl"
       @invalid.capture="revealInvalid"
     >
-      <div v-show="tab === 'connection'" data-account-tab="connection" class="grid items-start gap-5 lg:grid-cols-2">
-        <section class="min-w-0 space-y-4 rounded-xl border border-gray-200 p-4 dark:border-dark-600 sm:p-5">
-          <CreateAccountPlatformFields :context="createAccountPlatformContext" />
-        </section>
-        <section class="min-w-0 space-y-4 rounded-xl border border-gray-200 p-4 dark:border-dark-600 sm:p-5">
-          <h4 class="font-semibold text-gray-900 dark:text-white">{{ t('admin.accounts.providerSetup.credentials') }}</h4>
-          <CreateAccountCredentialFields :context="createAccountCredentialContext" />
-          <p v-if="isOAuthFlow && form.platform !== 'anthropic' && form.platform !== 'grok'" class="text-sm text-gray-500">{{ t('admin.accounts.providerSetup.oauthHint') }}</p>
-        </section>
-      </div>
-      <div v-if="form.platform === 'openai'" v-show="tab === 'openai'" data-account-tab="openai" class="mx-auto max-w-4xl space-y-4">
-        <CreateOpenAISettings :context="createAccountAdvancedContext" />
-        <OpenAIImageToolPolicy v-model="codexImageToolMode" />
-        <OpenAIImageSizeTiersField v-model="openAIImageSizeTiers" />
-        <OpenAIQuotaPauseFields
-          v-model:auto-pause5h-disabled="autoPause5hDisabled" v-model:auto-pause7d-disabled="autoPause7dDisabled"
-          v-model:auto-pause5h-threshold="autoPause5hThreshold" v-model:auto-pause7d-threshold="autoPause7dThreshold"
-        />
-        <div v-if="form.type === 'oauth'" class="space-y-2 border-t border-gray-200 py-4 dark:border-dark-600">
-          <label class="input-label">{{ t('admin.accounts.openai.planType') }}</label>
-          <Select v-model="planType" :aria-label="t('admin.accounts.openai.planType')" :options="planTypeOptions" />
-          <p class="input-hint">{{ t('admin.accounts.providerSetup.oauthPlanHint') }}</p>
+      <div v-show="tab === 'connection'" data-account-tab="connection" class="space-y-4">
+        <div class="rounded-xl border border-gray-200 bg-gray-50/60 p-3.5 dark:border-dark-600 dark:bg-dark-900/40 sm:px-5 sm:py-4">
+          <CreateAccountPlatformFields :context="createAccountPlatformContext" section="auth" />
         </div>
-        <label v-if="form.type === 'oauth'" class="flex items-start justify-between gap-4 border-t border-gray-200 py-4 dark:border-dark-600">
-          <span>
-            <span class="input-label">{{ t('admin.accounts.openai.excelBpsEnabled') }}</span>
-            <span class="input-hint">{{ t('admin.accounts.openai.excelBpsEnabledDesc') }}</span>
-          </span>
-          <input v-model="excelBpsEnabled" type="checkbox" data-testid="create-excel-bps" class="mt-1 rounded border-gray-300 text-primary-600" />
-        </label>
+
+        <div class="grid items-start gap-5 lg:grid-cols-2">
+          <AccountSectionCard
+            icon="key"
+            :title="t('admin.accounts.providerSetup.basicsAndCredentials')"
+          >
+            <CreateAccountPlatformFields :context="createAccountPlatformContext" section="name" />
+            <CreateAccountCredentialFields :context="createAccountCredentialContext" />
+            <CreateAccountPlatformFields :context="createAccountPlatformContext" section="platform" />
+            <div
+              v-if="isOAuthFlow && form.platform !== 'anthropic' && form.platform !== 'grok'"
+              class="flex items-start gap-2.5 rounded-lg border border-primary-200/80 bg-primary-50/70 px-3.5 py-2.5 text-xs text-primary-800 dark:border-primary-800/50 dark:bg-primary-900/20 dark:text-primary-200"
+            >
+              <Icon name="infoCircle" size="sm" class="mt-0.5 shrink-0 text-primary-600 dark:text-primary-400" />
+              <p>{{ t('admin.accounts.providerSetup.oauthHint') }}</p>
+            </div>
+            <CreateAccountPlatformFields :context="createAccountPlatformContext" section="notes" />
+          </AccountSectionCard>
+
+          <CreateAccountScheduleCard
+            :advanced="createAccountAdvancedContext"
+            :credential="createAccountCredentialContext"
+          />
+        </div>
       </div>
-      <div v-show="tab === 'scheduling'" data-account-tab="scheduling" class="mx-auto max-w-4xl space-y-5">
+
+      <div v-if="form.platform === 'openai'" v-show="tab === 'openai'" data-account-tab="openai" class="mx-auto max-w-5xl space-y-5">
+        <CreateOpenAISettings :context="createAccountAdvancedContext">
+          <template #models-tools>
+            <OpenAIImageToolPolicy v-model="codexImageToolMode" />
+            <OpenAIImageSizeTiersField v-model="openAIImageSizeTiers" />
+          </template>
+          <template #quota-pause>
+            <OpenAIQuotaPauseFields
+              v-model:auto-pause5h-disabled="autoPause5hDisabled"
+              v-model:auto-pause7d-disabled="autoPause7dDisabled"
+              v-model:auto-pause5h-threshold="autoPause5hThreshold"
+              v-model:auto-pause7d-threshold="autoPause7dThreshold"
+            />
+          </template>
+          <template #oauth-extra>
+            <div v-if="form.type === 'oauth'" class="space-y-2 border-t border-gray-100 pt-4 dark:border-dark-700">
+              <label class="input-label">{{ t('admin.accounts.openai.planType') }}</label>
+              <Select v-model="planType" :aria-label="t('admin.accounts.openai.planType')" :options="planTypeOptions" />
+              <p class="input-hint">{{ t('admin.accounts.providerSetup.oauthPlanHint') }}</p>
+            </div>
+            <div v-if="form.type === 'oauth'" class="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700">
+              <div class="min-w-0">
+                <label class="input-label mb-0">{{ t('admin.accounts.openai.excelBpsEnabled') }}</label>
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.openai.excelBpsEnabledDesc') }}</p>
+              </div>
+              <Toggle
+                v-model="excelBpsEnabled"
+                data-testid="create-excel-bps"
+                :aria-label="t('admin.accounts.openai.excelBpsEnabled')"
+              />
+            </div>
+          </template>
+        </CreateOpenAISettings>
+      </div>
+
+      <div v-show="tab === 'scheduling'" data-account-tab="scheduling" class="mx-auto max-w-5xl space-y-5">
         <CreateAccountAdvancedFields :context="createAccountAdvancedContext" />
+        <CreateAccountPolicyFields :context="createAccountCredentialContext" />
       </div>
     </form>
 
@@ -105,6 +146,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AccountFormTabs from './AccountFormTabs.vue'
+import { computeAccountFormBadges } from '../accountFormBadges'
 import { useAccountFormTab } from '../composables/useAccountFormTab'
 import { useAppStore } from '@/core/stores/appStore'
 import {
@@ -177,8 +219,13 @@ import {
   type OpenAIWSMode
 } from '@/core/utils/openaiWsMode'
 import OAuthAuthorizationFlow from './OAuthAuthorizationFlow.vue'
+import AccountSectionCard from './AccountSectionCard.vue'
+import Icon from '@/common/widgets/icons/Icon.vue'
+import Toggle from '@/common/widgets/forms/Toggle.vue'
 import CreateAccountPlatformFields from './create/CreateAccountPlatformFields.vue'
 import CreateAccountCredentialFields from './create/CreateAccountCredentialFields.vue'
+import CreateAccountScheduleCard from './create/CreateAccountScheduleCard.vue'
+import CreateAccountPolicyFields from './create/CreateAccountPolicyFields.vue'
 import OpenAIImageToolPolicy from './OpenAIImageToolPolicy.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import OpenAIQuotaPauseFields from './OpenAIQuotaPauseFields.vue'
@@ -389,8 +436,8 @@ const openAIEndpointCapabilities = ref<OpenAIEndpointCapability[]>(['chat_comple
 const openAIForceImageAPIEnabled = ref(false)
 const openaiOAuthResponsesWebSocketV2Mode = ref<OpenAIWSMode>(OPENAI_WS_MODE_OFF)
 const openaiAPIKeyResponsesWebSocketV2Mode = ref<OpenAIWSMode>(OPENAI_WS_MODE_OFF)
-const codexFingerprintMode = ref<CodexFingerprintMode>('off')
-const codexPrewarmContinuationEnabled = ref(false)
+const codexFingerprintMode = ref<CodexFingerprintMode>(props.platform === 'openai' ? 'full' : 'off')
+const codexPrewarmContinuationEnabled = ref(props.platform === 'openai')
 const codexThinkingTagNormalizationEnabled = ref(false)
 const codexCLIOnlyEnabled = ref(false)
 const codexCLIOnlyAppServerEnabled = ref(false)
@@ -552,7 +599,7 @@ const umqModeOptions = computed(() => [
   { value: 'throttle', label: t('admin.accounts.quotaControl.rpmLimit.umqModeThrottle') },
   { value: 'serialize', label: t('admin.accounts.quotaControl.rpmLimit.umqModeSerialize') },
 ])
-const tlsFingerprintEnabled = ref(false)
+const tlsFingerprintEnabled = ref(props.platform === 'openai')
 const tlsFingerprintProfileId = ref<number | null>(null)
 const tlsFingerprintProfiles = ref<{ id: number; name: string }[]>([])
 const sessionIdMaskingEnabled = ref(false)
@@ -751,7 +798,8 @@ const {
   antigravityModelRestrictionMode, antigravityOAuth, antigravityProjectId,
   antigravityWhitelistModels, apiKeyBaseUrl, bedrockAccessKeyId, bedrockApiKeyValue,
   bedrockAuthMode, bedrockForceGlobal, bedrockRegion, bedrockSecretAccessKey,
-    bedrockSessionToken, codexPrewarmContinuationEnabled, codexThinkingTagNormalizationEnabled, codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
+  bedrockSessionToken, codexFingerprintMode, codexPrewarmContinuationEnabled,
+  codexThinkingTagNormalizationEnabled, codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
   customErrorCodeInput, form, geminiAIStudioOAuthEnabled, geminiOAuth, geminiOAuthType,
   grokOAuth, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled,
   headerOverrideRows, interceptWarmupRequests,
@@ -761,9 +809,9 @@ const {
   openaiAPIKeyResponsesWebSocketV2Mode, openaiOAuth, openaiOAuthResponsesWebSocketV2Mode,
   openaiFlattenNamespacesEnabled, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled,
   selectedErrorCodes,
-  show: () => props.show, t, tempUnschedEnabled, tempUnschedRules, tlsFingerprintProfiles,
-  vertexClientEmail, vertexLocation, vertexProjectId, vertexServiceAccountJson,
-  webSearchEmulationMode,
+  show: () => props.show, t, tempUnschedEnabled, tempUnschedRules, tlsFingerprintEnabled,
+  tlsFingerprintProfiles, vertexClientEmail, vertexLocation, vertexProjectId,
+  vertexServiceAccountJson, webSearchEmulationMode,
 })
 const needsMixedChannelCheck = (platform: AccountPlatform) => platform === 'antigravity' || platform === 'anthropic'
 
@@ -1324,9 +1372,43 @@ const createAccountAdvancedContext = {
   windowCostStickyReserve,
 } satisfies CreateAccountAdvancedContext
 
+const tabBadges = computed(() => computeAccountFormBadges({
+  platform: form.platform,
+  type: form.type,
+  tlsFingerprintEnabled: tlsFingerprintEnabled.value,
+  codexPrewarmContinuationEnabled: codexPrewarmContinuationEnabled.value,
+  codexFingerprintMode: codexFingerprintMode.value,
+  customBaseUrlEnabled: customBaseUrlEnabled.value,
+  openaiFlattenNamespacesEnabled: openaiFlattenNamespacesEnabled.value,
+  codexCLIOnlyEnabled: codexCLIOnlyEnabled.value,
+  planType: planType.value,
+  excelBpsEnabled: excelBpsEnabled.value,
+  codexThinkingTagNormalizationEnabled: codexThinkingTagNormalizationEnabled.value,
+  openAIForceImageAPIEnabled: openAIForceImageAPIEnabled.value,
+  openAIResponsesMode: openAIResponsesMode.value,
+  openAIEndpointCapabilitiesCount: openAIEndpointCapabilities.value.length,
+  openaiPassthroughEnabled: openaiPassthroughEnabled.value,
+  openaiResponsesWebSocketV2Mode: openaiResponsesWebSocketV2Mode.value,
+  openAILongContextBillingEnabled: openAILongContextBillingEnabled.value,
+  openAICompactMode: openAICompactMode.value,
+  codexImageToolMode: codexImageToolMode.value,
+  autoPause5hDisabled: autoPause5hDisabled.value,
+  autoPause5hThreshold: autoPause5hThreshold.value,
+  autoPause7dDisabled: autoPause7dDisabled.value,
+  autoPause7dThreshold: autoPause7dThreshold.value,
+  tempUnschedEnabled: tempUnschedEnabled.value,
+  poolModeEnabled: poolModeEnabled.value,
+  customErrorCodesEnabled: customErrorCodesEnabled.value,
+  headerOverrideEnabled: headerOverrideEnabled.value,
+  interceptWarmupRequests: interceptWarmupRequests.value,
+  anthropicPassthroughEnabled: anthropicPassthroughEnabled.value,
+  hasQuotaLimit: Boolean(editQuotaLimit.value || editQuotaDailyLimit.value || editQuotaWeeklyLimit.value),
+  hasAnthropicQuotaControl: Boolean(windowCostEnabled.value || sessionLimitEnabled.value || rpmLimitEnabled.value || sessionIdMaskingEnabled.value || cacheTTLOverrideEnabled.value),
+}))
+
 const createAccountFooterContext = {
-  canExchangeCode, currentOAuthLoading, goBackToBasicInfo, handleClose, handleExchangeCode,
-  isManualInputMethod, isOAuthFlow, step, submitting, t,
+  canExchangeCode, currentOAuthLoading, form, goBackToBasicInfo, handleClose, handleExchangeCode,
+  isManualInputMethod, isOAuthFlow, isSimpleMode, proxies: availableProxies, step, submitting, t,
 } satisfies CreateAccountFooterContext
 
 const createAccountStepIndicatorContext = {

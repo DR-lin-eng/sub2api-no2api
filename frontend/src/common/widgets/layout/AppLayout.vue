@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import '@/core/themes/onboarding.css'
 import { computed, onMounted } from 'vue'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
 import { useAdminComplianceStore } from '@/features/admin-settings/presentation/stores/adminComplianceStore'
 import { useOnboardingTour } from '@/core/services/useOnboardingTour'

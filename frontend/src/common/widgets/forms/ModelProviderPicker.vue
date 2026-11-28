@@ -1,8 +1,18 @@
 <template>
   <section class="mx-auto flex w-full max-w-7xl flex-col gap-5 py-2 sm:py-4">
-    <header>
-      <h4 class="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">{{ t('admin.modelProviders.chooseProvider') }}</h4>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ hint }}</p>
+    <header class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h4 class="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">{{ t('admin.modelProviders.chooseProvider') }}</h4>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ hint }}</p>
+      </div>
+      <div
+        v-if="current"
+        class="inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium"
+        :class="platformBadgeClass(current)"
+      >
+        <PlatformIcon :platform="current" size="xs" aria-hidden="true" />
+        <span>{{ t('admin.modelProviders.current') }}: {{ modelProviderLabel(t, current) }}</span>
+      </div>
     </header>
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -23,8 +33,8 @@
     <div v-if="matches.length" :data-tour="gridTour" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <button
         v-for="platform in matches" :key="platform" type="button" :data-testid="`account-platform-${platform}`"
-        class="group flex min-w-0 flex-col rounded-xl border p-4 text-left transition-colors focus-visible:outline-primary-500 enabled:hover:border-primary-400 enabled:hover:bg-primary-50/50 disabled:cursor-default disabled:opacity-60 dark:enabled:hover:border-primary-500 dark:enabled:hover:bg-primary-900/15"
-        :class="platform === current ? 'border-primary-400 bg-primary-50/50 dark:border-primary-500 dark:bg-primary-900/15' : 'border-gray-200 bg-white dark:border-dark-600 dark:bg-dark-800'"
+        class="group flex min-w-0 flex-col rounded-xl border p-4 text-left transition-all focus-visible:outline-primary-500 enabled:hover:border-primary-400 enabled:hover:bg-primary-50/50 disabled:cursor-default disabled:opacity-60 dark:enabled:hover:border-primary-500 dark:enabled:hover:bg-primary-900/15"
+        :class="platform === current ? 'border-primary-500 bg-primary-50/60 ring-2 ring-primary-500/25 dark:border-primary-400 dark:bg-primary-900/20 dark:ring-primary-400/25' : 'border-gray-200 bg-white dark:border-dark-600 dark:bg-dark-800'"
         :disabled="configured.includes(platform) && platform !== current"
         @click="emit('select', platform)"
       >
@@ -33,7 +43,13 @@
             <PlatformIcon :platform="platform" size="lg" aria-hidden="true" />
           </span>
           <span class="flex-1 font-semibold text-gray-900 dark:text-white">{{ modelProviderLabel(t, platform) }}</span>
-          <Icon :name="configured.includes(platform) ? 'check' : 'chevronRight'" size="sm" class="text-gray-400 group-hover:text-primary-600" aria-hidden="true" />
+          <span
+            v-if="platform === current"
+            class="rounded-full bg-primary-100 px-2 py-0.5 text-[11px] font-semibold text-primary-700 dark:bg-primary-900/50 dark:text-primary-300"
+          >
+            {{ t('admin.modelProviders.current') }}
+          </span>
+          <Icon v-else :name="configured.includes(platform) ? 'check' : 'chevronRight'" size="sm" class="text-gray-400 group-hover:text-primary-600" aria-hidden="true" />
         </span>
         <span class="mt-3 text-sm text-gray-600 dark:text-gray-300">{{ t(descriptionKeys[platform]) }}</span>
         <span class="mt-auto pt-3 text-xs text-gray-500 dark:text-gray-400">
@@ -53,7 +69,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import PlatformIcon from '@/common/widgets/icons/PlatformIcon.vue'
-import { platformBadgeLightClass } from '@/core/utils/platformColors'
+import { platformBadgeClass, platformBadgeLightClass } from '@/core/utils/platformColors'
 import type { AccountPlatform } from '@/types'
 import { modelProviderLabel, modelProviderPlatforms, providerCategories, type ProviderCategory } from '@/core/constants/modelProviders'
 

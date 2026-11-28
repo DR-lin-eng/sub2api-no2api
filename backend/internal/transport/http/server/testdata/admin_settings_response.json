@@ -402,6 +402,7 @@
     "step_up_enabled": false,
     "stream_mode_performance_enabled": false,
     "subscription_expiry_notify_enabled": true,
+    "subscriptions_enabled": true,
     "support_chat_enabled": false,
     "support_chat_retention_days": 0,
     "support_chat_retention_enabled": false,

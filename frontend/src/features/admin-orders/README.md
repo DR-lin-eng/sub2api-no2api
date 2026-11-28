@@ -5,10 +5,10 @@
 ## Ownership
 
 - `data/dtos/adminPaymentDtos.ts`: administrator-only request and response shapes.
-- `data/datasources/adminPaymentQueries.ts`: read-only `/admin/payment/*` requests.
+- `data/datasources/adminPaymentQueries.ts`: read-only `/admin/payment/*` requests (including `/admin/payment/commerce-overview`).
 - `data/datasources/adminPaymentActions.ts`: configuration, order lifecycle, refund, channel, plan, and provider mutations.
 - `data/datasources/adminPaymentDatasource.ts`: compatibility facade only; new runtime code must use the Query or Action owner directly.
-- `presentation/`: administrator pages and widgets. Shared payment contracts and display rules come from the stable `billing` public files, never from `billing/presentation/`.
+- `presentation/`: administrator pages and widgets (`AdminCommerceOverviewPage.vue`, `AdminPaymentDashboardPage.vue`, `AdminOrdersPage.vue`, `AdminPaymentPlansPage.vue`). Shared payment contracts and display rules come from the stable `billing` public files, never from `billing/presentation/`.
 
 The shared `PaymentOrder`, `SubscriptionPlan`, provider, currency-aware dashboard, and checkout protocols are owned by `@/features/billing/paymentContracts`.
 
