@@ -81,33 +81,33 @@ type CommerceOverview struct {
 }
 
 type CommerceOrderStats struct {
-	TotalCreated              int                         `json:"total_created"`
-	TodayCreated              int                         `json:"today_created"`
-	CompletedCount            int                         `json:"completed_count"`
-	TodayCompletedCount       int                         `json:"today_completed_count"`
-	PaidCount                 int                         `json:"paid_count"`
-	ProcessingCount           int                         `json:"processing_count"`
-	PendingInWindow           int                         `json:"pending_in_window"`
-	CurrentPendingOrders      int                         `json:"current_pending_orders"`
-	CurrentRefundRequested    int                         `json:"current_refund_requested"`
-	ExpiredCount              int                         `json:"expired_count"`
-	CancelledCount            int                         `json:"cancelled_count"`
-	FailedCount               int                         `json:"failed_count"`
-	RefundedCount             int                         `json:"refunded_count"`
-	CompletionRate            float64                     `json:"completion_rate"`
-	PaidRate                  float64                     `json:"paid_rate"`
-	RefundRate                float64                     `json:"refund_rate"`
-	TodayPaidAmountByCurrency map[string]float64          `json:"today_paid_amount_by_currency"`
-	TotalPaidAmountByCurrency map[string]float64          `json:"total_paid_amount_by_currency"`
-	AvgPaidAmountByCurrency   map[string]float64          `json:"avg_paid_amount_by_currency"`
-	RefundedAmountByCurrency  map[string]float64          `json:"refunded_amount_by_currency"`
-	TodayCreditedUSD          float64                     `json:"today_credited_usd"`
-	TotalCreditedUSD          float64                     `json:"total_credited_usd"`
-	TotalBonusUSD             float64                     `json:"total_bonus_usd"`
-	StatusBreakdown           []CommerceStatusBucket      `json:"status_breakdown"`
-	OrderTypes                []CommerceOrderTypeStat     `json:"order_types"`
-	PaymentMethods            []CommerceMethodStat        `json:"payment_methods"`
-	DailySeries               []CommerceDailyOrderStat    `json:"daily_series"`
+	TotalCreated              int                          `json:"total_created"`
+	TodayCreated              int                          `json:"today_created"`
+	CompletedCount            int                          `json:"completed_count"`
+	TodayCompletedCount       int                          `json:"today_completed_count"`
+	PaidCount                 int                          `json:"paid_count"`
+	ProcessingCount           int                          `json:"processing_count"`
+	PendingInWindow           int                          `json:"pending_in_window"`
+	CurrentPendingOrders      int                          `json:"current_pending_orders"`
+	CurrentRefundRequested    int                          `json:"current_refund_requested"`
+	ExpiredCount              int                          `json:"expired_count"`
+	CancelledCount            int                          `json:"cancelled_count"`
+	FailedCount               int                          `json:"failed_count"`
+	RefundedCount             int                          `json:"refunded_count"`
+	CompletionRate            float64                      `json:"completion_rate"`
+	PaidRate                  float64                      `json:"paid_rate"`
+	RefundRate                float64                      `json:"refund_rate"`
+	TodayPaidAmountByCurrency map[string]float64           `json:"today_paid_amount_by_currency"`
+	TotalPaidAmountByCurrency map[string]float64           `json:"total_paid_amount_by_currency"`
+	AvgPaidAmountByCurrency   map[string]float64           `json:"avg_paid_amount_by_currency"`
+	RefundedAmountByCurrency  map[string]float64           `json:"refunded_amount_by_currency"`
+	TodayCreditedUSD          float64                      `json:"today_credited_usd"`
+	TotalCreditedUSD          float64                      `json:"total_credited_usd"`
+	TotalBonusUSD             float64                      `json:"total_bonus_usd"`
+	StatusBreakdown           []CommerceStatusBucket       `json:"status_breakdown"`
+	OrderTypes                []CommerceOrderTypeStat      `json:"order_types"`
+	PaymentMethods            []CommerceMethodStat         `json:"payment_methods"`
+	DailySeries               []CommerceDailyOrderStat     `json:"daily_series"`
 	TopUsersByCurrency        map[string][]CommerceTopUser `json:"top_users_by_currency"`
 }
 
