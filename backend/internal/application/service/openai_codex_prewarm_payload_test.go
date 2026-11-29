@@ -90,8 +90,11 @@ func TestApplyCodexPrewarmContinuationPayloadPreservesStructuredHistory(t *testi
 	require.Equal(t, "keep top-level instructions", payload["instructions"])
 	require.NotContains(t, payload, "generate")
 	require.Len(t, input, 10)
-	require.Equal(t, "user", input[0].(map[string]any)["role"], "the shared request body must keep its roles")
-	require.Equal(t, "user", input[9].(map[string]any)["role"], "the shared request body must keep its roles")
+	for _, index := range []int{0, 9} {
+		original, ok := input[index].(map[string]any)
+		require.True(t, ok)
+		require.Equal(t, "user", original["role"], "the shared request body must keep its roles")
+	}
 	rewrittenInput, ok := payload["input"].([]any)
 	require.True(t, ok)
 	require.Len(t, rewrittenInput, 10)
@@ -131,7 +134,7 @@ func TestApplyCodexPrewarmContinuationPayloadKeepsRolesWhenRewriteDisabled(t *te
 	require.Zero(t, rewritten)
 	require.Equal(t, "resp_prewarm", payload["previous_response_id"])
 	require.NotContains(t, payload, "generate")
-	require.Equal(t, "user", payload["input"].([]any)[0].(map[string]any)["role"])
+	require.Equal(t, "user", gjson.GetBytes(payloadAsJSONBytes(payload), "input.0.role").String())
 }
 
 func TestApplyCodexPrewarmContinuationPayloadKeepsImageMessagesAsUser(t *testing.T) {
