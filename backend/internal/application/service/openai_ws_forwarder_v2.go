@@ -85,7 +85,12 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	}
 	firstOutputDeadline := startTime.Add(firstOutputTimeout)
 	firstOutputComplete := false
-	payloadStrategy, removedKeys := applyOpenAIWSRetryPayloadStrategy(payload, attempt)
+	payloadStrategy, removedKeys := "full", []string(nil)
+	// A resend after a closed prewarm continuation is the first full request the
+	// upstream sees, so it keeps optional fields such as include.
+	if !openAIWSCodexPrewarmContinuationAbandoned(ctx) {
+		payloadStrategy, removedKeys = applyOpenAIWSRetryPayloadStrategy(payload, attempt)
+	}
 	previousResponseID := openAIWSPayloadString(payload, "previous_response_id")
 	previousResponseIDKind := ClassifyOpenAIPreviousResponseIDKind(previousResponseID)
 	promptCacheKey := openAIWSPayloadString(payload, "prompt_cache_key")

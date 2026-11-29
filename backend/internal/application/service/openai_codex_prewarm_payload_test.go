@@ -317,7 +317,7 @@ func TestOpenAIGatewayServiceForwardWSv2CodexPrewarmContinuationClosedResendsFul
 		Extra:       map[string]any{CodexPrewarmContinuationExtraKey: true},
 	}
 
-	result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.5","stream":true,"instructions":"keep","input":[{"type":"message","role":"user","content":"first"},{"type":"message","role":"assistant","content":"answer"},{"type":"message","role":"user","content":"last"}]}`))
+	result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.5","stream":true,"instructions":"keep","include":["reasoning.encrypted_content"],"input":[{"type":"message","role":"user","content":"first"},{"type":"message","role":"assistant","content":"answer"},{"type":"message","role":"user","content":"last"}]}`))
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, "resp_full", result.RequestID)
@@ -333,6 +333,7 @@ func TestOpenAIGatewayServiceForwardWSv2CodexPrewarmContinuationClosedResendsFul
 	full := requestToJSONString(fullConn.writes[0])
 	require.False(t, gjson.Get(full, "generate").Exists())
 	require.False(t, gjson.Get(full, "previous_response_id").Exists())
+	require.Equal(t, "reasoning.encrypted_content", gjson.Get(full, "include.0").String(), "the full resend keeps optional fields")
 	require.Equal(t, "user", gjson.Get(full, "input.0.role").String())
 	require.Equal(t, "assistant", gjson.Get(full, "input.1.role").String())
 	require.Equal(t, "user", gjson.Get(full, "input.2.role").String())
