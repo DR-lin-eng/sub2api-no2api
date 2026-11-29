@@ -174,136 +174,146 @@ function handleToolbarRefresh() {
 
 <template>
   <div>
-  <!-- Top Toolbar -->
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4 dark:border-dark-700">
-        <div>
-          <h1 class="flex items-center gap-2 text-xl font-black text-gray-900 dark:text-white">
-            <svg class="h-6 w-6 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-              />
-            </svg>
-            {{ t('admin.ops.title') }}
-          </h1>
+    <!-- Top Toolbar -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3.5 dark:border-dark-700">
+      <div class="min-w-0">
+        <h1
+          v-if="props.fullscreen"
+          class="flex items-center gap-2 text-xl font-black text-gray-900 dark:text-white"
+        >
+          <svg class="h-6 w-6 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+            />
+          </svg>
+          {{ t('admin.ops.title') }}
+        </h1>
 
-          <div v-if="!props.fullscreen" class="mt-1 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
-            <span class="flex items-center gap-1.5" :title="props.loading ? t('admin.ops.loadingText') : t('admin.ops.ready')">
-              <span class="relative flex h-2 w-2">
-                <span class="relative inline-flex h-2 w-2 rounded-full" :class="props.loading ? 'bg-gray-400' : 'bg-green-500'"></span>
-              </span>
-              {{ props.loading ? t('admin.ops.loadingText') : t('admin.ops.ready') }}
+        <div v-if="!props.fullscreen" class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700 dark:bg-dark-700 dark:text-gray-200"
+            :title="props.loading ? t('admin.ops.loadingText') : t('admin.ops.ready')"
+          >
+            <span class="relative flex h-2 w-2">
+              <span class="relative inline-flex h-2 w-2 rounded-full" :class="props.loading ? 'bg-gray-400' : 'bg-emerald-500'"></span>
             </span>
+            {{ props.loading ? t('admin.ops.loadingText') : t('admin.ops.ready') }}
+          </span>
 
+          <span class="tabular-nums">{{ t('common.refresh') }}: {{ props.lastUpdated ? props.lastUpdated.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\//g, '-') : t('common.unknown') }}</span>
+
+          <template v-if="props.autoRefreshEnabled && props.autoRefreshCountdown !== undefined">
             <span>·</span>
-            <span>{{ t('common.refresh') }}: {{ props.lastUpdated ? props.lastUpdated.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\//g, '-') : t('common.unknown') }}</span>
-
-            <template v-if="props.autoRefreshEnabled && props.autoRefreshCountdown !== undefined">
-              <span>·</span>
-              <span>{{ t('admin.ops.autoRefreshRemaining', { seconds: props.autoRefreshCountdown }) }}</span>
-            </template>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3">
-          <template v-if="!props.fullscreen">
-            <Select
-              :model-value="platform"
-              :options="platformOptions"
-              class="w-full sm:w-[140px]"
-              @update:model-value="handlePlatformChange"
-            />
-
-            <Select
-              :model-value="groupId"
-              :options="groupOptions"
-              class="w-full sm:w-[160px]"
-              @update:model-value="handleGroupChange"
-            />
-
-            <div class="mx-1 hidden h-4 w-[1px] bg-gray-200 dark:bg-dark-700 sm:block"></div>
-
-            <Select
-              :model-value="timeRange"
-              :options="timeRangeOptions"
-              class="relative w-full sm:w-[150px]"
-              @update:model-value="handleTimeRangeChange"
-            />
+            <span class="tabular-nums">{{ t('admin.ops.autoRefreshRemaining', { seconds: props.autoRefreshCountdown }) }}</span>
           </template>
-
-          <Select
-            v-if="false"
-            :model-value="queryMode"
-            :options="queryModeOptions"
-            class="relative w-full sm:w-[170px]"
-            @update:model-value="handleQueryModeChange"
-          />
-
-          <button
-            v-if="!props.fullscreen"
-            type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
-            :disabled="loading"
-            :title="t('common.refresh')"
-            @click="handleToolbarRefresh"
-          >
-            <svg class="h-4 w-4" :class="{ 'animate-spin': loading }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-              />
-            </svg>
-          </button>
-
-          <div v-if="!props.fullscreen" class="mx-1 hidden h-4 w-[1px] bg-gray-200 dark:bg-dark-700 sm:block"></div>
-
-          <!-- Alert Rules Button (hidden in fullscreen) -->
-          <button
-            v-if="!props.fullscreen"
-            type="button"
-            class="flex h-8 items-center gap-1.5 rounded-lg bg-blue-100 px-3 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50"
-            :title="t('admin.ops.alertRules.title')"
-            @click="emit('openAlertRules')"
-          >
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-            </svg>
-            <span class="hidden sm:inline">{{ t('admin.ops.alertRules.manage') }}</span>
-          </button>
-
-          <!-- Settings Button (hidden in fullscreen) -->
-          <button
-            v-if="!props.fullscreen"
-            type="button"
-            class="flex h-8 items-center gap-1.5 rounded-lg bg-gray-100 px-3 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
-            :title="t('admin.ops.settings.title')"
-            @click="emit('openSettings')"
-          >
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            <span class="hidden sm:inline">{{ t('common.settings') }}</span>
-          </button>
-
-          <!-- Enter Fullscreen Button (hidden in fullscreen mode) -->
-          <button
-            v-if="!props.fullscreen"
-            type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-700 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
-            :title="t('admin.ops.fullscreen.enter')"
-            @click="emit('enterFullscreen')"
-          >
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-            </svg>
-          </button>
         </div>
       </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <template v-if="!props.fullscreen">
+          <!-- Segmented Quick Time Range Selector -->
+          <div class="inline-flex flex-wrap items-center rounded-xl bg-gray-100 p-0.5 dark:bg-dark-900">
+            <button
+              v-for="opt in timeRangeOptions"
+              :key="opt.value"
+              type="button"
+              class="rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap"
+              :class="timeRange === opt.value
+                ? 'bg-white text-primary-600 shadow-sm dark:bg-dark-700 dark:text-primary-400'
+                : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'"
+              @click="handleTimeRangeChange(opt.value)"
+            >
+              {{ opt.value === 'custom' && timeRange === 'custom' ? opt.label : (opt.value === 'custom' ? t('admin.ops.timeRange.custom') : opt.value) }}
+            </button>
+          </div>
+
+          <Select
+            :model-value="platform"
+            :options="platformOptions"
+            class="w-32 sm:w-[136px]"
+            @update:model-value="handlePlatformChange"
+          />
+
+          <Select
+            :model-value="groupId"
+            :options="groupOptions"
+            class="w-36 sm:w-[152px]"
+            @update:model-value="handleGroupChange"
+          />
+        </template>
+
+        <Select
+          v-if="false"
+          :model-value="queryMode"
+          :options="queryModeOptions"
+          class="relative w-full sm:w-[170px]"
+          @update:model-value="handleQueryModeChange"
+        />
+
+        <button
+          v-if="!props.fullscreen"
+          type="button"
+          class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-500 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
+          :disabled="loading"
+          :title="t('common.refresh')"
+          @click="handleToolbarRefresh"
+        >
+          <svg class="h-4 w-4" :class="{ 'animate-spin': loading }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+            />
+          </svg>
+        </button>
+
+        <!-- Alert Rules Button (hidden in fullscreen) -->
+        <button
+          v-if="!props.fullscreen"
+          type="button"
+          class="flex h-8 items-center gap-1.5 rounded-lg bg-blue-100 px-2.5 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50"
+          :title="t('admin.ops.alertRules.title')"
+          @click="emit('openAlertRules')"
+        >
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+          <span class="hidden sm:inline">{{ t('admin.ops.alertRules.manage') }}</span>
+        </button>
+
+        <!-- Settings Button (hidden in fullscreen) -->
+        <button
+          v-if="!props.fullscreen"
+          type="button"
+          class="flex h-8 items-center gap-1.5 rounded-lg bg-gray-100 px-2.5 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
+          :title="t('admin.ops.settings.title')"
+          @click="emit('openSettings')"
+        >
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span class="hidden sm:inline">{{ t('common.settings') }}</span>
+        </button>
+
+        <!-- Enter Fullscreen Button (hidden in fullscreen mode) -->
+        <button
+          v-if="!props.fullscreen"
+          type="button"
+          class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-700 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
+          :title="t('admin.ops.fullscreen.enter')"
+          @click="emit('enterFullscreen')"
+        >
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+        </button>
+      </div>
+    </div>
 
   <!-- Custom Time Range Dialog -->
       <BaseDialog :show="showCustomTimeRangeDialog" :title="t('admin.ops.timeRange.custom')" width="narrow" @close="handleCustomTimeRangeCancel">

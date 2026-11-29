@@ -820,6 +820,8 @@ export default {
       duplicateFailed: '复制分组失败',
       sortOrder: '排序',
       columnSettings: '列设置',
+      moreTools: '更多配置',
+      moreActions: '更多操作',
       sortOrderHint: '拖拽分组调整显示顺序，排在前面的分组会优先显示',
       sortOrderUpdated: '排序已更新',
       failedToUpdateSortOrder: '更新排序失败',

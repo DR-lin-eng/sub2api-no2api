@@ -74,8 +74,8 @@ function handleToolbarRefresh(): void {
 <template>
   <div
     :class="[
-      'flex flex-col gap-4 rounded-3xl bg-white shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700',
-      props.fullscreen ? 'p-8' : 'p-6',
+      'flex flex-col gap-4 rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-dark-700 dark:bg-dark-800',
+      props.fullscreen ? 'p-6 md:p-8' : 'p-4 sm:p-5',
     ]"
   >
     <OpsDashboardToolbar
@@ -102,7 +102,7 @@ function handleToolbarRefresh(): void {
       @exit-fullscreen="emit('exitFullscreen')"
     />
 
-    <div v-if="props.overview" class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <template v-if="props.overview">
       <OpsHealthOverview
         v-model:realtime-window="realtimeWindow"
         :overview="props.overview"
@@ -110,6 +110,7 @@ function handleToolbarRefresh(): void {
         :available-realtime-windows="availableRealtimeWindows"
         :realtime-traffic-summary="realtimeTrafficSummary"
       />
+
       <OpsMetricsGrid
         :overview="props.overview"
         :thresholds="props.thresholds"
@@ -117,12 +118,11 @@ function handleToolbarRefresh(): void {
         @open-request-details="emit('openRequestDetails', $event)"
         @open-error-details="emit('openErrorDetails', $event)"
       />
-    </div>
 
-    <OpsSystemHealthGrid
-      v-if="props.overview"
-      :overview="props.overview"
-      :fullscreen="props.fullscreen"
-    />
+      <OpsSystemHealthGrid
+        :overview="props.overview"
+        :fullscreen="props.fullscreen"
+      />
+    </template>
   </div>
 </template>
