@@ -75,7 +75,7 @@ const healthScoreClass = computed(() => {
   return 'text-red-500'
 })
 
-const circleSize = computed(() => props.fullscreen ? 140 : 100)
+const circleSize = computed(() => props.fullscreen ? 136 : 92)
 const strokeWidth = computed(() => props.fullscreen ? 10 : 8)
 const radius = computed(() => (circleSize.value - strokeWidth.value) / 2)
 const circumference = computed(() => 2 * Math.PI * radius.value)
@@ -258,18 +258,18 @@ const diagnosisReport = computed<DiagnosisItem[]>(() => {
 </script>
 
 <template>
-<div :class="['rounded-2xl bg-gray-50 dark:bg-dark-900 lg:col-span-5', props.fullscreen ? 'p-6' : 'p-4']">
-    <div class="grid h-full grid-cols-1 gap-6 md:grid-cols-[200px_1fr] md:items-center">
+  <div :class="['rounded-2xl bg-gray-50/90 dark:bg-dark-900', props.fullscreen ? 'p-6' : 'p-4']">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-[196px_minmax(0,1fr)] md:items-center">
       <!-- 1) Health Score -->
       <div
-        class="group relative flex cursor-pointer flex-col items-center justify-center rounded-xl py-2 transition-all hover:bg-white/60 dark:hover:bg-dark-800/60 md:border-r md:border-gray-200 md:pr-6 dark:md:border-dark-700"
+        class="group relative flex cursor-pointer flex-col items-center justify-center rounded-xl py-1 transition-all hover:bg-white/60 dark:hover:bg-dark-800/60 md:border-r md:border-gray-200 md:pr-5 dark:md:border-dark-700"
       >
         <!-- Diagnosis Popover (hover) -->
         <div
           class="pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 md:left-full md:top-0 md:ml-2 md:mt-0 md:translate-x-0"
         >
           <div class="rounded-xl bg-white p-4 shadow-xl ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10">
-            <h4 class="mb-3 border-b border-gray-100 pb-2 text-sm font-bold text-gray-900 dark:border-dark-700 dark:text-white flex items-center gap-2">
+            <h4 class="mb-3 flex items-center gap-2 border-b border-gray-100 pb-2 text-sm font-bold text-gray-900 dark:border-dark-700 dark:text-white">
               <Icon name="brain" size="sm" class="text-blue-500" />
               {{ t('admin.ops.diagnosis.title') }}
             </h4>
@@ -302,7 +302,7 @@ const diagnosisReport = computed<DiagnosisItem[]>(() => {
                 <div class="flex-1">
                   <div class="text-xs font-semibold text-gray-900 dark:text-white">{{ item.message }}</div>
                   <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">{{ item.impact }}</div>
-                  <div v-if="item.action" class="mt-1 text-[11px] text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                  <div v-if="item.action" class="mt-1 flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400">
                     <Icon name="lightbulb" size="xs" />
                     {{ item.action }}
                   </div>
@@ -342,19 +342,19 @@ const diagnosisReport = computed<DiagnosisItem[]>(() => {
           </svg>
 
           <div class="absolute flex flex-col items-center">
-            <span :class="[props.fullscreen ? 'text-5xl' : 'text-3xl', 'font-black', healthScoreClass]">
+            <span :class="[props.fullscreen ? 'text-4xl' : 'text-2xl', 'font-black tabular-nums', healthScoreClass]">
               {{ isSystemIdle ? t('admin.ops.idleStatus') : (overview.health_score ?? '--') }}
             </span>
             <span :class="[props.fullscreen ? 'text-xs' : 'text-[10px]', 'font-bold uppercase tracking-wider text-gray-400']">{{ t('admin.ops.health') }}</span>
           </div>
         </div>
 
-        <div class="mt-4 text-center" v-if="!props.fullscreen">
+        <div class="mt-2.5 text-center" v-if="!props.fullscreen">
           <div class="flex items-center justify-center gap-1 text-xs font-medium text-gray-500">
             {{ t('admin.ops.healthCondition') }}
             <HelpTooltip :content="t('admin.ops.healthHelp')" />
           </div>
-          <div class="mt-1 text-xs font-bold" :class="healthScoreClass">
+          <div class="mt-0.5 text-xs font-bold" :class="healthScoreClass">
             {{
               isSystemIdle
                 ? t('admin.ops.idleStatus')
@@ -366,15 +366,15 @@ const diagnosisReport = computed<DiagnosisItem[]>(() => {
         </div>
       </div>
 
-      <!-- 2) Realtime Traffic -->
-      <div class="flex h-full flex-col justify-center py-2">
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <!-- 2) Realtime Traffic (3 crisp non-overlapping columns) -->
+      <div class="min-w-0 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
-            <div class="relative flex h-3 w-3 shrink-0">
+            <div class="relative flex h-2.5 w-2.5 shrink-0">
               <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75"></span>
-              <span class="relative inline-flex h-3 w-3 rounded-full bg-blue-500"></span>
+              <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500"></span>
             </div>
-            <h3 class="text-xs font-bold uppercase tracking-wider text-gray-400">{{ t('admin.ops.realtime.title') }}</h3>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.ops.realtime.title') }}</h3>
             <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.qps')" />
           </div>
 
@@ -384,10 +384,10 @@ const diagnosisReport = computed<DiagnosisItem[]>(() => {
               v-for="window in availableRealtimeWindows"
               :key="window"
               type="button"
-              class="rounded px-1.5 py-0.5 text-[9px] font-bold transition-colors sm:px-2 sm:text-[10px]"
+              class="rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors"
               :class="realtimeWindow === window
                 ? 'bg-blue-500 text-white'
-                : 'bg-gray-200 text-gray-600 hover:bg-gray-300 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600'"
+                : 'bg-gray-200/80 text-gray-600 hover:bg-gray-300 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600'"
               @click="emit('update:realtimeWindow', window)"
             >
               {{ window }}
@@ -395,82 +395,56 @@ const diagnosisReport = computed<DiagnosisItem[]>(() => {
           </div>
         </div>
 
-        <div :class="props.fullscreen ? 'space-y-4' : 'space-y-3'">
-          <!-- Row 1: Current -->
-          <div>
-            <div :class="[props.fullscreen ? 'text-xs' : 'text-[10px]', 'font-bold uppercase text-gray-400']">{{ t('admin.ops.current') }}</div>
-            <div class="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-              <div class="flex items-baseline gap-1.5">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <!-- Current -->
+          <div class="min-w-0 rounded-xl bg-white/80 px-3.5 py-2.5 ring-1 ring-gray-200/70 dark:bg-dark-800/80 dark:ring-dark-700">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{{ t('admin.ops.current') }}</div>
+            <div class="mt-1.5 space-y-1">
+              <div class="flex items-baseline gap-1.5 whitespace-nowrap">
                 <span
-                  :class="[props.fullscreen ? 'text-4xl' : 'text-xl sm:text-2xl', 'min-w-0 tabular-nums font-black text-gray-900 dark:text-white']"
+                  :class="[props.fullscreen ? 'text-3xl' : 'text-xl', 'tabular-nums font-black text-gray-900 dark:text-white']"
                   :title="`${formatExactNumber(displayRealTimeQps)} QPS`"
                 >{{ displayRealTimeQpsLabel }}</span>
-                <span :class="[props.fullscreen ? 'text-sm' : 'text-xs', 'font-bold text-gray-500']">QPS</span>
+                <span class="text-xs font-semibold text-gray-500">QPS</span>
               </div>
-              <div class="flex items-baseline gap-1.5">
+              <div class="flex items-baseline gap-1.5 whitespace-nowrap">
                 <span
-                  :class="[props.fullscreen ? 'text-4xl' : 'text-xl sm:text-2xl', 'min-w-0 tabular-nums font-black text-gray-900 dark:text-white']"
+                  :class="[props.fullscreen ? 'text-3xl' : 'text-xl', 'tabular-nums font-black text-gray-900 dark:text-white']"
                   :title="`${formatExactNumber(displayRealTimeTps)} TPS`"
                 >{{ displayRealTimeTpsLabel }}</span>
-                <span :class="[props.fullscreen ? 'text-sm' : 'text-xs', 'font-bold text-gray-500']">{{ t('admin.ops.tps') }}</span>
+                <span class="text-xs font-semibold text-gray-500">{{ t('admin.ops.tps') }}</span>
               </div>
             </div>
           </div>
 
-          <!-- Row 2: Peak + Average -->
-          <div class="grid grid-cols-2 gap-3">
-            <!-- Peak -->
-            <div>
-              <div :class="[props.fullscreen ? 'text-xs' : 'text-[10px]', 'font-bold uppercase text-gray-400']">{{ t('admin.ops.peak') }}</div>
-              <div :class="[props.fullscreen ? 'text-base' : 'text-sm', 'mt-1 space-y-0.5 font-medium text-gray-600 dark:text-gray-400']">
-                <div class="flex items-baseline gap-1.5">
-                  <span class="tabular-nums font-black text-gray-900 dark:text-white" :title="formatExactNumber(realtimeTrafficSummary?.qps?.peak)">{{ realtimeQpsPeakLabel }}</span>
-                  <span class="text-xs">QPS</span>
-                </div>
-                <div class="flex items-baseline gap-1.5">
-                  <span class="tabular-nums font-black text-gray-900 dark:text-white" :title="formatExactNumber(realtimeTrafficSummary?.tps?.peak)">{{ realtimeTpsPeakLabel }}</span>
-                  <span class="text-xs">{{ t('admin.ops.tps') }}</span>
-                </div>
+          <!-- Peak -->
+          <div class="min-w-0 rounded-xl bg-white/80 px-3.5 py-2.5 ring-1 ring-gray-200/70 dark:bg-dark-800/80 dark:ring-dark-700">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{{ t('admin.ops.peak') }}</div>
+            <div class="mt-1.5 space-y-1.5 text-sm">
+              <div class="flex items-baseline gap-1.5 whitespace-nowrap">
+                <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(realtimeTrafficSummary?.qps?.peak)">{{ realtimeQpsPeakLabel }}</span>
+                <span class="text-xs text-gray-500">QPS</span>
               </div>
-            </div>
-
-            <!-- Average -->
-            <div>
-              <div :class="[props.fullscreen ? 'text-xs' : 'text-[10px]', 'font-bold uppercase text-gray-400']">{{ t('admin.ops.average') }}</div>
-              <div :class="[props.fullscreen ? 'text-base' : 'text-sm', 'mt-1 space-y-0.5 font-medium text-gray-600 dark:text-gray-400']">
-                <div class="flex items-baseline gap-1.5">
-                  <span class="tabular-nums font-black text-gray-900 dark:text-white" :title="formatExactNumber(realtimeTrafficSummary?.qps?.avg)">{{ realtimeQpsAvgLabel }}</span>
-                  <span class="text-xs">QPS</span>
-                </div>
-                <div class="flex items-baseline gap-1.5">
-                  <span class="tabular-nums font-black text-gray-900 dark:text-white" :title="formatExactNumber(realtimeTrafficSummary?.tps?.avg)">{{ realtimeTpsAvgLabel }}</span>
-                  <span class="text-xs">{{ t('admin.ops.tps') }}</span>
-                </div>
+              <div class="flex items-baseline gap-1.5 whitespace-nowrap">
+                <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(realtimeTrafficSummary?.tps?.peak)">{{ realtimeTpsPeakLabel }}</span>
+                <span class="text-xs text-gray-500">{{ t('admin.ops.tps') }}</span>
               </div>
             </div>
           </div>
 
-          <!-- Animated Pulse Line (Heart Beat Animation) -->
-          <div class="h-8 w-full overflow-hidden opacity-50">
-            <svg class="h-full w-full" viewBox="0 0 280 32" preserveAspectRatio="none">
-              <path
-                d="M0 16 Q 20 16, 40 16 T 80 16 T 120 10 T 160 22 T 200 16 T 240 16 T 280 16"
-                fill="none"
-                stroke="#3b82f6"
-                stroke-width="2"
-                vector-effect="non-scaling-stroke"
-              >
-                <animate
-                  attributeName="d"
-                  dur="2s"
-                  repeatCount="indefinite"
-                  values="M0 16 Q 20 16, 40 16 T 80 16 T 120 10 T 160 22 T 200 16 T 240 16 T 280 16;
-                          M0 16 Q 20 16, 40 16 T 80 16 T 120 16 T 160 16 T 200 10 T 240 22 T 280 16;
-                          M0 16 Q 20 16, 40 16 T 80 16 T 120 16 T 160 16 T 200 16 T 240 16 T 280 16"
-                  keyTimes="0;0.5;1"
-                />
-              </path>
-            </svg>
+          <!-- Average -->
+          <div class="min-w-0 rounded-xl bg-white/80 px-3.5 py-2.5 ring-1 ring-gray-200/70 dark:bg-dark-800/80 dark:ring-dark-700">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{{ t('admin.ops.average') }}</div>
+            <div class="mt-1.5 space-y-1.5 text-sm">
+              <div class="flex items-baseline gap-1.5 whitespace-nowrap">
+                <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(realtimeTrafficSummary?.qps?.avg)">{{ realtimeQpsAvgLabel }}</span>
+                <span class="text-xs text-gray-500">QPS</span>
+              </div>
+              <div class="flex items-baseline gap-1.5 whitespace-nowrap">
+                <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(realtimeTrafficSummary?.tps?.avg)">{{ realtimeTpsAvgLabel }}</span>
+                <span class="text-xs text-gray-500">{{ t('admin.ops.tps') }}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

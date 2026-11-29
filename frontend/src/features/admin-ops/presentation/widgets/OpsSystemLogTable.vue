@@ -21,6 +21,7 @@ import type {
 import Pagination from '@/common/widgets/data/Pagination.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
+import Icon from '@/common/widgets/icons/Icon.vue'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
 import { formatCompactNumber, formatExactNumber } from '../opsFormatter'
@@ -56,6 +57,8 @@ const health = ref<OpsSystemLogSinkHealth>({
 
 const runtimeLoading = ref(false)
 const runtimeSaving = ref(false)
+const showRuntimeConfig = ref(false)
+const showAdvancedFilters = ref(false)
 const runtimeConfig = reactive<OpsRuntimeLogConfig>({
   level: 'info',
   enable_sampling: false,
@@ -415,6 +418,22 @@ const applyFilters = () => {
 
 const hasData = computed(() => logs.value.length > 0)
 
+const activeAdvancedFilterCount = computed(() => {
+  const fields = [
+    filters.start_time,
+    filters.end_time,
+    filters.host.trim(),
+    filters.request_id.trim(),
+    filters.client_request_id.trim(),
+    filters.user_id.trim(),
+    filters.api_key_id.trim(),
+    filters.account_id.trim(),
+    filters.platform.trim(),
+    filters.model.trim(),
+  ]
+  return fields.filter(Boolean).length
+})
+
 onMounted(async () => {
   if (props.platformFilter) {
     filters.platform = props.platformFilter
@@ -435,10 +454,31 @@ onMounted(async () => {
         <span class="rounded-md bg-gray-100 px-2 py-1 tabular-nums text-gray-700 dark:bg-dark-700 dark:text-gray-200" :title="formatExactNumber(health.written_count)">{{ t('admin.ops.systemLogs.written') }} {{ formatCompactNumber(health.written_count) }}</span>
         <span class="rounded-md bg-amber-100 px-2 py-1 tabular-nums text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" :title="formatExactNumber(health.dropped_count)">{{ t('admin.ops.systemLogs.dropped') }} {{ formatCompactNumber(health.dropped_count) }}</span>
         <span class="rounded-md bg-red-100 px-2 py-1 tabular-nums text-red-700 dark:bg-red-900/30 dark:text-red-300" :title="formatExactNumber(health.write_failed_count)">{{ t('admin.ops.systemLogs.failed') }} {{ formatCompactNumber(health.write_failed_count) }}</span>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-200 dark:hover:bg-dark-700"
+          :aria-expanded="showRuntimeConfig"
+          @click="showRuntimeConfig = !showRuntimeConfig"
+        >
+          <Icon name="cog" size="xs" />
+          <span>{{ t('admin.ops.sections.configToggle') }}</span>
+          <span class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[10px] uppercase text-gray-600 dark:bg-dark-700 dark:text-gray-300">
+            {{ runtimeConfig.level }}
+          </span>
+          <Icon
+            name="chevronDown"
+            size="xs"
+            class="transition-transform duration-150"
+            :class="showRuntimeConfig ? 'rotate-180' : ''"
+          />
+        </button>
       </div>
     </div>
 
-    <div class="mb-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-dark-700 dark:bg-dark-800/70">
+    <div
+      v-show="showRuntimeConfig"
+      class="mb-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-dark-700 dark:bg-dark-800/70"
+    >
       <div class="mb-2 flex items-center justify-between">
         <div class="text-xs font-semibold text-gray-700 dark:text-gray-200">{{ t('admin.ops.systemLogs.runtimeConfig') }}</div>
         <span v-if="runtimeLoading" class="text-xs text-gray-500">{{ t('common.loading') }}</span>
@@ -497,18 +537,11 @@ onMounted(async () => {
       <p v-if="health.last_error" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ t('admin.ops.systemLogs.latestWriteError') }} {{ health.last_error }}</p>
     </div>
 
-    <div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-5">
+    <!-- Primary Query Row (4 core filters) -->
+    <div class="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <label class="text-xs text-gray-600 dark:text-gray-300">
         {{ t('admin.ops.systemLogs.timeRange') }}
         <Select v-model="filters.time_range" class="mt-1" :options="timeRangeOptions" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.startTime') }}
-        <input v-model="filters.start_time" type="datetime-local" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.endTime') }}
-        <input v-model="filters.end_time" type="datetime-local" class="input mt-1" />
       </label>
       <label class="text-xs text-gray-600 dark:text-gray-300">
         {{ t('admin.ops.systemLogs.level') }}
@@ -519,48 +552,91 @@ onMounted(async () => {
         <input v-model="filters.component" type="text" class="input mt-1" :placeholder="t('admin.ops.systemLogs.componentPlaceholder')" />
       </label>
       <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.host') }}
-        <input v-model="filters.host" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        request_id
-        <input v-model="filters.request_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        client_request_id
-        <input v-model="filters.client_request_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        user_id
-        <input v-model="filters.user_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.keyId') }}
-        <input v-model="filters.api_key_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        account_id
-        <input v-model="filters.account_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.platform') }}
-        <input v-model="filters.platform" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.model') }}
-        <input v-model="filters.model" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
         {{ t('admin.ops.systemLogs.keyword') }}
         <input v-model="filters.q" type="text" class="input mt-1" :placeholder="t('admin.ops.systemLogs.keywordPlaceholder')" />
       </label>
     </div>
 
-    <div class="mb-3 flex flex-wrap gap-2">
-      <button type="button" class="btn btn-primary btn-sm" @click="applyFilters">{{ t('admin.ops.systemLogs.search') }}</button>
-      <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters">{{ t('common.reset') }}</button>
-      <button type="button" class="btn btn-danger btn-sm" @click="cleanupCurrentFilter">{{ cleanupButtonLabel }}</button>
-      <button type="button" class="btn btn-secondary btn-sm" @click="fetchHealth">{{ t('admin.ops.systemLogs.refreshHealth') }}</button>
+    <!-- Action Bar + Collapsible Advanced Filter Toggle -->
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-primary btn-sm" @click="applyFilters">{{ t('admin.ops.systemLogs.search') }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters">{{ t('common.reset') }}</button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
+          :aria-expanded="showAdvancedFilters"
+          @click="showAdvancedFilters = !showAdvancedFilters"
+        >
+          <Icon name="filter" size="xs" />
+          <span>{{ t('admin.ops.sections.moreFilters') }}</span>
+          <span
+            v-if="activeAdvancedFilterCount > 0"
+            class="rounded-full bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-700 dark:bg-primary-900/40 dark:text-primary-300"
+          >
+            {{ activeAdvancedFilterCount }}
+          </span>
+          <Icon
+            name="chevronDown"
+            size="xs"
+            class="transition-transform duration-150"
+            :class="showAdvancedFilters ? 'rotate-180' : ''"
+          />
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-secondary btn-sm" @click="fetchHealth">{{ t('admin.ops.systemLogs.refreshHealth') }}</button>
+        <button type="button" class="btn btn-danger btn-sm" @click="cleanupCurrentFilter">{{ cleanupButtonLabel }}</button>
+      </div>
+    </div>
+
+    <!-- Collapsible Advanced Filters (v-show preserves DOM bindings) -->
+    <div
+      v-show="showAdvancedFilters"
+      class="mb-4 rounded-xl border border-gray-200/80 bg-gray-50/70 p-3 dark:border-dark-700 dark:bg-dark-800/50"
+    >
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          {{ t('admin.ops.systemLogs.startTime') }}
+          <input v-model="filters.start_time" type="datetime-local" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          {{ t('admin.ops.systemLogs.endTime') }}
+          <input v-model="filters.end_time" type="datetime-local" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          {{ t('admin.ops.systemLogs.host') }}
+          <input v-model="filters.host" type="text" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          request_id
+          <input v-model="filters.request_id" type="text" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          client_request_id
+          <input v-model="filters.client_request_id" type="text" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          user_id
+          <input v-model="filters.user_id" type="text" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          {{ t('admin.ops.systemLogs.keyId') }}
+          <input v-model="filters.api_key_id" type="text" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          account_id
+          <input v-model="filters.account_id" type="text" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          {{ t('admin.ops.systemLogs.platform') }}
+          <input v-model="filters.platform" type="text" class="input mt-1" />
+        </label>
+        <label class="text-xs text-gray-600 dark:text-gray-300">
+          {{ t('admin.ops.systemLogs.model') }}
+          <input v-model="filters.model" type="text" class="input mt-1" />
+        </label>
+      </div>
     </div>
 
     <div class="overflow-hidden rounded-xl border border-gray-200 dark:border-dark-700">
