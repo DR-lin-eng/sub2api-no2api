@@ -9,7 +9,7 @@
   >
     <div class="relative flex items-center">
       <!-- Floating expanded directory panel (positioned to the left of the tick rail) -->
-      <div class="absolute right-full top-1/2 mr-3 -translate-y-1/2">
+      <div class="pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2">
         <SettingsSectionPopover
           :open="isOpen"
           :search-query="searchQuery"
