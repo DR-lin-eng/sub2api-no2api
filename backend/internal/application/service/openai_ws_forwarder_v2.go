@@ -85,7 +85,12 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	}
 	firstOutputDeadline := startTime.Add(firstOutputTimeout)
 	firstOutputComplete := false
-	payloadStrategy, removedKeys := applyOpenAIWSRetryPayloadStrategy(payload, attempt)
+	payloadStrategy, removedKeys := "full", []string(nil)
+	// A resend after a closed prewarm continuation is the first full request the
+	// upstream sees, so it keeps optional fields such as include.
+	if !openAIWSCodexPrewarmContinuationAbandoned(ctx) {
+		payloadStrategy, removedKeys = applyOpenAIWSRetryPayloadStrategy(payload, attempt)
+	}
 	previousResponseID := openAIWSPayloadString(payload, "previous_response_id")
 	previousResponseIDKind := ClassifyOpenAIPreviousResponseIDKind(previousResponseID)
 	promptCacheKey := openAIWSPayloadString(payload, "prompt_cache_key")
@@ -420,7 +425,9 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	}
 	// Account-level prewarm continuation mutates the business payload after the
 	// warmup response ID is known. Refresh derived log/size fields before write.
+	prewarmContinuation := previousResponseID == ""
 	previousResponseID = openAIWSPayloadString(payload, "previous_response_id")
+	prewarmContinuation = prewarmContinuation && previousResponseID != "" && account.IsCodexPrewarmContinuationEnabled()
 	payloadJSON = nil
 
 	s.scheduleOpenAILenovoAttribution(account)
@@ -646,7 +653,11 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 				truncateOpenAIWSLogValue(lastEventType, openAIWSLogValueMaxLen),
 			)
 			if !wroteDownstream {
-				return nil, wrapOpenAIWSFallback(classifyOpenAIWSReadFallbackReason(readErr), readErr)
+				reason := classifyOpenAIWSReadFallbackReason(readErr)
+				if prewarmContinuation && reason == "read_event" && ctx.Err() == nil {
+					reason = openAIWSPrewarmContinuationClosedReason
+				}
+				return nil, wrapOpenAIWSFallback(reason, readErr)
 			}
 			if clientDisconnected {
 				break

@@ -590,3 +590,32 @@ func TestCodexSimulationRejectsExistingContinuationAfterSecretRotation(t *testin
 	require.ErrorAs(t, err, &terminalErr)
 	require.Contains(t, terminalErr.Message, "settings changed")
 }
+
+func TestCodexPrewarmRoleRewriteGateFollowsAdminSettings(t *testing.T) {
+	codexsimulation.SetPrewarmRoleRewriteDisabled(false)
+	t.Cleanup(func() { codexsimulation.SetPrewarmRoleRewriteDisabled(false) })
+	repo := newCodexSimulationSettingRepo()
+	svc := NewSettingService(repo, &config.Config{})
+
+	enabled, err := svc.SetCodexSimulationSettings(context.Background(), &CodexSimulationSettings{
+		ContinuationMode: "off",
+		StateTTLSeconds:  60,
+	})
+	require.NoError(t, err)
+	require.False(t, enabled.CodexPrewarmRoleRewriteDisabled)
+	require.True(t, codexsimulation.PrewarmRoleRewriteEnabled(), "settings saved without the switch keep the rewrite on")
+	require.NotContains(t, repo.raw(SettingKeyCodexSimulationSettings), "codex_prewarm_role_rewrite_disabled")
+
+	disabled, err := svc.SetCodexSimulationSettings(context.Background(), &CodexSimulationSettings{
+		CodexPrewarmRoleRewriteDisabled: true,
+		ContinuationMode:                "off",
+		StateTTLSeconds:                 60,
+	})
+	require.NoError(t, err)
+	require.True(t, disabled.CodexPrewarmRoleRewriteDisabled)
+	require.False(t, codexsimulation.PrewarmRoleRewriteEnabled())
+
+	loaded, err := svc.GetCodexSimulationSettings(context.Background())
+	require.NoError(t, err)
+	require.True(t, loaded.CodexPrewarmRoleRewriteDisabled)
+}

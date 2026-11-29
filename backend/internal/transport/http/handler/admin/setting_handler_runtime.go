@@ -336,6 +336,10 @@ func (h *SettingHandler) UpdateCodexSimulationSettings(c *gin.Context) {
 	if req.CodexPrewarmContinuationForceEnabled != nil {
 		prewarmForceEnabled = *req.CodexPrewarmContinuationForceEnabled
 	}
+	prewarmRoleRewriteDisabled := current.CodexPrewarmRoleRewriteDisabled
+	if req.CodexPrewarmRoleRewriteDisabled != nil {
+		prewarmRoleRewriteDisabled = *req.CodexPrewarmRoleRewriteDisabled
+	}
 	experimentalTransportEnabled := current.ExperimentalTransportEnabled
 	if req.ExperimentalTransportEnabled != nil {
 		experimentalTransportEnabled = *req.ExperimentalTransportEnabled
@@ -382,6 +386,7 @@ func (h *SettingHandler) UpdateCodexSimulationSettings(c *gin.Context) {
 		CLevelSimulationEnabled:              cLevelEnabled,
 		ExperimentalTransportEnabled:         experimentalTransportEnabled,
 		CodexPrewarmContinuationForceEnabled: prewarmForceEnabled,
+		CodexPrewarmRoleRewriteDisabled:      prewarmRoleRewriteDisabled,
 		TurnStateReplayEnabled:               turnStateReplayEnabled,
 		TurnStateAutoReplayEnabled:           turnStateAutoReplayEnabled,
 		TurnStateProxyProbeEnabled:           turnStateProxyProbeEnabled,
@@ -442,6 +447,7 @@ func (h *SettingHandler) codexSimulationSettingsDTO(c *gin.Context, settings *se
 		CLevelSimulationEnabled:              settings.CLevelSimulationEnabled,
 		ExperimentalTransportEnabled:         settings.ExperimentalTransportEnabled,
 		CodexPrewarmContinuationForceEnabled: settings.CodexPrewarmContinuationForceEnabled,
+		CodexPrewarmRoleRewriteDisabled:      settings.CodexPrewarmRoleRewriteDisabled,
 		TurnStateReplayEnabled:               settings.TurnStateReplayEnabled,
 		TurnStateAutoReplayEnabled:           settings.TurnStateAutoReplayEnabled,
 		TurnStateProxyProbeEnabled:           settings.TurnStateProxyProbeEnabled,

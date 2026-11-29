@@ -282,6 +282,8 @@ YAML。点击“强制恢复原版行为”会调用无请求体的 `POST .../co
 只公开 `identity_secret_configured`，不会返回密钥内容。
 系统级 `codex_prewarm_continuation_force_enabled` 开启后会覆盖账号级关闭值，并让后续创建或导入的
 OpenAI OAuth 账号自动保存 `codex_prewarm_continuation_enabled=true`。
+`codex_prewarm_role_rewrite_disabled=true` 可关闭预热续接的 `user` → `developer` 角色改写（官方客户端
+不改写调用方角色），默认保持改写。
 同一面板允许逐行维护最多 100 个 Turn State，并通过
 `POST .../codex-simulation/sync-turn-states` 同步最近一次质量巡检的健康结果；设置保存和跨节点刷新继续复用
 `codex_simulation_settings` 的当前节点立即发布、其他节点最多 5 秒刷新语义。
