@@ -85,7 +85,7 @@ func RegisterAdminRoutes(
 		registerPromoCodeRoutes(admin, h)
 
 		// 系统设置
-		registerSettingsRoutes(admin, h)
+		registerSettingsRoutes(admin, h, stepUpAuth)
 
 		// 对外 OAuth2 授权服务
 		registerOAuth2ProviderAdminRoutes(admin, h, stepUpAuth)
@@ -527,8 +527,8 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.PUT("/:id/ollama-cloud-usage/auto-refresh", h.Admin.Account.SetOllamaCloudUsageAutoRefresh)
 		accounts.POST("/:id/ollama-cloud-usage/refresh", h.Admin.Account.RefreshOllamaCloudUsage)
 		accounts.DELETE("/:id", h.Admin.Account.Delete)
-		accounts.POST("/:id/test", h.Admin.Account.Test)
-		accounts.POST("/:id/cpa/test", h.Admin.Account.TestCPAConnection)
+		accounts.POST("/:id/test", middleware.AdminSessionOnly(), gin.HandlerFunc(stepUpAuth), h.Admin.Account.Test)
+		accounts.POST("/:id/cpa/test", middleware.AdminSessionOnly(), gin.HandlerFunc(stepUpAuth), h.Admin.Account.TestCPAConnection)
 		accounts.POST("/:id/cpa/sync", h.Admin.Account.SyncCPACapacity)
 		accounts.POST("/:id/recover-state", h.Admin.Account.RecoverState)
 		accounts.POST("/:id/refresh", h.Admin.Account.Refresh)
@@ -710,7 +710,7 @@ func registerPromoCodeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	}
 }
 
-func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
 	adminSettings := admin.Group("/settings")
 	adminSettings.GET("/registration-email-blacklist", h.Admin.Setting.GetRegistrationEmailBlacklist)
 	adminSettings.PUT("/registration-email-blacklist", h.Admin.Setting.UpdateRegistrationEmailBlacklist)
@@ -721,8 +721,8 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		// Role grants change the authorization of delegated JWT users; machine
 		// credentials must never be able to rewrite that trust boundary.
 		adminSettings.PUT("/permission-groups", middleware.AdminSessionOnly(), h.Admin.Setting.UpdatePermissionGroups)
-		adminSettings.POST("/test-smtp", h.Admin.Setting.TestSMTPConnection)
-		adminSettings.POST("/send-test-email", h.Admin.Setting.SendTestEmail)
+		adminSettings.POST("/test-smtp", middleware.AdminSessionOnly(), gin.HandlerFunc(stepUpAuth), h.Admin.Setting.TestSMTPConnection)
+		adminSettings.POST("/send-test-email", middleware.AdminSessionOnly(), gin.HandlerFunc(stepUpAuth), h.Admin.Setting.SendTestEmail)
 		adminSettings.GET("/email-templates", h.Admin.Setting.ListEmailTemplates)
 		adminSettings.POST("/email-template-preview", h.Admin.Setting.PreviewEmailTemplate)
 		adminSettings.GET("/email-templates/:event/:locale", h.Admin.Setting.GetEmailTemplate)

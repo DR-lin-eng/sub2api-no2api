@@ -57,12 +57,16 @@ API Key 的 IP 白名单/黑名单随鉴权快照预编译；较大的规则集�
 
 API Key 入口可用 `api_key_auth_cache.bloom.enabled`（环境变量 `API_KEY_AUTH_CACHE_BLOOM_ENABLED`，默认 false）启用共享布隆成员预筛。本地 hot/L1 命中仍不访问 Redis；其余请求先通过一次 Redis Lua 查询，确定不存在即返回原有 401，无 L2 鉴权查询或数据库回源，也不为随机凭据写负缓存。可能存在继续原有鉴权，布隆误判不会授权请求；未完成预热、Redis 出错或位图丢失时回退原查找，原有回源并发上限和 IP 风控继续生效。
 
+API Key 鉴权快照同时保留每个有序分组绑定的 `require_privacy_set`。快照版本变化会使旧缓存失效，冷缓存和热缓存使用相同的隐私分组门控。
+
 启用前必须升级所有 API Key 写入节点，并在所有写入节点启用；直接 SQL 导入/修改凭据或回退旧二进制前，先在所有节点关闭预筛。创建路径在 PostgreSQL 共享事务锁内先向共享位图登记，再提交数据库；预热在排他锁内分页读取全部未删除 Key（含停用/过期），与 Redis 代次校验一起避免重启、并发创建和漏同步导致新 Key 被拒。Redis 登记失败时该次创建失败，不提交未登记凭据。位图追加保留已删除 Key 的位，因此删除仍由原精确鉴权与失效路径拒绝。后台每 30 秒检查/恢复，单节点只有一个可取消 worker，重建最长两分钟；随机 Key 不触发逐请求扫描。此优化减少 PostgreSQL 和 L2 缓存负载，未缓存的随机 Key 仍需一次 Redis 查询，不能替代入口流量防护。
 
 
 Codex CLI 语音通过 Live 创建与 Sideband 控制链路接入，`gpt-live-1-codex` 使用 CLI 的可选证明契约；语音按分钟结算，任务模型另按 token 计费。倍率与配额策略在创建时冻结，Redis 保留未结算会话，由固定批量恢复器完成幂等扣费和用量写入。客户端 Sideband 地址与升级/回退边界见 [Codex CLI 语音](CODEX_VOICE.md)。
 
 Responses 走图片编辑桥接时，用户提交的图片与遮罩 URL 在共享解析阶段携带独立公开地址策略。HTTP port 的 repository 实现对全部 DNS 结果与重定向逐跳校验，再连接固定 IP；账号代理/IPv6 出口仍随请求传递，管理员私网上游例外不能放宽用户输入。接口、计费和本地图片输入边界见 [媒体工坊安全说明](CUSTOM_MODELS_AND_MEDIA.md)。
+
+生成图片结果的 URL 重写、base64 回退和 `/generated/<hash>` 代理复用同一公开地址策略。普通上游和 TLS 指纹拨号在关闭私网例外时把 DNS 结果固定到实际连接目标，不能在校验后再次解析到其他地址。
 
 普通 OpenAI OAuth 账号在 `extra.excel_bps_enabled=true` 且不是独立 compact 路径时将 Responses 请求转入账号级 Excel/Basispoints 桥接；桥接不支持的原生托管工具显式报错，不静默回退。账号管理页的 `excel_bps=enabled|disabled` 在 PostgreSQL JSONB 谓词中先于分页计算，同时用于批量编辑目标解析、导出和上游计费快照；批量 BPS 开关在写入前校验所有账号资格，SQL 写入时复查并保持整批原子性；DeepSeek 专用兼容调整分别落在 Responses 出站请求与 Chat Completions 出站/回退链路。配置、能力边界和验证入口见 [Excel BPS 与 DeepSeek 兼容](BPS_DEEPSEEK_COMPAT.md)。
 

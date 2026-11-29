@@ -103,9 +103,9 @@
 | `users.credentials` | 普通用户 API Key 读取、登录身份绑定；更新邮箱/密码还须具备用户编辑权限 |
 | `users.billing` | 普通用户余额、并发/RPM、调度等级、模型分组、配额；批量操作需显式选择不超过 500 个普通用户，员工不能使用 `all=true` |
 | `announcements.manage` | 进入公告管理页，查看、发布、编辑、删除公告并查看用户阅读状态；不授予系统设置权限 |
-| `settings.manage` | 系统设置接口；权限组及管理员密钥接口仍仅限完整管理员。设置包含认证等高权限配置，应只交给受信任的配置维护人员 |
+| `settings.manage` | 系统设置接口；权限组及管理员密钥接口仍仅限完整管理员。SMTP 服务器、SMTP 凭据变更以及 SMTP 测试要求完整管理员会话和 step-up |
 | `groups.manage` | 模型分组及路由，不是人员权限分配 |
-| `accounts.manage` | 上游账号、巡检、代理和出口；现有二次验证要求保持不变 |
+| `accounts.manage` | 上游账号、巡检、代理和出口；账号测试、CPA 测试要求完整管理员会话和 step-up，子管理员不能改变已有账号的上游、CPA 或 OAuth relay 目标 |
 | `payment.manage` | 支付配置、订单、退款、方案和服务商渠道；已有人员组不会自动得到此权限 |
 
 Admin API Key 的既有 scope 与人员权限组是两套机制。本功能不把员工角色自动转换成管理员 API Key，也不取消已有 scope 校验。

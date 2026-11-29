@@ -767,7 +767,14 @@ func (s *httpUpstreamService) getClientEntryWithTLSRouteAndVirtualClientKey(rout
 	// 创建带 TLS 指纹的 Transport
 	s.evictStaleAccountRoutesLocked(accountID, virtualClientKey, effective)
 	slog.Debug("tls_fingerprint_creating_new_client", "account_id", accountID, "proxy", proxyURLForLog(proxyKey))
-	transport, err := buildUpstreamTransportWithTLSFingerprintForRoute(settings, parsedProxy, profile, effective, s.egressPolicy())
+	transport, err := buildUpstreamTransportWithTLSFingerprintForRoute(
+		settings,
+		parsedProxy,
+		profile,
+		effective,
+		s.egressPolicy(),
+		s.shouldValidateResolvedIP() && parsedProxy == nil,
+	)
 	if err != nil {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("build TLS fingerprint transport: %w", err)
@@ -825,7 +832,48 @@ func (s *httpUpstreamService) validateRequestHost(req *http.Request) error {
 	if host == "" {
 		return errors.New("request host is empty")
 	}
-	return urlvalidator.ValidateResolvedIP(host)
+	_, err := urlvalidator.ResolvePublicIPs(req.Context(), host)
+	return err
+}
+
+func validatedUpstreamDialContext(
+	base func(context.Context, string, string) (net.Conn, error),
+	requireIPv6 bool,
+) func(context.Context, string, string) (net.Conn, error) {
+	if base == nil {
+		base = newUpstreamDialer().DialContext
+	}
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, err
+		}
+		ips, err := urlvalidator.ResolvePublicIPs(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		var failures []error
+		for _, ip := range ips {
+			if requireIPv6 && !ip.Is6() {
+				continue
+			}
+			conn, dialErr := base(ctx, network, net.JoinHostPort(ip.String(), port))
+			if dialErr == nil {
+				return conn, nil
+			}
+			failures = append(failures, dialErr)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+		}
+		if len(failures) == 0 && requireIPv6 {
+			return nil, platformegress.ErrIPv6Destination
+		}
+		if len(failures) == 0 {
+			return nil, errors.New("resolved upstream host has no usable addresses")
+		}
+		return nil, errors.Join(failures...)
+	}
 }
 
 func (s *httpUpstreamService) redirectChecker(req *http.Request, via []*http.Request) error {
@@ -949,6 +997,12 @@ func (s *httpUpstreamService) getClientEntryRouteWithVirtualClientKey(route plat
 	if err != nil {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("build transport: %w", err)
+	}
+	if s.shouldValidateResolvedIP() && parsedProxy == nil {
+		transport.DialContext = validatedUpstreamDialContext(
+			transport.DialContext,
+			effective.Mode == platformegress.ModeIPv6Pool,
+		)
 	}
 	client := &http.Client{Transport: transport, Jar: chatgptCookieJar()}
 	client.CheckRedirect = s.redirectChecker
@@ -1774,10 +1828,10 @@ func buildUpstreamTransportWithTLSFingerprint(settings poolSettings, proxyURL *u
 	if proxyURL != nil {
 		route = platformegress.ExternalProxyRoute(proxyURL.String())
 	}
-	return buildUpstreamTransportWithTLSFingerprintForRoute(settings, proxyURL, profile, route, platformegress.Policy{IPv6Enabled: true, FreeBind: true})
+	return buildUpstreamTransportWithTLSFingerprintForRoute(settings, proxyURL, profile, route, platformegress.Policy{IPv6Enabled: true, FreeBind: true}, false)
 }
 
-func buildUpstreamTransportWithTLSFingerprintForRoute(settings poolSettings, proxyURL *url.URL, profile *tlsfingerprint.Profile, route platformegress.Route, policy platformegress.Policy) (*http.Transport, error) {
+func buildUpstreamTransportWithTLSFingerprintForRoute(settings poolSettings, proxyURL *url.URL, profile *tlsfingerprint.Profile, route platformegress.Route, policy platformegress.Policy, validateResolvedIP bool) (*http.Transport, error) {
 	// net/http's HTTP/2 upgrade path requires a concrete *tls.Conn, while the
 	// fingerprint dialer intentionally returns *utls.UConn. Keep the wire
 	// fingerprint parameters but pin this adapter to HTTP/1.1 so an h2 ALPN
@@ -1809,6 +1863,9 @@ func buildUpstreamTransportWithTLSFingerprintForRoute(settings poolSettings, pro
 			if err != nil {
 				return nil, err
 			}
+		}
+		if validateResolvedIP {
+			baseDialer = validatedUpstreamDialContext(baseDialer, route.Mode == platformegress.ModeIPv6Pool)
 		}
 		dialer := tlsfingerprint.NewDialer(effectiveProfile, baseDialer)
 		transport.DialTLSContext = dialer.DialTLSContext

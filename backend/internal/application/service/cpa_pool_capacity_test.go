@@ -405,6 +405,15 @@ func TestCPATestCapacityFailureDoesNotExposeAdministratorPassword(t *testing.T) 
 	require.NotContains(t, err.Error(), administratorPassword)
 }
 
+func TestCPATestCapacityRejectsStoredKeyForChangedEndpoint(t *testing.T) {
+	account := cpaTestAccount("https://cpa.example.com/v1", 1, 10)
+	_, err := NewConcurrencyService(nil).TestCPACapacity(context.Background(), account, CPATestInput{
+		UseAccountBaseURL: true,
+		BaseURL:           "https://attacker.example/v1",
+	})
+	require.ErrorContains(t, err, "management_password is required")
+}
+
 func TestNormalizeCPACredentialsRejectsIncompleteConfig(t *testing.T) {
 	tests := []map[string]any{
 		{CPAModeCredentialKey: true},

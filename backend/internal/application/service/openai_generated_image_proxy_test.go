@@ -80,10 +80,11 @@ func (s *generatedImageStoreStub) GetGeneratedImageRoute(_ context.Context, hash
 }
 
 type generatedImageHTTPUpstreamStub struct {
-	request   *http.Request
-	proxyURL  string
-	accountID int64
-	resp      *http.Response
+	request           *http.Request
+	proxyURL          string
+	accountID         int64
+	publicDestination bool
+	resp              *http.Response
 }
 
 type generatedImageRoutedUpstreamStub struct {
@@ -138,6 +139,7 @@ func (s *generatedImageHTTPUpstreamStub) Do(req *http.Request, proxyURL string, 
 	s.request = req
 	s.proxyURL = proxyURL
 	s.accountID = accountID
+	s.publicDestination = HTTPUpstreamPublicDestination(req.Context())
 	return s.resp, nil
 }
 
@@ -176,6 +178,15 @@ func TestOpenAIGeneratedImage_RewritesURLAndStoresThirtyMinuteMapping(t *testing
 	require.Equal(t, rawURL, store.urls[hash])
 	require.Equal(t, 30*time.Minute, store.ttls[hash])
 	require.NotContains(t, string(rewritten), "cdn.vendor.example")
+}
+
+func TestOpenAIGeneratedImageRejectsPrivateURLBeforeMapping(t *testing.T) {
+	store := &generatedImageStoreStub{}
+	svc := &OpenAIGatewayService{cache: store}
+	rawURL := "https://127.0.0.1/internal.png"
+
+	require.Equal(t, rawURL, svc.mapGeneratedImageURL(context.Background(), store, "https://images.example", rawURL))
+	require.Empty(t, store.urls)
 }
 
 func TestOpenAIGeneratedImage_StrictURLModeNeverLeaksUpstreamWithoutRedis(t *testing.T) {
@@ -433,6 +444,7 @@ func TestOpenAIGeneratedImage_OpensMappedURLWithoutAuthorization(t *testing.T) {
 	require.Equal(t, rawURL, upstream.request.URL.String())
 	require.Empty(t, upstream.request.Header.Get("Authorization"))
 	require.Equal(t, "bytes=0-3", upstream.request.Header.Get("Range"))
+	require.True(t, upstream.publicDestination)
 }
 
 func TestOpenAIGeneratedImageRejectsOversizedMappedResponse(t *testing.T) {

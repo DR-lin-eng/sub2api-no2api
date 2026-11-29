@@ -32,6 +32,9 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+	if rejectDelegatedSMTPEndpointChange(c, previousSettings, &req, sentFields) {
+		return
+	}
 	mergeOmittedUpdateSettingsRequest(&req, previousSettings, sentFields)
 
 	previousAuthSourceDefaults, err := h.settingService.GetAuthSourceDefaultSettings(c.Request.Context())

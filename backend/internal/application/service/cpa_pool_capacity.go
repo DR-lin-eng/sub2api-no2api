@@ -600,6 +600,12 @@ func (s *ConcurrencyService) TestCPACapacity(ctx context.Context, account *Accou
 	if s == nil || s.cpaPoolCapacity == nil || account == nil {
 		return nil, errCPAPoolCapacityUnavailable
 	}
+	if strings.TrimSpace(input.ManagementPassword) == "" && !cpaTestUsesStoredEndpoint(account, input) {
+		return nil, infraerrors.BadRequest(
+			"CPA_MANAGEMENT_KEY_REQUIRED",
+			"management_password is required when testing a different CPA management URL",
+		)
+	}
 	credentials := make(map[string]any, len(account.Credentials)+4)
 	for key, value := range account.Credentials {
 		credentials[key] = value
@@ -641,6 +647,29 @@ func (s *ConcurrencyService) TestCPACapacity(ctx context.Context, account *Accou
 		CPACapacityStatus: cpaCapacityFromSnapshot(snapshot, config, CPACapacityStateFresh),
 		LatencyMS:         latency,
 	}, nil
+}
+
+func cpaTestUsesStoredEndpoint(account *Account, input CPATestInput) bool {
+	if account == nil {
+		return false
+	}
+	stored := strings.TrimSpace(account.GetCredential(CPAManagementURLCredentialKey))
+	if stored == "" {
+		stored = strings.TrimSpace(account.GetCredential("base_url"))
+	}
+	requested := ""
+	if input.UseAccountBaseURL {
+		requested = strings.TrimSpace(input.BaseURL)
+		if requested == "" {
+			requested = strings.TrimSpace(account.GetCredential("base_url"))
+		}
+	} else {
+		requested = strings.TrimSpace(input.ManagementURL)
+		if requested == "" {
+			requested = stored
+		}
+	}
+	return cpaAuthFilesURL(requested) == cpaAuthFilesURL(stored)
 }
 
 func (s *ConcurrencyService) applyCPAPoolCapacity(ctx context.Context, account *Account) (*Account, bool) {

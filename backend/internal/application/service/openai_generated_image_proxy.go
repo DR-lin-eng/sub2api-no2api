@@ -281,14 +281,10 @@ func storeGeneratedImageURL(ctx context.Context, store GeneratedImageURLStore, h
 
 func (s *OpenAIGatewayService) validateGeneratedImageURL(rawURL string) (string, *url.URL, error) {
 	allowInsecureHTTP := false
-	allowPrivate := false
 	if s != nil && s.cfg != nil {
 		allowInsecureHTTP = s.cfg.Security.URLAllowlist.AllowInsecureHTTP
-		allowPrivate = s.cfg.Security.URLAllowlist.AllowPrivateHosts
 	}
-	validated, err := urlvalidator.ValidateHTTPURL(rawURL, allowInsecureHTTP, urlvalidator.ValidationOptions{
-		AllowPrivate: allowPrivate,
-	})
+	validated, err := urlvalidator.ValidatePublicHTTPURL(rawURL, allowInsecureHTTP)
 	if err != nil {
 		return "", nil, err
 	}
@@ -565,6 +561,7 @@ func (s *OpenAIGatewayService) downloadGeneratedImageBase64(ctx context.Context,
 	if err != nil {
 		return "", fmt.Errorf("validate generated image URL: %w", err)
 	}
+	ctx = WithHTTPUpstreamPublicDestination(ctx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, validated, nil)
 	if err != nil {
 		return "", err
@@ -754,6 +751,7 @@ func (s *OpenAIGatewayService) OpenGeneratedImage(
 	if err != nil {
 		return nil, fmt.Errorf("invalid generated image mapping: %w", err)
 	}
+	requestCtx = WithHTTPUpstreamPublicDestination(requestCtx)
 	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, validated, nil)
 	if err != nil {
 		return nil, err
