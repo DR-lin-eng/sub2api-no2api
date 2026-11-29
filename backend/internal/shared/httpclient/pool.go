@@ -454,7 +454,7 @@ func (t *validatedTransport) roundTripPinned(req *http.Request, host string) (*h
 	}
 	transport := base.Clone()
 	if transport.TLSClientConfig == nil {
-		transport.TLSClientConfig = &tls.Config{}
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	} else {
 		transport.TLSClientConfig = transport.TLSClientConfig.Clone()
 	}

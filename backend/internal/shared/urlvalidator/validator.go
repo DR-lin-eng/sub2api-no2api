@@ -1,6 +1,7 @@
 package urlvalidator
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -110,7 +111,7 @@ func ValidateHTTPSURL(raw string, opts ValidationOptions) (string, error) {
 // ValidateResolvedIP 验证 DNS 解析后的 IP 地址是否安全
 // 用于防止 DNS Rebinding 攻击：在实际 HTTP 请求时调用此函数验证解析后的 IP
 func ValidateResolvedIP(host string) error {
-	_, err := ResolvePublicIPs(nil, host)
+	_, err := ResolvePublicIPs(context.Background(), host)
 	return err
 }
 
