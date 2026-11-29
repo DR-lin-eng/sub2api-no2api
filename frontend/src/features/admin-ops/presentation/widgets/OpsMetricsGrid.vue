@@ -125,241 +125,250 @@ const ttftMaxMs = computed(() => overview.value.ttft?.max_ms ?? null)
 </script>
 
 <template>
-<div class="grid h-full grid-cols-1 content-center gap-4 sm:grid-cols-2 lg:col-span-7 lg:grid-cols-3">
-    <!-- Card 1: Requests -->
-    <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 1;">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-1">
-          <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.requestsTitle') }}</span>
-          <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.totalRequests')" />
+  <div class="space-y-3">
+    <!-- Row 1: Traffic & Reliability (4 balanced cards, zero overflow or vertical button wrap) -->
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <!-- Card 1: Requests -->
+      <div class="min-w-0 rounded-2xl bg-gray-50 p-4 dark:bg-dark-900">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1">
+            <span class="truncate text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">{{ t('admin.ops.requestsTitle') }}</span>
+            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.totalRequests')" />
+          </div>
+          <button
+            v-if="!props.fullscreen"
+            class="shrink-0 whitespace-nowrap text-[11px] font-bold text-blue-500 hover:underline"
+            type="button"
+            @click="openDetails({ title: t('admin.ops.requestDetails.title') })"
+          >
+            {{ t('admin.ops.requestDetails.details') }}
+          </button>
         </div>
-        <button
-          v-if="!props.fullscreen"
-          class="text-[10px] font-bold text-blue-500 hover:underline"
-          type="button"
-          @click="openDetails({ title: t('admin.ops.requestDetails.title') })"
-        >
-          {{ t('admin.ops.requestDetails.details') }}
-        </button>
+        <div class="mt-2.5 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-gray-500">{{ t('admin.ops.requests') }}:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(overview.request_count_total)">{{ totalRequestsLabel }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-gray-500">{{ t('admin.ops.tokens') }}:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(overview.token_consumed)">{{ totalTokensLabel }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-gray-500">{{ t('admin.ops.avgQps') }}:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(overview.qps?.avg)">{{ qpsAvgLabel }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-gray-500">{{ t('admin.ops.avgTps') }}:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(overview.tps?.avg)">{{ tpsAvgLabel }}</span>
+          </div>
+        </div>
       </div>
-      <div class="mt-2 space-y-2 text-xs">
-        <div class="flex justify-between">
-          <span class="text-gray-500">{{ t('admin.ops.requests') }}:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(overview.request_count_total)">{{ totalRequestsLabel }}</span>
+
+      <!-- Card 2: SLA -->
+      <div class="min-w-0 rounded-2xl bg-gray-50 p-4 dark:bg-dark-900">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span class="truncate text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400" :title="t('admin.ops.sla')">{{ t('admin.ops.sla') }}</span>
+            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.sla')" />
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'"></span>
+          </div>
+          <button
+            v-if="!props.fullscreen"
+            class="shrink-0 whitespace-nowrap text-[11px] font-bold text-blue-500 hover:underline"
+            type="button"
+            @click="openDetails({ title: t('admin.ops.requestDetails.title'), kind: 'error' })"
+          >
+            {{ t('admin.ops.requestDetails.details') }}
+          </button>
         </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">{{ t('admin.ops.tokens') }}:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(overview.token_consumed)">{{ totalTokensLabel }}</span>
+        <div class="mt-2 whitespace-nowrap tabular-nums text-2xl font-black tracking-tight" :class="getThresholdColorClass(getSLAThresholdLevel(slaPercent))">
+          {{ slaPercent == null ? '-' : `${slaPercent.toFixed(3)}%` }}
         </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">{{ t('admin.ops.avgQps') }}:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(overview.qps?.avg)">{{ qpsAvgLabel }}</span>
+        <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+          <div class="h-full transition-all" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'" :style="{ width: `${Math.max((slaPercent ?? 0) - 90, 0) * 10}%` }"></div>
         </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">{{ t('admin.ops.avgTps') }}:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactNumber(overview.tps?.avg)">{{ tpsAvgLabel }}</span>
+        <div class="mt-2.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-gray-500">{{ t('admin.ops.exceptions') }}:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber((overview.request_count_sla ?? 0) - (overview.success_count ?? 0)) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Request Errors -->
+      <div class="min-w-0 rounded-2xl bg-gray-50 p-4 dark:bg-dark-900">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1">
+            <span class="truncate text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">{{ t('admin.ops.requestErrors') }}</span>
+            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.errors')" />
+          </div>
+          <button v-if="!props.fullscreen" class="shrink-0 whitespace-nowrap text-[11px] font-bold text-blue-500 hover:underline" type="button" @click="openErrorDetails('request')">
+            {{ t('admin.ops.requestDetails.details') }}
+          </button>
+        </div>
+        <div class="mt-2 whitespace-nowrap tabular-nums text-2xl font-black tracking-tight" :class="getThresholdColorClass(getRequestErrorRateThresholdLevel(errorRatePercent))">
+          {{ errorRatePercent == null ? '-' : `${errorRatePercent.toFixed(2)}%` }}
+        </div>
+        <div class="mt-2.5 space-y-1 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-gray-500">{{ t('admin.ops.errorCount') }}:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber(overview.error_count_sla ?? 0) }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-gray-500">{{ t('admin.ops.businessLimited') }}</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber(overview.business_limited_count ?? 0) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4: Upstream Errors -->
+      <div class="min-w-0 rounded-2xl bg-gray-50 p-4 dark:bg-dark-900">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1">
+            <span class="truncate text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">{{ t('admin.ops.upstreamErrors') }}</span>
+            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.upstreamErrors')" />
+          </div>
+          <button v-if="!props.fullscreen" class="shrink-0 whitespace-nowrap text-[11px] font-bold text-blue-500 hover:underline" type="button" @click="openErrorDetails('upstream')">
+            {{ t('admin.ops.requestDetails.details') }}
+          </button>
+        </div>
+        <div class="mt-2 whitespace-nowrap tabular-nums text-2xl font-black tracking-tight" :class="getThresholdColorClass(getUpstreamErrorRateThresholdLevel(upstreamErrorRatePercent))">
+          {{ upstreamErrorRatePercent == null ? '-' : `${upstreamErrorRatePercent.toFixed(2)}%` }}
+        </div>
+        <div class="mt-2.5 space-y-1 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-gray-500" :title="t('admin.ops.errorCountExcl429529')">{{ t('admin.ops.errorCountExcl429529') }}:</span>
+            <span class="shrink-0 tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber(overview.upstream_error_count_excl_429_529 ?? 0) }}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-gray-500">429/529:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber((overview.upstream_429_count ?? 0) + (overview.upstream_529_count ?? 0)) }}</span>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Card 2: SLA -->
-    <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 2;">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.sla') }}</span>
-          <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.sla')" />
-          <span class="h-1.5 w-1.5 rounded-full" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'"></span>
+    <!-- Row 2: Latency & Generation Speed (3 equal cards filling 100% width, zero orphan void) -->
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <!-- Card 5: Request Duration -->
+      <div class="min-w-0 rounded-2xl bg-gray-50 p-4 dark:bg-dark-900">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1">
+            <span class="truncate text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">{{ t('admin.ops.latencyDuration') }}</span>
+            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.latency')" />
+          </div>
+          <button
+            v-if="!props.fullscreen"
+            class="shrink-0 whitespace-nowrap text-[11px] font-bold text-blue-500 hover:underline"
+            type="button"
+            @click="openDetails({ title: t('admin.ops.latencyDuration'), sort: 'duration_desc' })"
+          >
+            {{ t('admin.ops.requestDetails.details') }}
+          </button>
         </div>
-        <button
-          v-if="!props.fullscreen"
-          class="text-[10px] font-bold text-blue-500 hover:underline"
-          type="button"
-          @click="openDetails({ title: t('admin.ops.requestDetails.title'), kind: 'error' })"
-        >
-          {{ t('admin.ops.requestDetails.details') }}
-        </button>
-      </div>
-      <div class="mt-2 text-3xl font-black" :class="getThresholdColorClass(getSLAThresholdLevel(slaPercent))">
-        {{ slaPercent == null ? '-' : `${slaPercent.toFixed(3)}%` }}
-      </div>
-      <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
-        <div class="h-full transition-all" :class="getSLAThresholdLevel(slaPercent) === 'critical' ? 'bg-red-500' : getSLAThresholdLevel(slaPercent) === 'warning' ? 'bg-yellow-500' : 'bg-green-500'" :style="{ width: `${Math.max((slaPercent ?? 0) - 90, 0) * 10}%` }"></div>
-      </div>
-      <div class="mt-3 text-xs">
-        <div class="flex justify-between">
-          <span class="text-gray-500">{{ t('admin.ops.exceptions') }}:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber((overview.request_count_sla ?? 0) - (overview.success_count ?? 0)) }}</span>
+        <div class="mt-2 flex items-baseline gap-2 whitespace-nowrap">
+          <div class="tabular-nums text-2xl font-black tracking-tight text-gray-900 dark:text-white" :title="formatExactDurationMs(durationP99Ms)">
+            {{ formatDurationMs(durationP99Ms) }}
+          </div>
+          <span class="text-xs font-bold text-gray-400">P99</span>
+        </div>
+        <div class="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3">
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">P95:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationP95Ms)">{{ formatDurationMs(durationP95Ms) }}</span>
+          </div>
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">P90:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationP90Ms)">{{ formatDurationMs(durationP90Ms) }}</span>
+          </div>
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">P50:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationP50Ms)">{{ formatDurationMs(durationP50Ms) }}</span>
+          </div>
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">Avg:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationAvgMs)">{{ formatDurationMs(durationAvgMs) }}</span>
+          </div>
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">Max:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationMaxMs)">{{ formatDurationMs(durationMaxMs) }}</span>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- Card 4: Request Duration -->
-    <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 4;">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-1">
-          <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.latencyDuration') }}</span>
-          <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.latency')" />
+      <!-- Card 6: TTFT -->
+      <div class="min-w-0 rounded-2xl bg-gray-50 p-4 dark:bg-dark-900">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1">
+            <span class="truncate text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">TTFT</span>
+            <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.ttft')" />
+          </div>
+          <button
+            v-if="!props.fullscreen"
+            class="shrink-0 whitespace-nowrap text-[11px] font-bold text-blue-500 hover:underline"
+            type="button"
+            @click="openDetails({ title: t('admin.ops.ttftLabel'), kind: 'success', sort: 'ttft_desc', ttft_only: true })"
+          >
+            {{ t('admin.ops.requestDetails.details') }}
+          </button>
         </div>
-        <button
-          v-if="!props.fullscreen"
-          class="text-[10px] font-bold text-blue-500 hover:underline"
-          type="button"
-          @click="openDetails({ title: t('admin.ops.latencyDuration'), sort: 'duration_desc' })"
-        >
-          {{ t('admin.ops.requestDetails.details') }}
-        </button>
+        <div class="mt-2 flex items-baseline gap-2 whitespace-nowrap">
+          <div
+            class="tabular-nums text-2xl font-black tracking-tight"
+            :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP99Ms))"
+            :title="formatExactDurationMs(ttftP99Ms)"
+          >
+            {{ formatDurationMs(ttftP99Ms) }}
+          </div>
+          <span class="text-xs font-bold text-gray-400">P99</span>
+        </div>
+        <div class="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3">
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">P95:</span>
+            <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP95Ms))" :title="formatExactDurationMs(ttftP95Ms)">{{ formatDurationMs(ttftP95Ms) }}</span>
+          </div>
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">P90:</span>
+            <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP90Ms))" :title="formatExactDurationMs(ttftP90Ms)">{{ formatDurationMs(ttftP90Ms) }}</span>
+          </div>
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">P50:</span>
+            <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP50Ms))" :title="formatExactDurationMs(ttftP50Ms)">{{ formatDurationMs(ttftP50Ms) }}</span>
+          </div>
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">Avg:</span>
+            <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftAvgMs))" :title="formatExactDurationMs(ttftAvgMs)">{{ formatDurationMs(ttftAvgMs) }}</span>
+          </div>
+          <div class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">Max:</span>
+            <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftMaxMs))" :title="formatExactDurationMs(ttftMaxMs)">{{ formatDurationMs(ttftMaxMs) }}</span>
+          </div>
+        </div>
       </div>
-      <div class="mt-2 flex items-baseline gap-2">
-        <div class="min-w-0 tabular-nums text-3xl font-black text-gray-900 dark:text-white" :title="formatExactDurationMs(durationP99Ms)">
-          {{ formatDurationMs(durationP99Ms) }}
-        </div>
-        <span class="text-xs font-bold text-gray-400">P99</span>
-      </div>
-      <div class="mt-3 grid grid-cols-1 gap-x-3 gap-y-1 text-xs 2xl:grid-cols-2">
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">P95:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationP95Ms)">{{ formatDurationMs(durationP95Ms) }}</span>
-        </div>
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">P90:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationP90Ms)">{{ formatDurationMs(durationP90Ms) }}</span>
-        </div>
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">P50:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationP50Ms)">{{ formatDurationMs(durationP50Ms) }}</span>
-        </div>
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">Avg:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationAvgMs)">{{ formatDurationMs(durationAvgMs) }}</span>
-        </div>
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">Max:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white" :title="formatExactDurationMs(durationMaxMs)">{{ formatDurationMs(durationMaxMs) }}</span>
-        </div>
-      </div>
-    </div>
 
-    <!-- Card 5: TTFT -->
-    <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 5;">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-1">
-          <span class="text-[10px] font-bold uppercase text-gray-400">TTFT</span>
-          <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.ttft')" />
-        </div>
-        <button
-          v-if="!props.fullscreen"
-          class="text-[10px] font-bold text-blue-500 hover:underline"
-          type="button"
-          @click="openDetails({ title: t('admin.ops.ttftLabel'), kind: 'success', sort: 'ttft_desc', ttft_only: true })"
-        >
-          {{ t('admin.ops.requestDetails.details') }}
-        </button>
-      </div>
-      <div class="mt-2 flex items-baseline gap-2">
-        <div
-          class="min-w-0 tabular-nums text-3xl font-black"
-          :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP99Ms))"
-          :title="formatExactDurationMs(ttftP99Ms)"
-        >
-          {{ formatDurationMs(ttftP99Ms) }}
-        </div>
-        <span class="text-xs font-bold text-gray-400">P99</span>
-      </div>
-      <div class="mt-3 grid grid-cols-1 gap-x-3 gap-y-1 text-xs 2xl:grid-cols-2">
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">P95:</span>
-          <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP95Ms))" :title="formatExactDurationMs(ttftP95Ms)">{{ formatDurationMs(ttftP95Ms) }}</span>
-        </div>
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">P90:</span>
-          <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP90Ms))" :title="formatExactDurationMs(ttftP90Ms)">{{ formatDurationMs(ttftP90Ms) }}</span>
-        </div>
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">P50:</span>
-          <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftP50Ms))" :title="formatExactDurationMs(ttftP50Ms)">{{ formatDurationMs(ttftP50Ms) }}</span>
-        </div>
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">Avg:</span>
-          <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftAvgMs))" :title="formatExactDurationMs(ttftAvgMs)">{{ formatDurationMs(ttftAvgMs) }}</span>
-        </div>
-        <div class="flex items-baseline gap-1 whitespace-nowrap">
-          <span class="text-gray-500">Max:</span>
-          <span class="tabular-nums font-bold" :class="getThresholdColorClass(getTTFTThresholdLevel(ttftMaxMs))" :title="formatExactDurationMs(ttftMaxMs)">{{ formatDurationMs(ttftMaxMs) }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Card 3: Request Errors -->
-    <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 3;">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-1">
-          <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.requestErrors') }}</span>
-          <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.errors')" />
-        </div>
-        <button v-if="!props.fullscreen" class="text-[10px] font-bold text-blue-500 hover:underline" type="button" @click="openErrorDetails('request')">
-          {{ t('admin.ops.requestDetails.details') }}
-        </button>
-      </div>
-      <div class="mt-2 text-3xl font-black" :class="getThresholdColorClass(getRequestErrorRateThresholdLevel(errorRatePercent))">
-        {{ errorRatePercent == null ? '-' : `${errorRatePercent.toFixed(2)}%` }}
-      </div>
-      <div class="mt-3 space-y-1 text-xs">
-        <div class="flex justify-between">
-          <span class="text-gray-500">{{ t('admin.ops.errorCount') }}:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber(overview.error_count_sla ?? 0) }}</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">{{ t('admin.ops.businessLimited') }}:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber(overview.business_limited_count ?? 0) }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Card 6: Upstream Errors -->
-    <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" style="order: 6;">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-1">
-          <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.upstreamErrors') }}</span>
-          <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.upstreamErrors')" />
-        </div>
-        <button v-if="!props.fullscreen" class="text-[10px] font-bold text-blue-500 hover:underline" type="button" @click="openErrorDetails('upstream')">
-          {{ t('admin.ops.requestDetails.details') }}
-        </button>
-      </div>
-      <div class="mt-2 text-3xl font-black" :class="getThresholdColorClass(getUpstreamErrorRateThresholdLevel(upstreamErrorRatePercent))">
-        {{ upstreamErrorRatePercent == null ? '-' : `${upstreamErrorRatePercent.toFixed(2)}%` }}
-      </div>
-      <div class="mt-3 space-y-1 text-xs">
-        <div class="flex justify-between">
-          <span class="text-gray-500">{{ t('admin.ops.errorCountExcl429529') }}:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber(overview.upstream_error_count_excl_429_529 ?? 0) }}</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-gray-500">429/529:</span>
-          <span class="tabular-nums font-bold text-gray-900 dark:text-white">{{ formatCompactNumber((overview.upstream_429_count ?? 0) + (overview.upstream_529_count ?? 0)) }}</span>
-        </div>
-      </div>
-    </div>
-        <!-- Per-request output speed, separate from system throughput. -->
-        <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" data-testid="output-tps-card" style="order: 7;">
-          <div class="flex items-center gap-1">
-            <span class="text-[10px] font-bold uppercase text-gray-400">{{ t('admin.ops.outputTps') }}</span>
+      <!-- Card 7: Per-request Output TPS -->
+      <div class="min-w-0 rounded-2xl bg-gray-50 p-4 dark:bg-dark-900" data-testid="output-tps-card">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1">
+            <span class="truncate text-[11px] font-bold uppercase text-gray-500 dark:text-gray-400">{{ t('admin.ops.outputTps') }}</span>
             <HelpTooltip v-if="!props.fullscreen" :content="t('admin.ops.tooltips.outputTps')" />
           </div>
-          <div class="mt-2 flex flex-wrap items-baseline gap-2">
-            <div class="text-3xl font-black text-gray-900 dark:text-white" data-testid="output-tps-p50">{{ overview.output_tps?.p50?.toFixed(1) ?? '—' }}</div>
-            <span class="text-xs font-bold text-gray-400">tok/s (P50)</span>
-          </div>
-          <div class="mt-3 grid grid-cols-1 gap-x-3 gap-y-1 text-xs 2xl:grid-cols-2">
-            <div v-for="metric in ['p5', 'p10', 'avg'] as const" :key="metric" class="flex items-baseline gap-1 whitespace-nowrap">
-              <span class="text-gray-500">{{ metric === 'avg' ? 'Avg' : metric.toUpperCase() }}:</span>
-              <span class="font-bold text-gray-900 dark:text-white" :data-testid="`output-tps-${metric}`">{{ overview.output_tps?.[metric]?.toFixed(1) ?? '—' }}</span>
-              <span class="text-gray-400">tok/s</span>
-            </div>
-          </div>
-          <div class="mt-2 text-xs text-gray-500" data-testid="output-tps-samples">
+          <span class="shrink-0 whitespace-nowrap text-[11px] text-gray-500" data-testid="output-tps-samples">
             {{ t('admin.ops.outputTpsSamples', { count: overview.output_tps == null ? '—' : formatCompactNumber(overview.output_tps.sample_count) }) }}
+          </span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2 whitespace-nowrap">
+          <div class="tabular-nums text-2xl font-black tracking-tight text-gray-900 dark:text-white" data-testid="output-tps-p50">{{ overview.output_tps?.p50?.toFixed(1) ?? '—' }}</div>
+          <span class="text-xs font-bold text-gray-400">tok/s (P50)</span>
+        </div>
+        <div class="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3">
+          <div v-for="metric in ['p5', 'p10', 'avg'] as const" :key="metric" class="flex items-baseline gap-1 whitespace-nowrap">
+            <span class="text-gray-500">{{ metric === 'avg' ? 'Avg' : metric.toUpperCase() }}:</span>
+            <span class="tabular-nums font-bold text-gray-900 dark:text-white" :data-testid="`output-tps-${metric}`">{{ overview.output_tps?.[metric]?.toFixed(1) ?? '—' }}</span>
+            <span class="text-gray-400">tok/s</span>
           </div>
         </div>
+      </div>
+    </div>
   </div>
 </template>
