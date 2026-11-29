@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -89,8 +90,13 @@ func TestApplyCodexPrewarmContinuationPayloadPreservesStructuredHistory(t *testi
 	require.Equal(t, "keep top-level instructions", payload["instructions"])
 	require.NotContains(t, payload, "generate")
 	require.Len(t, input, 10)
+	require.Equal(t, "user", input[0].(map[string]any)["role"], "the shared request body must keep its roles")
+	require.Equal(t, "user", input[9].(map[string]any)["role"], "the shared request body must keep its roles")
+	rewrittenInput, ok := payload["input"].([]any)
+	require.True(t, ok)
+	require.Len(t, rewrittenInput, 10)
 	requireInputMap := func(index int) map[string]any {
-		item, ok := input[index].(map[string]any)
+		item, ok := rewrittenInput[index].(map[string]any)
 		require.True(t, ok, "input[%d] must remain an object", index)
 		return item
 	}
@@ -107,6 +113,25 @@ func TestApplyCodexPrewarmContinuationPayloadPreservesStructuredHistory(t *testi
 	require.Equal(t, "tool_search_output", requireInputMap(7)["type"])
 	require.Equal(t, "image_generation_call", requireInputMap(8)["type"])
 	require.Equal(t, largeOutput, requireInputMap(8)["result"])
+}
+
+func TestApplyCodexPrewarmContinuationPayloadKeepsRolesWhenRewriteDisabled(t *testing.T) {
+	codexsimulation.SetPrewarmRoleRewriteDisabled(true)
+	t.Cleanup(func() { codexsimulation.SetPrewarmRoleRewriteDisabled(false) })
+	payload := map[string]any{
+		"input": []any{
+			map[string]any{"type": "message", "role": "user", "content": "first"},
+			map[string]any{"type": "message", "role": "assistant", "content": "answer"},
+		},
+		"generate": false,
+	}
+
+	rewritten := applyCodexPrewarmContinuationPayload(payload, "resp_prewarm")
+
+	require.Zero(t, rewritten)
+	require.Equal(t, "resp_prewarm", payload["previous_response_id"])
+	require.NotContains(t, payload, "generate")
+	require.Equal(t, "user", payload["input"].([]any)[0].(map[string]any)["role"])
 }
 
 func TestApplyCodexPrewarmContinuationPayloadKeepsImageMessagesAsUser(t *testing.T) {
@@ -133,8 +158,10 @@ func TestApplyCodexPrewarmContinuationPayloadKeepsImageMessagesAsUser(t *testing
 	rewritten := applyCodexPrewarmContinuationPayload(payload, "resp_prewarm")
 
 	require.Equal(t, 1, rewritten)
+	rewrittenInput, ok := payload["input"].([]any)
+	require.True(t, ok)
 	requireInputMap := func(index int) map[string]any {
-		item, ok := input[index].(map[string]any)
+		item, ok := rewrittenInput[index].(map[string]any)
 		require.True(t, ok, "input[%d] must remain an object", index)
 		return item
 	}
@@ -237,15 +264,87 @@ func TestOpenAIGatewayServiceForwardWSv2CodexPrewarmContinuationStream(t *testin
 	require.Contains(t, rec.Body.String(), "response.completed")
 }
 
+func TestOpenAIGatewayServiceForwardWSv2CodexPrewarmContinuationClosedResendsFullRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
+	c.Request.Header.Set("User-Agent", "codex_cli_rs/0.98.0")
+	SetOpenAIClientTransport(c, OpenAIClientTransportHTTP)
+
+	cfg := &config.Config{}
+	cfg.Security.URLAllowlist.Enabled = false
+	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
+	cfg.Gateway.OpenAIWS.Enabled = true
+	cfg.Gateway.OpenAIWS.OAuthEnabled = true
+	cfg.Gateway.OpenAIWS.ResponsesWebsocketsV2 = true
+	cfg.Gateway.OpenAIWS.MaxConnsPerAccount = 1
+	cfg.Gateway.OpenAIWS.MaxIdlePerAccount = 1
+	cfg.Gateway.OpenAIWS.RetryBackoffInitialMS = 1
+	cfg.Gateway.OpenAIWS.RetryBackoffMaxMS = 1
+
+	// The upstream completes the prewarm, then closes its continuation after
+	// side-channel events only.
+	closedConn := &openAIWSCaptureConn{events: [][]byte{
+		[]byte(`{"type":"response.completed","response":{"id":"resp_prewarm_closed","model":"gpt-5.5","usage":{"input_tokens":0,"output_tokens":0}}}`),
+		[]byte(`{"type":"codex.rate_limits","rate_limits":{}}`),
+	}}
+	fullConn := &openAIWSCaptureConn{events: [][]byte{
+		[]byte(`{"type":"response.output_text.delta","response_id":"resp_full","delta":"ok"}`),
+		[]byte(`{"type":"response.completed","response":{"id":"resp_full","model":"gpt-5.5","usage":{"input_tokens":2,"output_tokens":1}}}`),
+	}}
+	dialer := &openAIWSQueueDialer{conns: []openAIWSClientConn{closedConn, fullConn}}
+	pool := newOpenAIWSConnPool(cfg)
+	pool.setClientDialerForTest(dialer)
+	upstream := &httpUpstreamRecorder{}
+	svc := &OpenAIGatewayService{
+		cfg:              cfg,
+		httpUpstream:     upstream,
+		cache:            &stubGatewayCache{},
+		openaiWSResolver: NewOpenAIWSProtocolResolver(cfg),
+		toolCorrector:    NewCodexToolCorrector(),
+		openaiWSPool:     pool,
+	}
+	account := &Account{
+		ID:          592,
+		Name:        "openai-codex-prewarm-closed",
+		Platform:    PlatformOpenAI,
+		Type:        AccountTypeOAuth,
+		Status:      StatusActive,
+		Schedulable: true,
+		Concurrency: 1,
+		Credentials: map[string]any{"access_token": "oauth-token-closed"},
+		Extra:       map[string]any{CodexPrewarmContinuationExtraKey: true},
+	}
+
+	result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.5","stream":true,"instructions":"keep","input":[{"type":"message","role":"user","content":"first"},{"type":"message","role":"assistant","content":"answer"},{"type":"message","role":"user","content":"last"}]}`))
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, "resp_full", result.RequestID)
+	require.True(t, result.OpenAIWSMode)
+	require.Nil(t, upstream.lastReq, "the full WS resend must succeed without the HTTP fallback")
+
+	require.Len(t, closedConn.writes, 2)
+	continuation := requestToJSONString(closedConn.writes[1])
+	require.Equal(t, "resp_prewarm_closed", gjson.Get(continuation, "previous_response_id").String())
+	require.Equal(t, "developer", gjson.Get(continuation, "input.0.role").String())
+
+	require.Len(t, fullConn.writes, 1, "the retry must not prewarm again")
+	full := requestToJSONString(fullConn.writes[0])
+	require.False(t, gjson.Get(full, "generate").Exists())
+	require.False(t, gjson.Get(full, "previous_response_id").Exists())
+	require.Equal(t, "user", gjson.Get(full, "input.0.role").String())
+	require.Equal(t, "assistant", gjson.Get(full, "input.1.role").String())
+	require.Equal(t, "user", gjson.Get(full, "input.2.role").String())
+	require.Contains(t, rec.Body.String(), "response.completed")
+}
+
 var benchmarkCodexPrewarmRolesRewritten int
 
 func BenchmarkApplyCodexPrewarmContinuationPayload211Items(b *testing.B) {
 	input := make([]any, 0, 211)
-	userMessages := make([]map[string]any, 0, 71)
 	for i := 0; i < 71; i++ {
-		message := map[string]any{"type": "message", "role": "user", "content": "request"}
-		userMessages = append(userMessages, message)
-		input = append(input, message)
+		input = append(input, map[string]any{"type": "message", "role": "user", "content": "request"})
 	}
 	for i := 0; i < 69; i++ {
 		input = append(input, map[string]any{"type": "message", "role": "assistant", "content": "response"})
@@ -266,9 +365,7 @@ func BenchmarkApplyCodexPrewarmContinuationPayload211Items(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		for _, message := range userMessages {
-			message["role"] = "user"
-		}
+		payload["input"] = input
 		payload["generate"] = false
 		benchmarkCodexPrewarmRolesRewritten = applyCodexPrewarmContinuationPayload(payload, "resp_benchmark")
 	}

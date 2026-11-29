@@ -7,6 +7,7 @@ import "sync/atomic"
 var cLevelEnabled atomic.Bool
 var prewarmContinuationEnabled atomic.Bool
 var experimentalTransportEnabled atomic.Bool
+var prewarmRoleRewriteDisabled atomic.Bool
 
 // SetCLevelEnabled updates the administrator-controlled C-level transport
 // simulation switch. The setting service is the authoritative writer.
@@ -50,4 +51,17 @@ func SetPrewarmContinuationEnabled(enabled bool) {
 // switch.
 func PrewarmContinuationEnabled() bool {
 	return prewarmContinuationEnabled.Load()
+}
+
+// SetPrewarmRoleRewriteDisabled updates the administrator-controlled switch
+// that stops the prewarm continuation from sending text-only user messages as
+// developer messages. The zero value keeps the rewrite on.
+func SetPrewarmRoleRewriteDisabled(disabled bool) {
+	prewarmRoleRewriteDisabled.Store(disabled)
+}
+
+// PrewarmRoleRewriteEnabled reports whether the prewarm continuation may
+// rewrite text-only user message roles.
+func PrewarmRoleRewriteEnabled() bool {
+	return !prewarmRoleRewriteDisabled.Load()
 }

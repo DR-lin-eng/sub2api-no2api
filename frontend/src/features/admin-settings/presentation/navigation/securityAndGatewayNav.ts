@@ -116,7 +116,7 @@ export const SECURITY_AND_GATEWAY_NAV_GROUPS: readonly SettingsNavGroup[] = [
         tab: "gateway",
         labelKey: "admin.settings.codexSimulation.title",
         selector: '[data-settings-panel="gateway-resilience"] > .space-y-6 > .card:nth-child(1)',
-        keywords: ["codex", "simulation", "turn state", "a/b", "模拟"],
+        keywords: ["codex", "simulation", "turn state", "a/b", "模拟", "prewarm", "预热", "developer", "角色"],
         saveMode: "independent",
       },
       {

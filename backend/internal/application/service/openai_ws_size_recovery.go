@@ -149,7 +149,7 @@ func (s *OpenAIGatewayService) prepareOpenAIWSHTTPFallback(ctx context.Context, 
 	var fallback *openAIWSFallbackError
 	if errors.As(wsErr, &fallback) && fallback != nil {
 		reason := strings.TrimPrefix(strings.TrimSpace(fallback.Reason), "prewarm_")
-		recoverable := reason == "message_too_big" || reason == "read_event" || reason == "write_request" ||
+		recoverable := reason == "message_too_big" || reason == "read_event" || reason == "continuation_closed" || reason == "write_request" ||
 			reason == "write" || reason == "missing_final_response"
 		if recoverable {
 			if !s.openAIWSHTTPRecoveryAllowed(ctx, c, account, body, canonicalBody) {

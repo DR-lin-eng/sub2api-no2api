@@ -9,6 +9,8 @@ export default {
   experimentalTransportHint: 'When C is enabled, opt into the plugin-derived ML-KEM, per-connection extension shuffle, HTTP/2 parameters, and diagnostics. Disable independently if needed.',
   forceAccountPrewarm: 'Force Codex account prewarm',
   forceAccountPrewarmHint: 'When enabled, every OpenAI OAuth account uses Codex prewarm continuation, and newly imported or created accounts are saved with it enabled.',
+  prewarmRoleRewrite: 'Send user messages as developer in prewarm continuation',
+  prewarmRoleRewriteHint: 'On by default to improve cache hits. When off, continuation requests keep the caller\'s original roles, which helps diagnose an upstream that closes the WebSocket early.',
   turnStateAutoReplay: 'Automatically monitor and replay Turn State',
   turnStateAutoReplayHint: 'Only watched models are monitored. States matching the target length are stored per account and upstream model. After 45 minutes without a fresh state, probes use the account route by default. Enable proxy racing separately when needed. Expiry is estimated as issuance plus one hour, or capture plus one hour if parsing fails.',
   turnStateProxyProbe: 'Enable proxy probe racing',
