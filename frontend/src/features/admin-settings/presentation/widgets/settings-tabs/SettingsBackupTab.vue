@@ -1,7 +1,9 @@
 <template>
   <div class="space-y-5">
     <RouterLink v-if="auth.isAdmin" to="/admin/site-migration" class="btn btn-secondary">{{ t('nav.siteMigration') }}</RouterLink>
-    <BackupSettings />
+    <div data-settings-panel="backup">
+      <BackupSettings />
+    </div>
   </div>
 </template>
 

@@ -1,5 +1,5 @@
 <template>
-  <section class="space-y-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-dark-700 dark:bg-dark-800">
+  <section data-settings-section="permission-groups-card" class="space-y-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-dark-700 dark:bg-dark-800">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.permissionGroups.title') }}</h2>
