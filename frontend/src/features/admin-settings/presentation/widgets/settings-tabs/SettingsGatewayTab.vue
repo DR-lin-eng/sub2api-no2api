@@ -1,6 +1,8 @@
 <template>
   <div class="space-y-6">
-    <SettingsGatewayResiliencePanel />
+    <div data-settings-panel="gateway-resilience">
+      <SettingsGatewayResiliencePanel />
+    </div>
     <SettingsGatewaySchedulingPanel />
     <SettingsGatewayForwardingPanel />
   </div>

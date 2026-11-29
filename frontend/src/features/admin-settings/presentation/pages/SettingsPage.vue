@@ -8,88 +8,143 @@
         ></div>
       </div>
 
-      <!-- Settings Form -->
-      <form v-else @submit.prevent="saveSettings" class="space-y-6" novalidate>
-        <!-- Tab Navigation -->
-        <div class="settings-tabs-shell">
-          <nav
-            class="settings-tabs-scroll"
-            role="tablist"
-            :aria-label="t('admin.settings.title')"
-          >
-            <div class="settings-tabs">
-              <button
-                v-for="tab in settingsTabs"
-                :key="tab.key"
-                :id="`settings-tab-${tab.key}`"
-                type="button"
-                role="tab"
-                :aria-selected="activeTab === tab.key"
-                :tabindex="activeTab === tab.key ? 0 : -1"
-                :class="[
-                  'settings-tab',
-                  activeTab === tab.key && 'settings-tab-active',
-                ]"
-                @click="selectSettingsTab(tab.key)"
-                @keydown="handleSettingsTabKeydown($event, tab.key)"
-              >
-                <span class="settings-tab-icon">
-                  <Icon :name="tab.icon" size="sm" />
-                </span>
-                <span class="settings-tab-label">{{
-                  t(`admin.settings.tabs.${tab.key}`)
-                }}</span>
-              </button>
-            </div>
-          </nav>
+      <!-- Load Error Retry State -->
+      <div
+        v-else-if="loadFailed"
+        data-testid="settings-load-error"
+        role="alert"
+        class="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm dark:border-red-900/60 dark:bg-dark-800"
+      >
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400">
+          <Icon name="exclamationTriangle" size="md" />
         </div>
-
-        <SettingsGeneralTab v-show="activeTab === 'general'" />
-        <SettingsAgreementTab v-show="activeTab === 'agreement'" />
-        <SettingsFeaturesTab v-show="activeTab === 'features'" />
-        <SettingsSecurityTab v-show="activeTab === 'security'" />
-        <SettingsUsersTab v-show="activeTab === 'users'" />
-        <SettingsPermissionGroupsTab v-if="permissionGroupsMounted && authStore.isAdmin" v-show="activeTab === 'permission-groups'" />
-        <SettingsGatewayTab v-show="activeTab === 'gateway'" />
-        <SettingsPerformanceTab v-show="activeTab === 'performance'" />
-        <SettingsPaymentTab v-show="activeTab === 'payment'" />
-        <SettingsEmailTab v-show="activeTab === 'email'" />
-        <SettingsBackupTab v-show="activeTab === 'backup'" />
-
-        <!-- Save Button -->
-        <div v-show="activeTab !== 'backup' && activeTab !== 'permission-groups'" class="sticky bottom-0 z-20 flex justify-end rounded-xl border border-gray-200 bg-white/95 p-4 shadow-sm backdrop-blur dark:border-dark-700 dark:bg-dark-800/95">
+        <h2 class="mt-4 text-lg font-semibold text-gray-900 dark:text-white">
+          {{ t("admin.settings.sectionNav.loadErrorTitle") }}
+        </h2>
+        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          {{ t("admin.settings.sectionNav.loadErrorHint") }}
+        </p>
+        <p
+          v-if="loadErrorMessage"
+          class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300"
+        >
+          {{ loadErrorMessage }}
+        </p>
+        <div class="mt-6 flex justify-center">
           <button
-            type="submit"
-            :disabled="saving || loadFailed"
-            class="btn btn-primary"
+            type="button"
+            data-testid="settings-retry-load"
+            class="btn btn-primary inline-flex items-center gap-2"
+            @click="retryLoadSettings"
           >
-            <svg
-              v-if="saving"
-              class="h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            {{
-              saving
-                ? t("admin.settings.saving")
-                : t("admin.settings.saveSettings")
-            }}
+            <Icon name="refresh" size="sm" />
+            {{ t("admin.settings.sectionNav.retryLoad") }}
           </button>
         </div>
+      </div>
+
+      <!-- Settings Form -->
+      <form v-else @submit.prevent="saveSettings" class="space-y-6" novalidate>
+        <!-- Tab Navigation + Always-visible Quick Search -->
+        <div class="settings-tabs-shell">
+          <div class="flex items-center gap-2">
+            <nav
+              class="settings-tabs-scroll min-w-0 flex-1"
+              role="tablist"
+              :aria-label="t('admin.settings.title')"
+            >
+              <div class="settings-tabs">
+                <button
+                  v-for="tab in settingsTabs"
+                  :key="tab.key"
+                  :id="`settings-tab-${tab.key}`"
+                  type="button"
+                  role="tab"
+                  :aria-selected="activeTab === tab.key"
+                  :tabindex="activeTab === tab.key ? 0 : -1"
+                  :class="[
+                    'settings-tab',
+                    activeTab === tab.key && 'settings-tab-active',
+                  ]"
+                  @click="selectSettingsTab(tab.key)"
+                  @keydown="handleSettingsTabKeydown($event, tab.key)"
+                >
+                  <span class="settings-tab-icon">
+                    <Icon :name="tab.icon" size="sm" />
+                  </span>
+                  <span class="settings-tab-label">{{
+                    t(`admin.settings.tabs.${tab.key}`)
+                  }}</span>
+                </button>
+              </div>
+            </nav>
+
+            <div class="h-5 w-px shrink-0 bg-gray-200/80 dark:bg-dark-600/80" aria-hidden="true" />
+
+            <SettingsSearchTrigger
+              :active-tab="activeTab"
+              :nav-context="navContext"
+              @select="selectSettingsTab"
+            />
+          </div>
+        </div>
+
+        <SettingsSectionLayout
+          :active-tab="activeTab"
+          :requested-section-id="requestedSectionId"
+          :nav-context="navContext"
+          @select-tab="selectSettingsTab"
+          @select-section="updateSettingsSectionQuery"
+        >
+          <SettingsGeneralTab v-if="mountedTabs.has('general')" v-show="activeTab === 'general'" />
+          <SettingsAgreementTab v-if="mountedTabs.has('agreement')" v-show="activeTab === 'agreement'" />
+          <SettingsFeaturesTab v-if="mountedTabs.has('features')" v-show="activeTab === 'features'" />
+          <SettingsSecurityTab v-if="mountedTabs.has('security')" v-show="activeTab === 'security'" />
+          <SettingsUsersTab v-if="mountedTabs.has('users')" v-show="activeTab === 'users'" />
+          <SettingsPermissionGroupsTab v-if="mountedTabs.has('permission-groups') && authStore.isAdmin" v-show="activeTab === 'permission-groups'" />
+          <SettingsGatewayTab v-if="mountedTabs.has('gateway')" v-show="activeTab === 'gateway'" />
+          <SettingsPerformanceTab v-if="mountedTabs.has('performance')" v-show="activeTab === 'performance'" />
+          <SettingsPaymentTab v-if="mountedTabs.has('payment')" v-show="activeTab === 'payment'" />
+          <SettingsEmailTab v-if="mountedTabs.has('email')" v-show="activeTab === 'email'" />
+          <SettingsBackupTab v-if="mountedTabs.has('backup')" v-show="activeTab === 'backup'" />
+
+          <template #footer>
+            <!-- Save Button -->
+            <div v-show="activeTab !== 'backup' && activeTab !== 'permission-groups'" class="sticky bottom-0 z-20 flex justify-end rounded-xl border border-gray-200 bg-white/95 p-4 shadow-sm backdrop-blur dark:border-dark-700 dark:bg-dark-800/95">
+              <button
+                type="submit"
+                :disabled="saving || loadFailed"
+                class="btn btn-primary"
+              >
+                <svg
+                  v-if="saving"
+                  class="h-4 w-4 animate-spin"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    class="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    stroke-width="4"
+                  ></circle>
+                  <path
+                    class="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  ></path>
+                </svg>
+                {{
+                  saving
+                    ? t("admin.settings.saving")
+                    : t("admin.settings.saveSettings")
+                }}
+              </button>
+            </div>
+          </template>
+        </SettingsSectionLayout>
       </form>
 
       <!-- Provider dialogs placed outside the settings form to prevent form submission bubbling -->
@@ -135,6 +190,8 @@ import Icon from '@/common/widgets/icons/Icon.vue'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import PaymentProviderDialog from '@/features/billing/paymentProviderDialog'
 import TotpStepUpDialog from '@/features/auth/totpStepUpDialog'
+import SettingsSearchTrigger from '@/features/admin-settings/presentation/widgets/SettingsSearchTrigger.vue'
+import SettingsSectionLayout from '@/features/admin-settings/presentation/widgets/SettingsSectionLayout.vue'
 import SettingsGeneralTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsGeneralTab.vue'
 import SettingsAgreementTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsAgreementTab.vue'
 import SettingsFeaturesTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsFeaturesTab.vue'
@@ -147,7 +204,7 @@ import SettingsPaymentTab from '@/features/admin-settings/presentation/widgets/s
 import SettingsEmailTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsEmailTab.vue'
 import SettingsBackupTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsBackupTab.vue'
 import { useAuthStore } from '@/features/auth'
-import { watch, ref } from 'vue'
+import { computed } from 'vue'
 import { useSettingsPage } from '@/features/admin-settings/presentation/composables/useSettingsPage'
 import { provideSettingsPageContext } from '@/features/admin-settings/presentation/composables/settingsPageContext'
 
@@ -155,9 +212,12 @@ const settingsPage = useSettingsPage()
 provideSettingsPageContext(settingsPage)
 
 const authStore = useAuthStore()
-const permissionGroupsMounted = ref(false)
-watch(() => settingsPage.activeTab.value, (tab) => { if (tab === 'permission-groups') permissionGroupsMounted.value = true }, { immediate: true })
-const { activeTab, affiliateConfirmDialog, allPaymentTypes, cancelAffiliateConfirm, editingProvider, enabledProviderKeyOptions, handleAffiliateConfirm, handleDeleteProvider, handleSaveProvider, handleSettingsTabKeydown, loadFailed, loading, providerDialogRef, providerKeyOptions, providerSaving, saveSettings, saving, selectSettingsTab, settingsStepUp, settingsTabs, showDeleteProviderDialog, showProviderDialog, t } = settingsPage
+const { activeTab, affiliateConfirmDialog, allPaymentTypes, cancelAffiliateConfirm, editingProvider, enabledProviderKeyOptions, form, handleAffiliateConfirm, handleDeleteProvider, handleSaveProvider, handleSettingsTabKeydown, loadErrorMessage, loadFailed, loading, mountedTabs, providerDialogRef, providerKeyOptions, providerSaving, requestedSectionId, retryLoadSettings, saveSettings, saving, selectSettingsTab, settingsStepUp, settingsTabs, showDeleteProviderDialog, showProviderDialog, t, updateSettingsSectionQuery } = settingsPage
+
+const navContext = computed(() => ({
+  form,
+  isAdmin: authStore.isAdmin,
+}))
 </script>
 
 <style scoped>

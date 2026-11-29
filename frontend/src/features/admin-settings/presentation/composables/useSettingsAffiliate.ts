@@ -7,9 +7,16 @@ import { useAppStore } from '@/core/stores/appStore'
 interface AffiliateSettingsForm {
   affiliate_enabled: boolean
 }
-export function useSettingsAffiliate(form: AffiliateSettingsForm) {
+interface UseSettingsAffiliateOptions {
+  shouldLoad?: () => boolean
+}
+export function useSettingsAffiliate(
+  form: AffiliateSettingsForm,
+  options: UseSettingsAffiliateOptions = {},
+) {
   const { t } = useI18n()
   const appStore = useAppStore()
+  let affiliateUsersLoaded = false
 
   // =========================
   // Affiliate (邀请返利) 专属用户管理
@@ -153,6 +160,7 @@ export function useSettingsAffiliate(form: AffiliateSettingsForm) {
   }
 
   async function loadAffiliateUsers() {
+    affiliateUsersLoaded = true;
     affiliateState.loading = true;
     try {
       const res = await affiliatesAPI.listUsers({
@@ -351,15 +359,19 @@ export function useSettingsAffiliate(form: AffiliateSettingsForm) {
     }
   }
 
+  function ensureAffiliateUsersLoaded() {
+    if (form.affiliate_enabled && !affiliateUsersLoaded) {
+      void loadAffiliateUsers();
+    }
+  }
+
   // Load the per-user table the first time the affiliate switch is observed
-  // as enabled. The form starts disabled and is updated to the server's value
-  // after the settings load — so this fires either when the saved value is
-  // truthy on first paint, or when the admin manually toggles it on.
+  // as enabled once the features tab is active/mounted.
   watch(
     () => form.affiliate_enabled,
     (enabled, prev) => {
-      if (enabled && !prev) {
-        loadAffiliateUsers();
+      if (enabled && !prev && (options.shouldLoad ? options.shouldLoad() : true)) {
+        void loadAffiliateUsers();
       }
     },
   );
@@ -379,6 +391,7 @@ export function useSettingsAffiliate(form: AffiliateSettingsForm) {
     changeAffiliatePage,
     clearSelectedAffiliateUser,
     closeAffiliateModal,
+    ensureAffiliateUsersLoaded,
     handleAffiliateConfirm,
     onAffiliateSearchInput,
     onAffiliateUserSearchInput,

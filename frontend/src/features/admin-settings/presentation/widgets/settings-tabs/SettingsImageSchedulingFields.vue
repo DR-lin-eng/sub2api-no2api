@@ -1,5 +1,5 @@
 <template>
-  <div class="card flex items-center justify-between gap-4 p-6">
+  <div class="card flex items-center justify-between gap-4 p-6" data-settings-section="gateway-image-scheduling">
     <div>
       <label id="image-independent-scheduling-label" class="text-sm font-medium text-gray-700 dark:text-gray-300">
         {{ t('admin.settings.gatewayForwarding.imageIndependentScheduling') }}

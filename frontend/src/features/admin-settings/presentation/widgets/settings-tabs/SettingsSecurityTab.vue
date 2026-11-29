@@ -1,9 +1,13 @@
 <template>
   <div class="space-y-6">
-    <SettingsSecurityApiKeysPanel />
+    <SettingsSecurityApiKeysPanel v-if="authStore.isAdmin" />
     <SettingsSecurityAccessPanel />
-    <SettingsSecurityIdentityProvidersPanel />
-    <SettingsOAuth2ProviderPanel v-if="authStore.isAdmin" />
+    <div data-settings-panel="identity-providers">
+      <SettingsSecurityIdentityProvidersPanel />
+    </div>
+    <div v-if="authStore.isAdmin" data-settings-section="security-oauth2-provider">
+      <SettingsOAuth2ProviderPanel />
+    </div>
   </div>
 </template>
 
