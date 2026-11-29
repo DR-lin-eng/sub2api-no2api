@@ -288,6 +288,27 @@
           </fieldset>
         </div>
 
+        <div class="flex items-center justify-between gap-4 border-t border-gray-100 pt-5 dark:border-dark-700">
+          <div>
+            <label class="font-medium text-gray-900 dark:text-white">
+              {{ t("admin.settings.codexSimulation.prewarmRoleRewrite") }}
+            </label>
+            <p class="text-sm text-gray-500 dark:text-gray-400">
+              {{ t("admin.settings.codexSimulation.prewarmRoleRewriteHint") }}
+            </p>
+          </div>
+          <fieldset
+            class="m-0 min-w-0 border-0 p-0"
+            :disabled="codexSimulationLoadFailed || codexSimulationSaving"
+          >
+            <Toggle
+              :model-value="codexSimulationForm.codex_prewarm_role_rewrite_disabled !== true"
+              @update:model-value="codexSimulationForm.codex_prewarm_role_rewrite_disabled = !$event"
+              data-testid="codex-prewarm-role-rewrite-toggle"
+            />
+          </fieldset>
+        </div>
+
         <div class="grid gap-5 border-t border-gray-100 pt-5 dark:border-dark-700 md:grid-cols-2">
           <div>
             <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">

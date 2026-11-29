@@ -510,6 +510,10 @@ ML-KEM-768 key share、每连接 TLS 扩展随机化、req/v3 HTTP/2 SETTINGS/WI
 同一面板中的 `codex_prewarm_continuation_force_enabled` 是系统级账号预热开关；开启后所有 OpenAI OAuth
 账号在运行时强制走预热续接，创建、OAuth 导入及更新账号时也会持久化该账号开关，关闭系统开关不会影响
 已显式保存的账号级启用状态。
+`codex_prewarm_role_rewrite_disabled` 控制预热续接是否把纯文本 `user` 消息改写为 `developer`：默认
+`false`（保持改写），设为 `true` 后续接请求保留调用方原始角色。改写只作用于本次 WS 写出的副本，不修改
+共享请求体。续接请求在产生输出前被上游关闭（`prewarm_continuation_closed`）时，同一请求后续的 WS 重试
+不再预热，直接发送不带 `previous_response_id` 的完整请求，仍失败才进入 HTTP 回退。
 
 预热模式下的 `/v1/responses` HTTP 非流式请求仍向客户端返回单个 JSON；上游 WS 保持流式生成，
 只聚合业务轮的终态、输出条目和增量，保留工具、加密推理与用量，预热事件不进入响应或业务用量。

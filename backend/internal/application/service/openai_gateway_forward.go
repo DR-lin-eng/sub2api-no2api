@@ -840,6 +840,11 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			if reason != "" {
 				wsLastFailureReason = reason
 			}
+			if reason == openAIWSPrewarmContinuationClosedReason {
+				// The upstream accepted the prewarm and closed its continuation.
+				// Resend the full request without prewarm on the next attempt.
+				ctx = withOpenAIWSCodexPrewarmContinuationAbandoned(ctx)
+			}
 			// previous_response_not_found 说明续链锚点不可用：
 			// 对非 function_call_output 场景，允许一次“去掉 previous_response_id 后重放”。
 			if reason == "previous_response_not_found" && recoverPrevResponseNotFound(attempt) {

@@ -204,6 +204,7 @@ export interface CodexSimulationSettings {
   c_level_simulation_enabled?: boolean;
   experimental_transport_enabled?: boolean;
   codex_prewarm_continuation_force_enabled?: boolean;
+  codex_prewarm_role_rewrite_disabled?: boolean;
   turn_state_replay_enabled: boolean;
   turn_state_auto_replay_enabled: boolean;
   turn_state_proxy_probe_enabled?: boolean;

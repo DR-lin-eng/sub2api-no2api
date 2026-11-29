@@ -91,6 +91,7 @@ export function useSettingsGatewayPolicies() {
     c_level_simulation_enabled: false,
     experimental_transport_enabled: false,
     codex_prewarm_continuation_force_enabled: false,
+    codex_prewarm_role_rewrite_disabled: false,
     turn_state_replay_enabled: false,
     turn_state_auto_replay_enabled: false,
     turn_state_proxy_probe_enabled: false,
@@ -402,6 +403,7 @@ export function useSettingsGatewayPolicies() {
     return {
       ...settings,
       codex_prewarm_continuation_force_enabled: settings.codex_prewarm_continuation_force_enabled === true,
+      codex_prewarm_role_rewrite_disabled: settings.codex_prewarm_role_rewrite_disabled === true,
       experimental_transport_enabled: settings.experimental_transport_enabled === true,
       turn_state_replay_enabled: settings.turn_state_replay_enabled === true,
       turn_state_auto_replay_enabled: settings.turn_state_auto_replay_enabled === true,
@@ -445,6 +447,7 @@ export function useSettingsGatewayPolicies() {
       | "c_level_simulation_enabled"
       | "experimental_transport_enabled"
       | "codex_prewarm_continuation_force_enabled"
+      | "codex_prewarm_role_rewrite_disabled"
       | "turn_state_replay_enabled"
       | "turn_state_auto_replay_enabled"
       | "turn_state_proxy_probe_enabled"
@@ -479,6 +482,7 @@ export function useSettingsGatewayPolicies() {
         c_level_simulation_enabled: Boolean(codexSimulationForm.c_level_simulation_enabled),
         experimental_transport_enabled: Boolean(codexSimulationForm.experimental_transport_enabled),
         codex_prewarm_continuation_force_enabled: Boolean(codexSimulationForm.codex_prewarm_continuation_force_enabled),
+        codex_prewarm_role_rewrite_disabled: Boolean(codexSimulationForm.codex_prewarm_role_rewrite_disabled),
         turn_state_replay_enabled: codexSimulationForm.turn_state_replay_enabled,
         turn_state_auto_replay_enabled: codexSimulationForm.turn_state_auto_replay_enabled,
         turn_state_proxy_probe_enabled: codexSimulationForm.turn_state_proxy_probe_enabled,

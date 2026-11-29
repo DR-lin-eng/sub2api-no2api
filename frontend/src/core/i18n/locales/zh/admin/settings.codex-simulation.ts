@@ -9,6 +9,8 @@ export default {
   experimentalTransportHint: '在 C 开启后启用插件参考的 ML-KEM、每连接扩展随机化、HTTP/2 参数和诊断记录；异常时可单独关闭。',
   forceAccountPrewarm: '系统强制开启 Codex 账号预热',
   forceAccountPrewarmHint: '开启后所有 OpenAI OAuth 账号强制使用 Codex 预热续接；之后导入或创建的账号会自动保存为启用。',
+  prewarmRoleRewrite: '预热续接时将 user 消息改为 developer',
+  prewarmRoleRewriteHint: '默认开启，用于提高缓存命中。关闭后续接请求保留调用方的原始角色，可用于排查上游提前关闭 WebSocket 的问题。',
   turnStateAutoReplay: '自动监测并重放 Turn State',
   turnStateAutoReplayHint: '仅监测关注模型；按账号和实际上游模型保存符合目标字符长度的 state。45 分钟未获得新正确值时，默认走账号正常出口探测；需要时可单独开启代理竞速。按签发时间加 1 小时推算过期，无法解析时按采集时间保留 1 小时。',
   turnStateProxyProbe: '启用代理竞速探测',
