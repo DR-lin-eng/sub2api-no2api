@@ -15,7 +15,9 @@ import {
   type SettingsForm,
 } from "./settingsForm";
 
-interface CodexClientRow {
+export type { FingerprintSignalRow };
+
+export interface CodexClientRow {
   originator: string;
   uaContains: string;
   skipEngineFingerprint?: boolean;

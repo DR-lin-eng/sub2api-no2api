@@ -31,7 +31,12 @@ FRONTEND_CRITICAL_VITEST := \
 	src/features/billing/__tests__/PaymentPage.spec.ts \
 	src/features/billing/__tests__/PaymentResultPage.spec.ts \
 	src/features/profile/__tests__/ProfileInfoCard.spec.ts \
-	src/features/admin-settings/__tests__/SettingsPage.spec.ts
+	src/features/admin-settings/__tests__/SettingsPage.spec.ts \
+	src/features/admin-settings/__tests__/SettingsPage.gatewayForwarding.spec.ts \
+	src/features/admin-settings/__tests__/SettingsPage.gatewayResilience.spec.ts \
+	src/features/admin-settings/__tests__/SettingsPage.securityAndIdentity.spec.ts \
+	src/features/admin-settings/__tests__/SettingsPage.usersAndQuotas.spec.ts \
+	src/features/admin-settings/__tests__/SettingsNavigationAndLazyLoad.spec.ts
 
 # 一键编译前后端
 build: build-backend build-frontend

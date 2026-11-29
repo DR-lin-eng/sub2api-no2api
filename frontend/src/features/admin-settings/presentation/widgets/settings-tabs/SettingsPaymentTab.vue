@@ -1,7 +1,7 @@
 <template>
         <div class="space-y-6">
           <!-- Payment System Settings -->
-          <div class="card">
+          <div class="card" data-settings-section="payment-basic">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -452,7 +452,7 @@
                   </div>
                 </div>
                 <!-- Row 4: Enabled payment types (provider badges like sub2apipay) -->
-                <div>
+                <div data-settings-section="payment-methods">
                   <label class="input-label">{{
                     t("admin.settings.payment.enabledPaymentTypes")
                   }}</label>
@@ -531,29 +531,30 @@
           </div>
 
           <!-- 充值优惠阶梯（独立卡片，与服务商管理同级） -->
-          <div v-if="form.payment_enabled" class="card p-6 space-y-4">
+          <div v-if="form.payment_enabled" class="card p-6 space-y-4" data-settings-section="payment-recharge-bonus">
             <h2 class="text-lg font-semibold">{{ t('admin.settings.payment.rechargeBonus.label') }}</h2>
             <div class="flex items-center justify-between"><label>{{ t('admin.settings.payment.rechargeBonus.enabled') }}</label><Toggle v-model="form.payment_recharge_bonus_enabled" /></div>
             <p class="text-sm text-amber-700 dark:text-amber-300">{{ t('admin.settings.payment.rechargeBonus.rolloutHint') }}</p>
             <RechargeBonusTierEditor v-model="form.payment_recharge_bonus_tiers" v-model:mode="form.payment_recharge_bonus_mode" v-model:notice="form.payment_recharge_bonus_notice" />
           </div>
           <!-- Provider Management -->
-          <PaymentProviderList
-            v-if="form.payment_enabled"
-            :providers="providers"
-            :loading="providersLoading"
-            :can-create="hasAnyPaymentTypeEnabled"
-            :enabled-payment-types="form.payment_enabled_types"
-            :all-payment-types="allPaymentTypes"
-            :redirect-label="t('admin.settings.payment.easypayRedirect')"
-            @refresh="loadProviders"
-            @create="openCreateProvider"
-            @edit="openEditProvider"
-            @delete="confirmDeleteProvider"
-            @toggle-field="handleToggleField"
-            @toggle-type="handleToggleType"
-            @reorder="handleReorderProviders"
-          />
+          <div v-if="form.payment_enabled" data-settings-section="payment-providers">
+            <PaymentProviderList
+              :providers="providers"
+              :loading="providersLoading"
+              :can-create="hasAnyPaymentTypeEnabled"
+              :enabled-payment-types="form.payment_enabled_types"
+              :all-payment-types="allPaymentTypes"
+              :redirect-label="t('admin.settings.payment.easypayRedirect')"
+              @refresh="loadProviders"
+              @create="openCreateProvider"
+              @edit="openEditProvider"
+              @delete="confirmDeleteProvider"
+              @toggle-field="handleToggleField"
+              @toggle-type="handleToggleType"
+              @reorder="handleReorderProviders"
+            />
+          </div>
         </div>
 
 </template>

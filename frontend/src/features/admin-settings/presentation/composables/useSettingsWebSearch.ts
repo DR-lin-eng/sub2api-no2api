@@ -30,6 +30,7 @@ export function useSettingsWebSearch() {
     enabled: false,
     providers: [],
   });
+  const webSearchConfigLoaded = ref(false);
 
   const expandedProviders = reactive<Record<number, boolean>>({});
   const apiKeyVisible = reactive<Record<number, boolean>>({});
@@ -160,10 +161,13 @@ export function useSettingsWebSearch() {
         webSearchConfig.providers = resp.providers || [];
       }
       webSearchProxies.value = proxiesResp.items || [];
+      webSearchConfigLoaded.value = true;
     } catch (err: unknown) {
       // 404 is expected when config hasn't been created yet; show error for other failures
       const status = (err as { status?: number })?.status;
-      if (status !== 404 && status !== undefined) {
+      if (status === 404) {
+        webSearchConfigLoaded.value = true;
+      } else if (status !== undefined) {
         appStore.showError(extractApiErrorMessage(err, t("common.error")));
       }
     }
@@ -213,6 +217,7 @@ export function useSettingsWebSearch() {
     testWebSearchProvider,
     toggleProviderExpand,
     webSearchConfig,
+    webSearchConfigLoaded,
     webSearchProxies,
     wsTestDialogOpen,
     wsTestLoading,
