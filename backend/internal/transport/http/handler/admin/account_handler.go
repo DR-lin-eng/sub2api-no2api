@@ -1313,6 +1313,16 @@ func (h *AccountHandler) Update(c *gin.Context) {
 
 	// 确定是否跳过混合渠道检查
 	skipCheck := req.ConfirmMixedChannelRisk != nil && *req.ConfirmMixedChannelRisk
+	if delegatedAdmin(c) && accountEndpointPatchHasAny(req.Credentials, req.Extra) {
+		current, getErr := h.adminService.GetAccount(c.Request.Context(), accountID)
+		if getErr != nil {
+			response.ErrorFrom(c, getErr)
+			return
+		}
+		if rejectDelegatedAccountEndpointChange(c, current, req.Credentials, req.Extra) {
+			return
+		}
+	}
 
 	account, err := h.adminService.UpdateAccount(c.Request.Context(), accountID, &service.UpdateAccountInput{
 		Name:                  req.Name,
@@ -2293,6 +2303,9 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 	}
 	if len(req.AccountIDs) == 0 && req.Filters == nil {
 		response.BadRequest(c, "account_ids or filters is required")
+		return
+	}
+	if rejectDelegatedAccountEndpointPatch(c, req.Credentials, req.Extra) {
 		return
 	}
 	if req.Filters != nil {

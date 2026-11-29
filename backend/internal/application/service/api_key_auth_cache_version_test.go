@@ -109,8 +109,8 @@ func TestAPIKeyService_RoundTripsRequestSchedulingTierInAuthSnapshot(t *testing.
 func TestAPIKeyService_RoundTripsOrderedGroupBindingsInAuthSnapshot(t *testing.T) {
 	groupID := int64(41)
 	ceiling := 1.2
-	first := &Group{ID: groupID, Name: "first", Platform: PlatformOpenAI, Status: StatusActive, RateMultiplier: 1}
-	second := &Group{ID: 42, Name: "second", Platform: PlatformOpenAI, Status: StatusActive, RateMultiplier: 0.8}
+	first := &Group{ID: groupID, Name: "first", Platform: PlatformOpenAI, Status: StatusActive, RateMultiplier: 1, RequirePrivacySet: true}
+	second := &Group{ID: 42, Name: "second", Platform: PlatformOpenAI, Status: StatusActive, RateMultiplier: 0.8, RequirePrivacySet: true}
 	key := &APIKey{
 		ID:      10,
 		UserID:  20,
@@ -142,6 +142,8 @@ func TestAPIKeyService_RoundTripsOrderedGroupBindingsInAuthSnapshot(t *testing.T
 	require.Equal(t, 1.1, roundTripped.GroupBindings[0].EffectiveRateMultiplier)
 	require.Equal(t, "second", roundTripped.GroupBindings[1].Group.Name)
 	require.Equal(t, 0.7, roundTripped.GroupBindings[1].EffectiveRateMultiplier)
+	require.True(t, roundTripped.GroupBindings[0].Group.RequirePrivacySet)
+	require.True(t, roundTripped.GroupBindings[1].Group.RequirePrivacySet)
 }
 
 func TestAPIKeyService_RoundTripsGroupPricingInAuthSnapshot(t *testing.T) {

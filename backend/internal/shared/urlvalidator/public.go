@@ -1,11 +1,14 @@
 package urlvalidator
 
 import (
+	"context"
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Public image inputs have a separate trust boundary from administrator-owned
@@ -76,4 +79,37 @@ func ValidatePublicIP(ip netip.Addr) error {
 		}
 	}
 	return nil
+}
+
+// ResolvePublicIPs resolves a hostname, validates every answer, and returns
+// the exact numeric destinations that callers may dial. Callers should pin
+// their connection target to one of these addresses instead of resolving the
+// hostname again in a lower transport layer.
+func ResolvePublicIPs(ctx context.Context, host string) ([]netip.Addr, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if literal, err := netip.ParseAddr(host); err == nil {
+		if err := ValidatePublicIP(literal); err != nil {
+			return nil, err
+		}
+		return []netip.Addr{literal.Unmap()}, nil
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupNetIP(lookupCtx, "ip", host)
+	if err != nil {
+		return nil, fmt.Errorf("dns resolution failed: %w", err)
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("hostname has no addresses: %s", host)
+	}
+	validated := make([]netip.Addr, 0, len(ips))
+	for _, ip := range ips {
+		if err := ValidatePublicIP(ip); err != nil {
+			return nil, fmt.Errorf("resolved ip %s is not allowed: %w", ip, err)
+		}
+		validated = append(validated, ip.Unmap())
+	}
+	return validated, nil
 }

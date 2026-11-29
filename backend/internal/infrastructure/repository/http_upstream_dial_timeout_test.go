@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"net"
 	"net/url"
 	"testing"
 	"time"
@@ -43,4 +44,33 @@ func TestUpstreamDialerRespectsContextCancellation(t *testing.T) {
 		_ = conn.Close()
 	}
 	require.Error(t, err)
+}
+
+func TestValidatedUpstreamDialContextPinsLiteralPublicIP(t *testing.T) {
+	dialer := validatedUpstreamDialContext(func(_ context.Context, _, address string) (net.Conn, error) {
+		require.Equal(t, "8.8.8.8:443", address)
+		left, right := net.Pipe()
+		_ = right.Close()
+		return left, nil
+	}, false)
+	conn, err := dialer(context.Background(), "tcp", "8.8.8.8:443")
+	require.NoError(t, err)
+	require.NotNil(t, conn)
+	_ = conn.Close()
+}
+
+func TestValidatedUpstreamDialContextRejectsPrivateLiteral(t *testing.T) {
+	called := false
+	dialer := validatedUpstreamDialContext(func(_ context.Context, _, _ string) (net.Conn, error) {
+		called = true
+		left, right := net.Pipe()
+		_ = right.Close()
+		return left, nil
+	}, false)
+	conn, err := dialer(context.Background(), "tcp", "127.0.0.1:443")
+	if conn != nil {
+		_ = conn.Close()
+	}
+	require.Error(t, err)
+	require.False(t, called)
 }

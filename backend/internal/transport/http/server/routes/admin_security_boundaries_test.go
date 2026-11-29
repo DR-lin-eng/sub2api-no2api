@@ -50,7 +50,7 @@ func TestSecurityH1ScopedCredentialCannotMintBroaderCredential(t *testing.T) {
 		router := gin.New()
 		router.Use(gin.HandlerFunc(middleware.NewAdminAuthMiddleware(nil, users, settings, nil)), middleware.AdminPermissionMiddleware(settings))
 		admin := router.Group("/api/v1/admin")
-		registerSettingsRoutes(admin, &handler.Handlers{Admin: &handler.AdminHandlers{Setting: adminhandler.NewSettingHandler(settings, nil, nil, nil, nil, nil, nil)}})
+		registerSettingsRoutes(admin, &handler.Handlers{Admin: &handler.AdminHandlers{Setting: adminhandler.NewSettingHandler(settings, nil, nil, nil, nil, nil, nil)}}, middleware.StepUpAuthMiddleware(func(c *gin.Context) { c.Next() }))
 		admin.GET("/users", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 		response := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodPost, "/api/v1/admin/settings/admin-api-keys", strings.NewReader(body))
@@ -88,7 +88,7 @@ func TestSecurityH1ScopedCredentialCannotGrantRolePermissions(t *testing.T) {
 	router := gin.New()
 	users := service.NewUserService(&securityAdminUsers{}, nil, nil, nil)
 	router.Use(gin.HandlerFunc(middleware.NewAdminAuthMiddleware(nil, users, settings, nil)), middleware.AdminPermissionMiddleware(settings))
-	registerSettingsRoutes(router.Group("/api/v1/admin"), &handler.Handlers{Admin: &handler.AdminHandlers{Setting: adminhandler.NewSettingHandler(settings, nil, nil, nil, nil, nil, nil)}})
+	registerSettingsRoutes(router.Group("/api/v1/admin"), &handler.Handlers{Admin: &handler.AdminHandlers{Setting: adminhandler.NewSettingHandler(settings, nil, nil, nil, nil, nil, nil)}}, middleware.StepUpAuthMiddleware(func(c *gin.Context) { c.Next() }))
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPut, "/api/v1/admin/settings/permission-groups", strings.NewReader(`{"groups":[{"id":"support","name":"Support","permissions":["support.read","users.credentials","accounts.manage"]}]}`))
 	request.Header.Set("Content-Type", "application/json")
@@ -121,7 +121,7 @@ func TestSecurityH1AdminKeyManagementRequiresHumanAdministrator(t *testing.T) {
 				c.Set("auth_method", identity.method)
 				c.Next()
 			})
-			registerSettingsRoutes(router.Group("/api/v1/admin"), &handler.Handlers{Admin: &handler.AdminHandlers{Setting: adminhandler.NewSettingHandler(settings, nil, nil, nil, nil, nil, nil)}})
+			registerSettingsRoutes(router.Group("/api/v1/admin"), &handler.Handlers{Admin: &handler.AdminHandlers{Setting: adminhandler.NewSettingHandler(settings, nil, nil, nil, nil, nil, nil)}}, middleware.StepUpAuthMiddleware(func(c *gin.Context) { c.Next() }))
 			for _, request := range []struct {
 				method, path, body string
 				want               int
@@ -177,7 +177,7 @@ func TestSiteMigrationAdminKeyGrantsHonorStepUp(t *testing.T) {
 		c.Set("auth_method", service.AuditAuthMethodJWT)
 		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 1})
 	})
-	registerSettingsRoutes(r.Group("/api/v1/admin"), &handler.Handlers{Admin: &handler.AdminHandlers{Setting: adminhandler.NewSettingHandler(settings, nil, nil, nil, nil, nil, nil)}})
+	registerSettingsRoutes(r.Group("/api/v1/admin"), &handler.Handlers{Admin: &handler.AdminHandlers{Setting: adminhandler.NewSettingHandler(settings, nil, nil, nil, nil, nil, nil)}}, middleware.StepUpAuthMiddleware(func(c *gin.Context) { c.Next() }))
 	for _, test := range []struct {
 		method, suffix, body string
 		status               int

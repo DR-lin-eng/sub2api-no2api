@@ -17,9 +17,12 @@ package httpclient
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -88,8 +91,8 @@ func newSharedClientPool() *sharedClientPool {
 // sharedClients 存储按配置参数缓存的 http.Client 实例。
 var sharedClients = newSharedClientPool()
 
-// 允许测试替换校验函数，生产默认指向真实实现。
-var validateResolvedIP = urlvalidator.ValidateResolvedIP
+// 允许测试替换解析函数，生产默认返回已校验且可固定连接的 IP。
+var resolveValidatedIPs = urlvalidator.ResolvePublicIPs
 
 // GetClient 返回共享的 HTTP 客户端实例
 // 性能优化：相同配置复用同一客户端，避免重复创建 Transport
@@ -305,81 +308,159 @@ func buildClientKey(opts Options) string {
 }
 
 type validatedTransport struct {
-	base             http.RoundTripper
-	validatedHostsMu sync.Mutex
-	validatedHosts   map[string]time.Time
-	now              func() time.Time
+	base               http.RoundTripper
+	validatedTargetsMu sync.Mutex
+	validatedTargets   map[string]validatedTarget
+	now                func() time.Time
+}
+
+type validatedTarget struct {
+	ips       []netip.Addr
+	expiresAt time.Time
 }
 
 func newValidatedTransport(base http.RoundTripper) *validatedTransport {
 	return &validatedTransport{
-		base:           base,
-		validatedHosts: make(map[string]time.Time),
-		now:            time.Now,
+		base:             base,
+		validatedTargets: make(map[string]validatedTarget),
+		now:              time.Now,
 	}
 }
 
-func (t *validatedTransport) isValidatedHost(host string, now time.Time) bool {
+func (t *validatedTransport) validatedIPs(host string, now time.Time) ([]netip.Addr, bool) {
 	if t == nil {
-		return false
+		return nil, false
 	}
-	t.validatedHostsMu.Lock()
-	defer t.validatedHostsMu.Unlock()
-	expireAt, ok := t.validatedHosts[host]
-	if now.Before(expireAt) {
-		return true
+	t.validatedTargetsMu.Lock()
+	defer t.validatedTargetsMu.Unlock()
+	target, ok := t.validatedTargets[host]
+	if !ok || !now.Before(target.expiresAt) {
+		if ok {
+			delete(t.validatedTargets, host)
+		}
+		return nil, false
 	}
-	if ok {
-		delete(t.validatedHosts, host)
-	}
-	return false
+	return append([]netip.Addr(nil), target.ips...), true
 }
 
-func (t *validatedTransport) markValidatedHost(host string, now time.Time) {
+func (t *validatedTransport) markValidatedIPs(host string, ips []netip.Addr, now time.Time) {
 	if t == nil {
 		return
 	}
-	t.validatedHostsMu.Lock()
-	for cachedHost, expireAt := range t.validatedHosts {
-		if !now.Before(expireAt) {
-			delete(t.validatedHosts, cachedHost)
+	t.validatedTargetsMu.Lock()
+	for cachedHost, target := range t.validatedTargets {
+		if !now.Before(target.expiresAt) {
+			delete(t.validatedTargets, cachedHost)
 		}
 	}
-	if _, exists := t.validatedHosts[host]; !exists && len(t.validatedHosts) >= validatedHostMaxEntries {
+	if _, exists := t.validatedTargets[host]; !exists && len(t.validatedTargets) >= validatedHostMaxEntries {
 		var earliestHost string
 		var earliestExpiry time.Time
-		for cachedHost, expireAt := range t.validatedHosts {
-			if earliestHost == "" || expireAt.Before(earliestExpiry) {
+		for cachedHost, target := range t.validatedTargets {
+			if earliestHost == "" || target.expiresAt.Before(earliestExpiry) {
 				earliestHost = cachedHost
-				earliestExpiry = expireAt
+				earliestExpiry = target.expiresAt
 			}
 		}
-		delete(t.validatedHosts, earliestHost)
+		delete(t.validatedTargets, earliestHost)
 	}
-	t.validatedHosts[host] = now.Add(validatedHostTTL)
-	t.validatedHostsMu.Unlock()
+	t.validatedTargets[host] = validatedTarget{
+		ips:       append([]netip.Addr(nil), ips...),
+		expiresAt: now.Add(validatedHostTTL),
+	}
+	t.validatedTargetsMu.Unlock()
 }
 
 func (t *validatedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req != nil && req.URL != nil {
-		host := strings.ToLower(strings.TrimSpace(req.URL.Hostname()))
-		if host != "" {
-			now := time.Now()
-			if t != nil && t.now != nil {
-				now = t.now()
-			}
-			if !t.isValidatedHost(host, now) {
-				if err := validateResolvedIP(host); err != nil {
-					return nil, err
-				}
-				t.markValidatedHost(host, now)
-			}
-		}
-	}
 	if t == nil || t.base == nil {
 		return nil, fmt.Errorf("validated transport base is nil")
 	}
-	return t.base.RoundTrip(req)
+	if req == nil || req.URL == nil {
+		return nil, fmt.Errorf("validated transport request is nil")
+	}
+	host := strings.ToLower(strings.TrimSpace(req.URL.Hostname()))
+	if host == "" {
+		return nil, fmt.Errorf("validated transport request host is empty")
+	}
+	now := time.Now()
+	if t.now != nil {
+		now = t.now()
+	}
+	ips, ok := t.validatedIPs(host, now)
+	if !ok {
+		var err error
+		ips, err = resolveValidatedIPs(req.Context(), host)
+		if err != nil {
+			return nil, err
+		}
+		if len(ips) == 0 {
+			return nil, fmt.Errorf("validated transport request host has no usable addresses")
+		}
+		t.markValidatedIPs(host, ips, now)
+	}
+	var failures []error
+	for index, ip := range ips {
+		pinned, err := pinRequestToIP(req, host, ip)
+		if err != nil {
+			return nil, err
+		}
+		if index > 0 && req.Body != nil && req.Body != http.NoBody {
+			if req.GetBody == nil {
+				return nil, errors.Join(failures...)
+			}
+			pinned.Body, err = req.GetBody()
+			if err != nil {
+				return nil, err
+			}
+		}
+		resp, roundTripErr := t.roundTripPinned(pinned, host)
+		if roundTripErr == nil {
+			if resp != nil {
+				resp.Request = req
+			}
+			return resp, nil
+		}
+		failures = append(failures, roundTripErr)
+		if req.Context().Err() != nil {
+			return nil, req.Context().Err()
+		}
+	}
+	if len(failures) == 0 {
+		return nil, fmt.Errorf("validated transport request failed without a dial attempt")
+	}
+	return nil, errors.Join(failures...)
+}
+
+func pinRequestToIP(req *http.Request, host string, ip netip.Addr) (*http.Request, error) {
+	pinned := req.Clone(req.Context())
+	port := req.URL.Port()
+	if port == "" {
+		port = "443"
+		if strings.EqualFold(req.URL.Scheme, "http") {
+			port = "80"
+		}
+	}
+	pinned.URL.Host = net.JoinHostPort(ip.String(), port)
+	if pinned.Host == "" {
+		pinned.Host = req.URL.Host
+	}
+	return pinned, nil
+}
+
+func (t *validatedTransport) roundTripPinned(req *http.Request, host string) (*http.Response, error) {
+	base, ok := t.base.(*http.Transport)
+	if !ok {
+		return t.base.RoundTrip(req)
+	}
+	transport := base.Clone()
+	if transport.TLSClientConfig == nil {
+		transport.TLSClientConfig = &tls.Config{}
+	} else {
+		transport.TLSClientConfig = transport.TLSClientConfig.Clone()
+	}
+	transport.TLSClientConfig.ServerName = host
+	defer transport.CloseIdleConnections()
+	return transport.RoundTrip(req)
 }
 
 func (t *validatedTransport) CloseIdleConnections() {

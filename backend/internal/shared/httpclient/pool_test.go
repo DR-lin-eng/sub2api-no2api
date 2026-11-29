@@ -1,9 +1,11 @@
 package httpclient
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -64,24 +66,24 @@ func TestValidatedTransportBoundsHostCache(t *testing.T) {
 	now := time.Unix(1730000000, 0)
 	transport := newValidatedTransport(http.DefaultTransport)
 	for i := 0; i < validatedHostMaxEntries+50; i++ {
-		transport.markValidatedHost("host-"+strconv.Itoa(i)+".example", now)
+		transport.markValidatedIPs("host-"+strconv.Itoa(i)+".example", []netip.Addr{netip.MustParseAddr("8.8.8.8")}, now)
 	}
 
-	transport.validatedHostsMu.Lock()
-	count := len(transport.validatedHosts)
-	transport.validatedHostsMu.Unlock()
+	transport.validatedTargetsMu.Lock()
+	count := len(transport.validatedTargets)
+	transport.validatedTargetsMu.Unlock()
 	require.Equal(t, validatedHostMaxEntries, count)
 }
 
 func TestValidatedTransport_CacheHostValidation(t *testing.T) {
-	originalValidate := validateResolvedIP
-	defer func() { validateResolvedIP = originalValidate }()
+	originalResolve := resolveValidatedIPs
+	defer func() { resolveValidatedIPs = originalResolve }()
 
 	var validateCalls int32
-	validateResolvedIP = func(host string) error {
+	resolveValidatedIPs = func(_ context.Context, host string) ([]netip.Addr, error) {
 		atomic.AddInt32(&validateCalls, 1)
 		require.Equal(t, "api.openai.com", host)
-		return nil
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 	}
 
 	var baseCalls int32
@@ -111,13 +113,13 @@ func TestValidatedTransport_CacheHostValidation(t *testing.T) {
 }
 
 func TestValidatedTransport_ExpiredCacheTriggersRevalidation(t *testing.T) {
-	originalValidate := validateResolvedIP
-	defer func() { validateResolvedIP = originalValidate }()
+	originalResolve := resolveValidatedIPs
+	defer func() { resolveValidatedIPs = originalResolve }()
 
 	var validateCalls int32
-	validateResolvedIP = func(_ string) error {
+	resolveValidatedIPs = func(context.Context, string) ([]netip.Addr, error) {
 		atomic.AddInt32(&validateCalls, 1)
-		return nil
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 	}
 
 	base := roundTripFunc(func(_ *http.Request) (*http.Response, error) {
@@ -146,12 +148,12 @@ func TestValidatedTransport_ExpiredCacheTriggersRevalidation(t *testing.T) {
 }
 
 func TestValidatedTransport_ValidationErrorStopsRoundTrip(t *testing.T) {
-	originalValidate := validateResolvedIP
-	defer func() { validateResolvedIP = originalValidate }()
+	originalResolve := resolveValidatedIPs
+	defer func() { resolveValidatedIPs = originalResolve }()
 
 	expectedErr := errors.New("dns rebinding rejected")
-	validateResolvedIP = func(_ string) error {
-		return expectedErr
+	resolveValidatedIPs = func(context.Context, string) ([]netip.Addr, error) {
+		return nil, expectedErr
 	}
 
 	var baseCalls int32
@@ -167,4 +169,25 @@ func TestValidatedTransport_ValidationErrorStopsRoundTrip(t *testing.T) {
 	_, err = transport.RoundTrip(req)
 	require.ErrorIs(t, err, expectedErr)
 	require.Equal(t, int32(0), atomic.LoadInt32(&baseCalls))
+}
+
+func TestValidatedTransportPinsResolvedIPAndPreservesHost(t *testing.T) {
+	originalResolve := resolveValidatedIPs
+	defer func() { resolveValidatedIPs = originalResolve }()
+	resolveValidatedIPs = func(_ context.Context, host string) ([]netip.Addr, error) {
+		require.Equal(t, "api.example.com", host)
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	}
+
+	base := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, "8.8.8.8", req.URL.Hostname())
+		require.Equal(t, "api.example.com", req.Host)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("ok"))}, nil
+	})
+	transport := newValidatedTransport(base)
+	req, err := http.NewRequest(http.MethodGet, "https://api.example.com/image.png", nil)
+	require.NoError(t, err)
+	resp, err := transport.RoundTrip(req)
+	require.NoError(t, err)
+	require.Equal(t, req.URL, resp.Request.URL)
 }

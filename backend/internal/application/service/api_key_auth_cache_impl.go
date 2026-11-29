@@ -15,7 +15,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 27 // v27: group privacy projection and group-bound RPM knowledge; retain v26 fields
+const apiKeyAuthSnapshotVersion = 28 // v28: preserve require_privacy_set for ordered group bindings
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -805,6 +805,7 @@ func apiKeyAuthGroupSnapshotFromGroup(group *Group) *APIKeyAuthGroupSnapshot {
 		ProfitControlEnabled:            group.ProfitControlEnabled,
 		ProfitMinMargin:                 group.ProfitMinMargin,
 		ProfitSafetyBuffer:              group.ProfitSafetyBuffer,
+		RequirePrivacySet:               group.RequirePrivacySet,
 	}
 }
 
@@ -865,6 +866,7 @@ func apiKeyGroupFromAuthSnapshot(snapshot *APIKeyAuthGroupSnapshot) *Group {
 		ProfitControlEnabled:            snapshot.ProfitControlEnabled,
 		ProfitMinMargin:                 snapshot.ProfitMinMargin,
 		ProfitSafetyBuffer:              snapshot.ProfitSafetyBuffer,
+		RequirePrivacySet:               snapshot.RequirePrivacySet,
 	}
 	group.compileModelPricingIndex()
 	return group
