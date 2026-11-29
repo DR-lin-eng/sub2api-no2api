@@ -2,102 +2,33 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
-        <div class="flex flex-wrap items-center gap-3">
-          <!-- Left: Search + Filters -->
-          <div class="relative w-full sm:w-64">
-            <Icon
-              name="search"
-              size="md"
-              class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
-            />
-            <input
-              v-model="searchQuery"
-              type="text"
-              :placeholder="t('admin.proxies.searchProxies')"
-              class="input pl-10"
-              @input="handleSearch"
-            />
-          </div>
-
-          <div class="w-full sm:w-40">
-            <Select
-              v-model="filters.protocol"
-              :options="protocolOptions"
-              :placeholder="t('admin.proxies.allProtocols')"
-              @change="loadProxies"
-            />
-          </div>
-          <div class="w-full sm:w-36">
-            <Select
-              v-model="filters.status"
-              :options="statusOptions"
-              :placeholder="t('admin.proxies.allStatus')"
-              @change="loadProxies"
-            />
-          </div>
-
-          <!-- Right: All action buttons -->
-          <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              class="btn btn-secondary"
-              :disabled="autoAssignmentLoading"
-              :title="t('admin.proxies.autoAssignment.title')"
-              @click="openAutoAssignmentDialog"
-            >
-              <Icon name="cog" size="md" class="mr-2" />
-              {{ t('admin.proxies.autoAssignment.action') }}
-              <span v-if="autoAssignmentForm.enabled" class="badge badge-success ml-2">
-                {{ t('admin.proxies.autoAssignment.active') }}
-              </span>
-            </button>
-            <button
-              @click="loadProxies"
-              :disabled="loading"
-              class="btn btn-secondary"
-              :title="t('common.refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
-            <button
-              @click="handleBatchTest"
-              :disabled="batchTesting || loading"
-              class="btn btn-secondary"
-              :title="t('admin.proxies.testConnection')"
-            >
-              <Icon name="play" size="md" class="mr-2" />
-              {{ t('admin.proxies.testConnection') }}
-            </button>
-            <button
-              @click="handleBatchQualityCheck"
-              :disabled="batchQualityChecking || loading"
-              class="btn btn-secondary"
-              :title="t('admin.proxies.batchQualityCheck')"
-            >
-              <Icon name="shield" size="md" class="mr-2" :class="batchQualityChecking ? 'animate-pulse' : ''" />
-              {{ t('admin.proxies.batchQualityCheck') }}
-            </button>
-            <button
-              @click="openBatchDelete"
-              :disabled="selectedCount === 0"
-              class="btn btn-danger"
-              :title="t('admin.proxies.batchDeleteAction')"
-            >
-              <Icon name="trash" size="md" class="mr-2" />
-              {{ t('admin.proxies.batchDeleteAction') }}
-            </button>
-            <button @click="showImportData = true" class="btn btn-secondary">
-              {{ t('admin.proxies.dataImport') }}
-            </button>
-            <button @click="showExportDataDialog = true" class="btn btn-secondary">
-              {{ selectedCount > 0 ? t('admin.proxies.dataExportSelected') : t('admin.proxies.dataExport') }}
-            </button>
-            <button @click="showCreateModal = true" class="btn btn-primary">
-              <Icon name="plus" size="md" class="mr-2" />
-              {{ t('admin.proxies.createProxy') }}
-            </button>
-          </div>
-        </div>
+        <ProxyToolbar
+          v-model:search-query="searchQuery"
+          v-model:protocol="filters.protocol"
+          v-model:status="filters.status"
+          :protocol-options="protocolOptions"
+          :status-options="statusOptions"
+          :loading="loading"
+          :batch-testing="batchTesting"
+          :batch-quality-checking="batchQualityChecking"
+          :auto-assignment-loading="autoAssignmentLoading"
+          :auto-assignment-enabled="autoAssignmentForm.enabled"
+          :selected-count="selectedCount"
+          :toggleable-columns="toggleableColumns"
+          :is-column-visible="isColumnVisible"
+          @search="handleSearch"
+          @filter-change="loadProxies"
+          @refresh="loadProxies"
+          @open-auto-assignment="openAutoAssignmentDialog"
+          @batch-test="handleBatchTest"
+          @batch-quality-check="handleBatchQualityCheck"
+          @batch-delete="openBatchDelete"
+          @open-import="showImportData = true"
+          @open-export="showExportDataDialog = true"
+          @open-create="showCreateModal = true"
+          @clear-selection="clearSelectedProxies"
+          @toggle-column="toggleColumn"
+        />
       </template>
 
       <template #table>
@@ -141,18 +72,18 @@ import type { Column } from '@/common/types/uiTypes'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import TablePageLayout from '@/common/widgets/layout/TablePageLayout.vue'
 import Pagination from '@/common/widgets/data/Pagination.vue'
-import Select from '@/common/widgets/forms/Select.vue'
-import Icon from '@/common/widgets/icons/Icon.vue'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { useSwipeSelect } from '@/common/composables/useSwipeSelect'
 import { useTableSelection } from '@/common/composables/useTableSelection'
 import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/core/utils/proxyExpiry'
+import { useProxyColumnPreferences } from '@/features/admin-proxies/presentation/composables/useProxyColumnPreferences'
 import CreateProxyDialog from '@/features/admin-proxies/presentation/widgets/CreateProxyDialog.vue'
 import EditProxyDialog from '@/features/admin-proxies/presentation/widgets/EditProxyDialog.vue'
 import ProxyAutoAssignmentDialog from '@/features/admin-proxies/presentation/widgets/ProxyAutoAssignmentDialog.vue'
 import ProxyPageDialogs from '@/features/admin-proxies/presentation/widgets/ProxyPageDialogs.vue'
 import ProxyTable from '@/features/admin-proxies/presentation/widgets/ProxyTable.vue'
+import ProxyToolbar from '@/features/admin-proxies/presentation/widgets/ProxyToolbar.vue'
 import type {
   CreateProxyDialogContext,
   EditProxyDialogContext,
@@ -165,7 +96,7 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
 
-const columns = computed<Column[]>(() => [
+const allColumns = computed<Column[]>(() => [
   { key: 'select', label: '', sortable: false },
   { key: 'name', label: t('admin.proxies.columns.name'), sortable: true },
   { key: 'protocol', label: t('admin.proxies.columns.protocol'), sortable: true },
@@ -179,6 +110,13 @@ const columns = computed<Column[]>(() => [
   { key: 'status', label: t('admin.proxies.columns.status'), sortable: true },
   { key: 'actions', label: t('admin.proxies.columns.actions'), sortable: false }
 ])
+
+const {
+  toggleableColumns,
+  visibleColumns: columns,
+  isColumnVisible,
+  toggleColumn,
+} = useProxyColumnPreferences(allColumns)
 
 // Filter options
 const protocolOptions = computed(() => [

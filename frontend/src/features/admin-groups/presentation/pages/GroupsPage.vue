@@ -2,11 +2,9 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
-        <div
-          class="flex flex-col justify-between gap-4 lg:flex-row lg:items-start"
-        >
-          <div class="flex flex-1 flex-wrap items-center gap-3">
-            <div class="relative w-full sm:w-64">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative w-full sm:w-44">
               <Icon
                 name="search"
                 size="md"
@@ -24,32 +22,30 @@
               v-model="filters.platform"
               :options="platformFilterOptions"
               :placeholder="t('admin.groups.allPlatforms')"
-              class="w-44"
+              class="w-32"
               @change="loadGroups"
             />
             <Select
               v-model="filters.status"
               :options="statusOptions"
               :placeholder="t('admin.groups.allStatus')"
-              class="w-40"
+              class="w-[126px]"
               @change="loadGroups"
             />
             <Select
               v-model="filters.is_exclusive"
               :options="exclusiveOptions"
               :placeholder="t('admin.groups.allGroups')"
-              class="w-44"
+              class="w-[126px]"
               @change="loadGroups"
             />
           </div>
 
-          <div
-            class="flex w-full flex-shrink-0 flex-wrap items-center justify-end gap-3 lg:w-auto"
-          >
+          <div class="ml-auto flex flex-shrink-0 flex-wrap items-center justify-end gap-2">
             <button
               @click="loadGroups"
               :disabled="loading"
-              class="btn btn-secondary"
+              class="btn btn-secondary px-2.5"
               :title="t('common.refresh')"
             >
               <Icon
@@ -60,12 +56,12 @@
             </button>
             <div class="relative" ref="columnDropdownRef">
               <button
-                @click="showColumnDropdown = !showColumnDropdown"
-                class="btn btn-secondary"
+                @click="showColumnDropdown = !showColumnDropdown; showMoreTools = false"
+                class="btn btn-secondary px-2.5 2xl:px-3"
                 :title="t('admin.groups.columnSettings')"
               >
-                <Icon name="grid" size="md" class="mr-2" />
-                <span class="hidden md:inline">{{
+                <Icon name="grid" size="md" class="2xl:mr-1.5" />
+                <span class="hidden 2xl:inline">{{
                   t("admin.groups.columnSettings")
                 }}</span>
               </button>
@@ -90,29 +86,47 @@
                 </button>
               </div>
             </div>
-            <button
-              @click="openSortModal"
-              class="btn btn-secondary"
-              :title="t('admin.groups.sortOrder')"
-            >
-              <Icon name="arrowsUpDown" size="md" class="mr-2" />
-              {{ t("admin.groups.sortOrder") }}
-            </button>
+            <div class="relative" ref="moreToolsDropdownRef">
+              <button
+                type="button"
+                @click="showMoreTools = !showMoreTools; showColumnDropdown = false"
+                class="btn btn-secondary inline-flex items-center gap-1.5"
+                :title="t('admin.groups.moreTools')"
+                :aria-expanded="showMoreTools"
+              >
+                <Icon name="sliders" size="sm" />
+                <span>{{ t("admin.groups.moreTools") }}</span>
+                <Icon name="chevronDown" size="xs" />
+              </button>
+              <div
+                v-if="showMoreTools"
+                class="absolute right-0 top-full z-50 mt-1 w-48 rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+              >
+                <button
+                  type="button"
+                  @click="openSortModal(); showMoreTools = false"
+                  class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                >
+                  <Icon name="arrowsUpDown" size="sm" class="text-gray-400" />
+                  <span>{{ t("admin.groups.sortOrder") }}</span>
+                </button>
+                <button
+                  type="button"
+                  @click="showMediaStudioRouting = true; showMoreTools = false"
+                  class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                >
+                  <Icon name="sparkles" size="sm" class="text-primary-500" />
+                  <span>{{ t("admin.groups.mediaStudioRouting.action") }}</span>
+                </button>
+              </div>
+            </div>
             <button
               @click="openCreateModal"
               class="btn btn-primary"
               data-tour="groups-create-btn"
             >
-              <Icon name="plus" size="md" class="mr-2" />
+              <Icon name="plus" size="md" class="mr-1.5" />
               {{ t("admin.groups.createGroup") }}
-            </button>
-            <button
-              @click="showMediaStudioRouting = true"
-              class="btn btn-secondary"
-              :title="t('admin.groups.mediaStudioRouting.action')"
-            >
-              <Icon name="grid" size="md" class="mr-2" />
-              <span class="hidden md:inline">{{ t('admin.groups.mediaStudioRouting.action') }}</span>
             </button>
           </div>
         </div>
@@ -276,45 +290,23 @@
           </template>
 
           <template #cell-account_count="{ row }">
-            <div class="space-y-0.5 text-xs">
-              <div>
-                <span class="text-gray-500 dark:text-gray-400">{{
-                  t("admin.groups.accountsAvailable")
-                }}</span>
-                <span
-                  class="ml-1 font-medium text-emerald-600 dark:text-emerald-400"
-                  >{{ row.active_account_count || 0 }}</span
-                >
-                <span
-                  class="ml-1 inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 font-medium text-gray-800 dark:bg-dark-600 dark:text-gray-300"
-                  >{{ t("admin.groups.accountsUnit") }}</span
-                >
+            <div
+              class="space-y-1 text-xs"
+              :title="`${t('admin.groups.accountsAvailable')} ${row.active_account_count || 0} / ${t('admin.groups.accountsTotal')} ${row.account_count || 0}`"
+            >
+              <div class="flex items-center gap-1 whitespace-nowrap tabular-nums">
+                <span class="font-semibold text-emerald-600 dark:text-emerald-400">
+                  {{ row.active_account_count || 0 }}
+                </span>
+                <span class="text-gray-400">/</span>
+                <span class="font-medium text-gray-600 dark:text-gray-300">
+                  {{ row.account_count || 0 }}
+                </span>
               </div>
-              <div v-if="row.rate_limited_account_count">
-                <span class="text-gray-500 dark:text-gray-400">{{
-                  t("admin.groups.accountsRateLimited")
-                }}</span>
-                <span
-                  class="ml-1 font-medium text-amber-600 dark:text-amber-400"
-                  >{{ row.rate_limited_account_count }}</span
-                >
-                <span
-                  class="ml-1 inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 font-medium text-gray-800 dark:bg-dark-600 dark:text-gray-300"
-                  >{{ t("admin.groups.accountsUnit") }}</span
-                >
-              </div>
-              <div>
-                <span class="text-gray-500 dark:text-gray-400">{{
-                  t("admin.groups.accountsTotal")
-                }}</span>
-                <span
-                  class="ml-1 font-medium text-gray-700 dark:text-gray-300"
-                  >{{ row.account_count || 0 }}</span
-                >
-                <span
-                  class="ml-1 inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 font-medium text-gray-800 dark:bg-dark-600 dark:text-gray-300"
-                  >{{ t("admin.groups.accountsUnit") }}</span
-                >
+              <div v-if="row.rate_limited_account_count" class="whitespace-nowrap">
+                <span class="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                  {{ t("admin.groups.accountsRateLimited") }} {{ row.rate_limited_account_count }}
+                </span>
               </div>
             </div>
           </template>
@@ -380,15 +372,17 @@
           </template>
 
           <template #cell-actions="{ row }">
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-1 whitespace-nowrap">
               <button
+                type="button"
                 @click="handleEdit(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
+                :title="t('common.edit')"
+                class="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
               >
                 <Icon name="edit" size="sm" />
-                <span class="text-xs">{{ t("common.edit") }}</span>
               </button>
               <button
+                type="button"
                 data-testid="group-duplicate"
                 :title="
                   duplicatingGroupIds.has(row.id)
@@ -397,51 +391,18 @@
                 "
                 :disabled="duplicatingGroupIds.has(row.id)"
                 @click="handleDuplicate(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-dark-700 dark:hover:text-primary-400"
+                class="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-dark-700 dark:hover:text-primary-400"
               >
                 <Icon name="copy" size="sm" />
-                <span class="text-xs">
-                  {{
-                    duplicatingGroupIds.has(row.id)
-                      ? t("admin.groups.duplicating")
-                      : t("admin.groups.duplicate")
-                  }}
-                </span>
               </button>
               <button
-                v-if="row.platform === 'composite'"
-                @click="handleCompositeRoutes(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-cyan-600 dark:hover:bg-dark-700 dark:hover:text-cyan-400"
+                type="button"
+                :title="t('admin.groups.moreActions')"
+                :aria-expanded="rowActionMenu.row?.id === row.id"
+                @click.stop="toggleRowActionMenu(row, $event)"
+                class="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-dark-700 dark:hover:text-white"
               >
-                <Icon name="swap" size="sm" />
-                <span class="text-xs">{{
-                  t("admin.groups.compositeRoutes.action")
-                }}</span>
-              </button>
-              <button
-                @click="handleRateMultipliers(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-purple-600 dark:hover:bg-dark-700 dark:hover:text-purple-400"
-              >
-                <Icon name="dollar" size="sm" />
-                <span class="text-xs">{{
-                  t("admin.groups.rateMultipliers")
-                }}</span>
-              </button>
-              <button
-                @click="handleRPMOverrides(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-orange-600 dark:hover:bg-dark-700 dark:hover:text-orange-400"
-              >
-                <Icon name="bolt" size="sm" />
-                <span class="text-xs">{{
-                  t("admin.groups.rpmOverrides")
-                }}</span>
-              </button>
-              <button
-                @click="handleDelete(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-              >
-                <Icon name="trash" size="sm" />
-                <span class="text-xs">{{ t("common.delete") }}</span>
+                <Icon name="more" size="sm" />
               </button>
             </div>
           </template>
@@ -501,12 +462,58 @@
       @close="showMediaStudioRouting = false"
       @saved="handleMediaStudioRoutesSaved"
     />
+
+    <Teleport to="body">
+      <div
+        v-if="rowActionMenu.row"
+        class="fixed z-[9999] overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-xl dark:border-dark-600 dark:bg-dark-800"
+        :style="rowActionMenuStyle"
+        @click.stop
+      >
+        <button
+          v-if="rowActionMenu.row.platform === 'composite'"
+          type="button"
+          class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+          @click="runRowAction(handleCompositeRoutes)"
+        >
+          <Icon name="swap" size="sm" class="text-cyan-500" />
+          <span>{{ t("admin.groups.compositeRoutes.action") }}</span>
+        </button>
+        <button
+          type="button"
+          class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+          @click="runRowAction(handleRateMultipliers)"
+        >
+          <Icon name="dollar" size="sm" class="text-purple-500" />
+          <span>{{ t("admin.groups.rateMultipliers") }}</span>
+        </button>
+        <button
+          type="button"
+          class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+          @click="runRowAction(handleRPMOverrides)"
+        >
+          <Icon name="bolt" size="sm" class="text-orange-500" />
+          <span>{{ t("admin.groups.rpmOverrides") }}</span>
+        </button>
+        <div class="my-1 border-t border-gray-100 dark:border-dark-700" />
+        <button
+          type="button"
+          class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
+          @click="runRowAction(handleDelete)"
+        >
+          <Icon name="trash" size="sm" />
+          <span>{{ t("common.delete") }}</span>
+        </button>
+      </div>
+    </Teleport>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { getFloatingPanelPosition } from "@/core/utils/floatingPanel";
+import type { AdminGroup } from "../../data/dtos/adminGroupDtos";
 import AppLayout from "@/common/widgets/layout/AppLayout.vue";
 import TablePageLayout from "@/common/widgets/layout/TablePageLayout.vue";
 import DataTable from "@/common/widgets/data/DataTable.vue";
@@ -532,6 +539,55 @@ import { groupPlatformLabel, groupStatusLabel } from "../groupsLocale";
 const { t } = useI18n();
 const showMediaStudioRouting = ref(false);
 const mediaStudioGroupIds = ref<Set<number>>(new Set());
+const showMoreTools = ref(false);
+const moreToolsDropdownRef = ref<HTMLElement | null>(null);
+const rowActionMenu = reactive<{
+  row: AdminGroup | null;
+  top: number | null;
+  bottom: number | null;
+  left: number;
+  width: number;
+}>({
+  row: null,
+  top: null,
+  bottom: null,
+  left: 0,
+  width: 184,
+});
+const rowActionMenuStyle = computed(() => ({
+  top: rowActionMenu.top !== null ? `${rowActionMenu.top}px` : undefined,
+  bottom: rowActionMenu.bottom !== null ? `${rowActionMenu.bottom}px` : undefined,
+  left: `${rowActionMenu.left}px`,
+  width: `${rowActionMenu.width}px`,
+}));
+const closeRowActionMenu = () => {
+  rowActionMenu.row = null;
+};
+const toggleRowActionMenu = (row: AdminGroup, event: MouseEvent) => {
+  if (rowActionMenu.row?.id === row.id) {
+    closeRowActionMenu();
+    return;
+  }
+  const trigger = event.currentTarget as HTMLElement | null;
+  const rect = trigger?.getBoundingClientRect();
+  if (!rect) return;
+  const pos = getFloatingPanelPosition(rect, window.innerWidth, window.innerHeight, {
+    maxWidth: 184,
+    minComfortableHeight: 160,
+  });
+  rowActionMenu.row = row;
+  rowActionMenu.top = pos.top;
+  rowActionMenu.bottom = pos.bottom;
+  rowActionMenu.left = pos.left;
+  rowActionMenu.width = pos.width;
+  showMoreTools.value = false;
+  showColumnDropdown.value = false;
+};
+const runRowAction = (action: (group: AdminGroup) => void) => {
+  const target = rowActionMenu.row;
+  closeRowActionMenu();
+  if (target) action(target);
+};
 const listController = useGroupsListController();
 const editorRuntime = useGroupEditorRuntime();
 const createController = useCreateGroupController({
@@ -616,6 +672,17 @@ const confirmUnsupportedLive = () => {
 const handleClickOutside = (event: MouseEvent) => {
   editorRuntime.handleDocumentClick(event);
   listController.handleDocumentClick(event);
+  const target = event.target as Node | null;
+  if (moreToolsDropdownRef.value && target && !moreToolsDropdownRef.value.contains(target)) {
+    showMoreTools.value = false;
+  }
+  closeRowActionMenu();
+};
+const handleKeydown = (event: KeyboardEvent) => {
+  if (event.key === "Escape") {
+    showMoreTools.value = false;
+    closeRowActionMenu();
+  }
 };
 
 async function loadMediaStudioGroupIds(): Promise<void> {
@@ -643,10 +710,12 @@ onMounted(() => {
   void editorRuntime.loadLiveCapability();
   void loadCreateModelsListCandidates();
   document.addEventListener("click", handleClickOutside);
+  document.addEventListener("keydown", handleKeydown);
 });
 
 onUnmounted(() => {
   document.removeEventListener("click", handleClickOutside);
+  document.removeEventListener("keydown", handleKeydown);
   editorRuntime.dispose();
 });
 </script>
