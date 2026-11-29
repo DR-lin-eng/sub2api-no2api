@@ -10,144 +10,268 @@
 
       <OpsDashboardSkeleton v-if="loading && !hasLoadedOnce" :fullscreen="isFullscreen" />
 
-      <OpsDashboardHeader
-        v-else-if="opsEnabled"
-        :overview="overview"
-        :platform="platform"
-        :group-id="groupId"
-        :time-range="timeRange"
-        :query-mode="queryMode"
-        :loading="loading"
-        :last-updated="lastUpdated"
-        :thresholds="metricThresholds"
-        :auto-refresh-enabled="autoRefreshEnabled"
-        :auto-refresh-countdown="autoRefreshCountdown"
-        :fullscreen="isFullscreen"
-        :custom-start-time="customStartTime"
-        :custom-end-time="customEndTime"
-        @update:time-range="onTimeRangeChange"
-        @update:platform="onPlatformChange"
-        @update:group="onGroupChange"
-        @update:query-mode="onQueryModeChange"
-        @update:custom-time-range="onCustomTimeRangeChange"
-        @refresh="fetchData"
-        @open-request-details="handleOpenRequestDetails"
-        @open-error-details="openErrorDetails"
-        @open-settings="showSettingsDialog = true"
-        @open-alert-rules="showAlertRulesCard = true"
-        @enter-fullscreen="enterFullscreen"
-        @exit-fullscreen="exitFullscreen"
-      />
+      <template v-else-if="opsEnabled">
+        <!-- Sticky Anchor Navigation Bar (hidden in fullscreen) -->
+        <OpsAnchorNav
+          v-if="!isFullscreen"
+          :items="anchorNavItems"
+          :active-id="activeSectionId"
+          :all-secondary-expanded="allSecondaryExpanded"
+          @navigate="navigateToSection"
+          @expand-all="expandAllSections"
+          @focus-core="focusCoreSections"
+        />
 
-      <!-- Row: Concurrency + Throughput -->
-      <div v-if="opsEnabled && showPrimaryPanels && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6 lg:grid-cols-4">
-        <div v-if="showConcurrency" class="min-h-[360px]" :class="primaryPanelGridClass">
-          <OpsConcurrencyCard :platform-filter="platform" :group-id-filter="groupId" :refresh-token="dashboardRefreshToken" />
-        </div>
-        <div v-if="showSwitchRateTrend" class="h-[360px]" :class="primaryPanelGridClass">
-          <OpsSwitchRateTrendChart
-            :points="switchTrend?.points ?? []"
-            :loading="loadingSwitchTrend"
-            :time-range="switchTrendTimeRange"
-            :fullscreen="isFullscreen"
-          />
-        </div>
-        <div v-if="showThroughputTrend" class="h-[360px]" :class="throughputPanelGridClass">
-          <OpsThroughputTrendChart
-            :points="throughputTrend?.points ?? []"
-            :by-platform="throughputTrend?.by_platform ?? []"
-            :top-groups="throughputTrend?.top_groups ?? []"
-            :loading="loadingTrend"
+        <!-- 1) Core Section: Health & Metrics Overview (always expanded) -->
+        <section id="ops-overview" class="scroll-mt-32">
+          <OpsDashboardHeader
+            :overview="overview"
+            :platform="platform"
+            :group-id="groupId"
             :time-range="timeRange"
+            :query-mode="queryMode"
+            :loading="loading"
+            :last-updated="lastUpdated"
+            :thresholds="metricThresholds"
+            :auto-refresh-enabled="autoRefreshEnabled"
+            :auto-refresh-countdown="autoRefreshCountdown"
             :fullscreen="isFullscreen"
-            @select-platform="handleThroughputSelectPlatform"
-            @select-group="handleThroughputSelectGroup"
-            @open-details="handleOpenRequestDetails"
+            :custom-start-time="customStartTime"
+            :custom-end-time="customEndTime"
+            @update:time-range="onTimeRangeChange"
+            @update:platform="onPlatformChange"
+            @update:group="onGroupChange"
+            @update:query-mode="onQueryModeChange"
+            @update:custom-time-range="onCustomTimeRangeChange"
+            @refresh="fetchData"
+            @open-request-details="handleOpenRequestDetails"
+            @open-error-details="openErrorDetails"
+            @open-settings="showSettingsDialog = true"
+            @open-alert-rules="showAlertRulesCard = true"
+            @enter-fullscreen="enterFullscreen"
+            @exit-fullscreen="exitFullscreen"
           />
-        </div>
-      </div>
+        </section>
 
-      <!-- Row: Public Network Bandwidth -->
-      <div v-if="opsEnabled && showNetworkBandwidth && !(loading && !hasLoadedOnce)" class="h-[360px]">
-        <OpsNetworkBandwidthChart
-          :points="networkBandwidthTrend?.points ?? []"
-          :interfaces="overview?.system_metrics?.network_interfaces ?? []"
-          :loading="loadingNetworkBandwidth"
-          :time-range="timeRange"
-        />
-      </div>
+        <!-- 2) Core Section: Error Trend (elevated directly under Overview, expanded by default) -->
+        <template v-if="showErrorTrend">
+          <div v-if="isFullscreen" id="ops-error-trend" class="h-[340px]">
+            <OpsErrorTrendChart
+              :points="errorTrend?.points ?? []"
+              :loading="loadingErrorTrend"
+              :time-range="timeRange"
+              @open-request-errors="openErrorDetails('request')"
+              @open-upstream-errors="openErrorDetails('upstream')"
+            />
+          </div>
+          <OpsCollapsibleSection
+            v-else
+            id="ops-error-trend"
+            v-model="sectionExpanded.errorTrend"
+            :title="t('admin.ops.sections.errorTrend')"
+            :description="t('admin.ops.tooltips.errorTrend')"
+            icon="trendingUp"
+            accent="rose"
+          >
+            <div class="h-[320px]">
+              <OpsErrorTrendChart
+                embedded
+                :points="errorTrend?.points ?? []"
+                :loading="loadingErrorTrend"
+                :time-range="timeRange"
+                @open-request-errors="openErrorDetails('request')"
+                @open-upstream-errors="openErrorDetails('upstream')"
+              />
+            </div>
+          </OpsCollapsibleSection>
+        </template>
 
-      <!-- Row: Visual Analysis (baseline 3-up grid) -->
-      <div
-        v-if="opsEnabled && showAnalysisPanels && !(loading && !hasLoadedOnce)"
-        class="grid grid-cols-1 gap-6"
-        :class="analysisPanelGridClass"
-      >
-        <OpsLatencyChart v-if="showLatencyHistogram" :latency-data="latencyHistogram" :loading="loadingLatency" />
-        <OpsErrorDistributionChart
-          v-if="showErrorDistribution"
-          :data="errorDistribution"
-          :loading="loadingErrorDistribution"
-          @open-details="openErrorDetails('request')"
-        />
-        <OpsErrorTrendChart
-          v-if="showErrorTrend"
-          :points="errorTrend?.points ?? []"
-          :loading="loadingErrorTrend"
-          :time-range="timeRange"
-          @open-request-errors="openErrorDetails('request')"
-          @open-upstream-errors="openErrorDetails('upstream')"
-        />
-      </div>
+        <!-- 3) Secondary Section: Concurrency, Throughput & Network Bandwidth -->
+        <template v-if="hasTrafficSection">
+          <div v-if="isFullscreen" id="ops-traffic" class="space-y-6">
+            <div v-if="showPrimaryPanels" class="grid grid-cols-1 gap-6 xl:grid-cols-4">
+              <div v-if="showConcurrency" class="min-h-[360px]" :class="primaryPanelGridClass">
+                <OpsConcurrencyCard :platform-filter="platform" :group-id-filter="groupId" :refresh-token="dashboardRefreshToken" />
+              </div>
+              <div v-if="showSwitchRateTrend" class="h-[360px]" :class="primaryPanelGridClass">
+                <OpsSwitchRateTrendChart
+                  :points="switchTrend?.points ?? []"
+                  :loading="loadingSwitchTrend"
+                  :time-range="switchTrendTimeRange"
+                  :fullscreen="isFullscreen"
+                />
+              </div>
+              <div v-if="showThroughputTrend" class="h-[360px]" :class="throughputPanelGridClass">
+                <OpsThroughputTrendChart
+                  :points="throughputTrend?.points ?? []"
+                  :by-platform="throughputTrend?.by_platform ?? []"
+                  :top-groups="throughputTrend?.top_groups ?? []"
+                  :loading="loadingTrend"
+                  :time-range="timeRange"
+                  :fullscreen="isFullscreen"
+                  @select-platform="handleThroughputSelectPlatform"
+                  @select-group="handleThroughputSelectGroup"
+                  @open-details="handleOpenRequestDetails"
+                />
+              </div>
+            </div>
+            <div v-if="showNetworkBandwidth" class="h-[340px]">
+              <OpsNetworkBandwidthChart
+                :points="networkBandwidthTrend?.points ?? []"
+                :interfaces="overview?.system_metrics?.network_interfaces ?? []"
+                :loading="loadingNetworkBandwidth"
+                :time-range="timeRange"
+              />
+            </div>
+          </div>
 
-      <!-- Row: Image Generation -->
-      <div v-if="opsEnabled && showImageGenerationStats && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6">
-        <OpsImageGenerationStatsCard
-          :time-range="timeRange"
-          :custom-start-time="customStartTime"
-          :custom-end-time="customEndTime"
-          :platform-filter="platform"
-          :group-id-filter="groupId"
-          :refresh-token="dashboardRefreshToken"
-        />
-      </div>
+          <OpsCollapsibleSection
+            v-else
+            id="ops-traffic"
+            v-model="sectionExpanded.traffic"
+            :title="t('admin.ops.sections.traffic')"
+            :description="t('admin.ops.sections.trafficDesc')"
+            icon="chartBar"
+          >
+            <div class="space-y-4">
+              <div v-if="showPrimaryPanels" class="grid grid-cols-1 gap-4 xl:grid-cols-4">
+                <div v-if="showConcurrency" class="min-h-[340px]" :class="primaryPanelGridClass">
+                  <OpsConcurrencyCard :platform-filter="platform" :group-id-filter="groupId" :refresh-token="dashboardRefreshToken" />
+                </div>
+                <div v-if="showSwitchRateTrend" class="h-[340px]" :class="primaryPanelGridClass">
+                  <OpsSwitchRateTrendChart
+                    :points="switchTrend?.points ?? []"
+                    :loading="loadingSwitchTrend"
+                    :time-range="switchTrendTimeRange"
+                    :fullscreen="isFullscreen"
+                  />
+                </div>
+                <div v-if="showThroughputTrend" class="h-[340px]" :class="throughputPanelGridClass">
+                  <OpsThroughputTrendChart
+                    :points="throughputTrend?.points ?? []"
+                    :by-platform="throughputTrend?.by_platform ?? []"
+                    :top-groups="throughputTrend?.top_groups ?? []"
+                    :loading="loadingTrend"
+                    :time-range="timeRange"
+                    :fullscreen="isFullscreen"
+                    @select-platform="handleThroughputSelectPlatform"
+                    @select-group="handleThroughputSelectGroup"
+                    @open-details="handleOpenRequestDetails"
+                  />
+                </div>
+              </div>
 
-      <!-- Row: OpenAI Token Stats -->
-      <div v-if="opsEnabled && showOpenAITokenStats && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6">
-        <OpsOpenAITokenStatsCard
-          :platform-filter="platform"
-          :group-id-filter="groupId"
-          :refresh-token="dashboardRefreshToken"
-        />
-      </div>
+              <div v-if="showNetworkBandwidth" class="h-[340px]">
+                <OpsNetworkBandwidthChart
+                  :points="networkBandwidthTrend?.points ?? []"
+                  :interfaces="overview?.system_metrics?.network_interfaces ?? []"
+                  :loading="loadingNetworkBandwidth"
+                  :time-range="timeRange"
+                />
+              </div>
+            </div>
+          </OpsCollapsibleSection>
+        </template>
 
-      <!-- Row: User Usage Stats -->
-      <div v-if="opsEnabled && showUserUsageStats && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6">
-        <OpsUserUsageStatsCard
-          :platform-filter="platform"
-          :group-id-filter="groupId"
-          :refresh-token="dashboardRefreshToken"
-        />
-      </div>
+        <!-- 4) Secondary Section: Latency Histogram & Error Distribution -->
+        <template v-if="hasAnalysisSection">
+          <div v-if="isFullscreen" id="ops-analysis" class="grid grid-cols-1 gap-6" :class="analysisPanelGridClass">
+            <OpsLatencyChart v-if="showLatencyHistogram" :latency-data="latencyHistogram" :loading="loadingLatency" />
+            <OpsErrorDistributionChart
+              v-if="showErrorDistribution"
+              :data="errorDistribution"
+              :loading="loadingErrorDistribution"
+              @open-details="openErrorDetails('request')"
+            />
+          </div>
 
-      <!-- OAuth plan expiry distribution -->
-      <div v-if="opsEnabled && showOAuthPlanExpiryDistribution && !(loading && !hasLoadedOnce)" class="grid grid-cols-1 gap-6">
-        <OpsOAuthPlanExpiryDistributionCard
-          :platform-filter="platform"
-          :group-id-filter="groupId"
-          :refresh-token="dashboardRefreshToken"
-        />
-      </div>
+          <OpsCollapsibleSection
+            v-else
+            id="ops-analysis"
+            v-model="sectionExpanded.analysis"
+            :title="t('admin.ops.sections.analysis')"
+            :description="t('admin.ops.sections.analysisDesc')"
+            icon="clock"
+          >
+            <div class="grid grid-cols-1 gap-4" :class="analysisPanelGridClass">
+              <OpsLatencyChart v-if="showLatencyHistogram" :latency-data="latencyHistogram" :loading="loadingLatency" />
+              <OpsErrorDistributionChart
+                v-if="showErrorDistribution"
+                :data="errorDistribution"
+                :loading="loadingErrorDistribution"
+                @open-details="openErrorDetails('request')"
+              />
+            </div>
+          </OpsCollapsibleSection>
+        </template>
 
-      <!-- Alert Events -->
-      <OpsAlertEventsCard v-if="opsEnabled && showAlertEvents && !(loading && !hasLoadedOnce)" />
+        <!-- 5) Secondary Section: Workload & Account Insights -->
+        <OpsCollapsibleSection
+          v-if="!isFullscreen && hasInsightsSection"
+          id="ops-insights"
+          v-model="sectionExpanded.insights"
+          :title="t('admin.ops.sections.insights')"
+          :description="t('admin.ops.sections.insightsDesc')"
+          icon="sparkles"
+        >
+          <div class="space-y-4">
+            <OpsImageGenerationStatsCard
+              v-if="showImageGenerationStats"
+              :time-range="timeRange"
+              :custom-start-time="customStartTime"
+              :custom-end-time="customEndTime"
+              :platform-filter="platform"
+              :group-id-filter="groupId"
+              :refresh-token="dashboardRefreshToken"
+            />
+            <OpsOpenAITokenStatsCard
+              v-if="showOpenAITokenStats"
+              :platform-filter="platform"
+              :group-id-filter="groupId"
+              :refresh-token="dashboardRefreshToken"
+            />
+            <OpsUserUsageStatsCard
+              v-if="showUserUsageStats"
+              :platform-filter="platform"
+              :group-id-filter="groupId"
+              :refresh-token="dashboardRefreshToken"
+            />
+            <OpsOAuthPlanExpiryDistributionCard
+              v-if="showOAuthPlanExpiryDistribution"
+              :platform-filter="platform"
+              :group-id-filter="groupId"
+              :refresh-token="dashboardRefreshToken"
+            />
+          </div>
+        </OpsCollapsibleSection>
 
-      <!-- System Logs -->
-      <OpsSystemLogTable
-        v-if="opsEnabled && showSystemLogs && !(loading && !hasLoadedOnce)"
-        :platform-filter="platform"
-        :refresh-token="dashboardRefreshToken"
-      />
+        <!-- 6) Secondary Section: Alert Events -->
+        <OpsCollapsibleSection
+          v-if="!isFullscreen && showAlertEvents"
+          id="ops-alerts"
+          v-model="sectionExpanded.alerts"
+          :title="t('admin.ops.sections.alerts')"
+          :description="t('admin.ops.sections.alertsDesc')"
+          icon="bell"
+        >
+          <OpsAlertEventsCard />
+        </OpsCollapsibleSection>
+
+        <!-- 7) Secondary Section: System Logs -->
+        <OpsCollapsibleSection
+          v-if="!isFullscreen && showSystemLogs"
+          id="ops-logs"
+          v-model="sectionExpanded.logs"
+          :title="t('admin.ops.sections.logs')"
+          :description="t('admin.ops.sections.logsDesc')"
+          icon="document"
+        >
+          <OpsSystemLogTable
+            :platform-filter="platform"
+            :refresh-token="dashboardRefreshToken"
+          />
+        </OpsCollapsibleSection>
+      </template>
 
       <!-- Settings Dialog (hidden in fullscreen mode) -->
       <template v-if="!isFullscreen">
@@ -185,7 +309,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useDebounceFn, useIntervalFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -222,6 +346,8 @@ import {
 import { useAppStore } from '@/core/stores/appStore'
 import { useAdminSettingsStore } from '@/features/admin-settings/adminSettingsStore'
 import OpsDashboardHeader from '../widgets/OpsDashboardHeader.vue'
+import OpsAnchorNav, { type OpsAnchorItem } from '../widgets/OpsAnchorNav.vue'
+import OpsCollapsibleSection from '../widgets/OpsCollapsibleSection.vue'
 import OpsDashboardSkeleton from '../widgets/OpsDashboardSkeleton.vue'
 import OpsConcurrencyCard from '../widgets/OpsConcurrencyCard.vue'
 import OpsErrorDetailDialog from '../widgets/OpsErrorDetailDialog.vue'
@@ -479,18 +605,212 @@ const primaryPanelCount = computed(
   () => Number(showConcurrency.value) + Number(showSwitchRateTrend.value) + Number(showThroughputTrend.value)
 )
 const showPrimaryPanels = computed(() => primaryPanelCount.value > 0)
-const primaryPanelGridClass = computed(() => (primaryPanelCount.value === 3 ? 'lg:col-span-1' : primaryPanelCount.value === 2 ? 'lg:col-span-2' : 'lg:col-span-4'))
-const throughputPanelGridClass = computed(() => (primaryPanelCount.value === 3 ? 'lg:col-span-2' : primaryPanelCount.value === 2 ? 'lg:col-span-2' : 'lg:col-span-4'))
+const primaryPanelGridClass = computed(() => (primaryPanelCount.value === 3 ? 'xl:col-span-1' : primaryPanelCount.value === 2 ? 'xl:col-span-2' : 'xl:col-span-4'))
+const throughputPanelGridClass = computed(() => (primaryPanelCount.value === 3 ? 'xl:col-span-2' : primaryPanelCount.value === 2 ? 'xl:col-span-2' : 'xl:col-span-4'))
 
+const hasTrafficSection = computed(() => showPrimaryPanels.value || showNetworkBandwidth.value)
 const analysisPanelCount = computed(
-  () => Number(showLatencyHistogram.value) + Number(showErrorDistribution.value) + Number(showErrorTrend.value)
+  () => Number(showLatencyHistogram.value) + Number(showErrorDistribution.value)
 )
-const showAnalysisPanels = computed(() => analysisPanelCount.value > 0)
-const analysisPanelGridClass = computed(() => {
-  if (analysisPanelCount.value === 3) return 'md:grid-cols-3'
-  if (analysisPanelCount.value === 2) return 'md:grid-cols-2'
-  return 'md:grid-cols-1'
+const hasAnalysisSection = computed(() => analysisPanelCount.value > 0)
+const analysisPanelGridClass = computed(() => (analysisPanelCount.value === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-1'))
+const hasInsightsSection = computed(
+  () =>
+    showImageGenerationStats.value ||
+    showOpenAITokenStats.value ||
+    showUserUsageStats.value ||
+    showOAuthPlanExpiryDistribution.value
+)
+
+// Collapsible section states (persisted; core Overview + Error Trend expanded by default)
+const OPS_SECTIONS_STORAGE_KEY = 'ops-dashboard-sections-v1'
+type OpsSectionKey = 'errorTrend' | 'traffic' | 'analysis' | 'insights' | 'alerts' | 'logs'
+const DEFAULT_SECTION_STATE: Record<OpsSectionKey, boolean> = {
+  errorTrend: true,
+  traffic: false,
+  analysis: false,
+  insights: false,
+  alerts: false,
+  logs: false,
+}
+
+function loadSavedSectionState(): Record<OpsSectionKey, boolean> {
+  try {
+    const raw = localStorage.getItem(OPS_SECTIONS_STORAGE_KEY)
+    if (!raw) return { ...DEFAULT_SECTION_STATE }
+    const parsed = JSON.parse(raw) as Partial<Record<OpsSectionKey, unknown>>
+    return {
+      errorTrend: typeof parsed.errorTrend === 'boolean' ? parsed.errorTrend : true,
+      traffic: typeof parsed.traffic === 'boolean' ? parsed.traffic : false,
+      analysis: typeof parsed.analysis === 'boolean' ? parsed.analysis : false,
+      insights: typeof parsed.insights === 'boolean' ? parsed.insights : false,
+      alerts: typeof parsed.alerts === 'boolean' ? parsed.alerts : false,
+      logs: typeof parsed.logs === 'boolean' ? parsed.logs : false,
+    }
+  } catch {
+    return { ...DEFAULT_SECTION_STATE }
+  }
+}
+
+const sectionExpanded = reactive<Record<OpsSectionKey, boolean>>(loadSavedSectionState())
+
+watch(
+  sectionExpanded,
+  (state) => {
+    try {
+      localStorage.setItem(OPS_SECTIONS_STORAGE_KEY, JSON.stringify({ ...state }))
+    } catch {
+      // Ignore storage errors
+    }
+  },
+  { deep: true }
+)
+
+const activeSectionId = ref('ops-overview')
+
+const anchorNavItems = computed<OpsAnchorItem[]>(() => {
+  const items: OpsAnchorItem[] = [
+    { id: 'ops-overview', label: t('admin.ops.sections.overview'), icon: 'pulse' },
+  ]
+  if (showErrorTrend.value) {
+    items.push({
+      id: 'ops-error-trend',
+      label: t('admin.ops.sections.errorTrend'),
+      icon: 'trendingUp',
+      collapsible: true,
+      expanded: sectionExpanded.errorTrend,
+    })
+  }
+  if (hasTrafficSection.value) {
+    items.push({
+      id: 'ops-traffic',
+      label: t('admin.ops.sections.traffic'),
+      icon: 'chartBar',
+      collapsible: true,
+      expanded: sectionExpanded.traffic,
+    })
+  }
+  if (hasAnalysisSection.value) {
+    items.push({
+      id: 'ops-analysis',
+      label: t('admin.ops.sections.analysis'),
+      icon: 'clock',
+      collapsible: true,
+      expanded: sectionExpanded.analysis,
+    })
+  }
+  if (hasInsightsSection.value) {
+    items.push({
+      id: 'ops-insights',
+      label: t('admin.ops.sections.insights'),
+      icon: 'sparkles',
+      collapsible: true,
+      expanded: sectionExpanded.insights,
+    })
+  }
+  if (showAlertEvents.value) {
+    items.push({
+      id: 'ops-alerts',
+      label: t('admin.ops.sections.alerts'),
+      icon: 'bell',
+      collapsible: true,
+      expanded: sectionExpanded.alerts,
+    })
+  }
+  if (showSystemLogs.value) {
+    items.push({
+      id: 'ops-logs',
+      label: t('admin.ops.sections.logs'),
+      icon: 'document',
+      collapsible: true,
+      expanded: sectionExpanded.logs,
+    })
+  }
+  return items
 })
+
+const SECTION_ID_TO_KEY: Record<string, OpsSectionKey> = {
+  'ops-error-trend': 'errorTrend',
+  'ops-traffic': 'traffic',
+  'ops-analysis': 'analysis',
+  'ops-insights': 'insights',
+  'ops-alerts': 'alerts',
+  'ops-logs': 'logs',
+}
+
+const secondarySectionKeys = computed<OpsSectionKey[]>(() => {
+  const keys: OpsSectionKey[] = []
+  if (hasTrafficSection.value) keys.push('traffic')
+  if (hasAnalysisSection.value) keys.push('analysis')
+  if (hasInsightsSection.value) keys.push('insights')
+  if (showAlertEvents.value) keys.push('alerts')
+  if (showSystemLogs.value) keys.push('logs')
+  return keys
+})
+
+const allSecondaryExpanded = computed(
+  () => secondarySectionKeys.value.length > 0 && secondarySectionKeys.value.every((key) => sectionExpanded[key])
+)
+
+async function navigateToSection(sectionId: string) {
+  activeSectionId.value = sectionId
+  const key = SECTION_ID_TO_KEY[sectionId]
+  if (key && !sectionExpanded[key]) {
+    sectionExpanded[key] = true
+    await nextTick()
+  }
+  const el = document.getElementById(sectionId)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function expandAllSections() {
+  sectionExpanded.errorTrend = true
+  for (const key of secondarySectionKeys.value) {
+    sectionExpanded[key] = true
+  }
+}
+
+function focusCoreSections() {
+  sectionExpanded.errorTrend = true
+  for (const key of secondarySectionKeys.value) {
+    sectionExpanded[key] = false
+  }
+  activeSectionId.value = 'ops-overview'
+  document.getElementById('ops-overview')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+let sectionObserver: IntersectionObserver | null = null
+const disconnectSectionObserver = () => {
+  sectionObserver?.disconnect()
+  sectionObserver = null
+}
+const setupSectionObserver = () => {
+  disconnectSectionObserver()
+  if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined' || isFullscreen.value) return
+  sectionObserver = new IntersectionObserver(
+    (entries) => {
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      if (visible.length > 0 && visible[0].target.id) {
+        activeSectionId.value = visible[0].target.id
+      }
+    },
+    { rootMargin: '-136px 0px -60% 0px', threshold: 0 }
+  )
+  for (const item of anchorNavItems.value) {
+    const el = document.getElementById(item.id)
+    if (el) sectionObserver.observe(el)
+  }
+}
+
+watch(
+  () => [anchorNavItems.value.map((item) => item.id).join(','), hasLoadedOnce.value, isFullscreen.value] as const,
+  async () => {
+    await nextTick()
+    setupSectionObserver()
+  }
+)
 
 // Countdown timer (drives auto refresh; updates every second)
 const { pause: pauseCountdown, resume: resumeCountdown } = useIntervalFn(
@@ -1005,6 +1325,7 @@ async function loadThresholds() {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
+  disconnectSectionObserver()
   abortDashboardFetch()
   pauseCountdown()
 })
