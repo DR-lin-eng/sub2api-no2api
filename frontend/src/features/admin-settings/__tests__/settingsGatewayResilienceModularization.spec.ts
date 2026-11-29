@@ -24,7 +24,7 @@ const cards = [
     marker: 'Codex OAuth A/B Simulation Settings',
     component: 'SettingsCodexSimulationCard',
     file: 'SettingsCodexSimulationCard.vue',
-    templateHash: 'f72f76ef998051b6103723348ab9ed9cdfd37c7353bc88676583558c8b56cb03',
+    templateHash: 'acc7714eed3b99cf68ce1722d137d275b2888af6469dbaff32d7dcb71a3aa2e0',
   },
   {
     marker: 'Global Temporary Unschedulable Settings',
