@@ -177,6 +177,9 @@ describe("admin SettingsView gateway resilience, probes, and scheduler controls"
       .get('[data-testid="codex-simulation-c-level-toggle"]')
       .setValue(false);
     await card!.get('[data-testid="codex-prewarm-force-toggle"]').setValue(true);
+    const roleRewriteToggle = card!.get('[data-testid="codex-prewarm-role-rewrite-toggle"]');
+    expect((roleRewriteToggle.element as HTMLInputElement).checked).toBe(true);
+    await roleRewriteToggle.setValue(false);
     await card!.get('[data-testid="codex-turn-state-auto-replay-toggle"]').setValue(true);
     await card!.get('[data-testid="codex-turn-state-target-length"]').setValue("300");
     await card!.get('[data-testid="codex-turn-state-watch-models"]').setValue("gpt-5.6-codex\nGPT-5.5-CODEX");
@@ -194,6 +197,7 @@ describe("admin SettingsView gateway resilience, probes, and scheduler controls"
       c_level_simulation_enabled: false,
       experimental_transport_enabled: false,
       codex_prewarm_continuation_force_enabled: true,
+      codex_prewarm_role_rewrite_disabled: true,
       turn_state_replay_enabled: true,
       turn_state_auto_replay_enabled: true,
       turn_state_proxy_probe_enabled: false,

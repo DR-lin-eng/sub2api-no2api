@@ -10,7 +10,7 @@ const pageSource = readFileSync(
   'utf8',
 )
 const settingsSource = readFileSync(
-  resolve(frontendDir, 'src/features/admin-settings/presentation/widgets/settings-tabs/SettingsGeneralTab.vue'),
+  resolve(frontendDir, 'src/features/admin-settings/presentation/widgets/settings-tabs/general/SettingsCustomMenuCard.vue'),
   'utf8',
 )
 const baselineSource = readFileSync(
