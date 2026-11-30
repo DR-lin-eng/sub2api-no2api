@@ -393,12 +393,12 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		if err != nil {
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
-				if h.gatewayService.IsDistillationGroupRequest(c, account) {
-					h.handleCCFailoverExhausted(c, failoverErr, streamStarted)
-					return
-				}
 				if c.Writer.Size() != writerSizeBeforeForward {
 					// The forwarder already wrote output and its own terminal event.
+					return
+				}
+				if h.gatewayService.IsDistillationGroupRequest(c, account) {
+					h.handleCCFailoverExhausted(c, failoverErr, streamStarted)
 					return
 				}
 				action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
