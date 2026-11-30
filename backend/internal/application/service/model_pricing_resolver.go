@@ -328,6 +328,7 @@ func intervalToModelPricing(iv *PricingInterval, supportsCacheBreakdown bool, ch
 			pricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
 		}
 		applyChannelImageInputPrice(chPricing, pricing)
+		applyChannelServiceTierMultipliers(pricing, chPricing.FastMultiplier, chPricing.FlexMultiplier, chPricing.UltrafastMultiplier)
 	}
 	return pricing
 }
