@@ -1038,7 +1038,7 @@ func (s *GatewayService) resolveGatewayGroup(ctx context.Context, groupID *int64
 }
 
 // ResolveClaudeCodeRoutingGroupID returns the group account selection uses after
-// the Claude Code only fallback, so channel mapping and sticky bindings match it.
+// the Claude Code only fallback, so sticky bindings match it.
 // On resolution errors it keeps groupID and lets selection report the error.
 func (s *GatewayService) ResolveClaudeCodeRoutingGroupID(ctx context.Context, groupID *int64) *int64 {
 	_, resolvedID, err := s.checkClaudeCodeRestriction(ctx, groupID)
