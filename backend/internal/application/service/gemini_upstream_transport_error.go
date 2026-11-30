@@ -18,7 +18,7 @@ var geminiTransportFailoverBody = []byte(`{"error":{"code":502,"message":"Upstre
 // and never writes the response: non-canceled errors become *UpstreamFailoverError
 // so the handler fails over; durable faults temporarily unschedule the account.
 func (s *GeminiMessagesCompatService) handleUpstreamTransportError(ctx context.Context, c *gin.Context, account *Account, err error) error {
-	if errors.Is(err, context.Canceled) {
+	if isClientCanceledTransportError(ctx, err) {
 		return err
 	}
 	safeErr := sanitizeUpstreamErrorMessage(err.Error())
