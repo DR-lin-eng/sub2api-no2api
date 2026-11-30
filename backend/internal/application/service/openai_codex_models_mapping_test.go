@@ -93,12 +93,11 @@ func TestAdjustAPIKeyCodexManifestAdvertisesSearchToolOnlyForChatBridge(t *testi
 	require.NotEqual(t, nativeKey, buildCodexModelsManifestCacheKey(request))
 }
 
-func TestAdjustAPIKeyCodexManifestSkipsSearchToolForForcedImageModels(t *testing.T) {
+func TestAdjustAPIKeyCodexManifestSkipsSearchToolForImageModels(t *testing.T) {
 	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Extra: map[string]any{
 		"openai_responses_supported":  false,
 		featureKeyOpenAIForceImageAPI: true,
 	}}
-	require.True(t, account.ForceOpenAIImageAPI())
 	out, err := adjustAPIKeyCodexModelsManifest([]byte(`{"models":[{"slug":"gpt-image-1"},{"slug":"gpt-5.4"}]}`), codexSearchToolBridgeAccount(account))
 	require.NoError(t, err)
 	var envelope struct {

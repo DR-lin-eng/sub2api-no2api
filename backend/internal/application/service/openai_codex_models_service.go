@@ -622,7 +622,7 @@ var apiKeyCodexModelsWithoutResponsesLite = map[string]struct{}{
 // path. When every request for the account goes through the Responses to Chat
 // Completions bridge, which emulates tool_search, models without an explicit
 // supports_search_tool field advertise it so Codex discovers MCP/App tools
-// lazily; models the account forces onto the Images API are skipped. A nil
+// lazily; image generation models are skipped. A nil
 // searchToolAccount disables this. Return the original body when nothing changes.
 func adjustAPIKeyCodexModelsManifest(body []byte, searchToolAccount *Account) ([]byte, error) {
 	var envelope map[string]json.RawMessage
@@ -819,12 +819,10 @@ func codexSearchToolBridgeAccount(account *Account) *Account {
 	return account
 }
 
+// The decision depends only on the slug, so alias projection, which copies the
+// target entry, stays consistent with how that target is routed.
 func codexModelUsesSearchToolBridge(account *Account, slug string) bool {
-	if account == nil {
-		return false
-	}
-	_, forcedImage := account.forcedOpenAIResponsesImageModel(slug)
-	return !forcedImage
+	return account != nil && !IsGPTImageGenerationModel(slug)
 }
 
 func buildCodexModelsManifestCacheKey(request codexModelsManifestRequest) string {
@@ -836,8 +834,8 @@ func buildCodexModelsManifestCacheKey(request codexModelsManifestRequest) string
 	_, _ = fmt.Fprintf(hasher, "%d\n%d\n%s\n%s\n%s\n", request.accountID, request.credentialAccountID, request.proxyURL, routeKey, request.url)
 	// The cached body is adjusted for the account's Responses route, so a route
 	// change must not be served from (or renewed by 304 on) the old entry.
-	if bridge := codexSearchToolBridgeAccount(request.account); bridge != nil {
-		_, _ = fmt.Fprintf(hasher, "search_tool_bridge\nforce_image_api=%t\n", bridge.ForceOpenAIImageAPI())
+	if codexSearchToolBridgeAccount(request.account) != nil {
+		_, _ = fmt.Fprint(hasher, "search_tool_bridge\n")
 	}
 	headerNames := make([]string, 0, len(request.headers))
 	for name := range request.headers {
