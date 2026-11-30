@@ -74,6 +74,10 @@ const baseGroupFormState = () => {
     rpm_limit: 0,
     max_reasoning_effort: "",
     reasoning_effort_mappings: [] as ReasoningEffortMappingRow[],
+    max_reasoning_effort_over_limit: "downgrade" as "downgrade" | "deny",
+    force_openai_fast: false,
+    force_openai_ultrafast: false,
+    free_openai_fast: false,
   };
 };
 

@@ -17,6 +17,22 @@
       <p class="input-hint">{{ t("admin.groups.form.maxReasoningEffortHint") }}</p>
     </div>
 
+    <div v-if="maxEffort">
+      <label :for="`${idPrefix}-over-limit`" class="input-label">
+        {{ t("admin.groups.form.maxReasoningEffortOverLimit") }}
+      </label>
+      <Select
+        :id="`${idPrefix}-over-limit`"
+        :model-value="overLimit || 'downgrade'"
+        :options="overLimitOptions"
+        :aria-label="t('admin.groups.form.maxReasoningEffortOverLimit')"
+        :searchable="false"
+        data-testid="reasoning-over-limit"
+        @update:model-value="updateOverLimit"
+      />
+      <p class="input-hint">{{ t("admin.groups.form.maxReasoningEffortOverLimitHint") }}</p>
+    </div>
+
     <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
       <div class="mb-3 flex items-center justify-between gap-3">
         <label class="input-label mb-0">
@@ -105,6 +121,26 @@
               <Icon name="trash" size="sm" />
             </button>
           </div>
+          <div class="mt-3 grid gap-3 md:grid-cols-[10rem_minmax(0,1fr)]">
+            <Select
+              :id="`${idPrefix}-${row.id}-match-type`"
+              :model-value="row.match_type || 'exact'"
+              :options="matchTypeOptions"
+              :aria-label="t('admin.groups.form.reasoningEffortMatchType')"
+              :searchable="false"
+              @update:model-value="updateMapping(row.id, 'match_type', $event)"
+            />
+            <input
+              :id="`${idPrefix}-${row.id}-model`"
+              :value="row.model ?? ''"
+              type="text"
+              class="input"
+              :aria-label="t('admin.groups.form.reasoningEffortModel')"
+              :placeholder="t('admin.groups.form.reasoningEffortModelPlaceholder')"
+              :data-testid="`${idPrefix}-${row.id}-model`"
+              @input="updateMapping(row.id, 'model', ($event.target as HTMLInputElement).value)"
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -129,11 +165,13 @@ const props = defineProps<{
   idPrefix: string;
   platform: GroupPlatform;
   maxEffort: string;
+  overLimit?: string;
   mappings: ReasoningEffortMappingRow[];
 }>();
 
 const emit = defineEmits<{
   (event: "update:maxEffort", value: string): void;
+  (event: "update:overLimit", value: string): void;
   (event: "update:mappings", value: ReasoningEffortMappingRow[]): void;
 }>();
 
@@ -153,9 +191,24 @@ const updateMaxEffort = (value: string | number | boolean | null) => {
   emit("update:maxEffort", asString(value));
 };
 
+const updateOverLimit = (value: string | number | boolean | null) => {
+  emit("update:overLimit", asString(value) === "deny" ? "deny" : "downgrade");
+};
+
+const overLimitOptions = computed(() => [
+  { value: "downgrade", label: t("admin.groups.form.maxReasoningEffortOverLimitDowngrade") },
+  { value: "deny", label: t("admin.groups.form.maxReasoningEffortOverLimitDeny") },
+]);
+
+const matchTypeOptions = computed(() => [
+  { value: "exact", label: t("admin.groups.form.reasoningEffortMatchExact") },
+  { value: "prefix", label: t("admin.groups.form.reasoningEffortMatchPrefix") },
+  { value: "suffix", label: t("admin.groups.form.reasoningEffortMatchSuffix") },
+]);
+
 const updateMapping = (
   id: string,
-  field: "from" | "to",
+  field: "from" | "to" | "match_type" | "model",
   value: string | number | boolean | null,
 ) => {
   emit(
