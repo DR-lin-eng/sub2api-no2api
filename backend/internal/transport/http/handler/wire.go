@@ -63,9 +63,11 @@ func ProvideAdminHandlers(
 	egressHandler *admin.EgressHandler,
 	customModelConfigHandler *admin.CustomModelConfigHandler,
 	oauth2ProviderHandler *admin.OAuth2ProviderHandler,
+	claudeResetCredits *service.ClaudeResetCreditService,
 ) *AdminHandlers {
 	accountHandler.SetUpstreamBillingProbeService(upstreamBillingProbe)
 	accountHandler.SetOllamaCloudUsageService(ollamaCloudUsage)
+	accountHandler.SetClaudeResetCreditService(claudeResetCredits)
 	accountHandler.SetCNProviderServices(cnProviderQuota, cnProviderBalance)
 	return &AdminHandlers{
 		Dashboard:              dashboardHandler,

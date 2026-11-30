@@ -1,4 +1,5 @@
 import grokCatalog from './accounts.grok-catalog'
+import claudeResetCredits from './accounts.claude-reset'
 import upstreamUsage from './accounts.upstream-usage'
 import billingMessages from './accounts.billing'
 import accountPriority from './accountPriority'
@@ -1453,6 +1454,7 @@ export default {
         unlimitedSubscription: 'Unlimited subscription',
         subscriptionExpired: 'Subscription expired'
       },
+      claudeResetCredits,
       openaiQuotaReset: {
         count: 'Credits', reset: 'Reset', localStats: 'Local counters', serverUsage: 'Server token usage', serverUsageFields: { lifetimeTokens: 'Lifetime tokens', peakDailyTokens: 'Peak daily tokens', longestRunningTurnSec: 'Longest running turn', currentStreakDays: 'Current streak', longestStreakDays: 'Longest streak', dailyBucket: 'Daily tokens', currentResetCycleTokens: 'Current reset-cycle tokens', approximate: 'approx.' },
         countTooltipLoad: 'Server data is loaded by the Query button',

@@ -685,6 +685,14 @@ func buildIdempotencyConfig(cfg *config.Config) IdempotencyConfig {
 	return idempotencyCfg
 }
 
+// ProvideClaudeResetCreditService wires the Claude reset query and, with the
+// idempotency store and Redis leases, manual redemption.
+func ProvideClaudeResetCreditService(accounts AccountRepository, tokens *ClaudeTokenProvider, proxies ProxyRepository, idem *IdempotencyCoordinator, locks LeaderLockCache) *ClaudeResetCreditService {
+	s := NewClaudeResetCreditService(accounts, tokens, proxies)
+	s.ConfigureRedemption(idem, locks)
+	return s
+}
+
 func ProvideIdempotencyCoordinator(repo IdempotencyRepository, cfg *config.Config) *IdempotencyCoordinator {
 	coordinator := NewIdempotencyCoordinator(repo, buildIdempotencyConfig(cfg))
 	SetDefaultIdempotencyCoordinator(coordinator)
@@ -1076,6 +1084,7 @@ var ProviderSet = wire.NewSet(
 	NewTLSFingerprintProfileService,
 	NewDigestSessionStore,
 	ProvideIdempotencyCoordinator,
+	ProvideClaudeResetCreditService,
 	ProvideSystemOperationLockService,
 	ProvideIdempotencyCleanupService,
 	ProvideSupportChatRetentionService,
