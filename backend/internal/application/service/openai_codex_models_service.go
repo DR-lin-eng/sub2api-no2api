@@ -580,7 +580,7 @@ func (s *OpenAIGatewayService) fetchCodexModelsManifestUpstream(ctx context.Cont
 	}
 	metadataBody := body
 	if request.useAPIKeyUpstream {
-		body, err = adjustAPIKeyCodexModelsManifest(body, shouldForwardOpenAIResponsesViaRawChatCompletions(request.account))
+		body, err = adjustAPIKeyCodexModelsManifest(body, codexSearchToolBridgeAccount(request.account))
 		if err != nil {
 			return nil, &codexModelsManifestUpstreamError{
 				err: infraerrors.Newf(
@@ -622,8 +622,9 @@ var apiKeyCodexModelsWithoutResponsesLite = map[string]struct{}{
 // path. When every request for the account goes through the Responses to Chat
 // Completions bridge, which emulates tool_search, models without an explicit
 // supports_search_tool field advertise it so Codex discovers MCP/App tools
-// lazily. Return the original body when nothing changes.
-func adjustAPIKeyCodexModelsManifest(body []byte, searchToolBridge bool) ([]byte, error) {
+// lazily; models the account forces onto the Images API are skipped. A nil
+// searchToolAccount disables this. Return the original body when nothing changes.
+func adjustAPIKeyCodexModelsManifest(body []byte, searchToolAccount *Account) ([]byte, error) {
 	var envelope map[string]json.RawMessage
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("decode JSON object: %w", err)
@@ -662,7 +663,7 @@ func adjustAPIKeyCodexModelsManifest(body []byte, searchToolBridge bool) ([]byte
 			model["input_modalities"] = json.RawMessage(`["text","image"]`)
 			modelChanged = true
 		}
-		if _, exists := model["supports_search_tool"]; !exists && searchToolBridge {
+		if _, exists := model["supports_search_tool"]; !exists && codexModelUsesSearchToolBridge(searchToolAccount, slug) {
 			model["supports_search_tool"] = json.RawMessage("true")
 			modelChanged = true
 		}
@@ -809,6 +810,23 @@ func validateCodexModelsManifestEnvelope(body []byte) error {
 	return nil
 }
 
+// codexSearchToolBridgeAccount returns account when its Responses requests go
+// through the Chat Completions bridge, which emulates tool_search.
+func codexSearchToolBridgeAccount(account *Account) *Account {
+	if !shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
+		return nil
+	}
+	return account
+}
+
+func codexModelUsesSearchToolBridge(account *Account, slug string) bool {
+	if account == nil {
+		return false
+	}
+	_, forcedImage := account.forcedOpenAIResponsesImageModel(slug)
+	return !forcedImage
+}
+
 func buildCodexModelsManifestCacheKey(request codexModelsManifestRequest) string {
 	hasher := sha256.New()
 	routeKey := ""
@@ -816,6 +834,11 @@ func buildCodexModelsManifestCacheKey(request codexModelsManifestRequest) string
 		routeKey = accountEgressRoute(request.account, request.proxyURL).CacheKey()
 	}
 	_, _ = fmt.Fprintf(hasher, "%d\n%d\n%s\n%s\n%s\n", request.accountID, request.credentialAccountID, request.proxyURL, routeKey, request.url)
+	// The cached body is adjusted for the account's Responses route, so a route
+	// change must not be served from (or renewed by 304 on) the old entry.
+	if bridge := codexSearchToolBridgeAccount(request.account); bridge != nil {
+		_, _ = fmt.Fprintf(hasher, "search_tool_bridge\nforce_image_api=%t\n", bridge.ForceOpenAIImageAPI())
+	}
 	headerNames := make([]string, 0, len(request.headers))
 	for name := range request.headers {
 		headerNames = append(headerNames, name)
