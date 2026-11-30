@@ -1,11 +1,14 @@
 # Affiliate
 
-本 feature 同时持有 `/affiliate` 用户邀请返利页，以及 `/admin/affiliates/invites`、`rebates`、`transfers` 管理记录页。
+本 feature 同时持有 `/affiliate` 用户邀请返利页，以及 `/admin/affiliates/dashboard`、`invites`、`rebates`、`transfers`、`settings` 管理端页面（位于侧边栏「用户与商业化 > 邀请返利」）。
 
-- [presentation/pages](presentation/pages/)：邀请链接、返利额度、邀请记录、转入余额及管理员筛选。
-- [data/datasources/adminAffiliatesDatasource.ts](data/datasources/adminAffiliatesDatasource.ts)：管理员专属设置、返利率和记录查询。
+- [presentation/pages](presentation/pages/)：用户邀请页、管理员可视化数据看板、邀请/返利/提取记录页及返利规则与专属用户配置页。
+- [presentation/widgets](presentation/widgets/)：趋势图表（返利与提取趋势、新增邀请趋势）、额度分布与转化漏斗、头部邀请人排行及管理记录表格。
+- [presentation/composables/useAdminAffiliateSettings.ts](presentation/composables/useAdminAffiliateSettings.ts)：全局返利规则读写与专属用户增删改查逻辑。
+- [data/datasources/adminAffiliatesDatasource.ts](data/datasources/adminAffiliatesDatasource.ts)：管理员看板聚合、规则配置、专属用户及记录查询接口。
+- 系统设置中的「功能开关」仅保留 `affiliate_enabled` 总开关，并链接至 `/admin/affiliates/settings`。
 - 用户详情与额度转入请求当前归属 [profileDatasource.ts](../profile/data/datasources/profileDatasource.ts) 的 `getAffiliateDetail`、`transferAffiliateQuota`，不是本目录另建的用户 datasource。
-- 后端规则来自 [affiliate_service.go](../../../../backend/internal/application/service/affiliate_service.go) 和对应 repository。
+- 后端规则来自 [affiliate_service.go](../../../../backend/internal/application/service/affiliate_service.go)、[affiliate_dashboard.go](../../../../backend/internal/application/service/affiliate_dashboard.go) 和对应 repository。
 
 返利额度转入账户余额不等于现金提现。生效返利率、可转入额度和最终余额以服务端返回为准，转入成功后再刷新用户信息与记录；不要在前端自行累加返利作为账务事实。
 

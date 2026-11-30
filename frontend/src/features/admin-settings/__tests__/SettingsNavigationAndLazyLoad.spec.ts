@@ -359,10 +359,10 @@ describe("SettingsPage P0 lazy loading, error retry, admin gating, and section n
     await flushPromises();
     expect(getProviders).toHaveBeenCalledTimes(1);
 
-    // Visiting features loads affiliate users once when affiliate_enabled is true
+    // Visiting features keeps only the affiliate feature toggle (custom users live under /admin/affiliates/settings)
     await wrapper.get("#settings-tab-features").trigger("click");
     await flushPromises();
-    expect(listAffiliateUsers).toHaveBeenCalledTimes(1);
+    expect(listAffiliateUsers).not.toHaveBeenCalled();
 
     // Visiting gateway loads web search + gateway policies once
     await wrapper.get("#settings-tab-gateway").trigger("click");

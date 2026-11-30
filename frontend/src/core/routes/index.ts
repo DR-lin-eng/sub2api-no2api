@@ -868,11 +868,23 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/admin/affiliates',
-    redirect: '/admin/affiliates/invites',
+    redirect: '/admin/affiliates/dashboard',
     meta: {
       requiresAuth: true,
       requiresAdmin: true,
     },
+  },
+  {
+    path: '/admin/affiliates/dashboard',
+    name: 'AdminAffiliateDashboard',
+    component: () => import('@/features/affiliate/presentation/pages/AdminAffiliateDashboardPage.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Affiliate Dashboard',
+      titleKey: 'nav.affiliateDashboard',
+      descriptionKey: 'admin.affiliates.dashboardDescription'
+    }
   },
   {
     path: '/admin/affiliates/invites',
@@ -908,6 +920,18 @@ const routes: RouteRecordRaw[] = [
       title: 'Affiliate Transfer Records',
       titleKey: 'nav.affiliateTransferRecords',
       descriptionKey: 'admin.affiliates.transfersDescription'
+    }
+  },
+  {
+    path: '/admin/affiliates/settings',
+    name: 'AdminAffiliateSettings',
+    component: () => import('@/features/affiliate/presentation/pages/AdminAffiliateSettingsPage.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Affiliate Settings',
+      titleKey: 'nav.affiliateSettings',
+      descriptionKey: 'admin.affiliates.settingsDescription'
     }
   },
 

@@ -161,6 +161,117 @@ func (s *SettingService) GetAffiliateRebatePerInviteeCap(ctx context.Context) fl
 	return cap
 }
 
+// AffiliateSettings represents the affiliate rebate policy settings managed
+// under Users & Commerce -> Affiliate Rebates -> Settings, plus the master
+// feature switch state (read-only from the affiliate settings endpoint).
+type AffiliateSettings struct {
+	AffiliateEnabled             bool    `json:"affiliate_enabled"`
+	AdminRechargeRebateEnabled   bool    `json:"affiliate_admin_recharge_enabled"`
+	AffiliateRebateRate          float64 `json:"affiliate_rebate_rate"`
+	AffiliateRebateFreezeHours   int     `json:"affiliate_rebate_freeze_hours"`
+	AffiliateRebateDurationDays  int     `json:"affiliate_rebate_duration_days"`
+	AffiliateRebatePerInviteeCap float64 `json:"affiliate_rebate_per_invitee_cap"`
+}
+
+// UpdateAffiliateSettingsInput contains optional fields for updating affiliate
+// rebate rules without touching unrelated system settings.
+type UpdateAffiliateSettingsInput struct {
+	AdminRechargeRebateEnabled   *bool    `json:"affiliate_admin_recharge_enabled"`
+	AffiliateRebateRate          *float64 `json:"affiliate_rebate_rate"`
+	AffiliateRebateFreezeHours   *int     `json:"affiliate_rebate_freeze_hours"`
+	AffiliateRebateDurationDays  *int     `json:"affiliate_rebate_duration_days"`
+	AffiliateRebatePerInviteeCap *float64 `json:"affiliate_rebate_per_invitee_cap"`
+}
+
+// GetAffiliateSettings reads the affiliate feature flag and rebate policy settings.
+func (s *SettingService) GetAffiliateSettings(ctx context.Context) *AffiliateSettings {
+	return &AffiliateSettings{
+		AffiliateEnabled:             s.IsAffiliateEnabled(ctx),
+		AdminRechargeRebateEnabled:   s.IsAffiliateAdminRechargeEnabled(ctx),
+		AffiliateRebateRate:          s.GetAffiliateRebateRatePercent(ctx),
+		AffiliateRebateFreezeHours:   s.GetAffiliateRebateFreezeHours(ctx),
+		AffiliateRebateDurationDays:  s.GetAffiliateRebateDurationDays(ctx),
+		AffiliateRebatePerInviteeCap: s.GetAffiliateRebatePerInviteeCap(ctx),
+	}
+}
+
+// UpdateAffiliateSettings persists affiliate rebate policy settings atomically.
+func (s *SettingService) UpdateAffiliateSettings(ctx context.Context, input UpdateAffiliateSettingsInput) (*AffiliateSettings, error) {
+	current := s.GetAffiliateSettings(ctx)
+
+	adminRecharge := current.AdminRechargeRebateEnabled
+	if input.AdminRechargeRebateEnabled != nil {
+		adminRecharge = *input.AdminRechargeRebateEnabled
+	}
+
+	rebateRate := current.AffiliateRebateRate
+	if input.AffiliateRebateRate != nil {
+		v := *input.AffiliateRebateRate
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fmt.Errorf("invalid affiliate_rebate_rate")
+		}
+		rebateRate = clampAffiliateRebateRate(v)
+	}
+
+	freezeHours := current.AffiliateRebateFreezeHours
+	if input.AffiliateRebateFreezeHours != nil {
+		freezeHours = *input.AffiliateRebateFreezeHours
+		if freezeHours < 0 {
+			freezeHours = AffiliateRebateFreezeHoursDefault
+		}
+		if freezeHours > AffiliateRebateFreezeHoursMax {
+			freezeHours = AffiliateRebateFreezeHoursMax
+		}
+	}
+
+	durationDays := current.AffiliateRebateDurationDays
+	if input.AffiliateRebateDurationDays != nil {
+		durationDays = *input.AffiliateRebateDurationDays
+		if durationDays < 0 {
+			durationDays = AffiliateRebateDurationDaysDefault
+		}
+		if durationDays > AffiliateRebateDurationDaysMax {
+			durationDays = AffiliateRebateDurationDaysMax
+		}
+	}
+
+	perInviteeCap := current.AffiliateRebatePerInviteeCap
+	if input.AffiliateRebatePerInviteeCap != nil {
+		v := *input.AffiliateRebatePerInviteeCap
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fmt.Errorf("invalid affiliate_rebate_per_invitee_cap")
+		}
+		if v < 0 {
+			v = AffiliateRebatePerInviteeCapDefault
+		}
+		perInviteeCap = v
+	}
+
+	updates := map[string]string{
+		SettingKeyAffiliateAdminRechargeEnabled: strconv.FormatBool(adminRecharge),
+		SettingKeyAffiliateRebateRate:           strconv.FormatFloat(rebateRate, 'f', 8, 64),
+		SettingKeyAffiliateRebateFreezeHours:    strconv.Itoa(freezeHours),
+		SettingKeyAffiliateRebateDurationDays:   strconv.Itoa(durationDays),
+		SettingKeyAffiliateRebatePerInviteeCap:  strconv.FormatFloat(perInviteeCap, 'f', 8, 64),
+	}
+
+	if err := s.settingRepo.SetMultiple(ctx, updates); err != nil {
+		return nil, fmt.Errorf("update affiliate settings: %w", err)
+	}
+	if s.onUpdate != nil {
+		s.onUpdate()
+	}
+
+	return &AffiliateSettings{
+		AffiliateEnabled:             current.AffiliateEnabled,
+		AdminRechargeRebateEnabled:   adminRecharge,
+		AffiliateRebateRate:          rebateRate,
+		AffiliateRebateFreezeHours:   freezeHours,
+		AffiliateRebateDurationDays:  durationDays,
+		AffiliateRebatePerInviteeCap: perInviteeCap,
+	}, nil
+}
+
 // IsPasswordResetEnabled 检查是否启用密码重置功能
 // 要求：必须同时开启邮件验证
 func (s *SettingService) IsPasswordResetEnabled(ctx context.Context) bool {

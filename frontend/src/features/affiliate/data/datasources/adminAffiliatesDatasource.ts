@@ -110,6 +110,125 @@ export interface SimpleUser {
   username: string
 }
 
+export interface AffiliateSettings {
+  affiliate_enabled: boolean
+  affiliate_admin_recharge_enabled: boolean
+  affiliate_rebate_rate: number
+  affiliate_rebate_freeze_hours: number
+  affiliate_rebate_duration_days: number
+  affiliate_rebate_per_invitee_cap: number
+}
+
+export interface UpdateAffiliateSettingsRequest {
+  affiliate_admin_recharge_enabled?: boolean
+  affiliate_rebate_rate?: number
+  affiliate_rebate_freeze_hours?: number
+  affiliate_rebate_duration_days?: number
+  affiliate_rebate_per_invitee_cap?: number
+}
+
+export interface AffiliateDashboardSummary {
+  total_invites: number
+  total_active_inviters: number
+  total_rebated_invitees: number
+  rebate_conversion_rate: number
+  total_history_quota: number
+  total_available_quota: number
+  total_frozen_quota: number
+  total_transferred_amount: number
+  total_refunded_amount: number
+  total_debt: number
+  transfer_rate: number
+  custom_users_count: number
+  period_invites: number
+  today_invites: number
+  period_rebate_amount: number
+  today_rebate_amount: number
+  period_rebate_count: number
+  period_transfer_amount: number
+  period_transfer_count: number
+  period_refunded_amount: number
+  period_refunded_count: number
+  period_order_amount: number
+}
+
+export interface AffiliateDashboardDailyPoint {
+  date: string
+  invite_count: number
+  rebate_amount: number
+  rebate_count: number
+  transfer_amount: number
+  transfer_count: number
+  refund_amount: number
+}
+
+export interface AffiliateDashboardTopInviter {
+  user_id: number
+  email: string
+  username: string
+  aff_code: string
+  aff_code_custom: boolean
+  effective_rebate_rate: number
+  custom_rebate_rate?: number | null
+  invited_count: number
+  rebated_invitee_count: number
+  period_invites: number
+  period_rebate_amount: number
+  history_quota: number
+  available_quota: number
+  frozen_quota: number
+  debt: number
+}
+
+export interface AffiliateDashboard {
+  days: number
+  timezone: string
+  global_rebate_rate: number
+  summary: AffiliateDashboardSummary
+  daily_series: AffiliateDashboardDailyPoint[]
+  top_inviters_by_rebate: AffiliateDashboardTopInviter[]
+  top_inviters_by_invites: AffiliateDashboardTopInviter[]
+}
+
+export interface GetAffiliateDashboardParams {
+  days?: number
+  timezone?: string
+  top_limit?: number
+}
+
+export async function getDashboard(
+  params: GetAffiliateDashboardParams = {},
+): Promise<AffiliateDashboard> {
+  const { data } = await apiClient.get<AffiliateDashboard>(
+    '/admin/affiliates/dashboard',
+    {
+      params: {
+        days: params.days ?? 30,
+        timezone: params.timezone || undefined,
+        top_limit: params.top_limit ?? 10,
+      },
+    },
+  )
+  return data
+}
+
+export async function getSettings(): Promise<AffiliateSettings> {
+  const { data } = await apiClient.get<AffiliateSettings>(
+    '/admin/affiliates/settings',
+  )
+  return data
+}
+
+export async function updateSettings(
+  payload: UpdateAffiliateSettingsRequest,
+): Promise<AffiliateSettings> {
+  const { data } = await apiClient.put<AffiliateSettings>(
+    '/admin/affiliates/settings',
+    payload,
+  )
+  return data
+}
+
 export async function listUsers(
   params: ListAffiliateUsersParams = {},
 ): Promise<PaginatedResponse<AffiliateAdminEntry>> {
@@ -217,6 +336,9 @@ export async function getUserOverview(
 }
 
 export const affiliatesAPI = {
+  getDashboard,
+  getSettings,
+  updateSettings,
   listUsers,
   lookupUsers,
   updateUserSettings,

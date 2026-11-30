@@ -181,6 +181,7 @@ export default {
         affiliate: {
           title: '邀请返利',
           description: '老用户邀请新用户注册，新用户充值后老用户按比例获得返利额度。默认关闭。',
+          configureLink: '前往「用户与商业化 > 邀请返利 > 返利设置」配置返利规则与专属用户',
           enabled: '启用邀请返利',
           enabledHint: '关闭后用户菜单中的邀请页面入口隐藏、注册时忽略邀请码、新充值不再产生返利。已有返利额度仍可转入余额。',
           adminRechargeRebate: '管理员充值参与返利',

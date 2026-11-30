@@ -28,6 +28,62 @@ func NewAffiliateHandler(affiliateService *service.AffiliateService, adminServic
 	}
 }
 
+// GetDashboard returns aggregated affiliate KPIs, daily trends, and leaderboards.
+// GET /api/v1/admin/affiliates/dashboard?days=30&timezone=Asia/Shanghai
+func (h *AffiliateHandler) GetDashboard(c *gin.Context) {
+	days := 30
+	if raw := strings.TrimSpace(c.Query("days")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			days = parsed
+		}
+	}
+	topLimit := 10
+	if raw := strings.TrimSpace(c.Query("top_limit")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			topLimit = parsed
+		}
+	}
+
+	dashboard, err := h.affiliateService.AdminGetDashboard(c.Request.Context(), service.AffiliateDashboardQuery{
+		Days:     days,
+		Timezone: c.Query("timezone"),
+		TopLimit: topLimit,
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, dashboard)
+}
+
+// GetSettings returns affiliate rebate policy settings and master switch state.
+// GET /api/v1/admin/affiliates/settings
+func (h *AffiliateHandler) GetSettings(c *gin.Context) {
+	settings, err := h.affiliateService.AdminGetAffiliateSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, settings)
+}
+
+// UpdateSettings updates affiliate rebate policy settings without touching
+// unrelated system settings.
+// PUT /api/v1/admin/affiliates/settings
+func (h *AffiliateHandler) UpdateSettings(c *gin.Context) {
+	var req service.UpdateAffiliateSettingsInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	updated, err := h.affiliateService.AdminUpdateAffiliateSettings(c.Request.Context(), req)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, updated)
+}
+
 // ListUsers returns paginated users with custom affiliate settings.
 // GET /api/v1/admin/affiliates/users
 func (h *AffiliateHandler) ListUsers(c *gin.Context) {

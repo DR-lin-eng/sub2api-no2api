@@ -56,26 +56,6 @@ function buildGeneralSettingsPayload({
     login_agreement_updated_at: form.login_agreement_updated_at,
     login_agreement_documents: form.login_agreement_documents,
     default_balance: form.default_balance,
-    affiliate_rebate_rate: Math.min(
-      100,
-      Math.max(0, Number(form.affiliate_rebate_rate) || 0),
-    ),
-    affiliate_rebate_freeze_hours: Math.max(
-      0,
-      Math.min(720, Number(form.affiliate_rebate_freeze_hours) || 0),
-    ),
-    affiliate_rebate_duration_days: Math.max(
-      0,
-      Math.min(
-        3650,
-        Math.floor(Number(form.affiliate_rebate_duration_days) || 0),
-      ),
-    ),
-    affiliate_rebate_per_invitee_cap: Math.max(
-      0,
-      Number(form.affiliate_rebate_per_invitee_cap) || 0,
-    ),
-    affiliate_admin_recharge_enabled: form.affiliate_admin_recharge_enabled,
     default_concurrency: form.default_concurrency,
     default_subscriptions: normalizedDefaultSubscriptions,
     force_email_on_third_party_signup:
