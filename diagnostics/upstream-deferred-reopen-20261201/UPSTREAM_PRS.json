@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 16,
+    "adapted-local-scope": 18,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -740,6 +740,56 @@
         "backend/internal/application/service/openai_ws_http_bridge.go"
       ],
       "decision": "OAuth 账号最终上游模型为 gpt-5.5 时，在 HTTP、透传与 WS→HTTP bridge 的最终上游请求边界删除 Responses Lite 请求头和 client_metadata Lite 标记，保留 additional_tools、reasoning.context 与历史；不修改入口请求，failover 到原生 Lite 账号时仍保持 Lite。在 proof identity 计算前执行，只多一次 gjson 读取。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7579,
+      "merge_sha": "a0f41f95a07ee6ca0b1300d3c96ce4b62e24724b",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7579",
+      "diff_sha256": "13a4958477af5846f0648278331c964b5b06c421dd77c34ed7f75aa638a75df0",
+      "files": [
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_claude_code_fallback_test.go",
+        "backend/internal/handler/gateway_handler_responses.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/transport/http/handler/gateway_handler_chat_completions.go",
+        "backend/internal/transport/http/handler/gateway_handler_responses.go",
+        "backend/internal/application/service/gateway_scheduling.go"
+      ],
+      "decision": "Claude Code only 分组配置了降级分组时，/v1/chat/completions 与 /v1/responses 不再在 handler 直接 403，交给 SelectAccountWithLoadAwareness → checkClaudeCodeRestriction → resolveGatewayGroup 在降级分组选号（含环检测）；无降级分组仍在选号前 403。复用现有 fixture，不新增调度路径。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 6254,
+      "merge_sha": "fbc69322af576a8ffe47898a60d980ed176d9bf3",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6254",
+      "diff_sha256": "fc4e9980d9b5c64d49fa32bd83f73a892cd88bedfd07bb7bda29c04dd16d4a22",
+      "files": [
+        "backend/internal/handler/admin/setting_handler_runtime.go",
+        "backend/internal/handler/dto/settings.go",
+        "backend/internal/server/routes/admin.go",
+        "backend/internal/service/domain_constants.go",
+        "backend/internal/service/openai_images_oauth_unavailable_cooldown_test.go",
+        "backend/internal/service/openai_images_responses.go",
+        "backend/internal/service/ratelimit_service_openai_image_test.go",
+        "backend/internal/service/setting_features.go",
+        "backend/internal/service/settings_view.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/openai_images_responses.go",
+        "backend/internal/application/service/setting_features.go",
+        "backend/internal/application/service/settings_view.go",
+        "backend/internal/transport/http/handler/admin/setting_handler_runtime.go",
+        "backend/internal/transport/http/server/routes/admin.go"
+      ],
+      "decision": "OAuth 图片工具不可用冷却改为管理端设置 openai_images_oauth_unavailable_cooldown_settings（1-120 分钟，默认 30，未设置/非法值回落默认），新增 GET/PUT /api/v1/admin/settings/openai-images-oauth-unavailable-cooldown；只在冷却写入的错误路径读取一次设置，读取失败用默认值，旧部署行为不变。与上游一致仅提供 API。",
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"

@@ -95,3 +95,8 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 
 - #6434：HTTP/SSE 入口经 WSv2 转发时，客户端断开后上游读取改用 `context.WithoutCancel` 继续排空，预算为一次 read timeout；终态前断开返回 `ClientDisconnect`，不做 HTTP 回放、不换号，handler 照常结算已排空用量，已取消请求只标 499。
 - #7038：OAuth 账号最终上游模型为 `gpt-5.5` 时，在最终上游请求边界删除 Responses Lite 头和 `client_metadata` 标记；入口请求不变，failover 到原生 Lite 账号仍保持 Lite。
+
+## B5 追加（2 项）
+
+- #7579：Claude Code only 分组配置了降级分组时，`/v1/chat/completions` 与 `/v1/responses` 交给选号阶段在降级分组调度；无降级分组仍在选号前返回 403。
+- #6254：OAuth 图片工具不可用冷却可通过 `GET/PUT /api/v1/admin/settings/openai-images-oauth-unavailable-cooldown` 配置（1-120 分钟，默认 30）；仅在冷却写入时读取一次设置，未配置时行为不变。
