@@ -1155,6 +1155,13 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				s.notifyOpenAIUsageActivity(account)
 			}
 			if isResponseCreate {
+				// Route a repeated composite alias before model-scoped policies run,
+				// matching the first frame the handler already rewrote.
+				if frameModel := usageMeta.requestModelForFrame(payload); frameModel != "" {
+					if routedModel := CompositeWSFrameModel(ctx, frameModel); routedModel != frameModel {
+						payload = s.ReplaceModelInBody(payload, routedModel)
+					}
+				}
 				if isOpenAIResponsesLiteWebSocketPayload(payload) {
 					litePayload, _, liteErr := normalizeOpenAIResponsesLitePayloadForAccount(payload, account)
 					if liteErr != nil {
