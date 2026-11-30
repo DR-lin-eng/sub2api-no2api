@@ -768,14 +768,8 @@ func (s *APIKeyService) create(ctx context.Context, userID int64, req CreateAPIK
 		apiKey.ExpiresAt = &expiresAt
 	}
 
-	// Media Studio provisions its own internal key and is not user creation.
-	if !allowReservedName {
-		if err := s.checkAPIKeyCreateRate(ctx, userID); err != nil {
-			return nil, err
-		}
-	}
 	if err := s.persistNewAPIKey(ctx, apiKey, allowReservedName); err != nil {
-		if errors.Is(err, ErrAPIKeyCountExceeded) {
+		if errors.Is(err, ErrAPIKeyCountExceeded) || errors.Is(err, ErrAPIKeyCreateLimited) {
 			return nil, err
 		}
 		return nil, fmt.Errorf("create api key: %w", err)
@@ -788,9 +782,10 @@ func (s *APIKeyService) create(ctx context.Context, userID int64, req CreateAPIK
 }
 
 // apiKeyUserLimitedCreator creates a key only while the owner has fewer than
-// maxActive non-deleted keys, serialising concurrent creations per user.
+// maxActive non-deleted user keys, serialising concurrent creations per user.
+// admit runs under the lock after the count check and can veto the insert.
 type apiKeyUserLimitedCreator interface {
-	CreateWithinUserLimit(ctx context.Context, key *APIKey, maxActive int) error
+	CreateWithinUserLimit(ctx context.Context, key *APIKey, maxActive int, admit func(context.Context) error) error
 }
 
 func (s *APIKeyService) apiKeyCreateLimits() config.APIKeyCreateConfig {
@@ -817,13 +812,23 @@ func (s *APIKeyService) checkAPIKeyCreateRate(ctx context.Context, userID int64)
 	return nil
 }
 
+// persistNewAPIKey enforces the active-key cap before consuming hourly quota,
+// so requests rejected at the cap do not use up creations. Media Studio
+// provisions its own internal key and is exempt from both limits.
 func (s *APIKeyService) persistNewAPIKey(ctx context.Context, apiKey *APIKey, exempt bool) error {
+	if exempt {
+		return s.apiKeyRepo.Create(ctx, apiKey)
+	}
+	admit := func(ctx context.Context) error { return s.checkAPIKeyCreateRate(ctx, apiKey.UserID) }
 	maxActive := s.apiKeyCreateLimits().MaxActivePerUser
-	if exempt || maxActive <= 0 {
+	if maxActive <= 0 {
+		if err := admit(ctx); err != nil {
+			return err
+		}
 		return s.apiKeyRepo.Create(ctx, apiKey)
 	}
 	if creator, ok := s.apiKeyRepo.(apiKeyUserLimitedCreator); ok {
-		return creator.CreateWithinUserLimit(ctx, apiKey, maxActive)
+		return creator.CreateWithinUserLimit(ctx, apiKey, maxActive, admit)
 	}
 	count, err := s.apiKeyRepo.CountByUserID(ctx, apiKey.UserID)
 	if err != nil {
@@ -831,6 +836,9 @@ func (s *APIKeyService) persistNewAPIKey(ctx context.Context, apiKey *APIKey, ex
 	}
 	if count >= int64(maxActive) {
 		return ErrAPIKeyCountExceeded
+	}
+	if err := admit(ctx); err != nil {
+		return err
 	}
 	return s.apiKeyRepo.Create(ctx, apiKey)
 }
