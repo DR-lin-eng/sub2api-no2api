@@ -388,6 +388,7 @@
                     :key="pIdx"
                     :entry="entry"
                     :platform="section.platform"
+                    :enable-tier-multipliers="false"
                     @update="rule.pricing.splice(pIdx, 1, $event)"
                     @remove="rule.pricing.splice(pIdx, 1)"
                   />
