@@ -77,3 +77,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-11-27 的 22 个上游主线 PR（`0f6671457..81ce8356d`）见[增量审查](UPSTREAM_SYNC_20261127.md)及[机器台账](../diagnostics/upstream-sync-20261127/UPSTREAM_PRS.json)。19 项在当前分层 owner 适配并完成流式工具名还原、内容审核惰性环形队列与跨时区错误统计优化，#9046 复用当前秒级 429 冷却，#9084（Command Code 与分组扫描合成目录）和 #9085（硬编码 OpenCode UA 版本覆写）保留本地契约并标记 `capability_complete=false`。
 
 2026-11-28 的上游增量 `81ce8356d..f53641e53` 涉及 104 个提交，按 35 个 PR、1 个回退和 1 个版本提交冻结。处理记录见[增量审查](UPSTREAM_SYNC_20261128.md)及[机器台账](../diagnostics/upstream-sync-20261128/UPSTREAM_PRS.json)。
+
+2026-11-30 对上游仍为 open 的 #9014 做了[专项审查](UPSTREAM_SYNC_20261130_PR9014.md)，[机器台账](../diagnostics/upstream-pr9014-20261130/UPSTREAM_PRS.json)按 head `63f83b1e1` 和净补丁摘要关闭。Codex 请求自带 developer 基础提示词时不再合成第二份，判定在已解码请求上完成。该 PR 合入上游主线后，补丁摘要未变则沿用本决定，不重复移植。
