@@ -116,6 +116,25 @@ func (s *OpenAIGatewayService) ResolveUserGroupRateMultiplier(ctx context.Contex
 	return resolver.Resolve(ctx, userID, groupID, groupDefaultMultiplier)
 }
 
+type openAIUsagePricingAtKey struct{}
+
+// withOpenAIUsagePricingAt pins channel time pricing and model peak pricing
+// to the same instant that account statistics use for this usage record.
+func withOpenAIUsagePricingAt(ctx context.Context, pricingAt time.Time) context.Context {
+	if ctx == nil || pricingAt.IsZero() {
+		return ctx
+	}
+	return context.WithValue(ctx, openAIUsagePricingAtKey{}, pricingAt)
+}
+
+func openAIUsagePricingAtFromContext(ctx context.Context) time.Time {
+	if ctx == nil {
+		return time.Time{}
+	}
+	pricingAt, _ := ctx.Value(openAIUsagePricingAtKey{}).(time.Time)
+	return pricingAt
+}
+
 func openAIUsagePricingAt(input *OpenAIRecordUsageInput) time.Time {
 	if input != nil && !input.PricingAt.IsZero() {
 		return input.PricingAt
@@ -136,6 +155,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		s.rateLimitService.ResetOpenAI403Counter(ctx, input.Account.ID)
 	}
 
+	ctx = withOpenAIUsagePricingAt(ctx, openAIUsagePricingAt(input))
 	apiKey := input.APIKey
 	user := input.User
 	account := input.Account
@@ -234,22 +254,12 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		).Warn("openai_usage.pricing_missing_record_zero_cost", zap.Error(err))
 		cost = &CostBreakdown{BillingMode: string(BillingModeToken)}
 	}
-	// Free Fast only changes the customer charge: TotalCost and service_tier
-	// keep the upstream tier for accounting, ActualCost uses the Standard tier.
-	if cost != nil && groupBillsOpenAIFastAtStandard(apiKey, billingAccount, serviceTier) {
-		standard, standardErr := s.calculateOpenAIRecordUsageCostWithResolution(
-			ctx, result, apiKey, billingModels, multiplier, imageMultiplier, videoMultiplier,
-			baseMultiplier, tokens, "", longContextBillingEnabled, modelLongContextExempt,
-		)
-		if standardErr == nil && standard.Cost != nil {
-			cost.ActualCost = standard.Cost.ActualCost
-		}
-	}
-
 	// Use the actual successful baseline candidate and its already-resolved
 	// pricing source. The first candidate can be unpriced while a later candidate
 	// carries an administrator-defined channel price, so first-candidate inference
 	// could otherwise bypass that price.
+	adoptedResponseModel := ""
+	var adoptedResponsePricing *ResolvedPricing
 	if costResolution.Cost != nil {
 		if responseModel := responseModelBillingDeclaration(
 			input.BillingModelSource,
@@ -282,8 +292,34 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 						costResolution.BillingModel, responseModel, cost, responseCost,
 					)
 					cost = responseCost
+					adoptedResponseModel = responseModel
+					adoptedResponsePricing = usedResponsePricing
 				}
 			}
+		}
+	}
+
+	// Free Fast only changes the customer charge: TotalCost and service_tier
+	// keep the upstream tier for accounting, ActualCost uses the Standard tier
+	// of the same billing model and resolved pricing.
+	if cost != nil && groupBillsOpenAIFastAtStandard(apiKey, billingAccount, serviceTier) {
+		var standardCost *CostBreakdown
+		var standardErr error
+		if adoptedResponseModel != "" {
+			standardCost, _, standardErr = s.calculateOpenAIRecordUsageTokenCost(
+				ctx, apiKey, adoptedResponseModel, multiplier, nil, tokens, "",
+				longContextBillingEnabled, modelLongContextExempt, adoptedResponsePricing,
+			)
+		} else {
+			var standard openAIRecordUsageCostResolution
+			standard, standardErr = s.calculateOpenAIRecordUsageCostWithResolution(
+				ctx, result, apiKey, billingModels, multiplier, imageMultiplier, videoMultiplier,
+				baseMultiplier, tokens, "", longContextBillingEnabled, modelLongContextExempt,
+			)
+			standardCost = standard.Cost
+		}
+		if standardErr == nil && standardCost != nil {
+			cost.ActualCost = standardCost.ActualCost
 		}
 	}
 
@@ -631,6 +667,7 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageTokenCost(
 			Resolved:                       resolved,
 			LongContextBillingEnabled:      &longContextBillingEnabled,
 			DisableModelLongContextPricing: modelLongContextExempt,
+			PricingAt:                      openAIUsagePricingAtFromContext(ctx),
 		})
 		return cost, resolved, err
 	}
