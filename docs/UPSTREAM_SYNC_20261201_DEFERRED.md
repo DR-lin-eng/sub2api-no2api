@@ -113,3 +113,7 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 ## B8 追加（1 项）
 
 - #7752：新增 `api_key_create.max_active_per_user`（每用户未删除 Key 上限）与 `api_key_create.max_per_user_per_hour`（每用户每小时创建次数）。默认 0 不限制，升级后行为不变；建议值 200 / 60。数量上限在按用户加锁的数据库事务内计数并插入，并发创建不会超限；小时计数为 Redis 固定窗口，删除 Key 不返还，Redis 异常时放行。先校验数量上限再消耗小时额度，达到上限被拒的请求不占小时次数。媒体工作室内部 Key 不计入数量也不消耗次数。Compose 通过 `API_KEY_CREATE_MAX_ACTIVE_PER_USER` / `API_KEY_CREATE_MAX_PER_USER_PER_HOUR` 透传。删除 Key 或修改状态不再清零自定义 Key 失败计数。
+
+## B9 追加（1 项）
+
+- #7378：Responses WebSocket 组合分组现在按首帧模型解析显式组合路由（以前只做内置检测）。与 HTTP 一致，路由的上游模型用于调度、渠道映射和计费，白名单按公开模型校验；后续帧的公开别名自动映射。切换到需要改写或不同目标平台的模型时要求重连。

@@ -349,7 +349,9 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			normalized = sanitized
 		}
-		originalModel := strings.TrimSpace(values[1].String())
+		clientModel := strings.TrimSpace(values[1].String())
+		originalModel := CompositeWSFrameModel(ctx, clientModel)
+		modelRouted := originalModel != clientModel
 		modelMissing := originalModel == ""
 		if originalModel == "" {
 			// 入站 WS 长会话里，部分客户端只在第一轮 response.create 上声明
@@ -369,7 +371,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		// Model-scoped reasoning mappings need the inherited session model; the
 		// model field is rewritten to the upstream model further below anyway.
 		policyPayload := normalized
-		if modelMissing {
+		if modelMissing || modelRouted {
 			withModel, setErr := applyPayloadMutation(normalized, "model", originalModel)
 			if setErr != nil {
 				return openAIWSClientPayload{}, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", setErr)
@@ -466,7 +468,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 		}
 		upstreamModel := normalizeOpenAIModelForUpstream(account, account.GetMappedModel(requestModel))
-		if modelMissing || upstreamModel != originalModel {
+		if modelMissing || modelRouted || upstreamModel != originalModel {
 			next, setErr := applyPayloadMutation(normalized, "model", upstreamModel)
 			if setErr != nil {
 				return openAIWSClientPayload{}, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", setErr)

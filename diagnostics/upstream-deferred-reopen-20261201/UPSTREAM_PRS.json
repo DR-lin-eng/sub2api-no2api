@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 22,
+    "adapted-local-scope": 23,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -901,6 +901,36 @@
         "deploy/config.example.yaml"
       ],
       "decision": "新增 api_key_create.max_active_per_user / max_per_user_per_hour 用户创建 API Key 限制（错误码 API_KEY_COUNT_EXCEEDED 403、API_KEY_CREATE_RATE_LIMITED 429）。为升级平滑，默认 0（不限制），配置示例给出上游建议值 200/60。上游先 Count 再 Create 存在并发窗口，本地改为 repository CreateWithinUserLimit：按用户 pg_advisory_xact_lock 后在同一事务内计数并插入，与 auth bloom 共享锁顺序一致；不实现该端口的仓储回退为先计数。小时窗口用 Lua INCR+PTTL/PEXPIRE，兼容不支持 EXPIRE NX 的 Redis 且不会遗留无 TTL 计数；Redis 异常放行。媒体工作室内部 Key 不计入。与上游一致，删除 Key 或修改状态不再清零自定义 Key 失败计数，避免删后重建绕过限流。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7378,
+      "merge_sha": "ccb027b51506b2f64c16290ac33b185c547d8963",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7378",
+      "diff_sha256": "1193be0c08e65af1e287fc49a182b41016c0a9e2882bd3de32f3d5ab4d441970",
+      "files": [
+        "backend/cmd/server/wire_gen.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_gateway_handler_test.go",
+        "backend/internal/handler/openai_gateway_ws_composite_test.go",
+        "backend/internal/handler/wire.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_account_scheduler_test.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "docs/COMPOSITE_GROUPS.md"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go",
+        "backend/internal/application/service/composite_platform.go",
+        "backend/internal/application/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/application/service/openai_ws_v2_passthrough_adapter.go",
+        "docs/COMPOSITE_GROUPS.md"
+      ],
+      "decision": "本地 WS 握手为 GET，组合路由中间件跳过，首帧只做内置检测，显式路由被忽略。现由 handler 首帧调用 CompositeRouteResolver（responses 域），与 HTTP 一致把 upstream_model 写入首帧并作为调度/渠道映射/计费模型；后续帧的公开别名经 CompositeWSFrameModel 映射为上游模型（ingress 与 passthrough 两条路径），白名单仍校验公开模型。换模型时仅允许同目标平台且无改写的模型，其余要求重连。上游 account_model 归属 gate 不适用：本地组合路由来源只有 route/detector。上游 BeforeRequest 改传 rawForHash 未采用：本地首帧后释放 rawForHash 以控制长连接内存，且白名单按客户端模型校验已满足。",
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
