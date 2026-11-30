@@ -720,7 +720,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				// A long-lived connection can outlive a simple-mode key's spending
 				// window; standard mode keeps its per-connection check unchanged.
 				if h.cfg != nil && h.cfg.RunMode == config.RunModeSimple && h.cfg.SimpleMode.KeyRateLimitEnabled {
-					if err := h.billingCacheService.CheckBillingEligibility(ctx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(ctx, apiKey)); err != nil {
+					turnKey := turnBillingAPIKeys.forTurn(turn, apiKey)
+					if err := h.billingCacheService.CheckBillingEligibility(ctx, turnKey.User, turnKey, turnKey.Group, subscription, service.QuotaPlatform(ctx, turnKey)); err != nil {
 						return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
 					}
 				}
