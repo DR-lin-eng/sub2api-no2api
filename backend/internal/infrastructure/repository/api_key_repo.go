@@ -53,6 +53,45 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 	return r.createAPIKey(ctx, r.client, key)
 }
 
+// CreateWithinUserLimit counts the owner's non-deleted keys and inserts under a
+// per-user transaction lock, so concurrent creations cannot exceed maxActive.
+func (r *apiKeyRepository) CreateWithinUserLimit(ctx context.Context, key *service.APIKey, maxActive int) error {
+	if existing := dbent.TxFromContext(ctx); existing != nil {
+		return r.createWithinUserLimitTx(ctx, existing.Client(), key, maxActive)
+	}
+	tx, err := r.client.Tx(ctx)
+	if errors.Is(err, dbent.ErrTxStarted) {
+		// r.client is already transaction-bound; the lock joins that transaction.
+		return r.createWithinUserLimitTx(ctx, r.client, key, maxActive)
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	ctx = dbent.NewTxContext(ctx, tx)
+	if err := r.createWithinUserLimitTx(ctx, tx.Client(), key, maxActive); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *dbent.Client, key *service.APIKey, maxActive int) error {
+	if _, err := client.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sub2api:apikey-create:'||$1::text, 0))", key.UserID); err != nil {
+		return err
+	}
+	count, err := client.APIKey.Query().Where(apikey.DeletedAtIsNil(), apikey.UserIDEQ(key.UserID)).Count(ctx)
+	if err != nil {
+		return err
+	}
+	if count >= maxActive {
+		return service.ErrAPIKeyCountExceeded
+	}
+	if r.authBloom != nil {
+		return r.createWithAuthBloom(ctx, key)
+	}
+	return r.createAPIKey(ctx, client, key)
+}
+
 func (r *apiKeyRepository) createAPIKey(ctx context.Context, client *dbent.Client, key *service.APIKey) error {
 	builder := client.APIKey.Create().
 		SetUserID(key.UserID).

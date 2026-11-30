@@ -196,6 +196,15 @@ type APIKeyAuthCacheConfig struct {
 	InvalidAbuse       InvalidAuthAbuseConfig `mapstructure:"invalid_abuse"`
 }
 
+// APIKeyCreateConfig limits user API key creation; 0 disables a limit.
+type APIKeyCreateConfig struct {
+	// MaxActivePerUser caps a user's non-deleted API keys.
+	MaxActivePerUser int `mapstructure:"max_active_per_user"`
+	// MaxPerUserPerHour caps creations per user in a fixed hourly window;
+	// deleting a key does not return quota.
+	MaxPerUserPerHour int `mapstructure:"max_per_user_per_hour"`
+}
+
 type InvalidAuthAbuseConfig struct {
 	Enabled       bool `mapstructure:"enabled"`
 	Threshold     int  `mapstructure:"threshold"`

@@ -109,3 +109,7 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 ## B7 追加（1 项）
 
 - #7646：管理端「最近使用」用户趋势可切换 Token / 实际消费，Top 12 按所选指标排序。复用 snapshot-v2 的单次扫描 user insights SQL，仅切换固定排序列，不增加查询；`users_trend_metric`（snapshot-v2）与 `metric`（`/admin/dashboard/users-trend`）取 `tokens`（默认）或 `actual_cost`，未知值按 `tokens` 处理。默认指标的缓存键和响应 JSON 不变，升级无需迁移；消费排行仍按实际消费排序。
+
+## B8 追加（1 项）
+
+- #7752：新增 `api_key_create.max_active_per_user`（每用户未删除 Key 上限）与 `api_key_create.max_per_user_per_hour`（每用户每小时创建次数）。默认 0 不限制，升级后行为不变；建议值 200 / 60。数量上限在按用户加锁的数据库事务内计数并插入，并发创建不会超限；小时计数为 Redis 固定窗口，删除 Key 不返还，Redis 异常时放行。媒体工作室内部 Key 不计入。删除 Key 或修改状态不再清零自定义 Key 失败计数。

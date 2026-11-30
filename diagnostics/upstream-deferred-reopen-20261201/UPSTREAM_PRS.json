@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 21,
+    "adapted-local-scope": 22,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -869,6 +869,38 @@
         "frontend/src/features/admin-dashboard/presentation/pages/DashboardPage.vue"
       ],
       "decision": "管理端用户使用趋势可在 Token 与实际消费间切换，Top 用户按所选指标排序。本地沿用 snapshot-v2 单次扫描的 user insights SQL，只把固定列名 tokens/actual_cost 作为排序列，不新增查询或扫描；snapshot-v2 新增 users_trend_metric，/users-trend 新增 metric，未知值回落 tokens。缓存键只在非默认指标时追加字段，存量 tokens 缓存键与响应 JSON 不变。消费排行仍按 actual_cost，不受切换影响；UsageLogRepository 接口不变，按指标查询通过可选接口接入。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7752,
+      "merge_sha": "b0cfff9826524fdedb45de1d030654c00bbb08f1",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7752",
+      "diff_sha256": "14b5214e112dde83197f8265f6279269f8793118833871c0734eb98b63318620",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/repository/api_key_cache.go",
+        "backend/internal/repository/api_key_cache_integration_test.go",
+        "backend/internal/repository/api_key_create_count_test.go",
+        "backend/internal/server/api_contract_test.go",
+        "backend/internal/service/api_key_service.go",
+        "backend/internal/service/api_key_service_cache_test.go",
+        "backend/internal/service/api_key_service_create_limit_test.go",
+        "backend/internal/service/api_key_service_delete_test.go",
+        "backend/internal/service/api_key_service_quota_test.go",
+        "backend/internal/service/auth_cache_invalidation_outbox_test.go",
+        "deploy/config.example.yaml"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/api_key_service.go",
+        "backend/internal/infrastructure/repository/api_key_repo.go",
+        "backend/internal/infrastructure/repository/api_key_cache.go",
+        "backend/internal/platform/config/config_storage_ops_types.go",
+        "deploy/config.example.yaml"
+      ],
+      "decision": "新增 api_key_create.max_active_per_user / max_per_user_per_hour 用户创建 API Key 限制（错误码 API_KEY_COUNT_EXCEEDED 403、API_KEY_CREATE_RATE_LIMITED 429）。为升级平滑，默认 0（不限制），配置示例给出上游建议值 200/60。上游先 Count 再 Create 存在并发窗口，本地改为 repository CreateWithinUserLimit：按用户 pg_advisory_xact_lock 后在同一事务内计数并插入，与 auth bloom 共享锁顺序一致；不实现该端口的仓储回退为先计数。小时窗口用 Lua INCR+PTTL/PEXPIRE，兼容不支持 EXPIRE NX 的 Redis 且不会遗留无 TTL 计数；Redis 异常放行。媒体工作室内部 Key 不计入。与上游一致，删除 Key 或修改状态不再清零自定义 Key 失败计数，避免删后重建绕过限流。",
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
