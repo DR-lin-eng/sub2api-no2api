@@ -32,10 +32,13 @@ type lockedCreateRepoStub struct {
 	limits []int
 }
 
-func (r *lockedCreateRepoStub) CreateWithinUserLimit(_ context.Context, _ *APIKey, maxActive int) error {
+func (r *lockedCreateRepoStub) CreateWithinUserLimit(ctx context.Context, _ *APIKey, maxActive int, admit func(context.Context) error) error {
 	r.limits = append(r.limits, maxActive)
 	if r.active >= int64(maxActive) {
 		return ErrAPIKeyCountExceeded
+	}
+	if err := admit(ctx); err != nil {
+		return err
 	}
 	r.created++
 	return nil
@@ -87,4 +90,27 @@ func TestCheckAPIKeyCreateRate(t *testing.T) {
 
 	svc = &APIKeyService{cache: &failingCreateCountCache{}, cfg: createLimitConfig(0, 1)}
 	require.NoError(t, svc.checkAPIKeyCreateRate(context.Background(), 5), "Redis errors fail open")
+}
+
+func TestPersistNewAPIKeyChecksActiveLimitBeforeHourlyQuota(t *testing.T) {
+	cache := &apiKeyCacheStub{}
+	locked := &lockedCreateRepoStub{createLimitRepoStub: createLimitRepoStub{active: 1}}
+	svc := &APIKeyService{apiKeyRepo: locked, cache: cache, cfg: createLimitConfig(1, 1)}
+	require.ErrorIs(t, svc.persistNewAPIKey(context.Background(), &APIKey{UserID: 3}, false), ErrAPIKeyCountExceeded)
+	require.Empty(t, cache.createCounts, "rejection at the active cap must not consume hourly quota")
+
+	locked.active = 0
+	require.NoError(t, svc.persistNewAPIKey(context.Background(), &APIKey{UserID: 3}, false))
+	require.ErrorIs(t, svc.persistNewAPIKey(context.Background(), &APIKey{UserID: 3}, false), ErrAPIKeyCreateLimited)
+	require.Equal(t, 1, locked.created)
+
+	fallback := &createLimitRepoStub{active: 1}
+	svc = &APIKeyService{apiKeyRepo: fallback, cache: cache, cfg: createLimitConfig(1, 1)}
+	require.ErrorIs(t, svc.persistNewAPIKey(context.Background(), &APIKey{UserID: 4}, false), ErrAPIKeyCountExceeded)
+	require.Equal(t, []int64{3, 3}, cache.createCounts)
+
+	exempt := &apiKeyCacheStub{}
+	svc = &APIKeyService{apiKeyRepo: &createLimitRepoStub{}, cache: exempt, cfg: createLimitConfig(0, 1)}
+	require.NoError(t, svc.persistNewAPIKey(context.Background(), &APIKey{UserID: 5}, true))
+	require.Empty(t, exempt.createCounts, "Media Studio keys do not consume hourly quota")
 }

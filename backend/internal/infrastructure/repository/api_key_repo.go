@@ -56,27 +56,27 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 // CreateWithinUserLimit counts the owner's non-deleted user keys (the internal
 // Media Studio key is excluded) and inserts under a per-user transaction lock,
 // so concurrent creations cannot exceed maxActive.
-func (r *apiKeyRepository) CreateWithinUserLimit(ctx context.Context, key *service.APIKey, maxActive int) error {
+func (r *apiKeyRepository) CreateWithinUserLimit(ctx context.Context, key *service.APIKey, maxActive int, admit func(context.Context) error) error {
 	if existing := dbent.TxFromContext(ctx); existing != nil {
-		return r.createWithinUserLimitTx(ctx, existing.Client(), key, maxActive)
+		return r.createWithinUserLimitTx(ctx, existing.Client(), key, maxActive, admit)
 	}
 	tx, err := r.client.Tx(ctx)
 	if errors.Is(err, dbent.ErrTxStarted) {
 		// r.client is already transaction-bound; the lock joins that transaction.
-		return r.createWithinUserLimitTx(ctx, r.client, key, maxActive)
+		return r.createWithinUserLimitTx(ctx, r.client, key, maxActive, admit)
 	}
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	ctx = dbent.NewTxContext(ctx, tx)
-	if err := r.createWithinUserLimitTx(ctx, tx.Client(), key, maxActive); err != nil {
+	if err := r.createWithinUserLimitTx(ctx, tx.Client(), key, maxActive, admit); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *dbent.Client, key *service.APIKey, maxActive int) error {
+func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *dbent.Client, key *service.APIKey, maxActive int, admit func(context.Context) error) error {
 	if _, err := client.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sub2api:apikey-create:'||$1::text, 0))", key.UserID); err != nil {
 		return err
 	}
@@ -90,6 +90,11 @@ func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *
 	}
 	if count >= maxActive {
 		return service.ErrAPIKeyCountExceeded
+	}
+	if admit != nil {
+		if err := admit(ctx); err != nil {
+			return err
+		}
 	}
 	if r.authBloom != nil {
 		return r.createWithAuthBloom(ctx, key)
