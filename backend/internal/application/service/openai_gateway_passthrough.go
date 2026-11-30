@@ -782,6 +782,9 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthroughWithFingerpr
 	applyOpenAICodexSemanticRequestHeaders(req.Header, c, account, outboundBody)
 	applyOpenAIWorkspaceRoutingHeader(req.Header, workspaceRouting)
 	normalizeOpenAICodexHTTPProtocolHeaders(req, c, account)
+	if err := applyMappedGPT55LiteCompatibility(req, account, outboundBody); err != nil {
+		return nil, err
+	}
 	s.applyOpenAILocationHeader(req.Context(), req.Header, account)
 	req = req.WithContext(withOpenAIProofIdentity(req.Context(), newOpenAIProofIdentityFromHeaders(account, fingerprintIDs, req.Header)))
 

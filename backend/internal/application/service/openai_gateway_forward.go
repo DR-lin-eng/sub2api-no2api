@@ -804,7 +804,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				fingerprintIDs,
 				!wsAuthRecoveryTried,
 			)
-			if wsErr == nil {
+			if wsErr == nil || (wsResult != nil && wsResult.ClientDisconnect) {
 				break
 			}
 			var wsAuthRecovered *openAIWSAuthRecoveredError
@@ -925,7 +925,16 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			break
 		}
-		if wsErr == nil {
+		if wsErr == nil || (wsResult != nil && wsResult.ClientDisconnect) {
+			if wsErr != nil {
+				// The client left before the terminal event: settle drained usage
+				// without HTTP replay or account failover.
+				wsResult.UpstreamModel = upstreamModel
+				if wsResult.BillingModel == "" {
+					wsResult.BillingModel = billingModel
+				}
+				return wsResult, wsErr
+			}
 			s.clearOpenAIWSFallbackCooling(account.ID)
 			firstTokenMs := int64(0)
 			hasFirstTokenMs := wsResult != nil && wsResult.FirstTokenMs != nil
