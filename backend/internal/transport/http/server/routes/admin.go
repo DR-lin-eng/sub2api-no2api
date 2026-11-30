@@ -743,6 +743,9 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 429默认回避配置
 		adminSettings.GET("/rate-limit-429-cooldown", h.Admin.Setting.GetRateLimit429CooldownSettings)
 		adminSettings.PUT("/rate-limit-429-cooldown", h.Admin.Setting.UpdateRateLimit429CooldownSettings)
+		// OpenAI OAuth 图片工具不可用冷却配置
+		adminSettings.GET("/openai-images-oauth-unavailable-cooldown", h.Admin.Setting.GetOpenAIImagesOAuthUnavailableCooldownSettings)
+		adminSettings.PUT("/openai-images-oauth-unavailable-cooldown", h.Admin.Setting.UpdateOpenAIImagesOAuthUnavailableCooldownSettings)
 		adminSettings.GET("/oauth-401-cleanup", h.Admin.Setting.GetOAuth401CleanupSettings)
 		adminSettings.PUT("/oauth-401-cleanup", h.Admin.Setting.UpdateOAuth401CleanupSettings)
 		// 全局临时不可调度开关
