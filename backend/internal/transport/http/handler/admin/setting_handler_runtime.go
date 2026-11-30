@@ -195,6 +195,38 @@ func (h *SettingHandler) UpdateRateLimit429CooldownSettings(c *gin.Context) {
 	})
 }
 
+// GetOpenAIImagesOAuthUnavailableCooldownSettings 获取 OAuth 图片工具不可用冷却配置
+// GET /api/v1/admin/settings/openai-images-oauth-unavailable-cooldown
+func (h *SettingHandler) GetOpenAIImagesOAuthUnavailableCooldownSettings(c *gin.Context) {
+	settings, err := h.settingService.GetOpenAIImagesOAuthUnavailableCooldownSettings(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, dto.OpenAIImagesOAuthUnavailableCooldownSettings{CooldownMinutes: settings.CooldownMinutes})
+}
+
+// UpdateOpenAIImagesOAuthUnavailableCooldownSettingsRequest 更新 OAuth 图片工具不可用冷却配置请求
+type UpdateOpenAIImagesOAuthUnavailableCooldownSettingsRequest struct {
+	CooldownMinutes int `json:"cooldown_minutes"`
+}
+
+// UpdateOpenAIImagesOAuthUnavailableCooldownSettings 更新 OAuth 图片工具不可用冷却配置
+// PUT /api/v1/admin/settings/openai-images-oauth-unavailable-cooldown
+func (h *SettingHandler) UpdateOpenAIImagesOAuthUnavailableCooldownSettings(c *gin.Context) {
+	var req UpdateOpenAIImagesOAuthUnavailableCooldownSettingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	settings := &service.OpenAIImagesOAuthUnavailableCooldownSettings{CooldownMinutes: req.CooldownMinutes}
+	if err := h.settingService.SetOpenAIImagesOAuthUnavailableCooldownSettings(c.Request.Context(), settings); err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	response.Success(c, dto.OpenAIImagesOAuthUnavailableCooldownSettings{CooldownMinutes: settings.CooldownMinutes})
+}
+
 func (h *SettingHandler) GetOAuth401CleanupSettings(c *gin.Context) {
 	settings, err := h.settingService.GetOAuth401CleanupSettings(c.Request.Context())
 	if err != nil {
