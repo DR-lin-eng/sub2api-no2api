@@ -143,7 +143,7 @@ func ProjectCodexModelsManifestForAccount(manifest *CodexModelsManifest, account
 		}
 	}
 	if manifest.apiKeyUpstream {
-		enriched, err = adjustAPIKeyCodexModelsManifest(enriched)
+		enriched, err = adjustAPIKeyCodexModelsManifest(enriched, shouldForwardOpenAIResponsesViaRawChatCompletions(account))
 		if err != nil {
 			return nil, err
 		}

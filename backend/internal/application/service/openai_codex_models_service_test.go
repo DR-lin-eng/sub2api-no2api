@@ -525,7 +525,7 @@ func TestAdjustAPIKeyCodexModelsManifest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := adjustAPIKeyCodexModelsManifest([]byte(tt.body))
+			got, err := adjustAPIKeyCodexModelsManifest([]byte(tt.body), false)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, string(got))
 		})
@@ -625,7 +625,7 @@ func TestConvertOpenAIModelListToCodexManifest(t *testing.T) {
 
 func TestAdjustAPIKeyCodexModelsManifestAdvertisesDeepseekVision(t *testing.T) {
 	body := []byte(`{"models":[{"slug":"deepseek-v4-flash-vision-exp"},{"slug":"deepseek-v4-flash"}]}`)
-	adjusted, err := adjustAPIKeyCodexModelsManifest(body)
+	adjusted, err := adjustAPIKeyCodexModelsManifest(body, false)
 	require.NoError(t, err)
 	require.JSONEq(t,
 		`{"models":[{"input_modalities":["text","image"],"slug":"deepseek-v4-flash-vision-exp"},{"slug":"deepseek-v4-flash"}]}`,
