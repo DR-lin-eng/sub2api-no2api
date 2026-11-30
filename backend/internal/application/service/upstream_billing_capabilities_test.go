@@ -4,8 +4,11 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
+	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -91,4 +94,32 @@ func TestOpenAIGroupForcedServiceTier(t *testing.T) {
 	sanitized := &Group{Platform: PlatformAnthropic, ForceOpenAIFast: true, FreeOpenAIFast: true}
 	sanitizeGroupOpenAIFast(sanitized)
 	require.False(t, sanitized.ForceOpenAIFast || sanitized.FreeOpenAIFast)
+}
+
+func TestIntervalPricingKeepsChannelTierMultipliers(t *testing.T) {
+	fast := 1.25
+	in := 1e-6
+	pricing := intervalToModelPricing(&PricingInterval{InputPrice: &in}, false, &ChannelModelPricing{FastMultiplier: &fast})
+	require.NotNil(t, pricing.FastMultiplierOverride)
+	require.Equal(t, fast, *pricing.FastMultiplierOverride)
+}
+
+func TestResponsesUsageKeepsCacheWriteTTLSplit(t *testing.T) {
+	var usage apicompat.ResponsesUsage
+	require.NoError(t, json.Unmarshal([]byte(`{"input_tokens":100,"output_tokens":1,"input_tokens_details":{"cache_write_tokens":40,"cache_write_tokens_details":{"ttl_30m_tokens":10,"ttl_12h_tokens":30}}}`), &usage))
+	got := copyOpenAIUsageFromResponsesUsage(&usage)
+	require.Equal(t, 40, got.CacheCreationInputTokens)
+	require.Equal(t, 10, got.CacheCreation30mInputTokens)
+	require.Equal(t, 30, got.CacheCreation12hInputTokens)
+
+	var bad apicompat.ResponsesUsage
+	require.NoError(t, json.Unmarshal([]byte(`{"input_tokens":100,"input_tokens_details":{"cache_write_tokens":40,"cache_write_tokens_details":{"ttl_30m_tokens":10,"ttl_12h_tokens":20}}}`), &bad))
+	require.Zero(t, bad.CacheCreation30mInputTokens)
+	require.Zero(t, bad.CacheCreation12hInputTokens)
+}
+
+func TestOpenAIUsagePricingAtContext(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	require.Equal(t, at, openAIUsagePricingAtFromContext(withOpenAIUsagePricingAt(context.Background(), at)))
+	require.True(t, openAIUsagePricingAtFromContext(context.Background()).IsZero())
 }
