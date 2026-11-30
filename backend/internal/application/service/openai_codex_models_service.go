@@ -580,7 +580,7 @@ func (s *OpenAIGatewayService) fetchCodexModelsManifestUpstream(ctx context.Cont
 	}
 	metadataBody := body
 	if request.useAPIKeyUpstream {
-		body, err = adjustAPIKeyCodexModelsManifest(body)
+		body, err = adjustAPIKeyCodexModelsManifest(body, shouldForwardOpenAIResponsesViaRawChatCompletions(request.account))
 		if err != nil {
 			return nil, &codexModelsManifestUpstreamError{
 				err: infraerrors.Newf(
@@ -619,8 +619,11 @@ var apiKeyCodexModelsWithoutResponsesLite = map[string]struct{}{
 // adjustAPIKeyCodexModelsManifest prevents Codex from selecting Responses
 // Lite for custom API key providers. Those clients do not install web.run in
 // Lite mode, so the affected model manifests must advertise the full Responses
-// path. Return the original body when no targeted true value is present.
-func adjustAPIKeyCodexModelsManifest(body []byte) ([]byte, error) {
+// path. When every request for the account goes through the Responses to Chat
+// Completions bridge, which emulates tool_search, models without an explicit
+// supports_search_tool field advertise it so Codex discovers MCP/App tools
+// lazily. Return the original body when nothing changes.
+func adjustAPIKeyCodexModelsManifest(body []byte, searchToolBridge bool) ([]byte, error) {
 	var envelope map[string]json.RawMessage
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("decode JSON object: %w", err)
@@ -657,6 +660,10 @@ func adjustAPIKeyCodexModelsManifest(body []byte) ([]byte, error) {
 		// fallbacks; an explicit upstream field, including an empty array, wins.
 		if _, exists := model["input_modalities"]; !exists && codexManifestKnownImageInputModel(slug) {
 			model["input_modalities"] = json.RawMessage(`["text","image"]`)
+			modelChanged = true
+		}
+		if _, exists := model["supports_search_tool"]; !exists && searchToolBridge {
+			model["supports_search_tool"] = json.RawMessage("true")
 			modelChanged = true
 		}
 		if _, exists := model["service_tiers"]; !exists && codexManifestKnownPriorityTierModel(slug) {

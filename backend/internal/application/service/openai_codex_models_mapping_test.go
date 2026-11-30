@@ -47,7 +47,7 @@ func TestCodexManifestIdentityMappingKeepsExactBytesAndETag(t *testing.T) {
 }
 
 func TestCodexManifestNullServiceTiersUsesEmptyArray(t *testing.T) {
-	out, err := adjustAPIKeyCodexModelsManifest([]byte(`{"models":[{"slug":"custom","service_tiers":null,"future":"kept"}]}`))
+	out, err := adjustAPIKeyCodexModelsManifest([]byte(`{"models":[{"slug":"custom","service_tiers":null,"future":"kept"}]}`), false)
 	require.NoError(t, err)
 	var envelope struct {
 		Models []map[string]json.RawMessage `json:"models"`
@@ -55,4 +55,33 @@ func TestCodexManifestNullServiceTiersUsesEmptyArray(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out, &envelope))
 	require.Equal(t, "[]", string(envelope.Models[0]["service_tiers"]))
 	require.Equal(t, `"kept"`, string(envelope.Models[0]["future"]))
+}
+
+func TestAdjustAPIKeyCodexManifestAdvertisesSearchToolOnlyForChatBridge(t *testing.T) {
+	body := []byte(`{"models":[{"slug":"explicit-off","supports_search_tool":false},{"slug":"explicit-on","supports_search_tool":true},{"slug":"generated"}]}`)
+	decode := func(raw []byte) []map[string]json.RawMessage {
+		var envelope struct {
+			Models []map[string]json.RawMessage `json:"models"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &envelope))
+		return envelope.Models
+	}
+
+	bridged, err := adjustAPIKeyCodexModelsManifest(body, true)
+	require.NoError(t, err)
+	models := decode(bridged)
+	require.Equal(t, "false", string(models[0]["supports_search_tool"]))
+	require.Equal(t, "true", string(models[1]["supports_search_tool"]))
+	require.Equal(t, "true", string(models[2]["supports_search_tool"]))
+
+	native, err := adjustAPIKeyCodexModelsManifest(body, false)
+	require.NoError(t, err)
+	_, generated := decode(native)[2]["supports_search_tool"]
+	require.False(t, generated)
+
+	chatBridge := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Extra: map[string]any{"openai_responses_supported": false}}
+	nativeResponses := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Extra: map[string]any{"openai_responses_supported": true}}
+	require.True(t, shouldForwardOpenAIResponsesViaRawChatCompletions(chatBridge))
+	require.False(t, shouldForwardOpenAIResponsesViaRawChatCompletions(nativeResponses))
+	require.False(t, shouldForwardOpenAIResponsesViaRawChatCompletions(&Account{Platform: PlatformOpenAI, Type: AccountTypeOAuth}))
 }
