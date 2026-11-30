@@ -933,6 +933,11 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				if wsResult.BillingModel == "" {
 					wsResult.BillingModel = billingModel
 				}
+				if wsResult.ImageCount > 0 {
+					wsResult.ImageSize = imageSizeTier
+					wsResult.ImageInputSize = imageInputSize
+					wsResult.BillingModel = imageBillingModel
+				}
 				return wsResult, wsErr
 			}
 			s.clearOpenAIWSFallbackCooling(account.ID)

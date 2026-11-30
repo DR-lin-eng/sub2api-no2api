@@ -106,6 +106,10 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithFingerprint(ctx context.C
 	outboundModel := OpenAIRequestBodyField(c, outboundBody, "model").String()
 	s.observeCodexEncryptedContentPayload(ctx, c, account, outboundModel, outboundBody, "http_request")
 
+	outboundBody, err := stripMappedGPT55LiteBody(account, outboundBody)
+	if err != nil {
+		return nil, err
+	}
 	req, err := newOpenAIHTTPUpstreamRequest(ctx, http.MethodPost, targetURL, account, outboundBody)
 	if err != nil {
 		return nil, err
@@ -242,9 +246,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithFingerprint(ctx context.C
 	applyOpenAICodexSemanticRequestHeaders(req.Header, c, account, outboundBody)
 	applyOpenAIWorkspaceRoutingHeader(req.Header, workspaceRouting)
 	normalizeOpenAICodexHTTPProtocolHeaders(req, c, account)
-	if err := applyMappedGPT55LiteCompatibility(req, account, outboundBody); err != nil {
-		return nil, err
-	}
+	stripMappedGPT55LiteHeader(req, account, outboundBody)
 	s.applyOpenAILocationHeader(req.Context(), req.Header, account)
 	req = req.WithContext(withOpenAIProofIdentity(req.Context(), newOpenAIProofIdentityFromHeaders(account, fingerprintIDs, req.Header)))
 
