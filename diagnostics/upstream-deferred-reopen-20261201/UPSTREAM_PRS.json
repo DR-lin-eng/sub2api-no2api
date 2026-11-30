@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 23,
+    "adapted-local-scope": 24,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -934,6 +934,45 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7478,
+      "merge_sha": "59a00631ed9b1067ef8899203be6212c75c28aed",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7478",
+      "diff_sha256": "6ff4b114c3af3def1d9fb0f335d9a4cced2fb983f417322999bda4613457a036",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_gateway_handler_test.go",
+        "backend/internal/service/billing_cache_service.go",
+        "backend/internal/service/billing_cache_service_simple_mode_test.go",
+        "backend/internal/service/gateway_simple_mode_record_usage_test.go",
+        "backend/internal/service/gateway_usage_billing.go",
+        "backend/internal/service/gateway_usage_billing_simple_mode_test.go",
+        "backend/internal/service/openai_gateway_usage.go",
+        "deploy/.env.example",
+        "deploy/config.example.yaml",
+        "deploy/docker-compose.dev.yml",
+        "deploy/docker-compose.local.yml",
+        "deploy/docker-compose.standalone.yml",
+        "deploy/docker-compose.yml"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/platform/config/config.go",
+        "backend/internal/application/service/billing_cache_service.go",
+        "backend/internal/application/service/gateway_usage_billing.go",
+        "backend/internal/application/service/openai_gateway_usage.go",
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go",
+        "deploy/config.example.yaml"
+      ],
+      "decision": "配置改为本地 simple_mode.key_rate_limit_enabled（环境变量名与上游相同 SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED，默认 false）。准入不采用上游每请求 DB 权威读（暂缓原因即 DB 压力），复用标准模式 checkAPIKeyRateLimits：Redis 快照 + 待结算增量 + mutation version，未命中才读库。结算经 applyUsageBilling 幂等命令只写 APIKeyRateLimitCost，不写余额/订阅/Key 总额/账号与平台配额；无统一结算仓库时返回错误而不走会扣余额的旧兜底；提交后按标准模式入队更新 Redis 窗口而非仅失效。WS 后续 turn 在开启时复查。图片按次定价、视频预扣和 Gemini compat 简易模式行为不变。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前计费/准入契约或验证结果改变时重新核对；不重复移植已完成子项。"
     }
   ]
 }
