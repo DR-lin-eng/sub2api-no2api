@@ -234,6 +234,17 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		).Warn("openai_usage.pricing_missing_record_zero_cost", zap.Error(err))
 		cost = &CostBreakdown{BillingMode: string(BillingModeToken)}
 	}
+	// Free Fast only changes the customer charge: TotalCost and service_tier
+	// keep the upstream tier for accounting, ActualCost uses the Standard tier.
+	if cost != nil && groupBillsOpenAIFastAtStandard(apiKey, billingAccount, serviceTier) {
+		standard, standardErr := s.calculateOpenAIRecordUsageCostWithResolution(
+			ctx, result, apiKey, billingModels, multiplier, imageMultiplier, videoMultiplier,
+			baseMultiplier, tokens, "", longContextBillingEnabled, modelLongContextExempt,
+		)
+		if standardErr == nil && standard.Cost != nil {
+			cost.ActualCost = standard.Cost.ActualCost
+		}
+	}
 
 	// Use the actual successful baseline candidate and its already-resolved
 	// pricing source. The first candidate can be unpriced while a later candidate

@@ -92,7 +92,11 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	if rejectSystemOneOnlyPlatform(c, apiKey, h.chatCompletionsErrorResponse) {
 		return
 	}
-	if cappedBody, changed := applyAnthropicCompatEffortPolicyForRequest(c, apiKey, body); changed {
+	if cappedBody, changed, policyErr := applyAnthropicCompatEffortPolicyForRequest(c, apiKey, body); policyErr != nil {
+		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+		h.chatCompletionsErrorResponse(c, http.StatusForbidden, "permission_error", policyErr.Error())
+		return
+	} else if changed {
 		body = cappedBody
 	}
 

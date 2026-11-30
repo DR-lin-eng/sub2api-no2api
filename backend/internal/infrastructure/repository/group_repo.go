@@ -110,6 +110,10 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 		SetRpmLimit(groupIn.RPMLimit).
 		SetMaxReasoningEffort(groupIn.MaxReasoningEffort).
 		SetReasoningEffortMappings(groupIn.ReasoningEffortMappings).
+		SetMaxReasoningEffortOverLimit(groupReasoningEffortOverLimitValue(groupIn.MaxReasoningEffortOverLimit)).
+		SetForceOpenaiFast(groupIn.ForceOpenAIFast).
+		SetForceOpenaiUltrafast(groupIn.ForceOpenAIUltrafast).
+		SetFreeOpenaiFast(groupIn.FreeOpenAIFast).
 		SetPeakRateEnabled(groupIn.PeakRateEnabled).
 		SetPeakStart(groupIn.PeakStart).
 		SetPeakEnd(groupIn.PeakEnd).
@@ -293,6 +297,10 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		SetRpmLimit(groupIn.RPMLimit).
 		SetMaxReasoningEffort(groupIn.MaxReasoningEffort).
 		SetReasoningEffortMappings(groupIn.ReasoningEffortMappings).
+		SetMaxReasoningEffortOverLimit(groupReasoningEffortOverLimitValue(groupIn.MaxReasoningEffortOverLimit)).
+		SetForceOpenaiFast(groupIn.ForceOpenAIFast).
+		SetForceOpenaiUltrafast(groupIn.ForceOpenAIUltrafast).
+		SetFreeOpenaiFast(groupIn.FreeOpenAIFast).
 		SetPeakRateEnabled(groupIn.PeakRateEnabled).
 		SetPeakStart(groupIn.PeakStart).
 		SetPeakEnd(groupIn.PeakEnd).
@@ -1128,4 +1136,11 @@ func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []servic
 		}
 	}
 	return nil
+}
+
+func groupReasoningEffortOverLimitValue(raw string) string {
+	if value := service.NormalizeMaxReasoningEffortOverLimit(raw); value != "" {
+		return value
+	}
+	return service.ReasoningEffortOverLimitDowngrade
 }
