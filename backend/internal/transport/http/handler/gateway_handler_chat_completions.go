@@ -121,8 +121,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 
 	// Claude Code only restriction: /v1/chat/completions is never a Claude Code
 	// endpoint. With a fallback group, account selection schedules it in the
-	// fallback group, so channel mapping and sticky bindings use that group too;
-	// without one it is rejected here.
+	// fallback group, so sticky bindings use that group too; channel mapping and
+	// billing stay on the API key group, as on /v1/messages. Without a fallback
+	// group it is rejected here.
 	routingGroupID := apiKey.GroupID
 	if apiKey.Group != nil && apiKey.Group.ClaudeCodeOnly {
 		if apiKey.Group.FallbackGroupID == nil {
@@ -134,7 +135,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	}
 
 	// 解析渠道级模型映射
-	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), routingGroupID, reqModel)
+	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
 
 	if geminiImageGenerationRejected(c, apiKey, nil, reqModel, channelMapping.MappedModel) {
 		h.chatCompletionsErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.ImageGenerationPermissionMessage())
