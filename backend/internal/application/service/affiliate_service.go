@@ -116,6 +116,7 @@ type AffiliateRepository interface {
 	ListAffiliateRebateRecords(ctx context.Context, filter AffiliateRecordFilter) ([]AffiliateRebateRecord, int64, error)
 	ListAffiliateTransferRecords(ctx context.Context, filter AffiliateRecordFilter) ([]AffiliateTransferRecord, int64, error)
 	GetAffiliateUserOverview(ctx context.Context, userID int64) (*AffiliateUserOverview, error)
+	GetAffiliateDashboard(ctx context.Context, req AffiliateDashboardRepoRequest) (*AffiliateDashboard, error)
 }
 
 // AffiliateAdminFilter 列表筛选条件

@@ -144,6 +144,10 @@ func (r *paymentFulfillmentAffiliateRepoStub) GetAffiliateUserOverview(context.C
 	panic("unexpected GetAffiliateUserOverview call")
 }
 
+func (r *paymentFulfillmentAffiliateRepoStub) GetAffiliateDashboard(context.Context, AffiliateDashboardRepoRequest) (*AffiliateDashboard, error) {
+	panic("unexpected GetAffiliateDashboard call")
+}
+
 type paymentFulfillmentSettingRepoStub struct {
 	values map[string]string
 }

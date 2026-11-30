@@ -189,7 +189,7 @@ describe("admin SettingsView core, features, performance, and payment controls",
     expect(payload).not.toHaveProperty("payment_visible_method_alipay_enabled");
     expect(payload).not.toHaveProperty("payment_visible_method_wxpay_enabled");
   });
-  it("submits the admin recharge affiliate rebate setting", async () => {
+  it("submits affiliate_enabled toggle without overwriting affiliate rebate policy fields", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
       affiliate_enabled: true,
@@ -203,11 +203,17 @@ describe("admin SettingsView core, features, performance, and payment controls",
     await flushPromises();
 
     expect(updateSettings).toHaveBeenCalledTimes(1);
-    expect(updateSettings).toHaveBeenCalledWith(
+    const payload = updateSettings.mock.calls[0]?.[0];
+    expect(payload).toEqual(
       expect.objectContaining({
-        affiliate_admin_recharge_enabled: true,
+        affiliate_enabled: true,
       }),
     );
+    expect(payload).not.toHaveProperty("affiliate_admin_recharge_enabled");
+    expect(payload).not.toHaveProperty("affiliate_rebate_rate");
+    expect(payload).not.toHaveProperty("affiliate_rebate_freeze_hours");
+    expect(payload).not.toHaveProperty("affiliate_rebate_duration_days");
+    expect(payload).not.toHaveProperty("affiliate_rebate_per_invitee_cap");
   });
   it("updates provider enablement immediately and reloads providers", async () => {
     const provider = {

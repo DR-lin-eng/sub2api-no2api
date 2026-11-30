@@ -181,6 +181,7 @@ export default {
         affiliate: {
           title: 'Affiliate (Invite Rebate)',
           description: 'Existing users invite new ones; the inviter earns a percentage rebate on the invitee’s recharges. Disabled by default.',
+          configureLink: 'Configure rebate rules & custom users in Users & Commerce > Affiliate Rebates > Rebate Settings',
           enabled: 'Enable Affiliate',
           enabledHint: 'When off, the affiliate menu is hidden, the aff parameter is ignored at signup, and new recharges generate no rebate. Existing rebate balances can still be transferred.',
           adminRechargeRebate: 'Rebate Admin Deposits',

@@ -21,7 +21,6 @@ import { prepareSettingsSave } from "./settingsSavePreparation";
 import { applySettingsSaveResponse } from "./settingsSaveResponse";
 import { showSettingsSaveValidationError } from "./settingsValidationToast";
 import { useSettingsAdminApiKeys } from "./useSettingsAdminApiKeys";
-import { useSettingsAffiliate } from "./useSettingsAffiliate";
 import { useSettingsClaudePromptBlocks } from "./useSettingsClaudePromptBlocks";
 import { useSettingsGatewayPolicies } from "./useSettingsGatewayPolicies";
 import { useSettingsIdentityAccess } from "./useSettingsIdentityAccess";
@@ -85,9 +84,6 @@ export function useSettingsPage() {
   const gatewayPolicies = useSettingsGatewayPolicies();
   const webSearch = useSettingsWebSearch();
   const paymentProviders = useSettingsPaymentProviders(form, saveSettings);
-  const affiliate = useSettingsAffiliate(form, {
-    shouldLoad: () => tabsNav.mountedTabs.has("features"),
-  });
 
   ensureTabDataLoaded = (tab: SettingsTab): void => {
     if (loadedTabData.has(tab)) return;
@@ -96,9 +92,6 @@ export function useSettingsPage() {
     switch (tab) {
       case "users":
         void registrationDefaults.loadSubscriptionGroups();
-        break;
-      case "features":
-        affiliate.ensureAffiliateUsersLoaded();
         break;
       case "security":
         tabsNav.panelRateLimitSettingsMounted.value = true;
@@ -307,7 +300,6 @@ export function useSettingsPage() {
     ...gatewayPolicies,
     ...webSearch,
     ...paymentProviders,
-    ...affiliate,
     form,
     isZhLocale,
     loadErrorMessage,
