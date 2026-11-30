@@ -14,7 +14,7 @@
   }
  ],
  "counts": {
-  "adapted-local-scope": 12,
+  "adapted-local-scope": 14,
   "not-applicable-current-scope": 5,
   "retain-local-contract": 1,
   "reuse-current-owner": 12
@@ -654,6 +654,45 @@
     "backend/internal/application/service/gateway_service.go"
    ],
    "decision": "GetAvailableModels 已将未开启模型过滤的 OpenAI 透传账号视为未映射账号并补充 DefaultModelIDs，supplementUnmappedOpenAIModels 覆盖其余情况；无需移植。",
+   "diff_review_closed": true,
+   "capability_complete": true,
+   "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+  },
+  {
+   "pr": 7615,
+   "merge_sha": "ff6b85e30b4add5bfda9af98c127d0a336b45012",
+   "url": "https://github.com/Wei-Shaw/sub2api/pull/7615",
+   "diff_sha256": "71ec67e4331ddc6a39e8054f293fd2f6629287f39c1fa3fa7525a3e46eec5bc8",
+   "files": [
+    "backend/internal/service/openai_ws_forwarder_ingress.go",
+    "backend/internal/service/openai_ws_forwarder_ingress_test.go",
+    "backend/internal/service/openai_ws_forwarder_payload.go"
+   ],
+   "status": "adapted-local-scope",
+   "current_owners": [
+    "backend/internal/application/service/openai_ws_forwarder_ingress.go",
+    "backend/internal/application/service/openai_ws_forwarder_payload.go"
+   ],
+   "decision": "WS ingress 记录上一轮 Codex window_id（client_metadata.x-codex-window-id，回退 x-codex-turn-metadata.window_id）；窗口变化时删除 previous_response_id 并清空推断锚点。window_id 在指纹/清洗改写 client_metadata 之前从原始客户端负载读取，复用本地 dropPreviousResponseIDFromRawPayload。",
+   "diff_review_closed": true,
+   "capability_complete": true,
+   "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+  },
+  {
+   "pr": 7643,
+   "merge_sha": "883a53fea0aeb26b1268f582e2676ed2fb21d5c2",
+   "url": "https://github.com/Wei-Shaw/sub2api/pull/7643",
+   "diff_sha256": "7edfc70ba8e168da9633b69062141d95ef8cb0dbe7614b9c21359e3defc8fe20",
+   "files": [
+    "backend/internal/service/antigravity_gateway_compat_stream.go",
+    "backend/internal/service/antigravity_gateway_compat_test.go"
+   ],
+   "status": "adapted-local-scope",
+   "current_owners": [
+    "backend/internal/application/service/antigravity_gateway_compat_stream.go",
+    "backend/internal/application/service/antigravity_gateway_compat_stream_session.go"
+   ],
+   "decision": "Antigravity Chat Completions/Responses 兼容流首个内容前每 15 秒发送 `: ping`，最多等待 2 分钟；发送过 ping 后空流、读错误、超时与超限返回单个 SSE 错误帧，未发送前保持原换号语义。受 gateway.stream_keepalive_interval 总开关控制（0 关闭），不新增配置。",
    "diff_review_closed": true,
    "capability_complete": true,
    "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
