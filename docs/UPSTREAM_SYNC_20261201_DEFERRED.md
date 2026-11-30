@@ -37,3 +37,27 @@
 ## 验证
 
 Docker `golang:1.26.11-alpine` 运行 `go test -tags=unit` 覆盖 `application/service`、`transport/http/handler`、`infrastructure/repository`、`platform/config`。Docker `node:22-alpine` 和 pnpm 11.17.0 运行前端 `typecheck` 与 keys/layout 相关 `vitest`。
+
+## A2 追加（14 项）
+
+| 上游 PR | 能力 | 当前 owner | 状态 |
+| --- | --- | --- | --- |
+| #7303 | 上游 body 关闭先取消本次尝试再关闭，早关不污染复用连接 | `infrastructure/repository/http_upstream.go` | 已实现 |
+| #7811 | Codex manifest 显式 `service_tiers: null` 改为 `[]` | `openai_codex_models_service.go` | 复用当前实现 |
+| #8287 | `gateway.max_same_account_retries_gemini` 可配置 | `config_gateway_types.go`、`gemini_messages_compat_service.go` | 复用当前实现 |
+| #8352 | 最后管理员降级、禁用、删除返回 400 | `admin_user.go` | 复用当前实现 |
+| #8373 | 模型清单刷新在 singleflight 内复查缓存 | `openai_codex_models_service.go` | 复用当前实现 |
+| #8390 | 渠道保存保留 web search 平台维度 | `channel_service.go` | 复用当前实现 |
+| #8837 | 调度元数据保留 `openai_capabilities` | `scheduler_cache.go` | 复用当前实现 |
+| #8962 | Grok 媒体编辑多源图与校验错误 | `grok_media_request_adapter.go` | 复用当前实现 |
+| #8736 | 账号模型白名单通配符 | `account.go`、`ModelWhitelistSelector.vue` | 保留本地 `*` 前缀匹配，不采用上游拒绝通配符 |
+| #8596、#8598 | 仅上游测试改动 | - | 不适用 |
+| #8610 | 请求体内存预算 1 GiB 限制 | - | 不适用：本项目无该运行面 |
+| #8790 | 其他平台的渠道 web search 开关 | `channelProviders.ts` | 不适用：渠道开关只覆盖 anthropic/openai |
+| #7473 | 跨平台分组 Codex catalog | `openai_codex_models_service.go` | 不适用：manifest 按选中账号代理 |
+
+#6254（可配置图片冷却）、#6590（catalog 搜索能力）、#9085（OpenCode UA，需与现有 OpenCode owner 对齐）转入 B 批。
+
+#7303 每次 `Read` 增加一次无竞争互斥锁，用于保证 `Close` 不与阻塞读并发关闭底层连接；调用方 context 不被取消，计费分离 context 与重试不受影响。完整读完的响应仍复用 keep-alive 连接，HTTP/2 单流关闭不影响同连接其他流。
+
+A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错误也带 code；图片等待队列已满返回 `gateway_queue_full`，等待超时返回 `gateway_concurrency_limit`；Compose 传入 `SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS`（默认 `true`）。
