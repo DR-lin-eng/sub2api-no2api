@@ -144,6 +144,40 @@ type ModelPricing struct {
 	ImageOutputPriceExplicit           bool     // 是否由渠道定价显式设定（为 true 时即使 == 0 也不回退）
 	ApplyServiceTierMultiplier         bool     // 渠道定价为 Standard 价，在最终成本上应用 priority/flex 倍率
 	UltrafastCostMultiplier            float64  // 仅有官方 Ultrafast 价卡的模型使用；基于 Standard 价格
+	FastMultiplierOverride             *float64 // 渠道显式 Fast(priority) 倍率；nil 时沿用默认倍率
+	FlexMultiplierOverride             *float64 // 渠道显式 Flex 倍率；nil 时沿用默认倍率
+	UltrafastMultiplierOverride        *float64 // 渠道显式 Ultrafast 倍率；nil 时沿用模型默认倍率
+}
+
+// channelServiceTierMultiplierOverride returns the channel-configured tier
+// multiplier for serviceTier, if any. Channel prices are Standard prices, so the
+// override replaces the default tier multiplier on the final cost.
+func channelServiceTierMultiplierOverride(serviceTier string, pricing *ModelPricing) (float64, bool) {
+	if pricing == nil {
+		return 0, false
+	}
+	var override *float64
+	switch normalizeBillingServiceTier(serviceTier) {
+	case "priority":
+		override = pricing.FastMultiplierOverride
+	case "flex":
+		override = pricing.FlexMultiplierOverride
+	case "ultrafast":
+		override = pricing.UltrafastMultiplierOverride
+	}
+	if override == nil || *override <= 0 {
+		return 0, false
+	}
+	return *override, true
+}
+
+func applyChannelServiceTierMultipliers(pricing *ModelPricing, fast, flex, ultrafast *float64) {
+	if pricing == nil {
+		return
+	}
+	pricing.FastMultiplierOverride = fast
+	pricing.FlexMultiplierOverride = flex
+	pricing.UltrafastMultiplierOverride = ultrafast
 }
 
 const (
@@ -1299,6 +1333,7 @@ func (s *BillingService) GetModelPricingWithChannel(model string, channelPricing
 		pricing.CacheCreation1hPrice = *channelPricing.CacheWritePrice
 	}
 	applyChannelCacheWriteTTLPrices(pricing, channelPricing.CacheWritePrice, channelPricing.CacheWrite1hPrice, channelPricing.CacheWrite12hPrice)
+	applyChannelServiceTierMultipliers(pricing, channelPricing.FastMultiplier, channelPricing.FlexMultiplier, channelPricing.UltrafastMultiplier)
 	if channelPricing.CacheReadPrice != nil {
 		pricing.CacheReadPricePerToken = *channelPricing.CacheReadPrice
 		pricing.ImageCacheReadPricePerToken = *channelPricing.CacheReadPrice
@@ -1471,6 +1506,14 @@ func (s *BillingService) computeTokenBreakdown(
 	}
 	if normalizeBillingServiceTier(serviceTier) == "ultrafast" && pricing.UltrafastCostMultiplier > 0 {
 		tierMultiplier = pricing.UltrafastCostMultiplier
+	}
+	if override, ok := channelServiceTierMultiplierOverride(serviceTier, pricing); ok {
+		// Overrides are relative to Standard: drop any priority price card already selected.
+		inputPrice = pricing.InputPricePerToken
+		outputPrice = pricing.OutputPricePerToken
+		cacheReadPrice = pricing.CacheReadPricePerToken
+		cacheCreationPrice = pricing.CacheCreationPricePerToken
+		tierMultiplier = override
 	}
 
 	longContextPricingEligible := applyLongCtx && s.shouldApplySessionLongContextPricing(tokens, pricing)
