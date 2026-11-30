@@ -127,17 +127,17 @@
               <input :value="entry.cache_write_12h_price" @input="emitField('cache_write_12h_price', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.cacheWrite12hPricePlaceholder')" data-testid="pricing-cache_write_12h_price" />
             </div>
-            <div>
+            <div v-if="props.enableTierMultipliers">
               <label class="text-xs text-gray-400">{{ t('admin.channels.form.fastMultiplier') }}</label>
               <input :value="entry.fast_multiplier" @input="emitField('fast_multiplier', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-fast_multiplier" />
             </div>
-            <div>
+            <div v-if="props.enableTierMultipliers">
               <label class="text-xs text-gray-400">{{ t('admin.channels.form.flexMultiplier') }}</label>
               <input :value="entry.flex_multiplier" @input="emitField('flex_multiplier', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-flex_multiplier" />
             </div>
-            <div>
+            <div v-if="props.enableTierMultipliers">
               <label class="text-xs text-gray-400">{{ t('admin.channels.form.ultrafastMultiplier') }}</label>
               <input :value="entry.ultrafast_multiplier" @input="emitField('ultrafast_multiplier', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-ultrafast_multiplier" />
@@ -285,7 +285,8 @@ const props = withDefaults(defineProps<{
   entry: PricingFormEntry
   platform?: string
   enableTimePricing?: boolean
-}>(), { enableTimePricing: false })
+  enableTierMultipliers?: boolean
+}>(), { enableTimePricing: false, enableTierMultipliers: true })
 
 const emit = defineEmits<{
   update: [entry: PricingFormEntry]
