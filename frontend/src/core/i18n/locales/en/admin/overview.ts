@@ -70,6 +70,7 @@ export default {
       noGroup: 'No Group',
       requests: 'Requests',
       tokens: 'Tokens',
+      actualSpending: 'Actual Cost',
       cache: 'Cache',
       actual: 'Actual',
       standard: 'Standard',

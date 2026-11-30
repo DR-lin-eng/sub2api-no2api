@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 20,
+    "adapted-local-scope": 21,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -833,6 +833,42 @@
         "backend/internal/application/service/group_model_allowlist.go"
       ],
       "decision": "分组模型白名单 `*` 可出现在任意位置（锚定、大小写不敏感）。热路径改为 allowlistGlobMatch 原地扫描，不 Split、不编译正则，零额外分配；仅含末尾 * 的存量条目语义不变。listing 只在来源为纯前缀通配且条目固定前缀落在其内时输出条目本身，其他无限交集不列出。本地分组模型列表 UI 只勾选已有模型、没有自定义或通配输入，上游前端部分不适用；通配条目可经管理 API 写入。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7646,
+      "merge_sha": "b35a611538ad713d1e39ce4e9dd3242a36f3cb15",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7646",
+      "diff_sha256": "4d92c671ea71d46b331ebc426e4f171f416990c92c345d1eef7d4a7763324db8",
+      "files": [
+        "backend/internal/handler/admin/dashboard_handler.go",
+        "backend/internal/handler/admin/dashboard_handler_cache_test.go",
+        "backend/internal/handler/admin/dashboard_query_cache.go",
+        "backend/internal/handler/admin/dashboard_snapshot_v2_handler.go",
+        "backend/internal/repository/usage_log_repo_integration_test.go",
+        "backend/internal/repository/usage_log_repo_trend.go",
+        "backend/internal/server/api_contract_test.go",
+        "backend/internal/service/account_usage_service.go",
+        "backend/internal/service/account_usage_service_batch_test.go",
+        "backend/internal/service/dashboard_service.go",
+        "frontend/src/api/admin/dashboard.ts",
+        "frontend/src/i18n/locales/en/admin/overview.ts",
+        "frontend/src/i18n/locales/zh/admin/overview.ts",
+        "frontend/src/views/admin/DashboardView.vue",
+        "frontend/src/views/admin/__tests__/DashboardView.spec.ts"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/infrastructure/repository/usage_log_repo_trend.go",
+        "backend/internal/application/service/dashboard_snapshot.go",
+        "backend/internal/application/service/dashboard_service.go",
+        "backend/internal/transport/http/handler/admin/dashboard_snapshot_v2_handler.go",
+        "backend/internal/transport/http/handler/admin/dashboard_query_cache.go",
+        "frontend/src/features/admin-dashboard/presentation/pages/DashboardPage.vue"
+      ],
+      "decision": "管理端用户使用趋势可在 Token 与实际消费间切换，Top 用户按所选指标排序。本地沿用 snapshot-v2 单次扫描的 user insights SQL，只把固定列名 tokens/actual_cost 作为排序列，不新增查询或扫描；snapshot-v2 新增 users_trend_metric，/users-trend 新增 metric，未知值回落 tokens。缓存键只在非默认指标时追加字段，存量 tokens 缓存键与响应 JSON 不变。消费排行仍按 actual_cost，不受切换影响；UsageLogRepository 接口不变，按指标查询通过可选接口接入。",
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"

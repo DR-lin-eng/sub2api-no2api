@@ -34,6 +34,7 @@ type DashboardSnapshotQuery struct {
 	IncludeUsersTrend bool
 	IncludeRanking    bool
 	UsersTrendLimit   int
+	UsersTrendMetric  string
 	RankingLimit      int
 }
 
@@ -46,19 +47,19 @@ type DashboardSnapshotResult struct {
 }
 
 type dashboardUserInsightsRepository interface {
-	GetDashboardUserInsights(context.Context, time.Time, time.Time, string, int, int) (*usagestats.DashboardUserInsights, error)
+	GetDashboardUserInsights(context.Context, time.Time, time.Time, string, int, int, string) (*usagestats.DashboardUserInsights, error)
 }
 
-func (s *DashboardService) GetDashboardUserInsights(ctx context.Context, startTime, endTime time.Time, granularity string, trendLimit, rankingLimit int) (*usagestats.DashboardUserInsights, error) {
+func (s *DashboardService) GetDashboardUserInsights(ctx context.Context, startTime, endTime time.Time, granularity string, trendLimit, rankingLimit int, trendMetric string) (*usagestats.DashboardUserInsights, error) {
 	if repo, ok := s.usageRepo.(dashboardUserInsightsRepository); ok {
-		insights, err := repo.GetDashboardUserInsights(ctx, startTime, endTime, granularity, trendLimit, rankingLimit)
+		insights, err := repo.GetDashboardUserInsights(ctx, startTime, endTime, granularity, trendLimit, rankingLimit, trendMetric)
 		if err != nil {
 			return nil, fmt.Errorf("get dashboard user insights: %w", err)
 		}
 		return insights, nil
 	}
 
-	trend, err := s.GetUserUsageTrend(ctx, startTime, endTime, granularity, trendLimit)
+	trend, err := s.GetUserUsageTrend(ctx, startTime, endTime, granularity, trendLimit, trendMetric)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +130,7 @@ func (s *DashboardService) GetDashboardSnapshot(ctx context.Context, query Dashb
 	}
 	if query.IncludeUsersTrend || query.IncludeRanking {
 		g.Go(func() error {
-			insights, err := s.GetDashboardUserInsights(queryCtx, query.StartTime, query.EndTime, query.Granularity, query.UsersTrendLimit, query.RankingLimit)
+			insights, err := s.GetDashboardUserInsights(queryCtx, query.StartTime, query.EndTime, query.Granularity, query.UsersTrendLimit, query.RankingLimit, query.UsersTrendMetric)
 			if err != nil {
 				return err
 			}
