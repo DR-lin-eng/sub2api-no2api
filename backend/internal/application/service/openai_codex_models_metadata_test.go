@@ -70,7 +70,7 @@ func BenchmarkCodexCatalogProjection(b *testing.B) {
 func TestCodexCachedAdjustmentsDoNotOverrideStoredExplicitCapabilities(t *testing.T) {
 	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Extra: map[string]any{modelcatalog.ExtraKey: catalogMetadataFixture(t, 600000)}}
 	raw := []byte(`{"models":[{"slug":"gpt-6.1-sol"}]}`)
-	adjusted, err := adjustAPIKeyCodexModelsManifest(raw, false)
+	adjusted, err := adjustAPIKeyCodexModelsManifest(raw, nil)
 	require.NoError(t, err)
 	manifest := &CodexModelsManifest{Body: adjusted, rawBody: raw, apiKeyUpstream: true}
 	projected, err := ProjectCodexModelsManifestForAccount(manifest, account, &Group{}, "")
