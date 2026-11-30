@@ -494,6 +494,10 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		c.Request = c.Request.WithContext(h.gatewayService.WithImageScheduling(c.Request.Context(), modelName))
 		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, sessionKey, modelName, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
 		if err != nil {
+			if failoverClientGone(c) {
+				reqLog.Info("gemini.account_select_aborted_client_disconnected", zap.Error(err))
+				return
+			}
 			if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
 				googleError(c, http.StatusServiceUnavailable, "Service temporarily unavailable, please retry later")
 				return
@@ -614,7 +618,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				)
 				if err != nil {
 					reqLog.Warn("gemini.account_slot_acquire_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-					googleError(c, http.StatusTooManyRequests, err.Error())
+					googleConcurrencyError(c, err, "account")
 					return
 				}
 				if accountWaitCounted {
@@ -701,7 +705,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 					return
 				}
 			}
-			// ForwardNative already wrote the response
+			// ForwardNative already wrote the response unless the client disconnected.
+			failoverClientGone(c)
 			reqLog.Error("gemini.forward_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 			return
 		}
@@ -852,6 +857,13 @@ func mapGeminiUpstreamError(statusCode int) (int, string) {
 type pathParseError struct{ msg string }
 
 func (e *pathParseError) Error() string { return e.msg }
+
+// googleConcurrencyError renders a slot acquisition failure in Google error
+// format using the shared concurrency mapping (client disconnect -> 499).
+func googleConcurrencyError(c *gin.Context, err error, slotType string) {
+	status, _, message := concurrencyErrorResponse(err, slotType)
+	googleError(c, status, message)
+}
 
 func googleError(c *gin.Context, status int, message string) {
 	markOpsLocalBusinessLimited429(c, status)

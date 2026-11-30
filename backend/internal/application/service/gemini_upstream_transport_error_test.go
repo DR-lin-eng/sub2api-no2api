@@ -100,8 +100,10 @@ func TestGeminiForwardNativePersistentTransportErrorUnschedulesAccount(t *testin
 func TestGeminiForwardNativeClientCanceledReturnsOriginalError(t *testing.T) {
 	svc, httpStub, repo := newGeminiTransportErrorService(context.Canceled)
 	c, _ := newGeminiNativeTestContext(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
 
-	_, err := svc.ForwardNative(context.Background(), c, geminiTransportTestAccount(),
+	_, err := svc.ForwardNative(ctx, c, geminiTransportTestAccount(),
 		"gemini-2.5-flash", "generateContent", false, []byte(geminiTransportTestNativeBody))
 
 	require.ErrorIs(t, err, context.Canceled)
