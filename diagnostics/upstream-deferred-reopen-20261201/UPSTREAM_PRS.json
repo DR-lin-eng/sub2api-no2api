@@ -14,10 +14,10 @@
   }
  ],
  "counts": {
-  "adapted-local-scope": 10,
+  "adapted-local-scope": 12,
   "not-applicable-current-scope": 5,
   "retain-local-contract": 1,
-  "reuse-current-owner": 11
+  "reuse-current-owner": 12
  },
  "entries": [
   {
@@ -587,6 +587,73 @@
     "backend/internal/application/service/grok_media_request_adapter.go"
    ],
    "decision": "本项目 Grok 媒体编辑不设置 3 张源图上限，无上游 #8957 的拒绝回归；校验错误由现有 Grok 媒体错误 owner 映射。",
+   "diff_review_closed": true,
+   "capability_complete": true,
+   "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+  },
+  {
+   "pr": 7380,
+   "merge_sha": "1f955af353f0e0a3f6137aa26090e85aee1109cc",
+   "url": "https://github.com/Wei-Shaw/sub2api/pull/7380",
+   "diff_sha256": "517765521433163d479be5fdc34b3ee7a2d601815d29b5a99ae26865b6b33ab7",
+   "files": [
+    "backend/internal/service/anthropic_chat_stream_usage_test.go",
+    "backend/internal/service/gateway_forward_as_chat_completions.go",
+    "backend/internal/service/gateway_forward_as_chat_completions_test.go",
+    "backend/internal/service/gateway_forward_as_responses.go",
+    "backend/internal/service/gateway_forward_as_responses_test.go",
+    "backend/internal/service/openai_gateway_anthropic_native_pump_test.go",
+    "backend/internal/service/openai_gateway_chat_completions_anthropic_native.go",
+    "backend/internal/service/openai_gateway_cn_fixes_test.go",
+    "backend/internal/service/openai_gateway_responses_anthropic_native.go"
+   ],
+   "status": "adapted-local-scope",
+   "current_owners": [
+    "backend/internal/application/service/gateway_forward_as_chat_completions.go",
+    "backend/internal/application/service/openai_gateway_chat_completions_anthropic_native.go"
+   ],
+   "decision": "Anthropic 用量归一化与 Responses/Chat 状态同步本地已有；补齐上游 anthropicChatStreamHasUsage：上游真实给出 usage（含显式 0）时无论 stream_options 都转发用量块。保留本地契约：客户端显式 include_usage=true 而上游缺失 usage 时仍返回用量块，不照搬上游去掉该块的行为。",
+   "diff_review_closed": true,
+   "capability_complete": true,
+   "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+  },
+  {
+   "pr": 7427,
+   "merge_sha": "b0e32fe5be4017e21a89f383fa5952444bca9d15",
+   "url": "https://github.com/Wei-Shaw/sub2api/pull/7427",
+   "diff_sha256": "81b02ea410a6d83626325193249cfafc5526fd323dcf49fde091afee93a613ec",
+   "files": [
+    "backend/internal/service/gateway_service.go",
+    "backend/internal/service/openai_account_scheduler.go",
+    "backend/internal/service/openai_gateway_scheduling.go",
+    "backend/internal/service/openai_legacy_scheduler_decision_test.go"
+   ],
+   "status": "adapted-local-scope",
+   "current_owners": [
+    "backend/internal/application/service/openai_account_scheduler.go",
+    "backend/internal/application/service/openai_gateway_scheduling.go"
+   ],
+   "decision": "非高级调度路径按 previous_response_id 命中持有账号，复用高级调度器请求兼容校验（隐私、运行期封禁、代理隔离、模型/渠道、能力、图片尺寸、利润门）与传输校验，失败释放槽位回落负载均衡；决策回填选中账号与 session_hash 粘性层。未照搬上游每次分配 runtime stats，检查器仅持有 service 引用。",
+   "diff_review_closed": true,
+   "capability_complete": true,
+   "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+  },
+  {
+   "pr": 7526,
+   "merge_sha": "b3c7038cf418f374b207d22f8ac399ba508441e7",
+   "url": "https://github.com/Wei-Shaw/sub2api/pull/7526",
+   "diff_sha256": "abcb39b7011558edccc0749496a6169e9f3e14367e6800e13866b584c6148ed0",
+   "files": [
+    "backend/internal/handler/gateway_models_test.go",
+    "backend/internal/service/gateway_hotpath_optimization_test.go",
+    "backend/internal/service/gateway_service.go",
+    "backend/internal/service/group_model_allowlist.go"
+   ],
+   "status": "reuse-current-owner",
+   "current_owners": [
+    "backend/internal/application/service/gateway_service.go"
+   ],
+   "decision": "GetAvailableModels 已将未开启模型过滤的 OpenAI 透传账号视为未映射账号并补充 DefaultModelIDs，supplementUnmappedOpenAIModels 覆盖其余情况；无需移植。",
    "diff_review_closed": true,
    "capability_complete": true,
    "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
