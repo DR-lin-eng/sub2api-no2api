@@ -35,3 +35,25 @@ func TestOpenAIImagesBalanceExhaustionPreservesMachineReadableCause(t *testing.T
 		}
 	}
 }
+
+func TestOpenAIImagesBalanceExhaustionHonorsPassthroughRule(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
+
+	rule := newBodyLimitPassthroughRule(http.StatusServiceUnavailable, "Image service temporarily unavailable")
+	rule.ErrorCodes = []int{http.StatusForbidden}
+	h := newBodyLimitPassthroughHandler(t, rule)
+
+	h.handleFailoverExhausted(c, &service.UpstreamFailoverError{
+		StatusCode:       http.StatusForbidden,
+		ResponseBody:     []byte(`{"error":{"code":"insufficient_balance","message":"balance"}}`),
+		Reason:           service.OpenAIImagesInsufficientBalanceReason,
+		ClientStatusCode: http.StatusPaymentRequired,
+		ClientMessage:    service.OpenAIImagesInsufficientBalanceMessage,
+	}, false)
+
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	require.Contains(t, rec.Body.String(), "Image service temporarily unavailable")
+}
