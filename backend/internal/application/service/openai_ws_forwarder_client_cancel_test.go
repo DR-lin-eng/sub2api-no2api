@@ -235,3 +235,103 @@ func (c *openAIWSCancelSafeConn) ReadMessage(ctx context.Context) ([]byte, error
 	}
 	return event, nil
 }
+
+func newOpenAIWSClientCancelTestService(conn openAIWSClientConn) *OpenAIGatewayService {
+	cfg := &config.Config{}
+	cfg.Security.URLAllowlist.Enabled = false
+	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
+	cfg.Gateway.OpenAIWS.Enabled = true
+	cfg.Gateway.OpenAIWS.APIKeyEnabled = true
+	cfg.Gateway.OpenAIWS.ResponsesWebsocketsV2 = true
+	cfg.Gateway.OpenAIWS.MaxConnsPerAccount = 1
+	cfg.Gateway.OpenAIWS.MaxIdlePerAccount = 1
+	cfg.Gateway.OpenAIWS.QueueLimitPerConn = 8
+	cfg.Gateway.OpenAIWS.DialTimeoutSeconds = 3
+	cfg.Gateway.OpenAIWS.ReadTimeoutSeconds = 5
+	cfg.Gateway.OpenAIWS.WriteTimeoutSeconds = 3
+	pool := newOpenAIWSConnPool(cfg)
+	pool.setClientDialerForTest(&openAIWSClientConnCancelDialer{conn: conn})
+	return &OpenAIGatewayService{
+		cfg:              cfg,
+		httpUpstream:     &httpUpstreamRecorder{},
+		cache:            &stubGatewayCache{},
+		openaiWSResolver: NewOpenAIWSProtocolResolver(cfg),
+		toolCorrector:    NewCodexToolCorrector(),
+		openaiWSPool:     pool,
+	}
+}
+
+func newOpenAIWSClientCancelTestAccount(id int64) *Account {
+	return &Account{
+		ID: id, Name: "openai-ws-client-cancel", Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
+		Status: StatusActive, Schedulable: true, Concurrency: 1,
+		Credentials: map[string]any{"api_key": "sk-test"},
+		Extra:       map[string]any{"responses_websockets_v2_enabled": true},
+	}
+}
+
+// A client that leaves while an upstream read is in flight must not abort the
+// pooled socket: the terminal usage still has to be drained.
+func TestForwardOpenAIWSV2_ClientCancellationDuringInFlightReadDrainsUsage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil).WithContext(ctx)
+
+	conn := &openAIWSCancelSafeConn{openAIWSCaptureConn: &openAIWSCaptureConn{
+		events: [][]byte{
+			[]byte(`{"type":"response.created","response":{"id":"resp_cancel_3","model":"gpt-5.5"}}`),
+			[]byte(`{"type":"response.output_text.delta","delta":"partial"}`),
+			[]byte(`{"type":"response.completed","response":{"id":"resp_cancel_3","model":"gpt-5.5","usage":{"input_tokens":3,"output_tokens":5}}}`),
+		},
+		readDelays: []time.Duration{0, 0, 150 * time.Millisecond},
+	}}
+	svc := newOpenAIWSClientCancelTestService(conn)
+	timer := time.AfterFunc(30*time.Millisecond, cancel)
+	defer timer.Stop()
+
+	result, err := svc.Forward(ctx, c, newOpenAIWSClientCancelTestAccount(9103), []byte(`{"model":"gpt-5.5","stream":true,"input":[{"type":"input_text","text":"hello"}]}`))
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.True(t, result.ClientDisconnect)
+	require.Equal(t, 3, result.Usage.InputTokens)
+	require.Equal(t, 5, result.Usage.OutputTokens)
+}
+
+// After a pre-output disconnect a generic response.failed is settled with its
+// usage instead of failing over for a client that is gone.
+func TestForwardOpenAIWSV2_ClientCancellationSettlesDrainedFailedEvent(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil).WithContext(ctx)
+
+	failed := []byte(`{"type":"response.failed","response":{"id":"resp_cancel_4","model":"gpt-5.5","status":"failed","error":{"type":"server_error","message":"` +
+		openAIGenericUpstreamFailureMessage + `"},"usage":{"input_tokens":7,"output_tokens":2}}}`)
+	conn := &openAIWSCancelSafeConn{openAIWSCaptureConn: &openAIWSCaptureConn{
+		events: [][]byte{
+			[]byte(`{"type":"response.created","response":{"id":"resp_cancel_4","model":"gpt-5.5"}}`),
+			failed,
+		},
+		readDelays: []time.Duration{0, 150 * time.Millisecond},
+	}}
+	svc := newOpenAIWSClientCancelTestService(conn)
+	timer := time.AfterFunc(30*time.Millisecond, cancel)
+	defer timer.Stop()
+
+	result, err := svc.Forward(ctx, c, newOpenAIWSClientCancelTestAccount(9104), []byte(`{"model":"gpt-5.5","stream":true,"input":[{"type":"input_text","text":"hello"}]}`))
+
+	var failoverErr *UpstreamFailoverError
+	require.False(t, errors.As(err, &failoverErr), "client disconnect must not trigger account failover")
+	require.NotNil(t, result)
+	require.True(t, result.ClientDisconnect)
+	require.Equal(t, 7, result.Usage.InputTokens)
+	require.Equal(t, 2, result.Usage.OutputTokens)
+}
