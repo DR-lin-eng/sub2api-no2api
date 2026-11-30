@@ -160,6 +160,54 @@ func applyCodexExperimentalHeaderOrder(request *http.Request) {
 	request.Header[req.PseudoHeaderOderKey] = []string{":method", ":authority", ":scheme", ":path"}
 }
 
+// doUpstreamRequest owns cancellation for one attempt without cancelling the
+// caller's context, which may be detached for billing or reused for retries.
+// The returned body is decompressed and cancels the attempt on Close.
+func doUpstreamRequest(client *http.Client, req *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithCancel(req.Context())
+	resp, err := servertiming.Do(client, req.WithContext(ctx))
+	if err != nil {
+		cancel()
+		return resp, err
+	}
+	decompressResponseBody(resp)
+	resp.Body = &cancelOnCloseBody{ReadCloser: resp.Body, cancel: cancel}
+	return resp, nil
+}
+
+// cancelOnCloseBody cancels the request before closing the body (and any
+// decompressor), so an early Close concurrent with a blocked Read cannot leave
+// an EOF waiter on a reused HTTP/1 connection. Fully consumed responses have
+// already released their transport request, so keep-alive reuse is preserved.
+type cancelOnCloseBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+	once   sync.Once
+	err    error
+	readMu sync.Mutex
+	closed bool
+}
+
+func (b *cancelOnCloseBody) Read(p []byte) (int, error) {
+	b.readMu.Lock()
+	defer b.readMu.Unlock()
+	if b.closed {
+		return 0, http.ErrBodyReadAfterClose
+	}
+	return b.ReadCloser.Read(p)
+}
+
+func (b *cancelOnCloseBody) Close() error {
+	b.once.Do(func() {
+		b.cancel()
+		b.readMu.Lock()
+		defer b.readMu.Unlock()
+		b.closed = true
+		b.err = b.ReadCloser.Close()
+	})
+	return b.err
+}
+
 func experimentalHTTPClientForRequest(client *req.Client, request *http.Request) *http.Client {
 	if client == nil {
 		return nil
@@ -335,10 +383,10 @@ func (s *httpUpstreamService) doTrustedRouteWithVirtualClientKey(req *http.Reque
 	var resp *http.Response
 	if entry.experimentalReqClient != nil {
 		applyCodexExperimentalHeaderOrder(req)
-		resp, err = servertiming.Do(experimentalHTTPClientForRequest(entry.experimentalReqClient, req), req)
+		resp, err = doUpstreamRequest(experimentalHTTPClientForRequest(entry.experimentalReqClient, req), req)
 	} else {
 		client := entry.clientForRequest(req)
-		resp, err = servertiming.Do(client, req)
+		resp, err = doUpstreamRequest(client, req)
 	}
 	if err != nil {
 		if profile == service.HTTPUpstreamProfileOpenAIStream {
@@ -351,9 +399,6 @@ func (s *httpUpstreamService) doTrustedRouteWithVirtualClientKey(req *http.Reque
 		return nil, err
 	}
 	s.recordOpenAIHTTP2Success(profile, entry.protocolMode, entry.proxyKey)
-
-	// 如果上游返回了压缩内容，解压后再交给业务层
-	decompressResponseBody(resp)
 
 	// 包装响应体，在关闭时自动减少计数并更新时间戳
 	// 这确保了流式响应（如 SSE）在完全读取前不会被淘汰
@@ -429,10 +474,10 @@ func (s *httpUpstreamService) doTrustedWithTLSRouteAndVirtualClientKey(req *http
 	var resp *http.Response
 	if entry.experimentalReqClient != nil {
 		applyCodexExperimentalHeaderOrder(req)
-		resp, err = servertiming.Do(experimentalHTTPClientForRequest(entry.experimentalReqClient, req), req)
+		resp, err = doUpstreamRequest(experimentalHTTPClientForRequest(entry.experimentalReqClient, req), req)
 	} else {
 		client := entry.clientForRequest(req)
-		resp, err = servertiming.Do(client, req)
+		resp, err = doUpstreamRequest(client, req)
 	}
 	if err != nil {
 		if upstreamProfile == service.HTTPUpstreamProfileOpenAIStream {
@@ -443,8 +488,6 @@ func (s *httpUpstreamService) doTrustedWithTLSRouteAndVirtualClientKey(req *http
 		slog.Debug("tls_fingerprint_request_failed", "account_id", accountID)
 		return nil, err
 	}
-
-	decompressResponseBody(resp)
 
 	resp.Body = wrapTrackedBody(resp.Body, func() {
 		atomic.AddInt64(&entry.inFlight, -1)
