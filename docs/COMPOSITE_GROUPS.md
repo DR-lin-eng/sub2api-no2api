@@ -53,6 +53,17 @@ route's `upstream_model` before dispatch. For Gemini native paths such as
 `/v1beta/models/{model}:generateContent`, the gateway resolves `{model}` and
 the handler forwards the resolved upstream model.
 
+## Responses WebSocket
+
+Responses WebSocket resolves the first `response.create` model in the
+`responses` route domain (including `any` routes); only OpenAI and Grok targets
+are supported. Like HTTP, a route's `upstream_model` replaces the model before
+channel/account mapping, scheduling and billing, and the group model allowlist
+checks the public model. Later turns may repeat or omit the public model, or
+switch to another model only when it resolves to the same target without a
+rewrite; otherwise the client must reconnect so the route and account are
+selected again.
+
 ## Built-In Detection
 
 Composite routing detects common public model IDs and provider-prefixed IDs:

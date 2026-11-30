@@ -113,6 +113,20 @@ func restoreCompositeClientModel(ctx context.Context, body []byte) []byte {
 	return body
 }
 
+// CompositeWSFrameModel maps a WebSocket frame's public composite alias to the
+// connection's resolved upstream model, matching HTTP where the route rewrites
+// the request body before admission-to-billing processing.
+func CompositeWSFrameModel(ctx context.Context, model string) string {
+	publicModel, ok := RequestedPublicModelFromContext(ctx)
+	if !ok || model != publicModel {
+		return model
+	}
+	if upstreamModel, ok := ResolvedUpstreamModelFromContext(ctx); ok {
+		return upstreamModel
+	}
+	return model
+}
+
 func CompositeRouteSourceFromContext(ctx context.Context) (string, bool) {
 	if ctx == nil {
 		return "", false
