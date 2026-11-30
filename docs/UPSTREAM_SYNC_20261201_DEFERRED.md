@@ -90,3 +90,8 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 | #7643 | Antigravity 兼容流首个内容前发送 SSE 注释 ping，避免客户端空闲超时 | `antigravity_gateway_compat_stream.go`、`antigravity_gateway_compat_stream_session.go` | 已按本地契约实现 |
 
 #7615 的 `window_id` 在指纹/元数据清洗之前从客户端原始负载读取，只在每轮多一次 gjson 读取。#7643 发送 ping 即提交 HTTP 200，此后失败不能换号，所以只在首个内容 15 秒仍未到达时才发送；15 秒内的空流、读错误仍按原逻辑换号。最长等待 2 分钟，防止只有注释的上游流无限占用槽位。`gateway.stream_keepalive_interval=0` 同时关闭该行为，升级无需改配置。
+
+## B4 追加（2 项）
+
+- #6434：HTTP/SSE 入口经 WSv2 转发时，客户端断开后上游读取改用 `context.WithoutCancel` 继续排空，预算为一次 read timeout；终态前断开返回 `ClientDisconnect`，不做 HTTP 回放、不换号，handler 照常结算已排空用量，已取消请求只标 499。
+- #7038：OAuth 账号最终上游模型为 `gpt-5.5` 时，在最终上游请求边界删除 Responses Lite 头和 `client_metadata` 标记；入口请求不变，failover 到原生 Lite 账号仍保持 Lite。
