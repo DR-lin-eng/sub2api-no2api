@@ -262,6 +262,19 @@ func (Group) Fields() []ent.Field {
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
 			Comment("OpenAI reasoning effort 自定义精确映射；先映射再应用上限"),
 
+		field.String("max_reasoning_effort_over_limit").
+			MaxLen(20).
+			Default("downgrade").
+			Comment("超过推理强度上限时的访问控制：downgrade 自动降档，deny 拒绝访问"),
+		field.Bool("force_openai_fast").
+			Default(false).
+			Comment("是否强制此 OpenAI/Composite 分组请求使用 service_tier=priority"),
+		field.Bool("force_openai_ultrafast").
+			Default(false).
+			Comment("是否对支持 Ultrafast 的模型强制使用 service_tier=ultrafast（优先于 force_openai_fast）"),
+		field.Bool("free_openai_fast").
+			Default(false).
+			Comment("OpenAI Fast/Ultrafast 请求是否按 Standard 价格向用户计费"),
 		field.Bool("profit_control_enabled").
 			Default(false).
 			Comment("是否启用利润控制：仅允许账号倍率满足毛利率要求的候选进入调度"),

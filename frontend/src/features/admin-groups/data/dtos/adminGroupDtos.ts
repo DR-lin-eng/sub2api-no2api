@@ -142,6 +142,10 @@ export interface CreateGroupRequest {
   rpm_limit?: number
   max_reasoning_effort?: string
   reasoning_effort_mappings?: ReasoningEffortMapping[]
+  max_reasoning_effort_over_limit?: 'downgrade' | 'deny'
+  force_openai_fast?: boolean
+  force_openai_ultrafast?: boolean
+  free_openai_fast?: boolean
   require_oauth_only?: boolean
   require_privacy_set?: boolean
   copy_accounts_from_group_ids?: number[]

@@ -7,6 +7,7 @@ package apicompat
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/tidwall/gjson"
 )
 
 // ---------------------------------------------------------------------------
@@ -508,6 +509,10 @@ type ResponsesUsage struct {
 	OutputTokens             int  `json:"output_tokens"`
 	TotalTokens              int  `json:"total_tokens"`
 	CacheCreationInputTokens int  `json:"cache_creation_input_tokens,omitempty"`
+	// CacheCreation30mInputTokens/CacheCreation12hInputTokens keep the upstream
+	// cache-write lifetime split for billing; they are never re-emitted.
+	CacheCreation30mInputTokens int `json:"-"`
+	CacheCreation12hInputTokens int `json:"-"`
 
 	// Optional detailed breakdown
 	InputTokensDetails  *ResponsesInputTokensDetails  `json:"input_tokens_details,omitempty"`
@@ -581,7 +586,33 @@ func (u *ResponsesUsage) UnmarshalJSON(data []byte) error {
 	if u.TotalTokens == 0 && (u.InputTokens != 0 || u.OutputTokens != 0) {
 		u.TotalTokens = u.InputTokens + u.OutputTokens
 	}
+	u.CacheCreation30mInputTokens, u.CacheCreation12hInputTokens = CacheCreationTTLTokensFromUsage(gjson.ParseBytes(data), u.CacheCreationInputTokens)
 	return nil
+}
+
+// CacheCreationTTLTokensFromUsage reads the reported OpenAI 30m/12h cache-write
+// split from a usage object. Missing, partial or inconsistent details return
+// zeros so the aggregate keeps the flat cache-write price.
+func CacheCreationTTLTokensFromUsage(value gjson.Result, aggregate int) (int, int) {
+	if aggregate <= 0 {
+		return 0, 0
+	}
+	for _, path := range [...]string{"input_tokens_details.cache_write_tokens_details", "prompt_tokens_details.cache_write_tokens_details"} {
+		details := value.Get(path)
+		if !details.Exists() {
+			continue
+		}
+		short, long := details.Get("ttl_30m_tokens"), details.Get("ttl_12h_tokens")
+		if short.Type != gjson.Number || long.Type != gjson.Number {
+			return 0, 0
+		}
+		a, b := short.Int(), long.Int()
+		if a < 0 || b < 0 || float64(a) != short.Float() || float64(b) != long.Float() || a+b != int64(aggregate) {
+			return 0, 0
+		}
+		return int(a), int(b)
+	}
+	return 0, 0
 }
 
 // ResponsesInputTokensDetails breaks down input token usage.

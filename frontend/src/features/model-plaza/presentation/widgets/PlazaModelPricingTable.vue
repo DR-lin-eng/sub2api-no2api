@@ -92,6 +92,14 @@
               >
                 {{ billingModeLabel(m) }}
               </span>
+              <span
+                v-if="m.pricing?.time_pricing?.periods?.length"
+                class="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                data-testid="plaza-time-pricing"
+                :title="timePricingSummary(m.pricing.time_pricing)"
+              >
+                {{ t('modelPlaza.table.timePricing') }}: {{ timePricingSummary(m.pricing.time_pricing) }}
+              </span>
             </div>
           </td>
 
@@ -250,6 +258,12 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+
+function timePricingSummary(tp: { timezone: string; weekdays_only?: boolean; periods: { start_time: string; end_time: string; multiplier: number }[] }): string {
+  const periods = tp.periods.map(p => `${p.start_time}-${p.end_time} ×${p.multiplier}`).join(', ')
+  const scope = tp.weekdays_only ? ` ${t('modelPlaza.table.timePricingWeekdaysOnly')}` : ''
+  return `${periods} (${tp.timezone})${scope}`
+}
 const { copyToClipboard } = useClipboard()
 
 /** 实付分区只从平台拿一个主色,浅底/标题/下划线全部由 scoped CSS 用 color-mix 派生。 */

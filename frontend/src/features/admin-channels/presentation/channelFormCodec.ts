@@ -51,6 +51,8 @@ function pricingFormEntryToAPI(
     input_price: mTokToPerToken(entry.input_price),
     output_price: mTokToPerToken(entry.output_price),
     cache_write_price: mTokToPerToken(entry.cache_write_price),
+    cache_write_1h_price: mTokToPerToken(entry.cache_write_1h_price),
+    cache_write_12h_price: mTokToPerToken(entry.cache_write_12h_price),
     cache_read_price: mTokToPerToken(entry.cache_read_price),
     image_input_price: mTokToPerToken(entry.image_input_price),
     image_output_price: mTokToPerToken(entry.image_output_price),
@@ -58,11 +60,15 @@ function pricingFormEntryToAPI(
       entry.per_request_price != null && entry.per_request_price !== ''
         ? Number(entry.per_request_price)
         : null,
+    fast_multiplier: entry.fast_multiplier != null && entry.fast_multiplier !== '' ? Number(entry.fast_multiplier) : null,
+    flex_multiplier: entry.flex_multiplier != null && entry.flex_multiplier !== '' ? Number(entry.flex_multiplier) : null,
+    ultrafast_multiplier: entry.ultrafast_multiplier != null && entry.ultrafast_multiplier !== '' ? Number(entry.ultrafast_multiplier) : null,
     intervals: formIntervalsToAPI(entry.intervals || []),
     ...(entry.time_pricing && entry.time_pricing.periods.length > 0
       ? {
           time_pricing: {
             timezone: entry.time_pricing.timezone,
+            weekdays_only: entry.time_pricing.weekdays_only === true,
             periods: entry.time_pricing.periods.map(period => ({
               start_time: period.start_time,
               end_time: period.end_time,
@@ -84,14 +90,20 @@ function pricingAPIEntryToForm(
     input_price: perTokenToMTok(entry.input_price),
     output_price: perTokenToMTok(entry.output_price),
     cache_write_price: perTokenToMTok(entry.cache_write_price),
+    cache_write_1h_price: perTokenToMTok(entry.cache_write_1h_price),
+    cache_write_12h_price: perTokenToMTok(entry.cache_write_12h_price),
     cache_read_price: perTokenToMTok(entry.cache_read_price),
     image_input_price: perTokenToMTok(entry.image_input_price),
     image_output_price: perTokenToMTok(entry.image_output_price),
     per_request_price: entry.per_request_price,
+    fast_multiplier: entry.fast_multiplier ?? null,
+    flex_multiplier: entry.flex_multiplier ?? null,
+    ultrafast_multiplier: entry.ultrafast_multiplier ?? null,
     intervals: apiIntervalsToForm(entry.intervals || []),
     time_pricing: entry.time_pricing
       ? {
           timezone: entry.time_pricing.timezone,
+          weekdays_only: entry.time_pricing.weekdays_only === true,
           periods: (entry.time_pricing.periods || []).map(period => ({ ...period }))
         }
       : null,

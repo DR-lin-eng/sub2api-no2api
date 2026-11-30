@@ -122,27 +122,62 @@ type BillingMutationVersionCache interface {
 // ModelPricing 模型价格配置（per-token价格，与LiteLLM格式一致）
 type ModelPricing struct {
 	ImageCacheReadPricePerToken        float64
-	InputPricePerToken                 float64 // 每token输入价格 (USD)
-	InputPricePerTokenPriority         float64 // priority service tier 下每token输入价格 (USD)
-	ImageInputPricePerToken            float64 // 图片输入 token 价格 (USD)，用于多模态 embedding 等图文不同价场景；为 0 时回退到 InputPricePerToken
-	OutputPricePerToken                float64 // 每token输出价格 (USD)
-	OutputPricePerTokenPriority        float64 // priority service tier 下每token输出价格 (USD)
-	CacheCreationPricePerToken         float64 // 缓存创建每token价格 (USD)
-	CacheCreationPricePerTokenPriority float64 // priority service tier 下缓存创建每token价格 (USD)
-	CacheCreationPriceExplicit         bool    // 是否由渠道/区间定价显式设定（为 true 时即使 == 0 也不回退）
-	CacheReadPricePerToken             float64 // 缓存读取每token价格 (USD)
-	CacheReadPricePerTokenPriority     float64 // priority service tier 下缓存读取每token价格 (USD)
-	CacheCreation5mPrice               float64 // 5分钟缓存创建每token价格 (USD)
-	CacheCreation1hPrice               float64 // 1小时缓存创建每token价格 (USD)
-	SupportsCacheBreakdown             bool    // 是否支持详细的缓存分类
-	LongContextInputThreshold          int     // 超过阈值后按整次会话提升输入价格
-	LongContextThresholdInclusive      bool    // 阈值是否包含等于边界（xAI >= 200k）
-	LongContextInputMultiplier         float64 // 长上下文整次会话输入倍率
-	LongContextOutputMultiplier        float64 // 长上下文整次会话输出倍率
-	ImageOutputPricePerToken           float64 // 图片输出 token 价格 (USD)
-	ImageOutputPriceExplicit           bool    // 是否由渠道定价显式设定（为 true 时即使 == 0 也不回退）
-	ApplyServiceTierMultiplier         bool    // 渠道定价为 Standard 价，在最终成本上应用 priority/flex 倍率
-	UltrafastCostMultiplier            float64 // 仅有官方 Ultrafast 价卡的模型使用；基于 Standard 价格
+	InputPricePerToken                 float64  // 每token输入价格 (USD)
+	InputPricePerTokenPriority         float64  // priority service tier 下每token输入价格 (USD)
+	ImageInputPricePerToken            float64  // 图片输入 token 价格 (USD)，用于多模态 embedding 等图文不同价场景；为 0 时回退到 InputPricePerToken
+	OutputPricePerToken                float64  // 每token输出价格 (USD)
+	OutputPricePerTokenPriority        float64  // priority service tier 下每token输出价格 (USD)
+	CacheCreationPricePerToken         float64  // 缓存创建每token价格 (USD)
+	CacheCreationPricePerTokenPriority float64  // priority service tier 下缓存创建每token价格 (USD)
+	CacheCreationPriceExplicit         bool     // 是否由渠道/区间定价显式设定（为 true 时即使 == 0 也不回退）
+	CacheReadPricePerToken             float64  // 缓存读取每token价格 (USD)
+	CacheReadPricePerTokenPriority     float64  // priority service tier 下缓存读取每token价格 (USD)
+	CacheCreation5mPrice               float64  // 5分钟缓存创建每token价格 (USD)
+	CacheCreation1hPrice               float64  // 1小时缓存创建每token价格 (USD)
+	CacheCreation12hPricePerToken      *float64 // OpenAI 12h 缓存写入价；nil 时沿用通用缓存写入价
+	SupportsCacheBreakdown             bool     // 是否支持详细的缓存分类
+	LongContextInputThreshold          int      // 超过阈值后按整次会话提升输入价格
+	LongContextThresholdInclusive      bool     // 阈值是否包含等于边界（xAI >= 200k）
+	LongContextInputMultiplier         float64  // 长上下文整次会话输入倍率
+	LongContextOutputMultiplier        float64  // 长上下文整次会话输出倍率
+	ImageOutputPricePerToken           float64  // 图片输出 token 价格 (USD)
+	ImageOutputPriceExplicit           bool     // 是否由渠道定价显式设定（为 true 时即使 == 0 也不回退）
+	ApplyServiceTierMultiplier         bool     // 渠道定价为 Standard 价，在最终成本上应用 priority/flex 倍率
+	UltrafastCostMultiplier            float64  // 仅有官方 Ultrafast 价卡的模型使用；基于 Standard 价格
+	FastMultiplierOverride             *float64 // 渠道显式 Fast(priority) 倍率；nil 时沿用默认倍率
+	FlexMultiplierOverride             *float64 // 渠道显式 Flex 倍率；nil 时沿用默认倍率
+	UltrafastMultiplierOverride        *float64 // 渠道显式 Ultrafast 倍率；nil 时沿用模型默认倍率
+}
+
+// channelServiceTierMultiplierOverride returns the channel-configured tier
+// multiplier for serviceTier, if any. Channel prices are Standard prices, so the
+// override replaces the default tier multiplier on the final cost.
+func channelServiceTierMultiplierOverride(serviceTier string, pricing *ModelPricing) (float64, bool) {
+	if pricing == nil {
+		return 0, false
+	}
+	var override *float64
+	switch normalizeBillingServiceTier(serviceTier) {
+	case "priority":
+		override = pricing.FastMultiplierOverride
+	case "flex":
+		override = pricing.FlexMultiplierOverride
+	case "ultrafast":
+		override = pricing.UltrafastMultiplierOverride
+	}
+	if override == nil || *override <= 0 {
+		return 0, false
+	}
+	return *override, true
+}
+
+func applyChannelServiceTierMultipliers(pricing *ModelPricing, fast, flex, ultrafast *float64) {
+	if pricing == nil {
+		return
+	}
+	pricing.FastMultiplierOverride = fast
+	pricing.FlexMultiplierOverride = flex
+	pricing.UltrafastMultiplierOverride = ultrafast
 }
 
 const (
@@ -188,7 +223,10 @@ type UsageTokens struct {
 	CacheReadTokens       int
 	CacheCreation5mTokens int
 	CacheCreation1hTokens int
-	ImageOutputTokens     int
+	// OpenAI cache-write lifetimes; disjoint from the Anthropic 5m/1h buckets.
+	CacheCreation30mTokens int
+	CacheCreation12hTokens int
+	ImageOutputTokens      int
 }
 
 // CostBreakdown 费用明细
@@ -1294,6 +1332,8 @@ func (s *BillingService) GetModelPricingWithChannel(model string, channelPricing
 		pricing.CacheCreation5mPrice = *channelPricing.CacheWritePrice
 		pricing.CacheCreation1hPrice = *channelPricing.CacheWritePrice
 	}
+	applyChannelCacheWriteTTLPrices(pricing, channelPricing.CacheWritePrice, channelPricing.CacheWrite1hPrice, channelPricing.CacheWrite12hPrice)
+	applyChannelServiceTierMultipliers(pricing, channelPricing.FastMultiplier, channelPricing.FlexMultiplier, channelPricing.UltrafastMultiplier)
 	if channelPricing.CacheReadPrice != nil {
 		pricing.CacheReadPricePerToken = *channelPricing.CacheReadPrice
 		pricing.ImageCacheReadPricePerToken = *channelPricing.CacheReadPrice
@@ -1467,6 +1507,14 @@ func (s *BillingService) computeTokenBreakdown(
 	if normalizeBillingServiceTier(serviceTier) == "ultrafast" && pricing.UltrafastCostMultiplier > 0 {
 		tierMultiplier = pricing.UltrafastCostMultiplier
 	}
+	if override, ok := channelServiceTierMultiplierOverride(serviceTier, pricing); ok {
+		// Overrides are relative to Standard: drop any priority price card already selected.
+		inputPrice = pricing.InputPricePerToken
+		outputPrice = pricing.OutputPricePerToken
+		cacheReadPrice = pricing.CacheReadPricePerToken
+		cacheCreationPrice = pricing.CacheCreationPricePerToken
+		tierMultiplier = override
+	}
 
 	longContextPricingEligible := applyLongCtx && s.shouldApplySessionLongContextPricing(tokens, pricing)
 	var baselineCost *CostBreakdown
@@ -1555,6 +1603,9 @@ func (s *BillingService) computeTokenBreakdown(
 // computeCacheCreationCost 计算缓存创建费用（支持 5m/1h 分类或标准计费）。
 // multiplier 用于长上下文等场景下的整体价格缩放（普通调用传 1.0 即可）。
 func (s *BillingService) computeCacheCreationCost(pricing *ModelPricing, tokens UsageTokens, price, multiplier float64) float64 {
+	if cost, ok := openAICacheCreationTTLCost(pricing, tokens, price); ok {
+		return cost * multiplier
+	}
 	if pricing.SupportsCacheBreakdown && (pricing.CacheCreation5mPrice > 0 || pricing.CacheCreation1hPrice > 0) {
 		cacheCreation5mTokens, cacheCreation1hTokens := allocateCacheCreationBillingTokens(tokens)
 		if cacheCreation5mTokens == 0 && cacheCreation1hTokens == 0 && tokens.CacheCreationTokens > 0 {
@@ -1565,6 +1616,46 @@ func (s *BillingService) computeCacheCreationCost(pricing *ModelPricing, tokens 
 			float64(cacheCreation1hTokens)*pricing.CacheCreation1hPrice*multiplier
 	}
 	return float64(tokens.CacheCreationTokens) * price * multiplier
+}
+
+// openAICacheCreationTTLCost bills OpenAI 30m/12h writes. The two buckets are
+// disjoint and must sum to the aggregate; anything else keeps the aggregate
+// price. The 12h price follows the same tier ratio as the selected base price.
+func openAICacheCreationTTLCost(pricing *ModelPricing, tokens UsageTokens, shortPrice float64) (float64, bool) {
+	short, long := tokens.CacheCreation30mTokens, tokens.CacheCreation12hTokens
+	if tokens.CacheCreationTokens <= 0 || short < 0 || long < 0 || (short == 0 && long == 0) || short+long != tokens.CacheCreationTokens {
+		return 0, false
+	}
+	longPrice := shortPrice
+	if pricing != nil && pricing.CacheCreation12hPricePerToken != nil {
+		longPrice = *pricing.CacheCreation12hPricePerToken
+		if pricing.CacheCreationPricePerToken > 0 {
+			longPrice *= shortPrice / pricing.CacheCreationPricePerToken
+		}
+	}
+	return float64(short)*shortPrice + float64(long)*longPrice, true
+}
+
+// applyChannelCacheWriteTTLPrices applies the optional per-lifetime channel
+// cache-write prices. A flat cache_write_price without a 12h price keeps 12h
+// writes at the flat price so existing operator cards bill unchanged.
+func applyChannelCacheWriteTTLPrices(pricing *ModelPricing, flat, oneHour, twelveHours *float64) {
+	if pricing == nil {
+		return
+	}
+	if oneHour != nil {
+		if pricing.CacheCreation5mPrice <= 0 {
+			pricing.CacheCreation5mPrice = pricing.CacheCreationPricePerToken
+		}
+		pricing.CacheCreation1hPrice = *oneHour
+		pricing.SupportsCacheBreakdown = true
+	}
+	if twelveHours != nil {
+		price := *twelveHours
+		pricing.CacheCreation12hPricePerToken = &price
+	} else if flat != nil {
+		pricing.CacheCreation12hPricePerToken = nil
+	}
 }
 
 // normalizeCacheCreationBreakdown caps contradictory 5m/1h details at the
@@ -1764,7 +1855,8 @@ func (s *BillingService) applyModelSpecificPricingPolicyEx(model string, pricing
 	needsLongContextPolicy := (isGPT6 || isGPT56 || usesLegacyLongContextPricing) &&
 		(pricing.LongContextInputThreshold <= 0 || pricing.LongContextInputMultiplier <= 0 || pricing.LongContextOutputMultiplier <= 0)
 	needsCacheCreationPolicy := (isGPT6 || isGPT56) && !pricing.CacheCreationPriceExplicit && (pricing.CacheCreationPricePerToken <= 0 ||
-		(pricing.InputPricePerTokenPriority > 0 && pricing.CacheCreationPricePerTokenPriority <= 0))
+		(pricing.InputPricePerTokenPriority > 0 && pricing.CacheCreationPricePerTokenPriority <= 0) ||
+		pricing.CacheCreation12hPricePerToken == nil)
 	if !needsLongContextPolicy && !needsCacheCreationPolicy {
 		return pricing
 	}
@@ -1775,6 +1867,10 @@ func (s *BillingService) applyModelSpecificPricingPolicyEx(model string, pricing
 		}
 		if cloned.CacheCreationPricePerTokenPriority <= 0 {
 			cloned.CacheCreationPricePerTokenPriority = cloned.InputPricePerTokenPriority * 1.25
+		}
+		if cloned.CacheCreation12hPricePerToken == nil {
+			price := cloned.InputPricePerToken * 2.5
+			cloned.CacheCreation12hPricePerToken = &price
 		}
 	}
 	if isGPT6 || isGPT56 || usesLegacyLongContextPricing {

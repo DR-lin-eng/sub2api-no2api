@@ -217,7 +217,7 @@ func (r *ModelPricingResolver) applyTokenOverrides(chPricing *ChannelModelPricin
 
 	// 渠道仅配置 Standard 价格；保留上游价格元数据，由计费核心在最终成本上应用档位倍率。
 	if len(validIntervals) == 0 || chPricing.InputPrice != nil || chPricing.OutputPrice != nil ||
-		chPricing.CacheWritePrice != nil || chPricing.CacheReadPrice != nil {
+		chPricing.CacheWritePrice != nil || chPricing.CacheWrite1hPrice != nil || chPricing.CacheWrite12hPrice != nil || chPricing.CacheReadPrice != nil {
 		resolved.BasePricing.ApplyServiceTierMultiplier = true
 	}
 
@@ -233,6 +233,8 @@ func (r *ModelPricingResolver) applyTokenOverrides(chPricing *ChannelModelPricin
 		resolved.BasePricing.CacheCreation5mPrice = *chPricing.CacheWritePrice
 		resolved.BasePricing.CacheCreation1hPrice = *chPricing.CacheWritePrice
 	}
+	applyChannelCacheWriteTTLPrices(resolved.BasePricing, chPricing.CacheWritePrice, chPricing.CacheWrite1hPrice, chPricing.CacheWrite12hPrice)
+	applyChannelServiceTierMultipliers(resolved.BasePricing, chPricing.FastMultiplier, chPricing.FlexMultiplier, chPricing.UltrafastMultiplier)
 	if chPricing.CacheReadPrice != nil {
 		resolved.BasePricing.CacheReadPricePerToken = *chPricing.CacheReadPrice
 	}
@@ -273,7 +275,7 @@ func filterValidIntervals(intervals []PricingInterval) []PricingInterval {
 	var valid []PricingInterval
 	for _, iv := range intervals {
 		if iv.InputPrice != nil || iv.OutputPrice != nil ||
-			iv.CacheWritePrice != nil || iv.CacheReadPrice != nil ||
+			iv.CacheWritePrice != nil || iv.CacheWrite1hPrice != nil || iv.CacheWrite12hPrice != nil || iv.CacheReadPrice != nil ||
 			iv.PerRequestPrice != nil {
 			valid = append(valid, iv)
 		}
@@ -314,6 +316,7 @@ func intervalToModelPricing(iv *PricingInterval, supportsCacheBreakdown bool, ch
 		pricing.CacheCreation5mPrice = *iv.CacheWritePrice
 		pricing.CacheCreation1hPrice = *iv.CacheWritePrice
 	}
+	applyChannelCacheWriteTTLPrices(pricing, iv.CacheWritePrice, iv.CacheWrite1hPrice, iv.CacheWrite12hPrice)
 	if iv.CacheReadPrice != nil {
 		pricing.CacheReadPricePerToken = *iv.CacheReadPrice
 	}
@@ -325,6 +328,7 @@ func intervalToModelPricing(iv *PricingInterval, supportsCacheBreakdown bool, ch
 			pricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
 		}
 		applyChannelImageInputPrice(chPricing, pricing)
+		applyChannelServiceTierMultipliers(pricing, chPricing.FastMultiplier, chPricing.FlexMultiplier, chPricing.UltrafastMultiplier)
 	}
 	return pricing
 }

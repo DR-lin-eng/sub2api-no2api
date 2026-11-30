@@ -363,7 +363,15 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 		responsesBody = stripDistillationCacheFields(responsesBody)
 	}
 	if account.Platform == PlatformOpenAI {
-		if policyBody, changed := ApplyOpenAIReasoningEffortPolicyFromContext(ctx, responsesBody); changed {
+		policyBody, changed, policyErr := ApplyOpenAIReasoningEffortPolicyFromContext(ctx, responsesBody)
+		if policyErr != nil {
+			if IsReasoningEffortPolicyDenied(policyErr) {
+				MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
+				writeAnthropicError(c, http.StatusForbidden, "forbidden_error", policyErr.Error())
+			}
+			return nil, policyErr
+		}
+		if changed {
 			responsesBody = policyBody
 			if responsesReq.Reasoning != nil {
 				responsesReq.Reasoning.Effort = gjson.GetBytes(responsesBody, "reasoning.effort").String()
@@ -1925,13 +1933,15 @@ func responsesUsageFromOpenAIUsage(usage OpenAIUsage) *apicompat.ResponsesUsage 
 
 func sumOpenAIUsage(a OpenAIUsage, b OpenAIUsage) OpenAIUsage {
 	return OpenAIUsage{
-		ReasoningTokens:          apicompat.SumReasoningTokens(a.ReasoningTokens, b.ReasoningTokens),
-		InputTokens:              a.InputTokens + b.InputTokens,
-		ImageInputTokens:         a.ImageInputTokens + b.ImageInputTokens,
-		OutputTokens:             a.OutputTokens + b.OutputTokens,
-		CacheCreationInputTokens: a.CacheCreationInputTokens + b.CacheCreationInputTokens,
-		CacheReadInputTokens:     a.CacheReadInputTokens + b.CacheReadInputTokens,
-		ImageOutputTokens:        a.ImageOutputTokens + b.ImageOutputTokens,
+		ReasoningTokens:             apicompat.SumReasoningTokens(a.ReasoningTokens, b.ReasoningTokens),
+		InputTokens:                 a.InputTokens + b.InputTokens,
+		ImageInputTokens:            a.ImageInputTokens + b.ImageInputTokens,
+		OutputTokens:                a.OutputTokens + b.OutputTokens,
+		CacheCreationInputTokens:    a.CacheCreationInputTokens + b.CacheCreationInputTokens,
+		CacheCreation30mInputTokens: a.CacheCreation30mInputTokens + b.CacheCreation30mInputTokens,
+		CacheCreation12hInputTokens: a.CacheCreation12hInputTokens + b.CacheCreation12hInputTokens,
+		CacheReadInputTokens:        a.CacheReadInputTokens + b.CacheReadInputTokens,
+		ImageOutputTokens:           a.ImageOutputTokens + b.ImageOutputTokens,
 	}
 }
 
@@ -3005,10 +3015,12 @@ func copyOpenAIUsageFromResponsesUsage(usage *apicompat.ResponsesUsage) OpenAIUs
 		return OpenAIUsage{}
 	}
 	result := OpenAIUsage{
-		ReasoningTokens:          usage.ReasoningTokenCount(),
-		InputTokens:              usage.InputTokens,
-		OutputTokens:             usage.OutputTokens,
-		CacheCreationInputTokens: usage.CacheCreationInputTokens,
+		ReasoningTokens:             usage.ReasoningTokenCount(),
+		InputTokens:                 usage.InputTokens,
+		OutputTokens:                usage.OutputTokens,
+		CacheCreationInputTokens:    usage.CacheCreationInputTokens,
+		CacheCreation30mInputTokens: usage.CacheCreation30mInputTokens,
+		CacheCreation12hInputTokens: usage.CacheCreation12hInputTokens,
 	}
 	if usage.InputTokensDetails != nil {
 		result.CacheReadInputTokens = usage.InputTokensDetails.CachedTokens

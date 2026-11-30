@@ -71,7 +71,7 @@ func (s *OpenAIGatewayService) multimodalVideoCapture(ctx context.Context, c *gi
 	if account != nil && groupID > 0 {
 		applyAccountStatsCost(ctx, log, s.channelService, s.billingService,
 			account.ID, groupID, account.GetMappedModel(record.Model), record.Model,
-			UsageTokens{}, total)
+			UsageTokens{}, total, log.CreatedAt)
 	}
 	cmd := &UsageBillingCommand{
 		RequestID: BalanceCaptureRequestID(record.HoldKey), APIKeyID: record.APIKeyID,
