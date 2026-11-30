@@ -8,6 +8,10 @@
         <datalist id="channel-time-pricing-timezones">
           <option v-for="timezone in commonTimezones" :key="timezone" :value="timezone" />
         </datalist>
+        <label class="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+          <input type="checkbox" :checked="modelValue.weekdays_only === true" data-testid="time-pricing-weekdays-only" @change="updateWeekdaysOnly(($event.target as HTMLInputElement).checked)" />
+          {{ t('admin.channels.form.timePricingWeekdaysOnly') }}
+        </label>
       </div>
       <button type="button" class="self-start text-xs text-primary-600 hover:text-primary-700 sm:self-end sm:pb-2" data-testid="add-time-period" @click="addPeriod">
         + {{ t('admin.channels.form.addTimePeriod') }}
@@ -41,7 +45,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 
 type TimePricingPeriod = { start_time: string; end_time: string; multiplier: number | string }
-type TimePricingValue = { timezone: string; periods: TimePricingPeriod[] }
+type TimePricingValue = { timezone: string; weekdays_only?: boolean; periods: TimePricingPeriod[] }
 
 const props = defineProps<{ modelValue: TimePricingValue }>()
 const emit = defineEmits<{ 'update:modelValue': [value: TimePricingValue] }>()
@@ -50,6 +54,7 @@ const idPrefix = `channel-time-pricing-${getCurrentInstance()?.uid ?? 'entry'}`
 const commonTimezones = ['UTC', 'Asia/Shanghai', 'Asia/Tokyo', 'Asia/Singapore', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles']
 
 function updateTimezone(timezone: string) { emit('update:modelValue', { ...props.modelValue, timezone }) }
+function updateWeekdaysOnly(weekdaysOnly: boolean) { emit('update:modelValue', { ...props.modelValue, weekdays_only: weekdaysOnly }) }
 function addPeriod() {
   emit('update:modelValue', { ...props.modelValue, periods: [...props.modelValue.periods, { start_time: '09:00', end_time: '18:00', multiplier: '1.00' }] })
 }

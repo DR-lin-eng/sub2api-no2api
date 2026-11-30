@@ -156,6 +156,7 @@ export default {
         noPricingRules: '暂无定价规则，点击"添加"创建',
         timePricing: '分时倍率',
         timezone: '时区',
+        timePricingWeekdaysOnly: '仅工作日生效（周一至周五，周末按标准价）',
         startTime: '开始时间',
         endTime: '结束时间',
         multiplier: '倍率',
