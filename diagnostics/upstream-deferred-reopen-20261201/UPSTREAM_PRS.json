@@ -14,7 +14,7 @@
   }
  ],
  "counts": {
-  "adapted-local-scope": 7,
+  "adapted-local-scope": 10,
   "not-applicable-current-scope": 5,
   "retain-local-contract": 1,
   "reuse-current-owner": 11
@@ -220,6 +220,52 @@
    "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
   },
   {
+   "pr": 7442,
+   "merge_sha": "738ef1c73c090c412f7097daa2d36b992b399547",
+   "url": "https://github.com/Wei-Shaw/sub2api/pull/7442",
+   "diff_sha256": "8a38f7bc21778b4833f7eab36676774c6ac1afa8885e3afe21b248daf364aee0",
+   "files": [
+    "backend/internal/handler/openai_gateway_handler.go",
+    "backend/internal/handler/openai_images_balance_test.go",
+    "backend/internal/service/openai_images.go",
+    "backend/internal/service/openai_images_balance.go",
+    "backend/internal/service/openai_images_balance_test.go"
+   ],
+   "status": "adapted-local-scope",
+   "current_owners": [
+    "backend/internal/application/service/openai_images_balance.go",
+    "backend/internal/application/service/openai_images.go",
+    "backend/internal/transport/http/handler/openai_gateway_support.go"
+   ],
+   "decision": "图片 API Key 账号上游余额不足时记录 Ops、对 openai:image_generation 作用域冷却 5 分钟（池模式不冷却，开启自动禁用时走现有禁用）、换号；耗尽后返回 402 和 code=insufficient_balance 并保留 Retry-After。余额识别复用本地 isUpstreamInsufficientBalanceError，不另建上游递归识别器。",
+   "diff_review_closed": true,
+   "capability_complete": true,
+   "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+  },
+  {
+   "pr": 7448,
+   "merge_sha": "9d9e90960e397e6adcda71e3de43af26a27ca071",
+   "url": "https://github.com/Wei-Shaw/sub2api/pull/7448",
+   "diff_sha256": "c3605ce9a25a6585d78bbe420fe116fd06dbe4a8474f11da4531511776d39579",
+   "files": [
+    "backend/internal/service/gateway_upstream_transport_error.go",
+    "backend/internal/service/gemini_chat_completions_compat_service.go",
+    "backend/internal/service/gemini_messages_compat_service.go",
+    "backend/internal/service/gemini_upstream_transport_error.go",
+    "backend/internal/service/gemini_upstream_transport_error_test.go"
+   ],
+   "status": "adapted-local-scope",
+   "current_owners": [
+    "backend/internal/application/service/gemini_upstream_transport_error.go",
+    "backend/internal/application/service/gemini_messages_compat_service.go",
+    "backend/internal/application/service/gemini_chat_completions_compat_service.go"
+   ],
+   "decision": "Gemini 传输层错误不再同账号退避重试，返回 UpstreamFailoverError 由 handler 换号；持久故障（连接拒绝、DNS、代理凭据）临时摘除账号，瞬时故障不摘除；客户端取消返回原错误；count_tokens 传输失败回退本地估算。冷却分类复用本地共享的传输错误分类器。",
+   "diff_review_closed": true,
+   "capability_complete": true,
+   "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+  },
+  {
    "pr": 7473,
    "merge_sha": "b6c6f1add5808d8dc70bb5edbe50b7f506a440cc",
    "url": "https://github.com/Wei-Shaw/sub2api/pull/7473",
@@ -253,6 +299,47 @@
     "backend/internal/application/service/billing_qwen3_input.go"
    ],
    "decision": "本项目已有 billing_qwen3_input 精确 ID 兜底价（8B/4B/0.6B Embedding，8B/0.6B Reranker），比上游子串匹配更严格；Reranker-4B 国际站无官方 USD 价，按本项目不猜测计价规则保持不计价。",
+   "diff_review_closed": true,
+   "capability_complete": true,
+   "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+  },
+  {
+   "pr": 7609,
+   "merge_sha": "79c18ec836c0f700ee41ced949d603c598cf368c",
+   "url": "https://github.com/Wei-Shaw/sub2api/pull/7609",
+   "diff_sha256": "a6ddaefaa4d9bf7798eade10243ce5c4a9a1c07c4c88a05f05a9574fdddbb339",
+   "files": [
+    "backend/internal/handler/concurrency_error_response_test.go",
+    "backend/internal/handler/gateway_handler.go",
+    "backend/internal/handler/gateway_handler_cancellation_test.go",
+    "backend/internal/handler/gateway_handler_chat_completions.go",
+    "backend/internal/handler/gateway_handler_error_fallback_test.go",
+    "backend/internal/handler/gateway_handler_responses.go",
+    "backend/internal/handler/gemini_client_cancel_test.go",
+    "backend/internal/handler/gemini_v1beta_handler.go",
+    "backend/internal/handler/openai_alpha_search.go",
+    "backend/internal/handler/ops_error_logger.go",
+    "backend/internal/handler/ops_error_logger_test.go",
+    "backend/internal/pkg/googleapi/status.go",
+    "backend/internal/pkg/googleapi/status_test.go",
+    "backend/internal/service/antigravity_gateway_claude.go",
+    "backend/internal/service/antigravity_gateway_compat.go",
+    "backend/internal/service/antigravity_gateway_gemini.go",
+    "backend/internal/service/antigravity_gateway_streaming.go",
+    "backend/internal/service/client_disconnect_status_test.go",
+    "backend/internal/service/gateway_upstream_transport_error.go",
+    "backend/internal/service/gemini_upstream_transport_error.go",
+    "backend/internal/service/openai_upstream_transport_error.go"
+   ],
+   "status": "adapted-local-scope",
+   "current_owners": [
+    "backend/internal/transport/http/handler/failover_loop.go",
+    "backend/internal/transport/http/handler/gemini_v1beta_handler.go",
+    "backend/internal/transport/http/handler/ops_error_logger.go",
+    "backend/internal/application/service/openai_upstream_transport_error.go",
+    "backend/internal/application/service/antigravity_gateway_streaming.go"
+   ],
+   "decision": "客户端断开统一记 499：Chat/Responses/Gemini 选号与 alpha search 断开走 failoverClientGone；Gemini 槽位错误沿用 concurrencyErrorResponse 映射；Antigravity 断开从 502 改为 499/CANCELLED；传输层客户端取消不记 Ops 上游错误；IgnoreContextCanceled 时纯客户端 499 不落库。googleapi 499→CANCELLED 本地已有。",
    "diff_review_closed": true,
    "capability_complete": true,
    "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
