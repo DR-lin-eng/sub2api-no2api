@@ -156,6 +156,7 @@ export default {
         noPricingRules: 'No pricing rules yet. Click "Add" to create one.',
         timePricing: 'Time-based multiplier',
         timezone: 'Timezone',
+        timePricingWeekdaysOnly: 'Weekdays only (Monday-Friday; weekends use standard price)',
         startTime: 'Start time',
         endTime: 'End time',
         multiplier: 'Multiplier',
