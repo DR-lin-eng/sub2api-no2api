@@ -252,8 +252,11 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		if message == "" {
 			message = service.OpenAIImagesInsufficientBalanceMessage
 		}
-		copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)
 		service.SetOpsUpstreamError(c, failoverErr.StatusCode, message, "")
+		if h.applyOpenAIFailoverPassthroughRule(c, failoverErr.StatusCode, failoverErr.ResponseBody, streamStarted) {
+			return
+		}
+		copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)
 		h.handleStreamingAwareErrorWithCode(c, status, "upstream_error", service.OpenAIImagesInsufficientBalanceCode, message, streamStarted, false)
 		return
 	}
