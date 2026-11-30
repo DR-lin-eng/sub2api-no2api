@@ -99,6 +99,17 @@ func allowlistGlobMatch(pattern, model string) bool {
 	}
 }
 
+// allowlistMatchesAnyCandidate mirrors Allows for one pattern, so a model the
+// allowlist admits through a normalized alias is also listed.
+func allowlistMatchesAnyCandidate(pattern, model string) bool {
+	for _, candidate := range groupModelAllowlistCandidates(model) {
+		if allowlistGlobMatch(pattern, candidate) {
+			return true
+		}
+	}
+	return false
+}
+
 func groupModelAllowlistCandidates(model string) []string {
 	var candidates []string
 	add := func(value string) {
@@ -149,7 +160,7 @@ func (a GroupModelAllowlist) FilterForListing(source []string) []string {
 			pattern := strings.ToLower(entry)
 			for _, candidate := range source {
 				lowerCandidate := strings.ToLower(strings.TrimSpace(candidate))
-				if allowlistGlobMatch(pattern, lowerCandidate) {
+				if allowlistMatchesAnyCandidate(pattern, candidate) {
 					add(candidate)
 					continue
 				}

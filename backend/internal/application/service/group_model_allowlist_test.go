@@ -39,6 +39,10 @@ func TestGroupModelAllowlistFilterForListingWildcardIntersections(t *testing.T) 
 	allowlist := GroupModelAllowlist{Enabled: true, Models: []string{"gpt-*-codex", "*sonnet*"}}
 	require.Equal(t, []string{"gpt-5.5-codex", "claude-sonnet-4.5"}, allowlist.FilterForListing(source))
 
+	aliased := GroupModelAllowlist{Enabled: true, Models: []string{"gpt-*-codex"}}
+	require.True(t, aliased.Allows("gpt-5.3-codex-high"))
+	require.Equal(t, []string{"gpt-5.3-codex-high"}, aliased.FilterForListing([]string{"gpt-5.3-codex-high"}))
+
 	interior := GroupModelAllowlist{Enabled: true, Models: []string{"gpt-*-codex"}}
 	require.Equal(t, []string{"gpt-*-codex"}, interior.FilterForListing([]string{"gpt-*"}))
 	for _, unsafe := range [][]string{{"gpt-5*"}, {"*-codex"}} {
