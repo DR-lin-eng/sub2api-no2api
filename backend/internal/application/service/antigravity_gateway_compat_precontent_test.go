@@ -146,3 +146,21 @@ func TestAntigravityCompatPreContentKeepaliveFollowsGlobalSwitch(t *testing.T) {
 	disabled := newAntigravityCompatService(config.GatewayConfig{}, nil)
 	require.Zero(t, disabled.antigravityCompatKeepaliveInterval())
 }
+
+func TestAntigravityCompatPreContentWindowStartsAtBodyNotRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	synctest.Test(t, func(t *testing.T) {
+		svc := newAntigravityCompatService(config.GatewayConfig{MaxLineSize: defaultMaxLineSize}, nil)
+		c, recorder := newAntigravityCompatContext(http.MethodPost, "/", nil)
+		resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(antigravityPreContentTextLine))}
+		slowHeadersStart := time.Now().Add(-3 * time.Minute)
+
+		result, err := svc.handleAntigravityCompatStreamWithKeepaliveInterval(c, resp, slowHeadersStart, "gemini-3.1-pro",
+			newAntigravityChatStreamAdapter("gemini-3.1-pro", false), "test", 15*time.Second, 2*time.Minute)
+
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		require.NotContains(t, recorder.Body.String(), ": ping")
+		require.Contains(t, recorder.Body.String(), "hello")
+	})
+}

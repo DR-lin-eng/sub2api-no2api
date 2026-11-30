@@ -168,10 +168,13 @@ func (s *AntigravityGatewayService) handleAntigravityCompatStreamWithKeepaliveIn
 	var preContentCh, preContentDeadlineCh <-chan time.Time
 	var preContentDeadline time.Time
 	if preContentInterval > 0 {
-		preContentTimer = time.NewTimer(time.Until(startTime.Add(preContentInterval)))
+		// Measure the pre-content window from the start of body streaming, not
+		// the request start, so slow upstream headers do not consume the budget.
+		streamStart := time.Now()
+		preContentTimer = time.NewTimer(preContentInterval)
 		defer preContentTimer.Stop()
 		preContentCh = preContentTimer.C
-		preContentDeadline = startTime.Add(preContentMaxWait)
+		preContentDeadline = streamStart.Add(preContentMaxWait)
 		deadlineTimer := time.NewTimer(time.Until(preContentDeadline))
 		defer deadlineTimer.Stop()
 		preContentDeadlineCh = deadlineTimer.C
