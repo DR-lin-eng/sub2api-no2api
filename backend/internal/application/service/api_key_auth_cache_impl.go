@@ -15,7 +15,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 28 // v28: preserve require_privacy_set for ordered group bindings
+const apiKeyAuthSnapshotVersion = 29 // v29: group OpenAI tier forcing, free fast and reasoning over-limit policy
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -612,6 +612,10 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			RPMLimit:                        apiKey.Group.RPMLimit,
 			MaxReasoningEffort:              apiKey.Group.MaxReasoningEffort,
 			ReasoningEffortMappings:         apiKey.Group.ReasoningEffortMappings,
+			MaxReasoningEffortOverLimit:     apiKey.Group.MaxReasoningEffortOverLimit,
+			ForceOpenAIFast:                 apiKey.Group.ForceOpenAIFast,
+			ForceOpenAIUltrafast:            apiKey.Group.ForceOpenAIUltrafast,
+			FreeOpenAIFast:                  apiKey.Group.FreeOpenAIFast,
 			PeakRateEnabled:                 apiKey.Group.PeakRateEnabled,
 			PeakStart:                       apiKey.Group.PeakStart,
 			PeakEnd:                         apiKey.Group.PeakEnd,
@@ -723,6 +727,10 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			RPMLimit:                        snapshot.Group.RPMLimit,
 			MaxReasoningEffort:              snapshot.Group.MaxReasoningEffort,
 			ReasoningEffortMappings:         snapshot.Group.ReasoningEffortMappings,
+			MaxReasoningEffortOverLimit:     snapshot.Group.MaxReasoningEffortOverLimit,
+			ForceOpenAIFast:                 snapshot.Group.ForceOpenAIFast,
+			ForceOpenAIUltrafast:            snapshot.Group.ForceOpenAIUltrafast,
+			FreeOpenAIFast:                  snapshot.Group.FreeOpenAIFast,
 			PeakRateEnabled:                 snapshot.Group.PeakRateEnabled,
 			PeakStart:                       snapshot.Group.PeakStart,
 			PeakEnd:                         snapshot.Group.PeakEnd,
@@ -798,6 +806,10 @@ func apiKeyAuthGroupSnapshotFromGroup(group *Group) *APIKeyAuthGroupSnapshot {
 		RPMLimit:                        group.RPMLimit,
 		MaxReasoningEffort:              group.MaxReasoningEffort,
 		ReasoningEffortMappings:         group.ReasoningEffortMappings,
+		MaxReasoningEffortOverLimit:     group.MaxReasoningEffortOverLimit,
+		ForceOpenAIFast:                 group.ForceOpenAIFast,
+		ForceOpenAIUltrafast:            group.ForceOpenAIUltrafast,
+		FreeOpenAIFast:                  group.FreeOpenAIFast,
 		PeakRateEnabled:                 group.PeakRateEnabled,
 		PeakStart:                       group.PeakStart,
 		PeakEnd:                         group.PeakEnd,
@@ -859,6 +871,10 @@ func apiKeyGroupFromAuthSnapshot(snapshot *APIKeyAuthGroupSnapshot) *Group {
 		RPMLimit:                        snapshot.RPMLimit,
 		MaxReasoningEffort:              snapshot.MaxReasoningEffort,
 		ReasoningEffortMappings:         snapshot.ReasoningEffortMappings,
+		MaxReasoningEffortOverLimit:     snapshot.MaxReasoningEffortOverLimit,
+		ForceOpenAIFast:                 snapshot.ForceOpenAIFast,
+		ForceOpenAIUltrafast:            snapshot.ForceOpenAIUltrafast,
+		FreeOpenAIFast:                  snapshot.FreeOpenAIFast,
 		PeakRateEnabled:                 snapshot.PeakRateEnabled,
 		PeakStart:                       snapshot.PeakStart,
 		PeakEnd:                         snapshot.PeakEnd,

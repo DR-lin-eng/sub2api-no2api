@@ -303,6 +303,11 @@ export function useEditGroupController({
       group.reasoning_effort_mappings,
       group.platform,
     );
+    editForm.max_reasoning_effort_over_limit =
+      group.max_reasoning_effort_over_limit === "deny" ? "deny" : "downgrade";
+    editForm.force_openai_fast = group.force_openai_fast ?? false;
+    editForm.force_openai_ultrafast = group.force_openai_ultrafast ?? false;
+    editForm.free_openai_fast = group.free_openai_fast ?? false;
     resetModelsListState(modelsListState, group.model_allowlist ?? group.models_list_config);
     modelRoutingRules.value = await runtime.convertApiFormatToRoutingRules(
       group.model_routing,
@@ -320,6 +325,10 @@ export function useEditGroupController({
     editingGroup.value = null;
     editForm.max_reasoning_effort = "";
     editForm.reasoning_effort_mappings = [];
+    editForm.max_reasoning_effort_over_limit = "downgrade";
+    editForm.force_openai_fast = false;
+    editForm.force_openai_ultrafast = false;
+    editForm.free_openai_fast = false;
     reasoningEffortPolicyRef.value?.resetValidation();
     modelRoutingRules.value = [];
     editForm.copy_accounts_from_group_ids = [];
@@ -513,6 +522,9 @@ export function useEditGroupController({
         reasoningEffortMappingsToAPI(editForm.reasoning_effort_mappings),
         newValue,
       );
+      if (!supportsReasoningEffortPolicyPlatform(newValue)) {
+        editForm.max_reasoning_effort_over_limit = "downgrade";
+      }
       reasoningEffortPolicyRef.value?.resetValidation();
       if (
         !["openai", "antigravity", "anthropic", "gemini"].includes(newValue)

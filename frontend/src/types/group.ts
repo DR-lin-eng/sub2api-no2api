@@ -29,9 +29,13 @@ export interface OpenAIMessagesDispatchModelConfig {
   exact_model_mappings?: Record<string, string>
 }
 
+export type ReasoningEffortMatchType = 'exact' | 'prefix' | 'suffix'
+
 export interface ReasoningEffortMapping {
   from: string
   to: string
+  match_type?: ReasoningEffortMatchType
+  model?: string
 }
 
 export interface PricingInterval {
@@ -42,6 +46,8 @@ export interface PricingInterval {
   input_price: number | null
   output_price: number | null
   cache_write_price: number | null
+  cache_write_1h_price?: number | null
+  cache_write_12h_price?: number | null
   cache_read_price: number | null
   per_request_price: number | null
   sort_order: number
@@ -55,6 +61,11 @@ export interface ChannelModelPricing {
   input_price: number | null
   output_price: number | null
   cache_write_price: number | null
+  cache_write_1h_price?: number | null
+  cache_write_12h_price?: number | null
+  fast_multiplier?: number | null
+  flex_multiplier?: number | null
+  ultrafast_multiplier?: number | null
   cache_read_price: number | null
   image_input_price: number | null
   image_output_price: number | null
@@ -65,6 +76,7 @@ export interface ChannelModelPricing {
 
 export interface ChannelTimePricing {
   timezone: string
+  weekdays_only?: boolean
   periods: ChannelTimePricingPeriod[]
 }
 
@@ -90,6 +102,10 @@ export interface Group {
   rpm_limit?: number
   max_reasoning_effort?: string
   reasoning_effort_mappings?: ReasoningEffortMapping[]
+  max_reasoning_effort_over_limit?: 'downgrade' | 'deny'
+  force_openai_fast?: boolean
+  force_openai_ultrafast?: boolean
+  free_openai_fast?: boolean
   is_exclusive: boolean
   status: 'active' | 'inactive'
   subscription_type: SubscriptionType

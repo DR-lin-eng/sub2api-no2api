@@ -153,9 +153,13 @@ func cloneGroupForDuplicate(source *Group, operationID string) *Group {
 			Enabled: source.ModelAllowlist.Enabled,
 			Models:  append([]string(nil), source.ModelAllowlist.Models...),
 		},
-		RPMLimit:                source.RPMLimit,
-		MaxReasoningEffort:      source.MaxReasoningEffort,
-		ReasoningEffortMappings: append([]ReasoningEffortMapping(nil), source.ReasoningEffortMappings...),
+		RPMLimit:                    source.RPMLimit,
+		MaxReasoningEffort:          source.MaxReasoningEffort,
+		ReasoningEffortMappings:     append([]ReasoningEffortMapping(nil), source.ReasoningEffortMappings...),
+		MaxReasoningEffortOverLimit: source.MaxReasoningEffortOverLimit,
+		ForceOpenAIFast:             source.ForceOpenAIFast,
+		ForceOpenAIUltrafast:        source.ForceOpenAIUltrafast,
+		FreeOpenAIFast:              source.FreeOpenAIFast,
 	}
 }
 

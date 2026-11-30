@@ -96,6 +96,10 @@ export interface GroupEditorFormState {
   rpm_limit: number | string;
   max_reasoning_effort: string;
   reasoning_effort_mappings: ReasoningEffortMappingRow[];
+  max_reasoning_effort_over_limit: "downgrade" | "deny";
+  force_openai_fast: boolean;
+  force_openai_ultrafast: boolean;
+  free_openai_fast: boolean;
 }
 
 export interface GroupEditorDialogContext {

@@ -780,6 +780,8 @@ export default {
       peakNote: '高峰时段 {window} 计费倍率 ×{multiplier}'
     },
     table: {
+      timePricing: '分时倍率',
+      timePricingWeekdaysOnly: '仅工作日',
       model: '模型',
       copyModelId: '复制模型 ID {model}',
       input: '输入',

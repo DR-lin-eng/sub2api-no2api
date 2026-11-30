@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"strings"
+	"time"
 )
 
 // resolveAccountStatsCost 计算账号统计定价费用。
@@ -17,6 +18,7 @@ import (
 // upstreamModel 是最终发往上游的模型 ID。
 // totalCost 是本次请求的客户计费（倍率前），用于优先级 2。
 // serviceTier 是最终参与用户计费的 OpenAI 服务层级，用于优先级 3。
+// pricingAt 与本次客户计费使用同一时刻，避免跨峰谷请求的成本与售价错位。
 func resolveAccountStatsCost(
 	ctx context.Context,
 	channelService *ChannelService,
@@ -28,6 +30,7 @@ func resolveAccountStatsCost(
 	requestCount int,
 	totalCost float64,
 	serviceTier string,
+	pricingAt time.Time,
 	longContextBillingEnabled ...bool,
 ) *float64 {
 	if channelService == nil || upstreamModel == "" {
@@ -56,7 +59,7 @@ func resolveAccountStatsCost(
 
 	// 优先级 3：模型定价文件（LiteLLM）默认价格
 	if billingService != nil {
-		return tryModelFilePricing(billingService, upstreamModel, tokens, serviceTier, longContextBillingEnabled...)
+		return tryModelFilePricing(billingService, upstreamModel, tokens, serviceTier, pricingAt, longContextBillingEnabled...)
 	}
 
 	return nil
@@ -65,7 +68,7 @@ func resolveAccountStatsCost(
 // tryModelFilePricing 使用模型定价文件（LiteLLM/fallback）中的价格计算费用。
 // Reuse the same pricing pipeline as user billing so image-token subsets,
 // cache TTLs, service tiers and model policies cannot drift here.
-func tryModelFilePricing(billingService *BillingService, model string, tokens UsageTokens, serviceTier string, longContextBillingEnabled ...bool) *float64 {
+func tryModelFilePricing(billingService *BillingService, model string, tokens UsageTokens, serviceTier string, pricingAt time.Time, longContextBillingEnabled ...bool) *float64 {
 	enabled := true
 	if len(longContextBillingEnabled) > 0 {
 		enabled = longContextBillingEnabled[0]
@@ -73,6 +76,7 @@ func tryModelFilePricing(billingService *BillingService, model string, tokens Us
 	breakdown, err := billingService.CalculateCostUnified(CostInput{
 		Model: model, Tokens: tokens, RateMultiplier: 1,
 		ServiceTier: normalizeBillingServiceTier(serviceTier), LongContextBillingEnabled: &enabled,
+		PricingAt: pricingAt,
 	})
 	if err != nil || breakdown == nil || breakdown.TotalCost <= 0 {
 		return nil
@@ -193,11 +197,13 @@ func calculateTokenStatsCost(pricing *ChannelModelPricing, tokens UsageTokens) *
 		totalTokens := tokens.InputTokens + tokens.OutputTokens + tokens.CacheCreationTokens + tokens.CacheReadTokens
 		if iv := FindMatchingInterval(pricing.Intervals, totalTokens); iv != nil {
 			p = &ChannelModelPricing{
-				InputPrice:      iv.InputPrice,
-				OutputPrice:     iv.OutputPrice,
-				CacheWritePrice: iv.CacheWritePrice,
-				CacheReadPrice:  iv.CacheReadPrice,
-				PerRequestPrice: iv.PerRequestPrice,
+				InputPrice:         iv.InputPrice,
+				OutputPrice:        iv.OutputPrice,
+				CacheWritePrice:    iv.CacheWritePrice,
+				CacheWrite1hPrice:  iv.CacheWrite1hPrice,
+				CacheWrite12hPrice: iv.CacheWrite12hPrice,
+				CacheReadPrice:     iv.CacheReadPrice,
+				PerRequestPrice:    iv.PerRequestPrice,
 			}
 		}
 	}
@@ -209,7 +215,7 @@ func calculateTokenStatsCost(pricing *ChannelModelPricing, tokens UsageTokens) *
 	}
 	cost := float64(tokens.InputTokens)*deref(p.InputPrice) +
 		float64(tokens.OutputTokens)*deref(p.OutputPrice) +
-		float64(tokens.CacheCreationTokens)*deref(p.CacheWritePrice) +
+		accountStatsCacheWriteCost(tokens, p) +
 		float64(tokens.CacheReadTokens)*deref(p.CacheReadPrice) +
 		float64(tokens.ImageOutputTokens)*deref(p.ImageOutputPrice)
 	if cost <= 0 {
@@ -229,6 +235,7 @@ func applyAccountStatsCost(
 	upstreamModel, requestedModel string,
 	tokens UsageTokens,
 	totalCost float64,
+	pricingAt time.Time,
 	longContextBillingEnabled ...bool,
 ) {
 	model := upstreamModel
@@ -244,6 +251,22 @@ func applyAccountStatsCost(
 		serviceTier = *usageLog.ServiceTier
 	}
 	usageLog.AccountStatsCost = resolveAccountStatsCost(
-		ctx, cs, bs, accountID, groupID, model, tokens, requestCount, totalCost, serviceTier, longContextBillingEnabled...,
+		ctx, cs, bs, accountID, groupID, model, tokens, requestCount, totalCost, serviceTier, pricingAt, longContextBillingEnabled...,
 	)
+}
+
+func accountStatsCacheWriteCost(tokens UsageTokens, p *ChannelModelPricing) float64 {
+	base := 0.0
+	if p.CacheWritePrice != nil {
+		base = *p.CacheWritePrice
+	}
+	if p.CacheWrite12hPrice != nil && tokens.CacheCreation12hTokens > 0 &&
+		tokens.CacheCreation30mTokens >= 0 && tokens.CacheCreation30mTokens+tokens.CacheCreation12hTokens == tokens.CacheCreationTokens {
+		return float64(tokens.CacheCreation30mTokens)*base + float64(tokens.CacheCreation12hTokens)**p.CacheWrite12hPrice
+	}
+	if p.CacheWrite1hPrice != nil && tokens.CacheCreation1hTokens > 0 {
+		oneHour := min(tokens.CacheCreation1hTokens, tokens.CacheCreationTokens)
+		return float64(tokens.CacheCreationTokens-oneHour)*base + float64(oneHour)**p.CacheWrite1hPrice
+	}
+	return float64(tokens.CacheCreationTokens) * base
 }

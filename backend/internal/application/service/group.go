@@ -111,6 +111,14 @@ type Group struct {
 	MaxReasoningEffort string
 	// ReasoningEffortMappings rewrites explicit request values before applying the ceiling.
 	ReasoningEffortMappings []ReasoningEffortMapping
+	// MaxReasoningEffortOverLimit is downgrade (default) or deny.
+	MaxReasoningEffortOverLimit string
+	// ForceOpenAIFast forces service_tier=priority for OpenAI requests.
+	ForceOpenAIFast bool
+	// ForceOpenAIUltrafast forces service_tier=ultrafast for supported models.
+	ForceOpenAIUltrafast bool
+	// FreeOpenAIFast bills OpenAI Fast/Ultrafast requests at Standard price.
+	FreeOpenAIFast bool
 
 	ProfitControlEnabled bool
 	ProfitMinMargin      float64

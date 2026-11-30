@@ -89,14 +89,14 @@ func TestNormalizeMaxReasoningEffortForPlatform(t *testing.T) {
 func TestOpenAIReasoningEffortPolicyContext(t *testing.T) {
 	body := []byte(`{"reasoning":{"effort":"max"}}`)
 
-	unbound, changed := ApplyOpenAIReasoningEffortPolicyFromContext(context.Background(), body)
+	unbound, changed, _ := ApplyOpenAIReasoningEffortPolicyFromContext(context.Background(), body)
 	require.False(t, changed)
 	require.Equal(t, body, unbound)
 
 	mappings := []ReasoningEffortMapping{{From: "max", To: "xhigh"}}
-	ctx := WithOpenAIReasoningEffortPolicy(context.Background(), "medium", mappings)
+	ctx := WithOpenAIReasoningEffortPolicy(context.Background(), "medium", mappings, "")
 	mappings[0].To = "low"
-	got, changed := ApplyOpenAIReasoningEffortPolicyFromContext(ctx, body)
+	got, changed, _ := ApplyOpenAIReasoningEffortPolicyFromContext(ctx, body)
 	require.True(t, changed)
 	require.Equal(t, "medium", gjson.GetBytes(got, "reasoning.effort").String())
 }
@@ -127,7 +127,7 @@ func TestApplyOpenAIReasoningEffortPolicy(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, changed := ApplyOpenAIReasoningEffortPolicy([]byte(tt.body), tt.max, tt.mappings)
+			got, changed, _ := ApplyOpenAIReasoningEffortPolicy([]byte(tt.body), tt.max, tt.mappings, "")
 			require.Equal(t, tt.changed, changed)
 			if tt.path != "" {
 				require.Equal(t, tt.want, gjson.GetBytes(got, tt.path).String())
@@ -146,20 +146,66 @@ func BenchmarkApplyOpenAIReasoningEffortPolicy(b *testing.B) {
 	b.Run("disabled", func(b *testing.B) {
 		b.ReportAllocs()
 		for range b.N {
-			reasoningEffortPolicyBenchmarkBody, reasoningEffortPolicyBenchmarkChanged = ApplyOpenAIReasoningEffortPolicy(body, "", nil)
+			reasoningEffortPolicyBenchmarkBody, reasoningEffortPolicyBenchmarkChanged, _ = ApplyOpenAIReasoningEffortPolicy(body, "", nil, "")
 		}
 	})
 	b.Run("enabled_without_request_field", func(b *testing.B) {
 		b.ReportAllocs()
 		for range b.N {
-			reasoningEffortPolicyBenchmarkBody, reasoningEffortPolicyBenchmarkChanged = ApplyOpenAIReasoningEffortPolicy(body, "medium", nil)
+			reasoningEffortPolicyBenchmarkBody, reasoningEffortPolicyBenchmarkChanged, _ = ApplyOpenAIReasoningEffortPolicy(body, "medium", nil, "")
 		}
 	})
 	b.Run("enabled_with_cap", func(b *testing.B) {
 		bodyWithEffort := []byte(`{"model":"gpt-5.6","reasoning":{"effort":"xhigh"}}`)
 		b.ReportAllocs()
 		for range b.N {
-			reasoningEffortPolicyBenchmarkBody, reasoningEffortPolicyBenchmarkChanged = ApplyOpenAIReasoningEffortPolicy(bodyWithEffort, "medium", nil)
+			reasoningEffortPolicyBenchmarkBody, reasoningEffortPolicyBenchmarkChanged, _ = ApplyOpenAIReasoningEffortPolicy(bodyWithEffort, "medium", nil, "")
 		}
 	})
 }
+
+func TestApplyOpenAIReasoningEffortPolicyOverLimitDeny(t *testing.T) {
+	body := []byte(`{"model":"gpt-5.5","reasoning":{"effort":"xhigh"}}`)
+	_, changed, err := ApplyOpenAIReasoningEffortPolicy(body, "medium", nil, ReasoningEffortOverLimitDeny)
+	require.False(t, changed)
+	require.True(t, IsReasoningEffortPolicyDenied(err))
+
+	got, changed, err := ApplyOpenAIReasoningEffortPolicy(body, "medium", nil, "")
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, "medium", gjson.GetBytes(got, "reasoning.effort").String())
+
+	_, _, err = ApplyOpenAIReasoningEffortPolicy([]byte(`{"reasoning":{"effort":"low"}}`), "medium", nil, ReasoningEffortOverLimitDeny)
+	require.NoError(t, err)
+}
+
+func TestApplyOpenAIReasoningEffortPolicyModelScopedMappings(t *testing.T) {
+	mappings, err := NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{
+		{From: "high", To: "low"},
+		{From: "high", To: "medium", MatchType: "prefix", Model: "gpt-5"},
+		{From: "high", To: "minimal", MatchType: "prefix", Model: "gpt-5.5"},
+		{From: "high", To: "xhigh", MatchType: "suffix", Model: "-codex"},
+		{From: "high", To: "max", Model: "GPT-5.5-Codex"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "exact", mappings[4].MatchType)
+	cases := map[string]string{
+		"gpt-5.5-codex": "max",
+		"gpt-5.5":       "minimal",
+		"gpt-5.4":       "medium",
+		"o3-codex":      "xhigh",
+		"claude":        "low",
+	}
+	for model, want := range cases {
+		body := []byte(`{"model":"` + model + `","reasoning":{"effort":"high"}}`)
+		got, _, err := ApplyOpenAIReasoningEffortPolicy(body, "", mappings, "")
+		require.NoError(t, err)
+		require.Equal(t, want, gjson.GetBytes(got, "reasoning.effort").String(), model)
+	}
+	_, err = NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "high", To: "low", MatchType: "glob", Model: "x"}})
+	require.Error(t, err)
+	_, err = NormalizeMaxReasoningEffortOverLimitForPlatformForTest("anthropic", "deny")
+	require.Error(t, err)
+}
+
+var NormalizeMaxReasoningEffortOverLimitForPlatformForTest = normalizeMaxReasoningEffortOverLimitForPlatform
