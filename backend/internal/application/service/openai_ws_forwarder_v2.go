@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
@@ -500,10 +502,11 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 
 	clientDisconnected := false
 	clientDisconnectDrainStartedAt := time.Time{}
-	// Upstream reads never observe client cancellation: the pooled reader aborts
-	// the socket when its context ends, which would lose the terminal usage. A
-	// disconnect is detected between reads and drained within one read timeout.
-	upstreamReadCtx, releaseUpstreamReadCtx := openAIWSDetachedReadContext(ctx)
+	// Upstream reads do not end on client cancellation: the pooled reader aborts
+	// the socket when its context ends, which would lose the terminal usage. The
+	// drain, including a read in flight when the client leaves, is bounded by
+	// one read timeout from the moment of cancellation.
+	upstreamReadCtx, clientCanceledAt, releaseUpstreamReadCtx := openAIWSDetachedReadContext(ctx, s.openAIWSReadTimeout())
 	defer releaseUpstreamReadCtx()
 	clientRequestCanceled := func() bool {
 		return ctx != nil && errors.Is(ctx.Err(), context.Canceled)
@@ -514,6 +517,9 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		}
 		clientDisconnected = true
 		clientDisconnectDrainStartedAt = time.Now()
+		if canceledAt := clientCanceledAt(); !canceledAt.IsZero() && canceledAt.Before(clientDisconnectDrainStartedAt) {
+			clientDisconnectDrainStartedAt = canceledAt
+		}
 		logOpenAIWSModeInfo(
 			"client_disconnected account_id=%d conn_id=%s cause=%s events=%d token_events=%d",
 			account.ID,
@@ -911,13 +917,6 @@ readLoop:
 			return nil, fmt.Errorf("openai ws error event: %s", errMsg)
 		}
 
-		if eventType == "response.failed" && !wroteDownstream && clientDisconnected &&
-			(IsOpenAIGenericUpstreamFailureBody(message) || isOpenAIWSOverloadPayload(message)) {
-			// The client is gone, so there is no failover: keep the account signal
-			// and settle the drained terminal usage below.
-			s.handleOpenAIWSTerminalTransientFailure(ctx, account, mappedModel, lease.HandshakeHeaders(), message)
-		}
-
 		if eventType == "response.failed" && account.IsCodexPrewarmContinuationEnabled() && !wroteDownstream && !clientDisconnected {
 			errCodeRaw, errTypeRaw, _ := parseOpenAIWSErrorEventFields(message)
 			statusCode := openAIWSPayloadStatusCode(message)
@@ -1156,14 +1155,46 @@ func stripCodexSparkImageGenerationToolFromRawPayload(payload []byte, model stri
 }
 
 // openAIWSDetachedReadContext keeps the request deadline but drops client
-// cancellation for upstream WS reads.
-func openAIWSDetachedReadContext(ctx context.Context) (context.Context, context.CancelFunc) {
+// cancellation for upstream WS reads. Once ctx is canceled, the returned
+// context ends after drainBudget, and the cancellation time is reported.
+func openAIWSDetachedReadContext(ctx context.Context, drainBudget time.Duration) (context.Context, func() time.Time, func()) {
 	if ctx == nil {
-		return context.Background(), func() {}
+		return context.Background(), func() time.Time { return time.Time{} }, func() {}
 	}
 	detached := context.WithoutCancel(ctx)
+	var readCtx context.Context
+	var cancelRead context.CancelFunc
 	if deadline, ok := ctx.Deadline(); ok {
-		return context.WithDeadline(detached, deadline)
+		readCtx, cancelRead = context.WithDeadline(detached, deadline)
+	} else {
+		readCtx, cancelRead = context.WithCancel(detached)
 	}
-	return detached, func() {}
+	var canceledAtNano atomic.Int64
+	var timerMu sync.Mutex
+	var drainTimer *time.Timer
+	stopAfter := context.AfterFunc(ctx, func() {
+		canceledAtNano.Store(time.Now().UnixNano())
+		if drainBudget <= 0 {
+			return
+		}
+		timerMu.Lock()
+		drainTimer = time.AfterFunc(drainBudget, cancelRead)
+		timerMu.Unlock()
+	})
+	canceledAt := func() time.Time {
+		if n := canceledAtNano.Load(); n != 0 {
+			return time.Unix(0, n)
+		}
+		return time.Time{}
+	}
+	release := func() {
+		stopAfter()
+		timerMu.Lock()
+		if drainTimer != nil {
+			drainTimer.Stop()
+		}
+		timerMu.Unlock()
+		cancelRead()
+	}
+	return readCtx, canceledAt, release
 }
