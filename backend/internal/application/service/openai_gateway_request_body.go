@@ -1325,9 +1325,69 @@ func openAIFastPolicySettingsFromContext(ctx context.Context) *OpenAIFastPolicyS
 // 到了上游可识别值；passthrough（OpenAI 自动透传） / native /responses 等
 // 入口没有这一前置步骤，pass 路径下若不在此处归一化，"fast" 就会被原样
 // 透传到 OpenAI 上游导致 400/拒绝。把归一化收敛到本函数，所有入口行为一致。
+func groupSupportsOpenAIFast(platform string) bool {
+	return platform == PlatformOpenAI || platform == PlatformComposite
+}
+
+func sanitizeGroupOpenAIFast(group *Group) {
+	if group != nil && !groupSupportsOpenAIFast(group.Platform) {
+		group.ForceOpenAIFast = false
+		group.ForceOpenAIUltrafast = false
+		group.FreeOpenAIFast = false
+	}
+}
+
+func openAIModelSupportsUltrafast(model string) bool {
+	return isOpenAIGPT6AstraModel(model) || isOpenAIGPT61SolModel(model) || isOpenAIGPT62Model(model)
+}
+
+// openAIGroupForcedServiceTier resolves the trusted group override as
+// Ultrafast (supported models only) > Fast > client value (""). The global
+// Fast/Flex policy still evaluates the forced value afterwards.
+func openAIGroupForcedServiceTier(ctx context.Context, account *Account, model string) string {
+	if ctx == nil || account == nil || account.Platform != PlatformOpenAI {
+		return ""
+	}
+	group, _ := ctx.Value(ctxkey.Group).(*Group)
+	if !IsGroupContextValid(group) || !groupSupportsOpenAIFast(group.Platform) {
+		return ""
+	}
+	if group.ForceOpenAIUltrafast && openAIModelSupportsUltrafast(model) {
+		return OpenAIFastTierUltrafast
+	}
+	if group.ForceOpenAIFast {
+		return OpenAIFastTierPriority
+	}
+	return ""
+}
+
+// groupBillsOpenAIFastAtStandard reports whether the customer charge of a
+// Fast/Ultrafast request should use the Standard tier price.
+func groupBillsOpenAIFastAtStandard(apiKey *APIKey, account *Account, serviceTier string) bool {
+	if apiKey == nil || apiKey.Group == nil || !apiKey.Group.FreeOpenAIFast || !groupSupportsOpenAIFast(apiKey.Group.Platform) {
+		return false
+	}
+	if account == nil || !account.IsOpenAI() {
+		return false
+	}
+	switch normalizeBillingServiceTier(serviceTier) {
+	case "priority", "ultrafast":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *OpenAIGatewayService) applyOpenAIFastPolicyToBody(ctx context.Context, account *Account, model string, body []byte) ([]byte, error) {
 	if len(body) == 0 {
 		return body, nil
+	}
+	if forcedTier := openAIGroupForcedServiceTier(ctx, account, model); forcedTier != "" && gjson.GetBytes(body, "service_tier").String() != forcedTier {
+		updated, err := sjson.SetBytes(body, "service_tier", forcedTier)
+		if err != nil {
+			return body, fmt.Errorf("force group service_tier %s on body: %w", forcedTier, err)
+		}
+		body = updated
 	}
 	rawTier := gjson.GetBytes(body, "service_tier").String()
 	if rawTier == "" {
@@ -1439,6 +1499,13 @@ func (s *OpenAIGatewayService) applyOpenAIFastPolicyToWSResponseCreate(
 	// upstream reject it rather than guessing at our layer.
 	if frameType != "response.create" {
 		return frame, nil, nil
+	}
+	if forcedTier := openAIGroupForcedServiceTier(ctx, account, model); forcedTier != "" && gjson.GetBytes(frame, "service_tier").String() != forcedTier {
+		updated, err := sjson.SetBytes(frame, "service_tier", forcedTier)
+		if err != nil {
+			return frame, nil, fmt.Errorf("force group service_tier %s in ws frame: %w", forcedTier, err)
+		}
+		frame = updated
 	}
 	rawTier := gjson.GetBytes(frame, "service_tier").String()
 	if rawTier == "" {

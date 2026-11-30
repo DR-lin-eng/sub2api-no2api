@@ -233,6 +233,10 @@ func groupFromServiceBase(g *service.Group) Group {
 		RPMLimit:                        g.RPMLimit,
 		MaxReasoningEffort:              g.MaxReasoningEffort,
 		ReasoningEffortMappings:         g.ReasoningEffortMappings,
+		MaxReasoningEffortOverLimit:     g.MaxReasoningEffortOverLimit,
+		ForceOpenAIFast:                 g.ForceOpenAIFast,
+		ForceOpenAIUltrafast:            g.ForceOpenAIUltrafast,
+		FreeOpenAIFast:                  g.FreeOpenAIFast,
 		CreatedAt:                       g.CreatedAt,
 		UpdatedAt:                       g.UpdatedAt,
 	}
