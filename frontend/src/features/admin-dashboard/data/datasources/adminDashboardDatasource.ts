@@ -134,6 +134,7 @@ export interface DashboardSnapshotV2Params extends TrendParams {
   include_group_stats?: boolean
   include_users_trend?: boolean
   users_trend_limit?: number
+  users_trend_metric?: UserTrendMetric
   include_user_ranking?: boolean
   user_ranking_limit?: number
 }
@@ -236,8 +237,11 @@ export async function getApiKeyUsageTrend(
   return data
 }
 
+export type UserTrendMetric = 'tokens' | 'actual_cost'
+
 export interface UserTrendParams extends TrendParams {
   limit?: number
+  metric?: UserTrendMetric
 }
 
 export interface UserTrendResponse {

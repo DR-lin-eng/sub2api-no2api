@@ -105,3 +105,7 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 
 - #6590：走 Responses→Chat 桥的 API Key 账号，Codex manifest 中未声明 `supports_search_tool` 的模型补为 `true`，Codex 可按需发现 MCP/App 工具；上游显式值优先。
 - #7595：分组模型白名单的 `*` 可出现在任意位置（如 `gpt-*-codex`），匹配零分配；仅末尾通配的存量条目行为不变。
+
+## B7 追加（1 项）
+
+- #7646：管理端「最近使用」用户趋势可切换 Token / 实际消费，Top 12 按所选指标排序。复用 snapshot-v2 的单次扫描 user insights SQL，仅切换固定排序列，不增加查询；`users_trend_metric`（snapshot-v2）与 `metric`（`/admin/dashboard/users-trend`）取 `tokens`（默认）或 `actual_cost`，未知值按 `tokens` 处理。默认指标的缓存键和响应 JSON 不变，升级无需迁移；消费排行仍按实际消费排序。

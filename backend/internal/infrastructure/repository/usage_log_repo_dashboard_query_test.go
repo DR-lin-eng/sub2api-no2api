@@ -85,7 +85,7 @@ func TestGetDashboardUserInsightsUsesOneUsageScanQuery(t *testing.T) {
 		WillReturnRows(rows)
 
 	repo := &usageLogRepository{sql: db}
-	got, err := repo.GetDashboardUserInsights(context.Background(), start, end, "day", 12, 8)
+	got, err := repo.GetDashboardUserInsights(context.Background(), start, end, "day", 12, 8, "tokens")
 	require.NoError(t, err)
 	require.Len(t, got.Trend, 1)
 	require.Equal(t, int64(30), got.Trend[0].Tokens)
@@ -153,5 +153,28 @@ func TestGetUserDashboardStatsKeepsCoreStatsWhenPlatformQueryFails(t *testing.T)
 	require.Equal(t, int64(3), stats.TotalRequests)
 	require.Equal(t, int64(50), stats.TotalTokens)
 	require.Empty(t, stats.ByPlatform)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestGetDashboardUserInsightsRanksTrendByActualCost(t *testing.T) {
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherRegexp))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	start := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	end := start.Add(24 * time.Hour)
+	rows := sqlmock.NewRows([]string{
+		"row_kind", "date", "user_id", "email", "username", "requests", "tokens", "cost", "actual_cost",
+		"total_actual_cost", "total_requests", "total_tokens", "row_order",
+	}).AddRow("trend", "2026-07-01", 9, "s@example.com", "spender", 1, 10, 5, 5, 0, 0, 0, 1)
+	mock.ExpectQuery(`ORDER BY actual_cost DESC, user_id ASC LIMIT \$3[\s\S]*ORDER BY b\.date ASC, b\.actual_cost DESC`).
+		WithArgs(start, end, 1).
+		WillReturnRows(rows)
+
+	repo := &usageLogRepository{sql: db}
+	got, err := repo.GetUserUsageTrendByMetric(context.Background(), start, end, "day", 1, "actual_cost")
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, int64(9), got[0].UserID)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

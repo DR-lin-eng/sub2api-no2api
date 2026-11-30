@@ -74,6 +74,7 @@ export default {
       noGroup: '无分组',
       requests: '请求',
       tokens: 'Token',
+      actualSpending: '实际消费',
       cache: '缓存',
       recentUsage: '最近使用',
       viewModelDistribution: '模型分布',

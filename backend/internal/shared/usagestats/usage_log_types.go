@@ -147,6 +147,20 @@ type UserUsageTrendPoint struct {
 	ActualCost float64 `json:"actual_cost"` // 实际扣除
 }
 
+// User usage trend ranking metrics: which total selects the top users.
+const (
+	UserTrendMetricTokens     = "tokens"
+	UserTrendMetricActualCost = "actual_cost"
+)
+
+// NormalizeUserTrendMetric falls back to token ranking for unknown values.
+func NormalizeUserTrendMetric(metric string) string {
+	if metric == UserTrendMetricActualCost {
+		return UserTrendMetricActualCost
+	}
+	return UserTrendMetricTokens
+}
+
 // UserSpendingRankingItem represents a user spending ranking row.
 type UserSpendingRankingItem struct {
 	UserID     int64   `json:"user_id"`

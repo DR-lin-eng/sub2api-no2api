@@ -1762,7 +1762,7 @@ func (s *UsageLogRepoSuite) TestGetDashboardUserInsights() {
 	s.createUsageLog(userByTokens, keyByTokens, account, 100, 200, 1.0, base)
 	s.createUsageLog(userBySpend, keyBySpend, account, 50, 100, 5.0, base)
 
-	insights, err := s.repo.GetDashboardUserInsights(s.ctx, base.Add(-time.Hour), base.Add(time.Hour), "day", 1, 1)
+	insights, err := s.repo.GetDashboardUserInsights(s.ctx, base.Add(-time.Hour), base.Add(time.Hour), "day", 1, 1, "tokens")
 	s.Require().NoError(err)
 	s.Require().Len(insights.Trend, 1)
 	s.Require().Equal(userByTokens.ID, insights.Trend[0].UserID)
