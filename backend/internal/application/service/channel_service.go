@@ -751,6 +751,18 @@ func checkPricesNotNegative(p ChannelModelPricing) error {
 			return infraerrors.BadRequest("NEGATIVE_PRICE", fmt.Sprintf("%s must be >= 0", c.field))
 		}
 	}
+	for _, m := range []struct {
+		field string
+		val   *float64
+	}{
+		{"fast_multiplier", p.FastMultiplier},
+		{"flex_multiplier", p.FlexMultiplier},
+		{"ultrafast_multiplier", p.UltrafastMultiplier},
+	} {
+		if m.val != nil && (*m.val <= 0 || *m.val > 1000) {
+			return infraerrors.BadRequest("INVALID_SERVICE_TIER_MULTIPLIER", fmt.Sprintf("%s must be > 0 and <= 1000", m.field))
+		}
+	}
 	return nil
 }
 
