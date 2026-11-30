@@ -52,16 +52,20 @@ func (s *ApiKeyCacheSuite) TestCreateAttemptCount() {
 			},
 		},
 		{
-			name: "delete_removes_key",
+			name: "create_count_fixed_window",
 			fn: func(ctx context.Context, rdb *redis.Client, cache *apiKeyCache) {
 				userID := int64(1)
 
-				require.NoError(s.T(), cache.IncrementCreateAttemptCount(ctx, userID))
-				require.NoError(s.T(), cache.DeleteCreateAttemptCount(ctx, userID), "DeleteCreateAttemptCount")
+				first, err := cache.IncrementCreateCount(ctx, userID, time.Hour)
+				require.NoError(s.T(), err)
+				require.Equal(s.T(), int64(1), first)
+				second, err := cache.IncrementCreateCount(ctx, userID, 2*time.Hour)
+				require.NoError(s.T(), err)
+				require.Equal(s.T(), int64(2), second)
 
-				count, err := cache.GetCreateAttemptCount(ctx, userID)
-				require.NoError(s.T(), err, "expected nil error after delete")
-				require.Equal(s.T(), 0, count, "expected zero count after delete")
+				ttl, err := rdb.TTL(ctx, apiKeyCreateCountKey(userID)).Result()
+				require.NoError(s.T(), err, "TTL")
+				s.AssertTTLWithin(ttl, 1*time.Second, time.Hour)
 			},
 		},
 	}

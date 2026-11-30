@@ -36,6 +36,21 @@ func TestAPIKeyRepoSuite(t *testing.T) {
 
 // --- Create / GetByID / GetByKey ---
 
+func (s *APIKeyRepoSuite) TestCreateWithinUserLimit() {
+	user := s.mustCreateUser("create-limit@test.com")
+	newKey := func(value string) *service.APIKey {
+		return &service.APIKey{UserID: user.ID, Key: value, Name: value, Status: service.StatusActive}
+	}
+
+	s.Require().NoError(s.repo.CreateWithinUserLimit(s.ctx, newKey("sk-limit-1"), 2))
+	second := newKey("sk-limit-2")
+	s.Require().NoError(s.repo.CreateWithinUserLimit(s.ctx, second, 2))
+	s.Require().ErrorIs(s.repo.CreateWithinUserLimit(s.ctx, newKey("sk-limit-3"), 2), service.ErrAPIKeyCountExceeded)
+
+	s.Require().NoError(s.repo.Delete(s.ctx, second.ID))
+	s.Require().NoError(s.repo.CreateWithinUserLimit(s.ctx, newKey("sk-limit-3"), 2), "deleted keys must not count")
+}
+
 func (s *APIKeyRepoSuite) TestCreate() {
 	user := s.mustCreateUser("create@test.com")
 
