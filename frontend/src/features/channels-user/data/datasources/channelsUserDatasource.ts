@@ -33,6 +33,12 @@ export interface UserPricingInterval {
   per_request_price: number | null
 }
 
+export interface UserChannelTimePricing {
+  timezone: string
+  weekdays_only?: boolean
+  periods: { start_time: string; end_time: string; multiplier: number }[]
+}
+
 export interface UserSupportedModelPricing {
   billing_mode: BillingMode
   input_price: number | null
@@ -43,6 +49,7 @@ export interface UserSupportedModelPricing {
   image_output_price: number | null
   per_request_price: number | null
   intervals: UserPricingInterval[]
+  time_pricing?: UserChannelTimePricing | null
 }
 
 export interface UserSupportedModel {

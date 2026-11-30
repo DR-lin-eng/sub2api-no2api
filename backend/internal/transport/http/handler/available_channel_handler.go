@@ -79,6 +79,8 @@ type userSupportedModelPricing struct {
 	ImageOutputPrice   *float64                 `json:"image_output_price"`
 	PerRequestPrice    *float64                 `json:"per_request_price"`
 	Intervals          []userPricingIntervalDTO `json:"intervals"`
+	// TimePricing exposes the channel time-of-day multiplier schedule (read-only).
+	TimePricing *service.ChannelTimePricing `json:"time_pricing,omitempty"`
 }
 
 // userPricingIntervalDTO 定价区间白名单（去掉内部 ID、SortOrder 等前端不渲染的字段）。
@@ -327,5 +329,6 @@ func toUserPricing(p *service.ChannelModelPricing) *userSupportedModelPricing {
 		ImageOutputPrice:   p.ImageOutputPrice,
 		PerRequestPrice:    p.PerRequestPrice,
 		Intervals:          intervals,
+		TimePricing:        p.TimePricing,
 	}
 }

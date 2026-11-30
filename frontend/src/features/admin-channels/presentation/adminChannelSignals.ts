@@ -28,6 +28,9 @@ export interface PricingFormEntry {
   image_input_price: number | string | null
   image_output_price: number | string | null
   per_request_price: number | string | null
+  fast_multiplier?: number | string | null
+  flex_multiplier?: number | string | null
+  ultrafast_multiplier?: number | string | null
   intervals: IntervalFormEntry[]
   time_pricing?: {
     timezone: string
