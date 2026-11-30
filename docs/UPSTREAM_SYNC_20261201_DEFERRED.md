@@ -61,3 +61,13 @@ Docker `golang:1.26.11-alpine` 运行 `go test -tags=unit` 覆盖 `application/s
 #7303 每次 `Read` 增加一次无竞争互斥锁，用于保证 `Close` 不与阻塞读并发关闭底层连接；调用方 context 不被取消，计费分离 context 与重试不受影响。完整读完的响应仍复用 keep-alive 连接，HTTP/2 单流关闭不影响同连接其他流。
 
 A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错误也带 code；图片等待队列已满返回 `gateway_queue_full`，等待超时返回 `gateway_concurrency_limit`；Compose 传入 `SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS`，未设置时传空值，不覆盖 YAML 配置。
+
+## B1 追加（3 项）
+
+| 上游 PR | 能力 | 当前 owner | 状态 |
+| --- | --- | --- | --- |
+| #7448 | Gemini 传输层错误换号，不再同账号退避重试；持久故障临时摘除账号 | `gemini_upstream_transport_error.go` | 已实现 |
+| #7442 | 图片 API Key 账号余额不足：冷却 `openai:image_generation` 5 分钟并换号，耗尽返回 402 `insufficient_balance` | `openai_images_balance.go`、`openai_gateway_support.go` | 已实现 |
+| #7609 | 客户端断开统一 499，纯客户端取消不记 Ops 上游错误 | `failover_loop.go`、`ops_error_logger.go`、`openai_upstream_transport_error.go` | 已实现 |
+
+#7448 去掉同账号退避后，传输故障的最坏延迟从多次退避缩短为一次换号；冷却分类复用本地共享的传输错误分类器。#7442 余额识别复用 `isUpstreamInsufficientBalanceError`，池模式账号不冷却，开启余额不足自动禁用时沿用现有禁用路径。#7609 的 googleapi 499→`CANCELLED` 映射本地已有，未重复修改。
