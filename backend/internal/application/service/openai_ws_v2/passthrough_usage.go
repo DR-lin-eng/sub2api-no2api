@@ -79,12 +79,15 @@ func parseUsageAndAccumulate(
 		CacheReadInputTokens:     cachedTokens,
 		ImageOutputTokens:        int(imageTokens),
 	}
+	parsedUsage.CacheCreation30mTokens, parsedUsage.CacheCreation12hTokens = apicompat.CacheCreationTTLTokensFromUsage(usageResult, parsedUsage.CacheCreationInputTokens)
 
 	state.usage.InputTokens += parsedUsage.InputTokens
 	state.usage.ImageInputTokens += parsedUsage.ImageInputTokens
 	state.usage.OutputTokens += parsedUsage.OutputTokens
 	state.usage.ReasoningTokens = apicompat.SumReasoningTokens(state.usage.ReasoningTokens, parsedUsage.ReasoningTokens)
 	state.usage.CacheCreationInputTokens += parsedUsage.CacheCreationInputTokens
+	state.usage.CacheCreation30mTokens += parsedUsage.CacheCreation30mTokens
+	state.usage.CacheCreation12hTokens += parsedUsage.CacheCreation12hTokens
 	state.usage.CacheReadInputTokens += parsedUsage.CacheReadInputTokens
 	state.usage.ImageOutputTokens += parsedUsage.ImageOutputTokens
 	return parsedUsage

@@ -1422,25 +1422,7 @@ func openAIUsageFromGJSON(value gjson.Result) (OpenAIUsage, bool) {
 // Missing, partial or inconsistent details keep the aggregate's legacy price;
 // request-side TTL hints never prove which lifetime was written.
 func openAICacheCreationTTLTokensFromUsage(value gjson.Result, aggregate int) (int, int) {
-	if aggregate <= 0 {
-		return 0, 0
-	}
-	for _, path := range [...]string{"input_tokens_details.cache_write_tokens_details", "prompt_tokens_details.cache_write_tokens_details"} {
-		details := value.Get(path)
-		if !details.Exists() {
-			continue
-		}
-		short, long := details.Get("ttl_30m_tokens"), details.Get("ttl_12h_tokens")
-		if short.Type != gjson.Number || long.Type != gjson.Number {
-			return 0, 0
-		}
-		a, b := short.Int(), long.Int()
-		if a < 0 || b < 0 || float64(a) != short.Float() || float64(b) != long.Float() || a+b != int64(aggregate) {
-			return 0, 0
-		}
-		return int(a), int(b)
-	}
-	return 0, 0
+	return apicompat.CacheCreationTTLTokensFromUsage(value, aggregate)
 }
 
 func openAICacheReadTokensFromUsage(value gjson.Result) int {
