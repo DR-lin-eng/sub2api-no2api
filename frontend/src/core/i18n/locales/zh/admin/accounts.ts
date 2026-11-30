@@ -1,4 +1,5 @@
 import grokCatalog from './accounts.grok-catalog'
+import claudeResetCredits from './accounts.claude-reset'
 import upstreamUsage from './accounts.upstream-usage'
 import billingMessages from './accounts.billing'
 import accountPriority from './accountPriority'
@@ -450,6 +451,7 @@ export default {
         unlimitedSubscription: '无限订阅',
         subscriptionExpired: '订阅已到期'
       },
+      claudeResetCredits,
       openaiQuotaReset: {
         count: '次数', reset: '重置', localStats: '本地计数', serverUsage: '服务端 Token 用量', serverUsageFields: { lifetimeTokens: '累计 Token', peakDailyTokens: '单日峰值 Token', longestRunningTurnSec: '最长运行轮次', currentStreakDays: '当前连续天数', longestStreakDays: '最长连续天数', dailyBucket: '每日 Token', currentResetCycleTokens: '本次重置周期 Token', approximate: '估算' },
         countTooltipLoad: '服务端数据由「查询」按钮加载',

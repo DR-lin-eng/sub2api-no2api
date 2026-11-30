@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 24,
+    "adapted-local-scope": 26,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -973,6 +973,77 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、当前计费/准入契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7684,
+      "merge_sha": "052e08e764b8c1899202f1b81524cb4443317fb4",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7684",
+      "diff_sha256": "549a4a547dd7f59c84ed719f5a3584bbb225d30e1398946bb92ece0bf77db050",
+      "files": [
+        "backend/cmd/server/wire_gen.go",
+        "backend/internal/handler/admin/account_handler.go",
+        "backend/internal/handler/admin/claude_reset_handler.go",
+        "backend/internal/handler/wire.go",
+        "backend/internal/server/routes/admin.go",
+        "backend/internal/service/claude_reset_credits.go",
+        "backend/internal/service/claude_reset_credits_test.go",
+        "backend/internal/service/wire.go",
+        "frontend/src/api/admin/claudeResetCredits.ts",
+        "frontend/src/components/account/AccountUsageCell.vue",
+        "frontend/src/components/account/ClaudeResetCreditsCell.vue",
+        "frontend/src/components/account/__tests__/ClaudeResetCreditsCell.spec.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/claude_reset_credits.go",
+        "backend/internal/application/service/claude_reset_redeem.go",
+        "backend/internal/application/service/idempotency.go",
+        "backend/internal/transport/http/handler/admin/claude_reset_handler.go",
+        "backend/internal/transport/http/server/routes/admin.go",
+        "frontend/src/features/admin-accounts/presentation/widgets/ClaudeResetCreditsCell.vue"
+      ],
+      "decision": "按上游冻结版移植只读查询 GET /admin/accounts/:id/claude/reset-credits：仅 Anthropic OAuth 且含 user:profile 的账号，经账号代理、禁止重定向转发凭据，返回不含 grant/组织 ID 的脱敏快照；仅管理员手动点击时请求，不进入网关热路径。UA 版本取本地 claude.CLIVersion()（本地无 GetClaudeCodeClientVersion 设置）。前端放入 features/admin-accounts 的 widget + datasource。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、Anthropic reset 接口契约或本地幂等/锁契约改变时重新核对。"
+    },
+    {
+      "pr": 7726,
+      "merge_sha": "96f4c115c9749078f90cbf210a01d39baf3f53b6",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7726",
+      "diff_sha256": "df006b25cadf4191472ad078594181bda588ebd71f0ab35123a0ae6db28050f0",
+      "files": [
+        "backend/cmd/server/wire_gen.go",
+        "backend/internal/handler/admin/claude_reset_handler.go",
+        "backend/internal/handler/admin/claude_reset_handler_test.go",
+        "backend/internal/server/routes/admin.go",
+        "backend/internal/server/routes/claude_reset_redeem_routes_test.go",
+        "backend/internal/service/claude_reset_credits.go",
+        "backend/internal/service/claude_reset_redeem.go",
+        "backend/internal/service/claude_reset_redeem_test.go",
+        "backend/internal/service/wire.go",
+        "frontend/src/api/admin/claudeResetCredits.ts",
+        "frontend/src/components/account/AccountUsageCell.vue",
+        "frontend/src/components/account/ClaudeResetCreditsCell.vue",
+        "frontend/src/components/account/__tests__/ClaudeResetCreditsCell.spec.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/claude_reset_credits.go",
+        "backend/internal/application/service/claude_reset_redeem.go",
+        "backend/internal/application/service/idempotency.go",
+        "backend/internal/transport/http/handler/admin/claude_reset_handler.go",
+        "backend/internal/transport/http/server/routes/admin.go",
+        "frontend/src/features/admin-accounts/presentation/widgets/ClaudeResetCreditsCell.vue"
+      ],
+      "decision": "移植手动兑换 POST /admin/accounts/:id/claude/reset-credits/redeem：Idempotency-Key 必填，经本地 IdempotencyCoordinator 重放同一确认；账号与组织 Redis lease、组织级持久 fence（未确认结果封锁 24h、上游不可用 15min），兑换前重新查询且只由服务端选 next grant。本地 IdempotencyExecuteOptions 新增 ExecutionTimeout（只延长不缩短处理锁），其他调用方不变。路由与 Codex reset-quota 同在管理员鉴权与审计组下。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、Anthropic reset 接口契约或本地幂等/锁契约改变时重新核对。"
     }
   ]
 }
