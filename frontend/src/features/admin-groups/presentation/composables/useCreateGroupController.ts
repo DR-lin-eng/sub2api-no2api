@@ -456,6 +456,9 @@ export function useCreateGroupController({
         reasoningEffortMappingsToAPI(createForm.reasoning_effort_mappings),
         newValue,
       );
+      if (!supportsReasoningEffortPolicyPlatform(newValue)) {
+        createForm.max_reasoning_effort_over_limit = "downgrade";
+      }
       reasoningEffortPolicyRef.value?.resetValidation();
       if (
         !["openai", "antigravity", "anthropic", "gemini"].includes(newValue)
