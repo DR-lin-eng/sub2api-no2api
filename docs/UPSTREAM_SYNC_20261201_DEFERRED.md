@@ -60,4 +60,4 @@ Docker `golang:1.26.11-alpine` 运行 `go test -tags=unit` 覆盖 `application/s
 
 #7303 每次 `Read` 增加一次无竞争互斥锁，用于保证 `Close` 不与阻塞读并发关闭底层连接；调用方 context 不被取消，计费分离 context 与重试不受影响。完整读完的响应仍复用 keep-alive 连接，HTTP/2 单流关闭不影响同连接其他流。
 
-A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错误也带 code；图片等待队列已满返回 `gateway_queue_full`，等待超时返回 `gateway_concurrency_limit`；Compose 传入 `SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS`（默认 `true`）。
+A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错误也带 code；图片等待队列已满返回 `gateway_queue_full`，等待超时返回 `gateway_concurrency_limit`；Compose 传入 `SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS`，未设置时传空值，不覆盖 YAML 配置。
