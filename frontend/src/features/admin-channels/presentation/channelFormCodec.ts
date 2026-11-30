@@ -60,6 +60,9 @@ function pricingFormEntryToAPI(
       entry.per_request_price != null && entry.per_request_price !== ''
         ? Number(entry.per_request_price)
         : null,
+    fast_multiplier: entry.fast_multiplier != null && entry.fast_multiplier !== '' ? Number(entry.fast_multiplier) : null,
+    flex_multiplier: entry.flex_multiplier != null && entry.flex_multiplier !== '' ? Number(entry.flex_multiplier) : null,
+    ultrafast_multiplier: entry.ultrafast_multiplier != null && entry.ultrafast_multiplier !== '' ? Number(entry.ultrafast_multiplier) : null,
     intervals: formIntervalsToAPI(entry.intervals || []),
     ...(entry.time_pricing && entry.time_pricing.periods.length > 0
       ? {
@@ -93,6 +96,9 @@ function pricingAPIEntryToForm(
     image_input_price: perTokenToMTok(entry.image_input_price),
     image_output_price: perTokenToMTok(entry.image_output_price),
     per_request_price: entry.per_request_price,
+    fast_multiplier: entry.fast_multiplier ?? null,
+    flex_multiplier: entry.flex_multiplier ?? null,
+    ultrafast_multiplier: entry.ultrafast_multiplier ?? null,
     intervals: apiIntervalsToForm(entry.intervals || []),
     time_pricing: entry.time_pricing
       ? {

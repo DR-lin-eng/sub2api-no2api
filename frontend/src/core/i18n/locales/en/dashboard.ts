@@ -775,6 +775,8 @@ export default {
       peakNote: 'Peak hours {window}: billing rate ×{multiplier}'
     },
     table: {
+      timePricing: 'Time pricing',
+      timePricingWeekdaysOnly: 'weekdays only',
       model: 'Model',
       copyModelId: 'Copy model ID {model}',
       input: 'Input',
