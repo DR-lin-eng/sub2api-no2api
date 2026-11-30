@@ -9,10 +9,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	middleware "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
