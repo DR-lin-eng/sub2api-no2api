@@ -279,6 +279,10 @@ export function useCreateGroupController({
     createForm.rpm_limit = 0;
     createForm.max_reasoning_effort = "";
     createForm.reasoning_effort_mappings = [];
+    createForm.max_reasoning_effort_over_limit = "downgrade";
+    createForm.force_openai_fast = false;
+    createForm.force_openai_ultrafast = false;
+    createForm.free_openai_fast = false;
     reasoningEffortPolicyRef.value?.resetValidation();
     resetModelsListState(modelsListState);
     modelRoutingRules.value = [];

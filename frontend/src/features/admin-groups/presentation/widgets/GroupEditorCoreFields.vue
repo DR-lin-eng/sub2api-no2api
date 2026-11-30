@@ -214,7 +214,28 @@ const {
       :platform="form.platform"
       v-model:max-effort="form.max_reasoning_effort"
       v-model:mappings="form.reasoning_effort_mappings"
+      v-model:over-limit="form.max_reasoning_effort_over_limit"
     />
+    <div
+      v-if="form.platform === 'openai' || form.platform === 'composite'"
+      class="space-y-2"
+      data-testid="group-openai-service-tier"
+    >
+      <label class="input-label">{{ t("admin.groups.form.openaiServiceTier") }}</label>
+      <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+        <input v-model="form.force_openai_fast" type="checkbox" class="mt-0.5" data-testid="group-force-openai-fast" />
+        <span>{{ t("admin.groups.form.forceOpenAIFast") }}</span>
+      </label>
+      <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+        <input v-model="form.force_openai_ultrafast" type="checkbox" class="mt-0.5" data-testid="group-force-openai-ultrafast" />
+        <span>{{ t("admin.groups.form.forceOpenAIUltrafast") }}</span>
+      </label>
+      <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+        <input v-model="form.free_openai_fast" type="checkbox" class="mt-0.5" data-testid="group-free-openai-fast" />
+        <span>{{ t("admin.groups.form.freeOpenAIFast") }}</span>
+      </label>
+      <p class="input-hint">{{ t("admin.groups.form.openaiServiceTierHint") }}</p>
+    </div>
     <div
       v-if="form.subscription_type !== 'subscription'"
       :data-tour="isEdit ? undefined : 'group-form-exclusive'"

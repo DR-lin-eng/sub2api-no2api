@@ -197,11 +197,13 @@ func calculateTokenStatsCost(pricing *ChannelModelPricing, tokens UsageTokens) *
 		totalTokens := tokens.InputTokens + tokens.OutputTokens + tokens.CacheCreationTokens + tokens.CacheReadTokens
 		if iv := FindMatchingInterval(pricing.Intervals, totalTokens); iv != nil {
 			p = &ChannelModelPricing{
-				InputPrice:      iv.InputPrice,
-				OutputPrice:     iv.OutputPrice,
-				CacheWritePrice: iv.CacheWritePrice,
-				CacheReadPrice:  iv.CacheReadPrice,
-				PerRequestPrice: iv.PerRequestPrice,
+				InputPrice:         iv.InputPrice,
+				OutputPrice:        iv.OutputPrice,
+				CacheWritePrice:    iv.CacheWritePrice,
+				CacheWrite1hPrice:  iv.CacheWrite1hPrice,
+				CacheWrite12hPrice: iv.CacheWrite12hPrice,
+				CacheReadPrice:     iv.CacheReadPrice,
+				PerRequestPrice:    iv.PerRequestPrice,
 			}
 		}
 	}
@@ -213,7 +215,7 @@ func calculateTokenStatsCost(pricing *ChannelModelPricing, tokens UsageTokens) *
 	}
 	cost := float64(tokens.InputTokens)*deref(p.InputPrice) +
 		float64(tokens.OutputTokens)*deref(p.OutputPrice) +
-		float64(tokens.CacheCreationTokens)*deref(p.CacheWritePrice) +
+		accountStatsCacheWriteCost(tokens, p) +
 		float64(tokens.CacheReadTokens)*deref(p.CacheReadPrice) +
 		float64(tokens.ImageOutputTokens)*deref(p.ImageOutputPrice)
 	if cost <= 0 {
@@ -251,4 +253,20 @@ func applyAccountStatsCost(
 	usageLog.AccountStatsCost = resolveAccountStatsCost(
 		ctx, cs, bs, accountID, groupID, model, tokens, requestCount, totalCost, serviceTier, pricingAt, longContextBillingEnabled...,
 	)
+}
+
+func accountStatsCacheWriteCost(tokens UsageTokens, p *ChannelModelPricing) float64 {
+	base := 0.0
+	if p.CacheWritePrice != nil {
+		base = *p.CacheWritePrice
+	}
+	if p.CacheWrite12hPrice != nil && tokens.CacheCreation12hTokens > 0 &&
+		tokens.CacheCreation30mTokens >= 0 && tokens.CacheCreation30mTokens+tokens.CacheCreation12hTokens == tokens.CacheCreationTokens {
+		return float64(tokens.CacheCreation30mTokens)*base + float64(tokens.CacheCreation12hTokens)**p.CacheWrite12hPrice
+	}
+	if p.CacheWrite1hPrice != nil && tokens.CacheCreation1hTokens > 0 {
+		oneHour := min(tokens.CacheCreation1hTokens, tokens.CacheCreationTokens)
+		return float64(tokens.CacheCreationTokens-oneHour)*base + float64(oneHour)**p.CacheWrite1hPrice
+	}
+	return float64(tokens.CacheCreationTokens) * base
 }

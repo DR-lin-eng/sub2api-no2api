@@ -67,6 +67,8 @@ export function createReasoningEffortMappingRow(
     id: `reasoning-effort-mapping-${nextMappingRowID}`,
     from: mapping.from ?? "",
     to: mapping.to ?? "",
+    match_type: mapping.match_type ?? "exact",
+    model: mapping.model ?? "",
   };
 }
 
@@ -78,7 +80,14 @@ export function reasoningEffortMappingsToRows(
     const from = normalizeReasoningEffortForPlatform(platform, mapping.from);
     const to = normalizeReasoningEffortForPlatform(platform, mapping.to);
     return from && to
-      ? [createReasoningEffortMappingRow({ from, to })]
+      ? [
+          createReasoningEffortMappingRow({
+            from,
+            to,
+            match_type: mapping.match_type || "exact",
+            model: mapping.model?.trim() ?? "",
+          }),
+        ]
       : [];
   });
 }
@@ -86,10 +95,17 @@ export function reasoningEffortMappingsToRows(
 export function reasoningEffortMappingsToAPI(
   rows: ReasoningEffortMappingRow[],
 ): ReasoningEffortMapping[] {
-  return rows.map((row) => ({
-    from: row.from.trim(),
-    to: row.to.trim(),
-  }));
+  return rows.map((row) => {
+    const model = row.model?.trim() ?? "";
+    return model
+      ? {
+          from: row.from.trim(),
+          to: row.to.trim(),
+          match_type: row.match_type || "exact",
+          model,
+        }
+      : { from: row.from.trim(), to: row.to.trim() };
+  });
 }
 
 export function validateReasoningEffortMappings(
@@ -107,7 +123,10 @@ export function validateReasoningEffortMappings(
     } else if (!normalizeReasoningEffortForPlatform(platform, from)) {
       errors[row.id] = { ...errors[row.id], from: "unsupportedFrom" };
     } else {
-      const key = from.toLowerCase();
+      const model = row.model?.trim().toLowerCase() ?? "";
+      const key = model
+        ? `${row.match_type || "exact"}:${model}:${from.toLowerCase()}`
+        : from.toLowerCase();
       sourceRows.set(key, [...(sourceRows.get(key) ?? []), row]);
     }
     if (!to) {

@@ -29,9 +29,13 @@ export interface OpenAIMessagesDispatchModelConfig {
   exact_model_mappings?: Record<string, string>
 }
 
+export type ReasoningEffortMatchType = 'exact' | 'prefix' | 'suffix'
+
 export interface ReasoningEffortMapping {
   from: string
   to: string
+  match_type?: ReasoningEffortMatchType
+  model?: string
 }
 
 export interface PricingInterval {
@@ -91,6 +95,10 @@ export interface Group {
   rpm_limit?: number
   max_reasoning_effort?: string
   reasoning_effort_mappings?: ReasoningEffortMapping[]
+  max_reasoning_effort_over_limit?: 'downgrade' | 'deny'
+  force_openai_fast?: boolean
+  force_openai_ultrafast?: boolean
+  free_openai_fast?: boolean
   is_exclusive: boolean
   status: 'active' | 'inactive'
   subscription_type: SubscriptionType
