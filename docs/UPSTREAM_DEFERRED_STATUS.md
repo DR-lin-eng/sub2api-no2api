@@ -81,3 +81,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-11-30 对上游仍为 open 的 #9014 做了[专项审查](UPSTREAM_SYNC_20261130_PR9014.md)，[机器台账](../diagnostics/upstream-pr9014-20261130/UPSTREAM_PRS.json)按 head `63f83b1e1` 和净补丁摘要关闭。Codex 请求自带 developer 基础提示词时不再合成第二份，判定在已解码请求上完成。该 PR 合入上游主线后，补丁摘要未变则沿用本决定，不重复移植。
 
 2026-12-01 重新打开 15 个历史计费 PR，见[能力补齐记录](UPSTREAM_SYNC_20261201.md)及[机器台账](../diagnostics/upstream-billing-capabilities-20261201/UPSTREAM_PRS.json)。分组强制 Fast/Ultrafast、免费 Fast、推理超限降档/拒绝与前后缀映射、OpenAI 30m/12h 缓存写入、渠道 1h/12h 单价与档位倍率、仅工作日分时及模型广场展示已实现。该台账对同 PR 的 `capability_complete` 生效；#7412 推理独立倍率和 #8825 文件价覆盖仍为 `false`。
+
+2026-12-01 另重新打开 10 个小型暂缓 PR，见[补齐记录](UPSTREAM_SYNC_20261201_DEFERRED.md)及[机器台账](../diagnostics/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json)。#6473、#6542、#7304、#7361、#7294、#7395 已实现；#6320、#7308、#7540、#7613 由当前 owner 覆盖。该台账对同 PR 的 `capability_complete` 生效。

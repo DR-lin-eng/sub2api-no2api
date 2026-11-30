@@ -65,6 +65,12 @@ func setSSEResponseHeaders(c *gin.Context) {
 // 此时 caller 也无法回退到 JSON（HTTP 200 已固化），通常意味着连接已经损坏，
 // 应当让请求处理函数 return，由上层关闭连接。
 func writeResponsesFailedSSE(c *gin.Context, errType, message string) bool {
+	return writeResponsesFailedSSEWithCode(c, errType, "", message)
+}
+
+// writeResponsesFailedSSEWithCode uses code as error.code when set, otherwise
+// the code mapped from errType.
+func writeResponsesFailedSSEWithCode(c *gin.Context, errType, code, message string) bool {
 	setSSEResponseHeaders(c)
 	flusher, ok := c.Writer.(http.Flusher)
 	if !ok {
@@ -81,7 +87,7 @@ func writeResponsesFailedSSE(c *gin.Context, errType, message string) bool {
 			Status:    "failed",
 			Output:    []any{},
 			Error: responsesFailedError{
-				Code:    mapResponsesErrorCode(errType),
+				Code:    responsesErrorCode(errType, code),
 				Message: message,
 			},
 		},
@@ -164,6 +170,13 @@ func requestModel(c *gin.Context) string {
 
 // mapResponsesErrorCode 把内部 errType 映射为 Responses 协议常见的 error.code。
 // 无明确映射时原样返回，保证至少可读。
+func responsesErrorCode(errType, code string) string {
+	if code != "" {
+		return code
+	}
+	return mapResponsesErrorCode(errType)
+}
+
 func mapResponsesErrorCode(errType string) string {
 	switch errType {
 	case "rate_limit_error":
