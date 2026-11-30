@@ -53,8 +53,9 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 	return r.createAPIKey(ctx, r.client, key)
 }
 
-// CreateWithinUserLimit counts the owner's non-deleted keys and inserts under a
-// per-user transaction lock, so concurrent creations cannot exceed maxActive.
+// CreateWithinUserLimit counts the owner's non-deleted user keys (the internal
+// Media Studio key is excluded) and inserts under a per-user transaction lock,
+// so concurrent creations cannot exceed maxActive.
 func (r *apiKeyRepository) CreateWithinUserLimit(ctx context.Context, key *service.APIKey, maxActive int) error {
 	if existing := dbent.TxFromContext(ctx); existing != nil {
 		return r.createWithinUserLimitTx(ctx, existing.Client(), key, maxActive)
@@ -79,7 +80,11 @@ func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *
 	if _, err := client.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sub2api:apikey-create:'||$1::text, 0))", key.UserID); err != nil {
 		return err
 	}
-	count, err := client.APIKey.Query().Where(apikey.DeletedAtIsNil(), apikey.UserIDEQ(key.UserID)).Count(ctx)
+	count, err := client.APIKey.Query().Where(
+		apikey.DeletedAtIsNil(),
+		apikey.UserIDEQ(key.UserID),
+		apikey.Not(apikey.NameEqualFold(service.MediaStudioAPIKeyName)),
+	).Count(ctx)
 	if err != nil {
 		return err
 	}
