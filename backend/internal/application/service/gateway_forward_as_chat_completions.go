@@ -545,6 +545,8 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 		if stream.upstreamErrType != "" {
 			break
 		}
+		// Forward received usage regardless of the client stream_options.
+		ccState.IncludeUsage = ccState.IncludeUsage || anthropicChatStreamHasUsage(&event, payload)
 		processAnthropicEvent(&event)
 	}
 
@@ -590,4 +592,17 @@ func writeGatewayCCError(c *gin.Context, statusCode int, errType, message string
 			"message": message,
 		},
 	})
+}
+
+// anthropicChatStreamHasUsage distinguishes an explicit usage object from
+// omitted/null usage before the Anthropic->Responses conversion loses that distinction.
+func anthropicChatStreamHasUsage(event *apicompat.AnthropicStreamEvent, payload []byte) bool {
+	switch event.Type {
+	case "message_start":
+		return event.Message != nil && gjson.GetBytes(payload, "message.usage").IsObject()
+	case "message_delta":
+		return event.Usage != nil
+	default:
+		return false
+	}
 }

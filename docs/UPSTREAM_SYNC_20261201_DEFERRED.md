@@ -71,3 +71,13 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 | #7609 | 客户端断开统一 499，纯客户端取消不记 Ops 上游错误 | `failover_loop.go`、`ops_error_logger.go`、`openai_upstream_transport_error.go` | 已实现 |
 
 #7448 去掉同账号退避后，传输故障的最坏延迟从多次退避缩短为一次换号；冷却分类复用本地共享的传输错误分类器。#7442 余额识别复用 `isUpstreamInsufficientBalanceError`，池模式账号不冷却，开启余额不足自动禁用时沿用现有禁用路径。#7609 的 googleapi 499→`CANCELLED` 映射本地已有，未重复修改。
+
+## B2 追加（3 项）
+
+| 上游 PR | 能力 | 当前 owner | 状态 |
+| --- | --- | --- | --- |
+| #7380 | Anthropic 上游真实返回 usage（含显式 0）时，Chat Completions 流无论 `stream_options.include_usage` 都转发用量块 | `gateway_forward_as_chat_completions.go`、`openai_gateway_chat_completions_anthropic_native.go` | 已按本地契约实现 |
+| #7427 | 非高级调度路径按 `previous_response_id` 命中持有账号；决策回填选中账号和 `session_hash` 粘性层 | `openai_account_scheduler.go`、`openai_gateway_scheduling.go` | 已按本地契约实现 |
+| #7526 | 透传账号模型发现补充默认 OpenAI 模型 | `gateway_service.go` 的 `GetAvailableModels` | 当前 owner 已覆盖 |
+
+#7380 的用量归一化本地已有，只补“是否收到 usage”判断；客户端显式 `include_usage=true` 而上游缺 usage 时仍返回用量块，不照搬上游去掉该块的行为。#7427 复用高级调度器的请求兼容校验（隐私、运行期封禁、代理隔离、模型/渠道、能力、利润门）和传输校验，任一失败释放持有账号槽位并回落负载均衡；只在请求带 `previous_response_id` 时多一次状态存储查询，不分配调度运行期统计。

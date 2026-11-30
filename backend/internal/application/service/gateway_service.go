@@ -541,6 +541,8 @@ type AccountSelectionResult struct {
 	WaitPlan                  *AccountWaitPlan // nil means no wait allowed
 	PriorityAdmissionTerminal bool             // low tier failed its only account probe
 	profitGate                *profitControlGate
+	// stickySessionHit marks a legacy-scheduler selection served by the session sticky binding.
+	stickySessionHit bool
 }
 
 func (r *AccountSelectionResult) ProfitGateActive() bool {
