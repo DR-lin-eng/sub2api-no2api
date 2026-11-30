@@ -161,6 +161,9 @@ simple_mode:
   # 启动时补齐缺失的默认分组；false 不删除已有分组，也不改变管理员并发补齐。
   # Env: SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS
   auto_create_default_groups: true
+  # 只检查并记录 API Key 的 5h/1d/7d 金额窗口；余额、订阅和其他配额仍不计费。
+  # Env: SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED
+  key_rate_limit_enabled: false
 
 # =============================================================================
 # CORS Configuration
