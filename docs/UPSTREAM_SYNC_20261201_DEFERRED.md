@@ -80,4 +80,13 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 | #7427 | 非高级调度路径按 `previous_response_id` 命中持有账号；决策回填选中账号和 `session_hash` 粘性层 | `openai_account_scheduler.go`、`openai_gateway_scheduling.go` | 已按本地契约实现 |
 | #7526 | 透传账号模型发现补充默认 OpenAI 模型 | `gateway_service.go` 的 `GetAvailableModels` | 当前 owner 已覆盖 |
 
-#7380 的用量归一化本地已有，只补“是否收到 usage”判断；客户端显式 `include_usage=true` 而上游缺 usage 时仍返回用量块，不照搬上游去掉该块的行为。#7427 复用高级调度器的请求兼容校验（隐私、运行期封禁、代理隔离、模型/渠道、能力、利润门）和传输校验，任一失败释放持有账号槽位并回落负载均衡；只在请求带 `previous_response_id` 时多一次状态存储查询，不分配调度运行期统计。
+#7380 的用量归一化本地已有，只补“是否收到 usage”判断；客户端显式 `include_usage=true` 而上游缺 usage 时仍返回用量块，不照搬上游去掉该块的行为。#7427 复用高级调度器的请求兼容校验（隐私、运行期封禁、代理隔离、模型/渠道、能力、利润门）和传输校验，并按 CLIProxyAPI 池有效并发取槽；校验在取槽前完成，低优先级请求的单次槽位探测不会耗在不可用的持有账号上，任一失败直接回落负载均衡；只在请求带 `previous_response_id` 时多一次状态存储查询，不分配调度运行期统计。
+
+## B3 追加（2 项）
+
+| 上游 PR | 能力 | 当前 owner | 状态 |
+| --- | --- | --- | --- |
+| #7615 | Codex WS 换上下文窗口（`window_id` 变化）时断开 `previous_response_id` 链，不再推断上一窗口锚点 | `openai_ws_forwarder_ingress.go`、`openai_ws_forwarder_payload.go` | 已按本地契约实现 |
+| #7643 | Antigravity 兼容流首个内容前发送 SSE 注释 ping，避免客户端空闲超时 | `antigravity_gateway_compat_stream.go`、`antigravity_gateway_compat_stream_session.go` | 已按本地契约实现 |
+
+#7615 的 `window_id` 在指纹/元数据清洗之前从客户端原始负载读取，只在每轮多一次 gjson 读取。#7643 发送 ping 即提交 HTTP 200，此后失败不能换号，所以只在首个内容 15 秒仍未到达时才发送；15 秒内的空流、读错误仍按原逻辑换号。最长等待 2 分钟，防止只有注释的上游流无限占用槽位。`gateway.stream_keepalive_interval=0` 同时关闭该行为，升级无需改配置。
