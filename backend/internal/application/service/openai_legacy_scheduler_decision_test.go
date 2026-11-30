@@ -201,7 +201,7 @@ func TestLegacySchedulerDecision_PreviousResponseRouting(t *testing.T) {
 		require.Equal(t, int64(38101), selection.Account.ID)
 		require.Equal(t, openAIAccountScheduleLayerLoadBalance, decision.Layer)
 		require.False(t, decision.StickyPreviousHit)
-		require.Contains(t, released, int64(38102), "the owning account's slot must be released after the upstream model restriction check fails")
+		require.NotContains(t, released, int64(38102), "the owner is validated before acquiring a slot, so the upstream model restriction check fails without holding one")
 	})
 
 	t.Run("quarantined owner proxy releases its slot and falls back", func(t *testing.T) {
@@ -233,7 +233,7 @@ func TestLegacySchedulerDecision_PreviousResponseRouting(t *testing.T) {
 		require.Equal(t, int64(38101), selection.Account.ID)
 		require.Equal(t, openAIAccountScheduleLayerLoadBalance, decision.Layer)
 		require.False(t, decision.StickyPreviousHit)
-		require.Contains(t, released, int64(38102), "the owning account's slot must be released after the proxy quarantine check fails")
+		require.NotContains(t, released, int64(38102), "the owner is validated before acquiring a slot, so the proxy quarantine check fails without holding one")
 	})
 
 	t.Run("all proxies quarantined fails open to the owner", func(t *testing.T) {
