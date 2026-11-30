@@ -384,6 +384,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	}
 	// Select the Codex base prompt only after the final upstream model is
 	// known. This matters for aliases such as gpt-5.6, which normalize to Sol.
+	preserveCodexPrefix := false
 	if account.IsOpenAIOAuth() && !compatMessagesBridge {
 		decoded, decodeErr := ensureReqBody()
 		if decodeErr != nil {
@@ -391,7 +392,12 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 		existing, _ := decoded["instructions"].(string)
 		trimmed := strings.TrimSpace(existing)
-		if trimmed == "" || trimmed == strings.TrimSpace(openai.DefaultInstructions) {
+		// Codex sends its base instructions as the leading developer message
+		// and omits the top-level field; synthesizing one would duplicate it.
+		preserveCodexPrefix = trimmed == "" && isCodexCLI && !isCompactRequest &&
+			GetOpenAIClientTransport(c) == OpenAIClientTransportHTTP &&
+			codexInstructionsFieldAbsentOrString(decoded) && hasCodexDeveloperPrefix(decoded["input"])
+		if !preserveCodexPrefix && (trimmed == "" || trimmed == strings.TrimSpace(openai.DefaultInstructions)) {
 			decoded["instructions"] = defaultCodexSynthInstructions(upstreamModel)
 			markDecodedModified()
 		}
@@ -486,6 +492,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			return nil, decodeErr
 		}
 		opts := codexForwardOAuthOptions(isCodexCLI, isCompactRequest, responsesLite, compatMessagesBridge)
+		opts.PreserveCallerInstructions = preserveCodexPrefix
 		codexResult, preparedIDs, prepareErr := s.prepareOpenAIForwardOAuthRequest(c, account, decoded, opts)
 		if prepareErr != nil {
 			return nil, prepareErr
