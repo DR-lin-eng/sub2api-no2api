@@ -100,3 +100,8 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 
 - #7579：Claude Code only 分组配置了降级分组时，`/v1/chat/completions` 与 `/v1/responses` 交给选号阶段在降级分组调度；无降级分组仍在选号前返回 403。
 - #6254：OAuth 图片工具不可用冷却可通过 `GET/PUT /api/v1/admin/settings/openai-images-oauth-unavailable-cooldown` 配置（1-120 分钟，默认 30）；仅在冷却写入时读取一次设置，未配置时行为不变。
+
+## B6 追加（2 项）
+
+- #6590：走 Responses→Chat 桥的 API Key 账号，Codex manifest 中未声明 `supports_search_tool` 的模型补为 `true`，Codex 可按需发现 MCP/App 工具；上游显式值优先。
+- #7595：分组模型白名单的 `*` 可出现在任意位置（如 `gpt-*-codex`），匹配零分配；仅末尾通配的存量条目行为不变。

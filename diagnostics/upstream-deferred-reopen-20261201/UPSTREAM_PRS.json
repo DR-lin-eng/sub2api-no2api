@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 18,
+    "adapted-local-scope": 20,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -790,6 +790,49 @@
         "backend/internal/transport/http/server/routes/admin.go"
       ],
       "decision": "OAuth 图片工具不可用冷却改为管理端设置 openai_images_oauth_unavailable_cooldown_settings（1-120 分钟，默认 30，未设置/非法值回落默认），新增 GET/PUT /api/v1/admin/settings/openai-images-oauth-unavailable-cooldown；只在冷却写入的错误路径读取一次设置，读取失败用默认值，旧部署行为不变。与上游一致仅提供 API。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 6590,
+      "merge_sha": "eba6ea563991d62d6742d5c1ae1ae8514b708e35",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6590",
+      "diff_sha256": "97ffcbe021c7fad0b6984a4ec7df46c8a412cb56050bdb5889dbcf12cd18ca84",
+      "files": [
+        "backend/internal/service/openai_codex_model_metadata_test.go",
+        "backend/internal/service/openai_codex_models_service.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/openai_codex_models_service.go",
+        "backend/internal/application/service/openai_codex_models_mapping.go"
+      ],
+      "decision": "本地 Codex manifest 由账号级上游 manifest/模型列表 + adjustAPIKeyCodexModelsManifest 负责（无上游分组聚合路径）。账号满足 shouldForwardOpenAIResponsesViaRawChatCompletions（Responses→Chat 桥，已模拟 tool_search）时，缺省 supports_search_tool 的模型补 true；上游显式值优先，原生 Responses 账号不推断。缓存键已含账号 ID。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7595,
+      "merge_sha": "f592b336a3ea32ec799976260eb1117c4492f878",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7595",
+      "diff_sha256": "8decb365a84b6b8727e90bfe48cb59c89106a451b5d1cb14e358bc121f483ae0",
+      "files": [
+        "backend/internal/service/admin_service_group_model_allowlist_test.go",
+        "backend/internal/service/group_model_allowlist.go",
+        "backend/internal/service/group_model_allowlist_test.go",
+        "frontend/src/i18n/locales/en/admin/overview.ts",
+        "frontend/src/i18n/locales/zh/admin/overview.ts",
+        "frontend/src/views/admin/GroupsView.vue",
+        "frontend/src/views/admin/__tests__/groupModelAllowlist.spec.ts",
+        "frontend/src/views/admin/groupModelAllowlist.ts"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/group_model_allowlist.go"
+      ],
+      "decision": "分组模型白名单 `*` 可出现在任意位置（锚定、大小写不敏感）。热路径改为 allowlistGlobMatch 原地扫描，不 Split、不编译正则，零额外分配；仅含末尾 * 的存量条目语义不变。listing 只在来源为纯前缀通配且条目固定前缀落在其内时输出条目本身，其他无限交集不列出。本地前端没有白名单编辑器，前端部分不适用。",
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
