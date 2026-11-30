@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 26,
+    "adapted-local-scope": 27,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -1044,6 +1044,25 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、Anthropic reset 接口契约或本地幂等/锁契约改变时重新核对。"
+    },
+    {
+      "pr": 7212,
+      "merge_sha": "18328aed05edc7d804d53205470f637216f272bd",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7212",
+      "diff_sha256": "6c120a6516c3ee1972777171f629cc4afbbb5b19a2fbc4cc6df22b946fab7354",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/transport/http/handler/redeem_handler.go",
+        "backend/internal/application/service/redeem_service.go",
+        "backend/internal/infrastructure/repository/redeem_code_repo.go",
+        "frontend/src/features/billing/data/datasources/redeemDatasource.ts",
+        "frontend/src/features/billing/presentation/pages/RedeemPage.vue"
+      ],
+      "decision": "GET /api/v1/redeem/history 带 page 或 page_size 时返回分页结构（默认 20、上限 100、非法参数 400），都不带时保持旧数组响应。原暂缓原因是旧分页 owner 在内存读取用户全部历史；本地改为 SQL 计数，usage 与无 usage 的旧记录各按 used_at DESC 只读 offset+limit 行后归并，成本随页数而非历史总量增长。排序 used_at DESC、code id DESC，旧记录 NULL used_at 排最后。前端兑换页接入共享 Pagination 与加载失败提示。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、兑换历史响应契约或 redeem_code_usages/redeem_codes 历史来源改变时重新核对。"
     }
   ]
 }

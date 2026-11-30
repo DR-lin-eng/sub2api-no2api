@@ -119,3 +119,7 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 - #7378：Responses WebSocket 组合分组现在按首帧模型解析显式组合路由（以前只做内置检测）。与 HTTP 一致，路由的上游模型用于调度、渠道映射和计费，白名单按公开模型校验；后续帧的公开别名自动映射。切换到需要改写或不同目标平台的模型时要求重连。
 - #7478：新增 `simple_mode.key_rate_limit_enabled`（默认 false）。开启后简易模式只检查并记录 API Key 的 5h/1d/7d 金额窗口，其他计费仍关闭。准入复用标准模式的 Redis 快照检查，不按上游每请求读库；结算走幂等命令且只写窗口用量；WS 后续 turn 复查。
 - #7684/#7726：管理端 Anthropic OAuth 账号可查询 Claude 重置次数并手动兑换。兑换要求 Idempotency-Key，账号/组织 Redis lease 加组织级持久 fence，服务端只兑换上游 next grant；只在管理员点击时访问上游。
+
+## B11 追加（1 项）
+
+- #7212：`GET /api/v1/redeem/history` 带 `page` 或 `page_size` 时返回分页结构（默认 20，上限 100，非法值 400）；都不带时仍返回旧数组，旧客户端不受影响。原实现会在内存读取用户全部历史，本地改为 SQL 计数，两类来源各只读 offset+limit 行后归并。兑换页接入分页组件，加载失败会提示。
