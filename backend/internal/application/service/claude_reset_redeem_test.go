@@ -366,3 +366,47 @@ func TestClaudeResetRedeemNeverEchoesGrantIDs(t *testing.T) {
 	require.Empty(t, out.Reason)
 	require.Equal(t, []string{"five_hour", "seven_day_overage_included"}, out.Cleared)
 }
+
+type redeemClearingAccountsStub struct {
+	redeemAccountsStub
+	cleared []int64
+}
+
+func (r *redeemClearingAccountsStub) ClearRateLimit(_ context.Context, id int64) error {
+	r.cleared = append(r.cleared, id)
+	return nil
+}
+
+func TestClaudeResetRedeemSuccessClearsLocalCooldownAndUsageCache(t *testing.T) {
+	f := &redeemFake{claim: `{"result":"reset","resets_left":1,"cleared":["five_hour"]}`}
+	s, _, _ := newRedeemService(t, f)
+	accounts := &redeemClearingAccountsStub{}
+	s.accounts = accounts
+	s.usage = NewUsageCache()
+	s.usage.apiCache.Store(int64(5), &apiUsageCache{response: &ClaudeUsageResponse{}, timestamp: time.Now()})
+	out, err := s.Redeem(context.Background(), 5, "key-clear")
+	require.NoError(t, err)
+	require.Equal(t, ClaudeResetOutcomeReset, out.Outcome)
+	require.Equal(t, []int64{5}, accounts.cleared)
+	_, cached := s.usage.apiCache.Load(int64(5))
+	require.False(t, cached)
+}
+
+func TestClaudeResetRedeemFinalizesAfterClientCancel(t *testing.T) {
+	f := &redeemFake{claim: `{"result":"reset","resets_left":1,"cleared":["five_hour"]}`}
+	s, _, _ := newRedeemService(t, f)
+	ctx, cancel := context.WithCancel(context.Background())
+	base := s.do
+	s.do = func(r *http.Request, p string) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			cancel()
+		}
+		return base(r, p)
+	}
+	_, _ = s.Redeem(ctx, 5, "key-cancel")
+	s.do = base
+	out, err := s.Redeem(context.Background(), 5, "key-cancel")
+	require.NoError(t, err)
+	require.True(t, out.Replayed)
+	require.Equal(t, ClaudeResetOutcomeReset, out.Outcome)
+}

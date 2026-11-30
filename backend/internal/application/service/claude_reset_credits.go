@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"io"
 	"net/http"
 	"regexp"
@@ -76,6 +77,8 @@ type ClaudeResetCreditService struct {
 	proxies  ProxyRepository
 	do       func(*http.Request, string) (*http.Response, error)
 	now      func() time.Time
+	cfg      *config.Config
+	usage    *UsageCache
 
 	// Redemption only; both are mandatory and never fail open.
 	idempotency *IdempotencyCoordinator
@@ -85,7 +88,7 @@ type ClaudeResetCreditService struct {
 func NewClaudeResetCreditService(accounts AccountRepository, tokens *ClaudeTokenProvider, proxies ProxyRepository) *ClaudeResetCreditService {
 	s := &ClaudeResetCreditService{accounts: accounts, tokens: tokens, proxies: proxies, now: time.Now}
 	s.do = func(req *http.Request, proxy string) (*http.Response, error) {
-		client, err := httpclient.GetClient(httpclient.Options{ProxyURL: proxy, Timeout: 25 * time.Second, ValidateResolvedIP: true})
+		client, err := httpclient.GetClientForContext(req.Context(), httpclient.Options{ProxyURL: proxy, Timeout: 25 * time.Second, ValidateResolvedIP: true})
 		if err != nil {
 			return nil, err
 		}
@@ -139,10 +142,11 @@ func (s *ClaudeResetCreditService) headers(ctx context.Context, req *http.Reques
 }
 
 func (s *ClaudeResetCreditService) query(ctx context.Context, id int64) (*ClaudeResetCredits, error) {
-	_, token, proxy, err := s.account(ctx, id)
+	a, token, proxy, err := s.account(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	ctx = withAccountEgressContext(ctx, a, proxy, s.cfg)
 	block, err := s.fetchBlock(ctx, token, proxy)
 	if err != nil {
 		return nil, err
