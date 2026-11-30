@@ -2112,7 +2112,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			rawEventType := strings.TrimSpace(gjson.GetBytes(dataBytes, "type").String())
 			observer.ObserveOpenAI(dataBytes, rawEventType)
 			observeOpenAITiming(c, dataBytes, rawEventType)
-			if needModelReplace && strings.Contains(data, mappedModel) {
+			if needModelReplace && strings.Contains(data, `"model"`) {
 				line = s.replaceModelInSSELine(line, mappedModel, originalModel)
 				if replacedData, replaced := extractOpenAISSEDataLine(line); replaced {
 					dataBytes = []byte(replacedData)
@@ -2374,6 +2374,13 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			// or wait for a relay to close an otherwise still-live connection.
 			_ = resp.Body.Close()
 			return resultWithUsage(), fmt.Errorf("upstream response failed: %s", failedMessage)
+		}
+		if successfulTerminalEvent && !sawFailedEvent && line == "" {
+			// The terminal event already carries usage; relays may hold the
+			// connection open long after it, so do not wait for transport EOF.
+			_ = resp.Body.Close()
+			cancelScan()
+			streamEnded = true
 		}
 	}
 	if scanErr != nil {

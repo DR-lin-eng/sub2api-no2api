@@ -13,6 +13,7 @@ func setRuntimeDefaults() {
 	viper.SetDefault("ipv6_egress.control_dir", "/app/data/ipv6-egress-control")
 	viper.SetDefault("ipv6_egress.control_agent_stale_seconds", 15)
 	viper.SetDefault("run_mode", RunModeStandard)
+	viper.SetDefault("simple_mode.auto_create_default_groups", true)
 
 	// Deployment. API and frontend remain enabled on every node; this only
 	// controls cluster identity and scheduled worker candidacy.

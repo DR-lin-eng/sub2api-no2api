@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "kind": "capability-reopen",
+  "upstream_head": "f53641e53c8da5efd959595c1eac696bdc0a3a57",
+  "supersedes_note": "本台账对继承台账中同 PR 的 capability_complete 生效；继承台账原始字节不改。",
+  "inherited_ledgers": [
+    {
+      "path": "diagnostics/upstream-deferred-20261115/UPSTREAM_PRS.json",
+      "sha256": "bff83d0d7a14827b826185391fcf69116338ae9197a680686df7ee3c1fe5dd04"
+    },
+    {
+      "path": "diagnostics/upstream-sync-20261117/UPSTREAM_PRS.json",
+      "sha256": "d755d12bf6306e473c3f8eb7f05d1f5cdb04368ca4e84e12d4b720edd7e2e207"
+    }
+  ],
+  "counts": {
+    "reuse-current-owner": 4,
+    "adapted-local-scope": 6
+  },
+  "entries": [
+    {
+      "pr": 6320,
+      "merge_sha": "6f0d0ababc64f79f06b6a532b1f0d041b1716d94",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6320",
+      "diff_sha256": "9fcbb5ec7e88cf329d6b138b93f89d072b7c46d4ef3d8904bd52deeeae93dd38",
+      "files": [
+        "backend/internal/service/openai_account_runtime_block_fastpath.go",
+        "backend/internal/service/openai_account_runtime_block_fastpath_test.go",
+        "backend/internal/service/openai_account_runtime_transient_test.go",
+        "backend/internal/service/openai_upstream_transport_error.go"
+      ],
+      "status": "reuse-current-owner",
+      "current_owners": [
+        "backend/internal/application/service/openai_account_runtime_block_fastpath.go",
+        "backend/internal/application/service/admin_account.go",
+        "backend/internal/application/service/ratelimit_service.go"
+      ],
+      "decision": "持久冷却被管理员、限流恢复或 token 刷新清除时，同一写路径显式调用 ClearAccountSchedulingBlock 清本机阻断，达到上游目的。不采用上游按调度快照字段 fail-open 清除：快照滞后时会清掉刚写入的保护。其它节点的本机阻断按自身截止时间到期。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 6473,
+      "merge_sha": "e26abaef7d50d99c41b3e814b1d9dd46956438f5",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6473",
+      "diff_sha256": "48b2c19d762acb7122f03bb789e9c03348e58344c50fa9fae66ff7614588738e",
+      "files": [
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_response_flush_test.go",
+        "backend/internal/service/openai_gateway_response_handling.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/openai_gateway_response_handling.go",
+        "backend/internal/application/service/openai_gateway_passthrough.go"
+      ],
+      "decision": "成功终态事件（response.completed/response.done/[DONE]）的事件边界写出后立即关闭上游并收尾，不再等待传输层 EOF；失败终态沿用原有立即收尾。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 6542,
+      "merge_sha": "c6ff69fd12b4d684350e5834c4ab859d0a0afa99",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6542",
+      "diff_sha256": "09ff3e5b1338506cce47a69420c5be6b99b32cb1f12b0e7ac7c721ff9689c490",
+      "files": [
+        "backend/internal/handler/concurrency_error_response.go",
+        "backend/internal/handler/concurrency_error_response_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/stream_error_event.go",
+        "backend/internal/handler/stream_error_event_test.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/transport/http/handler/concurrency_error_response.go",
+        "backend/internal/transport/http/handler/gateway_handler_errors.go",
+        "backend/internal/transport/http/handler/stream_error_event.go"
+      ],
+      "decision": "本地准入拒绝在 JSON、SSE error 帧和 Responses response.failed 中携带 error.code=gateway_queue_full/gateway_concurrency_limit，type 和 HTTP 状态不变；上游 429 不受影响。Gemini 原生错误格式没有 code 字段，保持不变。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7294,
+      "merge_sha": "09f88865e08f938c1e7e6df54df9928fef902f7b",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7294",
+      "diff_sha256": "a8c51d9a3d02dc371d8336f3036513e10efb28c4a2b85ecf2dab05dfe301fdf6",
+      "files": [
+        "frontend/src/components/layout/AppHeader.vue"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "frontend/src/common/widgets/layout/AppHeader.vue"
+      ],
+      "decision": "模型广场入口在窄屏保留图标，文字仍在 sm 以上显示，补 title/aria-label。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7304,
+      "merge_sha": "bbdcfbac0a3c0982a33639fba372d55d25724e2f",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7304",
+      "diff_sha256": "5f42ec8966786e9eea588ec997c96b60e9fb7ec1119fe34332ed23faba11c38d",
+      "files": [
+        "backend/internal/service/openai_gateway_chat_completions_raw.go",
+        "backend/internal/service/openai_gateway_chat_completions_raw_test.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_gateway_service_test.go",
+        "backend/internal/service/openai_response_model_rewrite_test.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/openai_gateway_response_handling.go",
+        "backend/internal/application/service/openai_gateway_request_body.go",
+        "backend/internal/application/service/openai_gateway_chat_completions_raw.go"
+      ],
+      "decision": "存在模型映射时，SSE 的 model/response.model 和 JSON model 只要是字符串就改回客户端模型，不再要求等于映射名；原生 raw Chat 流和缓冲响应也改写。快路径从匹配映射名改为匹配 \"model\" 键，无 model 的事件不解析。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7308,
+      "merge_sha": "60b9bf75589e71a26f08bbc06ec9e1e64a5ffe7f",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7308",
+      "diff_sha256": "2d4b0d1d7f67324633302a97830b6854513a8d104e96f6f4591c7691a1f9268d",
+      "files": [
+        "backend/internal/service/openai_codex_models_service.go",
+        "backend/internal/service/openai_codex_models_service_test.go"
+      ],
+      "status": "reuse-current-owner",
+      "current_owners": [
+        "backend/internal/shared/antigravity/system_identity.go"
+      ],
+      "decision": "本项目 Codex 模型清单不下发 model_messages 指令模板，上游改写的运行面不存在；发往 Antigravity 的请求已由 system_identity 在出口剥离 “You are Codex … based on GPT-x” 身份声明，达到同一避免 429 的目的。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7361,
+      "merge_sha": "483cd5692425442f626555d235e05d802c71f8ae",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7361",
+      "diff_sha256": "e2773a15153fe2814ef7dbca5345183f58b60f5c7712ba7d74ebb9d10d815d82",
+      "files": [
+        ".github/workflows/backend-ci.yml",
+        "README.md",
+        "README_CN.md",
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/repository/ent.go",
+        "backend/internal/repository/simple_mode_startup_test.go",
+        "deploy/.env.example",
+        "deploy/config.example.yaml",
+        "deploy/docker-compose.dev.yml",
+        "deploy/docker-compose.local.yml",
+        "deploy/docker-compose.standalone.yml",
+        "deploy/docker-compose.yml",
+        "deploy/tests/docker-compose-simple-mode-env-test.sh"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/platform/config/config.go",
+        "backend/internal/infrastructure/repository/ent.go",
+        "deploy/config.example.yaml"
+      ],
+      "decision": "新增 simple_mode.auto_create_default_groups（默认 true，环境变量 SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS）；false 时简易模式启动不补默认分组，管理员并发补齐和运行时行为不变。不导入上游 compose 测试脚本。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7395,
+      "merge_sha": "2448a38b55fd8b62a0554a6e87edd8c53ba65a15",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7395",
+      "diff_sha256": "aefa75dea32b843c62a37b787d4a8688a5f4787f700d9567588442794d57e151",
+      "files": [
+        "frontend/src/components/keys/UseKeyModal.vue",
+        "frontend/src/components/keys/__tests__/UseKeyModal.spec.ts",
+        "frontend/src/utils/__tests__/ccswitchImport.spec.ts",
+        "frontend/src/utils/ccswitchImport.ts"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "frontend/src/features/keys/presentation/widgets/UseKeyDialog.vue"
+      ],
+      "decision": "OpenAI Codex/WS 配置使用补齐 /v1 的 apiBase，OpenAI 平台的 Claude 配置使用不含 /v1 的 baseRoot；CC Switch 导入此前已补 /v1。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7540,
+      "merge_sha": "b0fa9f3e6eeab1968a53e1289b69daa4bb40ca2b",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7540",
+      "diff_sha256": "7a9b2bac3817aa5c65c7c75636425b0c89da6f9d30fe02f5f8d76e221d8ba2a9",
+      "files": [
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/billing_service_test.go",
+        "backend/internal/service/openai_gateway_cn_fixes_test.go"
+      ],
+      "status": "reuse-current-owner",
+      "current_owners": [
+        "backend/internal/application/service/billing_qwen3_input.go"
+      ],
+      "decision": "本项目已有 billing_qwen3_input 精确 ID 兜底价（8B/4B/0.6B Embedding，8B/0.6B Reranker），比上游子串匹配更严格；Reranker-4B 国际站无官方 USD 价，按本项目不猜测计价规则保持不计价。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    },
+    {
+      "pr": 7613,
+      "merge_sha": "dc4874a2f1766cb4a01753ac97c51e856a8863e7",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7613",
+      "diff_sha256": "fe2294d16fd16145742700d0df26e3b98b863b81b89fdf0a340c4e2e78c880e8",
+      "files": [
+        "backend/internal/service/openai_gateway_record_usage_test.go",
+        "backend/internal/service/openai_gateway_usage.go"
+      ],
+      "status": "reuse-current-owner",
+      "current_owners": [
+        "backend/internal/application/service/openai_gateway_usage.go"
+      ],
+      "decision": "Free Fast 的 Standard 重算失败时保留原费用，不返回错误，不会丢用量行；缺价分支已有零费用记录。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、当前协议/调度契约或验证结果改变时重新核对；不重复移植已完成子项。"
+    }
+  ]
+}
