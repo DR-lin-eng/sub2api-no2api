@@ -336,11 +336,12 @@
             </p>
           </div>
           <Pagination
-            v-if="historyTotal > historyPageSize"
+            v-if="historyTotal > 0"
             class="mt-4"
             :page="historyPage"
             :total="historyTotal"
             :page-size="historyPageSize"
+            :page-size-options="historyPageSizeOptions"
             @update:page="fetchHistory"
             @update:page-size="changeHistoryPageSize"
           />
@@ -364,6 +365,8 @@ import {
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import Pagination from '@/common/widgets/data/Pagination.vue'
+import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
+import { getConfiguredTablePageSizeOptions } from '@/core/utils/tablePreferences'
 import { formatDateTime } from '@/core/utils/format'
 
 const { t } = useI18n()
@@ -390,7 +393,16 @@ const errorMessage = ref('')
 const history = ref<RedeemHistoryItem[]>([])
 const loadingHistory = ref(false)
 const historyPage = ref(1)
-const historyPageSize = ref(20)
+// The history API caps page_size at 100.
+const HISTORY_MAX_PAGE_SIZE = 100
+const historyPageSizeOptions = (() => {
+  const options = getConfiguredTablePageSizeOptions().filter((size) => size <= HISTORY_MAX_PAGE_SIZE)
+  return options.length > 0 ? options : [10, 20, 50, HISTORY_MAX_PAGE_SIZE]
+})()
+const persistedHistoryPageSize = getPersistedPageSize()
+const historyPageSize = ref(
+  historyPageSizeOptions.filter((size) => size <= persistedHistoryPageSize).pop() ?? historyPageSizeOptions[0]
+)
 const historyTotal = ref(0)
 let historyRequest = 0
 const contactInfo = ref('')
