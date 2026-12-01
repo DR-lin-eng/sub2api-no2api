@@ -216,6 +216,7 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 		DefaultPlatformQuotasApplyToAdminCreated:           boolValueOrDefault(req.DefaultPlatformQuotasApplyToAdminCreated, previousSettings.DefaultPlatformQuotasApplyToAdminCreated),
 		AllowUserViewErrorRequests:                         boolValueOrDefault(req.AllowUserViewErrorRequests, previousSettings.AllowUserViewErrorRequests),
 		AllowUserViewUsageDetails:                          boolValueOrDefault(req.AllowUserViewUsageDetails, previousSettings.AllowUserViewUsageDetails),
+		CNModelCNYPricingEnabled:                           boolValueOrDefault(req.CNModelCNYPricingEnabled, previousSettings.CNModelCNYPricingEnabled),
 		OpsMonitoringEnabled:                               boolValueOrDefault(req.OpsMonitoringEnabled, previousSettings.OpsMonitoringEnabled),
 		OpsRealtimeMonitoringEnabled:                       boolValueOrDefault(req.OpsRealtimeMonitoringEnabled, previousSettings.OpsRealtimeMonitoringEnabled),
 		OpsQueryModeDefault:                                stringSetting(req.OpsQueryModeDefault, previousSettings.OpsQueryModeDefault),

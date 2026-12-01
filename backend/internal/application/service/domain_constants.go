@@ -807,6 +807,9 @@ const AdminAPIKeyPrefix = "admin-"
 // their own failed requests on the usage page. Default false (opt-in).
 const SettingKeyAllowUserViewErrorRequests = "allow_user_view_error_requests"
 
+// SettingKeyCNModelCNYPricingEnabled bills Chinese provider models with RMB list prices (default on).
+const SettingKeyCNModelCNYPricingEnabled = "cn_model_cny_pricing_enabled"
+
 // SettingKeyAllowUserViewUsageDetails controls whether end users can open
 // detailed usage records and billing calculations. Default false (opt-in).
 const SettingKeyAllowUserViewUsageDetails = "allow_user_view_usage_details"

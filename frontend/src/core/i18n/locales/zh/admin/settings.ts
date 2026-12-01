@@ -1352,6 +1352,12 @@ export default {
         scanLimit: '原始账号扫描上限',
         scanLimitHelp: '包含为跳过限流、排除或模型不兼容账号而读取的所有后续分页。通常设为候选上限的 2–4 倍：常规建议 256，大池或高过滤率建议 512，超过半数账号经常不可用时建议 1,024。不能小于候选上限。'
       },
+      cnyPricing: {
+        title: '中国模型计价币种',
+        description: 'DeepSeek、Kimi、智谱 GLM、MiniMax 模型的内置价格。',
+        label: '使用官网人民币价格',
+        hint: '开启：直接按官网人民币价的数字计费，不做汇率换算。关闭：使用官网美元价。渠道价格和 pricing.override_file 仍然优先；官网没有人民币价的模型仍按美元价计。',
+      },
       usageRecords: {
         title: '使用记录',
         description: '与终端用户可见的用量及失败请求记录相关的设置。',
