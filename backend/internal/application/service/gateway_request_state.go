@@ -43,6 +43,7 @@ var gatewayRequestBodySeed = maphash.MakeSeed()
 // between attempts cannot retain an old request body or mutable request state.
 type gatewayRequestBodyState struct {
 	model, metadataUserID, outputEffort    string
+	speed                                  string
 	stream, hasSystem, thinkingEnabled     bool
 	maxTokens                              int
 	protocol                               string
@@ -52,7 +53,7 @@ type gatewayRequestBodyState struct {
 
 func (p *ParsedRequest) saveBodyState() {
 	p.Body.parsed = &gatewayRequestBodyState{
-		model: p.Model, metadataUserID: p.MetadataUserID, outputEffort: p.OutputEffort,
+		model: p.Model, metadataUserID: p.MetadataUserID, outputEffort: p.OutputEffort, speed: p.Speed,
 		stream: p.Stream, hasSystem: p.HasSystem, thinkingEnabled: p.ThinkingEnabled, maxTokens: p.MaxTokens,
 		protocol: p.protocol, systemRange: p.systemRange, messagesRange: p.messagesRange, inputRange: p.inputRange,
 		fingerprint: maphash.Bytes(gatewayRequestBodySeed, p.Body.Bytes()),
@@ -60,7 +61,7 @@ func (p *ParsedRequest) saveBodyState() {
 }
 
 func (p *ParsedRequest) restoreBodyState(state *gatewayRequestBodyState) {
-	p.Model, p.MetadataUserID, p.OutputEffort = state.model, state.metadataUserID, state.outputEffort
+	p.Model, p.MetadataUserID, p.OutputEffort, p.Speed = state.model, state.metadataUserID, state.outputEffort, state.speed
 	p.Stream, p.HasSystem, p.ThinkingEnabled, p.MaxTokens = state.stream, state.hasSystem, state.thinkingEnabled, state.maxTokens
 	p.protocol = state.protocol
 	p.systemRange, p.messagesRange, p.inputRange = state.systemRange, state.messagesRange, state.inputRange

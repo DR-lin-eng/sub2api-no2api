@@ -19,6 +19,7 @@ type gatewayRequestRootFields struct {
 	metadataUID    gjson.Result
 	thinkingType   gjson.Result
 	outputEffort   gjson.Result
+	speed          gjson.Result
 	system         gjson.Result
 	messages       gjson.Result
 	input          gjson.Result
@@ -53,6 +54,10 @@ func scanGatewayRequestRoot(body []byte) gatewayRequestRootFields {
 		case "output_config":
 			if !f.outputEffort.Exists() {
 				f.outputEffort = value.Get("effort")
+			}
+		case "speed":
+			if !f.speed.Exists() {
+				f.speed = value
 			}
 		case "system":
 			if !f.system.Exists() {
