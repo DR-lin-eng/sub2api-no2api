@@ -23,7 +23,7 @@
       <div v-else-if="action === 'reset_quota'" class="flex gap-4">
         <label v-for="window in windows" :key="window" class="flex items-center gap-2 text-sm">
           <input v-model="resetWindows[window]" type="checkbox" :data-test="`window-${window}`" />
-          {{ t(`admin.subscriptions.${window}`) }}
+          {{ t(windowLabels[window]) }}
         </label>
       </div>
       <p v-else-if="action === 'revoke'" class="text-sm text-amber-600">
@@ -80,6 +80,11 @@ const actionLabels: Record<BulkSubscriptionAction, string> = {
   restore: 'admin.subscriptions.bulkAction.restore'
 }
 const windows: QuotaWindow[] = ['daily', 'weekly', 'monthly']
+const windowLabels: Record<QuotaWindow, string> = {
+  daily: 'admin.subscriptions.daily',
+  weekly: 'admin.subscriptions.weekly',
+  monthly: 'admin.subscriptions.monthly'
+}
 
 const action = ref<BulkSubscriptionAction>('extend')
 const days = ref<number>(30)
