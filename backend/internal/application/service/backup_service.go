@@ -462,9 +462,12 @@ func (s *BackupService) UpdateSchedule(ctx context.Context, cfg BackupScheduleCo
 	updates := map[string]string{settingKeyBackupSchedule: string(data)}
 	if monthlyArchiveEnabled(&cfg) {
 		if prev, _ := s.GetSchedule(ctx); !monthlyArchiveEnabled(prev) {
-			// Dates from before archiving was enabled are never archived; today stays eligible.
-			yesterday := time.Now().In(backupScheduleLocation(cfg.CronExpr)).AddDate(0, 0, -1)
-			updates[settingKeyBackupArchiveCheckpoint] = yesterday.Format(time.DateOnly)
+			// Dates from before archiving was enabled are never archived; today stays
+			// eligible unless already archived. The checkpoint never moves backwards.
+			yesterday := time.Now().In(backupScheduleLocation(cfg.CronExpr)).AddDate(0, 0, -1).Format(time.DateOnly)
+			if current, _ := s.settingRepo.GetValue(ctx, settingKeyBackupArchiveCheckpoint); current < yesterday {
+				updates[settingKeyBackupArchiveCheckpoint] = yesterday
+			}
 		}
 	}
 	if err := s.settingRepo.SetMultiple(ctx, updates); err != nil {
