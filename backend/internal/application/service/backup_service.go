@@ -440,10 +440,9 @@ func (s *BackupService) GetSchedule(ctx context.Context) (*BackupScheduleConfig,
 	return &cfg, nil
 }
 
-// latestArchivedDate returns the newest date held by any monthly archive record.
-func (s *BackupService) latestArchivedDate(ctx context.Context) string {
-	s.recordsMu.Lock()
-	defer s.recordsMu.Unlock()
+// latestArchivedDateLocked returns the newest date held by any monthly archive
+// record. The caller holds recordsMu.
+func (s *BackupService) latestArchivedDateLocked(ctx context.Context) string {
 	records, err := s.loadRecordsLocked(ctx)
 	if err != nil {
 		return ""
@@ -482,12 +481,15 @@ func (s *BackupService) UpdateSchedule(ctx context.Context, cfg BackupScheduleCo
 		return nil, fmt.Errorf("marshal schedule config: %w", err)
 	}
 	updates := map[string]string{settingKeyBackupSchedule: string(data)}
+	// recordsMu serializes this checkpoint write with markMonthlyArchive.
+	s.recordsMu.Lock()
+	defer s.recordsMu.Unlock()
 	if monthlyArchiveEnabled(&cfg) {
 		if prev, _ := s.GetSchedule(ctx); !monthlyArchiveEnabled(prev) {
 			// Dates from before archiving was enabled are never archived; today stays
 			// eligible unless an archive already holds it.
 			checkpoint := time.Now().In(backupScheduleLocation(cfg.CronExpr)).AddDate(0, 0, -1).Format(time.DateOnly)
-			if archived := s.latestArchivedDate(ctx); archived > checkpoint {
+			if archived := s.latestArchivedDateLocked(ctx); archived > checkpoint {
 				checkpoint = archived
 			}
 			updates[settingKeyBackupArchiveCheckpoint] = checkpoint
