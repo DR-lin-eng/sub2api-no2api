@@ -15,6 +15,8 @@ const PROVIDER_BY_PLATFORM: Record<GroupPlatform, KeyGroupProvider> = {
   grok: 'other',
   antigravity: 'other',
   opencode_go: 'other',
+  command_code: 'other',
+  cline: 'other',
   typesafe: 'other',
   multimodal: 'other',
   composite: 'other',

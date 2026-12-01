@@ -20,6 +20,8 @@ export const channelProviders: Record<ChannelPlatform, ChannelProvider> = {
   deepseek: { catalogSync: true },
   minimax: { catalogSync: true },
   opencode_go: { catalogSync: true },
+  command_code: { catalogSync: true },
+  cline: { catalogSync: true },
   typesafe: { catalogSync: true },
   multimodal: { catalogSync: false },
 }
