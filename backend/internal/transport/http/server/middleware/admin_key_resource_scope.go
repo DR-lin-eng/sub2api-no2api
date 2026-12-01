@@ -31,7 +31,8 @@ const (
 type adminScopeRouteKind uint8
 
 const (
-	adminScopeDenied adminScopeRouteKind = iota
+	// The zero value marks an unregistered route, which is denied.
+	_ adminScopeRouteKind = iota
 	// The repository filters the result set with the policy on the context.
 	adminScopeAccountList
 	adminScopeAccountByID
