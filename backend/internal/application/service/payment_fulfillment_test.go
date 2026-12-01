@@ -100,6 +100,10 @@ func (r *paymentFulfillmentAffiliateRepoStub) ThawFrozenQuota(context.Context, i
 	panic("unexpected ThawFrozenQuota call")
 }
 
+func (r *paymentFulfillmentAffiliateRepoStub) WithdrawQuota(context.Context, int64, float64, string) (*AffiliateWithdrawResult, error) {
+	return nil, nil
+}
+
 func (r *paymentFulfillmentAffiliateRepoStub) TransferQuotaToBalance(context.Context, int64) (float64, float64, error) {
 	panic("unexpected TransferQuotaToBalance call")
 }

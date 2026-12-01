@@ -80,6 +80,11 @@
           <template #cell-rebate_amount="{ row }">
             <AmountText :value="row.rebate_amount" strong />
           </template>
+          <template #cell-action="{ row }">
+            <span class="badge" :class="row.action === 'withdraw' ? 'badge-warning' : 'badge-primary'">
+              {{ row.action === 'withdraw' ? t('admin.affiliates.records.actionWithdraw') : t('admin.affiliates.records.actionTransfer') }}
+            </span>
+          </template>
           <template #cell-amount="{ row }">
             <AmountText :value="row.amount" strong />
           </template>
@@ -137,6 +142,12 @@
           <OverviewStat v-if="(selectedOverview.debt ?? 0) > 0" :label="t('admin.affiliates.overview.debt')" :value="'$' + formatAmount(selectedOverview.debt ?? 0)" />
           <OverviewStat :label="t('admin.affiliates.overview.historyQuota')" :value="'$' + formatAmount(selectedOverview.history_quota)" />
         </div>
+        <AdminAffiliateWithdrawForm
+          :key="selectedOverview.user_id"
+          :user-id="selectedOverview.user_id"
+          :available-quota="selectedOverview.available_quota"
+          @withdrawn="handleWithdrawn"
+        />
       </div>
     </BaseDialog>
   </AppLayout>
@@ -156,6 +167,7 @@ import type { Column } from '@/common/types/uiTypes'
 import { useAppStore } from '@/core/stores/appStore'
 import { affiliatesAPI, type AffiliateInviteRecord, type AffiliateRebateRecord, type AffiliateTransferRecord, type AffiliateUserOverview, type ListAffiliateRecordsParams } from '@/features/affiliate/data/datasources/adminAffiliatesDatasource'
 import type { PaginatedResponse } from '@/types'
+import AdminAffiliateWithdrawForm from './AdminAffiliateWithdrawForm.vue'
 import { extractI18nErrorMessage } from '@/core/utils/apiError'
 import { formatDateTime as formatDisplayDateTime } from '@/core/utils/format'
 
@@ -202,6 +214,7 @@ const columns = computed<Column[]>(() => {
   }
   return [
     { key: 'user', label: t('admin.affiliates.records.user'), sortable: true },
+    { key: 'action', label: t('admin.affiliates.records.action'), sortable: true },
     { key: 'amount', label: t('admin.affiliates.records.transferAmount'), sortable: true },
     { key: 'balance_after', label: t('admin.affiliates.records.balanceAfter'), sortable: true },
     { key: 'available_quota_after', label: t('admin.affiliates.records.availableQuotaAfter'), sortable: true },
@@ -329,6 +342,18 @@ async function openUserOverview(userId: number) {
     appStore.showError(extractI18nErrorMessage(error, t, 'admin.affiliates.errors', t('common.error')))
   } finally {
     overviewLoading.value = false
+  }
+}
+
+async function handleWithdrawn(userId: number) {
+  await Promise.all([refreshOverview(userId), loadRecords()])
+}
+
+async function refreshOverview(userId: number) {
+  try {
+    selectedOverview.value = await affiliatesAPI.getUserOverview(userId)
+  } catch (error) {
+    appStore.showError(extractI18nErrorMessage(error, t, 'admin.affiliates.errors', t('common.error')))
   }
 }
 
