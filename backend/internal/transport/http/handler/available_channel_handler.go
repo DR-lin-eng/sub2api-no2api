@@ -102,6 +102,7 @@ type userSupportedModel struct {
 	Name     string                     `json:"name"`
 	Platform string                     `json:"platform"`
 	Pricing  *userSupportedModelPricing `json:"pricing"`
+	Currency string                     `json:"currency,omitempty"`
 }
 
 // userChannelPlatformSection 单渠道内某个平台的子视图：用户可见的分组 + 该平台
@@ -288,6 +289,7 @@ func toUserSupportedModels(
 			Name:     m.Name,
 			Platform: m.Platform,
 			Pricing:  toUserPricing(m.Pricing),
+			Currency: m.Currency,
 		})
 	}
 	return out

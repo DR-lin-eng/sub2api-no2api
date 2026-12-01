@@ -40,7 +40,8 @@ type ResolvedPricing struct {
 	// 渠道定价原始配置（用于区间模式下获取 ImageOutputPrice）
 	channelPricing *ChannelModelPricing
 
-	longContextPricingDisabled bool
+	longContextPricingDisabled  bool
+	deepSeekPeakPricingDisabled bool
 }
 
 // ModelPricingResolver 统一模型定价解析器。
@@ -78,6 +79,7 @@ func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) 
 		if mode != BillingModeToken {
 			resolved := r.resolveConfiguredPricing(groupPricing, input.Model, PricingSourceGroup)
 			resolved.longContextPricingDisabled = input.Group != nil && !input.Group.LongContextPricingEnabled
+			resolved.deepSeekPeakPricingDisabled = input.Group != nil && !input.Group.DeepSeekPeakPricingEnabled
 			return resolved
 		}
 	}
@@ -112,6 +114,7 @@ func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) 
 		SupportsCacheBreakdown: basePricing != nil && basePricing.SupportsCacheBreakdown,
 	}
 	resolved.longContextPricingDisabled = input.Group != nil && !input.Group.LongContextPricingEnabled
+	resolved.deepSeekPeakPricingDisabled = input.Group != nil && !input.Group.DeepSeekPeakPricingEnabled
 
 	// 2. 如果有渠道定价，应用覆盖。chPricing 已在函数入口查询，
 	// 不再对无渠道定价的常规请求重复读取同一缓存。

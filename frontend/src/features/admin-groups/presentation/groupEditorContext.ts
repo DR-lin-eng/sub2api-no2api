@@ -51,6 +51,7 @@ export interface GroupEditorFormState {
   weekly_limit_usd: number | string | null;
   monthly_limit_usd: number | string | null;
   long_context_pricing_enabled: boolean;
+  deepseek_peak_pricing_enabled: boolean;
   model_pricing: GroupPricingFormEntry[];
   allow_image_generation: boolean;
   openai_force_image_tool: boolean;
@@ -69,6 +70,7 @@ export interface GroupEditorFormState {
   video_price_720p: number | string | null;
   video_price_1080p: number | string | null;
   web_search_price_per_call: number | string | null;
+  search_price_per_1k: number | string | null;
   peak_rate_enabled: boolean;
   peak_start: string;
   peak_end: string;

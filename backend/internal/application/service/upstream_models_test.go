@@ -593,3 +593,24 @@ func TestFetchUpstreamSupportedModelsDoesNotExposeUpstreamBody(t *testing.T) {
 	require.NotContains(t, syncErr.SafeMessage(), "SECRET_TOKEN")
 	require.Contains(t, syncErr.SafeMessage(), "HTTP 502")
 }
+
+func TestBuildDeepSeekUpstreamModelsRequestUsesAccountBaseURL(t *testing.T) {
+	t.Parallel()
+
+	svc := &AccountTestService{cfg: upstreamModelSyncTestConfig()}
+	for baseURL, want := range map[string]string{
+		"":                                    DefaultDeepseekBaseURL,
+		"https://relay.example.com/":          "https://relay.example.com",
+		DefaultDeepseekAnthropicBaseURL:       DefaultDeepseekBaseURL,
+		"https://relay.example.com/anthropic": "https://relay.example.com",
+	} {
+		req, err := svc.buildUpstreamModelsRequest(context.Background(), &Account{
+			Platform:    PlatformDeepseek,
+			Type:        AccountTypeAPIKey,
+			Credentials: map[string]any{"api_key": "ds-key", "base_url": baseURL},
+		})
+		require.NoError(t, err)
+		require.Equal(t, strings.TrimRight(want, "/")+"/v1/models", req.URL.String())
+		require.Equal(t, "Bearer ds-key", req.Header.Get("Authorization"))
+	}
+}

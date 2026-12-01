@@ -177,7 +177,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		h.handleStreamingAwareError(c, status, code, message, streamStarted)
 		return
 	}
-	inflightRelease, err := h.billingCacheService.ReserveInflightBalance(c.Request.Context(), apiKey.User, apiKey.Group, subscription)
+	inflightRelease, err := reserveInflightBalance(c.Request.Context(), h.billingCacheService, h.gatewayService, apiKey, subscription, tokenInflightEstimate(reqModel, body))
 	if err != nil {
 		reqLog.Info("gateway.inflight_balance_reservation_rejected", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)

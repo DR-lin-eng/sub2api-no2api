@@ -446,6 +446,7 @@ function buildNotificationAndFeatureSettingsPayload({
     affiliate_enabled: form.affiliate_enabled,
     allow_user_view_error_requests: form.allow_user_view_error_requests,
     allow_user_view_usage_details: form.allow_user_view_usage_details,
+    cn_model_cny_pricing_enabled: form.cn_model_cny_pricing_enabled,
   };
 }
 

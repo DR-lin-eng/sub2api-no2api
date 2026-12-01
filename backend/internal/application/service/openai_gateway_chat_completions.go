@@ -639,6 +639,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 		OpenAITiming:                  observedOpenAITiming(c),
 		UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
 		Stream:                        false,
+		SearchCount:                   grokSearchCountFromResponse(account, finalResponse),
 		Duration:                      time.Since(startTime),
 	}, nil
 }
@@ -737,6 +738,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		intervalCh = intervalTicker.C
 	}
 
+	searchCounter := newGrokSearchStreamCounter(account)
 	resultWithUsage := func() *OpenAIForwardResult {
 		return &OpenAIForwardResult{
 			ResponseHeaders:               resp.Header,
@@ -751,6 +753,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			Duration:                      time.Since(startTime),
 			FirstTokenMs:                  firstTokenMs,
 			OpenAITiming:                  observedOpenAITiming(c),
+			SearchCount:                   searchCounter.Count(),
 		}
 	}
 	flushPendingSSE := func(logMessage string) bool {
@@ -795,6 +798,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 	defer clientFlusher.Drain()
 
 	processDataLine := func(payload string) bool {
+		searchCounter.Observe(payload)
 		// A plain text delta has no model, timing, usage or error member, so it
 		// is decoded once here instead of by each observer and encoding/json.
 		plainTextDelta, plainTextDeltaValue := false, ""

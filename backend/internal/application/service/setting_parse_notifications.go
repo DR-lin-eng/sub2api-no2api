@@ -39,4 +39,5 @@ func (s *SettingService) applyNotificationAndVisibilitySettings(result *SystemSe
 
 	result.AllowUserViewErrorRequests = settings[SettingKeyAllowUserViewErrorRequests] == "true" // default false
 	result.AllowUserViewUsageDetails = settings[SettingKeyAllowUserViewUsageDetails] == "true"
+	result.CNModelCNYPricingEnabled = settings[SettingKeyCNModelCNYPricingEnabled] != "false" // default true
 }

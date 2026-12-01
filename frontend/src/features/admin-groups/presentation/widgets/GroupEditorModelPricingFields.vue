@@ -48,6 +48,22 @@ const {
       </span>
     </label>
 
+    <label v-if="['deepseek', 'composite'].includes(form.platform)" class="mt-3 flex items-start gap-2">
+      <input
+        v-model="form.deepseek_peak_pricing_enabled"
+        type="checkbox"
+        class="mt-0.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+      />
+      <span>
+        <span class="block text-sm text-gray-700 dark:text-gray-300">
+          {{ t("admin.groups.modelPricing.deepseekPeak") }}
+        </span>
+        <span class="block text-xs text-gray-500 dark:text-gray-400">
+          {{ t("admin.groups.modelPricing.deepseekPeakHint") }}
+        </span>
+      </span>
+    </label>
+
     <div v-if="form.model_pricing.length" class="mt-3 space-y-2">
       <GroupModelPricingEntry
         v-for="(entry, index) in form.model_pricing"

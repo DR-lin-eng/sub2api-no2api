@@ -532,6 +532,20 @@ func (_c *GroupCreate) SetNillableWebSearchPricePerCall(v *float64) *GroupCreate
 	return _c
 }
 
+// SetSearchPricePer1k sets the "search_price_per_1k" field.
+func (_c *GroupCreate) SetSearchPricePer1k(v float64) *GroupCreate {
+	_c.mutation.SetSearchPricePer1k(v)
+	return _c
+}
+
+// SetNillableSearchPricePer1k sets the "search_price_per_1k" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableSearchPricePer1k(v *float64) *GroupCreate {
+	if v != nil {
+		_c.SetSearchPricePer1k(*v)
+	}
+	return _c
+}
+
 // SetLongContextPricingEnabled sets the "long_context_pricing_enabled" field.
 func (_c *GroupCreate) SetLongContextPricingEnabled(v bool) *GroupCreate {
 	_c.mutation.SetLongContextPricingEnabled(v)
@@ -542,6 +556,20 @@ func (_c *GroupCreate) SetLongContextPricingEnabled(v bool) *GroupCreate {
 func (_c *GroupCreate) SetNillableLongContextPricingEnabled(v *bool) *GroupCreate {
 	if v != nil {
 		_c.SetLongContextPricingEnabled(*v)
+	}
+	return _c
+}
+
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (_c *GroupCreate) SetDeepseekPeakPricingEnabled(v bool) *GroupCreate {
+	_c.mutation.SetDeepseekPeakPricingEnabled(v)
+	return _c
+}
+
+// SetNillableDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableDeepseekPeakPricingEnabled(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetDeepseekPeakPricingEnabled(*v)
 	}
 	return _c
 }
@@ -1135,6 +1163,10 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultLongContextPricingEnabled
 		_c.mutation.SetLongContextPricingEnabled(v)
 	}
+	if _, ok := _c.mutation.DeepseekPeakPricingEnabled(); !ok {
+		v := group.DefaultDeepseekPeakPricingEnabled
+		_c.mutation.SetDeepseekPeakPricingEnabled(v)
+	}
 	if _, ok := _c.mutation.ClaudeCodeOnly(); !ok {
 		v := group.DefaultClaudeCodeOnly
 		_c.mutation.SetClaudeCodeOnly(v)
@@ -1345,6 +1377,9 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.LongContextPricingEnabled(); !ok {
 		return &ValidationError{Name: "long_context_pricing_enabled", err: errors.New(`ent: missing required field "Group.long_context_pricing_enabled"`)}
+	}
+	if _, ok := _c.mutation.DeepseekPeakPricingEnabled(); !ok {
+		return &ValidationError{Name: "deepseek_peak_pricing_enabled", err: errors.New(`ent: missing required field "Group.deepseek_peak_pricing_enabled"`)}
 	}
 	if _, ok := _c.mutation.ClaudeCodeOnly(); !ok {
 		return &ValidationError{Name: "claude_code_only", err: errors.New(`ent: missing required field "Group.claude_code_only"`)}
@@ -1608,9 +1643,17 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 		_spec.SetField(group.FieldWebSearchPricePerCall, field.TypeFloat64, value)
 		_node.WebSearchPricePerCall = &value
 	}
+	if value, ok := _c.mutation.SearchPricePer1k(); ok {
+		_spec.SetField(group.FieldSearchPricePer1k, field.TypeFloat64, value)
+		_node.SearchPricePer1k = &value
+	}
 	if value, ok := _c.mutation.LongContextPricingEnabled(); ok {
 		_spec.SetField(group.FieldLongContextPricingEnabled, field.TypeBool, value)
 		_node.LongContextPricingEnabled = value
+	}
+	if value, ok := _c.mutation.DeepseekPeakPricingEnabled(); ok {
+		_spec.SetField(group.FieldDeepseekPeakPricingEnabled, field.TypeBool, value)
+		_node.DeepseekPeakPricingEnabled = value
 	}
 	if value, ok := _c.mutation.ModelPricing(); ok {
 		_spec.SetField(group.FieldModelPricing, field.TypeJSON, value)
@@ -2474,6 +2517,30 @@ func (u *GroupUpsert) ClearWebSearchPricePerCall() *GroupUpsert {
 	return u
 }
 
+// SetSearchPricePer1k sets the "search_price_per_1k" field.
+func (u *GroupUpsert) SetSearchPricePer1k(v float64) *GroupUpsert {
+	u.Set(group.FieldSearchPricePer1k, v)
+	return u
+}
+
+// UpdateSearchPricePer1k sets the "search_price_per_1k" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateSearchPricePer1k() *GroupUpsert {
+	u.SetExcluded(group.FieldSearchPricePer1k)
+	return u
+}
+
+// AddSearchPricePer1k adds v to the "search_price_per_1k" field.
+func (u *GroupUpsert) AddSearchPricePer1k(v float64) *GroupUpsert {
+	u.Add(group.FieldSearchPricePer1k, v)
+	return u
+}
+
+// ClearSearchPricePer1k clears the value of the "search_price_per_1k" field.
+func (u *GroupUpsert) ClearSearchPricePer1k() *GroupUpsert {
+	u.SetNull(group.FieldSearchPricePer1k)
+	return u
+}
+
 // SetLongContextPricingEnabled sets the "long_context_pricing_enabled" field.
 func (u *GroupUpsert) SetLongContextPricingEnabled(v bool) *GroupUpsert {
 	u.Set(group.FieldLongContextPricingEnabled, v)
@@ -2483,6 +2550,18 @@ func (u *GroupUpsert) SetLongContextPricingEnabled(v bool) *GroupUpsert {
 // UpdateLongContextPricingEnabled sets the "long_context_pricing_enabled" field to the value that was provided on create.
 func (u *GroupUpsert) UpdateLongContextPricingEnabled() *GroupUpsert {
 	u.SetExcluded(group.FieldLongContextPricingEnabled)
+	return u
+}
+
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (u *GroupUpsert) SetDeepseekPeakPricingEnabled(v bool) *GroupUpsert {
+	u.Set(group.FieldDeepseekPeakPricingEnabled, v)
+	return u
+}
+
+// UpdateDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateDeepseekPeakPricingEnabled() *GroupUpsert {
+	u.SetExcluded(group.FieldDeepseekPeakPricingEnabled)
 	return u
 }
 
@@ -3623,6 +3702,34 @@ func (u *GroupUpsertOne) ClearWebSearchPricePerCall() *GroupUpsertOne {
 	})
 }
 
+// SetSearchPricePer1k sets the "search_price_per_1k" field.
+func (u *GroupUpsertOne) SetSearchPricePer1k(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetSearchPricePer1k(v)
+	})
+}
+
+// AddSearchPricePer1k adds v to the "search_price_per_1k" field.
+func (u *GroupUpsertOne) AddSearchPricePer1k(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddSearchPricePer1k(v)
+	})
+}
+
+// UpdateSearchPricePer1k sets the "search_price_per_1k" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateSearchPricePer1k() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateSearchPricePer1k()
+	})
+}
+
+// ClearSearchPricePer1k clears the value of the "search_price_per_1k" field.
+func (u *GroupUpsertOne) ClearSearchPricePer1k() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearSearchPricePer1k()
+	})
+}
+
 // SetLongContextPricingEnabled sets the "long_context_pricing_enabled" field.
 func (u *GroupUpsertOne) SetLongContextPricingEnabled(v bool) *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
@@ -3634,6 +3741,20 @@ func (u *GroupUpsertOne) SetLongContextPricingEnabled(v bool) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateLongContextPricingEnabled() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateLongContextPricingEnabled()
+	})
+}
+
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (u *GroupUpsertOne) SetDeepseekPeakPricingEnabled(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetDeepseekPeakPricingEnabled(v)
+	})
+}
+
+// UpdateDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateDeepseekPeakPricingEnabled() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateDeepseekPeakPricingEnabled()
 	})
 }
 
@@ -5006,6 +5127,34 @@ func (u *GroupUpsertBulk) ClearWebSearchPricePerCall() *GroupUpsertBulk {
 	})
 }
 
+// SetSearchPricePer1k sets the "search_price_per_1k" field.
+func (u *GroupUpsertBulk) SetSearchPricePer1k(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetSearchPricePer1k(v)
+	})
+}
+
+// AddSearchPricePer1k adds v to the "search_price_per_1k" field.
+func (u *GroupUpsertBulk) AddSearchPricePer1k(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddSearchPricePer1k(v)
+	})
+}
+
+// UpdateSearchPricePer1k sets the "search_price_per_1k" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateSearchPricePer1k() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateSearchPricePer1k()
+	})
+}
+
+// ClearSearchPricePer1k clears the value of the "search_price_per_1k" field.
+func (u *GroupUpsertBulk) ClearSearchPricePer1k() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearSearchPricePer1k()
+	})
+}
+
 // SetLongContextPricingEnabled sets the "long_context_pricing_enabled" field.
 func (u *GroupUpsertBulk) SetLongContextPricingEnabled(v bool) *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
@@ -5017,6 +5166,20 @@ func (u *GroupUpsertBulk) SetLongContextPricingEnabled(v bool) *GroupUpsertBulk 
 func (u *GroupUpsertBulk) UpdateLongContextPricingEnabled() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateLongContextPricingEnabled()
+	})
+}
+
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (u *GroupUpsertBulk) SetDeepseekPeakPricingEnabled(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetDeepseekPeakPricingEnabled(v)
+	})
+}
+
+// UpdateDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateDeepseekPeakPricingEnabled() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateDeepseekPeakPricingEnabled()
 	})
 }
 

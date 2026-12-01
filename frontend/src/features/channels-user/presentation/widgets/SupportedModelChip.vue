@@ -67,30 +67,35 @@
 
             <template v-if="model.pricing.billing_mode === BILLING_MODE_TOKEN">
               <PricingRow
+                :currency="model.currency"
                 :label="t(prefixKey('inputPrice'))"
                 :value="model.pricing.input_price"
                 :unit="t(prefixKey('unitPerMillion'))"
                 :scale="perMillionScale"
               />
               <PricingRow
+                :currency="model.currency"
                 :label="t(prefixKey('outputPrice'))"
                 :value="model.pricing.output_price"
                 :unit="t(prefixKey('unitPerMillion'))"
                 :scale="perMillionScale"
               />
               <PricingRow
+                :currency="model.currency"
                 :label="t(prefixKey('cacheWritePrice'))"
                 :value="model.pricing.cache_write_price"
                 :unit="t(prefixKey('unitPerMillion'))"
                 :scale="perMillionScale"
               />
               <PricingRow
+                :currency="model.currency"
                 :label="t(prefixKey('cacheReadPrice'))"
                 :value="model.pricing.cache_read_price"
                 :unit="t(prefixKey('unitPerMillion'))"
                 :scale="perMillionScale"
               />
               <PricingRow
+                :currency="model.currency"
                 v-if="model.pricing.image_input_price != null && model.pricing.image_input_price > 0"
                 :label="t(prefixKey('imageInputPrice'))"
                 :value="model.pricing.image_input_price"
@@ -98,6 +103,7 @@
                 :scale="perMillionScale"
               />
               <PricingRow
+                :currency="model.currency"
                 v-if="model.pricing.image_output_price != null && model.pricing.image_output_price > 0"
                 :label="t(prefixKey('imageOutputPrice'))"
                 :value="model.pricing.image_output_price"
@@ -107,6 +113,7 @@
             </template>
 
             <PricingRow
+              :currency="model.currency"
               v-if="
                 model.pricing.billing_mode === BILLING_MODE_PER_REQUEST &&
                 model.pricing.per_request_price != null
@@ -118,6 +125,7 @@
             />
 
             <PricingRow
+              :currency="model.currency"
               v-if="
                 model.pricing.billing_mode === BILLING_MODE_IMAGE &&
                 model.pricing.image_output_price != null
@@ -129,6 +137,7 @@
             />
 
             <PricingRow
+              :currency="model.currency"
               v-if="model.pricing.billing_mode === BILLING_MODE_VIDEO && model.pricing.per_request_price != null"
               :label="t(prefixKey('videoPrice'))"
               :value="model.pricing.per_request_price"
@@ -252,13 +261,13 @@ function formatRange(min: number, max: number | null): string {
 
 function formatInterval(iv: UserPricingInterval, mode: BillingMode): string {
   if (mode === BILLING_MODE_VIDEO) {
-    return `${formatScaled(iv.per_request_price, 1)} ${t(prefixKey('unitPerSecond'))}`
+    return `${formatScaled(iv.per_request_price, 1, 0, props.model.currency)} ${t(prefixKey('unitPerSecond'))}`
   }
   if (mode === BILLING_MODE_PER_REQUEST || mode === BILLING_MODE_IMAGE) {
-    return formatScaled(iv.per_request_price, 1)
+    return formatScaled(iv.per_request_price, 1, 0, props.model.currency)
   }
-  const input = formatScaled(iv.input_price, perMillionScale)
-  const output = formatScaled(iv.output_price, perMillionScale)
+  const input = formatScaled(iv.input_price, perMillionScale, 0, props.model.currency)
+  const output = formatScaled(iv.output_price, perMillionScale, 0, props.model.currency)
   return `${input} / ${output}`
 }
 

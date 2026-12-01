@@ -90,8 +90,12 @@ const (
 	FieldVideoPrice1080p = "video_price_1080p"
 	// FieldWebSearchPricePerCall holds the string denoting the web_search_price_per_call field in the database.
 	FieldWebSearchPricePerCall = "web_search_price_per_call"
+	// FieldSearchPricePer1k holds the string denoting the search_price_per_1k field in the database.
+	FieldSearchPricePer1k = "search_price_per_1k"
 	// FieldLongContextPricingEnabled holds the string denoting the long_context_pricing_enabled field in the database.
 	FieldLongContextPricingEnabled = "long_context_pricing_enabled"
+	// FieldDeepseekPeakPricingEnabled holds the string denoting the deepseek_peak_pricing_enabled field in the database.
+	FieldDeepseekPeakPricingEnabled = "deepseek_peak_pricing_enabled"
 	// FieldModelPricing holds the string denoting the model_pricing field in the database.
 	FieldModelPricing = "model_pricing"
 	// FieldClaudeCodeOnly holds the string denoting the claude_code_only field in the database.
@@ -260,7 +264,9 @@ var Columns = []string{
 	FieldVideoPrice720p,
 	FieldVideoPrice1080p,
 	FieldWebSearchPricePerCall,
+	FieldSearchPricePer1k,
 	FieldLongContextPricingEnabled,
+	FieldDeepseekPeakPricingEnabled,
 	FieldModelPricing,
 	FieldClaudeCodeOnly,
 	FieldIsDistillationGroup,
@@ -382,6 +388,8 @@ var (
 	DefaultVideoRateMultiplier float64
 	// DefaultLongContextPricingEnabled holds the default value on creation for the "long_context_pricing_enabled" field.
 	DefaultLongContextPricingEnabled bool
+	// DefaultDeepseekPeakPricingEnabled holds the default value on creation for the "deepseek_peak_pricing_enabled" field.
+	DefaultDeepseekPeakPricingEnabled bool
 	// DefaultClaudeCodeOnly holds the default value on creation for the "claude_code_only" field.
 	DefaultClaudeCodeOnly bool
 	// DefaultIsDistillationGroup holds the default value on creation for the "is_distillation_group" field.
@@ -626,9 +634,19 @@ func ByWebSearchPricePerCall(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldWebSearchPricePerCall, opts...).ToFunc()
 }
 
+// BySearchPricePer1k orders the results by the search_price_per_1k field.
+func BySearchPricePer1k(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSearchPricePer1k, opts...).ToFunc()
+}
+
 // ByLongContextPricingEnabled orders the results by the long_context_pricing_enabled field.
 func ByLongContextPricingEnabled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLongContextPricingEnabled, opts...).ToFunc()
+}
+
+// ByDeepseekPeakPricingEnabled orders the results by the deepseek_peak_pricing_enabled field.
+func ByDeepseekPeakPricingEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDeepseekPeakPricingEnabled, opts...).ToFunc()
 }
 
 // ByClaudeCodeOnly orders the results by the claude_code_only field.

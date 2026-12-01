@@ -132,6 +132,8 @@ func (s *GroupService) Create(ctx context.Context, req CreateGroupRequest) (*Gro
 		ImageCountBilling:    req.ImageCountBilling,
 		ImageRateIndependent: req.ImageRateIndependent,
 		ImageRateMultiplier:  imageRateMultiplier,
+		// Keep the official DeepSeek peak window, matching the column default.
+		DeepSeekPeakPricingEnabled: true,
 	}
 
 	if err := s.groupRepo.Create(ctx, group); err != nil {

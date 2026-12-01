@@ -421,4 +421,5 @@ type UpdateSettingsRequest struct {
 
 	AllowUserViewErrorRequests *bool `json:"allow_user_view_error_requests"`
 	AllowUserViewUsageDetails  *bool `json:"allow_user_view_usage_details"`
+	CNModelCNYPricingEnabled   *bool `json:"cn_model_cny_pricing_enabled"`
 }

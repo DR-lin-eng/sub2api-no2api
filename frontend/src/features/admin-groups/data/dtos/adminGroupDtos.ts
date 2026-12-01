@@ -100,6 +100,7 @@ export interface CreateGroupRequest {
   weekly_limit_usd?: number | null
   monthly_limit_usd?: number | null
   long_context_pricing_enabled?: boolean
+  deepseek_peak_pricing_enabled?: boolean
   model_pricing?: ChannelModelPricing[]
   allow_image_generation?: boolean
   openai_force_image_tool?: boolean
@@ -118,6 +119,7 @@ export interface CreateGroupRequest {
   video_price_720p?: number | null
   video_price_1080p?: number | null
   web_search_price_per_call?: number | null
+  search_price_per_1k?: number | null
   peak_rate_enabled?: boolean
   peak_start?: string
   peak_end?: string

@@ -52,7 +52,10 @@ func setOperationsDefaults() {
 	viper.SetDefault("pricing.data_dir", "./data")
 	viper.SetDefault("pricing.fallback_file", "./resources/model-pricing/model_prices_and_context_window.json")
 	viper.SetDefault("pricing.override_file", "")
-	viper.SetDefault("pricing.derive_long_context_from_catalog", false)
+	viper.SetDefault("pricing.derive_long_context_from_catalog", true)
+	viper.SetDefault("pricing.gemini_legacy_marginal_long_context", false)
+	viper.SetDefault("pricing.vertex_multi_region_price_multiplier", 1.1)
+	viper.SetDefault("pricing.deepseek_off_peak_dates", []string{})
 	viper.SetDefault("pricing.update_interval_hours", 24)
 	viper.SetDefault("pricing.hash_check_interval_minutes", 10)
 

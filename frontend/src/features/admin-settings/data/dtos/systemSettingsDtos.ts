@@ -778,6 +778,8 @@ export interface SystemSettings {
   allow_user_view_error_requests: boolean;
   // Allow user view usage details and billing calculations
   allow_user_view_usage_details: boolean;
+  // Bill Chinese provider models with RMB list prices
+  cn_model_cny_pricing_enabled: boolean;
 }
 
 export interface UpdateSettingsRequest {
@@ -1140,4 +1142,5 @@ export interface UpdateSettingsRequest {
 
   allow_user_view_error_requests?: boolean;
   allow_user_view_usage_details?: boolean;
+  cn_model_cny_pricing_enabled?: boolean;
 }

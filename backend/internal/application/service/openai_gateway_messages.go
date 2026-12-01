@@ -881,6 +881,7 @@ func (s *OpenAIGatewayService) writeAnthropicBufferedFinalResponse(
 			OpenAITiming:                  observedOpenAITiming(c),
 			UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
 			Stream:                        clientStream,
+			SearchCount:                   grokSearchCountFromResponse(account, finalResponse),
 			Duration:                      time.Since(startTime),
 		}
 		message := "OpenAI messages buffered response completed without assistant content or tool output"
@@ -910,6 +911,7 @@ func (s *OpenAIGatewayService) writeAnthropicBufferedFinalResponse(
 		OpenAITiming:                  observedOpenAITiming(c),
 		UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
 		Stream:                        clientStream,
+		SearchCount:                   grokSearchCountFromResponse(account, finalResponse),
 		Duration:                      time.Since(startTime),
 	}, nil
 }
@@ -2302,6 +2304,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		observer = beginUpstreamResponseModelObservation(c)
 	}
 
+	searchCounter := newGrokSearchStreamCounter(account)
 	// resultWithUsage builds the final result snapshot.
 	resultWithUsage := func() *OpenAIForwardResult {
 		return &OpenAIForwardResult{
@@ -2318,6 +2321,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			Duration:                      time.Since(startTime),
 			FirstTokenMs:                  firstTokenMs,
 			OpenAITiming:                  observedOpenAITiming(c),
+			SearchCount:                   searchCounter.Count(),
 			ClientDisconnect:              clientDisconnected,
 			ClientOutputStarted:           clientOutputStarted,
 		}
@@ -2345,6 +2349,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 
 	// processDataLine handles a single "data: ..." SSE line from upstream.
 	processDataLine := func(payload string) bool {
+		searchCounter.Observe(payload)
 		captureOpenAICodexTurnStateMetadata(resp.Header, []byte(payload))
 		observer.ObserveOpenAI([]byte(payload), strings.TrimSpace(gjson.Get(payload, "type").String()))
 		observeOpenAITiming(c, []byte(payload), gjson.Get(payload, "type").String())

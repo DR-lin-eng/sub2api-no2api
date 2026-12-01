@@ -38,15 +38,35 @@ type BillingInflightReservationCache interface {
 
 func noopInflightRelease() {}
 
-// ReserveInflightBalance 在余额模式下为本次请求登记固定金额的在途预留，返回幂等释放函数。
+// InflightReservationSettings 返回生效的在途预留配置；关闭或简易模式时 ok=false。
+func (s *BillingCacheService) InflightReservationSettings() (config.InflightReservationConfig, bool) {
+	if s == nil || s.cfg == nil {
+		return config.InflightReservationConfig{}, false
+	}
+	cfg := s.cfg.Billing.InflightReservation
+	return cfg, cfg.Enabled && s.cfg.RunMode != config.RunModeSimple
+}
+
+// ReserveInflightBalance 在余额模式下为本次请求登记固定金额（amount_usd）的在途预留，返回幂等释放函数。
 // 默认关闭；关闭、简易/订阅模式、缓存不支持、余额或 Redis 读取失败时都不改变现有准入。
 // 只有 Redis 明确判定已有在途请求且 余额 - 在途合计 < 本次预留 时才拒绝，首个请求仍按现有资格检查放行。
 func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *User, group *Group, subscription *UserSubscription) (func(), error) {
+	if s == nil || s.cfg == nil {
+		return noopInflightRelease, nil
+	}
+	return s.ReserveInflightAmount(ctx, user, group, subscription, s.cfg.Billing.InflightReservation.AmountUSD)
+}
+
+// ReserveInflightAmount 与 ReserveInflightBalance 相同，但预留金额由调用方给出（按模型估价）。
+// amount 受 max_reservation_usd 约束；amount<=0 时不预留。
+func (s *BillingCacheService) ReserveInflightAmount(ctx context.Context, user *User, group *Group, subscription *UserSubscription, amount float64) (func(), error) {
 	if s == nil || s.cfg == nil || user == nil {
 		return noopInflightRelease, nil
 	}
 	cfg := s.cfg.Billing.InflightReservation
-	amount := cfg.AmountUSD
+	if limit := cfg.MaxReservationUSD; limit > 0 && amount > limit {
+		amount = limit
+	}
 	if !cfg.Enabled || amount <= 0 || math.IsNaN(amount) || math.IsInf(amount, 0) || s.cfg.RunMode == config.RunModeSimple {
 		return noopInflightRelease, nil
 	}

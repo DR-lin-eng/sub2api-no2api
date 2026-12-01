@@ -1202,6 +1202,8 @@ export default {
         description: 'Overrides channel and built-in prices for matching models. Long-context tiers come from official presets; token cards only set the base rate. Use per-request tiers for media and audio variants.',
         longContext: 'Enable long-context tier pricing',
         longContextHint: 'When enabled, official or channel long-context tiers apply. When disabled, token models stay on the first-tier base rate.',
+        deepseekPeak: 'Use DeepSeek official peak/off-peak pricing',
+        deepseekPeakHint: 'When enabled, DeepSeek default prices double during the official peak hours (Beijing weekdays 09:00-12:00 and 14:00-18:00). When disabled, the off-peak price applies all day. Channel and group prices are not affected.',
         add: 'Add model price',
         modelInputHint: 'Press Enter to add a model. Paste comma-, semicolon-, or line-separated names for batch input.'
       },
@@ -1211,6 +1213,12 @@ export default {
         pricePerCallHint:
           'Leave empty to use the default $0.01 per call (official pricing: $10 per 1,000 calls); 0 means free. The group rate multiplier is applied on top.',
         finalPricePreview: 'Per-call price after current multiplier: {price}'
+      },
+      grokSearchPricing: {
+        title: 'Grok Server-Side Search Pricing',
+        pricePer1k: 'Search price (USD per 1,000 calls)',
+        pricePer1kHint:
+          'Charged per xAI server-side search call (web, X and document search) on top of the token cost. Leave empty to use the default $5 per 1,000 calls; 0 means free. The group rate multiplier is applied on top.'
       },
       peakRate: {
         enable: 'Enable peak rate multiplier',
