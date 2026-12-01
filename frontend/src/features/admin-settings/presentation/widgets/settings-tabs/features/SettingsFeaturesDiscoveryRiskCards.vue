@@ -148,6 +148,22 @@
                 class="input"
               />
             </div>
+
+            <div>
+              <label class="input-label" for="cyber-policy-user-allowlist">
+                {{ t('admin.settings.features.riskControl.userAllowlist') }}
+              </label>
+              <textarea
+                id="cyber-policy-user-allowlist"
+                v-model="form.cyber_policy_user_allowlist"
+                rows="2"
+                class="input font-mono text-sm"
+                :placeholder="t('admin.settings.features.riskControl.userAllowlistPlaceholder')"
+              />
+              <p class="input-hint">
+                {{ t('admin.settings.features.riskControl.userAllowlistHint') }}
+              </p>
+            </div>
           </div>
         </div>
   </div>

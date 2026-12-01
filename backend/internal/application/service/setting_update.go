@@ -250,6 +250,9 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 	// consumed by hot gateway paths through the process-local config snapshot.
 	// Keep that snapshot in sync immediately after a successful write.
 	s.syncIPv6EgressRuntime(settings.IPv6EgressUIEnabled, true)
+	// Expire the risk-control runtime so the saved trusted-user list applies on the next request.
+	s.cyberSessionBlockRuntimeSF.Forget("cyber_session_block_runtime")
+	s.cyberSessionBlockRuntimeCache.Store(&cachedCyberSessionBlockRuntime{expiresAt: 0})
 
 	// 先使 inflight singleflight 失效，再刷新缓存，缩小旧值覆盖新值的竞态窗口
 	versionBoundsSF.Forget("version_bounds")

@@ -302,18 +302,19 @@ type ContentModerationModelFilter struct {
 }
 
 type ContentModerationCheckInput struct {
-	RequestID  string
-	UserID     int64
-	UserEmail  string
-	APIKeyID   int64
-	APIKeyName string
-	GroupID    *int64
-	GroupName  string
-	Endpoint   string
-	Provider   string
-	Model      string
-	Protocol   string
-	Body       []byte
+	riskControlLogOnly bool // captured at admission so async tasks keep the decision
+	RequestID          string
+	UserID             int64
+	UserEmail          string
+	APIKeyID           int64
+	APIKeyName         string
+	GroupID            *int64
+	GroupName          string
+	Endpoint           string
+	Provider           string
+	Model              string
+	Protocol           string
+	Body               []byte
 }
 
 type ContentModerationInput struct {
@@ -542,6 +543,7 @@ type contentModerationRuntimeSnapshot struct {
 	riskControlEnabled bool
 	config             *ContentModerationConfig
 	keywordMatcher     *contentModerationKeywordMatcher
+	allowlistedUsers   map[int64]struct{}
 	configDigest       [sha256.Size]byte
 	loadedAt           time.Time
 }

@@ -304,6 +304,10 @@ HTTP Responses 流中的显式 `server_error` 在首语义输出前进入既有�
 不触发账号冷却、号池重试或通用错误改写。
 API Key 账号对接其他 Sub2API 时遵循相同规则，包括
 `session_blocked_by_cyber_policy` 会话屏蔽；无需启用 OAuth 或自动透传。
+系统设置中的可信用户 ID（`cyber_policy_user_allowlist`，默认空）只改变本地处置：
+这些用户命中内容审核、关键词、hash 或 cyber_policy 时仍写风控日志（mode 为
+`risk_control_log_only` / `cyber_log_only`），但不本地拦截、不写入或检查会话屏蔽、
+不记录 hash、不计入自动封禁、不发送通知邮件；上游拒绝与计费照常。
 Responses、Chat Completions 直转及其协议转换路径都识别没有顶层 `type` 的
 流内策略错误，终止当前请求并保留可用的错误码和消息；不合成成功终态、追加通用断流错误
 或向其他账号重放。错误体重建后不沿用上游的压缩和长度头，避免多层转发导致解码失败。

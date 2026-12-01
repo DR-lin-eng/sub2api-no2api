@@ -95,7 +95,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 
 	updates, err := svc.buildSystemSettingsUpdates(context.Background(), settings)
 	require.NoError(t, err)
-	require.Equal(t, 250, len(updates), "system setting key count")
+	require.Equal(t, 251, len(updates), "system setting key count")
 	require.NotContains(t, updates, SettingPaymentVisibleMethodAlipayEnabled)
 	require.NotContains(t, updates, SettingPaymentVisibleMethodWxpayEnabled)
 	require.Equal(t, "false", updates[SettingKeyOpenAIImagesLegacyEnabled])
@@ -142,6 +142,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 		SettingKeyOpenAILenovoAttributionEnabled,
 		SettingKeyOpenAIOAuthSchedulingUseAccountRate,
 		SettingKeyOpenAISchedulingAccountRateFallbackEnabled,
+		SettingKeyCyberPolicyUserAllowlist,
 	} {
 		delete(baselineUpdates, key)
 	} // All previously shipped settings keep their exact baseline digest.

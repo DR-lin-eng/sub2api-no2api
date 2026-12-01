@@ -177,6 +177,9 @@ export default {
           cyberSessionBlock: 'cyber 会话自动屏蔽',
           cyberSessionBlockHint: '开启后,被上游网络安全策略(cyber_policy)拦截的会话将在 TTL 内被本地屏蔽,不再发往上游。仅屏蔽该会话,不影响同 Key 其他会话。',
           cyberSessionBlockTTL: '屏蔽时长(秒)',
+          userAllowlist: '可信用户 ID',
+          userAllowlistPlaceholder: '例如 12, 34',
+          userAllowlistHint: '使用逗号或空格分隔的正整数用户 ID。这些用户的命中仍保留审计记录，但不会被本地拦截、计入自动封禁或发送通知邮件。',
         },
         affiliate: {
           title: '邀请返利',
@@ -1032,7 +1035,11 @@ export default {
         edit: '编辑',
         rotate: '轮换',
         revoke: '撤销',
-        noScopedKeys: '暂无 scoped Key'
+        noScopedKeys: '暂无 scoped Key',
+        fullAccess: '全权兼容模式',
+        fullAccessHint: '允许访问所有机器 Key 可用的管理接口，不受上方 scope 限制。凭据导出、客服聊天、备份下载、迁移与卡密密文 scope 以及仅限人工会话的操作仍被拒绝。',
+        confirmFullAccess: '我已了解该 Key 可读取并修改所有可用的管理资源',
+        fullAccessBadge: '全权'
       },
       overloadCooldown: {
         title: '529 过载冷却',

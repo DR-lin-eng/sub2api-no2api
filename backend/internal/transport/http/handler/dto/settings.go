@@ -395,6 +395,8 @@ type SystemSettings struct {
 	// cyber 会话屏蔽开关 + TTL
 	CyberSessionBlockEnabled    bool `json:"cyber_session_block_enabled"`
 	CyberSessionBlockTTLSeconds int  `json:"cyber_session_block_ttl_seconds"`
+	// 可信用户 ID 列表：命中风控时只审计，不做本地自动阻断或处罚
+	CyberPolicyUserAllowlist string `json:"cyber_policy_user_allowlist"`
 
 	// Affiliate (邀请返利) feature switch
 	AffiliateEnabled bool `json:"affiliate_enabled"`

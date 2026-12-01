@@ -24,6 +24,8 @@ type CyberPolicyRecordInput struct {
 	UpstreamStatus  int
 	UpstreamInTok   int
 	UpstreamOutTok  int
+	// LogOnly is captured by the gateway at request time for trusted users.
+	LogOnly bool
 }
 
 // RecordCyberPolicyEvent 把一次 cyber_policy 硬阻断写入风控中心日志、计入违规计数、
@@ -47,12 +49,20 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 		return
 	}
 	var userID *int64
+	logOnly := in.LogOnly
 	if in.UserID > 0 {
 		userID = &in.UserID
+		if _, ok := runtimeSnapshot.allowlistedUsers[in.UserID]; ok {
+			logOnly = true
+		}
 	}
 	var apiKeyID *int64
 	if in.APIKeyID > 0 {
 		apiKeyID = &in.APIKeyID
+	}
+	mode := "post_upstream"
+	if logOnly {
+		mode = ContentModerationModeCyberLogOnly
 	}
 	errBody := strings.TrimSpace(in.UpstreamMessage)
 	if b := strings.TrimSpace(in.UpstreamBody); b != "" {
@@ -73,7 +83,7 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 		Endpoint:        in.Endpoint,
 		Provider:        "openai",
 		Model:           in.Model,
-		Mode:            "post_upstream",
+		Mode:            mode,
 		Action:          ContentModerationActionCyberPolicy,
 		Flagged:         true,
 		HighestCategory: "cyber_policy",
@@ -84,7 +94,8 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 	// 开关开时 cyber_policy 不参与封号计数：当次不判定（此处跳过），
 	// 历史行由 CountFlaggedByUserSince 的 excludeCyberPolicy 排除。
 	autoBanned := false
-	if !cfg.CyberPolicyExcludeFromBanCount {
+	// 可信用户（log-only）只保留审计，不做封号计数/处罚，也不发送通知邮件。
+	if !cfg.CyberPolicyExcludeFromBanCount && !logOnly {
 		autoBanned = s.applyFlaggedAccountSideEffects(ctx, cfg, log)
 	}
 	log.EmailSent = false
@@ -94,7 +105,7 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 		slog.Warn("content_moderation.cyber_create_log_failed", "user_id", in.UserID, "error", err)
 	}
 	emailSent := false
-	if s.emailService != nil && strings.TrimSpace(log.UserEmail) != "" {
+	if !logOnly && s.emailService != nil && strings.TrimSpace(log.UserEmail) != "" {
 		if err := s.sendCyberPolicyEmail(ctx, log); err != nil {
 			slog.Warn("content_moderation.cyber_email_failed", "user_id", in.UserID, "error", err)
 		} else {

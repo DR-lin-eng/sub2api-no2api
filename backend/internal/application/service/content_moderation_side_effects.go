@@ -28,7 +28,7 @@ func (s *ContentModerationService) buildLog(input ContentModerationCheckInput, c
 		Endpoint:          input.Endpoint,
 		Provider:          input.Provider,
 		Model:             input.Model,
-		Mode:              cfg.Mode,
+		Mode:              contentModerationLogMode(input, cfg),
 		Action:            action,
 		Flagged:           flagged,
 		HighestCategory:   highestCategory,
@@ -45,6 +45,10 @@ func (s *ContentModerationService) buildLog(input ContentModerationCheckInput, c
 func (s *ContentModerationService) persistContentModerationLog(ctx context.Context, cfg *ContentModerationConfig, log *ContentModerationLog, hashText string, recordHash bool, applySideEffects bool) {
 	if s == nil || log == nil {
 		return
+	}
+	if isContentModerationLogOnlyMode(log.Mode) {
+		// Trusted users keep audit rows without hash poisoning, bans or notifications.
+		recordHash, applySideEffects = false, false
 	}
 	if recordHash && s.hashCache != nil {
 		if err := s.hashCache.RecordFlaggedInputHash(ctx, hashText); err != nil {
@@ -230,4 +234,18 @@ func (s *ContentModerationService) siteName(ctx context.Context) string {
 		return "Sub2API"
 	}
 	return strings.TrimSpace(name)
+}
+
+func contentModerationLogMode(input ContentModerationCheckInput, cfg *ContentModerationConfig) string {
+	if input.riskControlLogOnly {
+		return ContentModerationModeRiskControlLogOnly
+	}
+	if cfg == nil {
+		return ""
+	}
+	return cfg.Mode
+}
+
+func isContentModerationLogOnlyMode(mode string) bool {
+	return mode == ContentModerationModeRiskControlLogOnly || mode == ContentModerationModeCyberLogOnly
 }
