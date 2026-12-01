@@ -316,6 +316,9 @@ gateway:
     max_ttl_seconds: 86400
     # Max unexpired caches per API key / 每个 API Key 最多未过期缓存数
     max_active_per_api_key: 100
+    # Prepay cache storage (tokens x TTL hours) at creation and TTL extension.
+    # 按缓存 token 数 × TTL 小时在创建与延长时预收存储费；默认关闭，不改变既有账单。
+    storage_billing_enabled: false
   # Connection pool isolation strategy:
   # 连接池隔离策略：
   # - proxy: Isolate by proxy, same proxy shares connection pool (suitable for few proxies, many accounts)
