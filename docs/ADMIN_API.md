@@ -7,6 +7,7 @@
 - 基础地址：`https://<your-domain>`
 - Admin API 前缀：`/api/v1/admin`
 - 账号列表 `GET /api/v1/admin/accounts` 支持 `oauth_quota` 筛选：`exhausted`（兼容值，任一 OAuth 窗口满额）、`has_quota`（有已知额度且当前没有满额窗口）、`with_reset`（OpenAI OAuth 有可用重置次数）、`5h_exhausted` 和 `7d_exhausted`（OpenAI OAuth 对应窗口满额）。筛选在数据库分页前检查已持久化快照；有效重置时间已过去的窗口按已重置处理，缺少快照或无法确认窗口的账号不会被误判为有额度或满额。
+- 账号列表传 `lite=1` 时返回紧凑行 `AccountListLiteItem`（id、name、platform、type、status、error_message、schedulable、scheduling_disabled_reason、temp_unschedulable_reason、concurrency、priority、current_concurrency、group_ids、parent_account_id），不含 credentials/extra，并跳过窗口费用、会话、RPM、调度分、最近一小时用量、CPA 容量和影子母账号补全；ETag 以 `"lite-` 前缀与完整列表区分。默认请求不变；全选 ID 和状态诊断使用该模式。
 - JSON 请求头：`Content-Type: application/json`
 - 机器调用认证头：`x-api-key: <admin-api-key>`
 - 管理员页面调用：`Authorization: Bearer <admin-jwt>`
