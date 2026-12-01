@@ -396,6 +396,10 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		return
 	}
 	if cacheBinding != nil {
+		if h.gatewayService.IsAccountModelRestrictedByChannel(c.Request.Context(), apiKey.GroupID, cacheBinding.Account, modelName) {
+			googleError(c, http.StatusServiceUnavailable, "No available Gemini accounts supporting model: "+modelName)
+			return
+		}
 		body = cacheBinding.Body
 	}
 
