@@ -169,7 +169,7 @@ func usageRecordContext(parent context.Context, base context.Context) context.Co
 	if requestID, _ := parent.Value(ctxkey.UsageBillingRequestID).(string); strings.TrimSpace(requestID) != "" {
 		base = context.WithValue(base, ctxkey.UsageBillingRequestID, strings.TrimSpace(requestID))
 	}
-	return base
+	return service.WithRequestedReasoningEffort(base, service.RequestedReasoningEffortFromContext(parent))
 }
 
 func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecordTask) service.UsageRecordTask {

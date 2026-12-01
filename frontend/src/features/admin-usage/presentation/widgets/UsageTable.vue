@@ -104,6 +104,12 @@
           <span class="text-sm text-gray-900 dark:text-white">
             {{ formatReasoningEffort(row.reasoning_effort) }}
           </span>
+          <span
+            v-if="row.upstream_reasoning_effort"
+            class="block text-xs text-gray-500 dark:text-gray-400"
+          >
+            → {{ formatReasoningEffort(row.upstream_reasoning_effort) }}
+          </span>
         </template>
 
         <template #cell-endpoint="{ row }">

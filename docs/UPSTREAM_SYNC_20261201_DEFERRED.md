@@ -123,3 +123,7 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 ## B11 追加（1 项）
 
 - #7212：`GET /api/v1/redeem/history` 带 `page` 或 `page_size` 时返回分页结构（默认 20，上限 100，非法值 400）；都不带时仍返回旧数组，旧客户端不受影响。原实现会在内存读取用户全部历史，本地改为 SQL 计数，两类来源各只读 offset+limit 行后归并。兑换页接入分页组件，加载失败会提示。
+
+## B12 追加（1 项）
+
+- #6188：分组推理强度策略改写了请求时，用量记录保存客户端原值（新列 `usage_logs.requested_reasoning_effort`，本地迁移 268）。用户和管理端的推理强度列显示原值，管理端额外显示实际转发值；未改写的请求和旧记录不受影响。该列可空且无默认值，加列不重写表；只有被改写的请求才写入，不加索引、不改幂等键。HTTP/SSE 和 Responses WebSocket（ingress 与 passthrough）都按 turn 记录。
