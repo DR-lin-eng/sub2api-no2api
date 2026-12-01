@@ -1451,6 +1451,8 @@ export default {
         quotaRefreshFailedUnknown: 'Refresh failed. Current quota is unknown.',
         passiveSampled: 'Passive',
         activeQuery: 'Query',
+        estimatedTotalCost: 'Est. total ${cost}',
+        estimatedTotalCostTooltip: 'Estimated account cost at 100% weekly utilization, based on the locally billed window cost and the upstream utilization',
         activeQueryOpenAI: 'Query upstream quota and local usage',
         localSource: 'Local',
         keySource: 'Key',

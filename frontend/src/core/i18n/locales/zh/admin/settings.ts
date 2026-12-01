@@ -121,6 +121,12 @@ export default {
           publicShareHint: '开启后，管理员在渠道状态页可以复制只读链接，转发给其他用户快速查看模型状态。',
           publicShareRequireAuth: '分享链接需要登录',
           publicShareRequireAuthHint: '开启后访问分享链接会先跳转登录；关闭则任何拿到链接的人都能查看只读状态。',
+          userGroupScope: '登录视图按分组权限过滤',
+          userGroupScopeHint: '开启后，非管理员只能看到自己可用分组（或渠道所属分组）的被动监控；主动监控和分享链接不变。默认关闭。',
+          passiveMinSamples: '被动监控最小请求样本',
+          passiveMinSamplesHint: '窗口内请求数低于该值时保持“未知”，不参与评分。范围 1 – 10000；1 保持原有行为。',
+          userRanking: '向用户展示用户排行',
+          userRankingHint: '开启后，用户可在监控详情中查看被动监控的脱敏前 20 名请求排行；管理员始终可见。',
         },
         availableChannels: {
           title: '可用渠道',

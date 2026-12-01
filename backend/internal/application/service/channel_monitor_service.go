@@ -77,6 +77,10 @@ type ChannelMonitorService struct {
 	// scheduler 由 wire 通过 SetScheduler 注入；CRUD 后调用对应钩子即时同步任务。
 	// 测试或未注入场景下保持 nil，所有钩子调用变为 no-op。
 	scheduler MonitorScheduler
+
+	policyReader ChannelMonitorViewerPolicyReader
+	rankingRepo  ChannelMonitorUserRankingRepository
+	rankingCache channelMonitorRankingCache
 }
 
 const maxChannelMonitorNameRunes = 100
@@ -101,6 +105,19 @@ func NewChannelMonitorService(repo ChannelMonitorRepository, encryptor SecretEnc
 // repositories while production always injects it through wire.
 func (s *ChannelMonitorService) SetGroupRepository(repo ChannelMonitorGroupRepository) {
 	s.groupRepo = repo
+}
+
+// SetViewerPolicyReader injects the passive scoring policy reader. Nil keeps
+// the default policy (min samples 1).
+func (s *ChannelMonitorService) SetViewerPolicyReader(reader ChannelMonitorViewerPolicyReader) {
+	s.policyReader = reader
+}
+
+func (s *ChannelMonitorService) viewerPolicy(ctx context.Context) ChannelMonitorViewerRuntime {
+	if s == nil || s.policyReader == nil {
+		return defaultChannelMonitorViewerRuntime()
+	}
+	return s.policyReader.GetChannelMonitorViewerRuntime(ctx)
 }
 
 // ---------- CRUD ----------
@@ -511,14 +528,21 @@ func (s *ChannelMonitorService) runPassiveCheck(ctx context.Context, m *ChannelM
 	if err != nil {
 		return nil, err
 	}
+	minSamples := s.viewerPolicy(ctx).PassiveMinSamples
 	results := make([]*CheckResult, 0, len(samples))
 	for _, sample := range samples {
-		results = append(results, passiveSampleToCheckResult(sample, now))
+		results = append(results, passiveSampleToCheckResultWithMinimum(sample, now, minSamples))
 	}
 	return results, nil
 }
 
 func passiveSampleToCheckResult(sample *ChannelMonitorPassiveSample, checkedAt time.Time) *CheckResult {
+	return passiveSampleToCheckResultWithMinimum(sample, checkedAt, 1)
+}
+
+// passiveSampleToCheckResultWithMinimum keeps windows with fewer than
+// minSamples requests unknown so one stray failure cannot mark a quiet target failed.
+func passiveSampleToCheckResultWithMinimum(sample *ChannelMonitorPassiveSample, checkedAt time.Time, minSamples int) *CheckResult {
 	if sample == nil {
 		return &CheckResult{Status: MonitorStatusUnknown, Message: "no request samples in this window", CheckedAt: checkedAt}
 	}
@@ -531,6 +555,14 @@ func passiveSampleToCheckResult(sample *ChannelMonitorPassiveSample, checkedAt t
 	if total == 0 {
 		result.Status = MonitorStatusUnknown
 		result.Message = "no request samples in this window"
+		return result
+	}
+	if minSamples > 1 && total < int64(minSamples) {
+		result.Status = MonitorStatusUnknown
+		result.Message = fmt.Sprintf(
+			"passive window: requests=%d below minimum sample %d, succeeded=%d, failed=%d",
+			total, minSamples, sample.SuccessCount, sample.FailureCount,
+		)
 		return result
 	}
 	successRate := float64(sample.SuccessCount) * 100 / float64(total)

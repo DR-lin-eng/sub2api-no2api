@@ -304,6 +304,9 @@ func buildSettingsUpdateResponsePayload(
 		ChannelMonitorLatencyUnit:            updatedSettings.ChannelMonitorLatencyUnit,
 		ChannelMonitorPublicShareEnabled:     updatedSettings.ChannelMonitorPublicShareEnabled,
 		ChannelMonitorPublicShareRequireAuth: updatedSettings.ChannelMonitorPublicShareRequireAuth,
+		ChannelMonitorUserGroupScope:         updatedSettings.ChannelMonitorUserGroupScope,
+		ChannelMonitorPassiveMinSamples:      updatedSettings.ChannelMonitorPassiveMinSamples,
+		ChannelMonitorUserRankingEnabled:     updatedSettings.ChannelMonitorUserRankingEnabled,
 
 		AvailableChannelsEnabled:    updatedSettings.AvailableChannelsEnabled,
 		SupportChatEnabled:          updatedSettings.SupportChatEnabled,
