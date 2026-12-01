@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 35,
+    "adapted-local-scope": 36,
     "not-applicable-current-scope": 6,
     "retain-local-contract": 1,
     "reuse-current-owner": 15
@@ -1285,10 +1285,32 @@
         "frontend/src/features/admin-channels/presentation/widgets/PricingEntryCard.vue",
         "frontend/src/features/admin-channels/presentation/channelFormCodec.ts"
       ],
-      "decision": "渠道/分组 token 定价新增 reasoning_effort_multipliers（none/minimal/low/medium/high/xhigh/max，0<倍率<=1000），按最终转发的推理强度放大 token 费用；未配置的强度、缺失强度和按次/图片/视频计费均按 1 倍。迁移 271 用常量默认值 '{}' 加列，不重写表，存量账单不变。本地此前没有 max 专用倍率，无需上游的回填迁移；不采纳上游内置模型默认倍率。倍率映射在解析结果中只读共享，计费热路径只增加一次 map 查找、无额外分配。账号统计定价不读取推理倍率。",
+      "decision": "渠道/分组 token 定价新增 reasoning_effort_multipliers（minimal/low/medium/high/xhigh/max，0<倍率<=1000；none 在用量中记为无强度，不单独计价），按最终转发的推理强度放大 token 费用；未配置的强度、缺失强度和按次/图片/视频计费均按 1 倍。迁移 271 用常量默认值 '{}' 加列，不重写表，存量账单不变。本地此前没有 max 专用倍率，无需上游的回填迁移；不采纳上游内置模型默认倍率。倍率映射在解析结果中只读共享，计费热路径只增加一次 map 查找、无额外分配。账号统计定价不读取推理倍率。",
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "需要账号统计定价或按次计费也按推理强度加价时重新核对。"
+    },
+    {
+      "pr": 6303,
+      "merge_sha": "e866ff6ec431816e8b9d4b81dc7b00122ca3f7f8",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6303",
+      "diff_sha256": "45feaeff4c2c747707e1639a5efd8c54498f7f31de9a3beead57a511e71d766c",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/migrations/272_user_restrict_public_groups.sql",
+        "backend/ent/schema/user.go",
+        "backend/internal/application/service/user.go",
+        "backend/internal/application/service/api_key_service.go",
+        "backend/internal/application/service/admin_user.go",
+        "backend/internal/application/service/admin_group.go",
+        "backend/internal/transport/http/handler/model_plaza_handler.go",
+        "frontend/src/features/admin-users/presentation/widgets/UserAllowedGroupsDialog.vue"
+      ],
+      "decision": "用户新增 restrict_public_groups（迁移 272，默认 false，常量默认值不重写表，存量用户仍可用全部公开分组）。开启后公开分组也须在 user_allowed_groups 中才可绑定和调用；专属分组和订阅分组规则不变。规则落在 User.CanBindGroup，经 API Key 认证快照传播，修改时失效认证缓存；模型广场对受限用户隐藏未授权公开分组；管理员给受限用户的 Key 绑定公开分组时与专属分组一样自动授权。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "需要按分组批量限制用户或在用户端展示受限原因时重新核对。"
     }
   ]
 }
