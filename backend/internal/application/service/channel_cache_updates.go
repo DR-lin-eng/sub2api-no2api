@@ -14,8 +14,11 @@ type ChannelCachePubSub interface {
 	SubscribeUpdates(func()) func()
 }
 
-func ProvideChannelService(repo ChannelRepository, groupRepo GroupRepository, auth APIKeyAuthCacheInvalidator, pricing *PricingService, bus ChannelCachePubSub) *ChannelService {
+func ProvideChannelService(repo ChannelRepository, groupRepo GroupRepository, auth APIKeyAuthCacheInvalidator, pricing *PricingService, bus ChannelCachePubSub, billing *BillingService) *ChannelService {
 	s := NewChannelService(repo, groupRepo, auth, pricing)
+	if billing != nil {
+		s.cnyDisplayPricing = billing.CNYOfficialPricing
+	}
 	s.cachePubSub = bus
 	if bus != nil {
 		s.stopCacheUpdates = bus.SubscribeUpdates(s.clearCache)

@@ -15,7 +15,11 @@ type PlazaOfficialPricing struct {
 	CacheWritePrice   *float64 // 5m 缓存写入（= LiteLLM cache_creation）
 	CacheWrite1hPrice *float64 // 1h 缓存写入（LiteLLM cache_creation_above_1hr）
 	CacheReadPrice    *float64
+	Currency          string // "CNY" for RMB list prices; empty = USD
 }
+
+// PlazaCurrencyCNY marks plaza prices taken from the official RMB price list.
+const PlazaCurrencyCNY = "CNY"
 
 // PlazaModel 模型广场中单个模型条目：渠道定价 + 官方参考价。
 type PlazaModel struct {
@@ -23,6 +27,7 @@ type PlazaModel struct {
 	Platform        string
 	Pricing         *ChannelModelPricing
 	OfficialPricing *PlazaOfficialPricing
+	Currency        string // "CNY" when Pricing is the official RMB price; empty = USD
 }
 
 // PlazaGroup 模型广场中以分组为顶层的条目。
@@ -134,6 +139,7 @@ func (s *ChannelService) ListPlazaGroups(ctx context.Context, opts PlazaListOpti
 		if fixed := group.modelPricingFor(model.Name); fixed != nil && fixed.BillingMode != "" && fixed.BillingMode != BillingModeToken {
 			// Match the billing resolver: a model's fixed card wins over image fallbacks.
 			model.Pricing = fixed
+			model.Currency = ""
 		} else {
 			model.Pricing = plazaImageDisplayPricing(model.Pricing, group)
 		}
@@ -147,6 +153,7 @@ func (s *ChannelService) ListPlazaGroups(ctx context.Context, opts PlazaListOpti
 			// 先见者胜；仅当已存条目无定价而新条目有定价时升级。
 			if pg.Models[at].Pricing == nil && model.Pricing != nil {
 				pg.Models[at].Pricing = model.Pricing
+				pg.Models[at].Currency = model.Currency
 			}
 			return
 		}
@@ -177,6 +184,7 @@ func (s *ChannelService) ListPlazaGroups(ctx context.Context, opts PlazaListOpti
 					Name:     m.Name,
 					Platform: m.Platform,
 					Pricing:  m.Pricing,
+					Currency: m.Currency,
 				})
 			}
 		}
@@ -194,10 +202,12 @@ func (s *ChannelService) ListPlazaGroups(ctx context.Context, opts PlazaListOpti
 					candidates = mergePlazaModelIDs(candidates, opts.ModelSource.GetAvailableModels(ctx, &pg.ID, platform))
 				}
 				for _, modelName := range candidates {
+					pricing, currency := s.plazaCNYOrPricing(modelName, s.plazaFallbackPricing(modelName))
 					addModel(pg, PlazaModel{
 						Name:     modelName,
 						Platform: platform,
-						Pricing:  s.plazaFallbackPricing(modelName),
+						Pricing:  pricing,
+						Currency: currency,
 					})
 				}
 			}
@@ -337,14 +347,24 @@ func (s *ChannelService) plazaFallbackPricing(modelName string) *ChannelModelPri
 // lookupOfficialPricing 查询模型的 LiteLLM 官方参考价，带 memo 避免同名模型重复转换。
 // pricingService 为 nil（测试场景）或查不到时返回 nil。
 func (s *ChannelService) lookupOfficialPricing(modelName string, memo map[string]*PlazaOfficialPricing) *PlazaOfficialPricing {
-	if s.pricingService == nil {
+	if s.pricingService == nil && s.cnyDisplayPricing == nil {
 		return nil
 	}
 	if cached, ok := memo[modelName]; ok {
 		return cached
 	}
 	var result *PlazaOfficialPricing
-	if lp := s.pricingService.GetModelPricing(modelName); lp != nil && !lp.TokenPricingAbsent {
+	if cny := s.plazaCNYPricing(modelName); cny != nil {
+		display := cnyChannelDisplayPricing(cny)
+		result = &PlazaOfficialPricing{
+			InputPrice:        display.InputPrice,
+			OutputPrice:       display.OutputPrice,
+			CacheWritePrice:   display.CacheWritePrice,
+			CacheWrite1hPrice: display.CacheWrite1hPrice,
+			CacheReadPrice:    display.CacheReadPrice,
+			Currency:          PlazaCurrencyCNY,
+		}
+	} else if lp := s.lookupCatalogPricing(modelName); lp != nil && !lp.TokenPricingAbsent {
 		result = &PlazaOfficialPricing{
 			InputPrice:        nonZeroPtr(lp.InputCostPerToken),
 			OutputPrice:       nonZeroPtr(lp.OutputCostPerToken),
@@ -359,4 +379,45 @@ func (s *ChannelService) lookupOfficialPricing(modelName string, memo map[string
 	}
 	memo[modelName] = result
 	return result
+}
+
+func (s *ChannelService) plazaCNYPricing(modelName string) *ModelPricing {
+	if s == nil || s.cnyDisplayPricing == nil {
+		return nil
+	}
+	return s.cnyDisplayPricing(modelName)
+}
+
+// plazaCNYOrPricing shows the RMB list price billed for catalog-priced token
+// models when the CNY setting is on; other rows keep their USD display price.
+func (s *ChannelService) plazaCNYOrPricing(modelName string, fallback *ChannelModelPricing) (*ChannelModelPricing, string) {
+	if fallback != nil && fallback.BillingMode != "" && fallback.BillingMode != BillingModeToken {
+		return fallback, ""
+	}
+	if cny := s.plazaCNYPricing(modelName); cny != nil {
+		return cnyChannelDisplayPricing(cny), PlazaCurrencyCNY
+	}
+	return fallback, ""
+}
+
+func cnyChannelDisplayPricing(p *ModelPricing) *ChannelModelPricing {
+	cacheWrite := p.CacheCreation5mPrice
+	if cacheWrite <= 0 {
+		cacheWrite = p.CacheCreationPricePerToken
+	}
+	return &ChannelModelPricing{
+		BillingMode:       BillingModeToken,
+		InputPrice:        nonZeroPtr(p.InputPricePerToken),
+		OutputPrice:       nonZeroPtr(p.OutputPricePerToken),
+		CacheWritePrice:   nonZeroPtr(cacheWrite),
+		CacheWrite1hPrice: nonZeroPtr(p.CacheCreation1hPrice),
+		CacheReadPrice:    nonZeroPtr(p.CacheReadPricePerToken),
+	}
+}
+
+func (s *ChannelService) lookupCatalogPricing(modelName string) *LiteLLMModelPricing {
+	if s.pricingService == nil {
+		return nil
+	}
+	return s.pricingService.GetModelPricing(modelName)
 }

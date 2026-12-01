@@ -453,6 +453,7 @@ type SupportedModel struct {
 	Name     string               // 用户侧模型名
 	Platform string               // 所属平台
 	Pricing  *ChannelModelPricing // 定价详情（nil 表示未配置定价）
+	Currency string               // "CNY" when Pricing is the official RMB price billed as-is; empty = USD
 }
 
 // wildcardSuffix 是模型模式中的通配符后缀标记（仅支持尾部匹配）。

@@ -209,4 +209,4 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 - DeepSeek：峰时（工作日 UTC 01-04、06-10）2 倍已实现；新增 `pricing.deepseek_off_peak_dates`，列出的北京时间节假日全天按谷时价。
 - 平台默认模型列表与账号模型白名单补齐上述型号。
 - DeepSeek 账号的模型白名单支持“同步上游模型”：按账号 Base URL（未填时用官方地址；以 `/anthropic` 结尾时去掉该后缀）以 OpenAI 格式请求 `/v1/models`，可对接第三方 DeepSeek 上游。
-- 网关设置“中国模型计价币种”（`cn_model_cny_pricing_enabled`，默认开启）：DeepSeek、Kimi、智谱 GLM、MiniMax 已核对官网人民币价的模型直接按人民币价数字计费，不做汇率换算（余额单位由管理员自行理解）；关闭后使用官网美元价。渠道价、分组价和 `pricing.override_file` 中的价格仍优先；官网没有人民币价的模型仍按美元价。DeepSeek 峰时 2 倍、MiniMax M3 超过 512K 整单 2 倍和 Priority 1.5 倍、Kimi K3 系列 1 小时缓存写入 2 倍规则在两种币种下一致。GLM-5.4 无按量价，按 GLM-5.3 计。设置读取带 10 秒缓存，保存后本实例立即生效。
+- 网关设置“中国模型计价币种”（`cn_model_cny_pricing_enabled`，默认开启）：DeepSeek、Kimi、智谱 GLM、MiniMax 已核对官网人民币价的模型直接按人民币价数字计费，不做汇率换算（余额单位由管理员自行理解）；关闭后使用官网美元价。渠道价、分组价和 `pricing.override_file` 中的价格仍优先；官网没有人民币价的模型仍按美元价。DeepSeek 峰时 2 倍、MiniMax M3 超过 512K 整单 2 倍和 Priority 1.5 倍、Kimi K3 系列 1 小时缓存写入 2 倍规则在两种币种下一致。GLM-5.4 无按量价，按 GLM-5.3 计。设置读取带 10 秒缓存，保存后本实例立即生效。模型广场和可用渠道页对按人民币计费的模型显示 ¥ 价格（含官方参考价）；渠道显式价格仍显示 $。
