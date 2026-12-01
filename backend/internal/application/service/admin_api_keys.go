@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	"github.com/google/uuid"
 )
 
@@ -62,8 +63,13 @@ type AdminAPIKey struct {
 	// FullAccess is an explicit, confirmed compatibility mode for automation that
 	// needs every machine-key-eligible admin route. Hard-denied credential routes,
 	// migration/redeem-secret scopes and JWT-only actions remain enforced.
-	FullAccess bool       `json:"full_access"`
-	Status     string     `json:"status"`
+	FullAccess bool `json:"full_access"`
+	// AllowedIPs limits the source addresses of the key; empty means any.
+	AllowedIPs []string `json:"allowed_ips,omitempty"`
+	// ResourcePolicy restricts the key to matching accounts and groups. Nil keeps
+	// the unrestricted behavior; it is retained but inactive while FullAccess is on.
+	ResourcePolicy *adminaccess.Policy `json:"resource_policy,omitempty"`
+	Status         string              `json:"status"`
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	CreatedBy  int64      `json:"created_by"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
@@ -78,6 +84,8 @@ type AdminAPIKeyCreateInput struct {
 	ExpiresAt         *time.Time
 	FullAccess        bool
 	ConfirmFullAccess bool
+	AllowedIPs        []string
+	ResourcePolicy    *adminaccess.Policy
 }
 
 type AdminAPIKeyUpdateInput struct {
@@ -86,6 +94,25 @@ type AdminAPIKeyUpdateInput struct {
 	ExpiresAt         **time.Time
 	FullAccess        *bool
 	ConfirmFullAccess bool
+	AllowedIPs        *[]string
+	// ResourcePolicy is nil when unchanged; a pointer to nil clears the policy.
+	ResourcePolicy **adminaccess.Policy
+}
+
+// ErrLegacyAdminAPIKeyResourcePolicy keeps resource restrictions on scoped keys only.
+var ErrLegacyAdminAPIKeyResourcePolicy = errors.New("legacy admin API key cannot use allowed_ips or resource_policy; create a scoped key instead")
+
+// ResourceRestricted reports whether resource rules apply to requests of the key.
+func (k *AdminAPIKey) ResourceRestricted() bool {
+	return k != nil && k.ResourcePolicy != nil && !k.FullAccess
+}
+
+func normalizeAdminAPIKeyResourcePolicy(policy *adminaccess.Policy) (*adminaccess.Policy, error) {
+	policy = policy.Clone()
+	if err := policy.Normalize(); err != nil {
+		return nil, err
+	}
+	return policy, nil
 }
 
 // ErrAdminAPIKeyFullAccessConfirmationRequired prevents accidental privilege expansion.
@@ -182,6 +209,8 @@ func (s *SettingService) writeAdminAPIKeyStore(ctx context.Context, store *admin
 func cloneAdminAPIKey(record *adminAPIKeyRecord) AdminAPIKey {
 	key := record.AdminAPIKey
 	key.Scopes = append([]string(nil), record.Scopes...)
+	key.AllowedIPs = append([]string(nil), record.AllowedIPs...)
+	key.ResourcePolicy = record.ResourcePolicy.Clone()
 	return key
 }
 
@@ -224,12 +253,20 @@ func (s *SettingService) CreateAdminAPIKey(ctx context.Context, input AdminAPIKe
 	if input.FullAccess && !input.ConfirmFullAccess {
 		return AdminAPIKey{}, "", ErrAdminAPIKeyFullAccessConfirmationRequired
 	}
+	allowedIPs, err := adminaccess.NormalizeAllowedIPs(input.AllowedIPs)
+	if err != nil {
+		return AdminAPIKey{}, "", err
+	}
+	policy, err := normalizeAdminAPIKeyResourcePolicy(input.ResourcePolicy)
+	if err != nil {
+		return AdminAPIKey{}, "", err
+	}
 	secret, err := s.generateScopedKey(scopes)
 	if err != nil {
 		return AdminAPIKey{}, "", fmt.Errorf("generate admin API key: %w", err)
 	}
 	now := time.Now().UTC()
-	key := AdminAPIKey{ID: uuid.NewString(), Name: name, KeyPrefix: secret[:10], LastFour: secret[len(secret)-4:], Scopes: scopes, FullAccess: input.FullAccess, Status: "active", ExpiresAt: input.ExpiresAt, CreatedBy: createdBy, CreatedAt: now, UpdatedAt: now}
+	key := AdminAPIKey{ID: uuid.NewString(), Name: name, KeyPrefix: secret[:10], LastFour: secret[len(secret)-4:], Scopes: scopes, FullAccess: input.FullAccess, AllowedIPs: allowedIPs, ResourcePolicy: policy, Status: "active", ExpiresAt: input.ExpiresAt, CreatedBy: createdBy, CreatedAt: now, UpdatedAt: now}
 	record := adminAPIKeyRecord{AdminAPIKey: key, KeyHash: adminAPIKeyDigest(secret)}
 	s.adminAPIKeyMu.Lock()
 	defer s.adminAPIKeyMu.Unlock()
@@ -241,7 +278,7 @@ func (s *SettingService) CreateAdminAPIKey(ctx context.Context, input AdminAPIKe
 	if err := s.writeAdminAPIKeyStore(ctx, store); err != nil {
 		return AdminAPIKey{}, "", err
 	}
-	return key, secret, nil
+	return cloneAdminAPIKey(&record), secret, nil
 }
 
 func (s *SettingService) UpdateAdminAPIKey(ctx context.Context, id string, input AdminAPIKeyUpdateInput) (AdminAPIKey, error) {
@@ -283,6 +320,20 @@ func (s *SettingService) UpdateAdminAPIKey(ctx context.Context, id string, input
 				return AdminAPIKey{}, errors.New("expires_at must be in the future")
 			}
 			store.Keys[i].ExpiresAt = *input.ExpiresAt
+		}
+		if input.AllowedIPs != nil {
+			allowedIPs, ipErr := adminaccess.NormalizeAllowedIPs(*input.AllowedIPs)
+			if ipErr != nil {
+				return AdminAPIKey{}, ipErr
+			}
+			store.Keys[i].AllowedIPs = allowedIPs
+		}
+		if input.ResourcePolicy != nil {
+			policy, policyErr := normalizeAdminAPIKeyResourcePolicy(*input.ResourcePolicy)
+			if policyErr != nil {
+				return AdminAPIKey{}, policyErr
+			}
+			store.Keys[i].ResourcePolicy = policy
 		}
 		store.Keys[i].UpdatedAt = time.Now().UTC()
 		if err := s.writeAdminAPIKeyStore(ctx, store); err != nil {
