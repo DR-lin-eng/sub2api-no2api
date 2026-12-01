@@ -39,11 +39,20 @@ export function useSettingsAdminApiKeys(
   const adminApiKeyPanelSecret = ref("");
   const editingAdminApiKeyId = ref<string | null>(null);
   const adminApiKeyMinExpiry = new Date(Date.now() + 60_000).toISOString().slice(0, 16);
-  const adminApiKeyForm = reactive<{ name: string; scopes: AdminApiKeyScope[]; expires_at: string }>({
+  const adminApiKeyForm = reactive<{
+    name: string;
+    scopes: AdminApiKeyScope[];
+    expires_at: string;
+    full_access: boolean;
+    confirm_full_access: boolean;
+  }>({
     name: "",
     scopes: ["admin.read"],
     expires_at: "",
+    full_access: false,
+    confirm_full_access: false,
   });
+  const editingAdminApiKeyFullAccess = ref(false);
   const adminApiKeyScopeOptions: Array<{ value: AdminApiKeyScope; label: string }> = [
     { value: "admin.read", label: "全部只读" },
     { value: "admin.write", label: "全部写入" },
@@ -100,6 +109,12 @@ export function useSettingsAdminApiKeys(
         name: adminApiKeyForm.name.trim(),
         scopes: adminApiKeyForm.scopes.length ? adminApiKeyForm.scopes : (["admin.read"] as AdminApiKeyScope[]),
         expires_at: adminApiKeyExpiryPayload(),
+        ...(editingAdminApiKeyId.value === "legacy"
+          ? {}
+          : {
+              full_access: adminApiKeyForm.full_access,
+              confirm_full_access: adminApiKeyForm.full_access && adminApiKeyForm.confirm_full_access,
+            }),
       };
       if (editingAdminApiKeyId.value) {
         const id = editingAdminApiKeyId.value;
@@ -110,8 +125,7 @@ export function useSettingsAdminApiKeys(
         adminApiKeyPanelSecret.value = result.key;
       }
       adminApiKeyForm.name = "";
-      adminApiKeyForm.scopes = ["admin.read"];
-      adminApiKeyForm.expires_at = "";
+      resetAdminApiKeyForm();
       await loadScopedAdminApiKeys();
       appStore.showSuccess(t("admin.settings.adminApiKey.keyGenerated"));
     } catch (error: unknown) {
@@ -127,14 +141,24 @@ export function useSettingsAdminApiKeys(
     adminApiKeyForm.name = key.name;
     adminApiKeyForm.scopes = [...key.scopes];
     adminApiKeyForm.expires_at = key.expires_at ? new Date(key.expires_at).toISOString().slice(0, 16) : "";
+    adminApiKeyForm.full_access = key.full_access === true;
+    adminApiKeyForm.confirm_full_access = false;
+    editingAdminApiKeyFullAccess.value = key.full_access === true;
     adminApiKeyPanelSecret.value = "";
+  }
+
+  function resetAdminApiKeyForm() {
+    adminApiKeyForm.name = "";
+    adminApiKeyForm.scopes = ["admin.read"];
+    adminApiKeyForm.expires_at = "";
+    adminApiKeyForm.full_access = false;
+    adminApiKeyForm.confirm_full_access = false;
+    editingAdminApiKeyFullAccess.value = false;
   }
 
   function cancelEditScopedAdminApiKey() {
     editingAdminApiKeyId.value = null;
-    adminApiKeyForm.name = "";
-    adminApiKeyForm.scopes = ["admin.read"];
-    adminApiKeyForm.expires_at = "";
+    resetAdminApiKeyForm();
   }
 
   async function rotateScopedAdminApiKey(id: string) {
@@ -253,6 +277,7 @@ export function useSettingsAdminApiKeys(
     deleteAdminApiKey,
     editScopedAdminApiKey,
     editingAdminApiKeyId,
+    editingAdminApiKeyFullAccess,
     formatAdminApiKeyDate,
     loadAdminApiKey,
     loadScopedAdminApiKeys,

@@ -48,7 +48,7 @@ func TestAdminAPIKeyScopePolicy(t *testing.T) {
 		parsed, err := url.Parse(check.path)
 		require.NoError(t, err)
 		c.Request = &http.Request{Method: check.method, URL: parsed}
-		require.Equal(t, check.allow, adminAPIKeyRequestAllowed(c, check.scopes), "%s %s", check.method, check.path)
+		require.Equal(t, check.allow, adminAPIKeyRequestAllowed(c, check.scopes, false), "%s %s", check.method, check.path)
 	}
 }
 
@@ -104,6 +104,33 @@ func TestAdminAPIKeyCannotReachAnySupportChatEndpoint(t *testing.T) {
 		require.Falsef(t, adminAPIKeyRequestAllowed(c, []string{
 			service.AdminAPIKeyScopeRead,
 			service.AdminAPIKeyScopeWrite,
-		}), "%s %s must require a human admin JWT", check.method, check.path)
+		}, true), "%s %s must require a human admin JWT", check.method, check.path)
+	}
+}
+
+func TestAdminAPIKeyFullAccessKeepsHardDenials(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	checks := []struct {
+		method string
+		path   string
+		allow  bool
+	}{
+		{http.MethodPost, "/api/v1/admin/users", true},
+		{http.MethodDelete, "/api/v1/admin/accounts/1", true},
+		{http.MethodPut, "/api/v1/admin/settings", true},
+		{http.MethodGet, "/api/v1/admin/account-quality/degraded-accounts", true},
+		{http.MethodGet, "/api/v1/admin/accounts/data", false},
+		{http.MethodGet, "/api/v1/admin/proxies/data", false},
+		{http.MethodGet, "/api/v1/admin/chat/ws", false},
+		{http.MethodGet, "/api/v1/admin/backups/1/download-url", false},
+		{http.MethodPost, "/api/v1/admin/site-migration/export", false},
+	}
+	for _, check := range checks {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		parsed, err := url.Parse(check.path)
+		require.NoError(t, err)
+		c.Request = &http.Request{Method: check.method, URL: parsed}
+		require.Equal(t, check.allow, adminAPIKeyRequestAllowed(c, []string{service.AdminAPIKeyScopeRead}, true), "%s %s", check.method, check.path)
+		require.False(t, adminAPIKeyRequestAllowed(c, nil, false), "scoped keys without full access stay restricted: %s %s", check.method, check.path)
 	}
 }

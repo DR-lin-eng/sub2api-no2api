@@ -40,6 +40,9 @@ func (s *SettingService) legacyAdminKeyRecord(ctx context.Context, secret string
 }
 
 func (s *SettingService) updateLegacyAdminKeyOptions(ctx context.Context, input AdminAPIKeyUpdateInput) (AdminAPIKey, error) {
+	if input.FullAccess != nil && *input.FullAccess {
+		return AdminAPIKey{}, ErrLegacyAdminAPIKeyFullAccess
+	}
 	secret, err := s.settingRepo.GetValue(ctx, SettingKeyAdminAPIKey)
 	if err != nil {
 		return AdminAPIKey{}, err
