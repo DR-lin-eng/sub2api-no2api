@@ -102,6 +102,23 @@ func withAPIKeyGroupRoutingAttempt(ctx context.Context, binding APIKeyGroupBindi
 	return ctx
 }
 
+// currentAPIKeyRoutingGroupID returns the group currently selected for the request's key, or 0.
+func currentAPIKeyRoutingGroupID(ctx context.Context) int64 {
+	if ctx == nil {
+		return 0
+	}
+	state, ok := ctx.Value(ctxkey.APIKeyGroupRouting).(*apiKeyGroupRoutingState)
+	if !ok || state == nil || state.apiKey == nil {
+		return 0
+	}
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.apiKey.GroupID == nil {
+		return 0
+	}
+	return *state.apiKey.GroupID
+}
+
 func markAPIKeyGroupRoutingSelected(ctx context.Context, groupID int64) {
 	if ctx == nil || groupID <= 0 {
 		return
