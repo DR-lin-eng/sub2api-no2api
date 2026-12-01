@@ -225,7 +225,7 @@
             </label>
             <Select v-model="filters.upstream_model_mismatch" :options="upstreamModelMismatchOptions" @change="emitChange" />
           </div>
-          <div v-if="mode === 'usage'" class="min-w-0">
+          <div v-if="mode === 'usage' && showActions" class="min-w-0">
             <label class="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
               {{ t('admin.usage.compactionFilter') }}
             </label>
