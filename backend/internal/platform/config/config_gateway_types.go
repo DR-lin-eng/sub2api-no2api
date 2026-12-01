@@ -34,6 +34,8 @@ type GatewayConfig struct {
 	ProxyProbeResponseReadMaxBytes int64 `mapstructure:"proxy_probe_response_read_max_bytes"`
 	// Gemini 上游响应头调试日志开关（默认关闭，避免高频日志开销）
 	GeminiDebugResponseHeaders bool `mapstructure:"gemini_debug_response_headers"`
+	// GeminiCachedContent: Gemini 显式上下文缓存（cachedContents）配置，默认关闭。
+	GeminiCachedContent GeminiCachedContentConfig `mapstructure:"gemini_cached_content"`
 	// ConnectionPoolIsolation: 上游连接池隔离策略（proxy/account/account_proxy）
 	ConnectionPoolIsolation string `mapstructure:"connection_pool_isolation"`
 	// ForceCodexCLI: 强制将 OpenAI `/v1/responses` 请求按 Codex CLI 处理。
@@ -590,4 +592,15 @@ type GatewayUpstreamTCPDeadPeerConfig struct {
 	IdleSeconds     int  `mapstructure:"idle_seconds"`
 	IntervalSeconds int  `mapstructure:"interval_seconds"`
 	Count           int  `mapstructure:"count"`
+}
+
+// GeminiCachedContentConfig controls Gemini explicit context caching.
+type GeminiCachedContentConfig struct {
+	// Enabled exposes /v1beta/cachedContents and pins requests that reference
+	// a gateway cache to the account holding it. Default off keeps current routing.
+	Enabled bool `mapstructure:"enabled"`
+	// MaxTTLSeconds caps the requested cache TTL.
+	MaxTTLSeconds int `mapstructure:"max_ttl_seconds"`
+	// MaxActivePerAPIKey bounds the unexpired caches one API key can hold.
+	MaxActivePerAPIKey int `mapstructure:"max_active_per_api_key"`
 }

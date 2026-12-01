@@ -825,6 +825,8 @@ Grok 目录复用现有 modelcatalog 的有界读取、原子快照和旧节点�
 
 Gemini 原生模型元数据在全部可调度 Gemini 账号都声明映射时返回声明并集；没有映射时沿用原选号透传，同一请求复用账号读取。OAuth Responses 的非流式输出保持客户端 stream 标志，出站仍使用 SSE；incomplete/cancelled 与 completed 一起聚合 JSON 并保留用量。配置、混合版本边界和验证见 [同步记录](UPSTREAM_SYNC_20261029.md)。
 
+Gemini 显式上下文缓存（`gateway.gemini_cached_content.enabled`，默认关闭）开启后提供 `/v1beta/cachedContents` 创建、列表、读取、更新 TTL 和删除。创建经过安全审计、渠道映射、用户槽位与计费资格复查后选择支持显式缓存的账号，上游成功且绑定持久化后才返回，并按缓存写入 token 一次性结算；持久化失败会删除上游缓存。引用网关缓存的原生请求在调度前解析绑定、改写为上游资源名并固定到持有账号，禁用粘性会话与跨账号 failover；第三方网关账号的 429/5xx 按池模式配置同账号重试且不改变本地账号状态。规则见 [geminicache](../backend/internal/modules/geminicache/README.md)。
+
 ## Management MCP
 
 Explicit `mcp.public_url` enables the management resource. Protocol discovery uses the MCP path issuer and does not replace the existing root OAuth2 discovery endpoint. The browser restores its ordinary session, previews the registered application and callback, explicitly chooses personal/admin and read-only/write authority, and completes any required TOTP step-up. Only the approved client exchanges a resource- and S256-PKCE-bound authorization code.
