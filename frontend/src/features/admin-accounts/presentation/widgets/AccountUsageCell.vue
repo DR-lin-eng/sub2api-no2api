@@ -40,42 +40,7 @@
         <div v-if="usageInfo.error" class="text-xs text-amber-600 dark:text-amber-400 truncate max-w-[200px]" :title="usageInfo.error">
           {{ usageInfo.error }}
         </div>
-        <!-- 5h Window -->
-        <UsageProgressBar
-          v-if="usageInfo.five_hour"
-          label="5h"
-          :utilization="usageInfo.five_hour.utilization"
-          :resets-at="usageInfo.five_hour.resets_at"
-          :window-stats="usageInfo.five_hour.window_stats"
-          color="indigo"
-        />
-
-        <!-- 7d Window (OAuth only) -->
-        <UsageProgressBar
-          v-if="usageInfo.seven_day"
-          label="7d"
-          :utilization="usageInfo.seven_day.utilization"
-          :resets-at="usageInfo.seven_day.resets_at"
-          color="emerald"
-        />
-
-        <!-- 7d Sonnet Window (OAuth only) -->
-        <UsageProgressBar
-          v-if="usageInfo.seven_day_sonnet"
-          label="7d S"
-          :utilization="usageInfo.seven_day_sonnet.utilization"
-          :resets-at="usageInfo.seven_day_sonnet.resets_at"
-          color="purple"
-        />
-
-        <!-- 7d Fable Window (7d_oi) -->
-        <UsageProgressBar
-          v-if="usageInfo.seven_day_fable"
-          label="7d F"
-          :utilization="usageInfo.seven_day_fable.utilization"
-          :resets-at="usageInfo.seven_day_fable.resets_at"
-          color="amber"
-        />
+        <AnthropicUsageWindowBars :usage="usageInfo" />
 
         <ClaudeResetCreditsCell :account="account" class="mt-0.5" @redeemed="loadActiveUsage">
           <template #pre-actions>
@@ -437,7 +402,10 @@
     </template>
 
     <template v-else-if="['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline'].includes(account.platform)">
-      <CNProviderUsageCell :account="account" />
+      <!-- Ollama Cloud keys mounted under a CN platform use the Ollama usage window;
+           the CN probe endpoints derive from base_url and do not apply to ollama.com. -->
+      <OllamaCloudUsageCell v-if="account.ollama_cloud_usage?.eligible" :account="account" />
+      <CNProviderUsageCell v-else :account="account" />
     </template>
 
     <!-- Gemini platform: show quota + local usage window -->
@@ -604,11 +572,13 @@ import type { OpenAIQuotaRefreshResult, OpenAIQuotaUsage } from '@/features/admi
 import type { OpenAIUsageLiveTransport } from '../composables/useAccountsOpenAIUsagePush'
 import { getAntigravityTier, resolveAntigravityModelUsage, resolveAntigravityQuotaGroupBars } from '../antigravityQuotaDisplay'
 import UsageProgressBar from './UsageProgressBar.vue'
+import AnthropicUsageWindowBars from './AnthropicUsageWindowBars.vue'
 import AccountQuotaInfo from './AccountQuotaInfo.vue'
 import ClaudeResetCreditsCell from './ClaudeResetCreditsCell.vue'
 import OpenAIQuotaResetCell from './OpenAIQuotaResetCell.vue'
 import GrokQuotaProbeCell from './GrokQuotaProbeCell.vue'
 import CNProviderUsageCell from './CNProviderUsageCell.vue'
+import OllamaCloudUsageCell from './OllamaCloudUsageCell.vue'
 import AccountKeyUsageDetails from './AccountKeyUsageDetails.vue'
 
 const _usageCache = new Map<number, { data: AccountUsageInfo; ts: number; refreshKey: string }>()

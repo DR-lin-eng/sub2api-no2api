@@ -417,6 +417,8 @@ type UpdateSettingsRequest struct {
 	AuthSourceGooglePlatformQuotas   map[string]*service.DefaultPlatformQuotaSetting `json:"auth_source_default_google_platform_quotas"`
 	AuthSourceDingTalkPlatformQuotas map[string]*service.DefaultPlatformQuotaSetting `json:"auth_source_default_dingtalk_platform_quotas"`
 
+	DefaultPlatformQuotasApplyToAdminCreated *bool `json:"default_platform_quotas_apply_to_admin_created"`
+
 	AllowUserViewErrorRequests *bool `json:"allow_user_view_error_requests"`
 	AllowUserViewUsageDetails  *bool `json:"allow_user_view_usage_details"`
 }

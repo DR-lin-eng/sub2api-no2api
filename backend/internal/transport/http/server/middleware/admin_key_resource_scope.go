@@ -56,6 +56,8 @@ var adminScopeCatalog = map[string]adminScopeRouteKind{
 	"DELETE /accounts/:id":                              adminScopeAccountByID,
 	"GET /accounts/:id/claude/reset-credits":            adminScopeAccountByID,
 	"POST /accounts/:id/claude/reset-credits/redeem":    adminScopeAccountByID,
+	"GET /accounts/:id/grok-media-eligibility":          adminScopeAccountByID,
+	"PUT /accounts/:id/grok-media-eligibility":          adminScopeAccountByID,
 	"PUT /accounts/:id/upstream-billing-probe":          adminScopeAccountByID,
 	"POST /accounts/:id/upstream-billing-probe":         adminScopeAccountByID,
 	"POST /accounts/:id/upstream-quota/query":           adminScopeAccountByID,

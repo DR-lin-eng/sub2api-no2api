@@ -146,4 +146,17 @@ describe('UsageProgressBar', () => {
     expect(wrapper.get('.h-1\\.5 > div').attributes('style')).toContain('width: 100%')
     expect(wrapper.get('.h-1\\.5 > div').classes()).toContain('bg-red-500')
   })
+
+  it.each([
+    [74, 'bg-green-500'],
+    [75, 'bg-amber-500'],
+    [89, 'bg-amber-500'],
+    [90, 'bg-red-500'],
+  ])('默认利用率模式在 %i%% 时使用 %s', (utilization, expected) => {
+    const wrapper = mount(UsageProgressBar, {
+      props: { label: '5h', utilization, color: 'indigo' }
+    })
+
+    expect(wrapper.get('.h-1\\.5 > div').classes()).toContain(expected)
+  })
 })

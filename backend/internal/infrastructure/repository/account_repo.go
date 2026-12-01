@@ -52,6 +52,7 @@ var schedulerNeutralExtraKeyPrefixes = []string{
 var schedulerNeutralExtraKeys = map[string]struct{}{
 	"codex_usage_updated_at":                     {},
 	"grok_billing_snapshot":                      {},
+	service.OpenAIQuotaCreditsSnapshotKey:        {},
 	"session_window_utilization":                 {},
 	service.AccountQualityOriginalGroupsExtraKey: {},
 	service.AccountQualityRoutingGroupExtraKey:   {},

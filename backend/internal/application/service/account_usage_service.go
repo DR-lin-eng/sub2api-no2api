@@ -114,6 +114,7 @@ type apiUsageCache struct {
 type windowStatsCache struct {
 	stats     *WindowStats
 	timestamp time.Time
+	startTime time.Time // 仅 7d 窗口使用：上游窗口起点变化时缓存失效
 }
 
 // antigravityUsageCache 缓存 Antigravity 额度数据
@@ -123,17 +124,19 @@ type antigravityUsageCache struct {
 }
 
 const (
-	apiCacheTTL               = 3 * time.Minute
-	apiErrorCacheTTL          = 1 * time.Minute        // 负缓存 TTL：429 等错误缓存 1 分钟
-	antigravityErrorTTL       = 1 * time.Minute        // Antigravity 错误缓存 TTL（可恢复错误）
-	apiQueryMaxJitter         = 800 * time.Millisecond // 用量查询最大随机延迟
-	windowStatsCacheTTL       = 1 * time.Minute
-	openAIProbeCacheTTL       = 10 * time.Minute
-	grokProbeRetryTTL         = 1 * time.Minute
-	usageCacheCleanupInterval = time.Minute
-	usageCacheMaxEntries      = 10000
-	grokFreeQuotaWindow       = 24 * time.Hour
-	openAICodexProbeVersion   = codexCLIVersion
+	apiCacheTTL         = 3 * time.Minute
+	apiErrorCacheTTL    = 1 * time.Minute        // 负缓存 TTL：429 等错误缓存 1 分钟
+	antigravityErrorTTL = 1 * time.Minute        // Antigravity 错误缓存 TTL（可恢复错误）
+	apiQueryMaxJitter   = 800 * time.Millisecond // 用量查询最大随机延迟
+	windowStatsCacheTTL = 1 * time.Minute
+	// 7d 窗口聚合跨度大，使用更长的缓存以限制管理端列表带来的数据库负载。
+	sevenDayWindowStatsCacheTTL = 5 * time.Minute
+	openAIProbeCacheTTL         = 10 * time.Minute
+	grokProbeRetryTTL           = 1 * time.Minute
+	usageCacheCleanupInterval   = time.Minute
+	usageCacheMaxEntries        = 10000
+	grokFreeQuotaWindow         = 24 * time.Hour
+	openAICodexProbeVersion     = codexCLIVersion
 )
 
 type boundedAccountCache struct {
@@ -218,25 +221,27 @@ func (c *boundedAccountCache) Len() int {
 
 // UsageCache 封装账户使用量相关的缓存
 type UsageCache struct {
-	apiCache          boundedAccountCache // accountID -> *apiUsageCache
-	windowStatsCache  boundedAccountCache // accountID -> *windowStatsCache
-	antigravityCache  boundedAccountCache // accountID -> *antigravityUsageCache
-	apiFlight         singleflight.Group  // 防止同一账号的并发请求击穿缓存（Anthropic）
-	antigravityFlight singleflight.Group  // 防止同一 Antigravity 账号的并发请求击穿缓存
-	openAIProbeCache  boundedAccountCache // accountID -> time.Time
-	grokProbeCache    boundedAccountCache // accountID -> last billing probe attempt
-	cleanupMu         sync.Mutex
-	lastCleanup       time.Time
+	apiCache           boundedAccountCache // accountID -> *apiUsageCache
+	windowStatsCache   boundedAccountCache // accountID -> *windowStatsCache
+	sevenDayStatsCache boundedAccountCache // accountID -> *windowStatsCache (7d window)
+	antigravityCache   boundedAccountCache // accountID -> *antigravityUsageCache
+	apiFlight          singleflight.Group  // 防止同一账号的并发请求击穿缓存（Anthropic）
+	antigravityFlight  singleflight.Group  // 防止同一 Antigravity 账号的并发请求击穿缓存
+	openAIProbeCache   boundedAccountCache // accountID -> time.Time
+	grokProbeCache     boundedAccountCache // accountID -> last billing probe attempt
+	cleanupMu          sync.Mutex
+	lastCleanup        time.Time
 }
 
 // NewUsageCache 创建 UsageCache 实例
 func NewUsageCache() *UsageCache {
 	return &UsageCache{
-		apiCache:         newBoundedAccountCache(usageCacheMaxEntries),
-		windowStatsCache: newBoundedAccountCache(usageCacheMaxEntries),
-		antigravityCache: newBoundedAccountCache(usageCacheMaxEntries),
-		openAIProbeCache: newBoundedAccountCache(usageCacheMaxEntries),
-		grokProbeCache:   newBoundedAccountCache(usageCacheMaxEntries),
+		apiCache:           newBoundedAccountCache(usageCacheMaxEntries),
+		windowStatsCache:   newBoundedAccountCache(usageCacheMaxEntries),
+		sevenDayStatsCache: newBoundedAccountCache(usageCacheMaxEntries),
+		antigravityCache:   newBoundedAccountCache(usageCacheMaxEntries),
+		openAIProbeCache:   newBoundedAccountCache(usageCacheMaxEntries),
+		grokProbeCache:     newBoundedAccountCache(usageCacheMaxEntries),
 	}
 }
 
@@ -246,6 +251,7 @@ func (c *UsageCache) DeleteAccount(accountID int64) {
 	}
 	c.apiCache.Delete(accountID)
 	c.windowStatsCache.Delete(accountID)
+	c.sevenDayStatsCache.Delete(accountID)
 	c.antigravityCache.Delete(accountID)
 	c.openAIProbeCache.Delete(accountID)
 	c.grokProbeCache.Delete(accountID)
@@ -280,6 +286,13 @@ func (c *UsageCache) cleanupExpired(now time.Time) {
 		entry, ok := value.(*windowStatsCache)
 		if !ok || entry == nil || entry.timestamp.IsZero() || now.Sub(entry.timestamp) >= windowStatsCacheTTL {
 			c.windowStatsCache.Delete(accountID)
+		}
+		return true
+	})
+	c.sevenDayStatsCache.Range(func(accountID int64, value any) bool {
+		entry, ok := value.(*windowStatsCache)
+		if !ok || entry == nil || entry.timestamp.IsZero() || now.Sub(entry.timestamp) >= sevenDayWindowStatsCacheTTL {
+			c.sevenDayStatsCache.Delete(accountID)
 		}
 		return true
 	})
@@ -1626,6 +1639,49 @@ func (s *AccountUsageService) addWindowStats(ctx context.Context, account *Accou
 	if usage.FiveHour != nil {
 		usage.FiveHour.WindowStats = windowStats
 	}
+	s.addSevenDayWindowStats(ctx, account, usage)
+}
+
+// addSevenDayWindowStats attaches local cost for the current upstream 7d window
+// so the UI can extrapolate the cost at 100% utilization. It only runs when the
+// upstream window end is known and in the future: a rolling lookback or an
+// expired sample would pair local cost with the wrong window. Results use a
+// dedicated bounded cache with a longer TTL to keep admin lists off the
+// database.
+func (s *AccountUsageService) addSevenDayWindowStats(ctx context.Context, account *Account, usage *UsageInfo) {
+	if s == nil || s.usageLogRepo == nil || s.cache == nil || account == nil || usage == nil || usage.SevenDay == nil {
+		return
+	}
+	resetsAt := usage.SevenDay.ResetsAt
+	now := time.Now()
+	if resetsAt == nil || !now.Before(*resetsAt) {
+		return
+	}
+	startTime := resetsAt.Add(-7 * 24 * time.Hour)
+	if startTime.After(now) {
+		return
+	}
+	if cached, ok := s.cache.sevenDayStatsCache.Load(account.ID); ok {
+		if entry, ok := cached.(*windowStatsCache); ok && entry.stats != nil &&
+			entry.startTime.Equal(startTime) && now.Sub(entry.timestamp) < sevenDayWindowStatsCacheTTL {
+			usage.SevenDay.WindowStats = entry.stats
+			return
+		}
+	}
+	stats, err := s.usageLogRepo.GetAccountWindowStats(ctx, account.ID, startTime)
+	if err != nil || stats == nil {
+		if err != nil {
+			log.Printf("Failed to get 7d window stats for account %d: %v", account.ID, err)
+		}
+		return
+	}
+	windowStats := windowStatsFromAccountStats(stats)
+	usage.SevenDay.WindowStats = windowStats
+	s.cache.sevenDayStatsCache.Store(account.ID, &windowStatsCache{
+		stats:     windowStats,
+		timestamp: now,
+		startTime: startTime,
+	})
 }
 
 // GetTodayStats 获取账号今日统计

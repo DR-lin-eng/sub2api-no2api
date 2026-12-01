@@ -500,6 +500,8 @@ export function buildSettingsSavePayload(
   payload.default_platform_quotas = sanitizePlatformQuotasMap(
     context.form.default_platform_quotas,
   );
+  payload.default_platform_quotas_apply_to_admin_created =
+    context.form.default_platform_quotas_apply_to_admin_created;
   appendAuthSourceDefaultsToUpdateRequest(payload, context.authSourceDefaults);
   return payload;
 }
