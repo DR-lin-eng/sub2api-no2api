@@ -135,6 +135,9 @@ type UsageLog struct {
 	// OpenAI: "low" / "medium" / "high" / "xhigh"; Claude: "low" / "medium" / "high" / "max".
 	// Nil means not provided / not applicable.
 	ReasoningEffort *string
+	// RequestedReasoningEffort is the client effort before group policy
+	// rewriting. Nil when unchanged, or for rows written before it existed.
+	RequestedReasoningEffort *string
 	// InboundEndpoint is the client-facing API endpoint path, e.g. /v1/chat/completions.
 	InboundEndpoint *string
 	// UpstreamEndpoint is the normalized upstream endpoint path, e.g. /v1/responses.
@@ -177,11 +180,17 @@ type UsageLog struct {
 	RequestType  RequestType
 	Stream       bool
 	OpenAIWSMode bool
-	DurationMs   *int
-	FirstTokenMs *int
-	OpenAITiming *openaitiming.Metrics
-	UserAgent    *string
-	IPAddress    *string
+	// NativeCompactionV2 marks native OpenAI remote compaction v2 requests; it is
+	// orthogonal to RequestType.
+	NativeCompactionV2 bool
+	// UpstreamRequestID is the direct upstream request identifier from the
+	// account-configured response header; diagnostic only.
+	UpstreamRequestID *string
+	DurationMs        *int
+	FirstTokenMs      *int
+	OpenAITiming      *openaitiming.Metrics
+	UserAgent         *string
+	IPAddress         *string
 	// SessionID is the explicit client-provided request correlation identifier
 	// (e.g. the session_id / X-Session-Id headers). Nil when the client sent no
 	// valid session header. It is never derived from prompt_cache_key or content.

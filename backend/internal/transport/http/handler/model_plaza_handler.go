@@ -112,9 +112,10 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 
 	// allowedExclusive == nil 表示匿名；登录用户恒为非 nil（可能为空集合）。
 	var allowedExclusive map[int64]struct{}
+	var restrictPublicGroups bool
 	var userRates map[int64]float64
 	if authed {
-		allowedExclusive, err = h.apiKeyService.GetUserAllowedGroupIDSet(c.Request.Context(), subject.UserID)
+		allowedExclusive, restrictPublicGroups, err = h.apiKeyService.GetUserGroupVisibility(c.Request.Context(), subject.UserID)
 		if err != nil {
 			// 可见性数据拿不到时不能静默降级成匿名视图（会错漏专属分组），直接报错。
 			response.ErrorFrom(c, err)
@@ -129,6 +130,9 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	}
 
 	visible := filterPlazaVisibleGroups(groups, allowedExclusive)
+	if restrictPublicGroups {
+		visible = filterRestrictedPublicPlazaGroups(visible, allowedExclusive)
+	}
 
 	out := toLocalizedModelPlazaGroups(visible, userRates, c.GetHeader("Accept-Language"))
 
@@ -156,6 +160,18 @@ func filterPlazaVisibleGroups(
 			}
 		}
 		visible = append(visible, g)
+	}
+	return visible
+}
+
+// filterRestrictedPublicPlazaGroups 对开启公开分组限制的用户，隐藏未授权的公开分组，
+// 避免广场展示用户实际无法绑定的分组。
+func filterRestrictedPublicPlazaGroups(groups []service.PlazaGroup, allowed map[int64]struct{}) []service.PlazaGroup {
+	visible := groups[:0]
+	for _, g := range groups {
+		if _, ok := allowed[g.ID]; g.IsExclusive || ok {
+			visible = append(visible, g)
+		}
 	}
 	return visible
 }

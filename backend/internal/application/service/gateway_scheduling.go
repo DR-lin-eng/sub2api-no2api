@@ -1037,6 +1037,17 @@ func (s *GatewayService) resolveGatewayGroup(ctx context.Context, groupID *int64
 	}
 }
 
+// ResolveClaudeCodeRoutingGroupID returns the group account selection uses after
+// the Claude Code only fallback, so sticky bindings match it.
+// On resolution errors it keeps groupID and lets selection report the error.
+func (s *GatewayService) ResolveClaudeCodeRoutingGroupID(ctx context.Context, groupID *int64) *int64 {
+	_, resolvedID, err := s.checkClaudeCodeRestriction(ctx, groupID)
+	if err != nil || resolvedID == nil {
+		return groupID
+	}
+	return resolvedID
+}
+
 // checkClaudeCodeRestriction 检查分组的 Claude Code 客户端限制
 // 如果分组启用了 claude_code_only 且请求不是来自 Claude Code 客户端：
 //   - 有降级分组：返回降级分组的 ID

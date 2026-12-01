@@ -104,10 +104,12 @@ type UserUpdateFields struct {
 	Status         bool
 	Concurrency    bool
 	SchedulingTier bool
-	RPMLimit       bool
-	SignupSource   bool
-	LastLoginAt    bool
-	LastActiveAt   bool
+	// RestrictPublicGroups 覆盖 restrict_public_groups 列。
+	RestrictPublicGroups bool
+	RPMLimit             bool
+	SignupSource         bool
+	LastLoginAt          bool
+	LastActiveAt         bool
 	// BalanceNotifySettings 覆盖 balance_notify_enabled / _threshold_type / _threshold。
 	BalanceNotifySettings bool
 	// BalanceNotifyExtraEmails 与上一项分开，避免"改通知阈值"覆盖并发的"加通知邮箱"。

@@ -79,6 +79,12 @@ func validateServerRuntime(c *Config) error {
 }
 
 func validateAPIKeyAuth(c *Config) error {
+	if c.APIKeyCreate.MaxActivePerUser < 0 || c.APIKeyCreate.MaxActivePerUser > 1_000_000 {
+		return fmt.Errorf("api_key_create.max_active_per_user must be between 0 and 1000000")
+	}
+	if c.APIKeyCreate.MaxPerUserPerHour < 0 || c.APIKeyCreate.MaxPerUserPerHour > 1_000_000 {
+		return fmt.Errorf("api_key_create.max_per_user_per_hour must be between 0 and 1000000")
+	}
 	if c.APIKeyAuth.InvalidAbuse.Enabled {
 		if c.APIKeyAuth.InvalidAbuse.Threshold < 10 {
 			return fmt.Errorf("api_key_auth_cache.invalid_abuse.threshold must be at least 10")

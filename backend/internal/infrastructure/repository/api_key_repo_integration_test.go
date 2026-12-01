@@ -4,6 +4,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -35,6 +36,40 @@ func TestAPIKeyRepoSuite(t *testing.T) {
 }
 
 // --- Create / GetByID / GetByKey ---
+
+func (s *APIKeyRepoSuite) TestCreateWithinUserLimit() {
+	user := s.mustCreateUser("create-limit@test.com")
+	newKey := func(value string) *service.APIKey {
+		return &service.APIKey{UserID: user.ID, Key: value, Name: value, Status: service.StatusActive}
+	}
+
+	s.Require().NoError(s.repo.CreateWithinUserLimit(s.ctx, newKey("sk-limit-1"), 2, nil))
+	second := newKey("sk-limit-2")
+	s.Require().NoError(s.repo.CreateWithinUserLimit(s.ctx, second, 2, nil))
+	s.Require().ErrorIs(s.repo.CreateWithinUserLimit(s.ctx, newKey("sk-limit-3"), 2, nil), service.ErrAPIKeyCountExceeded)
+
+	s.Require().NoError(s.repo.Delete(s.ctx, second.ID))
+	s.Require().NoError(s.repo.CreateWithinUserLimit(s.ctx, newKey("sk-limit-3"), 2, nil), "deleted keys must not count")
+
+	other := s.mustCreateUser("create-limit-admit@test.com")
+	s.Require().NoError(s.repo.Create(s.ctx, &service.APIKey{UserID: other.ID, Key: "sk-limit-ms", Name: service.MediaStudioAPIKeyName, Status: service.StatusActive}))
+	admitted := 0
+	admit := func(context.Context) error { admitted++; return nil }
+	s.Require().NoError(s.repo.CreateWithinUserLimit(s.ctx, &service.APIKey{UserID: other.ID, Key: "sk-limit-o1", Name: "o1", Status: service.StatusActive}, 1, admit), "Media Studio key must not count")
+	s.Require().ErrorIs(s.repo.CreateWithinUserLimit(s.ctx, &service.APIKey{UserID: other.ID, Key: "sk-limit-o2", Name: "o2", Status: service.StatusActive}, 1, admit), service.ErrAPIKeyCountExceeded)
+	s.Require().Equal(1, admitted, "admit runs only after the count check passes")
+	vetoed := errors.New("vetoed")
+	s.Require().NoError(s.repo.Delete(s.ctx, mustAPIKeyIDByKey(s, "sk-limit-o1")))
+	s.Require().ErrorIs(s.repo.CreateWithinUserLimit(s.ctx, &service.APIKey{UserID: other.ID, Key: "sk-limit-o3", Name: "o3", Status: service.StatusActive}, 1, func(context.Context) error { return vetoed }), vetoed)
+	_, err := s.repo.GetByKey(s.ctx, "sk-limit-o3")
+	s.Require().Error(err, "vetoed key must not be inserted")
+}
+
+func mustAPIKeyIDByKey(s *APIKeyRepoSuite, key string) int64 {
+	got, err := s.repo.GetByKey(s.ctx, key)
+	s.Require().NoError(err)
+	return got.ID
+}
 
 func (s *APIKeyRepoSuite) TestCreate() {
 	user := s.mustCreateUser("create@test.com")

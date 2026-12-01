@@ -763,7 +763,7 @@ func checkPricesNotNegative(p ChannelModelPricing) error {
 			return infraerrors.BadRequest("INVALID_SERVICE_TIER_MULTIPLIER", fmt.Sprintf("%s must be > 0 and <= 1000", m.field))
 		}
 	}
-	return nil
+	return validateReasoningEffortMultipliers(p.ReasoningEffortMultipliers)
 }
 
 func checkIntervalsHavePrices(p ChannelModelPricing) error {

@@ -592,6 +592,75 @@ func (s *UsageLogRepoSuite) TestGetByID_ReturnsAccountRateMultiplier() {
 	s.Require().InEpsilon(0.5, *got.AccountRateMultiplier, 0.0001)
 }
 
+func (s *UsageLogRepoSuite) TestGetByID_ReturnsRequestedReasoningEffort() {
+	user := mustCreateUser(s.T(), s.client, &service.User{Email: "getbyid-effort@test.com"})
+	apiKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: user.ID, Key: "sk-getbyid-effort", Name: "k"})
+	account := mustCreateAccount(s.T(), s.client, &service.Account{Name: "acc-getbyid-effort"})
+
+	requested, forwarded := "xhigh", "medium"
+	log := &service.UsageLog{
+		UserID:                   user.ID,
+		APIKeyID:                 apiKey.ID,
+		AccountID:                account.ID,
+		RequestID:                uuid.New().String(),
+		Model:                    "gpt-5",
+		InputTokens:              10,
+		OutputTokens:             20,
+		TotalCost:                1.0,
+		ActualCost:               1.0,
+		ReasoningEffort:          &forwarded,
+		RequestedReasoningEffort: &requested,
+		CreatedAt:                timezone.Today().Add(2 * time.Hour),
+	}
+	_, err := s.repo.Create(s.ctx, log)
+	s.Require().NoError(err)
+
+	got, err := s.repo.GetByID(s.ctx, log.ID)
+	s.Require().NoError(err)
+	s.Require().NotNil(got.ReasoningEffort)
+	s.Require().Equal("medium", *got.ReasoningEffort)
+	s.Require().NotNil(got.RequestedReasoningEffort)
+	s.Require().Equal("xhigh", *got.RequestedReasoningEffort)
+}
+
+func (s *UsageLogRepoSuite) TestListWithFilters_NativeCompactionV2() {
+	user := mustCreateUser(s.T(), s.client, &service.User{Email: "compaction-filter@test.com"})
+	apiKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: user.ID, Key: "sk-compaction-filter", Name: "k"})
+	account := mustCreateAccount(s.T(), s.client, &service.Account{Name: "acc-compaction-filter"})
+
+	for _, compaction := range []bool{true, false} {
+		log := &service.UsageLog{
+			UserID:             user.ID,
+			APIKeyID:           apiKey.ID,
+			AccountID:          account.ID,
+			RequestID:          uuid.New().String(),
+			Model:              "gpt-5",
+			InputTokens:        10,
+			OutputTokens:       20,
+			TotalCost:          1.0,
+			ActualCost:         1.0,
+			Stream:             true,
+			NativeCompactionV2: compaction,
+			CreatedAt:          timezone.Today().Add(2 * time.Hour),
+		}
+		if compaction {
+			upstreamID := "relay-req-1"
+			log.UpstreamRequestID = &upstreamID
+		}
+		_, err := s.repo.Create(s.ctx, log)
+		s.Require().NoError(err)
+	}
+
+	only := true
+	logs, page, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, usagestats.UsageLogFilters{UserID: user.ID, NativeCompactionV2: &only})
+	s.Require().NoError(err)
+	s.Require().Equal(int64(1), page.Total)
+	s.Require().Len(logs, 1)
+	s.Require().True(logs[0].NativeCompactionV2)
+	s.Require().NotNil(logs[0].UpstreamRequestID)
+	s.Require().Equal("relay-req-1", *logs[0].UpstreamRequestID)
+}
+
 func (s *UsageLogRepoSuite) TestGetByID_ReturnsOpenAIWSMode() {
 	user := mustCreateUser(s.T(), s.client, &service.User{Email: "getbyid-ws@test.com"})
 	apiKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: user.ID, Key: "sk-getbyid-ws", Name: "k"})
@@ -1762,7 +1831,7 @@ func (s *UsageLogRepoSuite) TestGetDashboardUserInsights() {
 	s.createUsageLog(userByTokens, keyByTokens, account, 100, 200, 1.0, base)
 	s.createUsageLog(userBySpend, keyBySpend, account, 50, 100, 5.0, base)
 
-	insights, err := s.repo.GetDashboardUserInsights(s.ctx, base.Add(-time.Hour), base.Add(time.Hour), "day", 1, 1)
+	insights, err := s.repo.GetDashboardUserInsights(s.ctx, base.Add(-time.Hour), base.Add(time.Hour), "day", 1, 1, "tokens")
 	s.Require().NoError(err)
 	s.Require().Len(insights.Trend, 1)
 	s.Require().Equal(userByTokens.ID, insights.Trend[0].UserID)

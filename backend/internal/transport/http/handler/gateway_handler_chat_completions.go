@@ -2,7 +2,9 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -117,15 +119,23 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	pricingCtx, pricingAt := service.WithGatewayTokenRequestPricing(c.Request.Context())
 	c.Request = c.Request.WithContext(pricingCtx)
 
+	// Claude Code only restriction: /v1/chat/completions is never a Claude Code
+	// endpoint. With a fallback group, account selection schedules it in the
+	// fallback group, so sticky bindings use that group too; channel mapping and
+	// billing stay on the API key group, as on /v1/messages. Without a fallback
+	// group it is rejected here.
+	routingGroupID := apiKey.GroupID
+	if apiKey.Group != nil && apiKey.Group.ClaudeCodeOnly {
+		if apiKey.Group.FallbackGroupID == nil {
+			h.chatCompletionsErrorResponse(c, http.StatusForbidden, "permission_error",
+				"This group is restricted to Claude Code clients (/v1/messages only)")
+			return
+		}
+		routingGroupID = h.gatewayService.ResolveClaudeCodeRoutingGroupID(c.Request.Context(), apiKey.GroupID)
+	}
+
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
-
-	// Claude Code only restriction
-	if apiKey.Group != nil && apiKey.Group.ClaudeCodeOnly {
-		h.chatCompletionsErrorResponse(c, http.StatusForbidden, "permission_error",
-			"This group is restricted to Claude Code clients (/v1/messages only)")
-		return
-	}
 
 	if geminiImageGenerationRejected(c, apiKey, nil, reqModel, channelMapping.MappedModel) {
 		h.chatCompletionsErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.ImageGenerationPermissionMessage())
@@ -194,7 +204,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	}
 
 	for {
-		if c.Request.Context().Err() != nil {
+		if failoverClientGone(c) {
 			return
 		}
 		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, selectionSessionHash, reqModel, fs.FailedAccountIDs, "", int64(0))
@@ -270,7 +280,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				h.handleConcurrencyError(c, err, "account", streamStarted)
 				return
 			}
-			if err := h.gatewayService.EnsureAccountSchedulableAfterWait(c.Request.Context(), apiKey.GroupID, selectionSessionHash, account.ID); err != nil {
+			if err := h.gatewayService.EnsureAccountSchedulableAfterWait(c.Request.Context(), routingGroupID, selectionSessionHash, account.ID); err != nil {
 				if accountReleaseFunc != nil {
 					accountReleaseFunc()
 				}
@@ -301,7 +311,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		account = latest
 		selection.Account = latest
 		if selection.ProfitGateActive() {
-			if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, apiKey.GroupID, selectionSessionHash, account.ID); err != nil {
+			if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, routingGroupID, selectionSessionHash, account.ID); err != nil {
 				reqLog.Warn("gateway.cc.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 			}
 		}
@@ -391,12 +401,12 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		if err != nil {
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
-				if h.gatewayService.IsDistillationGroupRequest(c, account) {
-					h.handleCCFailoverExhausted(c, failoverErr, streamStarted)
+				if c.Writer.Size() != writerSizeBeforeForward {
+					// The forwarder already wrote output and its own terminal event.
 					return
 				}
-				if c.Writer.Size() != writerSizeBeforeForward {
-					h.handleCCFailoverExhausted(c, failoverErr, true)
+				if h.gatewayService.IsDistillationGroupRequest(c, account) {
+					h.handleCCFailoverExhausted(c, failoverErr, streamStarted)
 					return
 				}
 				action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
@@ -448,6 +458,9 @@ func (h *GatewayHandler) chatCompletionsErrorResponse(c *gin.Context, status int
 // handleCCFailoverExhausted writes a failover-exhausted error in CC format.
 func (h *GatewayHandler) handleCCFailoverExhausted(c *gin.Context, lastErr *service.UpstreamFailoverError, streamStarted bool) {
 	if streamStarted {
+		if c.Request == nil || c.Request.Context().Err() == nil {
+			writeCCStreamError(c, "upstream_error", "All available accounts exhausted")
+		}
 		return
 	}
 	if lastErr != nil {
@@ -468,4 +481,15 @@ func (h *GatewayHandler) handleCCFailoverExhausted(c *gin.Context, lastErr *serv
 		return
 	}
 	h.chatCompletionsErrorResponse(c, statusCode, "server_error", "All available accounts exhausted")
+}
+
+// writeCCStreamError terminates an already-started Chat Completions stream
+// with an OpenAI-format error event instead of a silent EOF.
+func writeCCStreamError(c *gin.Context, errType, message string) {
+	payload, err := json.Marshal(gin.H{"error": gin.H{"type": errType, "message": message}})
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintf(c.Writer, "data: %s\n\n", payload)
+	c.Writer.Flush()
 }

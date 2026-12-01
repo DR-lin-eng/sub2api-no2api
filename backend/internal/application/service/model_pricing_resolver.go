@@ -235,6 +235,7 @@ func (r *ModelPricingResolver) applyTokenOverrides(chPricing *ChannelModelPricin
 	}
 	applyChannelCacheWriteTTLPrices(resolved.BasePricing, chPricing.CacheWritePrice, chPricing.CacheWrite1hPrice, chPricing.CacheWrite12hPrice)
 	applyChannelServiceTierMultipliers(resolved.BasePricing, chPricing.FastMultiplier, chPricing.FlexMultiplier, chPricing.UltrafastMultiplier)
+	resolved.BasePricing.ReasoningEffortMultipliers = chPricing.ReasoningEffortMultipliers
 	if chPricing.CacheReadPrice != nil {
 		resolved.BasePricing.CacheReadPricePerToken = *chPricing.CacheReadPrice
 	}
@@ -329,6 +330,7 @@ func intervalToModelPricing(iv *PricingInterval, supportsCacheBreakdown bool, ch
 		}
 		applyChannelImageInputPrice(chPricing, pricing)
 		applyChannelServiceTierMultipliers(pricing, chPricing.FastMultiplier, chPricing.FlexMultiplier, chPricing.UltrafastMultiplier)
+		pricing.ReasoningEffortMultipliers = chPricing.ReasoningEffortMultipliers
 	}
 	return pricing
 }

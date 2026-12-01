@@ -70,6 +70,8 @@ type CreateUserRequest struct {
 	RPMLimit       int                            `json:"rpm_limit"`
 	SchedulingTier *service.RequestSchedulingTier `json:"scheduling_tier" binding:"omitempty,oneof=0 1 2"`
 	AllowedGroups  []int64                        `json:"allowed_groups"`
+	// RestrictPublicGroups 为 true 时该用户只能使用 allowed_groups 中的公开分组。
+	RestrictPublicGroups bool `json:"restrict_public_groups"`
 }
 
 // UpdateUserRequest represents admin update user request
@@ -86,6 +88,8 @@ type UpdateUserRequest struct {
 	SchedulingTier *service.RequestSchedulingTier `json:"scheduling_tier" binding:"omitempty,oneof=0 1 2"`
 	Status         string                         `json:"status" binding:"omitempty,oneof=active disabled"`
 	AllowedGroups  *[]int64                       `json:"allowed_groups"`
+	// RestrictPublicGroups nil 表示不修改。
+	RestrictPublicGroups *bool `json:"restrict_public_groups"`
 	// GroupRates 用户专属分组倍率配置
 	// map[groupID]*rate，nil 表示删除该分组的专属倍率
 	GroupRates map[int64]*float64 `json:"group_rates"`
@@ -291,7 +295,7 @@ func (h *UserHandler) Create(c *gin.Context) {
 		return
 	}
 
-	if !delegatedUserFieldsAllowed(c, false, req.Balance != nil || req.Concurrency != 0 || req.RPMLimit != 0 || req.SchedulingTier != nil || len(req.AllowedGroups) > 0) {
+	if !delegatedUserFieldsAllowed(c, false, req.Balance != nil || req.Concurrency != 0 || req.RPMLimit != 0 || req.SchedulingTier != nil || len(req.AllowedGroups) > 0 || req.RestrictPublicGroups) {
 		return
 	}
 
@@ -319,6 +323,8 @@ func (h *UserHandler) Create(c *gin.Context) {
 		SchedulingTier: req.SchedulingTier,
 		AllowedGroups:  req.AllowedGroups,
 		ActorAdminID:   getAdminIDFromContext(c),
+
+		RestrictPublicGroups: req.RestrictPublicGroups,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)
@@ -343,7 +349,7 @@ func (h *UserHandler) Update(c *gin.Context) {
 		return
 	}
 
-	if !delegatedUserFieldsAllowed(c, req.Email != "" || req.Password != "", req.Balance != nil || req.Concurrency != nil || req.RPMLimit != nil || req.SchedulingTier != nil || req.AllowedGroups != nil || len(req.GroupRates) > 0) {
+	if !delegatedUserFieldsAllowed(c, req.Email != "" || req.Password != "", req.Balance != nil || req.Concurrency != nil || req.RPMLimit != nil || req.SchedulingTier != nil || req.AllowedGroups != nil || req.RestrictPublicGroups != nil || len(req.GroupRates) > 0) {
 		return
 	}
 
@@ -395,7 +401,9 @@ func (h *UserHandler) Update(c *gin.Context) {
 		Status:         req.Status,
 		AllowedGroups:  req.AllowedGroups,
 		GroupRates:     req.GroupRates,
-		ActorAdminID:   getAdminIDFromContext(c),
+
+		RestrictPublicGroups: req.RestrictPublicGroups,
+		ActorAdminID:         getAdminIDFromContext(c),
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)

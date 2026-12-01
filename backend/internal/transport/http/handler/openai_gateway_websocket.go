@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"net/http"
 	"strings"
 	"sync"
@@ -212,7 +213,27 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		return
 	}
 	firstMessage = normalizeOpenAIWSBootstrapBeforeScheduling(reqLog, firstMessage)
-	ensureCompositeTargetPlatform(c, apiKey, reqModel)
+	// The handshake is a GET, so the composite route middleware cannot see the
+	// model. Resolve it from the first frame and route the connection to the
+	// upstream model exactly as HTTP does after rewriting the body.
+	publicModel := reqModel
+	if apiKey.Group != nil && apiKey.Group.Platform == service.PlatformComposite {
+		if _, resolved := service.ResolvedTargetPlatformFromContext(c.Request.Context()); !resolved {
+			decision, resolveErr := h.compositeResolver.Resolve(c.Request.Context(), apiKey.Group.ID, reqModel, service.CompositeRouteEndpointResponses)
+			if resolveErr != nil {
+				reqLog.Error("openai.websocket_composite_route_failed", zap.Error(resolveErr))
+				closeOpenAIClientWS(wsConn, coderws.StatusInternalError, "Failed to resolve composite model route")
+				return
+			}
+			if decision.Matched {
+				c.Request = c.Request.WithContext(service.WithCompositeRouteDecision(c.Request.Context(), decision))
+				if upstreamModel := strings.TrimSpace(decision.UpstreamModel); upstreamModel != "" && upstreamModel != reqModel {
+					firstMessage = service.RewriteCompositeRequestModel(firstMessage, "model", upstreamModel)
+					reqModel = upstreamModel
+				}
+			}
+		}
+	}
 	ctx = c.Request.Context()
 	if apiKey.Group != nil && apiKey.Group.Platform == service.PlatformComposite {
 		platform, ok := service.ResolvedTargetPlatformFromContext(ctx)
@@ -647,7 +668,11 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					model = reqModel
 				}
 				c.Request = c.Request.WithContext(h.gatewayService.WithImageScheduling(c.Request.Context(), model))
-				if apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() && !apiKey.Group.ModelAllowlist.Allows(model) {
+				admissionModel := model
+				if model == reqModel {
+					admissionModel = publicModel
+				}
+				if apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() && !apiKey.Group.ModelAllowlist.Allows(admissionModel) {
 					service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 					middleware2.MarkIngressRejected(c, middleware2.IngressRejectModelNotAllowed)
 					return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, fmt.Sprintf("Model %q is not available for this group", model), nil)
@@ -662,6 +687,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				model := strings.TrimSpace(originalModel)
 				if model == "" {
 					model = reqModel
+				}
+				if model != reqModel && !h.compositeWSModelSwitchAllowed(ctx, apiKey, model) {
+					return "", newOpenAIWSUnsupportedModelSwitchError(model)
 				}
 				mapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(ctx, apiKey.GroupID, model)
 				mappedModelUnchanged := false
@@ -688,6 +716,14 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				turnPricing.freeze(turnAt)
 				if turn == 1 {
 					return nil
+				}
+				// A long-lived connection can outlive a simple-mode key's spending
+				// window; standard mode keeps its per-connection check unchanged.
+				if h.cfg != nil && h.cfg.RunMode == config.RunModeSimple && h.cfg.SimpleMode.KeyRateLimitEnabled {
+					turnKey := turnBillingAPIKeys.forTurn(turn, apiKey)
+					if err := h.billingCacheService.CheckBillingEligibility(ctx, turnKey.User, turnKey, turnKey.Group, subscription, service.QuotaPlatform(ctx, turnKey)); err != nil {
+						return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
+					}
 				}
 				// 防御式清理：避免异常路径下旧槽位覆盖导致泄漏。
 				releaseTurnSlots()
@@ -974,4 +1010,20 @@ func advanceOpenAIWSCyberBlockState(blocked, pending, marked bool, turnErr error
 		return true, false
 	}
 	return blocked, pending
+}
+
+// compositeWSModelSwitchAllowed reports whether a later turn may switch a
+// composite connection to model. The target platform and account are chosen per
+// connection, so only a model routed to the same platform without a rewrite can
+// continue; anything else must reconnect and resolve its route again.
+func (h *OpenAIGatewayHandler) compositeWSModelSwitchAllowed(ctx context.Context, apiKey *service.APIKey, model string) bool {
+	if apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != service.PlatformComposite {
+		return true
+	}
+	target, ok := service.ResolvedTargetPlatformFromContext(ctx)
+	if !ok {
+		return false
+	}
+	decision, err := h.compositeResolver.Resolve(ctx, apiKey.Group.ID, model, service.CompositeRouteEndpointResponses)
+	return err == nil && decision.Matched && decision.TargetPlatform == target && strings.TrimSpace(decision.UpstreamModel) == model
 }

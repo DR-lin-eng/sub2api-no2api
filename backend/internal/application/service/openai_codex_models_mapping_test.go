@@ -47,7 +47,7 @@ func TestCodexManifestIdentityMappingKeepsExactBytesAndETag(t *testing.T) {
 }
 
 func TestCodexManifestNullServiceTiersUsesEmptyArray(t *testing.T) {
-	out, err := adjustAPIKeyCodexModelsManifest([]byte(`{"models":[{"slug":"custom","service_tiers":null,"future":"kept"}]}`))
+	out, err := adjustAPIKeyCodexModelsManifest([]byte(`{"models":[{"slug":"custom","service_tiers":null,"future":"kept"}]}`), nil)
 	require.NoError(t, err)
 	var envelope struct {
 		Models []map[string]json.RawMessage `json:"models"`
@@ -55,4 +55,56 @@ func TestCodexManifestNullServiceTiersUsesEmptyArray(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out, &envelope))
 	require.Equal(t, "[]", string(envelope.Models[0]["service_tiers"]))
 	require.Equal(t, `"kept"`, string(envelope.Models[0]["future"]))
+}
+
+func TestAdjustAPIKeyCodexManifestAdvertisesSearchToolOnlyForChatBridge(t *testing.T) {
+	body := []byte(`{"models":[{"slug":"explicit-off","supports_search_tool":false},{"slug":"explicit-on","supports_search_tool":true},{"slug":"generated"}]}`)
+	decode := func(raw []byte) []map[string]json.RawMessage {
+		var envelope struct {
+			Models []map[string]json.RawMessage `json:"models"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &envelope))
+		return envelope.Models
+	}
+
+	chatBridge := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Extra: map[string]any{"openai_responses_supported": false}}
+	bridged, err := adjustAPIKeyCodexModelsManifest(body, codexSearchToolBridgeAccount(chatBridge))
+	require.NoError(t, err)
+	models := decode(bridged)
+	require.Equal(t, "false", string(models[0]["supports_search_tool"]))
+	require.Equal(t, "true", string(models[1]["supports_search_tool"]))
+	require.Equal(t, "true", string(models[2]["supports_search_tool"]))
+
+	native, err := adjustAPIKeyCodexModelsManifest(body, nil)
+	require.NoError(t, err)
+	_, generated := decode(native)[2]["supports_search_tool"]
+	require.False(t, generated)
+
+	nativeResponses := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Extra: map[string]any{"openai_responses_supported": true}}
+	require.True(t, shouldForwardOpenAIResponsesViaRawChatCompletions(chatBridge))
+	require.False(t, shouldForwardOpenAIResponsesViaRawChatCompletions(nativeResponses))
+	require.False(t, shouldForwardOpenAIResponsesViaRawChatCompletions(&Account{Platform: PlatformOpenAI, Type: AccountTypeOAuth}))
+	require.Nil(t, codexSearchToolBridgeAccount(nativeResponses))
+
+	request := codexModelsManifestRequest{accountID: 1, url: "https://example.test/models"}
+	request.account = nativeResponses
+	nativeKey := buildCodexModelsManifestCacheKey(request)
+	request.account = chatBridge
+	require.NotEqual(t, nativeKey, buildCodexModelsManifestCacheKey(request))
+}
+
+func TestAdjustAPIKeyCodexManifestSkipsSearchToolForImageModels(t *testing.T) {
+	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Extra: map[string]any{
+		"openai_responses_supported":  false,
+		featureKeyOpenAIForceImageAPI: true,
+	}}
+	out, err := adjustAPIKeyCodexModelsManifest([]byte(`{"models":[{"slug":"gpt-image-1"},{"slug":"gpt-5.4"}]}`), codexSearchToolBridgeAccount(account))
+	require.NoError(t, err)
+	var envelope struct {
+		Models []map[string]json.RawMessage `json:"models"`
+	}
+	require.NoError(t, json.Unmarshal(out, &envelope))
+	_, imageAdvertised := envelope.Models[0]["supports_search_tool"]
+	require.False(t, imageAdvertised)
+	require.Equal(t, "true", string(envelope.Models[1]["supports_search_tool"]))
 }

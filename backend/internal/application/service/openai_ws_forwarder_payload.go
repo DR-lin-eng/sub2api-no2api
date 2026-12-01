@@ -215,7 +215,8 @@ func (s *OpenAIGatewayService) buildOpenAIWSHeaders(
 
 	// 账号级请求头覆写（仅 openai api_key 账号启用时生效；OAuth 路径 no-op）。
 	// 覆盖所有 WS 模式（ctx_pool/dedicated/passthrough）的握手头。
-	account.ApplyHeaderOverrides(headers)
+	// 握手头是连接级的：变量按连接作用域解析（不含 request_id），连接池再按上报身份分桶。
+	account.ApplyHeaderOverridesWithContext(withHeaderOverrideConnectionScope(ctx), headers)
 	// Codex beta features are session-level. Apply after the client-header copy
 	// and account overrides so prewarm and regular handshakes share one bucket,
 	// while native compaction requests still force the v2 feature.
@@ -369,6 +370,49 @@ func shouldForceNewConnOnStoreDisabled(mode, lastFailureReason string) bool {
 	default:
 		return true
 	}
+}
+
+type openAIWSContextWindowBoundary struct {
+	WindowID                  string
+	Changed                   bool
+	PreviousResponseIDRemoved bool
+}
+
+func openAIWSPayloadCodexWindowID(payload []byte) string {
+	if len(payload) == 0 {
+		return ""
+	}
+	values := gjson.GetManyBytes(payload, "client_metadata.x-codex-window-id", "client_metadata.x-codex-turn-metadata")
+	if windowID := strings.TrimSpace(values[0].String()); windowID != "" {
+		return windowID
+	}
+	turnMetadata := strings.TrimSpace(values[1].String())
+	if turnMetadata == "" {
+		return ""
+	}
+	return strings.TrimSpace(gjson.Get(turnMetadata, "window_id").String())
+}
+
+// normalizeOpenAIWSContextWindowBoundary breaks the Responses continuation
+// chain when Codex moves to a new local context window: WS response.create can
+// still carry the old window's previous_response_id after new_context, while
+// HTTP starts the new window without that anchor.
+func normalizeOpenAIWSContextWindowBoundary(
+	payload []byte,
+	currentWindowID string,
+	previousWindowID string,
+) ([]byte, openAIWSContextWindowBoundary, error) {
+	boundary := openAIWSContextWindowBoundary{WindowID: currentWindowID}
+	if previousWindowID == "" || currentWindowID == "" || currentWindowID == previousWindowID {
+		return payload, boundary, nil
+	}
+	boundary.Changed = true
+	updated, removed, err := dropPreviousResponseIDFromRawPayload(payload)
+	if err != nil {
+		return payload, boundary, err
+	}
+	boundary.PreviousResponseIDRemoved = removed
+	return updated, boundary, nil
 }
 
 func dropPreviousResponseIDFromRawPayload(payload []byte) ([]byte, bool, error) {

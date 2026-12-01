@@ -77,7 +77,16 @@ func applyOpenAIReasoningEffortPolicyForRequest(c *gin.Context, apiKey *service.
 	if !ok {
 		return body, false, nil
 	}
-	return service.ApplyOpenAIReasoningEffortPolicy(body, maxEffort, mappings, overLimit)
+	return applyReasoningEffortPolicyRecordingRequested(c, body, maxEffort, mappings, overLimit)
+}
+
+func applyReasoningEffortPolicyRecordingRequested(c *gin.Context, body []byte, maxEffort string, mappings []service.ReasoningEffortMapping, overLimit string) ([]byte, bool, error) {
+	capped, changed, err := service.ApplyOpenAIReasoningEffortPolicy(body, maxEffort, mappings, overLimit)
+	if changed && err == nil && c != nil && c.Request != nil {
+		requested := service.RequestedReasoningEffortFromBody(body)
+		c.Request = c.Request.WithContext(service.WithRequestedReasoningEffort(c.Request.Context(), requested))
+	}
+	return capped, changed, err
 }
 
 func bindOpenAIReasoningEffortPolicyForMessagesRequest(c *gin.Context, apiKey *service.APIKey, body []byte) {
@@ -94,7 +103,10 @@ func bindOpenAIReasoningEffortPolicyForMessagesRequest(c *gin.Context, apiKey *s
 	if !ok {
 		return
 	}
-	c.Request = c.Request.WithContext(service.WithOpenAIReasoningEffortPolicy(c.Request.Context(), maxEffort, mappings, overLimit))
+	// Reported in usage only if the bound policy later rewrites the effort.
+	requested := service.RequestedReasoningEffortFromBody(body)
+	ctx := service.WithPendingRequestedReasoningEffort(c.Request.Context(), requested)
+	c.Request = c.Request.WithContext(service.WithOpenAIReasoningEffortPolicy(ctx, maxEffort, mappings, overLimit))
 }
 
 func groupForcesOpenAIImageTool(c *gin.Context, apiKey *service.APIKey) bool {
@@ -112,5 +124,5 @@ func applyAnthropicCompatEffortPolicyForRequest(c *gin.Context, apiKey *service.
 	if effectiveAPIKeyPlatform(c, apiKey) != service.PlatformAnthropic {
 		return applyOpenAIReasoningEffortPolicyForRequest(c, apiKey, body)
 	}
-	return service.ApplyOpenAIReasoningEffortPolicy(body, apiKey.Group.MaxReasoningEffort, apiKey.Group.ReasoningEffortMappings, apiKey.Group.MaxReasoningEffortOverLimit)
+	return applyReasoningEffortPolicyRecordingRequested(c, body, apiKey.Group.MaxReasoningEffort, apiKey.Group.ReasoningEffortMappings, apiKey.Group.MaxReasoningEffortOverLimit)
 }

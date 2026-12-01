@@ -1,4 +1,5 @@
 import grokCatalog from './accounts.grok-catalog'
+import claudeResetCredits from './accounts.claude-reset'
 import upstreamUsage from './accounts.upstream-usage'
 import billingMessages from './accounts.billing'
 import accountPriority from './accountPriority'
@@ -450,6 +451,7 @@ export default {
         unlimitedSubscription: '无限订阅',
         subscriptionExpired: '订阅已到期'
       },
+      claudeResetCredits,
       openaiQuotaReset: {
         count: '次数', reset: '重置', localStats: '本地计数', serverUsage: '服务端 Token 用量', serverUsageFields: { lifetimeTokens: '累计 Token', peakDailyTokens: '单日峰值 Token', longestRunningTurnSec: '最长运行轮次', currentStreakDays: '当前连续天数', longestStreakDays: '最长连续天数', dailyBucket: '每日 Token', currentResetCycleTokens: '本次重置周期 Token', approximate: '估算' },
         countTooltipLoad: '服务端数据由「查询」按钮加载',
@@ -821,7 +823,10 @@ export default {
         blockedName: '该请求头不允许覆写（认证头与连接控制头由系统管理）',
         duplicateName: '存在重复的请求头名称（匹配不区分大小写）',
         invalidValue: '请求头值不合法（不允许控制字符，长度不超过 8192）',
-        tooManyEntries: '请求头覆写条目过多（最多 64 条）'
+        tooManyEntries: '请求头覆写条目过多（最多 64 条）',
+        invalidVariable: '变量无效：请使用下方列出的身份变量',
+        variableNotAllowed: 'OAuth 账号不支持身份变量，请改用固定值',
+        variablesHint: '身份变量（仅 API Key 账号；转发时替换为本次请求的网关身份，没有用户身份时整条请求头不发送）：'
       },
       grokCustomBaseUrl: {
         title: '自定义上游地址',

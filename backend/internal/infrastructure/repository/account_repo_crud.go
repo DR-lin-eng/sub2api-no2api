@@ -340,7 +340,7 @@ func (r *accountRepository) ListCRSAccountIDs(ctx context.Context) (map[string]i
 }
 
 func (r *accountRepository) Update(ctx context.Context, account *service.Account) error {
-	return r.updateAccount(ctx, account, nil, nil, account.RateMultiplier)
+	return r.updateAccount(ctx, account, service.AccountBillingSettingsUpdate{RateMultiplier: account.RateMultiplier})
 }
 
 // UpdateWithAccountBillingSettings preserves a concurrently synchronized rate
@@ -348,19 +348,15 @@ func (r *accountRepository) Update(ctx context.Context, account *service.Account
 func (r *accountRepository) UpdateWithAccountBillingSettings(
 	ctx context.Context,
 	account *service.Account,
-	probeEnabled *bool,
-	rateSyncEnabled *bool,
-	rateMultiplier *float64,
+	settings service.AccountBillingSettingsUpdate,
 ) error {
-	return r.updateAccount(ctx, account, probeEnabled, rateSyncEnabled, rateMultiplier)
+	return r.updateAccount(ctx, account, settings)
 }
 
 func (r *accountRepository) updateAccount(
 	ctx context.Context,
 	account *service.Account,
-	explicitProbeEnabled *bool,
-	explicitRateSyncEnabled *bool,
-	explicitRateMultiplier *float64,
+	settings service.AccountBillingSettingsUpdate,
 ) error {
 	if account == nil {
 		return nil
@@ -389,9 +385,7 @@ func (r *accountRepository) updateAccount(
 		ctx,
 		client,
 		account,
-		explicitProbeEnabled,
-		explicitRateSyncEnabled,
-		explicitRateMultiplier,
+		settings,
 	)
 	if err != nil {
 		return translatePersistenceError(err, service.ErrAccountNotFound, nil)
@@ -418,11 +412,10 @@ func (r *accountRepository) updateLockedAccount(
 	ctx context.Context,
 	client *dbent.Client,
 	account *service.Account,
-	explicitProbeEnabled *bool,
-	explicitRateSyncEnabled *bool,
-	explicitRateMultiplier *float64,
+	settings service.AccountBillingSettingsUpdate,
 ) (*dbent.Account, error) {
-	extra, err := lockAndMergeAccountProbeExtra(ctx, client, account, explicitProbeEnabled, explicitRateSyncEnabled)
+	explicitRateMultiplier := settings.RateMultiplier
+	extra, err := lockAndMergeAccountProbeExtra(ctx, client, account, settings.ProbeEnabled, settings.RateSyncEnabled, settings.GroupSyncEnabled)
 	if err != nil {
 		return nil, err
 	}
@@ -518,6 +511,7 @@ func lockAndMergeAccountProbeExtra(
 	account *service.Account,
 	explicitProbeEnabled *bool,
 	explicitRateSyncEnabled *bool,
+	explicitGroupSyncEnabled *bool,
 ) (map[string]any, error) {
 	credentials, err := json.Marshal(normalizeJSONMap(account.Credentials))
 	if err != nil {
@@ -546,6 +540,7 @@ func lockAndMergeAccountProbeExtra(
 			proxy_id IS NOT DISTINCT FROM $5,
 			extra -> 'upstream_billing_probe_enabled',
 			extra -> 'upstream_billing_rate_sync_enabled',
+			extra -> 'upstream_billing_group_sync_enabled',
 			extra -> 'upstream_billing_probe',
 			extra -> 'ollama_cloud_usage_session',
 			extra -> 'ollama_cloud_usage_auto_refresh',
@@ -574,6 +569,7 @@ func lockAndMergeAccountProbeExtra(
 		ollamaProxyIdentityUnchanged bool
 		currentEnabled               []byte
 		currentRateSyncEnabled       []byte
+		currentGroupSyncEnabled      []byte
 		currentSnapshot              []byte
 		currentOllamaSession         []byte
 		currentOllamaAutoRefresh     []byte
@@ -588,6 +584,7 @@ func lockAndMergeAccountProbeExtra(
 		&ollamaProxyIdentityUnchanged,
 		&currentEnabled,
 		&currentRateSyncEnabled,
+		&currentGroupSyncEnabled,
 		&currentSnapshot,
 		&currentOllamaSession,
 		&currentOllamaAutoRefresh,
@@ -630,6 +627,7 @@ func lockAndMergeAccountProbeExtra(
 	for _, key := range []string{
 		service.UpstreamBillingProbeEnabledExtraKey,
 		service.UpstreamBillingRateSyncEnabledExtraKey,
+		service.UpstreamBillingGroupSyncEnabledExtraKey,
 		service.UpstreamBillingProbeExtraKey,
 		service.OllamaCloudUsageSessionExtraKey,
 		service.OllamaCloudUsageAutoRefreshExtraKey,
@@ -677,6 +675,24 @@ func lockAndMergeAccountProbeExtra(
 		}
 		if rateSyncEnabledPresent {
 			extra[service.UpstreamBillingRateSyncEnabledExtraKey] = rateSyncEnabled
+		}
+		groupSyncEnabled := false
+		groupSyncEnabledPresent := false
+		if enabled, ok, err := decodeAccountExtraJSON(currentGroupSyncEnabled); err != nil {
+			return nil, err
+		} else if value, isBool := enabled.(bool); ok && isBool {
+			groupSyncEnabled = value
+			groupSyncEnabledPresent = true
+		}
+		if explicitGroupSyncEnabled != nil {
+			groupSyncEnabled = *explicitGroupSyncEnabled
+			groupSyncEnabledPresent = true
+		}
+		if !probeEnabled {
+			groupSyncEnabled = false
+		}
+		if groupSyncEnabledPresent {
+			extra[service.UpstreamBillingGroupSyncEnabledExtraKey] = groupSyncEnabled
 		}
 	}
 	probeExplicitlyDisabled := probeEnabledPresent && !probeEnabled

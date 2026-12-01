@@ -2806,6 +2806,121 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerInGroupRaw(
 	return attachSelectionProfitGate(ctx, selection), decision, err
 }
 
+// applyLegacySelectionDecision fills the decision for the non-advanced
+// scheduler path so metrics and the WS previous_response handling see the
+// real selected account and sticky layer.
+func applyLegacySelectionDecision(decision *OpenAIAccountScheduleDecision, selection *AccountSelectionResult) {
+	if decision == nil || selection == nil || selection.Account == nil {
+		return
+	}
+	decision.SelectedAccountID = selection.Account.ID
+	decision.SelectedAccountType = selection.Account.Type
+	if selection.stickySessionHit {
+		decision.Layer = openAIAccountScheduleLayerSessionSticky
+		decision.StickySessionHit = true
+	}
+}
+
+// selectLegacyAccountByPreviousResponse routes a previous_response_id to the
+// owning account when the advanced scheduler is disabled. It reuses the
+// advanced scheduler's request compatibility checks without allocating
+// runtime stats; a miss returns (nil, false, nil) and the caller load-balances.
+func (s *OpenAIGatewayService) selectLegacyAccountByPreviousResponse(
+	ctx context.Context,
+	groupID *int64,
+	previousResponseID string,
+	sessionHash string,
+	requestedModel string,
+	excludedIDs map[int64]struct{},
+	requiredTransport OpenAIUpstreamTransport,
+	requiredCapability OpenAIEndpointCapability,
+	requiredImageCapability OpenAIImagesCapability,
+	requireCompact bool,
+	platform string,
+	preserveStickyBinding bool,
+) (*AccountSelectionResult, bool, error) {
+	if strings.TrimSpace(previousResponseID) == "" || platform != PlatformOpenAI {
+		return nil, false, nil
+	}
+	if s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
+		return nil, false, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", ErrNoAvailableAccounts, requestedModel)
+	}
+	accountID, account, responseID, store := s.resolveAccountByPreviousResponseIDForCapability(ctx, groupID, previousResponseID, requestedModel, excludedIDs, requiredCapability, requireCompact)
+	if accountID <= 0 || account == nil || store == nil {
+		return nil, false, nil
+	}
+	if vetoed, _ := openAIImageSizeVetoReason(withOpenAIImageSizeStickyAccount(ctx, accountID), account); vetoed {
+		return nil, false, nil
+	}
+	requirePrivacySet := false
+	if required, known := ctx.Value(openAIPrivacyRequiredKey{}).(bool); known {
+		requirePrivacySet = required
+	} else if group := s.openAIPrivacyGroup(ctx, groupID); group != nil {
+		requirePrivacySet = group.RequirePrivacySet
+	}
+	// Validate before acquiring: a low-tier priority request has a single slot
+	// probe, which must not be spent on an owner that cannot serve it.
+	checker := &defaultOpenAIAccountScheduler{service: s}
+	compatible, _ := checker.isAccountRequestCompatibleReason(withOpenAIImageSizeStickyAccount(ctx, accountID), account, OpenAIAccountScheduleRequest{
+		GroupID:                 groupID,
+		Platform:                platform,
+		RequestedModel:          requestedModel,
+		RequiredTransport:       requiredTransport,
+		RequiredCapability:      requiredCapability,
+		RequiredImageCapability: requiredImageCapability,
+		RequireCompact:          requireCompact,
+		ExcludedIDs:             excludedIDs,
+		RequirePrivacySet:       requirePrivacySet,
+	})
+	if !compatible || !s.openAIAccountMatchesSchedulingGroup(account, groupID) || !checker.isAccountTransportCompatible(account, requiredTransport) {
+		return nil, false, nil
+	}
+	if s.concurrencyService != nil {
+		capped, available := s.concurrencyService.applyCPAPoolCapacity(ctx, account)
+		if !available {
+			return nil, false, nil
+		}
+		account = capped
+	}
+	bindSticky := func() {
+		if sessionHash != "" && !preserveStickyBinding {
+			_ = s.bindOpenAIStickySessionDuringSelection(ctx, groupID, sessionHash, accountID)
+		}
+	}
+	result, acquireErr := s.tryAcquireAccountSlot(ctx, accountID, account.Concurrency)
+	if errors.Is(acquireErr, ErrPriorityAdmissionUnavailable) {
+		return nil, false, acquireErr
+	}
+	if acquireErr == nil && result.Acquired {
+		logOpenAIWSBindResponseAccountWarn(
+			derefGroupID(groupID),
+			accountID,
+			responseID,
+			store.BindResponseAccount(ctx, derefGroupID(groupID), responseID, accountID, s.openAIWSResponseStickyTTL()),
+		)
+		bindSticky()
+		return &AccountSelectionResult{Account: account, Acquired: true, ReleaseFunc: result.ReleaseFunc}, true, nil
+	}
+	if s.concurrencyService == nil {
+		return nil, false, nil
+	}
+	if result != nil && result.PriorityAdmissionTerminal {
+		cfg := s.schedulingConfig()
+		return priorityAdmissionTerminalSelection(account, cfg.FallbackWaitTimeout, cfg.FallbackMaxWaiting), true, nil
+	}
+	cfg := s.schedulingConfig()
+	bindSticky()
+	return &AccountSelectionResult{
+		Account: account,
+		WaitPlan: &AccountWaitPlan{
+			AccountID:      accountID,
+			MaxConcurrency: account.Concurrency,
+			Timeout:        cfg.StickySessionWaitTimeout,
+			MaxWaiting:     cfg.StickySessionMaxWaiting,
+		},
+	}, true, nil
+}
+
 func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 	ctx context.Context,
 	groupID *int64,
@@ -2831,6 +2946,15 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 	scheduler := s.getOpenAIAccountScheduler(ctx)
 	if scheduler == nil {
 		decision.Layer = openAIAccountScheduleLayerLoadBalance
+		if selection, hit, err := s.selectLegacyAccountByPreviousResponse(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, requiredImageCapability, requireCompact, platform, preserveStickyBinding); err != nil {
+			return nil, decision, err
+		} else if hit {
+			decision.Layer = openAIAccountScheduleLayerPreviousResponse
+			decision.StickyPreviousHit = true
+			decision.SelectedAccountID = selection.Account.ID
+			decision.SelectedAccountType = selection.Account.Type
+			return selection, decision, nil
+		}
 		if contentSessionOverflow {
 			selection, candidateErr := s.selectOpenAIContentSessionBurstCandidates(
 				ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact,
@@ -2857,6 +2981,7 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 					return selection, decision, nil
 				}
 				if accountSupportsOpenAICapabilities(selection.Account, requiredCapability, requiredImageCapability) {
+					applyLegacySelectionDecision(&decision, selection)
 					return selection, decision, nil
 				}
 				if selection.ReleaseFunc != nil {
@@ -2883,6 +3008,7 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 			}
 			if s.isOpenAIAccountTransportCompatible(selection.Account, requiredTransport) &&
 				accountSupportsOpenAICapabilities(selection.Account, requiredCapability, requiredImageCapability) {
+				applyLegacySelectionDecision(&decision, selection)
 				return selection, decision, nil
 			}
 			if selection.ReleaseFunc != nil {

@@ -1,0 +1,66 @@
+//go:build unit
+
+package service
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestRequestedReasoningEffortFromBody(t *testing.T) {
+	cases := map[string]*string{
+		`{"reasoning":{"effort":"X-High"}}`:   stringPtrForTest("xhigh"),
+		`{"reasoning_effort":"max"}`:          stringPtrForTest("max"),
+		`{"output_config":{"effort":"high"}}`: stringPtrForTest("high"),
+		`{"reasoning":{"effort":"bogus"}}`:    nil,
+		`{"model":"gpt-5"}`:                   nil,
+	}
+	for body, want := range cases {
+		require.Equal(t, want, RequestedReasoningEffortFromBody([]byte(body)), body)
+	}
+}
+
+func TestApplyOpenAIWSReasoningEffortPolicyReportsRequestedOnRewrite(t *testing.T) {
+	hooks := &OpenAIWSIngressHooks{MaxReasoningEffort: "medium"}
+	out, requested, err := applyOpenAIWSReasoningEffortPolicy([]byte(`{"reasoning":{"effort":"xhigh"}}`), hooks)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"reasoning":{"effort":"medium"}}`, string(out))
+	require.Equal(t, stringPtrForTest("xhigh"), requested)
+
+	_, requested, err = applyOpenAIWSReasoningEffortPolicy([]byte(`{"reasoning":{"effort":"low"}}`), hooks)
+	require.NoError(t, err)
+	require.Nil(t, requested)
+}
+
+func TestRequestedReasoningEffortForUsageStoresOnlyDifferences(t *testing.T) {
+	require.Nil(t, requestedReasoningEffortForUsage(nil, stringPtrForTest("high")))
+	require.Nil(t, requestedReasoningEffortForUsage(stringPtrForTest("High"), stringPtrForTest("high")))
+	require.Equal(t, stringPtrForTest("xhigh"), requestedReasoningEffortForUsage(stringPtrForTest("xhigh"), stringPtrForTest("medium")))
+	require.Equal(t, stringPtrForTest("max"), requestedReasoningEffortForUsage(stringPtrForTest("max"), nil))
+}
+
+func TestRequestedReasoningEffortContextRoundTrip(t *testing.T) {
+	ctx := WithRequestedReasoningEffort(context.Background(), stringPtrForTest(" xhigh "))
+	require.Equal(t, stringPtrForTest("xhigh"), RequestedReasoningEffortFromContext(ctx))
+	require.Nil(t, RequestedReasoningEffortFromContext(WithRequestedReasoningEffort(context.Background(), nil)))
+}
+
+func stringPtrForTest(value string) *string { return &value }
+
+func TestPendingRequestedReasoningEffortReportedOnlyAfterPolicyRewrite(t *testing.T) {
+	base := WithOpenAIReasoningEffortPolicy(context.Background(), "high", nil, "")
+
+	unchanged := WithPendingRequestedReasoningEffort(base, stringPtrForTest("max"))
+	_, changed, err := ApplyOpenAIReasoningEffortPolicyFromContext(unchanged, []byte(`{"reasoning":{"effort":"medium"}}`))
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.Nil(t, RequestedReasoningEffortFromContext(unchanged))
+
+	rewritten := WithPendingRequestedReasoningEffort(base, stringPtrForTest("max"))
+	_, changed, err = ApplyOpenAIReasoningEffortPolicyFromContext(rewritten, []byte(`{"reasoning":{"effort":"xhigh"}}`))
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, stringPtrForTest("max"), RequestedReasoningEffortFromContext(rewritten))
+}

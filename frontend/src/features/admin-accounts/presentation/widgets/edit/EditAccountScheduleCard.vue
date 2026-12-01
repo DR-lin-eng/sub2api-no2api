@@ -186,6 +186,33 @@
           :aria-label="t('admin.accounts.upstreamBilling.syncRate')"
         />
       </div>
+      <div
+        v-if="isUpstreamBillingProbeEligible(account.platform, account.type)"
+        class="flex items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-dark-600"
+      >
+        <div class="min-w-0">
+          <p class="text-xs font-medium text-gray-700 dark:text-gray-200">
+            {{ t('admin.accounts.upstreamBilling.syncGroup') }}
+          </p>
+          <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+            {{ t('admin.accounts.upstreamBilling.syncGroupHint') }}
+          </p>
+          <button
+            type="button"
+            class="btn btn-secondary mt-1.5 px-2 py-0.5 text-xs"
+            data-testid="upstream-billing-group-preview"
+            :disabled="groupPreviewLoading"
+            @click="applyUpstreamGroupPreview"
+          >
+            {{ t('admin.accounts.upstreamBilling.previewGroup') }}
+          </button>
+        </div>
+        <Toggle
+          v-model="upstreamBillingGroupSyncEnabled"
+          data-testid="upstream-billing-group-sync"
+          :aria-label="t('admin.accounts.upstreamBilling.syncGroup')"
+        />
+      </div>
     </div>
 
     <!-- Expiry & Auto-Pause -->
@@ -238,7 +265,10 @@ import GroupSelector from '@/common/widgets/data/GroupSelector.vue'
 import ProxyAdBanner from '@/common/widgets/data/ProxyAdBanner.vue'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
 import Select from '@/common/widgets/forms/Select.vue'
+import { ref, watch } from 'vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
+import { useAppStore } from '@/core/stores/appStore'
+import { previewUpstreamGroup } from '../../../data/datasources/adminAccountActions'
 import { getBrowserTimeZone } from '@/core/utils/format'
 import AccountSectionCard from '../AccountSectionCard.vue'
 import { getAccountExpiryTimestamp } from '../../accountExpiry'
@@ -258,8 +288,33 @@ const props = defineProps<{
 const browserTimeZone = getBrowserTimeZone()
 const {
   account, expiresAtInput, form, isSparkShadow, proxies, t,
-  upstreamBillingAutoProbeEnabled, upstreamBillingRateSyncEnabled,
+  upstreamBillingAutoProbeEnabled, upstreamBillingRateSyncEnabled, upstreamBillingGroupSyncEnabled,
 } = props.advanced
+const appStore = useAppStore()
+const groupPreviewLoading = ref(false)
+watch(upstreamBillingGroupSyncEnabled, (enabled) => {
+  if (enabled) upstreamBillingAutoProbeEnabled.value = true
+})
+
+// Fills the form with the upstream group's text; the admin still decides whether to save.
+async function applyUpstreamGroupPreview() {
+  if (!account.value) return
+  groupPreviewLoading.value = true
+  try {
+    const group = await previewUpstreamGroup(account.value.id)
+    if (!group.group_name && !group.group_description) {
+      appStore.showInfo(t('admin.accounts.upstreamBilling.previewGroupEmpty'))
+      return
+    }
+    if (group.group_name) form.name = group.group_name
+    if (group.group_description) form.notes = group.group_description
+    appStore.showSuccess(t('admin.accounts.upstreamBilling.previewGroupApplied'))
+  } catch (error) {
+    appStore.showError((error as { message?: string })?.message || t('admin.accounts.upstreamBilling.previewGroupFailed'))
+  } finally {
+    groupPreviewLoading.value = false
+  }
+}
 const { autoDisableOnUpstreamInsufficientBalance } = props.credential
 const {
   allowOverages, autoPauseOnExpired, groups, isSimpleMode,

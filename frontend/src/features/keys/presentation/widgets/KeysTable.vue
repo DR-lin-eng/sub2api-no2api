@@ -5,6 +5,7 @@ import EmptyState from '@/common/widgets/feedback/EmptyState.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import { formatDateTime } from '@/core/utils/format'
 import { maskApiKey } from '@/core/utils/maskApiKey'
+import type { ApiKey } from '@/types'
 import type { KeysTableContext } from '../keysPageContext'
 import KeyGroupBindingsSummary from './KeyGroupBindingsSummary.vue'
 import { apiKeyStatusLabel } from '../keyLocale'
@@ -38,6 +39,8 @@ const {
   showCreateModal,
   toggleKeyStatus,
   usageCost,
+  selectedKeyIds,
+  updateSelectedKeyIds,
 } = props.context
 </script>
 
@@ -49,6 +52,11 @@ const {
           :server-side-sort="true"
           default-sort-key="created_at"
           default-sort-order="desc"
+          row-key="id"
+          selectable
+          :selected-keys="selectedKeyIds"
+          :selection-label="(row: ApiKey) => t('keys.bulkEdit.selectKey', { name: row.name })"
+          @update:selected-keys="updateSelectedKeyIds"
           @sort="handleSort"
         >
           <template #cell-id="{ value }">

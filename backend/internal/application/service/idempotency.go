@@ -87,6 +87,9 @@ type IdempotencyExecuteOptions struct {
 	Payload        any
 	TTL            time.Duration
 	RequireKey     bool
+	// ExecutionTimeout extends the processing lock for operations that may run
+	// longer than the coordinator default; it never shortens it.
+	ExecutionTimeout time.Duration
 }
 
 type IdempotencyExecuteResult struct {
@@ -240,7 +243,11 @@ func (c *IdempotencyCoordinator) Execute(
 	}
 	now := time.Now()
 	expiresAt := now.Add(ttl)
-	lockedUntil := now.Add(c.cfg.ProcessingTimeout)
+	processing := c.cfg.ProcessingTimeout
+	if opts.ExecutionTimeout > processing {
+		processing = opts.ExecutionTimeout
+	}
+	lockedUntil := now.Add(processing)
 	keyHash := HashIdempotencyKey(key)
 
 	record := &IdempotencyRecord{

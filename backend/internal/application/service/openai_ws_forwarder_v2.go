@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
@@ -499,6 +501,34 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	}
 
 	clientDisconnected := false
+	clientDisconnectDrainStartedAt := time.Time{}
+	// Upstream reads do not end on client cancellation: the pooled reader aborts
+	// the socket when its context ends, which would lose the terminal usage. The
+	// drain, including a read in flight when the client leaves, is bounded by
+	// one read timeout from the moment of cancellation.
+	upstreamReadCtx, clientCanceledAt, releaseUpstreamReadCtx := openAIWSDetachedReadContext(ctx, s.openAIWSReadTimeout())
+	defer releaseUpstreamReadCtx()
+	clientRequestCanceled := func() bool {
+		return ctx != nil && errors.Is(ctx.Err(), context.Canceled)
+	}
+	markClientDisconnected := func(cause string) {
+		if clientDisconnected {
+			return
+		}
+		clientDisconnected = true
+		clientDisconnectDrainStartedAt = time.Now()
+		if canceledAt := clientCanceledAt(); !canceledAt.IsZero() && canceledAt.Before(clientDisconnectDrainStartedAt) {
+			clientDisconnectDrainStartedAt = canceledAt
+		}
+		logOpenAIWSModeInfo(
+			"client_disconnected account_id=%d conn_id=%s cause=%s events=%d token_events=%d",
+			account.ID,
+			truncateOpenAIWSLogValue(connID, openAIWSIDValueMaxLen),
+			cause,
+			eventCount,
+			tokenEventCount,
+		)
+	}
 	flushBatchSize := s.openAIWSEventFlushBatchSize()
 	flushInterval := s.openAIWSEventFlushInterval()
 	pendingFlushEvents := 0
@@ -531,7 +561,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			flushStreamWriter(forceFlush)
 			return
 		}
-		clientDisconnected = true
+		markClientDisconnected("downstream_write_error")
 		logger.LegacyPrintf("service.openai_gateway", "[OpenAI WS Mode] client disconnected, continue draining upstream: account=%d", account.ID)
 	}
 	flushBufferedStreamEvents := func(reason string, forceFlush bool) {
@@ -564,7 +594,11 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	var pendingJSONDocuments [][]byte
 	responseTurnState := ""
 
+readLoop:
 	for {
+		if clientRequestCanceled() {
+			markClientDisconnected("request_context_canceled")
+		}
 		var message []byte
 		var readErr error
 		messageValid := false
@@ -574,18 +608,39 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			// Queued documents were decoded and validated by the classifier.
 			messageValid = true
 		} else {
-			readCtx := ctx
+			readCtx := upstreamReadCtx
+			currentReadTimeout := readTimeout
+			if clientDisconnected && !clientDisconnectDrainStartedAt.IsZero() {
+				remaining := readTimeout - time.Since(clientDisconnectDrainStartedAt)
+				if remaining <= 0 {
+					lease.MarkBroken()
+					break readLoop
+				}
+				currentReadTimeout = min(currentReadTimeout, remaining)
+			}
 			var cancelRead context.CancelFunc
-			if firstOutputTimeout > 0 && !firstOutputComplete {
+			var firstOutputTimer *time.Timer
+			if firstOutputTimeout > 0 && !firstOutputComplete && !clientDisconnected {
 				remaining := time.Until(firstOutputDeadline)
 				if remaining <= 0 {
 					readErr = context.DeadlineExceeded
 				} else {
-					readCtx, cancelRead = context.WithTimeout(ctx, remaining)
+					// A client that disconnects during this read switches the turn to
+					// usage drain, so the first-output deadline must not cancel the read
+					// (canceling closes the upstream socket before terminal usage).
+					readCtx, cancelRead = context.WithCancel(readCtx)
+					firstOutputTimer = time.AfterFunc(remaining, func() {
+						if !clientRequestCanceled() {
+							cancelRead()
+						}
+					})
 				}
 			}
 			if readErr == nil {
-				message, readErr = lease.ReadMessageWithContextTimeout(readCtx, readTimeout)
+				message, readErr = lease.ReadMessageWithContextTimeout(readCtx, currentReadTimeout)
+			}
+			if firstOutputTimer != nil {
+				firstOutputTimer.Stop()
 			}
 			if cancelRead != nil {
 				cancelRead()
@@ -613,6 +668,9 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 					messageValid = true
 				}
 			}
+		}
+		if clientRequestCanceled() {
+			markClientDisconnected("request_context_canceled")
 		}
 		if readErr == nil && !messageValid {
 			eventType, _, _ := parseOpenAIWSEventEnvelope(message)
@@ -652,15 +710,15 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 				truncateOpenAIWSLogValue(firstEventType, openAIWSLogValueMaxLen),
 				truncateOpenAIWSLogValue(lastEventType, openAIWSLogValueMaxLen),
 			)
+			if clientDisconnected {
+				break
+			}
 			if !wroteDownstream {
 				reason := classifyOpenAIWSReadFallbackReason(readErr)
 				if prewarmContinuation && reason == "read_event" && ctx.Err() == nil {
 					reason = openAIWSPrewarmContinuationClosedReason
 				}
 				return nil, wrapOpenAIWSFallback(reason, readErr)
-			}
-			if clientDisconnected {
-				break
 			}
 			setOpsUpstreamError(c, 0, sanitizeUpstreamErrorMessage(readErr.Error()), "")
 			return nil, fmt.Errorf("openai ws read event: %w", readErr)
@@ -871,7 +929,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			return nil, fmt.Errorf("openai ws error event: %s", errMsg)
 		}
 
-		if eventType == "response.failed" && account.IsCodexPrewarmContinuationEnabled() && !wroteDownstream {
+		if eventType == "response.failed" && account.IsCodexPrewarmContinuationEnabled() && !wroteDownstream && !clientDisconnected {
 			errCodeRaw, errTypeRaw, _ := parseOpenAIWSErrorEventFields(message)
 			statusCode := openAIWSPayloadStatusCode(message)
 			if statusCode == 0 {
@@ -891,7 +949,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			}
 		}
 
-		if eventType == "response.failed" && !wroteDownstream && IsOpenAIGenericUpstreamFailureBody(message) {
+		if eventType == "response.failed" && !wroteDownstream && !clientDisconnected && IsOpenAIGenericUpstreamFailureBody(message) {
 			s.handleOpenAIWSTerminalTransientFailure(ctx, account, mappedModel, lease.HandshakeHeaders(), message)
 			lease.MarkBroken()
 			return nil, newOpenAIUpstreamFailoverError(
@@ -903,7 +961,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			)
 		}
 
-		if eventType == "response.failed" && !wroteDownstream && isOpenAIWSOverloadPayload(message) {
+		if eventType == "response.failed" && !wroteDownstream && !clientDisconnected && isOpenAIWSOverloadPayload(message) {
 			s.handleOpenAIWSTerminalTransientFailure(ctx, account, mappedModel, lease.HandshakeHeaders(), message)
 			lease.MarkBroken()
 			return nil, newOpenAIWSOverloadFailoverError(
@@ -913,7 +971,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		}
 
 		if eventType == "response.failed" && account.BypassesLocalOpenAI429SchedulingBlocks() &&
-			!wroteDownstream && openAIWSPayloadStatusCode(message) == http.StatusTooManyRequests {
+			!wroteDownstream && !clientDisconnected && openAIWSPayloadStatusCode(message) == http.StatusTooManyRequests {
 			s.handleOpenAIWSTerminalTransientFailure(ctx, account, mappedModel, lease.HandshakeHeaders(), message)
 			lease.MarkBroken()
 			return nil, &UpstreamFailoverError{
@@ -987,6 +1045,34 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		}
 	}
 
+	buildResult := func() *OpenAIForwardResult {
+		return &OpenAIForwardResult{
+			RequestID:                     responseID,
+			Usage:                         *usage,
+			Model:                         originalModel,
+			UpstreamModel:                 mappedModel,
+			UpstreamResponseModel:         responseModelObserver.Model(),
+			OpenAITiming:                  timingCollector.Snapshot(),
+			UpstreamResponseModelConflict: responseModelObserver.Conflict(),
+			ImageCount:                    imageCounter.Count(),
+			ImageOutputSizes:              imageCounter.Sizes(),
+			ServiceTier:                   extractOpenAIServiceTier(reqBody),
+			ReasoningEffort:               extractOpenAIReasoningEffort(reqBody, mappedModel, originalModel),
+			Stream:                        reqStream,
+			OpenAIWSMode:                  true,
+			UpstreamTerminalEvent:         upstreamTerminalEvent,
+			ResponseHeaders:               lease.HandshakeHeaders(),
+			Duration:                      time.Since(startTime),
+			FirstTokenMs:                  firstTokenMs,
+			ClientDisconnect:              clientDisconnected,
+		}
+	}
+	if clientDisconnected && terminalEventCount == 0 {
+		return buildResult(), fmt.Errorf("openai ws stream incomplete after client disconnect: %w", context.Canceled)
+	}
+	if !reqStream && clientDisconnected {
+		return buildResult(), nil
+	}
 	if !reqStream {
 		finalResponse := nonStreamResponse.response
 		if len(finalResponse) == 0 {
@@ -1059,25 +1145,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		clientDisconnected,
 	)
 
-	result := &OpenAIForwardResult{
-		RequestID:                     responseID,
-		Usage:                         *usage,
-		Model:                         originalModel,
-		UpstreamModel:                 mappedModel,
-		UpstreamResponseModel:         responseModelObserver.Model(),
-		OpenAITiming:                  timingCollector.Snapshot(),
-		UpstreamResponseModelConflict: responseModelObserver.Conflict(),
-		ImageCount:                    imageCounter.Count(),
-		ImageOutputSizes:              imageCounter.Sizes(),
-		ServiceTier:                   extractOpenAIServiceTier(reqBody),
-		ReasoningEffort:               extractOpenAIReasoningEffort(reqBody, mappedModel, originalModel),
-		Stream:                        reqStream,
-		OpenAIWSMode:                  true,
-		UpstreamTerminalEvent:         upstreamTerminalEvent,
-		ResponseHeaders:               lease.HandshakeHeaders(),
-		Duration:                      time.Since(startTime),
-		FirstTokenMs:                  firstTokenMs,
-	}
+	result := buildResult()
 	if result.SucceededForScheduling() {
 		s.completeCodexSimulationSuccess(ctx, c, account, responseID, lease.ConnID())
 	}
@@ -1096,4 +1164,49 @@ func stripCodexSparkImageGenerationToolFromRawPayload(payload []byte, model stri
 		return payload, false, nil
 	}
 	return stripOpenAIImageGenerationToolsFromRawPayload(payload)
+}
+
+// openAIWSDetachedReadContext keeps the request deadline but drops client
+// cancellation for upstream WS reads. Once ctx is canceled, the returned
+// context ends after drainBudget, and the cancellation time is reported.
+func openAIWSDetachedReadContext(ctx context.Context, drainBudget time.Duration) (context.Context, func() time.Time, func()) {
+	if ctx == nil {
+		return context.Background(), func() time.Time { return time.Time{} }, func() {}
+	}
+	detached := context.WithoutCancel(ctx)
+	var readCtx context.Context
+	var cancelRead context.CancelFunc
+	if deadline, ok := ctx.Deadline(); ok {
+		readCtx, cancelRead = context.WithDeadline(detached, deadline)
+	} else {
+		readCtx, cancelRead = context.WithCancel(detached)
+	}
+	var canceledAtNano atomic.Int64
+	var timerMu sync.Mutex
+	var drainTimer *time.Timer
+	stopAfter := context.AfterFunc(ctx, func() {
+		canceledAtNano.Store(time.Now().UnixNano())
+		if drainBudget <= 0 {
+			return
+		}
+		timerMu.Lock()
+		drainTimer = time.AfterFunc(drainBudget, cancelRead)
+		timerMu.Unlock()
+	})
+	canceledAt := func() time.Time {
+		if n := canceledAtNano.Load(); n != 0 {
+			return time.Unix(0, n)
+		}
+		return time.Time{}
+	}
+	release := func() {
+		stopAfter()
+		timerMu.Lock()
+		if drainTimer != nil {
+			drainTimer.Stop()
+		}
+		timerMu.Unlock()
+		cancelRead()
+	}
+	return readCtx, canceledAt, release
 }

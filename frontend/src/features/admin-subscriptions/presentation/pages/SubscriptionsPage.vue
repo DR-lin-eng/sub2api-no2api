@@ -159,6 +159,14 @@
             >
               <Icon name="questionCircle" size="md" />
             </button>
+            <button
+              v-if="selectedSubscriptionIds.length > 0"
+              class="btn btn-secondary"
+              data-test="bulk-action"
+              @click="showBulkActionModal = true"
+            >
+              {{ t('admin.subscriptions.bulkAction.button', { count: selectedSubscriptionIds.length }) }}
+            </button>
             <button @click="showAssignModal = true" class="btn btn-primary">
               <Icon name="plus" size="md" class="mr-2" />
               {{ t('admin.subscriptions.assignSubscription') }}
@@ -176,6 +184,11 @@
           :server-side-sort="true"
           default-sort-key="created_at"
           default-sort-order="desc"
+          row-key="id"
+          selectable
+          :selected-keys="selectedSubscriptionIds"
+          :selection-label="(row: UserSubscription) => t('admin.subscriptions.bulkAction.selectSubscription', { id: row.id })"
+          @update:selected-keys="updateSelectedSubscriptionIds"
           @sort="handleSort"
         >
           <template #cell-user="{ row }">
@@ -757,6 +770,12 @@
         </div>
       </transition>
     </teleport>
+    <BulkSubscriptionActionDialog
+      :show="showBulkActionModal"
+      :selected-ids="selectedSubscriptionIds"
+      @close="showBulkActionModal = false"
+      @updated="handleBulkActionUpdated"
+    />
   </AppLayout>
 </template>
 
@@ -782,6 +801,7 @@ import Select from '@/common/widgets/forms/Select.vue'
 import GroupBadge from '@/common/widgets/data/GroupBadge.vue'
 import GroupOptionItem from '@/common/widgets/data/GroupOptionItem.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import BulkSubscriptionActionDialog from '@/features/admin-subscriptions/presentation/widgets/BulkSubscriptionActionDialog.vue'
 import {
   adminSubscriptionStatusLabel,
   adminSubscriptionStatusOptions,
@@ -945,6 +965,16 @@ const statusOptions = computed(() => [
 const subscriptions = ref<UserSubscription[]>([])
 const groups = ref<Group[]>([])
 const loading = ref(false)
+const showBulkActionModal = ref(false)
+const selectedSubscriptionIds = ref<number[]>([])
+const updateSelectedSubscriptionIds = (keys: Array<string | number>) => {
+  selectedSubscriptionIds.value = [...new Set(keys.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+}
+const handleBulkActionUpdated = async (succeededIds: number[]) => {
+  const succeeded = new Set(succeededIds)
+  updateSelectedSubscriptionIds(selectedSubscriptionIds.value.filter(id => !succeeded.has(id)))
+  await loadSubscriptions()
+}
 let abortController: AbortController | null = null
 
 // Toolbar user filter (fuzzy search -> select user_id)

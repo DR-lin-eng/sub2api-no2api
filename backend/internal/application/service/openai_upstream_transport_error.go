@@ -200,12 +200,21 @@ func waitOpenAITransportRetry(ctx context.Context, delay time.Duration) error {
 // (failover, or a protocol-correct error once failover is exhausted).
 //
 // passthrough tags the Ops error event for the OpenAI passthrough forward path.
+// isClientCanceledTransportError reports a round-trip aborted because the client
+// request context was canceled; it says nothing about upstream health.
+func isClientCanceledTransportError(ctx context.Context, err error) bool {
+	return errors.Is(err, context.Canceled) && ctx != nil && errors.Is(ctx.Err(), context.Canceled)
+}
+
 func (s *OpenAIGatewayService) handleOpenAIUpstreamTransportError(ctx context.Context, c *gin.Context, account *Account, err error, passthrough bool) error {
 	if limited := openAIOAuthGatewayRateLimitFailover(err); limited != nil {
 		return limited
 	}
 	if isDistillationGroupRequest(c, account) {
 		return fmt.Errorf("upstream transport failed: %w", err)
+	}
+	if isClientCanceledTransportError(ctx, err) {
+		return err
 	}
 	safeErr := sanitizeUpstreamErrorMessage(err.Error())
 	if passthrough && isOpenAITransportRetryCandidate(ctx) && isOpenAITransportTimeout(err) && !IsOpenAIStreamResponseHeaderTimeout(err) {

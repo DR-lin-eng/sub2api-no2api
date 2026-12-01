@@ -61,3 +61,96 @@ Docker `golang:1.26.11-alpine` 运行 `go test -tags=unit` 覆盖 `application/s
 #7303 每次 `Read` 增加一次无竞争互斥锁，用于保证 `Close` 不与阻塞读并发关闭底层连接；调用方 context 不被取消，计费分离 context 与重试不受影响。完整读完的响应仍复用 keep-alive 连接，HTTP/2 单流关闭不影响同连接其他流。
 
 A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错误也带 code；图片等待队列已满返回 `gateway_queue_full`，等待超时返回 `gateway_concurrency_limit`；Compose 传入 `SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS`，未设置时传空值，不覆盖 YAML 配置。
+
+## B1 追加（3 项）
+
+| 上游 PR | 能力 | 当前 owner | 状态 |
+| --- | --- | --- | --- |
+| #7448 | Gemini 传输层错误换号，不再同账号退避重试；持久故障临时摘除账号 | `gemini_upstream_transport_error.go` | 已实现 |
+| #7442 | 图片 API Key 账号余额不足：冷却 `openai:image_generation` 5 分钟并换号，耗尽返回 402 `insufficient_balance` | `openai_images_balance.go`、`openai_gateway_support.go` | 已实现 |
+| #7609 | 客户端断开统一 499，纯客户端取消不记 Ops 上游错误 | `failover_loop.go`、`ops_error_logger.go`、`openai_upstream_transport_error.go` | 已实现 |
+
+#7448 去掉同账号退避后，传输故障的最坏延迟从多次退避缩短为一次换号；冷却分类复用本地共享的传输错误分类器。#7442 余额识别复用 `isUpstreamInsufficientBalanceError`，池模式账号不冷却，开启余额不足自动禁用时沿用现有禁用路径。#7609 的 googleapi 499→`CANCELLED` 映射本地已有，未重复修改。
+
+## B2 追加（3 项）
+
+| 上游 PR | 能力 | 当前 owner | 状态 |
+| --- | --- | --- | --- |
+| #7380 | Anthropic 上游真实返回 usage（含显式 0）时，Chat Completions 流无论 `stream_options.include_usage` 都转发用量块 | `gateway_forward_as_chat_completions.go`、`openai_gateway_chat_completions_anthropic_native.go` | 已按本地契约实现 |
+| #7427 | 非高级调度路径按 `previous_response_id` 命中持有账号；决策回填选中账号和 `session_hash` 粘性层 | `openai_account_scheduler.go`、`openai_gateway_scheduling.go` | 已按本地契约实现 |
+| #7526 | 透传账号模型发现补充默认 OpenAI 模型 | `gateway_service.go` 的 `GetAvailableModels` | 当前 owner 已覆盖 |
+
+#7380 的用量归一化本地已有，只补“是否收到 usage”判断；客户端显式 `include_usage=true` 而上游缺 usage 时仍返回用量块，不照搬上游去掉该块的行为。#7427 复用高级调度器的请求兼容校验（隐私、运行期封禁、代理隔离、模型/渠道、能力、利润门）和传输校验，并按 CLIProxyAPI 池有效并发取槽；校验在取槽前完成，低优先级请求的单次槽位探测不会耗在不可用的持有账号上，任一失败直接回落负载均衡；只在请求带 `previous_response_id` 时多一次状态存储查询，不分配调度运行期统计。
+
+## B3 追加（2 项）
+
+| 上游 PR | 能力 | 当前 owner | 状态 |
+| --- | --- | --- | --- |
+| #7615 | Codex WS 换上下文窗口（`window_id` 变化）时断开 `previous_response_id` 链，不再推断上一窗口锚点 | `openai_ws_forwarder_ingress.go`、`openai_ws_forwarder_payload.go` | 已按本地契约实现 |
+| #7643 | Antigravity 兼容流首个内容前发送 SSE 注释 ping，避免客户端空闲超时 | `antigravity_gateway_compat_stream.go`、`antigravity_gateway_compat_stream_session.go` | 已按本地契约实现 |
+
+#7615 的 `window_id` 在指纹/元数据清洗之前从客户端原始负载读取，只在每轮多一次 gjson 读取。#7643 发送 ping 即提交 HTTP 200，此后失败不能换号，所以只在首个内容 15 秒仍未到达时才发送；15 秒内的空流、读错误仍按原逻辑换号。最长等待 2 分钟，防止只有注释的上游流无限占用槽位。`gateway.stream_keepalive_interval=0` 同时关闭该行为，升级无需改配置。
+
+## B4 追加（2 项）
+
+- #6434：HTTP/SSE 入口经 WSv2 转发时，客户端断开后上游读取改用 `context.WithoutCancel` 继续排空，预算为一次 read timeout；终态前断开返回 `ClientDisconnect`，不做 HTTP 回放、不换号，handler 照常结算已排空用量，已取消请求只标 499。
+- #7038：OAuth 账号最终上游模型为 `gpt-5.5` 时，在最终上游请求边界删除 Responses Lite 头和 `client_metadata` 标记；入口请求不变，failover 到原生 Lite 账号仍保持 Lite。
+
+## B5 追加（2 项）
+
+- #7579：Claude Code only 分组配置了降级分组时，`/v1/chat/completions` 与 `/v1/responses` 交给选号阶段在降级分组调度；无降级分组仍在选号前返回 403。
+- #6254：OAuth 图片工具不可用冷却可通过 `GET/PUT /api/v1/admin/settings/openai-images-oauth-unavailable-cooldown` 配置（1-120 分钟，默认 30）；仅在冷却写入时读取一次设置，未配置时行为不变。
+
+## B6 追加（2 项）
+
+- #6590：走 Responses→Chat 桥的 API Key 账号，Codex manifest 中未声明 `supports_search_tool` 的模型补为 `true`，Codex 可按需发现 MCP/App 工具；上游显式值优先。
+- #7595：分组模型白名单的 `*` 可出现在任意位置（如 `gpt-*-codex`），匹配零分配；仅末尾通配的存量条目行为不变。
+
+## B7 追加（1 项）
+
+- #7646：管理端「最近使用」用户趋势可切换 Token / 实际消费，Top 12 按所选指标排序。复用 snapshot-v2 的单次扫描 user insights SQL，仅切换固定排序列，不增加查询；`users_trend_metric`（snapshot-v2）与 `metric`（`/admin/dashboard/users-trend`）取 `tokens`（默认）或 `actual_cost`，未知值按 `tokens` 处理。默认指标的缓存键和响应 JSON 不变，升级无需迁移；消费排行仍按实际消费排序。
+
+## B8 追加（1 项）
+
+- #7752：新增 `api_key_create.max_active_per_user`（每用户未删除 Key 上限）与 `api_key_create.max_per_user_per_hour`（每用户每小时创建次数）。默认 0 不限制，升级后行为不变；建议值 200 / 60。数量上限在按用户加锁的数据库事务内计数并插入，并发创建不会超限；小时计数为 Redis 固定窗口，删除 Key 不返还，Redis 异常时放行。先校验数量上限再消耗小时额度，达到上限被拒的请求不占小时次数。媒体工作室内部 Key 不计入数量也不消耗次数。Compose 通过 `API_KEY_CREATE_MAX_ACTIVE_PER_USER` / `API_KEY_CREATE_MAX_PER_USER_PER_HOUR` 透传。删除 Key 或修改状态不再清零自定义 Key 失败计数。
+
+## B9 追加（1 项）
+
+- #7378：Responses WebSocket 组合分组现在按首帧模型解析显式组合路由（以前只做内置检测）。与 HTTP 一致，路由的上游模型用于调度、渠道映射和计费，白名单按公开模型校验；后续帧的公开别名自动映射。切换到需要改写或不同目标平台的模型时要求重连。
+- #7478：新增 `simple_mode.key_rate_limit_enabled`（默认 false）。开启后简易模式只检查并记录 API Key 的 5h/1d/7d 金额窗口，其他计费仍关闭。准入复用标准模式的 Redis 快照检查，不按上游每请求读库；结算走幂等命令且只写窗口用量；WS 后续 turn 复查。
+- #7684/#7726：管理端 Anthropic OAuth 账号可查询 Claude 重置次数并手动兑换。兑换要求 Idempotency-Key，账号/组织 Redis lease 加组织级持久 fence，服务端只兑换上游 next grant；只在管理员点击时访问上游。
+
+## B11 追加（1 项）
+
+- #7212：`GET /api/v1/redeem/history` 带 `page` 或 `page_size` 时返回分页结构（默认 20，上限 100，非法值 400）；都不带时仍返回旧数组，旧客户端不受影响。原实现会在内存读取用户全部历史，本地改为 SQL 计数，两类来源各只读 offset+limit 行后归并。兑换页接入分页组件，加载失败会提示。
+
+## B12 追加（1 项）
+
+- #6188：分组推理强度策略改写了请求时，用量记录保存客户端原值（新列 `usage_logs.requested_reasoning_effort`，本地迁移 268）。用户和管理端的推理强度列显示原值，管理端额外显示实际转发值；未改写的请求和旧记录不受影响。该列可空且无默认值，加列不重写表；只有被改写的请求才写入，不加索引、不改幂等键。HTTP/SSE 和 Responses WebSocket（ingress 与 passthrough）都按 turn 记录。
+
+## B13 追加（1 项）
+
+- #6283：原生远程压缩 v2 请求（`stream=true` 且带 `compaction_trigger`）在用量记录中标记为 `native_compaction_v2`（本地迁移 269，`BOOLEAN NOT NULL DEFAULT FALSE`，加列不重写表、不加索引）。`request_type` 和计费不变。用户与管理端用量列表、统计和趋势接口支持 `native_compaction_v2=true|false` 过滤；管理端用量表显示“压缩”徽标并可筛选。管理端用量页的图表来自 dashboard snapshot v2，暂不按该维度过滤。
+
+## B14 追加（1 项）
+
+- #6555：账号 `extra.upstream_request_id_header` 指定直接上游返回请求 ID 的响应头名后，用量记录保存该值（新列 `usage_logs.upstream_request_id`，本地迁移 270，可空、无索引）。只作诊断，不替换本地 `request_id` 或幂等键；未配置、WS turn 和未接入的转发路径写 NULL。头名在管理端账号创建、更新、批量更新时校验（合法 HTTP 字段名，最长 64 字节）；更新请求不带该键时保留原值。管理端用量表新增“上游请求 ID”列。账号编辑界面暂未加该字段，需通过管理端账号 API 设置。
+
+## B15 追加（2 项）
+
+- #6691：用户 API Key 列表支持多选（跨页保留选择）和批量编辑。只修改勾选的字段：分组路由、状态、额度、5h/1d/7d 金额窗口、过期时间、IP 白/黑名单。前端去重后逐个调用现有 `PUT /keys/:id`，最多 5 个并发，所有权和字段校验仍由单 Key 接口执行，不新增后端批量写入面。分组用本地分组路由编辑器，替换所选 Key 的 `group_bindings` 并同步旧 `group_id`。失败的 Key 保持选中，显示原因，可直接重试。
+- #7091：管理端订阅列表支持多选和批量操作（调整时长、重置额度、撤销、恢复），每批最多 100 个。新接口 `POST /admin/subscriptions/bulk-action` 每个订阅单独一个事务，复用单订阅操作的锁和校验，提交后再失效缓存；返回每项结果，已成功项不回滚。必须带 `Idempotency-Key`，执行和结果保存不受客户端断开影响，同 key 重试直接返回已保存结果，不会重复延长。没有照搬上游对共享幂等组件的租约续期改造。
+
+## B16 复核关闭（6 项）
+
+- #7782、#7793：Codex 远程模型发现与组合分组别名列表由当前 modelcatalog 投影覆盖，上游补丁针对本站未启用的 pinned 聚合路径。
+- #9085：本站从未硬编码旧版 OpenCode User-Agent，上游修复的故障不存在。
+- #8893、#8932：按本地边界已完整（渠道映射筛选账号；显式 audio/input_modalities），关闭差异。
+- #7160：滚动日志保留由本地运维设置覆盖（请求日志 `user_request_log_retention_days` 1–3650 天，系统日志 `retention_days`）。本地没有“永久保留”选项，请求日志清理随仪表盘聚合任务运行。
+
+## B17 用户确认的计费/权限项
+
+- #7412：渠道和分组 token 定价可按最终转发的推理强度设置倍率（迁移 271，默认空映射，存量账单不变）。未配置的强度和按次/图片/视频计费按 1 倍；账号统计定价不读取推理倍率。原生 Gemini 路径不记录转发的 thinkingLevel，按 1 倍计费；`none` 在用量中记为无强度，不能单独设倍率。
+- #6303：用户可开启“限制可访问的公开分组”（迁移 272，默认关闭，存量用户不受影响）。开启后公开分组也须在用户的允许分组中才能绑定和调用，模型广场同步隐藏；专属和订阅分组规则不变。
+- #9052：API Key 账号的请求头覆写值可用 `{{user_id}}`、`{{api_key_id}}`、`{{group_id}}`、`{{request_id}}` 上报网关身份。OAuth 账号和无用户身份的后台请求不发送这类头；WS 握手不含 request_id，且不同身份不共用上游连接。不把上报头写入运维错误记录。
+- #9008：账号开启“同步上游分组名称和备注”后，每次自动探测成功会用上游分组的名称和描述替换账号名称和备注（与倍率在同一次更新写入）；上游文字为空或无效时不改。`/v1/sub2api/billing?include=group` 才返回分组信息，默认不多查库。管理端可用已保存账号预览并填入表单。

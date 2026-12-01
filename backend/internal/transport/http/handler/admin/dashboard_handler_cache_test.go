@@ -19,6 +19,9 @@ type dashboardUsageRepoCacheProbe struct {
 	trendCalls      atomic.Int32
 	usersTrendCalls atomic.Int32
 	insightsCalls   atomic.Int32
+
+	lastInsightsMetric atomic.Value
+	trendMetricCalls   atomic.Int32
 }
 
 func (r *dashboardUsageRepoCacheProbe) GetDashboardUserInsights(
@@ -26,8 +29,10 @@ func (r *dashboardUsageRepoCacheProbe) GetDashboardUserInsights(
 	startTime, endTime time.Time,
 	granularity string,
 	trendLimit, rankingLimit int,
+	trendMetric string,
 ) (*usagestats.DashboardUserInsights, error) {
 	r.insightsCalls.Add(1)
+	r.lastInsightsMetric.Store(trendMetric)
 	return &usagestats.DashboardUserInsights{
 		Trend: []usagestats.UserUsageTrendPoint{{
 			Date: "2026-03-11", UserID: 1, Email: "cache@test.dev", Tokens: 20,
@@ -59,6 +64,19 @@ func (r *dashboardUsageRepoCacheProbe) GetUsageTrendWithFilters(
 		Cost:        3,
 		ActualCost:  4,
 	}}, nil
+}
+
+func (r *dashboardUsageRepoCacheProbe) GetUserUsageTrendByMetric(
+	ctx context.Context,
+	startTime, endTime time.Time,
+	granularity string,
+	limit int,
+	metric string,
+) ([]usagestats.UserUsageTrendPoint, error) {
+	if metric != usagestats.UserTrendMetricTokens {
+		r.trendMetricCalls.Add(1)
+	}
+	return r.GetUserUsageTrend(ctx, startTime, endTime, granularity, limit)
 }
 
 func (r *dashboardUsageRepoCacheProbe) GetUserUsageTrend(
@@ -157,4 +175,43 @@ func TestDashboardHandler_SnapshotCombinesUserInsights(t *testing.T) {
 	require.Equal(t, int32(1), repo.insightsCalls.Load())
 	require.Contains(t, rec.Body.String(), `"users_trend"`)
 	require.Contains(t, rec.Body.String(), `"ranking_total_tokens":20`)
+}
+
+func TestDashboardHandler_UserUsageTrendMetricSeparatesCacheAndQuery(t *testing.T) {
+	t.Cleanup(resetDashboardReadCachesForTest)
+	resetDashboardReadCachesForTest()
+
+	gin.SetMode(gin.TestMode)
+	repo := &dashboardUsageRepoCacheProbe{}
+	handler := NewDashboardHandler(service.NewDashboardService(repo, nil, nil, nil), nil)
+	router := gin.New()
+	router.GET("/admin/dashboard/users-trend", handler.GetUserUsageTrend)
+	router.GET("/admin/dashboard/snapshot-v2", handler.GetSnapshotV2)
+
+	base := "/admin/dashboard/users-trend?start_date=2026-03-01&end_date=2026-03-07&granularity=day&limit=8"
+	for _, tc := range []struct {
+		query, cache string
+		costCalls    int32
+	}{
+		{"", "miss", 0},
+		{"&metric=tokens", "hit", 0},
+		{"&metric=bogus", "hit", 0},
+		{"&metric=actual_cost", "miss", 1},
+		{"&metric=actual_cost", "hit", 1},
+	} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, base+tc.query, nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Equal(t, tc.cache, rec.Header().Get("X-Snapshot-Cache"), tc.query)
+		require.Equal(t, tc.costCalls, repo.trendMetricCalls.Load(), tc.query)
+	}
+
+	snapshot := "/admin/dashboard/snapshot-v2?start_date=2026-03-01&end_date=2026-03-07&granularity=day&include_stats=false&include_trend=false&include_model_stats=false&include_users_trend=true&include_user_ranking=true"
+	for _, tc := range []struct{ query, metric string }{{"", "tokens"}, {"&users_trend_metric=actual_cost", "actual_cost"}} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, snapshot+tc.query, nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		require.Equal(t, tc.metric, repo.lastInsightsMetric.Load())
+	}
+	require.Equal(t, int32(2), repo.insightsCalls.Load())
 }

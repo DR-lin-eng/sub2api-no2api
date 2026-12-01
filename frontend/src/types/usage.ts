@@ -44,6 +44,10 @@ export interface UsageLog {
   request_type?: UsageRequestType
   stream: boolean
   openai_ws_mode?: boolean
+  /** True only for native OpenAI remote compaction v2 requests. */
+  native_compaction_v2?: boolean
+  /** Direct upstream request ID from the account-configured header; admin only. */
+  upstream_request_id?: string | null
   duration_ms: number | null
   first_token_ms: number | null
 
@@ -105,6 +109,8 @@ export interface AdminUsageLog extends UsageLog {
   } | null
   upstream_endpoint?: string | null
   upstream_model?: string | null
+  /** Effort forwarded after group policy rewriting; omitted when it matches reasoning_effort. */
+  upstream_reasoning_effort?: string | null
   upstream_response_model?: string | null
   upstream_model_mismatch?: boolean | null
   model_mapping_chain?: string | null
@@ -369,6 +375,7 @@ export interface ApiKeyUsageTrendPoint {
 // ==================== Admin User Management ====================
 
 export interface UpdateUserRequest {
+  restrict_public_groups?: boolean
   email?: string
   password?: string
   username?: string

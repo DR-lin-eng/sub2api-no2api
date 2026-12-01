@@ -104,6 +104,12 @@
           <span class="text-sm text-gray-900 dark:text-white">
             {{ formatReasoningEffort(row.reasoning_effort) }}
           </span>
+          <span
+            v-if="row.upstream_reasoning_effort"
+            class="block text-xs text-gray-500 dark:text-gray-400"
+          >
+            → {{ formatReasoningEffort(row.upstream_reasoning_effort) }}
+          </span>
         </template>
 
         <template #cell-endpoint="{ row }">
@@ -129,6 +135,13 @@
         <template #cell-stream="{ row }">
           <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getRequestTypeBadgeClass(row)">
             {{ getRequestTypeLabel(row) }}
+          </span>
+          <span
+            v-if="row.native_compaction_v2"
+            data-testid="native-compaction-badge"
+            class="ml-1 inline-flex items-center rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
+          >
+            {{ t('usage.nativeCompactionV2') }}
           </span>
         </template>
 
@@ -315,6 +328,14 @@
               <Icon :name="copiedRequestId === row.request_id ? 'check' : 'copy'" size="sm" class="h-3.5 w-3.5" />
             </button>
           </div>
+          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+        </template>
+        <template #cell-upstream_request_id="{ row }">
+          <span
+            v-if="row.upstream_request_id"
+            class="block max-w-[160px] truncate font-mono text-xs text-gray-500 dark:text-gray-400"
+            :title="row.upstream_request_id"
+          >{{ row.upstream_request_id }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 

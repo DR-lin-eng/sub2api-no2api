@@ -77,6 +77,8 @@ func UserFromServiceAdmin(u *service.User) *AdminUser {
 		LastUsedAt:     u.LastUsedAt,
 		SchedulingTier: service.NormalizeRequestSchedulingTier(u.SchedulingTier),
 		GroupRates:     u.GroupRates,
+
+		RestrictPublicGroups: u.RestrictPublicGroups,
 	}
 }
 
@@ -706,7 +708,7 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 		RequestID:                 l.RequestID,
 		Model:                     requestedModel,
 		ServiceTier:               l.ServiceTier,
-		ReasoningEffort:           l.ReasoningEffort,
+		ReasoningEffort:           firstNonEmptyStringPtr(l.RequestedReasoningEffort, l.ReasoningEffort),
 		InboundEndpoint:           l.InboundEndpoint,
 		GroupID:                   l.GroupID,
 		SubscriptionID:            l.SubscriptionID,
@@ -730,6 +732,7 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 		RequestType:               requestType.String(),
 		Stream:                    stream,
 		OpenAIWSMode:              openAIWSMode,
+		NativeCompactionV2:        l.NativeCompactionV2,
 		DurationMs:                durationMs,
 		FirstTokenMs:              firstTokenMs,
 		ImageCount:                l.ImageCount,
@@ -799,24 +802,26 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 		durationSource = "openai"
 	}
 	return &AdminUsageLog{
-		UsageLog:              usageLog,
-		ReasoningTokens:       l.ReasoningTokens,
-		LocalFirstTokenMs:     l.FirstTokenMs,
-		LocalDurationMs:       l.DurationMs,
-		FirstTokenSource:      firstTokenSource,
-		DurationSource:        durationSource,
-		OpenAITiming:          l.OpenAITiming,
-		UpstreamEndpoint:      l.UpstreamEndpoint,
-		UpstreamModel:         l.UpstreamModel,
-		UpstreamResponseModel: l.UpstreamResponseModel,
-		UpstreamModelMismatch: l.UpstreamModelMismatch,
-		ChannelID:             l.ChannelID,
-		ModelMappingChain:     l.ModelMappingChain,
-		BillingTier:           l.BillingTier,
-		AccountRateMultiplier: l.AccountRateMultiplier,
-		AccountStatsCost:      l.AccountStatsCost,
-		IPAddress:             l.IPAddress,
-		Account:               AccountSummaryFromService(l.Account),
+		UsageLog:                usageLog,
+		ReasoningTokens:         l.ReasoningTokens,
+		LocalFirstTokenMs:       l.FirstTokenMs,
+		LocalDurationMs:         l.DurationMs,
+		FirstTokenSource:        firstTokenSource,
+		DurationSource:          durationSource,
+		OpenAITiming:            l.OpenAITiming,
+		UpstreamEndpoint:        l.UpstreamEndpoint,
+		UpstreamModel:           l.UpstreamModel,
+		UpstreamReasoningEffort: upstreamReasoningEffort(l),
+		UpstreamRequestID:       l.UpstreamRequestID,
+		UpstreamResponseModel:   l.UpstreamResponseModel,
+		UpstreamModelMismatch:   l.UpstreamModelMismatch,
+		ChannelID:               l.ChannelID,
+		ModelMappingChain:       l.ModelMappingChain,
+		BillingTier:             l.BillingTier,
+		AccountRateMultiplier:   l.AccountRateMultiplier,
+		AccountStatsCost:        l.AccountStatsCost,
+		IPAddress:               l.IPAddress,
+		Account:                 AccountSummaryFromService(l.Account),
 	}
 }
 
@@ -969,4 +974,29 @@ func PromoCodeUsageFromService(u *service.PromoCodeUsage) *PromoCodeUsage {
 		UsedAt:      u.UsedAt,
 		User:        UserFromServiceShallow(u.User),
 	}
+}
+
+func firstNonEmptyStringPtr(values ...*string) *string {
+	for _, value := range values {
+		if value != nil && strings.TrimSpace(*value) != "" {
+			return value
+		}
+	}
+	return nil
+}
+
+// upstreamReasoningEffort exposes the forwarded effort to admins only when
+// group policy changed the client-requested value.
+func upstreamReasoningEffort(l *service.UsageLog) *string {
+	if l.RequestedReasoningEffort == nil || strings.TrimSpace(*l.RequestedReasoningEffort) == "" {
+		return nil
+	}
+	if l.ReasoningEffort != nil && strings.EqualFold(strings.TrimSpace(*l.ReasoningEffort), strings.TrimSpace(*l.RequestedReasoningEffort)) {
+		return nil
+	}
+	if l.ReasoningEffort == nil {
+		none := "none"
+		return &none
+	}
+	return l.ReasoningEffort
 }

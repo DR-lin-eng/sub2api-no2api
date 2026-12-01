@@ -98,6 +98,7 @@ type Config struct {
 	Pricing                 PricingConfig                 `mapstructure:"pricing"`
 	Gateway                 GatewayConfig                 `mapstructure:"gateway"`
 	APIKeyAuth              APIKeyAuthCacheConfig         `mapstructure:"api_key_auth_cache"`
+	APIKeyCreate            APIKeyCreateConfig            `mapstructure:"api_key_create"`
 	SubscriptionCache       SubscriptionCacheConfig       `mapstructure:"subscription_cache"`
 	SubscriptionMaintenance SubscriptionMaintenanceConfig `mapstructure:"subscription_maintenance"`
 	Dashboard               DashboardCacheConfig          `mapstructure:"dashboard_cache"`
@@ -682,4 +683,7 @@ type SimpleModeConfig struct {
 	// AutoCreateDefaultGroups seeds missing <platform>-default groups at startup.
 	// false leaves existing groups and runtime behavior untouched.
 	AutoCreateDefaultGroups bool `mapstructure:"auto_create_default_groups" yaml:"auto_create_default_groups"`
+	// KeyRateLimitEnabled enforces and records only API-key 5h/1d/7d spending
+	// windows; balance, subscription and other quotas stay disabled.
+	KeyRateLimitEnabled bool `mapstructure:"key_rate_limit_enabled" yaml:"key_rate_limit_enabled"`
 }

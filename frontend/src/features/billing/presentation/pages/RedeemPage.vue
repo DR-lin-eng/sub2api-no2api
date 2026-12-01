@@ -335,6 +335,16 @@
               {{ t('redeem.historyWillAppear') }}
             </p>
           </div>
+          <Pagination
+            v-if="historyTotal > 0"
+            class="mt-4"
+            :page="historyPage"
+            :total="historyTotal"
+            :page-size="historyPageSize"
+            :page-size-options="historyPageSizeOptions"
+            @update:page="fetchHistory"
+            @update:page-size="changeHistoryPageSize"
+          />
         </div>
       </div>
     </div>
@@ -354,6 +364,9 @@ import {
 } from '@/features/billing/data/datasources/redeemDatasource'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import Pagination from '@/common/widgets/data/Pagination.vue'
+import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
+import { getConfiguredTablePageSizeOptions } from '@/core/utils/tablePreferences'
 import { formatDateTime } from '@/core/utils/format'
 
 const { t } = useI18n()
@@ -379,6 +392,19 @@ const errorMessage = ref('')
 // History data
 const history = ref<RedeemHistoryItem[]>([])
 const loadingHistory = ref(false)
+const historyPage = ref(1)
+// The history API caps page_size at 100.
+const HISTORY_MAX_PAGE_SIZE = 100
+const historyPageSizeOptions = (() => {
+  const options = getConfiguredTablePageSizeOptions().filter((size) => size <= HISTORY_MAX_PAGE_SIZE)
+  return options.length > 0 ? options : [10, 20, 50, HISTORY_MAX_PAGE_SIZE]
+})()
+const persistedHistoryPageSize = getPersistedPageSize()
+const historyPageSize = ref(
+  historyPageSizeOptions.filter((size) => size <= persistedHistoryPageSize).pop() ?? historyPageSizeOptions[0]
+)
+const historyTotal = ref(0)
+let historyRequest = 0
 const contactInfo = ref('')
 
 // Helper functions for history display
@@ -424,16 +450,26 @@ const formatHistoryValue = (item: RedeemHistoryItem) => {
   }
 }
 
-const fetchHistory = async () => {
+const fetchHistory = async (page = 1, pageSize = historyPageSize.value) => {
+  const request = ++historyRequest
   loadingHistory.value = true
   try {
-    history.value = await redeemAPI.getHistory()
+    const result = await redeemAPI.getHistory(page, pageSize)
+    if (request !== historyRequest) return
+    history.value = result.items
+    historyTotal.value = result.total
+    historyPage.value = page
+    historyPageSize.value = result.page_size || pageSize
   } catch (error) {
+    if (request !== historyRequest) return
+    appStore.showError(t('redeem.historyLoadFailed'))
     console.error('Failed to fetch history:', error)
   } finally {
-    loadingHistory.value = false
+    if (request === historyRequest) loadingHistory.value = false
   }
 }
+
+const changeHistoryPageSize = (pageSize: number) => fetchHistory(1, pageSize)
 
 const handleRedeem = async () => {
   if (!redeemCode.value.trim()) {

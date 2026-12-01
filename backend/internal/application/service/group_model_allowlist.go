@@ -10,7 +10,8 @@ import (
 )
 
 // GroupModelAllowlist is the group-level model policy exposed by the admin API.
-// Entries are exact model IDs or a prefix ending in '*'.
+// Entries are exact model IDs or patterns where '*' matches any run of
+// characters at any position; matching is anchored and case-insensitive.
 type GroupModelAllowlist struct {
 	Enabled bool     `json:"enabled"`
 	Models  []string `json:"models,omitempty"`
@@ -32,9 +33,6 @@ func normalizeGroupModelAllowlist(cfg GroupModelAllowlist) (GroupModelAllowlist,
 		model := strings.TrimSpace(raw)
 		if model == "" {
 			continue
-		}
-		if strings.Contains(strings.TrimSuffix(model, "*"), "*") {
-			return out, infraerrors.New(http.StatusBadRequest, "INVALID_MODEL_ALLOWLIST", `wildcard "*" is only allowed at the end of an allowlist entry`)
 		}
 		key := strings.ToLower(model)
 		if _, ok := seen[key]; ok {
@@ -64,19 +62,49 @@ func (a GroupModelAllowlist) Allows(model string) bool {
 		if entry == "" {
 			continue
 		}
-		if strings.HasSuffix(entry, "*") {
-			prefix := strings.TrimSuffix(entry, "*")
-			for _, candidate := range candidates {
-				if strings.HasPrefix(candidate, prefix) {
-					return true
-				}
-			}
-			continue
-		}
 		for _, candidate := range candidates {
-			if candidate == entry {
+			if allowlistGlobMatch(entry, candidate) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// allowlistGlobMatch reports whether lower-cased model matches lower-cased
+// pattern, where '*' matches any run of characters. Segments are scanned in
+// place so the per-request admission check does not allocate.
+func allowlistGlobMatch(pattern, model string) bool {
+	star := strings.IndexByte(pattern, '*')
+	if star < 0 {
+		return pattern == model
+	}
+	if !strings.HasPrefix(model, pattern[:star]) {
+		return false
+	}
+	model = model[star:]
+	pattern = pattern[star+1:]
+	for {
+		next := strings.IndexByte(pattern, '*')
+		if next < 0 {
+			return strings.HasSuffix(model, pattern)
+		}
+		segment := pattern[:next]
+		index := strings.Index(model, segment)
+		if index < 0 {
+			return false
+		}
+		model = model[index+len(segment):]
+		pattern = pattern[next+1:]
+	}
+}
+
+// allowlistMatchesAnyCandidate mirrors Allows for one pattern, so a model the
+// allowlist admits through a normalized alias is also listed.
+func allowlistMatchesAnyCandidate(pattern, model string) bool {
+	for _, candidate := range groupModelAllowlistCandidates(model) {
+		if allowlistGlobMatch(pattern, candidate) {
+			return true
 		}
 	}
 	return false
@@ -128,11 +156,20 @@ func (a GroupModelAllowlist) FilterForListing(source []string) []string {
 		if entry == "" {
 			continue
 		}
-		if strings.HasSuffix(entry, "*") {
-			prefix := strings.ToLower(strings.TrimSuffix(entry, "*"))
+		if strings.Contains(entry, "*") {
+			pattern := strings.ToLower(entry)
 			for _, candidate := range source {
-				if strings.HasPrefix(strings.ToLower(strings.TrimSpace(candidate)), prefix) {
+				lowerCandidate := strings.ToLower(strings.TrimSpace(candidate))
+				if allowlistMatchesAnyCandidate(pattern, candidate) {
 					add(candidate)
+					continue
+				}
+				// A source prefix wildcard covers every instance of an entry whose
+				// fixed prefix lies within it, so the entry itself can be listed.
+				// Other infinite intersections are not listed.
+				sourcePrefix, isPrefixWildcard := strings.CutSuffix(lowerCandidate, "*")
+				if isPrefixWildcard && !strings.Contains(sourcePrefix, "*") && strings.HasPrefix(pattern, sourcePrefix) {
+					add(entry)
 				}
 			}
 			continue
