@@ -125,10 +125,18 @@ const buildRequest = (): BulkSubscriptionActionRequest => {
   return request
 }
 
+// crypto.randomUUID exists only in secure contexts; plain-HTTP deployments
+// still expose crypto.getRandomValues.
+const newIdempotencyKey = () => {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 const idempotencyKeyFor = (request: BulkSubscriptionActionRequest) => {
   const fingerprint = JSON.stringify(request)
   if (pendingKey?.fingerprint !== fingerprint) {
-    pendingKey = { fingerprint, key: crypto.randomUUID() }
+    pendingKey = { fingerprint, key: newIdempotencyKey() }
   }
   return pendingKey.key
 }
