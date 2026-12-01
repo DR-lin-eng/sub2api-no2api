@@ -7,6 +7,7 @@
 - 基础地址：`https://<your-domain>`
 - Admin API 前缀：`/api/v1/admin`
 - 账号列表 `GET /api/v1/admin/accounts` 支持 `oauth_quota` 筛选：`exhausted`（兼容值，任一 OAuth 窗口满额）、`has_quota`（有已知额度且当前没有满额窗口）、`with_reset`（OpenAI OAuth 有可用重置次数）、`5h_exhausted` 和 `7d_exhausted`（OpenAI OAuth 对应窗口满额）。筛选在数据库分页前检查已持久化快照；有效重置时间已过去的窗口按已重置处理，缺少快照或无法确认窗口的账号不会被误判为有额度或满额。
+- 账号列表传 `lite=1` 时返回紧凑行 `AccountListLiteItem`（id、name、platform、type、status、error_message、schedulable、scheduling_disabled_reason、temp_unschedulable_reason、concurrency、priority、current_concurrency、group_ids、parent_account_id），不含 credentials/extra，并跳过窗口费用、会话、RPM、调度分、最近一小时用量、CPA 容量和影子母账号补全；ETag 以 `"lite-` 前缀与完整列表区分。默认请求不变；全选 ID 和状态诊断使用该模式。
 - JSON 请求头：`Content-Type: application/json`
 - 机器调用认证头：`x-api-key: <admin-api-key>`
 - 管理员页面调用：`Authorization: Bearer <admin-jwt>`
@@ -103,6 +104,18 @@ curl -X POST "${BASE}/api/v1/admin/settings/admin-api-keys" \
 这些操作必须使用管理员 JWT，并通过接口要求的 TOTP step-up。
 
 管理员密钥的创建、编辑、轮换、撤销，以及旧版密钥的重新生成和删除，只允许完整管理员的 JWT 会话调用。机器密钥不能管理自身或其他密钥，无论其 scope 或 step-up 开关状态如何；仅含脱敏元数据的列表/状态读取保留原 scope 规则。
+
+### 全权兼容模式
+
+需要覆盖所有机器 Key 可用接口的旧自动化，可以在 scoped Key 上开启 `full_access`。开启必须同时提交 `"confirm_full_access": true`，并经过与迁移授权相同的 step-up；未确认返回 `400`。已开启的 Key 后续编辑不需要重复确认。新建 Key 和升级前已有 Key 默认 `full_access: false`，行为不变。
+
+```json
+{"name": "legacy-automation", "scopes": ["admin.read"], "full_access": true, "confirm_full_access": true}
+```
+
+全权模式只跳过普通 read/write 资源族 scope 匹配；上面列出的敏感读取、客服聊天、站点迁移（仍需 `admin.migration.*`）、卡密明文（仍需 `admin.redeem.secrets`）以及仅限管理员 JWT 的操作继续拒绝。旧版 `legacy` 密钥不能开启全权模式。
+
+资源 ID 级授权（按账号、分组、平台或 IP 限定单个 Key）尚未实现；需要隔离时请为不同集成签发不同 scope 的 Key。
 
 旧版单一 Admin API Key 默认保留 `admin.read`。完整管理员可直接编辑列表中的旧密钥权限和有效期，ID 为 `legacy`，原密钥值保持不变。权限元数据绑定该密钥的摘要；重新生成旧密钥后回到默认只读，不继承此前的额外授权。机器密钥仍不能编辑、轮换自身或管理其他密钥。
 

@@ -151,6 +151,40 @@
         </div>
       </div>
 
+      <div
+        v-if="form.openai_advanced_scheduler_enabled || form.openai_low_upstream_rate_priority_enabled"
+        class="space-y-4 border-t border-gray-100 pt-5 dark:border-dark-700"
+      >
+        <div class="flex items-center justify-between gap-4">
+          <div class="min-w-0">
+            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+              {{ t("admin.settings.openaiExperimentalScheduler.oauthUseAccountRateTitle") }}
+            </label>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {{ t("admin.settings.openaiExperimentalScheduler.oauthUseAccountRateDescription") }}
+            </p>
+          </div>
+          <Toggle
+            v-model="form.openai_oauth_scheduling_use_account_rate"
+            data-testid="openai-oauth-scheduling-use-account-rate-toggle"
+          />
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <div class="min-w-0">
+            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+              {{ t("admin.settings.openaiExperimentalScheduler.accountRateFallbackTitle") }}
+            </label>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {{ t("admin.settings.openaiExperimentalScheduler.accountRateFallbackDescription") }}
+            </p>
+          </div>
+          <Toggle
+            v-model="form.openai_scheduling_account_rate_fallback_enabled"
+            data-testid="openai-scheduling-account-rate-fallback-toggle"
+          />
+        </div>
+      </div>
+
       <div class="border-t border-gray-100 pt-5 dark:border-dark-700">
         <div class="flex items-start justify-between">
           <div class="min-w-0 pr-4">

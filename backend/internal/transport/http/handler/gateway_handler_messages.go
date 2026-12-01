@@ -77,6 +77,18 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	reqModel := parsedReq.Model
 	reqStream := parsedReq.Stream
 	ensureCompositeTargetPlatform(c, apiKey, reqModel)
+	if policyBody, changed, policyErr := applyAnthropicReasoningEffortPolicyForRequest(c, apiKey, body); policyErr != nil {
+		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+		h.errorResponse(c, http.StatusForbidden, "permission_error", policyErr.Error())
+		return
+	} else if changed {
+		if err := parsedReq.ReplaceBody(policyBody); err != nil {
+			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to apply reasoning effort policy")
+			return
+		}
+		body = parsedReq.Body.Bytes()
+		h.concurrencyHelper.SetPriorityAdmissionPendingBytes(c, int64(len(body)))
+	}
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
 
 	// 解析渠道级模型映射
@@ -165,6 +177,17 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		h.handleStreamingAwareError(c, status, code, message, streamStarted)
 		return
 	}
+	inflightRelease, err := h.billingCacheService.ReserveInflightBalance(c.Request.Context(), apiKey.User, apiKey.Group, subscription)
+	if err != nil {
+		reqLog.Info("gateway.inflight_balance_reservation_rejected", zap.Error(err))
+		status, code, message, retryAfter := billingErrorDetails(err)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.handleStreamingAwareError(c, status, code, message, streamStarted)
+		return
+	}
+	defer inflightRelease()
 
 	// 设置请求所属分组 ID（用于渠道级功能判断，如 WebSearch 模拟）
 	parsedReq.GroupID = apiKey.GroupID
@@ -561,6 +584,14 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	// 避免单账号分组收到 503 (MODEL_CAPACITY_EXHAUSTED) 时设 29s 限流，导致后续请求连续快速失败。
 	c.Request = c.Request.WithContext(h.gatewayService.WithSingleAntigravityAccountGroupProbe(c.Request.Context(), currentAPIKey.GroupID))
 
+	// 可选：本请求新建的会话注册在换号/最终失败时按租约释放（默认关闭，保持空闲超时语义）。
+	var sessionLeases *service.SessionSlotLeases
+	if h.gatewayService.SessionLimitReleaseOnFailureEnabled() {
+		sessionLeases = service.NewSessionSlotLeases()
+		c.Request = c.Request.WithContext(service.WithSessionSlotLeases(c.Request.Context(), sessionLeases))
+		defer h.gatewayService.ReleaseAllSessionSlotLeases(sessionLeases)
+	}
+
 	for {
 		fs := NewFailoverState(h.maxAccountSwitches, hasBoundSession)
 		var attemptedAccountIDs []int64
@@ -731,6 +762,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					if errors.Is(err, service.ErrAccountSchedulingChanged) {
 						reqLog.Info("gateway.account_reschedule_after_wait", zap.Int64("account_id", account.ID))
 						fs.ExcludeAccount(account.ID)
+						h.gatewayService.ReleaseSessionSlotLease(sessionLeases, account.ID)
 						continue
 					}
 					reqLog.Warn("gateway.account_recheck_after_wait_failed", zap.Int64("account_id", account.ID), zap.Error(err))
@@ -751,6 +783,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", profitVetoExhaustedMessage, streamStarted)
 					return
 				}
+				h.gatewayService.ReleaseSessionSlotLease(sessionLeases, account.ID)
 				continue
 			}
 			account = latest
@@ -983,6 +1016,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 					switch action {
 					case FailoverContinue:
+						h.gatewayService.ReleaseSessionSlotLease(sessionLeases, account.ID)
 						continue
 					case FailoverExhausted:
 						h.handleFailoverExhausted(c, fs.LastFailoverErr, account.Platform, streamStarted)
@@ -1016,6 +1050,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					forwardFailedFields = append(forwardFailedFields, zap.Int64p("proxy_id", account.ProxyID))
 				}
 				reqLog.Error("gateway.forward_failed", forwardFailedFields...)
+				if result != nil {
+					sessionLeases.Forget()
+				}
 				submitForwardUsage(result)
 				return
 			}
@@ -1049,6 +1086,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 
+			sessionLeases.Forget()
 			submitForwardUsage(result)
 			return
 		}

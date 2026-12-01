@@ -94,6 +94,10 @@ type PricingConfig struct {
 	DataDir string `mapstructure:"data_dir"`
 	// 回退文件路径
 	FallbackFile string `mapstructure:"fallback_file"`
+	// 覆盖补丁文件路径（可选）：条目按字段浅合并覆盖目录/回退数据，优先级最高
+	OverrideFile string `mapstructure:"override_file"`
+	// 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（默认关闭，保持现有账单）
+	DeriveLongContextFromCatalog bool `mapstructure:"derive_long_context_from_catalog"`
 	// 更新间隔（小时）
 	UpdateIntervalHours int `mapstructure:"update_interval_hours"`
 	// 哈希校验间隔（分钟）
@@ -222,6 +226,22 @@ type BillingConfig struct {
 	// UserPlatformQuotaSentinelTTLSeconds sentinel(无 limit 占位)entry 的 TTL,
 	// 显著短于 quota cache 默认 86400s 以控 Redis 内存;默认 3600=1h。
 	UserPlatformQuotaSentinelTTLSeconds int `mapstructure:"user_platform_quota_sentinel_ttl_seconds"`
+	// InflightReservation 是余额模式的可选在途预留准入；默认关闭，保持现有准入行为。
+	InflightReservation InflightReservationConfig `mapstructure:"inflight_reservation"`
+}
+
+// InflightReservationConfig 控制 Redis 中按用户有界的固定金额在途预留。
+// 预留只参与准入判断，不扣费；真实扣费仍由持久结算完成。
+type InflightReservationConfig struct {
+	Enabled bool `mapstructure:"enabled"`
+	// AmountUSD 是每个在途请求预留的固定金额；<=0 时视为关闭。
+	AmountUSD float64 `mapstructure:"amount_usd"`
+	// TTLSeconds 是进程崩溃时预留的最长残留时间。
+	TTLSeconds int `mapstructure:"ttl_seconds"`
+	// MaxPerUser 是单用户在途预留条目上限，超过时以 429 拒绝。
+	MaxPerUser int `mapstructure:"max_per_user"`
+	// ReleaseGraceSeconds 让预留在请求结束后保留到用量进入待结算视图。
+	ReleaseGraceSeconds int `mapstructure:"release_grace_seconds"`
 }
 
 // UsageBillingQueueConfig controls the PostgreSQL WAL-backed billing queue.

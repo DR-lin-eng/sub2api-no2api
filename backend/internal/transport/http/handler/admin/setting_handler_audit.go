@@ -127,6 +127,13 @@ func float64ValueOrDefault(value *float64, fallback float64) float64 {
 	return *value
 }
 
+func stringValueOrDefault(value *string, fallback string) string {
+	if value == nil {
+		return fallback
+	}
+	return *value
+}
+
 func intValueOrDefault(value *int, fallback int) int {
 	if value == nil {
 		return fallback

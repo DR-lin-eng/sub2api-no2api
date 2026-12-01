@@ -121,6 +121,12 @@ export default {
           publicShareHint: '开启后，管理员在渠道状态页可以复制只读链接，转发给其他用户快速查看模型状态。',
           publicShareRequireAuth: '分享链接需要登录',
           publicShareRequireAuthHint: '开启后访问分享链接会先跳转登录；关闭则任何拿到链接的人都能查看只读状态。',
+          userGroupScope: '登录视图按分组权限过滤',
+          userGroupScopeHint: '开启后，非管理员只能看到自己可用分组（或渠道所属分组）的被动监控；主动监控和分享链接不变。默认关闭。',
+          passiveMinSamples: '被动监控最小请求样本',
+          passiveMinSamplesHint: '窗口内请求数低于该值时保持“未知”，不参与评分。范围 1 – 10000；1 保持原有行为。',
+          userRanking: '向用户展示用户排行',
+          userRankingHint: '开启后，用户可在监控详情中查看被动监控的脱敏前 20 名请求排行；管理员始终可见。',
         },
         availableChannels: {
           title: '可用渠道',
@@ -177,6 +183,9 @@ export default {
           cyberSessionBlock: 'cyber 会话自动屏蔽',
           cyberSessionBlockHint: '开启后,被上游网络安全策略(cyber_policy)拦截的会话将在 TTL 内被本地屏蔽,不再发往上游。仅屏蔽该会话,不影响同 Key 其他会话。',
           cyberSessionBlockTTL: '屏蔽时长(秒)',
+          userAllowlist: '可信用户 ID',
+          userAllowlistPlaceholder: '例如 12, 34',
+          userAllowlistHint: '使用逗号或空格分隔的正整数用户 ID。这些用户的命中仍保留审计记录，但不会被本地拦截、计入自动封禁或发送通知邮件。',
         },
         affiliate: {
           title: '邀请返利',
@@ -1032,7 +1041,11 @@ export default {
         edit: '编辑',
         rotate: '轮换',
         revoke: '撤销',
-        noScopedKeys: '暂无 scoped Key'
+        noScopedKeys: '暂无 scoped Key',
+        fullAccess: '全权兼容模式',
+        fullAccessHint: '允许访问所有机器 Key 可用的管理接口，不受上方 scope 限制。凭据导出、客服聊天、备份下载、迁移与卡密密文 scope 以及仅限人工会话的操作仍被拒绝。',
+        confirmFullAccess: '我已了解该 Key 可读取并修改所有可用的管理资源',
+        fullAccessBadge: '全权'
       },
       overloadCooldown: {
         title: '529 过载冷却',
@@ -1285,6 +1298,10 @@ export default {
         lowRatePriorityTitle: '低倍率优先',
         lowRatePriorityDescription: '开启后优先选择计费倍率较低的账号；倍率相同时，再比较账号优先级和当前负载等。启用实验调度策略后，此开关不生效。',
         oauthRateTitle: 'OAuth 调度参考倍率',
+        oauthUseAccountRateTitle: 'OAuth 使用账号倍率',
+        oauthUseAccountRateDescription: '将 OAuth 参考倍率视为留空，成本排序改用每个 OAuth 账号自身的倍率。默认关闭。',
+        accountRateFallbackTitle: '无有效探测时回退账号倍率',
+        accountRateFallbackDescription: '没有新鲜有效计费探测的 API Key 账号改用账号倍率参与排序，而不是不参与排序。默认关闭。',
         oauthRatePriorityDescription: '同一分组同时包含 API Key 和 OAuth 账号时，OAuth 账号按此倍率与已探测的 API Key 计费倍率一起排序。',
         oauthRateWeightedDescription: '同一分组同时包含 API Key 和 OAuth 账号时，计算“计费倍率”得分时，OAuth 账号按此倍率参与计算。',
         stickyWeightedTitle: '粘性加权',

@@ -185,6 +185,7 @@ type SystemSettings struct {
 	RiskControlEnabled           bool
 	CyberSessionBlockEnabled     bool
 	CyberSessionBlockTTLSeconds  int
+	CyberPolicyUserAllowlist     string
 	AffiliateEnabled             bool
 	AffiliateRebateRate          float64
 	AffiliateRebateFreezeHours   int
@@ -218,6 +219,9 @@ type SystemSettings struct {
 	ChannelMonitorLatencyUnit            string `json:"channel_monitor_latency_unit"`
 	ChannelMonitorPublicShareEnabled     bool   `json:"channel_monitor_public_share_enabled"`
 	ChannelMonitorPublicShareRequireAuth bool   `json:"channel_monitor_public_share_require_auth"`
+	ChannelMonitorUserGroupScope         bool   `json:"channel_monitor_user_group_scope"`
+	ChannelMonitorPassiveMinSamples      int    `json:"channel_monitor_passive_min_samples"`
+	ChannelMonitorUserRankingEnabled     bool   `json:"channel_monitor_user_ranking_enabled"`
 
 	// Available Channels feature (user-facing aggregate view)
 	AvailableChannelsEnabled bool `json:"available_channels_enabled"`
@@ -319,6 +323,8 @@ type SystemSettings struct {
 	// OpenAI 账号调度
 	OpenAILowUpstreamRatePriorityEnabled                   bool
 	OpenAIOAuthSchedulingRateMultiplier                    float64
+	OpenAIOAuthSchedulingUseAccountRate                    bool
+	OpenAISchedulingAccountRateFallbackEnabled             bool
 	OpenAIContentSessionBurstBalanceEnabled                bool
 	OpenAISessionIDRateLimitEnabled                        bool
 	OpenAISessionIDRateLimitPerMinute                      int

@@ -230,6 +230,8 @@ func buildSettingsUpdateResponsePayload(
 		PaymentVisibleMethodWxpayEnabled:                       updatedSettings.PaymentVisibleMethodWxpayEnabled,
 		OpenAILowUpstreamRatePriorityEnabled:                   updatedSettings.OpenAILowUpstreamRatePriorityEnabled,
 		OpenAIOAuthSchedulingRateMultiplier:                    updatedSettings.OpenAIOAuthSchedulingRateMultiplier,
+		OpenAIOAuthSchedulingUseAccountRate:                    updatedSettings.OpenAIOAuthSchedulingUseAccountRate,
+		OpenAISchedulingAccountRateFallbackEnabled:             updatedSettings.OpenAISchedulingAccountRateFallbackEnabled,
 		OpenAIContentSessionBurstBalanceEnabled:                updatedSettings.OpenAIContentSessionBurstBalanceEnabled,
 		OpenAISessionIDRateLimitEnabled:                        updatedSettings.OpenAISessionIDRateLimitEnabled,
 		OpenAISessionIDRateLimitPerMinute:                      updatedSettings.OpenAISessionIDRateLimitPerMinute,
@@ -302,6 +304,9 @@ func buildSettingsUpdateResponsePayload(
 		ChannelMonitorLatencyUnit:            updatedSettings.ChannelMonitorLatencyUnit,
 		ChannelMonitorPublicShareEnabled:     updatedSettings.ChannelMonitorPublicShareEnabled,
 		ChannelMonitorPublicShareRequireAuth: updatedSettings.ChannelMonitorPublicShareRequireAuth,
+		ChannelMonitorUserGroupScope:         updatedSettings.ChannelMonitorUserGroupScope,
+		ChannelMonitorPassiveMinSamples:      updatedSettings.ChannelMonitorPassiveMinSamples,
+		ChannelMonitorUserRankingEnabled:     updatedSettings.ChannelMonitorUserRankingEnabled,
 
 		AvailableChannelsEnabled:    updatedSettings.AvailableChannelsEnabled,
 		SupportChatEnabled:          updatedSettings.SupportChatEnabled,
@@ -324,6 +329,7 @@ func buildSettingsUpdateResponsePayload(
 		RiskControlEnabled:          updatedSettings.RiskControlEnabled,
 		CyberSessionBlockEnabled:    updatedSettings.CyberSessionBlockEnabled,
 		CyberSessionBlockTTLSeconds: updatedSettings.CyberSessionBlockTTLSeconds,
+		CyberPolicyUserAllowlist:    updatedSettings.CyberPolicyUserAllowlist,
 		AllowUserViewErrorRequests:  updatedSettings.AllowUserViewErrorRequests,
 		AllowUserViewUsageDetails:   updatedSettings.AllowUserViewUsageDetails,
 	}

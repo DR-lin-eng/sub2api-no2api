@@ -1,0 +1,41 @@
+[
+  {
+    "pr": 7618,
+    "merge_sha": "d0392edf066fb0b308c8e1212edfb80539321973",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7618",
+    "diff_sha256": "0003e53bc8ff7619aa593e6afceebdba4021d75d541446c60c93bd0ea127f78f",
+    "files": [],
+    "status": "partially-implemented-local-owners",
+    "current_owners": "backend/internal/domain/platforms.go; backend/internal/application/service/model_routed_providers.go; backend/internal/application/service/opencode_go.go; backend/internal/application/service/account.go; backend/migrations/330_add_command_code_cline_platforms.sql; frontend/src/core/constants/account.ts; frontend/src/core/utils/platformColors.ts",
+    "decision": "新增 domain 平台清单只回答成员关系（CN/多协议/按模型路由/OpenAI 网关），配额平台改为派生；Command Code、Cline 作为按模型路由的多协议 API Key 平台接入现有 OpenCode owner：Command Code 默认 claude→Anthropic、gpt→Responses、其余 Chat，Cline 强制 Chat Completions。未复制上游全局 ProviderProfile 重写、ClinePass/免费钱包限流与前端内置大目录；调度、计费与既有平台行为不变。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要 ClinePass/免费模型钱包级限流、Command Code/Cline 余额查询或前端专用账号表单与内置模型目录时"
+  },
+  {
+    "pr": 8827,
+    "merge_sha": "f242a6ea2327e2c849b8765bcfd3bf9e2abc7160",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8827",
+    "diff_sha256": "c9694d350b03836258a2baeca6f105627ae3915c5694d95c11798c526751345c",
+    "files": [],
+    "status": "partially-implemented-host-only",
+    "current_owners": "backend/internal/application/service/vertex_locations.go; backend/internal/application/service/vertex_service_account.go; backend/internal/application/service/batch_image_provider_vertex.go",
+    "decision": "仅修正显式配置 us/eu 多区域时的主机为 aiplatform.{us,eu}.rep.googleapis.com（原拼接出不存在的 us-aiplatform 主机）。不采用按模型自动回落 global、模型区域表与默认价 1.1 倍计费，已保存账号的区域、售价、缓存归属与账单保持现状。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要多区域按模型自动选区或按实际请求区域调整默认售价，并设计可选开关（默认 1.0）与账单/统计迁移方案时"
+  },
+  {
+    "pr": 9084,
+    "merge_sha": "ab00fef989db057875d3eeef9e34de8eb9d5f44b",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/9084",
+    "diff_sha256": "d7d232a2e26d13cbf87bf765a4db03bcd04291a8eef13776f470f5dd61f3968f",
+    "files": [],
+    "status": "kept-closed-retain-local-contract",
+    "current_owners": "backend/internal/application/service/openai_codex_models_metadata.go; backend/internal/modules/modelcatalog",
+    "decision": "上游改动依赖分组级全账号扫描合成 Codex manifest 并按 PlatformCommandCode 硬编码 deepseek-v4.1-flash 图片模态。本站 Codex 目录不做分组级平台扫描，图片输入能力来自 modelcatalog 同步快照与账号 image_input_models 声明，Command Code 账号可直接声明，无需移植。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "本站改为分组级全账号扫描合成 Codex manifest，或 Command Code /models 不再返回模态且需内置推断时"
+  }
+]

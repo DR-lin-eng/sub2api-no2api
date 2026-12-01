@@ -58,7 +58,7 @@ func RegisterGatewayRoutes(
 		switch getGroupPlatform(c) {
 		case service.PlatformOpenAI, service.PlatformGrok,
 			service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-			service.PlatformOpenCodeGo:
+			service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline:
 			return true
 		default:
 			return false
@@ -95,7 +95,7 @@ func RegisterGatewayRoutes(
 	countTokensHandler := func(c *gin.Context) {
 		switch getGroupPlatform(c) {
 		case service.PlatformOpenAI, service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek,
-			service.PlatformMiniMax, service.PlatformOpenCodeGo:
+			service.PlatformMiniMax, service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline:
 			h.OpenAIGateway.CountTokens(c)
 		case service.PlatformGrok:
 			h.OpenAIGateway.GrokCountTokens(c)
@@ -430,6 +430,11 @@ func RegisterGatewayRoutes(
 		gemini.GET("/models/:model", h.Gateway.GeminiV1BetaGetModel)
 		// Gin treats ":" as a param marker, but Gemini uses "{model}:{action}" in the same segment.
 		gemini.POST("/models/*modelAction", h.Gateway.GeminiV1BetaModels)
+		gemini.POST("/cachedContents", h.Gateway.GeminiCachedContentsCreate)
+		gemini.GET("/cachedContents", h.Gateway.GeminiCachedContentsList)
+		gemini.GET("/cachedContents/:cacheID", h.Gateway.GeminiCachedContentsGet)
+		gemini.PATCH("/cachedContents/:cacheID", h.Gateway.GeminiCachedContentsPatch)
+		gemini.DELETE("/cachedContents/:cacheID", h.Gateway.GeminiCachedContentsDelete)
 	}
 
 	// OpenAI Responses API（不带v1前缀的别名）— auto-route based on group platform
@@ -521,6 +526,29 @@ func RegisterGatewayRoutes(
 	r.GET("/videos/:request_id", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, videoStatusHandler)
 	r.GET("/videos/:request_id/content", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, videoContentHandler)
 
+	// Native Ark (Seedance) video task protocol. It shares the multimodal video
+	// owner, hold and settlement path. There is no list or delete route: a
+	// deleted task can no longer be settled by an owner status read.
+	arkNativeOnly := func(next gin.HandlerFunc) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			if getGroupPlatform(c) != service.PlatformMultimodal {
+				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+				c.JSON(http.StatusNotFound, gin.H{"error": gin.H{
+					"type":    "not_found_error",
+					"message": "Ark video task API is only supported for multimodal groups",
+				}})
+				return
+			}
+			next(c)
+		}
+	}
+	arkTaskCreate := arkNativeOnly(h.OpenAIGateway.MultimodalArkVideoTaskCreate)
+	arkTaskStatus := arkNativeOnly(h.OpenAIGateway.MultimodalArkVideoTaskStatus)
+	for _, prefix := range []string{"/api/v3", "/v1"} {
+		r.POST(prefix+"/contents/generations/tasks", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, arkTaskCreate)
+		r.GET(prefix+"/contents/generations/tasks/:request_id", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, arkTaskStatus)
+	}
+
 	// Antigravity 模型列表
 	r.GET("/antigravity/models", gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, h.Gateway.AntigravityModels)
 
@@ -604,7 +632,9 @@ func compositeTargetPlatformMiddleware(resolver *service.CompositeRouteResolver)
 			if decision.Matched {
 				c.Request = c.Request.WithContext(service.WithCompositeRouteDecision(c.Request.Context(), decision))
 				if upstreamModel := strings.TrimSpace(decision.UpstreamModel); upstreamModel != "" && upstreamModel != model && gjson.ValidBytes(body) {
-					body = service.RewriteCompositeRequestModel(body, "model", upstreamModel)
+					if _, modelPath := compositeJSONRequestModel(body); modelPath != "" {
+						body = service.RewriteCompositeRequestModel(body, modelPath, upstreamModel)
+					}
 				}
 			}
 		}
@@ -614,10 +644,25 @@ func compositeTargetPlatformMiddleware(resolver *service.CompositeRouteResolver)
 }
 
 func compositeRequestModelFromBody(contentType string, body []byte) string {
-	if model := strings.TrimSpace(gjson.GetBytes(body, "model").String()); model != "" {
+	if model, _ := compositeJSONRequestModel(body); model != "" {
 		return model
 	}
 	return compositeMultipartModelFromBody(contentType, body)
+}
+
+// compositeJSONRequestModel also reads Live/Realtime session.model so Codex
+// voice calls resolve through the same route registry as Responses.
+func compositeJSONRequestModel(body []byte) (string, string) {
+	for _, path := range [...]string{"model", "session.model"} {
+		result := gjson.GetBytes(body, path)
+		if result.Type != gjson.String {
+			continue
+		}
+		if model := strings.TrimSpace(result.String()); model != "" {
+			return model, path
+		}
+	}
+	return "", ""
 }
 
 func compositeMultipartModelFromBody(contentType string, body []byte) string {
@@ -638,12 +683,19 @@ func compositeMultipartModelFromBody(contentType string, body []byte) string {
 		if err != nil {
 			return ""
 		}
-		if part.FormName() != "model" || part.FileName() != "" {
+		fieldName := part.FormName()
+		if part.FileName() != "" || (fieldName != "model" && fieldName != "session") {
 			continue
 		}
 		data, err := io.ReadAll(part)
 		if err != nil {
 			return ""
+		}
+		if fieldName == "session" {
+			if model, _ := compositeJSONRequestModel(data); model != "" {
+				return model
+			}
+			continue
 		}
 		return strings.TrimSpace(string(data))
 	}
@@ -706,7 +758,10 @@ func compositeRouteEndpointForPath(path string) string {
 		return service.CompositeRouteEndpointCountTokens
 	case strings.Contains(path, "/messages"):
 		return service.CompositeRouteEndpointMessages
-	case strings.Contains(path, "/responses"):
+	case strings.Contains(path, "/responses"),
+		strings.Contains(path, "/alpha/search"),
+		strings.Contains(path, "/realtime/calls"),
+		strings.HasSuffix(strings.TrimRight(path, "/"), "/live"):
 		return service.CompositeRouteEndpointResponses
 	case strings.Contains(path, "/chat/completions"):
 		return service.CompositeRouteEndpointChatCompletions

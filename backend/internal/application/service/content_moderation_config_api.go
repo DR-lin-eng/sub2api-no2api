@@ -30,6 +30,13 @@ func (s *ContentModerationService) UpdateConfig(ctx context.Context, input Updat
 	if input.Mode != nil {
 		cfg.Mode = strings.TrimSpace(*input.Mode)
 	}
+	if input.Engine != nil {
+		engine := strings.TrimSpace(*input.Engine)
+		if engine != ContentModerationEngineOpenAI && engine != ContentModerationEngineTypeSafe {
+			return nil, ErrContentModerationEngineInvalid
+		}
+		cfg.Engine = engine
+	}
 	if input.BaseURL != nil {
 		cfg.BaseURL = strings.TrimSpace(*input.BaseURL)
 	}

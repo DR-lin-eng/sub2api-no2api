@@ -974,6 +974,16 @@ func (s *GatewayService) checkChannelPricingRestriction(ctx context.Context, gro
 	return s.channelService.IsModelRestricted(ctx, *groupID, billingModel)
 }
 
+// IsAccountModelRestrictedByChannel 对已固定账号（如 Gemini 显式缓存持有账号）执行与
+// 调度阶段相同的渠道模型限制检查。
+func (s *GatewayService) IsAccountModelRestrictedByChannel(ctx context.Context, groupID *int64, account *Account, requestedModel string) bool {
+	if s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
+		return true
+	}
+	return account != nil && s.needsUpstreamChannelRestrictionCheck(ctx, groupID) &&
+		s.isUpstreamModelRestrictedByChannel(ctx, *groupID, account, requestedModel)
+}
+
 // billingModelForRestriction 根据计费基准确定限制检查使用的模型。
 // upstream 返回空（需逐账号检查）。
 func billingModelForRestriction(source, requestedModel, channelMappedModel string) string {

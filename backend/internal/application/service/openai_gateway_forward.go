@@ -177,9 +177,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if account.Platform == PlatformGrok {
 		return s.forwardGrokResponses(ctx, c, account, body, originalModel, reqStream, startTime)
 	}
-	if account.IsOpenCodeGo() {
+	if account.RoutesProtocolByModel() {
 		mapped := normalizeOpenAIModelForUpstream(account, resolveOpenAIForwardModel(account, originalModel, ""))
-		if IsOpenCodeUnsupportedModel(mapped) {
+		if account.IsOpenCodeGo() && IsOpenCodeUnsupportedModel(mapped) {
 			return nil, writeOpenCodeUnsupportedModelError(c, false, mapped)
 		}
 		switch openCodeGoNativeProtocol(account, mapped) {

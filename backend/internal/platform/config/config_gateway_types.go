@@ -34,6 +34,8 @@ type GatewayConfig struct {
 	ProxyProbeResponseReadMaxBytes int64 `mapstructure:"proxy_probe_response_read_max_bytes"`
 	// Gemini 上游响应头调试日志开关（默认关闭，避免高频日志开销）
 	GeminiDebugResponseHeaders bool `mapstructure:"gemini_debug_response_headers"`
+	// GeminiCachedContent: Gemini 显式上下文缓存（cachedContents）配置，默认关闭。
+	GeminiCachedContent GeminiCachedContentConfig `mapstructure:"gemini_cached_content"`
 	// ConnectionPoolIsolation: 上游连接池隔离策略（proxy/account/account_proxy）
 	ConnectionPoolIsolation string `mapstructure:"connection_pool_isolation"`
 	// ForceCodexCLI: 强制将 OpenAI `/v1/responses` 请求按 Codex CLI 处理。
@@ -78,6 +80,13 @@ type GatewayConfig struct {
 	OpenAIHTTP2 GatewayOpenAIHTTP2Config `mapstructure:"openai_http2"`
 	// OpenAIProxyStreamCircuit: Responses SSE 代理断流熔断策略（默认关闭，避免升级时改变调度）。
 	OpenAIProxyStreamCircuit GatewayOpenAIProxyStreamCircuitConfig `mapstructure:"openai_proxy_stream_circuit"`
+	// AnthropicFableWindowEarlyRecovery lifts an exhausted Anthropic 7d_oi
+	// (Fable) model limit before its stored reset when upstream explicitly
+	// reports utilization below 0.95. Default false keeps expiry-only recovery.
+	AnthropicFableWindowEarlyRecovery bool `mapstructure:"anthropic_fable_window_early_recovery"`
+	// UpstreamTCPDeadPeer configures opt-in TCP keep-alive probing and Linux
+	// TCP_USER_TIMEOUT on upstream dialers. Disabled keeps the Go defaults.
+	UpstreamTCPDeadPeer GatewayUpstreamTCPDeadPeerConfig `mapstructure:"upstream_tcp_dead_peer"`
 	// ImageConcurrency: 图片生成独立并发限制配置（默认关闭）
 	ImageConcurrency ImageConcurrencyConfig `mapstructure:"image_concurrency"`
 
@@ -106,6 +115,9 @@ type GatewayConfig struct {
 	// 用于 Anthropic OAuth/SetupToken 账号的会话数量限制功能
 	// 空闲超过此时间的会话将被自动释放
 	SessionIdleTimeoutMinutes int `mapstructure:"session_idle_timeout_minutes"`
+	// SessionLimitReleaseOnFailure: 请求最终失败（换号、转发失败）时按请求租约释放本请求
+	// 新建的会话注册；仅在期间没有其他请求注册/刷新同一会话时删除。默认 false（保持空闲超时语义）。
+	SessionLimitReleaseOnFailure bool `mapstructure:"session_limit_release_on_failure"`
 
 	// StreamDataIntervalTimeout: 流数据间隔超时（秒），0表示禁用
 	StreamDataIntervalTimeout int `mapstructure:"stream_data_interval_timeout"`
@@ -569,4 +581,26 @@ type GatewaySchedulingConfig struct {
 	// 全量重建周期配置
 	// 全量重建周期（秒），0 表示禁用
 	FullRebuildIntervalSeconds int `mapstructure:"full_rebuild_interval_seconds"`
+}
+
+// GatewayUpstreamTCPDeadPeerConfig bounds how long an upstream TCP connection
+// whose peer stopped answering stays open. When enabled the kernel aborts it
+// after idle + interval*count without a reply; on Linux TCP_USER_TIMEOUT is set
+// to the same total so unacknowledged request data is bounded too.
+type GatewayUpstreamTCPDeadPeerConfig struct {
+	Enabled         bool `mapstructure:"enabled"`
+	IdleSeconds     int  `mapstructure:"idle_seconds"`
+	IntervalSeconds int  `mapstructure:"interval_seconds"`
+	Count           int  `mapstructure:"count"`
+}
+
+// GeminiCachedContentConfig controls Gemini explicit context caching.
+type GeminiCachedContentConfig struct {
+	// Enabled exposes /v1beta/cachedContents and pins requests that reference
+	// a gateway cache to the account holding it. Default off keeps current routing.
+	Enabled bool `mapstructure:"enabled"`
+	// MaxTTLSeconds caps the requested cache TTL.
+	MaxTTLSeconds int `mapstructure:"max_ttl_seconds"`
+	// MaxActivePerAPIKey bounds the unexpired caches one API key can hold.
+	MaxActivePerAPIKey int `mapstructure:"max_active_per_api_key"`
 }

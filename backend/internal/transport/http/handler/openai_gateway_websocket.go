@@ -277,7 +277,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	// F5a: 握手层会话屏蔽检查。WS 握手无 body，显式标识仅来自握手 header
 	// （session_id / conversation_id）；无标识则放行，连接内仍有本地 flag 兜底。
 	cyberBlockKey := service.CyberSessionBlockKey(apiKey.ID, c, nil)
-	if cyberBlockKey != "" && h.gatewayService.IsCyberSessionBlocked(c.Request.Context(), cyberBlockKey) {
+	if cyberBlockKey != "" && !h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey) && h.gatewayService.IsCyberSessionBlocked(c.Request.Context(), cyberBlockKey) {
 		writeCyberSessionBlockedWSError(c.Request.Context(), wsConn)
 		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "session blocked by cyber-security policy")
 		h.enqueueCyberSessionBlockedOpsEntry(c, apiKey, reqModel, cyberBlockKey)
@@ -817,7 +817,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					turnUpstreamModel = account.GetMappedModel(mappedModel)
 				}
 				turnUsageFields := turnMapping.ToUsageFields(turnRequestedModel, turnUpstreamModel)
-				cyberMarked := service.GetOpsCyberPolicy(c) != nil
+				// 可信用户命中 cyber 仍记录审计，但不触发连接内后续 turn 屏蔽。
+				cyberMarked := service.GetOpsCyberPolicy(c) != nil && !h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey)
 				h.recordCyberPolicyIfMarkedWithUsageContext(usageCtx, c, apiKey, account, subscription, turnRequestedModel, turnErr != nil, cyberBlockKey, turnUsageFields, requestPayloadHash)
 				cyberBlockedThisConn, cyberBlockPendingAfterFailover = advanceOpenAIWSCyberBlockState(
 					cyberBlockedThisConn, cyberBlockPendingAfterFailover, cyberMarked, turnErr,

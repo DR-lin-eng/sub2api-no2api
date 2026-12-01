@@ -2224,9 +2224,11 @@ func (s *RateLimitService) samplePassiveUsageFromHeaders(ctx context.Context, ac
 		}
 	}
 	// 7d_oi (Fable 专属 7d 窗口) utilization（0-1 小数）
+	var fableUtil *float64
 	if utilStr := headers.Get("anthropic-ratelimit-unified-7d_oi-utilization"); utilStr != "" {
 		if util, err := strconv.ParseFloat(utilStr, 64); err == nil {
 			extraUpdates["passive_usage_7d_oi_utilization"] = util
+			fableUtil = &util
 		}
 	}
 	// 7d_oi reset timestamp
@@ -2244,6 +2246,16 @@ func (s *RateLimitService) samplePassiveUsageFromHeaders(ctx context.Context, ac
 			slog.Warn("passive_usage_update_failed", "account_id", account.ID, "error", err)
 		}
 	}
+	// Explicit 7d_oi utilization below the exhaustion line on a response whose
+	// window is neither rejected nor exceeded may lift an exhausted Fable limit.
+	if fableUtil != nil && s.anthropicFableWindowEarlyRecoveryEnabled() &&
+		!isAnthropicWindowRejected(headers, "7d_oi") && !isAnthropicWindowExceeded(headers, "7d_oi") {
+		recoverAnthropicFableWindowLimit(ctx, s.accountRepo, account, *fableUtil)
+	}
+}
+
+func (s *RateLimitService) anthropicFableWindowEarlyRecoveryEnabled() bool {
+	return s != nil && s.cfg != nil && s.cfg.Gateway.AnthropicFableWindowEarlyRecovery
 }
 
 // ClearRateLimit 清除账号的限流状态

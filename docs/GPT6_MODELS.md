@@ -82,7 +82,8 @@ Batch 价卡为模型元数据，不代表本次新增 Batch 提交、异步轮�
 - `backend/internal/application/service/openai_codex_transform.go`：Codex 模型映射
 - `backend/internal/application/service/openai_gpt62_request.go`：保留对话前缀的 GPT-6.2 参数补丁
 - `backend/internal/application/service/openai_compat_tool_model.go`：Responses 工具调用限制
-- `backend/internal/application/service/openai_codex_models_service.go`：图片输入/Fast 能力补全
+- `backend/internal/application/service/openai_codex_models_service.go`：图片输入/Fast 能力补全；有 Ultrafast 价卡的模型同时声明 `ultrafast` 档位
+- `backend/internal/application/service/openai_routing_hint.go`：Codex 路由提示保留 `priority`/`flex`/`ultrafast` 档位
 - `backend/internal/application/service/billing_service.go`：统一计费静态兜底
 - `backend/internal/application/service/billing_openai_ultrafast.go`：模型专属 Ultrafast 倍率
 - `backend/internal/application/service/pricing_service.go`：动态目录缺失时的静态兜底

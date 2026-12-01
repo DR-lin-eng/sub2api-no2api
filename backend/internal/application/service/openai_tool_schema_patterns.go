@@ -27,7 +27,7 @@ func sanitizeOpenAIResponsesToolSchemaPatterns(body []byte) ([]byte, bool, error
 		!bytes.Contains(body, []byte(`\u006`)) && !bytes.Contains(body, []byte(`\u007`)) {
 		return body, false, nil
 	}
-	if !gjson.ValidBytes(body) {
+	if !openAIToolSchemaBodyMayContainUnsupportedRegex(body) || !gjson.ValidBytes(body) {
 		return body, false, nil
 	}
 	// Borrow the immutable request only during this scan; edits retain offsets
@@ -73,6 +73,15 @@ func sanitizeOpenAIResponsesToolSchemaPatterns(body []byte) ([]byte, bool, error
 	}
 	result = append(result, body[cursor:]...)
 	return result, true, nil
+}
+
+// Every rejected pattern needs a decoded backslash (JSON spells it \\ or
+// \u005c) or a "(?" group, whose bytes may also be \u00XX escapes. Prose and
+// ordinary patterns contain neither, so most requests skip validation and the
+// schema walk entirely.
+func openAIToolSchemaBodyMayContainUnsupportedRegex(body []byte) bool {
+	return bytes.Contains(body, []byte(`\\`)) || bytes.Contains(body, []byte("(?")) ||
+		bytes.Contains(body, []byte(`\u00`))
 }
 
 func collectOpenAIRegexSchemaEdits(body []byte, schema gjson.Result, depth int, edits *[]openAIResponsesToolSchemaNullType) {

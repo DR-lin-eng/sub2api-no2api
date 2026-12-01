@@ -245,6 +245,8 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 		PaymentVisibleMethodWxpayEnabled:                   boolValueOrDefault(req.PaymentVisibleMethodWxpayEnabled, previousSettings.PaymentVisibleMethodWxpayEnabled),
 		OpenAILowUpstreamRatePriorityEnabled:               boolValueOrDefault(req.OpenAILowUpstreamRatePriorityEnabled, previousSettings.OpenAILowUpstreamRatePriorityEnabled),
 		OpenAIOAuthSchedulingRateMultiplier:                float64ValueOrDefault(req.OpenAIOAuthSchedulingRateMultiplier, previousSettings.OpenAIOAuthSchedulingRateMultiplier),
+		OpenAIOAuthSchedulingUseAccountRate:                boolValueOrDefault(req.OpenAIOAuthSchedulingUseAccountRate, previousSettings.OpenAIOAuthSchedulingUseAccountRate),
+		OpenAISchedulingAccountRateFallbackEnabled:         boolValueOrDefault(req.OpenAISchedulingAccountRateFallbackEnabled, previousSettings.OpenAISchedulingAccountRateFallbackEnabled),
 		OpenAIContentSessionBurstBalanceEnabled:            boolValueOrDefault(req.OpenAIContentSessionBurstBalanceEnabled, previousSettings.OpenAIContentSessionBurstBalanceEnabled),
 		OpenAISessionIDRateLimitEnabled:                    boolValueOrDefault(req.OpenAISessionIDRateLimitEnabled, previousSettings.OpenAISessionIDRateLimitEnabled),
 		OpenAISessionIDRateLimitPerMinute:                  intValueOrDefault(req.OpenAISessionIDRateLimitPerMinute, previousSettings.OpenAISessionIDRateLimitPerMinute),
@@ -278,6 +280,9 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 		ChannelMonitorLatencyUnit:                          stringSetting(req.ChannelMonitorLatencyUnit, previousSettings.ChannelMonitorLatencyUnit),
 		ChannelMonitorPublicShareEnabled:                   boolValueOrDefault(req.ChannelMonitorPublicShareEnabled, previousSettings.ChannelMonitorPublicShareEnabled),
 		ChannelMonitorPublicShareRequireAuth:               boolValueOrDefault(req.ChannelMonitorPublicShareRequireAuth, previousSettings.ChannelMonitorPublicShareRequireAuth),
+		ChannelMonitorUserGroupScope:                       boolValueOrDefault(req.ChannelMonitorUserGroupScope, previousSettings.ChannelMonitorUserGroupScope),
+		ChannelMonitorPassiveMinSamples:                    intValueOrDefault(req.ChannelMonitorPassiveMinSamples, previousSettings.ChannelMonitorPassiveMinSamples),
+		ChannelMonitorUserRankingEnabled:                   boolValueOrDefault(req.ChannelMonitorUserRankingEnabled, previousSettings.ChannelMonitorUserRankingEnabled),
 		AvailableChannelsEnabled:                           boolValueOrDefault(req.AvailableChannelsEnabled, previousSettings.AvailableChannelsEnabled),
 		SupportChatEnabled:                                 boolValueOrDefault(req.SupportChatEnabled, previousSettings.SupportChatEnabled),
 		SupportChatRetentionEnabled:                        boolValueOrDefault(req.SupportChatRetentionEnabled, previousSettings.SupportChatRetentionEnabled),
@@ -295,6 +300,7 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 		RiskControlEnabled:                                 boolValueOrDefault(req.RiskControlEnabled, previousSettings.RiskControlEnabled),
 		CyberSessionBlockEnabled:                           boolValueOrDefault(req.CyberSessionBlockEnabled, previousSettings.CyberSessionBlockEnabled),
 		CyberSessionBlockTTLSeconds:                        intValueOrDefault(req.CyberSessionBlockTTLSeconds, previousSettings.CyberSessionBlockTTLSeconds),
+		CyberPolicyUserAllowlist:                           stringValueOrDefault(req.CyberPolicyUserAllowlist, previousSettings.CyberPolicyUserAllowlist),
 	}
 }
 

@@ -275,6 +275,8 @@ type SystemSettings struct {
 	// OpenAI account scheduling
 	OpenAILowUpstreamRatePriorityEnabled                   bool    `json:"openai_low_upstream_rate_priority_enabled"`
 	OpenAIOAuthSchedulingRateMultiplier                    float64 `json:"openai_oauth_scheduling_rate_multiplier"`
+	OpenAIOAuthSchedulingUseAccountRate                    bool    `json:"openai_oauth_scheduling_use_account_rate"`
+	OpenAISchedulingAccountRateFallbackEnabled             bool    `json:"openai_scheduling_account_rate_fallback_enabled"`
 	OpenAIContentSessionBurstBalanceEnabled                bool    `json:"openai_content_session_burst_balance_enabled"`
 	OpenAISessionIDRateLimitEnabled                        bool    `json:"openai_session_id_rate_limit_enabled"`
 	OpenAISessionIDRateLimitPerMinute                      int     `json:"openai_session_id_rate_limit_per_minute"`
@@ -357,6 +359,9 @@ type SystemSettings struct {
 	ChannelMonitorLatencyUnit            string `json:"channel_monitor_latency_unit"`
 	ChannelMonitorPublicShareEnabled     bool   `json:"channel_monitor_public_share_enabled"`
 	ChannelMonitorPublicShareRequireAuth bool   `json:"channel_monitor_public_share_require_auth"`
+	ChannelMonitorUserGroupScope         bool   `json:"channel_monitor_user_group_scope"`
+	ChannelMonitorPassiveMinSamples      int    `json:"channel_monitor_passive_min_samples"`
+	ChannelMonitorUserRankingEnabled     bool   `json:"channel_monitor_user_ranking_enabled"`
 
 	// Available Channels feature switch (user-facing aggregate view)
 	AvailableChannelsEnabled bool `json:"available_channels_enabled"`
@@ -393,6 +398,8 @@ type SystemSettings struct {
 	// cyber 会话屏蔽开关 + TTL
 	CyberSessionBlockEnabled    bool `json:"cyber_session_block_enabled"`
 	CyberSessionBlockTTLSeconds int  `json:"cyber_session_block_ttl_seconds"`
+	// 可信用户 ID 列表：命中风控时只审计，不做本地自动阻断或处罚
+	CyberPolicyUserAllowlist string `json:"cyber_policy_user_allowlist"`
 
 	// Affiliate (邀请返利) feature switch
 	AffiliateEnabled bool `json:"affiliate_enabled"`

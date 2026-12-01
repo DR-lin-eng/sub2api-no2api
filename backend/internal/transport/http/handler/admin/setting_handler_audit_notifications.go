@@ -39,6 +39,15 @@ func appendNotificationAndRiskSettingChanges(changed []string, before, after *se
 	if before.ChannelMonitorPublicShareRequireAuth != after.ChannelMonitorPublicShareRequireAuth {
 		changed = append(changed, "channel_monitor_public_share_require_auth")
 	}
+	if before.ChannelMonitorUserGroupScope != after.ChannelMonitorUserGroupScope {
+		changed = append(changed, "channel_monitor_user_group_scope")
+	}
+	if before.ChannelMonitorPassiveMinSamples != after.ChannelMonitorPassiveMinSamples {
+		changed = append(changed, "channel_monitor_passive_min_samples")
+	}
+	if before.ChannelMonitorUserRankingEnabled != after.ChannelMonitorUserRankingEnabled {
+		changed = append(changed, "channel_monitor_user_ranking_enabled")
+	}
 	if before.AvailableChannelsEnabled != after.AvailableChannelsEnabled {
 		changed = append(changed, "available_channels_enabled")
 	}
@@ -89,6 +98,9 @@ func appendNotificationAndRiskSettingChanges(changed []string, before, after *se
 	}
 	if before.CyberSessionBlockTTLSeconds != after.CyberSessionBlockTTLSeconds {
 		changed = append(changed, "cyber_session_block_ttl_seconds")
+	}
+	if before.CyberPolicyUserAllowlist != after.CyberPolicyUserAllowlist {
+		changed = append(changed, "cyber_policy_user_allowlist")
 	}
 	return changed
 }

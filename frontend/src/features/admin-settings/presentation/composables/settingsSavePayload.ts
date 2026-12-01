@@ -1,4 +1,4 @@
-import { normalizeChannelMonitorTimelinePoints } from '@/core/constants/channelMonitor'
+import { normalizeChannelMonitorPassiveMinSamples, normalizeChannelMonitorTimelinePoints } from '@/core/constants/channelMonitor'
 import { sanitizeRechargeBonusTiersForSubmit } from '@/features/billing/rechargeBonus'
 import {
   appendAuthSourceDefaultsToUpdateRequest,
@@ -303,6 +303,7 @@ function buildPaymentSettingsPayload({
     cyber_session_block_enabled: form.cyber_session_block_enabled,
     cyber_session_block_ttl_seconds:
       Number(form.cyber_session_block_ttl_seconds) || 3600,
+    cyber_policy_user_allowlist: (form.cyber_policy_user_allowlist ?? "").trim(),
     payment_min_amount: Number(form.payment_min_amount) || 0,
     payment_max_amount: Number(form.payment_max_amount) || 0,
     payment_daily_limit: Number(form.payment_daily_limit) || 0,
@@ -348,6 +349,10 @@ function buildOpenAISchedulingSettingsPayload({
       form.openai_low_upstream_rate_priority_enabled,
     openai_oauth_scheduling_rate_multiplier:
       form.openai_oauth_scheduling_rate_multiplier,
+    openai_oauth_scheduling_use_account_rate:
+      form.openai_oauth_scheduling_use_account_rate,
+    openai_scheduling_account_rate_fallback_enabled:
+      form.openai_scheduling_account_rate_fallback_enabled,
     openai_content_session_burst_balance_enabled:
       form.openai_content_session_burst_balance_enabled,
     openai_session_id_rate_limit_enabled:
@@ -419,6 +424,9 @@ function buildNotificationAndFeatureSettingsPayload({
       form.channel_monitor_public_share_enabled,
     channel_monitor_public_share_require_auth:
       form.channel_monitor_public_share_require_auth,
+    channel_monitor_user_group_scope: form.channel_monitor_user_group_scope,
+    channel_monitor_passive_min_samples: normalizeChannelMonitorPassiveMinSamples(form.channel_monitor_passive_min_samples),
+    channel_monitor_user_ranking_enabled: form.channel_monitor_user_ranking_enabled,
     available_channels_enabled: form.available_channels_enabled,
     support_chat_enabled: form.support_chat_enabled,
     support_chat_retention_enabled: form.support_chat_retention_enabled,

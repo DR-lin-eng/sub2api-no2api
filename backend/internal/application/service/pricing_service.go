@@ -200,6 +200,10 @@ type LiteLLMModelPricing struct {
 	// 此类条目只可用于图片计费，token 计费必须回退到 fallback 或 fail-closed，
 	// 否则 token 流量会被按 $0 计费。零值（false）表示条目具备 token 价格。
 	TokenPricingAbsent bool `json:"-"`
+
+	// priceOverrides 记录 pricing.override_file 显式写入的 token 单价字段，
+	// DeepSeek 默认价卡与峰谷倍率不改写这些字段。
+	priceOverrides tokenPriceOverrides
 }
 
 // PricingRemoteClient 远程价格数据获取接口
@@ -241,6 +245,9 @@ type PricingService struct {
 	identifiedPricingIndex *identifiedModelPricingIndex
 	lastUpdated            time.Time
 	localHash              string
+	// customFilesHash 是最近一次成功重建时 fallback/override 文件的内容指纹，
+	// 定时器据此判断是否需要从本地目录缓存重建内存价格。
+	customFilesHash string
 
 	// 停止信号
 	stopCh chan struct{}
@@ -292,8 +299,15 @@ func (s *PricingService) Stop() {
 
 // startUpdateScheduler 启动定时更新调度器
 func (s *PricingService) startUpdateScheduler() {
-	if s == nil || s.cfg == nil || strings.TrimSpace(s.cfg.Pricing.RemoteURL) == "" {
+	if s == nil || s.cfg == nil {
+		return
+	}
+	remoteEnabled := strings.TrimSpace(s.cfg.Pricing.RemoteURL) != ""
+	watchCustom := s.hasCustomPricingFiles()
+	if !remoteEnabled {
 		logger.LegacyPrintf("service.pricing", "%s", "[Pricing] Remote sync disabled: pricing remote URL is empty")
+	}
+	if !remoteEnabled && !watchCustom {
 		return
 	}
 
@@ -311,7 +325,7 @@ func (s *PricingService) startUpdateScheduler() {
 			return
 		default:
 		}
-		if s.cfg.Pricing.HashURL != "" {
+		if remoteEnabled && s.cfg.Pricing.HashURL != "" {
 			if err := s.syncWithRemote(); err != nil {
 				logger.LegacyPrintf("service.pricing", "[Pricing] Startup sync failed: %v", err)
 			}
@@ -322,8 +336,13 @@ func (s *PricingService) startUpdateScheduler() {
 		for {
 			select {
 			case <-ticker.C:
-				if err := s.syncWithRemote(); err != nil {
-					logger.LegacyPrintf("service.pricing", "[Pricing] Sync failed: %v", err)
+				if remoteEnabled {
+					if err := s.syncWithRemote(); err != nil {
+						logger.LegacyPrintf("service.pricing", "[Pricing] Sync failed: %v", err)
+					}
+				}
+				if watchCustom {
+					s.reloadIfCustomFilesChanged()
 				}
 			case <-s.stopCh:
 				return
@@ -331,7 +350,7 @@ func (s *PricingService) startUpdateScheduler() {
 		}
 	}()
 
-	logger.LegacyPrintf("service.pricing", "[Pricing] Update scheduler started (check every %v)", hashInterval)
+	logger.LegacyPrintf("service.pricing", "[Pricing] Update scheduler started (check every %v, remote sync=%t, custom file watch=%t)", hashInterval, remoteEnabled, watchCustom)
 }
 
 // checkAndUpdatePricing 检查并更新价格数据
@@ -449,13 +468,10 @@ func (s *PricingService) downloadPricingData() error {
 			remoteHash[:min(8, len(remoteHash))], dataHashStr[:8])
 	}
 
-	// 解析JSON数据（使用灵活的解析方式）
-	data, err := s.parsePricingData(body)
+	data, customFilesHash, err := s.buildPricingData(body, true)
 	if err != nil {
 		return fmt.Errorf("parse pricing data: %w", err)
 	}
-	data = s.mergeFallbackPricingData(data)
-	s.correctDefaultCatalogPricing(data)
 
 	// 保存到本地文件
 	pricingFile := s.getPricingFilePath()
@@ -477,10 +493,12 @@ func (s *PricingService) downloadPricingData() error {
 	// 更新内存数据
 	identifiedIndex := buildIdentifiedModelPricingIndex(data)
 	s.mu.Lock()
+	warnDroppedLongContextLadders(s.pricingData, data)
 	s.pricingData = data
 	s.identifiedPricingIndex = identifiedIndex
 	s.lastUpdated = time.Now()
 	s.localHash = syncHash
+	s.customFilesHash = customFilesHash
 	s.mu.Unlock()
 
 	logger.LegacyPrintf("service.pricing", "[Pricing] Downloaded %d models successfully", len(data))
@@ -489,14 +507,27 @@ func (s *PricingService) downloadPricingData() error {
 
 // parsePricingData 解析价格数据（处理各种格式）
 func (s *PricingService) parsePricingData(body []byte) (map[string]*LiteLLMModelPricing, error) {
+	return s.parsePricingDataWithOverrides(body, nil, false)
+}
+
+// parsePricingDataWithOverrides 解析价格数据，并先把 override 补丁浅合并进目录中已存在的条目。
+// precorrect 为 true 时，被 override 触及的目录条目先做默认目录修正再叠加 override，
+// 让未写入的字段和长上下文推导都基于修正后的价格。
+func (s *PricingService) parsePricingDataWithOverrides(body []byte, overrides map[string]json.RawMessage, precorrect bool) (map[string]*LiteLLMModelPricing, error) {
 	// 首先解析为 map[string]json.RawMessage
 	var rawData map[string]json.RawMessage
 	if err := json.Unmarshal(body, &rawData); err != nil {
 		return nil, fmt.Errorf("parse raw JSON: %w", err)
 	}
+	if precorrect {
+		s.precorrectOverriddenCatalogEntries(rawData, overrides)
+	}
+	rawData, priceOverrides := applyPricingOverrides(rawData, overrides)
+	deriveLongContext := s != nil && s.cfg != nil && s.cfg.Pricing.DeriveLongContextFromCatalog
 
 	result := make(map[string]*LiteLLMModelPricing)
 	skipped := 0
+	var lopsidedLadders []string
 
 	for modelName, rawEntry := range rawData {
 		// 跳过 sample_spec 等文档条目
@@ -517,6 +548,7 @@ func (s *PricingService) parsePricingData(body []byte) (map[string]*LiteLLMModel
 		}
 
 		pricing := &LiteLLMModelPricing{
+			priceOverrides:        priceOverrides[modelName],
 			LiteLLMProvider:       entry.LiteLLMProvider,
 			Mode:                  entry.Mode,
 			SupportsPromptCaching: entry.SupportsPromptCaching,
@@ -573,12 +605,22 @@ func (s *PricingService) parsePricingData(body []byte) (map[string]*LiteLLMModel
 			pricing.InputCostPerImageToken = *entry.InputCostPerImageToken
 		}
 
+		hasExplicitLongContext := entry.LongContextInputTokenThreshold != nil ||
+			entry.LongContextInputCostMultiplier != nil ||
+			entry.LongContextOutputCostMultiplier != nil
+		if deriveLongContext && !hasExplicitLongContext && deriveLongContextFromAboveTierFields(rawEntry, pricing) &&
+			isLopsidedLongContextLadder(pricing) {
+			lopsidedLadders = append(lopsidedLadders, fmt.Sprintf("%s(input x%.2f, output x%.2f)", modelName,
+				pricing.LongContextInputCostMultiplier, pricing.LongContextOutputCostMultiplier))
+		}
+
 		result[modelName] = pricing
 	}
 
 	if skipped > 0 {
 		logger.LegacyPrintf("service.pricing", "[Pricing] Skipped %d invalid entries", skipped)
 	}
+	warnLopsidedLongContextLadders(lopsidedLadders)
 
 	if len(result) == 0 {
 		return nil, fmt.Errorf("no valid pricing entries found")
@@ -594,14 +636,10 @@ func (s *PricingService) loadPricingData(filePath string) error {
 		return fmt.Errorf("read file failed: %w", err)
 	}
 
-	// 使用灵活的解析方式
-	pricingData, err := s.parsePricingData(data)
+	isCatalogCache := filepath.Clean(filePath) == filepath.Clean(s.getPricingFilePath())
+	pricingData, customFilesHash, err := s.buildPricingData(data, isCatalogCache)
 	if err != nil {
 		return fmt.Errorf("parse pricing data: %w", err)
-	}
-	pricingData = s.mergeFallbackPricingData(pricingData)
-	if filepath.Clean(filePath) == filepath.Clean(s.getPricingFilePath()) {
-		s.correctDefaultCatalogPricing(pricingData)
 	}
 
 	// 计算哈希
@@ -610,9 +648,11 @@ func (s *PricingService) loadPricingData(filePath string) error {
 
 	identifiedIndex := buildIdentifiedModelPricingIndex(pricingData)
 	s.mu.Lock()
+	warnDroppedLongContextLadders(s.pricingData, pricingData)
 	s.pricingData = pricingData
 	s.identifiedPricingIndex = identifiedIndex
 	s.localHash = hashStr
+	s.customFilesHash = customFilesHash
 
 	info, _ := os.Stat(filePath)
 	if info != nil {
@@ -627,6 +667,10 @@ func (s *PricingService) loadPricingData(filePath string) error {
 }
 
 func (s *PricingService) mergeFallbackPricingData(data map[string]*LiteLLMModelPricing) map[string]*LiteLLMModelPricing {
+	return s.mergeFallbackPricingDataWithOverrides(data, nil)
+}
+
+func (s *PricingService) mergeFallbackPricingDataWithOverrides(data map[string]*LiteLLMModelPricing, overrides map[string]json.RawMessage) map[string]*LiteLLMModelPricing {
 	if data == nil {
 		data = make(map[string]*LiteLLMModelPricing)
 	}
@@ -638,7 +682,7 @@ func (s *PricingService) mergeFallbackPricingData(data map[string]*LiteLLMModelP
 		logger.LegacyPrintf("service.pricing", "[Pricing] Fallback merge skipped: %v", err)
 		return data
 	}
-	fallbackData, err := s.parsePricingData(fallbackBody)
+	fallbackData, err := s.parsePricingDataWithOverrides(fallbackBody, overrides, false)
 	if err != nil {
 		logger.LegacyPrintf("service.pricing", "[Pricing] Fallback merge parse skipped: %v", err)
 		return data

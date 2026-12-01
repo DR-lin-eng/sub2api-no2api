@@ -1,0 +1,57 @@
+[
+  {
+    "pr": 7282,
+    "merge_sha": "d8d5e1dd35fbecbc30fa9f037ae6d8d70e4cbffd",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7282",
+    "diff_sha256": "0cb1c2c0360ef6281de06acc705c548894cbc1507678de380489eb3a975a2826",
+    "files": [],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/application/service/affiliate_service.go",
+      "backend/internal/infrastructure/repository/affiliate_withdraw.go",
+      "backend/internal/transport/http/handler/admin/affiliate_handler.go",
+      "backend/migrations/320_affiliate_ledger_withdraw_operation.sql",
+      "frontend/src/features/affiliate/presentation/widgets/AdminAffiliateWithdrawForm.vue"
+    ],
+    "decision": "已实现管理员登记线下提现：POST /admin/affiliates/users/:user_id/withdraw 必须带 Idempotency-Key，键哈希写入 user_affiliate_ledger.operation_id（迁移 320 部分唯一索引，无表重写）；同一事务锁行、解冻到期额度、条件扣减可用额度并写 withdraw 流水，不增加余额；重放返回原结果，不同用户/金额冲突。提取记录列表同时展示转入与线下提现。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "需要提现审批流、提现凭证附件或用户自助申请提现时"
+  },
+  {
+    "pr": 7288,
+    "merge_sha": "1947add842d77f2c6ba4a93ec3a75e06d179bfc8",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7288",
+    "diff_sha256": "d241fa178dd6c1b91aac33fe6929bf0f8b903d69212c698cf28b8b8e82dff60b",
+    "files": [],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/application/service/backup_monthly_archive.go",
+      "backend/internal/application/service/backup_service.go",
+      "backend/internal/transport/http/handler/admin/backup_handler.go",
+      "frontend/src/features/admin-backup/presentation/widgets/BackupMonthlyArchiveSettings.vue"
+    ],
+    "decision": "已实现月度归档（默认关闭）：定时计划新增 monthly_archive（日期、月末、归档保留份数），所选日期当天或之后首个成功定时备份标记为归档，持久检查点 backup_monthly_archive_checkpoint 保证每个日期只标记一次；普通与归档两套保留池独立清理，记录上限裁剪不删除归档，删除归档需 delete_archived=true 显式确认。未照搬上游恢复状态重构与跨实例写锁改造，沿用现有设置存储与运行锁。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "备份记录迁出 settings JSON 或需要多实例并发写记录的强一致协调时"
+  },
+  {
+    "pr": 7387,
+    "merge_sha": "f28adb6ddbfcf6a1b6bc65663d31e983b3eff5a1",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7387",
+    "diff_sha256": "283f86153e729fcb6feede9cdaa217dab9d5dbd2ac141156fe7ed3d02413b9f0",
+    "files": [],
+    "status": "partially_implemented",
+    "current_owners": [
+      "backend/internal/application/service/content_moderation_typesafe.go",
+      "backend/internal/application/service/content_moderation_client.go",
+      "backend/internal/modules/typesafe/client.go",
+      "frontend/src/features/admin-risk-control/presentation/widgets/ModerationEngineSelect.vue"
+    ],
+    "decision": "已在现有内容审核协调器内加入引擎开关 engine=openai|typesafe（默认 openai，旧配置不变）：typesafe 复用同一 Base URL、密钥池、模型、超时、重试、阈值与 worker/队列，经原生 typesafe 模块调用 /v1/systemone 按 13 类 noul 分值判定，仅审核文本，响应有界解析。未引入上游独立的第二套 TypeSafe 配置/密钥池与引擎元数据列（engine_meta 迁移），审核日志不记录引擎与跳过图片数。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要两套引擎配置同时保存并按请求切换、或在审核日志中持久化引擎/规则版本元数据时"
+  }
+]

@@ -103,7 +103,7 @@ GIF 请求与 OAuth 账号测试共用 App 动画指令和实际文件校验，�
 GIF 编辑显式填写默认复杂度/审核级别与省略保持同一选路；参考 PNG 在生成前经过有界、无账号凭据的 HTTPS PUT 上传，保留独立的公共目的地校验和 DNS 固定。
 协议能力、原生参数和显式 token 定价的限制见 [App 生图与旧版回退](CHATGPT_APP_IMAGES.md)。
 
-多模态账号选择原生媒体协议后，网关先按公开模型准入和计价，再由该账号的驱动转换上游请求。视频查询与取片先核对原任务归属，再从任务号恢复提交协议，完成结算后交付成片。配置与可用操作见[多模态账号与火山方舟](CUSTOM_MODELS_AND_MEDIA.md#多模态账号与火山方舟)。
+多模态账号选择原生媒体协议后，网关先按公开模型准入和计价，再由该账号的驱动转换上游请求。视频查询与取片先核对原任务归属，再从任务号恢复提交协议，完成结算后交付成片。方舟原生任务入口 `/api/v3/contents/generations/tasks` 只替换请求和响应的外层格式，同样走这条调度、冻结与结算链路。配置与可用操作见[多模态账号与火山方舟](CUSTOM_MODELS_AND_MEDIA.md#多模态账号与火山方舟)。
 
 ## 站内会话刷新
 
@@ -157,6 +157,22 @@ OpenAI OAuth 质量探测会读取上游响应头 `X-Codex-Turn-State`。只有�
 4. `application/service/gateway_scheduling.go` 或 `openai_account_scheduler.go`：确认候选账号和会话粘性。
 5. 对应 `gateway*_forward*` / `openai*_forward*`：确认上游请求与响应转换。
 6. `gateway_usage_billing.go` 或 `openai_gateway_usage.go`：确认用量解析和计费提交。
+
+### Anthropic 会话数量槽失败释放
+
+`gateway.session_limit_release_on_failure` 默认 `false`，会话注册保持空闲超时窗口。开启后
+`gateway_handler_messages.go` 为每个请求创建 `SessionSlotLeases`，`checkAndRegisterSession`
+只在本请求新建会话时于 `session_limit_lease:account:{id}` 记录请求 token。换号、调度后复查失败、
+利润否决或最终失败时按 token compare-and-delete；任何其他请求注册或刷新同一会话都会撤销该
+token，因此不会按 session hash 清除并行成功请求的槽位。上游已返回用量或请求成功时放弃释放权。
+
+### OpenAI 调度倍率来源
+
+`openAISchedulingRate` 按 `openAISchedulingRatePolicy` 取成本排序倍率。默认 OAuth 使用
+`openai_oauth_scheduling_rate_multiplier`，API Key 只使用新鲜有效的上游计费探测。
+`openai_scheduling_account_rate_fallback_enabled` 开启后，无有效探测的 API Key 回退账号
+`rate_multiplier`；`openai_oauth_scheduling_use_account_rate` 开启后 OAuth 视为参考倍率留空并使用账号倍率。
+两个设置默认 `false`，仅影响调度排序，不改变计费。
 
 ### 蒸馏分组轻量链路
 
@@ -288,6 +304,10 @@ HTTP Responses 流中的显式 `server_error` 在首语义输出前进入既有�
 不触发账号冷却、号池重试或通用错误改写。
 API Key 账号对接其他 Sub2API 时遵循相同规则，包括
 `session_blocked_by_cyber_policy` 会话屏蔽；无需启用 OAuth 或自动透传。
+系统设置中的可信用户 ID（`cyber_policy_user_allowlist`，默认空）只改变本地处置：
+这些用户命中内容审核、关键词、hash 或 cyber_policy 时仍写风控日志（mode 为
+`risk_control_log_only` / `cyber_log_only`），但不本地拦截、不写入或检查会话屏蔽、
+不记录 hash、不计入自动封禁、不发送通知邮件；上游拒绝与计费照常。
 Responses、Chat Completions 直转及其协议转换路径都识别没有顶层 `type` 的
 流内策略错误，终止当前请求并保留可用的错误码和消息；不合成成功终态、追加通用断流错误
 或向其他账号重放。错误体重建后不沿用上游的压缩和长度头，避免多层转发导致解码失败。
@@ -674,6 +694,14 @@ Anthropic/兼容上游的 5m/1h 累计快照由 `gateway_anthropic_usage.go` 合
 缓存别名和 `prompt_tokens` 总量不会再次算入普通输入。delta 零占位、原渠道单价及升级期间的
 流量/worker 隔离限制见 [2026-11-18 同步](UPSTREAM_SYNC_20261118.md)。
 
+### 余额在途预留
+
+`billing.inflight_reservation.enabled` 默认 `false`，`amount_usd<=0` 也视为关闭。开启后主要网关入口在资格复查后调用
+`BillingCacheService.ReserveInflightBalance`：Redis `billing:inflight:{uid}` ZSET 与 `billing:inflight_amt:{uid}`
+HASH 记录每请求固定金额和运行合计，用户已有在途请求且 `余额 - 合计 < amount_usd` 时返回 402，条目达到
+`max_per_user` 时返回 429。预留不扣费、不续期，按 `ttl_seconds` 过期；请求结束后保留 `release_grace_seconds`
+等待用量进入待结算视图。Redis 或余额读取失败时保持现有准入，真实扣费仍走持久结算。
+
 ### 价格目录与官方费率
 
 `PricingService` 在启动时加载缓存，并按配置检查远端目录；渠道和分组自定义定价仍优先于模型目录。默认远端跟踪独立的 `model-price-repo/main` 数据源，内置文件补充缺失模型，两个 service 的静态价格承担最后兜底。
@@ -801,6 +829,8 @@ Grok 目录复用现有 modelcatalog 的有界读取、原子快照和旧节点�
 
 Gemini 原生模型元数据在全部可调度 Gemini 账号都声明映射时返回声明并集；没有映射时沿用原选号透传，同一请求复用账号读取。OAuth Responses 的非流式输出保持客户端 stream 标志，出站仍使用 SSE；incomplete/cancelled 与 completed 一起聚合 JSON 并保留用量。配置、混合版本边界和验证见 [同步记录](UPSTREAM_SYNC_20261029.md)。
 
+Gemini 显式上下文缓存（`gateway.gemini_cached_content.enabled`，默认关闭）开启后提供 `/v1beta/cachedContents` 创建、列表、读取、更新 TTL 和删除。创建经过安全审计、渠道映射、用户槽位与计费资格复查后选择支持显式缓存的账号，上游成功且绑定持久化后才返回，并按缓存写入 token 一次性结算；持久化失败会删除上游缓存。引用网关缓存的原生请求在调度前解析绑定、改写为上游资源名并固定到持有账号，禁用粘性会话与跨账号 failover；第三方网关账号的 429/5xx 按池模式配置同账号重试且不改变本地账号状态。规则见 [geminicache](../backend/internal/modules/geminicache/README.md)。
+
 ## Management MCP
 
 Explicit `mcp.public_url` enables the management resource. Protocol discovery uses the MCP path issuer and does not replace the existing root OAuth2 discovery endpoint. The browser restores its ordinary session, previews the registered application and callback, explicitly chooses personal/admin and read-only/write authority, and completes any required TOTP step-up. Only the approved client exchanges a resource- and S256-PKCE-bound authorization code.
@@ -808,3 +838,11 @@ Explicit `mcp.public_url` enables the management resource. Protocol discovery us
 MCP requests pass fail-closed network rate limits, a fresh joined credential/grant/user check and a separate user transport bucket. A fixed tool/schema then dispatches in process to the existing management route with a private context. That route retains resource ownership, panel global/heavy limits, permissions, compliance, audit and step-up. The result is bounded and redacted before returning as one MCP text block. No request chooses an arbitrary URL or forwards browser cookies/credentials.
 
 后台迁移从管理员页面或本机 CLI 建立会话。页面校验完整管理员 JWT、HTTPS 和敏感操作的二次验证；后台按任务租约更新进度和报告，对端 Admin API 按请求校验迁移专属权限及 HTTPS 或显式启用的 HPKE 加密通道，收到完整快照后再导入。范围及冲突行为见[双站迁移](SITE_MIGRATION.md)。
+
+## 2026-12-01 网关协议安全增量
+
+- OpenAI Responses 流在首个语义输出前收到上游 `event: keepalive` 时，不转发原始 frame，而是由网关写本地 keepalive 并计入 keepalive 字节；attempt 仍保持可失败隔离，首输出后的上游事件照常透传。
+- Messages 桥接的首内容前 prelude 继续暂存以便失败换号，但暂存上限为 256 KiB；超过上限即提交给客户端并放弃该次首内容前 failover，不无限增长。
+- Antigravity 兼容流在已发送 keepalive 后空流/首内容前超时，返回已提交无内容错误；handler 只用 Redis compare-and-delete 释放仍绑定到该账号的粘性会话，不清除已改绑的会话。
+- `gateway.anthropic_fable_window_early_recovery`（默认关闭）开启后，7d_oi 利用率回落时按 reason、`rate_limited_at`、`rate_limit_reset_at` 条件删除该 scope 限流；不匹配则保持原限流到期恢复。
+- `gateway.upstream_tcp_dead_peer`（默认关闭）开启后，网关上游 HTTP 与账号 IPv6 出口 dialer 使用 TCP keepalive 探针和 Linux `TCP_USER_TIMEOUT`；默认连接参数不变。

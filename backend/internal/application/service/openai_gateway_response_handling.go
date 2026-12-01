@@ -508,8 +508,50 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		writeOpenAIResponsesStreamReadFailure(c, scanErr)
 		return resultWithUsage(), fmt.Errorf("stream read error: %w", scanErr), true
 	}
+	// Upstream keepalive events received while the first-output stage is open
+	// are not staged (they would only grow the attempt buffer) and their raw
+	// frame is never forwarded. The local heartbeat owner writes one fixed,
+	// gateway-generated keepalive event per upstream keepalive instead, so Codex
+	// idle timers that reset only on parsed SSE events see liveness while the
+	// attempt's lifecycle events and headers stay private. The bytes are
+	// recorded as keepalive bytes and stay replay-safe for failover.
+	upstreamKeepaliveEventLine := false
+	upstreamKeepaliveData := false
+	upstreamKeepaliveStageOpen := func() bool {
+		return stageFirstOutput && firstOutputStage != nil && !firstOutputStage.closed && !eventInProgress
+	}
+	finishUpstreamKeepaliveEvent := func() {
+		forward := upstreamKeepaliveData
+		upstreamKeepaliveEventLine = false
+		upstreamKeepaliveData = false
+		if !forward || clientDisconnected || firstOutputStage == nil || firstOutputStage.closed {
+			return
+		}
+		n, err := w.Write(openAIStreamLocalKeepaliveEvent)
+		recordOpenAIStreamKeepaliveBytes(c, n)
+		if err != nil {
+			clientDisconnected = true
+			logger.LegacyPrintf("service.openai_gateway", "Client disconnected during streaming, continuing to drain upstream for billing")
+			return
+		}
+		flusher.Flush()
+		lastDownstreamWriteAt = time.Now()
+	}
 	processSSELine := func(line string, queueDrained, dataValid bool) {
 		if streamEarlyErr != nil {
+			return
+		}
+		if upstreamKeepaliveEventLine || upstreamKeepaliveData {
+			if line == "" {
+				finishUpstreamKeepaliveEvent()
+				return
+			}
+			if upstreamKeepaliveData {
+				// Extra lines of a swallowed keepalive event carry no output.
+				return
+			}
+		} else if line != "" && isOpenAISSEKeepaliveEventLine(line) && upstreamKeepaliveStageOpen() {
+			upstreamKeepaliveEventLine = true
 			return
 		}
 		if isOpenAISSEErrorEventLine(line) {
@@ -545,6 +587,21 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 				captureOpenAICodexTurnStateMetadata(resp.Header, dataBytes)
 			}
 			eventType := strings.TrimSpace(eventTypeRaw)
+			if eventType == openAIStreamKeepaliveEventType && (upstreamKeepaliveEventLine || upstreamKeepaliveStageOpen()) {
+				upstreamKeepaliveData = true
+				return
+			}
+			if upstreamKeepaliveEventLine {
+				// The event name said keepalive but the payload did not; restore
+				// the withheld header and process the frame normally.
+				upstreamKeepaliveEventLine = false
+				if !clientDisconnected {
+					if _, err := writePendingString("event: " + openAIStreamKeepaliveEventType + "\n"); err != nil {
+						handlePendingWriteError(err)
+						return
+					}
+				}
+			}
 			s.observeCodexEncryptedContentPayload(ctx, c, account, openAICodexTurnStateModel(c), dataBytes, "http_sse")
 			if !plainTextDelta {
 				observer.ObserveOpenAI(dataBytes, eventTypeRaw)

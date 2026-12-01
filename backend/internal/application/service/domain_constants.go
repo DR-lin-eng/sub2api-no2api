@@ -50,6 +50,8 @@ const (
 	PlatformOpenCodeGo  = domain.PlatformOpenCodeGo
 	PlatformTypeSafe    = domain.PlatformTypeSafe
 	PlatformMultimodal  = domain.PlatformMultimodal
+	PlatformCommandCode = domain.PlatformCommandCode
+	PlatformCline       = domain.PlatformCline
 	PlatformComposite   = domain.PlatformComposite
 )
 
@@ -87,12 +89,7 @@ const (
 )
 
 func IsCNProvider(platform string) bool {
-	switch platform {
-	case PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax:
-		return true
-	default:
-		return false
-	}
+	return domain.IsCNProviderPlatform(platform)
 }
 
 func IsOpenCodeGo(platform string) bool {
@@ -104,26 +101,18 @@ func IsMultimodal(platform string) bool {
 }
 
 func IsMultiProtocolAPIKeyProvider(platform string) bool {
-	return IsCNProvider(platform) || IsOpenCodeGo(platform)
+	return domain.IsMultiProtocolPlatform(platform)
 }
 
-// AllowedQuotaPlatforms 是允许设置 user × platform quota 的平台列表（单一权威来源）。
-// ent/schema/user_platform_quota.go 的 Validate 函数独立维护（构建期约束），
-// 若新增平台需同步修改该 schema。
-var AllowedQuotaPlatforms = []string{
-	PlatformAnthropic,
-	PlatformOpenAI,
-	PlatformGemini,
-	PlatformAntigravity,
-	PlatformGrok,
-	PlatformKimi,
-	PlatformZhipu,
-	PlatformDeepseek,
-	PlatformMiniMax,
-	PlatformOpenCodeGo,
-	PlatformTypeSafe,
-	PlatformMultimodal,
+// IsModelRoutedProvider reports whether platform is a multi-model aggregator
+// (OpenCode, Command Code, Cline) whose upstream protocol is chosen per model.
+func IsModelRoutedProvider(platform string) bool {
+	return domain.IsModelRoutedPlatform(platform)
 }
+
+// AllowedQuotaPlatforms 是允许设置 user × platform quota 的平台列表，派生自
+// domain 平台清单；ent/schema/user_platform_quota.go 校验与迁移 CHECK 同步维护。
+var AllowedQuotaPlatforms = domain.ConcretePlatformIDs()
 
 // IsAllowedQuotaPlatform 报告 s 是否为合法的 quota platform 标识。
 func IsAllowedQuotaPlatform(s string) bool {
@@ -214,6 +203,7 @@ const (
 	SettingKeyCloudflareIngressSettings        = "cloudflare_ingress_settings"         // 无效鉴权的 Cloudflare 边缘封禁设置（JSON）
 	SettingKeyContentModerationConfig          = "content_moderation_config"           // 内容审计配置（JSON）
 	SettingKeyCyberSessionBlockEnabled         = "cyber_session_block_enabled"         // cyber 命中后会话级自动屏蔽总开关(默认关)
+	SettingKeyCyberPolicyUserAllowlist         = "cyber_policy_user_allowlist"         // 可信用户 ID：风控只审计，不做本地自动处罚
 	SettingKeyCyberSessionBlockTTLSeconds      = "cyber_session_block_ttl_seconds"     // 会话屏蔽 TTL 秒数(默认 3600)
 	SettingKeyLoginAgreementEnabled            = "login_agreement_enabled"             // 登录前是否要求同意条款
 	SettingKeyLoginAgreementMode               = "login_agreement_mode"                // 条款确认展示模式：modal / checkbox
@@ -487,6 +477,16 @@ const (
 	// access the read-only status data through the share endpoints.
 	SettingKeyChannelMonitorPublicShareRequireAuth = "channel_monitor_public_share_require_auth"
 
+	// SettingKeyChannelMonitorUserGroupScope limits authenticated monitor views to
+	// passive monitors whose group or channel groups the viewer may use. Default false.
+	SettingKeyChannelMonitorUserGroupScope = "channel_monitor_user_group_scope"
+	// SettingKeyChannelMonitorPassiveMinSamples is the minimum passive request
+	// count before a window is scored; smaller windows stay unknown. Default 1.
+	SettingKeyChannelMonitorPassiveMinSamples = "channel_monitor_passive_min_samples"
+	// SettingKeyChannelMonitorUserRankingEnabled exposes the masked passive
+	// monitor user ranking to non-admin viewers. Default false; admins always see it.
+	SettingKeyChannelMonitorUserRankingEnabled = "channel_monitor_user_ranking_enabled"
+
 	// SettingKeyAvailableChannelsEnabled is a DB-backed soft switch for the "Available Channels"
 	// user-facing aggregate view. When false: user endpoint returns an empty list and the
 	// sidebar entry is hidden. Defaults to false (opt-in feature).
@@ -641,6 +641,10 @@ const (
 	SettingKeyOpenAILowUpstreamRatePriorityEnabled = "openai_low_upstream_rate_priority_enabled"
 	// SettingKeyOpenAIOAuthSchedulingRateMultiplier OAuth 账号参与成本调度时使用的参考倍率。
 	SettingKeyOpenAIOAuthSchedulingRateMultiplier = "openai_oauth_scheduling_rate_multiplier"
+	// SettingKeyOpenAIOAuthSchedulingUseAccountRate 为 true 时 OAuth 账号不用参考倍率（视为留空），改用账号自身倍率。默认 false。
+	SettingKeyOpenAIOAuthSchedulingUseAccountRate = "openai_oauth_scheduling_use_account_rate"
+	// SettingKeyOpenAISchedulingAccountRateFallbackEnabled 为 true 时 API Key 账号无有效探测倍率时回退账号倍率。默认 false。
+	SettingKeyOpenAISchedulingAccountRateFallbackEnabled = "openai_scheduling_account_rate_fallback_enabled"
 	// SettingKeyOpenAIContentSessionBurstBalanceEnabled 是否分散内容派生会话的重叠请求。
 	SettingKeyOpenAIContentSessionBurstBalanceEnabled = "openai_content_session_burst_balance_enabled"
 	SettingKeyOpenAISessionIDRateLimitEnabled         = "openai_session_id_rate_limit_enabled"

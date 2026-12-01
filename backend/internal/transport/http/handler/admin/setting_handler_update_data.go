@@ -285,6 +285,8 @@ type UpdateSettingsRequest struct {
 	// OpenAI account scheduling
 	OpenAILowUpstreamRatePriorityEnabled               *bool    `json:"openai_low_upstream_rate_priority_enabled"`
 	OpenAIOAuthSchedulingRateMultiplier                *float64 `json:"openai_oauth_scheduling_rate_multiplier"`
+	OpenAIOAuthSchedulingUseAccountRate                *bool    `json:"openai_oauth_scheduling_use_account_rate"`
+	OpenAISchedulingAccountRateFallbackEnabled         *bool    `json:"openai_scheduling_account_rate_fallback_enabled"`
 	OpenAIContentSessionBurstBalanceEnabled            *bool    `json:"openai_content_session_burst_balance_enabled"`
 	OpenAISessionIDRateLimitEnabled                    *bool    `json:"openai_session_id_rate_limit_enabled"`
 	OpenAISessionIDRateLimitPerMinute                  *int     `json:"openai_session_id_rate_limit_per_minute"`
@@ -356,6 +358,9 @@ type UpdateSettingsRequest struct {
 	ChannelMonitorLatencyUnit            *string `json:"channel_monitor_latency_unit"`
 	ChannelMonitorPublicShareEnabled     *bool   `json:"channel_monitor_public_share_enabled"`
 	ChannelMonitorPublicShareRequireAuth *bool   `json:"channel_monitor_public_share_require_auth"`
+	ChannelMonitorUserGroupScope         *bool   `json:"channel_monitor_user_group_scope"`
+	ChannelMonitorPassiveMinSamples      *int    `json:"channel_monitor_passive_min_samples"`
+	ChannelMonitorUserRankingEnabled     *bool   `json:"channel_monitor_user_ranking_enabled"`
 
 	// Available Channels feature switch (user-facing)
 	AvailableChannelsEnabled *bool `json:"available_channels_enabled"`
@@ -393,8 +398,9 @@ type UpdateSettingsRequest struct {
 	RiskControlEnabled *bool `json:"risk_control_enabled"`
 
 	// cyber 会话屏蔽开关 + TTL
-	CyberSessionBlockEnabled    *bool `json:"cyber_session_block_enabled"`
-	CyberSessionBlockTTLSeconds *int  `json:"cyber_session_block_ttl_seconds"`
+	CyberSessionBlockEnabled    *bool   `json:"cyber_session_block_enabled"`
+	CyberSessionBlockTTLSeconds *int    `json:"cyber_session_block_ttl_seconds"`
+	CyberPolicyUserAllowlist    *string `json:"cyber_policy_user_allowlist"`
 
 	// OpenAI fast/flex policy (optional, only updated when provided)
 	OpenAIFastPolicySettings *dto.OpenAIFastPolicySettings `json:"openai_fast_policy_settings,omitempty"`
