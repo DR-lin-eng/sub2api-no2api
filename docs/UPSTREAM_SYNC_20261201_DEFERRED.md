@@ -131,3 +131,7 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 ## B13 追加（1 项）
 
 - #6283：原生远程压缩 v2 请求（`stream=true` 且带 `compaction_trigger`）在用量记录中标记为 `native_compaction_v2`（本地迁移 269，`BOOLEAN NOT NULL DEFAULT FALSE`，加列不重写表、不加索引）。`request_type` 和计费不变。用户与管理端用量列表、统计和趋势接口支持 `native_compaction_v2=true|false` 过滤；管理端用量表显示“压缩”徽标并可筛选。管理端用量页的图表来自 dashboard snapshot v2，暂不按该维度过滤。
+
+## B14 追加（1 项）
+
+- #6555：账号 `extra.upstream_request_id_header` 指定直接上游返回请求 ID 的响应头名后，用量记录保存该值（新列 `usage_logs.upstream_request_id`，本地迁移 270，可空、无索引）。只作诊断，不替换本地 `request_id` 或幂等键；未配置、WS turn 和未接入的转发路径写 NULL。头名在管理端账号创建、更新、批量更新时校验（合法 HTTP 字段名，最长 64 字节）；更新请求不带该键时保留原值。管理端用量表新增“上游请求 ID”列。账号编辑界面暂未加该字段，需通过管理端账号 API 设置。

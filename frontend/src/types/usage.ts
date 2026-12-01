@@ -46,6 +46,8 @@ export interface UsageLog {
   openai_ws_mode?: boolean
   /** True only for native OpenAI remote compaction v2 requests. */
   native_compaction_v2?: boolean
+  /** Direct upstream request ID from the account-configured header; admin only. */
+  upstream_request_id?: string | null
   duration_ms: number | null
   first_token_ms: number | null
 

@@ -629,6 +629,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	c.JSON(http.StatusOK, chatResp)
 
 	return &OpenAIForwardResult{
+		ResponseHeaders:               resp.Header,
 		RequestID:                     requestID,
 		Usage:                         usage,
 		Model:                         originalModel,
@@ -738,6 +739,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 
 	resultWithUsage := func() *OpenAIForwardResult {
 		return &OpenAIForwardResult{
+			ResponseHeaders:               resp.Header,
 			RequestID:                     requestID,
 			Usage:                         usage,
 			Model:                         originalModel,
