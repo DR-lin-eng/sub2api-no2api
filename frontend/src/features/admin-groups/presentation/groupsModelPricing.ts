@@ -29,6 +29,8 @@ export interface GroupPricingFormEntry {
   image_output_price: number | string | null;
   per_request_price: number | string | null;
   intervals: GroupPricingIntervalFormEntry[];
+  // Configured via the channel API; carried through so group saves keep it.
+  reasoning_effort_multipliers?: Record<string, number> | null;
 }
 
 const MTOK = 1_000_000;
@@ -108,6 +110,9 @@ export const groupPricingFromAPI = (
     image_output_price: perTokenToMTok(entry.image_output_price),
     per_request_price: entry.per_request_price,
     intervals: (entry.intervals || []).map(intervalFromAPI),
+    reasoning_effort_multipliers: entry.reasoning_effort_multipliers
+      ? { ...entry.reasoning_effort_multipliers }
+      : null,
   }));
 
 export const groupPricingToAPI = (
@@ -140,6 +145,10 @@ export const groupPricingToAPI = (
         entry.billing_mode === "token"
           ? []
           : (entry.intervals || []).map(intervalToAPI),
+      ...(entry.reasoning_effort_multipliers &&
+      Object.keys(entry.reasoning_effort_multipliers).length > 0
+        ? { reasoning_effort_multipliers: entry.reasoning_effort_multipliers }
+        : {}),
     }));
 
 const entryHasConfiguredPrice = (entry: GroupPricingFormEntry): boolean =>
