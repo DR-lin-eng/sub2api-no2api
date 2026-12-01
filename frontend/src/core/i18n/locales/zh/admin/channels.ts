@@ -146,6 +146,8 @@ export default {
         fastMultiplier: 'Fast 倍率',
         flexMultiplier: 'Flex 倍率',
         ultrafastMultiplier: 'Ultrafast 倍率',
+        reasoningEffortMultipliers: '推理强度倍率',
+        reasoningEffortMultipliersHint: '按最终发往上游的推理强度放大 token 费用，留空按 1 倍计费。',
         tierMultiplierPlaceholder: '留空使用默认倍率',
         cacheReadPriceShort: '缓存读',
         imageInputPrice: '图片输入',
