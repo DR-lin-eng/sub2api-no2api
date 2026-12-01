@@ -267,3 +267,20 @@ func TestCorrectCatalogPricingPreservingOverridesKeepsOnlyPatchedFields(t *testi
 	require.InDelta(t, 0.15e-6, p.CacheReadInputTokenCost, 1e-15)
 	require.InDelta(t, 9e-6, p.CacheCreationInputTokenCost, 1e-15)
 }
+
+func TestParsePricingPrecorrectsOverriddenCatalogEntries(t *testing.T) {
+	svc := &PricingService{cfg: &config.Config{}}
+	svc.cfg.Pricing.RemoteURL = "https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.json"
+	body := []byte(`{"gemini-3.7-flash":{"litellm_provider":"gemini","input_cost_per_token":7.5e-7,"output_cost_per_token":3.75e-6,"cache_read_input_token_cost":7.5e-8}}`)
+	overrides := map[string]json.RawMessage{"gemini-3.7-flash": json.RawMessage(`{"input_cost_per_token":0.000002}`)}
+
+	data, err := svc.parsePricingDataWithOverrides(body, overrides, true)
+	require.NoError(t, err)
+	svc.correctCatalogPricingPreservingOverrides(data, overrides)
+
+	p := data["gemini-3.7-flash"]
+	require.InDelta(t, 2e-6, p.InputCostPerToken, 1e-15)
+	require.InDelta(t, 7.5e-6, p.OutputCostPerToken, 1e-15)
+	require.InDelta(t, 0.15e-6, p.CacheReadInputTokenCost, 1e-15)
+	require.Equal(t, tokenPriceOverrides{input: true}, p.priceOverrides)
+}

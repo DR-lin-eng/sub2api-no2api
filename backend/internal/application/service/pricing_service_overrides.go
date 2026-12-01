@@ -32,7 +32,7 @@ type tokenPriceOverrides struct {
 func (s *PricingService) buildPricingData(body []byte, applyCatalogCorrections bool) (map[string]*LiteLLMModelPricing, string, error) {
 	fingerprint := s.customPricingFilesFingerprint()
 	overrides := s.loadPricingOverrideEntries()
-	data, err := s.parsePricingDataWithOverrides(body, overrides)
+	data, err := s.parsePricingDataWithOverrides(body, overrides, applyCatalogCorrections)
 	if err != nil {
 		return nil, "", err
 	}
@@ -63,6 +63,63 @@ func (s *PricingService) correctCatalogPricingPreservingOverrides(data map[strin
 			_ = json.Unmarshal(fields, p)
 		}
 	}
+}
+
+// precorrectOverriddenCatalogEntries 对 override 触及的原始目录条目先执行默认目录修正，
+// 把修正改动的字段写回原始条目。仅解析被 override 的少量条目。
+func (s *PricingService) precorrectOverriddenCatalogEntries(rawData map[string]json.RawMessage, overrides map[string]json.RawMessage) {
+	subset := make(map[string]json.RawMessage)
+	for name := range overrides {
+		if raw, ok := rawData[name]; ok {
+			subset[name] = raw
+		}
+	}
+	if len(subset) == 0 {
+		return
+	}
+	body, err := json.Marshal(subset)
+	if err != nil {
+		return
+	}
+	parsed, err := s.parsePricingDataWithOverrides(body, nil, false)
+	if err != nil {
+		return
+	}
+	before := make(map[string]map[string]json.RawMessage, len(parsed))
+	for name, p := range parsed {
+		before[name] = pricingJSONFields(p)
+	}
+	s.correctDefaultCatalogPricing(parsed)
+	for name, p := range parsed {
+		changed := make(map[string]json.RawMessage)
+		for key, value := range pricingJSONFields(p) {
+			if !bytes.Equal(before[name][key], value) {
+				changed[key] = value
+			}
+		}
+		if len(changed) == 0 {
+			continue
+		}
+		patch, err := json.Marshal(changed)
+		if err != nil {
+			continue
+		}
+		if merged, ok := mergePricingOverrideEntry(rawData[name], patch); ok {
+			rawData[name] = merged
+		}
+	}
+}
+
+func pricingJSONFields(p *LiteLLMModelPricing) map[string]json.RawMessage {
+	body, err := json.Marshal(p)
+	if err != nil {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil
+	}
+	return fields
 }
 
 // overriddenPricingFields 返回 p 中被 patch 写入的字段（JSON 对象），用于修正后回填。
@@ -203,7 +260,7 @@ func (s *PricingService) mergeOverrideOnlyModels(data map[string]*LiteLLMModelPr
 		return data
 	}
 	if body, err := json.Marshal(leftover); err == nil {
-		if parsed, err := s.parsePricingDataWithOverrides(body, nil); err == nil {
+		if parsed, err := s.parsePricingDataWithOverrides(body, nil, false); err == nil {
 			for name, pricing := range parsed {
 				pricing.priceOverrides = tokenPriceOverridesFromPatch(leftover[name])
 				data[name] = pricing

@@ -507,15 +507,20 @@ func (s *PricingService) downloadPricingData() error {
 
 // parsePricingData 解析价格数据（处理各种格式）
 func (s *PricingService) parsePricingData(body []byte) (map[string]*LiteLLMModelPricing, error) {
-	return s.parsePricingDataWithOverrides(body, nil)
+	return s.parsePricingDataWithOverrides(body, nil, false)
 }
 
 // parsePricingDataWithOverrides 解析价格数据，并先把 override 补丁浅合并进目录中已存在的条目。
-func (s *PricingService) parsePricingDataWithOverrides(body []byte, overrides map[string]json.RawMessage) (map[string]*LiteLLMModelPricing, error) {
+// precorrect 为 true 时，被 override 触及的目录条目先做默认目录修正再叠加 override，
+// 让未写入的字段和长上下文推导都基于修正后的价格。
+func (s *PricingService) parsePricingDataWithOverrides(body []byte, overrides map[string]json.RawMessage, precorrect bool) (map[string]*LiteLLMModelPricing, error) {
 	// 首先解析为 map[string]json.RawMessage
 	var rawData map[string]json.RawMessage
 	if err := json.Unmarshal(body, &rawData); err != nil {
 		return nil, fmt.Errorf("parse raw JSON: %w", err)
+	}
+	if precorrect {
+		s.precorrectOverriddenCatalogEntries(rawData, overrides)
 	}
 	rawData, priceOverrides := applyPricingOverrides(rawData, overrides)
 	deriveLongContext := s != nil && s.cfg != nil && s.cfg.Pricing.DeriveLongContextFromCatalog
@@ -677,7 +682,7 @@ func (s *PricingService) mergeFallbackPricingDataWithOverrides(data map[string]*
 		logger.LegacyPrintf("service.pricing", "[Pricing] Fallback merge skipped: %v", err)
 		return data
 	}
-	fallbackData, err := s.parsePricingDataWithOverrides(fallbackBody, overrides)
+	fallbackData, err := s.parsePricingDataWithOverrides(fallbackBody, overrides, false)
 	if err != nil {
 		logger.LegacyPrintf("service.pricing", "[Pricing] Fallback merge parse skipped: %v", err)
 		return data
