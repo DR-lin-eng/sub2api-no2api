@@ -230,18 +230,41 @@ type BillingConfig struct {
 	InflightReservation InflightReservationConfig `mapstructure:"inflight_reservation"`
 }
 
-// InflightReservationConfig 控制 Redis 中按用户有界的固定金额在途预留。
+// InflightReservationConfig 控制 Redis 中按用户有界的在途预留。
 // 预留只参与准入判断，不扣费；真实扣费仍由持久结算完成。
 type InflightReservationConfig struct {
 	Enabled bool `mapstructure:"enabled"`
-	// AmountUSD 是每个在途请求预留的固定金额；<=0 时视为关闭。
+	// Mode 决定预留金额：fixed（默认）每请求固定 amount_usd；model 按计费模型价格、
+	// 请求体大小和输出上限估算，无法定价时回退到 amount_usd。
+	Mode string `mapstructure:"mode"`
+	// AmountUSD 是 fixed 模式每个在途请求预留的固定金额（<=0 视为关闭），
+	// 也是 model 模式无法定价时的回退金额（<=0 表示不预留）。
 	AmountUSD float64 `mapstructure:"amount_usd"`
+	// DefaultMaxTokens 是请求未携带输出上限时用于估价的输出 token 数。
+	DefaultMaxTokens int `mapstructure:"default_max_tokens"`
+	// MaxOutputTokens / MaxInputTokens 是估价使用的输出、输入 token 上限。
+	MaxOutputTokens int `mapstructure:"max_output_tokens"`
+	MaxInputTokens  int `mapstructure:"max_input_tokens"`
+	// MaxReservationUSD 是单请求预留金额上限；0 表示不设上限。
+	MaxReservationUSD float64 `mapstructure:"max_reservation_usd"`
+	// FailClosedOnUnpriced 为 true 时，model 模式下无法定价且没有回退金额的请求被拒绝。
+	FailClosedOnUnpriced bool `mapstructure:"fail_closed_on_unpriced"`
 	// TTLSeconds 是进程崩溃时预留的最长残留时间。
 	TTLSeconds int `mapstructure:"ttl_seconds"`
 	// MaxPerUser 是单用户在途预留条目上限，超过时以 429 拒绝。
 	MaxPerUser int `mapstructure:"max_per_user"`
 	// ReleaseGraceSeconds 让预留在请求结束后保留到用量进入待结算视图。
 	ReleaseGraceSeconds int `mapstructure:"release_grace_seconds"`
+}
+
+const (
+	InflightReservationModeFixed = "fixed"
+	InflightReservationModeModel = "model"
+)
+
+// EstimatesPerModel 报告是否按模型估价；未知取值按 fixed 处理并由 Validate 拒绝。
+func (c InflightReservationConfig) EstimatesPerModel() bool {
+	return c.Enabled && strings.EqualFold(strings.TrimSpace(c.Mode), InflightReservationModeModel)
 }
 
 // UsageBillingQueueConfig controls the PostgreSQL WAL-backed billing queue.

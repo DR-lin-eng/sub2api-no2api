@@ -183,7 +183,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		h.responsesErrorResponse(c, status, code, message)
 		return
 	}
-	inflightRelease, err := h.billingCacheService.ReserveInflightBalance(requestCtx, apiKey.User, apiKey.Group, subscription)
+	inflightRelease, err := reserveInflightBalance(requestCtx, h.billingCacheService, h.gatewayService, apiKey, subscription, tokenInflightEstimate(reqModel, body))
 	if err != nil {
 		reqLog.Info("gateway.responses.inflight_balance_reservation_rejected", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)
