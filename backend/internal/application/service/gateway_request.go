@@ -90,6 +90,7 @@ func clearGatewayRequestDerivedState(parsed *ParsedRequest) {
 	parsed.HasSystem = false
 	parsed.ThinkingEnabled = false
 	parsed.OutputEffort = ""
+	parsed.Speed = ""
 	parsed.MaxTokens = 0
 	parsed.systemRange = missingJSONRange()
 	parsed.messagesRange = missingJSONRange()
@@ -174,6 +175,9 @@ func parseGatewayRequestBody(parsed *ParsedRequest, protocol string, validate bo
 	parsed.ThinkingEnabled = thinkingType == "enabled" || thinkingType == "adaptive"
 
 	parsed.OutputEffort = strings.Clone(strings.TrimSpace(fields.outputEffort.String()))
+	if fields.speed.Type == gjson.String {
+		parsed.Speed = strings.Clone(strings.ToLower(strings.TrimSpace(fields.speed.Str)))
+	}
 
 	maxTokensResult := fields.maxTokens
 	if maxTokensResult.Exists() && maxTokensResult.Type == gjson.Number {
@@ -233,6 +237,7 @@ type ParsedRequest struct {
 	HasSystem       bool            // 是否包含 system 字段（包含 null 也视为显式传入）
 	ThinkingEnabled bool            // 是否开启 thinking（部分平台会影响最终模型名）
 	OutputEffort    string          // output_config.effort（Claude API 的推理强度控制）
+	Speed           string          // speed（Anthropic fast mode；小写）
 	MaxTokens       int             // max_tokens 值（用于探测请求拦截）
 	SessionContext  *SessionContext // 可选：请求上下文区分因子（nil 时行为不变）
 

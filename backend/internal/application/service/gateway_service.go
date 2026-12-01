@@ -601,6 +601,11 @@ type ForwardResult struct {
 	FirstTokenMs                  *int // 首字时间（流式请求）
 	ClientDisconnect              bool // 客户端是否在流式传输过程中断开
 	ReasoningEffort               *string
+	// ServiceTier is the billable tier requested by the client (Anthropic
+	// speed=fast -> "fast"); usage recording may only lower it to
+	// UpstreamResponseServiceTier (Anthropic usage.speed).
+	ServiceTier                 *string
+	UpstreamResponseServiceTier string
 
 	// 图片生成计费字段（图片生成模型使用）
 	ImageCount int // 生成的图片数量
