@@ -459,7 +459,15 @@ func (s *BackupService) UpdateSchedule(ctx context.Context, cfg BackupScheduleCo
 	if err != nil {
 		return nil, fmt.Errorf("marshal schedule config: %w", err)
 	}
-	if err := s.settingRepo.Set(ctx, settingKeyBackupSchedule, string(data)); err != nil {
+	updates := map[string]string{settingKeyBackupSchedule: string(data)}
+	if monthlyArchiveEnabled(&cfg) {
+		if prev, _ := s.GetSchedule(ctx); !monthlyArchiveEnabled(prev) {
+			// Dates from before archiving was enabled are never archived; today stays eligible.
+			yesterday := time.Now().In(backupScheduleLocation(cfg.CronExpr)).AddDate(0, 0, -1)
+			updates[settingKeyBackupArchiveCheckpoint] = yesterday.Format(time.DateOnly)
+		}
+	}
+	if err := s.settingRepo.SetMultiple(ctx, updates); err != nil {
 		return nil, fmt.Errorf("save schedule config: %w", err)
 	}
 
