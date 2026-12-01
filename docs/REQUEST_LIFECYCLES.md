@@ -166,6 +166,14 @@ OpenAI OAuth 质量探测会读取上游响应头 `X-Codex-Turn-State`。只有�
 利润否决或最终失败时按 token compare-and-delete；任何其他请求注册或刷新同一会话都会撤销该
 token，因此不会按 session hash 清除并行成功请求的槽位。上游已返回用量或请求成功时放弃释放权。
 
+### OpenAI 调度倍率来源
+
+`openAISchedulingRate` 按 `openAISchedulingRatePolicy` 取成本排序倍率。默认 OAuth 使用
+`openai_oauth_scheduling_rate_multiplier`，API Key 只使用新鲜有效的上游计费探测。
+`openai_scheduling_account_rate_fallback_enabled` 开启后，无有效探测的 API Key 回退账号
+`rate_multiplier`；`openai_oauth_scheduling_use_account_rate` 开启后 OAuth 视为参考倍率留空并使用账号倍率。
+两个设置默认 `false`，仅影响调度排序，不改变计费。
+
 ### 蒸馏分组轻量链路
 
 管理员将分组的 `is_distillation_group` 设为 `true` 后，对 Anthropic OAuth/SetupToken 和
