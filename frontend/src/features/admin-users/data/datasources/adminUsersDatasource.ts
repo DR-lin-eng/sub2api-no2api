@@ -120,6 +120,7 @@ export async function create(userData: {
   rpm_limit?: number
   scheduling_tier?: RequestSchedulingTier
   allowed_groups?: number[] | null
+  restrict_public_groups?: boolean
 }): Promise<AdminUser> {
   const { data } = await apiClient.post<AdminUser>('/admin/users', userData)
   return data

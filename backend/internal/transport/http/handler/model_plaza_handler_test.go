@@ -128,3 +128,13 @@ func TestToModelPlazaOfficialPricing_NilPassthrough(t *testing.T) {
 }
 
 func testPtr(v float64) *float64 { return &v }
+
+func TestFilterRestrictedPublicPlazaGroups_HidesUngrantedPublicGroups(t *testing.T) {
+	allowed := map[int64]struct{}{2: {}, 3: {}}
+	visible := filterRestrictedPublicPlazaGroups(filterPlazaVisibleGroups(plazaGroups(), allowed), allowed)
+	ids := make([]int64, 0, len(visible))
+	for _, g := range visible {
+		ids = append(ids, g.ID)
+	}
+	require.ElementsMatch(t, []int64{2, 3}, ids)
+}

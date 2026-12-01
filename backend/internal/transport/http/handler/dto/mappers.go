@@ -77,6 +77,8 @@ func UserFromServiceAdmin(u *service.User) *AdminUser {
 		LastUsedAt:     u.LastUsedAt,
 		SchedulingTier: service.NormalizeRequestSchedulingTier(u.SchedulingTier),
 		GroupRates:     u.GroupRates,
+
+		RestrictPublicGroups: u.RestrictPublicGroups,
 	}
 }
 
