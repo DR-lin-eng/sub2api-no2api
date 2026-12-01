@@ -507,8 +507,10 @@ export function useEditGroupController({
       if (!supportsMessagesDispatchPlatform(newValue)) {
         resetMessagesDispatchFormState(editForm);
       }
-      if (newValue !== "openai") {
+      if (!["openai", "composite"].includes(newValue)) {
         editForm.allow_live = false;
+      }
+      if (newValue !== "openai") {
         editForm.default_mapped_model = "";
       }
       if (!["openai", "composite"].includes(newValue)) {

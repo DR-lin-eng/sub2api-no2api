@@ -1768,3 +1768,25 @@ func TestAdminService_PreviewCompositeRouteUsesExplicitRoutes(t *testing.T) {
 	require.NotNil(t, decision.Route)
 	require.Equal(t, int64(11), decision.Route.ID)
 }
+
+func TestAdminService_CompositeGroupPreservesLive(t *testing.T) {
+	repo := &groupRepoStubForAdmin{}
+	svc := &adminServiceImpl{groupRepo: repo}
+	group, err := svc.CreateGroup(context.Background(), &CreateGroupInput{
+		Name:           "composite-group",
+		Platform:       PlatformComposite,
+		RateMultiplier: 1.0,
+		AllowLive:      true,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, group)
+	require.True(t, repo.created.AllowLive)
+
+	existing := &Group{ID: 1, Name: "composite-group", Platform: PlatformComposite, Status: StatusActive}
+	repo = &groupRepoStubForAdmin{getByID: existing}
+	svc = &adminServiceImpl{groupRepo: repo}
+	allowLive := true
+	_, err = svc.UpdateGroup(context.Background(), existing.ID, &UpdateGroupInput{AllowLive: &allowLive})
+	require.NoError(t, err)
+	require.True(t, repo.updated.AllowLive)
+}
