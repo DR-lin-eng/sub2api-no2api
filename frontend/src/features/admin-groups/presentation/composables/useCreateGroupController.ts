@@ -442,7 +442,7 @@ export function useCreateGroupController({
       if (!supportsMessagesDispatchPlatform(newValue)) {
         resetMessagesDispatchFormState(createForm);
       }
-      if (newValue !== "openai") {
+      if (!["openai", "composite"].includes(newValue)) {
         createForm.allow_live = false;
       }
       if (!["openai", "composite"].includes(newValue)) {
