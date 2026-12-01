@@ -20,6 +20,14 @@ import {
 import { extractApiErrorMessage } from '@/core/utils/apiError'
 import { useAppStore } from '@/core/stores/appStore'
 
+interface AdminApiKeyRuleForm {
+  group_ids: string;
+  all_groups: boolean;
+  include_ungrouped: boolean;
+  account_types: string;
+  platforms: string;
+}
+
 export function useSettingsAdminApiKeys(
   copyToClipboard: (text: string, successMessage?: string) => Promise<boolean>,
   stepUp: Pick<StepUpController, "run">,
@@ -45,13 +53,54 @@ export function useSettingsAdminApiKeys(
     expires_at: string;
     full_access: boolean;
     confirm_full_access: boolean;
+    allowed_ips: string;
+    restrict_resources: boolean;
+    rules: AdminApiKeyRuleForm[];
   }>({
     name: "",
     scopes: ["admin.read"],
     expires_at: "",
     full_access: false,
     confirm_full_access: false,
+    allowed_ips: "",
+    restrict_resources: false,
+    rules: [],
   });
+
+  function splitList(value: string): string[] {
+    return value
+      .split(/[\s,]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  function addAdminApiKeyRule() {
+    adminApiKeyForm.rules.push({ group_ids: "", all_groups: false, include_ungrouped: false, account_types: "", platforms: "" });
+  }
+
+  function removeAdminApiKeyRule(index: number) {
+    adminApiKeyForm.rules.splice(index, 1);
+  }
+
+  // Legacy keys cannot carry restrictions; the fields are omitted for them.
+  function adminApiKeyRestrictionPayload() {
+    return {
+      allowed_ips: splitList(adminApiKeyForm.allowed_ips),
+      resource_policy: adminApiKeyForm.restrict_resources
+        ? {
+            rules: adminApiKeyForm.rules.map((rule) => ({
+              group_ids: splitList(rule.group_ids)
+                .map(Number)
+                .filter((id) => Number.isInteger(id) && id > 0),
+              all_groups: rule.all_groups,
+              include_ungrouped: rule.include_ungrouped,
+              account_types: splitList(rule.account_types),
+              platforms: splitList(rule.platforms),
+            })),
+          }
+        : null,
+    };
+  }
   const editingAdminApiKeyFullAccess = ref(false);
   const adminApiKeyScopeOptions: Array<{ value: AdminApiKeyScope; label: string }> = [
     { value: "admin.read", label: "全部只读" },
@@ -114,6 +163,7 @@ export function useSettingsAdminApiKeys(
           : {
               full_access: adminApiKeyForm.full_access,
               confirm_full_access: adminApiKeyForm.full_access && adminApiKeyForm.confirm_full_access,
+              ...adminApiKeyRestrictionPayload(),
             }),
       };
       if (editingAdminApiKeyId.value) {
@@ -144,6 +194,15 @@ export function useSettingsAdminApiKeys(
     adminApiKeyForm.full_access = key.full_access === true;
     adminApiKeyForm.confirm_full_access = false;
     editingAdminApiKeyFullAccess.value = key.full_access === true;
+    adminApiKeyForm.allowed_ips = (key.allowed_ips ?? []).join("\n");
+    adminApiKeyForm.restrict_resources = key.resource_policy != null;
+    adminApiKeyForm.rules = (key.resource_policy?.rules ?? []).map((rule) => ({
+      group_ids: (rule.group_ids ?? []).join(", "),
+      all_groups: rule.all_groups === true,
+      include_ungrouped: rule.include_ungrouped === true,
+      account_types: (rule.account_types ?? []).join(", "),
+      platforms: (rule.platforms ?? []).join(", "),
+    }));
     adminApiKeyPanelSecret.value = "";
   }
 
@@ -154,6 +213,9 @@ export function useSettingsAdminApiKeys(
     adminApiKeyForm.full_access = false;
     adminApiKeyForm.confirm_full_access = false;
     editingAdminApiKeyFullAccess.value = false;
+    adminApiKeyForm.allowed_ips = "";
+    adminApiKeyForm.restrict_resources = false;
+    adminApiKeyForm.rules = [];
   }
 
   function cancelEditScopedAdminApiKey() {
@@ -278,6 +340,8 @@ export function useSettingsAdminApiKeys(
     editScopedAdminApiKey,
     editingAdminApiKeyId,
     editingAdminApiKeyFullAccess,
+    addAdminApiKeyRule,
+    removeAdminApiKeyRule,
     formatAdminApiKeyDate,
     loadAdminApiKey,
     loadScopedAdminApiKeys,
