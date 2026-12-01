@@ -14,37 +14,33 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 64,
-    "adapted-partial": 3,
+    "adapted-local-scope": 63,
+    "adapted-partial": 2,
     "covered-billing-retain-group-policy": 1,
     "covered-core-retain-model-policy": 1,
     "covered-deepseek-absent-ollama-normalizer": 1,
-    "implemented": 12,
-    "implemented-opt-in": 1,
+    "implemented": 18,
+    "implemented-opt-in": 6,
     "kept-closed-retain-local-contract": 1,
     "not-adopted-automatic-replay": 1,
     "not-adopted-reporting-contract": 1,
     "not-adopted-token-replay": 1,
-    "not-applicable-current-scope": 11,
-    "partially-implemented": 6,
+    "not-applicable-current-scope": 14,
+    "partially-implemented": 7,
     "partially-implemented-host-only": 1,
     "partially-implemented-local-owners": 1,
     "ported-bounded-schema-edits": 1,
     "ported-cache-usage-retain-local-boundaries": 1,
-    "ported-partial": 2,
-    "ported-partial-current-quota-owner": 1,
+    "ported-partial": 1,
     "ported-partial-local-billing": 1,
     "ported-preserve-performance-switch": 1,
     "retain-local-branding": 1,
-    "retain-local-contract": 11,
-    "retain-local-identity-contract": 1,
-    "retain-local-manifest": 2,
-    "retain-local-media-policy": 1,
+    "retain-local-contract": 6,
+    "retain-local-manifest": 1,
     "retain-local-partial-capability": 1,
-    "retain-local-product-policy": 2,
-    "retain-local-quota-owner": 6,
+    "retain-local-product-policy": 1,
     "retain-local-resource-bounds": 1,
-    "reuse-current-owner": 18
+    "reuse-current-owner": 22
   },
   "entries": [
     {
@@ -1385,15 +1381,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/5616",
       "diff_sha256": "bb3256614614da2cf5bb26d1444ba188eca07973bbecec093b40cf65f0fb7cd6",
       "files": [],
-      "status": "retain-local-quota-owner",
+      "status": "reuse-current-owner",
       "current_owners": [
         "backend/internal/application/service/account_usage_service.go",
         "frontend/src/features/admin-accounts/"
       ],
-      "decision": "复核：OpenCode Go 账号与多厂商挂载用量窗口由现有 CN/Ollama/OpenAI quota 探测 owner 和持久快照承担，复用 singleflight 与出口；上游独立窗口 worker、无界冷却 Map 和自动消费 reset credit 会绕过调度/计费 owner，不导入。",
+      "decision": "OpenCode Go 的 5 小时/周/月额度由本站 CN 供应商额度服务（cn_provider_quota_service.go）解析并在账号用量单元格展示，OpenCode Go 是独立平台。上游另建的 OpenCodeGoUsageService 后台任务、设置项与挂在 OpenAI 平台下的入口会形成第二个额度事实源，不导入。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要 OpenCode Go 专属窗口语义且能在现有 quota owner 内有界实现时"
+      "capability_complete": true,
+      "reopen_when": "本站移除 CN 供应商额度服务对 OpenCode Go 的支持时重新评估。"
     },
     {
       "pr": 5816,
@@ -1428,14 +1424,14 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/6384",
       "diff_sha256": "e84771c2e789a4948d3c24af298b45e7634dba1c80c4eb484f657ab55b748577",
       "files": [],
-      "status": "retain-local-quota-owner",
+      "status": "implemented",
       "current_owners": [
         "frontend/src/features/admin-accounts/"
       ],
-      "decision": "复核：上游统一 CNProviderQuotaCell/UsageProgressBar/MonitorQuotaView 并把告警阈值改为 75/90；本地额度单元格已拆分为当前 owner 且仅为已观测窗口渲染进度，阈值属展示策略，未改变本地既有阈值与渲染。",
+      "decision": "本站 CN 供应商与 Ollama Cloud 用量单元格已复用统一进度条；本次把进度条的常规利用率阈值对齐为 75% 黄、90% 红（剩余容量模式不变）。上游的 MonitorQuotaView 页面本站不存在，不适用。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "产品确认统一告警阈值或本地出现重复窗口渲染实现时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 6388,
@@ -1443,15 +1439,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/6388",
       "diff_sha256": "0ec1afb61cd3d1e4abdbadd1874c34776f896f9a9db31b11f274b62abe4a52e2",
       "files": [],
-      "status": "retain-local-quota-owner",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/account_usage_service.go",
         "frontend/src/features/admin-accounts/"
       ],
-      "decision": "复核：挂在国产平台下的 Ollama Cloud 账号窗口由现有 CN/Ollama quota 探测和快照 owner 承担，复用已有 singleflight；不导入上游独立分支探测。",
+      "decision": "Ollama Cloud 用量窗口的适用平台由 OpenAI/Anthropic 扩展到 Kimi、智谱、DeepSeek（base_url 为 ollama.com 的 API Key 账号）。平台白名单集中在 isOllamaCloudUsagePlatform 与仓储常量 ollamaCloudUsagePlatformsSQL；迁移 360 并发重建三个部分索引后删除旧索引，不重写表。前端仅在 ollama_cloud_usage.eligible 为真时显示。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "本地 quota owner 无法识别挂载在国产平台下的 Ollama Cloud 账号时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 6488,
@@ -1459,14 +1455,14 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/6488",
       "diff_sha256": "57cb9e811501011143fc699337560faab23fc6301fa5e9459c09bf2aad16112c",
       "files": [],
-      "status": "retain-local-media-policy",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/grok*"
       ],
-      "decision": "复核：Grok 媒体资格由账户纯规则与网关能力判断；上游独立资格控制端点和旧编辑页字段会形成第二事实源，不导入，可选管理控件未实现。",
+      "decision": "新增管理端 GET/PUT /admin/accounts/:id/grok-media-eligibility 与账号编辑弹窗中的“媒体生成资格”卡片（自动/强制启用/强制禁用）。只改 extra.grok_media_eligible，其余 extra 字段保留；判定逻辑沿用本站既有 owner。默认自动，行为不变。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要管理员手动覆盖 Grok 媒体资格并有明确持久字段设计时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 6602,
@@ -1479,10 +1475,10 @@
         "backend/internal/modules/modelcatalog/",
         "backend/internal/transport/http/handler/openai_codex_models_handler.go"
       ],
-      "decision": "复核：上游按 pinned 账号构建第二套 Codex catalog 并增加迁移；本地 manifest 已按管理员覆盖、上游字段、成功快照、编译目录优先级生成且有请求预算，不增加按请求 DB/注册表查询；Composite 分组已复用同一 owner（见 #5816）。",
+      "decision": "未实现。分组级 Codex manifest 固定账号需要新增分组字段（Ent schema 与迁移）、管理端分组接口、API Key 鉴权缓存投影和 manifest 选号路径，同时改变 Codex 模型清单来源。本轮未做，原因是工作量与对鉴权缓存、模型清单契约的影响需要单独评审。",
       "diff_review_closed": true,
       "capability_complete": false,
-      "reopen_when": "需要按分组固定账号裁剪模型清单且可在 modelcatalog 快照内有界实现时"
+      "reopen_when": "产品确认需要按分组固定 Codex manifest 账号，并接受新增分组字段与鉴权缓存投影时实现。"
     },
     {
       "pr": 6769,
@@ -1490,15 +1486,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/6769",
       "diff_sha256": "3634c2bb84b1918b8f2963ea0c1b85354780bf8a85fc5fdcdcaf3fd657cf00d4",
       "files": [],
-      "status": "retain-local-quota-owner",
+      "status": "implemented-opt-in",
       "current_owners": [
         "backend/internal/application/service/account_usage_service.go",
         "frontend/src/features/admin-accounts/"
       ],
-      "decision": "复核：上游根据 Ollama 用量窗口异步改写限流恢复时间；本地限流恢复和调度由现有 quota/调度 owner 决定，异步改写会与限流状态机竞争，不导入。",
+      "decision": "以默认关闭的 gateway.ollama_cloud_usage_429_cooldown 实现：Ollama Cloud 用量账号收到 429 时，读取账号上已缓存的用量快照（30 分钟内），若 5h/7d 窗口耗尽且重置时间已知，则冷却到重置点，只延长不缩短；否则沿用原有 429 处理。未导入上游的异步探测协调器、内存队列与 CAS 回写：本站后台刷新已维护快照，请求路径不新增上游探测或队列。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "本地 quota 快照需驱动限流恢复且能在同一调度 owner 内原子更新时"
+      "capability_complete": true,
+      "reopen_when": "需要在 429 时立即触发一次上游用量探测（而非使用后台快照）时重新评估。"
     },
     {
       "pr": 7401,
@@ -1506,15 +1502,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/7401",
       "diff_sha256": "39d1dc3e7ccbced30671372a51857b3d9c7d0b1bd4ff94f01a4b0bf84d93c418",
       "files": [],
-      "status": "retain-local-quota-owner",
+      "status": "partially-implemented",
       "current_owners": [
         "backend/internal/application/service/openai*",
         "frontend/src/features/admin-accounts/"
       ],
-      "decision": "复核：Codex credit/reset 展示已有 SIWC/普通 OAuth owner；referral 邀请发送是新写入面，需要单独权限与审计设计，不随额度展示启用。",
+      "decision": "已实现 Codex 积分余额展示：/wham/usage 的 credits 随主动查询写入 extra.codex_credits_snapshot（与限额快照同一次写入，不增加数据库写），账号用量单元格显示“积分”。未实现邀请（referral）功能：它会用账号身份向 OpenAI 发起邀请请求，属于新的上游主动操作，需产品确认。",
       "diff_review_closed": true,
       "capability_complete": false,
-      "reopen_when": "产品明确需要从管理端发送 Codex referral 邀请并完成权限/审计设计时"
+      "reopen_when": "产品确认需要在管理端代账号发送 Codex 邀请时实现 referral 部分。"
     },
     {
       "pr": 7413,
@@ -1522,14 +1518,14 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/7413",
       "diff_sha256": "a454a94bc35ed471c0ef7d96fc84950fe8abf5f2277c5d67bc830924682c0675",
       "files": [],
-      "status": "retain-local-product-policy",
+      "status": "not-applicable-current-scope",
       "current_owners": [
         ".github/workflows/"
       ],
-      "decision": "复核：上游 CI 并行发布构建依赖其平台 runner 与打包布局；本地有独立 CI/版本发布流程，不适用。",
+      "decision": "上游发布 CI 布局调整，本站使用自己的发布流程，不适用。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "本地发布流程需要按平台并行构建时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 7532,
@@ -1541,10 +1537,10 @@
       "current_owners": [
         "backend/internal/application/service/claude*"
       ],
-      "decision": "复核：上游自动同步 Claude Code 版本号会产生每实例 UA 漂移；保留固定 Claude 指纹 pin 默认行为，本单元未新增可选开关。",
+      "decision": "未实现。Claude Code CLI 版本自动同步会定时访问外部版本源并改写上游可见的 User-Agent/计费头版本，属于上游身份指纹变更，且涉及身份服务、计费头、count_tokens 与设置页多处改动。本轮未做，需单独评审并以默认关闭开关交付。",
       "diff_review_closed": true,
       "capability_complete": false,
-      "reopen_when": "需要默认关闭的显式选择开关来跟随官方 Claude Code 版本时"
+      "reopen_when": "产品确认需要自动跟随 Claude Code CLI 版本并接受对外版本指纹随之变化时实现（默认关闭）。"
     },
     {
       "pr": 7555,
@@ -1552,14 +1548,14 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/7555",
       "diff_sha256": "cd613e803adf03033284a844a208a860f3b41560b331f9c66832b6a31d15e7fa",
       "files": [],
-      "status": "retain-local-quota-owner",
+      "status": "not-applicable-current-scope",
       "current_owners": [
         "backend/internal/application/service/openai_gateway_scheduling.go"
       ],
-      "decision": "复核：上游在调度投影中保留自动 reset-credit 字段以支持自动消费；本地未启用自动消费 reset credit，投影无此字段需求。",
+      "decision": "修复的是上游 #6121 自动消耗重置次数功能中的问题；本站未启用该自动消耗流程，不适用。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "本地引入自动 reset credit 消费时"
+      "capability_complete": true,
+      "reopen_when": "本站吸收 #6121 自动消耗重置次数功能时一并处理。"
     },
     {
       "pr": 7678,
@@ -1586,15 +1582,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/7736",
       "diff_sha256": "302adfe8bd28eafa870c262f797c67ab2cf44c2fee2cf0060d4838e02c1fa563",
       "files": [],
-      "status": "retain-local-manifest",
+      "status": "implemented-opt-in",
       "current_owners": [
         "backend/internal/modules/modelcatalog/",
         "frontend/src/features/keys/presentation/widgets/UseKeyDialog.vue"
       ],
-      "decision": "复核：上游在客户端配置中写入 model_catalog_url 远程目录；本地 /v1/models 保持模型列表别名，Codex 清单由 /backend-api/codex/models 与 modelcatalog 优先级提供，不新增远程目录默认配置。",
+      "decision": "“使用密钥”对话框的 Codex 配置新增可选项“远程模型目录”：勾选后生成 model_catalog_url = <根地址>/backend-api/codex/models；默认不勾选，生成内容与此前一致。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "本地 /v1/models 支持 Codex catalog 协议且需在配置片段中暴露时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 8355,
@@ -1633,15 +1629,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8747",
       "diff_sha256": "822ccb50551e4b0bfbdf5a2e3a21ece1b3809940e23ec8460abb8256aa5e1a38",
       "files": [],
-      "status": "ported-partial-current-quota-owner",
+      "status": "reuse-current-owner",
       "current_owners": [
         "backend/internal/application/service/account_usage_service.go",
         "frontend/src/features/admin-accounts/"
       ],
-      "decision": "复核：读缓存不推进观测时间、失败保留旧快照并标记 quota_refresh_failed、版本隔离迟到响应均已在当前 owner 中；旧 channel_monitor_quota_fetcher 本地不存在，无需重建。",
+      "decision": "OpenAI 额度新鲜度（查询失败保留缓存、观测时间、未知利用率）已由本站 account_usage_openai_freshness.go 与 OpenAIQuotaResetCell 覆盖。上游的渠道监控额度抓取器本站不存在，不适用。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "本地重新引入渠道监控额度抓取时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 8763,
@@ -1649,15 +1645,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8763",
       "diff_sha256": "302e0788eda124bb1a3f054fb6e932f5e69a624b9c94d6434ccd52c8968d37b2",
       "files": [],
-      "status": "ported-partial",
+      "status": "reuse-current-owner",
       "current_owners": [
         "backend/internal/application/service/account_usage_service.go",
         "frontend/src/features/admin-accounts/"
       ],
-      "decision": "复核：Kimi 新旧套餐月度额度解析、越界校验、无窗口保留快照与缺席窗口清理已移植；上游 account_scheduling_threshold 引擎属于独立调度策略，不导入。",
+      "decision": "Kimi 月度额度解析已由本站 CN 供应商额度服务覆盖。上游对调度阈值评估器的一行改动属于本站不存在的功能，不适用。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要按额度阈值调度 Kimi 账号时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 8900,
@@ -1665,14 +1661,14 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8900",
       "diff_sha256": "e52643a1263490a4b51fd377ee2138fae796dcf83b27f6ef1549ce186d64a4d1",
       "files": [],
-      "status": "retain-local-contract",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/account_usage_service.go"
       ],
-      "decision": "复核：上游在集中刷新时逐账号聚合 5h/7d 历史费用并外推，增加默认列表 DB 负载；本地保留窗口用量，不启用七日成本外推。",
+      "decision": "Anthropic 7 天窗口追加本地用量统计与预估总费用展示。窗口起点取 7 天重置时间减 7 天，仅在重置时间已知且在未来时计算；使用独立的有界缓存，按账号与窗口起点复用，不产生逐列表的数据库扇出。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "有批量有界的窗口成本聚合方案且产品需要展示时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 8918,
@@ -1680,15 +1676,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8918",
       "diff_sha256": "9b10d42b537cf0a4440244c211c34ff67aa33bebf73efa6a43ff62a96346e80b",
       "files": [],
-      "status": "retain-local-contract",
+      "status": "implemented-opt-in",
       "current_owners": [
         "backend/internal/application/service/admin_user.go",
         "backend/internal/application/service/auth_service.go"
       ],
-      "decision": "复核：默认平台额度设置语义限定为注册分配；自动应用到管理员创建账号会改变既有站点配置和权限，保留注册范围。",
+      "decision": "新增默认关闭的设置 default_platform_quotas_apply_to_admin_created：开启后管理员创建的普通用户也按默认平台额度写入初始快照；写入失败不影响用户创建。默认关闭，行为不变。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "产品明确要求管理员创建账号也套用默认额度并提供显式开关时"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 5925,
@@ -1701,10 +1697,10 @@
         "backend/internal/application/service/openai_gateway_messages.go",
         "backend/internal/application/service/gateway_service.go"
       ],
-      "decision": "复核上游净 diff：Grok 目录/计费、容量重试、Realtime 握手与媒体兼容为一套替代实现，会引入第二套重试预算与搜索计费状态。保留本地重试预算、取消/断连可靠结算、模型返回名、组合分组和 continuation owner；未通过多协议矩阵的子契约不推断已实现。",
+      "decision": "未实现。该 PR 是一组 Grok 兼容改动（独立响应头超时、同账号重试期限、实时会话接入前换号、媒体尺寸归一、用量与计费口径调整等），涉及调度、失败重试与计费服务。本轮未做，计费与重试语义需要逐项评审，不能整体默认关闭后直接合入。",
       "diff_review_closed": true,
       "capability_complete": false,
-      "reopen_when": "出现可逐项验证的 Grok 子契约缺口（含流式/非流式与计费回归测试）时按单项重开。"
+      "reopen_when": "按子项拆分评审（先超时与重试期限，再媒体尺寸，最后计费口径）并确认计费影响后实现。"
     },
     {
       "pr": 6960,
@@ -1712,15 +1708,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/6960",
       "diff_sha256": "af9385347e9ca74bb861e0bbc7f12ba48ab40af5009301c85bf80a52ae5b0c67",
       "files": [],
-      "status": "retain-local-contract",
+      "status": "not-applicable-current-scope",
       "current_owners": [
         "backend/internal/application/service/openai_ws_forwarder.go",
         "backend/internal/application/service/openai_ws_pool.go"
       ],
-      "decision": "上游按 codex 线程隔离 ctx_pool 会话并允许抢占；本地 WS 会话已按 principal 统一会话 root 与 continuation owner 绑定，叠加线程抢占会产生第二套会话状态并可能抢走进行中的连接。保持关闭。",
+      "decision": "修复的是上游 WebSocket 接入会话抢占逻辑；本站没有该抢占子系统，不适用。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "本地 ctx_pool 出现跨 codex 线程串话的可复现缺陷时，以现有 owner 为唯一状态源修复。"
+      "capability_complete": true,
+      "reopen_when": "本站引入 WebSocket 会话抢占时重新评估。"
     },
     {
       "pr": 8358,
@@ -1759,14 +1755,14 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8664",
       "diff_sha256": "0ea0687aeca54e33d2af9335d55c164515a7889dbf607d83b5e67616b0436c2e",
       "files": [],
-      "status": "retain-local-identity-contract",
+      "status": "reuse-current-owner",
       "current_owners": [
         "backend/internal/application/service/openai_claude_session.go"
       ],
-      "decision": "本地使用每 principal 的统一会话 root、原子固定 UUIDv7，HTTP/WS 共用同一身份计划，fork 已继承父 root；上游 account identity namespace 与独立 prompt-cache 算法会与之冲突，不叠加。",
+      "decision": "分叉会话沿用父会话身份已由本站覆盖：会话与 prompt_cache_key 优先取请求头的 thread/session 标识（openai_codex_session_headers.go、openai_codex_identity_plan.go），非模拟路径不改写客户端值。未新增专门的回归测试。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "Codex fork 在本地身份计划下 prompt cache key 偏离父会话且可复现时重开。"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 8667,
@@ -1870,10 +1866,10 @@
         "backend/internal/platform/egress/deadpeer.go",
         "backend/internal/infrastructure/repository/http_upstream.go"
       ],
-      "decision": "以可选配置实现：gateway.upstream_tcp_dead_peer 开启后，网关上游 HTTP dialer、账号 IPv6 出口与 TLS 指纹直连使用 KeepAliveConfig(15/5/3 可配) 和 Linux TCP_USER_TIMEOUT，并链式保留已有 Control。默认关闭，保持原 TCP 参数。WS 客户端及非网关 dialer 未覆盖，且默认开启需网络退化验收，故能力未完整。",
+      "decision": "上游死连接探测已由本站默认关闭的 gateway.upstream_tcp_dead_peer 覆盖，并额外覆盖 IPv6 出口池与 TLS 指纹拨号器。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "完成网络退化验收并覆盖 WS/代理 dialer 后，可考虑默认开启。"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 8804,
@@ -2339,15 +2335,15 @@
         "backend/internal/service/upstream_models.go",
         "backend/internal/service/upstream_models_test.go"
       ],
-      "status": "retain-local-contract",
+      "status": "implemented-opt-in",
       "current_owners": [
         "backend/internal/application/service/gateway_service.go",
         "backend/internal/application/service/billing_service.go"
       ],
-      "decision": "Anthropic 模型发现复用本站已有元数据快照。上游在列模型时额外查询所有可调度账号并按模型×账号×候选路由循环，且依据上下文窗口自动发布 [1m] 别名；这会增加每次列表的数据库与 CPU 成本并改变公开模型列表契约，本站不采用。",
+      "decision": "以默认关闭的 gateway.anthropic_long_context_model_aliases 实现：开启后 Anthropic 模型列表为已发布且缓存元数据快照中上下文窗口不低于 900k 的模型追加 <model>[1m]。只读取列表已加载的账号快照，不增加查询，结果随模型列表缓存；未采用上游按模型×账号×路由的循环。默认关闭，公开模型列表不变。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "模型列表能从已缓存的账号元数据快照零额外查询得出且产品确认发布 [1m] 别名时重新评估。"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 8903,
@@ -2475,14 +2471,14 @@
         "backend/internal/pkg/openai/instructions_gpt6_sol.txt",
         "backend/internal/pkg/openai/instructions_test.go"
       ],
-      "status": "retain-local-contract",
+      "status": "implemented-opt-in",
       "current_owners": [
         "backend/internal/application/service/openai_codex_instructions_template.go"
       ],
-      "decision": "保持当前 Codex 内置提示词与模型目录来源。更新基础提示词会改变现有会话缓存前缀与 OAuth 身份指纹，需覆盖选择器、缓存前缀与 OAuth 身份契约的整体复审，不在本批移植。",
+      "decision": "以默认关闭的 gateway.codex_model_specific_instructions 实现：开启后未携带 instructions 的 gpt-5.6、gpt-6-sol、gpt-6-luna 使用各自的 Codex 基础提示词（rust-v0.172.0）。未同步上游对既有模板（gpt-5.1/5.2/5.5、gpt-6-astra 及 6.1/6.2 模板）的文本更新：那会无开关地改变现有模型发往上游的提示词。",
       "diff_review_closed": true,
       "capability_complete": false,
-      "reopen_when": "计划整体更新 Codex 基础提示词并完成缓存前缀与 OAuth 身份复审时重新评估。"
+      "reopen_when": "产品确认可以更新既有模型的 Codex 基础提示词文本时同步其余模板。"
     },
     {
       "pr": 9117,
@@ -2502,16 +2498,16 @@
         "frontend/src/views/admin/RiskControlView.vue",
         "frontend/src/views/admin/__tests__/RiskControlView.spec.ts"
       ],
-      "status": "adapted-partial",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/content_moderation_image_safety.go",
         "backend/internal/application/service/openai_images_responses.go",
         "backend/internal/application/service/openai_upstream_policy_error.go"
       ],
-      "decision": "Images 入口只记录可识别的结构化拒绝码，复用有界队列并保留原响应。上游基于提示词/模型文本推断拒绝与封禁计数不采用（误判且会改变权限），因此上游风控能力仅部分实现。",
+      "decision": "图片安全拒绝除结构化错误码外，新增保守的文本兜底：仅 HTTP 400、param 为空、命中安全/内容策略关键词且不含参数校验关键词时记录为 safety_message。不自动封禁账号，与上游一致。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "上游提供稳定结构化拒绝码覆盖文本拒绝且产品确认封禁计数策略时重新评估。"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 6557,
@@ -3294,16 +3290,16 @@
         "frontend/src/composables/useModelWhitelist.ts",
         "frontend/src/utils/planType.ts"
       ],
-      "status": "adapted-local-scope",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/billing_service.go",
         "backend/internal/application/service/billing_openai_ultrafast.go",
         "backend/internal/application/service/openai_subscription_long_context.go"
       ],
-      "decision": "计费部分已覆盖：GPT-6.1 Sol 兜底价与长上下文、Astra/Sol Ultrafast 价卡。Codex 套餐展示标签（planType）和 GPT-6.1 Sol 官方 Codex 描述符不属计费规则，未在本单元移植。",
+      "decision": "gpt-6.1-sol 后端支持已由本站模型目录、计费与兼容层覆盖。本次补齐前端 OpenAI 套餐 SKU：识别 prolite/promax/企业与教育等类型，统一名称与徽标颜色（Pro 100/200/500、Business、Enterprise、Edu），仅对 OpenAI 平台生效。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "处理 OpenAI 套餐展示或 Codex 模型描述符同步时重开。"
+      "capability_complete": true,
+      "reopen_when": "无需重审。"
     },
     {
       "pr": 8606,
