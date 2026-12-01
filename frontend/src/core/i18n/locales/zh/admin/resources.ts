@@ -763,7 +763,6 @@ export default {
       upstreamModelAudit: '上游模型审计',
       allUpstreamModelAudit: '全部响应模型状态',
       upstreamModelMismatchOnly: '仅不一致',
-      nativeCompactionV2: '压缩',
       compactionFilter: '请求类别',
       allCompactionTypes: '全部请求',
       compactionOnly: '仅压缩请求',

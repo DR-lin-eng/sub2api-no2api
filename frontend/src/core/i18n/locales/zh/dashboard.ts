@@ -470,6 +470,7 @@ export default {
     preparingExport: '正在准备导出...',
     model: '模型',
     requestedModel: '请求',
+    nativeCompactionV2: '压缩',
     upstreamModel: '上游',
     sentUpstreamModel: '发往上游',
     upstreamResponseModel: '上游响应',

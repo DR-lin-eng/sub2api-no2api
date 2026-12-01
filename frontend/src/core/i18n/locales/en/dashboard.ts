@@ -465,6 +465,7 @@ export default {
     preparingExport: 'Preparing export...',
     model: 'Model',
     requestedModel: 'Requested',
+    nativeCompactionV2: 'Compaction',
     upstreamModel: 'Upstream',
     sentUpstreamModel: 'Sent upstream',
     upstreamResponseModel: 'Upstream response',
