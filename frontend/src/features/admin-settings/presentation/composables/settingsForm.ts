@@ -127,6 +127,7 @@ export function createSettingsForm(localText: LocalText): SettingsForm {
     risk_control_enabled: false,
     cyber_session_block_enabled: false,
     cyber_session_block_ttl_seconds: 3600,
+    cyber_policy_user_allowlist: "",
     payment_min_amount: 1,
     payment_max_amount: 10000,
     payment_daily_limit: 50000,

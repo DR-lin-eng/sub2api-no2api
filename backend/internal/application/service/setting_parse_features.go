@@ -104,6 +104,7 @@ func (s *SettingService) applyFeatureSettings(result *SystemSettings, settings m
 	} else {
 		result.CyberSessionBlockTTLSeconds = 3600
 	}
+	result.CyberPolicyUserAllowlist = settings[SettingKeyCyberPolicyUserAllowlist]
 
 	// Claude Code version check
 	result.MinClaudeCodeVersion = settings[SettingKeyMinClaudeCodeVersion]

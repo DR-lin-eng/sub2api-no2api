@@ -650,6 +650,7 @@ export interface SystemSettings {
   // Cyber session block
   cyber_session_block_enabled: boolean;
   cyber_session_block_ttl_seconds: number;
+  cyber_policy_user_allowlist?: string;
 
   payment_min_amount: number;
   payment_max_amount: number;
@@ -1019,6 +1020,7 @@ export interface UpdateSettingsRequest {
   // Cyber session block
   cyber_session_block_enabled?: boolean;
   cyber_session_block_ttl_seconds?: number;
+  cyber_policy_user_allowlist?: string;
 
   payment_min_amount?: number;
   payment_max_amount?: number;

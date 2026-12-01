@@ -29,6 +29,9 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 			"error", err)
 		return allow, nil
 	}
+	if userID := input.UserID; userID > 0 {
+		_, input.riskControlLogOnly = runtimeSnapshot.allowlistedUsers[userID]
+	}
 	if !runtimeSnapshot.riskControlEnabled {
 		slog.Info("content_moderation.skip_feature_disabled",
 			"user_id", input.UserID,
@@ -109,7 +112,7 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 		if cfg.KeywordBlockingMode != ContentModerationKeywordModeAPIOnly && len(cfg.BlockedKeywords) > 0 {
 			keywordText := extractContentModerationKeywordText(input.Protocol, input.Body)
 			if keyword, hit := runtimeSnapshot.matchBlockedKeyword(keywordText); hit {
-				s.recordPreBlockSyncMetric(0, ContentModerationActionKeywordBlock)
+				s.recordPreBlockSyncMetric(0, contentModerationMetricAction(input, ContentModerationActionKeywordBlock))
 				slog.Info("content_moderation.keyword_block",
 					"user_id", input.UserID,
 					"api_key_id", input.APIKeyID,
@@ -122,6 +125,9 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 				log := s.buildLog(input, cfg, ContentModerationActionKeywordBlock, true, contentModerationKeywordCategory, 1.0, scores, keywordText, nil, nil, "")
 				log.MatchedKeyword = keyword
 				s.enqueueRecord(input, cfg, log, (ContentModerationInput{Text: keywordText}).Hash(), false, true)
+				if input.riskControlLogOnly {
+					return allow, nil
+				}
 				return &ContentModerationDecision{
 					Allowed:         false,
 					Blocked:         true,
@@ -174,7 +180,7 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 		}
 		if matched {
 			if cfg.Mode == ContentModerationModePreBlock {
-				s.recordPreBlockSyncMetric(0, ContentModerationActionHashBlock)
+				s.recordPreBlockSyncMetric(0, contentModerationMetricAction(input, ContentModerationActionHashBlock))
 			}
 			slog.Info("content_moderation.hash_block",
 				"user_id", input.UserID,
@@ -190,6 +196,9 @@ func (s *ContentModerationService) Check(ctx context.Context, input ContentModer
 			scores := map[string]float64{"hash": 1.0}
 			log := s.buildLog(input, cfg, ContentModerationActionHashBlock, true, "hash", 1.0, scores, content.ExcerptText(), nil, nil, "")
 			s.enqueueRecord(input, cfg, log, hashText, false, false)
+			if input.riskControlLogOnly {
+				return allow, nil
+			}
 			return &ContentModerationDecision{
 				Allowed:    false,
 				Blocked:    true,
@@ -279,7 +288,7 @@ func (s *ContentModerationService) checkSync(ctx context.Context, input ContentM
 	flagged, highestCategory, highestScore := evaluateModerationScores(result.CategoryScores, cfg.Thresholds)
 	action := ContentModerationActionAllow
 	blocked := false
-	if allowBlock && flagged && cfg.Mode == ContentModerationModePreBlock {
+	if allowBlock && flagged && cfg.Mode == ContentModerationModePreBlock && !input.riskControlLogOnly {
 		action = ContentModerationActionBlock
 		blocked = true
 	}
@@ -351,4 +360,13 @@ func (s *ContentModerationService) recordPreBlockSyncMetric(latencyMS int, actio
 	default:
 		s.preBlockAllowed.Add(1)
 	}
+}
+
+// contentModerationMetricAction reports trusted-user hits as allowed so
+// pre-block metrics describe what the client actually received.
+func contentModerationMetricAction(input ContentModerationCheckInput, action string) string {
+	if input.riskControlLogOnly {
+		return ContentModerationActionAllow
+	}
+	return action
 }

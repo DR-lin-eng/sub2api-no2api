@@ -152,6 +152,10 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 	if enabled, _ := h.gatewayService.CyberSessionBlockRuntime(c.Request.Context()); !enabled {
 		return false
 	}
+	// 可信用户只审计：不读取会话屏蔽表，避免本地自动拦截。
+	if h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey) {
+		return false
+	}
 	key := service.CyberSessionBlockKey(apiKey.ID, c, body)
 	if key == "" {
 		return false
@@ -286,6 +290,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 		requestCtx = c.Request.Context()
 	}
 	platform := resolveOpsPlatform(requestCtx, apiKey, guessPlatformFromPath(requestPath))
+	logOnly := gwSvc != nil && gwSvc.CyberPolicyLogOnly(requestCtx, apiKey)
 	var clientRequestID, userAgent, clientIPStr string
 	if c.Request != nil {
 		clientRequestID, _ = c.Request.Context().Value(ctxkey.ClientRequestID).(string)
@@ -337,6 +342,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 				UpstreamStatus:  mark.UpstreamStatus,
 				UpstreamInTok:   mark.UpstreamInTok,
 				UpstreamOutTok:  mark.UpstreamOutTok,
+				LogOnly:         logOnly,
 			})
 		}
 		if forwardErrored && gwSvc != nil {
@@ -361,7 +367,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 				ChannelUsageFields: channelFields,
 			})
 		}
-		if gwSvc != nil && cyberBlockKey != "" {
+		if gwSvc != nil && cyberBlockKey != "" && !logOnly {
 			gwSvc.MarkCyberSessionBlocked(ctx, cyberBlockKey)
 		}
 		if opsSvc != nil {
