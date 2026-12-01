@@ -50,6 +50,8 @@ const (
 	PlatformOpenCodeGo  = domain.PlatformOpenCodeGo
 	PlatformTypeSafe    = domain.PlatformTypeSafe
 	PlatformMultimodal  = domain.PlatformMultimodal
+	PlatformCommandCode = domain.PlatformCommandCode
+	PlatformCline       = domain.PlatformCline
 	PlatformComposite   = domain.PlatformComposite
 )
 
@@ -87,12 +89,7 @@ const (
 )
 
 func IsCNProvider(platform string) bool {
-	switch platform {
-	case PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax:
-		return true
-	default:
-		return false
-	}
+	return domain.IsCNProviderPlatform(platform)
 }
 
 func IsOpenCodeGo(platform string) bool {
@@ -104,26 +101,18 @@ func IsMultimodal(platform string) bool {
 }
 
 func IsMultiProtocolAPIKeyProvider(platform string) bool {
-	return IsCNProvider(platform) || IsOpenCodeGo(platform)
+	return domain.IsMultiProtocolPlatform(platform)
 }
 
-// AllowedQuotaPlatforms 是允许设置 user × platform quota 的平台列表（单一权威来源）。
-// ent/schema/user_platform_quota.go 的 Validate 函数独立维护（构建期约束），
-// 若新增平台需同步修改该 schema。
-var AllowedQuotaPlatforms = []string{
-	PlatformAnthropic,
-	PlatformOpenAI,
-	PlatformGemini,
-	PlatformAntigravity,
-	PlatformGrok,
-	PlatformKimi,
-	PlatformZhipu,
-	PlatformDeepseek,
-	PlatformMiniMax,
-	PlatformOpenCodeGo,
-	PlatformTypeSafe,
-	PlatformMultimodal,
+// IsModelRoutedProvider reports whether platform is a multi-model aggregator
+// (OpenCode, Command Code, Cline) whose upstream protocol is chosen per model.
+func IsModelRoutedProvider(platform string) bool {
+	return domain.IsModelRoutedPlatform(platform)
 }
+
+// AllowedQuotaPlatforms 是允许设置 user × platform quota 的平台列表，派生自
+// domain 平台清单；ent/schema/user_platform_quota.go 校验与迁移 CHECK 同步维护。
+var AllowedQuotaPlatforms = domain.ConcretePlatformIDs()
 
 // IsAllowedQuotaPlatform 报告 s 是否为合法的 quota platform 标识。
 func IsAllowedQuotaPlatform(s string) bool {

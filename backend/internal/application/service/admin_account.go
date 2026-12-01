@@ -797,9 +797,9 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	if err := ValidateHeaderOverrideVariableUsage(input.Type, input.Credentials); err != nil {
 		return nil, err
 	}
-	if input.Platform == PlatformOpenCodeGo {
+	if IsModelRoutedProvider(input.Platform) {
 		if input.Type != AccountTypeAPIKey {
-			return nil, infraerrors.BadRequest("OPENCODE_GO_REQUIRES_API_KEY", "OpenCode accounts require API-key credentials")
+			return nil, infraerrors.BadRequest("OPENCODE_GO_REQUIRES_API_KEY", ModelRoutedProviderLabel(input.Platform)+" accounts require API-key credentials")
 		}
 		if err := NormalizeOpenCodeGoProtocolRulesCredentials(input.Credentials); err != nil {
 			return nil, err
@@ -943,9 +943,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		if err := NormalizeHeaderOverrideCredentials(account.Credentials); err != nil {
 			return nil, err
 		}
-		if account.Platform == PlatformOpenCodeGo {
+		if IsModelRoutedProvider(account.Platform) {
 			if account.Type != AccountTypeAPIKey {
-				return nil, infraerrors.BadRequest("OPENCODE_GO_REQUIRES_API_KEY", "OpenCode accounts require API-key credentials")
+				return nil, infraerrors.BadRequest("OPENCODE_GO_REQUIRES_API_KEY", ModelRoutedProviderLabel(account.Platform)+" accounts require API-key credentials")
 			}
 			if err := NormalizeOpenCodeGoProtocolRulesCredentials(account.Credentials); err != nil {
 				return nil, err

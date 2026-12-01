@@ -343,18 +343,21 @@ func openCodeGoNativeProtocol(account *Account, model string) string {
 // 显式 pinned 协议优先；adaptive（默认）先走 credentials.protocol_rules，
 // 未配置时回落内置默认表；已配置但未命中则走 Chat Completions。
 func (a *Account) ResolveOpenCodeGoUpstreamProtocol(model string) string {
-	if a == nil || !a.IsOpenCodeGo() {
+	if a == nil || !a.RoutesProtocolByModel() {
 		return ""
 	}
+	var protocol string
 	switch a.GetAPIProtocol() {
 	case APIProtocolChatCompletions, APIProtocolAnthropic, APIProtocolResponses:
-		return a.GetAPIProtocol()
+		protocol = a.GetAPIProtocol()
 	default:
 		if rules, present := a.openCodeGoProtocolRules(); present {
-			return matchOpenCodeGoProtocolRules(model, rules)
+			protocol = matchOpenCodeGoProtocolRules(model, rules)
+		} else {
+			protocol = matchOpenCodeGoProtocolRules(model, a.defaultModelRoutedProtocolRules())
 		}
-		return matchOpenCodeGoProtocolRules(model, defaultOpenCodeProtocolRules(a.GetOpenCodeAccountMode()))
 	}
+	return a.clampModelRoutedProtocol(protocol)
 }
 
 func openCodeGoQuotaURL(baseURL string) string {
