@@ -190,4 +190,38 @@ describe('admin DashboardView', () => {
     })
     await flushPromises()
   })
+
+  it('reloads user insights ranked by actual cost when the metric toggle changes', async () => {
+    const wrapper = mount(DashboardView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          LoadingSpinner: true,
+          Icon: true,
+          DateRangePicker: true,
+          Select: true,
+          ModelDistributionChart: true,
+          TokenUsageTrend: true,
+          Line: true
+        }
+      }
+    })
+    await flushPromises()
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
+      include_users_trend: true,
+      users_trend_metric: 'tokens'
+    }))
+
+    getSnapshotV2.mockClear()
+    await wrapper.get('[data-testid="user-trend-metric-actual_cost"]').trigger('click')
+    await flushPromises()
+
+    expect(getSnapshotV2).toHaveBeenCalledTimes(1)
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
+      include_stats: false,
+      include_users_trend: true,
+      users_trend_metric: 'actual_cost'
+    }))
+    expect(wrapper.get('[data-testid="user-trend-metric-actual_cost"]').attributes('aria-pressed')).toBe('true')
+  })
 })

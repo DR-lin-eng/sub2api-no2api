@@ -164,7 +164,9 @@ let taskRequestId = 0
 const noop = () => {}
 
 const resetFilters = () => {
-  localFilters.value = { ...props.filters }
+  // Cleanup tasks do not support the compaction filter; never carry it into the
+  // dialog so the summary cannot imply a narrower delete than will run.
+  localFilters.value = { ...props.filters, native_compaction_v2: null }
   localStartDate.value = props.startDate
   localEndDate.value = props.endDate
   localFilters.value.start_date = localStartDate.value

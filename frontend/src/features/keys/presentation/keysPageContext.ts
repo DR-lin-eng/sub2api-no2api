@@ -78,6 +78,8 @@ export interface KeysTableContext {
   confirmDelete: (key: ApiKey) => void
   showCreateModal: Ref<boolean>
   handleSort: (key: string, order: 'asc' | 'desc') => void
+  selectedKeyIds: Ref<number[]>
+  updateSelectedKeyIds: (keys: Array<string | number>) => void
 }
 
 export interface KeyEditorDialogContext {

@@ -3459,3 +3459,26 @@ func TestGatewayService_ResolveGatewayGroup_DetectsFallbackCycle(t *testing.T) {
 	require.Nil(t, gotID)
 	require.Contains(t, err.Error(), "fallback group cycle")
 }
+
+func TestGatewayService_ResolveClaudeCodeRoutingGroupID(t *testing.T) {
+	groupID := int64(10)
+	fallbackID := int64(11)
+	cycleID := int64(12)
+	groupRepo := &mockGroupRepoForGateway{
+		groups: map[int64]*Group{
+			groupID:    {ID: groupID, Platform: PlatformAnthropic, Status: StatusActive, ClaudeCodeOnly: true, FallbackGroupID: &fallbackID},
+			fallbackID: {ID: fallbackID, Platform: PlatformAnthropic, Status: StatusActive},
+			cycleID:    {ID: cycleID, Platform: PlatformAnthropic, Status: StatusActive, ClaudeCodeOnly: true, FallbackGroupID: &cycleID},
+		},
+	}
+	svc := &GatewayService{groupRepo: groupRepo}
+
+	got := svc.ResolveClaudeCodeRoutingGroupID(context.Background(), &groupID)
+	require.NotNil(t, got)
+	require.Equal(t, fallbackID, *got)
+
+	got = svc.ResolveClaudeCodeRoutingGroupID(context.Background(), &cycleID)
+	require.Equal(t, &cycleID, got, "resolution errors keep the API key group for selection to report")
+
+	require.Nil(t, svc.ResolveClaudeCodeRoutingGroupID(context.Background(), nil))
+}

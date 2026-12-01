@@ -1,4 +1,5 @@
 import grokCatalog from './accounts.grok-catalog'
+import claudeResetCredits from './accounts.claude-reset'
 import upstreamUsage from './accounts.upstream-usage'
 import billingMessages from './accounts.billing'
 import accountPriority from './accountPriority'
@@ -747,7 +748,10 @@ export default {
         blockedName: 'This header cannot be overridden (auth and connection-control headers are managed by the system)',
         duplicateName: 'Duplicate header name (matching is case-insensitive)',
         invalidValue: 'Invalid header value (control characters are not allowed; max length 8192)',
-        tooManyEntries: 'Too many header override entries (max 64)'
+        tooManyEntries: 'Too many header override entries (max 64)',
+        invalidVariable: 'Invalid variable: use one of the identity variables listed below',
+        variableNotAllowed: 'OAuth accounts do not support identity variables; use a fixed value',
+        variablesHint: 'Identity variables (API key accounts only; replaced with the gateway identity of each request, and the header is not sent when no user is available):'
       },
       grokCustomBaseUrl: {
         title: 'Custom Upstream URL',
@@ -1453,6 +1457,7 @@ export default {
         unlimitedSubscription: 'Unlimited subscription',
         subscriptionExpired: 'Subscription expired'
       },
+      claudeResetCredits,
       openaiQuotaReset: {
         count: 'Credits', reset: 'Reset', localStats: 'Local counters', serverUsage: 'Server token usage', serverUsageFields: { lifetimeTokens: 'Lifetime tokens', peakDailyTokens: 'Peak daily tokens', longestRunningTurnSec: 'Longest running turn', currentStreakDays: 'Current streak', longestStreakDays: 'Longest streak', dailyBucket: 'Daily tokens', currentResetCycleTokens: 'Current reset-cycle tokens', approximate: 'approx.' },
         countTooltipLoad: 'Server data is loaded by the Query button',

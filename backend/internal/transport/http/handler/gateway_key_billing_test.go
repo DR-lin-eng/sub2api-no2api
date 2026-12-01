@@ -309,3 +309,31 @@ func TestGatewayHandlerKeyBillingInfoSharesBillingResolverCacheByPlatform(t *tes
 		})
 	}
 }
+
+func TestKeyBillingIncludesAcceptsListsAndRepeats(t *testing.T) {
+	for query, want := range map[string]bool{
+		"":                             false,
+		"?include=group":               true,
+		"?include=other,%20group":      true,
+		"?include=other&include=group": true,
+		"?include=groups":              false,
+	} {
+		gin.SetMode(gin.TestMode)
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/v1/sub2api/billing"+query, nil)
+		require.Equal(t, want, keyBillingIncludes(c, "group"), query)
+	}
+}
+
+func TestKeyBillingInfoGroupFieldsOnlyWhenLoaded(t *testing.T) {
+	base := keyBillingInfoWithGroupResponse{keyBillingInfoResponse: keyBillingInfoResponse{Object: "sub2api.key_billing"}}
+	encoded, err := json.Marshal(base)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "group_name")
+	base.BillingGroupInfo = &service.BillingGroupInfo{Name: "A", Description: "B"}
+	encoded, err = json.Marshal(base)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"object":"sub2api.key_billing"`)
+	require.Contains(t, string(encoded), `"group_name":"A"`)
+	require.Contains(t, string(encoded), `"group_description":"B"`)
+}

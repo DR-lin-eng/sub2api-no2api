@@ -12,7 +12,7 @@ func TestWSPassthroughUsageMeta_InitFromFirstFrame_MappedModelCandidate(t *testi
 	body := []byte(`{"type":"response.create","model":"sol","reasoning":{"effort":"max"}}`)
 
 	meta := newOpenAIWSPassthroughUsageMeta("sol", body)
-	meta.initFromFirstFrame(body, "gpt-5.6-sol")
+	meta.initFromFirstFrame(body, "gpt-5.6-sol", nil)
 
 	got := meta.reasoningEffort.Load()
 	require.NotNil(t, got, "reasoning effort should be set")
@@ -23,7 +23,7 @@ func TestWSPassthroughUsageMeta_InitFromFirstFrame_NonGPT56FallsBackToXHigh(t *t
 	body := []byte(`{"type":"response.create","model":"gpt-5.4","reasoning":{"effort":"max"}}`)
 
 	meta := newOpenAIWSPassthroughUsageMeta("gpt-5.4", body)
-	meta.initFromFirstFrame(body, "gpt-5.4")
+	meta.initFromFirstFrame(body, "gpt-5.4", nil)
 
 	got := meta.reasoningEffort.Load()
 	require.NotNil(t, got)
@@ -34,7 +34,7 @@ func TestWSPassthroughUsageMeta_UpdateFromResponseCreate_MappedModelCandidate(t 
 	body := []byte(`{"type":"response.create","model":"sol","reasoning":{"effort":"max"}}`)
 
 	meta := newOpenAIWSPassthroughUsageMeta("sol", body)
-	meta.updateFromResponseCreate(body, "gpt-5.6-sol", "sol")
+	meta.updateFromResponseCreate(body, "gpt-5.6-sol", "sol", nil)
 
 	got := meta.reasoningEffort.Load()
 	require.NotNil(t, got)

@@ -739,6 +739,9 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 		}
 
 		status := c.Writer.Status()
+		if shouldSkipOpsClientClosed(c, ops, status) {
+			return
+		}
 		if shouldSuppressOpsBusinessLimited429(c, ops, status) {
 			return
 		}
@@ -1718,6 +1721,18 @@ func isOpsLocalBusinessLimitError(code string, msg string) bool {
 		strings.Contains(msg, "this account only allows codex official clients") ||
 		strings.Contains(msg, "openai wsv1 is temporarily unsupported") ||
 		strings.Contains(msg, "openai codex passthrough requires a non-empty instructions field")
+}
+
+// shouldSkipOpsClientClosed drops pure client-cancel 499s under IgnoreContextCanceled.
+// A 499 after an observed upstream error is still recorded as an upstream failure.
+func shouldSkipOpsClientClosed(c *gin.Context, ops *service.OpsService, status int) bool {
+	if status != statusClientClosedRequest || ops == nil {
+		return false
+	}
+	if !ops.OpsAdvancedSettingsSnapshot().IgnoreContextCanceled {
+		return false
+	}
+	return !hasOpsUpstreamErrorContext(c)
 }
 
 func hasOpsUpstreamErrorContext(c *gin.Context) bool {

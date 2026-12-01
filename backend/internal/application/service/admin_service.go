@@ -160,6 +160,8 @@ type CreateUserInput struct {
 	RPMLimit       int
 	SchedulingTier *RequestSchedulingTier
 	AllowedGroups  []int64
+	// RestrictPublicGroups 为 true 时公开分组也需落在 AllowedGroups 中。
+	RestrictPublicGroups bool
 	// ActorAdminID 执行本次操作的管理员ID(来自JWT)，仅用于权限敏感操作的审计日志。
 	ActorAdminID int64
 }
@@ -176,6 +178,8 @@ type UpdateUserInput struct {
 	SchedulingTier *RequestSchedulingTier
 	Status         string
 	AllowedGroups  *[]int64 // 使用指针区分"未提供"和"设置为空数组"
+	// RestrictPublicGroups 使用指针区分"未提供"和显式开关。
+	RestrictPublicGroups *bool
 	// GroupRates 用户专属分组倍率配置
 	// map[groupID]*rate，nil 表示删除该分组的专属倍率
 	GroupRates map[int64]*float64
@@ -420,6 +424,7 @@ type UpdateAccountInput struct {
 	AutoPauseOnExpired    *bool
 	ProbeEnabled          *bool
 	RateSyncEnabled       *bool
+	GroupSyncEnabled      *bool
 	SkipMixedChannelCheck bool // 跳过混合渠道检查（用户已确认风险）
 }
 

@@ -225,6 +225,12 @@
             </label>
             <Select v-model="filters.upstream_model_mismatch" :options="upstreamModelMismatchOptions" @change="emitChange" />
           </div>
+          <div v-if="mode === 'usage' && showActions" class="min-w-0">
+            <label class="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
+              {{ t('admin.usage.compactionFilter') }}
+            </label>
+            <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="emitChange" />
+          </div>
 
           <!-- Error Phase Filter (errors only) -->
           <div v-if="mode === 'errors'" class="min-w-0">
@@ -317,7 +323,7 @@ const activeSecondaryFilterCount = computed(() => {
   } else {
     keys.push('request_type', 'billing_type')
     if (props.mode === 'usage') {
-      keys.push('billing_mode', 'upstream_model_mismatch')
+      keys.push('billing_mode', 'upstream_model_mismatch', 'native_compaction_v2')
     }
   }
   return keys.filter((key) => isFilterActive(f[key])).length
@@ -399,6 +405,11 @@ const billingModeOptions = ref<SelectOption[]>([
   { value: 'image', label: t('admin.usage.billingModeImage') },
   { value: 'video', label: t('admin.usage.billingModeVideo') },
   { value: 'live', label: t('admin.usage.billingModeLive') }
+])
+
+const compactionOptions = ref<SelectOption[]>([
+  { value: null, label: t('admin.usage.allCompactionTypes') },
+  { value: true, label: t('admin.usage.compactionOnly') }
 ])
 
 const upstreamModelMismatchOptions = ref<SelectOption[]>([

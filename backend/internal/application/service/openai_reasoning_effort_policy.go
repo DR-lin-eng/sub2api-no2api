@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
@@ -46,6 +47,15 @@ func IsReasoningEffortPolicyDenied(err error) bool {
 var openAIReasoningEffortValues = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
 
 type openAIReasoningEffortPolicyContextKey struct{}
+
+type requestedReasoningEffortContextKey struct{}
+
+// requestedReasoningEffortHolder lets a handler bind the client effort before
+// the service decides whether the bound policy actually rewrites it.
+type requestedReasoningEffortHolder struct {
+	value   string
+	applied atomic.Bool
+}
 
 type openAIReasoningEffortPolicy struct {
 	maxEffort string
@@ -249,7 +259,11 @@ func ApplyOpenAIReasoningEffortPolicyFromContext(ctx context.Context, body []byt
 	if !ok {
 		return body, false, nil
 	}
-	return ApplyOpenAIReasoningEffortPolicy(body, policy.maxEffort, policy.mappings, policy.overLimit)
+	out, changed, err := ApplyOpenAIReasoningEffortPolicy(body, policy.maxEffort, policy.mappings, policy.overLimit)
+	if changed && err == nil {
+		markRequestedReasoningEffortApplied(ctx)
+	}
+	return out, changed, err
 }
 
 // mapReasoningEffort selects the most specific matching rule in one pass:
@@ -385,16 +399,102 @@ func ApplyOpenAIReasoningEffortPolicy(body []byte, maxEffort string, mappings []
 	return result, changed, nil
 }
 
-func applyOpenAIWSReasoningEffortPolicy(payload []byte, hooks *OpenAIWSIngressHooks) ([]byte, error) {
+// applyOpenAIWSReasoningEffortPolicy also returns the client effort when the
+// policy rewrote it, so usage can show the value before mapping.
+func applyOpenAIWSReasoningEffortPolicy(payload []byte, hooks *OpenAIWSIngressHooks) ([]byte, *string, error) {
 	if hooks == nil || (hooks.MaxReasoningEffort == "" && len(hooks.ReasoningEffortMappings) == 0) {
-		return payload, nil
+		return payload, nil, nil
 	}
 	capped, changed, err := ApplyOpenAIReasoningEffortPolicy(payload, hooks.MaxReasoningEffort, hooks.ReasoningEffortMappings, hooks.MaxReasoningEffortOverLimit)
 	if err != nil {
-		return payload, err
+		return payload, nil, err
 	}
 	if changed {
-		return capped, nil
+		return capped, RequestedReasoningEffortFromBody(payload), nil
 	}
-	return payload, nil
+	return payload, nil, nil
+}
+
+// RequestedReasoningEffortFromBody returns the explicit client effort in
+// canonical form ("max" is kept), or nil when absent or unrecognized.
+func RequestedReasoningEffortFromBody(body []byte) *string {
+	for _, field := range gjson.GetManyBytes(body, "reasoning.effort", "reasoning_effort", "output_config.effort") {
+		if field.Type != gjson.String {
+			continue
+		}
+		if canonical := NormalizeMaxReasoningEffort(field.String()); canonical != "" {
+			return &canonical
+		}
+	}
+	return nil
+}
+
+// WithRequestedReasoningEffort binds the client effort of a request whose
+// effort the group policy already rewrote.
+func WithRequestedReasoningEffort(ctx context.Context, effort *string) context.Context {
+	return withRequestedReasoningEffort(ctx, effort, true)
+}
+
+// WithPendingRequestedReasoningEffort binds the client effort for a policy
+// that is applied later by ApplyOpenAIReasoningEffortPolicyFromContext; it is
+// reported only if that call rewrites the effort.
+func WithPendingRequestedReasoningEffort(ctx context.Context, effort *string) context.Context {
+	return withRequestedReasoningEffort(ctx, effort, false)
+}
+
+func withRequestedReasoningEffort(ctx context.Context, effort *string, applied bool) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if effort == nil || strings.TrimSpace(*effort) == "" {
+		return ctx
+	}
+	holder := &requestedReasoningEffortHolder{value: strings.TrimSpace(*effort)}
+	holder.applied.Store(applied)
+	return context.WithValue(ctx, requestedReasoningEffortContextKey{}, holder)
+}
+
+// RequestedReasoningEffortFromContext returns the bound client effort once a
+// policy rewrite has been applied, otherwise nil.
+func RequestedReasoningEffortFromContext(ctx context.Context) *string {
+	if ctx == nil {
+		return nil
+	}
+	holder, ok := ctx.Value(requestedReasoningEffortContextKey{}).(*requestedReasoningEffortHolder)
+	if !ok || holder == nil || !holder.applied.Load() {
+		return nil
+	}
+	value := holder.value
+	return &value
+}
+
+func markRequestedReasoningEffortApplied(ctx context.Context) {
+	if holder, ok := ctx.Value(requestedReasoningEffortContextKey{}).(*requestedReasoningEffortHolder); ok && holder != nil {
+		holder.applied.Store(true)
+	}
+}
+
+func firstNonNilString(values ...*string) *string {
+	for _, value := range values {
+		if value != nil {
+			return value
+		}
+	}
+	return nil
+}
+
+// requestedReasoningEffortForUsage keeps the requested effort only when it
+// differs from the forwarded one, so unchanged requests store NULL.
+func requestedReasoningEffortForUsage(requested, effective *string) *string {
+	if requested == nil {
+		return nil
+	}
+	value := strings.TrimSpace(*requested)
+	if value == "" {
+		return nil
+	}
+	if effective != nil && strings.EqualFold(value, strings.TrimSpace(*effective)) {
+		return nil
+	}
+	return &value
 }

@@ -318,9 +318,25 @@
 
           <!-- User Usage Trend (Full Width) -->
           <div class="card p-4">
-            <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.dashboard.recentUsage') }} (Top 12)
-            </h3>
+            <div class="mb-4 flex items-center justify-between gap-3">
+              <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+                {{ t('admin.dashboard.recentUsage') }} (Top 12)
+              </h3>
+              <div class="flex gap-1" role="group" :aria-label="t('admin.dashboard.recentUsage')">
+                <button
+                  v-for="metric in userTrendMetrics"
+                  :key="metric"
+                  type="button"
+                  class="rounded px-2 py-1 text-xs"
+                  :class="userTrendMetric === metric ? 'bg-primary-600 text-white' : 'text-gray-600 dark:text-gray-300'"
+                  :aria-pressed="userTrendMetric === metric"
+                  :data-testid="`user-trend-metric-${metric}`"
+                  @click="setUserTrendMetric(metric)"
+                >
+                  {{ t(metric === 'tokens' ? 'admin.dashboard.tokens' : 'admin.dashboard.actualSpending') }}
+                </button>
+              </div>
+            </div>
             <div class="h-64">
               <div v-if="userTrendLoading" class="flex h-full items-center justify-center">
                 <LoadingSpinner size="md" />
@@ -361,6 +377,7 @@ import type {
   UserUsageTrendPoint,
   UserSpendingRankingItem
 } from '@/types'
+import type { UserTrendMetric } from '@/features/admin-dashboard/data/datasources/adminDashboardDatasource'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import LoadingSpinner from '@/common/widgets/feedback/LoadingSpinner.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
@@ -414,6 +431,9 @@ const rankingTotalActualCost = ref(0)
 const rankingTotalRequests = ref(0)
 const rankingTotalTokens = ref(0)
 let dashboardLoadSeq = 0
+let userInsightsLoadSeq = 0
+const userTrendMetrics = ['tokens', 'actual_cost'] as const satisfies readonly UserTrendMetric[]
+const userTrendMetric = ref<UserTrendMetric>('tokens')
 const rankingLimit = 12
 
 // Date range
@@ -468,7 +488,7 @@ const lineOptions = computed(() => ({
       },
       callbacks: {
         label: (context: any) => {
-          return `${context.dataset.label}: ${formatTokens(context.raw)}`
+          return `${context.dataset.label}: ${formatUserTrendValue(Number(context.raw))}`
         }
       }
     }
@@ -494,7 +514,7 @@ const lineOptions = computed(() => ({
         font: {
           size: 10
         },
-        callback: (value: string | number) => formatTokens(Number(value))
+        callback: (value: string | number) => formatUserTrendValue(Number(value))
       }
     }
   }
@@ -528,7 +548,7 @@ const userTrendChartData = computed(() => {
     if (!userGroups.has(key)) {
       userGroups.set(key, { name: getDisplayName(point), data: new Map() })
     }
-    userGroups.get(key)!.data.set(point.date, point.tokens)
+    userGroups.get(key)!.data.set(point.date, userTrendMetric.value === 'tokens' ? point.tokens : point.actual_cost)
   })
 
   const sortedDates = Array.from(allDates).sort()
@@ -698,7 +718,19 @@ const loadChartSnapshot = async (currentSeq: number) => {
   }
 }
 
+const formatUserTrendValue = (value: number): string =>
+  userTrendMetric.value === 'tokens' ? formatTokens(value) : `$${formatCost(value)}`
+
+const setUserTrendMetric = (metric: UserTrendMetric) => {
+  if (userTrendMetric.value === metric) return
+  userTrendMetric.value = metric
+  userTrend.value = []
+  void loadUserInsightsSnapshot(dashboardLoadSeq)
+}
+
 const loadUserInsightsSnapshot = async (currentSeq: number) => {
+  const insightsSeq = ++userInsightsLoadSeq
+  const isCurrent = () => currentSeq === dashboardLoadSeq && insightsSeq === userInsightsLoadSeq
   userTrendLoading.value = true
   userTrendError.value = false
   rankingLoading.value = true
@@ -714,17 +746,18 @@ const loadUserInsightsSnapshot = async (currentSeq: number) => {
       include_group_stats: false,
       include_users_trend: true,
       users_trend_limit: 12,
+      users_trend_metric: userTrendMetric.value,
       include_user_ranking: true,
       user_ranking_limit: rankingLimit
     })
-    if (currentSeq !== dashboardLoadSeq) return
+    if (!isCurrent()) return
     userTrend.value = response.users_trend || []
     rankingItems.value = response.ranking || []
     rankingTotalActualCost.value = response.ranking_total_actual_cost || 0
     rankingTotalRequests.value = response.ranking_total_requests || 0
     rankingTotalTokens.value = response.ranking_total_tokens || 0
   } catch (error) {
-    if (currentSeq !== dashboardLoadSeq) return
+    if (!isCurrent()) return
     console.error('Error loading dashboard user insights:', error)
     userTrend.value = []
     userTrendError.value = true
@@ -734,7 +767,7 @@ const loadUserInsightsSnapshot = async (currentSeq: number) => {
     rankingTotalTokens.value = 0
     rankingError.value = true
   } finally {
-    if (currentSeq === dashboardLoadSeq) {
+    if (isCurrent()) {
       userTrendLoading.value = false
       rankingLoading.value = false
     }

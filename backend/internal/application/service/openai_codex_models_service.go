@@ -580,7 +580,7 @@ func (s *OpenAIGatewayService) fetchCodexModelsManifestUpstream(ctx context.Cont
 	}
 	metadataBody := body
 	if request.useAPIKeyUpstream {
-		body, err = adjustAPIKeyCodexModelsManifest(body)
+		body, err = adjustAPIKeyCodexModelsManifest(body, codexSearchToolBridgeAccount(request.account))
 		if err != nil {
 			return nil, &codexModelsManifestUpstreamError{
 				err: infraerrors.Newf(
@@ -619,8 +619,12 @@ var apiKeyCodexModelsWithoutResponsesLite = map[string]struct{}{
 // adjustAPIKeyCodexModelsManifest prevents Codex from selecting Responses
 // Lite for custom API key providers. Those clients do not install web.run in
 // Lite mode, so the affected model manifests must advertise the full Responses
-// path. Return the original body when no targeted true value is present.
-func adjustAPIKeyCodexModelsManifest(body []byte) ([]byte, error) {
+// path. When every request for the account goes through the Responses to Chat
+// Completions bridge, which emulates tool_search, models without an explicit
+// supports_search_tool field advertise it so Codex discovers MCP/App tools
+// lazily; image generation models are skipped. A nil
+// searchToolAccount disables this. Return the original body when nothing changes.
+func adjustAPIKeyCodexModelsManifest(body []byte, searchToolAccount *Account) ([]byte, error) {
 	var envelope map[string]json.RawMessage
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("decode JSON object: %w", err)
@@ -657,6 +661,10 @@ func adjustAPIKeyCodexModelsManifest(body []byte) ([]byte, error) {
 		// fallbacks; an explicit upstream field, including an empty array, wins.
 		if _, exists := model["input_modalities"]; !exists && codexManifestKnownImageInputModel(slug) {
 			model["input_modalities"] = json.RawMessage(`["text","image"]`)
+			modelChanged = true
+		}
+		if _, exists := model["supports_search_tool"]; !exists && codexModelUsesSearchToolBridge(searchToolAccount, slug) {
+			model["supports_search_tool"] = json.RawMessage("true")
 			modelChanged = true
 		}
 		if _, exists := model["service_tiers"]; !exists && codexManifestKnownPriorityTierModel(slug) {
@@ -802,6 +810,21 @@ func validateCodexModelsManifestEnvelope(body []byte) error {
 	return nil
 }
 
+// codexSearchToolBridgeAccount returns account when its Responses requests go
+// through the Chat Completions bridge, which emulates tool_search.
+func codexSearchToolBridgeAccount(account *Account) *Account {
+	if !shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
+		return nil
+	}
+	return account
+}
+
+// The decision depends only on the slug, so alias projection, which copies the
+// target entry, stays consistent with how that target is routed.
+func codexModelUsesSearchToolBridge(account *Account, slug string) bool {
+	return account != nil && !IsGPTImageGenerationModel(slug)
+}
+
 func buildCodexModelsManifestCacheKey(request codexModelsManifestRequest) string {
 	hasher := sha256.New()
 	routeKey := ""
@@ -809,6 +832,11 @@ func buildCodexModelsManifestCacheKey(request codexModelsManifestRequest) string
 		routeKey = accountEgressRoute(request.account, request.proxyURL).CacheKey()
 	}
 	_, _ = fmt.Fprintf(hasher, "%d\n%d\n%s\n%s\n%s\n", request.accountID, request.credentialAccountID, request.proxyURL, routeKey, request.url)
+	// The cached body is adjusted for the account's Responses route, so a route
+	// change must not be served from (or renewed by 304 on) the old entry.
+	if codexSearchToolBridgeAccount(request.account) != nil {
+		_, _ = fmt.Fprint(hasher, "search_tool_bridge\n")
+	}
 	headerNames := make([]string, 0, len(request.headers))
 	for name := range request.headers {
 		headerNames = append(headerNames, name)

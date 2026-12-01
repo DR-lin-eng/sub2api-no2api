@@ -887,8 +887,11 @@ func (s *BillingCacheService) incrementUserPlatformQuotaUsage(userID int64, plat
 // 订阅模式：检查缓存用量未超过限额（Group限额从参数传入）
 // platform 为请求的目标平台（如 "anthropic"），传空串 "" 时跳过 user × platform quota 检查。
 func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user *User, apiKey *APIKey, group *Group, subscription *UserSubscription, platform string) error {
-	// 简易模式：跳过所有计费检查
+	// 简易模式：跳过所有计费检查；显式开启时只检查 API Key 金额窗口。
 	if s.cfg.RunMode == config.RunModeSimple {
+		if simpleModeKeyRateLimitOnly(s.cfg, apiKey) {
+			return s.checkAPIKeyRateLimits(ctx, apiKey)
+		}
 		return nil
 	}
 	if s.circuitBreaker != nil && !s.circuitBreaker.Allow() {

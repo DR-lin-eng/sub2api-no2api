@@ -53,6 +53,55 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 	return r.createAPIKey(ctx, r.client, key)
 }
 
+// CreateWithinUserLimit counts the owner's non-deleted user keys (the internal
+// Media Studio key is excluded) and inserts under a per-user transaction lock,
+// so concurrent creations cannot exceed maxActive.
+func (r *apiKeyRepository) CreateWithinUserLimit(ctx context.Context, key *service.APIKey, maxActive int, admit func(context.Context) error) error {
+	if existing := dbent.TxFromContext(ctx); existing != nil {
+		return r.createWithinUserLimitTx(ctx, existing.Client(), key, maxActive, admit)
+	}
+	tx, err := r.client.Tx(ctx)
+	if errors.Is(err, dbent.ErrTxStarted) {
+		// r.client is already transaction-bound; the lock joins that transaction.
+		return r.createWithinUserLimitTx(ctx, r.client, key, maxActive, admit)
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	ctx = dbent.NewTxContext(ctx, tx)
+	if err := r.createWithinUserLimitTx(ctx, tx.Client(), key, maxActive, admit); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *dbent.Client, key *service.APIKey, maxActive int, admit func(context.Context) error) error {
+	if _, err := client.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sub2api:apikey-create:'||$1::text, 0))", key.UserID); err != nil {
+		return err
+	}
+	count, err := client.APIKey.Query().Where(
+		apikey.DeletedAtIsNil(),
+		apikey.UserIDEQ(key.UserID),
+		apikey.Not(apikey.NameEqualFold(service.MediaStudioAPIKeyName)),
+	).Count(ctx)
+	if err != nil {
+		return err
+	}
+	if count >= maxActive {
+		return service.ErrAPIKeyCountExceeded
+	}
+	if admit != nil {
+		if err := admit(ctx); err != nil {
+			return err
+		}
+	}
+	if r.authBloom != nil {
+		return r.createWithAuthBloom(ctx, key)
+	}
+	return r.createAPIKey(ctx, client, key)
+}
+
 func (r *apiKeyRepository) createAPIKey(ctx context.Context, client *dbent.Client, key *service.APIKey) error {
 	builder := client.APIKey.Create().
 		SetUserID(key.UserID).
@@ -170,6 +219,7 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 				user.FieldBalance,
 				user.FieldConcurrency,
 				user.FieldRequestSchedulingTier,
+				user.FieldRestrictPublicGroups,
 				user.FieldBalanceNotifyEnabled,
 				user.FieldBalanceNotifyThresholdType,
 				user.FieldBalanceNotifyThreshold,
@@ -1079,6 +1129,7 @@ func userEntityToService(u *dbent.User) *service.User {
 		BalanceNotifyThreshold:     u.BalanceNotifyThreshold,
 		TotalRecharged:             u.TotalRecharged,
 		RPMLimit:                   u.RpmLimit,
+		RestrictPublicGroups:       u.RestrictPublicGroups,
 		CreatedAt:                  u.CreatedAt,
 		UpdatedAt:                  u.UpdatedAt,
 		DeletedAt:                  u.DeletedAt,

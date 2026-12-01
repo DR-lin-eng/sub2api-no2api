@@ -142,6 +142,17 @@
               <input :value="entry.ultrafast_multiplier" @input="emitField('ultrafast_multiplier', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-ultrafast_multiplier" />
             </div>
+            <div v-if="props.enableTierMultipliers" class="col-span-full" data-testid="pricing-reasoning-effort-multipliers">
+              <label class="text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliers') }}</label>
+              <p class="text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliersHint') }}</p>
+              <div class="mt-0.5 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                <div v-for="effort in REASONING_EFFORT_BILLING_KEYS" :key="effort">
+                  <label class="text-xs text-gray-400">{{ effort }}</label>
+                  <input :value="entry.reasoning_effort_multipliers?.[effort] ?? ''" @input="emitReasoningMultiplier(effort, ($event.target as HTMLInputElement).value)"
+                    type="number" step="any" min="0" class="input mt-0.5 text-sm" placeholder="1" :data-testid="`pricing-reasoning-${effort}`" />
+                </div>
+              </div>
+            </div>
             <div>
               <label class="text-xs text-gray-400">{{ t('admin.channels.form.cacheReadPrice') }}</label>
               <input :value="entry.cache_read_price" @input="emitField('cache_read_price', ($event.target as HTMLInputElement).value)"
@@ -276,6 +287,7 @@ import ModelTagInput from './ModelTagInput.vue'
 import TimePricingSection from './TimePricingSection.vue'
 import type { PricingFormEntry, IntervalFormEntry } from '../adminChannelSignals'
 import { perTokenToMTok, getPlatformTagClass } from '../adminChannelSignals'
+import { REASONING_EFFORT_BILLING_KEYS } from '../channelFormCodec'
 import type { BillingMode } from '@/features/admin-channels/data/datasources/adminChannelsDatasource'
 import channelsAPI from '@/features/admin-channels/data/datasources/adminChannelsDatasource'
 
@@ -312,6 +324,13 @@ const timePricingValue = computed(() => props.entry.time_pricing || { timezone: 
 
 function emitField(field: keyof PricingFormEntry, value: string) {
   emit('update', { ...props.entry, [field]: value === '' ? null : value })
+}
+
+function emitReasoningMultiplier(effort: string, value: string) {
+  const next = { ...(props.entry.reasoning_effort_multipliers || {}) }
+  if (value === '') delete next[effort]
+  else next[effort] = value
+  emit('update', { ...props.entry, reasoning_effort_multipliers: Object.keys(next).length > 0 ? next : null })
 }
 
 function addInterval() {

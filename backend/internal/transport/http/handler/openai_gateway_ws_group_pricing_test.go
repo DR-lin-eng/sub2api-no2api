@@ -217,11 +217,14 @@ func TestRefreshOpenAIWSTurnBillingAPIKey(t *testing.T) {
 		return k
 	}
 
-	t.Run("same group adopts the latest group and nothing else", func(t *testing.T) {
+	t.Run("same group adopts the latest group and spending caps only", func(t *testing.T) {
 		got := refreshOpenAIWSTurnBillingAPIKey(context.Background(), wsTurnAPIKeyLookupFunc(func(ctx context.Context, key string) (*service.APIKey, error) {
 			require.Equal(t, "sk-conn", key)
-			return latestWith(nil), nil
+			return latestWith(func(k *service.APIKey) { k.RateLimit1d = 4; k.Quota = 99 }), nil
 		}), conn)
+		require.InDelta(t, 4.0, got.RateLimit1d, 1e-12, "a cap added mid-connection applies to the next turn")
+		require.Zero(t, got.Quota)
+		require.Zero(t, conn.RateLimit1d)
 		require.NotSame(t, conn, got)
 		require.InDelta(t, 0.3, got.Group.RateMultiplier, 1e-12)
 		require.Same(t, conn.User, got.User, "only the group snapshot is refreshed")

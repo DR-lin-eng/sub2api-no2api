@@ -20,6 +20,10 @@ type antigravityCompatStreamSession struct {
 	firstTokenMs   *int
 	startTime      time.Time
 	meaningfulData bool
+	// preContentKeepaliveSent means HTTP 200 is committed before any content,
+	// so later failures must be reported as SSE errors instead of failover.
+	preContentKeepaliveSent     bool
+	preContentKeepaliveInterval time.Duration
 }
 
 func newAntigravityCompatStreamSession(
@@ -54,6 +58,16 @@ func (s *antigravityCompatStreamSession) consume(line string) error {
 
 func (s *antigravityCompatStreamSession) hasMeaningfulData() bool {
 	return s.meaningfulData
+}
+
+func (s *antigravityCompatStreamSession) writePreContentKeepalive(now time.Time) {
+	if s.preContentKeepaliveInterval <= 0 || s.hasMeaningfulData() || s.writer.Disconnected() ||
+		now.Sub(s.startTime) < s.preContentKeepaliveInterval {
+		return
+	}
+	if s.writer.Write([]byte(": ping\n\n")) {
+		s.preContentKeepaliveSent = true
+	}
 }
 
 func (s *antigravityCompatStreamSession) finish() (*antigravityStreamResult, error) {

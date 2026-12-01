@@ -27,3 +27,21 @@ func TestRequestSchedulingTierIsAdminOnly(t *testing.T) {
 		t.Fatalf("admin user DTO omitted scheduling tier: %s", adminJSON)
 	}
 }
+
+func TestRestrictPublicGroupsIsAdminOnly(t *testing.T) {
+	user := &service.User{ID: 1, RestrictPublicGroups: true}
+	publicJSON, err := json.Marshal(UserFromService(user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(publicJSON), "restrict_public_groups") {
+		t.Fatalf("public user DTO exposed restrict_public_groups: %s", publicJSON)
+	}
+	adminJSON, err := json.Marshal(UserFromServiceAdmin(user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(adminJSON), `"restrict_public_groups":true`) {
+		t.Fatalf("admin user DTO omitted restrict_public_groups: %s", adminJSON)
+	}
+}

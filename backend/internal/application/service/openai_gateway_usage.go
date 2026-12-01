@@ -36,6 +36,9 @@ type OpenAIRecordUsageInput struct {
 	PricingAt          time.Time
 	// CyberBlocked 为 true 时把该用量行标记为 cyber（request_type=cyber），计费逻辑不变。
 	CyberBlocked bool
+	// NativeCompactionV2 is captured by the Responses handler from stream=true
+	// plus compaction_trigger; it does not replace the request type.
+	NativeCompactionV2 bool
 	ChannelUsageFields
 }
 
@@ -61,6 +64,7 @@ type CyberPolicyUsageInput struct {
 	SessionID          string
 	RequestPayloadHash string
 	APIKeyService      APIKeyQuotaUpdater
+	NativeCompactionV2 bool
 	ChannelUsageFields
 }
 
@@ -99,6 +103,7 @@ func (s *OpenAIGatewayService) RecordCyberPolicyUsageLog(ctx context.Context, in
 		APIKeyService:      in.APIKeyService,
 		ChannelUsageFields: in.ChannelUsageFields,
 		CyberBlocked:       true,
+		NativeCompactionV2: in.NativeCompactionV2,
 	}); err != nil {
 		logger.LegacyPrintf("service.openai_gateway", "cyber usage record failed: request_id=%s err=%v", in.RequestID, err)
 	}
@@ -277,6 +282,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 					nil,
 					tokens,
 					serviceTier,
+					openAIBillingReasoningEffort(result),
 					longContextBillingEnabled,
 					modelLongContextExempt,
 					responsePricing,
@@ -307,7 +313,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		var standardErr error
 		if adoptedResponseModel != "" {
 			standardCost, _, standardErr = s.calculateOpenAIRecordUsageTokenCost(
-				ctx, apiKey, adoptedResponseModel, multiplier, nil, tokens, "",
+				ctx, apiKey, adoptedResponseModel, multiplier, nil, tokens, "", openAIBillingReasoningEffort(result),
 				longContextBillingEnabled, modelLongContextExempt, adoptedResponsePricing,
 			)
 		} else {
@@ -357,18 +363,22 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 
 	usageLog := &UsageLog{
-		ReasoningTokens:        result.Usage.ReasoningTokens,
-		UserID:                 user.ID,
-		APIKeyID:               apiKey.ID,
-		AccountID:              account.ID,
-		RequestID:              requestID,
-		Model:                  result.Model,
-		RequestedModel:         requestedModel,
-		UpstreamModel:          optionalUsageUpstreamModel(result.UpstreamModel, result.Model, requestedModel),
-		UpstreamResponseModel:  optionalTrimmedStringPtr(result.UpstreamResponseModel),
-		UpstreamModelMismatch:  upstreamModelMismatch(sentModel, result.UpstreamResponseModel),
-		ServiceTier:            billingServiceTier,
-		ReasoningEffort:        result.ReasoningEffort,
+		ReasoningTokens:       result.Usage.ReasoningTokens,
+		UserID:                user.ID,
+		APIKeyID:              apiKey.ID,
+		AccountID:             account.ID,
+		RequestID:             requestID,
+		Model:                 result.Model,
+		RequestedModel:        requestedModel,
+		UpstreamModel:         optionalUsageUpstreamModel(result.UpstreamModel, result.Model, requestedModel),
+		UpstreamResponseModel: optionalTrimmedStringPtr(result.UpstreamResponseModel),
+		UpstreamModelMismatch: upstreamModelMismatch(sentModel, result.UpstreamResponseModel),
+		ServiceTier:           billingServiceTier,
+		ReasoningEffort:       result.ReasoningEffort,
+		RequestedReasoningEffort: requestedReasoningEffortForUsage(
+			firstNonNilString(result.RequestedReasoningEffort, RequestedReasoningEffortFromContext(ctx)),
+			result.ReasoningEffort,
+		),
 		InboundEndpoint:        optionalTrimmedStringPtr(input.InboundEndpoint),
 		UpstreamEndpoint:       optionalTrimmedStringPtr(input.UpstreamEndpoint),
 		InputTokens:            actualInputTokens,
@@ -426,6 +436,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.RequestType = RequestTypeCyberBlocked
 	}
 	usageLog.OpenAIWSMode = result.OpenAIWSMode
+	usageLog.NativeCompactionV2 = input.NativeCompactionV2
+	usageLog.UpstreamRequestID = usageUpstreamRequestIDPtr(account, result.ResponseHeaders, result.OpenAIWSMode)
 	usageLog.DurationMs = &durationMs
 	usageLog.FirstTokenMs = usageFirstTokenMs(result.FirstTokenMs, result.ImageCount)
 	usageLog.OpenAITiming = result.OpenAITiming
@@ -474,7 +486,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		)
 	}
 
-	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
+	keyRateLimitOnly := simpleModeKeyRateLimitOnly(s.cfg, apiKey)
+	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple && !keyRateLimitOnly {
 		writeUsageLogBestEffort(ctx, s.usageLogRepo, usageLog, "service.openai_gateway")
 		logger.LegacyPrintf("service.openai_gateway", "[SIMPLE MODE] Usage recorded (not billed): user=%d, tokens=%d", usageLog.UserID, usageLog.TotalTokens())
 		s.deferredService.ScheduleLastUsedUpdate(account.ID)
@@ -497,10 +510,12 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 			Account:               account,
 			Subscription:          subscription,
 			RequestPayloadHash:    resolveUsageBillingPayloadFingerprint(ctx, input.RequestPayloadHash),
-			IsSubscriptionBill:    isSubscriptionBilling,
+			IsSubscriptionBill:    isSubscriptionBilling && !keyRateLimitOnly,
 			AccountRateMultiplier: accountRateMultiplier,
 			APIKeyService:         input.APIKeyService,
 			Platform:              quotaPlatform,
+
+			SimpleModeKeyRateLimitOnly: keyRateLimitOnly,
 		}, s.billingDeps(), s.usageBillingRepo)
 		return err
 	}()
@@ -592,6 +607,7 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCostWithResolution(
 			tokenImageMultiplier,
 			tokens,
 			serviceTier,
+			openAIBillingReasoningEffort(result),
 			longContextBillingEnabled,
 			modelLongContextExempt,
 			nil,
@@ -644,6 +660,7 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageTokenCost(
 	imageMultiplier *float64,
 	tokens UsageTokens,
 	serviceTier string,
+	reasoningEffort string,
 	longContextBillingEnabled bool,
 	modelLongContextExempt bool,
 	resolved *ResolvedPricing,
@@ -663,6 +680,7 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageTokenCost(
 			RateMultiplier:                 multiplier,
 			ImageRateMultiplier:            imageMultiplier,
 			ServiceTier:                    serviceTier,
+			ReasoningEffort:                reasoningEffort,
 			Resolver:                       s.resolver,
 			Resolved:                       resolved,
 			LongContextBillingEnabled:      &longContextBillingEnabled,

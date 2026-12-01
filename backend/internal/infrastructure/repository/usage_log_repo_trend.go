@@ -86,7 +86,15 @@ func (r *usageLogRepository) GetUserUsageTrend(ctx context.Context, startTime, e
 	if limit <= 0 {
 		limit = 12
 	}
-	insights, err := r.getDashboardUserInsights(ctx, startTime, endTime, granularity, limit, 0)
+	return r.GetUserUsageTrendByMetric(ctx, startTime, endTime, granularity, limit, usagestats.UserTrendMetricTokens)
+}
+
+// GetUserUsageTrendByMetric returns the trend of the top users ranked by metric.
+func (r *usageLogRepository) GetUserUsageTrendByMetric(ctx context.Context, startTime, endTime time.Time, granularity string, limit int, metric string) ([]UserUsageTrendPoint, error) {
+	if limit <= 0 {
+		limit = 12
+	}
+	insights, err := r.getDashboardUserInsights(ctx, startTime, endTime, granularity, limit, 0, metric)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +106,7 @@ func (r *usageLogRepository) GetUserSpendingRanking(ctx context.Context, startTi
 	if limit <= 0 {
 		limit = 12
 	}
-	insights, err := r.getDashboardUserInsights(ctx, startTime, endTime, "day", 0, limit)
+	insights, err := r.getDashboardUserInsights(ctx, startTime, endTime, "day", 0, limit, usagestats.UserTrendMetricTokens)
 	if err != nil {
 		return nil, err
 	}
@@ -106,17 +114,22 @@ func (r *usageLogRepository) GetUserSpendingRanking(ctx context.Context, startTi
 }
 
 // GetDashboardUserInsights returns the user trend and spending ranking from one usage_logs scan.
-func (r *usageLogRepository) GetDashboardUserInsights(ctx context.Context, startTime, endTime time.Time, granularity string, trendLimit, rankingLimit int) (*usagestats.DashboardUserInsights, error) {
+func (r *usageLogRepository) GetDashboardUserInsights(ctx context.Context, startTime, endTime time.Time, granularity string, trendLimit, rankingLimit int, trendMetric string) (*usagestats.DashboardUserInsights, error) {
 	if trendLimit <= 0 {
 		trendLimit = 12
 	}
 	if rankingLimit <= 0 {
 		rankingLimit = 12
 	}
-	return r.getDashboardUserInsights(ctx, startTime, endTime, granularity, trendLimit, rankingLimit)
+	return r.getDashboardUserInsights(ctx, startTime, endTime, granularity, trendLimit, rankingLimit, trendMetric)
 }
 
-func (r *usageLogRepository) getDashboardUserInsights(ctx context.Context, startTime, endTime time.Time, granularity string, trendLimit, rankingLimit int) (result *usagestats.DashboardUserInsights, err error) {
+func (r *usageLogRepository) getDashboardUserInsights(ctx context.Context, startTime, endTime time.Time, granularity string, trendLimit, rankingLimit int, trendMetric string) (result *usagestats.DashboardUserInsights, err error) {
+	// Both columns are fixed identifiers, never user input.
+	trendRankColumn := "tokens"
+	if usagestats.NormalizeUserTrendMetric(trendMetric) == usagestats.UserTrendMetricActualCost {
+		trendRankColumn = "actual_cost"
+	}
 	includeTrend := trendLimit != 0
 	includeRanking := rankingLimit != 0
 	if !includeTrend && !includeRanking {
@@ -168,13 +181,13 @@ func (r *usageLogRepository) getDashboardUserInsights(ctx context.Context, start
 		args = append(args, trendLimit)
 		_, _ = fmt.Fprintf(&query, `,
 			top_trend_users AS (
-				SELECT user_id FROM user_totals ORDER BY tokens DESC, user_id ASC LIMIT $%d
+				SELECT user_id FROM user_totals ORDER BY %[1]s DESC, user_id ASC LIMIT $%[2]d
 			),
 			trend_rows AS (
-				SELECT b.*, ROW_NUMBER() OVER (ORDER BY b.date ASC, b.tokens DESC, b.user_id ASC) AS row_order
+				SELECT b.*, ROW_NUMBER() OVER (ORDER BY b.date ASC, b.%[1]s DESC, b.user_id ASC) AS row_order
 				FROM user_buckets b
 				INNER JOIN top_trend_users t ON t.user_id = b.user_id
-			)`, len(args))
+			)`, trendRankColumn, len(args))
 		selects = append(selects, `
 			SELECT
 				'trend' AS row_kind, date, user_id, email, username, requests, tokens, cost, actual_cost,
@@ -309,20 +322,20 @@ func (r *usageLogRepository) GetUserUsageTrendByUserID(ctx context.Context, user
 
 // GetUserModelStats 获取指定用户的模型统计
 func (r *usageLogRepository) GetUserModelStats(ctx context.Context, userID int64, startTime, endTime time.Time) (results []ModelStat, err error) {
-	return r.getModelStatsWithFiltersBySource(ctx, startTime, endTime, userID, 0, 0, 0, "", nil, nil, nil, usagestats.ModelSourceRequested, "", nil)
+	return r.getModelStatsWithFiltersBySource(ctx, startTime, endTime, userID, 0, 0, 0, "", nil, nil, nil, usagestats.ModelSourceRequested, "", nil, nil)
 }
 
 // GetUsageTrendWithFilters returns usage trend data with optional filters
 func (r *usageLogRepository) GetUsageTrendWithFilters(ctx context.Context, startTime, endTime time.Time, granularity string, userID, apiKeyID, accountID, groupID int64, model string, requestType *int16, stream *bool, billingType *int8) (results []TrendDataPoint, err error) {
-	return r.getUsageTrendWithFilters(ctx, startTime, endTime, granularity, userID, apiKeyID, accountID, groupID, model, "", requestType, stream, billingType, "", nil)
+	return r.getUsageTrendWithFilters(ctx, startTime, endTime, granularity, userID, apiKeyID, accountID, groupID, model, "", requestType, stream, billingType, "", nil, nil)
 }
 
 func (r *usageLogRepository) GetUsageTrendWithUsageFilters(ctx context.Context, startTime, endTime time.Time, granularity string, filters UsageLogFilters) (results []TrendDataPoint, err error) {
-	return r.getUsageTrendWithFilters(ctx, startTime, endTime, granularity, filters.UserID, filters.APIKeyID, filters.AccountID, filters.GroupID, filters.Model, filters.ModelFilterSource, filters.RequestType, filters.Stream, filters.BillingType, filters.BillingMode, filters.UpstreamModelMismatch)
+	return r.getUsageTrendWithFilters(ctx, startTime, endTime, granularity, filters.UserID, filters.APIKeyID, filters.AccountID, filters.GroupID, filters.Model, filters.ModelFilterSource, filters.RequestType, filters.Stream, filters.BillingType, filters.BillingMode, filters.UpstreamModelMismatch, filters.NativeCompactionV2)
 }
 
-func (r *usageLogRepository) getUsageTrendWithFilters(ctx context.Context, startTime, endTime time.Time, granularity string, userID, apiKeyID, accountID, groupID int64, model string, modelSource string, requestType *int16, stream *bool, billingType *int8, billingMode string, upstreamModelMismatch *bool) (results []TrendDataPoint, err error) {
-	if shouldUsePreaggregatedTrend(granularity, userID, apiKeyID, accountID, groupID, model, requestType, stream, billingType, billingMode, upstreamModelMismatch) {
+func (r *usageLogRepository) getUsageTrendWithFilters(ctx context.Context, startTime, endTime time.Time, granularity string, userID, apiKeyID, accountID, groupID int64, model string, modelSource string, requestType *int16, stream *bool, billingType *int8, billingMode string, upstreamModelMismatch *bool, nativeCompactionV2 *bool) (results []TrendDataPoint, err error) {
+	if shouldUsePreaggregatedTrend(granularity, userID, apiKeyID, accountID, groupID, model, requestType, stream, billingType, billingMode, upstreamModelMismatch, nativeCompactionV2) {
 		aggregated, aggregatedErr := r.getUsageTrendFromAggregates(ctx, startTime, endTime, granularity)
 		if aggregatedErr == nil && len(aggregated) > 0 {
 			return aggregated, nil
@@ -373,6 +386,10 @@ func (r *usageLogRepository) getUsageTrendWithFilters(ctx context.Context, start
 	if upstreamModelMismatch != nil {
 		query += " AND " + upstreamModelMismatchCondition("upstream_model_mismatch", *upstreamModelMismatch)
 	}
+	if nativeCompactionV2 != nil {
+		query += fmt.Sprintf(" AND native_compaction_v2 = $%d", len(args)+1)
+		args = append(args, *nativeCompactionV2)
+	}
 	query += " GROUP BY date ORDER BY date ASC"
 
 	err = withReportingRead(ctx, r.sql, func(q sqlQueryer) (queryErr error) {
@@ -396,7 +413,7 @@ func (r *usageLogRepository) getUsageTrendWithFilters(ctx context.Context, start
 	return results, nil
 }
 
-func shouldUsePreaggregatedTrend(granularity string, userID, apiKeyID, accountID, groupID int64, model string, requestType *int16, stream *bool, billingType *int8, billingMode string, upstreamModelMismatch *bool) bool {
+func shouldUsePreaggregatedTrend(granularity string, userID, apiKeyID, accountID, groupID int64, model string, requestType *int16, stream *bool, billingType *int8, billingMode string, upstreamModelMismatch *bool, nativeCompactionV2 *bool) bool {
 	if granularity != "day" && granularity != "hour" {
 		return false
 	}
@@ -409,7 +426,8 @@ func shouldUsePreaggregatedTrend(granularity string, userID, apiKeyID, accountID
 		stream == nil &&
 		billingType == nil &&
 		billingMode == "" &&
-		upstreamModelMismatch == nil
+		upstreamModelMismatch == nil &&
+		nativeCompactionV2 == nil
 }
 
 func (r *usageLogRepository) getUsageTrendFromAggregates(ctx context.Context, startTime, endTime time.Time, granularity string) (results []TrendDataPoint, err error) {
@@ -474,20 +492,20 @@ func (r *usageLogRepository) getUsageTrendFromAggregates(ctx context.Context, st
 
 // GetModelStatsWithFilters returns model statistics with optional filters
 func (r *usageLogRepository) GetModelStatsWithFilters(ctx context.Context, startTime, endTime time.Time, userID, apiKeyID, accountID, groupID int64, requestType *int16, stream *bool, billingType *int8) (results []ModelStat, err error) {
-	return r.getModelStatsWithFiltersBySource(ctx, startTime, endTime, userID, apiKeyID, accountID, groupID, "", requestType, stream, billingType, usagestats.ModelSourceRequested, "", nil)
+	return r.getModelStatsWithFiltersBySource(ctx, startTime, endTime, userID, apiKeyID, accountID, groupID, "", requestType, stream, billingType, usagestats.ModelSourceRequested, "", nil, nil)
 }
 
 // GetModelStatsWithFiltersBySource returns model statistics with optional filters and model source dimension.
 // source: requested | upstream | mapping.
 func (r *usageLogRepository) GetModelStatsWithFiltersBySource(ctx context.Context, startTime, endTime time.Time, userID, apiKeyID, accountID, groupID int64, requestType *int16, stream *bool, billingType *int8, source string) (results []ModelStat, err error) {
-	return r.getModelStatsWithFiltersBySource(ctx, startTime, endTime, userID, apiKeyID, accountID, groupID, "", requestType, stream, billingType, source, "", nil)
+	return r.getModelStatsWithFiltersBySource(ctx, startTime, endTime, userID, apiKeyID, accountID, groupID, "", requestType, stream, billingType, source, "", nil, nil)
 }
 
 func (r *usageLogRepository) GetModelStatsWithUsageFiltersBySource(ctx context.Context, startTime, endTime time.Time, filters UsageLogFilters, source string) (results []ModelStat, err error) {
-	return r.getModelStatsWithFiltersBySource(ctx, startTime, endTime, filters.UserID, filters.APIKeyID, filters.AccountID, filters.GroupID, filters.Model, filters.RequestType, filters.Stream, filters.BillingType, source, filters.BillingMode, filters.UpstreamModelMismatch)
+	return r.getModelStatsWithFiltersBySource(ctx, startTime, endTime, filters.UserID, filters.APIKeyID, filters.AccountID, filters.GroupID, filters.Model, filters.RequestType, filters.Stream, filters.BillingType, source, filters.BillingMode, filters.UpstreamModelMismatch, filters.NativeCompactionV2)
 }
 
-func (r *usageLogRepository) getModelStatsWithFiltersBySource(ctx context.Context, startTime, endTime time.Time, userID, apiKeyID, accountID, groupID int64, model string, requestType *int16, stream *bool, billingType *int8, source string, billingMode string, upstreamModelMismatch *bool) (results []ModelStat, err error) {
+func (r *usageLogRepository) getModelStatsWithFiltersBySource(ctx context.Context, startTime, endTime time.Time, userID, apiKeyID, accountID, groupID int64, model string, requestType *int16, stream *bool, billingType *int8, source string, billingMode string, upstreamModelMismatch *bool, nativeCompactionV2 *bool) (results []ModelStat, err error) {
 	modelExpr := resolveModelDimensionExpression(source)
 
 	query := fmt.Sprintf(`
@@ -536,6 +554,10 @@ func (r *usageLogRepository) getModelStatsWithFiltersBySource(ctx context.Contex
 	if upstreamModelMismatch != nil {
 		query += " AND " + upstreamModelMismatchCondition("upstream_model_mismatch", *upstreamModelMismatch)
 	}
+	if nativeCompactionV2 != nil {
+		query += fmt.Sprintf(" AND native_compaction_v2 = $%d", len(args)+1)
+		args = append(args, *nativeCompactionV2)
+	}
 	query += fmt.Sprintf(" GROUP BY %s ORDER BY total_tokens DESC", modelExpr)
 
 	err = withReportingRead(ctx, r.sql, func(q sqlQueryer) (queryErr error) {
@@ -561,14 +583,14 @@ func (r *usageLogRepository) getModelStatsWithFiltersBySource(ctx context.Contex
 
 // GetGroupStatsWithFilters returns group usage statistics with optional filters
 func (r *usageLogRepository) GetGroupStatsWithFilters(ctx context.Context, startTime, endTime time.Time, userID, apiKeyID, accountID, groupID int64, requestType *int16, stream *bool, billingType *int8) (results []usagestats.GroupStat, err error) {
-	return r.getGroupStatsWithFilters(ctx, startTime, endTime, userID, apiKeyID, accountID, groupID, "", requestType, stream, billingType, "", nil)
+	return r.getGroupStatsWithFilters(ctx, startTime, endTime, userID, apiKeyID, accountID, groupID, "", requestType, stream, billingType, "", nil, nil)
 }
 
 func (r *usageLogRepository) GetGroupStatsWithUsageFilters(ctx context.Context, startTime, endTime time.Time, filters UsageLogFilters) (results []usagestats.GroupStat, err error) {
-	return r.getGroupStatsWithFilters(ctx, startTime, endTime, filters.UserID, filters.APIKeyID, filters.AccountID, filters.GroupID, filters.Model, filters.RequestType, filters.Stream, filters.BillingType, filters.BillingMode, filters.UpstreamModelMismatch)
+	return r.getGroupStatsWithFilters(ctx, startTime, endTime, filters.UserID, filters.APIKeyID, filters.AccountID, filters.GroupID, filters.Model, filters.RequestType, filters.Stream, filters.BillingType, filters.BillingMode, filters.UpstreamModelMismatch, filters.NativeCompactionV2)
 }
 
-func (r *usageLogRepository) getGroupStatsWithFilters(ctx context.Context, startTime, endTime time.Time, userID, apiKeyID, accountID, groupID int64, model string, requestType *int16, stream *bool, billingType *int8, billingMode string, upstreamModelMismatch *bool) (results []usagestats.GroupStat, err error) {
+func (r *usageLogRepository) getGroupStatsWithFilters(ctx context.Context, startTime, endTime time.Time, userID, apiKeyID, accountID, groupID int64, model string, requestType *int16, stream *bool, billingType *int8, billingMode string, upstreamModelMismatch *bool, nativeCompactionV2 *bool) (results []usagestats.GroupStat, err error) {
 	query := `
 		SELECT
 			COALESCE(ul.group_id, 0) as group_id,
@@ -613,6 +635,10 @@ func (r *usageLogRepository) getGroupStatsWithFilters(ctx context.Context, start
 	query, args = appendUsageLogBillingModeQueryFilter(query, args, billingMode, "ul")
 	if upstreamModelMismatch != nil {
 		query += " AND " + upstreamModelMismatchCondition("ul.upstream_model_mismatch", *upstreamModelMismatch)
+	}
+	if nativeCompactionV2 != nil {
+		query += fmt.Sprintf(" AND ul.native_compaction_v2 = $%d", len(args)+1)
+		args = append(args, *nativeCompactionV2)
 	}
 	query += " GROUP BY ul.group_id, g.name ORDER BY total_tokens DESC"
 

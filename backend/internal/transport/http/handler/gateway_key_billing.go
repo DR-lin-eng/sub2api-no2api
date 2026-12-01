@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
@@ -57,8 +59,35 @@ func (h *GatewayHandler) KeyBillingInfo(c *gin.Context) {
 		return
 	}
 
+	info := keyBillingInfoWithGroupResponse{keyBillingInfoResponse: buildKeyBillingInfo(apiKey, resolvedRate, timezone.Now())}
+	if keyBillingIncludes(c, "group") && h.apiKeyService != nil {
+		group, err := h.apiKeyService.GetBillingGroupInfo(c.Request.Context(), *apiKey.GroupID, c.GetHeader("Accept-Language"))
+		if err != nil {
+			slog.WarnContext(c.Request.Context(), "billing group display text unavailable", "group_id", *apiKey.GroupID, "error", err)
+		} else {
+			info.BillingGroupInfo = group
+		}
+	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, buildKeyBillingInfo(apiKey, resolvedRate, timezone.Now()))
+	c.JSON(http.StatusOK, info)
+}
+
+// keyBillingInfoWithGroupResponse adds group_name/group_description only for include=group.
+type keyBillingInfoWithGroupResponse struct {
+	keyBillingInfoResponse
+	*service.BillingGroupInfo
+}
+
+// keyBillingIncludes accepts comma-separated and repeated include values; unknown sections are ignored.
+func keyBillingIncludes(c *gin.Context, section string) bool {
+	for _, value := range c.QueryArray("include") {
+		for _, item := range strings.Split(value, ",") {
+			if strings.TrimSpace(item) == section {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (h *GatewayHandler) resolveKeyBillingRate(c *gin.Context, apiKey *service.APIKey) (float64, bool) {

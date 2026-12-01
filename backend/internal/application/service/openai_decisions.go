@@ -82,7 +82,7 @@ func (s *OpenAIGatewayService) ForwardDecisions(
 	if customUA := account.GetOpenAIUserAgent(); customUA != "" {
 		upstreamReq.Header.Set("user-agent", customUA)
 	}
-	account.ApplyHeaderOverrides(upstreamReq.Header)
+	account.ApplyHeaderOverridesWithContext(ctx, upstreamReq.Header)
 	s.applyOpenAILocationHeader(upstreamCtx, upstreamReq.Header, account)
 
 	proxyURL := ""

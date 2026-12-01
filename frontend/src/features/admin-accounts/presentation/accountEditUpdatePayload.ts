@@ -107,6 +107,7 @@ type EditorFields =
     | 'openaiPassthroughModelFilterEnabled'
     | 'upstreamBillingAutoProbeEnabled'
     | 'upstreamBillingRateSyncEnabled'
+    | 'upstreamBillingGroupSyncEnabled'
     | 'webSearchEmulationMode'
   > &
   Pick<
@@ -588,7 +589,9 @@ function applyGrokOAuthSettings(
   }
 
   if (context.headerOverrideEnabled.value) {
-    const headerError = validateHeaderOverrideRows(context.headerOverrideRows.value)
+    const headerError = validateHeaderOverrideRows(context.headerOverrideRows.value, {
+      allowVariables: false,
+    })
     if (headerError) {
       context.notifications.showError(
         context.t(`admin.accounts.headerOverride.${headerError}`),
@@ -1082,6 +1085,8 @@ export function buildEditAccountUpdatePayload(
       context.upstreamBillingAutoProbeEnabled.value
     payload.upstream_billing_rate_sync_enabled =
       context.upstreamBillingRateSyncEnabled.value
+    payload.upstream_billing_group_sync_enabled =
+      context.upstreamBillingGroupSyncEnabled.value
     if (context.upstreamBillingRateSyncEnabled.value) {
       delete payload.rate_multiplier
     }

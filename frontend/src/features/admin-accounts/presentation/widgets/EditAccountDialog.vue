@@ -324,13 +324,14 @@ const autoPause5hDisabled = ref(false)
 const autoPause7dDisabled = ref(false)
 const upstreamBillingAutoProbeEnabled = ref(false)
 const upstreamBillingRateSyncEnabled = ref(false)
+const upstreamBillingGroupSyncEnabled = ref(false)
 const autoDisableOnUpstreamInsufficientBalance = ref(false)
 
 watch(upstreamBillingRateSyncEnabled, (enabled) => {
   if (enabled) upstreamBillingAutoProbeEnabled.value = true
 })
 watch(upstreamBillingAutoProbeEnabled, (enabled) => {
-  if (!enabled) upstreamBillingRateSyncEnabled.value = false
+  if (!enabled) upstreamBillingRateSyncEnabled.value = upstreamBillingGroupSyncEnabled.value = false
 })
 const mixedScheduling = ref(false) // For antigravity accounts: enable mixed scheduling
 const allowOverages = ref(false) // For antigravity accounts: enable AI Credits overages
@@ -744,6 +745,7 @@ const syncFormFromAccount = (newAccount: Account | null) => {
 	upstreamBillingRateSyncEnabled.value =
 		upstreamBillingAutoProbeEnabled.value &&
 		extra?.upstream_billing_rate_sync_enabled === true
+	upstreamBillingGroupSyncEnabled.value = upstreamBillingAutoProbeEnabled.value && extra?.upstream_billing_group_sync_enabled === true
 	autoDisableOnUpstreamInsufficientBalance.value = extra?.auto_disable_on_upstream_insufficient_balance === true
 
   // Load OpenAI passthrough toggle (OpenAI OAuth/SetupToken/API Key)
@@ -1396,7 +1398,7 @@ const {
   rpmStrategy, selectedErrorCodes, sessionIdMaskingEnabled, sessionIdleTimeout,
   sessionLimitEnabled, showMixedChannelWarning, submitting, t, tlsFingerprintEnabled,
   tlsFingerprintProfileId, upstreamBillingAutoProbeEnabled, userMsgQueueMode,
-  upstreamBillingRateSyncEnabled,
+  upstreamBillingRateSyncEnabled, upstreamBillingGroupSyncEnabled,
   webSearchEmulationMode, windowCostEnabled, windowCostLimit, windowCostStickyReserve,
   writeQuotaNotifyToExtra,
 })
@@ -1438,7 +1440,7 @@ const editAccountAdvancedContext = {
   openaiResponsesWebSocketV2Mode, proxies: availableProxies, quotaNotifyGlobalEnabled,
   quotaNotifyState, removeTempUnschedRule, t, tempUnschedEnabled, tempUnschedPresets,
   tempUnschedRules, toggleOpenAIEndpointCapability, upstreamBillingAutoProbeEnabled,
-  upstreamBillingRateSyncEnabled,
+  upstreamBillingRateSyncEnabled, upstreamBillingGroupSyncEnabled,
   webSearchEmulationMode, webSearchGlobalEnabled,
 } satisfies EditAccountAdvancedContext
 

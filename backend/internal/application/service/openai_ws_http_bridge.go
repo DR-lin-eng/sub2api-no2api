@@ -491,6 +491,8 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 	if account.Platform != PlatformGrok && isOpenAIResponsesLiteWebSocketPayload(payload) {
 		upstreamReq.Header.Set(responsesLiteHeader, "true")
 	}
+	// The passthrough builder already stripped the mapped Lite body marker.
+	stripMappedGPT55LiteHeader(upstreamReq, account, body)
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {

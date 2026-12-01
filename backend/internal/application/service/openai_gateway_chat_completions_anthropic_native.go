@@ -495,6 +495,8 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 		}
 		observeAnthropicCompatibilityPayload(c, []byte(payload))
 
+		// Forward received usage regardless of the client stream_options.
+		ccState.IncludeUsage = ccState.IncludeUsage || anthropicChatStreamHasUsage(&event, []byte(payload))
 		if processAnthropicEvent(&event) {
 			return resultWithUsage(), nil
 		}

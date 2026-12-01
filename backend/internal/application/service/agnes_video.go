@@ -200,7 +200,7 @@ func (s *OpenAIGatewayService) ForwardAgnesVideo(
 		}
 		upstreamReq.Header.Set("Content-Type", contentType)
 	}
-	account.ApplyHeaderOverrides(upstreamReq.Header)
+	account.ApplyHeaderOverridesWithContext(ctx, upstreamReq.Header)
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {
@@ -309,7 +309,7 @@ func (s *OpenAIGatewayService) forwardAgnesVideoContent(
 	}
 	contentReq.Header.Set("Authorization", "Bearer "+token)
 	contentReq.Header.Set("Accept", "*/*")
-	account.ApplyHeaderOverrides(contentReq.Header)
+	account.ApplyHeaderOverridesWithContext(ctx, contentReq.Header)
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {

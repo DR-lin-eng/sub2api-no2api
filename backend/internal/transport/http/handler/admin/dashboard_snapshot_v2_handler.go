@@ -58,6 +58,7 @@ type dashboardSnapshotV2CacheKey struct {
 	IncludeGroups         bool   `json:"include_groups"`
 	IncludeUsersTrend     bool   `json:"include_users_trend"`
 	UsersTrendLimit       int    `json:"users_trend_limit"`
+	UsersTrendMetric      string `json:"users_trend_metric,omitempty"`
 	IncludeRanking        bool   `json:"include_ranking"`
 	RankingLimit          int    `json:"ranking_limit"`
 }
@@ -80,6 +81,11 @@ func (h *DashboardHandler) GetSnapshotV2(c *gin.Context) {
 		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 && parsed <= 50 {
 			usersTrendLimit = parsed
 		}
+	}
+	usersTrendMetric := usagestats.NormalizeUserTrendMetric(c.Query("users_trend_metric"))
+	usersTrendCacheMetric := ""
+	if usersTrendMetric != usagestats.UserTrendMetricTokens {
+		usersTrendCacheMetric = usersTrendMetric
 	}
 	rankingLimit := 12
 	if raw := strings.TrimSpace(c.Query("user_ranking_limit")); raw != "" {
@@ -113,6 +119,7 @@ func (h *DashboardHandler) GetSnapshotV2(c *gin.Context) {
 		IncludeGroups:         includeGroups,
 		IncludeUsersTrend:     includeUsersTrend,
 		UsersTrendLimit:       usersTrendLimit,
+		UsersTrendMetric:      usersTrendCacheMetric,
 		IncludeRanking:        includeRanking,
 		RankingLimit:          rankingLimit,
 	})
@@ -129,6 +136,7 @@ func (h *DashboardHandler) GetSnapshotV2(c *gin.Context) {
 		IncludeUsersTrend: includeUsersTrend,
 		IncludeRanking:    includeRanking,
 		UsersTrendLimit:   usersTrendLimit,
+		UsersTrendMetric:  usersTrendMetric,
 		RankingLimit:      rankingLimit,
 	}
 

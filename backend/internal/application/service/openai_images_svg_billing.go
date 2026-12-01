@@ -45,7 +45,7 @@ func (s *OpenAIGatewayService) addOpenAIImagesSVGCost(ctx context.Context, resul
 	}
 	author := result.Usage.SVGUsage
 	cost, _, err := s.calculateOpenAIRecordUsageTokenCost(ctx, apiKey, author.Model, multiplier, nil,
-		UsageTokens{InputTokens: author.InputTokens, OutputTokens: author.OutputTokens}, "", longContextBillingEnabled, false, nil)
+		UsageTokens{InputTokens: author.InputTokens, OutputTokens: author.OutputTokens}, "", "", longContextBillingEnabled, false, nil)
 	if err != nil {
 		return nil, fmt.Errorf("calculate SVG author cost for %s: %w", author.Model, err)
 	}

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -139,4 +140,64 @@ func (h *AccountHandler) ProbeUpstreamBillingBatch(c *gin.Context) {
 		accountIDs = append(accountIDs, accountID)
 	}
 	response.Success(c, gin.H{"results": h.upstreamBillingProbe.ProbeAccounts(c.Request.Context(), accountIDs)})
+}
+
+type upstreamGroupPreviewRequest struct {
+	AccountID int64  `json:"account_id" binding:"min=0"`
+	Platform  string `json:"platform"`
+	BaseURL   string `json:"base_url"`
+	APIKey    string `json:"api_key"`
+	ProxyID   *int64 `json:"proxy_id" binding:"omitempty,gt=0"`
+}
+
+// PreviewUpstreamGroup reads the upstream group's display text using either a saved
+// account's connection or the editor's draft credentials. Nothing is persisted.
+func (h *AccountHandler) PreviewUpstreamGroup(c *gin.Context) {
+	if h.upstreamBillingProbe == nil {
+		response.ErrorFrom(c, service.ErrUpstreamBillingProbeUnavailable)
+		return
+	}
+	var req upstreamGroupPreviewRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid group preview request")
+		return
+	}
+	ctx := c.Request.Context()
+	var account *service.Account
+	if req.AccountID > 0 {
+		// A stored key must only be sent with its stored URL, headers and proxy.
+		if req.Platform != "" || req.BaseURL != "" || req.APIKey != "" || req.ProxyID != nil {
+			response.BadRequest(c, "Use either a saved account or draft credentials")
+			return
+		}
+		var err error
+		if account, err = h.adminService.GetAccount(ctx, req.AccountID); err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+	} else {
+		baseURL, apiKey := strings.TrimSpace(req.BaseURL), strings.TrimSpace(req.APIKey)
+		if !service.IsUpstreamBillingProbeIdentity(req.Platform, service.AccountTypeAPIKey) || baseURL == "" || apiKey == "" {
+			response.BadRequest(c, "A supported platform, base URL and API key are required")
+			return
+		}
+		account = &service.Account{
+			Platform: req.Platform, Type: service.AccountTypeAPIKey, ProxyID: req.ProxyID,
+			Credentials: map[string]any{"base_url": baseURL, "api_key": apiKey},
+		}
+		if req.ProxyID != nil {
+			proxy, err := h.adminService.GetProxy(ctx, *req.ProxyID)
+			if err != nil {
+				response.ErrorFrom(c, err)
+				return
+			}
+			account.Proxy = proxy
+		}
+	}
+	group, err := h.upstreamBillingProbe.PreviewGroup(ctx, account)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, group)
 }

@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"strconv"
+
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -68,6 +71,13 @@ func (h *RedeemHandler) GetHistory(c *gin.Context) {
 		return
 	}
 
+	// Keep the legacy array response for clients that do not request pagination.
+	query := c.Request.URL.Query()
+	if query.Has("page") || query.Has("page_size") {
+		h.getHistoryPage(c, subject.UserID)
+		return
+	}
+
 	// Default limit is 25
 	limit := 25
 
@@ -82,4 +92,36 @@ func (h *RedeemHandler) GetHistory(c *gin.Context) {
 		out = append(out, *dto.RedeemCodeFromService(&codes[i]).Localized(c.GetHeader("Accept-Language")))
 	}
 	response.Success(c, out)
+}
+
+func (h *RedeemHandler) getHistoryPage(c *gin.Context, userID int64) {
+	page, pageSize := 1, 20
+	for _, field := range []struct {
+		name   string
+		target *int
+	}{{"page", &page}, {"page_size", &pageSize}} {
+		if raw, exists := c.GetQuery(field.name); exists {
+			value, err := strconv.Atoi(raw)
+			if err != nil || value < 1 {
+				response.BadRequest(c, "Invalid "+field.name)
+				return
+			}
+			*field.target = value
+		}
+	}
+	pageSize = min(pageSize, 100)
+	if page-1 > int(^uint(0)>>1)/pageSize {
+		response.BadRequest(c, "Invalid page")
+		return
+	}
+	codes, result, err := h.redeemService.GetUserHistoryPaginated(c.Request.Context(), userID, pagination.PaginationParams{Page: page, PageSize: pageSize})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	out := make([]dto.RedeemCode, 0, len(codes))
+	for i := range codes {
+		out = append(out, *dto.RedeemCodeFromService(&codes[i]).Localized(c.GetHeader("Accept-Language")))
+	}
+	response.Paginated(c, out, result.Total, page, pageSize)
 }

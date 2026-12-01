@@ -613,6 +613,20 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 			releaseTurnSlots()
 			return
 		}
+		if routedModel := service.CompositeWSFrameModel(ctx, model); routedModel != model {
+			routedPayload, setErr := sjson.SetBytes(payload, "model", routedModel)
+			if setErr != nil {
+				_ = writeOpenAIForcedImageWSError(ctx, wsConn, http.StatusBadRequest, "invalid model")
+				releaseTurnSlots()
+				return
+			}
+			payload, model = routedPayload, routedModel
+		}
+		if turn > 1 && model != strings.TrimSpace(requestModel) && !h.compositeWSModelSwitchAllowed(ctx, apiKey, model) {
+			_ = writeOpenAIForcedImageWSError(ctx, wsConn, http.StatusBadRequest, "model switch requires reconnect")
+			releaseTurnSlots()
+			return
+		}
 		if turn > 1 {
 			if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, model, payload, "subsequent_turn"); decision != nil && !decision.AllowNextStage {
 				writeSecurityAuditWSError(ctx, wsConn, decision)

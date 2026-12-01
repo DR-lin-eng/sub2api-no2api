@@ -48,7 +48,7 @@ func (r *dashboardSnapshotRepoStub) GetGroupStatsWithFilters(context.Context, ti
 	return []usagestats.GroupStat{{GroupID: 3}}, nil
 }
 
-func (r *dashboardSnapshotRepoStub) GetDashboardUserInsights(context.Context, time.Time, time.Time, string, int, int) (*usagestats.DashboardUserInsights, error) {
+func (r *dashboardSnapshotRepoStub) GetDashboardUserInsights(context.Context, time.Time, time.Time, string, int, int, string) (*usagestats.DashboardUserInsights, error) {
 	r.run()
 	return &usagestats.DashboardUserInsights{
 		Trend: []usagestats.UserUsageTrendPoint{{UserID: 4}},

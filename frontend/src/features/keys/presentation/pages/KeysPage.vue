@@ -73,6 +73,16 @@
               </button>
             </div>
           </div>
+          <button
+            v-if="selectedKeyIds.length > 0"
+            type="button"
+            class="btn btn-secondary"
+            data-test="bulk-edit-keys"
+            @click="showBulkEditModal = true"
+          >
+            <Icon name="edit" size="md" class="mr-2" />
+            {{ t('keys.bulkEdit.button', { count: selectedKeyIds.length }) }}
+          </button>
           <button @click="showCreateModal = true" class="btn btn-primary" data-tour="keys-create-btn">
             <Icon name="plus" size="md" class="mr-2" />
             {{ t('keys.createKey') }}
@@ -97,6 +107,14 @@
     </TablePageLayout>
 
     <KeyEditorDialog :context="keyEditorDialogContext" />
+
+    <BulkEditKeysDialog
+      :show="showBulkEditModal"
+      :selected-keys="selectedKeysForBulkEdit"
+      :group-options="groupOptions"
+      @close="showBulkEditModal = false"
+      @updated="handleBulkUpdated"
+    />
 
     <KeyGroupBindingsDialog
       v-model="groupEditorBindings"
@@ -232,6 +250,7 @@ import TablePageLayout from '@/common/widgets/layout/TablePageLayout.vue'
 	import EndpointPopover from '@/features/keys/presentation/widgets/EndpointPopover.vue'
 import KeyEditorDialog from '@/features/keys/presentation/widgets/KeyEditorDialog.vue'
 import KeyGroupBindingsDialog from '@/features/keys/presentation/widgets/KeyGroupBindingsDialog.vue'
+import BulkEditKeysDialog from '@/features/keys/presentation/widgets/BulkEditKeysDialog.vue'
 import KeysTable from '@/features/keys/presentation/widgets/KeysTable.vue'
 	import type { ApiKey, ApiKeyGroupBinding, Group, PublicSettings, UpdateApiKeyRequest } from '@/types'
 import type { Column } from '@/common/types/uiTypes'
@@ -877,6 +896,31 @@ const toggleKeyStatus = async (key: ApiKey) => {
   }
 }
 
+const showBulkEditModal = ref(false)
+const selectedKeyIds = ref<number[]>([])
+const selectedKeyNames = new Map<number, string>()
+
+const updateSelectedKeyIds = (keys: Array<string | number>) => {
+  const ids = [...new Set(keys.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+  for (const key of apiKeys.value) {
+    if (ids.includes(key.id)) selectedKeyNames.set(key.id, key.name)
+  }
+  for (const id of [...selectedKeyNames.keys()]) {
+    if (!ids.includes(id)) selectedKeyNames.delete(id)
+  }
+  selectedKeyIds.value = ids
+}
+
+const selectedKeysForBulkEdit = computed(() =>
+  selectedKeyIds.value.map(id => ({ id, name: selectedKeyNames.get(id) ?? `#${id}` }))
+)
+
+const handleBulkUpdated = async (succeededIds: number[]) => {
+  const succeeded = new Set(succeededIds)
+  updateSelectedKeyIds(selectedKeyIds.value.filter(id => !succeeded.has(id)))
+  await loadApiKeys()
+}
+
 const bindingsForKey = (key: ApiKey): ApiKeyGroupBinding[] => key.group_bindings?.length
   ? key.group_bindings.map(binding => ({ ...binding }))
   : key.group_id
@@ -1257,7 +1301,9 @@ const keysTableContext: KeysTableContext = {
   editKey,
   confirmDelete,
   showCreateModal,
-  handleSort
+  handleSort,
+  selectedKeyIds,
+  updateSelectedKeyIds
 }
 
 const keyEditorDialogContext: KeyEditorDialogContext = {
