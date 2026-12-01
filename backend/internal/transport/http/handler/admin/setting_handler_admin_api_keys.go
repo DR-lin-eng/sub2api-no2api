@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -18,6 +19,9 @@ type adminAPIKeyRequest struct {
 	ExpiresAt         *time.Time `json:"expires_at"`
 	FullAccess        bool       `json:"full_access"`
 	ConfirmFullAccess bool       `json:"confirm_full_access"`
+	// AllowedIPs and ResourcePolicy narrow the key; omitted keeps it unrestricted.
+	AllowedIPs     []string            `json:"allowed_ips"`
+	ResourcePolicy *adminaccess.Policy `json:"resource_policy"`
 }
 
 type adminAPIKeyUpdateRequest struct {
@@ -26,6 +30,28 @@ type adminAPIKeyUpdateRequest struct {
 	ExpiresAt         optionalAdminTime `json:"expires_at"`
 	FullAccess        *bool             `json:"full_access"`
 	ConfirmFullAccess bool              `json:"confirm_full_access"`
+	AllowedIPs        *[]string         `json:"allowed_ips"`
+	// ResourcePolicy distinguishes omitted (unchanged) from null (remove).
+	ResourcePolicy optionalAdminResourcePolicy `json:"resource_policy"`
+}
+
+type optionalAdminResourcePolicy struct {
+	Present bool
+	Value   *adminaccess.Policy
+}
+
+func (v *optionalAdminResourcePolicy) UnmarshalJSON(data []byte) error {
+	v.Present = true
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		v.Value = nil
+		return nil
+	}
+	var value adminaccess.Policy
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	v.Value = &value
+	return nil
 }
 
 type optionalAdminTime struct {
@@ -104,6 +130,7 @@ func (h *SettingHandler) CreateAdminAPIKey(c *gin.Context) {
 	key, secret, err := h.settingService.CreateAdminAPIKey(c.Request.Context(), service.AdminAPIKeyCreateInput{
 		Name: req.Name, Scopes: req.Scopes, ExpiresAt: req.ExpiresAt,
 		FullAccess: req.FullAccess, ConfirmFullAccess: req.ConfirmFullAccess,
+		AllowedIPs: req.AllowedIPs, ResourcePolicy: req.ResourcePolicy,
 	}, adminAPIKeyCreatedBy(c))
 	if err != nil {
 		response.BadRequest(c, err.Error())
@@ -124,8 +151,14 @@ func (h *SettingHandler) UpdateAdminAPIKey(c *gin.Context) {
 		response.BadRequest(c, service.ErrAdminAPIKeyFullAccessConfirmationRequired.Error())
 		return
 	}
-	if (enablingFullAccess || req.ExpiresAt.Present || (req.Scopes != nil && migrationScopes(*req.Scopes))) && !h.authorizeKeyGrant(c) {
+	// Changing the source or resource restrictions can widen what the key reaches.
+	changingRestrictions := req.AllowedIPs != nil || req.ResourcePolicy.Present
+	if (enablingFullAccess || changingRestrictions || req.ExpiresAt.Present || (req.Scopes != nil && migrationScopes(*req.Scopes))) && !h.authorizeKeyGrant(c) {
 		return
+	}
+	var resourcePolicy **adminaccess.Policy
+	if req.ResourcePolicy.Present {
+		resourcePolicy = &req.ResourcePolicy.Value
 	}
 	var expiresAt **time.Time
 	if req.ExpiresAt.Present {
@@ -134,6 +167,7 @@ func (h *SettingHandler) UpdateAdminAPIKey(c *gin.Context) {
 	key, err := h.settingService.UpdateAdminAPIKey(c.Request.Context(), c.Param("id"), service.AdminAPIKeyUpdateInput{
 		Name: req.Name, Scopes: req.Scopes, ExpiresAt: expiresAt,
 		FullAccess: req.FullAccess, ConfirmFullAccess: req.ConfirmFullAccess,
+		AllowedIPs: req.AllowedIPs, ResourcePolicy: resourcePolicy,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)
