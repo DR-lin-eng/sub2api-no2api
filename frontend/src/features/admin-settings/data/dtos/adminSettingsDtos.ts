@@ -92,6 +92,18 @@ export type AdminApiKeyScope =
   | "admin.ops.read"
   | "admin.ops.write";
 
+export interface AdminApiKeyResourceRule {
+  group_ids: number[];
+  all_groups: boolean;
+  include_ungrouped: boolean;
+  account_types: string[];
+  platforms: string[];
+}
+
+export interface AdminApiKeyResourcePolicy {
+  rules: AdminApiKeyResourceRule[];
+}
+
 export interface AdminApiKey {
   id: string;
   name: string;
@@ -99,6 +111,8 @@ export interface AdminApiKey {
   last_four: string;
   scopes: AdminApiKeyScope[];
   full_access?: boolean;
+  allowed_ips?: string[];
+  resource_policy?: AdminApiKeyResourcePolicy | null;
   status: "active" | "revoked" | string;
   expires_at?: string | null;
   created_by: number;
@@ -114,6 +128,8 @@ export interface CreateAdminApiKeyRequest {
   expires_at?: string | null;
   full_access?: boolean;
   confirm_full_access?: boolean;
+  allowed_ips?: string[];
+  resource_policy?: AdminApiKeyResourcePolicy | null;
 }
 
 export interface UpdateAdminApiKeyRequest {
@@ -122,6 +138,8 @@ export interface UpdateAdminApiKeyRequest {
   expires_at?: string | null;
   full_access?: boolean;
   confirm_full_access?: boolean;
+  allowed_ips?: string[];
+  resource_policy?: AdminApiKeyResourcePolicy | null;
 }
 
 export interface OverloadCooldownSettings {

@@ -115,7 +115,47 @@ curl -X POST "${BASE}/api/v1/admin/settings/admin-api-keys" \
 
 全权模式只跳过普通 read/write 资源族 scope 匹配；上面列出的敏感读取、客服聊天、站点迁移（仍需 `admin.migration.*`）、卡密明文（仍需 `admin.redeem.secrets`）以及仅限管理员 JWT 的操作继续拒绝。旧版 `legacy` 密钥不能开启全权模式。
 
-资源 ID 级授权（按账号、分组、平台或 IP 限定单个 Key）尚未实现；需要隔离时请为不同集成签发不同 scope 的 Key。
+### 资源范围与来源 IP
+
+scoped Key 可以附加两项限制，创建和编辑接口都接受；不提交时行为与之前完全一致。修改这两项需要 step-up。旧版 `legacy` 密钥不支持。
+
+```json
+{
+  "name": "team-a-automation",
+  "scopes": ["admin.accounts.read", "admin.accounts.write"],
+  "allowed_ips": ["203.0.113.10", "198.51.100.0/24"],
+  "resource_policy": {
+    "rules": [
+      {"group_ids": [12, 15], "platforms": ["openai"], "account_types": ["oauth"]},
+      {"include_ungrouped": true, "platforms": ["anthropic"]}
+    ]
+  }
+}
+```
+
+- `allowed_ips`：IP 或 CIDR，最多 100 条；为空表示不限制。来源地址不匹配返回 `403 ADMIN_API_KEY_IP_NOT_ALLOWED`。
+- `resource_policy`：省略或 `null` 表示不限制资源。编辑时提交 `null` 可移除策略。`{"rules": []}` 是合法策略，但不匹配任何资源。
+- 一条规则内的分组、平台、账号类型必须同时满足；多条规则之间取“或”，不会跨规则拼接条件。`platforms`、`account_types` 为空表示不限。
+- `all_groups` 覆盖现有和将来的所有分组，但不包含未分组账号；未分组账号必须显式设置 `include_ungrouped`。
+- 账号属于多个分组时，只要其中一个分组在规则内即可操作。修改或删除共享账号会影响它所在的所有分组，签发规则时需要考虑这一点。
+
+带资源策略的 Key 先通过上面的 scope 检查，再按下列规则判定；不满足返回 `403 ADMIN_API_KEY_RESOURCE_SCOPE`（账号不存在与无权访问返回相同结果）：
+
+| 请求 | 判定 |
+| --- | --- |
+| `GET /accounts`、`GET /groups`、`GET /groups/all` | 在数据库查询中过滤，分页和总数只包含规则内的资源 |
+| `/accounts/:id` 及其子操作（测试、刷新、用量、统计、模型、调度开关、删除等） | 账号必须匹配某条规则 |
+| `POST /accounts`、`PUT /accounts/:id` 修改分组或类型 | 变更后的平台、类型和全部目标分组必须落在同一条规则内 |
+| 批量接口（`account_ids`） | 全部账号匹配才执行，否则整批拒绝，不会部分执行 |
+| `POST /accounts/bulk-update` | 按筛选条件更新时只作用于规则内账号；带 `group_ids` 的批量改组被拒绝 |
+| `GET /groups/:id`、`GET /groups/:id/models-list-candidates` | 分组必须在规则内 |
+| 其他账号/分组路由（导入导出、CRS 同步、OAuth 授权引导、复制、影子账号、分组写入、分组统计与汇总等） | 拒绝 |
+| 仪表盘、用量、代理、运维、账号巡检/质量及其余管理端路由 | 拒绝 |
+| `/users`、`/settings`、`/backups`、`/system`、`/audit` | 仅当 Key 持有该资源族的精确 scope 时允许；`admin.read`/`admin.write` 不再覆盖 |
+
+未登记的新路由默认拒绝。账号响应沿用现有格式，其中会包含该账号所属的其他分组名称。
+
+`full_access` 开启时资源策略保留但不生效，关闭后恢复生效；`allowed_ips` 在两种模式下都生效。操作粒度沿用 read/write 资源族 scope，不提供上游的逐操作权限目录。
 
 旧版单一 Admin API Key 默认保留 `admin.read`。完整管理员可直接编辑列表中的旧密钥权限和有效期，ID 为 `legacy`，原密钥值保持不变。权限元数据绑定该密钥的摘要；重新生成旧密钥后回到默认只读，不继承此前的额外授权。机器密钥仍不能编辑、轮换自身或管理其他密钥。
 
