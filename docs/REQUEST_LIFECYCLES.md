@@ -690,6 +690,14 @@ Anthropic/兼容上游的 5m/1h 累计快照由 `gateway_anthropic_usage.go` 合
 缓存别名和 `prompt_tokens` 总量不会再次算入普通输入。delta 零占位、原渠道单价及升级期间的
 流量/worker 隔离限制见 [2026-11-18 同步](UPSTREAM_SYNC_20261118.md)。
 
+### 余额在途预留
+
+`billing.inflight_reservation.enabled` 默认 `false`，`amount_usd<=0` 也视为关闭。开启后主要网关入口在资格复查后调用
+`BillingCacheService.ReserveInflightBalance`：Redis `billing:inflight:{uid}` ZSET 与 `billing:inflight_amt:{uid}`
+HASH 记录每请求固定金额和运行合计，用户已有在途请求且 `余额 - 合计 < amount_usd` 时返回 402，条目达到
+`max_per_user` 时返回 429。预留不扣费、不续期，按 `ttl_seconds` 过期；请求结束后保留 `release_grace_seconds`
+等待用量进入待结算视图。Redis 或余额读取失败时保持现有准入，真实扣费仍走持久结算。
+
 ### 价格目录与官方费率
 
 `PricingService` 在启动时加载缓存，并按配置检查远端目录；渠道和分组自定义定价仍优先于模型目录。默认远端跟踪独立的 `model-price-repo/main` 数据源，内置文件补充缺失模型，两个 service 的静态价格承担最后兜底。
