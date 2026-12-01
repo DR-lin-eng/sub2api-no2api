@@ -1277,6 +1277,12 @@ pricing:
   # Vertex Gemini 多区域（us/eu）端点请求相对默认价的倍数，仅作用于默认价格；
   # 管理员配置的分组/渠道价不叠加。设为 1 关闭加价。
   vertex_multi_region_price_multiplier: 1.1
+  # DeepSeek peak pricing (2x, 01-04 and 06-10 UTC on weekdays) does not apply on
+  # Chinese public holidays. List those Beijing dates (YYYY-MM-DD) to bill them
+  # at off-peak rates all day. Only affects default DeepSeek prices.
+  # DeepSeek 峰时价（工作日 UTC 01-04、06-10 为 2 倍）不适用中国法定节假日；
+  # 在此列出北京时间日期（YYYY-MM-DD），当天全天按谷时价。仅作用于默认价格。
+  deepseek_off_peak_dates: []
   # Update interval in hours
   # 更新间隔（小时）
   update_interval_hours: 24
