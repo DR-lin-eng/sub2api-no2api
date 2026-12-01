@@ -103,7 +103,15 @@ func addGeminiCacheStorageCost(cost *CostBreakdown, result *ForwardResult, billi
 	if result == nil || result.CacheStorageTokenHours <= 0 {
 		return cost
 	}
-	storage := result.CacheStorageTokenHours * GeminiCacheStoragePricePerTokenHour(firstNonEmpty(billingModel, result.UpstreamModel, result.Model))
+	// A custom billing alias has no storage price of its own, so fall back to
+	// the model the cache actually lives on.
+	price := 0.0
+	for _, model := range []string{billingModel, result.UpstreamModel, result.Model} {
+		if price = GeminiCacheStoragePricePerTokenHour(model); price > 0 {
+			break
+		}
+	}
+	storage := result.CacheStorageTokenHours * price
 	if storage <= 0 || math.IsNaN(storage) || math.IsInf(storage, 0) {
 		return cost
 	}
@@ -114,4 +122,11 @@ func addGeminiCacheStorageCost(cost *CostBreakdown, result *ForwardResult, billi
 	cost.TotalCost += storage
 	cost.ActualCost += storage * multiplier
 	return cost
+}
+
+// isGeminiCacheStorageOnly reports a TTL extension: storage is added but the
+// model does not run, so no token or per-request model fee applies.
+func isGeminiCacheStorageOnly(result *ForwardResult) bool {
+	return result != nil && result.CacheStorageTokenHours > 0 && result.ImageCount == 0 &&
+		result.Usage == (ClaudeUsage{})
 }
