@@ -160,6 +160,7 @@
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.backup.schedule.retainCountHint') }}</p>
           </div>
         </div>
+        <BackupMonthlyArchiveSettings v-model="monthlyArchiveForm" class="mt-4" />
         <div class="mt-4">
           <button type="button" class="btn btn-primary btn-sm" :disabled="savingSchedule" @click="saveSchedule">
             {{ savingSchedule ? t('common.loading') : t('common.save') }}
@@ -216,6 +217,14 @@
                     :class="statusClass(record.status)"
                   >
                     {{ backupRecordStatusLabel(t, record.status, record.progress) }}
+                  </span>
+                  <span
+                    v-if="record.monthly_archive"
+                    class="ml-1 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                    :title="record.monthly_archive.dates.join(', ')"
+                    data-testid="backup-monthly-archive-badge"
+                  >
+                    {{ t('admin.backup.archive.badge') }}
                   </span>
                 </td>
                 <td class="py-3 pr-4 text-xs">{{ record.file_name }}</td>
@@ -405,9 +414,11 @@ import { adminAPI } from '@/api'
 import { useAppStore } from '@/stores'
 import { backupRecordStatusLabel } from '@/features/admin-backup/backupStatus'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import BackupMonthlyArchiveSettings from '@/features/admin-backup/presentation/widgets/BackupMonthlyArchiveSettings.vue'
 import type {
   BackupS3Config,
   BackupScheduleConfig,
+  BackupMonthlyArchiveConfig,
   BackupRecord,
   BackupDownloadPart,
   ImageStorageConfig,
@@ -471,7 +482,12 @@ const scheduleForm = ref<BackupScheduleConfig>({
   retain_days: 14,
   retain_count: 10,
 })
+const monthlyArchiveForm = ref<BackupMonthlyArchiveConfig>(defaultMonthlyArchive())
 const savingSchedule = ref(false)
+
+function defaultMonthlyArchive(): BackupMonthlyArchiveConfig {
+  return { enabled: false, days: [1], include_month_end: false, retain_count: 12 }
+}
 
 // Backups
 const backups = ref<BackupRecord[]>([])
@@ -712,6 +728,9 @@ async function loadSchedule() {
       retain_days: cfg.retain_days || 14,
       retain_count: cfg.retain_count || 10,
     }
+    monthlyArchiveForm.value = cfg.monthly_archive
+      ? { ...defaultMonthlyArchive(), ...cfg.monthly_archive, days: [...(cfg.monthly_archive.days || [])] }
+      : defaultMonthlyArchive()
   } catch (error) {
     appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
   }
@@ -720,7 +739,7 @@ async function loadSchedule() {
 async function saveSchedule() {
   savingSchedule.value = true
   try {
-    await adminAPI.backup.updateSchedule(scheduleForm.value)
+    await adminAPI.backup.updateSchedule({ ...scheduleForm.value, monthly_archive: { ...monthlyArchiveForm.value } })
     appStore.showSuccess(t('admin.backup.schedule.saved'))
   } catch (error) {
     appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
@@ -818,9 +837,10 @@ async function restoreBackup(id: string) {
 }
 
 async function removeBackup(id: string) {
-  if (!window.confirm(t('admin.backup.actions.deleteConfirm'))) return
+  const archived = backups.value.some((record) => record.id === id && record.monthly_archive)
+  if (!window.confirm(t(archived ? 'admin.backup.archive.deleteConfirm' : 'admin.backup.actions.deleteConfirm'))) return
   try {
-    await adminAPI.backup.deleteBackup(id)
+    await adminAPI.backup.deleteBackup(id, { deleteArchived: archived })
     appStore.showSuccess(t('admin.backup.actions.deleted'))
     await loadBackups()
   } catch (error) {

@@ -193,6 +193,17 @@ export default {
         scheduled: '定时'
       },
       neverExpire: '永不过期',
+      archive: {
+        enabled: '启用月度归档',
+        description: '每个所选日期当天或之后的首个定时备份保留为月度归档，不受普通过期天数和保留份数限制。',
+        days: '归档日期',
+        daysHint: '超过当月天数的日期按月末处理。',
+        includeMonthEnd: '同时归档每月最后一天',
+        retainCount: '归档保留份数',
+        retainCountHint: '0 = 永久保留归档',
+        badge: '月度归档',
+        deleteConfirm: '该备份为月度归档，不会被自动清理。确定永久删除？'
+      },
       empty: '暂无备份记录',
       actions: {
         download: '下载',
