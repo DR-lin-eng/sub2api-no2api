@@ -748,7 +748,10 @@ export default {
         blockedName: 'This header cannot be overridden (auth and connection-control headers are managed by the system)',
         duplicateName: 'Duplicate header name (matching is case-insensitive)',
         invalidValue: 'Invalid header value (control characters are not allowed; max length 8192)',
-        tooManyEntries: 'Too many header override entries (max 64)'
+        tooManyEntries: 'Too many header override entries (max 64)',
+        invalidVariable: 'Invalid variable: use one of the identity variables listed below',
+        variableNotAllowed: 'OAuth accounts do not support identity variables; use a fixed value',
+        variablesHint: 'Identity variables (API key accounts only; replaced with the gateway identity of each request, and the header is not sent when no user is available):'
       },
       grokCustomBaseUrl: {
         title: 'Custom Upstream URL',

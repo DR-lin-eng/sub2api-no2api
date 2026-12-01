@@ -82,6 +82,8 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 		// Gemini request's API key and routing context.
 		apiKey = apiKey.CloneForRequest()
 		c.Request = c.Request.WithContext(service.WithAPIKeyGroupRouting(c.Request.Context(), apiKey))
+		c.Request = c.Request.WithContext(service.WithHeaderOverrideRequestScope(
+			c.Request.Context(), apiKey.User.ID, apiKey.ID, apiKey.GroupID))
 
 		// 同 api_key_auth.go：早退中断前也写入 Ops 回退 key，便于错误日志展示
 		// user/group/platform。

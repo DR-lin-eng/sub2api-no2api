@@ -550,7 +550,7 @@ func (s *OpenAIGatewayService) downloadOpenAIFileImage(ctx context.Context, acco
 			req.Header.Add(key, value)
 		}
 	}
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverridesWithContext(ctx, req.Header)
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {
 		proxyURL = account.Proxy.URL()
