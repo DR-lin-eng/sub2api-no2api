@@ -146,6 +146,8 @@ export default {
         fastMultiplier: 'Fast multiplier',
         flexMultiplier: 'Flex multiplier',
         ultrafastMultiplier: 'Ultrafast multiplier',
+        inheritCatalogImagePrices: 'Inherit catalog image prices when empty',
+        inheritCatalogImagePricesHint: 'Off (default): empty image output bills at 0 and empty image input uses the input price. On: empty image prices use the model catalog prices.',
         reasoningEffortMultipliers: 'Reasoning effort multipliers',
         reasoningEffortMultipliersHint: 'Multiplies token cost by the final forwarded reasoning effort. Empty bills at 1x.',
         tierMultiplierPlaceholder: 'Empty uses default',

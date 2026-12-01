@@ -106,6 +106,9 @@ type ChannelModelPricing struct {
 	FastMultiplier      *float64    `json:"fast_multiplier,omitempty"`
 	FlexMultiplier      *float64    `json:"flex_multiplier,omitempty"`
 	UltrafastMultiplier *float64    `json:"ultrafast_multiplier,omitempty"`
+	// InheritCatalogImagePrices 为 true 时，留空的图片输入/输出价沿用目录价；
+	// 默认 false 保持旧契约（留空图片输出价按 0、图片输入价回退文本价）。
+	InheritCatalogImagePrices bool `json:"inherit_catalog_image_prices,omitempty"`
 	// ReasoningEffortMultipliers bills token usage by the final forwarded
 	// reasoning effort; omitted efforts bill at 1x.
 	ReasoningEffortMultipliers map[string]float64  `json:"reasoning_effort_multipliers,omitempty"`

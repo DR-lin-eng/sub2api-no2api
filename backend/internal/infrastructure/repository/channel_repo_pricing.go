@@ -16,7 +16,7 @@ import (
 
 func (r *channelRepository) ListModelPricing(ctx context.Context, channelID int64) ([]service.ChannelModelPricing, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, channel_id, platform, models, billing_mode, input_price, output_price, cache_write_price, cache_write_1h_price, cache_write_12h_price, cache_read_price, image_input_price, image_output_price, per_request_price, time_pricing, fast_multiplier, flex_multiplier, ultrafast_multiplier, reasoning_effort_multipliers, created_at, updated_at
+		`SELECT id, channel_id, platform, models, billing_mode, input_price, output_price, cache_write_price, cache_write_1h_price, cache_write_12h_price, cache_read_price, image_input_price, image_output_price, per_request_price, time_pricing, fast_multiplier, flex_multiplier, ultrafast_multiplier, reasoning_effort_multipliers, inherit_catalog_image_prices, created_at, updated_at
 		 FROM channel_model_pricing WHERE channel_id = $1 ORDER BY id`, channelID,
 	)
 	if err != nil {
@@ -65,11 +65,11 @@ func (r *channelRepository) UpdateModelPricing(ctx context.Context, pricing *ser
 	}
 	result, err := r.db.ExecContext(ctx,
 		`UPDATE channel_model_pricing
-		 SET models = $1, billing_mode = $2, input_price = $3, output_price = $4, cache_write_price = $5, cache_read_price = $6, image_input_price = $7, image_output_price = $8, per_request_price = $9, time_pricing = $10, platform = $11, cache_write_1h_price = $13, cache_write_12h_price = $14, fast_multiplier = $15, flex_multiplier = $16, ultrafast_multiplier = $17, reasoning_effort_multipliers = $18, updated_at = NOW()
+		 SET models = $1, billing_mode = $2, input_price = $3, output_price = $4, cache_write_price = $5, cache_read_price = $6, image_input_price = $7, image_output_price = $8, per_request_price = $9, time_pricing = $10, platform = $11, cache_write_1h_price = $13, cache_write_12h_price = $14, fast_multiplier = $15, flex_multiplier = $16, ultrafast_multiplier = $17, reasoning_effort_multipliers = $18, inherit_catalog_image_prices = $19, updated_at = NOW()
 		 WHERE id = $12`,
 		modelsJSON, billingMode, pricing.InputPrice, pricing.OutputPrice, pricing.CacheWritePrice, pricing.CacheReadPrice,
 		pricing.ImageInputPrice, pricing.ImageOutputPrice, pricing.PerRequestPrice, timePricingJSON, pricing.Platform, pricing.ID, pricing.CacheWrite1hPrice, pricing.CacheWrite12hPrice,
-		pricing.FastMultiplier, pricing.FlexMultiplier, pricing.UltrafastMultiplier, reasoningMultipliersJSON,
+		pricing.FastMultiplier, pricing.FlexMultiplier, pricing.UltrafastMultiplier, reasoningMultipliersJSON, pricing.InheritCatalogImagePrices,
 	)
 	if err != nil {
 		return fmt.Errorf("update model pricing: %w", err)
@@ -100,7 +100,7 @@ func (r *channelRepository) ReplaceModelPricing(ctx context.Context, channelID i
 // batchLoadModelPricing 批量加载多个渠道的模型定价（含区间）
 func (r *channelRepository) batchLoadModelPricing(ctx context.Context, channelIDs []int64) (map[int64][]service.ChannelModelPricing, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, channel_id, platform, models, billing_mode, input_price, output_price, cache_write_price, cache_write_1h_price, cache_write_12h_price, cache_read_price, image_input_price, image_output_price, per_request_price, time_pricing, fast_multiplier, flex_multiplier, ultrafast_multiplier, reasoning_effort_multipliers, created_at, updated_at
+		`SELECT id, channel_id, platform, models, billing_mode, input_price, output_price, cache_write_price, cache_write_1h_price, cache_write_12h_price, cache_read_price, image_input_price, image_output_price, per_request_price, time_pricing, fast_multiplier, flex_multiplier, ultrafast_multiplier, reasoning_effort_multipliers, inherit_catalog_image_prices, created_at, updated_at
 		 FROM channel_model_pricing WHERE channel_id = ANY($1) ORDER BY channel_id, id`,
 		pq.Array(channelIDs),
 	)
@@ -183,7 +183,7 @@ func scanModelPricingRows(rows *sql.Rows) ([]service.ChannelModelPricing, []int6
 		if err := rows.Scan(
 			&p.ID, &p.ChannelID, &p.Platform, &modelsJSON, &p.BillingMode,
 			&p.InputPrice, &p.OutputPrice, &p.CacheWritePrice, &p.CacheWrite1hPrice, &p.CacheWrite12hPrice, &p.CacheReadPrice,
-			&p.ImageInputPrice, &p.ImageOutputPrice, &p.PerRequestPrice, &timePricingJSON, &p.FastMultiplier, &p.FlexMultiplier, &p.UltrafastMultiplier, &reasoningMultipliersJSON, &p.CreatedAt, &p.UpdatedAt,
+			&p.ImageInputPrice, &p.ImageOutputPrice, &p.PerRequestPrice, &timePricingJSON, &p.FastMultiplier, &p.FlexMultiplier, &p.UltrafastMultiplier, &reasoningMultipliersJSON, &p.InheritCatalogImagePrices, &p.CreatedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, nil, fmt.Errorf("scan model pricing: %w", err)
 		}
@@ -261,12 +261,12 @@ func createModelPricingExec(ctx context.Context, exec dbExec, pricing *service.C
 		return err
 	}
 	err = exec.QueryRowContext(ctx,
-		`INSERT INTO channel_model_pricing (channel_id, platform, models, billing_mode, input_price, output_price, cache_write_price, cache_read_price, image_input_price, image_output_price, per_request_price, time_pricing, cache_write_1h_price, cache_write_12h_price, fast_multiplier, flex_multiplier, ultrafast_multiplier, reasoning_effort_multipliers)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id, created_at, updated_at`,
+		`INSERT INTO channel_model_pricing (channel_id, platform, models, billing_mode, input_price, output_price, cache_write_price, cache_read_price, image_input_price, image_output_price, per_request_price, time_pricing, cache_write_1h_price, cache_write_12h_price, fast_multiplier, flex_multiplier, ultrafast_multiplier, reasoning_effort_multipliers, inherit_catalog_image_prices)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id, created_at, updated_at`,
 		pricing.ChannelID, platform, modelsJSON, billingMode,
 		pricing.InputPrice, pricing.OutputPrice, pricing.CacheWritePrice, pricing.CacheReadPrice,
 		pricing.ImageInputPrice, pricing.ImageOutputPrice, pricing.PerRequestPrice, timePricingJSON, pricing.CacheWrite1hPrice, pricing.CacheWrite12hPrice,
-		pricing.FastMultiplier, pricing.FlexMultiplier, pricing.UltrafastMultiplier, reasoningMultipliersJSON,
+		pricing.FastMultiplier, pricing.FlexMultiplier, pricing.UltrafastMultiplier, reasoningMultipliersJSON, pricing.InheritCatalogImagePrices,
 	).Scan(&pricing.ID, &pricing.CreatedAt, &pricing.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("insert model pricing: %w", err)

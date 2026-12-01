@@ -72,6 +72,7 @@ type channelModelPricingRequest struct {
 	FastMultiplier             *float64                    `json:"fast_multiplier,omitempty" binding:"omitempty,min=0"`
 	FlexMultiplier             *float64                    `json:"flex_multiplier,omitempty" binding:"omitempty,min=0"`
 	UltrafastMultiplier        *float64                    `json:"ultrafast_multiplier,omitempty" binding:"omitempty,min=0"`
+	InheritCatalogImagePrices  bool                        `json:"inherit_catalog_image_prices,omitempty"`
 	ReasoningEffortMultipliers map[string]float64          `json:"reasoning_effort_multipliers,omitempty"`
 	Intervals                  []pricingIntervalRequest    `json:"intervals"`
 	TimePricing                *service.ChannelTimePricing `json:"time_pricing,omitempty"`
@@ -133,6 +134,7 @@ type channelModelPricingResponse struct {
 	FastMultiplier             *float64                    `json:"fast_multiplier,omitempty"`
 	FlexMultiplier             *float64                    `json:"flex_multiplier,omitempty"`
 	UltrafastMultiplier        *float64                    `json:"ultrafast_multiplier,omitempty"`
+	InheritCatalogImagePrices  bool                        `json:"inherit_catalog_image_prices,omitempty"`
 	ReasoningEffortMultipliers map[string]float64          `json:"reasoning_effort_multipliers,omitempty"`
 	Intervals                  []pricingIntervalResponse   `json:"intervals"`
 	TimePricing                *service.ChannelTimePricing `json:"time_pricing,omitempty"`
@@ -246,6 +248,7 @@ func pricingToResponse(p *service.ChannelModelPricing) channelModelPricingRespon
 		FastMultiplier:             p.FastMultiplier,
 		FlexMultiplier:             p.FlexMultiplier,
 		UltrafastMultiplier:        p.UltrafastMultiplier,
+		InheritCatalogImagePrices:  p.InheritCatalogImagePrices,
 		ReasoningEffortMultipliers: p.ReasoningEffortMultipliers,
 		CacheReadPrice:             p.CacheReadPrice,
 		ImageInputPrice:            p.ImageInputPrice,
@@ -309,6 +312,7 @@ func pricingRequestToService(reqs []channelModelPricingRequest) []service.Channe
 			FastMultiplier:             r.FastMultiplier,
 			FlexMultiplier:             r.FlexMultiplier,
 			UltrafastMultiplier:        r.UltrafastMultiplier,
+			InheritCatalogImagePrices:  r.InheritCatalogImagePrices,
 			ReasoningEffortMultipliers: r.ReasoningEffortMultipliers,
 			CacheReadPrice:             r.CacheReadPrice,
 			ImageInputPrice:            r.ImageInputPrice,

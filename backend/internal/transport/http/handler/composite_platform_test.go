@@ -167,3 +167,35 @@ func TestClientRequestedModelUsesCompositePublicModel(t *testing.T) {
 	require.Equal(t, "public-alias", fields.ChannelMappedModel)
 	require.Equal(t, "public-alias\u2192gpt-5", fields.ModelMappingChain)
 }
+
+func TestAnthropicReasoningEffortPolicyForMessages(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	body := []byte(`{"model":"claude-fable-5-1","output_config":{"effort":"max"}}`)
+
+	anthropicKey := &service.APIKey{Group: &service.Group{Platform: service.PlatformAnthropic, MaxReasoningEffort: "high"}}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
+	got, changed, err := applyAnthropicReasoningEffortPolicyForRequest(c, anthropicKey, body)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.JSONEq(t, `{"model":"claude-fable-5-1","output_config":{"effort":"high"}}`, string(got))
+
+	compositeKey := &service.APIKey{Group: &service.Group{
+		Platform:                service.PlatformComposite,
+		ReasoningEffortMappings: []service.ReasoningEffortMapping{{From: "max", To: "minimal"}},
+	}}
+	cc, _ := gin.CreateTestContext(httptest.NewRecorder())
+	cc.Request = httptest.NewRequest("POST", "/v1/messages", nil)
+	cc.Request = cc.Request.WithContext(service.WithResolvedTargetPlatform(cc.Request.Context(), service.PlatformAnthropic))
+	got, changed, err = applyAnthropicReasoningEffortPolicyForRequest(cc, compositeKey, body)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.JSONEq(t, `{"model":"claude-fable-5-1","output_config":{"effort":"low"}}`, string(got))
+	require.Equal(t, "minimal", compositeKey.Group.ReasoningEffortMappings[0].To, "group policy is not mutated")
+
+	unset := &service.APIKey{Group: &service.Group{Platform: service.PlatformAnthropic}}
+	got, changed, err = applyAnthropicReasoningEffortPolicyForRequest(c, unset, body)
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.Equal(t, body, got)
+}
