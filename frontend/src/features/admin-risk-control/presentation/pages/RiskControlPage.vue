@@ -81,7 +81,7 @@
                 <Select v-model="configForm.mode" :options="modeOptions" />
                 <p class="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">{{ modeDescription(configForm.mode) }}</p>
               </div>
-              <ModerationEngineSelect v-model="configForm.engine" />
+              <ModerationEngineSelect :model-value="configForm.engine" @update:model-value="switchModerationEngine" />
               <div>
                 <label class="input-label">{{ t('admin.riskControl.baseUrl') }}</label>
                 <input v-model.trim="configForm.base_url" type="url" class="input" placeholder="https://api.openai.com" />
@@ -751,6 +751,14 @@ import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import ModerationEngineSelect from '@/features/admin-risk-control/presentation/widgets/ModerationEngineSelect.vue'
+import {
+  buildInactiveEnginePayload,
+  captureModerationEngineDraft,
+  moderationEngineDraftsFromConfig,
+  normalizeModerationEngine,
+  restoreModerationEngineDraft,
+  type ModerationEngineDraft,
+} from '@/features/admin-risk-control/presentation/composables/moderationEngineDrafts'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
 import ModelWhitelistSelector from '@/features/admin-accounts/presentation/widgets/ModelWhitelistSelector.vue'
@@ -847,6 +855,9 @@ const apiKeyRowsExpanded = ref<boolean>(false)
 const moderationTestPrompt = ref('')
 const moderationTestImages = ref<string[]>([])
 const moderationTestResult = ref<ContentModerationTestAuditResult | null>(null)
+type EngineName = NonNullable<ContentModerationConfig['engine']>
+const savedEngine = ref<EngineName>('openai')
+const engineDrafts = ref<Record<EngineName, ModerationEngineDraft> | null>(null)
 
 const configForm = reactive({
   enabled: false,
@@ -1105,7 +1116,9 @@ const runtimeBadgeClass = computed(() => {
 function applyConfig(config: ContentModerationConfig) {
   configForm.enabled = config.enabled
   configForm.mode = config.mode
-  configForm.engine = config.engine === 'typesafe' ? 'typesafe' : 'openai'
+  configForm.engine = normalizeModerationEngine(config.engine)
+  savedEngine.value = configForm.engine
+  engineDrafts.value = moderationEngineDraftsFromConfig(config, riskThresholdsFromConfig)
   configForm.base_url = config.base_url || 'https://api.openai.com'
   configForm.model = config.model || 'omni-moderation-latest'
   configForm.proxy_id = config.proxy_id || null
@@ -1159,7 +1172,7 @@ async function loadAll() {
     groups.value = groupItems
     proxies.value = proxyItems
     status.value = runtimeStatus
-    if (Array.isArray(runtimeStatus.api_key_statuses)) {
+    if (Array.isArray(runtimeStatus.api_key_statuses) && configForm.engine === savedEngine.value) {
       configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
       prunePendingDeleteAPIKeyHashes()
     }
@@ -1176,7 +1189,7 @@ async function loadStatus(silent = true) {
   try {
     const runtimeStatus = await adminAPI.riskControl.getStatus()
     status.value = runtimeStatus
-    if (Array.isArray(runtimeStatus.api_key_statuses)) {
+    if (Array.isArray(runtimeStatus.api_key_statuses) && configForm.engine === savedEngine.value) {
       configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
       prunePendingDeleteAPIKeyHashes()
     }
@@ -1245,6 +1258,12 @@ async function saveConfig() {
       payload.delete_api_key_hashes = [...pendingDeleteApiKeyHashes.value]
     }
 
+    const inactiveEngine: EngineName = configForm.engine === 'typesafe' ? 'openai' : 'typesafe'
+    const inactiveDraft = engineDrafts.value?.[inactiveEngine]
+    const inactivePayload = inactiveDraft
+      ? buildInactiveEnginePayload(inactiveDraft, parseApiKeys, buildRiskThresholdPayload)
+      : undefined
+    if (inactivePayload) payload.engine_configs = { [inactiveEngine]: inactivePayload }
     const updated = await adminAPI.riskControl.updateConfig(payload)
     applyConfig(updated)
     settingsOpen.value = false
@@ -1393,6 +1412,8 @@ async function testApiKeys(useInputKeys: boolean) {
   apiKeyTesting.value = true
   try {
     const result = await adminAPI.riskControl.testAPIKeys({
+      engine: configForm.engine,
+      thresholds: buildRiskThresholdPayload(configForm.thresholds),
       api_keys: keys,
       base_url: configForm.base_url,
       model: configForm.model,
@@ -1415,6 +1436,18 @@ async function testApiKeys(useInputKeys: boolean) {
   } finally {
     apiKeyTesting.value = false
   }
+}
+
+function switchModerationEngine(next: EngineName) {
+  const drafts = engineDrafts.value
+  const previous = configForm.engine
+  if (!drafts || next === previous) return
+  drafts[previous] = captureModerationEngineDraft(configForm, drafts[previous])
+  restoreModerationEngineDraft(configForm, drafts[next])
+  configForm.engine = next
+  pendingDeleteApiKeyHashes.value = []
+  testedApiKeyStatuses.value = []
+  moderationTestResult.value = null
 }
 
 function mergeConfiguredAPIKeyStatuses(items: ContentModerationAPIKeyStatus[]) {

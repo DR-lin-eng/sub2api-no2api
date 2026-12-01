@@ -47,6 +47,7 @@
 | --- | --- |
 | `content_moderation.go` | 内容审核常量、传输模型、端口和服务状态 |
 | `content_moderation_typesafe.go` | 可选 TypeSafe `/v1/systemone` 文本审核引擎（`engine=typesafe`，默认 `openai`） |
+| `content_moderation_engine_profiles.go` | 双引擎独立配置：平铺字段始终等于当前引擎（旧版本回滚可读），`engine_profiles` 保存另一引擎草稿；按请求 `engine` 切换/测试，日志写入 `engine_meta` |
 | `content_moderation_config_api.go`, `content_moderation_config_rules.go`, `content_moderation_validation.go` | 配置读写、默认规则和校验 |
 | `content_moderation_check.go`, `content_moderation_queue.go` | 同步审核决策与异步任务处理 |
 | `content_moderation_runtime.go`, `content_moderation_cleanup.go`, `content_moderation_admin.go` | 运行快照、清理和管理查询 |
