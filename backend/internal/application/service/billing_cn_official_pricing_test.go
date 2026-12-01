@@ -17,6 +17,7 @@ func TestCNOfficialFallbackPricing(t *testing.T) {
 		input, output float64
 		cacheRead     float64
 	}{
+		{"glm-5.4", 1.4e-6, 4.4e-6, 0.26e-6},
 		{"glm-5.3-flashx", 0.37e-6, 1.25e-6, 0.075e-6},
 		{"glm-5.3-flash", 0.15e-6, 0.5e-6, 0.03e-6},
 		{"glm-5.3", 1.4e-6, 4.4e-6, 0.26e-6},

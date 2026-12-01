@@ -14,30 +14,26 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 63,
-    "adapted-partial": 2,
-    "covered-billing-retain-group-policy": 1,
+    "adapted-local-scope": 61,
+    "adapted-partial": 1,
     "covered-core-retain-model-policy": 1,
     "covered-deepseek-absent-ollama-normalizer": 1,
-    "implemented": 20,
+    "implemented": 27,
     "implemented-local-owners": 4,
-    "implemented-opt-in": 6,
+    "implemented-opt-in": 7,
     "kept-closed-retain-local-contract": 1,
     "not-adopted-automatic-replay": 1,
     "not-adopted-reporting-contract": 1,
     "not-adopted-token-replay": 1,
     "not-applicable-current-scope": 14,
     "partially-implemented": 2,
-    "partially-implemented-host-only": 1,
     "ported-bounded-schema-edits": 1,
     "ported-cache-usage-retain-local-boundaries": 1,
     "ported-partial": 1,
-    "ported-partial-local-billing": 1,
     "ported-preserve-performance-switch": 1,
     "retain-local-branding": 1,
-    "retain-local-contract": 6,
+    "retain-local-contract": 5,
     "retain-local-manifest": 1,
-    "retain-local-partial-capability": 1,
     "retain-local-product-policy": 1,
     "retain-local-resource-bounds": 1,
     "reuse-current-owner": 22
@@ -1598,15 +1594,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8355",
       "diff_sha256": "f496131a80fb9aa7ba3a9bc1ab98ea331aadffaca842d1a12143426cbfe6c7e0",
       "files": [],
-      "status": "adapted-partial",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/",
         "frontend/src/"
       ],
-      "decision": "复核：K3.1 Pro API/Coding Plan ID、选择器与 max 档位已适配；套餐倍数与按量价格沿用显式渠道和动态价卡，不按上游静态价导入。",
+      "decision": "批次 E：内置价目与兜底价加入 kimi-k3.1-pro（$2/$10，缓存命中 $0.20）与 kimi-k3.1-pro-highspeed（$4/$20），价格与 Kimi 官网一致；渠道价、远程价与 override 文件仍优先。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "Kimi 官方发布新 K3.1 价格或档位时"
+      "capability_complete": true,
+      "reopen_when": "官方价格或上游计费规则再次变化时"
     },
     {
       "pr": 8639,
@@ -1614,14 +1610,14 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8639",
       "diff_sha256": "cbd91fab1448b40a6a279b83cc1f2ae8bffe99ee2ccf68bf0ed7de7603f4e421",
       "files": [],
-      "status": "retain-local-partial-capability",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/"
       ],
-      "decision": "复核：Fable/Mythos 5.2 标准目录/签名/校验/价卡已适配；原生 speed=fast 计费与 Antigravity 5.2 映射未经上游确认，不启用。",
+      "decision": "批次 E：原生 Anthropic 账号请求 speed=fast 时，Fable/Mythos 5.2、Opus 5、Opus 4.8 记 fast 档并按 Standard 2 倍计费（渠道 fast_multiplier 可调，设 1 保持原价）；上游 usage.speed=standard 时降回 Standard。Bedrock、Antigravity 与其他模型不变；上游净 diff 无 Antigravity 5.2 映射，不添加。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "官方确认 5.2 fast 计费或 Antigravity 映射时"
+      "capability_complete": true,
+      "reopen_when": "官方价格或上游计费规则再次变化时"
     },
     {
       "pr": 8747,
@@ -1973,15 +1969,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8834",
       "diff_sha256": "1509fb4de47e89dfecbddf68e6fc3291b31f32303f09b79456152d5e962c34d3",
       "files": [],
-      "status": "ported-partial-local-billing",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/openai_gateway_messages.go",
         "backend/internal/shared/apicompat"
       ],
-      "decision": "Grok xs_/as_ 服务端搜索不再变成客户端工具，HTTP JSON、SSE 与空终态缓冲恢复语义一致；其他平台同名前缀仍为客户端工具。上游搜索调用计数器会改变账单，继承 #5925 账务边界不导入。",
+      "decision": "批次 E：Grok/xAI 服务端 web/X/document 搜索按调用次数计费（grok_search_count.go），HTTP JSON、SSE、Chat Completions、Messages、Responses 路径去重计数，终态 usage 覆盖逐项计数；记入 ForwardResult.SearchCount，与 Codex/OpenAI alpha 的 WebSearchCalls 分离。分组新增 search_price_per_1k（迁移 370），NULL 按上游默认 5 USD/1000 次，0 免费；搜索费在 Token 费之后叠加并乘分组倍率。升级后未填价格的 Grok 分组开始收取搜索费。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "产品确认按 Grok 搜索调用次数计费并有默认保持现账单的开关时重开。"
+      "capability_complete": true,
+      "reopen_when": "官方价格或上游计费规则再次变化时"
     },
     {
       "pr": 8864,
@@ -1989,15 +1985,15 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8864",
       "diff_sha256": "a983d0dd2e0d9c9c9694fb000af184a8172dcbcdb2b3d31972b57feb308bb8c8",
       "files": [],
-      "status": "retain-local-contract",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/billing_service.go",
         "backend/internal/shared/apicompat"
       ],
-      "decision": "继承 #5925 与 #8834 账务边界：继续使用当前 xAI 调用识别，不引入独立搜索调用次数收费或请求内推断应收次数，避免改变既有账单。",
+      "decision": "批次 E：与 #8834 一起落地，server_side_tool_usage_details 的 web/x/document 计数与 xs_/as_ 服务端工具项计数按上游规则合并去重。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "同 #8834：确认搜索计费产品决策并默认保持现账单时重开。"
+      "capability_complete": true,
+      "reopen_when": "官方价格或上游计费规则再次变化时"
     },
     {
       "pr": -1,
@@ -2218,14 +2214,14 @@
         "frontend/src/views/admin/__tests__/GroupsView.openaiForcedTier.spec.ts",
         "frontend/src/views/admin/__tests__/groupsOpenAIFast.spec.ts"
       ],
-      "status": "covered-billing-retain-group-policy",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/billing_openai_ultrafast.go"
       ],
-      "decision": "Astra 与 GPT-6.1 Sol 的 Ultrafast 6× 标准价与不可变价卡已在当前 owner 实现，复用 HTTP/SSE 结算与 Fast/Flex 策略。分组强制 Ultrafast 需新增分组字段、Ent 生成、鉴权快照版本，且上游 251 迁移与本地编号冲突，改变账单与调度默认行为；保留 #6443/#6444 的未采用边界，该分组能力明确未实现。",
+      "decision": "批次 E 复核：分组强制 Ultrafast 已在 main 完整实现（迁移 265、快照 v29、HTTP/WS 改写、管理端开关），本批只补测试。默认关闭。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "产品确认需要分组强制 Ultrafast 且可设计默认关闭的迁移与快照版本时重新实现。"
+      "capability_complete": true,
+      "reopen_when": "官方价格或上游计费规则再次变化时"
     },
     {
       "pr": 8858,
@@ -2664,7 +2660,7 @@
         "backend/internal/service/gateway_usage_billing.go",
         "deploy/config.example.yaml"
       ],
-      "status": "adapted-local-scope",
+      "status": "implemented-opt-in",
       "current_owners": [
         "backend/internal/application/service/billing_inflight_reservation.go",
         "backend/internal/infrastructure/repository/billing_inflight_cache.go",
@@ -2673,10 +2669,10 @@
         "backend/internal/transport/http/handler/openai_gateway_responses.go",
         "backend/internal/transport/http/handler/openai_chat_completions.go"
       ],
-      "decision": "未照搬每流续期 goroutine、Lua 全集合求和与按模型估价。新增 billing.inflight_reservation（默认关闭，amount_usd=0）：固定金额准入预留，Redis ZSET+HASH 增量合计 O(1)，单用户条目上限 max_per_user（超限 429），TTL 过期无需续期，结束后保留 grace 等待待结算视图；Redis 失败保持现有准入，不扣费、不替代持久结算。覆盖 Claude/OpenAI messages、responses、chat completions 入口；未覆盖图片/嵌入/搜索/媒体等入口，也无按模型估价。",
+      "decision": "批次 E：billing.inflight_reservation 新增 mode: model，按模型价格、输入估算、输出上限、图片/视频/搜索单价估算在途预留；覆盖 Chat Completions、Messages、Responses（含 WS 首帧）、embeddings、images、alpha search、X search、Grok media、Gemini v1beta。默认关闭，mode: fixed 保持旧行为；未定价模型回退 amount_usd，可选 fail_closed_on_unpriced。保留本地 TTL 设计，未移植上游预留续期与结算交接。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要按模型/max_tokens 估价预留，或需覆盖图片、嵌入、搜索、Gemini、媒体等其余入口时重开。"
+      "capability_complete": true,
+      "reopen_when": "官方价格或上游计费规则再次变化时"
     },
     {
       "pr": 8816,
@@ -2805,16 +2801,16 @@
         "backend/resources/model-pricing/model_prices_and_context_window.json",
         "deploy/config.example.yaml"
       ],
-      "status": "adapted-local-scope",
+      "status": "implemented",
       "current_owners": [
         "backend/internal/application/service/pricing_service_overrides.go",
         "backend/internal/application/service/pricing_service.go",
         "backend/internal/platform/config/config_runtime_types.go"
       ],
-      "decision": "新增 pricing.override_file（默认空）按字段浅合并、null 删除字段、补充纯 override 模型；pricing.derive_long_context_from_catalog（默认 false）从 *_above_XXXk_tokens 折算阶梯并告警单侧/丢失阶梯。不删除 Gemini 旧边际规则和 GPT-5.4 内置阶梯，默认账单不变。",
+      "decision": "批次 E：目录 *_above_XXXk_tokens 阶梯默认折算为整单长上下文价（pricing.derive_long_context_from_catalog 默认 true，false 回退）；Gemini 原生旧 200K 边际 2 倍规则改为 pricing.gemini_legacy_marginal_long_context（默认 false）；内置价目同步上游 Gemini 缓存写入价。保留 GPT-5.4/5.5 内置阶梯作目录缺字段兜底。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "明确要求移除 Gemini 旧边际计费或默认启用目录阶梯时重开。"
+      "capability_complete": true,
+      "reopen_when": "官方价格或上游计费规则再次变化时"
     },
     {
       "pr": 6425,
@@ -3691,12 +3687,12 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8827",
       "diff_sha256": "c9694d350b03836258a2baeca6f105627ae3915c5694d95c11798c526751345c",
       "files": [],
-      "status": "partially-implemented-host-only",
+      "status": "implemented",
       "current_owners": "backend/internal/application/service/vertex_locations.go; backend/internal/application/service/vertex_service_account.go; backend/internal/application/service/batch_image_provider_vertex.go",
-      "decision": "仅修正显式配置 us/eu 多区域时的主机为 aiplatform.{us,eu}.rep.googleapis.com（原拼接出不存在的 us-aiplatform 主机）。不采用按模型自动回落 global、模型区域表与默认价 1.1 倍计费，已保存账号的区域、售价、缓存归属与账单保持现状。",
+      "decision": "批次 E：Gemini Vertex 服务账号配置 us/eu 时按模型区域表选区，不支持的模型回落 global；显式 vertex_model_locations 优先，非 Gemini 账号不变；引用显式缓存的请求走缓存所在区域。多区域默认价 token 费用与模型文件口径账号统计乘 pricing.vertex_multi_region_price_multiplier（默认 1.1，设 1 关闭），分组/渠道显式价不乘。未移植上游 Vertex 模型列表回落（本地无该路径）。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要多区域按模型自动选区或按实际请求区域调整默认售价，并设计可选开关（默认 1.0）与账单/统计迁移方案时"
+      "capability_complete": true,
+      "reopen_when": "官方价格或上游计费规则再次变化时"
     },
     {
       "pr": 9084,
