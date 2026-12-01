@@ -63,6 +63,7 @@ function pricingFormEntryToAPI(
     fast_multiplier: entry.fast_multiplier != null && entry.fast_multiplier !== '' ? Number(entry.fast_multiplier) : null,
     flex_multiplier: entry.flex_multiplier != null && entry.flex_multiplier !== '' ? Number(entry.flex_multiplier) : null,
     ultrafast_multiplier: entry.ultrafast_multiplier != null && entry.ultrafast_multiplier !== '' ? Number(entry.ultrafast_multiplier) : null,
+    ...(entry.inherit_catalog_image_prices === true ? { inherit_catalog_image_prices: true } : {}),
     ...reasoningEffortMultipliersToAPI(entry.reasoning_effort_multipliers),
     intervals: formIntervalsToAPI(entry.intervals || []),
     ...(entry.time_pricing && entry.time_pricing.periods.length > 0
@@ -117,6 +118,7 @@ function pricingAPIEntryToForm(
     fast_multiplier: entry.fast_multiplier ?? null,
     flex_multiplier: entry.flex_multiplier ?? null,
     ultrafast_multiplier: entry.ultrafast_multiplier ?? null,
+    inherit_catalog_image_prices: entry.inherit_catalog_image_prices === true,
     reasoning_effort_multipliers: entry.reasoning_effort_multipliers ? { ...entry.reasoning_effort_multipliers } : null,
     intervals: apiIntervalsToForm(entry.intervals || []),
     time_pricing: entry.time_pricing

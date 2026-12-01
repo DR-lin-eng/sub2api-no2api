@@ -168,6 +168,15 @@
               <input :value="entry.image_output_price" @input="emitField('image_output_price', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.pricePlaceholder')" />
             </div>
+            <label class="col-span-full flex items-start gap-2 text-xs text-gray-500 dark:text-gray-400">
+              <input type="checkbox" class="mt-0.5" :checked="entry.inherit_catalog_image_prices === true"
+                @change="emit('update', { ...entry, inherit_catalog_image_prices: ($event.target as HTMLInputElement).checked })"
+                data-testid="pricing-inherit_catalog_image_prices" />
+              <span>
+                {{ t('admin.channels.form.inheritCatalogImagePrices') }}
+                <span class="block text-gray-400">{{ t('admin.channels.form.inheritCatalogImagePricesHint') }}</span>
+              </span>
+            </label>
           </div>
 
           <!-- Token intervals -->

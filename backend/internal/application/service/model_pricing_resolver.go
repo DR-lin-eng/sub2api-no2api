@@ -183,7 +183,7 @@ func (r *ModelPricingResolver) applyFirstTokenTier(resolved *ResolvedPricing, co
 			first = resolved.Intervals[i]
 		}
 	}
-	resolved.BasePricing = intervalToModelPricing(&first, resolved.SupportsCacheBreakdown, config)
+	resolved.BasePricing = intervalToModelPricing(&first, resolved.SupportsCacheBreakdown, config, resolved.BasePricing)
 	resolved.Intervals = nil
 }
 
@@ -239,25 +239,28 @@ func (r *ModelPricingResolver) applyTokenOverrides(chPricing *ChannelModelPricin
 	if chPricing.CacheReadPrice != nil {
 		resolved.BasePricing.CacheReadPricePerToken = *chPricing.CacheReadPrice
 	}
-	// 渠道定价覆盖一切：显式配置则用配置值，未配置则归零（不回退到 LiteLLM）
-	if chPricing.ImageOutputPrice != nil {
-		resolved.BasePricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
-	} else {
-		resolved.BasePricing.ImageOutputPricePerToken = 0
-	}
-	resolved.BasePricing.ImageOutputPriceExplicit = true
-	applyChannelImageInputPrice(chPricing, resolved.BasePricing)
+	applyChannelImagePriceOverrides(chPricing, resolved.BasePricing)
 }
 
-// applyChannelImageInputPrice 应用渠道图片输入价：显式配置则用配置值；
-// 未配置时归零，使 computeTokenBreakdown 回退到文本输入价（向后兼容，
-// 避免 commit 引入的 LiteLLM 图片输入价泄漏进渠道自定义定价）。
-// 与 image_output 不同，此处不设 Explicit 标志——图片输入未配置应回退文本价，
-// 而非硬置 0。
-func applyChannelImageInputPrice(chPricing *ChannelModelPricing, pricing *ModelPricing) {
-	if chPricing != nil && chPricing.ImageInputPrice != nil {
+// applyChannelImagePriceOverrides 应用渠道图片输入/输出价。渠道填写（含 0）时覆盖目录价，
+// 图片输出同时标记 Explicit（显式 0 即免费）。留空时：
+//   - 默认（旧契约）：图片输出按 0 且标记 Explicit，图片输入归零后回退文本输入价，
+//     避免目录图片价泄漏进渠道自定义定价；
+//   - InheritCatalogImagePrices=true：沿用目录图片价，目录也没有时分别回退文本价。
+func applyChannelImagePriceOverrides(chPricing *ChannelModelPricing, pricing *ModelPricing) {
+	if chPricing == nil || pricing == nil {
+		return
+	}
+	if chPricing.ImageOutputPrice != nil {
+		pricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
+		pricing.ImageOutputPriceExplicit = true
+	} else if !chPricing.InheritCatalogImagePrices {
+		pricing.ImageOutputPricePerToken = 0
+		pricing.ImageOutputPriceExplicit = true
+	}
+	if chPricing.ImageInputPrice != nil {
 		pricing.ImageInputPricePerToken = *chPricing.ImageInputPrice
-	} else {
+	} else if !chPricing.InheritCatalogImagePrices {
 		pricing.ImageInputPricePerToken = 0
 	}
 }
@@ -296,11 +299,11 @@ func (r *ModelPricingResolver) GetIntervalPricing(resolved *ResolvedPricing, tot
 		return resolved.BasePricing
 	}
 
-	return intervalToModelPricing(iv, resolved.SupportsCacheBreakdown, resolved.channelPricing)
+	return intervalToModelPricing(iv, resolved.SupportsCacheBreakdown, resolved.channelPricing, resolved.BasePricing)
 }
 
 // intervalToModelPricing 将区间定价转换为 ModelPricing
-func intervalToModelPricing(iv *PricingInterval, supportsCacheBreakdown bool, chPricing *ChannelModelPricing) *ModelPricing {
+func intervalToModelPricing(iv *PricingInterval, supportsCacheBreakdown bool, chPricing *ChannelModelPricing, base *ModelPricing) *ModelPricing {
 	pricing := &ModelPricing{
 		SupportsCacheBreakdown:     supportsCacheBreakdown,
 		ApplyServiceTierMultiplier: true,
@@ -324,11 +327,12 @@ func intervalToModelPricing(iv *PricingInterval, supportsCacheBreakdown bool, ch
 	// 渠道定价存在时，ImageOutputPrice 显式覆盖；图片输入价用渠道级配置
 	// （区间不携带图片输入价，与 image_output 一致）。
 	if chPricing != nil {
-		pricing.ImageOutputPriceExplicit = true
-		if chPricing.ImageOutputPrice != nil {
-			pricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
+		if chPricing.InheritCatalogImagePrices && base != nil {
+			pricing.ImageInputPricePerToken = base.ImageInputPricePerToken
+			pricing.ImageOutputPricePerToken = base.ImageOutputPricePerToken
+			pricing.ImageOutputPriceExplicit = base.ImageOutputPriceExplicit
 		}
-		applyChannelImageInputPrice(chPricing, pricing)
+		applyChannelImagePriceOverrides(chPricing, pricing)
 		applyChannelServiceTierMultipliers(pricing, chPricing.FastMultiplier, chPricing.FlexMultiplier, chPricing.UltrafastMultiplier)
 		pricing.ReasoningEffortMultipliers = chPricing.ReasoningEffortMultipliers
 	}

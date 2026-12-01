@@ -43,7 +43,7 @@ func TestChannelModelPricingCloneCopiesReasoningMultipliers(t *testing.T) {
 
 func TestIntervalPricingKeepsReasoningMultipliers(t *testing.T) {
 	in := 1e-6
-	pricing := intervalToModelPricing(&PricingInterval{InputPrice: &in}, false, &ChannelModelPricing{ReasoningEffortMultipliers: map[string]float64{"max": 3}})
+	pricing := intervalToModelPricing(&PricingInterval{InputPrice: &in}, false, &ChannelModelPricing{ReasoningEffortMultipliers: map[string]float64{"max": 3}}, nil)
 	require.Equal(t, 3.0, pricing.ReasoningEffortMultipliers["max"])
 }
 
