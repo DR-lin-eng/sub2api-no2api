@@ -619,16 +619,28 @@ readLoop:
 				currentReadTimeout = min(currentReadTimeout, remaining)
 			}
 			var cancelRead context.CancelFunc
+			var firstOutputTimer *time.Timer
 			if firstOutputTimeout > 0 && !firstOutputComplete && !clientDisconnected {
 				remaining := time.Until(firstOutputDeadline)
 				if remaining <= 0 {
 					readErr = context.DeadlineExceeded
 				} else {
-					readCtx, cancelRead = context.WithTimeout(readCtx, remaining)
+					// A client that disconnects during this read switches the turn to
+					// usage drain, so the first-output deadline must not cancel the read
+					// (canceling closes the upstream socket before terminal usage).
+					readCtx, cancelRead = context.WithCancel(readCtx)
+					firstOutputTimer = time.AfterFunc(remaining, func() {
+						if !clientRequestCanceled() {
+							cancelRead()
+						}
+					})
 				}
 			}
 			if readErr == nil {
 				message, readErr = lease.ReadMessageWithContextTimeout(readCtx, currentReadTimeout)
+			}
+			if firstOutputTimer != nil {
+				firstOutputTimer.Stop()
 			}
 			if cancelRead != nil {
 				cancelRead()

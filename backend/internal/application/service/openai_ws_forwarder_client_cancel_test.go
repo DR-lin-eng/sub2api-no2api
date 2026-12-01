@@ -302,6 +302,38 @@ func TestForwardOpenAIWSV2_ClientCancellationDuringInFlightReadDrainsUsage(t *te
 	require.Equal(t, 5, result.Usage.OutputTokens)
 }
 
+// A disconnect during a pre-output read must not let that read's first-output
+// deadline close the upstream socket before terminal usage arrives.
+func TestForwardOpenAIWSV2_ClientCancellationDuringPreOutputReadIgnoresFirstOutputDeadline(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil).WithContext(ctx)
+
+	conn := &openAIWSCancelSafeConn{openAIWSCaptureConn: &openAIWSCaptureConn{
+		events: [][]byte{
+			[]byte(`{"type":"response.created","response":{"id":"resp_cancel_fo","model":"gpt-5.5"}}`),
+			[]byte(`{"type":"response.completed","response":{"id":"resp_cancel_fo","model":"gpt-5.5","usage":{"input_tokens":3,"output_tokens":5}}}`),
+		},
+		readDelays: []time.Duration{0, 1500 * time.Millisecond},
+	}}
+	svc := newOpenAIWSClientCancelTestService(conn)
+	svc.cfg.Gateway.OpenAIFirstOutputTimeoutSeconds = 1
+	timer := time.AfterFunc(100*time.Millisecond, cancel)
+	defer timer.Stop()
+
+	result, err := svc.Forward(ctx, c, newOpenAIWSClientCancelTestAccount(9105), []byte(`{"model":"gpt-5.5","stream":true,"input":[{"type":"input_text","text":"hello"}]}`))
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.True(t, result.ClientDisconnect)
+	require.Equal(t, 3, result.Usage.InputTokens)
+	require.Equal(t, 5, result.Usage.OutputTokens)
+}
+
 // After a pre-output disconnect a generic response.failed is settled with its
 // usage instead of failing over for a client that is gone.
 func TestForwardOpenAIWSV2_ClientCancellationSettlesDrainedFailedEvent(t *testing.T) {
