@@ -533,6 +533,19 @@ gateway:
     failure_threshold: 2
     window_seconds: 60
     ttl_seconds: 600
+  # Lift an exhausted Anthropic 7d_oi (Fable) model limit before its stored reset
+  # when upstream explicitly reports utilization below 0.95 (compare-and-delete).
+  # 上游明确报告 7d_oi 利用率低于 0.95 时提前解除 Fable 窗口限流（条件删除）；默认关闭，仅到期恢复。
+  anthropic_fable_window_early_recovery: false
+  # Opt-in dead upstream TCP connection detection for gateway HTTP upstream dialers
+  # (direct, HTTP proxy hop, IPv6 egress pool). Abort after idle + interval*count
+  # without a reply; Linux also sets TCP_USER_TIMEOUT to the same total.
+  # 网关 HTTP 上游死连接探测（默认关闭，保持 Go 默认 keepalive）。
+  upstream_tcp_dead_peer:
+    enabled: false
+    idle_seconds: 15
+    interval_seconds: 5
+    count: 3
   # HTTP upstream connection pool settings (HTTP/2 + multi-proxy scenario defaults)
   # HTTP 上游连接池配置（HTTP/2 + 多代理场景默认值）
   # Max idle connections across all hosts

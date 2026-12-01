@@ -78,6 +78,13 @@ type GatewayConfig struct {
 	OpenAIHTTP2 GatewayOpenAIHTTP2Config `mapstructure:"openai_http2"`
 	// OpenAIProxyStreamCircuit: Responses SSE 代理断流熔断策略（默认关闭，避免升级时改变调度）。
 	OpenAIProxyStreamCircuit GatewayOpenAIProxyStreamCircuitConfig `mapstructure:"openai_proxy_stream_circuit"`
+	// AnthropicFableWindowEarlyRecovery lifts an exhausted Anthropic 7d_oi
+	// (Fable) model limit before its stored reset when upstream explicitly
+	// reports utilization below 0.95. Default false keeps expiry-only recovery.
+	AnthropicFableWindowEarlyRecovery bool `mapstructure:"anthropic_fable_window_early_recovery"`
+	// UpstreamTCPDeadPeer configures opt-in TCP keep-alive probing and Linux
+	// TCP_USER_TIMEOUT on upstream dialers. Disabled keeps the Go defaults.
+	UpstreamTCPDeadPeer GatewayUpstreamTCPDeadPeerConfig `mapstructure:"upstream_tcp_dead_peer"`
 	// ImageConcurrency: 图片生成独立并发限制配置（默认关闭）
 	ImageConcurrency ImageConcurrencyConfig `mapstructure:"image_concurrency"`
 
@@ -569,4 +576,15 @@ type GatewaySchedulingConfig struct {
 	// 全量重建周期配置
 	// 全量重建周期（秒），0 表示禁用
 	FullRebuildIntervalSeconds int `mapstructure:"full_rebuild_interval_seconds"`
+}
+
+// GatewayUpstreamTCPDeadPeerConfig bounds how long an upstream TCP connection
+// whose peer stopped answering stays open. When enabled the kernel aborts it
+// after idle + interval*count without a reply; on Linux TCP_USER_TIMEOUT is set
+// to the same total so unacknowledged request data is bounded too.
+type GatewayUpstreamTCPDeadPeerConfig struct {
+	Enabled         bool `mapstructure:"enabled"`
+	IdleSeconds     int  `mapstructure:"idle_seconds"`
+	IntervalSeconds int  `mapstructure:"interval_seconds"`
+	Count           int  `mapstructure:"count"`
 }
