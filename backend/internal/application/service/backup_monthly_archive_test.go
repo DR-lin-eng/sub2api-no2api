@@ -197,9 +197,18 @@ func TestUpdateScheduleEnablingArchiveSkipsEarlierDates(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "2020-01-02", repo.data[settingKeyBackupArchiveCheckpoint])
 
-	// Re-enabling after today was archived never reopens today.
+	// Re-enabling after a non-archive backup today keeps today eligible.
 	today := time.Now().UTC().Format(time.DateOnly)
 	repo.data[settingKeyBackupArchiveCheckpoint] = today
+	_, err = svc.UpdateSchedule(ctx, BackupScheduleConfig{CronExpr: cfg.CronExpr})
+	require.NoError(t, err)
+	_, err = svc.UpdateSchedule(ctx, cfg)
+	require.NoError(t, err)
+	require.Equal(t, yesterday, repo.data[settingKeyBackupArchiveCheckpoint])
+
+	// Re-enabling after today was archived never reopens today.
+	store := newMockObjectStore()
+	seedBackupRecord(t, svc, store, BackupRecord{ID: "today", Status: "completed", TriggeredBy: "scheduled", StartedAt: time.Now().UTC().Format(time.RFC3339), MonthlyArchive: &BackupMonthlyArchive{Dates: []string{today}, RetainCount: 1}})
 	_, err = svc.UpdateSchedule(ctx, BackupScheduleConfig{CronExpr: cfg.CronExpr})
 	require.NoError(t, err)
 	_, err = svc.UpdateSchedule(ctx, cfg)
