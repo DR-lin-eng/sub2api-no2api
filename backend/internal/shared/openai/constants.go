@@ -4,6 +4,7 @@ package openai
 import (
 	_ "embed"
 	"strings"
+	"sync/atomic"
 )
 
 // Model represents an OpenAI model
@@ -85,6 +86,47 @@ var instructionsGPT55 string
 //go:embed instructions_gpt6_astra.txt
 var instructionsGPT6Astra string
 
+// Model-specific prompts synced from openai/codex rust-v0.172.0. They are only
+// selected after SetModelSpecificCodexInstructions(true); the default keeps the
+// prompts each model received before.
+//
+//go:embed instructions_gpt5_6.txt
+var instructionsGPT56 string
+
+//go:embed instructions_gpt6_sol.txt
+var instructionsGPT6Sol string
+
+//go:embed instructions_gpt6_luna.txt
+var instructionsGPT6Luna string
+
+var modelSpecificCodexInstructions atomic.Bool
+
+// SetModelSpecificCodexInstructions switches gpt-5.6, gpt-6-sol and gpt-6-luna
+// to their dedicated base prompts. It changes the instructions sent upstream
+// for requests that carry none, so it is driven by an explicit opt-in.
+func SetModelSpecificCodexInstructions(enabled bool) {
+	modelSpecificCodexInstructions.Store(enabled)
+}
+
+func modelSpecificCodexInstructionsFor(m string) string {
+	if !modelSpecificCodexInstructions.Load() {
+		return ""
+	}
+	var prompt string
+	switch {
+	case m == "gpt-6-sol" || strings.HasPrefix(m, "gpt-6-sol-"):
+		prompt = instructionsGPT6Sol
+	case m == "gpt-6-luna" || strings.HasPrefix(m, "gpt-6-luna-"):
+		prompt = instructionsGPT6Luna
+	case strings.HasPrefix(m, "gpt-5.6") && !strings.Contains(m, "codex"):
+		prompt = instructionsGPT56
+	}
+	if strings.TrimSpace(prompt) == "" {
+		return ""
+	}
+	return prompt
+}
+
 // latestCodexInstructions 返回当前已知最新版本的 Codex base instructions，
 // 当前为 GPT-5.5；若 5.5 prompt 意外为空则回退到 DefaultInstructions 保证非空。
 func latestCodexInstructions() string {
@@ -111,6 +153,9 @@ func CodexBaseInstructionsForModel(model string) string {
 	m = strings.ReplaceAll(m, "_", "-")
 	if strings.HasPrefix(m, "gpt6") {
 		m = "gpt-6" + strings.TrimPrefix(m, "gpt6")
+	}
+	if prompt := modelSpecificCodexInstructionsFor(m); prompt != "" {
+		return prompt
 	}
 	switch {
 	case IsGPT61TerraModelSpelling(m):

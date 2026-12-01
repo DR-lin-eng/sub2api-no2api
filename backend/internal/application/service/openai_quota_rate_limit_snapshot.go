@@ -66,9 +66,16 @@ func (s *OpenAIQuotaService) CacheRateLimitSnapshot(ctx context.Context, account
 	if snapshot != nil {
 		value = snapshot
 	}
-	if err := s.accountRepo.UpdateExtra(ctx, accountID, map[string]any{
-		openAIQuotaRateLimitSnapshotKey: value,
-	}); err != nil {
+	updates := map[string]any{openAIQuotaRateLimitSnapshotKey: value}
+	// The spendable Codex credit balance rides on the same write so a refresh
+	// never costs an additional account update.
+	if usage != nil {
+		updates[OpenAIQuotaCreditsSnapshotKey] = openAICreditsSnapshot{
+			Credits:   parseOpenAICredits(usage.Credits),
+			FetchedAt: usage.FetchedAt,
+		}
+	}
+	if err := s.accountRepo.UpdateExtra(ctx, accountID, updates); err != nil {
 		return infraerrors.New(
 			http.StatusInternalServerError,
 			"OPENAI_QUOTA_SNAPSHOT_CACHE_WRITE_FAILED",

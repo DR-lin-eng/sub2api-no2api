@@ -845,4 +845,6 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 - Messages 桥接的首内容前 prelude 继续暂存以便失败换号，但暂存上限为 256 KiB；超过上限即提交给客户端并放弃该次首内容前 failover，不无限增长。
 - Antigravity 兼容流在已发送 keepalive 后空流/首内容前超时，返回已提交无内容错误；handler 只用 Redis compare-and-delete 释放仍绑定到该账号的粘性会话，不清除已改绑的会话。
 - `gateway.anthropic_fable_window_early_recovery`（默认关闭）开启后，7d_oi 利用率回落时按 reason、`rate_limited_at`、`rate_limit_reset_at` 条件删除该 scope 限流；不匹配则保持原限流到期恢复。
+- `gateway.anthropic_long_context_model_aliases`（默认关闭）开启后，Anthropic 模型列表会为已发布且缓存元数据快照中上下文窗口不低于 900k 的模型追加 `<model>[1m]` 条目；只读取列表已加载的账号快照，不增加查询，结果随模型列表缓存。请求侧沿用既有的 `[1m]` 后缀归一化。
+- `gateway.codex_model_specific_instructions`（默认关闭）开启后，未携带 instructions 的 gpt-5.6、gpt-6-sol、gpt-6-luna 请求使用各自的 Codex 基础提示词（openai/codex rust-v0.172.0）；关闭时沿用原有提示词选择。
 - `gateway.upstream_tcp_dead_peer`（默认关闭）开启后，网关上游 HTTP 与账号 IPv6 出口 dialer 使用 TCP keepalive 探针和 Linux `TCP_USER_TIMEOUT`；默认连接参数不变。

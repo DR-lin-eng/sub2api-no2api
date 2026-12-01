@@ -84,6 +84,15 @@ type GatewayConfig struct {
 	// (Fable) model limit before its stored reset when upstream explicitly
 	// reports utilization below 0.95. Default false keeps expiry-only recovery.
 	AnthropicFableWindowEarlyRecovery bool `mapstructure:"anthropic_fable_window_early_recovery"`
+	// CodexModelSpecificInstructions selects the dedicated Codex base prompts
+	// for gpt-5.6, gpt-6-sol and gpt-6-luna when a request carries no
+	// instructions. Default false keeps the prompts those models used before.
+	CodexModelSpecificInstructions bool `mapstructure:"codex_model_specific_instructions"`
+	// AnthropicLongContextModelAliases publishes a "<model>[1m]" entry in the
+	// Anthropic model list for models whose cached upstream metadata snapshot
+	// reports a context window of at least 900k tokens. Default false keeps the
+	// public model list unchanged.
+	AnthropicLongContextModelAliases bool `mapstructure:"anthropic_long_context_model_aliases"`
 	// UpstreamTCPDeadPeer configures opt-in TCP keep-alive probing and Linux
 	// TCP_USER_TIMEOUT on upstream dialers. Disabled keeps the Go defaults.
 	UpstreamTCPDeadPeer GatewayUpstreamTCPDeadPeerConfig `mapstructure:"upstream_tcp_dead_peer"`
