@@ -148,6 +148,16 @@ func normalizeOpenAIPolicyErrorEvent(payload []byte) ([]byte, bool) {
 	return normalized, true
 }
 
+const openAIStreamKeepaliveEventType = "keepalive"
+
+// openAIStreamLocalKeepaliveEvent is the gateway-generated replacement for an
+// upstream keepalive event during first-output staging.
+var openAIStreamLocalKeepaliveEvent = []byte("event: keepalive\ndata: {\"type\":\"keepalive\"}\n\n")
+
+func isOpenAISSEKeepaliveEventLine(line string) bool {
+	return strings.HasPrefix(line, "event:") && strings.TrimSpace(strings.TrimPrefix(line, "event:")) == openAIStreamKeepaliveEventType
+}
+
 func isOpenAISSEErrorEventLine(line string) bool {
 	return strings.HasPrefix(line, "event:") && strings.TrimSpace(strings.TrimPrefix(line, "event:")) == "error"
 }
