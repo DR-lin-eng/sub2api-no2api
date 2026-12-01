@@ -798,6 +798,21 @@ func (h *AccountHandler) List(c *gin.Context) {
 		accountIDs[i] = acc.ID
 	}
 
+	if lite {
+		items := h.buildAccountListLiteItems(c.Request.Context(), accounts, accountIDs)
+		etag := buildAccountsListLiteETag(items, total, page, pageSize, platform, accountType, status, search, oauthQuotaFilter, excelBPSFilter, planTypeFilter, privacyMode, sortBy, sortOrder, strconv.FormatInt(groupID, 10))
+		if etag != "" {
+			c.Header("ETag", etag)
+			c.Header("Vary", "If-None-Match")
+			if ifNoneMatchMatched(c.GetHeader("If-None-Match"), etag) {
+				c.Status(http.StatusNotModified)
+				return
+			}
+		}
+		response.Paginated(c, items, total, page, pageSize)
+		return
+	}
+
 	// 与 Redis 运行时数据和调度分并行加载，避免可选统计串行增加列表等待时间。
 	var hourlyUsage map[int64]*usagestats.AccountHourlyUsageStats
 	var hourlyUsageDone chan struct{}
