@@ -93,3 +93,17 @@ func TestCNYPricingRefreshCannotOverwriteSavedValue(t *testing.T) {
 	require.False(t, svc.storeCNYPricingIfCurrent(gen, true))
 	require.False(t, svc.cnyPricingCache.Load().value)
 }
+
+func TestCNYOverrideRecomputesPriorityPrices(t *testing.T) {
+	ps := &PricingService{pricingData: map[string]*LiteLLMModelPricing{
+		"minimax-m3": {InputCostPerToken: 3e-6, priceOverrides: tokenPriceOverrides{input: true}},
+	}}
+	svc := NewBillingService(&config.Config{}, ps)
+	svc.SetCNYPricingSource(func() bool { return true })
+
+	p := svc.CNYOfficialPricing("MiniMax-M3")
+	require.NotNil(t, p)
+	require.InDelta(t, 3e-6, p.InputPricePerToken, 1e-12)
+	require.InDelta(t, 4.5e-6, p.InputPricePerTokenPriority, 1e-12)
+	require.InDelta(t, 8.4e-6*1.5, p.OutputPricePerTokenPriority, 1e-12)
+}

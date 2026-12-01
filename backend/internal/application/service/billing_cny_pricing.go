@@ -95,6 +95,9 @@ func (s *BillingService) cnyOfficialPricing(modelLower string) *ModelPricing {
 				if o.cacheRead {
 					cloned.CacheReadPricePerToken = catalog.CacheReadInputTokenCost
 				}
+				if card.InputPricePerTokenPriority > 0 && card.InputPricePerToken > 0 {
+					withCNYPriority(&cloned, card.InputPricePerTokenPriority/card.InputPricePerToken)
+				}
 				cloned.priceOverrides = o
 				return &cloned
 			}
