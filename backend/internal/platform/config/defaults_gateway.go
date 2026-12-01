@@ -119,6 +119,7 @@ func setGatewayDefaults() {
 	viper.SetDefault("gateway.anthropic_fable_window_early_recovery", false)
 	viper.SetDefault("gateway.anthropic_long_context_model_aliases", false)
 	viper.SetDefault("gateway.codex_model_specific_instructions", false)
+	viper.SetDefault("gateway.ollama_cloud_usage_429_cooldown", false)
 	viper.SetDefault("gateway.upstream_tcp_dead_peer.enabled", false)
 	viper.SetDefault("gateway.upstream_tcp_dead_peer.idle_seconds", 15)
 	viper.SetDefault("gateway.upstream_tcp_dead_peer.interval_seconds", 5)

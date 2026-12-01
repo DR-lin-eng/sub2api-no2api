@@ -84,6 +84,11 @@ type GatewayConfig struct {
 	// (Fable) model limit before its stored reset when upstream explicitly
 	// reports utilization below 0.95. Default false keeps expiry-only recovery.
 	AnthropicFableWindowEarlyRecovery bool `mapstructure:"anthropic_fable_window_early_recovery"`
+	// OllamaCloudUsage429Cooldown cools a real Ollama Cloud usage account until
+	// the reset of its exhausted usage window when a 429 arrives and the cached
+	// usage snapshot proves the exhaustion. Default false keeps the existing
+	// 429 handling.
+	OllamaCloudUsage429Cooldown bool `mapstructure:"ollama_cloud_usage_429_cooldown"`
 	// CodexModelSpecificInstructions selects the dedicated Codex base prompts
 	// for gpt-5.6, gpt-6-sol and gpt-6-luna when a request carries no
 	// instructions. Default false keeps the prompts those models used before.
