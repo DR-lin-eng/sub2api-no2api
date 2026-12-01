@@ -159,6 +159,7 @@ import {
 import EditAccountHeaderMeta from './edit/EditAccountHeaderMeta.vue'
 import EditAccountDialogFooter from './edit/EditAccountDialogFooter.vue'
 import EditAccountCredentialFields from './edit/EditAccountCredentialFields.vue'
+import { geminiExplicitCacheUpstreamFor, grokClientToolCacheEnabledFor } from '../accountEditorFlags'
 import EditAccountScheduleCard from './edit/EditAccountScheduleCard.vue'
 import EditAccountResilienceFields from './edit/EditAccountResilienceFields.vue'
 import EditOpenAISettings from './edit/EditOpenAISettings.vue'
@@ -943,16 +944,8 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   // Load Grok OAuth custom upstream URL state（存储的官方地址视同未定制）
   grokOAuthCustomBaseUrlEnabled.value = false
   grokOAuthBaseUrl.value = ''
-  const grokClientToolCacheSetting =
-    newAccount.platform === 'grok' && newAccount.type === 'oauth'
-      ? newAccount.extra?.[GROK_CLIENT_TOOL_CACHE_EXTRA_KEY]
-      : undefined
-  grokClientToolCacheEnabled.value =
-    newAccount.platform === 'grok' &&
-    newAccount.type === 'oauth' &&
-    (grokClientToolCacheSetting === undefined || grokClientToolCacheSetting === true)
-  geminiExplicitCacheUpstream.value = newAccount.platform === 'gemini' && newAccount.type === 'apikey' &&
-    newAccount.credentials?.explicit_cache_upstream === true
+  grokClientToolCacheEnabled.value = grokClientToolCacheEnabledFor(newAccount, GROK_CLIENT_TOOL_CACHE_EXTRA_KEY)
+  geminiExplicitCacheUpstream.value = geminiExplicitCacheUpstreamFor(newAccount)
   if (newAccount.platform === 'grok' && newAccount.type === 'oauth' && newAccount.credentials) {
     const grokCreds = newAccount.credentials as Record<string, unknown>
     if (isCustomGrokBaseUrl(grokCreds.base_url)) {
