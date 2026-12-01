@@ -1334,6 +1334,12 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 		}
 	}
 
+	if platform == PlatformAnthropic && s.cfg != nil && s.cfg.Gateway.AnthropicLongContextModelAliases {
+		for i := range accounts {
+			addAnthropicLongContextAliases(modelSet, &accounts[i])
+		}
+	}
+
 	// If no account has a mapping/snapshot, return nil (use the historical
 	// default catalog). When a snapshot exists alongside an unobserved OAuth
 	// account, only trust it if every unrestricted OAuth account was observed;

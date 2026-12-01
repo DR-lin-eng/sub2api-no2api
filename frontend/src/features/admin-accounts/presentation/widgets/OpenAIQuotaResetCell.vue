@@ -73,6 +73,7 @@
         </svg>
         {{ t('admin.accounts.openaiQuotaReset.reset') }}
       </button>
+      <OpenAICreditsBadge :account="account" :usage="data" />
     </div>
 
     <!--
@@ -269,6 +270,7 @@ import type { OpenAIUsageLiveTransport } from '../composables/useAccountsOpenAIU
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import { formatCompactNumber, formatDateTime } from '@/core/utils/format'
 import UsageProgressBar from './UsageProgressBar.vue'
+import OpenAICreditsBadge from './OpenAICreditsBadge.vue'
 import { estimateWeeklyWindowTotalCost } from '@/features/admin-accounts/presentation/usageWindowCostEstimate'
 import { useOpenAIUsagePush } from '../composables/useOpenAIUsagePush'
 
