@@ -299,6 +299,18 @@ gateway:
   # Enable Gemini upstream response header debug logs (default: false)
   # 是否开启 Gemini 上游响应头调试日志（默认 false）
   gemini_debug_response_headers: false
+  # Gemini explicit context caching (/v1beta/cachedContents). Disabled by default.
+  # When enabled, requests referencing a gateway cache are pinned to the account
+  # holding it. Creation is billed once as cache-creation input tokens; cache reads
+  # follow existing cache read billing. Upstream storage hours are NOT billed.
+  # Gemini 显式上下文缓存（默认关闭）。开启后引用网关缓存的请求固定到持有账号；
+  # 创建按缓存写入 token 计费一次，命中按现有缓存读取规则计费；上游存储时长不计费。
+  gemini_cached_content:
+    enabled: false
+    # Max TTL in seconds / 最大 TTL（秒）
+    max_ttl_seconds: 86400
+    # Max unexpired caches per API key / 每个 API Key 最多未过期缓存数
+    max_active_per_api_key: 100
   # Connection pool isolation strategy:
   # 连接池隔离策略：
   # - proxy: Isolate by proxy, same proxy shares connection pool (suitable for few proxies, many accounts)
