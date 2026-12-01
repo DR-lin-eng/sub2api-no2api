@@ -34,6 +34,9 @@ func validateGatewayTransport(c *Config) error {
 	if c.Gateway.ProxyProbeResponseReadMaxBytes <= 0 {
 		return fmt.Errorf("gateway.proxy_probe_response_read_max_bytes must be positive")
 	}
+	if c.Gateway.GeminiCachedContent.MaxTTLSeconds < 0 || c.Gateway.GeminiCachedContent.MaxActivePerAPIKey < 0 {
+		return fmt.Errorf("gateway.gemini_cached_content limits must be non-negative")
+	}
 	if c.Gateway.ResponseHeaderTimeout < 0 {
 		return fmt.Errorf("gateway.response_header_timeout must be non-negative")
 	}
