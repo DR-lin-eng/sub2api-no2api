@@ -64,3 +64,19 @@ func TestDeepSeekPeakSkipsConfiguredHolidays(t *testing.T) {
 	require.Equal(t, 1.0, svc.deepseekPeakMultiplier(at))
 	require.Equal(t, 2.0, svc.deepseekPeakMultiplier(at.AddDate(0, 0, 1)))
 }
+
+func TestKimiK3OneHourCacheWriteRate(t *testing.T) {
+	svc := NewBillingService(&config.Config{}, nil)
+	for model, want := range map[string]float64{"kimi-k3.1-pro": 4, "kimi-k3.1-pro-highspeed": 8, "kimi-k3": 6} {
+		cost, err := svc.CalculateCost(model, UsageTokens{CacheCreationTokens: 1_000_000, CacheCreation1hTokens: 1_000_000}, 1)
+		require.NoError(t, err)
+		require.InDelta(t, want, cost.CacheCreationCost, 1e-9, model)
+	}
+}
+
+func TestLegacyMarginalLongContextDoesNotStackCatalogLadder(t *testing.T) {
+	svc := NewBillingService(&config.Config{}, nil)
+	cost, err := svc.CalculateCostWithLongContext("grok-4.5", UsageTokens{InputTokens: 500_000}, 1, 200_000, 2)
+	require.NoError(t, err)
+	require.InDelta(t, 200_000*2e-6+300_000*2e-6*2, cost.ActualCost, 1e-9)
+}

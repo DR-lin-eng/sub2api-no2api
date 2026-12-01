@@ -805,22 +805,28 @@ func (s *BillingService) initFallbackPricing() {
 		InputPricePerToken:         2e-6,
 		OutputPricePerToken:        10e-6,
 		CacheCreationPricePerToken: 2e-6,
+		CacheCreation5mPrice:       2e-6,
+		CacheCreation1hPrice:       4e-6,
 		CacheReadPricePerToken:     0.20e-6,
-		SupportsCacheBreakdown:     false,
+		SupportsCacheBreakdown:     true,
 	}
 	s.fallbackPrices["kimi-k3.1-pro-highspeed"] = &ModelPricing{
 		InputPricePerToken:         4e-6,
 		OutputPricePerToken:        20e-6,
 		CacheCreationPricePerToken: 4e-6,
+		CacheCreation5mPrice:       4e-6,
+		CacheCreation1hPrice:       8e-6,
 		CacheReadPricePerToken:     0.20e-6,
-		SupportsCacheBreakdown:     false,
+		SupportsCacheBreakdown:     true,
 	}
 	s.fallbackPrices["kimi-k3"] = &ModelPricing{
-		InputPricePerToken:         3e-6,    // $3.00 per MTok (cache miss)
-		OutputPricePerToken:        15e-6,   // $15.00 per MTok
-		CacheCreationPricePerToken: 3e-6,    // $3.00 per MTok (5m write)
+		InputPricePerToken:         3e-6,  // $3.00 per MTok (cache miss)
+		OutputPricePerToken:        15e-6, // $15.00 per MTok
+		CacheCreationPricePerToken: 3e-6,  // $3.00 per MTok (5m write)
+		CacheCreation5mPrice:       3e-6,
+		CacheCreation1hPrice:       6e-6,    // $6.00 per MTok (1h write)
 		CacheReadPricePerToken:     0.30e-6, // $0.30 per MTok (cache hit)
-		SupportsCacheBreakdown:     false,
+		SupportsCacheBreakdown:     true,
 	}
 	s.fallbackPrices["kimi-k2.7-code"] = &ModelPricing{
 		InputPricePerToken:     0.95e-6,
@@ -2065,7 +2071,8 @@ func (s *BillingService) CalculateCostWithLongContext(model string, tokens Usage
 		CacheCreation1hTokens: tokens.CacheCreation1hTokens,
 		ImageOutputTokens:     tokens.ImageOutputTokens,
 	}
-	inRangeCost, err := s.CalculateCost(model, inRangeTokens, rateMultiplier)
+	// 旧边际规则自带长上下文加价，拆分后的各段不再叠加目录阶梯价。
+	inRangeCost, err := s.calculateCostInternalWithPolicy(model, inRangeTokens, rateMultiplier, nil, "", nil, false)
 	if err != nil {
 		return nil, err
 	}
@@ -2075,7 +2082,7 @@ func (s *BillingService) CalculateCostWithLongContext(model string, tokens Usage
 		InputTokens:     outRangeInputTokens,
 		CacheReadTokens: outRangeCacheTokens,
 	}
-	outRangeCost, err := s.CalculateCost(model, outRangeTokens, rateMultiplier*extraMultiplier)
+	outRangeCost, err := s.calculateCostInternalWithPolicy(model, outRangeTokens, rateMultiplier*extraMultiplier, nil, "", nil, false)
 	if err != nil {
 		return inRangeCost, fmt.Errorf("out-range cost: %w", err)
 	}
