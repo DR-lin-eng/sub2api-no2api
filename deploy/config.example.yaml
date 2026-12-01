@@ -1261,10 +1261,22 @@ pricing:
   # 按该价计费，不叠加官方默认价与高峰倍率。定时器按内容哈希热重载 fallback/override 文件。
   # override_file: "./data/model_pricing_overrides.json"
   # Derive long-context ladders from catalog *_above_XXXk_tokens prices when an
-  # entry has no long_context_* fields. Default false keeps existing bills.
-  # 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（条目无 long_context_* 字段时）；
-  # 默认 false，保持现有账单。
-  derive_long_context_from_catalog: false
+  # entry has no long_context_* fields (whole request billed at the tier price
+  # once total input exceeds the threshold). Set false to only honor explicit
+  # long_context_* fields.
+  # 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（条目无 long_context_* 字段时，
+  # 总输入超过阈值后整单按阶梯价计费）；设为 false 则只认显式 long_context_* 字段。
+  derive_long_context_from_catalog: true
+  # Restore the old Gemini native (/v1beta, cachedContents) rule: only the part
+  # above 200K input is billed at 2x. Default false uses the catalog ladder.
+  # 恢复 Gemini 原生入口旧规则：仅超过 200K 的输入部分按 2 倍计费。默认 false，使用目录阶梯。
+  gemini_legacy_marginal_long_context: false
+  # Default-price multiplier for Vertex Gemini requests sent to a us/eu
+  # multi-region endpoint by a model that supports it. Group/channel prices set
+  # by the administrator are not multiplied. Set 1 to disable the surcharge.
+  # Vertex Gemini 多区域（us/eu）端点请求相对默认价的倍数，仅作用于默认价格；
+  # 管理员配置的分组/渠道价不叠加。设为 1 关闭加价。
+  vertex_multi_region_price_multiplier: 1.1
   # Update interval in hours
   # 更新间隔（小时）
   update_interval_hours: 24

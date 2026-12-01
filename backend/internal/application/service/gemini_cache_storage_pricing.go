@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/geminicache"
 	"math"
 	"slices"
 	"strings"
@@ -78,6 +79,16 @@ func GeminiCachedContentStorageTokenHours(tokens int64, ttl time.Duration) float
 // StorageBillingEnabled reports the default-off storage prepay opt-in.
 func (s *GeminiCachedContentService) StorageBillingEnabled() bool {
 	return s.Enabled() && s.cfg.Gateway.GeminiCachedContent.StorageBillingEnabled
+}
+
+// CreateUpstreamPriceMultiplier is the endpoint price multiplier of the cache
+// creation tokens, taken from the location the cache was created in.
+func (s *GeminiCachedContentService) CreateUpstreamPriceMultiplier(account *Account, record *GeminiCachedContent) float64 {
+	if s == nil || record == nil {
+		return 1
+	}
+	location, _ := geminicache.VertexUpstreamLocation(record.UpstreamName)
+	return VertexUpstreamPriceMultiplier(s.cfg, account, record.UpstreamModel, location)
 }
 
 // CreateStorageTokenHours is the storage prepaid by a new cache.

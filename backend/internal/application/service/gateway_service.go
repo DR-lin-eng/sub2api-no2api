@@ -581,10 +581,22 @@ type ClaudeUsage struct {
 	promptTotalPresent                  bool
 }
 
+// upstreamPriceFactor returns UpstreamPriceMultiplier, or 1 when unset.
+func (r *ForwardResult) upstreamPriceFactor() float64 {
+	if r == nil || r.UpstreamPriceMultiplier <= 0 {
+		return 1
+	}
+	return r.UpstreamPriceMultiplier
+}
+
 // ForwardResult 转发结果
 type ForwardResult struct {
 	// CacheStorageTokenHours is prepaid Gemini explicit cache storage.
 	CacheStorageTokenHours float64
+	// UpstreamPriceMultiplier is the upstream price of the endpoint actually
+	// used relative to the billing model price (see VertexUpstreamPriceMultiplier).
+	// It only scales default-priced token cost; 0 means 1.
+	UpstreamPriceMultiplier float64
 	// ResponseHeaders are the direct upstream response headers, used only to
 	// read the account-configured upstream request ID for usage logs.
 	ResponseHeaders http.Header
