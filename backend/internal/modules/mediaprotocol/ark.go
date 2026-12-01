@@ -27,7 +27,7 @@ func (ark) URL(base string, op Operation, id string) (string, error) {
 		u.Path = basePath + "/api/v3/images/generations"
 	case op == VideoGenerate:
 		u.Path = basePath + "/api/v3/contents/generations/tasks"
-	case (op.IsVideoLookupRequest() || op == VideoCancel) && validTaskID(id):
+	case op.IsVideoTaskRequest() && validTaskID(id):
 		u.Path = basePath + "/api/v3/contents/generations/tasks/" + id
 	default:
 		return "", fmt.Errorf("%w: Ark operation %s", ErrUnsupported, op)

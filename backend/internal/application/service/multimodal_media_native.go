@@ -21,7 +21,7 @@ type multimodalUpstream struct {
 func resolveMultimodalUpstream(account *Account, op MultimodalMediaEndpoint, id string) (multimodalUpstream, error) {
 	var route multimodalUpstream
 	var err error
-	if op.IsVideoLookupRequest() {
+	if op.IsVideoTaskRequest() {
 		route.driver, route.rawID = mediaprotocol.Lookup(account.ID, id)
 	} else {
 		route.driver, err = mediaprotocol.Select(account.GetCredential("media_protocol"))
