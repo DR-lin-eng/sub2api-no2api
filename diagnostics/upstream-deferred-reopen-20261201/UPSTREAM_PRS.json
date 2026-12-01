@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 30,
+    "adapted-local-scope": 31,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -1127,6 +1127,24 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、账号 extra.upstream_request_id_header、usage_logs.upstream_request_id 或需要按上游请求 ID 检索时重新核对（届时再评估索引）。"
+    },
+    {
+      "pr": 6691,
+      "merge_sha": "0bba06d64a2eafdec1b4d37a48e5af40a6d44ce7",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6691",
+      "diff_sha256": "1dfe7d7e4f3417dcdb1240c60a3ab8505d7bea16337076f3ea851e23cde97e0f",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "frontend/src/features/keys/data/datasources/keysDatasource.ts",
+        "frontend/src/features/keys/presentation/widgets/BulkEditKeysDialog.vue",
+        "frontend/src/features/keys/presentation/widgets/KeysTable.vue",
+        "frontend/src/features/keys/presentation/pages/KeysPage.vue"
+      ],
+      "decision": "用户 Key 批量编辑只在前端编排：keysDatasource.bulkUpdate 去重后逐个调用现有 PUT /keys/:id，最多 5 个并发，按 Key 汇总成功/失败；所有权、分组权限和字段校验仍由单 Key 更新接口执行，不新增后端批量写入面。复用共享 DataTable 受控选择（跨页保留），失败的 Key 保持选中可重试。上游的单 group_id 字段改为本地分组路由编辑器，勾选后用同一组 group_bindings 替换所选 Key 的路由并同步旧 group_id。只修改勾选字段：状态、额度、5h/1d/7d 金额窗口、过期时间、IP 白/黑名单。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、PUT /keys/:id 字段契约或 group_bindings 语义变化，或需要服务端原子批量更新时重新核对。"
     }
   ]
 }
