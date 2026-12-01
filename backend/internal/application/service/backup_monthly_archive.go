@@ -129,9 +129,11 @@ func (s *BackupService) markMonthlyArchive(ctx context.Context, backupID string,
 		}
 	}
 	var due []string
-	for _, date := range monthlyArchiveDates(startedAt, cfg.MonthlyArchive) {
-		if date > checkpoint && date <= today {
-			due = append(due, date)
+	for _, month := range monthlyArchiveScanMonths(checkpoint, startedAt) {
+		for _, date := range monthlyArchiveDates(month, cfg.MonthlyArchive) {
+			if date > checkpoint && date <= today {
+				due = append(due, date)
+			}
 		}
 	}
 	if len(due) > 0 {
@@ -161,6 +163,27 @@ func backupScheduleLocation(cronExpr string) *time.Location {
 	return time.Local
 }
 
+// monthlyArchiveMaxScanMonths bounds the catch-up scan after a long gap.
+const monthlyArchiveMaxScanMonths = 12
+
+// monthlyArchiveScanMonths lists the months from the checkpoint's month through
+// at's month, so archive dates missed before a month boundary are still due.
+func monthlyArchiveScanMonths(checkpoint string, at time.Time) []time.Time {
+	current := time.Date(at.Year(), at.Month(), 1, 0, 0, 0, 0, at.Location())
+	first := current
+	if cp, err := time.ParseInLocation(time.DateOnly, checkpoint, at.Location()); err == nil {
+		first = time.Date(cp.Year(), cp.Month(), 1, 0, 0, 0, 0, at.Location())
+	}
+	if oldest := current.AddDate(0, -(monthlyArchiveMaxScanMonths - 1), 0); first.Before(oldest) {
+		first = oldest
+	}
+	var months []time.Time
+	for m := first; !m.After(current); m = m.AddDate(0, 1, 0) {
+		months = append(months, m)
+	}
+	return months
+}
+
 func monthlyArchiveDates(at time.Time, cfg *BackupMonthlyArchiveConfig) []string {
 	lastDay := time.Date(at.Year(), at.Month()+1, 0, 0, 0, 0, 0, at.Location()).Day()
 	unique := make(map[int]bool, len(cfg.Days)+1)
@@ -178,17 +201,18 @@ func monthlyArchiveDates(at time.Time, cfg *BackupMonthlyArchiveConfig) []string
 	return dates
 }
 
-// trimBackupRecords bounds the record list by dropping the oldest ordinary
-// records first; archive records are never dropped implicitly because they
-// still own retained objects.
+// trimBackupRecords bounds the record list (oldest first) by dropping the
+// oldest ordinary records first; archive records are never dropped implicitly
+// because they still own retained objects, and the newest record is always
+// kept so a fresh backup stays restorable when archives fill the limit.
 func trimBackupRecords(records []BackupRecord, limit int) []BackupRecord {
 	excess := len(records) - limit
 	if excess <= 0 {
 		return records
 	}
 	kept := make([]BackupRecord, 0, len(records)-excess)
-	for _, record := range records {
-		if excess > 0 && record.MonthlyArchive == nil && record.Status != "running" {
+	for i, record := range records {
+		if excess > 0 && i < len(records)-1 && record.MonthlyArchive == nil && record.Status != "running" {
 			excess--
 			continue
 		}
