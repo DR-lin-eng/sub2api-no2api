@@ -372,6 +372,7 @@ func TestAPIContracts(t *testing.T) {
 						"video_price_720p": null,
 						"video_price_1080p": null,
 						"web_search_price_per_call": null,
+						"search_price_per_1k": null,
 						"allow_image_generation": false,
 						"allow_batch_image_generation": false,
 						"image_count_billing": false,

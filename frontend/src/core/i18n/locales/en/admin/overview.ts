@@ -1212,6 +1212,12 @@ export default {
           'Leave empty to use the default $0.01 per call (official pricing: $10 per 1,000 calls); 0 means free. The group rate multiplier is applied on top.',
         finalPricePreview: 'Per-call price after current multiplier: {price}'
       },
+      grokSearchPricing: {
+        title: 'Grok Server-Side Search Pricing',
+        pricePer1k: 'Search price (USD per 1,000 calls)',
+        pricePer1kHint:
+          'Charged per xAI server-side search call (web, X and document search) on top of the token cost. Leave empty to use the default $5 per 1,000 calls; 0 means free. The group rate multiplier is applied on top.'
+      },
       peakRate: {
         enable: 'Enable peak rate multiplier',
         peakStart: 'Peak start',

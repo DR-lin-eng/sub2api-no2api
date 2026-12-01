@@ -241,6 +241,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		longContextBillingEnabled,
 		modelLongContextExempt,
 	)
+	tokenPricingResolved := err == nil
 	if costResolution.Cost != nil {
 		cost = costResolution.Cost
 	}
@@ -332,6 +333,12 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	cost, err = s.addOpenAIImagesSVGCost(ctx, result, apiKey, cost, multiplier, longContextBillingEnabled)
 	if err != nil {
 		return err
+	}
+	// Added last so response-model adoption and Free Fast, which recompute the
+	// token cost, cannot drop it. A request whose token price is unknown is
+	// recorded at zero cost and is not charged for search either.
+	if tokenPricingResolved {
+		cost = s.addGrokSearchSurcharge(cost, result, apiKey, baseMultiplier)
 	}
 
 	// Determine billing type
@@ -625,6 +632,25 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCostWithResolution(
 		lastErr = errors.New("no non-empty billing model candidates")
 	}
 	return openAIRecordUsageCostResolution{}, fmt.Errorf("calculate OpenAI usage cost failed for billing models %s: %w", strings.Join(billingModels, ","), lastErr)
+}
+
+// addGrokSearchSurcharge adds the per-call price of xAI server-side search
+// tools on top of the token cost. It uses the base multiplier, like the other
+// per-call prices, and never replaces or hides the token cost.
+func (s *OpenAIGatewayService) addGrokSearchSurcharge(cost *CostBreakdown, result *OpenAIForwardResult, apiKey *APIKey, multiplier float64) *CostBreakdown {
+	if result == nil || result.SearchCount <= 0 {
+		return cost
+	}
+	search := s.billingService.CalculateSearchCost(result.SearchCount, groupSearchPricePer1kFromAPIKey(apiKey), multiplier)
+	if search.TotalCost == 0 && search.ActualCost == 0 {
+		return cost
+	}
+	if cost == nil {
+		return search
+	}
+	cost.TotalCost += search.TotalCost
+	cost.ActualCost += search.ActualCost
+	return cost
 }
 
 // isVideoUsageResult reports whether the forward result describes a video

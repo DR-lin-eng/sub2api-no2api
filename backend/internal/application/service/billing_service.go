@@ -2091,6 +2091,34 @@ const (
 	defaultWebSearchPricePerCall = 0.01
 )
 
+// defaultSearchPricePer1k is xAI's list price for server-side web/X search
+// and code execution: $5 per 1000 calls.
+const defaultSearchPricePer1k = 5.0
+
+// CalculateSearchCost bills xAI server-side search calls per 1000 calls.
+// groupPricePer1k: nil uses defaultSearchPricePer1k, 0 is free.
+func (s *BillingService) CalculateSearchCost(numCalls int, groupPricePer1k *float64, rateMultiplier float64) *CostBreakdown {
+	if numCalls <= 0 {
+		return &CostBreakdown{}
+	}
+	pricePer1k := defaultSearchPricePer1k
+	if groupPricePer1k != nil {
+		pricePer1k = *groupPricePer1k
+	}
+	if pricePer1k <= 0 {
+		return &CostBreakdown{}
+	}
+	if rateMultiplier < 0 {
+		rateMultiplier = 0
+	}
+	total := pricePer1k / 1000.0 * float64(numCalls)
+	return &CostBreakdown{
+		TotalCost:   total,
+		ActualCost:  total * rateMultiplier,
+		BillingMode: string(BillingModePerRequest),
+	}
+}
+
 // CalculateWebSearchCost 计算 Codex alpha/search 网页搜索按次费用。
 // callCount: 搜索调用次数（每次请求为 1）
 // groupPrice: 分组配置的单次价格（nil 表示使用默认价 0.01；0 表示免费）

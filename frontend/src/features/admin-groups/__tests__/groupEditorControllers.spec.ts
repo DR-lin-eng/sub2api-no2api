@@ -111,6 +111,7 @@ const sourceGroup: AdminGroup = {
   video_price_720p: null,
   video_price_1080p: null,
   web_search_price_per_call: null,
+  search_price_per_1k: null,
   peak_rate_enabled: false,
   peak_start: "",
   peak_end: "",

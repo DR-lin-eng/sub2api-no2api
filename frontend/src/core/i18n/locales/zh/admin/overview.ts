@@ -1209,6 +1209,12 @@ export default {
           '留空使用默认价 $0.01/次（官方定价 $10/1000 次）；填 0 表示免费。实际扣费会叠加分组费率倍数。',
         finalPricePreview: '应用当前倍率后的单次价格：{price}'
       },
+      grokSearchPricing: {
+        title: 'Grok 服务端搜索计费',
+        pricePer1k: '搜索价格（USD/1000 次）',
+        pricePer1kHint:
+          '按 xAI 服务端搜索（网页、X、文档搜索）的调用次数，在 Token 费用之外叠加计费。留空使用默认价 $5/1000 次；填 0 表示免费。实际扣费会叠加分组费率倍数。'
+      },
       peakRate: {
         enable: '启用高峰倍率',
         peakStart: '高峰开始',

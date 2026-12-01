@@ -258,6 +258,8 @@ export function useEditGroupController({
     editForm.video_price_1080p = group.video_price_1080p;
     editForm.web_search_price_per_call =
       group.web_search_price_per_call ?? null;
+    editForm.search_price_per_1k =
+      group.search_price_per_1k ?? null;
     editForm.peak_rate_enabled = group.peak_rate_enabled ?? false;
     editForm.peak_start = group.peak_start ?? "";
     editForm.peak_end = group.peak_end ?? "";
@@ -345,6 +347,7 @@ export function useEditGroupController({
     editForm.video_price_720p = null;
     editForm.video_price_1080p = null;
     editForm.web_search_price_per_call = null;
+    editForm.search_price_per_1k = null;
     editForm.long_context_pricing_enabled = true;
     editForm.model_pricing = [];
     resetMessagesDispatchFormState(editForm);
@@ -466,6 +469,9 @@ export function useEditGroupController({
       }
       payload.web_search_price_per_call = emptyPriceToClear(
         payload.web_search_price_per_call,
+      );
+      payload.search_price_per_1k = emptyPriceToClear(
+        payload.search_price_per_1k,
       );
       payload.peak_rate_enabled = editForm.peak_rate_enabled;
       payload.peak_start = editForm.peak_start;

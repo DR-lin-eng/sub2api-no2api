@@ -118,6 +118,7 @@ export interface CreateGroupRequest {
   video_price_720p?: number | null
   video_price_1080p?: number | null
   web_search_price_per_call?: number | null
+  search_price_per_1k?: number | null
   peak_rate_enabled?: boolean
   peak_start?: string
   peak_end?: string
