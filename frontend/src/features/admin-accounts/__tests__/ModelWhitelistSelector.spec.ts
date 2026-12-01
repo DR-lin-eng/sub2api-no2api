@@ -182,3 +182,8 @@ it('ignores an upstream result after the selector unmounts', async () => {
   expect(messages.showSuccess).not.toHaveBeenCalled()
   expect(wrapper.emitted('update:modelValue')).toBeUndefined()
 })
+
+it('offers upstream model sync for DeepSeek accounts', () => {
+  const wrapper = mountSelector({ platform: 'deepseek', accountId: 1 })
+  expect(wrapper.findAll('button').some(button => button.text() === 'admin.accounts.syncUpstreamModels')).toBe(true)
+})
