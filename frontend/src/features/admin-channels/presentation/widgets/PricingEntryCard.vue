@@ -145,7 +145,7 @@
             <div v-if="props.enableTierMultipliers" class="col-span-full" data-testid="pricing-reasoning-effort-multipliers">
               <label class="text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliers') }}</label>
               <p class="text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliersHint') }}</p>
-              <div class="mt-0.5 grid grid-cols-4 gap-2 sm:grid-cols-7">
+              <div class="mt-0.5 grid grid-cols-4 gap-2 sm:grid-cols-6">
                 <div v-for="effort in REASONING_EFFORT_BILLING_KEYS" :key="effort">
                   <label class="text-xs text-gray-400">{{ effort }}</label>
                   <input :value="entry.reasoning_effort_multipliers?.[effort] ?? ''" @input="emitReasoningMultiplier(effort, ($event.target as HTMLInputElement).value)"
