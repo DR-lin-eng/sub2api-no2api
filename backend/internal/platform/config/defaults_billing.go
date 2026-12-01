@@ -11,6 +11,11 @@ func setBillingDefaults() {
 	viper.SetDefault("billing.minimum_balance_reserve", 0.000001)
 	viper.SetDefault("billing.user_platform_quota_cache_ttl_seconds", 86400)
 	viper.SetDefault("billing.user_platform_quota_sentinel_ttl_seconds", 3600)
+	viper.SetDefault("billing.inflight_reservation.enabled", false)
+	viper.SetDefault("billing.inflight_reservation.amount_usd", 0)
+	viper.SetDefault("billing.inflight_reservation.ttl_seconds", 600)
+	viper.SetDefault("billing.inflight_reservation.max_per_user", 256)
+	viper.SetDefault("billing.inflight_reservation.release_grace_seconds", 5)
 	// Billing jobs are committed to PostgreSQL WAL before acknowledgment; Redis
 	// is only a rebuildable pending-usage overlay.
 	viper.SetDefault("billing.queue.enabled", true)

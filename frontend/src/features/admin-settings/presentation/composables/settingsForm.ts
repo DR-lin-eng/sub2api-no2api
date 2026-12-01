@@ -46,6 +46,8 @@ export type SettingsForm = Omit<
   openai_oauth_attestation_enabled: boolean;
   openai_lenovo_attribution_enabled: boolean;
   openai_oauth_scheduling_rate_multiplier: number;
+  openai_oauth_scheduling_use_account_rate: boolean;
+  openai_scheduling_account_rate_fallback_enabled: boolean;
   openai_content_session_burst_balance_enabled: boolean;
   openai_session_id_rate_limit_enabled: boolean;
   openai_session_id_rate_limit_per_minute: number;
@@ -313,6 +315,8 @@ export function createSettingsForm(localText: LocalText): SettingsForm {
     openai_oauth_attestation_enabled: false,
     openai_lenovo_attribution_enabled: false,
     openai_oauth_scheduling_rate_multiplier: 1,
+    openai_oauth_scheduling_use_account_rate: false,
+    openai_scheduling_account_rate_fallback_enabled: false,
     openai_content_session_burst_balance_enabled: false,
     openai_session_id_rate_limit_enabled: false,
     openai_session_id_rate_limit_per_minute: 0,

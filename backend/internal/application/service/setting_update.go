@@ -331,6 +331,8 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 	openAIAdvancedSchedulerSettingCache.Store(&cachedOpenAIAdvancedSchedulerSetting{
 		lowUpstreamRatePriorityEnabled: settings.OpenAILowUpstreamRatePriorityEnabled,
 		oauthSchedulingRateMultiplier:  settings.OpenAIOAuthSchedulingRateMultiplier,
+		oauthUseAccountRate:            settings.OpenAIOAuthSchedulingUseAccountRate,
+		accountRateFallback:            settings.OpenAISchedulingAccountRateFallbackEnabled,
 		contentSessionBurstBalance:     settings.OpenAIContentSessionBurstBalanceEnabled,
 		sessionIDRateLimitEnabled:      settings.OpenAISessionIDRateLimitEnabled,
 		sessionIDRateLimitPerMinute:    settings.OpenAISessionIDRateLimitPerMinute,

@@ -57,6 +57,8 @@ func writeGatewaySystemSettingUpdates(updates map[string]string, settings *Syste
 	updates[SettingPaymentVisibleMethodWxpaySource] = settings.PaymentVisibleMethodWxpaySource
 	updates[SettingKeyOpenAILowUpstreamRatePriorityEnabled] = strconv.FormatBool(settings.OpenAILowUpstreamRatePriorityEnabled)
 	updates[SettingKeyOpenAIOAuthSchedulingRateMultiplier] = strconv.FormatFloat(settings.OpenAIOAuthSchedulingRateMultiplier, 'f', -1, 64)
+	updates[SettingKeyOpenAIOAuthSchedulingUseAccountRate] = strconv.FormatBool(settings.OpenAIOAuthSchedulingUseAccountRate)
+	updates[SettingKeyOpenAISchedulingAccountRateFallbackEnabled] = strconv.FormatBool(settings.OpenAISchedulingAccountRateFallbackEnabled)
 	updates[SettingKeyOpenAIContentSessionBurstBalanceEnabled] = strconv.FormatBool(settings.OpenAIContentSessionBurstBalanceEnabled)
 	updates[SettingKeyOpenAISessionIDRateLimitEnabled] = strconv.FormatBool(settings.OpenAISessionIDRateLimitEnabled)
 	updates[SettingKeyOpenAISessionIDRateLimitPerMinute] = strconv.Itoa(settings.OpenAISessionIDRateLimitPerMinute)

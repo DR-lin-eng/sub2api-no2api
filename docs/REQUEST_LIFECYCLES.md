@@ -158,6 +158,22 @@ OpenAI OAuth 质量探测会读取上游响应头 `X-Codex-Turn-State`。只有�
 5. 对应 `gateway*_forward*` / `openai*_forward*`：确认上游请求与响应转换。
 6. `gateway_usage_billing.go` 或 `openai_gateway_usage.go`：确认用量解析和计费提交。
 
+### Anthropic 会话数量槽失败释放
+
+`gateway.session_limit_release_on_failure` 默认 `false`，会话注册保持空闲超时窗口。开启后
+`gateway_handler_messages.go` 为每个请求创建 `SessionSlotLeases`，`checkAndRegisterSession`
+只在本请求新建会话时于 `session_limit_lease:account:{id}` 记录请求 token。换号、调度后复查失败、
+利润否决或最终失败时按 token compare-and-delete；任何其他请求注册或刷新同一会话都会撤销该
+token，因此不会按 session hash 清除并行成功请求的槽位。上游已返回用量或请求成功时放弃释放权。
+
+### OpenAI 调度倍率来源
+
+`openAISchedulingRate` 按 `openAISchedulingRatePolicy` 取成本排序倍率。默认 OAuth 使用
+`openai_oauth_scheduling_rate_multiplier`，API Key 只使用新鲜有效的上游计费探测。
+`openai_scheduling_account_rate_fallback_enabled` 开启后，无有效探测的 API Key 回退账号
+`rate_multiplier`；`openai_oauth_scheduling_use_account_rate` 开启后 OAuth 视为参考倍率留空并使用账号倍率。
+两个设置默认 `false`，仅影响调度排序，不改变计费。
+
 ### 蒸馏分组轻量链路
 
 管理员将分组的 `is_distillation_group` 设为 `true` 后，对 Anthropic OAuth/SetupToken 和
@@ -673,6 +689,14 @@ Anthropic/兼容上游的 5m/1h 累计快照由 `gateway_anthropic_usage.go` 合
 `gateway_usage_tokens.go` 生成互斥计费桶。聚合优先于矛盾明细，未分类余量按 5m 计价；
 缓存别名和 `prompt_tokens` 总量不会再次算入普通输入。delta 零占位、原渠道单价及升级期间的
 流量/worker 隔离限制见 [2026-11-18 同步](UPSTREAM_SYNC_20261118.md)。
+
+### 余额在途预留
+
+`billing.inflight_reservation.enabled` 默认 `false`，`amount_usd<=0` 也视为关闭。开启后主要网关入口在资格复查后调用
+`BillingCacheService.ReserveInflightBalance`：Redis `billing:inflight:{uid}` ZSET 与 `billing:inflight_amt:{uid}`
+HASH 记录每请求固定金额和运行合计，用户已有在途请求且 `余额 - 合计 < amount_usd` 时返回 402，条目达到
+`max_per_user` 时返回 429。预留不扣费、不续期，按 `ttl_seconds` 过期；请求结束后保留 `release_grace_seconds`
+等待用量进入待结算视图。Redis 或余额读取失败时保持现有准入，真实扣费仍走持久结算。
 
 ### 价格目录与官方费率
 

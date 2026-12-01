@@ -348,6 +348,8 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		PaymentVisibleMethodWxpayEnabled:                       settings.PaymentVisibleMethodWxpayEnabled,
 		OpenAILowUpstreamRatePriorityEnabled:                   settings.OpenAILowUpstreamRatePriorityEnabled,
 		OpenAIOAuthSchedulingRateMultiplier:                    settings.OpenAIOAuthSchedulingRateMultiplier,
+		OpenAIOAuthSchedulingUseAccountRate:                    settings.OpenAIOAuthSchedulingUseAccountRate,
+		OpenAISchedulingAccountRateFallbackEnabled:             settings.OpenAISchedulingAccountRateFallbackEnabled,
 		OpenAIContentSessionBurstBalanceEnabled:                settings.OpenAIContentSessionBurstBalanceEnabled,
 		OpenAISessionIDRateLimitEnabled:                        settings.OpenAISessionIDRateLimitEnabled,
 		OpenAISessionIDRateLimitPerMinute:                      settings.OpenAISessionIDRateLimitPerMinute,

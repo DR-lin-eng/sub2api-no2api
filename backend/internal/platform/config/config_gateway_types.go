@@ -113,6 +113,9 @@ type GatewayConfig struct {
 	// 用于 Anthropic OAuth/SetupToken 账号的会话数量限制功能
 	// 空闲超过此时间的会话将被自动释放
 	SessionIdleTimeoutMinutes int `mapstructure:"session_idle_timeout_minutes"`
+	// SessionLimitReleaseOnFailure: 请求最终失败（换号、转发失败）时按请求租约释放本请求
+	// 新建的会话注册；仅在期间没有其他请求注册/刷新同一会话时删除。默认 false（保持空闲超时语义）。
+	SessionLimitReleaseOnFailure bool `mapstructure:"session_limit_release_on_failure"`
 
 	// StreamDataIntervalTimeout: 流数据间隔超时（秒），0表示禁用
 	StreamDataIntervalTimeout int `mapstructure:"stream_data_interval_timeout"`

@@ -95,7 +95,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 
 	updates, err := svc.buildSystemSettingsUpdates(context.Background(), settings)
 	require.NoError(t, err)
-	require.Equal(t, 248, len(updates), "system setting key count")
+	require.Equal(t, 250, len(updates), "system setting key count")
 	require.NotContains(t, updates, SettingPaymentVisibleMethodAlipayEnabled)
 	require.NotContains(t, updates, SettingPaymentVisibleMethodWxpayEnabled)
 	require.Equal(t, "false", updates[SettingKeyOpenAIImagesLegacyEnabled])
@@ -106,6 +106,8 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 	require.Equal(t, DefaultOpenAIOAuthForceRelayBaseURL, updates[SettingKeyOpenAIOAuthForceRelayBaseURL])
 	require.Equal(t, "false", updates[SettingKeyOpenAIOAuthAttestationEnabled])
 	require.Equal(t, "false", updates[SettingKeyOpenAILenovoAttributionEnabled])
+	require.Equal(t, "false", updates[SettingKeyOpenAIOAuthSchedulingUseAccountRate])
+	require.Equal(t, "false", updates[SettingKeyOpenAISchedulingAccountRateFallbackEnabled])
 	require.Equal(t, "false", updates[SettingKeyActivityCenterEnabled], "activity center is opt-in")
 	require.Equal(t, "false", updates[SettingKeyOpenAIOAuthGatewayRateLimitEnabled])
 	require.Equal(t, "60", updates[SettingKeyOpenAIOAuthGatewayRateLimitRPM])
@@ -138,6 +140,8 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 		SettingKeyOpenAIOAuthForceRelayBaseURL,
 		SettingKeyOpenAIOAuthAttestationEnabled,
 		SettingKeyOpenAILenovoAttributionEnabled,
+		SettingKeyOpenAIOAuthSchedulingUseAccountRate,
+		SettingKeyOpenAISchedulingAccountRateFallbackEnabled,
 	} {
 		delete(baselineUpdates, key)
 	} // All previously shipped settings keep their exact baseline digest.
