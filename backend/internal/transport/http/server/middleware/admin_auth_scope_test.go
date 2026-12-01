@@ -55,7 +55,7 @@ func TestAdminAPIKeyScopePolicy(t *testing.T) {
 func TestGeneratedRedeemExportRequiresAdminAuthentication(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.Use(adminAuth(nil, nil, nil, nil))
+	router.Use(adminAuth(nil, nil, nil, nil, nil))
 	router.POST("/api/v1/admin/redeem-codes/export-generated", func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})

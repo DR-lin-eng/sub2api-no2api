@@ -70,12 +70,12 @@ type AdminAPIKey struct {
 	// the unrestricted behavior; it is retained but inactive while FullAccess is on.
 	ResourcePolicy *adminaccess.Policy `json:"resource_policy,omitempty"`
 	Status         string              `json:"status"`
-	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
-	CreatedBy  int64      `json:"created_by"`
-	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
-	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	ExpiresAt      *time.Time          `json:"expires_at,omitempty"`
+	CreatedBy      int64               `json:"created_by"`
+	LastUsedAt     *time.Time          `json:"last_used_at,omitempty"`
+	CreatedAt      time.Time           `json:"created_at"`
+	UpdatedAt      time.Time           `json:"updated_at"`
+	RevokedAt      *time.Time          `json:"revoked_at,omitempty"`
 }
 
 type AdminAPIKeyCreateInput struct {
