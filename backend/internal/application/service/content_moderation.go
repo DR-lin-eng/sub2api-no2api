@@ -18,6 +18,10 @@ const (
 	ContentModerationModeObserve  = "observe"
 	ContentModerationModePreBlock = "pre_block"
 
+	// ContentModerationEngineOpenAI is the default OpenAI-compatible /v1/moderations engine.
+	ContentModerationEngineOpenAI   = "openai"
+	ContentModerationEngineTypeSafe = "typesafe"
+
 	contentModerationAPIKeysModeAppend  = "append"
 	contentModerationAPIKeysModeReplace = "replace"
 
@@ -130,6 +134,7 @@ func ContentModerationCategories() []string {
 type ContentModerationConfig struct {
 	Enabled              bool                         `json:"enabled"`
 	Mode                 string                       `json:"mode"`
+	Engine               string                       `json:"engine,omitempty"`
 	BaseURL              string                       `json:"base_url"`
 	Model                string                       `json:"model"`
 	ProxyID              *int64                       `json:"proxy_id,omitempty"`
@@ -165,6 +170,7 @@ type ContentModerationConfig struct {
 type ContentModerationConfigView struct {
 	Enabled                        bool                            `json:"enabled"`
 	Mode                           string                          `json:"mode"`
+	Engine                         string                          `json:"engine"`
 	BaseURL                        string                          `json:"base_url"`
 	Model                          string                          `json:"model"`
 	ProxyID                        *int64                          `json:"proxy_id"`
@@ -256,6 +262,7 @@ type ContentModerationTestAuditResult struct {
 type UpdateContentModerationConfigInput struct {
 	Enabled *bool   `json:"enabled"`
 	Mode    *string `json:"mode"`
+	Engine  *string `json:"engine"`
 	BaseURL *string `json:"base_url"`
 	Model   *string `json:"model"`
 	// ProxyID nil leaves the setting unchanged, non-positive clears it, and positive selects a proxy.
