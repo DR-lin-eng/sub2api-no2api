@@ -38,7 +38,7 @@
             :policy="editAccountPolicyContext"
           />
         </div>
-        <GrokModelDiagnosticsPanel v-if="show && account.platform === 'grok'" :account-id="account.id" />
+        <GrokAccountPanels v-if="show && account.platform === 'grok'" :account="account" @updated="emit('updated', $event)" />
       </div>
 
       <div v-if="account.platform === 'openai'" v-show="tab === 'openai'" data-account-tab="openai" class="mx-auto max-w-5xl space-y-5">
@@ -88,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import GrokModelDiagnosticsPanel from './GrokModelDiagnosticsPanel.vue'
+import GrokAccountPanels from './GrokAccountPanels.vue'
 import { supportsAccountQuota } from '@/features/admin-accounts/presentation/accountQuota'
 
 import { ref, reactive, computed, watch } from 'vue'

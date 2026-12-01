@@ -55,3 +55,36 @@ func TestCodexBaseInstructionsForModel(t *testing.T) {
 		}
 	}
 }
+
+func TestModelSpecificCodexInstructionsAreOptIn(t *testing.T) {
+	models := []string{"gpt-5.6", "gpt-6-sol", "openai/gpt-6-luna-2026-09-23"}
+	before := make(map[string]string, len(models))
+	for _, model := range models {
+		before[model] = CodexBaseInstructionsForModel(model)
+	}
+
+	SetModelSpecificCodexInstructions(true)
+	t.Cleanup(func() { SetModelSpecificCodexInstructions(false) })
+	if got := CodexBaseInstructionsForModel("gpt-5.6"); got != instructionsGPT56 {
+		t.Fatalf("gpt-5.6 should use its dedicated prompt when enabled")
+	}
+	if got := CodexBaseInstructionsForModel("gpt-6-sol"); got != instructionsGPT6Sol {
+		t.Fatalf("gpt-6-sol should use its dedicated prompt when enabled")
+	}
+	if got := CodexBaseInstructionsForModel("openai/gpt-6-luna-2026-09-23"); got != instructionsGPT6Luna {
+		t.Fatalf("gpt-6-luna should use its dedicated prompt when enabled")
+	}
+	if got := CodexBaseInstructionsForModel("gpt-5.6-codex"); got != DefaultInstructions {
+		t.Fatalf("codex models keep the codex prompt")
+	}
+	if got := CodexBaseInstructionsForModel("gpt-6.1-sol"); got == instructionsGPT6Sol {
+		t.Fatalf("gpt-6.1-sol must not be redirected")
+	}
+
+	SetModelSpecificCodexInstructions(false)
+	for _, model := range models {
+		if got := CodexBaseInstructionsForModel(model); got != before[model] {
+			t.Fatalf("%s prompt changed while disabled", model)
+		}
+	}
+}

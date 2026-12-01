@@ -108,6 +108,18 @@
             <Icon name="exclamationCircle" size="sm" class="mt-0.5 flex-shrink-0" />
             <p>{{ t('keys.useKeyModal.openai.authModeApiKeyRestartNotice') }}</p>
           </div>
+          <label class="mt-3 flex items-start gap-2 text-xs leading-5 text-gray-600 dark:text-dark-300">
+            <input
+              v-model="codexRemoteModelCatalog"
+              type="checkbox"
+              data-testid="codex-remote-model-catalog"
+              class="mt-1 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            />
+            <span>
+              <span class="font-medium text-gray-900 dark:text-white">{{ t('keys.useKeyModal.openai.remoteModelCatalog') }}</span>
+              <span class="block">{{ t('keys.useKeyModal.openai.remoteModelCatalogHint') }}</span>
+            </span>
+          </label>
         </div>
 
         <!-- OS/Shell Tabs -->
@@ -244,6 +256,9 @@ const activeTab = ref<string>('unix')
 const activeClientTab = ref<string>('claude')
 type CodexAuthMode = 'legacy' | 'api-key'
 const codexAuthMode = ref<CodexAuthMode>('legacy')
+// Opt-in: the generated config stays unchanged unless the user asks Codex to
+// load the routed model catalog from this gateway.
+const codexRemoteModelCatalog = ref(false)
 const codexProviderId = 'sub2api_openai'
 const codexApiKeyEnv = 'OPENAI_API_KEY'
 
@@ -278,11 +293,13 @@ watch(() => [props.platform, props.claudeCodeOnly], () => {
   activeTab.value = 'unix'
   activeClientTab.value = defaultClientTab.value
   codexAuthMode.value = 'legacy'
+  codexRemoteModelCatalog.value = false
 }, { immediate: true })
 
 watch(() => props.show, (show) => {
   if (show) {
     codexAuthMode.value = 'legacy'
+    codexRemoteModelCatalog.value = false
   }
 })
 
@@ -861,8 +878,20 @@ function generateCodexEnvironmentFile(apiKey: string): FileConfig {
   }
 }
 
+function buildCodexModelCatalogUrl(baseUrl: string): string {
+  const root = baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '')
+  return `${root}/backend-api/codex/models`
+}
+
+function escapeTomlBasicString(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+
 function generateOpenAIConfigContent(baseUrl: string, supportsWebSockets = false): string {
   const websocketConfig = supportsWebSockets ? '\nsupports_websockets = true' : ''
+  const catalogConfig = codexRemoteModelCatalog.value
+    ? `\nmodel_catalog_url = "${escapeTomlBasicString(buildCodexModelCatalogUrl(baseUrl))}"`
+    : ''
 
   // Keep the provider name as OpenAI for Codex's OpenAI-specific capabilities,
   // while using a custom id so it does not collide with the built-in `openai` id.
@@ -876,7 +905,7 @@ model_context_window = 1000000
 [model_providers.${codexProviderId}]
 name = "OpenAI"
 base_url = "${baseUrl}"
-wire_api = "responses"${websocketConfig}
+wire_api = "responses"${websocketConfig}${catalogConfig}
 ${generateCodexProviderAuthConfig()}
 
 [features]

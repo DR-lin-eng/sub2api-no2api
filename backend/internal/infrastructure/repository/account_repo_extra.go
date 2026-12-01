@@ -468,7 +468,7 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 				" - '" + service.AccountAutoEnableSourceExtraKey + "'" +
 				" - '" + service.AccountAutoEnableAtExtraKey + "'"
 		}
-		eligibleAccount := "platform IN ('openai', 'anthropic') AND type = 'apikey'"
+		eligibleAccount := "platform IN (" + ollamaCloudUsagePlatformsSQL + ") AND type = 'apikey'"
 		groupIdentityChanged := ""
 		if len(ollamaGroupIdentityChanges) > 0 {
 			groupIdentityChanged = "(" + eligibleAccount + " AND (" + joinClauses(ollamaGroupIdentityChanges, " OR ") + "))"

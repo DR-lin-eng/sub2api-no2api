@@ -162,3 +162,87 @@ func TestAdminService_CreateUser_AssignsDefaultSubscriptions(t *testing.T) {
 	require.Equal(t, int64(5), assigner.calls[0].GroupID)
 	require.Equal(t, 30, assigner.calls[0].ValidityDays)
 }
+
+func newAdminCreateUserQuotaService(t *testing.T, users *userRepoStub, quotas UserPlatformQuotaRepository, settings map[string]string) *adminServiceImpl {
+	t.Helper()
+	return &adminServiceImpl{
+		userRepo:              users,
+		settingService:        NewSettingService(&settingRepoStub{values: settings}, &config.Config{}),
+		userPlatformQuotaRepo: quotas,
+	}
+}
+
+func TestAdminService_CreateUser_DefaultPlatformQuotasOffByDefault(t *testing.T) {
+	quotas := &userPlatformQuotaRepoStub{}
+	svc := newAdminCreateUserQuotaService(t, &userRepoStub{nextID: 39}, quotas, map[string]string{
+		SettingKeyDefaultPlatformQuotas: `{"openai":{"daily":100}}`,
+	})
+
+	_, err := svc.CreateUser(context.Background(), &CreateUserInput{Email: "off@example.test", Password: "strong-pass"})
+
+	require.NoError(t, err)
+	require.Empty(t, quotas.bulkInsertCalls, "without the explicit switch defaults stay signup-only")
+}
+
+func TestAdminService_CreateUser_SnapshotsDefaultPlatformQuotasWhenEnabled(t *testing.T) {
+	users := &userRepoStub{nextID: 40}
+	quotas := &userPlatformQuotaRepoStub{}
+	svc := newAdminCreateUserQuotaService(t, users, quotas, map[string]string{
+		SettingKeyDefaultPlatformQuotasApplyToAdminCreated: "true",
+		SettingKeyDefaultPlatformQuotas: `{
+			"openai": {"daily": 100, "weekly": 700, "monthly": 3000},
+			"anthropic": {"daily": 100},
+			"grok": {"daily": 0},
+			"cline": {},
+			"deepseek": null
+		}`,
+		SettingKeyAuthSourceDefaultEmailGrantOnSignup: "true",
+		SettingKeyAuthSourcePlatformQuotas("email"):   `{"openai":{"daily":3}}`,
+	})
+
+	user, err := svc.CreateUser(context.Background(), &CreateUserInput{Email: "quota-defaults@example.test", Password: "strong-pass"})
+
+	require.NoError(t, err)
+	require.Len(t, quotas.bulkInsertCalls, 1)
+	records := make(map[string]UserPlatformQuotaRecord)
+	for _, record := range quotas.bulkInsertCalls[0] {
+		require.Equal(t, user.ID, record.UserID)
+		records[record.Platform] = record
+	}
+	require.Len(t, records, 3, "unconfigured platforms must not receive quota rows")
+	require.Equal(t, 100.0, *records["openai"].DailyLimitUSD, "admin creation uses system defaults, not email signup overrides")
+	require.Equal(t, 700.0, *records["openai"].WeeklyLimitUSD)
+	require.Equal(t, 3000.0, *records["openai"].MonthlyLimitUSD)
+	require.NotNil(t, records["grok"].DailyLimitUSD, "zero is an explicit limit")
+	require.Zero(t, *records["grok"].DailyLimitUSD)
+	require.Nil(t, records["anthropic"].WeeklyLimitUSD)
+}
+
+func TestAdminService_CreateUser_AdminRoleSkipsDefaultPlatformQuotas(t *testing.T) {
+	quotas := &userPlatformQuotaRepoStub{}
+	svc := newAdminCreateUserQuotaService(t, &userRepoStub{nextID: 42}, quotas, map[string]string{
+		SettingKeyDefaultPlatformQuotasApplyToAdminCreated: "true",
+		SettingKeyDefaultPlatformQuotas:                    `{"openai":{"daily":100}}`,
+	})
+
+	user, err := svc.CreateUser(context.Background(), &CreateUserInput{Email: "admin@example.test", Password: "strong-pass", Role: RoleAdmin})
+
+	require.NoError(t, err)
+	require.Equal(t, RoleAdmin, user.Role)
+	require.Empty(t, quotas.bulkInsertCalls)
+}
+
+func TestAdminService_CreateUser_QuotaWriteFailureDoesNotFailCreation(t *testing.T) {
+	users := &userRepoStub{nextID: 43}
+	quotas := &userPlatformQuotaRepoStub{bulkInsertErr: errors.New("quota insert failed")}
+	svc := newAdminCreateUserQuotaService(t, users, quotas, map[string]string{
+		SettingKeyDefaultPlatformQuotasApplyToAdminCreated: "true",
+		SettingKeyDefaultPlatformQuotas:                    `{"openai":{"daily":100}}`,
+	})
+
+	user, err := svc.CreateUser(context.Background(), &CreateUserInput{Email: "quota-failure@example.test", Password: "strong-pass"})
+
+	require.NoError(t, err)
+	require.Equal(t, int64(43), user.ID)
+	require.Len(t, quotas.bulkInsertCalls, 1)
+}

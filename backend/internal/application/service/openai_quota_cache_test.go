@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -122,3 +123,34 @@ func TestCacheRateLimitSnapshot(t *testing.T) {
 		require.ErrorIs(t, err, repoErr)
 	})
 }
+
+func TestCacheRateLimitSnapshotStoresCreditsBalance(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want *OpenAICredits
+	}{
+		{name: "decimal string", raw: `{"has_credits":true,"unlimited":false,"balance":"12.50"}`, want: &OpenAICredits{HasCredits: true, Balance: creditsBalancePtr("12.50")}},
+		{name: "numeric balance", raw: `{"has_credits":true,"unlimited":false,"balance":7}`, want: &OpenAICredits{HasCredits: true, Balance: creditsBalancePtr("7")}},
+		{name: "unlimited", raw: `{"has_credits":true,"unlimited":true,"balance":null}`, want: &OpenAICredits{HasCredits: true, Unlimited: true}},
+		{name: "absent", raw: ``, want: nil},
+		{name: "malformed", raw: `{"balance":"1"}`, want: nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &openAIQuotaCacheRepo{}
+			svc := &OpenAIQuotaService{accountRepo: repo}
+			usage := &OpenAIQuotaUsage{FetchedAt: 1700000000}
+			if tc.raw != "" {
+				usage.Credits = json.RawMessage(tc.raw)
+			}
+			require.NoError(t, svc.CacheRateLimitSnapshot(context.Background(), 42, usage))
+			snapshot, ok := repo.updates[42][OpenAIQuotaCreditsSnapshotKey].(openAICreditsSnapshot)
+			require.True(t, ok)
+			require.Equal(t, int64(1700000000), snapshot.FetchedAt)
+			require.Equal(t, tc.want, snapshot.Credits)
+		})
+	}
+}
+
+func creditsBalancePtr(v string) *string { return &v }

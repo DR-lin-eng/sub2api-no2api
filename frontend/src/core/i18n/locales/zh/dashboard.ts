@@ -235,6 +235,8 @@ export default {
         authModeLegacy: '兼容模式',
         authModeApiKey: 'API Key Mode',
         authModeApiKeyRestartNotice: '保存此配置后，必须完全退出并重启 Codex Desktop 或 CLI，然后新建 task，让客户端重新构建工具注册表。',
+        remoteModelCatalog: '从本网关加载模型目录',
+        remoteModelCatalogHint: '默认关闭。开启后在配置中写入 model_catalog_url，新版 Codex 会按此 Key 拉取可用模型列表；旧版客户端请保持关闭。',
         configTomlHint: '请替换旧的 OpenAI provider 配置，并删除已废弃的 disable_response_storage、network_access、windows_wsl_setup_acknowledged；根级配置需位于所有 TOML 表之前。API Key Mode 还需要运行环境变量代码块。',
         note: '请确保配置目录存在。macOS/Linux 用户可运行 mkdir -p ~/.codex 创建目录。',
         noteWindows:

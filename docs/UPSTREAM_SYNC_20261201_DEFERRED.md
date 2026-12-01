@@ -175,3 +175,14 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 - #7247：方舟原生任务支持 `DELETE`，先查询并结算或释放冻结再删除，运行中任务本地 409，重复取消幂等。渠道 token 模式可按 `usage.completion_tokens` 结算多模态视频，冻结按预估 token。见[方舟原生任务协议](CUSTOM_MODELS_AND_MEDIA.md#方舟原生任务协议)。
 - #8006：账号编辑页提供 `explicit_cache_upstream` 开关；`gateway.gemini_cached_content.storage_billing_enabled` 开启后按 token×TTL 小时预收存储费，延长 TTL 幂等补收。
 - #7387：OpenAI 与 TypeSafe 审核引擎配置同时保存、按当前引擎或测试请求指定引擎切换；审核日志新增可空 `engine_meta`（迁移 340）。
+
+## D 批：额度展示与产品小项（23 项）
+
+新增行为默认关闭或仅影响展示，存量计费、调度、公开模型列表与对外指纹在升级后不变。本批使用迁移 360。
+
+- 已实现：#6384 用量进度条阈值对齐为 75%/90%；#6388 Ollama Cloud 用量窗口支持 Kimi、智谱、DeepSeek 平台（迁移 360 并发重建部分索引，不重写表）；#6488 Grok 媒体生成资格管理接口与编辑卡片；#8900 Anthropic 7 天窗口本地用量与预估总费用（独立有界缓存）；#9117 图片安全拒绝的保守文本兜底；#7730 OpenAI 套餐 SKU 名称与徽标。
+- 默认关闭的开关：#8918 设置 `default_platform_quotas_apply_to_admin_created`（管理员创建的用户应用默认平台额度）；#7736 “使用密钥”对话框的 Codex 远程模型目录选项；#8883 `gateway.anthropic_long_context_model_aliases`（模型列表发布 `[1m]` 条目，只读已加载的账号快照）；#6769 `gateway.ollama_cloud_usage_429_cooldown`（按已缓存用量快照冷却到窗口重置点，不导入上游的异步探测队列）；#9107 `gateway.codex_model_specific_instructions`（gpt-5.6、gpt-6-sol、gpt-6-luna 专用基础提示词）。
+- 部分实现：#7401 只实现 Codex 积分余额展示（与限额快照同一次写入），邀请功能未实现；#9107 未同步既有模板的文本更新。
+- 当前 owner 已覆盖：#5616（CN 供应商额度服务）、#8747、#8763、#8664、#8800（`gateway.upstream_tcp_dead_peer`）。
+- 不适用：#7413（上游发布 CI）、#7555（依赖未吸收的 #6121 自动消耗）、#6960（本站无 WebSocket 会话抢占）。
+- 未实现，`capability_complete=false`：#6602 分组级 Codex manifest 固定账号（需新增分组字段与鉴权缓存投影）；#7532 Claude Code CLI 版本自动同步（改变对外版本指纹）；#5925 Grok 兼容改动集（涉及重试与计费口径，需拆分评审）。

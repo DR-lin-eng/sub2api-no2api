@@ -756,4 +756,33 @@ describe('UseKeyModal', () => {
     expect(fable.options.thinking).toEqual({ type: 'adaptive' })
     expect(fable.options.thinking).not.toHaveProperty('budgetTokens')
   })
+
+  it('adds the gateway Codex model catalog URL only when the user opts in', async () => {
+    const wrapper = mount(UseKeyModal, {
+      props: {
+        show: true,
+        apiKey: 'sk-test',
+        baseUrl: 'https://example.com/v1',
+        platform: 'openai'
+      },
+      global: {
+        stubs: {
+          BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' },
+          Icon: { template: '<span />' }
+        }
+      }
+    })
+    const configToml = () => wrapper.findAll('pre code').map((code) => code.text())
+      .find((content) => content.includes('[model_providers.sub2api_openai]'))
+
+    expect(configToml()).toBeDefined()
+    expect(configToml()).not.toContain('model_catalog_url')
+
+    await wrapper.get('[data-testid="codex-remote-model-catalog"]').setValue(true)
+    await nextTick()
+
+    expect(configToml()).toContain(
+      'wire_api = "responses"\nmodel_catalog_url = "https://example.com/backend-api/codex/models"'
+    )
+  })
 })

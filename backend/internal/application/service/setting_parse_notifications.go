@@ -35,6 +35,8 @@ func (s *SettingService) applyNotificationAndVisibilitySettings(result *SystemSe
 		}
 	}
 
+	result.DefaultPlatformQuotasApplyToAdminCreated = settings[SettingKeyDefaultPlatformQuotasApplyToAdminCreated] == "true" // default false
+
 	result.AllowUserViewErrorRequests = settings[SettingKeyAllowUserViewErrorRequests] == "true" // default false
 	result.AllowUserViewUsageDetails = settings[SettingKeyAllowUserViewUsageDetails] == "true"
 }
