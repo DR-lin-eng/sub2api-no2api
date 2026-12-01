@@ -463,6 +463,17 @@ outbox 的时间精度是 Unix 秒，与 V2 LRU 分数一致。
 
 如果运行时切换在数据库设置已保存后失败，服务会把 `scheduler_v2_enabled` 回滚到切换前值，避免重启后意外启用不同引擎。
 
+### 10.5 进程内元数据解码 memo
+
+`infrastructure/repository/scheduler_snapshot_decode_memo.go` 为旧版 `GetSnapshot` 和 V2 `GetCandidatePage` 缓存账号元数据的 JSON 解码结果，替代上游 #8251/#8833 的共享快照 memo：
+
+- 以内容寻址：每次读取仍从 Redis 获取 ready/active、快照 ID 和当前元数据 payload，只有 payload 与 memo 条目逐字节相同时才复用。旧版本写入节点、其他实例或 outbox 只改 Redis 时，新 payload 必然重新解码，不存在 revision 漏发布或 stale grace。
+- 不可变且请求隔离：memo master 插入后不再修改；调用方拿到的 `Account` 深复制 `Credentials`/`Extra` 嵌套 map/slice、全部指针字段、`GroupIDs`、`AccountGroups`，并重置 model_mapping/header_overrides 私有热路径缓存。`last_used` 每次从 Redis 读取后写入请求私有副本，不做时间窗缓存。
+- 有界：默认上限 32 MiB 原始 payload 字节，单条超过上限 1/16 不缓存；超限时随机淘汰到 7/8。`DeleteAccount`（outbox 删除、不可调度账号清理）同步释放对应条目。
+- 一次读取把 ready/active 合并为一次 `MGET`，元数据与 `last_used` 的分块 `MGET` 合并为一个 pipeline，每块仍受 `mgetChunkSize` 约束。数据库 fallback 不做跨请求 singleflight：fallback 结果仍按请求独立返回，避免共享可变账号对象。
+
+基准位于 `scheduler_snapshot_decode_memo_benchmark_test.go`：`BenchmarkSchedulerSnapshotDecode` 隔离解码成本，`BenchmarkSchedulerSnapshotReadMemo` 对比 miniredis 上完整读取的 memo 关闭/开启。
+
 ## 11. 新旧业务语义
 
 ### 11.1 必须一致的约束
