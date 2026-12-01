@@ -43,8 +43,8 @@ func clampChannelMonitorPassiveMinSamples(v int) int {
 }
 
 // GetChannelMonitorViewerRuntime reads the passive monitor viewer policies.
-// On read failure it returns the defaults, which equal the behavior before
-// these settings existed (no group scoping, min samples 1, ranking admin-only).
+// On read failure it fails closed: group scoping on (a viewer never sees groups
+// it cannot access), min samples 1, ranking admin-only.
 func (s *SettingService) GetChannelMonitorViewerRuntime(ctx context.Context) ChannelMonitorViewerRuntime {
 	if s == nil || s.settingRepo == nil {
 		return defaultChannelMonitorViewerRuntime()
@@ -55,7 +55,9 @@ func (s *SettingService) GetChannelMonitorViewerRuntime(ctx context.Context) Cha
 		SettingKeyChannelMonitorUserRankingEnabled,
 	})
 	if err != nil {
-		return defaultChannelMonitorViewerRuntime()
+		runtime := defaultChannelMonitorViewerRuntime()
+		runtime.UserGroupScope = true
+		return runtime
 	}
 	return ChannelMonitorViewerRuntime{
 		UserGroupScope:     vals[SettingKeyChannelMonitorUserGroupScope] == "true",
