@@ -56,6 +56,8 @@ export interface UserSupportedModel {
   name: string
   platform: string
   pricing: UserSupportedModelPricing | null
+  /** 'CNY' when pricing is the official RMB price billed as-is; absent = USD. */
+  currency?: string
 }
 
 /**

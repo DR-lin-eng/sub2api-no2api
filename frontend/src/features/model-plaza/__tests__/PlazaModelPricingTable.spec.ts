@@ -54,6 +54,21 @@ function mountTable(
 }
 
 describe('PlazaModelPricingTable', () => {
+  it('shows the yuan symbol for official RMB prices and dollars otherwise', () => {
+    const cny = tokenModel({
+      name: 'deepseek-flash',
+      currency: 'CNY',
+      pricing: { ...tokenModel().pricing!, input_price: 1e-6, output_price: 4e-6, cache_write_price: null, cache_read_price: 2e-8 },
+      official_pricing: { input_price: 1e-6, output_price: 4e-6, cache_write_price: null, cache_read_price: 2e-8, currency: 'CNY' }
+    })
+    const wrapper = mountTable([cny, tokenModel()], 1)
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[1].text()).toContain('¥1.00')
+    expect(rows[1].text()).toContain('¥4.00')
+    expect(rows[1].text()).not.toContain('$')
+    expect(rows[0].text()).toContain('$3.00')
+  })
+
   it('copies the displayed model ID', async () => {
     const wrapper = mountTable([tokenModel({ name: 'example-model' })], 1)
     await wrapper.get('button[aria-label="modelPlaza.table.copyModelId"]').trigger('click')
