@@ -180,6 +180,7 @@
         "weekly": null
       }
     },
+    "default_platform_quotas_apply_to_admin_created": false,
     "default_subscriptions": [],
     "default_user_rpm_limit": 0,
     "dingtalk_connect_bypass_registration": false,

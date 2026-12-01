@@ -340,6 +340,7 @@ export interface EditAccountCredentialContext extends SharedMappingActions {
   form: EditAccountFormState
   getAntigravityModelMappingKey: (mapping: ModelMapping) => string
   getModelMappingKey: (mapping: ModelMapping) => string
+  geminiExplicitCacheUpstream: Ref<boolean>
   grokClientToolCacheEnabled: Ref<boolean>
   grokOAuthBaseUrl: Ref<string>
   grokOAuthCustomBaseUrlEnabled: Ref<boolean>

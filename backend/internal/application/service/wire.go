@@ -995,6 +995,7 @@ var ProviderSet = wire.NewSet(
 	NewAnnouncementService,
 	ProvideActivityCenterService,
 	NewAdminService,
+	NewAdminResourceScopeService,
 	NewSupportChatTransferService,
 	NewGatewayService,
 	ProvideOpenAIGatewayService,

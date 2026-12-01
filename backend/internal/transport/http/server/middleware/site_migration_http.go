@@ -84,7 +84,7 @@ func serveMigrationHTTP(c *gin.Context, settings *service.SettingService, users 
 		original.WriteHeader(status)
 		_, _ = original.Write(body)
 	}()
-	if !validateAdminAPIKey(c, opened.Key, settings, users) {
+	if !validateAdminAPIKey(c, opened.Key, settings, users, nil) {
 		return
 	}
 	if c.GetString("admin_api_key_id") == "legacy" || settings.ConsumeMigrationHTTP(c.Request.Context(), opened) != nil {

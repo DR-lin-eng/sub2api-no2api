@@ -326,11 +326,12 @@ func buildSettingsUpdateResponsePayload(
 
 		AffiliateEnabled: updatedSettings.AffiliateEnabled,
 
-		RiskControlEnabled:          updatedSettings.RiskControlEnabled,
-		CyberSessionBlockEnabled:    updatedSettings.CyberSessionBlockEnabled,
-		CyberSessionBlockTTLSeconds: updatedSettings.CyberSessionBlockTTLSeconds,
-		CyberPolicyUserAllowlist:    updatedSettings.CyberPolicyUserAllowlist,
-		AllowUserViewErrorRequests:  updatedSettings.AllowUserViewErrorRequests,
-		AllowUserViewUsageDetails:   updatedSettings.AllowUserViewUsageDetails,
+		RiskControlEnabled:                       updatedSettings.RiskControlEnabled,
+		CyberSessionBlockEnabled:                 updatedSettings.CyberSessionBlockEnabled,
+		CyberSessionBlockTTLSeconds:              updatedSettings.CyberSessionBlockTTLSeconds,
+		CyberPolicyUserAllowlist:                 updatedSettings.CyberPolicyUserAllowlist,
+		AllowUserViewErrorRequests:               updatedSettings.AllowUserViewErrorRequests,
+		DefaultPlatformQuotasApplyToAdminCreated: updatedSettings.DefaultPlatformQuotasApplyToAdminCreated,
+		AllowUserViewUsageDetails:                updatedSettings.AllowUserViewUsageDetails,
 	}
 }

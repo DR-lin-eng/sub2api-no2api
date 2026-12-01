@@ -81,7 +81,7 @@
                 <Select v-model="configForm.mode" :options="modeOptions" />
                 <p class="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">{{ modeDescription(configForm.mode) }}</p>
               </div>
-              <ModerationEngineSelect v-model="configForm.engine" />
+              <ModerationEngineSelect :model-value="configForm.engine" @update:model-value="switchModerationEngine" />
               <div>
                 <label class="input-label">{{ t('admin.riskControl.baseUrl') }}</label>
                 <input v-model.trim="configForm.base_url" type="url" class="input" placeholder="https://api.openai.com" />
@@ -751,6 +751,7 @@ import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import ModerationEngineSelect from '@/features/admin-risk-control/presentation/widgets/ModerationEngineSelect.vue'
+import { normalizeModerationEngine, useModerationEngineDrafts } from '@/features/admin-risk-control/presentation/composables/moderationEngineDrafts'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
 import ModelWhitelistSelector from '@/features/admin-accounts/presentation/widgets/ModelWhitelistSelector.vue'
@@ -764,6 +765,8 @@ import {
 } from '@/features/admin-risk-control/presentation/composables/useRiskControlOptions'
 import {
   buildModelFilterPayload,
+  apiKeyStatusBadgeClass,
+  apiKeyStatusDotClass,
   buildRiskThresholdPayload,
   formatThresholdPercent,
   normalizeDateTimeLocal,
@@ -886,6 +889,10 @@ const configForm = reactive({
   keyword_blocking_mode: 'keyword_and_api' as KeywordBlockingMode,
   model_filter_type: 'all' as ContentModerationModelFilterType,
   model_filter_models: [] as string[],
+})
+const { savedEngine, loadEngineDrafts, switchEngine: switchModerationEngine, inactiveEnginePayload } = useModerationEngineDrafts(configForm, {
+  normalizeThresholds: riskThresholdsFromConfig, parseKeys: parseApiKeys, buildThresholds: buildRiskThresholdPayload,
+  onSwitch: () => { pendingDeleteApiKeyHashes.value = []; testedApiKeyStatuses.value = []; moderationTestResult.value = null },
 })
 
 const pagination = reactive({
@@ -1105,7 +1112,8 @@ const runtimeBadgeClass = computed(() => {
 function applyConfig(config: ContentModerationConfig) {
   configForm.enabled = config.enabled
   configForm.mode = config.mode
-  configForm.engine = config.engine === 'typesafe' ? 'typesafe' : 'openai'
+  configForm.engine = normalizeModerationEngine(config.engine)
+  loadEngineDrafts(config)
   configForm.base_url = config.base_url || 'https://api.openai.com'
   configForm.model = config.model || 'omni-moderation-latest'
   configForm.proxy_id = config.proxy_id || null
@@ -1159,7 +1167,7 @@ async function loadAll() {
     groups.value = groupItems
     proxies.value = proxyItems
     status.value = runtimeStatus
-    if (Array.isArray(runtimeStatus.api_key_statuses)) {
+    if (Array.isArray(runtimeStatus.api_key_statuses) && configForm.engine === savedEngine.value) {
       configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
       prunePendingDeleteAPIKeyHashes()
     }
@@ -1176,7 +1184,7 @@ async function loadStatus(silent = true) {
   try {
     const runtimeStatus = await adminAPI.riskControl.getStatus()
     status.value = runtimeStatus
-    if (Array.isArray(runtimeStatus.api_key_statuses)) {
+    if (Array.isArray(runtimeStatus.api_key_statuses) && configForm.engine === savedEngine.value) {
       configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
       prunePendingDeleteAPIKeyHashes()
     }
@@ -1245,6 +1253,8 @@ async function saveConfig() {
       payload.delete_api_key_hashes = [...pendingDeleteApiKeyHashes.value]
     }
 
+    const engineConfigs = inactiveEnginePayload()
+    if (engineConfigs) payload.engine_configs = engineConfigs
     const updated = await adminAPI.riskControl.updateConfig(payload)
     applyConfig(updated)
     settingsOpen.value = false
@@ -1393,6 +1403,8 @@ async function testApiKeys(useInputKeys: boolean) {
   apiKeyTesting.value = true
   try {
     const result = await adminAPI.riskControl.testAPIKeys({
+      engine: configForm.engine,
+      thresholds: buildRiskThresholdPayload(configForm.thresholds),
       api_keys: keys,
       base_url: configForm.base_url,
       model: configForm.model,
@@ -1550,26 +1562,6 @@ function apiKeyStatusLabel(statusValue: ContentModerationAPIKeyStatus['status'])
     unknown: t('admin.riskControl.apiKeyStatusUnknown'),
   }
   return labels[statusValue] ?? labels.unknown
-}
-
-function apiKeyStatusBadgeClass(statusValue: ContentModerationAPIKeyStatus['status']): string {
-  const classes: Record<ContentModerationAPIKeyStatus['status'], string> = {
-    ok: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300',
-    error: 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300',
-    frozen: 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300',
-    unknown: 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300',
-  }
-  return classes[statusValue] ?? classes.unknown
-}
-
-function apiKeyStatusDotClass(statusValue: ContentModerationAPIKeyStatus['status']): string {
-  const classes: Record<ContentModerationAPIKeyStatus['status'], string> = {
-    ok: 'bg-emerald-500',
-    error: 'bg-amber-500',
-    frozen: 'bg-red-500',
-    unknown: 'bg-gray-400',
-  }
-  return classes[statusValue] ?? classes.unknown
 }
 
 function apiKeyStatusMeta(row: ContentModerationAPIKeyStatus): string {

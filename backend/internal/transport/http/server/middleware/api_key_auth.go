@@ -194,7 +194,8 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			return
 		}
 		videoTaskRead := compositeVideoRead || (apiKey.Group != nil && apiKey.Group.Platform == service.PlatformMultimodal &&
-			isMultimodalVideoTaskRead(c.Request.Method, c.Request.URL.Path))
+			(isMultimodalVideoTaskRead(c.Request.Method, c.Request.URL.Path) ||
+				isArkVideoTaskOwnerRequest(c.Request.Method, c.Request.URL.Path)))
 		skipBilling := c.Request.URL.Path == "/v1/usage" || authMetadataRequest ||
 			isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path) || videoTaskRead
 

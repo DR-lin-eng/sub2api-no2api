@@ -38,7 +38,7 @@
             :policy="editAccountPolicyContext"
           />
         </div>
-        <GrokModelDiagnosticsPanel v-if="show && account.platform === 'grok'" :account-id="account.id" />
+        <GrokAccountPanels v-if="show && account.platform === 'grok'" :account="account" @updated="emit('updated', $event)" />
       </div>
 
       <div v-if="account.platform === 'openai'" v-show="tab === 'openai'" data-account-tab="openai" class="mx-auto max-w-5xl space-y-5">
@@ -88,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import GrokModelDiagnosticsPanel from './GrokModelDiagnosticsPanel.vue'
+import GrokAccountPanels from './GrokAccountPanels.vue'
 import { supportsAccountQuota } from '@/features/admin-accounts/presentation/accountQuota'
 
 import { ref, reactive, computed, watch } from 'vue'
@@ -159,6 +159,7 @@ import {
 import EditAccountHeaderMeta from './edit/EditAccountHeaderMeta.vue'
 import EditAccountDialogFooter from './edit/EditAccountDialogFooter.vue'
 import EditAccountCredentialFields from './edit/EditAccountCredentialFields.vue'
+import { geminiExplicitCacheUpstreamFor, grokClientToolCacheEnabledFor } from '../accountEditorFlags'
 import EditAccountScheduleCard from './edit/EditAccountScheduleCard.vue'
 import EditAccountResilienceFields from './edit/EditAccountResilienceFields.vue'
 import EditOpenAISettings from './edit/EditOpenAISettings.vue'
@@ -315,6 +316,7 @@ const grokOAuthBaseUrl = ref('')
 // Grok Free OAuth accounts use client-tool prompt caching by default. Keep an
 // explicit false in the account extra as the opt-out signal.
 const grokClientToolCacheEnabled = ref(true)
+const geminiExplicitCacheUpstream = ref(false)
 
 const interceptWarmupRequests = ref(false)
 const autoPauseOnExpired = ref(false)
@@ -942,14 +944,8 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   // Load Grok OAuth custom upstream URL state（存储的官方地址视同未定制）
   grokOAuthCustomBaseUrlEnabled.value = false
   grokOAuthBaseUrl.value = ''
-  const grokClientToolCacheSetting =
-    newAccount.platform === 'grok' && newAccount.type === 'oauth'
-      ? newAccount.extra?.[GROK_CLIENT_TOOL_CACHE_EXTRA_KEY]
-      : undefined
-  grokClientToolCacheEnabled.value =
-    newAccount.platform === 'grok' &&
-    newAccount.type === 'oauth' &&
-    (grokClientToolCacheSetting === undefined || grokClientToolCacheSetting === true)
+  grokClientToolCacheEnabled.value = grokClientToolCacheEnabledFor(newAccount, GROK_CLIENT_TOOL_CACHE_EXTRA_KEY)
+  geminiExplicitCacheUpstream.value = geminiExplicitCacheUpstreamFor(newAccount)
   if (newAccount.platform === 'grok' && newAccount.type === 'oauth' && newAccount.credentials) {
     const grokCreds = newAccount.credentials as Record<string, unknown>
     if (isCustomGrokBaseUrl(grokCreds.base_url)) {
@@ -1381,7 +1377,7 @@ const {
   editBedrockSessionToken, editDailyResetHour, editDailyResetMode, editPlanType,
   editQuotaDailyLimit, editQuotaLimit, editQuotaWeeklyLimit, editResetTimezone,
   editVertexClientEmail, editVertexLocation, editVertexProjectId, editWeeklyResetDay,
-  editWeeklyResetHour, editWeeklyResetMode, form, grokClientToolCacheEnabled,
+  editWeeklyResetHour, editWeeklyResetMode, form, geminiExplicitCacheUpstream, grokClientToolCacheEnabled,
   grokClientToolCacheExtraKey: GROK_CLIENT_TOOL_CACHE_EXTRA_KEY, grokOAuthBaseUrl,
   grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled, headerOverrideRows,
   interceptWarmupRequests, isBedrockAPIKeyMode, isOpenAIPersonalAccessTokenAccount,
@@ -1414,7 +1410,7 @@ const editAccountCredentialContext = {
   editBaseUrl, editCNAccountMode, editCNAPIProtocol, editCNAdaptiveBaseURLs, editOpenCodeAccountMode, editOpenCodeProtocolRules, editZhipuOrganization, editZhipuProject, editBedrockAccessKeyId, editBedrockApiKeyValue, editBedrockForceGlobal,
   editBedrockRegion, editBedrockSecretAccessKey, editBedrockSessionToken, editVertexLocation,
   editVertexProjectId, form, getAntigravityModelMappingKey, getModelMappingKey,
-  grokClientToolCacheEnabled, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled,
+  geminiExplicitCacheUpstream, grokClientToolCacheEnabled, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled,
   headerOverrideCapable, headerOverrideEnabled, headerOverrideRows, isBedrockAPIKeyMode,
   isOpenAIModelRestrictionDisabled, isSyncingAntigravityUpstream, isTestingCPA, isValidWildcardPattern,
   modelMappings, modelRestrictionMode, poolModeEnabled, poolModeRetryCount,

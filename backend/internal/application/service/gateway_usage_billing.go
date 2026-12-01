@@ -879,6 +879,28 @@ func (s *GatewayService) calculateRecordUsageCostWithPricing(
 	opts *recordUsageOpts,
 	resolved *ResolvedPricing,
 ) *CostBreakdown {
+	var cost *CostBreakdown
+	if !isGeminiCacheStorageOnly(result) {
+		cost = s.calculateRecordUsageBaseCost(ctx, result, apiKey, billingModel, multiplier, imageMultiplier, pricingAt, opts, resolved)
+	}
+	cost = addGeminiCacheStorageCost(cost, result, billingModel, multiplier)
+	if cost == nil {
+		cost = &CostBreakdown{}
+	}
+	return cost
+}
+
+func (s *GatewayService) calculateRecordUsageBaseCost(
+	ctx context.Context,
+	result *ForwardResult,
+	apiKey *APIKey,
+	billingModel string,
+	multiplier float64,
+	imageMultiplier float64,
+	pricingAt time.Time,
+	opts *recordUsageOpts,
+	resolved *ResolvedPricing,
+) *CostBreakdown {
 	// 图片生成：渠道定价为 token 计费时走 token 路径，否则走图片计费
 	if result.ImageCount > 0 {
 		if !imageCountBillingApplies(apiKey, result.ImageEndpoint) && resolved != nil && isExplicitAdminPricing(resolved) && resolved.Mode == BillingModeToken {

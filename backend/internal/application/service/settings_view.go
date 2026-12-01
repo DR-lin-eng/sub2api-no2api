@@ -372,6 +372,8 @@ type SystemSettings struct {
 
 	// 系统全局默认平台配额（key = platform，nil/缺省 = 不限制）
 	DefaultPlatformQuotas map[string]*DefaultPlatformQuotaSetting `json:"default_platform_quotas"`
+	// 管理员创建的普通用户是否也套用全局默认平台配额（默认 false，仅注册时分配）
+	DefaultPlatformQuotasApplyToAdminCreated bool
 
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool

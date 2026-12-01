@@ -23,8 +23,11 @@ func (r *accountRepository) List(ctx context.Context, params pagination.Paginati
 	return r.ListWithFilters(ctx, params, "", "", "", "", 0, "")
 }
 
-func (r *accountRepository) accountListFilteredQuery(platform, accountType, status, search string, groupID int64, privacyMode string) *dbent.AccountQuery {
+func (r *accountRepository) accountListFilteredQuery(ctx context.Context, platform, accountType, status, search string, groupID int64, privacyMode string) *dbent.AccountQuery {
 	q := r.client.Account.Query()
+	if scope, restricted := adminScopeAccountPredicate(ctx); restricted {
+		q = q.Where(scope)
+	}
 
 	if platform != "" {
 		q = q.Where(dbaccount.PlatformEQ(platform))
@@ -354,7 +357,7 @@ func applyOAuthQuotaFilter(q *dbent.AccountQuery, filter string) (*dbent.Account
 }
 
 func (r *accountRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, platform, accountType, status, search string, groupID int64, privacyMode string) ([]service.Account, *pagination.PaginationResult, error) {
-	q := r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode)
+	q := r.accountListFilteredQuery(ctx, platform, accountType, status, search, groupID, privacyMode)
 	// Clone before Count so interceptor-appended predicates (SoftDeleteMixin's
 	// deleted_at IS NULL) don't accumulate on the shared builder and pollute the
 	// subsequent list query. Same pattern used in group_repo/promo_code_repo/user_repo
@@ -454,7 +457,7 @@ func (r *accountRepository) ListWithFeatureFilters(
 	groupID int64,
 	privacyMode, oauthQuotaFilter, excelBPSFilter string,
 ) ([]service.Account, *pagination.PaginationResult, error) {
-	q := r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode)
+	q := r.accountListFilteredQuery(ctx, platform, accountType, status, search, groupID, privacyMode)
 	var err error
 	q, err = applyOAuthQuotaFilter(q, oauthQuotaFilter)
 	if err != nil {
@@ -490,7 +493,7 @@ func (r *accountRepository) ListWithPlanTypeFilters(
 	groupID int64,
 	privacyMode, oauthQuotaFilter, excelBPSFilter, planTypeFilter string,
 ) ([]service.Account, *pagination.PaginationResult, error) {
-	q := r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode)
+	q := r.accountListFilteredQuery(ctx, platform, accountType, status, search, groupID, privacyMode)
 	var err error
 	q, err = applyOAuthQuotaFilter(q, oauthQuotaFilter)
 	if err != nil {
@@ -531,7 +534,7 @@ func (r *accountRepository) ListWithOAuthQuotaFilter(
 	privacyMode, oauthQuotaFilter string,
 ) ([]service.Account, *pagination.PaginationResult, error) {
 	q, err := applyOAuthQuotaFilter(
-		r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode),
+		r.accountListFilteredQuery(ctx, platform, accountType, status, search, groupID, privacyMode),
 		oauthQuotaFilter,
 	)
 	if err != nil {
@@ -565,6 +568,7 @@ func (r *accountRepository) ListUpstreamBillingRateProjections(
 	filters service.UpstreamBillingRateListFilters,
 ) ([]service.UpstreamBillingRateProjection, int64, error) {
 	q := r.accountListFilteredQuery(
+		ctx,
 		filters.Platform,
 		filters.AccountType,
 		filters.Status,
@@ -604,7 +608,7 @@ func (r *accountRepository) ListUpstreamBillingRateProjections(
 }
 
 func (r *accountRepository) ListAllWithFilters(ctx context.Context, platform, accountType, status, search string, groupID int64, privacyMode string) ([]service.Account, error) {
-	accounts, err := r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode).All(ctx)
+	accounts, err := r.accountListFilteredQuery(ctx, platform, accountType, status, search, groupID, privacyMode).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -618,7 +622,7 @@ func (r *accountRepository) ListAllWithFeatureFilters(
 	privacyMode, oauthQuotaFilter, excelBPSFilter string,
 ) ([]service.Account, error) {
 	q, err := applyOAuthQuotaFilter(
-		r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode),
+		r.accountListFilteredQuery(ctx, platform, accountType, status, search, groupID, privacyMode),
 		oauthQuotaFilter,
 	)
 	if err != nil {
@@ -641,7 +645,7 @@ func (r *accountRepository) ListAllWithPlanTypeFilters(
 	groupID int64,
 	privacyMode, oauthQuotaFilter, excelBPSFilter, planTypeFilter string,
 ) ([]service.Account, error) {
-	q := r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode)
+	q := r.accountListFilteredQuery(ctx, platform, accountType, status, search, groupID, privacyMode)
 	var err error
 	q, err = applyOAuthQuotaFilter(q, oauthQuotaFilter)
 	if err != nil {
@@ -669,7 +673,7 @@ func (r *accountRepository) ListAllWithOAuthQuotaFilter(
 	privacyMode, oauthQuotaFilter string,
 ) ([]service.Account, error) {
 	q, err := applyOAuthQuotaFilter(
-		r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode),
+		r.accountListFilteredQuery(ctx, platform, accountType, status, search, groupID, privacyMode),
 		oauthQuotaFilter,
 	)
 	if err != nil {

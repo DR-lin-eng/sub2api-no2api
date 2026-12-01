@@ -135,7 +135,7 @@ func TestGeminiCachedContentListPagination(t *testing.T) {
 }
 
 func TestGeminiCachedContentCreateResultBillsCacheCreation(t *testing.T) {
-	result := GeminiCachedContentCreateResult(&GeminiCachedContent{PublicID: "abc", TotalTokenCount: 4096, Model: "m", UpstreamModel: "u"}, time.Second)
+	result := GeminiCachedContentCreateResult(&GeminiCachedContent{PublicID: "abc", TotalTokenCount: 4096, Model: "m", UpstreamModel: "u"}, time.Second, 0)
 	require.Equal(t, "gcache:create:abc", result.RequestID)
 	require.Equal(t, 4096, result.Usage.CacheCreationInputTokens)
 	require.Zero(t, result.Usage.InputTokens)

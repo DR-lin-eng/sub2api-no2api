@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestArkNativeVideoTaskRoutesAreRegisteredWithoutDelete(t *testing.T) {
+func TestArkNativeVideoTaskRoutesAreRegistered(t *testing.T) {
 	router := newGatewayRoutesTestRouter(service.PlatformMultimodal)
 	registered := map[string]bool{}
 	for _, route := range router.Routes() {
@@ -19,10 +19,12 @@ func TestArkNativeVideoTaskRoutesAreRegisteredWithoutDelete(t *testing.T) {
 		}
 	}
 	require.Equal(t, map[string]bool{
-		"POST /api/v3/contents/generations/tasks":            true,
-		"GET /api/v3/contents/generations/tasks/:request_id": true,
-		"POST /v1/contents/generations/tasks":                true,
-		"GET /v1/contents/generations/tasks/:request_id":     true,
+		"POST /api/v3/contents/generations/tasks":               true,
+		"GET /api/v3/contents/generations/tasks/:request_id":    true,
+		"DELETE /api/v3/contents/generations/tasks/:request_id": true,
+		"POST /v1/contents/generations/tasks":                   true,
+		"GET /v1/contents/generations/tasks/:request_id":        true,
+		"DELETE /v1/contents/generations/tasks/:request_id":     true,
 	}, registered)
 }
 
@@ -32,6 +34,7 @@ func TestArkNativeVideoTaskRoutesRejectNonMultimodalGroups(t *testing.T) {
 		for _, tc := range []struct{ method, path, body string }{
 			{http.MethodPost, "/api/v3/contents/generations/tasks", `{"model":"m","content":[{"type":"text","text":"x"}]}`},
 			{http.MethodGet, "/v1/contents/generations/tasks/cgt-1", ""},
+			{http.MethodDelete, "/api/v3/contents/generations/tasks/cgt-1", ""},
 		} {
 			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")

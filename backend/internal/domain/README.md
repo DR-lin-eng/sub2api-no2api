@@ -12,5 +12,6 @@
 | `openai_messages_dispatch.go` | 消息分发领域枚举 |
 | `reasoning_effort.go` | reasoning effort 规范化 |
 | `model/` | 共享领域模型 |
+| `adminaccess/` | 管理员 API Key 的资源范围规则、来源 IP 白名单与请求上下文中的策略 |
 
 领域代码不得导入 Gin、Ent、Redis 或 platform/config。

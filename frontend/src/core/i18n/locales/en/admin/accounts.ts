@@ -1,4 +1,5 @@
 import grokCatalog from './accounts.grok-catalog'
+import grokMediaEligibility from './accounts.grok-media-eligibility'
 import claudeResetCredits from './accounts.claude-reset'
 import upstreamUsage from './accounts.upstream-usage'
 import billingMessages from './accounts.billing'
@@ -15,6 +16,7 @@ export default {
       providerSetup,
       upstreamUsage,
       grokCatalog,
+      grokMediaEligibility,
       title: 'Account Management',
       description: 'Manage AI platform accounts and credentials',
       streamDegraded: 'LLM stream degraded L{level}',
@@ -766,6 +768,10 @@ export default {
           official: 'Official API'
         }
       },
+      geminiExplicitCacheUpstream: {
+        title: 'Explicit Context Cache (cachedContents)',
+        hint: 'Allow /v1beta/cachedContents on this third-party Gemini API key upstream. Turn on only when the upstream supports Gemini cachedContents; requests that reference a cache are then pinned to this account.'
+      },
       grokClientToolCache: {
         title: 'Client Tool Cache (May Change Automatic Tool Selection)',
         hint: 'For detected Grok Free OAuth accounts, this is enabled by default for client function tools such as Codex and Trae. Turn it off to opt out if the automatic tool-selection behavior is not acceptable.'
@@ -1481,6 +1487,7 @@ export default {
         resetAccountRecoveryFailed: 'The window was reset, but account state recovery failed. Recover the account state manually.',
         resetAccountRefreshFailed: 'The window, account state, and reset-credit cache were updated, but the latest account display could not be loaded.',
         refreshCachePersistFailed: 'Showing the live count, but its expiration details were unavailable, so the cached details were kept.',
+        points: 'Points', pointsUnlimited: 'Unlimited', pointsAvailable: 'Available', pointsTooltip: 'Codex credit balance from the last Query', pointsUpdatedAt: 'Updated {time}',
         confirmTitle: 'Confirm Weekly Limit Reset',
         confirmMessage: 'This will consume 1 reset credit to immediately restore the current window ({count} remaining). This action cannot be undone. Continue?'
       },

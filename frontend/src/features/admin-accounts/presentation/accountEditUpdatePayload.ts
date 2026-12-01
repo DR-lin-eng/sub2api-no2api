@@ -65,6 +65,7 @@ type EditorFields =
     | 'editVertexLocation'
     | 'editVertexProjectId'
     | 'form'
+    | 'geminiExplicitCacheUpstream'
     | 'grokClientToolCacheEnabled'
     | 'grokOAuthBaseUrl'
     | 'grokOAuthCustomBaseUrlEnabled'
@@ -214,6 +215,10 @@ function buildAPIKeyCredentials(
   const credentials: UpdatePayload = {
     ...currentCredentials,
     base_url: context.editBaseUrl.value.trim() || context.defaultBaseUrl.value,
+  }
+  if (account.platform === 'gemini') {
+    if (context.geminiExplicitCacheUpstream.value) credentials.explicit_cache_upstream = true
+    else delete credentials.explicit_cache_upstream
   }
 
   const isCNProvider = ['kimi', 'zhipu', 'deepseek', 'minimax'].includes(account.platform)

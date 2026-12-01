@@ -19,3 +19,14 @@ func TestIsMultimodalVideoTaskRead(t *testing.T) {
 		require.False(t, isMultimodalVideoTaskRead(http.MethodGet, path), path)
 	}
 }
+
+func TestIsArkVideoTaskOwnerRequest(t *testing.T) {
+	for _, path := range []string{"/api/v3/contents/generations/tasks/cgt-1", "/v1/contents/generations/tasks/cgt-1"} {
+		require.True(t, isArkVideoTaskOwnerRequest(http.MethodGet, path), path)
+		require.True(t, isArkVideoTaskOwnerRequest(http.MethodDelete, path), path)
+		require.False(t, isArkVideoTaskOwnerRequest(http.MethodPost, path), path)
+	}
+	for _, path := range []string{"/api/v3/contents/generations/tasks", "/api/v3/contents/generations/tasks/", "/v1/contents/generations/tasks/a/b", "/v1/videos/x"} {
+		require.False(t, isArkVideoTaskOwnerRequest(http.MethodDelete, path), path)
+	}
+}

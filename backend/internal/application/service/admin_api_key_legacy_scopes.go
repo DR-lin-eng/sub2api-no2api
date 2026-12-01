@@ -35,6 +35,8 @@ func (s *SettingService) legacyAdminKeyRecord(ctx context.Context, secret string
 		return nil, err
 	}
 	options.ID = "legacy"
+	// Stored legacy options never carry resource restrictions.
+	options.AllowedIPs, options.ResourcePolicy = nil, nil
 	options.KeyPrefix, options.LastFour = record.KeyPrefix, record.LastFour
 	return &options, nil
 }
@@ -42,6 +44,9 @@ func (s *SettingService) legacyAdminKeyRecord(ctx context.Context, secret string
 func (s *SettingService) updateLegacyAdminKeyOptions(ctx context.Context, input AdminAPIKeyUpdateInput) (AdminAPIKey, error) {
 	if input.FullAccess != nil && *input.FullAccess {
 		return AdminAPIKey{}, ErrLegacyAdminAPIKeyFullAccess
+	}
+	if input.AllowedIPs != nil && len(*input.AllowedIPs) > 0 || input.ResourcePolicy != nil && *input.ResourcePolicy != nil {
+		return AdminAPIKey{}, ErrLegacyAdminAPIKeyResourcePolicy
 	}
 	secret, err := s.settingRepo.GetValue(ctx, SettingKeyAdminAPIKey)
 	if err != nil {
