@@ -82,7 +82,7 @@ Lenovo 归因与证明的独立网关开关、持久化和验证边界见 [OAuth
 
 管理员可从侧栏 `/admin/site-migration` 推拉站点数据、续传和下载报告。迁移程序和数据范围见[双站迁移](SITE_MIGRATION.md)及[迁移模块](../backend/internal/modules/sitemigration/README.md)。
 
-垂直后端模块另有完整目录说明：[chatgptimages](../backend/internal/modules/chatgptimages/README.md)、[codexremotecontrol](../backend/internal/modules/codexremotecontrol/README.md)、[qualityrender](../backend/internal/modules/qualityrender/README.md)、[activitycenter](../backend/internal/modules/activitycenter/README.md)、[chat](../backend/internal/modules/chat/README.md)、[egress](../backend/internal/modules/egress/README.md)、[payment](../backend/internal/modules/payment/README.md)、[securityaudit](../backend/internal/modules/securityaudit/README.md)、[typesafe](../backend/internal/modules/typesafe/README.md)。并非所有功能都已经迁入 `modules`；存量服务仍以代码地图为准。
+垂直后端模块另有完整目录说明：[chatgptimages](../backend/internal/modules/chatgptimages/README.md)、[codexremotecontrol](../backend/internal/modules/codexremotecontrol/README.md)、[qualityrender](../backend/internal/modules/qualityrender/README.md)、[activitycenter](../backend/internal/modules/activitycenter/README.md)、[chat](../backend/internal/modules/chat/README.md)、[egress](../backend/internal/modules/egress/README.md)、[payment](../backend/internal/modules/payment/README.md)、[securityaudit](../backend/internal/modules/securityaudit/README.md)、[typesafe](../backend/internal/modules/typesafe/README.md)、[geminicache](../backend/internal/modules/geminicache/README.md)。并非所有功能都已经迁入 `modules`；存量服务仍以代码地图为准。
 
 ## 维护与验证
 
