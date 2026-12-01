@@ -66,6 +66,13 @@ func (h *OpenAIGatewayHandler) MultimodalArkVideoTaskStatus(c *gin.Context) {
 	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideoStatus, c.Param("request_id"))
 }
 
+// MultimodalArkVideoTaskCancel cancels a queued owned task, or deletes a
+// finished one only after its hold has been settled or released.
+func (h *OpenAIGatewayHandler) MultimodalArkVideoTaskCancel(c *gin.Context) {
+	service.MarkMultimodalArkNativeTask(c)
+	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideoCancel, c.Param("request_id"))
+}
+
 func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint service.MultimodalMediaEndpoint, requestID string) {
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
@@ -137,7 +144,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 		writeError(http.StatusBadRequest, "invalid_request_error", "model is required")
 		return
 	}
-	if endpoint.IsVideoLookupRequest() && strings.TrimSpace(requestID) == "" {
+	if endpoint.IsVideoTaskRequest() && strings.TrimSpace(requestID) == "" {
 		writeError(http.StatusBadRequest, "invalid_request_error", "request_id is required")
 		return
 	}
@@ -217,7 +224,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 	}
 	sessionHash := h.gatewayService.GenerateExplicitSessionHash(c, sessionSeed)
 	boundLookupAccountID := int64(0)
-	if endpoint.IsVideoLookupRequest() {
+	if endpoint.IsVideoTaskRequest() {
 		sessionHash = service.MultimodalMediaVideoRequestSessionHash(requestID, subject.UserID, apiKey.ID)
 		var ownerChecked bool
 		boundLookupAccountID, ownerChecked = middleware2.GetMultimodalVideoTaskAccount(c, apiKey, requestID)
@@ -613,7 +620,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 					h.handleFailoverExhausted(c, failoverErr, streamStarted)
 					return
 				}
-				if endpoint.IsVideoLookupRequest() {
+				if endpoint.IsVideoTaskRequest() {
 					h.handleFailoverExhausted(c, failoverErr, streamStarted)
 					return
 				}

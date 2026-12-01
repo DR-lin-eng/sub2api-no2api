@@ -30,6 +30,9 @@ func (o Operation) IsVideoGenerationRequest() bool {
 }
 
 func (o Operation) IsVideoLookupRequest() bool { return o == VideoStatus || o == VideoContent }
+
+// IsVideoTaskRequest reports operations addressed to an existing task ID.
+func (o Operation) IsVideoTaskRequest() bool { return o.IsVideoLookupRequest() || o == VideoCancel }
 func (o Operation) IsGenerationRequest() bool {
 	return o.IsImageRequest() || o.IsVideoGenerationRequest()
 }

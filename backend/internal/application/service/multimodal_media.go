@@ -32,6 +32,7 @@ const (
 	MultimodalMediaEndpointVideosExtensions  = mediaprotocol.VideoExtend
 	MultimodalMediaEndpointVideoStatus       = mediaprotocol.VideoStatus
 	MultimodalMediaEndpointVideoContent      = mediaprotocol.VideoContent
+	MultimodalMediaEndpointVideoCancel       = mediaprotocol.VideoCancel
 )
 
 const (
@@ -123,7 +124,7 @@ func buildMultimodalMediaURL(account *Account, endpoint MultimodalMediaEndpoint,
 	if account == nil || !account.IsMultimodal() {
 		return "", fmt.Errorf("multimodal account is required")
 	}
-	if endpoint.IsVideoLookupRequest() && strings.TrimSpace(requestID) == "" {
+	if endpoint.IsVideoTaskRequest() && strings.TrimSpace(requestID) == "" {
 		return "", fmt.Errorf("multimodal media request id is required")
 	}
 	path, err := multimodalMediaUpstreamPath(endpoint, requestID)
@@ -288,6 +289,12 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 		if err := requireArkNativeDriver(route.driver); err != nil {
 			return nil, err
 		}
+	}
+	if endpoint == MultimodalMediaEndpointVideoCancel {
+		if !arkNative {
+			return nil, fmt.Errorf("%w: task cancellation requires the native Ark task API", mediaprotocol.ErrUnsupported)
+		}
+		return s.cancelMultimodalArkTask(ctx, c, account, route, requestID, startTime)
 	}
 	targetURL := route.url
 	if endpoint == MultimodalMediaEndpointVideoContent && route.driver == nil {
