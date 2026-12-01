@@ -132,6 +132,19 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 		return
 	}
 
+	inflightRelease, inflightErr := reserveInflightBalance(c.Request.Context(), h.billingCacheService, h.gatewayService, apiKey, subscription, func() service.InflightEstimateRequest {
+		return service.InflightEstimateRequest{Model: requestedModel, BodyBytes: len(forwardBody), SearchCalls: 1}
+	})
+	if inflightErr != nil {
+		status, code, message, retryAfter := billingErrorDetails(inflightErr)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.errorResponse(c, status, code, message)
+		return
+	}
+	defer inflightRelease()
+
 	requestID := "x_search:" + uuid.NewString()
 	sessionHash := h.gatewayService.GenerateSessionHashWithFallbackForRequest(c, apiKey.GroupID, forwardBody, requestID)
 	defer h.gatewayService.ReleaseOpenAIContentSessionRequest(c.Request.Context(), apiKey.GroupID, sessionHash)

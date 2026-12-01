@@ -1665,6 +1665,16 @@ func TestValidateConfigErrors(t *testing.T) {
 			wantErr: "billing.circuit_breaker.half_open_requests",
 		},
 		{
+			name:    "billing inflight reservation mode",
+			mutate:  func(c *Config) { c.Billing.InflightReservation.Mode = "auto" },
+			wantErr: "billing.inflight_reservation.mode",
+		},
+		{
+			name:    "billing inflight reservation limits",
+			mutate:  func(c *Config) { c.Billing.InflightReservation.MaxOutputTokens = -1 },
+			wantErr: "billing.inflight_reservation",
+		},
+		{
 			name:    "billing minimum balance reserve",
 			mutate:  func(c *Config) { c.Billing.MinimumBalanceReserve = -0.01 },
 			wantErr: "billing.minimum_balance_reserve",

@@ -702,6 +702,14 @@ HASH 记录每请求固定金额和运行合计，用户已有在途请求且 `�
 `max_per_user` 时返回 429。预留不扣费、不续期，按 `ttl_seconds` 过期；请求结束后保留 `release_grace_seconds`
 等待用量进入待结算视图。Redis 或余额读取失败时保持现有准入，真实扣费仍走持久结算。
 
+`mode` 默认 `fixed`（每请求预留 `amount_usd`）。`mode: model` 时 handler 的 `reserveInflightBalance` 先调用
+`EstimateInflightReservation` 按结算同源的计费模型（渠道映射、渠道定价、区间定价、分组/用户倍率）估价：文本请求为
+`请求体字节数/4` 的输入 token 加请求声明的输出上限（未声明用 `default_max_tokens`，并受 `max_output_tokens`、
+`max_input_tokens` 约束），图片、视频、搜索按张/按秒/按次价格；结果受 `max_reservation_usd` 封顶后交给
+`ReserveInflightAmount`。无法定价时回退到 `amount_usd`，仍为 0 则放行，`fail_closed_on_unpriced: true` 时返回 402。
+覆盖入口：Claude/OpenAI 的 messages、chat completions、responses、Responses WebSocket 首帧、embeddings、images、
+alpha search、X search、Grok 媒体生成（状态/内容查询不预留）和 Gemini v1beta。
+
 ### 价格目录与官方费率
 
 `PricingService` 在启动时加载缓存，并按配置检查远端目录；渠道和分组自定义定价仍优先于模型目录。默认远端跟踪独立的 `model-price-repo/main` 数据源，内置文件补充缺失模型，两个 service 的静态价格承担最后兜底。

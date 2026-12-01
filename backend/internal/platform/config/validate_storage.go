@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -19,6 +20,16 @@ func validateBilling(c *Config) error {
 	}
 	if c.Billing.MinimumBalanceReserve < 0 {
 		return fmt.Errorf("billing.minimum_balance_reserve must be non-negative")
+	}
+	inflight := c.Billing.InflightReservation
+	switch strings.ToLower(strings.TrimSpace(inflight.Mode)) {
+	case "", InflightReservationModeFixed, InflightReservationModeModel:
+	default:
+		return fmt.Errorf("billing.inflight_reservation.mode must be fixed or model")
+	}
+	if inflight.DefaultMaxTokens < 0 || inflight.MaxOutputTokens < 0 || inflight.MaxInputTokens < 0 ||
+		inflight.MaxReservationUSD < 0 || math.IsNaN(inflight.MaxReservationUSD) || math.IsInf(inflight.MaxReservationUSD, 0) {
+		return fmt.Errorf("billing.inflight_reservation token and amount limits must be non-negative")
 	}
 	if c.Billing.Queue.Enabled {
 		mode := c.Billing.Queue.ConsumerModeResolved()
