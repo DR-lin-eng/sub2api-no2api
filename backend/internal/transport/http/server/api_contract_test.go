@@ -597,6 +597,7 @@ func TestAPIContracts(t *testing.T) {
 								"model": "claude-3",
 								"request_type": "stream",
 								"openai_ws_mode": false,
+								"native_compaction_v2": false,
 								"group_id": null,
 								"subscription_id": null,
 							"input_tokens": 10,
