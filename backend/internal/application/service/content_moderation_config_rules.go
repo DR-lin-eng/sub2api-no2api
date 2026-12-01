@@ -67,6 +67,9 @@ func (cfg *ContentModerationConfig) normalize() {
 	if cfg.Mode == "" {
 		cfg.Mode = ContentModerationModePreBlock
 	}
+	if cfg.Engine != ContentModerationEngineTypeSafe {
+		cfg.Engine = ContentModerationEngineOpenAI
+	}
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = defaultContentModerationBaseURL
 	}
