@@ -95,17 +95,29 @@ func (s *ContentModerationService) refreshRuntimeSnapshot(ctx context.Context) (
 	values, err := s.settingRepo.GetMultiple(ctx, []string{
 		SettingKeyRiskControlEnabled,
 		SettingKeyContentModerationConfig,
+		SettingKeyCyberPolicyUserAllowlist,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get content moderation runtime settings: %w", err)
 	}
 	rawConfig := values[SettingKeyContentModerationConfig]
 	configDigest := sha256.Sum256([]byte(rawConfig))
-	if current := s.runtimeSnapshot.Load(); current != nil && current.configDigest == configDigest {
+	current := s.runtimeSnapshot.Load()
+	allowlistedUsers, allowlistErr := ParseCyberPolicyUserAllowlist(values[SettingKeyCyberPolicyUserAllowlist])
+	if allowlistErr != nil {
+		// Keep the last valid trusted-user list instead of silently re-enabling penalties.
+		slog.Warn("content_moderation.allowlist_parse_failed", "error", allowlistErr)
+		allowlistedUsers = nil
+		if current != nil {
+			allowlistedUsers = current.allowlistedUsers
+		}
+	}
+	if current != nil && current.configDigest == configDigest {
 		snapshot := &contentModerationRuntimeSnapshot{
 			riskControlEnabled: values[SettingKeyRiskControlEnabled] == "true",
 			config:             current.config,
 			keywordMatcher:     current.keywordMatcher,
+			allowlistedUsers:   allowlistedUsers,
 			configDigest:       configDigest,
 			loadedAt:           time.Now(),
 		}
@@ -121,6 +133,7 @@ func (s *ContentModerationService) refreshRuntimeSnapshot(ctx context.Context) (
 		riskControlEnabled: values[SettingKeyRiskControlEnabled] == "true",
 		config:             cfg,
 		keywordMatcher:     newContentModerationKeywordMatcher(cfg.BlockedKeywords),
+		allowlistedUsers:   allowlistedUsers,
 		configDigest:       configDigest,
 		loadedAt:           time.Now(),
 	}
@@ -153,6 +166,7 @@ func (s *ContentModerationService) replaceRuntimeConfig(cfg *ContentModerationCo
 		riskControlEnabled: current.riskControlEnabled,
 		config:             config,
 		keywordMatcher:     keywordMatcher,
+		allowlistedUsers:   current.allowlistedUsers,
 		configDigest:       configDigest,
 		loadedAt:           time.Now(),
 	})

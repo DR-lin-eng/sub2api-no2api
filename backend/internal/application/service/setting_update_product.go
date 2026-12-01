@@ -109,6 +109,10 @@ func writeFeatureSystemSettingUpdates(updates map[string]string, settings *Syste
 	if settings.CyberSessionBlockTTLSeconds > 0 {
 		updates[SettingKeyCyberSessionBlockTTLSeconds] = strconv.Itoa(settings.CyberSessionBlockTTLSeconds)
 	}
+	// Handlers reject invalid lists; never persist a partially valid privilege list.
+	if allowlist, err := NormalizeCyberPolicyUserAllowlist(settings.CyberPolicyUserAllowlist); err == nil {
+		updates[SettingKeyCyberPolicyUserAllowlist] = allowlist
+	}
 	updates[SettingKeyMinClaudeCodeVersion] = settings.MinClaudeCodeVersion
 	updates[SettingKeyMaxClaudeCodeVersion] = settings.MaxClaudeCodeVersion
 }

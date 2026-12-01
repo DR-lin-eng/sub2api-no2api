@@ -303,6 +303,7 @@ function buildPaymentSettingsPayload({
     cyber_session_block_enabled: form.cyber_session_block_enabled,
     cyber_session_block_ttl_seconds:
       Number(form.cyber_session_block_ttl_seconds) || 3600,
+    cyber_policy_user_allowlist: (form.cyber_policy_user_allowlist ?? "").trim(),
     payment_min_amount: Number(form.payment_min_amount) || 0,
     payment_max_amount: Number(form.payment_max_amount) || 0,
     payment_daily_limit: Number(form.payment_daily_limit) || 0,

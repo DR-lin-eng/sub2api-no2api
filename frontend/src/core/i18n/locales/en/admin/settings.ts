@@ -177,6 +177,9 @@ export default {
           cyberSessionBlock: 'Cyber session auto-block',
           cyberSessionBlockHint: 'When enabled, sessions hit by upstream cyber_policy are blocked locally for the TTL and no longer forwarded. Only the offending session is blocked; other sessions on the same key are unaffected.',
           cyberSessionBlockTTL: 'Block TTL (seconds)',
+          userAllowlist: 'Trusted user IDs',
+          userAllowlistPlaceholder: 'e.g. 12, 34',
+          userAllowlistHint: 'Positive user IDs separated by commas or spaces. Hits from these users are still audited, but are never blocked locally, counted toward auto-ban, or emailed.',
         },
         affiliate: {
           title: 'Affiliate (Invite Rebate)',

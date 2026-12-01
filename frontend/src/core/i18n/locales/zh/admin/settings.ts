@@ -177,6 +177,9 @@ export default {
           cyberSessionBlock: 'cyber 会话自动屏蔽',
           cyberSessionBlockHint: '开启后,被上游网络安全策略(cyber_policy)拦截的会话将在 TTL 内被本地屏蔽,不再发往上游。仅屏蔽该会话,不影响同 Key 其他会话。',
           cyberSessionBlockTTL: '屏蔽时长(秒)',
+          userAllowlist: '可信用户 ID',
+          userAllowlistPlaceholder: '例如 12, 34',
+          userAllowlistHint: '使用逗号或空格分隔的正整数用户 ID。这些用户的命中仍保留审计记录，但不会被本地拦截、计入自动封禁或发送通知邮件。',
         },
         affiliate: {
           title: '邀请返利',

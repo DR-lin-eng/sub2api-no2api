@@ -182,7 +182,8 @@ func (r *contentModerationRepository) CountFlaggedByUserSince(ctx context.Contex
 	if userID <= 0 {
 		return 0, nil
 	}
-	// SQL 中的 'cyber_policy' 字面量须与 service.ContentModerationActionCyberPolicy 保持一致。
+	// SQL 中的 'cyber_policy' 字面量须与 service.ContentModerationActionCyberPolicy 保持一致；
+	// log-only mode 字面量须与 service.ContentModerationModeCyberLogOnly/RiskControlLogOnly 保持一致。
 	var count int
 	err := r.db.QueryRowContext(ctx, `
 WITH last_auto_ban AS (
@@ -196,6 +197,7 @@ WHERE user_id = $1
   AND flagged = TRUE
   AND action NOT IN ('hash_block', 'image_safety')
   AND ($3::bool IS FALSE OR action <> 'cyber_policy')
+  AND COALESCE(mode, '') NOT IN ('cyber_log_only', 'risk_control_log_only')
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)
 `, userID, since, excludeCyberPolicy).Scan(&count)
