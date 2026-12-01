@@ -17,7 +17,7 @@
     "adapted-local-scope": 34,
     "not-applicable-current-scope": 6,
     "retain-local-contract": 1,
-    "reuse-current-owner": 14
+    "reuse-current-owner": 15
   },
   "entries": [
     {
@@ -1249,6 +1249,24 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁或对应 owner 契约变化时重新核对。"
+    },
+    {
+      "pr": 7160,
+      "merge_sha": "7c0a2a556c440836c54b3f3135f033755f15ecb7",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7160",
+      "diff_sha256": "4bb50fc9a7e4c59d318a8285924176b6de2c7ccc4b1dad70660ba76b07d9d8d1",
+      "files": [],
+      "status": "reuse-current-owner",
+      "current_owners": [
+        "backend/internal/application/service/dashboard_aggregation_service.go",
+        "backend/internal/application/service/ops_cleanup_log_retention.go",
+        "backend/internal/application/service/ops_settings_models.go",
+        "frontend/src/features/admin-ops/presentation/widgets/OpsSettingsDialog.vue"
+      ],
+      "decision": "复核：原台账为批量通用理由。本地已有滚动保留：运维高级设置 data_retention.user_request_log_retention_days（1–3650 天）由 DashboardAggregationService 每 6 小时清理 usage_logs；ops_runtime_log_config.retention_days 由 OpsCleanupService 清理系统日志。能力由当前 owner 覆盖。与上游差异：本地没有“永久保留”(0) 选项，请求日志清理随仪表盘聚合任务运行；未采纳上游把请求保留写进运行时日志配置的第二个事实源。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "需要永久保留请求日志或在关闭仪表盘聚合时独立清理时重新核对。"
     }
   ]
 }
