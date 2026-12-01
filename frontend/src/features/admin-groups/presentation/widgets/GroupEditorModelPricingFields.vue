@@ -48,7 +48,7 @@ const {
       </span>
     </label>
 
-    <label v-if="form.platform === 'deepseek'" class="mt-3 flex items-start gap-2">
+    <label v-if="['deepseek', 'composite'].includes(form.platform)" class="mt-3 flex items-start gap-2">
       <input
         v-model="form.deepseek_peak_pricing_enabled"
         type="checkbox"
