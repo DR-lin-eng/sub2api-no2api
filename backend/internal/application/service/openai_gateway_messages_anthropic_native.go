@@ -167,7 +167,7 @@ func (s *OpenAIGatewayService) buildNativeAnthropicUpstreamRequest(
 	if c != nil && c.Request != nil {
 		clientBeta = getHeaderRaw(c.Request.Header, "anthropic-beta")
 	}
-	if beta, ok := account.HeaderOverrideValue("anthropic-beta"); ok {
+	if beta, ok := account.HeaderOverrideValueWithContext(ctx, "anthropic-beta"); ok {
 		clientBeta = beta
 	}
 	if sanitized, changed := sanitizeAnthropicBodyForBetaTokens(body, clientBeta); changed {
