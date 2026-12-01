@@ -1302,7 +1302,23 @@ billing:
   # 余额 - 在途预留合计 < amount_usd 时拒绝；默认关闭保持现有行为。
   inflight_reservation:
     enabled: false
+    # fixed reserves amount_usd per request (pre-upgrade behavior). model
+    # estimates each request from its billing model price: body bytes / 4 input
+    # tokens + requested max output tokens (default_max_tokens when absent),
+    # or the per-image / per-video / per-search price, times the group rate.
+    # fixed 每请求预留 amount_usd（升级前行为）；model 按计费模型单价估算：
+    # 请求体字节数/4 的输入 token + 请求声明的输出上限（未声明用
+    # default_max_tokens），或按张/按秒/按次价格，再乘分组倍率。
+    mode: fixed
+    # fixed 模式的预留额；model 模式下作为无法定价请求的回退预留额。
     amount_usd: 0
+    default_max_tokens: 8192
+    max_output_tokens: 128000
+    max_input_tokens: 200000
+    # 单请求预留额上限（USD），0 表示不封顶。
+    max_reservation_usd: 0
+    # model 模式下无法定价且 amount_usd 为 0 时：false 放行，true 拒绝。
+    fail_closed_on_unpriced: false
     ttl_seconds: 600
     max_per_user: 256
     release_grace_seconds: 5
