@@ -581,10 +581,22 @@ type ClaudeUsage struct {
 	promptTotalPresent                  bool
 }
 
+// upstreamPriceFactor returns UpstreamPriceMultiplier, or 1 when unset.
+func (r *ForwardResult) upstreamPriceFactor() float64 {
+	if r == nil || r.UpstreamPriceMultiplier <= 0 {
+		return 1
+	}
+	return r.UpstreamPriceMultiplier
+}
+
 // ForwardResult 转发结果
 type ForwardResult struct {
 	// CacheStorageTokenHours is prepaid Gemini explicit cache storage.
 	CacheStorageTokenHours float64
+	// UpstreamPriceMultiplier is the upstream price of the endpoint actually
+	// used relative to the billing model price (see VertexUpstreamPriceMultiplier).
+	// It only scales default-priced token cost; 0 means 1.
+	UpstreamPriceMultiplier float64
 	// ResponseHeaders are the direct upstream response headers, used only to
 	// read the account-configured upstream request ID for usage logs.
 	ResponseHeaders http.Header
@@ -601,6 +613,11 @@ type ForwardResult struct {
 	FirstTokenMs                  *int // 首字时间（流式请求）
 	ClientDisconnect              bool // 客户端是否在流式传输过程中断开
 	ReasoningEffort               *string
+	// ServiceTier is the billable tier requested by the client (Anthropic
+	// speed=fast -> "fast"); usage recording may only lower it to
+	// UpstreamResponseServiceTier (Anthropic usage.speed).
+	ServiceTier                 *string
+	UpstreamResponseServiceTier string
 
 	// 图片生成计费字段（图片生成模型使用）
 	ImageCount int // 生成的图片数量

@@ -70,3 +70,22 @@ func TestDeepseekPricingSyncResourceCatalog(t *testing.T) {
 		require.NotNil(t, pricing)
 	}
 }
+
+func TestDeepseekGroupCanDisableOfficialPeakPricing(t *testing.T) {
+	bs := newTestBillingService()
+	resolver := NewModelPricingResolver(nil, bs)
+	tokens := UsageTokens{InputTokens: 1000, OutputTokens: 500, CacheReadTokens: 1000}
+	offPeak := time.Date(2026, 9, 14, 12, 0, 0, 0, time.UTC)
+	peak := time.Date(2026, 9, 14, 6, 0, 0, 0, time.UTC)
+	cost := func(group *Group, at time.Time) float64 {
+		out, err := bs.CalculateCostUnified(CostInput{
+			Ctx: context.Background(), Model: "deepseek-flash", Tokens: tokens,
+			RateMultiplier: 1, Resolver: resolver, Group: group, PricingAt: at,
+		})
+		require.NoError(t, err)
+		return out.TotalCost
+	}
+	base := cost(&Group{DeepSeekPeakPricingEnabled: true}, offPeak)
+	require.InDelta(t, base*2, cost(&Group{DeepSeekPeakPricingEnabled: true}, peak), 1e-12)
+	require.InDelta(t, base, cost(&Group{DeepSeekPeakPricingEnabled: false}, peak), 1e-12)
+}

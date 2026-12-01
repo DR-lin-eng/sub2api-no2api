@@ -253,6 +253,8 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 	// Expire the risk-control runtime so the saved trusted-user list applies on the next request.
 	s.cyberSessionBlockRuntimeSF.Forget("cyber_session_block_runtime")
 	s.cyberSessionBlockRuntimeCache.Store(&cachedCyberSessionBlockRuntime{expiresAt: 0})
+	s.cnyPricingSF.Forget("cny_pricing")
+	s.publishCNYPricing(settings.CNModelCNYPricingEnabled)
 
 	// 先使 inflight singleflight 失效，再刷新缓存，缩小旧值覆盖新值的竞态窗口
 	versionBoundsSF.Forget("version_bounds")

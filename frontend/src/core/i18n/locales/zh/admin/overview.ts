@@ -1199,6 +1199,8 @@ export default {
         description: '匹配模型后覆盖渠道和内置价格。长上下文阶梯沿用官方或渠道价卡，Token 价卡只设置基础档；媒体和音频变体可使用按次层级。',
         longContext: '启用长上下文阶梯定价',
         longContextHint: '开启后应用官方或渠道长上下文阶梯；关闭后 Token 模型始终使用第一档基础价。',
+        deepseekPeak: '按 DeepSeek 官方峰谷时段计价',
+        deepseekPeakHint: '开启后，DeepSeek 默认价在官方峰时（北京时间工作日 09:00-12:00、14:00-18:00）按 2 倍计；关闭后全天按谷时价。渠道价和分组价不受影响。',
         add: '添加模型价格',
         modelInputHint: '按回车添加模型；可粘贴逗号、分号或换行分隔的多个模型名。'
       },
@@ -1208,6 +1210,12 @@ export default {
         pricePerCallHint:
           '留空使用默认价 $0.01/次（官方定价 $10/1000 次）；填 0 表示免费。实际扣费会叠加分组费率倍数。',
         finalPricePreview: '应用当前倍率后的单次价格：{price}'
+      },
+      grokSearchPricing: {
+        title: 'Grok 服务端搜索计费',
+        pricePer1k: '搜索价格（USD/1000 次）',
+        pricePer1kHint:
+          '按 xAI 服务端搜索（网页、X、文档搜索）的调用次数，在 Token 费用之外叠加计费。留空使用默认价 $5/1000 次；填 0 表示免费。实际扣费会叠加分组费率倍数。'
       },
       peakRate: {
         enable: '启用高峰倍率',

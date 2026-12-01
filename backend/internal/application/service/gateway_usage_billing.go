@@ -682,10 +682,7 @@ func (s *GatewayService) RecordUsageWithLongContext(ctx context.Context, input *
 		APIKeyService:      input.APIKeyService,
 		QuotaPlatform:      input.QuotaPlatform,
 		ChannelUsageFields: input.ChannelUsageFields,
-	}, &recordUsageOpts{
-		LongContextThreshold:  input.LongContextThreshold,
-		LongContextMultiplier: input.LongContextMultiplier,
-	})
+	}, s.legacyLongContextOpts(input))
 }
 
 // recordUsageCoreInput 是 recordUsageCore 的公共输入字段，从两种输入结构体中提取。
@@ -717,6 +714,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	account := input.Account
 	subscription := input.Subscription
 	ApplyForwardImageBillingResolution(result)
+	applyForwardServiceTierBillingResolution(account, result)
 
 	// 强制缓存计费：将 input_tokens 转为 cache_read_input_tokens
 	// 用于粘性会话切换时的特殊计费处理
@@ -800,7 +798,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）
 	if apiKey.GroupID != nil {
-		applyAccountStatsCost(ctx, usageLog, s.channelService, s.billingService,
+		applyAccountStatsCostScaled(ctx, result.upstreamPriceFactor(), usageLog, s.channelService, s.billingService,
 			account.ID, *apiKey.GroupID, result.UpstreamModel, result.Model,
 			// Anthropic's input_tokens excludes cache_read and cache_creation (billed separately);
 			// OpenAI gateway uses actualInputTokens which also excludes cache_read for the same reason.
@@ -910,7 +908,9 @@ func (s *GatewayService) calculateRecordUsageBaseCost(
 	}
 
 	// Token 计费
-	return s.calculateTokenCostWithPricing(ctx, result, apiKey, billingModel, multiplier, pricingAt, opts, resolved)
+	cost := s.calculateTokenCostWithPricing(ctx, result, apiKey, billingModel, multiplier, pricingAt, opts, resolved)
+	applyUpstreamPriceFactor(cost, result, resolved)
+	return cost
 }
 
 // selectBillableModelPricing returns the model and its already-resolved pricing.
@@ -1085,6 +1085,7 @@ func (s *GatewayService) calculateTokenCostWithPricing(
 			RequestCount:    1,
 			RateMultiplier:  multiplier,
 			ReasoningEffort: derefStr(result.ReasoningEffort),
+			ServiceTier:     derefStr(result.ServiceTier),
 			PricingAt:       pricingAt,
 			Resolver:        s.resolver,
 			Resolved:        resolved,
@@ -1094,7 +1095,7 @@ func (s *GatewayService) calculateTokenCostWithPricing(
 		// 长上下文双倍计费（如 Gemini 200K 阈值）
 		cost, err = s.billingService.CalculateCostWithLongContext(billingModel, tokens, multiplier, opts.LongContextThreshold, opts.LongContextMultiplier)
 	} else {
-		cost, err = s.billingService.CalculateCost(billingModel, tokens, multiplier)
+		cost, err = s.billingService.CalculateCostWithServiceTier(billingModel, tokens, multiplier, derefStr(result.ServiceTier))
 	}
 	if err != nil {
 		logger.LegacyPrintf("service.gateway", "Calculate cost failed: %v", err)
@@ -1145,6 +1146,7 @@ func (s *GatewayService) buildRecordUsageLog(
 		UpstreamResponseModel:    optionalTrimmedStringPtr(result.UpstreamResponseModel),
 		UpstreamModelMismatch:    upstreamModelMismatch(sentModel, result.UpstreamResponseModel),
 		ReasoningEffort:          result.ReasoningEffort,
+		ServiceTier:              result.ServiceTier,
 		RequestedReasoningEffort: requestedReasoningEffortForUsage(RequestedReasoningEffortFromContext(ctx), result.ReasoningEffort),
 		UpstreamRequestID:        usageUpstreamRequestIDPtr(account, result.ResponseHeaders, false),
 		InboundEndpoint:          optionalTrimmedStringPtr(input.InboundEndpoint),

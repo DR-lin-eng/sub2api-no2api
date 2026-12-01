@@ -157,6 +157,7 @@ type ChannelService struct {
 	groupRepo            GroupRepository
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	pricingService       *PricingService // 用于「可用渠道」展示时回落到全局定价；可为 nil（测试场景）
+	cnyDisplayPricing    func(model string) *ModelPricing
 
 	cache            atomic.Value // *channelCache
 	cacheSF          singleflight.Group

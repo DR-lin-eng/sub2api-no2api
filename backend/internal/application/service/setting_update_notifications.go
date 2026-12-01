@@ -29,5 +29,6 @@ func writeNotificationSystemSettingUpdates(updates map[string]string, settings *
 
 	updates[SettingKeyAllowUserViewErrorRequests] = strconv.FormatBool(settings.AllowUserViewErrorRequests)
 	updates[SettingKeyAllowUserViewUsageDetails] = strconv.FormatBool(settings.AllowUserViewUsageDetails)
+	updates[SettingKeyCNModelCNYPricingEnabled] = strconv.FormatBool(settings.CNModelCNYPricingEnabled)
 	return nil
 }

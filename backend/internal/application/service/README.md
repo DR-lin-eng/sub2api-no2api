@@ -12,7 +12,7 @@
 | `gateway_systemone.go`, `account_test_service_typesafe.go` | TypeSafe 原生非流式转发与账号测试，复用完整账号出口和可靠计费 |
 | `openai*` | OpenAI/Codex/Responses/Images/WS 管线 |
 | `opencode_go.go`, `model_routed_providers.go` | 按模型选择上游协议的多协议 API Key 平台（OpenCode、Command Code、Cline）：默认 base URL、协议规则、协议收敛与测试模型；Cline 只走 Chat Completions |
-| `vertex_locations.go` | Vertex location 到 API 主机映射（global、us/eu 区域端点、单区域）；不做自动回落或区域计价 |
+| `vertex_locations.go` | Vertex location 到 API 主机映射（global、us/eu 区域端点、单区域）；Gemini 账号多区域按模型区域表回落 global，并给出多区域默认价倍数（`pricing.vertex_multi_region_price_multiplier`，由 `upstream_price_factor.go` 作用于默认价 token 费用） |
 | `openai_images_chatgpt*`, `setting_openai_images_mode.go` | 默认 App 生图与验证、上传/下载、SSE/topic 恢复和旧版回退；见 [协议与开关](../../../../docs/CHATGPT_APP_IMAGES.md) |
 | `openai_lenovo_attribution.go`, `setting_openai_auxiliary.go` | 独立 OAuth 证明/Lenovo 开关、账号持久归因 CAS 与有界后台获取；见 [设备请求](../../../../docs/codex/oauth-device-requests-20261115.md) |
 | `openai_oauth_auth_context.go` | OAuth 个人/工作区套餐连续性、access-token exp 与凭据期限；见 [桌面请求对照](../../../../docs/codex/desktop-request-alignment.md) |

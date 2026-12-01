@@ -1261,10 +1261,28 @@ pricing:
   # 按该价计费，不叠加官方默认价与高峰倍率。定时器按内容哈希热重载 fallback/override 文件。
   # override_file: "./data/model_pricing_overrides.json"
   # Derive long-context ladders from catalog *_above_XXXk_tokens prices when an
-  # entry has no long_context_* fields. Default false keeps existing bills.
-  # 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（条目无 long_context_* 字段时）；
-  # 默认 false，保持现有账单。
-  derive_long_context_from_catalog: false
+  # entry has no long_context_* fields (whole request billed at the tier price
+  # once total input exceeds the threshold). Set false to only honor explicit
+  # long_context_* fields.
+  # 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（条目无 long_context_* 字段时，
+  # 总输入超过阈值后整单按阶梯价计费）；设为 false 则只认显式 long_context_* 字段。
+  derive_long_context_from_catalog: true
+  # Restore the old Gemini native (/v1beta, cachedContents) rule: only the part
+  # above 200K input is billed at 2x. Default false uses the catalog ladder.
+  # 恢复 Gemini 原生入口旧规则：仅超过 200K 的输入部分按 2 倍计费。默认 false，使用目录阶梯。
+  gemini_legacy_marginal_long_context: false
+  # Default-price multiplier for Vertex Gemini requests sent to a us/eu
+  # multi-region endpoint by a model that supports it. Group/channel prices set
+  # by the administrator are not multiplied. Set 1 to disable the surcharge.
+  # Vertex Gemini 多区域（us/eu）端点请求相对默认价的倍数，仅作用于默认价格；
+  # 管理员配置的分组/渠道价不叠加。设为 1 关闭加价。
+  vertex_multi_region_price_multiplier: 1.1
+  # DeepSeek peak pricing (2x, 01-04 and 06-10 UTC on weekdays) does not apply on
+  # Chinese public holidays. List those Beijing dates (YYYY-MM-DD) to bill them
+  # at off-peak rates all day. Only affects default DeepSeek prices.
+  # DeepSeek 峰时价（工作日 UTC 01-04、06-10 为 2 倍）不适用中国法定节假日；
+  # 在此列出北京时间日期（YYYY-MM-DD），当天全天按谷时价。仅作用于默认价格。
+  deepseek_off_peak_dates: []
   # Update interval in hours
   # 更新间隔（小时）
   update_interval_hours: 24
@@ -1302,7 +1320,23 @@ billing:
   # 余额 - 在途预留合计 < amount_usd 时拒绝；默认关闭保持现有行为。
   inflight_reservation:
     enabled: false
+    # fixed reserves amount_usd per request (pre-upgrade behavior). model
+    # estimates each request from its billing model price: body bytes / 4 input
+    # tokens + requested max output tokens (default_max_tokens when absent),
+    # or the per-image / per-video / per-search price, times the group rate.
+    # fixed 每请求预留 amount_usd（升级前行为）；model 按计费模型单价估算：
+    # 请求体字节数/4 的输入 token + 请求声明的输出上限（未声明用
+    # default_max_tokens），或按张/按秒/按次价格，再乘分组倍率。
+    mode: fixed
+    # fixed 模式的预留额；model 模式下作为无法定价请求的回退预留额。
     amount_usd: 0
+    default_max_tokens: 8192
+    max_output_tokens: 128000
+    max_input_tokens: 200000
+    # 单请求预留额上限（USD），0 表示不封顶。
+    max_reservation_usd: 0
+    # model 模式下无法定价且 amount_usd 为 0 时：false 放行，true 拒绝。
+    fail_closed_on_unpriced: false
     ttl_seconds: 600
     max_per_user: 256
     release_grace_seconds: 5

@@ -315,6 +315,7 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 
 		SettingKeyAllowUserViewErrorRequests: "false",
 		SettingKeyAllowUserViewUsageDetails:  "false",
+		SettingKeyCNModelCNYPricingEnabled:   "true",
 	}
 
 	return s.settingRepo.SetMultiple(ctx, defaults)

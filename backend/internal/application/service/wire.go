@@ -990,7 +990,7 @@ var ProviderSet = wire.NewSet(
 	NewUsageService,
 	NewDashboardService,
 	ProvidePricingService,
-	NewBillingService,
+	ProvideBillingService,
 	ProvideBillingCacheService,
 	NewAnnouncementService,
 	ProvideActivityCenterService,
@@ -1183,4 +1183,14 @@ func ProvideChannelMonitorRunner(svc *ChannelMonitorService, settingService *Set
 		r.Start()
 	}
 	return r
+}
+
+// ProvideBillingService wires the gateway setting that selects RMB list prices
+// for Chinese provider models.
+func ProvideBillingService(cfg *config.Config, pricingService *PricingService, settingService *SettingService) *BillingService {
+	svc := NewBillingService(cfg, pricingService)
+	if settingService != nil {
+		svc.SetCNYPricingSource(settingService.IsCNModelCNYPricingEnabled)
+	}
+	return svc
 }

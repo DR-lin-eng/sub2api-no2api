@@ -333,13 +333,13 @@ func defaultModelsListCandidateIDs(platform string) []string {
 	case PlatformGrok:
 		return xai.DefaultModelIDs()
 	case PlatformKimi:
-		return []string{"kimi-k3", "kimi-k2.6", "kimi-k2.5"}
+		return []string{"kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3", "kimi-k2.7-code", "kimi-k2.7-code-highspeed", "kimi-k2.6"}
 	case PlatformZhipu:
-		return []string{"glm-5.3", "glm-5.2", "glm-4.7"}
+		return []string{"glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "glm-5.2", "glm-5.1", "glm-5", "glm-4.7", "glm-4.6"}
 	case PlatformDeepseek:
-		return []string{"deepseek-v4-pro", "deepseek-v4-flash", "deepseek-flash"}
+		return []string{"deepseek-flash", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"}
 	case PlatformMiniMax:
-		return []string{"MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.5"}
+		return []string{"MiniMax-M3", "MiniMax-M3.1-Flash", "MiniMax-M2.7", "MiniMax-M2.5"}
 	case PlatformTypeSafe:
 		return []string{typesafe.JevLatestModel}
 	case PlatformOpenCodeGo:
@@ -431,6 +431,10 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	if input.LongContextPricingEnabled != nil {
 		longContextPricingEnabled = *input.LongContextPricingEnabled
 	}
+	deepSeekPeakPricingEnabled := true
+	if input.DeepSeekPeakPricingEnabled != nil {
+		deepSeekPeakPricingEnabled = *input.DeepSeekPeakPricingEnabled
+	}
 	maxReasoningEffort, err := normalizeMaxReasoningEffortForPlatform(platform, input.MaxReasoningEffort)
 	if err != nil {
 		return nil, infraerrors.Newf(http.StatusBadRequest, "INVALID_MAX_REASONING_EFFORT", "%v", err)
@@ -462,6 +466,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	videoPrice720P := normalizePrice(input.VideoPrice720P)
 	videoPrice1080P := normalizePrice(input.VideoPrice1080P)
 	webSearchPricePerCall := normalizePrice(input.WebSearchPricePerCall)
+	searchPricePer1k := normalizePrice(input.SearchPricePer1k)
 	imageRateMultiplier := 1.0
 	if input.ImageRateMultiplier != nil {
 		if *input.ImageRateMultiplier < 0 {
@@ -602,6 +607,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		WeeklyLimitUSD:                  weeklyLimit,
 		MonthlyLimitUSD:                 monthlyLimit,
 		LongContextPricingEnabled:       longContextPricingEnabled,
+		DeepSeekPeakPricingEnabled:      deepSeekPeakPricingEnabled,
 		ModelPricing:                    modelPricing,
 		AllowImageGeneration:            allowImageGeneration,
 		OpenAIForceImageTool:            input.OpenAIForceImageTool && groupSupportsOpenAIForceImageTool(platform) && allowImageGeneration,
@@ -627,6 +633,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		VideoPrice720P:                  videoPrice720P,
 		VideoPrice1080P:                 videoPrice1080P,
 		WebSearchPricePerCall:           webSearchPricePerCall,
+		SearchPricePer1k:                searchPricePer1k,
 		ClaudeCodeOnly:                  input.ClaudeCodeOnly,
 		IsDistillationGroup:             input.IsDistillationGroup,
 		FallbackGroupID:                 input.FallbackGroupID,
@@ -818,6 +825,9 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	if input.LongContextPricingEnabled != nil {
 		group.LongContextPricingEnabled = *input.LongContextPricingEnabled
 	}
+	if input.DeepSeekPeakPricingEnabled != nil {
+		group.DeepSeekPeakPricingEnabled = *input.DeepSeekPeakPricingEnabled
+	}
 	if input.ModelPricing != nil || (group.Platform != previousPlatform && len(group.ModelPricing) > 0) {
 		pricing := group.ModelPricing
 		if input.ModelPricing != nil {
@@ -959,6 +969,9 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if input.WebSearchPricePerCall != nil {
 		group.WebSearchPricePerCall = normalizePrice(input.WebSearchPricePerCall)
+	}
+	if input.SearchPricePer1k != nil {
+		group.SearchPricePer1k = normalizePrice(input.SearchPricePer1k)
 	}
 
 	// Claude Code 客户端限制

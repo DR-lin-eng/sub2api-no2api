@@ -118,11 +118,12 @@ type Group struct {
 	// name/description 换成请求语言的版本后清空本字段。
 	I18n domain.GroupI18n `json:"i18n,omitempty"`
 
-	SubscriptionType          string   `json:"subscription_type"`
-	DailyLimitUSD             *float64 `json:"daily_limit_usd"`
-	WeeklyLimitUSD            *float64 `json:"weekly_limit_usd"`
-	MonthlyLimitUSD           *float64 `json:"monthly_limit_usd"`
-	LongContextPricingEnabled bool     `json:"long_context_pricing_enabled"`
+	SubscriptionType           string   `json:"subscription_type"`
+	DailyLimitUSD              *float64 `json:"daily_limit_usd"`
+	WeeklyLimitUSD             *float64 `json:"weekly_limit_usd"`
+	MonthlyLimitUSD            *float64 `json:"monthly_limit_usd"`
+	LongContextPricingEnabled  bool     `json:"long_context_pricing_enabled"`
+	DeepSeekPeakPricingEnabled bool     `json:"deepseek_peak_pricing_enabled"`
 
 	// 图片生成权限与计费配置
 	AllowImageGeneration         bool    `json:"allow_image_generation"`
@@ -148,6 +149,7 @@ type Group struct {
 	VideoPrice1080P    *float64 `json:"video_price_1080p"`
 	// Codex alpha/search 网页搜索单次价格（USD/次）；null 表示使用默认价 0.01
 	WebSearchPricePerCall *float64 `json:"web_search_price_per_call"`
+	SearchPricePer1k      *float64 `json:"search_price_per_1k"`
 
 	// Claude Code 客户端限制
 	ClaudeCodeOnly      bool   `json:"claude_code_only"`

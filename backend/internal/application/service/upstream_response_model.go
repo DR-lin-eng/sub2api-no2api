@@ -20,6 +20,10 @@ type upstreamResponseModelObserver struct {
 	first    string
 	terminal string
 	conflict bool
+
+	// Anthropic usage.speed declarations; trusted only when they agree.
+	tier         string
+	tierConflict bool
 }
 
 func (o *upstreamResponseModelObserver) Observe(model string, terminal bool) {
@@ -71,6 +75,11 @@ func (o *upstreamResponseModelObserver) ObserveAnthropic(payload []byte) {
 	}
 	model := firstValidTrimmedGJSONModel(payload, "message.model", "model")
 	o.Observe(model, false)
+	// usage.speed travels with the message object, i.e. only in payloads that
+	// declare a model; delta frames skip the extra lookup.
+	if model != "" {
+		o.observeAnthropicSpeed(payload)
+	}
 }
 
 func (o *upstreamResponseModelObserver) ObserveGemini(payload []byte) {

@@ -115,6 +115,7 @@ export interface Group {
   weekly_limit_usd: number | null
   monthly_limit_usd: number | null
   long_context_pricing_enabled?: boolean
+  deepseek_peak_pricing_enabled?: boolean
   allow_image_generation: boolean
   openai_force_image_tool: boolean
   allow_batch_image_generation: boolean
@@ -132,6 +133,7 @@ export interface Group {
   video_price_720p: number | null
   video_price_1080p: number | null
   web_search_price_per_call: number | null
+  search_price_per_1k: number | null
   peak_rate_enabled: boolean
   peak_start: string
   peak_end: string

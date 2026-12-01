@@ -73,6 +73,10 @@ func (a *Account) VertexProjectID() string {
 	return ""
 }
 
+// VertexLocation returns the request location of a model: an explicit
+// vertex_model_locations entry wins; otherwise the account location, where a
+// Gemini account on a multi-region (us/eu) sends models that do not support
+// it to global (see vertexModelLocations).
 func (a *Account) VertexLocation(model string) string {
 	if a == nil {
 		return vertexDefaultLocation
@@ -84,6 +88,15 @@ func (a *Account) VertexLocation(model string) string {
 			}
 		}
 	}
+	location := a.vertexAccountLocation()
+	if a.Platform != PlatformGemini {
+		return location
+	}
+	return resolveVertexModelLocation(location, model)
+}
+
+// vertexAccountLocation returns the configured account location.
+func (a *Account) vertexAccountLocation() string {
 	if v := strings.TrimSpace(a.GetCredential("location")); v != "" {
 		return v
 	}

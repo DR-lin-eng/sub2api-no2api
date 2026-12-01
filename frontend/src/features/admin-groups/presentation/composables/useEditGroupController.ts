@@ -236,6 +236,8 @@ export function useEditGroupController({
     editForm.monthly_limit_usd = group.monthly_limit_usd;
     editForm.long_context_pricing_enabled =
       group.long_context_pricing_enabled ?? true;
+    editForm.deepseek_peak_pricing_enabled =
+      group.deepseek_peak_pricing_enabled ?? true;
     editForm.model_pricing = groupPricingFromAPI(group.model_pricing);
     editForm.allow_image_generation = group.allow_image_generation ?? false;
     editForm.openai_force_image_tool = group.openai_force_image_tool ?? false;
@@ -258,6 +260,8 @@ export function useEditGroupController({
     editForm.video_price_1080p = group.video_price_1080p;
     editForm.web_search_price_per_call =
       group.web_search_price_per_call ?? null;
+    editForm.search_price_per_1k =
+      group.search_price_per_1k ?? null;
     editForm.peak_rate_enabled = group.peak_rate_enabled ?? false;
     editForm.peak_start = group.peak_start ?? "";
     editForm.peak_end = group.peak_end ?? "";
@@ -345,7 +349,9 @@ export function useEditGroupController({
     editForm.video_price_720p = null;
     editForm.video_price_1080p = null;
     editForm.web_search_price_per_call = null;
+    editForm.search_price_per_1k = null;
     editForm.long_context_pricing_enabled = true;
+    editForm.deepseek_peak_pricing_enabled = true;
     editForm.model_pricing = [];
     resetMessagesDispatchFormState(editForm);
     editForm.allow_live = false;
@@ -466,6 +472,9 @@ export function useEditGroupController({
       }
       payload.web_search_price_per_call = emptyPriceToClear(
         payload.web_search_price_per_call,
+      );
+      payload.search_price_per_1k = emptyPriceToClear(
+        payload.search_price_per_1k,
       );
       payload.peak_rate_enabled = editForm.peak_rate_enabled;
       payload.peak_start = editForm.peak_start;

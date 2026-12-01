@@ -92,6 +92,7 @@ func TestAPIKeyService_SnapshotRoundTrip_PreservesWebSearchPricePerCall(t *testi
 			SubscriptionType:      SubscriptionTypeStandard,
 			RateMultiplier:        1,
 			WebSearchPricePerCall: float64Ptr(0.008),
+			SearchPricePer1k:      float64Ptr(7.5),
 		},
 	}
 
@@ -102,4 +103,6 @@ func TestAPIKeyService_SnapshotRoundTrip_PreservesWebSearchPricePerCall(t *testi
 	require.NotNil(t, roundTrip.Group)
 	require.NotNil(t, roundTrip.Group.WebSearchPricePerCall)
 	require.InDelta(t, 0.008, *roundTrip.Group.WebSearchPricePerCall, 1e-12)
+	require.NotNil(t, roundTrip.Group.SearchPricePer1k)
+	require.InDelta(t, 7.5, *roundTrip.Group.SearchPricePer1k, 1e-12)
 }

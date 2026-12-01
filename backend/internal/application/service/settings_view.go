@@ -379,6 +379,9 @@ type SystemSettings struct {
 	AllowUserViewErrorRequests bool
 	// 允许终端用户查看自己的用量记录详情与计费过程
 	AllowUserViewUsageDetails bool
+
+	// 中国模型内置价按官网人民币价计费（默认 true）
+	CNModelCNYPricingEnabled bool
 }
 
 type DefaultSubscriptionSetting struct {
