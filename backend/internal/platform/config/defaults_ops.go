@@ -55,6 +55,7 @@ func setOperationsDefaults() {
 	viper.SetDefault("pricing.derive_long_context_from_catalog", true)
 	viper.SetDefault("pricing.gemini_legacy_marginal_long_context", false)
 	viper.SetDefault("pricing.vertex_multi_region_price_multiplier", 1.1)
+	viper.SetDefault("pricing.deepseek_off_peak_dates", []string{})
 	viper.SetDefault("pricing.update_interval_hours", 24)
 	viper.SetDefault("pricing.hash_check_interval_minutes", 10)
 

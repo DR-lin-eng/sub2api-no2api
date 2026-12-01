@@ -102,6 +102,8 @@ type PricingConfig struct {
 	GeminiLegacyMarginalLongContext bool `mapstructure:"gemini_legacy_marginal_long_context"`
 	// Vertex Gemini 多区域（us/eu）端点相对 global 默认价的倍数（默认 1.1；1 关闭加价）
 	VertexMultiRegionPriceMultiplier float64 `mapstructure:"vertex_multi_region_price_multiplier"`
+	// DeepSeek 官方峰谷价不含中国法定节假日；列出的北京时间日期（YYYY-MM-DD）全天按谷时价
+	DeepSeekOffPeakDates []string `mapstructure:"deepseek_off_peak_dates"`
 	// 更新间隔（小时）
 	UpdateIntervalHours int `mapstructure:"update_interval_hours"`
 	// 哈希校验间隔（分钟）
