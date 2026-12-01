@@ -37,7 +37,7 @@ func usageUpstreamRequestIDPtr(account *Account, h http.Header, wsMode bool) *st
 	if name == "" {
 		return nil
 	}
-	id := strings.TrimSpace(h.Get(name))
+	id := strings.TrimSpace(strings.ToValidUTF8(h.Get(name), ""))
 	if len(id) > maxUsageUpstreamRequestIDLen {
 		id = id[:maxUsageUpstreamRequestIDLen]
 		for len(id) > 0 && !utf8.ValidString(id) {
@@ -51,7 +51,7 @@ func usageUpstreamRequestIDPtr(account *Account, h http.Header, wsMode bool) *st
 }
 
 // ValidateUpstreamRequestIDHeaderExtra normalizes the header name in extra: it
-// must be a valid HTTP field name of at most 64 bytes; blank removes the key.
+// must be a valid HTTP field name of at most 64 bytes; blank clears it.
 func ValidateUpstreamRequestIDHeaderExtra(extra map[string]any) error {
 	if extra == nil {
 		return nil
@@ -66,7 +66,8 @@ func ValidateUpstreamRequestIDHeaderExtra(extra map[string]any) error {
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		delete(extra, AccountExtraUpstreamRequestIDHeader)
+		// Keep the blank key: patch paths merge keys, so deleting would keep the old value.
+		extra[AccountExtraUpstreamRequestIDHeader] = ""
 		return nil
 	}
 	if len(name) > maxUpstreamRequestIDHeaderNameLen || !httpguts.ValidHeaderFieldName(name) {
