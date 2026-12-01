@@ -110,6 +110,46 @@
               </div>
               <Toggle v-model="form.channel_monitor_public_share_require_auth" />
             </div>
+
+            <div v-if="form.channel_monitor_enabled" class="flex items-center justify-between gap-6">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.settings.features.channelMonitor.userGroupScope') }}
+                </label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.channelMonitor.userGroupScopeHint') }}
+                </p>
+              </div>
+              <Toggle v-model="form.channel_monitor_user_group_scope" />
+            </div>
+
+            <div v-if="form.channel_monitor_enabled">
+              <label class="input-label">
+                {{ t('admin.settings.features.channelMonitor.passiveMinSamples') }}
+              </label>
+              <input
+                v-model.number="form.channel_monitor_passive_min_samples"
+                type="number"
+                min="1"
+                max="10000"
+                class="input"
+              />
+              <p class="mt-1 text-xs text-gray-400">
+                {{ t('admin.settings.features.channelMonitor.passiveMinSamplesHint') }}
+              </p>
+            </div>
+
+            <div v-if="form.channel_monitor_enabled" class="flex items-center justify-between gap-6">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.settings.features.channelMonitor.userRanking') }}
+                </label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.channelMonitor.userRankingHint') }}
+                </p>
+              </div>
+              <Toggle v-model="form.channel_monitor_user_ranking_enabled" />
+            </div>
           </div>
         </div>
 

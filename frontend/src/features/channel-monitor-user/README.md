@@ -13,4 +13,12 @@
 
 管理员通过 `channel_monitor_timeline_points` 配置登录页及共享页卡片的时间线柱数，范围为 1–60 的整数，默认 20。旧服务端缺少该字段或本地缓存无效时使用 20；只影响显示，不改变采样、保留时间、可用率窗口或详情数据。跨 feature 复用格式化能力的稳定入口为 [index.ts](index.ts)。
 
+## 被动监控视图策略
+
+三项管理员设置都默认保持升级前行为，由后端 [channel_monitor_viewer_policy.go](../../../../backend/internal/application/service/channel_monitor_viewer_policy.go) 读取：
+
+- `channel_monitor_user_group_scope`（默认关闭）：开启后登录用户的列表、详情、批量状态和排行只包含其可用分组（分组目标，或渠道所属任一分组）的被动监控；主动监控、管理员和 `/monitor/public` 分享页不受影响。
+- `channel_monitor_passive_min_samples`（默认 1）：被动窗口请求数低于该值时记为 `unknown`，不参与成功率评分。
+- `channel_monitor_user_ranking_enabled`（默认关闭）：[MonitorUserRanking.vue](presentation/widgets/MonitorUserRanking.vue) 在登录详情弹窗中展示被动监控 1h/24h 前 20 名请求排行。普通用户只看到脱敏标签和自己的行，管理员始终可见并显示身份。排行只读现有 `usage_logs` 与 `ops_error_logs`，按监控和窗口缓存 60 秒，不做逐请求写库；分享页不显示排行。
+
 从 `frontend/` 执行 `pnpm exec vitest run src/features/channel-monitor-user`，并核对后端用户/公共监控测试。新增状态需覆盖中英文及未来未知值。

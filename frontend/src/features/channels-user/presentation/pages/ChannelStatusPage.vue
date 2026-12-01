@@ -39,6 +39,7 @@
       :monitor-id="detailTarget?.id ?? null"
       :title="detailTitle"
       :initial-detail="detailTarget ? detailCache[detailTarget.id] : null"
+      show-ranking
       @close="closeDetail"
     />
   </AppLayout>

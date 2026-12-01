@@ -443,6 +443,8 @@ export default {
         quotaRefreshFailedUnknown: '刷新失败，当前额度未知。',
         passiveSampled: '被动采样',
         activeQuery: '查询',
+        estimatedTotalCost: '预计总费用 ${cost}',
+        estimatedTotalCostTooltip: '根据本地计费的窗口费用和上游使用率，估算周窗口达到 100% 使用率时的账号费用',
         activeQueryOpenAI: '查询上游额度和本地用量',
         localSource: '本地',
         keySource: '密钥',
