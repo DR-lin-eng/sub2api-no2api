@@ -641,6 +641,10 @@ const (
 	SettingKeyOpenAILowUpstreamRatePriorityEnabled = "openai_low_upstream_rate_priority_enabled"
 	// SettingKeyOpenAIOAuthSchedulingRateMultiplier OAuth 账号参与成本调度时使用的参考倍率。
 	SettingKeyOpenAIOAuthSchedulingRateMultiplier = "openai_oauth_scheduling_rate_multiplier"
+	// SettingKeyOpenAIOAuthSchedulingUseAccountRate 为 true 时 OAuth 账号不用参考倍率（视为留空），改用账号自身倍率。默认 false。
+	SettingKeyOpenAIOAuthSchedulingUseAccountRate = "openai_oauth_scheduling_use_account_rate"
+	// SettingKeyOpenAISchedulingAccountRateFallbackEnabled 为 true 时 API Key 账号无有效探测倍率时回退账号倍率。默认 false。
+	SettingKeyOpenAISchedulingAccountRateFallbackEnabled = "openai_scheduling_account_rate_fallback_enabled"
 	// SettingKeyOpenAIContentSessionBurstBalanceEnabled 是否分散内容派生会话的重叠请求。
 	SettingKeyOpenAIContentSessionBurstBalanceEnabled = "openai_content_session_burst_balance_enabled"
 	SettingKeyOpenAISessionIDRateLimitEnabled         = "openai_session_id_rate_limit_enabled"

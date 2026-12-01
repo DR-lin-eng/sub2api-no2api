@@ -905,7 +905,7 @@ func (s *OpenAIGatewayService) selectBestAccount(ctx context.Context, groupID *i
 
 	rateOrder := openAILegacyUpstreamRateOrder{}
 	if preferLowUpstreamRate {
-		rateOrder = newOpenAILegacyUpstreamRateOrder(eligible, time.Now(), s.openAIOAuthSchedulingRateMultiplier(ctx))
+		rateOrder = newOpenAILegacyUpstreamRateOrder(eligible, time.Now(), s.openAISchedulingRatePolicy(ctx))
 	}
 	if rateOrder.enabled {
 		bestRate := eligible[0]
@@ -1364,7 +1364,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 	hasHealthyStreamAccount := s.hasHealthyOpenAIStreamAccount(ctx, candidates)
 	rateOrder := openAILegacyUpstreamRateOrder{}
 	if preferLowUpstreamRate {
-		rateOrder = newOpenAILegacyUpstreamRateOrder(candidates, time.Now(), s.openAIOAuthSchedulingRateMultiplier(ctx))
+		rateOrder = newOpenAILegacyUpstreamRateOrder(candidates, time.Now(), s.openAISchedulingRatePolicy(ctx))
 	}
 
 	accountLoads := make([]AccountWithConcurrency, 0, len(candidates))

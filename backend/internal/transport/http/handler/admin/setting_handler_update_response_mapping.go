@@ -230,6 +230,8 @@ func buildSettingsUpdateResponsePayload(
 		PaymentVisibleMethodWxpayEnabled:                       updatedSettings.PaymentVisibleMethodWxpayEnabled,
 		OpenAILowUpstreamRatePriorityEnabled:                   updatedSettings.OpenAILowUpstreamRatePriorityEnabled,
 		OpenAIOAuthSchedulingRateMultiplier:                    updatedSettings.OpenAIOAuthSchedulingRateMultiplier,
+		OpenAIOAuthSchedulingUseAccountRate:                    updatedSettings.OpenAIOAuthSchedulingUseAccountRate,
+		OpenAISchedulingAccountRateFallbackEnabled:             updatedSettings.OpenAISchedulingAccountRateFallbackEnabled,
 		OpenAIContentSessionBurstBalanceEnabled:                updatedSettings.OpenAIContentSessionBurstBalanceEnabled,
 		OpenAISessionIDRateLimitEnabled:                        updatedSettings.OpenAISessionIDRateLimitEnabled,
 		OpenAISessionIDRateLimitPerMinute:                      updatedSettings.OpenAISessionIDRateLimitPerMinute,
