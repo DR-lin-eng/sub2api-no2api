@@ -781,7 +781,7 @@ func TestReproP1_6_SettlementStatusFailureConvergesOnRetry(t *testing.T) {
 	record := reproExpiredHold(repo, "hold-p1-6", 0.5)
 	repo.statusErr = errors.New("database unavailable")
 
-	_, err := svc.SettleMultimodalVideoBalance(context.Background(), reproGinContext(), nil, record, 8)
+	_, err := svc.SettleMultimodalVideoBalance(context.Background(), reproGinContext(), nil, record, 8, 0)
 	require.ErrorIs(t, err, ErrBalanceHoldFailed, "状态写失败必须让调用方重试")
 	require.Equal(t, BalanceHoldStatusPending, repo.holds[record.HoldKey].Status)
 	require.Len(t, repo.captureCalls, 1)
@@ -790,7 +790,7 @@ func TestReproP1_6_SettlementStatusFailureConvergesOnRetry(t *testing.T) {
 	notApplied := false
 	repo.captureApplied = &notApplied
 	repo.statusErr = nil
-	settled, retryErr := svc.SettleMultimodalVideoBalance(context.Background(), reproGinContext(), nil, record, 8)
+	settled, retryErr := svc.SettleMultimodalVideoBalance(context.Background(), reproGinContext(), nil, record, 8, 0)
 	require.NoError(t, retryErr)
 	require.NotNil(t, settled)
 	require.InDelta(t, 0.5, *settled, 1e-9)
@@ -799,7 +799,7 @@ func TestReproP1_6_SettlementStatusFailureConvergesOnRetry(t *testing.T) {
 	require.Len(t, repo.captureCalls, 2)
 
 	// 已结算记录不再触发 capture，也不能被 sweeper 释放。
-	again, err := svc.SettleMultimodalVideoBalance(context.Background(), reproGinContext(), nil, record, 8)
+	again, err := svc.SettleMultimodalVideoBalance(context.Background(), reproGinContext(), nil, record, 8, 0)
 	require.NoError(t, err)
 	require.NotNil(t, again)
 	require.InDelta(t, 0.5, *again, 1e-9)
@@ -818,7 +818,7 @@ func TestReproP1_7_ZeroHoldSettlementIsCapped(t *testing.T) {
 	svc := &OpenAIGatewayService{usageBillingRepo: repo}
 	record := reproExpiredHold(repo, "hold-p1-7", 0)
 
-	settled, err := svc.SettleMultimodalVideoBalance(context.Background(), reproGinContext(), nil, record, 8)
+	settled, err := svc.SettleMultimodalVideoBalance(context.Background(), reproGinContext(), nil, record, 8, 0)
 	require.NoError(t, err)
 	require.NotNil(t, settled)
 	require.Zero(t, *settled, "没有任何冻结资金时结算额只能是 0")
