@@ -1096,6 +1096,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	if action != "countTokens" && geminiImageGenerationDenied(c, body, originalModel, mappedModel) {
 		return nil, s.writeGoogleError(c, http.StatusBadRequest, ImageGenerationPermissionMessage())
 	}
+	boundCacheGateway := geminiCachedContentBound(ctx) && isGeminiBoundCacheGateway(account)
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {
 		proxyURL = account.Proxy.URL()
@@ -1282,7 +1283,10 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			return nil, transportErr
 		}
 
-		// 错误策略优先：匹配则跳过重试直接处理。
+		// 错误策略优先：匹配则跳过重试直接处理。绑定显式缓存的第三方网关错误属于上游池，跳过账号级策略。
+		if boundCacheGateway {
+			break
+		}
 		checked, rebuilt := s.checkErrorPolicyInLoop(ctx, account, resp, mappedModel)
 		resp = rebuilt
 		checkedPolicy = checked
@@ -1388,6 +1392,19 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				Duration:      time.Since(startTime),
 				FirstTokenMs:  nil,
 			}, nil
+		}
+
+		if boundCacheGateway && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 || (account.IsPoolMode() && account.IsPoolModeRetryableStatus(resp.StatusCode))) {
+			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+				Platform:           account.Platform,
+				AccountID:          account.ID,
+				AccountName:        account.Name,
+				UpstreamStatusCode: resp.StatusCode,
+				UpstreamRequestID:  requestID,
+				Kind:               "bound_cache_upstream",
+				Message:            sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(respBody))),
+			})
+			return nil, boundCacheGatewayFailoverError(account, resp.StatusCode, respBody)
 		}
 
 		// 统一错误策略：自定义错误码 + 临时不可调度

@@ -1020,6 +1020,7 @@ var ProviderSet = wire.NewSet(
 	ProvideOAuthRefreshAPI,
 	ProvideGeminiTokenProvider,
 	NewGeminiMessagesCompatService,
+	NewGeminiCachedContentService,
 	ProvideAntigravityTokenProvider,
 	ProvideAccountRuntimeStateCleaner,
 	ProvideGrokTokenProvider,
