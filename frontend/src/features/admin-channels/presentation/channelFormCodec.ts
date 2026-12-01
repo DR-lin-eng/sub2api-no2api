@@ -91,7 +91,9 @@ function reasoningEffortMultipliersToAPI(
     const raw = form?.[effort]
     if (raw == null || raw === '') continue
     const value = Number(raw)
-    if (Number.isFinite(value) && value > 0) out[effort] = value
+    // Invalid values (0, negative) are sent through so the backend rejects the save
+    // instead of silently deleting the configured multiplier.
+    out[effort] = value
   }
   return Object.keys(out).length > 0 ? { reasoning_effort_multipliers: out } : {}
 }
