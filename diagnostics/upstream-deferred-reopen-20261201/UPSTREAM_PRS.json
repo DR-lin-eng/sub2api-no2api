@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 31,
+    "adapted-local-scope": 32,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -1145,6 +1145,27 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、PUT /keys/:id 字段契约或 group_bindings 语义变化，或需要服务端原子批量更新时重新核对。"
+    },
+    {
+      "pr": 7091,
+      "merge_sha": "1920a7d6879be25884733f4e8629d0ff3c0e43b6",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7091",
+      "diff_sha256": "5e8ef29317f49225e879b0045fb8803ed11f005550fcd1f482c8a1ceaa042225",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/subscription_bulk_action.go",
+        "backend/internal/transport/http/handler/admin/subscription_handler.go",
+        "backend/internal/transport/http/handler/admin/idempotency_helper.go",
+        "backend/internal/transport/http/server/routes/admin.go",
+        "frontend/src/features/admin-subscriptions/data/datasources/adminSubscriptionsDatasource.ts",
+        "frontend/src/features/admin-subscriptions/presentation/widgets/BulkSubscriptionActionDialog.vue",
+        "frontend/src/features/admin-subscriptions/presentation/pages/SubscriptionsPage.vue"
+      ],
+      "decision": "新增 POST /admin/subscriptions/bulk-action（extend/reset_quota/revoke/restore，1–100 个 ID，请求整体先校验）。服务端按输入顺序去重，每个订阅单独一个事务，复用现有单订阅 ExtendSubscription/AdminResetQuota/RevokeSubscription/RestoreSubscription 的锁与校验，提交后再次失效 L1/L2 订阅缓存；单项失败写入结果，不回滚已成功项。必须带 Idempotency-Key；复用 B10 引入的 ExecutionTimeout（2 分钟，只延长不缩短处理锁），并把执行与结果落库从客户端取消中分离，断开后仍完成并可用同 key 重放，避免重试重复延长。未采纳上游对共享幂等协调器的租约续期改造和对单订阅接口的行为改动。前端在管理端订阅页复用 DataTable 受控选择，失败项保持选中可重试；仅在请求未得到响应时复用同一 Idempotency-Key。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、单订阅操作语义、幂等协调器处理锁或批量上限变化时重新核对。"
     }
   ]
 }
