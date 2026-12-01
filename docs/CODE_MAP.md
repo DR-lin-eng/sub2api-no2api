@@ -184,7 +184,7 @@ rg -n "from '@/api|from '@/api/admin|from '@/stores" frontend/src -g '*.{ts,vue}
 | 新管理设置 | 持久设置、运行缓存/订阅、admin handler、所属 feature 的 store/page、配置说明 |
 | 新数据库字段 | Ent schema、迁移、repository、备份/恢复、DTO、测试 fixture |
 | 新网关协议行为 | route/handler、service 转换与上游、流式/非流式错误、计费、审计/日志测试 |
-| 新平台/账号类型 | 常量、账号模型、调度过滤、凭据、探测、管理 UI、导入导出 |
+| 新平台/账号类型 | `domain/platforms.go` 清单、常量、账号模型、调度过滤、凭据、探测、管理 UI、导入导出；按模型路由的多协议平台在 `service/model_routed_providers.go` |
 | 新前端页面 | core route、feature page/widget、导航可见性、datasource、core i18n、权限和相邻测试 |
 
 需要理解调用时序时，继续阅读 [关键请求链路](REQUEST_LIFECYCLES.md)。
