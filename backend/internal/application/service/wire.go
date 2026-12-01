@@ -1157,9 +1157,14 @@ func ProvideChannelMonitorService(
 	encryptor SecretEncryptor,
 	channelRepo ChannelRepository,
 	groupRepo GroupRepository,
+	settingService *SettingService,
 ) *ChannelMonitorService {
 	svc := NewChannelMonitorService(repo, encryptor, channelRepo)
 	svc.SetGroupRepository(groupRepo)
+	svc.SetViewerPolicyReader(settingService)
+	if rankingRepo, ok := repo.(ChannelMonitorUserRankingRepository); ok {
+		svc.SetUserRankingRepository(rankingRepo)
+	}
 	return svc
 }
 

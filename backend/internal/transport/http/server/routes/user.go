@@ -177,6 +177,7 @@ func RegisterUserRoutes(
 			monitors.GET("", h.ChannelMonitor.List)
 			monitors.POST("/status/batch", h.ChannelMonitor.GetBatchStatus)
 			monitors.GET("/:id/status", h.ChannelMonitor.GetStatus)
+			monitors.GET("/:id/user-ranking", h.ChannelMonitor.GetUserRanking)
 		}
 
 		// 在线客服（用户与管理员之间的单一长期会话）

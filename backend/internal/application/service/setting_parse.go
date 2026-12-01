@@ -199,6 +199,9 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyChannelMonitorLatencyUnit:            "ms",
 		SettingKeyChannelMonitorPublicShareEnabled:     "false",
 		SettingKeyChannelMonitorPublicShareRequireAuth: "false",
+		SettingKeyChannelMonitorUserGroupScope:         "false",
+		SettingKeyChannelMonitorPassiveMinSamples:      "1",
+		SettingKeyChannelMonitorUserRankingEnabled:     "false",
 
 		// Available channels feature (default disabled; opt-in)
 		SettingKeyAvailableChannelsEnabled: "false",

@@ -420,6 +420,9 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		ChannelMonitorLatencyUnit:            settings.ChannelMonitorLatencyUnit,
 		ChannelMonitorPublicShareEnabled:     settings.ChannelMonitorPublicShareEnabled,
 		ChannelMonitorPublicShareRequireAuth: settings.ChannelMonitorPublicShareRequireAuth,
+		ChannelMonitorUserGroupScope:         settings.ChannelMonitorUserGroupScope,
+		ChannelMonitorPassiveMinSamples:      settings.ChannelMonitorPassiveMinSamples,
+		ChannelMonitorUserRankingEnabled:     settings.ChannelMonitorUserRankingEnabled,
 
 		AvailableChannelsEnabled:    settings.AvailableChannelsEnabled,
 		SupportChatEnabled:          settings.SupportChatEnabled,
