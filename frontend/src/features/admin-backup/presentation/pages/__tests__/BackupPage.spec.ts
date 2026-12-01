@@ -13,7 +13,11 @@ const {
   testImageStorageConnection,
   stepUpRun,
   showError,
+  deleteBackup,
+  updateSchedule,
 } = vi.hoisted(() => ({
+  deleteBackup: vi.fn(),
+  updateSchedule: vi.fn(),
   getS3Config: vi.fn(),
   getImageStorageConfig: vi.fn(),
   getSchedule: vi.fn(),
@@ -35,11 +39,11 @@ vi.mock('@/api', () => ({
       updateImageStorageConfig: vi.fn(),
       testImageStorageConnection,
       getSchedule,
-      updateSchedule: vi.fn(),
+      updateSchedule,
       createBackup: vi.fn(),
       listBackups,
       getBackup: vi.fn(),
-      deleteBackup: vi.fn(),
+      deleteBackup,
       getDownloadURL,
       restoreBackup: vi.fn(),
     },
@@ -200,4 +204,34 @@ describe('BackupPage split archives', () => {
     expect(buttons[index].attributes('disabled')).toBeUndefined()
   })
 
+  it('requires the archive confirmation and delete_archived flag for monthly archives', async () => {
+    listBackups.mockResolvedValue({
+      items: [{ ...baseRecord('archive'), triggered_by: 'scheduled', monthly_archive: { dates: ['2026-08-01'], retain_count: 0 } }],
+    })
+    deleteBackup.mockReset().mockResolvedValue(undefined)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const wrapper = mountBackupPage()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="backup-monthly-archive-badge"]').exists()).toBe(true)
+    const deleteButton = wrapper.findAll('button').find(button => button.text() === 'common.delete')
+    await deleteButton!.trigger('click')
+    await flushPromises()
+    expect(confirmSpy).toHaveBeenCalledWith('admin.backup.archive.deleteConfirm')
+    expect(deleteBackup).toHaveBeenCalledWith('archive', { deleteArchived: true })
+  })
+
+  it('saves the monthly archive config with the schedule, disabled by default', async () => {
+    listBackups.mockResolvedValue({ items: [] })
+    updateSchedule.mockReset().mockResolvedValue({})
+    const wrapper = mountBackupPage()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="backup-monthly-archive-settings"]').exists()).toBe(true)
+    for (const button of wrapper.findAll('button').filter(item => item.text() === 'common.save')) {
+      await button.trigger('click')
+    }
+    await flushPromises()
+    expect(updateSchedule).toHaveBeenCalledWith(expect.objectContaining({
+      monthly_archive: { enabled: false, days: [1], include_month_end: false, retain_count: 12 },
+    }))
+  })
 })

@@ -193,6 +193,17 @@ export default {
         scheduled: 'Scheduled'
       },
       neverExpire: 'Never',
+      archive: {
+        enabled: 'Enable Monthly Archives',
+        description: 'The first scheduled backup on or after each selected day is kept as a monthly archive, outside the regular expire days and retain count.',
+        days: 'Archive days',
+        daysHint: 'Days beyond the month end use the last day of the month.',
+        includeMonthEnd: 'Also archive the last day of each month',
+        retainCount: 'Archives to keep',
+        retainCountHint: '0 = keep archives permanently',
+        badge: 'Monthly archive',
+        deleteConfirm: 'This backup is a monthly archive and is excluded from automatic cleanup. Delete it permanently?'
+      },
       empty: 'No backup records',
       actions: {
         download: 'Download',
@@ -492,7 +503,10 @@ export default {
         statusDisabled: 'Feature Disabled',
       },
       errors: {
-        loadFailed: 'Failed to load affiliate records'
+        loadFailed: 'Failed to load affiliate records',
+        AFFILIATE_QUOTA_INSUFFICIENT: 'Insufficient available affiliate quota',
+        AFFILIATE_WITHDRAW_AMOUNT_INVALID: 'Invalid withdrawal amount',
+        IDEMPOTENCY_KEY_CONFLICT: 'This withdrawal request was already used with different data; please retry'
       },
       records: {
         search: 'Search',
@@ -517,7 +531,17 @@ export default {
         historyQuotaAfter: 'Historical Rebate After',
         invitedAt: 'Invited At',
         rebatedAt: 'Rebated At',
-        transferredAt: 'Transferred At'
+        transferredAt: 'Transferred At',
+        action: 'Type',
+        actionTransfer: 'Transfer to balance',
+        actionWithdraw: 'Offline withdrawal'
+      },
+      withdraw: {
+        title: 'Register Offline Withdrawal',
+        hint: 'Record a payout already made outside the site. The amount is deducted from the available quota and cannot be undone.',
+        amount: 'Withdrawal amount',
+        submit: 'Register withdrawal',
+        success: 'Offline withdrawal registered'
       },
       overview: {
         title: 'Affiliate User Overview',

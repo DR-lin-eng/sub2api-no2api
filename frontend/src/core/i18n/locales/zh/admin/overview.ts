@@ -193,6 +193,17 @@ export default {
         scheduled: '定时'
       },
       neverExpire: '永不过期',
+      archive: {
+        enabled: '启用月度归档',
+        description: '每个所选日期当天或之后的首个定时备份保留为月度归档，不受普通过期天数和保留份数限制。',
+        days: '归档日期',
+        daysHint: '超过当月天数的日期按月末处理。',
+        includeMonthEnd: '同时归档每月最后一天',
+        retainCount: '归档保留份数',
+        retainCountHint: '0 = 永久保留归档',
+        badge: '月度归档',
+        deleteConfirm: '该备份为月度归档，不会被自动清理。确定永久删除？'
+      },
       empty: '暂无备份记录',
       actions: {
         download: '下载',
@@ -492,7 +503,10 @@ export default {
         statusDisabled: '功能未启用',
       },
       errors: {
-        loadFailed: '加载邀请返利记录失败'
+        loadFailed: '加载邀请返利记录失败',
+        AFFILIATE_QUOTA_INSUFFICIENT: '可提返利余额不足',
+        AFFILIATE_WITHDRAW_AMOUNT_INVALID: '提现金额无效',
+        IDEMPOTENCY_KEY_CONFLICT: '该提现请求已以不同数据提交，请重试'
       },
       records: {
         search: '搜索',
@@ -517,7 +531,17 @@ export default {
         historyQuotaAfter: '提取后历史返利',
         invitedAt: '邀请时间',
         rebatedAt: '返利时间',
-        transferredAt: '提取时间'
+        transferredAt: '提取时间',
+        action: '类型',
+        actionTransfer: '转入余额',
+        actionWithdraw: '线下提现'
+      },
+      withdraw: {
+        title: '登记线下提现',
+        hint: '登记已在站外完成的打款。金额从可提返利中扣除，登记后不可撤销。',
+        amount: '提现金额',
+        submit: '登记提现',
+        success: '线下提现已登记'
       },
       overview: {
         title: '用户返利概览',

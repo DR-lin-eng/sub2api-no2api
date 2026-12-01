@@ -63,8 +63,12 @@ export interface AffiliateRebateRecord {
   created_at: string
 }
 
+export type AffiliateTransferAction = 'transfer' | 'withdraw'
+
 export interface AffiliateTransferRecord {
   ledger_id: number
+  /** Older backends omit it; treat a missing value as transfer. */
+  action?: AffiliateTransferAction
   user_id: number
   user_email: string
   username: string
@@ -335,6 +339,29 @@ export async function getUserOverview(
   return data
 }
 
+export interface AffiliateWithdrawResult {
+  ledger_id: number
+  user_id: number
+  amount: number
+  available_quota_after: number
+  frozen_quota_after: number
+  history_quota_after: number
+}
+
+/** Registers an offline payout; reuse idempotencyKey when retrying the same submission. */
+export async function withdrawUserQuota(
+  userId: number,
+  amount: number,
+  idempotencyKey: string,
+): Promise<AffiliateWithdrawResult> {
+  const { data } = await apiClient.post<AffiliateWithdrawResult>(
+    `/admin/affiliates/users/${userId}/withdraw`,
+    { amount },
+    { headers: { 'Idempotency-Key': idempotencyKey } },
+  )
+  return data
+}
+
 export const affiliatesAPI = {
   getDashboard,
   getSettings,
@@ -348,6 +375,7 @@ export const affiliatesAPI = {
   listRebateRecords,
   listTransferRecords,
   getUserOverview,
+  withdrawUserQuota,
 }
 
 export default affiliatesAPI
