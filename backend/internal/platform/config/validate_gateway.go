@@ -53,6 +53,11 @@ func validateGatewayTransport(c *Config) error {
 				ConnectionPoolIsolationProxy, ConnectionPoolIsolationAccount, ConnectionPoolIsolationAccountProxy)
 		}
 	}
+	if dp := c.Gateway.UpstreamTCPDeadPeer; dp.Enabled {
+		if dp.IdleSeconds < 1 || dp.IdleSeconds > 600 || dp.IntervalSeconds < 1 || dp.IntervalSeconds > 120 || dp.Count < 1 || dp.Count > 20 {
+			return fmt.Errorf("gateway.upstream_tcp_dead_peer requires idle_seconds 1-600, interval_seconds 1-120 and count 1-20 when enabled")
+		}
+	}
 	if c.Gateway.ImageConcurrency.MaxConcurrentRequests < 0 {
 		return fmt.Errorf("gateway.image_concurrency.max_concurrent_requests must be non-negative")
 	}

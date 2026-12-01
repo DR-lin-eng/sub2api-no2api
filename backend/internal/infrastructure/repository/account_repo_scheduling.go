@@ -650,6 +650,42 @@ func (r *accountRepository) ClearModelRateLimits(ctx context.Context, id int64) 
 	return nil
 }
 
+// ClearModelRateLimitIfUnchanged removes one model_rate_limits scope only while
+// its stored reason, rate_limited_at and rate_limit_reset_at still equal the
+// snapshot the caller observed. A limit written concurrently by another request
+// changes rate_limited_at, so it is never cleared by a stale recovery signal.
+func (r *accountRepository) ClearModelRateLimitIfUnchanged(ctx context.Context, id int64, expected service.ModelRateLimitSnapshot) (bool, error) {
+	scope := strings.TrimSpace(expected.Scope)
+	if id <= 0 || scope == "" || expected.Reason == "" || expected.RateLimitedAt == "" || expected.RateLimitResetAt == "" {
+		return false, nil
+	}
+	client := clientFromContext(ctx, r.client)
+	result, err := client.ExecContext(ctx, `
+		WITH updated AS (
+		UPDATE accounts SET
+			extra = jsonb_set(extra, '{model_rate_limits}'::text[], (extra->'model_rate_limits') - $1::text, true),
+			updated_at = NOW()
+		WHERE id = $2
+			AND deleted_at IS NULL
+			AND extra->'model_rate_limits'->$1->>'reason' = $3
+			AND extra->'model_rate_limits'->$1->>'rate_limited_at' = $4
+			AND extra->'model_rate_limits'->$1->>'rate_limit_reset_at' = $5
+		RETURNING id
+		)
+		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
+		SELECT $6, updated.id, NULL, NULL FROM updated
+	`, scope, id, expected.Reason, expected.RateLimitedAt, expected.RateLimitResetAt, service.SchedulerOutboxEventAccountChanged)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil || affected == 0 {
+		return false, err
+	}
+	r.syncSchedulerAccountSnapshot(ctx, id)
+	return true, nil
+}
+
 func (r *accountRepository) UpdateSessionWindow(ctx context.Context, id int64, start, end *time.Time, status string) error {
 	builder := r.client.Account.Update().
 		Where(dbaccount.IDEQ(id)).
