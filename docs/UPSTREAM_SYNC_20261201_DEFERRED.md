@@ -208,3 +208,4 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 - MiniMax：M3 标准价改为 $0.30/$1.20（缓存 $0.06），输入超过 512K 整单 2 倍，Priority 1.5 倍；新增 M3.1-Flash（$0.15/$0.60）。
 - DeepSeek：峰时（工作日 UTC 01-04、06-10）2 倍已实现；新增 `pricing.deepseek_off_peak_dates`，列出的北京时间节假日全天按谷时价。
 - 平台默认模型列表与账号模型白名单补齐上述型号。
+- DeepSeek 账号的模型白名单支持“同步上游模型”：按账号 Base URL（未填时用官方地址）以 OpenAI 格式请求 `/v1/models`，可对接第三方 DeepSeek 上游。
