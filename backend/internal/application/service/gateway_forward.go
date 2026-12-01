@@ -88,7 +88,7 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 }
 
 // Forward 转发请求到Claude API
-func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, parsed *ParsedRequest) (*ForwardResult, error) {
+func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, parsed *ParsedRequest) (result *ForwardResult, err error) {
 	startTime := time.Now()
 	if parsed == nil {
 		return nil, fmt.Errorf("parse request: empty request")
@@ -101,7 +101,12 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			return nil, err
 		}
 	}
-	beginUpstreamResponseModelObservation(c)
+	observer := beginUpstreamResponseModelObservation(c)
+	if parsed.Speed == "fast" {
+		// Attach the tier at this shared boundary so passthrough, OAuth and
+		// partial-stream results all bill and log through the same path.
+		defer func() { attachAnthropicSpeedServiceTier(result, account, parsed, observer) }()
+	}
 
 	// Web Search 模拟：纯 web_search 请求时，直接调用搜索 API 构造响应
 	if account != nil && s.shouldEmulateWebSearch(ctx, account, parsed.GroupID, parsed.Body.Bytes()) {
