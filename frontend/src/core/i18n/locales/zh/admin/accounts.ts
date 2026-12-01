@@ -843,6 +843,10 @@ export default {
           official: '官方 API'
         }
       },
+      geminiExplicitCacheUpstream: {
+        title: '显式上下文缓存（cachedContents）',
+        hint: '允许在此第三方 Gemini API Key 上游创建 /v1beta/cachedContents。仅在上游支持 Gemini cachedContents 时开启；引用该缓存的请求会固定到此账号。'
+      },
       grokClientToolCache: {
         title: '客户端工具缓存（可能改变自动工具选择）',
         hint: '仅对已识别为 Free 的 Grok OAuth 账号生效，默认会为 Codex、Trae 等客户端函数工具请求启用上游提示缓存；如不接受自动工具选择行为，可关闭此开关退出。'
