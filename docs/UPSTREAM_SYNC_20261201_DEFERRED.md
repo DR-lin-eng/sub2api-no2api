@@ -163,6 +163,15 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 - 计费：`pricing.override_file`、`pricing.derive_long_context_from_catalog`、定价文件热重载（#6353/#6535/#8825）；Anthropic 分组推理上限（#6514，复用迁移 271 倍率）；渠道 `inherit_catalog_image_prices`（#7573，迁移 305）；Ultrafast manifest 声明（#6571）。其余计费项此前已实现，本批复核关闭。
 - 新业务：Gemini 显式缓存 `/v1beta/cachedContents`（#8006/#8369，迁移 315）；方舟原生视频任务（#7247，部分）；线下提现登记（#7282，迁移 320）；备份月度归档（#7288）；TypeSafe 内容审核引擎开关（#7387，部分）。
 - 授权：可信用户风控白名单 `cyber_policy_user_allowlist`（#7679）；管理员 API Key `full_access` 兼容模式（#8476，部分）。#8319 按资源 ID 范围授权未实现。
-- 平台：Command Code、Cline 多协议平台（#7618，迁移 330，部分）；Vertex `us`/`eu` 多区域主机（#8827，仅主机）。
+- 平台：Command Code、Cline 多协议平台（#7618，迁移 330，后续补齐见下文）；Vertex `us`/`eu` 多区域主机（#8827，仅主机）。
 - 监控：被动监控按用户分组过滤、用户排行、最小样本门槛（#5866/#6759/#7916）与账号周费用估算（#6760）。插件宿主（#6127/#6775/#7351/#7397/#7764）无法沙箱化原生插件，保持不适用。
 - 网关与其余复核：#5816、#7678、#8779、#8800（可选）、#8811、#8813、#8826 等已实现，其余按单元记录中的技术原因保持关闭。
+
+## C 批部分项补齐（#7618、#7247、#8006、#7387）
+
+新增计费行为默认关闭或此前不可计费，存量账单、调度与权限不变。迁移只用 340。
+
+- #7618：Command Code、Cline 官方主机账号可在用量列查询美元积分余额（复用 `/admin/accounts/:id/cn-provider/balance`，中转地址不发送 Key），账号创建与编辑页显示专用说明面板，模型白名单使用内置目录且不预填 Claude 预设。ClinePass/积分钱包冷却与窗口停调未采用，它们会改变调度。
+- #7247：方舟原生任务支持 `DELETE`，先查询并结算或释放冻结再删除，运行中任务本地 409，重复取消幂等。渠道 token 模式可按 `usage.completion_tokens` 结算多模态视频，冻结按预估 token。见[方舟原生任务协议](CUSTOM_MODELS_AND_MEDIA.md#方舟原生任务协议)。
+- #8006：账号编辑页提供 `explicit_cache_upstream` 开关；`gateway.gemini_cached_content.storage_billing_enabled` 开启后按 token×TTL 小时预收存储费，延长 TTL 幂等补收。
+- #7387：OpenAI 与 TypeSafe 审核引擎配置同时保存、按当前引擎或测试请求指定引擎切换；审核日志新增可空 `engine_meta`（迁移 340）。
