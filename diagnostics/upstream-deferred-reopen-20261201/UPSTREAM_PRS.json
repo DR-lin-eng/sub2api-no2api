@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 29,
+    "adapted-local-scope": 30,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -1105,6 +1105,28 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、原生压缩 v2 识别、usage_logs 列或用量过滤/DTO 契约改变时重新核对。"
+    },
+    {
+      "pr": 6555,
+      "merge_sha": "701f844755aa4b9dd1d79ae621820a9b3dcf469d",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6555",
+      "diff_sha256": "367acaaec3b37a1c56447426149b54b97652a68159e69293be97ee0adca0c00d",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/upstream_request_id.go",
+        "backend/internal/application/service/admin_account.go",
+        "backend/internal/application/service/openai_gateway_usage.go",
+        "backend/internal/application/service/gateway_usage_billing.go",
+        "backend/internal/infrastructure/repository/usage_log_repo_insert.go",
+        "backend/internal/infrastructure/repository/usage_log_repo_query.go",
+        "backend/migrations/270_add_usage_log_upstream_request_id.sql",
+        "frontend/src/features/admin-usage/presentation/widgets/UsageTable.vue"
+      ],
+      "decision": "新增可空列 usage_logs.upstream_request_id VARCHAR(128)（本地迁移 270，无默认值，不重写大表）。只读账号 extra.upstream_request_id_header 指定的直接上游响应头，未配置时写 NULL；超长按 UTF-8 边界截断。仅作诊断元数据，不替换本地 request_id/幂等键。OpenAI HTTP/SSE 用 OpenAIForwardResult.ResponseHeaders；Anthropic 网关 ForwardResult 新增 ResponseHeaders，覆盖原生转发、透传、chat_completions 与 responses 兼容路径；WS turn 无逐轮响应头保持 NULL。管理端创建/更新/批量/extra 更新校验头名（合法 HTTP 字段名且 ≤64 字节，空值删除）；更新时未提交该键则保留旧值。管理端 DTO 返回 upstream_request_id，用量表新增列；用户 DTO 不暴露。未采纳上游 migration 232 编号与 CONCURRENTLY 部分索引（没有按该列查询的路径，索引只增加热表写成本）；Gemini/Antigravity/Bedrock 等其余转发路径未接入，写 NULL；账号编辑界面暂无该字段，通过管理端账号 API 的 extra 设置。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、账号 extra.upstream_request_id_header、usage_logs.upstream_request_id 或需要按上游请求 ID 检索时重新核对（届时再评估索引）。"
     }
   ]
 }

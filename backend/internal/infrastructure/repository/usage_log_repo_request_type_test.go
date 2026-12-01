@@ -93,6 +93,7 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			sqlmock.AnyArg(), // reasoning_effort
 			sqlmock.AnyArg(), // requested_reasoning_effort
 			sqlmock.AnyArg(), // native_compaction_v2
+			sqlmock.AnyArg(), // upstream_request_id
 			sqlmock.AnyArg(), // inbound_endpoint
 			sqlmock.AnyArg(), // upstream_endpoint
 			log.CacheTTLOverridden,
@@ -191,6 +192,7 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			sqlmock.AnyArg(),
 			sqlmock.AnyArg(), // requested_reasoning_effort
 			sqlmock.AnyArg(), // native_compaction_v2
+			sqlmock.AnyArg(), // upstream_request_id
 			sqlmock.AnyArg(),
 			sqlmock.AnyArg(),
 			log.CacheTTLOverridden,
@@ -841,6 +843,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			sql.NullString{}, // requested_reasoning_effort
 			false,            // native_compaction_v2
+			sql.NullString{}, // upstream_request_id
 			sql.NullString{},
 			sql.NullString{},
 			false,
@@ -924,6 +927,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			sql.NullString{}, // requested_reasoning_effort
 			false,            // native_compaction_v2
+			sql.NullString{}, // upstream_request_id
 			sql.NullString{},
 			sql.NullString{},
 			false,
@@ -988,6 +992,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			sql.NullString{}, // requested_reasoning_effort
 			false,            // native_compaction_v2
+			sql.NullString{}, // upstream_request_id
 			sql.NullString{},
 			sql.NullString{},
 			false,
@@ -1052,6 +1057,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			sql.NullString{}, // requested_reasoning_effort
 			false,            // native_compaction_v2
+			sql.NullString{}, // upstream_request_id
 			sql.NullString{},
 			sql.NullString{},
 			false,

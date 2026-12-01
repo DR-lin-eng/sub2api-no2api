@@ -810,6 +810,7 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 		UpstreamEndpoint:        l.UpstreamEndpoint,
 		UpstreamModel:           l.UpstreamModel,
 		UpstreamReasoningEffort: upstreamReasoningEffort(l),
+		UpstreamRequestID:       l.UpstreamRequestID,
 		UpstreamResponseModel:   l.UpstreamResponseModel,
 		UpstreamModelMismatch:   l.UpstreamModelMismatch,
 		ChannelID:               l.ChannelID,

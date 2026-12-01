@@ -766,6 +766,7 @@ export default {
       compactionFilter: '请求类别',
       allCompactionTypes: '全部请求',
       compactionOnly: '仅压缩请求',
+      upstreamRequestId: '上游请求 ID',
       upstreamModelMatchedOnly: '仅一致',
       moreFilters: '更多筛选',
       showCharts: '展开图表',

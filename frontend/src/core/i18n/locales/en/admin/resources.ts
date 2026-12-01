@@ -769,6 +769,7 @@ export default {
       compactionFilter: 'Request kind',
       allCompactionTypes: 'All requests',
       compactionOnly: 'Compaction only',
+      upstreamRequestId: 'Upstream Request ID',
       upstreamModelMatchedOnly: 'Matched only',
       moreFilters: 'More Filters',
       showCharts: 'Show Charts',

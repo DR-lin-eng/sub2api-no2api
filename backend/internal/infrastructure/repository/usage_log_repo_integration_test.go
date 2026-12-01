@@ -643,6 +643,10 @@ func (s *UsageLogRepoSuite) TestListWithFilters_NativeCompactionV2() {
 			NativeCompactionV2: compaction,
 			CreatedAt:          timezone.Today().Add(2 * time.Hour),
 		}
+		if compaction {
+			upstreamID := "relay-req-1"
+			log.UpstreamRequestID = &upstreamID
+		}
 		_, err := s.repo.Create(s.ctx, log)
 		s.Require().NoError(err)
 	}
@@ -653,6 +657,8 @@ func (s *UsageLogRepoSuite) TestListWithFilters_NativeCompactionV2() {
 	s.Require().Equal(int64(1), page.Total)
 	s.Require().Len(logs, 1)
 	s.Require().True(logs[0].NativeCompactionV2)
+	s.Require().NotNil(logs[0].UpstreamRequestID)
+	s.Require().Equal("relay-req-1", *logs[0].UpstreamRequestID)
 }
 
 func (s *UsageLogRepoSuite) TestGetByID_ReturnsOpenAIWSMode() {

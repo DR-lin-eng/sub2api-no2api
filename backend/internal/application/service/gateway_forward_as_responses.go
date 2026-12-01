@@ -484,6 +484,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 		UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
 
 		RequestID:       requestID,
+		ResponseHeaders: resp.Header,
 		Usage:           usage,
 		Model:           originalModel,
 		UpstreamModel:   mappedModel,
@@ -537,6 +538,7 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 			UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
 
 			RequestID:        requestID,
+			ResponseHeaders:  resp.Header,
 			Usage:            usage,
 			Model:            originalModel,
 			UpstreamModel:    mappedModel,
