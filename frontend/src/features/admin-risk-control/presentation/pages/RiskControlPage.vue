@@ -751,14 +751,7 @@ import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import ModerationEngineSelect from '@/features/admin-risk-control/presentation/widgets/ModerationEngineSelect.vue'
-import {
-  buildInactiveEnginePayload,
-  captureModerationEngineDraft,
-  moderationEngineDraftsFromConfig,
-  normalizeModerationEngine,
-  restoreModerationEngineDraft,
-  type ModerationEngineDraft,
-} from '@/features/admin-risk-control/presentation/composables/moderationEngineDrafts'
+import { normalizeModerationEngine, useModerationEngineDrafts } from '@/features/admin-risk-control/presentation/composables/moderationEngineDrafts'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
 import ModelWhitelistSelector from '@/features/admin-accounts/presentation/widgets/ModelWhitelistSelector.vue'
@@ -855,9 +848,6 @@ const apiKeyRowsExpanded = ref<boolean>(false)
 const moderationTestPrompt = ref('')
 const moderationTestImages = ref<string[]>([])
 const moderationTestResult = ref<ContentModerationTestAuditResult | null>(null)
-type EngineName = NonNullable<ContentModerationConfig['engine']>
-const savedEngine = ref<EngineName>('openai')
-const engineDrafts = ref<Record<EngineName, ModerationEngineDraft> | null>(null)
 
 const configForm = reactive({
   enabled: false,
@@ -897,6 +887,10 @@ const configForm = reactive({
   keyword_blocking_mode: 'keyword_and_api' as KeywordBlockingMode,
   model_filter_type: 'all' as ContentModerationModelFilterType,
   model_filter_models: [] as string[],
+})
+const { savedEngine, loadEngineDrafts, switchEngine: switchModerationEngine, inactiveEnginePayload } = useModerationEngineDrafts(configForm, {
+  normalizeThresholds: riskThresholdsFromConfig, parseKeys: parseApiKeys, buildThresholds: buildRiskThresholdPayload,
+  onSwitch: () => { pendingDeleteApiKeyHashes.value = []; testedApiKeyStatuses.value = []; moderationTestResult.value = null },
 })
 
 const pagination = reactive({
@@ -1117,8 +1111,7 @@ function applyConfig(config: ContentModerationConfig) {
   configForm.enabled = config.enabled
   configForm.mode = config.mode
   configForm.engine = normalizeModerationEngine(config.engine)
-  savedEngine.value = configForm.engine
-  engineDrafts.value = moderationEngineDraftsFromConfig(config, riskThresholdsFromConfig)
+  loadEngineDrafts(config)
   configForm.base_url = config.base_url || 'https://api.openai.com'
   configForm.model = config.model || 'omni-moderation-latest'
   configForm.proxy_id = config.proxy_id || null
@@ -1258,12 +1251,8 @@ async function saveConfig() {
       payload.delete_api_key_hashes = [...pendingDeleteApiKeyHashes.value]
     }
 
-    const inactiveEngine: EngineName = configForm.engine === 'typesafe' ? 'openai' : 'typesafe'
-    const inactiveDraft = engineDrafts.value?.[inactiveEngine]
-    const inactivePayload = inactiveDraft
-      ? buildInactiveEnginePayload(inactiveDraft, parseApiKeys, buildRiskThresholdPayload)
-      : undefined
-    if (inactivePayload) payload.engine_configs = { [inactiveEngine]: inactivePayload }
+    const engineConfigs = inactiveEnginePayload()
+    if (engineConfigs) payload.engine_configs = engineConfigs
     const updated = await adminAPI.riskControl.updateConfig(payload)
     applyConfig(updated)
     settingsOpen.value = false
@@ -1436,18 +1425,6 @@ async function testApiKeys(useInputKeys: boolean) {
   } finally {
     apiKeyTesting.value = false
   }
-}
-
-function switchModerationEngine(next: EngineName) {
-  const drafts = engineDrafts.value
-  const previous = configForm.engine
-  if (!drafts || next === previous) return
-  drafts[previous] = captureModerationEngineDraft(configForm, drafts[previous])
-  restoreModerationEngineDraft(configForm, drafts[next])
-  configForm.engine = next
-  pendingDeleteApiKeyHashes.value = []
-  testedApiKeyStatuses.value = []
-  moderationTestResult.value = null
 }
 
 function mergeConfiguredAPIKeyStatuses(items: ContentModerationAPIKeyStatus[]) {

@@ -48,13 +48,15 @@
 
 ### 方舟原生任务协议
 
-多模态分组还提供方舟原生的视频任务入口，供火山 Ark SDK 或已按 Ark 协议编写的客户端直接调用：`POST /api/v3/contents/generations/tasks` 创建，`GET /api/v3/contents/generations/tasks/{id}` 查询；`/v1/contents/generations/tasks` 是同一入口的别名。Ark SDK 的 Base URL 改为 `$SUB2API_BASE_URL/api/v3` 即可。其它分组平台返回 404；组合分组暂不提供此入口。
+多模态分组还提供方舟原生的视频任务入口，供火山 Ark SDK 或已按 Ark 协议编写的客户端直接调用：`POST /api/v3/contents/generations/tasks` 创建，`GET /api/v3/contents/generations/tasks/{id}` 查询，`DELETE /api/v3/contents/generations/tasks/{id}` 取消或删除；`/v1/contents/generations/tasks` 是同一入口的别名。Ark SDK 的 Base URL 改为 `$SUB2API_BASE_URL/api/v3` 即可。其它分组平台返回 404；组合分组暂不提供此入口。
 
 - 请求体保持方舟格式：`model`、`content[]`（`text`、`image_url` 的 `first_frame` / `last_frame` / `reference_image`、HTTPS `video_url` 的 `reference_video` 与 `audio_url` 的 `reference_audio`），以及 `duration`、`resolution`、`ratio`、`seed`、`camera_fixed`、`watermark`、`generate_audio`、`return_last_frame`。网关按账号 `model_mapping` 改写模型名，并按已计价的时长与分辨率发送 `duration`、`resolution`，规则与 `/v1/videos/generations` 相同。
 - 会改变计价或任务交付的字段一律拒绝：`frames`、文本中的 `--dur` / `--rs` 等参数指令、`callback_url`、`service_tier`、`execution_expires_after`，以及未列出的字段。回调会在不经网关查询的情况下交付结果，离线档可能超过冻结有效期。
 - 调度、准入、媒体生成权限、内容审核（审核所有 `text` 内容）、余额冻结、归属绑定和结算完全复用多模态视频路径。只调度 `media_protocol: "ark"` 的账号；中转账号在本地被跳过，不会发出上游请求。
 - 创建响应只返回网关任务号 `{"id": "s2m1.ark..."}`。查询返回上游原生任务体，`id` 替换为网关任务号。首次查询到 `succeeded` 时先完成结算，成功后才返回带签名 `content.video_url` 的原生响应；结算失败时不返回该地址。重复查询不重复扣费，`failed` / `expired` / `cancelled` 释放冻结。
-- 不开放上游任务列表和 `DELETE`：共享账号的列表会泄露其他用户任务，删除已完成任务会让网关无法再通过归属查询结算。已受理的任务只按归属查询的终态结算或释放冻结。
+- `DELETE` 只对任务归属者开放，网关先查询上游状态并走与查询相同的结算路径：`succeeded` 先结算、`failed` / `expired` / `cancelled` 先释放冻结，结算失败则不删除；`running` 由网关直接返回 409（方舟不支持取消运行中任务）；`queued` 在方舟确认取消后释放冻结，释放失败时由过期冻结清扫兜底退款。任务已删除后重复 `DELETE`，冻结记录已结算或已释放即返回 200，不会重复删除或重复退款。
+- 不开放上游任务列表：共享账号的列表会泄露其他用户任务。
+- 按 token 计价（可选）：在渠道定价中为多模态视频模型配置 `token` 计费模式并填写输出价，即按方舟回报的 `usage.completion_tokens` 结算。此前该组合不可计费，因此不影响已有账单。冻结按分辨率档最大像素 × 24fps × 时长 / 1024 再加 10% 预估 token；结算按「实际 token / 预估 token」缩放冻结额，上限为冻结额，上游未回报用量时按冻结额结算。订阅和简单模式没有结算阶段，创建时按预估 token 计费。
 
 所有处理媒体流量的节点升级后再为账号启用 `ark`。已提交任务的 ID 记录了提交时的协议，旧任务继续按原协议查询。余额模式能从已持久化的冻结记录恢复任务归属，订阅和简单模式沿用现有 Redis 归属绑定及有效期。保留原账号及其上游服务地址至任务结束。回退旧二进制前先排空方舟任务。
 

@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import type {
   ContentModerationAPIKeyStatus,
   ContentModerationConfig,
@@ -142,4 +143,44 @@ function draftDiffers(form: Omit<ModerationEngineDraft, 'touched'>, previous: Mo
     form.api_keys_text.trim() !== '' ||
     JSON.stringify(form.thresholds) !== JSON.stringify(previous.thresholds)
   )
+}
+
+type EngineForm = Omit<ModerationEngineDraft, 'touched'> & { engine: ModerationEngine }
+
+/** Per-page owner of both engine drafts: load, switch and inactive-engine save payload. */
+export function useModerationEngineDrafts(
+  form: EngineForm,
+  helpers: {
+    normalizeThresholds: (raw: Record<string, number> | undefined) => Record<string, number>
+    parseKeys: (text: string) => string[]
+    buildThresholds: (raw: Record<string, number>) => Record<string, number>
+    onSwitch: () => void
+  },
+) {
+  const savedEngine = ref<ModerationEngine>('openai')
+  const drafts = ref<Record<ModerationEngine, ModerationEngineDraft> | null>(null)
+
+  function loadEngineDrafts(config: ContentModerationConfig) {
+    savedEngine.value = normalizeModerationEngine(config.engine)
+    drafts.value = moderationEngineDraftsFromConfig(config, helpers.normalizeThresholds)
+  }
+
+  function switchEngine(next: ModerationEngine) {
+    const current = drafts.value
+    const previous = form.engine
+    if (!current || next === previous) return
+    current[previous] = captureModerationEngineDraft(form, current[previous])
+    restoreModerationEngineDraft(form, current[next])
+    form.engine = next
+    helpers.onSwitch()
+  }
+
+  function inactiveEnginePayload(): Partial<Record<ModerationEngine, UpdateContentModerationEngineConfig>> | undefined {
+    const inactive: ModerationEngine = form.engine === 'typesafe' ? 'openai' : 'typesafe'
+    const draft = drafts.value?.[inactive]
+    const payload = draft ? buildInactiveEnginePayload(draft, helpers.parseKeys, helpers.buildThresholds) : undefined
+    return payload ? { [inactive]: payload } : undefined
+  }
+
+  return { savedEngine, loadEngineDrafts, switchEngine, inactiveEnginePayload }
 }

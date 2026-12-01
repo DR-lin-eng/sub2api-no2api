@@ -20,15 +20,15 @@
     "covered-core-retain-model-policy": 1,
     "covered-deepseek-absent-ollama-normalizer": 1,
     "implemented": 12,
+    "implemented-local-owners": 4,
     "implemented-opt-in": 1,
     "kept-closed-retain-local-contract": 1,
     "not-adopted-automatic-replay": 1,
     "not-adopted-reporting-contract": 1,
     "not-adopted-token-replay": 1,
     "not-applicable-current-scope": 11,
-    "partially-implemented": 6,
+    "partially-implemented": 3,
     "partially-implemented-host-only": 1,
-    "partially-implemented-local-owners": 1,
     "ported-bounded-schema-edits": 1,
     "ported-cache-usage-retain-local-boundaries": 1,
     "ported-partial": 2,
@@ -3504,7 +3504,7 @@
         "frontend/src/components/account/__tests__/EditAccountModal.spec.ts",
         "frontend/src/types/index.ts"
       ],
-      "status": "partially-implemented",
+      "status": "implemented-local-owners",
       "current_owners": [
         "backend/internal/modules/mediaprotocol/ark_native.go",
         "backend/internal/application/service/multimodal_ark_native.go",
@@ -3512,10 +3512,10 @@
         "backend/internal/transport/http/handler/multimodal_media.go",
         "backend/internal/transport/http/server/routes/gateway.go"
       ],
-      "decision": "以本地多模态方舟 owner 重做：新增 POST/GET /api/v3（及 /v1）/contents/generations/tasks，仅多模态分组、仅 media_protocol=ark 账号；原生 content[] 与少量不影响计价的字段透传，时长/分辨率按准入计价值发送，文本参数指令、frames、callback_url、service_tier 等会改变计价或绕过查询交付的字段拒绝。调度、审核、余额冻结、归属绑定与幂等结算复用 /v1/videos 路径，成功查询先结算再返回签名 video_url。不采用上游 OpenAI 账号 seedance 能力位与按 completion_tokens 计费（与本地按秒/分辨率冻结结算重复且不幂等）。未开放 DELETE 与任务列表：删除已完成任务会丢失结算凭据，列表会泄露共享账号任务；组合分组暂不提供该入口。",
+      "decision": "以本地多模态方舟 owner 重做：POST/GET/DELETE /api/v3（及 /v1）/contents/generations/tasks，仅多模态分组、仅 media_protocol=ark 账号；原生 content[] 与少量不影响计价的字段透传，改变计价或绕过查询交付的字段拒绝。调度、审核、余额冻结、归属绑定与幂等结算复用 /v1/videos 路径。DELETE 先查询上游并复用状态结算路径：成功先结算、失败/过期/取消先释放，结算失败不删除；running 本地 409；queued 在方舟确认后释放 pending 冻结（失败由过期清扫兜底）；任务已删除时冻结已结算/已释放即幂等返回 200。按 token 计价为渠道 token 模式显式定价的 opt-in（此前该组合不可计费）：冻结按分辨率档像素×24fps×时长/1024×1.1 预估，结算按实际 usage.completion_tokens / 预估缩放冻结额（上限冻结额，缺用量按冻结额），回放确定且无新表列。未开放任务列表（泄露共享账号任务）与组合分组入口；未采用上游 OpenAI 账号 seedance 能力位。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要原生 DELETE（需先查询结算再删除、取消后释放冻结）、组合分组原生入口或按 token 计价的 Seedance 时重新评估。"
+      "capability_complete": true,
+      "reopen_when": "需要组合分组原生入口、任务列表或订阅模式按实际 token 结算时"
     },
     {
       "pr": 8006,
@@ -3523,7 +3523,7 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/8006",
       "diff_sha256": "db285f8025c4f8f406ef19a7bea37f5ca37156f60466e784d8e3ecdc23501d1a",
       "files": [],
-      "status": "partially-implemented",
+      "status": "implemented-local-owners",
       "current_owners": [
         "backend/internal/modules/geminicache/geminicache.go",
         "backend/internal/application/service/gemini_cached_content.go",
@@ -3533,10 +3533,10 @@
         "backend/internal/transport/http/handler/gemini_v1beta_handler.go",
         "backend/migrations/315_gemini_cached_contents.sql"
       ],
-      "decision": "按本仓库重设计实现 /v1beta/cachedContents 增删改查与引用绑定：支持 AI Studio API Key、Vertex service account 与凭据 explicit_cache_upstream 开启的第三方 API Key；绑定持久化于新表（迁移 315），每 Key 未过期数有界并在 advisory lock 事务内计数与清理；持久化失败删除上游缓存；引用请求固定到持有账号、禁用粘性与跨号 failover。创建按缓存写入 token 经既有可靠结算计费一次，命中按既有缓存读取规则。默认关闭。未采用上游存储时长计费、补丁计费租约与前端开关。",
+      "decision": "按本仓库重设计实现 /v1beta/cachedContents 增删改查与引用绑定：支持 AI Studio API Key、Vertex service account 与凭据 explicit_cache_upstream 开启的第三方 API Key；绑定持久化于新表（迁移 315），每 Key 未过期数有界并在 advisory lock 事务内计数与清理；持久化失败删除上游缓存；引用请求固定到持有账号、禁用粘性与跨号 failover。创建按缓存写入 token 经既有可靠结算计费一次，命中按既有缓存读取规则。账号编辑页新增 Gemini API Key 的 explicit_cache_upstream 开关。存储时长计费由 gateway.gemini_cached_content.storage_billing_enabled 开启（默认关闭）：创建按 token×TTL 小时预收（request_id gcache:create:<id>，与写入同条），PATCH 延长只收新增小时（request_id gcache:extend:<id>:<新过期 unix>，重放只计一次），缩短与提前删除不退款；单价取内置 Google 官方存储价表，未知模型不收存储费；存储费并入 cache_creation_cost，无表结构变更。未采用上游补丁计费租约、价格表 cache_storage 字段与无价模型拒绝创建。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要按上游缓存存储小时计费、或需要在账号编辑界面配置 explicit_cache_upstream 开关时"
+      "capability_complete": true,
+      "reopen_when": "需要按实际存储时长退款、渠道自定义存储单价或无存储价时拒绝创建时"
     },
     {
       "pr": 8369,
@@ -3599,17 +3599,17 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/7387",
       "diff_sha256": "283f86153e729fcb6feede9cdaa217dab9d5dbd2ac141156fe7ed3d02413b9f0",
       "files": [],
-      "status": "partially-implemented",
+      "status": "implemented-local-owners",
       "current_owners": [
         "backend/internal/application/service/content_moderation_typesafe.go",
         "backend/internal/application/service/content_moderation_client.go",
         "backend/internal/modules/typesafe/client.go",
         "frontend/src/features/admin-risk-control/presentation/widgets/ModerationEngineSelect.vue"
       ],
-      "decision": "已在现有内容审核协调器内加入引擎开关 engine=openai|typesafe（默认 openai，旧配置不变）：typesafe 复用同一 Base URL、密钥池、模型、超时、重试、阈值与 worker/队列，经原生 typesafe 模块调用 /v1/systemone 按 13 类 noul 分值判定，仅审核文本，响应有界解析。未引入上游独立的第二套 TypeSafe 配置/密钥池与引擎元数据列（engine_meta 迁移），审核日志不记录引擎与跳过图片数。",
+      "decision": "在现有内容审核协调器内实现 engine=openai|typesafe（默认 openai）。两套引擎各自保存 Base URL、密钥池、模型、代理、超时、重试与阈值：扁平字段始终代表当前引擎（旧二进制与旧配置读取不变），非当前引擎存于 engine_profiles；切换引擎时保存旧草稿并载入新草稿，API Key 测试可按指定引擎与阈值执行，密钥健康清理覆盖两套密钥。审核日志新增可空 JSONB engine_meta（迁移 340，无表重写），记录引擎、模型与 TypeSafe 跳过图片数。管理端按引擎分别编辑并只提交改动过的非当前引擎草稿。TypeSafe 仍只审核文本；按请求切换指按配置的当前引擎及测试请求指定引擎，未引入按分组/按 Key 的引擎路由。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要两套引擎配置同时保存并按请求切换、或在审核日志中持久化引擎/规则版本元数据时"
+      "capability_complete": true,
+      "reopen_when": "需要按分组或按 API Key 选择不同审核引擎，或 TypeSafe 审核图片时"
     },
     {
       "pr": 7679,
@@ -3677,12 +3677,12 @@
       "url": "https://github.com/Wei-Shaw/sub2api/pull/7618",
       "diff_sha256": "0003e53bc8ff7619aa593e6afceebdba4021d75d541446c60c93bd0ea127f78f",
       "files": [],
-      "status": "partially-implemented-local-owners",
+      "status": "implemented-local-owners",
       "current_owners": "backend/internal/domain/platforms.go; backend/internal/application/service/model_routed_providers.go; backend/internal/application/service/opencode_go.go; backend/internal/application/service/account.go; backend/migrations/330_add_command_code_cline_platforms.sql; frontend/src/core/constants/account.ts; frontend/src/core/utils/platformColors.ts",
-      "decision": "新增 domain 平台清单只回答成员关系（CN/多协议/按模型路由/OpenAI 网关），配额平台改为派生；Command Code、Cline 作为按模型路由的多协议 API Key 平台接入现有 OpenCode owner：Command Code 默认 claude→Anthropic、gpt→Responses、其余 Chat，Cline 强制 Chat Completions。未复制上游全局 ProviderProfile 重写、ClinePass/免费钱包限流与前端内置大目录；调度、计费与既有平台行为不变。",
+      "decision": "新增 domain 平台清单只回答成员关系（CN/多协议/按模型路由/OpenAI 网关），配额平台改为派生；Command Code、Cline 作为按模型路由的多协议 API Key 平台接入现有 OpenCode owner：Command Code 默认 claude→Anthropic、gpt→Responses、其余 Chat，Cline 强制 Chat Completions。余额查询复用 CNProviderBalanceService 与 /admin/accounts/:id/cn-provider/balance：Command Code 先 whoami 取 orgId 再读 billing/credits（套餐+充值+赠送，美元），Cline 读 users/me 与 users/{id}/balance（百万分之一积分换算美元）；仅官方 HTTPS 主机发送 Key，中转地址拒绝；只写余额快照，不改调度。前端新增账号创建/编辑页专用说明面板（分流规则、余额与目录说明）、用量列余额查询与内置模型目录（白名单种子，不预填 Claude 预设）。未复制上游全局 ProviderProfile 重写、platformCatalog.builtin.json 运行时清单、ClinePass/免费钱包冷却与 Command Code 窗口停调：这些会改变调度，本地保留响应式 429 owner。",
       "diff_review_closed": true,
-      "capability_complete": false,
-      "reopen_when": "需要 ClinePass/免费模型钱包级限流、Command Code/Cline 余额查询或前端专用账号表单与内置模型目录时"
+      "capability_complete": true,
+      "reopen_when": "需要 ClinePass/免费模型钱包级冷却、Command Code 滚动窗口探测停调或前端运行时平台清单时"
     },
     {
       "pr": 8827,
