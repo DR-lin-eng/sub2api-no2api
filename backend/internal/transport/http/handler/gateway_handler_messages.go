@@ -561,6 +561,14 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	// 避免单账号分组收到 503 (MODEL_CAPACITY_EXHAUSTED) 时设 29s 限流，导致后续请求连续快速失败。
 	c.Request = c.Request.WithContext(h.gatewayService.WithSingleAntigravityAccountGroupProbe(c.Request.Context(), currentAPIKey.GroupID))
 
+	// 可选：本请求新建的会话注册在换号/最终失败时按租约释放（默认关闭，保持空闲超时语义）。
+	var sessionLeases *service.SessionSlotLeases
+	if h.gatewayService.SessionLimitReleaseOnFailureEnabled() {
+		sessionLeases = service.NewSessionSlotLeases()
+		c.Request = c.Request.WithContext(service.WithSessionSlotLeases(c.Request.Context(), sessionLeases))
+		defer h.gatewayService.ReleaseAllSessionSlotLeases(sessionLeases)
+	}
+
 	for {
 		fs := NewFailoverState(h.maxAccountSwitches, hasBoundSession)
 		var attemptedAccountIDs []int64
@@ -731,6 +739,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					if errors.Is(err, service.ErrAccountSchedulingChanged) {
 						reqLog.Info("gateway.account_reschedule_after_wait", zap.Int64("account_id", account.ID))
 						fs.ExcludeAccount(account.ID)
+						h.gatewayService.ReleaseSessionSlotLease(sessionLeases, account.ID)
 						continue
 					}
 					reqLog.Warn("gateway.account_recheck_after_wait_failed", zap.Int64("account_id", account.ID), zap.Error(err))
@@ -751,6 +760,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", profitVetoExhaustedMessage, streamStarted)
 					return
 				}
+				h.gatewayService.ReleaseSessionSlotLease(sessionLeases, account.ID)
 				continue
 			}
 			account = latest
@@ -983,6 +993,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 					switch action {
 					case FailoverContinue:
+						h.gatewayService.ReleaseSessionSlotLease(sessionLeases, account.ID)
 						continue
 					case FailoverExhausted:
 						h.handleFailoverExhausted(c, fs.LastFailoverErr, account.Platform, streamStarted)
@@ -1016,6 +1027,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					forwardFailedFields = append(forwardFailedFields, zap.Int64p("proxy_id", account.ProxyID))
 				}
 				reqLog.Error("gateway.forward_failed", forwardFailedFields...)
+				if result != nil {
+					sessionLeases.Forget()
+				}
 				submitForwardUsage(result)
 				return
 			}
@@ -1049,6 +1063,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 
+			sessionLeases.Forget()
 			submitForwardUsage(result)
 			return
 		}

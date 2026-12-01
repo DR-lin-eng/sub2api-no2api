@@ -158,6 +158,14 @@ OpenAI OAuth 质量探测会读取上游响应头 `X-Codex-Turn-State`。只有�
 5. 对应 `gateway*_forward*` / `openai*_forward*`：确认上游请求与响应转换。
 6. `gateway_usage_billing.go` 或 `openai_gateway_usage.go`：确认用量解析和计费提交。
 
+### Anthropic 会话数量槽失败释放
+
+`gateway.session_limit_release_on_failure` 默认 `false`，会话注册保持空闲超时窗口。开启后
+`gateway_handler_messages.go` 为每个请求创建 `SessionSlotLeases`，`checkAndRegisterSession`
+只在本请求新建会话时于 `session_limit_lease:account:{id}` 记录请求 token。换号、调度后复查失败、
+利润否决或最终失败时按 token compare-and-delete；任何其他请求注册或刷新同一会话都会撤销该
+token，因此不会按 session hash 清除并行成功请求的槽位。上游已返回用量或请求成功时放弃释放权。
+
 ### 蒸馏分组轻量链路
 
 管理员将分组的 `is_distillation_group` 设为 `true` 后，对 Anthropic OAuth/SetupToken 和
