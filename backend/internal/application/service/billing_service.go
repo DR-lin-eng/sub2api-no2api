@@ -1948,6 +1948,9 @@ func (s *BillingService) applyModelSpecificPricingPolicyEx(model string, pricing
 		if isDeepSeekProModel(model) {
 			inputPrice, outputPrice, cacheReadPrice = deepseekProOffPeakInputPrice, deepseekProOffPeakOutputPrice, deepseekProOffPeakCacheRead
 		}
+		if cny := s.cnyOfficialPricing(strings.ToLower(model)); cny != nil {
+			inputPrice, outputPrice, cacheReadPrice = cny.InputPricePerToken, cny.OutputPricePerToken, cny.CacheReadPricePerToken
+		}
 		if !cloned.priceOverrides.input {
 			cloned.InputPricePerToken = inputPrice
 		}
