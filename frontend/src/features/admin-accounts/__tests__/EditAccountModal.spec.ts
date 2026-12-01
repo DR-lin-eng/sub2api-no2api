@@ -338,6 +338,22 @@ function mountModal(account = buildAccount()) {
 
 describe('EditAccountModal', () => {
 
+  it('saves the Gemini explicit cache upstream switch for API key accounts', async () => {
+    const account = {
+      ...buildAccount(), platform: 'gemini',
+      credentials: { api_key: 'key', base_url: 'https://relay.example' },
+    }
+    updateAccountMock.mockReset()
+    updateAccountMock.mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    const wrapper = mountModal(account)
+    const toggle = wrapper.get('[data-testid="gemini-explicit-cache-upstream-toggle"]')
+    await toggle.trigger('click')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalled())
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.explicit_cache_upstream).toBe(true)
+  })
+
   it('persists BPS per OAuth account and explicitly overrides a legacy true when disabled', async () => {
     const account = {
       ...buildAccount(), type: 'oauth',

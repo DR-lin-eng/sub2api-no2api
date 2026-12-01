@@ -16,6 +16,8 @@ export interface ContentModerationConfig {
   mode: ModerationMode
   /** Absent in older responses; treated as 'openai'. */
   engine?: ModerationEngine
+  /** Saved per-engine drafts; absent in older responses. */
+  engine_configs?: Partial<Record<ModerationEngine, ContentModerationConfig>>
   base_url: string
   model: string
   proxy_id: number | null
@@ -67,6 +69,8 @@ export interface ContentModerationAPIKeyStatus {
 }
 
 export interface TestContentModerationAPIKeysPayload {
+  engine?: ModerationEngine
+  thresholds?: Record<string, number>
   api_keys?: string[]
   base_url?: string
   model?: string
@@ -89,6 +93,25 @@ export interface ContentModerationTestAuditResult {
   composite_score: number
   category_scores: Record<string, number>
   thresholds: Record<string, number>
+  engine_meta?: ContentModerationEngineMeta
+}
+
+export interface ContentModerationEngineMeta {
+  engine: ModerationEngine
+  model: string
+  rules_version?: string
+  skipped_images?: number
+}
+
+export interface UpdateContentModerationEngineConfig {
+  base_url?: string
+  model?: string
+  proxy_id?: number
+  api_keys?: string[]
+  api_keys_mode?: 'append' | 'replace'
+  timeout_ms?: number
+  retry_count?: number
+  thresholds?: Record<string, number>
 }
 
 export interface UpdateContentModerationConfig {
@@ -125,6 +148,7 @@ export interface UpdateContentModerationConfig {
   keyword_blocking_mode?: KeywordBlockingMode
   model_filter?: ContentModerationModelFilter
   cyber_policy_exclude_from_ban_count?: boolean
+  engine_configs?: Partial<Record<ModerationEngine, UpdateContentModerationEngineConfig>>
 }
 
 export interface ContentModerationRuntimeStatus {
@@ -191,6 +215,8 @@ export interface ContentModerationLog {
   highest_category: string
   highest_score: number
   matched_keyword: string
+  /** Absent on rows written before engine metadata existed. */
+  engine_meta?: ContentModerationEngineMeta | null
   category_scores: Record<string, number>
   threshold_snapshot: Record<string, number>
   input_excerpt: string

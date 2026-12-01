@@ -16,7 +16,7 @@ func (s *ContentModerationService) GetConfig(ctx context.Context) (*ContentModer
 	if err != nil {
 		return nil, err
 	}
-	return s.configView(cfg), nil
+	return s.engineConfigView(cfg), nil
 }
 
 func (s *ContentModerationService) UpdateConfig(ctx context.Context, input UpdateContentModerationConfigInput) (*ContentModerationConfigView, error) {
@@ -35,7 +35,7 @@ func (s *ContentModerationService) UpdateConfig(ctx context.Context, input Updat
 		if engine != ContentModerationEngineOpenAI && engine != ContentModerationEngineTypeSafe {
 			return nil, ErrContentModerationEngineInvalid
 		}
-		cfg.Engine = engine
+		cfg.switchEngine(engine)
 	}
 	if input.BaseURL != nil {
 		cfg.BaseURL = strings.TrimSpace(*input.BaseURL)
@@ -139,6 +139,9 @@ func (s *ContentModerationService) UpdateConfig(ctx context.Context, input Updat
 			cfg.APIKey = ""
 		}
 	}
+	if err := s.applyEngineConfigUpdates(ctx, cfg, input.EngineConfigs); err != nil {
+		return nil, err
+	}
 	if err := s.validateConfig(ctx, cfg); err != nil {
 		return nil, err
 	}
@@ -163,15 +166,24 @@ func (s *ContentModerationService) UpdateConfig(ctx context.Context, input Updat
 	}
 	s.replaceRuntimeConfig(cfg, raw)
 	s.moderationProxyCache.Store(nil)
-	s.pruneAPIKeyHealth(cfg.apiKeys())
+	s.pruneAPIKeyHealth(cfg.allEngineAPIKeys())
 	s.resizeWorkers(cfg.WorkerCount)
-	return s.configView(cfg), nil
+	return s.engineConfigView(cfg), nil
 }
 
 func (s *ContentModerationService) TestAPIKeys(ctx context.Context, input TestContentModerationAPIKeysInput) (*TestContentModerationAPIKeysResult, error) {
 	cfg, err := s.loadConfig(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if engine := strings.TrimSpace(input.Engine); engine != "" {
+		if !validContentModerationEngine(engine) {
+			return nil, ErrContentModerationEngineInvalid
+		}
+		cfg = cfg.forEngine(engine)
+	}
+	if input.Thresholds != nil {
+		cfg.Thresholds = mergeContentModerationThresholds(ContentModerationDefaultThresholds(), *input.Thresholds)
 	}
 	keys := normalizeModerationAPIKeys(input.APIKeys)
 	configured := false
@@ -229,6 +241,7 @@ func (s *ContentModerationService) TestAPIKeys(ctx context.Context, input TestCo
 			s.markAPIKeySuccess(key, latency, httpStatus)
 			if auditResult == nil {
 				auditResult = buildContentModerationTestAuditResult(result, cfg.Thresholds)
+				auditResult.EngineMeta = contentModerationEngineMeta(cfg, testInput)
 			}
 		}
 		status := s.apiKeyStatusForHash(idx, keyHash, maskSecretTail(key), configured)

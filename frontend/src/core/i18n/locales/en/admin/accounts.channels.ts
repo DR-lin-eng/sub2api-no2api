@@ -4,6 +4,18 @@ export default {
   apiKeyRequired: 'API Key *',
   apiKeyPlaceholder: 'sk-ant-api03-...',
   apiKeyHint: 'Your Claude Console API Key',
+  modelRoutedProvider: {
+    command_code: {
+      title: 'Command Code account',
+      routing: 'One API key serves three native endpoints: claude-* models use Anthropic Messages, gpt-* models use Responses, all other models use Chat Completions.'
+    },
+    cline: {
+      title: 'Cline account',
+      routing: 'Every model is sent through Chat Completions. cline-pass/* models use the ClinePass subscription; other paid models use account credits.'
+    },
+    balanceHint: 'With the official base URL, the usage column can query the USD credit balance. Custom relay URLs never receive the key for balance queries.',
+    catalogHint: 'Built-in model catalog:'
+  },
   cnProvider: {
     baseUrlHint: 'Keep the default to use the official {provider} API',
     apiKeyHint: 'Your {provider} API Key',

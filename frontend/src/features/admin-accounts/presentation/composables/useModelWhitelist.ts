@@ -1,3 +1,4 @@
+import { CLINE_MODELS, COMMAND_CODE_MODELS } from '../modelRoutedProviderCatalog'
 // =====================
 // 模型列表（硬编码，与 new-api 一致）
 // =====================
@@ -568,6 +569,8 @@ export function getModelsByPlatform(platform: string): string[] {
       'qwen3.8-max', 'qwen3.8-flash', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.6-plus',
       'hy4-preview', 'hy3', 'omen-alpha',
     ]
+    case 'command_code': return COMMAND_CODE_MODELS
+    case 'cline': return CLINE_MODELS
     case 'baidu': return baiduModels
     case 'spark': return sparkModels
     case 'hunyuan': return hunyuanModels
@@ -583,7 +586,7 @@ export function getPresetMappingsByPlatform(platform: string) {
   if (platform === 'grok' || platform === 'xai') return grokPresetMappings
     if (platform === 'antigravity') return antigravityPresetMappings
     if (platform === 'bedrock') return bedrockPresetMappings
-    if (['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'multimodal'].includes(platform)) return []
+    if (['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline', 'multimodal'].includes(platform)) return []
     return anthropicPresetMappings
 }
 

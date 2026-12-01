@@ -72,6 +72,12 @@ func CreateUsageRequestID(publicID string) string {
 	return UsageRequestIDPrefix + "create:" + publicID
 }
 
+// ExtendUsageRequestID is the idempotent usage key of one TTL extension; the
+// new expiry makes a retried PATCH to the same expiry bill once.
+func ExtendUsageRequestID(publicID string, expireUnix int64) string {
+	return fmt.Sprintf("%sextend:%s:%d", UsageRequestIDPrefix, publicID, expireUnix)
+}
+
 // IsAIStudioUpstreamName reports whether name is an AI Studio cache resource name.
 func IsAIStudioUpstreamName(name string) bool { return aiStudioName.MatchString(name) }
 

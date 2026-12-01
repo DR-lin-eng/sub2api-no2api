@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (s *OpenAIGatewayService) multimodalVideoCapture(ctx context.Context, c *gin.Context, account *Account, record *BalanceHoldRecord, seconds int) (*VideoBalanceCapture, error) {
+func (s *OpenAIGatewayService) multimodalVideoCapture(ctx context.Context, c *gin.Context, account *Account, record *BalanceHoldRecord, seconds int, completionTokens int) (*VideoBalanceCapture, error) {
 	apiKey := getAPIKeyFromContext(c)
 	if apiKey == nil || apiKey.ID != record.APIKeyID || apiKey.UserID != record.UserID {
 		return nil, ErrBalanceHoldFailed.WithCause(fmt.Errorf("video settlement owner mismatch"))
@@ -23,7 +23,11 @@ func (s *OpenAIGatewayService) multimodalVideoCapture(ctx context.Context, c *gi
 	// Per-request video prices are independent of generated duration. Older
 	// holds have an empty BillingMode and retain the original capped ratio.
 	ratio := 1.0
-	if record.BillingMode != string(BillingModePerRequest) {
+	switch record.BillingMode {
+	case string(BillingModePerRequest):
+	case string(BillingModeToken):
+		ratio = multimodalVideoTokenSettlementRatio(record, completionTokens)
+	default:
 		ratio = math.Min(1, float64(seconds)/float64(requestedSeconds))
 	}
 	amount := math.Min(record.HoldAmount, QuantizeUsageBillingAmount(record.HoldAmount*ratio))
@@ -67,6 +71,10 @@ func (s *OpenAIGatewayService) multimodalVideoCapture(ctx context.Context, c *gi
 	}
 	if groupID <= 0 {
 		log.GroupID = nil
+	}
+	if record.BillingMode == string(BillingModeToken) {
+		log.OutputTokens = completionTokens
+		log.ImageOutputCost, log.OutputCost = 0, total
 	}
 	if account != nil && groupID > 0 {
 		applyAccountStatsCost(ctx, log, s.channelService, s.billingService,

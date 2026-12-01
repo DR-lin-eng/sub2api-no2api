@@ -157,7 +157,7 @@ func (s *OpenAIGatewayService) ReleaseMultimodalVideoBalance(ctx context.Context
 // SettleMultimodalVideoBalance commits the capture, ordinary quota effects,
 // usage log and terminal state together. The repository returns canonical facts
 // on a replay, even if live pricing or a concurrent poll has changed meanwhile.
-func (s *OpenAIGatewayService) SettleMultimodalVideoBalance(ctx context.Context, c *gin.Context, account *Account, record *BalanceHoldRecord, actualSeconds int) (*float64, error) {
+func (s *OpenAIGatewayService) SettleMultimodalVideoBalance(ctx context.Context, c *gin.Context, account *Account, record *BalanceHoldRecord, actualSeconds int, completionTokens int) (*float64, error) {
 	repo := s.videoBalanceRepository()
 	if repo == nil || record == nil {
 		return nil, ErrBalanceHoldFailed
@@ -168,7 +168,7 @@ func (s *OpenAIGatewayService) SettleMultimodalVideoBalance(ctx context.Context,
 	if record.Status != BalanceHoldStatusPending {
 		return nil, ErrBalanceHoldFailed
 	}
-	capture, err := s.multimodalVideoCapture(ctx, c, account, record, actualSeconds)
+	capture, err := s.multimodalVideoCapture(ctx, c, account, record, actualSeconds, completionTokens)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +281,7 @@ func (s *OpenAIGatewayService) applyMultimodalVideoBilling(
 			status := multimodalVideoResponseStatus(responseBody)
 			switch {
 			case multimodalVideoStatusCompleted(status):
-				settled, settleErr := s.SettleMultimodalVideoBalance(ctx, c, account, record, multimodalVideoResponseSeconds(responseBody))
+				settled, settleErr := s.SettleMultimodalVideoBalance(ctx, c, account, record, multimodalVideoResponseSeconds(responseBody), multimodalVideoResponseCompletionTokens(responseBody))
 				if settleErr != nil {
 					// 落账失败：记录保持 pending 等待下次轮询重试，响应不显示成功扣费。
 					return responseBody, settleErr
@@ -420,7 +420,7 @@ func (s *OpenAIGatewayService) settleMultimodalVideoContentBalance(
 		return nil
 	}
 	// 取片链路拿不到上游返回的实际秒数，按冻结时记录的请求时长结算。
-	_, err := s.SettleMultimodalVideoBalance(ctx, c, account, record, record.DurationSeconds)
+	_, err := s.SettleMultimodalVideoBalance(ctx, c, account, record, record.DurationSeconds, 0)
 	return err
 }
 
@@ -664,6 +664,17 @@ func multimodalVideoStatusFailed(status string) bool {
 	default:
 		return false
 	}
+}
+
+// multimodalVideoResponseCompletionTokens reads Ark-reported output usage.
+func multimodalVideoResponseCompletionTokens(responseBody []byte) int {
+	if !gjson.ValidBytes(responseBody) {
+		return 0
+	}
+	if value := gjson.GetBytes(responseBody, "usage.completion_tokens"); value.Exists() && value.Int() > 0 {
+		return int(value.Int())
+	}
+	return 0
 }
 
 // multimodalVideoResponseSeconds 读取上游返回的实际视频秒数。

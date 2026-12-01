@@ -77,6 +77,9 @@
               <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
                 <div>{{ row.endpoint || '-' }}</div>
                 <div class="text-xs text-gray-400">{{ row.provider || '-' }} / {{ row.model || '-' }}</div>
+                <div v-if="row.engine_meta?.engine" class="text-xs text-gray-400" data-testid="moderation-log-engine">
+                  {{ t('admin.riskControl.engineMetaLabel', { engine: row.engine_meta.engine, model: row.engine_meta.model || '-' }) }}
+                </div>
               </td>
               <td class="whitespace-nowrap px-5 py-4">
                 <span class="inline-flex rounded-md px-2 py-1 text-xs font-medium" :class="resultBadgeClass(row)">

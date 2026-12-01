@@ -4,6 +4,18 @@ export default {
   apiKeyRequired: 'API Key *',
   apiKeyPlaceholder: 'sk-ant-api03-...',
   apiKeyHint: '您的 Claude Console API Key',
+  modelRoutedProvider: {
+    command_code: {
+      title: 'Command Code 账号',
+      routing: '同一 API Key 对应三个原生端点：claude-* 模型走 Anthropic Messages，gpt-* 模型走 Responses，其余模型走 Chat Completions。'
+    },
+    cline: {
+      title: 'Cline 账号',
+      routing: '所有模型统一走 Chat Completions。cline-pass/* 模型使用 ClinePass 订阅额度，其余付费模型扣账户积分。'
+    },
+    balanceHint: '使用官方 Base URL 时，用量列可查询美元积分余额；自定义中转地址不会被发送 Key 用于余额查询。',
+    catalogHint: '内置模型目录：'
+  },
   cnProvider: {
     baseUrlHint: '保持默认值以使用 {provider} 官方 API',
     apiKeyHint: '您的 {provider} API Key',

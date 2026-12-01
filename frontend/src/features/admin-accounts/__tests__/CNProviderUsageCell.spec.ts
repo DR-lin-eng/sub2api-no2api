@@ -102,6 +102,23 @@ describe('CNProviderUsageCell', () => {
     expect(wrapper.text()).toContain('USD 1.25')
   })
 
+  it('queries the USD credit balance for official Command Code accounts', async () => {
+    queryBalance.mockResolvedValue({
+      provider: 'command_code', success: true, balance: 12.75, currency: 'USD',
+      balances: [{ currency: 'USD', balance: 12.75 }], available: true, fetched_at: 1, persisted: true,
+    })
+    const wrapper = mountCell(account({ platform: 'command_code', credentials: {} }))
+
+    await wrapper.get('button').trigger('click')
+    await vi.waitFor(() => expect(queryBalance).toHaveBeenCalledWith(1))
+    expect(wrapper.text()).toContain('USD 12.75')
+  })
+
+  it('does not probe a Cline relay URL', () => {
+    const wrapper = mountCell(account({ platform: 'cline', credentials: { base_url: 'https://relay.example/v1' } }))
+    expect(wrapper.find('button').exists()).toBe(false)
+  })
+
   it('does not offer a probe for combinations without a public endpoint', () => {
     const wrapper = mountCell(account({
       platform: 'zhipu',

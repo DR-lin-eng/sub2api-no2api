@@ -112,6 +112,24 @@
     </div>
   </div>
 
+  <ModelRoutedProviderSetup v-if="isModelRoutedProviderPlatform(account.platform) && account.type === 'apikey'" :platform="account.platform" />
+
+  <div v-if="account.platform === 'gemini' && account.type === 'apikey'" class="rounded-lg border border-gray-200 p-3.5 dark:border-dark-600">
+    <div class="flex items-center justify-between gap-4">
+      <div class="min-w-0">
+        <label class="input-label mb-0">{{ t('admin.accounts.geminiExplicitCacheUpstream.title') }}</label>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          {{ t('admin.accounts.geminiExplicitCacheUpstream.hint') }}
+        </p>
+      </div>
+      <Toggle
+        v-model="geminiExplicitCacheUpstream"
+        data-testid="gemini-explicit-cache-upstream-toggle"
+        :aria-label="t('admin.accounts.geminiExplicitCacheUpstream.title')"
+      />
+    </div>
+  </div>
+
   <!-- Grok OAuth client-tool prompt cache & custom upstream URL -->
   <div v-if="account.platform === 'grok' && account.type === 'oauth'" class="space-y-3">
     <div class="rounded-lg border border-gray-200 p-3.5 dark:border-dark-600">
@@ -554,6 +572,8 @@ import Icon from '@/common/widgets/icons/Icon.vue'
 import ModelWhitelistSelector from '../ModelWhitelistSelector.vue'
 import OpenCodeProtocolRulesEditor from '../OpenCodeProtocolRulesEditor.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
+import ModelRoutedProviderSetup from '../ModelRoutedProviderSetup.vue'
+import { isModelRoutedProviderPlatform } from '../../modelRoutedProviderCatalog'
 import {
   cnSupportsNativeResponses,
   defaultAPIKeyBaseURL,
@@ -575,7 +595,7 @@ const {
   editOpenCodeAccountMode, editOpenCodeProtocolRules, editZhipuOrganization, editZhipuProject,
   editBedrockAccessKeyId, editBedrockApiKeyValue, editBedrockForceGlobal, editBedrockRegion,
   editBedrockSecretAccessKey, editBedrockSessionToken, editVertexLocation, editVertexProjectId,
-  form, getAntigravityModelMappingKey, getModelMappingKey, grokClientToolCacheEnabled,
+  form, geminiExplicitCacheUpstream, getAntigravityModelMappingKey, getModelMappingKey, grokClientToolCacheEnabled,
   grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, isBedrockAPIKeyMode,
   isOpenAIModelRestrictionDisabled, isSyncingAntigravityUpstream, isValidWildcardPattern,
   modelMappings, modelRestrictionMode, presetMappings, removeAntigravityModelMapping,
