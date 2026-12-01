@@ -319,6 +319,8 @@ export default {
         deepseek: 'DeepSeek',
         minimax: 'MiniMax',
         opencode_go: 'OpenCode',
+        command_code: 'Command Code',
+        cline: 'Cline',
         multimodal: '多模态',
       },
       types: {

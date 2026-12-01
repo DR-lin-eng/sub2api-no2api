@@ -83,8 +83,8 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	if err := s.openAIAccountRuntimeBlockedFailover(account); err != nil {
 		return nil, err
 	}
-	if account.IsOpenCodeGo() {
-		if mapped := resolveOpenCodeGoMappedModel(account, body, defaultMappedModel); IsOpenCodeUnsupportedModel(mapped) {
+	if account.RoutesProtocolByModel() {
+		if mapped := resolveOpenCodeGoMappedModel(account, body, defaultMappedModel); account.IsOpenCodeGo() && IsOpenCodeUnsupportedModel(mapped) {
 			return nil, writeOpenCodeUnsupportedModelError(c, true, mapped)
 		}
 		switch openCodeGoNativeProtocol(account, resolveOpenCodeGoMappedModel(account, body, defaultMappedModel)) {
@@ -102,7 +102,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	// ForwardAsChatCompletions 对称）。缺少此分流时，/v1/messages 入站请求
 	// 会被无条件转为 Responses 格式发往上游 /v1/responses，导致只支持
 	// /v1/chat/completions 的第三方 OpenAI 兼容上游全部 400。
-	if account.Type == AccountTypeAPIKey && !account.IsOpenCodeGo() && !openai_compat.ShouldUseResponsesAPI(account.Extra) {
+	if account.Type == AccountTypeAPIKey && !account.RoutesProtocolByModel() && !openai_compat.ShouldUseResponsesAPI(account.Extra) {
 		return s.forwardAnthropicViaRawChatCompletions(ctx, c, account, body, defaultMappedModel)
 	}
 

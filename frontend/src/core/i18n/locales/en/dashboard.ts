@@ -643,7 +643,9 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
-      opencode_go: 'OpenCode'
+      opencode_go: 'OpenCode',
+      command_code: 'Command Code',
+      cline: 'Cline'
     },
     extraModelsHeader: 'Extra Models',
     extraModelsEmpty: 'No extra models',

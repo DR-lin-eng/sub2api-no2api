@@ -591,6 +591,11 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	testModelID := modelID
 	if testModelID == "" {
 		testModelID = openai.DefaultTestModel
+		if !account.IsOpenCodeGo() {
+			if fallback := account.modelRoutedDefaultTestModel(); fallback != "" {
+				testModelID = fallback
+			}
+		}
 	}
 
 	// Align test routing with gateway behavior. Native remote compaction v2 rides

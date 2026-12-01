@@ -332,7 +332,7 @@ func GetUpstreamEndpoint(c *gin.Context, platform string) string {
 	switch platform {
 	case service.PlatformOpenAI, service.PlatformGrok, service.PlatformMultimodal,
 		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek,
-		service.PlatformMiniMax, service.PlatformOpenCodeGo:
+		service.PlatformMiniMax, service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline:
 		if endpoint := service.GetActualOpenAIUpstreamEndpoint(c); endpoint != "" {
 			return endpoint
 		}

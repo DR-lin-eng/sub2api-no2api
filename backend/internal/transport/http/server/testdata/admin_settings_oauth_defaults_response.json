@@ -155,6 +155,16 @@
         "monthly": null,
         "weekly": null
       },
+      "command_code": {
+        "daily": null,
+        "monthly": null,
+        "weekly": null
+      },
+      "cline": {
+        "daily": null,
+        "monthly": null,
+        "weekly": null
+      },
       "typesafe": {
         "daily": null,
         "monthly": null,
