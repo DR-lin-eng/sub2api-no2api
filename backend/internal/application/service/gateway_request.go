@@ -120,13 +120,17 @@ func normalizeClaudeCodeLongContextModel(model string) string {
 
 // parseGatewayRequestCurrentBody 只做标量和 raw range 轻量解析，不恢复 system/messages 对象图。
 func parseGatewayRequestCurrentBody(parsed *ParsedRequest, protocol string) error {
+	return parseGatewayRequestBody(parsed, protocol, true)
+}
+
+func parseGatewayRequestBody(parsed *ParsedRequest, protocol string, validate bool) error {
 	if parsed == nil || parsed.Body == nil {
 		return fmt.Errorf("empty request body")
 	}
 
 	parsed.Body.parsed = nil
 	bodyBytes := parsed.Body.Bytes()
-	if !gjson.ValidBytes(bodyBytes) {
+	if validate && !gjson.ValidBytes(bodyBytes) {
 		return DescribeInvalidJSON(bodyBytes)
 	}
 
@@ -292,8 +296,20 @@ func normalizeSessionUserAgentFallback(raw string) string {
 // protocol 指定请求协议格式（domain.PlatformAnthropic / domain.PlatformGemini），
 // 不同协议使用不同的 system/messages 字段名。
 func ParseGatewayRequest(body *RequestBodyRef, protocol string) (*ParsedRequest, error) {
+	return parseGatewayRequest(body, protocol, true)
+}
+
+// ParseGatewayRequestValidated returns the same result as ParseGatewayRequest
+// but skips the full-body JSON check. Use it only when the caller validated the
+// same bytes and later edits were made through sjson. Later refreshes of the
+// ranges after body rewrites still validate.
+func ParseGatewayRequestValidated(body *RequestBodyRef, protocol string) (*ParsedRequest, error) {
+	return parseGatewayRequest(body, protocol, false)
+}
+
+func parseGatewayRequest(body *RequestBodyRef, protocol string, validate bool) (*ParsedRequest, error) {
 	parsed := &ParsedRequest{Body: body}
-	if err := parseGatewayRequestCurrentBody(parsed, protocol); err != nil {
+	if err := parseGatewayRequestBody(parsed, protocol, validate); err != nil {
 		return nil, err
 	}
 	return parsed, nil
