@@ -588,7 +588,9 @@ function applyGrokOAuthSettings(
   }
 
   if (context.headerOverrideEnabled.value) {
-    const headerError = validateHeaderOverrideRows(context.headerOverrideRows.value)
+    const headerError = validateHeaderOverrideRows(context.headerOverrideRows.value, {
+      allowVariables: false,
+    })
     if (headerError) {
       context.notifications.showError(
         context.t(`admin.accounts.headerOverride.${headerError}`),

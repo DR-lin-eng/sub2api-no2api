@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 36,
+    "adapted-local-scope": 37,
     "not-applicable-current-scope": 6,
     "retain-local-contract": 1,
     "reuse-current-owner": 15
@@ -1311,6 +1311,26 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "需要按分组批量限制用户或在用户端展示受限原因时重新核对。"
+    },
+    {
+      "pr": 9052,
+      "merge_sha": "348997267d756eab5729bb6b78a275a15d18796a",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9052",
+      "diff_sha256": "fd84df870fb137fd5e263cba1f60b26e8e6e94ceefeef1ede989f35c9737888a",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/account_header_override_vars.go",
+        "backend/internal/application/service/account_header_override.go",
+        "backend/internal/application/service/openai_ws_handshake_compatibility.go",
+        "backend/internal/transport/http/server/middleware/api_key_auth.go",
+        "frontend/src/features/admin-accounts/presentation/credentialsBuilder.ts",
+        "frontend/src/features/admin-accounts/presentation/widgets/HeaderOverrideEditor.vue"
+      ],
+      "decision": "api_key 账号的请求头覆写值支持 {{user_id}}/{{api_key_id}}/{{group_id}}/{{request_id}}，由 API Key 认证中间件建立身份。非 api_key 账号、无用户身份或变量无法解析时整条头不发送且同名客户端头照样删除；request_id 只保留 [A-Za-z0-9._-]。只有代表用户的推理请求用 ApplyHeaderOverridesWithContext 解析，模型列表、探针、额度查询等后台/共享请求仍用无身份的 ApplyHeaderOverrides，不上报身份也不打散缓存。WS 握手按连接作用域解析（不含 request_id），连接池按上报身份分桶。静态覆写路径无额外分配。不采纳上游把上报头写入运维错误记录及其前端展示，避免扩大日志中的身份信息范围。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "需要在运维错误详情里查看实际上报的身份头时重新核对。"
     }
   ]
 }

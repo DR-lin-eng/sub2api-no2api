@@ -1107,7 +1107,7 @@ func (s *OpenAIGatewayService) buildOpenAIImagesRequestReader(
 		req.Header.Set(resolveWireCasing(name), value)
 	}
 	// 账号级请求头覆写（仅 openai api_key 账号启用时生效；OAuth 路径 no-op）
-	account.ApplyHeaderOverrides(req.Header)
+	account.ApplyHeaderOverridesWithContext(ctx, req.Header)
 	if credentialAccount.IsOpenAISIWC() {
 		applyOpenAISIWCHeaders(req.Header)
 	}

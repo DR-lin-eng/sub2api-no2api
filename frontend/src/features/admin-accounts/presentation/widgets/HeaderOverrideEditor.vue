@@ -52,13 +52,21 @@
   <p class="text-xs text-gray-500 dark:text-gray-400">
     {{ t('admin.accounts.headerOverride.emptyValueHint') }}
   </p>
+  <p class="text-xs text-gray-500 dark:text-gray-400" data-testid="header-override-variables">
+    {{ t('admin.accounts.headerOverride.variablesHint') }}
+    <code v-for="name in HEADER_OVERRIDE_VARIABLES" :key="name" class="ml-1">{{ headerOverrideVariableToken(name) }}</code>
+  </p>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { createStableObjectKeyResolver } from '@/core/utils/stableObjectKey'
 import HeaderOverrideJsonTools from './HeaderOverrideJsonTools.vue'
-import type { HeaderOverrideRow } from '../credentialsBuilder'
+import {
+  HEADER_OVERRIDE_VARIABLES,
+  headerOverrideVariableToken,
+  type HeaderOverrideRow
+} from '../credentialsBuilder'
 
 const props = defineProps<{
   rows: HeaderOverrideRow[]

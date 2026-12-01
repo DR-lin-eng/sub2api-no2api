@@ -117,9 +117,49 @@ function utf8ByteLength(value: string): number {
  * 禁止覆写 → blockedName；大小写不敏感重名 → duplicateName；
  * 值含控制字符或超长 → invalidValue；条目过多 → tooManyEntries。
  */
+// ---------- 请求头覆写变量（与后端 account_header_override_vars.go 保持一致） ----------
+
+/** 转发时替换为本次请求的网关身份，仅 api_key 账号解析 */
+export const HEADER_OVERRIDE_VARIABLES = ['user_id', 'api_key_id', 'group_id', 'request_id'] as const
+const HEADER_OVERRIDE_VARIABLE_SET: ReadonlySet<string> = new Set(HEADER_OVERRIDE_VARIABLES)
+
+/** 花括号会被 vue-i18n 当作插值，因此变量写法只在代码里拼接。 */
+export function headerOverrideVariableToken(name: string): string {
+  return `{{${name}}}`
+}
+
+/** 任何 "{{" 都必须构成完整且已知的 {{name}}，与后端保存校验同一规则。 */
+export function isValidHeaderOverrideTemplate(value: string): boolean {
+  let rest = value
+  for (;;) {
+    const open = rest.indexOf('{{')
+    if (open < 0) return true
+    rest = rest.slice(open + 2)
+    const close = rest.indexOf('}}')
+    if (close < 0) return false
+    if (!HEADER_OVERRIDE_VARIABLE_SET.has(rest.slice(0, close).trim())) return false
+    rest = rest.slice(close + 2)
+  }
+}
+
+export interface HeaderOverrideValidationOptions {
+  /** 账号是否允许使用变量（仅 api_key 账号；OAuth 账号不会把网关身份发给上游） */
+  allowVariables?: boolean
+}
+
 export function validateHeaderOverrideRows(
-  rows: HeaderOverrideRow[]
-): 'invalidName' | 'blockedName' | 'duplicateName' | 'invalidValue' | 'tooManyEntries' | null {
+  rows: HeaderOverrideRow[],
+  options: HeaderOverrideValidationOptions = {}
+):
+  | 'invalidName'
+  | 'blockedName'
+  | 'duplicateName'
+  | 'invalidValue'
+  | 'invalidVariable'
+  | 'variableNotAllowed'
+  | 'tooManyEntries'
+  | null {
+  const allowVariables = options.allowVariables ?? true
   const seen = new Set<string>()
   for (const row of rows) {
     const name = row.name.trim()
@@ -139,6 +179,10 @@ export function validateHeaderOverrideRows(
       utf8ByteLength(value) > HEADER_OVERRIDE_MAX_VALUE_LENGTH
     ) {
       return 'invalidValue'
+    }
+    if (value.includes('{{')) {
+      if (!allowVariables) return 'variableNotAllowed'
+      if (!isValidHeaderOverrideTemplate(value)) return 'invalidVariable'
     }
     seen.add(lower)
   }
