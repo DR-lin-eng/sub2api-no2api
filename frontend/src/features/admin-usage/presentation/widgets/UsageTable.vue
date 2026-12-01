@@ -136,6 +136,13 @@
           <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getRequestTypeBadgeClass(row)">
             {{ getRequestTypeLabel(row) }}
           </span>
+          <span
+            v-if="row.native_compaction_v2"
+            data-testid="native-compaction-badge"
+            class="ml-1 inline-flex items-center rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
+          >
+            {{ t('admin.usage.nativeCompactionV2') }}
+          </span>
         </template>
 
         <template #cell-billing_mode="{ row }">

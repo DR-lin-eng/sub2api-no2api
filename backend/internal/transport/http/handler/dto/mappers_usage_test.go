@@ -299,3 +299,13 @@ func TestUsageLogReasoningEffortShowsRequestedAndAdminUpstream(t *testing.T) {
 	require.Equal(t, "medium", *UsageLogFromService(unchanged).ReasoningEffort)
 	require.Nil(t, UsageLogFromServiceAdmin(unchanged).UpstreamReasoningEffort)
 }
+
+func TestUsageLogFromService_PreservesNativeCompaction(t *testing.T) {
+	t.Parallel()
+
+	log := &service.UsageLog{RequestID: "resp_compaction", Model: "gpt-5", RequestType: service.RequestTypeStream, Stream: true, NativeCompactionV2: true}
+	require.True(t, UsageLogFromService(log).NativeCompactionV2)
+	admin := UsageLogFromServiceAdmin(log)
+	require.True(t, admin.NativeCompactionV2)
+	require.Equal(t, "stream", admin.RequestType)
+}

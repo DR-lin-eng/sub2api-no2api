@@ -22,6 +22,12 @@ func MarkOpenAINativeCompactionV2(c *gin.Context) {
 	}
 }
 
+// IsOpenAINativeCompactionV2 reports whether the handler identified this
+// request as native remote compaction v2; only the boolean marker is exposed.
+func IsOpenAINativeCompactionV2(c *gin.Context) bool {
+	return isOpenAINativeCompactionV2(c)
+}
+
 func isOpenAINativeCompactionV2(c *gin.Context) bool {
 	return c != nil && c.GetBool(openAINativeCompactionV2Key)
 }

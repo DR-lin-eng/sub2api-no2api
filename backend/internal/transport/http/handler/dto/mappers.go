@@ -730,6 +730,7 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 		RequestType:               requestType.String(),
 		Stream:                    stream,
 		OpenAIWSMode:              openAIWSMode,
+		NativeCompactionV2:        l.NativeCompactionV2,
 		DurationMs:                durationMs,
 		FirstTokenMs:              firstTokenMs,
 		ImageCount:                l.ImageCount,

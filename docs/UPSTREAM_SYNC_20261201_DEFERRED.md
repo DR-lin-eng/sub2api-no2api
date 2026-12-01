@@ -127,3 +127,7 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 ## B12 追加（1 项）
 
 - #6188：分组推理强度策略改写了请求时，用量记录保存客户端原值（新列 `usage_logs.requested_reasoning_effort`，本地迁移 268）。用户和管理端的推理强度列显示原值，管理端额外显示实际转发值；未改写的请求和旧记录不受影响。该列可空且无默认值，加列不重写表；只有被改写的请求才写入，不加索引、不改幂等键。HTTP/SSE 和 Responses WebSocket（ingress 与 passthrough）都按 turn 记录。
+
+## B13 追加（1 项）
+
+- #6283：原生远程压缩 v2 请求（`stream=true` 且带 `compaction_trigger`）在用量记录中标记为 `native_compaction_v2`（本地迁移 269，`BOOLEAN NOT NULL DEFAULT FALSE`，加列不重写表、不加索引）。`request_type` 和计费不变。用户与管理端用量列表、统计和趋势接口支持 `native_compaction_v2=true|false` 过滤；管理端用量表显示“压缩”徽标并可筛选。管理端用量页的图表来自 dashboard snapshot v2，暂不按该维度过滤。

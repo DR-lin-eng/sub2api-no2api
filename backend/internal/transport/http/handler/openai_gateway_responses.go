@@ -644,6 +644,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		upstreamEndpoint := resolveOpenAIUpstreamEndpoint(c, account, result)
 		quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
 		sessionID := service.ExtractClientSessionID(c)
+		nativeCompactionV2 := service.IsOpenAINativeCompactionV2(c)
 
 		// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
 		cyberBlocked := service.GetOpsCyberPolicy(c) != nil
@@ -666,6 +667,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				PricingAt:          pricingAt,
 				ChannelUsageFields: channelUsageFields,
 				CyberBlocked:       cyberBlocked,
+				NativeCompactionV2: nativeCompactionV2,
 			}); err != nil {
 				logger.L().With(
 					zap.String("component", "handler.openai_gateway.responses"),
