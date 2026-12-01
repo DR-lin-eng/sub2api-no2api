@@ -186,3 +186,25 @@ A2 的审查修复：图片 SSE 错误与 OpenAI/Grok `count_tokens` 准入错�
 - 当前 owner 已覆盖：#5616（CN 供应商额度服务）、#8747、#8763、#8664、#8800（`gateway.upstream_tcp_dead_peer`）。
 - 不适用：#7413（上游发布 CI）、#7555（依赖未吸收的 #6121 自动消耗）、#6960（本站无 WebSocket 会话抢占）。
 - 未实现，`capability_complete=false`：#6602 分组级 Codex manifest 固定账号（需新增分组字段与鉴权缓存投影）；#7532 Claude Code CLI 版本自动同步（改变对外版本指纹）；#5925 Grok 兼容改动集（涉及重试与计费口径，需拆分评审）。
+
+## 批次 E：计费规则与中国模型官方价
+
+本批实现台账中 8 项会改变账单的计费项，规则不明确处按上游实现。升级后默认价格下的账单会变化，可用下表配置恢复旧口径。
+
+| 项目 | 默认行为 | 恢复旧账单 |
+| --- | --- | --- |
+| #8834/#8864 Grok 搜索按次计费 | 分组 `search_price_per_1k`（迁移 370）为空时按 5 USD/1000 次叠加 | 分组填 0 |
+| #8639 Anthropic fast 计费 | 原生 Anthropic `speed=fast` 的 Fable/Mythos 5.2、Opus 5、Opus 4.8 按 Standard 2 倍 | 渠道 Fast 倍率设 1 |
+| #6353 目录阶梯计价 | `pricing.derive_long_context_from_catalog: true` | 设 false；Gemini 原生旧规则用 `pricing.gemini_legacy_marginal_long_context: true` |
+| #8827 Vertex 多区域 | us/eu 端点默认价 ×1.1，区域表外模型回落 global | `pricing.vertex_multi_region_price_multiplier: 1` |
+| #7681 按模型估价预留 | 默认关闭；`mode: model` 开启 | 保持 `mode: fixed` 或关闭 |
+| #8812 分组强制 Ultrafast | main 已实现，默认关闭 | — |
+| #8355 Kimi K3.1 价格 | 内置价目加入 K3.1 Pro / Highspeed | 渠道价或 override 文件 |
+
+中国模型兜底价按各家官网 USD 价目（2026-12-01）校正，只在没有渠道价、远程价和 override 文件时生效：
+
+- 智谱：新增 GLM-5.3-FlashX（$0.37/$1.25，缓存 $0.075）；GLM-5.4 仅 Coding Plan 提供、官网无按量价，按 GLM-5.3 代理计费。
+- Kimi：新增 kimi-k3.1-pro、kimi-k3.1-pro-highspeed、kimi-k2.7-code(-highspeed)；kimi-k2.6 缓存命中价改为 $0.16；K3 系列 5 分钟缓存写入按输入价。
+- MiniMax：M3 标准价改为 $0.30/$1.20（缓存 $0.06），输入超过 512K 整单 2 倍，Priority 1.5 倍；新增 M3.1-Flash（$0.15/$0.60）。
+- DeepSeek：峰时（工作日 UTC 01-04、06-10）2 倍已实现；新增 `pricing.deepseek_off_peak_dates`，列出的北京时间节假日全天按谷时价。
+- 平台默认模型列表与账号模型白名单补齐上述型号。

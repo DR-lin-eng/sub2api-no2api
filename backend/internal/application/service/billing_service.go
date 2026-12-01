@@ -690,6 +690,13 @@ func (s *BillingService) initFallbackPricing() {
 		CacheReadPricePerToken: 0.03e-6,
 		SupportsCacheBreakdown: false,
 	}
+	// GLM-5.4 目前只在 GLM Coding Plan 提供，官方无按 token 价目；按 GLM-5.3 代理计费，避免落入 glm-5 档。
+	s.fallbackPrices["glm-5.4"] = &ModelPricing{
+		InputPricePerToken:     1.4e-6,
+		OutputPricePerToken:    4.4e-6,
+		CacheReadPricePerToken: 0.26e-6,
+		SupportsCacheBreakdown: false,
+	}
 	s.fallbackPrices["glm-5.3-flashx"] = &ModelPricing{
 		InputPricePerToken:     0.37e-6,
 		OutputPricePerToken:    1.25e-6,
@@ -1084,6 +1091,9 @@ func (s *BillingService) getFallbackPricing(model string) *ModelPricing {
 
 	// 智谱 GLM（z.ai 公开 SKU：glm-5.2 / glm-5.1 / glm-5 / glm-5-turbo / glm-4.7 / glm-4.6 / glm-4.5 等）
 	// 匹配顺序：先判别最高 tier，再依次降级。
+	if strings.Contains(modelLower, "glm-5.4") {
+		return s.fallbackPrices["glm-5.4"]
+	}
 	if strings.Contains(modelLower, "glm-5.3-flashx") || strings.Contains(modelLower, "glm-5.3flashx") {
 		return s.fallbackPrices["glm-5.3-flashx"]
 	}
