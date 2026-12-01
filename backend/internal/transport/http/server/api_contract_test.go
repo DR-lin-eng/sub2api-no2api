@@ -360,6 +360,7 @@ func TestAPIContracts(t *testing.T) {
 						"peak_rate_multiplier": 1,
 							"is_exclusive": false,
 							"long_context_pricing_enabled": false,
+							"deepseek_peak_pricing_enabled": false,
 						"status": "active",
 						"subscription_type": "standard",
 						"daily_limit_usd": null,
