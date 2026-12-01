@@ -711,6 +711,9 @@ func (s *OpenAIGatewayService) calculateOpenAIImageCost(
 	// multimodal 是逐模型定价分组：图片必须命中分组或渠道显式配置的价格，
 	// 不允许回落到 CalculateImageCost 内置的默认图片价。
 	multimodal := IsMultimodal(PlatformFromAPIKey(apiKey))
+	if multimodalVideoTokenPricing(resolved, multimodal) {
+		return s.calculateMultimodalVideoTokenCost(ctx, billingModel, apiKey, result, resolved, multiplier)
+	}
 	sizeTier := NormalizeImageBillingTierOrDefault(result.ImageSize)
 	if multimodal {
 		// 尺寸无法映射到计费档位时不能猜 2K：请求没给尺寸且上游也没回传

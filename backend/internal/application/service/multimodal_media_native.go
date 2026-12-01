@@ -81,6 +81,9 @@ func nativeVideoResponse(driver mediaprotocol.Driver, accountID int64, task medi
 	if task.CreatedAt > 0 {
 		payload["created_at"] = task.CreatedAt
 	}
+	if task.CompletionTokens > 0 {
+		payload["usage"] = map[string]int{"completion_tokens": task.CompletionTokens}
+	}
 	if task.Error != "" {
 		payload["error"] = map[string]string{"message": task.Error}
 	}

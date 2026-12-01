@@ -27,7 +27,7 @@ func (ark) URL(base string, op Operation, id string) (string, error) {
 		u.Path = basePath + "/api/v3/images/generations"
 	case op == VideoGenerate:
 		u.Path = basePath + "/api/v3/contents/generations/tasks"
-	case op.IsVideoLookupRequest() && validTaskID(id):
+	case (op.IsVideoLookupRequest() || op == VideoCancel) && validTaskID(id):
 		u.Path = basePath + "/api/v3/contents/generations/tasks/" + id
 	default:
 		return "", fmt.Errorf("%w: Ark operation %s", ErrUnsupported, op)
@@ -206,11 +206,14 @@ func (ark) DecodeTask(op Operation, body []byte, expectedID string) (Task, error
 		Error struct {
 			Message string `json:"message"`
 		} `json:"error"`
+		Usage struct {
+			CompletionTokens int `json:"completion_tokens"`
+		} `json:"usage"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil || !validTaskID(resp.ID) || (expectedID != "" && resp.ID != expectedID) {
 		return Task{}, errors.New("invalid Ark video task response")
 	}
-	task := Task{ID: resp.ID, Seconds: resp.Duration, Resolution: resp.Resolution, CreatedAt: resp.CreatedAt}
+	task := Task{ID: resp.ID, Seconds: resp.Duration, Resolution: resp.Resolution, CreatedAt: resp.CreatedAt, CompletionTokens: max(0, resp.Usage.CompletionTokens)}
 	switch resp.Status {
 	case "":
 		if op != VideoGenerate {
