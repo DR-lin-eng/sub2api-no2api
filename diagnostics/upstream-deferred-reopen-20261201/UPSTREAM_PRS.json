@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 37,
+    "adapted-local-scope": 38,
     "not-applicable-current-scope": 6,
     "retain-local-contract": 1,
     "reuse-current-owner": 15
@@ -1331,6 +1331,26 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "需要在运维错误详情里查看实际上报的身份头时重新核对。"
+    },
+    {
+      "pr": 9008,
+      "merge_sha": "4d4433df09d27e7122e58559f77098c8e077b312",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9008",
+      "diff_sha256": "e3a9a8d1296df4ac46e5e50e3e1e8e7647f315ddc122e0580a5d356507d2d526",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/upstream_billing_group_sync.go",
+        "backend/internal/application/service/upstream_billing_probe.go",
+        "backend/internal/infrastructure/repository/account_repo_extra.go",
+        "backend/internal/transport/http/handler/gateway_key_billing.go",
+        "backend/internal/transport/http/handler/admin/account_upstream_billing_probe.go",
+        "frontend/src/features/admin-accounts/presentation/widgets/edit/EditAccountScheduleCard.vue"
+      ],
+      "decision": "/v1/sub2api/billing 仅在 include=group 时额外读取分组并返回 group_name/group_description，默认响应和查询不变。账号 extra.upstream_billing_group_sync_enabled 依赖自动探测：开启即打开探测，关闭探测即关闭分组同步。定时探测只在开启时带 include=group，名称/备注与探测快照、倍率在同一条带身份 CAS 的 UPDATE 中写入，不写入探测快照。上游文字须为合法 UTF-8；名称单行且不超过 100 字节，描述只允许换行和制表符，否则该字段不写。管理端预览只用已保存账号的连接读取并填入表单，不落库。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "需要在新建账号（未保存凭据）时预览上游分组时重新核对。"
     }
   ]
 }

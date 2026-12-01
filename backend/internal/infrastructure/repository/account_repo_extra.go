@@ -163,6 +163,10 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 	if err != nil {
 		return err
 	}
+	var groupName, groupNotes string
+	if snapshot.Status == service.UpstreamBillingProbeStatusOK && snapshot.GroupSync != nil {
+		groupName, groupNotes = snapshot.GroupSync.Name, snapshot.GroupSync.Description
+	}
 	client := clientFromContext(ctx, r.client)
 	proxyMatches, err := lockAndMatchProbeProxyIdentity(ctx, client, account)
 	if err != nil {
@@ -186,6 +190,20 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 				THEN $10::numeric
 				ELSE rate_multiplier
 			END,
+			name = CASE
+				WHEN $11::text <> ''
+					AND extra @> '{"upstream_billing_probe_enabled": true}'::jsonb
+					AND extra @> '{"upstream_billing_group_sync_enabled": true}'::jsonb
+				THEN $11::text
+				ELSE name
+			END,
+			notes = CASE
+				WHEN $12::text <> ''
+					AND extra @> '{"upstream_billing_probe_enabled": true}'::jsonb
+					AND extra @> '{"upstream_billing_group_sync_enabled": true}'::jsonb
+				THEN $12::text
+				ELSE notes
+			END,
 			updated_at = NOW()
 		WHERE id = $2
 			AND platform = $3
@@ -196,7 +214,7 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 			AND COALESCE(extra -> 'upstream_billing_probe_enabled', 'null'::jsonb) = $8::jsonb
 			AND COALESCE(extra -> 'upstream_billing_rate_sync_enabled', 'null'::jsonb) = $9::jsonb
 			AND deleted_at IS NULL
-	`, string(payload), account.ID, account.Platform, account.Type, string(credentials), proxyID, string(expectedSnapshotJSON), string(expectedEnabledJSON), string(expectedRateSyncEnabledJSON), rateMultiplier)
+	`, string(payload), account.ID, account.Platform, account.Type, string(credentials), proxyID, string(expectedSnapshotJSON), string(expectedEnabledJSON), string(expectedRateSyncEnabledJSON), rateMultiplier, groupName, groupNotes)
 	if err != nil {
 		return err
 	}
@@ -390,6 +408,7 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 		updates.Extra[service.UpstreamBillingProbeEnabledExtraKey] = *updates.ProbeEnabled
 		if !*updates.ProbeEnabled {
 			updates.Extra[service.UpstreamBillingRateSyncEnabledExtraKey] = false
+			updates.Extra[service.UpstreamBillingGroupSyncEnabledExtraKey] = false
 		}
 	}
 	// JSONB 需要合并而非覆盖，使用 raw SQL 保持旧行为。

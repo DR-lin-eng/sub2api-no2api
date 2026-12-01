@@ -107,6 +107,7 @@ type EditorFields =
     | 'openaiPassthroughModelFilterEnabled'
     | 'upstreamBillingAutoProbeEnabled'
     | 'upstreamBillingRateSyncEnabled'
+    | 'upstreamBillingGroupSyncEnabled'
     | 'webSearchEmulationMode'
   > &
   Pick<
@@ -1084,6 +1085,8 @@ export function buildEditAccountUpdatePayload(
       context.upstreamBillingAutoProbeEnabled.value
     payload.upstream_billing_rate_sync_enabled =
       context.upstreamBillingRateSyncEnabled.value
+    payload.upstream_billing_group_sync_enabled =
+      context.upstreamBillingGroupSyncEnabled.value
     if (context.upstreamBillingRateSyncEnabled.value) {
       delete payload.rate_multiplier
     }
