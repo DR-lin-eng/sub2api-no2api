@@ -25,6 +25,8 @@ type DialerOptions struct {
 	Timeout   time.Duration
 	KeepAlive time.Duration
 	Resolver  IPResolver
+	// DeadPeer optionally shortens dead-connection detection; zero is off.
+	DeadPeer DeadPeer
 }
 
 func NewDialContext(route Route, policy Policy, opts DialerOptions) (func(context.Context, string, string) (net.Conn, error), error) {
@@ -46,6 +48,7 @@ func NewDialContext(route Route, policy Policy, opts DialerOptions) (func(contex
 	}
 	base := &net.Dialer{Timeout: timeout, KeepAlive: keepAlive}
 	if effective.Mode == ModeDirect {
+		opts.DeadPeer.Apply(base)
 		return base.DialContext, nil
 	}
 	if runtime.GOOS != "linux" {
@@ -62,6 +65,7 @@ func NewDialContext(route Route, policy Policy, opts DialerOptions) (func(contex
 			return enableIPv6FreeBind(raw)
 		}
 	}
+	opts.DeadPeer.Apply(base)
 	resolver := opts.Resolver
 	if resolver == nil {
 		resolver = net.DefaultResolver
