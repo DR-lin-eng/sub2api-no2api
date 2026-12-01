@@ -183,6 +183,17 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		h.responsesErrorResponse(c, status, code, message)
 		return
 	}
+	inflightRelease, err := h.billingCacheService.ReserveInflightBalance(requestCtx, apiKey.User, apiKey.Group, subscription)
+	if err != nil {
+		reqLog.Info("gateway.responses.inflight_balance_reservation_rejected", zap.Error(err))
+		status, code, message, retryAfter := billingErrorDetails(err)
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(retryAfter))
+		}
+		h.responsesErrorResponse(c, status, code, message)
+		return
+	}
+	defer inflightRelease()
 
 	// Parse request for session hash
 	// body was validated above and only rewritten through sjson since then.

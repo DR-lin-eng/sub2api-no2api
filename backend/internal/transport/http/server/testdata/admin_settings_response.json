@@ -323,6 +323,8 @@
     "openai_oauth_gateway_rate_limit_enabled": false,
     "openai_oauth_gateway_rate_limit_rpm": 60,
     "openai_oauth_scheduling_rate_multiplier": 0.05,
+    "openai_oauth_scheduling_use_account_rate": false,
+    "openai_scheduling_account_rate_fallback_enabled": false,
     "openai_request_integrity_observe_enabled": false,
     "openai_request_timezone": "Asia/Singapore",
     "openai_request_timezone_enabled": true,
