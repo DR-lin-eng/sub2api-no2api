@@ -94,11 +94,18 @@ func NormalizeMaxReasoningEffort(raw string) string {
 	}
 }
 
+// anthropicReasoningEffortValues are the output_config.effort levels Claude accepts.
+var anthropicReasoningEffortValues = []string{"low", "medium", "high", "xhigh", "max"}
+
 func reasoningEffortValuesForPlatform(platform string) []string {
-	if platform != PlatformOpenAI && platform != PlatformComposite {
+	switch platform {
+	case PlatformOpenAI, PlatformComposite:
+		return openAIReasoningEffortValues
+	case PlatformAnthropic:
+		return anthropicReasoningEffortValues
+	default:
 		return nil
 	}
-	return openAIReasoningEffortValues
 }
 
 func normalizeMaxReasoningEffortForPlatform(platform, raw string) (string, error) {
@@ -109,7 +116,8 @@ func normalizeMaxReasoningEffortForPlatform(platform, raw string) (string, error
 	allowedValues := reasoningEffortValuesForPlatform(platform)
 	if len(allowedValues) == 0 {
 		return "", fmt.Errorf(
-			"reasoning effort policy is only supported for platforms %q and %q",
+			"reasoning effort policy is only supported for platforms %q, %q and %q",
+			PlatformAnthropic,
 			PlatformOpenAI,
 			PlatformComposite,
 		)
@@ -149,7 +157,7 @@ func normalizeMaxReasoningEffortOverLimitForPlatform(platform, raw string) (stri
 			raw, ReasoningEffortOverLimitDowngrade, ReasoningEffortOverLimitDeny)
 	}
 	if value == ReasoningEffortOverLimitDeny && len(reasoningEffortValuesForPlatform(platform)) == 0 {
-		return "", fmt.Errorf("reasoning effort policy is only supported for platforms %q and %q", PlatformOpenAI, PlatformComposite)
+		return "", fmt.Errorf("reasoning effort policy is only supported for platforms %q, %q and %q", PlatformAnthropic, PlatformOpenAI, PlatformComposite)
 	}
 	return value, nil
 }
@@ -365,7 +373,7 @@ func ApplyOpenAIReasoningEffortPolicy(body []byte, maxEffort string, mappings []
 
 	result := body
 	changed := false
-	for _, path := range []string{"reasoning.effort", "reasoning_effort"} {
+	for _, path := range []string{"reasoning.effort", "reasoning_effort", "output_config.effort"} {
 		field := gjson.GetBytes(result, path)
 		if !field.Exists() || field.Type != gjson.String {
 			continue

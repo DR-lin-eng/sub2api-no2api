@@ -116,6 +116,46 @@ func groupForcesOpenAIImageTool(c *gin.Context, apiKey *service.APIKey) bool {
 	return service.GroupForcesOpenAIImageToolForPlatform(apiKey.Group, effectiveAPIKeyPlatform(c, apiKey))
 }
 
+// anthropicReasoningEffortPolicyForRequest returns the group policy for native
+// Anthropic Messages requests. Composite mappings may target "minimal", which
+// Claude does not accept, so they are raised to "low".
+func anthropicReasoningEffortPolicyForRequest(c *gin.Context, apiKey *service.APIKey) (string, []service.ReasoningEffortMapping, string, bool) {
+	if apiKey == nil || apiKey.Group == nil {
+		return "", nil, "", false
+	}
+	if apiKey.Group.Platform != service.PlatformAnthropic && apiKey.Group.Platform != service.PlatformComposite {
+		return "", nil, "", false
+	}
+	if effectiveAPIKeyPlatform(c, apiKey) != service.PlatformAnthropic {
+		return "", nil, "", false
+	}
+	maxEffort := apiKey.Group.MaxReasoningEffort
+	if service.NormalizeMaxReasoningEffort(maxEffort) == "minimal" {
+		maxEffort = "low"
+	}
+	mappings := apiKey.Group.ReasoningEffortMappings
+	for i := range mappings {
+		if service.NormalizeMaxReasoningEffort(mappings[i].To) == "minimal" {
+			mappings = append([]service.ReasoningEffortMapping(nil), apiKey.Group.ReasoningEffortMappings...)
+			for j := range mappings {
+				if service.NormalizeMaxReasoningEffort(mappings[j].To) == "minimal" {
+					mappings[j].To = "low"
+				}
+			}
+			break
+		}
+	}
+	return maxEffort, mappings, apiKey.Group.MaxReasoningEffortOverLimit, true
+}
+
+func applyAnthropicReasoningEffortPolicyForRequest(c *gin.Context, apiKey *service.APIKey, body []byte) ([]byte, bool, error) {
+	maxEffort, mappings, overLimit, ok := anthropicReasoningEffortPolicyForRequest(c, apiKey)
+	if !ok {
+		return body, false, nil
+	}
+	return applyReasoningEffortPolicyRecordingRequested(c, body, maxEffort, mappings, overLimit)
+}
+
 // Compatibility routes carry OpenAI effort fields before conversion to Anthropic.
 func applyAnthropicCompatEffortPolicyForRequest(c *gin.Context, apiKey *service.APIKey, body []byte) ([]byte, bool, error) {
 	if apiKey == nil || apiKey.Group == nil {

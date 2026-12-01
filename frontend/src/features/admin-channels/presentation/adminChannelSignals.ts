@@ -31,6 +31,7 @@ export interface PricingFormEntry {
   fast_multiplier?: number | string | null
   flex_multiplier?: number | string | null
   ultrafast_multiplier?: number | string | null
+  inherit_catalog_image_prices?: boolean
   reasoning_effort_multipliers?: Record<string, number | string | null> | null
   intervals: IntervalFormEntry[]
   time_pricing?: {

@@ -1220,6 +1220,21 @@ pricing:
   # Fallback pricing file
   # 备用定价文件
   fallback_file: "./resources/model-pricing/model_prices_and_context_window.json"
+  # Override patch file (optional, highest priority). Entries are shallow-merged
+  # field by field over catalog/fallback entries; a null value removes the field;
+  # entries absent from both are added when they carry prices. Explicit
+  # nonnegative DeepSeek input/output/cache-read prices (including 0) are final
+  # and skip the official default card and peak multiplier. The scheduler reloads
+  # fallback/override files by content hash every hash_check_interval_minutes.
+  # 覆盖补丁文件（可选，优先级最高）：条目按字段浅合并覆盖目录/回退数据，null 删除字段；
+  # 两层都没有的模型需自带价格字段才会新增。DeepSeek 显式非负的输入/输出/缓存读单价（含 0）
+  # 按该价计费，不叠加官方默认价与高峰倍率。定时器按内容哈希热重载 fallback/override 文件。
+  # override_file: "./data/model_pricing_overrides.json"
+  # Derive long-context ladders from catalog *_above_XXXk_tokens prices when an
+  # entry has no long_context_* fields. Default false keeps existing bills.
+  # 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（条目无 long_context_* 字段时）；
+  # 默认 false，保持现有账单。
+  derive_long_context_from_catalog: false
   # Update interval in hours
   # 更新间隔（小时）
   update_interval_hours: 24

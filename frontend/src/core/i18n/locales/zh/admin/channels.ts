@@ -146,6 +146,8 @@ export default {
         fastMultiplier: 'Fast 倍率',
         flexMultiplier: 'Flex 倍率',
         ultrafastMultiplier: 'Ultrafast 倍率',
+        inheritCatalogImagePrices: '图片价留空时沿用目录价',
+        inheritCatalogImagePricesHint: '关闭（默认）：留空的图片输出价按 0 计费，图片输入价按输入价计费。开启：留空的图片价沿用模型目录价。',
         reasoningEffortMultipliers: '推理强度倍率',
         reasoningEffortMultipliersHint: '按最终发往上游的推理强度放大 token 费用，留空按 1 倍计费。',
         tierMultiplierPlaceholder: '留空使用默认倍率',
