@@ -103,6 +103,8 @@ type BackupScheduleConfig struct {
 	CronExpr    string `json:"cron_expr"`    // cron 表达式，如 "0 2 * * *" 每天凌晨2点
 	RetainDays  int    `json:"retain_days"`  // 备份文件过期天数，默认14，0=不自动清理
 	RetainCount int    `json:"retain_count"` // 最多保留份数，0=不限制
+	// MonthlyArchive 为空或未启用时保持单一保留池（默认）。
+	MonthlyArchive *BackupMonthlyArchiveConfig `json:"monthly_archive,omitempty"`
 }
 
 // BackupRecord 备份记录
@@ -123,6 +125,8 @@ type BackupRecord struct {
 	RestoreStatus string       `json:"restore_status,omitempty"` // "", "running", "completed", "failed"
 	RestoreError  string       `json:"restore_error,omitempty"`
 	RestoredAt    string       `json:"restored_at,omitempty"`
+	// MonthlyArchive 非空表示月度归档：不参与普通保留，删除需显式确认。
+	MonthlyArchive *BackupMonthlyArchive `json:"monthly_archive,omitempty"`
 }
 
 // BackupPart describes one contiguous range of the gzip archive stored as an object.
@@ -437,6 +441,9 @@ func (s *BackupService) GetSchedule(ctx context.Context) (*BackupScheduleConfig,
 }
 
 func (s *BackupService) UpdateSchedule(ctx context.Context, cfg BackupScheduleConfig) (*BackupScheduleConfig, error) {
+	if err := validateBackupRetention(&cfg); err != nil {
+		return nil, err
+	}
 	if cfg.Enabled && cfg.CronExpr == "" {
 		return nil, infraerrors.BadRequest("INVALID_CRON", "cron expression is required when schedule is enabled")
 	}
@@ -550,6 +557,12 @@ func (s *BackupService) executeScheduledBackup(ctx context.Context) (map[string]
 		return nil, err
 	}
 	logger.LegacyPrintf("service.backup", "[Backup] 定时备份完成: id=%s size=%d", record.ID, record.SizeBytes)
+	if archive, err := s.markMonthlyArchive(ctx, record.ID, schedule); err != nil {
+		// 未推进检查点，下一次定时备份会补标到期日期。
+		logger.LegacyPrintf("service.backup", "[Backup] 月度归档标记失败: id=%s err=%v", record.ID, err)
+	} else if archive != nil {
+		logger.LegacyPrintf("service.backup", "[Backup] 定时备份已标记为月度归档: id=%s dates=%v", record.ID, archive.Dates)
+	}
 
 	// 清理过期备份（复用已加载的 schedule）
 	if schedule == nil {
@@ -1178,6 +1191,16 @@ func (s *BackupService) GetBackupRecord(ctx context.Context, backupID string) (*
 }
 
 func (s *BackupService) DeleteBackup(ctx context.Context, backupID string) error {
+	return s.deleteBackup(ctx, backupID, false)
+}
+
+// DeleteArchivedBackup deletes a backup including a monthly archive; the admin
+// confirmed the archive deletion explicitly.
+func (s *BackupService) DeleteArchivedBackup(ctx context.Context, backupID string) error {
+	return s.deleteBackup(ctx, backupID, true)
+}
+
+func (s *BackupService) deleteBackup(ctx context.Context, backupID string, deleteArchived bool) error {
 	s.recordsMu.Lock()
 	defer s.recordsMu.Unlock()
 
@@ -1200,6 +1223,9 @@ func (s *BackupService) DeleteBackup(ctx context.Context, backupID string) error
 	}
 	if found.Status == "running" {
 		return ErrBackupInProgress
+	}
+	if found.MonthlyArchive != nil && !deleteArchived {
+		return ErrBackupArchiveDeleteConfirmRequired
 	}
 	// Keep the record when object deletion is incomplete so the operation can be retried.
 	if err := s.deleteBackupObjects(ctx, found); err != nil {
@@ -1359,10 +1385,8 @@ func (s *BackupService) saveRecord(ctx context.Context, record *BackupRecord) er
 		records = append(records, *record)
 	}
 
-	// 限制记录数量
-	if len(records) > maxBackupRecords {
-		records = records[len(records)-maxBackupRecords:]
-	}
+	// 限制记录数量；月度归档记录仍持有对象，不隐式丢弃。
+	records = trimBackupRecords(records, maxBackupRecords)
 
 	return s.saveRecordsLocked(ctx, records)
 }
@@ -1385,31 +1409,7 @@ func (s *BackupService) cleanupOldBackups(ctx context.Context, schedule *BackupS
 		return records[i].StartedAt > records[j].StartedAt
 	})
 
-	var toDelete []BackupRecord
-	var toKeep []BackupRecord
-
-	for i, r := range records {
-		shouldDelete := false
-
-		// 按保留份数清理
-		if schedule.RetainCount > 0 && i >= schedule.RetainCount {
-			shouldDelete = true
-		}
-
-		// 按保留天数清理
-		if schedule.RetainDays > 0 && r.StartedAt != "" {
-			startedAt, err := time.Parse(time.RFC3339, r.StartedAt)
-			if err == nil && time.Since(startedAt) > time.Duration(schedule.RetainDays)*24*time.Hour {
-				shouldDelete = true
-			}
-		}
-
-		if shouldDelete && r.Status == "completed" {
-			toDelete = append(toDelete, r)
-		} else {
-			toKeep = append(toKeep, r)
-		}
-	}
+	toDelete, toKeep, metadataChanged := backupRetentionPlan(records, schedule, time.Now())
 
 	var cleanupErrs []error
 	deletedCount := 0
@@ -1421,7 +1421,7 @@ func (s *BackupService) cleanupOldBackups(ctx context.Context, schedule *BackupS
 		}
 		deletedCount++
 	}
-	if len(toDelete) > 0 {
+	if len(toDelete) > 0 || metadataChanged {
 		// Preserve a stable newest-first order after reinserting failed deletions.
 		sort.Slice(toKeep, func(i, j int) bool { return toKeep[i].StartedAt > toKeep[j].StartedAt })
 		if err := s.saveRecordsLocked(ctx, toKeep); err != nil {
