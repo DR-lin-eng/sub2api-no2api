@@ -45,20 +45,54 @@ func (s *PricingService) buildPricingData(body []byte, applyCatalogCorrections b
 }
 
 // correctCatalogPricingPreservingOverrides 执行默认目录的窄范围价格修正，但 override
-// 文件触及的条目保留运营者写入的值。
+// 文件显式写入的字段保留运营者的值；同条目未写入的字段仍采用修正后的价格。
 func (s *PricingService) correctCatalogPricingPreservingOverrides(data map[string]*LiteLLMModelPricing, overrides map[string]json.RawMessage) {
-	saved := make(map[string]LiteLLMModelPricing, len(overrides))
-	for name := range overrides {
-		if p := data[name]; p != nil {
-			saved[name] = *p
+	saved := make(map[string][]byte, len(overrides))
+	for name, patch := range overrides {
+		p := data[name]
+		if p == nil {
+			continue
+		}
+		if fields := overriddenPricingFields(p, patch); fields != nil {
+			saved[name] = fields
 		}
 	}
 	s.correctDefaultCatalogPricing(data)
-	for name, value := range saved {
+	for name, fields := range saved {
 		if p := data[name]; p != nil {
-			*p = value
+			_ = json.Unmarshal(fields, p)
 		}
 	}
+}
+
+// overriddenPricingFields 返回 p 中被 patch 写入的字段（JSON 对象），用于修正后回填。
+func overriddenPricingFields(p *LiteLLMModelPricing, patch json.RawMessage) []byte {
+	var patchKeys map[string]json.RawMessage
+	if err := json.Unmarshal(patch, &patchKeys); err != nil || len(patchKeys) == 0 {
+		return nil
+	}
+	current, err := json.Marshal(p)
+	if err != nil {
+		return nil
+	}
+	var currentFields map[string]json.RawMessage
+	if err := json.Unmarshal(current, &currentFields); err != nil {
+		return nil
+	}
+	kept := make(map[string]json.RawMessage, len(patchKeys))
+	for key := range patchKeys {
+		if value, ok := currentFields[key]; ok {
+			kept[key] = value
+		}
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	out, err := json.Marshal(kept)
+	if err != nil {
+		return nil
+	}
+	return out
 }
 
 // loadPricingOverrideEntries 读取 override 文件的原始条目。未配置返回 nil；

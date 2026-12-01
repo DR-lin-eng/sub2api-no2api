@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -242,4 +243,27 @@ func TestCodexManifestFallbackAdvertisesUltrafastOnlyForUltrafastModels(t *testi
 		string(codexManifestFallbackServiceTiers("gpt-6-astra")))
 	require.JSONEq(t, `[{"id":"priority","name":"Fast","description":"Priority processing for lower latency."}]`,
 		string(codexManifestFallbackServiceTiers("gpt-5.6")))
+}
+
+func TestCorrectCatalogPricingPreservingOverridesKeepsOnlyPatchedFields(t *testing.T) {
+	svc := &PricingService{cfg: &config.Config{}}
+	svc.cfg.Pricing.RemoteURL = "https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.json"
+	data := map[string]*LiteLLMModelPricing{
+		"gemini-3.7-flash": {
+			LiteLLMProvider:             "gemini",
+			InputCostPerToken:           0.75e-6,
+			OutputCostPerToken:          3.75e-6,
+			CacheReadInputTokenCost:     0.075e-6,
+			CacheCreationInputTokenCost: 9e-6,
+		},
+	}
+	overrides := map[string]json.RawMessage{"gemini-3.7-flash": json.RawMessage(`{"cache_creation_input_token_cost":0.000009}`)}
+
+	svc.correctCatalogPricingPreservingOverrides(data, overrides)
+
+	p := data["gemini-3.7-flash"]
+	require.InDelta(t, 1.5e-6, p.InputCostPerToken, 1e-15)
+	require.InDelta(t, 7.5e-6, p.OutputCostPerToken, 1e-15)
+	require.InDelta(t, 0.15e-6, p.CacheReadInputTokenCost, 1e-15)
+	require.InDelta(t, 9e-6, p.CacheCreationInputTokenCost, 1e-15)
 }
