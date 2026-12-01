@@ -248,6 +248,14 @@ func WithPolicy(ctx context.Context, policy *Policy) context.Context {
 	return context.WithValue(ctx, scopeContextKey{}, policy)
 }
 
+// WithoutPolicy hides the policy from nested lookups that must see real ownership.
+func WithoutPolicy(ctx context.Context) context.Context {
+	if PolicyFromContext(ctx) == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, scopeContextKey{}, (*Policy)(nil))
+}
+
 // PolicyFromContext returns the active resource policy, or nil when the caller
 // is not a resource-restricted key.
 func PolicyFromContext(ctx context.Context) *Policy {

@@ -439,6 +439,9 @@ func (r *groupRepository) List(ctx context.Context, params pagination.Pagination
 
 func (r *groupRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, platform, status, search string, isExclusive *bool) ([]service.Group, *pagination.PaginationResult, error) {
 	q := r.client.Group.Query()
+	if scope, restricted := adminScopeGroupPredicate(ctx); restricted {
+		q = q.Where(scope)
+	}
 
 	if platform != "" {
 		q = q.Where(group.PlatformEQ(platform))
@@ -640,7 +643,11 @@ func groupListOrder(params pagination.PaginationParams) []func(*entsql.Selector)
 }
 
 func (r *groupRepository) ListActive(ctx context.Context) ([]service.Group, error) {
-	groups, err := r.client.Group.Query().
+	scoped := r.client.Group.Query()
+	if scope, restricted := adminScopeGroupPredicate(ctx); restricted {
+		scoped = scoped.Where(scope)
+	}
+	groups, err := scoped.
 		Where(group.StatusEQ(service.StatusActive)).
 		Order(dbent.Asc(group.FieldSortOrder), dbent.Asc(group.FieldID)).
 		All(ctx)
@@ -713,7 +720,11 @@ func (r *groupRepository) ListActiveIDs(ctx context.Context) ([]int64, error) {
 }
 
 func (r *groupRepository) ListActiveByPlatform(ctx context.Context, platform string) ([]service.Group, error) {
-	groups, err := r.client.Group.Query().
+	scoped := r.client.Group.Query()
+	if scope, restricted := adminScopeGroupPredicate(ctx); restricted {
+		scoped = scoped.Where(scope)
+	}
+	groups, err := scoped.
 		Where(group.StatusEQ(service.StatusActive), group.PlatformEQ(platform)).
 		Order(dbent.Asc(group.FieldSortOrder), dbent.Asc(group.FieldID)).
 		All(ctx)
