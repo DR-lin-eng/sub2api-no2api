@@ -492,7 +492,10 @@ export default {
         statusDisabled: '功能未启用',
       },
       errors: {
-        loadFailed: '加载邀请返利记录失败'
+        loadFailed: '加载邀请返利记录失败',
+        AFFILIATE_QUOTA_INSUFFICIENT: '可提返利余额不足',
+        AFFILIATE_WITHDRAW_AMOUNT_INVALID: '提现金额无效',
+        IDEMPOTENCY_KEY_CONFLICT: '该提现请求已以不同数据提交，请重试'
       },
       records: {
         search: '搜索',
@@ -517,7 +520,17 @@ export default {
         historyQuotaAfter: '提取后历史返利',
         invitedAt: '邀请时间',
         rebatedAt: '返利时间',
-        transferredAt: '提取时间'
+        transferredAt: '提取时间',
+        action: '类型',
+        actionTransfer: '转入余额',
+        actionWithdraw: '线下提现'
+      },
+      withdraw: {
+        title: '登记线下提现',
+        hint: '登记已在站外完成的打款。金额从可提返利中扣除，登记后不可撤销。',
+        amount: '提现金额',
+        submit: '登记提现',
+        success: '线下提现已登记'
       },
       overview: {
         title: '用户返利概览',

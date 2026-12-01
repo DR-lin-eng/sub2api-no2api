@@ -34,6 +34,10 @@ func (s *affiliateDashboardRepoStub) GetAccruedRebateFromInvitee(context.Context
 func (s *affiliateDashboardRepoStub) ThawFrozenQuota(context.Context, int64) (float64, error) {
 	panic("unexpected call")
 }
+func (s *affiliateDashboardRepoStub) WithdrawQuota(context.Context, int64, float64, string) (*AffiliateWithdrawResult, error) {
+	return nil, nil
+}
+
 func (s *affiliateDashboardRepoStub) TransferQuotaToBalance(context.Context, int64) (float64, float64, error) {
 	panic("unexpected call")
 }

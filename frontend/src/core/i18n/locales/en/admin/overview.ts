@@ -492,7 +492,10 @@ export default {
         statusDisabled: 'Feature Disabled',
       },
       errors: {
-        loadFailed: 'Failed to load affiliate records'
+        loadFailed: 'Failed to load affiliate records',
+        AFFILIATE_QUOTA_INSUFFICIENT: 'Insufficient available affiliate quota',
+        AFFILIATE_WITHDRAW_AMOUNT_INVALID: 'Invalid withdrawal amount',
+        IDEMPOTENCY_KEY_CONFLICT: 'This withdrawal request was already used with different data; please retry'
       },
       records: {
         search: 'Search',
@@ -517,7 +520,17 @@ export default {
         historyQuotaAfter: 'Historical Rebate After',
         invitedAt: 'Invited At',
         rebatedAt: 'Rebated At',
-        transferredAt: 'Transferred At'
+        transferredAt: 'Transferred At',
+        action: 'Type',
+        actionTransfer: 'Transfer to balance',
+        actionWithdraw: 'Offline withdrawal'
+      },
+      withdraw: {
+        title: 'Register Offline Withdrawal',
+        hint: 'Record a payout already made outside the site. The amount is deducted from the available quota and cannot be undone.',
+        amount: 'Withdrawal amount',
+        submit: 'Register withdrawal',
+        success: 'Offline withdrawal registered'
       },
       overview: {
         title: 'Affiliate User Overview',
