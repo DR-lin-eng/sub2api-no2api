@@ -45,6 +45,9 @@ func unsupported(field string) error {
 func (ark) Encode(op Operation, fields map[string]any) ([]byte, error) {
 	prompt, _ := fields["prompt"].(string)
 	model, _ := fields["model"].(string)
+	if _, native := fields["content"]; native && op == VideoGenerate {
+		return encodeNativeVideo(fields)
+	}
 	if strings.TrimSpace(prompt) == "" || strings.TrimSpace(model) == "" {
 		return nil, unsupported("prompt and model are required")
 	}

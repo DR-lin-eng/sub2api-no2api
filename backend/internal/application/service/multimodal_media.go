@@ -283,6 +283,12 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	if err != nil {
 		return nil, err
 	}
+	arkNative := IsMultimodalArkNativeTask(c)
+	if arkNative {
+		if err := requireArkNativeDriver(route.driver); err != nil {
+			return nil, err
+		}
+	}
 	targetURL := route.url
 	if endpoint == MultimodalMediaEndpointVideoContent && route.driver == nil {
 		token, _, err := s.getRequestCredential(ctx, c, account)
@@ -462,7 +468,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	if route.driver != nil && !endpoint.IsImageRequest() && multimodalMediaIsEventStream(responseContentType) {
 		return nil, fmt.Errorf("native media upstream returned an unexpected event stream")
 	}
-	var respBody []byte
+	var respBody, arkNativeUpstream []byte
 	var imageSSEUsage *multimodalMediaUsageMetadata
 	var firstTokenMs *int
 	if route.driver != nil && endpoint.IsImageRequest() && multimodalMediaIsEventStream(responseContentType) {
@@ -513,6 +519,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 			responseContentType = "application/json"
 		} else {
 			var task mediaprotocol.Task
+			arkNativeUpstream = respBody
 			task, err = route.driver.DecodeTask(endpoint, respBody, route.rawID)
 			if err != nil {
 				return nil, err
@@ -571,6 +578,16 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	if endpoint.IsImageRequest() {
 		if priceErr := s.validateMultimodalImageSettlement(ctx, requestInfo.Model, getAPIKeyFromContext(c), usage); priceErr != nil {
 			return nil, priceErr
+		}
+	}
+	if arkNative {
+		publicID := requestID
+		if endpoint.IsVideoGenerationRequest() {
+			publicID = extractGrokMediaVideoRequestID(respBody)
+		}
+		respBody, err = renderArkNativeTaskResponse(endpoint, publicID, arkNativeUpstream)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if clientWantsStream {
