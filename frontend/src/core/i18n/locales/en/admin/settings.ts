@@ -177,6 +177,9 @@ export default {
           cyberSessionBlock: 'Cyber session auto-block',
           cyberSessionBlockHint: 'When enabled, sessions hit by upstream cyber_policy are blocked locally for the TTL and no longer forwarded. Only the offending session is blocked; other sessions on the same key are unaffected.',
           cyberSessionBlockTTL: 'Block TTL (seconds)',
+          userAllowlist: 'Trusted user IDs',
+          userAllowlistPlaceholder: 'e.g. 12, 34',
+          userAllowlistHint: 'Positive user IDs separated by commas or spaces. Hits from these users are still audited, but are never blocked locally, counted toward auto-ban, or emailed.',
         },
         affiliate: {
           title: 'Affiliate (Invite Rebate)',
@@ -1037,7 +1040,11 @@ export default {
         edit: 'Edit',
         rotate: 'Rotate',
         revoke: 'Revoke',
-        noScopedKeys: 'No scoped keys yet'
+        noScopedKeys: 'No scoped keys yet',
+        fullAccess: 'Full-access compatibility mode',
+        fullAccessHint: 'Allows every admin route that machine keys may use, regardless of the scopes above. Credential exports, chat, backup downloads, migration and voucher-secret scopes, and human-session-only actions stay blocked.',
+        confirmFullAccess: 'I understand this key can read and change all eligible admin resources',
+        fullAccessBadge: 'full access'
       },
       overloadCooldown: {
         title: '529 Overload Cooldown',

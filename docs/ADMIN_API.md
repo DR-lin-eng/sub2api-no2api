@@ -105,6 +105,18 @@ curl -X POST "${BASE}/api/v1/admin/settings/admin-api-keys" \
 
 管理员密钥的创建、编辑、轮换、撤销，以及旧版密钥的重新生成和删除，只允许完整管理员的 JWT 会话调用。机器密钥不能管理自身或其他密钥，无论其 scope 或 step-up 开关状态如何；仅含脱敏元数据的列表/状态读取保留原 scope 规则。
 
+### 全权兼容模式
+
+需要覆盖所有机器 Key 可用接口的旧自动化，可以在 scoped Key 上开启 `full_access`。开启必须同时提交 `"confirm_full_access": true`，并经过与迁移授权相同的 step-up；未确认返回 `400`。已开启的 Key 后续编辑不需要重复确认。新建 Key 和升级前已有 Key 默认 `full_access: false`，行为不变。
+
+```json
+{"name": "legacy-automation", "scopes": ["admin.read"], "full_access": true, "confirm_full_access": true}
+```
+
+全权模式只跳过普通 read/write 资源族 scope 匹配；上面列出的敏感读取、客服聊天、站点迁移（仍需 `admin.migration.*`）、卡密明文（仍需 `admin.redeem.secrets`）以及仅限管理员 JWT 的操作继续拒绝。旧版 `legacy` 密钥不能开启全权模式。
+
+资源 ID 级授权（按账号、分组、平台或 IP 限定单个 Key）尚未实现；需要隔离时请为不同集成签发不同 scope 的 Key。
+
 旧版单一 Admin API Key 默认保留 `admin.read`。完整管理员可直接编辑列表中的旧密钥权限和有效期，ID 为 `legacy`，原密钥值保持不变。权限元数据绑定该密钥的摘要；重新生成旧密钥后回到默认只读，不继承此前的额外授权。机器密钥仍不能编辑、轮换自身或管理其他密钥。
 
 ## 权限组与客服角色

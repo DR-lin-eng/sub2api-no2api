@@ -297,6 +297,7 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 		RiskControlEnabled:                                 boolValueOrDefault(req.RiskControlEnabled, previousSettings.RiskControlEnabled),
 		CyberSessionBlockEnabled:                           boolValueOrDefault(req.CyberSessionBlockEnabled, previousSettings.CyberSessionBlockEnabled),
 		CyberSessionBlockTTLSeconds:                        intValueOrDefault(req.CyberSessionBlockTTLSeconds, previousSettings.CyberSessionBlockTTLSeconds),
+		CyberPolicyUserAllowlist:                           stringValueOrDefault(req.CyberPolicyUserAllowlist, previousSettings.CyberPolicyUserAllowlist),
 	}
 }
 

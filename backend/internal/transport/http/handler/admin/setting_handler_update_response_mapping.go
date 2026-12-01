@@ -326,6 +326,7 @@ func buildSettingsUpdateResponsePayload(
 		RiskControlEnabled:          updatedSettings.RiskControlEnabled,
 		CyberSessionBlockEnabled:    updatedSettings.CyberSessionBlockEnabled,
 		CyberSessionBlockTTLSeconds: updatedSettings.CyberSessionBlockTTLSeconds,
+		CyberPolicyUserAllowlist:    updatedSettings.CyberPolicyUserAllowlist,
 		AllowUserViewErrorRequests:  updatedSettings.AllowUserViewErrorRequests,
 		AllowUserViewUsageDetails:   updatedSettings.AllowUserViewUsageDetails,
 	}

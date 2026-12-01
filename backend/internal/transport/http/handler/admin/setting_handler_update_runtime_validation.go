@@ -114,6 +114,14 @@ func validateRuntimeSettingsUpdate(c *gin.Context, prepared *preparedSettingsUpd
 		response.BadRequest(c, "cyber_session_block_ttl_seconds must be > 0")
 		return false
 	}
+	if req.CyberPolicyUserAllowlist != nil {
+		normalized, err := service.NormalizeCyberPolicyUserAllowlist(*req.CyberPolicyUserAllowlist)
+		if err != nil {
+			response.BadRequest(c, err.Error())
+			return false
+		}
+		req.CyberPolicyUserAllowlist = &normalized
+	}
 
 	prepared.defaultSubscriptions = defaultSubscriptions
 	return true
