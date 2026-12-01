@@ -436,7 +436,7 @@
       <div v-else class="text-xs text-gray-400">-</div>
     </template>
 
-    <template v-else-if="['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go'].includes(account.platform)">
+    <template v-else-if="['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline'].includes(account.platform)">
       <CNProviderUsageCell :account="account" />
     </template>
 

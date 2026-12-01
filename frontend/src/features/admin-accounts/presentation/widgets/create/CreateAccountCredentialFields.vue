@@ -105,6 +105,8 @@
       :plan="openCodeAccountMode"
     />
 
+    <ModelRoutedProviderSetup v-if="isModelRoutedProviderPlatform(form.platform)" :platform="form.platform" />
+
     <div>
       <label for="create-account-api-key" class="input-label">{{ t('admin.accounts.apiKeyRequired') }}</label>
       <div class="relative">
@@ -435,6 +437,8 @@ import GrokBaseUrlPresets from '../GrokBaseUrlPresets.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import ModelWhitelistSelector from '../ModelWhitelistSelector.vue'
 import OpenCodeProtocolRulesEditor from '../OpenCodeProtocolRulesEditor.vue'
+import ModelRoutedProviderSetup from '../ModelRoutedProviderSetup.vue'
+import { isModelRoutedProviderPlatform } from '../../modelRoutedProviderCatalog'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import {
   cnSupportsNativeResponses,
