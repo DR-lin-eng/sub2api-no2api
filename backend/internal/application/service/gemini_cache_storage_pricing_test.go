@@ -54,5 +54,9 @@ func TestAddGeminiCacheStorageCost(t *testing.T) {
 
 	untouched := &CostBreakdown{TotalCost: 1}
 	require.Same(t, untouched, addGeminiCacheStorageCost(untouched, &ForwardResult{}, "gemini-2.5-pro", 1))
-	require.InDelta(t, 1, addGeminiCacheStorageCost(&CostBreakdown{TotalCost: 1}, result, "custom-alias", 1).TotalCost, 1e-9)
+	require.InDelta(t, 10, addGeminiCacheStorageCost(&CostBreakdown{TotalCost: 1}, result, "custom-alias", 1).TotalCost, 1e-9)
+	unpriced := &ForwardResult{CacheStorageTokenHours: 2_000_000, Model: "custom-alias"}
+	require.InDelta(t, 1, addGeminiCacheStorageCost(&CostBreakdown{TotalCost: 1}, unpriced, "custom-alias", 1).TotalCost, 1e-9)
+	require.True(t, isGeminiCacheStorageOnly(result))
+	require.False(t, isGeminiCacheStorageOnly(&ForwardResult{CacheStorageTokenHours: 1, Usage: ClaudeUsage{CacheCreationInputTokens: 5}}))
 }

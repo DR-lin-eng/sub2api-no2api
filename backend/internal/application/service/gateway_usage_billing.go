@@ -879,8 +879,15 @@ func (s *GatewayService) calculateRecordUsageCostWithPricing(
 	opts *recordUsageOpts,
 	resolved *ResolvedPricing,
 ) *CostBreakdown {
-	cost := s.calculateRecordUsageBaseCost(ctx, result, apiKey, billingModel, multiplier, imageMultiplier, pricingAt, opts, resolved)
-	return addGeminiCacheStorageCost(cost, result, billingModel, multiplier)
+	var cost *CostBreakdown
+	if !isGeminiCacheStorageOnly(result) {
+		cost = s.calculateRecordUsageBaseCost(ctx, result, apiKey, billingModel, multiplier, imageMultiplier, pricingAt, opts, resolved)
+	}
+	cost = addGeminiCacheStorageCost(cost, result, billingModel, multiplier)
+	if cost == nil {
+		cost = &CostBreakdown{}
+	}
+	return cost
 }
 
 func (s *GatewayService) calculateRecordUsageBaseCost(
