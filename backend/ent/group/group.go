@@ -94,6 +94,8 @@ const (
 	FieldSearchPricePer1k = "search_price_per_1k"
 	// FieldLongContextPricingEnabled holds the string denoting the long_context_pricing_enabled field in the database.
 	FieldLongContextPricingEnabled = "long_context_pricing_enabled"
+	// FieldDeepseekPeakPricingEnabled holds the string denoting the deepseek_peak_pricing_enabled field in the database.
+	FieldDeepseekPeakPricingEnabled = "deepseek_peak_pricing_enabled"
 	// FieldModelPricing holds the string denoting the model_pricing field in the database.
 	FieldModelPricing = "model_pricing"
 	// FieldClaudeCodeOnly holds the string denoting the claude_code_only field in the database.
@@ -264,6 +266,7 @@ var Columns = []string{
 	FieldWebSearchPricePerCall,
 	FieldSearchPricePer1k,
 	FieldLongContextPricingEnabled,
+	FieldDeepseekPeakPricingEnabled,
 	FieldModelPricing,
 	FieldClaudeCodeOnly,
 	FieldIsDistillationGroup,
@@ -385,6 +388,8 @@ var (
 	DefaultVideoRateMultiplier float64
 	// DefaultLongContextPricingEnabled holds the default value on creation for the "long_context_pricing_enabled" field.
 	DefaultLongContextPricingEnabled bool
+	// DefaultDeepseekPeakPricingEnabled holds the default value on creation for the "deepseek_peak_pricing_enabled" field.
+	DefaultDeepseekPeakPricingEnabled bool
 	// DefaultClaudeCodeOnly holds the default value on creation for the "claude_code_only" field.
 	DefaultClaudeCodeOnly bool
 	// DefaultIsDistillationGroup holds the default value on creation for the "is_distillation_group" field.
@@ -637,6 +642,11 @@ func BySearchPricePer1k(opts ...sql.OrderTermOption) OrderOption {
 // ByLongContextPricingEnabled orders the results by the long_context_pricing_enabled field.
 func ByLongContextPricingEnabled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLongContextPricingEnabled, opts...).ToFunc()
+}
+
+// ByDeepseekPeakPricingEnabled orders the results by the deepseek_peak_pricing_enabled field.
+func ByDeepseekPeakPricingEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDeepseekPeakPricingEnabled, opts...).ToFunc()
 }
 
 // ByClaudeCodeOnly orders the results by the claude_code_only field.

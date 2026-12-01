@@ -115,6 +115,7 @@ export interface Group {
   weekly_limit_usd: number | null
   monthly_limit_usd: number | null
   long_context_pricing_enabled?: boolean
+  deepseek_peak_pricing_enabled?: boolean
   allow_image_generation: boolean
   openai_force_image_tool: boolean
   allow_batch_image_generation: boolean

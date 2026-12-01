@@ -69,8 +69,11 @@ type Group struct {
 	// LongContextPricingEnabled gates official and channel long-context tiers;
 	// group token cards always provide only the base price.
 	LongContextPricingEnabled bool
-	ModelPricing              []ChannelModelPricing
-	modelPricingIndex         *groupModelPricingIndex
+	// DeepSeekPeakPricingEnabled applies the official DeepSeek peak window to
+	// default prices; off bills the off-peak price all day.
+	DeepSeekPeakPricingEnabled bool
+	ModelPricing               []ChannelModelPricing
+	modelPricingIndex          *groupModelPricingIndex
 
 	// Claude Code 客户端限制
 	ClaudeCodeOnly      bool

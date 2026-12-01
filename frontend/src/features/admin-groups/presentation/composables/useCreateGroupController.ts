@@ -237,6 +237,7 @@ export function useCreateGroupController({
     createForm.weekly_limit_usd = null;
     createForm.monthly_limit_usd = null;
     createForm.long_context_pricing_enabled = true;
+    createForm.deepseek_peak_pricing_enabled = true;
     createForm.model_pricing = [];
     createForm.allow_image_generation = false;
     createForm.openai_force_image_tool = false;

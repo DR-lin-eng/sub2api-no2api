@@ -112,6 +112,7 @@ func cloneGroupForDuplicate(source *Group, operationID string) *Group {
 		MonthlyLimitUSD:                 cloneGroupValuePointer(source.MonthlyLimitUSD),
 		DefaultValidityDays:             source.DefaultValidityDays,
 		LongContextPricingEnabled:       source.LongContextPricingEnabled,
+		DeepSeekPeakPricingEnabled:      source.DeepSeekPeakPricingEnabled,
 		ModelPricing:                    cloneGroupModelPricing(source.ModelPricing),
 		AllowImageGeneration:            source.AllowImageGeneration,
 		OpenAIForceImageTool:            source.OpenAIForceImageTool,

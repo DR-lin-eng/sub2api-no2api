@@ -29175,6 +29175,7 @@ type GroupMutation struct {
 	search_price_per_1k                     *float64
 	addsearch_price_per_1k                  *float64
 	long_context_pricing_enabled            *bool
+	deepseek_peak_pricing_enabled           *bool
 	model_pricing                           *json.RawMessage
 	appendmodel_pricing                     json.RawMessage
 	claude_code_only                        *bool
@@ -31291,6 +31292,42 @@ func (m *GroupMutation) ResetLongContextPricingEnabled() {
 	m.long_context_pricing_enabled = nil
 }
 
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (m *GroupMutation) SetDeepseekPeakPricingEnabled(b bool) {
+	m.deepseek_peak_pricing_enabled = &b
+}
+
+// DeepseekPeakPricingEnabled returns the value of the "deepseek_peak_pricing_enabled" field in the mutation.
+func (m *GroupMutation) DeepseekPeakPricingEnabled() (r bool, exists bool) {
+	v := m.deepseek_peak_pricing_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeepseekPeakPricingEnabled returns the old "deepseek_peak_pricing_enabled" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldDeepseekPeakPricingEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeepseekPeakPricingEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeepseekPeakPricingEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeepseekPeakPricingEnabled: %w", err)
+	}
+	return oldValue.DeepseekPeakPricingEnabled, nil
+}
+
+// ResetDeepseekPeakPricingEnabled resets all changes to the "deepseek_peak_pricing_enabled" field.
+func (m *GroupMutation) ResetDeepseekPeakPricingEnabled() {
+	m.deepseek_peak_pricing_enabled = nil
+}
+
 // SetModelPricing sets the "model_pricing" field.
 func (m *GroupMutation) SetModelPricing(jm json.RawMessage) {
 	m.model_pricing = &jm
@@ -32877,7 +32914,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 67)
+	fields := make([]string, 0, 68)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -32994,6 +33031,9 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.long_context_pricing_enabled != nil {
 		fields = append(fields, group.FieldLongContextPricingEnabled)
+	}
+	if m.deepseek_peak_pricing_enabled != nil {
+		fields = append(fields, group.FieldDeepseekPeakPricingEnabled)
 	}
 	if m.model_pricing != nil {
 		fields = append(fields, group.FieldModelPricing)
@@ -33165,6 +33205,8 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.SearchPricePer1k()
 	case group.FieldLongContextPricingEnabled:
 		return m.LongContextPricingEnabled()
+	case group.FieldDeepseekPeakPricingEnabled:
+		return m.DeepseekPeakPricingEnabled()
 	case group.FieldModelPricing:
 		return m.ModelPricing()
 	case group.FieldClaudeCodeOnly:
@@ -33308,6 +33350,8 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldSearchPricePer1k(ctx)
 	case group.FieldLongContextPricingEnabled:
 		return m.OldLongContextPricingEnabled(ctx)
+	case group.FieldDeepseekPeakPricingEnabled:
+		return m.OldDeepseekPeakPricingEnabled(ctx)
 	case group.FieldModelPricing:
 		return m.OldModelPricing(ctx)
 	case group.FieldClaudeCodeOnly:
@@ -33645,6 +33689,13 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetLongContextPricingEnabled(v)
+		return nil
+	case group.FieldDeepseekPeakPricingEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeepseekPeakPricingEnabled(v)
 		return nil
 	case group.FieldModelPricing:
 		v, ok := value.(json.RawMessage)
@@ -34409,6 +34460,9 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldLongContextPricingEnabled:
 		m.ResetLongContextPricingEnabled()
+		return nil
+	case group.FieldDeepseekPeakPricingEnabled:
+		m.ResetDeepseekPeakPricingEnabled()
 		return nil
 	case group.FieldModelPricing:
 		m.ResetModelPricing()

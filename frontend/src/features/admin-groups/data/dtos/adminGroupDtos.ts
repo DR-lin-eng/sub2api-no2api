@@ -100,6 +100,7 @@ export interface CreateGroupRequest {
   weekly_limit_usd?: number | null
   monthly_limit_usd?: number | null
   long_context_pricing_enabled?: boolean
+  deepseek_peak_pricing_enabled?: boolean
   model_pricing?: ChannelModelPricing[]
   allow_image_generation?: boolean
   openai_force_image_tool?: boolean
