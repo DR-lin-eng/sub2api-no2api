@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
@@ -48,6 +49,13 @@ var openAIReasoningEffortValues = []string{"minimal", "low", "medium", "high", "
 type openAIReasoningEffortPolicyContextKey struct{}
 
 type requestedReasoningEffortContextKey struct{}
+
+// requestedReasoningEffortHolder lets a handler bind the client effort before
+// the service decides whether the bound policy actually rewrites it.
+type requestedReasoningEffortHolder struct {
+	value   string
+	applied atomic.Bool
+}
 
 type openAIReasoningEffortPolicy struct {
 	maxEffort string
@@ -251,7 +259,11 @@ func ApplyOpenAIReasoningEffortPolicyFromContext(ctx context.Context, body []byt
 	if !ok {
 		return body, false, nil
 	}
-	return ApplyOpenAIReasoningEffortPolicy(body, policy.maxEffort, policy.mappings, policy.overLimit)
+	out, changed, err := ApplyOpenAIReasoningEffortPolicy(body, policy.maxEffort, policy.mappings, policy.overLimit)
+	if changed && err == nil {
+		markRequestedReasoningEffortApplied(ctx)
+	}
+	return out, changed, err
 }
 
 // mapReasoningEffort selects the most specific matching rule in one pass:
@@ -417,28 +429,49 @@ func RequestedReasoningEffortFromBody(body []byte) *string {
 	return nil
 }
 
-// WithRequestedReasoningEffort binds the pre-policy client effort to ctx.
+// WithRequestedReasoningEffort binds the client effort of a request whose
+// effort the group policy already rewrote.
 func WithRequestedReasoningEffort(ctx context.Context, effort *string) context.Context {
+	return withRequestedReasoningEffort(ctx, effort, true)
+}
+
+// WithPendingRequestedReasoningEffort binds the client effort for a policy
+// that is applied later by ApplyOpenAIReasoningEffortPolicyFromContext; it is
+// reported only if that call rewrites the effort.
+func WithPendingRequestedReasoningEffort(ctx context.Context, effort *string) context.Context {
+	return withRequestedReasoningEffort(ctx, effort, false)
+}
+
+func withRequestedReasoningEffort(ctx context.Context, effort *string, applied bool) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if effort == nil || strings.TrimSpace(*effort) == "" {
 		return ctx
 	}
-	value := strings.TrimSpace(*effort)
-	return context.WithValue(ctx, requestedReasoningEffortContextKey{}, value)
+	holder := &requestedReasoningEffortHolder{value: strings.TrimSpace(*effort)}
+	holder.applied.Store(applied)
+	return context.WithValue(ctx, requestedReasoningEffortContextKey{}, holder)
 }
 
-// RequestedReasoningEffortFromContext returns the effort bound by WithRequestedReasoningEffort.
+// RequestedReasoningEffortFromContext returns the bound client effort once a
+// policy rewrite has been applied, otherwise nil.
 func RequestedReasoningEffortFromContext(ctx context.Context) *string {
 	if ctx == nil {
 		return nil
 	}
-	value, ok := ctx.Value(requestedReasoningEffortContextKey{}).(string)
-	if !ok || value == "" {
+	holder, ok := ctx.Value(requestedReasoningEffortContextKey{}).(*requestedReasoningEffortHolder)
+	if !ok || holder == nil || !holder.applied.Load() {
 		return nil
 	}
+	value := holder.value
 	return &value
+}
+
+func markRequestedReasoningEffortApplied(ctx context.Context) {
+	if holder, ok := ctx.Value(requestedReasoningEffortContextKey{}).(*requestedReasoningEffortHolder); ok && holder != nil {
+		holder.applied.Store(true)
+	}
 }
 
 func firstNonNilString(values ...*string) *string {

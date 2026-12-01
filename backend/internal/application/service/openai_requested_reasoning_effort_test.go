@@ -48,3 +48,19 @@ func TestRequestedReasoningEffortContextRoundTrip(t *testing.T) {
 }
 
 func stringPtrForTest(value string) *string { return &value }
+
+func TestPendingRequestedReasoningEffortReportedOnlyAfterPolicyRewrite(t *testing.T) {
+	base := WithOpenAIReasoningEffortPolicy(context.Background(), "high", nil, "")
+
+	unchanged := WithPendingRequestedReasoningEffort(base, stringPtrForTest("max"))
+	_, changed, err := ApplyOpenAIReasoningEffortPolicyFromContext(unchanged, []byte(`{"reasoning":{"effort":"medium"}}`))
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.Nil(t, RequestedReasoningEffortFromContext(unchanged))
+
+	rewritten := WithPendingRequestedReasoningEffort(base, stringPtrForTest("max"))
+	_, changed, err = ApplyOpenAIReasoningEffortPolicyFromContext(rewritten, []byte(`{"reasoning":{"effort":"xhigh"}}`))
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, stringPtrForTest("max"), RequestedReasoningEffortFromContext(rewritten))
+}
