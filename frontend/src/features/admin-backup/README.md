@@ -17,6 +17,8 @@
 
 ## 操作边界
 
+月度归档默认关闭。启用后，每个所选日期（超过月末按月末计）当天或之后首个成功的定时备份写入 `monthly_archive`，由持久检查点保证同一日期只标记一次；归档只受归档保留份数约束（0 = 永久），不计入普通过期天数和保留份数。删除归档必须显式确认并携带 `delete_archived=true`，否则后端拒绝。
+
 先保存并测试 S3，再配置定时计划或创建备份；创建响应仅代表任务已受理，按记录状态确认最终完成。恢复由页面确认、密码输入、step-up 与后端共同控制；恢复状态独立于原备份状态。离开页面需停止轮询。
 
 图片存储可选择复用备份 S3 的连接信息，但保留自己的 bucket/prefix；这不等同于把图片内容纳入数据库备份。后端入口见 [backup handler](../../../../backend/internal/transport/http/handler/admin/backup_handler.go) 和 [备份服务](../../../../backend/internal/application/service/backup_service.go)。
