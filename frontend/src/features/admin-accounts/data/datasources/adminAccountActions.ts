@@ -497,3 +497,17 @@ export async function refreshOllamaCloudUsage(id: number): Promise<OllamaCloudUs
   )
   return data
 }
+
+export interface UpstreamGroupPreview {
+  group_name: string
+  group_description: string
+}
+
+/** Reads the upstream group's display text with the saved account's connection; nothing is persisted. */
+export async function previewUpstreamGroup(accountId: number): Promise<UpstreamGroupPreview> {
+  const { data } = await apiClient.post<UpstreamGroupPreview>(
+    '/admin/accounts/upstream-billing-probe/group-preview',
+    { account_id: accountId }
+  )
+  return data
+}

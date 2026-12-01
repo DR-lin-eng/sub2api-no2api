@@ -416,6 +416,7 @@ export interface EditAccountAdvancedContext
   t: Translate
   upstreamBillingAutoProbeEnabled: Ref<boolean>
   upstreamBillingRateSyncEnabled: Ref<boolean>
+  upstreamBillingGroupSyncEnabled: Ref<boolean>
   webSearchEmulationMode: Ref<string>
   webSearchGlobalEnabled: Ref<boolean>
 }
