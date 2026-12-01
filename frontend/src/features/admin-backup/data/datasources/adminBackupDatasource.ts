@@ -19,6 +19,21 @@ export interface BackupScheduleConfig {
   cron_expr: string
   retain_days: number
   retain_count: number
+  /** Omitted or disabled keeps a single retention pool. */
+  monthly_archive?: BackupMonthlyArchiveConfig
+}
+
+export interface BackupMonthlyArchiveConfig {
+  enabled: boolean
+  days: number[]
+  include_month_end: boolean
+  /** 0 keeps archives permanently. */
+  retain_count: number
+}
+
+export interface BackupMonthlyArchive {
+  dates: string[]
+  retain_count: number
 }
 
 export interface BackupRecord {
@@ -38,6 +53,7 @@ export interface BackupRecord {
   restore_status?: BackupRestoreStatus
   restore_error?: string
   restored_at?: string
+  monthly_archive?: BackupMonthlyArchive
 }
 
 export interface BackupPart {
@@ -156,8 +172,10 @@ export async function getBackup(id: string): Promise<BackupRecord> {
   return data
 }
 
-export async function deleteBackup(id: string): Promise<void> {
-  await apiClient.delete(`/admin/backups/${id}`)
+export async function deleteBackup(id: string, options: { deleteArchived?: boolean } = {}): Promise<void> {
+  await apiClient.delete(`/admin/backups/${id}`, {
+    params: options.deleteArchived ? { delete_archived: 'true' } : undefined,
+  })
 }
 
 export async function getDownloadURL(id: string): Promise<BackupDownloadResponse> {
