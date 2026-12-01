@@ -151,3 +151,30 @@ func BenchmarkBackupRetentionPlan(b *testing.B) {
 		_, _, _ = backupRetentionPlan(records, schedule, now)
 	}
 }
+
+func TestBackupServiceMarkMonthlyArchiveCatchesUpPreviousMonthEnd(t *testing.T) {
+	repo := newMockSettingRepo()
+	store := newMockObjectStore()
+	svc := newTestBackupService(repo, &mockDumper{}, store)
+	ctx := context.Background()
+	schedule := &BackupScheduleConfig{CronExpr: "CRON_TZ=UTC 0 2 * * *", MonthlyArchive: &BackupMonthlyArchiveConfig{Enabled: true, IncludeMonthEnd: true, RetainCount: 2}}
+	repo.data[settingKeyBackupArchiveCheckpoint] = "2026-11-29"
+
+	seedBackupRecord(t, svc, store, BackupRecord{ID: "dec2", Status: "completed", TriggeredBy: "scheduled", StartedAt: "2026-12-02T02:00:00Z"})
+	archive, err := svc.markMonthlyArchive(ctx, "dec2", schedule)
+	require.NoError(t, err)
+	require.NotNil(t, archive)
+	require.Equal(t, []string{"2026-11-30"}, archive.Dates)
+	require.Equal(t, "2026-12-02", repo.data[settingKeyBackupArchiveCheckpoint])
+}
+
+func TestTrimBackupRecordsKeepsNewestWhenArchivesFillLimit(t *testing.T) {
+	records := []BackupRecord{
+		{ID: "a1", MonthlyArchive: &BackupMonthlyArchive{}},
+		{ID: "a2", MonthlyArchive: &BackupMonthlyArchive{}},
+		{ID: "new"},
+	}
+	trimmed := trimBackupRecords(records, 2)
+	require.Len(t, trimmed, 3)
+	require.Equal(t, "new", trimmed[2].ID)
+}
