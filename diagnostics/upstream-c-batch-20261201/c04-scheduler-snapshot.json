@@ -1,0 +1,65 @@
+[
+  {
+    "pr": 6557,
+    "merge_sha": "aafe93b335763e0586f4f30665751c279dc78c73",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/6557",
+    "diff_sha256": "6ca255d001c97cbcec7ccadff8ecbca983ebe6de83c17bc96ec34d4f16220f5c",
+    "files": [
+      "backend/internal/transport/http/handler/admin/account_handler.go",
+      "backend/internal/transport/http/handler/admin/account_handler_list_lite.go",
+      "backend/internal/transport/http/handler/admin/account_handler_list_lite_test.go",
+      "docs/ADMIN_API.md",
+      "docs/CODE_MAP.md"
+    ],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/transport/http/handler/admin/account_handler_list_lite.go"
+    ],
+    "decision": "本地重做：lite=1 返回无 credentials/extra 的紧凑行 AccountListLiteItem，仅批量读取当前并发，跳过窗口费用/会话/RPM/调度分/小时用量/CPA/影子补全；独立 lite ETag。默认列表、详情接口和前端编辑流程不变；不引入共享 memo。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "新的 lite 调用方需要紧凑行之外的字段，或管理端主列表改为 lite+按需详情时。"
+  },
+  {
+    "pr": 8251,
+    "merge_sha": "a34f373973bf547ccec301c7405eb45194e1f28a",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8251",
+    "diff_sha256": "07bef7e6b6b467dddb6654dbb03e95101ee219f6e513e331454aaa22f422d8e4",
+    "files": [
+      "backend/internal/infrastructure/repository/scheduler_snapshot_decode_memo.go",
+      "backend/internal/infrastructure/repository/scheduler_snapshot_decode_memo_unit_test.go",
+      "backend/internal/infrastructure/repository/scheduler_snapshot_decode_memo_benchmark_test.go",
+      "backend/internal/infrastructure/repository/scheduler_cache.go",
+      "docs/SCHEDULER_CANDIDATE_INDEX_OPTIMIZATION_CN.md"
+    ],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/infrastructure/repository/scheduler_snapshot_decode_memo.go",
+      "backend/internal/infrastructure/repository/scheduler_cache.go"
+    ],
+    "decision": "重新设计：以 Redis 元数据 payload 逐字节比对的内容寻址解码 memo（32 MiB 上限、随机淘汰、DeleteAccount 释放），master 不可变、每请求深复制并实时套用 last_used。旧节点只写 Redis 也会因 payload 变化重新解码，无 revision 漏发布、无 stale grace、无共享可变快照。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "需要连 Redis 元数据读取也省掉（跨请求共享整组快照）时，须先补齐跨版本 revision 发布与混合版本证明。"
+  },
+  {
+    "pr": 8833,
+    "merge_sha": "8ed701382cbc4eadecc0de0684698ad85cf7cce0",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8833",
+    "diff_sha256": "c1e505adfb8f692e1f0bb799f9e4500ec8db0dfa65a458b30b97b90aece323ef",
+    "files": [
+      "backend/internal/infrastructure/repository/scheduler_cache.go",
+      "backend/internal/infrastructure/repository/scheduler_snapshot_decode_memo.go",
+      "backend/internal/infrastructure/repository/scheduler_snapshot_decode_memo_benchmark_test.go",
+      "docs/SCHEDULER_CANDIDATE_INDEX_OPTIMIZATION_CN.md"
+    ],
+    "status": "partially-implemented",
+    "current_owners": [
+      "backend/internal/infrastructure/repository/scheduler_cache.go"
+    ],
+    "decision": "部分采纳：bucket 读取合并为 ready/active 单次 MGET + 元数据与 last_used 单 pipeline 分块 MGET，解码复用 memo 且单次后备数组分配。不采纳 20 秒 stale grace、200ms last_used 缓存、跨请求浅复制和数据库回源 singleflight（共享结果需跨请求共享可变账号对象）。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "数据库回源成为瓶颈且能为共享结果提供请求级深复制与 fence 证明时，再实现回源合并。"
+  }
+]
