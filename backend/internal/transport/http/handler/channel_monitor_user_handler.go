@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -18,6 +19,13 @@ type ChannelMonitorUserHandler struct {
 	monitorService *service.ChannelMonitorService
 	settingService *service.SettingService
 	qualityService *service.AccountQualityMonitoringService
+	groupLister    channelMonitorViewerGroupLister
+}
+
+// channelMonitorViewerGroupLister resolves the groups an authenticated user may
+// use; it is the same owner that gates API key group binding.
+type channelMonitorViewerGroupLister interface {
+	GetAvailableGroups(ctx context.Context, userID int64) ([]service.Group, error)
 }
 
 // NewChannelMonitorUserHandler 创建 handler。
@@ -37,8 +45,53 @@ func NewChannelMonitorUserHandler(
 	return h
 }
 
-func ProvideChannelMonitorUserHandler(monitorService *service.ChannelMonitorService, settingService *service.SettingService, qualityService *service.AccountQualityMonitoringService) *ChannelMonitorUserHandler {
-	return NewChannelMonitorUserHandler(monitorService, settingService, qualityService)
+func ProvideChannelMonitorUserHandler(
+	monitorService *service.ChannelMonitorService,
+	settingService *service.SettingService,
+	qualityService *service.AccountQualityMonitoringService,
+	apiKeyService *service.APIKeyService,
+) *ChannelMonitorUserHandler {
+	h := NewChannelMonitorUserHandler(monitorService, settingService, qualityService)
+	if apiKeyService != nil {
+		h.groupLister = apiKeyService
+	}
+	return h
+}
+
+func channelMonitorViewerIsAdmin(c *gin.Context) bool {
+	role, ok := middleware.GetUserRoleFromContext(c)
+	return ok && role == service.RoleAdmin
+}
+
+// viewerScope returns the group scope for an authenticated non-admin viewer when
+// channel_monitor_user_group_scope is on; nil means unrestricted (the default).
+// It fails closed when the scope is on but cannot be resolved.
+func (h *ChannelMonitorUserHandler) viewerScope(c *gin.Context) (*service.ChannelMonitorViewerScope, bool) {
+	if h.settingService == nil || channelMonitorViewerIsAdmin(c) {
+		return nil, true
+	}
+	if !h.settingService.GetChannelMonitorViewerRuntime(c.Request.Context()).UserGroupScope {
+		return nil, true
+	}
+	subject, ok := middleware.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 {
+		response.Unauthorized(c, "User not found in context")
+		return nil, false
+	}
+	if h.groupLister == nil {
+		response.Error(c, http.StatusInternalServerError, "channel monitor group authorization unavailable")
+		return nil, false
+	}
+	groups, err := h.groupLister.GetAvailableGroups(c.Request.Context(), subject.UserID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return nil, false
+	}
+	ids := make([]int64, 0, len(groups))
+	for i := range groups {
+		ids = append(ids, groups[i].ID)
+	}
+	return service.NewChannelMonitorViewerScope(ids), true
 }
 
 // PublicQualityDashboard returns a credential-free 24-hour quality snapshot.
@@ -212,7 +265,11 @@ func (h *ChannelMonitorUserHandler) List(c *gin.Context) {
 		response.Success(c, gin.H{"items": []channelMonitorUserListItem{}})
 		return
 	}
-	views, err := h.monitorService.ListUserView(c.Request.Context())
+	scope, ok := h.viewerScope(c)
+	if !ok {
+		return
+	}
+	views, err := h.monitorService.ListUserViewForViewer(c.Request.Context(), scope)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -238,7 +295,11 @@ func (h *ChannelMonitorUserHandler) GetStatus(c *gin.Context) {
 		response.ErrorFrom(c, service.ErrChannelMonitorNotFound)
 		return
 	}
-	h.getStatus(c)
+	scope, ok := h.viewerScope(c)
+	if !ok {
+		return
+	}
+	h.getStatus(c, scope)
 }
 
 // PublicGetStatus GET /api/v1/channel-status-share/:id/status
@@ -246,16 +307,16 @@ func (h *ChannelMonitorUserHandler) PublicGetStatus(c *gin.Context) {
 	if !h.publicShareAllowed(c) {
 		return
 	}
-	h.getStatus(c)
+	h.getStatus(c, nil)
 }
 
-func (h *ChannelMonitorUserHandler) getStatus(c *gin.Context) {
+func (h *ChannelMonitorUserHandler) getStatus(c *gin.Context, scope *service.ChannelMonitorViewerScope) {
 	// 复用 admin.ParseChannelMonitorID 保持错误码与日志一致。
 	id, ok := admin.ParseChannelMonitorID(c)
 	if !ok {
 		return
 	}
-	detail, err := h.monitorService.GetUserDetail(c.Request.Context(), id)
+	detail, err := h.monitorService.GetUserDetailForViewer(c.Request.Context(), id, scope)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -273,7 +334,11 @@ func (h *ChannelMonitorUserHandler) GetBatchStatus(c *gin.Context) {
 		response.Success(c, gin.H{"items": []channelMonitorUserDetailResponse{}})
 		return
 	}
-	h.getBatchStatus(c)
+	scope, ok := h.viewerScope(c)
+	if !ok {
+		return
+	}
+	h.getBatchStatus(c, scope)
 }
 
 // PublicGetBatchStatus POST /api/v1/channel-status-share/status/batch
@@ -281,7 +346,7 @@ func (h *ChannelMonitorUserHandler) PublicGetBatchStatus(c *gin.Context) {
 	if !h.publicShareAllowed(c) {
 		return
 	}
-	h.getBatchStatus(c)
+	h.getBatchStatus(c, nil)
 }
 
 func (h *ChannelMonitorUserHandler) listEnabledMonitors(c *gin.Context) {
@@ -297,7 +362,7 @@ func (h *ChannelMonitorUserHandler) listEnabledMonitors(c *gin.Context) {
 	response.Success(c, gin.H{"items": items})
 }
 
-func (h *ChannelMonitorUserHandler) getBatchStatus(c *gin.Context) {
+func (h *ChannelMonitorUserHandler) getBatchStatus(c *gin.Context, scope *service.ChannelMonitorViewerScope) {
 	var req channelMonitorBatchStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		if _, ok := extractMaxBytesError(err); ok {
@@ -325,7 +390,7 @@ func (h *ChannelMonitorUserHandler) getBatchStatus(c *gin.Context) {
 		return
 	}
 
-	details, err := h.monitorService.GetUserDetails(c.Request.Context(), ids)
+	details, err := h.monitorService.GetUserDetailsForViewer(c.Request.Context(), ids, scope)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -335,4 +400,63 @@ func (h *ChannelMonitorUserHandler) getBatchStatus(c *gin.Context) {
 		items = append(items, userMonitorDetailToResponse(detail))
 	}
 	response.Success(c, gin.H{"items": items})
+}
+
+type channelMonitorUserRankingItem struct {
+	Rank         int      `json:"rank"`
+	UserID       *int64   `json:"user_id,omitempty"`
+	DisplayLabel string   `json:"display_label"`
+	IsSelf       bool     `json:"is_self"`
+	RequestCount int64    `json:"request_count"`
+	SuccessCount int64    `json:"success_count"`
+	FailureCount int64    `json:"failure_count"`
+	SuccessRate  *float64 `json:"success_rate"`
+	AvgTTFTMs    *int     `json:"avg_ttft_ms"`
+}
+
+type channelMonitorUserRankingResponse struct {
+	Enabled bool                            `json:"enabled"`
+	Window  string                          `json:"window"`
+	Items   []channelMonitorUserRankingItem `json:"items"`
+}
+
+// GetUserRanking GET /api/v1/channel-monitors/:id/user-ranking?window=1h|24h
+func (h *ChannelMonitorUserHandler) GetUserRanking(c *gin.Context) {
+	if !h.featureEnabled(c) {
+		response.ErrorFrom(c, service.ErrChannelMonitorNotFound)
+		return
+	}
+	id, ok := admin.ParseChannelMonitorID(c)
+	if !ok {
+		return
+	}
+	isAdmin := channelMonitorViewerIsAdmin(c)
+	var viewerID int64
+	if subject, ok := middleware.GetAuthSubjectFromContext(c); ok {
+		viewerID = subject.UserID
+	}
+	scope, ok := h.viewerScope(c)
+	if !ok {
+		return
+	}
+	ranking, err := h.monitorService.GetUserRanking(c.Request.Context(), id, c.Query("window"), viewerID, isAdmin, scope)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	items := make([]channelMonitorUserRankingItem, 0, len(ranking.Items))
+	for _, item := range ranking.Items {
+		items = append(items, channelMonitorUserRankingItem{
+			Rank:         item.Rank,
+			UserID:       item.UserID,
+			DisplayLabel: item.DisplayLabel,
+			IsSelf:       item.IsSelf,
+			RequestCount: item.RequestCount,
+			SuccessCount: item.SuccessCount,
+			FailureCount: item.FailureCount,
+			SuccessRate:  item.SuccessRate,
+			AvgTTFTMs:    item.AvgTTFTMs,
+		})
+	}
+	response.Success(c, channelMonitorUserRankingResponse{Enabled: ranking.Enabled, Window: ranking.Window, Items: items})
 }

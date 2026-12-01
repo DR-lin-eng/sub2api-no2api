@@ -95,7 +95,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 
 	updates, err := svc.buildSystemSettingsUpdates(context.Background(), settings)
 	require.NoError(t, err)
-	require.Equal(t, 248, len(updates), "system setting key count")
+	require.Equal(t, 251, len(updates), "system setting key count")
 	require.NotContains(t, updates, SettingPaymentVisibleMethodAlipayEnabled)
 	require.NotContains(t, updates, SettingPaymentVisibleMethodWxpayEnabled)
 	require.Equal(t, "false", updates[SettingKeyOpenAIImagesLegacyEnabled])
@@ -114,6 +114,9 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 	require.Equal(t, "true", updates[SettingKeyOpenAIRequestTimezoneEnabled])
 	require.Equal(t, "Asia/Singapore", updates[SettingKeyOpenAIRequestTimezone])
 	require.Equal(t, "20", updates[SettingKeyChannelMonitorTimelinePoints])
+	require.Equal(t, "false", updates[SettingKeyChannelMonitorUserGroupScope])
+	require.Equal(t, "1", updates[SettingKeyChannelMonitorPassiveMinSamples])
+	require.Equal(t, "false", updates[SettingKeyChannelMonitorUserRankingEnabled])
 	// Restore retired defaults only in the historical digest comparison, so all
 	// remaining settings must still match their previously shipped values.
 	baselineUpdates := maps.Clone(updates)
@@ -126,6 +129,9 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 		SettingKeyOpenAILocationLongitude,
 		SettingKeyOpenAIImagesLegacyEnabled,
 		SettingKeyChannelMonitorTimelinePoints,
+		SettingKeyChannelMonitorUserGroupScope,
+		SettingKeyChannelMonitorPassiveMinSamples,
+		SettingKeyChannelMonitorUserRankingEnabled,
 		SettingKeyOpenAIRequestTimezoneEnabled,
 		SettingKeyOpenAIRequestTimezone,
 		SettingKeyActivityCenterEnabled,

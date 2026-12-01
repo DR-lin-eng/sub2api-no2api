@@ -75,3 +75,42 @@ func TestChannelMonitorRepositoryComputePassiveSamplesByGroup(t *testing.T) {
 func int64Pointer(value int64) *int64 {
 	return &value
 }
+
+func TestChannelMonitorRepositoryListPassiveUserRanking(t *testing.T) {
+	db, mock := newSQLMock(t)
+	repo := &channelMonitorRepository{db: db}
+	start := time.Date(2026, 7, 18, 1, 0, 0, 0, time.UTC)
+	end := start.Add(24 * time.Hour)
+
+	mock.ExpectQuery(`(?s)FROM usage_logs ul.*ul.channel_id = \$1.*ul.actual_cost > 0.*GROUP BY ul.user_id.*FROM ops_error_logs e.*e.user_id IS NOT NULL.*GROUP BY e.user_id.*FULL OUTER JOIN error_agg.*LIMIT \$7.*LEFT JOIN users u`).
+		WithArgs(int64(7), nil, "openai", sqlmock.AnyArg(), start, end, 20).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"user_id", "email", "username", "success_count", "failure_count", "avg_ttft_ms",
+		}).
+			AddRow(int64(3), "a@example.com", "alice", int64(10), int64(2), 812.4).
+			AddRow(int64(9), "b@example.com", "", int64(0), int64(4), nil))
+
+	rows, err := repo.ListPassiveUserRanking(
+		context.Background(), int64Pointer(7), nil, "openai", []string{"gpt-5.4"}, start, end, 20,
+	)
+
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.Equal(t, int64(3), rows[0].UserID)
+	require.Equal(t, "alice", rows[0].Username)
+	require.Equal(t, 812, *rows[0].AvgTTFTMs)
+	require.Equal(t, int64(4), rows[1].FailureCount)
+	require.Nil(t, rows[1].AvgTTFTMs)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestChannelMonitorRepositoryListPassiveUserRankingRejectsInvalidTarget(t *testing.T) {
+	repo := &channelMonitorRepository{}
+	start := time.Now()
+	rows, err := repo.ListPassiveUserRanking(context.Background(), nil, nil, "openai", []string{"m"}, start, start.Add(time.Hour), 20)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+	rows, err = repo.ListPassiveUserRanking(context.Background(), int64Pointer(1), nil, "openai", []string{"m"}, start, start.Add(time.Hour), 0)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+}

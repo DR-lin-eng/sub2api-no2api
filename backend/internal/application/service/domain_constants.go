@@ -487,6 +487,16 @@ const (
 	// access the read-only status data through the share endpoints.
 	SettingKeyChannelMonitorPublicShareRequireAuth = "channel_monitor_public_share_require_auth"
 
+	// SettingKeyChannelMonitorUserGroupScope limits authenticated monitor views to
+	// passive monitors whose group or channel groups the viewer may use. Default false.
+	SettingKeyChannelMonitorUserGroupScope = "channel_monitor_user_group_scope"
+	// SettingKeyChannelMonitorPassiveMinSamples is the minimum passive request
+	// count before a window is scored; smaller windows stay unknown. Default 1.
+	SettingKeyChannelMonitorPassiveMinSamples = "channel_monitor_passive_min_samples"
+	// SettingKeyChannelMonitorUserRankingEnabled exposes the masked passive
+	// monitor user ranking to non-admin viewers. Default false; admins always see it.
+	SettingKeyChannelMonitorUserRankingEnabled = "channel_monitor_user_ranking_enabled"
+
 	// SettingKeyAvailableChannelsEnabled is a DB-backed soft switch for the "Available Channels"
 	// user-facing aggregate view. When false: user endpoint returns an empty list and the
 	// sidebar entry is hidden. Defaults to false (opt-in feature).
