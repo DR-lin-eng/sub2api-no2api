@@ -436,6 +436,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 	usageLog.OpenAIWSMode = result.OpenAIWSMode
 	usageLog.NativeCompactionV2 = input.NativeCompactionV2
+	usageLog.UpstreamRequestID = usageUpstreamRequestIDPtr(account, result.ResponseHeaders, result.OpenAIWSMode)
 	usageLog.DurationMs = &durationMs
 	usageLog.FirstTokenMs = usageFirstTokenMs(result.FirstTokenMs, result.ImageCount)
 	usageLog.OpenAITiming = result.OpenAITiming
