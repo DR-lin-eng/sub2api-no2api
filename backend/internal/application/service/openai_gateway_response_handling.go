@@ -32,6 +32,8 @@ type openaiStreamingResult struct {
 	responseID       string
 	imageCount       int
 	imageOutputSizes []string
+	// searchCount is the number of xAI server-side search calls (Grok only).
+	searchCount int
 }
 
 type openaiNonStreamingResult struct {
@@ -40,6 +42,8 @@ type openaiNonStreamingResult struct {
 	responseID       string
 	imageCount       int
 	imageOutputSizes []string
+	// searchCount is the number of xAI server-side search calls (Grok only).
+	searchCount int
 }
 
 func (s *OpenAIGatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string) (*openaiStreamingResult, error) {
@@ -169,6 +173,12 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 
 	usage := &OpenAIUsage{}
 	imageCounter := newOpenAIImageOutputCounter()
+	countGrokSearch := account != nil && account.IsGrok()
+	searchCounter := 0
+	var searchSeen map[string]struct{}
+	if countGrokSearch {
+		searchSeen = make(map[string]struct{})
+	}
 	responseID := ""
 	var firstOutputScanGuard atomic.Bool
 	firstOutputScanGuard.Store(stageFirstOutput)
@@ -382,6 +392,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			responseID:       responseID,
 			imageCount:       imageCounter.BillableCount(),
 			imageOutputSizes: imageCounter.Sizes(),
+			searchCount:      searchCounter,
 		}
 	}
 	flushPending := func(disconnectMessage string) {
@@ -686,6 +697,10 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 					line = "data: " + data
 				}
 				imageCounter.AddSSEData(dataBytes)
+				if countGrokSearch {
+					searchCounter += countGrokNativeSearchCallsInSSEDataDedup(dataBytes, searchSeen)
+					searchCounter = grokSearchCountWithTerminalUsage(searchCounter, dataBytes)
+				}
 
 				// Correct Codex tool calls if needed (apply_patch -> edit, etc.)
 				if correctedData, corrected := s.toolCorrector.CorrectToolCallsInSSEBytes(dataBytes); corrected {
@@ -1615,6 +1630,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 		responseID:       extractOpenAIResponseIDFromJSONBytes(body),
 		imageCount:       extractOpenAIImagesBillableCountFromJSONBytes(body),
 		imageOutputSizes: collectOpenAIResponseImageOutputSizesFromJSONBytes(body),
+		searchCount:      grokSearchCountForAccount(account, countGrokNativeSearchCallsFromJSONBytes, body),
 	}, nil
 }
 
@@ -1749,6 +1765,7 @@ func (s *OpenAIGatewayService) handleSSEToJSONWithAccount(
 		responseID:       extractOpenAIResponseIDFromJSONBytes(body),
 		imageCount:       extractOpenAIImagesBillableCountFromSSEBody(bodyText),
 		imageOutputSizes: collectOpenAIImageOutputSizesFromSSEBody(bodyText),
+		searchCount:      grokSearchCountForAccount(account, countGrokNativeSearchCallsFromSSEBody, bodyText),
 	}, nil
 }
 

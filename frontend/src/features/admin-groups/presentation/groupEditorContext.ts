@@ -69,6 +69,7 @@ export interface GroupEditorFormState {
   video_price_720p: number | string | null;
   video_price_1080p: number | string | null;
   web_search_price_per_call: number | string | null;
+  search_price_per_1k: number | string | null;
   peak_rate_enabled: boolean;
   peak_start: string;
   peak_end: string;

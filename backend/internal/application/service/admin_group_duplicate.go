@@ -130,6 +130,7 @@ func cloneGroupForDuplicate(source *Group, operationID string) *Group {
 		VideoPrice720P:                  cloneGroupValuePointer(source.VideoPrice720P),
 		VideoPrice1080P:                 cloneGroupValuePointer(source.VideoPrice1080P),
 		WebSearchPricePerCall:           cloneGroupValuePointer(source.WebSearchPricePerCall),
+		SearchPricePer1k:                cloneGroupValuePointer(source.SearchPricePer1k),
 		ClaudeCodeOnly:                  source.ClaudeCodeOnly,
 		IsDistillationGroup:             source.IsDistillationGroup,
 		FallbackGroupID:                 cloneGroupValuePointer(source.FallbackGroupID),

@@ -305,7 +305,9 @@ type OpenAIForwardResult struct {
 	VideoCompletionTokens int
 	// WebSearchCalls 是 Codex alpha/search 网页搜索调用次数（每次成功请求为 1）。
 	// 上游不返回 usage 字段，>0 时走按次计费（分组单价 × 次数 × 倍率）。
-	WebSearchCalls      int
+	WebSearchCalls int
+	// SearchCount 是 xAI 服务端搜索工具调用次数，按分组 search_price_per_1k 叠加计费。
+	SearchCount         int
 	ClientOutputStarted bool
 
 	wsReplayInput       []json.RawMessage

@@ -166,6 +166,33 @@ const {
       </div>
     </div>
 
+    <!-- xAI 服务端搜索按次计费（grok 与 composite 平台） -->
+    <div
+      v-if="form.platform === 'grok' || form.platform === 'composite'"
+      class="border-t border-gray-200 dark:border-dark-400 pt-4 mt-4"
+    >
+      <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+        {{ t("admin.groups.grokSearchPricing.title") }}
+      </h4>
+      <div>
+        <label class="input-label">{{
+          t("admin.groups.grokSearchPricing.pricePer1k")
+        }}</label>
+        <input
+          v-model.number="form.search_price_per_1k"
+          type="number"
+          step="0.01"
+          min="0"
+          placeholder="5"
+          class="input"
+          data-testid="group-search-price-per-1k"
+        />
+        <p class="input-hint">
+          {{ t("admin.groups.grokSearchPricing.pricePer1kHint") }}
+        </p>
+      </div>
+    </div>
+
     <!-- OpenAI Live 开关（openai 与 composite 平台） -->
     <div
       v-if="form.platform === 'openai' || form.platform === 'composite'"

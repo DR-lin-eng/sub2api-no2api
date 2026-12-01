@@ -255,6 +255,7 @@ export function useCreateGroupController({
     createForm.video_price_720p = null;
     createForm.video_price_1080p = null;
     createForm.web_search_price_per_call = null;
+    createForm.search_price_per_1k = null;
     createForm.peak_rate_enabled = false;
     createForm.peak_start = "";
     createForm.peak_end = "";
@@ -394,6 +395,9 @@ export function useCreateGroupController({
       }
       requestData.web_search_price_per_call = emptyToNull(
         requestData.web_search_price_per_call,
+      );
+      requestData.search_price_per_1k = emptyToNull(
+        requestData.search_price_per_1k,
       );
       requestData.peak_rate_enabled = createForm.peak_rate_enabled;
       requestData.peak_start = createForm.peak_start;

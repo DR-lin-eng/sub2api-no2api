@@ -44,6 +44,7 @@ const baseGroupFormState = () => {
     video_price_720p: null as number | null,
     video_price_1080p: null as number | null,
     web_search_price_per_call: null as number | null,
+    search_price_per_1k: null as number | null,
     peak_rate_enabled: false,
     peak_start: "",
     peak_end: "",

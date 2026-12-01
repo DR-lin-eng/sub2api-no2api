@@ -133,6 +133,7 @@ type CreateGroupRequest struct {
 	VideoPrice720P                  *float64 `json:"video_price_720p"`
 	VideoPrice1080P                 *float64 `json:"video_price_1080p"`
 	WebSearchPricePerCall           *float64 `json:"web_search_price_per_call"`
+	SearchPricePer1k                *float64 `json:"search_price_per_1k"`
 	ClaudeCodeOnly                  bool     `json:"claude_code_only"`
 	IsDistillationGroup             bool     `json:"is_distillation_group"`
 	FallbackGroupID                 *int64   `json:"fallback_group_id"`
@@ -206,6 +207,7 @@ type UpdateGroupRequest struct {
 	VideoPrice720P                  *float64 `json:"video_price_720p"`
 	VideoPrice1080P                 *float64 `json:"video_price_1080p"`
 	WebSearchPricePerCall           *float64 `json:"web_search_price_per_call"`
+	SearchPricePer1k                *float64 `json:"search_price_per_1k"`
 	ClaudeCodeOnly                  *bool    `json:"claude_code_only"`
 	IsDistillationGroup             *bool    `json:"is_distillation_group"`
 	FallbackGroupID                 *int64   `json:"fallback_group_id"`
@@ -570,6 +572,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		VideoPrice720P:                  req.VideoPrice720P,
 		VideoPrice1080P:                 req.VideoPrice1080P,
 		WebSearchPricePerCall:           req.WebSearchPricePerCall,
+		SearchPricePer1k:                req.SearchPricePer1k,
 		ClaudeCodeOnly:                  req.ClaudeCodeOnly,
 		IsDistillationGroup:             req.IsDistillationGroup,
 		FallbackGroupID:                 req.FallbackGroupID,
@@ -703,6 +706,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		VideoPrice720P:                  req.VideoPrice720P,
 		VideoPrice1080P:                 req.VideoPrice1080P,
 		WebSearchPricePerCall:           req.WebSearchPricePerCall,
+		SearchPricePer1k:                req.SearchPricePer1k,
 		ClaudeCodeOnly:                  req.ClaudeCodeOnly,
 		IsDistillationGroup:             req.IsDistillationGroup,
 		FallbackGroupID:                 req.FallbackGroupID,

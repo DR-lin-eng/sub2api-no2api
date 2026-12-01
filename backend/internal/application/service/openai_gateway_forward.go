@@ -1184,6 +1184,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		var firstTokenMs *int
 		responseID := ""
 		imageCount := 0
+		searchCount := 0
 		var imageOutputSizes []string
 		var responseErr error
 		if reqStream {
@@ -1201,6 +1202,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				firstTokenMs = streamResult.firstTokenMs
 				responseID = strings.TrimSpace(streamResult.responseID)
 				imageCount = streamResult.imageCount
+				searchCount = streamResult.searchCount
 				imageOutputSizes = streamResult.imageOutputSizes
 			}
 		} else {
@@ -1210,6 +1212,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				usage = nonStreamResult.usage
 				responseID = strings.TrimSpace(nonStreamResult.responseID)
 				imageCount = nonStreamResult.imageCount
+				searchCount = nonStreamResult.searchCount
 				imageOutputSizes = nonStreamResult.imageOutputSizes
 			}
 		}
@@ -1245,6 +1248,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			Duration:                      time.Since(startTime),
 			FirstTokenMs:                  firstTokenMs,
 			OpenAITiming:                  observedOpenAITiming(c),
+		}
+		if searchCount > 0 && account != nil && account.IsGrok() {
+			forwardResult.SearchCount = searchCount
 		}
 		if imageCount > 0 {
 			forwardResult.ImageCount = imageCount

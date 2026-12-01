@@ -148,6 +148,7 @@ type Group struct {
 	VideoPrice1080P    *float64 `json:"video_price_1080p"`
 	// Codex alpha/search 网页搜索单次价格（USD/次）；null 表示使用默认价 0.01
 	WebSearchPricePerCall *float64 `json:"web_search_price_per_call"`
+	SearchPricePer1k      *float64 `json:"search_price_per_1k"`
 
 	// Claude Code 客户端限制
 	ClaudeCodeOnly      bool   `json:"claude_code_only"`
