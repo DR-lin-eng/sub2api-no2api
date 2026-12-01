@@ -190,7 +190,41 @@ export async function listByUser(
   return data
 }
 
+export type BulkSubscriptionAction = 'extend' | 'reset_quota' | 'revoke' | 'restore'
+
+export interface BulkSubscriptionActionRequest {
+  subscription_ids: number[]
+  action: BulkSubscriptionAction
+  days?: number
+  daily?: boolean
+  weekly?: boolean
+  monthly?: boolean
+}
+
+export interface BulkSubscriptionActionResult {
+  success_count: number
+  failed_count: number
+  results: Array<{ subscription_id: number; success: boolean; error?: string }>
+}
+
+/**
+ * Apply one action to up to 100 subscriptions; each item reports its own outcome.
+ * The same idempotency key must be reused when retrying an unanswered request.
+ */
+export async function bulkAction(
+  request: BulkSubscriptionActionRequest,
+  idempotencyKey: string
+): Promise<BulkSubscriptionActionResult> {
+  const { data } = await apiClient.post<BulkSubscriptionActionResult>(
+    '/admin/subscriptions/bulk-action',
+    request,
+    { headers: { 'Idempotency-Key': idempotencyKey } }
+  )
+  return data
+}
+
 export const subscriptionsAPI = {
+  bulkAction,
   list,
   getById,
   getProgress,
