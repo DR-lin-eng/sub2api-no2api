@@ -375,6 +375,7 @@ export interface ApiKeyUsageTrendPoint {
 // ==================== Admin User Management ====================
 
 export interface UpdateUserRequest {
+  restrict_public_groups?: boolean
   email?: string
   password?: string
   username?: string

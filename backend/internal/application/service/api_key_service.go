@@ -1324,9 +1324,16 @@ func (s *APIKeyService) SearchAPIKeys(ctx context.Context, userID int64, keyword
 // 与 GetAvailableGroups 的区别：这里保留普通授权的「橱窗」语义，并补充有效订阅，
 // 也不关心分组是否活跃——仅回答"哪些专属分组对该用户可见"。返回值恒非 nil。
 func (s *APIKeyService) GetUserAllowedGroupIDSet(ctx context.Context, userID int64) (map[int64]struct{}, error) {
+	allowed, _, err := s.GetUserGroupVisibility(ctx, userID)
+	return allowed, err
+}
+
+// GetUserGroupVisibility 在 GetUserAllowedGroupIDSet 的基础上返回公开分组限制开关；
+// 开启时公开分组也必须落在返回集合中才对该用户可见。
+func (s *APIKeyService) GetUserGroupVisibility(ctx context.Context, userID int64) (map[int64]struct{}, bool, error) {
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("get user: %w", err)
+		return nil, false, fmt.Errorf("get user: %w", err)
 	}
 	allowed := make(map[int64]struct{}, len(user.AllowedGroups))
 	for _, id := range user.AllowedGroups {
@@ -1335,13 +1342,13 @@ func (s *APIKeyService) GetUserAllowedGroupIDSet(ctx context.Context, userID int
 	if s.userSubRepo != nil {
 		activeSubscriptions, err := s.userSubRepo.ListActiveByUserID(ctx, userID)
 		if err != nil {
-			return nil, fmt.Errorf("list active subscriptions: %w", err)
+			return nil, false, fmt.Errorf("list active subscriptions: %w", err)
 		}
 		for _, subscription := range activeSubscriptions {
 			allowed[subscription.GroupID] = struct{}{}
 		}
 	}
-	return allowed, nil
+	return allowed, user.RestrictPublicGroups, nil
 }
 
 // GetUserGroupRates 获取用户的专属分组倍率配置

@@ -53,6 +53,9 @@ type APIKeyAuthUserSnapshot struct {
 	Concurrency    int                   `json:"concurrency"`
 	SchedulingTier RequestSchedulingTier `json:"scheduling_tier"`
 	AllowedGroups  []int64               `json:"allowed_groups,omitempty"`
+	// RestrictPublicGroups is false in snapshots written before the field existed,
+	// which matches the column default; toggling it invalidates the user's snapshots.
+	RestrictPublicGroups bool `json:"restrict_public_groups,omitempty"`
 
 	// Balance notification fields (required for CheckBalanceAfterDeduction)
 	Email                      string             `json:"email"`
