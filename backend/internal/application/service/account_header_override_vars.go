@@ -175,6 +175,10 @@ func resolveHeaderOverrideVariable(ctx context.Context, scope *HeaderOverrideReq
 	case HeaderOverrideVarAPIKeyID:
 		return positive(scope.apiKeyID)
 	case HeaderOverrideVarGroupID:
+		// Group fallback re-routes the key after authentication; report the group actually scheduled.
+		if groupID := currentAPIKeyRoutingGroupID(ctx); groupID > 0 {
+			return positive(groupID)
+		}
 		return positive(scope.groupID)
 	case HeaderOverrideVarRequestID:
 		if connectionScoped, _ := ctx.Value(headerOverrideConnectionScopeKey{}).(bool); connectionScoped {

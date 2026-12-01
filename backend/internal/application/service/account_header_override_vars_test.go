@@ -98,3 +98,13 @@ func TestHeaderOverrideReportedIdentitySeparatesUsers(t *testing.T) {
 	require.NotEqual(t, account.headerOverrideReportedIdentity(a), account.headerOverrideReportedIdentity(b))
 	require.Empty(t, headerVarAccount(AccountTypeAPIKey, map[string]any{"x-static": "fixed"}).headerOverrideReportedIdentity(a))
 }
+
+func TestHeaderOverrideGroupIDFollowsGroupFallback(t *testing.T) {
+	account := headerVarAccount(AccountTypeAPIKey, map[string]any{"x-group": "{{group_id}}"})
+	fallbackGroupID := int64(9)
+	ctx := context.WithValue(headerVarCtx("r"), ctxkey.APIKeyGroupRouting,
+		&apiKeyGroupRoutingState{apiKey: &APIKey{GroupID: &fallbackGroupID}})
+	h := http.Header{}
+	account.ApplyHeaderOverridesWithContext(ctx, h)
+	require.Equal(t, "9", foldHeader(h, "x-group"))
+}
