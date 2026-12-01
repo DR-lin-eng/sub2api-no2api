@@ -599,8 +599,10 @@ func TestBuildDeepSeekUpstreamModelsRequestUsesAccountBaseURL(t *testing.T) {
 
 	svc := &AccountTestService{cfg: upstreamModelSyncTestConfig()}
 	for baseURL, want := range map[string]string{
-		"":                           DefaultDeepseekBaseURL,
-		"https://relay.example.com/": "https://relay.example.com",
+		"":                                    DefaultDeepseekBaseURL,
+		"https://relay.example.com/":          "https://relay.example.com",
+		DefaultDeepseekAnthropicBaseURL:       DefaultDeepseekBaseURL,
+		"https://relay.example.com/anthropic": "https://relay.example.com",
 	} {
 		req, err := svc.buildUpstreamModelsRequest(context.Background(), &Account{
 			Platform:    PlatformDeepseek,
