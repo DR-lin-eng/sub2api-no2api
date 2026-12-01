@@ -440,6 +440,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 
 	resultWithUsage := func() *OpenAIForwardResult {
 		return &OpenAIForwardResult{
+			ResponseHeaders:               resp.Header,
 			RequestID:                     requestID,
 			Usage:                         usage,
 			Model:                         originalModel,
@@ -596,6 +597,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	_, _ = c.Writer.Write(s.replaceModelInResponseBody(respBody, upstreamModel, originalModel))
 
 	return &OpenAIForwardResult{
+		ResponseHeaders:               resp.Header,
 		RequestID:                     requestID,
 		Usage:                         usage,
 		Model:                         originalModel,

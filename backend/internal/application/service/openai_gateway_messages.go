@@ -2305,6 +2305,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	// resultWithUsage builds the final result snapshot.
 	resultWithUsage := func() *OpenAIForwardResult {
 		return &OpenAIForwardResult{
+			ResponseHeaders:               resp.Header,
 			RequestID:                     requestID,
 			ResponseID:                    responseID,
 			Usage:                         usage,
