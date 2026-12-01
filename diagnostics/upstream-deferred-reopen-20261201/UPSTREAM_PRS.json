@@ -14,10 +14,10 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 32,
-    "not-applicable-current-scope": 5,
+    "adapted-local-scope": 34,
+    "not-applicable-current-scope": 6,
     "retain-local-contract": 1,
-    "reuse-current-owner": 12
+    "reuse-current-owner": 14
   },
   "entries": [
     {
@@ -1166,6 +1166,89 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、单订阅操作语义、幂等协调器处理锁或批量上限变化时重新核对。"
+    },
+    {
+      "pr": 7782,
+      "merge_sha": "bc63bd2874d4d77ed39859cd5399d514b53674d5",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7782",
+      "diff_sha256": "1b189d5e4ef623d45cf341f6d838547d8a962c797a102b5afd7a303a1f0ec491",
+      "files": [],
+      "status": "reuse-current-owner",
+      "current_owners": [
+        "backend/internal/application/service/openai_codex_models_metadata.go",
+        "backend/internal/application/service/openai_codex_models_mapping.go",
+        "backend/internal/modules/modelcatalog/README.md"
+      ],
+      "decision": "复核：Codex 远程模型发现由当前 modelcatalog 按账号模型映射投影，已执行账号映射约束；上游补丁针对本站未启用的 pinned 跨账号聚合路径。能力由当前 owner 覆盖，关闭差异。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁或对应 owner 契约变化时重新核对。"
+    },
+    {
+      "pr": 7793,
+      "merge_sha": "8e2c4fad321fe8ce86d577dd7561c371bf602647",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7793",
+      "diff_sha256": "60c70b782126efdedbb841c114f3ca6db60e5d166448b620e02c0c3e3a053a71",
+      "files": [],
+      "status": "reuse-current-owner",
+      "current_owners": [
+        "backend/internal/application/service/openai_codex_models_metadata.go",
+        "backend/internal/application/service/openai_codex_models_mapping.go",
+        "backend/internal/modules/modelcatalog/README.md"
+      ],
+      "decision": "复核：组合分组显式路由别名已由当前 modelcatalog 显式别名投影列出（B6 #7595 亦覆盖通配放行别名）。上游补丁针对未启用的旧聚合路径，能力由当前 owner 覆盖，关闭差异。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁或对应 owner 契约变化时重新核对。"
+    },
+    {
+      "pr": 9085,
+      "merge_sha": "821701e45bed105e8e98c26d5e3668f98ffee6cc",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9085",
+      "diff_sha256": "020b1f6c5b297687e48fade189ba296574482380681580df276406bd05550db5",
+      "files": [],
+      "status": "not-applicable-current-scope",
+      "current_owners": [
+        "backend/internal/application/service/openai_opencode_session.go",
+        "backend/internal/application/service/openai_gateway_request_build.go"
+      ],
+      "decision": "复核：本站从未注入硬编码旧版 OpenCode User-Agent（保留调用方透传、账号自定义 UA 与请求头覆写），上游修复的故障在本地不存在；X-OpenCode-Session 已采纳。关闭差异。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁或对应 owner 契约变化时重新核对。"
+    },
+    {
+      "pr": 8893,
+      "merge_sha": "fe2d953f528ae05fd6fca494431a096fa6272d7e",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/8893",
+      "diff_sha256": "4d4dab43b9ee93f5166d4a8069d6067e85bdec6f5cd5a86ea4eca759e9c7600a",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/account.go",
+        "backend/internal/application/service/openai_model_mapping.go",
+        "backend/internal/transport/http/handler/openai_gateway_messages.go"
+      ],
+      "decision": "复核：Messages 普通调度按渠道实际映射筛选账号，已覆盖上游“OpenAI OAuth 不接 Claude 模型”的目标；显式透传账号保留本地契约。能力按本地边界完整，关闭差异。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁或对应 owner 契约变化时重新核对。"
+    },
+    {
+      "pr": 8932,
+      "merge_sha": "320695ae72639efba68e25e1ff5094f7fbea46b9",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/8932",
+      "diff_sha256": "df59e409ae453d6ca964f892f878ab976c59f87a75478ffae0ee5973f8de84e8",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/modules/modelcatalog/descriptor.go",
+        "backend/internal/application/service/openai_codex_models_metadata.go"
+      ],
+      "decision": "复核：Codex 目录已支持显式 audio 与嵌套/直接 input_modalities，保留管理员覆盖与账号快照优先级；不按订阅模型 ID 合成整组音频能力是本地契约。能力按本地边界完整，关闭差异。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁或对应 owner 契约变化时重新核对。"
     }
   ]
 }
