@@ -391,6 +391,14 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 
 	// 3) select account (sticky session based on request body)
 	// 优先使用 Gemini CLI 的会话标识（privileged-user-id + tmp 目录哈希）
+	cacheBinding, ok := h.resolveGeminiCachedContentBinding(c, apiKey, body)
+	if !ok {
+		return
+	}
+	if cacheBinding != nil {
+		body = cacheBinding.Body
+	}
+
 	sessionHash := extractGeminiCLISessionHash(c, body)
 	if sessionHash == "" {
 		sessionHash = service.GenerateGeminiContentSessionHash(apiKey.ID, reqModel, body)
@@ -398,6 +406,10 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	sessionKey := sessionHash
 	if sessionHash != "" {
 		sessionKey = "gemini:" + sessionHash
+	}
+	if cacheBinding != nil {
+		// A cache-bound request must reach the cache holder; session stickiness does not apply.
+		sessionKey = ""
 	}
 
 	// 查询粘性会话绑定的账号 ID（用于检测账号切换）
@@ -420,7 +432,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	var geminiPrefixHash string
 	var geminiSessionUUID string
 	var matchedDigestChain string
-	useDigestFallback := sessionBoundAccountID == 0
+	useDigestFallback := sessionBoundAccountID == 0 && cacheBinding == nil
 
 	if useDigestFallback {
 		// 解析 Gemini 请求体
@@ -492,7 +504,23 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 
 	for {
 		c.Request = c.Request.WithContext(h.gatewayService.WithImageScheduling(c.Request.Context(), modelName))
-		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, sessionKey, modelName, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
+		if cacheBinding != nil {
+			if _, failed := fs.FailedAccountIDs[cacheBinding.Account.ID]; failed {
+				// Never switch accounts: the explicit cache exists only on its holder.
+				if fs.LastFailoverErr == nil {
+					googleError(c, http.StatusServiceUnavailable, service.ErrGeminiCachedContentUnavailable.Error())
+				} else {
+					h.handleGeminiFailoverExhausted(c, fs.LastFailoverErr)
+				}
+				return
+			}
+		}
+		var selection *service.AccountSelectionResult
+		if cacheBinding != nil {
+			selection = h.geminiBoundCacheSelection(c.Request.Context(), cacheBinding.Account)
+		} else {
+			selection, err = h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, sessionKey, modelName, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
+		}
 		if err != nil {
 			if failoverClientGone(c) {
 				reqLog.Info("gemini.account_select_aborted_client_disconnected", zap.Error(err))
