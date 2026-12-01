@@ -121,6 +121,12 @@ export default {
           publicShareHint: 'When enabled, administrators can copy a read-only link from the Channel Status page so others can quickly view model status.',
           publicShareRequireAuth: 'Require sign-in for share link',
           publicShareRequireAuthHint: 'When enabled, the shared link redirects to login first; when off, anyone with the link can view the read-only status.',
+          userGroupScope: 'Scope signed-in views by group access',
+          userGroupScopeHint: 'When enabled, non-admin users only see passive monitors whose group (or channel groups) they can use. Active monitors and the share link are unchanged. Off by default.',
+          passiveMinSamples: 'Passive minimum request samples',
+          passiveMinSamplesHint: 'Passive windows with fewer requests stay "unknown" instead of being scored. Range 1 – 10000; 1 keeps the previous behavior.',
+          userRanking: 'Show user ranking to users',
+          userRankingHint: 'When enabled, users see a masked top-20 request ranking for passive monitors in the monitor detail. Administrators always see it.',
         },
         availableChannels: {
           title: 'Available Channels',

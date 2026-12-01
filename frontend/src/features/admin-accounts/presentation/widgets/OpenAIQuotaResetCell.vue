@@ -114,6 +114,7 @@
             :utilization="window.usedPercent"
             :resets-at="window.resetsAt"
             :window-stats="window.windowStats"
+            :estimated-total-cost="estimateWeeklyWindowTotalCost(window.windowDurationMins, window.usedPercent, window.windowStats)"
             :show-now-when-idle="true"
             :color="window.color"
           />
@@ -268,6 +269,7 @@ import type { OpenAIUsageLiveTransport } from '../composables/useAccountsOpenAIU
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import { formatCompactNumber, formatDateTime } from '@/core/utils/format'
 import UsageProgressBar from './UsageProgressBar.vue'
+import { estimateWeeklyWindowTotalCost } from '@/features/admin-accounts/presentation/usageWindowCostEstimate'
 import { useOpenAIUsagePush } from '../composables/useOpenAIUsagePush'
 
 // Account rows are replaced by the admin auto-refresh list. Keep the last

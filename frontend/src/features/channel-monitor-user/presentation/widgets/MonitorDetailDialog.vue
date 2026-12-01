@@ -47,6 +47,11 @@
           </tr>
         </tbody>
       </table>
+      <MonitorUserRanking
+        v-if="showRanking && detail.monitor_mode === 'passive'"
+        :monitor-id="detail.id"
+        class="mt-5"
+      />
     </div>
 
     <template #footer>
@@ -69,6 +74,7 @@ import {
   type UserMonitorDetail,
 } from '@/features/channel-monitor-user/data/datasources/channelMonitorUserDatasource'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
+import MonitorUserRanking from '@/features/channel-monitor-user/presentation/widgets/MonitorUserRanking.vue'
 import { useChannelMonitorFormat } from '@/features/channel-monitor-user/presentation/composables/useChannelMonitorFormat'
 
 const props = defineProps<{
@@ -77,6 +83,7 @@ const props = defineProps<{
   title: string
   initialDetail?: UserMonitorDetail | null
   fetchDetail?: (id: number) => Promise<UserMonitorDetail>
+  showRanking?: boolean
 }>()
 
 defineEmits<{
