@@ -99,7 +99,7 @@ func TestOpenAIGroupForcedServiceTier(t *testing.T) {
 func TestIntervalPricingKeepsChannelTierMultipliers(t *testing.T) {
 	fast := 1.25
 	in := 1e-6
-	pricing := intervalToModelPricing(&PricingInterval{InputPrice: &in}, false, &ChannelModelPricing{FastMultiplier: &fast})
+	pricing := intervalToModelPricing(&PricingInterval{InputPrice: &in}, false, &ChannelModelPricing{FastMultiplier: &fast}, nil)
 	require.NotNil(t, pricing.FastMultiplierOverride)
 	require.Equal(t, fast, *pricing.FastMultiplierOverride)
 }
