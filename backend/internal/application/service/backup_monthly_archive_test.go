@@ -178,3 +178,22 @@ func TestTrimBackupRecordsKeepsNewestWhenArchivesFillLimit(t *testing.T) {
 	require.Len(t, trimmed, 3)
 	require.Equal(t, "new", trimmed[2].ID)
 }
+
+func TestUpdateScheduleEnablingArchiveSkipsEarlierDates(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := newTestBackupService(repo, &mockDumper{}, newMockObjectStore())
+	ctx := context.Background()
+	repo.data[settingKeyBackupArchiveCheckpoint] = "2020-01-01"
+	cfg := BackupScheduleConfig{CronExpr: "CRON_TZ=UTC 0 2 * * *", MonthlyArchive: &BackupMonthlyArchiveConfig{Enabled: true, IncludeMonthEnd: true, RetainCount: 1}}
+
+	_, err := svc.UpdateSchedule(ctx, cfg)
+	require.NoError(t, err)
+	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format(time.DateOnly)
+	require.Equal(t, yesterday, repo.data[settingKeyBackupArchiveCheckpoint])
+
+	// Saving again while already enabled keeps the checkpoint.
+	repo.data[settingKeyBackupArchiveCheckpoint] = "2020-01-02"
+	_, err = svc.UpdateSchedule(ctx, cfg)
+	require.NoError(t, err)
+	require.Equal(t, "2020-01-02", repo.data[settingKeyBackupArchiveCheckpoint])
+}
