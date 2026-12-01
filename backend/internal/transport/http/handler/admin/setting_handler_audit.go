@@ -42,6 +42,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if !equalPlatformQuotaSettings(before.DefaultPlatformQuotas, after.DefaultPlatformQuotas) {
 		changed = append(changed, service.SettingKeyDefaultPlatformQuotas)
 	}
+	if before.DefaultPlatformQuotasApplyToAdminCreated != after.DefaultPlatformQuotasApplyToAdminCreated {
+		changed = append(changed, service.SettingKeyDefaultPlatformQuotasApplyToAdminCreated)
+	}
 	return appendAuthSourceDefaultChanges(changed, beforeAuthSourceDefaults, afterAuthSourceDefaults)
 }
 

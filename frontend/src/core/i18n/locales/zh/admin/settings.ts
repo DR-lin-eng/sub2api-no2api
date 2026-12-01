@@ -514,6 +514,8 @@ export default {
         subscriptionGroup: '订阅分组',
         subscriptionValidityDays: '有效期（天）',
         defaultPlatformQuotas: '默认平台限额（注册时分配）',
+        platformQuotasApplyToAdminCreated: '同时应用于管理员创建的用户',
+        platformQuotasApplyToAdminCreatedHint: '默认关闭。开启后，管理员在后台创建的普通用户也会写入上述默认限额；管理员账号和已有用户不受影响。',
         defaultPlatformQuotasHint: '新用户注册时自动写入平台限额记录；已有用户不受影响。留空 = 该平台该窗口不限制。',
         platformQuotaNotice: '月限额为 30 天滚动窗口，非自然月',
       },

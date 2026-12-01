@@ -519,6 +519,8 @@ export default {
         subscriptionGroup: 'Subscription Group',
         subscriptionValidityDays: 'Validity (days)',
         defaultPlatformQuotas: 'Default Platform Quotas (on signup)',
+        platformQuotasApplyToAdminCreated: 'Also apply to users created by admins',
+        platformQuotasApplyToAdminCreatedHint: 'Off by default. When on, regular users created from the admin console also get these default quotas; admin accounts and existing users are not affected.',
         defaultPlatformQuotasHint: 'Automatically assigned to new users on signup; existing users are not affected. Leave blank = unlimited.',
         platformQuotaNotice: 'Monthly quota uses a 30-day rolling window, not a calendar month.',
       },

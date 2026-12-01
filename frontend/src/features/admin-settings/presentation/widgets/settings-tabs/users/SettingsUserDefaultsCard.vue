@@ -219,6 +219,24 @@
                     {{ t("admin.settings.defaults.platformQuotaNotice") }}
                   </p>
                 </div>
+                <div class="mb-3 flex items-center justify-between gap-4">
+                  <div>
+                    <label class="text-sm font-medium text-gray-900 dark:text-white">
+                      {{ t("admin.settings.defaults.platformQuotasApplyToAdminCreated") }}
+                    </label>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.defaults.platformQuotasApplyToAdminCreatedHint") }}
+                    </p>
+                  </div>
+                  <label class="toggle shrink-0">
+                    <input
+                      v-model="form.default_platform_quotas_apply_to_admin_created"
+                      data-testid="default-platform-quotas-apply-to-admin-created"
+                      type="checkbox"
+                    />
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
                 <div class="overflow-x-auto">
                   <table class="min-w-full text-sm">
                     <thead>

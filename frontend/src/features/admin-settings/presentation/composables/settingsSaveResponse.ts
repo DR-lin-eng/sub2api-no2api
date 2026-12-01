@@ -61,6 +61,8 @@ export function applySettingsSaveResponse({
   form.default_platform_quotas = normalizePlatformQuotasMap(
     updated.default_platform_quotas,
   );
+  form.default_platform_quotas_apply_to_admin_created =
+    updated.default_platform_quotas_apply_to_admin_created === true;
   registrationEmailSuffixWhitelistTags.value =
     normalizeRegistrationEmailSuffixDomains(
       updated.registration_email_suffix_whitelist,
