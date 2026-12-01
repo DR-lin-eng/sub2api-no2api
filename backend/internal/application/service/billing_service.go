@@ -331,6 +331,8 @@ type BillingService struct {
 	// 让 "[Billing] Using fallback pricing" 每个模型每进程最多打一条,
 	// 避免热路径上每请求刷屏(issue #3394)。零值即可用,无需在构造函数初始化。
 	fallbackWarnSeen sync.Map
+
+	cnyPricingEnabled func() bool
 }
 
 // NewBillingService 创建计费服务实例
@@ -1352,6 +1354,10 @@ func (s *BillingService) GetModelPricing(model string) (*ModelPricing, error) {
 func (s *BillingService) getModelPricingAt(model string, pricingAt time.Time) (*ModelPricing, error) {
 	// 标准化模型名称（转小写）
 	model = strings.ToLower(model)
+
+	if cny := s.cnyOfficialPricing(model); cny != nil {
+		return s.applyModelSpecificPricingPolicyEx(model, cny, false, pricingAt), nil
+	}
 
 	// 1. 优先从动态价格服务获取
 	if s.pricingService != nil {

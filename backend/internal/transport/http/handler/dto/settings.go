@@ -416,6 +416,9 @@ type SystemSettings struct {
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
 	// 允许终端用户查看自己的用量记录详情与计费过程
 	AllowUserViewUsageDetails bool `json:"allow_user_view_usage_details"`
+
+	// 中国模型内置价按官网人民币价计费
+	CNModelCNYPricingEnabled bool `json:"cn_model_cny_pricing_enabled"`
 }
 
 type DefaultSubscriptionSetting struct {

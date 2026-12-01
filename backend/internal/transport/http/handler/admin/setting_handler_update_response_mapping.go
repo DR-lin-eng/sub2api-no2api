@@ -333,5 +333,6 @@ func buildSettingsUpdateResponsePayload(
 		AllowUserViewErrorRequests:               updatedSettings.AllowUserViewErrorRequests,
 		DefaultPlatformQuotasApplyToAdminCreated: updatedSettings.DefaultPlatformQuotasApplyToAdminCreated,
 		AllowUserViewUsageDetails:                updatedSettings.AllowUserViewUsageDetails,
+		CNModelCNYPricingEnabled:                 updatedSettings.CNModelCNYPricingEnabled,
 	}
 }
