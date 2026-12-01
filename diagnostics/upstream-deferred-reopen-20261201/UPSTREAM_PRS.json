@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 34,
+    "adapted-local-scope": 35,
     "not-applicable-current-scope": 6,
     "retain-local-contract": 1,
     "reuse-current-owner": 15
@@ -1267,6 +1267,28 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "需要永久保留请求日志或在关闭仪表盘聚合时独立清理时重新核对。"
+    },
+    {
+      "pr": 7412,
+      "merge_sha": "1c0a69c0ceddb2fd21581c17ab09f6c500b89ba1",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7412",
+      "diff_sha256": "54f35949faeb00cc929194aad02c208bceb7f5f9a2bd0c5df5331bd3b90a7481",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/migrations/271_channel_reasoning_effort_multipliers.sql",
+        "backend/internal/application/service/reasoning_effort_billing.go",
+        "backend/internal/application/service/billing_service.go",
+        "backend/internal/application/service/model_pricing_resolver.go",
+        "backend/internal/infrastructure/repository/channel_repo_pricing.go",
+        "backend/internal/transport/http/handler/admin/channel_handler.go",
+        "frontend/src/features/admin-channels/presentation/widgets/PricingEntryCard.vue",
+        "frontend/src/features/admin-channels/presentation/channelFormCodec.ts"
+      ],
+      "decision": "渠道/分组 token 定价新增 reasoning_effort_multipliers（none/minimal/low/medium/high/xhigh/max，0<倍率<=1000），按最终转发的推理强度放大 token 费用；未配置的强度、缺失强度和按次/图片/视频计费均按 1 倍。迁移 271 用常量默认值 '{}' 加列，不重写表，存量账单不变。本地此前没有 max 专用倍率，无需上游的回填迁移；不采纳上游内置模型默认倍率。倍率映射在解析结果中只读共享，计费热路径只增加一次 map 查找、无额外分配。账号统计定价不读取推理倍率。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "需要账号统计定价或按次计费也按推理强度加价时重新核对。"
     }
   ]
 }

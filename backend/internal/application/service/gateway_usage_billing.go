@@ -1055,16 +1055,17 @@ func (s *GatewayService) calculateTokenCostWithPricing(
 			group = apiKey.Group
 		}
 		cost, err = s.billingService.CalculateCostUnified(CostInput{
-			Ctx:            ctx,
-			Model:          billingModel,
-			GroupID:        groupID,
-			Group:          group,
-			Tokens:         tokens,
-			RequestCount:   1,
-			RateMultiplier: multiplier,
-			PricingAt:      pricingAt,
-			Resolver:       s.resolver,
-			Resolved:       resolved,
+			Ctx:             ctx,
+			Model:           billingModel,
+			GroupID:         groupID,
+			Group:           group,
+			Tokens:          tokens,
+			RequestCount:    1,
+			RateMultiplier:  multiplier,
+			ReasoningEffort: derefStr(result.ReasoningEffort),
+			PricingAt:       pricingAt,
+			Resolver:        s.resolver,
+			Resolved:        resolved,
 		})
 	} else if opts != nil && opts.LongContextThreshold > 0 &&
 		(apiKey == nil || apiKey.Group == nil || apiKey.Group.LongContextPricingEnabled) {

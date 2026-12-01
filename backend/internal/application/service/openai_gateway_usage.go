@@ -282,6 +282,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 					nil,
 					tokens,
 					serviceTier,
+					openAIBillingReasoningEffort(result),
 					longContextBillingEnabled,
 					modelLongContextExempt,
 					responsePricing,
@@ -312,7 +313,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		var standardErr error
 		if adoptedResponseModel != "" {
 			standardCost, _, standardErr = s.calculateOpenAIRecordUsageTokenCost(
-				ctx, apiKey, adoptedResponseModel, multiplier, nil, tokens, "",
+				ctx, apiKey, adoptedResponseModel, multiplier, nil, tokens, "", openAIBillingReasoningEffort(result),
 				longContextBillingEnabled, modelLongContextExempt, adoptedResponsePricing,
 			)
 		} else {
@@ -606,6 +607,7 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCostWithResolution(
 			tokenImageMultiplier,
 			tokens,
 			serviceTier,
+			openAIBillingReasoningEffort(result),
 			longContextBillingEnabled,
 			modelLongContextExempt,
 			nil,
@@ -658,6 +660,7 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageTokenCost(
 	imageMultiplier *float64,
 	tokens UsageTokens,
 	serviceTier string,
+	reasoningEffort string,
 	longContextBillingEnabled bool,
 	modelLongContextExempt bool,
 	resolved *ResolvedPricing,
@@ -677,6 +680,7 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageTokenCost(
 			RateMultiplier:                 multiplier,
 			ImageRateMultiplier:            imageMultiplier,
 			ServiceTier:                    serviceTier,
+			ReasoningEffort:                reasoningEffort,
 			Resolver:                       s.resolver,
 			Resolved:                       resolved,
 			LongContextBillingEnabled:      &longContextBillingEnabled,

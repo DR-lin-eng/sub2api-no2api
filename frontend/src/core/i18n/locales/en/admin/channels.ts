@@ -146,6 +146,8 @@ export default {
         fastMultiplier: 'Fast multiplier',
         flexMultiplier: 'Flex multiplier',
         ultrafastMultiplier: 'Ultrafast multiplier',
+        reasoningEffortMultipliers: 'Reasoning effort multipliers',
+        reasoningEffortMultipliersHint: 'Multiplies token cost by the final forwarded reasoning effort. Empty bills at 1x.',
         tierMultiplierPlaceholder: 'Empty uses default',
         cacheReadPriceShort: 'Cache R',
         imageInputPrice: 'Image Input',

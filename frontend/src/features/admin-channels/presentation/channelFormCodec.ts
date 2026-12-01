@@ -63,6 +63,7 @@ function pricingFormEntryToAPI(
     fast_multiplier: entry.fast_multiplier != null && entry.fast_multiplier !== '' ? Number(entry.fast_multiplier) : null,
     flex_multiplier: entry.flex_multiplier != null && entry.flex_multiplier !== '' ? Number(entry.flex_multiplier) : null,
     ultrafast_multiplier: entry.ultrafast_multiplier != null && entry.ultrafast_multiplier !== '' ? Number(entry.ultrafast_multiplier) : null,
+    ...reasoningEffortMultipliersToAPI(entry.reasoning_effort_multipliers),
     intervals: formIntervalsToAPI(entry.intervals || []),
     ...(entry.time_pricing && entry.time_pricing.periods.length > 0
       ? {
@@ -78,6 +79,21 @@ function pricingFormEntryToAPI(
         }
       : {}),
   }
+}
+
+export const REASONING_EFFORT_BILLING_KEYS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
+function reasoningEffortMultipliersToAPI(
+  form: Record<string, number | string | null> | null | undefined,
+): { reasoning_effort_multipliers?: Record<string, number> } {
+  const out: Record<string, number> = {}
+  for (const effort of REASONING_EFFORT_BILLING_KEYS) {
+    const raw = form?.[effort]
+    if (raw == null || raw === '') continue
+    const value = Number(raw)
+    if (Number.isFinite(value) && value > 0) out[effort] = value
+  }
+  return Object.keys(out).length > 0 ? { reasoning_effort_multipliers: out } : {}
 }
 
 function pricingAPIEntryToForm(
@@ -99,6 +115,7 @@ function pricingAPIEntryToForm(
     fast_multiplier: entry.fast_multiplier ?? null,
     flex_multiplier: entry.flex_multiplier ?? null,
     ultrafast_multiplier: entry.ultrafast_multiplier ?? null,
+    reasoning_effort_multipliers: entry.reasoning_effort_multipliers ? { ...entry.reasoning_effort_multipliers } : null,
     intervals: apiIntervalsToForm(entry.intervals || []),
     time_pricing: entry.time_pricing
       ? {
