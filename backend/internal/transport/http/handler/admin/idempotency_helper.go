@@ -34,6 +34,8 @@ func executeAdminIdempotent(
 // executeAdminIdempotentWithTimeout detaches execution and result persistence from
 // client cancellation when executionTimeout > 0, so a disconnect mid-batch cannot
 // leave committed work without a replayable idempotency record.
+const adminIdempotencyPersistBudget = 30 * time.Second
+
 func executeAdminIdempotentWithTimeout(
 	c *gin.Context,
 	scope string,
@@ -44,9 +46,17 @@ func executeAdminIdempotentWithTimeout(
 ) (*service.IdempotencyExecuteResult, error) {
 	ctx := c.Request.Context()
 	if executionTimeout > 0 {
+		// Persistence gets its own budget past the execution deadline so results
+		// committed before a timeout are still stored for same-key replay.
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), executionTimeout)
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), executionTimeout+adminIdempotencyPersistBudget)
 		defer cancel()
+		run := execute
+		execute = func(runCtx context.Context) (any, error) {
+			execCtx, cancelExec := context.WithTimeout(runCtx, executionTimeout)
+			defer cancelExec()
+			return run(execCtx)
+		}
 	}
 	coordinator := service.DefaultIdempotencyCoordinator()
 	if coordinator == nil {
