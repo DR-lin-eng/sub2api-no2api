@@ -96,8 +96,12 @@ type PricingConfig struct {
 	FallbackFile string `mapstructure:"fallback_file"`
 	// 覆盖补丁文件路径（可选）：条目按字段浅合并覆盖目录/回退数据，优先级最高
 	OverrideFile string `mapstructure:"override_file"`
-	// 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（默认关闭，保持现有账单）
+	// 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（默认开启；false 恢复只认显式 long_context_* 字段）
 	DeriveLongContextFromCatalog bool `mapstructure:"derive_long_context_from_catalog"`
+	// Gemini 原生 /v1beta 入口沿用旧的 200K 边际 2 倍规则（默认关闭，改由目录阶梯整单计价）
+	GeminiLegacyMarginalLongContext bool `mapstructure:"gemini_legacy_marginal_long_context"`
+	// Vertex Gemini 多区域（us/eu）端点相对 global 默认价的倍数（默认 1.1；1 关闭加价）
+	VertexMultiRegionPriceMultiplier float64 `mapstructure:"vertex_multi_region_price_multiplier"`
 	// 更新间隔（小时）
 	UpdateIntervalHours int `mapstructure:"update_interval_hours"`
 	// 哈希校验间隔（分钟）

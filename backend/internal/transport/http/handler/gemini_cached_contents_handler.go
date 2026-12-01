@@ -137,6 +137,7 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 	}
 	setOpsSelectedAccount(c, account.ID, account.Platform)
 	result := service.GeminiCachedContentCreateResult(record, time.Since(start), h.geminiCachedContentService.CreateStorageTokenHours(record))
+	result.UpstreamPriceMultiplier = h.geminiCachedContentService.CreateUpstreamPriceMultiplier(account, record)
 	h.submitGeminiCachedContentUsage(c, apiKey, subscription, account, record, result, quotaPlatform, pricingAt, body,
 		clientRequestedUsageFields(c, channelMapping, req.Model, record.UpstreamModel))
 	c.JSON(http.StatusOK, service.GeminiCachedContentView(record))
