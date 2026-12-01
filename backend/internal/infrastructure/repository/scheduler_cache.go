@@ -344,6 +344,7 @@ type schedulerCache struct {
 	rdb            *redis.Client
 	mgetChunkSize  int
 	writeChunkSize int
+	decodeMemo     *schedulerDecodeMemo
 }
 
 func NewSchedulerCache(rdb *redis.Client) service.SchedulerCache {
@@ -361,29 +362,22 @@ func newSchedulerCacheWithChunkSizes(rdb *redis.Client, mgetChunkSize, writeChun
 		rdb:            rdb,
 		mgetChunkSize:  mgetChunkSize,
 		writeChunkSize: writeChunkSize,
+		decodeMemo:     newSchedulerDecodeMemo(defaultSchedulerDecodeMemoMaxBytes),
 	}
 }
 
 func (c *schedulerCache) GetSnapshot(ctx context.Context, bucket service.SchedulerBucket) ([]*service.Account, bool, error) {
-	readyKey := schedulerBucketKey(schedulerReadyPrefix, bucket)
-	readyVal, err := c.rdb.Get(ctx, readyKey).Result()
-	if err == redis.Nil {
-		return nil, false, nil
-	}
+	state, err := c.rdb.MGet(ctx,
+		schedulerBucketKey(schedulerReadyPrefix, bucket),
+		schedulerBucketKey(schedulerActivePrefix, bucket),
+	).Result()
 	if err != nil {
 		return nil, false, err
 	}
-	if readyVal != "1" {
+	readyVal, readyOK := state[0].(string)
+	activeVal, activeOK := state[1].(string)
+	if !readyOK || readyVal != "1" || !activeOK {
 		return nil, false, nil
-	}
-
-	activeKey := schedulerBucketKey(schedulerActivePrefix, bucket)
-	activeVal, err := c.rdb.Get(ctx, activeKey).Result()
-	if err == redis.Nil {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, err
 	}
 
 	snapshotKey := schedulerSnapshotKey(bucket, activeVal)
@@ -397,36 +391,82 @@ func (c *schedulerCache) GetSnapshot(ctx context.Context, bucket service.Schedul
 		return nil, false, nil
 	}
 
-	keys := make([]string, 0, len(ids))
-	lastUsedKeys := make([]string, 0, len(ids))
-	for _, id := range ids {
-		keys = append(keys, schedulerAccountMetaKey(id))
-		lastUsedKeys = append(lastUsedKeys, schedulerLastUsedKey(id))
-	}
-	values, err := c.mgetChunked(ctx, keys)
+	values, lastUsedValues, err := c.mgetMetaAndLastUsed(ctx, ids)
 	if err != nil {
 		return nil, false, err
 	}
-	lastUsedValues, err := c.mgetChunked(ctx, lastUsedKeys)
-	if err != nil {
+	accounts, ok, err := c.decodeSchedulerAccounts(ids, values, lastUsedValues)
+	if err != nil || !ok {
 		return nil, false, err
 	}
+	return accounts, true, nil
+}
 
-	accounts := make([]*service.Account, 0, len(values))
-	for i, val := range values {
-		if val == nil {
+// mgetMetaAndLastUsed reads metadata and last_used values for ids in one
+// pipelined round trip while keeping every MGET bounded by mgetChunkSize.
+func (c *schedulerCache) mgetMetaAndLastUsed(ctx context.Context, ids []string) ([]any, []any, error) {
+	chunkSize := c.mgetChunkSize
+	if chunkSize <= 0 {
+		chunkSize = defaultSchedulerSnapshotMGetChunkSize
+	}
+	metaKeys := make([]string, len(ids))
+	lastUsedKeys := make([]string, len(ids))
+	for i, id := range ids {
+		metaKeys[i] = schedulerAccountMetaKey(id)
+		lastUsedKeys[i] = schedulerLastUsedKey(id)
+	}
+	pipe := c.rdb.Pipeline()
+	chunks := (len(ids) + chunkSize - 1) / chunkSize
+	metaCmds := make([]*redis.SliceCmd, 0, chunks)
+	lastUsedCmds := make([]*redis.SliceCmd, 0, chunks)
+	for start := 0; start < len(ids); start += chunkSize {
+		end := min(start+chunkSize, len(ids))
+		metaCmds = append(metaCmds, pipe.MGet(ctx, metaKeys[start:end]...))
+		lastUsedCmds = append(lastUsedCmds, pipe.MGet(ctx, lastUsedKeys[start:end]...))
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil, nil, err
+	}
+	values := make([]any, 0, len(ids))
+	lastUsedValues := make([]any, 0, len(ids))
+	for i := range metaCmds {
+		values = append(values, metaCmds[i].Val()...)
+		lastUsedValues = append(lastUsedValues, lastUsedCmds[i].Val()...)
+	}
+	if len(values) != len(ids) || len(lastUsedValues) != len(ids) {
+		return nil, nil, fmt.Errorf("scheduler snapshot mget returned %d/%d values for %d ids", len(values), len(lastUsedValues), len(ids))
+	}
+	return values, lastUsedValues, nil
+}
+
+// decodeSchedulerAccounts converts metadata payloads into request-private
+// accounts. A missing payload makes the read incomplete (ok=false) so callers
+// rebuild instead of silently skipping an account.
+func (c *schedulerCache) decodeSchedulerAccounts(ids []string, values, lastUsedValues []any) ([]*service.Account, bool, error) {
+	payloads := make([]string, len(values))
+	accountIDs := make([]int64, len(values))
+	for i, value := range values {
+		if value == nil {
 			return nil, false, nil
 		}
-		account, err := decodeCachedAccount(val)
+		payload, err := schedulerCachePayload(value)
 		if err != nil {
 			return nil, false, err
 		}
-		if err := applySchedulerLastUsed(account, lastUsedValues[i]); err != nil {
+		payloads[i] = payload
+		accountIDs[i], _ = strconv.ParseInt(ids[i], 10, 64)
+	}
+	decoded := make([]service.Account, len(payloads))
+	if err := c.decodeMemo.decodeInto(decoded, payloads, accountIDs); err != nil {
+		return nil, false, err
+	}
+	accounts := make([]*service.Account, len(decoded))
+	for i := range decoded {
+		if err := applySchedulerLastUsed(&decoded[i], lastUsedValues[i]); err != nil {
 			return nil, false, err
 		}
-		accounts = append(accounts, account)
+		accounts[i] = &decoded[i]
 	}
-
 	return accounts, true, nil
 }
 
@@ -733,7 +773,9 @@ func (c *schedulerCache) DeleteAccount(ctx context.Context, accountID int64) err
 		return nil
 	}
 	id := strconv.FormatInt(accountID, 10)
-	return c.rdb.Del(ctx, schedulerAccountKey(id), schedulerAccountMetaKey(id), schedulerLastUsedKey(id)).Err()
+	err := c.rdb.Del(ctx, schedulerAccountKey(id), schedulerAccountMetaKey(id), schedulerLastUsedKey(id)).Err()
+	c.decodeMemo.forget(accountID)
+	return err
 }
 
 func (c *schedulerCache) UpdateLastUsed(ctx context.Context, updates map[int64]time.Time) error {
@@ -963,21 +1005,14 @@ func (c *schedulerCache) GetCandidatePage(ctx context.Context, bucket service.Sc
 	if len(values) != len(ids)*2 {
 		return service.SchedulerCandidatePage{}, false, nil
 	}
-	accounts := make([]*service.Account, 0, len(ids))
-	for i, value := range values[:len(ids)] {
-		if value == nil {
-			// A ready index with missing metadata is incomplete. The caller will
-			// rebuild this bucket instead of silently skipping an account.
-			return service.SchedulerCandidatePage{}, false, nil
-		}
-		account, err := decodeCachedAccount(value)
-		if err != nil {
-			return service.SchedulerCandidatePage{}, false, err
-		}
-		if err := applySchedulerLastUsed(account, values[len(ids)+i]); err != nil {
-			return service.SchedulerCandidatePage{}, false, err
-		}
-		accounts = append(accounts, account)
+	accounts, ok, err := c.decodeSchedulerAccounts(ids, values[:len(ids)], values[len(ids):])
+	if err != nil {
+		return service.SchedulerCandidatePage{}, false, err
+	}
+	if !ok {
+		// A ready index with missing metadata is incomplete. The caller will
+		// rebuild this bucket instead of silently skipping an account.
+		return service.SchedulerCandidatePage{}, false, nil
 	}
 	next := offset + int64(len(ids))
 	return service.SchedulerCandidatePage{
