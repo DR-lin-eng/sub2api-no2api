@@ -133,7 +133,7 @@ func TestPassiveMinimumSampleKeepsSmallWindowsUnknown(t *testing.T) {
 	now := time.Now()
 	sample := &ChannelMonitorPassiveSample{Model: "m", SuccessCount: 0, FailureCount: 2}
 
-	require.Equal(t, MonitorStatusFailed, passiveSampleToCheckResult(sample, now).Status, "default min=1 keeps old behavior")
+	require.Equal(t, MonitorStatusFailed, passiveSampleToCheckResultWithMinimum(sample, now, 1).Status, "default min=1 keeps old behavior")
 	small := passiveSampleToCheckResultWithMinimum(sample, now, 5)
 	require.Equal(t, MonitorStatusUnknown, small.Status)
 	require.Contains(t, small.Message, "below minimum sample 5")

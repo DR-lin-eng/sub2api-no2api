@@ -186,7 +186,8 @@ func (s *ChannelMonitorService) loadRankingRows(ctx context.Context, m *ChannelM
 	if err != nil {
 		return nil, err
 	}
-	return value.([]*ChannelMonitorUserRankingRow), nil
+	rows, _ := value.([]*ChannelMonitorUserRankingRow)
+	return rows, nil
 }
 
 func buildChannelMonitorRankingItems(rows []*ChannelMonitorUserRankingRow, viewerUserID int64, admin bool) []ChannelMonitorUserRankingItem {

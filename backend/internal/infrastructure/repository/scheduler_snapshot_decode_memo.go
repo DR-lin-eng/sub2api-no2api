@@ -126,15 +126,6 @@ func (m *schedulerDecodeMemo) forget(accountID int64) {
 	m.mu.Unlock()
 }
 
-func (m *schedulerDecodeMemo) stats() (entries, bytes int) {
-	if m == nil {
-		return 0, 0
-	}
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return len(m.entries), m.bytes
-}
-
 // cloneSchedulerSnapshotAccount returns a copy that shares no mutable memory
 // with src. Unexported hot-path caches are reset so they are rebuilt per copy.
 func cloneSchedulerSnapshotAccount(src *service.Account) service.Account {

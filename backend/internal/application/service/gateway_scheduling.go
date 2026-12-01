@@ -1611,8 +1611,8 @@ func (s *GatewayService) checkAndRegisterSession(ctx context.Context, account *A
 
 	idleTimeout := time.Duration(account.GetSessionIdleTimeoutMinutes()) * time.Minute
 
-	if leases := sessionSlotLeasesFromContext(ctx); leases != nil && s.SessionLimitReleaseOnFailureEnabled() {
-		leaseCache := s.sessionLimitCache.(SessionLimitLeaseCache)
+	leaseCache, leaseCapable := s.sessionLimitCache.(SessionLimitLeaseCache)
+	if leases := sessionSlotLeasesFromContext(ctx); leases != nil && leaseCapable && s.SessionLimitReleaseOnFailureEnabled() {
 		allowed, created, err := leaseCache.RegisterSessionLease(ctx, account.ID, sessionID, maxSessions, idleTimeout, leases.token)
 		if err != nil {
 			return true
