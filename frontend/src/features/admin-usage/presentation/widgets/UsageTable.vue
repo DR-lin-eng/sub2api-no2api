@@ -141,7 +141,7 @@
             data-testid="native-compaction-badge"
             class="ml-1 inline-flex items-center rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
           >
-            {{ t('admin.usage.nativeCompactionV2') }}
+            {{ t('usage.nativeCompactionV2') }}
           </span>
         </template>
 

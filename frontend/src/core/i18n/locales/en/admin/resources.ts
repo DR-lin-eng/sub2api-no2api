@@ -766,7 +766,6 @@ export default {
       upstreamModelAudit: 'Upstream model audit',
       allUpstreamModelAudit: 'All response model states',
       upstreamModelMismatchOnly: 'Mismatched only',
-      nativeCompactionV2: 'Compaction',
       compactionFilter: 'Request kind',
       allCompactionTypes: 'All requests',
       compactionOnly: 'Compaction only',
