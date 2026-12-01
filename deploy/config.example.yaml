@@ -264,6 +264,11 @@ gateway:
   # Disable only the fixed 10-minute cooldown for persistent OpenAI DNS/proxy/network errors.
   # Default false preserves protection. Existing cooldowns, timeout/HTTP policies and bounded failover still apply.
   disable_openai_transport_error_cooldown: false
+  # Release a session-limit registration created by this request when it fails over or finally fails.
+  # Uses a per-request lease (compare-and-delete); a session registered/refreshed by any other request is never cleared.
+  # Default false keeps the idle-timeout window (current behavior).
+  # 请求换号或最终失败时按请求租约释放本请求新建的会话注册；其他请求注册/刷新过的会话不会被清除。默认 false 保持空闲超时语义。
+  session_limit_release_on_failure: false
   # Gateway-wide IANA timezone projected into OpenAI Responses environment
   # context and web_search user_location fields.
   # 网关统一替换 OpenAI 请求上下文中的时区；不按账号单独配置。

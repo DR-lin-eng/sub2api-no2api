@@ -37,6 +37,7 @@ var (
 	// registerSessionScript 注册会话活动
 	// 使用 Redis TIME 命令获取服务器时间，避免多实例时钟不同步
 	// KEYS[1] = session_limit:account:{accountID}
+	// KEYS[2] = session_limit_lease:account:{accountID}（撤销失败释放租约）
 	// ARGV[1] = maxSessions
 	// ARGV[2] = idleTimeout（秒）
 	// ARGV[3] = sessionUUID
@@ -61,18 +62,20 @@ var (
 		-- 检查会话是否已存在（支持刷新时间戳）
 		local exists = redis.call('ZSCORE', key, sessionUUID)
 		if exists ~= false then
-			-- 会话已存在，刷新时间戳
+			-- 会话已存在，刷新时间戳；另一个请求开始依赖该会话，撤销失败释放租约
 			redis.call('ZADD', key, now, sessionUUID)
 			redis.call('EXPIRE', key, idleTimeout + 60)
+			redis.call('HDEL', KEYS[2], sessionUUID)
 			return 1
 		end
 
 		-- 检查是否达到会话数量上限
 		local count = redis.call('ZCARD', key)
 		if count < maxSessions then
-			-- 未达上限，添加新会话
+			-- 未达上限，添加新会话；清除可能残留的旧租约
 			redis.call('ZADD', key, now, sessionUUID)
 			redis.call('EXPIRE', key, idleTimeout + 60)
+			redis.call('HDEL', KEYS[2], sessionUUID)
 			return 1
 		end
 
@@ -82,6 +85,7 @@ var (
 
 	// refreshSessionScript 刷新会话时间戳
 	// KEYS[1] = session_limit:account:{accountID}
+	// KEYS[2] = session_limit_lease:account:{accountID}
 	// ARGV[1] = idleTimeout（秒）
 	// ARGV[2] = sessionUUID
 	refreshSessionScript = redis.NewScript(`
@@ -100,6 +104,7 @@ var (
 		if exists ~= false then
 			redis.call('ZADD', key, now, sessionUUID)
 			redis.call('EXPIRE', key, idleTimeout + 60)
+			redis.call('HDEL', KEYS[2], sessionUUID)
 		end
 		return 1
 	`)
@@ -174,6 +179,8 @@ func NewSessionLimitCache(rdb *redis.Client, defaultIdleTimeoutMinutes int) serv
 		refreshSessionScript,
 		getActiveSessionCountScript,
 		isSessionActiveScript,
+		registerSessionLeaseScript,
+		releaseSessionLeaseScript,
 	}
 	for _, script := range scripts {
 		if err := script.Load(ctx, rdb).Err(); err != nil {
@@ -209,7 +216,7 @@ func (c *sessionLimitCache) RegisterSession(ctx context.Context, accountID int64
 		idleTimeoutSeconds = int(c.defaultIdleTimeout.Seconds())
 	}
 
-	result, err := registerSessionScript.Run(ctx, c.rdb, []string{key}, maxSessions, idleTimeoutSeconds, sessionUUID).Int()
+	result, err := registerSessionScript.Run(ctx, c.rdb, []string{key, sessionLimitLeaseKey(accountID)}, maxSessions, idleTimeoutSeconds, sessionUUID).Int()
 	if err != nil {
 		return true, err // 失败开放：缓存错误时允许请求通过
 	}
@@ -228,7 +235,7 @@ func (c *sessionLimitCache) RefreshSession(ctx context.Context, accountID int64,
 		idleTimeoutSeconds = int(c.defaultIdleTimeout.Seconds())
 	}
 
-	_, err := refreshSessionScript.Run(ctx, c.rdb, []string{key}, idleTimeoutSeconds, sessionUUID).Result()
+	_, err := refreshSessionScript.Run(ctx, c.rdb, []string{key, sessionLimitLeaseKey(accountID)}, idleTimeoutSeconds, sessionUUID).Result()
 	return err
 }
 
