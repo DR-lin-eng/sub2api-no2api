@@ -96,3 +96,18 @@ func isMultimodalVideoTaskRead(method, path string) bool {
 	}
 	return len(parts) == 2 || parts[2] == "content"
 }
+
+// isArkVideoTaskOwnerRequest matches status reads and cancellation of an Ark
+// native task. Both act on a task the key already paid a hold for, so a
+// balance fully reserved by that hold must not block them.
+func isArkVideoTaskOwnerRequest(method, path string) bool {
+	if method != http.MethodGet && method != http.MethodDelete {
+		return false
+	}
+	for _, prefix := range []string{"/api/v3/contents/generations/tasks/", "/v1/contents/generations/tasks/"} {
+		if id, ok := strings.CutPrefix(path, prefix); ok {
+			return id != "" && len(id) <= 255 && !strings.Contains(id, "/")
+		}
+	}
+	return false
+}
