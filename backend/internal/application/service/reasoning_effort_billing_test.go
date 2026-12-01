@@ -11,9 +11,9 @@ import (
 
 func TestReasoningEffortBillingMultiplier(t *testing.T) {
 	m := map[string]float64{"high": 1.5, "xhigh": 2, "none": 0.5, "low": 0}
+	require.Equal(t, 1.0, reasoningEffortBillingMultiplier("none", m))
 	require.Equal(t, 1.5, reasoningEffortBillingMultiplier("High", m))
 	require.Equal(t, 2.0, reasoningEffortBillingMultiplier("extra-high", m))
-	require.Equal(t, 0.5, reasoningEffortBillingMultiplier("none", m))
 	require.Equal(t, 1.0, reasoningEffortBillingMultiplier("low", m))
 	require.Equal(t, 1.0, reasoningEffortBillingMultiplier("medium", m))
 	require.Equal(t, 1.0, reasoningEffortBillingMultiplier("", m))
@@ -22,7 +22,8 @@ func TestReasoningEffortBillingMultiplier(t *testing.T) {
 
 func TestValidateReasoningEffortMultipliers(t *testing.T) {
 	require.NoError(t, validateReasoningEffortMultipliers(nil))
-	require.NoError(t, validateReasoningEffortMultipliers(map[string]float64{"none": 0.5, "max": 3}))
+	require.NoError(t, validateReasoningEffortMultipliers(map[string]float64{"minimal": 0.5, "max": 3}))
+	require.Error(t, validateReasoningEffortMultipliers(map[string]float64{"none": 0.5}))
 	require.Error(t, validateReasoningEffortMultipliers(map[string]float64{"turbo": 2}))
 	require.Error(t, validateReasoningEffortMultipliers(map[string]float64{"High": 2}))
 	require.Error(t, validateReasoningEffortMultipliers(map[string]float64{"high": 0}))

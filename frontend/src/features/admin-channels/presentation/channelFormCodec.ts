@@ -81,7 +81,7 @@ function pricingFormEntryToAPI(
   }
 }
 
-export const REASONING_EFFORT_BILLING_KEYS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export const REASONING_EFFORT_BILLING_KEYS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
 function reasoningEffortMultipliersToAPI(
   form: Record<string, number | string | null> | null | undefined,

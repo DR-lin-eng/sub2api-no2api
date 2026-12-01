@@ -11,17 +11,14 @@ import (
 const maxReasoningEffortBillingMultiplier = 1000
 
 // reasoningEffortBillingKeys are the normalized efforts a channel price can
-// scale. "none" is kept distinct from an absent effort, which always bills 1x.
+// scale. "none" is not billable separately: usage extraction records it as an
+// absent effort, which always bills 1x.
 var reasoningEffortBillingKeys = map[string]struct{}{
-	"none": {}, "minimal": {}, "low": {}, "medium": {}, "high": {}, "xhigh": {}, "max": {},
+	"minimal": {}, "low": {}, "medium": {}, "high": {}, "xhigh": {}, "max": {},
 }
 
 func normalizeReasoningEffortBillingKey(raw string) string {
-	value := strings.ToLower(strings.TrimSpace(raw))
-	if value == "none" {
-		return value
-	}
-	return NormalizeMaxReasoningEffort(value)
+	return NormalizeMaxReasoningEffort(strings.ToLower(strings.TrimSpace(raw)))
 }
 
 // reasoningEffortBillingMultiplier returns the configured multiplier for the
