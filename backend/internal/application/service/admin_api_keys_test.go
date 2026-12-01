@@ -92,3 +92,35 @@ func TestAdminAPIKeyExpiredAndInvalidScopes(t *testing.T) {
 	require.Error(t, err)
 	require.Empty(t, secret)
 }
+
+func TestAdminAPIKeyFullAccessRequiresConfirmation(t *testing.T) {
+	repo := &adminAPIKeySettingStub{values: map[string]string{}}
+	svc := NewSettingService(repo, nil)
+	ctx := context.Background()
+
+	_, _, err := svc.CreateAdminAPIKey(ctx, AdminAPIKeyCreateInput{Name: "auto", FullAccess: true}, 1)
+	require.ErrorIs(t, err, ErrAdminAPIKeyFullAccessConfirmationRequired)
+
+	created, secret, err := svc.CreateAdminAPIKey(ctx, AdminAPIKeyCreateInput{Name: "scoped"}, 1)
+	require.NoError(t, err)
+	require.False(t, created.FullAccess, "new keys default to scoped access")
+
+	enable := true
+	_, err = svc.UpdateAdminAPIKey(ctx, created.ID, AdminAPIKeyUpdateInput{FullAccess: &enable})
+	require.ErrorIs(t, err, ErrAdminAPIKeyFullAccessConfirmationRequired)
+	updated, err := svc.UpdateAdminAPIKey(ctx, created.ID, AdminAPIKeyUpdateInput{FullAccess: &enable, ConfirmFullAccess: true})
+	require.NoError(t, err)
+	require.True(t, updated.FullAccess)
+
+	name := "renamed"
+	updated, err = svc.UpdateAdminAPIKey(ctx, created.ID, AdminAPIKeyUpdateInput{Name: &name, FullAccess: &enable})
+	require.NoError(t, err, "keeping an already confirmed full-access key does not need reconfirmation")
+	require.True(t, updated.FullAccess)
+
+	authenticated, err := svc.AuthenticateAdminAPIKey(ctx, secret)
+	require.NoError(t, err)
+	require.True(t, authenticated.FullAccess)
+
+	_, err = svc.UpdateAdminAPIKey(ctx, "legacy", AdminAPIKeyUpdateInput{FullAccess: &enable, ConfirmFullAccess: true})
+	require.ErrorIs(t, err, ErrLegacyAdminAPIKeyFullAccess)
+}

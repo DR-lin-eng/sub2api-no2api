@@ -339,6 +339,118 @@ func (r *channelMonitorRepository) ComputePassiveSamples(
 	return out, nil
 }
 
+// ListPassiveUserRanking ranks users of a passive monitor target by request
+// volume in the window. It reads the same success/failure sources and filters
+// as ComputePassiveSamples, so it adds no per-request writes.
+func (r *channelMonitorRepository) ListPassiveUserRanking(
+	ctx context.Context,
+	channelID, groupID *int64,
+	provider string,
+	models []string,
+	startTime, endTime time.Time,
+	limit int,
+) ([]*service.ChannelMonitorUserRankingRow, error) {
+	if (channelID == nil) == (groupID == nil) ||
+		(channelID != nil && *channelID <= 0) ||
+		(groupID != nil && *groupID <= 0) ||
+		len(models) == 0 || !endTime.After(startTime) || limit <= 0 {
+		return []*service.ChannelMonitorUserRankingRow{}, nil
+	}
+	var channelArg, groupArg any
+	if channelID != nil {
+		channelArg = *channelID
+	}
+	if groupID != nil {
+		groupArg = *groupID
+	}
+	const q = `
+		WITH requested_models AS (
+		    SELECT DISTINCT LOWER(model) AS model_key
+		    FROM UNNEST($4::text[]) AS requested(model)
+		),
+		success_agg AS (
+		    SELECT ul.user_id,
+		           COUNT(*) AS success_count,
+		           AVG(ul.first_token_ms) FILTER (
+		               WHERE ul.first_token_ms IS NOT NULL
+		                 AND COALESCE(ul.image_count, 0) = 0
+		                 AND COALESCE(ul.video_count, 0) = 0
+		           ) AS avg_ttft_ms
+		    FROM usage_logs ul
+		    JOIN groups g ON g.id = ul.group_id AND g.platform = $3
+		    WHERE (($1::BIGINT IS NOT NULL AND ul.channel_id = $1)
+		       OR ($2::BIGINT IS NOT NULL AND ul.group_id = $2))
+		      AND ul.created_at >= $5
+		      AND ul.created_at < $6
+		      AND ul.actual_cost > 0
+		      AND LOWER(COALESCE(NULLIF(ul.requested_model, ''), ul.model)) IN (
+		          SELECT model_key FROM requested_models
+		      )
+		    GROUP BY ul.user_id
+		),
+		error_agg AS (
+		    SELECT e.user_id,
+		           COUNT(*) AS failure_count
+		    FROM ops_error_logs e
+		    WHERE (($1::BIGINT IS NOT NULL AND EXISTS (
+		               SELECT 1 FROM channel_groups cg
+		               WHERE cg.channel_id = $1 AND cg.group_id = e.group_id
+		           ))
+		       OR ($2::BIGINT IS NOT NULL AND e.group_id = $2))
+		      AND e.user_id IS NOT NULL
+		      AND e.platform = $3
+		      AND e.created_at >= $5
+		      AND e.created_at < $6
+		      AND COALESCE(e.status_code, 0) >= 400
+		      AND e.is_business_limited = FALSE
+		      AND e.is_count_tokens = FALSE
+		      AND LOWER(COALESCE(NULLIF(e.requested_model, ''), e.model)) IN (
+		          SELECT model_key FROM requested_models
+		      )
+		    GROUP BY e.user_id
+		),
+		ranked AS (
+		    SELECT COALESCE(s.user_id, e.user_id) AS user_id,
+		           COALESCE(s.success_count, 0) AS success_count,
+		           COALESCE(e.failure_count, 0) AS failure_count,
+		           s.avg_ttft_ms
+		    FROM success_agg s
+		    FULL OUTER JOIN error_agg e ON e.user_id = s.user_id
+		    ORDER BY COALESCE(s.success_count, 0) + COALESCE(e.failure_count, 0) DESC,
+		             COALESCE(s.user_id, e.user_id) ASC
+		    LIMIT $7
+		)
+		SELECT rk.user_id, COALESCE(u.email, ''), COALESCE(u.username, ''),
+		       rk.success_count, rk.failure_count, rk.avg_ttft_ms
+		FROM ranked rk
+		LEFT JOIN users u ON u.id = rk.user_id
+		ORDER BY rk.success_count + rk.failure_count DESC, rk.user_id ASC
+	`
+	rows, err := r.db.QueryContext(ctx, q, channelArg, groupArg, provider, pq.Array(models), startTime, endTime, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list passive channel monitor user ranking: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]*service.ChannelMonitorUserRankingRow, 0, limit)
+	for rows.Next() {
+		row := &service.ChannelMonitorUserRankingRow{}
+		var avgTTFT sql.NullFloat64
+		if err := rows.Scan(&row.UserID, &row.Email, &row.Username, &row.SuccessCount, &row.FailureCount, &avgTTFT); err != nil {
+			return nil, fmt.Errorf("scan passive channel monitor user ranking: %w", err)
+		}
+		if avgTTFT.Valid {
+			ttft := int(avgTTFT.Float64)
+			row.AvgTTFTMs = &ttft
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate passive channel monitor user ranking: %w", err)
+	}
+	return out, nil
+}
+
 func (r *channelMonitorRepository) InsertHistoryBatch(ctx context.Context, rows []*service.ChannelMonitorHistoryRow) error {
 	if len(rows) == 0 {
 		return nil

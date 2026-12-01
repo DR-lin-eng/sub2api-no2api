@@ -33,6 +33,9 @@ type GatewayHandler struct {
 	maxAccountSwitchesGemini  int
 	cfg                       *config.Config
 	settingService            *service.SettingService
+
+	// geminiCachedContentService serves Gemini explicit context caches (nil = disabled).
+	geminiCachedContentService *service.GeminiCachedContentService
 }
 
 // NewGatewayHandler creates a new GatewayHandler

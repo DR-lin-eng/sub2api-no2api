@@ -166,6 +166,12 @@ func appendOpenAISchedulerSettingChanges(changed []string, before, after *servic
 	if before.OpenAIOAuthSchedulingRateMultiplier != after.OpenAIOAuthSchedulingRateMultiplier {
 		changed = append(changed, "openai_oauth_scheduling_rate_multiplier")
 	}
+	if before.OpenAIOAuthSchedulingUseAccountRate != after.OpenAIOAuthSchedulingUseAccountRate {
+		changed = append(changed, "openai_oauth_scheduling_use_account_rate")
+	}
+	if before.OpenAISchedulingAccountRateFallbackEnabled != after.OpenAISchedulingAccountRateFallbackEnabled {
+		changed = append(changed, "openai_scheduling_account_rate_fallback_enabled")
+	}
 	if before.OpenAIAdvancedSchedulerEnabled != after.OpenAIAdvancedSchedulerEnabled {
 		changed = append(changed, "openai_advanced_scheduler_enabled")
 	}

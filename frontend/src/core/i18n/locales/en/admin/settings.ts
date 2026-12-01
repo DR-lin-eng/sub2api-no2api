@@ -121,6 +121,12 @@ export default {
           publicShareHint: 'When enabled, administrators can copy a read-only link from the Channel Status page so others can quickly view model status.',
           publicShareRequireAuth: 'Require sign-in for share link',
           publicShareRequireAuthHint: 'When enabled, the shared link redirects to login first; when off, anyone with the link can view the read-only status.',
+          userGroupScope: 'Scope signed-in views by group access',
+          userGroupScopeHint: 'When enabled, non-admin users only see passive monitors whose group (or channel groups) they can use. Active monitors and the share link are unchanged. Off by default.',
+          passiveMinSamples: 'Passive minimum request samples',
+          passiveMinSamplesHint: 'Passive windows with fewer requests stay "unknown" instead of being scored. Range 1 – 10000; 1 keeps the previous behavior.',
+          userRanking: 'Show user ranking to users',
+          userRankingHint: 'When enabled, users see a masked top-20 request ranking for passive monitors in the monitor detail. Administrators always see it.',
         },
         availableChannels: {
           title: 'Available Channels',
@@ -177,6 +183,9 @@ export default {
           cyberSessionBlock: 'Cyber session auto-block',
           cyberSessionBlockHint: 'When enabled, sessions hit by upstream cyber_policy are blocked locally for the TTL and no longer forwarded. Only the offending session is blocked; other sessions on the same key are unaffected.',
           cyberSessionBlockTTL: 'Block TTL (seconds)',
+          userAllowlist: 'Trusted user IDs',
+          userAllowlistPlaceholder: 'e.g. 12, 34',
+          userAllowlistHint: 'Positive user IDs separated by commas or spaces. Hits from these users are still audited, but are never blocked locally, counted toward auto-ban, or emailed.',
         },
         affiliate: {
           title: 'Affiliate (Invite Rebate)',
@@ -1037,7 +1046,11 @@ export default {
         edit: 'Edit',
         rotate: 'Rotate',
         revoke: 'Revoke',
-        noScopedKeys: 'No scoped keys yet'
+        noScopedKeys: 'No scoped keys yet',
+        fullAccess: 'Full-access compatibility mode',
+        fullAccessHint: 'Allows every admin route that machine keys may use, regardless of the scopes above. Credential exports, chat, backup downloads, migration and voucher-secret scopes, and human-session-only actions stay blocked.',
+        confirmFullAccess: 'I understand this key can read and change all eligible admin resources',
+        fullAccessBadge: 'full access'
       },
       overloadCooldown: {
         title: '529 Overload Cooldown',
@@ -1290,6 +1303,10 @@ export default {
         lowRatePriorityTitle: 'Prefer lower rates',
         lowRatePriorityDescription: 'When enabled, accounts with lower billing rates are preferred. If rates are equal, account priority, current load, and other scheduling factors are considered. This switch is ignored when the experimental scheduler is enabled.',
         oauthRateTitle: 'OAuth scheduling reference rate',
+        oauthUseAccountRateTitle: 'OAuth uses account rate',
+        oauthUseAccountRateDescription: 'Treat the OAuth reference rate as blank and use each OAuth account\'s own rate multiplier for cost ordering. Off by default.',
+        accountRateFallbackTitle: 'Fall back to account rate without a valid probe',
+        accountRateFallbackDescription: 'API Key accounts without a fresh valid billing probe use their account rate multiplier instead of being left unranked. Off by default.',
         oauthRatePriorityDescription: 'When a group contains both API Key and OAuth accounts, this rate is used to order OAuth accounts alongside probed API Key billing rates.',
         oauthRateWeightedDescription: 'When a group contains both API Key and OAuth accounts, this rate is used for OAuth accounts when calculating the billing-rate score.',
         stickyWeightedTitle: 'Sticky weighting',

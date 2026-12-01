@@ -50,7 +50,7 @@ func shouldForwardOpenAIResponsesViaRawChatCompletions(account *Account) bool {
 	if account == nil || account.Type != AccountTypeAPIKey {
 		return false
 	}
-	if account.IsOpenCodeGo() {
+	if account.RoutesProtocolByModel() {
 		return false
 	}
 	if account.IsCNProvider() {

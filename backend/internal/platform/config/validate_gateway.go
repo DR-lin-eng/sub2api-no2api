@@ -34,6 +34,9 @@ func validateGatewayTransport(c *Config) error {
 	if c.Gateway.ProxyProbeResponseReadMaxBytes <= 0 {
 		return fmt.Errorf("gateway.proxy_probe_response_read_max_bytes must be positive")
 	}
+	if c.Gateway.GeminiCachedContent.MaxTTLSeconds < 0 || c.Gateway.GeminiCachedContent.MaxActivePerAPIKey < 0 {
+		return fmt.Errorf("gateway.gemini_cached_content limits must be non-negative")
+	}
 	if c.Gateway.ResponseHeaderTimeout < 0 {
 		return fmt.Errorf("gateway.response_header_timeout must be non-negative")
 	}
@@ -51,6 +54,11 @@ func validateGatewayTransport(c *Config) error {
 		default:
 			return fmt.Errorf("gateway.connection_pool_isolation must be one of: %s/%s/%s",
 				ConnectionPoolIsolationProxy, ConnectionPoolIsolationAccount, ConnectionPoolIsolationAccountProxy)
+		}
+	}
+	if dp := c.Gateway.UpstreamTCPDeadPeer; dp.Enabled {
+		if dp.IdleSeconds < 1 || dp.IdleSeconds > 600 || dp.IntervalSeconds < 1 || dp.IntervalSeconds > 120 || dp.Count < 1 || dp.Count > 20 {
+			return fmt.Errorf("gateway.upstream_tcp_dead_peer requires idle_seconds 1-600, interval_seconds 1-120 and count 1-20 when enabled")
 		}
 	}
 	if c.Gateway.ImageConcurrency.MaxConcurrentRequests < 0 {

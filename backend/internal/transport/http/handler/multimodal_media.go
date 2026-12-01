@@ -52,6 +52,20 @@ func (h *OpenAIGatewayHandler) MultimodalVideoContent(c *gin.Context) {
 	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideoContent, c.Param("request_id"))
 }
 
+// MultimodalArkVideoTaskCreate serves the native Ark create-task protocol on
+// the same scheduling, hold and settlement path as /v1/videos/generations.
+func (h *OpenAIGatewayHandler) MultimodalArkVideoTaskCreate(c *gin.Context) {
+	service.MarkMultimodalArkNativeTask(c)
+	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideosGenerations, "")
+}
+
+// MultimodalArkVideoTaskStatus reads an owned task and settles it on success
+// before revealing the native result URL.
+func (h *OpenAIGatewayHandler) MultimodalArkVideoTaskStatus(c *gin.Context) {
+	service.MarkMultimodalArkNativeTask(c)
+	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideoStatus, c.Param("request_id"))
+}
+
 func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint service.MultimodalMediaEndpoint, requestID string) {
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
@@ -105,6 +119,12 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 		if len(body) == 0 {
 			writeError(http.StatusBadRequest, "invalid_request_error", "Request body is empty")
 			return
+		}
+		if service.IsMultimodalArkNativeTask(c) {
+			if body, err = service.NormalizeArkNativeVideoTaskRequest(body); err != nil {
+				writeError(http.StatusBadRequest, "invalid_request_error", err.Error())
+				return
+			}
 		}
 		h.concurrencyHelper.SetPriorityAdmissionPendingBytes(c, int64(len(body)))
 	}

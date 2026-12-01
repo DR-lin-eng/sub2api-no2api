@@ -270,6 +270,8 @@ docker compose down -v
 | `ADMIN_PASSWORD` | No | *(auto-generated)* | Admin password (8-72 bytes) |
 | `TZ` | No | `Asia/Shanghai` | Timezone |
 | `GATEWAY_OPENAI_REQUEST_TIMEZONE` | No | `Asia/Singapore` | Gateway-wide IANA timezone sent in OpenAI request context |
+| `GATEWAY_UPSTREAM_TCP_DEAD_PEER_ENABLED` | No | `false` | Opt-in TCP keepalive probes and Linux `TCP_USER_TIMEOUT` for gateway upstream dialers (idle/interval/count via `GATEWAY_UPSTREAM_TCP_DEAD_PEER_*`, defaults 15/5/3) |
+| `GATEWAY_ANTHROPIC_FABLE_WINDOW_EARLY_RECOVERY` | No | `false` | Opt-in early removal of the Anthropic Fable 7d_oi model limit once observed utilization recovers; uses compare-and-delete on the stored limit |
 | `DEPLOYMENT_MODE` | No | `standalone` | Set `multi_instance` on every load-balanced replica. |
 | `DEPLOYMENT_NODE_ID` | No | *(generated)* | Optional fixed logical node identity. |
 | `DEPLOYMENT_NODE_ID_FILE` | No | `/app/data/.cluster-node-id` | Node-local persistent identity file; never share it between replicas. |

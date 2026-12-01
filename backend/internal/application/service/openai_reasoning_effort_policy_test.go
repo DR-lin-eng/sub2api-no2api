@@ -55,13 +55,18 @@ func TestNormalizeReasoningEffortMappings(t *testing.T) {
 		require.ErrorContains(t, err, "duplicate")
 	})
 
-	t.Run("rejects mappings for non OpenAI platforms", func(t *testing.T) {
-		for _, platform := range []string{PlatformAnthropic, PlatformGemini, PlatformAntigravity, PlatformGrok} {
+	t.Run("rejects mappings for unsupported platforms", func(t *testing.T) {
+		for _, platform := range []string{PlatformGemini, PlatformAntigravity, PlatformGrok} {
 			_, err := NormalizeReasoningEffortMappings(platform, []ReasoningEffortMapping{{From: "low", To: "high"}})
-			require.ErrorContains(t, err, "only supported for platforms \"openai\" and \"composite\"")
+			require.ErrorContains(t, err, "only supported for platforms \"anthropic\", \"openai\" and \"composite\"")
 		}
+		got, err := NormalizeReasoningEffortMappings(PlatformAnthropic, []ReasoningEffortMapping{{From: "max", To: "high"}})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		_, err = NormalizeReasoningEffortMappings(PlatformAnthropic, []ReasoningEffortMapping{{From: "minimal", To: "low"}})
+		require.Error(t, err)
 
-		_, err := NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "none", To: "low"}})
+		_, err = NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "none", To: "low"}})
 		require.ErrorContains(t, err, "empty or unknown")
 
 		_, err = NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "ultra", To: "high"}})
@@ -77,10 +82,15 @@ func TestNormalizeMaxReasoningEffortForPlatform(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "max", value)
 
-	for _, platform := range []string{PlatformAnthropic, PlatformGemini, PlatformAntigravity, PlatformGrok} {
+	for _, platform := range []string{PlatformGemini, PlatformAntigravity, PlatformGrok} {
 		_, err = normalizeMaxReasoningEffortForPlatform(platform, "low")
-		require.ErrorContains(t, err, "only supported for platforms \"openai\" and \"composite\"")
+		require.ErrorContains(t, err, "only supported for platforms \"anthropic\", \"openai\" and \"composite\"")
 	}
+	value, err = normalizeMaxReasoningEffortForPlatform(PlatformAnthropic, "xhigh")
+	require.NoError(t, err)
+	require.Equal(t, "xhigh", value)
+	_, err = normalizeMaxReasoningEffortForPlatform(PlatformAnthropic, "minimal")
+	require.ErrorContains(t, err, "not supported")
 
 	_, err = normalizeMaxReasoningEffortForPlatform(PlatformOpenAI, "none")
 	require.ErrorContains(t, err, "not supported")
@@ -204,7 +214,7 @@ func TestApplyOpenAIReasoningEffortPolicyModelScopedMappings(t *testing.T) {
 	}
 	_, err = NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "high", To: "low", MatchType: "glob", Model: "x"}})
 	require.Error(t, err)
-	_, err = NormalizeMaxReasoningEffortOverLimitForPlatformForTest("anthropic", "deny")
+	_, err = NormalizeMaxReasoningEffortOverLimitForPlatformForTest("gemini", "deny")
 	require.Error(t, err)
 }
 

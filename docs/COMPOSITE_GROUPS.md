@@ -64,6 +64,17 @@ switch to another model only when it resolves to the same target without a
 rewrite; otherwise the client must reconnect so the route and account are
 selected again.
 
+## Codex Endpoints
+
+Composite groups also serve the direct Codex endpoints. `/backend-api/codex/models`
+pins the target platform to OpenAI and reuses the same `modelcatalog` projection
+(administrator overrides, live upstream fields, successful snapshots, compiled
+defaults) as OpenAI groups. `/alpha/search`, `/live` and `/realtime/calls`
+resolve in the `responses` route domain; Live reads `session.model` from JSON or
+the multipart `session` field and rewrites it to the route's `upstream_model`.
+Non-OpenAI targets return 404. `allow_live` is kept for Composite groups and
+still requires a Live-capable OpenAI account.
+
 ## Built-In Detection
 
 Composite routing detects common public model IDs and provider-prefixed IDs:

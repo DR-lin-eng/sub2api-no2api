@@ -49,6 +49,9 @@ func (s *SettingService) applyFeatureSettings(result *SystemSettings, settings m
 	result.ChannelMonitorLatencyUnit = normalizeChannelMonitorLatencyUnit(settings[SettingKeyChannelMonitorLatencyUnit])
 	result.ChannelMonitorPublicShareEnabled = settings[SettingKeyChannelMonitorPublicShareEnabled] == "true"
 	result.ChannelMonitorPublicShareRequireAuth = settings[SettingKeyChannelMonitorPublicShareRequireAuth] == "true"
+	result.ChannelMonitorUserGroupScope = settings[SettingKeyChannelMonitorUserGroupScope] == "true"
+	result.ChannelMonitorPassiveMinSamples = parseChannelMonitorPassiveMinSamples(settings[SettingKeyChannelMonitorPassiveMinSamples])
+	result.ChannelMonitorUserRankingEnabled = settings[SettingKeyChannelMonitorUserRankingEnabled] == "true"
 
 	// Available channels feature (default: disabled; strict true)
 	result.AvailableChannelsEnabled = settings[SettingKeyAvailableChannelsEnabled] == "true"
@@ -104,6 +107,7 @@ func (s *SettingService) applyFeatureSettings(result *SystemSettings, settings m
 	} else {
 		result.CyberSessionBlockTTLSeconds = 3600
 	}
+	result.CyberPolicyUserAllowlist = settings[SettingKeyCyberPolicyUserAllowlist]
 
 	// Claude Code version check
 	result.MinClaudeCodeVersion = settings[SettingKeyMinClaudeCodeVersion]

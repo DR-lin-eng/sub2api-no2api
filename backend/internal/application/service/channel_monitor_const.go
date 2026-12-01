@@ -133,6 +133,9 @@ var (
 	ErrChannelMonitorNotFound = infraerrors.NotFound(
 		"CHANNEL_MONITOR_NOT_FOUND", "channel monitor not found",
 	)
+	ErrChannelMonitorInvalidRankingWindow = infraerrors.BadRequest(
+		"CHANNEL_MONITOR_INVALID_RANKING_WINDOW", "window must be 1h or 24h",
+	)
 	ErrChannelMonitorInvalidProvider = infraerrors.BadRequest(
 		"CHANNEL_MONITOR_INVALID_PROVIDER", "provider must be one of openai/anthropic/gemini/grok/kimi/zhipu/deepseek/minimax",
 	)

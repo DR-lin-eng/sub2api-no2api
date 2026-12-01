@@ -113,9 +113,9 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	}
 
 	isResponsesShape := !gjson.GetBytes(body, "messages").Exists() && gjson.GetBytes(body, "input").Exists()
-	if account.IsOpenCodeGo() {
+	if account.RoutesProtocolByModel() {
 		proto := openCodeGoNativeProtocol(account, resolveOpenCodeGoMappedModel(account, body, defaultMappedModel))
-		if mapped := resolveOpenCodeGoMappedModel(account, body, defaultMappedModel); IsOpenCodeUnsupportedModel(mapped) {
+		if mapped := resolveOpenCodeGoMappedModel(account, body, defaultMappedModel); account.IsOpenCodeGo() && IsOpenCodeUnsupportedModel(mapped) {
 			return nil, writeOpenCodeUnsupportedModelError(c, false, mapped)
 		}
 		if proto != APIProtocolResponses {
@@ -143,7 +143,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 			return s.forwardAsRawChatCompletions(ctx, c, account, body, defaultMappedModel)
 		}
 	}
-	if account.IsAdaptiveAPIProtocol() && !account.IsOpenCodeGo() {
+	if account.IsAdaptiveAPIProtocol() && !account.RoutesProtocolByModel() {
 		if !isResponsesShape {
 			return s.forwardAsRawChatCompletions(ctx, c, account, body, defaultMappedModel)
 		}

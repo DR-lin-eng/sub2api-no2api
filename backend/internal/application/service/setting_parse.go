@@ -199,6 +199,9 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyChannelMonitorLatencyUnit:            "ms",
 		SettingKeyChannelMonitorPublicShareEnabled:     "false",
 		SettingKeyChannelMonitorPublicShareRequireAuth: "false",
+		SettingKeyChannelMonitorUserGroupScope:         "false",
+		SettingKeyChannelMonitorPassiveMinSamples:      "1",
+		SettingKeyChannelMonitorUserRankingEnabled:     "false",
 
 		// Available channels feature (default disabled; opt-in)
 		SettingKeyAvailableChannelsEnabled: "false",
@@ -238,6 +241,7 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 
 		// cyber 会话屏蔽（默认关闭，TTL 默认 3600s）
 		SettingKeyCyberSessionBlockEnabled:    "false",
+		SettingKeyCyberPolicyUserAllowlist:    "",
 		SettingKeyCyberSessionBlockTTLSeconds: "3600",
 
 		// Claude Code version check (default: empty = disabled)
@@ -256,6 +260,8 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyAllowUngroupedKeyScheduling:                        "false",
 		SettingKeyOpenAILowUpstreamRatePriorityEnabled:               "false",
 		SettingKeyOpenAIOAuthSchedulingRateMultiplier:                "1",
+		SettingKeyOpenAIOAuthSchedulingUseAccountRate:                "false",
+		SettingKeyOpenAISchedulingAccountRateFallbackEnabled:         "false",
 		SettingKeySchedulerV2Enabled:                                 "false",
 		SettingKeySchedulerV2CandidateLimit:                          strconv.Itoa(DefaultSchedulerCandidateFetchLimit),
 		SettingKeySchedulerV2ScanLimit:                               strconv.Itoa(DefaultSchedulerCandidateScanLimit),

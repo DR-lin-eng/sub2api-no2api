@@ -76,9 +76,12 @@
     "channel_monitor_default_interval_seconds": 60,
     "channel_monitor_enabled": true,
     "channel_monitor_latency_unit": "ms",
+    "channel_monitor_passive_min_samples": 1,
     "channel_monitor_public_share_enabled": false,
     "channel_monitor_public_share_require_auth": false,
     "channel_monitor_timeline_points": 20,
+    "channel_monitor_user_group_scope": false,
+    "channel_monitor_user_ranking_enabled": false,
     "claude_oauth_system_prompt": "",
     "claude_oauth_system_prompt_blocks": "",
     "client_ip_resolution_mode": "auto_compat",
@@ -100,6 +103,7 @@
     "custom_endpoints": [],
     "custom_menu_items": [],
     "custom_model_config_enabled": false,
+    "cyber_policy_user_allowlist": "",
     "cyber_session_block_enabled": false,
     "cyber_session_block_ttl_seconds": 3600,
     "default_balance": 0,
@@ -151,6 +155,16 @@
         "weekly": null
       },
       "opencode_go": {
+        "daily": null,
+        "monthly": null,
+        "weekly": null
+      },
+      "command_code": {
+        "daily": null,
+        "monthly": null,
+        "weekly": null
+      },
+      "cline": {
         "daily": null,
         "monthly": null,
         "weekly": null
@@ -323,6 +337,8 @@
     "openai_oauth_gateway_rate_limit_enabled": false,
     "openai_oauth_gateway_rate_limit_rpm": 60,
     "openai_oauth_scheduling_rate_multiplier": 1,
+    "openai_oauth_scheduling_use_account_rate": false,
+    "openai_scheduling_account_rate_fallback_enabled": false,
     "openai_request_integrity_observe_enabled": false,
     "openai_request_timezone": "Asia/Singapore",
     "openai_request_timezone_enabled": true,

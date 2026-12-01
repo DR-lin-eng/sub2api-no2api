@@ -264,6 +264,11 @@ gateway:
   # Disable only the fixed 10-minute cooldown for persistent OpenAI DNS/proxy/network errors.
   # Default false preserves protection. Existing cooldowns, timeout/HTTP policies and bounded failover still apply.
   disable_openai_transport_error_cooldown: false
+  # Release a session-limit registration created by this request when it fails over or finally fails.
+  # Uses a per-request lease (compare-and-delete); a session registered/refreshed by any other request is never cleared.
+  # Default false keeps the idle-timeout window (current behavior).
+  # 请求换号或最终失败时按请求租约释放本请求新建的会话注册；其他请求注册/刷新过的会话不会被清除。默认 false 保持空闲超时语义。
+  session_limit_release_on_failure: false
   # Gateway-wide IANA timezone projected into OpenAI Responses environment
   # context and web_search user_location fields.
   # 网关统一替换 OpenAI 请求上下文中的时区；不按账号单独配置。
@@ -299,6 +304,18 @@ gateway:
   # Enable Gemini upstream response header debug logs (default: false)
   # 是否开启 Gemini 上游响应头调试日志（默认 false）
   gemini_debug_response_headers: false
+  # Gemini explicit context caching (/v1beta/cachedContents). Disabled by default.
+  # When enabled, requests referencing a gateway cache are pinned to the account
+  # holding it. Creation is billed once as cache-creation input tokens; cache reads
+  # follow existing cache read billing. Upstream storage hours are NOT billed.
+  # Gemini 显式上下文缓存（默认关闭）。开启后引用网关缓存的请求固定到持有账号；
+  # 创建按缓存写入 token 计费一次，命中按现有缓存读取规则计费；上游存储时长不计费。
+  gemini_cached_content:
+    enabled: false
+    # Max TTL in seconds / 最大 TTL（秒）
+    max_ttl_seconds: 86400
+    # Max unexpired caches per API key / 每个 API Key 最多未过期缓存数
+    max_active_per_api_key: 100
   # Connection pool isolation strategy:
   # 连接池隔离策略：
   # - proxy: Isolate by proxy, same proxy shares connection pool (suitable for few proxies, many accounts)
@@ -533,6 +550,19 @@ gateway:
     failure_threshold: 2
     window_seconds: 60
     ttl_seconds: 600
+  # Lift an exhausted Anthropic 7d_oi (Fable) model limit before its stored reset
+  # when upstream explicitly reports utilization below 0.95 (compare-and-delete).
+  # 上游明确报告 7d_oi 利用率低于 0.95 时提前解除 Fable 窗口限流（条件删除）；默认关闭，仅到期恢复。
+  anthropic_fable_window_early_recovery: false
+  # Opt-in dead upstream TCP connection detection for gateway HTTP upstream dialers
+  # (direct, HTTP proxy hop, IPv6 egress pool). Abort after idle + interval*count
+  # without a reply; Linux also sets TCP_USER_TIMEOUT to the same total.
+  # 网关 HTTP 上游死连接探测（默认关闭，保持 Go 默认 keepalive）。
+  upstream_tcp_dead_peer:
+    enabled: false
+    idle_seconds: 15
+    interval_seconds: 5
+    count: 3
   # HTTP upstream connection pool settings (HTTP/2 + multi-proxy scenario defaults)
   # HTTP 上游连接池配置（HTTP/2 + 多代理场景默认值）
   # Max idle connections across all hosts
@@ -1202,6 +1232,21 @@ pricing:
   # Fallback pricing file
   # 备用定价文件
   fallback_file: "./resources/model-pricing/model_prices_and_context_window.json"
+  # Override patch file (optional, highest priority). Entries are shallow-merged
+  # field by field over catalog/fallback entries; a null value removes the field;
+  # entries absent from both are added when they carry prices. Explicit
+  # nonnegative DeepSeek input/output/cache-read prices (including 0) are final
+  # and skip the official default card and peak multiplier. The scheduler reloads
+  # fallback/override files by content hash every hash_check_interval_minutes.
+  # 覆盖补丁文件（可选，优先级最高）：条目按字段浅合并覆盖目录/回退数据，null 删除字段；
+  # 两层都没有的模型需自带价格字段才会新增。DeepSeek 显式非负的输入/输出/缓存读单价（含 0）
+  # 按该价计费，不叠加官方默认价与高峰倍率。定时器按内容哈希热重载 fallback/override 文件。
+  # override_file: "./data/model_pricing_overrides.json"
+  # Derive long-context ladders from catalog *_above_XXXk_tokens prices when an
+  # entry has no long_context_* fields. Default false keeps existing bills.
+  # 从目录 *_above_XXXk_tokens 绝对价折算长上下文阶梯（条目无 long_context_* 字段时）；
+  # 默认 false，保持现有账单。
+  derive_long_context_from_catalog: false
   # Update interval in hours
   # 更新间隔（小时）
   update_interval_hours: 24
@@ -1231,6 +1276,18 @@ billing:
   # Set to 0 to only require balance > 0.
   # 余额计费请求转发前要求的保守最小余额；设为 0 则仅要求余额 > 0。
   minimum_balance_reserve: 0.000001
+  # Optional balance-mode in-flight reservation (admission only, never charges).
+  # When enabled, a user with in-flight requests is rejected once
+  # balance - sum(in-flight reservations) < amount_usd. Default off keeps the
+  # current admission behavior. Entries are bounded by max_per_user and ttl.
+  # 余额模式可选在途预留（只用于准入，不扣费）。开启后用户已有在途请求且
+  # 余额 - 在途预留合计 < amount_usd 时拒绝；默认关闭保持现有行为。
+  inflight_reservation:
+    enabled: false
+    amount_usd: 0
+    ttl_seconds: 600
+    max_per_user: 256
+    release_grace_seconds: 5
   # PostgreSQL WAL-backed billing queue. Redis is only a rebuildable pending
   # overlay, so the queue remains durable when Redis persistence is disabled.
   # PostgreSQL WAL 持久化计费队列；Redis 仅保存可重建的待结算视图，

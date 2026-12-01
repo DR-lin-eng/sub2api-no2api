@@ -81,6 +81,7 @@
                 <Select v-model="configForm.mode" :options="modeOptions" />
                 <p class="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">{{ modeDescription(configForm.mode) }}</p>
               </div>
+              <ModerationEngineSelect v-model="configForm.engine" />
               <div>
                 <label class="input-label">{{ t('admin.riskControl.baseUrl') }}</label>
                 <input v-model.trim="configForm.base_url" type="url" class="input" placeholder="https://api.openai.com" />
@@ -749,6 +750,7 @@ import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import Select from '@/common/widgets/forms/Select.vue'
+import ModerationEngineSelect from '@/features/admin-risk-control/presentation/widgets/ModerationEngineSelect.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
 import ModelWhitelistSelector from '@/features/admin-accounts/presentation/widgets/ModelWhitelistSelector.vue'
@@ -849,6 +851,7 @@ const moderationTestResult = ref<ContentModerationTestAuditResult | null>(null)
 const configForm = reactive({
   enabled: false,
   mode: 'pre_block' as ModerationMode,
+  engine: 'openai' as NonNullable<ContentModerationConfig['engine']>,
   base_url: 'https://api.openai.com',
   model: 'omni-moderation-latest',
   proxy_id: null as number | null,
@@ -1102,6 +1105,7 @@ const runtimeBadgeClass = computed(() => {
 function applyConfig(config: ContentModerationConfig) {
   configForm.enabled = config.enabled
   configForm.mode = config.mode
+  configForm.engine = config.engine === 'typesafe' ? 'typesafe' : 'openai'
   configForm.base_url = config.base_url || 'https://api.openai.com'
   configForm.model = config.model || 'omni-moderation-latest'
   configForm.proxy_id = config.proxy_id || null
@@ -1199,6 +1203,7 @@ async function saveConfig() {
     const payload: UpdateContentModerationConfig = {
       enabled: configForm.enabled,
       mode: configForm.mode,
+      engine: configForm.engine,
       base_url: configForm.base_url,
       model: configForm.model,
       proxy_id: configForm.proxy_id ?? 0,

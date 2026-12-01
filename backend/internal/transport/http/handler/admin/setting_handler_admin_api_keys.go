@@ -13,15 +13,19 @@ import (
 )
 
 type adminAPIKeyRequest struct {
-	Name      string     `json:"name"`
-	Scopes    []string   `json:"scopes"`
-	ExpiresAt *time.Time `json:"expires_at"`
+	Name              string     `json:"name"`
+	Scopes            []string   `json:"scopes"`
+	ExpiresAt         *time.Time `json:"expires_at"`
+	FullAccess        bool       `json:"full_access"`
+	ConfirmFullAccess bool       `json:"confirm_full_access"`
 }
 
 type adminAPIKeyUpdateRequest struct {
-	Name      *string           `json:"name"`
-	Scopes    *[]string         `json:"scopes"`
-	ExpiresAt optionalAdminTime `json:"expires_at"`
+	Name              *string           `json:"name"`
+	Scopes            *[]string         `json:"scopes"`
+	ExpiresAt         optionalAdminTime `json:"expires_at"`
+	FullAccess        *bool             `json:"full_access"`
+	ConfirmFullAccess bool              `json:"confirm_full_access"`
 }
 
 type optionalAdminTime struct {
@@ -90,11 +94,16 @@ func (h *SettingHandler) CreateAdminAPIKey(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if migrationScopes(req.Scopes) && !h.authorizeKeyGrant(c) {
+	if req.FullAccess && !req.ConfirmFullAccess {
+		response.BadRequest(c, service.ErrAdminAPIKeyFullAccessConfirmationRequired.Error())
+		return
+	}
+	if (req.FullAccess || migrationScopes(req.Scopes)) && !h.authorizeKeyGrant(c) {
 		return
 	}
 	key, secret, err := h.settingService.CreateAdminAPIKey(c.Request.Context(), service.AdminAPIKeyCreateInput{
 		Name: req.Name, Scopes: req.Scopes, ExpiresAt: req.ExpiresAt,
+		FullAccess: req.FullAccess, ConfirmFullAccess: req.ConfirmFullAccess,
 	}, adminAPIKeyCreatedBy(c))
 	if err != nil {
 		response.BadRequest(c, err.Error())
@@ -110,7 +119,12 @@ func (h *SettingHandler) UpdateAdminAPIKey(c *gin.Context) {
 		return
 	}
 	// Extending an expired key can re-enable an existing migration grant without a scopes field.
-	if (req.ExpiresAt.Present || (req.Scopes != nil && migrationScopes(*req.Scopes))) && !h.authorizeKeyGrant(c) {
+	enablingFullAccess := req.FullAccess != nil && *req.FullAccess
+	if enablingFullAccess && !req.ConfirmFullAccess {
+		response.BadRequest(c, service.ErrAdminAPIKeyFullAccessConfirmationRequired.Error())
+		return
+	}
+	if (enablingFullAccess || req.ExpiresAt.Present || (req.Scopes != nil && migrationScopes(*req.Scopes))) && !h.authorizeKeyGrant(c) {
 		return
 	}
 	var expiresAt **time.Time
@@ -119,6 +133,7 @@ func (h *SettingHandler) UpdateAdminAPIKey(c *gin.Context) {
 	}
 	key, err := h.settingService.UpdateAdminAPIKey(c.Request.Context(), c.Param("id"), service.AdminAPIKeyUpdateInput{
 		Name: req.Name, Scopes: req.Scopes, ExpiresAt: expiresAt,
+		FullAccess: req.FullAccess, ConfirmFullAccess: req.ConfirmFullAccess,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)

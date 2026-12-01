@@ -11,6 +11,8 @@
 | `gateway*` | Anthropic/Claude 通用网关请求、调度、转发和计费 |
 | `gateway_systemone.go`, `account_test_service_typesafe.go` | TypeSafe 原生非流式转发与账号测试，复用完整账号出口和可靠计费 |
 | `openai*` | OpenAI/Codex/Responses/Images/WS 管线 |
+| `opencode_go.go`, `model_routed_providers.go` | 按模型选择上游协议的多协议 API Key 平台（OpenCode、Command Code、Cline）：默认 base URL、协议规则、协议收敛与测试模型；Cline 只走 Chat Completions |
+| `vertex_locations.go` | Vertex location 到 API 主机映射（global、us/eu 区域端点、单区域）；不做自动回落或区域计价 |
 | `openai_images_chatgpt*`, `setting_openai_images_mode.go` | 默认 App 生图与验证、上传/下载、SSE/topic 恢复和旧版回退；见 [协议与开关](../../../../docs/CHATGPT_APP_IMAGES.md) |
 | `openai_lenovo_attribution.go`, `setting_openai_auxiliary.go` | 独立 OAuth 证明/Lenovo 开关、账号持久归因 CAS 与有界后台获取；见 [设备请求](../../../../docs/codex/oauth-device-requests-20261115.md) |
 | `openai_oauth_auth_context.go` | OAuth 个人/工作区套餐连续性、access-token exp 与凭据期限；见 [桌面请求对照](../../../../docs/codex/desktop-request-alignment.md) |
@@ -44,6 +46,7 @@
 | 文件组 | 职责 |
 | --- | --- |
 | `content_moderation.go` | 内容审核常量、传输模型、端口和服务状态 |
+| `content_moderation_typesafe.go` | 可选 TypeSafe `/v1/systemone` 文本审核引擎（`engine=typesafe`，默认 `openai`） |
 | `content_moderation_config_api.go`, `content_moderation_config_rules.go`, `content_moderation_validation.go` | 配置读写、默认规则和校验 |
 | `content_moderation_check.go`, `content_moderation_queue.go` | 同步审核决策与异步任务处理 |
 | `content_moderation_runtime.go`, `content_moderation_cleanup.go`, `content_moderation_admin.go` | 运行快照、清理和管理查询 |

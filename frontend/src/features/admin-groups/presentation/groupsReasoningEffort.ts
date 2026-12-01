@@ -9,17 +9,29 @@ const openAIReasoningEffortValues = [
   "max",
 ] as const;
 
+const anthropicReasoningEffortValues = [
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+
 const reasoningEffortValuesForPlatform = (
   platform: GroupPlatform,
-): readonly string[] =>
-  supportsReasoningEffortPolicyPlatform(platform)
+): readonly string[] => {
+  if (platform === "anthropic") return anthropicReasoningEffortValues;
+  return platform === "openai" || platform === "composite"
     ? openAIReasoningEffortValues
     : [];
+};
 
 export function supportsReasoningEffortPolicyPlatform(
   platform: GroupPlatform,
 ): boolean {
-  return platform === "openai" || platform === "composite";
+  return (
+    platform === "anthropic" || platform === "openai" || platform === "composite"
+  );
 }
 
 export function reasoningEffortOptionsForPlatform(platform: GroupPlatform) {

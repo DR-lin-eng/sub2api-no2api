@@ -46,6 +46,8 @@ export type SettingsForm = Omit<
   openai_oauth_attestation_enabled: boolean;
   openai_lenovo_attribution_enabled: boolean;
   openai_oauth_scheduling_rate_multiplier: number;
+  openai_oauth_scheduling_use_account_rate: boolean;
+  openai_scheduling_account_rate_fallback_enabled: boolean;
   openai_content_session_burst_balance_enabled: boolean;
   openai_session_id_rate_limit_enabled: boolean;
   openai_session_id_rate_limit_per_minute: number;
@@ -127,6 +129,7 @@ export function createSettingsForm(localText: LocalText): SettingsForm {
     risk_control_enabled: false,
     cyber_session_block_enabled: false,
     cyber_session_block_ttl_seconds: 3600,
+    cyber_policy_user_allowlist: "",
     payment_min_amount: 1,
     payment_max_amount: 10000,
     payment_daily_limit: 50000,
@@ -313,6 +316,8 @@ export function createSettingsForm(localText: LocalText): SettingsForm {
     openai_oauth_attestation_enabled: false,
     openai_lenovo_attribution_enabled: false,
     openai_oauth_scheduling_rate_multiplier: 1,
+    openai_oauth_scheduling_use_account_rate: false,
+    openai_scheduling_account_rate_fallback_enabled: false,
     openai_content_session_burst_balance_enabled: false,
     openai_session_id_rate_limit_enabled: false,
     openai_session_id_rate_limit_per_minute: 0,
@@ -384,6 +389,9 @@ export function createSettingsForm(localText: LocalText): SettingsForm {
     channel_monitor_latency_unit: "ms",
     channel_monitor_public_share_enabled: false,
     channel_monitor_public_share_require_auth: false,
+    channel_monitor_user_group_scope: false,
+    channel_monitor_passive_min_samples: 1,
+    channel_monitor_user_ranking_enabled: false,
     available_channels_enabled: false,
     support_chat_enabled: false,
     support_chat_retention_enabled: false,

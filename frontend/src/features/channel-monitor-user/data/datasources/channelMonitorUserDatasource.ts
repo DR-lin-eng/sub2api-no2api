@@ -105,6 +105,42 @@ export async function statusBatchShared(ids: number[]): Promise<UserMonitorDetai
   return data.items
 }
 
+export type MonitorRankingWindow = '1h' | '24h'
+
+export interface MonitorUserRankingItem {
+  rank: number
+  user_id?: number
+  display_label: string
+  is_self: boolean
+  request_count: number
+  success_count: number
+  failure_count: number
+  success_rate: number | null
+  avg_ttft_ms: number | null
+}
+
+export interface MonitorUserRanking {
+  enabled: boolean
+  window: MonitorRankingWindow
+  items: MonitorUserRankingItem[]
+}
+
+/**
+ * Passive monitor user ranking. Non-admin viewers get masked labels and an
+ * empty, disabled result unless the administrator enabled user ranking.
+ */
+export async function userRanking(
+  id: number,
+  window: MonitorRankingWindow,
+  options?: { signal?: AbortSignal },
+): Promise<MonitorUserRanking> {
+  const { data } = await apiClient.get<MonitorUserRanking>(`/channel-monitors/${id}/user-ranking`, {
+    params: { window },
+    signal: options?.signal,
+  })
+  return data
+}
+
 export const channelMonitorUserAPI = {
   list,
   listShared,
@@ -112,6 +148,7 @@ export const channelMonitorUserAPI = {
   statusShared,
   statusBatch,
   statusBatchShared,
+  userRanking,
 }
 
 export default channelMonitorUserAPI

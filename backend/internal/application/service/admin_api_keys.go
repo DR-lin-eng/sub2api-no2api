@@ -54,11 +54,15 @@ var AdminAPIKeyScopes = []string{
 }
 
 type AdminAPIKey struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	KeyPrefix  string     `json:"key_prefix"`
-	LastFour   string     `json:"last_four"`
-	Scopes     []string   `json:"scopes"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	KeyPrefix string   `json:"key_prefix"`
+	LastFour  string   `json:"last_four"`
+	Scopes    []string `json:"scopes"`
+	// FullAccess is an explicit, confirmed compatibility mode for automation that
+	// needs every machine-key-eligible admin route. Hard-denied credential routes,
+	// migration/redeem-secret scopes and JWT-only actions remain enforced.
+	FullAccess bool       `json:"full_access"`
 	Status     string     `json:"status"`
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	CreatedBy  int64      `json:"created_by"`
@@ -69,16 +73,26 @@ type AdminAPIKey struct {
 }
 
 type AdminAPIKeyCreateInput struct {
-	Name      string
-	Scopes    []string
-	ExpiresAt *time.Time
+	Name              string
+	Scopes            []string
+	ExpiresAt         *time.Time
+	FullAccess        bool
+	ConfirmFullAccess bool
 }
 
 type AdminAPIKeyUpdateInput struct {
-	Name      *string
-	Scopes    *[]string
-	ExpiresAt **time.Time
+	Name              *string
+	Scopes            *[]string
+	ExpiresAt         **time.Time
+	FullAccess        *bool
+	ConfirmFullAccess bool
 }
+
+// ErrAdminAPIKeyFullAccessConfirmationRequired prevents accidental privilege expansion.
+var ErrAdminAPIKeyFullAccessConfirmationRequired = errors.New("confirm_full_access must be true to enable full_access")
+
+// ErrLegacyAdminAPIKeyFullAccess keeps the legacy credential on its scoped compatibility path.
+var ErrLegacyAdminAPIKeyFullAccess = errors.New("legacy admin API key cannot enable full_access; create a scoped key instead")
 
 type adminAPIKeyRecord struct {
 	AdminAPIKey
@@ -207,12 +221,15 @@ func (s *SettingService) CreateAdminAPIKey(ctx context.Context, input AdminAPIKe
 	if input.ExpiresAt != nil && !input.ExpiresAt.After(time.Now()) {
 		return AdminAPIKey{}, "", errors.New("expires_at must be in the future")
 	}
+	if input.FullAccess && !input.ConfirmFullAccess {
+		return AdminAPIKey{}, "", ErrAdminAPIKeyFullAccessConfirmationRequired
+	}
 	secret, err := s.generateScopedKey(scopes)
 	if err != nil {
 		return AdminAPIKey{}, "", fmt.Errorf("generate admin API key: %w", err)
 	}
 	now := time.Now().UTC()
-	key := AdminAPIKey{ID: uuid.NewString(), Name: name, KeyPrefix: secret[:10], LastFour: secret[len(secret)-4:], Scopes: scopes, Status: "active", ExpiresAt: input.ExpiresAt, CreatedBy: createdBy, CreatedAt: now, UpdatedAt: now}
+	key := AdminAPIKey{ID: uuid.NewString(), Name: name, KeyPrefix: secret[:10], LastFour: secret[len(secret)-4:], Scopes: scopes, FullAccess: input.FullAccess, Status: "active", ExpiresAt: input.ExpiresAt, CreatedBy: createdBy, CreatedAt: now, UpdatedAt: now}
 	record := adminAPIKeyRecord{AdminAPIKey: key, KeyHash: adminAPIKeyDigest(secret)}
 	s.adminAPIKeyMu.Lock()
 	defer s.adminAPIKeyMu.Unlock()
@@ -241,12 +258,18 @@ func (s *SettingService) UpdateAdminAPIKey(ctx context.Context, id string, input
 		if store.Keys[i].ID != id {
 			continue
 		}
+		if input.FullAccess != nil && *input.FullAccess && !store.Keys[i].FullAccess && !input.ConfirmFullAccess {
+			return AdminAPIKey{}, ErrAdminAPIKeyFullAccessConfirmationRequired
+		}
 		if input.Name != nil {
 			name := strings.TrimSpace(*input.Name)
 			if name == "" || len(name) > 100 {
 				return AdminAPIKey{}, errors.New("name must be between 1 and 100 characters")
 			}
 			store.Keys[i].Name = name
+		}
+		if input.FullAccess != nil {
+			store.Keys[i].FullAccess = *input.FullAccess
 		}
 		if input.Scopes != nil {
 			scopes, scopeErr := normalizeAdminAPIKeyScopes(*input.Scopes)

@@ -1611,6 +1611,18 @@ func (s *GatewayService) checkAndRegisterSession(ctx context.Context, account *A
 
 	idleTimeout := time.Duration(account.GetSessionIdleTimeoutMinutes()) * time.Minute
 
+	leaseCache, leaseCapable := s.sessionLimitCache.(SessionLimitLeaseCache)
+	if leases := sessionSlotLeasesFromContext(ctx); leases != nil && leaseCapable && s.SessionLimitReleaseOnFailureEnabled() {
+		allowed, created, err := leaseCache.RegisterSessionLease(ctx, account.ID, sessionID, maxSessions, idleTimeout, leases.token)
+		if err != nil {
+			return true
+		}
+		if allowed && created {
+			leases.record(account.ID, sessionID)
+		}
+		return allowed
+	}
+
 	allowed, err := s.sessionLimitCache.RegisterSession(ctx, account.ID, sessionID, maxSessions, idleTimeout)
 	if err != nil {
 		// 失败开放：缓存错误时允许通过

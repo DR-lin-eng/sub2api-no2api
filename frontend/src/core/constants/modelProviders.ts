@@ -14,6 +14,8 @@ export const providerCategories: Record<AccountPlatform, ProviderCategory> = {
   deepseek: 'vendors',
   minimax: 'vendors',
   opencode_go: 'platforms',
+  command_code: 'platforms',
+  cline: 'platforms',
   typesafe: 'vendors',
   multimodal: 'platforms',
 }
@@ -31,6 +33,8 @@ const platformNameKeys = {
   deepseek: 'admin.groups.platforms.deepseek',
   minimax: 'admin.groups.platforms.minimax',
   opencode_go: 'admin.groups.platforms.opencode_go',
+  command_code: 'admin.groups.platforms.command_code',
+  cline: 'admin.groups.platforms.cline',
   typesafe: 'admin.groups.platforms.typesafe',
   multimodal: 'admin.groups.platforms.multimodal',
   composite: 'admin.groups.platforms.composite',

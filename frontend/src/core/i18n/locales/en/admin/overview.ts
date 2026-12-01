@@ -21,6 +21,8 @@ export default {
           deepseek: 'Use the DeepSeek family of models.',
           minimax: 'Use the MiniMax family of models.',
           opencode_go: 'Access multiple model families through OpenCode Go.',
+          command_code: 'Access Claude, GPT and open models through the Command Code Provider API.',
+          cline: 'Access multiple model families through the Cline API (Chat Completions).',
           typesafe: 'Use the Jev decision model through TypeSafe.',
           multimodal: 'Connect custom image and video generation models.',
         },
@@ -193,6 +195,17 @@ export default {
         scheduled: 'Scheduled'
       },
       neverExpire: 'Never',
+      archive: {
+        enabled: 'Enable Monthly Archives',
+        description: 'The first scheduled backup on or after each selected day is kept as a monthly archive, outside the regular expire days and retain count.',
+        days: 'Archive days',
+        daysHint: 'Days beyond the month end use the last day of the month.',
+        includeMonthEnd: 'Also archive the last day of each month',
+        retainCount: 'Archives to keep',
+        retainCountHint: '0 = keep archives permanently',
+        badge: 'Monthly archive',
+        deleteConfirm: 'This backup is a monthly archive and is excluded from automatic cleanup. Delete it permanently?'
+      },
       empty: 'No backup records',
       actions: {
         download: 'Download',
@@ -492,7 +505,10 @@ export default {
         statusDisabled: 'Feature Disabled',
       },
       errors: {
-        loadFailed: 'Failed to load affiliate records'
+        loadFailed: 'Failed to load affiliate records',
+        AFFILIATE_QUOTA_INSUFFICIENT: 'Insufficient available affiliate quota',
+        AFFILIATE_WITHDRAW_AMOUNT_INVALID: 'Invalid withdrawal amount',
+        IDEMPOTENCY_KEY_CONFLICT: 'This withdrawal request was already used with different data; please retry'
       },
       records: {
         search: 'Search',
@@ -517,7 +533,17 @@ export default {
         historyQuotaAfter: 'Historical Rebate After',
         invitedAt: 'Invited At',
         rebatedAt: 'Rebated At',
-        transferredAt: 'Transferred At'
+        transferredAt: 'Transferred At',
+        action: 'Type',
+        actionTransfer: 'Transfer to balance',
+        actionWithdraw: 'Offline withdrawal'
+      },
+      withdraw: {
+        title: 'Register Offline Withdrawal',
+        hint: 'Record a payout already made outside the site. The amount is deducted from the available quota and cannot be undone.',
+        amount: 'Withdrawal amount',
+        submit: 'Register withdrawal',
+        success: 'Offline withdrawal registered'
       },
       overview: {
         title: 'Affiliate User Overview',
@@ -971,7 +997,7 @@ export default {
         rpmLimitHint: 'Max requests per minute for each user in this group; 0 = unlimited. Once set, it takes over per-user rate limiting in this group (overrides the user-level rpm_limit fallback).',
         maxReasoningEffort: 'Max reasoning effort',
         maxReasoningEffortUnlimited: 'Unlimited (follow request)',
-        maxReasoningEffortHint: 'Limits explicit OpenAI reasoning effort requests only. For Composite groups, it applies only to requests resolved to OpenAI. Higher values are capped; omitted effort stays omitted. The ceiling takes precedence over reasoning effort mappings.',
+        maxReasoningEffortHint: 'Limits explicit OpenAI reasoning effort or Anthropic output_config.effort requests only. For Composite groups, it applies to requests resolved to OpenAI or Anthropic (minimal becomes low for Anthropic). Higher values are capped; omitted effort stays omitted. The ceiling takes precedence over reasoning effort mappings.',
         reasoningEffortMappings: 'Reasoning effort mappings',
         addReasoningEffortMapping: 'Add mapping',
         removeReasoningEffortMapping: 'Remove mapping',
@@ -1091,6 +1117,8 @@ export default {
         deepseek: 'DeepSeek',
         minimax: 'MiniMax',
         opencode_go: 'OpenCode',
+        command_code: 'Command Code',
+        cline: 'Cline',
         typesafe: 'TypeSafe / Jev',
         multimodal: 'Multimodal',
         composite: 'Composite',

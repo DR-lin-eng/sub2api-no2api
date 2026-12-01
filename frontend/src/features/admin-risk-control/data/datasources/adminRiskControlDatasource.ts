@@ -9,9 +9,13 @@ export interface ContentModerationModelFilter {
   models: string[]
 }
 
+export type ModerationEngine = 'openai' | 'typesafe'
+
 export interface ContentModerationConfig {
   enabled: boolean
   mode: ModerationMode
+  /** Absent in older responses; treated as 'openai'. */
+  engine?: ModerationEngine
   base_url: string
   model: string
   proxy_id: number | null
@@ -90,6 +94,7 @@ export interface ContentModerationTestAuditResult {
 export interface UpdateContentModerationConfig {
   enabled?: boolean
   mode?: ModerationMode
+  engine?: ModerationEngine
   base_url?: string
   model?: string
   proxy_id?: number
