@@ -46,6 +46,16 @@
 
 兼容中转为生图请求启用上游 SSE。方舟按映射后的模型名对 Seedream 4 系列、5.0 lite 请求上游 SSE，并在收到完成事件后交付图片及用量。其余模型及无法识别的不透明接入点 ID 使用同步上游响应，下游保活仍有效。网关发给客户端的心跳只能延长这一侧代理的空闲等待，上游代理的等待时间取决于厂商实际发出的数据。
 
+### 方舟原生任务协议
+
+多模态分组还提供方舟原生的视频任务入口，供火山 Ark SDK 或已按 Ark 协议编写的客户端直接调用：`POST /api/v3/contents/generations/tasks` 创建，`GET /api/v3/contents/generations/tasks/{id}` 查询；`/v1/contents/generations/tasks` 是同一入口的别名。Ark SDK 的 Base URL 改为 `$SUB2API_BASE_URL/api/v3` 即可。其它分组平台返回 404；组合分组暂不提供此入口。
+
+- 请求体保持方舟格式：`model`、`content[]`（`text`、`image_url` 的 `first_frame` / `last_frame` / `reference_image`、HTTPS `video_url` 的 `reference_video` 与 `audio_url` 的 `reference_audio`），以及 `duration`、`resolution`、`ratio`、`seed`、`camera_fixed`、`watermark`、`generate_audio`、`return_last_frame`。网关按账号 `model_mapping` 改写模型名，并按已计价的时长与分辨率发送 `duration`、`resolution`，规则与 `/v1/videos/generations` 相同。
+- 会改变计价或任务交付的字段一律拒绝：`frames`、文本中的 `--dur` / `--rs` 等参数指令、`callback_url`、`service_tier`、`execution_expires_after`，以及未列出的字段。回调会在不经网关查询的情况下交付结果，离线档可能超过冻结有效期。
+- 调度、准入、媒体生成权限、内容审核（审核所有 `text` 内容）、余额冻结、归属绑定和结算完全复用多模态视频路径。只调度 `media_protocol: "ark"` 的账号；中转账号在本地被跳过，不会发出上游请求。
+- 创建响应只返回网关任务号 `{"id": "s2m1.ark..."}`。查询返回上游原生任务体，`id` 替换为网关任务号。首次查询到 `succeeded` 时先完成结算，成功后才返回带签名 `content.video_url` 的原生响应；结算失败时不返回该地址。重复查询不重复扣费，`failed` / `expired` / `cancelled` 释放冻结。
+- 不开放上游任务列表和 `DELETE`：共享账号的列表会泄露其他用户任务，删除已完成任务会让网关无法再通过归属查询结算。已受理的任务只按归属查询的终态结算或释放冻结。
+
 所有处理媒体流量的节点升级后再为账号启用 `ark`。已提交任务的 ID 记录了提交时的协议，旧任务继续按原协议查询。余额模式能从已持久化的冻结记录恢复任务归属，订阅和简单模式沿用现有 Redis 归属绑定及有效期。保留原账号及其上游服务地址至任务结束。回退旧二进制前先排空方舟任务。
 
 ## 失败与安全边界

@@ -109,6 +109,23 @@ MEDIA_DOWNLOAD_URL=$(curl -fsS -o /dev/null -w '%{redirect_url}' \
   curl -fsS --proto '=https' "$MEDIA_DOWNLOAD_URL" -o video.mp4
 ```
 
+**使用方舟原生任务协议。** 已按火山 Ark 协议编写的客户端可以直接调用网关的 `/api/v3/contents/generations/tasks`，请求和响应保持方舟格式，计费与上面的视频任务相同。字段范围见[方舟原生任务协议](CUSTOM_MODELS_AND_MEDIA.md#方舟原生任务协议)。
+
+```bash
+ARK_TASK_ID=$(
+  jq -n --arg model "$MEDIA_VIDEO_MODEL" \
+    '{model:$model,content:[{type:"text",text:"海浪轻轻拍打沙滩"}],duration:5,resolution:"720p",ratio:"16:9"}' |
+    curl --fail-with-body -sS -H "Authorization: Bearer $SUB2API_API_KEY" \
+      --json @- "$SUB2API_BASE_URL/api/v3/contents/generations/tasks" |
+    jq -er '.id'
+)
+curl --fail-with-body -sS -H "Authorization: Bearer $SUB2API_API_KEY" \
+  "$SUB2API_BASE_URL/api/v3/contents/generations/tasks/$ARK_TASK_ID" |
+  jq '{id,status,video_url:.content.video_url}'
+```
+
+状态为 `succeeded` 时 `content.video_url` 是上游签名地址，可直接下载。
+
 | 调用时遇到的情况 | 客户端处理 |
 | --- | --- |
 | `401` 或 `403` | 检查网关 Key、分组、媒体生成权限及当前计费资格。 |
