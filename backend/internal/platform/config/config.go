@@ -107,6 +107,7 @@ type Config struct {
 	TokenRefresh            TokenRefreshConfig            `mapstructure:"token_refresh"`
 	OAuthModelSync          OAuthModelSyncConfig          `mapstructure:"oauth_model_sync"`
 	RunMode                 string                        `mapstructure:"run_mode" yaml:"run_mode"`
+	SimpleMode              SimpleModeConfig              `mapstructure:"simple_mode" yaml:"simple_mode"`
 	Timezone                string                        `mapstructure:"timezone"` // e.g. "Asia/Shanghai", "UTC"
 	Gemini                  GeminiConfig                  `mapstructure:"gemini"`
 	Update                  UpdateConfig                  `mapstructure:"update"`
@@ -675,3 +676,10 @@ func normalizeWeChatConnectConfig(cfg *WeChatConnectConfig) {
 }
 
 // TokenRefreshConfig OAuth token自动刷新配置
+
+// SimpleModeConfig controls startup seeding in simple run mode only.
+type SimpleModeConfig struct {
+	// AutoCreateDefaultGroups seeds missing <platform>-default groups at startup.
+	// false leaves existing groups and runtime behavior untouched.
+	AutoCreateDefaultGroups bool `mapstructure:"auto_create_default_groups" yaml:"auto_create_default_groups"`
+}

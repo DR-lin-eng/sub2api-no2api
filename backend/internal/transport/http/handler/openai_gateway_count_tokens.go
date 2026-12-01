@@ -210,8 +210,8 @@ func (h *OpenAIGatewayHandler) GrokCountTokens(c *gin.Context) {
 			if shouldLogConcurrencyAcquireError(acquireErr) {
 				reqLog.Warn("grok_count_tokens.user_slot_acquire_failed", zap.Error(acquireErr))
 			}
-			status, errType, message := concurrencyErrorResponse(acquireErr, "user")
-			h.anthropicErrorResponse(c, status, errType, message)
+			status, errType, code, message := concurrencyErrorResponseWithCode(acquireErr, "user")
+			h.anthropicErrorResponseWithCode(c, status, errType, code, message)
 			return
 		}
 		userRelease = wrapReleaseOnDone(c.Request.Context(), userRelease)
@@ -321,8 +321,8 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 			if shouldLogConcurrencyAcquireError(acquireErr) {
 				reqLog.Warn("openai_count_tokens.user_slot_acquire_failed", zap.Error(acquireErr))
 			}
-			status, errType, message := concurrencyErrorResponse(acquireErr, "user")
-			h.anthropicErrorResponse(c, status, errType, message)
+			status, errType, code, message := concurrencyErrorResponseWithCode(acquireErr, "user")
+			h.anthropicErrorResponseWithCode(c, status, errType, code, message)
 			return
 		}
 		userRelease = wrapReleaseOnDone(c.Request.Context(), userRelease)
@@ -378,8 +378,8 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 		if selectErr != nil || selection == nil || selection.Account == nil {
 			if priorityAdmissionEnabled && errors.Is(selectErr, service.ErrPriorityAdmissionUnavailable) {
 				reqLog.Warn("openai_count_tokens.priority_admission_unavailable", zap.Error(selectErr))
-				status, errType, message := concurrencyErrorResponse(selectErr, "account")
-				h.anthropicErrorResponse(c, status, errType, message)
+				status, errType, code, message := concurrencyErrorResponseWithCode(selectErr, "account")
+				h.anthropicErrorResponseWithCode(c, status, errType, code, message)
 				return
 			}
 			if lastFailoverErr != nil {
@@ -415,8 +415,8 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 				if shouldLogConcurrencyAcquireError(err) {
 					reqLog.Warn("openai_count_tokens.account_slot_acquire_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 				}
-				status, errType, message := concurrencyErrorResponse(err, "account")
-				h.anthropicErrorResponse(c, status, errType, message)
+				status, errType, code, message := concurrencyErrorResponseWithCode(err, "account")
+				h.anthropicErrorResponseWithCode(c, status, errType, code, message)
 				return
 			}
 			if waitedForAccount {

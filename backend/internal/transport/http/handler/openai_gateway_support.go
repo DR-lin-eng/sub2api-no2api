@@ -193,7 +193,7 @@ func (h *OpenAIGatewayHandler) acquireImageGenerationSlot(c *gin.Context, stream
 	if tier, ok := service.RequestSchedulingTierFromContextOK(c.Request.Context()); ok && tier == service.RequestSchedulingTierLow {
 		wait = false
 	}
-	release, acquired := h.imageLimiter.Acquire(
+	release, acquired, queueFull := h.imageLimiter.AcquireWithQueueState(
 		c.Request.Context(),
 		imageConcurrency.Enabled,
 		imageConcurrency.MaxConcurrentRequests,
@@ -204,14 +204,18 @@ func (h *OpenAIGatewayHandler) acquireImageGenerationSlot(c *gin.Context, stream
 	if acquired {
 		return release, true
 	}
-	h.handleStreamingAwareError(c, http.StatusTooManyRequests, "rate_limit_error", "Image generation concurrency limit exceeded, please retry later", streamStarted)
+	code := gatewayConcurrencyLimitCode
+	if queueFull {
+		code = gatewayQueueFullCode
+	}
+	h.handleStreamingAwareErrorWithCode(c, http.StatusTooManyRequests, "rate_limit_error", code, "Image generation concurrency limit exceeded, please retry later", streamStarted, false)
 	return nil, false
 }
 
 // handleConcurrencyError handles concurrency-related acquire errors.
 func (h *OpenAIGatewayHandler) handleConcurrencyError(c *gin.Context, err error, slotType string, streamStarted bool) {
-	status, errType, message := concurrencyErrorResponse(err, slotType)
-	h.handleStreamingAwareError(c, status, errType, message, streamStarted)
+	status, errType, code, message := concurrencyErrorResponseWithCode(err, slotType)
+	h.handleStreamingAwareErrorWithCode(c, status, errType, code, message, streamStarted, false)
 }
 
 func copyOpenAIPassthroughFailoverHeaders(dst http.Header, src http.Header) {
@@ -482,12 +486,12 @@ func (h *OpenAIGatewayHandler) handleStreamingAwareErrorWithCode(
 		// 通用 `event: error` 帧不被识别为终止事件，会导致
 		// "stream closed before response.completed"。
 		if inboundIsResponses(c) {
-			if writeResponsesFailedSSE(c, errType, message) {
+			if writeResponsesFailedSSEWithCode(c, errType, code, message) {
 				return
 			}
 		}
 		if inboundIsOpenAIImages(c) {
-			if writeOpenAIImagesProxyErrorSSE(c, errType, message) {
+			if writeOpenAIImagesProxyErrorSSE(c, errType, code, message) {
 				return
 			}
 		}
@@ -540,7 +544,7 @@ func inboundIsOpenAIImages(c *gin.Context) bool {
 	return endpoint == EndpointImagesGenerations || endpoint == EndpointImagesEdits
 }
 
-func writeOpenAIImagesProxyErrorSSE(c *gin.Context, errType, message string) bool {
+func writeOpenAIImagesProxyErrorSSE(c *gin.Context, errType, code, message string) bool {
 	if c == nil || c.Writer == nil {
 		return false
 	}
@@ -553,7 +557,11 @@ func writeOpenAIImagesProxyErrorSSE(c *gin.Context, errType, message string) boo
 		eventName = "upstream_error"
 	}
 	setSSEResponseHeaders(c)
-	payload := `{"error":{"type":` + strconv.Quote(errType) + `,"message":` + strconv.Quote(message) + `}}`
+	codeField := ""
+	if code != "" {
+		codeField = `,"code":` + strconv.Quote(code)
+	}
+	payload := `{"error":{"type":` + strconv.Quote(errType) + codeField + `,"message":` + strconv.Quote(message) + `}}`
 	if _, err := fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", eventName, payload); err != nil {
 		_ = c.Error(err)
 		return false

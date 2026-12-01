@@ -692,7 +692,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			}
 			// Replace model in response if needed.
 			// Fast path: most events do not contain model field values.
-			if needModelReplace && mappedModel != "" && strings.Contains(line, mappedModel) {
+			if needModelReplace && mappedModel != "" && strings.Contains(line, `"model"`) {
 				line = s.replaceModelInSSELine(line, mappedModel, originalModel)
 			}
 			startsClientOutput := false
@@ -854,7 +854,9 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			if streamEarlyErr != nil {
 				return resultWithUsage(), streamEarlyErr
 			}
-			if sawResponseFailedEvent && documentScanner.Text() == "" {
+			if (sawResponseFailedEvent || successfulTerminalEvent) && documentScanner.Text() == "" {
+				// The terminal event already carries usage; relays may hold the
+				// connection open long after it, so do not wait for transport EOF.
 				_ = resp.Body.Close()
 				return finalizeStream()
 			}
@@ -951,8 +953,8 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			if streamEarlyErr != nil {
 				return resultWithUsage(), streamEarlyErr
 			}
-			if sawResponseFailedEvent && ev.line == "" {
-				// Finish at the failure's event boundary, not at transport EOF.
+			if (sawResponseFailedEvent || successfulTerminalEvent) && ev.line == "" {
+				// Finish at the terminal event boundary, not at transport EOF.
 				_ = resp.Body.Close()
 				return finalizeStream()
 			}
@@ -1121,34 +1123,31 @@ func openAICompatPayloadWithEventType(payload, eventType string) string {
 	return payload
 }
 
+// replaceModelInSSELine rewrites every string model / response.model in the
+// event to the public client model. Upstreams may answer with a dated or
+// otherwise different name than the mapped one; that name must not leak.
 func (s *OpenAIGatewayService) replaceModelInSSELine(line, fromModel, toModel string) string {
+	if fromModel == "" || toModel == "" || fromModel == toModel {
+		return line
+	}
 	data, ok := extractOpenAISSEDataLine(line)
-	if !ok {
+	if !ok || data == "" || data == "[DONE]" || !strings.Contains(data, `"model"`) || !gjson.Valid(data) {
 		return line
 	}
-	if data == "" || data == "[DONE]" {
+	updated := data
+	for _, path := range [...]string{"model", "response.model"} {
+		if m := gjson.Get(updated, path); m.Type == gjson.String && m.Str != toModel {
+			next, err := sjson.Set(updated, path, toModel)
+			if err != nil {
+				return line
+			}
+			updated = next
+		}
+	}
+	if updated == data {
 		return line
 	}
-
-	// 使用 gjson 精确检查 model 字段，避免全量 JSON 反序列化
-	if m := gjson.Get(data, "model"); m.Exists() && m.Str == fromModel {
-		newData, err := sjson.Set(data, "model", toModel)
-		if err != nil {
-			return line
-		}
-		return "data: " + newData
-	}
-
-	// 检查嵌套的 response.model 字段
-	if m := gjson.Get(data, "response.model"); m.Exists() && m.Str == fromModel {
-		newData, err := sjson.Set(data, "response.model", toModel)
-		if err != nil {
-			return line
-		}
-		return "data: " + newData
-	}
-
-	return line
+	return "data: " + updated
 }
 
 // correctToolCallsInResponseBody 修正响应体中的工具调用

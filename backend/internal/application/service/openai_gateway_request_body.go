@@ -685,8 +685,11 @@ func appendOpenAIResponsesRequestPathSuffix(baseURL, suffix string) string {
 }
 
 func (s *OpenAIGatewayService) replaceModelInResponseBody(body []byte, fromModel, toModel string) []byte {
-	// 使用 gjson/sjson 精确替换 model 字段，避免全量 JSON 反序列化
-	if m := gjson.GetBytes(body, "model"); m.Exists() && m.Str == fromModel {
+	if fromModel == "" || toModel == "" || fromModel == toModel {
+		return body
+	}
+	// 上游可能返回与映射名不同的模型名（如带日期版本），统一改回客户端公网模型。
+	if m := gjson.GetBytes(body, "model"); m.Type == gjson.String && m.Str != toModel && gjson.ValidBytes(body) {
 		newBody, err := sjson.SetBytes(body, "model", toModel)
 		if err != nil {
 			return body
