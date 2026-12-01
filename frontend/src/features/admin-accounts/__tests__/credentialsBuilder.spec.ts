@@ -394,13 +394,17 @@ describe('validateHeaderOverrideRows session isolation headers', () => {
 
 describe('plan_type helpers', () => {
   describe('planTypeDisplayLabel', () => {
-    it('maps canonical + alias values to friendly labels', () => {
+    it('maps canonical + alias values to SKU labels', () => {
       expect(planTypeDisplayLabel('plus')).toBe('Plus')
-      expect(planTypeDisplayLabel('pro')).toBe('Pro')
-      expect(planTypeDisplayLabel('chatgptpro')).toBe('Pro')
+      expect(planTypeDisplayLabel('pro')).toBe('Pro 200')
+      expect(planTypeDisplayLabel('chatgptpro')).toBe('Pro 200')
+      expect(planTypeDisplayLabel('CHATGPTPRO')).toBe('Pro 200')
+      expect(planTypeDisplayLabel('prolite')).toBe('Pro 100')
+      expect(planTypeDisplayLabel('promax')).toBe('Pro 500')
       expect(planTypeDisplayLabel('free')).toBe('Free')
-      expect(planTypeDisplayLabel('team')).toBe('Team')
-      expect(planTypeDisplayLabel('CHATGPTPRO')).toBe('Pro')
+      expect(planTypeDisplayLabel('team')).toBe('Business')
+      expect(planTypeDisplayLabel('self_serve_business_prolite')).toBe('Business Premium')
+      expect(planTypeDisplayLabel('edu_plus')).toBe('Edu Plus')
     })
     it('returns unknown values verbatim', () => {
       expect(planTypeDisplayLabel('self_serve_business')).toBe('self_serve_business')
@@ -422,26 +426,30 @@ describe('plan_type helpers', () => {
 
   describe('buildPlanTypeOptions', () => {
     const clear = 'Clear'
-    it('returns clear + presets when current is empty', () => {
-      expect(buildPlanTypeOptions('', clear)).toEqual([
-        { value: '', label: clear },
-        { value: 'plus', label: 'Plus' },
-        { value: 'pro', label: 'Pro' },
-        { value: 'free', label: 'Free' }
-      ])
+    const presetValues = [
+      'free', 'go', 'plus', 'prolite', 'pro', 'promax', 'team',
+      'self_serve_business_usage_based', 'self_serve_business_prolite', 'business',
+      'enterprise', 'ent26', 'enterprise_cbp_usage_based', 'enterprise_cbp_automation',
+      'edu', 'edu_plus', 'edu_pro', 'unknown'
+    ]
+    it('returns clear + every known SKU when current is empty', () => {
+      const opts = buildPlanTypeOptions('', clear)
+      expect(opts[0]).toEqual({ value: '', label: clear })
+      expect(opts.slice(1).map(o => o.value)).toEqual(presetValues)
+      expect(opts.find(o => o.value === 'pro')).toEqual({ value: 'pro', label: 'Pro 200' })
     })
-    it('keeps canonical chatgptpro under a single friendly "Pro" option (no duplicate)', () => {
+    it('keeps canonical chatgptpro in the Pro 200 slot (no duplicate)', () => {
       const opts = buildPlanTypeOptions('chatgptpro', clear)
-      const pros = opts.filter(o => o.label === 'Pro')
+      const pros = opts.filter(o => o.label === 'Pro 200')
       expect(pros).toHaveLength(1)
       expect(pros[0].value).toBe('chatgptpro')
-      expect(opts.map(o => o.value)).toEqual(['', 'plus', 'chatgptpro', 'free'])
+      expect(opts).toHaveLength(presetValues.length + 1)
     })
-    it('appends an unknown-but-labeled value (team) as its own option', () => {
+    it('keeps SKUs that share a label as distinct options', () => {
       const opts = buildPlanTypeOptions('team', clear)
-      expect(opts.find(o => o.value === 'team')).toEqual({ value: 'team', label: 'Team' })
-      // presets untouched
-      expect(opts.map(o => o.value)).toEqual(['', 'plus', 'pro', 'free', 'team'])
+      expect(opts.filter(o => o.label === 'Business').map(o => o.value)).toEqual([
+        'team', 'self_serve_business_usage_based'
+      ])
     })
     it('appends a fully custom value with a raw label', () => {
       const opts = buildPlanTypeOptions('weird_x', clear)
@@ -450,7 +458,7 @@ describe('plan_type helpers', () => {
     it('does not duplicate an exact preset value', () => {
       const opts = buildPlanTypeOptions('pro', clear)
       expect(opts.filter(o => o.value === 'pro')).toHaveLength(1)
-      expect(opts.map(o => o.value)).toEqual(['', 'plus', 'pro', 'free'])
+      expect(opts.slice(1).map(o => o.value)).toEqual(presetValues)
     })
   })
 

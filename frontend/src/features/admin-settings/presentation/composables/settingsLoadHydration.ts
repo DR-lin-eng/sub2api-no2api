@@ -116,6 +116,8 @@ export function hydrateSettingsFormFromResponse({
   form.default_platform_quotas = normalizePlatformQuotasMap(
     settings.default_platform_quotas,
   );
+  form.default_platform_quotas_apply_to_admin_created =
+    settings.default_platform_quotas_apply_to_admin_created === true;
   form.backend_mode_enabled = settings.backend_mode_enabled;
   form.default_subscriptions = normalizeDefaultSubscriptionSettings(
     settings.default_subscriptions,

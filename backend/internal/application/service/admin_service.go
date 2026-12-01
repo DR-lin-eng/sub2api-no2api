@@ -710,6 +710,7 @@ type adminServiceImpl struct {
 	runtimeStateCleaner     AccountRuntimeStateCleaner
 	compositeRouteRepo      CompositeModelRouteRepository
 	compositeResolver       *CompositeRouteResolver
+	userPlatformQuotaRepo   UserPlatformQuotaRepository
 	cfg                     *config.Config
 }
 
@@ -746,6 +747,7 @@ func NewAdminService(
 	runtimeStateCleaner AccountRuntimeStateCleaner,
 	compositeRouteRepo CompositeModelRouteRepository,
 	compositeResolver *CompositeRouteResolver,
+	userPlatformQuotaRepo UserPlatformQuotaRepository,
 	cfg *config.Config,
 ) AdminService {
 	return &adminServiceImpl{
@@ -773,6 +775,7 @@ func NewAdminService(
 		runtimeBlocker:          runtimeBlocker,
 		affiliateService:        affiliateService,
 		runtimeStateCleaner:     runtimeStateCleaner,
+		userPlatformQuotaRepo:   userPlatformQuotaRepo,
 		compositeRouteRepo:      compositeRouteRepo,
 		compositeResolver:       compositeResolver,
 		cfg:                     cfg,

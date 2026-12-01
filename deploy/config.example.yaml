@@ -316,6 +316,9 @@ gateway:
     max_ttl_seconds: 86400
     # Max unexpired caches per API key / 每个 API Key 最多未过期缓存数
     max_active_per_api_key: 100
+    # Prepay cache storage (tokens x TTL hours) at creation and TTL extension.
+    # 按缓存 token 数 × TTL 小时在创建与延长时预收存储费；默认关闭，不改变既有账单。
+    storage_billing_enabled: false
   # Connection pool isolation strategy:
   # 连接池隔离策略：
   # - proxy: Isolate by proxy, same proxy shares connection pool (suitable for few proxies, many accounts)
@@ -554,6 +557,21 @@ gateway:
   # when upstream explicitly reports utilization below 0.95 (compare-and-delete).
   # 上游明确报告 7d_oi 利用率低于 0.95 时提前解除 Fable 窗口限流（条件删除）；默认关闭，仅到期恢复。
   anthropic_fable_window_early_recovery: false
+  # Publish "<model>[1m]" entries in the Anthropic model list for models whose
+  # cached upstream metadata reports a context window >= 900k. Uses the cached
+  # account snapshot only (no extra queries). Default false keeps the list as is.
+  # 在 Anthropic 模型列表中为上下文窗口 >= 900k 的模型发布 "<model>[1m]" 别名（默认关闭）。
+  anthropic_long_context_model_aliases: false
+  # Use the dedicated Codex base prompts (openai/codex rust-v0.172.0) for
+  # gpt-5.6, gpt-6-sol and gpt-6-luna when a request carries no instructions.
+  # Default false keeps the prompts these models received before.
+  # 为 gpt-5.6 / gpt-6-sol / gpt-6-luna 使用各自的 Codex 基础提示词（默认关闭，保持原有提示词）。
+  codex_model_specific_instructions: false
+  # On a 429 from a real Ollama Cloud usage account (base_url ollama.com), cool
+  # the account until its exhausted 5h/7d window resets, using the usage
+  # snapshot already cached on the account. Default false keeps current handling.
+  # Ollama Cloud 用量账号 429 时按已缓存用量快照冷却到窗口重置点（默认关闭）。
+  ollama_cloud_usage_429_cooldown: false
   # Opt-in dead upstream TCP connection detection for gateway HTTP upstream dialers
   # (direct, HTTP proxy hop, IPv6 egress pool). Abort after idle + interval*count
   # without a reply; Linux also sets TCP_USER_TIMEOUT to the same total.

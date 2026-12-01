@@ -46,24 +46,27 @@ type contentModerationConfigRequest struct {
 	ViolationWindowHours *int                `json:"violation_window_hours"`
 	// cyber_policy 命中是否排除出自动封号计数；前端 RiskControlView 已发送该字段，
 	// service.UpdateContentModerationConfigInput 已支持，此前 handler 层缺透传导致开关静默失效。
-	CyberPolicyExcludeFromBanCount *bool                                 `json:"cyber_policy_exclude_from_ban_count"`
-	RetryCount                     *int                                  `json:"retry_count"`
-	HitRetentionDays               *int                                  `json:"hit_retention_days"`
-	NonHitRetentionDays            *int                                  `json:"non_hit_retention_days"`
-	PreHashCheckEnabled            *bool                                 `json:"pre_hash_check_enabled"`
-	BlockedKeywords                *[]string                             `json:"blocked_keywords"`
-	KeywordBlockingMode            *string                               `json:"keyword_blocking_mode"`
-	ModelFilter                    *service.ContentModerationModelFilter `json:"model_filter"`
+	CyberPolicyExcludeFromBanCount *bool                                                 `json:"cyber_policy_exclude_from_ban_count"`
+	RetryCount                     *int                                                  `json:"retry_count"`
+	HitRetentionDays               *int                                                  `json:"hit_retention_days"`
+	NonHitRetentionDays            *int                                                  `json:"non_hit_retention_days"`
+	PreHashCheckEnabled            *bool                                                 `json:"pre_hash_check_enabled"`
+	BlockedKeywords                *[]string                                             `json:"blocked_keywords"`
+	KeywordBlockingMode            *string                                               `json:"keyword_blocking_mode"`
+	ModelFilter                    *service.ContentModerationModelFilter                 `json:"model_filter"`
+	EngineConfigs                  map[string]service.UpdateContentModerationEngineInput `json:"engine_configs"`
 }
 
 type contentModerationAPIKeyTestRequest struct {
-	APIKeys   []string `json:"api_keys"`
-	BaseURL   string   `json:"base_url"`
-	Model     string   `json:"model"`
-	TimeoutMS int      `json:"timeout_ms"`
-	ProxyID   *int64   `json:"proxy_id"`
-	Prompt    string   `json:"prompt"`
-	Images    []string `json:"images"`
+	Engine     string              `json:"engine"`
+	Thresholds *map[string]float64 `json:"thresholds"`
+	APIKeys    []string            `json:"api_keys"`
+	BaseURL    string              `json:"base_url"`
+	Model      string              `json:"model"`
+	TimeoutMS  int                 `json:"timeout_ms"`
+	ProxyID    *int64              `json:"proxy_id"`
+	Prompt     string              `json:"prompt"`
+	Images     []string            `json:"images"`
 }
 
 type contentModerationHashRequest struct {
@@ -118,6 +121,7 @@ func (h *ContentModerationHandler) UpdateConfig(c *gin.Context) {
 		BlockedKeywords:                req.BlockedKeywords,
 		KeywordBlockingMode:            req.KeywordBlockingMode,
 		ModelFilter:                    req.ModelFilter,
+		EngineConfigs:                  req.EngineConfigs,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)
@@ -133,13 +137,15 @@ func (h *ContentModerationHandler) TestAPIKeys(c *gin.Context) {
 		return
 	}
 	result, err := h.service.TestAPIKeys(c.Request.Context(), service.TestContentModerationAPIKeysInput{
-		APIKeys:   req.APIKeys,
-		BaseURL:   req.BaseURL,
-		Model:     req.Model,
-		TimeoutMS: req.TimeoutMS,
-		ProxyID:   req.ProxyID,
-		Prompt:    req.Prompt,
-		Images:    req.Images,
+		Engine:     req.Engine,
+		Thresholds: req.Thresholds,
+		APIKeys:    req.APIKeys,
+		BaseURL:    req.BaseURL,
+		Model:      req.Model,
+		TimeoutMS:  req.TimeoutMS,
+		ProxyID:    req.ProxyID,
+		Prompt:     req.Prompt,
+		Images:     req.Images,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)

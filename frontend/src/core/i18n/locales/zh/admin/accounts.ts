@@ -1,4 +1,5 @@
 import grokCatalog from './accounts.grok-catalog'
+import grokMediaEligibility from './accounts.grok-media-eligibility'
 import claudeResetCredits from './accounts.claude-reset'
 import upstreamUsage from './accounts.upstream-usage'
 import billingMessages from './accounts.billing'
@@ -15,6 +16,7 @@ export default {
       providerSetup,
       upstreamUsage,
       grokCatalog,
+      grokMediaEligibility,
       title: '账号管理',
       description: '管理 AI 平台账号和 Cookie',
       streamDegraded: 'LLM 流降级 L{level}',
@@ -475,6 +477,7 @@ export default {
         resetAccountRecoveryFailed: '窗口已重置，但账号状态恢复失败，请手动恢复账号状态。',
         resetAccountRefreshFailed: '窗口、账号状态和重置次数缓存已更新，但无法加载最新账号显示。',
         refreshCachePersistFailed: '已显示实时次数，但到期明细获取失败，仍保留原有缓存明细。',
+        points: '积分', pointsUnlimited: '无限', pointsAvailable: '可用', pointsTooltip: '最近一次查询得到的 Codex 积分余额', pointsUpdatedAt: '更新于 {time}',
         confirmTitle: '确认重置周限',
         confirmMessage: '将消耗 1 次重置次数立即恢复当前窗口，剩余 {count} 次。此操作不可撤销，确定继续吗？'
       },
@@ -842,6 +845,10 @@ export default {
           cli: 'Grok Build CLI',
           official: '官方 API'
         }
+      },
+      geminiExplicitCacheUpstream: {
+        title: '显式上下文缓存（cachedContents）',
+        hint: '允许在此第三方 Gemini API Key 上游创建 /v1beta/cachedContents。仅在上游支持 Gemini cachedContents 时开启；引用该缓存的请求会固定到此账号。'
       },
       grokClientToolCache: {
         title: '客户端工具缓存（可能改变自动工具选择）',

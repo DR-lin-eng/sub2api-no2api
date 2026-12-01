@@ -117,6 +117,9 @@ func setGatewayDefaults() {
 	viper.SetDefault("gateway.openai_http2.fallback_ttl_seconds", 600)
 	viper.SetDefault("gateway.openai_proxy_stream_circuit.enabled", false)
 	viper.SetDefault("gateway.anthropic_fable_window_early_recovery", false)
+	viper.SetDefault("gateway.anthropic_long_context_model_aliases", false)
+	viper.SetDefault("gateway.codex_model_specific_instructions", false)
+	viper.SetDefault("gateway.ollama_cloud_usage_429_cooldown", false)
 	viper.SetDefault("gateway.upstream_tcp_dead_peer.enabled", false)
 	viper.SetDefault("gateway.upstream_tcp_dead_peer.idle_seconds", 15)
 	viper.SetDefault("gateway.upstream_tcp_dead_peer.interval_seconds", 5)
@@ -147,6 +150,7 @@ func setGatewayDefaults() {
 	viper.SetDefault("gateway.gemini_cached_content.enabled", false)
 	viper.SetDefault("gateway.gemini_cached_content.max_ttl_seconds", 86400)
 	viper.SetDefault("gateway.gemini_cached_content.max_active_per_api_key", 100)
+	viper.SetDefault("gateway.gemini_cached_content.storage_billing_enabled", false)
 	viper.SetDefault("gateway.connection_pool_isolation", ConnectionPoolIsolationAccountProxy)
 	// HTTP 上游连接池配置（针对 5000+ 并发用户优化）
 	viper.SetDefault("gateway.max_idle_conns", 2560)          // 最大空闲连接总数（高并发场景可调大）

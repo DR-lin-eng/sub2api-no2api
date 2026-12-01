@@ -25,6 +25,7 @@ func writeNotificationSystemSettingUpdates(updates map[string]string, settings *
 		}
 		updates[SettingKeyDefaultPlatformQuotas] = string(blob)
 	}
+	updates[SettingKeyDefaultPlatformQuotasApplyToAdminCreated] = strconv.FormatBool(settings.DefaultPlatformQuotasApplyToAdminCreated)
 
 	updates[SettingKeyAllowUserViewErrorRequests] = strconv.FormatBool(settings.AllowUserViewErrorRequests)
 	updates[SettingKeyAllowUserViewUsageDetails] = strconv.FormatBool(settings.AllowUserViewUsageDetails)

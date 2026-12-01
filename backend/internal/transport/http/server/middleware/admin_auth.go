@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/migrationhttp"
 
 	"github.com/gin-gonic/gin"
@@ -19,8 +20,13 @@ func NewAdminAuthMiddleware(
 	userService *service.UserService,
 	settingService *service.SettingService,
 	auditService *service.AuditLogService,
+	resourceScopes *service.AdminResourceScopeService,
 ) AdminAuthMiddleware {
-	return AdminAuthMiddleware(adminAuth(authService, userService, settingService, auditService))
+	var resolver AdminResourceScopeResolver
+	if resourceScopes != nil {
+		resolver = resourceScopes
+	}
+	return AdminAuthMiddleware(adminAuth(authService, userService, settingService, auditService, resolver))
 }
 
 // adminAuth 管理员认证中间件实现
@@ -32,6 +38,7 @@ func adminAuth(
 	userService *service.UserService,
 	settingService *service.SettingService,
 	auditService *service.AuditLogService,
+	resourceScopes AdminResourceScopeResolver,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.GetHeader(migrationhttp.Header) != "" {
@@ -55,7 +62,7 @@ func adminAuth(
 		// 检查 x-api-key header（Admin API Key 认证）
 		apiKey := c.GetHeader("x-api-key")
 		if apiKey != "" {
-			if !validateAdminAPIKey(c, apiKey, settingService, userService) {
+			if !validateAdminAPIKey(c, apiKey, settingService, userService, resourceScopes) {
 				return
 			}
 			c.Next()
@@ -129,6 +136,7 @@ func validateAdminAPIKey(
 	key string,
 	settingService *service.SettingService,
 	userService *service.UserService,
+	resourceScopes AdminResourceScopeResolver,
 ) bool {
 	if settingService == nil {
 		AbortWithError(c, 500, "INTERNAL_ERROR", "Internal server error")
@@ -141,6 +149,13 @@ func validateAdminAPIKey(
 	}
 	if !adminAPIKeyRequestAllowed(c, keyInfo.Scopes, keyInfo.FullAccess) {
 		AbortWithError(c, 403, "ADMIN_API_KEY_SCOPE_REQUIRED", "Admin API key does not have permission for this operation")
+		return false
+	}
+	if !adminaccess.IPAllowed(keyInfo.AllowedIPs, SecurityClientIP(c)) {
+		AbortWithError(c, 403, "ADMIN_API_KEY_IP_NOT_ALLOWED", "Admin API key is not allowed from this address")
+		return false
+	}
+	if !enforceAdminKeyResourceScope(c, keyInfo, resourceScopes) {
 		return false
 	}
 

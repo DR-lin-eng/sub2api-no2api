@@ -527,8 +527,8 @@ func RegisterGatewayRoutes(
 	r.GET("/videos/:request_id/content", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, videoContentHandler)
 
 	// Native Ark (Seedance) video task protocol. It shares the multimodal video
-	// owner, hold and settlement path. There is no list or delete route: a
-	// deleted task can no longer be settled by an owner status read.
+	// owner, hold and settlement path. DELETE settles or releases the task's
+	// hold before forwarding, so a deleted task never loses its settlement.
 	arkNativeOnly := func(next gin.HandlerFunc) gin.HandlerFunc {
 		return func(c *gin.Context) {
 			if getGroupPlatform(c) != service.PlatformMultimodal {
@@ -544,9 +544,11 @@ func RegisterGatewayRoutes(
 	}
 	arkTaskCreate := arkNativeOnly(h.OpenAIGateway.MultimodalArkVideoTaskCreate)
 	arkTaskStatus := arkNativeOnly(h.OpenAIGateway.MultimodalArkVideoTaskStatus)
+	arkTaskCancel := arkNativeOnly(h.OpenAIGateway.MultimodalArkVideoTaskCancel)
 	for _, prefix := range []string{"/api/v3", "/v1"} {
 		r.POST(prefix+"/contents/generations/tasks", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, arkTaskCreate)
 		r.GET(prefix+"/contents/generations/tasks/:request_id", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, arkTaskStatus)
+		r.DELETE(prefix+"/contents/generations/tasks/:request_id", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, arkTaskCancel)
 	}
 
 	// Antigravity 模型列表

@@ -50,6 +50,12 @@ func cloneContentModerationConfig(cfg *ContentModerationConfig) *ContentModerati
 	clone.GroupIDs = append([]int64(nil), cfg.GroupIDs...)
 	clone.BlockedKeywords = append([]string(nil), cfg.BlockedKeywords...)
 	clone.Thresholds = cloneFloatMap(cfg.Thresholds)
+	if cfg.EngineProfiles != nil {
+		clone.EngineProfiles = make(map[string]*ContentModerationEngineProfile, len(cfg.EngineProfiles))
+		for engine, p := range cfg.EngineProfiles {
+			clone.EngineProfiles[engine] = p.clone()
+		}
+	}
 	clone.ModelFilter = ContentModerationModelFilter{
 		Type:   cfg.ModelFilter.Type,
 		Models: append([]string(nil), cfg.ModelFilter.Models...),
@@ -141,6 +147,7 @@ func (cfg *ContentModerationConfig) normalize() {
 	cfg.BlockedKeywords = normalizeBlockedKeywords(cfg.BlockedKeywords)
 	cfg.KeywordBlockingMode = normalizeKeywordBlockingMode(cfg.KeywordBlockingMode)
 	cfg.ModelFilter = normalizeContentModerationModelFilter(cfg.ModelFilter)
+	cfg.syncEngineProfiles()
 }
 
 func (cfg *ContentModerationConfig) includesGroup(groupID *int64) bool {

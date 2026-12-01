@@ -829,7 +829,7 @@ Grok 目录复用现有 modelcatalog 的有界读取、原子快照和旧节点�
 
 Gemini 原生模型元数据在全部可调度 Gemini 账号都声明映射时返回声明并集；没有映射时沿用原选号透传，同一请求复用账号读取。OAuth Responses 的非流式输出保持客户端 stream 标志，出站仍使用 SSE；incomplete/cancelled 与 completed 一起聚合 JSON 并保留用量。配置、混合版本边界和验证见 [同步记录](UPSTREAM_SYNC_20261029.md)。
 
-Gemini 显式上下文缓存（`gateway.gemini_cached_content.enabled`，默认关闭）开启后提供 `/v1beta/cachedContents` 创建、列表、读取、更新 TTL 和删除。创建经过安全审计、渠道映射、用户槽位与计费资格复查后选择支持显式缓存的账号，上游成功且绑定持久化后才返回，并按缓存写入 token 一次性结算；持久化失败会删除上游缓存。引用网关缓存的原生请求在调度前解析绑定、改写为上游资源名并固定到持有账号，禁用粘性会话与跨账号 failover；第三方网关账号的 429/5xx 按池模式配置同账号重试且不改变本地账号状态。规则见 [geminicache](../backend/internal/modules/geminicache/README.md)。
+Gemini 显式上下文缓存（`gateway.gemini_cached_content.enabled`，默认关闭）开启后提供 `/v1beta/cachedContents` 创建、列表、读取、更新 TTL 和删除。创建经过安全审计、渠道映射、用户槽位与计费资格复查后选择支持显式缓存的账号，上游成功且绑定持久化后才返回，并按缓存写入 token 一次性结算；`gateway.gemini_cached_content.storage_billing_enabled`（默认关闭）开启后，创建同条记录再预收 token×TTL 小时的存储费，PATCH 延长 TTL 以 `gcache:extend:<id>:<新过期时间>` 幂等预收新增小时，缩短或提前删除不退款。持久化失败会删除上游缓存。引用网关缓存的原生请求在调度前解析绑定、改写为上游资源名并固定到持有账号，禁用粘性会话与跨账号 failover；第三方网关账号的 429/5xx 按池模式配置同账号重试且不改变本地账号状态。规则见 [geminicache](../backend/internal/modules/geminicache/README.md)。
 
 ## Management MCP
 
@@ -845,4 +845,7 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 - Messages 桥接的首内容前 prelude 继续暂存以便失败换号，但暂存上限为 256 KiB；超过上限即提交给客户端并放弃该次首内容前 failover，不无限增长。
 - Antigravity 兼容流在已发送 keepalive 后空流/首内容前超时，返回已提交无内容错误；handler 只用 Redis compare-and-delete 释放仍绑定到该账号的粘性会话，不清除已改绑的会话。
 - `gateway.anthropic_fable_window_early_recovery`（默认关闭）开启后，7d_oi 利用率回落时按 reason、`rate_limited_at`、`rate_limit_reset_at` 条件删除该 scope 限流；不匹配则保持原限流到期恢复。
+- `gateway.anthropic_long_context_model_aliases`（默认关闭）开启后，Anthropic 模型列表会为已发布且缓存元数据快照中上下文窗口不低于 900k 的模型追加 `<model>[1m]` 条目；只读取列表已加载的账号快照，不增加查询，结果随模型列表缓存。请求侧沿用既有的 `[1m]` 后缀归一化。
+- `gateway.codex_model_specific_instructions`（默认关闭）开启后，未携带 instructions 的 gpt-5.6、gpt-6-sol、gpt-6-luna 请求使用各自的 Codex 基础提示词（openai/codex rust-v0.172.0）；关闭时沿用原有提示词选择。
+- `gateway.ollama_cloud_usage_429_cooldown`（默认关闭）开启后，Ollama Cloud 用量账号收到 429 且账号上已缓存的用量快照（30 分钟内）证明 5h/7d 窗口耗尽时，冷却到该窗口重置点（只延长不缩短）；快照不能证明耗尽时沿用原有 429 处理。请求路径不发起上游探测，也不排队。
 - `gateway.upstream_tcp_dead_peer`（默认关闭）开启后，网关上游 HTTP 与账号 IPv6 出口 dialer 使用 TCP keepalive 探针和 Linux `TCP_USER_TIMEOUT`；默认连接参数不变。

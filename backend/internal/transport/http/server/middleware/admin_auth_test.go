@@ -26,7 +26,7 @@ func TestAdminAuth_TransientUserLookupReturnsRetryableServerError(t *testing.T) 
 	}}
 	userService := service.NewUserService(userRepo, nil, nil, nil)
 	router := gin.New()
-	router.Use(gin.HandlerFunc(NewAdminAuthMiddleware(authService, userService, nil, nil)))
+	router.Use(gin.HandlerFunc(NewAdminAuthMiddleware(authService, userService, nil, nil, nil)))
 	router.GET("/admin", func(c *gin.Context) { c.Status(http.StatusOK) })
 	token, err := authService.GenerateToken(context.Background(), &service.User{ID: 1, Role: service.RoleAdmin, Status: service.StatusActive, TokenVersion: 1})
 	require.NoError(t, err)
@@ -67,7 +67,7 @@ func TestAdminAuthJWTValidatesTokenVersion(t *testing.T) {
 	userService := service.NewUserService(userRepo, nil, nil, nil)
 
 	router := gin.New()
-	router.Use(gin.HandlerFunc(NewAdminAuthMiddleware(authService, userService, nil, nil)))
+	router.Use(gin.HandlerFunc(NewAdminAuthMiddleware(authService, userService, nil, nil, nil)))
 	router.GET("/t", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	})

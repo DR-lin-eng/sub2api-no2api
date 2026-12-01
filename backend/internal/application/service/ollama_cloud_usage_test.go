@@ -478,6 +478,11 @@ func TestIsOllamaCloudUsageAccountStrictOfficialHost(t *testing.T) {
 		{"https://ollama.com/v2", PlatformOpenAI, false},
 		{"https://ollama.com?next=https://evil.test", PlatformOpenAI, false},
 		{"https://ollama.com#usage", PlatformOpenAI, false},
+		{"https://ollama.com", PlatformKimi, true},
+		{"https://ollama.com/v1", PlatformZhipu, true},
+		{"https://ollama.com", PlatformDeepseek, true},
+		{"https://ollama.com", PlatformMiniMax, false},
+		{"https://ollama.com", PlatformGemini, false},
 	}
 	for _, test := range tests {
 		t.Run(test.baseURL+test.platform, func(t *testing.T) {

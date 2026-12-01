@@ -583,6 +583,8 @@ type ClaudeUsage struct {
 
 // ForwardResult 转发结果
 type ForwardResult struct {
+	// CacheStorageTokenHours is prepaid Gemini explicit cache storage.
+	CacheStorageTokenHours float64
 	// ResponseHeaders are the direct upstream response headers, used only to
 	// read the account-configured upstream request ID for usage logs.
 	ResponseHeaders http.Header
@@ -1331,6 +1333,12 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 				modelSet[model] = struct{}{}
 			}
 			continue
+		}
+	}
+
+	if platform == PlatformAnthropic && s.cfg != nil && s.cfg.Gateway.AnthropicLongContextModelAliases {
+		for i := range accounts {
+			addAnthropicLongContextAliases(modelSet, &accounts[i])
 		}
 	}
 

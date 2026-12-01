@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   WEEKLY_WINDOW_MINUTES,
+  estimateUsageWindowTotalCost,
   estimateWeeklyWindowTotalCost,
   estimateWindowTotalCost,
 } from '@/features/admin-accounts/presentation/usageWindowCostEstimate'
@@ -23,5 +24,12 @@ describe('usageWindowCostEstimate', () => {
   it('only estimates weekly windows', () => {
     expect(estimateWeeklyWindowTotalCost(WEEKLY_WINDOW_MINUTES, 50, stats(3))).toBeCloseTo(6)
     expect(estimateWeeklyWindowTotalCost(300, 50, stats(3))).toBeNull()
+  })
+
+  it('estimates from a usage window and skips unknown utilization', () => {
+    expect(estimateUsageWindowTotalCost({ utilization: 50, resets_at: null, remaining_seconds: 0, window_stats: stats(4) })).toBeCloseTo(8)
+    expect(estimateUsageWindowTotalCost({ utilization: 50, utilization_unknown: true, resets_at: null, remaining_seconds: 0, window_stats: stats(4) })).toBeNull()
+    expect(estimateUsageWindowTotalCost({ utilization: 50, resets_at: null, remaining_seconds: 0 })).toBeNull()
+    expect(estimateUsageWindowTotalCost(null)).toBeNull()
   })
 })
