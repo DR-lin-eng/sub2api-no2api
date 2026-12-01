@@ -257,6 +257,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		// clientWindowID is the Codex context window from the client payload,
 		// read before fingerprint/sanitize rewrites client_metadata.
 		clientWindowID string
+		// requestedReasoningEffort is the client effort when group policy rewrote it.
+		requestedReasoningEffort *string
 	}
 	ingressSessionOriginalModel := ""
 	fingerprintIDs := resolveCodexFingerprintIDsFromGinContext(account, c)
@@ -378,11 +380,11 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			}
 			policyPayload = withModel
 		}
-		if next, policyErr := applyOpenAIWSReasoningEffortPolicy(policyPayload, hooks); policyErr != nil {
+		next, requestedReasoningEffort, policyErr := applyOpenAIWSReasoningEffortPolicy(policyPayload, hooks)
+		if policyErr != nil {
 			return openAIWSClientPayload{}, NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
-		} else {
-			normalized = next
 		}
+		normalized = next
 		promptCacheKey := strings.TrimSpace(values[2].String())
 		previousResponseID := strings.TrimSpace(values[3].String())
 		previousResponseIDKind := ClassifyOpenAIPreviousResponseIDKind(previousResponseID)
@@ -606,6 +608,8 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			imageSizeTier:      imageSizeTier,
 			imageInputSize:     imageInputSize,
 			payloadBytes:       len(normalized),
+
+			requestedReasoningEffort: requestedReasoningEffort,
 		}, nil
 	}
 
@@ -1090,6 +1094,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		return lease, nil
 	}
 
+	var currentRequestedReasoningEffort *string
 	sendAndRelay := func(turn int, lease *openAIWSConnLease, payload []byte, payloadBytes int, originalModel string, imageBillingModel string, imageSizeTier string, imageInputSize string) (*OpenAIForwardResult, error) {
 		responseModelObserver := &upstreamResponseModelObserver{}
 		timingCollector := &openaitiming.Collector{}
@@ -1555,6 +1560,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 					UpstreamResponseModelConflict: responseModelObserver.Conflict(),
 					ServiceTier:                   extractOpenAIServiceTierFromBody(payload),
 					ReasoningEffort:               ApplyThinkingEnabledFallback(extractOpenAIReasoningEffortFromBody(payload, mappedModel, originalModel), payload, mappedModel),
+					RequestedReasoningEffort:      currentRequestedReasoningEffort,
 					Stream:                        reqStream,
 					OpenAIWSMode:                  true,
 					UpstreamTerminalEvent:         terminalEvent,
@@ -1581,6 +1587,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 	currentPayload := firstPayload.payloadRaw
 	currentClientWindowID := firstPayload.clientWindowID
 	currentOriginalModel := firstPayload.originalModel
+	currentRequestedReasoningEffort = firstPayload.requestedReasoningEffort
 	currentImageBillingModel := firstPayload.imageBillingModel
 	currentImageSizeTier := firstPayload.imageSizeTier
 	currentImageInputSize := firstPayload.imageInputSize
@@ -2324,6 +2331,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		currentPayload = nextPayload.payloadRaw
 		currentClientWindowID = nextPayload.clientWindowID
 		currentOriginalModel = nextPayload.originalModel
+		currentRequestedReasoningEffort = nextPayload.requestedReasoningEffort
 		currentImageBillingModel = nextPayload.imageBillingModel
 		currentImageSizeTier = nextPayload.imageSizeTier
 		currentImageInputSize = nextPayload.imageInputSize

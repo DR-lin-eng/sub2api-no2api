@@ -77,7 +77,12 @@ func applyOpenAIReasoningEffortPolicyForRequest(c *gin.Context, apiKey *service.
 	if !ok {
 		return body, false, nil
 	}
-	return service.ApplyOpenAIReasoningEffortPolicy(body, maxEffort, mappings, overLimit)
+	capped, changed, err := service.ApplyOpenAIReasoningEffortPolicy(body, maxEffort, mappings, overLimit)
+	if changed && err == nil && c != nil && c.Request != nil {
+		requested := service.RequestedReasoningEffortFromBody(body)
+		c.Request = c.Request.WithContext(service.WithRequestedReasoningEffort(c.Request.Context(), requested))
+	}
+	return capped, changed, err
 }
 
 func bindOpenAIReasoningEffortPolicyForMessagesRequest(c *gin.Context, apiKey *service.APIKey, body []byte) {
@@ -94,7 +99,10 @@ func bindOpenAIReasoningEffortPolicyForMessagesRequest(c *gin.Context, apiKey *s
 	if !ok {
 		return
 	}
-	c.Request = c.Request.WithContext(service.WithOpenAIReasoningEffortPolicy(c.Request.Context(), maxEffort, mappings, overLimit))
+	// Usage keeps this value only when it differs from the forwarded effort.
+	requested := service.RequestedReasoningEffortFromBody(body)
+	ctx := service.WithRequestedReasoningEffort(c.Request.Context(), requested)
+	c.Request = c.Request.WithContext(service.WithOpenAIReasoningEffortPolicy(ctx, maxEffort, mappings, overLimit))
 }
 
 func groupForcesOpenAIImageTool(c *gin.Context, apiKey *service.APIKey) bool {

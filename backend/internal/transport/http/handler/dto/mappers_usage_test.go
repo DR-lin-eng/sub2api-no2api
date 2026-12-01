@@ -281,3 +281,21 @@ func TestUsageLogFromService_IncludesVideoBillingMetadataForUserAndAdmin(t *test
 func f64Ptr(value float64) *float64 {
 	return &value
 }
+
+func TestUsageLogReasoningEffortShowsRequestedAndAdminUpstream(t *testing.T) {
+	t.Parallel()
+
+	requested, forwarded := "xhigh", "medium"
+	log := &service.UsageLog{RequestID: "req_effort", Model: "gpt-5", ReasoningEffort: &forwarded, RequestedReasoningEffort: &requested}
+
+	user := UsageLogFromService(log)
+	require.Equal(t, "xhigh", *user.ReasoningEffort)
+
+	admin := UsageLogFromServiceAdmin(log)
+	require.Equal(t, "xhigh", *admin.ReasoningEffort)
+	require.Equal(t, "medium", *admin.UpstreamReasoningEffort)
+
+	unchanged := &service.UsageLog{RequestID: "req_plain", Model: "gpt-5", ReasoningEffort: &forwarded}
+	require.Equal(t, "medium", *UsageLogFromService(unchanged).ReasoningEffort)
+	require.Nil(t, UsageLogFromServiceAdmin(unchanged).UpstreamReasoningEffort)
+}

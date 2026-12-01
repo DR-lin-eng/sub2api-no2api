@@ -105,6 +105,8 @@ export interface AdminUsageLog extends UsageLog {
   } | null
   upstream_endpoint?: string | null
   upstream_model?: string | null
+  /** Effort forwarded after group policy rewriting; omitted when it matches reasoning_effort. */
+  upstream_reasoning_effort?: string | null
   upstream_response_model?: string | null
   upstream_model_mismatch?: boolean | null
   model_mapping_chain?: string | null

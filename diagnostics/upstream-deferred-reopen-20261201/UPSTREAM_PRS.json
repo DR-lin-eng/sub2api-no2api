@@ -14,7 +14,7 @@
     }
   ],
   "counts": {
-    "adapted-local-scope": 27,
+    "adapted-local-scope": 28,
     "not-applicable-current-scope": 5,
     "retain-local-contract": 1,
     "reuse-current-owner": 12
@@ -1063,6 +1063,26 @@
       "diff_review_closed": true,
       "capability_complete": true,
       "reopen_when": "净补丁、兑换历史响应契约或 redeem_code_usages/redeem_codes 历史来源改变时重新核对。"
+    },
+    {
+      "pr": 6188,
+      "merge_sha": "7b693ae4295e20329f18ff451b29a38879cb4705",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/6188",
+      "diff_sha256": "8a7b48f7341f7f17f212a49aa6f7c9cefcfcbf7a01162174790f2f244497f90d",
+      "files": [],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/openai_reasoning_effort_policy.go",
+        "backend/internal/application/service/openai_gateway_usage.go",
+        "backend/internal/infrastructure/repository/usage_log_repo_insert.go",
+        "backend/internal/infrastructure/repository/usage_log_repo_query.go",
+        "backend/internal/transport/http/handler/dto/mappers.go",
+        "backend/migrations/268_add_usage_log_requested_reasoning_effort.sql"
+      ],
+      "decision": "新增可空列 usage_logs.requested_reasoning_effort（本地迁移 268，无默认值，PG11+ 仅改元数据、不重写大表、不加索引）。只在分组推理强度策略实际改写请求时写入客户端原值，未改写的请求写 NULL，写放大仅限被改写的行。HTTP/SSE 经 request context、Responses WS ingress 与 passthrough 按 turn 记录。用户与管理端 reasoning_effort 显示客户端原值（与模型映射一样隐藏改写），管理端另返回 upstream_reasoning_effort 表示实际转发值；旧行 NULL 回退到 reasoning_effort。不改 request_id/幂等键，不重算历史，不加聚合维度。未采纳上游 migration 231 编号与把 max->xhigh 模型族归一视为映射（本地 reasoning_effort 已记录该归一结果）。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、分组推理强度策略、usage_logs 推理强度列或用量 DTO 契约改变时重新核对。"
     }
   ]
 }
