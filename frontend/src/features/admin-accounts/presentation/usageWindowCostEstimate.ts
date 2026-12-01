@@ -1,4 +1,4 @@
-import type { WindowStats } from '@/types'
+import type { UsageProgress, WindowStats } from '@/types'
 
 /** Minutes in a 7-day usage window. */
 export const WEEKLY_WINDOW_MINUTES = 7 * 24 * 60
@@ -35,4 +35,12 @@ export function estimateWeeklyWindowTotalCost(
 ): number | null {
   if (windowDurationMins !== WEEKLY_WINDOW_MINUTES) return null
   return estimateWindowTotalCost(utilization, stats)
+}
+
+/** Estimate for a usage window DTO; unknown utilization never yields a value. */
+export function estimateUsageWindowTotalCost(
+  window: UsageProgress | null | undefined,
+): number | null {
+  if (!window || window.utilization_unknown) return null
+  return estimateWindowTotalCost(window.utilization, window.window_stats)
 }

@@ -47,15 +47,18 @@
           :utilization="usageInfo.five_hour.utilization"
           :resets-at="usageInfo.five_hour.resets_at"
           :window-stats="usageInfo.five_hour.window_stats"
+          :estimated-total-cost="estimateUsageWindowTotalCost(usageInfo.five_hour)"
           color="indigo"
         />
 
-        <!-- 7d Window (OAuth only) -->
+        <!-- 7d Window (OAuth or Setup Token with passive samples) -->
         <UsageProgressBar
           v-if="usageInfo.seven_day"
           label="7d"
           :utilization="usageInfo.seven_day.utilization"
           :resets-at="usageInfo.seven_day.resets_at"
+          :window-stats="usageInfo.seven_day.window_stats"
+          :estimated-total-cost="estimateUsageWindowTotalCost(usageInfo.seven_day)"
           color="emerald"
         />
 
@@ -437,7 +440,10 @@
     </template>
 
     <template v-else-if="['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go'].includes(account.platform)">
-      <CNProviderUsageCell :account="account" />
+      <!-- Ollama Cloud keys mounted under a CN platform use the Ollama usage window;
+           the CN probe endpoints derive from base_url and do not apply to ollama.com. -->
+      <OllamaCloudUsageCell v-if="account.ollama_cloud_usage?.eligible" :account="account" />
+      <CNProviderUsageCell v-else :account="account" />
     </template>
 
     <!-- Gemini platform: show quota + local usage window -->
@@ -603,12 +609,14 @@ import { useOpenAIQuotaDisplayState } from '@/features/admin-accounts/presentati
 import type { OpenAIQuotaRefreshResult, OpenAIQuotaUsage } from '@/features/admin-accounts/data/dtos/openAIQuotaDtos'
 import type { OpenAIUsageLiveTransport } from '../composables/useAccountsOpenAIUsagePush'
 import { getAntigravityTier, resolveAntigravityModelUsage, resolveAntigravityQuotaGroupBars } from '../antigravityQuotaDisplay'
+import { estimateUsageWindowTotalCost } from '../usageWindowCostEstimate'
 import UsageProgressBar from './UsageProgressBar.vue'
 import AccountQuotaInfo from './AccountQuotaInfo.vue'
 import ClaudeResetCreditsCell from './ClaudeResetCreditsCell.vue'
 import OpenAIQuotaResetCell from './OpenAIQuotaResetCell.vue'
 import GrokQuotaProbeCell from './GrokQuotaProbeCell.vue'
 import CNProviderUsageCell from './CNProviderUsageCell.vue'
+import OllamaCloudUsageCell from './OllamaCloudUsageCell.vue'
 import AccountKeyUsageDetails from './AccountKeyUsageDetails.vue'
 
 const _usageCache = new Map<number, { data: AccountUsageInfo; ts: number; refreshKey: string }>()

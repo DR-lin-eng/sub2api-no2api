@@ -213,6 +213,7 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 		OpenAIOAuthForceRelayBaseURL:                       stringSetting(req.OpenAIOAuthForceRelayBaseURL, previousSettings.OpenAIOAuthForceRelayBaseURL),
 		OpenAIOAuthAttestationEnabled:                      boolValueOrDefault(req.OpenAIOAuthAttestationEnabled, previousSettings.OpenAIOAuthAttestationEnabled),
 		OpenAILenovoAttributionEnabled:                     boolValueOrDefault(req.OpenAILenovoAttributionEnabled, previousSettings.OpenAILenovoAttributionEnabled),
+		DefaultPlatformQuotasApplyToAdminCreated:           boolValueOrDefault(req.DefaultPlatformQuotasApplyToAdminCreated, previousSettings.DefaultPlatformQuotasApplyToAdminCreated),
 		AllowUserViewErrorRequests:                         boolValueOrDefault(req.AllowUserViewErrorRequests, previousSettings.AllowUserViewErrorRequests),
 		AllowUserViewUsageDetails:                          boolValueOrDefault(req.AllowUserViewUsageDetails, previousSettings.AllowUserViewUsageDetails),
 		OpsMonitoringEnabled:                               boolValueOrDefault(req.OpsMonitoringEnabled, previousSettings.OpsMonitoringEnabled),

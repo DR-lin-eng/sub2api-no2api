@@ -38,6 +38,7 @@
             :policy="editAccountPolicyContext"
           />
         </div>
+        <GrokMediaEligibilityCard v-if="show && account.platform === 'grok' && account.type === 'oauth'" :account-id="account.id" @updated="handleGrokMediaEligibilityUpdated" />
         <GrokModelDiagnosticsPanel v-if="show && account.platform === 'grok'" :account-id="account.id" />
       </div>
 
@@ -89,6 +90,8 @@
 
 <script setup lang="ts">
 import GrokModelDiagnosticsPanel from './GrokModelDiagnosticsPanel.vue'
+import GrokMediaEligibilityCard from './GrokMediaEligibilityCard.vue'
+import type { GrokMediaEligibilityMode } from '@/features/admin-accounts/data/datasources/grokDatasource'
 import { supportsAccountQuota } from '@/features/admin-accounts/presentation/accountQuota'
 
 import { ref, reactive, computed, watch } from 'vue'
@@ -229,6 +232,16 @@ const isSimpleMode = computed(() => authStore.isSimpleMode)
 // Spark 影子账号(parent_account_id 非空):代理恒继承母账号,不可独立编辑(外审 B/P1),
 // 故隐藏代理选择器。
 const isSparkShadow = computed(() => props.account?.parent_account_id != null)
+
+// Keep the parent's account.extra in sync so a later full save does not
+// resubmit a stale override.
+const handleGrokMediaEligibilityUpdated = (mode: GrokMediaEligibilityMode) => {
+  if (!props.account) return
+  const extra = { ...(props.account.extra || {}) } as Record<string, unknown>
+  if (mode === 'auto') delete extra.grok_media_eligible
+  else extra.grok_media_eligible = mode === 'enabled'
+  emit('updated', { ...props.account, extra })
+}
 
 const handleOllamaCloudUsageUpdated = (state: OllamaCloudUsageState) => {
   if (props.account) emit('updated', { ...props.account, ollama_cloud_usage: state })

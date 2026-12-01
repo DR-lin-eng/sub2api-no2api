@@ -95,7 +95,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 
 	updates, err := svc.buildSystemSettingsUpdates(context.Background(), settings)
 	require.NoError(t, err)
-	require.Equal(t, 254, len(updates), "system setting key count")
+	require.Equal(t, 255, len(updates), "system setting key count")
 	require.NotContains(t, updates, SettingPaymentVisibleMethodAlipayEnabled)
 	require.NotContains(t, updates, SettingPaymentVisibleMethodWxpayEnabled)
 	require.Equal(t, "false", updates[SettingKeyOpenAIImagesLegacyEnabled])
@@ -152,7 +152,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 	} {
 		delete(baselineUpdates, key)
 	} // All previously shipped settings keep their exact baseline digest.
-	require.Equal(t, "9d64874681797263600218930f15dfea050325802661126a67c3f18b4faa60ea", digestSystemSettingUpdates(t, baselineUpdates), "system setting digest")
+	require.Equal(t, "19efb9565a3e6cc565bd2c8ae64220025a522b6a975626bc57f30db9530d3420", digestSystemSettingUpdates(t, baselineUpdates), "system setting digest")
 	require.Equal(t, []string{"@example.com", "*.edu.cn"}, settings.RegistrationEmailSuffixWhitelist)
 	require.Equal(t, clientip.ResolutionModeTrustedProxy, settings.ClientIPResolutionMode)
 	require.Equal(t, []string{"192.0.2.7/32", "2001:db8::/32"}, settings.ClientIPTrustedProxies)
