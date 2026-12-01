@@ -402,7 +402,7 @@ func matchingPlatforms(groupPlatform string) []string {
 	if groupPlatform == PlatformComposite {
 		return []string{
 			PlatformAnthropic, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok,
-			PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo,
+			PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline,
 			PlatformMultimodal,
 		}
 	}

@@ -33,6 +33,8 @@ const (
 	PlatformMiniMax     = "minimax"
 	PlatformOpenCodeGo  = "opencode_go"
 	PlatformMultimodal  = "multimodal"
+	PlatformCommandCode = "command_code"
+	PlatformCline       = "cline"
 	PlatformComposite   = "composite"
 )
 
