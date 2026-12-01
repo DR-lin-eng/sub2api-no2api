@@ -68,6 +68,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AccountPlatform, AccountType } from '@/types'
+import { openAIPlanTypeFamily, openAIPlanTypeLabel } from '@/core/utils/planType'
 import GrokFreeIcon from './GrokFreeIcon.vue'
 import PlatformIcon from './PlatformIcon.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
@@ -130,6 +131,11 @@ const normalizedPlanType = computed(() =>
 
 const planLabel = computed(() => {
   if (!normalizedPlanType.value) return ''
+  // ChatGPT SKU names only apply to OpenAI; Antigravity and Grok keep their own pro/team labels.
+  if (props.platform === 'openai') {
+    const label = openAIPlanTypeLabel(props.planType)
+    if (label) return label
+  }
   switch (normalizedPlanType.value) {
     case 'plus':
       return 'Plus'
@@ -243,6 +249,12 @@ const planBadgeClass = computed(() => {
       return 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300'
     }
     return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+  }
+  if (props.platform === 'openai') {
+    const family = openAIPlanTypeFamily(props.planType)
+    if (family === 'plus') return 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
+    if (family === 'business') return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
+    if (family === 'pro') return 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
   }
   if (normalizedPlanType.value === 'plus') {
     return 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
