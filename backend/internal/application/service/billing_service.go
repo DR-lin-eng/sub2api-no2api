@@ -121,6 +121,8 @@ type BillingMutationVersionCache interface {
 
 // ModelPricing 模型价格配置（per-token价格，与LiteLLM格式一致）
 type ModelPricing struct {
+	// priceOverrides 标记 pricing.override_file 显式写入的 token 单价；DeepSeek 默认价与峰谷倍率不改写。
+	priceOverrides                     tokenPriceOverrides
 	ImageCacheReadPricePerToken        float64
 	InputPricePerToken                 float64            // 每token输入价格 (USD)
 	InputPricePerTokenPriority         float64            // priority service tier 下每token输入价格 (USD)
@@ -1271,6 +1273,7 @@ func (s *BillingService) getModelPricingAt(model string, pricingAt time.Time) (*
 			price1h := litellmPricing.CacheCreationInputTokenCostAbove1hr
 			enableBreakdown := price1h > 0 && price1h > price5m
 			return s.applyModelSpecificPricingPolicyEx(model, &ModelPricing{
+				priceOverrides:                     litellmPricing.priceOverrides,
 				InputPricePerToken:                 litellmPricing.InputCostPerToken,
 				InputPricePerTokenPriority:         litellmPricing.InputCostPerTokenPriority,
 				OutputPricePerToken:                litellmPricing.OutputCostPerToken,
@@ -1445,9 +1448,15 @@ func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input Cos
 	if forceDefaultRates && isDeepSeekModel(input.Model) {
 		if multiplier := deepseekPeakMultiplierAt(pricingAt); multiplier > 1 {
 			cloned := *pricing
-			cloned.InputPricePerToken *= multiplier
-			cloned.OutputPricePerToken *= multiplier
-			cloned.CacheReadPricePerToken *= multiplier
+			if !cloned.priceOverrides.input {
+				cloned.InputPricePerToken *= multiplier
+			}
+			if !cloned.priceOverrides.output {
+				cloned.OutputPricePerToken *= multiplier
+			}
+			if !cloned.priceOverrides.cacheRead {
+				cloned.CacheReadPricePerToken *= multiplier
+			}
 			pricing = &cloned
 		}
 	}
@@ -1836,14 +1845,18 @@ func (s *BillingService) applyModelSpecificPricingPolicyEx(model string, pricing
 	}
 	if forceDeepSeekRates && isDeepSeekModel(model) {
 		cloned := *pricing
+		inputPrice, outputPrice, cacheReadPrice := deepseekFlashOffPeakInputPrice, deepseekFlashOffPeakOutputPrice, deepseekFlashOffPeakCacheRead
 		if isDeepSeekProModel(model) {
-			cloned.InputPricePerToken = deepseekProOffPeakInputPrice
-			cloned.OutputPricePerToken = deepseekProOffPeakOutputPrice
-			cloned.CacheReadPricePerToken = deepseekProOffPeakCacheRead
-		} else {
-			cloned.InputPricePerToken = deepseekFlashOffPeakInputPrice
-			cloned.OutputPricePerToken = deepseekFlashOffPeakOutputPrice
-			cloned.CacheReadPricePerToken = deepseekFlashOffPeakCacheRead
+			inputPrice, outputPrice, cacheReadPrice = deepseekProOffPeakInputPrice, deepseekProOffPeakOutputPrice, deepseekProOffPeakCacheRead
+		}
+		if !cloned.priceOverrides.input {
+			cloned.InputPricePerToken = inputPrice
+		}
+		if !cloned.priceOverrides.output {
+			cloned.OutputPricePerToken = outputPrice
+		}
+		if !cloned.priceOverrides.cacheRead {
+			cloned.CacheReadPricePerToken = cacheReadPrice
 		}
 		pricing = &cloned
 	}
