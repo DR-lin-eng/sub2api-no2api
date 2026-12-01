@@ -209,3 +209,12 @@ func TestSchedulerDecodeMemoConcurrentReaders(t *testing.T) {
 	require.NoError(t, memo.decodeInto(out, []string{string(raw)}, []int64{1}))
 	require.Equal(t, "gpt-5-codex", out[0].Credentials["model_mapping"].(map[string]any)["gpt-5"])
 }
+
+func (m *schedulerDecodeMemo) stats() (entries, bytes int) {
+	if m == nil {
+		return 0, 0
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.entries), m.bytes
+}

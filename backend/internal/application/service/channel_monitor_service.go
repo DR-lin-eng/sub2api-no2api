@@ -536,10 +536,6 @@ func (s *ChannelMonitorService) runPassiveCheck(ctx context.Context, m *ChannelM
 	return results, nil
 }
 
-func passiveSampleToCheckResult(sample *ChannelMonitorPassiveSample, checkedAt time.Time) *CheckResult {
-	return passiveSampleToCheckResultWithMinimum(sample, checkedAt, 1)
-}
-
 // passiveSampleToCheckResultWithMinimum keeps windows with fewer than
 // minSamples requests unknown so one stray failure cannot mark a quiet target failed.
 func passiveSampleToCheckResultWithMinimum(sample *ChannelMonitorPassiveSample, checkedAt time.Time, minSamples int) *CheckResult {

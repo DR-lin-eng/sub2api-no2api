@@ -220,7 +220,7 @@ func (s *GeminiCachedContentService) Create(ctx context.Context, in GeminiCached
 		return nil, nil, err
 	}
 	excluded := make(map[int64]struct{})
-	var lastErr error = ErrGeminiCachedContentNoAccount
+	var lastErr = ErrGeminiCachedContentNoAccount
 	attempts := 0
 	for i := 0; i < geminiCachedContentCreateMaxSelection && attempts < geminiCachedContentCreateMaxAttempts; i++ {
 		selection, selErr := s.gateway.SelectAccountWithLoadAwareness(ctx, apiKey.GroupID, "", in.RoutedModel, excluded, "", 0)
