@@ -4,6 +4,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/stretchr/testify/require"
@@ -65,4 +66,30 @@ func TestCNYOfficialPricingDefaultsOffWithoutSource(t *testing.T) {
 	pricing, err := svc.GetModelPricing("deepseek-flash")
 	require.NoError(t, err)
 	require.InDelta(t, 0.15e-6, pricing.InputPricePerToken, 1e-12)
+}
+
+func TestCNYOfficialPricingSurvivesDeepSeekDefaultRatePolicy(t *testing.T) {
+	enabled := true
+	svc := NewBillingService(&config.Config{}, nil)
+	svc.SetCNYPricingSource(func() bool { return enabled })
+	saturday := time.Date(2026, 12, 5, 4, 0, 0, 0, time.UTC)
+
+	pricing, err := svc.GetModelPricing("deepseek-v4-pro")
+	require.NoError(t, err)
+	forced := svc.applyModelSpecificPricingPolicyEx("deepseek-v4-pro", pricing, true, saturday)
+	require.InDelta(t, 4.5e-6, forced.InputPricePerToken, 1e-12)
+	require.InDelta(t, 13.5e-6, forced.OutputPricePerToken, 1e-12)
+	require.InDelta(t, 0.15e-6, forced.CacheReadPricePerToken, 1e-12)
+
+	enabled = false
+	forced = svc.applyModelSpecificPricingPolicyEx("deepseek-v4-pro", pricing, true, saturday)
+	require.InDelta(t, 0.66e-6, forced.InputPricePerToken, 1e-12)
+}
+
+func TestCNYPricingRefreshCannotOverwriteSavedValue(t *testing.T) {
+	svc := &SettingService{}
+	gen := svc.cnyPricingGen.Load()
+	svc.publishCNYPricing(false)
+	require.False(t, svc.storeCNYPricingIfCurrent(gen, true))
+	require.False(t, svc.cnyPricingCache.Load().value)
 }

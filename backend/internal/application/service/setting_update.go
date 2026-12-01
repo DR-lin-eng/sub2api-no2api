@@ -254,7 +254,7 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 	s.cyberSessionBlockRuntimeSF.Forget("cyber_session_block_runtime")
 	s.cyberSessionBlockRuntimeCache.Store(&cachedCyberSessionBlockRuntime{expiresAt: 0})
 	s.cnyPricingSF.Forget("cny_pricing")
-	s.storeCNYPricingCache(settings.CNModelCNYPricingEnabled)
+	s.publishCNYPricing(settings.CNModelCNYPricingEnabled)
 
 	// 先使 inflight singleflight 失效，再刷新缓存，缩小旧值覆盖新值的竞态窗口
 	versionBoundsSF.Forget("version_bounds")

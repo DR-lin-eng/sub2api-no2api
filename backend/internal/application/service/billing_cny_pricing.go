@@ -71,7 +71,8 @@ func (s *BillingService) SetCNYPricingSource(enabled func() bool) {
 }
 
 // cnyOfficialPricing returns the RMB list price for a Chinese provider model
-// when the setting is on. Prices written by pricing.override_file still win.
+// when the setting is on. Token prices written by pricing.override_file replace
+// only the fields they set.
 func (s *BillingService) cnyOfficialPricing(modelLower string) *ModelPricing {
 	if s == nil || s.cnyPricingEnabled == nil {
 		return nil
@@ -80,15 +81,32 @@ func (s *BillingService) cnyOfficialPricing(modelLower string) *ModelPricing {
 	if key == "" || !s.cnyPricingEnabled() {
 		return nil
 	}
+	card := cnyOfficialPrices[key]
 	if s.pricingService != nil {
 		if catalog := s.pricingService.GetModelPricing(modelLower); catalog != nil {
-			overrides := catalog.priceOverrides
-			if overrides.input || overrides.output || overrides.cacheRead {
-				return nil
+			if o := catalog.priceOverrides; o.input || o.output || o.cacheRead {
+				cloned := *card
+				if o.input {
+					cloned.InputPricePerToken = catalog.InputCostPerToken
+				}
+				if o.output {
+					cloned.OutputPricePerToken = catalog.OutputCostPerToken
+				}
+				if o.cacheRead {
+					cloned.CacheReadPricePerToken = catalog.CacheReadInputTokenCost
+				}
+				cloned.priceOverrides = o
+				return &cloned
 			}
 		}
 	}
-	return cnyOfficialPrices[key]
+	return card
+}
+
+// CNYOfficialPricing returns the RMB list price billed for model, or nil when
+// the model bills in USD (setting off, no RMB price, or an override file entry).
+func (s *BillingService) CNYOfficialPricing(model string) *ModelPricing {
+	return s.cnyOfficialPricing(strings.ToLower(strings.TrimSpace(model)))
 }
 
 func cnyOfficialPricingKey(modelLower string) string {

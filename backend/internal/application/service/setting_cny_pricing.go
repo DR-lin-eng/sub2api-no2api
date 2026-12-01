@@ -28,6 +28,7 @@ func (s *SettingService) IsCNModelCNYPricingEnabled() bool {
 		return cached.value
 	}
 	value, _, _ := s.cnyPricingSF.Do("cny_pricing", func() (any, error) {
+		gen := s.cnyPricingGen.Load()
 		ctx, cancel := context.WithTimeout(context.Background(), cnyPricingDBTimeout)
 		defer cancel()
 		enabled := true
@@ -42,8 +43,7 @@ func (s *SettingService) IsCNModelCNYPricingEnabled() bool {
 				enabled = previous.value
 			}
 		}
-		s.storeCNYPricingCache(enabled)
-		return enabled, nil
+		return s.storeCNYPricingIfCurrent(gen, enabled), nil
 	})
 	enabled, _ := value.(bool)
 	return enabled
@@ -51,4 +51,26 @@ func (s *SettingService) IsCNModelCNYPricingEnabled() bool {
 
 func (s *SettingService) storeCNYPricingCache(enabled bool) {
 	s.cnyPricingCache.Store(&cachedCNYPricing{value: enabled, expiresAt: time.Now().Add(cnyPricingCacheTTL).UnixNano()})
+}
+
+// storeCNYPricingIfCurrent drops a refresh that started before an admin save,
+// so a stale repository read cannot overwrite the saved value.
+func (s *SettingService) storeCNYPricingIfCurrent(gen uint64, enabled bool) bool {
+	s.cnyPricingMu.Lock()
+	defer s.cnyPricingMu.Unlock()
+	if s.cnyPricingGen.Load() != gen {
+		if cached := s.cnyPricingCache.Load(); cached != nil {
+			return cached.value
+		}
+		return enabled
+	}
+	s.storeCNYPricingCache(enabled)
+	return enabled
+}
+
+func (s *SettingService) publishCNYPricing(enabled bool) {
+	s.cnyPricingMu.Lock()
+	defer s.cnyPricingMu.Unlock()
+	s.cnyPricingGen.Add(1)
+	s.storeCNYPricingCache(enabled)
 }
