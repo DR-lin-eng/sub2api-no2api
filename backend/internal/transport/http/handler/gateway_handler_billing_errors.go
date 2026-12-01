@@ -75,6 +75,9 @@ func billingErrorDetails(err error) (status int, code, message string, retryAfte
 		}
 		return http.StatusServiceUnavailable, "image_price_not_configured", msg, 0
 	}
+	if errors.Is(err, service.ErrInflightReservationLimit) {
+		return http.StatusTooManyRequests, "rate_limit_exceeded", pkgerrors.Message(err), 1
+	}
 	if errors.Is(err, service.ErrBalanceHoldFailed) {
 		msg := pkgerrors.Message(err)
 		if msg == "" {

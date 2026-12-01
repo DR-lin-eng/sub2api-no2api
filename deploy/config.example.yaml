@@ -1236,6 +1236,18 @@ billing:
   # Set to 0 to only require balance > 0.
   # 余额计费请求转发前要求的保守最小余额；设为 0 则仅要求余额 > 0。
   minimum_balance_reserve: 0.000001
+  # Optional balance-mode in-flight reservation (admission only, never charges).
+  # When enabled, a user with in-flight requests is rejected once
+  # balance - sum(in-flight reservations) < amount_usd. Default off keeps the
+  # current admission behavior. Entries are bounded by max_per_user and ttl.
+  # 余额模式可选在途预留（只用于准入，不扣费）。开启后用户已有在途请求且
+  # 余额 - 在途预留合计 < amount_usd 时拒绝；默认关闭保持现有行为。
+  inflight_reservation:
+    enabled: false
+    amount_usd: 0
+    ttl_seconds: 600
+    max_per_user: 256
+    release_grace_seconds: 5
   # PostgreSQL WAL-backed billing queue. Redis is only a rebuildable pending
   # overlay, so the queue remains durable when Redis persistence is disabled.
   # PostgreSQL WAL 持久化计费队列；Redis 仅保存可重建的待结算视图，
