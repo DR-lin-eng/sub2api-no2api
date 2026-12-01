@@ -603,4 +603,7 @@ type GeminiCachedContentConfig struct {
 	MaxTTLSeconds int `mapstructure:"max_ttl_seconds"`
 	// MaxActivePerAPIKey bounds the unexpired caches one API key can hold.
 	MaxActivePerAPIKey int `mapstructure:"max_active_per_api_key"`
+	// StorageBillingEnabled prepays cache storage (tokens x TTL hours) at
+	// creation and on TTL extension. Default off keeps existing bills.
+	StorageBillingEnabled bool `mapstructure:"storage_billing_enabled"`
 }

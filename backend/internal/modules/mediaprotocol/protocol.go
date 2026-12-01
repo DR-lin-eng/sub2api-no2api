@@ -19,6 +19,8 @@ const (
 	VideoExtend   Operation = "videos_extensions"
 	VideoStatus   Operation = "video_status"
 	VideoContent  Operation = "video_content"
+	// VideoCancel cancels a queued task or deletes a finished task record.
+	VideoCancel Operation = "video_cancel"
 )
 
 func (o Operation) IsImageRequest() bool { return o == ImageGenerate || o == ImageEdit }
@@ -28,6 +30,9 @@ func (o Operation) IsVideoGenerationRequest() bool {
 }
 
 func (o Operation) IsVideoLookupRequest() bool { return o == VideoStatus || o == VideoContent }
+
+// IsVideoTaskRequest reports operations addressed to an existing task ID.
+func (o Operation) IsVideoTaskRequest() bool { return o.IsVideoLookupRequest() || o == VideoCancel }
 func (o Operation) IsGenerationRequest() bool {
 	return o.IsImageRequest() || o.IsVideoGenerationRequest()
 }
@@ -53,6 +58,8 @@ type Task struct {
 	CreatedAt  int64
 	Error      string
 	Artifact   string
+	// CompletionTokens is provider-reported output usage, when present.
+	CompletionTokens int
 }
 
 func IsRelay(name string) bool {

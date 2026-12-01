@@ -814,6 +814,9 @@ func (s *OpenAIGatewayService) calculateOpenAIVideoCost(
 	// multimodal 是逐模型定价分组：视频每秒价必须写在模型/渠道定价条目里，
 	// 分组级视频价不参与计费。条目缺价时不能静默按 0 元放行，最终仍无价则返回 503。
 	multimodal := IsMultimodal(PlatformFromAPIKey(apiKey))
+	if multimodalVideoTokenPricing(resolved, multimodal) {
+		return s.calculateMultimodalVideoTokenCost(ctx, billingModel, apiKey, result, resolved, multiplier)
+	}
 	// A multimodal model may explicitly use per-request video pricing. In that
 	// mode duration is irrelevant and the request tier must match exactly.
 	if resolved != nil && resolved.Mode == BillingModePerRequest && isExplicitAdminPricing(resolved) {

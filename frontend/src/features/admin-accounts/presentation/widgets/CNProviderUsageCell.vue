@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import { platformTextClass } from '@/core/utils/platformColors'
-import { defaultCNBaseURL } from '@/core/constants/account'
+import { defaultAPIKeyBaseURL, defaultCNBaseURL } from '@/core/constants/account'
+import { modelRoutedBalanceSupported } from '../modelRoutedProviderCatalog'
 import type { Account } from '@/types'
 import {
   queryCNProviderBalance,
@@ -44,8 +45,10 @@ const kimiOfficialBalanceEndpoint = computed(() => {
 const quotaVisible = computed(() => props.account.platform === 'opencode_go'
   ? mode.value !== 'zen'
   : ['kimi', 'zhipu', 'minimax'].includes(props.account.platform) && mode.value === 'coding')
+const modelRoutedBalanceEndpoint = computed(() =>
+  modelRoutedBalanceSupported(props.account.platform, credentials.value?.base_url, defaultAPIKeyBaseURL(props.account.platform)))
 const balanceVisible = computed(() => mode.value !== 'coding' && (
-  props.account.platform === 'deepseek' || kimiOfficialBalanceEndpoint.value
+  props.account.platform === 'deepseek' || kimiOfficialBalanceEndpoint.value || modelRoutedBalanceEndpoint.value
 ))
 const probeAvailable = computed(() => quotaVisible.value || balanceVisible.value)
 

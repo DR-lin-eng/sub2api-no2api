@@ -766,6 +766,10 @@ export default {
           official: 'Official API'
         }
       },
+      geminiExplicitCacheUpstream: {
+        title: 'Explicit Context Cache (cachedContents)',
+        hint: 'Allow /v1beta/cachedContents on this third-party Gemini API key upstream. Turn on only when the upstream supports Gemini cachedContents; requests that reference a cache are then pinned to this account.'
+      },
       grokClientToolCache: {
         title: 'Client Tool Cache (May Change Automatic Tool Selection)',
         hint: 'For detected Grok Free OAuth accounts, this is enabled by default for client function tools such as Codex and Trae. Turn it off to opt out if the automatic tool-selection behavior is not acceptable.'

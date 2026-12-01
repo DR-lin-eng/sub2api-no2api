@@ -392,40 +392,41 @@ func (s *GeminiCachedContentService) List(ctx context.Context, apiKey *APIKey, p
 }
 
 // Patch updates the expiration upstream first, then locally.
-func (s *GeminiCachedContentService) Patch(ctx context.Context, apiKey *APIKey, name string, body []byte, updateMask string) (*GeminiCachedContent, error) {
+func (s *GeminiCachedContentService) Patch(ctx context.Context, apiKey *APIKey, name string, body []byte, updateMask string) (*GeminiCachedContent, *Account, time.Duration, error) {
 	record, err := s.lookup(ctx, apiKey, name)
 	if err != nil {
-		return nil, err
+		return nil, nil, 0, err
 	}
 	account, err := s.boundAccount(ctx, record)
 	if err != nil {
-		return nil, err
+		return nil, nil, 0, err
 	}
 	ttl, err := geminicache.ParsePatchRequest(body, updateMask, s.now(), geminiExplicitCacheAccountMaxTTL(account, s.maxTTL()))
 	if err != nil {
-		return nil, &GeminiCachedContentRequestError{Message: err.Error()}
+		return nil, nil, 0, &GeminiCachedContentRequestError{Message: err.Error()}
 	}
 	status, respBody, err := s.compat.patchCachedContentUpstream(ctx, account, record.UpstreamName, ttl)
 	if err != nil {
-		return nil, ErrGeminiCachedContentUnavailable
+		return nil, nil, 0, ErrGeminiCachedContentUnavailable
 	}
 	if status >= 400 {
 		if geminicache.IsNotFound(status, respBody) {
 			_ = s.repo.SoftDelete(context.WithoutCancel(ctx), record.ID)
-			return nil, ErrGeminiCachedContentNotFound
+			return nil, nil, 0, ErrGeminiCachedContentNotFound
 		}
-		return nil, &GeminiCachedContentUpstreamError{StatusCode: status, Body: respBody}
+		return nil, nil, 0, &GeminiCachedContentUpstreamError{StatusCode: status, Body: respBody}
 	}
 	now := s.now()
 	expire := geminicache.ClampExpire(geminicache.ParseUpstreamMeta(respBody).ExpireTime, now.Add(ttl))
 	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), geminiCachedContentPersistTimeout)
 	defer cancel()
 	if err := s.repo.UpdateExpireTime(persistCtx, record.ID, expire); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrGeminiCachedContentPersist, err)
+		return nil, nil, 0, fmt.Errorf("%w: %v", ErrGeminiCachedContentPersist, err)
 	}
+	extension := expire.Sub(record.ExpireTime)
 	record.ExpireTime = expire
 	record.UpdatedAt = now
-	return record, nil
+	return record, account, extension, nil
 }
 
 // Delete removes the cache upstream, then the local binding.
@@ -481,14 +482,27 @@ func GeminiCachedContentView(record *GeminiCachedContent) map[string]any {
 }
 
 // GeminiCachedContentCreateResult builds the usage result of a creation:
-// the cached prompt is billed once as cache creation input tokens.
-func GeminiCachedContentCreateResult(record *GeminiCachedContent, duration time.Duration) *ForwardResult {
+// the cached prompt is billed once as cache creation input tokens, plus the
+// prepaid storage when storage billing is on.
+func GeminiCachedContentCreateResult(record *GeminiCachedContent, duration time.Duration, storageTokenHours float64) *ForwardResult {
 	return &ForwardResult{
-		RequestID:     geminicache.CreateUsageRequestID(record.PublicID),
-		Usage:         ClaudeUsage{CacheCreationInputTokens: int(record.TotalTokenCount)},
-		Model:         record.Model,
-		UpstreamModel: record.UpstreamModel,
-		Duration:      duration,
+		RequestID:              geminicache.CreateUsageRequestID(record.PublicID),
+		Usage:                  ClaudeUsage{CacheCreationInputTokens: int(record.TotalTokenCount)},
+		Model:                  record.Model,
+		UpstreamModel:          record.UpstreamModel,
+		Duration:               duration,
+		CacheStorageTokenHours: storageTokenHours,
+	}
+}
+
+// GeminiCachedContentExtendResult bills only the storage a TTL extension adds.
+func GeminiCachedContentExtendResult(record *GeminiCachedContent, duration time.Duration, storageTokenHours float64) *ForwardResult {
+	return &ForwardResult{
+		RequestID:              geminicache.ExtendUsageRequestID(record.PublicID, record.ExpireTime.Unix()),
+		Model:                  record.Model,
+		UpstreamModel:          record.UpstreamModel,
+		Duration:               duration,
+		CacheStorageTokenHours: storageTokenHours,
 	}
 }
 
