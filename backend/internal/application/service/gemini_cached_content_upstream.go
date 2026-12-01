@@ -21,17 +21,15 @@ const (
 	geminiCachedContentUpstreamTimeout  = 5 * time.Minute
 )
 
-func vertexAPIHost(location string) (string, error) {
+// vertexCachedContentHost validates the configured location and maps it with vertexAPIHost.
+func vertexCachedContentHost(location string) (string, error) {
 	if location == "" {
 		location = vertexDefaultLocation
 	}
 	if !vertexLocationPattern.MatchString(location) {
 		return "", fmt.Errorf("invalid vertex location: %s", location)
 	}
-	if location == "global" {
-		return "aiplatform.googleapis.com", nil
-	}
-	return location + "-aiplatform.googleapis.com", nil
+	return vertexAPIHost(location), nil
 }
 
 // cachedContentEndpoints returns the collection URL and model resource name.
@@ -39,7 +37,7 @@ func (s *GeminiMessagesCompatService) cachedContentEndpoints(account *Account, u
 	if account.Type == AccountTypeServiceAccount {
 		projectID := strings.TrimSpace(account.VertexProjectID())
 		location := account.VertexLocation(upstreamModel)
-		host, err := vertexAPIHost(location)
+		host, err := vertexCachedContentHost(location)
 		if err != nil {
 			return "", "", err
 		}
@@ -59,7 +57,7 @@ func (s *GeminiMessagesCompatService) cachedContentResourceURL(account *Account,
 		if !ok {
 			return "", errors.New("invalid vertex cached content name")
 		}
-		host, err := vertexAPIHost(location)
+		host, err := vertexCachedContentHost(location)
 		if err != nil {
 			return "", err
 		}

@@ -103,6 +103,7 @@
     "custom_endpoints": [],
     "custom_menu_items": [],
     "custom_model_config_enabled": false,
+    "cyber_policy_user_allowlist": "",
     "cyber_session_block_enabled": false,
     "cyber_session_block_ttl_seconds": 3600,
     "default_balance": 1.25,
