@@ -328,7 +328,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 		clientBeta = getHeaderRaw(c.Request.Header, "anthropic-beta")
 	}
 	// 账号覆写了 anthropic-beta 时，覆写值即最终上游值：净化以覆写值为准
-	if beta, ok := account.HeaderOverrideValue("anthropic-beta"); ok {
+	if beta, ok := account.HeaderOverrideValueWithContext(ctx, "anthropic-beta"); ok {
 		clientBeta = beta
 	}
 	if sanitized, changed := sanitizeAnthropicBodyForBetaTokens(body, clientBeta); changed {

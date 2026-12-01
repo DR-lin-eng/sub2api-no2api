@@ -180,6 +180,27 @@ func (a *Account) HeaderOverrideValue(lowerName string) (string, bool) {
 	return value, true
 }
 
+// HeaderOverrideValueWithContext returns the value ApplyHeaderOverridesWithContext
+// will send for lowerName. A template that cannot be resolved removes the header,
+// which is reported as an empty override so body sanitization matches the wire.
+func (a *Account) HeaderOverrideValueWithContext(ctx context.Context, lowerName string) (string, bool) {
+	value, ok := a.GetHeaderOverrides()[lowerName]
+	if !ok {
+		return "", false
+	}
+	if !headerOverrideHasVariable(value) {
+		return value, true
+	}
+	if !a.supportsHeaderOverrideVariables() {
+		return "", true
+	}
+	expanded, ok := expandHeaderOverrideTemplate(ctx, value)
+	if !ok {
+		return "", true
+	}
+	return expanded, true
+}
+
 // ApplyHeaderOverrides 将账号配置的请求头覆写应用到出站请求头。
 // 对每个覆写条目：先删除所有大小写变体（转发链路会以 wire casing 直接写入 map，
 // 可能存在非 canonical key），再按已知 wire casing 写入，避免产生重复头。

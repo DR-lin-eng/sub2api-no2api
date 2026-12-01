@@ -86,6 +86,17 @@ func TestHeaderOverrideValueIgnoresVariableTemplates(t *testing.T) {
 	account.Platform = PlatformAnthropic
 	_, ok := account.HeaderOverrideValue("anthropic-beta")
 	require.False(t, ok)
+
+	value, ok := account.HeaderOverrideValueWithContext(headerVarCtx("r"), "anthropic-beta")
+	require.True(t, ok)
+	require.Equal(t, "11", value)
+	h := http.Header{}
+	account.ApplyHeaderOverridesWithContext(headerVarCtx("r"), h)
+	require.Equal(t, value, foldHeader(h, "anthropic-beta"))
+
+	value, ok = account.HeaderOverrideValueWithContext(context.Background(), "anthropic-beta")
+	require.True(t, ok)
+	require.Empty(t, value)
 }
 
 func TestHeaderOverrideReportedIdentitySeparatesUsers(t *testing.T) {
