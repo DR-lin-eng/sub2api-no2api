@@ -40,45 +40,7 @@
         <div v-if="usageInfo.error" class="text-xs text-amber-600 dark:text-amber-400 truncate max-w-[200px]" :title="usageInfo.error">
           {{ usageInfo.error }}
         </div>
-        <!-- 5h Window -->
-        <UsageProgressBar
-          v-if="usageInfo.five_hour"
-          label="5h"
-          :utilization="usageInfo.five_hour.utilization"
-          :resets-at="usageInfo.five_hour.resets_at"
-          :window-stats="usageInfo.five_hour.window_stats"
-          :estimated-total-cost="estimateUsageWindowTotalCost(usageInfo.five_hour)"
-          color="indigo"
-        />
-
-        <!-- 7d Window (OAuth or Setup Token with passive samples) -->
-        <UsageProgressBar
-          v-if="usageInfo.seven_day"
-          label="7d"
-          :utilization="usageInfo.seven_day.utilization"
-          :resets-at="usageInfo.seven_day.resets_at"
-          :window-stats="usageInfo.seven_day.window_stats"
-          :estimated-total-cost="estimateUsageWindowTotalCost(usageInfo.seven_day)"
-          color="emerald"
-        />
-
-        <!-- 7d Sonnet Window (OAuth only) -->
-        <UsageProgressBar
-          v-if="usageInfo.seven_day_sonnet"
-          label="7d S"
-          :utilization="usageInfo.seven_day_sonnet.utilization"
-          :resets-at="usageInfo.seven_day_sonnet.resets_at"
-          color="purple"
-        />
-
-        <!-- 7d Fable Window (7d_oi) -->
-        <UsageProgressBar
-          v-if="usageInfo.seven_day_fable"
-          label="7d F"
-          :utilization="usageInfo.seven_day_fable.utilization"
-          :resets-at="usageInfo.seven_day_fable.resets_at"
-          color="amber"
-        />
+        <AnthropicUsageWindowBars :usage="usageInfo" />
 
         <ClaudeResetCreditsCell :account="account" class="mt-0.5" @redeemed="loadActiveUsage">
           <template #pre-actions>
@@ -609,8 +571,8 @@ import { useOpenAIQuotaDisplayState } from '@/features/admin-accounts/presentati
 import type { OpenAIQuotaRefreshResult, OpenAIQuotaUsage } from '@/features/admin-accounts/data/dtos/openAIQuotaDtos'
 import type { OpenAIUsageLiveTransport } from '../composables/useAccountsOpenAIUsagePush'
 import { getAntigravityTier, resolveAntigravityModelUsage, resolveAntigravityQuotaGroupBars } from '../antigravityQuotaDisplay'
-import { estimateUsageWindowTotalCost } from '../usageWindowCostEstimate'
 import UsageProgressBar from './UsageProgressBar.vue'
+import AnthropicUsageWindowBars from './AnthropicUsageWindowBars.vue'
 import AccountQuotaInfo from './AccountQuotaInfo.vue'
 import ClaudeResetCreditsCell from './ClaudeResetCreditsCell.vue'
 import OpenAIQuotaResetCell from './OpenAIQuotaResetCell.vue'
