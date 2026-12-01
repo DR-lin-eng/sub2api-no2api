@@ -294,6 +294,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 	}
 	// Snapshot request-scoped data before the asynchronous writer starts.
 	sessionID := service.ExtractClientSessionID(c)
+	nativeCompactionV2 := service.IsOpenAINativeCompactionV2(c)
 	apiKeyPrefix := ""
 	if apiKey != nil {
 		apiKeyPrefix = keyPrefix(apiKey.Key, 8)
@@ -356,6 +357,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 				SessionID:          sessionID,
 				RequestPayloadHash: requestPayloadHash,
 				APIKeyService:      apiKeySvc,
+				NativeCompactionV2: nativeCompactionV2,
 				ChannelUsageFields: channelFields,
 			})
 		}
