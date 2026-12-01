@@ -238,7 +238,9 @@ type CreateGroupInput struct {
 	MonthlyLimitUSD  *float64 // 月限额 (USD)
 	// nil defaults to true so old clients preserve pre-feature long-context billing.
 	LongContextPricingEnabled *bool
-	ModelPricing              []ChannelModelPricing
+	// nil defaults to true so old clients keep the official DeepSeek peak window.
+	DeepSeekPeakPricingEnabled *bool
+	ModelPricing               []ChannelModelPricing
 	// 图片生成权限与计费配置
 	AllowImageGeneration         bool
 	OpenAIForceImageTool         bool
@@ -302,19 +304,20 @@ type CreateGroupInput struct {
 }
 
 type UpdateGroupInput struct {
-	Name                      string
-	Description               *string
-	I18n                      *GroupI18n // nil 表示不修改；非 nil 整体替换
-	Platform                  string
-	RateMultiplier            *float64 // 使用指针以支持设置为0
-	IsExclusive               *bool
-	Status                    string
-	SubscriptionType          string   // standard/subscription
-	DailyLimitUSD             *float64 // 日限额 (USD)
-	WeeklyLimitUSD            *float64 // 周限额 (USD)
-	MonthlyLimitUSD           *float64 // 月限额 (USD)
-	LongContextPricingEnabled *bool
-	ModelPricing              *[]ChannelModelPricing
+	Name                       string
+	Description                *string
+	I18n                       *GroupI18n // nil 表示不修改；非 nil 整体替换
+	Platform                   string
+	RateMultiplier             *float64 // 使用指针以支持设置为0
+	IsExclusive                *bool
+	Status                     string
+	SubscriptionType           string   // standard/subscription
+	DailyLimitUSD              *float64 // 日限额 (USD)
+	WeeklyLimitUSD             *float64 // 周限额 (USD)
+	MonthlyLimitUSD            *float64 // 月限额 (USD)
+	LongContextPricingEnabled  *bool
+	DeepSeekPeakPricingEnabled *bool
+	ModelPricing               *[]ChannelModelPricing
 	// 图片生成权限与计费配置
 	AllowImageGeneration         *bool
 	OpenAIForceImageTool         *bool

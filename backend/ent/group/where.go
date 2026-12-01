@@ -245,6 +245,11 @@ func LongContextPricingEnabled(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldLongContextPricingEnabled, v))
 }
 
+// DeepseekPeakPricingEnabled applies equality check predicate on the "deepseek_peak_pricing_enabled" field. It's identical to DeepseekPeakPricingEnabledEQ.
+func DeepseekPeakPricingEnabled(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldDeepseekPeakPricingEnabled, v))
+}
+
 // ClaudeCodeOnly applies equality check predicate on the "claude_code_only" field. It's identical to ClaudeCodeOnlyEQ.
 func ClaudeCodeOnly(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldClaudeCodeOnly, v))
@@ -1938,6 +1943,16 @@ func LongContextPricingEnabledEQ(v bool) predicate.Group {
 // LongContextPricingEnabledNEQ applies the NEQ predicate on the "long_context_pricing_enabled" field.
 func LongContextPricingEnabledNEQ(v bool) predicate.Group {
 	return predicate.Group(sql.FieldNEQ(FieldLongContextPricingEnabled, v))
+}
+
+// DeepseekPeakPricingEnabledEQ applies the EQ predicate on the "deepseek_peak_pricing_enabled" field.
+func DeepseekPeakPricingEnabledEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldDeepseekPeakPricingEnabled, v))
+}
+
+// DeepseekPeakPricingEnabledNEQ applies the NEQ predicate on the "deepseek_peak_pricing_enabled" field.
+func DeepseekPeakPricingEnabledNEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldDeepseekPeakPricingEnabled, v))
 }
 
 // ModelPricingIsNil applies the IsNil predicate on the "model_pricing" field.

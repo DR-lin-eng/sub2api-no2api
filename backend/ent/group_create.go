@@ -560,6 +560,20 @@ func (_c *GroupCreate) SetNillableLongContextPricingEnabled(v *bool) *GroupCreat
 	return _c
 }
 
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (_c *GroupCreate) SetDeepseekPeakPricingEnabled(v bool) *GroupCreate {
+	_c.mutation.SetDeepseekPeakPricingEnabled(v)
+	return _c
+}
+
+// SetNillableDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableDeepseekPeakPricingEnabled(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetDeepseekPeakPricingEnabled(*v)
+	}
+	return _c
+}
+
 // SetModelPricing sets the "model_pricing" field.
 func (_c *GroupCreate) SetModelPricing(v json.RawMessage) *GroupCreate {
 	_c.mutation.SetModelPricing(v)
@@ -1149,6 +1163,10 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultLongContextPricingEnabled
 		_c.mutation.SetLongContextPricingEnabled(v)
 	}
+	if _, ok := _c.mutation.DeepseekPeakPricingEnabled(); !ok {
+		v := group.DefaultDeepseekPeakPricingEnabled
+		_c.mutation.SetDeepseekPeakPricingEnabled(v)
+	}
 	if _, ok := _c.mutation.ClaudeCodeOnly(); !ok {
 		v := group.DefaultClaudeCodeOnly
 		_c.mutation.SetClaudeCodeOnly(v)
@@ -1359,6 +1377,9 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.LongContextPricingEnabled(); !ok {
 		return &ValidationError{Name: "long_context_pricing_enabled", err: errors.New(`ent: missing required field "Group.long_context_pricing_enabled"`)}
+	}
+	if _, ok := _c.mutation.DeepseekPeakPricingEnabled(); !ok {
+		return &ValidationError{Name: "deepseek_peak_pricing_enabled", err: errors.New(`ent: missing required field "Group.deepseek_peak_pricing_enabled"`)}
 	}
 	if _, ok := _c.mutation.ClaudeCodeOnly(); !ok {
 		return &ValidationError{Name: "claude_code_only", err: errors.New(`ent: missing required field "Group.claude_code_only"`)}
@@ -1629,6 +1650,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.LongContextPricingEnabled(); ok {
 		_spec.SetField(group.FieldLongContextPricingEnabled, field.TypeBool, value)
 		_node.LongContextPricingEnabled = value
+	}
+	if value, ok := _c.mutation.DeepseekPeakPricingEnabled(); ok {
+		_spec.SetField(group.FieldDeepseekPeakPricingEnabled, field.TypeBool, value)
+		_node.DeepseekPeakPricingEnabled = value
 	}
 	if value, ok := _c.mutation.ModelPricing(); ok {
 		_spec.SetField(group.FieldModelPricing, field.TypeJSON, value)
@@ -2525,6 +2550,18 @@ func (u *GroupUpsert) SetLongContextPricingEnabled(v bool) *GroupUpsert {
 // UpdateLongContextPricingEnabled sets the "long_context_pricing_enabled" field to the value that was provided on create.
 func (u *GroupUpsert) UpdateLongContextPricingEnabled() *GroupUpsert {
 	u.SetExcluded(group.FieldLongContextPricingEnabled)
+	return u
+}
+
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (u *GroupUpsert) SetDeepseekPeakPricingEnabled(v bool) *GroupUpsert {
+	u.Set(group.FieldDeepseekPeakPricingEnabled, v)
+	return u
+}
+
+// UpdateDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateDeepseekPeakPricingEnabled() *GroupUpsert {
+	u.SetExcluded(group.FieldDeepseekPeakPricingEnabled)
 	return u
 }
 
@@ -3704,6 +3741,20 @@ func (u *GroupUpsertOne) SetLongContextPricingEnabled(v bool) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateLongContextPricingEnabled() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateLongContextPricingEnabled()
+	})
+}
+
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (u *GroupUpsertOne) SetDeepseekPeakPricingEnabled(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetDeepseekPeakPricingEnabled(v)
+	})
+}
+
+// UpdateDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateDeepseekPeakPricingEnabled() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateDeepseekPeakPricingEnabled()
 	})
 }
 
@@ -5115,6 +5166,20 @@ func (u *GroupUpsertBulk) SetLongContextPricingEnabled(v bool) *GroupUpsertBulk 
 func (u *GroupUpsertBulk) UpdateLongContextPricingEnabled() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateLongContextPricingEnabled()
+	})
+}
+
+// SetDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field.
+func (u *GroupUpsertBulk) SetDeepseekPeakPricingEnabled(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetDeepseekPeakPricingEnabled(v)
+	})
+}
+
+// UpdateDeepseekPeakPricingEnabled sets the "deepseek_peak_pricing_enabled" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateDeepseekPeakPricingEnabled() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateDeepseekPeakPricingEnabled()
 	})
 }
 

@@ -203,6 +203,7 @@ func groupFromServiceBase(g *service.Group) Group {
 		WeeklyLimitUSD:                  g.WeeklyLimitUSD,
 		MonthlyLimitUSD:                 g.MonthlyLimitUSD,
 		LongContextPricingEnabled:       g.LongContextPricingEnabled,
+		DeepSeekPeakPricingEnabled:      g.DeepSeekPeakPricingEnabled,
 		AllowImageGeneration:            g.AllowImageGeneration,
 		OpenAIForceImageTool:            g.OpenAIForceImageTool,
 		AllowBatchImageGeneration:       g.AllowBatchImageGeneration,

@@ -26,6 +26,7 @@ const baseGroupFormState = () => {
     weekly_limit_usd: null as number | null,
     monthly_limit_usd: null as number | null,
     long_context_pricing_enabled: true,
+    deepseek_peak_pricing_enabled: true,
     model_pricing: [] as GroupPricingFormEntry[],
     allow_image_generation: false,
     openai_force_image_tool: false,
