@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// resolveAccountStatsCost 计算账号统计定价费用。
+// resolveAccountStatsCostScaled 计算账号统计定价费用。
 // 返回 nil 表示不覆盖，使用默认公式（total_cost × account_rate_multiplier）。
 //
 // 优先级（先命中为准）：
@@ -19,8 +19,11 @@ import (
 // totalCost 是本次请求的客户计费（倍率前），用于优先级 2。
 // serviceTier 是最终参与用户计费的 OpenAI 服务层级，用于优先级 3。
 // pricingAt 与本次客户计费使用同一时刻，避免跨峰谷请求的成本与售价错位。
-func resolveAccountStatsCost(
+// upstreamPriceFactor is the upstream endpoint price multiplier (see
+// ForwardResult.UpstreamPriceMultiplier); it only scales priority 3.
+func resolveAccountStatsCostScaled(
 	ctx context.Context,
+	upstreamPriceFactor float64,
 	channelService *ChannelService,
 	billingService *BillingService,
 	accountID int64,
@@ -59,7 +62,11 @@ func resolveAccountStatsCost(
 
 	// 优先级 3：模型定价文件（LiteLLM）默认价格
 	if billingService != nil {
-		return tryModelFilePricing(billingService, upstreamModel, tokens, serviceTier, pricingAt, longContextBillingEnabled...)
+		cost := tryModelFilePricing(billingService, upstreamModel, tokens, serviceTier, pricingAt, longContextBillingEnabled...)
+		if cost != nil && upstreamPriceFactor > 0 {
+			*cost *= upstreamPriceFactor
+		}
+		return cost
 	}
 
 	return nil
@@ -238,6 +245,24 @@ func applyAccountStatsCost(
 	pricingAt time.Time,
 	longContextBillingEnabled ...bool,
 ) {
+	applyAccountStatsCostScaled(ctx, 1, usageLog, cs, bs, accountID, groupID, upstreamModel, requestedModel,
+		tokens, totalCost, pricingAt, longContextBillingEnabled...)
+}
+
+// applyAccountStatsCostScaled is applyAccountStatsCost with the upstream
+// endpoint price multiplier.
+func applyAccountStatsCostScaled(
+	ctx context.Context,
+	upstreamPriceFactor float64,
+	usageLog *UsageLog,
+	cs *ChannelService, bs *BillingService,
+	accountID int64, groupID int64,
+	upstreamModel, requestedModel string,
+	tokens UsageTokens,
+	totalCost float64,
+	pricingAt time.Time,
+	longContextBillingEnabled ...bool,
+) {
 	model := upstreamModel
 	if model == "" {
 		model = requestedModel
@@ -250,8 +275,8 @@ func applyAccountStatsCost(
 	if usageLog != nil && usageLog.ServiceTier != nil {
 		serviceTier = *usageLog.ServiceTier
 	}
-	usageLog.AccountStatsCost = resolveAccountStatsCost(
-		ctx, cs, bs, accountID, groupID, model, tokens, requestCount, totalCost, serviceTier, pricingAt, longContextBillingEnabled...,
+	usageLog.AccountStatsCost = resolveAccountStatsCostScaled(
+		ctx, upstreamPriceFactor, cs, bs, accountID, groupID, model, tokens, requestCount, totalCost, serviceTier, pricingAt, longContextBillingEnabled...,
 	)
 }
 
