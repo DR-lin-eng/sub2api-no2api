@@ -808,3 +808,11 @@ Explicit `mcp.public_url` enables the management resource. Protocol discovery us
 MCP requests pass fail-closed network rate limits, a fresh joined credential/grant/user check and a separate user transport bucket. A fixed tool/schema then dispatches in process to the existing management route with a private context. That route retains resource ownership, panel global/heavy limits, permissions, compliance, audit and step-up. The result is bounded and redacted before returning as one MCP text block. No request chooses an arbitrary URL or forwards browser cookies/credentials.
 
 后台迁移从管理员页面或本机 CLI 建立会话。页面校验完整管理员 JWT、HTTPS 和敏感操作的二次验证；后台按任务租约更新进度和报告，对端 Admin API 按请求校验迁移专属权限及 HTTPS 或显式启用的 HPKE 加密通道，收到完整快照后再导入。范围及冲突行为见[双站迁移](SITE_MIGRATION.md)。
+
+## 2026-12-01 网关协议安全增量
+
+- OpenAI Responses 流在首个语义输出前收到上游 `event: keepalive` 时，不转发原始 frame，而是由网关写本地 keepalive 并计入 keepalive 字节；attempt 仍保持可失败隔离，首输出后的上游事件照常透传。
+- Messages 桥接的首内容前 prelude 继续暂存以便失败换号，但暂存上限为 256 KiB；超过上限即提交给客户端并放弃该次首内容前 failover，不无限增长。
+- Antigravity 兼容流在已发送 keepalive 后空流/首内容前超时，返回已提交无内容错误；handler 只用 Redis compare-and-delete 释放仍绑定到该账号的粘性会话，不清除已改绑的会话。
+- `gateway.anthropic_fable_window_early_recovery`（默认关闭）开启后，7d_oi 利用率回落时按 reason、`rate_limited_at`、`rate_limit_reset_at` 条件删除该 scope 限流；不匹配则保持原限流到期恢复。
+- `gateway.upstream_tcp_dead_peer`（默认关闭）开启后，网关上游 HTTP 与账号 IPv6 出口 dialer 使用 TCP keepalive 探针和 Linux `TCP_USER_TIMEOUT`；默认连接参数不变。

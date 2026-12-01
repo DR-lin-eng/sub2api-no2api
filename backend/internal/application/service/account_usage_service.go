@@ -727,6 +727,12 @@ func (s *AccountUsageService) getUsageForAccount(ctx context.Context, account *A
 
 		// 5. 将主动查询结果同步到被动缓存，下次 passive 加载即为最新值
 		s.syncActiveToPassive(ctx, account.ID, usage)
+		// An active usage query is the direct observation that a reset card
+		// restored the Fable window; only the API value (not the passive
+		// backfill below) may lift the exhausted-window limit.
+		if usage.SevenDayFable != nil && s.cfg != nil && s.cfg.Gateway.AnthropicFableWindowEarlyRecovery {
+			recoverAnthropicFableWindowLimit(ctx, s.accountRepo, account, usage.SevenDayFable.Utilization/100)
+		}
 
 		// 6. 上游 usage API 目前不一定下发 Fable 7d 窗口；缺失时回填被动采样
 		// （7d_oi 响应头）的数据，避免主动查询后 7d F 进度条丢失。

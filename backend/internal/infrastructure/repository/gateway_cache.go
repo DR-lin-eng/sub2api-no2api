@@ -74,11 +74,19 @@ end
 return 0
 `)
 
+var compareAndDeleteStickySessionScript = redis.NewScript(`
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0
+`)
+
 type gatewayCache struct {
 	rdb *redis.Client
 }
 
 var _ service.StickySessionCASCache = (*gatewayCache)(nil)
+var _ service.StickySessionCompareAndDeleteCache = (*gatewayCache)(nil)
 
 func NewGatewayCache(rdb *redis.Client) service.GatewayCache {
 	return &gatewayCache{rdb: rdb}
@@ -139,6 +147,17 @@ func (c *gatewayCache) RefreshSessionTTL(ctx context.Context, groupID int64, ses
 func (c *gatewayCache) DeleteSessionAccountID(ctx context.Context, groupID int64, sessionHash string) error {
 	key := buildSessionKey(groupID, sessionHash)
 	return c.rdb.Del(ctx, key).Err()
+}
+
+// DeleteSessionAccountIDIfBound deletes the sticky binding only while it still
+// points at accountID.
+func (c *gatewayCache) DeleteSessionAccountIDIfBound(ctx context.Context, groupID int64, sessionHash string, accountID int64) (bool, error) {
+	key := buildSessionKey(groupID, sessionHash)
+	deleted, err := compareAndDeleteStickySessionScript.Run(ctx, c.rdb, []string{key}, strconv.FormatInt(accountID, 10)).Int64()
+	if err != nil {
+		return false, err
+	}
+	return deleted > 0, nil
 }
 
 func (c *gatewayCache) SetGeneratedImageURL(ctx context.Context, hash, rawURL string, ttl time.Duration) error {

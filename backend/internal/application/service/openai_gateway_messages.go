@@ -2471,7 +2471,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				}
 				if !clientVisibleOutputStarted {
 					_, _ = pendingClientSSE.WriteString(sse)
-					if anthropicStreamEventHasVisibleOutput(evt) {
+					if anthropicStreamEventHasVisibleOutput(evt) || pendingClientSSE.Len() > openAIMessagesPreludeMaxBytes {
 						clientVisibleOutputStarted = true
 						flushPendingClientSSE()
 						if clientDisconnected {
@@ -2513,7 +2513,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				}
 				if !clientVisibleOutputStarted {
 					_, _ = pendingClientSSE.WriteString(sse)
-					if anthropicStreamEventHasVisibleOutput(evt) {
+					if anthropicStreamEventHasVisibleOutput(evt) || pendingClientSSE.Len() > openAIMessagesPreludeMaxBytes {
 						clientVisibleOutputStarted = true
 						flushPendingClientSSE()
 						if clientDisconnected {
@@ -2749,6 +2749,12 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		}
 	}
 }
+
+// openAIMessagesPreludeMaxBytes bounds the Anthropic SSE prelude held back
+// before visible output so pre-content failures can still fail over. A larger
+// prelude is committed and the attempt loses pre-content failover instead of
+// growing the buffer.
+var openAIMessagesPreludeMaxBytes = 256 << 10
 
 func anthropicStreamEventHasVisibleOutput(evt apicompat.AnthropicStreamEvent) bool {
 	switch strings.TrimSpace(evt.Type) {

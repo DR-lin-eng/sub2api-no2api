@@ -323,6 +323,7 @@ type httpUpstreamService struct {
 // 返回:
 //   - service.HTTPUpstream 接口实现
 func NewHTTPUpstream(cfg *config.Config, settingService *service.SettingService) service.HTTPUpstream {
+	configureUpstreamDeadPeer(cfg)
 	return &httpUpstreamService{
 		cfg:                  cfg,
 		settingService:       settingService,
@@ -1759,11 +1760,49 @@ func defaultPoolSettings(cfg *config.Config) poolSettings {
 	}
 }
 
+// upstreamDeadPeer holds the process-wide opt-in dead-peer detection policy.
+// nil (the default) keeps the Go dialer keep-alive defaults.
+var upstreamDeadPeer atomic.Pointer[platformegress.DeadPeer]
+
+func configureUpstreamDeadPeer(cfg *config.Config) {
+	if cfg == nil || !cfg.Gateway.UpstreamTCPDeadPeer.Enabled {
+		upstreamDeadPeer.Store(nil)
+		return
+	}
+	policy := platformegress.DeadPeer{
+		Idle:     time.Duration(cfg.Gateway.UpstreamTCPDeadPeer.IdleSeconds) * time.Second,
+		Interval: time.Duration(cfg.Gateway.UpstreamTCPDeadPeer.IntervalSeconds) * time.Second,
+		Count:    cfg.Gateway.UpstreamTCPDeadPeer.Count,
+	}
+	if !policy.Enabled() {
+		upstreamDeadPeer.Store(nil)
+		return
+	}
+	upstreamDeadPeer.Store(&policy)
+}
+
+func currentUpstreamDeadPeer() platformegress.DeadPeer {
+	if policy := upstreamDeadPeer.Load(); policy != nil {
+		return *policy
+	}
+	return platformegress.DeadPeer{}
+}
+
+func upstreamEgressDialerOptions() platformegress.DialerOptions {
+	return platformegress.DialerOptions{
+		Timeout:   defaultUpstreamDialTimeout,
+		KeepAlive: defaultUpstreamDialKeepAlive,
+		DeadPeer:  currentUpstreamDeadPeer(),
+	}
+}
+
 func newUpstreamDialer() *net.Dialer {
-	return &net.Dialer{
+	dialer := &net.Dialer{
 		Timeout:   defaultUpstreamDialTimeout,
 		KeepAlive: defaultUpstreamDialKeepAlive,
 	}
+	currentUpstreamDeadPeer().Apply(dialer)
+	return dialer
 }
 
 // buildUpstreamTransport 构建上游请求的 Transport
@@ -1791,10 +1830,7 @@ func buildUpstreamTransportForRoute(settings poolSettings, proxyURL *url.URL, pr
 	dialContext := newUpstreamDialer().DialContext
 	if route.Mode == platformegress.ModeIPv6Pool {
 		var err error
-		dialContext, err = platformegress.NewDialContext(route, policy, platformegress.DialerOptions{
-			Timeout:   defaultUpstreamDialTimeout,
-			KeepAlive: defaultUpstreamDialKeepAlive,
-		})
+		dialContext, err = platformegress.NewDialContext(route, policy, upstreamEgressDialerOptions())
 		if err != nil {
 			return nil, err
 		}
@@ -1899,13 +1935,13 @@ func buildUpstreamTransportWithTLSFingerprintForRoute(settings poolSettings, pro
 		var baseDialer func(context.Context, string, string) (net.Conn, error)
 		if route.Mode == platformegress.ModeIPv6Pool {
 			var err error
-			baseDialer, err = platformegress.NewDialContext(route, policy, platformegress.DialerOptions{
-				Timeout:   defaultUpstreamDialTimeout,
-				KeepAlive: defaultUpstreamDialKeepAlive,
-			})
+			baseDialer, err = platformegress.NewDialContext(route, policy, upstreamEgressDialerOptions())
 			if err != nil {
 				return nil, err
 			}
+		}
+		if baseDialer == nil && currentUpstreamDeadPeer().Enabled() {
+			baseDialer = newUpstreamDialer().DialContext
 		}
 		if validateResolvedIP {
 			baseDialer = validatedUpstreamDialContext(baseDialer, route.Mode == platformegress.ModeIPv6Pool)
