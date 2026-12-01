@@ -440,6 +440,28 @@ func (s *BackupService) GetSchedule(ctx context.Context) (*BackupScheduleConfig,
 	return &cfg, nil
 }
 
+// latestArchivedDate returns the newest date held by any monthly archive record.
+func (s *BackupService) latestArchivedDate(ctx context.Context) string {
+	s.recordsMu.Lock()
+	defer s.recordsMu.Unlock()
+	records, err := s.loadRecordsLocked(ctx)
+	if err != nil {
+		return ""
+	}
+	latest := ""
+	for _, record := range records {
+		if record.MonthlyArchive == nil {
+			continue
+		}
+		for _, date := range record.MonthlyArchive.Dates {
+			if date > latest {
+				latest = date
+			}
+		}
+	}
+	return latest
+}
+
 func (s *BackupService) UpdateSchedule(ctx context.Context, cfg BackupScheduleConfig) (*BackupScheduleConfig, error) {
 	if err := validateBackupRetention(&cfg); err != nil {
 		return nil, err
@@ -463,11 +485,12 @@ func (s *BackupService) UpdateSchedule(ctx context.Context, cfg BackupScheduleCo
 	if monthlyArchiveEnabled(&cfg) {
 		if prev, _ := s.GetSchedule(ctx); !monthlyArchiveEnabled(prev) {
 			// Dates from before archiving was enabled are never archived; today stays
-			// eligible unless already archived. The checkpoint never moves backwards.
-			yesterday := time.Now().In(backupScheduleLocation(cfg.CronExpr)).AddDate(0, 0, -1).Format(time.DateOnly)
-			if current, _ := s.settingRepo.GetValue(ctx, settingKeyBackupArchiveCheckpoint); current < yesterday {
-				updates[settingKeyBackupArchiveCheckpoint] = yesterday
+			// eligible unless an archive already holds it.
+			checkpoint := time.Now().In(backupScheduleLocation(cfg.CronExpr)).AddDate(0, 0, -1).Format(time.DateOnly)
+			if archived := s.latestArchivedDate(ctx); archived > checkpoint {
+				checkpoint = archived
 			}
+			updates[settingKeyBackupArchiveCheckpoint] = checkpoint
 		}
 	}
 	if err := s.settingRepo.SetMultiple(ctx, updates); err != nil {
