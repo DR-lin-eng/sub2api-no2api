@@ -583,9 +583,12 @@ type ClaudeUsage struct {
 
 // ForwardResult 转发结果
 type ForwardResult struct {
-	RequestID string
-	Usage     ClaudeUsage
-	Model     string
+	// ResponseHeaders are the direct upstream response headers, used only to
+	// read the account-configured upstream request ID for usage logs.
+	ResponseHeaders http.Header
+	RequestID       string
+	Usage           ClaudeUsage
+	Model           string
 	// UpstreamModel is the actual upstream model after mapping.
 	// Prefer empty when it is identical to Model; persistence normalizes equal values away as no-op mappings.
 	UpstreamModel                 string

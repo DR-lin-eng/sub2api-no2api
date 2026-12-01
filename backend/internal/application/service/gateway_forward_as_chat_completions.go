@@ -382,6 +382,7 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 		UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
 
 		RequestID:       requestID,
+		ResponseHeaders: resp.Header,
 		Usage:           usage,
 		Model:           originalModel,
 		UpstreamModel:   mappedModel,
@@ -436,6 +437,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 			UpstreamResponseModelConflict: observedUpstreamResponseModelConflict(c),
 
 			RequestID:        requestID,
+			ResponseHeaders:  resp.Header,
 			Usage:            usage,
 			Model:            originalModel,
 			UpstreamModel:    mappedModel,

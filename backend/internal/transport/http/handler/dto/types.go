@@ -618,6 +618,8 @@ type AdminUsageLog struct {
 	// UpstreamReasoningEffort is the effort forwarded after group policy
 	// rewriting. Omitted when it matches reasoning_effort.
 	UpstreamReasoningEffort *string `json:"upstream_reasoning_effort,omitempty"`
+	// UpstreamRequestID is the direct upstream request identifier; admin only.
+	UpstreamRequestID *string `json:"upstream_request_id,omitempty"`
 	// UpstreamResponseModel is the raw model declared by the upstream response.
 	UpstreamResponseModel *string `json:"upstream_response_model,omitempty"`
 	// UpstreamModelMismatch is nil when the upstream did not declare a model.
