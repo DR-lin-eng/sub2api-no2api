@@ -463,7 +463,7 @@ func (a *Account) IsCNProvider() bool {
 }
 
 func (a *Account) IsOpenAICompatible() bool {
-	return a != nil && (a.Platform == PlatformOpenAI || a.Platform == PlatformGrok || a.IsCNProvider() || a.IsOpenCodeGo() || a.IsMultimodal())
+	return a != nil && (a.Platform == PlatformOpenAI || a.Platform == PlatformGrok || a.IsMultiProtocolAPIKey() || a.IsMultimodal())
 }
 
 func (a *Account) GeminiOAuthType() string {
@@ -1731,7 +1731,7 @@ func (a *Account) IsOpenAIApiKey() bool {
 }
 
 func (a *Account) GetOpenAIBaseURL() string {
-	if a == nil || (!a.IsOpenAI() && !a.IsCNProvider() && !a.IsOpenCodeGo() && !a.IsMultimodal()) {
+	if a == nil || (!a.IsOpenAI() && !a.IsMultiProtocolAPIKey() && !a.IsMultimodal()) {
 		return ""
 	}
 	if a.IsMultiProtocolAPIKey() && a.IsAdaptiveAPIProtocol() {
@@ -1764,6 +1764,10 @@ func (a *Account) GetOpenAIBaseURL() string {
 		return DefaultMiniMaxBaseURL
 	case PlatformOpenCodeGo:
 		return a.openCodeDefaultChatBaseURL()
+	case PlatformCommandCode:
+		return DefaultCommandCodeBaseURL
+	case PlatformCline:
+		return DefaultClineBaseURL
 	case PlatformMultimodal:
 		return a.GetMultimodalBaseURL()
 	default:
@@ -1797,7 +1801,9 @@ func (a *Account) GetAPIProtocol() string {
 	case APIProtocolAdaptive:
 		return APIProtocolAdaptive
 	case APIProtocolAnthropic:
-		return APIProtocolAnthropic
+		if a.providerSupportsAnthropic() {
+			return APIProtocolAnthropic
+		}
 	case APIProtocolResponses:
 		if a.SupportsNativeCNResponses() {
 			return APIProtocolResponses
@@ -1805,7 +1811,7 @@ func (a *Account) GetAPIProtocol() string {
 	case APIProtocolChatCompletions:
 		return APIProtocolChatCompletions
 	}
-	if a.IsOpenCodeGo() {
+	if a.RoutesProtocolByModel() {
 		return APIProtocolAdaptive
 	}
 	return APIProtocolChatCompletions
@@ -1816,7 +1822,7 @@ func (a *Account) SupportsNativeCNResponses() bool {
 		return false
 	}
 	switch a.Platform {
-	case PlatformDeepseek, PlatformKimi, PlatformMiniMax, PlatformOpenCodeGo:
+	case PlatformDeepseek, PlatformKimi, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode:
 		return true
 	default:
 		return false
@@ -1879,6 +1885,8 @@ func (a *Account) defaultCNProtocolBaseURL(protocol string) string {
 			return DefaultMiniMaxAnthropicBaseURL
 		case PlatformOpenCodeGo:
 			return a.openCodeDefaultAnthropicBaseURL()
+		case PlatformCommandCode:
+			return DefaultCommandCodeAnthropicBaseURL
 		}
 	case APIProtocolChatCompletions, APIProtocolResponses:
 		switch a.Platform {
@@ -1898,6 +1906,12 @@ func (a *Account) defaultCNProtocolBaseURL(protocol string) string {
 			return DefaultMiniMaxBaseURL
 		case PlatformOpenCodeGo:
 			return a.openCodeDefaultChatBaseURL()
+		case PlatformCommandCode:
+			return DefaultCommandCodeBaseURL
+		case PlatformCline:
+			if protocol == APIProtocolChatCompletions {
+				return DefaultClineBaseURL
+			}
 		}
 	}
 	return ""

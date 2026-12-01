@@ -308,12 +308,16 @@ describe('channel form codec', () => {
       'deepseek',
       'minimax',
       'opencode_go',
+      'command_code',
+      'cline',
       'typesafe',
       'multimodal',
     ])
     expect(sections.map(section => section.group_ids)).toStrictEqual([
       [1, 3],
       [2, 1],
+      [1],
+      [1],
       [1],
       [1],
       [1],

@@ -96,7 +96,7 @@ export type AccountPlatform =
   | 'zhipu'
   | 'deepseek'
   | 'minimax'
-  | 'opencode_go' | 'typesafe'
+  | 'opencode_go' | 'command_code' | 'cline' | 'typesafe'
   | 'multimodal'
 export type AccountType = 'oauth' | 'setup-token' | 'apikey' | 'upstream' | 'bedrock' | 'service_account'
 export type OAuthAddMethod = 'oauth' | 'setup-token'

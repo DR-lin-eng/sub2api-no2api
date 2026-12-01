@@ -16,7 +16,7 @@ export type GroupPlatform =
   | 'zhipu'
   | 'deepseek'
   | 'minimax'
-  | 'opencode_go' | 'typesafe'
+  | 'opencode_go' | 'command_code' | 'cline' | 'typesafe'
   | 'multimodal'
   | 'composite'
 
