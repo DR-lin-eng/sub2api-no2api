@@ -1353,7 +1353,7 @@ func (s *adminServiceImpl) AdminUpdateAPIKeyGroupID(ctx context.Context, keyID i
 
 		// 专属标准分组：使用事务保证「添加分组权限」与「更新 API Key」的原子性
 		needsAllowedGroup := group.IsExclusive
-		if !needsAllowedGroup && !group.IsSubscriptionType() {
+		if !needsAllowedGroup && !group.IsSubscriptionType() && s.userRepo != nil {
 			owner, err := s.userRepo.GetByID(ctx, apiKey.UserID)
 			if err != nil {
 				return nil, err
