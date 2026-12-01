@@ -1035,7 +1035,11 @@ export default {
         edit: '编辑',
         rotate: '轮换',
         revoke: '撤销',
-        noScopedKeys: '暂无 scoped Key'
+        noScopedKeys: '暂无 scoped Key',
+        fullAccess: '全权兼容模式',
+        fullAccessHint: '允许访问所有机器 Key 可用的管理接口，不受上方 scope 限制。凭据导出、客服聊天、备份下载、迁移与卡密密文 scope 以及仅限人工会话的操作仍被拒绝。',
+        confirmFullAccess: '我已了解该 Key 可读取并修改所有可用的管理资源',
+        fullAccessBadge: '全权'
       },
       overloadCooldown: {
         title: '529 过载冷却',

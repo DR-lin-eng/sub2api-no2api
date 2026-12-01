@@ -98,6 +98,7 @@ export interface AdminApiKey {
   key_prefix: string;
   last_four: string;
   scopes: AdminApiKeyScope[];
+  full_access?: boolean;
   status: "active" | "revoked" | string;
   expires_at?: string | null;
   created_by: number;
@@ -111,12 +112,16 @@ export interface CreateAdminApiKeyRequest {
   name: string;
   scopes: AdminApiKeyScope[];
   expires_at?: string | null;
+  full_access?: boolean;
+  confirm_full_access?: boolean;
 }
 
 export interface UpdateAdminApiKeyRequest {
   name?: string;
   scopes?: AdminApiKeyScope[];
   expires_at?: string | null;
+  full_access?: boolean;
+  confirm_full_access?: boolean;
 }
 
 export interface OverloadCooldownSettings {

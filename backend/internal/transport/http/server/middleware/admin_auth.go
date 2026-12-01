@@ -139,7 +139,7 @@ func validateAdminAPIKey(
 		AbortWithError(c, 401, "INVALID_ADMIN_KEY", "Invalid admin API key")
 		return false
 	}
-	if !adminAPIKeyRequestAllowed(c, keyInfo.Scopes) {
+	if !adminAPIKeyRequestAllowed(c, keyInfo.Scopes, keyInfo.FullAccess) {
 		AbortWithError(c, 403, "ADMIN_API_KEY_SCOPE_REQUIRED", "Admin API key does not have permission for this operation")
 		return false
 	}
@@ -161,7 +161,7 @@ func validateAdminAPIKey(
 	return true
 }
 
-func adminAPIKeyRequestAllowed(c *gin.Context, scopes []string) bool {
+func adminAPIKeyRequestAllowed(c *gin.Context, scopes []string, fullAccess bool) bool {
 	if c == nil || c.Request == nil {
 		return false
 	}
@@ -188,6 +188,11 @@ func adminAPIKeyRequestAllowed(c *gin.Context, scopes []string) bool {
 		return c.Request.Method == http.MethodPost && (mode == "export" || mode == "import") && (slices.Contains(scopes, "admin.migration."+mode) || slices.Contains(scopes, "admin.migration.users."+mode) || slices.Contains(scopes, "admin.migration.userkeys."+mode))
 	}
 	required := adminAPIKeyRequiredScope(c.Request.Method, path)
+	// Confirmed full-access keys cover ordinary read/write families; secret
+	// material still requires its explicit scope.
+	if fullAccess && required != service.AdminAPIKeyScopeRedeemSecrets {
+		return true
+	}
 	for _, scope := range scopes {
 		// This endpoint exposes provider email addresses and local account IDs,
 		// so the broad admin.read scope is intentionally insufficient.
