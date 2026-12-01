@@ -22,6 +22,26 @@ vi.mock('@/common/composables/useClipboard', () => ({
 import UseKeyModal from '../presentation/widgets/UseKeyDialog.vue'
 
 describe('UseKeyModal', () => {
+  it('shows only Claude Code for Claude Code-only groups on any platform', async () => {
+    const wrapper = mount(UseKeyModal, {
+      props: { show: true, platform: 'anthropic', apiKey: 'fixture-key', baseUrl: 'https://example.com/v1' },
+      global: { stubs: { Teleport: true } }
+    })
+    const clientTabs = () => wrapper.findAll('button').map((button) => button.text())
+    expect(clientTabs()).toContain('keys.useKeyModal.cliTabs.opencode')
+    await wrapper.setProps({ claudeCodeOnly: true })
+    expect(clientTabs()).toContain('keys.useKeyModal.cliTabs.claudeCode')
+    expect(clientTabs()).not.toContain('keys.useKeyModal.cliTabs.opencode')
+    await wrapper.setProps({ platform: 'openai' })
+    expect(clientTabs()).toContain('keys.useKeyModal.cliTabs.claudeCode')
+    expect(clientTabs()).not.toContain('keys.useKeyModal.cliTabs.codexCli')
+    expect(clientTabs()).not.toContain('keys.useKeyModal.cliTabs.opencode')
+    expect(wrapper.find('pre code').text()).toContain('ANTHROPIC_BASE_URL')
+    await wrapper.setProps({ claudeCodeOnly: false })
+    expect(clientTabs()).toContain('keys.useKeyModal.cliTabs.codexCli')
+    wrapper.unmount()
+  })
+
   it('offers only native TypeSafe examples with copyable Unix, CMD and PowerShell payloads', async () => {
     const wrapper = mount(UseKeyModal, {
       props: { show: true, platform: 'typesafe', apiKey: 'fixture-key', baseUrl: 'https://example.com/root/v1' },
