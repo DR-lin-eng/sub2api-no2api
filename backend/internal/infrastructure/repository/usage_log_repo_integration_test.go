@@ -623,6 +623,38 @@ func (s *UsageLogRepoSuite) TestGetByID_ReturnsRequestedReasoningEffort() {
 	s.Require().Equal("xhigh", *got.RequestedReasoningEffort)
 }
 
+func (s *UsageLogRepoSuite) TestListWithFilters_NativeCompactionV2() {
+	user := mustCreateUser(s.T(), s.client, &service.User{Email: "compaction-filter@test.com"})
+	apiKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: user.ID, Key: "sk-compaction-filter", Name: "k"})
+	account := mustCreateAccount(s.T(), s.client, &service.Account{Name: "acc-compaction-filter"})
+
+	for _, compaction := range []bool{true, false} {
+		log := &service.UsageLog{
+			UserID:             user.ID,
+			APIKeyID:           apiKey.ID,
+			AccountID:          account.ID,
+			RequestID:          uuid.New().String(),
+			Model:              "gpt-5",
+			InputTokens:        10,
+			OutputTokens:       20,
+			TotalCost:          1.0,
+			ActualCost:         1.0,
+			Stream:             true,
+			NativeCompactionV2: compaction,
+			CreatedAt:          timezone.Today().Add(2 * time.Hour),
+		}
+		_, err := s.repo.Create(s.ctx, log)
+		s.Require().NoError(err)
+	}
+
+	only := true
+	logs, page, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, usagestats.UsageLogFilters{UserID: user.ID, NativeCompactionV2: &only})
+	s.Require().NoError(err)
+	s.Require().Equal(int64(1), page.Total)
+	s.Require().Len(logs, 1)
+	s.Require().True(logs[0].NativeCompactionV2)
+}
+
 func (s *UsageLogRepoSuite) TestGetByID_ReturnsOpenAIWSMode() {
 	user := mustCreateUser(s.T(), s.client, &service.User{Email: "getbyid-ws@test.com"})
 	apiKey := mustCreateApiKey(s.T(), s.client, &service.APIKey{UserID: user.ID, Key: "sk-getbyid-ws", Name: "k"})

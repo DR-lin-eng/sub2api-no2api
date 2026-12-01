@@ -180,11 +180,14 @@ type UsageLog struct {
 	RequestType  RequestType
 	Stream       bool
 	OpenAIWSMode bool
-	DurationMs   *int
-	FirstTokenMs *int
-	OpenAITiming *openaitiming.Metrics
-	UserAgent    *string
-	IPAddress    *string
+	// NativeCompactionV2 marks native OpenAI remote compaction v2 requests; it is
+	// orthogonal to RequestType.
+	NativeCompactionV2 bool
+	DurationMs         *int
+	FirstTokenMs       *int
+	OpenAITiming       *openaitiming.Metrics
+	UserAgent          *string
+	IPAddress          *string
 	// SessionID is the explicit client-provided request correlation identifier
 	// (e.g. the session_id / X-Session-Id headers). Nil when the client sent no
 	// valid session header. It is never derived from prompt_cache_key or content.

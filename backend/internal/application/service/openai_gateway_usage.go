@@ -36,6 +36,9 @@ type OpenAIRecordUsageInput struct {
 	PricingAt          time.Time
 	// CyberBlocked 为 true 时把该用量行标记为 cyber（request_type=cyber），计费逻辑不变。
 	CyberBlocked bool
+	// NativeCompactionV2 is captured by the Responses handler from stream=true
+	// plus compaction_trigger; it does not replace the request type.
+	NativeCompactionV2 bool
 	ChannelUsageFields
 }
 
@@ -430,6 +433,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.RequestType = RequestTypeCyberBlocked
 	}
 	usageLog.OpenAIWSMode = result.OpenAIWSMode
+	usageLog.NativeCompactionV2 = input.NativeCompactionV2
 	usageLog.DurationMs = &durationMs
 	usageLog.FirstTokenMs = usageFirstTokenMs(result.FirstTokenMs, result.ImageCount)
 	usageLog.OpenAITiming = result.OpenAITiming

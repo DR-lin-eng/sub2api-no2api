@@ -333,7 +333,7 @@ const formattedDateRangeLabel = computed(() => {
   if (!startDate.value || !endDate.value) return ''
   return `${formatCompactRangeBoundary(startDate.value)} ~ ${formatCompactRangeBoundary(endDate.value)}`
 })
-const filters = ref<AdminUsageQueryParams>({ user_id: undefined, model: undefined, group_id: undefined, request_type: undefined, billing_type: null, upstream_model_mismatch: null, start_date: startDate.value, end_date: endDate.value })
+const filters = ref<AdminUsageQueryParams>({ user_id: undefined, model: undefined, group_id: undefined, request_type: undefined, billing_type: null, upstream_model_mismatch: null, native_compaction_v2: null, start_date: startDate.value, end_date: endDate.value })
 const usageFiltersRef = ref<UsageUserFilterLabelTarget | null>(null)
 const { loadRouteUserFilterLabel } = useRouteUserFilterLabel({
   getUserId: () => filters.value.user_id,
@@ -475,6 +475,7 @@ const loadModelStats = async (source: ModelDistributionSource, force = false) =>
       stream: legacyStream === null ? undefined : legacyStream,
       billing_type: filters.value.billing_type,
       upstream_model_mismatch: filters.value.upstream_model_mismatch,
+      native_compaction_v2: filters.value.native_compaction_v2,
     }
 
     const response = await getModelStats({ ...baseParams, model_source: source })
