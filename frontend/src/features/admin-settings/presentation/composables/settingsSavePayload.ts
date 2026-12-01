@@ -1,4 +1,4 @@
-import { normalizeChannelMonitorTimelinePoints } from '@/core/constants/channelMonitor'
+import { normalizeChannelMonitorPassiveMinSamples, normalizeChannelMonitorTimelinePoints } from '@/core/constants/channelMonitor'
 import { sanitizeRechargeBonusTiersForSubmit } from '@/features/billing/rechargeBonus'
 import {
   appendAuthSourceDefaultsToUpdateRequest,
@@ -424,6 +424,9 @@ function buildNotificationAndFeatureSettingsPayload({
       form.channel_monitor_public_share_enabled,
     channel_monitor_public_share_require_auth:
       form.channel_monitor_public_share_require_auth,
+    channel_monitor_user_group_scope: form.channel_monitor_user_group_scope,
+    channel_monitor_passive_min_samples: normalizeChannelMonitorPassiveMinSamples(form.channel_monitor_passive_min_samples),
+    channel_monitor_user_ranking_enabled: form.channel_monitor_user_ranking_enabled,
     available_channels_enabled: form.available_channels_enabled,
     support_chat_enabled: form.support_chat_enabled,
     support_chat_retention_enabled: form.support_chat_retention_enabled,
