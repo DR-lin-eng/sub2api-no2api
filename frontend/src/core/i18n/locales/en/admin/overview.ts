@@ -193,6 +193,17 @@ export default {
         scheduled: 'Scheduled'
       },
       neverExpire: 'Never',
+      archive: {
+        enabled: 'Enable Monthly Archives',
+        description: 'The first scheduled backup on or after each selected day is kept as a monthly archive, outside the regular expire days and retain count.',
+        days: 'Archive days',
+        daysHint: 'Days beyond the month end use the last day of the month.',
+        includeMonthEnd: 'Also archive the last day of each month',
+        retainCount: 'Archives to keep',
+        retainCountHint: '0 = keep archives permanently',
+        badge: 'Monthly archive',
+        deleteConfirm: 'This backup is a monthly archive and is excluded from automatic cleanup. Delete it permanently?'
+      },
       empty: 'No backup records',
       actions: {
         download: 'Download',
