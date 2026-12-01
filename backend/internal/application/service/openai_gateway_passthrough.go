@@ -537,6 +537,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	}
 
 	forwardResult := &OpenAIForwardResult{
+		ResponseHeaders:               resp.Header,
 		RequestID:                     resp.Header.Get("x-request-id"),
 		ResponseID:                    responseID,
 		Usage:                         *usage,
