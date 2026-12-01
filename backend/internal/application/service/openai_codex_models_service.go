@@ -668,7 +668,7 @@ func adjustAPIKeyCodexModelsManifest(body []byte, searchToolAccount *Account) ([
 			modelChanged = true
 		}
 		if _, exists := model["service_tiers"]; !exists && codexManifestKnownPriorityTierModel(slug) {
-			model["service_tiers"] = json.RawMessage(`[{"id":"priority","name":"Fast","description":"Priority processing for lower latency."}]`)
+			model["service_tiers"] = codexManifestFallbackServiceTiers(slug)
 			modelChanged = true
 		}
 		if !modelChanged {
@@ -719,6 +719,20 @@ func codexManifestKnownImageInputModel(modelID string) bool {
 		}
 	}
 	return false
+}
+
+const (
+	codexManifestPriorityServiceTier  = `{"id":"priority","name":"Fast","description":"Priority processing for lower latency."}`
+	codexManifestUltrafastServiceTier = `{"id":"ultrafast","name":"Ultrafast","description":"Ultra-low latency processing."}`
+)
+
+// codexManifestFallbackServiceTiers advertises Fast, plus Ultrafast for models
+// that have an Ultrafast price card (billing_openai_ultrafast.go).
+func codexManifestFallbackServiceTiers(modelID string) json.RawMessage {
+	if openAIModelSupportsUltrafast(codexManifestFallbackModelID(modelID)) {
+		return json.RawMessage("[" + codexManifestPriorityServiceTier + "," + codexManifestUltrafastServiceTier + "]")
+	}
+	return json.RawMessage("[" + codexManifestPriorityServiceTier + "]")
 }
 
 func codexManifestKnownPriorityTierModel(modelID string) bool {
