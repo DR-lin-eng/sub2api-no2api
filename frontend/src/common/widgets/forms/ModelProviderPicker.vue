@@ -97,6 +97,8 @@ const descriptionKeys = {
   deepseek: 'admin.modelProviders.descriptions.deepseek',
   minimax: 'admin.modelProviders.descriptions.minimax',
   opencode_go: 'admin.modelProviders.descriptions.opencode_go',
+  command_code: 'admin.modelProviders.descriptions.command_code',
+  cline: 'admin.modelProviders.descriptions.cline',
   typesafe: 'admin.modelProviders.descriptions.typesafe',
   multimodal: 'admin.modelProviders.descriptions.multimodal',
 } satisfies Record<AccountPlatform, string>

@@ -153,6 +153,8 @@ export function defaultAPIKeyBaseURL(platform: AccountPlatform): string {
     case 'deepseek':
     case 'minimax': return defaultCNBaseURL(platform, 'payg')
     case 'opencode_go': return defaultCNBaseURL(platform, 'go')
+    case 'command_code': return 'https://api.commandcode.ai/provider/v1'
+    case 'cline': return 'https://api.cline.bot/api/v1'
     // 多模态平台的上游地址由管理员自行填写，不内置任何第三方端点。
     case 'multimodal': return ''
     default: return 'https://api.anthropic.com'
