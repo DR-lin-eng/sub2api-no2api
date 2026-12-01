@@ -319,11 +319,17 @@ func TestOpenAIPassthroughFirstOutputTimeoutStopsAfterSemanticOutput(t *testing.
 	reader, writer := io.Pipe()
 	body := &firstOutputCloseTrackingBody{ReadCloser: reader, closed: make(chan struct{})}
 	writerDone := make(chan struct{})
+	closedBeforeTerminal := false
 	go func() {
 		defer close(writerDone)
 		defer func() { _ = writer.Close() }()
 		_, _ = io.WriteString(writer, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ready\"}\n\n")
 		time.Sleep(1200 * time.Millisecond)
+		select {
+		case <-body.closed:
+			closedBeforeTerminal = true
+		default:
+		}
 		_, _ = io.WriteString(writer, "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_passthrough_ok\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n")
 	}()
 	rec := httptest.NewRecorder()
@@ -341,15 +347,11 @@ func TestOpenAIPassthroughFirstOutputTimeoutStopsAfterSemanticOutput(t *testing.
 	require.Contains(t, rec.Body.String(), "response.output_text.delta")
 	require.Contains(t, rec.Body.String(), "response.completed")
 	select {
-	case <-body.closed:
-		t.Fatal("passthrough first-output guard closed the body after semantic output")
-	default:
-	}
-	select {
 	case <-writerDone:
 	case <-time.After(time.Second):
 		t.Fatal("passthrough semantic-output writer did not exit")
 	}
+	require.False(t, closedBeforeTerminal, "passthrough first-output guard closed the body after semantic output")
 	require.NoError(t, body.Close())
 }
 

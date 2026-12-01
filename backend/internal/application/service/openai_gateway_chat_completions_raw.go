@@ -351,7 +351,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			writeStreamHeaders()
 		}
 		for _, pending := range pendingLines {
-			if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
+			if _, werr := c.Writer.WriteString(s.replaceModelInSSELine(pending, upstreamModel, originalModel) + "\n"); werr != nil {
 				clientDisconnected = true
 				logger.L().Debug(logMessage,
 					zap.Error(werr),
@@ -385,7 +385,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			writeStreamHeaders()
 			clientOutputStarted = true
 		}
-		if _, werr := c.Writer.WriteString(line + "\n"); werr != nil {
+		if _, werr := c.Writer.WriteString(s.replaceModelInSSELine(line, upstreamModel, originalModel) + "\n"); werr != nil {
 			clientDisconnected = true
 			logger.L().Debug("openai chat_completions raw: client disconnected, continuing to drain upstream for billing",
 				zap.Error(werr),
@@ -593,7 +593,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		c.Writer.Header().Set("Content-Type", "application/json")
 	}
 	c.Writer.WriteHeader(http.StatusOK)
-	_, _ = c.Writer.Write(respBody)
+	_, _ = c.Writer.Write(s.replaceModelInResponseBody(respBody, upstreamModel, originalModel))
 
 	return &OpenAIForwardResult{
 		RequestID:                     requestID,

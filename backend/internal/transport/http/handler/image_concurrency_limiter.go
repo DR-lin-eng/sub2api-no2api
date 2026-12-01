@@ -25,28 +25,36 @@ func (l *imageConcurrencyLimiter) Snapshot() (active int, waiting int) {
 }
 
 func (l *imageConcurrencyLimiter) TryAcquire(enabled bool, limit int) (func(), bool) {
-	return l.acquire(context.Background(), enabled, limit, false, 0, 0)
+	release, acquired, _ := l.acquire(context.Background(), enabled, limit, false, 0, 0)
+	return release, acquired
 }
 
 func (l *imageConcurrencyLimiter) Acquire(ctx context.Context, enabled bool, limit int, wait bool, timeout time.Duration, maxWaiting int) (func(), bool) {
+	release, acquired, _ := l.acquire(ctx, enabled, limit, wait, timeout, maxWaiting)
+	return release, acquired
+}
+
+// AcquireWithQueueState also reports whether a waiting request was rejected
+// because the wait queue was already full.
+func (l *imageConcurrencyLimiter) AcquireWithQueueState(ctx context.Context, enabled bool, limit int, wait bool, timeout time.Duration, maxWaiting int) (func(), bool, bool) {
 	return l.acquire(ctx, enabled, limit, wait, timeout, maxWaiting)
 }
 
-func (l *imageConcurrencyLimiter) acquire(ctx context.Context, enabled bool, limit int, wait bool, timeout time.Duration, maxWaiting int) (func(), bool) {
+func (l *imageConcurrencyLimiter) acquire(ctx context.Context, enabled bool, limit int, wait bool, timeout time.Duration, maxWaiting int) (func(), bool, bool) {
 	if !enabled || limit <= 0 {
 		l.mu.Lock()
 		l.enabled = enabled
 		l.limit = limit
 		l.active++
 		l.mu.Unlock()
-		return l.releaseFunc(), true
+		return l.releaseFunc(), true, false
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if wait {
 		if timeout <= 0 {
-			return nil, false
+			return nil, false, false
 		}
 		waitCtx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
@@ -58,16 +66,19 @@ func (l *imageConcurrencyLimiter) acquire(ctx context.Context, enabled bool, lim
 	for {
 		release, acquired, waitRelease, notify := l.tryAcquireLocked(enabled, limit, wait, maxWaiting)
 		if acquired {
-			return release, acquired
+			return release, true, false
 		}
-		if !wait || notify == nil {
-			return nil, false
+		if !wait {
+			return nil, false, false
+		}
+		if notify == nil {
+			return nil, false, true
 		}
 		if !l.waitForSlot(ctx, notify) {
 			if waitRelease != nil {
 				waitRelease()
 			}
-			return nil, false
+			return nil, false, false
 		}
 		if waitRelease != nil {
 			waitRelease()
