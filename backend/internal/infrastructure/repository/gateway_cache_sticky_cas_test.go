@@ -53,3 +53,29 @@ func TestGatewayCache_CompareAndSetSessionAccountID(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(303), got)
 }
+
+func TestGatewayCache_DeleteSessionAccountIDIfBound(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	cache := &gatewayCache{rdb: client}
+	ctx := context.Background()
+
+	require.NoError(t, cache.SetSessionAccountID(ctx, 7, "sess", 202, time.Hour))
+	deleted, err := cache.DeleteSessionAccountIDIfBound(ctx, 7, "sess", 101)
+	require.NoError(t, err)
+	require.False(t, deleted, "rebound session must be kept")
+	got, err := cache.GetSessionAccountID(ctx, 7, "sess")
+	require.NoError(t, err)
+	require.Equal(t, int64(202), got)
+
+	deleted, err = cache.DeleteSessionAccountIDIfBound(ctx, 7, "sess", 202)
+	require.NoError(t, err)
+	require.True(t, deleted)
+	_, err = cache.GetSessionAccountID(ctx, 7, "sess")
+	require.Error(t, err)
+
+	deleted, err = cache.DeleteSessionAccountIDIfBound(ctx, 7, "missing", 202)
+	require.NoError(t, err)
+	require.False(t, deleted)
+}
