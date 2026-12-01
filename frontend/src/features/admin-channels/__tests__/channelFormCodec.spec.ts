@@ -394,7 +394,7 @@ describe('channel form codec', () => {
     expect(apiRules[0].pricing[0].models).toStrictEqual(['shared'])
   })
 
-  it('serializes only positive reasoning effort multipliers and omits an empty map', () => {
+  it('serializes entered reasoning effort multipliers and omits an empty map', () => {
     const result = buildChannelAPIFields([
       makeSection('openai', {
         model_pricing: [
@@ -403,7 +403,7 @@ describe('channel form codec', () => {
         ],
       }),
     ])
-    expect(result.model_pricing[0].reasoning_effort_multipliers).toEqual({ high: 1.5, xhigh: 2 })
+    expect(result.model_pricing[0].reasoning_effort_multipliers).toEqual({ high: 1.5, xhigh: 2, max: 0 })
     expect('reasoning_effort_multipliers' in result.model_pricing[1]).toBe(false)
   })
 })
