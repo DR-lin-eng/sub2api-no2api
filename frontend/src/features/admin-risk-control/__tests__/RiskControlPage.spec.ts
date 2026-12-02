@@ -420,4 +420,175 @@ describe('admin RiskControlView', () => {
       'overflow-y-auto',
     ]))
   })
+
+  it('isolates saved API key statuses per engine, uses engine defaults, shows TypeSafe notice, and renders engine_meta', async () => {
+    getConfig.mockResolvedValue({
+      ...baseConfig(),
+      engine: 'typesafe',
+      base_url: '',
+      model: '',
+      api_key_configured: true,
+      api_key_count: 1,
+      api_key_statuses: [
+        {
+          index: 0,
+          key_hash: 'ts-hash',
+          masked: 'ts-...key',
+          status: 'ok',
+          failure_count: 0,
+          success_count: 1,
+          last_error: '',
+          last_latency_ms: 40,
+          last_http_status: 200,
+          last_tested: true,
+          configured: true,
+        },
+      ],
+      engine_configs: {
+        openai: {
+          ...baseConfig(),
+          engine: 'openai',
+          api_key_configured: true,
+          api_key_count: 1,
+          api_key_statuses: [
+            {
+              index: 0,
+              key_hash: 'oa-hash',
+              masked: 'sk-...openai',
+              status: 'ok',
+              failure_count: 0,
+              success_count: 2,
+              last_error: '',
+              last_latency_ms: 50,
+              last_http_status: 200,
+              last_tested: true,
+              configured: true,
+            },
+          ],
+        },
+      },
+    })
+    getStatus.mockResolvedValue({
+      ...runtimeStatus(),
+      api_key_statuses: [
+        {
+          index: 0,
+          key_hash: 'ts-hash',
+          masked: 'ts-...runtime',
+          status: 'ok',
+          failure_count: 0,
+          success_count: 3,
+          last_error: '',
+          last_latency_ms: 35,
+          last_http_status: 200,
+          last_tested: true,
+          configured: true,
+        },
+      ],
+    })
+    listLogs.mockResolvedValue({
+      items: [
+        {
+          id: 99,
+          request_id: 'req-99',
+          user_id: 1,
+          user_email: 'u@example.com',
+          api_key_id: 1,
+          api_key_name: 'k1',
+          group_id: 1,
+          group_name: 'default',
+          endpoint: '/v1/chat/completions',
+          provider: 'openai',
+          model: 'gpt-5',
+          mode: 'pre_block',
+          action: 'allow',
+          flagged: false,
+          highest_category: '',
+          highest_score: 0,
+          matched_keyword: '',
+          engine_meta: {
+            engine: 'typesafe',
+            model: 'jev-latest',
+            rules_version: 'v2.1',
+            skipped_images: 2,
+          },
+          category_scores: {},
+          threshold_snapshot: {},
+          input_excerpt: 'hello',
+          upstream_latency_ms: 42,
+          error: '',
+          violation_count: 0,
+          auto_banned: false,
+          email_sent: false,
+          user_status: 'active',
+          queue_delay_ms: 0,
+          created_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+
+    const SelectStub = defineComponent({
+      props: { modelValue: { type: [String, Number], default: '' } },
+      emits: ['update:modelValue'],
+      setup(props, { emit, attrs }) {
+        return () =>
+          h('select', {
+            ...attrs,
+            value: props.modelValue,
+            onChange: (event: Event) =>
+              emit('update:modelValue', (event.target as HTMLSelectElement).value),
+          }, [
+            h('option', { value: 'openai' }, 'openai'),
+            h('option', { value: 'typesafe' }, 'typesafe'),
+          ])
+      },
+    })
+
+    const wrapper = mount(RiskControlView, {
+      global: {
+        stubs: {
+          AppLayout: AppLayoutStub,
+          BaseDialog: BaseDialogStub,
+          Icon: true,
+          Select: SelectStub,
+          Toggle: true,
+          Pagination: true,
+          ModelWhitelistSelector: ModelWhitelistSelectorStub,
+          ProxySelector: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    // Overview shows active engine and records row shows skipped_images & rules_version
+    expect(wrapper.text()).toContain('admin.riskControl.engineTypeSafe')
+    expect(wrapper.find('[data-testid="moderation-log-skipped-images"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('admin.riskControl.engineRulesVersion')
+
+    // Open detail modal and verify engine_meta block
+    await wrapper.get('tbody tr button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="moderation-detail-engine-meta"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="moderation-detail-skipped-images"]').exists()).toBe(true)
+
+    // Open settings: TypeSafe defaults, text-only notice, and runtime key status
+    await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="typesafe-text-only-notice"]').exists()).toBe(true)
+    expect(wrapper.get('input[type="url"]').attributes('placeholder')).toBe('https://api.typesafe.ai')
+    expect((wrapper.get('input[type="url"]').element as HTMLInputElement).value).toBe('https://api.typesafe.ai')
+    expect(wrapper.text()).toContain('ts-...runtime')
+
+    // Switch to openai: must NOT leak TypeSafe runtime statuses
+    await wrapper.get('[data-testid="moderation-engine"]').setValue('openai')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="typesafe-text-only-notice"]').exists()).toBe(false)
+    expect(wrapper.get('input[type="url"]').attributes('placeholder')).toBe('https://api.openai.com')
+    expect(wrapper.text()).toContain('sk-...openai')
+    expect(wrapper.text()).not.toContain('ts-...runtime')
+  })
 })

@@ -265,6 +265,7 @@ export function useCreateGroupController({
     createForm.profit_min_margin_percent = 0;
     createForm.profit_safety_buffer_percent = 0;
     createForm.claude_code_only = false;
+    createForm.is_distillation_group = false;
     createForm.fallback_group_id = null;
     createForm.fallback_group_id_on_invalid_request = null;
     resetMessagesDispatchFormState(createForm);
@@ -449,9 +450,10 @@ export function useCreateGroupController({
       }
       if (!["openai", "composite"].includes(newValue)) {
         createForm.allow_live = false;
-      }
-      if (!["openai", "composite"].includes(newValue)) {
         createForm.openai_force_image_tool = false;
+        createForm.force_openai_fast = false;
+        createForm.force_openai_ultrafast = false;
+        createForm.free_openai_fast = false;
       }
       createForm.max_reasoning_effort = normalizeReasoningEffortForPlatform(
         newValue,
@@ -466,7 +468,7 @@ export function useCreateGroupController({
       }
       reasoningEffortPolicyRef.value?.resetValidation();
       if (
-        !["openai", "antigravity", "anthropic", "gemini"].includes(newValue)
+        !["openai", "antigravity", "anthropic", "gemini", "grok", "composite"].includes(newValue)
       ) {
         createForm.require_oauth_only = false;
         createForm.require_privacy_set = false;

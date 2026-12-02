@@ -459,7 +459,7 @@ export default {
       },
       claudeResetCredits,
       openaiQuotaReset: {
-        count: '次数', reset: '重置', localStats: '本地计数', serverUsage: '服务端 Token 用量', serverUsageFields: { lifetimeTokens: '累计 Token', peakDailyTokens: '单日峰值 Token', longestRunningTurnSec: '最长运行轮次', currentStreakDays: '当前连续天数', longestStreakDays: '最长连续天数', dailyBucket: '每日 Token', currentResetCycleTokens: '本次重置周期 Token', approximate: '估算' },
+        count: '次数', reset: '重置', localStats: '本地计数', serverUsage: '服务端 Token 用量', serverUsageFields: { lifetimeTokens: '累计 Token', peakDailyTokens: '单日峰值 Token', longestRunningTurnSec: '最长运行轮次', currentStreakDays: '当前连续天数', longestStreakDays: '最长连续天数', dailyBucket: '每日 Token', dailyBucketsSummary: '每日明细（{count} 天）', currentResetCycleTokens: '本次重置周期 Token', approximate: '估算' },
         countTooltipLoad: '服务端数据由「查询」按钮加载',
         countTooltipRefresh: '服务端数据由「查询」按钮刷新',
         resetTooltipReady: '消耗 1 次重置次数以立即恢复当前窗口',
@@ -786,6 +786,7 @@ export default {
       addModel: '填入',
       modelExists: '该模型已存在',
       modelMappingConflict: '该模型已配置映射 {from} → {to}，请在模型映射中修改或删除后再添加白名单模型',
+      whitelistNoWildcard: '白名单模式不支持通配符（*），请切换到「模型映射」模式配置',
       modelCount: '{count} 个模型',
       poolMode: '池模式',
       poolModeHint: '上游为账号池时启用，错误不标记本地账号状态',
@@ -833,7 +834,17 @@ export default {
         tooManyEntries: '请求头覆写条目过多（最多 64 条）',
         invalidVariable: '变量无效：请使用下方列出的身份变量',
         variableNotAllowed: 'OAuth 账号不支持身份变量，请改用固定值',
-        variablesHint: '身份变量（仅 API Key 账号；转发时替换为本次请求的网关身份，没有用户身份时整条请求头不发送）：'
+        variablesHint: '身份变量（仅 API Key 账号；转发时替换为本次请求的网关身份，没有用户身份时整条请求头不发送）：',
+        variablesDisabledHint: 'OAuth 账号不支持身份变量，请填写固定请求头值。',
+        variableCopied: '已复制 {token}'
+      },
+      upstreamRequestIdHeader: {
+        title: '上游请求 ID 响应头',
+        hint: '可选，配置上游返回的 HTTP 响应头名称以记录到用量日志',
+        placeholder: '例如 x-request-id 或 request-id',
+        desc: '留空则不记录。需为合法的 HTTP 请求头名称（RFC 7230 token，不超过 64 字节）。',
+        bulkHint: '勾选并留空保存可清空所选账号已配置的上游请求 ID 响应头。',
+        invalid: 'HTTP 响应头名称不合法（仅允许字母、数字和 !#$%&\'*+-.^_`|~，且不超过 64 字节）'
       },
       grokCustomBaseUrl: {
         title: '自定义上游地址',
@@ -848,7 +859,11 @@ export default {
       },
       geminiExplicitCacheUpstream: {
         title: '显式上下文缓存（cachedContents）',
-        hint: '允许在此第三方 Gemini API Key 上游创建 /v1beta/cachedContents。仅在上游支持 Gemini cachedContents 时开启；引用该缓存的请求会固定到此账号。'
+        hint: '允许在此第三方 Gemini API Key 上游创建 /v1beta/cachedContents。仅在上游支持 Gemini cachedContents 时开启；引用该缓存的请求会固定到此账号。',
+        maxTtlLabel: '上游最大缓存 TTL（秒）',
+        maxTtlPlaceholder: '可选，例如 3600（留空使用全局上限）',
+        maxTtlHint: '可选上限，用于兼容拒绝更长缓存 TTL 的第三方中转网关；需为正整数（秒）。',
+        maxTtlInvalid: '上游最大缓存 TTL 必须为正整数（秒）'
       },
       grokClientToolCache: {
         title: '客户端工具缓存（可能改变自动工具选择）',

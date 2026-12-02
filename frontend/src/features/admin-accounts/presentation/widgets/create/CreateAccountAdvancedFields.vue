@@ -136,6 +136,35 @@
     </p>
   </AccountSectionCard>
 
+  <!-- Upstream Request ID Header -->
+  <AccountSectionCard
+    icon="search"
+    :title="t('admin.accounts.upstreamRequestIdHeader.title')"
+    :subtitle="t('admin.accounts.upstreamRequestIdHeader.hint')"
+  >
+    <div>
+      <input
+        v-model="upstreamRequestIdHeader"
+        type="text"
+        maxlength="64"
+        data-testid="upstream-request-id-header-input"
+        class="input font-mono"
+        :class="upstreamRequestIdHeaderInvalid && 'border-red-500 focus:border-red-500 focus:ring-red-500 dark:border-red-500'"
+        :placeholder="t('admin.accounts.upstreamRequestIdHeader.placeholder')"
+      />
+      <p
+        v-if="upstreamRequestIdHeaderInvalid"
+        role="alert"
+        class="mt-1 text-xs text-red-600 dark:text-red-400"
+      >
+        {{ t('admin.accounts.upstreamRequestIdHeader.invalid') }}
+      </p>
+      <p v-else class="input-hint">
+        {{ t('admin.accounts.upstreamRequestIdHeader.desc') }}
+      </p>
+    </div>
+  </AccountSectionCard>
+
   <!-- Platform-Specific Advanced Policies -->
   <AccountSectionCard
     v-if="showPlatformPoliciesCard"
@@ -492,6 +521,7 @@ import { computed } from 'vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import AccountSectionCard from '../AccountSectionCard.vue'
+import { isValidUpstreamRequestIDHeader } from '../../credentialsBuilder'
 import type { CreateAccountAdvancedContext } from '../../accountEditorContext'
 
 const props = defineProps<{ context: CreateAccountAdvancedContext }>()
@@ -504,10 +534,14 @@ const {
   rpmStickyBuffer, rpmStrategy, sessionIdMaskingEnabled, sessionIdleTimeout,
   sessionLimitEnabled, t, tempUnschedEnabled, tempUnschedPresets,
   tempUnschedRules, tlsFingerprintEnabled, tlsFingerprintProfileId,
-  tlsFingerprintProfiles, umqModeOptions, userMsgQueueMode,
+  tlsFingerprintProfiles, umqModeOptions, upstreamRequestIdHeader, userMsgQueueMode,
   webSearchEmulationMode, webSearchGlobalEnabled, windowCostEnabled,
   windowCostLimit, windowCostStickyReserve,
 } = props.context
+
+const upstreamRequestIdHeaderInvalid = computed(
+  () => !isValidUpstreamRequestIDHeader(upstreamRequestIdHeader.value)
+)
 
 const showPlatformPoliciesCard = computed(() =>
   form.platform === 'anthropic' ||

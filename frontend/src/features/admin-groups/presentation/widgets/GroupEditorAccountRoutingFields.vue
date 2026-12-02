@@ -25,14 +25,14 @@ const {
 </script>
 
 <template>
-    <!-- 账号过滤控制 (OpenAI/Antigravity/Anthropic/Gemini) -->
+    <!-- 账号过滤控制 (OpenAI/Antigravity/Anthropic/Gemini/Grok/Composite) -->
     <div
       v-if="
-        ['openai', 'antigravity', 'anthropic', 'gemini'].includes(
+        ['openai', 'antigravity', 'anthropic', 'gemini', 'grok', 'composite'].includes(
           form.platform,
         )
       "
-      class="border-t border-gray-200 dark:border-dark-400 pt-4 mt-4 space-y-4"
+      class="border-t border-gray-200 dark:border-dark-600 pt-4 mt-4 space-y-4"
     >
       <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
         {{ t("admin.groups.accountFilters.title") }}
@@ -119,7 +119,7 @@ const {
         ['anthropic', 'antigravity'].includes(form.platform) &&
         form.subscription_type !== 'subscription'
       "
-      class="border-t pt-4"
+      class="border-t border-gray-200 pt-4 dark:border-dark-600"
     >
       <label class="input-label">{{
         t("admin.groups.invalidRequestFallback.title")
@@ -135,7 +135,7 @@ const {
     </div>
 
     <!-- 模型路由配置（仅 anthropic 平台） -->
-    <div v-if="form.platform === 'anthropic'" class="border-t pt-4">
+    <div v-if="form.platform === 'anthropic'" class="border-t border-gray-200 pt-4 dark:border-dark-600">
       <div class="mb-1.5 flex items-center gap-1">
         <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
           {{ t("admin.groups.modelRouting.title") }}

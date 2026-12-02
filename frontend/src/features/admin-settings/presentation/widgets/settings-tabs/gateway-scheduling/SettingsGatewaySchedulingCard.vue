@@ -186,6 +186,61 @@
       </div>
 
       <div class="border-t border-gray-100 pt-5 dark:border-dark-700">
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+              {{ t("admin.settings.scheduling.requestPriorityAdmission") }}
+            </label>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {{ t("admin.settings.scheduling.requestPriorityAdmissionHint") }}
+            </p>
+          </div>
+          <Toggle
+            v-model="form.request_priority_admission_enabled"
+            data-testid="request-priority-admission-toggle"
+          />
+        </div>
+
+        <div
+          v-if="form.request_priority_admission_enabled"
+          class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
+        >
+          <label class="block">
+            <span class="input-label">{{
+              t("admin.settings.scheduling.requestPriorityPendingLimit")
+            }}</span>
+            <input
+              v-model.number="form.request_priority_pending_limit_per_instance"
+              type="number"
+              min="1"
+              required
+              class="input"
+              data-testid="request-priority-pending-limit"
+            />
+            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">
+              {{ t("admin.settings.scheduling.requestPriorityPendingLimitHint") }}
+            </span>
+          </label>
+          <label class="block">
+            <span class="input-label">{{
+              t("admin.settings.scheduling.requestPriorityPendingMiB")
+            }}</span>
+            <input
+              v-model.number="form.request_priority_pending_mib_per_instance"
+              type="number"
+              min="1"
+              required
+              class="input"
+              data-testid="request-priority-pending-mib"
+            />
+            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">
+              {{ t("admin.settings.scheduling.requestPriorityPendingMiBHint") }}
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="border-t border-gray-100 pt-5 dark:border-dark-700">
         <div class="flex items-start justify-between">
           <div class="min-w-0 pr-4">
             <div class="flex flex-wrap items-center gap-2">

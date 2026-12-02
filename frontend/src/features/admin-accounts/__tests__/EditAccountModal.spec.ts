@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
 
-const { updateAccountMock, checkMixedChannelRiskMock, authIsSimpleMode } = vi.hoisted(() => ({
+const { updateAccountMock, checkMixedChannelRiskMock, previewUpstreamGroupMock, authIsSimpleMode } = vi.hoisted(() => ({
   updateAccountMock: vi.fn(),
   checkMixedChannelRiskMock: vi.fn(),
+  previewUpstreamGroupMock: vi.fn(),
   authIsSimpleMode: { value: true }
 }))
 
@@ -34,6 +35,7 @@ vi.mock('@/features/auth/presentation/stores/authStore', () => ({
 
 vi.mock('@/features/admin-accounts/data/datasources/adminAccountActions', () => ({
   checkMixedChannelRisk: checkMixedChannelRiskMock,
+  previewUpstreamGroup: previewUpstreamGroupMock,
   syncUpstreamModels: vi.fn().mockResolvedValue({ models: [] }),
   testCPAConnection: vi.fn(),
   updateAccount: updateAccountMock
@@ -1371,5 +1373,101 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).not.toHaveProperty(
       'antigravity_project_id'
     )
+  })
+
+  it('hydrates, validates, updates and clears upstream_request_id_header on edit', async () => {
+    const account = {
+      ...buildAccount(),
+      extra: { upstream_request_id_header: 'X-Old-Req-Id' },
+    }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+
+    const wrapper = mountModal(account)
+    const input = wrapper.get<HTMLInputElement>('[data-testid="upstream-request-id-header-input"]')
+    expect(input.element.value).toBe('X-Old-Req-Id')
+
+    await input.setValue('invalid header')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    expect(updateAccountMock).not.toHaveBeenCalled()
+
+    await input.setValue('  X-New-Req-Id  ')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1))
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.upstream_request_id_header).toBe('X-New-Req-Id')
+
+    updateAccountMock.mockClear()
+    await input.setValue('')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1))
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.upstream_request_id_header).toBe('')
+  })
+
+  it('hydrates, validates and persists Gemini explicit_cache_upstream_max_ttl_seconds', async () => {
+    const account = {
+      ...buildAccount(),
+      platform: 'gemini',
+      credentials: {
+        api_key: 'key',
+        base_url: 'https://relay.example',
+        explicit_cache_upstream: true,
+        explicit_cache_upstream_max_ttl_seconds: 1800,
+      },
+    }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+
+    const wrapper = mountModal(account)
+    const ttlInput = wrapper.get<HTMLInputElement>('[data-testid="gemini-explicit-cache-max-ttl-input"]')
+    expect(ttlInput.element.value).toBe('1800')
+
+    await ttlInput.setValue('0')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    expect(updateAccountMock).not.toHaveBeenCalled()
+
+    await ttlInput.setValue('7200')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1))
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).toMatchObject({
+      explicit_cache_upstream: true,
+      explicit_cache_upstream_max_ttl_seconds: 7200,
+    })
+
+    updateAccountMock.mockClear()
+    await ttlInput.setValue('')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1))
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.explicit_cache_upstream).toBe(true)
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).not.toHaveProperty(
+      'explicit_cache_upstream_max_ttl_seconds'
+    )
+  })
+
+  it('uses saved account ID or draft credentials for upstream group preview on edit', async () => {
+    const account = buildAccount()
+    previewUpstreamGroupMock.mockReset().mockResolvedValue({
+      group_name: 'Saved Group',
+      group_description: 'Saved Notes',
+    })
+
+    const wrapper = mountModal(account)
+    await wrapper.get('[data-testid="upstream-billing-group-preview"]').trigger('click')
+    await vi.waitFor(() => expect(previewUpstreamGroupMock).toHaveBeenCalledTimes(1))
+    expect(previewUpstreamGroupMock).toHaveBeenCalledWith(account.id)
+
+    previewUpstreamGroupMock.mockClear().mockResolvedValue({
+      group_name: 'Draft Group',
+      group_description: 'Draft Notes',
+    })
+    await wrapper.get('#edit-account-base-url').setValue('https://new-relay.example.com')
+    await wrapper.get('#edit-account-api-key').setValue('sk-edited-key')
+    await wrapper.get('[data-testid="upstream-billing-group-preview"]').trigger('click')
+    await vi.waitFor(() => expect(previewUpstreamGroupMock).toHaveBeenCalledTimes(1))
+    expect(previewUpstreamGroupMock).toHaveBeenCalledWith({
+      platform: 'openai',
+      base_url: 'https://new-relay.example.com',
+      api_key: 'sk-edited-key',
+      proxy_id: null,
+    })
   })
 })

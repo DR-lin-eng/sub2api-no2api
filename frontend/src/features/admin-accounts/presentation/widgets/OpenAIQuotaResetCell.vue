@@ -169,11 +169,20 @@
           {{ t('admin.accounts.openaiQuotaReset.serverUsageFields.longestStreakDays') }}: {{ serverTokenUsage.summary.longest_streak_days }}d
         </span>
       </div>
-      <div v-if="serverTokenUsage.daily_usage_buckets?.length" class="flex max-w-full flex-col gap-y-0.5 break-all text-gray-500 dark:text-gray-400">
-        <span v-for="bucket in serverTokenUsage.daily_usage_buckets" :key="bucket.start_date">
-          {{ t('admin.accounts.openaiQuotaReset.serverUsageFields.dailyBucket') }} {{ bucket.start_date }}: {{ formatServerCount(bucket.tokens) }}
-        </span>
-      </div>
+      <details
+        v-if="serverTokenUsage.daily_usage_buckets?.length"
+        data-testid="openai-server-daily-buckets"
+        class="text-gray-500 dark:text-gray-400"
+      >
+        <summary class="cursor-pointer select-none font-medium text-blue-700 hover:underline dark:text-blue-300">
+          {{ t('admin.accounts.openaiQuotaReset.serverUsageFields.dailyBucketsSummary', { count: serverTokenUsage.daily_usage_buckets.length }) }}
+        </summary>
+        <div class="mt-0.5 flex max-w-full flex-col gap-y-0.5 break-all pl-2 tabular-nums">
+          <span v-for="bucket in serverTokenUsage.daily_usage_buckets" :key="bucket.start_date">
+            {{ t('admin.accounts.openaiQuotaReset.serverUsageFields.dailyBucket') }} {{ bucket.start_date }}: {{ formatServerCount(bucket.tokens) }}
+          </span>
+        </div>
+      </details>
     </div>
 
     <div v-if="primaryResetCreditExpiry" class="space-y-1">

@@ -4,6 +4,9 @@ import type { AdminUsageLog } from '@/types'
 
 const messages: Record<string, string> = {
   'usage.sync': 'Synchronous',
+  'usage.serviceTierPriority': 'Fast',
+  'usage.serviceTierFlex': 'Flex',
+  'usage.serviceTierStandard': 'Standard',
   'usage.detail.balanceBilling': 'Balance',
   'usage.detail.subscriptionBilling': 'Subscription',
 }
@@ -30,6 +33,7 @@ const usage = {
   api_key_id: 8,
   account_id: 9,
   request_id: 'visible-request-id',
+  upstream_request_id: 'private-upstream-req-id',
   session_id: 'visible-session-id',
   model: 'visible-request-model',
   service_tier: 'priority',
@@ -123,6 +127,8 @@ describe('UsageDetailDialog audience boundary', () => {
     expect(text).toContain('visible-request-model')
     expect(text).toContain('/v1/visible-inbound')
     expect(text).toContain('visible-group-name')
+    expect(text).toContain('Fast')
+    expect(text).not.toContain('private-upstream-req-id')
     expect(text).not.toContain('/private/upstream-endpoint')
     expect(text).not.toContain('private-upstream-model')
     expect(text).not.toContain('private-mapped-model')
@@ -138,6 +144,7 @@ describe('UsageDetailDialog audience boundary', () => {
     const text = mountDialog('admin').text()
 
     expect(text).toContain('/private/upstream-endpoint')
+    expect(text).toContain('private-upstream-req-id')
     expect(text).toContain('private-upstream-model')
     expect(text).toContain('private-mapped-model')
     expect(text).toContain('private-account-name')
@@ -177,5 +184,26 @@ describe('UsageDetailDialog audience boundary', () => {
     expect(text).toContain('420 ms')
     expect(text).toContain('690.87897 ms')
     expect(text).toContain('-270.87897 ms')
+  })
+
+  it('renders native_compaction_v2 badge and 30m/12h cache tier rows with aggregate note', async () => {
+    const wrapper = mountDialog('admin')
+    await wrapper.setProps({
+      usage: {
+        ...usage,
+        native_compaction_v2: true,
+        cache_creation_tokens: 1500,
+        cache_creation_30m_tokens: 600,
+        cache_creation_12h_tokens: 900,
+      },
+    })
+
+    expect(wrapper.get('[data-testid="detail-native-compaction-badge"]').text()).toBe('usage.nativeCompactionV2')
+    const text = wrapper.text()
+    expect(text).toContain('usage.cacheCreation30mTokens (30m)')
+    expect(text).toContain('600')
+    expect(text).toContain('usage.cacheCreation12hTokens (12h)')
+    expect(text).toContain('900')
+    expect(text).toContain('usage.detail.cacheTierAggregateNote')
   })
 })

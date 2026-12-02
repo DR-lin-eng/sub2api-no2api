@@ -503,11 +503,31 @@ export interface UpstreamGroupPreview {
   group_description: string
 }
 
-/** Reads the upstream group's display text with the saved account's connection; nothing is persisted. */
-export async function previewUpstreamGroup(accountId: number): Promise<UpstreamGroupPreview> {
+export interface UpstreamGroupPreviewRequest {
+  account_id?: number
+  platform?: string
+  base_url?: string
+  api_key?: string
+  proxy_id?: number | null
+}
+
+/** Reads the upstream group's display text using either a saved account or draft credentials; nothing is persisted. */
+export async function previewUpstreamGroup(
+  target: number | UpstreamGroupPreviewRequest
+): Promise<UpstreamGroupPreview> {
+  const payload =
+    typeof target === 'number'
+      ? { account_id: target }
+      : {
+          ...(target.account_id ? { account_id: target.account_id } : {}),
+          ...(target.platform ? { platform: target.platform } : {}),
+          ...(target.base_url ? { base_url: target.base_url } : {}),
+          ...(target.api_key ? { api_key: target.api_key } : {}),
+          ...(target.proxy_id && target.proxy_id > 0 ? { proxy_id: target.proxy_id } : {}),
+        }
   const { data } = await apiClient.post<UpstreamGroupPreview>(
     '/admin/accounts/upstream-billing-probe/group-preview',
-    { account_id: accountId }
+    payload
   )
   return data
 }

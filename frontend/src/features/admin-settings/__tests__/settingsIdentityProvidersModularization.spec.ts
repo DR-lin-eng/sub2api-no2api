@@ -15,7 +15,7 @@ const cards = [
   {
     component: 'SettingsIdentityLinuxDoCard',
     file: 'SettingsIdentityLinuxDoCard.vue',
-    templateHash: '9d97bb0a319e187d044e7d617ed4b28ca8b421f077995af8183537ad7bbf5ceb',
+    templateHash: 'a152ed3d461236964e021c7388d4f95fb94d09bc47da62fb504b4d84490c7b29',
   },
   {
     component: 'SettingsIdentityEmailOAuthCard',
@@ -88,9 +88,9 @@ describe('settings identity providers modularization', () => {
       )
     }
 
-    expect(Buffer.byteLength(reconstructed)).toBe(56625)
+    expect(Buffer.byteLength(reconstructed)).toBe(54539)
     expect(sha256(reconstructed)).toBe(
-      '64ed3ae19fe352325d6bbfa9be742bf24bed3b1d9ee40a15291f8129e5fbfd02',
+      '03352da7dc83708bd0a8a38b797a313ec3d961436581190ca36758d37415265b',
     )
   })
 })

@@ -5,17 +5,25 @@ import Select from "@/common/widgets/forms/Select.vue";
 import Icon from "@/common/widgets/icons/Icon.vue";
 import type { BillingMode } from "@/core/constants/channel";
 import type { GroupPlatform } from "@/types/group";
-import type { GroupPricingFormEntry } from "../groupsModelPricing";
+import {
+  GROUP_REASONING_EFFORT_BILLING_KEYS,
+  type GroupPricingFormEntry,
+} from "../groupsModelPricing";
 import GroupModelTagInput from "./GroupModelTagInput.vue";
 
 type GroupPricingPriceField =
   | "input_price"
   | "output_price"
   | "cache_write_price"
+  | "cache_write_1h_price"
+  | "cache_write_12h_price"
   | "cache_read_price"
   | "image_input_price"
   | "image_output_price"
-  | "per_request_price";
+  | "per_request_price"
+  | "fast_multiplier"
+  | "flex_multiplier"
+  | "ultrafast_multiplier";
 
 const props = defineProps<{
   entry: GroupPricingFormEntry;
@@ -64,13 +72,32 @@ const videoResolutionTiers = ["480p", "720p", "1080p"];
 const tokenPriceFields: Array<{
   key: GroupPricingPriceField;
   label: string;
+  placeholder?: string;
 }> = [
   { key: "input_price", label: "inputPrice" },
   { key: "output_price", label: "outputPrice" },
   { key: "cache_write_price", label: "cacheWritePrice" },
+  {
+    key: "cache_write_1h_price",
+    label: "cacheWrite1hPrice",
+    placeholder: "cacheWrite1hPricePlaceholder",
+  },
+  {
+    key: "cache_write_12h_price",
+    label: "cacheWrite12hPrice",
+    placeholder: "cacheWrite12hPricePlaceholder",
+  },
   { key: "cache_read_price", label: "cacheReadPrice" },
   { key: "image_input_price", label: "imageInputPrice" },
   { key: "image_output_price", label: "imageTokenPrice" },
+];
+const tierMultiplierFields: Array<{
+  key: "fast_multiplier" | "flex_multiplier" | "ultrafast_multiplier";
+  label: string;
+}> = [
+  { key: "fast_multiplier", label: "fastMultiplier" },
+  { key: "flex_multiplier", label: "flexMultiplier" },
+  { key: "ultrafast_multiplier", label: "ultrafastMultiplier" },
 ];
 
 const updateField = (
@@ -80,6 +107,16 @@ const updateField = (
   emit("update", {
     ...props.entry,
     [field]: value === "" ? null : value,
+  });
+};
+
+const updateReasoningMultiplier = (effort: string, value: string) => {
+  const next = { ...(props.entry.reasoning_effort_multipliers || {}) };
+  if (value === "") delete next[effort];
+  else next[effort] = value;
+  emit("update", {
+    ...props.entry,
+    reasoning_effort_multipliers: Object.keys(next).length > 0 ? next : null,
   });
 };
 
@@ -213,26 +250,93 @@ const removeTier = (index: number) => {
         </div>
       </div>
 
-      <div v-if="entry.billing_mode === 'token'">
-        <div class="mb-1 flex items-center gap-2">
-          <span class="text-xs font-medium text-gray-500 dark:text-gray-400">
-            {{ $t("admin.channels.form.defaultPrices") }}
-          </span>
-          <span class="text-xs text-gray-400">$/MTok</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2 lg:grid-cols-3">
-          <label v-for="field in tokenPriceFields" :key="field.key" class="text-xs text-gray-400">
-            {{ $t(`admin.channels.form.${field.label}`) }}
+      <div v-if="entry.billing_mode === 'token'" class="space-y-3">
+        <div>
+          <div class="mb-1 flex items-center gap-2">
+            <span class="text-xs font-medium text-gray-500 dark:text-gray-400">
+              {{ $t("admin.channels.form.defaultPrices") }}
+            </span>
+            <span class="text-xs text-gray-400">$/MTok</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <label v-for="field in tokenPriceFields" :key="field.key" class="text-xs text-gray-400">
+              {{ $t(`admin.channels.form.${field.label}`) }}
+              <input
+                :value="entry[field.key]"
+                type="number"
+                min="0"
+                step="any"
+                class="input mt-1 text-sm"
+                :placeholder="$t(`admin.channels.form.${field.placeholder || 'pricePlaceholder'}`)"
+                @input="updateField(field.key, ($event.target as HTMLInputElement).value)"
+              />
+            </label>
+          </div>
+          <label class="mt-2.5 flex items-start gap-2 text-xs text-gray-500 dark:text-gray-400">
             <input
-              :value="entry[field.key]"
-              type="number"
-              min="0"
-              step="any"
-              class="input mt-1 text-sm"
-              :placeholder="$t('admin.channels.form.pricePlaceholder')"
-              @input="updateField(field.key, ($event.target as HTMLInputElement).value)"
+              type="checkbox"
+              class="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
+              :checked="entry.inherit_catalog_image_prices === true"
+              @change="
+                emit('update', {
+                  ...entry,
+                  inherit_catalog_image_prices: ($event.target as HTMLInputElement).checked,
+                })
+              "
             />
+            <span>
+              {{ $t("admin.channels.form.inheritCatalogImagePrices") }}
+              <span class="block text-gray-400">
+                {{ $t("admin.channels.form.inheritCatalogImagePricesHint") }}
+              </span>
+            </span>
           </label>
+        </div>
+
+        <div class="border-t border-gray-200 pt-3 dark:border-dark-600 space-y-2.5">
+          <div class="text-xs font-medium text-gray-500 dark:text-gray-400">
+            {{ $t("admin.channels.form.multipliersSection") }}
+          </div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <label v-for="field in tierMultiplierFields" :key="field.key" class="text-xs text-gray-400">
+              {{ $t(`admin.channels.form.${field.label}`) }}
+              <input
+                :value="entry[field.key]"
+                type="number"
+                min="0"
+                step="any"
+                class="input mt-1 text-sm"
+                :placeholder="$t('admin.channels.form.tierMultiplierPlaceholder')"
+                @input="updateField(field.key, ($event.target as HTMLInputElement).value)"
+              />
+            </label>
+          </div>
+          <div>
+            <div class="text-xs text-gray-400">
+              {{ $t("admin.channels.form.reasoningEffortMultipliers") }}
+            </div>
+            <p class="text-xs text-gray-400">
+              {{ $t("admin.channels.form.reasoningEffortMultipliersHint") }}
+            </p>
+            <div class="mt-1 grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <label
+                v-for="effort in GROUP_REASONING_EFFORT_BILLING_KEYS"
+                :key="effort"
+                class="text-xs text-gray-400"
+              >
+                {{ effort }}
+                <input
+                  :value="entry.reasoning_effort_multipliers?.[effort] ?? ''"
+                  type="number"
+                  min="0"
+                  step="any"
+                  class="input mt-0.5 text-sm"
+                  placeholder="1"
+                  @input="updateReasoningMultiplier(effort, ($event.target as HTMLInputElement).value)"
+                />
+              </label>
+            </div>
+          </div>
         </div>
       </div>
 

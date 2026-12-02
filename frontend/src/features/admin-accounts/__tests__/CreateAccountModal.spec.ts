@@ -4,11 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   createAccountMock,
+  previewUpstreamGroupMock,
   probeUpstreamBillingMock,
   importCodexSessionMock,
   createOpenAICodexPATMock,
 } = vi.hoisted(() => ({
   createAccountMock: vi.fn(),
+  previewUpstreamGroupMock: vi.fn(),
   probeUpstreamBillingMock: vi.fn(),
   importCodexSessionMock: vi.fn(),
   createOpenAICodexPATMock: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock('@/api/admin', () => ({
 vi.mock('@/core/stores/appStore', () => ({
   useAppStore: () => ({
     showError: vi.fn(),
+    showInfo: vi.fn(),
     showSuccess: vi.fn(),
     showWarning: vi.fn(),
   }),
@@ -39,6 +42,7 @@ vi.mock('@/features/admin-accounts/data/datasources/adminAccountActions', () => 
   createAccount: createAccountMock,
   createOpenAICodexPAT: createOpenAICodexPATMock,
   importCodexSession: importCodexSessionMock,
+  previewUpstreamGroup: previewUpstreamGroupMock,
   probeUpstreamBilling: probeUpstreamBillingMock,
 }))
 
@@ -177,6 +181,7 @@ async function openCodexImportStep(toggleClicks = 0) {
 describe('CreateAccountModal OpenAI long-context billing', () => {
   beforeEach(() => {
     createAccountMock.mockReset().mockResolvedValue({ id: 42, platform: 'openai', type: 'apikey' })
+    previewUpstreamGroupMock.mockReset().mockResolvedValue({ group_name: '', group_description: '' })
     probeUpstreamBillingMock.mockReset().mockResolvedValue({})
     importCodexSessionMock.mockReset().mockResolvedValue({
       created: 1,
@@ -624,5 +629,83 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await flushPromises()
 
     expect(createOpenAICodexPATMock.mock.calls[0]?.[0]?.extra?.openai_long_context_billing_enabled).toBe(false)
+  })
+
+  it('validates and submits upstream_request_id_header on account creation', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-anthropic"]').trigger('click')
+    await wrapper.get('#create-account-name').setValue('Anthropic Relay')
+    await wrapper.get('#create-account-api-key').setValue('sk-ant-test')
+
+    const headerInput = wrapper.get('[data-testid="upstream-request-id-header-input"]')
+    await headerInput.setValue('bad header name')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock).not.toHaveBeenCalled()
+
+    await headerInput.setValue('  X-Relay-Request-Id  ')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    expect(createAccountMock.mock.calls[0]?.[0]?.extra?.upstream_request_id_header).toBe('X-Relay-Request-Id')
+  })
+
+  it('supports Gemini explicit_cache_upstream and explicit_cache_upstream_max_ttl_seconds on create', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-gemini"]').trigger('click')
+    await wrapper.get('#create-account-name').setValue('Gemini Relay')
+    await wrapper.get('#create-account-api-key').setValue('AIza-test')
+    expect(wrapper.find('[data-testid="gemini-explicit-cache-max-ttl-input"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="gemini-explicit-cache-upstream-toggle"]').trigger('click')
+    const ttlInput = wrapper.get('[data-testid="gemini-explicit-cache-max-ttl-input"]')
+    await ttlInput.setValue('0')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock).not.toHaveBeenCalled()
+
+    await ttlInput.setValue('3600')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    expect(createAccountMock.mock.calls[0]?.[0]?.credentials).toMatchObject({
+      explicit_cache_upstream: true,
+      explicit_cache_upstream_max_ttl_seconds: 3600,
+    })
+  })
+
+  it('uses i18n keys for OpenCode plan selector labels', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-opencode_go"]').trigger('click')
+    expect(wrapper.text()).toContain('admin.accounts.opencode.plan')
+    expect(wrapper.text()).toContain('admin.accounts.opencode.planGo')
+    expect(wrapper.text()).toContain('admin.accounts.opencode.planZen')
+  })
+
+  it('previews upstream group from draft credentials on create once API key is filled', async () => {
+    previewUpstreamGroupMock.mockResolvedValueOnce({
+      group_name: 'Relay Tier A',
+      group_description: '1.2x official',
+    })
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')
+    await selectButtonByText(wrapper, 'API Key')
+    expect(wrapper.find('[data-testid="upstream-billing-group-preview"]').exists()).toBe(false)
+
+    await wrapper.get('#create-account-base-url').setValue('https://relay.example.com')
+    await wrapper.get('#create-account-api-key').setValue('sk-draft-key')
+    await wrapper.get('[data-testid="upstream-billing-group-preview"]').trigger('click')
+    await flushPromises()
+
+    expect(previewUpstreamGroupMock).toHaveBeenCalledWith({
+      platform: 'openai',
+      base_url: 'https://relay.example.com',
+      api_key: 'sk-draft-key',
+      proxy_id: null,
+    })
+    expect(wrapper.get<HTMLInputElement>('#create-account-name').element.value).toBe('Relay Tier A')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('1.2x official')
   })
 })

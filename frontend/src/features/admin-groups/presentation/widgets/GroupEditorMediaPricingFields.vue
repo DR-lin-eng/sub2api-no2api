@@ -27,7 +27,7 @@ const { form, imageFinalPricePreview, videoFinalPricePreview } = props.context;
 <template>
   <div
     v-if="supportsImagePricingPlatform(form.platform)"
-    class="border-t pt-4"
+    class="border-t border-gray-200 pt-4 dark:border-dark-600"
   >
     <label class="block mb-2 font-medium text-gray-700 dark:text-gray-300">
       {{ t(imagePricingI18nKey(form.platform, "title")) }}
@@ -199,7 +199,7 @@ const { form, imageFinalPricePreview, videoFinalPricePreview } = props.context;
 
   <div
     v-if="supportsVideoPricingPlatform(form.platform)"
-    class="border-t pt-4"
+    class="border-t border-gray-200 pt-4 dark:border-dark-600"
   >
     <label class="block mb-2 font-medium text-gray-700 dark:text-gray-300">
       {{ t(videoPricingI18nKey("title")) }}

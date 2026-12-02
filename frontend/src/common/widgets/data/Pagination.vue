@@ -23,9 +23,9 @@
       </button>
     </div>
 
-    <div class="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+    <div class="hidden sm:flex sm:flex-1 sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
       <!-- Desktop pagination info -->
-      <div class="flex items-center space-x-4">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p class="text-sm text-gray-700 dark:text-gray-300">
           {{ t('pagination.showing') }}
           <span class="font-medium">{{ fromItem }}</span>
@@ -43,7 +43,7 @@
           >
           <div class="page-size-select w-20">
             <Select
-              :model-value="pageSize"
+              :model-value="effectivePageSize"
               :options="pageSizeSelectOptions"
               @update:model-value="handlePageSizeChange"
             />
@@ -161,11 +161,43 @@ const toItem = computed(() => {
   return to > props.total ? props.total : to
 })
 
+const normalizedPageSizeOptions = computed(() => {
+  const rawOptions = props.pageSizeOptions?.length
+    ? props.pageSizeOptions
+    : getConfiguredTablePageSizeOptions()
+  const sanitized = Array.from(
+    new Set(rawOptions.filter((size) => Number.isInteger(size) && size > 0))
+  ).sort((a, b) => a - b)
+
+  return sanitized.length > 0 ? sanitized : getConfiguredTablePageSizeOptions()
+})
+
+const normalizeToPageSizeOptions = (value: number): number => {
+  const options = normalizedPageSizeOptions.value
+  if (props.pageSizeOptions?.length) {
+    if (!Number.isInteger(value) || value <= 0) {
+      return options[0]
+    }
+    if (options.includes(value)) {
+      return value
+    }
+    for (const option of options) {
+      if (option >= value) {
+        return option
+      }
+    }
+    return options[options.length - 1]
+  }
+  return normalizeTablePageSize(value)
+}
+
+const effectivePageSize = computed(() => normalizeToPageSizeOptions(props.pageSize))
+
 const pageSizeSelectOptions = computed(() => {
   const options = Array.from(
     new Set([
-      ...getConfiguredTablePageSizeOptions(),
-      normalizeTablePageSize(props.pageSize)
+      ...normalizedPageSizeOptions.value,
+      effectivePageSize.value
     ])
   ).sort((a, b) => a - b)
 
@@ -224,7 +256,9 @@ const goToPage = (newPage: number) => {
 
 const handlePageSizeChange = (value: string | number | boolean | null) => {
   if (value === null || typeof value === 'boolean') return
-  const newPageSize = normalizeTablePageSize(typeof value === 'string' ? parseInt(value, 10) : value)
+  const parsed = typeof value === 'string' ? parseInt(value, 10) : value
+  if (!Number.isInteger(parsed) || parsed <= 0) return
+  const newPageSize = normalizeToPageSizeOptions(parsed)
   setPersistedPageSize(newPageSize)
   emit('update:pageSize', newPageSize)
 }

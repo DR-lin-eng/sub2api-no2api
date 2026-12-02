@@ -66,6 +66,6 @@ describe('error passthrough enabled state', () => {
     await toggle.trigger('click')
     await flushPromises()
     expect(toggle.classes()).toContain('bg-primary-600')
-    expect(mocks.showError).toHaveBeenCalledWith('admin.errorPassthrough.failedToToggle')
+    expect(mocks.showError).toHaveBeenCalledWith('offline')
   })
 })

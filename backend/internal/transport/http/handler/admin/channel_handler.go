@@ -536,7 +536,7 @@ func (h *ChannelHandler) GetModelDefaultPricing(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, gin.H{
+	payload := gin.H{
 		"found":              true,
 		"input_price":        pricing.InputPricePerToken,
 		"output_price":       pricing.OutputPricePerToken,
@@ -544,7 +544,15 @@ func (h *ChannelHandler) GetModelDefaultPricing(c *gin.Context) {
 		"cache_read_price":   pricing.CacheReadPricePerToken,
 		"image_input_price":  pricing.ImageInputPricePerToken,
 		"image_output_price": pricing.ImageOutputPricePerToken,
-	})
+	}
+	if pricing.CacheCreation1hPrice > 0 {
+		payload["cache_write_1h_price"] = pricing.CacheCreation1hPrice
+	}
+	if pricing.CacheCreation12hPricePerToken != nil {
+		payload["cache_write_12h_price"] = *pricing.CacheCreation12hPricePerToken
+	}
+
+	response.Success(c, payload)
 }
 
 // platformToLiteLLMProvider maps a channel platform name to the corresponding

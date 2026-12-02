@@ -88,8 +88,8 @@
       </span>
     </div>
 
-    <div v-if="visible && error" role="alert" class="text-[10px] text-red-600 dark:text-red-400">
-      {{ t('admin.accounts.claudeResetCredits.error') }}
+    <div v-if="visible && error" role="alert" class="text-[10px] text-red-600 dark:text-red-400" :title="error">
+      {{ error }}
     </div>
     <div
       v-if="visible && redeemFeedback"
@@ -126,6 +126,7 @@ import {
   type ClaudeResetCredits,
   type ClaudeResetOutcome
 } from '@/features/admin-accounts/data/datasources/claudeResetCreditsDatasource'
+import { extractApiErrorMessage } from '@/core/utils/apiError'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 
 const props = defineProps<{ account: Account }>()
@@ -134,7 +135,7 @@ const emit = defineEmits<{ redeemed: [outcome: ClaudeResetOutcome] }>()
 const { t } = useI18n()
 const status = ref<ClaudeResetCredits | null>(null)
 const loading = ref(false)
-const error = ref(false)
+const error = ref<string | null>(null)
 const redeeming = ref(false)
 const showRedeemConfirm = ref(false)
 const redeemFeedback = ref<{ kind: 'success' | 'warning' | 'error'; text: string } | null>(null)
@@ -149,7 +150,7 @@ watch(() => [props.account.id, props.account.platform, props.account.type], () =
   generation++
   status.value = null
   loading.value = false
-  error.value = false
+  error.value = null
   redeeming.value = false
   showRedeemConfirm.value = false
   redeemFeedback.value = null
@@ -319,12 +320,15 @@ async function refresh() {
   if (loading.value || redeeming.value) return
   const current = ++generation
   loading.value = true
-  error.value = false
+  error.value = null
   try {
     const result = await getClaudeResetCredits(props.account.id)
     if (current === generation) status.value = result
-  } catch {
-    if (current === generation) { error.value = true; status.value = null }
+  } catch (err) {
+    if (current === generation) {
+      error.value = extractApiErrorMessage(err, t('admin.accounts.claudeResetCredits.error'))
+      status.value = null
+    }
   } finally {
     if (current === generation) loading.value = false
   }

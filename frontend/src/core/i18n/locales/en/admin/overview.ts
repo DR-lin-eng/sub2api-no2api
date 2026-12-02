@@ -204,7 +204,11 @@ export default {
         retainCount: 'Archives to keep',
         retainCountHint: '0 = keep archives permanently',
         badge: 'Monthly archive',
-        deleteConfirm: 'This backup is a monthly archive and is excluded from automatic cleanup. Delete it permanently?'
+        deleteConfirm: 'This backup is a monthly archive and is excluded from automatic cleanup. Delete it permanently?',
+        selectDateRequired: 'Select at least one archive day or enable month-end archiving.',
+        retainPolicyCount: 'Keep latest {count} archives',
+        retainPolicyPermanent: 'Archived permanently',
+        scheduleDisabledHint: 'Scheduled backup is currently disabled; monthly archives only run when scheduled backup is enabled.'
       },
       empty: 'No backup records',
       actions: {
@@ -543,7 +547,14 @@ export default {
         hint: 'Record a payout already made outside the site. The amount is deducted from the available quota and cannot be undone.',
         amount: 'Withdrawal amount',
         submit: 'Register withdrawal',
-        success: 'Offline withdrawal registered'
+        success: 'Offline withdrawal registered',
+        fillMax: 'Max',
+        noAvailableQuota: 'No available affiliate quota to withdraw',
+        invalidAmount: 'Enter a withdrawal amount greater than 0',
+        exceedsQuota: 'Amount cannot exceed available quota (${max})',
+        confirmTitle: 'Confirm Offline Withdrawal',
+        confirmMessage: 'Deduct ${amount} from this user\'s available affiliate quota? This action cannot be undone.',
+        confirmAction: 'Confirm withdrawal'
       },
       overview: {
         title: 'Affiliate User Overview',

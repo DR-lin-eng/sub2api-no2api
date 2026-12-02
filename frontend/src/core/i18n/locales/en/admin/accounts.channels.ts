@@ -45,6 +45,9 @@ export default {
     apiKeyHint: 'API Key for the upstream media service',
   },
   opencode: {
+    plan: 'OpenCode plan',
+    planGo: 'Go subscription',
+    planZen: 'Zen pay as you go',
     protocolRules: 'Model protocol routing',
     protocolRulesHint: 'First matching exact model ID or trailing * pattern wins. Unmatched models use Chat Completions.',
     protocolPatternPlaceholder: 'grok-* or deepseek-v4-flash',

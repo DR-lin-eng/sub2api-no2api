@@ -53,6 +53,14 @@ describe('validateIntervals', () => {
       ]
       expect(validateIntervals(intervals, 'token', t)).toContain('unboundedLast')
     })
+    it('rejects negative cache_write_1h_price and cache_write_12h_price', () => {
+      expect(
+        validateIntervals([makeInterval({ cache_write_1h_price: -0.5 })], 'token', t)
+      ).toContain('cacheWrite1hPrice')
+      expect(
+        validateIntervals([makeInterval({ cache_write_12h_price: -1 })], 'token', t)
+      ).toContain('cacheWrite12hPrice')
+    })
   })
 
   describe('image / per_request mode', () => {

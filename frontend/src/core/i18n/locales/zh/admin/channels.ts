@@ -32,10 +32,15 @@ export default {
         inputPrice: '输入',
         outputPrice: '输出',
         cacheWritePrice: '缓存写入',
+        cacheWrite1hPrice: '缓存写入 (1h)',
+        cacheWrite12hPrice: '缓存写入 (12h)',
         cacheReadPrice: '缓存读取',
+        imageInputPrice: '图片输入',
         imageOutputPrice: '图片输出',
         perRequestPrice: '每次请求',
         intervals: '阶梯定价',
+        timePricing: '分时倍率',
+        timePricingWeekdaysOnly: '仅工作日',
         unitPerMillion: '/ 1M token',
         unitPerRequest: '/ 次'
       }
@@ -97,6 +102,8 @@ export default {
           inputPrice: '输入价格',
           outputPrice: '输出价格',
           cacheWritePrice: '缓存写入价格',
+          cacheWrite1hPrice: '1 小时缓存写入价格',
+          cacheWrite12hPrice: '12 小时缓存写入价格',
           cacheReadPrice: '缓存读取价格',
           perRequestPrice: '单次价格'
         }
@@ -143,6 +150,7 @@ export default {
         cacheWrite12hPrice: '12 小时缓存写入（OpenAI）',
         cacheWrite12hPriceShort: '12h缓存写',
         cacheWrite12hPricePlaceholder: '留空沿用缓存写入价',
+        multipliersSection: '倍率（×）',
         fastMultiplier: 'Fast 倍率',
         flexMultiplier: 'Flex 倍率',
         ultrafastMultiplier: 'Ultrafast 倍率',
@@ -270,6 +278,9 @@ export default {
       engineTypeSafe: 'TypeSafe AI（仅文本）',
       engineHint: "默认使用 OpenAI。两种引擎各自保存 Base URL、密钥、模型、超时和阈值，切换只改变生效的配置。TypeSafe 调用 /v1/systemone，只审核文本，图片会被跳过。",
       engineMetaLabel: '引擎：{engine} / {model}',
+      engineTypeSafeImagesNotice: 'TypeSafe AI 仅审计文本内容，上传的测试图片会被引擎跳过。',
+      engineRulesVersion: '规则 {version}',
+      engineSkippedImages: '跳过 {count} 张图片',
       baseUrl: 'OpenAI Base URL',
       model: '模型名',
       proxy: '审核请求代理',

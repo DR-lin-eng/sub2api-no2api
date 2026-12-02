@@ -291,7 +291,7 @@
                             </tr>
                           </thead>
                           <tbody>
-                              <tr v-for="p in (['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'multimodal'] as const)" :key="`${authSource.source}-pq-${p}`" class="align-top">
+                              <tr v-for="p in (['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline', 'multimodal'] as const)" :key="`${authSource.source}-pq-${p}`" class="align-top">
                               <td class="pr-4 py-1">
                                 <span class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ p }}</span>
                               </td>

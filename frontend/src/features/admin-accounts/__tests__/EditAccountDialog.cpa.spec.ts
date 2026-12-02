@@ -32,6 +32,7 @@ vi.mock('@/features/auth/presentation/stores/authStore', () => ({
 
 vi.mock('@/features/admin-accounts/data/datasources/adminAccountActions', () => ({
   checkMixedChannelRisk: checkMixedChannelRiskMock,
+  previewUpstreamGroup: vi.fn(),
   syncUpstreamModels: vi.fn().mockResolvedValue({ models: [] }),
   testCPAConnection: testCPAConnectionMock,
   updateAccount: updateAccountMock

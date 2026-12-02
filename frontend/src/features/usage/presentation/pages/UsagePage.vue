@@ -119,6 +119,15 @@
               <label class="input-label">{{ t('usage.billingMode') }}</label>
               <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
             </div>
+            <div class="w-full sm:w-auto sm:min-w-[200px]">
+              <label class="input-label">{{ t('usage.compactionFilter') }}</label>
+              <Select
+                v-model="filters.native_compaction_v2"
+                data-testid="user-compaction-filter"
+                :options="compactionOptions"
+                @change="applyFilters"
+              />
+            </div>
           </div>
 
           <div class="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto">
@@ -355,6 +364,7 @@ const filters = ref<UsageQueryParams>({
   request_type: undefined,
   billing_type: null,
   billing_mode: null,
+  native_compaction_v2: null,
 })
 
 const pagination = reactive({
@@ -390,6 +400,10 @@ const billingModeOptions = computed<SelectOption[]>(() => [
   { value: 'image', label: t('usage.billingModeImage') },
   { value: 'video', label: t('usage.billingModeVideo') },
   { value: 'live', label: t('usage.billingModeLive') },
+])
+const compactionOptions = computed<SelectOption[]>(() => [
+  { value: null, label: t('usage.allCompactionTypes') },
+  { value: true, label: t('usage.compactionOnly') },
 ])
 
 const apiKeys = ref<ApiKey[]>([])
@@ -552,6 +566,7 @@ const resetFilters = () => {
     request_type: undefined,
     billing_type: null,
     billing_mode: null,
+    native_compaction_v2: null,
   }
   granularity.value = getGranularityForRange(range.start, range.end)
   applyFilters()
@@ -709,8 +724,10 @@ const exportToCSV = async () => {
 }
 
 const ALWAYS_VISIBLE = ['created_at', 'actions']
-const DEFAULT_HIDDEN_COLUMNS = ['user_agent']
+const DEFAULT_HIDDEN_COLUMNS = ['request_id', 'user_agent']
 const HIDDEN_COLUMNS_KEY = 'user-usage-hidden-columns'
+const HIDDEN_COLUMNS_VERSION_KEY = 'user-usage-hidden-columns-version'
+const HIDDEN_COLUMNS_CURRENT_VERSION = 'request-id-hidden-by-default'
 
 const allColumns = computed<Column[]>(() => [
   { key: 'api_key', label: t('usage.apiKeyFilter'), sortable: false },
@@ -725,6 +742,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'cost', label: t('usage.cost'), sortable: false },
   { key: 'latency', label: t('usage.latency'), sortable: false },
   { key: 'created_at', label: t('usage.time'), sortable: true },
+  { key: 'request_id', label: t('usage.detail.requestId'), sortable: false },
   { key: 'user_agent', label: t('usage.userAgent'), sortable: false },
   { key: 'actions', label: t('usage.detail.detailsColumn'), sortable: false },
 ])
@@ -742,12 +760,23 @@ const toggleColumn = (key: string) => {
   if (hiddenColumns.has(key)) hiddenColumns.delete(key)
   else hiddenColumns.add(key)
   safeLocalStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...hiddenColumns]))
+  safeLocalStorage.setItem(HIDDEN_COLUMNS_VERSION_KEY, HIDDEN_COLUMNS_CURRENT_VERSION)
 }
 const loadSavedColumns = () => {
   try {
     const saved = safeLocalStorage.getItem(HIDDEN_COLUMNS_KEY)
-    const values = saved ? JSON.parse(saved) as string[] : DEFAULT_HIDDEN_COLUMNS
-    values.forEach((key) => hiddenColumns.add(key))
+    if (saved) {
+      (JSON.parse(saved) as string[]).forEach((key) => hiddenColumns.add(key))
+      const version = safeLocalStorage.getItem(HIDDEN_COLUMNS_VERSION_KEY)
+      if (version !== HIDDEN_COLUMNS_CURRENT_VERSION) {
+        hiddenColumns.add('request_id')
+        safeLocalStorage.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify([...hiddenColumns]))
+        safeLocalStorage.setItem(HIDDEN_COLUMNS_VERSION_KEY, HIDDEN_COLUMNS_CURRENT_VERSION)
+      }
+    } else {
+      DEFAULT_HIDDEN_COLUMNS.forEach((key) => hiddenColumns.add(key))
+      safeLocalStorage.setItem(HIDDEN_COLUMNS_VERSION_KEY, HIDDEN_COLUMNS_CURRENT_VERSION)
+    }
   } catch {
     DEFAULT_HIDDEN_COLUMNS.forEach((key) => hiddenColumns.add(key))
   }

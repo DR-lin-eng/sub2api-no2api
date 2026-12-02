@@ -145,7 +145,11 @@ function draftDiffers(form: Omit<ModerationEngineDraft, 'touched'>, previous: Mo
   )
 }
 
-type EngineForm = Omit<ModerationEngineDraft, 'touched'> & { engine: ModerationEngine }
+type EngineForm = Omit<ModerationEngineDraft, 'touched'> & {
+  engine: ModerationEngine
+  clear_api_key?: boolean
+  api_keys_mode?: 'append' | 'replace'
+}
 
 /** Per-page owner of both engine drafts: load, switch and inactive-engine save payload. */
 export function useModerationEngineDrafts(
@@ -171,6 +175,8 @@ export function useModerationEngineDrafts(
     if (!current || next === previous) return
     current[previous] = captureModerationEngineDraft(form, current[previous])
     restoreModerationEngineDraft(form, current[next])
+    if ('clear_api_key' in form) form.clear_api_key = false
+    if ('api_keys_mode' in form) form.api_keys_mode = 'append'
     form.engine = next
     helpers.onSwitch()
   }

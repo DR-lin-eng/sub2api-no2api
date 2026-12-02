@@ -157,6 +157,10 @@ export interface RateLimit429CooldownSettings {
   auto_enable_when_quota_available_enabled: boolean;
 }
 
+export interface OpenAIImagesOAuthUnavailableCooldownSettings {
+  cooldown_minutes: number;
+}
+
 export interface OAuth401CleanupSettings {
   enabled: boolean;
   revoke_same_workspace?: boolean;

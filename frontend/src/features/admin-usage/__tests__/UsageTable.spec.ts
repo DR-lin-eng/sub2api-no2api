@@ -71,6 +71,8 @@ const messages: Record<string, string> = {
   'usage.modelMismatch': 'Different model',
   'usage.detail.copyRequestId': 'Copy request ID',
   'usage.detail.requestIdCopied': 'Request ID copied',
+  'usage.detail.copyUpstreamRequestId': 'Copy upstream request ID',
+  'usage.detail.upstreamRequestIdCopied': 'Upstream request ID copied',
 }
 
 vi.mock('vue-i18n', async () => {
@@ -95,7 +97,9 @@ const DataTableStub = {
         <slot name="cell-tokens" :row="row" />
         <slot name="cell-cost" :row="row" />
         <slot name="cell-latency" :row="row" />
+        <slot name="cell-stream" :row="row" />
         <slot name="cell-request_id" :row="row" />
+        <slot name="cell-upstream_request_id" :row="row" />
         <slot name="cell-actions" :row="row" />
       </div>
     </div>
@@ -152,6 +156,7 @@ describe('UsageTable audience boundary', () => {
     { key: 'model', label: 'Model' },
     { key: 'endpoint', label: 'Endpoint' },
     { key: 'cost', label: 'Cost' },
+    { key: 'upstream_request_id', label: 'Upstream Request ID' },
   ]
 
   const mountAudienceTable = (audience: 'user' | 'admin') => mount(UsageTable, {
@@ -176,6 +181,9 @@ describe('UsageTable audience boundary', () => {
 
     expect(wrapper.getComponent(DataTableStub).props('columns')).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'account' })]),
+    )
+    expect(wrapper.getComponent(DataTableStub).props('columns')).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'upstream_request_id' })]),
     )
     expect(wrapper.text()).toContain('visible-request-model')
     expect(wrapper.text()).toContain('/v1/visible-inbound')
@@ -264,6 +272,57 @@ describe('admin UsageTable request ID column', () => {
       'Request ID copied',
     )
     expect(wrapper.get('[data-testid="copy-request-id"]').attributes('title')).toBe('Request ID copied')
+  })
+
+  it('renders and copies upstream_request_id for admin audience and shows 30m/12h cache tiers', async () => {
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [{
+          ...baseImageRow,
+          billing_mode: 'token',
+          image_count: 0,
+          request_id: 'req-admin-2',
+          upstream_request_id: 'up-req-9876',
+          native_compaction_v2: true,
+          cache_creation_tokens: 1500,
+          cache_creation_30m_tokens: 600,
+          cache_creation_12h_tokens: 900,
+        }],
+        loading: false,
+        columns: [
+          { key: 'stream', label: 'Type' },
+          { key: 'tokens', label: 'Tokens' },
+          { key: 'upstream_request_id', label: 'Upstream Request ID' },
+        ],
+      },
+      global: {
+        stubs: {
+          DataTable: DataTableStub,
+          EmptyState: true,
+          Icon: true,
+          Teleport: true,
+          UsageDetailModal: true,
+        },
+      },
+    })
+
+    expect(wrapper.text()).toContain('up-req-9876')
+    await wrapper.get('[data-testid="copy-upstream-request-id"]').trigger('click')
+    expect(clipboardMocks.copyToClipboard).toHaveBeenCalledWith(
+      'up-req-9876',
+      'Upstream request ID copied',
+    )
+    expect(wrapper.get('[data-testid="cache-30m-badge"]').text()).toBe('30m')
+    expect(wrapper.get('[data-testid="cache-12h-badge"]').text()).toBe('12h')
+    expect(wrapper.get('[data-testid="native-compaction-badge"]').classes()).not.toContain('ml-1')
+
+    const tokenTrigger = wrapper.findAll('.group.relative')[0]
+    await tokenTrigger.trigger('mouseenter')
+    await nextTick()
+    expect(wrapper.text()).toContain('usage.cacheCreation30mTokens')
+    expect(wrapper.text()).toContain('600')
+    expect(wrapper.text()).toContain('usage.cacheCreation12hTokens')
+    expect(wrapper.text()).toContain('900')
   })
 })
 

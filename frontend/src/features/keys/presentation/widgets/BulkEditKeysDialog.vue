@@ -12,7 +12,9 @@ import KeyGroupBindingsEditor from './KeyGroupBindingsEditor.vue'
 type SelectedKey = Pick<ApiKey, 'id' | 'name'>
 type LimitField = 'quota' | 'rate_limit_5h' | 'rate_limit_1d' | 'rate_limit_7d'
 type IPField = 'ip_whitelist' | 'ip_blacklist'
-type EditableField = LimitField | IPField | 'group_bindings' | 'status' | 'expires_at'
+type EditableField = LimitField | IPField | 'group_bindings' | 'status' | 'concurrency_limit' | 'expires_at'
+
+const checkboxClass = 'h-4 w-4 cursor-pointer rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-800'
 
 const props = defineProps<{
   show: boolean
@@ -32,6 +34,7 @@ const failures = ref<Array<{ id: number; name: string; message: string }>>([])
 const enabled = reactive<Record<EditableField, boolean>>({
   group_bindings: false,
   status: false,
+  concurrency_limit: false,
   quota: false,
   rate_limit_5h: false,
   rate_limit_1d: false,
@@ -42,6 +45,7 @@ const enabled = reactive<Record<EditableField, boolean>>({
 })
 const groupBindings = ref<ApiKeyGroupBinding[]>([])
 const status = ref<'active' | 'inactive'>('active')
+const concurrencyLimit = ref<string | number>('')
 const limits = reactive<Record<LimitField, string | number>>({
   quota: '',
   rate_limit_5h: '',
@@ -75,6 +79,13 @@ const validationError = computed(() => {
       return t('keys.groupBindings.invalidRateProtection')
     }
   }
+  if (enabled.concurrency_limit) {
+    const value = String(concurrencyLimit.value).trim()
+    const parsed = Number(value)
+    if (!value || !Number.isInteger(parsed) || parsed < 0) {
+      return t('keys.bulkEdit.invalidConcurrencyLimit')
+    }
+  }
   for (const { key } of limitFields) {
     if (!enabled[key]) continue
     const value = String(limits[key]).trim()
@@ -101,6 +112,7 @@ watch(() => props.show, (show) => {
   for (const { key } of ipFields) ipLists[key] = ''
   groupBindings.value = []
   status.value = 'active'
+  concurrencyLimit.value = ''
   neverExpires.value = false
   expirationDate.value = ''
 }, { immediate: true })
@@ -122,6 +134,7 @@ const buildUpdates = (): UpdateApiKeyRequest => {
     updates.group_bindings = bindings
   }
   if (enabled.status) updates.status = status.value
+  if (enabled.concurrency_limit) updates.concurrency_limit = Number(concurrencyLimit.value)
   for (const { key } of limitFields) {
     if (enabled[key]) updates[key] = Number(limits[key])
   }
@@ -185,21 +198,21 @@ const submit = async () => {
         <p class="text-gray-500 dark:text-gray-400">{{ t('keys.bulkEdit.hint') }}</p>
       </div>
 
-      <fieldset :disabled="submitting" class="space-y-5">
-        <div class="space-y-2">
-          <label class="flex items-center gap-2 text-sm font-medium">
-            <input v-model="enabled.group_bindings" type="checkbox" class="checkbox" data-test="enable-group-bindings" />
+      <fieldset :disabled="submitting" class="space-y-3">
+        <div class="space-y-2 rounded-lg border border-gray-200 p-3.5 dark:border-dark-700">
+          <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+            <input v-model="enabled.group_bindings" type="checkbox" :class="checkboxClass" data-test="enable-group-bindings" />
             {{ t('keys.groupBindings.label') }}
           </label>
-          <div v-if="enabled.group_bindings" class="space-y-2">
+          <div v-if="enabled.group_bindings" class="space-y-2 pt-1">
             <p class="input-hint">{{ t('keys.bulkEdit.groupBindingsHint') }}</p>
             <KeyGroupBindingsEditor v-model="groupBindings" :group-options="groupOptions" />
           </div>
         </div>
 
-        <div class="space-y-2">
-          <label class="flex items-center gap-2 text-sm font-medium">
-            <input v-model="enabled.status" type="checkbox" class="checkbox" data-test="enable-status" />
+        <div class="space-y-2 rounded-lg border border-gray-200 p-3.5 dark:border-dark-700">
+          <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+            <input v-model="enabled.status" type="checkbox" :class="checkboxClass" data-test="enable-status" />
             {{ t('keys.statusLabel') }}
           </label>
           <Select
@@ -212,34 +225,57 @@ const submit = async () => {
           />
         </div>
 
-        <div v-for="field in limitFields" :key="field.key" class="space-y-2">
-          <label class="flex items-center gap-2 text-sm font-medium">
-            <input v-model="enabled[field.key]" type="checkbox" class="checkbox" :data-test="`enable-${field.key}`" />
-            {{ t(field.label) }}
+        <div class="space-y-2 rounded-lg border border-gray-200 p-3.5 dark:border-dark-700">
+          <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+            <input v-model="enabled.concurrency_limit" type="checkbox" :class="checkboxClass" data-test="enable-concurrency_limit" />
+            {{ t('keys.concurrencyLimit') }}
           </label>
-          <div v-if="enabled[field.key]">
+          <div v-if="enabled.concurrency_limit" class="pt-1">
             <input
-              v-model="limits[field.key]"
+              v-model="concurrencyLimit"
               type="number"
               min="0"
-              step="any"
+              step="1"
               required
               class="input"
-              :aria-label="t(field.label)"
-              :data-test="`${field.key}-input`"
+              :aria-label="t('keys.concurrencyLimit')"
+              data-test="concurrency_limit-input"
             />
+            <p class="input-hint">{{ t('keys.concurrencyLimitHint') }}</p>
+          </div>
+        </div>
+
+        <div v-for="field in limitFields" :key="field.key" class="space-y-2 rounded-lg border border-gray-200 p-3.5 dark:border-dark-700">
+          <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+            <input v-model="enabled[field.key]" type="checkbox" :class="checkboxClass" :data-test="`enable-${field.key}`" />
+            {{ t(field.label) }}
+          </label>
+          <div v-if="enabled[field.key]" class="pt-1">
+            <div class="relative">
+              <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400">$</span>
+              <input
+                v-model="limits[field.key]"
+                type="number"
+                min="0"
+                step="any"
+                required
+                class="input pl-7"
+                :aria-label="t(field.label)"
+                :data-test="`${field.key}-input`"
+              />
+            </div>
             <p class="input-hint">{{ t('keys.bulkEdit.limitHint') }}</p>
           </div>
         </div>
 
-        <div class="space-y-2">
-          <label class="flex items-center gap-2 text-sm font-medium">
-            <input v-model="enabled.expires_at" type="checkbox" class="checkbox" data-test="enable-expiration" />
+        <div class="space-y-2 rounded-lg border border-gray-200 p-3.5 dark:border-dark-700">
+          <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+            <input v-model="enabled.expires_at" type="checkbox" :class="checkboxClass" data-test="enable-expiration" />
             {{ t('keys.expiration') }}
           </label>
-          <div v-if="enabled.expires_at" class="space-y-2">
-            <label class="flex items-center gap-2 text-sm">
-              <input v-model="neverExpires" type="checkbox" class="checkbox" data-test="never-expires" />
+          <div v-if="enabled.expires_at" class="space-y-2 pt-1">
+            <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <input v-model="neverExpires" type="checkbox" :class="checkboxClass" data-test="never-expires" />
               {{ t('keys.noExpiration') }}
             </label>
             <input
@@ -254,12 +290,12 @@ const submit = async () => {
           </div>
         </div>
 
-        <div v-for="field in ipFields" :key="field.key" class="space-y-2">
-          <label class="flex items-center gap-2 text-sm font-medium">
-            <input v-model="enabled[field.key]" type="checkbox" class="checkbox" :data-test="`enable-${field.key}`" />
+        <div v-for="field in ipFields" :key="field.key" class="space-y-2 rounded-lg border border-gray-200 p-3.5 dark:border-dark-700">
+          <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+            <input v-model="enabled[field.key]" type="checkbox" :class="checkboxClass" :data-test="`enable-${field.key}`" />
             {{ t(field.label) }}
           </label>
-          <div v-if="enabled[field.key]">
+          <div v-if="enabled[field.key]" class="pt-1">
             <textarea
               v-model="ipLists[field.key]"
               rows="3"
@@ -275,8 +311,12 @@ const submit = async () => {
       <p v-if="validationError" role="alert" class="text-sm text-red-600 dark:text-red-400">
         {{ validationError }}
       </p>
-      <div v-if="failures.length" role="alert" class="space-y-2 text-sm text-red-600 dark:text-red-400">
-        <p>{{ t('keys.bulkEdit.failureHint') }}</p>
+      <div
+        v-if="failures.length"
+        role="alert"
+        class="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-300"
+      >
+        <p class="font-medium">{{ t('keys.bulkEdit.failureHint') }}</p>
         <ul class="max-h-40 space-y-1 overflow-y-auto">
           <li v-for="failure in failures" :key="failure.id" class="break-words">
             #{{ failure.id }} {{ failure.name }}: {{ failure.message }}

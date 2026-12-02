@@ -18,6 +18,7 @@ export interface BulkEditRoutingPolicyContext {
   addModelMapping: () => void
   addPresetMapping: (from: string, to: string) => void
   allHeaderOverrideCapable: ComputedRef<boolean>
+  allTargetsAPIKey: ComputedRef<boolean>
   allowedModels: Ref<string[]>
   allOpenAIPassthroughCapable: ComputedRef<boolean>
   allOpenAIOAuthOnly: ComputedRef<boolean>

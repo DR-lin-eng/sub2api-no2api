@@ -25,9 +25,18 @@ describe('model-routed provider catalog', () => {
     expect(modelRoutedBalanceSupported('kimi', 'https://api.cline.bot', '')).toBe(false)
   })
 
-  it('renders the dedicated setup panel per platform', () => {
-    const wrapper = mount(ModelRoutedProviderSetup, { props: { platform: 'cline' } })
-    expect(wrapper.text()).toContain('admin.accounts.modelRoutedProvider.cline.routing')
-    expect(wrapper.find('[data-testid="model-routed-provider-models"]').text()).toContain('cline-pass/glm-5.3')
+  it('renders platform-aware colors and monospace model tags per platform', () => {
+    const clineWrapper = mount(ModelRoutedProviderSetup, { props: { platform: 'cline' } })
+    expect(clineWrapper.text()).toContain('admin.accounts.modelRoutedProvider.cline.routing')
+    expect(clineWrapper.get('[data-testid="model-routed-provider-setup"]').classes()).toContain('border-stone-500/35')
+    expect(clineWrapper.get('[data-testid="model-routed-provider-setup"]').classes()).not.toContain('border-sky-200')
+    const clineModelsEl = clineWrapper.get('[data-testid="model-routed-provider-models"]')
+    expect(clineModelsEl.classes()).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'gap-1']))
+    expect(clineModelsEl.findAll('span.font-mono').length).toBe(CLINE_MODELS.length)
+    expect(clineModelsEl.text()).toContain('cline-pass/glm-5.3')
+
+    const commandCodeWrapper = mount(ModelRoutedProviderSetup, { props: { platform: 'command_code' } })
+    expect(commandCodeWrapper.get('[data-testid="model-routed-provider-setup"]').classes()).toContain('border-sky-500/35')
+    expect(commandCodeWrapper.get('[data-testid="model-routed-provider-models"]').findAll('span.font-mono').length).toBe(COMMAND_CODE_MODELS.length)
   })
 })

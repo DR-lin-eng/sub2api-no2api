@@ -218,20 +218,20 @@ const {
     />
     <div
       v-if="form.platform === 'openai' || form.platform === 'composite'"
-      class="space-y-2"
+      class="border-t border-gray-200 pt-4 dark:border-dark-600 space-y-2"
       data-testid="group-openai-service-tier"
     >
       <label class="input-label">{{ t("admin.groups.form.openaiServiceTier") }}</label>
       <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-        <input v-model="form.force_openai_fast" type="checkbox" class="mt-0.5" data-testid="group-force-openai-fast" />
+        <input v-model="form.force_openai_fast" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700" data-testid="group-force-openai-fast" />
         <span>{{ t("admin.groups.form.forceOpenAIFast") }}</span>
       </label>
       <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-        <input v-model="form.force_openai_ultrafast" type="checkbox" class="mt-0.5" data-testid="group-force-openai-ultrafast" />
+        <input v-model="form.force_openai_ultrafast" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700" data-testid="group-force-openai-ultrafast" />
         <span>{{ t("admin.groups.form.forceOpenAIUltrafast") }}</span>
       </label>
       <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
-        <input v-model="form.free_openai_fast" type="checkbox" class="mt-0.5" data-testid="group-free-openai-fast" />
+        <input v-model="form.free_openai_fast" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700" data-testid="group-free-openai-fast" />
         <span>{{ t("admin.groups.form.freeOpenAIFast") }}</span>
       </label>
       <p class="input-hint">{{ t("admin.groups.form.openaiServiceTierHint") }}</p>
@@ -317,7 +317,7 @@ const {
     </div>
 
     <!-- Subscription Configuration -->
-    <div class="mt-4 border-t pt-4">
+    <div class="mt-4 border-t border-gray-200 pt-4 dark:border-dark-600">
       <div>
         <label class="input-label">{{
           t("admin.groups.subscription.type")
@@ -385,7 +385,7 @@ const {
       </div>
     </div>
 
-    <div class="border-t pt-4">
+    <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
       <div class="mb-3 flex items-center justify-between gap-3">
         <div>
           <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -497,7 +497,7 @@ const {
     />
 
     <!-- 高峰时段倍率配置（仅订阅类型分组） -->
-    <div v-if="form.subscription_type === 'subscription'" class="border-t pt-4">
+    <div v-if="form.subscription_type === 'subscription'" class="border-t border-gray-200 pt-4 dark:border-dark-600">
       <div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
         <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
           <input

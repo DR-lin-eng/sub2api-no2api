@@ -204,7 +204,11 @@ export default {
         retainCount: '归档保留份数',
         retainCountHint: '0 = 永久保留归档',
         badge: '月度归档',
-        deleteConfirm: '该备份为月度归档，不会被自动清理。确定永久删除？'
+        deleteConfirm: '该备份为月度归档，不会被自动清理。确定永久删除？',
+        selectDateRequired: '请至少选择一个归档日期，或开启“同时归档每月最后一天”。',
+        retainPolicyCount: '保留最近 {count} 份归档',
+        retainPolicyPermanent: '永久归档',
+        scheduleDisabledHint: '定时备份当前未开启；月度归档仅在启用定时备份时生效。'
       },
       empty: '暂无备份记录',
       actions: {
@@ -543,7 +547,14 @@ export default {
         hint: '登记已在站外完成的打款。金额从可提返利中扣除，登记后不可撤销。',
         amount: '提现金额',
         submit: '登记提现',
-        success: '线下提现已登记'
+        success: '线下提现已登记',
+        fillMax: '全部',
+        noAvailableQuota: '当前没有可提现的返佣额度',
+        invalidAmount: '请输入大于 0 的提现金额',
+        exceedsQuota: '提现金额不能超过可用额度（${max}）',
+        confirmTitle: '确认登记线下提现',
+        confirmMessage: '确认从该用户的可用返佣额度中扣除 ${amount}？此操作不可撤销。',
+        confirmAction: '确认提现'
       },
       overview: {
         title: '用户返利概览',

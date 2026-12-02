@@ -11,6 +11,7 @@ import {
   type GlobalTempUnschedulableSettings,
   type OverloadCooldownSettings,
   type OAuth401CleanupSettings,
+  type OpenAIImagesOAuthUnavailableCooldownSettings,
   type PanelRateLimitSettings,
   type RateLimit429CooldownSettings,
   type RectifierSettings,
@@ -73,6 +74,14 @@ export async function getRateLimit429CooldownSettings(): Promise<RateLimit429Coo
   const { data } = await apiClient.get<RateLimit429CooldownSettings>(
     "/admin/settings/rate-limit-429-cooldown",
   );
+  return data;
+}
+
+export async function getOpenAIImagesOAuthUnavailableCooldownSettings(): Promise<OpenAIImagesOAuthUnavailableCooldownSettings> {
+  const { data } =
+    await apiClient.get<OpenAIImagesOAuthUnavailableCooldownSettings>(
+      "/admin/settings/openai-images-oauth-unavailable-cooldown",
+    );
   return data;
 }
 

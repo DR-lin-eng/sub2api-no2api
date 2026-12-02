@@ -17,8 +17,14 @@ import {
   applyInterceptWarmup,
   applyPlanType,
   isHeaderOverrideCapable,
+  isValidUpstreamRequestIDHeader,
+  UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY,
   validateHeaderOverrideRows,
 } from './credentialsBuilder'
+import {
+  GEMINI_EXPLICIT_CACHE_MAX_TTL_CREDENTIAL_KEY,
+  parseGeminiExplicitCacheMaxTTL,
+} from './accountEditorFlags'
 import {
   normalizePoolModeRetryCount,
   parsePoolModeRetryStatusCodes,
@@ -66,6 +72,7 @@ type EditorFields =
     | 'editVertexProjectId'
     | 'form'
     | 'geminiExplicitCacheUpstream'
+    | 'geminiExplicitCacheUpstreamMaxTTL'
     | 'grokClientToolCacheEnabled'
     | 'grokOAuthBaseUrl'
     | 'grokOAuthCustomBaseUrlEnabled'
@@ -109,6 +116,7 @@ type EditorFields =
     | 'upstreamBillingAutoProbeEnabled'
     | 'upstreamBillingRateSyncEnabled'
     | 'upstreamBillingGroupSyncEnabled'
+    | 'upstreamRequestIdHeader'
     | 'webSearchEmulationMode'
   > &
   Pick<
@@ -217,8 +225,26 @@ function buildAPIKeyCredentials(
     base_url: context.editBaseUrl.value.trim() || context.defaultBaseUrl.value,
   }
   if (account.platform === 'gemini') {
-    if (context.geminiExplicitCacheUpstream.value) credentials.explicit_cache_upstream = true
-    else delete credentials.explicit_cache_upstream
+    if (context.geminiExplicitCacheUpstream.value) {
+      const parsedMaxTTL = parseGeminiExplicitCacheMaxTTL(
+        context.geminiExplicitCacheUpstreamMaxTTL.value,
+      )
+      if (!parsedMaxTTL.valid) {
+        context.notifications.showError(
+          context.t('admin.accounts.geminiExplicitCacheUpstream.maxTtlInvalid'),
+        )
+        return null
+      }
+      credentials.explicit_cache_upstream = true
+      if (parsedMaxTTL.value !== null) {
+        credentials[GEMINI_EXPLICIT_CACHE_MAX_TTL_CREDENTIAL_KEY] = parsedMaxTTL.value
+      } else {
+        delete credentials[GEMINI_EXPLICIT_CACHE_MAX_TTL_CREDENTIAL_KEY]
+      }
+    } else {
+      delete credentials.explicit_cache_upstream
+      delete credentials[GEMINI_EXPLICIT_CACHE_MAX_TTL_CREDENTIAL_KEY]
+    }
   }
 
   const isCNProvider = ['kimi', 'zhipu', 'deepseek', 'minimax'].includes(account.platform)
@@ -1073,6 +1099,34 @@ function applyAPIKeyBalanceExtra(
   payload.extra = extra
 }
 
+function applyUpstreamRequestIDHeaderExtra(
+  payload: UpdatePayload,
+  account: Account,
+  context: EditAccountUpdatePayloadContext,
+): boolean {
+  const raw = context.upstreamRequestIdHeader.value
+  if (!isValidUpstreamRequestIDHeader(raw)) {
+    context.notifications.showError(
+      context.t('admin.accounts.upstreamRequestIdHeader.invalid'),
+    )
+    return false
+  }
+  const trimmed = raw.trim()
+  const existing =
+    typeof account.extra?.[UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY] === 'string'
+      ? account.extra[UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY].trim()
+      : ''
+  if (!trimmed && !existing) return true
+  const extra: UpdatePayload = {
+    ...((payload.extra as UpdatePayload | undefined) ||
+      (account.extra as UpdatePayload | undefined) ||
+      {}),
+    [UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY]: trimmed,
+  }
+  payload.extra = extra
+  return true
+}
+
 export function buildEditAccountUpdatePayload(
   account: Account,
   context: EditAccountUpdatePayloadContext,
@@ -1113,5 +1167,6 @@ export function buildEditAccountUpdatePayload(
   }
   applyQuotaExtra(payload, account, context)
   applyAPIKeyBalanceExtra(payload, account, context)
+  if (!applyUpstreamRequestIDHeaderExtra(payload, account, context)) return null
   return payload
 }

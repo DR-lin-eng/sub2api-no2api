@@ -101,7 +101,7 @@ const ACCENT: Record<Platform, string> = {
   opencode_go: '#f59e0b', // amber-500,
   command_code: '#0ea5e9', // sky-500,
   cline: '#78716c', // stone-500
-  typesafe: '#f59e0b', // sky-500
+  typesafe: '#f59e0b', // amber-500
   multimodal: '#d946ef', // fuchsia-500
   composite: '#06b6d4', // cyan-500
 }

@@ -113,6 +113,9 @@ vi.mock(
     listAdminApiKeys,
     getOverloadCooldownSettings,
     getRateLimit429CooldownSettings,
+    getOpenAIImagesOAuthUnavailableCooldownSettings: vi
+      .fn()
+      .mockResolvedValue({ cooldown_minutes: 30 }),
     getOAuth401CleanupSettings,
     getGlobalTempUnschedulableSettings,
     getCodexSimulationSettings,

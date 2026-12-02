@@ -28,11 +28,39 @@
             :api-base-url="publicSettings?.api_base_url || ''"
             :custom-endpoints="publicSettings?.custom_endpoints || []"
           />
+          <div
+            v-if="selectedKeyIds.length > 0"
+            data-test="bulk-selection-bar"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50/70 px-4 py-2.5 dark:border-primary-800/50 dark:bg-primary-900/20"
+          >
+            <span class="text-sm font-medium text-primary-800 dark:text-primary-200">
+              {{ t('keys.bulkEdit.selectedCount', { count: selectedKeyIds.length }) }}
+            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                data-test="bulk-edit-keys"
+                @click="showBulkEditModal = true"
+              >
+                <Icon name="edit" size="sm" class="mr-1.5" />
+                {{ t('keys.bulkEdit.button', { count: selectedKeyIds.length }) }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-test="clear-selection"
+                @click="updateSelectedKeyIds([])"
+              >
+                {{ t('common.clearSelection') }}
+              </button>
+            </div>
+          </div>
         </div>
       </template>
 
       <template #actions>
-        <div class="flex justify-end gap-3">
+        <div class="flex flex-wrap items-center justify-end gap-3">
           <button
             @click="loadApiKeys"
             :disabled="loading"
@@ -73,16 +101,6 @@
               </button>
             </div>
           </div>
-          <button
-            v-if="selectedKeyIds.length > 0"
-            type="button"
-            class="btn btn-secondary"
-            data-test="bulk-edit-keys"
-            @click="showBulkEditModal = true"
-          >
-            <Icon name="edit" size="md" class="mr-2" />
-            {{ t('keys.bulkEdit.button', { count: selectedKeyIds.length }) }}
-          </button>
           <button @click="showCreateModal = true" class="btn btn-primary" data-tour="keys-create-btn">
             <Icon name="plus" size="md" class="mr-2" />
             {{ t('keys.createKey') }}
@@ -1111,6 +1129,7 @@ const handleDelete = async () => {
   try {
     const keyID = selectedKey.value.id
     await stepUp.run(() => keysAPI.delete(keyID))
+    updateSelectedKeyIds(selectedKeyIds.value.filter(id => id !== keyID))
     appStore.showSuccess(t('keys.keyDeletedSuccess'))
     showDeleteDialog.value = false
     loadApiKeys()

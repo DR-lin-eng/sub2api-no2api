@@ -101,7 +101,7 @@
             {{ t('admin.channels.form.defaultPrices') }}
             <span class="ml-1 font-normal text-gray-400">$/MTok</span>
           </label>
-          <div class="pricing-default-grid mt-1 grid gap-2">
+          <div class="pricing-default-grid mt-1 grid items-end gap-2">
             <div>
               <label class="text-xs text-gray-400">{{ t('admin.channels.form.inputPrice') }}</label>
               <input :value="entry.input_price" @input="emitField('input_price', ($event.target as HTMLInputElement).value)"
@@ -127,32 +127,6 @@
               <input :value="entry.cache_write_12h_price" @input="emitField('cache_write_12h_price', ($event.target as HTMLInputElement).value)"
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.cacheWrite12hPricePlaceholder')" data-testid="pricing-cache_write_12h_price" />
             </div>
-            <div v-if="props.enableTierMultipliers">
-              <label class="text-xs text-gray-400">{{ t('admin.channels.form.fastMultiplier') }}</label>
-              <input :value="entry.fast_multiplier" @input="emitField('fast_multiplier', ($event.target as HTMLInputElement).value)"
-                type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-fast_multiplier" />
-            </div>
-            <div v-if="props.enableTierMultipliers">
-              <label class="text-xs text-gray-400">{{ t('admin.channels.form.flexMultiplier') }}</label>
-              <input :value="entry.flex_multiplier" @input="emitField('flex_multiplier', ($event.target as HTMLInputElement).value)"
-                type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-flex_multiplier" />
-            </div>
-            <div v-if="props.enableTierMultipliers">
-              <label class="text-xs text-gray-400">{{ t('admin.channels.form.ultrafastMultiplier') }}</label>
-              <input :value="entry.ultrafast_multiplier" @input="emitField('ultrafast_multiplier', ($event.target as HTMLInputElement).value)"
-                type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-ultrafast_multiplier" />
-            </div>
-            <div v-if="props.enableTierMultipliers" class="col-span-full" data-testid="pricing-reasoning-effort-multipliers">
-              <label class="text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliers') }}</label>
-              <p class="text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliersHint') }}</p>
-              <div class="mt-0.5 grid grid-cols-4 gap-2 sm:grid-cols-6">
-                <div v-for="effort in REASONING_EFFORT_BILLING_KEYS" :key="effort">
-                  <label class="text-xs text-gray-400">{{ effort }}</label>
-                  <input :value="entry.reasoning_effort_multipliers?.[effort] ?? ''" @input="emitReasoningMultiplier(effort, ($event.target as HTMLInputElement).value)"
-                    type="number" step="any" min="0" class="input mt-0.5 text-sm" placeholder="1" :data-testid="`pricing-reasoning-${effort}`" />
-                </div>
-              </div>
-            </div>
             <div>
               <label class="text-xs text-gray-400">{{ t('admin.channels.form.cacheReadPrice') }}</label>
               <input :value="entry.cache_read_price" @input="emitField('cache_read_price', ($event.target as HTMLInputElement).value)"
@@ -169,7 +143,7 @@
                 type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.pricePlaceholder')" />
             </div>
             <label class="col-span-full flex items-start gap-2 text-xs text-gray-500 dark:text-gray-400">
-              <input type="checkbox" class="mt-0.5" :checked="entry.inherit_catalog_image_prices === true"
+              <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700" :checked="entry.inherit_catalog_image_prices === true"
                 @change="emit('update', { ...entry, inherit_catalog_image_prices: ($event.target as HTMLInputElement).checked })"
                 data-testid="pricing-inherit_catalog_image_prices" />
               <span>
@@ -177,6 +151,44 @@
                 <span class="block text-gray-400">{{ t('admin.channels.form.inheritCatalogImagePricesHint') }}</span>
               </span>
             </label>
+          </div>
+
+          <!-- Multipliers (×) -->
+          <div
+            v-if="props.enableTierMultipliers"
+            class="mt-3 space-y-2.5 border-t border-gray-200 pt-3 dark:border-dark-600"
+          >
+            <label class="block text-xs font-medium text-gray-500 dark:text-gray-400">
+              {{ t('admin.channels.form.multipliersSection') }}
+            </label>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div>
+                <label class="text-xs text-gray-400">{{ t('admin.channels.form.fastMultiplier') }}</label>
+                <input :value="entry.fast_multiplier" @input="emitField('fast_multiplier', ($event.target as HTMLInputElement).value)"
+                  type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-fast_multiplier" />
+              </div>
+              <div>
+                <label class="text-xs text-gray-400">{{ t('admin.channels.form.flexMultiplier') }}</label>
+                <input :value="entry.flex_multiplier" @input="emitField('flex_multiplier', ($event.target as HTMLInputElement).value)"
+                  type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-flex_multiplier" />
+              </div>
+              <div>
+                <label class="text-xs text-gray-400">{{ t('admin.channels.form.ultrafastMultiplier') }}</label>
+                <input :value="entry.ultrafast_multiplier" @input="emitField('ultrafast_multiplier', ($event.target as HTMLInputElement).value)"
+                  type="number" step="any" min="0" class="input mt-0.5 text-sm" :placeholder="t('admin.channels.form.tierMultiplierPlaceholder')" data-testid="pricing-ultrafast_multiplier" />
+              </div>
+            </div>
+            <div data-testid="pricing-reasoning-effort-multipliers">
+              <label class="text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliers') }}</label>
+              <p class="text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliersHint') }}</p>
+              <div class="mt-0.5 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                <div v-for="effort in REASONING_EFFORT_BILLING_KEYS" :key="effort">
+                  <label class="text-xs text-gray-400">{{ effort }}</label>
+                  <input :value="entry.reasoning_effort_multipliers?.[effort] ?? ''" @input="emitReasoningMultiplier(effort, ($event.target as HTMLInputElement).value)"
+                    type="number" step="any" min="0" class="input mt-0.5 text-sm" placeholder="1" :data-testid="`pricing-reasoning-${effort}`" />
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Token intervals -->
@@ -255,7 +267,7 @@
         <div v-else-if="entry.billing_mode === 'image' || entry.billing_mode === 'video'">
           <label class="mt-3 block text-xs font-medium text-gray-500 dark:text-gray-400">
             {{ entry.billing_mode === 'video' ? t('admin.channels.form.defaultVideoPrice') : t('admin.channels.form.defaultImagePrice') }}
-            <span class="ml-1 font-normal text-gray-400">$</span>
+            <span class="ml-1 font-normal text-gray-400">{{ entry.billing_mode === 'video' ? '$/s' : '$' }}</span>
           </label>
           <div class="mt-1 w-48">
             <input :value="entry.per_request_price" @input="emitField('per_request_price', ($event.target as HTMLInputElement).value)"
@@ -397,8 +409,16 @@ async function onModelsUpdate(newModels: string[]) {
   emit('update', draft)
 
   if (previous.billing_mode !== 'token' || previous.models.length || newModels.length !== 1) return
-  const prices = [previous.input_price, previous.output_price, previous.cache_write_price,
-    previous.cache_read_price, previous.image_input_price, previous.image_output_price]
+  const prices = [
+    previous.input_price,
+    previous.output_price,
+    previous.cache_write_price,
+    previous.cache_write_1h_price,
+    previous.cache_write_12h_price,
+    previous.cache_read_price,
+    previous.image_input_price,
+    previous.image_output_price,
+  ]
   if (prices.some(price => price != null && price !== '')) return
 
   try {
@@ -410,8 +430,8 @@ async function onModelsUpdate(newModels: string[]) {
       input_price: perTokenToMTok(result.input_price ?? null),
       output_price: perTokenToMTok(result.output_price ?? null),
       cache_write_price: perTokenToMTok(result.cache_write_price ?? null),
-    cache_write_1h_price: perTokenToMTok(result.cache_write_1h_price ?? null),
-    cache_write_12h_price: perTokenToMTok(result.cache_write_12h_price ?? null),
+      cache_write_1h_price: perTokenToMTok(result.cache_write_1h_price ?? null),
+      cache_write_12h_price: perTokenToMTok(result.cache_write_12h_price ?? null),
       cache_read_price: perTokenToMTok(result.cache_read_price ?? null),
       image_input_price: perTokenToMTok(result.image_input_price ?? null),
       image_output_price: perTokenToMTok(result.image_output_price ?? null),

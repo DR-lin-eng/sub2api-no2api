@@ -4,12 +4,12 @@
       <div class="min-w-0 flex-1 sm:max-w-sm">
         <label class="block text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.channels.form.timePricing') }}</label>
         <label :for="`${idPrefix}-timezone`" class="mt-2 block text-xs text-gray-400">{{ t('admin.channels.form.timezone') }}</label>
-        <input :id="`${idPrefix}-timezone`" :value="modelValue.timezone" list="channel-time-pricing-timezones" class="input mt-1 w-full text-sm" placeholder="Asia/Shanghai" @input="updateTimezone(($event.target as HTMLInputElement).value)" />
-        <datalist id="channel-time-pricing-timezones">
+        <input :id="`${idPrefix}-timezone`" :value="modelValue.timezone" :list="`${idPrefix}-timezones`" class="input mt-1 w-full text-sm" placeholder="Asia/Shanghai" @input="updateTimezone(($event.target as HTMLInputElement).value)" />
+        <datalist :id="`${idPrefix}-timezones`">
           <option v-for="timezone in commonTimezones" :key="timezone" :value="timezone" />
         </datalist>
         <label class="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-          <input type="checkbox" :checked="modelValue.weekdays_only === true" data-testid="time-pricing-weekdays-only" @change="updateWeekdaysOnly(($event.target as HTMLInputElement).checked)" />
+          <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700" :checked="modelValue.weekdays_only === true" data-testid="time-pricing-weekdays-only" @change="updateWeekdaysOnly(($event.target as HTMLInputElement).checked)" />
           {{ t('admin.channels.form.timePricingWeekdaysOnly') }}
         </label>
       </div>

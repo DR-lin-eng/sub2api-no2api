@@ -263,6 +263,32 @@ describe('user UsageView', () => {
       .toEqual(expect.arrayContaining([expect.objectContaining({ key: 'actions' })]))
   })
 
+  it('hides request_id column by default and forwards native_compaction_v2 filter', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+
+    const columns = wrapper.getComponent({ name: 'UsageTable' }).props('columns')
+    expect(columns).not.toEqual(expect.arrayContaining([expect.objectContaining({ key: 'request_id' })]))
+
+    expect(wrapper.find('[data-testid="user-compaction-filter"]').exists()).toBe(true)
+
+    query.mockClear()
+    const vm = wrapper.vm as any
+    vm.filters.native_compaction_v2 = true
+    vm.applyFilters()
+    await flushPromises()
+
+    expect(query).toHaveBeenCalledWith(
+      expect.objectContaining({ native_compaction_v2: true }),
+      expect.anything(),
+    )
+
+    query.mockClear()
+    vm.resetFilters()
+    await flushPromises()
+    expect(vm.filters.native_compaction_v2).toBeNull()
+  })
+
   it('exports csv with current filters and without admin-only fields', async () => {
     const wrapper = mountUsageView()
     await flushPromises()

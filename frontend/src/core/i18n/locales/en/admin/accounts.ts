@@ -704,6 +704,7 @@ export default {
       addModel: 'Add',
       modelExists: 'Model already exists',
       modelMappingConflict: 'A mapping already exists for {from} → {to}. Modify or remove it under Model Mapping before adding this whitelist model',
+      whitelistNoWildcard: 'Wildcards (*) are not supported in Whitelist mode; switch to Model Mapping mode instead',
       modelCount: '{count} models',
       poolMode: 'Pool Mode',
       poolModeHint: 'Enable when upstream is an account pool; errors won\'t mark local account status',
@@ -755,7 +756,17 @@ export default {
         tooManyEntries: 'Too many header override entries (max 64)',
         invalidVariable: 'Invalid variable: use one of the identity variables listed below',
         variableNotAllowed: 'OAuth accounts do not support identity variables; use a fixed value',
-        variablesHint: 'Identity variables (API key accounts only; replaced with the gateway identity of each request, and the header is not sent when no user is available):'
+        variablesHint: 'Identity variables (API key accounts only; replaced with the gateway identity of each request, and the header is not sent when no user is available):',
+        variablesDisabledHint: 'OAuth accounts do not support identity variables; configure fixed header values instead.',
+        variableCopied: 'Copied {token}'
+      },
+      upstreamRequestIdHeader: {
+        title: 'Upstream Request ID Header',
+        hint: 'Optional HTTP response header returned by this upstream to record in usage logs',
+        placeholder: 'e.g. x-request-id or request-id',
+        desc: 'Leave empty to disable recording. Must be a valid HTTP header name (RFC 7230 token, at most 64 bytes).',
+        bulkHint: 'Leave empty and check the box to clear the configured header across selected accounts.',
+        invalid: 'Invalid HTTP header name (only letters, digits and !#$%&\'*+-.^_`|~ are allowed, max 64 bytes)'
       },
       grokCustomBaseUrl: {
         title: 'Custom Upstream URL',
@@ -770,7 +781,11 @@ export default {
       },
       geminiExplicitCacheUpstream: {
         title: 'Explicit Context Cache (cachedContents)',
-        hint: 'Allow /v1beta/cachedContents on this third-party Gemini API key upstream. Turn on only when the upstream supports Gemini cachedContents; requests that reference a cache are then pinned to this account.'
+        hint: 'Allow /v1beta/cachedContents on this third-party Gemini API key upstream. Turn on only when the upstream supports Gemini cachedContents; requests that reference a cache are then pinned to this account.',
+        maxTtlLabel: 'Upstream Max TTL (seconds)',
+        maxTtlPlaceholder: 'Optional, e.g. 3600 (uses global cap when empty)',
+        maxTtlHint: 'Optional cap for third-party gateways that reject longer cache TTLs. Must be a positive integer in seconds.',
+        maxTtlInvalid: 'Upstream Max TTL must be a positive integer (seconds)'
       },
       grokClientToolCache: {
         title: 'Client Tool Cache (May Change Automatic Tool Selection)',
@@ -1469,7 +1484,7 @@ export default {
       },
       claudeResetCredits,
       openaiQuotaReset: {
-        count: 'Credits', reset: 'Reset', localStats: 'Local counters', serverUsage: 'Server token usage', serverUsageFields: { lifetimeTokens: 'Lifetime tokens', peakDailyTokens: 'Peak daily tokens', longestRunningTurnSec: 'Longest running turn', currentStreakDays: 'Current streak', longestStreakDays: 'Longest streak', dailyBucket: 'Daily tokens', currentResetCycleTokens: 'Current reset-cycle tokens', approximate: 'approx.' },
+        count: 'Credits', reset: 'Reset', localStats: 'Local counters', serverUsage: 'Server token usage', serverUsageFields: { lifetimeTokens: 'Lifetime tokens', peakDailyTokens: 'Peak daily tokens', longestRunningTurnSec: 'Longest running turn', currentStreakDays: 'Current streak', longestStreakDays: 'Longest streak', dailyBucket: 'Daily tokens', dailyBucketsSummary: 'Daily breakdown ({count})', currentResetCycleTokens: 'Current reset-cycle tokens', approximate: 'approx.' },
         countTooltipLoad: 'Server data is loaded by the Query button',
         countTooltipRefresh: 'Server data is refreshed by the Query button',
         resetTooltipReady: 'Consume 1 reset credit to immediately restore the window',

@@ -77,8 +77,23 @@
               <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
                 <div>{{ row.endpoint || '-' }}</div>
                 <div class="text-xs text-gray-400">{{ row.provider || '-' }} / {{ row.model || '-' }}</div>
-                <div v-if="row.engine_meta?.engine" class="text-xs text-gray-400" data-testid="moderation-log-engine">
-                  {{ t('admin.riskControl.engineMetaLabel', { engine: row.engine_meta.engine, model: row.engine_meta.model || '-' }) }}
+                <div v-if="row.engine_meta?.engine" class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-400" data-testid="moderation-log-engine">
+                  <span>
+                    {{ t('admin.riskControl.engineMetaLabel', { engine: engineLabel(row.engine_meta.engine), model: row.engine_meta.model || '-' }) }}
+                  </span>
+                  <span
+                    v-if="row.engine_meta.rules_version"
+                    class="inline-flex rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-900/20 dark:text-indigo-300"
+                  >
+                    {{ t('admin.riskControl.engineRulesVersion', { version: row.engine_meta.rules_version }) }}
+                  </span>
+                  <span
+                    v-if="(row.engine_meta.skipped_images ?? 0) > 0"
+                    class="inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                    data-testid="moderation-log-skipped-images"
+                  >
+                    {{ t('admin.riskControl.engineSkippedImages', { count: row.engine_meta.skipped_images }) }}
+                  </span>
                 </div>
               </td>
               <td class="whitespace-nowrap px-5 py-4">
@@ -174,6 +189,31 @@
         <div v-if="inputDetailRow.matched_keyword" class="rounded-lg border border-red-100 bg-red-50 p-4 dark:border-red-900/60 dark:bg-red-900/20">
           <p class="text-xs font-medium text-red-500 dark:text-red-300">{{ t('admin.riskControl.matchedKeyword') }}</p>
           <p class="mt-1 truncate text-sm font-semibold text-red-700 dark:text-red-200" :title="inputDetailRow.matched_keyword">{{ inputDetailRow.matched_keyword }}</p>
+        </div>
+        <div
+          v-if="inputDetailRow.engine_meta"
+          class="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/70 sm:col-span-2 lg:col-span-4"
+          data-testid="moderation-detail-engine-meta"
+        >
+          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.engine') }}</p>
+          <div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
+            <span class="font-semibold text-gray-900 dark:text-white">
+              {{ t('admin.riskControl.engineMetaLabel', { engine: engineLabel(inputDetailRow.engine_meta.engine), model: inputDetailRow.engine_meta.model || '-' }) }}
+            </span>
+            <span
+              v-if="inputDetailRow.engine_meta.rules_version"
+              class="inline-flex rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-900/20 dark:text-indigo-300"
+            >
+              {{ t('admin.riskControl.engineRulesVersion', { version: inputDetailRow.engine_meta.rules_version }) }}
+            </span>
+            <span
+              v-if="(inputDetailRow.engine_meta.skipped_images ?? 0) > 0"
+              class="inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+              data-testid="moderation-detail-skipped-images"
+            >
+              {{ t('admin.riskControl.engineSkippedImages', { count: inputDetailRow.engine_meta.skipped_images }) }}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -280,6 +320,12 @@ const inputDetailRow = ref<ContentModerationLog | null>(null)
 const inputDetailText = computed(
   () => inputDetailRow.value?.input_excerpt || inputDetailRow.value?.error || '-',
 )
+
+function engineLabel(engine: string): string {
+  if (engine === 'typesafe') return t('admin.riskControl.engineTypeSafe')
+  if (engine === 'openai') return t('admin.riskControl.engineOpenAI')
+  return engine || '-'
+}
 
 function canUnbanRow(row: ContentModerationLog): boolean {
   return Boolean(row.auto_banned && row.user_id && row.user_status === 'disabled')

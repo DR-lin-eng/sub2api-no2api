@@ -32,6 +32,10 @@
       </div>
 
       <BulkEditRoutingPolicyFields :context="bulkEditRoutingPolicyContext" />
+      <BulkEditUpstreamRequestIDHeaderOption
+        v-model:enable-update="enableUpstreamRequestIdHeader"
+        v-model:header-name="upstreamRequestIdHeader"
+      />
       <BulkEditCPAFields v-if="allTargetsAPIKey" :context="bulkEditCPAContext" />
 
       <div v-if="allOpenAIPassthroughCapable" class="border-t border-gray-200 pt-4 dark:border-dark-600">
@@ -660,27 +664,15 @@ import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import GroupSelector from '@/common/widgets/data/GroupSelector.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
-import {
-  getPresetMappingsByPlatform
-} from '@/features/admin-accounts/presentation/composables/useModelWhitelist'
-import {
-  isHeaderOverrideCapable,
-  validateHeaderOverrideRows,
-  type HeaderOverrideRow
-} from '@/features/admin-accounts/presentation/credentialsBuilder'
-import {
-  OPENAI_WS_MODE_CTX_POOL,
-  OPENAI_WS_MODE_OFF,
-  OPENAI_WS_MODE_PASSTHROUGH,
-  OPENAI_WS_MODE_HTTP_BRIDGE,
-  resolveOpenAIWSModeConcurrencyHintKey
-} from '@/core/utils/openaiWsMode'
-import type { OpenAIWSMode } from '@/core/utils/openaiWsMode'
+import { getPresetMappingsByPlatform } from '@/features/admin-accounts/presentation/composables/useModelWhitelist'
+import { isHeaderOverrideCapable, isValidUpstreamRequestIDHeader, validateHeaderOverrideRows, type HeaderOverrideRow } from '@/features/admin-accounts/presentation/credentialsBuilder'
+import { OPENAI_WS_MODE_CTX_POOL, OPENAI_WS_MODE_OFF, OPENAI_WS_MODE_PASSTHROUGH, OPENAI_WS_MODE_HTTP_BRIDGE, resolveOpenAIWSModeConcurrencyHintKey, type OpenAIWSMode } from '@/core/utils/openaiWsMode'
 import { buildBulkAccountUpdatePayload } from '@/features/admin-accounts/presentation/accountBulkUpdatePayload'
 import { type CodexFingerprintMode, type ModelMapping } from '@/features/admin-accounts/presentation/accountFormPolicy'
 import type { BulkEditCPAContext, BulkEditCapacityContext, BulkEditRoutingPolicyContext } from '@/features/admin-accounts/presentation/bulkEditAccountContext'
 import { areUpstreamBillingProbeTargetsEligible } from '@/features/admin-accounts/presentation/upstreamBillingProbeEligibility'
 import BulkEditRoutingPolicyFields from './BulkEditRoutingPolicyFields.vue'
+import BulkEditUpstreamRequestIDHeaderOption from './BulkEditUpstreamRequestIDHeaderOption.vue'
 import BulkEditCPAFields from './BulkEditCPAFields.vue'
 import BulkEditCapacityFields from './BulkEditCapacityFields.vue'
 import BulkEditCodexOptions from './BulkEditCodexOptions.vue'
@@ -818,6 +810,7 @@ const enableModelRestriction = ref(false)
 const enableCustomErrorCodes = ref(false)
 const enableInterceptWarmup = ref(false)
 const enableHeaderOverride = ref(false)
+const enableUpstreamRequestIdHeader = ref(false)
 const enableProxy = ref(false)
 const enableConcurrency = ref(false)
 const enableLoadFactor = ref(false)
@@ -862,6 +855,7 @@ const customErrorCodeInput = ref<number | null>(null)
 const interceptWarmupRequests = ref(false)
 const headerOverrideEnabled = ref(false)
 const headerOverrideRows = ref<HeaderOverrideRow[]>([])
+const upstreamRequestIdHeader = ref('')
 const proxyId = ref<number | null>(null)
 const concurrency = ref(1)
 const loadFactor = ref<number | null>(null)
@@ -1040,65 +1034,26 @@ const removeErrorCode = (code: number) => {
 }
 
 const bulkEditRoutingPolicyContext = {
-  addCustomErrorCode,
-  addModelMapping,
-  addPresetMapping,
-  allHeaderOverrideCapable,
-  allOpenAIOAuthOnly,
-  allowedModels,
-  allOpenAIPassthroughCapable,
-  allTargetsGrok,
-  baseUrl,
-  commonErrorCodes,
-  customErrorCodeInput,
-  enableBaseUrl,
-  enableCustomErrorCodes,
-  enableHeaderOverride,
-  enableInterceptWarmup,
-  enableModelRestriction,
-  enableOpenAIFlattenNamespaces,
-  enableOpenAIPassthrough, editPassthroughModelFilter,
-  filteredPresets,
-  headerOverrideEnabled,
-  headerOverrideRows,
-  interceptWarmupRequests,
-  isOpenAIModelRestrictionDisabled,
-  modelMappings,
-  modelRestrictionMode,
-  openaiFlattenNamespacesEnabled,
-  openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled,
-  removeErrorCode,
-  removeModelMapping,
-  selectedErrorCodes,
-  t,
-  targetSelectedPlatforms,
+  addCustomErrorCode, addModelMapping, addPresetMapping, allHeaderOverrideCapable,
+  allOpenAIOAuthOnly, allowedModels, allOpenAIPassthroughCapable, allTargetsAPIKey,
+  allTargetsGrok, baseUrl, commonErrorCodes, customErrorCodeInput, enableBaseUrl,
+  enableCustomErrorCodes, enableHeaderOverride, enableInterceptWarmup, enableModelRestriction,
+  enableOpenAIFlattenNamespaces, enableOpenAIPassthrough, editPassthroughModelFilter,
+  filteredPresets, headerOverrideEnabled, headerOverrideRows, interceptWarmupRequests,
+  isOpenAIModelRestrictionDisabled, modelMappings, modelRestrictionMode,
+  openaiFlattenNamespacesEnabled, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled,
+  removeErrorCode, removeModelMapping, selectedErrorCodes, t, targetSelectedPlatforms,
   toggleErrorCode,
 } satisfies BulkEditRoutingPolicyContext
 
 const bulkEditCPAContext = {
-  MAX_CPA_CONCURRENCY_PER_CREDENTIAL,
-  cpaConcurrencyPerCredential,
-  cpaExcludeAbnormalCredentials,
-  cpaManagementPassword,
-  cpaManagementUrl,
-  cpaModeEnabled,
-  cpaUseBaseUrl,
-  enableCPA,
-  t,
+  MAX_CPA_CONCURRENCY_PER_CREDENTIAL, cpaConcurrencyPerCredential, cpaExcludeAbnormalCredentials,
+  cpaManagementPassword, cpaManagementUrl, cpaModeEnabled, cpaUseBaseUrl, enableCPA, t,
 } satisfies BulkEditCPAContext
 
 const bulkEditCapacityContext = {
-  concurrency,
-  enableConcurrency,
-  enableLoadFactor,
-  enablePriority,
-  enableProxy,
-  enableRateMultiplier,
-  loadFactor,
-  priority,
-  proxyId,
-  rateMultiplier,
-  t,
+  concurrency, enableConcurrency, enableLoadFactor, enablePriority, enableProxy,
+  enableRateMultiplier, loadFactor, priority, proxyId, rateMultiplier, t,
 } satisfies BulkEditCapacityContext
 
 const buildUpdatePayload = (): Record<string, unknown> | null => {
@@ -1152,6 +1107,8 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     enableHeaderOverride: enableHeaderOverride.value,
     headerOverrideEnabled: headerOverrideEnabled.value,
     headerOverrideRows: headerOverrideRows.value,
+    enableUpstreamRequestIdHeader: enableUpstreamRequestIdHeader.value,
+    upstreamRequestIdHeader: upstreamRequestIdHeader.value,
     enableOpenAIWSMode: enableOpenAIWSMode.value,
     openaiOAuthResponsesWebSocketV2Mode: openaiOAuthResponsesWebSocketV2Mode.value,
     enableOpenAIAPIKeyWSMode: enableOpenAIAPIKeyWSMode.value,
@@ -1250,6 +1207,7 @@ const handleSubmit = async () => {
     enableCustomErrorCodes.value ||
     enableInterceptWarmup.value ||
     enableHeaderOverride.value ||
+    enableUpstreamRequestIdHeader.value ||
     enableProxy.value ||
     enableConcurrency.value ||
     enableLoadFactor.value ||
@@ -1301,11 +1259,16 @@ const handleSubmit = async () => {
       appStore.showError(t('admin.accounts.headerOverride.bulkEmptyRows'))
       return
     }
-    const headerError = validateHeaderOverrideRows(headerOverrideRows.value)
+    const headerError = validateHeaderOverrideRows(headerOverrideRows.value, { allowVariables: allTargetsAPIKey.value })
     if (headerError) {
       appStore.showError(t(`admin.accounts.headerOverride.${headerError}`))
       return
     }
+  }
+
+  if (enableUpstreamRequestIdHeader.value && !isValidUpstreamRequestIDHeader(upstreamRequestIdHeader.value)) {
+    appStore.showError(t('admin.accounts.upstreamRequestIdHeader.invalid'))
+    return
   }
 
   if (enableCPA.value && cpaModeEnabled.value) {
@@ -1409,6 +1372,7 @@ watch(
       enableCustomErrorCodes.value = false
       enableInterceptWarmup.value = false
       enableHeaderOverride.value = false
+      enableUpstreamRequestIdHeader.value = false
       enableProxy.value = false
       enableConcurrency.value = false
       enableLoadFactor.value = false
@@ -1459,6 +1423,7 @@ watch(
       interceptWarmupRequests.value = false
       headerOverrideEnabled.value = false
       headerOverrideRows.value = []
+      upstreamRequestIdHeader.value = ''
       proxyId.value = null
       concurrency.value = 1
       loadFactor.value = null

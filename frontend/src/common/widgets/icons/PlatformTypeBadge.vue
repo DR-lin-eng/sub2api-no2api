@@ -68,6 +68,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AccountPlatform, AccountType } from '@/types'
+import { platformLabel as getPlatformLabel } from '@/core/utils/platformColors'
 import { openAIPlanTypeFamily, openAIPlanTypeLabel } from '@/core/utils/planType'
 import GrokFreeIcon from './GrokFreeIcon.vue'
 import PlatformIcon from './PlatformIcon.vue'
@@ -86,19 +87,7 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const platformLabel = computed(() => {
-  if (props.platform === 'anthropic') return 'Anthropic'
-  if (props.platform === 'openai') return 'OpenAI'
-  if (props.platform === 'antigravity') return 'Antigravity'
-    if (props.platform === 'grok') return 'Grok'
-    if (props.platform === 'kimi') return 'Kimi'
-    if (props.platform === 'zhipu') return 'Zhipu GLM'
-    if (props.platform === 'deepseek') return 'DeepSeek'
-    if (props.platform === 'minimax') return 'MiniMax'
-    if (props.platform === 'opencode_go') return 'OpenCode'
-    if (props.platform === 'multimodal') return 'Multimodal'
-    return 'Gemini'
-})
+const platformLabel = computed(() => getPlatformLabel(props.platform))
 
 const normalizedAuthMode = computed(() =>
   (props.authMode || '').trim().toLowerCase().replace(/[\s_-]+/g, '')
@@ -204,6 +193,9 @@ const platformClass = computed(() => {
     if (props.platform === 'deepseek') return 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300'
     if (props.platform === 'minimax') return 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300'
     if (props.platform === 'opencode_go') return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+    if (props.platform === 'command_code') return 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
+    if (props.platform === 'cline') return 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300'
+    if (props.platform === 'typesafe') return 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
     if (props.platform === 'multimodal') return 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/30 dark:text-fuchsia-300'
   return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
 })
@@ -226,6 +218,9 @@ const typeClass = computed(() => {
     if (props.platform === 'deepseek') return 'bg-cyan-100 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-300'
     if (props.platform === 'minimax') return 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300'
     if (props.platform === 'opencode_go') return 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300'
+    if (props.platform === 'command_code') return 'bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300'
+    if (props.platform === 'cline') return 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300'
+    if (props.platform === 'typesafe') return 'bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300'
     if (props.platform === 'multimodal') return 'bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-900/30 dark:text-fuchsia-300'
   return 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
 })

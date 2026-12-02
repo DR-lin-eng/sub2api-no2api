@@ -133,16 +133,18 @@
         </template>
 
         <template #cell-stream="{ row }">
-          <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getRequestTypeBadgeClass(row)">
-            {{ getRequestTypeLabel(row) }}
-          </span>
-          <span
-            v-if="row.native_compaction_v2"
-            data-testid="native-compaction-badge"
-            class="ml-1 inline-flex items-center rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
-          >
-            {{ t('usage.nativeCompactionV2') }}
-          </span>
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getRequestTypeBadgeClass(row)">
+              {{ getRequestTypeLabel(row) }}
+            </span>
+            <span
+              v-if="row.native_compaction_v2"
+              data-testid="native-compaction-badge"
+              class="inline-flex items-center rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
+            >
+              {{ t('usage.nativeCompactionV2') }}
+            </span>
+          </div>
         </template>
 
         <template #cell-billing_mode="{ row }">
@@ -181,7 +183,9 @@
                 <div v-if="row.cache_creation_tokens > 0" class="inline-flex items-center gap-1">
                   <svg class="h-3.5 w-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                   <span class="font-medium text-amber-600 dark:text-amber-400">{{ formatCacheTokens(row.cache_creation_tokens) }}</span>
+                  <span v-if="(row.cache_creation_30m_tokens ?? 0) > 0" data-testid="cache-30m-badge" class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-amber-100 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30">30m</span>
                   <span v-if="row.cache_creation_1h_tokens > 0" class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-orange-100 text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400 dark:ring-orange-500/30">1h</span>
+                  <span v-if="(row.cache_creation_12h_tokens ?? 0) > 0" data-testid="cache-12h-badge" class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-purple-100 text-purple-600 ring-1 ring-inset ring-purple-200 dark:bg-purple-500/20 dark:text-purple-300 dark:ring-purple-500/30">12h</span>
                   <span v-if="row.cache_ttl_overridden" :title="t('usage.cacheTtlOverriddenHint')" class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30 cursor-help">R</span>
                 </div>
               </div>
@@ -331,12 +335,25 @@
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
         <template #cell-upstream_request_id="{ row }">
-          <span
-            v-if="row.upstream_request_id"
-            class="block max-w-[160px] truncate font-mono text-xs text-gray-500 dark:text-gray-400"
-            :title="row.upstream_request_id"
-          >{{ row.upstream_request_id }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <template v-if="isAdminAudience">
+            <div v-if="row.upstream_request_id" class="flex max-w-[160px] items-center gap-1.5">
+              <span class="truncate font-mono text-xs text-gray-500 dark:text-gray-400" :title="row.upstream_request_id">
+                {{ row.upstream_request_id }}
+              </span>
+              <button
+                type="button"
+                data-testid="copy-upstream-request-id"
+                class="shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+                :class="copiedUpstreamRequestId === row.upstream_request_id ? 'text-emerald-500 hover:text-emerald-500' : ''"
+                :title="copiedUpstreamRequestId === row.upstream_request_id ? t('usage.detail.upstreamRequestIdCopied') : t('usage.detail.copyUpstreamRequestId')"
+                :aria-label="copiedUpstreamRequestId === row.upstream_request_id ? t('usage.detail.upstreamRequestIdCopied') : t('usage.detail.copyUpstreamRequestId')"
+                @click.stop="copyUpstreamRequestId(row.upstream_request_id)"
+              >
+                <Icon :name="copiedUpstreamRequestId === row.upstream_request_id ? 'check' : 'copy'" size="sm" class="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          </template>
         </template>
 
         <template #cell-user_agent="{ row }">
@@ -412,8 +429,15 @@
               <span class="font-medium text-pink-300">{{ tokenTooltipData.image_output_tokens.toLocaleString() }}</span>
             </div>
             <div v-if="tokenTooltipData && tokenTooltipData.cache_creation_tokens > 0">
-              <!-- 有 5m/1h 明细时，展开显示 -->
-              <template v-if="tokenTooltipData.cache_creation_5m_tokens > 0 || tokenTooltipData.cache_creation_1h_tokens > 0">
+              <!-- 有 5m/30m/1h/12h 明细时，展开显示 -->
+              <template
+                v-if="
+                  tokenTooltipData.cache_creation_5m_tokens > 0 ||
+                  (tokenTooltipData.cache_creation_30m_tokens ?? 0) > 0 ||
+                  tokenTooltipData.cache_creation_1h_tokens > 0 ||
+                  (tokenTooltipData.cache_creation_12h_tokens ?? 0) > 0
+                "
+              >
                 <div v-if="tokenTooltipData.cache_creation_5m_tokens > 0" class="flex items-center justify-between gap-4">
                   <span class="text-gray-400 flex items-center gap-1.5">
                     {{ t('usage.cacheCreation5mTokens') }}
@@ -421,12 +445,26 @@
                   </span>
                   <span class="font-medium text-white">{{ tokenTooltipData.cache_creation_5m_tokens.toLocaleString() }}</span>
                 </div>
+                <div v-if="(tokenTooltipData.cache_creation_30m_tokens ?? 0) > 0" class="flex items-center justify-between gap-4">
+                  <span class="text-gray-400 flex items-center gap-1.5">
+                    {{ t('usage.cacheCreation30mTokens') }}
+                    <span class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-yellow-500/20 text-yellow-300 ring-1 ring-inset ring-yellow-500/30">30m</span>
+                  </span>
+                  <span class="font-medium text-white">{{ (tokenTooltipData.cache_creation_30m_tokens ?? 0).toLocaleString() }}</span>
+                </div>
                 <div v-if="tokenTooltipData.cache_creation_1h_tokens > 0" class="flex items-center justify-between gap-4">
                   <span class="text-gray-400 flex items-center gap-1.5">
                     {{ t('usage.cacheCreation1hTokens') }}
                     <span class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-orange-500/20 text-orange-400 ring-1 ring-inset ring-orange-500/30">1h</span>
                   </span>
                   <span class="font-medium text-white">{{ tokenTooltipData.cache_creation_1h_tokens.toLocaleString() }}</span>
+                </div>
+                <div v-if="(tokenTooltipData.cache_creation_12h_tokens ?? 0) > 0" class="flex items-center justify-between gap-4">
+                  <span class="text-gray-400 flex items-center gap-1.5">
+                    {{ t('usage.cacheCreation12hTokens') }}
+                    <span class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-purple-500/20 text-purple-300 ring-1 ring-inset ring-purple-500/30">12h</span>
+                  </span>
+                  <span class="font-medium text-white">{{ (tokenTooltipData.cache_creation_12h_tokens ?? 0).toLocaleString() }}</span>
                 </div>
               </template>
               <!-- 无明细时，只显示聚合值 -->
@@ -693,6 +731,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { copyToClipboard } = useClipboard()
 const copiedRequestId = ref<string | null>(null)
+const copiedUpstreamRequestId = ref<string | null>(null)
 const audience = computed(() => props.audience)
 const isAdminAudience = computed(() => audience.value === 'admin')
 const showAccountBilling = computed(() => isAdminAudience.value && props.showAccountBilling)
@@ -701,7 +740,12 @@ const ipGeoBatchLoading = ref(false)
 
 const effectiveColumns = computed(() => isAdminAudience.value
   ? props.columns
-  : props.columns.filter((column) => column.key !== 'account' && column.key !== 'reasoning_tokens' && column.key !== 'username'))
+  : props.columns.filter((column) =>
+      column.key !== 'account' &&
+      column.key !== 'reasoning_tokens' &&
+      column.key !== 'username' &&
+      column.key !== 'upstream_request_id'
+    ))
 const showIpGeoToolbar = computed(() => effectiveColumns.value.some((col) => col.key === 'ip_address'))
 
 const sentUpstreamModel = (row: AdminUsageLog): string => row.upstream_model?.trim() || row.model?.trim() || ''
@@ -752,6 +796,14 @@ const copyRequestId = async (requestId: string) => {
   copiedRequestId.value = requestId
   window.setTimeout(() => {
     if (copiedRequestId.value === requestId) copiedRequestId.value = null
+  }, 2000)
+}
+
+const copyUpstreamRequestId = async (upstreamRequestId: string) => {
+  if (!await copyToClipboard(upstreamRequestId, t('usage.detail.upstreamRequestIdCopied'))) return
+  copiedUpstreamRequestId.value = upstreamRequestId
+  window.setTimeout(() => {
+    if (copiedUpstreamRequestId.value === upstreamRequestId) copiedUpstreamRequestId.value = null
   }, 2000)
 }
 

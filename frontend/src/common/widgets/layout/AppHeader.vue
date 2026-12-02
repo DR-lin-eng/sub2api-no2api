@@ -11,6 +11,12 @@
           <Icon name="menu" size="md" />
         </button>
 
+        <div v-if="pageTitle" class="min-w-0 lg:hidden">
+          <span class="block truncate text-sm font-semibold text-gray-900 dark:text-white">
+            {{ pageTitle }}
+          </span>
+        </div>
+
         <div class="hidden min-w-0 lg:block">
           <h1 class="truncate text-lg font-semibold text-gray-900 dark:text-white">
             {{ pageTitle }}
@@ -32,6 +38,8 @@
           :href="docUrl"
           target="_blank"
           rel="noopener noreferrer"
+          :title="t('nav.docs')"
+          :aria-label="t('nav.docs')"
           class="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white sm:flex"
         >
           <Icon name="book" size="sm" />
@@ -59,41 +67,56 @@
         <!-- Balance Display -->
         <div
           v-if="user"
-          class="group relative hidden items-center gap-2 rounded-xl bg-primary-50 px-3 py-1.5 dark:bg-primary-900/20 sm:flex"
+          ref="balancePopoverRef"
+          class="group relative hidden sm:flex"
+          @keydown.escape="closeBalancePopover"
         >
-          <svg
-            class="h-4 w-4 text-primary-600 dark:text-primary-400"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            stroke-width="1.5"
+          <button
+            type="button"
+            class="flex items-center gap-2 rounded-xl bg-primary-50 px-3 py-1.5 transition-colors hover:bg-primary-100/80 focus:outline-none focus:ring-2 focus:ring-primary-500/40 dark:bg-primary-900/20 dark:hover:bg-primary-900/30"
+            :aria-expanded="balancePopoverOpen"
+            :aria-label="t('common.balance')"
+            @click="toggleBalancePopover"
           >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"
-            />
-          </svg>
-          <span v-if="!walletSyncUnavailable" class="text-sm font-semibold text-primary-700 dark:text-primary-300">
-            {{ formatHeaderMoney(availableBalance) }}
-          </span>
-          <span v-else class="text-xs font-medium text-amber-700 dark:text-amber-300">
-            {{ balanceSyncingText }}
-          </span>
-          <span
-            v-if="pendingSettlement > 0"
-            class="hidden rounded-full bg-orange-100 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:bg-orange-900/40 dark:text-orange-200 xl:inline-flex"
-          >
-            {{ balancePendingLabel }}
-          </span>
-          <span
-            v-if="frozenBalance > 0"
-            class="hidden rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-200 xl:inline-flex"
-          >
-            {{ balanceFrozenLabel }}
-          </span>
+            <svg
+              class="h-4 w-4 text-primary-600 dark:text-primary-400"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="1.5"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"
+              />
+            </svg>
+            <span v-if="!walletSyncUnavailable" class="text-sm font-semibold text-primary-700 dark:text-primary-300">
+              {{ formatHeaderMoney(availableBalance) }}
+            </span>
+            <span v-else class="text-xs font-medium text-amber-700 dark:text-amber-300">
+              {{ balanceSyncingText }}
+            </span>
+            <span
+              v-if="pendingSettlement > 0"
+              class="hidden rounded-full bg-orange-100 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:bg-orange-900/40 dark:text-orange-200 xl:inline-flex"
+            >
+              {{ balancePendingLabel }}
+            </span>
+            <span
+              v-if="frozenBalance > 0"
+              class="hidden rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-200 xl:inline-flex"
+            >
+              {{ balanceFrozenLabel }}
+            </span>
+          </button>
           <div
-            class="pointer-events-none absolute right-0 top-full mt-2 hidden w-56 rounded-lg border border-gray-200 bg-white p-3 text-xs shadow-lg group-hover:block dark:border-dark-700 dark:bg-dark-800"
+            :class="[
+              'absolute right-0 top-full z-40 mt-2 w-56 rounded-lg border border-gray-200 bg-white p-3 text-xs shadow-lg dark:border-dark-700 dark:bg-dark-800',
+              balancePopoverOpen
+                ? 'block'
+                : 'pointer-events-none hidden group-hover:block group-focus-within:block'
+            ]"
           >
             <div class="flex items-center justify-between">
               <span class="text-gray-500 dark:text-dark-400">{{ balanceAvailableText }}</span>
@@ -154,10 +177,10 @@
             <div v-if="dropdownOpen" class="dropdown right-0 mt-2 w-56">
               <!-- User Info -->
               <div class="border-b border-gray-100 px-4 py-3 dark:border-dark-700">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="truncate text-sm font-medium text-gray-900 dark:text-white">
                   {{ displayName }}
                 </div>
-                <div class="text-xs text-gray-500 dark:text-dark-400">{{ user.email }}</div>
+                <div class="truncate text-xs text-gray-500 dark:text-dark-400">{{ user.email }}</div>
               </div>
 
               <!-- Balance (mobile only) -->
@@ -192,6 +215,18 @@
                   <Icon name="key" size="sm" />
                   {{ t('nav.apiKeys') }}
                 </router-link>
+
+                <a
+                  v-if="docUrl"
+                  :href="docUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  @click="closeDropdown"
+                  class="dropdown-item sm:hidden"
+                >
+                  <Icon name="book" size="sm" />
+                  {{ t('nav.docs') }}
+                </a>
 
                 <a
                   v-if="authStore.isAdmin"
@@ -246,7 +281,7 @@
                       d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 14a1 1 0 110 2 1 1 0 010-2zm1.07-7.75c0-.6-.49-1.25-1.32-1.25-.7 0-1.22.4-1.43 1.02a1 1 0 11-1.9-.62A3.41 3.41 0 0111.8 5c2.02 0 3.25 1.4 3.25 2.9 0 2-1.83 2.55-2.43 3.12-.43.4-.47.75-.47 1.23a1 1 0 01-2 0c0-1 .16-1.82 1.1-2.7.69-.64 1.82-1.05 1.82-2.06z"
                     />
                   </svg>
-                  {{ $t('onboarding.restartTour') }}
+                  {{ t('onboarding.restartTour') }}
                 </button>
               </div>
 
@@ -305,6 +340,8 @@ const onboardingStore = useOnboardingStore()
 const user = computed(() => authStore.user)
 const dropdownOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
+const balancePopoverOpen = ref(false)
+const balancePopoverRef = ref<HTMLElement | null>(null)
 const contactInfo = computed(() => appStore.contactInfo)
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl))
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
@@ -395,6 +432,14 @@ function closeDropdown() {
   dropdownOpen.value = false
 }
 
+function toggleBalancePopover() {
+  balancePopoverOpen.value = !balancePopoverOpen.value
+}
+
+function closeBalancePopover() {
+  balancePopoverOpen.value = false
+}
+
 async function handleLogout() {
   closeDropdown()
   try {
@@ -417,8 +462,12 @@ function formatHeaderMoney(value: number) {
 }
 
 function handleClickOutside(event: MouseEvent) {
-  if (dropdownRef.value && !dropdownRef.value.contains(event.target as Node)) {
+  const target = event.target as Node
+  if (dropdownRef.value && !dropdownRef.value.contains(target)) {
     closeDropdown()
+  }
+  if (balancePopoverRef.value && !balancePopoverRef.value.contains(target)) {
+    closeBalancePopover()
   }
 }
 

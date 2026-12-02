@@ -105,6 +105,7 @@ interface CreateAccountOAuthActionsContext extends EditorFields {
   applyGrokOAuthUpstreamConfig: (credentials: Record<string, unknown>) => void
   applyOpenAIEndpointCapabilities: (credentials: Record<string, unknown>) => void
   applyTempUnschedConfig: (credentials: Record<string, unknown>) => boolean
+  applyUpstreamRequestIdHeaderExtra: (base?: Record<string, unknown>) => Record<string, unknown> | undefined
   buildAntigravityExtra: () => Record<string, unknown> | undefined
   planType: Ref<string>
   buildOpenAICodexImportExtra: () => Record<string, unknown> | undefined
@@ -136,7 +137,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
   const {
     addMethod, allowedModels, antigravityModelMappings, antigravityOAuth,
     antigravityProjectId, apiKeyBaseUrl, applyGrokOAuthUpstreamConfig,
-    applyOpenAIEndpointCapabilities, applyTempUnschedConfig, autoPauseOnExpired, baseRpm,
+    applyOpenAIEndpointCapabilities, applyTempUnschedConfig, applyUpstreamRequestIdHeaderExtra, autoPauseOnExpired, baseRpm,
     planType, buildAntigravityExtra, buildOpenAICodexImportExtra, buildOpenAICompactModelMapping,
     buildOpenAIExtra, cacheTTLOverrideEnabled, cacheTTLOverrideTarget, customBaseUrl,
     customBaseUrlEnabled, doCreateAccount, editDailyResetHour, editDailyResetMode,
@@ -259,6 +260,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
         delete credentials.model_mapping
       }
     }
+    finalExtra = applyUpstreamRequestIdHeaderExtra(finalExtra)
     await doCreateAccount({
       name: form.name,
       notes: form.notes,
@@ -312,7 +314,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
 
           const credentials = grokOAuth.buildCredentials(tokenInfo)
           applyGrokOAuthUpstreamConfig(credentials)
-          const extra = grokOAuth.buildExtraInfo(tokenInfo)
+          const extra = applyUpstreamRequestIdHeaderExtra(grokOAuth.buildExtraInfo(tokenInfo) as Record<string, unknown> | undefined)
           const accountName = refreshTokens.length > 1 ? `${form.name || tokenInfo.email || 'Grok OAuth Account'} #${i + 1}` : (form.name || tokenInfo.email || 'Grok OAuth Account')
 
           const modelMapping = buildModelMappingObject(modelRestrictionMode.value, allowedModels.value, modelMappings.value)
@@ -467,7 +469,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
       const credentials = oauthClient.buildCredentials(tokenInfo)
       if (form.platform === 'openai' && planType.value) credentials.plan_type = planType.value
       const oauthExtra = oauthClient.buildExtraInfo(tokenInfo) as Record<string, unknown> | undefined
-      const extra = buildOpenAIExtra(oauthExtra)
+      const extra = applyUpstreamRequestIdHeaderExtra(buildOpenAIExtra(oauthExtra))
       const shouldCreateOpenAI = form.platform === 'openai'
 
       // Add model mapping for OpenAI OAuth accounts（透传模式下不应用）
@@ -751,7 +753,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
             credentials.client_id = clientId
           }
           const oauthExtra = oauthClient.buildExtraInfo(tokenInfo) as Record<string, unknown> | undefined
-          const extra = buildOpenAIExtra(oauthExtra)
+          const extra = applyUpstreamRequestIdHeaderExtra(buildOpenAIExtra(oauthExtra))
 
           // Add model mapping for OpenAI OAuth accounts（透传模式下不应用）
           if (shouldCreateOpenAI && !isOpenAIModelRestrictionDisabled.value) {
@@ -877,7 +879,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
             platform: 'antigravity',
             type: 'oauth',
             credentials,
-            extra: {},
+            extra: applyUpstreamRequestIdHeaderExtra({}) ?? {},
             proxy_id: form.proxy_id,
             concurrency: form.concurrency,
             load_factor: form.load_factor ?? undefined,
@@ -1246,7 +1248,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
             platform: form.platform,
             type: addMethod.value, // Use addMethod as type: 'oauth' or 'setup-token'
             credentials,
-            extra,
+            extra: applyUpstreamRequestIdHeaderExtra(extra),
             proxy_id: form.proxy_id,
             concurrency: form.concurrency,
             load_factor: form.load_factor ?? undefined,

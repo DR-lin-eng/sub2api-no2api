@@ -44,6 +44,7 @@ export function isHeaderOverrideCapable(platform: string, type: string): boolean
 		platform === 'kimi' ||
 		platform === 'zhipu' ||
 		platform === 'deepseek' ||
+		platform === 'minimax' ||
 		platform === 'opencode_go' ||
 		platform === 'command_code' ||
 		platform === 'cline' ||
@@ -83,9 +84,16 @@ const HEADER_OVERRIDE_BLOCKED_NAMES = new Set([
   'sec-websocket-protocol',
   'sec-websocket-accept',
   'session_id',
+  'session-id',
+  'thread_id',
+  'thread-id',
   'conversation_id',
   'x-codex-turn-state',
   'x-codex-turn-metadata',
+  'x-codex-guardian',
+  'x-openai-memgen-request',
+  'x-openai-subagent',
+  'x-openai-account-routing-override',
   'chatgpt-account-id',
   'x-claude-code-session-id',
   'x-client-request-id',
@@ -94,6 +102,15 @@ const HEADER_OVERRIDE_BLOCKED_NAMES = new Set([
 
 /** RFC 7230 token：合法的 HTTP header 名称字符集 */
 const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
+
+export const UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY = 'upstream_request_id_header'
+export const UPSTREAM_REQUEST_ID_HEADER_MAX_BYTES = 64
+
+export function isValidUpstreamRequestIDHeader(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed) return true
+  return HEADER_NAME_PATTERN.test(trimmed) && utf8ByteLength(trimmed) <= UPSTREAM_REQUEST_ID_HEADER_MAX_BYTES
+}
 
 function isValidHeaderOverrideName(name: string): boolean {
   return HEADER_NAME_PATTERN.test(name)

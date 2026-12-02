@@ -20,28 +20,20 @@
       <button
         type="button"
         class="rounded-lg p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+        :aria-label="t('common.delete')"
         @click="removeRow(index)"
       >
-        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-          />
-        </svg>
+        <Icon name="trash" size="sm" />
       </button>
     </div>
   </div>
 
   <button
     type="button"
-    class="w-full rounded-lg border-2 border-dashed border-gray-300 px-4 py-2 text-gray-600 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-dark-500 dark:text-gray-400 dark:hover:border-dark-400 dark:hover:text-gray-300"
+    class="w-full rounded-lg border-2 border-dashed border-gray-300 px-4 py-2 text-sm text-gray-600 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-dark-500 dark:text-gray-400 dark:hover:border-dark-400 dark:hover:text-gray-300"
     @click="addRow"
   >
-    <svg class="mr-1 inline h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-    </svg>
+    <Icon name="plus" size="sm" class="mr-1 inline" />
     {{ t('admin.accounts.headerOverride.addRow') }}
   </button>
 
@@ -52,14 +44,36 @@
   <p class="text-xs text-gray-500 dark:text-gray-400">
     {{ t('admin.accounts.headerOverride.emptyValueHint') }}
   </p>
-  <p class="text-xs text-gray-500 dark:text-gray-400" data-testid="header-override-variables">
-    {{ t('admin.accounts.headerOverride.variablesHint') }}
-    <code v-for="name in HEADER_OVERRIDE_VARIABLES" :key="name" class="ml-1">{{ headerOverrideVariableToken(name) }}</code>
+  <p
+    v-if="allowVariables"
+    class="flex flex-wrap items-center gap-1 text-xs text-gray-500 dark:text-gray-400"
+    data-testid="header-override-variables"
+  >
+    <span>{{ t('admin.accounts.headerOverride.variablesHint') }}</span>
+    <button
+      v-for="name in HEADER_OVERRIDE_VARIABLES"
+      :key="name"
+      type="button"
+      class="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-700 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-200 dark:hover:bg-dark-600"
+      :title="`${t('common.copy')} ${headerOverrideVariableToken(name)}`"
+      @click="copyVariable(name)"
+    >
+      <code>{{ headerOverrideVariableToken(name) }}</code>
+    </button>
+  </p>
+  <p
+    v-else
+    class="text-xs text-gray-500 dark:text-gray-400"
+    data-testid="header-override-variables-disabled"
+  >
+    {{ t('admin.accounts.headerOverride.variablesDisabledHint') }}
   </p>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { useClipboard } from '@/common/composables/useClipboard'
+import Icon from '@/common/widgets/icons/Icon.vue'
 import { createStableObjectKeyResolver } from '@/core/utils/stableObjectKey'
 import HeaderOverrideJsonTools from './HeaderOverrideJsonTools.vue'
 import {
@@ -68,15 +82,20 @@ import {
   type HeaderOverrideRow
 } from '../credentialsBuilder'
 
-const props = defineProps<{
-  rows: HeaderOverrideRow[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    rows: HeaderOverrideRow[]
+    allowVariables?: boolean
+  }>(),
+  { allowVariables: true }
+)
 
 const emit = defineEmits<{
   (e: 'update:rows', rows: HeaderOverrideRow[]): void
 }>()
 
 const { t } = useI18n()
+const { copyToClipboard } = useClipboard()
 
 const getHeaderOverrideRowKey = createStableObjectKeyResolver<HeaderOverrideRow>(
   'header-override-row'
@@ -88,5 +107,10 @@ const addRow = () => {
 
 const removeRow = (index: number) => {
   emit('update:rows', props.rows.filter((_, i) => i !== index))
+}
+
+const copyVariable = async (name: string) => {
+  const token = headerOverrideVariableToken(name)
+  await copyToClipboard(token, t('admin.accounts.headerOverride.variableCopied', { token }))
 }
 </script>

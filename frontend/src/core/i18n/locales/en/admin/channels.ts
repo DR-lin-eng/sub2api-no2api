@@ -32,10 +32,15 @@ export default {
         inputPrice: 'Input',
         outputPrice: 'Output',
         cacheWritePrice: 'Cache Write',
+        cacheWrite1hPrice: 'Cache Write (1h)',
+        cacheWrite12hPrice: 'Cache Write (12h)',
         cacheReadPrice: 'Cache Read',
+        imageInputPrice: 'Image Input',
         imageOutputPrice: 'Image Output',
         perRequestPrice: 'Per Request',
         intervals: 'Tiered Pricing',
+        timePricing: 'Time Pricing',
+        timePricingWeekdaysOnly: 'weekdays only',
         unitPerMillion: '/ 1M tokens',
         unitPerRequest: '/ request'
       }
@@ -97,6 +102,8 @@ export default {
           inputPrice: 'input price',
           outputPrice: 'output price',
           cacheWritePrice: 'cache write price',
+          cacheWrite1hPrice: '1h cache write price',
+          cacheWrite12hPrice: '12h cache write price',
           cacheReadPrice: 'cache read price',
           perRequestPrice: 'per-request price'
         }
@@ -143,6 +150,7 @@ export default {
         cacheWrite12hPrice: 'Cache Write 12h (OpenAI)',
         cacheWrite12hPriceShort: 'Cache W 12h',
         cacheWrite12hPricePlaceholder: 'Empty uses Cache Write',
+        multipliersSection: 'Multipliers (×)',
         fastMultiplier: 'Fast multiplier',
         flexMultiplier: 'Flex multiplier',
         ultrafastMultiplier: 'Ultrafast multiplier',
@@ -270,6 +278,9 @@ export default {
       engineTypeSafe: 'TypeSafe AI (text only)',
       engineHint: "OpenAI is the default. Each engine keeps its own base URL, keys, model, timeout and thresholds; switching only changes which saved profile runs. TypeSafe calls /v1/systemone and audits text only; images are skipped.",
       engineMetaLabel: 'Engine: {engine} / {model}',
+      engineTypeSafeImagesNotice: 'TypeSafe AI audits text only. Uploaded test images will be skipped by the engine.',
+      engineRulesVersion: 'Rules {version}',
+      engineSkippedImages: 'Skipped {count} image(s)',
       baseUrl: 'OpenAI Base URL',
       model: 'Model',
       proxy: 'Moderation Proxy',

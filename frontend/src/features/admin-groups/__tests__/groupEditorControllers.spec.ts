@@ -302,4 +302,35 @@ describe("group editor controllers", () => {
     await submit;
     expect(loadGroups).toHaveBeenCalledTimes(1);
   });
+
+  it("resets OpenAI service tier flags and preserves account filters on grok/composite", async () => {
+    const loadGroups = vi.fn();
+    const groups = ref<AdminGroup[]>([]);
+    const { controller } = scope.run(() => {
+      const runtime = useGroupEditorRuntime();
+      return {
+        controller: useCreateGroupController({ groups, loadGroups, runtime }),
+      };
+    })!;
+
+    controller.form.platform = "openai";
+    await nextTick();
+    controller.form.force_openai_fast = true;
+    controller.form.force_openai_ultrafast = true;
+    controller.form.free_openai_fast = true;
+    controller.form.require_oauth_only = true;
+    controller.form.require_privacy_set = true;
+    controller.form.is_distillation_group = true;
+
+    controller.form.platform = "grok";
+    await nextTick();
+    expect(controller.form.force_openai_fast).toBe(false);
+    expect(controller.form.force_openai_ultrafast).toBe(false);
+    expect(controller.form.free_openai_fast).toBe(false);
+    expect(controller.form.require_oauth_only).toBe(true);
+    expect(controller.form.require_privacy_set).toBe(true);
+
+    controller.dialogContext.close();
+    expect(controller.form.is_distillation_group).toBe(false);
+  });
 });

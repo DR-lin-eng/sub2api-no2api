@@ -108,4 +108,25 @@ describe('BulkEditKeysDialog', () => {
     expect(wrapper.text()).toContain('keys.bulkEdit.invalidLimit')
     expect(wrapper.get('[data-test="bulk-edit-submit"]').attributes('disabled')).toBeDefined()
   })
+
+  it('validates and submits concurrency_limit as a non-negative integer', async () => {
+    bulkUpdate.mockResolvedValue({ succeededIds: [1, 2], failures: [] })
+    const wrapper = mountDialog()
+
+    await wrapper.get('[data-test="enable-concurrency_limit"]').setValue(true)
+    await wrapper.get('[data-test="concurrency_limit-input"]').setValue('1.5')
+    expect(wrapper.text()).toContain('keys.bulkEdit.invalidConcurrencyLimit')
+    expect(wrapper.get('[data-test="bulk-edit-submit"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="concurrency_limit-input"]').setValue('-2')
+    expect(wrapper.text()).toContain('keys.bulkEdit.invalidConcurrencyLimit')
+
+    await wrapper.get('[data-test="concurrency_limit-input"]').setValue('4')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(bulkUpdate).toHaveBeenCalledTimes(1)
+    const [, updatesFor] = bulkUpdate.mock.calls[0]
+    expect(updatesFor(1)).toEqual({ concurrency_limit: 4 })
+  })
 })

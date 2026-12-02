@@ -176,30 +176,49 @@
 
       <div
         v-if="isUpstreamBillingProbeEligible(form.platform, form.type)"
-        class="flex items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-dark-600"
+        class="space-y-2 border-t border-gray-200 pt-3 dark:border-dark-600"
       >
-        <div class="min-w-0">
-          <label class="input-label mb-0">{{ t('admin.accounts.upstreamBilling.autoProbe') }}</label>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.accounts.upstreamBilling.autoProbeHint') }}
-          </p>
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <label class="input-label mb-0">{{ t('admin.accounts.upstreamBilling.autoProbe') }}</label>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.upstreamBilling.autoProbeHint') }}
+            </p>
+          </div>
+          <Toggle
+            v-model="upstreamBillingAutoProbeEnabled"
+            data-testid="upstream-billing-auto-probe"
+            :aria-label="t('admin.accounts.upstreamBilling.autoProbe')"
+          />
         </div>
-        <Toggle
-          v-model="upstreamBillingAutoProbeEnabled"
-          data-testid="upstream-billing-auto-probe"
-          :aria-label="t('admin.accounts.upstreamBilling.autoProbe')"
-        />
+        <button
+          v-if="canPreviewUpstreamGroup"
+          type="button"
+          class="btn btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 text-xs"
+          data-testid="upstream-billing-group-preview"
+          :disabled="groupPreviewLoading"
+          @click="applyUpstreamGroupPreview"
+        >
+          <Icon name="refresh" size="xs" :class="groupPreviewLoading && 'animate-spin'" />
+          {{ t('admin.accounts.upstreamBilling.previewGroup') }}
+        </button>
       </div>
     </div>
   </AccountSectionCard>
 </template>
 
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import GroupSelector from '@/common/widgets/data/GroupSelector.vue'
 import ProxyAdBanner from '@/common/widgets/data/ProxyAdBanner.vue'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
+import Icon from '@/common/widgets/icons/Icon.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
+import { defaultAPIKeyBaseURL } from '@/core/constants/account'
+import { useAppStore } from '@/core/stores/appStore'
+import { extractApiErrorMessage } from '@/core/utils/apiError'
 import { getBrowserTimeZone } from '@/core/utils/format'
+import { previewUpstreamGroup } from '../../../data/datasources/adminAccountActions'
 import AccountSectionCard from '../AccountSectionCard.vue'
 import { getAccountExpiryTimestamp } from '../../accountExpiry'
 import { isUpstreamBillingProbeEligible } from '../../upstreamBillingProbeEligibility'
@@ -214,12 +233,50 @@ const props = defineProps<{
 }>()
 
 const browserTimeZone = getBrowserTimeZone()
+const appStore = useAppStore()
+const groupPreviewLoading = ref(false)
 const {
   allowOverages, autoPauseOnExpired, expiresAtInput, form, groups,
   isSimpleMode, mixedScheduling, proxies, t,
 } = props.advanced
 const {
+  apiKeyBaseUrl,
+  apiKeyValue,
   autoDisableOnUpstreamInsufficientBalance,
   upstreamBillingAutoProbeEnabled,
 } = props.credential
+
+const canPreviewUpstreamGroup = computed(
+  () =>
+    isUpstreamBillingProbeEligible(form.platform, form.type) &&
+    Boolean(apiKeyValue.value.trim())
+)
+
+async function applyUpstreamGroupPreview() {
+  const apiKey = apiKeyValue.value.trim()
+  if (!apiKey) return
+  groupPreviewLoading.value = true
+  try {
+    const baseUrl = apiKeyBaseUrl.value.trim() || defaultAPIKeyBaseURL(form.platform)
+    const group = await previewUpstreamGroup({
+      platform: form.platform,
+      base_url: baseUrl,
+      api_key: apiKey,
+      proxy_id: form.proxy_id,
+    })
+    if (!group.group_name && !group.group_description) {
+      appStore.showInfo(t('admin.accounts.upstreamBilling.previewGroupEmpty'))
+      return
+    }
+    if (group.group_name) form.name = group.group_name
+    if (group.group_description) form.notes = group.group_description
+    appStore.showSuccess(t('admin.accounts.upstreamBilling.previewGroupApplied'))
+  } catch (error) {
+    appStore.showError(
+      extractApiErrorMessage(error, t('admin.accounts.upstreamBilling.previewGroupFailed'))
+    )
+  } finally {
+    groupPreviewLoading.value = false
+  }
+}
 </script>

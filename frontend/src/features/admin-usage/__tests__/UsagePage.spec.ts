@@ -192,9 +192,12 @@ describe('admin UsageView request ID column visibility', () => {
     expect(usageTable.props('columns')).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'request_id' })]),
     )
+    expect(usageTable.props('columns')).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'upstream_request_id' })]),
+    )
     expect(localStorage.setItem).toHaveBeenCalledWith(
       'usage-hidden-columns-version',
-      'username-hidden-by-default',
+      'upstream-request-id-hidden-by-default',
     )
 
     await wrapper.get('button[title="Column settings"]').trigger('click')
@@ -325,6 +328,17 @@ describe('admin UsageView route filters', () => {
     expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ upstream_model_mismatch: false }))
     expect(getModelStats).toHaveBeenCalledWith(expect.objectContaining({ upstream_model_mismatch: false }))
     expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ upstream_model_mismatch: false }))
+  })
+
+  it('shows the compaction unfiltered chart note only when native_compaction_v2 filter is active', async () => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="compaction-charts-unfiltered-note"]').exists()).toBe(false)
+
+    ;(wrapper.vm as any).filters.native_compaction_v2 = true
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="compaction-charts-unfiltered-note"]').exists()).toBe(true)
   })
 })
 

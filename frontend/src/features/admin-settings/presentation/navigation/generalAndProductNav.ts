@@ -138,7 +138,7 @@ export const GENERAL_AND_PRODUCT_NAV_GROUPS: readonly SettingsNavGroup[] = [
         id: "feature-risk-control",
         tab: "features",
         labelKey: "admin.settings.features.riskControl.title",
-        keywords: ["risk", "audit", "cyber", "moderation", "风控", "内容审计"],
+        keywords: ["risk", "audit", "cyber", "moderation", "allowlist", "session", "风控", "内容审计", "可信用户", "白名单"],
         enabled: (ctx) => Boolean(ctx.form.risk_control_enabled),
       },
     ],

@@ -377,29 +377,29 @@
         </div>
 
         <!-- Skip Monitoring -->
-        <div class="flex items-center gap-1.5">
+        <label class="inline-flex cursor-pointer items-center gap-1.5">
           <input
             type="checkbox"
             v-model="form.skip_monitoring"
-            class="h-3.5 w-3.5 rounded border-gray-300 text-yellow-600 focus:ring-yellow-500"
+            class="h-3.5 w-3.5 rounded border-gray-300 text-yellow-600 focus:ring-yellow-500 dark:border-dark-600 dark:bg-dark-700"
           />
           <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
             {{ t('admin.errorPassthrough.form.skipMonitoring') }}
           </span>
-        </div>
+        </label>
         <p class="input-hint text-xs -mt-3">{{ t('admin.errorPassthrough.form.skipMonitoringHint') }}</p>
 
         <!-- Enabled -->
-        <div class="flex items-center gap-1.5">
+        <label class="inline-flex cursor-pointer items-center gap-1.5">
           <input
             type="checkbox"
             v-model="form.enabled"
-            class="h-3.5 w-3.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            class="h-3.5 w-3.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
           />
           <span class="text-xs font-medium text-gray-700 dark:text-gray-300">
             {{ t('admin.errorPassthrough.form.enabled') }}
           </span>
-        </div>
+        </label>
       </form>
 
       <template #footer>
@@ -433,6 +433,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
+import { extractApiErrorMessage } from '@/core/utils/apiError'
 import errorPassthroughAPI, { type ErrorPassthroughRule } from '@/features/admin-settings/data/datasources/errorPassthroughDatasource'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
@@ -624,8 +625,8 @@ const handleSubmit = async () => {
 
     closeFormModal()
     loadRules()
-  } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.errorPassthrough.failedToSave'))
+  } catch (error: unknown) {
+    appStore.showError(extractApiErrorMessage(error, t('admin.errorPassthrough.failedToSave')))
     console.error('Error saving rule:', error)
   } finally {
     submitting.value = false
@@ -636,8 +637,8 @@ const toggleEnabled = async (rule: ErrorPassthroughRule) => {
   try {
     const updated = await errorPassthroughAPI.toggleEnabled(rule.id, !rule.enabled)
     rule.enabled = updated.enabled
-  } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.errorPassthrough.failedToToggle'))
+  } catch (error: unknown) {
+    appStore.showError(extractApiErrorMessage(error, t('admin.errorPassthrough.failedToToggle')))
     console.error('Error toggling rule:', error)
   }
 }
@@ -651,8 +652,8 @@ const confirmDelete = async () => {
     showDeleteDialog.value = false
     deletingRule.value = null
     loadRules()
-  } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.errorPassthrough.failedToDelete'))
+  } catch (error: unknown) {
+    appStore.showError(extractApiErrorMessage(error, t('admin.errorPassthrough.failedToDelete')))
     console.error('Error deleting rule:', error)
   }
 }

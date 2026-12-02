@@ -153,65 +153,65 @@
 
       <div
         v-if="isUpstreamBillingProbeEligible(account.platform, account.type)"
-        class="flex items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-dark-600"
+        class="space-y-3 border-t border-gray-200 pt-3 dark:border-dark-600"
       >
-        <div class="min-w-0">
-          <label class="input-label mb-0">{{ t('admin.accounts.upstreamBilling.autoProbe') }}</label>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.accounts.upstreamBilling.autoProbeHint') }}
-          </p>
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <label class="input-label mb-0">{{ t('admin.accounts.upstreamBilling.autoProbe') }}</label>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.upstreamBilling.autoProbeHint') }}
+            </p>
+          </div>
+          <Toggle
+            v-model="upstreamBillingAutoProbeEnabled"
+            data-testid="upstream-billing-auto-probe"
+            :aria-label="t('admin.accounts.upstreamBilling.autoProbe')"
+          />
         </div>
-        <Toggle
-          v-model="upstreamBillingAutoProbeEnabled"
-          data-testid="upstream-billing-auto-probe"
-          :aria-label="t('admin.accounts.upstreamBilling.autoProbe')"
-        />
-      </div>
 
-      <div
-        v-if="isUpstreamBillingProbeEligible(account.platform, account.type)"
-        class="flex items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-dark-600"
-      >
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-700 dark:text-gray-200">
-            {{ t('admin.accounts.upstreamBilling.syncRate') }}
-          </p>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.accounts.upstreamBilling.syncRateHint') }}
-          </p>
+        <div class="ml-3 space-y-3 border-l-2 border-gray-200 pl-3.5 dark:border-dark-600">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <label class="input-label mb-0">
+                {{ t('admin.accounts.upstreamBilling.syncRate') }}
+              </label>
+              <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                {{ t('admin.accounts.upstreamBilling.syncRateHint') }}
+              </p>
+            </div>
+            <Toggle
+              v-model="upstreamBillingRateSyncEnabled"
+              data-testid="upstream-billing-rate-sync"
+              :aria-label="t('admin.accounts.upstreamBilling.syncRate')"
+            />
+          </div>
+
+          <div class="flex items-center justify-between gap-3 border-t border-gray-200/80 pt-3 dark:border-dark-700">
+            <div class="min-w-0">
+              <label class="input-label mb-0">
+                {{ t('admin.accounts.upstreamBilling.syncGroup') }}
+              </label>
+              <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                {{ t('admin.accounts.upstreamBilling.syncGroupHint') }}
+              </p>
+              <button
+                type="button"
+                class="btn btn-secondary mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs"
+                data-testid="upstream-billing-group-preview"
+                :disabled="groupPreviewLoading"
+                @click="applyUpstreamGroupPreview"
+              >
+                <Icon name="refresh" size="xs" :class="groupPreviewLoading && 'animate-spin'" />
+                {{ t('admin.accounts.upstreamBilling.previewGroup') }}
+              </button>
+            </div>
+            <Toggle
+              v-model="upstreamBillingGroupSyncEnabled"
+              data-testid="upstream-billing-group-sync"
+              :aria-label="t('admin.accounts.upstreamBilling.syncGroup')"
+            />
+          </div>
         </div>
-        <Toggle
-          v-model="upstreamBillingRateSyncEnabled"
-          data-testid="upstream-billing-rate-sync"
-          :aria-label="t('admin.accounts.upstreamBilling.syncRate')"
-        />
-      </div>
-      <div
-        v-if="isUpstreamBillingProbeEligible(account.platform, account.type)"
-        class="flex items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-dark-600"
-      >
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-gray-700 dark:text-gray-200">
-            {{ t('admin.accounts.upstreamBilling.syncGroup') }}
-          </p>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.accounts.upstreamBilling.syncGroupHint') }}
-          </p>
-          <button
-            type="button"
-            class="btn btn-secondary mt-1.5 px-2 py-0.5 text-xs"
-            data-testid="upstream-billing-group-preview"
-            :disabled="groupPreviewLoading"
-            @click="applyUpstreamGroupPreview"
-          >
-            {{ t('admin.accounts.upstreamBilling.previewGroup') }}
-          </button>
-        </div>
-        <Toggle
-          v-model="upstreamBillingGroupSyncEnabled"
-          data-testid="upstream-billing-group-sync"
-          :aria-label="t('admin.accounts.upstreamBilling.syncGroup')"
-        />
       </div>
     </div>
 
@@ -264,10 +264,13 @@
 import GroupSelector from '@/common/widgets/data/GroupSelector.vue'
 import ProxyAdBanner from '@/common/widgets/data/ProxyAdBanner.vue'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
+import Icon from '@/common/widgets/icons/Icon.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import { ref, watch } from 'vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
+import { defaultAPIKeyBaseURL } from '@/core/constants/account'
 import { useAppStore } from '@/core/stores/appStore'
+import { extractApiErrorMessage } from '@/core/utils/apiError'
 import { previewUpstreamGroup } from '../../../data/datasources/adminAccountActions'
 import { getBrowserTimeZone } from '@/core/utils/format'
 import AccountSectionCard from '../AccountSectionCard.vue'
@@ -290,6 +293,11 @@ const {
   account, expiresAtInput, form, isSparkShadow, proxies, t,
   upstreamBillingAutoProbeEnabled, upstreamBillingRateSyncEnabled, upstreamBillingGroupSyncEnabled,
 } = props.advanced
+const { autoDisableOnUpstreamInsufficientBalance, editApiKey, editBaseUrl } = props.credential
+const {
+  allowOverages, autoPauseOnExpired, groups, isSimpleMode,
+  mixedScheduling, statusOptions,
+} = props.policy
 const appStore = useAppStore()
 const groupPreviewLoading = ref(false)
 watch(upstreamBillingGroupSyncEnabled, (enabled) => {
@@ -301,7 +309,24 @@ async function applyUpstreamGroupPreview() {
   if (!account.value) return
   groupPreviewLoading.value = true
   try {
-    const group = await previewUpstreamGroup(account.value.id)
+    const defaultUrl = defaultAPIKeyBaseURL(account.value.platform)
+    const draftApiKey = editApiKey.value.trim()
+    const draftBaseUrl = editBaseUrl.value.trim() || defaultUrl
+    const savedCreds = account.value.credentials as Record<string, unknown> | undefined
+    const savedBaseUrl = typeof savedCreds?.base_url === 'string' && savedCreds.base_url.trim()
+      ? savedCreds.base_url.trim()
+      : defaultUrl
+    const savedApiKey = typeof savedCreds?.api_key === 'string' ? savedCreds.api_key.trim() : ''
+    const connectionEdited = draftBaseUrl !== savedBaseUrl || form.proxy_id !== (account.value.proxy_id ?? null)
+    const effectiveDraftApiKey = draftApiKey || (connectionEdited ? savedApiKey : '')
+    const group = effectiveDraftApiKey
+      ? await previewUpstreamGroup({
+          platform: account.value.platform,
+          base_url: draftBaseUrl,
+          api_key: effectiveDraftApiKey,
+          proxy_id: form.proxy_id,
+        })
+      : await previewUpstreamGroup(account.value.id)
     if (!group.group_name && !group.group_description) {
       appStore.showInfo(t('admin.accounts.upstreamBilling.previewGroupEmpty'))
       return
@@ -310,14 +335,11 @@ async function applyUpstreamGroupPreview() {
     if (group.group_description) form.notes = group.group_description
     appStore.showSuccess(t('admin.accounts.upstreamBilling.previewGroupApplied'))
   } catch (error) {
-    appStore.showError((error as { message?: string })?.message || t('admin.accounts.upstreamBilling.previewGroupFailed'))
+    appStore.showError(
+      extractApiErrorMessage(error, t('admin.accounts.upstreamBilling.previewGroupFailed'))
+    )
   } finally {
     groupPreviewLoading.value = false
   }
 }
-const { autoDisableOnUpstreamInsufficientBalance } = props.credential
-const {
-  allowOverages, autoPauseOnExpired, groups, isSimpleMode,
-  mixedScheduling, statusOptions,
-} = props.policy
 </script>

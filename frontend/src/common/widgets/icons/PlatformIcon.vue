@@ -47,6 +47,20 @@
       <path d="M12 2.25 3.5 7.1v9.8L12 21.75l8.5-4.85V7.1L12 2.25Zm0 2.3 6.5 3.72v7.46L12 19.45l-6.5-3.72V8.27L12 4.55Z" />
       <path d="m9.25 8.15-3 3.85 3 3.85 1.58-1.23L8.79 12l2.04-2.62-1.58-1.23Zm5.5 0-1.58 1.23L15.21 12l-2.04 2.62 1.58 1.23 3-3.85-3-3.85Z" />
     </svg>
+  <!-- Command Code icon (terminal chevron + prompt) -->
+  <svg v-else-if="platform === 'command_code'" :class="sizeClass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="m8 9.5 3 2.5-3 2.5" />
+    <path d="M13 14.5h3.5" />
+  </svg>
+  <!-- Cline icon (bot / code agent) -->
+  <svg v-else-if="platform === 'cline'" :class="sizeClass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3v3" />
+    <rect x="4" y="6" width="16" height="13" rx="3.5" />
+    <circle cx="9.25" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    <circle cx="14.75" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    <path d="M9.5 15.75h5" />
+  </svg>
   <!-- Multimodal icon (image + play) -->
   <svg v-else-if="platform === 'multimodal'" :class="sizeClass" viewBox="0 0 24 24" fill="currentColor">
     <path d="M4 3h16a2 2 0 0 1 2 2v9.5l-4.8-4.8a1.5 1.5 0 0 0-2.12 0L9.5 15.3l-1.8-1.8a1.5 1.5 0 0 0-2.12 0L2 17.1V5a2 2 0 0 1 2-2Zm3.75 3a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5Z" />

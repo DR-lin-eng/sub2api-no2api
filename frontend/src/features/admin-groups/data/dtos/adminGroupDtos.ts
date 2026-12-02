@@ -41,6 +41,7 @@ export type CompositeRouteEndpoint =
   | 'embeddings'
   | 'decisions'
   | 'images'
+  | 'videos'
   | 'gemini'
 
 export type CompositeRouteSource = 'route' | 'detector' | string
@@ -168,6 +169,8 @@ export interface ModelDefaultPricing {
   input_price?: number
   output_price?: number
   cache_write_price?: number
+  cache_write_1h_price?: number
+  cache_write_12h_price?: number
   cache_read_price?: number
   image_input_price?: number
   image_output_price?: number

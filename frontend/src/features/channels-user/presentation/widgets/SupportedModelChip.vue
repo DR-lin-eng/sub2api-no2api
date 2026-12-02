@@ -26,6 +26,15 @@
         {{ model.platform }}
       </span>
       {{ model.name }}
+      <Icon
+        v-if="hasTimePricing"
+        name="clock"
+        size="xs"
+        data-testid="chip-time-pricing-indicator"
+        class="shrink-0 text-amber-600 dark:text-amber-400"
+        :title="timePricingSummary"
+        aria-hidden="true"
+      />
     </span>
 
     <!-- Teleport to body so the popover is not clipped by card/overflow-hidden
@@ -88,6 +97,22 @@
                 :scale="perMillionScale"
               />
               <PricingRow
+                v-if="model.pricing.cache_write_1h_price != null"
+                :currency="model.currency"
+                :label="t(prefixKey('cacheWrite1hPrice'))"
+                :value="model.pricing.cache_write_1h_price"
+                :unit="t(prefixKey('unitPerMillion'))"
+                :scale="perMillionScale"
+              />
+              <PricingRow
+                v-if="model.pricing.cache_write_12h_price != null"
+                :currency="model.currency"
+                :label="t(prefixKey('cacheWrite12hPrice'))"
+                :value="model.pricing.cache_write_12h_price"
+                :unit="t(prefixKey('unitPerMillion'))"
+                :scale="perMillionScale"
+              />
+              <PricingRow
                 :currency="model.currency"
                 :label="t(prefixKey('cacheReadPrice'))"
                 :value="model.pricing.cache_read_price"
@@ -128,10 +153,10 @@
               :currency="model.currency"
               v-if="
                 model.pricing.billing_mode === BILLING_MODE_IMAGE &&
-                model.pricing.image_output_price != null
+                imagePerRequestPrice != null
               "
               :label="t(prefixKey('imageOutputPrice'))"
-              :value="model.pricing.image_output_price"
+              :value="imagePerRequestPrice"
               :unit="t(prefixKey('unitPerRequest'))"
               :scale="1"
             />
@@ -167,6 +192,21 @@
                 </div>
               </div>
             </div>
+
+            <div
+              v-if="hasTimePricing"
+              data-testid="chip-time-pricing-summary"
+              class="mt-2 border-t pt-2"
+              :class="[popoverBorderClass]"
+            >
+              <div class="mb-1 flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
+                <Icon name="clock" size="xs" aria-hidden="true" />
+                <span>{{ t(prefixKey('timePricing')) }}</span>
+              </div>
+              <div class="break-words text-[11px] text-gray-600 dark:text-gray-300">
+                {{ timePricingSummary }}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -190,6 +230,7 @@ import {
 // admin 侧 ChannelModelPricing 字段更多，但结构上是用户 DTO 的超集，admin 视图传入可直接通过结构化子类型检查。
 import type { UserPricingInterval, UserSupportedModel } from '@/features/channels-user/data/datasources/channelsUserDatasource'
 import PlatformIcon from '@/common/widgets/icons/PlatformIcon.vue'
+import Icon from '@/common/widgets/icons/Icon.vue'
 import type { GroupPlatform } from '@/types'
 import { platformBadgeClass, platformBorderClass, platformBadgeLightClass } from '@/core/utils/platformColors'
 
@@ -237,6 +278,22 @@ const popoverHeaderClass = computed(() =>
 function prefixKey(k: string): string {
   return `${props.pricingKeyPrefix}.${k}`
 }
+
+const imagePerRequestPrice = computed(() => {
+  const pricing = props.model.pricing
+  if (!pricing || pricing.billing_mode !== BILLING_MODE_IMAGE) return null
+  return pricing.per_request_price ?? pricing.image_output_price ?? null
+})
+
+const hasTimePricing = computed(() => Boolean(props.model.pricing?.time_pricing?.periods?.length))
+
+const timePricingSummary = computed(() => {
+  const tp = props.model.pricing?.time_pricing
+  if (!tp?.periods?.length) return ''
+  const periods = tp.periods.map((p) => `${p.start_time}-${p.end_time} ×${p.multiplier}`).join(', ')
+  const scope = tp.weekdays_only ? ` ${t(prefixKey('timePricingWeekdaysOnly'))}` : ''
+  return `${periods} (${tp.timezone})${scope}`
+})
 
 const billingModeLabel = computed(() => {
   const mode = props.model.pricing?.billing_mode

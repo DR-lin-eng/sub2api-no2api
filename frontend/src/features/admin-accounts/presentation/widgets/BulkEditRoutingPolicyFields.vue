@@ -578,6 +578,7 @@
 
             <HeaderOverrideEditor
               :rows="headerOverrideRows"
+              :allow-variables="allTargetsAPIKey"
               @update:rows="headerOverrideRows = $event"
             />
           </div>
@@ -604,6 +605,7 @@ const {
   allOpenAIOAuthOnly,
   allowedModels,
   allOpenAIPassthroughCapable,
+  allTargetsAPIKey,
   allTargetsGrok,
   baseUrl,
   commonErrorCodes,

@@ -108,12 +108,12 @@
             <Icon name="exclamationCircle" size="sm" class="mt-0.5 flex-shrink-0" />
             <p>{{ t('keys.useKeyModal.openai.authModeApiKeyRestartNotice') }}</p>
           </div>
-          <label class="mt-3 flex items-start gap-2 text-xs leading-5 text-gray-600 dark:text-dark-300">
+          <label class="mt-3 flex cursor-pointer items-start gap-2 text-xs leading-5 text-gray-600 dark:text-dark-300">
             <input
               v-model="codexRemoteModelCatalog"
               type="checkbox"
               data-testid="codex-remote-model-catalog"
-              class="mt-1 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+              class="mt-1 h-4 w-4 cursor-pointer rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-800"
             />
             <span>
               <span class="font-medium text-gray-900 dark:text-white">{{ t('keys.useKeyModal.openai.remoteModelCatalog') }}</span>
@@ -268,14 +268,16 @@ const defaultClientTab = computed(() => {
   switch (props.platform) {
     case 'openai':
       return 'codex'
-      case 'grok':
-        return 'grok'
-      case 'kimi':
-      case 'zhipu':
-      case 'deepseek':
-      case 'minimax':
-      case 'opencode_go':
-        return 'codex'
+    case 'grok':
+      return 'grok'
+    case 'kimi':
+    case 'zhipu':
+    case 'deepseek':
+    case 'minimax':
+    case 'opencode_go':
+    case 'command_code':
+    case 'cline':
+      return 'codex'
     case 'gemini':
       return 'gemini'
     case 'antigravity':
@@ -405,23 +407,25 @@ const clientTabs = computed((): TabConfig[] => {
         { id: 'gemini', label: t('keys.useKeyModal.cliTabs.geminiCli'), icon: SparkleIcon },
         { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
       ]
-      case 'grok':
+    case 'grok':
       return [
         { id: 'grok', label: t('keys.useKeyModal.cliTabs.grokCli'), icon: TerminalIcon },
         { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
         { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
         { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
-        ]
-      case 'kimi':
-      case 'zhipu':
-      case 'deepseek':
-      case 'minimax':
-      case 'opencode_go':
-        return [
-          { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
-          { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
-          { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
-        ]
+      ]
+    case 'kimi':
+    case 'zhipu':
+    case 'deepseek':
+    case 'minimax':
+    case 'opencode_go':
+    case 'command_code':
+    case 'cline':
+      return [
+        { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
+        { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
+        { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
+      ]
     default:
       return [
         { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
@@ -471,7 +475,7 @@ const platformDescription = computed(() => {
       return t('keys.useKeyModal.gemini.description')
     case 'antigravity':
       return t('keys.useKeyModal.antigravity.description')
-      case 'grok':
+    case 'grok':
       if (activeClientTab.value === 'claude') {
         return t('keys.useKeyModal.grok.claudeDescription')
       }
@@ -479,6 +483,17 @@ const platformDescription = computed(() => {
         return t('keys.useKeyModal.grok.codexDescription')
       }
       return t('keys.useKeyModal.grok.description')
+    case 'kimi':
+    case 'zhipu':
+    case 'deepseek':
+    case 'minimax':
+    case 'opencode_go':
+    case 'command_code':
+    case 'cline':
+      if (activeClientTab.value === 'codex') {
+        return t('keys.useKeyModal.openai.description')
+      }
+      return t('keys.useKeyModal.description')
     default:
       return t('keys.useKeyModal.description')
   }
@@ -521,6 +536,19 @@ const platformNote = computed(() => {
       return activeTab.value === 'windows'
         ? t('keys.useKeyModal.grok.noteWindows')
         : t('keys.useKeyModal.grok.note')
+    case 'kimi':
+    case 'zhipu':
+    case 'deepseek':
+    case 'minimax':
+    case 'opencode_go':
+    case 'command_code':
+    case 'cline':
+      if (activeClientTab.value === 'codex') {
+        return activeTab.value === 'windows'
+          ? t('keys.useKeyModal.openai.noteWindows')
+          : t('keys.useKeyModal.openai.note')
+      }
+      return t('keys.useKeyModal.note')
     default:
       return t('keys.useKeyModal.note')
   }
@@ -623,16 +651,18 @@ const currentFiles = computed((): FileConfig[] => {
       if (activeClientTab.value === 'codex') {
         return generateGrokCodexFiles(apiBase, apiKey)
       }
-        return generateGrokFiles(apiBase, apiKey)
-      case 'kimi':
-      case 'zhipu':
-      case 'deepseek':
-      case 'minimax':
-      case 'opencode_go':
-      case 'multimodal':
-        return activeClientTab.value === 'claude'
-          ? generateAnthropicFiles(baseUrl, apiKey)
-          : generateOpenAIFiles(baseUrl, apiKey)
+      return generateGrokFiles(apiBase, apiKey)
+    case 'kimi':
+    case 'zhipu':
+    case 'deepseek':
+    case 'minimax':
+    case 'opencode_go':
+    case 'command_code':
+    case 'cline':
+    case 'multimodal':
+      return activeClientTab.value === 'claude'
+        ? generateAnthropicFiles(baseRoot, apiKey)
+        : generateOpenAIFiles(apiBase, apiKey)
     default:
       return generateAnthropicFiles(baseUrl, apiKey)
   }
