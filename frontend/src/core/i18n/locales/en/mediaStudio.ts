@@ -1,7 +1,7 @@
 export default {
   mediaStudio: {
     title: 'Media Studio',
-    description: 'Choose a creation type, describe what you need, then adjust aspect ratio, quality, and output count.',
+    description: 'Choose a creation type, describe what you need, adjust aspect ratio and quality, or chat directly with models.',
     tabs: {
       studio: 'Create',
       gallery: 'Gallery'
@@ -9,13 +9,101 @@ export default {
     modeItems: {
       image: {
         title: 'Image Generation',
+        shortTitle: 'Image',
         short: 'Prompt, reference, aspect, and style'
       },
       video: {
         title: 'Video Generation',
+        shortTitle: 'Video',
         short: 'First frame, motion, duration, and aspect'
       },
+      chat: {
+        title: 'Model Chat',
+        shortTitle: 'Chat',
+        short: 'Multi-turn streaming chat with image attachments'
+      },
       disabled: 'Unavailable'
+    },
+    starters: {
+      image: {
+        a: {
+          title: 'Minimal Product Shot',
+          prompt: 'A matte celadon ceramic teacup resting on a warm oak table in soft morning sunlight, minimalist studio lighting, shallow depth of field'
+        },
+        b: {
+          title: 'Cyberpunk Rainy Alley',
+          prompt: 'Futuristic Tokyo backstreet on a rainy night, teal and amber neon reflections on wet cobblestones, cinematic wide-angle composition'
+        },
+        c: {
+          title: '3D Glassmorphism Icons',
+          prompt: 'A set of floating translucent frosted-glass 3D creative icons on a clean light backdrop, subtle teal highlights, Octane render aesthetic'
+        }
+      },
+      video: {
+        a: {
+          title: 'Mountain Cloud Aerial',
+          prompt: 'Slow cinematic drone push-in over emerald mountain ridges as golden sunrise light breaks through drifting clouds, 24fps'
+        },
+        b: {
+          title: 'Latte Art Macro',
+          prompt: 'Slow-motion close-up of silky steamed milk poured into rich espresso forming a tulip pattern, warm natural cafe light'
+        },
+        c: {
+          title: 'Neon Raindrops Timelapse',
+          prompt: 'Looking out through a rain-streaked high-rise window at night, sparkling droplets gliding down with blurred city traffic and teal neon bokeh'
+        }
+      },
+      chat: {
+        a: {
+          title: 'Polish Image Prompt',
+          prompt: 'Expand "a coastal lighthouse at sunset" into a richly detailed prompt for AI image generation, including lighting, camera angle, and mood.'
+        },
+        b: {
+          title: 'Analyze Attached Image',
+          prompt: 'Inspect the image I attach: summarize the subject, highlight strengths in composition and color palette, and suggest 3 refinements.'
+        },
+        c: {
+          title: 'Quick Code Review',
+          prompt: 'Summarize the top 5 Vue 3 reactivity and rendering pitfalls when building large interactive lists, with concise fixes.'
+        }
+      }
+    },
+    chat: {
+      greeting: 'Hi, what shall we talk about?',
+      placeholder: 'Type a message or paste images to ask. Enter to send, Shift + Enter for new line.',
+      send: 'Send message',
+      stop: 'Stop generating',
+      thinking: 'Thinking…',
+      reasoningTitle: 'Thinking Process',
+      copy: 'Copy',
+      copied: 'Copied',
+      regenerate: 'Regenerate',
+      uploadImageHint: 'Attach or paste images for visual Q&A',
+      multiTurn: 'Multi-turn',
+      multiTurnCount: 'Multi-turn · {count}',
+      singleTurn: 'Single-turn',
+      includeHistory: 'Include conversation history',
+      includeHistoryHint: 'Automatically send recent chat messages as context',
+      systemPrompt: 'System Prompt',
+      systemPromptPlaceholder: 'e.g. You are a concise senior designer and engineer…',
+      temperature: 'Temperature',
+      maxTokens: 'Max Output Tokens',
+      defaultValue: 'Default',
+      reasoningEffort: 'Reasoning',
+      reasoningLevels: {
+        default: 'Default',
+        low: 'Low',
+        medium: 'Medium',
+        high: 'High',
+        xhigh: 'Extra High',
+        max: 'Max'
+      }
+    },
+    lightbox: {
+      prev: 'Previous image',
+      next: 'Next image',
+      zoomIn: 'Zoom in',
+      zoomOut: 'Reset zoom'
     },
     composer: {
       appImageBillingModel: 'Billing model',
@@ -25,6 +113,18 @@ export default {
       videoPlaceholder: 'Describe the scene, camera motion, and mood, then press Ctrl/⌘ + Enter to generate a video.',
       model: 'Model',
       selectModel: 'Select model',
+      searchModels: 'Search models…',
+      noMatchingModels: 'No matching models',
+      autoSwitchModeHint: 'Choosing an image, video, or chat model switches mode & group automatically',
+      rateRange: 'Rate {range}',
+      rateDetail: '{rate} rate',
+      perImageSuffix: '/img',
+      groupCount: '{count} groups',
+      selectGroupForModel: 'Choose a group and rate multiplier',
+      modelLockedHint: 'Models are locked by the administrator for this group',
+      modelLockedEmpty: 'This group uses a locked model allowlist with no available models.',
+      advancedParams: 'Advanced',
+      modelAttributes: 'Model Attributes',
       applyModel: 'Apply',
       resolution: 'Resolution',
       quality: 'Quality',
@@ -46,13 +146,13 @@ export default {
         invalid: 'Enter a valid aspect ratio.',
         add: 'Add'
       },
-      selectGroup: 'Select media group',
-      loadingGroups: 'Loading media groups…',
+      selectGroup: 'Select group',
+      loadingGroups: 'Loading groups…',
       loadingModels: 'Loading models…',
-      noGroups: 'No media groups have been configured by the administrator.',
+      noGroups: 'No groups have been configured by the administrator.',
       manualModelHint: 'The current group did not return any models for this creation type.',
       reload: 'Retry',
-      shortHint: 'Choose an administrator-configured media group to generate. Results are saved in this browser.',
+      shortHint: 'Choose an administrator-configured group to create or chat. History is saved in this browser.',
       unit: 'image',
       countValue: '{count} images',
       durationValue: '{count} seconds',
@@ -65,7 +165,8 @@ export default {
       attachmentType: {
         image: 'Image',
         video: 'Video',
-        audio: 'Audio'
+        audio: 'Audio',
+        chat: 'Image'
       },
       upload: {
         addHint: 'Add reference files (image / video / audio)',
@@ -83,7 +184,7 @@ export default {
       },
       estimate: {
         loading: 'Estimating cost…',
-        value: 'Estimated cost {amount}',
+        value: 'Est. {amount}',
         failed: 'Cost estimate unavailable: {message}'
       }
     },
@@ -104,6 +205,8 @@ export default {
       cancelSelect: 'Cancel selection',
       selectMessage: 'Select message',
       selectedCount: '{count} selected',
+      backToBottom: 'Back to bottom',
+      reuseParams: 'Reuse prompt & params',
       you: 'You',
       studio: 'Media Studio',
       failed: 'Generation failed',
@@ -134,7 +237,7 @@ export default {
       dismiss: 'Delete',
       errorCodes: {
         insufficient_quota: 'Insufficient quota, please top up and retry',
-        unauthorized: 'This API key cannot access the model',
+        unauthorized: 'Current session cannot access this model',
         rate_limited: 'Too many requests, please retry later',
         content_policy: 'The prompt or attachments failed content moderation',
         timeout: 'Upstream generation timed out, please retry',

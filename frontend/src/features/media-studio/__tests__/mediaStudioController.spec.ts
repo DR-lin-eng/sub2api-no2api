@@ -661,7 +661,7 @@ describe('media studio controller', () => {
     const controller = useMediaStudioController({ storage: localStorage })
     // Modes stay unavailable until group config loads, because each group serves one modality.
     expect(controller.modes.value.map(mode => [mode.id, mode.available])).toEqual([
-      ['image', false], ['video', false],
+      ['image', false], ['video', false], ['chat', false],
     ])
     expect(controller.canSubmit.value).toBe(false)
 

@@ -12,7 +12,19 @@ export type {
   ModelAttributeValues,
 } from '@/common/widgets/model-attributes/types'
 
-export type MediaStudioMediaType = 'image' | 'video' | 'audio'
+export type MediaStudioMediaType = 'image' | 'video' | 'audio' | 'chat'
+
+export const MEDIA_STUDIO_SESSION_HEADER = 'X-Media-Studio-Session'
+export const MEDIA_STUDIO_COOKIE_SESSION_TOKEN = '__cookie_session__'
+
+export interface MediaStudioImagePricing {
+  price_1k?: number
+  price_2k?: number
+  price_4k?: number
+  min_price?: number
+  max_price?: number
+  currency?: string
+}
 
 export interface MediaStudioGroupOption {
   openai_images_protocol?: "chatgpt_app" | "legacy"
@@ -20,6 +32,8 @@ export interface MediaStudioGroupOption {
   group_name: string
   platform: string
   media_type: MediaStudioMediaType
+  rate_multiplier?: number
+  image_pricing?: Record<string, MediaStudioImagePricing>
   models?: string[]
 }
 
@@ -30,7 +44,8 @@ export interface MediaStudioConfig {
 }
 
 export interface MediaStudioSession {
-  api_key: string
+  authenticated?: boolean
+  api_key?: string
   group_id: number
   media_type: MediaStudioMediaType
 }
@@ -73,11 +88,13 @@ export const MEDIA_STUDIO_DEFAULT_MAX_FILES: Record<MediaStudioMediaType, number
   image: 9,
   video: 3,
   audio: 3,
+  chat: 9,
 }
 export const MEDIA_STUDIO_DEFAULT_MAX_FILE_SIZE_MB: Record<MediaStudioMediaType, number> = {
   image: 20,
   video: 256,
   audio: 50,
+  chat: 20,
 }
 export const MEDIA_STUDIO_DEFAULT_DURATION_RANGE = { min: 1, max: 15 }
 
@@ -183,6 +200,7 @@ export const MEDIA_STUDIO_HIDE_CANDIDATES: Record<MediaStudioMediaType, string[]
   image: [],
   video: [],
   audio: [],
+  chat: [],
 }
 
 for (const [control, key] of Object.entries(MEDIA_STUDIO_PARAMETER_BINDINGS)) {
@@ -211,7 +229,7 @@ export async function getMediaStudioConfig(): Promise<MediaStudioConfig> {
   return {
     ...data,
     groups: data.groups.map(group => {
-      if (group.media_type === 'image' || group.media_type === 'video' || group.media_type === 'audio') return group
+      if (group.media_type === 'image' || group.media_type === 'video' || group.media_type === 'audio' || group.media_type === 'chat') return group
       for (const model of group.models ?? []) {
         if (isMediaStudioVideoModel(model)) return { ...group, media_type: 'video' as const }
         if (isMediaStudioAudioModel(model)) return { ...group, media_type: 'audio' as const }
@@ -361,10 +379,23 @@ async function parseMediaStudioError(response: Response): Promise<MediaStudioDat
 }
 
 function authHeaders(apiKey: string, extra?: HeadersInit): HeadersInit {
-  return {
-    Authorization: `Bearer ${apiKey}`,
-    ...extra,
+  const headers: Record<string, string> = {
+    [MEDIA_STUDIO_SESSION_HEADER]: '1',
   }
+  const token = (apiKey || '').trim()
+  if (token && token !== MEDIA_STUDIO_COOKIE_SESSION_TOKEN) {
+    headers.Authorization = `Bearer ${token}`
+  }
+  if (extra) {
+    if (extra instanceof Headers) {
+      extra.forEach((value, key) => { headers[key] = value })
+    } else if (Array.isArray(extra)) {
+      for (const [key, value] of extra) headers[key] = value
+    } else {
+      Object.assign(headers, extra)
+    }
+  }
+  return headers
 }
 
 // 模型属性按字段名平铺到请求体顶层，固定字段优先，避免属性覆盖 model/prompt 等。
@@ -490,6 +521,7 @@ export async function listMediaStudioModels(
     return data
   }
   const response = await fetch(buildGatewayUrl('/v1/models'), {
+    credentials: 'include',
     headers: authHeaders(_apiKey),
   })
   if (!response.ok) throw await parseMediaStudioError(response)
@@ -512,6 +544,7 @@ export async function submitAsyncImageGeneration(
 ): Promise<MediaStudioImageTask> {
   const response = await fetch(buildGatewayUrl('/v1/images/generations/async'), {
     method: 'POST',
+    credentials: 'include',
     headers: authHeaders(apiKey, {
       'Content-Type': 'application/json',
       'Idempotency-Key': idempotencyKey,
@@ -529,6 +562,7 @@ export async function submitImageGeneration(
 ): Promise<MediaStudioImageTask> {
   const response = await fetch(buildGatewayUrl('/v1/images/generations'), {
     method: 'POST',
+    credentials: 'include',
     headers: authHeaders(apiKey, {
       'Content-Type': 'application/json',
       'Idempotency-Key': idempotencyKey,
@@ -577,6 +611,7 @@ export async function submitImageEdit(
 
   const response = await fetch(buildGatewayUrl('/v1/images/edits'), {
     method: 'POST',
+    credentials: 'include',
     headers: authHeaders(apiKey, {
       'Idempotency-Key': idempotencyKey,
     }),
@@ -604,6 +639,7 @@ export async function submitImageEdit(
 
 export async function getAsyncImageTask(apiKey: string, taskId: string): Promise<MediaStudioImageTask> {
   const response = await fetch(buildGatewayUrl(`/v1/images/tasks/${encodeURIComponent(taskId)}`), {
+    credentials: 'include',
     headers: authHeaders(apiKey),
   })
   if (!response.ok) throw await parseMediaStudioError(response)
@@ -618,6 +654,7 @@ export async function submitVideoGeneration(
 ): Promise<MediaStudioVideoTask> {
   const response = await fetch(buildGatewayUrl('/v1/videos/generations'), {
     method: 'POST',
+    credentials: 'include',
     signal,
     headers: authHeaders(apiKey, {
       'Content-Type': 'application/json',
@@ -632,6 +669,7 @@ export async function submitVideoGeneration(
 export async function getVideoGenerationTask(apiKey: string, taskId: string): Promise<MediaStudioVideoTask> {
   const normalizedID = normalizeVideoRequestID(taskId)
   const response = await fetch(buildGatewayUrl(`/v1/videos/${encodeURIComponent(normalizedID)}`), {
+    credentials: 'include',
     headers: authHeaders(apiKey),
   })
   if (!response.ok) throw await parseMediaStudioError(response)
@@ -693,6 +731,7 @@ async function readBoundedVideoBlob(response: Response, mimeType: string): Promi
 export async function getVideoGenerationContent(apiKey: string, taskId: string): Promise<Blob> {
   const normalizedID = normalizeVideoRequestID(taskId)
   const response = await fetch(buildGatewayUrl(`/v1/videos/${encodeURIComponent(normalizedID)}/content`), {
+    credentials: 'include',
     headers: authHeaders(apiKey),
   })
   if (!response.ok) throw await parseMediaStudioError(response)
@@ -732,4 +771,175 @@ export function mediaStudioErrorStatus(error: unknown): number | undefined {
     if (typeof status === 'number') return status
   }
   return undefined
+}
+
+export type MediaStudioChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+
+export interface MediaStudioChatRequestMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string | MediaStudioChatContentPart[]
+}
+
+export type MediaStudioReasoningEffort = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
+export interface MediaStudioChatSubmitRequest {
+  model: string
+  messages: MediaStudioChatRequestMessage[]
+  stream?: boolean
+  temperature?: number
+  max_tokens?: number
+  reasoning_effort?: Exclude<MediaStudioReasoningEffort, ''>
+  stream_options?: { include_usage: boolean }
+}
+
+export interface MediaStudioChatUsage {
+  promptTokens?: number
+  completionTokens?: number
+  totalTokens?: number
+}
+
+export interface MediaStudioChatDelta {
+  content?: string
+  reasoning?: string
+  usage?: MediaStudioChatUsage
+}
+
+export interface MediaStudioChatResult {
+  content: string
+  reasoning: string
+  usage?: MediaStudioChatUsage
+}
+
+function parseChatUsage(raw: unknown): MediaStudioChatUsage | undefined {
+  const usage = recordValue(raw)
+  const promptTokens = typeof usage.prompt_tokens === 'number' && Number.isFinite(usage.prompt_tokens)
+    ? usage.prompt_tokens
+    : undefined
+  const completionTokens = typeof usage.completion_tokens === 'number' && Number.isFinite(usage.completion_tokens)
+    ? usage.completion_tokens
+    : undefined
+  const totalTokens = typeof usage.total_tokens === 'number' && Number.isFinite(usage.total_tokens)
+    ? usage.total_tokens
+    : undefined
+  if (promptTokens === undefined && completionTokens === undefined && totalTokens === undefined) return undefined
+  return { promptTokens, completionTokens, totalTokens }
+}
+
+function extractDeltaText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) {
+    return value
+      .map((part) => {
+        if (typeof part === 'string') return part
+        const item = recordValue(part)
+        return typeof item.text === 'string' ? item.text : ''
+      })
+      .join('')
+  }
+  return ''
+}
+
+export async function streamChatCompletion(
+  apiKey: string,
+  payload: MediaStudioChatSubmitRequest,
+  options: {
+    signal?: AbortSignal
+    onDelta?: (delta: MediaStudioChatDelta) => void
+  } = {},
+): Promise<MediaStudioChatResult> {
+  const body: MediaStudioChatSubmitRequest = {
+    ...payload,
+    stream: true,
+    stream_options: { include_usage: true },
+  }
+  const response = await fetch(buildGatewayUrl('/v1/chat/completions'), {
+    method: 'POST',
+    credentials: 'include',
+    signal: options.signal,
+    headers: authHeaders(apiKey, {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream, application/json',
+    }),
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw await parseMediaStudioError(response)
+
+  const contentType = (response.headers.get('Content-Type') || '').toLowerCase()
+  if (contentType.includes('application/json') || !response.body) {
+    const json = recordValue(await response.json())
+    const choices = Array.isArray(json.choices) ? json.choices : []
+    const first = recordValue(choices[0])
+    const message = recordValue(first.message)
+    const content = extractDeltaText(message.content)
+    const reasoning = extractDeltaText(message.reasoning_content ?? message.reasoning)
+    const usage = parseChatUsage(json.usage)
+    if (content || reasoning || usage) options.onDelta?.({ content, reasoning, usage })
+    return { content, reasoning, usage }
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let fullContent = ''
+  let fullReasoning = ''
+  let latestUsage: MediaStudioChatUsage | undefined
+
+  const consumeLine = (rawLine: string) => {
+    const line = rawLine.trim()
+    if (!line || line.startsWith(':')) return
+    if (!line.startsWith('data:')) return
+    const dataText = line.slice(5).trim()
+    if (!dataText || dataText === '[DONE]') return
+    let parsed: Record<string, unknown>
+    try {
+      parsed = recordValue(JSON.parse(dataText))
+    } catch {
+      return
+    }
+    if (parsed.error) {
+      const errObj = recordValue(parsed.error)
+      const message = firstString(errObj.message, parsed.message) || 'chat stream failed'
+      const err = new Error(message) as MediaStudioDatasourceError
+      err.code = firstString(errObj.code, errObj.type) || 'stream_error'
+      throw err
+    }
+    const usage = parseChatUsage(parsed.usage)
+    if (usage) latestUsage = usage
+
+    const choices = Array.isArray(parsed.choices) ? parsed.choices : []
+    const first = recordValue(choices[0])
+    const delta = recordValue(first.delta)
+    const contentChunk = extractDeltaText(delta.content)
+    const reasoningChunk = extractDeltaText(delta.reasoning_content ?? delta.reasoning)
+    if (contentChunk) fullContent += contentChunk
+    if (reasoningChunk) fullReasoning += reasoningChunk
+    if (contentChunk || reasoningChunk || usage) {
+      options.onDelta?.({
+        ...(contentChunk ? { content: contentChunk } : {}),
+        ...(reasoningChunk ? { reasoning: reasoningChunk } : {}),
+        ...(usage ? { usage } : {}),
+      })
+    }
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split(/\r?\n/)
+      buffer = lines.pop() ?? ''
+      for (const line of lines) consumeLine(line)
+    }
+    buffer += decoder.decode()
+    if (buffer.trim()) {
+      for (const line of buffer.split(/\r?\n/)) consumeLine(line)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  return { content: fullContent, reasoning: fullReasoning, usage: latestUsage }
 }

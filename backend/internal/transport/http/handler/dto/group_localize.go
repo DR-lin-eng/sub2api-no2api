@@ -18,6 +18,9 @@ func (g *Group) Localized(acceptLanguage string) *Group {
 func (k *APIKey) Localized(acceptLanguage string) *APIKey {
 	if k != nil {
 		k.Group.Localized(acceptLanguage)
+		for i := range k.AggregatedGroups {
+			k.AggregatedGroups[i].Localized(acceptLanguage)
+		}
 	}
 	return k
 }

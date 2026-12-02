@@ -6,9 +6,24 @@
         :gallery-count="galleryTotal"
         :sessions="sessionList"
         :active-session-id="conversation.id"
+        :modes="modes"
+        :selected-mode-id="selectedModeId"
+        :selected-group-id="selectedGroupId"
+        :model="model"
+        :model-selection-locked="modelSelectionLocked"
+        :chatgpt-app-images="chatgptAppImages"
+        :all-group-options="allGroupOptions"
+        :group-options="groupOptions"
+        :group-load-error="groupLoadError"
+        :model-options="modelOptions"
+        :loading-models="loadingModels"
         @new-conversation="onNewConversation"
         @select-session="onSelectSession"
         @remove-session="removeConversation"
+        @select-mode="selectMode"
+        @update:selected-group-id="selectedGroupId = $event"
+        @update:model="model = $event"
+        @select-model-target="selectModelTarget"
       />
 
       <MediaStudioCanvas
@@ -28,6 +43,13 @@
         v-model:resolution="resolution"
         v-model:video-aspect-ratio="videoAspectRatio"
         v-model:duration="duration"
+        v-model:chat-system-prompt="chatSystemPrompt"
+        v-model:chat-temperature="chatTemperature"
+        v-model:chat-max-tokens="chatMaxTokens"
+        v-model:chat-reasoning-effort="chatReasoningEffort"
+        v-model:chat-include-history="chatIncludeHistory"
+        :active-chat-turn-count="activeChatTurnCount"
+        :is-chat-streaming="isChatStreaming"
         :chatgpt-app-images="chatgptAppImages"
         :image-quality-options="imageQualityOptions"
         :image-complexity-options="imageComplexityOptions"
@@ -60,6 +82,8 @@
         :estimated-currency="estimatedCurrency"
         :estimate-loading="estimateLoading"
         :estimate-error="estimateError"
+        :show-scroll-to-bottom="showScrollToBottom"
+        :favorite-item-i-ds="favoriteItemIDs"
         @select-mode="selectMode"
         @reload-groups="loadMediaGroups"
         @add-image-attachments="addImageAttachments"
@@ -71,7 +95,11 @@
         @reload-models="loadModels"
         @update:attribute="({ key, value }) => setAttributeValue(key, value)"
         @submit="handleSubmit"
+        @stop-chat="stopChatStream"
         @retry="retryMessage"
+        @reuse-params="reuseMessageParameters"
+        @toggle-favorite="handleToggleMessageFavorite"
+        @scroll-to-bottom="handleBackToBottom"
         @delete="deleteMessages"
         @edit-image="editGeneratedImage"
       />
@@ -124,9 +152,18 @@ const {
   resolution,
   videoAspectRatio,
   duration,
+  chatSystemPrompt,
+  chatTemperature,
+  chatMaxTokens,
+  chatReasoningEffort,
+  chatIncludeHistory,
+  activeChatTurnCount,
+  isChatStreaming,
+  stopChatStream,
   chatgptAppImages,
   imageQualityOptions,
   imageComplexityOptions,
+  allGroupOptions,
   groupOptions,
   loadingGroups,
   groupLoadError,
@@ -163,8 +200,10 @@ const {
   loadMediaGroups,
   loadModels,
   selectMode,
+  selectModelTarget,
   submitPrompt,
   retryMessage,
+  reuseMessageParameters,
   newConversation,
   switchConversation,
   removeConversation,
@@ -187,51 +226,73 @@ const {
 } = useMediaStudioGallery({ ownerID: props.ownerID })
 
 const activeView = ref<'studio' | 'gallery'>('studio')
-// 归档前必须先读取已有作品，否则会把收藏状态等元数据用默认值覆盖。
 const galleryReady = ref(false)
 const pageRef = ref<HTMLElement | null>(null)
-
-// 页面滚动容器是 window，且主题在 html 上开了 scroll-smooth；
-// 这里临时关掉平滑滚动再贴底，打开时才能直接停在最新消息，而不是慢慢滑下去。
-let pinnedToBottom = true
+const pinnedToBottom = ref(true)
+const showScrollToBottom = ref(false)
 let pageResizeObserver: ResizeObserver | null = null
 
-function scrollToLatest() {
-  if (!pinnedToBottom) return
+const favoriteItemIDs = computed(() => galleryItems.value.filter(item => item.favorite).map(item => item.id))
+
+function scrollToLatest(smooth = false) {
+  if (!pinnedToBottom.value && !smooth) return
   const root = document.documentElement
+  if (smooth) {
+    window.scrollTo({ top: root.scrollHeight, behavior: 'smooth' })
+    return
+  }
   const previousBehavior = root.style.scrollBehavior
   root.style.scrollBehavior = 'auto'
   window.scrollTo({ top: root.scrollHeight })
   root.style.scrollBehavior = previousBehavior
 }
 
-// 用户主动往上翻后不再强行贴底，回到底部附近时恢复跟随。
 function syncPinnedState() {
   const root = document.documentElement
-  pinnedToBottom = root.scrollHeight - window.scrollY - window.innerHeight <= 48
+  const distanceFromBottom = root.scrollHeight - window.scrollY - window.innerHeight
+  pinnedToBottom.value = distanceFromBottom <= 48
+  showScrollToBottom.value = distanceFromBottom > 120
+}
+
+function handleBackToBottom() {
+  pinnedToBottom.value = true
+  showScrollToBottom.value = false
+  scrollToLatest(true)
 }
 
 function handleSubmit() {
-  pinnedToBottom = true
+  pinnedToBottom.value = true
+  showScrollToBottom.value = false
   submitPrompt()
 }
 
 function onNewConversation() {
   activeView.value = 'studio'
-  pinnedToBottom = true
+  pinnedToBottom.value = true
+  showScrollToBottom.value = false
   newConversation()
   void nextTick(() => scrollToLatest())
 }
 
 async function onSelectSession(id: string) {
   activeView.value = 'studio'
-  pinnedToBottom = true
+  pinnedToBottom.value = true
+  showScrollToBottom.value = false
   await switchConversation(id)
   await nextTick()
   scrollToLatest()
 }
 
-// 用完成状态的签名作为归档触发条件，避免深度侦听大体积的图片 data URL。
+async function handleToggleMessageFavorite(payload: { messageId: string; imageId: string }) {
+  const targetID = `gallery_${payload.messageId}_${payload.imageId}`
+  let item = galleryItems.value.find(entry => entry.id === targetID)
+  if (!item && galleryReady.value) {
+    await archiveConversation(conversation.value.messages)
+    item = galleryItems.value.find(entry => entry.id === targetID)
+  }
+  if (item) await toggleGalleryFavorite(item)
+}
+
 const completedSignature = computed(() => conversation.value.messages
   .filter(message => message.role === 'assistant' && message.status === 'completed')
   .map(message => [
@@ -239,11 +300,11 @@ const completedSignature = computed(() => conversation.value.messages
     message.completedAt ?? 0,
     (message.images ?? []).length,
     message.video?.cacheKey ?? '',
+    message.mode === 'chat' ? (message.content?.length ?? 0) : 0,
   ].join(':'))
   .join('|'))
 
 watch(completedSignature, async () => {
-  // 结果渲染会撑高页面，贴底状态下静默跟到最后一条。
   await nextTick()
   scrollToLatest()
   if (!galleryReady.value) return
@@ -255,10 +316,10 @@ watch(() => conversation.value.messages.length, async () => {
   scrollToLatest()
 })
 
-// 从作品库切回工坊时同样直接落在最新消息，不出现从顶部滑下来的过程。
 watch(activeView, async (view) => {
   if (view !== 'studio') return
-  pinnedToBottom = true
+  pinnedToBottom.value = true
+  showScrollToBottom.value = false
   await nextTick()
   scrollToLatest()
 })
@@ -271,9 +332,7 @@ function editGalleryItem(item: MediaStudioGalleryItem) {
 }
 
 onMounted(() => {
-  // 首帧同步贴底：不能等作品库等异步数据回来，否则用户会先看到顶部再滑下去。
   scrollToLatest()
-  // 图片和视频缓存是异步恢复的，高度变化时静默贴底，避免出现可见的平滑滚动。
   if (typeof ResizeObserver !== 'undefined' && pageRef.value) {
     pageResizeObserver = new ResizeObserver(() => scrollToLatest())
     pageResizeObserver.observe(pageRef.value)
@@ -283,7 +342,6 @@ onMounted(() => {
     void loadMediaGroups()
     await refreshGallery()
     galleryReady.value = true
-    // 首次加载时把历史已完成结果补录进作品库，已存在条目会被去重跳过。
     void archiveConversation(conversation.value.messages)
     await nextTick()
     scrollToLatest()
@@ -299,7 +357,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .media-studio-page {
-  /* 预留表头 4rem 和左上角工具条 3.5rem，避免空会话时多出一条滚动条。 */
   min-height: calc(100vh - 10.5rem);
 }
 </style>

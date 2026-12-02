@@ -125,10 +125,11 @@ func (h *MediaStudioHandler) CreateSession(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+	setMediaStudioSessionCookie(c, key.Key)
 	response.Success(c, gin.H{
-		"api_key":    key.Key,
-		"group_id":   req.GroupID,
-		"media_type": strings.TrimSpace(req.MediaType),
+		"authenticated": true,
+		"group_id":      req.GroupID,
+		"media_type":    strings.TrimSpace(req.MediaType),
 	})
 }
 

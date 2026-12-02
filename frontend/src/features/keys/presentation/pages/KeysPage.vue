@@ -411,11 +411,93 @@ const usageStatsErrorKeyIds = ref<Set<number>>(new Set())
 const pendingUsageAvailable = ref(true)
 const userGroupRates = ref<Record<number, number>>({})
 
-const isUsageStatsLoading = (apiKeyId: number) => usageStatsLoadingKeyIds.value.has(apiKeyId)
-const hasUsageStatsError = (apiKeyId: number) => usageStatsErrorKeyIds.value.has(apiKeyId)
-const pendingUsage = (apiKeyId: number) => Number(usageStats.value[apiKeyId]?.pending_actual_cost ?? 0)
+const isManagedWebKey = (key: ApiKey): boolean =>
+  Boolean(key.is_managed || !key.key || key.name?.trim().toLowerCase() === 'media studio')
+
+const collapseManagedWebKeys = (items: ApiKey[]): ApiKey[] => {
+  const managedItems = items.filter(isManagedWebKey)
+  if (managedItems.length <= 1) return items
+
+  const primary = { ...managedItems[0] }
+  const keyIDs = new Set<number>()
+  const groupMap = new Map<number, Group>()
+  let currentConcurrency = 0
+  let quotaUsed = 0
+  let usage5h = 0
+  let usage1d = 0
+  let usage7d = 0
+  let hasActive = false
+
+  for (const item of managedItems) {
+    for (const id of (item.aggregated_key_ids?.length ? item.aggregated_key_ids : [item.id])) {
+      keyIDs.add(id)
+    }
+    for (const g of item.aggregated_groups ?? (item.group ? [item.group] : [])) {
+      if (g && !groupMap.has(g.id)) groupMap.set(g.id, g)
+    }
+    currentConcurrency += Number(item.current_concurrency ?? 0)
+    quotaUsed += Number(item.quota_used ?? 0)
+    usage5h += Number(item.usage_5h ?? 0)
+    usage1d += Number(item.usage_1d ?? 0)
+    usage7d += Number(item.usage_7d ?? 0)
+    if (item.status === 'active') hasActive = true
+  }
+
+  const merged: ApiKey = {
+    ...primary,
+    key: '',
+    is_managed: true,
+    status: hasActive ? 'active' : primary.status,
+    current_concurrency: currentConcurrency,
+    quota_used: quotaUsed,
+    usage_5h: usage5h,
+    usage_1d: usage1d,
+    usage_7d: usage7d,
+    aggregated_key_ids: [...keyIDs].sort((a, b) => a - b),
+    aggregated_groups: [...groupMap.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  }
+
+  let emitted = false
+  const out: ApiKey[] = []
+  for (const item of items) {
+    if (isManagedWebKey(item)) {
+      if (!emitted) {
+        out.push(merged)
+        emitted = true
+      }
+      continue
+    }
+    out.push(item)
+  }
+  return out
+}
+
+const rowUsageKeyIdMap = computed(() => {
+  const map = new Map<number, number[]>()
+  for (const key of apiKeys.value) {
+    const ids = key.aggregated_key_ids && key.aggregated_key_ids.length > 0
+      ? key.aggregated_key_ids
+      : [key.id]
+    map.set(key.id, ids)
+  }
+  return map
+})
+
+const getUsageKeyIdsForRow = (apiKeyId: number): number[] =>
+  rowUsageKeyIdMap.value.get(apiKeyId) ?? [apiKeyId]
+
+const allUsageKeyIds = (): number[] => [
+  ...new Set(apiKeys.value.flatMap((apiKey) => getUsageKeyIdsForRow(apiKey.id)))
+]
+
+const isUsageStatsLoading = (apiKeyId: number) =>
+  getUsageKeyIdsForRow(apiKeyId).some((id) => usageStatsLoadingKeyIds.value.has(id))
+const hasUsageStatsError = (apiKeyId: number) =>
+  getUsageKeyIdsForRow(apiKeyId).some((id) => usageStatsErrorKeyIds.value.has(id) && !usageStats.value[id])
+const pendingUsage = (apiKeyId: number) =>
+  getUsageKeyIdsForRow(apiKeyId).reduce((sum, id) => sum + Number(usageStats.value[id]?.pending_actual_cost ?? 0), 0)
 const usageCost = (apiKeyId: number, field: 'today_actual_cost' | 'total_actual_cost') =>
-  Number(usageStats.value[apiKeyId]?.[field] ?? 0)
+  getUsageKeyIdsForRow(apiKeyId).reduce((sum, id) => sum + Number(usageStats.value[id]?.[field] ?? 0), 0)
 const quotaUsedWithPending = (apiKey: ApiKey) => {
   const settled = Number(apiKey.quota_used ?? 0)
   return settled + (pendingUsageAvailable.value ? pendingUsage(apiKey.id) : 0)
@@ -701,12 +783,12 @@ const scheduleUsageRefresh = (delay?: number) => {
 
 const applyPendingUsage = (costs: Record<string, number>) => {
   const next = { ...usageStats.value }
-  for (const apiKey of apiKeys.value) {
-    const current = next[apiKey.id]
+  for (const keyId of allUsageKeyIds()) {
+    const current = next[keyId]
     if (!current) continue
-    next[apiKey.id] = {
+    next[keyId] = {
       ...current,
-      pending_actual_cost: Number(costs[apiKey.id] ?? 0)
+      pending_actual_cost: Number(costs[keyId] ?? 0)
     }
   }
   usageStats.value = next
@@ -718,7 +800,7 @@ const refreshVisibleUsage = async () => {
 
   const controller = new AbortController()
   usageRefreshAbortController = controller
-  const keyIds = apiKeys.value.map((apiKey) => apiKey.id)
+  const keyIds = allUsageKeyIds()
   const hadPending = hasPendingUsage()
   try {
     const shouldRefreshFullStats = Date.now() - lastFullUsageRefreshAt >= FULL_USAGE_REFRESH_MS
@@ -790,9 +872,16 @@ const loadApiKeys = async () => {
       signal
     })
     if (signal.aborted) return
-    const keyIds = response.items.map((apiKey) => apiKey.id)
+    const displayItems = collapseManagedWebKeys(response.items)
+    const keyIds = [
+      ...new Set(displayItems.flatMap((apiKey) => (
+        apiKey.aggregated_key_ids && apiKey.aggregated_key_ids.length > 0
+          ? apiKey.aggregated_key_ids
+          : [apiKey.id]
+      )))
+    ]
     usageStatsLoadingKeyIds.value = new Set(keyIds)
-    apiKeys.value = response.items
+    apiKeys.value = displayItems
     pagination.value.total = response.total
     pagination.value.pages = response.pages
 
@@ -948,7 +1037,8 @@ const selectedKeyIds = ref<number[]>([])
 const selectedKeyNames = new Map<number, string>()
 
 const updateSelectedKeyIds = (keys: Array<string | number>) => {
-  const ids = [...new Set(keys.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+  const managedIds = new Set(apiKeys.value.filter(isManagedWebKey).map(key => key.id))
+  const ids = [...new Set(keys.map(Number).filter(id => Number.isInteger(id) && id > 0 && !managedIds.has(id)))]
   for (const key of apiKeys.value) {
     if (ids.includes(key.id)) selectedKeyNames.set(key.id, key.name)
   }

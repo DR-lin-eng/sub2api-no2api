@@ -1,14 +1,15 @@
-export type MediaStudioModeId = 'image' | 'video'
+export type MediaStudioModeId = 'image' | 'video' | 'chat'
 
 export interface MediaStudioMode {
   id: MediaStudioModeId
-  iconName: 'grid' | 'play'
+  iconName: 'grid' | 'play' | 'chatBubble'
   available: boolean
 }
 
 const mediaStudioModes: MediaStudioMode[] = [
   { id: 'image', iconName: 'grid', available: true },
   { id: 'video', iconName: 'play', available: true },
+  { id: 'chat', iconName: 'chatBubble', available: true },
 ]
 
 export function useMediaStudioPreview() {

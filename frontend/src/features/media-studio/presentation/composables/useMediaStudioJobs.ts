@@ -63,7 +63,7 @@ function isNotFound(error: unknown): boolean {
 }
 
 function jobFromMessage(message: MediaStudioMessage): MediaStudioJobView | null {
-  if (message.role !== 'assistant' || !message.status) return null
+  if (message.role !== 'assistant' || !message.status || message.mode === 'chat') return null
   const taskIds = message.taskIds && message.taskIds.length > 0
     ? message.taskIds
     : message.taskId

@@ -39,13 +39,24 @@ type MediaStudioGroupRoute struct {
 	Models    []string `json:"models,omitempty"`
 }
 
+type MediaStudioImagePricing struct {
+	Price1K  *float64 `json:"price_1k,omitempty"`
+	Price2K  *float64 `json:"price_2k,omitempty"`
+	Price4K  *float64 `json:"price_4k,omitempty"`
+	MinPrice *float64 `json:"min_price,omitempty"`
+	MaxPrice *float64 `json:"max_price,omitempty"`
+	Currency string   `json:"currency,omitempty"`
+}
+
 type MediaStudioGroupOption struct {
-	OpenAIImagesProtocol string   `json:"openai_images_protocol,omitempty"`
-	GroupID              int64    `json:"group_id"`
-	GroupName            string   `json:"group_name"`
-	Platform             string   `json:"platform"`
-	MediaType            string   `json:"media_type"`
-	Models               []string `json:"models,omitempty"`
+	OpenAIImagesProtocol string                             `json:"openai_images_protocol,omitempty"`
+	GroupID              int64                              `json:"group_id"`
+	GroupName            string                             `json:"group_name"`
+	Platform             string                             `json:"platform"`
+	MediaType            string                             `json:"media_type"`
+	RateMultiplier       float64                            `json:"rate_multiplier"`
+	ImagePricing         map[string]MediaStudioImagePricing `json:"image_pricing,omitempty"`
+	Models               []string                           `json:"models,omitempty"`
 }
 
 type MediaStudioConfig struct {
@@ -229,6 +240,10 @@ func (s *MediaStudioService) GetAvailableGroups(ctx context.Context, userID int6
 
 	groups := s.resolveGroupOptions(routes, availableByID)
 	for index := range groups {
+		groupModel, ok := availableByID[groups[index].GroupID]
+		if ok {
+			s.enrichGroupOptionPricing(ctx, userID, &groups[index], groupModel)
+		}
 		if groups[index].MediaType == "image" {
 			groups[index].OpenAIImagesProtocol = s.imageProtocolForGroup(ctx, groups[index], protocol)
 		}
@@ -238,6 +253,115 @@ func (s *MediaStudioService) GetAvailableGroups(ctx context.Context, userID int6
 		OpenAIImagesProtocol: protocol,
 		StorageAvailable:     true,
 	}, nil
+}
+
+func (s *MediaStudioService) enrichGroupOptionPricing(
+	ctx context.Context,
+	userID int64,
+	option *MediaStudioGroupOption,
+	group Group,
+) {
+	if option == nil {
+		return
+	}
+	groupCopy := group
+	groupCopy.compileModelPricingIndex()
+	groupID := groupCopy.ID
+	apiKey := &APIKey{UserID: userID, GroupID: &groupID, Group: &groupCopy}
+
+	baseMultiplier := groupCopy.RateMultiplier
+	if baseMultiplier <= 0 {
+		baseMultiplier = 1.0
+	}
+	if s.gatewayService != nil {
+		baseMultiplier = s.mediaStudioBaseRateMultiplier(ctx, apiKey, userID, groupCopy.ID)
+	}
+
+	effectiveMultiplier := baseMultiplier
+	switch option.MediaType {
+	case "image":
+		effectiveMultiplier = resolveImageRateMultiplier(apiKey, baseMultiplier)
+	case "video":
+		if s.gatewayService != nil {
+			effectiveMultiplier = s.gatewayService.multimodalVideoRateMultiplier(ctx, apiKey, userID, groupCopy.ID)
+		} else if groupCopy.VideoRateMultiplier > 0 {
+			effectiveMultiplier = groupCopy.VideoRateMultiplier
+		}
+	}
+	option.RateMultiplier = QuantizeUsageBillingAmount(effectiveMultiplier)
+
+	if option.MediaType != "image" || len(option.Models) == 0 {
+		return
+	}
+
+	pricingMap := make(map[string]MediaStudioImagePricing, len(option.Models))
+	for _, model := range option.Models {
+		pricing := s.resolveImageModelUnitPricing(ctx, model, apiKey, &groupCopy, effectiveMultiplier)
+		if pricing.MinPrice != nil {
+			pricingMap[model] = pricing
+		}
+	}
+	if len(pricingMap) > 0 {
+		option.ImagePricing = pricingMap
+	}
+}
+
+func (s *MediaStudioService) resolveImageModelUnitPricing(
+	ctx context.Context,
+	model string,
+	apiKey *APIKey,
+	group *Group,
+	multiplier float64,
+) MediaStudioImagePricing {
+	calcTier := func(tier string, groupFallback *float64) *float64 {
+		if s.gatewayService != nil {
+			cost, err := s.gatewayService.calculateOpenAIImageCost(ctx, model, apiKey, &OpenAIForwardResult{
+				ImageCount: 1,
+				ImageSize:  tier,
+			}, multiplier)
+			if err == nil && cost != nil && cost.ActualCost >= 0 {
+				v := QuantizeUsageBillingAmount(cost.ActualCost)
+				return &v
+			}
+		}
+		if groupFallback != nil && *groupFallback >= 0 {
+			v := QuantizeUsageBillingAmount(*groupFallback * multiplier)
+			return &v
+		}
+		return nil
+	}
+
+	var p1k, p2k, p4k *float64
+	if group != nil {
+		p1k = calcTier("1K", group.ImagePrice1K)
+		p2k = calcTier("2K", group.ImagePrice2K)
+		p4k = calcTier("4K", group.ImagePrice4K)
+	} else {
+		p1k = calcTier("1K", nil)
+		p2k = calcTier("2K", nil)
+		p4k = calcTier("4K", nil)
+	}
+
+	pricing := MediaStudioImagePricing{
+		Price1K:  p1k,
+		Price2K:  p2k,
+		Price4K:  p4k,
+		Currency: "USD",
+	}
+	for _, ptr := range []*float64{p1k, p2k, p4k} {
+		if ptr == nil {
+			continue
+		}
+		if pricing.MinPrice == nil || *ptr < *pricing.MinPrice {
+			v := *ptr
+			pricing.MinPrice = &v
+		}
+		if pricing.MaxPrice == nil || *ptr > *pricing.MaxPrice {
+			v := *ptr
+			pricing.MaxPrice = &v
+		}
+	}
+	return pricing
 }
 
 type MediaStudioModel struct {
@@ -256,7 +380,7 @@ func (s *MediaStudioService) ListModels(
 	if mediaType == "" || groupID <= 0 {
 		return nil, ErrMediaStudioGroupRouteInvalid
 	}
-	if s.customModelCapabilities == nil {
+	if mediaType != "chat" && s.customModelCapabilities == nil {
 		return []MediaStudioModel{}, nil
 	}
 
@@ -266,40 +390,44 @@ func (s *MediaStudioService) ListModels(
 	}
 	var selected *MediaStudioGroupOption
 	for index := range config.Groups {
-		if config.Groups[index].GroupID == groupID {
+		if config.Groups[index].GroupID == groupID && config.Groups[index].MediaType == mediaType {
 			selected = &config.Groups[index]
 			break
 		}
 	}
-	if selected == nil || selected.MediaType != mediaType {
+	if selected == nil {
 		return nil, ErrMediaStudioGroupUnavailable
 	}
 
 	models := make([]MediaStudioModel, 0, len(selected.Models))
 	for _, model := range selected.Models {
-		ok, err := s.customModelCapabilities.HasCapability(ctx, model, mediaType)
-		if err != nil {
-			return nil, fmt.Errorf("resolve media model capability: %w", err)
-		}
-		if !ok {
-			continue
-		}
-		item := MediaStudioModel{ID: model}
-		raw, configured, err := s.customModelCapabilities.ResolveModelAttributes(ctx, model)
-		if err != nil {
-			return nil, fmt.Errorf("resolve media model attributes: %w", err)
-		}
-		if configured {
-			if block := modelAttributesForModality(raw, mediaType); len(block) > 0 {
-				item.Attributes = block
+		if mediaType != "chat" {
+			ok, err := s.customModelCapabilities.HasCapability(ctx, model, mediaType)
+			if err != nil {
+				return nil, fmt.Errorf("resolve media model capability: %w", err)
+			}
+			if !ok {
+				continue
 			}
 		}
-		limits, limitsConfigured, err := s.customModelCapabilities.ResolveMediaLimits(ctx, model)
-		if err != nil {
-			return nil, fmt.Errorf("resolve media model limits: %w", err)
-		}
-		if limitsConfigured {
-			item.Limits = limits
+		item := MediaStudioModel{ID: model}
+		if s.customModelCapabilities != nil {
+			raw, configured, err := s.customModelCapabilities.ResolveModelAttributes(ctx, model)
+			if err != nil {
+				return nil, fmt.Errorf("resolve media model attributes: %w", err)
+			}
+			if configured {
+				if block := modelAttributesForModality(raw, mediaType); len(block) > 0 {
+					item.Attributes = block
+				}
+			}
+			limits, limitsConfigured, err := s.customModelCapabilities.ResolveMediaLimits(ctx, model)
+			if err != nil {
+				return nil, fmt.Errorf("resolve media model limits: %w", err)
+			}
+			if limitsConfigured {
+				item.Limits = limits
+			}
 		}
 		models = append(models, item)
 	}
@@ -328,12 +456,12 @@ func (s *MediaStudioService) EstimateCost(
 	}
 	var selected *MediaStudioGroupOption
 	for index := range config.Groups {
-		if config.Groups[index].GroupID == req.GroupID {
+		if config.Groups[index].GroupID == req.GroupID && config.Groups[index].MediaType == mediaType {
 			selected = &config.Groups[index]
 			break
 		}
 	}
-	if selected == nil || selected.MediaType != mediaType {
+	if selected == nil {
 		return nil, ErrMediaStudioGroupUnavailable
 	}
 
@@ -522,12 +650,12 @@ func (s *MediaStudioService) EnsureAPIKey(
 	}
 	var selected *MediaStudioGroupOption
 	for index := range config.Groups {
-		if config.Groups[index].GroupID == groupID {
+		if config.Groups[index].GroupID == groupID && config.Groups[index].MediaType == mediaType {
 			selected = &config.Groups[index]
 			break
 		}
 	}
-	if selected == nil || selected.MediaType != mediaType {
+	if selected == nil {
 		return nil, ErrMediaStudioGroupUnavailable
 	}
 
@@ -591,8 +719,13 @@ func (s *MediaStudioService) EnsureAPIKey(
 	return created, nil
 }
 
-func isMediaStudioAPIKeyName(name string) bool {
+// IsMediaStudioAPIKeyName reports whether name is the reserved managed Media Studio key name.
+func IsMediaStudioAPIKeyName(name string) bool {
 	return strings.EqualFold(strings.TrimSpace(name), MediaStudioAPIKeyName)
+}
+
+func isMediaStudioAPIKeyName(name string) bool {
+	return IsMediaStudioAPIKeyName(name)
 }
 
 func IsMediaStudioAPIKey(apiKey *APIKey, groupID int64) bool {
@@ -606,9 +739,6 @@ func IsMediaStudioAPIKey(apiKey *APIKey, groupID int64) bool {
 }
 
 func (s *MediaStudioService) validateGroupRoutes(ctx context.Context, routes MediaStudioGroupRoutes) (MediaStudioGroupRoutes, error) {
-	if err := ensureSingleMediaStudioGroupMediaType(routes); err != nil {
-		return nil, err
-	}
 	normalized := normalizeMediaStudioGroupRoutes(routes)
 	for index := range normalized {
 		entry := &normalized[index]
@@ -635,6 +765,9 @@ func (s *MediaStudioService) validateGroupRoutes(ctx context.Context, routes Med
 		if group == nil || !group.IsActive() {
 			return nil, ErrMediaStudioGroupUnavailable
 		}
+		if entry.MediaType == "chat" && IsMultimodal(group.Platform) {
+			return nil, fmt.Errorf("%w: multimodal group %d does not support chat", ErrMediaStudioGroupRouteInvalid, entry.GroupID)
+		}
 	}
 	return normalized, nil
 }
@@ -652,58 +785,48 @@ func (s *MediaStudioService) resolveGroupOptions(
 		if !ok || !group.IsActive() {
 			continue
 		}
+		rateMultiplier := group.RateMultiplier
+		if rateMultiplier <= 0 {
+			rateMultiplier = 1.0
+		}
 		options = append(options, MediaStudioGroupOption{
-			GroupID:   group.ID,
-			GroupName: group.Name,
-			Platform:  group.Platform,
-			MediaType: entry.MediaType,
-			Models:    append([]string(nil), entry.Models...),
+			GroupID:        group.ID,
+			GroupName:      group.Name,
+			Platform:       group.Platform,
+			MediaType:      entry.MediaType,
+			RateMultiplier: QuantizeUsageBillingAmount(rateMultiplier),
+			Models:         append([]string(nil), entry.Models...),
 		})
 	}
 	return options
 }
 
-// ensureSingleMediaStudioGroupMediaType rejects payloads that bind one group to
-// more than one modality.
-func ensureSingleMediaStudioGroupMediaType(routes MediaStudioGroupRoutes) error {
-	seen := make(map[int64]string, len(routes))
+type mediaStudioRouteKey struct {
+	groupID   int64
+	mediaType string
+}
+
+func normalizeMediaStudioGroupRoutes(routes MediaStudioGroupRoutes) MediaStudioGroupRoutes {
+	byRoute := make(map[mediaStudioRouteKey]MediaStudioGroupRoute, len(routes))
 	for _, entry := range routes {
 		if entry.GroupID <= 0 {
 			continue
 		}
 		mediaType := normalizeMediaStudioMediaType(entry.MediaType)
-		if mediaType == "" {
-			continue
-		}
-		if existing, ok := seen[entry.GroupID]; ok && existing != mediaType {
-			return fmt.Errorf("%w: group %d mixes media types", ErrMediaStudioGroupRouteInvalid, entry.GroupID)
-		}
-		seen[entry.GroupID] = mediaType
-	}
-	return nil
-}
-
-func normalizeMediaStudioGroupRoutes(routes MediaStudioGroupRoutes) MediaStudioGroupRoutes {
-	byGroup := make(map[int64]MediaStudioGroupRoute, len(routes))
-	for _, entry := range routes {
-		if entry.GroupID <= 0 {
-			continue
-		}
-		current, exists := byGroup[entry.GroupID]
+		key := mediaStudioRouteKey{groupID: entry.GroupID, mediaType: mediaType}
+		current, exists := byRoute[key]
 		if !exists || entry.Priority < current.Priority {
 			current.Priority = entry.Priority
 		}
 		current.GroupID = entry.GroupID
 		current.Enabled = current.Enabled || entry.Enabled
-		if current.MediaType == "" {
-			current.MediaType = normalizeMediaStudioMediaType(entry.MediaType)
-		}
+		current.MediaType = mediaType
 		current.Models = append(current.Models, entry.Models...)
-		byGroup[entry.GroupID] = current
+		byRoute[key] = current
 	}
 
-	normalized := make(MediaStudioGroupRoutes, 0, len(byGroup))
-	for _, entry := range byGroup {
+	normalized := make(MediaStudioGroupRoutes, 0, len(byRoute))
+	for _, entry := range byRoute {
 		entry.Models = normalizeMediaStudioModels(entry.Models)
 		normalized = append(normalized, entry)
 	}
@@ -711,7 +834,10 @@ func normalizeMediaStudioGroupRoutes(routes MediaStudioGroupRoutes) MediaStudioG
 		if normalized[i].Priority != normalized[j].Priority {
 			return normalized[i].Priority < normalized[j].Priority
 		}
-		return normalized[i].GroupID < normalized[j].GroupID
+		if normalized[i].GroupID != normalized[j].GroupID {
+			return normalized[i].GroupID < normalized[j].GroupID
+		}
+		return normalized[i].MediaType < normalized[j].MediaType
 	})
 	for index := range normalized {
 		normalized[index].Priority = index
@@ -723,7 +849,7 @@ func flattenLegacyMediaStudioGroupRoutes(
 	legacy map[string][]MediaStudioGroupRoute,
 ) MediaStudioGroupRoutes {
 	flattened := make(MediaStudioGroupRoutes, 0)
-	for _, mediaType := range []string{"image", "video", "audio"} {
+	for _, mediaType := range []string{"image", "video", "audio", "chat"} {
 		for _, entry := range legacy[mediaType] {
 			if entry.MediaType == "" {
 				entry.MediaType = mediaType
@@ -764,6 +890,8 @@ func normalizeMediaStudioMediaType(value string) string {
 		return "video"
 	case "audio", "audios":
 		return "audio"
+	case "chat", "text":
+		return "chat"
 	default:
 		return ""
 	}
