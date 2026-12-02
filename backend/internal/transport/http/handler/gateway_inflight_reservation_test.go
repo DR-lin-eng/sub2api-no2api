@@ -24,6 +24,8 @@ func (m *inflightReserveCacheStub) GetUserBalance(context.Context, int64) (float
 	return m.balance, nil
 }
 
+func (m *inflightReserveCacheStub) InvalidateUserBalance(context.Context, int64) error { return nil }
+
 func (m *inflightReserveCacheStub) ReserveInflight(_ context.Context, _ int64, token string, amount, balance float64, _ time.Duration, _ int) (service.InflightReservationResult, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -1564,6 +1564,26 @@ func TestOpenAIResponsesWebSocket_PassthroughTracksModelPerTurn(t *testing.T) {
 		"the Terra turn must use the Terra rate")
 }
 
+func TestOpenAIResponsesWebSocketReleasesFirstReservationBeforeNextTurn(t *testing.T) {
+	for _, mode := range []string{service.OpenAIWSIngressModePassthrough, service.OpenAIWSIngressModeCtxPool} {
+		t.Run(mode, func(t *testing.T) {
+			cache := &inflightReserveCacheStub{balance: 10, entries: make(map[string]float64)}
+			runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
+				firstPayload:     `{"type":"response.create","model":"gpt-5.4","stream":false}`,
+				secondPayload:    `{"type":"response.create","model":"gpt-5.4","stream":false}`,
+				ingressMode:      mode,
+				reservationCache: cache,
+				afterFirstUpstreamRequest: func(*service.ChannelService) error {
+					if len(cache.amounts()) != 1 {
+						return errors.New("the first request must hold a balance reservation")
+					}
+					return nil
+				},
+			})
+		})
+	}
+}
+
 func TestOpenAIResponsesWebSocket_UnchangedChannelTargetOutsideAccountMappingKeysRemainsValid(t *testing.T) {
 	got := runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
 		firstPayload:  `{"type":"response.create","model":"public-alias","stream":false}`,
@@ -1907,6 +1927,7 @@ type openAIResponsesWSUsageLogCase struct {
 	secondTurnCloseExpected   bool
 	closeStatus               coderws.StatusCode
 	closeReason               string
+	reservationCache          *inflightReserveCacheStub
 }
 
 type openAIResponsesWSUsageLogResult struct {
@@ -2662,6 +2683,14 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	account.RateMultiplier = tc.accountRateMultiplier
 	cfg := &config.Config{}
 	cfg.RunMode = config.RunModeSimple
+	var billingCache service.BillingCache
+	var userRepo service.UserRepository
+	if tc.reservationCache != nil {
+		cfg.RunMode = config.RunModeStandard
+		cfg.Billing.InflightReservation = config.InflightReservationConfig{Enabled: true, AmountUSD: 1}
+		billingCache = tc.reservationCache
+		userRepo = &userHandlerRepoStub{}
+	}
 	cfg.Default.RateMultiplier = 1
 	cfg.Security.URLAllowlist.Enabled = false
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
@@ -2690,12 +2719,12 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 		}, nil, nil, nil)
 	}
 
-	billingCacheSvc := service.NewBillingCacheService(nil, nil, nil, nil, nil, nil, cfg, nil)
+	billingCacheSvc := service.NewBillingCacheService(billingCache, nil, nil, nil, nil, nil, cfg, nil)
 	gatewaySvc := service.NewOpenAIGatewayService(
 		accountRepo,
 		usageRepo,
 		nil,
-		nil,
+		userRepo,
 		nil,
 		nil,
 		nil,
@@ -2786,6 +2815,10 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 		clientEvents = append(clientEvents, append([]byte(nil), event...))
 	}
 	readCompleted()
+	if tc.reservationCache != nil {
+		require.Eventually(t, func() bool { return len(tc.reservationCache.amounts()) == 0 }, time.Second, 10*time.Millisecond,
+			"the reservation must be released while the websocket waits for its next turn")
+	}
 	if turnCount == 2 {
 		writeCtx, cancelWrite = context.WithTimeout(context.Background(), 3*time.Second)
 		err = clientConn.Write(writeCtx, coderws.MessageText, []byte(tc.secondPayload))

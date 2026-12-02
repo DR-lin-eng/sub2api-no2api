@@ -709,6 +709,7 @@ HASH 记录每请求固定金额和运行合计，用户已有在途请求且 `�
 `ReserveInflightAmount`。无法定价时回退到 `amount_usd`，仍为 0 则放行，`fail_closed_on_unpriced: true` 时返回 402。
 覆盖入口：Claude/OpenAI 的 messages、chat completions、responses、Responses WebSocket 首帧、embeddings、images、
 alpha search、X search、Grok 媒体生成（状态/内容查询不预留）和 Gemini v1beta。
+Responses WebSocket 首轮完成并提交用量后开始释放预留，沿用结算宽限期。首轮换号时保留预留，连接提前退出时兜底释放。
 
 ### 价格目录与官方费率
 
@@ -837,7 +838,7 @@ Grok 目录复用现有 modelcatalog 的有界读取、原子快照和旧节点�
 
 Gemini 原生模型元数据在全部可调度 Gemini 账号都声明映射时返回声明并集；没有映射时沿用原选号透传，同一请求复用账号读取。OAuth Responses 的非流式输出保持客户端 stream 标志，出站仍使用 SSE；incomplete/cancelled 与 completed 一起聚合 JSON 并保留用量。配置、混合版本边界和验证见 [同步记录](UPSTREAM_SYNC_20261029.md)。
 
-Gemini 显式上下文缓存（`gateway.gemini_cached_content.enabled`，默认关闭）开启后提供 `/v1beta/cachedContents` 创建、列表、读取、更新 TTL 和删除。创建经过安全审计、渠道映射、用户槽位与计费资格复查后选择支持显式缓存的账号，上游成功且绑定持久化后才返回，并按缓存写入 token 一次性结算；`gateway.gemini_cached_content.storage_billing_enabled`（默认关闭）开启后，创建同条记录再预收 token×TTL 小时的存储费，PATCH 延长 TTL 以 `gcache:extend:<id>:<新过期时间>` 幂等预收新增小时，缩短或提前删除不退款。持久化失败会删除上游缓存。引用网关缓存的原生请求在调度前解析绑定、改写为上游资源名并固定到持有账号，禁用粘性会话与跨账号 failover；第三方网关账号的 429/5xx 按池模式配置同账号重试且不改变本地账号状态。规则见 [geminicache](../backend/internal/modules/geminicache/README.md)。
+Gemini 显式上下文缓存（`gateway.gemini_cached_content.enabled`，默认关闭）开启后提供 `/v1beta/cachedContents` 创建、列表、读取、更新 TTL 和删除。创建经过安全审计、渠道映射、用户槽位与计费资格复查后选择支持显式缓存的账号，上游成功且绑定持久化后才返回，并按缓存写入 token 一次性结算；`gateway.gemini_cached_content.storage_billing_enabled`（默认关闭）开启后，创建同条记录再预收 token×TTL 小时的存储费，PATCH 延长 TTL 以 `gcache:extend:<id>:<新过期时间>` 幂等预收新增小时，缩短或提前删除不退款。创建持久化失败会删除上游缓存。PATCH 和 DELETE 共享同一缓存的跨节点租约，竞争时返回 409。续期在获取租约后读当前到期时间再计算增量。引用网关缓存的原生请求在调度前解析绑定、改写为上游资源名并固定到持有账号，禁用粘性会话与跨账号 failover；第三方网关账号的 429/5xx 按池模式配置同账号重试且不改变本地账号状态。规则见 [geminicache](../backend/internal/modules/geminicache/README.md)。
 
 ## Management MCP
 

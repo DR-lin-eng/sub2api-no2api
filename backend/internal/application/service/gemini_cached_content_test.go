@@ -4,7 +4,11 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,7 +54,7 @@ func (f *geminiCachedContentRepoFake) SoftDelete(context.Context, int64) error {
 func newGeminiCachedContentTestService(repo GeminiCachedContentRepository) *GeminiCachedContentService {
 	cfg := &config.Config{}
 	cfg.Gateway.GeminiCachedContent.Enabled = true
-	return NewGeminiCachedContentService(repo, nil, nil, nil, cfg)
+	return NewGeminiCachedContentService(repo, nil, nil, nil, nil, cfg)
 }
 
 func TestIsGeminiExplicitCacheAccount(t *testing.T) {
@@ -104,7 +108,7 @@ func TestGeminiCachedContentResolveBinding(t *testing.T) {
 	_, err = svc.ResolveBinding(context.Background(), apiKey, []byte(`{"cached_content":"cachedContents/abc"}`))
 	require.ErrorAs(t, err, &reqErr)
 
-	disabled := NewGeminiCachedContentService(repo, nil, nil, nil, &config.Config{})
+	disabled := NewGeminiCachedContentService(repo, nil, nil, nil, nil, &config.Config{})
 	binding, err = disabled.ResolveBinding(context.Background(), apiKey, []byte(`{"cachedContent":"cachedContents/abc"}`))
 	require.NoError(t, err)
 	require.Nil(t, binding, "disabled feature keeps current pass-through routing")
@@ -140,4 +144,101 @@ func TestGeminiCachedContentCreateResultBillsCacheCreation(t *testing.T) {
 	require.Equal(t, 4096, result.Usage.CacheCreationInputTokens)
 	require.Zero(t, result.Usage.InputTokens)
 	require.Zero(t, result.Usage.CacheReadInputTokens)
+}
+
+type geminiCacheMutationRepo struct {
+	geminiCachedContentRepoFake
+}
+
+func (r *geminiCacheMutationRepo) GetActiveForOwner(ctx context.Context, apiKeyID int64, publicID string, now time.Time) (*GeminiCachedContent, error) {
+	record, err := r.geminiCachedContentRepoFake.GetActiveForOwner(ctx, apiKeyID, publicID, now)
+	if err != nil || record == nil {
+		return nil, err
+	}
+	copy := *record
+	return &copy, nil
+}
+
+func (r *geminiCacheMutationRepo) UpdateExpireTime(_ context.Context, _ int64, expiry time.Time) error {
+	r.records[0].ExpireTime = expiry
+	return nil
+}
+
+type geminiCacheMutationAccountRepo struct{ AccountRepository }
+
+func (geminiCacheMutationAccountRepo) GetByID(_ context.Context, id int64) (*Account, error) {
+	return &Account{ID: id, Platform: PlatformGemini, Type: AccountTypeAPIKey, Credentials: map[string]any{"api_key": "fixture"}}, nil
+}
+
+type geminiCacheMutationUpstream struct {
+	HTTPUpstream
+	now     time.Time
+	started chan struct{}
+	reply   chan struct{}
+}
+
+func (u geminiCacheMutationUpstream) Do(req *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
+	var payload struct{ TTL string }
+	if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+		return nil, err
+	}
+	ttl, err := time.ParseDuration(payload.TTL)
+	if err != nil {
+		return nil, err
+	}
+	if ttl == 2*time.Hour {
+		close(u.started)
+		select {
+		case <-u.reply:
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+	}
+	body := fmt.Sprintf(`{"expireTime":%q}`, u.now.Add(ttl).Format(time.RFC3339))
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestGeminiCachedContentPatchBillsOnlyNewStorageAcrossInstances(t *testing.T) {
+	now := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	repo := &geminiCacheMutationRepo{geminiCachedContentRepoFake{records: []*GeminiCachedContent{{
+		ID: 1, PublicID: "abc", UpstreamName: "cachedContents/abc", APIKeyID: 2, AccountID: 3,
+		TotalTokenCount: 1000, ExpireTime: now.Add(time.Hour),
+	}}}}
+	locks := &redeemLeaseStub{}
+	upstream := geminiCacheMutationUpstream{now: now, started: make(chan struct{}), reply: make(chan struct{})}
+	cfg := &config.Config{}
+	cfg.Gateway.GeminiCachedContent.Enabled = true
+	cfg.Gateway.GeminiCachedContent.StorageBillingEnabled = true
+	compat := &GeminiMessagesCompatService{cfg: cfg, httpUpstream: upstream}
+	first := NewGeminiCachedContentService(repo, geminiCacheMutationAccountRepo{}, nil, compat, locks, cfg)
+	second := NewGeminiCachedContentService(repo, geminiCacheMutationAccountRepo{}, nil, compat, locks, cfg)
+	first.now, second.now = func() time.Time { return now }, func() time.Time { return now }
+	key := &APIKey{ID: 2}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	type outcome struct {
+		hours float64
+		err   error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		record, _, delta, err := first.Patch(ctx, key, "abc", []byte(`{"ttl":"7200s"}`), "ttl")
+		done <- outcome{hours: first.ExtendStorageTokenHours(record, delta), err: err}
+	}()
+	select {
+	case <-upstream.started:
+	case <-ctx.Done():
+		t.Fatal("first upstream mutation did not start")
+	}
+	_, _, _, err := second.Patch(ctx, key, "cachedContents/abc", []byte(`{"ttl":"10800s"}`), "ttl")
+	require.ErrorIs(t, err, ErrGeminiCachedContentBusy)
+	require.ErrorIs(t, second.Delete(ctx, key, "abc"), ErrGeminiCachedContentBusy)
+	close(upstream.reply)
+	initial := <-done
+	require.NoError(t, initial.err)
+	record, _, delta, err := second.Patch(ctx, key, "cachedContents/abc", []byte(`{"ttl":"10800s"}`), "ttl")
+	require.NoError(t, err)
+	require.Equal(t, now.Add(3*time.Hour), record.ExpireTime)
+	require.Equal(t, 1000.0, initial.hours)
+	require.Equal(t, 1000.0, second.ExtendStorageTokenHours(record, delta))
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
@@ -781,6 +782,9 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 				}
 			}
 		}
+	}
+	if policy := adminaccess.PolicyFromContext(ctx); !policy.AllowsPlacement(input.Type, input.Platform, groupIDs) {
+		return nil, infraerrors.Forbidden("ADMIN_API_KEY_RESOURCE_SCOPE", "Admin API key resource policy does not cover this operation")
 	}
 
 	// 检查混合渠道风险（除非用户已确认）

@@ -22,6 +22,21 @@ func NewUserSubscriptionRepository(client *dbent.Client) service.UserSubscriptio
 	return &userSubscriptionRepository{client: client}
 }
 
+func (r *userSubscriptionRepository) ClaimBulkActionItem(ctx context.Context, operationID string, subscriptionID int64) (bool, error) {
+	if dbent.TxFromContext(ctx) == nil {
+		return false, service.ErrIdempotencyStoreUnavail
+	}
+	res, err := clientFromContext(ctx, r.client).ExecContext(ctx, `
+		INSERT INTO subscription_bulk_action_receipts (operation_id, subscription_id)
+		VALUES ($1, $2) ON CONFLICT (operation_id, subscription_id) DO NOTHING
+	`, operationID, subscriptionID)
+	if err != nil {
+		return false, service.ErrIdempotencyStoreUnavail.WithCause(err)
+	}
+	changed, err := res.RowsAffected()
+	return changed == 1, err
+}
+
 func (r *userSubscriptionRepository) Create(ctx context.Context, sub *service.UserSubscription) error {
 	if sub == nil {
 		return service.ErrSubscriptionNilInput

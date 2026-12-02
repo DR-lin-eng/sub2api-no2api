@@ -13,6 +13,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/geminicache"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/google/uuid"
 )
 
 const (
@@ -27,6 +28,7 @@ const (
 	geminiCachedContentCreateMaxAttempts  = 3
 	geminiCachedContentCreateMaxSelection = 16
 	geminiCachedContentPersistTimeout     = 15 * time.Second
+	geminiCachedContentMutationTimeout    = geminiCachedContentUpstreamTimeout + 2*geminiCachedContentPersistTimeout
 	geminiCachedContentPageTokenPrefix    = "b:"
 	geminiOfficialAPIHost                 = "generativelanguage.googleapis.com"
 )
@@ -34,6 +36,7 @@ const (
 var (
 	ErrGeminiCachedContentNotFound    = errors.New("gemini cached content not found")
 	ErrGeminiCachedContentUnavailable = errors.New("the account holding this cached content is temporarily unavailable")
+	ErrGeminiCachedContentBusy        = errors.New("cached content is being updated; retry shortly")
 	ErrGeminiCachedContentLimit       = errors.New("too many active cached contents for this API key")
 	ErrGeminiCachedContentNoAccount   = errors.New("no available Gemini account supports explicit context caching")
 	ErrGeminiCachedContentPersist     = errors.New("failed to persist cached content")
@@ -94,12 +97,13 @@ type GeminiCachedContentService struct {
 	accountRepo AccountRepository
 	gateway     *GatewayService
 	compat      *GeminiMessagesCompatService
+	locks       LeaderLockCache
 	cfg         *config.Config
 	now         func() time.Time
 }
 
-func NewGeminiCachedContentService(repo GeminiCachedContentRepository, accountRepo AccountRepository, gateway *GatewayService, compat *GeminiMessagesCompatService, cfg *config.Config) *GeminiCachedContentService {
-	return &GeminiCachedContentService{repo: repo, accountRepo: accountRepo, gateway: gateway, compat: compat, cfg: cfg, now: time.Now}
+func NewGeminiCachedContentService(repo GeminiCachedContentRepository, accountRepo AccountRepository, gateway *GatewayService, compat *GeminiMessagesCompatService, locks LeaderLockCache, cfg *config.Config) *GeminiCachedContentService {
+	return &GeminiCachedContentService{repo: repo, accountRepo: accountRepo, gateway: gateway, compat: compat, locks: locks, cfg: cfg, now: time.Now}
 }
 
 // Enabled reports whether the explicit cache endpoints and bindings are active.
@@ -391,12 +395,50 @@ func (s *GeminiCachedContentService) List(ctx context.Context, apiKey *APIKey, p
 	return records, next, nil
 }
 
-// Patch updates the expiration upstream first, then locally.
-func (s *GeminiCachedContentService) Patch(ctx context.Context, apiKey *APIKey, name string, body []byte, updateMask string) (*GeminiCachedContent, *Account, time.Duration, error) {
+// lockCachedContent serializes upstream mutations across gateway instances.
+// Reload after taking the lease so billing uses the last persisted expiration.
+func (s *GeminiCachedContentService) lockCachedContent(ctx context.Context, apiKey *APIKey, name string) (*GeminiCachedContent, func(), error) {
 	record, err := s.lookup(ctx, apiKey, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if s.locks == nil {
+		return nil, nil, ErrGeminiCachedContentUnavailable
+	}
+	key := "gemini:cached-content:mutation:" + strconv.FormatInt(record.ID, 10)
+	owner := uuid.NewString()
+	lockCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	// Leave time for a detached persistence attempt after the operation deadline.
+	acquired, err := s.locks.TryAcquireLeaderLock(lockCtx, key, owner, geminiCachedContentMutationTimeout+2*geminiCachedContentPersistTimeout)
+	cancel()
+	if err != nil {
+		return nil, nil, ErrGeminiCachedContentUnavailable
+	}
+	if !acquired {
+		return nil, nil, ErrGeminiCachedContentBusy
+	}
+	release := func() {
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		_ = s.locks.ReleaseLeaderLock(releaseCtx, key, owner)
+	}
+	record, err = s.lookup(ctx, apiKey, name)
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	return record, release, nil
+}
+
+// Patch updates the expiration upstream first, then locally, under one lease.
+func (s *GeminiCachedContentService) Patch(ctx context.Context, apiKey *APIKey, name string, body []byte, updateMask string) (*GeminiCachedContent, *Account, time.Duration, error) {
+	ctx, cancelMutation := context.WithTimeout(ctx, geminiCachedContentMutationTimeout)
+	defer cancelMutation()
+	record, release, err := s.lockCachedContent(ctx, apiKey, name)
 	if err != nil {
 		return nil, nil, 0, err
 	}
+	defer release()
 	account, err := s.boundAccount(ctx, record)
 	if err != nil {
 		return nil, nil, 0, err
@@ -411,7 +453,7 @@ func (s *GeminiCachedContentService) Patch(ctx context.Context, apiKey *APIKey, 
 	}
 	if status >= 400 {
 		if geminicache.IsNotFound(status, respBody) {
-			_ = s.repo.SoftDelete(context.WithoutCancel(ctx), record.ID)
+			_ = s.softDelete(ctx, record.ID)
 			return nil, nil, 0, ErrGeminiCachedContentNotFound
 		}
 		return nil, nil, 0, &GeminiCachedContentUpstreamError{StatusCode: status, Body: respBody}
@@ -431,13 +473,16 @@ func (s *GeminiCachedContentService) Patch(ctx context.Context, apiKey *APIKey, 
 
 // Delete removes the cache upstream, then the local binding.
 func (s *GeminiCachedContentService) Delete(ctx context.Context, apiKey *APIKey, name string) error {
-	record, err := s.lookup(ctx, apiKey, name)
+	ctx, cancelMutation := context.WithTimeout(ctx, geminiCachedContentMutationTimeout)
+	defer cancelMutation()
+	record, release, err := s.lockCachedContent(ctx, apiKey, name)
 	if err != nil {
 		return err
 	}
+	defer release()
 	account, err := s.boundAccount(ctx, record)
 	if errors.Is(err, ErrGeminiCachedContentNotFound) {
-		return s.repo.SoftDelete(context.WithoutCancel(ctx), record.ID)
+		return s.softDelete(ctx, record.ID)
 	}
 	if err != nil {
 		return err
@@ -449,7 +494,13 @@ func (s *GeminiCachedContentService) Delete(ctx context.Context, apiKey *APIKey,
 	if status >= 400 && !geminicache.IsNotFound(status, respBody) {
 		return &GeminiCachedContentUpstreamError{StatusCode: status, Body: respBody}
 	}
-	return s.repo.SoftDelete(context.WithoutCancel(ctx), record.ID)
+	return s.softDelete(ctx, record.ID)
+}
+
+func (s *GeminiCachedContentService) softDelete(ctx context.Context, id int64) error {
+	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), geminiCachedContentPersistTimeout)
+	defer cancel()
+	return s.repo.SoftDelete(persistCtx, id)
 }
 
 // boundAccount loads the holder for management calls; deleted accounts mean
