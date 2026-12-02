@@ -10,6 +10,8 @@
 
 撤销/恢复、延期和额度重置是不同操作；额度窗口重置不等于延长有效期。状态和网关准入仍以后端 subscription service 为准。套餐销售与订单在 [admin-orders](../admin-orders/README.md)，用户进度在 [subscriptions](../subscriptions/README.md)，避免在本 feature 重建支付或账务规则。
 
+「7 天内到期」通过 `GET /api/v1/admin/subscriptions?status=expiring_soon` 查询仍生效且在未来 7 天内到期的订阅。接口先应用筛选条件，再计算总数和分页。
+
 ## 验证
 
 当前目录没有独立 Vitest。从 `frontend/` 执行 `pnpm run typecheck` 和 `pnpm exec vitest run src/features/subscriptions/__tests__/subscriptionStatus.spec.ts`；修改管理操作时补充 payload、失败恢复和写后刷新测试，并验证后端订阅与计费准入。

@@ -3,10 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import UserSubscriptionsPage from '../presentation/pages/SubscriptionsPage.vue'
 import type { UserSubscription } from '@/types'
 
-const { getMySubscriptions, getSubscriptionsProgressInfo, routerPush, showError } = vi.hoisted(
+const { getMySubscriptions, routerPush, showError } = vi.hoisted(
   () => ({
     getMySubscriptions: vi.fn(),
-    getSubscriptionsProgressInfo: vi.fn(),
     routerPush: vi.fn(),
     showError: vi.fn()
   })
@@ -14,8 +13,7 @@ const { getMySubscriptions, getSubscriptionsProgressInfo, routerPush, showError 
 
 vi.mock('@/features/subscriptions/data/datasources/subscriptionsDatasource', () => ({
   default: {
-    getMySubscriptions,
-    getSubscriptionsProgressInfo
+    getMySubscriptions
   }
 }))
 
@@ -85,7 +83,6 @@ const mountPage = () =>
 describe('User SubscriptionsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getSubscriptionsProgressInfo.mockResolvedValue([])
   })
 
   it('shows error state with retry button when loading fails instead of empty state', async () => {
@@ -117,6 +114,17 @@ describe('User SubscriptionsPage', () => {
       path: '/purchase',
       query: { tab: 'subscription' }
     })
+  })
+
+  it('displays the reset timestamp from the list response', async () => {
+    const now = Date.now()
+    getMySubscriptions.mockResolvedValueOnce([
+      makeSubscription({ daily_resets_at: new Date(now + 18 * 60_000).toISOString() })
+    ])
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.text()).toMatch(/userSubscriptions\.resetInMinutes:\{"minutes":1[78]\}/)
+    wrapper.unmount()
   })
 
   it('sorts active subscriptions first, renders renew button for expired cards, and applies 15-platform dot colors', async () => {

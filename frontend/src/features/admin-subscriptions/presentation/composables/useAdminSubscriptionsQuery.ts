@@ -6,7 +6,6 @@ import adminSubscriptionsAPI from '@/features/admin-subscriptions/data/datasourc
 import type { Group, UserSubscription } from '@/types'
 import type { SimpleUser } from '@/features/admin-usage/data/datasources/adminUsageDatasource'
 import { PLATFORMS, platformLabel } from '@/core/utils/platformColors'
-import { isSubscriptionExpiringSoon } from '@/core/utils/subscriptionQuota'
 import { safeLocalStorage } from '@/core/utils/safeStorage'
 import { normalizeTablePageSize } from '@/core/utils/tablePreferences'
 import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
@@ -62,7 +61,8 @@ export function useAdminSubscriptionsQuery() {
     const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1
     const pageSize = resolveInitialPageSize(queryString(q.page_size))
     const expiringSoon = queryString(q.expiring_soon) === '1'
-    const sortOrder: 'asc' | 'desc' = queryString(q.sort_order) === 'asc' ? 'asc' : 'desc'
+    const rawSortOrder = queryString(q.sort_order)
+    const sortOrder = rawSortOrder === 'asc' || (!rawSortOrder && expiringSoon) ? 'asc' : 'desc'
 
     return {
       params: {
@@ -71,7 +71,7 @@ export function useAdminSubscriptionsQuery() {
         platform: queryString(q.platform),
         user_id: userId,
         sort_by: queryString(q.sort_by) || (expiringSoon ? 'expires_at' : 'created_at'),
-        sort_order: expiringSoon ? 'asc' : sortOrder
+        sort_order: sortOrder
       } satisfies SubscriptionFilterParams,
       page,
       pageSize,
@@ -93,9 +93,7 @@ export function useAdminSubscriptionsQuery() {
     loading,
     params,
     pagination,
-    load,
-    handlePageChange,
-    handlePageSizeChange
+    load
   } = useTableLoader<UserSubscription, SubscriptionFilterParams>({
     initialParams: initial.params,
     pageSize: initial.pageSize,
@@ -104,8 +102,9 @@ export function useAdminSubscriptionsQuery() {
         page,
         pageSize,
         {
-          status:
-            (filterParams.status as 'active' | 'expired' | 'revoked' | 'suspended') || undefined,
+          status: expiringSoonOnly.value
+            ? 'expiring_soon'
+            : (filterParams.status as 'active' | 'expired' | 'revoked' | 'suspended') || undefined,
           group_id: filterParams.group_id ? parseInt(filterParams.group_id, 10) : undefined,
           platform: filterParams.platform || undefined,
           user_id: filterParams.user_id || undefined,
@@ -118,14 +117,8 @@ export function useAdminSubscriptionsQuery() {
 
   pagination.page = initial.page
 
-  const displayedSubscriptions = computed(() =>
-    expiringSoonOnly.value
-      ? subscriptions.value.filter((sub) => isSubscriptionExpiringSoon(sub.expires_at, 7))
-      : subscriptions.value
-  )
-
   const selection = useTableSelection<UserSubscription>({
-    rows: displayedSubscriptions,
+    rows: subscriptions,
     getId: (row) => row.id
   })
 
@@ -170,9 +163,14 @@ export function useAdminSubscriptionsQuery() {
     if (params.platform) query.platform = params.platform
     if (params.user_id) query.user_id = String(params.user_id)
     if (expiringSoonOnly.value) query.expiring_soon = '1'
-    if (params.sort_by !== 'created_at') query.sort_by = params.sort_by
-    if (params.sort_order !== 'desc') query.sort_order = params.sort_order
+    if (params.sort_by !== (expiringSoonOnly.value ? 'expires_at' : 'created_at')) {
+      query.sort_by = params.sort_by
+    }
+    if (params.sort_order !== (expiringSoonOnly.value ? 'asc' : 'desc')) {
+      query.sort_order = params.sort_order
+    }
     if (pagination.page > 1) query.page = String(pagination.page)
+    if (queryString(route?.query.page_size)) query.page_size = String(pagination.page_size)
     syncingRoute = true
     Promise.resolve(router.replace({ query }))
       .catch(() => {})
@@ -282,14 +280,17 @@ export function useAdminSubscriptionsQuery() {
   }
 
   function onPageChange(page: number) {
-    handlePageChange(page)
+    pagination.page = Math.max(1, Math.min(page, pagination.pages || 1))
     syncQueryToRoute()
+    loadSubscriptions()
   }
 
   function onPageSizeChange(size: number) {
-    safeLocalStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(size))
-    handlePageSizeChange(size)
+    pagination.page_size = normalizeTablePageSize(size)
+    pagination.page = 1
+    safeLocalStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(pagination.page_size))
     syncQueryToRoute()
+    loadSubscriptions()
   }
 
   function handleSort(key: string, order: 'asc' | 'desc') {
@@ -314,7 +315,6 @@ export function useAdminSubscriptionsQuery() {
     selectedFilterUser,
     expiringSoonOnly,
     subscriptions,
-    displayedSubscriptions,
     loading,
     params,
     pagination,

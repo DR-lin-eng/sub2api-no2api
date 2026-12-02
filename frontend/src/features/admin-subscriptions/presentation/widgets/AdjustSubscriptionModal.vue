@@ -178,7 +178,7 @@ function handleClose() {
 }
 
 async function handleSubmit() {
-  if (!props.subscription) return
+  if (!props.subscription || submitting.value) return
 
   if (!isValidDays.value) {
     appStore.showError(

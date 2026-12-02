@@ -9,4 +9,6 @@
 
 有效期、日/周/月窗口与平台额度是不同维度，以服务端进度为准。退出或切换用户时清理 Store，避免旧请求回填；套餐价格和币种复用 billing 的稳定协议与展示规则。
 
+`GET /api/v1/subscriptions` 为生效订阅的已有额度窗口返回可选的 `daily_resets_at`、`weekly_resets_at` 和 `monthly_resets_at`。列表与倒计时共用这次请求。
+
 从 `frontend/` 执行 `pnpm exec vitest run src/features/subscriptions src/features/billing`。变更缓存、共享卡片或状态时覆盖失效响应、未知值、币种与用户/管理员词表。

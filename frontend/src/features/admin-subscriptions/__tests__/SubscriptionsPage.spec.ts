@@ -151,7 +151,7 @@ describe('Admin SubscriptionsPage', () => {
     await flushPromises()
     await wrapper2.find('[data-test="change-page-size"]').trigger('click')
     await flushPromises()
-    expect(localStorage.getItem('table-page-size')).toBe('50')
+    expect(localStorage.getItem('table-page-size')).toBeNull()
     expect(localStorage.getItem('admin-subscriptions-page-size')).toBe('50')
     wrapper2.unmount()
 
@@ -182,11 +182,27 @@ describe('Admin SubscriptionsPage', () => {
 
     expect(routerReplace).toHaveBeenCalledWith({ query: {} })
 
+    listSubscriptions.mockResolvedValueOnce({ items: [], total: 23, pages: 2 })
     await wrapper.find('[data-test="expiring-soon-filter-btn"]').trigger('click')
     await flushPromises()
-    expect(routerReplace).toHaveBeenLastCalledWith({
-      query: { expiring_soon: '1', sort_by: 'expires_at', sort_order: 'asc' }
-    })
+    expect(routerReplace).toHaveBeenLastCalledWith({ query: { expiring_soon: '1' } })
+    expect(listSubscriptions).toHaveBeenLastCalledWith(
+      1,
+      expect.any(Number),
+      expect.objectContaining({ status: 'expiring_soon', sort_by: 'expires_at', sort_order: 'asc' }),
+      expect.any(Object)
+    )
+    const pager = wrapper.findComponent({ name: 'Pagination' })
+    expect(pager.props('total')).toEqual(23)
+    pager.vm.$emit('update:page', 2)
+    await flushPromises()
+    expect(listSubscriptions).toHaveBeenLastCalledWith(
+      2,
+      expect.any(Number),
+      expect.objectContaining({ status: 'expiring_soon' }),
+      expect.any(Object)
+    )
+    wrapper.unmount()
   })
 
   it('guards revoke against duplicate clicks and removes revoked id from selection', async () => {

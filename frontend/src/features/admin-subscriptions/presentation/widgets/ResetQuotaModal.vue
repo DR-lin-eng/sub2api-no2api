@@ -147,6 +147,7 @@ function handleClose() {
 }
 
 async function handleSubmit() {
+  if (submitting.value) return
   if (!props.subscription || submitting.value) return
   if (!hasSelectedWindow.value) {
     appStore.showError(t('admin.subscriptions.bulkAction.windowsRequired'))

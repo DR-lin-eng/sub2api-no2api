@@ -173,6 +173,7 @@ function handleClose() {
 }
 
 async function handleSubmit() {
+  if (submitting.value) return
   if (!selectedUser.value?.id) {
     appStore.showError(t('admin.subscriptions.pleaseSelectUser'))
     return

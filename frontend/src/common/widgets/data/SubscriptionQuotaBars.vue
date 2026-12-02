@@ -149,19 +149,12 @@ import {
   type RemainingDurationParts
 } from '@/core/utils/subscriptionQuota'
 
-export interface QuotaResetTimestamps {
-  daily?: string | null
-  weekly?: string | null
-  monthly?: string | null
-}
-
 type QuotaPeriod = 'daily' | 'weekly' | 'monthly'
 
 interface Props {
   subscription: UserSubscription
   variant?: 'card' | 'table' | 'mini'
   now?: Date
-  resetAt?: QuotaResetTimestamps | null
   showPercentage?: boolean
   showResetTime?: boolean
 }
@@ -169,7 +162,6 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   variant: 'card',
   now: undefined,
-  resetAt: null,
   showPercentage: true,
   showResetTime: true
 })
@@ -269,21 +261,21 @@ const rows = computed(() => {
       used: sub.daily_usage_usd || 0,
       limit: sub.group?.daily_limit_usd,
       windowStart: sub.daily_window_start,
-      explicitResetAt: props.resetAt?.daily
+      explicitResetAt: sub.daily_resets_at
     },
     {
       period: 'weekly',
       used: sub.weekly_usage_usd || 0,
       limit: sub.group?.weekly_limit_usd,
       windowStart: sub.weekly_window_start,
-      explicitResetAt: props.resetAt?.weekly
+      explicitResetAt: sub.weekly_resets_at
     },
     {
       period: 'monthly',
       used: sub.monthly_usage_usd || 0,
       limit: sub.group?.monthly_limit_usd,
       windowStart: sub.monthly_window_start,
-      explicitResetAt: props.resetAt?.monthly
+      explicitResetAt: sub.monthly_resets_at
     }
   ]
 

@@ -242,7 +242,6 @@
               <!-- Shared Quota Progress Bars -->
               <SubscriptionQuotaBars
                 :subscription="subscription"
-                :reset-at="progressResetMap.get(subscription.id) ?? null"
                 :now="now"
                 variant="card"
               />
@@ -263,9 +262,7 @@ import subscriptionsAPI from '@/features/subscriptions/data/datasources/subscrip
 import type { UserSubscription } from '@/types'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
-import SubscriptionQuotaBars, {
-  type QuotaResetTimestamps
-} from '@/common/widgets/data/SubscriptionQuotaBars.vue'
+import SubscriptionQuotaBars from '@/common/widgets/data/SubscriptionQuotaBars.vue'
 import { formatDateTimeToMinute } from '@/core/utils/format'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/core/utils/peak-rate'
 import {
@@ -291,7 +288,6 @@ const router = useRouter()
 const appStore = useAppStore()
 
 const subscriptions = ref<UserSubscription[]>([])
-const progressResetMap = ref<Map<number, QuotaResetTimestamps>>(new Map())
 const loading = ref(true)
 const loadError = ref(false)
 const activeOnly = ref(false)
@@ -349,7 +345,9 @@ const displayedSubscriptions = computed(() => {
 })
 
 const paymentEnabled = computed(
-  () => !(appStore.publicSettingsLoaded && appStore.cachedPublicSettings?.payment_enabled === false)
+  () =>
+    appStore.cachedPublicSettings?.payment_enabled !== false &&
+    appStore.cachedPublicSettings?.subscriptions_enabled !== false
 )
 
 function canRenew(subscription: UserSubscription): boolean {
@@ -396,31 +394,8 @@ async function loadSubscriptions() {
   loading.value = true
   loadError.value = false
   try {
-    const [subsResult, progressResult] = await Promise.allSettled([
-      subscriptionsAPI.getMySubscriptions(),
-      subscriptionsAPI.getSubscriptionsProgressInfo()
-    ])
-
-    if (subsResult.status === 'rejected') {
-      throw subsResult.reason
-    }
-
-    subscriptions.value = subsResult.value || []
+    subscriptions.value = (await subscriptionsAPI.getMySubscriptions()) || []
     now.value = new Date()
-
-    const nextResetMap = new Map<number, QuotaResetTimestamps>()
-    if (progressResult.status === 'fulfilled' && Array.isArray(progressResult.value)) {
-      for (const item of progressResult.value) {
-        const subId = item?.subscription?.id ?? item?.progress?.id
-        if (!subId || !item.progress) continue
-        nextResetMap.set(subId, {
-          daily: item.progress.daily?.resets_at ?? null,
-          weekly: item.progress.weekly?.resets_at ?? null,
-          monthly: item.progress.monthly?.resets_at ?? null
-        })
-      }
-    }
-    progressResetMap.value = nextResetMap
   } catch (error) {
     console.error('Failed to load subscriptions:', error)
     loadError.value = true

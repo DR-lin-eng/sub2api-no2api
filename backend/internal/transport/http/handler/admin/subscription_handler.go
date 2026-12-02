@@ -78,13 +78,15 @@ func (h *SubscriptionHandler) List(c *gin.Context) {
 		}
 	}
 	status := c.Query("status")
-	platform := c.Query("platform")
-
-	// Parse sorting parameters
-	sortBy := c.DefaultQuery("sort_by", "created_at")
-	sortOrder := c.DefaultQuery("sort_order", "desc")
-
-	subscriptions, pagination, err := h.subscriptionService.List(c.Request.Context(), page, pageSize, userID, groupID, status, platform, sortBy, sortOrder)
+	subscriptions, pagination, err := h.subscriptionService.List(c.Request.Context(), page, pageSize, service.UserSubscriptionListFilter{
+		UserID:       userID,
+		GroupID:      groupID,
+		Status:       status,
+		Platform:     c.Query("platform"),
+		SortBy:       c.DefaultQuery("sort_by", "created_at"),
+		SortOrder:    c.DefaultQuery("sort_order", "desc"),
+		ExpiringSoon: status == "expiring_soon",
+	})
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return

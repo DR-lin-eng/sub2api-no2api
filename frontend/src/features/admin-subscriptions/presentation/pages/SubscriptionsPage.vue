@@ -36,11 +36,11 @@
       <template #table>
         <DataTable
           :columns="columns"
-          :data="displayedSubscriptions"
+          :data="subscriptions"
           :loading="loading"
           :server-side-sort="true"
-          :default-sort-key="params.sort_by"
-          :default-sort-order="params.sort_order"
+          :sort-key="params.sort_by"
+          :sort-order="params.sort_order"
           row-key="id"
           selectable
           :selected-keys="selection.selectedIds.value"
@@ -175,9 +175,9 @@
 
       <template #pagination>
         <Pagination
-          v-if="effectiveTotal > 0"
+          v-if="pagination.total > 0"
           :page="pagination.page"
-          :total="effectiveTotal"
+          :total="pagination.total"
           :page-size="pagination.page_size"
           @update:page="onPageChange"
           @update:pageSize="onPageSizeChange"
@@ -241,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import adminSubscriptionsAPI from '@/features/admin-subscriptions/data/datasources/adminSubscriptionsDatasource'
@@ -286,7 +286,7 @@ const {
   groups,
   selectedFilterUser,
   expiringSoonOnly,
-  displayedSubscriptions,
+  subscriptions,
   loading,
   params,
   pagination,
@@ -311,15 +311,6 @@ const {
 
 const showGuideModal = ref(false)
 
-const effectiveTotal = computed(() => {
-  if (!expiringSoonOnly.value) return pagination.total
-  const shown = displayedSubscriptions.value.length
-  if (shown === 0 && pagination.page === 1) return 0
-  if (shown < pagination.page_size) {
-    return (pagination.page - 1) * pagination.page_size + shown
-  }
-  return pagination.total
-})
 const showAssignModal = ref(false)
 const showBulkActionModal = ref(false)
 const showExtendModal = ref(false)
