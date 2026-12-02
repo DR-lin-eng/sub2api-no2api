@@ -356,17 +356,52 @@ func (m *Manager) TestSearch(ctx context.Context, req SearchRequest) (*SearchRes
 	if strings.TrimSpace(req.Query) == "" {
 		return nil, "", fmt.Errorf("websearch: empty search query")
 	}
+	var failures []string
 	for _, cfg := range m.configs {
 		if !m.isProviderAvailable(cfg) {
 			continue
 		}
 		resp, err := m.executeSearch(ctx, cfg, req)
 		if err != nil {
+			failures = append(failures, cfg.Type+": "+testSearchFailure(err))
+			if ctx.Err() != nil {
+				break
+			}
 			continue
 		}
 		return resp, cfg.Type, nil
 	}
+	if len(failures) > 0 {
+		return nil, "", fmt.Errorf("websearch: %s", strings.Join(failures, "; "))
+	}
 	return nil, "", fmt.Errorf("websearch: no available provider")
+}
+
+type providerHTTPError struct {
+	provider string
+	status   int
+	body     string
+}
+
+func (e providerHTTPError) Error() string {
+	return fmt.Sprintf("%s: status %d: %s", e.provider, e.status, e.body)
+}
+
+// The admin response can include the failure class, but transport errors and
+// upstream bodies may include a proxy URL, credentials, or the search query.
+func testSearchFailure(err error) string {
+	var status providerHTTPError
+	var networkError net.Error
+	switch {
+	case errors.As(err, &status):
+		return fmt.Sprintf("HTTP %d %s", status.status, http.StatusText(status.status))
+	case errors.Is(err, context.Canceled):
+		return "request canceled"
+	case errors.As(err, &networkError) && networkError.Timeout():
+		return "request timed out"
+	default:
+		return "provider request failed"
+	}
 }
 
 func (m *Manager) executeSearch(ctx context.Context, cfg ProviderConfig, req SearchRequest) (*SearchResponse, error) {

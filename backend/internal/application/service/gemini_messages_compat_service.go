@@ -527,7 +527,8 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		mappedModel = account.GetMappedModel(req.Model)
 	}
 
-	geminiReq, err := convertClaudeMessagesToGeminiGenerateContent(body, mappedModel)
+	vertex := account.Type == AccountTypeServiceAccount
+	geminiReq, err := convertClaudeMessagesToGeminiGenerateContentForTarget(body, mappedModel, vertex)
 	if err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 	}
@@ -775,7 +776,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					stageName = "thinking+tools"
 					signatureRetryStage = 2
 				}
-				retryGeminiReq, txErr := convertClaudeMessagesToGeminiGenerateContent(strippedClaudeBody, mappedModel)
+				retryGeminiReq, txErr := convertClaudeMessagesToGeminiGenerateContentForTarget(strippedClaudeBody, mappedModel, vertex)
 				if txErr == nil {
 					logger.LegacyPrintf("service.gemini_messages_compat", "Gemini account %d: detected signature-related 400, retrying with downgraded Claude blocks (%s)", account.ID, stageName)
 					geminiReq = applyGeminiCompatThinkingConfig(retryGeminiReq, originalClaudeBody, mappedModel, includeThoughts)
@@ -2837,6 +2838,10 @@ func mapGeminiFinishReasonToClaudeStopReason(finishReason string) string {
 }
 
 func convertClaudeMessagesToGeminiGenerateContent(body []byte, models ...string) ([]byte, error) {
+	return convertClaudeMessagesToGeminiGenerateContentForTarget(body, firstOptionalString(models), false)
+}
+
+func convertClaudeMessagesToGeminiGenerateContentForTarget(body []byte, model string, vertex bool) ([]byte, error) {
 	var req map[string]any
 	if err := json.Unmarshal(body, &req); err != nil {
 		return nil, err
@@ -2845,7 +2850,7 @@ func convertClaudeMessagesToGeminiGenerateContent(body []byte, models ...string)
 	toolUseIDToName := make(map[string]string)
 
 	systemText := extractClaudeSystemText(req["system"])
-	contents, err := convertClaudeMessagesToGeminiContents(req["messages"], toolUseIDToName, gemini.SupportsMultimodalFunctionResponses(firstOptionalString(models)))
+	contents, err := convertClaudeMessagesToGeminiContents(req["messages"], toolUseIDToName, gemini.SupportsMultimodalFunctionResponses(model))
 	if err != nil {
 		return nil, err
 	}
@@ -2858,7 +2863,7 @@ func convertClaudeMessagesToGeminiGenerateContent(body []byte, models ...string)
 	}
 	out["contents"] = contents
 
-	if tools := convertClaudeToolsToGeminiTools(req["tools"]); tools != nil {
+	if tools := convertClaudeToolsToGeminiToolsForTarget(req["tools"], vertex); tools != nil {
 		out["tools"] = tools
 	}
 
@@ -3139,6 +3144,10 @@ func extractClaudeToolResultContent(v any) (string, []any) {
 }
 
 func convertClaudeToolsToGeminiTools(tools any) []any {
+	return convertClaudeToolsToGeminiToolsForTarget(tools, false)
+}
+
+func convertClaudeToolsToGeminiToolsForTarget(tools any, vertex bool) []any {
 	arr, ok := tools.([]any)
 	if !ok || len(arr) == 0 {
 		return nil
@@ -3189,7 +3198,7 @@ func convertClaudeToolsToGeminiTools(tools any) []any {
 			}
 		}
 		// 清理 JSON Schema
-		cleanedParams := cleanToolSchema(params)
+		cleanedParams := cleanToolSchemaNodeForTarget(params, true, vertex)
 
 		funcDecls = append(funcDecls, map[string]any{
 			"name":        name,

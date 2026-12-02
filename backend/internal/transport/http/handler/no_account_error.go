@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,7 @@ type noAccountErrorClassification struct {
 	ErrType       string
 	Message       string
 	ModelNotFound bool // true when this is a 404 model_not_found classification
+	retryAt       time.Time
 }
 
 // classifyNoAccountError decides between 404 model_not_found and 503
@@ -98,6 +100,7 @@ func classifyNoAccountError(
 			Status:  http.StatusTooManyRequests,
 			ErrType: "rate_limit_error",
 			Message: fmt.Sprintf("All configured accounts that support %q are rate-limited until %s", displayModel, result.RateLimitResetAt.Format(time.RFC3339)),
+			retryAt: *result.RateLimitResetAt,
 		}
 	}
 	return fallback
@@ -119,6 +122,13 @@ func classifyNoAccountErrorFromGin(
 		ctx = c.Request.Context()
 	}
 	classification := classifyNoAccountError(ctx, diag, apiKey, routingModel, displayModel, platform)
+	if c != nil && !c.Writer.Written() {
+		if wait := time.Until(classification.retryAt); wait > 0 {
+			const maxHint = 5 * time.Minute
+			seconds := (min(wait, maxHint) + time.Second - 1) / time.Second
+			c.Header("Retry-After", strconv.FormatInt(int64(seconds), 10))
+		}
+	}
 	if classification.ModelNotFound {
 		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 		clearLocalModelConfigurationUpstreamContext(c)

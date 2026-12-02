@@ -206,7 +206,10 @@ func (s *OpenAIQuotaService) resetCreditWithAccountTransport(ctx context.Context
 		return nil, infraerrors.Newf(http.StatusInternalServerError, "OPENAI_QUOTA_REDEEM_ID_FAILED", "failed to generate redeem id: %v", err)
 	}
 	agentIdentity := s.isAgentIdentityAccount(ctx, accountID)
-	requestBody, _ := json.Marshal(map[string]string{"redeem_request_id": redeemRequestID})
+	lookupCtx, cancelLookup := context.WithTimeout(ctx, openAIManualResetCreditLookupTimeout)
+	details := s.queryResetCreditDetailsWithAccountTransport(lookupCtx, accountID, account, accessToken, chatGPTAccountID, fedRAMP)
+	cancelLookup()
+	requestBody, _ := json.Marshal(openAIManualResetCreditBody(redeemRequestID, details, time.Now()))
 	var payload OpenAIQuotaResetResult
 	for recovered := false; ; {
 		headers, expectedTaskID, headerErr := s.buildCodexQuotaHeaders(ctx, accountID, accessToken, chatGPTAccountID, fedRAMP)

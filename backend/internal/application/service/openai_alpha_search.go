@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	chatgptCodexAlphaSearchURL   = "https://chatgpt.com/backend-api/codex/alpha/search"
-	openAIPlatformAlphaSearchURL = "https://api.openai.com/v1/alpha/search"
+	chatgptCodexAlphaSearchURL                           = "https://chatgpt.com/backend-api/codex/alpha/search"
+	openAIPlatformAlphaSearchURL                         = "https://api.openai.com/v1/alpha/search"
+	OpenAIAlphaSearchRejectedReason GatewayFailureReason = "openai_alpha_search_rejected"
 )
 
 // ForwardAlphaSearch proxies Codex standalone web search without binding the
@@ -109,6 +110,12 @@ func (s *OpenAIGatewayService) ForwardAlphaSearch(ctx context.Context, c *gin.Co
 				upstreamMessage,
 				!shouldDisable && account.IsPoolMode() && account.IsPoolModeRetryableStatus(resp.StatusCode),
 			)
+		}
+		if account.IsOpenAIApiKey() && resp.StatusCode == http.StatusBadRequest && isOpenAIAlphaSearchEndpointRejected(respBody) {
+			return nil, &UpstreamFailoverError{
+				StatusCode: http.StatusBadRequest, ResponseBody: respBody, ResponseHeaders: resp.Header,
+				Reason: OpenAIAlphaSearchRejectedReason, PreserveUpstreamResponse: true,
+			}
 		}
 	}
 
@@ -552,6 +559,17 @@ func shouldApplyOpenAIAlphaSearchAccountErrorSideEffects(statusCode int, upstrea
 	default:
 		return true
 	}
+}
+
+func isOpenAIAlphaSearchEndpointRejected(body []byte) bool {
+	view := requestJSONReadOnlyString(body)
+	for _, path := range []string{"error.code", "code"} {
+		switch strings.ToLower(strings.TrimSpace(gjson.Get(view, path).Str)) {
+		case "unsupported_endpoint", "unknown_endpoint", "endpoint_not_supported":
+			return true
+		}
+	}
+	return false
 }
 
 func openAIAlphaSearchResponseFromResponsesSSE(body []byte) ([]byte, error) {

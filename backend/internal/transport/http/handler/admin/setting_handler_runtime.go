@@ -852,7 +852,7 @@ func (h *SettingHandler) TestWebSearchEmulation(c *gin.Context) {
 
 	result, err := service.TestWebSearch(c.Request.Context(), req.Query)
 	if err != nil {
-		response.ErrorFrom(c, err)
+		response.BadRequest(c, "Web search test failed: "+err.Error())
 		return
 	}
 	response.Success(c, result)

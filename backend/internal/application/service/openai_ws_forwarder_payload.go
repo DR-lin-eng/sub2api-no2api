@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -678,16 +679,16 @@ func sanitizeOpenAIWSHistoricalReplayToolCalls(
 	currentItems []json.RawMessage,
 ) []json.RawMessage {
 	if len(previousItems) == 0 {
-		return cloneOpenAIWSRawMessages(previousItems)
+		return previousItems
 	}
 	if len(previousItems) > openAIWSAccountFailoverReplayMaxItems {
-		return cloneOpenAIWSRawMessages(previousItems)
+		return previousItems
 	}
 	totalBytes := 0
 	for _, item := range previousItems {
 		totalBytes += len(item)
 		if totalBytes > openAIWSAccountFailoverReplayMaxBytes {
-			return cloneOpenAIWSRawMessages(previousItems)
+			return previousItems
 		}
 	}
 
@@ -713,7 +714,7 @@ func sanitizeOpenAIWSHistoricalReplayToolCalls(
 				continue
 			}
 		}
-		sanitized = append(sanitized, append(json.RawMessage(nil), item...))
+		sanitized = append(sanitized, item)
 	}
 	return sanitized
 }
@@ -782,23 +783,27 @@ func buildOpenAIWSReplayInputSequence(
 	if currentErr != nil {
 		return nil, false, currentErr
 	}
-	if !hasPreviousResponseID {
-		return cloneOpenAIWSRawMessages(currentItems), currentExists, nil
-	}
-	if !previousFullInputExists {
-		return cloneOpenAIWSRawMessages(currentItems), currentExists, nil
+	items, exists := mergeOpenAIWSReplayInput(previousFullInput, previousFullInputExists, currentItems, currentExists, hasPreviousResponseID)
+	return items, exists, nil
+}
+
+// Input decoding owns the bodies, which remain immutable across turns. Each
+// sequence has a separate slice header so appending cannot modify the other.
+func mergeOpenAIWSReplayInput(previousFullInput []json.RawMessage, previousFullInputExists bool, currentItems []json.RawMessage, currentExists, hasPreviousResponseID bool) ([]json.RawMessage, bool) {
+	if !hasPreviousResponseID || !previousFullInputExists {
+		return slices.Clone(currentItems), currentExists
 	}
 	previousFullInput = sanitizeOpenAIWSHistoricalReplayToolCalls(previousFullInput, currentItems)
 	if !currentExists || len(currentItems) == 0 {
-		return cloneOpenAIWSRawMessages(previousFullInput), true, nil
+		return slices.Clone(previousFullInput), true
 	}
 	if openAIWSRawItemsHasPrefix(currentItems, previousFullInput) {
-		return cloneOpenAIWSRawMessages(currentItems), true, nil
+		return slices.Clone(currentItems), true
 	}
 	merged := make([]json.RawMessage, 0, len(previousFullInput)+len(currentItems))
-	merged = append(merged, cloneOpenAIWSRawMessages(previousFullInput)...)
-	merged = append(merged, cloneOpenAIWSRawMessages(currentItems)...)
-	return merged, true, nil
+	merged = append(merged, previousFullInput...)
+	merged = append(merged, currentItems...)
+	return merged, true
 }
 
 func setOpenAIWSPayloadInputSequence(

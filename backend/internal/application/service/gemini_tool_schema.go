@@ -3,10 +3,10 @@ package service
 import "strings"
 
 func cleanToolSchema(schema any) any {
-	return cleanToolSchemaNode(schema, true)
+	return cleanToolSchemaNodeForTarget(schema, true, false)
 }
 
-func cleanToolSchemaNode(schema any, schemaNode bool) any {
+func cleanToolSchemaNodeForTarget(schema any, schemaNode, vertex bool) any {
 	if schema == nil {
 		return nil
 	}
@@ -16,15 +16,23 @@ func cleanToolSchemaNode(schema any, schemaNode bool) any {
 		if !schemaNode {
 			cleaned := make(map[string]any, len(v))
 			for key, value := range v {
-				cleaned[key] = cleanToolSchemaNode(value, false)
+				cleaned[key] = cleanToolSchemaNodeForTarget(value, false, vertex)
 			}
 			return cleaned
 		}
 
 		cleaned := make(map[string]any)
 		for key, value := range v {
-			// 跳过不支持的字段
-			if key == "$schema" || key == "$id" || key == "$ref" ||
+			if vertex {
+				if key == "oneOf" {
+					if _, exists := v["anyOf"]; !exists {
+						key = "anyOf"
+					}
+				}
+				if !vertexToolSchemaFields[key] {
+					continue
+				}
+			} else if key == "$schema" || key == "$id" || key == "$ref" ||
 				key == "$defs" || key == "definitions" ||
 				key == "additionalProperties" || key == "patternProperties" || key == "minLength" ||
 				key == "maxLength" || key == "minItems" || key == "maxItems" || key == "exclusiveMinimum" ||
@@ -33,45 +41,45 @@ func cleanToolSchemaNode(schema any, schemaNode bool) any {
 			}
 
 			switch key {
-			case "properties", "dependentSchemas":
+			case "properties", "dependentSchemas", "defs":
 				if propertySchemas, ok := value.(map[string]any); ok {
 					cleanedProperties := make(map[string]any, len(propertySchemas))
 					for propertyName, propertySchema := range propertySchemas {
-						cleanedProperties[propertyName] = cleanToolSchemaNode(propertySchema, true)
+						cleanedProperties[propertyName] = cleanToolSchemaNodeForTarget(propertySchema, true, vertex)
 					}
 					cleaned[key] = cleanedProperties
 				} else {
-					cleaned[key] = cleanToolSchemaNode(value, false)
+					cleaned[key] = cleanToolSchemaNodeForTarget(value, false, vertex)
 				}
 			case "items", "contains", "propertyNames", "if", "then", "else", "not", "contentSchema",
-				"additionalItems", "unevaluatedItems", "unevaluatedProperties":
-				cleaned[key] = cleanToolSchemaNode(value, true)
+				"additionalItems", "unevaluatedItems", "unevaluatedProperties", "additionalProperties":
+				cleaned[key] = cleanToolSchemaNodeForTarget(value, true, vertex)
 			case "dependencies":
 				if dependencies, ok := value.(map[string]any); ok {
 					cleanedDependencies := make(map[string]any, len(dependencies))
 					for propertyName, dependency := range dependencies {
 						if dependencySchema, ok := dependency.(map[string]any); ok {
-							cleanedDependencies[propertyName] = cleanToolSchemaNode(dependencySchema, true)
+							cleanedDependencies[propertyName] = cleanToolSchemaNodeForTarget(dependencySchema, true, vertex)
 						} else {
-							cleanedDependencies[propertyName] = cleanToolSchemaNode(dependency, false)
+							cleanedDependencies[propertyName] = cleanToolSchemaNodeForTarget(dependency, false, vertex)
 						}
 					}
 					cleaned[key] = cleanedDependencies
 				} else {
-					cleaned[key] = cleanToolSchemaNode(value, false)
+					cleaned[key] = cleanToolSchemaNodeForTarget(value, false, vertex)
 				}
 			case "anyOf", "allOf", "oneOf", "prefixItems":
 				if schemas, ok := value.([]any); ok {
 					cleanedSchemas := make([]any, len(schemas))
 					for i, childSchema := range schemas {
-						cleanedSchemas[i] = cleanToolSchemaNode(childSchema, true)
+						cleanedSchemas[i] = cleanToolSchemaNodeForTarget(childSchema, true, vertex)
 					}
 					cleaned[key] = cleanedSchemas
 				} else {
-					cleaned[key] = cleanToolSchemaNode(value, false)
+					cleaned[key] = cleanToolSchemaNodeForTarget(value, false, vertex)
 				}
 			default:
-				cleaned[key] = cleanToolSchemaNode(value, false)
+				cleaned[key] = cleanToolSchemaNodeForTarget(value, false, vertex)
 			}
 		}
 		if constValue, exists := v["const"]; exists {
@@ -125,14 +133,37 @@ func cleanToolSchemaNode(schema any, schemaNode bool) any {
 				}
 			}
 		}
+		if vertex {
+			format, hasFormat := cleaned["format"]
+			kind, _ := cleaned["type"].(string)
+			value, _ := format.(string)
+			if hasFormat && !vertexToolSchemaFormats[kind][value] {
+				delete(cleaned, "format")
+			}
+		}
 		return cleaned
 	case []any:
 		cleaned := make([]any, len(v))
 		for i, item := range v {
-			cleaned[i] = cleanToolSchemaNode(item, schemaNode)
+			cleaned[i] = cleanToolSchemaNodeForTarget(item, schemaNode, vertex)
 		}
 		return cleaned
 	default:
 		return v
 	}
+}
+
+// Vertex AI v1 uses a fixed Schema message for function parameters.
+var vertexToolSchemaFields = map[string]bool{
+	"type": true, "format": true, "title": true, "description": true, "nullable": true, "default": true,
+	"items": true, "minItems": true, "maxItems": true, "enum": true, "properties": true, "propertyOrdering": true,
+	"required": true, "minProperties": true, "maxProperties": true, "minimum": true, "maximum": true,
+	"minLength": true, "maxLength": true, "pattern": true, "example": true, "anyOf": true,
+	"additionalProperties": true, "ref": true, "defs": true,
+}
+
+var vertexToolSchemaFormats = map[string]map[string]bool{
+	"STRING":  {"email": true, "byte": true, "date": true, "date-time": true, "password": true, "enum": true},
+	"NUMBER":  {"float": true, "double": true},
+	"INTEGER": {"int32": true, "int64": true},
 }
