@@ -520,4 +520,170 @@ describe('admin UsersView', () => {
     expect(openRow.text()).toContain('PubA')
     expect(openRow.text()).toContain('PubB')
   })
+
+  it('starts loading users immediately without waiting for attribute definitions', async () => {
+    let resolveDefs!: (value: unknown[]) => void
+    listEnabledDefinitions.mockImplementation(
+      () => new Promise((resolve) => { resolveDefs = resolve })
+    )
+
+    const wrapper = mount(UsersView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          TablePageLayout: {
+            template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
+          },
+          DataTable: DataTableStub,
+          Pagination: true,
+          ConfirmDialog: true,
+          EmptyState: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
+          Select: true,
+          UserAttributesConfigModal: true,
+          UserConcurrencyCell: true,
+          UserCreateModal: true,
+          UserEditModal: true,
+          BulkEditUserModal: BulkEditUserModalStub,
+          UserPlatformQuotaModal: true,
+          UserApiKeysModal: true,
+          UserAllowedGroupsModal: true,
+          UserBalanceModal: true,
+          UserBalanceHistoryModal: true,
+          GroupReplaceModal: true,
+          Icon: true,
+          Teleport: true
+        }
+      }
+    })
+
+    await flushPromises()
+    expect(listUsers).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-test="row-order"]').text()).toBe('scoped@example.com')
+
+    resolveDefs([])
+    await flushPromises()
+  })
+
+  it('resets pagination to page 1 when applying filters and skips redundant reload on subscriptions column toggle', async () => {
+    listUsers.mockImplementation(async (page: number) => ({
+      items: [createAdminUser({ id: page, email: `page-${page}@example.com` })],
+      total: 40,
+      page,
+      page_size: 20,
+      pages: 2
+    }))
+
+    const UsersTableToolbarStub = {
+      emits: ['apply-filter', 'toggle-column', 'toggle-built-in-filter'],
+      template: `
+        <div>
+          <button data-test="apply-filter-btn" @click="$emit('apply-filter')">apply</button>
+          <button data-test="toggle-sub-col" @click="$emit('toggle-column', 'subscriptions')">sub</button>
+          <button data-test="toggle-role-filter" @click="$emit('toggle-built-in-filter', 'role')">role</button>
+        </div>
+      `
+    }
+
+    const wrapper = mount(UsersView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          TablePageLayout: {
+            template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
+          },
+          UsersTableToolbar: UsersTableToolbarStub,
+          DataTable: DataTableStub,
+          Pagination: PaginationStub,
+          ConfirmDialog: true,
+          EmptyState: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
+          Select: true,
+          UserAttributesConfigModal: true,
+          UserConcurrencyCell: true,
+          UserCreateModal: true,
+          UserEditModal: true,
+          BulkEditUserModal: BulkEditUserModalStub,
+          UserPlatformQuotaModal: true,
+          UserApiKeysModal: true,
+          UserAllowedGroupsModal: true,
+          UserBalanceModal: true,
+          UserBalanceHistoryModal: true,
+          GroupReplaceModal: true,
+          Icon: true,
+          Teleport: true
+        }
+      }
+    })
+
+    await flushPromises()
+    await wrapper.get('[data-test="next-page"]').trigger('click')
+    await flushPromises()
+    expect(listUsers).toHaveBeenLastCalledWith(2, 20, expect.any(Object), expect.any(Object))
+
+    listUsers.mockClear()
+    await wrapper.get('[data-test="toggle-sub-col"]').trigger('click')
+    await wrapper.get('[data-test="toggle-role-filter"]').trigger('click')
+    await flushPromises()
+    expect(listUsers).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-test="apply-filter-btn"]').trigger('click')
+    await flushPromises()
+    expect(listUsers).toHaveBeenCalledTimes(1)
+    expect(listUsers).toHaveBeenLastCalledWith(1, 20, expect.any(Object), expect.any(Object))
+  })
+
+  it('still loads usage and platform quota when attribute definitions resolve within 50ms of users list', async () => {
+    vi.useFakeTimers()
+    localStorage.setItem('user-column-settings-version', '3')
+    localStorage.setItem('user-hidden-columns', JSON.stringify([]))
+
+    let resolveDefs!: (value: unknown[]) => void
+    listEnabledDefinitions.mockImplementation(
+      () => new Promise((resolve) => { resolveDefs = resolve })
+    )
+    getBatchUserAttributes.mockResolvedValue({ attributes: { 42: { 9: 'vip' } } })
+
+    const wrapper = mount(UsersView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          TablePageLayout: {
+            template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
+          },
+          DataTable: DataTableStub,
+          Pagination: true,
+          ConfirmDialog: true,
+          EmptyState: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
+          Select: true,
+          UserAttributesConfigModal: true,
+          UserConcurrencyCell: true,
+          UserCreateModal: true,
+          UserEditModal: true,
+          BulkEditUserModal: BulkEditUserModalStub,
+          UserPlatformQuotaModal: true,
+          UserApiKeysModal: true,
+          UserAllowedGroupsModal: true,
+          UserBalanceModal: true,
+          UserBalanceHistoryModal: true,
+          GroupReplaceModal: true,
+          Icon: true,
+          Teleport: true
+        }
+      }
+    })
+
+    await flushPromises()
+    resolveDefs([{ id: 9, key: 'tier', name: 'Tier', type: 'text', enabled: true }])
+    await flushPromises()
+
+    await vi.advanceTimersByTimeAsync(50)
+    await flushPromises()
+
+    expect(getBatchUsersUsage).toHaveBeenCalledTimes(1)
+    expect(getBatchPlatformQuotas).toHaveBeenCalledTimes(1)
+    expect(getBatchUserAttributes).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
 })

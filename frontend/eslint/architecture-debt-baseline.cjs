@@ -77,9 +77,6 @@ module.exports = {
     ],
     'src/features/admin-users/presentation/pages/UsersPage.vue': [
       '@/features/admin-groups/presentation/apiKeyGroupFilterOptionsSignals',
-      '@/features/subscriptions/presentation/widgets/PlatformCostCell.vue',
-      '@/features/subscriptions/presentation/widgets/PlatformUsageBreakdown.vue',
-      '@/features/subscriptions/presentation/widgets/UserPlatformQuotaCell.vue',
     ],
     'src/features/channels-user/presentation/pages/ChannelStatusPage.vue': [
       '@/features/channel-monitor-user/presentation/widgets/MonitorCardGrid.vue',
