@@ -589,6 +589,9 @@ func (h *ChannelHandler) SyncPricingModels(c *gin.Context) {
 		return
 	}
 
-	models := h.pricingService.ListModelNamesByProvider(provider)
-	response.Success(c, gin.H{"models": models})
+	if platform == service.PlatformAntigravity {
+		response.Success(c, gin.H{"models": h.pricingService.ListAntigravityModelNames(provider)})
+		return
+	}
+	response.Success(c, gin.H{"models": h.pricingService.ListModelNamesByProvider(provider)})
 }

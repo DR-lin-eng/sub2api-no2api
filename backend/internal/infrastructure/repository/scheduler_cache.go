@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -1403,6 +1404,8 @@ func decodeCachedAccount(val any) (*service.Account, error) {
 	return &account, nil
 }
 
+const maxSchedulerAccountWriteBytes = 1 << 20
+
 // writeAccounts is retained for candidate-index rebuilds, which need the
 // cacheable account metadata to calculate candidate scores. Snapshot-only
 // callers use writeAccountIDs to avoid materializing this slice.
@@ -1421,7 +1424,6 @@ func (c *schedulerCache) writeAccountPayloads(ctx context.Context, accounts []se
 		return nil, nil, nil
 	}
 
-	pipe := c.rdb.Pipeline()
 	var cacheableAccounts []service.Account
 	var accountIDs []int64
 	if collectIDs {
@@ -1429,16 +1431,21 @@ func (c *schedulerCache) writeAccountPayloads(ctx context.Context, accounts []se
 	} else {
 		cacheableAccounts = make([]service.Account, 0, len(accounts))
 	}
-	pending := 0
+	chunkSize := max(1, min(c.writeChunkSize, len(accounts)))
+	values := make([]any, 0, 4*chunkSize)
+	pendingBytes := 0
 	flush := func() error {
-		if pending == 0 {
+		if len(values) == 0 {
 			return nil
 		}
-		if _, err := pipe.Exec(ctx); err != nil {
+		// Write full and projected records together. Redis can replace the
+		// values without reading them back or running a per-key script.
+		if err := c.rdb.MSet(ctx, values...).Err(); err != nil {
 			return err
 		}
-		pipe = c.rdb.Pipeline()
-		pending = 0
+		clear(values)
+		values = values[:0]
+		pendingBytes = 0
 		return nil
 	}
 
@@ -1452,21 +1459,21 @@ func (c *schedulerCache) writeAccountPayloads(ctx context.Context, accounts []se
 			continue
 		}
 
+		payloadBytes := len(fullPayload) + len(metaPayload)
+		if len(values) >= 4*chunkSize || pendingBytes+payloadBytes > maxSchedulerAccountWriteBytes {
+			if err := flush(); err != nil {
+				return nil, nil, err
+			}
+		}
 		id := strconv.FormatInt(account.ID, 10)
-		pipe.Set(ctx, schedulerAccountKey(id), fullPayload, 0)
-		pipe.Set(ctx, schedulerAccountMetaKey(id), metaPayload, 0)
+		values = append(values, schedulerAccountKey(id), fullPayload, schedulerAccountMetaKey(id), metaPayload)
+		pendingBytes += payloadBytes
 		// Do not touch the hot LastUsedAt side key here: a lagging snapshot
 		// rebuild must not overwrite a newer scheduler update.
 		if collectIDs {
 			accountIDs = append(accountIDs, account.ID)
 		} else {
 			cacheableAccounts = append(cacheableAccounts, account)
-		}
-		pending++
-		if pending >= c.writeChunkSize {
-			if err := flush(); err != nil {
-				return nil, nil, err
-			}
 		}
 	}
 
@@ -1494,6 +1501,19 @@ func marshalSchedulerCacheAccount(account service.Account) ([]byte, []byte, erro
 
 func buildSchedulerMetadataAccount(account service.Account) service.Account {
 	extra := filterSchedulerExtra(account.Extra)
+	credentials := filterSchedulerCredentials(account.Credentials)
+	if account.IsGrokOAuth() {
+		tier := xai.SubscriptionTierFromJWT(account.GetCredential("access_token"))
+		if tier == "" {
+			tier = account.GetCredential("subscription_tier")
+		}
+		if tier != "" {
+			if credentials == nil {
+				credentials = make(map[string]any, 1)
+			}
+			credentials["subscription_tier"] = tier
+		}
+	}
 	if account.IsOpenAIOAuth() {
 		if virtualClientKey := account.CodexVirtualClientKey(); virtualClientKey != "" {
 			if extra == nil {
@@ -1533,7 +1553,7 @@ func buildSchedulerMetadataAccount(account service.Account) service.Account {
 		EgressBinding:           account.EgressBinding,
 		AccountGroups:           filterSchedulerAccountGroups(account.AccountGroups),
 		GroupIDs:                filterSchedulerGroupIDs(account.GroupIDs, account.AccountGroups),
-		Credentials:             filterSchedulerCredentials(account.Credentials),
+		Credentials:             credentials,
 		Extra:                   extra,
 	}
 }

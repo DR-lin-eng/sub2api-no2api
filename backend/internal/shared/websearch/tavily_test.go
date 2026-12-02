@@ -1,7 +1,11 @@
 package websearch
 
 import (
+	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,22 +17,24 @@ func TestTavilyProvider_Name(t *testing.T) {
 }
 
 func TestTavilyProvider_Search_RequestConstruction(t *testing.T) {
-	// Verify tavilyRequest struct fields map correctly
-	req := tavilyRequest{
-		APIKey:      "test-key",
-		Query:       "golang",
-		MaxResults:  3,
-		SearchDepth: tavilySearchDepthBasic,
-	}
-	data, err := json.Marshal(req)
+	provider := NewTavilyProvider("test-key", &http.Client{Transport: tavilyTestTransport(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, "Bearer test-key", req.Header.Get("Authorization"))
+		var parsed map[string]any
+		require.NoError(t, json.NewDecoder(req.Body).Decode(&parsed))
+		require.NotContains(t, parsed, "api_key")
+		require.Equal(t, "golang", parsed["query"])
+		require.Equal(t, float64(3), parsed["max_results"])
+		require.Equal(t, "basic", parsed["search_depth"])
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"results":[]}`))}, nil
+	})})
+	_, err := provider.Search(context.Background(), SearchRequest{Query: "golang", MaxResults: 3})
 	require.NoError(t, err)
+}
 
-	var parsed map[string]any
-	require.NoError(t, json.Unmarshal(data, &parsed))
-	require.Equal(t, "test-key", parsed["api_key"])
-	require.Equal(t, "golang", parsed["query"])
-	require.Equal(t, float64(3), parsed["max_results"])
-	require.Equal(t, "basic", parsed["search_depth"])
+type tavilyTestTransport func(*http.Request) (*http.Response, error)
+
+func (f tavilyTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
 }
 
 func TestTavilyProvider_Search_ResponseParsing(t *testing.T) {
