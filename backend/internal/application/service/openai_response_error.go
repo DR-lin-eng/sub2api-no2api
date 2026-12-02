@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -68,7 +69,7 @@ func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string
 	if (eventType != "response.failed" && eventType != "error") || len(payload) == 0 || !gjson.ValidBytes(payload) {
 		return payload, false
 	}
-	updated := payload
+	updated := stripOpenAISafetyReviewDetails(payload, eventType)
 	capacityShed := isOpenAIUpstreamCapacityShedEvent(payload)
 	if capacityShed {
 		if rewritten, changed := sanitizeOpenAICapacityShedErrorCodeForClient(updated); changed {
@@ -142,6 +143,42 @@ func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string
 		updated = next
 	}
 	return updated, !bytes.Equal(updated, payload)
+}
+
+// Keep error status and classification while removing review details that may
+// describe another session on a shared upstream account.
+func stripOpenAISafetyReviewDetails(payload []byte, eventType string) []byte {
+	if !bytes.Contains(payload, []byte("misalignment")) && !bytes.Contains(payload, []byte(`\u`)) {
+		return payload
+	}
+	if eventType == "" {
+		eventType = gjson.Get(requestJSONReadOnlyString(payload), "type").Str
+	}
+	if eventType != "response.failed" && eventType != "error" {
+		return payload
+	}
+	var envelope map[string]json.RawMessage
+	if json.Unmarshal(payload, &envelope) != nil {
+		return []byte(`{"type":"` + eventType + `","error":{"type":"upstream_error","message":"Upstream response failed"}}`)
+	}
+	stripDetails := func(container map[string]json.RawMessage) {
+		var errorObject map[string]json.RawMessage
+		if json.Unmarshal(container["error"], &errorObject) == nil {
+			if _, present := errorObject["misalignment"]; present {
+				delete(errorObject, "misalignment")
+				container["error"], _ = json.Marshal(errorObject)
+			}
+		}
+	}
+	stripDetails(envelope)
+	var responseObject map[string]json.RawMessage
+	if json.Unmarshal(envelope["response"], &responseObject) == nil && responseObject != nil {
+		stripDetails(responseObject)
+		envelope["response"], _ = json.Marshal(responseObject)
+	}
+	// Use the decoded envelope to drop earlier duplicate error members too.
+	cleaned, _ := json.Marshal(envelope)
+	return cleaned
 }
 
 func (s *OpenAIGatewayService) writeOpenAINonStreamingProtocolError(resp *http.Response, c *gin.Context, message string) error {

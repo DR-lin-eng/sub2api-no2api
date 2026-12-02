@@ -387,6 +387,10 @@ func (h prefixHook) prefixCmd(cmd redisclient.Cmder) {
 		for i := 1; i < len(args); i++ {
 			prefixOne(i)
 		}
+	case "mset":
+		for i := 1; i+1 < len(args); i += 2 {
+			prefixOne(i)
+		}
 	case "del", "unlink":
 		for i := 1; i < len(args); i++ {
 			prefixOne(i)

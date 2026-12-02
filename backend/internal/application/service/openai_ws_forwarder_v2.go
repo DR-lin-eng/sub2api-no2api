@@ -1031,7 +1031,7 @@ readLoop:
 				// semantic-output boundary in one downstream flush. Otherwise a
 				// configured event batch can hold the boundary event until later.
 				flushBufferedStreamEvents(eventType, false)
-				emitStreamMessage(message, startsStreamOutput || isTerminalEvent)
+				emitStreamMessage(stripOpenAISafetyReviewDetails(message, eventType), startsStreamOutput || isTerminalEvent)
 			}
 		}
 

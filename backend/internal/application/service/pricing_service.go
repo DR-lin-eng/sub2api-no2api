@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
@@ -1090,16 +1091,27 @@ func (s *PricingService) getHashFilePath() string {
 // LiteLLMProvider matches the given provider string (case-insensitive).
 // The returned slice is sorted alphabetically.
 func (s *PricingService) ListModelNamesByProvider(provider string) []string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	return s.listModelNamesByProvider(provider, false)
+}
 
-	provider = strings.ToLower(strings.TrimSpace(provider))
+func (s *PricingService) ListAntigravityModelNames(provider string) []string {
+	return s.listModelNamesByProvider(provider, true)
+}
+
+func (s *PricingService) listModelNamesByProvider(provider string, includeAntigravityGemini bool) []string {
+	provider = strings.TrimSpace(provider)
+	s.mu.RLock()
 	names := make([]string, 0)
 	for name, p := range s.pricingData {
-		if strings.ToLower(p.LiteLLMProvider) == provider {
+		if strings.EqualFold(p.LiteLLMProvider, provider) {
 			names = append(names, name)
+		} else if includeAntigravityGemini && strings.HasPrefix(name, "gemini-") {
+			if _, supported := domain.DefaultAntigravityModelMapping[name]; supported {
+				names = append(names, name)
+			}
 		}
 	}
+	s.mu.RUnlock()
 	sort.Strings(names)
 	return names
 }

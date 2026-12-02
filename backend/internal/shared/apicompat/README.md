@@ -4,7 +4,7 @@ Anthropic、Chat Completions 与 Responses 的双向协议转换。`*_to_*` 负�
 
 Chat 兼容桥的 `EffectiveResponsesTools` 同时处理 additional_tools 和完成的 tool_search_output；只把相关发现项交给既有冲突/去重 helper，不再次解码完整历史。heartbeat 与 delegation 均由共享 bootstrap owner 严格验证。
 
-`codex_page_context.go` 在同一 bootstrap owner 中严格识别 Desktop agent page snapshot 和 browser_info/goal_objective/untrusted_context，将无真实 call_id 的合成结果改为不可信 user text；重复键、非法 shape 和真实工具结果保持原验证路径。`ResponsesOutput` 的 opaque encrypted function args 与 namespace 在 added/done/terminal 补全中保留原始 JSON。
+`codex_page_context.go` 在同一 bootstrap owner 中识别 Desktop `agent` 命名空间，将无真实 `call_id` 的合成结果改为不可信 `user` 文本。已知快照仍验证格式，未知标签名只接受 ASCII 字母、数字及下划线，否则使用固定标签。重复键和真实工具结果继续走原验证路径。`ResponsesOutput` 的 opaque encrypted function args 与 namespace 在 added/done/terminal 补全中保留原始 JSON。
 
 `responses_client_tools*` 负责 function 兼容上游的客户端工具降级与恢复。流恢复器与 Chat Completions 回退桥共用增量解码器，逐片解码根级 `input` 字符串，保留跨片的 JSON 转义、Unicode 代理对和 UTF-8 字符；完成事件仅补发尚未输出的后缀。原生 OpenAI Responses 透传直接保留 custom 工具协议。
 

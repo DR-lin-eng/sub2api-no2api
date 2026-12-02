@@ -204,6 +204,13 @@ func TestResetCreditAgentIdentityUsesAssertionAndRecoversInvalidTaskOnce(t *test
 			_, _ = w.Write([]byte(`{"task_id":"task-reset-new"}`))
 			return
 		}
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"available_count":2,"credits":[{"id":"late","expires_at":"2099-12-31T00:00:00Z"},{"id":"early","expires_at":"2099-06-01T00:00:00Z"}]}`))
+			return
+		}
+		var request map[string]string
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
+		require.Equal(t, "early", request["credit_id"])
 		resetCalls++
 		assertions = append(assertions, r.Header.Get("authorization"))
 		require.Equal(t, "account-reset-recovery", r.Header.Get("chatgpt-account-id"))
@@ -265,6 +272,13 @@ func TestResetCreditAgentIdentityReusesConcurrentlyRecoveredTask(t *testing.T) {
 			_, _ = w.Write([]byte(`{"task_id":"task-reset-unexpected"}`))
 			return
 		}
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		var request map[string]string
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
+		require.NotContains(t, request, "credit_id")
 		resetCalls++
 		assertions = append(assertions, r.Header.Get("authorization"))
 		if resetCalls == 1 {

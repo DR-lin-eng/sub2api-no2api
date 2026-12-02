@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 )
@@ -37,6 +38,9 @@ func (s *OpenAIQuotaService) CacheResetCreditsSnapshot(ctx context.Context, acco
 }
 
 type openAIRateLimitResetCreditDetailPayload struct {
+	ID             string `json:"id,omitempty"`
+	CreditID       string `json:"credit_id,omitempty"`
+	CreditIDCamel  string `json:"creditId,omitempty"`
 	ExpiresAt      string `json:"expires_at,omitempty"`
 	ExpiresAtCamel string `json:"expiresAt,omitempty"`
 	ResetType      string `json:"reset_type,omitempty"`
@@ -58,6 +62,8 @@ type openAIRateLimitResetCreditDetails struct {
 	AvailableCreditCount int
 	CreditListPresent    bool
 	Credits              []OpenAIRateLimitResetCreditDetail
+	earliestCreditID     string
+	earliestCreditExpiry time.Time
 }
 
 func parseOpenAIRateLimitResetCreditDetails(body []byte) (openAIRateLimitResetCreditDetails, error) {
@@ -94,6 +100,9 @@ func parseOpenAIRateLimitResetCreditDetails(body []byte) (openAIRateLimitResetCr
 
 	credits := make([]OpenAIRateLimitResetCreditDetail, 0, len(rawCredits))
 	availableCreditCount := 0
+	var earliestExpiry time.Time
+	earliestID := ""
+	namedCredits := 0
 	for _, raw := range rawCredits {
 		if raw == nil {
 			continue
@@ -117,13 +126,35 @@ func parseOpenAIRateLimitResetCreditDetails(body []byte) (openAIRateLimitResetCr
 			continue
 		}
 		credits = append(credits, OpenAIRateLimitResetCreditDetail{ExpiresAt: expiresAt})
+		id := strings.TrimSpace(firstNonEmpty(raw.ID, raw.CreditID, raw.CreditIDCamel))
+		if expires, err := time.Parse(time.RFC3339, expiresAt); err == nil && id != "" {
+			namedCredits++
+			if earliestID == "" || expires.Before(earliestExpiry) {
+				earliestID, earliestExpiry = id, expires
+			}
+		}
+	}
+	if namedCredits != availableCreditCount || (availableCount != nil && namedCredits != *availableCount) {
+		earliestID = ""
 	}
 	return openAIRateLimitResetCreditDetails{
 		AvailableCount:       availableCount,
 		AvailableCreditCount: availableCreditCount,
 		CreditListPresent:    creditListPresent,
 		Credits:              credits,
+		earliestCreditID:     earliestID,
+		earliestCreditExpiry: earliestExpiry,
 	}, nil
+}
+
+const openAIManualResetCreditLookupTimeout = time.Second
+
+func openAIManualResetCreditBody(redeemID string, details *openAIRateLimitResetCreditDetails, now time.Time) map[string]string {
+	body := map[string]string{"redeem_request_id": redeemID}
+	if details != nil && details.earliestCreditID != "" && details.earliestCreditExpiry.After(now) {
+		body["credit_id"] = details.earliestCreditID
+	}
+	return body
 }
 
 func parseOpenAIResetCreditAvailableCount(values ...json.RawMessage) *int {
