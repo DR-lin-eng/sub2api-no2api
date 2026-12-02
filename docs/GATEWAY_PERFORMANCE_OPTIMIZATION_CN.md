@@ -27,7 +27,7 @@
 
 对照固定为 Linux arm64、`golang:1.26.10-alpine`、`CGO_ENABLED=0`、2 CPU、3 GiB 内存、`GOMAXPROCS=2`。源码只读挂载，容器禁网，使用预热后的 Go module/build 缓存。每项运行 300 ms、重复 3 次，汇总取中位数。时间为 helper/pipeline 的局部结果，B/op 是累计分配量，不是 RSS。
 
-原始日志、fixture 边界和复跑命令见 [Docker 性能证据](../diagnostics/gateway-performance-20261104/README.md)。其中 WS fixture 使用内存中的上游连接，测量真实 forward/header 准备流程；不包含网络等待及真实连接发送时的 JSON 编码。大 JSON raw patch 与完整 map 解码是不同操作，不能将其耗时差直接称为同一功能的加速比。
+原始日志、fixture 边界和复跑命令见 [Docker 性能证据](reviews/gateway-performance-20261104/README.md)。其中 WS fixture 使用内存中的上游连接，测量真实 forward/header 准备流程；不包含网络等待及真实连接发送时的 JSON 编码。大 JSON raw patch 与完整 map 解码是不同操作，不能将其耗时差直接称为同一功能的加速比。
 
 同一容器约束下的中位数对照如下（MB 为十进制累计分配量）：
 
@@ -54,4 +54,4 @@
 
 ## 第二轮调查
 
-合并 PR #177 后的下一批候选、实施改动与新 Docker profile 见 [第二轮性能调查](../diagnostics/gateway-performance-round2-20261104/REPORT.md)。诊断快照准入、Chat→Responses 工具参数线性累积、图片计数及 WS 校验/解析复用已落地；完整 tokenizer 仍作为有条件的 Rust 原型候选。
+合并 PR #177 后的下一批候选、实施改动与新 Docker profile 见 [第二轮性能调查](reviews/gateway-performance-round2-20261104/REPORT.md)。诊断快照准入、Chat→Responses 工具参数线性累积、图片计数及 WS 校验/解析复用已落地；完整 tokenizer 仍作为有条件的 Rust 原型候选。

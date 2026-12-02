@@ -3,7 +3,7 @@
 本批冻结本项目主线 `73b58110a`，上游范围为
 `9cd1a1eb21e84707685e1998dcb5a3d1ceafae49..15871f904056f548dd874a1d069ffc6cdf777b78`。
 共 2 个 PR 和 1 个版本提交。逐项净 diff SHA-256、当前 owner、能力边界与重开条件见
-[机器台账](../diagnostics/upstream-sync-20261117/UPSTREAM_PRS.json)。
+[机器台账](reviews/upstream-sync-20261117/UPSTREAM_PRS.json)。
 此前 198 项、61 项及后续 7 PR/1 文档提交的台账保留原始字节，并由本轮校验摘要。
 
 | 上游 | 决策 | 结果及边界 |
@@ -18,7 +18,7 @@
 
 ## 价格与性能
 
-独立读取的 SiliconFlow 国际站公开价卡见[价格来源记录](../diagnostics/upstream-sync-20261117/PRICING_SOURCE.json)。
+独立读取的 SiliconFlow 国际站公开价卡见[价格来源记录](reviews/upstream-sync-20261117/PRICING_SOURCE.json)。
 本批采用的 USD / 1M 输入 token 价格：Embedding 8B/4B/0.6B 为 $0.04/$0.02/$0.01，
 Reranker 8B/0.6B 为 $0.04/$0.01。Reranker-4B 的公开页面未提供可核实美元价，
 需要运营方设置明确的分组/渠道价；不按其他型号的隐含汇率猜测。
@@ -28,7 +28,7 @@ Reranker 8B/0.6B 为 $0.04/$0.01。Reranker-4B 的公开页面未提供可核实
 未知尺寸、VL 型号、前后附加字符和未核实版本不会获得新增兜底价。
 启动时初始化 5 个固定条目，查询使用字符串前缀与 switch；不新增外部 I/O、逐请求数据库查询、
 Redis 操作、timer 或 worker。原计费队列、幂等结算、调度和槽位释放继续由现有 owner 持有。
-性能采样与验证命令见[证据目录](../diagnostics/upstream-sync-20261117/README.md)，局部采样不代表生产吞吐。
+性能采样与验证命令见[证据目录](reviews/upstream-sync-20261117/README.md)，局部采样不代表生产吞吐。
 
 ## 平滑升级与回退
 
@@ -42,4 +42,4 @@ Redis 操作、timer 或 worker。原计费队列、幂等结算、调度和槽�
 
 同库验证使用临时 PostgreSQL/Redis 和假上游，按基线→候选→回退→恢复核对持久身份、API Key、
 订阅、迁移记录、历史账单摘要和余额等式。真实上游权限与生产吞吐不在假上游验证范围内。
-本轮实际结果和精确 SHA 的 CI 状态见[验证记录](../diagnostics/upstream-sync-20261117/VERIFICATION.md)。
+本轮实际结果和精确 SHA 的 CI 状态见[验证记录](reviews/upstream-sync-20261117/VERIFICATION.md)。

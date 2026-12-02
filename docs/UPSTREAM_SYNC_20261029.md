@@ -17,7 +17,7 @@
 | 0a2a29b32 依赖修复 | 已覆盖，关闭 | 基线已使用 x/net v0.62.0，保留当前依赖集合 |
 | a9240d501 VERSION | 有意差异，关闭 | 沿用本项目版本线及发布工作流 |
 
-[机器台账](../diagnostics/upstream-sync-20261029/UPSTREAM_PRS.json) 保存每个 merge SHA、原始 diff
+[机器台账](reviews/upstream-sync-20261029/UPSTREAM_PRS.json) 保存每个 merge SHA、原始 diff
 SHA-256、当前 owner、关闭或专项状态和重开条件。#8006 与 #8319 等既有暂缓没有被虚假关闭。
 
 ## 平滑升级
@@ -46,11 +46,11 @@ manifest 新增一次内存缓存读取，减少冷启动窗口内重复请求�
 
 非流式终止响应提取合并为一次 SSE 遍历，保留 compact/image 调用方原来的 completion-only
 提取契约。渠道合并只复制 Web Search 平台维度，不进行通用深合并。量化结果与资源条件以
-[本轮验证记录](../diagnostics/upstream-sync-20261029/VERIFICATION.md) 为准，不外推生产吞吐。
+[本轮验证记录](reviews/upstream-sync-20261029/VERIFICATION.md) 为准，不外推生产吞吐。
 
 ## 验证与发布
 
-精确命令、完整压缩输出及退出码保存在 [records](../diagnostics/upstream-sync-20261029/records/)。
+精确命令、完整压缩输出及退出码保存在 [records](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261029/records`）。
 Docker 验证覆盖三条 Gemini 重试路径、metadata 原透传回退、单次仓储读取、OAuth 两条转发路径
 的四种终止状态、缺失 Content-Type、用量、渠道维度和管理员保护。完整单元、集成、前端、性能、
 生产构建、同库升级回退、UI 宽度检查和精确 SHA CI 已完成；最终命令、退出码、摘要和哈希见验证 records。

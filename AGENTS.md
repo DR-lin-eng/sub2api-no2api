@@ -46,6 +46,7 @@
 - 前端 HTTP 调用统一通过 `frontend/src/core/networks/client.ts`；浏览器权限控制不能替代后端鉴权。
 - 新增用户可见文本时同步 `frontend/src/core/i18n/locales/`。
 - 只改与当前任务相关的文件；保留工作区中已有的用户改动。
+- 提交上游审查决定和机器台账到 `docs/reviews/`。原始日志、截图和临时脚本按 [产物归档说明](docs/REPOSITORY_ARTIFACTS.md) 保存。
 
 ## 验证命令
 
@@ -53,6 +54,7 @@
 
 ```sh
 make check-docs
+make check-repository-hygiene
 make test-backend
 make test-frontend
 ```

@@ -95,6 +95,15 @@ dist/
 build/
 release/
 
+# 仓库根目录的诊断、验证与临时交付产物
+/diagnostics/
+/artifacts/
+/verification/
+/DIFF_FILE
+/MODIFIED_FILE
+/ROLLBACK.sh
+/VERIFICATION.txt
+
 # 后端嵌入的前端构建产物
 # Keep a placeholder file so `//go:embed all:dist` always has a match in CI/lint,
 # while still ignoring generated frontend build outputs.
@@ -148,6 +157,8 @@ docs/*
 !docs/BPS_DEEPSEEK_COMPAT.md
 !docs/CODEX_VOICE.md
 !docs/README.md
+!docs/REPOSITORY_ARTIFACTS.md
+!docs/reviews/
 !docs/ARCHITECTURE.md
 !docs/CODE_MAP.md
 !docs/REQUEST_LIFECYCLES.md

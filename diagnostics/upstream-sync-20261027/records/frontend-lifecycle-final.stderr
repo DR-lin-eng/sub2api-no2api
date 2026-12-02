@@ -1,2 +1,0 @@
-$ eslint .
-$ vue-tsc --noEmit

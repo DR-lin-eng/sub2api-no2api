@@ -17,7 +17,7 @@
 | [#8088](https://github.com/Wei-Shaw/sub2api/pull/8088) | 适配并关闭 | Codex 导入按长度编码的 workspace/account 与 user 组合匹配，避免同用户跨 workspace 误合并；access-token-only 指纹、account fallback、批内去重和存量更新继续使用当前索引。 |
 | [#8120](https://github.com/Wei-Shaw/sub2api/pull/8120) | 有意保留本地布局并关闭冻结差异 | 这是上游账号筛选的纯布局回退。本项目保留已有可访问的折叠式次级筛选及 OAuth 额度/Excel BPS 控件；不复制会改变现有交互并丢失本地筛选的旧模板。当前 owner 与基线字节一致。 |
 
-[机器台账](../diagnostics/upstream-sync-20261015/UPSTREAM_PRS.json) 记录每个冻结 merge SHA、原始 diff SHA-256、当前 owner、已关闭子项和重开条件。9 个 PR 的适配内容完整关闭，#8120 的有意布局差异关闭；#8093 的两个开放子项通过补充实现和独立验证关闭。此前台账不改写；已处理差异只在上游行为变化或当前 owner 出现回归时重开。
+[机器台账](reviews/upstream-sync-20261015/UPSTREAM_PRS.json) 记录每个冻结 merge SHA、原始 diff SHA-256、当前 owner、已关闭子项和重开条件。9 个 PR 的适配内容完整关闭，#8120 的有意布局差异关闭；#8093 的两个开放子项通过补充实现和独立验证关闭。此前台账不改写；已处理差异只在上游行为变化或当前 owner 出现回归时重开。
 
 ## 开放子项补充（基线 PR #134 / main 0d15c90）
 
@@ -35,7 +35,7 @@ Codex 以管理员 `extra.model_metadata_overrides`、上游显式字段、账�
 
 上游工具结果图片方案会在已解析文字后再次解码完整结果，包括大段 base64。本项目改为一次遍历同时取得文字和 inline media，二进制数据不进入 functionResponse 的文字字段，不新增远程图片抓取。原生 Gemini 非流式结果按原顺序收集全部 parts；不同签名的文字片段分别保留，避免合并时覆盖签名。定价别名规范化归入独立 owner，保留精确等级价格优先级。
 
-性能对比使用相同 Docker Go 工具链、linux/arm64、CPU/内存限制和输入，分别记录基线、上游双解码参考、候选及回退结果。数字和分配量以 [VERIFICATION.txt](../diagnostics/upstream-sync-20261015/VERIFICATION.txt) 为准，不将微基准解释为全网关吞吐。
+性能对比使用相同 Docker Go 工具链、linux/arm64、CPU/内存限制和输入，分别记录基线、上游双解码参考、候选及回退结果。数字和分配量以 [VERIFICATION.txt](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261015/VERIFICATION.txt`） 为准，不将微基准解释为全网关吞吐。
 
 
 同条件三轮中位数如下；时间单位为 ms/op：
@@ -45,12 +45,12 @@ Codex 以管理员 `extra.model_metadata_overrides`、上游显式字段、账�
 | 文字 | 16.886 | 20.334 | 16.403 | 16.596 |
 | 图片 | 16.009 | 19.882 | 15.420 | 15.670 |
 
-1 MiB 图片结果的分配由双解码参考的 3,157,482 B / 73 次降为候选 2,108,324 B / 59 次，分配字节约少 33%，时间约少 22%。与会丢弃图片的基线相比，候选多 226 B / 3 次分配；1 KiB 图片路径约 `20.426 → 22.531µs`，如实保留新 inline parts 的小对象开销。文字路径分配次数保持 43。原始样本和环境见 [PERFORMANCE.json](../diagnostics/upstream-sync-20261015/PERFORMANCE.json)。
+1 MiB 图片结果的分配由双解码参考的 3,157,482 B / 73 次降为候选 2,108,324 B / 59 次，分配字节约少 33%，时间约少 22%。与会丢弃图片的基线相比，候选多 226 B / 3 次分配；1 KiB 图片路径约 `20.426 → 22.531µs`，如实保留新 inline parts 的小对象开销。文字路径分配次数保持 43。原始样本和环境见 [PERFORMANCE.json](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261015/PERFORMANCE.json`）。
 
 `gateway.min_output_tokens` 缺省保持 128；环境变量为 `GATEWAY_MIN_OUTPUT_TOKENS`。滚动升级先保持默认配置，全部节点更新后再降低或提高该值。旧节点不识别新配置，会继续使用 128；回退前恢复默认值可避免混合节点的转换上限差异。账号字段、余额、订阅、API Key 和订单不需要数据转换。
 
 ## 验证和回退
 
-执行记录保存 Docker 单元/集成、并发 race、lint、前端必需检查、相关账号用例、生产镜像和同 PostgreSQL/Redis 的 baseline → upgraded → rollback → restored 四阶段结果。具体通过项、原始失败、命令、输入、stdout/stderr、退出码和哈希均在 [VERIFICATION.txt](../diagnostics/upstream-sync-20261015/VERIFICATION.txt)，已有门禁债务单列在 [KNOWN_BASELINE_FAILURES.json](../diagnostics/upstream-sync-20261015/KNOWN_BASELINE_FAILURES.json)。前端创建表单 1512 行的既有维护用例在精确基线同样失败；本轮不扩大 allowlist 或修改该表单。后端未触及的支付测试 1201 行也保留为原有门禁结果。
+执行记录保存 Docker 单元/集成、并发 race、lint、前端必需检查、相关账号用例、生产镜像和同 PostgreSQL/Redis 的 baseline → upgraded → rollback → restored 四阶段结果。具体通过项、原始失败、命令、输入、stdout/stderr、退出码和哈希均在 [VERIFICATION.txt](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261015/VERIFICATION.txt`），已有门禁债务单列在 [KNOWN_BASELINE_FAILURES.json](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261015/KNOWN_BASELINE_FAILURES.json`）。前端创建表单 1512 行的既有维护用例在精确基线同样失败；本轮不扩大 allowlist 或修改该表单。后端未触及的支付测试 1201 行也保留为原有门禁结果。
 
-四个可重建角色为 [MODIFIED_FILE.tar.gz](../diagnostics/upstream-sync-20261015/MODIFIED_FILE.tar.gz)、[DIFF_FILE.patch](../diagnostics/upstream-sync-20261015/DIFF_FILE.patch)、[VERIFICATION.txt](../diagnostics/upstream-sync-20261015/VERIFICATION.txt) 和 [ROLLBACK.sh](../diagnostics/upstream-sync-20261015/ROLLBACK.sh)。源码回退脚本接受独立副本，从 sibling baseline 归档恢复原字节并删除本轮新增路径；验证同时核对全部原始源码哈希和补丁重施。原始 7d88 工作区不参与修改或回退。
+四个可重建角色为 [MODIFIED_FILE.tar.gz](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261015/MODIFIED_FILE.tar.gz`）、[DIFF_FILE.patch](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261015/DIFF_FILE.patch`）、[VERIFICATION.txt](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261015/VERIFICATION.txt`） 和 [ROLLBACK.sh](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261015/ROLLBACK.sh`）。源码回退脚本接受独立副本，从 sibling baseline 归档恢复原字节并删除本轮新增路径；验证同时核对全部原始源码哈希和补丁重施。原始 7d88 工作区不参与修改或回退。

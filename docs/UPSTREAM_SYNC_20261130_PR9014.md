@@ -1,6 +1,6 @@
 # 上游 PR #9014：保留 Codex Responses 的 developer 前缀
 
-项目基线为 `5209d3c18`。冻结范围只包含上游仍为 open 的 [#9014](https://github.com/Wei-Shaw/sub2api/pull/9014)，head 为 `63f83b1e1`，审查时上游主线为 `f53641e53`。之前的关闭台账保持原样，本项的净补丁摘要、当前代码归属和重开条件见[机器台账](../diagnostics/upstream-pr9014-20261130/UPSTREAM_PRS.json)。
+项目基线为 `5209d3c18`。冻结范围只包含上游仍为 open 的 [#9014](https://github.com/Wei-Shaw/sub2api/pull/9014)，head 为 `63f83b1e1`，审查时上游主线为 `f53641e53`。之前的关闭台账保持原样，本项的净补丁摘要、当前代码归属和重开条件见[机器台账](reviews/upstream-pr9014-20261130/UPSTREAM_PRS.json)。
 
 ## 问题与意义
 
@@ -24,7 +24,7 @@ Codex 把基础提示词放在 `input` 开头的 `developer` 消息里，普通 
 | 上游实现 | 174610 ns | 172145 |
 | 本项目实现 | 51.46 ns | 0 |
 
-数据只代表判定函数，不代表网关吞吐。环境和原始样本见[验证记录](../diagnostics/upstream-pr9014-20261130/README.md)。
+数据只代表判定函数，不代表网关吞吐。环境和原始样本见[验证记录](reviews/upstream-pr9014-20261130/README.md)。
 
 ## 平滑升级与回退
 

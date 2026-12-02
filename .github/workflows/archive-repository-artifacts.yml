@@ -1,0 +1,72 @@
+name: Archive Repository Artifacts
+run-name: Archive repository artifacts from ${{ inputs.source_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full Git commit SHA containing the artifacts
+        required: true
+        type: string
+      recipient_certificate:
+        description: PEM public certificate for encrypting the archive
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+    steps:
+      - name: Validate source SHA
+        shell: bash
+        run: |
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'Supply the full, lowercase commit SHA.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: Encrypt the tracked artifact paths
+        shell: bash
+        env:
+          RECIPIENT_CERTIFICATE: ${{ inputs.recipient_certificate }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          targets=(diagnostics artifacts verification DIFF_FILE MODIFIED_FILE ROLLBACK.sh VERIFICATION.txt)
+          paths=()
+          for path in "${targets[@]}"; do
+            if git cat-file -e "$SOURCE_SHA:$path" 2>/dev/null; then
+              paths+=("$path")
+            fi
+          done
+          if (( ${#paths[@]} == 0 )); then
+            echo 'No repository artifacts exist at the specified commit.' >&2
+            exit 1
+          fi
+
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          output="$RUNNER_TEMP/repository-artifacts"
+          mkdir -p "$output"
+          printf '%s\n' "$RECIPIENT_CERTIFICATE" | openssl x509 -out "$output/recipient.pem"
+          git archive --format=tar.gz -9 "$SOURCE_SHA" -- "${paths[@]}" > "$scratch/repository-artifacts.tar.gz"
+          openssl cms -encrypt -aes-256-gcm -binary -outform DER \
+            -in "$scratch/repository-artifacts.tar.gz" \
+            -out "$output/repository-artifacts.tar.gz.cms" "$output/recipient.pem"
+          (cd "$scratch" && sha256sum repository-artifacts.tar.gz) > "$output/SHA256SUMS"
+      - name: Upload the encrypted archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: legacy-repository-artifacts-${{ inputs.source_sha }}
+          path: ${{ runner.temp }}/repository-artifacts/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90

@@ -1,3 +1,0 @@
-# github.com/Wei-Shaw/sub2api/internal/modules/modelcatalog
-internal/modules/modelcatalog/grok.go:69:39: undefined: xai.IsGrokTextResponsesModelID
-internal/modules/modelcatalog/grok.go:85:9: undefined: xai.IsGrokImagineModel

@@ -9,7 +9,7 @@
 | [#7939](https://github.com/Wei-Shaw/sub2api/pull/7939) | 完整适配、性能重构；关闭该冻结差异 | `application/service/openai_oauth_web_search_history.go`；HTTP transform/passthrough 与普通/透传 WS 首轮及后续 turn。 |
 | [#7618](https://github.com/Wei-Shaw/sub2api/pull/7618) | 安全工具链及当前模型修复适配；保留明确专项暂缓 | Responses→Anthropic 计费模型去除首尾空白；Go 安全修补保持 1.26 分支。已有 11 平台额度和 Zen qwen3.8-max 规则保持原 owner，不重复重构。平台/profile 清单、协议集合目录、Command Code 和 Cline 尚未实现，不标记完全关闭。 |
 
-[机器台账](../diagnostics/upstream-sync-20261009/UPSTREAM_PRS.json) 记录 merge SHA、原始 diff SHA-256、逐子项关闭/重开条件。此前所有关闭和独立暂缓台账原样保留；tracking merge 只登记审查祖先，不代表专项功能完成。上游 VERSION `0.2.15` 不覆盖本项目版本线，三语 README 的无赞助政策保留。
+[机器台账](reviews/upstream-sync-20261009/UPSTREAM_PRS.json) 记录 merge SHA、原始 diff SHA-256、逐子项关闭/重开条件。此前所有关闭和独立暂缓台账原样保留；tracking merge 只登记审查祖先，不代表专项功能完成。上游 VERSION `0.2.15` 不覆盖本项目版本线，三语 README 的无赞助政策保留。
 
 #7618 共 134 个文件、13,053 行新增，包含旧 `service/handler/components/views` owner、删除两个数据库平台 CHECK 约束、原编号 242 迁移、新供应商及协议集合字段。直接覆盖会丢失本项目 `transport/application/domain` 和 feature owner、TypeSafe 原生隔离、账号完整出口和既有数据库防御约束。本轮保留现有 CN/OpenCode 路由契约；这不表示平台/profile 抽象已经实现。
 
@@ -27,17 +27,17 @@
 
 当前 `govulncheck` 在基线 Go 1.26.6 检出 10 项可达标准库漏洞，并提示 x/net v0.57.0 的相关修补版本。官方 Go 发布目录确认 `1.26.9` 修补分支；x/net v0.60.0 的最低 Go 为 1.26.0，因此选择 Go **1.26.9** 与 **x/net v0.60.0**，无需跳到上游 Go 1.27.2、改变 Ent 导出格式或升级 lint 大版本。
 
-Docker builder、backend/go.mod、CI/Security/Release Go 版本检查、部署 Dockerfile、当前三语技术栈和开发说明一致更新。传递依赖按 x/net 依赖图更新，保留既有工具依赖和旧 checksum；不修改 Node/pnpm、支付状态、数据库 schema 或公开必填协议。x/net v0.60 将现有 HTTP/2 适配 API 标记 deprecated；依上游 #7618 策略，仅对已验证的 idle-PING、H2C 和 typed GOAWAY owner 增加路径/符号都受限的 SA1019 例外，保留代理、连接健康探测和 failover 语义，不全局停用该规则。对应 keepalive/H2C 回归继续执行。修补后的 [安全记录](../diagnostics/upstream-sync-20261009/records/govulncheck-go1269.stdout) 显示 0 项可达漏洞；仍有 1 项模块级但未被代码调用的提示，不把它描述成所有依赖绝无风险。
+Docker builder、backend/go.mod、CI/Security/Release Go 版本检查、部署 Dockerfile、当前三语技术栈和开发说明一致更新。传递依赖按 x/net 依赖图更新，保留既有工具依赖和旧 checksum；不修改 Node/pnpm、支付状态、数据库 schema 或公开必填协议。x/net v0.60 将现有 HTTP/2 适配 API 标记 deprecated；依上游 #7618 策略，仅对已验证的 idle-PING、H2C 和 typed GOAWAY owner 增加路径/符号都受限的 SA1019 例外，保留代理、连接健康探测和 failover 语义，不全局停用该规则。对应 keepalive/H2C 回归继续执行。修补后的 [安全记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261009/records/govulncheck-go1269.stdout`） 显示 0 项可达漏洞；仍有 1 项模块级但未被代码调用的提示，不把它描述成所有依赖绝无风险。
 
 ## 性能
 
 原始上游 helper 先复制 `input`，即使已有工具声明也分配整段历史。本项目改为调用内只读 string view 和 `ForEach`，提前检查顶层声明；Lite 新载体通过一次 span 插入，保留未知字段、数字精度、转义及非目标字节。map 版移除逐项类型临时数组，复用既有 decoded map。
 
-相同 Docker Go 1.26.6、linux/arm64、GOMAXPROCS=2，8 MiB 历史、每轮 10 次、3 轮：已有顶层声明中位数 `5.73ms / 8.40MB / 5 allocs` 降至 `1.54ms / 0B / 0 allocs`；已有 additional_tools 声明分配降为 0，延迟约 4.4ms，未宣称该分支更快；Lite 插入中位数 `12.31ms / 50.38MB / 44 allocs` 降至 `8.79ms / 16.79MB / 4 allocs`。无标记检查两版均为零分配。该测试不代表全网关吞吐量，原始数据和 frozen upstream test-only reference 位于 [性能记录](../diagnostics/upstream-sync-20261009/records/reviewed-compat-and-benchmark.stdout)。
+相同 Docker Go 1.26.6、linux/arm64、GOMAXPROCS=2，8 MiB 历史、每轮 10 次、3 轮：已有顶层声明中位数 `5.73ms / 8.40MB / 5 allocs` 降至 `1.54ms / 0B / 0 allocs`；已有 additional_tools 声明分配降为 0，延迟约 4.4ms，未宣称该分支更快；Lite 插入中位数 `12.31ms / 50.38MB / 44 allocs` 降至 `8.79ms / 16.79MB / 4 allocs`。无标记检查两版均为零分配。该测试不代表全网关吞吐量，原始数据和 frozen upstream test-only reference 位于 [性能记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261009/records/reviewed-compat-and-benchmark.stdout`）。
 
 ## 验证与回退
 
-四个角色为 [MODIFIED_FILE](../diagnostics/upstream-sync-20261009/MODIFIED_FILE)（原生源码 tar.gz）、[DIFF_FILE](../diagnostics/upstream-sync-20261009/DIFF_FILE)（重建 patch）、[VERIFICATION.txt](../diagnostics/upstream-sync-20261009/VERIFICATION.txt) 和可执行 [ROLLBACK.sh](../diagnostics/upstream-sync-20261009/ROLLBACK.sh)。每个修改路径与原始 SHA 保存于 SOURCE_HASHES.json。回退脚本只接受独立副本，通过 sibling BASELINE_FILE 还原源字节并删除新增路径；不操作原工作区。
+四个角色为 [MODIFIED_FILE](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261009/MODIFIED_FILE`）（原生源码 tar.gz）、[DIFF_FILE](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261009/DIFF_FILE`）（重建 patch）、[VERIFICATION.txt](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261009/VERIFICATION.txt`） 和可执行 [ROLLBACK.sh](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261009/ROLLBACK.sh`）。每个修改路径与原始 SHA 保存于 SOURCE_HASHES.json。回退脚本只接受独立副本，通过 sibling BASELINE_FILE 还原源字节并删除新增路径；不操作原工作区。
 
 同一个 Forward fixture：基线四路径无搜索声明且 choice=auto，回归退出 1；候选四路径有缓存搜索声明且 choice=none，退出 0；独立回退恢复基线行为，退出 1。还原 hash 逐项一致，重施 DIFF_FILE 后 modified hash 一致。records 保存每次命令、输入、逐字 stdout/stderr、退出码和错误修正，没有把编译资源错误记为基线行为。
 

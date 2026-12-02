@@ -1,2 +1,0 @@
-Documentation checks passed.
-docker_check_docs_exit=0

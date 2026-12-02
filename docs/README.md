@@ -20,9 +20,10 @@
 | --- | --- |
 | [活动中心](ACTIVITY_CENTER.md) | 抽奖、签到、兑换膨胀、资格与奖励记录 |
 | [在线客服](SUPPORT_CHAT.md) | 会话、图片、已读、转账、保留清理与多实例边界 |
+| [仓库产物归档](REPOSITORY_ARTIFACTS.md) | CI 日志、历史材料与上游同步台账的保存位置 |
 | [自定义模型与媒体工坊](CUSTOM_MODELS_AND_MEDIA.md) | 能力配置、请求模板、媒体生成与分组路由 |
 | [生图与视频接口互转计划](MEDIA_PROTOCOL_CONVERSION_PLAN.md) | 与 New API 的源码对比、首批厂商和双向转换验收 |
-| [PR #169 媒体工坊同步审查](../diagnostics/pr169-media-studio/VERIFICATION.md) | 浏览器历史边界、原子视频计费、性能、范围关闭与升级回退 |
+| [PR #169 媒体工坊同步审查](reviews/pr169-media-studio/VERIFICATION.md) | 浏览器历史边界、原子视频计费、性能、范围关闭与升级回退 |
 
 ## 接口与集成
 
@@ -121,15 +122,15 @@
 | [上游主线增量同步审查（2026-11-04）](UPSTREAM_SYNC_20261104.md) | 7 个冻结 PR 的关闭与专项台账、图片尺寸分流、协议性能适配、Docker 升级回退与 CI |
 | [上游主线增量同步审查（2026-11-07）](UPSTREAM_SYNC_20261107.md) | 6 个冻结 PR 的当前 owner 适配、资源策略专项、性能与 Docker 升级回退证据 |
 | [上游主线后续增量审查（2026-11-07）](UPSTREAM_SYNC_20261107_FOLLOWUP.md) | 20 个新增 PR 的当前模块适配、已覆盖差异关闭、性能与 Docker 升级回退验证 |
-| [API Key 删除与计费竞争条件审查（2026-10-06）](../diagnostics/billing-key-deletion-20261006/REPORT.md) | 旧版本漏扣回放、当前修复边界、真实数据库与 24 个 Docker HTTP 场景 |
+| [API Key 删除与计费竞争条件审查（2026-10-06）](reviews/billing-key-deletion-20261006/REPORT.md) | 旧版本漏扣回放、当前修复边界、真实数据库与 24 个 Docker HTTP 场景 |
 | [GPT-6 Astra 接入记录](GPT6_ASTRA.md) | OpenAI 官方模型目录、能力、价格和本项目兼容计费映射 |
 | [GPT-6 模型目录与价格](GPT6_MODELS.md) | GPT-6.2 Astra/Sol、GPT-6 与 GPT-6.1 的官方能力、价格、Ultrafast 优惠切换与实现位置 |
 | [OpenAI 请求计时](OPENAI_TIMING.md) | 上游 timing 采集、用户明细投影与管理员本地/上游对比 |
-| [Codex 间歇性 400 与请求压缩诊断](../diagnostics/issue-8636-20261112/README.md) | Issue #8636 的 zstd 线索、Docker 对照、账号级开关与诊断边界 |
-| [保留 zstd 的 Codex 400 恢复](../diagnostics/issue-8636-fix-20261113/README.md) | 默认压缩继续启用、精确错误分类、请求级单次恢复及 Docker 结算验证 |
-| [HTTP 200 流内失败与断流恢复](../diagnostics/http200-stream-20261113/README.md) | Codex 通用错误信封、单账号恢复、失败终态、残留正文及编码组合的 Docker 验证 |
-| [2026-11-14 OAuth 请求与压缩对齐](../diagnostics/oauth-alignment-20261114/README.md) | 对照桌面报告核验 OAuth 身份、最终 zstd 请求字节、响应解压和四阶段 Docker 回滚 |
-| [2026-11-27 Codex WS 图片压缩](../diagnostics/ws-image-compression-20261127/README.md) | 132 MiB WS 读取边界、双预算路由、内嵌图片压缩、流式恢复和 Docker benchmark |
+| [Codex 间歇性 400 与请求压缩诊断](reviews/issue-8636-20261112/README.md) | Issue #8636 的 zstd 线索、Docker 对照、账号级开关与诊断边界 |
+| [保留 zstd 的 Codex 400 恢复](reviews/issue-8636-fix-20261113/README.md) | 默认压缩继续启用、精确错误分类、请求级单次恢复及 Docker 结算验证 |
+| [HTTP 200 流内失败与断流恢复](reviews/http200-stream-20261113/README.md) | Codex 通用错误信封、单账号恢复、失败终态、残留正文及编码组合的 Docker 验证 |
+| [2026-11-14 OAuth 请求与压缩对齐](reviews/oauth-alignment-20261114/README.md) | 对照桌面报告核验 OAuth 身份、最终 zstd 请求字节、响应解压和四阶段 Docker 回滚 |
+| [2026-11-27 Codex WS 图片压缩](reviews/ws-image-compression-20261127/README.md) | 132 MiB WS 读取边界、双预算路由、内嵌图片压缩、流式恢复和 Docker benchmark |
 
 
 ## 长期优化计划

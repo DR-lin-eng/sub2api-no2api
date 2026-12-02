@@ -2,7 +2,7 @@
 
 本次已完成记录的冻结范围为 `a3eb7ef302961cba716dc78b39b93b60c467db0e..96f4c115c9749078f90cbf210a01d39baf3f53b6`。此页从随 PR #106 提交的机器台账恢复缺失的文档入口，不重新处理原有差异。
 
-完整文件、diff 哈希与关闭标志以 [原始 PR 台账](../diagnostics/upstream-sync-20260930/UPSTREAM_PRS.json) 为准；验证与性能证据见 [验证记录](../diagnostics/upstream-sync-20260930/VERIFICATION.txt)。`fully_closed=false` 项仍是未合入范围，Git tracking merge 不等同于功能已合入。
+完整文件、diff 哈希与关闭标志以 [原始 PR 台账](reviews/upstream-sync-20260930/UPSTREAM_PRS.json) 为准；验证与性能证据见 [验证记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20260930/VERIFICATION.txt`）。`fully_closed=false` 项仍是未合入范围，Git tracking merge 不等同于功能已合入。
 
 | PR | 处理 | owner | 已记录结论 |
 | --- | --- | --- | --- |

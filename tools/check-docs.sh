@@ -10,6 +10,7 @@ backend/AGENTS.md
 frontend/AGENTS.md
 DEV_GUIDE.md
 docs/README.md
+docs/REPOSITORY_ARTIFACTS.md
 docs/FEATURES.md
 docs/ARCHITECTURE.md
 docs/CODE_MAP.md
@@ -27,6 +28,7 @@ README.md
 README_CN.md
 README_JA.md
 docs/README.md
+docs/REPOSITORY_ARTIFACTS.md
 docs/FEATURES.md
 docs/ARCHITECTURE.md
 docs/CODE_MAP.md
