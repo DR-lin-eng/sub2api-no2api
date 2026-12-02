@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter, type LocationQueryValue } from 'vue-router'
 import { useAppStore } from '@/core/stores/appStore'
@@ -159,6 +159,8 @@ export function useAdminSubscriptionsQuery() {
     ]
   })
 
+  let syncingRoute = false
+
   function syncQueryToRoute() {
     if (!router?.replace) return
     const query: Record<string, string> = {}
@@ -171,8 +173,54 @@ export function useAdminSubscriptionsQuery() {
     if (params.sort_by !== 'created_at') query.sort_by = params.sort_by
     if (params.sort_order !== 'desc') query.sort_order = params.sort_order
     if (pagination.page > 1) query.page = String(pagination.page)
-    router.replace({ query }).catch(() => {})
+    syncingRoute = true
+    Promise.resolve(router.replace({ query }))
+      .catch(() => {})
+      .finally(() => {
+        syncingRoute = false
+      })
   }
+
+  watch(
+    () => route?.query,
+    () => {
+      if (syncingRoute) return
+      const next = parseInitialState()
+      const changed =
+        params.status !== next.params.status ||
+        params.group_id !== next.params.group_id ||
+        params.platform !== next.params.platform ||
+        params.user_id !== next.params.user_id ||
+        params.sort_by !== next.params.sort_by ||
+        params.sort_order !== next.params.sort_order ||
+        expiringSoonOnly.value !== next.expiringSoon ||
+        pagination.page !== next.page ||
+        pagination.page_size !== next.pageSize
+
+      if (!changed) return
+
+      params.status = next.params.status
+      params.group_id = next.params.group_id
+      params.platform = next.params.platform
+      params.user_id = next.params.user_id
+      params.sort_by = next.params.sort_by
+      params.sort_order = next.params.sort_order
+      expiringSoonOnly.value = next.expiringSoon
+      pagination.page = next.page
+      pagination.page_size = next.pageSize
+      if (next.params.user_id === null) {
+        selectedFilterUser.value = null
+      } else if (selectedFilterUser.value?.id !== next.params.user_id) {
+        selectedFilterUser.value = {
+          id: next.params.user_id,
+          email: `#${next.params.user_id}`,
+          deleted: false
+        }
+      }
+      selection.clear()
+      loadSubscriptions()
+    }
+  )
 
   async function loadSubscriptions() {
     try {
