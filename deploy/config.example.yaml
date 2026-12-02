@@ -663,6 +663,9 @@ gateway:
   # Omit thinkingConfig.includeThoughts on Antigravity Gemini compatibility requests (default: false)
   # 在 Antigravity Gemini 兼容转换请求中省略 thinkingConfig.includeThoughts（默认：false）
   antigravity_gemini_omit_include_thoughts: false
+  # Antigravity 429 未返回重置时间时的冷却分钟数，环境变量
+  # GATEWAY_ANTIGRAVITY_FALLBACK_COOLDOWN_SECONDS 可用正整数秒覆盖。
+  antigravity_fallback_cooldown_minutes: 1
   # Antigravity INTERNAL 500: image faults cool only the failed model.
   # Positive durations are bounded at seven days; 0 keeps the default.
   antigravity_internal500_image_cooldown_seconds: 120

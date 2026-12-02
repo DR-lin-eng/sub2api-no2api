@@ -868,18 +868,22 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
 
           const credentials = antigravityOAuth.buildCredentials(tokenInfo, refreshTokens[i])
           applyAntigravityProjectID(credentials, antigravityProjectId.value, 'create')
+          applyInterceptWarmup(credentials, interceptWarmupRequests.value, 'create')
+          const antigravityModelMapping = buildModelMappingObject('mapping', [], antigravityModelMappings.value)
+          if (antigravityModelMapping) {
+            credentials.model_mapping = antigravityModelMapping
+          }
 
           // Generate account name with index for batch
           const accountName = refreshTokens.length > 1 ? `${form.name} #${i + 1}` : form.name
 
-          // Note: Antigravity doesn't have buildExtraInfo, so we pass empty extra or rely on credentials
           const createPayload = withAntigravityConfirmFlag({
             name: accountName,
             notes: form.notes,
             platform: 'antigravity',
             type: 'oauth',
             credentials,
-            extra: applyUpstreamRequestIdHeaderExtra({}) ?? {},
+            extra: applyUpstreamRequestIdHeaderExtra(buildAntigravityExtra() ?? {}) ?? {},
             proxy_id: form.proxy_id,
             concurrency: form.concurrency,
             load_factor: form.load_factor ?? undefined,

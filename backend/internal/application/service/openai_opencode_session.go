@@ -17,10 +17,28 @@ const (
 )
 
 func rememberOpenCodeAccountSession(c *gin.Context, account *Account, body []byte) {
-	if account != nil && account.Type == AccountTypeAPIKey && shouldSendOpenCodeSessionHeader(account, account.GetOpenAIBaseURL()) {
+	if account != nil && account.Type == AccountTypeAPIKey &&
+		(shouldSendOpenCodeSessionHeader(account, account.GetOpenAIBaseURL()) || usesOpenAIChatSessionHeader(account)) {
 		rememberOpenCodeInboundBody(c, body)
 	} else {
 		clearOpenCodeInboundBody(c)
+	}
+}
+
+func usesOpenAIChatSessionHeader(account *Account) bool {
+	return account != nil && account.IsOpenAIApiKey() && account.getExtraBool("openai_chat_session_id")
+}
+
+func applyOpenAIChatSessionHeader(c *gin.Context, account *Account, headers http.Header, body []byte) {
+	if !usesOpenAIChatSessionHeader(account) {
+		return
+	}
+	keyID := getAPIKeyIDFromContext(c)
+	if keyID <= 0 {
+		return
+	}
+	if session := resolveOpenCodeSessionID(c, nil, false, body); session != "" {
+		headers.Set("X-Session-ID", isolateOpenAISessionID(keyID, session))
 	}
 }
 

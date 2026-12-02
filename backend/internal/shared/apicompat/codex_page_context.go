@@ -7,9 +7,12 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/tidwall/gjson"
 )
 
 var codexSelectedPageName = regexp.MustCompile(`^codex_apps_selected_page_part_([1-9][0-9]*)_of_([1-9][0-9]*)$`)
+var codexContextTagName = regexp.MustCompile(`^[A-Za-z0-9_]{1,128}$`)
 
 // Desktop injects page snapshots as standalone outputs, without a model tool call.
 // Keep them as untrusted user text, including on history replay and mixed bootstrap turns.
@@ -47,12 +50,12 @@ func NormalizeCodexPageContext(body []byte) ([]byte, bool) {
 		}
 		name := readString("name")
 		var output *string
-		if json.Unmarshal(item["output"], &output) != nil || output == nil || !validCodexUntrustedContext(name, *output) {
+		if json.Unmarshal(item["output"], &output) != nil || output == nil {
 			continue
 		}
-		text := "<external_" + name + ">" + *output + "</external_" + name + ">"
-		if validCodexPageContext(name, *output) {
-			text = "<external_" + name + ">\n" + *output + "\n</external_" + name + ">"
+		text, ok := codexUntrustedContextText(name, *output)
+		if !ok {
+			continue
 		}
 		message := map[string]any{
 			"type": "message",
@@ -128,25 +131,46 @@ func validCodexPageSnapshot(text string) bool {
 }
 
 func mayContainStandaloneCodexContext(body []byte) bool {
-	for _, name := range []string{"codex_apps_", "browser_info", "goal_objective", "untrusted_cont", "ide_context", "proposed_plan", "terminal_info"} {
-		if bytes.Contains(body, []byte(name)) {
-			return true
-		}
+	if (!bytes.Contains(body, []byte(`"function_call_output"`)) || !bytes.Contains(body, []byte(`"agent"`))) && !bytes.Contains(body, []byte(`\u`)) {
+		return false
 	}
-	return bytes.Contains(body, []byte(`\u`))
+	input := gjson.GetBytes(body, "input")
+	if !input.IsArray() {
+		return false
+	}
+	found := false
+	input.ForEach(func(_, item gjson.Result) bool {
+		if item.IsObject() && item.Get("type").Str == "function_call_output" && item.Get("namespace").Str == "agent" {
+			id := item.Get("call_id")
+			found = !id.Exists() || (id.Type == gjson.String && strings.TrimSpace(id.Str) == "")
+		}
+		return !found
+	})
+	return found
 }
 
-func validCodexUntrustedContext(name, output string) bool {
+func codexUntrustedContextText(name, output string) (string, bool) {
 	switch name {
-	case "browser_info", "goal_objective", "untrusted_context", "ide_context", "terminal_info":
-		return strings.TrimSpace(output) != ""
+	case "browser_info", "browser_tabs", "goal_objective", "untrusted_context", "ide_context", "terminal_info":
+		if strings.TrimSpace(output) == "" {
+			return "", false
+		}
 	case "untrusted_content":
 		// Codex's fallback for an unnamed context source can carry any text, including an empty value.
-		return true
 	case "proposed_plan":
 		// Codex splits an approved plan by byte length, so a chunk can be all whitespace.
-		return output != ""
+		if output == "" {
+			return "", false
+		}
 	default:
-		return validCodexPageContext(name, output)
+		if name == "codex_apps_open_page" || strings.HasPrefix(name, "codex_apps_selected_page_part_") {
+			if !validCodexPageContext(name, output) {
+				return "", false
+			}
+			output = "\n" + output + "\n"
+		} else if !codexContextTagName.MatchString(name) {
+			name = "agent_context"
+		}
 	}
+	return "<external_" + name + ">" + output + "</external_" + name + ">", true
 }

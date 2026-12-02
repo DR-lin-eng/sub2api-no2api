@@ -359,6 +359,7 @@ export default {
 
   // Usage
   usage: {
+    statsUnavailable: 'Usage statistics unavailable',
     title: 'Usage Records',
     description: 'View and analyze your API usage history',
     costDetails: 'Cost Breakdown',

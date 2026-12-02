@@ -139,9 +139,16 @@ func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, erro
 		out.OutputConfig = &AnthropicOutputConfig{Effort: effort}
 		// Enable thinking for non-low efforts
 		if effort != "low" {
-			out.Thinking = &AnthropicThinking{
-				Type:         "enabled",
-				BudgetTokens: defaultThinkingBudget(effort),
+			budget := defaultThinkingBudget(effort)
+			if budget >= out.MaxTokens {
+				if req.MaxOutputTokens != nil && *req.MaxOutputTokens > 0 {
+					budget = out.MaxTokens - 1
+				} else {
+					out.MaxTokens = budget + 1000
+				}
+			}
+			if budget >= defaultThinkingBudget("low") {
+				out.Thinking = &AnthropicThinking{Type: "enabled", BudgetTokens: budget}
 			}
 		}
 	}
