@@ -26,6 +26,9 @@
 
     <!-- OpenAI Fast/Flex Policy Settings -->
     <SettingsOpenAIFastPolicyCard />
+
+    <!-- OpenAI OAuth Image Generation Cooldown Settings -->
+    <SettingsOpenAIImagesCooldownCard />
   </div>
 </template>
 
@@ -39,4 +42,5 @@ import SettingsStreamTimeoutCard from './gateway-resilience/SettingsStreamTimeou
 import SettingsRequestRectifierCard from './gateway-resilience/SettingsRequestRectifierCard.vue'
 import SettingsBetaPolicyCard from './gateway-resilience/SettingsBetaPolicyCard.vue'
 import SettingsOpenAIFastPolicyCard from './gateway-resilience/SettingsOpenAIFastPolicyCard.vue'
+import SettingsOpenAIImagesCooldownCard from './gateway-resilience/SettingsOpenAIImagesCooldownCard.vue'
 </script>

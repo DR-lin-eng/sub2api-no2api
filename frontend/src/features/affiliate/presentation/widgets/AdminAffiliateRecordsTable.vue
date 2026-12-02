@@ -118,38 +118,12 @@
       </template>
     </TablePageLayout>
 
-    <BaseDialog
+    <AdminAffiliateUserOverviewDialog
       :show="overviewDialog"
-      :title="t('admin.affiliates.overview.title')"
-      width="normal"
-      @close="overviewDialog = false"
-    >
-      <div v-if="overviewLoading" class="flex justify-center py-8">
-        <div class="h-6 w-6 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></div>
-      </div>
-      <div v-else-if="selectedOverview" class="space-y-4">
-        <div class="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800">
-          <div class="font-mono text-sm text-gray-900 dark:text-white">#{{ selectedOverview.user_id }}</div>
-          <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">{{ selectedOverview.email || '-' }}</div>
-          <div class="mt-0.5 text-sm text-gray-500 dark:text-dark-400">{{ selectedOverview.username || '-' }}</div>
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <OverviewStat :label="t('admin.affiliates.overview.affCode')" :value="selectedOverview.aff_code || '-'" mono />
-          <OverviewStat :label="t('admin.affiliates.overview.rebateRate')" :value="formatPercent(selectedOverview.rebate_rate_percent)" />
-          <OverviewStat :label="t('admin.affiliates.overview.invitedCount')" :value="String(selectedOverview.invited_count)" />
-          <OverviewStat :label="t('admin.affiliates.overview.rebatedInviteeCount')" :value="String(selectedOverview.rebated_invitee_count)" />
-          <OverviewStat :label="t('admin.affiliates.overview.availableQuota')" :value="'$' + formatAmount(selectedOverview.available_quota)" />
-          <OverviewStat v-if="(selectedOverview.debt ?? 0) > 0" :label="t('admin.affiliates.overview.debt')" :value="'$' + formatAmount(selectedOverview.debt ?? 0)" />
-          <OverviewStat :label="t('admin.affiliates.overview.historyQuota')" :value="'$' + formatAmount(selectedOverview.history_quota)" />
-        </div>
-        <AdminAffiliateWithdrawForm
-          :key="selectedOverview.user_id"
-          :user-id="selectedOverview.user_id"
-          :available-quota="selectedOverview.available_quota"
-          @withdrawn="handleWithdrawn"
-        />
-      </div>
-    </BaseDialog>
+      :user-id="overviewUserId"
+      @close="closeUserOverview"
+      @withdrawn="handleWithdrawn"
+    />
   </AppLayout>
 </template>
 
@@ -160,14 +134,13 @@ import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import TablePageLayout from '@/common/widgets/layout/TablePageLayout.vue'
 import DataTable from '@/common/widgets/data/DataTable.vue'
 import Pagination from '@/common/widgets/data/Pagination.vue'
-import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import OrderStatusBadge from '@/features/billing/orderStatusBadge'
 import type { Column } from '@/common/types/uiTypes'
 import { useAppStore } from '@/core/stores/appStore'
-import { affiliatesAPI, type AffiliateInviteRecord, type AffiliateRebateRecord, type AffiliateTransferRecord, type AffiliateUserOverview, type ListAffiliateRecordsParams } from '@/features/affiliate/data/datasources/adminAffiliatesDatasource'
+import { affiliatesAPI, type AffiliateInviteRecord, type AffiliateRebateRecord, type AffiliateTransferRecord, type ListAffiliateRecordsParams } from '@/features/affiliate/data/datasources/adminAffiliatesDatasource'
 import type { PaginatedResponse } from '@/types'
-import AdminAffiliateWithdrawForm from './AdminAffiliateWithdrawForm.vue'
+import AdminAffiliateUserOverviewDialog from './AdminAffiliateUserOverviewDialog.vue'
 import { extractI18nErrorMessage } from '@/core/utils/apiError'
 import { formatDateTime as formatDisplayDateTime } from '@/core/utils/format'
 
@@ -185,8 +158,7 @@ const records = ref<AffiliateRecord[]>([])
 const filters = reactive({ search: '', start_at: '', end_at: '' })
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
 const overviewDialog = ref(false)
-const overviewLoading = ref(false)
-const selectedOverview = ref<AffiliateUserOverview | null>(null)
+const overviewUserId = ref<number | null>(null)
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const columns = computed<Column[]>(() => {
@@ -321,40 +293,23 @@ function formatAmount(value: number | null | undefined): string {
   return Number(value || 0).toFixed(2)
 }
 
-function formatPercent(value: number | null | undefined): string {
-  const rounded = Math.round(Number(value || 0) * 100) / 100
-  return `${Number.isInteger(rounded) ? rounded.toString() : rounded.toString()}%`
-}
-
 function formatDateTime(value: string | null | undefined): string {
   return value ? formatDisplayDateTime(value) : '-'
 }
 
-async function openUserOverview(userId: number) {
+function openUserOverview(userId: number) {
   if (!userId) return
+  overviewUserId.value = userId
   overviewDialog.value = true
-  overviewLoading.value = true
-  selectedOverview.value = null
-  try {
-    selectedOverview.value = await affiliatesAPI.getUserOverview(userId)
-  } catch (error) {
-    overviewDialog.value = false
-    appStore.showError(extractI18nErrorMessage(error, t, 'admin.affiliates.errors', t('common.error')))
-  } finally {
-    overviewLoading.value = false
-  }
 }
 
-async function handleWithdrawn(userId: number) {
-  await Promise.all([refreshOverview(userId), loadRecords()])
+function closeUserOverview() {
+  overviewDialog.value = false
+  overviewUserId.value = null
 }
 
-async function refreshOverview(userId: number) {
-  try {
-    selectedOverview.value = await affiliatesAPI.getUserOverview(userId)
-  } catch (error) {
-    appStore.showError(extractI18nErrorMessage(error, t, 'admin.affiliates.errors', t('common.error')))
-  }
+async function handleWithdrawn() {
+  await loadRecords()
 }
 
 const UserCell = defineComponent({
@@ -406,24 +361,6 @@ const NullableAmountText = defineComponent({
       }
       return h(AmountText, { value })
     }
-  },
-})
-
-const OverviewStat = defineComponent({
-  props: {
-    label: { type: String, required: true },
-    value: { type: String, required: true },
-    mono: { type: Boolean, default: false },
-  },
-  setup(statProps) {
-    return () => h('div', { class: 'rounded-lg border border-gray-100 bg-white p-3 dark:border-dark-700 dark:bg-dark-900' }, [
-      h('div', { class: 'text-sm text-gray-500 dark:text-dark-400' }, statProps.label),
-      h('div', {
-        class: statProps.mono
-          ? 'mt-1 font-mono text-base font-semibold text-gray-900 dark:text-white'
-          : 'mt-1 text-base font-semibold text-gray-900 dark:text-white',
-      }, statProps.value),
-    ])
   },
 })
 

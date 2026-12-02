@@ -1,5 +1,10 @@
 import { openAIImageSizeTiersPayload } from './openaiImageSizeTiers'
-import { buildHeaderOverridesObject, HEADER_OVERRIDE_ENABLED_CREDENTIAL_KEY, HEADER_OVERRIDES_CREDENTIAL_KEY } from './credentialsBuilder'
+import {
+  buildHeaderOverridesObject,
+  HEADER_OVERRIDE_ENABLED_CREDENTIAL_KEY,
+  HEADER_OVERRIDES_CREDENTIAL_KEY,
+  UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY,
+} from './credentialsBuilder'
 import { buildModelMappingObject } from './composables/useModelWhitelist'
 import type { CodexFingerprintMode, ModelMapping } from './accountFormPolicy'
 import { isOpenAIWSModeEnabled, type OpenAIWSMode } from '@/core/utils/openaiWsMode'
@@ -55,6 +60,8 @@ export interface BulkAccountUpdatePayloadState {
   enableHeaderOverride: boolean
   headerOverrideEnabled: boolean
   headerOverrideRows: Array<{ name: string; value: string }>
+  enableUpstreamRequestIdHeader?: boolean
+  upstreamRequestIdHeader?: string
   enableOpenAIWSMode: boolean
   openaiOAuthResponsesWebSocketV2Mode: OpenAIWSMode
   enableOpenAIAPIKeyWSMode: boolean
@@ -192,6 +199,9 @@ export function buildBulkAccountUpdatePayload(
       ? buildHeaderOverridesObject(state.headerOverrideRows)
       : {}
     credentialsChanged = true
+  }
+  if (state.enableUpstreamRequestIdHeader) {
+    ensureExtra()[UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY] = (state.upstreamRequestIdHeader ?? '').trim()
   }
 
   if (state.enableCPA) {

@@ -263,4 +263,33 @@ describe('UsageFilters — model options come from prop (no dup request)', () =>
     const opts = (wrapper.vm as any).modelOptions as Array<{ value: string | null; label: string }>
     expect(opts.map((o) => o.value)).toEqual([null, 'claude-3', 'gpt-4o'])
   })
+
+  it('counts native_compaction_v2 in activeSecondaryFilterCount only when showActions is true', () => {
+    const filtersWithCompaction = { ...defaultFilters(), native_compaction_v2: true }
+    const hiddenActions = mount(UsageFilters, {
+      props: {
+        modelValue: filtersWithCompaction,
+        exporting: false,
+        startDate: '2026-05-01',
+        endDate: '2026-05-28',
+        showActions: false,
+        modelOptions: [],
+      },
+      global: { stubs: { Select: true, Teleport: true } },
+    })
+    expect((hiddenActions.vm as any).activeSecondaryFilterCount).toBe(0)
+
+    const shownActions = mount(UsageFilters, {
+      props: {
+        modelValue: filtersWithCompaction,
+        exporting: false,
+        startDate: '2026-05-01',
+        endDate: '2026-05-28',
+        showActions: true,
+        modelOptions: [],
+      },
+      global: { stubs: { Select: true, Teleport: true } },
+    })
+    expect((shownActions.vm as any).activeSecondaryFilterCount).toBe(1)
+  })
 })

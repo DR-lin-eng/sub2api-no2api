@@ -160,9 +160,19 @@
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.backup.schedule.retainCountHint') }}</p>
           </div>
         </div>
-        <BackupMonthlyArchiveSettings v-model="monthlyArchiveForm" class="mt-4" />
+        <BackupMonthlyArchiveSettings
+          v-model="monthlyArchiveForm"
+          :schedule-enabled="scheduleForm.enabled"
+          class="mt-4"
+        />
         <div class="mt-4">
-          <button type="button" class="btn btn-primary btn-sm" :disabled="savingSchedule" @click="saveSchedule">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            data-testid="backup-schedule-save"
+            :disabled="savingSchedule || monthlyArchiveInvalid"
+            @click="saveSchedule"
+          >
             {{ savingSchedule ? t('common.loading') : t('common.save') }}
           </button>
         </div>
@@ -226,12 +236,19 @@
                   >
                     {{ t('admin.backup.archive.badge') }}
                   </span>
+                  <div
+                    v-if="record.monthly_archive?.dates?.length"
+                    class="mt-1 text-[11px] text-amber-700 dark:text-amber-300"
+                    data-testid="backup-monthly-archive-dates"
+                  >
+                    {{ record.monthly_archive.dates.join(', ') }}
+                  </div>
                 </td>
                 <td class="py-3 pr-4 text-xs">{{ record.file_name }}</td>
                 <td class="py-3 pr-4 text-xs">{{ formatSize(record.size_bytes) }}</td>
                 <td class="py-3 pr-4 text-xs">{{ record.parts?.length || (record.status === 'running' ? '-' : 1) }}</td>
-                <td class="py-3 pr-4 text-xs">
-                  {{ record.expires_at ? formatDate(record.expires_at) : t('admin.backup.neverExpire') }}
+                <td class="py-3 pr-4 text-xs" data-testid="backup-record-expiry">
+                  {{ formatBackupExpiry(record) }}
                 </td>
                 <td class="py-3 pr-4 text-xs">
                   {{ record.triggered_by === 'scheduled' ? t('admin.backup.trigger.scheduled') : t('admin.backup.trigger.manual') }}
@@ -404,6 +421,70 @@
         </div>
       </transition>
     </teleport>
+    <BaseDialog
+      :show="restoreDialogOpen"
+      :title="t('admin.backup.actions.restore')"
+      width="narrow"
+      @close="closeRestoreDialog"
+    >
+      <div class="space-y-4">
+        <p class="text-sm text-amber-700 dark:text-amber-300">
+          {{ t('admin.backup.actions.restoreConfirm') }}
+        </p>
+        <div>
+          <label
+            for="backup-restore-password"
+            class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300"
+          >
+            {{ t('admin.backup.actions.restorePasswordPrompt') }}
+          </label>
+          <input
+            id="backup-restore-password"
+            v-model="restorePassword"
+            type="password"
+            autocomplete="current-password"
+            class="input w-full"
+            data-testid="backup-restore-password-input"
+            @keyup.enter="confirmRestoreBackup"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-3">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            @click="closeRestoreDialog"
+          >
+            {{ t('common.cancel') }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            data-testid="backup-restore-confirm"
+            :disabled="!restorePassword.trim() || Boolean(restoringId)"
+            @click="confirmRestoreBackup"
+          >
+            {{ t('admin.backup.actions.restore') }}
+          </button>
+        </div>
+      </template>
+    </BaseDialog>
+    <ConfirmDialog
+      :show="deleteDialogOpen"
+      :title="t('common.delete')"
+      :message="
+        t(
+          deleteTargetArchived
+            ? 'admin.backup.archive.deleteConfirm'
+            : 'admin.backup.actions.deleteConfirm',
+        )
+      "
+      :confirm-text="t('common.delete')"
+      :danger="true"
+      @confirm="confirmDeleteBackup"
+      @cancel="cancelDeleteBackup"
+    />
     <TotpStepUpDialog :controller="backupStepUp" />
 </template>
 
@@ -413,6 +494,8 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api'
 import { useAppStore } from '@/stores'
 import { backupRecordStatusLabel } from '@/features/admin-backup/backupStatus'
+import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
+import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import BackupMonthlyArchiveSettings from '@/features/admin-backup/presentation/widgets/BackupMonthlyArchiveSettings.vue'
 import type {
@@ -484,10 +567,24 @@ const scheduleForm = ref<BackupScheduleConfig>({
 })
 const monthlyArchiveForm = ref<BackupMonthlyArchiveConfig>(defaultMonthlyArchive())
 const savingSchedule = ref(false)
+const monthlyArchiveInvalid = computed(
+  () =>
+    monthlyArchiveForm.value.enabled &&
+    monthlyArchiveForm.value.days.length === 0 &&
+    !monthlyArchiveForm.value.include_month_end,
+)
 
 function defaultMonthlyArchive(): BackupMonthlyArchiveConfig {
   return { enabled: false, days: [1], include_month_end: false, retain_count: 12 }
 }
+
+// Restore & delete dialogs
+const restoreDialogOpen = ref(false)
+const restoreTargetId = ref('')
+const restorePassword = ref('')
+const deleteDialogOpen = ref(false)
+const deleteTargetId = ref('')
+const deleteTargetArchived = ref(false)
 
 // Backups
 const backups = ref<BackupRecord[]>([])
@@ -719,27 +816,48 @@ async function testS3() {
   }
 }
 
+function applyScheduleConfig(cfg: Partial<BackupScheduleConfig>) {
+  scheduleForm.value = {
+    enabled: cfg.enabled ?? scheduleForm.value.enabled,
+    cron_expr: cfg.cron_expr || scheduleForm.value.cron_expr || '0 2 * * *',
+    retain_days: cfg.retain_days ?? 14,
+    retain_count: cfg.retain_count ?? 10,
+  }
+  if (cfg.monthly_archive) {
+    monthlyArchiveForm.value = {
+      ...defaultMonthlyArchive(),
+      ...cfg.monthly_archive,
+      days: [...(cfg.monthly_archive.days || [])],
+      retain_count: cfg.monthly_archive.retain_count ?? 12,
+    }
+  } else if ('enabled' in cfg) {
+    monthlyArchiveForm.value = defaultMonthlyArchive()
+  }
+}
+
 async function loadSchedule() {
   try {
     const cfg = await adminAPI.backup.getSchedule()
-    scheduleForm.value = {
-      enabled: cfg.enabled,
-      cron_expr: cfg.cron_expr || '0 2 * * *',
-      retain_days: cfg.retain_days || 14,
-      retain_count: cfg.retain_count || 10,
-    }
-    monthlyArchiveForm.value = cfg.monthly_archive
-      ? { ...defaultMonthlyArchive(), ...cfg.monthly_archive, days: [...(cfg.monthly_archive.days || [])] }
-      : defaultMonthlyArchive()
+    applyScheduleConfig(cfg)
   } catch (error) {
     appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
   }
 }
 
 async function saveSchedule() {
+  if (monthlyArchiveInvalid.value) {
+    appStore.showError(t('admin.backup.archive.selectDateRequired'))
+    return
+  }
   savingSchedule.value = true
   try {
-    await adminAPI.backup.updateSchedule({ ...scheduleForm.value, monthly_archive: { ...monthlyArchiveForm.value } })
+    const updated = await adminAPI.backup.updateSchedule({
+      ...scheduleForm.value,
+      monthly_archive: { ...monthlyArchiveForm.value },
+    })
+    if (updated && Object.keys(updated).length > 0) {
+      applyScheduleConfig(updated)
+    }
     appStore.showSuccess(t('admin.backup.schedule.saved'))
   } catch (error) {
     appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
@@ -814,10 +932,38 @@ function closeDownloadParts() {
   downloadParts.value = []
 }
 
-async function restoreBackup(id: string) {
-  if (!window.confirm(t('admin.backup.actions.restoreConfirm'))) return
-  const password = window.prompt(t('admin.backup.actions.restorePasswordPrompt'))
-  if (!password) return
+function formatBackupExpiry(record: BackupRecord): string {
+  if (record.expires_at) {
+    return formatDate(record.expires_at)
+  }
+  if (record.monthly_archive) {
+    if (record.monthly_archive.retain_count > 0) {
+      return t('admin.backup.archive.retainPolicyCount', {
+        count: record.monthly_archive.retain_count,
+      })
+    }
+    return t('admin.backup.archive.retainPolicyPermanent')
+  }
+  return t('admin.backup.neverExpire')
+}
+
+function restoreBackup(id: string) {
+  restoreTargetId.value = id
+  restorePassword.value = ''
+  restoreDialogOpen.value = true
+}
+
+function closeRestoreDialog() {
+  restoreDialogOpen.value = false
+  restoreTargetId.value = ''
+  restorePassword.value = ''
+}
+
+async function confirmRestoreBackup() {
+  const id = restoreTargetId.value
+  const password = restorePassword.value
+  if (!id || !password.trim() || restoringId.value) return
+  closeRestoreDialog()
   restoringId.value = id
   try {
     const record = await backupStepUp.run(() => adminAPI.backup.restoreBackup(id, password))
@@ -836,9 +982,24 @@ async function restoreBackup(id: string) {
   }
 }
 
-async function removeBackup(id: string) {
-  const archived = backups.value.some((record) => record.id === id && record.monthly_archive)
-  if (!window.confirm(t(archived ? 'admin.backup.archive.deleteConfirm' : 'admin.backup.actions.deleteConfirm'))) return
+function removeBackup(id: string) {
+  const archived = backups.value.some((record) => record.id === id && Boolean(record.monthly_archive))
+  deleteTargetId.value = id
+  deleteTargetArchived.value = archived
+  deleteDialogOpen.value = true
+}
+
+function cancelDeleteBackup() {
+  deleteDialogOpen.value = false
+  deleteTargetId.value = ''
+  deleteTargetArchived.value = false
+}
+
+async function confirmDeleteBackup() {
+  const id = deleteTargetId.value
+  const archived = deleteTargetArchived.value
+  cancelDeleteBackup()
+  if (!id) return
   try {
     await adminAPI.backup.deleteBackup(id, { deleteArchived: archived })
     appStore.showSuccess(t('admin.backup.actions.deleted'))

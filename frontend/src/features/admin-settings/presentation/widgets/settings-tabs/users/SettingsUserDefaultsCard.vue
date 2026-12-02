@@ -228,14 +228,10 @@
                       {{ t("admin.settings.defaults.platformQuotasApplyToAdminCreatedHint") }}
                     </p>
                   </div>
-                  <label class="toggle shrink-0">
-                    <input
-                      v-model="form.default_platform_quotas_apply_to_admin_created"
-                      data-testid="default-platform-quotas-apply-to-admin-created"
-                      type="checkbox"
-                    />
-                    <span class="toggle-slider"></span>
-                  </label>
+                  <Toggle
+                    v-model="form.default_platform_quotas_apply_to_admin_created"
+                    data-testid="default-platform-quotas-apply-to-admin-created"
+                  />
                 </div>
                 <div class="overflow-x-auto">
                   <table class="min-w-full text-sm">
@@ -248,7 +244,7 @@
                       </tr>
                     </thead>
                     <tbody class="space-y-2">
-                        <tr v-for="p in (['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'multimodal'] as const)" :key="p" class="align-top">
+                        <tr v-for="p in (['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline', 'multimodal'] as const)" :key="p" class="align-top">
                         <td class="pr-4 py-1">
                           <span class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ p }}</span>
                         </td>
@@ -296,6 +292,7 @@
 import GroupBadge from '@/common/widgets/data/GroupBadge.vue'
 import GroupOptionItem from '@/common/widgets/data/GroupOptionItem.vue'
 import Select from '@/common/widgets/forms/Select.vue'
+import Toggle from '@/common/widgets/forms/Toggle.vue'
 import { useSettingsPageContext } from '@/features/admin-settings/presentation/composables/settingsPageContext'
 import type { AdminGroup } from '@/types'
 

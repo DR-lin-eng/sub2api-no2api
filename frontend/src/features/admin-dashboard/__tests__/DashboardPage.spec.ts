@@ -191,7 +191,80 @@ describe('admin DashboardView', () => {
     await flushPromises()
   })
 
-  it('reloads user insights ranked by actual cost when the metric toggle changes', async () => {
+  it('reloads only user trend without touching ranking when the metric toggle changes', async () => {
+    const rankingRow = {
+      user_id: 7,
+      email: 'top@example.com',
+      username: 'topuser',
+      actual_cost: 12.5,
+      requests: 42,
+      tokens: 9000
+    }
+    getSnapshotV2.mockResolvedValue({
+      stats: createDashboardStats(),
+      trend: [],
+      models: [],
+      users_trend: [],
+      ranking: [rankingRow],
+      ranking_total_actual_cost: 12.5,
+      ranking_total_requests: 42,
+      ranking_total_tokens: 9000
+    })
+
+    const wrapper = mount(DashboardView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          LoadingSpinner: true,
+          Icon: true,
+          DateRangePicker: true,
+          Select: true,
+          ModelDistributionChart: {
+            name: 'ModelDistributionChart',
+            props: ['rankingItems', 'rankingLoading', 'rankingError'],
+            template: '<div data-testid="model-dist" />'
+          },
+          TokenUsageTrend: true,
+          Line: true
+        }
+      }
+    })
+    await flushPromises()
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
+      include_users_trend: true,
+      include_user_ranking: true,
+      users_trend_metric: 'tokens'
+    }))
+
+    const modelDist = wrapper.getComponent({ name: 'ModelDistributionChart' })
+    expect(modelDist.props('rankingItems')).toEqual([rankingRow])
+    expect(modelDist.props('rankingLoading')).toBe(false)
+    expect(modelDist.props('rankingError')).toBe(false)
+
+    let resolveTrend!: (value: Record<string, unknown>) => void
+    getSnapshotV2.mockClear()
+    getSnapshotV2.mockImplementationOnce(() => new Promise((resolve) => { resolveTrend = resolve }))
+
+    await wrapper.get('[data-testid="user-trend-metric-actual_cost"]').trigger('click')
+    expect(modelDist.props('rankingLoading')).toBe(false)
+    expect(modelDist.props('rankingItems')).toEqual([rankingRow])
+
+    resolveTrend({ users_trend: [] })
+    await flushPromises()
+
+    expect(getSnapshotV2).toHaveBeenCalledTimes(1)
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
+      include_stats: false,
+      include_users_trend: true,
+      include_user_ranking: false,
+      users_trend_metric: 'actual_cost'
+    }))
+    expect(modelDist.props('rankingItems')).toEqual([rankingRow])
+    expect(modelDist.props('rankingError')).toBe(false)
+    expect(wrapper.get('[data-testid="user-trend-metric-actual_cost"]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('shows error state with retry button when user trend fails and retries trend only', async () => {
     const wrapper = mount(DashboardView, {
       global: {
         stubs: {
@@ -207,21 +280,25 @@ describe('admin DashboardView', () => {
       }
     })
     await flushPromises()
-    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
-      include_users_trend: true,
-      users_trend_metric: 'tokens'
-    }))
 
     getSnapshotV2.mockClear()
+    getSnapshotV2.mockRejectedValueOnce(new Error('trend failed'))
     await wrapper.get('[data-testid="user-trend-metric-actual_cost"]').trigger('click')
     await flushPromises()
 
-    expect(getSnapshotV2).toHaveBeenCalledTimes(1)
-    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
-      include_stats: false,
+    expect(wrapper.find('[data-testid="user-trend-error"]').exists()).toBe(true)
+    const retryButton = wrapper.get('[data-testid="user-trend-retry"]')
+    expect(retryButton.text()).toBe('common.retry')
+
+    getSnapshotV2.mockResolvedValueOnce({ users_trend: [] })
+    await retryButton.trigger('click')
+    await flushPromises()
+
+    expect(getSnapshotV2).toHaveBeenLastCalledWith(expect.objectContaining({
       include_users_trend: true,
+      include_user_ranking: false,
       users_trend_metric: 'actual_cost'
     }))
-    expect(wrapper.get('[data-testid="user-trend-metric-actual_cost"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="user-trend-error"]').exists()).toBe(false)
   })
 })

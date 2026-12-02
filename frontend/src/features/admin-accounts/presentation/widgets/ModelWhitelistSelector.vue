@@ -136,7 +136,9 @@
           v-model="customModel"
           type="text"
           class="input flex-1"
+          :class="customModelError ? 'border-red-500 dark:border-red-500' : ''"
           :placeholder="t('admin.accounts.enterCustomModelName')"
+          @input="customModelError = ''"
           @keydown.enter.prevent="handleEnter"
           @compositionstart="isComposing = true"
           @compositionend="isComposing = false"
@@ -149,6 +151,14 @@
           {{ t('admin.accounts.addModel') }}
         </button>
       </div>
+      <p
+        v-if="customModelError"
+        role="alert"
+        data-testid="custom-model-error"
+        class="mt-1.5 text-xs text-red-500 dark:text-red-400"
+      >
+        {{ customModelError }}
+      </p>
     </div>
   </div>
 </template>
@@ -193,6 +203,7 @@ const { copyToClipboard } = useClipboard()
 const showDropdown = ref(false)
 const searchQuery = ref('')
 const customModel = ref('')
+const customModelError = ref('')
 const isComposing = ref(false)
 const isSyncingUpstream = ref(false)
 const normalizedPlatforms = computed(() => {
@@ -212,7 +223,21 @@ const normalizedPlatforms = computed(() => {
   )
 })
 
-const upstreamSyncPlatforms = new Set(['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'multimodal', 'deepseek'])
+const upstreamSyncPlatforms = new Set([
+  'anthropic',
+  'openai',
+  'gemini',
+  'antigravity',
+  'grok',
+  'multimodal',
+  'kimi',
+  'zhipu',
+  'deepseek',
+  'minimax',
+  'opencode_go',
+  'command_code',
+  'cline'
+])
 const canSyncUpstream = computed(() => {
   if (props.accountId) {
     if (normalizedPlatforms.value.length === 0) return true
@@ -288,6 +313,13 @@ const copyModelId = async (model: string) => {
 const addCustom = () => {
   const model = customModel.value.trim()
   if (!model) return
+  if (model.includes('*')) {
+    const msg = t('admin.accounts.whitelistNoWildcard')
+    customModelError.value = msg
+    appStore.showInfo(msg)
+    return
+  }
+  customModelError.value = ''
   if (props.modelValue.includes(model)) {
     appStore.showInfo(t('admin.accounts.modelExists'))
     return

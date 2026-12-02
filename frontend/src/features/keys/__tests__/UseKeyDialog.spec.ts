@@ -785,4 +785,56 @@ describe('UseKeyModal', () => {
       'wire_api = "responses"\nmodel_catalog_url = "https://example.com/backend-api/codex/models"'
     )
   })
+
+  it('supports command_code and cline multi-protocol tabs, /v1 Codex base_url, and tab-matched notes', async () => {
+    for (const platform of ['command_code', 'cline', 'kimi'] as const) {
+      const wrapper = mount(UseKeyModal, {
+        props: {
+          show: true,
+          apiKey: 'sk-multi-test',
+          baseUrl: 'https://example.com',
+          platform
+        },
+        global: {
+          stubs: {
+            BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' },
+            Icon: { template: '<span />' }
+          }
+        }
+      })
+
+      const tabLabels = wrapper.findAll('button').map((button) => button.text())
+      expect(tabLabels).toContain('keys.useKeyModal.cliTabs.claudeCode')
+      expect(tabLabels).toContain('keys.useKeyModal.cliTabs.codexCli')
+      expect(tabLabels).toContain('keys.useKeyModal.cliTabs.opencode')
+
+      // Defaults to Codex CLI with /v1 apiBase and OpenAI description/note
+      const codexBlocks = wrapper.findAll('pre code').map((code) => code.text()).join('\n')
+      expect(codexBlocks).toContain('base_url = "https://example.com/v1"')
+      expect(wrapper.text()).toContain('keys.useKeyModal.openai.description')
+      expect(wrapper.text()).toContain('keys.useKeyModal.openai.note')
+
+      const windowsTab = wrapper.findAll('button').find((button) => button.text().trim() === 'Windows')
+      expect(windowsTab).toBeDefined()
+      await windowsTab!.trigger('click')
+      await nextTick()
+      expect(wrapper.text()).toContain('keys.useKeyModal.openai.noteWindows')
+
+      // Switching to Claude Code updates description/note and generates Claude env config
+      const claudeTab = wrapper.findAll('button').find((button) =>
+        button.text().includes('keys.useKeyModal.cliTabs.claudeCode')
+      )
+      expect(claudeTab).toBeDefined()
+      await claudeTab!.trigger('click')
+      await nextTick()
+
+      expect(wrapper.text()).toContain('keys.useKeyModal.description')
+      expect(wrapper.text()).toContain('keys.useKeyModal.note')
+      expect(wrapper.findAll('pre code').map((code) => code.text()).join('\n')).toContain(
+        'ANTHROPIC_BASE_URL="https://example.com"'
+      )
+
+      wrapper.unmount()
+    }
+  })
 })

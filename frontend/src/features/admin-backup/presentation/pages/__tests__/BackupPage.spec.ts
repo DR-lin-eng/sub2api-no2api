@@ -15,9 +15,11 @@ const {
   showError,
   deleteBackup,
   updateSchedule,
+  restoreBackup,
 } = vi.hoisted(() => ({
   deleteBackup: vi.fn(),
   updateSchedule: vi.fn(),
+  restoreBackup: vi.fn(),
   getS3Config: vi.fn(),
   getImageStorageConfig: vi.fn(),
   getSchedule: vi.fn(),
@@ -45,7 +47,7 @@ vi.mock('@/api', () => ({
       getBackup: vi.fn(),
       deleteBackup,
       getDownloadURL,
-      restoreBackup: vi.fn(),
+      restoreBackup,
     },
   },
 }))
@@ -204,34 +206,113 @@ describe('BackupPage split archives', () => {
     expect(buttons[index].attributes('disabled')).toBeUndefined()
   })
 
-  it('requires the archive confirmation and delete_archived flag for monthly archives', async () => {
+  it('requires the archive confirmation dialog and delete_archived flag for monthly archives', async () => {
     listBackups.mockResolvedValue({
       items: [{ ...baseRecord('archive'), triggered_by: 'scheduled', monthly_archive: { dates: ['2026-08-01'], retain_count: 0 } }],
     })
     deleteBackup.mockReset().mockResolvedValue(undefined)
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const confirmSpy = vi.spyOn(window, 'confirm')
     const wrapper = mountBackupPage()
     await flushPromises()
     expect(wrapper.find('[data-testid="backup-monthly-archive-badge"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="backup-monthly-archive-dates"]').text()).toContain('2026-08-01')
+    expect(wrapper.get('[data-testid="backup-record-expiry"]').text()).toBe('admin.backup.archive.retainPolicyPermanent')
+
     const deleteButton = wrapper.findAll('button').find(button => button.text() === 'common.delete')
     await deleteButton!.trigger('click')
     await flushPromises()
-    expect(confirmSpy).toHaveBeenCalledWith('admin.backup.archive.deleteConfirm')
+    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('admin.backup.archive.deleteConfirm')
+
+    const dialogButtons = Array.from(document.body.querySelectorAll('[role="dialog"] button'))
+    const confirmButton = dialogButtons.find(button => button.textContent?.trim() === 'common.delete') as HTMLButtonElement | undefined
+    expect(confirmButton).toBeDefined()
+    confirmButton!.click()
+    await flushPromises()
     expect(deleteBackup).toHaveBeenCalledWith('archive', { deleteArchived: true })
   })
 
-  it('saves the monthly archive config with the schedule, disabled by default', async () => {
+  it('saves the monthly archive config with the schedule, preserves zero retention values, and syncs normalized response', async () => {
+    getSchedule.mockResolvedValueOnce({
+      enabled: false,
+      cron_expr: '0 3 * * *',
+      retain_days: 0,
+      retain_count: 0,
+      monthly_archive: { enabled: false, days: [1], include_month_end: false, retain_count: 0 },
+    })
     listBackups.mockResolvedValue({ items: [] })
-    updateSchedule.mockReset().mockResolvedValue({})
+    updateSchedule.mockReset().mockResolvedValue({
+      enabled: false,
+      cron_expr: '0 4 * * *',
+      retain_days: 0,
+      retain_count: 0,
+      monthly_archive: { enabled: false, days: [1, 15], include_month_end: true, retain_count: 6 },
+    })
     const wrapper = mountBackupPage()
     await flushPromises()
     expect(wrapper.find('[data-testid="backup-monthly-archive-settings"]').exists()).toBe(true)
-    for (const button of wrapper.findAll('button').filter(item => item.text() === 'common.save')) {
-      await button.trigger('click')
-    }
+
+    await wrapper.get('[data-testid="backup-schedule-save"]').trigger('click')
     await flushPromises()
     expect(updateSchedule).toHaveBeenCalledWith(expect.objectContaining({
-      monthly_archive: { enabled: false, days: [1], include_month_end: false, retain_count: 12 },
+      retain_days: 0,
+      retain_count: 0,
+      monthly_archive: { enabled: false, days: [1], include_month_end: false, retain_count: 0 },
     }))
+    // Synced normalized response back to form
+    const scheduleCard = wrapper.findAll('.card')[2]!
+    const cronInput = scheduleCard.get('input[placeholder="0 2 * * *"]')
+    expect((cronInput.element as HTMLInputElement).value).toBe('0 4 * * *')
+  })
+
+  it('shows schedule-disabled hint and blocks saving monthly archive when enabled without any date', async () => {
+    listBackups.mockResolvedValue({ items: [] })
+    updateSchedule.mockReset()
+    const wrapper = mountBackupPage()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="backup-monthly-archive-enabled"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="backup-monthly-archive-schedule-hint"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="backup-monthly-archive-empty-warning"]').exists()).toBe(false)
+
+    // Unselect the default day 1 so no days and no month-end are chosen
+    await wrapper.get('[data-testid="backup-monthly-archive-day-1"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="backup-monthly-archive-empty-warning"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="backup-schedule-save"]').attributes('disabled')).toBeDefined()
+    expect(updateSchedule).not.toHaveBeenCalled()
+  })
+
+  it('shows monthly archive retain count instead of neverExpire and uses a password dialog for restore', async () => {
+    listBackups.mockResolvedValue({
+      items: [{ ...baseRecord('archive-counted'), triggered_by: 'scheduled', monthly_archive: { dates: ['2026-08-01', '2026-08-15'], retain_count: 12 } }],
+    })
+    restoreBackup.mockReset().mockResolvedValue({ ...baseRecord('archive-counted'), restore_status: 'completed' })
+    const promptSpy = vi.spyOn(window, 'prompt')
+    const wrapper = mountBackupPage()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="backup-monthly-archive-dates"]').text()).toContain('2026-08-01, 2026-08-15')
+    expect(wrapper.get('[data-testid="backup-record-expiry"]').text()).toBe('admin.backup.archive.retainPolicyCount')
+    expect(wrapper.get('[data-testid="backup-record-expiry"]').text()).not.toContain('admin.backup.neverExpire')
+
+    const restoreButton = wrapper.findAll('button').find(button => button.text() === 'admin.backup.actions.restore')
+    await restoreButton!.trigger('click')
+    await flushPromises()
+    expect(promptSpy).not.toHaveBeenCalled()
+
+    const passwordInput = document.body.querySelector('[data-testid="backup-restore-password-input"]') as HTMLInputElement | null
+    expect(passwordInput).not.toBeNull()
+    expect(passwordInput!.type).toBe('password')
+    passwordInput!.value = 'admin-secret'
+    passwordInput!.dispatchEvent(new Event('input'))
+    await flushPromises()
+
+    const confirmRestoreButton = document.body.querySelector('[data-testid="backup-restore-confirm"]') as HTMLButtonElement | null
+    expect(confirmRestoreButton).not.toBeNull()
+    confirmRestoreButton!.click()
+    await flushPromises()
+    expect(restoreBackup).toHaveBeenCalledWith('archive-counted', 'admin-secret')
   })
 })

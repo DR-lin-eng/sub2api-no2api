@@ -45,6 +45,9 @@ export default {
     apiKeyHint: '上游媒体服务的 API Key',
   },
   opencode: {
+    plan: 'OpenCode 套餐',
+    planGo: 'Go 订阅',
+    planZen: 'Zen 按量付费',
     protocolRules: '模型协议分流',
     protocolRulesHint: '按顺序匹配精确模型 ID 或末尾 * 通配；未命中时使用 Chat Completions。',
     protocolPatternPlaceholder: 'grok-* 或 deepseek-v4-flash',

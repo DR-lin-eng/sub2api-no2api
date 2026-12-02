@@ -37,4 +37,18 @@ describe('PlatformTypeBadge OpenAI plan SKUs', () => {
   it('falls back to the raw value for an unknown OpenAI SKU', () => {
     expect(mountBadge('openai', 'mystery_plan').text()).toContain('mystery_plan')
   })
+
+  it.each([
+    ['command_code', 'Command Code', 'bg-sky-100'],
+    ['cline', 'Cline', 'bg-stone-100'],
+    ['typesafe', 'TypeSafe / Jev', 'bg-sky-100'],
+  ])('renders %s with dedicated label and palette instead of falling back to Gemini', (platform, label, colour) => {
+    const wrapper = mount(PlatformTypeBadge, {
+      props: { platform, type: 'apikey' } as any,
+      global: { stubs: { PlatformIcon: true, Icon: true, GrokFreeIcon: true } }
+    })
+    expect(wrapper.text()).toContain(label)
+    expect(wrapper.text()).not.toContain('Gemini')
+    expect(wrapper.html()).toContain(colour)
+  })
 })

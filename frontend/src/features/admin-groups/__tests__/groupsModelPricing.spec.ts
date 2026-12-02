@@ -139,4 +139,65 @@ describe("group model pricing codec", () => {
     expect(loadDefaultPricing).not.toHaveBeenCalled();
     expect(pricing[0].input_price).toBe(1.25);
   });
+
+  it("round-trips all ChannelModelPricing fields without stripping them", () => {
+    const form = groupPricingFromAPI([
+      {
+        platform: "openai",
+        models: ["gpt-5.4"],
+        billing_mode: "token",
+        input_price: 2.5e-6,
+        output_price: 15e-6,
+        cache_write_price: 3.125e-6,
+        cache_write_1h_price: 5e-6,
+        cache_write_12h_price: 6.25e-6,
+        cache_read_price: 0.25e-6,
+        image_input_price: 4e-6,
+        image_output_price: 20e-6,
+        per_request_price: null,
+        fast_multiplier: 2,
+        flex_multiplier: 0.5,
+        ultrafast_multiplier: 3,
+        inherit_catalog_image_prices: true,
+        reasoning_effort_multipliers: { high: 1.5, max: 2 },
+        intervals: [],
+        time_pricing: {
+          timezone: "Asia/Shanghai",
+          weekdays_only: true,
+          periods: [{ start_time: "09:00", end_time: "18:00", multiplier: 1.2 }],
+        },
+      },
+    ]);
+
+    expect(form[0]).toMatchObject({
+      cache_write_1h_price: 5,
+      cache_write_12h_price: 6.25,
+      fast_multiplier: 2,
+      flex_multiplier: 0.5,
+      ultrafast_multiplier: 3,
+      inherit_catalog_image_prices: true,
+      reasoning_effort_multipliers: { high: 1.5, max: 2 },
+      time_pricing: {
+        timezone: "Asia/Shanghai",
+        weekdays_only: true,
+        periods: [{ start_time: "09:00", end_time: "18:00", multiplier: 1.2 }],
+      },
+    });
+
+    const api = groupPricingToAPI(form, "openai");
+    expect(api[0]).toMatchObject({
+      cache_write_1h_price: 5e-6,
+      cache_write_12h_price: 6.25e-6,
+      fast_multiplier: 2,
+      flex_multiplier: 0.5,
+      ultrafast_multiplier: 3,
+      inherit_catalog_image_prices: true,
+      reasoning_effort_multipliers: { high: 1.5, max: 2 },
+      time_pricing: {
+        timezone: "Asia/Shanghai",
+        weekdays_only: true,
+        periods: [{ start_time: "09:00", end_time: "18:00", multiplier: 1.2 }],
+      },
+    });
+  });
 });

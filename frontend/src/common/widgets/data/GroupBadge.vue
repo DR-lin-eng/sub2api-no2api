@@ -170,6 +170,9 @@ const labelClass = computed(() => {
     if (props.platform === 'deepseek') return `${base} bg-cyan-200/60 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300`
     if (props.platform === 'minimax') return `${base} bg-rose-200/60 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300`
     if (props.platform === 'opencode_go') return `${base} bg-amber-200/60 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300`
+    if (props.platform === 'command_code') return `${base} bg-sky-200/60 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300`
+    if (props.platform === 'cline') return `${base} bg-stone-200/70 text-stone-800 dark:bg-stone-700/60 dark:text-stone-200`
+    if (props.platform === 'typesafe') return `${base} bg-sky-200/60 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300`
     if (props.platform === 'multimodal') return `${base} bg-fuchsia-200/60 text-fuchsia-800 dark:bg-fuchsia-900/40 dark:text-fuchsia-300`
   if (props.platform === 'composite') {
     return `${base} bg-cyan-200/70 text-cyan-900 dark:bg-cyan-900/50 dark:text-cyan-300`
@@ -214,6 +217,9 @@ const badgeClass = computed(() => {
     if (props.platform === 'deepseek') return 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300'
     if (props.platform === 'minimax') return 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300'
     if (props.platform === 'opencode_go') return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+    if (props.platform === 'command_code') return 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
+    if (props.platform === 'cline') return 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300'
+    if (props.platform === 'typesafe') return 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
     if (props.platform === 'multimodal') return 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/30 dark:text-fuchsia-300'
   if (props.platform === 'composite') {
     return isSubscription.value

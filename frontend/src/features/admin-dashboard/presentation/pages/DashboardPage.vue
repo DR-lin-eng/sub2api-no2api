@@ -322,13 +322,21 @@
               <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
                 {{ t('admin.dashboard.recentUsage') }} (Top 12)
               </h3>
-              <div class="flex gap-1" role="group" :aria-label="t('admin.dashboard.recentUsage')">
+              <div
+                class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-dark-700 dark:bg-dark-800"
+                role="group"
+                :aria-label="t('admin.dashboard.recentUsage')"
+              >
                 <button
                   v-for="metric in userTrendMetrics"
                   :key="metric"
                   type="button"
-                  class="rounded px-2 py-1 text-xs"
-                  :class="userTrendMetric === metric ? 'bg-primary-600 text-white' : 'text-gray-600 dark:text-gray-300'"
+                  class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+                  :class="
+                    userTrendMetric === metric
+                      ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
+                      : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                  "
                   :aria-pressed="userTrendMetric === metric"
                   :data-testid="`user-trend-metric-${metric}`"
                   @click="setUserTrendMetric(metric)"
@@ -343,9 +351,20 @@
               </div>
               <div
                 v-else-if="userTrendError"
-                class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400"
+                data-testid="user-trend-error"
+                class="flex h-full flex-col items-center justify-center gap-2 text-center"
               >
-                {{ t('admin.dashboard.failedToLoad') }}
+                <p class="text-sm text-red-600 dark:text-red-400">
+                  {{ t('admin.dashboard.failedToLoad') }}
+                </p>
+                <button
+                  type="button"
+                  data-testid="user-trend-retry"
+                  class="btn btn-secondary px-3 py-1 text-xs"
+                  @click="retryUserTrend"
+                >
+                  {{ t('common.retry') }}
+                </button>
               </div>
               <Line v-else-if="userTrendChartData" :data="userTrendChartData" :options="lineOptions" />
               <div
@@ -432,6 +451,7 @@ const rankingTotalRequests = ref(0)
 const rankingTotalTokens = ref(0)
 let dashboardLoadSeq = 0
 let userInsightsLoadSeq = 0
+let userTrendLoadSeq = 0
 const userTrendMetrics = ['tokens', 'actual_cost'] as const satisfies readonly UserTrendMetric[]
 const userTrendMetric = ref<UserTrendMetric>('tokens')
 const rankingLimit = 12
@@ -725,12 +745,51 @@ const setUserTrendMetric = (metric: UserTrendMetric) => {
   if (userTrendMetric.value === metric) return
   userTrendMetric.value = metric
   userTrend.value = []
-  void loadUserInsightsSnapshot(dashboardLoadSeq)
+  void loadUserTrendSnapshot(dashboardLoadSeq)
+}
+
+const retryUserTrend = () => {
+  void loadUserTrendSnapshot(dashboardLoadSeq)
+}
+
+const loadUserTrendSnapshot = async (currentSeq: number) => {
+  const trendSeq = ++userTrendLoadSeq
+  const isCurrent = () => currentSeq === dashboardLoadSeq && trendSeq === userTrendLoadSeq
+  userTrendLoading.value = true
+  userTrendError.value = false
+  try {
+    const response = await adminAPI.dashboard.getSnapshotV2({
+      start_date: startDate.value,
+      end_date: endDate.value,
+      granularity: granularity.value,
+      include_stats: false,
+      include_trend: false,
+      include_model_stats: false,
+      include_group_stats: false,
+      include_users_trend: true,
+      users_trend_limit: 12,
+      users_trend_metric: userTrendMetric.value,
+      include_user_ranking: false
+    })
+    if (!isCurrent()) return
+    userTrend.value = response.users_trend || []
+  } catch (error) {
+    if (!isCurrent()) return
+    console.error('Error loading dashboard user trend:', error)
+    userTrend.value = []
+    userTrendError.value = true
+  } finally {
+    if (isCurrent()) {
+      userTrendLoading.value = false
+    }
+  }
 }
 
 const loadUserInsightsSnapshot = async (currentSeq: number) => {
   const insightsSeq = ++userInsightsLoadSeq
-  const isCurrent = () => currentSeq === dashboardLoadSeq && insightsSeq === userInsightsLoadSeq
+  const trendSeq = ++userTrendLoadSeq
+  const isRankingCurrent = () => currentSeq === dashboardLoadSeq && insightsSeq === userInsightsLoadSeq
+  const isTrendCurrent = () => currentSeq === dashboardLoadSeq && trendSeq === userTrendLoadSeq
   userTrendLoading.value = true
   userTrendError.value = false
   rankingLoading.value = true
@@ -750,25 +809,34 @@ const loadUserInsightsSnapshot = async (currentSeq: number) => {
       include_user_ranking: true,
       user_ranking_limit: rankingLimit
     })
-    if (!isCurrent()) return
-    userTrend.value = response.users_trend || []
-    rankingItems.value = response.ranking || []
-    rankingTotalActualCost.value = response.ranking_total_actual_cost || 0
-    rankingTotalRequests.value = response.ranking_total_requests || 0
-    rankingTotalTokens.value = response.ranking_total_tokens || 0
+    if (isTrendCurrent()) {
+      userTrend.value = response.users_trend || []
+    }
+    if (isRankingCurrent()) {
+      rankingItems.value = response.ranking || []
+      rankingTotalActualCost.value = response.ranking_total_actual_cost || 0
+      rankingTotalRequests.value = response.ranking_total_requests || 0
+      rankingTotalTokens.value = response.ranking_total_tokens || 0
+    }
   } catch (error) {
-    if (!isCurrent()) return
+    if (!isTrendCurrent() && !isRankingCurrent()) return
     console.error('Error loading dashboard user insights:', error)
-    userTrend.value = []
-    userTrendError.value = true
-    rankingItems.value = []
-    rankingTotalActualCost.value = 0
-    rankingTotalRequests.value = 0
-    rankingTotalTokens.value = 0
-    rankingError.value = true
+    if (isTrendCurrent()) {
+      userTrend.value = []
+      userTrendError.value = true
+    }
+    if (isRankingCurrent()) {
+      rankingItems.value = []
+      rankingTotalActualCost.value = 0
+      rankingTotalRequests.value = 0
+      rankingTotalTokens.value = 0
+      rankingError.value = true
+    }
   } finally {
-    if (isCurrent()) {
+    if (isTrendCurrent()) {
       userTrendLoading.value = false
+    }
+    if (isRankingCurrent()) {
       rankingLoading.value = false
     }
   }

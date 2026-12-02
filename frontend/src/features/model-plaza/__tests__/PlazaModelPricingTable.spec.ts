@@ -393,6 +393,66 @@ describe('PlazaModelPricingTable', () => {
       'shared-modelOpenAI'
     ])
   })
+
+  it('renders 1h and 12h cache write prices in paid column with currency and effective rate', () => {
+    const usdModel = tokenModel({
+      name: 'claude-1h-12h',
+      pricing: {
+        ...tokenModel().pricing!,
+        cache_write_price: null,
+        cache_write_1h_price: 6e-6,
+        cache_write_12h_price: 1.2e-5,
+        cache_read_price: null
+      },
+      official_pricing: null
+    })
+    const cnyModel = tokenModel({
+      name: 'cny-cache-1h',
+      currency: 'CNY',
+      pricing: {
+        ...tokenModel().pricing!,
+        cache_write_price: 2e-6,
+        cache_write_1h_price: 4e-6,
+        cache_write_12h_price: 8e-6,
+        cache_read_price: null
+      },
+      official_pricing: null
+    })
+
+    const wrapper = mountTable([usdModel, cnyModel], 0.5)
+    const rows = wrapper.findAll('tbody tr')
+    const cnyRowText = rows.find((r) => r.text().includes('cny-cache-1h'))!.text()
+    const usdRowText = rows.find((r) => r.text().includes('claude-1h-12h'))!.text()
+
+    expect(usdRowText).toContain('(1h $3.00)')
+    expect(usdRowText).toContain('(12h $6.00)')
+    expect(cnyRowText).toContain('¥1.00')
+    expect(cnyRowText).toContain('(1h ¥2.00)')
+    expect(cnyRowText).toContain('(12h ¥4.00)')
+  })
+
+  it('truncates long time pricing badges while keeping the full title tooltip', () => {
+    const model = tokenModel({
+      name: 'deepseek-peak',
+      pricing: {
+        ...tokenModel().pricing!,
+        time_pricing: {
+          timezone: 'Asia/Shanghai',
+          weekdays_only: true,
+          periods: [
+            { start_time: '09:00', end_time: '12:00', multiplier: 2 },
+            { start_time: '14:00', end_time: '18:00', multiplier: 2 }
+          ]
+        }
+      }
+    })
+    const wrapper = mountTable([model], 1)
+    const badge = wrapper.get('[data-testid="plaza-time-pricing"]')
+    expect(badge.classes()).toContain('max-w-full')
+    expect(badge.classes()).toContain('truncate')
+    expect(badge.attributes('title')).toContain('09:00-12:00 ×2')
+    expect(badge.attributes('title')).toContain('Asia/Shanghai')
+  })
 })
 
 

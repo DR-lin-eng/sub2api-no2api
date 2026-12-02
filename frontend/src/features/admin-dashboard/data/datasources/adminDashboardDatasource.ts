@@ -58,6 +58,7 @@ export interface TrendParams {
   stream?: boolean
   billing_type?: number | null
   upstream_model_mismatch?: boolean | null
+  native_compaction_v2?: boolean | null
 }
 
 export interface TrendResponse {
@@ -90,6 +91,7 @@ export interface ModelStatsParams {
   stream?: boolean
   billing_type?: number | null
   upstream_model_mismatch?: boolean | null
+  native_compaction_v2?: boolean | null
 }
 
 export interface ModelStatsResponse {

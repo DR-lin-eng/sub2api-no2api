@@ -1,10 +1,20 @@
 import type { BillingMode } from "@/core/constants/channel";
 import type {
   ChannelModelPricing,
+  ChannelTimePricing,
   GroupPlatform,
   PricingInterval,
 } from "@/types/group";
 import type { ModelDefaultPricing } from "../data/dtos/adminGroupDtos";
+
+export const GROUP_REASONING_EFFORT_BILLING_KEYS = [
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
 
 export interface GroupPricingIntervalFormEntry {
   min_tokens: number;
@@ -13,6 +23,8 @@ export interface GroupPricingIntervalFormEntry {
   input_price: number | string | null;
   output_price: number | string | null;
   cache_write_price: number | string | null;
+  cache_write_1h_price?: number | string | null;
+  cache_write_12h_price?: number | string | null;
   cache_read_price: number | string | null;
   per_request_price: number | string | null;
   sort_order: number;
@@ -24,13 +36,19 @@ export interface GroupPricingFormEntry {
   input_price: number | string | null;
   output_price: number | string | null;
   cache_write_price: number | string | null;
+  cache_write_1h_price: number | string | null;
+  cache_write_12h_price: number | string | null;
   cache_read_price: number | string | null;
   image_input_price: number | string | null;
   image_output_price: number | string | null;
   per_request_price: number | string | null;
+  fast_multiplier: number | string | null;
+  flex_multiplier: number | string | null;
+  ultrafast_multiplier: number | string | null;
+  inherit_catalog_image_prices: boolean;
   intervals: GroupPricingIntervalFormEntry[];
-  // Configured via the channel API; carried through so group saves keep it.
-  reasoning_effort_multipliers?: Record<string, number> | null;
+  reasoning_effort_multipliers?: Record<string, number | string | null> | null;
+  time_pricing?: ChannelTimePricing | null;
 }
 
 const MTOK = 1_000_000;
@@ -64,6 +82,8 @@ const intervalFromAPI = (
   input_price: perTokenToMTok(interval.input_price),
   output_price: perTokenToMTok(interval.output_price),
   cache_write_price: perTokenToMTok(interval.cache_write_price),
+  cache_write_1h_price: perTokenToMTok(interval.cache_write_1h_price),
+  cache_write_12h_price: perTokenToMTok(interval.cache_write_12h_price),
   cache_read_price: perTokenToMTok(interval.cache_read_price),
   per_request_price: interval.per_request_price,
   sort_order: interval.sort_order,
@@ -78,10 +98,58 @@ const intervalToAPI = (
   input_price: mTokToPerToken(interval.input_price),
   output_price: mTokToPerToken(interval.output_price),
   cache_write_price: mTokToPerToken(interval.cache_write_price),
+  ...(interval.cache_write_1h_price !== undefined
+    ? { cache_write_1h_price: mTokToPerToken(interval.cache_write_1h_price) }
+    : {}),
+  ...(interval.cache_write_12h_price !== undefined
+    ? { cache_write_12h_price: mTokToPerToken(interval.cache_write_12h_price) }
+    : {}),
   cache_read_price: mTokToPerToken(interval.cache_read_price),
   per_request_price: toNullableNumber(interval.per_request_price),
   sort_order: interval.sort_order,
 });
+
+const reasoningEffortMultipliersToAPI = (
+  multipliers: Record<string, number | string | null> | null | undefined,
+): { reasoning_effort_multipliers?: Record<string, number> } => {
+  if (!multipliers) return {};
+  const out: Record<string, number> = {};
+  for (const [effort, raw] of Object.entries(multipliers)) {
+    if (raw === null || raw === undefined || raw === "") continue;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) continue;
+    out[effort] = value;
+  }
+  return Object.keys(out).length > 0 ? { reasoning_effort_multipliers: out } : {};
+};
+
+const timePricingFromAPI = (
+  timePricing: ChannelTimePricing | null | undefined,
+): ChannelTimePricing | null =>
+  timePricing
+    ? {
+        timezone: timePricing.timezone,
+        weekdays_only: timePricing.weekdays_only === true,
+        periods: (timePricing.periods || []).map((period) => ({ ...period })),
+      }
+    : null;
+
+const timePricingToAPI = (
+  timePricing: ChannelTimePricing | null | undefined,
+): { time_pricing?: ChannelTimePricing } =>
+  timePricing && timePricing.periods.length > 0
+    ? {
+        time_pricing: {
+          timezone: timePricing.timezone,
+          weekdays_only: timePricing.weekdays_only === true,
+          periods: timePricing.periods.map((period) => ({
+            start_time: period.start_time,
+            end_time: period.end_time,
+            multiplier: Number(period.multiplier),
+          })),
+        },
+      }
+    : {};
 
 export const createGroupPricingEntry = (): GroupPricingFormEntry => ({
   models: [],
@@ -89,11 +157,19 @@ export const createGroupPricingEntry = (): GroupPricingFormEntry => ({
   input_price: null,
   output_price: null,
   cache_write_price: null,
+  cache_write_1h_price: null,
+  cache_write_12h_price: null,
   cache_read_price: null,
   image_input_price: null,
   image_output_price: null,
   per_request_price: null,
+  fast_multiplier: null,
+  flex_multiplier: null,
+  ultrafast_multiplier: null,
+  inherit_catalog_image_prices: false,
   intervals: [],
+  reasoning_effort_multipliers: null,
+  time_pricing: null,
 });
 
 export const groupPricingFromAPI = (
@@ -105,14 +181,21 @@ export const groupPricingFromAPI = (
     input_price: perTokenToMTok(entry.input_price),
     output_price: perTokenToMTok(entry.output_price),
     cache_write_price: perTokenToMTok(entry.cache_write_price),
+    cache_write_1h_price: perTokenToMTok(entry.cache_write_1h_price),
+    cache_write_12h_price: perTokenToMTok(entry.cache_write_12h_price),
     cache_read_price: perTokenToMTok(entry.cache_read_price),
     image_input_price: perTokenToMTok(entry.image_input_price),
     image_output_price: perTokenToMTok(entry.image_output_price),
     per_request_price: entry.per_request_price,
+    fast_multiplier: entry.fast_multiplier ?? null,
+    flex_multiplier: entry.flex_multiplier ?? null,
+    ultrafast_multiplier: entry.ultrafast_multiplier ?? null,
+    inherit_catalog_image_prices: entry.inherit_catalog_image_prices === true,
     intervals: (entry.intervals || []).map(intervalFromAPI),
     reasoning_effort_multipliers: entry.reasoning_effort_multipliers
       ? { ...entry.reasoning_effort_multipliers }
       : null,
+    time_pricing: timePricingFromAPI(entry.time_pricing),
   }));
 
 export const groupPricingToAPI = (
@@ -132,6 +215,8 @@ export const groupPricingToAPI = (
       input_price: mTokToPerToken(entry.input_price),
       output_price: mTokToPerToken(entry.output_price),
       cache_write_price: mTokToPerToken(entry.cache_write_price),
+      cache_write_1h_price: mTokToPerToken(entry.cache_write_1h_price),
+      cache_write_12h_price: mTokToPerToken(entry.cache_write_12h_price),
       cache_read_price: mTokToPerToken(entry.cache_read_price),
       image_input_price: mTokToPerToken(entry.image_input_price),
       image_output_price: mTokToPerToken(entry.image_output_price),
@@ -141,14 +226,18 @@ export const groupPricingToAPI = (
         platform === "multimodal" && entry.billing_mode !== "token"
           ? null
           : toNullableNumber(entry.per_request_price),
+      fast_multiplier: toNullableNumber(entry.fast_multiplier),
+      flex_multiplier: toNullableNumber(entry.flex_multiplier),
+      ultrafast_multiplier: toNullableNumber(entry.ultrafast_multiplier),
+      ...(entry.inherit_catalog_image_prices === true
+        ? { inherit_catalog_image_prices: true }
+        : {}),
       intervals:
         entry.billing_mode === "token"
           ? []
           : (entry.intervals || []).map(intervalToAPI),
-      ...(entry.reasoning_effort_multipliers &&
-      Object.keys(entry.reasoning_effort_multipliers).length > 0
-        ? { reasoning_effort_multipliers: entry.reasoning_effort_multipliers }
-        : {}),
+      ...reasoningEffortMultipliersToAPI(entry.reasoning_effort_multipliers),
+      ...timePricingToAPI(entry.time_pricing),
     }));
 
 const entryHasConfiguredPrice = (entry: GroupPricingFormEntry): boolean =>
@@ -156,6 +245,8 @@ const entryHasConfiguredPrice = (entry: GroupPricingFormEntry): boolean =>
     entry.input_price,
     entry.output_price,
     entry.cache_write_price,
+    entry.cache_write_1h_price,
+    entry.cache_write_12h_price,
     entry.cache_read_price,
     entry.image_input_price,
     entry.image_output_price,
@@ -195,6 +286,8 @@ export const updateGroupPricingModels = async (
       input_price: perTokenToMTok(defaults.input_price),
       output_price: perTokenToMTok(defaults.output_price),
       cache_write_price: perTokenToMTok(defaults.cache_write_price),
+      cache_write_1h_price: perTokenToMTok(defaults.cache_write_1h_price),
+      cache_write_12h_price: perTokenToMTok(defaults.cache_write_12h_price),
       cache_read_price: perTokenToMTok(defaults.cache_read_price),
       image_input_price: perTokenToMTok(defaults.image_input_price),
       image_output_price: perTokenToMTok(defaults.image_output_price),

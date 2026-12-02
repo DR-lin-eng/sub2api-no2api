@@ -44,6 +44,8 @@ type EditorFields =
     | 'bedrockSessionToken'
     | 'customErrorCodeInput'
     | 'form'
+    | 'geminiExplicitCacheUpstream'
+    | 'geminiExplicitCacheUpstreamMaxTTL'
     | 'grokOAuthBaseUrl'
     | 'grokOAuthCustomBaseUrlEnabled'
     | 'headerOverrideEnabled'
@@ -116,7 +118,8 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
     bedrockAuthMode, bedrockForceGlobal, bedrockRegion, bedrockSecretAccessKey,
     bedrockSessionToken, codexFingerprintMode, codexPrewarmContinuationEnabled,
     codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
-    customErrorCodeInput, form, geminiAIStudioOAuthEnabled, geminiOAuth, geminiOAuthType,
+    customErrorCodeInput, form, geminiAIStudioOAuthEnabled, geminiExplicitCacheUpstream,
+    geminiExplicitCacheUpstreamMaxTTL, geminiOAuth, geminiOAuthType,
     grokOAuth, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled,
     headerOverrideRows, interceptWarmupRequests, loadTLSFingerprintProfiles, modelMappings,
     modelRestrictionMode, notifications, oauth, openAICompactModelMappings,
@@ -253,6 +256,10 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
       headerOverrideRows.value = []
       grokOAuthCustomBaseUrlEnabled.value = false
       grokOAuthBaseUrl.value = ''
+      if (newPlatform !== 'gemini') {
+        geminiExplicitCacheUpstream.value = false
+        geminiExplicitCacheUpstreamMaxTTL.value = ''
+      }
       // Reset OAuth states
       oauth.resetState()
       openaiOAuth.resetState()

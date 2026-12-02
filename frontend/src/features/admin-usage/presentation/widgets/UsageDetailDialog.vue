@@ -16,6 +16,13 @@
             <span v-if="usage.long_context_billing_applied" class="inline-flex items-center rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
               {{ t('usage.detail.longContextPricing') }}
             </span>
+            <span
+              v-if="usage.native_compaction_v2"
+              data-testid="detail-native-compaction-badge"
+              class="inline-flex items-center rounded bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
+            >
+              {{ t('usage.nativeCompactionV2') }}
+            </span>
           </div>
           <div class="mt-2 break-all text-base font-semibold text-gray-900 dark:text-white">{{ usage.model }}</div>
           <div class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ formatDateTime(usage.created_at) }}</div>
@@ -41,9 +48,9 @@
                 v-if="item.copyValue"
                 type="button"
                 class="shrink-0 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-                :title="t('usage.detail.copyRequestId')"
-                :aria-label="t('usage.detail.copyRequestId')"
-                @click="copyRequestId(item.copyValue)"
+                :title="item.copyLabel || t('usage.detail.copyRequestId')"
+                :aria-label="item.copyLabel || t('usage.detail.copyRequestId')"
+                @click="copyRequestId(item.copyValue, item.copiedMessage)"
               >
                 <Icon name="copy" size="sm" />
               </button>
@@ -155,6 +162,7 @@ import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { formatDateTime, formatReasoningEffort } from '@/core/utils/format'
+import { getUsageServiceTierLabel } from '@/core/utils/usageServiceTier'
 import { resolveUsageRequestType } from '@/core/utils/usageRequestType'
 import { calculateOutputTokensPerSecond } from '@/core/utils/usageMetrics'
 import {
@@ -200,11 +208,32 @@ const requestTypeLabel = computed(() => {
   return t('usage.unknown')
 })
 
-const requestDetails = computed(() => {
+interface RequestDetailItem {
+  key: string
+  label: string
+  value: string
+  copyValue?: string
+  copyLabel?: string
+  copiedMessage?: string
+  mono?: boolean
+}
+
+const requestDetails = computed<RequestDetailItem[]>(() => {
   const usage = props.usage
   if (!usage) return []
-  const adminDetails = isAdminAudience.value
+  const adminDetails: RequestDetailItem[] = isAdminAudience.value
     ? [
+        usage.upstream_request_id
+          ? {
+              key: 'upstream_request_id',
+              label: t('usage.detail.upstreamRequestId'),
+              value: usage.upstream_request_id,
+              copyValue: usage.upstream_request_id,
+              copyLabel: t('usage.detail.copyUpstreamRequestId'),
+              copiedMessage: t('usage.detail.upstreamRequestIdCopied'),
+              mono: true,
+            }
+          : null,
         usage.upstream_model ? { key: 'upstream_model', label: t('usage.upstreamModel'), value: usage.upstream_model } : null,
         usage.model_mapping_chain ? { key: 'model_mapping_chain', label: t('usage.detail.modelMappingChain'), value: usage.model_mapping_chain } : null,
         usage.account ? { key: 'account', label: t('usage.account'), value: `${usage.account.name} (#${usage.account.id})` } : null,
@@ -222,7 +251,7 @@ const requestDetails = computed(() => {
     ...(isAdminAudience.value && usage.upstream_endpoint ? [{ key: 'upstream_endpoint', label: t('usage.upstreamEndpoint'), value: usage.upstream_endpoint, mono: true }] : []),
     { key: 'group', label: t('usage.group'), value: usage.group?.name || (usage.group_id ? `#${usage.group_id}` : '-') },
     { key: 'billing_type', label: t('usage.detail.billingType'), value: usage.billing_type === 1 ? t('usage.detail.subscriptionBilling') : t('usage.detail.balanceBilling') },
-    { key: 'service_tier', label: t('usage.serviceTier'), value: displayValue(usage.service_tier) },
+    { key: 'service_tier', label: t('usage.serviceTier'), value: getUsageServiceTierLabel(usage.service_tier, t) },
     { key: 'reasoning_effort', label: t('usage.reasoningEffort'), value: formatReasoningEffort(usage.reasoning_effort) + (isAdminAudience.value && usage.upstream_reasoning_effort ? ` → ${formatReasoningEffort(usage.upstream_reasoning_effort)}` : '') },
     { key: 'ip_address', label: 'IP', value: displayValue(usage.ip_address), mono: true },
     { key: 'user_agent', label: t('usage.userAgent'), value: displayValue(usage.user_agent) },
@@ -258,8 +287,10 @@ const usageDetails = computed(() => {
     { key: 'output', label: t('usage.outputTokens'), value: usage.output_tokens.toLocaleString() },
     ...(isAdminAudience.value ? [{ key: 'reasoning_tokens', label: t('usage.reasoningTokens'), value: usage.reasoning_tokens == null ? '-' : usage.reasoning_tokens.toLocaleString() }] : []),
     { key: 'cache_creation', label: t('usage.cacheCreationTokens'), value: usage.cache_creation_tokens.toLocaleString() },
-    ...(usage.cache_creation_5m_tokens > 0 ? [{ key: 'cache_creation_5m', label: t('usage.cacheCreation5mTokens'), value: usage.cache_creation_5m_tokens.toLocaleString() }] : []),
-    ...(usage.cache_creation_1h_tokens > 0 ? [{ key: 'cache_creation_1h', label: t('usage.cacheCreation1hTokens'), value: usage.cache_creation_1h_tokens.toLocaleString() }] : []),
+    ...(usage.cache_creation_5m_tokens > 0 ? [{ key: 'cache_creation_5m', label: `${t('usage.cacheCreation5mTokens')} (5m)`, value: usage.cache_creation_5m_tokens.toLocaleString() }] : []),
+    ...((usage.cache_creation_30m_tokens ?? 0) > 0 ? [{ key: 'cache_creation_30m', label: `${t('usage.cacheCreation30mTokens')} (30m)`, value: (usage.cache_creation_30m_tokens ?? 0).toLocaleString() }] : []),
+    ...(usage.cache_creation_1h_tokens > 0 ? [{ key: 'cache_creation_1h', label: `${t('usage.cacheCreation1hTokens')} (1h)`, value: usage.cache_creation_1h_tokens.toLocaleString() }] : []),
+    ...((usage.cache_creation_12h_tokens ?? 0) > 0 ? [{ key: 'cache_creation_12h', label: `${t('usage.cacheCreation12hTokens')} (12h)`, value: (usage.cache_creation_12h_tokens ?? 0).toLocaleString() }] : []),
     { key: 'cache_read', label: t('usage.cacheReadTokens'), value: usage.cache_read_tokens.toLocaleString() },
     { key: 'first_token', label: t('usage.firstToken'), value: formatDuration(usage.first_token_ms) },
     { key: 'duration', label: t('usage.duration'), value: formatDuration(usage.duration_ms) },
@@ -269,7 +300,10 @@ const usageDetails = computed(() => {
 })
 
 const hasCacheTierBreakdown = computed(() =>
-  (props.usage?.cache_creation_5m_tokens ?? 0) > 0 || (props.usage?.cache_creation_1h_tokens ?? 0) > 0
+  (props.usage?.cache_creation_5m_tokens ?? 0) > 0 ||
+  (props.usage?.cache_creation_30m_tokens ?? 0) > 0 ||
+  (props.usage?.cache_creation_1h_tokens ?? 0) > 0 ||
+  (props.usage?.cache_creation_12h_tokens ?? 0) > 0
 )
 
 const timingDetails = computed(() => {
@@ -327,7 +361,7 @@ const costLineFormula = (line: UsageBillingCostLine): string => {
   return `${quantity} ${quantityUnitLabel(line)} x ${formatCost(line.unitPrice)}`
 }
 
-const copyRequestId = (requestId: string) => {
-  void copyToClipboard(requestId, t('usage.detail.requestIdCopied'))
+const copyRequestId = (requestId: string, copiedMessage?: string) => {
+  void copyToClipboard(requestId, copiedMessage || t('usage.detail.requestIdCopied'))
 }
 </script>

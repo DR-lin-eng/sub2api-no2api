@@ -71,6 +71,38 @@ describe('BulkSubscriptionActionDialog', () => {
     expect(wrapper.emitted('updated')).toEqual([[[1]], [[2]]])
   })
 
+  it('preserves per-item failures when parent trims selectedIds on partial failure and resets on reopen', async () => {
+    bulkAction.mockResolvedValueOnce({
+      success_count: 1,
+      failed_count: 1,
+      results: [
+        { subscription_id: 1, success: true },
+        { subscription_id: 2, success: false, error: 'already revoked' }
+      ]
+    })
+    const wrapper = mountDialog([1, 2])
+    await wrapper.find('[data-test="action-revoke"]').setValue(true)
+    expect(wrapper.find('[data-test="apply"]').classes()).toContain('btn-danger')
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    // Simulate parent trimming succeeded ID from selectedIds while keeping dialog open
+    await wrapper.setProps({ selectedIds: [2] })
+    await flushPromises()
+
+    const failureHint = wrapper.find('[data-test="failure-hint"]')
+    expect(failureHint.exists()).toBe(true)
+    expect(failureHint.text()).toContain('#2: already revoked')
+
+    // Reopening dialog resets action and clears failures
+    await wrapper.setProps({ show: false })
+    await wrapper.setProps({ show: true, selectedIds: [3] })
+    await flushPromises()
+    expect(wrapper.find('[data-test="failure-hint"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="apply"]').classes()).toContain('btn-primary')
+  })
+
   it('validates days, quota windows, and the batch limit', async () => {
     const wrapper = mountDialog()
     await wrapper.find('[data-test="days"]').setValue('0')

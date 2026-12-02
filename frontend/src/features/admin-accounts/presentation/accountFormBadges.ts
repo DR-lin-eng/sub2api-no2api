@@ -36,6 +36,7 @@ export interface AccountFormBadgesInput {
   anthropicPassthroughEnabled: boolean
   hasQuotaLimit: boolean
   hasAnthropicQuotaControl: boolean
+  hasUpstreamRequestIdHeader?: boolean
 }
 
 export function computeAccountFormBadges(
@@ -77,6 +78,7 @@ export function computeAccountFormBadges(
   if (input.anthropicPassthroughEnabled) policyCount++
   if (input.hasQuotaLimit) policyCount++
   if (input.hasAnthropicQuotaControl) policyCount++
+  if (input.hasUpstreamRequestIdHeader) policyCount++
 
   return {
     openai: { count: openaiCount },

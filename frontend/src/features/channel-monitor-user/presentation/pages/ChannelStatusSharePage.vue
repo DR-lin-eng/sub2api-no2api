@@ -39,23 +39,37 @@
           :loading="loading"
           :auto-refresh="autoRefresh"
           @update:window="handleWindowChange"
-          @refresh="manualReload"
+          @refresh="refresh(false)"
         />
       </section>
 
       <!-- 子集 3: 模型监控数据区（单列布局） -->
       <section class="space-y-4">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-50">
-            {{ t('channelStatus.providerStatus') || '服务提供商状态' }}
-          </h2>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-gray-50">
+              {{ t('channelStatus.providerStatus') }}
+            </h2>
+            <div v-if="providerOptions.length > 1" class="flex items-center gap-2">
+              <label class="text-xs font-semibold text-gray-500 dark:text-gray-400" for="share-provider-filter">
+                {{ t('channelStatus.filterProvider') }}
+              </label>
+              <Select
+                id="share-provider-filter"
+                v-model="selectedProvider"
+                class="w-44"
+                :options="providerSelectOptions"
+                :aria-label="t('channelStatus.filterProvider')"
+              />
+            </div>
+          </div>
           <span class="text-xs text-gray-500 dark:text-gray-400 font-medium">
-            {{ items.length }} {{ t('channelStatus.totalProviders') || '个监控项' }}
+            {{ filteredItems.length }} {{ t('channelStatus.totalProviders') }}
           </span>
         </div>
-        
+
         <MonitorCardGrid
-          :items="items"
+          :items="filteredItems"
           :window="currentWindow"
           :countdown-seconds="countdown"
           :timeline-points="timelinePoints"
@@ -89,16 +103,25 @@ import {
   type UserMonitorView,
   type UserMonitorDetail,
 } from '@/features/channel-monitor-user/data/datasources/channelMonitorUserDatasource'
+import Select from '@/common/widgets/forms/Select.vue'
 import MonitorHero, {
   type MonitorWindow,
   type OverallStatus,
 } from '@/features/channel-monitor-user/presentation/widgets/MonitorHero.vue'
 import MonitorCardGrid from '@/features/channel-monitor-user/presentation/widgets/MonitorCardGrid.vue'
 import MonitorDetailDialog from '@/features/channel-monitor-user/presentation/widgets/MonitorDetailDialog.vue'
-import { DEFAULT_INTERVAL_SECONDS, STATUS_OPERATIONAL, normalizeChannelMonitorTimelinePoints } from '@/core/constants/channelMonitor'
+import {
+  DEFAULT_INTERVAL_SECONDS,
+  STATUS_DEGRADED,
+  STATUS_ERROR,
+  STATUS_FAILED,
+  normalizeChannelMonitorTimelinePoints,
+} from '@/core/constants/channelMonitor'
+import { useChannelMonitorFormat } from '@/features/channel-monitor-user/presentation/composables/useChannelMonitorFormat'
 import { useAutoRefresh } from '@/common/composables/useAutoRefresh'
 
 const { t } = useI18n()
+const { providerLabel } = useChannelMonitorFormat()
 const appStore = useAppStore()
 
 const items = ref<UserMonitorView[]>([])
@@ -107,6 +130,7 @@ const currentWindow = ref<MonitorWindow>('7d')
 const detailCache = reactive<Record<number, UserMonitorDetail>>({})
 const showDetail = ref(false)
 const detailTarget = ref<UserMonitorView | null>(null)
+const selectedProvider = ref<string>('all')
 
 let abortController: AbortController | null = null
 
@@ -114,7 +138,7 @@ const autoRefresh = useAutoRefresh({
   storageKey: 'channel-status-share-auto-refresh',
   intervals: [30, 60, 120] as const,
   defaultInterval: DEFAULT_INTERVAL_SECONDS,
-  onRefresh: () => reload(true),
+  onRefresh: () => refresh(true),
   shouldPause: () => document.hidden || loading.value,
 })
 const countdown = autoRefresh.countdown
@@ -123,11 +147,36 @@ const timelinePoints = computed(() =>
   normalizeChannelMonitorTimelinePoints(appStore.cachedPublicSettings?.channel_monitor_timeline_points),
 )
 
+const providerOptions = computed(() => [...new Set(items.value.map(item => item.provider))])
+
+const providerSelectOptions = computed(() => [
+  { value: 'all', label: t('channelStatus.allProviders') },
+  ...providerOptions.value.map(option => ({ value: option, label: providerLabel(option) })),
+])
+
+watch(providerOptions, (options) => {
+  if (selectedProvider.value !== 'all' && !options.some(provider => provider === selectedProvider.value)) {
+    selectedProvider.value = 'all'
+  }
+})
+
+const filteredItems = computed(() =>
+  selectedProvider.value === 'all'
+    ? items.value
+    : items.value.filter(item => item.provider === selectedProvider.value),
+)
+
 const overallStatus = computed<OverallStatus>(() => {
-  if (items.value.length === 0) return 'operational'
-  for (const it of items.value) {
-    if (it.primary_status === 'failed' || it.primary_status === 'error') return 'degraded'
-    if (it.primary_status !== STATUS_OPERATIONAL) return 'degraded'
+  const list = filteredItems.value
+  if (list.length === 0) return 'operational'
+  for (const it of list) {
+    if (
+      it.primary_status === STATUS_DEGRADED ||
+      it.primary_status === STATUS_FAILED ||
+      it.primary_status === STATUS_ERROR
+    ) {
+      return 'degraded'
+    }
   }
   return 'operational'
 })
@@ -135,9 +184,9 @@ const overallStatus = computed<OverallStatus>(() => {
 const detailTitle = computed(() => detailTarget.value?.name || t('channelStatus.detailTitle'))
 
 const overallStatusLabel = computed(() => {
-  return overallStatus.value === 'operational' 
-    ? t('channelStatus.allOperational') || '全部正常'
-    : t('channelStatus.someIssues') || '存在异常'
+  return overallStatus.value === 'operational'
+    ? t('channelStatus.allOperational')
+    : t('channelStatus.someIssues')
 })
 
 const overallStatusBadgeClass = computed(() => {
@@ -174,8 +223,8 @@ async function reload(silent = false) {
   }
 }
 
-async function manualReload() {
-  await reload(false)
+async function refresh(silent = false) {
+  await reload(silent)
   if (currentWindow.value !== '7d') {
     await loadDetails(items.value.map(it => it.id), true)
   }

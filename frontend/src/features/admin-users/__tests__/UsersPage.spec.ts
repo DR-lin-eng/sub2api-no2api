@@ -113,7 +113,8 @@ const DataTableStub = {
       <template v-for="col in columns" :key="col.key">
         <slot :name="'header-' + col.key" :column="col" />
       </template>
-      <div v-for="row in data" :key="row.id">
+      <div v-for="row in data" :key="row.id" :data-test="'row-' + row.id">
+        <slot name="cell-groups" :row="row" />
         <slot name="cell-last_used_at" :value="row.last_used_at" :row="row" />
       </div>
     </div>
@@ -189,7 +190,7 @@ describe('admin UsersView', () => {
           Pagination: true,
           ConfirmDialog: true,
           EmptyState: true,
-          GroupBadge: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
           Select: true,
           UserAttributesConfigModal: true,
           UserConcurrencyCell: true,
@@ -279,7 +280,7 @@ describe('admin UsersView', () => {
           Pagination: true,
           ConfirmDialog: true,
           EmptyState: true,
-          GroupBadge: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
           Select: true,
           UserAttributesConfigModal: true,
           UserConcurrencyCell: true,
@@ -357,7 +358,7 @@ describe('admin UsersView', () => {
           Pagination: PaginationStub,
           ConfirmDialog: true,
           EmptyState: true,
-          GroupBadge: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
           Select: true,
           UserAttributesConfigModal: true,
           UserConcurrencyCell: true,
@@ -417,7 +418,7 @@ describe('admin UsersView', () => {
           Pagination: true,
           ConfirmDialog: true,
           EmptyState: true,
-          GroupBadge: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
           Select: true,
           UserAttributesConfigModal: true,
           UserConcurrencyCell: true,
@@ -457,5 +458,66 @@ describe('admin UsersView', () => {
     )
 
     wrapper.unmount()
+  })
+
+  it('filters public groups by allowed_groups and shows restricted badge when restrict_public_groups is true', async () => {
+    localStorage.setItem('user-column-settings-version', '3')
+    localStorage.setItem('user-hidden-columns', JSON.stringify([]))
+    getAllGroups.mockResolvedValue([
+      { id: 10, name: 'PubA', is_exclusive: false, status: 'active', subscription_type: 'standard' },
+      { id: 11, name: 'PubB', is_exclusive: false, status: 'active', subscription_type: 'standard' },
+    ])
+    listUsers.mockResolvedValue({
+      items: [
+        createAdminUser({ id: 1, email: 'restricted@example.com', restrict_public_groups: true, allowed_groups: [10] }),
+        createAdminUser({ id: 2, email: 'open@example.com', restrict_public_groups: false, allowed_groups: [] }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      pages: 1
+    })
+
+    const wrapper = mount(UsersView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          TablePageLayout: {
+            template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
+          },
+          DataTable: DataTableStub,
+          Pagination: true,
+          ConfirmDialog: true,
+          EmptyState: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
+          Select: true,
+          UserAttributesConfigModal: true,
+          UserConcurrencyCell: true,
+          UserCreateModal: true,
+          UserEditModal: true,
+          BulkEditUserModal: BulkEditUserModalStub,
+          UserPlatformQuotaModal: true,
+          UserApiKeysModal: true,
+          UserAllowedGroupsModal: true,
+          UserBalanceModal: true,
+          UserBalanceHistoryModal: true,
+          GroupReplaceModal: true,
+          Icon: true,
+          Teleport: true
+        }
+      }
+    })
+
+    await flushPromises()
+
+    const restrictedRow = wrapper.get('[data-test="row-1"]')
+    expect(restrictedRow.find('[data-test="restricted-public-groups-badge"]').exists()).toBe(true)
+    expect(restrictedRow.text()).toContain('PubA')
+    expect(restrictedRow.text()).not.toContain('PubB')
+
+    const openRow = wrapper.get('[data-test="row-2"]')
+    expect(openRow.find('[data-test="restricted-public-groups-badge"]').exists()).toBe(false)
+    expect(openRow.text()).toContain('PubA')
+    expect(openRow.text()).toContain('PubB')
   })
 })

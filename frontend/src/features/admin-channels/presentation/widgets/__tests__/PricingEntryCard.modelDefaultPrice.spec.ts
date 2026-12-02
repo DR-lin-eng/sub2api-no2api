@@ -102,4 +102,18 @@ describe('PricingEntryCard default price auto-fill', () => {
       expect(emitted.input_price).toBe('1.5')
     }
   })
+
+  it('does not overwrite manually entered cache_write_1h_price or cache_write_12h_price on first model add', async () => {
+    const entry1h = { ...createEntry(), cache_write_1h_price: '7.5' }
+    const wrapper1h = addModels(entry1h, ['claude-opus-4-8'])
+    await flushPromises()
+    expect(getModelDefaultPricing).not.toHaveBeenCalled()
+    expect(emittedEntries(wrapper1h).at(-1)?.cache_write_1h_price).toBe('7.5')
+
+    const entry12h = { ...createEntry(), cache_write_12h_price: '9.5' }
+    const wrapper12h = addModels(entry12h, ['gpt-5.4'])
+    await flushPromises()
+    expect(getModelDefaultPricing).not.toHaveBeenCalled()
+    expect(emittedEntries(wrapper12h).at(-1)?.cache_write_12h_price).toBe('9.5')
+  })
 })

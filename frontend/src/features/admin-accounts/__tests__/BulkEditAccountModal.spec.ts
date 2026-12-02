@@ -836,4 +836,59 @@ describe('BulkEditAccountModal', () => {
     wrapper.unmount()
   })
 
+  it('blocks identity variables in bulk header override when targets include OAuth accounts', async () => {
+    const wrapper = mountModal({
+      selectedPlatforms: ['grok'],
+      selectedTypes: ['oauth']
+    })
+
+    await wrapper.get('#bulk-edit-header-override-enabled').setValue(true)
+    const toggleBtn = wrapper.get('#bulk-edit-header-override-body button')
+    await toggleBtn.trigger('click')
+    expect(wrapper.find('[data-testid="header-override-variables-disabled"]').exists()).toBe(true)
+
+    const addRowBtn = wrapper
+      .findAll('#bulk-edit-header-override-body button')
+      .find((btn) => btn.text().includes('admin.accounts.headerOverride.addRow'))
+    expect(addRowBtn).toBeTruthy()
+    await addRowBtn!.trigger('click')
+
+    const nameInput = wrapper.get('input[placeholder="admin.accounts.headerOverride.namePlaceholder"]')
+    const valueInput = wrapper.get('input[placeholder="admin.accounts.headerOverride.valuePlaceholder"]')
+    await nameInput.setValue('x-client-user')
+    await valueInput.setValue('{{user_id}}')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(bulkUpdate).not.toHaveBeenCalled()
+  })
+
+  it('validates, applies and clears upstream_request_id_header in bulk edit', async () => {
+    const wrapper = mountModal({
+      selectedPlatforms: ['openai'],
+      selectedTypes: ['apikey']
+    })
+
+    await wrapper.get('#bulk-edit-upstream-request-id-header-enabled').setValue(true)
+    const input = wrapper.get('[data-testid="bulk-edit-upstream-request-id-header-input"]')
+    await input.setValue('bad header')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(bulkUpdate).not.toHaveBeenCalled()
+
+    await input.setValue('  X-Upstream-Trace  ')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      extra: { upstream_request_id_header: 'X-Upstream-Trace' }
+    })
+
+    vi.mocked(bulkUpdate).mockClear()
+    await input.setValue('')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      extra: { upstream_request_id_header: '' }
+    })
+  })
 })

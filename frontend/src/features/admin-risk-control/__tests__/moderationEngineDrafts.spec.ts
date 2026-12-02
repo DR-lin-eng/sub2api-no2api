@@ -51,4 +51,17 @@ describe('useModerationEngineDrafts', () => {
     expect(state.base_url).toBe('https://api.typesafe.ai')
     expect(state.model).toBe('jev-latest')
   })
+
+  it('resets clear_api_key and api_keys_mode when switching engines', () => {
+    const state = reactive({
+      ...form(),
+      clear_api_key: true,
+      api_keys_mode: 'replace' as 'append' | 'replace',
+    })
+    const drafts = useModerationEngineDrafts(state, helpers())
+    drafts.loadEngineDrafts({ engine: 'openai' } as unknown as ContentModerationConfig)
+    drafts.switchEngine('typesafe')
+    expect(state.clear_api_key).toBe(false)
+    expect(state.api_keys_mode).toBe('append')
+  })
 })

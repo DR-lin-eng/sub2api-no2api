@@ -159,17 +159,38 @@
             >
               <Icon name="questionCircle" size="md" />
             </button>
+            <button @click="showAssignModal = true" class="btn btn-primary">
+              <Icon name="plus" size="md" class="mr-2" />
+              {{ t('admin.subscriptions.assignSubscription') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Bulk Selection Bar -->
+        <div
+          v-if="selectedSubscriptionIds.length > 0"
+          data-test="bulk-selection-bar"
+          class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50/70 px-4 py-2.5 dark:border-primary-800/50 dark:bg-primary-900/20"
+        >
+          <span class="text-sm font-medium text-primary-800 dark:text-primary-200">
+            {{ t('admin.subscriptions.bulkAction.selectedCount', { count: selectedSubscriptionIds.length }) }}
+          </span>
+          <div class="flex items-center gap-2">
             <button
-              v-if="selectedSubscriptionIds.length > 0"
-              class="btn btn-secondary"
+              type="button"
+              class="btn btn-primary btn-sm"
               data-test="bulk-action"
               @click="showBulkActionModal = true"
             >
               {{ t('admin.subscriptions.bulkAction.button', { count: selectedSubscriptionIds.length }) }}
             </button>
-            <button @click="showAssignModal = true" class="btn btn-primary">
-              <Icon name="plus" size="md" class="mr-2" />
-              {{ t('admin.subscriptions.assignSubscription') }}
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              data-test="clear-selection"
+              @click="selectedSubscriptionIds = []"
+            >
+              {{ t('common.clearSelection') }}
             </button>
           </div>
         </div>
@@ -813,6 +834,7 @@ import {
   isOneTimeDailyQuota,
   type RemainingDurationParts
 } from '@/core/utils/subscriptionQuota'
+import { platformLabel } from '@/core/utils/platformColors'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -1041,13 +1063,33 @@ const groupOptions = computed(() => [
   ...groups.value.map((g) => ({ value: g.id.toString(), label: g.name }))
 ])
 
-const platformFilterOptions = computed(() => [
-  { value: '', label: t('admin.subscriptions.allPlatforms') },
-  { value: 'anthropic', label: 'Anthropic' },
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'gemini', label: 'Gemini' },
-  { value: 'antigravity', label: 'Antigravity' }
-])
+const SUBSCRIPTION_PLATFORMS = [
+  'anthropic',
+  'openai',
+  'gemini',
+  'antigravity',
+  'grok',
+  'kimi',
+  'zhipu',
+  'deepseek',
+  'minimax',
+  'opencode_go',
+  'command_code',
+  'cline',
+  'typesafe',
+  'multimodal'
+] as const
+
+const platformFilterOptions = computed(() => {
+  const seen = new Set<string>(SUBSCRIPTION_PLATFORMS)
+  for (const g of groups.value) {
+    if (g.platform) seen.add(g.platform)
+  }
+  return [
+    { value: '', label: t('admin.subscriptions.allPlatforms') },
+    ...Array.from(seen).map((p) => ({ value: p, label: platformLabel(p) }))
+  ]
+})
 
 // Group options for assign (only subscription type groups)
 const subscriptionGroupOptions = computed(() =>
@@ -1065,6 +1107,7 @@ const subscriptionGroupOptions = computed(() =>
 
 const applyFilters = () => {
   pagination.page = 1
+  selectedSubscriptionIds.value = []
   loadSubscriptions()
 }
 

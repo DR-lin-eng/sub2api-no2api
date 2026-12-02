@@ -22,6 +22,7 @@ func NewContentModerationHandler(svc *service.ContentModerationService) *Content
 type contentModerationConfigRequest struct {
 	Enabled              *bool               `json:"enabled"`
 	Mode                 *string             `json:"mode"`
+	Engine               *string             `json:"engine"`
 	BaseURL              *string             `json:"base_url"`
 	Model                *string             `json:"model"`
 	ProxyID              *int64              `json:"proxy_id"`
@@ -91,6 +92,7 @@ func (h *ContentModerationHandler) UpdateConfig(c *gin.Context) {
 	cfg, err := h.service.UpdateConfig(c.Request.Context(), service.UpdateContentModerationConfigInput{
 		Enabled:                        req.Enabled,
 		Mode:                           req.Mode,
+		Engine:                         req.Engine,
 		BaseURL:                        req.BaseURL,
 		Model:                          req.Model,
 		ProxyID:                        req.ProxyID,

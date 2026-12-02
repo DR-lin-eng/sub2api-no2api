@@ -323,7 +323,10 @@ const activeSecondaryFilterCount = computed(() => {
   } else {
     keys.push('request_type', 'billing_type')
     if (props.mode === 'usage') {
-      keys.push('billing_mode', 'upstream_model_mismatch', 'native_compaction_v2')
+      keys.push('billing_mode', 'upstream_model_mismatch')
+      if (props.showActions) {
+        keys.push('native_compaction_v2')
+      }
     }
   }
   return keys.filter((key) => isFilterActive(f[key])).length
@@ -359,7 +362,7 @@ const modelOptions = computed<SelectOption[]>(() => [
 ])
 const groupOptions = ref<SelectOption[]>([{ value: null, label: t('admin.usage.allGroups') }])
 
-const requestTypeOptions = ref<SelectOption[]>([
+const requestTypeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allTypes') },
   { value: 'ws_v2', label: t('usage.ws') },
   { value: 'live', label: t('usage.live') },
@@ -368,7 +371,7 @@ const requestTypeOptions = ref<SelectOption[]>([
   { value: 'cyber', label: t('usage.cyber') }
 ])
 
-const billingTypeOptions = ref<SelectOption[]>([
+const billingTypeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allBillingTypes') },
   { value: 0, label: t('admin.usage.billingTypeBalance') },
   { value: 1, label: t('admin.usage.billingTypeSubscription') }
@@ -398,7 +401,7 @@ const statusCodeOptions = computed<SelectOption[]>(() => [
   ...COMMON_ERROR_STATUS_CODES.map((c) => ({ value: c, label: String(c) })),
 ])
 
-const billingModeOptions = ref<SelectOption[]>([
+const billingModeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allBillingModes') },
   { value: 'token', label: t('admin.usage.billingModeToken') },
   { value: 'per_request', label: t('admin.usage.billingModePerRequest') },
@@ -407,12 +410,12 @@ const billingModeOptions = ref<SelectOption[]>([
   { value: 'live', label: t('admin.usage.billingModeLive') }
 ])
 
-const compactionOptions = ref<SelectOption[]>([
+const compactionOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allCompactionTypes') },
   { value: true, label: t('admin.usage.compactionOnly') }
 ])
 
-const upstreamModelMismatchOptions = ref<SelectOption[]>([
+const upstreamModelMismatchOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allUpstreamModelAudit') },
   { value: true, label: t('admin.usage.upstreamModelMismatchOnly') },
   { value: false, label: t('admin.usage.upstreamModelMatchedOnly') }

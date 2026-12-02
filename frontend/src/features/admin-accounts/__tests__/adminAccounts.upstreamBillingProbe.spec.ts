@@ -17,6 +17,7 @@ import {
 } from '@/features/admin-accounts/data/datasources/adminAccountsDatasource'
 import { getUpstreamBillingRatesWithEtag } from '@/features/admin-accounts/data/datasources/adminAccountQueries'
 import {
+  previewUpstreamGroup,
   probeUpstreamBilling,
   probeUpstreamBillingBatch,
   queryUpstreamQuota
@@ -95,5 +96,47 @@ describe('admin account upstream billing probe API', () => {
     expect(get).toHaveBeenNthCalledWith(2, '/admin/accounts/upstream-billing-rates', expect.objectContaining({
       headers: { 'If-None-Match': '"rate-v1"' }
     }))
+  })
+
+  it('previews upstream group using either a saved account ID or draft credentials', async () => {
+    const preview = { group_name: 'VIP Group', group_description: 'Low latency tier' }
+    post
+      .mockResolvedValueOnce({ data: preview })
+      .mockResolvedValueOnce({ data: preview })
+      .mockResolvedValueOnce({ data: preview })
+
+    await expect(previewUpstreamGroup(7)).resolves.toEqual(preview)
+    await expect(
+      previewUpstreamGroup({
+        platform: 'openai',
+        base_url: 'https://relay.example.com',
+        api_key: 'sk-draft',
+        proxy_id: null,
+      })
+    ).resolves.toEqual(preview)
+    await expect(
+      previewUpstreamGroup({
+        platform: 'openai',
+        base_url: 'https://relay.example.com',
+        api_key: 'sk-draft',
+        proxy_id: 5,
+      })
+    ).resolves.toEqual(preview)
+
+    expect(post).toHaveBeenNthCalledWith(
+      1,
+      '/admin/accounts/upstream-billing-probe/group-preview',
+      { account_id: 7 }
+    )
+    expect(post).toHaveBeenNthCalledWith(
+      2,
+      '/admin/accounts/upstream-billing-probe/group-preview',
+      { platform: 'openai', base_url: 'https://relay.example.com', api_key: 'sk-draft' }
+    )
+    expect(post).toHaveBeenNthCalledWith(
+      3,
+      '/admin/accounts/upstream-billing-probe/group-preview',
+      { platform: 'openai', base_url: 'https://relay.example.com', api_key: 'sk-draft', proxy_id: 5 }
+    )
   })
 })

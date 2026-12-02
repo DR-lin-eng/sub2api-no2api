@@ -27,10 +27,10 @@
     </div>
 
     <div v-if="account.platform === 'opencode_go'">
-      <label class="input-label" for="edit-opencode-account-mode">OpenCode plan</label>
+      <label class="input-label" for="edit-opencode-account-mode">{{ t('admin.accounts.opencode.plan') }}</label>
       <select id="edit-opencode-account-mode" :value="editOpenCodeAccountMode" class="input" data-testid="edit-opencode-account-mode" @change="selectOpenCodeAccountMode">
-        <option value="go">Go subscription</option>
-        <option value="zen">Zen pay as you go</option>
+        <option value="go">{{ t('admin.accounts.opencode.planGo') }}</option>
+        <option value="zen">{{ t('admin.accounts.opencode.planZen') }}</option>
       </select>
     </div>
 
@@ -127,6 +127,32 @@
         data-testid="gemini-explicit-cache-upstream-toggle"
         :aria-label="t('admin.accounts.geminiExplicitCacheUpstream.title')"
       />
+    </div>
+    <div v-if="geminiExplicitCacheUpstream" class="mt-3 border-t border-gray-100 pt-3 dark:border-dark-700">
+      <label for="edit-gemini-explicit-cache-max-ttl" class="input-label">
+        {{ t('admin.accounts.geminiExplicitCacheUpstream.maxTtlLabel') }}
+      </label>
+      <input
+        id="edit-gemini-explicit-cache-max-ttl"
+        v-model="geminiExplicitCacheUpstreamMaxTTL"
+        type="number"
+        min="1"
+        step="1"
+        data-testid="gemini-explicit-cache-max-ttl-input"
+        class="input"
+        :class="!geminiExplicitCacheMaxTTLValid && 'border-red-500 focus:border-red-500 focus:ring-red-500 dark:border-red-500'"
+        :placeholder="t('admin.accounts.geminiExplicitCacheUpstream.maxTtlPlaceholder')"
+      />
+      <p
+        v-if="!geminiExplicitCacheMaxTTLValid"
+        role="alert"
+        class="mt-1 text-xs text-red-600 dark:text-red-400"
+      >
+        {{ t('admin.accounts.geminiExplicitCacheUpstream.maxTtlInvalid') }}
+      </p>
+      <p v-else class="input-hint">
+        {{ t('admin.accounts.geminiExplicitCacheUpstream.maxTtlHint') }}
+      </p>
     </div>
   </div>
 
@@ -584,6 +610,7 @@ import {
   updateOpenCodeProtocolRuleDefaults,
   type CNNativeAPIProtocol,
 } from '@/core/constants/account'
+import { parseGeminiExplicitCacheMaxTTL } from '../../accountEditorFlags'
 import type { EditAccountCredentialContext } from '../../accountEditorContext'
 
 const props = defineProps<{ context: EditAccountCredentialContext }>()
@@ -595,12 +622,17 @@ const {
   editOpenCodeAccountMode, editOpenCodeProtocolRules, editZhipuOrganization, editZhipuProject,
   editBedrockAccessKeyId, editBedrockApiKeyValue, editBedrockForceGlobal, editBedrockRegion,
   editBedrockSecretAccessKey, editBedrockSessionToken, editVertexLocation, editVertexProjectId,
-  form, geminiExplicitCacheUpstream, getAntigravityModelMappingKey, getModelMappingKey, grokClientToolCacheEnabled,
+  form, geminiExplicitCacheUpstream, geminiExplicitCacheUpstreamMaxTTL,
+  getAntigravityModelMappingKey, getModelMappingKey, grokClientToolCacheEnabled,
   grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, isBedrockAPIKeyMode,
   isOpenAIModelRestrictionDisabled, isSyncingAntigravityUpstream, isValidWildcardPattern,
   modelMappings, modelRestrictionMode, presetMappings, removeAntigravityModelMapping,
   removeModelMapping, syncAntigravityUpstreamModels, t,
 } = props.context
+
+const geminiExplicitCacheMaxTTLValid = computed(
+  () => parseGeminiExplicitCacheMaxTTL(geminiExplicitCacheUpstreamMaxTTL.value).valid
+)
 
 const showEditApiKey = ref(false)
 const showBedrockSecret = ref(false)

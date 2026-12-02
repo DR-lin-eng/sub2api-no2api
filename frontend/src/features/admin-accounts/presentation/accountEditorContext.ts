@@ -172,6 +172,8 @@ export interface CreateAccountCredentialContext extends SharedMappingActions {
   editWeeklyResetHour: Ref<number | null>
   editWeeklyResetMode: Ref<ResetMode>
   form: CreateAccountFormState
+  geminiExplicitCacheUpstream: Ref<boolean>
+  geminiExplicitCacheUpstreamMaxTTL: Ref<string>
   geminiTierAIStudio: Ref<'aistudio_free' | 'aistudio_paid'>
   getModelMappingKey: (mapping: ModelMapping) => string
   grokOAuthBaseUrl: Ref<string>
@@ -249,6 +251,7 @@ export interface CreateAccountAdvancedContext
   tlsFingerprintProfiles: Ref<Array<{ id: number; name: string }>>
   toggleOpenAILongContextBilling: () => void
   umqModeOptions: ComputedRef<Array<SelectOption<string>>>
+  upstreamRequestIdHeader: Ref<string>
   userMsgQueueMode: Ref<string>
   webSearchEmulationMode: Ref<string>
   webSearchGlobalEnabled: Ref<boolean>
@@ -341,6 +344,7 @@ export interface EditAccountCredentialContext extends SharedMappingActions {
   getAntigravityModelMappingKey: (mapping: ModelMapping) => string
   getModelMappingKey: (mapping: ModelMapping) => string
   geminiExplicitCacheUpstream: Ref<boolean>
+  geminiExplicitCacheUpstreamMaxTTL: Ref<string>
   grokClientToolCacheEnabled: Ref<boolean>
   grokOAuthBaseUrl: Ref<string>
   grokOAuthCustomBaseUrlEnabled: Ref<boolean>
@@ -418,6 +422,7 @@ export interface EditAccountAdvancedContext
   upstreamBillingAutoProbeEnabled: Ref<boolean>
   upstreamBillingRateSyncEnabled: Ref<boolean>
   upstreamBillingGroupSyncEnabled: Ref<boolean>
+  upstreamRequestIdHeader: Ref<string>
   webSearchEmulationMode: Ref<string>
   webSearchGlobalEnabled: Ref<boolean>
 }

@@ -100,66 +100,41 @@ import { useAccountFormTab } from '../composables/useAccountFormTab'
 import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
 import { syncUpstreamModels } from '@/features/admin-accounts/data/datasources/adminAccountActions'
-import {
-  getWebSearchEmulationConfig
-} from '@/features/admin-settings/data/datasources/adminSettingsQueries'
-import {
-  list as listTLSFingerprintProfiles
-} from '@/features/admin-settings/data/datasources/tlsFingerprintProfileDatasource'
+import { getWebSearchEmulationConfig } from '@/features/admin-settings/data/datasources/adminSettingsQueries'
+import { list as listTLSFingerprintProfiles } from '@/features/admin-settings/data/datasources/tlsFingerprintProfileDatasource'
 import { useQuotaNotifyState } from '@/features/admin-accounts/presentation/composables/useQuotaNotifyState'
 import type {
-  Account,
-  Proxy,
-  AdminGroup,
-  OpenAICompactMode,
-  OpenAIResponsesMode,
-  OpenAIEndpointCapability,
-  OllamaCloudUsageState
+  Account, Proxy, AdminGroup, OpenAICompactMode, OpenAIResponsesMode,
+  OpenAIEndpointCapability, OllamaCloudUsageState
 } from '@/types'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import {
-  buildPlanTypeOptions,
-  readPlanType,
-  isCustomGrokBaseUrl,
-  isHeaderOverrideCapable,
-  splitHeaderOverridesObject,
-  HEADER_OVERRIDE_ENABLED_CREDENTIAL_KEY,
-  HEADER_OVERRIDES_CREDENTIAL_KEY,
+  buildPlanTypeOptions, readPlanType, isCustomGrokBaseUrl, isHeaderOverrideCapable,
+  splitHeaderOverridesObject, HEADER_OVERRIDE_ENABLED_CREDENTIAL_KEY,
+  HEADER_OVERRIDES_CREDENTIAL_KEY, UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY,
   type HeaderOverrideRow
 } from '@/features/admin-accounts/presentation/credentialsBuilder'
 import { formatDateTime, formatDateTimeLocalInput, parseDateTimeLocalInput } from '@/core/utils/format'
 import { createStableObjectKeyResolver } from '@/core/utils/stableObjectKey'
 import {
-  CN_ACCOUNT_PLATFORM_LABELS,
-  VERTEX_LOCATION_OPTIONS,
-  defaultCNAdaptiveBaseURLs,
-  defaultOpenCodeProtocolRules,
-  defaultAPIKeyBaseURL,
-  isCNAccountPlatform,
-  type CNAdaptiveBaseURLs,
-  type OpenCodeProtocolRule,
+  CN_ACCOUNT_PLATFORM_LABELS, VERTEX_LOCATION_OPTIONS, defaultCNAdaptiveBaseURLs,
+  defaultOpenCodeProtocolRules, defaultAPIKeyBaseURL, isCNAccountPlatform,
+  type CNAdaptiveBaseURLs, type OpenCodeProtocolRule,
 } from '@/core/constants/account'
 import {
-  OPENAI_WS_MODE_CTX_POOL,
-  OPENAI_WS_MODE_OFF,
-  OPENAI_WS_MODE_PASSTHROUGH,
-  OPENAI_WS_MODE_HTTP_BRIDGE,
-  resolveOpenAIWSModeConcurrencyHintKey,
-  type OpenAIWSMode,
-  resolveOpenAIWSModeFromExtra
+  OPENAI_WS_MODE_CTX_POOL, OPENAI_WS_MODE_OFF, OPENAI_WS_MODE_PASSTHROUGH,
+  OPENAI_WS_MODE_HTTP_BRIDGE, resolveOpenAIWSModeConcurrencyHintKey,
+  type OpenAIWSMode, resolveOpenAIWSModeFromExtra
 } from '@/core/utils/openaiWsMode'
 import {
-  getPresetMappingsByPlatform,
-  commonErrorCodes,
-  buildModelMappingObject,
-  splitModelMappingObject,
-  isValidWildcardPattern
+  getPresetMappingsByPlatform, commonErrorCodes, buildModelMappingObject,
+  splitModelMappingObject, isValidWildcardPattern
 } from '@/features/admin-accounts/presentation/composables/useModelWhitelist'
 import EditAccountHeaderMeta from './edit/EditAccountHeaderMeta.vue'
 import EditAccountDialogFooter from './edit/EditAccountDialogFooter.vue'
 import EditAccountCredentialFields from './edit/EditAccountCredentialFields.vue'
-import { geminiExplicitCacheUpstreamFor, grokClientToolCacheEnabledFor } from '../accountEditorFlags'
+import { geminiExplicitCacheUpstreamFor, geminiExplicitCacheUpstreamMaxTTLFor, grokClientToolCacheEnabledFor } from '../accountEditorFlags'
 import EditAccountScheduleCard from './edit/EditAccountScheduleCard.vue'
 import EditAccountResilienceFields from './edit/EditAccountResilienceFields.vue'
 import EditOpenAISettings from './edit/EditOpenAISettings.vue'
@@ -317,6 +292,8 @@ const grokOAuthBaseUrl = ref('')
 // explicit false in the account extra as the opt-out signal.
 const grokClientToolCacheEnabled = ref(true)
 const geminiExplicitCacheUpstream = ref(false)
+const geminiExplicitCacheUpstreamMaxTTL = ref('')
+const upstreamRequestIdHeader = ref('')
 
 const interceptWarmupRequests = ref(false)
 const autoPauseOnExpired = ref(false)
@@ -946,6 +923,10 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   grokOAuthBaseUrl.value = ''
   grokClientToolCacheEnabled.value = grokClientToolCacheEnabledFor(newAccount, GROK_CLIENT_TOOL_CACHE_EXTRA_KEY)
   geminiExplicitCacheUpstream.value = geminiExplicitCacheUpstreamFor(newAccount)
+  geminiExplicitCacheUpstreamMaxTTL.value = geminiExplicitCacheUpstreamMaxTTLFor(newAccount)
+  upstreamRequestIdHeader.value = typeof extra?.[UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY] === 'string'
+    ? extra[UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY].trim()
+    : ''
   if (newAccount.platform === 'grok' && newAccount.type === 'oauth' && newAccount.credentials) {
     const grokCreds = newAccount.credentials as Record<string, unknown>
     if (isCustomGrokBaseUrl(grokCreds.base_url)) {
@@ -1346,8 +1327,6 @@ function loadQuotaControlSettings(account: Account) {
 
 }
 
-
-
 function normalizeTLSFingerprintProfileID(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
   const parsed = typeof value === 'number' ? value : Number(value)
@@ -1377,7 +1356,8 @@ const {
   editBedrockSessionToken, editDailyResetHour, editDailyResetMode, editPlanType,
   editQuotaDailyLimit, editQuotaLimit, editQuotaWeeklyLimit, editResetTimezone,
   editVertexClientEmail, editVertexLocation, editVertexProjectId, editWeeklyResetDay,
-  editWeeklyResetHour, editWeeklyResetMode, form, geminiExplicitCacheUpstream, grokClientToolCacheEnabled,
+  editWeeklyResetHour, editWeeklyResetMode, form, geminiExplicitCacheUpstream,
+  geminiExplicitCacheUpstreamMaxTTL, grokClientToolCacheEnabled,
   grokClientToolCacheExtraKey: GROK_CLIENT_TOOL_CACHE_EXTRA_KEY, grokOAuthBaseUrl,
   grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled, headerOverrideRows,
   interceptWarmupRequests, isBedrockAPIKeyMode, isOpenAIPersonalAccessTokenAccount,
@@ -1394,7 +1374,7 @@ const {
   rpmStrategy, selectedErrorCodes, sessionIdMaskingEnabled, sessionIdleTimeout,
   sessionLimitEnabled, showMixedChannelWarning, submitting, t, tlsFingerprintEnabled,
   tlsFingerprintProfileId, upstreamBillingAutoProbeEnabled, userMsgQueueMode,
-  upstreamBillingRateSyncEnabled, upstreamBillingGroupSyncEnabled,
+  upstreamBillingRateSyncEnabled, upstreamBillingGroupSyncEnabled, upstreamRequestIdHeader,
   webSearchEmulationMode, windowCostEnabled, windowCostLimit, windowCostStickyReserve,
   writeQuotaNotifyToExtra,
 })
@@ -1410,7 +1390,7 @@ const editAccountCredentialContext = {
   editBaseUrl, editCNAccountMode, editCNAPIProtocol, editCNAdaptiveBaseURLs, editOpenCodeAccountMode, editOpenCodeProtocolRules, editZhipuOrganization, editZhipuProject, editBedrockAccessKeyId, editBedrockApiKeyValue, editBedrockForceGlobal,
   editBedrockRegion, editBedrockSecretAccessKey, editBedrockSessionToken, editVertexLocation,
   editVertexProjectId, form, getAntigravityModelMappingKey, getModelMappingKey,
-  geminiExplicitCacheUpstream, grokClientToolCacheEnabled, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled,
+  geminiExplicitCacheUpstream, geminiExplicitCacheUpstreamMaxTTL, grokClientToolCacheEnabled, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled,
   headerOverrideCapable, headerOverrideEnabled, headerOverrideRows, isBedrockAPIKeyMode,
   isOpenAIModelRestrictionDisabled, isSyncingAntigravityUpstream, isTestingCPA, isValidWildcardPattern,
   modelMappings, modelRestrictionMode, poolModeEnabled, poolModeRetryCount,
@@ -1436,7 +1416,7 @@ const editAccountAdvancedContext = {
   openaiResponsesWebSocketV2Mode, proxies: availableProxies, quotaNotifyGlobalEnabled,
   quotaNotifyState, removeTempUnschedRule, t, tempUnschedEnabled, tempUnschedPresets,
   tempUnschedRules, toggleOpenAIEndpointCapability, upstreamBillingAutoProbeEnabled,
-  upstreamBillingRateSyncEnabled, upstreamBillingGroupSyncEnabled,
+  upstreamBillingRateSyncEnabled, upstreamBillingGroupSyncEnabled, upstreamRequestIdHeader,
   webSearchEmulationMode, webSearchGlobalEnabled,
 } satisfies EditAccountAdvancedContext
 
@@ -1476,6 +1456,7 @@ const tabBadges = computed(() => {
     anthropicPassthroughEnabled: anthropicPassthroughEnabled.value,
     hasQuotaLimit: Boolean(editQuotaLimit.value || editQuotaDailyLimit.value || editQuotaWeeklyLimit.value),
     hasAnthropicQuotaControl: Boolean(windowCostEnabled.value || sessionLimitEnabled.value || rpmLimitEnabled.value || sessionIdMaskingEnabled.value || cacheTTLOverrideEnabled.value),
+    hasUpstreamRequestIdHeader: Boolean(upstreamRequestIdHeader.value.trim()),
   })
 })
 

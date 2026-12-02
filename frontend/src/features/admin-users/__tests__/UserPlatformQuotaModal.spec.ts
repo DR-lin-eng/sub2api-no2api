@@ -51,10 +51,29 @@ function makeUser(overrides: { subscriptions?: UserSubscription[] } = {}) {
   return { id: 99, email: 'u@example.com', ...overrides } as any
 }
 
+const ConfirmDialogStub = {
+  name: 'ConfirmDialog',
+  props: ['show', 'title', 'message', 'danger'],
+  emits: ['confirm', 'cancel'],
+  template: `
+    <div v-if="show" data-test="confirm-dialog">
+      <p data-test="confirm-message">{{ message }}</p>
+      <button type="button" data-test="confirm-ok" @click="$emit('confirm')">ok</button>
+      <button type="button" data-test="confirm-cancel" @click="$emit('cancel')">cancel</button>
+    </div>
+  `,
+}
+
 /** 挂载并触发 show：false → true，确保 watch 被激活 */
 async function mountAndOpen(extraProps: Record<string, unknown> = {}) {
   const w = mount(UserPlatformQuotaModal, {
     props: { show: false, user: makeUser(), ...extraProps },
+    global: {
+      stubs: {
+        ConfirmDialog: ConfirmDialogStub,
+        PlatformIcon: true,
+      },
+    },
   })
   await w.setProps({ show: true })
   await flushPromises()
@@ -75,14 +94,28 @@ describe('UserPlatformQuotaModal', () => {
     expect(apiMocks.getPlatformQuotas).toHaveBeenCalledWith(99)
   })
 
-  it('空数据渲染 5 个 platform 行', async () => {
+  it('空数据渲染 platform 行并显示友好名称', async () => {
     const w = await mountAndOpen()
     const html = w.html()
-    expect(html).toContain('anthropic')
-    expect(html).toContain('openai')
-    expect(html).toContain('gemini')
-    expect(html).toContain('antigravity')
-    expect(html).toContain('grok')
+    expect(html).toContain('Anthropic')
+    expect(html).toContain('OpenAI')
+    expect(html).toContain('Gemini')
+    expect(html).toContain('Antigravity')
+    expect(html).toContain('Grok')
+  })
+
+  it('加载失败时禁用保存按钮并提供重试', async () => {
+    apiMocks.getPlatformQuotas.mockRejectedValueOnce({ message: 'network error' })
+    const w = await mountAndOpen()
+    expect(w.find('[data-test="load-error"]').exists()).toBe(true)
+    const saveBtn = w.findAll('button').find((b) => b.text() === 'admin.users.platformQuota.save')
+    expect(saveBtn?.attributes('disabled')).toBeDefined()
+
+    apiMocks.getPlatformQuotas.mockResolvedValueOnce({ platform_quotas: [] })
+    await w.get('[data-test="retry-load"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-test="load-error"]').exists()).toBe(false)
+    expect(w.findAll('button').find((b) => b.text() === 'admin.users.platformQuota.save')?.attributes('disabled')).toBeUndefined()
   })
 
   it('已有数据正确填充 limit input', async () => {
@@ -143,7 +176,6 @@ describe('UserPlatformQuotaModal', () => {
   })
 
   it('全部清空把所有 limit 置 null（确认通过）', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     apiMocks.getPlatformQuotas.mockResolvedValueOnce({
       platform_quotas: [
         { platform: 'anthropic', daily_limit_usd: 10, weekly_limit_usd: 50, monthly_limit_usd: 100,
@@ -156,16 +188,16 @@ describe('UserPlatformQuotaModal', () => {
     expect(clearBtn).toBeTruthy()
     await clearBtn!.trigger('click')
     await flushPromises()
-    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    expect(w.find('[data-test="confirm-dialog"]').exists()).toBe(true)
+    await w.get('[data-test="confirm-ok"]').trigger('click')
+    await flushPromises()
     const inputs = w.findAll('input[type=number]')
     for (const inp of inputs) {
       expect((inp.element as HTMLInputElement).value).toBe('')
     }
-    confirmSpy.mockRestore()
   })
 
   it('全部清空 confirm 取消则保持原值', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     apiMocks.getPlatformQuotas.mockResolvedValueOnce({
       platform_quotas: [
         { platform: 'anthropic', daily_limit_usd: 10, weekly_limit_usd: 50, monthly_limit_usd: 100,
@@ -176,33 +208,53 @@ describe('UserPlatformQuotaModal', () => {
     const clearBtn = w.findAll('button').find((b) => b.text() === 'admin.users.platformQuota.clearAll')
     await clearBtn!.trigger('click')
     await flushPromises()
-    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    expect(w.find('[data-test="confirm-dialog"]').exists()).toBe(true)
+    await w.get('[data-test="confirm-cancel"]').trigger('click')
+    await flushPromises()
     // anthropic daily 应保持 10（未被清空）
     const inputs = w.findAll('input[type=number]')
     const dailyVal = (inputs[0].element as HTMLInputElement).value
     expect(dailyVal).toBe('10')
-    confirmSpy.mockRestore()
   })
 
-  it('重置按钮 confirm 取消则不调用 API', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  it('未持久化平台的重置按钮处于禁用状态', async () => {
     const w = await mountAndOpen()
     const resetBtns = w.findAll('button').filter((b) => b.text() === '↻')
     expect(resetBtns.length).toBeGreaterThan(0)
+    expect(resetBtns[0].attributes('disabled')).toBeDefined()
+  })
+
+  it('重置按钮 confirm 取消则不调用 API', async () => {
+    apiMocks.getPlatformQuotas.mockResolvedValueOnce({
+      platform_quotas: [
+        { platform: 'anthropic', daily_limit_usd: 10, weekly_limit_usd: null, monthly_limit_usd: null,
+          daily_usage_usd: 2, weekly_usage_usd: 0, monthly_usage_usd: 0 },
+      ],
+    })
+    const w = await mountAndOpen()
+    const resetBtns = w.findAll('button').filter((b) => b.text() === '↻')
+    expect(resetBtns[0].attributes('disabled')).toBeUndefined()
     await resetBtns[0].trigger('click')
     await flushPromises()
+    await w.get('[data-test="confirm-cancel"]').trigger('click')
+    await flushPromises()
     expect(apiMocks.resetPlatformQuotaWindow).not.toHaveBeenCalled()
-    confirmSpy.mockRestore()
   })
 
   it('重置按钮 confirm 确认则调用 API', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    apiMocks.getPlatformQuotas.mockResolvedValueOnce({
+      platform_quotas: [
+        { platform: 'anthropic', daily_limit_usd: 10, weekly_limit_usd: null, monthly_limit_usd: null,
+          daily_usage_usd: 2, weekly_usage_usd: 0, monthly_usage_usd: 0 },
+      ],
+    })
     const w = await mountAndOpen()
     const resetBtns = w.findAll('button').filter((b) => b.text() === '↻')
     await resetBtns[0].trigger('click') // 第一个是 anthropic.daily
     await flushPromises()
+    await w.get('[data-test="confirm-ok"]').trigger('click')
+    await flushPromises()
     expect(apiMocks.resetPlatformQuotaWindow).toHaveBeenCalledWith(99, 'anthropic', 'daily')
-    confirmSpy.mockRestore()
   })
 
   describe('subscription warning banner', () => {

@@ -108,7 +108,7 @@ export const OPERATIONS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         tab: "backup",
         labelKey: "admin.backup.schedule.title",
         selector: '[data-settings-panel="backup"] > .space-y-6 > .card:nth-of-type(3)',
-        keywords: ["schedule", "cron", "定时备份"],
+        keywords: ["schedule", "cron", "archive", "monthly", "定时备份", "月度归档", "归档"],
         saveMode: "independent",
       },
       {

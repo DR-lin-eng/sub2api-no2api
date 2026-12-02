@@ -29,7 +29,9 @@ export interface UsageLog {
   cache_creation_tokens: number
   cache_read_tokens: number
   cache_creation_5m_tokens: number
+  cache_creation_30m_tokens?: number
   cache_creation_1h_tokens: number
+  cache_creation_12h_tokens?: number
 
   input_cost: number
   output_cost: number
@@ -46,8 +48,6 @@ export interface UsageLog {
   openai_ws_mode?: boolean
   /** True only for native OpenAI remote compaction v2 requests. */
   native_compaction_v2?: boolean
-  /** Direct upstream request ID from the account-configured header; admin only. */
-  upstream_request_id?: string | null
   duration_ms: number | null
   first_token_ms: number | null
 
@@ -108,6 +108,8 @@ export interface AdminUsageLog extends UsageLog {
     responsesapi_duration_excl_client_tools_ms?: number | null
   } | null
   upstream_endpoint?: string | null
+  /** Direct upstream request ID from the account-configured header; admin only. */
+  upstream_request_id?: string | null
   upstream_model?: string | null
   /** Effort forwarded after group policy rewriting; omitted when it matches reasoning_effort. */
   upstream_reasoning_effort?: string | null
@@ -512,6 +514,7 @@ export interface UsageQueryParams {
   billing_type?: number | null
   billing_mode?: string | null
   upstream_model_mismatch?: boolean | null
+  native_compaction_v2?: boolean | null
   start_date?: string
   end_date?: string
   timezone?: string

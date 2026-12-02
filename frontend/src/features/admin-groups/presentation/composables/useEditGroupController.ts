@@ -333,6 +333,7 @@ export function useEditGroupController({
     editForm.force_openai_fast = false;
     editForm.force_openai_ultrafast = false;
     editForm.free_openai_fast = false;
+    editForm.is_distillation_group = false;
     reasoningEffortPolicyRef.value?.resetValidation();
     modelRoutingRules.value = [];
     editForm.copy_accounts_from_group_ids = [];
@@ -518,12 +519,13 @@ export function useEditGroupController({
       }
       if (!["openai", "composite"].includes(newValue)) {
         editForm.allow_live = false;
+        editForm.openai_force_image_tool = false;
+        editForm.force_openai_fast = false;
+        editForm.force_openai_ultrafast = false;
+        editForm.free_openai_fast = false;
       }
       if (newValue !== "openai") {
         editForm.default_mapped_model = "";
-      }
-      if (!["openai", "composite"].includes(newValue)) {
-        editForm.openai_force_image_tool = false;
       }
       editForm.max_reasoning_effort = normalizeReasoningEffortForPlatform(
         newValue,
@@ -538,7 +540,7 @@ export function useEditGroupController({
       }
       reasoningEffortPolicyRef.value?.resetValidation();
       if (
-        !["openai", "antigravity", "anthropic", "gemini"].includes(newValue)
+        !["openai", "antigravity", "anthropic", "gemini", "grok", "composite"].includes(newValue)
       ) {
         editForm.require_oauth_only = false;
         editForm.require_privacy_set = false;

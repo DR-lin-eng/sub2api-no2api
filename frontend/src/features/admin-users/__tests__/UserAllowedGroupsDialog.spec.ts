@@ -4,11 +4,16 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { AdminUser } from '@/types'
 import UserAllowedGroupsDialog from '@/features/admin-users/presentation/widgets/UserAllowedGroupsDialog.vue'
 
-const { update, list } = vi.hoisted(() => ({ update: vi.fn(), list: vi.fn() }))
+const { update, list, showSuccess, showError } = vi.hoisted(() => ({
+  update: vi.fn(),
+  list: vi.fn(),
+  showSuccess: vi.fn(),
+  showError: vi.fn(),
+}))
 
 vi.mock('@/features/admin-users/data/datasources/adminUsersDatasource', () => ({ update }))
 vi.mock('@/features/admin-groups/data/datasources/adminGroupQueries', () => ({ list }))
-vi.mock('@/core/stores/appStore', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }))
+vi.mock('@/core/stores/appStore', () => ({ useAppStore: () => ({ showSuccess, showError }) }))
 vi.mock('vue-i18n', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string) => key }),
@@ -46,13 +51,26 @@ describe('UserAllowedGroupsDialog public group restriction', () => {
     expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ allowed_groups: [1], restrict_public_groups: false }))
   })
 
-  it('saves only checked public groups when restricted', async () => {
+  it('saves only checked public groups when restricted and shows selected/total count with neutral unselected styling', async () => {
     update.mockReset().mockResolvedValue({})
+    showError.mockReset()
     const wrapper = await mountDialog({ allowed_groups: [3], restrict_public_groups: true })
+    expect(wrapper.get('[data-testid="public-groups-count"]').text()).toBe('(1/2)')
+    expect(wrapper.get('[data-testid="public-group-card-2"]').classes()).toContain('bg-white')
+    expect(wrapper.get('[data-testid="public-group-card-3"]').classes()).toContain('border-green-400')
     expect((wrapper.find('[data-testid="public-group-3"]').element as HTMLInputElement).checked).toBe(true)
     await wrapper.find('[data-testid="public-group-2"]').trigger('change')
+    expect(wrapper.get('[data-testid="public-groups-count"]').text()).toBe('(2/2)')
     await save(wrapper)
     expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ restrict_public_groups: true }))
     expect([...update.mock.calls[0][1].allowed_groups].sort()).toEqual([2, 3])
+  })
+
+  it('shows error toast when save fails', async () => {
+    update.mockReset().mockRejectedValue({ message: 'Forbidden' })
+    showError.mockReset()
+    const wrapper = await mountDialog({ allowed_groups: [1] })
+    await save(wrapper)
+    expect(showError).toHaveBeenCalledWith('Forbidden')
   })
 })

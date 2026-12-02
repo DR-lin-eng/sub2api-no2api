@@ -26,6 +26,7 @@ import {
   getGlobalTempUnschedulableSettings,
   getOverloadCooldownSettings,
   getOAuth401CleanupSettings,
+  getOpenAIImagesOAuthUnavailableCooldownSettings,
   getPanelRateLimitSettings,
   getRateLimit429CooldownSettings,
   getRectifierSettings,
@@ -54,6 +55,7 @@ import {
   updateGlobalTempUnschedulableSettings,
   updateOverloadCooldownSettings,
   updateOAuth401CleanupSettings,
+  updateOpenAIImagesOAuthUnavailableCooldownSettings,
   updatePanelRateLimitSettings,
   updateRateLimit429CooldownSettings,
   updateRectifierSettings,
@@ -131,6 +133,12 @@ describe("admin settings query and action owners", () => {
     );
     expect(settingsAPI.updateRateLimit429CooldownSettings).toBe(
       updateRateLimit429CooldownSettings,
+    );
+    expect(settingsAPI.getOpenAIImagesOAuthUnavailableCooldownSettings).toBe(
+      getOpenAIImagesOAuthUnavailableCooldownSettings,
+    );
+    expect(settingsAPI.updateOpenAIImagesOAuthUnavailableCooldownSettings).toBe(
+      updateOpenAIImagesOAuthUnavailableCooldownSettings,
     );
     expect(settingsAPI.getOAuth401CleanupSettings).toBe(
       getOAuth401CleanupSettings,
@@ -591,6 +599,28 @@ describe("admin settings query and action owners", () => {
 
     expect(put.mock.calls).toEqual(
       cases.map(([, path, payload]) => [path, payload]),
+    );
+  });
+
+  it("preserves OpenAI images OAuth unavailable cooldown query and update paths", async () => {
+    get.mockResolvedValueOnce({ data: { cooldown_minutes: 30 } });
+    put.mockResolvedValueOnce({ data: { cooldown_minutes: 45 } });
+
+    await expect(
+      getOpenAIImagesOAuthUnavailableCooldownSettings(),
+    ).resolves.toEqual({ cooldown_minutes: 30 });
+    await expect(
+      updateOpenAIImagesOAuthUnavailableCooldownSettings({
+        cooldown_minutes: 45,
+      }),
+    ).resolves.toEqual({ cooldown_minutes: 45 });
+
+    expect(get).toHaveBeenCalledWith(
+      "/admin/settings/openai-images-oauth-unavailable-cooldown",
+    );
+    expect(put).toHaveBeenCalledWith(
+      "/admin/settings/openai-images-oauth-unavailable-cooldown",
+      { cooldown_minutes: 45 },
     );
   });
 });

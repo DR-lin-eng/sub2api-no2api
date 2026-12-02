@@ -199,7 +199,7 @@
       </div>
 
       <!-- Recent Activity -->
-      <div class="card">
+      <div class="card overflow-hidden">
         <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
           <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
             {{ t('redeem.recentActivity') }}
@@ -225,17 +225,36 @@
             </svg>
           </div>
 
+          <!-- Error State -->
+          <div v-else-if="historyError" class="empty-state py-8">
+            <div
+              class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 dark:bg-red-900/20"
+            >
+              <Icon name="exclamationCircle" size="xl" class="text-red-500 dark:text-red-400" />
+            </div>
+            <p class="text-sm text-gray-600 dark:text-dark-300">
+              {{ t('redeem.historyLoadFailed') }}
+            </p>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm mt-4"
+              @click="fetchHistory(historyPage, historyPageSize)"
+            >
+              {{ t('common.retry') }}
+            </button>
+          </div>
+
           <!-- History List -->
           <div v-else-if="history.length > 0" class="space-y-3">
             <div
               v-for="item in history"
               :key="item.id"
-              class="flex items-center justify-between rounded-xl bg-gray-50 p-4 dark:bg-dark-800"
+              class="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-4 dark:bg-dark-800"
             >
-              <div class="flex items-center gap-4">
+              <div class="flex min-w-0 items-center gap-4">
                 <div
                   :class="[
-                    'flex h-10 w-10 items-center justify-center rounded-xl',
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
                     isBalanceType(item.type)
                       ? item.value >= 0
                         ? 'bg-emerald-100 dark:bg-emerald-900/30'
@@ -277,8 +296,8 @@
                     "
                   />
                 </div>
-                <div>
-                  <p class="text-sm font-medium text-gray-900 dark:text-white">
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium text-gray-900 dark:text-white">
                     {{ getHistoryItemTitle(item) }}
                   </p>
                   <p class="text-xs text-gray-500 dark:text-dark-400">
@@ -286,7 +305,7 @@
                   </p>
                 </div>
               </div>
-              <div class="text-right">
+              <div class="shrink-0 text-right">
                 <p
                   :class="[
                     'text-sm font-semibold',
@@ -307,7 +326,7 @@
                   v-if="!isAdminAdjustment(item.type)"
                   class="font-mono text-xs text-gray-400 dark:text-dark-500"
                 >
-                  {{ item.code.slice(0, 8) }}...
+                  {{ formatHistoryCode(item.code) }}
                 </p>
                 <p v-else class="text-xs text-gray-400 dark:text-dark-500">
                   {{ t('redeem.adminAdjustment') }}
@@ -335,17 +354,16 @@
               {{ t('redeem.historyWillAppear') }}
             </p>
           </div>
-          <Pagination
-            v-if="historyTotal > 0"
-            class="mt-4"
-            :page="historyPage"
-            :total="historyTotal"
-            :page-size="historyPageSize"
-            :page-size-options="historyPageSizeOptions"
-            @update:page="fetchHistory"
-            @update:page-size="changeHistoryPageSize"
-          />
         </div>
+        <Pagination
+          v-if="historyTotal > 0 && !historyError"
+          :page="historyPage"
+          :total="historyTotal"
+          :page-size="historyPageSize"
+          :page-size-options="historyPageSizeOptions"
+          @update:page="fetchHistory"
+          @update:page-size="changeHistoryPageSize"
+        />
       </div>
     </div>
   </AppLayout>
@@ -392,6 +410,7 @@ const errorMessage = ref('')
 // History data
 const history = ref<RedeemHistoryItem[]>([])
 const loadingHistory = ref(false)
+const historyError = ref(false)
 const historyPage = ref(1)
 // The history API caps page_size at 100.
 const HISTORY_MAX_PAGE_SIZE = 100
@@ -450,9 +469,15 @@ const formatHistoryValue = (item: RedeemHistoryItem) => {
   }
 }
 
+const formatHistoryCode = (code?: string) => {
+  const safeCode = code || ''
+  return safeCode.length > 8 ? `${safeCode.slice(0, 8)}...` : safeCode
+}
+
 const fetchHistory = async (page = 1, pageSize = historyPageSize.value) => {
   const request = ++historyRequest
   loadingHistory.value = true
+  historyError.value = false
   try {
     const result = await redeemAPI.getHistory(page, pageSize)
     if (request !== historyRequest) return
@@ -462,6 +487,7 @@ const fetchHistory = async (page = 1, pageSize = historyPageSize.value) => {
     historyPageSize.value = result.page_size || pageSize
   } catch (error) {
     if (request !== historyRequest) return
+    historyError.value = true
     appStore.showError(t('redeem.historyLoadFailed'))
     console.error('Failed to fetch history:', error)
   } finally {

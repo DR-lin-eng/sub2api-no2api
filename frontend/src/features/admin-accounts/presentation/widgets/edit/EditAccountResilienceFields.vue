@@ -152,6 +152,7 @@
         </div>
         <HeaderOverrideEditor
           :rows="headerOverrideRows"
+          :allow-variables="account.type === 'apikey'"
           @update:rows="headerOverrideRows = $event"
         />
       </div>

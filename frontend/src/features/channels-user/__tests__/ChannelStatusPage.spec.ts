@@ -32,6 +32,7 @@ vi.mock('@/features/channel-monitor-user/data/datasources/channelMonitorUserData
 
 import ChannelStatusPage from '@/features/channels-user/presentation/pages/ChannelStatusPage.vue'
 import MonitorCardGrid from '@/features/channel-monitor-user/presentation/widgets/MonitorCardGrid.vue'
+import Select from '@/common/widgets/forms/Select.vue'
 import type {
   Provider,
   UserMonitorView,
@@ -105,8 +106,8 @@ describe('ChannelStatusPage provider filtering', () => {
       monitor({ id: 2, provider: 'anthropic', primary_status: 'failed' }),
     ])
 
-    const select = wrapper.get('#provider-filter')
-    await select.setValue('openai')
+    wrapper.getComponent(Select).vm.$emit('update:modelValue', 'openai')
+    await flush()
 
     const grid = wrapper.getComponent(MonitorCardGrid)
     expect(grid.props('items')).toHaveLength(1)
@@ -134,12 +135,13 @@ describe('ChannelStatusPage provider filtering', () => {
       monitor({ id: 1, provider: 'openai' }),
       monitor({ id: 2, provider: 'anthropic' }),
     ])
-    await wrapper.get('#provider-filter').setValue('openai')
+    wrapper.getComponent(Select).vm.$emit('update:modelValue', 'openai')
+    await flush()
     expect(listChannelMonitorViews).toHaveBeenCalledTimes(1)
     listChannelMonitorViews.mockResolvedValue({ items: [monitor({ id: 2, provider: 'anthropic' })] })
     wrapper.getComponent({ name: 'MonitorHero' }).vm.$emit('refresh')
     await flush()
-    expect((wrapper.get('#provider-filter').element as HTMLSelectElement).value).toBe('all')
+    expect(wrapper.find('#provider-filter').exists()).toBe(false)
     expect(wrapper.getComponent(MonitorCardGrid).props('items')).toHaveLength(1)
   })
 })

@@ -84,11 +84,11 @@
               <ModerationEngineSelect :model-value="configForm.engine" @update:model-value="switchModerationEngine" />
               <div>
                 <label class="input-label">{{ t('admin.riskControl.baseUrl') }}</label>
-                <input v-model.trim="configForm.base_url" type="url" class="input" placeholder="https://api.openai.com" />
+                <input v-model.trim="configForm.base_url" type="url" class="input" :placeholder="activeEngineDefaults.base_url" />
               </div>
               <div>
                 <label class="input-label">{{ t('admin.riskControl.model') }}</label>
-                <input v-model.trim="configForm.model" type="text" class="input" placeholder="omni-moderation-latest" />
+                <input v-model.trim="configForm.model" type="text" class="input" :placeholder="activeEngineDefaults.model" />
               </div>
               <div>
                 <label class="input-label">{{ t('admin.riskControl.proxy') }}</label>
@@ -230,6 +230,14 @@
                       :placeholder="t('admin.riskControl.auditTestPromptPlaceholder')"
                     ></textarea>
                     <div
+                      v-if="configForm.engine === 'typesafe'"
+                      class="mt-3 flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-700 dark:border-sky-800 dark:bg-sky-900/20 dark:text-sky-300"
+                      data-testid="typesafe-text-only-notice"
+                    >
+                      <Icon name="infoCircle" size="sm" class="mt-0.5 flex-shrink-0 text-sky-500" />
+                      <span>{{ t('admin.riskControl.engineTypeSafeImagesNotice') }}</span>
+                    </div>
+                    <div
                       class="mt-3 rounded-lg border border-dashed border-gray-200 bg-white p-3 dark:border-dark-700 dark:bg-dark-800"
                       @dragover.prevent
                       @drop.prevent="handleModerationImageDrop"
@@ -352,6 +360,28 @@
                       </div>
                       <span class="inline-flex rounded-full px-2 py-1 text-xs font-medium" :class="moderationTestResult.flagged ? 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'">
                         {{ moderationTestResult.flagged ? t('admin.riskControl.auditTestFlagged') : t('admin.riskControl.auditTestPassed') }}
+                      </span>
+                    </div>
+                    <div
+                      v-if="moderationTestResult.engine_meta"
+                      class="mt-2 flex flex-wrap items-center gap-1.5 text-xs"
+                      data-testid="audit-test-engine-meta"
+                    >
+                      <span class="inline-flex rounded-md bg-gray-100 px-2 py-0.5 text-gray-600 dark:bg-dark-700 dark:text-gray-300">
+                        {{ t('admin.riskControl.engineMetaLabel', { engine: engineLabel(moderationTestResult.engine_meta.engine), model: moderationTestResult.engine_meta.model || '-' }) }}
+                      </span>
+                      <span
+                        v-if="moderationTestResult.engine_meta.rules_version"
+                        class="inline-flex rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-700 dark:bg-indigo-900/20 dark:text-indigo-300"
+                      >
+                        {{ t('admin.riskControl.engineRulesVersion', { version: moderationTestResult.engine_meta.rules_version }) }}
+                      </span>
+                      <span
+                        v-if="(moderationTestResult.engine_meta.skipped_images ?? 0) > 0"
+                        class="inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                        data-testid="audit-test-skipped-images"
+                      >
+                        {{ t('admin.riskControl.engineSkippedImages', { count: moderationTestResult.engine_meta.skipped_images }) }}
                       </span>
                     </div>
                     <div class="mt-3">
@@ -751,7 +781,7 @@ import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import ModerationEngineSelect from '@/features/admin-risk-control/presentation/widgets/ModerationEngineSelect.vue'
-import { normalizeModerationEngine, useModerationEngineDrafts } from '@/features/admin-risk-control/presentation/composables/moderationEngineDrafts'
+import { moderationEngineDefaults, normalizeModerationEngine, useModerationEngineDrafts } from '@/features/admin-risk-control/presentation/composables/moderationEngineDrafts'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
 import ModelWhitelistSelector from '@/features/admin-accounts/presentation/widgets/ModelWhitelistSelector.vue'
@@ -788,6 +818,7 @@ import type {
   ContentModerationRuntimeStatus,
   ContentModerationTestAuditResult,
   KeywordBlockingMode,
+  ModerationEngine,
   ModerationMode,
   UpdateContentModerationConfig,
 } from '@/features/admin-risk-control/data/datasources/adminRiskControlDatasource'
@@ -892,8 +923,16 @@ const configForm = reactive({
 })
 const { savedEngine, loadEngineDrafts, switchEngine: switchModerationEngine, inactiveEnginePayload } = useModerationEngineDrafts(configForm, {
   normalizeThresholds: riskThresholdsFromConfig, parseKeys: parseApiKeys, buildThresholds: buildRiskThresholdPayload,
-  onSwitch: () => { pendingDeleteApiKeyHashes.value = []; testedApiKeyStatuses.value = []; moderationTestResult.value = null },
+  onSwitch: () => {
+    configForm.clear_api_key = false
+    configForm.api_keys_mode = 'append'
+    pendingDeleteApiKeyHashes.value = []
+    testedApiKeyStatuses.value = []
+    moderationTestResult.value = null
+  },
 })
+
+const activeEngineDefaults = computed(() => moderationEngineDefaults[configForm.engine])
 
 const pagination = reactive({
   page: 1,
@@ -983,9 +1022,10 @@ const storedApiKeyTestButtonText = computed(() => {
 })
 
 const savedApiKeyRows = computed<ContentModerationAPIKeyStatus[]>(() => {
-  const rows = status.value?.api_key_statuses?.length
-    ? status.value.api_key_statuses
-    : configForm.api_key_statuses
+  const rows =
+    configForm.engine === savedEngine.value && status.value?.api_key_statuses?.length
+      ? status.value.api_key_statuses
+      : configForm.api_key_statuses
   return Array.isArray(rows) ? rows : []
 })
 
@@ -1038,7 +1078,7 @@ const overviewItems = computed<OverviewItem[]>(() => [
     key: 'status',
     label: t('admin.riskControl.overview.status'),
     value: configForm.enabled ? t('admin.riskControl.overview.enabled') : t('admin.riskControl.overview.disabled'),
-    meta: modeLabel(configForm.mode),
+    meta: `${modeLabel(configForm.mode)} · ${engineLabel(configForm.engine)}`,
     icon: 'shield',
     iconClass: configForm.enabled
       ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-300'
@@ -1114,8 +1154,9 @@ function applyConfig(config: ContentModerationConfig) {
   configForm.mode = config.mode
   configForm.engine = normalizeModerationEngine(config.engine)
   loadEngineDrafts(config)
-  configForm.base_url = config.base_url || 'https://api.openai.com'
-  configForm.model = config.model || 'omni-moderation-latest'
+  const engineDefaults = moderationEngineDefaults[configForm.engine]
+  configForm.base_url = config.base_url || engineDefaults.base_url
+  configForm.model = config.model || engineDefaults.model
   configForm.proxy_id = config.proxy_id || null
   configForm.api_keys_text = ''
   configForm.api_key_configured = config.api_key_configured
@@ -1524,6 +1565,12 @@ function toggleGroup(groupID: number) {
 
 function isGroupSelected(groupID: number): boolean {
   return configForm.group_ids.includes(groupID)
+}
+
+function engineLabel(engine: ModerationEngine | string): string {
+  if (engine === 'typesafe') return t('admin.riskControl.engineTypeSafe')
+  if (engine === 'openai') return t('admin.riskControl.engineOpenAI')
+  return engine || '-'
 }
 
 function modeLabel(mode: ModerationMode): string {

@@ -224,49 +224,12 @@
       </template>
 
       <!-- User Overview Modal -->
-      <BaseDialog
+      <AdminAffiliateUserOverviewDialog
         :show="overviewDialog"
-        :title="t('admin.affiliates.overview.title')"
-        width="normal"
-        @close="overviewDialog = false"
-      >
-        <div v-if="overviewLoading" class="flex justify-center py-8">
-          <LoadingSpinner size="md" />
-        </div>
-        <div v-else-if="selectedOverview" class="space-y-4">
-          <div class="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800">
-            <div class="font-mono text-sm text-gray-900 dark:text-white">#{{ selectedOverview.user_id }}</div>
-            <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">{{ selectedOverview.email || '-' }}</div>
-            <div class="mt-0.5 text-sm text-gray-500 dark:text-dark-400">{{ selectedOverview.username || '-' }}</div>
-          </div>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="rounded-lg border border-gray-100 p-3 dark:border-dark-700">
-              <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.affiliates.overview.affCode') }}</div>
-              <div class="mt-1 font-mono text-sm font-semibold text-gray-900 dark:text-white">{{ selectedOverview.aff_code || '-' }}</div>
-            </div>
-            <div class="rounded-lg border border-gray-100 p-3 dark:border-dark-700">
-              <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.affiliates.overview.rebateRate') }}</div>
-              <div class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ selectedOverview.rebate_rate_percent }}%</div>
-            </div>
-            <div class="rounded-lg border border-gray-100 p-3 dark:border-dark-700">
-              <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.affiliates.overview.invitedCount') }}</div>
-              <div class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ selectedOverview.invited_count }}</div>
-            </div>
-            <div class="rounded-lg border border-gray-100 p-3 dark:border-dark-700">
-              <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.affiliates.overview.rebatedInviteeCount') }}</div>
-              <div class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ selectedOverview.rebated_invitee_count }}</div>
-            </div>
-            <div class="rounded-lg border border-gray-100 p-3 dark:border-dark-700">
-              <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.affiliates.overview.availableQuota') }}</div>
-              <div class="mt-1 text-sm font-semibold text-emerald-600 dark:text-emerald-400">${{ formatUsd(selectedOverview.available_quota) }}</div>
-            </div>
-            <div class="rounded-lg border border-gray-100 p-3 dark:border-dark-700">
-              <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.affiliates.overview.historyQuota') }}</div>
-              <div class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">${{ formatUsd(selectedOverview.history_quota) }}</div>
-            </div>
-          </div>
-        </div>
-      </BaseDialog>
+        :user-id="overviewUserId"
+        @close="closeUserOverview"
+        @withdrawn="handleUserWithdrawn"
+      />
     </div>
   </AppLayout>
 </template>
@@ -277,16 +240,15 @@ import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import LoadingSpinner from '@/common/widgets/feedback/LoadingSpinner.vue'
-import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import AffiliateRebateTrendChart from '@/features/affiliate/presentation/widgets/AffiliateRebateTrendChart.vue'
 import AffiliateInviteTrendChart from '@/features/affiliate/presentation/widgets/AffiliateInviteTrendChart.vue'
 import AffiliateDistributionCard from '@/features/affiliate/presentation/widgets/AffiliateDistributionCard.vue'
 import AffiliateTopInvitersCard from '@/features/affiliate/presentation/widgets/AffiliateTopInvitersCard.vue'
+import AdminAffiliateUserOverviewDialog from '@/features/affiliate/presentation/widgets/AdminAffiliateUserOverviewDialog.vue'
 import {
   affiliatesAPI,
   type AffiliateDashboard,
-  type AffiliateUserOverview,
 } from '@/features/affiliate/data/datasources/adminAffiliatesDatasource'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
@@ -301,8 +263,7 @@ const dashboard = ref<AffiliateDashboard | null>(null)
 let requestSeq = 0
 
 const overviewDialog = ref(false)
-const overviewLoading = ref(false)
-const selectedOverview = ref<AffiliateUserOverview | null>(null)
+const overviewUserId = ref<number | null>(null)
 
 function formatUsd(v: number): string {
   return Number(v || 0).toFixed(2)
@@ -335,18 +296,19 @@ async function loadDashboard() {
   }
 }
 
-async function openUserOverview(userId: number) {
+function openUserOverview(userId: number) {
+  if (!userId) return
+  overviewUserId.value = userId
   overviewDialog.value = true
-  overviewLoading.value = true
-  selectedOverview.value = null
-  try {
-    selectedOverview.value = await affiliatesAPI.getUserOverview(userId)
-  } catch (err) {
-    overviewDialog.value = false
-    appStore.showError(extractApiErrorMessage(err, t('admin.affiliates.errors.loadFailed')))
-  } finally {
-    overviewLoading.value = false
-  }
+}
+
+function closeUserOverview() {
+  overviewDialog.value = false
+  overviewUserId.value = null
+}
+
+function handleUserWithdrawn() {
+  void loadDashboard()
 }
 
 watch(days, () => {

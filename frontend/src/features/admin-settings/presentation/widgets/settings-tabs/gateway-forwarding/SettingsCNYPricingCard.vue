@@ -18,16 +18,17 @@
             {{ t('admin.settings.cnyPricing.hint') }}
           </p>
         </div>
-        <label class="toggle shrink-0">
-          <input v-model="form.cn_model_cny_pricing_enabled" data-testid="cn-model-cny-pricing" type="checkbox" />
-          <span class="toggle-slider"></span>
-        </label>
+        <Toggle
+          v-model="form.cn_model_cny_pricing_enabled"
+          data-testid="cn-model-cny-pricing"
+        />
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import Toggle from '@/common/widgets/forms/Toggle.vue'
 import { useSettingsPageContext } from '@/features/admin-settings/presentation/composables/settingsPageContext'
 
 const { form, t } = useSettingsPageContext()

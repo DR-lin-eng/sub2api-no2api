@@ -47,10 +47,10 @@
     </div>
 
     <div v-if="form.platform === 'opencode_go'">
-      <label class="input-label" for="opencode-account-mode">OpenCode plan</label>
+      <label class="input-label" for="opencode-account-mode">{{ t('admin.accounts.opencode.plan') }}</label>
       <select id="opencode-account-mode" :value="openCodeAccountMode" class="input" data-testid="opencode-account-mode" @change="selectOpenCodeAccountMode">
-        <option value="go">Go subscription</option>
-        <option value="zen">Zen pay as you go</option>
+        <option value="go">{{ t('admin.accounts.opencode.planGo') }}</option>
+        <option value="zen">{{ t('admin.accounts.opencode.planZen') }}</option>
       </select>
     </div>
 
@@ -139,6 +139,49 @@
         <option value="aistudio_paid">{{ t('admin.accounts.gemini.tier.aiStudio.paid') }}</option>
       </select>
       <p class="input-hint">{{ t('admin.accounts.gemini.tier.aiStudioHint') }}</p>
+    </div>
+
+    <!-- Gemini third-party explicit context cache -->
+    <div v-if="form.platform === 'gemini'" class="rounded-lg border border-gray-200 p-3.5 dark:border-dark-600">
+      <div class="flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <label class="input-label mb-0">{{ t('admin.accounts.geminiExplicitCacheUpstream.title') }}</label>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {{ t('admin.accounts.geminiExplicitCacheUpstream.hint') }}
+          </p>
+        </div>
+        <Toggle
+          v-model="geminiExplicitCacheUpstream"
+          data-testid="gemini-explicit-cache-upstream-toggle"
+          :aria-label="t('admin.accounts.geminiExplicitCacheUpstream.title')"
+        />
+      </div>
+      <div v-if="geminiExplicitCacheUpstream" class="mt-3 border-t border-gray-100 pt-3 dark:border-dark-700">
+        <label for="create-gemini-explicit-cache-max-ttl" class="input-label">
+          {{ t('admin.accounts.geminiExplicitCacheUpstream.maxTtlLabel') }}
+        </label>
+        <input
+          id="create-gemini-explicit-cache-max-ttl"
+          v-model="geminiExplicitCacheUpstreamMaxTTL"
+          type="number"
+          min="1"
+          step="1"
+          data-testid="gemini-explicit-cache-max-ttl-input"
+          class="input"
+          :class="!geminiExplicitCacheMaxTTLValid && 'border-red-500 focus:border-red-500 focus:ring-red-500 dark:border-red-500'"
+          :placeholder="t('admin.accounts.geminiExplicitCacheUpstream.maxTtlPlaceholder')"
+        />
+        <p
+          v-if="!geminiExplicitCacheMaxTTLValid"
+          role="alert"
+          class="mt-1 text-xs text-red-600 dark:text-red-400"
+        >
+          {{ t('admin.accounts.geminiExplicitCacheUpstream.maxTtlInvalid') }}
+        </p>
+        <p v-else class="input-hint">
+          {{ t('admin.accounts.geminiExplicitCacheUpstream.maxTtlHint') }}
+        </p>
+      </div>
     </div>
   </div>
 
@@ -450,6 +493,7 @@ import {
   updateOpenCodeProtocolRuleDefaults,
   type CNNativeAPIProtocol,
 } from '@/core/constants/account'
+import { parseGeminiExplicitCacheMaxTTL } from '../../accountEditorFlags'
 import type { CreateAccountCredentialContext } from '../../accountEditorContext'
 
 const props = defineProps<{ context: CreateAccountCredentialContext }>()
@@ -458,12 +502,17 @@ const {
   apiKeyBaseUrl, apiKeyHint, apiKeyValue, baseUrlHint, bedrockAccessKeyId,
   bedrockApiKeyValue, bedrockAuthMode, bedrockForceGlobal, bedrockPresets,
   bedrockRegion, bedrockSecretAccessKey, bedrockSessionToken, cnAccountMode,
-  cnAPIProtocol, cnAdaptiveBaseURLs, form, geminiTierAIStudio, getModelMappingKey,
+  cnAPIProtocol, cnAdaptiveBaseURLs, form, geminiExplicitCacheUpstream,
+  geminiExplicitCacheUpstreamMaxTTL, geminiTierAIStudio, getModelMappingKey,
   grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, isOAuthFlow,
   isOpenAIModelRestrictionDisabled, modelMappings, modelRestrictionMode,
   openCodeAccountMode, openCodeProtocolRules, presetMappings, removeModelMapping,
   syncPreviewCredentials, t, zhipuOrganization, zhipuProject,
 } = props.context
+
+const geminiExplicitCacheMaxTTLValid = computed(
+  () => parseGeminiExplicitCacheMaxTTL(geminiExplicitCacheUpstreamMaxTTL.value).valid
+)
 
 const showApiKey = ref(false)
 const showBedrockSecret = ref(false)

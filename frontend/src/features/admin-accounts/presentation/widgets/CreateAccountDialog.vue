@@ -200,9 +200,15 @@ import {
   applyHeaderOverride,
   applyInterceptWarmup,
   isHeaderOverrideCapable,
+  isValidUpstreamRequestIDHeader,
+  UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY,
   validateHeaderOverrideRows,
   type HeaderOverrideRow
 } from '@/features/admin-accounts/presentation/credentialsBuilder'
+import {
+  GEMINI_EXPLICIT_CACHE_MAX_TTL_CREDENTIAL_KEY,
+  parseGeminiExplicitCacheMaxTTL
+} from '../accountEditorFlags'
 import { formatDateTimeLocalInput, parseDateTimeLocalInput } from '@/core/utils/format'
 import { createStableObjectKeyResolver } from '@/core/utils/stableObjectKey'
 import {
@@ -385,6 +391,9 @@ const selectedErrorCodes = ref<number[]>([])
 const customErrorCodeInput = ref<number | null>(null)
 const headerOverrideEnabled = ref(false)
 const headerOverrideRows = ref<HeaderOverrideRow[]>([])
+const upstreamRequestIdHeader = ref('')
+const geminiExplicitCacheUpstream = ref(false)
+const geminiExplicitCacheUpstreamMaxTTL = ref('')
 
 // Grok OAuth：自定义上游地址（base_url 仅改写转发端点，OAuth 授权/刷新不受影响）
 const grokOAuthCustomBaseUrlEnabled = ref(false)
@@ -800,7 +809,8 @@ const {
   bedrockAuthMode, bedrockForceGlobal, bedrockRegion, bedrockSecretAccessKey,
   bedrockSessionToken, codexFingerprintMode, codexPrewarmContinuationEnabled,
   codexThinkingTagNormalizationEnabled, codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
-  customErrorCodeInput, form, geminiAIStudioOAuthEnabled, geminiOAuth, geminiOAuthType,
+  customErrorCodeInput, form, geminiAIStudioOAuthEnabled, geminiExplicitCacheUpstream,
+  geminiExplicitCacheUpstreamMaxTTL, geminiOAuth, geminiOAuthType,
   grokOAuth, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled,
   headerOverrideRows, interceptWarmupRequests,
   loadTLSFingerprintProfiles: listTLSFingerprintProfiles,
@@ -949,17 +959,26 @@ const buildOpenAIExtra = (base?: Record<string, unknown>): Record<string, unknow
     openAITextGenerationCapabilityEnabled, openAIResponsesMode, openAIForceImageAPIEnabled,
   }, base)
 
+const applyUpstreamRequestIdHeaderExtra = (
+  base?: Record<string, unknown>
+): Record<string, unknown> | undefined => {
+  const trimmed = upstreamRequestIdHeader.value.trim()
+  if (!trimmed) return base
+  return { ...(base || {}), [UPSTREAM_REQUEST_ID_HEADER_EXTRA_KEY]: trimmed }
+}
+
 const buildOpenAICodexImportExtra = (): Record<string, unknown> | undefined => {
-  const extra = buildOpenAIExtra()
-  if (!extra) {
-    return undefined
+  const base = buildOpenAIExtra()
+  const extra = base ? { ...base } : undefined
+  if (extra) {
+    // Session imports can contain PAT or Agent Identity accounts. These use their own capabilities.
+    delete extra.excel_bps_enabled
+    if (!openAILongContextBillingTouched.value) {
+      delete extra.openai_long_context_billing_enabled
+    }
   }
-  // Session imports can contain PAT or Agent Identity accounts. These use their own capabilities.
-  delete extra.excel_bps_enabled
-  if (!openAILongContextBillingTouched.value) {
-    delete extra.openai_long_context_billing_enabled
-  }
-  return Object.keys(extra).length > 0 ? extra : undefined
+  const merged = applyUpstreamRequestIdHeaderExtra(extra && Object.keys(extra).length > 0 ? extra : undefined)
+  return merged && Object.keys(merged).length > 0 ? merged : undefined
 }
 
 const buildAnthropicExtra = (base?: Record<string, unknown>): Record<string, unknown> | undefined =>
@@ -1059,6 +1078,11 @@ const handleVertexServiceAccountDrop = async (event: DragEvent) => {
 }
 
 const handleSubmit = async () => {
+  if (!isValidUpstreamRequestIDHeader(upstreamRequestIdHeader.value)) {
+    appStore.showError(t('admin.accounts.upstreamRequestIdHeader.invalid'))
+    return
+  }
+
   // For OAuth-based type, handle OAuth flow (goes to step 2)
   if (isOAuthFlow.value) {
     if (!isGrokSSOInputMethod.value && !form.name.trim()) {
@@ -1225,6 +1249,17 @@ const handleSubmit = async () => {
   })
   if (form.platform === 'gemini') {
     credentials.tier_id = geminiTierAIStudio.value
+    if (geminiExplicitCacheUpstream.value) {
+      const parsedMaxTTL = parseGeminiExplicitCacheMaxTTL(geminiExplicitCacheUpstreamMaxTTL.value)
+      if (!parsedMaxTTL.valid) {
+        appStore.showError(t('admin.accounts.geminiExplicitCacheUpstream.maxTtlInvalid'))
+        return
+      }
+      credentials.explicit_cache_upstream = true
+      if (parsedMaxTTL.value !== null) {
+        credentials[GEMINI_EXPLICIT_CACHE_MAX_TTL_CREDENTIAL_KEY] = parsedMaxTTL.value
+      }
+    }
   }
 
   // Add model mapping if configured（OpenAI 开启自动透传时不应用）
@@ -1276,7 +1311,9 @@ const handleSubmit = async () => {
   }
 
   form.credentials = credentials
-  const extra = buildUpstreamInsufficientBalanceExtra(buildAnthropicExtra(buildOpenAIExtra()))
+  const extra = applyUpstreamRequestIdHeaderExtra(
+    buildUpstreamInsufficientBalanceExtra(buildAnthropicExtra(buildOpenAIExtra()))
+  )
 
   await doCreateAccount({
     ...form,
@@ -1305,7 +1342,7 @@ const {
 } = useCreateAccountOAuthActions({
   addMethod, allowedModels, antigravityModelMappings, antigravityOAuth, antigravityProjectId,
   apiKeyBaseUrl, applyGrokOAuthUpstreamConfig, applyOpenAIEndpointCapabilities,
-  applyTempUnschedConfig, autoPauseOnExpired, baseRpm, buildAntigravityExtra,
+  applyTempUnschedConfig, applyUpstreamRequestIdHeaderExtra, autoPauseOnExpired, baseRpm, buildAntigravityExtra,
   planType, buildOpenAICodexImportExtra, buildOpenAICompactModelMapping, buildOpenAIExtra,
   cacheTTLOverrideEnabled, cacheTTLOverrideTarget, customBaseUrl, customBaseUrlEnabled,
   doCreateAccount, editDailyResetHour, editDailyResetMode, editQuotaDailyLimit,
@@ -1340,7 +1377,8 @@ const createAccountCredentialContext = {
   bedrockRegion, bedrockSecretAccessKey, bedrockSessionToken, commonErrorCodes,
   customErrorCodeInput, customErrorCodesEnabled, editDailyResetHour, editDailyResetMode,
   editQuotaDailyLimit, editQuotaLimit, editQuotaWeeklyLimit, editResetTimezone, editWeeklyResetDay,
-  editWeeklyResetHour, editWeeklyResetMode, form, geminiTierAIStudio, getModelMappingKey,
+  editWeeklyResetHour, editWeeklyResetMode, form, geminiExplicitCacheUpstream,
+  geminiExplicitCacheUpstreamMaxTTL, geminiTierAIStudio, getModelMappingKey,
   grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled, headerOverrideRows,
   isHeaderOverrideCapable, isOAuthFlow, isOpenAIModelRestrictionDisabled, modelMappings,
   modelRestrictionMode, poolModeEnabled, poolModeRetryCount, poolModeRetryStatusCodesInput,
@@ -1367,7 +1405,8 @@ const createAccountAdvancedContext = {
   rpmLimitEnabled, rpmStickyBuffer, rpmStrategy, sessionIdMaskingEnabled, sessionIdleTimeout,
   sessionLimitEnabled, t, tempUnschedEnabled, tempUnschedPresets, tempUnschedRules,
   tlsFingerprintEnabled, tlsFingerprintProfileId, tlsFingerprintProfiles,
-  toggleOpenAIEndpointCapability, toggleOpenAILongContextBilling, umqModeOptions, userMsgQueueMode,
+  toggleOpenAIEndpointCapability, toggleOpenAILongContextBilling, umqModeOptions,
+  upstreamRequestIdHeader, userMsgQueueMode,
   webSearchEmulationMode, webSearchGlobalEnabled, windowCostEnabled, windowCostLimit,
   windowCostStickyReserve,
 } satisfies CreateAccountAdvancedContext
@@ -1404,6 +1443,7 @@ const tabBadges = computed(() => computeAccountFormBadges({
   anthropicPassthroughEnabled: anthropicPassthroughEnabled.value,
   hasQuotaLimit: Boolean(editQuotaLimit.value || editQuotaDailyLimit.value || editQuotaWeeklyLimit.value),
   hasAnthropicQuotaControl: Boolean(windowCostEnabled.value || sessionLimitEnabled.value || rpmLimitEnabled.value || sessionIdMaskingEnabled.value || cacheTTLOverrideEnabled.value),
+  hasUpstreamRequestIdHeader: Boolean(upstreamRequestIdHeader.value.trim()),
 }))
 
 const createAccountFooterContext = {

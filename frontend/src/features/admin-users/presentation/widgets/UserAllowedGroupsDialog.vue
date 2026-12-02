@@ -100,7 +100,9 @@
             <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
               {{ restrictPublicGroups ? t('admin.users.publicGroupsRestricted') : t('admin.users.publicGroups') }}
             </h4>
-            <span class="text-xs text-gray-400">({{ publicGroupConfigs.length }})</span>
+            <span class="text-xs text-gray-400" data-testid="public-groups-count">
+              ({{ restrictPublicGroups ? `${selectedPublicCount}/${publicGroupConfigs.length}` : publicGroupConfigs.length }})
+            </span>
             <label class="ml-auto flex cursor-pointer items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
               <input
                 type="checkbox"
@@ -117,19 +119,36 @@
             <div
               v-for="config in publicGroupConfigs"
               :key="config.groupId"
-              class="relative overflow-hidden rounded-xl border-2 border-green-200 bg-green-50/50 p-4 dark:border-green-800/50 dark:bg-green-900/10"
+              :data-testid="`public-group-card-${config.groupId}`"
+              class="relative overflow-hidden rounded-xl border-2 p-4 transition-all duration-200"
+              :class="
+                restrictPublicGroups
+                  ? config.isSelected
+                    ? 'border-green-400 bg-green-50/50 shadow-sm dark:border-green-600 dark:bg-green-900/20'
+                    : 'border-gray-200 bg-white hover:border-gray-300 dark:border-dark-600 dark:bg-dark-800 dark:hover:border-dark-500'
+                  : 'border-green-200 bg-green-50/50 dark:border-green-800/50 dark:bg-green-900/10'
+              "
             >
               <div class="flex items-center gap-4">
                 <!-- 未开启限制时公开分组恒可用，仅作展示；开启后才是真实开关 -->
                 <div class="flex-shrink-0">
-                  <input
+                  <label
                     v-if="restrictPublicGroups"
-                    type="checkbox"
-                    :checked="config.isSelected"
-                    :data-testid="`public-group-${config.groupId}`"
-                    class="h-5 w-5 cursor-pointer rounded-md border-2 border-green-400 text-green-600 focus:ring-green-500 dark:border-green-600"
-                    @change="togglePublicGroup(config.groupId)"
-                  />
+                    class="relative flex h-6 w-6 cursor-pointer items-center justify-center"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="config.isSelected"
+                      :data-testid="`public-group-${config.groupId}`"
+                      class="peer sr-only"
+                      @change="togglePublicGroup(config.groupId)"
+                    />
+                    <div class="h-5 w-5 rounded-md border-2 border-gray-300 transition-all peer-checked:border-primary-500 peer-checked:bg-primary-500 dark:border-dark-500 peer-checked:dark:border-primary-500">
+                      <svg v-if="config.isSelected" class="h-full w-full text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    </div>
+                  </label>
                   <div v-else class="flex h-5 w-5 items-center justify-center rounded-md border-2 border-green-400 bg-green-500 dark:border-green-600 dark:bg-green-600">
                     <svg class="h-full w-full text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
@@ -203,6 +222,7 @@
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
+import { extractApiErrorMessage } from '@/core/utils/apiError'
 import { list as listAdminGroups } from '@/features/admin-groups/data/datasources/adminGroupQueries'
 import { update as updateAdminUser } from '@/features/admin-users/data/datasources/adminUsersDatasource'
 import type { AdminUser, Group, GroupPlatform } from '@/types'
@@ -239,6 +259,7 @@ const publicGroups = computed(() => groups.value.filter((g) => !g.is_exclusive))
 
 const exclusiveGroupConfigs = computed(() => groupConfigs.value.filter((c) => c.isExclusive))
 const publicGroupConfigs = computed(() => groupConfigs.value.filter((c) => !c.isExclusive))
+const selectedPublicCount = computed(() => publicGroupConfigs.value.filter((c) => c.isSelected).length)
 
 watch(
   () => [props.show, props.user?.id] as const,
@@ -366,6 +387,7 @@ const handleSave = async () => {
     emit('close')
   } catch (error) {
     console.error('Failed to update user group config:', error)
+    appStore.showError(extractApiErrorMessage(error, t('common.error')))
   } finally {
     submitting.value = false
   }

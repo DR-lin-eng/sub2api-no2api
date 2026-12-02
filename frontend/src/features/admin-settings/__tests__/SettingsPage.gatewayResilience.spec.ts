@@ -5,6 +5,7 @@ import {
   getCodexSimulationSettings,
   getGlobalTempUnschedulableSettings,
   getOAuth401CleanupSettings,
+  getOpenAIImagesOAuthUnavailableCooldownSettings,
   getRateLimit429CooldownSettings,
   getUpstreamBillingProbeSettings,
   mountView,
@@ -15,6 +16,7 @@ import {
   updateCodexSimulationSettings,
   updateGlobalTempUnschedulableSettings,
   updateOAuth401CleanupSettings,
+  updateOpenAIImagesOAuthUnavailableCooldownSettings,
   updateOllamaCloudUsageSettings,
   updateRateLimit429CooldownSettings,
   updateSettings,
@@ -574,6 +576,44 @@ describe("admin SettingsView gateway resilience, probes, and scheduler controls"
         scheduler_v2_candidate_limit: 32,
         scheduler_v2_scan_limit: 128,
       }),
+    );
+  });
+
+  it("loads, validates 1-120 range, and saves OpenAI OAuth image cooldown settings", async () => {
+    getOpenAIImagesOAuthUnavailableCooldownSettings.mockResolvedValueOnce({
+      cooldown_minutes: 45,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+
+    const card = wrapper.get('[data-testid="openai-images-cooldown-card"]');
+    expect(card.attributes("data-settings-section")).toBe(
+      "gateway-openai-images-cooldown",
+    );
+    const input = card.get('[data-testid="openai-images-cooldown-minutes"]');
+    expect((input.element as HTMLInputElement).value).toBe("45");
+
+    await input.setValue("150");
+    expect(
+      card.find('[data-testid="openai-images-cooldown-validation-error"]').exists(),
+    ).toBe(true);
+    expect(
+      card.get('[data-testid="openai-images-cooldown-save"]').attributes("disabled"),
+    ).toBeDefined();
+
+    await input.setValue("60");
+    expect(
+      card.find('[data-testid="openai-images-cooldown-validation-error"]').exists(),
+    ).toBe(false);
+    await card.get('[data-testid="openai-images-cooldown-save"]').trigger("click");
+    await flushPromises();
+
+    expect(updateOpenAIImagesOAuthUnavailableCooldownSettings).toHaveBeenCalledWith({
+      cooldown_minutes: 60,
+    });
+    expect(showSuccess).toHaveBeenCalledWith(
+      "admin.settings.openaiImagesCooldown.saved",
     );
   });
 });

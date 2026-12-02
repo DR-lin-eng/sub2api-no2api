@@ -64,6 +64,23 @@
         />
         <p class="input-hint">{{ t('admin.users.form.rpmLimitHint') }}</p>
       </div>
+      <div class="rounded-lg border border-gray-200 p-3 dark:border-dark-700">
+        <label class="flex cursor-pointer items-start gap-2.5 text-sm text-gray-700 dark:text-gray-200">
+          <input
+            v-model="form.restrict_public_groups"
+            :disabled="!authStore.hasPermission('users.billing')"
+            type="checkbox"
+            data-test="restrict-public-groups-checkbox"
+            class="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
+          />
+          <span>
+            <span class="font-medium">{{ t('admin.users.restrictPublicGroups') }}</span>
+            <span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.users.restrictPublicGroupsHint') }}
+            </span>
+          </span>
+        </label>
+      </div>
     </form>
     <template #footer>
       <div class="flex justify-end gap-3">
@@ -97,7 +114,7 @@ const appStore = useAppStore()
 
 const authStore = useAuthStore()
 const permissionGroups = ref<{ id: string; name: string }[]>([])
-const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user', balance: '', concurrency: 1, rpm_limit: 0, scheduling_tier: 1 as RequestSchedulingTier })
+const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user', balance: '', concurrency: 1, rpm_limit: 0, scheduling_tier: 1 as RequestSchedulingTier, restrict_public_groups: false })
 
 const stepUp = useStepUp()
 const loading = ref(false)
@@ -112,7 +129,7 @@ const submit = async () => {
     if (balance !== '') {
       payload.balance = Number(balance)
     }
-    if (!authStore.hasPermission('users.billing')) { delete payload.balance; delete payload.concurrency; delete payload.rpm_limit; delete payload.scheduling_tier }
+    if (!authStore.hasPermission('users.billing')) { delete payload.balance; delete payload.concurrency; delete payload.rpm_limit; delete payload.scheduling_tier; delete payload.restrict_public_groups }
     // 创建管理员属敏感操作：后端返回 STEP_UP_REQUIRED 时弹 TOTP 验证并重试
     await stepUp.run(() => createAdminUser(payload))
     appStore.showSuccess(t('admin.users.userCreated'))
@@ -132,7 +149,7 @@ const submit = async () => {
   } finally { loading.value = false }
 }
 
-watch(() => props.show, (v) => { if(v) { Object.assign(form, { email: '', password: '', username: '', notes: '', role: 'user', balance: '', concurrency: 1, rpm_limit: 0, scheduling_tier: 1 }); if (authStore.isAdmin) listPermissionGroups().then((data) => { permissionGroups.value = data.groups }).catch(() => { permissionGroups.value = [] }) } }, { immediate: true })
+watch(() => props.show, (v) => { if(v) { Object.assign(form, { email: '', password: '', username: '', notes: '', role: 'user', balance: '', concurrency: 1, rpm_limit: 0, scheduling_tier: 1, restrict_public_groups: false }); if (authStore.isAdmin) listPermissionGroups().then((data) => { permissionGroups.value = data.groups }).catch(() => { permissionGroups.value = [] }) } }, { immediate: true })
 
 const generateRandomPassword = () => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%^&*'
