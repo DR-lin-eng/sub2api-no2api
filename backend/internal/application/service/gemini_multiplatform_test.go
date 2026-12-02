@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/stretchr/testify/require"
@@ -660,6 +661,15 @@ func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_ForcePl
 	require.NoError(t, err)
 	require.NotNil(t, acc)
 	require.Equal(t, int64(1), acc.ID)
+
+	svc.cfg = &config.Config{RunMode: config.RunModeSimple}
+	svc.cfg.SimpleMode.GroupIsolation = true
+	// The ungrouped account is also the pre-upgrade sticky account for this group.
+	cache.sessionBindings = map[string]int64{"gemini:legacy": 1}
+	acc, err = svc.SelectAccountForModelWithExclusions(ctx, &groupID, "legacy", "gemini-2.5-flash", nil)
+	require.Error(t, err)
+	require.Nil(t, acc)
+	require.Equal(t, 1, cache.deletedSessions["gemini:legacy"])
 }
 
 func TestGeminiMessagesCompatService_SelectAccountForModelWithExclusions_NoModelSupport(t *testing.T) {

@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -146,7 +147,7 @@ func TestOpenAINewAcquiredSelectionResult_ReleasesSlotWhenHydrationFails(t *test
 	}
 	releaseCalls := 0
 
-	selection, err := svc.newAcquiredSelectionResult(context.Background(), &Account{ID: 1001}, func() {
+	selection, err := svc.newAcquiredSelectionResult(context.Background(), nil, &Account{ID: 1001}, func() {
 		releaseCalls++
 	})
 
@@ -158,6 +159,34 @@ func TestOpenAINewAcquiredSelectionResult_ReleasesSlotWhenHydrationFails(t *test
 	}
 	if releaseCalls != 1 {
 		t.Fatalf("expected release to be called once, got %d", releaseCalls)
+	}
+}
+
+func TestSimpleModeGroupIsolationReleasesSlotAfterMembershipChanges(t *testing.T) {
+	groupID := int64(10)
+	cachedCandidate := &Account{ID: 1, GroupIDs: []int64{groupID}}
+	cache := &snapshotHydrationCache{
+		accounts: map[int64]*Account{1: {ID: 1, GroupIDs: []int64{20}}},
+	}
+	cfg := &config.Config{RunMode: config.RunModeSimple}
+	cfg.SimpleMode.GroupIsolation = true
+	snapshot := NewSchedulerSnapshotService(cache, nil, nil, nil, cfg)
+	gateway := &GatewayService{cfg: cfg, schedulerSnapshot: snapshot}
+	openAI := &OpenAIGatewayService{cfg: cfg, schedulerSnapshot: snapshot}
+	ctx := context.Background()
+	released := 0
+	release := func() { released++ }
+
+	selection, err := gateway.newSelectionResult(ctx, &groupID, cachedCandidate, true, release, nil)
+	if selection != nil || !errors.Is(err, ErrNoAvailableAccounts) {
+		t.Fatalf("gateway returned selection=%v, err=%v after membership changed", selection, err)
+	}
+	selection, err = openAI.newAcquiredSelectionResult(ctx, &groupID, cachedCandidate, release)
+	if selection != nil || !errors.Is(err, ErrNoAvailableAccounts) {
+		t.Fatalf("openai returned selection=%v, err=%v after membership changed", selection, err)
+	}
+	if released != 2 {
+		t.Fatalf("released %d of 2 acquired slots", released)
 	}
 }
 

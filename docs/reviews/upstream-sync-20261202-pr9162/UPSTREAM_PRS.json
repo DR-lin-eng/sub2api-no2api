@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "project_baseline": "c24a404d951190154fffd711a5fbf660676bea4e",
+  "upstream_base": "4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5",
+  "upstream_head": "667902572f6d8a064dd29cbdd05609acc549f7d6",
+  "upstream_commit_count": 3,
+  "upstream_range_diff_sha256": "8a24f6f268a8fdcf570fdcd67448e56904103178a447ffeee4c027bc4836074a",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261202/UPSTREAM_PRS.json",
+      "sha256": "9142c1b726b1a48a68276b3e5747bcb1e1f4a06a781865b8bdff02c3ef18d573"
+    }
+  ],
+  "entries": [
+    {
+      "pr": 9162,
+      "merge_sha": "667902572f6d8a064dd29cbdd05609acc549f7d6",
+      "title": "Merge pull request #9162 from GrantElizabeth/fix/simple-mode-group-isolation",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9162",
+      "diff_sha256": "8a24f6f268a8fdcf570fdcd67448e56904103178a447ffeee4c027bc4836074a",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/repository/scheduler_snapshot_membership_integration_test.go",
+        "backend/internal/service/account.go",
+        "backend/internal/service/anthropic_models_list.go",
+        "backend/internal/service/batch_image_public.go",
+        "backend/internal/service/batch_image_public_test.go",
+        "backend/internal/service/gateway_model_availability.go",
+        "backend/internal/service/gateway_profit_control_v2_test.go",
+        "backend/internal/service/gateway_scheduling.go",
+        "backend/internal/service/gateway_scheduling_slot_release_test.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/gemini_messages_compat_service.go",
+        "backend/internal/service/gemini_models_endpoints.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_account_scheduler_test.go",
+        "backend/internal/service/openai_gateway_model_availability.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_gateway_service_test.go",
+        "backend/internal/service/openai_image_size_routing.go",
+        "backend/internal/service/openai_ws_forwarder_support.go",
+        "backend/internal/service/scheduler_snapshot_hydration_test.go",
+        "backend/internal/service/scheduler_snapshot_service.go",
+        "backend/internal/service/simple_mode_group_isolation_test.go",
+        "deploy/.env.example",
+        "deploy/config.example.yaml",
+        "deploy/docker-compose.dev.yml",
+        "deploy/docker-compose.local.yml",
+        "deploy/docker-compose.standalone.yml",
+        "deploy/docker-compose.yml"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/platform/config",
+        "backend/internal/application/service/gateway_scheduling.go",
+        "backend/internal/application/service/openai_gateway_scheduling.go",
+        "backend/internal/application/service/gemini_messages_compat_service.go",
+        "backend/internal/application/service/scheduler_snapshot_membership.go",
+        "backend/internal/application/service/scheduler_snapshot_service.go",
+        "backend/internal/application/service/batch_image_public.go",
+        "backend/internal/infrastructure/repository/account_repo_scheduler_cache.go",
+        "deploy/config.example.yaml"
+      ],
+      "decision": "保留默认共享池。可选隔离覆盖普通快照、候选索引、账号归属复核、历史延续、模型诊断、独立生图与批量图片；清空账号分组时也刷新受影响的池。",
+      "reopen_when": "上游净补丁变化，或分组隔离在任一网关、缓存、粘性复用或账号移组路径出现回归。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    }
+  ],
+  "counts": {
+    "adapted-local-scope": 1
+  }
+}

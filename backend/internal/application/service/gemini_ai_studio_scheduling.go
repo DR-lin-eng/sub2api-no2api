@@ -61,7 +61,7 @@ func (s *GeminiMessagesCompatService) selectAccountForAIStudioEndpointsWithExclu
 	if selected == nil {
 		return nil, fmt.Errorf("%w: no available Gemini accounts", ErrNoAvailableAccounts)
 	}
-	return s.hydrateSelectedAccount(ctx, selected)
+	return s.hydrateSelectedAccount(ctx, groupID, selected)
 }
 
 func preferAIStudioMetadataAccount(candidate, selected *Account) bool {

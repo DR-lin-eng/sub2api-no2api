@@ -61,19 +61,23 @@ func TestSchedulerSnapshotConfiguredMembership(t *testing.T) {
 				}
 			}
 
-			for _, scope := range []string{"simple", "group", "ungrouped"} {
+			for _, scope := range []string{"simple", "group", "ungrouped", "simple-isolated-group", "simple-isolated-ungrouped"} {
 				for _, forced := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/forced=%t", scope, forced), func(t *testing.T) {
 						cfg := &config.Config{RunMode: config.RunModeStandard}
 						cfg.Gateway.Scheduling.DbFallbackEnabled = true
 						var groupID *int64
 						groups := []int64{0}
-						if scope == "group" {
+						if scope == "group" || scope == "simple-isolated-group" {
 							groupID, groups = &group.ID, []int64{group.ID}
 						}
 						if scope == "simple" {
 							cfg.RunMode = config.RunModeSimple
 							groupID, groups = &group.ID, []int64{0, group.ID, other.ID}
+						}
+						if scope == "simple-isolated-group" || scope == "simple-isolated-ungrouped" {
+							cfg.RunMode = config.RunModeSimple
+							cfg.SimpleMode.GroupIsolation = true
 						}
 						mixed := platform != service.PlatformOpenAI && !forced
 						var wantReady, wantMembers []int64
@@ -101,8 +105,8 @@ func TestSchedulerSnapshotConfiguredMembership(t *testing.T) {
 							require.ElementsMatch(t, wantReady, accountIDs(accounts), "both DB fallback and cache hit enforce current eligibility")
 						}
 						bucket := service.SchedulerBucket{Platform: platform, Mode: service.SchedulerModeSingle}
-						if scope == "group" {
-							bucket.GroupID = group.ID
+						if groupID != nil && !cfg.UsesSharedSimpleModePool() {
+							bucket.GroupID = *groupID
 						}
 						if forced {
 							bucket.Mode = service.SchedulerModeForced
@@ -118,6 +122,49 @@ func TestSchedulerSnapshotConfiguredMembership(t *testing.T) {
 						}
 						require.ElementsMatch(t, wantMembers, memberIDs, "the stored pool retains timed blocks without widening platform/group or manual eligibility")
 					})
+				}
+			}
+		})
+	}
+}
+
+func TestSimpleModeGroupIsolationReadsExistingRedisBuckets(t *testing.T) {
+	ctx := context.Background()
+	unbound := service.Account{ID: 1, Platform: service.PlatformOpenAI, Status: service.StatusActive, Schedulable: true}
+	bound := service.Account{ID: 2, Platform: service.PlatformOpenAI, Status: service.StatusActive, Schedulable: true, GroupIDs: []int64{10}}
+	bucket := service.SchedulerBucket{Platform: service.PlatformOpenAI, Mode: service.SchedulerModeSingle}
+
+	for _, engine := range []string{service.SchedulerEngineLegacy, service.SchedulerEngineV2} {
+		t.Run(engine, func(t *testing.T) {
+			cache := NewSchedulerCache(testRedis(t)).(service.SchedulerV2Cache)
+			token, err := cache.CaptureBucketWriteToken(ctx, bucket)
+			require.NoError(t, err)
+			sharedAccounts := []service.Account{unbound, bound}
+			if engine == service.SchedulerEngineV2 {
+				require.NoError(t, cache.SetCandidateIndex(ctx, bucket, token, sharedAccounts))
+				require.NoError(t, cache.SetSchedulerEngineState(ctx, service.SchedulerEngineState{
+					Engine:         engine,
+					Status:         service.SchedulerEngineStatusActive,
+					CandidateLimit: service.DefaultSchedulerCandidateFetchLimit,
+					ScanLimit:      service.DefaultSchedulerCandidateScanLimit,
+				}))
+			} else {
+				require.NoError(t, cache.SetSnapshot(ctx, bucket, token, sharedAccounts))
+			}
+
+			cfg := &config.Config{RunMode: config.RunModeSimple}
+			shared := service.NewSchedulerSnapshotService(cache, nil, nil, nil, cfg)
+			isolatedConfig := *cfg
+			isolatedConfig.SimpleMode.GroupIsolation = true
+			isolated := service.NewSchedulerSnapshotService(cache, nil, nil, nil, &isolatedConfig)
+			for _, instance := range []*service.SchedulerSnapshotService{shared, isolated, shared} {
+				accounts, _, err := instance.ListSchedulableAccounts(ctx, nil, service.PlatformOpenAI, false)
+				require.NoError(t, err)
+				if instance == isolated {
+					require.Len(t, accounts, 1)
+					require.Equal(t, unbound.ID, accounts[0].ID)
+				} else {
+					require.Len(t, accounts, 2)
 				}
 			}
 		})

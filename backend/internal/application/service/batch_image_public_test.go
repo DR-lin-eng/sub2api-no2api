@@ -846,6 +846,16 @@ func (r *publicBatchImageAccountRepo) ListSchedulableByGroupIDAndPlatform(ctx co
 	return r.ListSchedulableByPlatform(ctx, platform)
 }
 
+func (r *publicBatchImageAccountRepo) ListSchedulableUngroupedByPlatform(_ context.Context, platform string) ([]Account, error) {
+	var accounts []Account
+	for _, account := range r.accounts {
+		if account.Platform == platform && account.matchesSchedulingGroup(nil) {
+			accounts = append(accounts, account)
+		}
+	}
+	return accounts, nil
+}
+
 type publicBatchImageQueue struct {
 	enqueued []string
 	err      error

@@ -154,13 +154,17 @@ webauthn:
 # - simple: 隐藏 SaaS 功能，跳过计费和余额校验
 run_mode: "standard"
 
-# Simple mode startup options (only used when run_mode is "simple")
-# 简易模式启动选项（仅 run_mode=simple 时生效）
+# Simple mode options (only used when run_mode is "simple")
+# 简易模式选项（仅 run_mode=simple 时生效）
 simple_mode:
   # Seed missing <platform>-default groups at startup. false never deletes existing groups.
   # 启动时补齐缺失的默认分组；false 不删除已有分组，也不改变管理员并发补齐。
   # Env: SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS
   auto_create_default_groups: true
+  # Grouped keys use their effective group. Ungrouped keys use ungrouped accounts.
+  # 已分组 Key 使用实际路由分组，未分组 Key 仅使用未分组账号。
+  # Env: SIMPLE_MODE_GROUP_ISOLATION
+  group_isolation: false
   # 只检查并记录 API Key 的 5h/1d/7d 金额窗口；余额、订阅和其他配额仍不计费。
   # Env: SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED
   key_rate_limit_enabled: false

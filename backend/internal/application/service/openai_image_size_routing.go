@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 )
 
 // AccountExtraOpenAIImageSizeTiers 是账号允许承接的生图尺寸档位列表，档位口径与
@@ -349,7 +347,7 @@ func (s *OpenAIGatewayService) openAIImageSizeTierUnsupportedInGroup(
 	requestedModel = strings.TrimSpace(requestedModel)
 	queryGroupID := groupID
 	includeGrouped := false
-	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
+	if s.cfg.UsesSharedSimpleModePool() {
 		queryGroupID = nil
 		includeGrouped = true
 	}

@@ -12,14 +12,14 @@ func (s *SchedulerSnapshotService) loadAccountsFromDB(ctx context.Context, bucke
 		return nil, ErrSchedulerCacheNotReady
 	}
 	var groupID *int64
-	if !s.isRunModeSimple() && bucket.GroupID > 0 {
+	if !s.cfg.UsesSharedSimpleModePool() && bucket.GroupID > 0 {
 		groupID = &bucket.GroupID
 	}
 	platforms := []string{bucket.Platform}
 	if useMixed {
 		platforms = append(platforms, PlatformAntigravity)
 	}
-	accounts, err := s.accountRepo.ListModelAvailabilityCandidates(ctx, groupID, platforms, s.isRunModeSimple())
+	accounts, err := s.accountRepo.ListModelAvailabilityCandidates(ctx, groupID, platforms, s.cfg.UsesSharedSimpleModePool())
 	if err != nil || !useMixed {
 		return accounts, err
 	}
@@ -43,10 +43,10 @@ func schedulableAccountValues(accounts []Account) []Account {
 	return result
 }
 
-func derefSchedulableAccounts(accounts []*Account) []Account {
+func derefSchedulableAccounts(accounts []*Account, groupID *int64, requireMembership bool) []Account {
 	result := make([]Account, 0, len(accounts))
 	for _, account := range accounts {
-		if account != nil && account.IsSchedulable() {
+		if account != nil && (!requireMembership || account.matchesSchedulingGroup(groupID)) && account.IsSchedulable() {
 			result = append(result, *account)
 		}
 	}
@@ -58,7 +58,7 @@ func (s *SchedulerSnapshotService) loadImageSchedulingAccountsFromDB(ctx context
 		return nil, ErrSchedulerCacheNotReady
 	}
 	groupID := bucket.GroupID
-	if s.isRunModeSimple() {
+	if s.cfg.UsesSharedSimpleModePool() {
 		groupID = 0
 	}
 
@@ -68,7 +68,7 @@ func (s *SchedulerSnapshotService) loadImageSchedulingAccountsFromDB(ctx context
 		var err error
 		if groupID > 0 {
 			accounts, err = s.accountRepo.ListSchedulableByGroupIDAndPlatforms(ctx, groupID, platforms)
-		} else if s.isRunModeSimple() {
+		} else if s.cfg.UsesSharedSimpleModePool() {
 			accounts, err = s.accountRepo.ListSchedulableByPlatforms(ctx, platforms)
 		} else {
 			accounts, err = s.accountRepo.ListSchedulableUngroupedByPlatforms(ctx, platforms)
@@ -89,7 +89,7 @@ func (s *SchedulerSnapshotService) loadImageSchedulingAccountsFromDB(ctx context
 	if groupID > 0 {
 		return s.accountRepo.ListSchedulableByGroupIDAndPlatform(ctx, groupID, bucket.Platform)
 	}
-	if s.isRunModeSimple() {
+	if s.cfg.UsesSharedSimpleModePool() {
 		return s.accountRepo.ListSchedulableByPlatform(ctx, bucket.Platform)
 	}
 	return s.accountRepo.ListSchedulableUngroupedByPlatform(ctx, bucket.Platform)

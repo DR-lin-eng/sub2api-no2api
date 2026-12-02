@@ -275,7 +275,8 @@ func (s *SchedulerSnapshotService) ListSchedulableAccounts(ctx context.Context, 
 		if err != nil {
 			logger.LegacyPrintf("service.scheduler_snapshot", "[Scheduler] cache read failed: bucket=%s err=%v", bucket.String(), err)
 		} else if hit {
-			return derefSchedulableAccounts(cached), useMixed, nil
+			// A shared-pool node may have written bucket zero before isolation was enabled.
+			return derefSchedulableAccounts(cached, groupID, s.cfg.SimpleModeGroupIsolationEnabled()), useMixed, nil
 		}
 		token, err := s.cache.CaptureBucketWriteToken(ctx, bucket)
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -635,8 +636,14 @@ func (s *SchedulerSnapshotService) schedulerV2CandidateMatchesBucket(account *Ac
 	if account == nil || !schedulerV2AccountBelongsToBucket(account, bucket) {
 		return false
 	}
-	if s.isRunModeSimple() {
+	if s.cfg.UsesSharedSimpleModePool() {
 		return true
+	}
+	if s.cfg.SimpleModeGroupIsolationEnabled() {
+		if bucket.GroupID <= 0 {
+			return account.matchesSchedulingGroup(nil)
+		}
+		return account.matchesSchedulingGroup(&bucket.GroupID)
 	}
 	if bucket.GroupID <= 0 {
 		return len(account.GroupIDs) == 0
@@ -889,10 +896,8 @@ func (s *SchedulerSnapshotService) handleOutboxEvent(ctx context.Context, event 
 		return s.handleLastUsedEvent(ctx, event.Payload)
 	case SchedulerOutboxEventAccountBulkChanged:
 		return s.handleBulkAccountEvent(ctx, event.Payload, seen)
-	case SchedulerOutboxEventAccountGroupsChanged:
-		return s.handleAccountEvent(ctx, event.AccountID, event.Payload, seen)
-	case SchedulerOutboxEventAccountChanged:
-		return s.handleAccountEvent(ctx, event.AccountID, event.Payload, seen)
+	case SchedulerOutboxEventAccountGroupsChanged, SchedulerOutboxEventAccountChanged:
+		return s.handleAccountEvent(ctx, event, seen)
 	case SchedulerOutboxEventGroupChanged:
 		return s.handleGroupEvent(ctx, event.GroupID, seen)
 	case SchedulerOutboxEventFullRebuild:
@@ -1102,7 +1107,8 @@ func (s *SchedulerSnapshotService) handleBulkAccountEvent(ctx context.Context, p
 	return s.rebuildBuckets(ctx, buckets, "account_bulk_change")
 }
 
-func (s *SchedulerSnapshotService) handleAccountEvent(ctx context.Context, accountID *int64, payload map[string]any, seen map[batchSeenKey]struct{}) error {
+func (s *SchedulerSnapshotService) handleAccountEvent(ctx context.Context, event SchedulerOutboxEvent, seen map[batchSeenKey]struct{}) error {
+	accountID := event.AccountID
 	if accountID == nil || *accountID <= 0 {
 		return nil
 	}
@@ -1111,8 +1117,8 @@ func (s *SchedulerSnapshotService) handleAccountEvent(ctx context.Context, accou
 	}
 
 	var groupIDs []int64
-	if payload != nil {
-		groupIDs = parseInt64Slice(payload["group_ids"])
+	if event.Payload != nil {
+		groupIDs = parseInt64Slice(event.Payload["group_ids"])
 	}
 
 	account, err := s.accountRepo.GetByID(ctx, *accountID)
@@ -1145,7 +1151,9 @@ func (s *SchedulerSnapshotService) handleAccountEvent(ctx context.Context, accou
 	if len(groupIDs) == 0 {
 		groupIDs = account.GroupIDs
 	}
-	return s.rebuildByAccount(ctx, account, groupIDs, "account_change", seen)
+	// A membership change can move an account into or out of the ungrouped pool.
+	rebuildUngrouped := event.EventType == SchedulerOutboxEventAccountGroupsChanged && s.cfg.SimpleModeGroupIsolationEnabled()
+	return s.rebuildByAccount(ctx, account, groupIDs, rebuildUngrouped, "account_change", seen)
 }
 
 func (s *SchedulerSnapshotService) reconcileSchedulerV2Account(ctx context.Context, account *Account) error {
@@ -1161,7 +1169,7 @@ func (s *SchedulerSnapshotService) schedulerV2BucketsForAccount(account *Account
 	if !schedulerV2PotentialAccount(account) {
 		return nil
 	}
-	if s.isRunModeSimple() || len(account.GroupIDs) == 0 {
+	if s.cfg.UsesSharedSimpleModePool() || len(account.GroupIDs) == 0 {
 		return schedulerV2BucketsForAccountGroup(account, 0, account.Platform)
 	}
 	buckets := make([]SchedulerBucket, 0, len(account.GroupIDs)*3)
@@ -1222,7 +1230,7 @@ func schedulerV2AccountGroupPlatform(account *Account, groupID int64) string {
 }
 
 func (s *SchedulerSnapshotService) handleGroupEvent(ctx context.Context, groupID *int64, seen map[batchSeenKey]struct{}) error {
-	if groupID == nil || *groupID <= 0 || s.isRunModeSimple() {
+	if groupID == nil || *groupID <= 0 || s.cfg.UsesSharedSimpleModePool() {
 		return nil
 	}
 	if seen != nil {
@@ -1254,7 +1262,7 @@ func (s *SchedulerSnapshotService) reconcileGroupLifecycle(ctx context.Context, 
 // active 仅 Reopen canonical bucket；missing/inactive 同时 Retire canonical 与已登记历史 bucket；
 // group event 路径只有在权威决策和后续重建全部成功后才会标记 seen。
 func (s *SchedulerSnapshotService) prepareGroupLifecycle(ctx context.Context, groupID int64, knownHistorical []SchedulerBucket) (plan schedulerGroupLifecyclePlan, retErr error) {
-	if groupID <= 0 || s.isRunModeSimple() {
+	if groupID <= 0 || s.cfg.UsesSharedSimpleModePool() {
 		return schedulerGroupLifecyclePlan{}, nil
 	}
 	if s.cache == nil || s.groupRepo == nil {
@@ -1343,13 +1351,13 @@ func markGroupLifecycleSeen(seen map[batchSeenKey]struct{}, groupID int64) {
 	}
 }
 
-func (s *SchedulerSnapshotService) rebuildByAccount(ctx context.Context, account *Account, groupIDs []int64, reason string, seen map[batchSeenKey]struct{}) error {
+func (s *SchedulerSnapshotService) rebuildByAccount(ctx context.Context, account *Account, groupIDs []int64, rebuildUngrouped bool, reason string, seen map[batchSeenKey]struct{}) error {
 	if account == nil {
 		return nil
 	}
 	groupIDs = s.normalizeGroupIDs(groupIDs)
-	if len(groupIDs) == 0 {
-		return nil
+	if rebuildUngrouped && groupIDs[0] > 0 {
+		groupIDs = append(groupIDs, 0)
 	}
 
 	buckets := s.bucketsForPlatform(account.Platform, groupIDs, seen)
@@ -1803,9 +1811,9 @@ func (s *SchedulerSnapshotService) loadSchedulerV2CandidatesFromDB(
 	if !cached {
 		var err error
 		switch {
-		case bucket.GroupID > 0 && !s.isRunModeSimple():
+		case bucket.GroupID > 0 && !s.cfg.UsesSharedSimpleModePool():
 			accounts, err = s.accountRepo.ListByGroup(ctx, bucket.GroupID)
-		case s.isRunModeSimple():
+		case s.cfg.UsesSharedSimpleModePool():
 			accounts, err = s.accountRepo.ListActive(ctx)
 		default:
 			accounts, err = s.accountRepo.ListAllWithFilters(ctx, "", "", StatusActive, "", AccountListGroupUngrouped, "")
@@ -1847,16 +1855,16 @@ func (s *SchedulerSnapshotService) rebuildFullSnapshot(ctx context.Context, reas
 		return ErrSchedulerCacheNotReady
 	}
 
-	// 当前模式所需的全局读取必须先成功：桶注册表始终必需，standard 还需活跃分组 ID；
+	// 当前模式所需的全局读取必须先成功：桶注册表始终必需，按分组调度还需活跃分组 ID；
 	// 失败时不执行 Capture/Retire/Reopen 或 DB 查询。
-	// simple 模式不获取分组生命周期权威；standard 的 stale candidate 仍须在租约内 fresh 确认后才能退休。
+	// 按分组调度时，历史桶须在租约内重新确认分组状态后才可退休。
 	registered, err := s.cache.ListBuckets(ctx)
 	if err != nil {
 		return err
 	}
 	registered = dedupeBuckets(registered)
 
-	if s.isRunModeSimple() {
+	if s.cfg.UsesSharedSimpleModePool() {
 		canonical := schedulerCanonicalBuckets(0)
 		captured, err := s.captureFullRebuildCanonicalTasks(ctx, canonical)
 		if err != nil {
@@ -2300,7 +2308,7 @@ func (s *SchedulerSnapshotService) bucketFor(groupID *int64, platform string, mo
 }
 
 func (s *SchedulerSnapshotService) normalizeGroupID(groupID *int64) int64 {
-	if s.isRunModeSimple() {
+	if s.cfg.UsesSharedSimpleModePool() {
 		return 0
 	}
 	if groupID == nil || *groupID <= 0 {
@@ -2310,7 +2318,7 @@ func (s *SchedulerSnapshotService) normalizeGroupID(groupID *int64) int64 {
 }
 
 func (s *SchedulerSnapshotService) normalizeGroupIDs(groupIDs []int64) []int64 {
-	if s.isRunModeSimple() {
+	if s.cfg.UsesSharedSimpleModePool() {
 		return []int64{0}
 	}
 	if len(groupIDs) == 0 {
@@ -2372,10 +2380,6 @@ func (s *SchedulerSnapshotService) withFallbackTimeout(ctx context.Context) (con
 		}
 	}
 	return context.WithTimeout(ctx, timeout)
-}
-
-func (s *SchedulerSnapshotService) isRunModeSimple() bool {
-	return s.cfg != nil && s.cfg.RunMode == config.RunModeSimple
 }
 
 func (s *SchedulerSnapshotService) outboxPollInterval() time.Duration {

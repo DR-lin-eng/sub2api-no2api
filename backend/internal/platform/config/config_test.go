@@ -685,6 +685,28 @@ func TestLoadIdempotencyConfigFromEnv(t *testing.T) {
 	}
 }
 
+func TestSimpleModeGroupIsolationConfig(t *testing.T) {
+	resetViperWithJWTSecret(t)
+	t.Setenv("RUN_MODE", RunModeSimple)
+	t.Setenv("SIMPLE_MODE_GROUP_ISOLATION", "")
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.True(t, cfg.UsesSharedSimpleModePool())
+
+	t.Setenv("SIMPLE_MODE_GROUP_ISOLATION", "true")
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.True(t, cfg.SimpleModeGroupIsolationEnabled())
+	require.False(t, cfg.UsesSharedSimpleModePool())
+
+	t.Setenv("RUN_MODE", RunModeStandard)
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.False(t, cfg.SimpleModeGroupIsolationEnabled())
+	require.False(t, cfg.UsesSharedSimpleModePool())
+}
+
 func TestLoadSchedulingConfigFromEnv(t *testing.T) {
 	resetViperWithJWTSecret(t)
 	t.Setenv("GATEWAY_SCHEDULING_STICKY_SESSION_MAX_WAITING", "5")
