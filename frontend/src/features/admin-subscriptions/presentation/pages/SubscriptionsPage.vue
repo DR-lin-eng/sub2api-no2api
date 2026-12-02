@@ -39,8 +39,8 @@
           :data="subscriptions"
           :loading="loading"
           :server-side-sort="true"
-          :sort-key="params.sort_by"
-          :sort-order="params.sort_order"
+          :current-sort-key="params.sort_by"
+          :current-sort-order="params.sort_order"
           row-key="id"
           selectable
           :selected-keys="selection.selectedIds.value"
