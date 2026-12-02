@@ -2,17 +2,15 @@
 
 ## Responsibilities
 
-- `data/datasources/`: public model-plaza API contract and request adapter.
-- `presentation/pages/`: standalone and authenticated-layout page composition.
-- `presentation/widgets/`: filtering, group summaries, and pricing tables.
-- `__tests__/`: feature-level rendering and pricing regressions.
+- `data/datasources/`: public model-plaza API contract (`GET /api/v1/model-plaza?compact=1`) and client-side `official_catalog` hydration.
+- `presentation/pages/`: standalone and authenticated-layout page composition (`ModelPlazaPage.vue`).
+- `presentation/utils/`: pure pricing, real-time peak evaluation, and cross-group model deduplication helpers (`plazaPricing.ts`).
+- `presentation/widgets/`:
+  - `PlazaCommandBar.vue`: single-row 48px sticky search, compact filter popover, live peak toggle, and view switcher.
+  - `PlazaModelCatalogView.vue`: default Model-First deduplicated catalog with vendor tabs, lowest price highlights, and inline cross-group comparison.
+  - `PlazaMasterDetailView.vue` (`PlazaGroupSidebar.vue` + `PlazaGroupDetailPane.vue`): two-column group workbench that mounts only the active group at a time (with mobile Bottom Sheet switcher).
+  - `PlazaQuickConnectDrawer.vue`: slide-over quick-connect panel linking to `/keys?action=create&group_id=` with ready-to-copy client snippets.
+  - `PlazaModelPricingTable.vue`: responsive pricing table with toggleable official-price columns and mobile compact cards.
+- `__tests__/`: feature-level pricing, catalog deduplication, URL query sync, and component tests.
 
-The public route is `/model-plaza`. Availability and authentication behavior are
-controlled by the public settings returned by the backend; the backend remains
-the authority for feature access and exclusive-group visibility.
-
-`model_plaza_auto_public_models` is an opt-in display policy. When enabled, the
-backend supplements every active non-exclusive group with platform defaults and
-schedulable-account model mappings. Configured channel prices take precedence;
-the global pricing catalog is only a display fallback and does not change
-gateway availability or billing.
+The public route is `/model-plaza` and supports bidirectional URL query synchronization (`view`, `group`, `q`, `platform`, `mode`, `rate`, `vendor`, `exclusive`, `subscription`, `peak`) while preserving `embedded=1`. Availability and exclusive-group visibility are enforced by the backend; anonymous responses support ETag/304 and short public caching, while authenticated responses strictly use `Cache-Control: private, no-store`.

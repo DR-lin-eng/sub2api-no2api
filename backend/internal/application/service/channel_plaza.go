@@ -5,7 +5,35 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
+
+const plazaCacheTTL = 45 * time.Second
+
+type plazaCacheKey struct {
+	autoPublicModels bool
+	withModelSource  bool
+	cnyEnabled       bool
+}
+
+func (k plazaCacheKey) sfKey() string {
+	return fmt.Sprintf("plaza:%t:%t:%t", k.autoPublicModels, k.withModelSource, k.cnyEnabled)
+}
+
+type plazaSnapshot struct {
+	groups   []PlazaGroup
+	loadedAt time.Time
+}
+
+// PlazaModelCapabilities describes display-only model metadata exposed in the
+// compact plaza catalog so the UI can show context/cache/reasoning/vision tags.
+type PlazaModelCapabilities struct {
+	Mode                  string
+	SupportsPromptCaching bool
+	LongContextThreshold  int
+	SupportsVision        bool
+	SupportsReasoning     bool
+}
 
 // PlazaOfficialPricing 模型广场展示用的 LiteLLM 官方参考价（USD per token）。
 // 字段为 nil 表示官方数据中该项缺失（0 视为未配置）。
@@ -27,6 +55,7 @@ type PlazaModel struct {
 	Platform        string
 	Pricing         *ChannelModelPricing
 	OfficialPricing *PlazaOfficialPricing
+	Capabilities    *PlazaModelCapabilities
 	Currency        string // "CNY" when Pricing is the official RMB price; empty = USD
 }
 
@@ -42,6 +71,7 @@ type PlazaGroup struct {
 	Platform             string
 	SubscriptionType     string
 	RateMultiplier       float64
+	SortOrder            int
 	PeakRateEnabled      bool
 	PeakStart            string
 	PeakEnd              string
@@ -67,21 +97,98 @@ type PlazaListOptions struct {
 	ModelSource      PlazaModelSource
 }
 
+// InvalidatePlazaCache clears cached plaza snapshots so subsequent reads rebuild
+// from the latest channels, groups, and pricing configuration.
+func (s *ChannelService) InvalidatePlazaCache() {
+	if s == nil {
+		return
+	}
+	s.plazaCacheMu.Lock()
+	s.plazaCacheGeneration++
+	s.plazaSnapshots = nil
+	s.plazaCacheMu.Unlock()
+	for _, autoPublic := range []bool{false, true} {
+		for _, withSource := range []bool{false, true} {
+			for _, cny := range []bool{false, true} {
+				s.plazaCacheSF.Forget((plazaCacheKey{
+					autoPublicModels: autoPublic,
+					withModelSource:  withSource,
+					cnyEnabled:       cny,
+				}).sfKey())
+			}
+		}
+	}
+}
+
+func (s *ChannelService) isPlazaCNYEnabled() bool {
+	return s.plazaCNYPricing("deepseek-flash") != nil
+}
+
 // ListPlazaGroups 返回模型广场数据：每个活跃分组附带其可用模型与定价。
 //
-// 聚合口径与 ListAvailable 一致（Active 渠道、SupportedModels ∪ 全局定价回落、
-// 平台隔离），仅把顶层从渠道换成分组：
-//   - 渠道按 lower(name) 排序后遍历，保证同名模型去重结果确定；
-//   - 同分组同名模型「先见者胜」，仅当已存条目无定价而新条目有定价时升级替换；
-//   - 图片计费模型按实收口径合成展示档位价（分组图片价 > 渠道档位价 >
-//     渠道默认按次价），不修改渠道定价缓存；
-//   - 每个模型附带 LiteLLM 官方参考价（查不到为 nil）；
-//   - AutoPublicModels 开启时，非专属分组会补齐平台默认模型与可调度账号模型；
-//   - 只返回 Models 非空的分组；分组按 RateMultiplier 升序（同倍率按名称），
-//     组内模型按名称排序。
-//
-// 可见性过滤（专属分组）不在此层做，由 handler 按登录态裁剪。
+// 使用 45s 进程内快照缓存 + singleflight 防击穿；写路径调用 InvalidateCache/InvalidatePlazaCache
+// 时立即失效，避免多分组 × 多模型场景下重复查库与全量聚合。
 func (s *ChannelService) ListPlazaGroups(ctx context.Context, opts PlazaListOptions) ([]PlazaGroup, error) {
+	key := plazaCacheKey{
+		autoPublicModels: opts.AutoPublicModels,
+		withModelSource:  opts.ModelSource != nil,
+		cnyEnabled:       s.isPlazaCNYEnabled(),
+	}
+	if snap := s.loadPlazaSnapshot(key); snap != nil {
+		return snap.groups, nil
+	}
+
+	result, err, _ := s.plazaCacheSF.Do(key.sfKey(), func() (any, error) {
+		if snap := s.loadPlazaSnapshot(key); snap != nil {
+			return snap.groups, nil
+		}
+		s.plazaCacheMu.Lock()
+		gen := s.plazaCacheGeneration
+		s.plazaCacheMu.Unlock()
+
+		buildCtx := ctx
+		if buildCtx == nil {
+			buildCtx = context.Background()
+		}
+		groups, err := s.buildPlazaGroups(context.WithoutCancel(buildCtx), opts)
+		if err != nil {
+			return nil, err
+		}
+
+		s.plazaCacheMu.Lock()
+		if gen == s.plazaCacheGeneration {
+			if s.plazaSnapshots == nil {
+				s.plazaSnapshots = make(map[plazaCacheKey]*plazaSnapshot, 4)
+			}
+			s.plazaSnapshots[key] = &plazaSnapshot{
+				groups:   groups,
+				loadedAt: time.Now(),
+			}
+		}
+		s.plazaCacheMu.Unlock()
+		return groups, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	groups, _ := result.([]PlazaGroup)
+	return groups, nil
+}
+
+func (s *ChannelService) loadPlazaSnapshot(key plazaCacheKey) *plazaSnapshot {
+	s.plazaCacheMu.Lock()
+	defer s.plazaCacheMu.Unlock()
+	if s.plazaSnapshots == nil {
+		return nil
+	}
+	snap := s.plazaSnapshots[key]
+	if snap == nil || time.Since(snap.loadedAt) >= plazaCacheTTL {
+		return nil
+	}
+	return snap
+}
+
+func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOptions) ([]PlazaGroup, error) {
 	channels, err := s.repo.ListAll(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list channels: %w", err)
@@ -113,6 +220,7 @@ func (s *ChannelService) ListPlazaGroups(ctx context.Context, opts PlazaListOpti
 			Platform:             g.Platform,
 			SubscriptionType:     g.SubscriptionType,
 			RateMultiplier:       g.RateMultiplier,
+			SortOrder:            g.SortOrder,
 			PeakRateEnabled:      g.PeakRateEnabled,
 			PeakStart:            g.PeakStart,
 			PeakEnd:              g.PeakEnd,
@@ -215,6 +323,7 @@ func (s *ChannelService) ListPlazaGroups(ctx context.Context, opts PlazaListOpti
 	}
 
 	officialMemo := make(map[string]*PlazaOfficialPricing)
+	capMemo := make(map[string]*PlazaModelCapabilities)
 	out := make([]PlazaGroup, 0, len(order))
 	for _, gid := range order {
 		pg := byGroup[gid]
@@ -229,6 +338,7 @@ func (s *ChannelService) ListPlazaGroups(ctx context.Context, opts PlazaListOpti
 		})
 		for j := range pg.Models {
 			pg.Models[j].OfficialPricing = s.lookupOfficialPricing(pg.Models[j].Name, officialMemo)
+			pg.Models[j].Capabilities = s.lookupModelCapabilities(pg.Models[j].Name, pg.Models[j].Pricing, capMemo)
 		}
 		out = append(out, *pg)
 	}
@@ -420,4 +530,93 @@ func (s *ChannelService) lookupCatalogPricing(modelName string) *LiteLLMModelPri
 		return nil
 	}
 	return s.pricingService.GetModelPricing(modelName)
+}
+
+func (s *ChannelService) lookupModelCapabilities(
+	modelName string,
+	pricing *ChannelModelPricing,
+	memo map[string]*PlazaModelCapabilities,
+) *PlazaModelCapabilities {
+	key := strings.ToLower(strings.TrimSpace(modelName))
+	if key == "" {
+		return nil
+	}
+	if cached, ok := memo[key]; ok {
+		return cached
+	}
+
+	caps := &PlazaModelCapabilities{}
+	if pricing != nil {
+		if pricing.BillingMode != "" && pricing.BillingMode != BillingModeToken {
+			caps.Mode = string(pricing.BillingMode)
+		}
+		if pricing.CacheWritePrice != nil || pricing.CacheWrite1hPrice != nil ||
+			pricing.CacheWrite12hPrice != nil || pricing.CacheReadPrice != nil {
+			caps.SupportsPromptCaching = true
+		}
+		for _, iv := range pricing.Intervals {
+			if iv.MaxTokens != nil && *iv.MaxTokens > caps.LongContextThreshold {
+				caps.LongContextThreshold = *iv.MaxTokens
+			}
+			if iv.MinTokens > caps.LongContextThreshold {
+				caps.LongContextThreshold = iv.MinTokens
+			}
+		}
+	}
+	if lp := s.lookupCatalogPricing(modelName); lp != nil {
+		if caps.Mode == "" && lp.Mode != "" {
+			caps.Mode = lp.Mode
+		}
+		if lp.SupportsPromptCaching || lp.CacheReadInputTokenCost > 0 || lp.CacheCreationInputTokenCost > 0 {
+			caps.SupportsPromptCaching = true
+		}
+		if lp.LongContextInputTokenThreshold > caps.LongContextThreshold {
+			caps.LongContextThreshold = lp.LongContextInputTokenThreshold
+		}
+		if lp.InputCostPerImageToken > 0 {
+			caps.SupportsVision = true
+		}
+	}
+	if inferModelSupportsVision(key) {
+		caps.SupportsVision = true
+	}
+	if inferModelSupportsReasoning(key) {
+		caps.SupportsReasoning = true
+	}
+	if caps.Mode == "" && !caps.SupportsPromptCaching && caps.LongContextThreshold == 0 &&
+		!caps.SupportsVision && !caps.SupportsReasoning {
+		memo[key] = nil
+		return nil
+	}
+	memo[key] = caps
+	return caps
+}
+
+func inferModelSupportsVision(lower string) bool {
+	if strings.Contains(lower, "image") || strings.Contains(lower, "video") || strings.Contains(lower, "veo") || strings.Contains(lower, "sora") {
+		return false
+	}
+	for _, token := range []string{
+		"claude-3", "claude-4", "claude-opus-4", "claude-sonnet-4", "claude-haiku-4",
+		"gpt-4o", "gpt-4.1", "gpt-5", "o3", "o4",
+		"gemini-", "grok-2-vision", "grok-3", "grok-4", "vl", "kimi-k2.5",
+	} {
+		if strings.Contains(lower, token) {
+			return true
+		}
+	}
+	return false
+}
+
+func inferModelSupportsReasoning(lower string) bool {
+	for _, token := range []string{
+		"o1", "o3", "o4", "gpt-5", "deepseek-r1", "deepseek-reasoner",
+		"claude-opus-4", "claude-sonnet-4", "claude-3-7", "claude-3.7",
+		"gemini-2.5", "gemini-3", "thinking", "reason", "qwq", "grok-3-mini", "grok-4",
+	} {
+		if strings.Contains(lower, token) {
+			return true
+		}
+	}
+	return false
 }

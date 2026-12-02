@@ -807,12 +807,92 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: '模型广场',
-    description: '按分组浏览可用模型与价格',
+    description: '跨分组模型比价与分组选型工作台',
     loading: '加载中...',
     empty: '暂无可展示的分组',
     loadFailed: '加载模型广场失败',
-    noSearchResult: '没有匹配的模型',
+    noSearchResult: '没有匹配的模型或分组',
     anonymousHint: '登录后可查看你的专属分组与专属倍率',
+    views: {
+      models: '模型目录',
+      groups: '分组工作台'
+    },
+    commandBar: {
+      searchPlaceholder: '搜索模型名称、分组或平台...',
+      filters: '筛选',
+      filterTitle: '高级筛选',
+      resetFilters: '重置筛选',
+      billingModeLabel: '计费模式',
+      onlyExclusive: '仅看专属分组',
+      onlySubscription: '仅看订阅分组',
+      basePrice: '按基准价',
+      livePeakPrice: '按当前实时价',
+      peakToggleHint: '切换按分组基准倍率或按当前服务器实时峰谷倍率展示价格',
+      viewSwitchLabel: '切换广场视图'
+    },
+    modes: {
+      token: 'Token 计费',
+      image: '生图',
+      video: '视频',
+      perRequest: '按次'
+    },
+    vendors: {
+      media: '生图与视频',
+      other: '其他'
+    },
+    capabilities: {
+      reasoning: '推理',
+      vision: '视觉'
+    },
+    peak: {
+      activeNow: '含高峰生效',
+      shortPeak: '高峰',
+      offPeakNow: '当前平谷',
+      offPeakDetail: '当前平谷（基准价）',
+      activeDetail: '当前高峰 ×{multiplier}',
+      peakMultiplierBadge: '高峰 ×{multiplier}'
+    },
+    catalog: {
+      summary: '{models} 个模型 · 覆盖 {groups} 个分组',
+      sortRecommended: '默认推荐',
+      sortPriceAsc: '实付价从低到高',
+      sortGroupsDesc: '可用分组最多',
+      sortNameAsc: '名称 A-Z',
+      availableGroups: '共 {count} 个可用分组（{rate}x 起）',
+      fromSuffix: '起',
+      officialShort: '官方',
+      compareOffers: '展开比价',
+      collapseOffers: '收起比价',
+      lowestBadge: '最低',
+      actions: '操作',
+      viewGroup: '看分组',
+      createKey: '建 Key',
+      showingCount: '当前展示 {shown} / {total} 个模型',
+      loadMore: '再加载 {count} 个',
+      showAll: '显示全部'
+    },
+    workbench: {
+      filterGroupsPlaceholder: '筛分组 ({count})...',
+      noMatchingGroups: '没有匹配的分组',
+      modelCount: '{count} 模型',
+      currentGroup: '当前分组',
+      switchGroup: '切换分组',
+      selectGroupTitle: '选择分组 ({count})',
+      bindGroupCreateKey: '绑定此分组建 Key',
+      innerSearchPlaceholder: '组内搜索模型...',
+      showOfficialPrice: '官方参考价'
+    },
+    quickConnect: {
+      title: '快速接入与建 Key',
+      subtitle: '创建绑定此分组的 API Key，并复制即用接入代码',
+      selectedModel: '已选模型',
+      stepKey: '创建绑定分组的 API Key',
+      createKeyForGroup: '前往创建绑定「{group}」的 Key',
+      loginToCreateKey: '登录后创建绑定此分组的 Key',
+      createKeyHint: '跳转后将自动为您预选该分组，无需手动查找。',
+      stepSnippet: '客户端接入示例',
+      shortAction: '接入'
+    },
     filters: {
       platformLabel: '平台',
       groupLabel: '分组',

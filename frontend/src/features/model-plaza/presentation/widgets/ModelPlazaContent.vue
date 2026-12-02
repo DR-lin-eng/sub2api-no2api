@@ -1,28 +1,35 @@
 <template>
-  <div class="space-y-5">
-    <!-- 页头(独立形态下展示标题;后台形态 AppHeader 已有页面标题) -->
-    <div v-if="!embedded">
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white sm:text-3xl">{{ t('modelPlaza.title') }}</h1>
-      <p class="mt-1.5 text-sm text-gray-500 dark:text-dark-400">{{ t('modelPlaza.description') }}</p>
+  <div class="space-y-4">
+    <!-- Compact Page Header (standalone mode only; AppLayout already renders page header) -->
+    <div v-if="!embedded" class="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900 dark:text-white sm:text-3xl">{{ t('modelPlaza.title') }}</h1>
+        <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">{{ t('modelPlaza.description') }}</p>
+      </div>
+      <p
+        v-if="!isAuthenticated"
+        class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-dark-500"
+      >
+        <Icon name="infoCircle" size="xs" class="h-3.5 w-3.5" />
+        {{ t('modelPlaza.anonymousHint') }}
+      </p>
     </div>
-
-    <!-- 全局价格说明(管理员配置,Markdown) -->
-    <div
-      v-if="descriptionHtml"
-      class="plaza-description rounded-2xl border border-gray-100 bg-white px-5 py-4 text-sm shadow-card dark:border-dark-700/50 dark:bg-dark-800/50"
-      v-html="descriptionHtml"
-    ></div>
-
-    <!-- 未登录提示 -->
     <p
-      v-if="!isAuthenticated"
+      v-else-if="!isAuthenticated"
       class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-dark-500"
     >
       <Icon name="infoCircle" size="xs" class="h-3.5 w-3.5" />
       {{ t('modelPlaza.anonymousHint') }}
     </p>
 
-    <!-- 加载/错误/空 -->
+    <!-- 全局价格说明(管理员配置,Markdown;保留 DOMPurify 净化回归约束) -->
+    <div
+      v-if="descriptionHtml"
+      class="plaza-description rounded-2xl border border-gray-100 bg-white px-5 py-3.5 text-sm shadow-card dark:border-dark-700/50 dark:bg-dark-800/50"
+      v-html="descriptionHtml"
+    ></div>
+
+    <!-- Loading / Error / Empty -->
     <div v-if="loading" class="flex min-h-[240px] items-center justify-center">
       <div class="h-8 w-8 animate-spin rounded-full border-2 border-primary-600/25 border-t-primary-600 dark:border-primary-400/25 dark:border-t-primary-400"></div>
     </div>
@@ -32,49 +39,105 @@
     >
       {{ t('modelPlaza.loadFailed') }}
     </div>
+    <div
+      v-else-if="allGroups.length === 0"
+      class="rounded-2xl border border-dashed border-gray-300 px-5 py-12 text-center text-sm text-gray-500 dark:border-dark-600 dark:text-dark-400"
+    >
+      {{ t('modelPlaza.empty') }}
+    </div>
     <template v-else>
-      <!-- 筛选区:平台 → 分组 → 倍率 -->
-      <PlazaFilterBar
-        :platforms="platforms"
-        :groups="groupOptions"
-        :rates="rates"
-        :platform="selectedPlatform"
-        :group-id="selectedGroupId"
-        :rate="selectedRate"
+      <!-- Single-Row 48px Sticky Command Bar -->
+      <PlazaCommandBar
         :search="searchQuery"
-        @update:platform="selectedPlatform = $event"
-        @update:group-id="selectedGroupId = $event"
-        @update:rate="selectedRate = $event"
+        :view-mode="viewMode"
+        :platforms="platforms"
+        :platform="selectedPlatform"
+        :billing-mode="selectedBillingMode"
+        :rate-bucket="selectedRateBucket"
+        :only-exclusive="onlyExclusive"
+        :only-subscription="onlySubscription"
+        :has-exclusive-groups="hasExclusiveGroups"
+        :has-subscription-groups="hasSubscriptionGroups"
+        :has-peak-configured="hasPeakConfigured"
+        :any-peak-active-now="anyPeakActiveNow"
+        :realtime-peak="realtimePeak"
+        :embedded="embedded"
         @update:search="searchQuery = $event"
+        @update:view-mode="viewMode = $event"
+        @update:platform="selectedPlatform = $event"
+        @update:billing-mode="selectedBillingMode = $event"
+        @update:rate-bucket="selectedRateBucket = $event"
+        @update:only-exclusive="onlyExclusive = $event"
+        @update:only-subscription="onlySubscription = $event"
+        @update:realtime-peak="realtimePeak = $event"
       />
 
-      <!-- 分组分节的模型清单(默认按生效倍率升序) -->
-      <div v-if="filteredGroups.length > 0" class="space-y-5">
-        <PlazaGroupSection v-for="g in filteredGroups" :key="g.id" :group="g" />
-      </div>
-      <div
+      <!-- View A (Default): Model-First Deduplicated Catalog -->
+      <PlazaModelCatalogView
+        v-if="viewMode === 'models'"
+        :groups="filteredGroups"
+        :capabilities="response?.model_capabilities ?? null"
+        :vendor="selectedVendor"
+        :realtime-peak="realtimePeak"
+        :server-utc-offset="serverUtcOffset"
+        :total-group-count="filteredGroups.length"
+        @update:vendor="selectedVendor = $event"
+        @open-group="jumpToGroupWorkbench"
+        @quick-connect="openQuickConnect"
+      />
+
+      <!-- View B: Master-Detail Group Workbench (renders only 1 active group at a time) -->
+      <PlazaMasterDetailView
         v-else
-        class="rounded-2xl border border-dashed border-gray-300 px-5 py-12 text-center text-sm text-gray-500 dark:border-dark-600 dark:text-dark-400"
-      >
-        {{ searchActive ? t('modelPlaza.noSearchResult') : t('modelPlaza.empty') }}
-      </div>
+        :groups="filteredGroups"
+        :selected-group-id="selectedGroupId"
+        :realtime-peak="realtimePeak"
+        :server-utc-offset="serverUtcOffset"
+        :embedded="embedded"
+        @update:selected-group-id="selectedGroupId = $event"
+        @quick-connect="openQuickConnect"
+      />
     </template>
+
+    <!-- Slide-over Quick Connect & Create Key Drawer -->
+    <PlazaQuickConnectDrawer
+      :show="quickConnectOpen"
+      :group="quickConnectGroup"
+      :model="quickConnectModel"
+      @close="quickConnectOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import Icon from '@/common/widgets/icons/Icon.vue'
-import PlazaFilterBar from './PlazaFilterBar.vue'
-import PlazaGroupSection from './PlazaGroupSection.vue'
+import PlazaCommandBar, {
+  type PlazaBillingFilter,
+  type PlazaViewMode
+} from './PlazaCommandBar.vue'
+import PlazaModelCatalogView, { type VendorFilter } from './PlazaModelCatalogView.vue'
+import PlazaMasterDetailView from './PlazaMasterDetailView.vue'
+import PlazaQuickConnectDrawer from './PlazaQuickConnectDrawer.vue'
 import type {
   ModelPlazaGroup,
   ModelPlazaResponse,
+  PlazaModel
 } from '../../data/datasources/modelPlazaDatasource'
+import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
+import { hasPeakRate } from '@/core/utils/peak-rate'
+import {
+  effectiveGroupDisplayRate,
+  isPeakRateActiveNow,
+  matchesRateBucket,
+  modelBillingMode,
+  type RateBucket
+} from '../utils/plazaPricing'
 
 const props = defineProps<{
   response: ModelPlazaResponse | null
@@ -85,15 +148,65 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const appStore = useAppStore()
 const authStore = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+
 const isAuthenticated = computed(() => authStore.isAuthenticated)
+const serverUtcOffset = computed(() => appStore.cachedPublicSettings?.server_utc_offset ?? null)
 
-const selectedPlatform = ref<string>('all')
-const selectedGroupId = ref<number | 'all'>('all')
-const selectedRate = ref<number | 'all'>('all')
-const searchQuery = ref('')
+function queryString(key: string): string {
+  const val = route?.query?.[key]
+  if (Array.isArray(val)) return typeof val[0] === 'string' ? val[0] : ''
+  return typeof val === 'string' ? val : ''
+}
 
-const searchActive = computed(() => searchQuery.value.trim() !== '')
+function parseInitialView(): PlazaViewMode {
+  return queryString('view') === 'groups' ? 'groups' : 'models'
+}
+
+function parseInitialGroupId(): number | null {
+  const raw = queryString('group')
+  if (!raw) return null
+  const num = Number(raw)
+  return Number.isInteger(num) && num > 0 ? num : null
+}
+
+function parseInitialBillingMode(): PlazaBillingFilter {
+  const v = queryString('mode')
+  if (v === 'token' || v === 'image' || v === 'video' || v === 'per_request') return v
+  return 'all'
+}
+
+function parseInitialRateBucket(): RateBucket {
+  const v = queryString('rate')
+  if (v === 'lte05' || v === 'lte10' || v === 'gt10') return v
+  return 'all'
+}
+
+function parseInitialVendor(): VendorFilter {
+  const v = queryString('vendor')
+  if (v === 'claude' || v === 'openai' || v === 'gemini' || v === 'deepseek' || v === 'media' || v === 'other') {
+    return v
+  }
+  return 'all'
+}
+
+const viewMode = ref<PlazaViewMode>(parseInitialView())
+const selectedGroupId = ref<number | null>(parseInitialGroupId())
+const searchQuery = ref<string>(queryString('q'))
+const selectedPlatform = ref<string>(queryString('platform') || 'all')
+const selectedBillingMode = ref<PlazaBillingFilter>(parseInitialBillingMode())
+const selectedRateBucket = ref<RateBucket>(parseInitialRateBucket())
+const selectedVendor = ref<VendorFilter>(parseInitialVendor())
+const onlyExclusive = ref<boolean>(queryString('exclusive') === '1')
+const onlySubscription = ref<boolean>(queryString('subscription') === '1')
+const realtimePeak = ref<boolean>(queryString('peak') === '1')
+
+const quickConnectOpen = ref(false)
+const quickConnectGroup = ref<ModelPlazaGroup | null>(null)
+const quickConnectModel = ref<PlazaModel | null>(null)
 
 const descriptionHtml = computed(() => {
   const md = props.response?.description?.trim()
@@ -101,59 +214,132 @@ const descriptionHtml = computed(() => {
   return DOMPurify.sanitize(marked.parse(md) as string)
 })
 
-/** 生效倍率 = 用户专属倍率 ?? 分组默认倍率。 */
-function effectiveRate(g: ModelPlazaGroup): number {
-  return g.user_rate_multiplier ?? g.rate_multiplier
-}
+const allGroups = computed(() => props.response?.groups ?? [])
 
 const platforms = computed(() =>
-  [...new Set((props.response?.groups ?? []).map((g) => g.platform).filter(Boolean))].sort()
+  [...new Set(allGroups.value.map((g) => g.platform).filter(Boolean))].sort()
 )
 
-const groupOptions = computed(() =>
-  (props.response?.groups ?? []).map((g) => ({
-    id: g.id,
-    name: g.name,
-    platform: g.platform,
-    rate: effectiveRate(g)
-  }))
+const hasExclusiveGroups = computed(() => allGroups.value.some((g) => g.is_exclusive))
+const hasSubscriptionGroups = computed(() =>
+  allGroups.value.some((g) => g.subscription_type === 'subscription')
 )
-
-/** 全量生效倍率;当前组合下不可用的项由 FilterBar 置灰而非隐藏。 */
-const rates = computed(() =>
-  [...new Set((props.response?.groups ?? []).map(effectiveRate))].sort((a, b) => a - b)
+const hasPeakConfigured = computed(() => allGroups.value.some((g) => hasPeakRate(g)))
+const anyPeakActiveNow = computed(() =>
+  allGroups.value.some((g) => isPeakRateActiveNow(g, serverUtcOffset.value))
 )
-
-/** 数据刷新后选中的倍率可能不复存在,重置为全部。 */
-watch(rates, (list) => {
-  if (selectedRate.value !== 'all' && !list.includes(selectedRate.value)) {
-    selectedRate.value = 'all'
-  }
-})
 
 const filteredGroups = computed(() => {
-  let groups = props.response?.groups ?? []
-  if (selectedPlatform.value !== 'all') {
-    groups = groups.filter((g) => g.platform === selectedPlatform.value)
-  }
-  if (selectedGroupId.value !== 'all') {
-    groups = groups.filter((g) => g.id === selectedGroupId.value)
-  }
-  if (selectedRate.value !== 'all') {
-    groups = groups.filter((g) => effectiveRate(g) === selectedRate.value)
-  }
-  // 模型名搜索:分组内只留命中的模型,整组无命中则隐藏该分组。
   const q = searchQuery.value.trim().toLowerCase()
-  if (q) {
-    groups = groups
-      .map((g) => ({ ...g, models: g.models.filter((m) => m.name.toLowerCase().includes(q)) }))
-      .filter((g) => g.models.length > 0)
+  const peakOpts = {
+    realtimePeak: realtimePeak.value,
+    serverUtcOffset: serverUtcOffset.value
   }
-  // 专属倍率会改变生效值,不能只依赖后端按默认倍率的排序。
-  return [...groups].sort(
-    (a, b) => effectiveRate(a) - effectiveRate(b) || a.name.localeCompare(b.name)
-  )
+
+  const out: ModelPlazaGroup[] = []
+  for (const g of allGroups.value) {
+    if (selectedPlatform.value !== 'all' && g.platform !== selectedPlatform.value) {
+      continue
+    }
+    if (onlyExclusive.value && !g.is_exclusive) {
+      continue
+    }
+    if (onlySubscription.value && g.subscription_type !== 'subscription') {
+      continue
+    }
+    const groupRate = effectiveGroupDisplayRate(g, peakOpts).rate
+    if (!matchesRateBucket(groupRate, selectedRateBucket.value)) {
+      continue
+    }
+
+    let models = g.models
+    if (selectedBillingMode.value !== 'all') {
+      models = models.filter((m) => modelBillingMode(m) === selectedBillingMode.value)
+    }
+
+    if (q) {
+      const groupMatches =
+        g.name.toLowerCase().includes(q) ||
+        g.platform.toLowerCase().includes(q) ||
+        (g.description && g.description.toLowerCase().includes(q))
+      if (!groupMatches) {
+        models = models.filter((m) => m.name.toLowerCase().includes(q))
+      }
+    }
+
+    if (models.length === 0) {
+      continue
+    }
+
+    out.push(models === g.models ? g : { ...g, models })
+  }
+
+  return out
 })
+
+// Bidirectional URL Query synchronization (preserves embedded=1 and other external params)
+watch(
+  [
+    viewMode,
+    selectedGroupId,
+    searchQuery,
+    selectedPlatform,
+    selectedBillingMode,
+    selectedRateBucket,
+    selectedVendor,
+    onlyExclusive,
+    onlySubscription,
+    realtimePeak
+  ],
+  () => {
+    if (!router || !route) return
+    const nextQuery: Record<string, string> = {}
+    // Preserve non-plaza query params (e.g. embedded=1)
+    for (const [k, v] of Object.entries(route.query ?? {})) {
+      if (
+        !['view', 'group', 'q', 'platform', 'mode', 'rate', 'vendor', 'exclusive', 'subscription', 'peak'].includes(k) &&
+        typeof v === 'string'
+      ) {
+        nextQuery[k] = v
+      }
+    }
+    if (viewMode.value !== 'models') nextQuery.view = viewMode.value
+    if (viewMode.value === 'groups' && selectedGroupId.value != null) {
+      nextQuery.group = String(selectedGroupId.value)
+    }
+    if (searchQuery.value.trim()) nextQuery.q = searchQuery.value.trim()
+    if (selectedPlatform.value !== 'all') nextQuery.platform = selectedPlatform.value
+    if (selectedBillingMode.value !== 'all') nextQuery.mode = selectedBillingMode.value
+    if (selectedRateBucket.value !== 'all') nextQuery.rate = selectedRateBucket.value
+    if (viewMode.value === 'models' && selectedVendor.value !== 'all') {
+      nextQuery.vendor = selectedVendor.value
+    }
+    if (onlyExclusive.value) nextQuery.exclusive = '1'
+    if (onlySubscription.value) nextQuery.subscription = '1'
+    if (realtimePeak.value) nextQuery.peak = '1'
+
+    const currentSerialized = JSON.stringify(
+      Object.entries(route.query ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    )
+    const nextSerialized = JSON.stringify(
+      Object.entries(nextQuery).sort(([a], [b]) => a.localeCompare(b))
+    )
+    if (currentSerialized !== nextSerialized) {
+      void router.replace({ query: nextQuery })
+    }
+  }
+)
+
+function jumpToGroupWorkbench(groupId: number) {
+  selectedGroupId.value = groupId
+  viewMode.value = 'groups'
+}
+
+function openQuickConnect(group: ModelPlazaGroup, model: PlazaModel | null) {
+  quickConnectGroup.value = group
+  quickConnectModel.value = model
+  quickConnectOpen.value = true
+}
 </script>
 
 <style scoped>

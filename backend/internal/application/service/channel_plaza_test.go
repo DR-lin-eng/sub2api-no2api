@@ -5,7 +5,10 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -355,4 +358,53 @@ func TestListPlazaGroups_RepoErrorsPropagate(t *testing.T) {
 	out2, err2 := svc2.ListPlazaGroups(context.Background(), PlazaListOptions{})
 	require.Nil(t, out2)
 	require.ErrorIs(t, err2, sentinel)
+}
+
+func TestListPlazaGroups_SnapshotCacheAndSingleflight(t *testing.T) {
+	var listCalls atomic.Int32
+	channels := []Channel{plazaPricedChannel(1, "chA", []int64{10}, PlatformAnthropic, "claude-sonnet-4-6")}
+	groups := []Group{{ID: 10, Name: "g-main", Platform: PlatformAnthropic, RateMultiplier: 1, SortOrder: 2}}
+
+	repo := &mockChannelRepository{
+		listAllFn: func(ctx context.Context) ([]Channel, error) {
+			listCalls.Add(1)
+			time.Sleep(15 * time.Millisecond)
+			return channels, nil
+		},
+	}
+	svc := NewChannelService(repo, &stubGroupRepoForAvailable{activeGroups: groups}, nil, nil)
+
+	const workers = 12
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer wg.Done()
+			got, err := svc.ListPlazaGroups(context.Background(), PlazaListOptions{})
+			require.NoError(t, err)
+			require.Len(t, got, 1)
+			require.Equal(t, 2, got[0].SortOrder)
+			require.NotNil(t, got[0].Models[0].Capabilities)
+			require.True(t, got[0].Models[0].Capabilities.SupportsReasoning)
+		}()
+	}
+	wg.Wait()
+	require.Equal(t, int32(1), listCalls.Load(), "concurrent callers must coalesce via singleflight")
+
+	// Subsequent call hits cached snapshot without touching repo.
+	_, err := svc.ListPlazaGroups(context.Background(), PlazaListOptions{})
+	require.NoError(t, err)
+	require.Equal(t, int32(1), listCalls.Load())
+
+	// Explicit invalidation forces reload on next call.
+	svc.InvalidatePlazaCache()
+	_, err = svc.ListPlazaGroups(context.Background(), PlazaListOptions{})
+	require.NoError(t, err)
+	require.Equal(t, int32(2), listCalls.Load())
+
+	// Channel cache invalidation also invalidates plaza snapshot.
+	svc.clearCache()
+	_, err = svc.ListPlazaGroups(context.Background(), PlazaListOptions{})
+	require.NoError(t, err)
+	require.Equal(t, int32(3), listCalls.Load())
 }
