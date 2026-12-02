@@ -158,9 +158,11 @@ const isValidDays = computed(
 
 const previewExpiresAt = computed<Date | null>(() => {
   if (!props.subscription?.expires_at || !isValidDays.value) return null
-  const base = new Date(props.subscription.expires_at)
-  if (!Number.isFinite(base.getTime())) return null
-  return new Date(base.getTime() + days.value * ONE_DAY_MS)
+  const currentExp = new Date(props.subscription.expires_at)
+  if (!Number.isFinite(currentExp.getTime())) return null
+  const nowMs = Date.now()
+  const baseMs = currentExp.getTime() <= nowMs ? nowMs : currentExp.getTime()
+  return new Date(baseMs + days.value * ONE_DAY_MS)
 })
 
 const previewWouldExpire = computed(() => {
