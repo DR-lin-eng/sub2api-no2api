@@ -810,8 +810,7 @@ const loadUsersSecondaryData = async (
 const refreshCurrentPageSecondaryData = (scopes: SecondaryDataScopes = ALL_SECONDARY_SCOPES) => {
   const userIds = users.value.map((u) => u.id)
   if (userIds.length === 0) return
-  const seq = ++secondaryDataSeq
-  void loadUsersSecondaryData(userIds, undefined, seq, scopes)
+  void loadUsersSecondaryData(userIds, undefined, secondaryDataSeq, scopes)
 }
 
 const toggleColumn = (key: string) => {
@@ -1116,6 +1115,7 @@ onMounted(() => {
     if (
       users.value.length > 0 &&
       hasVisibleAttributeColumns.value &&
+      secondaryDataTimeout === null &&
       !loadedSecondaryScopes.has('attributes')
     ) {
       refreshCurrentPageSecondaryData({ attributes: true })

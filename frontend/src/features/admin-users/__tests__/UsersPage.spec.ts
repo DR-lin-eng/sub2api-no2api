@@ -632,4 +632,58 @@ describe('admin UsersView', () => {
     expect(listUsers).toHaveBeenCalledTimes(1)
     expect(listUsers).toHaveBeenLastCalledWith(1, 20, expect.any(Object), expect.any(Object))
   })
+
+  it('still loads usage and platform quota when attribute definitions resolve within 50ms of users list', async () => {
+    vi.useFakeTimers()
+    localStorage.setItem('user-column-settings-version', '3')
+    localStorage.setItem('user-hidden-columns', JSON.stringify([]))
+
+    let resolveDefs!: (value: unknown[]) => void
+    listEnabledDefinitions.mockImplementation(
+      () => new Promise((resolve) => { resolveDefs = resolve })
+    )
+    getBatchUserAttributes.mockResolvedValue({ attributes: { 42: { 9: 'vip' } } })
+
+    const wrapper = mount(UsersView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          TablePageLayout: {
+            template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
+          },
+          DataTable: DataTableStub,
+          Pagination: true,
+          ConfirmDialog: true,
+          EmptyState: true,
+          GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' },
+          Select: true,
+          UserAttributesConfigModal: true,
+          UserConcurrencyCell: true,
+          UserCreateModal: true,
+          UserEditModal: true,
+          BulkEditUserModal: BulkEditUserModalStub,
+          UserPlatformQuotaModal: true,
+          UserApiKeysModal: true,
+          UserAllowedGroupsModal: true,
+          UserBalanceModal: true,
+          UserBalanceHistoryModal: true,
+          GroupReplaceModal: true,
+          Icon: true,
+          Teleport: true
+        }
+      }
+    })
+
+    await flushPromises()
+    resolveDefs([{ id: 9, key: 'tier', name: 'Tier', type: 'text', enabled: true }])
+    await flushPromises()
+
+    await vi.advanceTimersByTimeAsync(50)
+    await flushPromises()
+
+    expect(getBatchUsersUsage).toHaveBeenCalledTimes(1)
+    expect(getBatchPlatformQuotas).toHaveBeenCalledTimes(1)
+    expect(getBatchUserAttributes).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
 })
