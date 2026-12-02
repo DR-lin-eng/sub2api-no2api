@@ -5,7 +5,8 @@
 - `data/dtos/`: 用户身份绑定、批量限制、余额历史和平台额度传输协议。
 - `data/datasources/`: 用户管理与属性请求；`adminUsersDatasource.ts` 继续提供 `usersAPI` 兼容出口。
 - `presentation/pages/`: 主列表请求、选择状态、二级数据加载和对话框编排。
-- `presentation/widgets/`: 表格工具栏及各领域编辑对话框。
+- `presentation/composables/`: 列显隐与 schema 迁移（`useUsersColumnSettings`）、用量列本地排序（`useUsersUsageSort`）与筛选偏好持久化（`useUsersFilterPreferences`）。
+- `presentation/widgets/`: 表格工具栏、分组单元格（`UserGroupsCell`）、用量排序表头（`UserUsageSortHeader`）、行操作菜单（`UserRowActionMenu`）及各领域编辑对话框。
 
 `admin-users` presentation 直接依赖用户、属性、分组、用量和 API Key 的明确 datasource owner，不使用 `@/api/admin`。`UsersPage.vue` 继续持有 AbortController、300ms 搜索防抖、50ms 二级数据延迟、localStorage 偏好和所有 API 调用。工具栏通过 props/emits 同步筛选与列设置，不自行发请求。新增列表字段时同时检查列可见性、批量 secondary-data 条件和旧偏好迁移。
 
