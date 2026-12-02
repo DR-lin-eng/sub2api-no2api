@@ -18,7 +18,7 @@
 | #8348 图片上传 | 拒绝超限已覆盖；增量适配并关闭 | OpenAI 维持 limit+1 拒绝并提高至 50 MiB，Grok 在总请求上限内读取完整 part |
 | #8362 非流式畸形工具调用 | 适配，关闭 | 在直接转换和有界聚合前保留失败；Responses/Chat 返回 502 / malformed_function_call |
 
-[机器台账](../diagnostics/upstream-sync-20261028/UPSTREAM_PRS.json) 固定每项 merge SHA、原始 diff SHA-256、
+[机器台账](reviews/upstream-sync-20261028/UPSTREAM_PRS.json) 固定每项 merge SHA、原始 diff SHA-256、
 当前 owner、处理结论和重开条件。没有覆盖上游旧目录，也没有重做已有频道、目录、密钥和 WebSocket 重构。
 
 ## 性能和边界
@@ -42,7 +42,7 @@ DeepSeek Pro **默认未来费用会提高到 Pro 价卡**，历史账单不重�
 
 ## 验证和恢复
 
-证据集中在 [本轮诊断目录](../diagnostics/upstream-sync-20261028/)。命令、输入、逐字 stdout/stderr、退出状态、
+证据集中在 [本轮诊断目录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261028`）。命令、输入、逐字 stdout/stderr、退出状态、
 纠错和哈希由 `records/`、`SOURCE_TRANSACTION.json` 与 `VERIFICATION.txt` 保存。四个原生角色为
 `MODIFIED_FILE.tar.gz`、`DIFF_FILE.patch`、`VERIFICATION.txt` 和嵌入 pristine baseline 的可执行 `ROLLBACK.sh`。
 补丁在独立副本重建修改，回退逐文件校验原始哈希，再以同命令、同输入复现基线并重新应用修改。

@@ -5,8 +5,8 @@
 本轮来源为用户提供的 `20261107/逆向分析报告.md`，样本分别为 macOS
 `26.1103.41825 / build 25679` 和 Linux `26.1103.32239 / build 25471`。
 macOS 内置 CLI 仍为 `0.167.0-alpha.3.2`，其二进制与上一轮一致；两平台不能视为同一 build。
-已读取报告和认证证据的哈希见 [来源清单](../../diagnostics/desktop-alignment-20261107/SOURCE_HASHES.json)，
-Docker 验证与限制见 [本轮记录](../../diagnostics/desktop-alignment-20261107/README.md)。
+已读取报告和认证证据的哈希见 [来源清单](../reviews/desktop-alignment-20261107/SOURCE_HASHES.json)，
+Docker 验证与限制见 [本轮记录](../reviews/desktop-alignment-20261107/README.md)。
 
 | 报告中的行为 | 当前适配 |
 | --- | --- |
@@ -36,8 +36,8 @@ Library `/wham/images/*` 仍是独立的单图最小 JSON 合同。App 模型、
 报告对象的 bundle id 是 `com.openai.codex`。Electron surface、模型 Rust engine、
 云端 app-server、验证页和遥测分别拥有请求合同，桌面版本不能直接替换所有 engine 版本。
 六份输入文件的 SHA256 与报告补丁复原结果见
-[来源清单](../../diagnostics/desktop-alignment-20261106/SOURCE_HASHES.json)，
-仓库验证见 [本轮记录](../../diagnostics/desktop-alignment-20261106/README.md)。
+[来源清单](../reviews/desktop-alignment-20261106/SOURCE_HASHES.json)，
+仓库验证见 [本轮记录](../reviews/desktop-alignment-20261106/README.md)。
 
 | 报告证据 | 当前网关处理 |
 | --- | --- |

@@ -16,7 +16,7 @@
 | #8339 Responses 模型审计与缓冲流冲突 | 补齐并关闭 | `forwardGrokResponses`、共享响应观察器和 buffered reader |
 | #8339 第二套目录快照、查询配额时新建异步目录请求、持久失败历史 | 有意差异，关闭该冻结方案 | 保留已有 OAuth 模型 worker 和手动同步；失败由现有 HTTP 错误及界面反馈，最后成功快照不变 |
 
-机器台账在 [诊断目录](../diagnostics/upstream-sync-20261027/UPSTREAM_PRS.json)，登记 merge SHA、
+机器台账在 [诊断目录](reviews/upstream-sync-20261027/UPSTREAM_PRS.json)，登记 merge SHA、
 原始 diff SHA-256、逐子项状态和重开条件。仅新上游语义或当前 owner 的可复现回归重开已关闭差异。
 
 ## 行为与兼容性
@@ -59,7 +59,7 @@ Chat-only 工具约束的客户端应改用支持 Responses 的账号。二进�
 ## 验证与证据
 
 Docker 单元、集成、前端、生产构建、升级/回退及性能的实际结果集中在
-[证据目录](../diagnostics/upstream-sync-20261027/)。命令、输入、逐字 stdout/stderr、退出状态和纠错记录
+[证据目录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261027`）。命令、输入、逐字 stdout/stderr、退出状态和纠错记录
 以 `VERIFICATION.txt` 和 `records/` 为准；性能是固定函数夹具，不能外推生产吞吐。
 
 原始工作树不参与修改或回退。四个原生角色为 `MODIFIED_FILE.tar.gz`、`DIFF_FILE.patch`、

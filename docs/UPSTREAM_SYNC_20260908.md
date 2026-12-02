@@ -1,6 +1,6 @@
 # 上游同步审查记录（2026-09-08）
 
-本文记录 2026-09-08 批次的选择性上游同步。它只说明当前提交中已经验证的处理和边界；完整命令、镜像、运行栈与文件回滚证据保存在 [`diagnostics/upstream-sync-20260908/VERIFICATION.txt`](../diagnostics/upstream-sync-20260908/VERIFICATION.txt)。
+本文记录 2026-09-08 批次的选择性上游同步。它只说明当前提交中已经验证的处理和边界；完整命令、镜像、运行栈与文件回滚证据保存在 [`diagnostics/upstream-sync-20260908/VERIFICATION.txt`](REPOSITORY_ARTIFACTS.md#历史产物)。
 
 ## 审查边界
 

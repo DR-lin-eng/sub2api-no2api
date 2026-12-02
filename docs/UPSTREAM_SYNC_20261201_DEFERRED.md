@@ -1,6 +1,6 @@
 # 历史暂缓项补齐 A1（2026-12-01）
 
-本轮重新核对此前登记为 `capability_complete=false` 的小型上游 PR，按当前分层补齐缺失能力，或确认当前 owner 已覆盖。机器台账见 [UPSTREAM_PRS.json](../diagnostics/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json)，对同 PR 的 `capability_complete` 生效。
+本轮重新核对此前登记为 `capability_complete=false` 的小型上游 PR，按当前分层补齐缺失能力，或确认当前 owner 已覆盖。机器台账见 [UPSTREAM_PRS.json](reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json)，对同 PR 的 `capability_complete` 生效。
 
 ## 能力与归属
 

@@ -1,6 +1,6 @@
 # 历史计费能力补齐（2026-12-01）
 
-本轮补齐此前台账中标记为 `capability_complete=false` 的分组 OpenAI 档位、推理强度策略、OpenAI 缓存写入时长计价、渠道档位倍率和渠道分时展示。机器台账见 [UPSTREAM_PRS.json](../diagnostics/upstream-billing-capabilities-20261201/UPSTREAM_PRS.json)。
+本轮补齐此前台账中标记为 `capability_complete=false` 的分组 OpenAI 档位、推理强度策略、OpenAI 缓存写入时长计价、渠道档位倍率和渠道分时展示。机器台账见 [UPSTREAM_PRS.json](reviews/upstream-billing-capabilities-20261201/UPSTREAM_PRS.json)。
 
 ## 能力与归属
 

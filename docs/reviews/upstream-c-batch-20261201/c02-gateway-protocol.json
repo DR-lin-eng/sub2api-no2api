@@ -1,0 +1,315 @@
+[
+  {
+    "pr": 5925,
+    "merge_sha": "4033387fd49b15b676d2e5c9fd3833f156050f57",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/5925",
+    "diff_sha256": "6443efd49cfd19a94525a33b8f25d7cd5bd7679091782d10e01f760d2ffe767d",
+    "files": [],
+    "status": "retain-local-contract",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_messages.go",
+      "backend/internal/application/service/gateway_service.go"
+    ],
+    "decision": "复核上游净 diff：Grok 目录/计费、容量重试、Realtime 握手与媒体兼容为一套替代实现，会引入第二套重试预算与搜索计费状态。保留本地重试预算、取消/断连可靠结算、模型返回名、组合分组和 continuation owner；未通过多协议矩阵的子契约不推断已实现。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "出现可逐项验证的 Grok 子契约缺口（含流式/非流式与计费回归测试）时按单项重开。"
+  },
+  {
+    "pr": 6960,
+    "merge_sha": "3fb03cdac1d4878a271a3efc111ec8f0a489f1dd",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/6960",
+    "diff_sha256": "af9385347e9ca74bb861e0bbc7f12ba48ab40af5009301c85bf80a52ae5b0c67",
+    "files": [],
+    "status": "retain-local-contract",
+    "current_owners": [
+      "backend/internal/application/service/openai_ws_forwarder.go",
+      "backend/internal/application/service/openai_ws_pool.go"
+    ],
+    "decision": "上游按 codex 线程隔离 ctx_pool 会话并允许抢占；本地 WS 会话已按 principal 统一会话 root 与 continuation owner 绑定，叠加线程抢占会产生第二套会话状态并可能抢走进行中的连接。保持关闭。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "本地 ctx_pool 出现跨 codex 线程串话的可复现缺陷时，以现有 owner 为唯一状态源修复。"
+  },
+  {
+    "pr": 8358,
+    "merge_sha": "9725718e125131c016812240086b99a8c52ed639",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8358",
+    "diff_sha256": "0a4b1bc438b839449a6ff86797b953f68c48fd160e152a19ce17325e13729195",
+    "files": [],
+    "status": "not-adopted-automatic-replay",
+    "current_owners": [
+      "backend/internal/application/service/openai_ws_forwarder.go"
+    ],
+    "decision": "上游在 search 激活前重连池化 OAuth socket，需要长期保存整轮输出并重放；本地无完整历史、取消、工具执行与可靠结算的共同可重放证明，自动重放会重复计费或重复工具副作用。保留现有 web_search 历史补工具，不实现自动重连重放。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "有界历史快照 + 输出前才允许重连 + 结算幂等键均具备并有测试证明后重开。"
+  },
+  {
+    "pr": 8484,
+    "merge_sha": "503617a82fa5b58e4bb1954fb98d4494233d9193",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8484",
+    "diff_sha256": "f75571925a617fb826bb77db73806201a650342bf6f95bfd167f5ca23ecb2592",
+    "files": [],
+    "status": "retain-local-resource-bounds",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_response_handling.go",
+      "backend/internal/application/service/billing_service.go"
+    ],
+    "decision": "已移植线性缓冲、摘要缓存和可靠后台工作。上游自适应全局预算无本地消费者，替代计费队列会以有损方式丢弃结算，违反计费不得丢弃/无界排队约束；SSE/图片传输政策不变。共享 ingress/patch/async-image 预算未实现。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "出现可度量的全局内存压力且能用有界、无损（阻塞背压）预算实现时重开。"
+  },
+  {
+    "pr": 8664,
+    "merge_sha": "a6e02a37aafa07a2d149aa563120890a41ce255a",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8664",
+    "diff_sha256": "0ea0687aeca54e33d2af9335d55c164515a7889dbf607d83b5e67616b0436c2e",
+    "files": [],
+    "status": "retain-local-identity-contract",
+    "current_owners": [
+      "backend/internal/application/service/openai_claude_session.go"
+    ],
+    "decision": "本地使用每 principal 的统一会话 root、原子固定 UUIDv7，HTTP/WS 共用同一身份计划，fork 已继承父 root；上游 account identity namespace 与独立 prompt-cache 算法会与之冲突，不叠加。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "Codex fork 在本地身份计划下 prompt cache key 偏离父会话且可复现时重开。"
+  },
+  {
+    "pr": 8667,
+    "merge_sha": "41c567b38fb0a709f540f4c47477910522364eee",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8667",
+    "diff_sha256": "a3c371949d0b7dff00ddb21b3dedbcdb5d72ea3aa059de834475d6e8fdac9129",
+    "files": [],
+    "status": "ported-partial",
+    "current_owners": [
+      "backend/internal/application/service/gateway_service.go"
+    ],
+    "decision": "已移植无副作用 cache_control 字节预检，转义与复杂 TTL 回原路径。其余微优化需要延长可变 request/header 引用以便错误时格式化，会破坏发送点诊断快照；不复制。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "有基准证明剩余 JSON 开销显著且可不延长引用生命周期时重开。"
+  },
+  {
+    "pr": 8705,
+    "merge_sha": "affdc20c02b979a13e8b8667b9b2f4a5745ac802",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8705",
+    "diff_sha256": "cea8438be79c1a7282851c3bba59c2bba8b3dd3307e2920a0628ff2fc1e942cb",
+    "files": [],
+    "status": "adapted-partial",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_messages_chat_compact.go",
+      "backend/internal/application/service/gateway_service.go"
+    ],
+    "decision": "已适配：模型候选只保留独立小字符串，OpenCode 会话暂存标识而非请求体，JSON 转义用标准编码器。上游原生 Compact 输入重排会改变本地 trigger 契约，不引入。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "原生 Compact 需要重排输入且本地 trigger 契约同步升级时重开。"
+  },
+  {
+    "pr": 8737,
+    "merge_sha": "5146728d2f98b73330f5c316807e495f44182a7c",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8737",
+    "diff_sha256": "f482190b6de991b37acaccaa9a9c844e31f10a0bc52862de57f0e1296823ae52",
+    "files": [],
+    "status": "not-adopted-token-replay",
+    "current_owners": [
+      "backend/internal/application/service/gateway_service.go",
+      "backend/internal/application/service/claude_token_provider.go"
+    ],
+    "decision": "上游 401 后 GetByID 发现 token 不同即自动重放；未校验新凭据的主体、计划与发送快照连续性，可能用另一主体凭据重放同一请求（计费/权限错配）。保留本地刷新/失败策略。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "token 轮换记录能证明同一 OAuth 主体与计划、且请求未产生输出时，可做单次条件重试后重开。"
+  },
+  {
+    "pr": 8779,
+    "merge_sha": "4cebc098c32940939dc1e850f23d757cfc742d24",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8779",
+    "diff_sha256": "6e61b2a1cc818674667572b878504c37c94ad0fbf994468c6188354d9d6d0535",
+    "files": [
+      "backend/internal/application/service/ratelimit_anthropic_fable_recovery.go",
+      "backend/internal/application/service/ratelimit_anthropic_fable_recovery_test.go",
+      "backend/internal/application/service/ratelimit_service.go",
+      "backend/internal/application/service/account_usage_service.go",
+      "backend/internal/infrastructure/repository/account_repo_scheduling.go",
+      "backend/internal/infrastructure/repository/account_repo_integration_test.go",
+      "backend/internal/platform/config/config_gateway_types.go",
+      "backend/internal/platform/config/defaults_gateway.go",
+      "deploy/config.example.yaml",
+      "deploy/.env.example",
+      "deploy/README.md",
+      "docs/REQUEST_LIFECYCLES.md"
+    ],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/application/service/ratelimit_anthropic_fable_recovery.go",
+      "backend/internal/infrastructure/repository/account_repo_scheduling.go"
+    ],
+    "decision": "以安全设计实现：7d_oi 利用率低于 0.95 且限流 reason 为窗口耗尽时，repository 按 reason、rate_limited_at、rate_limit_reset_at JSONB 条件删除该 scope 并写调度 outbox；并发新限流不会被清除。默认关闭（gateway.anthropic_fable_window_early_recovery），关闭时保持到期恢复。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "上游改变 7d_oi 头语义或 Fable scope 命名时重开。"
+  },
+  {
+    "pr": 8800,
+    "merge_sha": "119b04f945a055607f9f078d54dc31bf3dd8f1b6",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8800",
+    "diff_sha256": "f6a2866406fb14f70b45592de2c2863bb16e9d988b60216e3798eabb2ead4ddd",
+    "files": [
+      "backend/internal/platform/egress/deadpeer.go",
+      "backend/internal/platform/egress/deadpeer_linux.go",
+      "backend/internal/platform/egress/deadpeer_other.go",
+      "backend/internal/platform/egress/deadpeer_test.go",
+      "backend/internal/platform/egress/dialer.go",
+      "backend/internal/infrastructure/repository/http_upstream.go",
+      "backend/internal/infrastructure/repository/http_upstream_dead_peer_test.go",
+      "backend/internal/platform/config/config_gateway_types.go",
+      "backend/internal/platform/config/defaults_gateway.go",
+      "backend/internal/platform/config/validate_gateway.go",
+      "deploy/config.example.yaml",
+      "deploy/.env.example",
+      "deploy/README.md",
+      "docs/REQUEST_LIFECYCLES.md"
+    ],
+    "status": "implemented-opt-in",
+    "current_owners": [
+      "backend/internal/platform/egress/deadpeer.go",
+      "backend/internal/infrastructure/repository/http_upstream.go"
+    ],
+    "decision": "以可选配置实现：gateway.upstream_tcp_dead_peer 开启后，网关上游 HTTP dialer、账号 IPv6 出口与 TLS 指纹直连使用 KeepAliveConfig(15/5/3 可配) 和 Linux TCP_USER_TIMEOUT，并链式保留已有 Control。默认关闭，保持原 TCP 参数。WS 客户端及非网关 dialer 未覆盖，且默认开启需网络退化验收，故能力未完整。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "完成网络退化验收并覆盖 WS/代理 dialer 后，可考虑默认开启。"
+  },
+  {
+    "pr": 8804,
+    "merge_sha": "135aff88e12db62446a7f454b01b864cbbfc13c6",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8804",
+    "diff_sha256": "61767acdf922ce969651e2268fadbde48803bd0880f3954680ad825ba989efa7",
+    "files": [],
+    "status": "retain-local-contract",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_messages.go",
+      "backend/internal/shared/apicompat"
+    ],
+    "decision": "上游把 ToolSearch 同名函数和延迟工具改写为新历史格式，依赖单账号目录的 supports_search_tool；历史会跨账号重放，换号后格式可能不被新账号接受。保留客户端工具兼容路径。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "请求时能按最终选中账号投影 supports_search_tool，且历史格式在换号时可回退时重开。"
+  },
+  {
+    "pr": 8811,
+    "merge_sha": "1ca302abf36dd32963c9b15845be21b60720f38d",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8811",
+    "diff_sha256": "7d3f3c4f3c52c8bd6edc8eabaef93a1a00ceaa225d8f71f8c4e146cbf381589f",
+    "files": [
+      "backend/internal/application/service/openai_gateway_messages.go",
+      "backend/internal/application/service/openai_gateway_messages_prelude_bound_test.go",
+      "docs/REQUEST_LIFECYCLES.md"
+    ],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_messages.go"
+    ],
+    "decision": "本地 Messages 桥接已在首个可见内容前暂存 prelude、抑制 ping，并在首内容前失败时返回 failover 错误（等价能力）。上游 strings.Builder 无上限；本地补上 256 KiB 上限，超限即提交并放弃 failover，输出后不重放。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "需要在 prelude 超过 256 KiB 时仍可换号的真实场景出现时重开。"
+  },
+  {
+    "pr": 8813,
+    "merge_sha": "101c2462ddb748e3ceb5e5a2e999fce9cf92467c",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8813",
+    "diff_sha256": "6ead2b3f67a32a540aa609a450c821c72d07e8607be4a9a63c469fac985876cb",
+    "files": [
+      "backend/internal/application/service/openai_gateway_response_handling.go",
+      "backend/internal/application/service/openai_upstream_policy_error.go",
+      "backend/internal/application/service/openai_stream_upstream_keepalive_test.go",
+      "docs/REQUEST_LIFECYCLES.md"
+    ],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_response_handling.go"
+    ],
+    "decision": "以本地 heartbeat owner 实现：首输出前收到上游 event: keepalive（payload 为 keepalive）时吞掉原始 frame、由网关写本地 keepalive 并计入 keepalive 字节，attempt 仍保持失败隔离、可换号；同名但 payload 非 keepalive 的事件不吞；首输出后原样透传。未声称与上游原始 frame 字节一致。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "Codex 客户端需要原始上游 keepalive payload 字节时重开。"
+  },
+  {
+    "pr": 8820,
+    "merge_sha": "600e1e1888badd20e2adb4a14da15fe8605391ef",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8820",
+    "diff_sha256": "3808a870aeca0ca9f3647b65dba3863d448efdf16a97e55376a83e69cff19591",
+    "files": [],
+    "status": "retain-local-contract",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_messages.go",
+      "backend/internal/shared/apicompat"
+    ],
+    "decision": "现有单累积器缓冲补全已保留文本、函数、密文与 xAI 服务端调用。上游第二累积器在缺少稳定索引时倒序扫描全部 slot，多 item 输入为 O(n²) 增长；托管输出完整按槽重建未采用。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "能以稳定 output_index 映射在 O(1) 定位 slot 重建托管输出时重开。"
+  },
+  {
+    "pr": 8826,
+    "merge_sha": "4f3f9163172b27f29988811e82cea16024d5aaeb",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8826",
+    "diff_sha256": "8bcee8119f49185b4edc66c2907786181b6c1806359806de66724a43d8b2e20e",
+    "files": [
+      "backend/internal/application/service/antigravity_compat_committed_no_content.go",
+      "backend/internal/application/service/antigravity_compat_committed_no_content_test.go",
+      "backend/internal/application/service/antigravity_gateway_compat_stream.go",
+      "backend/internal/infrastructure/repository/gateway_cache.go",
+      "backend/internal/infrastructure/repository/gateway_cache_sticky_cas_test.go",
+      "backend/internal/transport/http/handler/gateway_handler_chat_completions.go",
+      "backend/internal/transport/http/handler/gateway_handler_responses.go",
+      "docs/REQUEST_LIFECYCLES.md"
+    ],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/application/service/antigravity_compat_committed_no_content.go",
+      "backend/internal/infrastructure/repository/gateway_cache.go"
+    ],
+    "decision": "更正旧结论：本地兼容流存在 preContentKeepaliveSent 运行面。现将 keepalive 后空流/首内容前超时/读错误返回 typed 已提交无内容错误，handler 经 Redis Lua compare-and-delete 仅在会话仍绑定该账号时释放粘性；未提交前空流仍按原 failover。缓存不支持 CAS 时跳过释放。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "兼容流 keepalive 提交时机改变时重开。"
+  },
+  {
+    "pr": 8834,
+    "merge_sha": "4328510f285c2fbcd57fe4e57ab3a73a86e62368",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8834",
+    "diff_sha256": "1509fb4de47e89dfecbddf68e6fc3291b31f32303f09b79456152d5e962c34d3",
+    "files": [],
+    "status": "ported-partial-local-billing",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_messages.go",
+      "backend/internal/shared/apicompat"
+    ],
+    "decision": "Grok xs_/as_ 服务端搜索不再变成客户端工具，HTTP JSON、SSE 与空终态缓冲恢复语义一致；其他平台同名前缀仍为客户端工具。上游搜索调用计数器会改变账单，继承 #5925 账务边界不导入。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "产品确认按 Grok 搜索调用次数计费并有默认保持现账单的开关时重开。"
+  },
+  {
+    "pr": 8864,
+    "merge_sha": "9cf9921eb4e5b61b8eeb8139f6d8099fe3325725",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8864",
+    "diff_sha256": "a983d0dd2e0d9c9c9694fb000af184a8172dcbcdb2b3d31972b57feb308bb8c8",
+    "files": [],
+    "status": "retain-local-contract",
+    "current_owners": [
+      "backend/internal/application/service/billing_service.go",
+      "backend/internal/shared/apicompat"
+    ],
+    "decision": "继承 #5925 与 #8834 账务边界：继续使用当前 xAI 调用识别，不引入独立搜索调用次数收费或请求内推断应收次数，避免改变既有账单。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "同 #8834：确认搜索计费产品决策并默认保持现账单时重开。"
+  }
+]

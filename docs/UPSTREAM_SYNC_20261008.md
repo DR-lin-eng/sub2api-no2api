@@ -66,7 +66,7 @@
 | [#7721](https://github.com/Wei-Shaw/sub2api/pull/7721) | 适配，关闭当前差异 | 小于 1 的 bytes/rate 单位索引至少 0，显示 B 不再 undefined。 |
 | [#7916](https://github.com/Wei-Shaw/sub2api/pull/7916) | 当前无该运行路径 | 当前项目无上游 channel_monitor_v2 最小样本健康阈值模块；当前 passive 监控契约保持，不伪造 V2 完成。 前置功能仍独立跟踪。 |
 
-完整 owner、关闭/重开条件、GitHub merge SHA、原始与本地 diff SHA-256 见 [机器台账](../diagnostics/upstream-sync-20261008/UPSTREAM_PRS.json)。已经重构的 native stream pump、组合路由缓存、可靠结算、统一探测和 feature Query/Action 保持原 owner；没有恢复上游旧 service/handler/components 目录。
+完整 owner、关闭/重开条件、GitHub merge SHA、原始与本地 diff SHA-256 见 [机器台账](reviews/upstream-sync-20261008/UPSTREAM_PRS.json)。已经重构的 native stream pump、组合路由缓存、可靠结算、统一探测和 feature Query/Action 保持原 owner；没有恢复上游旧 service/handler/components 目录。
 
 ## 计费、协议与升级边界
 
@@ -80,13 +80,13 @@ TPS 字段 `output_tps` 在混合版本期间可选，旧节点或统计超时�
 
 ## 性能证据
 
-namespace 改写使用已有只读 string view 和一次 span-copy。相同 Docker Go 1.26.6、linux/arm64、GOMAXPROCS=2，8MiB 无需改写的 nested/保留工具调用历史，从约 25,190,448 B/op、4 allocs/op 降为 0 B/op、0 allocs/op；nested 中位数约 6.91ms -> 6.02ms。确需删除 namespace 时从约 33.59MB/op 降至 16.79MB/op，单次延迟保持约 8.5–8.8ms。样本为 10 次/轮、3 轮，不等于全网关吞吐量；原始数据见 [基线](../diagnostics/upstream-sync-20261008/records/baseline-benchmark.stdout) 与 [候选](../diagnostics/upstream-sync-20261008/records/namespace-benchmark-reviewed.stdout)。
+namespace 改写使用已有只读 string view 和一次 span-copy。相同 Docker Go 1.26.6、linux/arm64、GOMAXPROCS=2，8MiB 无需改写的 nested/保留工具调用历史，从约 25,190,448 B/op、4 allocs/op 降为 0 B/op、0 allocs/op；nested 中位数约 6.91ms -> 6.02ms。确需删除 namespace 时从约 33.59MB/op 降至 16.79MB/op，单次延迟保持约 8.5–8.8ms。样本为 10 次/轮、3 轮，不等于全网关吞吐量；原始数据见 [基线](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261008/records/baseline-benchmark.stdout`） 与 [候选](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261008/records/namespace-benchmark-reviewed.stdout`）。
 
-上游 TPS 方案为现有 overview 额外发起原始记录扫描。本项目将 TPS 分位数合并到原有 latency 查询，在 raw、preagg 和共享 snapshot 三条入口保持相同查询轮数与 2s 超时预算，不新增 goroutine、全量缓存或抽样。真实 PostgreSQL 10 万行中，独立 latency+TPS 两条查询中位数 144.06ms，合并查询 144.89ms；减少查询/扫描，没有宣称该样本中的延迟加速。精确样本、P5/P10/P50/Avg、无样本、图片/Live 排除与两个查询路径已验收，见 [PostgreSQL 记录](../diagnostics/upstream-sync-20261008/records/tps-real-postgres.stdout)。组合模型 alias 查询复用既有编译缓存，没有每次恢复旧 resolver 的数据库读取。
+上游 TPS 方案为现有 overview 额外发起原始记录扫描。本项目将 TPS 分位数合并到原有 latency 查询，在 raw、preagg 和共享 snapshot 三条入口保持相同查询轮数与 2s 超时预算，不新增 goroutine、全量缓存或抽样。真实 PostgreSQL 10 万行中，独立 latency+TPS 两条查询中位数 144.06ms，合并查询 144.89ms；减少查询/扫描，没有宣称该样本中的延迟加速。精确样本、P5/P10/P50/Avg、无样本、图片/Live 排除与两个查询路径已验收，见 [PostgreSQL 记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261008/records/tps-real-postgres.stdout`）。组合模型 alias 查询复用既有编译缓存，没有每次恢复旧 resolver 的数据库读取。
 
 ## 验证与回退
 
-[VERIFICATION.txt](../diagnostics/upstream-sync-20261008/VERIFICATION.txt) 和 `records/` 保存实际命令、输入、逐字 stdout/stderr、退出码和 hash。Docker 全量后端 unit/integration、新增 WS race、golangci-lint、前端 lint/typecheck 与 29 个必需文件的 247 条测试通过；扩展前端 276 个文件、1739 条测试通过。真实桌面/390px 移动组件验证保留 BPS/额度筛选、有效计数和 TPS 展示，没有横向溢出，截图和观察值见 [浏览器记录](../diagnostics/upstream-sync-20261008/BROWSER_VERIFICATION.json)。
+[VERIFICATION.txt](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261008/VERIFICATION.txt`） 和 `records/` 保存实际命令、输入、逐字 stdout/stderr、退出码和 hash。Docker 全量后端 unit/integration、新增 WS race、golangci-lint、前端 lint/typecheck 与 29 个必需文件的 247 条测试通过；扩展前端 276 个文件、1739 条测试通过。真实桌面/390px 移动组件验证保留 BPS/额度筛选、有效计数和 TPS 展示，没有横向溢出，截图和观察值见 [浏览器记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261008/BROWSER_VERIFICATION.json`）。
 
 5 个既有扩展前端失败文件在精确基线上独立重现：adminAccountsModularization、settingsGatewayResilienceModularization、UserEditDialog、UsersPage、RegisterViewCredentialStorage，共 8 个失败用例；它们相关运行代码/原断言未改。扩展回归明确排除这 5 个文件，必需 CI 未排除任何用例。源码布局的基线有 3 个超长文件；本轮修改 WS relay 时按 usage parser 职责拆分，使其符合 1200 行限制。其余 payment_fulfillment_test.go 1201 行、pricing_service.go 1238 行为基线既有，逐字节未改，allowlist 未扩张。依赖审计仅沿用原 node-forge 例外，无新增/延期。
 

@@ -74,7 +74,7 @@ cd frontend && pnpm run lint:check && pnpm run typecheck
 cd frontend && pnpm exec vitest run src/core/networks/__tests__/client.spec.ts src/features/billing/__tests__/PaymentProviderDialog.spec.ts
 ```
 
-Docker 使用 Go `1.26.6-alpine` 运行同一组后端 focused tests，并构建候选镜像 `sub2api-upstream-sync-20260913:candidate`。命令、原始输出、退出码和 rollback 结果见 [`diagnostics/upstream-sync-20260913/VERIFICATION.txt`](../diagnostics/upstream-sync-20260913/VERIFICATION.txt)。
+Docker 使用 Go `1.26.6-alpine` 运行同一组后端 focused tests，并构建候选镜像 `sub2api-upstream-sync-20260913:candidate`。命令、原始输出、退出码和 rollback 结果见 [`diagnostics/upstream-sync-20260913/VERIFICATION.txt`](REPOSITORY_ARTIFACTS.md#历史产物)。
 
 ## 回退策略
 

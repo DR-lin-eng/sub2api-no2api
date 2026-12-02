@@ -1,0 +1,41 @@
+[
+  {
+    "pr": 8006,
+    "merge_sha": "53c21fed252cec522035cfc2d4dd890a8c47140b",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8006",
+    "diff_sha256": "db285f8025c4f8f406ef19a7bea37f5ca37156f60466e784d8e3ecdc23501d1a",
+    "files": [],
+    "status": "partially-implemented",
+    "current_owners": [
+      "backend/internal/modules/geminicache/geminicache.go",
+      "backend/internal/application/service/gemini_cached_content.go",
+      "backend/internal/application/service/gemini_cached_content_upstream.go",
+      "backend/internal/infrastructure/repository/gemini_cached_content_repo.go",
+      "backend/internal/transport/http/handler/gemini_cached_contents_handler.go",
+      "backend/internal/transport/http/handler/gemini_v1beta_handler.go",
+      "backend/migrations/315_gemini_cached_contents.sql"
+    ],
+    "decision": "按本仓库重设计实现 /v1beta/cachedContents 增删改查与引用绑定：支持 AI Studio API Key、Vertex service account 与凭据 explicit_cache_upstream 开启的第三方 API Key；绑定持久化于新表（迁移 315），每 Key 未过期数有界并在 advisory lock 事务内计数与清理；持久化失败删除上游缓存；引用请求固定到持有账号、禁用粘性与跨号 failover。创建按缓存写入 token 经既有可靠结算计费一次，命中按既有缓存读取规则。默认关闭。未采用上游存储时长计费、补丁计费租约与前端开关。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要按上游缓存存储小时计费、或需要在账号编辑界面配置 explicit_cache_upstream 开关时"
+  },
+  {
+    "pr": 8369,
+    "merge_sha": "184193f01ea0c681e2ab31c238c067aa9e7f34a6",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8369",
+    "diff_sha256": "3d35e2648ea8b4e57d6069c6cffb0cff702b7f93d15451aeaa2954f26417e006",
+    "files": [],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/application/service/gemini_messages_compat_service.go",
+      "backend/internal/application/service/gemini_cached_content_upstream.go",
+      "backend/internal/transport/http/handler/gemini_v1beta_handler.go",
+      "backend/internal/transport/http/handler/failover_loop.go"
+    ],
+    "decision": "复用既有 FailoverState 同账号重试：绑定显式缓存的第三方网关账号遇 429/5xx 跳过账号级错误策略与限流，池模式按 pool_mode_retry_status_codes 同账号重试，失败范围为请求级不临时下线；耗尽或不可重试时按既有 Gemini 错误映射返回，绝不换号。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "绑定缓存请求需要支持非池模式账号的重试或跨账号迁移缓存时"
+  }
+]

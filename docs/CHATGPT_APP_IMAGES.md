@@ -3,7 +3,7 @@
 面向网关维护者和 API 使用方。依据用户提供的 20261107 静态报告及包内请求、上传、
 增量解码和 topic 模块，对齐 macOS `26.1103.41825 / build 25679`、Linux
 `26.1103.32239 / build 25471` 的独立 Images 页面。来源和 Docker 验证见
-[验证记录](../diagnostics/chatgpt-images-20261107/README.md)。
+[验证记录](reviews/chatgpt-images-20261107/README.md)。
 
 ## 选择版本
 
@@ -109,7 +109,7 @@ App 不保证返回图像 token 用量。新版默认沿用已有图片价格，
 没有真实 DOM、App Cookie 或 Apple DeviceCheck 证明，也不把浏览器的四项头与原生证明混用。
 动态 VM 不接收 bearer、Cookie 或账号凭据，没有网络、文件、进程接口；
 服务端新增环境 API 或真实设备要求仍可能无法满足。离线原模块对照和 Docker 证据见
-[协议验证记录](../diagnostics/chatgpt-integrity-20261108/README.md)，不代表真实账号放行率。
+[协议验证记录](reviews/chatgpt-integrity-20261108/README.md)，不代表真实账号放行率。
 
 Library 笔记的 `/wham/images/*` 是另一套单图、最小 JSON、`retry:never` 合同，
 没有替换本次选择的独立 Images 页面通道。App 生图可能创建所选上游账号的聊天历史。

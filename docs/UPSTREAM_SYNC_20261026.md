@@ -16,7 +16,7 @@
 | #8319 旧密钥继续全权访问 | 有意差异，关闭子项 | 本项目旧密钥已是只读；不可因同步重新扩大旧凭据权限 |
 | 赞助内容提交 `3f1c8f36` | 有意差异，关闭 | 延续本项目 README 内容政策 |
 
-[机器台账](../diagnostics/upstream-sync-20261026/UPSTREAM_PRS.json) 固定每项 merge SHA、原始 diff
+[机器台账](reviews/upstream-sync-20261026/UPSTREAM_PRS.json) 固定每项 merge SHA、原始 diff
 SHA-256、子项状态和重开条件。#8319 的 `fully_closed=false`；tracking merge 仅登记本次审查边界，
 不表示资源级授权已经实现。既有暂缓清单不因本次 merge 被清空。
 
@@ -80,7 +80,7 @@ Docker Go 1.26.10、linux/arm64、2 CPU、4 GiB，在其他检查结束后顺序
 
 ## 验证与恢复
 
-本轮证据集中在 [诊断目录](../diagnostics/upstream-sync-20261026/)。原始命令、输入、逐字 stdout/stderr、
+本轮证据集中在 [诊断目录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261026`）。原始命令、输入、逐字 stdout/stderr、
 退出状态和纠错记录由 `record.py` 保存，最终结论以 `VERIFICATION.txt` 为准。
 
 同一 PostgreSQL/Redis 环境完成 BASELINE → MODIFIED → ROLLBACK → RESTORED 四阶段、32 个真实 HTTP

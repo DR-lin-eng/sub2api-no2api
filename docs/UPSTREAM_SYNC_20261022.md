@@ -4,7 +4,7 @@
 
 ## 决策台账
 
-机器可读台账见 [`diagnostics/upstream-sync-20261022/UPSTREAM_PRS.json`](../diagnostics/upstream-sync-20261022/UPSTREAM_PRS.json)。
+机器可读台账见 [`diagnostics/upstream-sync-20261022/UPSTREAM_PRS.json`](reviews/upstream-sync-20261022/UPSTREAM_PRS.json)。
 
 | 上游 PR | 当前决定 | 适配结果 |
 | --- | --- | --- |
@@ -35,7 +35,7 @@
 
 - Docker 后端单测、协议/计费/图片/配额/限流 focused tests 和前端 lint、typecheck、641 项 feature/core 测试使用候选源码执行。
 - Docker 运行态使用同一 PostgreSQL/Redis 数据库在 `BASELINE -> MODIFIED -> ROLLBACK -> RESTORED` 间切换，检查健康、就绪、前端、加密登录、API key、订阅、迁移和图片/流式协议行为。四态均通过；流式断连用量为基线 `10/0`、候选/恢复 `10/50`，图片门禁为基线 `200`、候选/恢复显式关闭 `400`，迁移从 305 前进到 306 并在回退镜像中保留。service account 详情接口在本 fixture 返回既有 `423` 凭据锁定边界，配额事实由数据库 JSONB 直接核对。
-- 源码事务材料在 [`diagnostics/upstream-sync-20261022/`](../diagnostics/upstream-sync-20261022/) 中分别保存候选归档、补丁、命令记录、回退脚本、性能和运行态结果。回退副本恢复后再次应用补丁，原始主线工作区保持不变。
+- 源码事务材料在 [`diagnostics/upstream-sync-20261022/`](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261022`） 中分别保存候选归档、补丁、命令记录、回退脚本、性能和运行态结果。回退副本恢复后再次应用补丁，原始主线工作区保持不变。
 - race 并行运行同时复现了基线已有的 Gin `SetMode` 测试夹具竞态；候选以 `-parallel=1` 的同一 focused race 集合通过。
 - 两个 1201 行文件（`openai_gateway_forward.go`、`payment_fulfillment_test.go`）在基线和候选中均未改动，继续作为已有布局债务记录，不扩大例外。
 

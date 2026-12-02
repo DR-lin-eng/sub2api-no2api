@@ -82,11 +82,11 @@ WHAM 工作区发现的 401/403 不等同于模型接口拒绝凭据；此时保
 
 普通 OpenAI HTTP Responses 遇到 TLS 握手超时，且 HTTP trace 确认请求头尚未发送、下游尚无语义输出时，会在同一账号上等待 250ms 后重试一次。SSE 注释心跳不消耗这次恢复机会；请求取消会中止等待。第二次仍失败则进入现有传输 failover 和短时冷却策略，蒸馏分组继续只发一次上游请求。透传路径使用原有请求级重试预算。
 
-OpenAI OAuth HTTP Responses、compact 与自动透传仍默认以 zstd level 3 发送每个新请求。已压缩请求收到精确的 `400 {"detail":"Bad Request"}`，或单字段 `detail` 明确指出不支持 zstd/Content-Encoding 的 415 时，只对可安全重放且尚无语义输出的请求，在同账号、同出口上执行一次未压缩重发。发送前解码实际 zstd 快照，检查完整帧、Content-Length、UTF-8 JSON 对象和 hash，再保留完整 JSON 字节与身份；不重新执行请求转换、不删除输入、不修改账号压缩设置。请求内标记限制跨账号/透传重试累计至多一次；透传的第二次发送消耗既有总预算。原始与最终请求都必须通过重放检查，存储/后台响应、上游工具、增量 continuation、取消或已提交输出与蒸馏分组不进入此恢复。下一条新请求仍先使用 zstd。上游响应的 `deflate` 同时兼容标准 zlib 封装与历史 raw DEFLATE，解压后清除编码和长度头。代码和 Docker 证据见 [保留压缩的 400 恢复](../diagnostics/issue-8636-fix-20261113/README.md) 与 [2026-11-14 OAuth 请求与压缩对齐](../diagnostics/oauth-alignment-20261114/README.md)。
+OpenAI OAuth HTTP Responses、compact 与自动透传仍默认以 zstd level 3 发送每个新请求。已压缩请求收到精确的 `400 {"detail":"Bad Request"}`，或单字段 `detail` 明确指出不支持 zstd/Content-Encoding 的 415 时，只对可安全重放且尚无语义输出的请求，在同账号、同出口上执行一次未压缩重发。发送前解码实际 zstd 快照，检查完整帧、Content-Length、UTF-8 JSON 对象和 hash，再保留完整 JSON 字节与身份；不重新执行请求转换、不删除输入、不修改账号压缩设置。请求内标记限制跨账号/透传重试累计至多一次；透传的第二次发送消耗既有总预算。原始与最终请求都必须通过重放检查，存储/后台响应、上游工具、增量 continuation、取消或已提交输出与蒸馏分组不进入此恢复。下一条新请求仍先使用 zstd。上游响应的 `deflate` 同时兼容标准 zlib 封装与历史 raw DEFLATE，解压后清除编码和长度头。代码和 Docker 证据见 [保留压缩的 400 恢复](reviews/issue-8636-fix-20261113/README.md) 与 [2026-11-14 OAuth 请求与压缩对齐](reviews/oauth-alignment-20261114/README.md)。
 
 OpenAI OAuth 历史重放会移除 `type=reasoning` 条目中的非空 `content` 数组，因为 ChatGPT Codex 输入契约的该字段最大长度为 0；保留整个条目、`summary` 与 `encrypted_content`，不截断顶层 `input` 历史，也不改写普通消息或工具内容。普通/透传 HTTP、compact 与原生 WebSocket 每轮使用同一约束；API Key 账号不应用该 OAuth 专用转换。原始 JSON 路径保留其它字段的数值精度与内容字节。
 
-HTTP 200 中的 Responses 通用失败支持嵌套、扁平、named/bare SSE 以及有界 JSON 错误信封。错误在输出前分类，只有原始/最终请求均可安全重放、尚无语义输出且未报告用量时，才在同账号上等待 250 ms 后重试一次；之后仍失败则由既有调度处理。输出后的真实 EOF/读取错误保留已发送和缓冲的正文，补齐帧边界并以明确分类的 `response.failed` 终止，不继续重放。当前逻辑请求已经协商的压缩编码保留到重试结束，新请求仍默认 zstd。实现、边界与 Docker 证据见 [HTTP 200 流内失败与断流恢复](../diagnostics/http200-stream-20261113/README.md)。
+HTTP 200 中的 Responses 通用失败支持嵌套、扁平、named/bare SSE 以及有界 JSON 错误信封。错误在输出前分类，只有原始/最终请求均可安全重放、尚无语义输出且未报告用量时，才在同账号上等待 250 ms 后重试一次；之后仍失败则由既有调度处理。输出后的真实 EOF/读取错误保留已发送和缓冲的正文，补齐帧边界并以明确分类的 `response.failed` 终止，不继续重放。当前逻辑请求已经协商的压缩编码保留到重试结束，新请求仍默认 zstd。实现、边界与 Docker 证据见 [HTTP 200 流内失败与断流恢复](reviews/http200-stream-20261113/README.md)。
 
 ## ChatGPT App 专用生图
 
@@ -276,7 +276,7 @@ passthrough 首帧和后续 `response.create` 帧共用该准备逻辑。字符�
 WS 客户端仍在原连接接收 Responses 事件。远程图片 URL、file ID 和文本中的 data URL 不触发
 图片编码。压缩后的 body 同时用于 WS 发送和安全重放，原始 body 只保留会话哈希、意图和完整性
 摘要所需的信息，并在流式转发开始前释放大字节切片。验证矩阵见
-[Codex WS 图片压缩诊断](../diagnostics/ws-image-compression-20261127/README.md)。
+[Codex WS 图片压缩诊断](reviews/ws-image-compression-20261127/README.md)。
 
 请求超过 `ws_max_request_bytes` 时继续按完整 input、工具副作用和续链状态选择 HTTP。低于该硬上限仍收到上游
 `1009`（`message_too_big`，含预热）时，
@@ -462,7 +462,7 @@ GPT Image、Grok 图片、Gemini 图片模型的请求可使用 `status=active` 
 支持的调度规则，全部节点升级后再开启；回退前关闭开关即可恢复原账号调度控制。
 实现入口是 `image_independent_scheduling.go`、`setting_image_scheduling.go` 与
 `account_repo_image_scheduling.go`。 Docker 与浏览器验收、已有检查问题见
-[验证记录](../diagnostics/image-independent-scheduling-20261109/VERIFICATION.md)。
+[验证记录](reviews/image-independent-scheduling-20261109/VERIFICATION.md)。
 
 ### 上游错误与临时不可调度范围
 

@@ -1,0 +1,75 @@
+[
+  {
+    "pr": 6638,
+    "merge_sha": "d2f87c612e1820f6d4900a71fda1248c5b3544ed",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/6638",
+    "diff_sha256": "bda8edfc65dcfd7e80b2a54add3b4610067d061a8d65df7b39b807b783bea6ec",
+    "files": [
+      "backend/internal/repository/http_upstream.go",
+      "backend/internal/repository/http_upstream_test.go",
+      "backend/internal/service/http_upstream_profile.go",
+      "backend/internal/service/http_upstream_profile_test.go",
+      "backend/internal/service/openai_gateway_request_body.go",
+      "backend/internal/service/openai_images.go",
+      "backend/internal/service/openai_images_b64_backfill.go",
+      "backend/internal/service/openai_images_b64_backfill_test.go",
+      "backend/internal/util/urlvalidator/validator.go",
+      "backend/internal/util/urlvalidator/validator_test.go",
+      "frontend/src/components/account/CreateAccountModal.vue",
+      "frontend/src/components/account/EditAccountModal.vue",
+      "frontend/src/components/account/__tests__/CreateAccountModal.spec.ts",
+      "frontend/src/components/account/__tests__/EditAccountModal.spec.ts",
+      "frontend/src/i18n/locales/en/admin/accounts.ts",
+      "frontend/src/i18n/locales/zh/admin/accounts.ts"
+    ],
+    "status": "reuse-current-owner",
+    "current_owners": [
+      "backend/internal/application/service/openai_generated_image_proxy.go",
+      "backend/internal/application/service/openai_images.go",
+      "backend/internal/infrastructure/repository/http_upstream_public.go"
+    ],
+    "decision": "保持关闭：当前已默认覆盖且更严格。Images 非流式与伪流式响应在客户端未要求 response_format=url 时，由 rewriteOpenAIImagesResponseURLsAsBase64 把所有上游图片 url 下载并替换为 b64_json；下载走 WithHTTPUpstreamPublicDestination（全部 DNS 结果公网校验、固定 IP、重定向逐跳校验、30 秒总超时、保留账号出口），单图 openAIImageMaxDownloadBytes 上限、并发槽位有界、嗅探图片类型，data: URL 直接取载荷。上游的账号开关、跟随 allowlist 的出站策略和单项失败回退原 url 不移植：失败回退会交付与计费不一致的结果并泄露上游源站，按账号关闭会退回已修复的 url 泄露行为。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "需要按账号保留上游 url、或 Images 响应改为部分成功交付时重新评估；下载出口、大小或计费契约变化时复核。"
+  },
+  {
+    "pr": 7247,
+    "merge_sha": "aea725f2ea644d5592d0bbb1d63b607efa7e200a",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7247",
+    "diff_sha256": "1b2b1bf362fa9e762498aef3a5dd6d61c038f34e3b13d398cacd336d80e5e36e",
+    "files": [
+      "backend/internal/handler/endpoint.go",
+      "backend/internal/handler/grok_media.go",
+      "backend/internal/handler/grok_media_slots_test.go",
+      "backend/internal/handler/seedance.go",
+      "backend/internal/handler/seedance_test.go",
+      "backend/internal/server/routes/gateway.go",
+      "backend/internal/server/routes/gateway_model_allowlist_test.go",
+      "backend/internal/server/routes/seedance_test.go",
+      "backend/internal/service/account.go",
+      "backend/internal/service/grok_media.go",
+      "backend/internal/service/seedance.go",
+      "backend/internal/service/seedance_test.go",
+      "docs/seedance-api.md",
+      "frontend/src/components/account/BulkEditAccountModal.vue",
+      "frontend/src/components/account/CreateAccountModal.vue",
+      "frontend/src/components/account/EditAccountModal.vue",
+      "frontend/src/components/account/__tests__/BulkEditAccountModal.spec.ts",
+      "frontend/src/components/account/__tests__/EditAccountModal.spec.ts",
+      "frontend/src/types/index.ts"
+    ],
+    "status": "partially-implemented",
+    "current_owners": [
+      "backend/internal/modules/mediaprotocol/ark_native.go",
+      "backend/internal/application/service/multimodal_ark_native.go",
+      "backend/internal/application/service/multimodal_media.go",
+      "backend/internal/transport/http/handler/multimodal_media.go",
+      "backend/internal/transport/http/server/routes/gateway.go"
+    ],
+    "decision": "以本地多模态方舟 owner 重做：新增 POST/GET /api/v3（及 /v1）/contents/generations/tasks，仅多模态分组、仅 media_protocol=ark 账号；原生 content[] 与少量不影响计价的字段透传，时长/分辨率按准入计价值发送，文本参数指令、frames、callback_url、service_tier 等会改变计价或绕过查询交付的字段拒绝。调度、审核、余额冻结、归属绑定与幂等结算复用 /v1/videos 路径，成功查询先结算再返回签名 video_url。不采用上游 OpenAI 账号 seedance 能力位与按 completion_tokens 计费（与本地按秒/分辨率冻结结算重复且不幂等）。未开放 DELETE 与任务列表：删除已完成任务会丢失结算凭据，列表会泄露共享账号任务；组合分组暂不提供该入口。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要原生 DELETE（需先查询结算再删除、取消后释放冻结）、组合分组原生入口或按 token 计价的 Seedance 时重新评估。"
+  }
+]

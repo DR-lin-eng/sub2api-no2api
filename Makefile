@@ -1,4 +1,4 @@
-.PHONY: build build-backend build-frontend build-docs-site test test-backend test-frontend test-frontend-critical check-docs
+.PHONY: build build-backend build-frontend build-docs-site test test-backend test-frontend test-frontend-critical check-docs check-repository-hygiene
 
 FRONTEND_CRITICAL_VITEST := \
 	src/common/widgets/data/__tests__/GroupOptionItem.spec.ts \
@@ -55,10 +55,18 @@ build-docs-site:
 	@pnpm --dir docs-site run build
 
 # 运行测试（后端 + 前端）
-test: check-docs test-backend test-frontend
+test: check-repository-hygiene check-docs test-backend test-frontend
 
 check-docs:
 	@./tools/check-docs.sh
+
+check-repository-hygiene:
+	@tracked="$$(git ls-files -- diagnostics artifacts verification DIFF_FILE MODIFIED_FILE ROLLBACK.sh VERIFICATION.txt \
+		.pnpm-store frontend/.pnpm-store backend/repository.test)" && \
+	if [ -n "$$tracked" ]; then \
+		printf '%s\n' 'Store generated artifacts outside Git (see docs/REPOSITORY_ARTIFACTS.md):' "$$tracked" >&2; \
+		exit 1; \
+	fi
 
 test-backend:
 	@$(MAKE) -C backend test

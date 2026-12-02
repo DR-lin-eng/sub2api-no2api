@@ -1,0 +1,313 @@
+[
+  {
+    "pr": 5616,
+    "merge_sha": "fd80b08c90b55edcad5b00171b53f08721d30da1",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/5616",
+    "diff_sha256": "bb3256614614da2cf5bb26d1444ba188eca07973bbecec093b40cf65f0fb7cd6",
+    "files": [],
+    "status": "retain-local-quota-owner",
+    "current_owners": [
+      "backend/internal/application/service/account_usage_service.go",
+      "frontend/src/features/admin-accounts/"
+    ],
+    "decision": "复核：OpenCode Go 账号与多厂商挂载用量窗口由现有 CN/Ollama/OpenAI quota 探测 owner 和持久快照承担，复用 singleflight 与出口；上游独立窗口 worker、无界冷却 Map 和自动消费 reset credit 会绕过调度/计费 owner，不导入。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要 OpenCode Go 专属窗口语义且能在现有 quota owner 内有界实现时"
+  },
+  {
+    "pr": 5816,
+    "merge_sha": "2a5ae2b2dc4b8ffe016f44d66245bfe234a1a398",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/5816",
+    "diff_sha256": "71f0f49cee97cb44abad81e68a07c9e0251518c185ab5042a68c91439b1168c8",
+    "files": [
+      "backend/internal/transport/http/handler/openai_codex_models_handler.go",
+      "backend/internal/transport/http/handler/openai_alpha_search.go",
+      "backend/internal/transport/http/handler/openai_live.go",
+      "backend/internal/transport/http/server/routes/gateway.go",
+      "backend/internal/application/service/admin_group.go",
+      "frontend/src/features/admin-groups/presentation/widgets/GroupEditorProviderFields.vue",
+      "frontend/src/features/admin-groups/presentation/composables/useCreateGroupController.ts",
+      "frontend/src/features/admin-groups/presentation/composables/useEditGroupController.ts",
+      "docs/COMPOSITE_GROUPS.md"
+    ],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/transport/http/server/routes/gateway.go",
+      "backend/internal/transport/http/handler/openai_*.go",
+      "backend/internal/modules/modelcatalog/"
+    ],
+    "decision": "已实现：Composite 分组开放 /backend-api/codex/models、alpha/search、Live/realtime；路由中间件识别 session.model 与 multipart session 并按 Responses 端点解析和改写，非 OpenAI 目标 404，管理端与服务端保留 composite 的 allow_live。模型清单仍走本地 modelcatalog 优先级与预算，未导入上游 pinned catalog。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "上游新增其他 Codex 专属端点或 Composite 需支持非 OpenAI Live 目标时"
+  },
+  {
+    "pr": 6384,
+    "merge_sha": "1dd0f2e5dc17f0e07e5f8ae155e3858a76024d7f",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/6384",
+    "diff_sha256": "e84771c2e789a4948d3c24af298b45e7634dba1c80c4eb484f657ab55b748577",
+    "files": [],
+    "status": "retain-local-quota-owner",
+    "current_owners": [
+      "frontend/src/features/admin-accounts/"
+    ],
+    "decision": "复核：上游统一 CNProviderQuotaCell/UsageProgressBar/MonitorQuotaView 并把告警阈值改为 75/90；本地额度单元格已拆分为当前 owner 且仅为已观测窗口渲染进度，阈值属展示策略，未改变本地既有阈值与渲染。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "产品确认统一告警阈值或本地出现重复窗口渲染实现时"
+  },
+  {
+    "pr": 6388,
+    "merge_sha": "f34735f462488a140e1f3121bda411b6bc72da79",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/6388",
+    "diff_sha256": "0ec1afb61cd3d1e4abdbadd1874c34776f896f9a9db31b11f274b62abe4a52e2",
+    "files": [],
+    "status": "retain-local-quota-owner",
+    "current_owners": [
+      "backend/internal/application/service/account_usage_service.go",
+      "frontend/src/features/admin-accounts/"
+    ],
+    "decision": "复核：挂在国产平台下的 Ollama Cloud 账号窗口由现有 CN/Ollama quota 探测和快照 owner 承担，复用已有 singleflight；不导入上游独立分支探测。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "本地 quota owner 无法识别挂载在国产平台下的 Ollama Cloud 账号时"
+  },
+  {
+    "pr": 6488,
+    "merge_sha": "29646ba6b4e6b3355ca59cb17141b6ac3e92f206",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/6488",
+    "diff_sha256": "57cb9e811501011143fc699337560faab23fc6301fa5e9459c09bf2aad16112c",
+    "files": [],
+    "status": "retain-local-media-policy",
+    "current_owners": [
+      "backend/internal/application/service/grok*"
+    ],
+    "decision": "复核：Grok 媒体资格由账户纯规则与网关能力判断；上游独立资格控制端点和旧编辑页字段会形成第二事实源，不导入，可选管理控件未实现。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要管理员手动覆盖 Grok 媒体资格并有明确持久字段设计时"
+  },
+  {
+    "pr": 6602,
+    "merge_sha": "c4e6dcfd80abe36e98718c95b98f17e4ba2737df",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/6602",
+    "diff_sha256": "769ddc151910ea32a6d126a2e1f81bfc9d6288ba7934967224502294836d3944",
+    "files": [],
+    "status": "retain-local-manifest",
+    "current_owners": [
+      "backend/internal/modules/modelcatalog/",
+      "backend/internal/transport/http/handler/openai_codex_models_handler.go"
+    ],
+    "decision": "复核：上游按 pinned 账号构建第二套 Codex catalog 并增加迁移；本地 manifest 已按管理员覆盖、上游字段、成功快照、编译目录优先级生成且有请求预算，不增加按请求 DB/注册表查询；Composite 分组已复用同一 owner（见 #5816）。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要按分组固定账号裁剪模型清单且可在 modelcatalog 快照内有界实现时"
+  },
+  {
+    "pr": 6769,
+    "merge_sha": "9fade3e8c2ff1e9097364c9e5d1cf8a7e4f36559",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/6769",
+    "diff_sha256": "3634c2bb84b1918b8f2963ea0c1b85354780bf8a85fc5fdcdcaf3fd657cf00d4",
+    "files": [],
+    "status": "retain-local-quota-owner",
+    "current_owners": [
+      "backend/internal/application/service/account_usage_service.go",
+      "frontend/src/features/admin-accounts/"
+    ],
+    "decision": "复核：上游根据 Ollama 用量窗口异步改写限流恢复时间；本地限流恢复和调度由现有 quota/调度 owner 决定，异步改写会与限流状态机竞争，不导入。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "本地 quota 快照需驱动限流恢复且能在同一调度 owner 内原子更新时"
+  },
+  {
+    "pr": 7401,
+    "merge_sha": "acdf3c54da70ee05c5b939a30ac2d2b28f2a7a22",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7401",
+    "diff_sha256": "39d1dc3e7ccbced30671372a51857b3d9c7d0b1bd4ff94f01a4b0bf84d93c418",
+    "files": [],
+    "status": "retain-local-quota-owner",
+    "current_owners": [
+      "backend/internal/application/service/openai*",
+      "frontend/src/features/admin-accounts/"
+    ],
+    "decision": "复核：Codex credit/reset 展示已有 SIWC/普通 OAuth owner；referral 邀请发送是新写入面，需要单独权限与审计设计，不随额度展示启用。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "产品明确需要从管理端发送 Codex referral 邀请并完成权限/审计设计时"
+  },
+  {
+    "pr": 7413,
+    "merge_sha": "87957a608bd3b0fdd1e91852f9afcd9b2af55135",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7413",
+    "diff_sha256": "a454a94bc35ed471c0ef7d96fc84950fe8abf5f2277c5d67bc830924682c0675",
+    "files": [],
+    "status": "retain-local-product-policy",
+    "current_owners": [
+      ".github/workflows/"
+    ],
+    "decision": "复核：上游 CI 并行发布构建依赖其平台 runner 与打包布局；本地有独立 CI/版本发布流程，不适用。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "本地发布流程需要按平台并行构建时"
+  },
+  {
+    "pr": 7532,
+    "merge_sha": "afd069b169b9c2dfd1f222c2390b525b3c894770",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7532",
+    "diff_sha256": "32c7b9783adbfa3b89bea68205dcd0cf662444e92efc7d815da839dec8ce7c33",
+    "files": [],
+    "status": "retain-local-product-policy",
+    "current_owners": [
+      "backend/internal/application/service/claude*"
+    ],
+    "decision": "复核：上游自动同步 Claude Code 版本号会产生每实例 UA 漂移；保留固定 Claude 指纹 pin 默认行为，本单元未新增可选开关。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要默认关闭的显式选择开关来跟随官方 Claude Code 版本时"
+  },
+  {
+    "pr": 7555,
+    "merge_sha": "93c3da03eb5760fdc95f42415d422fb205b5fb6d",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7555",
+    "diff_sha256": "cd613e803adf03033284a844a208a860f3b41560b331f9c66832b6a31d15e7fa",
+    "files": [],
+    "status": "retain-local-quota-owner",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_scheduling.go"
+    ],
+    "decision": "复核：上游在调度投影中保留自动 reset-credit 字段以支持自动消费；本地未启用自动消费 reset credit，投影无此字段需求。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "本地引入自动 reset credit 消费时"
+  },
+  {
+    "pr": 7678,
+    "merge_sha": "2f3fed2fdb0787141294cec81487a5df30426f7f",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7678",
+    "diff_sha256": "fe580e8921232591a89e9401db1152a635592e654be3c1dea89a9a10aa59e6f1",
+    "files": [
+      "frontend/src/features/keys/presentation/widgets/UseKeyDialog.vue",
+      "frontend/src/features/keys/presentation/pages/KeysPage.vue",
+      "frontend/src/features/keys/__tests__/UseKeyDialog.spec.ts"
+    ],
+    "status": "implemented",
+    "current_owners": [
+      "frontend/src/features/keys/presentation/widgets/UseKeyDialog.vue"
+    ],
+    "decision": "已实现：Claude Code 专用分组的使用密钥弹窗只展示 Claude Code 入口并默认选中，平台或标志变化时重置；后端 claude_code_only 校验不变。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "新增其他受限客户端分组类型时"
+  },
+  {
+    "pr": 7736,
+    "merge_sha": "48b71095887f8f150a26d3f471a344565c31ea58",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7736",
+    "diff_sha256": "302adfe8bd28eafa870c262f797c67ab2cf44c2fee2cf0060d4838e02c1fa563",
+    "files": [],
+    "status": "retain-local-manifest",
+    "current_owners": [
+      "backend/internal/modules/modelcatalog/",
+      "frontend/src/features/keys/presentation/widgets/UseKeyDialog.vue"
+    ],
+    "decision": "复核：上游在客户端配置中写入 model_catalog_url 远程目录；本地 /v1/models 保持模型列表别名，Codex 清单由 /backend-api/codex/models 与 modelcatalog 优先级提供，不新增远程目录默认配置。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "本地 /v1/models 支持 Codex catalog 协议且需在配置片段中暴露时"
+  },
+  {
+    "pr": 8355,
+    "merge_sha": "f7e0191ac2340f8d50d36715ec935e8f7be9f457",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8355",
+    "diff_sha256": "f496131a80fb9aa7ba3a9bc1ab98ea331aadffaca842d1a12143426cbfe6c7e0",
+    "files": [],
+    "status": "adapted-partial",
+    "current_owners": [
+      "backend/internal/application/service/",
+      "frontend/src/"
+    ],
+    "decision": "复核：K3.1 Pro API/Coding Plan ID、选择器与 max 档位已适配；套餐倍数与按量价格沿用显式渠道和动态价卡，不按上游静态价导入。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "Kimi 官方发布新 K3.1 价格或档位时"
+  },
+  {
+    "pr": 8639,
+    "merge_sha": "10ba8f9b4dc2e6023d4a9879ab77b21841babd10",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8639",
+    "diff_sha256": "cbd91fab1448b40a6a279b83cc1f2ae8bffe99ee2ccf68bf0ed7de7603f4e421",
+    "files": [],
+    "status": "retain-local-partial-capability",
+    "current_owners": [
+      "backend/internal/application/service/"
+    ],
+    "decision": "复核：Fable/Mythos 5.2 标准目录/签名/校验/价卡已适配；原生 speed=fast 计费与 Antigravity 5.2 映射未经上游确认，不启用。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "官方确认 5.2 fast 计费或 Antigravity 映射时"
+  },
+  {
+    "pr": 8747,
+    "merge_sha": "ef29203002bf134560b78627e675a79547b88ab3",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8747",
+    "diff_sha256": "822ccb50551e4b0bfbdf5a2e3a21ece1b3809940e23ec8460abb8256aa5e1a38",
+    "files": [],
+    "status": "ported-partial-current-quota-owner",
+    "current_owners": [
+      "backend/internal/application/service/account_usage_service.go",
+      "frontend/src/features/admin-accounts/"
+    ],
+    "decision": "复核：读缓存不推进观测时间、失败保留旧快照并标记 quota_refresh_failed、版本隔离迟到响应均已在当前 owner 中；旧 channel_monitor_quota_fetcher 本地不存在，无需重建。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "本地重新引入渠道监控额度抓取时"
+  },
+  {
+    "pr": 8763,
+    "merge_sha": "56848016c5b57573e92cf3d5a0f9dcc2caad663e",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8763",
+    "diff_sha256": "302e0788eda124bb1a3f054fb6e932f5e69a624b9c94d6434ccd52c8968d37b2",
+    "files": [],
+    "status": "ported-partial",
+    "current_owners": [
+      "backend/internal/application/service/account_usage_service.go",
+      "frontend/src/features/admin-accounts/"
+    ],
+    "decision": "复核：Kimi 新旧套餐月度额度解析、越界校验、无窗口保留快照与缺席窗口清理已移植；上游 account_scheduling_threshold 引擎属于独立调度策略，不导入。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "需要按额度阈值调度 Kimi 账号时"
+  },
+  {
+    "pr": 8900,
+    "merge_sha": "88ff563f7365dc55ff74b087bb43fa0a9e7018f9",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8900",
+    "diff_sha256": "e52643a1263490a4b51fd377ee2138fae796dcf83b27f6ef1549ce186d64a4d1",
+    "files": [],
+    "status": "retain-local-contract",
+    "current_owners": [
+      "backend/internal/application/service/account_usage_service.go"
+    ],
+    "decision": "复核：上游在集中刷新时逐账号聚合 5h/7d 历史费用并外推，增加默认列表 DB 负载；本地保留窗口用量，不启用七日成本外推。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "有批量有界的窗口成本聚合方案且产品需要展示时"
+  },
+  {
+    "pr": 8918,
+    "merge_sha": "a912d13e62514cd4d6233126da0cd77bef901d2b",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8918",
+    "diff_sha256": "9b10d42b537cf0a4440244c211c34ff67aa33bebf73efa6a43ff62a96346e80b",
+    "files": [],
+    "status": "retain-local-contract",
+    "current_owners": [
+      "backend/internal/application/service/admin_user.go",
+      "backend/internal/application/service/auth_service.go"
+    ],
+    "decision": "复核：默认平台额度设置语义限定为注册分配；自动应用到管理员创建账号会改变既有站点配置和权限，保留注册范围。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "产品明确要求管理员创建账号也套用默认额度并提供显式开关时"
+  }
+]

@@ -12,7 +12,7 @@
 | [#7888](https://github.com/Wei-Shaw/sub2api/pull/7888) | 已有修复覆盖，关闭 | 本项目 #111 已在 `modules/payment/provider/easypay.go` 和 `application/service/payment_resume_service.go` 移除用户查询串、限制回调字段，并进一步校验重复参数、商户 PID、签名类型、金额及交易号。保留现有实现。 |
 | [#7893](https://github.com/Wei-Shaw/sub2api/pull/7893) | 按现有 owner 适配，关闭 | 凭据规则进入 `bootstrap/setup/admin_credentials.go`，CLI/Web/自动安装复用；Compose、准备脚本、三语部署说明和 setup feature 一致。Vue 的运行时及构建依赖同步到 3.5.43，保留本项目 source-map-js、SheetJS 和既有审计约束。 |
 
-[机器台账](../diagnostics/upstream-sync-20261007/UPSTREAM_PRS.json) 保存精确 merge SHA、原始 diff SHA-256、文件集合、关闭标志与重开条件。上游直接提交 `3f1a2ea0` 只更新 VERSION，保留本项目版本线。#7851 的关闭表示当前配置没有该差异，远程目录协议继续按 #7736 的独立专项管理。
+[机器台账](reviews/upstream-sync-20261007/UPSTREAM_PRS.json) 保存精确 merge SHA、原始 diff SHA-256、文件集合、关闭标志与重开条件。上游直接提交 `3f1a2ea0` 只更新 VERSION，保留本项目版本线。#7851 的关闭表示当前配置没有该差异，远程目录协议继续按 #7736 的独立专项管理。
 
 ## 首次安装与平滑升级
 
@@ -28,15 +28,15 @@ CLI 和 Web 向导使用相同后端规则，浏览器按钮及中英文提示�
 
 首次管理员创建保留原有两次用户计数查询及一次 INSERT，没有新增查询轮数、网关调用、goroutine 或队列。新增校验只进入安装路径；EasyPay 和客户端配置的已覆盖差异没有改写。
 
-相同 Docker Go 1.26.6、linux/arm64、`GOMAXPROCS=2`，预先完成 validator 初始化后，每轮 5000 次、三轮测量：有效邮箱校验中位数为 `133.9 -> 617.1 ns/op`，分配 `96 -> 128 B/op`、`5 -> 7 allocs/op`。增加约 0.48 微秒用于保持与登录校验一致，只在首次安装/向导校验执行。密码边界校验两版均无分配。该测量不是冷启动耗时或网关吞吐量测试；本轮未引入网关热路径开销，无需为安装校验替换登录规则。原始输出见 [基线](../diagnostics/upstream-sync-20261007/benchmark-baseline.txt) 和 [候选](../diagnostics/upstream-sync-20261007/benchmark-candidate.txt)。
+相同 Docker Go 1.26.6、linux/arm64、`GOMAXPROCS=2`，预先完成 validator 初始化后，每轮 5000 次、三轮测量：有效邮箱校验中位数为 `133.9 -> 617.1 ns/op`，分配 `96 -> 128 B/op`、`5 -> 7 allocs/op`。增加约 0.48 微秒用于保持与登录校验一致，只在首次安装/向导校验执行。密码边界校验两版均无分配。该测量不是冷启动耗时或网关吞吐量测试；本轮未引入网关热路径开销，无需为安装校验替换登录规则。原始输出见 [基线](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261007/benchmark-baseline.txt`） 和 [候选](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261007/benchmark-candidate.txt`）。
 
 ## 验证与发布
 
-Docker 完整后端 unit/integration、安装 race、部署脚本、前端 lint/typecheck 与全部必需关键测试、两版生产镜像、真实 PostgreSQL/Redis 运行矩阵分别验证，详见 [验证记录](../diagnostics/upstream-sync-20261007/VERIFICATION.txt)。四阶段复用同一数据库和 Redis，替换应用时使用全新数据目录及无效旧初始化环境变量；管理员 hash/邮箱/余额、Key 名称/配额、历史待支付订单和迁移数均保持一致。
+Docker 完整后端 unit/integration、安装 race、部署脚本、前端 lint/typecheck 与全部必需关键测试、两版生产镜像、真实 PostgreSQL/Redis 运行矩阵分别验证，详见 [验证记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261007/VERIFICATION.txt`）。四阶段复用同一数据库和 Redis，替换应用时使用全新数据目录及无效旧初始化环境变量；管理员 hash/邮箱/余额、Key 名称/配额、历史待支付订单和迁移数均保持一致。
 
 新安装覆盖短密码、73 字节密码、多字节超限、不可登录邮箱、显示名称邮箱、空凭据随机生成和带空白邮箱/72 字节多字节密码。拒绝场景均没有管理员、配置、安装锁或完成标记；随机账号及边界账号可通过真实 Cookie + RSA-OAEP/AES-GCM 登录。
 
-前端必需门禁 29 个文件、247 条测试通过；扩展客户端配置/网络/路由回归 216 条通过。OpenCode 的一条旧字节快照在精确基线及候选均为 `6297 != 5734`，三个 owner/测试文件逐字节未变。保留原代码和断言，证据见 [基线记录](../diagnostics/upstream-sync-20261007/PREEXISTING_TEST.txt)。生产依赖审计通过原有例外校验，没有新增或延长例外。
+前端必需门禁 29 个文件、247 条测试通过；扩展客户端配置/网络/路由回归 216 条通过。OpenCode 的一条旧字节快照在精确基线及候选均为 `6297 != 5734`，三个 owner/测试文件逐字节未变。保留原代码和断言，证据见 [基线记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261007/PREEXISTING_TEST.txt`）。生产依赖审计通过原有例外校验，没有新增或延长例外。
 
 源码布局检查在精确基线和候选均报告同样三个既有超长文件：`openai_ws_v2/passthrough_relay.go` 1273 行、`payment_fulfillment_test.go` 1201 行、`pricing_service.go` 1238 行。本轮未改这些文件或扩充 allowlist。
 

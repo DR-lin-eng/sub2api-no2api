@@ -10,7 +10,7 @@
 | [#8389](https://github.com/Wei-Shaw/sub2api/pull/8389) | 兼容适配并关闭冻结差异 | 经过本轮专项审查后，MCP policy、OAuth/application、repository、transport 和 frontend owner 已建立；迁移改用 252，保留本项目 root OAuth2 issuer。安全审查、官方 SDK 互操作、真实 PostgreSQL/Redis 并发与旧节点撤销验证通过。 |
 | `d851a384`（前端安全修复） | 适配并关闭 | `frontend/pnpm-workspace.yaml` 与锁文件增加 `decode-uri-component@<0.5.1` 覆盖；删除 v11 已不需要的 `__INTLIFY_JIT_COMPILATION__` 构建开关，并按实际渲染文案更新订阅卡测试。Node 24 工作流和 `vue-i18n` v11 已由本地基线覆盖。 |
 
-机器台账见 [UPSTREAM_PRS.json](../diagnostics/upstream-sync-20261030/UPSTREAM_PRS.json)。前轮
+机器台账见 [UPSTREAM_PRS.json](reviews/upstream-sync-20261030/UPSTREAM_PRS.json)。前轮
 明确暂缓的 #8389 已由本轮兼容实现 supersede；后续仅在 MCP owner、OAuth/MCP 权限契约、
 脱敏策略、资源限制或 migration 252 兼容边界变化时重开。
 
@@ -24,7 +24,7 @@
 本次从 main `c2d69233381bec516f88131a12b3ae0c1d98bdaf` 对冻结边界
 `d851a38477597157e78450d30af2d8504764d085` 补做 `ours` 合并，保留当前源码和运行配置，
 将已审查范围登记为 Git 祖先。合并前暂存树与 main 完全一致；最终变更仅补充两份台账和本页。
-批次台账与 [MCP 专项台账](../diagnostics/management-mcp-8389/UPSTREAM_PRS.json) 同时记录
+批次台账与 [MCP 专项台账](reviews/management-mcp-8389/UPSTREAM_PRS.json) 同时记录
 实现 PR、上游 parent、保留的 main 基线和验收条件。以后关闭同步差异必须同时核对台账及 Git 祖先，
 不能只依赖 `fully_closed` 标记。#8389 之后未经审查的新上游提交仍按新的冻结范围处理。
 
@@ -72,4 +72,4 @@ service，认证路径使用一次 joined credential/grant/user 查询；Docker 
 脚本和可执行文件检查通过。Docker 后端构建阶段的 `go test -tags=unit ./... -count=1` 通过；
 源码布局门禁只报告此前已登记的 `payment_fulfillment_test.go`（1201 行）和 `pricing_service.go`
 （1218 行）两处既有超限，本轮没有扩大 allowlist 或重复重构。完整命令和结果摘要保存在
-[VERIFICATION.md](../diagnostics/upstream-sync-20261030/VERIFICATION.md)。
+[VERIFICATION.md](reviews/upstream-sync-20261030/VERIFICATION.md)。

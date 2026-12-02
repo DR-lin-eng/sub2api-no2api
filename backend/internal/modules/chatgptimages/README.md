@@ -18,7 +18,8 @@ a 550 ms hard interrupt, and instruction, queue, register, nesting and value
 limits. Unsupported host APIs are not synthesized. Exhaustion/rejection fails
 before conversation dispatch; successful headers retain the source's mutually
 exclusive token/prepare-token precedence. Golden fixtures are generated from
-the exact supplied module by `diagnostics/chatgpt-integrity-20261108/reference-fixtures.cjs`.
+the exact supplied module by `diagnostics/chatgpt-integrity-20261108/reference-fixtures.cjs` in the
+[historical artifact archive](../../../../docs/REPOSITORY_ARTIFACTS.md#历史产物).
 
 The App conversation model and its internal image model are separate identities.
 Input attachments and unfinished image placeholders are never returned as generated images.

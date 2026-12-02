@@ -6,7 +6,7 @@
 共审查 **33 个新增合并 PR**：30 项已关闭，3 项保留明确的未完成子契约。所有行为都适配进当前
 application、infrastructure、shared、modules 和 frontend feature owner；未恢复上游旧目录。
 
-[机器台账](../diagnostics/upstream-sync-20261112/UPSTREAM_PRS.json) 保存每项 merge/head SHA、原始 merge diff
+[机器台账](reviews/upstream-sync-20261112/UPSTREAM_PRS.json) 保存每项 merge/head SHA、原始 merge diff
 SHA-256、当前 owner、决定和重开条件。已覆盖或有意保留的差异不会在下次同步时再次移植。
 tracking merge 仅登记冻结的审查边界，暂缓能力仍以台账为准。上游赞助内容和版本元数据保持本项目独立管理。
 
@@ -68,7 +68,7 @@ OpenAI 容量错误仅匹配实际错误字段及显式 `scope=model` 规则。�
 缺省/账号 scope 不把请求级容量错误变成整号惩罚，Grok 不进入该特例。已经输出内容后只更新模型状态，
 不回放请求。TTFT 保留本项目 Codex 首事件策略，payload-aware 分类不改变语义输出及重试边界。
 
-验证结果和固定夹具性能数据见 [验证记录](../diagnostics/upstream-sync-20261112/VERIFICATION.md)。
+验证结果和固定夹具性能数据见 [验证记录](reviews/upstream-sync-20261112/VERIFICATION.md)。
 
 ## 滚动升级与回退
 

@@ -57,7 +57,7 @@
 
 ## 验证与差异关闭
 
-基线和修改后命令、字面输出、退出状态、Docker 镜像摘要、运行时升级/回退和独立副本回滚记录在 [`diagnostics/upstream-sync-20260909/VERIFICATION.txt`](../diagnostics/upstream-sync-20260909/VERIFICATION.txt)。完成验证后以 tree-preserving tracking merge 关闭固定上游 SHA；以后只从该 SHA 之后重新审查。
+基线和修改后命令、字面输出、退出状态、Docker 镜像摘要、运行时升级/回退和独立副本回滚记录在 [`diagnostics/upstream-sync-20260909/VERIFICATION.txt`](REPOSITORY_ARTIFACTS.md#历史产物)。完成验证后以 tree-preserving tracking merge 关闭固定上游 SHA；以后只从该 SHA 之后重新审查。
 
 ## 增量批次：上游 PR #6874（2026-09-10）
 
@@ -75,11 +75,11 @@
 
 ### 性能结论
 
-图片主控覆盖只影响图片请求和以图片模型作为顶层模型的 Responses 归一化；显式文本主控保持原值。目录精确命中仍为 map 查找，缺失时沿用原有模糊匹配链路。Docker 现有大图片意图解析与定价索引 microbenchmark 对比记录在 [`diagnostics/upstream-sync-20260909-image25/VERIFICATION.txt`](../diagnostics/upstream-sync-20260909-image25/VERIFICATION.txt)，这两个基准的分配数保持不变。代码审查未发现新增数据库/网络访问；这些基准不代表真实出图吞吐或延迟。
+图片主控覆盖只影响图片请求和以图片模型作为顶层模型的 Responses 归一化；显式文本主控保持原值。目录精确命中仍为 map 查找，缺失时沿用原有模糊匹配链路。Docker 现有大图片意图解析与定价索引 microbenchmark 对比记录在 [`diagnostics/upstream-sync-20260909-image25/VERIFICATION.txt`](REPOSITORY_ARTIFACTS.md#历史产物)，这两个基准的分配数保持不变。代码审查未发现新增数据库/网络访问；这些基准不代表真实出图吞吐或延迟。
 
 ### 增量验证
 
-本轮基线、修改后、Docker 构建与 PostgreSQL 18 + Redis 8 滚动升级/回退，以及独立副本文件回滚证据均记录在 [`diagnostics/upstream-sync-20260909-image25/VERIFICATION.txt`](../diagnostics/upstream-sync-20260909-image25/VERIFICATION.txt)。
+本轮基线、修改后、Docker 构建与 PostgreSQL 18 + Redis 8 滚动升级/回退，以及独立副本文件回滚证据均记录在 [`diagnostics/upstream-sync-20260909-image25/VERIFICATION.txt`](REPOSITORY_ARTIFACTS.md#历史产物)。
 
 ### 发布与最终回退
 

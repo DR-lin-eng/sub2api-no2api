@@ -14,8 +14,18 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - name: Check project documentation
-        run: make check-docs
+      - name: Check project documentation and repository hygiene
+        shell: bash
+        run: |
+          mkdir -p artifacts/ci
+          make check-repository-hygiene check-docs 2>&1 | tee artifacts/ci/repository-checks.log
+      - name: Upload repository check logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: repository-checks
+          path: artifacts/ci/repository-checks.log
+          retention-days: 14
       - name: Check deployment scripts
         run: |
           /bin/bash -n deploy/apple-container.sh
