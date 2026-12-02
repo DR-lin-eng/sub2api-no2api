@@ -145,7 +145,7 @@ scoped Key 可以附加两项限制，创建和编辑接口都接受；不提交
 | --- | --- |
 | `GET /accounts`、`GET /groups`、`GET /groups/all` | 在数据库查询中过滤，分页和总数只包含规则内的资源 |
 | `/accounts/:id` 及其子操作（测试、刷新、用量、统计、模型、调度开关、删除等） | 账号必须匹配某条规则 |
-| `POST /accounts`、`PUT /accounts/:id` 修改分组或类型 | 变更后的平台、类型和全部目标分组必须落在同一条规则内 |
+| `POST /accounts`、`PUT /accounts/:id` 修改分组或类型 | 变更后的平台、类型和全部目标分组必须落在同一条规则内。创建时自动补入的平台默认分组也参与校验 |
 | 批量接口（`account_ids`） | 全部账号匹配才执行，否则整批拒绝，不会部分执行 |
 | `POST /accounts/bulk-update` | 按筛选条件更新时只作用于规则内账号；带 `group_ids` 的批量改组被拒绝 |
 | `GET /groups/:id`、`GET /groups/:id/models-list-candidates` | 分组必须在规则内 |

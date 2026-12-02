@@ -210,6 +210,21 @@ func (h *SubscriptionHandler) BulkAction(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+	key, err := service.NormalizeIdempotencyKey(c.GetHeader("Idempotency-Key"))
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if key == "" {
+		response.ErrorFrom(c, service.ErrIdempotencyKeyRequired)
+		return
+	}
+	fingerprint, err := service.BuildIdempotencyFingerprint(c.Request.Method, c.FullPath(), adminActorScope(c), req)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	req.OperationID = service.HashIdempotencyKey(key + ":" + fingerprint)
 	executeAdminIdempotentJSONWithTimeout(c, "admin.subscriptions.bulk-action", req, service.DefaultWriteIdempotencyTTL(), subscriptionBulkActionTimeout, func(ctx context.Context) (any, error) {
 		return h.subscriptionService.BulkSubscriptionAction(ctx, &req)
 	})

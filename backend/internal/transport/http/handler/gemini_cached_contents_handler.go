@@ -57,6 +57,8 @@ func writeGeminiCachedContentError(c *gin.Context, err error) {
 		c.Data(http.StatusForbidden, "application/json", []byte(geminicache.NotFoundResponse))
 	case errors.Is(err, service.ErrGeminiCachedContentUnavailable), errors.Is(err, service.ErrGeminiCachedContentNoAccount):
 		googleError(c, http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, service.ErrGeminiCachedContentBusy):
+		googleError(c, http.StatusConflict, err.Error())
 	case errors.Is(err, service.ErrGeminiCachedContentLimit):
 		googleError(c, http.StatusTooManyRequests, err.Error())
 	case errors.Is(err, context.Canceled):

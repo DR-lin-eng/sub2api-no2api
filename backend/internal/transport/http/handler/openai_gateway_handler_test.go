@@ -1907,6 +1907,9 @@ type openAIResponsesWSUsageLogCase struct {
 	secondTurnCloseExpected   bool
 	closeStatus               coderws.StatusCode
 	closeReason               string
+	reservationCache          service.BillingCache
+	userRepo                  service.UserRepository
+	afterFirstDownstream      func()
 }
 
 type openAIResponsesWSUsageLogResult struct {
@@ -2662,6 +2665,10 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	account.RateMultiplier = tc.accountRateMultiplier
 	cfg := &config.Config{}
 	cfg.RunMode = config.RunModeSimple
+	if tc.reservationCache != nil {
+		cfg.RunMode = config.RunModeStandard
+		cfg.Billing.InflightReservation = config.InflightReservationConfig{Enabled: true, AmountUSD: 1}
+	}
 	cfg.Default.RateMultiplier = 1
 	cfg.Security.URLAllowlist.Enabled = false
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
@@ -2690,12 +2697,12 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 		}, nil, nil, nil)
 	}
 
-	billingCacheSvc := service.NewBillingCacheService(nil, nil, nil, nil, nil, nil, cfg, nil)
+	billingCacheSvc := service.NewBillingCacheService(tc.reservationCache, nil, nil, nil, nil, nil, cfg, nil)
 	gatewaySvc := service.NewOpenAIGatewayService(
 		accountRepo,
 		usageRepo,
 		nil,
-		nil,
+		tc.userRepo,
 		nil,
 		nil,
 		nil,
@@ -2786,6 +2793,9 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 		clientEvents = append(clientEvents, append([]byte(nil), event...))
 	}
 	readCompleted()
+	if tc.afterFirstDownstream != nil {
+		tc.afterFirstDownstream()
+	}
 	if turnCount == 2 {
 		writeCtx, cancelWrite = context.WithTimeout(context.Background(), 3*time.Second)
 		err = clientConn.Write(writeCtx, coderws.MessageText, []byte(tc.secondPayload))

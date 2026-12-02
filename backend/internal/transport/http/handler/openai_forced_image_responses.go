@@ -591,6 +591,7 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 	reqLog *zap.Logger,
 	releaseTurnSlots func(),
 	ensureUserSlotHeld func() bool,
+	releaseFirstTurnReservation func(),
 ) {
 	payload := firstMessage
 	turn := 1
@@ -697,6 +698,9 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 			return wsConn.Write(ctx, coderws.MessageText, encoded)
 		}
 		response, _ := h.executeForcedOpenAIImageResponses(ctx, c, input, plan.N, emit)
+		if turn == 1 {
+			releaseFirstTurnReservation()
+		}
 		if strings.TrimSpace(fmt.Sprint(response["status"])) == "completed" {
 			lastResponseID = strings.TrimSpace(fmt.Sprint(response["id"]))
 		}

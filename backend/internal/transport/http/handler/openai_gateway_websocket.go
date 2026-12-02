@@ -411,6 +411,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			reqLog,
 			releaseTurnSlots,
 			ensureUserSlotHeld,
+			inflightRelease,
 		)
 		return
 	}
@@ -797,6 +798,11 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				return nil
 			},
 			AfterTurn: func(turn int, result *service.OpenAIForwardResult, turnErr error) {
+				// Keep the first reservation across failover but release it once
+				// that turn finishes and its usage has been submitted.
+				if turn == 1 && turnErr == nil {
+					defer inflightRelease()
+				}
 				usageCtx := openAIWSTurnUsageContext(attemptUsageCtx, turn)
 				// F1: cyber 标记按 turn 生命周期清理——defer 保证任意早返回路径都执行；
 				// CyberBlocked 必须在 submit 前同步预捕获（task 闭包由 worker 池异步执行，

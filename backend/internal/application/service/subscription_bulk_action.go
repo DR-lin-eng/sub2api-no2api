@@ -25,6 +25,7 @@ type BulkSubscriptionActionInput struct {
 	Daily           bool    `json:"daily,omitempty"`
 	Weekly          bool    `json:"weekly,omitempty"`
 	Monthly         bool    `json:"monthly,omitempty"`
+	OperationID     string  `json:"-"`
 }
 
 // Validate checks the whole request before any subscription changes.
@@ -68,12 +69,26 @@ type BulkSubscriptionActionResult struct {
 	Results      []BulkSubscriptionActionItemResult `json:"results"`
 }
 
+type bulkSubscriptionActionReceiptRepository interface {
+	// ClaimBulkActionItem records an item in the transaction that applies it.
+	// A duplicate means that the same item's change was already committed.
+	ClaimBulkActionItem(ctx context.Context, operationID string, subscriptionID int64) (bool, error)
+}
+
 // BulkSubscriptionAction runs each subscription in its own transaction, keeps input
 // order, and executes duplicate IDs once. Item failures stay in the result so the
 // committed part of a partially successful batch is reported, not rolled back.
 func (s *SubscriptionService) BulkSubscriptionAction(ctx context.Context, input *BulkSubscriptionActionInput) (*BulkSubscriptionActionResult, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
+	}
+	var receipts bulkSubscriptionActionReceiptRepository
+	if input.OperationID != "" {
+		var ok bool
+		receipts, ok = s.userSubRepo.(bulkSubscriptionActionReceiptRepository)
+		if !ok {
+			return nil, ErrIdempotencyStoreUnavail
+		}
 	}
 	result := &BulkSubscriptionActionResult{
 		Results: make([]BulkSubscriptionActionItemResult, 0, len(input.SubscriptionIDs)),
@@ -88,6 +103,12 @@ func (s *SubscriptionService) BulkSubscriptionAction(ctx context.Context, input 
 		if err == nil {
 			var changed *UserSubscription
 			err = s.withSubscriptionUpdateTx(ctx, func(txCtx context.Context) error {
+				if receipts != nil {
+					claimed, err := receipts.ClaimBulkActionItem(txCtx, input.OperationID, id)
+					if err != nil || !claimed {
+						return err
+					}
+				}
 				var mutationErr error
 				changed, mutationErr = s.applyBulkSubscriptionAction(txCtx, id, input)
 				return mutationErr

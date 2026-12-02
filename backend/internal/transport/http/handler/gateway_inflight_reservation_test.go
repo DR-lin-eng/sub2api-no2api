@@ -4,6 +4,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -23,6 +24,8 @@ type inflightReserveCacheStub struct {
 func (m *inflightReserveCacheStub) GetUserBalance(context.Context, int64) (float64, error) {
 	return m.balance, nil
 }
+
+func (m *inflightReserveCacheStub) InvalidateUserBalance(context.Context, int64) error { return nil }
 
 func (m *inflightReserveCacheStub) ReserveInflight(_ context.Context, _ int64, token string, amount, balance float64, _ time.Duration, _ int) (service.InflightReservationResult, error) {
 	m.mu.Lock()
@@ -53,6 +56,31 @@ func (m *inflightReserveCacheStub) amounts() []float64 {
 		out = append(out, v)
 	}
 	return out
+}
+
+func TestOpenAIResponsesWebSocketReleasesFirstReservationBeforeNextTurn(t *testing.T) {
+	for _, mode := range []string{service.OpenAIWSIngressModePassthrough, service.OpenAIWSIngressModeCtxPool} {
+		t.Run(mode, func(t *testing.T) {
+			cache := &inflightReserveCacheStub{balance: 10, entries: make(map[string]float64)}
+			runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
+				firstPayload:     `{"type":"response.create","model":"gpt-5.4","stream":false}`,
+				secondPayload:    `{"type":"response.create","model":"gpt-5.4","stream":false}`,
+				ingressMode:      mode,
+				reservationCache: cache,
+				userRepo:         &userHandlerRepoStub{},
+				afterFirstUpstreamRequest: func(*service.ChannelService) error {
+					if len(cache.amounts()) != 1 {
+						return errors.New("the first request must hold a balance reservation")
+					}
+					return nil
+				},
+				afterFirstDownstream: func() {
+					require.Eventually(t, func() bool { return len(cache.amounts()) == 0 }, time.Second, 10*time.Millisecond,
+						"the reservation must be released while the websocket waits for its next turn")
+				},
+			})
+		})
+	}
 }
 
 type inflightEstimatorStub struct {
