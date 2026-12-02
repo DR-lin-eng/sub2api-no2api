@@ -276,6 +276,27 @@ type TempUnschedulableRule struct {
 	Scope string `json:"scope,omitempty"`
 }
 
+// matchesSchedulingGroup checks membership on full accounts and scheduler projections.
+func (account *Account) matchesSchedulingGroup(groupID *int64) bool {
+	if account == nil {
+		return false
+	}
+	if groupID == nil {
+		return len(account.AccountGroups) == 0 && len(account.GroupIDs) == 0
+	}
+	for _, accountGroupID := range account.GroupIDs {
+		if accountGroupID == *groupID {
+			return true
+		}
+	}
+	for _, accountGroup := range account.AccountGroups {
+		if accountGroup.GroupID == *groupID {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *Account) IsActive() bool {
 	return a.Status == StatusActive
 }

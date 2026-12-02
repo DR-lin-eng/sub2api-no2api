@@ -4,8 +4,6 @@ import (
 	"context"
 	"strings"
 	"time"
-
-	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 )
 
 // DiagnoseModelAvailabilityForPlatform reports whether the requested model
@@ -40,7 +38,7 @@ func (s *OpenAIGatewayService) DiagnoseModelAvailabilityForPlatform(
 	platform = normalizeOpenAICompatiblePlatform(platform)
 	queryGroupID := groupID
 	includeGrouped := false
-	if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
+	if s.cfg.UsesSharedSimpleModePool() {
 		queryGroupID = nil
 		includeGrouped = true
 	}

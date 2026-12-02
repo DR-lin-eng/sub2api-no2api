@@ -187,6 +187,7 @@ func TestGatewayNewSelectionResultReleasesAcquiredSlotWhenCPAPoolIsEmpty(t *test
 	released := atomic.Bool{}
 	selection, err := gateway.newSelectionResult(
 		context.Background(),
+		nil,
 		cpaTestAccount(server.URL, 10, 1),
 		true,
 		func() { released.Store(true) },
@@ -207,6 +208,7 @@ func TestGatewayNewSelectionResultRefreshesWaitPlanConcurrency(t *testing.T) {
 	waitPlan := &AccountWaitPlan{AccountID: 42, MaxConcurrency: 10, Timeout: time.Second, MaxWaiting: 5}
 	selection, err := gateway.newSelectionResult(
 		context.Background(),
+		nil,
 		cpaTestAccount(server.URL, 10, 1),
 		false,
 		nil,

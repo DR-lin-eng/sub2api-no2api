@@ -66,7 +66,7 @@ type schedulerGroupAwareOpenAIAccountRepo struct {
 func (r schedulerGroupAwareOpenAIAccountRepo) ListSchedulableByGroupIDAndPlatform(ctx context.Context, groupID int64, platform string) ([]Account, error) {
 	var result []Account
 	for _, acc := range r.accounts {
-		if acc.Platform == platform && openAIStickyAccountMatchesGroup(&acc, &groupID) {
+		if acc.Platform == platform && acc.matchesSchedulingGroup(&groupID) {
 			result = append(result, acc)
 		}
 	}
@@ -76,7 +76,7 @@ func (r schedulerGroupAwareOpenAIAccountRepo) ListSchedulableByGroupIDAndPlatfor
 func (r schedulerGroupAwareOpenAIAccountRepo) ListSchedulableUngroupedByPlatform(ctx context.Context, platform string) ([]Account, error) {
 	var result []Account
 	for _, acc := range r.accounts {
-		if acc.Platform == platform && openAIStickyAccountMatchesGroup(&acc, nil) {
+		if acc.Platform == platform && acc.matchesSchedulingGroup(nil) {
 			result = append(result, acc)
 		}
 	}
@@ -4316,7 +4316,7 @@ func (r schedulerGroupAwareOpenAIAccountRepo) ListModelAvailabilityCandidates(ct
 	}
 	result := make([]Account, 0, len(accounts))
 	for _, account := range accounts {
-		if includeGrouped || openAIStickyAccountMatchesGroup(&account, groupID) {
+		if includeGrouped || account.matchesSchedulingGroup(groupID) {
 			result = append(result, account)
 		}
 	}

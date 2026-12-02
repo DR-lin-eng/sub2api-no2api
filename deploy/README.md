@@ -292,6 +292,12 @@ docker compose down -v
 
 See `.env.example` for all available options.
 
+### 简易模式分组隔离
+
+当 `RUN_MODE=simple` 时，可在 Compose 的 `.env` 内设置 `SIMPLE_MODE_GROUP_ISOLATION=true`，或在 YAML 中设置 `simple_mode.group_isolation: true`。已分组 API Key 使用实际路由分组内的可用账号，未分组 Key 使用未分组账号。空组会返回无可用账号。
+
+开关默认关闭，可按原配置滚动升级。多实例共用 Redis 时，先升级所有网关和调度工作节点，再用相同配置重启这些节点。启用或回退开关时，应将上一次配置的节点从服务和调度任务中摘除，待重启后的调度快照或候选索引重建完成后接回流量。
+
 ### Account-scoped IPv6 egress (Linux only)
 
 This mode requires a prefix routed to the Docker host by the provider or by a

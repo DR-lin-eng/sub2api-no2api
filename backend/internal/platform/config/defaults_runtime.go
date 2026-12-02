@@ -14,6 +14,7 @@ func setRuntimeDefaults() {
 	viper.SetDefault("ipv6_egress.control_agent_stale_seconds", 15)
 	viper.SetDefault("run_mode", RunModeStandard)
 	viper.SetDefault("simple_mode.auto_create_default_groups", true)
+	viper.SetDefault("simple_mode.group_isolation", false)
 	viper.SetDefault("simple_mode.key_rate_limit_enabled", false)
 
 	// Deployment. API and frontend remain enabled on every node; this only

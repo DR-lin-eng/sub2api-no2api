@@ -678,12 +678,23 @@ func normalizeWeChatConnectConfig(cfg *WeChatConnectConfig) {
 
 // TokenRefreshConfig OAuth token自动刷新配置
 
-// SimpleModeConfig controls startup seeding in simple run mode only.
+// SimpleModeConfig controls optional behavior in simple run mode.
 type SimpleModeConfig struct {
 	// AutoCreateDefaultGroups seeds missing <platform>-default groups at startup.
 	// false leaves existing groups and runtime behavior untouched.
 	AutoCreateDefaultGroups bool `mapstructure:"auto_create_default_groups" yaml:"auto_create_default_groups"`
+	// GroupIsolation scopes account selection to the API key's effective group.
+	GroupIsolation bool `mapstructure:"group_isolation" yaml:"group_isolation"`
 	// KeyRateLimitEnabled enforces and records only API-key 5h/1d/7d spending
 	// windows; balance, subscription and other quotas stay disabled.
 	KeyRateLimitEnabled bool `mapstructure:"key_rate_limit_enabled" yaml:"key_rate_limit_enabled"`
+}
+
+// UsesSharedSimpleModePool reports whether scheduling uses the legacy shared pool.
+func (c *Config) UsesSharedSimpleModePool() bool {
+	return c != nil && c.RunMode == RunModeSimple && !c.SimpleMode.GroupIsolation
+}
+
+func (c *Config) SimpleModeGroupIsolationEnabled() bool {
+	return c != nil && c.RunMode == RunModeSimple && c.SimpleMode.GroupIsolation
 }
