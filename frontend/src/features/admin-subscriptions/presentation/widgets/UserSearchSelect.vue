@@ -197,6 +197,10 @@ function handleClear() {
 
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
+    if (isDropdownVisible.value) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
     dropdownOpen.value = false
     activeIndex.value = -1
     return
