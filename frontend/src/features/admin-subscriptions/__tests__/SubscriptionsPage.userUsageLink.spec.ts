@@ -4,17 +4,32 @@ import { defineComponent } from 'vue'
 
 import SubscriptionsView from '../presentation/pages/SubscriptionsPage.vue'
 
-const { listSubscriptions, getAllGroups } = vi.hoisted(() => ({
+const { listSubscriptions, getAllGroups, routerReplace } = vi.hoisted(() => ({
   listSubscriptions: vi.fn(),
-  getAllGroups: vi.fn()
+  getAllGroups: vi.fn(),
+  routerReplace: vi.fn(() => Promise.resolve())
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    subscriptions: { list: listSubscriptions },
-    groups: { getAll: getAllGroups }
+vi.mock('@/features/admin-subscriptions/data/datasources/adminSubscriptionsDatasource', () => ({
+  default: {
+    list: listSubscriptions,
+    revoke: vi.fn(),
+    restore: vi.fn()
   }
 }))
+
+vi.mock('@/features/admin-groups/data/datasources/adminGroupQueries', () => ({
+  getAll: getAllGroups
+}))
+
+vi.mock('vue-router', async () => {
+  const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
+  return {
+    ...actual,
+    useRoute: () => ({ query: {} }),
+    useRouter: () => ({ replace: routerReplace })
+  }
+})
 
 vi.mock('@/core/stores/appStore', () => ({
   useAppStore: () => ({

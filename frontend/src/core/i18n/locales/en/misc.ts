@@ -123,6 +123,14 @@ export default {
     noActiveSubscriptionsDesc:
       "You don't have any active subscriptions. Contact administrator to get one.",
     failedToLoad: 'Failed to load subscriptions',
+    failedToLoadDesc: 'Something went wrong while loading your subscriptions. Please try again.',
+    retry: 'Reload',
+    browsePlans: 'Browse Plans',
+    activeCountLabel: 'Active: {count}',
+    expiringSoonCountLabel: '{count} expiring soon',
+    activeOnly: 'Active only',
+    noMatchingActiveSubscriptions: 'No active subscriptions right now',
+    showAllSubscriptions: 'Show all subscriptions',
     status: {
       active: 'Active',
       expired: 'Expired',
@@ -140,7 +148,13 @@ export default {
     daysRemaining: '{days} days remaining',
     expiresOn: 'Expires on {date}',
     resetIn: 'Resets in {time}',
+    resetInDaysHours: 'Resets in {days}d {hours}h',
+    resetInHoursMinutes: 'Resets in {hours}h {minutes}m',
+    resetInMinutes: 'Resets in {minutes}m',
     quotaEndsIn: 'Quota ends in {time}',
+    quotaEndsInDaysHours: 'Quota ends in {days}d {hours}h',
+    quotaEndsInHoursMinutes: 'Quota ends in {hours}h {minutes}m',
+    quotaEndsInMinutes: 'Quota ends in {minutes}m',
     windowNotActive: 'Awaiting first use',
     usageOf: '{used} of {limit}'
   },

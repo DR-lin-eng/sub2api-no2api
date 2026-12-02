@@ -5,7 +5,25 @@
  * instead of defining their own color mappings.
  */
 
-export type Platform = 'anthropic' | 'openai' | 'antigravity' | 'gemini' | 'grok' | 'kimi' | 'zhipu' | 'deepseek' | 'minimax' | 'opencode_go' | 'command_code' | 'cline' | 'typesafe' | 'multimodal' | 'composite'
+export const PLATFORMS = [
+  'anthropic',
+  'openai',
+  'antigravity',
+  'gemini',
+  'grok',
+  'kimi',
+  'zhipu',
+  'deepseek',
+  'minimax',
+  'opencode_go',
+  'command_code',
+  'cline',
+  'typesafe',
+  'multimodal',
+  'composite'
+] as const
+
+export type Platform = (typeof PLATFORMS)[number]
 
 // ── Badge (bg + text + border, for inline badges with border) ───────
 const BADGE: Record<Platform, string> = {
@@ -106,6 +124,26 @@ const ACCENT: Record<Platform, string> = {
   composite: '#06b6d4', // cyan-500
 }
 const ACCENT_DEFAULT = '#14b8a6' // primary-500 (teal)
+
+// ── Accent dot (solid circle indicator) ─────────────────────────────
+const ACCENT_DOT: Record<Platform, string> = {
+  anthropic: 'bg-orange-500',
+  openai: 'bg-emerald-500',
+  antigravity: 'bg-purple-500',
+  gemini: 'bg-blue-500',
+  grok: 'bg-zinc-600 dark:bg-zinc-400',
+  kimi: 'bg-pink-500',
+  zhipu: 'bg-indigo-500',
+  deepseek: 'bg-cyan-500',
+  minimax: 'bg-rose-500',
+  opencode_go: 'bg-amber-500',
+  command_code: 'bg-sky-500',
+  cline: 'bg-stone-500',
+  typesafe: 'bg-amber-500',
+  multimodal: 'bg-fuchsia-500',
+  composite: 'bg-cyan-500',
+}
+const ACCENT_DOT_DEFAULT = 'bg-gray-400'
 
 // ── Accent bar (gradient) ───────────────────────────────────────────
 const ACCENT_BAR: Record<Platform, string> = {
@@ -309,6 +347,10 @@ export function platformBorderStrongClass(p: string): string {
 
 export function platformAccentColor(p: string): string {
   return isPlatform(p) ? ACCENT[p] : ACCENT_DEFAULT
+}
+
+export function platformAccentDotClass(p: string): string {
+  return isPlatform(p) ? ACCENT_DOT[p] : ACCENT_DOT_DEFAULT
 }
 
 export function platformAccentBarClass(p: string): string {

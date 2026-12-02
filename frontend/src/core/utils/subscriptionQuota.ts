@@ -89,3 +89,88 @@ export function getRemainingExpiryDuration(
     minutes: totalMinutes % 60
   }
 }
+
+export function getQuotaPercentage(
+  used: number | null | undefined,
+  limit: number | null | undefined
+): number {
+  if (!limit || limit <= 0) return 0
+  return Math.max(0, ((used ?? 0) / limit) * 100)
+}
+
+export function getQuotaProgressWidth(
+  used: number | null | undefined,
+  limit: number | null | undefined
+): string {
+  if (!limit || limit <= 0) return '0%'
+  const percentage = Math.min(getQuotaPercentage(used, limit), 100)
+  return `${percentage}%`
+}
+
+export function getQuotaProgressBarClass(
+  used: number | null | undefined,
+  limit: number | null | undefined
+): string {
+  if (!limit || limit <= 0) return 'bg-gray-400'
+  const percentage = getQuotaPercentage(used, limit)
+  if (percentage >= 90) return 'bg-red-500'
+  if (percentage >= 70) return 'bg-orange-500'
+  return 'bg-green-500'
+}
+
+export function isUnlimitedSubscription(
+  subscription: Pick<UserSubscription, 'group'>
+): boolean {
+  return (
+    !subscription.group?.daily_limit_usd &&
+    !subscription.group?.weekly_limit_usd &&
+    !subscription.group?.monthly_limit_usd
+  )
+}
+
+export function getMaxQuotaPercentage(
+  subscription: Pick<
+    UserSubscription,
+    'daily_usage_usd' | 'weekly_usage_usd' | 'monthly_usage_usd' | 'group'
+  >
+): number {
+  const percentages: number[] = []
+  if (subscription.group?.daily_limit_usd) {
+    percentages.push(
+      getQuotaPercentage(subscription.daily_usage_usd, subscription.group.daily_limit_usd)
+    )
+  }
+  if (subscription.group?.weekly_limit_usd) {
+    percentages.push(
+      getQuotaPercentage(subscription.weekly_usage_usd, subscription.group.weekly_limit_usd)
+    )
+  }
+  if (subscription.group?.monthly_limit_usd) {
+    percentages.push(
+      getQuotaPercentage(subscription.monthly_usage_usd, subscription.group.monthly_limit_usd)
+    )
+  }
+  return percentages.length > 0 ? Math.max(...percentages) : 0
+}
+
+export function getDaysRemaining(
+  expiresAt: string | null | undefined,
+  now: Date = new Date()
+): number | null {
+  if (!expiresAt) return null
+  const expiresTime = new Date(expiresAt).getTime()
+  const nowTime = now.getTime()
+  if (!Number.isFinite(expiresTime) || !Number.isFinite(nowTime)) return null
+  const diff = expiresTime - nowTime
+  if (diff <= 0) return null
+  return Math.ceil(diff / ONE_DAY_MS)
+}
+
+export function isSubscriptionExpiringSoon(
+  expiresAt: string | null | undefined,
+  withinDays: number = 7,
+  now: Date = new Date()
+): boolean {
+  const days = getDaysRemaining(expiresAt, now)
+  return days !== null && days <= withinDays
+}

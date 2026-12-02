@@ -20,7 +20,6 @@ module.exports = {
       'src/features/admin-proxies/presentation/widgets/ImportDataDialog.vue',
       'src/features/admin-redeem/presentation/pages/RedeemPage.vue',
       'src/features/admin-risk-control/presentation/pages/RiskControlPage.vue',
-      'src/features/admin-subscriptions/presentation/pages/SubscriptionsPage.vue',
       'src/features/announcements/presentation/pages/AnnouncementsPage.vue',
       'src/features/announcements/presentation/widgets/AnnouncementReadStatusDialog.vue',
     ],
