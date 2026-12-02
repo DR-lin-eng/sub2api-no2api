@@ -1,0 +1,28 @@
+[
+  {
+    "pr": 9014,
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/9014",
+    "upstream_state": "open",
+    "head_sha": "63f83b1e1661daa22bf0477a615d4fa420b25c86",
+    "merge_sha": null,
+    "upstream_main_at_review": "f53641e53c8da5efd959595c1eac696bdc0a3a57",
+    "project_baseline": "5209d3c183bc910ad0b2fe05a9ae984a9acd6040",
+    "diff_sha256": "0155cadb94c447b91d93835e321d47f0170fdb1a3c55ac929db4101ff921a9b0",
+    "diff_source": "UPSTREAM_PR9014.diff",
+    "files": [
+      "backend/internal/service/openai_codex_developer_prefix_test.go",
+      "backend/internal/service/openai_gateway_forward.go",
+      "backend/internal/service/openai_gateway_request_body.go"
+    ],
+    "status": "adapted-local-scope",
+    "current_owners": [
+      "backend/internal/application/service/openai_gateway_forward.go",
+      "backend/internal/application/service/openai_codex_transform.go",
+      "backend/internal/application/service/openai_codex_developer_prefix_test.go"
+    ],
+    "decision": "Codex 官方客户端经 HTTP 发来的非 compact OAuth Responses 请求，若顶层 instructions 缺失或为空白字符串且 input 以 developer 基础提示词开头（Responses Lite 可先有 additional_tools），两处默认提示词合成都跳过，保留调用方的字段形态与 input 顺序。判定改在已解码的请求 map 上进行，只看开头几项，不再对原始字节做 gjson 提取。其它客户端、无前缀请求、Chat/Messages、透传、compact 与 WS 入站保持原有合成。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "上游在合并前改动该 PR 的净补丁（diff_sha256 变化）、Codex 改变基础提示词的携带方式，或当前 owner 出现回归时重新核对；补丁未变则在其合入上游主线后直接沿用本决定。"
+  }
+]

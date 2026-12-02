@@ -23,7 +23,7 @@
 | [#7816](https://github.com/Wei-Shaw/sub2api/pull/7816) | 已移植 | repository/usage_billing_repo.go。仅 ErrAPIKeyNotFound 跳过 Key 自身额度和窗口；余额、订阅、账号、平台额度及持久幂等结算继续执行。其他数据库错误仍回滚；不增加 SQL 或丢弃计费任务。 |
 | [#7813](https://github.com/Wei-Shaw/sub2api/pull/7813) | 专项暂缓（依赖 #7425，未合入） | service/upstream_billing_probe.go。当前没有原生 TypeSafe 账号平台；不能只添加计费探测资格而漏掉协议、迁移和账号出口。随 #7425 专项引入，不重复修改现有内部审核客户端。 |
 
-精确 merge SHA、上游 diff SHA-256、文件集合及关闭标志见 [机器台账](../diagnostics/upstream-sync-20261005/UPSTREAM_PRS.json)。三个直接提交 `42bc7f6c`、`458b92ab`、`b8dece90` 只改变上游 VERSION，保留本项目版本线。
+精确 merge SHA、上游 diff SHA-256、文件集合及关闭标志见 [机器台账](reviews/upstream-sync-20261005/UPSTREAM_PRS.json)。三个直接提交 `42bc7f6c`、`458b92ab`、`b8dece90` 只改变上游 VERSION，保留本项目版本线。
 
 ## 平滑升级与性能
 
@@ -36,7 +36,7 @@
 
 ## 验证与发布证据
 
-[验证记录](../diagnostics/upstream-sync-20261005/VERIFICATION.txt) 保存 Docker 命令、结果和已知基线限制；[回退脚本](../diagnostics/upstream-sync-20261005/ROLLBACK.sh) 只恢复独立临时副本。源码与关键文件 hash、真实 Redis benchmark、四阶段运行记录和浏览器截图同目录保留。
+[验证记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261005/VERIFICATION.txt`） 保存 Docker 命令、结果和已知基线限制；[回退脚本](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261005/ROLLBACK.sh`） 只恢复独立临时副本。源码与关键文件 hash、真实 Redis benchmark、四阶段运行记录和浏览器截图同目录保留。
 
 Docker 全量后端 unit/integration、Go lint、race、前端 lint/typecheck、31 个相关测试与 245 个关键测试、完整源码构建、升级/回退及文档门禁分别核对。两个旧源码上限问题（`openai_ws_v2/passthrough_relay.go`、`pricing_service.go`）在冻结基线已经存在；本次新增的排序 owner 不新增上限例外。
 

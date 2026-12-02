@@ -93,7 +93,10 @@ make test-backend          # backend/Makefile test
 make test-frontend         # lint + typecheck + 关键 Vitest
 make test-frontend-critical
 make check-docs            # 核心文档和链接检查
+make check-repository-hygiene # 检查 Git 下标中的临时产物
 ```
+
+原始测试日志、截图和独立副本回退材料按 [仓库产物归档](docs/REPOSITORY_ARTIFACTS.md) 保存。
 
 ### 后端
 

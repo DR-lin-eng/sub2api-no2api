@@ -30,10 +30,19 @@ Thumbs.db
 # Build artifacts
 dist/
 build/
+diagnostics/
+artifacts/
+verification/
+DIFF_FILE
+MODIFIED_FILE
+ROLLBACK.sh
+VERIFICATION.txt
 
 # Node modules (will be installed in container)
 frontend/node_modules/
 node_modules/
+.pnpm-store/
+frontend/.pnpm-store/
 
 # Go build cache (will be built in container)
 backend/vendor/
@@ -50,6 +59,7 @@ frontend/vite.config.d.ts
 
 # Test files
 *_test.go
+backend/repository.test
 **/*.test.js
 coverage/
 .nyc_output/

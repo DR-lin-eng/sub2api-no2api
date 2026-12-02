@@ -14,7 +14,7 @@
 | [#7957](https://github.com/Wei-Shaw/sub2api/pull/7957) | 专项暂缓，不标记关闭 | 本项目当前 native/reverse converter 缺少上游 Claude 5.5 的签名历史往返、adaptive/disabled thinking 与采样/工具策略前置能力。只添加目录和价格会公开一个协议不完整的模型。需在当前 owner 补齐流式/非流式签名、努力等级、强制工具、采样和 100k 计费边界矩阵后再注册 Haiku 5.5。 |
 | [#8006](https://github.com/Wei-Shaw/sub2api/pull/8006) | 专项暂缓，不标记关闭 | cachedContents 引入新资源 API、按 token-hour 的存储计费、账号绑定、mutation lease 和恢复 worker；原迁移 243–245 与本项目渠道/OpenCode/代理健康迁移冲突。需建立原生缓存模块、接入当前可靠结算并使用新迁移编号，验证旧/新 writer、租约过期、取消、崩溃恢复和有界查询后显式开启。 |
 
-机器台账 [UPSTREAM_PRS.json](../diagnostics/upstream-sync-20261013/UPSTREAM_PRS.json) 保存 merge SHA、原始 diff SHA-256、关闭结果及重开条件。此前台账不修改；包括 #7618、#7738、#8033 的独立暂缓，不因 tracking merge 变成已实现。上游广告和赞助内容不进入本项目三语 README。
+机器台账 [UPSTREAM_PRS.json](reviews/upstream-sync-20261013/UPSTREAM_PRS.json) 保存 merge SHA、原始 diff SHA-256、关闭结果及重开条件。此前台账不修改；包括 #7618、#7738、#8033 的独立暂缓，不因 tracking merge 变成已实现。上游广告和赞助内容不进入本项目三语 README。
 
 ## 平滑升级与性能
 
@@ -22,7 +22,7 @@
 
 滚动升级时先更新全部后端节点和管理端，再设置新的显式 scope；旧版本忽略这个字段，回退前应恢复自动范围，避免不同版本执行不同范围。账号配置中未改动的凭据和字段继续由现有更新 owner 保留。Gemini 文本工具结果使用单次遍历，文本路径不分配图片数组；Antigravity 模型类型只归一化一次。Responses 拒绝分析仅在错误分支执行，错误体仍有读取上限且检查完整性，成功请求不运行正则；没有增加成功请求的 SQL、Redis 往返、后台任务或 goroutine。
 
-性能与最终验证结果以 [VERIFICATION.txt](../diagnostics/upstream-sync-20261013/VERIFICATION.txt) 的原始命令、逐字输出、退出码和哈希为准。性能比较使用同一 Docker Go 1.26.9、linux/arm64、GOMAXPROCS=2、受限内存，按基线和候选顺序执行；不把微基准描述成全网关吞吐提升。
+性能与最终验证结果以 [VERIFICATION.txt](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261013/VERIFICATION.txt`） 的原始命令、逐字输出、退出码和哈希为准。性能比较使用同一 Docker Go 1.26.9、linux/arm64、GOMAXPROCS=2、受限内存，按基线和候选顺序执行；不把微基准描述成全网关吞吐提升。
 
 Docker 同条件三轮中位数：单块工具文字 `581.1 → 575.8ns`，1 MiB 工具文字 `615.39 → 583.513µs`，两者分配数和分配字节不变；Antigravity 文本限额检查 `123.6 → 118.7ns`，仍为 `48B / 2 allocs`。旧规则错误匹配 `113.3 → 131.1ns`，仍为 3 次分配，因可选 scope 的规则值增加 `160 → 192B`；这发生在错误匹配路径，保留这项实际开销，不宣称全路径零成本。
 
@@ -30,7 +30,7 @@ Docker 同条件三轮中位数：单块工具文字 `581.1 → 575.8ns`，1 MiB
 
 ## 验证与回退角色
 
-可重建源码归档为 [MODIFIED_FILE.tar.gz](../diagnostics/upstream-sync-20261013/MODIFIED_FILE.tar.gz)，补丁为 [DIFF_FILE.patch](../diagnostics/upstream-sync-20261013/DIFF_FILE.patch)，执行记录为 [VERIFICATION.txt](../diagnostics/upstream-sync-20261013/VERIFICATION.txt)，回退脚本为 [ROLLBACK.sh](../diagnostics/upstream-sync-20261013/ROLLBACK.sh)。回退脚本仅用于独立源码副本，从 sibling baseline 归档恢复原字节并删除新增路径，不操作原工作区。
+可重建源码归档为 [MODIFIED_FILE.tar.gz](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261013/MODIFIED_FILE.tar.gz`），补丁为 [DIFF_FILE.patch](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261013/DIFF_FILE.patch`），执行记录为 [VERIFICATION.txt](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261013/VERIFICATION.txt`），回退脚本为 [ROLLBACK.sh](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261013/ROLLBACK.sh`）。回退脚本仅用于独立源码副本，从 sibling baseline 归档恢复原字节并删除新增路径，不操作原工作区。
 
 同一 Docker fixture 的基线表现为：国际 Kimi provider 为空、图片继承 Gemini 文本族限制、工具结果 0 张图片、显式 account 规则仍写模型冷却。候选表现为：provider=kimi、图片不继承文本族限制、保留 1 张工具结果图片、显式 account 规则写账号暂停。独立回退与重施的命令、行为及全部原文件哈希验证保存在同一证据目录。
 

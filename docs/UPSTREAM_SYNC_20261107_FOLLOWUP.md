@@ -28,7 +28,7 @@
 | #8380 | 导出实时搜索、显式 API Key 模式的原生图片能力及 CC Switch provider 配置。保留当前 env_key、兼容默认和 gpt-5.6-sol 默认模型，避免改变已有分组/客户端策略。 |
 | #8365 | 加入冻结的 Terra 官方描述和启动期 prompt 解析，补齐订阅长上下文豁免及 API Key 的 Lite 修正；复用当前别名、价格、缓存/工具能力和 minimal→none 规范化。 |
 
-[机器台账](../diagnostics/upstream-sync-20261107-followup/UPSTREAM_PRS.json) 固定 merge/head SHA、原始 diff 摘要、
+[机器台账](reviews/upstream-sync-20261107-followup/UPSTREAM_PRS.json) 固定 merge/head SHA、原始 diff 摘要、
 当前 owner、关闭原因和重开条件。tracking merge 只登记审查边界，不代表暂缓能力已经实现。
 
 ## 当前实现与性能
@@ -48,7 +48,7 @@
 多图非流式输出按 data item 集中序列化，保留未知字段，避免逐图复制整份 base64 响应。
 Terra 静态描述和 instructions 在进程初始化时解析；请求只借用静态值或获取独立描述副本。
 额度摘要查询沿用既有管理额度缓存、singleflight 和账号出口，失败不清除旧的 per-model 结果。
-性能夹具和实测边界见 [验证记录](../diagnostics/upstream-sync-20261107-followup/VERIFICATION.md)。
+性能夹具和实测边界见 [验证记录](reviews/upstream-sync-20261107-followup/VERIFICATION.md)。
 
 ## 升级、混合版本与回退
 

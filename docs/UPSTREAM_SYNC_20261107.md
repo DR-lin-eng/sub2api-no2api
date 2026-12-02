@@ -14,7 +14,7 @@
 | #8543 传输错误冷却退出开关 | 适配并关闭 | `disable_openai_transport_error_cooldown` 默认 false，仅控制持久 DNS/代理/网络故障的固定 10 分钟冷却；现有暂停、超时降级、HTTP 状态策略和有界换号保留。 |
 | #8518 JSON 与请求热路径 | 复用既有优化后增量适配，关闭 | 复用不可变解析快照、借用 cache-control 字节视图、thinking 无修改预检；鉴权快照携带已确认 RPM 分组和隐私开关。补齐 Gemini 线性 delta、SSE 单行限制、Bedrock 帧前置校验及 Antigravity 非流式读取上限。 |
 
-[机器台账](../diagnostics/upstream-sync-20261107/UPSTREAM_PRS.json) 固定每个 PR 的 merge/head SHA、原始
+[机器台账](reviews/upstream-sync-20261107/UPSTREAM_PRS.json) 固定每个 PR 的 merge/head SHA、原始
 merge diff SHA-256、owner、关闭状态及重开条件。已关闭子项只在补丁变化、owner 回归或契约变化时重开。
 tracking merge 仅登记 Git 审查边界，不能把暂缓能力标记为已实现。
 
@@ -75,5 +75,5 @@ Anthropic/Chat/Responses builder 和 Responses→Chat 进度记录也继续复�
 登记为有意差异。该策略不会因 tracking merge 而被替换。上一轮 #8006/#8369 显式 Gemini 缓存和
 #8319/#8476 资源级管理员 Key 迁移继续保持专项暂缓。
 
-性能、Docker、同库四阶段和浏览器结果见 [验证记录](../diagnostics/upstream-sync-20261107/VERIFICATION.md)。
+性能、Docker、同库四阶段和浏览器结果见 [验证记录](reviews/upstream-sync-20261107/VERIFICATION.md)。
 组件 benchmark 只描述固定输入，不代表生产吞吐或真实上游延迟；本轮没有部署生产节点。

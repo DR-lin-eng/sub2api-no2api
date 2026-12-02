@@ -1,0 +1,62 @@
+[
+  {
+    "pr": 7679,
+    "merge_sha": "fe9dadfc7d929957de908aba17c3fb0da76e8e86",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/7679",
+    "diff_sha256": "3bb3f167aba782c7cd34b1d447ba212a4b3a13535d21a07265474114200e47e4",
+    "files": [],
+    "status": "implemented",
+    "current_owners": [
+      "backend/internal/application/service/risk_control_allowlist.go",
+      "backend/internal/application/service/setting_gateway_runtime.go",
+      "backend/internal/application/service/content_moderation_check.go",
+      "backend/internal/application/service/content_moderation_cyber_policy.go",
+      "backend/internal/application/service/content_moderation_side_effects.go",
+      "backend/internal/infrastructure/repository/content_moderation_repo.go",
+      "backend/internal/transport/http/handler/openai_gateway_cyber_policy.go",
+      "backend/internal/transport/http/handler/openai_gateway_websocket.go",
+      "frontend/src/features/admin-settings/presentation/widgets/settings-tabs/features/SettingsFeaturesDiscoveryRiskCards.vue"
+    ],
+    "decision": "已实现：设置 cyber_policy_user_allowlist（正整数用户 ID，非法列表整体拒绝，默认空=行为不变），随 cyber 会话屏蔽运行时 60s 缓存与内容审核快照加载，解析失败保留上次有效列表。可信用户命中内容审核/关键词/hash/cyber 时仍写审计日志（mode=risk_control_log_only/cyber_log_only），但不本地拦截、不写/读会话屏蔽、不记 hash、不计入自动封禁、不发邮件；封禁计数 SQL 排除 log-only 行。上游计费与上游拒绝不变。",
+    "diff_review_closed": true,
+    "capability_complete": true,
+    "reopen_when": "需要按分组/API Key 维度的可信豁免或可信用户审计报表时"
+  },
+  {
+    "pr": 8319,
+    "merge_sha": "37067e8e340e9440d173a92b4faa05e8ce58368f",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8319",
+    "diff_sha256": "b0dd698cd0d9cfed81c7ecc11bca39906da08dd199c742eaabb6b925e337b2ef",
+    "files": [],
+    "status": "partially_implemented",
+    "current_owners": [
+      "backend/internal/application/service/admin_api_keys.go",
+      "backend/internal/transport/http/server/middleware/admin_auth.go",
+      "docs/ADMIN_API.md"
+    ],
+    "decision": "部分实现：按操作授权已由现有 admin_api_keys 存储中的 read/write 资源族 scope 与后台中间件覆盖，不导入上游第二套策略存储。按账号/分组/平台/IP 的资源 ID 范围策略未实现：需要逐路由解析资源归属并过滤列表/聚合响应，否则存在越权泄漏，上游的独立策略引擎与本仓库鉴权契约冲突。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "管理端路由具备统一的资源归属解析与列表过滤端口（application 层）后，在现有 admin_api_keys 记录上扩展资源范围"
+  },
+  {
+    "pr": 8476,
+    "merge_sha": "4a4a83ee5ec86b19d3a2dd9b6471de5128963bec",
+    "url": "https://github.com/Wei-Shaw/sub2api/pull/8476",
+    "diff_sha256": "2d9c6ac7b3a6d59dfdf337ed0a824100bc985248cca8d2f54603e5f9f898a6cd",
+    "files": [],
+    "status": "partially_implemented",
+    "current_owners": [
+      "backend/internal/application/service/admin_api_keys.go",
+      "backend/internal/application/service/admin_api_key_legacy_scopes.go",
+      "backend/internal/transport/http/handler/admin/setting_handler_admin_api_keys.go",
+      "backend/internal/transport/http/server/middleware/admin_auth.go",
+      "frontend/src/features/admin-settings/presentation/widgets/settings-tabs/SettingsSecurityApiKeysPanel.vue",
+      "docs/ADMIN_API.md"
+    ],
+    "decision": "部分实现：在现有 admin_api_keys 记录上新增 full_access 全权兼容模式，开启必须 confirm_full_access=true 且经 step-up，默认 false、已有 Key 升级后不变；legacy Key 不能开启。全权只跳过普通 read/write scope 匹配，敏感导出/聊天/备份下载、迁移与卡密 scope、JWT-only 操作仍拒绝。依赖资源策略的权限细化（#8319 资源范围）未实现。",
+    "diff_review_closed": true,
+    "capability_complete": false,
+    "reopen_when": "#8319 资源范围授权落地后补齐资源策略与全权模式的组合语义"
+  }
+]

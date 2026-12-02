@@ -3,7 +3,7 @@
 审查范围固定为 [PR #153](https://github.com/DR-lin-eng/sub2api-no2api/pull/153)，基线为
 `1aebebaead38cb5659498a720e2951497e339070`，原 PR 为
 `b7eecf33d8559f5ba4c0b784f6fec9cb26c11736`。不引入其他上游 PR，也不重放已关闭的差异。
-机器台账和原始验证输出位于 [diagnostics](../diagnostics/pr153-channel-monitor-20261022/)。
+机器台账和原始验证输出位于 [diagnostics](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/pr153-channel-monitor-20261022`）。
 
 ## 审查结论与修正
 
@@ -50,11 +50,11 @@ Docker Go 1.26.10 的全量 unit 测试通过；设置 GET/PUT、部分保存、
 供应商分组保持 O(n)，设置仍通过既有批量查询读取；没有新增网关请求数据库查询、后台轮询、重试或无界队列。
 
 使用实际浏览器检查生产前端构建，API 数据为明确的本地 fixture。1440px 桌面和 390px 手机宽度均无横向溢出，三行各显示 35 柱，主动／被动分区和状态文案正确。
-截图与测量见 [UI_RESULT.json](../diagnostics/pr153-channel-monitor-20261022/UI_RESULT.json)。
+截图与测量见 [UI_RESULT.json](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/pr153-channel-monitor-20261022/UI_RESULT.json`）。
 
 ## 继承状态与关闭条件
 
-14 份既有上游关闭台账逐字节保留，摘要见 [INHERITED_CLOSURES.json](../diagnostics/pr153-channel-monitor-20261022/INHERITED_CLOSURES.json)。
+14 份既有上游关闭台账逐字节保留，摘要见 [INHERITED_CLOSURES.json](reviews/pr153-channel-monitor-20261022/INHERITED_CLOSURES.json)。
 本 PR 的采纳、已覆盖与有意差异均登记为关闭；仅在对应行为变化或当前 owner 出现可复现回归时重开。
 
 扩展前端测试发现主分支已有的 `settingsGatewayResilienceModularization.spec.ts` Codex 模板摘要过期：期望 `c78190eb…`，实际 `f72f76ef…`。

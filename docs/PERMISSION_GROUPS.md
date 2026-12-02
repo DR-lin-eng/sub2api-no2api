@@ -153,7 +153,7 @@ docker buildx build --load -t sub2api-permission-groups:local .
 make check-docs
 ```
 
-本次验证的实际命令、字面输出、退出码和完整补丁见 [VERIFICATION.txt](../artifacts/permission-groups/VERIFICATION.txt)。运行时测试使用随机生成的测试凭据，不在文档中保存访问 token。
+本次验证的实际命令、字面输出、退出码和完整补丁见 [VERIFICATION.txt](REPOSITORY_ARTIFACTS.md#历史产物)（`artifacts/permission-groups/VERIFICATION.txt`）。运行时测试使用随机生成的测试凭据，不在文档中保存访问 token。
 
 ## 10. 升级与回退
 
@@ -170,4 +170,4 @@ make check-docs
 3. 恢复前后端同一旧版本镜像，验证完整管理员登录和普通用户行为。
 4. 保留迁移记录与 `permission_groups` 配置。旧程序不读取此新配置，不需要删除迁移或修改历史校验和。
 
-[ROLLBACK.sh](../artifacts/permission-groups/ROLLBACK.sh) 用于在**独立源码副本**上反向应用本次补丁并核对原始文件哈希；它不回滚数据库，也不重启部署。脚本拒绝在本任务的发布工作区执行，且遇到额外源码改动时停止，以免覆盖后续工作。
+[ROLLBACK.sh](REPOSITORY_ARTIFACTS.md#历史产物)（`artifacts/permission-groups/ROLLBACK.sh`） 用于在**独立源码副本**上反向应用本次补丁并核对原始文件哈希；它不回滚数据库，也不重启部署。脚本拒绝在本任务的发布工作区执行，且遇到额外源码改动时停止，以免覆盖后续工作。

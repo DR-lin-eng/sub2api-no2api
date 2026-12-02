@@ -1,6 +1,6 @@
 # 上游主线增量审查（2026-11-27）
 
-本项目基线为 `1dbeb9c31`，上游增量为 `0f6671457..81ce8356d`，共 22 个首父合并 PR。每项的固定提交、净 diff SHA-256、当前模块 owner、关闭状态与重开条件见 [机器台账](../diagnostics/upstream-sync-20261127/UPSTREAM_PRS.json)。台账继承 2026-11-24 的历史摘要并通过追踪合并链接 `81ce8356d`，已处理范围后续不再重复扫描。
+本项目基线为 `1dbeb9c31`，上游增量为 `0f6671457..81ce8356d`，共 22 个首父合并 PR。每项的固定提交、净 diff SHA-256、当前模块 owner、关闭状态与重开条件见 [机器台账](reviews/upstream-sync-20261127/UPSTREAM_PRS.json)。台账继承 2026-11-24 的历史摘要并通过追踪合并链接 `81ce8356d`，已处理范围后续不再重复扫描。
 
 ## 决策概览
 
@@ -17,4 +17,4 @@
 
 ## 平滑升级与验证
 
-本批无新增数据库 migration、Ent schema、Redis 键格式或计费持久化结构变更，`origin/main` 与本批候选镜像可共享同一 PostgreSQL 与 Redis 平滑滚动升级或回退。详细基准数据与容器验证命令见 [验证说明](../diagnostics/upstream-sync-20261127/README.md) 与 [性能记录](../diagnostics/upstream-sync-20261127/performance.md)。
+本批无新增数据库 migration、Ent schema、Redis 键格式或计费持久化结构变更，`origin/main` 与本批候选镜像可共享同一 PostgreSQL 与 Redis 平滑滚动升级或回退。详细基准数据与容器验证命令见 [验证说明](reviews/upstream-sync-20261127/README.md) 与 [性能记录](reviews/upstream-sync-20261127/performance.md)。

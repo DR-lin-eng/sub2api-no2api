@@ -8,7 +8,7 @@
 | [#7813](https://github.com/Wei-Shaw/sub2api/pull/7813) / `3040209f205472038c1ba745a1bedd2edd9053b1` | 仅 API-key TypeSafe 账号可探测；前后端资格一致；官方 typesafe.ai 域名不探测 fork 专用 `/v1/sub2api/billing`，自定义 relay 使用现有探测与出口机制 |
 | [#7802](https://github.com/Wei-Shaw/sub2api/pull/7802) / `5637f469fa85e30072c5635a7072087a8e25d6bf` | `modules/payment/recharge_bonus.go` 负责纯报价；应用层保存订单快照；管理端阶梯和用户端预览、活动文案、订单赠送展示 |
 
-[机器台账](../diagnostics/typesafe-recharge-20261006/UPSTREAM_PRS.json) 保存原始 diff 哈希、关闭标志和验证入口；前次台账中的三项同步关闭。以后只在上游行为变化或出现回归证据时重开。
+[机器台账](reviews/typesafe-recharge-20261006/UPSTREAM_PRS.json) 保存原始 diff 哈希、关闭标志和验证入口；前次台账中的三项同步关闭。以后只在上游行为变化或出现回归证据时重开。
 
 ## 原生 TypeSafe
 
@@ -34,11 +34,11 @@
 
 Linux arm64、Docker Go 1.26.6，`GOMAXPROCS=2`，相同有效请求，100 次/样本、3 次测量：根对象单次解析将 256 KiB state 校验中位耗时从 3.078 ms 降至 2.319 ms（约 25%），分配从 1,855,288 降至 1,584,435 bytes/op（约 15%）。1 KiB 样本约 30.9→14.2 μs。该结果是协议校验基准，不是网络端到端吞吐承诺。
 
-完整 Docker 单元/集成、Go lint、前端 CI 门禁、相关 feature 测试、生产镜像构建、PostgreSQL 升级/默认关闭回退/再升级及原生路由结算记录见 [验证记录](../diagnostics/typesafe-recharge-20261006/VERIFICATION.txt)。真实 PostgreSQL 验证了旧 writer、原平台约束、原生配额以及带赠送订单的重复履约/回调不会重复加款；退款和返利快照有专门回归测试。
+完整 Docker 单元/集成、Go lint、前端 CI 门禁、相关 feature 测试、生产镜像构建、PostgreSQL 升级/默认关闭回退/再升级及原生路由结算记录见 [验证记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/typesafe-recharge-20261006/VERIFICATION.txt`）。真实 PostgreSQL 验证了旧 writer、原平台约束、原生配额以及带赠送订单的重复履约/回调不会重复加款；退款和返利快照有专门回归测试。
 
 浏览器在 1280×900 与 390×844 使用实际 Vue 组件验证赠金、折扣切换、金额预览和原生使用说明；fixture 不调用真实支付或 TypeSafe 服务。截图和 harness 在诊断目录。
 
-扩大到整个 admin-settings 测试目录时发现一条原有 Codex 卡片模板哈希断言：基线 main 与当前文件完全相同，但测试期待旧哈希。本轮没有修改无关卡片或断言；[基线证据](../diagnostics/typesafe-recharge-20261006/PREEXISTING_TEST.txt) 单独记录。全部 CI 必需门禁仍完整执行。
+扩大到整个 admin-settings 测试目录时发现一条原有 Codex 卡片模板哈希断言：基线 main 与当前文件完全相同，但测试期待旧哈希。本轮没有修改无关卡片或断言；[基线证据](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/typesafe-recharge-20261006/PREEXISTING_TEST.txt`） 单独记录。全部 CI 必需门禁仍完整执行。
 
 推送后 CI 在 2026-10-06 检出两条 10 月 5 日更新的依赖公告。升级 Vue 全套锁定到 3.5.42，消除 [GHSA-g2v6-rqmx-r4w6](https://github.com/advisories/GHSA-g2v6-rqmx-r4w6)；条件 override 将 source-map-js <1.2.2 收敛到 1.2.2，消除 [GHSA-68fv-2mgg-jv7q](https://github.com/advisories/GHSA-68fv-2mgg-jv7q)。生产依赖审计只剩前次已有的 node-forge 限定例外，该例外范围和加密用途门禁均保持不变。补丁后重建镜像、复验运行数据、原生 relay 探测和全部前端回归。
 

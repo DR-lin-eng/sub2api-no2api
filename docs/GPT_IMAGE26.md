@@ -107,16 +107,16 @@ Playwright 在 Docker 提供的真实 Vue 组件上验证 1440px/390px 视口、
 HEAD 中该文件已是 1201 行，超过 1200 行门槛，本次未修改该文件。
 
 2026-11-09 的账号格式测试、媒体工坊 SVG/GIF 选择与按帧计费实现及验证见
-[专项验证记录](../diagnostics/gpt-image26-formats-20261109/VERIFICATION.md)。
+[专项验证记录](reviews/gpt-image26-formats-20261109/VERIFICATION.md)。
 
 2026-11-10 的标准 API/SIWC 分流、两层网关 400 与 SVG 编码修复、Docker 升级回退证据见
-[协议与编码验证](../diagnostics/image-api-siwc-svg-20261110/VERIFICATION.md)。
+[协议与编码验证](reviews/image-api-siwc-svg-20261110/VERIFICATION.md)。
 
 同日 GIF 按钮测试与公共 API 转接统一、两套独立 Sub2API 串接和帧计费对照见
-[GIF 请求合同验证](../diagnostics/gif-images-contract-20261110/VERIFICATION.md)。
+[GIF 请求合同验证](reviews/gif-images-contract-20261110/VERIFICATION.md)。
 
 2026-11-11 的 PNG 图生 GIF 默认参数选路与 HTTPS 参考图上传修复见
-[PNG/GIF 编辑验证](../diagnostics/png-gif-edits-20261111/VERIFICATION.md)。
+[PNG/GIF 编辑验证](reviews/png-gif-edits-20261111/VERIFICATION.md)。
 
 同日普通图片可选参数忽略、GIF 控制字段转 App 动画指令的回归见
-[GIF 控制选路验证](../diagnostics/gif-controls-20261111/VERIFICATION.md)。
+[GIF 控制选路验证](reviews/gif-controls-20261111/VERIFICATION.md)。

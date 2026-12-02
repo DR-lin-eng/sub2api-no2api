@@ -17,7 +17,7 @@
 | `5c185c5c` VERSION | 有意差异 | 保留本项目发布版本管理 |
 
 机器台账记录每项原始 diff 的 SHA-256、当前 owner、关闭状态与重开条件，见
-[UPSTREAM_PRS.json](../diagnostics/upstream-sync-20261024/UPSTREAM_PRS.json)。
+[UPSTREAM_PRS.json](reviews/upstream-sync-20261024/UPSTREAM_PRS.json)。
 只有上游语义新增或当前 owner 的明确回归才重开；相同冻结 diff 不是重开理由。
 
 ## 兼容与性能边界
@@ -34,7 +34,7 @@ NaN、无穷、溢出、负数和失效日期。只有容量错误解析提示�
 回退恢复旧等待行为，已有身份、Key、订阅与余额仍由原持久化链路管理。
 
 Docker 验证、固定输入微基准、同库升级/回退、源码重建与发布证据统一存放在
-[本轮诊断目录](../diagnostics/upstream-sync-20261024/)。基准只代表固定函数夹具，不能外推生产吞吐。
+[本轮诊断目录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261024`）。基准只代表固定函数夹具，不能外推生产吞吐。
 
 ## 验证结果
 

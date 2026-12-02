@@ -16,7 +16,7 @@
 | #8462 图片尺寸分流 | 适配后优化并关闭 | 新字段 `extra.openai_image_size_tiers` 接入创建、编辑、批量编辑、账号测试及调度快照。按现有计费档位过滤，保留有序分组、利润准入、槽位释放、代理熔断和当前 WSv2 continuation 边界；热路径使用位掩码。 |
 
 逐项 merge/head SHA、原始 diff SHA-256、owner、关闭状态和重开条件见
-[机器台账](../diagnostics/upstream-sync-20261104/UPSTREAM_PRS.json)。#8006/#8369、#8319/#8476 的
+[机器台账](reviews/upstream-sync-20261104/UPSTREAM_PRS.json)。#8006/#8369、#8319/#8476 的
 未实现能力仍明确暂缓；Git 祖先关闭不能把它们变成已实现。冻结上游之后的新提交属于下一批次。
 
 ## 升级与回退
@@ -39,7 +39,7 @@
 图片候选过滤不创建档位切片；正常文本请求不启动尺寸轮次。尺寸偏好沿用原调度器，最多四次有界尝试，
 没有引入常驻 worker。无法满足显式档位时的持久候选查询仅用于错误分类，不进入正常转发热路径。
 Antigravity 对输入集中编码一次；指令回显不扫描 token delta。固定夹具的 Docker 性能与验证结果见
-[验证记录](../diagnostics/upstream-sync-20261104/VERIFICATION.md)，不外推生产吞吐或实际故障率。
+[验证记录](reviews/upstream-sync-20261104/VERIFICATION.md)，不外推生产吞吐或实际故障率。
 
 账号创建的 OpenAI extra 构造按职责迁至同 feature 的 `accountCreateOpenAIExtra.ts`，保持同步调用和
 原有表单生命周期。批量更新以 null 表示不修改，显式空数组清除限制；编辑保留已构造 payload 的删除语义，

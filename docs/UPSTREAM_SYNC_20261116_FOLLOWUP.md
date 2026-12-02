@@ -3,7 +3,7 @@
 本批冻结本项目 `b617f7e37d8fac78cecb2251a472d8388b896a22`，上游范围为
 `8ed701382cbc4eadecc0de0684698ad85cf7cce0..9cd1a1eb21e84707685e1998dcb5a3d1ceafae49`。
 共 7 个 PR 和 1 个直接文档提交。原 198 项历史决定和上一批 61 项决定的字节摘要保持不变。
-逐项净 diff SHA-256、owner、能力边界和重开条件见[机器台账](../diagnostics/upstream-sync-20261116-followup/UPSTREAM_PRS.json)。
+逐项净 diff SHA-256、owner、能力边界和重开条件见[机器台账](reviews/upstream-sync-20261116-followup/UPSTREAM_PRS.json)。
 
 ## 决策与当前 owner
 
@@ -33,11 +33,11 @@ Grok 搜索识别为固定前缀判断，仅由已选 xAI 账号启用；其它�
 删除不兼容的 patternProperties 键时同时放宽该对象的 additionalProperties，避免误拒绝原本允许的键。
 每个 schema 最多 1 MiB、最多 64 层，超大或更深的子树保留原样；每请求超过 4096 次修改则整次正则修复回退原样。
 这些兼容规则不作为本站工具执行或授权的参数校验。
-相同 Docker/Go/CPU 下的上游方案与本地适配采样见[性能与验证目录](../diagnostics/upstream-sync-20261116-followup/README.md)。
+相同 Docker/Go/CPU 下的上游方案与本地适配采样见[性能与验证目录](reviews/upstream-sync-20261116-followup/README.md)。
 
 Carbon 的官方标准价至 2026-11-30 为每百万 input/output/cache-read token $2/$10/$0.10，priority 为 $3.60/$18/$0.18；
 2026-12-01 起对应 $4/$20/$0.20 与 $7.20/$36/$0.36。见[官方价卡](https://aistudio.google.com/docs/pricing#gemini-4-carbon)
-及[核对记录](../diagnostics/upstream-sync-20261116-followup/PRICING_SOURCE.json)。本批内置兜底保存当前促销价，
+及[核对记录](reviews/upstream-sync-20261116-followup/PRICING_SOURCE.json)。本批内置兜底保存当前促销价，
 保留独立远端价卡与管理员渠道价优先级；上线前应核对实际生效的价卡，在促销结束前刷新或显式覆盖。
 不增加 batch/flex、long-decode、显式缓存或 grounding 的新计费契约，不回算历史费用。
 
@@ -54,7 +54,7 @@ Carbon 的官方标准价至 2026-11-30 为每百万 input/output/cache-read tok
 
 ## 验证与发布
 
-命令、退出码、首次失败、后续通过及升级回退记录集中于[验证目录](../diagnostics/upstream-sync-20261116-followup/README.md)。
+命令、退出码、首次失败、后续通过及升级回退记录集中于[验证目录](reviews/upstream-sync-20261116-followup/README.md)。
 基线从本批冻结主线的精确源码构建；假上游验证不代表真实账号或生产模型吞吐。
 PR 和主线工作流分别按精确 head/merge SHA 跟踪。
 

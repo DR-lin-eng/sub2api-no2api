@@ -21,11 +21,5 @@ backend/migrations/*.sql text eol=lf
 # Dockerfile
 Dockerfile text eol=lf
 
-# Unified patch context retains source indentation and blank context lines.
-diagnostics/upstream-sync-20260905/DIFF_FILE -whitespace
-
-# Preserve literal test output, patch context, and the final SSE event boundary.
-diagnostics/stream-control-20260907/DIFF_FILE -whitespace
-diagnostics/stream-control-20260907/*.txt -whitespace
+# Preserve the final SSE event boundary.
 backend/internal/application/service/testdata/openai_control_failure.sse whitespace=-blank-at-eof
-diagnostics/feature-docs-20260908/DIFF_FILE -whitespace

@@ -1,6 +1,6 @@
 # 上游 PR #8170：Grok 4.7 Fast 价格修复
 
-从本项目主线 `66ee90b06e3dc920d683f189fdff9abbacfcaae8` 继续，冻结范围只包含上游 [#8170](https://github.com/Wei-Shaw/sub2api/pull/8170)，merge SHA 为 `dba770d56a0ee0ae5bad1b3dc5e11614d323163c`。之前的关闭账本保持原样；本项的关闭与重开条件见 [机器台账](../diagnostics/upstream-sync-20261022-pr8170/UPSTREAM_PRS.json)。
+从本项目主线 `66ee90b06e3dc920d683f189fdff9abbacfcaae8` 继续，冻结范围只包含上游 [#8170](https://github.com/Wei-Shaw/sub2api/pull/8170)，merge SHA 为 `dba770d56a0ee0ae5bad1b3dc5e11614d323163c`。之前的关闭账本保持原样；本项的关闭与重开条件见 [机器台账](reviews/upstream-sync-20261022-pr8170/UPSTREAM_PRS.json)。
 
 ## 价格与实现
 
@@ -21,7 +21,7 @@
 
 Docker 使用固定短上下文夹具（100000 新输入、50000 缓存、10000 输出）与 200k 提示词夹具（150000 新输入、50000 缓存、10000 输出）。本地原有未知 Grok 兜底缓存价为每百万 0.30，因此基线分别为 `$0.275` 和 `$0.750`；修复后分别为 `$0.570` 和 `$1.155`，普通 Grok 4.6 对照保持原金额。
 
-测试包括两个 Fast ID、大小写/前缀、捆绑文件解析、199999/200000/200001 边界、倍率、自定义 feed 和渠道价格优先级。真实 Docker HTTP 流式与非流式请求通过同一数据库升级/回退，检查用量记录和费用落库。完整结果见 [诊断材料](../diagnostics/upstream-sync-20261022-pr8170/)。
+测试包括两个 Fast ID、大小写/前缀、捆绑文件解析、199999/200000/200001 边界、倍率、自定义 feed 和渠道价格优先级。真实 Docker HTTP 流式与非流式请求通过同一数据库升级/回退，检查用量记录和费用落库。完整结果见 [诊断材料](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261022-pr8170`）。
 
 固定 Docker 微基准中，Fast 计价耗时约下降 48.7%，分配从 5 次降至 4 次；普通 Grok 4.6 耗时约增加 4.7%，分配保持 5 次。数据只代表计价函数夹具，不代表网关吞吐。
 

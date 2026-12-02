@@ -3,7 +3,7 @@
 本批冻结本项目主线 `b22b8c95d0388dd94682d92bf8b8986fb90c4ab1`，上游范围为
 `15871f904056f548dd874a1d069ffc6cdf777b78..2af3f1e15c98c893a89255a037f551046883b8c0`。
 8 个 PR 与 1 个版本提交的首父链、净 diff SHA-256、当前 owner、能力边界及重开条件保存在
-[机器台账](../diagnostics/upstream-sync-20261118/UPSTREAM_PRS.json)。四份继承台账原始字节保持不变，
+[机器台账](reviews/upstream-sync-20261118/UPSTREAM_PRS.json)。四份继承台账原始字节保持不变，
 其 268 个历史 PR 不因本轮同步再次移植。
 
 | 上游 | 当前处理 | 能力边界 |
@@ -43,7 +43,7 @@ HTTP JSON、SSE、原生 Anthropic 与 Chat/Responses 转换共享当前规则�
 也不等待未来事件才发送首个输出；原单元夹具从 4 次 Flush 降为 1 次，普通模式仍为 4 次。
 idle timeout 从 ticker 改为一个 timer，不增加每请求 worker 或 timer 数量。
 
-固定 Docker 工具链、同 CPU 预算的实测见[性能记录](../diagnostics/upstream-sync-20261118/PERFORMANCE.json)。
+固定 Docker 工具链、同 CPU 预算的实测见[性能记录](REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/upstream-sync-20261118/PERFORMANCE.json`）。
 同一 linux/arm64、Go 1.26.11、1 CPU，每组五次采样的中位数如下：
 
 | 实际 raw usage parser 输入 | 主线 | 候选 | 两者 B/op / allocs/op |
@@ -54,7 +54,7 @@ idle timeout 从 ticker 改为一个 timer，不增加每请求 worker 或 timer
 初始适配的缓存快照出现 16 B/op、2 allocs/op，最终以固定值快照和单次遍历去除；
 初始及最终原始样本均保留。计费正确性没有用采样或丢弃 usage 换取性能。
 采样只衡量实际 usage 解析函数，不代表生产网络吞吐。完整验证与失败修正记录见
-[证据目录](../diagnostics/upstream-sync-20261118/README.md)。
+[证据目录](reviews/upstream-sync-20261118/README.md)。
 
 ## 平滑升级与回退
 
@@ -73,4 +73,4 @@ idle timeout 从 ticker 改为一个 timer，不增加每请求 worker 或 timer
 多机滚动发布不属于临时假上游夹具的验证范围。
 
 同库夹具执行基线→候选→回退→恢复，核对身份、API Key、订阅、显式价格、迁移摘要、历史账单
-及余额等式。实际结果与精确 SHA 的 CI 链接见[验证记录](../diagnostics/upstream-sync-20261118/VERIFICATION.md)。
+及余额等式。实际结果与精确 SHA 的 CI 链接见[验证记录](reviews/upstream-sync-20261118/VERIFICATION.md)。
