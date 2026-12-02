@@ -164,6 +164,9 @@ function handleInput() {
     return
   }
 
+  results.value = []
+  activeIndex.value = -1
+  loading.value = true
   debouncedSearch.trigger(props.searchKey, trimmed)
 }
 
@@ -199,7 +202,7 @@ function handleKeydown(event: KeyboardEvent) {
     return
   }
 
-  if (!isDropdownVisible.value || results.value.length === 0) return
+  if (loading.value || !isDropdownVisible.value || results.value.length === 0) return
 
   if (event.key === 'ArrowDown') {
     event.preventDefault()
