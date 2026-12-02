@@ -1,181 +1,189 @@
 package service
 
 import (
-	"errors"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/zeromicro/go-zero/core/collection"
+	"github.com/stretchr/testify/require"
 )
 
-func TestNewTimingWheelService_InitFail_NoPanicAndReturnError(t *testing.T) {
-	original := newTimingWheel
-	t.Cleanup(func() { newTimingWheel = original })
+func TestNewTimingWheel_RejectsInvalidConfig(t *testing.T) {
+	_, err := newTimingWheel(0, 4)
+	require.Error(t, err)
+	_, err = newTimingWheel(time.Second, 0)
+	require.Error(t, err)
+}
 
-	newTimingWheel = func(_ time.Duration, _ int, _ collection.Execute) (*collection.TimingWheel, error) {
-		return nil, errors.New("boom")
-	}
+func newTestTimingWheel(t *testing.T) *TimingWheelService {
+	t.Helper()
+	svc, err := newTimingWheel(time.Second, 4)
+	require.NoError(t, err)
+	t.Cleanup(svc.Stop)
+	return svc
+}
 
-	svc, err := NewTimingWheelService()
-	if err == nil {
-		t.Fatalf("期望返回 error，但得到 nil")
-	}
-	if svc != nil {
-		t.Fatalf("期望返回 nil svc，但得到非空")
+func TestTimingWheelService_ScheduleExecutesOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		delay time.Duration
+		wait  time.Duration
+	}{
+		{name: "sub-tick", delay: time.Millisecond, wait: time.Second},
+		{name: "whole rotation", delay: 4 * time.Second, wait: 4 * time.Second},
+		{name: "multiple rotations", delay: 11 * time.Second, wait: 11 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				svc := newTestTimingWheel(t)
+				fired := make(chan struct{}, 4)
+				svc.Schedule("once", tc.delay, func() { fired <- struct{}{} })
+
+				time.Sleep(tc.wait - time.Nanosecond)
+				synctest.Wait()
+				require.Empty(t, fired)
+				time.Sleep(time.Nanosecond)
+				synctest.Wait()
+				require.Len(t, fired, 1)
+				<-fired
+				time.Sleep(8 * time.Second)
+				synctest.Wait()
+				require.Empty(t, fired)
+			})
+		})
 	}
 }
 
-func TestNewTimingWheelService_Success(t *testing.T) {
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		t.Fatalf("期望 err 为 nil，但得到: %v", err)
-	}
-	if svc == nil {
-		t.Fatalf("期望 svc 非空，但得到 nil")
-	}
-	svc.Stop()
-}
+func TestTimingWheelService_CancelAndReplacePending(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc := newTestTimingWheel(t)
+		fired := make(chan string, 4)
+		svc.Schedule("cancel", 2*time.Second, func() { fired <- "cancelled" })
+		svc.Cancel("cancel")
+		svc.Schedule("replace", 2*time.Second, func() { fired <- "old" })
+		svc.Schedule("replace", time.Second, func() { fired <- "new" })
+		svc.Schedule("replace", 0, func() { fired <- "invalid" })
+		svc.Schedule("replace", time.Second, nil)
 
-func TestNewTimingWheelService_ExecuteCallbackRunsFunc(t *testing.T) {
-	original := newTimingWheel
-	t.Cleanup(func() { newTimingWheel = original })
-
-	var captured collection.Execute
-	newTimingWheel = func(interval time.Duration, numSlots int, execute collection.Execute) (*collection.TimingWheel, error) {
-		captured = execute
-		return original(interval, numSlots, execute)
-	}
-
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		t.Fatalf("期望 err 为 nil，但得到: %v", err)
-	}
-	if captured == nil {
-		t.Fatalf("期望 captured 非空，但得到 nil")
-	}
-
-	called := false
-	captured("k", func() { called = true })
-	if !called {
-		t.Fatalf("期望 execute 回调触发传入函数执行")
-	}
-
-	svc.Stop()
-}
-
-func TestTimingWheelService_Schedule_ExecutesOnce(t *testing.T) {
-	original := newTimingWheel
-	t.Cleanup(func() { newTimingWheel = original })
-
-	newTimingWheel = func(_ time.Duration, _ int, execute collection.Execute) (*collection.TimingWheel, error) {
-		return original(10*time.Millisecond, 128, execute)
-	}
-
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		t.Fatalf("期望 err 为 nil，但得到: %v", err)
-	}
-	defer svc.Stop()
-
-	ch := make(chan struct{}, 1)
-	svc.Schedule("once", 30*time.Millisecond, func() { ch <- struct{}{} })
-
-	select {
-	case <-ch:
-	case <-time.After(500 * time.Millisecond):
-		t.Fatalf("等待任务执行超时")
-	}
-
-	select {
-	case <-ch:
-		t.Fatalf("任务不应重复执行")
-	case <-time.After(80 * time.Millisecond):
-	}
-}
-
-func TestTimingWheelService_Cancel_PreventsExecution(t *testing.T) {
-	original := newTimingWheel
-	t.Cleanup(func() { newTimingWheel = original })
-
-	newTimingWheel = func(_ time.Duration, _ int, execute collection.Execute) (*collection.TimingWheel, error) {
-		return original(10*time.Millisecond, 128, execute)
-	}
-
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		t.Fatalf("期望 err 为 nil，但得到: %v", err)
-	}
-	defer svc.Stop()
-
-	ch := make(chan struct{}, 1)
-	svc.Schedule("cancel", 80*time.Millisecond, func() { ch <- struct{}{} })
-	svc.Cancel("cancel")
-
-	select {
-	case <-ch:
-		t.Fatalf("任务已取消，不应执行")
-	case <-time.After(200 * time.Millisecond):
-	}
-}
-
-func TestTimingWheelService_Schedule_AfterStop_LogsError(t *testing.T) {
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		t.Fatalf("期望 err 为 nil，但得到: %v", err)
-	}
-	svc.Stop()
-
-	// Stop 后调用 Schedule 应走 error 日志路径，不应 panic
-	svc.Schedule("after-stop", 100*time.Millisecond, func() {
-		t.Fatal("不应被执行")
+		time.Sleep(time.Second)
+		synctest.Wait()
+		require.Len(t, fired, 1)
+		require.Equal(t, "new", <-fired)
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		require.Empty(t, fired)
 	})
 }
 
-func TestTimingWheelService_ScheduleRecurring_AfterStop_LogsError(t *testing.T) {
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		t.Fatalf("期望 err 为 nil，但得到: %v", err)
-	}
-	svc.Stop()
+func TestTimingWheelService_RecurringWaitsForCallback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc := newTestTimingWheel(t)
+		release := make(chan struct{}, 1)
+		defer close(release)
+		var runs atomic.Int32
+		svc.ScheduleRecurring("recurring", time.Second, func() {
+			if runs.Add(1) == 1 {
+				<-release
+			}
+		})
 
-	// Stop 后调用 ScheduleRecurring 应走 error 日志路径，不应 panic
-	svc.ScheduleRecurring("after-stop-rec", 100*time.Millisecond, func() {
-		t.Fatal("不应被执行")
+		time.Sleep(3500 * time.Millisecond)
+		synctest.Wait()
+		require.EqualValues(t, 1, runs.Load())
+		release <- struct{}{}
+		synctest.Wait()
+		require.EqualValues(t, 1, runs.Load())
+		time.Sleep(500 * time.Millisecond)
+		synctest.Wait()
+		require.EqualValues(t, 2, runs.Load())
+		time.Sleep(time.Second)
+		synctest.Wait()
+		require.EqualValues(t, 3, runs.Load())
 	})
 }
 
-func TestTimingWheelService_Stop_Idempotent(t *testing.T) {
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		t.Fatalf("期望 err 为 nil，但得到: %v", err)
+func TestTimingWheelService_ChangeDuringRecurringCallback(t *testing.T) {
+	for _, action := range []string{"cancel", "replace"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				svc := newTestTimingWheel(t)
+				release := make(chan struct{}, 1)
+				defer close(release)
+				var runs atomic.Int32
+				svc.ScheduleRecurring("recurring", time.Second, func() {
+					if runs.Add(1) == 1 {
+						<-release
+					}
+				})
+				time.Sleep(time.Second)
+				synctest.Wait()
+				require.EqualValues(t, 1, runs.Load())
+
+				replacement := make(chan struct{}, 1)
+				if action == "cancel" {
+					svc.Cancel("recurring")
+				} else {
+					svc.Schedule("recurring", 3*time.Second, func() { replacement <- struct{}{} })
+				}
+				release <- struct{}{}
+				time.Sleep(2 * time.Second)
+				synctest.Wait()
+				require.Empty(t, replacement)
+				time.Sleep(time.Second)
+				synctest.Wait()
+				if action == "replace" {
+					require.Len(t, replacement, 1)
+				}
+				require.EqualValues(t, 1, runs.Load())
+			})
+		})
 	}
-	svc.Stop()
-	svc.Stop() // 第二次调用不应 panic
 }
 
-func TestTimingWheelService_ScheduleRecurring_ExecutesMultipleTimes(t *testing.T) {
-	original := newTimingWheel
-	t.Cleanup(func() { newTimingWheel = original })
+func TestTimingWheelService_StopDiscardsPendingTasks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc := newTestTimingWheel(t)
+		stopped := make(chan struct{})
+		fired := make(chan struct{}, 4)
+		svc.ScheduleRecurring("stop", time.Second, func() {
+			svc.Stop()
+			close(stopped)
+		})
+		svc.Schedule("same tick", time.Second, func() { fired <- struct{}{} })
+		svc.Schedule("later", 2*time.Second, func() { fired <- struct{}{} })
 
-	newTimingWheel = func(_ time.Duration, _ int, execute collection.Execute) (*collection.TimingWheel, error) {
-		return original(10*time.Millisecond, 128, execute)
-	}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		select {
+		case <-stopped:
+		default:
+			t.Fatal("callback could not stop the timing wheel")
+		}
+		svc.Stop()
+		svc.Schedule("after stop", time.Second, func() { fired <- struct{}{} })
+		svc.ScheduleRecurring("recurring after stop", time.Second, func() { fired <- struct{}{} })
+		svc.Cancel("after stop")
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		require.Empty(t, fired)
+	})
+}
 
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		t.Fatalf("期望 err 为 nil，但得到: %v", err)
-	}
-	defer svc.Stop()
+func TestTimingWheelService_PanicDoesNotStopOtherTasks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc := newTestTimingWheel(t)
+		var runs atomic.Int32
+		fired := make(chan struct{}, 1)
+		svc.ScheduleRecurring("panic", time.Second, func() {
+			runs.Add(1)
+			panic("test callback")
+		})
+		svc.Schedule("survives", time.Second, func() { fired <- struct{}{} })
 
-	var count int32
-	svc.ScheduleRecurring("rec", 30*time.Millisecond, func() { atomic.AddInt32(&count, 1) })
-
-	deadline := time.Now().Add(500 * time.Millisecond)
-	for atomic.LoadInt32(&count) < 2 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if atomic.LoadInt32(&count) < 2 {
-		t.Fatalf("期望周期任务至少执行 2 次，但只执行了 %d 次", atomic.LoadInt32(&count))
-	}
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Len(t, fired, 1)
+		require.EqualValues(t, 1, runs.Load())
+	})
 }

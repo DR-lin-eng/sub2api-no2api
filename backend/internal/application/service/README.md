@@ -37,6 +37,7 @@
 | `setting*`, `notification*`, `backup*` | 配置、通知和维护用例 |
 | `proxy_auto_assignment*`, `proxy_health*` | 代理池强制均衡分配、定期测活和失活迁移 |
 | `oauth_model_sync_service.go` | OpenAI OAuth 实时模型能力快照与定时同步 |
+| `timing_wheel_service.go` | 基于 Go 标准库的后台时间轮，每秒推进一次。取消或替换任务后，正在执行的旧回调不会再次注册 |
 | `oauth2_provider.go` | 管理员控制的 OAuth2 客户端、PKCE 授权码、token 校验与 userinfo |
 | `cluster*` | 稳定节点身份、心跳清单、任务租约、就绪门禁与串行版本发布 |
 | `wire.go` | application provider 集合 |
