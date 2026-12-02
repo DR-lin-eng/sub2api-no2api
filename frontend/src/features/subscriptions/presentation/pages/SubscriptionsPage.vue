@@ -54,6 +54,7 @@
           {{ t('userSubscriptions.noActiveSubscriptionsDesc') }}
         </p>
         <button
+          v-if="paymentEnabled"
           type="button"
           data-test="subscriptions-browse-plans-btn"
           class="btn btn-primary inline-flex items-center gap-2"
@@ -130,6 +131,7 @@
               {{ t('userSubscriptions.showAllSubscriptions') }}
             </button>
             <button
+              v-if="paymentEnabled"
               type="button"
               class="btn btn-primary text-sm"
               @click="goToPurchase()"
@@ -346,7 +348,12 @@ const displayedSubscriptions = computed(() => {
   })
 })
 
+const paymentEnabled = computed(
+  () => !(appStore.publicSettingsLoaded && appStore.cachedPublicSettings?.payment_enabled === false)
+)
+
 function canRenew(subscription: UserSubscription): boolean {
+  if (!paymentEnabled.value) return false
   const status = normalizeSubscriptionStatus(subscription.status)
   return status === 'active' || status === 'expired'
 }
