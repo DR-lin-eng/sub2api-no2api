@@ -31,7 +31,7 @@ func TestOpenAIManualResetUsesEarliestWhenAllAvailableCreditsAreKnown(t *testing
 }
 
 func TestVertexToolSchemaRetainsPropertyNamesAndExistingAnyOf(t *testing.T) {
-	cleaned := cleanToolSchemaNodeForTarget(map[string]any{
+	cleaned, ok := cleanToolSchemaNodeForTarget(map[string]any{
 		"type":          "object",
 		"propertyNames": map[string]any{"pattern": "^x-"},
 		"properties": map[string]any{
@@ -40,7 +40,10 @@ func TestVertexToolSchemaRetainsPropertyNamesAndExistingAnyOf(t *testing.T) {
 		"anyOf": []any{map[string]any{"type": "string"}},
 		"oneOf": []any{map[string]any{"type": "number"}},
 	}, true, true).(map[string]any)
+	require.True(t, ok)
 	require.NotContains(t, cleaned, "propertyNames")
-	require.Equal(t, map[string]any{"type": "STRING", "minLength": 2}, cleaned["properties"].(map[string]any)["propertyNames"])
+	properties, ok := cleaned["properties"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, map[string]any{"type": "STRING", "minLength": 2}, properties["propertyNames"])
 	require.Equal(t, []any{map[string]any{"type": "STRING"}}, cleaned["anyOf"])
 }
