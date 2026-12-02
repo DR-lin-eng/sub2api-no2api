@@ -175,9 +175,9 @@
 
       <template #pagination>
         <Pagination
-          v-if="(expiringSoonOnly ? displayedSubscriptions.length : pagination.total) > 0"
+          v-if="effectiveTotal > 0"
           :page="pagination.page"
-          :total="expiringSoonOnly ? displayedSubscriptions.length : pagination.total"
+          :total="effectiveTotal"
           :page-size="pagination.page_size"
           @update:page="onPageChange"
           @update:pageSize="onPageSizeChange"
@@ -241,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import adminSubscriptionsAPI from '@/features/admin-subscriptions/data/datasources/adminSubscriptionsDatasource'
@@ -310,6 +310,16 @@ const {
 } = useAdminSubscriptionsQuery()
 
 const showGuideModal = ref(false)
+
+const effectiveTotal = computed(() => {
+  if (!expiringSoonOnly.value) return pagination.total
+  const shown = displayedSubscriptions.value.length
+  if (shown === 0 && pagination.page === 1) return 0
+  if (shown < pagination.page_size) {
+    return (pagination.page - 1) * pagination.page_size + shown
+  }
+  return pagination.total
+})
 const showAssignModal = ref(false)
 const showBulkActionModal = ref(false)
 const showExtendModal = ref(false)
