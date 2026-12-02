@@ -23,7 +23,7 @@
     >
       <span class="text-lg text-emerald-600 dark:text-emerald-400">∞</span>
       <span class="text-xs font-medium text-emerald-700 dark:text-emerald-300">
-        {{ t('admin.subscriptions.unlimited') }}
+        {{ t('userSubscriptions.unlimited') }}
       </span>
     </div>
     <div
@@ -205,9 +205,7 @@ function formatQuotaEndDuration(parts: RemainingDurationParts): string {
 }
 
 function getWindowNotActiveLabel(): string {
-  return props.variant === 'card'
-    ? t('userSubscriptions.windowNotActive')
-    : t('admin.subscriptions.windowNotActive')
+  return t('userSubscriptions.windowNotActive')
 }
 
 function resolveResetText(
@@ -250,11 +248,6 @@ function getPeriodLabel(period: QuotaPeriod): string {
     if (period === 'daily') return t('subscriptionProgress.daily')
     if (period === 'weekly') return t('subscriptionProgress.weekly')
     return t('subscriptionProgress.monthly')
-  }
-  if (props.variant === 'table') {
-    if (period === 'daily') return t('admin.subscriptions.daily')
-    if (period === 'weekly') return t('admin.subscriptions.weekly')
-    return t('admin.subscriptions.monthly')
   }
   if (period === 'daily') return t('userSubscriptions.daily')
   if (period === 'weekly') return t('userSubscriptions.weekly')
