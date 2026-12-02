@@ -262,18 +262,22 @@ func (r *userSubscriptionRepository) ListByGroupID(ctx context.Context, groupID 
 	return userSubscriptionEntitiesToService(subs), paginationResultFromTotal(int64(total), params), nil
 }
 
-func (r *userSubscriptionRepository) List(ctx context.Context, params pagination.PaginationParams, userID, groupID *int64, status, platform, sortBy, sortOrder string) ([]service.UserSubscription, *pagination.PaginationResult, error) {
+func (r *userSubscriptionRepository) List(ctx context.Context, params pagination.PaginationParams, filter service.UserSubscriptionListFilter) ([]service.UserSubscription, *pagination.PaginationResult, error) {
 	client := clientFromContext(ctx, r.client)
 	q := client.UserSubscription.Query()
+	status := filter.Status
+	if filter.ExpiringSoon {
+		status = service.SubscriptionStatusActive
+	}
 	includeSoftDeleted := status == "" || status == service.SubscriptionStatusRevoked
-	if userID != nil {
-		q = q.Where(usersubscription.UserIDEQ(*userID))
+	if filter.UserID != nil {
+		q = q.Where(usersubscription.UserIDEQ(*filter.UserID))
 	}
-	if groupID != nil {
-		q = q.Where(usersubscription.GroupIDEQ(*groupID))
+	if filter.GroupID != nil {
+		q = q.Where(usersubscription.GroupIDEQ(*filter.GroupID))
 	}
-	if platform != "" {
-		groupPredicates := []predicate.Group{group.PlatformEQ(platform)}
+	if filter.Platform != "" {
+		groupPredicates := []predicate.Group{group.PlatformEQ(filter.Platform)}
 		if includeSoftDeleted {
 			groupPredicates = append(groupPredicates, group.DeletedAtIsNil())
 		}
@@ -282,6 +286,9 @@ func (r *userSubscriptionRepository) List(ctx context.Context, params pagination
 
 	// Status filtering with real-time expiration check
 	now := time.Now()
+	if filter.ExpiringSoon {
+		q = q.Where(usersubscription.ExpiresAtLTE(now.Add(7 * 24 * time.Hour)))
+	}
 	switch status {
 	case service.SubscriptionStatusActive:
 		// Active: status is active AND not yet expired
@@ -326,7 +333,7 @@ func (r *userSubscriptionRepository) List(ctx context.Context, params pagination
 
 	// Determine sort field
 	var field string
-	switch sortBy {
+	switch filter.SortBy {
 	case "expires_at":
 		field = usersubscription.FieldExpiresAt
 	case "status":
@@ -336,10 +343,10 @@ func (r *userSubscriptionRepository) List(ctx context.Context, params pagination
 	}
 
 	// Determine sort order (default: desc)
-	if sortOrder == "asc" && sortBy != "" {
-		q = q.Order(dbent.Asc(field))
+	if filter.SortOrder == "asc" && filter.SortBy != "" {
+		q = q.Order(dbent.Asc(field, usersubscription.FieldID))
 	} else {
-		q = q.Order(dbent.Desc(field))
+		q = q.Order(dbent.Desc(field, usersubscription.FieldID))
 	}
 
 	subs, err := q.

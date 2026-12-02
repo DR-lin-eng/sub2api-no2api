@@ -444,6 +444,9 @@ interface Props {
    */
   defaultSortKey?: string
   defaultSortOrder?: 'asc' | 'desc'
+  /** Current sort from the owner when it can change independently of table clicks. */
+  currentSortKey?: string
+  currentSortOrder?: 'asc' | 'desc'
   /**
    * Persist sort state (key + order) to localStorage using this key.
    * If provided, DataTable will load the stored sort state on mount.
@@ -542,6 +545,10 @@ const writePersistedSortState = (state: PersistedSortState) => {
 }
 
 const resolveInitialSortState = (): PersistedSortState | null => {
+  if (props.currentSortKey !== undefined) {
+    const key = normalizeSortKey(props.currentSortKey)
+    return key ? { key, order: normalizeSortOrder(props.currentSortOrder) } : null
+  }
   const persisted = readPersistedSortState()
   if (persisted) return persisted
 
@@ -899,6 +906,15 @@ const getAdaptivePaddingClass = () => {
 
 // Init + keep persisted sort state consistent with current columns
 const didInitSort = ref(false)
+
+watch(
+  () => [props.currentSortKey, props.currentSortOrder] as const,
+  ([key, order]) => {
+    if (key === undefined) return
+    sortKey.value = normalizeSortKey(key)
+    sortOrder.value = normalizeSortOrder(order)
+  }
+)
 
 onMounted(() => {
   const initial = resolveInitialSortState()

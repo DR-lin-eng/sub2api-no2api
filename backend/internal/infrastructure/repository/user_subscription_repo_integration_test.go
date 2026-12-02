@@ -306,7 +306,7 @@ func (s *UserSubscriptionRepoSuite) TestList_NoFilters() {
 	group := s.mustCreateGroup("g-list")
 	s.mustCreateSubscription(user.ID, group.ID, nil)
 
-	subs, page, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, nil, nil, "", "", "", "")
+	subs, page, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.UserSubscriptionListFilter{})
 	s.Require().NoError(err, "List")
 	s.Require().Len(subs, 1)
 	s.Require().Equal(int64(1), page.Total)
@@ -320,7 +320,7 @@ func (s *UserSubscriptionRepoSuite) TestList_FilterByUserID() {
 	s.mustCreateSubscription(user1.ID, group.ID, nil)
 	s.mustCreateSubscription(user2.ID, group.ID, nil)
 
-	subs, _, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, &user1.ID, nil, "", "", "", "")
+	subs, _, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.UserSubscriptionListFilter{UserID: &user1.ID})
 	s.Require().NoError(err)
 	s.Require().Len(subs, 1)
 	s.Require().Equal(user1.ID, subs[0].UserID)
@@ -334,7 +334,7 @@ func (s *UserSubscriptionRepoSuite) TestList_FilterByGroupID() {
 	s.mustCreateSubscription(user.ID, g1.ID, nil)
 	s.mustCreateSubscription(user.ID, g2.ID, nil)
 
-	subs, _, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, nil, &g1.ID, "", "", "", "")
+	subs, _, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.UserSubscriptionListFilter{GroupID: &g1.ID})
 	s.Require().NoError(err)
 	s.Require().Len(subs, 1)
 	s.Require().Equal(g1.ID, subs[0].GroupID)
@@ -355,10 +355,38 @@ func (s *UserSubscriptionRepoSuite) TestList_FilterByStatus() {
 		c.SetExpiresAt(time.Now().Add(-24 * time.Hour))
 	})
 
-	subs, _, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, nil, nil, service.SubscriptionStatusExpired, "", "", "")
+	subs, _, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.UserSubscriptionListFilter{Status: service.SubscriptionStatusExpired})
 	s.Require().NoError(err)
 	s.Require().Len(subs, 1)
 	s.Require().Equal(service.SubscriptionStatusExpired, subs[0].Status)
+}
+
+func (s *UserSubscriptionRepoSuite) TestList_ExpiringSoonFiltersBeforePagination() {
+	user := s.mustCreateUser("expiring-soon@test.com", service.RoleUser)
+	now := time.Now()
+	create := func(name, status string, expiresAt time.Time) int64 {
+		group := s.mustCreateGroup(name)
+		sub := s.mustCreateSubscription(user.ID, group.ID, func(c *dbent.UserSubscriptionCreate) {
+			c.SetStatus(status).SetExpiresAt(expiresAt)
+		})
+		return sub.ID
+	}
+	soon := create("expire-soon", service.SubscriptionStatusActive, now.Add(2*24*time.Hour))
+	later := create("expire-later", service.SubscriptionStatusActive, now.Add(6*24*time.Hour))
+	create("expire-far", service.SubscriptionStatusActive, now.Add(10*24*time.Hour))
+	create("already-expired", service.SubscriptionStatusActive, now.Add(-time.Minute))
+	create("suspended-soon", service.SubscriptionStatusSuspended, now.Add(3*24*time.Hour))
+
+	filter := service.UserSubscriptionListFilter{
+		UserID: &user.ID, ExpiringSoon: true, SortBy: "expires_at", SortOrder: "desc",
+	}
+	for page, want := range []int64{later, soon} {
+		subs, result, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: page + 1, PageSize: 1}, filter)
+		s.Require().NoError(err)
+		s.Require().Equal(int64(2), result.Total)
+		s.Require().Len(subs, 1)
+		s.Require().Equal(want, subs[0].ID)
+	}
 }
 
 func (s *UserSubscriptionRepoSuite) TestList_IncludesRevokedWhenStatusEmpty() {
@@ -377,7 +405,7 @@ func (s *UserSubscriptionRepoSuite) TestList_IncludesRevokedWhenStatusEmpty() {
 	revoked := s.mustCreateSubscription(user3.ID, group3.ID, nil)
 	s.Require().NoError(s.repo.Delete(s.ctx, revoked.ID))
 
-	subs, pag, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, nil, nil, "", "", "", "")
+	subs, pag, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.UserSubscriptionListFilter{})
 	s.Require().NoError(err)
 	s.Require().Len(subs, 3)
 	s.Require().Equal(int64(3), pag.Total)
@@ -406,7 +434,7 @@ func (s *UserSubscriptionRepoSuite) TestList_FilterByRevokedStatus() {
 	revoked := s.mustCreateSubscription(user2.ID, group2.ID, nil)
 	s.Require().NoError(s.repo.Delete(s.ctx, revoked.ID))
 
-	subs, pag, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, nil, nil, service.SubscriptionStatusRevoked, "", "", "")
+	subs, pag, err := s.repo.List(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, service.UserSubscriptionListFilter{Status: service.SubscriptionStatusRevoked})
 	s.Require().NoError(err)
 	s.Require().Len(subs, 1)
 	s.Require().Equal(int64(1), pag.Total)
