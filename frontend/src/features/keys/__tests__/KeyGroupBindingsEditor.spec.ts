@@ -159,6 +159,19 @@ describe('KeyGroupBindingsEditor', () => {
     expect(latestModel(wrapper)).toEqual([])
   })
 
+  it('syncs provider category when initialized with a pre-selected non-Anthropic group', () => {
+    const options = [
+      option(1, { platform: 'anthropic' }),
+      option(2, { platform: 'openai' }),
+      option(7, { platform: 'gemini' }),
+    ]
+    const wrapper = mountEditor([{ group_id: 7, max_rate_multiplier: null }], options, true)
+
+    expect((wrapper.get('input[name="key-provider"][value="other"]').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find('[data-test="key-group-binding-7"]').exists()).toBe(true)
+    expect(wrapper.emitted('update:modelValue')).toBeFalsy()
+  })
+
   it('keeps provider filtering out of edit mode', async () => {
     const options = [
       option(1, { platform: 'anthropic' }),

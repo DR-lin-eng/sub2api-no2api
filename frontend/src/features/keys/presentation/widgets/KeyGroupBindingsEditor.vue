@@ -76,8 +76,14 @@ const selectCreateProvider = (provider: KeyGroupProvider) => {
   showPicker.value = false
 }
 
-watch([() => props.filterByProvider, providerOptions], ([enabled, providers]) => {
+watch([() => props.filterByProvider, providerOptions, primaryOption], ([enabled, providers, primary]) => {
   if (!enabled) return
+  if (primary) {
+    const targetProvider = getKeyGroupProvider(primary.platform)
+    if (providers.some(option => option.value === targetProvider && option.count > 0)) {
+      createProvider.value = targetProvider
+    }
+  }
   const selectedAvailable = providers.some(option => option.value === createProvider.value && option.count > 0)
   if (!selectedAvailable) {
     selectCreateProvider(providers.find(option => option.count > 0)?.value ?? 'anthropic')

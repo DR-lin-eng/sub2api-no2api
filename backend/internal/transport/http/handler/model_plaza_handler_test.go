@@ -138,3 +138,74 @@ func TestFilterRestrictedPublicPlazaGroups_HidesUngrantedPublicGroups(t *testing
 	}
 	require.ElementsMatch(t, []int64{2, 3}, ids)
 }
+
+func TestBuildCompactModelPlazaResponse_DeduplicatesOfficialPricingAndCapabilities(t *testing.T) {
+	official := &service.PlazaOfficialPricing{
+		InputPrice:        testPtr(3e-6),
+		OutputPrice:       testPtr(1.5e-5),
+		CacheWritePrice:   testPtr(3.75e-6),
+		CacheWrite1hPrice: testPtr(6e-6),
+		CacheReadPrice:    testPtr(3e-7),
+	}
+	caps := &service.PlazaModelCapabilities{
+		Mode:                  "chat",
+		SupportsPromptCaching: true,
+		LongContextThreshold:  200000,
+		SupportsVision:        true,
+		SupportsReasoning:     true,
+	}
+	groups := make([]service.PlazaGroup, 0, 10)
+	for i := 1; i <= 10; i++ {
+		groups = append(groups, service.PlazaGroup{
+			ID:             int64(i),
+			Name:           "group",
+			Platform:       "anthropic",
+			RateMultiplier: 0.5,
+			SortOrder:      i,
+			Models: []service.PlazaModel{{
+				Name:            "claude-sonnet-4-6",
+				Platform:        "anthropic",
+				Pricing:         &service.ChannelModelPricing{BillingMode: service.BillingModeToken, InputPrice: testPtr(3e-6), OutputPrice: testPtr(1.5e-5)},
+				OfficialPricing: official,
+				Capabilities:    caps,
+			}},
+		})
+	}
+
+	fullRaw, err := json.Marshal(modelPlazaResponse{
+		Description: "desc",
+		Groups:      toLocalizedModelPlazaGroups(groups, nil, "zh-CN"),
+	})
+	require.NoError(t, err)
+
+	compactResp := buildCompactModelPlazaResponse("desc", groups, nil, "zh-CN")
+	compactRaw, err := json.Marshal(compactResp)
+	require.NoError(t, err)
+
+	require.Contains(t, compactResp.OfficialCatalog, "claude-sonnet-4-6")
+	require.Contains(t, compactResp.ModelCapabilities, "claude-sonnet-4-6")
+	require.Equal(t, 200000, compactResp.ModelCapabilities["claude-sonnet-4-6"].LongContextThreshold)
+	require.Less(t, len(compactRaw), len(fullRaw), "compact payload must deduplicate official_pricing across groups")
+
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal(compactRaw, &decoded))
+	decodedGroups := decoded["groups"].([]any)
+	firstModel := decodedGroups[0].(map[string]any)["models"].([]any)[0].(map[string]any)
+	_, hasInlineOfficial := firstModel["official_pricing"]
+	require.False(t, hasInlineOfficial, "compact mode must omit per-row official_pricing")
+}
+
+func TestPlazaHelpers_CompactQueryAndETagMatch(t *testing.T) {
+	require.True(t, isCompactPlazaQuery("1"))
+	require.True(t, isCompactPlazaQuery("true"))
+	require.True(t, isCompactPlazaQuery(" TRUE "))
+	require.False(t, isCompactPlazaQuery("0"))
+	require.False(t, isCompactPlazaQuery(""))
+
+	require.True(t, etagMatches(`"abc123"`, `"abc123"`))
+	require.True(t, etagMatches(`W/"abc123"`, `"abc123"`))
+	require.True(t, etagMatches(`"other", "abc123"`, `"abc123"`))
+	require.True(t, etagMatches(`*`, `"abc123"`))
+	require.False(t, etagMatches(`"other"`, `"abc123"`))
+	require.False(t, etagMatches("", `"abc123"`))
+}
