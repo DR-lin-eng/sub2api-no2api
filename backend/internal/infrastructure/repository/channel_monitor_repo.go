@@ -11,7 +11,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/ent/channelmonitor"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/channelmonitorhistory"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 
 	entsql "entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqljson"
@@ -314,7 +314,7 @@ func (r *channelMonitorRepository) ComputePassiveSamples(
 		LEFT JOIN error_agg e ON e.model_key = rm.model_key
 		ORDER BY rm.ord
 	`
-	rows, err := r.db.QueryContext(ctx, q, channelArg, groupArg, provider, pq.Array(models), startTime, endTime)
+	rows, err := r.db.QueryContext(ctx, q, channelArg, groupArg, provider, pgsql.Array(models), startTime, endTime)
 	if err != nil {
 		return nil, fmt.Errorf("compute passive channel monitor samples: %w", err)
 	}
@@ -426,7 +426,7 @@ func (r *channelMonitorRepository) ListPassiveUserRanking(
 		LEFT JOIN users u ON u.id = rk.user_id
 		ORDER BY rk.success_count + rk.failure_count DESC, rk.user_id ASC
 	`
-	rows, err := r.db.QueryContext(ctx, q, channelArg, groupArg, provider, pq.Array(models), startTime, endTime, limit)
+	rows, err := r.db.QueryContext(ctx, q, channelArg, groupArg, provider, pgsql.Array(models), startTime, endTime, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list passive channel monitor user ranking: %w", err)
 	}
@@ -634,7 +634,7 @@ func (r *channelMonitorRepository) ListLatestForMonitorIDs(ctx context.Context, 
 		WHERE monitor_id = ANY($1)
 		ORDER BY monitor_id, model, checked_at DESC
 	`
-	rows, err := r.db.QueryContext(ctx, q, pq.Array(ids))
+	rows, err := r.db.QueryContext(ctx, q, pgsql.Array(ids))
 	if err != nil {
 		return nil, fmt.Errorf("query latest batch: %w", err)
 	}
@@ -698,7 +698,7 @@ func (r *channelMonitorRepository) ListRecentHistoryForMonitors(
 		WHERE rn <= $3
 		ORDER BY monitor_id, checked_at DESC
 	`
-	rows, err := r.db.QueryContext(ctx, q, pq.Array(pairIDs), pq.Array(pairModels), perMonitorLimit)
+	rows, err := r.db.QueryContext(ctx, q, pgsql.Array(pairIDs), pgsql.Array(pairModels), perMonitorLimit)
 	if err != nil {
 		return nil, fmt.Errorf("query recent history batch: %w", err)
 	}
@@ -781,7 +781,7 @@ func (r *channelMonitorRepository) ComputeAvailabilityForMonitors(ctx context.Co
 		  AND checked_at >= NOW() - ($2::int || ' days')::interval
 		GROUP BY monitor_id, model
 	`
-	rows, err := r.db.QueryContext(ctx, q, pq.Array(ids), windowDays)
+	rows, err := r.db.QueryContext(ctx, q, pgsql.Array(ids), windowDays)
 	if err != nil {
 		return nil, fmt.Errorf("query availability batch: %w", err)
 	}

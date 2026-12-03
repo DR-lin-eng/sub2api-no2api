@@ -1252,6 +1252,14 @@ func TestConfigAddressHelpers(t *testing.T) {
 		t.Fatalf("DatabaseConfig.DSNWithTimezone() should use provided timezone")
 	}
 
+	if strings.Contains(dbCfg.DSNWithTimezone("UTC"), "default_query_exec_mode") {
+		t.Fatalf("DatabaseConfig.DSNWithTimezone() should omit query exec mode when empty")
+	}
+	dbCfg.QueryExecMode = "simple_protocol"
+	if !strings.HasSuffix(dbCfg.DSNWithTimezone("UTC"), " default_query_exec_mode=simple_protocol") {
+		t.Fatalf("DatabaseConfig.DSNWithTimezone() should carry query exec mode")
+	}
+
 	redis := RedisConfig{Host: "redis", Port: 6379}
 	if redis.Address() != "redis:6379" {
 		t.Fatalf("RedisConfig.Address() = %q", redis.Address())

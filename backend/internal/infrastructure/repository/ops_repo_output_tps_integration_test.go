@@ -4,8 +4,8 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"net/url"
 	"sort"
 	"testing"
@@ -26,7 +26,7 @@ func TestDashboardOutputTPSUsesExactSamplesAndSharedScan(t *testing.T) {
 	query := dsn.Query()
 	query.Set("search_path", schema)
 	dsn.RawQuery = query.Encode()
-	db, err := sql.Open("postgres", dsn.String())
+	db, err := pgsql.Open(dsn.String())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	_, err = db.ExecContext(ctx, `CREATE TABLE usage_logs (

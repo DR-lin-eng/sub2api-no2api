@@ -3,9 +3,9 @@ package sitemigration
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"os"
 	"testing"
 	"time"
@@ -63,7 +63,7 @@ func TestSnapshotProjectionPostgres(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set SITE_MIGRATION_POLICY_TEST_DSN to a disposable application database")
 	}
-	db, err := sql.Open("postgres", dsn)
+	db, err := pgsql.Open(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

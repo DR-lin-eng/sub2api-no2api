@@ -5,6 +5,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"testing"
 	"time"
 
@@ -12,14 +13,23 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/chat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/stretchr/testify/require"
+
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
 )
+
+func openIntegrationEntClient(t *testing.T) *dbent.Client {
+	t.Helper()
+	db, err := pgsql.Open(integrationPostgresDSN)
+	require.NoError(t, err)
+	return dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
+}
 
 // Use committed writes and independent clients: transaction-scoped tests alone
 // cannot prove that a later browser request or restarted process sees history.
 func TestChatHistoryPersistsAcrossConnectionsAndReadReceipts(t *testing.T) {
 	ctx := context.Background()
-	writer, err := dbent.Open("postgres", integrationPostgresDSN)
-	require.NoError(t, err)
+	writer := openIntegrationEntClient(t)
 	t.Cleanup(func() { _ = writer.Close() })
 
 	user := createEntUser(t, ctx, writer, uniqueSoftDeleteValue(t, "chat-history-user")+"@example.test")
@@ -58,8 +68,7 @@ func TestChatHistoryPersistsAcrossConnectionsAndReadReceipts(t *testing.T) {
 	require.Equal(t, first.ID, replayed.ID)
 	require.NoError(t, writer.Close())
 
-	reader, err := dbent.Open("postgres", integrationPostgresDSN)
-	require.NoError(t, err)
+	reader := openIntegrationEntClient(t)
 	t.Cleanup(func() { _ = reader.Close() })
 	readerService := chat.NewService(NewChatConversationRepository(reader), NewChatMessageRepository(reader))
 	reopened, err := readerService.GetOrCreateConversationForUser(ctx, user.ID)

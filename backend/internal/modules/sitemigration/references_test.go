@@ -2,10 +2,10 @@ package sitemigration
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"os"
 	"strconv"
 	"strings"
@@ -53,7 +53,7 @@ func TestMergeForwardReferencesAndSourceConflictCSV(t *testing.T) {
 		t.Skip("requires an isolated migrated PostgreSQL database")
 	}
 	ctx := context.Background()
-	db, err := sql.Open("postgres", dsn)
+	db, err := pgsql.Open(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

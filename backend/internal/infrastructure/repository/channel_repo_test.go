@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/stretchr/testify/require"
 )
 
@@ -187,12 +187,12 @@ func TestIsUniqueViolation(t *testing.T) {
 	}{
 		{
 			name: "unique violation code 23505",
-			err:  &pq.Error{Code: "23505"},
+			err:  &pgsql.Error{Code: "23505"},
 			want: true,
 		},
 		{
 			name: "different pq error code",
-			err:  &pq.Error{Code: "23503"},
+			err:  &pgsql.Error{Code: "23503"},
 			want: false,
 		},
 		{
@@ -201,9 +201,9 @@ func TestIsUniqueViolation(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "typed nil pq.Error",
+			name: "typed nil pgsql.Error",
 			err: func() error {
-				var pqErr *pq.Error
+				var pqErr *pgsql.Error
 				return pqErr
 			}(),
 			want: false,
@@ -215,7 +215,7 @@ func TestIsUniqueViolation(t *testing.T) {
 		},
 		{
 			name: "wrapped pq error with 23505",
-			err:  fmt.Errorf("wrapped: %w", &pq.Error{Code: "23505"}),
+			err:  fmt.Errorf("wrapped: %w", &pgsql.Error{Code: "23505"}),
 			want: true,
 		},
 	}

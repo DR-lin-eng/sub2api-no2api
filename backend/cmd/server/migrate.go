@@ -3,10 +3,10 @@ package main
 import (
 	"bufio"
 	"context"
-	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"io"
 	"os"
 	"os/signal"
@@ -66,7 +66,7 @@ func migrate(args []string) error {
 	if err != nil {
 		return err
 	}
-	db, err := sql.Open("postgres", cfg.Database.DSN())
+	db, err := pgsql.Open(cfg.Database.DSN())
 	if err != nil {
 		return errors.New("could not open local database")
 	}
@@ -107,7 +107,7 @@ func initCloneAdmin(args []string) error {
 	if err != nil {
 		return err
 	}
-	db, err := sql.Open("postgres", cfg.Database.DSN())
+	db, err := pgsql.Open(cfg.Database.DSN())
 	if err != nil {
 		return err
 	}

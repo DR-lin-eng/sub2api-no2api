@@ -1046,6 +1046,14 @@ database:
   # Connection max idle time (minutes)
   # 空闲连接最大存活时间（分钟）
   conn_max_idle_time_minutes: 5
+  # pgx query execution mode. Empty = cache_statement (binary protocol with
+  # automatic prepared statement cache). Use "exec" or "simple_protocol" when
+  # connecting through PgBouncer transaction pooling or another proxy that
+  # cannot keep session-level prepared statements.
+  # pgx 查询执行模式。留空 = cache_statement（二进制协议 + 自动 prepared statement 缓存）。
+  # 经 PgBouncer 事务池等无法保持会话级 prepared statement 的代理连接时，改用 exec 或 simple_protocol。
+  # 可选值：cache_statement, cache_describe, describe_exec, exec, simple_protocol
+  query_exec_mode: ""
   # Aggregate user x platform usage in Redis and flush snapshots to PostgreSQL.
   # 使用 Redis 聚合用户 × 平台用量，再批量刷入 PostgreSQL。
   user_platform_quota_flusher_enabled: true

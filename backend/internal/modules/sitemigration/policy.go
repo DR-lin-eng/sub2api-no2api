@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 // These settings are rendered as text, or control local layout. The whitelist
@@ -59,7 +59,7 @@ func snapshotRows(ctx context.Context, tx *sql.Tx, t *table, profile string) (*s
 	var args []any
 	if t.name == "settings" {
 		where = "key=ANY($1)"
-		args = append(args, pq.Array(portableSettingKeys))
+		args = append(args, pgsql.Array(portableSettingKeys))
 	} else {
 		userFilter := "role='user'"
 		if profile != "all" {
@@ -91,7 +91,7 @@ func snapshotRows(ctx context.Context, tx *sql.Tx, t *table, profile string) (*s
 		if profile != "all" && col == "metadata" && (t.name == "auth_identities" || t.name == "auth_identity_channels") {
 			projection = append(projection, "'{}'::jsonb AS metadata")
 		} else {
-			projection = append(projection, pq.QuoteIdentifier(col))
+			projection = append(projection, pgsql.QuoteIdentifier(col))
 		}
 	}
 	base := " FROM " + qt(t.name)
@@ -116,7 +116,7 @@ func snapshotRows(ctx context.Context, tx *sql.Tx, t *table, profile string) (*s
 	if t.name == "settings" {
 		// Unrecognized database setting names may themselves encode identifiers.
 		fields += ",'key',CASE WHEN key=ANY($2) THEN key ELSE '' END"
-		args = append(args, pq.Array(reportableSettingKeys))
+		args = append(args, pgsql.Array(reportableSettingKeys))
 	}
 	excluded := "SELECT json_build_object(" + fields + "),true" + base + " WHERE (" + where + ") IS NOT TRUE"
 	return tx.QueryContext(ctx, included+" UNION ALL "+excluded, args...)

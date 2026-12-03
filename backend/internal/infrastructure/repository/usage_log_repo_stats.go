@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/usagestats"
-	"github.com/lib/pq"
 )
 
 // GetUserStatsAggregated returns aggregated usage statistics for a user using database-level aggregation
@@ -353,7 +353,7 @@ func (r *usageLogRepository) GetAccountWindowStatsBatch(ctx context.Context, acc
 		WHERE account_id = ANY($1) AND created_at >= $2
 		GROUP BY account_id
 	`
-	rows, err := r.sql.QueryContext(ctx, query, pq.Array(accountIDs), startTime)
+	rows, err := r.sql.QueryContext(ctx, query, pgsql.Array(accountIDs), startTime)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +443,7 @@ func (r *usageLogRepository) GetAccountHourlyUsageStatsBatch(ctx context.Context
 		LEFT JOIN errors ON errors.account_id = requested.account_id
 		ORDER BY requested.account_id
 	`
-	rows, err := r.sql.QueryContext(ctx, query, pq.Array(accountIDs), startTime, endTime)
+	rows, err := r.sql.QueryContext(ctx, query, pgsql.Array(accountIDs), startTime, endTime)
 	if err != nil {
 		return nil, err
 	}
@@ -548,7 +548,7 @@ func (r *usageLogRepository) GetAccountWindowStatsByStartBatch(ctx context.Conte
 			AND usage_logs.created_at >= requested.start_time
 		GROUP BY requested.account_id
 	`
-	rows, err := r.sql.QueryContext(ctx, query, pq.Array(accountIDs), pq.Array(startTimes))
+	rows, err := r.sql.QueryContext(ctx, query, pgsql.Array(accountIDs), pgsql.Array(startTimes))
 	if err != nil {
 		return nil, err
 	}
@@ -602,7 +602,7 @@ func (r *usageLogRepository) GetGeminiUsageTotalsBatch(ctx context.Context, acco
 		WHERE account_id = ANY($1) AND created_at >= $2 AND created_at < $3
 		GROUP BY account_id
 	`
-	rows, err := r.sql.QueryContext(ctx, query, pq.Array(accountIDs), startTime, endTime)
+	rows, err := r.sql.QueryContext(ctx, query, pgsql.Array(accountIDs), startTime, endTime)
 	if err != nil {
 		return nil, err
 	}
@@ -702,7 +702,7 @@ func (r *usageLogRepository) GetBatchUserUsageStats(ctx context.Context, userIDs
 		GROUP BY ul.user_id, ` + usageLogEffectivePlatformExpr + `
 	`
 	today := timezone.Today()
-	rows, err := r.sql.QueryContext(ctx, query, pq.Array(normalizedUserIDs), startTime, endTime, today)
+	rows, err := r.sql.QueryContext(ctx, query, pgsql.Array(normalizedUserIDs), startTime, endTime, today)
 	if err != nil {
 		return nil, err
 	}
@@ -776,7 +776,7 @@ func (r *usageLogRepository) GetBatchAPIKeyUsageStats(ctx context.Context, apiKe
 		GROUP BY api_key_id
 	`
 	today := timezone.Today()
-	rows, err := r.sql.QueryContext(ctx, query, pq.Array(normalizedAPIKeyIDs), startTime, endTime, today)
+	rows, err := r.sql.QueryContext(ctx, query, pgsql.Array(normalizedAPIKeyIDs), startTime, endTime, today)
 	if err != nil {
 		return nil, err
 	}
