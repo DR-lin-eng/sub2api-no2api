@@ -44,6 +44,7 @@ vi.mock('@/features/admin-accounts/data/datasources/adminAccountQueries', async 
     ...actual,
     list: listAccounts,
     listWithEtag,
+    getStatusSummary: vi.fn().mockResolvedValue({ total: 0, active: 0, rate_limited: 0, temp_unschedulable: 0, error: 0, unschedulable: 0, inactive: 0 }),
     getBatchTodayStats,
     getUpstreamBillingRatesWithEtag: vi.fn().mockResolvedValue({ notModified: true, etag: null, data: null }),
     getUpstreamBillingProbeSettings: vi.fn().mockResolvedValue({ enabled: true, interval_minutes: 30 }),
@@ -278,12 +279,9 @@ describe('admin AccountsView scheduler score column', () => {
       pages: 1
     })
 
-    await wrapper.find('button[title="admin.accounts.moreActions"]').trigger('click')
-    const hourlyToggle = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(button =>
-      button.textContent?.includes('admin.accounts.columns.hourlyUsage')
-    )
-    expect(hourlyToggle).toBeDefined()
-    hourlyToggle!.click()
+    await wrapper.get('[data-test="view-settings-trigger"]').trigger('click')
+    const hourlyToggle = wrapper.get('[data-test="toggle-column-hourly_usage"]')
+    await hourlyToggle.trigger('click')
     await flushPromises()
 
     expect(listAccounts).toHaveBeenCalledTimes(2)

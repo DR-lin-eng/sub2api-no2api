@@ -362,27 +362,6 @@ const sortTestModels = (models: ClaudeModel[]) => {
   })
 }
 
-// Load available models when modal opens
-watch(
-  () => props.show,
-  async (newVal) => {
-    if (newVal && props.account) {
-      testPrompt.value = ''
-      testMode.value = 'default'
-      resetState()
-      await loadAvailableModels()
-    } else {
-      abortStream()
-    }
-  }
-)
-
-watch(selectedModelId, () => {
-  if (supportsImageTest.value && !testPrompt.value.trim()) {
-    testPrompt.value = t('admin.accounts.imagePromptDefault')
-  }
-})
-
 const loadAvailableModels = async () => {
   if (!props.account) return
 
@@ -421,6 +400,28 @@ const resetState = () => {
   generatedImages.value = []
   previewImageUrl.value = ''
 }
+
+// Load available models when modal opens
+watch(
+  () => props.show,
+  async (newVal, oldVal) => {
+    if (newVal && props.account) {
+      testPrompt.value = ''
+      testMode.value = 'default'
+      resetState()
+      await loadAvailableModels()
+    } else if (oldVal) {
+      abortStream()
+    }
+  },
+  { immediate: true }
+)
+
+watch(selectedModelId, () => {
+  if (supportsImageTest.value && !testPrompt.value.trim()) {
+    testPrompt.value = t('admin.accounts.imagePromptDefault')
+  }
+})
 
 const handleClose = () => {
   abortStream()

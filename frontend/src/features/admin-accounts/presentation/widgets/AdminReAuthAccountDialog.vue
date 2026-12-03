@@ -304,10 +304,22 @@ const canExchangeCode = computed(() => {
   return authCode.trim() && sessionId && !loading
 })
 
+// Methods
+const resetState = () => {
+  addMethod.value = 'oauth'
+  geminiOAuthType.value = 'code_assist'
+  claudeOAuth.resetState()
+  openaiOAuth.resetState()
+  geminiOAuth.resetState()
+  antigravityOAuth.resetState()
+  grokOAuth.resetState()
+  oauthFlowRef.value?.reset()
+}
+
 // Watchers
 watch(
   () => props.show,
-  (newVal) => {
+  (newVal, oldVal) => {
     if (newVal && props.account) {
       // Initialize addMethod based on current account type (Claude only)
       if (
@@ -325,23 +337,12 @@ watch(
               ? 'ai_studio'
               : 'code_assist'
       }
-    } else {
+    } else if (oldVal) {
       resetState()
     }
-  }
+  },
+  { immediate: true }
 )
-
-// Methods
-const resetState = () => {
-  addMethod.value = 'oauth'
-  geminiOAuthType.value = 'code_assist'
-  claudeOAuth.resetState()
-  openaiOAuth.resetState()
-  geminiOAuth.resetState()
-  antigravityOAuth.resetState()
-  grokOAuth.resetState()
-  oauthFlowRef.value?.reset()
-}
 
 const handleClose = () => {
   emit('close')

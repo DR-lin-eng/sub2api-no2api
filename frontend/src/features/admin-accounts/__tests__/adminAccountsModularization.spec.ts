@@ -67,7 +67,7 @@ const accountDtoConsumerPaths = [
   'data/datasources/adminAccountActions.ts',
   'data/datasources/adminAccountQueries.ts',
   'data/datasources/adminAccountsDatasource.ts',
-  'presentation/pages/AccountsPage.vue',
+  'presentation/composables/useAccountsRowActions.ts',
   'presentation/widgets/CreateAccountDialog.vue',
   'presentation/widgets/AccountTestDialog.vue',
   'presentation/widgets/AdminAccountTestDialog.vue',
@@ -87,7 +87,7 @@ const reauthorizationSources = [
   'presentation/widgets/AdminReAuthAccountDialog.vue'
 ].map((file) => readFeatureSource(file))
 const maintenanceTargets = new Map([
-  ['presentation/pages/AccountsPage.vue', 1550]
+  ['presentation/pages/AccountsPage.vue', 550]
 ])
 
 describe('admin accounts modularization', () => {
@@ -119,7 +119,8 @@ describe('admin accounts modularization', () => {
     expect(pageSource).toContain(
       "import AccountsTableView from '@/features/admin-accounts/presentation/widgets/AccountsTableView.vue'"
     )
-    expect(pageSource).toContain('<AccountsTableView :context="accountTableViewContext" />')
+    expect(pageSource).toContain('<AccountsTableView />')
+    expect(pageSource).toContain('provideAccountTableViewContext(')
     expect(bulkDialogSource).toContain("import BulkEditRoutingPolicyFields from './BulkEditRoutingPolicyFields.vue'")
     expect(usageCellSource).toContain("import AccountKeyUsageDetails from './AccountKeyUsageDetails.vue'")
     expect(tableViewSource).not.toContain('import(')
@@ -136,9 +137,12 @@ describe('admin accounts modularization', () => {
   })
 
   it('routes page requests through feature owners instead of the admin compatibility barrel', () => {
+    const bulkActionsSource = readFeatureSource('presentation/composables/useAccountsBulkActions.ts')
+    const rowActionsSource = readFeatureSource('presentation/composables/useAccountsRowActions.ts')
     expect(pageSource).not.toContain("from '@/api/admin'")
     expect(pageSource).toContain("from '@/features/admin-accounts/data/datasources/adminAccountQueries'")
-    expect(pageSource).toContain("from '@/features/admin-accounts/data/datasources/adminAccountActions'")
+    expect(bulkActionsSource).toContain("from '@/features/admin-accounts/data/datasources/adminAccountActions'")
+    expect(rowActionsSource).toContain("from '@/features/admin-accounts/data/datasources/adminAccountActions'")
     expect(pageSource).toContain("from '@/features/admin-proxies/data/datasources/adminProxiesDatasource'")
     expect(pageSource).toContain("from '@/features/admin-groups/data/datasources/adminGroupQueries'")
   })

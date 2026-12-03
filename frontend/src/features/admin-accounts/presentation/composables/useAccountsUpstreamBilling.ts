@@ -62,6 +62,12 @@ interface AccountsUpstreamBillingOptions {
   showProgress: (message: string) => string
   hideProgress: (toastID: string) => void
   clearSelection?: () => void
+  confirmAction?: (options: {
+    title: string
+    message: string
+    danger?: boolean
+    onConfirm: () => Promise<void>
+  }) => void
 }
 
 const UPSTREAM_BILLING_PROBE_BATCH_SIZE = 20
@@ -469,16 +475,8 @@ export function useAccountsUpstreamBilling(options: AccountsUpstreamBillingOptio
     }
   }
 
-  const handleBulkResetOpenAIQuota = async () => {
+  const executeBulkResetOpenAIQuota = async (accountIDs: number[]) => {
     if (bulkResettingOpenAIQuota.value) return
-    const accountIDs = [...options.getSelectedAccountIDs()]
-    if (accountIDs.length === 0) {
-      options.showError(t('admin.accounts.bulkActions.noOpenAIOAuthAccounts'))
-      return
-    }
-    if (typeof window !== 'undefined' && !window.confirm(t('admin.accounts.bulkActions.resetOpenAIQuotaConfirm', { count: accountIDs.length }))) {
-      return
-    }
 
     const batches: number[][] = []
     for (let start = 0; start < accountIDs.length; start += OPENAI_QUOTA_BATCH_SIZE) {
@@ -531,6 +529,29 @@ export function useAccountsUpstreamBilling(options: AccountsUpstreamBillingOptio
       if (progressToastID) options.hideProgress(progressToastID)
       bulkResettingOpenAIQuota.value = false
     }
+  }
+
+  const handleBulkResetOpenAIQuota = async () => {
+    if (bulkResettingOpenAIQuota.value) return
+    const accountIDs = [...options.getSelectedAccountIDs()]
+    if (accountIDs.length === 0) {
+      options.showError(t('admin.accounts.bulkActions.noOpenAIOAuthAccounts'))
+      return
+    }
+    const message = t('admin.accounts.bulkActions.resetOpenAIQuotaConfirm', { count: accountIDs.length })
+    if (options.confirmAction) {
+      options.confirmAction({
+        title: t('admin.accounts.bulkActions.resetOpenAIQuota'),
+        message,
+        danger: true,
+        onConfirm: () => executeBulkResetOpenAIQuota(accountIDs)
+      })
+      return
+    }
+    if (typeof window !== 'undefined' && !window.confirm(message)) {
+      return
+    }
+    await executeBulkResetOpenAIQuota(accountIDs)
   }
 
   const handleBulkProbeUpstreamBilling = async () => {

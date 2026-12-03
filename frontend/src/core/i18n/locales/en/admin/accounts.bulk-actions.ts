@@ -42,5 +42,13 @@ export default {
   probeUpstreamBilling: 'Probe Upstream Rate',
   resetStatusSuccess: 'Successfully reset {count} account(s) status',
   refreshTokenSuccess: 'Successfully refreshed {count} account(s) token',
-  partialSuccess: 'Partially completed: {success} succeeded, {failed} failed'
+  partialSuccess: 'Partially completed: {success} succeeded, {failed} failed',
+  resetStatusConfirmTitle: 'Confirm Bulk Reset Status',
+  resetStatusConfirmMessage: 'Clear error state for the selected {count} account(s)?',
+  refreshTokenConfirmTitle: 'Confirm Bulk Refresh Token',
+  refreshTokenConfirmMessage: 'Refresh OAuth tokens for the selected {count} account(s)?',
+  groupSchedule: 'Scheduling',
+  groupQuotaProbe: 'Quota & Probe',
+  groupSyncRefresh: 'Sync & Refresh',
+  editFiltered: 'Bulk Edit by Filter'
 }

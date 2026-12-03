@@ -502,13 +502,6 @@ const platformOptions = [
     { value: 'multimodal', label: 'Multimodal' }
 ]
 
-// Load rules when dialog opens
-watch(() => props.show, (newVal) => {
-  if (newVal) {
-    loadRules()
-  }
-})
-
 const loadRules = async () => {
   loading.value = true
   try {
@@ -520,6 +513,13 @@ const loadRules = async () => {
     loading.value = false
   }
 }
+
+// Load rules when dialog opens
+watch(() => props.show, (newVal) => {
+  if (newVal) {
+    loadRules()
+  }
+}, { immediate: true })
 
 const resetForm = () => {
   form.name = ''

@@ -48,8 +48,9 @@ const (
 // Routes that are absent are denied, so new routes fail closed. Aggregates,
 // provider-wide settings, imports and exports are intentionally not listed.
 var adminScopeCatalog = map[string]adminScopeRouteKind{
-	"GET /accounts":  adminScopeAccountList,
-	"POST /accounts": adminScopeAccountCreate,
+	"GET /accounts":                adminScopeAccountList,
+	"GET /accounts/status-summary": adminScopeAccountList,
+	"POST /accounts":               adminScopeAccountCreate,
 
 	"GET /accounts/:id":                                 adminScopeAccountByID,
 	"PUT /accounts/:id":                                 adminScopeAccountUpdate,

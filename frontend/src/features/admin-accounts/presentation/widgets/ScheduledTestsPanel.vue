@@ -540,6 +540,18 @@ const resetNewPlan = () => {
   newPlan.auto_recover = false
 }
 
+const loadPlans = async () => {
+  if (!props.accountId) return
+  loading.value = true
+  try {
+    plans.value = await listByAccount(props.accountId)
+  } catch (error: any) {
+    appStore.showError(error?.message || 'Failed to load plans')
+  } finally {
+    loading.value = false
+  }
+}
+
 // Load plans when dialog opens
 watch(
   () => props.show,
@@ -554,20 +566,9 @@ watch(
       showAddForm.value = false
       showDeleteConfirm.value = false
     }
-  }
+  },
+  { immediate: true }
 )
-
-const loadPlans = async () => {
-  if (!props.accountId) return
-  loading.value = true
-  try {
-    plans.value = await listByAccount(props.accountId)
-  } catch (error: any) {
-    appStore.showError(error?.message || 'Failed to load plans')
-  } finally {
-    loading.value = false
-  }
-}
 
 const handleCreate = async () => {
   if (!props.accountId || !newPlan.model_id || !newPlan.cron_expression) return
