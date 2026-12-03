@@ -90,7 +90,11 @@ func (c bigintArrayCodec) PlanEncode(m *pgtype.Map, oid uint32, format int16, va
 type bigintArrayEncodePlan struct{}
 
 func (bigintArrayEncodePlan) Encode(value any, buf []byte) ([]byte, error) {
-	values := value.(arrayParameter[int64]).FlatArray
+	parameter, ok := value.(arrayParameter[int64])
+	if !ok {
+		return nil, fmt.Errorf("pgsql: expected bigint array parameter, got %T", value)
+	}
+	values := parameter.FlatArray
 	if values == nil {
 		return nil, nil
 	}
