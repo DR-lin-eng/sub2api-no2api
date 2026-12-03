@@ -3,7 +3,6 @@ package service
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/gin-gonic/gin"
 )
@@ -265,14 +265,14 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 					usage = u
 				}
 				var parsed map[string]any
-				if json.Unmarshal(inner, &parsed) == nil {
+				if jsonx.Unmarshal(inner, &parsed) == nil {
 					// Check for MALFORMED_FUNCTION_CALL
 					if candidates, ok := parsed["candidates"].([]any); ok && len(candidates) > 0 {
 						if cand, ok := candidates[0].(map[string]any); ok {
 							if fr, ok := cand["finishReason"].(string); ok && fr == "MALFORMED_FUNCTION_CALL" {
 								logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] MALFORMED_FUNCTION_CALL detected in forward stream")
 								if content, ok := cand["content"]; ok {
-									if b, err := json.Marshal(content); err == nil {
+									if b, err := jsonx.Marshal(content); err == nil {
 										logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Malformed content: %s", string(b))
 									}
 								}
@@ -439,7 +439,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 			}
 
 			var parsed map[string]any
-			if err := json.Unmarshal(inner, &parsed); err != nil {
+			if err := jsonx.Unmarshal(inner, &parsed); err != nil {
 				continue
 			}
 
@@ -462,7 +462,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 					if fr, ok := cand["finishReason"].(string); ok && fr == "MALFORMED_FUNCTION_CALL" {
 						logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] MALFORMED_FUNCTION_CALL detected in forward non-stream collect")
 						if content, ok := cand["content"]; ok {
-							if b, err := json.Marshal(content); err == nil {
+							if b, err := jsonx.Marshal(content); err == nil {
 								logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Malformed content: %s", string(b))
 							}
 						}
@@ -505,7 +505,7 @@ returnResponse:
 		finalResponse = mergeCollectedPartsToResponse(finalResponse, collectedParts)
 	}
 
-	respBody, err := json.Marshal(finalResponse)
+	respBody, err := jsonx.Marshal(finalResponse)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal response: %w", err)
 	}
@@ -987,7 +987,7 @@ func streamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 
 func (s *AntigravityGatewayService) extractImageInputSize(body []byte) string {
 	var req antigravity.GeminiRequest
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := jsonx.Unmarshal(body, &req); err != nil {
 		return ""
 	}
 

@@ -121,6 +121,9 @@ func (r *openAIWSResponseRelay) sendStreamEvent(message []byte, eventType string
 		// semantic-output boundary in one downstream flush. Otherwise a
 		// configured event batch can hold the boundary event until later.
 		r.flushBufferedStreamEvents(eventType, false)
+		if eventType == "response.failed" {
+			message, _ = sanitizeOpenAICapacityShedErrorForClient(message)
+		}
 		r.emitStreamMessage(stripOpenAISafetyReviewDetails(message, eventType), startsStreamOutput || isTerminalEvent)
 	}
 }

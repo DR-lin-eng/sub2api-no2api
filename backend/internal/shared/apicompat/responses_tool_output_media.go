@@ -1,9 +1,10 @@
 package apicompat
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 type responsesToolOutputMedia struct {
@@ -57,7 +58,7 @@ func LiftResponsesToolOutputMedia(input any) (any, bool) {
 			rewritten = append(rewritten, item)
 			continue
 		}
-		outputRaw, err := json.Marshal(output)
+		outputRaw, err := jsonx.Marshal(output)
 		if err != nil {
 			rewritten = append(rewritten, item)
 			continue

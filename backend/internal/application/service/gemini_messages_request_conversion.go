@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/gemini"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // Gemini tool calling now requires `thoughtSignature` in parts that include `functionCall`.
@@ -29,7 +30,7 @@ func ensureGeminiFunctionCallThoughtSignatures(body []byte) []byte {
 	}
 
 	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
+	if err := jsonx.Unmarshal(body, &payload); err != nil {
 		return body
 	}
 
@@ -67,7 +68,7 @@ func ensureGeminiFunctionCallThoughtSignatures(body []byte) []byte {
 	if !modified {
 		return body
 	}
-	b, err := json.Marshal(payload)
+	b, err := jsonx.Marshal(payload)
 	if err != nil {
 		return body
 	}
@@ -84,7 +85,7 @@ func convertClaudeMessagesToGeminiGenerateContentForTarget(body []byte, model st
 
 func convertClaudeMessagesToGeminiMessagesRequest(body []byte, model string, vertex, markedThinkingSignatures bool) ([]byte, error) {
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := jsonx.Unmarshal(body, &req); err != nil {
 		return nil, err
 	}
 
@@ -114,7 +115,7 @@ func convertClaudeMessagesToGeminiMessagesRequest(body []byte, model string, ver
 	}
 
 	stripGeminiFunctionIDs(out)
-	return json.Marshal(out)
+	return jsonx.Marshal(out)
 }
 
 func stripGeminiFunctionIDs(req map[string]any) {
@@ -320,7 +321,7 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 					}
 				default:
 					// best-effort: preserve unknown blocks as text
-					if b, err := json.Marshal(bm); err == nil {
+					if b, err := jsonx.Marshal(bm); err == nil {
 						parts = append(parts, map[string]any{"text": string(b)})
 					}
 				}
@@ -393,7 +394,7 @@ func extractClaudeContentText(v any) string {
 		}
 		return sb.String()
 	default:
-		b, _ := json.Marshal(t)
+		b, _ := jsonx.Marshal(t)
 		return string(b)
 	}
 }
@@ -619,7 +620,7 @@ func convertClaudeToolsToGeminiToolsForTarget(tools any, vertex bool) []any {
 
 func normalizeGeminiRequestForAIStudio(body []byte) []byte {
 	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
+	if err := jsonx.Unmarshal(body, &payload); err != nil {
 		return body
 	}
 
@@ -650,7 +651,7 @@ func normalizeGeminiRequestForAIStudio(body []byte) []byte {
 		return body
 	}
 
-	normalized, err := json.Marshal(payload)
+	normalized, err := jsonx.Marshal(payload)
 	if err != nil {
 		return body
 	}
@@ -683,7 +684,7 @@ func normalizeGeminiEnum(values []any) ([]any, bool) {
 		}
 		switch value.(type) {
 		case nil, bool, float32, float64, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, json.Number:
-			encoded, err := json.Marshal(value)
+			encoded, err := jsonx.Marshal(value)
 			if err != nil {
 				return nil, false
 			}

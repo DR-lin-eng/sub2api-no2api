@@ -77,6 +77,8 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 
 项目内 PR #231 的网关热路径性能审查见[审查记录](PR231_GATEWAY_HOTPATH_REVIEW.md)。该 head 已完成性能、Docker、升级回退和 CI 核对，并标记 `diff_review_closed=true`、`capability_complete=true`。同一 head 和同一范围不重复检查，只有 head、owner 或能力边界变化时重开。
 
+项目内 PR #269 的协议转换 JSON 审查见[审查记录](reviews/protocol-json-codec-20261203/README.md)和[冻结差异台账](reviews/protocol-json-codec-20261203/DIFF_REVIEW.json)。二次审查保留已有错误状态和递归测试，关闭纯校验与 Responses 转 Anthropic 请求转换的 codec 替换差异。
+
 
 2026-11-24 的上游增量审查见[审查记录](UPSTREAM_SYNC_20261124.md)及[机器台账](reviews/upstream-sync-20261124/UPSTREAM_PRS.json)。#9045 在当前 application owner 中补齐 `response.error` 非流式 400 字段保留，重复的 gorilla/websocket 依赖升级只应用一次。#9008 的自动分组写回和 #9052 的身份变量/WS 分桶保留本地契约，待独立能力设计后重开；上游版本号 0.2.25 不写入本项目。
 

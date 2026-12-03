@@ -72,7 +72,7 @@ func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string
 	updated := stripOpenAISafetyReviewDetails(payload, eventType)
 	capacityShed := isOpenAIUpstreamCapacityShedEvent(payload)
 	if capacityShed {
-		if rewritten, changed := sanitizeOpenAICapacityShedErrorCodeForClient(updated); changed {
+		if rewritten, changed := sanitizeOpenAICapacityShedErrorForClient(updated); changed {
 			updated = rewritten
 		}
 	}

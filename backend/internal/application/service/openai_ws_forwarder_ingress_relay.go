@@ -272,7 +272,7 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*OpenAIForwar
 		// classification below must continue to inspect the original code.
 		clientMessage := upstreamMessage
 		if eventType == "error" || eventType == "response.failed" {
-			if rewritten, changed := sanitizeOpenAICapacityShedErrorCodeForClient(clientMessage); changed {
+			if rewritten, changed := sanitizeOpenAICapacityShedErrorForClient(clientMessage); changed {
 				clientMessage = rewritten
 			}
 		}

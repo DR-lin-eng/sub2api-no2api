@@ -15,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/gin-gonic/gin"
@@ -62,7 +63,7 @@ func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context,
 	}
 
 	var geminiResp map[string]any
-	if err := json.Unmarshal(unwrappedBody, &geminiResp); err != nil {
+	if err := jsonx.Unmarshal(unwrappedBody, &geminiResp); err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
 	}
 
@@ -135,7 +136,7 @@ func writeSSE(w io.Writer, event string, data any) {
 	if event != "" {
 		_, _ = fmt.Fprintf(w, "event: %s\n", event)
 	}
-	b, _ := json.Marshal(data)
+	b, _ := jsonx.Marshal(data)
 	_, _ = fmt.Fprintf(w, "data: %s\n\n", string(b))
 }
 
@@ -223,11 +224,11 @@ func collectGeminiSSEObserved(body io.Reader, isOAuth bool, observe func([]byte)
 						innerBytes, err := unwrapGeminiResponse([]byte(payload))
 						if err == nil {
 							rawBytes = innerBytes
-							_ = json.Unmarshal(innerBytes, &parsed)
+							_ = jsonx.Unmarshal(innerBytes, &parsed)
 						}
 					} else {
 						rawBytes = []byte(payload)
-						_ = json.Unmarshal(rawBytes, &parsed)
+						_ = jsonx.Unmarshal(rawBytes, &parsed)
 					}
 					if len(rawBytes) > 0 {
 						if observe != nil {

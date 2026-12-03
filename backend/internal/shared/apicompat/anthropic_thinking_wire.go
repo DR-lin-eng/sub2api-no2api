@@ -2,9 +2,10 @@ package apicompat
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 const anthropicThinkingEnvelopePrefix = "anthropic-thinking-v1:"
@@ -16,7 +17,7 @@ func encodeAnthropicThinking(block AnthropicContentBlock) string {
 	if len(block.Thinking)+len(block.Signature)+len(block.Data) > maxAnthropicThinkingEnvelopeBytes {
 		return ""
 	}
-	payload, err := json.Marshal(struct {
+	payload, err := jsonx.Marshal(struct {
 		Type      string `json:"type"`
 		Thinking  string `json:"thinking,omitempty"`
 		Signature string `json:"signature,omitempty"`
@@ -41,7 +42,7 @@ func decodeAnthropicThinking(value string) (AnthropicContentBlock, bool, error) 
 	if err != nil {
 		return block, true, fmt.Errorf("invalid Anthropic thinking envelope")
 	}
-	if err := json.Unmarshal(raw, &block); err != nil {
+	if err := jsonx.Unmarshal(raw, &block); err != nil {
 		return block, true, fmt.Errorf("invalid Anthropic thinking block")
 	}
 	if (block.Type != "thinking" || strings.TrimSpace(block.Signature) == "" || block.Signature == "skip_thought_signature_validator") &&

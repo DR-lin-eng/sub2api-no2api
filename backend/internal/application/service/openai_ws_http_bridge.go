@@ -788,7 +788,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 
 		clientMessage := upstreamMessage
 		if eventType == "error" || eventType == "response.failed" {
-			if rewritten, changed := sanitizeOpenAICapacityShedErrorCodeForClient(clientMessage); changed {
+			if rewritten, changed := sanitizeOpenAICapacityShedErrorForClient(clientMessage); changed {
 				clientMessage = rewritten
 			}
 		}

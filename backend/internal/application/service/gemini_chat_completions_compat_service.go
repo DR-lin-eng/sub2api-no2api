@@ -13,6 +13,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/gin-gonic/gin"
@@ -31,7 +32,7 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	startTime := time.Now()
 
 	var ccReq apicompat.ChatCompletionsRequest
-	if err := json.Unmarshal(body, &ccReq); err != nil {
+	if err := jsonx.Unmarshal(body, &ccReq); err != nil {
 		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 	}
 	if strings.TrimSpace(ccReq.Model) == "" {
@@ -60,7 +61,7 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	}
 	anthropicReq.Stream = clientStream
 
-	claudeBody, err := json.Marshal(anthropicReq)
+	claudeBody, err := jsonx.Marshal(anthropicReq)
 	if err != nil {
 		return nil, fmt.Errorf("marshal chat completions compat request: %w", err)
 	}
@@ -84,7 +85,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		Model  string `json:"model"`
 		Stream bool   `json:"stream"`
 	}
-	if err := json.Unmarshal(claudeBody, &req); err != nil {
+	if err := jsonx.Unmarshal(claudeBody, &req); err != nil {
 		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 	}
 	if strings.TrimSpace(req.Model) == "" {
@@ -258,7 +259,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 		if err != nil {
 			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", "Failed to read upstream stream")
 		}
-		collectedBytes, _ := json.Marshal(collected)
+		collectedBytes, _ := jsonx.Marshal(collected)
 		chatResp, usageObj2, err := geminiResponseToChatCompletions(collected, originalModel, collectedBytes, usageObj)
 		if err != nil {
 			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
@@ -377,7 +378,7 @@ func (s *GeminiMessagesCompatService) buildGeminiChatCompletionsUpstreamRequestF
 				if !json.Valid(geminiReq) {
 					return nil, "", errors.New("failed to parse gemini request: invalid JSON")
 				}
-				wrapperBytes, err := json.Marshal(map[string]any{
+				wrapperBytes, err := jsonx.Marshal(map[string]any{
 					"model":   mappedModel,
 					"project": projectID,
 				})
@@ -473,7 +474,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsNonStreamingResponseF
 	}
 
 	var geminiResp map[string]any
-	if err := json.Unmarshal(respBody, &geminiResp); err != nil {
+	if err := jsonx.Unmarshal(respBody, &geminiResp); err != nil {
 		return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
 	}
 
@@ -503,12 +504,12 @@ func geminiResponseToChatCompletions(
 		}
 	}
 
-	claudeBytes, err := json.Marshal(claudeRespMap)
+	claudeBytes, err := jsonx.Marshal(claudeRespMap)
 	if err != nil {
 		return nil, nil, err
 	}
 	var anthropicResp apicompat.AnthropicResponse
-	if err := json.Unmarshal(claudeBytes, &anthropicResp); err != nil {
+	if err := jsonx.Unmarshal(claudeBytes, &anthropicResp); err != nil {
 		return nil, nil, err
 	}
 	responsesResp := apicompat.AnthropicToResponsesResponse(&anthropicResp)
@@ -677,7 +678,7 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsStreamingResponseFrom
 					}
 
 					var geminiResp map[string]any
-					if err := json.Unmarshal(rawBytes, &geminiResp); err == nil {
+					if err := jsonx.Unmarshal(rawBytes, &geminiResp); err == nil {
 						if firstChunk {
 							firstChunk = false
 							ms := int(time.Since(startTime).Milliseconds())

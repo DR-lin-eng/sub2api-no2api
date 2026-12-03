@@ -202,6 +202,29 @@ func dialPassthroughLifecycleClient(t *testing.T, server *httptest.Server) *code
 	return dialPassthroughLifecycleClientWithPayload(t, server, []byte(`{"type":"response.create","model":"gpt-5.1","stream":false}`))
 }
 
+func TestPassthroughLifecycleCapacityFailureAfterOutputUsesRetryableCode(t *testing.T) {
+	upstream := newStagedPassthroughConn()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	server, _ := startPassthroughLifecycleServer(t, ctx,
+		newPassthroughLifecycleService(passthroughLifecycleConfig(), upstream), passthroughLifecycleAccount())
+	defer server.Close()
+	client := dialPassthroughLifecycleClient(t, server)
+	defer func() { _ = client.CloseNow() }()
+
+	upstream.Send(`{"type":"response.output_text.delta","response_id":"resp_busy","delta":"started"}`)
+	upstream.Send(`{"type":"response.failed","response":{"id":"resp_busy","error":{"code":"server_is_overloaded","message":"Selected model is at capacity. Please try a different model."}}}`)
+
+	_, output, err := client.Read(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "started", gjson.GetBytes(output, "delta").Str)
+	_, failure, err := client.Read(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "response.failed", gjson.GetBytes(failure, "type").Str)
+	require.Equal(t, "server_error", gjson.GetBytes(failure, "response.error.code").Str)
+	require.NotContains(t, string(failure), "Selected model is at capacity")
+}
+
 func TestPassthroughLifecycleReplaysConfiguredTurnStateOnOAuthHandshake(t *testing.T) {
 	cfg := passthroughLifecycleConfig()
 	cfg.Gateway.OpenAIWS.OAuthEnabled = true
