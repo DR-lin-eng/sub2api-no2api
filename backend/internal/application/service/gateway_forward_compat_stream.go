@@ -30,7 +30,10 @@ var anthropicCompatDisconnectDrainInterval = 180 * time.Second
 // 继续读取上游以合并最终 usage。逐行读间隔受 gateway.stream_data_interval_timeout
 // 限制；该配置未启用时，客户端断开后以 anthropicCompatDisconnectDrainInterval 限制。
 type anthropicCompatStream struct {
-	scanner          *bufio.Scanner
+	scanner *bufio.Scanner
+	// scanBuf 是 scanner 的池化初始缓冲，stop 时归还；之后不得再调用 nextLine
+	// 或使用其返回的行切片。
+	scanBuf          *sseScannerBuf64K
 	watchdog         *anthropicCompatReadWatchdog
 	stopContextWatch func() bool
 	body             io.Closer
@@ -83,13 +86,15 @@ func newAnthropicCompatStream(cfg *config.Config, c *gin.Context, resp *http.Res
 			stream.stopContextWatch = context.AfterFunc(c.Request.Context(), func() { watchdog.enableInterval(drainInterval) })
 		}
 	}
-	scanner := bufio.NewScanner(anthropicCompatStreamReader{stream: stream, body: resp.Body})
-	scanner.Buffer(make([]byte, 0, 64*1024), maxLineSize)
-	stream.scanner = scanner
+	stream.scanner, stream.scanBuf = newPooledSSEScanner(anthropicCompatStreamReader{stream: stream, body: resp.Body}, maxLineSize)
 	return stream
 }
 
 func (st *anthropicCompatStream) stop() {
+	if st.scanBuf != nil {
+		putSSEScannerBuf64K(st.scanBuf)
+		st.scanBuf = nil
+	}
 	if st.stopContextWatch != nil {
 		st.stopContextWatch()
 	}

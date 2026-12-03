@@ -1,0 +1,235 @@
+//go:build unit
+
+package service
+
+import (
+	"bufio"
+	"errors"
+	"io"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+func drainSSELinePump(t *testing.T, pump *sseStreamPump[sseLineEvent]) ([]string, error) {
+	t.Helper()
+	var lines []string
+	for {
+		select {
+		case ev, ok := <-pump.events:
+			if !ok {
+				return lines, nil
+			}
+			if ev.err != nil {
+				return lines, ev.err
+			}
+			lines = append(lines, ev.line)
+		case <-time.After(5 * time.Second):
+			t.Fatal("pump did not finish")
+		}
+	}
+}
+
+func TestSSELinePump_DeliversLinesInOrderAndClosesOnEOF(t *testing.T) {
+	scanner, scanBuf := newPooledSSEScanner(strings.NewReader("data: a\n\ndata: b\n"), 0)
+	before := time.Now().UnixNano()
+	pump := startSSELinePump(scanner, scanBuf)
+	defer pump.stop()
+
+	lines, err := drainSSELinePump(t, pump)
+	require.NoError(t, err)
+	require.Equal(t, []string{"data: a", "", "data: b"}, lines)
+	require.GreaterOrEqual(t, pump.lastReadAt(), before)
+}
+
+func TestSSELinePump_GrowsPastPooledBufferWithoutCorruptingLines(t *testing.T) {
+	long := strings.Repeat("x", 3*sseScannerBuf64KSize)
+	scanner, scanBuf := newPooledSSEScanner(strings.NewReader("short\n"+long+"\ntail\n"), 4*sseScannerBuf64KSize)
+	pump := startSSELinePump(scanner, scanBuf)
+	defer pump.stop()
+
+	lines, err := drainSSELinePump(t, pump)
+	require.NoError(t, err)
+	require.Equal(t, []string{"short", long, "tail"}, lines)
+}
+
+func TestSSELinePump_ReportsLineTooLong(t *testing.T) {
+	scanner, scanBuf := newPooledSSEScanner(strings.NewReader(strings.Repeat("x", 2*sseScannerBuf64KSize)+"\n"), sseScannerBuf64KSize)
+	pump := startSSELinePump(scanner, scanBuf)
+	defer pump.stop()
+
+	_, err := drainSSELinePump(t, pump)
+	require.ErrorIs(t, err, bufio.ErrTooLong)
+	_, ok := <-pump.events
+	require.False(t, ok)
+}
+
+func TestSSELinePump_StopUnblocksPendingSendAndIsIdempotent(t *testing.T) {
+	// 超过队列容量的行数，且消费者不读取：泵必须在 stop 后退出。
+	scanner, scanBuf := newPooledSSEScanner(strings.NewReader(strings.Repeat("line\n", 4*sseStreamPumpDefaultQueueSize)), 0)
+	pump := startSSELinePump(scanner, scanBuf)
+	pump.stop()
+	pump.stop()
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case _, ok := <-pump.events:
+			if !ok {
+				return
+			}
+		case <-deadline:
+			t.Fatal("pump goroutine did not exit after stop")
+		}
+	}
+}
+
+func TestSSELinePump_StopWhileBlockedInReadExitsAfterBodyClose(t *testing.T) {
+	pr, pw := io.Pipe()
+	scanner, scanBuf := newPooledSSEScanner(pr, 0)
+	pump := startSSELinePump(scanner, scanBuf)
+
+	_, err := pw.Write([]byte("data: 1\n"))
+	require.NoError(t, err)
+	ev := <-pump.events
+	require.Equal(t, "data: 1", ev.line)
+
+	pump.stop()
+	require.NoError(t, pr.CloseWithError(errors.New("body closed")))
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case _, ok := <-pump.events:
+			if !ok {
+				return
+			}
+		case <-deadline:
+			t.Fatal("pump goroutine did not exit after body close")
+		}
+	}
+}
+
+func TestSSEStreamPump_CustomEventAndSendHook(t *testing.T) {
+	type numbered struct {
+		n    int
+		line string
+		err  error
+	}
+	scanner, scanBuf := newPooledSSEScanner(strings.NewReader("a\nb\nc\n"), 0)
+	n := 0
+	var sent []string
+	pump := startSSEStreamPump(sseStreamPumpConfig[*bufio.Scanner, numbered]{
+		source:    scanner,
+		scanBuf:   scanBuf,
+		queueSize: 0,
+		event: func(s *bufio.Scanner) numbered {
+			n++
+			return numbered{n: n, line: s.Text()}
+		},
+		errEvent: func(err error) numbered { return numbered{err: err} },
+		send: func(events chan<- numbered, done <-chan struct{}, ev numbered) bool {
+			sent = append(sent, ev.line)
+			return sendSSEStreamPumpEvent(events, done, ev)
+		},
+	})
+	defer pump.stop()
+
+	var got []numbered
+	for ev := range pump.events {
+		got = append(got, ev)
+	}
+	require.Equal(t, []numbered{{n: 1, line: "a"}, {n: 2, line: "b"}, {n: 3, line: "c"}}, got)
+	require.Equal(t, []string{"a", "b", "c"}, sent)
+}
+
+func TestSSEScannerLease_ReleaseAfterTakeIsNoop(t *testing.T) {
+	_, lease := newLeasedSSEScanner(strings.NewReader(""), 0)
+	buf := lease.take()
+	require.NotNil(t, buf)
+	require.Nil(t, lease.take())
+	lease.release()
+	putSSEScannerBuf64K(buf)
+
+	_, lease = newLeasedSSEScanner(strings.NewReader(""), 0)
+	lease.release()
+	lease.release()
+	require.Nil(t, lease.buf)
+
+	var nilLease *sseScannerLease
+	nilLease.release()
+	require.Nil(t, nilLease.take())
+}
+
+// 并发泵共享缓冲池时不得串行：每条流只能看到自己的数据（-race 下同时校验
+// 缓冲归还时机）。
+func TestSSELinePump_ConcurrentStreamsDoNotShareBuffers(t *testing.T) {
+	const streams = 64
+	const linesPerStream = 200
+	var wg sync.WaitGroup
+	errs := make(chan error, streams)
+	for i := 0; i < streams; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			want := strings.Repeat(string(rune('a'+id%26)), 512+id)
+			scanner, scanBuf := newPooledSSEScanner(strings.NewReader(strings.Repeat(want+"\n", linesPerStream)), 0)
+			pump := startSSELinePump(scanner, scanBuf)
+			defer pump.stop()
+			count := 0
+			for ev := range pump.events {
+				if ev.err != nil || ev.line != want {
+					errs <- errors.New("stream observed foreign or corrupted line")
+					return
+				}
+				count++
+			}
+			if count != linesPerStream {
+				errs <- errors.New("stream lost lines")
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		require.NoError(t, err)
+	}
+}
+
+func BenchmarkSSELinePump(b *testing.B) {
+	payload := strings.Repeat("data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"hello\"}}\n\n", 64)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(payload)))
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			scanner, scanBuf := newPooledSSEScanner(strings.NewReader(payload), 0)
+			pump := startSSELinePump(scanner, scanBuf)
+			for range pump.events {
+			}
+			pump.stop()
+		}
+	})
+}
+
+func BenchmarkSSELinePump_UnpooledBaseline(b *testing.B) {
+	payload := strings.Repeat("data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"hello\"}}\n\n", 64)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(payload)))
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			scanner := bufio.NewScanner(strings.NewReader(payload))
+			scanner.Buffer(make([]byte, 0, 64*1024), defaultMaxLineSize)
+			events := make(chan sseLineEvent, 16)
+			go func() {
+				defer close(events)
+				for scanner.Scan() {
+					events <- sseLineEvent{line: scanner.Text()}
+				}
+			}()
+			for range events {
+			}
+		}
+	})
+}

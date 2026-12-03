@@ -2019,43 +2019,28 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 		}
 	}
 
-	scanner := bufio.NewScanner(resp.Body)
 	maxLineSize := defaultMaxLineSize
 	if s.cfg != nil && s.cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = s.cfg.Gateway.MaxLineSize
 	}
-	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], maxLineSize)
+	scanner, scanBuf := newPooledSSEScanner(resp.Body, maxLineSize)
 	documentScanner := newOpenAISSEJSONDocumentScanner(scanner)
 	type passthroughScanEvent struct {
 		line      string
 		dataValid bool
 		err       error
 	}
-	scanCtx, cancelScan := context.WithCancel(context.Background())
-	defer cancelScan()
-	events := make(chan passthroughScanEvent, openAIFirstOutputEventQueueSize(firstOutputTimeout > 0))
-	go func(scanBuf *sseScannerBuf64K) {
-		defer putSSEScannerBuf64K(scanBuf)
-		defer close(events)
-		for documentScanner.Scan() {
-			event := passthroughScanEvent{
-				line:      documentScanner.Text(),
-				dataValid: documentScanner.DataValid(),
-			}
-			select {
-			case events <- event:
-			case <-scanCtx.Done():
-				return
-			}
-		}
-		if err := documentScanner.Err(); err != nil {
-			select {
-			case events <- passthroughScanEvent{err: err}:
-			case <-scanCtx.Done():
-			}
-		}
-	}(scanBuf)
+	pump := startSSEStreamPump(sseStreamPumpConfig[*openAISSEJSONDocumentScanner, passthroughScanEvent]{
+		source:    documentScanner,
+		scanBuf:   scanBuf,
+		queueSize: openAIFirstOutputEventQueueSize(firstOutputTimeout > 0),
+		event: func(src *openAISSEJSONDocumentScanner) passthroughScanEvent {
+			return passthroughScanEvent{line: src.Text(), dataValid: src.DataValid()}
+		},
+		errEvent: func(err error) passthroughScanEvent { return passthroughScanEvent{err: err} },
+	})
+	defer pump.stop()
+	events := pump.events
 
 	needModelReplace := strings.TrimSpace(originalModel) != "" && strings.TrimSpace(mappedModel) != "" && strings.TrimSpace(originalModel) != strings.TrimSpace(mappedModel)
 	resultWithUsage := func() *openaiStreamingResultPassthrough {
@@ -2090,7 +2075,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			dataValid = event.dataValid
 		case <-firstOutputCh:
 			_ = resp.Body.Close()
-			cancelScan()
+			pump.stop()
 			return resultWithUsage(), s.newOpenAIFirstOutputTimeoutError(
 				ctx, c, account, startTime, originalModel, reasoningEffort,
 				firstOutputTimeout, "passthrough_semantic_output", resp.Header,
@@ -2404,7 +2389,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			// The terminal event already carries usage; relays may hold the
 			// connection open long after it, so do not wait for transport EOF.
 			_ = resp.Body.Close()
-			cancelScan()
+			pump.stop()
 			streamEnded = true
 		}
 	}

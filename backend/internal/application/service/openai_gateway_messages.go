@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -2061,7 +2060,8 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 		return nil, usage, acc, errors.New("upstream response body is nil")
 	}
 
-	scanner := s.newUpstreamSSEScanner(resp.Body)
+	scanner, scanLease := s.newUpstreamSSEScanner(resp.Body)
+	defer scanLease.release()
 
 	streamInterval := time.Duration(0)
 	if s.cfg != nil && s.cfg.Gateway.StreamDataIntervalTimeout > 0 {
@@ -2100,29 +2100,9 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 	resetTimeout()
 	defer stopTimeout()
 
-	type scanEvent struct {
-		line string
-		err  error
-	}
-	events := make(chan scanEvent, 16)
-	done := make(chan struct{})
-	go func() {
-		defer close(events)
-		for scanner.Scan() {
-			select {
-			case events <- scanEvent{line: scanner.Text()}:
-			case <-done:
-				return
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			select {
-			case events <- scanEvent{err: err}:
-			case <-done:
-			}
-		}
-	}()
-	defer close(done)
+	pump := startSSELinePump(scanner, scanLease.take())
+	defer pump.stop()
+	events := pump.events
 
 	var parser openAICompatSSEFrameParser
 	for {
@@ -2285,7 +2265,8 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	pendingClientSSE.Grow(4096)
 	streamDiag := newOpenAIMessagesStreamDiagnostic(estimatedInputTokens)
 
-	scanner := s.newUpstreamSSEScanner(resp.Body)
+	scanner, scanLease := s.newUpstreamSSEScanner(resp.Body)
+	defer scanLease.release()
 
 	streamInterval := time.Duration(0)
 	if s.cfg != nil && s.cfg.Gateway.StreamDataIntervalTimeout > 0 {
@@ -2641,35 +2622,9 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	}
 
 	// ── With keepalive: goroutine + channel + select ──
-	type scanEvent struct {
-		line string
-		err  error
-	}
-	events := make(chan scanEvent, 16)
-	done := make(chan struct{})
-	var lastReadAt int64
-	atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-	sendEvent := func(ev scanEvent) bool {
-		select {
-		case events <- ev:
-			return true
-		case <-done:
-			return false
-		}
-	}
-	go func() {
-		defer close(events)
-		for scanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: scanner.Text()}) {
-				return
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			_ = sendEvent(scanEvent{err: err})
-		}
-	}()
-	defer close(done)
+	pump := startSSELinePump(scanner, scanLease.take())
+	defer pump.stop()
+	events := pump.events
 
 	var keepaliveTicker *time.Ticker
 	if keepaliveInterval > 0 {
@@ -2716,7 +2671,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			}
 
 		case <-intervalCh:
-			lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
+			lastRead := time.Unix(0, pump.lastReadAt())
 			if time.Since(lastRead) < streamInterval {
 				continue
 			}

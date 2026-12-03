@@ -4,6 +4,8 @@ import "sync"
 
 const sseScannerBuf64KSize = 64 * 1024
 
+// sseScannerBuf64K 是定长数组：scanner 遇超长行扩容出的缓冲不属于该类型，
+// 无法归还入池，池内单元素恒为 64K 且不含指针。
 type sseScannerBuf64K [sseScannerBuf64KSize]byte
 
 var sseScannerBuf64KPool = sync.Pool{

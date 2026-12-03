@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"sync/atomic"
@@ -21,9 +20,7 @@ func (f *openAIResponsesStream) readResponse() (*openaiStreamingResult, error) {
 	var scanGuard atomic.Bool
 	scanGuard.Store(f.stageFirstOutput)
 	f.scanGuard = &scanGuard
-	scanner := bufio.NewScanner(f.upstreamBody)
-	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], f.maxLineSize)
+	scanner, scanBuf := newPooledSSEScanner(f.upstreamBody, f.maxLineSize)
 	if f.stageFirstOutput {
 		scanner.Split(openAIFirstOutputDynamicScanLines(f.scanGuard))
 	}
@@ -106,11 +103,10 @@ func (f *openAIResponsesStream) scanResponseWithTimers(documentScanner *openAISS
 	// 独立 goroutine 读取上游，避免读取阻塞影响 keepalive/超时处理。
 	// Guard 模式逐事件确认；普通流保留 16 槽排空语义。两种模式都受
 	// 字节预算限制，避免多条大 SSE 行同时驻留。
-	events := make(chan scanEvent, openAIFirstOutputEventQueueSize(f.guardFirstOutput))
 	queueBudget := semaphore.NewWeighted(openAIStreamScanQueueByteLimit)
 	scanCtx, cancelScan := context.WithCancel(context.Background())
 	defer cancelScan()
-	sendEvent := func(ev scanEvent) bool {
+	sendEvent := func(events chan<- scanEvent, _ <-chan struct{}, ev scanEvent) bool {
 		if scanGuard.Load() {
 			ev.processed = make(chan struct{})
 		}
@@ -146,21 +142,18 @@ func (f *openAIResponsesStream) scanResponseWithTimers(documentScanner *openAISS
 		}
 		queueBudget.Release(ev.weight)
 	}
-	var lastReadAt int64
-	atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-	go func(scanBuf *sseScannerBuf64K) {
-		defer putSSEScannerBuf64K(scanBuf)
-		defer close(events)
-		for documentScanner.Scan() {
-			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
-			if !sendEvent(scanEvent{line: documentScanner.Text(), dataValid: documentScanner.DataValid()}) {
-				return
-			}
-		}
-		if err := documentScanner.Err(); err != nil {
-			_ = sendEvent(scanEvent{err: err})
-		}
-	}(scanBuf)
+	pump := startSSEStreamPump(sseStreamPumpConfig[*openAISSEJSONDocumentScanner, scanEvent]{
+		source:    documentScanner,
+		scanBuf:   scanBuf,
+		queueSize: openAIFirstOutputEventQueueSize(f.guardFirstOutput),
+		event: func(src *openAISSEJSONDocumentScanner) scanEvent {
+			return scanEvent{line: src.Text(), dataValid: src.DataValid()}
+		},
+		errEvent: func(err error) scanEvent { return scanEvent{err: err} },
+		send:     sendEvent,
+	})
+	defer pump.stop()
+	events := pump.events
 
 	for {
 		select {
@@ -189,7 +182,7 @@ func (f *openAIResponsesStream) scanResponseWithTimers(documentScanner *openAISS
 			}
 
 		case <-intervalCh:
-			lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
+			lastRead := time.Unix(0, pump.lastReadAt())
 			if remaining := streamInterval - time.Since(lastRead); remaining > 0 {
 				intervalTimer.Reset(remaining)
 				continue
