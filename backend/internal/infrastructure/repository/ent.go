@@ -18,7 +18,7 @@ import (
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 const (
@@ -76,7 +76,7 @@ func waitForDatabaseInitializationRetry(ctx context.Context, delay time.Duration
 }
 
 func isTransientDatabaseInitializationError(err error) bool {
-	var pqErr *pq.Error
+	var pqErr *pgsql.Error
 	if !errors.As(err, &pqErr) {
 		return false
 	}
@@ -116,17 +116,17 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 	// dialect.Postgres 指定使用 PostgreSQL 方言进行 SQL 生成。
 	var drv *entsql.Driver
 	if cfg.Server.EnableServerTiming {
-		connector, err := pq.NewConnector(dsn)
+		connector, err := pgsql.NewConnector(dsn)
 		if err != nil {
 			return nil, nil, err
 		}
 		drv = entsql.OpenDB(dialect.Postgres, sql.OpenDB(newServerTimingConnector(connector)))
 	} else {
-		var err error
-		drv, err = entsql.Open(dialect.Postgres, dsn)
+		db, err := pgsql.Open(dsn)
 		if err != nil {
 			return nil, nil, err
 		}
+		drv = entsql.OpenDB(dialect.Postgres, db)
 	}
 	applyDBPoolSettings(drv.DB(), cfg)
 

@@ -19,7 +19,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/ent/user"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 
@@ -641,7 +641,7 @@ func latestUsageLogIPsQuery(apiKeyIDs []int64, dialectName string) (string, []an
 				AND ul.ip_address <> ''
 			ORDER BY ul.created_at DESC, ul.id DESC
 			LIMIT 1
-		) AS latest`, []any{pq.Array(apiKeyIDs)}
+		) AS latest`, []any{pgsql.Array(apiKeyIDs)}
 	}
 
 	placeholders := make([]string, len(apiKeyIDs))

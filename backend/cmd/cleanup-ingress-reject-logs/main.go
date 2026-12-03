@@ -16,7 +16,7 @@ import (
 	_ "github.com/DR-lin-eng/sub2api-no2api/ent/runtime"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/infrastructure/repository"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 const classifierVersion = "ingress-reject-v1"
@@ -131,7 +131,7 @@ func cleanup(ctx context.Context, db *sql.DB, before time.Time, batchSize int, e
 		}
 		if execute && len(ids) > 0 {
 			result, err := db.ExecContext(ctx,
-				`DELETE FROM ops_error_logs WHERE id = ANY($1) AND created_at < $2`, pq.Array(ids), before)
+				`DELETE FROM ops_error_logs WHERE id = ANY($1) AND created_at < $2`, pgsql.Array(ids), before)
 			if err != nil {
 				return nil, scanned, matched, deleted, err
 			}

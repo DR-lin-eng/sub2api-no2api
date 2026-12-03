@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 const ClonePolicyHeader = "X-Sub2API-Clone-Policy"
@@ -39,7 +39,7 @@ func cloneSettingAllowed(k string) bool {
 // Keep only identifiers of removed parents, never their credentials. Nullable
 // historical attribution can be cleared; the owner's entire row is excluded.
 func cloneRemovedRef(r ref) string {
-	return "EXISTS (SELECT 1 FROM pg_temp.clone_removed rm WHERE rm.t=" + pq.QuoteLiteral(r.parent) + " AND rm.k=" + pq.QuoteLiteral(r.key) + " AND rm.v=src." + pq.QuoteIdentifier(r.col) + "::text)"
+	return "EXISTS (SELECT 1 FROM pg_temp.clone_removed rm WHERE rm.t=" + pgsql.QuoteLiteral(r.parent) + " AND rm.k=" + pgsql.QuoteLiteral(r.key) + " AND rm.v=src." + pgsql.QuoteIdentifier(r.col) + "::text)"
 }
 func cloneRequiresParent(t *table, r ref) bool {
 	return !t.nullable[r.col] || r.col == "user_id" || r.col == "used_by" || r.parent == "api_keys" || r.parent == "auth_identities"
@@ -65,10 +65,10 @@ func cloneQueries(ctx context.Context, tx *sql.Tx, c catalog) (map[string]string
 			excluded = append(excluded, "src.role IS DISTINCT FROM 'user'")
 		case "settings":
 			for _, k := range cloneLocalSettings {
-				excluded = append(excluded, "src.key="+pq.QuoteLiteral(k))
+				excluded = append(excluded, "src.key="+pgsql.QuoteLiteral(k))
 			}
 			for _, p := range cloneLocalPrefixes {
-				excluded = append(excluded, "starts_with(src.key,"+pq.QuoteLiteral(p)+")")
+				excluded = append(excluded, "starts_with(src.key,"+pgsql.QuoteLiteral(p)+")")
 			}
 		case "audit_logs":
 			excluded = append(excluded, "src.actor_role NOT IN ('','user')")
@@ -95,7 +95,7 @@ func cloneQueries(ctx context.Context, tx *sql.Tx, c catalog) (map[string]string
 			for {
 				var added int64
 				for _, k := range targets[name] {
-					res, e := tx.ExecContext(ctx, "INSERT INTO pg_temp.clone_removed SELECT $1::text,$2::text,src."+pq.QuoteIdentifier(k)+"::text FROM "+qt(name)+" src WHERE src."+pq.QuoteIdentifier(k)+" IS NOT NULL AND ("+predicate+") ON CONFLICT DO NOTHING", name, k)
+					res, e := tx.ExecContext(ctx, "INSERT INTO pg_temp.clone_removed SELECT $1::text,$2::text,src."+pgsql.QuoteIdentifier(k)+"::text FROM "+qt(name)+" src WHERE src."+pgsql.QuoteIdentifier(k)+" IS NOT NULL AND ("+predicate+") ON CONFLICT DO NOTHING", name, k)
 					if e != nil {
 						return nil, e
 					}
@@ -112,9 +112,9 @@ func cloneQueries(ctx context.Context, tx *sql.Tx, c catalog) (map[string]string
 		}
 		cols := make([]string, 0, len(t.cols))
 		for _, col := range t.cols {
-			v := "src." + pq.QuoteIdentifier(col)
+			v := "src." + pgsql.QuoteIdentifier(col)
 			if test := nullableRefs[col]; test != "" {
-				v = "CASE WHEN " + test + " THEN NULL ELSE " + v + " END AS " + pq.QuoteIdentifier(col)
+				v = "CASE WHEN " + test + " THEN NULL ELSE " + v + " END AS " + pgsql.QuoteIdentifier(col)
 			}
 			cols = append(cols, v)
 		}

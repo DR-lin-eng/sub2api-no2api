@@ -9,7 +9,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"os"
 	"testing"
 
@@ -25,7 +25,7 @@ func TestOrdinaryUserKeysQuotaAndAdminBoundary(t *testing.T) {
 	if dsn == "" {
 		t.Skip("requires a migrated test site")
 	}
-	db, e := sql.Open("postgres", dsn)
+	db, e := pgsql.Open(dsn)
 	require.NoError(t, e)
 	defer func() { _ = db.Close() }()
 	ctx := t.Context()
@@ -123,7 +123,7 @@ func TestCloneSourceAndDestinationExcludePrivilegedPrincipals(t *testing.T) {
 	if dsn == "" {
 		t.Skip("requires a migrated test site")
 	}
-	db, e := sql.Open("postgres", dsn)
+	db, e := pgsql.Open(dsn)
 	require.NoError(t, e)
 	defer func() { _ = db.Close() }()
 	ctx := context.Background()
@@ -167,16 +167,16 @@ func TestOldCloneWriterRejectedByDatabase(t *testing.T) {
 	if dsn == "" {
 		t.Skip("requires a migrated test site")
 	}
-	db, e := sql.Open("postgres", dsn)
+	db, e := pgsql.Open(dsn)
 	require.NoError(t, e)
 	defer func() { _ = db.Close() }()
 	tx, e := db.BeginTx(t.Context(), nil)
 	require.NoError(t, e)
 	defer func() { _ = tx.Rollback() }()
 	_, e = tx.ExecContext(t.Context(), "INSERT INTO site_migration_jobs(id,owner,mode,profile,local_public,wrapped_private) VALUES($1,'old','export','clone','','')", uuid.NewString())
-	var pg *pq.Error
+	var pg *pgsql.Error
 	require.True(t, errors.As(e, &pg))
-	require.Equal(t, "site_migration_jobs_clone_policy", pg.Constraint)
+	require.Equal(t, "site_migration_jobs_clone_policy", pg.ConstraintName)
 }
 
 // Keep coverage for capability changes separate from operator-grant validation.

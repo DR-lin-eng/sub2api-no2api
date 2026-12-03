@@ -10,7 +10,7 @@ import (
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 func (r *accountRepository) UpdateLastUsed(ctx context.Context, id int64) error {
@@ -51,7 +51,7 @@ func (r *accountRepository) BatchUpdateLastUsed(ctx context.Context, updates map
 	}
 
 	caseSQL += " END, updated_at = NOW() WHERE id = ANY($" + itoa(idx) + ") AND deleted_at IS NULL"
-	args = append(args, pq.Array(ids))
+	args = append(args, pgsql.Array(ids))
 
 	_, err := r.sql.ExecContext(ctx, caseSQL, args...)
 	if err != nil {

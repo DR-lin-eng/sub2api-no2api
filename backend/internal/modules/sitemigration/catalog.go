@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 // This list is intentionally explicit. New application tables, neighbouring
@@ -57,11 +57,11 @@ type catalog struct {
 	hash   string
 }
 
-func qt(s string) string { return "public." + pq.QuoteIdentifier(s) }
+func qt(s string) string { return "public." + pgsql.QuoteIdentifier(s) }
 func columns(cols []string) string {
 	q := make([]string, len(cols))
 	for i, c := range cols {
-		q[i] = pq.QuoteIdentifier(c)
+		q[i] = pgsql.QuoteIdentifier(c)
 	}
 	return strings.Join(q, ",")
 }
@@ -87,7 +87,7 @@ func readCatalog(ctx context.Context, tx *sql.Tx, profile string) (catalog, erro
         FROM pg_class tab JOIN pg_attribute a ON a.attrelid=tab.oid
         LEFT JOIN pg_index idx ON idx.indrelid=tab.oid AND idx.indisprimary
         WHERE tab.relnamespace='public'::regnamespace AND tab.relname=ANY($1) AND tab.relkind='r'
-        AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated='' ORDER BY tab.relname,a.attnum`, pq.Array(names))
+        AND a.attnum>0 AND NOT a.attisdropped AND a.attgenerated='' ORDER BY tab.relname,a.attnum`, pgsql.Array(names))
 	if err != nil {
 		return c, err
 	}
@@ -123,7 +123,7 @@ func readCatalog(ctx context.Context, tx *sql.Tx, profile string) (catalog, erro
       JOIN pg_class t ON t.oid=f.conrelid JOIN pg_class p ON p.oid=f.confrelid
       JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=f.conkey[1]
       JOIN pg_attribute b ON b.attrelid=p.oid AND b.attnum=f.confkey[1]
-      WHERE f.contype='f' AND t.relnamespace='public'::regnamespace AND t.relname=ANY($1) ORDER BY 1,2`, pq.Array(names))
+      WHERE f.contype='f' AND t.relnamespace='public'::regnamespace AND t.relname=ANY($1) ORDER BY 1,2`, pgsql.Array(names))
 	if err != nil {
 		return c, err
 	}

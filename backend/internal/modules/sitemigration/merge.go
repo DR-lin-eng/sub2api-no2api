@@ -15,7 +15,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 type importer struct {
@@ -245,7 +245,7 @@ func (im *importer) mergePass(t *table, self, deferParents bool) (int, int, erro
 			processed++
 		}
 		if len(done) > 0 {
-			if _, err := im.tx.ExecContext(im.ctx, "DELETE FROM pg_temp.migration_rows WHERE t=$1 AND n=ANY($2)", t.name, pq.Array(done)); err != nil {
+			if _, err := im.tx.ExecContext(im.ctx, "DELETE FROM pg_temp.migration_rows WHERE t=$1 AND n=ANY($2)", t.name, pgsql.Array(done)); err != nil {
 				return 0, 0, err
 			}
 		}
@@ -414,7 +414,7 @@ func (im *importer) insert(t *table, r row) (string, error) {
 	list := columns(t.cols)
 	result, e := im.tx.ExecContext(im.ctx, "INSERT INTO "+qt(t.name)+" ("+list+") SELECT "+list+" FROM jsonb_populate_record(NULL::"+qt(t.name)+",$1::jsonb) ON CONFLICT DO NOTHING", string(b))
 	if e != nil {
-		var pe *pq.Error
+		var pe *pgsql.Error
 		if !errors.As(e, &pe) || !strings.HasPrefix(string(pe.Code), "23") {
 			return "", e
 		}

@@ -295,7 +295,7 @@ func (s Store) Prepare(ctx context.Context, a Auth, id string) (State, error) {
 		if j.aead == nil {
 			return ErrConflict
 		}
-		// lib/pq cannot accept INSERTs while rows are open on the same
+		// A PostgreSQL connection cannot accept INSERTs while rows are open on the same
 		// connection. Stage only sealed blocks in an unlinked 0600 file.
 		spool, err := os.CreateTemp("", "sub2api-migration-")
 		if err != nil {

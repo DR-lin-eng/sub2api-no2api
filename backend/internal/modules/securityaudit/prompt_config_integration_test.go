@@ -15,7 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/infrastructure/repository"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
@@ -56,7 +56,7 @@ func (r postgresPromptAuditSettingRepository) GetMultiple(ctx context.Context, k
 	for _, key := range keys {
 		result[key] = ""
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT key,value FROM settings WHERE key=ANY($1)`, pq.Array(keys))
+	rows, err := r.db.QueryContext(ctx, `SELECT key,value FROM settings WHERE key=ANY($1)`, pgsql.Array(keys))
 	if err != nil {
 		return nil, err
 	}

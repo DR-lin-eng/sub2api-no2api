@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/stretchr/testify/require"
 )
 
 func transientDatabaseInitializationError(code string) error {
-	return &pq.Error{Code: pq.ErrorCode(code), Message: "database is temporarily unavailable"}
+	return &pgsql.Error{Code: code, Message: "database is temporarily unavailable"}
 }
 
 func TestIsTransientDatabaseInitializationError(t *testing.T) {
