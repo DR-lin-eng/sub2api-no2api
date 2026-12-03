@@ -738,11 +738,18 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				// A long-lived connection can outlive a simple-mode key's spending
 				// window; standard mode keeps its per-connection check unchanged.
-				if h.cfg != nil && h.cfg.RunMode == config.RunModeSimple && h.cfg.SimpleMode.KeyRateLimitEnabled {
+				checkSimpleModeTurnBilling := func() error {
+					if h.cfg == nil || h.cfg.RunMode != config.RunModeSimple || !h.cfg.SimpleMode.KeyRateLimitEnabled {
+						return nil
+					}
 					turnKey := turnBillingAPIKeys.forTurn(turn, apiKey)
 					if err := h.billingCacheService.CheckBillingEligibility(ctx, turnKey.User, turnKey, turnKey.Group, subscription, service.QuotaPlatform(ctx, turnKey)); err != nil {
 						return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
 					}
+					return nil
+				}
+				if err := checkSimpleModeTurnBilling(); err != nil {
+					return err
 				}
 				// 防御式清理：避免异常路径下旧槽位覆盖导致泄漏。
 				releaseTurnSlots()
@@ -753,6 +760,14 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				if !userAcquired {
 					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "too many concurrent requests, please retry later", nil)
+				}
+				// The user slot may have been queued; concurrent turns can exhaust
+				// the key's allowance meanwhile, so re-check at admission time.
+				if err := checkSimpleModeTurnBilling(); err != nil {
+					if userReleaseFunc != nil {
+						userReleaseFunc()
+					}
+					return err
 				}
 				var accountReleaseFunc func()
 				var accountAcquired bool
