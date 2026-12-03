@@ -12,6 +12,7 @@ import bulkActionsMessages from './accounts.bulk-actions'
 import channelMessages from './accounts.channels'
 import providerSetup from './accounts.provider-setup'
 import quotaControl from './accounts.quota-control'
+import crsSyncMessages from './accounts.crs-sync'
 
 export default {
     accounts: {
@@ -67,38 +68,7 @@ export default {
       dataImportErrors: 'Error Details',
       dataImportSuccess: 'Import completed: accounts {account_created}, failed {account_failed}',
       dataImportCompletedWithErrors: 'Import completed with errors: account failed {account_failed}, proxy failed {proxy_failed}',
-      syncFromCrsTitle: 'Sync Accounts from CRS',
-      syncFromCrsDesc:
-        'Sync accounts from claude-relay-service (CRS) into this system (CRS is called server-to-server).',
-      crsVersionRequirement: '⚠️ Note: CRS version must be ≥ v1.1.240 to support this feature',
-      crsBaseUrl: 'CRS Base URL',
-      crsBaseUrlPlaceholder: 'e.g. http://127.0.0.1:3000',
-      crsUsername: 'Username',
-      crsPassword: 'Password',
-      syncProxies: 'Also sync proxies (match by host/port/auth or create)',
-      syncNow: 'Sync Now',
-      syncing: 'Syncing...',
-      syncMissingFields: 'Please fill base URL, username and password',
-      syncResult: 'Sync Result',
-      syncResultSummary: 'Created {created}, updated {updated}, skipped {skipped}, failed {failed}',
-      syncErrors: 'Errors / Skipped Details',
-      syncCompleted: 'Sync completed: created {created}, updated {updated}, skipped {skipped}',
-      syncCompletedWithErrors:
-        'Sync completed with errors: failed {failed} (created {created}, updated {updated}, skipped {skipped})',
-      syncFailed: 'Sync failed',
-      crsPreview: 'Preview',
-      crsPreviewing: 'Previewing...',
-      crsPreviewFailed: 'Preview failed',
-      crsExistingAccounts: 'Existing accounts (will be updated)',
-      crsNewAccounts: 'New accounts (select to sync)',
-      crsSelectAll: 'Select all',
-      crsSelectNone: 'Select none',
-      crsNoNewAccounts: 'All CRS accounts are already synced.',
-      crsWillUpdate: 'Will update {count} existing accounts.',
-      crsSelectedCount: '{count} new accounts selected',
-      crsUpdateBehaviorNote:
-        'Existing accounts only sync fields returned by CRS; missing fields keep their current values. Credentials are merged by key — keys not returned by CRS are preserved. Proxies are kept when "Sync proxies" is unchecked.',
-      crsBack: 'Back',
+      ...crsSyncMessages,
       editAccount: 'Edit Account',
       deleteAccount: 'Delete Account',
       deleteConfirmMessage: "Are you sure you want to delete account '{name}'?",

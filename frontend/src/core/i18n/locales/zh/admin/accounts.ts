@@ -12,6 +12,7 @@ import bulkActionsMessages from './accounts.bulk-actions'
 import channelMessages from './accounts.channels'
 import providerSetup from './accounts.provider-setup'
 import quotaControl from './accounts.quota-control'
+import crsSyncMessages from './accounts.crs-sync'
 
 export default {
     accounts: {
@@ -67,37 +68,7 @@ export default {
       dataImportErrors: '失败详情',
       dataImportSuccess: '导入完成：账号 {account_created}，失败 {account_failed}',
       dataImportCompletedWithErrors: '导入完成但有错误：账号失败 {account_failed}，代理失败 {proxy_failed}',
-      syncFromCrsTitle: '从 CRS 同步账号',
-      syncFromCrsDesc:
-        '将 claude-relay-service（CRS）中的账号同步到当前系统（不会在浏览器侧直接请求 CRS）。',
-      crsVersionRequirement: '⚠️ 注意：CRS 版本必须 ≥ v1.1.240 才支持此功能',
-      crsBaseUrl: 'CRS 服务地址',
-      crsBaseUrlPlaceholder: '例如：http://127.0.0.1:3000',
-      crsUsername: '用户名',
-      crsPassword: '密码',
-      syncProxies: '同时同步代理（按 host/port/账号匹配或自动创建）',
-      syncNow: '开始同步',
-      syncing: '同步中...',
-      syncMissingFields: '请填写服务地址、用户名和密码',
-      syncResult: '同步结果',
-      syncResultSummary: '创建 {created}，更新 {updated}，跳过 {skipped}，失败 {failed}',
-      syncErrors: '错误/跳过详情',
-      syncCompleted: '同步完成：创建 {created}，更新 {updated}，跳过 {skipped}',
-      syncCompletedWithErrors: '同步完成但有错误：失败 {failed}（创建 {created}，更新 {updated}，跳过 {skipped}）',
-      syncFailed: '同步失败',
-      crsPreview: '预览',
-      crsPreviewing: '预览中...',
-      crsPreviewFailed: '预览失败',
-      crsExistingAccounts: '将自动更新的已有账号',
-      crsNewAccounts: '新账号（可选择）',
-      crsSelectAll: '全选',
-      crsSelectNone: '全不选',
-      crsNoNewAccounts: '所有 CRS 账号均已同步。',
-      crsWillUpdate: '将更新 {count} 个已有账号。',
-      crsSelectedCount: '已选择 {count} 个新账号',
-      crsUpdateBehaviorNote:
-        '已有账号仅同步 CRS 返回的字段，缺失字段保持原值；凭据按键合并，不会清空未下发的键；未勾选"同步代理"时保留原有代理。',
-      crsBack: '返回',
+      ...crsSyncMessages,
       editAccount: '编辑账号',
       deleteAccount: '删除账号',
       deleteConfirmMessage: "确定要删除账号 '{name}' 吗？",
