@@ -2,6 +2,8 @@ package apicompat
 
 import (
 	"encoding/json"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 const anthropicToolUnionMaxBranches = 512
@@ -30,14 +32,14 @@ func flattenAnthropicToolUnion(schema map[string]json.RawMessage, depth int, rem
 		return false
 	}
 	properties := make(map[string]json.RawMessage)
-	if raw, ok := schema["properties"]; ok && json.Unmarshal(raw, &properties) != nil {
+	if raw, ok := schema["properties"]; ok && jsonx.Unmarshal(raw, &properties) != nil {
 		return false
 	}
 	if properties == nil {
 		properties = make(map[string]json.RawMessage)
 	}
 	var required []string
-	if raw, ok := schema["required"]; ok && json.Unmarshal(raw, &required) != nil {
+	if raw, ok := schema["required"]; ok && jsonx.Unmarshal(raw, &required) != nil {
 		return false
 	}
 	requiredSet := make(map[string]bool, len(required))
@@ -50,7 +52,7 @@ func flattenAnthropicToolUnion(schema map[string]json.RawMessage, depth int, rem
 			continue
 		}
 		var branches []json.RawMessage
-		if json.Unmarshal(raw, &branches) != nil || len(branches) == 0 || len(branches) > *remaining {
+		if jsonx.Unmarshal(raw, &branches) != nil || len(branches) == 0 || len(branches) > *remaining {
 			return false
 		}
 		*remaining -= len(branches)
@@ -59,21 +61,21 @@ func flattenAnthropicToolUnion(schema map[string]json.RawMessage, depth int, rem
 		for index, rawBranch := range branches {
 			var branch map[string]json.RawMessage
 			var branchRequired []string
-			if json.Unmarshal(rawBranch, &branch) == nil && branch != nil {
+			if jsonx.Unmarshal(rawBranch, &branch) == nil && branch != nil {
 				if !flattenAnthropicToolUnion(branch, depth+1, remaining) {
 					return false
 				}
 				var typ string
-				object := branch["type"] == nil || (json.Unmarshal(branch["type"], &typ) == nil && typ == "object")
+				object := branch["type"] == nil || (jsonx.Unmarshal(branch["type"], &typ) == nil && typ == "object")
 				if object {
 					var fields map[string]json.RawMessage
-					if fieldRaw := branch["properties"]; fieldRaw != nil && json.Unmarshal(fieldRaw, &fields) != nil {
+					if fieldRaw := branch["properties"]; fieldRaw != nil && jsonx.Unmarshal(fieldRaw, &fields) != nil {
 						return false
 					}
 					for name, value := range fields {
 						alternatives[name] = append(alternatives[name], value)
 					}
-					if requiredRaw := branch["required"]; requiredRaw != nil && json.Unmarshal(requiredRaw, &branchRequired) != nil {
+					if requiredRaw := branch["required"]; requiredRaw != nil && jsonx.Unmarshal(requiredRaw, &branchRequired) != nil {
 						return false
 					}
 				}
@@ -114,18 +116,18 @@ func flattenAnthropicToolUnion(schema map[string]json.RawMessage, depth int, rem
 		for name, values := range alternatives {
 			value := values[0]
 			if len(values) > 1 {
-				value, _ = json.Marshal(map[string][]json.RawMessage{propertyKeyword: values})
+				value, _ = jsonx.Marshal(map[string][]json.RawMessage{propertyKeyword: values})
 			}
 			if root, exists := properties[name]; exists {
-				value, _ = json.Marshal(map[string][]json.RawMessage{"allOf": {root, value}})
+				value, _ = jsonx.Marshal(map[string][]json.RawMessage{"allOf": {root, value}})
 			}
 			properties[name] = value
 		}
 		delete(schema, keyword)
 	}
-	schema["properties"], _ = json.Marshal(properties)
+	schema["properties"], _ = jsonx.Marshal(properties)
 	if len(required) > 0 {
-		schema["required"], _ = json.Marshal(required)
+		schema["required"], _ = jsonx.Marshal(required)
 	}
 	return true
 }

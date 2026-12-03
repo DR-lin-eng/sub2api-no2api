@@ -3,7 +3,6 @@ package service
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai_compat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
@@ -124,14 +124,14 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 					return s.forwardResponsesViaNativeAnthropic(ctx, c, account, body, "")
 				}
 				var responsesReq apicompat.ResponsesRequest
-				if err := json.Unmarshal(body, &responsesReq); err != nil {
+				if err := jsonx.Unmarshal(body, &responsesReq); err != nil {
 					return nil, fmt.Errorf("parse responses-shaped chat completions request: %w", err)
 				}
 				chatReq, err := apicompat.ResponsesToChatCompletionsRequest(&responsesReq)
 				if err != nil {
 					return nil, fmt.Errorf("convert responses-shaped chat completions request: %w", err)
 				}
-				chatBody, err := json.Marshal(chatReq)
+				chatBody, err := jsonx.Marshal(chatReq)
 				if err != nil {
 					return nil, fmt.Errorf("marshal converted chat completions request: %w", err)
 				}
@@ -149,14 +149,14 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		}
 		if !account.SupportsNativeCNResponses() {
 			var responsesReq apicompat.ResponsesRequest
-			if err := json.Unmarshal(body, &responsesReq); err != nil {
+			if err := jsonx.Unmarshal(body, &responsesReq); err != nil {
 				return nil, fmt.Errorf("parse responses-shaped chat completions request: %w", err)
 			}
 			chatReq, err := apicompat.ResponsesToChatCompletionsRequest(&responsesReq)
 			if err != nil {
 				return nil, fmt.Errorf("convert responses-shaped chat completions request: %w", err)
 			}
-			chatBody, err := json.Marshal(chatReq)
+			chatBody, err := jsonx.Marshal(chatReq)
 			if err != nil {
 				return nil, fmt.Errorf("marshal converted chat completions request: %w", err)
 			}
@@ -275,7 +275,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		responsesReq.Model = upstreamModel
 		normalizeGPT6AstraResponsesRequest(responsesReq, upstreamModel)
 		normalizeResponsesRequestServiceTier(responsesReq)
-		responsesBody, err = json.Marshal(responsesReq)
+		responsesBody, err = jsonx.Marshal(responsesReq)
 		if err != nil {
 			return nil, fmt.Errorf("marshal responses request: %w", err)
 		}
@@ -302,7 +302,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 
 	if account.Type == AccountTypeOAuth {
 		var reqBody map[string]any
-		if err := json.Unmarshal(responsesBody, &reqBody); err != nil {
+		if err := jsonx.Unmarshal(responsesBody, &reqBody); err != nil {
 			return nil, fmt.Errorf("unmarshal for codex transform: %w", err)
 		}
 		isJSONObjectFormat := strings.EqualFold(strings.TrimSpace(gjson.GetBytes(responsesBody, "text.format.type").String()), "json_object")
@@ -321,7 +321,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		} else if promptCacheKey != "" {
 			reqBody["prompt_cache_key"] = promptCacheKey
 		}
-		responsesBody, err = json.Marshal(reqBody)
+		responsesBody, err = jsonx.Marshal(reqBody)
 		if err != nil {
 			return nil, fmt.Errorf("remarshal after codex transform: %w", err)
 		}
@@ -330,12 +330,12 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	if account.Type == AccountTypeAPIKey {
 		if trimmedKey := strings.TrimSpace(promptCacheKey); trimmedKey != "" {
 			var reqBody map[string]any
-			if err := json.Unmarshal(responsesBody, &reqBody); err != nil {
+			if err := jsonx.Unmarshal(responsesBody, &reqBody); err != nil {
 				return nil, fmt.Errorf("unmarshal for prompt cache key injection: %w", err)
 			}
 			if existing, ok := reqBody["prompt_cache_key"].(string); !ok || strings.TrimSpace(existing) == "" {
 				reqBody["prompt_cache_key"] = trimmedKey
-				responsesBody, err = json.Marshal(reqBody)
+				responsesBody, err = jsonx.Marshal(reqBody)
 				if err != nil {
 					return nil, fmt.Errorf("remarshal after prompt cache key injection: %w", err)
 				}
@@ -580,7 +580,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	}
 	observer.Observe(finalResponse.Model, true)
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
-		payload, _ := json.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
+		payload, _ := jsonx.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
 		markOpenAICyberPolicyEvent(c, payload, http.StatusOK, &usage)
 		if policyErr, handled := writeOpenAIUpstreamPolicyErrorForEndpoint(c, http.StatusOK, payload); handled {
 			return nil, policyErr
@@ -667,7 +667,7 @@ func (s *OpenAIGatewayService) newOpenAICompatBufferedReadFailoverError(
 	if !ok {
 		return err
 	}
-	payload, _ := json.Marshal(gin.H{
+	payload, _ := jsonx.Marshal(gin.H{
 		"error": gin.H{
 			"type":    "upstream_error",
 			"code":    code,
@@ -820,7 +820,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			event.Type, event.Delta = openAIResponsesOutputTextDeltaEventType, plainTextDeltaValue
 			refusalDetector.ObservePlainTextDelta(plainTextDeltaValue)
 		} else {
-			if err := json.Unmarshal([]byte(payload), &event); err != nil {
+			if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
 				logger.L().Warn("openai chat_completions stream: failed to parse event",
 					zap.Error(err),
 					zap.String("request_id", requestID),
@@ -875,7 +875,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 				defaultStatus, defaultErrType, defaultMsg = status, errType, errMsg
 				MarkResponseCommitted(c)
 			}
-			errorPayload, _ := json.Marshal(gin.H{
+			errorPayload, _ := jsonx.Marshal(gin.H{
 				"error": gin.H{
 					"type":    defaultErrType,
 					"message": defaultMsg,
@@ -1186,7 +1186,7 @@ func writeChatCompletionsError(c *gin.Context, statusCode int, errType, message 
 // error (e.g. upstream cyber_policy), so programmatic clients stop retrying.
 // Marshal 失败的兜底会丢弃 message 原文，仅保留 code 与固定提示。
 func buildChatStreamErrorSSE(code, message string) string {
-	payload, err := json.Marshal(gin.H{
+	payload, err := jsonx.Marshal(gin.H{
 		"error": gin.H{
 			"type":    "invalid_request_error",
 			"code":    code,

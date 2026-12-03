@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSanitizeOpenAICapacityShedErrorCodeForClient(t *testing.T) {
+func TestSanitizeOpenAICapacityShedErrorForClient(t *testing.T) {
 	tests := []struct {
 		name        string
 		payload     string
@@ -37,16 +37,23 @@ func TestSanitizeOpenAICapacityShedErrorCodeForClient(t *testing.T) {
 			wantChanged: true,
 			wantCode:    `"code":"server_error"`,
 		},
+		{
+			name:        "flat SSE error",
+			payload:     `{"type":"error","code":"server_is_overloaded","message":"Selected model is at capacity. Please try a different model."}`,
+			wantChanged: true,
+			wantCode:    `"code":"server_error"`,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out, changed := sanitizeOpenAICapacityShedErrorCodeForClient([]byte(tt.payload))
+			out, changed := sanitizeOpenAICapacityShedErrorForClient([]byte(tt.payload))
 			require.Equal(t, tt.wantChanged, changed)
 			require.Contains(t, string(out), tt.wantCode)
 			if changed {
 				require.NotContains(t, string(out), "server_is_overloaded")
 				require.NotContains(t, string(out), "slow_down")
+				require.NotContains(t, string(out), "Selected model is at capacity")
 			}
 		})
 	}

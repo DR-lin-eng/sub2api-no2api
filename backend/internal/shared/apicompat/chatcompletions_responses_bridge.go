@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 const (
@@ -95,7 +97,7 @@ func EffectiveResponsesTools(req *ResponsesRequest) ([]ResponsesTool, error) {
 	}
 
 	var items []json.RawMessage
-	if err := json.Unmarshal(inputRaw, &items); err != nil {
+	if err := jsonx.Unmarshal(inputRaw, &items); err != nil {
 		return nil, fmt.Errorf("parse responses input for additional tools: %w", err)
 	}
 	var discoveryItems []any
@@ -107,12 +109,12 @@ func EffectiveResponsesTools(req *ResponsesRequest) ([]ResponsesTool, error) {
 		var discriminator struct {
 			Type string `json:"type"`
 		}
-		if err := json.Unmarshal(raw, &discriminator); err != nil {
+		if err := jsonx.Unmarshal(raw, &discriminator); err != nil {
 			return nil, fmt.Errorf("parse responses additional tools item: %w", err)
 		}
 		if discriminator.Type == "tool_search_output" {
 			var discovery map[string]any
-			if err := json.Unmarshal(raw, &discovery); err != nil {
+			if err := jsonx.Unmarshal(raw, &discovery); err != nil {
 				return nil, fmt.Errorf("parse responses tool discovery: %w", err)
 			}
 			discoveryItems = append(discoveryItems, discovery)
@@ -124,7 +126,7 @@ func EffectiveResponsesTools(req *ResponsesRequest) ([]ResponsesTool, error) {
 		var item struct {
 			Tools []ResponsesTool `json:"tools"`
 		}
-		if err := json.Unmarshal(raw, &item); err != nil {
+		if err := jsonx.Unmarshal(raw, &item); err != nil {
 			return nil, fmt.Errorf("parse responses additional tools item: %w", err)
 		}
 		tools = append(tools, item.Tools...)
@@ -132,12 +134,12 @@ func EffectiveResponsesTools(req *ResponsesRequest) ([]ResponsesTool, error) {
 	if len(discoveryItems) == 0 || !HasToolSearchTool(tools) {
 		return tools, nil
 	}
-	encoded, err := json.Marshal(tools)
+	encoded, err := jsonx.Marshal(tools)
 	if err != nil {
 		return nil, fmt.Errorf("encode discovery declarations: %w", err)
 	}
 	var rawTools []any
-	if err := json.Unmarshal(encoded, &rawTools); err != nil {
+	if err := jsonx.Unmarshal(encoded, &rawTools); err != nil {
 		return nil, fmt.Errorf("decode discovery declarations: %w", err)
 	}
 	promotion := map[string]any{"tools": rawTools, "input": discoveryItems}
@@ -152,12 +154,12 @@ func EffectiveResponsesTools(req *ResponsesRequest) ([]ResponsesTool, error) {
 			return nil, fmt.Errorf("invalid promoted tool declarations")
 		}
 		promoted := allTools[len(rawTools):]
-		encoded, err := json.Marshal(promoted)
+		encoded, err := jsonx.Marshal(promoted)
 		if err != nil {
 			return nil, fmt.Errorf("encode promoted declarations: %w", err)
 		}
 		var discovered []ResponsesTool
-		if err := json.Unmarshal(encoded, &discovered); err != nil {
+		if err := jsonx.Unmarshal(encoded, &discovered); err != nil {
 			return nil, fmt.Errorf("decode promoted declarations: %w", err)
 		}
 		tools = append(tools, discovered...)
@@ -247,7 +249,7 @@ func HasToolSearchTool(tools []ResponsesTool) bool {
 func responsesInputToChatMessages(instructions string, inputRaw json.RawMessage) ([]ChatMessage, error) {
 	var messages []ChatMessage
 	if strings.TrimSpace(instructions) != "" {
-		content, _ := json.Marshal(instructions)
+		content, _ := jsonx.Marshal(instructions)
 		messages = append(messages, ChatMessage{Role: "system", Content: content})
 	}
 
@@ -258,14 +260,14 @@ func responsesInputToChatMessages(instructions string, inputRaw json.RawMessage)
 
 	// Bare string input is a single user turn.
 	var inputText string
-	if err := json.Unmarshal(inputRaw, &inputText); err == nil {
-		content, _ := json.Marshal(inputText)
+	if err := jsonx.Unmarshal(inputRaw, &inputText); err == nil {
+		content, _ := jsonx.Marshal(inputText)
 		messages = append(messages, ChatMessage{Role: "user", Content: content})
 		return messages, nil
 	}
 
 	var rawItems []json.RawMessage
-	if err := json.Unmarshal(inputRaw, &rawItems); err != nil {
+	if err := jsonx.Unmarshal(inputRaw, &rawItems); err != nil {
 		return nil, fmt.Errorf("parse responses input: %w", err)
 	}
 
@@ -299,7 +301,7 @@ func normalizeResponsesDerivedChatMessageRoles(messages []ChatMessage) []ChatMes
 			}
 		}
 		if len(merged) > 0 {
-			content, _ := json.Marshal(strings.Join(merged, "\n\n"))
+			content, _ := jsonx.Marshal(strings.Join(merged, "\n\n"))
 			out = append(out, ChatMessage{Role: "system", Content: content})
 		}
 	}
@@ -338,10 +340,10 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 		}
 
 		var item map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &item); err != nil {
+		if err := jsonx.Unmarshal(raw, &item); err != nil {
 			var text string
-			if textErr := json.Unmarshal(raw, &text); textErr == nil {
-				content, _ := json.Marshal(text)
+			if textErr := jsonx.Unmarshal(raw, &text); textErr == nil {
+				content, _ := jsonx.Marshal(text)
 				messages = append(messages, ChatMessage{Role: "user", Content: content})
 				pendingReasoning = ""
 				lastTurnReasoning = ""
@@ -422,7 +424,7 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 			// custom/freeform 工具的历史调用：input 自由文本包进降级 function 工具
 			// 的 {"input": ...} 参数，与请求方向的工具降级（customToolInputSchema）
 			// 保持一致，模型才能把历史与当前工具定义对上。
-			arguments, _ := json.Marshal(map[string]string{"input": rawString(item["input"])})
+			arguments, _ := jsonx.Marshal(map[string]string{"input": rawString(item["input"])})
 			toolCall := ChatToolCall{
 				ID:   rawString(item["call_id"]),
 				Type: "function",
@@ -444,7 +446,7 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 				pendingReasoning = ""
 				continue
 			}
-			content, _ := json.Marshal(text)
+			content, _ := jsonx.Marshal(text)
 			messages = append(messages, ChatMessage{Role: "user", Content: content})
 			pendingReasoning = ""
 			lastTurnReasoning = ""
@@ -479,7 +481,7 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 					outputText = string(outputRaw)
 				}
 			}
-			content, _ := json.Marshal(outputText)
+			content, _ := jsonx.Marshal(outputText)
 			messages = append(messages, ChatMessage{
 				Role:       "tool",
 				ToolCallID: callID,
@@ -488,7 +490,7 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 			pendingReasoning = ""
 			continue
 		case "input_text", "text":
-			content, _ := json.Marshal(rawString(item["text"]))
+			content, _ := jsonx.Marshal(rawString(item["text"]))
 			messages = append(messages, ChatMessage{Role: "user", Content: content})
 			pendingReasoning = ""
 			lastTurnReasoning = ""
@@ -518,7 +520,7 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 		content := item["content"]
 		if len(bytesTrimSpace(content)) == 0 {
 			if text := rawString(item["text"]); text != "" {
-				content, _ = json.Marshal(text)
+				content, _ = jsonx.Marshal(text)
 			}
 		}
 		chatContent, err := responsesContentToChatContent(content, role)
@@ -558,11 +560,11 @@ func AgentMessageText(raw json.RawMessage) string {
 		return ""
 	}
 	var text string
-	if err := json.Unmarshal(raw, &text); err == nil {
+	if err := jsonx.Unmarshal(raw, &text); err == nil {
 		return text
 	}
 	var parts []map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &parts); err != nil {
+	if err := jsonx.Unmarshal(raw, &parts); err != nil {
 		return ""
 	}
 	var builder strings.Builder
@@ -586,22 +588,22 @@ func joinAssistantCommentary(previous, next json.RawMessage) json.RawMessage {
 		return previous
 	}
 	if previous[0] == '"' && next[0] == '"' {
-		joined, _ := json.Marshal(rawString(previous) + "\n\n" + rawString(next))
+		joined, _ := jsonx.Marshal(rawString(previous) + "\n\n" + rawString(next))
 		return joined
 	}
 	var parts []json.RawMessage
 	for _, content := range []json.RawMessage{previous, next} {
 		if content[0] == '[' {
 			var decoded []json.RawMessage
-			if json.Unmarshal(content, &decoded) == nil {
+			if jsonx.Unmarshal(content, &decoded) == nil {
 				parts = append(parts, decoded...)
 			}
 		} else {
-			text, _ := json.Marshal(ChatContentPart{Type: "text", Text: rawString(content)})
+			text, _ := jsonx.Marshal(ChatContentPart{Type: "text", Text: rawString(content)})
 			parts = append(parts, text)
 		}
 	}
-	joined, _ := json.Marshal(parts)
+	joined, _ := jsonx.Marshal(parts)
 	return joined
 }
 
@@ -614,7 +616,7 @@ func extractToolOutputMedia(outputRaw json.RawMessage) (string, []ChatContentPar
 	}
 
 	var outputString string
-	if err := json.Unmarshal(outputRaw, &outputString); err == nil {
+	if err := jsonx.Unmarshal(outputRaw, &outputString); err == nil {
 		if isToolOutputImageDataURL(outputString) {
 			return toolOutputMediaMarker, []ChatContentPart{toolOutputImagePart(outputString)}, true
 		}
@@ -626,7 +628,7 @@ func extractToolOutputMedia(outputRaw json.RawMessage) (string, []ChatContentPar
 		if !changed {
 			return "", nil, false
 		}
-		encoded, err := json.Marshal(rewritten)
+		encoded, err := jsonx.Marshal(rewritten)
 		if err != nil {
 			return "", nil, false
 		}
@@ -641,7 +643,7 @@ func extractToolOutputMedia(outputRaw json.RawMessage) (string, []ChatContentPar
 	if !changed {
 		return "", nil, false
 	}
-	encoded, err := json.Marshal(rewritten)
+	encoded, err := jsonx.Marshal(rewritten)
 	if err != nil {
 		return "", nil, false
 	}
@@ -833,7 +835,7 @@ func normalizeChatMessagesWithToolOutputMedia(messages []ChatMessage, mediaByCal
 				mediaParts = append(mediaParts, media...)
 			}
 			if len(mediaParts) > 0 {
-				content, _ := json.Marshal(mediaParts)
+				content, _ := jsonx.Marshal(mediaParts)
 				out = append(out, ChatMessage{Role: "user", Content: content})
 			}
 		default:
@@ -864,7 +866,7 @@ func extractResponsesReasoningText(item map[string]json.RawMessage) string {
 			return
 		}
 		var arr []map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &arr); err == nil {
+		if err := jsonx.Unmarshal(raw, &arr); err == nil {
 			for _, p := range arr {
 				if t := rawString(p["text"]); t != "" {
 					parts = append(parts, t)
@@ -897,22 +899,22 @@ func chatCompletionsBridgeRole(role string) string {
 func responsesContentToChatContent(raw json.RawMessage, role string) (json.RawMessage, error) {
 	raw = bytesTrimSpace(raw)
 	if len(raw) == 0 || string(raw) == "null" {
-		empty, _ := json.Marshal("")
+		empty, _ := jsonx.Marshal("")
 		return empty, nil
 	}
 
 	var text string
-	if err := json.Unmarshal(raw, &text); err == nil {
+	if err := jsonx.Unmarshal(raw, &text); err == nil {
 		return raw, nil
 	}
 
 	var rawParts []json.RawMessage
-	if err := json.Unmarshal(raw, &rawParts); err == nil {
+	if err := jsonx.Unmarshal(raw, &rawParts); err == nil {
 		return responsesContentPartsToChatContent(rawParts, role)
 	}
 
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &obj); err == nil {
+	if err := jsonx.Unmarshal(raw, &obj); err == nil {
 		return chatContentFromSingleResponsesPart(rawString(obj["type"]), obj)
 	}
 
@@ -926,7 +928,7 @@ func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string)
 
 	for _, rawPart := range rawParts {
 		var part map[string]json.RawMessage
-		if err := json.Unmarshal(rawPart, &part); err != nil {
+		if err := jsonx.Unmarshal(rawPart, &part); err != nil {
 			continue
 		}
 		partType := rawString(part["type"])
@@ -955,18 +957,18 @@ func responsesContentPartsToChatContent(rawParts []json.RawMessage, role string)
 	}
 
 	if !hasNonText {
-		joined, _ := json.Marshal(strings.Join(textParts, "\n\n"))
+		joined, _ := jsonx.Marshal(strings.Join(textParts, "\n\n"))
 		return joined, nil
 	}
 	if role != "user" {
-		joined, _ := json.Marshal(strings.Join(textParts, "\n\n"))
+		joined, _ := jsonx.Marshal(strings.Join(textParts, "\n\n"))
 		return joined, nil
 	}
 	if len(chatParts) == 0 {
-		empty, _ := json.Marshal("")
+		empty, _ := jsonx.Marshal("")
 		return empty, nil
 	}
-	return json.Marshal(chatParts)
+	return jsonx.Marshal(chatParts)
 }
 
 func chatContentFromSingleResponsesPart(partType string, part map[string]json.RawMessage) (json.RawMessage, error) {
@@ -976,12 +978,12 @@ func chatContentFromSingleResponsesPart(partType string, part map[string]json.Ra
 		if imageURL == "" {
 			imageURL = rawNestedString(part["image_url"], "url")
 		}
-		return json.Marshal([]ChatContentPart{{
+		return jsonx.Marshal([]ChatContentPart{{
 			Type:     "image_url",
 			ImageURL: &ChatImageURL{URL: imageURL},
 		}})
 	default:
-		return json.Marshal(rawString(part["text"]))
+		return jsonx.Marshal(rawString(part["text"]))
 	}
 }
 
@@ -1151,7 +1153,7 @@ func flattenNamespaceToolName(namespace, name string) string {
 // 会被 chat 上游 400 拒绝。返回 nil 表示丢弃 tool_choice。
 func responsesToolChoiceToChatToolChoice(raw json.RawMessage, declared map[string]bool) json.RawMessage {
 	var choice map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &choice); err != nil {
+	if err := jsonx.Unmarshal(raw, &choice); err != nil {
 		// "auto"/"none"/"required" 等字符串形式原样转发。
 		return raw
 	}
@@ -1161,7 +1163,7 @@ func responsesToolChoiceToChatToolChoice(raw json.RawMessage, declared map[strin
 		if !declared["x_search"] {
 			return nil
 		}
-		out, err := json.Marshal(map[string]any{"type": "x_search"})
+		out, err := jsonx.Marshal(map[string]any{"type": "x_search"})
 		if err != nil {
 			return raw
 		}
@@ -1186,7 +1188,7 @@ func responsesToolChoiceToChatToolChoice(raw json.RawMessage, declared map[strin
 	if !declared[name] {
 		return nil
 	}
-	out, err := json.Marshal(map[string]any{
+	out, err := jsonx.Marshal(map[string]any{
 		"type": "function",
 		"function": map[string]string{
 			"name": name,
@@ -1207,12 +1209,12 @@ func extractCustomToolCallInput(arguments string) string {
 		return ""
 	}
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
+	if err := jsonx.Unmarshal([]byte(trimmed), &obj); err != nil {
 		return trimmed
 	}
 	if raw, ok := obj["input"]; ok {
 		var s string
-		if err := json.Unmarshal(raw, &s); err == nil {
+		if err := jsonx.Unmarshal(raw, &s); err == nil {
 			return s
 		}
 		return trimmed
@@ -1392,7 +1394,7 @@ func toolSearchCallArgumentsJSON(arguments string) json.RawMessage {
 	if json.Valid([]byte(trimmed)) {
 		return json.RawMessage(trimmed)
 	}
-	fallback, _ := json.Marshal(arguments)
+	fallback, _ := jsonx.Marshal(arguments)
 	return fallback
 }
 
@@ -1412,11 +1414,11 @@ func chatMessageContentText(raw json.RawMessage) string {
 		return ""
 	}
 	var text string
-	if err := json.Unmarshal(raw, &text); err == nil {
+	if err := jsonx.Unmarshal(raw, &text); err == nil {
 		return text
 	}
 	var parts []ChatContentPart
-	if err := json.Unmarshal(raw, &parts); err == nil {
+	if err := jsonx.Unmarshal(raw, &parts); err == nil {
 		var texts []string
 		for _, part := range parts {
 			if part.Type == "text" && part.Text != "" {
@@ -2256,7 +2258,7 @@ func rawString(raw json.RawMessage) string {
 		return ""
 	}
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
 		return s
 	}
 	return ""
@@ -2264,7 +2266,7 @@ func rawString(raw json.RawMessage) string {
 
 func rawNestedString(raw json.RawMessage, key string) string {
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &obj); err != nil {
+	if err := jsonx.Unmarshal(raw, &obj); err != nil {
 		return ""
 	}
 	return rawString(obj[key])

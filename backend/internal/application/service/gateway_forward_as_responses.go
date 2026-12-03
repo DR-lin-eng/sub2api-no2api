@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/gin-gonic/gin"
@@ -44,7 +45,7 @@ func (s *GatewayService) ForwardAsResponses(
 
 	// 2. Parse Responses request
 	var responsesReq apicompat.ResponsesRequest
-	if err := json.Unmarshal(adaptedBody, &responsesReq); err != nil {
+	if err := jsonx.Unmarshal(adaptedBody, &responsesReq); err != nil {
 		return nil, fmt.Errorf("parse responses request: %w", err)
 	}
 	originalModel := responsesReq.Model
@@ -76,7 +77,7 @@ func (s *GatewayService) ForwardAsResponses(
 	)
 
 	// 5. Marshal Anthropic request body
-	anthropicBody, err := json.Marshal(anthropicReq)
+	anthropicBody, err := jsonx.Marshal(anthropicReq)
 	if err != nil {
 		return nil, fmt.Errorf("marshal anthropic request: %w", err)
 	}
@@ -236,7 +237,7 @@ func adaptResponsesClientToolsForAnthropic(body []byte) ([]byte, apicompat.Respo
 	if !changed {
 		return body, mapping, nil
 	}
-	rebuilt, err := json.Marshal(requestBody)
+	rebuilt, err := jsonx.Marshal(requestBody)
 	if err != nil {
 		return body, apicompat.ResponsesClientToolMapping{}, err
 	}
@@ -372,7 +373,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 		}
 
 		var event apicompat.AnthropicStreamEvent
-		if err := json.Unmarshal([]byte(payload), &event); err != nil {
+		if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
 			logger.L().Warn("forward_as_responses buffered: failed to parse event",
 				zap.Error(err),
 				zap.String("request_id", requestID),
@@ -466,7 +467,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 	// 无法覆盖已存在的 SSE 头。这里显式 Set 强制改回 JSON，避免下游中间层
 	// （如 new-api）按 Content-Type 误判为流式。
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if respBytes, err := json.Marshal(responsesResp); err == nil {
+	if respBytes, err := jsonx.Marshal(responsesResp); err == nil {
 		respBytes = reverseToolNamesIfPresent(c, respBytes)
 		if !clientToolMapping.Empty() {
 			respBytes, _, err = apicompat.RestoreResponsesClientToolPayload(respBytes, clientToolMapping)
@@ -570,7 +571,7 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 			return false
 		}
 
-		payload, err := json.Marshal(evt)
+		payload, err := jsonx.Marshal(evt)
 		if err != nil {
 			logger.L().Warn("forward_as_responses stream: failed to marshal event",
 				zap.Error(err),
@@ -697,7 +698,7 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 		}
 
 		var event apicompat.AnthropicStreamEvent
-		if err := json.Unmarshal(payload, &event); err != nil {
+		if err := jsonx.Unmarshal(payload, &event); err != nil {
 			logger.L().Warn("forward_as_responses stream: failed to parse event",
 				zap.Error(err),
 				zap.String("request_id", requestID),

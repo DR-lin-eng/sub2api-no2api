@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // ---------------------------------------------------------------------------
@@ -66,7 +68,7 @@ func ResponsesToAnthropic(resp *ResponsesResponse, model string) *AnthropicRespo
 			if item.Action != nil {
 				query = item.Action.Query
 			}
-			inputJSON, _ := json.Marshal(map[string]string{"query": query})
+			inputJSON, _ := jsonx.Marshal(map[string]string{"query": query})
 			blocks = append(blocks, AnthropicContentBlock{
 				Type:  "server_tool_use",
 				ID:    toolUseID,
@@ -152,7 +154,7 @@ func sanitizeAnthropicToolUseInput(name string, raw string) json.RawMessage {
 	}
 
 	var input map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(raw), &input); err != nil {
+	if err := jsonx.Unmarshal([]byte(raw), &input); err != nil {
 		return json.RawMessage(raw)
 	}
 
@@ -175,7 +177,7 @@ func sanitizeAnthropicToolUseInput(name string, raw string) json.RawMessage {
 		return json.RawMessage(raw)
 	}
 
-	sanitized, err := json.Marshal(input)
+	sanitized, err := jsonx.Marshal(input)
 	if err != nil {
 		return json.RawMessage(raw)
 	}
@@ -346,7 +348,7 @@ func FinalizeResponsesAnthropicStream(state *ResponsesEventToAnthropicState) []A
 
 // ResponsesAnthropicEventToSSE formats an AnthropicStreamEvent as an SSE line pair.
 func ResponsesAnthropicEventToSSE(evt AnthropicStreamEvent) (string, error) {
-	data, err := json.Marshal(evt)
+	data, err := jsonx.Marshal(evt)
 	if err != nil {
 		return "", err
 	}
@@ -706,7 +708,7 @@ func resToAnthHandleWebSearchDone(evt *ResponsesStreamEvent, state *ResponsesEve
 	if evt.Item.Action != nil {
 		query = evt.Item.Action.Query
 	}
-	inputJSON, _ := json.Marshal(map[string]string{"query": query})
+	inputJSON, _ := jsonx.Marshal(map[string]string{"query": query})
 
 	// Emit server_tool_use block (start + stop).
 	idx1 := state.ContentBlockIndex

@@ -686,7 +686,11 @@ func (c *openAIWSClientFrameConn) WriteFrame(ctx context.Context, msgType coderw
 		ctx = context.Background()
 	}
 	if msgType == coderws.MessageText {
-		payload = stripOpenAISafetyReviewDetails(payload, "")
+		eventType := gjson.GetBytes(payload, "type").Str
+		if eventType == "error" || eventType == "response.failed" {
+			payload, _ = sanitizeOpenAICapacityShedErrorForClient(payload)
+		}
+		payload = stripOpenAISafetyReviewDetails(payload, eventType)
 		if normalized, changed := normalizeCompletedImageGenerationStatus(payload); changed {
 			payload = normalized
 		}

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // ResponsesNamespaceName identifies a function child in a Responses namespace.
@@ -137,7 +139,7 @@ func RestoreResponsesNamespaceCalls(payload []byte, names map[string]ResponsesNa
 		return payload, false, nil
 	}
 	var value any
-	if err := json.Unmarshal(payload, &value); err != nil {
+	if err := jsonx.Unmarshal(payload, &value); err != nil {
 		return payload, false, err
 	}
 	changed := restoreResponsesNamespaceValue(value, names)

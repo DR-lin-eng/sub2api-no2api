@@ -9,10 +9,10 @@ import (
 )
 
 const (
-	refreshTokenCookieName          = "sub2api_refresh_token"
-	mediaStudioSessionCookieName    = "sub2api_media_studio_session"
-	mediaStudioSessionCookiePath    = "/v1"
-	mediaStudioSessionCookieMaxAge  = 24 * time.Hour
+	refreshTokenCookieName         = "sub2api_refresh_token"
+	mediaStudioSessionCookieName   = "sub2api_media_studio_session"
+	mediaStudioSessionCookiePath   = "/v1"
+	mediaStudioSessionCookieMaxAge = 24 * time.Hour
 )
 
 func setMediaStudioSessionCookie(c *gin.Context, key string) {

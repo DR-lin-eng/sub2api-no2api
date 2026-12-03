@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -247,7 +248,7 @@ func (s *OpenAIGatewayService) handleNativeAnthropicBufferedResponse(
 	observer.ObserveAnthropic(body)
 
 	var raw json.RawMessage
-	if err := json.Unmarshal(body, &raw); err != nil {
+	if err := jsonx.Unmarshal(body, &raw); err != nil {
 		return nil, invalidOpenAINativeAnthropicJSONFailoverError(ctx, s.rateLimitService, resp, account, body, err, billingModel)
 	}
 

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/tidwall/gjson"
 )
 
@@ -21,22 +22,22 @@ func NormalizeCodexPageContext(body []byte) ([]byte, bool) {
 		return body, false
 	}
 	var request map[string]json.RawMessage
-	if json.Unmarshal(body, &request) != nil {
+	if jsonx.Unmarshal(body, &request) != nil {
 		return body, false
 	}
 	var input []json.RawMessage
-	if json.Unmarshal(request["input"], &input) != nil {
+	if jsonx.Unmarshal(request["input"], &input) != nil {
 		return body, false
 	}
 	changed := false
 	for i, raw := range input {
 		var item map[string]json.RawMessage
-		if json.Unmarshal(raw, &item) != nil {
+		if jsonx.Unmarshal(raw, &item) != nil {
 			continue
 		}
 		readString := func(key string) string {
 			var value string
-			_ = json.Unmarshal(item[key], &value)
+			_ = jsonx.Unmarshal(item[key], &value)
 			return value
 		}
 		if readString("type") != "function_call_output" || readString("namespace") != "agent" {
@@ -44,13 +45,13 @@ func NormalizeCodexPageContext(body []byte) ([]byte, bool) {
 		}
 		if callID, exists := item["call_id"]; exists {
 			var value string
-			if bytes.Equal(bytes.TrimSpace(callID), []byte("null")) || json.Unmarshal(callID, &value) != nil || strings.TrimSpace(value) != "" {
+			if bytes.Equal(bytes.TrimSpace(callID), []byte("null")) || jsonx.Unmarshal(callID, &value) != nil || strings.TrimSpace(value) != "" {
 				continue
 			}
 		}
 		name := readString("name")
 		var output *string
-		if json.Unmarshal(item["output"], &output) != nil || output == nil {
+		if jsonx.Unmarshal(item["output"], &output) != nil || output == nil {
 			continue
 		}
 		text, ok := codexUntrustedContextText(name, *output)
@@ -65,7 +66,7 @@ func NormalizeCodexPageContext(body []byte) ([]byte, bool) {
 				"text": text,
 			}},
 		}
-		encoded, err := json.Marshal(message)
+		encoded, err := jsonx.Marshal(message)
 		if err != nil {
 			return body, false
 		}
@@ -75,12 +76,12 @@ func NormalizeCodexPageContext(body []byte) ([]byte, bool) {
 	if !changed {
 		return body, false
 	}
-	encodedInput, err := json.Marshal(input)
+	encodedInput, err := jsonx.Marshal(input)
 	if err != nil {
 		return body, false
 	}
 	request["input"] = encodedInput
-	encoded, err := json.Marshal(request)
+	encoded, err := jsonx.Marshal(request)
 	if err != nil {
 		return body, false
 	}
@@ -116,7 +117,7 @@ func validCodexPageSnapshot(text string) bool {
 		return false
 	}
 	var snapshot map[string]json.RawMessage
-	if json.Unmarshal([]byte(text), &snapshot) != nil {
+	if jsonx.Unmarshal([]byte(text), &snapshot) != nil {
 		return false
 	}
 	id, exists := snapshot["page_id"]
@@ -127,7 +128,7 @@ func validCodexPageSnapshot(text string) bool {
 		return true
 	}
 	var value string
-	return json.Unmarshal(id, &value) == nil && strings.TrimSpace(value) != ""
+	return jsonx.Unmarshal(id, &value) == nil && strings.TrimSpace(value) != ""
 }
 
 func mayContainStandaloneCodexContext(body []byte) bool {

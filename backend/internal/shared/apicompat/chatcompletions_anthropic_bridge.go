@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // This file implements a DIRECT bridge between Anthropic Messages and OpenAI
@@ -130,7 +132,7 @@ func anthropicToChatMessages(system json.RawMessage, msgs []AnthropicMessage) ([
 		if len(sysParts) > 0 {
 			text := joinResponsesContentPartText(sysParts)
 			if text != "" {
-				content, _ := json.Marshal(text)
+				content, _ := jsonx.Marshal(text)
 				messages = append(messages, ChatMessage{Role: "system", Content: content})
 			}
 		}
@@ -168,13 +170,13 @@ func anthropicMsgToChatMessages(m AnthropicMessage) ([]ChatMessage, error) {
 func anthropicUserToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 	// Plain string → single user message.
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		content, _ := json.Marshal(s)
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
+		content, _ := jsonx.Marshal(s)
 		return []ChatMessage{{Role: "user", Content: content}}, nil
 	}
 
 	var blocks []AnthropicContentBlock
-	if err := json.Unmarshal(raw, &blocks); err != nil {
+	if err := jsonx.Unmarshal(raw, &blocks); err != nil {
 		return nil, err
 	}
 
@@ -187,7 +189,7 @@ func anthropicUserToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 			continue
 		}
 		text, imageParts := convertToolResultOutput(b)
-		content, _ := json.Marshal(text)
+		content, _ := jsonx.Marshal(text)
 		out = append(out, ChatMessage{
 			Role:       "tool",
 			Content:    content,
@@ -233,13 +235,13 @@ func anthropicUserToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 
 	if !hasImage {
 		if len(textParts) > 0 {
-			content, _ := json.Marshal(strings.Join(textParts, "\n\n"))
+			content, _ := jsonx.Marshal(strings.Join(textParts, "\n\n"))
 			out = append(out, ChatMessage{Role: "user", Content: content})
 		}
 		return out, nil
 	}
 
-	content, err := json.Marshal(parts)
+	content, err := jsonx.Marshal(parts)
 	if err != nil {
 		return nil, err
 	}
@@ -255,20 +257,20 @@ func anthropicUserToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 func anthropicAssistantToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 	// Plain string → single assistant message.
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		content, _ := json.Marshal(s)
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
+		content, _ := jsonx.Marshal(s)
 		return []ChatMessage{{Role: "assistant", Content: content}}, nil
 	}
 
 	var blocks []AnthropicContentBlock
-	if err := json.Unmarshal(raw, &blocks); err != nil {
+	if err := jsonx.Unmarshal(raw, &blocks); err != nil {
 		return nil, err
 	}
 
 	msg := ChatMessage{Role: "assistant"}
 	text := extractAnthropicTextFromBlocks(blocks)
 	if text != "" {
-		content, _ := json.Marshal(text)
+		content, _ := jsonx.Marshal(text)
 		msg.Content = content
 	}
 
@@ -330,22 +332,22 @@ func convertAnthropicToolChoiceToChat(raw json.RawMessage, declared map[string]b
 		Type string `json:"type"`
 		Name string `json:"name"`
 	}
-	if err := json.Unmarshal(raw, &tc); err != nil {
+	if err := jsonx.Unmarshal(raw, &tc); err != nil {
 		return nil, err
 	}
 
 	switch tc.Type {
 	case "auto":
-		return json.Marshal("auto")
+		return jsonx.Marshal("auto")
 	case "any":
-		return json.Marshal("required")
+		return jsonx.Marshal("required")
 	case "none":
-		return json.Marshal("none")
+		return jsonx.Marshal("none")
 	case "tool":
 		if tc.Name == "" || !declared[tc.Name] {
 			return nil, nil
 		}
-		return json.Marshal(map[string]any{
+		return jsonx.Marshal(map[string]any{
 			"type":     "function",
 			"function": map[string]string{"name": tc.Name},
 		})

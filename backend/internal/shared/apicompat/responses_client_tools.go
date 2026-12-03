@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // ResponsesClientToolMapping records the reversible lowering applied before a
@@ -297,7 +299,7 @@ func normalizeClientToolOutput(item map[string]any) {
 		item["output"] = ""
 		return
 	}
-	encoded, err := json.Marshal(output)
+	encoded, err := jsonx.Marshal(output)
 	if err != nil {
 		item["output"] = ""
 		return
@@ -317,7 +319,7 @@ func normalizeToolSearchOutput(item map[string]any) {
 		case nil:
 			item["output"] = ""
 		default:
-			encoded, err := json.Marshal(typed)
+			encoded, err := jsonx.Marshal(typed)
 			if err != nil {
 				return
 			}
@@ -330,7 +332,7 @@ func normalizeToolSearchOutput(item map[string]any) {
 	if !hasTools {
 		return
 	}
-	encoded, err := json.Marshal(tools)
+	encoded, err := jsonx.Marshal(tools)
 	if err != nil {
 		return
 	}
@@ -363,7 +365,7 @@ func rewriteClientToolChoice(req map[string]any, adapter *ResponsesClientToolMap
 }
 
 func customToolCallArguments(input string) string {
-	encoded, _ := json.Marshal(map[string]string{"input": input})
+	encoded, _ := jsonx.Marshal(map[string]string{"input": input})
 	return string(encoded)
 }
 
@@ -371,7 +373,7 @@ func rawObjectString(value any) string {
 	if text, ok := value.(string); ok {
 		return text
 	}
-	encoded, err := json.Marshal(value)
+	encoded, err := jsonx.Marshal(value)
 	if err != nil {
 		return "{}"
 	}
@@ -385,7 +387,7 @@ func RestoreResponsesClientToolPayload(payload []byte, mapping ResponsesClientTo
 		return payload, false, nil
 	}
 	var value any
-	if err := json.Unmarshal(payload, &value); err != nil {
+	if err := jsonx.Unmarshal(payload, &value); err != nil {
 		return payload, false, err
 	}
 	changed := restoreClientToolValue(value, &mapping)
@@ -590,7 +592,7 @@ func (r *ResponsesClientToolStreamRestorer) RestoreEvent(payload []byte) ([][]by
 		Type     string `json:"type"`
 		Sequence int    `json:"sequence_number"`
 	}
-	if err := json.Unmarshal(payload, &wire); err != nil {
+	if err := jsonx.Unmarshal(payload, &wire); err != nil {
 		return nil, false, err
 	}
 	if wire.Type == "response.completed" || wire.Type == "response.incomplete" || wire.Type == "response.failed" {
@@ -607,19 +609,19 @@ func (r *ResponsesClientToolStreamRestorer) RestoreEvent(payload []byte) ([][]by
 		return r.resequenceRaw(payload, wire.Sequence, false)
 	}
 	var event ResponsesStreamEvent
-	if err := json.Unmarshal(payload, &event); err != nil {
+	if err := jsonx.Unmarshal(payload, &event); err != nil {
 		return nil, false, err
 	}
 	events := r.Restore(event)
 	if len(events) == 1 {
-		unchanged, err := json.Marshal(events[0])
+		unchanged, err := jsonx.Marshal(events[0])
 		if err == nil && bytes.Equal(bytes.TrimSpace(unchanged), bytes.TrimSpace(payload)) {
 			return [][]byte{payload}, false, nil
 		}
 	}
 	result := make([][]byte, 0, len(events))
 	for _, restored := range events {
-		encoded, err := json.Marshal(restored)
+		encoded, err := jsonx.Marshal(restored)
 		if err != nil {
 			return nil, false, err
 		}
@@ -641,7 +643,7 @@ func (r *ResponsesClientToolStreamRestorer) clientToolEventPayload(payload []byt
 			Name   string `json:"name"`
 		} `json:"item"`
 	}
-	if err := json.Unmarshal(payload, &raw); err != nil {
+	if err := jsonx.Unmarshal(payload, &raw); err != nil {
 		return false
 	}
 	if raw.Item != nil {
@@ -683,12 +685,12 @@ func (r *ResponsesClientToolStreamRestorer) resequenceRaw(payload []byte, sequen
 		return [][]byte{payload}, false, nil
 	}
 	var raw map[string]any
-	if err := json.Unmarshal(payload, &raw); err != nil {
+	if err := jsonx.Unmarshal(payload, &raw); err != nil {
 		return nil, false, err
 	}
 	raw["sequence_number"] = r.nextSeq
 	r.nextSeq++
-	encoded, err := json.Marshal(raw)
+	encoded, err := jsonx.Marshal(raw)
 	if err != nil {
 		return nil, false, err
 	}

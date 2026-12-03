@@ -3,6 +3,8 @@ package antigravity
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // ClaudeStreamEventSink consumes typed Claude events emitted by StreamingProcessor.
@@ -166,7 +168,7 @@ func claudeEventRawJSON(value any) json.RawMessage {
 	if object, ok := value.(map[string]any); ok && len(object) == 0 {
 		return json.RawMessage("{}")
 	}
-	encoded, err := json.Marshal(value)
+	encoded, err := jsonx.Marshal(value)
 	if err != nil {
 		return nil
 	}

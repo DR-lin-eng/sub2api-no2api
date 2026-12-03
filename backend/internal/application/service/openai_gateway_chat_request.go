@@ -3,13 +3,15 @@ package service
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 func parseChatRequestForBridge(body []byte, platform string, req *apicompat.ChatCompletionsRequest) error {
 	if platform != PlatformKimi {
-		return json.Unmarshal(body, req)
+		return jsonx.Unmarshal(body, req)
 	}
 	var wire struct {
 		*apicompat.ChatCompletionsRequest
@@ -19,7 +21,7 @@ func parseChatRequestForBridge(body []byte, platform string, req *apicompat.Chat
 		} `json:"messages"`
 	}
 	wire.ChatCompletionsRequest = req
-	if err := json.Unmarshal(body, &wire); err != nil {
+	if err := jsonx.Unmarshal(body, &wire); err != nil {
 		return err
 	}
 	req.Messages = make([]apicompat.ChatMessage, 0, len(wire.Messages))
@@ -32,7 +34,7 @@ func parseChatRequestForBridge(body []byte, platform string, req *apicompat.Chat
 			return fmt.Errorf("messages[%d]: Kimi system tools cannot be used with content", i)
 		}
 		var tools []apicompat.ChatTool
-		if err := json.Unmarshal(msg.Tools, &tools); err != nil {
+		if err := jsonx.Unmarshal(msg.Tools, &tools); err != nil {
 			return fmt.Errorf("messages[%d].tools: %w", i, err)
 		}
 		for j, tool := range tools {

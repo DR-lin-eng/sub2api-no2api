@@ -7,6 +7,8 @@ package apicompat
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/tidwall/gjson"
 )
 
@@ -100,7 +102,7 @@ func (b AnthropicContentBlock) MarshalJSON() ([]byte, error) {
 
 	switch b.Type {
 	case "text":
-		return json.Marshal(struct {
+		return jsonx.Marshal(struct {
 			Text string `json:"text"`
 			anthropicContentBlock
 		}{Text: b.Text, anthropicContentBlock: anthropicContentBlock(b)})
@@ -108,13 +110,13 @@ func (b AnthropicContentBlock) MarshalJSON() ([]byte, error) {
 		// Anthropic always sends `signature` on thinking blocks (empty on
 		// content_block_start); strict clients such as Grok Build reject the
 		// block with "missing field `signature`" when the key is absent.
-		return json.Marshal(struct {
+		return jsonx.Marshal(struct {
 			Thinking  string `json:"thinking"`
 			Signature string `json:"signature"`
 			anthropicContentBlock
 		}{Thinking: b.Thinking, Signature: b.Signature, anthropicContentBlock: anthropicContentBlock(b)})
 	default:
-		return json.Marshal(base)
+		return jsonx.Marshal(base)
 	}
 }
 
@@ -429,10 +431,10 @@ type ResponsesOutput struct {
 // streamed representation. Other output types retain their default encoding.
 func (o ResponsesOutput) MarshalJSON() ([]byte, error) {
 	if o.Type == "message" || o.Type == "tool_search_call" {
-		return json.Marshal(responsesItemWire(&o))
+		return jsonx.Marshal(responsesItemWire(&o))
 	}
 	type responsesOutputAlias ResponsesOutput
-	return json.Marshal(responsesOutputAlias(o))
+	return jsonx.Marshal(responsesOutputAlias(o))
 }
 
 // UnmarshalJSON accepts both the Responses function-call string form and the
@@ -462,7 +464,7 @@ func (o *ResponsesOutput) UnmarshalJSON(data []byte) error {
 	}
 	arguments, hasArguments := fields["arguments"]
 	delete(fields, "arguments")
-	normalized, err := json.Marshal(fields)
+	normalized, err := jsonx.Marshal(fields)
 	if err != nil {
 		return err
 	}
@@ -863,7 +865,7 @@ func (details ChatTokenDetails) MarshalJSON() ([]byte, error) {
 	if details.cacheWriteTokensPresent || details.CacheWriteTokens != 0 {
 		cacheWriteTokens = &details.CacheWriteTokens
 	}
-	return json.Marshal(struct {
+	return jsonx.Marshal(struct {
 		detailsAlias
 		CacheWriteTokens *int `json:"cache_write_tokens,omitempty"`
 	}{detailsAlias: detailsAlias(details), CacheWriteTokens: cacheWriteTokens})

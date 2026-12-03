@@ -61,25 +61,25 @@ type AdminUser struct {
 }
 
 type APIKey struct {
-	ID            int64                `json:"id"`
-	UserID        int64                `json:"user_id"`
+	ID               int64                `json:"id"`
+	UserID           int64                `json:"user_id"`
 	Key              string               `json:"key"`
 	IsManaged        bool                 `json:"is_managed,omitempty"`
 	AggregatedKeyIDs []int64              `json:"aggregated_key_ids,omitempty"`
 	AggregatedGroups []Group              `json:"aggregated_groups,omitempty"`
 	Name             string               `json:"name"`
-	GroupID       *int64               `json:"group_id"`
-	GroupBindings []APIKeyGroupBinding `json:"group_bindings"`
-	Status        string               `json:"status"`
-	IPWhitelist   []string             `json:"ip_whitelist"`
-	IPBlacklist   []string             `json:"ip_blacklist"`
-	LastUsedAt    *time.Time           `json:"last_used_at"`
-	LastUsedIP    *string              `json:"last_used_ip"`
-	Quota         float64              `json:"quota"`      // Quota limit in USD (0 = unlimited)
-	QuotaUsed     float64              `json:"quota_used"` // Used quota amount in USD
-	ExpiresAt     *time.Time           `json:"expires_at"` // Expiration time (nil = never expires)
-	CreatedAt     time.Time            `json:"created_at"`
-	UpdatedAt     time.Time            `json:"updated_at"`
+	GroupID          *int64               `json:"group_id"`
+	GroupBindings    []APIKeyGroupBinding `json:"group_bindings"`
+	Status           string               `json:"status"`
+	IPWhitelist      []string             `json:"ip_whitelist"`
+	IPBlacklist      []string             `json:"ip_blacklist"`
+	LastUsedAt       *time.Time           `json:"last_used_at"`
+	LastUsedIP       *string              `json:"last_used_ip"`
+	Quota            float64              `json:"quota"`      // Quota limit in USD (0 = unlimited)
+	QuotaUsed        float64              `json:"quota_used"` // Used quota amount in USD
+	ExpiresAt        *time.Time           `json:"expires_at"` // Expiration time (nil = never expires)
+	CreatedAt        time.Time            `json:"created_at"`
+	UpdatedAt        time.Time            `json:"updated_at"`
 	// CurrentConcurrency is the real-time active request count for this API key.
 	CurrentConcurrency int `json:"current_concurrency"`
 	// ConcurrencyLimit is the configured maximum active requests (0 = unlimited).
