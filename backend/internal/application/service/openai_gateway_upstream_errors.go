@@ -147,10 +147,8 @@ func isOpenAITransientProcessingError(upstreamStatusCode int, upstreamMsg string
 		if lower == "" {
 			return false
 		}
-		if strings.Contains(lower, "an error occurred while processing your request") {
-			return true
-		}
-		if strings.Contains(lower, "selected model is at capacity") {
+		if strings.Contains(lower, "an error occurred while processing your request") ||
+			strings.Contains(lower, openAIModelAtCapacityPrefix) {
 			return true
 		}
 		return strings.Contains(lower, "you can retry your request") &&
@@ -170,9 +168,12 @@ func isOpenAITransientProcessingError(upstreamStatusCode int, upstreamMsg string
 	return match(string(upstreamBody))
 }
 
+const openAIModelAtCapacityPrefix = "selected model is at capacity"
+
 func isOpenAICapacityShedMessage(text string) bool {
 	lower := strings.ToLower(strings.TrimSpace(text))
-	return strings.Contains(lower, "server is overloaded") ||
+	return strings.HasPrefix(lower, openAIModelAtCapacityPrefix) ||
+		strings.Contains(lower, "server is overloaded") ||
 		strings.Contains(lower, "servers are overloaded") ||
 		strings.Contains(lower, "servers are currently overloaded")
 }
