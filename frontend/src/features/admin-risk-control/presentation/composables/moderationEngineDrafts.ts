@@ -188,5 +188,10 @@ export function useModerationEngineDrafts(
     return payload ? { [inactive]: payload } : undefined
   }
 
-  return { savedEngine, loadEngineDrafts, switchEngine, inactiveEnginePayload }
+  function hasInactiveDraftChanges(): boolean {
+    const inactive: ModerationEngine = form.engine === 'typesafe' ? 'openai' : 'typesafe'
+    return Boolean(drafts.value?.[inactive]?.touched)
+  }
+
+  return { savedEngine, loadEngineDrafts, switchEngine, inactiveEnginePayload, hasInactiveDraftChanges }
 }

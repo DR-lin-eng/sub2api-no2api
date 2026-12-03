@@ -9,6 +9,7 @@ import type { AdminGroup, SelectOption } from '@/types'
 
 export type RiskControlSettingsTab =
   | 'basic'
+  | 'sandbox'
   | 'scope'
   | 'runtime'
   | 'response'
@@ -26,6 +27,7 @@ export function useRiskControlOptions(
 ) {
   const settingsTabs = computed<Array<{ id: RiskControlSettingsTab; label: string }>>(() => [
     { id: 'basic', label: t('admin.riskControl.tabs.basic') },
+    { id: 'sandbox', label: t('admin.riskControl.tabs.sandbox') },
     { id: 'scope', label: t('admin.riskControl.tabs.scope') },
     { id: 'runtime', label: t('admin.riskControl.tabs.runtime') },
     { id: 'response', label: t('admin.riskControl.tabs.response') },

@@ -146,6 +146,12 @@ export function apiKeyStatusBadgeClass(statusValue: ContentModerationAPIKeyStatu
   return classes[statusValue] ?? classes.unknown
 }
 
+const riskNumberFormatter = new Intl.NumberFormat()
+
+export function formatRiskNumber(value: number): string {
+  return riskNumberFormatter.format(value)
+}
+
 export function apiKeyStatusDotClass(statusValue: ContentModerationAPIKeyStatus['status']): string {
   const classes: Record<ContentModerationAPIKeyStatus['status'], string> = {
     ok: 'bg-emerald-500',

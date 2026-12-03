@@ -1,9 +1,16 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 
 const maxModerationTestImages = 1
 const maxModerationTestImageSize = 8 * 1024 * 1024
+
+let nextModerationTestImageID = 1
+
+export interface ModerationTestImageItem {
+  id: string
+  dataUrl: string
+}
 
 function fileToDataURL(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -17,10 +24,18 @@ function fileToDataURL(file: File): Promise<string> {
 export function useModerationTestImages() {
   const { t } = useI18n()
   const appStore = useAppStore()
-  const moderationTestImages = ref<string[]>([])
+  const moderationTestImages = ref<ModerationTestImageItem[]>([])
+  const moderationTestImageDataUrls = computed<string[]>(() =>
+    moderationTestImages.value.map((item) => item.dataUrl),
+  )
 
   function removeModerationTestImage(index: number) {
+    if (index < 0 || index >= moderationTestImages.value.length) return
     moderationTestImages.value.splice(index, 1)
+  }
+
+  function clearModerationTestImages() {
+    moderationTestImages.value = []
   }
 
   async function handleModerationImageUpload(event: Event) {
@@ -53,7 +68,11 @@ export function useModerationTestImages() {
         continue
       }
       try {
-        moderationTestImages.value.push(await fileToDataURL(file))
+        const dataUrl = await fileToDataURL(file)
+        moderationTestImages.value.push({
+          id: `moderation-test-img-${nextModerationTestImageID++}`,
+          dataUrl,
+        })
       } catch {
         appStore.showError(t('admin.riskControl.auditTestImageReadFailed'))
       }
@@ -62,9 +81,11 @@ export function useModerationTestImages() {
 
   return {
     moderationTestImages,
+    moderationTestImageDataUrls,
     removeModerationTestImage,
+    clearModerationTestImages,
     handleModerationImageUpload,
     handleModerationImageDrop,
-    handleModerationImagePaste
+    handleModerationImagePaste,
   }
 }

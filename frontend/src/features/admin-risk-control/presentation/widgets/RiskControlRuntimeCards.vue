@@ -8,6 +8,7 @@ import type {
   ModerationMode,
 } from '@/features/admin-risk-control/data/datasources/adminRiskControlDatasource'
 import { formatDateTime as formatDateTimeValue } from '@/core/utils/format'
+import { formatRiskNumber } from '@/features/admin-risk-control/presentation/composables/riskControlFormResolvers'
 
 interface Props {
   status: ContentModerationRuntimeStatus | null
@@ -160,7 +161,7 @@ function formatDateTime(value: string): string {
 }
 
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat().format(value)
+  return formatRiskNumber(value)
 }
 </script>
 
