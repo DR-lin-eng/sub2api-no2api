@@ -36,37 +36,7 @@ func (r *accountRepository) accountListFilteredQuery(ctx context.Context, platfo
 		q = q.Where(dbaccount.TypeEQ(accountType))
 	}
 	if status != "" {
-		now := time.Now()
-		switch status {
-		case service.StatusActive:
-			q = q.Where(
-				dbaccount.StatusEQ(status),
-				dbaccount.SchedulableEQ(true),
-				schedulableRateLimitPredicate(now),
-				schedulableTempUnschedulablePredicate(),
-			)
-		case "rate_limited":
-			q = q.Where(
-				dbaccount.StatusEQ(service.StatusActive),
-				dbaccount.RateLimitResetAtGT(now),
-				codexPrewarmContinuationDisabledAccountPredicate(),
-				schedulableTempUnschedulablePredicate(),
-			)
-		case "temp_unschedulable":
-			q = q.Where(
-				dbaccount.StatusEQ(service.StatusActive),
-				activeHardTempUnschedulablePredicate(),
-			)
-		case "unschedulable":
-			q = q.Where(
-				dbaccount.StatusEQ(service.StatusActive),
-				dbaccount.SchedulableEQ(false),
-				schedulableRateLimitPredicate(now),
-				schedulableTempUnschedulablePredicate(),
-			)
-		default:
-			q = q.Where(dbaccount.StatusEQ(status))
-		}
+		q = q.Where(accountListStatusPredicates(status, time.Now())...)
 	}
 	if search != "" {
 		q = q.Where(dbaccount.NameContainsFold(search))

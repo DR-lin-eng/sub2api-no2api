@@ -52,6 +52,7 @@ vi.mock('@/features/admin-accounts/data/datasources/adminAccountQueries', async 
     ...actual,
     list: listAccounts,
     listWithEtag,
+    getStatusSummary: vi.fn().mockResolvedValue({ total: 0, active: 0, rate_limited: 0, temp_unschedulable: 0, error: 0, unschedulable: 0, inactive: 0 }),
     getBatchTodayStats,
     getUpstreamBillingRatesWithEtag,
     getUpstreamBillingProbeSettings,
@@ -270,6 +271,10 @@ describe('admin AccountsView bulk edit scope', () => {
       }
     })
 
+    await flushPromises()
+
+    await wrapper.get('[data-test="view-settings-trigger"]').trigger('click')
+    await wrapper.get('[data-test="toggle-column-created_at"]').trigger('click')
     await flushPromises()
 
     const columnKeys = wrapper.findAll('[data-test="column-key"]').map(node => node.text())

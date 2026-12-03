@@ -51,7 +51,8 @@
         class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-900"
         :class="{
           'cursor-pointer': clickableRows,
-          'border-primary-300 bg-primary-50/40 dark:border-primary-700 dark:bg-primary-900/10': selectable && isRowSelected(row, index)
+          'border-primary-300 bg-primary-50/40 dark:border-primary-700 dark:bg-primary-900/10': selectable && isRowSelected(row, index),
+          'ring-2 ring-primary-500/60 border-primary-400 bg-primary-50/50 dark:border-primary-500 dark:bg-primary-900/20': isRowActive(row, index)
         }"
         @click="clickableRows && emit('rowClick', row)"
       >
@@ -216,7 +217,8 @@
             class="hover:bg-gray-50 dark:hover:bg-dark-800"
             :class="{
               'cursor-pointer': clickableRows,
-              'bg-primary-50/40 dark:bg-primary-900/10': selectable && isRowSelected(item.row, item.index)
+              'bg-primary-50/40 dark:bg-primary-900/10': selectable && isRowSelected(item.row, item.index),
+              'bg-primary-50/70 dark:bg-primary-900/20': isRowActive(item.row, item.index)
             }"
             @click="clickableRows && emit('rowClick', item.row)"
           >
@@ -459,6 +461,8 @@ interface Props {
   serverSideSort?: boolean
   /** Emit 'rowClick' on row/card click and show pointer cursor (interactive cells should @click.stop) */
   clickableRows?: boolean
+  /** Highlight the currently active/inspected row by its rowKey */
+  activeRowKey?: string | number | null
   /** Estimated row height in px for the virtualizer (default 56) */
   estimateRowHeight?: number
   /** Number of rows to render beyond the visible area (default 5) */
@@ -734,6 +738,9 @@ const emitSelection = (next: Set<string | number>) => {
 
 const isRowSelected = (row: any, index: number) =>
   selectedKeySet.value.has(resolveRowKey(row, index))
+
+const isRowActive = (row: any, index: number) =>
+  props.activeRowKey != null && resolveRowKey(row, index) === props.activeRowKey
 
 const getRowSelectionLabel = (row: any, index: number) => {
   if (typeof props.selectionLabel === 'function') return props.selectionLabel(row)

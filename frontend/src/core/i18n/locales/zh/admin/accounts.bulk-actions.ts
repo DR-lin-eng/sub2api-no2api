@@ -42,5 +42,13 @@ export default {
   probeUpstreamBilling: '探测上游倍率',
   resetStatusSuccess: '已成功重置 {count} 个账号状态',
   refreshTokenSuccess: '已成功刷新 {count} 个账号令牌',
-  partialSuccess: '操作部分完成：{success} 成功，{failed} 失败'
+  partialSuccess: '操作部分完成：{success} 成功，{failed} 失败',
+  resetStatusConfirmTitle: '确认批量重置状态',
+  resetStatusConfirmMessage: '将清除所选 {count} 个账号的错误状态并尝试恢复，确定继续吗？',
+  refreshTokenConfirmTitle: '确认批量刷新令牌',
+  refreshTokenConfirmMessage: '将对所选 {count} 个账号执行令牌刷新，确定继续吗？',
+  groupSchedule: '调度',
+  groupQuotaProbe: '额度与探测',
+  groupSyncRefresh: '同步与刷新',
+  editFiltered: '按筛选批量编辑'
 }

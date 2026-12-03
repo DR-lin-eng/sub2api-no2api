@@ -163,6 +163,32 @@ export async function getOllamaCloudUsage(id: number): Promise<OllamaCloudUsageS
   return data
 }
 
+export interface AccountStatusSummary {
+  total: number
+  active: number
+  rate_limited: number
+  temp_unschedulable: number
+  error: number
+  unschedulable: number
+  inactive: number
+}
+
+export type AccountStatusSummaryFilters = Pick<
+  AccountListFilters,
+  'platform' | 'type' | 'oauth_quota' | 'plan_type' | 'excel_bps' | 'group' | 'search' | 'privacy_mode'
+>
+
+export async function getStatusSummary(
+  filters?: AccountStatusSummaryFilters,
+  options?: AccountListOptions
+): Promise<AccountStatusSummary> {
+  const { data } = await apiClient.get<AccountStatusSummary>('/admin/accounts/status-summary', {
+    params: filters,
+    signal: options?.signal
+  })
+  return data
+}
+
 export interface AccountSummary {
   id: number
   name: string

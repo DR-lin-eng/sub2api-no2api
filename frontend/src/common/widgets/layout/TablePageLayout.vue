@@ -1,5 +1,5 @@
 <template>
-  <div class="table-page-layout" :class="{ 'mobile-mode': isMobile }">
+  <div class="table-page-layout" :class="{ 'mobile-mode': isMobile, 'density-compact': density === 'compact' }">
     <!-- 固定区域：操作按钮 -->
     <div v-if="$slots.actions" class="layout-section-fixed">
       <slot name="actions" />
@@ -26,6 +26,12 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+
+withDefaults(defineProps<{
+  density?: 'standard' | 'compact'
+}>(), {
+  density: 'standard'
+})
 
 const MOBILE_MEDIA_QUERY = '(max-width: 1023px)'
 const mediaQuery = window.matchMedia?.(MOBILE_MEDIA_QUERY)
@@ -102,6 +108,18 @@ onUnmounted(() => {
 
 .table-scroll-container :deep(td) {
   @apply px-5 py-4 text-sm text-gray-700 dark:text-gray-300 border-b border-gray-100 dark:border-dark-800;
+}
+
+.table-page-layout.density-compact {
+  @apply gap-3;
+}
+
+.table-page-layout.density-compact .table-scroll-container :deep(th) {
+  @apply px-3.5 py-2 text-xs;
+}
+
+.table-page-layout.density-compact .table-scroll-container :deep(td) {
+  @apply px-3.5 py-2 text-xs;
 }
 
 /* 移动端：恢复正常滚动 */

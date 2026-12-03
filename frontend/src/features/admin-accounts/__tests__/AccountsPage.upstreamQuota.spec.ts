@@ -61,6 +61,7 @@ vi.mock('@/features/admin-accounts/data/datasources/adminAccountQueries', async 
   ...(await importOriginal<typeof import('@/features/admin-accounts/data/datasources/adminAccountQueries')>()),
   list: listAccounts,
   listWithEtag,
+  getStatusSummary: vi.fn().mockResolvedValue({ total: 0, active: 0, rate_limited: 0, temp_unschedulable: 0, error: 0, unschedulable: 0, inactive: 0 }),
   getBatchTodayStats,
   getUpstreamBillingRatesWithEtag,
   getUpstreamBillingProbeSettings,
@@ -105,6 +106,7 @@ const DataTableStub = {
       <div v-for="row in data" :key="row.id" data-test="virtual-row" :data-account-id="row.id">
         <slot name="cell-upstream_billing_rate" :row="row" />
         <slot name="cell-usage" :row="row" />
+        <slot name="cell-actions" :row="row" />
       </div>
     </div>
   `
@@ -324,6 +326,8 @@ describe('admin AccountsView upstream quota state', () => {
     let resolveStale!: (result: UpstreamQuotaQueryResult) => void
     queryUpstreamQuota.mockReturnValueOnce(new Promise(resolve => { resolveStale = resolve }))
     await restored.get('[data-test="quota-cell"][data-account-id="7"] [data-test="query-quota"]').trigger('click')
+    await restored.findAll('[data-test="virtual-row"][data-account-id="7"] button').find(btn => btn.text() === 'common.edit')!.trigger('click')
+    await flushPromises()
     await restored.get('[data-test="account-updated"]').trigger('click')
     resolveStale(quotaResultFor(7, 75))
     await flushPromises()

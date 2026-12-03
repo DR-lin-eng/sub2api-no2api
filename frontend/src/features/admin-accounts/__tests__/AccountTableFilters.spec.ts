@@ -108,4 +108,46 @@ describe('AccountTableFilters OAuth quota options', () => {
     })
   })
 
+  it('renders active filter chips and supports single removal and clear all', async () => {
+    const wrapper = mount(AccountTableFilters, {
+      props: {
+        searchQuery: 'prod-acc',
+        filters: {
+          platform: 'openai',
+          type: 'oauth',
+          status: 'error',
+          oauth_quota: '',
+          plan_type: 'plus',
+          excel_bps: '',
+          privacy_mode: '',
+          group: '10'
+        },
+        groups: [{ id: 10, name: 'Tier-A' } as any]
+      },
+      global: { stubs: { Select: SelectStub, SearchInput: SearchInputStub } }
+    })
+
+    expect(wrapper.find('[data-test="active-filter-chips"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="filter-chip-search"]').text()).toContain('prod-acc')
+    expect(wrapper.find('[data-test="filter-chip-group"]').text()).toContain('Tier-A')
+    expect(wrapper.find('[data-test="filter-chip-plan_type"]').exists()).toBe(true)
+
+    await wrapper.get('[data-test="remove-filter-chip-platform"]').trigger('click')
+    expect(wrapper.emitted('update:filters')?.at(-1)?.[0]).toMatchObject({
+      platform: '',
+      plan_type: '',
+      excel_bps: ''
+    })
+
+    await wrapper.get('[data-test="clear-all-filters"]').trigger('click')
+    expect(wrapper.emitted('update:searchQuery')?.at(-1)).toEqual([''])
+    expect(wrapper.emitted('update:filters')?.at(-1)?.[0]).toMatchObject({
+      platform: '',
+      status: '',
+      type: '',
+      plan_type: '',
+      group: ''
+    })
+    expect(wrapper.emitted('reset-all')).toHaveLength(1)
+  })
 })
