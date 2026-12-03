@@ -650,7 +650,9 @@ func (s *AccountUsageService) getUsageForAccount(ctx context.Context, account *A
 	// Antigravity 平台：使用 AntigravityQuotaFetcher 获取额度
 	if account.Platform == PlatformAntigravity {
 		usage, err := s.getAntigravityUsage(ctx, account, forceProbe)
-		if err == nil {
+		// An expired token or a recorded refresh rejection is not evidence of
+		// recovery, so keep the saved error until a real quota fetch succeeds.
+		if err == nil && usage != nil && usage.ErrorCode == "" && !usage.NeedsReauth {
 			s.tryClearRecoverableAccountError(ctx, account)
 		}
 		return usage, err
