@@ -625,3 +625,35 @@ func TestAntigravityCompatKeepaliveAfterFirstEvent(t *testing.T) {
 		require.NoError(t, reader.Close())
 	})
 }
+
+func TestAntigravityCompatInvalidOutputAfterThinkingFailsStream(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	body := `data: {"response":{"responseId":"resp_bad","candidates":[{"content":{"parts":[{"thought":true,"text":"planning"}]}}]}}` + "\n\n" +
+		`data: {"response":{"responseId":"resp_bad","candidates":[{"content":{"parts":[]},"finishReason":"MALFORMED_FUNCTION_CALL"}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":3}}}` + "\n\n"
+	for _, path := range []string{"/v1/responses", "/v1/chat/completions"} {
+		t.Run(path, func(t *testing.T) {
+			svc := newAntigravityCompatService(config.GatewayConfig{MaxLineSize: defaultMaxLineSize}, nil)
+			c, recorder := newAntigravityCompatContext(http.MethodPost, path, nil)
+			resp := &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}
+
+			var err error
+			if path == "/v1/responses" {
+				_, err = svc.handleResponsesStreamingFromAntigravity(c, resp, time.Now(), "gemini-3.1-pro-high")
+			} else {
+				_, err = svc.handleChatCompletionsStreamingFromAntigravity(c, resp, time.Now(), "gemini-3.1-pro-high", true)
+			}
+
+			require.Error(t, err)
+			require.True(t, IsAntigravityCompatCommittedNoContent(err))
+			require.True(t, IsResponseCommitted(c))
+			out := recorder.Body.String()
+			require.Contains(t, out, "upstream_invalid_output")
+			require.NotContains(t, out, "response.completed")
+			require.NotContains(t, out, "[DONE]")
+		})
+	}
+}
