@@ -34,14 +34,17 @@
         "backend/internal/service/gemini_messages_vertex_signature_test.go",
         "backend/internal/service/gemini_messages_vertex_text_signature_test.go"
       ],
-      "status": "keep-local-contract",
+      "status": "adapted-local-scope",
       "current_owners": [
-        "backend/internal/application/service/antigravity_gateway_service.go"
+        "backend/internal/application/service/gemini_messages_forward.go",
+        "backend/internal/application/service/gemini_messages_request_conversion.go",
+        "backend/internal/application/service/gemini_compat_response.go",
+        "backend/internal/shared/antigravity/stream_transformer.go"
       ],
-      "decision": "上游为 Vertex messages 新增 Claude Code 流转换和思考签名前缀，涉及流式协议、签名兼容和计费。本地 Vertex 路径不同，本批不引入。",
-      "reopen_when": "产品要求 Vertex 支持 Claude Code，或本地 Vertex messages 出现签名/流格式回归。",
+      "decision": "Vertex 服务账号的 /v1/messages 响应改走 Antigravity 渲染：thinking 签名加 vertex-thought-v1: 前缀，文本签名丢弃，历史只回放带前缀的签名；并行 functionResponse 按调用顺序排列，is_error 与 document 块按 Gemini 格式转换，保留 finish reason。用量仍取上游 usageMetadata，客户端在用量前断开不计费。AI Studio 等非 Vertex 路径不变。本地只支持服务账号 Vertex，不引入上游 Vertex API Key 路径。",
+      "reopen_when": "上游净补丁变化，或本地新增 Vertex API Key 账号类型。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     },
     {
       "pr": 9221,
@@ -206,15 +209,16 @@
         "backend/internal/service/openai_ws_pool.go",
         "backend/internal/service/openai_ws_v2_passthrough_adapter.go"
       ],
-      "status": "keep-local-contract",
+      "status": "adapted-local-scope",
       "current_owners": [
-        "backend/internal/platform/config/defaults_gateway.go",
-        "backend/internal/application/service/openai_ws_forwarder_support.go"
+        "backend/internal/application/service/openai_ws_message_limit.go",
+        "backend/internal/application/service/openai_ws_http_bridge.go",
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go"
       ],
-      "decision": "上游把 HTTP bridge 阈值默认改为 0 并按上游通告的消息上限动态决定，同时放宽校验。这会改变已部署配置的语义，滚动升级时新旧节点阈值不同。本地保留 15 MiB 显式阈值。",
-      "reopen_when": "需要按上游通告上限桥接，且可提供配置迁移与混合版本方案。",
+      "decision": "按账号记录上游握手通告的 x-codex-websocket-max-message-bytes（24 小时有效，扣 1 MiB 余量），只在低于本地 HTTP bridge 阈值时下调桥接阈值。保留本地 15 MiB 默认值和配置校验，不采用上游把默认值改为 0 的语义。",
+      "reopen_when": "上游净补丁变化，或需要按上游通告上限放宽而非只收紧本地阈值。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     },
     {
       "pr": 9239,
@@ -275,14 +279,15 @@
         "backend/internal/service/openai_codex_models_fallback.go",
         "backend/internal/service/openai_codex_models_fallback_test.go"
       ],
-      "status": "keep-local-contract",
+      "status": "adapted-local-scope",
       "current_owners": [
-        "backend/internal/application/service/openai_codex_models_service.go"
+        "backend/internal/application/service/openai_codex_models_fallback.go",
+        "backend/internal/transport/http/handler/openai_codex_models_handler.go"
       ],
-      "decision": "上游依赖分组目录构建器在上游全部失败时返回本地模型清单。本地没有该目录契约，直接移植会让 /models 与实际可调度模型不一致。",
-      "reopen_when": "本地实现分组模型目录，或 Codex 客户端因空清单无法启动。",
+      "decision": "所有上游 /models 尝试失败或返回空清单时，用分组内可调度 OpenAI 账号的模型映射、OAuth 支持模型和（无限制账号的）默认目录构建 Codex 清单，经分组模型白名单过滤并去掉退役和图片模型，保留 ETag/304。本地清单为空时仍返回上游错误。",
+      "reopen_when": "上游净补丁变化，或分组模型目录改为持久化目录。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     },
     {
       "pr": 9208,
@@ -301,14 +306,16 @@
         "backend/internal/service/openai_ws_forwarder_ingress_session_test.go",
         "backend/internal/service/openai_ws_previous_response_fail_loud_test.go"
       ],
-      "status": "keep-local-contract",
+      "status": "adapted-local-scope",
       "current_owners": [
-        "backend/internal/transport/http/handler/openai_gateway_websocket.go"
+        "backend/internal/application/service/openai_ws_forwarder_ingress_continuation.go",
+        "backend/internal/application/service/openai_ws_forwarder_ingress_relay.go",
+        "backend/internal/transport/http/handler/openai_gateway_support.go"
       ],
-      "decision": "上游在 previous_response_id 失效时直接向 WS 返回错误。本地已有历史重放和 1013 重连提示，改为直接报错会改变客户端可恢复行为。",
-      "reopen_when": "受支持的 Codex 客户端要求 previous_response_not_found 错误，或本地重放出现不可恢复回归。",
+      "decision": "本地重放不覆盖完整链时保留 previous_response_id；预检失败时显式关闭连接而不是静默丢弃上下文。首帧粘性未命中只对 WSv2 跟踪的账号返回 previous_response_not_found，HTTP bridge 续接和本地跨分组剥离保持原行为。",
+      "reopen_when": "上游净补丁变化，或 HTTP bridge 续接也需要直接报错。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     },
     {
       "pr": 9218,
@@ -358,14 +365,16 @@
         "backend/internal/service/openai_responses_rejected_field_retry.go",
         "backend/internal/service/openai_routing_hint.go"
       ],
-      "status": "keep-local-contract",
+      "status": "adapted-local-scope",
       "current_owners": [
-        "backend/internal/application/service/openai_gateway_service.go"
+        "backend/internal/application/service/openai_canonical_seed_json.go",
+        "backend/internal/application/service/openai_compat_prompt_cache_key.go",
+        "backend/internal/application/service/openai_content_session_seed.go"
       ],
-      "decision": "上游涉及 19 个文件、约 2,500 行的零拷贝重构改变请求体所有权和生命周期。本地已有独立的正文复用与限长路径，整体移植风险高于收益；需按本地基准单独设计。",
-      "reopen_when": "本地基准显示大正文 Responses 复制成为瓶颈，或上游补丁拆分为可独立验证的部分。",
+      "decision": "移植流式规范化 JSON：normalizeCompatSeedJSON 单趟写出与 encoding/json 字节等价的结果，无法证明等价时回退原实现，新旧节点会话种子一致。本地基准中 64 个工具定义约快 3.3 倍、分配从 4113 降到 1347；512 KiB 内联图片约快 3.3 倍、内存降 40%。上游合并入口与转发的重复扫描已由本地请求体索引覆盖；直接流式哈希会话种子未移植，因为本地调用方需要种子字符串，且种子拼接在大正文基准中不是瓶颈。",
+      "reopen_when": "上游净补丁变化，或本地基准显示会话种子拼接或请求体复制成为瓶颈。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     },
     {
       "pr": 9033,
@@ -386,14 +395,16 @@
         "backend/internal/service/openai_responses_rejected_field_retry.go",
         "backend/internal/service/openai_responses_rejected_field_retry_test.go"
       ],
-      "status": "keep-local-contract",
+      "status": "adapted-local-scope",
       "current_owners": [
-        "backend/internal/application/service/openai_codex_transform.go"
+        "backend/internal/application/service/openai_codex_transform.go",
+        "backend/internal/application/service/openai_responses_namespace.go",
+        "backend/internal/shared/apicompat/codex_bootstrap.go"
       ],
-      "decision": "上游新增 Codex 心跳指令和 external message 命名空间处理，涉及 Responses 输入改写和缓存前缀。本地转换链不同，需单独评估缓存命中和计费影响。",
-      "reopen_when": "受支持 Codex 版本默认发送心跳或 external message，且本地出现请求被拒。",
+      "decision": "长历史下仍识别并保留 Codex 心跳指令；Responses 转换保留 ExternalMessage 命名空间，拒绝字段重试不再剥离它。只改写被识别的 Codex 请求，其他请求和缓存前缀不变。",
+      "reopen_when": "上游净补丁变化，或 Codex 心跳/外部消息格式变化。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     },
     {
       "pr": 9158,
@@ -412,18 +423,19 @@
         "backend/internal/service/gateway_request_json_equivalence_test.go",
         "backend/internal/service/openai_gateway_chat_completions_anthropic_native.go"
       ],
-      "status": "keep-local-contract",
+      "status": "adapted-local-scope",
       "current_owners": [
+        "backend/internal/application/service/chat_completions_cache_control.go",
+        "backend/internal/application/service/gateway_claude_oauth_body.go",
         "backend/internal/application/service/gateway_forward_as_chat_completions.go"
       ],
-      "decision": "上游为 Chat Completions 转 Anthropic 自动插入 cache_control，会改变缓存写入计费和客户端未请求的缓存断点。本地保持客户端显式控制。",
-      "reopen_when": "产品决定为 Chat Completions 客户端默认开启 Anthropic 缓存。",
+      "decision": "Chat Completions 转 Anthropic 时，仅对 API Key 账号且映射模型为 Claude 的请求设置顶层 ephemeral cache_control；客户端显式传 null/false 时不注入，传入对象时原样保留。OAuth/SetupToken、Vertex、Bedrock 与非 Claude 模型不变。顶层断点计入 4 个上限且始终保留。缓存写入按上游 usage 结算。",
+      "reopen_when": "上游净补丁变化，或产品决定对 OAuth 账号或非 Claude 模型启用自动缓存。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     }
   ],
   "counts": {
-    "keep-local-contract": 7,
-    "adapted-local-scope": 9
+    "adapted-local-scope": 16
   }
 }

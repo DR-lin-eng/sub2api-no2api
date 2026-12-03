@@ -6,6 +6,7 @@
 - 调度与错误：池模式账号遇到模型不存在或上游不可达时只换号，不写默认本地冷却（#9237）。兼容端点只保留 400、404、413、422 的上游信息，其他不可换号状态返回 502 通用错误，并先记录 Ops 事件和透传规则（#9219）。选号失败日志增加 request_id 和按原因计数（#9231）。已输出内容后的流失败以 `stream_failed_after_output` 记录（#9222）。
 - 审核与 WS：审核快照把完整的内联栅格图片 base64 替换为占位符（#9218）。WS 每轮在有界用户队列中最多等待 60 秒，不再在用户满载时立即拒绝（#9239）。
 
-#9213 会改变已部署 HTTP bridge 阈值的默认语义；#9208 会把可重放的 previous_response 失效改为直接报错；#9230 依赖本地没有的分组模型目录；#9033、#9158 和 #9166 会改写请求或流协议并影响缓存计费；#9241 是涉及 19 个文件、约 2,500 行的请求体所有权重构。这七项保留本地契约，`capability_complete` 为 `false`，重开条件写在台账中。
+- OpenAI/Codex：WS 握手记录上游通告的单条消息上限，只在低于本地 15 MiB bridge 阈值时下调（#9213）。本地重放不覆盖完整链时保留 previous_response_id，WSv2 粘性未命中直接报 previous_response_not_found（#9208）。上游 `/models` 全部失败或返回空清单时，用分组可调度账号的模型构建 Codex 清单（#9230）。长历史下保留 Codex 心跳指令和 ExternalMessage 命名空间（#9033）。会话种子的 JSON 规范化改为单趟流式写出（#9241）。
+- Claude/Gemini：Chat Completions 转 Anthropic 时，API Key 账号的 Claude 模型默认设置顶层 cache_control，客户端传 null/false 可关闭（#9158）。Vertex 服务账号的 `/v1/messages` 响应按 Claude Code 格式渲染，带前缀的 thinking 签名可安全回放（#9166）。
 
-本批不新增迁移、Redis 键或配置项。旧节点继续使用原错误映射、立即拒绝的 WS 用户槽位和原诊断格式，新旧节点可以混合运行和回退。详见[验证记录](reviews/upstream-sync-20261203/README.md)。
+本批不新增迁移、Redis 键或配置项，会话种子与旧节点字节一致。混合运行时旧节点仍使用原错误映射、立即拒绝的 WS 用户槽位、不注入 cache_control，旧节点不识别带前缀的 Vertex thinking 签名，会在回放时丢弃；这些差异只影响缓存命中或单次请求行为，不影响计费正确性，可以回退。详见[验证记录](reviews/upstream-sync-20261203/README.md)。
