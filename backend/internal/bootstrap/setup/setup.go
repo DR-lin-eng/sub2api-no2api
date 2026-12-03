@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -184,17 +185,19 @@ func NeedsSetup() bool {
 }
 
 func buildPostgresDSN(cfg *DatabaseConfig, dbName string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "host=%s port=%d user=%s", cfg.Host, cfg.Port, cfg.User)
 	// An empty "password=" would swallow the next keyword as its value.
-	if cfg.Password == "" {
-		return fmt.Sprintf(
-			"host=%s port=%d user=%s dbname=%s sslmode=%s",
-			cfg.Host, cfg.Port, cfg.User, dbName, cfg.SSLMode,
-		)
+	if cfg.Password != "" {
+		fmt.Fprintf(&b, " password=%s", cfg.Password)
 	}
-	return fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Host, cfg.Port, cfg.User, cfg.Password, dbName, cfg.SSLMode,
-	)
+	fmt.Fprintf(&b, " dbname=%s sslmode=%s", dbName, cfg.SSLMode)
+	// Setup runs before config.yaml exists, so honor the same environment
+	// override the server uses for database.query_exec_mode.
+	if mode := strings.TrimSpace(os.Getenv("DATABASE_QUERY_EXEC_MODE")); slices.Contains(config.DatabaseQueryExecModes, mode) {
+		fmt.Fprintf(&b, " default_query_exec_mode=%s", mode)
+	}
+	return b.String()
 }
 
 func buildDatabaseConnectionDSNs(cfg *DatabaseConfig) (bootstrapDSN, targetDSN string) {
@@ -530,11 +533,7 @@ func createInstallLock() error {
 }
 
 func initializeDatabase(cfg *SetupConfig) error {
-	dsn := fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Database.Host, cfg.Database.Port, cfg.Database.User,
-		cfg.Database.Password, cfg.Database.DBName, cfg.Database.SSLMode,
-	)
+	dsn := buildPostgresDSN(&cfg.Database, cfg.Database.DBName)
 
 	db, err := pgsql.Open(dsn)
 	if err != nil {
@@ -560,11 +559,7 @@ func (cfg *SetupConfig) migrationTimeout() time.Duration {
 }
 
 func createAdminUser(cfg *SetupConfig) (bool, string, error) {
-	dsn := fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Database.Host, cfg.Database.Port, cfg.Database.User,
-		cfg.Database.Password, cfg.Database.DBName, cfg.Database.SSLMode,
-	)
+	dsn := buildPostgresDSN(&cfg.Database, cfg.Database.DBName)
 
 	db, err := pgsql.Open(dsn)
 	if err != nil {
