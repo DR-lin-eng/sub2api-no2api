@@ -41,6 +41,8 @@ sequenceDiagram
 
 流式事件可能在最终用量结算前已经发送给客户端；这也是结算必须可恢复、幂等且不能依赖客户端连接继续存活的原因。
 
+`/v1/messages` 的 handler 持有用户槽位和在途余额预留，每次账号尝试独立交接账号槽位。备用分组重新检查计费资格，再开始该分组自己的选号和重试。Responses `Forward` 依次进行路由、请求改写、HTTP 或 WS 发送与响应归集。SSE 读取和下游提交共享同一次尝试的状态，租约与续链则由 WS 会话管理，每轮独立采集事件和用量。实现入口见 [应用服务索引](../backend/internal/application/service/README.md)和 [HTTP Handler 索引](../backend/internal/transport/http/handler/README.md)。
+
 OpenAI 原生与兼容转换在终止事件保留上游实际 `service_tier`，结算优先使用该值，缺失时使用请求档位。
 GPT-6.2 的请求参数与推理强度在最终账号模型映射后规范化；Ultrafast 优惠按计费时间自动切换，
 并保留动态/渠道基础价及既有长上下文规则。价卡和协议边界见 [GPT-6 模型说明](GPT6_MODELS.md)。

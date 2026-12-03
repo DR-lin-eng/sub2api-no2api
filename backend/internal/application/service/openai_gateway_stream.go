@@ -1,0 +1,155 @@
+package service
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/gin-gonic/gin"
+)
+
+// openaiStreamingResult streaming response result
+type openaiStreamingResult struct {
+	usage            *OpenAIUsage
+	firstTokenMs     *int
+	responseID       string
+	imageCount       int
+	imageOutputSizes []string
+	// searchCount is the number of xAI server-side search calls (Grok only).
+	searchCount int
+}
+
+func (s *OpenAIGatewayService) handleStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel string) (*openaiStreamingResult, error) {
+	return s.handleStreamingResponseWithReasoning(ctx, resp, c, account, startTime, originalModel, mappedModel, "")
+}
+
+func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel, reasoningEffort string) (*openaiStreamingResult, error) {
+	s.adaptOpenAIHTTP200JSONError(resp)
+	beginOpenAITimingObservation(c)
+	visibleOutputTTFT := s.useOpenAIVisibleOutputTTFT(ctx)
+	observer := upstreamResponseModelObserverFromContext(c)
+	if observer == nil {
+		observer = beginUpstreamResponseModelObservation(c)
+	}
+	firstOutputTimeout := time.Duration(0)
+	if account != nil && account.Platform == PlatformOpenAI {
+		firstOutputTimeout = s.openAIFirstOutputTimeoutWithContext(ctx, reasoningEffort)
+	}
+	guardFirstOutput := firstOutputTimeout > 0
+
+	stream := openAIResponsesStream{
+		service: s, ctx: ctx, c: c, account: account,
+		upstreamBody: resp.Body, upstreamHeaders: resp.Header,
+		startTime: startTime, originalModel: originalModel, mappedModel: mappedModel, reasoningEffort: reasoningEffort,
+		visibleOutputTTFT: visibleOutputTTFT, modelObserver: observer,
+		firstOutputTimeout: firstOutputTimeout, guardFirstOutput: guardFirstOutput,
+		stageFirstOutput: account != nil && account.Platform == PlatformOpenAI,
+	}
+	if err := stream.prepareDownstream(); err != nil {
+		return nil, err
+	}
+	defer stream.closeFirstOutputStage()
+	stream.prepareUsage()
+	return stream.readResponse()
+}
+
+// openAIResponsesStream owns the downstream state of one upstream HTTP attempt.
+// The scan goroutine only uses the scanner, the scan guard, and its bounded queue.
+type openAIResponsesStream struct {
+	service         *OpenAIGatewayService
+	ctx             context.Context
+	c               *gin.Context
+	account         *Account
+	upstreamBody    io.ReadCloser
+	upstreamHeaders http.Header
+	startTime       time.Time
+	originalModel   string
+	mappedModel     string
+	reasoningEffort string
+	modelObserver   *upstreamResponseModelObserver
+
+	writer                http.ResponseWriter
+	flusher               http.Flusher
+	bufferedWriter        bufio.Writer
+	attemptHeaders        http.Header
+	lastDownstreamWriteAt time.Time
+	clientDisconnected    bool // Drain upstream to collect usage after a downstream write failure.
+	clientOutputStarted   bool
+	errorEventSent        bool
+
+	stageFirstOutput            bool
+	guardFirstOutput            bool
+	firstOutputStage            openAIFirstOutputStage
+	firstOutputTimeout          time.Duration
+	firstOutputTimer            *time.Timer
+	firstOutputCh               <-chan time.Time
+	firstOutputProgressObserved bool
+	maxLineSize                 int
+	scanGuard                   *atomic.Bool
+	event                       openAIResponsesSSEEvent
+
+	visibleOutputTTFT     bool
+	visibleOutputObserved bool
+	firstTokenMs          *int
+	// A control event can supply local TTFT, but only a successful terminal event promotes it.
+	localFirstEventTTFTMs *int
+
+	upstreamKeepaliveEventLine       bool
+	upstreamKeepaliveData            bool
+	pendingErrorEvent                bool
+	seenUpstreamDataEvent            bool
+	sawOutputProgressEvent           bool
+	semanticOutputSeen               bool
+	sawTerminalEvent                 bool
+	sawFailedEvent                   bool
+	sawResponseFailedEvent           bool
+	successfulTerminalEvent          bool
+	capacityFailoverSuppressedLogged bool
+	upstreamRequestID                string
+	failedMessage                    string
+	earlyErr                         error
+
+	usage             *OpenAIUsage
+	responseID        string
+	imageCounter      openAIImageOutputCounter
+	countGrokSearch   bool
+	searchCount       int
+	searchSeen        map[string]struct{}
+	needModelReplace  bool
+	createdAtStamper  responsesCreatedAtStamper
+	outputAccumulator apicompat.BufferedResponseAccumulator
+	doneItems         responsesStreamOutputItems
+	imageOutputs      []json.RawMessage
+	seenImages        map[string]struct{}
+}
+
+// openAIResponsesSSEEvent accumulates flags for the current frame until its blank line.
+type openAIResponsesSSEEvent struct {
+	inProgress                bool
+	startsClientOutput        bool
+	completesFirstOutput      bool
+	startsVisibleOutput       bool
+	startsTTFT                bool
+	startsLocalFirstEventTTFT bool
+	completesControlOutput    bool
+	controlOutput             bool
+	shouldFlush               bool
+}
+
+func (f *openAIResponsesStream) prepareUsage() {
+	f.usage = &OpenAIUsage{}
+	f.imageCounter = *newOpenAIImageOutputCounter()
+	f.countGrokSearch = f.account != nil && f.account.IsGrok()
+	if f.countGrokSearch {
+		f.searchSeen = make(map[string]struct{})
+	}
+	f.needModelReplace = f.originalModel != f.mappedModel
+	f.outputAccumulator.XAIServerSideSearch = f.countGrokSearch
+	f.upstreamRequestID = strings.TrimSpace(f.upstreamHeaders.Get("x-request-id"))
+}

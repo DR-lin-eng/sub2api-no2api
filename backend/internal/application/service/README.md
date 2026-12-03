@@ -80,7 +80,15 @@
 | `ratelimit_oauth_401_delete.go` | 网关 OAuth 401 自动删除准入、凭据 CAS 结果和运行态清理 |
 | `openai_codex_remote_control_client.go` | 绑定 OAuth credential owner、安装状态与账号出口的 native controller client 工厂 |
 | `openai_codex_remote_control_store.go` | Codex Remote Control enrollment token 的账号级加密持久化适配 |
-| `openai_gateway_forward.go`, `openai_gateway_forward_prepare.go`, `openai_gateway_request_build.go`, `openai_gateway_forward_response.go` | OpenAI 转发编排、HTTP 上游请求构造，以及成功后的响应绑定/额度快照 |
+| `openai_gateway_forward.go`, `openai_gateway_forward_routing.go`, `openai_gateway_forward_payload.go` | Responses 的入口编排、协议分流、请求改写和图片计费参数 |
+| `openai_gateway_forward_http.go`, `openai_gateway_forward_ws.go` | HTTP 尝试与 WS 重连。各路径管理自己的重试预算，WS 回退时交还可供 HTTP 重放的请求 |
+| `openai_gateway_stream*.go`, `openai_gateway_response_*.go` | SSE 读取、事件处理和首次输出暂存，非流式聚合与共享的用量解析 |
+| `openai_ws_forwarder_ingress*.go` | 下游 WS 的首帧、HTTP 桥接、池化租约、请求续链与逐轮转发 |
+| `openai_ws_forwarder_v2*.go` | HTTP 转上游 WS 的握手、发送、响应读取与输出收尾 |
+| `openai_account_scheduler*.go` | 账号选择入口、粘性会话、负载排序/槽位、额度与成本信号、配置和指标 |
+| `account_capabilities.go`, `account_model_mapping.go`, `account_upstream_endpoints.go`, `account_quota.go`, `account_retry_policy.go` | 账号能力、模型映射、上游端点、配额窗口及重试配置的读取规则 |
+| `gemini_messages_forward.go`, `gemini_native_forward.go`, `gemini_messages_request_conversion.go`, `gemini_compat_response.go`, `gemini_upstream_error_policy.go` | Gemini Messages 与原生入口的转发、协议转换及共享错误策略 |
+| `ratelimit_service.go`, `ratelimit_429.go`, `ratelimit_anthropic_window_state.go`, `ratelimit_gemini_quota.go`, `ratelimit_recovery.go` | 上游错误分派、429 冷却、供应商窗口状态与账号恢复 |
 | `openai_responses_image_api_bridge.go`, `openai_responses_image_plan.go`, `http_upstream_profile.go` | Responses 图片/遮罩解析、共享下载与单图子请求；用户远程输入携带独立公开地址策略，管理员私网上游配置不放宽此策略 |
 | `invalid_auth_abuse_limiter.go`, `cloudflare_ingress_settings.go` | 无效 API Key 来源计数、本地临时封禁，以及 Access Rule/WAF 双模式的 Cloudflare 加密持久设置与边缘端口 |
 
@@ -90,7 +98,7 @@ JSON patch、WS 握手快照复用及流式编解码的性能边界与 Docker �
 
 `openai_request_integrity_observe.go` 在诊断准入后捕获原始请求快照；`image_output_accounting_view.go` 为图片计数提供局部只读投影，并在重复字段时保留原路径查询语义。WS JSON 修复/校验状态由 `openai_sse_json_documents.go` 管理，envelope 的持久身份字符串独立保存。
 
-单个功能按 `types/plan/request/forward/response/billing/runtime` 职责拆文件，不按“公共 helper”堆积。新增功能若不需要访问本包大量私有状态，应建立 `modules/<domain>` 并通过接口接入。
+按状态和生命周期确定职责。路由阶段产生协议选择，改写阶段交给传输已准备的请求，传输管理本次尝试的连接和重试。SSE 的提交状态仅属于当前上游尝试。原生 WS 的模型继承和租约属于会话，事件计数、临时缓冲与用量属于单轮。使用这些阶段本身的输入和结果接续流程。新增独立功能优先在 `modules/<domain>` 建立自己的接口和实现。
 
 本包禁止导入 `internal/infrastructure/repository`；例外只能在 lint 配置中显式记录并附迁移原因。
 

@@ -606,6 +606,7 @@ type bufferedFuncCall struct {
 // BufferedResponseAccumulator collects content from Responses SSE delta events
 // so that non-streaming handlers can reconstruct output when the terminal event
 // (response.completed / response.done) carries an empty output array.
+// Its zero value is ready to use.
 type BufferedResponseAccumulator struct {
 	XAIServerSideSearch  bool
 	text                 strings.Builder
@@ -637,6 +638,9 @@ func (a *BufferedResponseAccumulator) ProcessEvent(event *ResponsesStreamEvent) 
 		}
 	case "response.output_item.added":
 		if event.Item != nil && (event.Item.Type == "function_call" || event.Item.Type == "custom_tool_call") {
+			if a.outputIndexToFuncIdx == nil {
+				a.outputIndexToFuncIdx = make(map[int]int)
+			}
 			idx := len(a.funcCalls)
 			a.outputIndexToFuncIdx[event.OutputIndex] = idx
 			a.funcCalls = append(a.funcCalls, &bufferedFuncCall{

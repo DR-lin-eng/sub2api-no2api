@@ -21,6 +21,8 @@ handler 负责协议边界：校验请求、提取调用上下文、调用 appli
 
 `gateway_handler.go` 只保存 handler 状态与构造器，端点和协议辅助拆在 `gateway_handler_messages.go`, `gateway_handler_models.go`, `gateway_handler_usage.go`, `gateway_handler_errors.go`, `gateway_handler_count_tokens.go`, `gateway_handler_billing_errors.go` 和 `gateway_handler_support.go`。
 
+`gateway_handler_messages.go` 管理请求校验、用户槽位和计费准入。`gateway_handler_messages_admission.go` 管理选号后的槽位交接、调度复查和粘性会话。`gateway_handler_messages_forward.go` 管理协议分流、账号重试和备用分组。`gateway_handler_messages_usage.go` 在请求内提取计费参数，再提交给现有用量队列。
+
 `openai_gateway_handler.go` 只保存 handler 状态、构造器和共享映射辅助；Responses、Messages、WebSocket、调度、错误处理及网络安全策略分别位于同名前缀的 `responses`, `messages`, `websocket`, `responses_scheduling`, `support` 和 `cyber_policy` 文件。
 
 本包不得导入 repository、Ent、GORM 或 Redis。长 handler 应把协议写入器、失败映射和子流程拆到同名前缀文件。

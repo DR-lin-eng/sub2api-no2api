@@ -1,0 +1,81 @@
+package handler
+
+import (
+	"context"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+)
+
+func (h *GatewayHandler) incrementMessagesRPM(c *gin.Context, reqLog *zap.Logger, account *service.Account) {
+	// RPM 计数递增（Forward 成功后）
+	// 注意：TOCTOU 竞态是已知且可接受的设计权衡，与 WindowCost 一致的 soft-limit 模式。
+	// 在高并发下可能短暂超出 RPM 限制，但不会导致请求失败。
+	if account.IsAnthropicOAuthOrSetupToken() && account.GetBaseRPM() > 0 {
+		if err := h.gatewayService.IncrementAccountRPM(c.Request.Context(), account.ID); err != nil {
+			reqLog.Warn("gateway.rpm_increment_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+		}
+	}
+}
+
+func (h *GatewayHandler) submitMessagesUsage(c *gin.Context, req *messagesRequest, group messagesBillingGroup, account *service.Account, attemptParsedReq *service.ParsedRequest, forceCacheBilling bool, usageResult *service.ForwardResult) {
+	if usageResult == nil {
+		return
+	}
+	// Only capture billing inputs for the worker. The request and retry state remain with the handler.
+	apiKey, subscription := group.key, group.subscription
+	userID, reqModel, pricingAt := req.subject.UserID, req.model, req.pricingAt
+	channelMapping := req.mapping
+	userAgent := c.GetHeader("User-Agent")
+	clientIP := ip.GetClientIP(c)
+	requestPayloadHash := service.HashUsageRequestPayload(attemptParsedReq.Body.Bytes())
+	inboundEndpoint := GetInboundEndpoint(c)
+	upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
+
+	if usageResult.ReasoningEffort == nil {
+		usageResult.ReasoningEffort = service.NormalizeClaudeOutputEffort(attemptParsedReq.OutputEffort)
+	}
+	if usageResult.ReasoningEffort == nil && attemptParsedReq.ThinkingEnabled {
+		protocolModel := usageResult.UpstreamModel
+		if protocolModel == "" {
+			protocolModel = usageResult.Model
+		}
+		usageResult.ReasoningEffort = service.DefaultEffortForThinkingEnabled(protocolModel)
+	}
+
+	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+	sessionID := service.ExtractClientSessionID(c)
+	channelUsageFields := clientRequestedUsageFields(c, channelMapping, reqModel, usageResult.UpstreamModel)
+	h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
+		if err := h.gatewayService.RecordUsage(ctx, &service.RecordUsageInput{
+			Result:             usageResult,
+			QuotaPlatform:      quotaPlatform,
+			APIKey:             apiKey,
+			User:               apiKey.User,
+			Account:            account,
+			Subscription:       subscription,
+			PricingAt:          pricingAt,
+			InboundEndpoint:    inboundEndpoint,
+			UpstreamEndpoint:   upstreamEndpoint,
+			UserAgent:          userAgent,
+			IPAddress:          clientIP,
+			SessionID:          sessionID,
+			RequestPayloadHash: requestPayloadHash,
+			ForceCacheBilling:  forceCacheBilling,
+			APIKeyService:      h.apiKeyService,
+			ChannelUsageFields: channelUsageFields,
+		}); err != nil {
+			logger.L().With(
+				zap.String("component", "handler.gateway.messages"),
+				zap.Int64("user_id", userID),
+				zap.Int64("api_key_id", apiKey.ID),
+				zap.Any("group_id", apiKey.GroupID),
+				zap.String("model", reqModel),
+				zap.Int64("account_id", account.ID),
+			).Error("gateway.record_usage_failed", zap.Error(err))
+		}
+	})
+}
