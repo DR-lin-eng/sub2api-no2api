@@ -49,6 +49,16 @@ func unmarshal(data []byte, v any) error {
 	return json.Unmarshal(data, v)
 }
 
+// unmarshalNested only falls back for invalid JSON, which encoding/json rejects
+// before calling any UnmarshalJSON method.
+func unmarshalNested(data []byte, v any) error {
+	err := gojson.Unmarshal(data, v)
+	if err != nil && !gojson.Valid(data) {
+		return json.Unmarshal(data, v)
+	}
+	return err
+}
+
 var (
 	jsonUnmarshalerType = reflect.TypeFor[json.Unmarshaler]()
 	textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()

@@ -13,7 +13,7 @@ func (details *AnthropicPromptTokensDetails) UnmarshalJSON(data []byte) error {
 	var decoded struct {
 		CachedTokens *int `json:"cached_tokens"`
 	}
-	if err := jsonx.Unmarshal(data, &decoded); err != nil {
+	if err := jsonx.UnmarshalNested(data, &decoded); err != nil {
 		return err
 	}
 	*details = AnthropicPromptTokensDetails{}
@@ -77,7 +77,7 @@ func (usage *AnthropicUsage) UnmarshalJSON(data []byte) error {
 		CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
 		CachedTokens             *int `json:"cached_tokens"`
 	}
-	if err := jsonx.Unmarshal(data, &decoded); err != nil {
+	if err := jsonx.UnmarshalNested(data, &decoded); err != nil {
 		return err
 	}
 	*usage = AnthropicUsage(decoded.usageAlias)

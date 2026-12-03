@@ -5,6 +5,7 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
@@ -169,4 +170,32 @@ func FuzzJSONXMatchesEncodingJSON(f *testing.F) {
 			requireJSONXMarshalEqual(t, name, want)
 		}
 	})
+}
+
+func TestJSONXDeepInvalidToolTreeStaysLinear(t *testing.T) {
+	const depth = 64
+	doc := `{"type":1}`
+	for range depth {
+		doc = `{"type":"namespace","tools":[` + doc + `]}`
+	}
+	doc = `{"model":"m","tools":[` + doc + `]}`
+	done := make(chan struct{})
+	var want, got ResponsesRequest
+	var wantErr, gotErr error
+	go func() {
+		defer close(done)
+		wantErr = json.Unmarshal([]byte(doc), &want)
+		gotErr = jsonx.Unmarshal([]byte(doc), &got)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("decoding a deep invalid tool tree did not finish")
+	}
+	if wantErr == nil || gotErr == nil {
+		t.Fatalf("want errors, std=%v jsonx=%v", wantErr, gotErr)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("state differs: std=%#v jsonx=%#v", want, got)
+	}
 }
