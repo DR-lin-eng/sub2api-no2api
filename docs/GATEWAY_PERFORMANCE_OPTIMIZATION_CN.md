@@ -58,4 +58,4 @@
 
 ## 协议转换 JSON codec
 
-协议转换热路径改用 [`internal/shared/jsonx`](../backend/internal/shared/jsonx/README.md)，默认后端为 `goccy/go-json`，`-tags=jsonx_std` 可回退到 `encoding/json`。范围限于 `apicompat`、`antigravity` 及 OpenAI/Gemini/Antigravity 网关的协议转换文件，不做全仓替换。`encoding/json/v2`、`go-json-experiment/json/v1` 与 sonic 因逐字节兼容性问题未采用。pprof 基线、候选对比、Docker 复跑命令和函数级结果见 [协议转换 JSON codec 评估](reviews/protocol-json-codec-20261203/README.md)。
+Anthropic、Responses、Chat Completions 和 Gemini 的兼容转换通过 [`internal/shared/jsonx`](../backend/internal/shared/jsonx/README.md) 加速常用的 JSON 编解码。纯校验、大包解码和 Responses 转 Anthropic 的请求转换沿用标准库。Docker 可用 `--build-arg GO_EXTRA_BUILD_TAGS=jsonx_std` 构建标准库版本。函数级基准、升级回退和差异决定见 [PR #269 审查](reviews/protocol-json-codec-20261203/README.md)。
