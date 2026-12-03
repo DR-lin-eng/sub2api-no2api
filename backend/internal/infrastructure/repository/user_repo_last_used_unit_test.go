@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,7 +34,7 @@ func TestUserRepositoryGetLatestUsedAtByUserIDsUsesLateralProbe(t *testing.T) {
 
 	// User 9 has no usage rows, so it is absent from the result set.
 	mock.ExpectQuery(latestUsedAtLateralQueryPattern).
-		WithArgs(pq.Array([]int64{7, 8, 9})).
+		WithArgs(pgsql.Array([]int64{7, 8, 9})).
 		WillReturnRows(sqlmock.NewRows([]string{"user_id", "created_at"}).
 			AddRow(int64(7), newestFor7).
 			AddRow(int64(8), newestFor8))
@@ -72,7 +72,7 @@ func TestUserRepositoryGetLatestUsedAtByUserIDsNoUsageRows(t *testing.T) {
 	repo := newUserRepositoryWithSQL(nil, db)
 
 	mock.ExpectQuery(latestUsedAtLateralQueryPattern).
-		WithArgs(pq.Array([]int64{42})).
+		WithArgs(pgsql.Array([]int64{42})).
 		WillReturnRows(sqlmock.NewRows([]string{"user_id", "created_at"}))
 
 	got, err := repo.GetLatestUsedAtByUserIDs(context.Background(), []int64{42})
@@ -88,7 +88,7 @@ func TestUserRepositoryGetLatestUsedAtByUserIDReusesBatchQuery(t *testing.T) {
 
 	newest := time.Date(2026, 5, 5, 4, 3, 2, 0, time.UTC)
 	mock.ExpectQuery(latestUsedAtLateralQueryPattern).
-		WithArgs(pq.Array([]int64{7})).
+		WithArgs(pgsql.Array([]int64{7})).
 		WillReturnRows(sqlmock.NewRows([]string{"user_id", "created_at"}).AddRow(int64(7), newest))
 
 	got, err := repo.GetLatestUsedAtByUserID(context.Background(), 7)
@@ -97,7 +97,7 @@ func TestUserRepositoryGetLatestUsedAtByUserIDReusesBatchQuery(t *testing.T) {
 	require.True(t, got.Equal(newest))
 
 	mock.ExpectQuery(latestUsedAtLateralQueryPattern).
-		WithArgs(pq.Array([]int64{8})).
+		WithArgs(pgsql.Array([]int64{8})).
 		WillReturnRows(sqlmock.NewRows([]string{"user_id", "created_at"}))
 	missing, err := repo.GetLatestUsedAtByUserID(context.Background(), 8)
 	require.NoError(t, err)
@@ -110,7 +110,7 @@ func TestUserRepositoryGetLatestUsedAtByUserIDsPropagatesQueryError(t *testing.T
 	repo := newUserRepositoryWithSQL(nil, db)
 
 	mock.ExpectQuery(latestUsedAtLateralQueryPattern).
-		WithArgs(pq.Array([]int64{7})).
+		WithArgs(pgsql.Array([]int64{7})).
 		WillReturnError(context.DeadlineExceeded)
 
 	got, err := repo.GetLatestUsedAtByUserIDs(context.Background(), []int64{7})
