@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -119,8 +120,9 @@ type windowStatsCache struct {
 
 // antigravityUsageCache 缓存 Antigravity 额度数据
 type antigravityUsageCache struct {
-	usageInfo *UsageInfo
-	timestamp time.Time
+	accessTokenHash [sha256.Size]byte
+	usageInfo       *UsageInfo
+	timestamp       time.Time
 }
 
 const (
@@ -1283,7 +1285,7 @@ func cloneAntigravityUsageForRead(info *UsageInfo) *UsageInfo {
 	return &copy
 }
 
-func (s *AccountUsageService) cachedAntigravityUsage(accountID int64, force bool) (*UsageInfo, bool) {
+func (s *AccountUsageService) cachedAntigravityUsage(accountID int64, accessTokenHash [sha256.Size]byte, force bool) (*UsageInfo, bool) {
 	if force {
 		return nil, false
 	}
@@ -1296,23 +1298,38 @@ func (s *AccountUsageService) cachedAntigravityUsage(accountID int64, force bool
 		s.cache.antigravityCache.Delete(accountID)
 		return nil, false
 	}
+	if entry.accessTokenHash != accessTokenHash {
+		return nil, false
+	}
 	return cloneAntigravityUsageForRead(entry.usageInfo), true
 }
 func (s *AccountUsageService) getAntigravityUsage(ctx context.Context, account *Account, force ...bool) (*UsageInfo, error) {
+	now := time.Now()
+	if account.Type == AccountTypeOAuth {
+		// OAuth stores expires_at with a refresh margin, before the provider deadline.
+		if expiresAt := account.GetCredentialAsTime("expires_at"); expiresAt != nil && !now.Before(expiresAt.Add(antigravityOAuthExpirySkew)) {
+			return applyAntigravityAccountStatus(&UsageInfo{
+				UpdatedAt: &now,
+				ErrorCode: errorCodeAccessTokenExpired,
+				Error:     "OAuth access token expired",
+			}, account), nil
+		}
+	}
 	if s.antigravityQuotaFetcher == nil || !s.antigravityQuotaFetcher.CanFetch(account) {
-		now := time.Now()
 		return &UsageInfo{UpdatedAt: &now}, nil
 	}
 
 	forceProbe := len(force) > 0 && force[0]
-	if usage, ok := s.cachedAntigravityUsage(account.ID, forceProbe); ok {
-		return usage, nil
+	// Cache entries are bound to the access token they were fetched with, so a
+	// re-authorized account never shows the previous token's quota or error.
+	accessTokenHash := sha256.Sum256([]byte(account.GetCredential("access_token")))
+	if usage, ok := s.cachedAntigravityUsage(account.ID, accessTokenHash, forceProbe); ok {
+		return applyAntigravityAccountStatus(usage, account), nil
 	}
 
-	// 2. singleflight 防止并发击穿
-	flightKey := fmt.Sprintf("ag-usage:%d", account.ID)
+	flightKey := fmt.Sprintf("ag-usage:%d:%x", account.ID, accessTokenHash)
 	result, flightErr, _ := s.cache.antigravityFlight.Do(flightKey, func() (any, error) {
-		if usage, ok := s.cachedAntigravityUsage(account.ID, forceProbe); ok {
+		if usage, ok := s.cachedAntigravityUsage(account.ID, accessTokenHash, forceProbe); ok {
 			return usage, nil
 		}
 
@@ -1324,18 +1341,18 @@ func (s *AccountUsageService) getAntigravityUsage(ctx context.Context, account *
 		fetchResult, err := s.antigravityQuotaFetcher.FetchQuota(fetchCtx, account, proxyURL)
 		if err != nil {
 			degraded := buildAntigravityDegradedUsage(err)
-			enrichUsageWithAccountError(degraded, account)
 			s.cache.antigravityCache.Store(account.ID, &antigravityUsageCache{
-				usageInfo: degraded,
-				timestamp: time.Now(),
+				accessTokenHash: accessTokenHash,
+				usageInfo:       degraded,
+				timestamp:       time.Now(),
 			})
 			return degraded, nil
 		}
 
-		enrichUsageWithAccountError(fetchResult.UsageInfo, account)
 		s.cache.antigravityCache.Store(account.ID, &antigravityUsageCache{
-			usageInfo: fetchResult.UsageInfo,
-			timestamp: time.Now(),
+			accessTokenHash: accessTokenHash,
+			usageInfo:       fetchResult.UsageInfo,
+			timestamp:       time.Now(),
 		})
 		return fetchResult.UsageInfo, nil
 	})
@@ -1348,7 +1365,22 @@ func (s *AccountUsageService) getAntigravityUsage(ctx context.Context, account *
 		now := time.Now()
 		return &UsageInfo{UpdatedAt: &now}, nil
 	}
-	return cloneAntigravityUsageForRead(usage), nil
+	return applyAntigravityAccountStatus(cloneAntigravityUsageForRead(usage), account), nil
+}
+
+// applyAntigravityAccountStatus derives account-level flags on a caller-owned
+// copy. Quota auth errors only prove the access token failed; reauthorization
+// is required only when refresh is impossible or was rejected.
+func applyAntigravityAccountStatus(usage *UsageInfo, account *Account) *UsageInfo {
+	if account.Type == AccountTypeOAuth && (usage.ErrorCode == errorCodeUnauthenticated || usage.ErrorCode == errorCodeAccessTokenExpired) {
+		message := strings.ToLower(strings.TrimSpace(account.ErrorMessage))
+		refreshRejected := account.Status == StatusError &&
+			strings.HasPrefix(message, "token refresh failed (non-retryable):") &&
+			(strings.Contains(message, "invalid_grant") || strings.Contains(message, "invalid_refresh_token"))
+		usage.NeedsReauth = refreshRejected || strings.TrimSpace(account.GetCredential("refresh_token")) == ""
+	}
+	enrichUsageWithAccountError(usage, account)
+	return usage
 }
 
 func (s *AccountUsageService) getGrokUsage(ctx context.Context, account *Account, force bool) (*UsageInfo, error) {
@@ -1550,8 +1582,8 @@ func buildAntigravityDegradedUsage(err error) *UsageInfo {
 	case strings.Contains(errStr, "HTTP 401") ||
 		strings.Contains(errStr, "UNAUTHENTICATED") ||
 		strings.Contains(errStr, "invalid_grant"):
+		// This endpoint only checks the access token.
 		info.ErrorCode = errorCodeUnauthenticated
-		info.NeedsReauth = true
 	case strings.Contains(errStr, "HTTP 429"):
 		info.ErrorCode = errorCodeRateLimited
 	default:

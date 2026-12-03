@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "project_baseline": "0d41f2a1f2b7b5097511f08de49ce83b2084f666",
+  "upstream_base": "667902572f6d8a064dd29cbdd05609acc549f7d6",
+  "upstream_head": "874e1b337a0d3b2c9c476454909cec1df119e8a7",
+  "upstream_commit_count": 52,
+  "upstream_range_diff_sha256": "91371a541163375ef427dbecd336e3d600e4948caa65c956c198863db213abe6",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261202-pr9162/UPSTREAM_PRS.json",
+      "sha256": "f30789cd885cfd2d9e139fcb3a86c3dad1e014ba425ee6c353c86f4416c66b0b"
+    }
+  ],
+  "entries": [
+    {
+      "pr": 9166,
+      "merge_sha": "524e8df85021d4af3c0d666c9c54f67401d0375d",
+      "title": "Merge pull request #9166 from Imccccc/upstream/vertex-messages-claude-code",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9166",
+      "diff_sha256": "8f71867dfef3410580b32e83c54f60f3a902fb821251522c2ba050a540be5abd",
+      "files": [
+        "backend/internal/pkg/antigravity/finish_reason_test.go",
+        "backend/internal/pkg/antigravity/gemini_types.go",
+        "backend/internal/pkg/antigravity/response_transformer.go",
+        "backend/internal/pkg/antigravity/signature_part_test.go",
+        "backend/internal/pkg/antigravity/stream_transformer.go",
+        "backend/internal/pkg/antigravity/text_signature_drop_test.go",
+        "backend/internal/pkg/antigravity/thinking_signature_prefix_test.go",
+        "backend/internal/service/antigravity_gateway_streaming.go",
+        "backend/internal/service/gemini_messages_compat_service.go",
+        "backend/internal/service/gemini_messages_history_test.go",
+        "backend/internal/service/gemini_messages_vertex_finish_test.go",
+        "backend/internal/service/gemini_messages_vertex_render_test.go",
+        "backend/internal/service/gemini_messages_vertex_signature_test.go",
+        "backend/internal/service/gemini_messages_vertex_text_signature_test.go"
+      ],
+      "status": "keep-local-contract",
+      "current_owners": [
+        "backend/internal/application/service/antigravity_gateway_service.go"
+      ],
+      "decision": "上游为 Vertex messages 新增 Claude Code 流转换和思考签名前缀，涉及流式协议、签名兼容和计费。本地 Vertex 路径不同，本批不引入。",
+      "reopen_when": "产品要求 Vertex 支持 Claude Code，或本地 Vertex messages 出现签名/流格式回归。",
+      "diff_review_closed": true,
+      "capability_complete": false
+    },
+    {
+      "pr": 9221,
+      "merge_sha": "db62b187dcde42e0f63f54aeed0d07a38aa00f05",
+      "title": "Merge pull request #9221 from debug-zhang/fix/7867-user-last-used-query",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9221",
+      "diff_sha256": "5981ffcbd8142bb3251a1994e2d20fdce71dc1a6b1e5ed4b49e0723df0e70e7a",
+      "files": [
+        "backend/internal/repository/user_repo.go",
+        "backend/internal/repository/user_repo_last_used_unit_test.go",
+        "backend/internal/repository/user_repo_sort_integration_test.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/infrastructure/repository/user_repo.go"
+      ],
+      "decision": "最近使用时间改为按用户逐个走 usage_logs 的 (user_id, created_at) 索引取最新一条，不做全表聚合；列表页只查当前页用户。",
+      "reopen_when": "上游净补丁变化，或用量表索引、分页规模使查询计划回退为全表扫描。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9232,
+      "merge_sha": "8cbd513c2774c01c59301e6c628e152a04c67d28",
+      "title": "Merge pull request #9232 from yakwu/feat/proxy-search-by-ip",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9232",
+      "diff_sha256": "ba5d1ddcee745e946e8965c4a1bdc55aeaf68ab9307ab9a3cf1333fdcae09d7b",
+      "files": [
+        "backend/internal/handler/admin/admin_service_stub_test.go",
+        "backend/internal/repository/proxy_repo.go",
+        "backend/internal/repository/proxy_repo_integration_test.go",
+        "backend/internal/repository/proxy_repo_search_test.go",
+        "frontend/src/components/common/ProxySelector.vue",
+        "frontend/src/components/common/__tests__/ProxySelector.testing.spec.ts",
+        "frontend/src/i18n/locales/en/admin/resources.ts",
+        "frontend/src/i18n/locales/zh/admin/resources.ts",
+        "frontend/src/views/admin/ProxiesView.vue",
+        "frontend/src/views/admin/__tests__/ProxiesView.filters.spec.ts"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/infrastructure/repository/proxy_repo.go",
+        "frontend/src/common/widgets/data/ProxySelector.vue"
+      ],
+      "decision": "代理搜索同时匹配名称和主机/IP，并去除首尾空白；前端选择器与列表页文案同步。",
+      "reopen_when": "上游净补丁变化，或代理搜索新增端口、协议等条件。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9233,
+      "merge_sha": "38f0461163f3f714c99c6ab70b91d788f895679c",
+      "title": "Merge pull request #9233 from Ming-Sir-69/fix/antigravity-quota-auth-status",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9233",
+      "diff_sha256": "dd2dc3afa6a94c7ea3179cc568b9da29a34c31902e7ff5c8bb03c738c3b125e5",
+      "files": [
+        "backend/internal/service/account_usage_antigravity_auth_test.go",
+        "backend/internal/service/account_usage_antigravity_force_test.go",
+        "backend/internal/service/account_usage_service.go",
+        "backend/internal/service/antigravity_oauth_service.go",
+        "backend/internal/service/antigravity_quota_fetcher.go",
+        "frontend/src/components/account/AccountUsageCell.vue",
+        "frontend/src/components/account/__tests__/AccountUsageCell.spec.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts",
+        "frontend/src/types/index.ts"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/account_usage_service.go",
+        "backend/internal/application/service/antigravity_quota_fetcher.go",
+        "frontend/src/features/admin-accounts/presentation/widgets/AccountUsageCell.vue"
+      ],
+      "decision": "Antigravity 额度缓存键加入 access token 摘要，重新授权后不复用旧额度；区分 access token 过期与 refresh token 失效，只有后者提示重新授权。",
+      "reopen_when": "上游净补丁变化，或 Antigravity 额度接口改变认证失败语义。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9222,
+      "merge_sha": "8c3de07b8e29af79722453eb6abfec5de2e50f14",
+      "title": "Merge pull request #9222 from debug-zhang/fix/5165-stream-failed-diagnostics",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9222",
+      "diff_sha256": "07b1507d8a438d4d49a8f2cf550832eae0e9a8fa4982878f0896b0ea218e4ad8",
+      "files": [
+        "backend/internal/service/openai_capacity_shed_test.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_response_handling.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/openai_gateway_passthrough.go",
+        "backend/internal/application/service/openai_gateway_stream_events.go"
+      ],
+      "decision": "已输出语义内容后的流失败以 stream_failed_after_output 记录，与输出前换号区分。本地流只在显式可重试失败时记录且每个终止事件一次，无上游的裸 error 终止分支，因此不引入额外去重状态。",
+      "reopen_when": "上游净补丁变化，或本地流新增裸 error 终止事件。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9219,
+      "merge_sha": "0a30b2e5b264218e763fa19d0a1d3d5fc0ea38f1",
+      "title": "Merge pull request #9219 from debug-zhang/fix/8370-compat-account-error-policy",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9219",
+      "diff_sha256": "6766df1d259936931b4e248e37f680b3255560b7f7d669eb2c92c2ac60f84908",
+      "files": [
+        "backend/internal/service/gateway_compat_error_policy_test.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gateway_forward_as_responses.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/gateway_forward_as_responses.go",
+        "backend/internal/application/service/gateway_forward_as_chat_completions.go"
+      ],
+      "decision": "兼容端点先记录 Ops 上游错误并应用透传规则；仅保留 400、404、413、422 的上游信息，其余不可换号状态返回 502 通用错误，避免泄露上游账号细节。",
+      "reopen_when": "上游净补丁变化，或兼容端点需要透传更多客户端错误。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9231,
+      "merge_sha": "e4a0116fd2909a3cb6c40457fca5c4227d0886e7",
+      "title": "Merge pull request #9231 from debug-zhang/fix/6182-selection-failure-diagnostics",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9231",
+      "diff_sha256": "e3de7aeb96a834be56d791f93c0eca82363817053eb6cd93eb665cd1266e1797",
+      "files": [
+        "backend/internal/handler/no_account_error_test.go",
+        "backend/internal/service/gateway_scheduling.go",
+        "backend/internal/service/gateway_service_selection_failure_stats_test.go",
+        "backend/internal/service/model_rate_limit.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_account_scheduler_test.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_gateway_service_test.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/gateway_scheduling.go",
+        "backend/internal/application/service/model_rate_limit.go"
+      ],
+      "decision": "选号失败日志加入 request_id 和按原因计数的模型限流统计；原因归一为有限集合，只用于诊断，不改变选号结果。OpenAI 本地调度器沿用现有诊断。",
+      "reopen_when": "上游净补丁变化，或诊断需要进入指标或改变调度判定。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9213,
+      "merge_sha": "ad6c1ba138ddb721bc9d3bac949bcdf4ccc84996",
+      "title": "Merge pull request #9213 from magisk-k/feat/codex-ws-max-message-bytes",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9213",
+      "diff_sha256": "7d215c8d29c13e31e28cecdfb34d4a10c547f89fe3c57232917f05f576d764f2",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_gateway_handler_test.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_http_bridge.go",
+        "backend/internal/service/openai_ws_message_limit.go",
+        "backend/internal/service/openai_ws_message_limit_test.go",
+        "backend/internal/service/openai_ws_pool.go",
+        "backend/internal/service/openai_ws_v2_passthrough_adapter.go"
+      ],
+      "status": "keep-local-contract",
+      "current_owners": [
+        "backend/internal/platform/config/defaults_gateway.go",
+        "backend/internal/application/service/openai_ws_forwarder_support.go"
+      ],
+      "decision": "上游把 HTTP bridge 阈值默认改为 0 并按上游通告的消息上限动态决定，同时放宽校验。这会改变已部署配置的语义，滚动升级时新旧节点阈值不同。本地保留 15 MiB 显式阈值。",
+      "reopen_when": "需要按上游通告上限桥接，且可提供配置迁移与混合版本方案。",
+      "diff_review_closed": true,
+      "capability_complete": false
+    },
+    {
+      "pr": 9239,
+      "merge_sha": "f4b6acf2f9866a4ca1e7811100e86dea71d3281d",
+      "title": "Merge pull request #9239 from magisk-k/fix/openai-ws-concurrency-queue",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9239",
+      "diff_sha256": "cf3b20bd169f1ebe9dcff0d31b7d5703bfeae30af2392c0c0967a5b04f024843",
+      "files": [
+        "backend/internal/handler/gateway_helper.go",
+        "backend/internal/handler/gateway_helper_hotpath_test.go",
+        "backend/internal/handler/gateway_helper_user_slot_wait_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_gateway_ws_user_slot_wait_test.go",
+        "backend/internal/server/routes/prompt_audit_route_coverage_test.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/transport/http/handler/gateway_helper.go",
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go"
+      ],
+      "decision": "WS 每轮在有界用户等待队列中最多等 60 秒，复用 HTTP 退避和排队上限；优先级准入路径不变，API Key 槽位仍立即判定。超时、队列满和断连均释放计数。",
+      "reopen_when": "上游净补丁变化，或 Codex 客户端改变 WS 回退或空闲超时。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9237,
+      "merge_sha": "acec49eaaf30bc4d6ac5a67056b3983030cbb432",
+      "title": "Merge pull request #9237 from pood1e/fix/pool-mode-local-state",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9237",
+      "diff_sha256": "de1cdcd017ca2775855044dd13b9e2e627897905098bed78af4fe08220456c69",
+      "files": [
+        "backend/internal/service/openai_upstream_transport_error.go",
+        "backend/internal/service/openai_upstream_transport_error_handle_test.go",
+        "backend/internal/service/ratelimit_service.go",
+        "backend/internal/service/ratelimit_service_model_not_found_test.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/application/service/ratelimit_openai_model.go",
+        "backend/internal/application/service/openai_upstream_transport_error.go"
+      ],
+      "decision": "池模式账号遇到模型不存在或上游不可达时只换号，不写默认本地冷却；显式临时停调规则和代理认证失败仍生效。非池模式行为不变。",
+      "reopen_when": "上游净补丁变化，或池模式账号需要按模型持久冷却。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9230,
+      "merge_sha": "4644600eb1b74d61993b6f05cae95e04013225f7",
+      "title": "Merge pull request #9230 from debug-zhang/fix/5252-codex-models-fallback",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9230",
+      "diff_sha256": "a82cd466b2b1d3918461aa12579db927ce4f5b6a0f2a94282d861ea638bded6f",
+      "files": [
+        "backend/internal/handler/openai_codex_models_fallback_test.go",
+        "backend/internal/handler/openai_codex_models_handler.go",
+        "backend/internal/handler/openai_codex_models_handler_test.go",
+        "backend/internal/service/openai_codex_models_fallback.go",
+        "backend/internal/service/openai_codex_models_fallback_test.go"
+      ],
+      "status": "keep-local-contract",
+      "current_owners": [
+        "backend/internal/application/service/openai_codex_models_service.go"
+      ],
+      "decision": "上游依赖分组目录构建器在上游全部失败时返回本地模型清单。本地没有该目录契约，直接移植会让 /models 与实际可调度模型不一致。",
+      "reopen_when": "本地实现分组模型目录，或 Codex 客户端因空清单无法启动。",
+      "diff_review_closed": true,
+      "capability_complete": false
+    },
+    {
+      "pr": 9208,
+      "merge_sha": "9c72aca60c67bfc4c5d74674d5de9b5d7e3b4f8c",
+      "title": "Merge pull request #9208 from cyhhao/fix/ws-previous-response-fail-loud",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9208",
+      "diff_sha256": "408a7c2875967bcc0de0aa772f4c7b39b3f85d5c783027fc74cb533f414ad633",
+      "files": [
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_ws_current_turn_replay_failover_test.go",
+        "backend/internal/handler/openai_ws_previous_response_fail_loud_test.go",
+        "backend/internal/handler/openai_ws_previous_response_sticky_weighted_test.go",
+        "backend/internal/service/openai_account_scheduler_unit.go",
+        "backend/internal/service/openai_gateway_service.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_forwarder_ingress_session_test.go",
+        "backend/internal/service/openai_ws_previous_response_fail_loud_test.go"
+      ],
+      "status": "keep-local-contract",
+      "current_owners": [
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go"
+      ],
+      "decision": "上游在 previous_response_id 失效时直接向 WS 返回错误。本地已有历史重放和 1013 重连提示，改为直接报错会改变客户端可恢复行为。",
+      "reopen_when": "受支持的 Codex 客户端要求 previous_response_not_found 错误，或本地重放出现不可恢复回归。",
+      "diff_review_closed": true,
+      "capability_complete": false
+    },
+    {
+      "pr": 9218,
+      "merge_sha": "806534e5ca9b234d69b8e79a20173ae07c01e10e",
+      "title": "Merge pull request #9218 from debug-zhang/fix/7435-audit-inline-base64",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9218",
+      "diff_sha256": "0b66d5c7a80ae0b2760a4cb7d4dd32ae985a729fb7eea3f2cc32eaf38f69729b",
+      "files": [
+        "backend/internal/securityaudit/prompt_inline_data.go",
+        "backend/internal/securityaudit/prompt_inline_data_test.go",
+        "backend/internal/securityaudit/prompt_snapshot.go"
+      ],
+      "status": "adapted-local-scope",
+      "current_owners": [
+        "backend/internal/modules/securityaudit/prompt_inline_data.go",
+        "backend/internal/modules/securityaudit/prompt_snapshot.go"
+      ],
+      "decision": "审核快照只把签名和结尾完整的 PNG/JPEG/GIF/WEBP 内联 base64 替换为占位符，其他文本和格式照常审核；无 ;base64, 时零分配直通。",
+      "reopen_when": "上游净补丁变化，或审核需要识别更多内联格式。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9241,
+      "merge_sha": "708d833d6b2e10ae3386ff1e24c6551e7737edbb",
+      "title": "Merge pull request #9241 from feeeei/perf/openai-responses-large-body-zero-copy",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9241",
+      "diff_sha256": "0427f39579ab0fdf4702e54f09492de7cbc67d807cbb91ab483cf8aa5418656f",
+      "files": [
+        "backend/internal/handler/composite_platform.go",
+        "backend/internal/handler/gateway_inflight_reservation.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_responses_ingress_fields_test.go",
+        "backend/internal/service/image_generation_intent.go",
+        "backend/internal/service/openai_canonical_seed_json.go",
+        "backend/internal/service/openai_canonical_seed_json_test.go",
+        "backend/internal/service/openai_compact_body_signal.go",
+        "backend/internal/service/openai_content_session_seed.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_gateway_scan_dedup_test.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_opencode_session.go",
+        "backend/internal/service/openai_responses_ingress_compat.go",
+        "backend/internal/service/openai_responses_instructions_echo.go",
+        "backend/internal/service/openai_responses_item_id.go",
+        "backend/internal/service/openai_responses_rejected_field_retry.go",
+        "backend/internal/service/openai_routing_hint.go"
+      ],
+      "status": "keep-local-contract",
+      "current_owners": [
+        "backend/internal/application/service/openai_gateway_service.go"
+      ],
+      "decision": "上游涉及 19 个文件、约 2,500 行的零拷贝重构改变请求体所有权和生命周期。本地已有独立的正文复用与限长路径，整体移植风险高于收益；需按本地基准单独设计。",
+      "reopen_when": "本地基准显示大正文 Responses 复制成为瓶颈，或上游补丁拆分为可独立验证的部分。",
+      "diff_review_closed": true,
+      "capability_complete": false
+    },
+    {
+      "pr": 9033,
+      "merge_sha": "9172ba8b95156f78b205e4537c9a1d8ae34b75be",
+      "title": "Merge pull request #9033 from feeeei/fix/codex-heartbeat-and-external-message-namespace",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9033",
+      "diff_sha256": "124f1c044fb2a5d3662ae6d42d2c93a13783d045edc2102e45d054afe3a0f390",
+      "files": [
+        "backend/internal/handler/openai_automation_bootstrap_test.go",
+        "backend/internal/handler/openai_codex_call_output_gate_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/service/openai_codex_transform.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_responses_namespace.go",
+        "backend/internal/service/openai_responses_namespace_benchmark_test.go",
+        "backend/internal/service/openai_responses_namespace_forward_test.go",
+        "backend/internal/service/openai_responses_namespace_test.go",
+        "backend/internal/service/openai_responses_rejected_field_retry.go",
+        "backend/internal/service/openai_responses_rejected_field_retry_test.go"
+      ],
+      "status": "keep-local-contract",
+      "current_owners": [
+        "backend/internal/application/service/openai_codex_transform.go"
+      ],
+      "decision": "上游新增 Codex 心跳指令和 external message 命名空间处理，涉及 Responses 输入改写和缓存前缀。本地转换链不同，需单独评估缓存命中和计费影响。",
+      "reopen_when": "受支持 Codex 版本默认发送心跳或 external message，且本地出现请求被拒。",
+      "diff_review_closed": true,
+      "capability_complete": false
+    },
+    {
+      "pr": 9158,
+      "merge_sha": "874e1b337a0d3b2c9c476454909cec1df119e8a7",
+      "title": "Merge pull request #9158 from feeeei/feat/chat-completions-anthropic-auto-cache",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9158",
+      "diff_sha256": "3d1f865c778096156b4c1ddc160a788b71e183fe3314a5ac7c0a74472e70da7c",
+      "files": [
+        "backend/internal/pkg/apicompat/anthropic_cache_control_test.go",
+        "backend/internal/pkg/apicompat/types.go",
+        "backend/internal/service/chat_completions_cache_control.go",
+        "backend/internal/service/chat_completions_cache_control_test.go",
+        "backend/internal/service/gateway_cache_ttl_order_test.go",
+        "backend/internal/service/gateway_claude_oauth_body.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gateway_request_json_equivalence_test.go",
+        "backend/internal/service/openai_gateway_chat_completions_anthropic_native.go"
+      ],
+      "status": "keep-local-contract",
+      "current_owners": [
+        "backend/internal/application/service/gateway_forward_as_chat_completions.go"
+      ],
+      "decision": "上游为 Chat Completions 转 Anthropic 自动插入 cache_control，会改变缓存写入计费和客户端未请求的缓存断点。本地保持客户端显式控制。",
+      "reopen_when": "产品决定为 Chat Completions 客户端默认开启 Anthropic 缓存。",
+      "diff_review_closed": true,
+      "capability_complete": false
+    }
+  ],
+  "counts": {
+    "keep-local-contract": 7,
+    "adapted-local-scope": 9
+  }
+}

@@ -61,6 +61,10 @@ func (p *openAIWSTurnPricing) current() time.Time {
 	return p.at
 }
 
+// openAIWSUserSlotWait bounds how long a WebSocket turn waits for a user slot.
+// It stays well below the default Codex stream idle timeout of five minutes.
+var openAIWSUserSlotWait = 60 * time.Second
+
 func openAIWSConcurrencyCloseStatus(err error) coderws.StatusCode {
 	status, _, _ := concurrencyErrorResponse(err, "request")
 	if status == http.StatusTooManyRequests {
@@ -312,7 +316,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	acquireUserTurnSlot := func() (func(), bool, error) {
 		turnCtx := c.Request.Context()
 		if !h.concurrencyHelper.concurrencyService.PriorityAdmissionEnabledForRequest(turnCtx) {
-			return h.concurrencyHelper.TryAcquireUserSlotForAPIKey(turnCtx, subject.UserID, subject.Concurrency, apiKey.ID, apiKey.ConcurrencyLimit)
+			// The client already uploaded the full turn and Codex moves the session
+			// to HTTP after repeated rejections, so wait in the bounded user queue.
+			release, err := h.concurrencyHelper.AcquireUserSlotForAPIKeyWithWait(turnCtx, subject.UserID, subject.Concurrency, apiKey.ID, apiKey.ConcurrencyLimit, openAIWSUserSlotWait)
+			if err != nil {
+				return nil, false, err
+			}
+			return release, true, nil
 		}
 		streamStarted := false
 		release, err := h.concurrencyHelper.AcquireUserSlotWithWait(c, subject.UserID, subject.Concurrency, false, &streamStarted)
