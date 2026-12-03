@@ -859,6 +859,33 @@ func writeContentModerationWSError(ctx context.Context, conn *coderws.Conn, deci
 	_ = conn.Write(writeCtx, coderws.MessageText, payload)
 }
 
+// writePreviousResponseNotFoundWSError sends an error frame telling the client
+// that previous_response_id could not be resolved to its owning upstream chain.
+func writePreviousResponseNotFoundWSError(ctx context.Context, conn *coderws.Conn) {
+	if conn == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	payload, err := json.Marshal(gin.H{
+		"event_id": "evt_previous_response_not_found",
+		"type":     "error",
+		"status":   http.StatusBadRequest,
+		"error": gin.H{
+			"type":    "invalid_request_error",
+			"code":    "previous_response_not_found",
+			"message": "Previous response not found; reconnect with full input history.",
+		},
+	})
+	if err != nil {
+		payload = []byte(`{"event_id":"evt_previous_response_not_found","type":"error","status":400,"error":{"type":"invalid_request_error","code":"previous_response_not_found","message":"Previous response not found; reconnect with full input history."}}`)
+	}
+	writeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	_ = conn.Write(writeCtx, coderws.MessageText, payload)
+}
+
 // writeCyberSessionBlockedWSError sends an error frame telling the client this
 // session is blocked by the cyber session block (F5a) before closing.
 func writeCyberSessionBlockedWSError(ctx context.Context, conn *coderws.Conn) {

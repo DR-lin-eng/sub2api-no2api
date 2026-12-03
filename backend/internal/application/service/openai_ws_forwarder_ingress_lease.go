@@ -346,7 +346,7 @@ func (p *openAIWSIngressPooledSession) checkLeaseBeforeTurn(continuation openAIW
 				hasReplayToolContext := hasFCOutput &&
 					p.replayInputExists &&
 					openAIWSRawItemsHaveToolCallContextForOutputs(p.replayInput)
-				if !p.previousResponseRecoveryTried && currentPreviousResponseID != "" && (!hasFCOutput || hasReplayToolContext) {
+				if !p.previousResponseRecoveryTried && currentPreviousResponseID != "" && p.replayInputComplete && (!hasFCOutput || hasReplayToolContext) {
 					updatedPayload, removed, dropErr := dropPreviousResponseIDFromRawPayload(p.current.payloadRaw)
 					if dropErr != nil || !removed {
 						reason := "not_removed"

@@ -310,6 +310,12 @@ func (c *openAIWSToolCallReplayCollector) Items() []json.RawMessage {
 	return slices.Clone(c.items)
 }
 
+// ReplayComplete reports whether Items holds every output item of the turn,
+// i.e. nothing was filtered out, truncated, or skipped.
+func (c *openAIWSToolCallReplayCollector) ReplayComplete() bool {
+	return c != nil && !c.disabled && !c.toolOverflow && !c.allTruncated && len(c.allItems) == len(c.items)
+}
+
 func (c *openAIWSToolCallReplayCollector) AllItems() []json.RawMessage {
 	if c == nil || c.allTruncated {
 		return nil
