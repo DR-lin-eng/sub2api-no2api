@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "repository": "DR-lin-eng/sub2api-no2api",
+  "pr": 269,
+  "url": "https://github.com/DR-lin-eng/sub2api-no2api/pull/269",
+  "source_base": "2e86e58be4e775594a37624b0d8343302f050cbd",
+  "source_head": "407f0d2ffbcf56f1d0f0c671e3593603329b3703",
+  "source_diff_sha256": "d605f483819f0d61a821ad6622cf09282c072573d9d86fd6c8c0713000c57597",
+  "project_baseline": "503204e97c504d20947c615a5f06ccef5b5d6984",
+  "verified_code_head": "8b1cf0fa44595a8792b71983da51416387c947f0",
+  "diff_review_closed": true,
+  "capability_complete": true,
+  "decisions": [
+    {
+      "scope": "Anthropic、Responses、Chat Completions 和 Gemini 协议转换",
+      "status": "adapted-local-scope",
+      "decision": "常见编解码使用 jsonx。纯校验、Responses 转 Anthropic 的请求转换及 UseNumber 路径沿用标准库。",
+      "current_owners": [
+        "backend/internal/shared/jsonx",
+        "backend/internal/shared/apicompat",
+        "backend/internal/shared/antigravity",
+        "backend/internal/application/service"
+      ],
+      "diff_review_closed": true
+    },
+    {
+      "scope": "fa7c26e 的解码失败目标状态和 407f0d2 的递归工具树回退",
+      "status": "covered-by-current-owner",
+      "decision": "沿用已有状态和递归回归测试。失败时由标准库恢复目标状态和具体错误，大包及已有值的目标直接使用标准库，自定义解码器内部使用标准库。",
+      "current_owners": [
+        "backend/internal/shared/jsonx/backend_goccy.go",
+        "backend/internal/shared/apicompat/types.go",
+        "backend/internal/shared/apicompat/jsonx_equivalence_test.go"
+      ],
+      "diff_review_closed": true
+    }
+  ],
+  "reopen_when": "已冻结净补丁变化，或当前 owner 出现 wire、错误状态、递归性能或滚动升级回归。"
+}

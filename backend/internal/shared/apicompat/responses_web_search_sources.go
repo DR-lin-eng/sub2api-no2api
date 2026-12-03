@@ -3,6 +3,8 @@ package apicompat
 import (
 	"encoding/json"
 	"slices"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 const webSearchSourcesInclude = "web_search_call.action.sources"
@@ -34,22 +36,22 @@ func webSearchCallResults(item *ResponsesOutput) json.RawMessage {
 	results := []webSearchResult{}
 	if action := item.Action; action != nil {
 		var sources []json.RawMessage
-		if json.Unmarshal(action.Sources, &sources) == nil && sources != nil {
+		if jsonx.Unmarshal(action.Sources, &sources) == nil && sources != nil {
 			for _, raw := range sources {
 				var source map[string]any
-				_ = json.Unmarshal(raw, &source)
+				_ = jsonx.Unmarshal(raw, &source)
 				if rawURL, ok := source["url"].(string); ok && rawURL != "" {
 					results = append(results, newWebSearchResult(rawURL))
 				}
 			}
 		} else if action.Type == "open_page" {
 			var pageURL string
-			if json.Unmarshal(action.URL, &pageURL) == nil && pageURL != "" {
+			if jsonx.Unmarshal(action.URL, &pageURL) == nil && pageURL != "" {
 				results = append(results, newWebSearchResult(pageURL))
 			}
 		}
 	}
-	out, _ := json.Marshal(results)
+	out, _ := jsonx.Marshal(results)
 	return out
 }
 

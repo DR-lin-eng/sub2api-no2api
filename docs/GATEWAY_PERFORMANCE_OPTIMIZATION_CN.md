@@ -55,3 +55,7 @@
 ## 第二轮调查
 
 合并 PR #177 后的下一批候选、实施改动与新 Docker profile 见 [第二轮性能调查](reviews/gateway-performance-round2-20261104/REPORT.md)。诊断快照准入、Chat→Responses 工具参数线性累积、图片计数及 WS 校验/解析复用已落地；完整 tokenizer 仍作为有条件的 Rust 原型候选。
+
+## 协议转换 JSON codec
+
+Anthropic、Responses、Chat Completions 和 Gemini 的兼容转换通过 [`internal/shared/jsonx`](../backend/internal/shared/jsonx/README.md) 加速常用的 JSON 编解码。纯校验、大包解码和 Responses 转 Anthropic 的请求转换沿用标准库。Docker 可用 `--build-arg GO_EXTRA_BUILD_TAGS=jsonx_std` 构建标准库版本。函数级基准、升级回退和差异决定见 [PR #269 审查](reviews/protocol-json-codec-20261203/README.md)。

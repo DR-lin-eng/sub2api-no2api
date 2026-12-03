@@ -3,7 +3,6 @@ package service
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/gin-gonic/gin"
 )
 
@@ -67,7 +67,7 @@ func (s *AntigravityGatewayService) ForwardAsChatCompletions(
 	}
 
 	var request apicompat.ChatCompletionsRequest
-	if json.Unmarshal(body, &request) != nil {
+	if jsonx.Unmarshal(body, &request) != nil {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 	}
 	if strings.TrimSpace(request.Model) == "" {
@@ -84,7 +84,7 @@ func (s *AntigravityGatewayService) ForwardAsChatCompletions(
 	}
 	preserveChatCompletionTokenLimit(&request, claudeRequest)
 	claudeRequest.Stream = request.Stream
-	claudeBody, err := json.Marshal(claudeRequest)
+	claudeBody, err := jsonx.Marshal(claudeRequest)
 	if err != nil {
 		return nil, fmt.Errorf("marshal anthropic request: %w", err)
 	}
@@ -114,7 +114,7 @@ func (s *AntigravityGatewayService) ForwardAsResponses(
 	}
 
 	var request apicompat.ResponsesRequest
-	if json.Unmarshal(body, &request) != nil {
+	if jsonx.Unmarshal(body, &request) != nil {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 	}
 	if strings.TrimSpace(request.Model) == "" {
@@ -126,7 +126,7 @@ func (s *AntigravityGatewayService) ForwardAsResponses(
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 	}
 	claudeRequest.Stream = request.Stream
-	claudeBody, err := json.Marshal(claudeRequest)
+	claudeBody, err := jsonx.Marshal(claudeRequest)
 	if err != nil {
 		return nil, fmt.Errorf("marshal anthropic request: %w", err)
 	}
@@ -215,7 +215,7 @@ func (s *AntigravityGatewayService) prepareAntigravityCompatCall(
 	request antigravityCompatRequest,
 ) (*antigravityCompatUpstreamCall, error) {
 	var claudeRequest antigravity.ClaudeRequest
-	if json.Unmarshal(request.claudeBody, &claudeRequest) != nil {
+	if jsonx.Unmarshal(request.claudeBody, &claudeRequest) != nil {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", "Invalid request body")
 	}
 
@@ -316,7 +316,7 @@ func (s *AntigravityGatewayService) shouldIncludeThoughtsForAntigravityGeminiCom
 // Antigravity transformer share the same wire contract.
 func enableMixedGeminiToolInvocations(body []byte) ([]byte, error) {
 	var request map[string]any
-	if err := json.Unmarshal(body, &request); err != nil {
+	if err := jsonx.Unmarshal(body, &request); err != nil {
 		return nil, err
 	}
 	tools, _ := request["tools"].([]any)
@@ -342,7 +342,7 @@ func enableMixedGeminiToolInvocations(body []byte) ([]byte, error) {
 		request["toolConfig"] = toolConfig
 	}
 	toolConfig["includeServerSideToolInvocations"] = true
-	return json.Marshal(request)
+	return jsonx.Marshal(request)
 }
 
 func antigravityCompatProxyURL(account *Account) string {
@@ -548,7 +548,7 @@ func (s *AntigravityGatewayService) handleChatCompletionsNonStreamingFromAntigra
 		return nil, s.mapAntigravityCompatCollectionError(c, err)
 	}
 	var anthropicResponse apicompat.AnthropicResponse
-	if json.Unmarshal(claudeResponse, &anthropicResponse) != nil {
+	if jsonx.Unmarshal(claudeResponse, &anthropicResponse) != nil {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
 	}
 	responsesResponse := apicompat.AnthropicToResponsesResponse(&anthropicResponse)
@@ -567,7 +567,7 @@ func (s *AntigravityGatewayService) handleResponsesNonStreamingFromAntigravity(
 		return nil, s.mapAntigravityCompatCollectionError(c, err)
 	}
 	var anthropicResponse apicompat.AnthropicResponse
-	if json.Unmarshal(claudeResponse, &anthropicResponse) != nil {
+	if jsonx.Unmarshal(claudeResponse, &anthropicResponse) != nil {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
 	}
 	c.JSON(http.StatusOK, apicompat.AnthropicToResponsesResponse(&anthropicResponse))

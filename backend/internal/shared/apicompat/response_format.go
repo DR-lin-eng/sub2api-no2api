@@ -1,6 +1,10 @@
 package apicompat
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
+)
 
 func chatResponseFormatToResponsesTextFormat(raw json.RawMessage) json.RawMessage {
 	raw = normalizedRawJSON(raw)
@@ -19,7 +23,7 @@ func chatResponseFormatToResponsesTextFormat(raw json.RawMessage) json.RawMessag
 	}
 
 	var schema map[string]json.RawMessage
-	if err := json.Unmarshal(schemaRaw, &schema); err != nil {
+	if err := jsonx.Unmarshal(schemaRaw, &schema); err != nil {
 		return raw
 	}
 	schema["type"] = rawJSONString("json_schema")
@@ -29,7 +33,7 @@ func chatResponseFormatToResponsesTextFormat(raw json.RawMessage) json.RawMessag
 		schema["strict"] = json.RawMessage("false")
 	}
 
-	out, err := json.Marshal(schema)
+	out, err := jsonx.Marshal(schema)
 	if err != nil {
 		return raw
 	}
@@ -61,11 +65,11 @@ func responsesTextFormatToChatResponseFormat(raw json.RawMessage) json.RawMessag
 		return raw
 	}
 
-	schemaRaw, err := json.Marshal(schema)
+	schemaRaw, err := jsonx.Marshal(schema)
 	if err != nil {
 		return raw
 	}
-	out, err := json.Marshal(map[string]json.RawMessage{
+	out, err := jsonx.Marshal(map[string]json.RawMessage{
 		"type":        rawJSONString("json_schema"),
 		"json_schema": schemaRaw,
 	})
@@ -85,13 +89,13 @@ func normalizedRawJSON(raw json.RawMessage) json.RawMessage {
 
 func rawJSONObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &obj); err != nil {
+	if err := jsonx.Unmarshal(raw, &obj); err != nil {
 		return nil, false
 	}
 	return obj, true
 }
 
 func rawJSONString(value string) json.RawMessage {
-	data, _ := json.Marshal(value)
+	data, _ := jsonx.Marshal(value)
 	return data
 }

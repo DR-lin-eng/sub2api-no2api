@@ -15,6 +15,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai_compat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
@@ -110,7 +111,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 
 	// 1. Parse Anthropic request
 	var anthropicReq apicompat.AnthropicRequest
-	if err := json.Unmarshal(body, &anthropicReq); err != nil {
+	if err := jsonx.Unmarshal(body, &anthropicReq); err != nil {
 		return nil, fmt.Errorf("parse anthropic request: %w", err)
 	}
 	anthropicDigestReq := cloneAnthropicRequestForDigest(&anthropicReq)
@@ -271,7 +272,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	}
 
 	// 4. Marshal Responses request body, then apply OAuth codex transform
-	responsesBody, err := json.Marshal(responsesReq)
+	responsesBody, err := jsonx.Marshal(responsesReq)
 	if err != nil {
 		return nil, fmt.Errorf("marshal responses request: %w", err)
 	}
@@ -281,7 +282,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 
 	if account.Type == AccountTypeOAuth && account.Platform != PlatformGrok {
 		var reqBody map[string]any
-		if err := json.Unmarshal(responsesBody, &reqBody); err != nil {
+		if err := jsonx.Unmarshal(responsesBody, &reqBody); err != nil {
 			return nil, fmt.Errorf("unmarshal for codex transform: %w", err)
 		}
 		codexResult := applyCodexOAuthTransformWithOptions(reqBody, codexOAuthTransformOptions{
@@ -326,7 +327,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 		// OAuth codex transform forces stream=true upstream, so always use
 		// the streaming response handler regardless of what the client asked.
 		isStream = true
-		responsesBody, err = json.Marshal(reqBody)
+		responsesBody, err = jsonx.Marshal(reqBody)
 		if err != nil {
 			return nil, fmt.Errorf("remarshal after codex transform: %w", err)
 		}
@@ -340,12 +341,12 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	if account.Type == AccountTypeAPIKey {
 		if trimmedKey := strings.TrimSpace(promptCacheKey); trimmedKey != "" {
 			var reqBody map[string]any
-			if err := json.Unmarshal(responsesBody, &reqBody); err != nil {
+			if err := jsonx.Unmarshal(responsesBody, &reqBody); err != nil {
 				return nil, fmt.Errorf("unmarshal for prompt cache key injection: %w", err)
 			}
 			if existing, ok := reqBody["prompt_cache_key"].(string); !ok || strings.TrimSpace(existing) == "" {
 				reqBody["prompt_cache_key"] = trimmedKey
-				updated, err := json.Marshal(reqBody)
+				updated, err := jsonx.Marshal(reqBody)
 				if err != nil {
 					return nil, fmt.Errorf("remarshal after prompt cache key injection: %w", err)
 				}
@@ -748,7 +749,7 @@ func (s *OpenAIGatewayService) handleAnthropicCompactStreamingResponse(
 	}
 
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
-		payload, _ := json.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
+		payload, _ := jsonx.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
 		if hit, code, msg := detectOpenAICyberPolicy(payload); hit {
 			MarkOpsCyberPolicy(c, CyberPolicyMark{
 				Code:            code,
@@ -804,7 +805,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 	}
 
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
-		payload, _ := json.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
+		payload, _ := jsonx.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
 		if hit, code, msg := detectOpenAICyberPolicy(payload); hit {
 			MarkOpsCyberPolicy(c, CyberPolicyMark{
 				Code:            code,
@@ -1419,14 +1420,14 @@ func (s *OpenAIGatewayService) buildOpenAIAnthropicCompactFallbackResponsesBody(
 	userText string,
 	maxOutputTokens int,
 ) ([]byte, string, error) {
-	content, err := json.Marshal([]apicompat.ResponsesContentPart{{
+	content, err := jsonx.Marshal([]apicompat.ResponsesContentPart{{
 		Type: "input_text",
 		Text: userText,
 	}})
 	if err != nil {
 		return nil, upstreamModel, err
 	}
-	input, err := json.Marshal([]apicompat.ResponsesInputItem{{
+	input, err := jsonx.Marshal([]apicompat.ResponsesInputItem{{
 		Role:    "user",
 		Content: content,
 	}})
@@ -1445,7 +1446,7 @@ func (s *OpenAIGatewayService) buildOpenAIAnthropicCompactFallbackResponsesBody(
 			Effort: openAIAnthropicCompactFallbackChunkReasoning,
 		},
 	}
-	body, err := json.Marshal(req)
+	body, err := jsonx.Marshal(req)
 	if err != nil {
 		return nil, upstreamModel, err
 	}
@@ -1453,7 +1454,7 @@ func (s *OpenAIGatewayService) buildOpenAIAnthropicCompactFallbackResponsesBody(
 	requestModel := upstreamModel
 	if account.Type == AccountTypeOAuth && account.Platform != PlatformGrok {
 		var reqBody map[string]any
-		if err := json.Unmarshal(body, &reqBody); err != nil {
+		if err := jsonx.Unmarshal(body, &reqBody); err != nil {
 			return nil, requestModel, err
 		}
 		codexResult := applyCodexOAuthTransformWithOptions(reqBody, codexOAuthTransformOptions{
@@ -1465,7 +1466,7 @@ func (s *OpenAIGatewayService) buildOpenAIAnthropicCompactFallbackResponsesBody(
 		}
 		ensureCodexOAuthInstructionsField(reqBody)
 		delete(reqBody, "prompt_cache_key")
-		body, err = json.Marshal(reqBody)
+		body, err = jsonx.Marshal(reqBody)
 		if err != nil {
 			return nil, requestModel, err
 		}
@@ -1518,11 +1519,11 @@ func anthropicContentTextForCompactFallback(raw json.RawMessage) string {
 		return ""
 	}
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
 		return s
 	}
 	var blocks []apicompat.AnthropicContentBlock
-	if err := json.Unmarshal(raw, &blocks); err != nil {
+	if err := jsonx.Unmarshal(raw, &blocks); err != nil {
 		return strings.TrimSpace(string(raw))
 	}
 	var parts []string
@@ -1555,7 +1556,7 @@ func anthropicContentTextForCompactFallback(raw json.RawMessage) string {
 		case "image":
 			parts = append(parts, "[image omitted]")
 		default:
-			if encoded, err := json.Marshal(block); err == nil {
+			if encoded, err := jsonx.Marshal(block); err == nil {
 				parts = append(parts, string(encoded))
 			}
 		}
@@ -2133,7 +2134,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 					captureOpenAICodexTurnStateMetadata(resp.Header, []byte(payload))
 					observeOpenAITiming(timingContext, []byte(payload), gjson.Get(payload, "type").String())
 					var event apicompat.ResponsesStreamEvent
-					if err := json.Unmarshal([]byte(payload), &event); err == nil {
+					if err := jsonx.Unmarshal([]byte(payload), &event); err == nil {
 						acc.ProcessEvent(&event)
 						if observer != nil && event.Response != nil {
 							observer.Observe(event.Response.Model, isOpenAICompatResponsesTerminalEvent(event.Type))
@@ -2178,7 +2179,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 			observeOpenAITiming(timingContext, []byte(payload), gjson.Get(payload, "type").String())
 
 			var event apicompat.ResponsesStreamEvent
-			if err := json.Unmarshal([]byte(payload), &event); err != nil {
+			if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
 				logger.L().Warn(logPrefix+": failed to parse event",
 					zap.Error(err),
 					zap.String("request_id", requestID),
@@ -2360,7 +2361,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		}
 
 		var event apicompat.ResponsesStreamEvent
-		if err := json.Unmarshal([]byte(payload), &event); err != nil {
+		if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
 			logger.L().Warn("openai messages stream: failed to parse event",
 				zap.Error(err),
 				zap.String("request_id", requestID),
@@ -2803,11 +2804,11 @@ func anthropicMessageText(raw json.RawMessage) string {
 		return ""
 	}
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
 		return s
 	}
 	var blocks []apicompat.AnthropicContentBlock
-	if err := json.Unmarshal(raw, &blocks); err != nil {
+	if err := jsonx.Unmarshal(raw, &blocks); err != nil {
 		return ""
 	}
 	var parts []string
@@ -3009,7 +3010,7 @@ func writeAnthropicError(c *gin.Context, statusCode int, errType, message string
 // cyber_policy) and programmatic clients stop retrying.
 // Marshal 失败的兜底仅保留固定提示。
 func buildAnthropicStreamErrorSSE(errType, message string) string {
-	payload, err := json.Marshal(gin.H{
+	payload, err := jsonx.Marshal(gin.H{
 		"type": "error",
 		"error": gin.H{
 			"type":    errType,

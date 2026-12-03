@@ -3,6 +3,8 @@ package antigravity
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // Claude 请求/响应类型定义
@@ -133,9 +135,9 @@ type ClaudeContentItem struct {
 func (c ClaudeContentItem) MarshalJSON() ([]byte, error) {
 	type claudeContentItem ClaudeContentItem
 	if c.Type != "thinking" {
-		return json.Marshal(claudeContentItem(c))
+		return jsonx.Marshal(claudeContentItem(c))
 	}
-	return json.Marshal(struct {
+	return jsonx.Marshal(struct {
 		Thinking  string `json:"thinking"`
 		Signature string `json:"signature"`
 		claudeContentItem

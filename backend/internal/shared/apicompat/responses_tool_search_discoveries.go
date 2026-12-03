@@ -1,9 +1,10 @@
 package apicompat
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // promoteResponsesToolSearchDiscoveries makes completed client-side tool
@@ -56,7 +57,7 @@ func promoteResponsesToolSearchDiscoveries(req map[string]any) (bool, error) {
 					continue
 				}
 				copy := copyClientTool(discovery)
-				encoded, err := json.Marshal(copy)
+				encoded, err := jsonx.Marshal(copy)
 				if err != nil {
 					continue
 				}
@@ -80,7 +81,7 @@ func promoteResponsesToolSearchDiscoveries(req map[string]any) (bool, error) {
 						continue
 					}
 					childCopy := copyClientTool(child)
-					encoded, err := json.Marshal(childCopy)
+					encoded, err := jsonx.Marshal(childCopy)
 					if err != nil {
 						continue
 					}
@@ -123,7 +124,7 @@ func registerDiscoveredToolIdentity(known map[string]string, raw any) {
 	switch typ {
 	case "function", "custom":
 		name := strings.TrimSpace(stringValue(tool["name"]))
-		if encoded, err := json.Marshal(tool); err == nil && name != "" {
+		if encoded, err := jsonx.Marshal(tool); err == nil && name != "" {
 			known[typ+"\x00"+name] = string(encoded)
 		}
 	case "namespace":
@@ -138,7 +139,7 @@ func registerDiscoveredToolIdentity(known map[string]string, raw any) {
 				continue
 			}
 			name := strings.TrimSpace(stringValue(child["name"]))
-			if encoded, err := json.Marshal(child); err == nil && namespace != "" && name != "" {
+			if encoded, err := jsonx.Marshal(child); err == nil && namespace != "" && name != "" {
 				known["namespace\x00"+namespace+"\x00"+name] = string(encoded)
 			}
 		}

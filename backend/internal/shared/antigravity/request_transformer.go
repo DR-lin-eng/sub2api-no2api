@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/gemini"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/google/uuid"
 )
 
@@ -178,7 +179,7 @@ func TransformClaudeToGeminiWithOptions(claudeReq *ClaudeRequest, projectID, map
 		Request:     innerRequest,
 	}
 
-	return json.Marshal(v1Req)
+	return jsonx.Marshal(v1Req)
 }
 
 // antigravityIdentity Antigravity identity 提示词
@@ -318,7 +319,7 @@ func buildSystemInstruction(system json.RawMessage, modelName string, opts Trans
 	if len(system) > 0 {
 		// 尝试解析为字符串
 		var sysStr string
-		if err := json.Unmarshal(system, &sysStr); err == nil {
+		if err := jsonx.Unmarshal(system, &sysStr); err == nil {
 			sysStr = NeutralizeSystemIdentity(sysStr)
 			if strings.TrimSpace(sysStr) != "" {
 				if strings.Contains(sysStr, "You are Antigravity") {
@@ -333,7 +334,7 @@ func buildSystemInstruction(system json.RawMessage, modelName string, opts Trans
 		} else {
 			// 尝试解析为数组
 			var sysBlocks []SystemBlock
-			if err := json.Unmarshal(system, &sysBlocks); err == nil {
+			if err := jsonx.Unmarshal(system, &sysBlocks); err == nil {
 				for _, block := range sysBlocks {
 					block.Text = NeutralizeSystemIdentity(block.Text)
 					if block.Type == "text" && strings.TrimSpace(block.Text) != "" {
@@ -532,7 +533,7 @@ func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDu
 
 	// 尝试解析为字符串
 	var textContent string
-	if err := json.Unmarshal(content, &textContent); err == nil {
+	if err := jsonx.Unmarshal(content, &textContent); err == nil {
 		if textContent != "(no content)" && strings.TrimSpace(textContent) != "" {
 			parts = append(parts, GeminiPart{Text: strings.TrimSpace(textContent)})
 		}
@@ -541,7 +542,7 @@ func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDu
 
 	// 解析为内容块数组
 	var blocks []ContentBlock
-	if err := json.Unmarshal(content, &blocks); err != nil {
+	if err := jsonx.Unmarshal(content, &blocks); err != nil {
 		return nil, false, fmt.Errorf("parse content blocks: %w", err)
 	}
 
@@ -652,14 +653,14 @@ func parseToolResultContentWithInlineParts(content json.RawMessage, isError bool
 		return fallback, nil
 	}
 	var str string
-	if err := json.Unmarshal(content, &str); err == nil {
+	if err := jsonx.Unmarshal(content, &str); err == nil {
 		if strings.TrimSpace(str) == "" {
 			return fallback, nil
 		}
 		return str, nil
 	}
 	var arr []map[string]any
-	if err := json.Unmarshal(content, &arr); err == nil {
+	if err := jsonx.Unmarshal(content, &arr); err == nil {
 		var texts []string
 		var inlineParts []GeminiPart
 		for _, item := range arr {
