@@ -30,16 +30,18 @@ type openAIWSIngressPooledSession struct {
 	lastTurnClean                 bool
 	replayInput                   []json.RawMessage
 	replayInputExists             bool
+	replayInputComplete           bool
 }
 
 type openAIWSIngressCompletedTurn struct {
-	finishedAt        time.Time
-	responseID        string
-	windowID          string
-	payload           []byte
-	strictState       *openAIWSIngressPreviousTurnStrictState
-	replayInput       []json.RawMessage
-	replayInputExists bool
+	finishedAt          time.Time
+	responseID          string
+	windowID            string
+	payload             []byte
+	strictState         *openAIWSIngressPreviousTurnStrictState
+	replayInput         []json.RawMessage
+	replayInputExists   bool
+	replayInputComplete bool
 }
 
 type openAIWSIngressTurnContinuation struct {
@@ -148,6 +150,7 @@ func (p *openAIWSIngressPooledSession) completeTurn(result *OpenAIForwardResult,
 	p.previous.payload = cloneOpenAIWSPayloadBytes(p.current.payloadRaw)
 	p.previous.replayInput = cloneOpenAIWSRawMessages(p.replayInput)
 	p.previous.replayInputExists = p.replayInputExists
+	p.previous.replayInputComplete = p.replayInputComplete && result.wsReplayOutputsComplete
 	if result.wsReplayInputExists {
 		p.previous.replayInput = append(p.previous.replayInput, cloneOpenAIWSRawMessages(result.wsReplayInput)...)
 		p.previous.replayInputExists = true

@@ -172,6 +172,17 @@ func normalizeCompatSeedJSON(v json.RawMessage) string {
 	if len(v) == 0 {
 		return ""
 	}
+	var canonical strings.Builder
+	canonical.Grow(len(v))
+	if writeCanonicalSeedJSON(&canonical, string(v)) {
+		return canonical.String()
+	}
+	return normalizeCompatSeedJSONDecoded(v)
+}
+
+// normalizeCompatSeedJSONDecoded is the encoding/json reference used when the
+// streaming canonicalizer cannot prove byte equivalence.
+func normalizeCompatSeedJSONDecoded(v json.RawMessage) string {
 	var tmp any
 	if err := json.Unmarshal(v, &tmp); err != nil {
 		return string(v)
