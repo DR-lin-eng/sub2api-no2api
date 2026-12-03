@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -25,5 +26,45 @@ func BenchmarkDeriveOpenAIContentSessionSeedLargeBody(b *testing.B) {
 				benchmarkOpenAIContentSessionSeed = deriveOpenAIContentSessionSeed(test.body)
 			}
 		})
+	}
+}
+
+// BenchmarkNormalizeCompatSeedJSONLargeContent compares the streaming
+// canonicalizer with the encoding/json reference for upstream #9241 inputs:
+// large tool schemas and inline base64 images in seed-bearing content.
+func BenchmarkNormalizeCompatSeedJSONLargeContent(b *testing.B) {
+	var tools strings.Builder
+	_ = tools.WriteByte('[')
+	for i := range 64 {
+		if i > 0 {
+			_ = tools.WriteByte(',')
+		}
+		_, _ = tools.WriteString(`{"type":"function","name":"tool_` + strings.Repeat("x", i%7+1) + `","description":"` + strings.Repeat("describe the tool behaviour ", 40) + `","parameters":{"type":"object","properties":{"path":{"type":"string"},"limit":{"type":"integer"}},"required":["path"]}}`)
+	}
+	_ = tools.WriteByte(']')
+	image := `[{"type":"input_text","text":"describe"},{"type":"input_image","image_url":"data:image/png;base64,` + strings.Repeat("QUJDRA==", 1<<16) + `"}]`
+	inputs := []struct {
+		name string
+		raw  json.RawMessage
+	}{
+		{name: "Tools", raw: json.RawMessage(tools.String())},
+		{name: "InlineImage", raw: json.RawMessage(image)},
+	}
+	for _, input := range inputs {
+		for _, impl := range []struct {
+			name string
+			fn   func(json.RawMessage) string
+		}{
+			{name: "Streaming", fn: normalizeCompatSeedJSON},
+			{name: "Decoded", fn: normalizeCompatSeedJSONDecoded},
+		} {
+			b.Run(input.name+"/"+impl.name, func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(len(input.raw)))
+				for range b.N {
+					benchmarkOpenAIContentSessionSeed = impl.fn(input.raw)
+				}
+			})
+		}
 	}
 }
