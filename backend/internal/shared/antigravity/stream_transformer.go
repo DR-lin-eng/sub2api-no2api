@@ -49,7 +49,6 @@ type StreamingProcessor struct {
 	reasoningTokens   *int
 	cacheReadTokens   int
 	imageOutputTokens int
-	hasContent        bool
 
 	promptBlocked bool
 	// visibleContent 表示已开始过 text 或 tool_use 块（思考块不算）。

@@ -70,7 +70,7 @@ func TestConvertClaudeMessagesToGeminiRequest_MarkedThinkingSignatures(t *testin
 	for _, tt := range tests {
 		body := []byte(`{"messages":[{"role":"user","content":"go"},{"role":"assistant","content":[` + tt.blocks + `]}]}`)
 		t.Run("vertex/"+tt.name, func(t *testing.T) {
-			out, err := convertClaudeMessagesToGeminiRequest(body, "gemini-4-neon", true)
+			out, err := convertClaudeMessagesToGeminiMessagesRequest(body, "gemini-4-neon", false, true)
 			require.NoError(t, err)
 			require.Equal(t, tt.wantVertex, signatures(t, out))
 		})

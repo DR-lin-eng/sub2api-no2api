@@ -82,12 +82,6 @@ func convertClaudeMessagesToGeminiGenerateContentForTarget(body []byte, model st
 	return convertClaudeMessagesToGeminiMessagesRequest(body, model, vertex, false)
 }
 
-// convertClaudeMessagesToGeminiRequest 同 convertClaudeMessagesToGeminiGenerateContent；
-// markedThinkingSignatures 见 convertClaudeMessagesToGeminiContents。
-func convertClaudeMessagesToGeminiRequest(body []byte, model string, markedThinkingSignatures bool) ([]byte, error) {
-	return convertClaudeMessagesToGeminiMessagesRequest(body, model, false, markedThinkingSignatures)
-}
-
 func convertClaudeMessagesToGeminiMessagesRequest(body []byte, model string, vertex, markedThinkingSignatures bool) ([]byte, error) {
 	var req map[string]any
 	if err := json.Unmarshal(body, &req); err != nil {
