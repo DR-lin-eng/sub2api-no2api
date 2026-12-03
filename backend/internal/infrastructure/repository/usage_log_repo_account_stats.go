@@ -5,9 +5,9 @@ import (
 	"sort"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/usagestats"
-	"github.com/lib/pq"
 )
 
 type accountUsageAggregateRow struct {
@@ -439,7 +439,7 @@ func (r *usageLogRepository) GetAccountUpstreamErrorCountsBatch(ctx context.Cont
 			AND COALESCE(upstream_status_code, status_code, 0) NOT IN (429, 529)
 		GROUP BY account_id
 	`
-	rows, err := r.sql.QueryContext(ctx, query, pq.Array(normalizedIDs), startTime)
+	rows, err := r.sql.QueryContext(ctx, query, pgsql.Array(normalizedIDs), startTime)
 	if err != nil {
 		return nil, err
 	}

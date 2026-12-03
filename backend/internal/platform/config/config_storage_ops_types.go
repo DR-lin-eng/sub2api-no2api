@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,8 @@ type DatabaseConfig struct {
 	ConnMaxLifetimeMinutes int `mapstructure:"conn_max_lifetime_minutes"`
 	// ConnMaxIdleTimeMinutes: 空闲连接最大存活时间，及时释放不活跃连接
 	ConnMaxIdleTimeMinutes int `mapstructure:"conn_max_idle_time_minutes"`
+	// QueryExecMode: pgx 查询执行模式。空值使用 cache_describe，只缓存参数类型。
+	QueryExecMode string `mapstructure:"query_exec_mode"`
 	// UserPlatformQuotaFlusherEnabled: 是否启用 user×platform 配额写聚合 flusher
 	UserPlatformQuotaFlusherEnabled bool `mapstructure:"user_platform_quota_flusher_enabled"`
 	// UserPlatformQuotaFlushIntervalMs: flusher 刷写间隔（毫秒）
@@ -37,17 +40,7 @@ type DatabaseConfig struct {
 }
 
 func (d *DatabaseConfig) DSN() string {
-	// 当密码为空时不包含 password 参数，避免 libpq 解析错误
-	if d.Password == "" {
-		return fmt.Sprintf(
-			"host=%s port=%d user=%s dbname=%s sslmode=%s",
-			d.Host, d.Port, d.User, d.DBName, d.SSLMode,
-		)
-	}
-	return fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		d.Host, d.Port, d.User, d.Password, d.DBName, d.SSLMode,
-	)
+	return d.dsn("")
 }
 
 // DSNWithTimezone returns DSN with timezone setting
@@ -55,17 +48,40 @@ func (d *DatabaseConfig) DSNWithTimezone(tz string) string {
 	if tz == "" {
 		tz = "Asia/Shanghai"
 	}
-	// 当密码为空时不包含 password 参数，避免 libpq 解析错误
-	if d.Password == "" {
-		return fmt.Sprintf(
-			"host=%s port=%d user=%s dbname=%s sslmode=%s TimeZone=%s",
-			d.Host, d.Port, d.User, d.DBName, d.SSLMode, tz,
-		)
+	return d.dsn(tz)
+}
+
+// DatabaseQueryExecModes lists the accepted database.query_exec_mode values.
+// pgx's "exec" and "simple_protocol" modes are excluded on purpose: without a
+// statement description they infer parameter types from Go values, which sends
+// []byte JSON arguments as bytea and breaks writes to json/jsonb columns.
+var DatabaseQueryExecModes = []string{"cache_statement", "cache_describe", "describe_exec"}
+
+var databaseDSNEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
+func databaseDSNValue(value string) string {
+	if value != "" && !strings.ContainsAny(value, " \t\r\n\v\f'\\") {
+		return value
 	}
-	return fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s TimeZone=%s",
-		d.Host, d.Port, d.User, d.Password, d.DBName, d.SSLMode, tz,
-	)
+	return "'" + databaseDSNEscaper.Replace(value) + "'"
+}
+
+func (d *DatabaseConfig) dsn(tz string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "host=%s port=%d user=%s", databaseDSNValue(d.Host), d.Port, databaseDSNValue(d.User))
+	if d.Password != "" {
+		fmt.Fprintf(&b, " password=%s", databaseDSNValue(d.Password))
+	}
+	fmt.Fprintf(&b, " dbname=%s sslmode=%s", databaseDSNValue(d.DBName), databaseDSNValue(d.SSLMode))
+	if tz != "" {
+		fmt.Fprintf(&b, " TimeZone=%s", databaseDSNValue(tz))
+	}
+	mode := strings.TrimSpace(d.QueryExecMode)
+	if mode == "" {
+		mode = "cache_describe"
+	}
+	fmt.Fprintf(&b, " default_query_exec_mode=%s", databaseDSNValue(mode))
+	return b.String()
 }
 
 // RedisConfig Redis 连接配置

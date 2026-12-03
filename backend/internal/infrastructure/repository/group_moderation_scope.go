@@ -9,7 +9,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 // Config writers and deleters lock groups first, then the setting row.
@@ -20,7 +20,7 @@ func lockLiveGroups(ctx context.Context, client *ent.Client, ids []int64) error 
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := client.QueryContext(ctx, `SELECT id FROM groups WHERE id = ANY($1::bigint[]) AND deleted_at IS NULL ORDER BY id FOR SHARE`, pq.Array(ids))
+	rows, err := client.QueryContext(ctx, `SELECT id FROM groups WHERE id = ANY($1::bigint[]) AND deleted_at IS NULL ORDER BY id FOR SHARE`, pgsql.Array(ids))
 	if err != nil {
 		return err
 	}

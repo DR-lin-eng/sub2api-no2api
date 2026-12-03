@@ -10,7 +10,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/ent/channelmonitor"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/channelmonitorrequesttemplate"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 // channelMonitorRequestTemplateRepository 实现 service.ChannelMonitorRequestTemplateRepository。
@@ -193,7 +193,7 @@ func (r *channelMonitorRequestTemplateRepository) applyToMonitorsWithClient(
 		  AND provider = $5
 		  AND api_mode = $6
 	`, string(templateHeadersJSON), service.ChannelMonitorDuplicateOperationIDMetadataKey,
-		id, pq.Array(monitorIDs), string(tpl.Provider), defaultAPIModeRepo(tpl.APIMode))
+		id, pgsql.Array(monitorIDs), string(tpl.Provider), defaultAPIModeRepo(tpl.APIMode))
 	if err != nil {
 		return 0, fmt.Errorf("apply template headers to monitors: %w", err)
 	}

@@ -9,8 +9,8 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/userplatformquota"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
-	"github.com/lib/pq"
 )
 
 // UserPlatformQuotaRecord 是 repository 层的传输结构体，
@@ -521,7 +521,7 @@ func (r *userPlatformQuotaRepository) BatchSnapshotUsage(ctx context.Context, sn
 				"  updated_at           = EXCLUDED.updated_at")
 
 		if _, err := client.ExecContext(ctx, sb.String(), args...); err != nil {
-			var pqErr *pq.Error
+			var pqErr *pgsql.Error
 			if errors.As(err, &pqErr) && pqErr.Code == "23503" {
 				return ErrUserPlatformQuotaFKViolation
 			}

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -120,6 +121,9 @@ func validateDataStores(c *Config) error {
 	}
 	if c.Database.ConnMaxIdleTimeMinutes < 0 {
 		return fmt.Errorf("database.conn_max_idle_time_minutes must be non-negative")
+	}
+	if mode := strings.TrimSpace(c.Database.QueryExecMode); mode != "" && !slices.Contains(DatabaseQueryExecModes, mode) {
+		return fmt.Errorf("database.query_exec_mode must be one of: %s", strings.Join(DatabaseQueryExecModes, ", "))
 	}
 	if c.Redis.DialTimeoutSeconds <= 0 {
 		return fmt.Errorf("redis.dial_timeout_seconds must be positive")

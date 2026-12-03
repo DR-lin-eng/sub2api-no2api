@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	dbmigrations "github.com/DR-lin-eng/sub2api-no2api/migrations"
-	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
 
@@ -149,7 +149,7 @@ func TestGroupUsageRollupSyncAndSummaryUseClosedBucketsPlusRawTail(t *testing.T)
 func createGroupUsageRollupTestSchema(t *testing.T, ctx context.Context, partitioned bool) string {
 	t.Helper()
 	schema := fmt.Sprintf("group_usage_rollup_%d", time.Now().UnixNano())
-	quotedSchema := pq.QuoteIdentifier(schema)
+	quotedSchema := pgsql.QuoteIdentifier(schema)
 	_, err := integrationDB.ExecContext(ctx, "CREATE SCHEMA "+quotedSchema)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -219,7 +219,7 @@ func beginGroupUsageRollupTestTx(t *testing.T, ctx context.Context, schema strin
 	t.Helper()
 	tx, err := integrationDB.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	require.NoError(t, setGroupUsageRollupSearchPath(ctx, tx, pq.QuoteIdentifier(schema)))
+	require.NoError(t, setGroupUsageRollupSearchPath(ctx, tx, pgsql.QuoteIdentifier(schema)))
 	return tx
 }
 

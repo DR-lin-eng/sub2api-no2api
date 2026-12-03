@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/google/uuid"
-	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
 
@@ -109,11 +109,11 @@ func TestVideoBalanceCaptureAtomicLogQuotaRecoveryAndReplay(t *testing.T) {
 	// Fail after money/quota updates but before the terminal write. PostgreSQL
 	// must roll back every effect, including the dedup claim, then allow retry.
 	name := "video_log_failure_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	identifier := pq.QuoteIdentifier(name)
+	identifier := pgsql.QuoteIdentifier(name)
 	_, err := integrationDB.Exec(`CREATE FUNCTION ` + identifier + `() RETURNS trigger LANGUAGE plpgsql AS $$
 	 BEGIN IF NEW.request_id = TG_ARGV[0] THEN RAISE EXCEPTION 'injected video log failure'; END IF; RETURN NEW; END $$`)
 	require.NoError(t, err)
-	_, err = integrationDB.Exec(`CREATE TRIGGER ` + identifier + ` BEFORE INSERT ON usage_logs FOR EACH ROW EXECUTE FUNCTION ` + identifier + `(` + pq.QuoteLiteral(record.UpstreamRequestID) + `)`)
+	_, err = integrationDB.Exec(`CREATE TRIGGER ` + identifier + ` BEFORE INSERT ON usage_logs FOR EACH ROW EXECUTE FUNCTION ` + identifier + `(` + pgsql.QuoteLiteral(record.UpstreamRequestID) + `)`)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = integrationDB.Exec(`DROP TRIGGER IF EXISTS ` + identifier + ` ON usage_logs`)

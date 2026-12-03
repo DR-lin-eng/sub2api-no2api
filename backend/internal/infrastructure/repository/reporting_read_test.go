@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,7 +54,7 @@ func TestWithReportingReadRetriesSharedMemoryFailureWithoutParallelWorkers(t *te
 	db, mock := newSQLMock(t)
 	query := "SELECT report_value"
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
-		WillReturnError(&pq.Error{
+		WillReturnError(&pgsql.Error{
 			Code:    "53100",
 			Message: `could not resize shared memory segment "/PostgreSQL.123" to 25223168 bytes: No space left on device`,
 		})

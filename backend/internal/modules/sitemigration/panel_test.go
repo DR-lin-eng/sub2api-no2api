@@ -3,8 +3,8 @@ package sitemigration
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/csv"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"io"
 	"net/netip"
 	"os"
@@ -62,7 +62,7 @@ func TestPanelReportOwnerAndAttempt(t *testing.T) {
 	if dsn == "" {
 		t.Skip("requires a migrated test site")
 	}
-	db, e := sql.Open("postgres", dsn)
+	db, e := pgsql.Open(dsn)
 	require.NoError(t, e)
 	defer func() { _ = db.Close() }()
 	ctx := context.Background()

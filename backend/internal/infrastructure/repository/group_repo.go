@@ -14,7 +14,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 
 	entsql "entgo.io/ent/dialect/sql"
 )
@@ -794,7 +794,7 @@ func (r *groupRepository) ExistsByIDs(ctx context.Context, ids []int64) (map[int
 		SELECT id
 		FROM groups
 		WHERE id = ANY($1) AND deleted_at IS NULL
-	`, pq.Array(uniqueIDs))
+	`, pgsql.Array(uniqueIDs))
 	if err != nil {
 		return nil, err
 	}
@@ -996,7 +996,7 @@ func (r *groupRepository) loadAccountCounts(ctx context.Context, groupIDs []int6
 		JOIN accounts a ON a.id = ag.account_id
 		WHERE ag.group_id = ANY($1)
 		GROUP BY ag.group_id`, groupAccountAvailableSQL(), groupAccountTemporarilyLimitedSQL()),
-		pq.Array(groupIDs),
+		pgsql.Array(groupIDs),
 	)
 	if err != nil {
 		return nil, err
@@ -1032,7 +1032,7 @@ func (r *groupRepository) GetAccountIDsByGroupIDs(ctx context.Context, groupIDs 
 	rows, err := r.sql.QueryContext(
 		ctx,
 		"SELECT DISTINCT account_id FROM account_groups WHERE group_id = ANY($1) ORDER BY account_id",
-		pq.Array(groupIDs),
+		pgsql.Array(groupIDs),
 	)
 	if err != nil {
 		return nil, err
@@ -1066,7 +1066,7 @@ func (r *groupRepository) BindAccountsToGroup(ctx context.Context, groupID int64
 		`INSERT INTO account_groups (account_id, group_id, priority, created_at)
 		 SELECT unnest($1::bigint[]), $2, 50, NOW()
 		 ON CONFLICT (account_id, group_id) DO NOTHING`,
-		pq.Array(accountIDs),
+		pgsql.Array(accountIDs),
 		groupID,
 	)
 	if err != nil {
@@ -1109,7 +1109,7 @@ func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []servic
 		ctx,
 		r.sql,
 		`SELECT COUNT(*) FROM groups WHERE deleted_at IS NULL AND id = ANY($1)`,
-		[]any{pq.Array(groupIDs)},
+		[]any{pgsql.Array(groupIDs)},
 		&existingCount,
 	); err != nil {
 		return err
@@ -1126,7 +1126,7 @@ func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []servic
 		args = append(args, id, sortOrderByID[id])
 		placeholder += 2
 	}
-	args = append(args, pq.Array(groupIDs))
+	args = append(args, pgsql.Array(groupIDs))
 
 	query := fmt.Sprintf(`
 		UPDATE groups

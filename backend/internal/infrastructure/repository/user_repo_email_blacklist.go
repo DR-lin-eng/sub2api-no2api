@@ -9,7 +9,7 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 var _ service.UserEmailBlacklistRepository = (*userRepository)(nil)
@@ -47,7 +47,7 @@ func (r *userRepository) ListActiveUsersByEmailAliasProbeKeys(ctx context.Contex
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	rows, err := r.sql.QueryContext(ctx, listActiveUsersByEmailAliasProbeKeysSQL, pq.Array(keys), service.StatusActive, service.RoleAdmin)
+	rows, err := r.sql.QueryContext(ctx, listActiveUsersByEmailAliasProbeKeysSQL, pgsql.Array(keys), service.StatusActive, service.RoleAdmin)
 	if err != nil {
 		return nil, fmt.Errorf("list users by email alias probes: %w", err)
 	}
@@ -104,7 +104,7 @@ func (r *userRepository) BatchDisableUsers(ctx context.Context, userIDs []int64)
 	if len(disabled) > 0 {
 		if _, err := exec.ExecContext(txCtx,
 			`UPDATE mcp_oauth_grants SET revoked_at = $2 WHERE user_id = ANY($1) AND revoked_at IS NULL`,
-			pq.Array(disabled), time.Now().UTC(),
+			pgsql.Array(disabled), time.Now().UTC(),
 		); err != nil {
 			return nil, fmt.Errorf("revoke mcp grants of disabled users: %w", err)
 		}
@@ -121,7 +121,7 @@ func batchDisableUserRows(ctx context.Context, exec sqlQueryExecutor, userIDs []
 	rows, err := exec.QueryContext(ctx, `
 UPDATE users SET status = $1, updated_at = NOW()
 WHERE id = ANY($2) AND deleted_at IS NULL AND role <> $3 AND status <> $1
-RETURNING id`, service.StatusDisabled, pq.Array(userIDs), service.RoleAdmin)
+RETURNING id`, service.StatusDisabled, pgsql.Array(userIDs), service.RoleAdmin)
 	if err != nil {
 		return nil, fmt.Errorf("batch disable users: %w", err)
 	}

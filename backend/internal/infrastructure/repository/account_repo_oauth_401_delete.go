@@ -12,7 +12,7 @@ import (
 	dbbinding "github.com/DR-lin-eng/sub2api-no2api/ent/accountegressbinding"
 	dbaccountgroup "github.com/DR-lin-eng/sub2api-no2api/ent/accountgroup"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 // DeleteOAuthAccountIfCredentialsUnchanged atomically soft-deletes a direct
@@ -87,7 +87,7 @@ func (r *accountRepository) DeleteOAuthAccountIfCredentialsUnchanged(
 	if _, err := txClient.AccountEgressBinding.Delete().Where(dbbinding.AccountIDIn(deletedIDs...)).Exec(ctx); err != nil {
 		return nil, false, err
 	}
-	if _, err := txClient.ExecContext(ctx, "DELETE FROM scheduled_test_plans WHERE account_id = ANY($1)", pq.Array(deletedIDs)); err != nil {
+	if _, err := txClient.ExecContext(ctx, "DELETE FROM scheduled_test_plans WHERE account_id = ANY($1)", pgsql.Array(deletedIDs)); err != nil {
 		return nil, false, err
 	}
 	deleted, err := txClient.Account.Delete().Where(dbaccount.IDIn(deletedIDs...)).Exec(ctx)

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/go-webauthn/webauthn/webauthn"
-	"github.com/lib/pq"
 )
 
 type passkeyRepository struct {
@@ -137,7 +137,7 @@ func (r *passkeyRepository) Create(
 	`, record.UserID, record.Credential.ID, name, string(credentialJSON)).
 		Scan(&created.ID, &created.Name, &created.CreatedAt, &created.UpdatedAt)
 	if err != nil {
-		var pqErr *pq.Error
+		var pqErr *pgsql.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
 			return nil, service.ErrPasskeyExists
 		}

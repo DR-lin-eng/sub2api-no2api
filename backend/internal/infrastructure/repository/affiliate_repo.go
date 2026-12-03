@@ -12,7 +12,7 @@ import (
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/user"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 const (
@@ -984,7 +984,7 @@ func generateAffiliateCode() (string, error) {
 }
 
 func isAffiliateUniqueViolation(err error) bool {
-	var pqErr *pq.Error
+	var pqErr *pgsql.Error
 	if errors.As(err, &pqErr) {
 		return string(pqErr.Code) == "23505"
 	}
@@ -1113,7 +1113,7 @@ func (r *affiliateRepository) BatchSetUserRebateRate(ctx context.Context, userID
 UPDATE user_affiliates
 SET aff_rebate_rate_percent = $1,
     updated_at = NOW()
-WHERE user_id = ANY($2)`, nullableArg(ratePercent), pq.Array(userIDs))
+WHERE user_id = ANY($2)`, nullableArg(ratePercent), pgsql.Array(userIDs))
 		if err != nil {
 			return fmt.Errorf("batch set aff_rebate_rate_percent: %w", err)
 		}

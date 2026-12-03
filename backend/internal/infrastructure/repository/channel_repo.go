@@ -9,7 +9,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 type channelRepository struct {
@@ -370,7 +370,7 @@ func (r *channelRepository) batchLoadGroupIDs(ctx context.Context, channelIDs []
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT channel_id, group_id FROM channel_groups
 		 WHERE channel_id = ANY($1) ORDER BY channel_id, group_id`,
-		pq.Array(channelIDs),
+		pgsql.Array(channelIDs),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("batch load group ids: %w", err)
@@ -453,7 +453,7 @@ func (r *channelRepository) GetGroupsInOtherChannels(ctx context.Context, channe
 	}
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT group_id FROM channel_groups WHERE group_id = ANY($1) AND channel_id != $2`,
-		pq.Array(groupIDs), channelID,
+		pgsql.Array(groupIDs), channelID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get groups in other channels: %w", err)
@@ -528,7 +528,7 @@ func (r *channelRepository) GetGroupPlatforms(ctx context.Context, groupIDs []in
 	}
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, platform FROM groups WHERE id = ANY($1)`,
-		pq.Array(groupIDs),
+		pgsql.Array(groupIDs),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get group platforms: %w", err)

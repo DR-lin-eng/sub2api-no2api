@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 func (r *queuedUsageBillingRepository) runConsumer(ctx context.Context, workerID int) {
@@ -859,9 +859,13 @@ func classifyUsageBillingError(err error) string {
 	if errors.Is(err, context.Canceled) {
 		return "canceled"
 	}
-	var pqErr *pq.Error
+	var pqErr *pgsql.Error
 	if errors.As(err, &pqErr) {
-		switch pqErr.Code.Class() {
+		class := pqErr.Code
+		if len(class) > 2 {
+			class = class[:2]
+		}
+		switch class {
 		case "08", "40", "53", "55", "57", "58":
 			return "postgres_transient"
 		case "23":
