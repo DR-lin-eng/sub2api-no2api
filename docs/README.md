@@ -63,6 +63,7 @@
 | [上游主线增量审查（2026-11-24）](UPSTREAM_SYNC_20261124.md) | #9008/#9045/#9052 的当前 owner 适配、性能边界、Docker 验证与关闭台账 |
 | [上游主线增量审查（2026-11-20）](UPSTREAM_SYNC_20261120.md) | 39 个 PR、OAuth 写回、网关性能、账号配置与滚动升级 |
 | [PR #231 网关热路径性能审查](PR231_GATEWAY_HOTPATH_REVIEW.md) | 请求体索引、Responses/Chat 流式快路径、Flush 合并、beta 缓存、Docker 升级回退与差异关闭 |
+| [PR #268 PostgreSQL 驱动迁移](reviews/pgx-v5-20261203/README.md) | pgx 执行模式、数组性能、Docker 升级与回退 |
 | [PR #269 协议转换 JSON 性能审查](reviews/protocol-json-codec-20261203/README.md) | 有界解码、标准库回退、Docker 性能和同库升级验证 |
 | [上游主线增量审查（2026-11-18）](UPSTREAM_SYNC_20261118.md) | 8 个 PR、缓存 TTL 用量与计费、流式性能和有界超时换号、Docker 升级回退与 CI |
 | [上游主线增量审查（2026-11-17）](UPSTREAM_SYNC_20261117.md) | 2 个 PR、已覆盖 Ultra Fast 计费、已核实 Qwen 输入价卡、能力边界与 Docker 升级回退 |

@@ -177,6 +177,15 @@ The Compose example also verifies PostgreSQL readiness with both `pg_isready`
 and a simple SQL query. Dependency health ordering helps on a fresh start, but
 application retry is still required when Docker restores existing containers.
 
+### PostgreSQL query execution
+
+The application defaults to pgx cache_describe. It caches parameter and result
+types. A direct PostgreSQL connection or session pool can opt in to
+cache_statement with DATABASE_QUERY_EXEC_MODE. Startup migrations and
+background jobs that take session advisory locks require a direct connection
+or session pooling. Transaction-pool query and COPY tests are documented in the
+[pgx upgrade review](../docs/reviews/pgx-v5-20261203/README.md).
+
 ### Database Migration Notes (PostgreSQL)
 
 - Migrations are applied in lexicographic order (e.g. `001_...sql`, `002_...sql`).
