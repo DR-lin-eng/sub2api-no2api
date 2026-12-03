@@ -13,6 +13,8 @@ import (
 // as encoding/json for every protocol type, including wire edge cases.
 
 var jsonxEdgeDocuments = []string{
+	`{"candidates":[{"content":{"parts":[{"text":"partial"}]}}]} trailing`,
+	`{"type":"response.output_text.delta","delta":"x"}{"type":"second"}`,
 	`{"type":"response.output_text.delta","delta":"<a href=\"x\">&amp;</a>\u2028\u2029\ud83d\ude00","sequence_number":0}`,
 	`{"type":"response.output_text.delta","delta":"bad \udc00 surrogate","sequence_number":1}`,
 	"{\"type\":\"response.output_text.delta\",\"delta\":\"raw \xff\xfe invalid utf8\",\"sequence_number\":2}",
@@ -100,11 +102,11 @@ func TestJSONXMatchesEncodingJSONForProtocolTypes(t *testing.T) {
 			if json.Valid(doc) != jsonx.Valid(doc) {
 				t.Fatalf("doc %d: Valid mismatch", i)
 			}
+			if !reflect.DeepEqual(want, got) {
+				t.Fatalf("doc %d into %s (err=%v): decoded values differ\nstd:   %#v\njsonx: %#v", i, name, wantErr, want, got)
+			}
 			if wantErr != nil {
 				continue
-			}
-			if !reflect.DeepEqual(want, got) {
-				t.Fatalf("doc %d into %s: decoded values differ\nstd:   %#v\njsonx: %#v", i, name, want, got)
 			}
 			requireJSONXMarshalEqual(t, name, want)
 		}
@@ -158,11 +160,11 @@ func FuzzJSONXMatchesEncodingJSON(f *testing.F) {
 			if (wantErr == nil) != (gotErr == nil) {
 				t.Fatalf("%s: unmarshal error mismatch for %q: std=%v jsonx=%v", name, doc, wantErr, gotErr)
 			}
+			if !reflect.DeepEqual(want, got) {
+				t.Fatalf("%s: decoded values differ for %q (err=%v)\nstd:   %#v\njsonx: %#v", name, doc, wantErr, want, got)
+			}
 			if wantErr != nil {
 				continue
-			}
-			if !reflect.DeepEqual(want, got) {
-				t.Fatalf("%s: decoded values differ for %q\nstd:   %#v\njsonx: %#v", name, doc, want, got)
 			}
 			requireJSONXMarshalEqual(t, name, want)
 		}

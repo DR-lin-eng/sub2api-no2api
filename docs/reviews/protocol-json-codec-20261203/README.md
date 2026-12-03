@@ -34,22 +34,26 @@ benchstat std.txt goccy.txt
 
 | Benchmark | sec/op | B/op | allocs/op |
 | --- | --- | --- | --- |
-| Anthropic → Responses 请求 | 5.503 → 1.853 ms（-66.3%） | -18.9% | -40.0% |
-| Chat → Responses 请求 | 2.112 → 0.567 ms（-73.2%） | -11.5% | -24.2% |
-| Responses → Anthropic 请求 | 11.276 → 2.826 ms（-74.9%） | +2.7% | -40.3% |
-| Responses 流 → Anthropic SSE | 2.219 → 0.687 ms（-69.1%） | -22.0% | -32.3% |
-| Responses 流 → Chat SSE | 1.562 → 0.639 ms（-59.1%） | -17.0% | -33.4% |
-| Anthropic 流 → Responses SSE | 2.525 → 1.131 ms（-55.2%） | -14.0% | -33.4% |
-| Responses 响应 → Anthropic 响应 | 66.6 → 12.9 µs（-80.7%） | -20.5% | -46.2% |
-| Claude → Gemini 请求 | 2.191 → 0.662 ms（-69.8%） | -20.4% | -38.5% |
-| Gemini → Claude 响应 | 0.980 → 0.319 ms（-67.4%） | -16.6% | -26.7% |
-| Gemini 流 → Claude SSE | 2.237 → 0.962 ms（-57.0%） | -14.9% | -46.6% |
+| Anthropic → Responses 请求 | 5.503 → 1.524 ms（-72.3%） | -18.8% | -40.0% |
+| Chat → Responses 请求 | 2.112 → 0.542 ms（-74.4%） | -11.4% | -24.2% |
+| Responses → Anthropic 请求 | 11.276 → 2.847 ms（-74.8%） | +3.0% | -40.3% |
+| Responses 流 → Anthropic SSE | 2.219 → 0.643 ms（-71.0%） | -22.0% | -32.3% |
+| Responses 流 → Chat SSE | 1.562 → 0.663 ms（-57.6%） | -17.0% | -33.4% |
+| Anthropic 流 → Responses SSE | 2.525 → 1.081 ms（-57.2%） | -14.0% | -33.4% |
+| Responses 响应 → Anthropic 响应 | 66.6 → 19.5 µs（-70.7%） | -20.5% | -46.2% |
+| Claude → Gemini 请求 | 2.191 → 0.645 ms（-70.6%） | -20.1% | -38.5% |
+| Gemini → Claude 响应 | 0.980 → 0.308 ms（-68.6%） | -16.3% | -26.7% |
+| Gemini 流 → Claude SSE | 2.237 → 1.125 ms（-49.7%） | -14.9% | -46.6% |
 
 这些是协议转换函数级结果（含请求解码），不含网络、上游等待、鉴权、调度和计费，不能直接等同于网关整体 CPU 或延迟降幅。实际收益取决于协议转换在线上 profile 中的占比。
+
+## 错误路径语义
+
+goccy 在遇到尾随垃圾或嵌套类型不匹配前可能已经部分填充目标，而多处调用方忽略错误后仍读取目标（例如 Gemini SSE 收集）。`jsonx.Unmarshal` 对零值目标在出错时重置目标并用 `encoding/json` 重新解码，得到与标准库一致的状态和错误类型。顶层类型不匹配（“先试 string、再试数组”的探测模式）时标准库不写入目标，只重置并返回 goccy 错误，避免每次探测都回退。已有内容的目标无法重置：无效输入直接走标准库，合法输入的类型不匹配可能与标准库合并结果不同。对照测试和 fuzz 在出错时同样比较目标状态。
 
 ## 验证
 
 - Docker：`go build ./...`，以及 `go build -tags jsonx_std ./...`。
 - `go test -tags unit` 与 `-tags 'unit jsonx_std'`：`internal/shared/apicompat`、`internal/shared/antigravity`、`internal/application/service/...` 均通过。
-- `FuzzJSONXMatchesEncodingJSON` 180 s，5,273,855 次执行，无差异；sonic 的失败输入保留在 `testdata/fuzz` 作为回归种子。
+- `FuzzJSONXMatchesEncodingJSON`（出错时也比较目标状态）150 s，约 550 万次执行，无差异；sonic 与 goccy 溢出数字的失败输入保留在 `testdata/fuzz` 作为回归种子。
 - golangci-lint v2.9：改动包 0 issues。
