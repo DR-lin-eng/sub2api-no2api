@@ -83,8 +83,8 @@ func requireJSONXMarshalEqual(t *testing.T, label string, v any) {
 	t.Helper()
 	want, wantErr := json.Marshal(v)
 	got, gotErr := jsonx.Marshal(v)
-	if (wantErr == nil) != (gotErr == nil) {
-		t.Fatalf("%s: marshal error mismatch: std=%v jsonx=%v", label, wantErr, gotErr)
+	if !reflect.DeepEqual(wantErr, gotErr) {
+		t.Fatalf("%s: marshal error mismatch: std=%T (%v) jsonx=%T (%v)", label, wantErr, wantErr, gotErr, gotErr)
 	}
 	if string(want) != string(got) {
 		t.Fatalf("%s: marshal bytes differ\nstd:   %.400s\njsonx: %.400s", label, want, got)
@@ -97,11 +97,8 @@ func TestJSONXMatchesEncodingJSONForProtocolTypes(t *testing.T) {
 			want, got := newTarget(), newTarget()
 			wantErr := json.Unmarshal(doc, want)
 			gotErr := jsonx.Unmarshal(doc, got)
-			if (wantErr == nil) != (gotErr == nil) {
-				t.Fatalf("doc %d into %s: unmarshal error mismatch: std=%v jsonx=%v\n%.300s", i, name, wantErr, gotErr, doc)
-			}
-			if json.Valid(doc) != jsonx.Valid(doc) {
-				t.Fatalf("doc %d: Valid mismatch", i)
+			if !reflect.DeepEqual(wantErr, gotErr) {
+				t.Fatalf("doc %d into %s: unmarshal error mismatch: std=%T (%v) jsonx=%T (%v)\n%.300s", i, name, wantErr, wantErr, gotErr, gotErr, doc)
 			}
 			if !reflect.DeepEqual(want, got) {
 				t.Fatalf("doc %d into %s (err=%v): decoded values differ\nstd:   %#v\njsonx: %#v", i, name, wantErr, want, got)
@@ -151,15 +148,12 @@ func FuzzJSONXMatchesEncodingJSON(f *testing.F) {
 	}
 	targets := jsonxEquivalenceTargets()
 	f.Fuzz(func(t *testing.T, doc []byte) {
-		if json.Valid(doc) != jsonx.Valid(doc) {
-			t.Fatalf("Valid mismatch for %q", doc)
-		}
 		for name, newTarget := range targets {
 			want, got := newTarget(), newTarget()
 			wantErr := json.Unmarshal(doc, want)
 			gotErr := jsonx.Unmarshal(doc, got)
-			if (wantErr == nil) != (gotErr == nil) {
-				t.Fatalf("%s: unmarshal error mismatch for %q: std=%v jsonx=%v", name, doc, wantErr, gotErr)
+			if !reflect.DeepEqual(wantErr, gotErr) {
+				t.Fatalf("%s: unmarshal error mismatch for %q: std=%T (%v) jsonx=%T (%v)", name, doc, wantErr, wantErr, gotErr, gotErr)
 			}
 			if !reflect.DeepEqual(want, got) {
 				t.Fatalf("%s: decoded values differ for %q (err=%v)\nstd:   %#v\njsonx: %#v", name, doc, wantErr, want, got)

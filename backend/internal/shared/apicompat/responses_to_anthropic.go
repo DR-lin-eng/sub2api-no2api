@@ -550,7 +550,7 @@ func resToAnthHandleFuncArgsDelta(evt *ResponsesStreamEvent, state *ResponsesEve
 		if state.CurrentToolHadDelta || !streamJSONMayBeComplete(state.CurrentToolArgs) {
 			return nil
 		}
-		if !jsonx.Valid(appendStreamStringBytes(&state.currentToolArgsValidation, previousArgs, state.CurrentToolArgs, evt.Delta)) {
+		if !json.Valid(appendStreamStringBytes(&state.currentToolArgsValidation, previousArgs, state.CurrentToolArgs, evt.Delta)) {
 			return nil
 		}
 

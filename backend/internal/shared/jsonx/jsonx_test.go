@@ -18,8 +18,8 @@ func TestUnmarshalErrorsMatchEncodingJSONState(t *testing.T) {
 		wantMap, gotMap := map[string]any(nil), map[string]any(nil)
 		wantErr := json.Unmarshal([]byte(doc), &wantMap)
 		gotErr := Unmarshal([]byte(doc), &gotMap)
-		if wantErr == nil || gotErr == nil || wantErr.Error() != gotErr.Error() {
-			t.Fatalf("%q: errors differ: std=%v jsonx=%v", doc, wantErr, gotErr)
+		if wantErr == nil || !reflect.DeepEqual(wantErr, gotErr) {
+			t.Fatalf("%q: errors differ: std=%T (%v) jsonx=%T (%v)", doc, wantErr, wantErr, gotErr, gotErr)
 		}
 		if !reflect.DeepEqual(wantMap, gotMap) {
 			t.Fatalf("%q: state differs: std=%#v jsonx=%#v", doc, wantMap, gotMap)
@@ -54,8 +54,8 @@ func TestUnmarshalTopLevelKindMismatchLeavesTargetZero(t *testing.T) {
 		want, got := tc.target(), tc.target()
 		wantErr := json.Unmarshal([]byte(tc.doc), want)
 		gotErr := Unmarshal([]byte(tc.doc), got)
-		if wantErr == nil || gotErr == nil {
-			t.Fatalf("%q: want errors, std=%v jsonx=%v", tc.doc, wantErr, gotErr)
+		if wantErr == nil || !reflect.DeepEqual(wantErr, gotErr) {
+			t.Fatalf("%q: errors differ: std=%T (%v) jsonx=%T (%v)", tc.doc, wantErr, wantErr, gotErr, gotErr)
 		}
 		if !reflect.DeepEqual(want, got) {
 			t.Fatalf("%q: state differs: std=%#v jsonx=%#v", tc.doc, want, got)
@@ -70,5 +70,23 @@ func TestUnmarshalMergesIntoPopulatedTarget(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, map[string]any{"keep": true, "add": float64(1)}) {
 		t.Fatalf("merge lost: %#v", got)
+	}
+}
+
+func TestUnmarshalTypeErrorMergesIntoPopulatedTarget(t *testing.T) {
+	type payload struct {
+		Usage int
+		Parts map[string]int
+	}
+	want := payload{Usage: 42, Parts: map[string]int{"existing": 1}}
+	got := payload{Usage: 42, Parts: map[string]int{"existing": 1}}
+	data := []byte(`{"Usage":"unknown","Parts":{"added":2}}`)
+	wantErr := json.Unmarshal(data, &want)
+	gotErr := Unmarshal(data, &got)
+	if wantErr == nil || !reflect.DeepEqual(wantErr, gotErr) {
+		t.Fatalf("errors differ: std=%T (%v) jsonx=%T (%v)", wantErr, wantErr, gotErr, gotErr)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("state differs: std=%#v jsonx=%#v", want, got)
 	}
 }
