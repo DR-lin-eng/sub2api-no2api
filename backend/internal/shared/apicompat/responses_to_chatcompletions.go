@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // ---------------------------------------------------------------------------
@@ -71,7 +73,7 @@ func ResponsesToChatCompletions(resp *ResponsesResponse, model string) *ChatComp
 		msg.ToolCalls = toolCalls
 	}
 	if contentText != "" {
-		raw, _ := json.Marshal(contentText)
+		raw, _ := jsonx.Marshal(contentText)
 		msg.Content = raw
 	}
 	if reasoningText.Len() > 0 {
@@ -215,7 +217,7 @@ func ChatChunkToSSE(chunk ChatCompletionsChunk) (string, error) {
 	if sse, ok := chatContentDeltaChunkToSSE(&chunk); ok {
 		return sse, nil
 	}
-	data, err := json.Marshal(chunk)
+	data, err := jsonx.Marshal(chunk)
 	if err != nil {
 		return "", err
 	}
@@ -276,7 +278,7 @@ func appendJSONString(buf []byte, s string) []byte {
 }
 
 func appendMarshaledJSONString(buf []byte, s string) []byte {
-	encoded, err := json.Marshal(s)
+	encoded, err := jsonx.Marshal(s)
 	if err != nil {
 		// json.Marshal cannot fail for a string.
 		return append(buf, `""`...)

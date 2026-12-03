@@ -1,6 +1,6 @@
 package apicompat
 
-import "encoding/json"
+import "github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 
 // AnthropicPromptTokensDetails holds OpenAI-compatible prompt token details
 // occasionally included by Anthropic-compatible providers.
@@ -13,7 +13,7 @@ func (details *AnthropicPromptTokensDetails) UnmarshalJSON(data []byte) error {
 	var decoded struct {
 		CachedTokens *int `json:"cached_tokens"`
 	}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := jsonx.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
 	*details = AnthropicPromptTokensDetails{}
@@ -29,7 +29,7 @@ func (details AnthropicPromptTokensDetails) MarshalJSON() ([]byte, error) {
 	if details.CachedTokensPresent || details.CachedTokens != 0 {
 		cachedTokens = &details.CachedTokens
 	}
-	return json.Marshal(struct {
+	return jsonx.Marshal(struct {
 		CachedTokens *int `json:"cached_tokens,omitempty"`
 	}{CachedTokens: cachedTokens})
 }
@@ -77,7 +77,7 @@ func (usage *AnthropicUsage) UnmarshalJSON(data []byte) error {
 		CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
 		CachedTokens             *int `json:"cached_tokens"`
 	}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := jsonx.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
 	*usage = AnthropicUsage(decoded.usageAlias)
@@ -114,7 +114,7 @@ func (usage AnthropicUsage) MarshalJSON() ([]byte, error) {
 	if usage.CachedTokensPresent || usage.CachedTokens != 0 {
 		cachedTokens = &usage.CachedTokens
 	}
-	return json.Marshal(struct {
+	return jsonx.Marshal(struct {
 		usageAlias
 		CacheCreationInputTokens *int `json:"cache_creation_input_tokens,omitempty"`
 		CacheReadInputTokens     *int `json:"cache_read_input_tokens,omitempty"`

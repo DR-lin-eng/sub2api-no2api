@@ -55,3 +55,7 @@
 ## 第二轮调查
 
 合并 PR #177 后的下一批候选、实施改动与新 Docker profile 见 [第二轮性能调查](reviews/gateway-performance-round2-20261104/REPORT.md)。诊断快照准入、Chat→Responses 工具参数线性累积、图片计数及 WS 校验/解析复用已落地；完整 tokenizer 仍作为有条件的 Rust 原型候选。
+
+## 协议转换 JSON codec
+
+协议转换热路径改用 [`internal/shared/jsonx`](../backend/internal/shared/jsonx/README.md)，默认后端为 `goccy/go-json`，`-tags=jsonx_std` 可回退到 `encoding/json`。范围限于 `apicompat`、`antigravity` 及 OpenAI/Gemini/Antigravity 网关的协议转换文件，不做全仓替换。`encoding/json/v2`、`go-json-experiment/json/v1` 与 sonic 因逐字节兼容性问题未采用。pprof 基线、候选对比、Docker 复跑命令和函数级结果见 [协议转换 JSON codec 评估](reviews/protocol-json-codec-20261203/README.md)。

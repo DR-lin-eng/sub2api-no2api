@@ -2,11 +2,11 @@ package antigravity
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"log"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/tidwall/gjson"
 )
 
@@ -124,13 +124,13 @@ func (p *StreamingProcessor) ProcessLine(line string) []byte {
 		// A direct response also unmarshals into V1InternalResponse without
 		// an error, but leaves Response empty. Select the shape explicitly.
 		var directResp GeminiResponse
-		if err2 := json.Unmarshal([]byte(data), &directResp); err2 != nil {
+		if err2 := jsonx.Unmarshal([]byte(data), &directResp); err2 != nil {
 			return nil
 		}
 		v1Resp.Response = directResp
 		v1Resp.ResponseID = directResp.ResponseID
 		v1Resp.ModelVersion = directResp.ModelVersion
-	} else if err := json.Unmarshal([]byte(data), &v1Resp); err != nil {
+	} else if err := jsonx.Unmarshal([]byte(data), &v1Resp); err != nil {
 		return nil
 	}
 
@@ -172,7 +172,7 @@ func (p *StreamingProcessor) ProcessLine(line string) []byte {
 		if finishReason == "MALFORMED_FUNCTION_CALL" {
 			log.Printf("[Antigravity] MALFORMED_FUNCTION_CALL detected in stream for model %s", p.originalModel)
 			if geminiResp.Candidates[0].Content != nil {
-				if b, err := json.Marshal(geminiResp.Candidates[0].Content); err == nil {
+				if b, err := jsonx.Marshal(geminiResp.Candidates[0].Content); err == nil {
 					log.Printf("[Antigravity] Malformed content: %s", string(b))
 				}
 			}
@@ -423,7 +423,7 @@ func (p *StreamingProcessor) processFunctionCall(fc *GeminiFunctionCall, signatu
 
 	// 发送 input_json_delta
 	if fc.Args != nil {
-		argsJSON, _ := json.Marshal(fc.Args)
+		argsJSON, _ := jsonx.Marshal(fc.Args)
 		_, _ = result.Write(p.emitDelta("input_json_delta", map[string]any{
 			"partial_json": string(argsJSON),
 		}))
@@ -609,7 +609,7 @@ func (p *StreamingProcessor) formatSSE(eventType string, data any) []byte {
 		p.eventSinkErr = err
 		return nil
 	}
-	jsonData, err := json.Marshal(data)
+	jsonData, err := jsonx.Marshal(data)
 	if err != nil {
 		return nil
 	}

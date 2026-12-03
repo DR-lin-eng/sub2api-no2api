@@ -1,11 +1,12 @@
 package apicompat
 
 import (
-	"encoding/json"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // responsesCustomInputStream scans the growing function argument buffer once.
@@ -47,7 +48,7 @@ func (s *responsesCustomInputStream) delta(arguments string) string {
 				s.inString = false
 				if s.depth == 1 && s.wantKey {
 					var key string
-					if json.Unmarshal([]byte(arguments[s.keyStart:s.pos]), &key) != nil {
+					if jsonx.Unmarshal([]byte(arguments[s.keyStart:s.pos]), &key) != nil {
 						s.finished = true
 						return ""
 					}
@@ -120,7 +121,7 @@ func (s *responsesCustomInputStream) delta(arguments string) string {
 		return ""
 	}
 	var delta string
-	if json.Unmarshal([]byte(`"`+arguments[start:s.pos]+`"`), &delta) != nil {
+	if jsonx.Unmarshal([]byte(`"`+arguments[start:s.pos]+`"`), &delta) != nil {
 		s.finished = true
 		return ""
 	}

@@ -3,7 +3,6 @@ package service
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/gin-gonic/gin"
 )
@@ -41,7 +41,7 @@ func (s *AntigravityGatewayService) Forward(ctx context.Context, c *gin.Context,
 
 	// 解析 Claude 请求
 	var claudeReq antigravity.ClaudeRequest
-	if err := json.Unmarshal(body, &claudeReq); err != nil {
+	if err := jsonx.Unmarshal(body, &claudeReq); err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", "Invalid request body")
 	}
 	if strings.TrimSpace(claudeReq.Model) == "" {
@@ -522,7 +522,7 @@ func getPassthroughOrDefault(upstreamMsg, defaultMsg string) string {
 
 func extractAntigravityErrorMessage(body []byte) string {
 	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
+	if err := jsonx.Unmarshal(body, &payload); err != nil {
 		return ""
 	}
 
@@ -564,13 +564,13 @@ func stripThinkingFromClaudeRequest(req *antigravity.ClaudeRequest) (bool, error
 
 		// If content is a string, nothing to strip.
 		var str string
-		if json.Unmarshal(raw, &str) == nil {
+		if jsonx.Unmarshal(raw, &str) == nil {
 			continue
 		}
 
 		// Otherwise treat as an array of blocks and convert thinking blocks to text.
 		var blocks []map[string]any
-		if err := json.Unmarshal(raw, &blocks); err != nil {
+		if err := jsonx.Unmarshal(raw, &blocks); err != nil {
 			continue
 		}
 
@@ -618,7 +618,7 @@ func stripThinkingFromClaudeRequest(req *antigravity.ClaudeRequest) (bool, error
 			})
 		}
 
-		newRaw, err := json.Marshal(filtered)
+		newRaw, err := jsonx.Marshal(filtered)
 		if err != nil {
 			return changed, err
 		}
@@ -650,13 +650,13 @@ func stripSignatureSensitiveBlocksFromClaudeRequest(req *antigravity.ClaudeReque
 
 		// If content is a string, nothing to strip.
 		var str string
-		if json.Unmarshal(raw, &str) == nil {
+		if jsonx.Unmarshal(raw, &str) == nil {
 			continue
 		}
 
 		// Otherwise treat as an array of blocks and convert signature-sensitive blocks to text.
 		var blocks []map[string]any
-		if err := json.Unmarshal(raw, &blocks); err != nil {
+		if err := jsonx.Unmarshal(raw, &blocks); err != nil {
 			continue
 		}
 
@@ -684,7 +684,7 @@ func stripSignatureSensitiveBlocksFromClaudeRequest(req *antigravity.ClaudeReque
 				name, _ := block["name"].(string)
 				id, _ := block["id"].(string)
 				input := block["input"]
-				inputJSON, _ := json.Marshal(input)
+				inputJSON, _ := jsonx.Marshal(input)
 				text := "(tool_use)"
 				if name != "" {
 					text += " name=" + name
@@ -705,7 +705,7 @@ func stripSignatureSensitiveBlocksFromClaudeRequest(req *antigravity.ClaudeReque
 				toolUseID, _ := block["tool_use_id"].(string)
 				isError, _ := block["is_error"].(bool)
 				content := block["content"]
-				contentJSON, _ := json.Marshal(content)
+				contentJSON, _ := jsonx.Marshal(content)
 				text := "(tool_result)"
 				if toolUseID != "" {
 					text += " tool_use_id=" + toolUseID
@@ -751,7 +751,7 @@ func stripSignatureSensitiveBlocksFromClaudeRequest(req *antigravity.ClaudeReque
 			})
 		}
 
-		newRaw, err := json.Marshal(filtered)
+		newRaw, err := jsonx.Marshal(filtered)
 		if err != nil {
 			return changed, err
 		}

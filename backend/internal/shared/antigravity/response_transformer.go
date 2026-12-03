@@ -2,13 +2,14 @@ package antigravity
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 var ErrMalformedFunctionCall = errors.New("upstream returned MALFORMED_FUNCTION_CALL")
@@ -17,10 +18,10 @@ var ErrMalformedFunctionCall = errors.New("upstream returned MALFORMED_FUNCTION_
 func TransformGeminiToClaude(geminiResp []byte, originalModel string) ([]byte, *ClaudeUsage, error) {
 	// 解包 v1internal 响应
 	var v1Resp V1InternalResponse
-	if err := json.Unmarshal(geminiResp, &v1Resp); err != nil {
+	if err := jsonx.Unmarshal(geminiResp, &v1Resp); err != nil {
 		// 尝试直接解析为 GeminiResponse
 		var directResp GeminiResponse
-		if err2 := json.Unmarshal(geminiResp, &directResp); err2 != nil {
+		if err2 := jsonx.Unmarshal(geminiResp, &directResp); err2 != nil {
 			return nil, nil, fmt.Errorf("parse gemini response: %w", err)
 		}
 		v1Resp.Response = directResp
@@ -29,7 +30,7 @@ func TransformGeminiToClaude(geminiResp []byte, originalModel string) ([]byte, *
 	} else if len(v1Resp.Response.Candidates) == 0 {
 		// 第一次解析成功但 candidates 为空，说明是直接的 GeminiResponse 格式
 		var directResp GeminiResponse
-		if err2 := json.Unmarshal(geminiResp, &directResp); err2 != nil {
+		if err2 := jsonx.Unmarshal(geminiResp, &directResp); err2 != nil {
 			return nil, nil, fmt.Errorf("parse gemini response as direct: %w", err2)
 		}
 		v1Resp.Response = directResp
@@ -46,7 +47,7 @@ func TransformGeminiToClaude(geminiResp []byte, originalModel string) ([]byte, *
 	claudeResp := processor.Process(&v1Resp.Response, v1Resp.ResponseID, originalModel)
 
 	// 序列化
-	respBytes, err := json.Marshal(claudeResp)
+	respBytes, err := jsonx.Marshal(claudeResp)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal claude response: %w", err)
 	}
@@ -269,7 +270,7 @@ func (p *NonStreamingProcessor) buildResponse(geminiResp *GeminiResponse, respon
 		if finishReason == "MALFORMED_FUNCTION_CALL" {
 			log.Printf("[Antigravity] MALFORMED_FUNCTION_CALL detected in response for model %s", originalModel)
 			if geminiResp.Candidates[0].Content != nil {
-				if b, err := json.Marshal(geminiResp.Candidates[0].Content); err == nil {
+				if b, err := jsonx.Marshal(geminiResp.Candidates[0].Content); err == nil {
 					log.Printf("[Antigravity] Malformed content: %s", string(b))
 				}
 			}

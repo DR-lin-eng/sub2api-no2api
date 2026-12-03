@@ -1,8 +1,9 @@
 package apicompat
 
 import (
-	"encoding/json"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 const (
@@ -46,7 +47,7 @@ func normalizeLiteralThinkingMessage(message ChatMessage) (ChatMessage, bool) {
 		return message, false
 	}
 	var text string
-	if err := json.Unmarshal(raw, &text); err != nil {
+	if err := jsonx.Unmarshal(raw, &text); err != nil {
 		return message, false
 	}
 	reasoning, visible, ok := normalizeLiteralThinkingText(text)
@@ -56,7 +57,7 @@ func normalizeLiteralThinkingMessage(message ChatMessage) (ChatMessage, bool) {
 	if message.ReasoningContent == "" && message.Reasoning == "" {
 		message.ReasoningContent = reasoning
 	}
-	message.Content, _ = json.Marshal(visible)
+	message.Content, _ = jsonx.Marshal(visible)
 	return message, true
 }
 
