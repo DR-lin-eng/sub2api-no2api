@@ -94,6 +94,13 @@ func (s *OpenAIGatewayService) openAIWSHTTPBridgeThresholdBytes() int64 {
 // budget. OAuth uses the official fixed 128 MiB budget. API-key accounts may
 // use the operator-configured Cloudflare-safe budget.
 func (s *OpenAIGatewayService) openAIWSHTTPBridgeThresholdBytesForAccount(account *Account) int64 {
+	threshold, _ := s.openAIWSHTTPBridgeThreshold(account)
+	return threshold
+}
+
+// openAIWSHTTPBridgeLocalThresholdBytesForAccount is the node-local budget
+// before any upstream-announced handshake limit is considered.
+func (s *OpenAIGatewayService) openAIWSHTTPBridgeLocalThresholdBytesForAccount(account *Account) int64 {
 	if account != nil && account.IsOpenAIOAuth() {
 		return openAIWSOAuthRequestBudgetBytes
 	}

@@ -54,12 +54,14 @@ func startOpenAIWSIngressClientPing(ctx context.Context, clientConn *coderws.Con
 
 func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) error {
 	var err error
+	bridgeThreshold, bridgeThresholdSource := u.service.openAIWSHTTPBridgeThreshold(u.account)
 	logOpenAIWSModeInfo(
-		"ingress_ws_http_bridge_start account_id=%d account_type=%s payload_bytes=%d threshold_bytes=%d has_session_hash=%v store_disabled=%v",
+		"ingress_ws_http_bridge_start account_id=%d account_type=%s payload_bytes=%d threshold_bytes=%d threshold_source=%s has_session_hash=%v store_disabled=%v",
 		u.account.ID,
 		u.account.Type,
 		firstPayload.payloadBytes,
-		u.service.openAIWSHTTPBridgeThresholdBytesForAccount(u.account),
+		bridgeThreshold,
+		bridgeThresholdSource,
 		u.sessionHash != "",
 		u.storeDisabled,
 	)
