@@ -58,9 +58,12 @@ func (s *OpenAIGatewayService) BuildLocalCodexModelsFallbackManifest(ctx context
 func localCodexFallbackModelIDs(group *Group, accounts []Account) []string {
 	seen := make(map[string]struct{})
 	candidates := make([]string, 0)
+	// Wildcard mapping keys stay candidates only under an enabled allowlist:
+	// FilterForListing expands them to the concrete allowlist entries they cover.
+	keepWildcards := group != nil && group.ModelAllowlistEnabled()
 	add := func(model string) {
 		model = strings.TrimSpace(model)
-		if model == "" || strings.Contains(model, "*") {
+		if model == "" || (!keepWildcards && strings.Contains(model, "*")) {
 			return
 		}
 		key := strings.ToLower(model)

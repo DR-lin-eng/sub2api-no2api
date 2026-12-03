@@ -218,3 +218,28 @@ func TestBuildLocalCodexModelsFallbackManifestSupportsETagRevalidation(t *testin
 	require.Nil(t, second.Body)
 	require.Equal(t, first.ETag, second.ETag)
 }
+
+func TestBuildLocalCodexModelsFallbackManifestWildcardMappingExpandsConcreteAllowlist(t *testing.T) {
+	accounts := []Account{newCodexFallbackAPIKeyAccount(map[string]any{"gpt-5.5*": "upstream-model"})}
+	group := &Group{ID: 7, Platform: PlatformOpenAI}
+	group.ModelAllowlist = GroupModelAllowlist{Enabled: true, Models: []string{"gpt-5.5", "gpt-5.5-pro", "gpt-4.1"}}
+
+	manifest, configured, err := newCodexFallbackTestService(accounts).
+		BuildLocalCodexModelsFallbackManifest(context.Background(), group, "")
+
+	require.NoError(t, err)
+	require.True(t, configured)
+	require.Equal(t, []string{"gpt-5.5", "gpt-5.5-pro"}, codexFallbackManifestSlugs(t, manifest))
+}
+
+func TestBuildLocalCodexModelsFallbackManifestWildcardMappingWithoutAllowlistIsEmpty(t *testing.T) {
+	accounts := []Account{newCodexFallbackAPIKeyAccount(map[string]any{"gpt-5.5*": "upstream-model"})}
+	group := &Group{ID: 7, Platform: PlatformOpenAI}
+
+	manifest, configured, err := newCodexFallbackTestService(accounts).
+		BuildLocalCodexModelsFallbackManifest(context.Background(), group, "")
+
+	require.NoError(t, err)
+	require.False(t, configured)
+	require.Nil(t, manifest)
+}
