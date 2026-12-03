@@ -86,10 +86,16 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 	if k == nil {
 		return nil
 	}
+	managed := service.IsMediaStudioAPIKeyName(k.Name)
+	keyValue := k.Key
+	if managed {
+		keyValue = ""
+	}
 	out := &APIKey{
 		ID:                 k.ID,
 		UserID:             k.UserID,
-		Key:                k.Key,
+		Key:                keyValue,
+		IsManaged:          managed,
 		Name:               k.Name,
 		GroupID:            k.GroupID,
 		GroupBindings:      make([]APIKeyGroupBinding, 0, len(k.GroupBindings)),

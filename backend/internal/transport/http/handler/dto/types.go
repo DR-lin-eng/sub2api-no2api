@@ -63,8 +63,11 @@ type AdminUser struct {
 type APIKey struct {
 	ID            int64                `json:"id"`
 	UserID        int64                `json:"user_id"`
-	Key           string               `json:"key"`
-	Name          string               `json:"name"`
+	Key              string               `json:"key"`
+	IsManaged        bool                 `json:"is_managed,omitempty"`
+	AggregatedKeyIDs []int64              `json:"aggregated_key_ids,omitempty"`
+	AggregatedGroups []Group              `json:"aggregated_groups,omitempty"`
+	Name             string               `json:"name"`
 	GroupID       *int64               `json:"group_id"`
 	GroupBindings []APIKeyGroupBinding `json:"group_bindings"`
 	Status        string               `json:"status"`

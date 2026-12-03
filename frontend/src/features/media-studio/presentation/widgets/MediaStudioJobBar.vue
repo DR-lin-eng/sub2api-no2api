@@ -87,6 +87,11 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import type { MediaStudioJobView } from '@/features/media-studio/presentation/composables/useMediaStudioJobs'
+import {
+  formatMediaStudioCost,
+  formatMediaStudioError,
+  formatMediaStudioLiveElapsed,
+} from '@/features/media-studio/presentation/utils/mediaStudioFormatters'
 
 const props = defineProps<{
   jobs: MediaStudioJobView[]
@@ -146,26 +151,7 @@ function statusIconClass(status: MediaStudioJobView['status']): string {
 }
 
 function errorLabel(job: MediaStudioJobView): string {
-  const code = job.errorCode
-  if (!code) return job.error || t('mediaStudio.jobs.errorCodes.unknown')
-  switch (code) {
-    case 'insufficient_quota':
-      return t('mediaStudio.jobs.errorCodes.insufficient_quota')
-    case 'unauthorized':
-      return t('mediaStudio.jobs.errorCodes.unauthorized')
-    case 'rate_limited':
-      return t('mediaStudio.jobs.errorCodes.rate_limited')
-    case 'content_policy':
-      return t('mediaStudio.jobs.errorCodes.content_policy')
-    case 'timeout':
-      return t('mediaStudio.jobs.errorCodes.timeout')
-    case 'upstream':
-      return t('mediaStudio.jobs.errorCodes.upstream')
-    case 'network':
-      return t('mediaStudio.jobs.errorCodes.network')
-    default:
-      return job.error || t('mediaStudio.jobs.errorCodes.unknown')
-  }
+  return formatMediaStudioError(t, job.errorCode, job.error, 'mediaStudio.jobs.errorCodes.unknown')
 }
 
 function progressOf(job: MediaStudioJobView): number {
@@ -176,18 +162,11 @@ function progressOf(job: MediaStudioJobView): number {
 
 function elapsedOf(job: MediaStudioJobView): string {
   const end = typeof job.completedAt === 'number' ? job.completedAt : nowTick.value
-  const totalSeconds = Math.max(0, Math.round((end - job.createdAt) / 1000))
-  if (totalSeconds < 60) return `${totalSeconds}s`
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${minutes}m ${String(seconds).padStart(2, '0')}s`
+  return formatMediaStudioLiveElapsed(job.createdAt, end)
 }
 
 function formatCost(amount: number, currency?: string): string {
-  const value = Number.isFinite(amount) ? amount : 0
-  const code = (currency || 'USD').toUpperCase()
-  const symbol = code === 'USD' ? '$' : `${code} `
-  return `${symbol}${value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}`
+  return formatMediaStudioCost(amount, currency)
 }
 
 // 仅在存在进行中任务时走动计时器，页面空闲时不产生额外负担。

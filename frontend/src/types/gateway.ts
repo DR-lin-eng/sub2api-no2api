@@ -18,6 +18,9 @@ export interface ApiKey {
   id: number
   user_id: number
   key: string
+  is_managed?: boolean
+  aggregated_key_ids?: number[]
+  aggregated_groups?: Group[]
   name: string
   group_id: number | null
   group_bindings: ApiKeyGroupBinding[]

@@ -7,31 +7,33 @@ import { useMediaStudioPreview } from '@/features/media-studio/presentation/comp
 const currentDir = dirname(fileURLToPath(import.meta.url))
 
 describe('media studio shell', () => {
-  it('enables image and video modes', () => {
+  it('enables image, video, and chat modes', () => {
     const { modes } = useMediaStudioPreview()
-    expect(modes.map(mode => mode.id)).toEqual(['image', 'video'])
+    expect(modes.map(mode => mode.id)).toEqual(['image', 'video', 'chat'])
     expect(modes.every(mode => mode.available)).toBe(true)
   })
 
-  it('uses protected blob video previews', () => {
+  it('uses protected blob video previews with cookie session auth', () => {
     const datasource = readFileSync(resolve(currentDir, '../data/datasources/mediaStudioDatasource.ts'), 'utf8')
-    const canvas = readFileSync(resolve(currentDir, '../presentation/widgets/MediaStudioCanvas.vue'), 'utf8')
+    const messageList = readFileSync(resolve(currentDir, '../presentation/widgets/MediaStudioMessageList.vue'), 'utf8')
 
     expect(datasource).toContain('getVideoGenerationContent')
-    expect(datasource).toContain("headers: authHeaders(apiKey)")
-    expect(canvas).toContain('<video')
-    expect(canvas).toContain('preload="metadata"')
+    expect(datasource).toContain("credentials: 'include'")
+    expect(datasource).toContain('headers: authHeaders(apiKey)')
+    expect(messageList).toContain('<video')
+    expect(messageList).toContain('preload="metadata"')
   })
 
-  it('keeps the full image parameter rail visible with native 2.6 output formats', () => {
-    const canvas = readFileSync(resolve(currentDir, '../presentation/widgets/MediaStudioCanvas.vue'), 'utf8')
+  it('keeps the modular image parameter controls and native 2.6 output formats', () => {
+    const composer = readFileSync(resolve(currentDir, '../presentation/widgets/MediaStudioComposer.vue'), 'utf8')
+    const advanced = readFileSync(resolve(currentDir, '../presentation/widgets/MediaStudioAdvancedParamsPopover.vue'), 'utf8')
     const outputFields = readFileSync(resolve(currentDir, '../../../common/widgets/forms/GPTImageOutputFields.vue'), 'utf8')
 
-    expect(canvas).toContain('imageAspectRatio')
-    expect(canvas).toContain('imageResolution')
-    expect(canvas).toContain("imageOutput?.output_format === 'svg'")
-    expect(canvas).toContain('GPTImageOutputFields')
+    expect(composer).toContain('imageAspectRatio')
+    expect(composer).toContain('imageResolution')
+    expect(composer).toContain("imageOutput?.output_format === 'svg'")
+    expect(advanced).toContain('GPTImageOutputFields')
     expect(outputFields).toContain('data-testid="image-output-format"')
-    expect(canvas).not.toContain("imageOutput?.output_format !== 'gif'")
+    expect(composer).not.toContain("imageOutput?.output_format !== 'gif'")
   })
 })

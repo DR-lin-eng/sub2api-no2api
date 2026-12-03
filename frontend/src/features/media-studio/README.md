@@ -1,11 +1,12 @@
 # Media Studio
 
-媒体工坊 feature 提供图片、视频和批量媒体生成能力的用户端工作台。
+媒体工坊 feature 提供图片、视频与模型对话（含视觉问答）能力的用户端工作台。
 
-- `presentation/pages/MediaStudioPage.vue`: 按已登录用户 ID 挂载独立工作区，切换账号或登出时卸载旧工作区并中止其视频生成请求。
-- `presentation/widgets/`: `MediaStudioWorkspace` 组合创作面板、会话与作品库；`MediaStudioGallery` 每页最多 12 个作品，仅加载当前页的素材。
-- `presentation/composables/`: controller 编排模型/分组与浏览器任务；jobs 维护带分组归属的轮询和视频结果；cost estimate 单独维护预估请求生命周期。
-- `data/datasources/`: gateway 协议、浏览器素材转换及按用户隔离的 IndexedDB。所有存储操作在发起时捕获 owner ID，无身份时拒绝读写。
+- `presentation/pages/MediaStudioPage.vue`: 按已登录用户 ID 挂载独立工作区，切换账号或登出时卸载旧工作区并中止进行中的流式对话与视频生成请求。
+- `presentation/widgets/`: `MediaStudioWorkspace` 组合创作面板、会话与作品库；`MediaStudioCanvas` 拆分为 `MediaStudioMessageList`、`MediaStudioComposer`、`MediaStudioModelMenu`、`MediaStudioAdvancedParamsPopover`、`MediaStudioLightbox`；`MediaStudioGallery` 每页最多 12 个作品，仅加载当前页的素材，仅归档图片/视频结果。
+- `presentation/utils/`: `mediaStudioFormatters.ts` 复用费用/耗时/错误分类格式化（与 `MediaStudioJobBar` 共享）；`mediaStudioMarkdown.ts` 基于 `marked` + `DOMPurify` 安全渲染对话 Markdown。
+- `presentation/composables/`: `useMediaStudioController` 作为统一门面，拆分为 `useMediaStudioRouting`（模式/分组/Cookie 会话/模型属性与跨模态切换）、`useMediaStudioSessions`（历史会话与 IndexedDB 回填）、`useMediaStudioMediaAttachments`（参考素材上传与缓存）、`useMediaStudioSubmission`（流式对话含推理强度与视觉问答 / 图片 / 视频提交与重试）、`useMediaStudioJobs`（任务轮询）与 `useMediaStudioCostEstimate`（费用预估）。
+- `data/datasources/`: gateway 协议（统一采用 `HttpOnly` Cookie + `X-Media-Studio-Session: 1` 鉴权，不向浏览器暴露托管 API Key）、浏览器素材转换及按用户隔离的 IndexedDB。所有存储操作在发起时捕获 owner ID，无身份时拒绝读写。
 
 图片生成和编辑继续提交既有图片 API。后端媒体配置通过 `openai_images_protocol` 宣告 App 或原生协议能力；
 新版 App 分组隐藏其未声明支持的原生尺寸、质量和复杂度，并将模型名明确展示为路由/计费标识。

@@ -1,6 +1,6 @@
 import { apiClient } from '@/core/networks/client'
 
-export type MediaStudioGroupMediaType = 'image' | 'video' | 'audio'
+export type MediaStudioGroupMediaType = 'image' | 'video' | 'audio' | 'chat'
 
 export interface MediaStudioGroupRoute {
  group_id: number

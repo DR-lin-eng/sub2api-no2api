@@ -2,9 +2,11 @@ import { normalizeGPTImageOutput, type GPTImageOutputOptions } from '@/core/util
 import { safeMediaStudioReferenceSource } from '@/features/media-studio/data/datasources/mediaStudioBrowserMedia'
 import { normalizeMediaStudioOwnerID } from '@/features/media-studio/data/datasources/mediaStudioImageStore'
 import type {
+  MediaStudioChatUsage,
   MediaStudioGeneratedImage,
   MediaStudioImageTask,
   MediaStudioModelLimits,
+  MediaStudioReasoningEffort,
   MediaStudioVideoAspectRatio,
   MediaStudioVideoResolution,
   MediaStudioVideoTask,
@@ -12,6 +14,8 @@ import type {
   ModelAttributeRenderMode,
   ModelAttributeValues,
 } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
+
+export type { MediaStudioChatUsage, MediaStudioReasoningEffort }
 
 export const MEDIA_STUDIO_STORAGE_KEY = 'sub2api.mediaStudio.v2'
 export const MEDIA_STUDIO_LEGACY_STORAGE_KEY = 'sub2api.mediaStudio.v1'
@@ -123,8 +127,13 @@ export type MediaStudioJobErrorCode =
 export interface MediaStudioMessage {
   id: string
   role: 'user' | 'assistant'
-  mode: 'image' | 'video'
+  mode: 'image' | 'video' | 'chat'
   prompt: string
+  // 对话模式助手回复正文、可选思考过程、推理强度与 Token 用量。
+  content?: string
+  reasoning?: string
+  reasoningEffort?: MediaStudioReasoningEffort
+  usage?: MediaStudioChatUsage
   status?: MediaStudioMessageStatus
   // 单个任务 ID 沿用主线协议；视频恢复兼容 taskIds。
   taskId?: string
@@ -172,6 +181,12 @@ export interface PersistedMediaStudioState {
   model?: string
   imageModel?: string
   videoModel?: string
+  chatModel?: string
+  chatSystemPrompt?: string
+  chatTemperature?: number | null
+  chatMaxTokens?: number | null
+  chatReasoningEffort?: MediaStudioReasoningEffort
+  chatIncludeHistory?: boolean
   size?: string
   imageResolution?: MediaStudioImageResolution
   imageAspectRatio?: MediaStudioImageAspectRatio
@@ -267,7 +282,7 @@ export function restorePersistedConversation(value: unknown): MediaStudioConvers
       if (
         typeof candidate.id !== 'string' ||
         (candidate.role !== 'user' && candidate.role !== 'assistant') ||
-        (candidate.mode !== 'image' && candidate.mode !== 'video') ||
+        (candidate.mode !== 'image' && candidate.mode !== 'video' && candidate.mode !== 'chat') ||
         typeof candidate.prompt !== 'string' ||
         !Number.isFinite(candidate.createdAt)
       ) {
@@ -289,20 +304,39 @@ export function restorePersistedConversation(value: unknown): MediaStudioConvers
         ? rawStatus
         : undefined
       const wasPending = status === 'queued' || status === 'processing'
+      const chatContent = typeof candidate.content === 'string' ? candidate.content : undefined
+      const chatReasoning = typeof candidate.reasoning === 'string' ? candidate.reasoning : undefined
+      const chatUnrecoverablePending = candidate.role === 'assistant' && candidate.mode === 'chat' && wasPending && !chatContent?.trim()
       // 既没有任务 ID 也没有结果时无法续轮询（例如提交前就被中断），
       // 保留消息并标记失败，让用户看到发生了什么，而不是静默丢弃。
       if (candidate.role === 'assistant' && candidate.mode === 'image' && wasPending && !hasPersistedImages) return []
-      const unrecoverablePending = candidate.role === 'assistant' && candidate.mode === 'video' && wasPending &&
-        taskIDs.length === 0
+      const unrecoverablePending = (candidate.role === 'assistant' && candidate.mode === 'video' && wasPending &&
+        taskIDs.length === 0) || chatUnrecoverablePending
 
       const createdAt = typeof candidate.createdAt === 'number' && Number.isFinite(candidate.createdAt)
         ? candidate.createdAt
         : now()
+      const restoredUsage = candidate.usage && typeof candidate.usage === 'object'
+        ? {
+          promptTokens: typeof candidate.usage.promptTokens === 'number' && Number.isFinite(candidate.usage.promptTokens)
+            ? candidate.usage.promptTokens
+            : undefined,
+          completionTokens: typeof candidate.usage.completionTokens === 'number' && Number.isFinite(candidate.usage.completionTokens)
+            ? candidate.usage.completionTokens
+            : undefined,
+          totalTokens: typeof candidate.usage.totalTokens === 'number' && Number.isFinite(candidate.usage.totalTokens)
+            ? candidate.usage.totalTokens
+            : undefined,
+        }
+        : undefined
       const restored: MediaStudioMessage = {
         id: candidate.id,
         role: candidate.role,
         mode: candidate.mode,
         prompt: candidate.prompt,
+        ...(chatContent !== undefined ? { content: chatContent } : {}),
+        ...(chatReasoning !== undefined ? { reasoning: chatReasoning } : {}),
+        ...(restoredUsage ? { usage: restoredUsage } : {}),
         // 有任务 ID 时保留 pending 状态，由启动恢复流程继续轮询；无任务 ID 但有结果视为已完成。
         status: unrecoverablePending
           ? 'failed'
@@ -361,7 +395,7 @@ export function restorePersistedConversation(value: unknown): MediaStudioConvers
         }
       }
 
-      if (candidate.mode === 'image' && Array.isArray(candidate.inputImages)) {
+      if ((candidate.mode === 'image' || candidate.mode === 'chat') && Array.isArray(candidate.inputImages)) {
         restored.inputImages = candidate.inputImages
           .slice(0, 9)
           .flatMap((image) => {

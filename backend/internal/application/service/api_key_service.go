@@ -857,6 +857,56 @@ func (s *APIKeyService) List(ctx context.Context, userID int64, params paginatio
 	return keys, pagination, nil
 }
 
+// ListManagedMediaStudioKeys returns all managed Media Studio API keys for a user
+// matching the active list filters, with groups and concurrency populated.
+func (s *APIKeyService) ListManagedMediaStudioKeys(ctx context.Context, userID int64, filters APIKeyListFilters) ([]APIKey, error) {
+	if filters.Search != "" && !strings.Contains(strings.ToLower(MediaStudioAPIKeyName), strings.ToLower(strings.TrimSpace(filters.Search))) {
+		return nil, nil
+	}
+
+	var candidates []APIKey
+	if repo, ok := s.apiKeyRepo.(apiKeyAllByUserIDLister); ok {
+		managedFilters := filters
+		managedFilters.Search = MediaStudioAPIKeyName
+		rows, err := repo.ListAllByUserID(ctx, userID, managedFilters)
+		if err != nil {
+			return nil, fmt.Errorf("list managed media studio api keys: %w", err)
+		}
+		candidates = rows
+	} else {
+		rows, err := s.apiKeyRepo.SearchAPIKeys(ctx, userID, MediaStudioAPIKeyName, 1000)
+		if err != nil {
+			return nil, fmt.Errorf("search managed media studio api keys: %w", err)
+		}
+		candidates = rows
+	}
+
+	managed := make([]APIKey, 0, len(candidates))
+	for i := range candidates {
+		item := candidates[i]
+		if !IsMediaStudioAPIKeyName(item.Name) {
+			continue
+		}
+		if filters.Status != "" && item.Status != filters.Status {
+			continue
+		}
+		if filters.GroupID != nil {
+			if *filters.GroupID == 0 {
+				if item.GroupID != nil {
+					continue
+				}
+			} else if item.GroupID == nil || *item.GroupID != *filters.GroupID {
+				continue
+			}
+		}
+		managed = append(managed, item)
+	}
+	if len(managed) > 0 {
+		s.fillCurrentConcurrency(ctx, managed)
+	}
+	return managed, nil
+}
+
 func (s *APIKeyService) listByCurrentConcurrency(ctx context.Context, userID int64, params pagination.PaginationParams, filters APIKeyListFilters) ([]APIKey, *pagination.PaginationResult, error) {
 	repo, ok := s.apiKeyRepo.(apiKeyAllByUserIDLister)
 	if !ok {

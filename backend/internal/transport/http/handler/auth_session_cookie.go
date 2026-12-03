@@ -8,7 +8,44 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const refreshTokenCookieName = "sub2api_refresh_token"
+const (
+	refreshTokenCookieName          = "sub2api_refresh_token"
+	mediaStudioSessionCookieName    = "sub2api_media_studio_session"
+	mediaStudioSessionCookiePath    = "/v1"
+	mediaStudioSessionCookieMaxAge  = 24 * time.Hour
+)
+
+func setMediaStudioSessionCookie(c *gin.Context, key string) {
+	if c == nil || strings.TrimSpace(key) == "" {
+		return
+	}
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     mediaStudioSessionCookieName,
+		Value:    strings.TrimSpace(key),
+		Path:     mediaStudioSessionCookiePath,
+		MaxAge:   maxAgeSeconds(mediaStudioSessionCookieMaxAge),
+		Expires:  time.Now().Add(mediaStudioSessionCookieMaxAge),
+		HttpOnly: true,
+		Secure:   isRequestHTTPS(c),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func clearMediaStudioSessionCookie(c *gin.Context) {
+	if c == nil {
+		return
+	}
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     mediaStudioSessionCookieName,
+		Value:    "",
+		Path:     mediaStudioSessionCookiePath,
+		MaxAge:   -1,
+		Expires:  time.Unix(1, 0),
+		HttpOnly: true,
+		Secure:   isRequestHTTPS(c),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
 
 // setRefreshTokenCookie keeps the long-lived refresh credential out of
 // JavaScript-readable storage. The access token may remain in memory for the

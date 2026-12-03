@@ -65,45 +65,71 @@
               <div class="mb-1 text-xs text-gray-500 dark:text-gray-400">
                 {{ t('admin.groups.mediaStudioRouting.mediaType') }}
               </div>
-              <div class="flex flex-wrap gap-1">
+              <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="option in mediaTypeOptions"
                   :key="option.value"
                   type="button"
-                  class="rounded-md border px-2 py-0.5 text-xs transition-colors"
-                  :class="selectedMediaTypes[group.id] === option.value
+                  :disabled="isMediaTypeDisabledForGroup(group, option.value)"
+                  :title="isMediaTypeDisabledForGroup(group, option.value) ? t('admin.groups.mediaStudioRouting.mediaTypeChatMultimodalDisabled') : ''"
+                  class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                  :class="isMediaTypeEnabled(group.id, option.value)
                     ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-500/10 dark:text-primary-300'
                     : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-dark-600 dark:text-gray-300 dark:hover:bg-dark-800'"
-                  @click="setMediaType(group.id, option.value)"
+                  @click="toggleMediaType(group, option.value)"
                 >
-                  {{ t(option.labelKey) }}
+                  <span>{{ t(option.labelKey) }}</span>
+                  <span
+                    v-if="isMediaTypeEnabled(group.id, option.value)"
+                    class="rounded-full bg-primary-500/15 px-1 text-[10px] font-medium"
+                  >
+                    {{ (selectedModelsByType[group.id]?.[option.value] || []).length }}
+                  </span>
                 </button>
               </div>
 
-              <div v-if="!selectedMediaTypes[group.id]" class="mt-2 text-xs text-amber-600 dark:text-amber-300">
+              <div v-if="enabledTypesForGroup(group.id).length === 0" class="mt-2 text-xs text-amber-600 dark:text-amber-300">
                 {{ t('admin.groups.mediaStudioRouting.mediaTypeRequired') }}
               </div>
               <template v-else>
+                <div
+                  v-if="enabledTypesForGroup(group.id).length > 1"
+                  class="mt-2 flex flex-wrap gap-1 border-b border-gray-100 pb-1.5 dark:border-dark-700"
+                >
+                  <button
+                    v-for="mediaType in enabledTypesForGroup(group.id)"
+                    :key="`tab-${mediaType}`"
+                    type="button"
+                    class="rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors"
+                    :class="activeMediaType(group.id) === mediaType
+                      ? 'bg-primary-500 text-white'
+                      : 'text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-dark-800'"
+                    @click="activeMediaTypes[group.id] = mediaType"
+                  >
+                    {{ t(mediaTypeLabelKey(mediaType)) }}
+                  </button>
+                </div>
+
                 <div class="mb-1 mt-2 text-xs text-gray-500 dark:text-gray-400">
                   {{ t('admin.groups.mediaStudioRouting.modelsHint') }}
                 </div>
                 <div v-if="loadingModelGroupIds.has(group.id)" class="text-xs text-gray-500 dark:text-gray-400">
                   {{ t('admin.groups.mediaStudioRouting.loadingModels') }}
                 </div>
-                <div v-else-if="availableModels(group.id).length === 0" class="text-xs text-amber-600 dark:text-amber-300">
+                <div v-else-if="availableModels(group.id, activeMediaType(group.id)).length === 0" class="text-xs text-amber-600 dark:text-amber-300">
                   {{ t('admin.groups.mediaStudioRouting.noModels') }}
                 </div>
                 <div v-else class="max-h-40 space-y-1 overflow-y-auto pr-1">
                   <label
-                    v-for="model in availableModels(group.id)"
+                    v-for="model in availableModels(group.id, activeMediaType(group.id))"
                     :key="model"
                     class="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-dark-800"
                   >
                     <input
-                      :checked="selectedModels[group.id]?.includes(model)"
+                      :checked="isModelSelected(group.id, activeMediaType(group.id), model)"
                       type="checkbox"
                       class="h-3.5 w-3.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-dark-500 dark:bg-dark-800"
-                      @change="toggleModel(group.id, model)"
+                      @change="toggleModel(group.id, activeMediaType(group.id), model)"
                     />
                     <span class="min-w-0 truncate font-mono">{{ model }}</span>
                   </label>
@@ -170,8 +196,9 @@ const errorMessage = ref('')
 const modelCandidates = ref<Map<number, string[]>>(new Map())
 const loadingModelGroupIds = ref<Set<number>>(new Set())
 const selectedIds = ref<number[]>([])
-const selectedModels = reactive<Record<number, string[]>>({})
-const selectedMediaTypes = reactive<Record<number, MediaStudioGroupMediaType | ''>>({})
+const selectedMediaTypes = reactive<Record<number, MediaStudioGroupMediaType[]>>({})
+const activeMediaTypes = reactive<Record<number, MediaStudioGroupMediaType>>({})
+const selectedModelsByType = reactive<Record<number, Partial<Record<MediaStudioGroupMediaType, string[]>>>>({})
 
 const mediaTypeOptions: Array<{
   value: MediaStudioGroupMediaType
@@ -180,16 +207,26 @@ const mediaTypeOptions: Array<{
   { value: 'image', labelKey: 'admin.groups.mediaStudioRouting.mediaTypeImage' },
   { value: 'video', labelKey: 'admin.groups.mediaStudioRouting.mediaTypeVideo' },
   { value: 'audio', labelKey: 'admin.groups.mediaStudioRouting.mediaTypeAudio' },
+  { value: 'chat', labelKey: 'admin.groups.mediaStudioRouting.mediaTypeChat' },
 ]
 
+function mediaTypeLabelKey(value: MediaStudioGroupMediaType): string {
+  return mediaTypeOptions.find(option => option.value === value)?.labelKey ?? 'admin.groups.mediaStudioRouting.mediaTypeImage'
+}
+
 function normalizeMediaType(value: unknown): MediaStudioGroupMediaType | '' {
-  return value === 'image' || value === 'video' || value === 'audio' ? value : ''
+  return value === 'image' || value === 'video' || value === 'audio' || value === 'chat' ? value : ''
+}
+
+function isMediaTypeDisabledForGroup(group: AdminGroup, mediaType: MediaStudioGroupMediaType): boolean {
+  return mediaType === 'chat' && group.platform === 'multimodal'
 }
 
 function modelMatchesMediaType(model: string, mediaType: MediaStudioGroupMediaType): boolean {
   if (mediaType === 'image') return isMediaStudioImageModel(model)
   if (mediaType === 'video') return isMediaStudioVideoModel(model)
-  return isMediaStudioAudioModel(model)
+  if (mediaType === 'audio') return isMediaStudioAudioModel(model)
+  return !isMediaStudioImageModel(model) && !isMediaStudioVideoModel(model) && !isMediaStudioAudioModel(model)
 }
 
 function availableGroups(): AdminGroup[] {
@@ -204,17 +241,33 @@ function selectedIndex(id: number): number {
   return selectedIds.value.indexOf(id)
 }
 
+function enabledTypesForGroup(groupId: number): MediaStudioGroupMediaType[] {
+  return selectedMediaTypes[groupId] || []
+}
+
+function isMediaTypeEnabled(groupId: number, mediaType: MediaStudioGroupMediaType): boolean {
+  return enabledTypesForGroup(groupId).includes(mediaType)
+}
+
+function activeMediaType(groupId: number): MediaStudioGroupMediaType {
+  const enabled = enabledTypesForGroup(groupId)
+  const current = activeMediaTypes[groupId]
+  if (current && enabled.includes(current)) return current
+  return enabled[0] || 'image'
+}
+
 async function toggleGroup(group: AdminGroup): Promise<void> {
   const index = selectedIndex(group.id)
   if (index >= 0) {
     selectedIds.value.splice(index, 1)
-    delete selectedModels[group.id]
     delete selectedMediaTypes[group.id]
+    delete activeMediaTypes[group.id]
+    delete selectedModelsByType[group.id]
   } else {
     selectedIds.value.push(group.id)
-    if (!selectedMediaTypes[group.id]) selectedMediaTypes[group.id] = ''
+    selectedMediaTypes[group.id] = []
+    selectedModelsByType[group.id] = {}
     await loadGroupModels(group)
-    if (!selectedModels[group.id]) selectedModels[group.id] = []
   }
 }
 
@@ -227,49 +280,79 @@ function moveGroup(id: number, offset: number): void {
 }
 
 function applyRoutes(routes: MediaStudioGroupRoutes): void {
-  // Keep historical routes aligned with the groups the administrator can select.
   const selectableIds = new Set(availableGroups().map(group => group.id))
   const validRoutes = routes.filter(entry => selectableIds.has(entry.group_id))
-  selectedIds.value = validRoutes.map(entry => entry.group_id)
-  for (const key of Object.keys(selectedModels)) delete selectedModels[Number(key)]
+  const orderedGroupIDs: number[] = []
   for (const key of Object.keys(selectedMediaTypes)) delete selectedMediaTypes[Number(key)]
+  for (const key of Object.keys(activeMediaTypes)) delete activeMediaTypes[Number(key)]
+  for (const key of Object.keys(selectedModelsByType)) delete selectedModelsByType[Number(key)]
+
   for (const entry of validRoutes) {
-    selectedModels[entry.group_id] = [...(entry.models || [])]
-    selectedMediaTypes[entry.group_id] = normalizeMediaType(entry.media_type)
+    if (!orderedGroupIDs.includes(entry.group_id)) {
+      orderedGroupIDs.push(entry.group_id)
+      selectedMediaTypes[entry.group_id] = []
+      selectedModelsByType[entry.group_id] = {}
+    }
+    const mediaType = normalizeMediaType(entry.media_type)
+    if (!mediaType) continue
+    if (!selectedMediaTypes[entry.group_id].includes(mediaType)) {
+      selectedMediaTypes[entry.group_id].push(mediaType)
+    }
+    selectedModelsByType[entry.group_id][mediaType] = [...(entry.models || [])]
+    if (!activeMediaTypes[entry.group_id]) activeMediaTypes[entry.group_id] = mediaType
   }
+  selectedIds.value = orderedGroupIDs
 }
 
 function buildRoutes(): MediaStudioGroupRoutes {
-  return selectedIds.value.map((group_id, priority) => ({
-    group_id,
-    media_type: (selectedMediaTypes[group_id] || 'image') as MediaStudioGroupMediaType,
-    priority,
-    enabled: true,
-    models: selectedModels[group_id] || [],
-  }))
+  const built: MediaStudioGroupRoutes = []
+  let priority = 0
+  for (const group_id of selectedIds.value) {
+    for (const media_type of enabledTypesForGroup(group_id)) {
+      built.push({
+        group_id,
+        media_type,
+        priority: priority++,
+        enabled: true,
+        models: selectedModelsByType[group_id]?.[media_type] || [],
+      })
+    }
+  }
+  return built
 }
 
-function setMediaType(groupId: number, mediaType: MediaStudioGroupMediaType): void {
-  if (selectedMediaTypes[groupId] === mediaType) return
-  selectedMediaTypes[groupId] = mediaType
-  // A group serves exactly one modality, so drop selections from the previous type.
-  selectedModels[groupId] = (selectedModels[groupId] || []).filter(model =>
-    modelMatchesMediaType(model, mediaType),
-  )
+function toggleMediaType(group: AdminGroup, mediaType: MediaStudioGroupMediaType): void {
+  if (isMediaTypeDisabledForGroup(group, mediaType)) return
+  const current = enabledTypesForGroup(group.id)
+  if (current.includes(mediaType)) {
+    selectedMediaTypes[group.id] = current.filter(item => item !== mediaType)
+    if (selectedModelsByType[group.id]) delete selectedModelsByType[group.id][mediaType]
+    if (activeMediaTypes[group.id] === mediaType) {
+      activeMediaTypes[group.id] = selectedMediaTypes[group.id][0] || 'image'
+    }
+    return
+  }
+  selectedMediaTypes[group.id] = [...current, mediaType]
+  if (!selectedModelsByType[group.id]) selectedModelsByType[group.id] = {}
+  if (!selectedModelsByType[group.id][mediaType]) selectedModelsByType[group.id][mediaType] = []
+  activeMediaTypes[group.id] = mediaType
 }
 
-function availableModels(groupId: number): string[] {
-  const mediaType = selectedMediaTypes[groupId]
-  if (!mediaType) return []
+function availableModels(groupId: number, mediaType: MediaStudioGroupMediaType): string[] {
   const candidates = modelCandidates.value.get(groupId) || []
-  const configured = selectedModels[groupId] || []
-  const mediaModels = candidates.filter(model => modelMatchesMediaType(model, mediaType))
-  return [...new Set([...mediaModels, ...configured])]
+  const configured = selectedModelsByType[groupId]?.[mediaType] || []
+  const matched = candidates.filter(model => modelMatchesMediaType(model, mediaType))
+  return [...new Set([...matched, ...configured])]
 }
 
-function toggleModel(groupId: number, model: string): void {
-  const current = selectedModels[groupId] || []
-  selectedModels[groupId] = current.includes(model)
+function isModelSelected(groupId: number, mediaType: MediaStudioGroupMediaType, model: string): boolean {
+  return (selectedModelsByType[groupId]?.[mediaType] || []).includes(model)
+}
+
+function toggleModel(groupId: number, mediaType: MediaStudioGroupMediaType, model: string): void {
+  if (!selectedModelsByType[groupId]) selectedModelsByType[groupId] = {}
+  const current = selectedModelsByType[groupId][mediaType] || []
+  selectedModelsByType[groupId][mediaType] = current.includes(model)
     ? current.filter(item => item !== model)
     : [...current, model]
 }
@@ -316,12 +399,14 @@ async function save(): Promise<void> {
   saving.value = true
   errorMessage.value = ''
   try {
-    const missingMediaTypes = selectedIds.value.some(groupId => !selectedMediaTypes[groupId])
+    const missingMediaTypes = selectedIds.value.some(groupId => enabledTypesForGroup(groupId).length === 0)
     if (missingMediaTypes) {
       errorMessage.value = t('admin.groups.mediaStudioRouting.mediaTypeRequired')
       return
     }
-    const missingModels = selectedIds.value.some(groupId => (selectedModels[groupId] || []).length === 0)
+    const missingModels = selectedIds.value.some(groupId =>
+      enabledTypesForGroup(groupId).some(mediaType => (selectedModelsByType[groupId]?.[mediaType] || []).length === 0),
+    )
     if (missingModels) {
       errorMessage.value = t('admin.groups.mediaStudioRouting.modelRequired')
       return

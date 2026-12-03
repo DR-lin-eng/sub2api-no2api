@@ -217,6 +217,9 @@ const DataTableStub = {
           <slot name="cell-id" :value="row.id" :row="row" />
         </div>
         <slot name="cell-name" :value="row.name" :row="row" />
+        <div data-test="api-key-cell">
+          <slot name="cell-key" :value="row.key" :row="row" />
+        </div>
         <div data-test="group-routing">
           <slot name="cell-group" :value="row.group" :row="row" />
         </div>
@@ -892,6 +895,87 @@ describe('user KeysView column settings', () => {
     wrapper.findComponent({ name: 'DataTable' }).vm.$emit('sort', 'group', order)
     await flushPromises()
     expect(listKeys).toHaveBeenLastCalledWith(1, 20, expect.objectContaining({ sort_by: 'group', sort_order: order }), expect.any(Object))
+    wrapper.unmount()
+  })
+
+  it('aggregates multiple managed Media Studio keys into one Web quota row and sums usage across aggregated_key_ids', async () => {
+    listKeys.mockResolvedValueOnce({
+      items: [
+        {
+          ...createApiKey(),
+          id: 20,
+          name: 'Media Studio',
+          key: '',
+          is_managed: true,
+          group_id: 2,
+          group: { id: 2, name: 'Studio Pro' },
+          aggregated_key_ids: [20, 21],
+          aggregated_groups: [
+            { id: 3, name: 'Studio Eco' },
+            { id: 2, name: 'Studio Pro' },
+          ],
+        },
+        {
+          ...createApiKey(),
+          id: 1,
+          name: 'Production SDK Key',
+          key: 'sk-regular-prod-key-1234',
+        },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+    getDashboardApiKeysUsage.mockResolvedValueOnce({
+      pending_usage_available: true,
+      stats: {
+        20: { api_key_id: 20, today_actual_cost: 0.0839, total_actual_cost: 0.0839, total_tokens: 100, pending_actual_cost: 0 },
+        21: { api_key_id: 21, today_actual_cost: 0.0207, total_actual_cost: 0.0207, total_tokens: 50, pending_actual_cost: 0.01 },
+        1: { api_key_id: 1, today_actual_cost: 0.5, total_actual_cost: 1.5, total_tokens: 500, pending_actual_cost: 0 },
+      },
+    })
+
+    const wrapper = await mountView()
+    expect(getDashboardApiKeysUsage).toHaveBeenCalledWith([20, 21, 1], expect.any(Object))
+    const badges = wrapper.findAll('[data-test="managed-web-key-badge"]')
+    expect(badges).toHaveLength(1)
+    const managedGroups = wrapper.get('[data-test="managed-web-groups"]').text()
+    expect(managedGroups).toContain('Studio Eco')
+    expect(managedGroups).toContain('Studio Pro')
+    const usageBlocks = wrapper.findAll('[data-test="usage"]')
+    expect(usageBlocks).toHaveLength(2)
+    expect(usageBlocks[0].text()).toContain('$0.1046')
+    expect(usageBlocks[0].text()).toContain('$0.0100')
+    wrapper.unmount()
+  })
+
+  it('defensively collapses multiple unaggregated managed Media Studio rows into one row', async () => {
+    listKeys.mockResolvedValueOnce({
+      items: [
+        { ...createApiKey(), id: 30, name: 'Media Studio', key: '', is_managed: true, group_id: 2, group: { id: 2, name: 'Studio Pro' } },
+        { ...createApiKey(), id: 31, name: 'Media Studio', key: '', is_managed: true, group_id: 3, group: { id: 3, name: 'Studio Eco' } },
+        { ...createApiKey(), id: 1, name: 'Regular Key', key: 'sk-regular-key-9999' },
+      ],
+      total: 3,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+    getDashboardApiKeysUsage.mockResolvedValueOnce({
+      pending_usage_available: true,
+      stats: {
+        30: { api_key_id: 30, today_actual_cost: 0.05, total_actual_cost: 0.15, total_tokens: 10, pending_actual_cost: 0 },
+        31: { api_key_id: 31, today_actual_cost: 0.02, total_actual_cost: 0.08, total_tokens: 10, pending_actual_cost: 0 },
+        1: { api_key_id: 1, today_actual_cost: 1.0, total_actual_cost: 2.0, total_tokens: 100, pending_actual_cost: 0 },
+      },
+    })
+
+    const wrapper = await mountView()
+    expect(wrapper.findAll('[data-test="managed-web-key-badge"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-test="usage"]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-test="usage"]')[0].text()).toContain('$0.0700')
+    expect(wrapper.findAll('[data-test="usage"]')[0].text()).toContain('$0.2300')
     wrapper.unmount()
   })
 

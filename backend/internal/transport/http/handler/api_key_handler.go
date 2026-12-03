@@ -138,11 +138,73 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 		return
 	}
 
-	out := make([]dto.APIKey, 0, len(keys))
-	for i := range keys {
-		out = append(out, *dto.APIKeyFromService(&keys[i]).Localized(c.GetHeader("Accept-Language")))
+	acceptLanguage := c.GetHeader("Accept-Language")
+	managedKeys, managedErr := h.apiKeyService.ListManagedMediaStudioKeys(c.Request.Context(), subject.UserID, filters)
+	if managedErr != nil {
+		managedKeys = nil
 	}
-	response.Paginated(c, out, result.Total, page, pageSize)
+
+	if len(managedKeys) <= 1 {
+		out := make([]dto.APIKey, 0, len(keys))
+		for i := range keys {
+			out = append(out, *dto.APIKeyFromService(&keys[i]).Localized(acceptLanguage))
+		}
+		response.Paginated(c, out, result.Total, page, pageSize)
+		return
+	}
+
+	aggregated := dto.AggregateManagedMediaStudioKeys(managedKeys, acceptLanguage)
+	anchorID := selectManagedAnchorID(managedKeys, params.SortBy, params.SortOrder)
+	out := make([]dto.APIKey, 0, len(keys))
+	emittedAggregated := false
+	for i := range keys {
+		if service.IsMediaStudioAPIKeyName(keys[i].Name) {
+			if !emittedAggregated && (keys[i].ID == anchorID || (anchorID == 0 && page == 1)) {
+				out = append(out, *aggregated)
+				emittedAggregated = true
+			}
+			continue
+		}
+		out = append(out, *dto.APIKeyFromService(&keys[i]).Localized(acceptLanguage))
+	}
+
+	adjustedTotal := result.Total - int64(len(managedKeys)-1)
+	if adjustedTotal < int64(len(out)) {
+		adjustedTotal = int64(len(out))
+	}
+	response.Paginated(c, out, adjustedTotal, page, pageSize)
+}
+
+func selectManagedAnchorID(managedKeys []service.APIKey, sortBy, sortOrder string) int64 {
+	if len(managedKeys) == 0 {
+		return 0
+	}
+	asc := strings.EqualFold(strings.TrimSpace(sortOrder), "asc")
+	anchor := managedKeys[0]
+	for _, candidate := range managedKeys[1:] {
+		switch strings.ToLower(strings.TrimSpace(sortBy)) {
+		case "id":
+			if (asc && candidate.ID < anchor.ID) || (!asc && candidate.ID > anchor.ID) {
+				anchor = candidate
+			}
+		case "current_concurrency":
+			if (asc && (candidate.CurrentConcurrency < anchor.CurrentConcurrency || (candidate.CurrentConcurrency == anchor.CurrentConcurrency && candidate.ID < anchor.ID))) ||
+				(!asc && (candidate.CurrentConcurrency > anchor.CurrentConcurrency || (candidate.CurrentConcurrency == anchor.CurrentConcurrency && candidate.ID > anchor.ID))) {
+				anchor = candidate
+			}
+		default: // created_at (default) and fallback
+			if asc {
+				if candidate.CreatedAt.Before(anchor.CreatedAt) || (candidate.CreatedAt.Equal(anchor.CreatedAt) && candidate.ID < anchor.ID) {
+					anchor = candidate
+				}
+			} else {
+				if candidate.CreatedAt.After(anchor.CreatedAt) || (candidate.CreatedAt.Equal(anchor.CreatedAt) && candidate.ID > anchor.ID) {
+					anchor = candidate
+				}
+			}
+		}
+	}
+	return anchor.ID
 }
 
 // GetByID handles getting a single API key

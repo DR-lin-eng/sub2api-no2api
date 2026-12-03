@@ -790,6 +790,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	h.consumePendingOAuthSessionOnLogout(c)
 	clearOAuthLogoutCookies(c)
 	clearRefreshTokenCookie(c)
+	clearMediaStudioSessionCookie(c)
 
 	response.Success(c, LogoutResponse{
 		Message: "Logged out successfully",

@@ -1,6 +1,7 @@
 <template>
   <div class="command-bar">
-    <div class="relative inline-block">
+    <!-- Left: Studio / Gallery & Session history menu -->
+    <div class="relative inline-block shrink-0">
       <button
         ref="menuTriggerRef"
         type="button"
@@ -51,6 +52,51 @@
         </button>
       </div>
     </div>
+
+    <!-- Center: Mode Switcher (Image / Video / Chat) -->
+    <div
+      v-if="modelValue === 'studio' && modes.length > 0"
+      class="command-bar__modes"
+      role="tablist"
+      data-testid="mode-segmented-control"
+    >
+      <button
+        v-for="modeItem in modes"
+        :key="modeItem.id"
+        type="button"
+        role="tab"
+        :aria-selected="modeItem.id === selectedModeId"
+        :disabled="!modeItem.available"
+        :title="!modeItem.available ? t('mediaStudio.modeItems.disabled') : t(`mediaStudio.modeItems.${modeItem.id}.title`)"
+        class="command-bar__mode-tab"
+        :class="modeItem.id === selectedModeId ? 'is-active' : ''"
+        :data-testid="`mode-tab-${modeItem.id}`"
+        @click="emit('selectMode', modeItem.id)"
+      >
+        <Icon :name="modeItem.iconName" size="xs" />
+        <span>{{ t(`mediaStudio.modeItems.${modeItem.id}.shortTitle`) }}</span>
+      </button>
+    </div>
+
+    <!-- Right: Unified Model Switcher (auto-switches mode when selecting an image/video/chat model) -->
+    <div v-if="modelValue === 'studio'" class="ml-auto shrink-0">
+      <MediaStudioModelMenu
+        :selected-mode-id="selectedModeId"
+        :selected-group-id="selectedGroupId"
+        :model="model"
+        :model-selection-locked="modelSelectionLocked"
+        :chatgpt-app-images="chatgptAppImages"
+        :all-group-options="allGroupOptions"
+        :group-options="groupOptions"
+        :group-load-error="groupLoadError"
+        :model-options="modelOptions"
+        :loading-models="loadingModels"
+        placement="bottom-right"
+        @update:selected-group-id="emit('update:selectedGroupId', $event)"
+        @update:model="emit('update:model', $event)"
+        @select-target="emit('selectModelTarget', $event)"
+      />
+    </div>
   </div>
 </template>
 
@@ -58,8 +104,14 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import MediaStudioModelMenu from '@/features/media-studio/presentation/widgets/MediaStudioModelMenu.vue'
 import MediaStudioSessionList from '@/features/media-studio/presentation/widgets/MediaStudioSessionList.vue'
-import type { MediaStudioSessionSummary } from '@/features/media-studio/presentation/composables/useMediaStudioController'
+import type { MediaStudioGroupOption } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
+import type {
+  MediaStudioModelOption,
+  MediaStudioSessionSummary,
+} from '@/features/media-studio/presentation/composables/useMediaStudioController'
+import type { MediaStudioMode, MediaStudioModeId } from '@/features/media-studio/presentation/composables/useMediaStudioPreview'
 
 type MediaStudioView = 'studio' | 'gallery'
 
@@ -68,9 +120,31 @@ const props = withDefaults(defineProps<{
   galleryCount?: number
   sessions?: MediaStudioSessionSummary[]
   activeSessionId: string
+  modes?: MediaStudioMode[]
+  selectedModeId?: MediaStudioModeId
+  selectedGroupId?: number
+  model?: string
+  modelSelectionLocked?: boolean
+  chatgptAppImages?: boolean
+  allGroupOptions?: MediaStudioGroupOption[]
+  groupOptions?: MediaStudioGroupOption[]
+  groupLoadError?: string
+  modelOptions?: MediaStudioModelOption[]
+  loadingModels?: boolean
 }>(), {
   galleryCount: 0,
   sessions: () => [],
+  modes: () => [],
+  selectedModeId: 'image',
+  selectedGroupId: 0,
+  model: '',
+  modelSelectionLocked: false,
+  chatgptAppImages: false,
+  allGroupOptions: () => [],
+  groupOptions: () => [],
+  groupLoadError: '',
+  modelOptions: () => [],
+  loadingModels: false,
 })
 
 const emit = defineEmits<{
@@ -78,6 +152,10 @@ const emit = defineEmits<{
   (e: 'newConversation'): void
   (e: 'selectSession', id: string): void
   (e: 'removeSession', id: string): void
+  (e: 'selectMode', id: MediaStudioModeId): void
+  (e: 'update:selectedGroupId', value: number): void
+  (e: 'update:model', value: string): void
+  (e: 'selectModelTarget', payload: { groupId: number; mediaType: MediaStudioModeId; modelId: string }): void
 }>()
 
 const { t } = useI18n()
@@ -141,18 +219,31 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .command-bar {
-  @apply sticky top-16 z-20 mx-auto mb-3 w-full max-w-5xl px-1;
+  @apply sticky top-16 z-30 mx-auto mb-3 flex w-full max-w-5xl flex-wrap items-center gap-2 px-1;
 }
 
 .command-bar__trigger {
-  @apply inline-flex h-9 items-center gap-2 rounded-xl border border-gray-200 bg-white/85 px-3 text-xs font-medium text-gray-700 shadow-sm backdrop-blur transition-colors;
-  @apply hover:bg-gray-100 hover:text-gray-900;
-  @apply dark:border-dark-700 dark:bg-dark-900/85 dark:text-gray-300 dark:hover:bg-dark-800 dark:hover:text-white;
+  @apply inline-flex h-9 items-center gap-2 rounded-xl border border-gray-200 bg-white/90 px-3 text-xs font-medium text-gray-700 shadow-sm backdrop-blur transition-colors;
+  @apply hover:border-primary-300 hover:bg-primary-50/60 hover:text-primary-700;
+  @apply dark:border-dark-700 dark:bg-dark-900/90 dark:text-gray-300 dark:hover:border-primary-500/40 dark:hover:bg-primary-500/10 dark:hover:text-primary-300;
+}
+
+.command-bar__modes {
+  @apply inline-flex h-9 items-center rounded-xl border border-gray-200 bg-white/90 p-0.5 shadow-sm backdrop-blur dark:border-dark-700 dark:bg-dark-900/90;
+}
+
+.command-bar__mode-tab {
+  @apply inline-flex h-full items-center gap-1.5 rounded-[0.6rem] px-3 text-xs font-medium text-gray-600 transition-all hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40;
+  @apply dark:text-gray-300 dark:hover:text-white;
+}
+
+.command-bar__mode-tab.is-active {
+  @apply bg-primary-500 text-white shadow-sm hover:text-white;
 }
 
 /* 下拉面板必须纵向排列：创作 / 作品库 / 分隔线 / 历史对话 / 新建对话。 */
 .command-bar__panel {
-  @apply absolute left-0 top-full z-30 mt-2 flex max-h-96 w-64 flex-col gap-0.5 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl shadow-gray-900/10;
+  @apply absolute left-0 top-full z-40 mt-2 flex max-h-96 w-64 flex-col gap-0.5 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl shadow-gray-900/10;
   @apply dark:border-dark-700 dark:bg-dark-900 dark:shadow-black/30;
 }
 
