@@ -30,7 +30,7 @@ type DatabaseConfig struct {
 	ConnMaxIdleTimeMinutes int `mapstructure:"conn_max_idle_time_minutes"`
 	// QueryExecMode: pgx 查询执行模式。空值使用 pgx 默认的 cache_statement
 	// （二进制协议 + 自动 prepared statement 缓存）。经 PgBouncer 事务池等不支持
-	// 会话级 prepared statement 的代理连接时改用 exec 或 simple_protocol。
+	// 会话级 prepared statement 的代理连接时改用 cache_describe。
 	QueryExecMode string `mapstructure:"query_exec_mode"`
 	// UserPlatformQuotaFlusherEnabled: 是否启用 user×platform 配额写聚合 flusher
 	UserPlatformQuotaFlusherEnabled bool `mapstructure:"user_platform_quota_flusher_enabled"`
@@ -54,7 +54,10 @@ func (d *DatabaseConfig) DSNWithTimezone(tz string) string {
 }
 
 // DatabaseQueryExecModes lists the accepted database.query_exec_mode values.
-var DatabaseQueryExecModes = []string{"cache_statement", "cache_describe", "describe_exec", "exec", "simple_protocol"}
+// pgx's "exec" and "simple_protocol" modes are excluded on purpose: without a
+// statement description they infer parameter types from Go values, which sends
+// []byte JSON arguments as bytea and breaks writes to json/jsonb columns.
+var DatabaseQueryExecModes = []string{"cache_statement", "cache_describe", "describe_exec"}
 
 func (d *DatabaseConfig) dsn(tz string) string {
 	var b strings.Builder
