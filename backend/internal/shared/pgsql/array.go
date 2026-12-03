@@ -18,6 +18,13 @@ var (
 	timeType      = reflect.TypeFor[time.Time]()
 )
 
+func acquireArrayTypeMap() *pgtype.Map {
+	if typeMap, ok := arrayTypeMaps.Get().(*pgtype.Map); ok {
+		return typeMap
+	}
+	return pgtype.NewMap()
+}
+
 // ArrayValue adapts a Go slice (or pointer to slice) to a PostgreSQL array
 // query argument and scan destination.
 type ArrayValue interface {
@@ -76,7 +83,7 @@ func (a arrayValue) Value() (driver.Value, error) {
 	if rv.IsNil() {
 		return nil, nil
 	}
-	typeMap := arrayTypeMaps.Get().(*pgtype.Map)
+	typeMap := acquireArrayTypeMap()
 	defer arrayTypeMaps.Put(typeMap)
 	buf, err := typeMap.Encode(oid, pgtype.TextFormatCode, rv.Interface(), nil)
 	if err != nil {
@@ -109,7 +116,7 @@ func (a arrayValue) Scan(src any) error {
 	default:
 		return fmt.Errorf("pgsql: cannot scan %T into %T", src, a.v)
 	}
-	typeMap := arrayTypeMaps.Get().(*pgtype.Map)
+	typeMap := acquireArrayTypeMap()
 	defer arrayTypeMaps.Put(typeMap)
 	return typeMap.Scan(oid, pgtype.TextFormatCode, text, a.v)
 }
