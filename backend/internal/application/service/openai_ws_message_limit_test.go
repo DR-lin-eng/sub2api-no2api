@@ -68,7 +68,7 @@ func TestParseOpenAIWSMaxMessageBytes(t *testing.T) {
 }
 
 func TestOpenAIWSUpstreamMessageLimitRegistry(t *testing.T) {
-	registry := &openAIWSUpstreamMessageLimitRegistry{limits: map[int64]openAIWSUpstreamMessageLimit{}}
+	registry := &openAIWSUpstreamMessageLimitRegistry{limits: newBoundedAccountCache(2)}
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 	registry.record(1, openAIWSLimitHeader("134217728"), now)
@@ -93,6 +93,11 @@ func TestOpenAIWSUpstreamMessageLimitRegistry(t *testing.T) {
 	registry.record(0, openAIWSLimitHeader("1048576"), now)
 	_, ok = registry.lookup(0, now)
 	require.False(t, ok, "invalid account IDs are not stored")
+
+	for _, accountID := range []int64{4, 5, 6} {
+		registry.record(accountID, openAIWSLimitHeader("1048576"), now)
+	}
+	require.Equal(t, 2, registry.limits.Len())
 }
 
 func TestOpenAIWSHTTPBridgeThreshold(t *testing.T) {

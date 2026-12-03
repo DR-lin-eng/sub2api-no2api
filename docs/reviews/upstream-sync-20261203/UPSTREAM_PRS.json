@@ -215,7 +215,7 @@
         "backend/internal/application/service/openai_ws_http_bridge.go",
         "backend/internal/transport/http/handler/openai_gateway_websocket.go"
       ],
-      "decision": "按账号记录上游握手通告的 x-codex-websocket-max-message-bytes（24 小时有效，扣 1 MiB 余量），只在低于本地 HTTP bridge 阈值时下调桥接阈值。保留本地 15 MiB 默认值和配置校验，不采用上游把默认值改为 0 的语义。",
+      "decision": "按账号记录上游握手通告的 x-codex-websocket-max-message-bytes（24 小时有效，扣 1 MiB 余量），只在低于本地 HTTP bridge 阈值时下调桥接阈值。保留本地 15 MiB 默认值和配置校验，不采用上游把默认值改为 0 的语义。 沿用 10000 条进程内账号缓存上限。",
       "reopen_when": "上游净补丁变化，或需要按上游通告上限放宽而非只收紧本地阈值。",
       "diff_review_closed": true,
       "capability_complete": true
@@ -234,15 +234,15 @@
         "backend/internal/handler/openai_gateway_ws_user_slot_wait_test.go",
         "backend/internal/server/routes/prompt_audit_route_coverage_test.go"
       ],
-      "status": "adapted-local-scope",
+      "status": "deferred",
       "current_owners": [
         "backend/internal/transport/http/handler/gateway_helper.go",
         "backend/internal/transport/http/handler/openai_gateway_websocket.go"
       ],
-      "decision": "WS 每轮在有界用户等待队列中最多等 60 秒，复用 HTTP 退避和排队上限；优先级准入路径不变，API Key 槽位仍立即判定。超时、队列满和断连均释放计数。",
-      "reopen_when": "上游净补丁变化，或 Codex 客户端改变 WS 回退或空闲超时。",
+      "decision": "保留当前 WS 普通与优先级准入。新等待在 HTTP Upgrade 后无法感知对端关闭，遗弃请求仍可占用排队与并发资源。",
+      "reopen_when": "单一读取路径可在排队时感知断线，并验证帧交接、余额资格与槽位释放后，再接入有界用户等待。",
       "diff_review_closed": true,
-      "capability_complete": true
+      "capability_complete": false
     },
     {
       "pr": 9237,
@@ -429,13 +429,14 @@
         "backend/internal/application/service/gateway_claude_oauth_body.go",
         "backend/internal/application/service/gateway_forward_as_chat_completions.go"
       ],
-      "decision": "Chat Completions 转 Anthropic 时，仅对 API Key 账号且映射模型为 Claude 的请求设置顶层 ephemeral cache_control；客户端显式传 null/false 时不注入，传入对象时原样保留。OAuth/SetupToken、Vertex、Bedrock 与非 Claude 模型不变。顶层断点计入 4 个上限且始终保留。缓存写入按上游 usage 结算。",
-      "reopen_when": "上游净补丁变化，或产品决定对 OAuth 账号或非 Claude 模型启用自动缓存。",
+      "decision": "Claude API Key 兼容路径接受显式 true 或有效 ephemeral 对象。省略、null、false 和无效值沿用原策略，计入 4 个断点上限，按上游实际用量结算。",
+      "reopen_when": "业务明确接受默认缓存写入费用，或显式启用出现转发、上限或计费回归。",
       "diff_review_closed": true,
-      "capability_complete": true
+      "capability_complete": false
     }
   ],
   "counts": {
-    "adapted-local-scope": 16
+    "adapted-local-scope": 15,
+    "deferred": 1
   }
 }
