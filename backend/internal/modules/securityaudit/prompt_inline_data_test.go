@@ -240,3 +240,12 @@ func TestExtractPromptSnapshotKeepsNormalLongTextChunking(t *testing.T) {
 	require.Equal(t, strings.TrimSpace(text), snapshot.ScanText)
 	require.GreaterOrEqual(t, len(SplitRunes(snapshot.ScanText, DefaultInputLimit)), 3)
 }
+
+func TestSanitizePromptAuditTextStripsMixedCaseBase64Marker(t *testing.T) {
+	dataURI := syntheticInlineImageDataURI(t, 16)
+	payload := strings.TrimPrefix(dataURI, "data:image/png;base64,")
+	value := "see data:image/png;Base64," + payload + " end"
+	require.Equal(t, "see data:image/png;Base64,"+promptInlineImagePlaceholder+" end", sanitizePromptAuditText(value))
+	require.True(t, containsBase64MarkerFold("x;bAsE64,y"))
+	require.False(t, containsBase64MarkerFold("x;base6"))
+}

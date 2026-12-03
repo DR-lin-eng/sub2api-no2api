@@ -44,7 +44,7 @@ var inlineImageDataURIPattern = regexp.MustCompile(
 // anyway: instructions can already be base64-encoded or sent as structured
 // images, which are not audited at all.
 func sanitizePromptAuditText(value string) string {
-	if value == "" || (!strings.Contains(value, ";base64,") && !strings.Contains(value, ";BASE64,")) {
+	if value == "" || !containsBase64MarkerFold(value) {
 		return value
 	}
 	matches := inlineImageDataURIPattern.FindAllStringSubmatchIndex(value, -1)
@@ -106,4 +106,24 @@ func hasInlineImageSignature(head []byte) bool {
 		bytes.HasPrefix(head, []byte{0xff, 0xd8, 0xff}) ||
 		bytes.HasPrefix(head, []byte("GIF87a")) || bytes.HasPrefix(head, []byte("GIF89a")) ||
 		(len(head) >= 12 && bytes.Equal(head[:4], []byte("RIFF")) && bytes.Equal(head[8:12], []byte("WEBP")))
+}
+
+// containsBase64MarkerFold reports whether value contains ";base64," in any
+// letter case, matching the case-insensitive data URI header pattern.
+func containsBase64MarkerFold(value string) bool {
+	const marker = ";base64,"
+	for offset := 0; ; {
+		idx := strings.IndexByte(value[offset:], ';')
+		if idx < 0 {
+			return false
+		}
+		start := offset + idx
+		if len(value)-start < len(marker) {
+			return false
+		}
+		if strings.EqualFold(value[start:start+len(marker)], marker) {
+			return true
+		}
+		offset = start + 1
+	}
 }
