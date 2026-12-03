@@ -219,8 +219,9 @@ func (r *openAIWSResponseRelay) handleErrorEvent(message []byte) error {
 	}
 	setOpsUpstreamError(r.c, statusCode, errMsg, "")
 	if r.stream && !r.clientDisconnected {
+		clientMessage, _ := sanitizeOpenAICapacityShedErrorForClient(message)
 		r.flushBufferedStreamEvents("error_event", false)
-		r.emitStreamMessage(message, true)
+		r.emitStreamMessage(clientMessage, true)
 	}
 	if !r.stream {
 		MarkResponseCommitted(r.c)

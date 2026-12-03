@@ -28,6 +28,10 @@ func TestForwardOpenAIWSV2OverloadFailsOverBeforeAnyDownstreamOutput(t *testing.
 			events: [][]byte{[]byte(`{"type":"error","error":{"type":"service_unavailable_error","message":"Our servers are currently overloaded. Please try again later."}}`)},
 		},
 		{
+			name:   "message_only_selected_model_at_capacity",
+			events: [][]byte{[]byte(`{"type":"error","error":{"type":"invalid_request_error","message":"Selected model is at capacity. Please try a different model."}}`)},
+		},
+		{
 			name: "response_failed_after_preamble",
 			events: [][]byte{
 				[]byte(`{"type":"response.created","response":{"id":"resp-overload"}}`),
@@ -127,7 +131,8 @@ func TestForwardOpenAIWSV2OverloadAfterSemanticOutputIsNotReplayed(t *testing.T)
 	var failoverErr *UpstreamFailoverError
 	require.False(t, errors.As(err, &failoverErr), "semantic output must make the attempt non-replayable")
 	require.Contains(t, recorder.Body.String(), "started")
-	require.Contains(t, recorder.Body.String(), "server_is_overloaded")
+	require.Contains(t, recorder.Body.String(), `"code":"server_error"`)
+	require.NotContains(t, recorder.Body.String(), "server_is_overloaded")
 }
 
 func TestOpenAIWSIngressOverloadAfterCreatedStaysReplayable(t *testing.T) {

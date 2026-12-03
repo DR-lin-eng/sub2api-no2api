@@ -255,6 +255,11 @@ HTTP SSE 等待响应头（包括换号后的等待）及响应体期间按
 WSv2 在首语义输出前耗尽内部重连预算时，会把读取/连接类失败转换为统一的
 账号 failover 信号；不会落到通用 `Upstream request failed`，也不会重放已经提交的语义事件。
 
+OpenAI Responses 将 `Selected model is at capacity` 与 `server_is_overloaded`、`slow_down`
+归入同一类请求级容量错误，覆盖 HTTP 400 透传和 HTTP/WS 流内错误。首个语义输出前按现有
+预算退避重试或切换候选账号。已交付语义输出时保留该次输出，并向客户端发送可重试的
+`server_error`。
+
 `gateway.openai_ws.client_read_limit_bytes` 默认提供 132 MiB 的入站读取空间，
 `gateway.openai_ws.upstream_message_read_limit_bytes` 是旧版兼容读取值。OAuth 账号在实际
 连接上固定使用官方 128 MiB 单帧值，不接受自定义单帧配置。API Key 账号使用
