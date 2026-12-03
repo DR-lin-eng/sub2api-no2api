@@ -5,6 +5,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"math"
 	"testing"
 	"time"
 
@@ -114,15 +115,17 @@ func TestPgsqlArrayRoundTrip(t *testing.T) {
 		names []string
 		rates []float64
 		none  []int64
+		empty []int64
 	)
 	require.NoError(t, integrationDB.QueryRowContext(ctx,
-		`SELECT $1::bigint[], $2::text[], $3::double precision[], $4::bigint[]`,
-		pgsql.Array([]int64{1, 2, 3}), pgsql.Array([]string{"a b", `q"\`, ""}), pgsql.Array([]float64{1.5}), pgsql.Array([]int64(nil)),
-	).Scan(pgsql.Array(&ids), pgsql.Array(&names), pgsql.Array(&rates), pgsql.Array(&none)))
-	require.Equal(t, []int64{1, 2, 3}, ids)
+		`SELECT $1::bigint[], $2::text[], $3::double precision[], $4::bigint[], $5::bigint[]`,
+		pgsql.Array([]int64{math.MinInt64, -1, 0, math.MaxInt64}), pgsql.Array([]string{"a b", `q"\`, ""}), pgsql.Array([]float64{1.5}), pgsql.Array([]int64(nil)), pgsql.Array([]int64{}),
+	).Scan(pgsql.Array(&ids), pgsql.Array(&names), pgsql.Array(&rates), pgsql.Array(&none), pgsql.Array(&empty)))
+	require.Equal(t, []int64{math.MinInt64, -1, 0, math.MaxInt64}, ids)
 	require.Equal(t, []string{"a b", `q"\`, ""}, names)
 	require.Equal(t, []float64{1.5}, rates)
 	require.Nil(t, none)
+	require.Equal(t, []int64{}, empty)
 
 	var matched int
 	require.NoError(t, integrationDB.QueryRowContext(ctx,

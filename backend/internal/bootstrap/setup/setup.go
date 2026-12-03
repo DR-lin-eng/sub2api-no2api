@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"os"
 	"slices"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/infrastructure/repository"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
@@ -185,19 +185,20 @@ func NeedsSetup() bool {
 }
 
 func buildPostgresDSN(cfg *DatabaseConfig, dbName string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "host=%s port=%d user=%s", cfg.Host, cfg.Port, cfg.User)
-	// An empty "password=" would swallow the next keyword as its value.
-	if cfg.Password != "" {
-		fmt.Fprintf(&b, " password=%s", cfg.Password)
+	database := config.DatabaseConfig{
+		Host:     cfg.Host,
+		Port:     cfg.Port,
+		User:     cfg.User,
+		Password: cfg.Password,
+		DBName:   dbName,
+		SSLMode:  cfg.SSLMode,
 	}
-	fmt.Fprintf(&b, " dbname=%s sslmode=%s", dbName, cfg.SSLMode)
 	// Setup runs before config.yaml exists, so honor the same environment
 	// override the server uses for database.query_exec_mode.
 	if mode := strings.TrimSpace(os.Getenv("DATABASE_QUERY_EXEC_MODE")); slices.Contains(config.DatabaseQueryExecModes, mode) {
-		fmt.Fprintf(&b, " default_query_exec_mode=%s", mode)
+		database.QueryExecMode = mode
 	}
-	return b.String()
+	return database.DSN()
 }
 
 func buildDatabaseConnectionDSNs(cfg *DatabaseConfig) (bootstrapDSN, targetDSN string) {

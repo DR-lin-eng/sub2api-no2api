@@ -3,8 +3,11 @@ package pgsql
 import (
 	"database/sql"
 	"database/sql/driver"
+	"encoding/binary"
 	"fmt"
+	"math"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -37,7 +40,82 @@ type ArrayValue interface {
 // array column can be scanned into it. A nil slice is sent as NULL and NULL is
 // scanned as a nil slice.
 func Array(v any) ArrayValue {
-	return arrayValue{v: v}
+	switch values := v.(type) {
+	case []int64:
+		return newArrayParameter(values)
+	case []int:
+		return newArrayParameter(values)
+	case []string:
+		return newArrayParameter(values)
+	case []float64:
+		return newArrayParameter(values)
+	case []time.Time:
+		return newArrayParameter(values)
+	default:
+		return arrayValue{v: v}
+	}
+}
+
+// pgx can encode these slices with the server's array type directly. Keep
+// driver.Valuer for database/sql consumers that expect a textual value.
+type arrayParameter[T any] struct {
+	pgtype.FlatArray[T]
+}
+
+func newArrayParameter[T any](values []T) arrayParameter[T] {
+	return arrayParameter[T]{FlatArray: values}
+}
+
+func (a arrayParameter[T]) Value() (driver.Value, error) {
+	return arrayValue{v: []T(a.FlatArray)}.Value()
+}
+
+func (a arrayParameter[T]) Scan(src any) error {
+	return arrayValue{v: []T(a.FlatArray)}.Scan(src)
+}
+
+type bigintArrayCodec struct {
+	*pgtype.ArrayCodec
+}
+
+func (c bigintArrayCodec) PlanEncode(m *pgtype.Map, oid uint32, format int16, value any) pgtype.EncodePlan {
+	if format == pgtype.BinaryFormatCode {
+		if _, ok := value.(arrayParameter[int64]); ok {
+			return bigintArrayEncodePlan{}
+		}
+	}
+	return c.ArrayCodec.PlanEncode(m, oid, format, value)
+}
+
+type bigintArrayEncodePlan struct{}
+
+func (bigintArrayEncodePlan) Encode(value any, buf []byte) ([]byte, error) {
+	values := value.(arrayParameter[int64]).FlatArray
+	if values == nil {
+		return nil, nil
+	}
+	if len(values) > math.MaxInt32 {
+		return nil, fmt.Errorf("pgsql: bigint array too large")
+	}
+	// PostgreSQL binary arrays use an int32 dimension count, null flag and
+	// element OID, then a length and lower bound for each dimension.
+	dimensions := uint32(0)
+	if len(values) != 0 {
+		dimensions = 1
+	}
+	buf = slices.Grow(buf, 12+int(dimensions)*8+len(values)*12)
+	buf = binary.BigEndian.AppendUint32(buf, dimensions)
+	buf = binary.BigEndian.AppendUint32(buf, 0)
+	buf = binary.BigEndian.AppendUint32(buf, pgtype.Int8OID)
+	if dimensions != 0 {
+		buf = binary.BigEndian.AppendUint32(buf, uint32(len(values)))
+		buf = binary.BigEndian.AppendUint32(buf, 1)
+	}
+	for _, v := range values {
+		buf = binary.BigEndian.AppendUint32(buf, 8)
+		buf = binary.BigEndian.AppendUint64(buf, uint64(v))
+	}
+	return buf, nil
 }
 
 type arrayValue struct {

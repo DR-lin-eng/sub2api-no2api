@@ -28,9 +28,7 @@ type DatabaseConfig struct {
 	ConnMaxLifetimeMinutes int `mapstructure:"conn_max_lifetime_minutes"`
 	// ConnMaxIdleTimeMinutes: 空闲连接最大存活时间，及时释放不活跃连接
 	ConnMaxIdleTimeMinutes int `mapstructure:"conn_max_idle_time_minutes"`
-	// QueryExecMode: pgx 查询执行模式。空值使用 pgx 默认的 cache_statement
-	// （二进制协议 + 自动 prepared statement 缓存）。经 PgBouncer 事务池等不支持
-	// 会话级 prepared statement 的代理连接时改用 cache_describe。
+	// QueryExecMode: pgx 查询执行模式。空值使用 cache_describe，只缓存参数类型。
 	QueryExecMode string `mapstructure:"query_exec_mode"`
 	// UserPlatformQuotaFlusherEnabled: 是否启用 user×platform 配额写聚合 flusher
 	UserPlatformQuotaFlusherEnabled bool `mapstructure:"user_platform_quota_flusher_enabled"`
@@ -59,20 +57,30 @@ func (d *DatabaseConfig) DSNWithTimezone(tz string) string {
 // []byte JSON arguments as bytea and breaks writes to json/jsonb columns.
 var DatabaseQueryExecModes = []string{"cache_statement", "cache_describe", "describe_exec"}
 
+var databaseDSNEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
+func databaseDSNValue(value string) string {
+	if value != "" && !strings.ContainsAny(value, " \t\r\n\v\f'\\") {
+		return value
+	}
+	return "'" + databaseDSNEscaper.Replace(value) + "'"
+}
+
 func (d *DatabaseConfig) dsn(tz string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "host=%s port=%d user=%s", d.Host, d.Port, d.User)
-	// 当密码为空时不包含 password 参数，避免 DSN 解析把后一个键当成密码
+	fmt.Fprintf(&b, "host=%s port=%d user=%s", databaseDSNValue(d.Host), d.Port, databaseDSNValue(d.User))
 	if d.Password != "" {
-		fmt.Fprintf(&b, " password=%s", d.Password)
+		fmt.Fprintf(&b, " password=%s", databaseDSNValue(d.Password))
 	}
-	fmt.Fprintf(&b, " dbname=%s sslmode=%s", d.DBName, d.SSLMode)
+	fmt.Fprintf(&b, " dbname=%s sslmode=%s", databaseDSNValue(d.DBName), databaseDSNValue(d.SSLMode))
 	if tz != "" {
-		fmt.Fprintf(&b, " TimeZone=%s", tz)
+		fmt.Fprintf(&b, " TimeZone=%s", databaseDSNValue(tz))
 	}
-	if mode := strings.TrimSpace(d.QueryExecMode); mode != "" {
-		fmt.Fprintf(&b, " default_query_exec_mode=%s", mode)
+	mode := strings.TrimSpace(d.QueryExecMode)
+	if mode == "" {
+		mode = "cache_describe"
 	}
+	fmt.Fprintf(&b, " default_query_exec_mode=%s", databaseDSNValue(mode))
 	return b.String()
 }
 

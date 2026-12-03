@@ -9,6 +9,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+var (
+	bigintType      = &pgtype.Type{Name: "int8", OID: pgtype.Int8OID, Codec: pgtype.Int8Codec{}}
+	bigintArrayType = &pgtype.Type{
+		Name: "_int8", OID: pgtype.Int8ArrayOID,
+		Codec: bigintArrayCodec{ArrayCodec: &pgtype.ArrayCodec{ElementType: bigintType}},
+	}
+)
+
 // registerCompatTypes keeps the value conventions the codebase relied on with
 // the previous lib/pq driver, so switching drivers does not change behavior:
 //
@@ -18,6 +26,7 @@ import (
 //     sent in their decimal/"true"/"false" form (pgx rejects them by default).
 func registerCompatTypes(_ context.Context, conn *pgx.Conn) error {
 	typeMap := conn.TypeMap()
+	typeMap.RegisterType(bigintArrayType)
 	if name := conn.PgConn().ParameterStatus("TimeZone"); name != "" {
 		if loc, err := time.LoadLocation(name); err == nil {
 			typeMap.RegisterType(&pgtype.Type{
