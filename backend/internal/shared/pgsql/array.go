@@ -5,14 +5,17 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
-	arrayTypeMap = pgtype.NewMap()
-	timeType     = reflect.TypeFor[time.Time]()
+	// pgtype.Map memoizes plans without locking, so it is never shared
+	// between goroutines.
+	arrayTypeMaps = sync.Pool{New: func() any { return pgtype.NewMap() }}
+	timeType      = reflect.TypeFor[time.Time]()
 )
 
 // ArrayValue adapts a Go slice (or pointer to slice) to a PostgreSQL array
@@ -73,7 +76,9 @@ func (a arrayValue) Value() (driver.Value, error) {
 	if rv.IsNil() {
 		return nil, nil
 	}
-	buf, err := arrayTypeMap.Encode(oid, pgtype.TextFormatCode, rv.Interface(), nil)
+	typeMap := arrayTypeMaps.Get().(*pgtype.Map)
+	defer arrayTypeMaps.Put(typeMap)
+	buf, err := typeMap.Encode(oid, pgtype.TextFormatCode, rv.Interface(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -104,5 +109,7 @@ func (a arrayValue) Scan(src any) error {
 	default:
 		return fmt.Errorf("pgsql: cannot scan %T into %T", src, a.v)
 	}
-	return arrayTypeMap.Scan(oid, pgtype.TextFormatCode, text, a.v)
+	typeMap := arrayTypeMaps.Get().(*pgtype.Map)
+	defer arrayTypeMaps.Put(typeMap)
+	return typeMap.Scan(oid, pgtype.TextFormatCode, text, a.v)
 }

@@ -2,6 +2,7 @@ package pgsql
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -95,11 +96,33 @@ func TestNewConnector(t *testing.T) {
 }
 
 func TestNewConnectorQueryExecMode(t *testing.T) {
-	_, err := NewConnector("host=localhost port=5432 user=u dbname=d sslmode=disable default_query_exec_mode=simple_protocol")
+	_, err := NewConnector("host=localhost port=5432 user=u dbname=d sslmode=disable default_query_exec_mode=cache_describe")
 	if err != nil {
 		t.Fatalf("valid query exec mode rejected: %v", err)
 	}
 	if _, err := NewConnector("host=localhost dbname=d default_query_exec_mode=bogus"); err == nil {
 		t.Fatal("invalid query exec mode accepted")
 	}
+}
+
+func TestArrayConcurrentUse(t *testing.T) {
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 200 {
+				if _, err := Array([]int64{1, 2}).Value(); err != nil {
+					t.Error(err)
+					return
+				}
+				var out []string
+				if err := Array(&out).Scan(`{a,b}`); err != nil || len(out) != 2 {
+					t.Errorf("scan: %v %v", out, err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
