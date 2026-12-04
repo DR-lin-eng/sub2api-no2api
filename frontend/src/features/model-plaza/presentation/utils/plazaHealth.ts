@@ -84,8 +84,15 @@ export function aggregateModelHealth(
 
   const entries: PlazaModelHealth[] = []
   const healthyEntries: PlazaModelHealth[] = []
+  const seenKeys = new Set<string>()
+  let uniqueOfferCount = 0
 
   for (const offer of offers) {
+    const dedupKey = `${offer.groupId}:${normalizeHealthModelKey(offer.modelName)}`
+    if (seenKeys.has(dedupKey)) continue
+    seenKeys.add(dedupKey)
+    uniqueOfferCount++
+
     const mh = lookupModelHealth(snapshot, offer.groupId, offer.modelName)
     if (!mh) {
       idleCount++
@@ -135,7 +142,7 @@ export function aggregateModelHealth(
     degradedCount,
     unhealthyCount,
     idleCount,
-    totalCount: offers.length,
+    totalCount: uniqueOfferCount,
     bestSuccessRate,
     bestP50TtftMs,
     avgTps: avgTps != null ? Math.round(avgTps * 10) / 10 : null,
