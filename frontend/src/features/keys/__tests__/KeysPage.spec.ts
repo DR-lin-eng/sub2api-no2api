@@ -7,6 +7,7 @@ import KeysView from '../presentation/pages/KeysPage.vue'
 
 const {
   listKeys,
+  createKey,
   getPublicSettings,
   getDashboardApiKeysUsage,
   getDashboardApiKeysPendingUsage,
@@ -20,6 +21,7 @@ const {
   nextStep,
 } = vi.hoisted(() => ({
   listKeys: vi.fn(),
+  createKey: vi.fn(),
   getPublicSettings: vi.fn(),
   getDashboardApiKeysUsage: vi.fn(),
   getDashboardApiKeysPendingUsage: vi.fn(),
@@ -89,10 +91,11 @@ const messages: Record<string, string> = {
 vi.mock('@/features/keys/data/datasources/keysDatasource', () => ({
   keysAPI: {
     list: listKeys,
-    create: vi.fn(),
+    create: createKey,
     update: updateKey,
     delete: vi.fn(),
     toggleStatus: vi.fn(),
+    getClientIp: vi.fn().mockResolvedValue('203.0.113.42'),
   },
 }))
 
@@ -976,6 +979,69 @@ describe('user KeysView column settings', () => {
     expect(wrapper.findAll('[data-test="usage"]')).toHaveLength(2)
     expect(wrapper.findAll('[data-test="usage"]')[0].text()).toContain('$0.0700')
     expect(wrapper.findAll('[data-test="usage"]')[0].text()).toContain('$0.2300')
+    wrapper.unmount()
+  })
+
+  it('passes concurrency_limit on create and opens UseKeyModal when openUseKeyAfterCreate is enabled', async () => {
+    getAvailableGroups.mockResolvedValue([{ id: 42, name: 'Anthropic Main', platform: 'anthropic', rate_multiplier: 1 }])
+    createKey.mockResolvedValueOnce({
+      ...createApiKey(),
+      id: 99,
+      name: 'New Dev Key',
+      key: 'sk-created-dev-key-1234',
+      group_id: 42,
+      concurrency_limit: 6,
+    })
+
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+    await nextTick()
+
+    await wrapper.get('[data-tour="key-form-name"]').setValue('New Dev Key')
+    // Bind group via KeyGroupBindingsEditor model update
+    wrapper.findComponent({ name: 'KeyGroupBindingsEditor' }).vm.$emit('update:modelValue', [
+      { group_id: 42, max_rate_multiplier: null },
+    ])
+    await wrapper.get('[data-test="key-concurrency-limit"]').setValue('6')
+    await nextTick()
+
+    await wrapper.get('#key-form').trigger('submit')
+    await flushPromises()
+
+    expect(createKey).toHaveBeenCalledWith(
+      'New Dev Key',
+      42,
+      undefined,
+      [],
+      [],
+      0,
+      undefined,
+      { rate_limit_5h: 0, rate_limit_1d: 0, rate_limit_7d: 0 },
+      [{ group_id: 42, max_rate_multiplier: null }],
+      6
+    )
+    const useKeyModal = wrapper.findComponent({ name: 'UseKeyModal' })
+    expect(useKeyModal.exists()).toBe(true)
+    expect(useKeyModal.props('show')).toBe(true)
+    expect(useKeyModal.props('apiKey')).toBe('sk-created-dev-key-1234')
+    wrapper.unmount()
+  })
+
+  it('prompts confirmation before closing when editor form has unsaved changes', async () => {
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+    await nextTick()
+
+    await wrapper.get('[data-tour="key-form-name"]').setValue('Dirty Draft')
+    await nextTick()
+
+    await wrapper.get('[data-test="key-editor-cancel"]').trigger('click')
+    await nextTick()
+
+    // Editor stays open while discard confirmation dialog is shown
+    expect(wrapper.find('#key-form').exists()).toBe(true)
+    const confirmDialogs = wrapper.findAllComponents({ name: 'ConfirmDialog' })
+    expect(confirmDialogs.some((d) => d.props('show') === true)).toBe(true)
     wrapper.unmount()
   })
 

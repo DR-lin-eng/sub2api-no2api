@@ -184,4 +184,20 @@ describe('KeyGroupBindingsEditor', () => {
     expect(wrapper.find('[data-test="key-group-option-1"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="key-group-option-2"]').exists()).toBe(true)
   })
+
+  it('shows provider group counts and allows one-click quick primary group binding', async () => {
+    const options = [
+      option(1, { platform: 'anthropic', label: 'Anthropic Main', rate: 1 }),
+      option(2, { platform: 'anthropic', label: 'Anthropic Backup', rate: 1.2 }),
+      option(3, { platform: 'openai', label: 'OpenAI Main', rate: 1 }),
+    ]
+    const wrapper = mountEditor([], options, true)
+
+    const counts = wrapper.findAll('[data-test="key-provider-count"]').map((el) => el.text())
+    expect(counts).toEqual(['2', '1', '0', '0'])
+    expect(wrapper.find('[data-test="key-group-quick-picks"]').exists()).toBe(true)
+
+    await wrapper.get('[data-test="key-group-quick-1"]').trigger('click')
+    expect(latestModel(wrapper)).toEqual([{ group_id: 1, max_rate_multiplier: null }])
+  })
 })

@@ -12,7 +12,7 @@ import (
 func TestValidateCreateAPIKeyRequestNumericLimits(t *testing.T) {
 	positiveExpiry := 1
 	require.NoError(t, validateCreateAPIKeyRequest(CreateAPIKeyRequest{
-		Quota: 1e100, RateLimit5h: 1e100, ExpiresInDays: &positiveExpiry,
+		Quota: 1e100, ConcurrencyLimit: 5, RateLimit5h: 1e100, ExpiresInDays: &positiveExpiry,
 	}))
 	require.NoError(t, validateCreateAPIKeyRequest(CreateAPIKeyRequest{}))
 
@@ -21,6 +21,7 @@ func TestValidateCreateAPIKeyRequestNumericLimits(t *testing.T) {
 		{Quota: -1},
 		{Quota: math.NaN()},
 		{Quota: math.Inf(1)},
+		{ConcurrencyLimit: -1},
 		{RateLimit5h: -1},
 		{RateLimit1d: math.NaN()},
 		{RateLimit7d: math.Inf(-1)},

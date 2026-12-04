@@ -77,7 +77,7 @@ const dialogRef = ref<HTMLElement | null>(null)
 let previousActiveElement: HTMLElement | null = null
 let releaseBodyScrollLock: (() => void) | null = null
 
-type DialogWidth = 'narrow' | 'normal' | 'wide' | 'extra-wide' | 'full' | 'drawer'
+type DialogWidth = 'narrow' | 'normal' | 'medium' | 'wide' | 'extra-wide' | 'full' | 'drawer'
 type InitialFocus = 'first' | 'dialog'
 
 interface Props {
@@ -121,6 +121,7 @@ const widthClasses = computed(() => {
   const widths: Record<DialogWidth, string> = {
     narrow: 'max-w-md',
     normal: 'max-w-lg',
+    medium: 'max-w-xl',
     wide: 'w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl',
     'extra-wide': 'w-full sm:max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl',
     drawer: 'w-full',

@@ -73,7 +73,8 @@ export async function create(
   quota?: number,
   expiresInDays?: number,
   rateLimitData?: { rate_limit_5h?: number; rate_limit_1d?: number; rate_limit_7d?: number },
-  groupBindings?: ApiKeyGroupBinding[]
+  groupBindings?: ApiKeyGroupBinding[],
+  concurrencyLimit?: number
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name }
   if (groupId !== undefined) {
@@ -93,6 +94,9 @@ export async function create(
   }
   if (quota !== undefined && quota > 0) {
     payload.quota = quota
+  }
+  if (concurrencyLimit !== undefined && concurrencyLimit > 0) {
+    payload.concurrency_limit = concurrencyLimit
   }
   if (expiresInDays !== undefined && expiresInDays > 0) {
     payload.expires_in_days = expiresInDays
@@ -173,9 +177,15 @@ export async function toggleStatus(id: number, status: 'active' | 'inactive'): P
   return update(id, { status })
 }
 
+export async function getClientIp(): Promise<string> {
+  const { data } = await apiClient.get<{ ip?: string }>('/keys/client-ip')
+  return (data?.ip || '').trim()
+}
+
 export const keysAPI = {
   list,
   getById,
+  getClientIp,
   create,
   update,
   bulkUpdate,

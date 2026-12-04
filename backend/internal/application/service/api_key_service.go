@@ -235,8 +235,9 @@ type CreateAPIKeyRequest struct {
 	IPBlacklist   []string                   `json:"ip_blacklist"` // IP 黑名单
 
 	// Quota fields
-	Quota         float64 `json:"quota"`           // Quota limit in USD (0 = unlimited)
-	ExpiresInDays *int    `json:"expires_in_days"` // Days until expiry (nil = never expires)
+	Quota            float64 `json:"quota"`             // Quota limit in USD (0 = unlimited)
+	ConcurrencyLimit int     `json:"concurrency_limit"` // Maximum concurrent requests (0 = unlimited)
+	ExpiresInDays    *int    `json:"expires_in_days"`   // Days until expiry (nil = never expires)
 
 	// Rate limit fields (0 = unlimited)
 	RateLimit5h float64 `json:"rate_limit_5h"`
@@ -284,6 +285,9 @@ func validateCreateAPIKeyRequest(req CreateAPIKeyRequest) error {
 		if err := validateAPIKeyLimit(value); err != nil {
 			return err
 		}
+	}
+	if req.ConcurrencyLimit < 0 {
+		return ErrAPIKeyInvalidConcurrencyLimit
 	}
 	if req.ExpiresInDays != nil && *req.ExpiresInDays <= 0 {
 		return infraerrors.BadRequest("API_KEY_EXPIRY_INVALID", "expires_in_days must be greater than zero")
@@ -748,17 +752,18 @@ func (s *APIKeyService) create(ctx context.Context, userID int64, req CreateAPIK
 
 	// 创建API Key记录
 	apiKey := &APIKey{
-		UserID:      userID,
-		Key:         key,
-		Name:        html.EscapeString(req.Name),
-		Status:      StatusActive,
-		IPWhitelist: req.IPWhitelist,
-		IPBlacklist: req.IPBlacklist,
-		Quota:       req.Quota,
-		QuotaUsed:   0,
-		RateLimit5h: req.RateLimit5h,
-		RateLimit1d: req.RateLimit1d,
-		RateLimit7d: req.RateLimit7d,
+		UserID:           userID,
+		Key:              key,
+		Name:             html.EscapeString(req.Name),
+		Status:           StatusActive,
+		IPWhitelist:      req.IPWhitelist,
+		IPBlacklist:      req.IPBlacklist,
+		Quota:            req.Quota,
+		QuotaUsed:        0,
+		ConcurrencyLimit: req.ConcurrencyLimit,
+		RateLimit5h:      req.RateLimit5h,
+		RateLimit1d:      req.RateLimit1d,
+		RateLimit7d:      req.RateLimit7d,
 	}
 	applyAPIKeyGroupBindings(apiKey, bindings)
 

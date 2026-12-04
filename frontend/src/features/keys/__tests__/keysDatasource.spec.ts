@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { post } = vi.hoisted(() => ({ post: vi.fn() }))
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 
 vi.mock('@/core/networks/client', () => ({
   apiClient: {
+    get,
     post,
   },
 }))
 
-import { create } from '../data/datasources/keysDatasource'
+import { create, getClientIp } from '../data/datasources/keysDatasource'
 
 describe('keys datasource', () => {
   beforeEach(() => {
+    get.mockReset()
     post.mockReset()
     post.mockResolvedValue({ data: {} })
   })
@@ -29,5 +31,23 @@ describe('keys datasource', () => {
       group_id: 7,
       group_bindings: groupBindings,
     })
+  })
+
+  it('includes concurrency_limit in create payload when positive', async () => {
+    await create('concurrent key', 7, undefined, [], [], 50, undefined, undefined, [{ group_id: 7, max_rate_multiplier: null }], 5)
+
+    expect(post).toHaveBeenCalledWith('/keys', {
+      name: 'concurrent key',
+      group_id: 7,
+      group_bindings: [{ group_id: 7, max_rate_multiplier: null }],
+      quota: 50,
+      concurrency_limit: 5,
+    })
+  })
+
+  it('fetches current client IP from /keys/client-ip', async () => {
+    get.mockResolvedValueOnce({ data: { ip: ' 203.0.113.42 ' } })
+    await expect(getClientIp()).resolves.toBe('203.0.113.42')
+    expect(get).toHaveBeenCalledWith('/keys/client-ip')
   })
 })

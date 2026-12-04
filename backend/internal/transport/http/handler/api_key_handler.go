@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -32,14 +33,15 @@ func NewAPIKeyHandler(apiKeyService *service.APIKeyService) *APIKeyHandler {
 
 // CreateAPIKeyRequest represents the create API key request payload
 type CreateAPIKeyRequest struct {
-	Name          string                             `json:"name" binding:"required"`
-	GroupID       *int64                             `json:"group_id"` // nullable
-	GroupBindings *[]service.APIKeyGroupBindingInput `json:"group_bindings"`
-	CustomKey     *string                            `json:"custom_key"`      // 可选的自定义key
-	IPWhitelist   []string                           `json:"ip_whitelist"`    // IP 白名单
-	IPBlacklist   []string                           `json:"ip_blacklist"`    // IP 黑名单
-	Quota         *float64                           `json:"quota"`           // 配额限制 (USD)
-	ExpiresInDays *int                               `json:"expires_in_days"` // 过期天数
+	Name             string                             `json:"name" binding:"required"`
+	GroupID          *int64                             `json:"group_id"` // nullable
+	GroupBindings    *[]service.APIKeyGroupBindingInput `json:"group_bindings"`
+	CustomKey        *string                            `json:"custom_key"`        // 可选的自定义key
+	IPWhitelist      []string                           `json:"ip_whitelist"`      // IP 白名单
+	IPBlacklist      []string                           `json:"ip_blacklist"`      // IP 黑名单
+	Quota            *float64                           `json:"quota"`             // 配额限制 (USD)
+	ConcurrencyLimit *int                               `json:"concurrency_limit"` // 最大并发数 (0 = 无限制)
+	ExpiresInDays    *int                               `json:"expires_in_days"`   // 过期天数
 
 	// Rate limit fields (0 = unlimited)
 	RateLimit5h *float64 `json:"rate_limit_5h"`
@@ -83,6 +85,9 @@ func validateAPIKeyCreateRequest(req CreateAPIKeyRequest) error {
 	}
 	if req.RateLimit7d != nil && !validAPIKeyLimit(*req.RateLimit7d) {
 		return errors.New("invalid rate_limit_7d")
+	}
+	if req.ConcurrencyLimit != nil && *req.ConcurrencyLimit < 0 {
+		return errors.New("invalid concurrency_limit")
 	}
 	if req.ExpiresInDays != nil && *req.ExpiresInDays <= 0 {
 		return errors.New("invalid expires_in_days")
@@ -207,6 +212,16 @@ func selectManagedAnchorID(managedKeys []service.APIKey, sortBy, sortOrder strin
 	return anchor.ID
 }
 
+// GetClientIP returns the resolved client IP address for IP restriction helpers.
+// GET /api/v1/keys/client-ip
+func (h *APIKeyHandler) GetClientIP(c *gin.Context) {
+	if _, ok := middleware2.GetAuthSubjectFromContext(c); !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	response.Success(c, gin.H{"ip": strings.TrimSpace(ip.GetClientIP(c))})
+}
+
 // GetByID handles getting a single API key
 // GET /api/v1/api-keys/:id
 func (h *APIKeyHandler) GetByID(c *gin.Context) {
@@ -267,6 +282,9 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	}
 	if req.Quota != nil {
 		svcReq.Quota = *req.Quota
+	}
+	if req.ConcurrencyLimit != nil {
+		svcReq.ConcurrencyLimit = *req.ConcurrencyLimit
 	}
 	if req.RateLimit5h != nil {
 		svcReq.RateLimit5h = *req.RateLimit5h

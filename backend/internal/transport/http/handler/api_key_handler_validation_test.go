@@ -13,12 +13,20 @@ import (
 func TestValidateAPIKeyCreateRequest(t *testing.T) {
 	zero, large, negative, nan, inf := 0.0, 1e100, -1.0, math.NaN(), math.Inf(1)
 	positiveDays, zeroDays, negativeDays := 1, 0, -1
+	positiveConcurrency, zeroConcurrency, negativeConcurrency := 5, 0, -1
 	require.NoError(t, validateAPIKeyCreateRequest(CreateAPIKeyRequest{}))
-	require.NoError(t, validateAPIKeyCreateRequest(CreateAPIKeyRequest{Quota: &zero, RateLimit5h: &large, ExpiresInDays: &positiveDays}))
+	require.NoError(t, validateAPIKeyCreateRequest(CreateAPIKeyRequest{
+		Quota:            &zero,
+		ConcurrencyLimit: &positiveConcurrency,
+		RateLimit5h:      &large,
+		ExpiresInDays:    &positiveDays,
+	}))
+	require.NoError(t, validateAPIKeyCreateRequest(CreateAPIKeyRequest{ConcurrencyLimit: &zeroConcurrency}))
 
 	for _, req := range []CreateAPIKeyRequest{
 		{Quota: &negative},
 		{Quota: &nan},
+		{ConcurrencyLimit: &negativeConcurrency},
 		{RateLimit5h: &inf},
 		{RateLimit1d: &negative},
 		{RateLimit7d: &negative},
