@@ -245,7 +245,8 @@ export default {
         authModeApiKey: 'API Key Mode',
         authModeApiKeyRestartNotice: 'After saving this configuration, completely quit and restart Codex Desktop or CLI, then create a new task so the client can rebuild its tool registry.',
         remoteModelCatalog: 'Load model catalog from this gateway',
-        remoteModelCatalogHint: 'Off by default. Adds model_catalog_url so newer Codex clients fetch the routed model list for this key; leave off for older clients.',
+        remoteModelCatalogHint: 'Off by default. Adds model_catalog_url. The gateway currently serves this catalog for OpenAI and composite groups.',
+        messagesDispatchNote: 'Enable Messages dispatch for this OpenAI group before connecting Claude Code.',
         configTomlHint: 'Replace the old OpenAI provider block and remove deprecated disable_response_storage, network_access, and windows_wsl_setup_acknowledged lines. Keep root settings before any TOML table; API Key Mode also requires running the environment-variable snippet.',
         note: 'Make sure the config directory exists. macOS/Linux users can run mkdir -p ~/.codex to create it.',
         noteWindows: 'Press Win+R and enter %userprofile%\\.codex to open the config directory. Create it manually if it does not exist.',
@@ -294,7 +295,7 @@ export default {
       },
       multimodal: {
         description: 'Call the Multimodal group with an OpenAI-compatible client. Image and video generation endpoints are supported.',
-        note: 'This group only exposes the /v1/images and /v1/videos endpoints. Use the gateway address as the base URL and the media models allowed by the group.',
+        note: 'Use the group key for image and video endpoints. For the text templates, use a key with text access and a model offered by its group.'
       },
       antigravity: {
         description: 'Configure API access for Antigravity group. Select the configuration method based on your client.',
@@ -304,6 +305,7 @@ export default {
         geminiNote: 'These environment variables will be active in the current terminal session. For permanent configuration, add them to ~/.bashrc, ~/.zshrc, or the appropriate configuration file.',
       },
       gemini: {
+        codexNote: 'The Codex template uses the Responses API. Text requests require a Responses-compatible gateway and a key with access to the chosen model.',
         description: 'Add the following environment variables to your terminal profile or run directly in terminal to configure Gemini CLI access.',
         modelComment: 'If you have Gemini 3 access, you can use: gemini-3-pro-preview',
         note: 'These environment variables will be active in the current terminal session. For permanent configuration, add them to ~/.bashrc, ~/.zshrc, or the appropriate configuration file.',

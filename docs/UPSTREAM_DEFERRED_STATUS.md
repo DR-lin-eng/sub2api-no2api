@@ -57,7 +57,7 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 
 同日后续增量 `4f41f253f..667902572` 已适配 #9162 至当前快照与候选索引。[冻结差异与处理台账](reviews/upstream-sync-20261202-pr9162/UPSTREAM_PRS.json)
 
-2026-12-03 的增量 `667902572..874e1b337`（16 个 PR）见[增量审查](UPSTREAM_SYNC_20261203.md)及[机器台账](reviews/upstream-sync-20261203/UPSTREAM_PRS.json)。16 项冻结差异均已审查，14 项完整适配，#9158 支持显式启用，#9239 保留现有准入。逐项能力判断和重开条件见台账。
+2026-12-03 的增量 `667902572..874e1b337`（16 个 PR）见[增量审查](UPSTREAM_SYNC_20261203.md)及[机器台账](reviews/upstream-sync-20261203/UPSTREAM_PRS.json)。补齐 #267 原 PR 的默认 Claude 自动缓存、WS 排队和按账号保留握手消息上限。
 
 2026-11-16 的 61 个新主线 PR 由[增量审查](UPSTREAM_SYNC_20261116.md)及其机器台账单独关闭。
 本页 198 项历史冻结决策保持不变；后续先检查各增量台账的 PR 与净 diff hash，不把能力未采用误报为功能已实现。
@@ -77,13 +77,13 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 
 项目内 PR #231 的网关热路径性能审查见[审查记录](PR231_GATEWAY_HOTPATH_REVIEW.md)。该 head 已完成性能、Docker、升级回退和 CI 核对，并标记 `diff_review_closed=true`、`capability_complete=true`。同一 head 和同一范围不重复检查，只有 head、owner 或能力边界变化时重开。
 
-项目内 PR #269 的协议转换 JSON 审查见[审查记录](reviews/protocol-json-codec-20261203/README.md)和[冻结差异台账](reviews/protocol-json-codec-20261203/DIFF_REVIEW.json)。二次审查保留已有错误状态和递归测试，关闭纯校验与 Responses 转 Anthropic 请求转换的 codec 替换差异。
+项目内 PR #269 恢复 JSON 校验、Responses 转 Anthropic 和嵌套解码的原编解码范围。见[冻结差异台账](reviews/protocol-json-codec-20261203/DIFF_REVIEW.json)。
 
 项目内 PR #271 的 SSE 读取泵复用已有缓冲池，维持同步读取、背压和断线排水契约。冻结差异和重开条件见[审查台账](reviews/sse-stream-pump-20261204/DIFF_REVIEW.json)。
 
-项目内 PR #272 的模型广场被动健康度默认关闭，启用后复用日志索引和集群租约。原覆盖索引迁移和 HTTP 请求同步聚合已关闭，见[审查台账](reviews/model-plaza-health-20261204/DIFF_REVIEW.json)。
+项目内 PR #272 恢复覆盖索引、默认开启、随短窗口更新六小时趋势和 HTTP 冷快照回源，部署开关与 API 节点分工见[审查台账](reviews/model-plaza-health-20261204/DIFF_REVIEW.json)。
 
-项目内 PR #273 的密钥编辑和接入配置按现有网关协议交付。原案的通用 Codex 模型目录和无对应路由的客户端模板已关闭，见[审查台账](reviews/key-editor-20261204/DIFF_REVIEW.json)。
+项目内 PR #273 恢复全平台 Codex 和媒体组文本模板。模板适用的网关权限及七份 PR 的复核依据见[逐项复核](reviews/original-pr-reconciliation-20261204/README.md)。
 
 
 2026-11-24 的上游增量审查见[审查记录](UPSTREAM_SYNC_20261124.md)及[机器台账](reviews/upstream-sync-20261124/UPSTREAM_PRS.json)。#9045 在当前 application owner 中补齐 `response.error` 非流式 400 字段保留，重复的 gorilla/websocket 依赖升级只应用一次。#9008 的自动分组写回和 #9052 的身份变量/WS 分桶保留本地契约，待独立能力设计后重开；上游版本号 0.2.25 不写入本项目。

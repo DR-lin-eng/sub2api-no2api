@@ -10,6 +10,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 )
 
 // PlazaHealthStatus represents the passive health state of a group or model.
@@ -27,8 +28,7 @@ const (
 	plazaHealthQueryTimeout      = 10 * time.Second
 	plazaHealthRedisTTL          = 120 * time.Second
 	plazaHealthPollInterval      = 15 * time.Second
-	plazaHealthTrendInterval     = 5 * time.Minute
-	plazaHealthTrendTimeout      = 3 * time.Second
+	plazaHealthLocalFreshWindow  = 90 * time.Second
 	plazaHealthRefreshLease      = "model-plaza-health-refresh-v2"
 	plazaHealthPrimaryMinSamples = 5
 	plazaHealthIdleMinSamples    = 3
@@ -109,13 +109,10 @@ type ModelPlazaBucketRow struct {
 	FailureCount int64
 }
 
-// PlazaHealthScope holds the catalog model keys of each group eligible for aggregation.
-type PlazaHealthScope map[int64][]string
-
 // ModelPlazaHealthRepository queries passive gateway logs for Model Plaza health aggregation.
 type ModelPlazaHealthRepository interface {
-	QueryPassiveHealthWindow(ctx context.Context, scope PlazaHealthScope, start60m, start15m, end time.Time) ([]ModelPlazaSuccessAggRow, []ModelPlazaFailureAggRow, error)
-	QueryPassiveHealthBuckets6h(ctx context.Context, scope PlazaHealthScope, start6h, end time.Time) ([]ModelPlazaBucketRow, error)
+	QueryPassiveHealthWindow(ctx context.Context, start60m, start15m, end time.Time) ([]ModelPlazaSuccessAggRow, []ModelPlazaFailureAggRow, error)
+	QueryPassiveHealthBuckets6h(ctx context.Context, start6h, end time.Time) ([]ModelPlazaBucketRow, error)
 }
 
 // ModelPlazaHealthCache caches serialized Model Plaza passive health snapshots (e.g. in Redis).
@@ -129,13 +126,14 @@ type ModelPlazaHealthService struct {
 	repo              ModelPlazaHealthRepository
 	cache             ModelPlazaHealthCache
 	locks             LeaderLockCache
-	loadScope         func(context.Context) (PlazaHealthScope, error)
+	plazaEnabled      func(context.Context) bool
 	opsMonitorEnabled func(context.Context) bool
 	enabled           bool
 	workerEnabled     bool
 	nowFn             func() time.Time
 
 	snapshot atomic.Pointer[PlazaHealthSnapshot]
+	onDemand singleflight.Group
 	stop     context.CancelFunc
 	done     chan struct{}
 }
@@ -148,8 +146,6 @@ func ProvideModelPlazaHealthService(
 	locks LeaderLockCache,
 	opsService *OpsService,
 	settings *SettingService,
-	channels *ChannelService,
-	gateway *GatewayService,
 ) *ModelPlazaHealthService {
 	s := &ModelPlazaHealthService{
 		repo: repo, cache: cache, locks: locks, nowFn: time.Now,
@@ -159,18 +155,10 @@ func ProvideModelPlazaHealthService(
 	if opsService != nil {
 		s.opsMonitorEnabled = opsService.IsMonitoringEnabled
 	}
-	s.loadScope = func(ctx context.Context) (PlazaHealthScope, error) {
-		runtime := settings.GetModelPlazaRuntime(ctx)
-		if !runtime.Enabled {
-			return nil, nil
+	if settings != nil {
+		s.plazaEnabled = func(ctx context.Context) bool {
+			return settings.GetModelPlazaRuntime(ctx).Enabled
 		}
-		groups, err := channels.buildPlazaGroups(ctx, PlazaListOptions{
-			AutoPublicModels: runtime.AutoPublicModels, ModelSource: gateway,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return newPlazaHealthScope(groups), nil
 	}
 	if s.enabled {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -179,25 +167,6 @@ func ProvideModelPlazaHealthService(
 		go s.run(ctx)
 	}
 	return s
-}
-
-func newPlazaHealthScope(groups []PlazaGroup) PlazaHealthScope {
-	scope := make(PlazaHealthScope, len(groups))
-	for _, group := range groups {
-		keys := make([]string, 0, len(group.Models))
-		seen := make(map[string]struct{}, len(group.Models))
-		for _, model := range group.Models {
-			key := strings.ToLower(strings.TrimSpace(model.Name))
-			if _, exists := seen[key]; key != "" && !exists {
-				seen[key] = struct{}{}
-				keys = append(keys, key)
-			}
-		}
-		if len(keys) != 0 {
-			scope[group.ID] = keys
-		}
-	}
-	return scope
 }
 
 func (s *ModelPlazaHealthService) Enabled(ctx context.Context) bool {
@@ -231,12 +200,29 @@ func (s *ModelPlazaHealthService) run(ctx context.Context) {
 	}
 }
 
-// GetSnapshot reads memory only. A cold or expired snapshot leaves the catalog usable.
+// GetSnapshot serves a fresh cached snapshot or refreshes a cold one within
+// the same cluster lease used by the background worker.
 func (s *ModelPlazaHealthService) GetSnapshot(ctx context.Context) *PlazaHealthSnapshot {
 	if !s.Enabled(ctx) {
 		return nil
 	}
 	snap := s.snapshot.Load()
+	if snap == nil || s.nowFn().Sub(snap.UpdatedAt) >= plazaHealthLocalFreshWindow {
+		result := s.onDemand.DoChan("snapshot", func() (any, error) {
+			qCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), plazaHealthQueryTimeout)
+			defer cancel()
+			return nil, s.refresh(qCtx)
+		})
+		select {
+		case <-ctx.Done():
+			return nil
+		case finished := <-result:
+			snap = s.snapshot.Load()
+			if finished.Err != nil {
+				return snap
+			}
+		}
+	}
 	if snap == nil || s.nowFn().Sub(snap.UpdatedAt) >= plazaHealthRedisTTL {
 		return nil
 	}
@@ -263,6 +249,9 @@ func (s *ModelPlazaHealthService) refresh(ctx context.Context) error {
 	if previous != nil && now.Sub(previous.UpdatedAt) < plazaHealthRefreshInterval {
 		return nil
 	}
+	if s.plazaEnabled != nil && !s.plazaEnabled(ctx) {
+		return nil
+	}
 	// Keep the lease until its TTL, including on a failed query. That bounds
 	// cluster-wide scans during outages and makes a Redis failure fail closed.
 	won, err := s.locks.TryAcquireLeaderLock(ctx, plazaHealthRefreshLease, uuid.NewString(), plazaHealthRefreshInterval)
@@ -270,69 +259,19 @@ func (s *ModelPlazaHealthService) refresh(ctx context.Context) error {
 		return err
 	}
 
-	scope, err := s.loadScope(ctx)
-	if err != nil || len(scope) == 0 {
-		return err
-	}
-	successes, failures, err := s.repo.QueryPassiveHealthWindow(ctx, scope, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
+	successes, failures, err := s.repo.QueryPassiveHealthWindow(ctx, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
 	if err != nil {
 		return err
 	}
-	var buckets []ModelPlazaBucketRow
-	refreshTrend := previous == nil || now.Sub(previous.TrendUpdatedAt) >= plazaHealthTrendInterval
-	if refreshTrend {
-		trendCtx, cancel := context.WithTimeout(ctx, plazaHealthTrendTimeout)
-		buckets, err = s.repo.QueryPassiveHealthBuckets6h(trendCtx, scope, now.Add(-6*time.Hour), now)
-		cancel()
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			slog.Warn("model_plaza_health_trend_refresh_failed", "error", err)
-			refreshTrend = false
-		}
+	buckets, err := s.repo.QueryPassiveHealthBuckets6h(ctx, now.Add(-6*time.Hour), now)
+	if err != nil {
+		return err
 	}
 	snap := BuildPlazaHealthSnapshot(now, successes, failures, buckets)
-	if refreshTrend {
-		snap.TrendUpdatedAt = now
-	} else if previous != nil && now.Sub(previous.TrendUpdatedAt) < 2*plazaHealthTrendInterval {
-		snap.TrendUpdatedAt = previous.TrendUpdatedAt
-		copyPlazaHealthTrends(snap, previous, scope)
-	}
+	snap.TrendUpdatedAt = now
 	s.snapshot.Store(snap)
 	s.cache.Set(ctx, snap, plazaHealthRedisTTL)
 	return nil
-}
-
-func copyPlazaHealthTrends(snap, previous *PlazaHealthSnapshot, scope PlazaHealthScope) {
-	for groupID, models := range scope {
-		oldGroup := previous.Groups[groupID]
-		if oldGroup == nil {
-			continue
-		}
-		group := snap.Groups[groupID]
-		copied := 0
-		for _, key := range models {
-			oldModel := oldGroup.Models[key]
-			if oldModel == nil {
-				continue
-			}
-			copied++
-			if group == nil {
-				group = newIdlePlazaGroupHealth()
-				snap.Groups[groupID] = group
-			}
-			model := group.Models[key]
-			if model == nil {
-				model = &PlazaModelHealth{Status: PlazaHealthStatusIdle, WindowUsed: "60m"}
-				group.Models[key] = model
-			}
-			model.Buckets6h = oldModel.Buckets6h
-		}
-		if group != nil && copied == len(oldGroup.Models) {
-			group.Buckets6h = oldGroup.Buckets6h
-		}
-	}
 }
 
 func newIdlePlazaGroupHealth() *PlazaGroupHealth {
@@ -342,7 +281,7 @@ func newIdlePlazaGroupHealth() *PlazaGroupHealth {
 	}
 }
 
-// FilterPlazaHealthSnapshot applies the caller's current catalog, including model names.
+// FilterPlazaHealthSnapshot applies the caller's group visibility to the observed metrics.
 func FilterPlazaHealthSnapshot(snap *PlazaHealthSnapshot, groups []PlazaGroup) *PlazaHealthSnapshot {
 	out := &PlazaHealthSnapshot{Groups: make(map[int64]*PlazaGroupHealth)}
 	if snap == nil {
@@ -350,34 +289,9 @@ func FilterPlazaHealthSnapshot(snap *PlazaHealthSnapshot, groups []PlazaGroup) *
 	}
 	out.UpdatedAt = snap.UpdatedAt
 	out.TrendUpdatedAt = snap.TrendUpdatedAt
-	for id, models := range newPlazaHealthScope(groups) {
-		source := snap.Groups[id]
-		if source == nil {
-			continue
-		}
-		group := *source
-		group.Models = make(map[string]*PlazaModelHealth, min(len(models), len(source.Models)))
-		group.DegradedModels, group.UnhealthyModels = 0, 0
-		for _, model := range models {
-			if health := source.Models[model]; health != nil {
-				group.Models[model] = health
-				switch health.Status {
-				case PlazaHealthStatusDegraded:
-					group.DegradedModels++
-				case PlazaHealthStatusUnhealthy:
-					group.UnhealthyModels++
-				}
-			}
-		}
-		if len(group.Models) != 0 {
-			if len(group.Models) < len(source.Models) {
-				// Group aggregates may still include recently delisted models.
-				group.Status = PlazaHealthStatusIdle
-				group.SuccessRate, group.P50TTFTMs = nil, nil
-				group.SampleCount = 0
-				group.Buckets6h = plazaHealthEmptyBuckets
-			}
-			out.Groups[id] = &group
+	for _, group := range groups {
+		if observed := snap.Groups[group.ID]; observed != nil {
+			out.Groups[group.ID] = observed
 		}
 	}
 	return out

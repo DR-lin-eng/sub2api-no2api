@@ -1051,8 +1051,8 @@ database:
   # through PgBouncer transaction pooling or another proxy that cannot keep
   # session-level prepared statements (PgBouncer >= 1.21 with
   # max_prepared_statements enabled can keep the default).
-  # pgx 查询执行模式。留空使用 cache_describe，复用参数类型信息。
-  # 直连或会话池可按需启用 cache_statement。安装、迁移和会话级锁要求连接保持会话绑定。
+  # pgx 查询执行模式。留空使用 cache_statement，无法保留预处理语句的事务池使用 cache_describe。
+  # 安装、迁移和会话级锁要求连接保持会话绑定。
   # 可选值：cache_statement, cache_describe, describe_exec
   query_exec_mode: ""
   # Aggregate user x platform usage in Redis and flush snapshots to PostgreSQL.
@@ -1111,8 +1111,8 @@ ops:
   enabled: true
 
   # Optional Model Plaza health snapshots from existing gateway logs.
-  # 从现有网关日志生成模型广场健康快照，默认关闭。
-  model_plaza_passive_health_enabled: false
+  # 从现有网关日志生成模型广场健康快照，默认开启。
+  model_plaza_passive_health_enabled: true
 
 # =============================================================================
 # JWT Configuration

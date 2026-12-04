@@ -5,6 +5,8 @@ package jsonx
 import "encoding/json"
 
 var (
-	marshal   = json.Marshal
-	unmarshal = json.Unmarshal
+	marshal         = json.Marshal
+	unmarshal       = json.Unmarshal
+	unmarshalNested = json.Unmarshal
+	valid           = json.Valid
 )

@@ -14,7 +14,7 @@
     "frontend/src/features/keys"
   ],
   "diff_review_closed": true,
-  "capability_complete": false,
-  "decision": "采用密钥编辑、并发写入与按需接入配置。模板映射到已有协议，只向 OpenAI 和复合分组提供 Codex 远程模型目录。原方案的全平台通用 Codex 模板及媒体组文本模板不采用。",
+  "capability_complete": true,
+  "decision": "恢复原 PR 的全平台 Codex 模板和媒体组 Claude Code、GUI、IDE、SDK 文本模板，保留按需加载。模板生成属于本 PR 的功能范围，媒体 Key 权限、Gemini Responses 和远程目录端点的适用范围由现有网关决定。",
   "reopen_when": "现有分组网关新增对应协议、客户端导入契约变化，或密钥写入和滚动升级出现回归。"
 }

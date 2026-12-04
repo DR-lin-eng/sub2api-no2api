@@ -370,7 +370,7 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 				arguments = "{}"
 			}
 			callID := rawString(item["call_id"])
-			if !json.Valid([]byte(arguments)) {
+			if !jsonx.Valid([]byte(arguments)) {
 				// A truncated function_call can survive in Codex history after an
 				// interrupted upstream stream. Do not forward it to a Chat provider,
 				// which rejects the whole request; skip its matching output as well.
@@ -651,7 +651,7 @@ func extractToolOutputMedia(outputRaw json.RawMessage) (string, []ChatContentPar
 }
 
 func decodeToolOutputJSON(raw []byte) (any, bool) {
-	if !json.Valid(raw) {
+	if !jsonx.Valid(raw) {
 		return nil, false
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -1355,7 +1355,7 @@ func chatMessageToResponsesOutput(message ChatMessage, customTools map[string]bo
 		}
 		// Ordinary Responses function_call arguments must be valid JSON. A
 		// truncated non-streaming Chat response must not poison the next turn.
-		if !json.Valid([]byte(arguments)) {
+		if !jsonx.Valid([]byte(arguments)) {
 			continue
 		}
 		if ns, ok := namespaceTools[toolCall.Function.Name]; ok {
@@ -1391,7 +1391,7 @@ func toolSearchCallArgumentsJSON(arguments string) json.RawMessage {
 	if trimmed == "" {
 		return json.RawMessage(`{}`)
 	}
-	if json.Valid([]byte(trimmed)) {
+	if jsonx.Valid([]byte(trimmed)) {
 		return json.RawMessage(trimmed)
 	}
 	fallback, _ := jsonx.Marshal(arguments)
@@ -1624,7 +1624,7 @@ func (state *ChatCompletionsToResponsesStreamState) ValidateToolCallArguments() 
 			continue
 		}
 		arguments := strings.TrimSpace(toolCall.Function.Arguments)
-		if arguments == "" || json.Valid([]byte(arguments)) {
+		if arguments == "" || jsonx.Valid([]byte(arguments)) {
 			continue
 		}
 		return fmt.Errorf("tool call %q (%s) arguments are invalid JSON", toolCall.ID, toolCall.Function.Name)

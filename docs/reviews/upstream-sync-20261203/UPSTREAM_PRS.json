@@ -215,7 +215,7 @@
         "backend/internal/application/service/openai_ws_http_bridge.go",
         "backend/internal/transport/http/handler/openai_gateway_websocket.go"
       ],
-      "decision": "按账号记录上游握手通告的 x-codex-websocket-max-message-bytes（24 小时有效，扣 1 MiB 余量），只在低于本地 HTTP bridge 阈值时下调桥接阈值。保留本地 15 MiB 默认值和配置校验，不采用上游把默认值改为 0 的语义。 沿用 10000 条进程内账号缓存上限。",
+      "decision": "按账号保留上游握手的消息上限 24 小时，过期记录在后续握手时回收。上游限额扣 1 MiB 余量后只下调本地阈值；原 PR 的本地默认 15 MiB 保留。",
       "reopen_when": "上游净补丁变化，或需要按上游通告上限放宽而非只收紧本地阈值。",
       "diff_review_closed": true,
       "capability_complete": true
@@ -234,15 +234,15 @@
         "backend/internal/handler/openai_gateway_ws_user_slot_wait_test.go",
         "backend/internal/server/routes/prompt_audit_route_coverage_test.go"
       ],
-      "status": "deferred",
+      "status": "adapted-local-scope",
       "current_owners": [
         "backend/internal/transport/http/handler/gateway_helper.go",
         "backend/internal/transport/http/handler/openai_gateway_websocket.go"
       ],
-      "decision": "保留当前 WS 普通与优先级准入。新等待在 HTTP Upgrade 后无法感知对端关闭，遗弃请求仍可占用排队与并发资源。",
+      "decision": "常规 WS 请求每轮进入有界用户等待队列，最多等待 60 秒。客户端断开会取消等待并清理队列计数，获槽后重新检查简单模式计费，API Key 槽位继续即时判定。",
       "reopen_when": "单一读取路径可在排队时感知断线，并验证帧交接、余额资格与槽位释放后，再接入有界用户等待。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     },
     {
       "pr": 9237,
@@ -429,14 +429,13 @@
         "backend/internal/application/service/gateway_claude_oauth_body.go",
         "backend/internal/application/service/gateway_forward_as_chat_completions.go"
       ],
-      "decision": "Claude API Key 兼容路径接受显式 true 或有效 ephemeral 对象。省略、null、false 和无效值沿用原策略，计入 4 个断点上限，按上游实际用量结算。",
+      "decision": "Chat Completions 转 Anthropic 时，对 Claude API Key 账号默认写入顶层 ephemeral 缓存。显式 null/false 跳过，有效 ephemeral 对象保留其 TTL。按实际上游用量结算，断点计入 4 个上限。",
       "reopen_when": "业务明确接受默认缓存写入费用，或显式启用出现转发、上限或计费回归。",
       "diff_review_closed": true,
-      "capability_complete": false
+      "capability_complete": true
     }
   ],
   "counts": {
-    "adapted-local-scope": 15,
-    "deferred": 1
+    "adapted-local-scope": 16
   }
 }

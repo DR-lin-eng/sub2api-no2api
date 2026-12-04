@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,12 +42,12 @@ type openAIWSUpstreamMessageLimit struct {
 // decision is made before an upstream connection is acquired, so it relies on
 // limits observed by earlier handshakes.
 type openAIWSUpstreamMessageLimitRegistry struct {
-	limits boundedAccountCache
+	mu          sync.RWMutex
+	limits      map[int64]openAIWSUpstreamMessageLimit
+	nextCleanup time.Time
 }
 
-var openAIWSUpstreamMessageLimits = &openAIWSUpstreamMessageLimitRegistry{
-	limits: newBoundedAccountCache(usageCacheMaxEntries),
-}
+var openAIWSUpstreamMessageLimits = &openAIWSUpstreamMessageLimitRegistry{}
 
 // parseOpenAIWSMaxMessageBytes returns the limit announced in handshake
 // response headers, or false when the header is missing or invalid.
@@ -73,19 +74,33 @@ func (r *openAIWSUpstreamMessageLimitRegistry) record(accountID int64, headers h
 		return
 	}
 	limit, ok := parseOpenAIWSMaxMessageBytes(headers)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.limits == nil {
+		r.limits = make(map[int64]openAIWSUpstreamMessageLimit)
+	}
+	if !now.Before(r.nextCleanup) {
+		for id, entry := range r.limits {
+			if now.Sub(entry.observedAt) > openAIWSUpstreamMessageLimitTTL {
+				delete(r.limits, id)
+			}
+		}
+		r.nextCleanup = now.Add(openAIWSUpstreamMessageLimitTTL)
+	}
 	if !ok {
-		r.limits.Delete(accountID)
+		delete(r.limits, accountID)
 		return
 	}
-	r.limits.Store(accountID, openAIWSUpstreamMessageLimit{bytes: limit, observedAt: now})
+	r.limits[accountID] = openAIWSUpstreamMessageLimit{bytes: limit, observedAt: now}
 }
 
 func (r *openAIWSUpstreamMessageLimitRegistry) lookup(accountID int64, now time.Time) (int64, bool) {
 	if r == nil || accountID <= 0 {
 		return 0, false
 	}
-	value, _ := r.limits.Load(accountID)
-	entry, ok := value.(openAIWSUpstreamMessageLimit)
+	r.mu.RLock()
+	entry, ok := r.limits[accountID]
+	r.mu.RUnlock()
 	if !ok || now.Sub(entry.observedAt) > openAIWSUpstreamMessageLimitTTL {
 		return 0, false
 	}

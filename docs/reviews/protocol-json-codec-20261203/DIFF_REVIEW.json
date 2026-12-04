@@ -14,7 +14,7 @@
     {
       "scope": "Anthropic、Responses、Chat Completions 和 Gemini 协议转换",
       "status": "adapted-local-scope",
-      "decision": "常见编解码使用 jsonx。纯校验、Responses 转 Anthropic 的请求转换及 UseNumber 路径沿用标准库。",
+      "decision": "恢复原 PR 的 JSON 校验、Responses 转 Anthropic 请求和嵌套解码范围。保留标准库构建、失败时的目标状态和错误语义、UseNumber 调用。",
       "current_owners": [
         "backend/internal/shared/jsonx",
         "backend/internal/shared/apicompat",
@@ -26,7 +26,7 @@
     {
       "scope": "fa7c26e 的解码失败目标状态和 407f0d2 的递归工具树回退",
       "status": "covered-by-current-owner",
-      "decision": "沿用已有状态和递归回归测试。失败时由标准库恢复目标状态和具体错误，大包及已有值的目标直接使用标准库，自定义解码器内部使用标准库。",
+      "decision": "零值目标快解失败后恢复标准库的错误状态，已有值使用标准库。嵌套解码对语法有效的失败只尝试一次。",
       "current_owners": [
         "backend/internal/shared/jsonx/backend_goccy.go",
         "backend/internal/shared/apicompat/types.go",

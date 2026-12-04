@@ -20,8 +20,10 @@ func isClaudeAnthropicModel(model string) bool {
 //
 // OAuth/SetupToken accounts follow the Claude Code mimicry breakpoint pipeline,
 // and non-API-key upstreams (such as Vertex or Bedrock) or non-Claude models
-// are left untouched. Only an explicit true or an ephemeral object requests
-// caching, since the upstream may charge for cache creation.
+// are left untouched. If the incoming Chat Completions payload explicitly sets
+// top-level cache_control to null or false, automatic injection is skipped; if
+// it supplies an ephemeral cache_control object, that object (including its
+// trimmed ttl) is preserved.
 func applyChatCompletionsAnthropicAutoCache(
 	account *Account,
 	mappedModel string,
@@ -35,19 +37,24 @@ func applyChatCompletionsAnthropicAutoCache(
 		return
 	}
 
-	rawCC := gjson.GetBytes(chatBody, "cache_control")
-	if rawCC.Type == gjson.True {
-		anthropicReq.CacheControl = &apicompat.AnthropicCacheControl{Type: "ephemeral"}
-		return
-	}
-	if rawCC.IsObject() {
-		var cc apicompat.AnthropicCacheControl
-		if err := json.Unmarshal([]byte(rawCC.Raw), &cc); err == nil {
-			cc.Type = strings.TrimSpace(cc.Type)
-			cc.TTL = strings.TrimSpace(cc.TTL)
-			if cc.Type == "ephemeral" {
-				anthropicReq.CacheControl = &cc
+	if rawCC := gjson.GetBytes(chatBody, "cache_control"); rawCC.Exists() {
+		if rawCC.Type == gjson.Null || rawCC.Type == gjson.False {
+			return
+		}
+		if rawCC.IsObject() {
+			var cc apicompat.AnthropicCacheControl
+			if err := json.Unmarshal([]byte(rawCC.Raw), &cc); err == nil {
+				cc.Type = strings.TrimSpace(cc.Type)
+				cc.TTL = strings.TrimSpace(cc.TTL)
+				if cc.Type == "ephemeral" {
+					anthropicReq.CacheControl = &cc
+					return
+				}
 			}
 		}
+	}
+
+	anthropicReq.CacheControl = &apicompat.AnthropicCacheControl{
+		Type: "ephemeral",
 	}
 }

@@ -28,7 +28,7 @@ type DatabaseConfig struct {
 	ConnMaxLifetimeMinutes int `mapstructure:"conn_max_lifetime_minutes"`
 	// ConnMaxIdleTimeMinutes: 空闲连接最大存活时间，及时释放不活跃连接
 	ConnMaxIdleTimeMinutes int `mapstructure:"conn_max_idle_time_minutes"`
-	// QueryExecMode: pgx 查询执行模式。空值使用 cache_describe，只缓存参数类型。
+	// QueryExecMode: pgx 查询执行模式。空值使用 pgx 默认的 cache_statement。
 	QueryExecMode string `mapstructure:"query_exec_mode"`
 	// UserPlatformQuotaFlusherEnabled: 是否启用 user×platform 配额写聚合 flusher
 	UserPlatformQuotaFlusherEnabled bool `mapstructure:"user_platform_quota_flusher_enabled"`
@@ -76,11 +76,9 @@ func (d *DatabaseConfig) dsn(tz string) string {
 	if tz != "" {
 		fmt.Fprintf(&b, " TimeZone=%s", databaseDSNValue(tz))
 	}
-	mode := strings.TrimSpace(d.QueryExecMode)
-	if mode == "" {
-		mode = "cache_describe"
+	if mode := strings.TrimSpace(d.QueryExecMode); mode != "" {
+		fmt.Fprintf(&b, " default_query_exec_mode=%s", databaseDSNValue(mode))
 	}
-	fmt.Fprintf(&b, " default_query_exec_mode=%s", databaseDSNValue(mode))
 	return b.String()
 }
 

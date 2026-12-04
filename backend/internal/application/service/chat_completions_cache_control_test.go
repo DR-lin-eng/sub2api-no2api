@@ -13,8 +13,8 @@ import (
 )
 
 func TestForwardAsChatCompletions_TopLevelAutoCache(t *testing.T) {
-	t.Run("api key claude model honors explicit top-level cache_control opt-in", func(t *testing.T) {
-		body := []byte(`{"model":"claude-opus-5-5","cache_control":true,"messages":[{"role":"system","content":"be concise"},{"role":"user","content":"hi"}],"stream":true}`)
+	t.Run("api key claude model injects top-level ephemeral cache_control", func(t *testing.T) {
+		body := []byte(`{"model":"claude-opus-5-5","messages":[{"role":"system","content":"be concise"},{"role":"user","content":"hi"}],"stream":true}`)
 		upstream := chatMetaStreamUpstream()
 		svc := &GatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: upstream}
 		account := &Account{
@@ -45,20 +45,6 @@ func TestForwardAsChatCompletions_TopLevelAutoCache(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "ephemeral", gjson.GetBytes(upstream.lastBody, "cache_control.type").String())
 		require.Equal(t, "1h", gjson.GetBytes(upstream.lastBody, "cache_control.ttl").String())
-	})
-
-	t.Run("api key keeps the existing policy when cache_control is omitted", func(t *testing.T) {
-		body := []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}],"stream":true}`)
-		upstream := chatMetaStreamUpstream()
-		svc := &GatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: upstream}
-		account := &Account{
-			ID: 1, Platform: PlatformAnthropic, Type: AccountTypeAPIKey,
-			Credentials: map[string]any{"api_key": "sk-test"},
-		}
-
-		_, err := svc.ForwardAsChatCompletions(context.Background(), chatMetaContext(body), account, body, nil)
-		require.NoError(t, err)
-		require.False(t, gjson.GetBytes(upstream.lastBody, "cache_control").Exists())
 	})
 
 	t.Run("api key respects explicit null or false opt-out", func(t *testing.T) {
@@ -137,7 +123,7 @@ func TestForwardAsChatCompletions_TopLevelAutoCache(t *testing.T) {
 }
 
 func TestApplyChatCompletionsAnthropicAutoCache_AccountAndModelGuard(t *testing.T) {
-	chatBody := []byte(`{"model":"claude-opus-5-5","cache_control":true,"messages":[{"role":"user","content":"hi"}]}`)
+	chatBody := []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}]}`)
 
 	t.Run("skips non-api-key account types", func(t *testing.T) {
 		for _, accountType := range []string{
@@ -177,7 +163,7 @@ func TestApplyChatCompletionsAnthropicAutoCache_AccountAndModelGuard(t *testing.
 		}
 	})
 
-	t.Run("trims client cache_control whitespace and skips non-ephemeral type", func(t *testing.T) {
+	t.Run("trims client cache_control whitespace and falls back on non-ephemeral type", func(t *testing.T) {
 		apiKeyAcc := &Account{Platform: PlatformAnthropic, Type: AccountTypeAPIKey}
 
 		req := &apicompat.AnthropicRequest{Model: "claude-opus-5-5"}
@@ -188,13 +174,13 @@ func TestApplyChatCompletionsAnthropicAutoCache_AccountAndModelGuard(t *testing.
 		req2 := &apicompat.AnthropicRequest{Model: "claude-opus-5-5"}
 		applyChatCompletionsAnthropicAutoCache(apiKeyAcc, "claude-opus-5-5",
 			[]byte(`{"model":"claude-opus-5-5","cache_control":{"type":"disabled"},"messages":[{"role":"user","content":"hi"}]}`), req2)
-		require.Nil(t, req2.CacheControl)
+		require.Equal(t, &apicompat.AnthropicCacheControl{Type: "ephemeral"}, req2.CacheControl)
 	})
 }
 
 func TestForwardChatCompletionsViaNativeAnthropic_TopLevelAutoCache(t *testing.T) {
-	t.Run("claude model honors explicit cache_control opt-in", func(t *testing.T) {
-		body := []byte(`{"model":"claude-opus-5-5","cache_control":true,"messages":[{"role":"user","content":"hi"}],"stream":true}`)
+	t.Run("claude model injects top-level ephemeral cache_control", func(t *testing.T) {
+		body := []byte(`{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}],"stream":true}`)
 		upstream := chatMetaStreamUpstream()
 		svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: upstream}
 

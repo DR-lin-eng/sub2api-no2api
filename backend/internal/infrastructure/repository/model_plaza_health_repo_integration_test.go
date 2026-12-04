@@ -8,8 +8,53 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/migrations"
 	"github.com/stretchr/testify/require"
 )
+
+func TestModelPlazaHealthIndexMigration_PartitionedUsageLogs(t *testing.T) {
+	ctx := context.Background()
+	conn, err := integrationDB.Conn(ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, conn.Close()) }()
+	_, err = conn.ExecContext(ctx, "CREATE SCHEMA plaza_partition_index_test")
+	require.NoError(t, err)
+	defer func() {
+		_, cleanupErr := conn.ExecContext(ctx, "RESET search_path; DROP SCHEMA plaza_partition_index_test CASCADE")
+		require.NoError(t, cleanupErr)
+	}()
+	_, err = conn.ExecContext(ctx, "SET search_path = plaza_partition_index_test, public")
+	require.NoError(t, err)
+	_, err = conn.ExecContext(ctx, `
+		CREATE TABLE usage_logs (
+			created_at timestamptz NOT NULL,
+			group_id bigint, requested_model text, model text,
+			first_token_ms integer, duration_ms integer, output_tokens integer,
+			image_count integer, video_count integer, actual_cost numeric
+		) PARTITION BY RANGE (created_at);
+		CREATE TABLE usage_logs_current PARTITION OF usage_logs
+			FOR VALUES FROM ('2026-01-01T00:00:00Z') TO ('2027-01-01T00:00:00Z');
+	`)
+	require.NoError(t, err)
+	content, err := migrations.FS.ReadFile(modelPlazaHealthIndexMigration)
+	require.NoError(t, err)
+	indexSQL := splitSQLStatements(string(content))[0]
+	require.NoError(t, createModelPlazaHealthIndex(ctx, conn, indexSQL))
+	require.NoError(t, createModelPlazaHealthIndex(ctx, conn, indexSQL))
+	_, err = conn.ExecContext(ctx, `
+		CREATE TABLE usage_logs_future PARTITION OF usage_logs
+			FOR VALUES FROM ('2027-01-01T00:00:00Z') TO ('2028-01-01T00:00:00Z')
+	`)
+	require.NoError(t, err)
+	var indexes int
+	require.NoError(t, conn.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM pg_partition_tree('plaza_partition_index_test.idx_usage_logs_plaza_health_created') p
+		JOIN pg_index i ON i.indexrelid = p.relid
+		WHERE i.indisvalid
+	`).Scan(&indexes))
+	require.Equal(t, 3, indexes, "the parent and both leaf indexes must be valid")
+}
 
 func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 	ctx := context.Background()
@@ -111,7 +156,7 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// Recent logs for unlisted models must not affect the group's summary.
+	// Recent observations participate in the group's summary independently of pricing.
 	_, err = integrationDB.ExecContext(ctx, `
 		INSERT INTO ops_error_logs (error_type, error_phase, severity, status_code, platform, model, group_id, created_at)
 		VALUES ('upstream', 'upstream', 'error', 502, 'anthropic', 'internal-model', $1, $2)
@@ -119,10 +164,9 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 	require.NoError(t, err)
 
 	repo := NewModelPlazaHealthRepository(integrationDB)
-	scope := service.PlazaHealthScope{group.ID: {"claude-sonnet-4-5", "gpt-image-1"}}
-	succ, fail, err := repo.QueryPassiveHealthWindow(ctx, scope, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
+	succ, fail, err := repo.QueryPassiveHealthWindow(ctx, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
 	require.NoError(t, err)
-	buckets, err := repo.QueryPassiveHealthBuckets6h(ctx, scope, now.Add(-6*time.Hour), now)
+	buckets, err := repo.QueryPassiveHealthBuckets6h(ctx, now.Add(-6*time.Hour), now)
 	require.NoError(t, err)
 	snap := service.BuildPlazaHealthSnapshot(now, succ, fail, buckets)
 	cache := NewModelPlazaHealthCache(integrationRedis)
@@ -134,8 +178,9 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 
 	gh := snap.Groups[group.ID]
 	require.NotNil(t, gh)
-	require.Len(t, gh.Models, 2)
-	require.Equal(t, int64(8), gh.SampleCount)
+	require.Len(t, gh.Models, 3)
+	require.Contains(t, gh.Models, "internal-model")
+	require.Equal(t, int64(9), gh.SampleCount)
 
 	// claude-sonnet-4-5: 6 billable succ + 2 eligible errors (502, 429) = 8 total -> 75% success rate, fail < 3 -> degraded
 	sonnet := gh.Models["claude-sonnet-4-5"]

@@ -68,7 +68,7 @@ export function resolveClientEndpoints(
         anthropicBaseUrl: baseRoot,
         geminiBaseUrl: geminiBase,
         protocol: 'anthropic',
-        defaultModel: 'claude-sonnet-4-6',
+        defaultModel: 'claude-sonnet-4-5',
         websiteUrl: baseRoot
       }
     case 'antigravity':
@@ -77,7 +77,7 @@ export function resolveClientEndpoints(
         anthropicBaseUrl: antigravityRoot,
         geminiBaseUrl: antigravityGeminiBase,
         protocol: 'anthropic',
-        defaultModel: 'claude-sonnet-4-6',
+        defaultModel: 'claude-sonnet-4-5',
         websiteUrl: baseRoot
       }
     case 'gemini':

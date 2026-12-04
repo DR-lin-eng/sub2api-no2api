@@ -196,17 +196,22 @@ describe('UseKeyModal', () => {
     wrapper.unmount()
   })
 
-  it('offers both CLI templates for groups with Messages and Responses support', async () => {
+  it('offers both original CLI templates across standard gateway groups', async () => {
     const platforms: GroupPlatform[] = [
       'anthropic',
       'openai',
+      'gemini',
       'antigravity',
       'grok',
       'deepseek',
       'kimi',
       'zhipu',
       'minimax',
-      'composite'
+      'opencode_go',
+      'command_code',
+      'cline',
+      'composite',
+      'multimodal'
     ]
     for (const platform of platforms) {
       const wrapper = mountUseKeyDialog({
@@ -223,10 +228,14 @@ describe('UseKeyModal', () => {
       expect(codeTexts(wrapper).join('\n')).toContain('wire_api = "responses"')
       expect(wrapper.find('[data-testid="codex-auth-mode-legacy"]').exists()).toBe(platform !== 'grok')
       expect(wrapper.find('[data-testid="codex-remote-model-catalog"]').exists())
-        .toBe(platform === 'openai' || platform === 'composite')
+        .toBe(platform !== 'grok')
+      if (platform !== 'grok') {
+        expect(codeTexts(wrapper).join('\n')).toContain('model = "gpt-5.6-sol"')
+        await wrapper.get('[data-testid="codex-auth-mode-api-key"]').trigger('click')
+        expect(codeTexts(wrapper).join('\n')).toContain('image_generation = true')
+      }
       if (platform === 'antigravity') {
         expect(codeTexts(wrapper).join('\n')).toContain('base_url = "https://example.com/v1"')
-        expect(codeTexts(wrapper).join('\n')).toContain('model = "claude-sonnet-4-6"')
       }
 
       await wrapper.get('[data-test="use-key-tab-claude"]').trigger('click')
@@ -236,15 +245,21 @@ describe('UseKeyModal', () => {
     }
   })
 
-  it('keeps OpenAI Messages opt-in and skips new text templates for unsupported protocols', async () => {
+  it('includes text templates while explaining gateway prerequisites', async () => {
     const wrapper = mountUseKeyDialog({ platform: 'openai', apiKey: 'sk-demo', baseUrl: 'https://example.com' })
-    expect(wrapper.find('[data-test="use-key-tab-claude"]').exists()).toBe(false)
+    await wrapper.get('[data-test="use-key-tab-claude"]').trigger('click')
+    expect(wrapper.text()).toContain('keys.useKeyModal.openai.messagesDispatchNote')
     await wrapper.setProps({ platform: 'gemini' })
     expect(wrapper.find('[data-test="use-key-tab-claude"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="use-key-tab-codex"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="use-key-tab-codex"]').exists()).toBe(true)
     expect(wrapper.get('pre code').text()).toContain('GOOGLE_GEMINI_BASE_URL')
     await wrapper.setProps({ platform: 'multimodal' })
-    expect(wrapper.find('[data-test="use-key-tab-sdk"]').exists()).toBe(false)
+    for (const tab of ['codex', 'claude', 'gui', 'ide', 'sdk']) {
+      expect(wrapper.find(`[data-test="use-key-tab-${tab}"]`).exists()).toBe(true)
+    }
+    await wrapper.get('[data-test="use-key-tab-sdk"]').trigger('click')
+    expect(wrapper.get('pre code').text()).toContain('client.chat.completions.create')
+    expect(wrapper.text()).toContain('keys.useKeyModal.multimodal.note')
     wrapper.unmount()
   })
 

@@ -1,10 +1,6 @@
 package apicompat
 
-import (
-	"encoding/json"
-
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
-)
+import "github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 
 // AnthropicPromptTokensDetails holds OpenAI-compatible prompt token details
 // occasionally included by Anthropic-compatible providers.
@@ -17,7 +13,7 @@ func (details *AnthropicPromptTokensDetails) UnmarshalJSON(data []byte) error {
 	var decoded struct {
 		CachedTokens *int `json:"cached_tokens"`
 	}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := jsonx.UnmarshalNested(data, &decoded); err != nil {
 		return err
 	}
 	*details = AnthropicPromptTokensDetails{}
@@ -81,7 +77,7 @@ func (usage *AnthropicUsage) UnmarshalJSON(data []byte) error {
 		CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
 		CachedTokens             *int `json:"cached_tokens"`
 	}
-	if err := json.Unmarshal(data, &decoded); err != nil {
+	if err := jsonx.UnmarshalNested(data, &decoded); err != nil {
 		return err
 	}
 	*usage = AnthropicUsage(decoded.usageAlias)

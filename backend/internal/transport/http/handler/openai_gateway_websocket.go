@@ -61,6 +61,10 @@ func (p *openAIWSTurnPricing) current() time.Time {
 	return p.at
 }
 
+// openAIWSUserSlotWait bounds how long a WebSocket turn waits for a user slot.
+// It stays well below the default Codex stream idle timeout of five minutes.
+var openAIWSUserSlotWait = 60 * time.Second
+
 func openAIWSConcurrencyCloseStatus(err error) coderws.StatusCode {
 	status, _, _ := concurrencyErrorResponse(err, "request")
 	if status == http.StatusTooManyRequests {
@@ -164,10 +168,10 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		)
 		return
 	}
-	defer func() {
-		_ = wsConn.CloseNow()
-	}()
 	wsConn.SetReadLimit(clientReadLimit)
+	ctx, stopClientReader := service.WatchOpenAIWSClient(ctx, wsConn)
+	defer stopClientReader()
+	c.Request = c.Request.WithContext(ctx)
 
 	firstMessageTimeout := service.ResolveOpenAIWSClientFirstMessageTimeout(h.cfg)
 	msgType, firstMessage, err := service.ReadOpenAIWSClientMessage(
@@ -314,7 +318,21 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	acquireUserTurnSlot := func() (func(), bool, error) {
 		turnCtx := c.Request.Context()
 		if !h.concurrencyHelper.concurrencyService.PriorityAdmissionEnabledForRequest(turnCtx) {
-			return h.concurrencyHelper.TryAcquireUserSlotForAPIKey(turnCtx, subject.UserID, subject.Concurrency, apiKey.ID, apiKey.ConcurrencyLimit)
+			// The client already uploaded the full turn and Codex moves the session
+			// to HTTP after repeated rejections, so wait in the bounded user queue.
+			waitCtx, stopWaiting := service.OpenAIWSClientAdmissionContext(turnCtx)
+			defer stopWaiting()
+			release, err := h.concurrencyHelper.AcquireUserSlotForAPIKeyWithWait(waitCtx, subject.UserID, subject.Concurrency, apiKey.ID, apiKey.ConcurrencyLimit, openAIWSUserSlotWait)
+			if err != nil {
+				return nil, false, err
+			}
+			if err := waitCtx.Err(); err != nil {
+				if release != nil {
+					release()
+				}
+				return nil, false, err
+			}
+			return release, true, nil
 		}
 		streamStarted := false
 		release, err := h.concurrencyHelper.AcquireUserSlotWithWait(c, subject.UserID, subject.Concurrency, false, &streamStarted)
@@ -749,11 +767,18 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				// A long-lived connection can outlive a simple-mode key's spending
 				// window; standard mode keeps its per-connection check unchanged.
-				if h.cfg != nil && h.cfg.RunMode == config.RunModeSimple && h.cfg.SimpleMode.KeyRateLimitEnabled {
+				checkSimpleModeTurnBilling := func() error {
+					if h.cfg == nil || h.cfg.RunMode != config.RunModeSimple || !h.cfg.SimpleMode.KeyRateLimitEnabled {
+						return nil
+					}
 					turnKey := turnBillingAPIKeys.forTurn(turn, apiKey)
 					if err := h.billingCacheService.CheckBillingEligibility(ctx, turnKey.User, turnKey, turnKey.Group, subscription, service.QuotaPlatform(ctx, turnKey)); err != nil {
 						return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
 					}
+					return nil
+				}
+				if err := checkSimpleModeTurnBilling(); err != nil {
+					return err
 				}
 				// 防御式清理：避免异常路径下旧槽位覆盖导致泄漏。
 				releaseTurnSlots()
@@ -764,6 +789,14 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				if !userAcquired {
 					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "too many concurrent requests, please retry later", nil)
+				}
+				// The user slot may have been queued; concurrent turns can exhaust
+				// the key's allowance meanwhile, so re-check at admission time.
+				if err := checkSimpleModeTurnBilling(); err != nil {
+					if userReleaseFunc != nil {
+						userReleaseFunc()
+					}
+					return err
 				}
 				var accountReleaseFunc func()
 				var accountAcquired bool

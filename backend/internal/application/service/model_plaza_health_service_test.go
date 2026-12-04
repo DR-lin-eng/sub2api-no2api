@@ -25,7 +25,6 @@ type stubModelPlazaHealthRepo struct {
 
 func (s *stubModelPlazaHealthRepo) QueryPassiveHealthWindow(
 	_ context.Context,
-	_ PlazaHealthScope,
 	_, _, _ time.Time,
 ) ([]ModelPlazaSuccessAggRow, []ModelPlazaFailureAggRow, error) {
 	s.calls++
@@ -37,7 +36,6 @@ func (s *stubModelPlazaHealthRepo) QueryPassiveHealthWindow(
 
 func (s *stubModelPlazaHealthRepo) QueryPassiveHealthBuckets6h(
 	_ context.Context,
-	_ PlazaHealthScope,
 	_, _ time.Time,
 ) ([]ModelPlazaBucketRow, error) {
 	s.trendCalls++
@@ -194,12 +192,12 @@ func TestBuildPlazaHealthSnapshot_WindowsAndStateMachine(t *testing.T) {
 	require.Equal(t, 12401, *img.AvgDurationMs)
 }
 
-func TestFilterPlazaHealthSnapshot_UsesCurrentGroupAndModelVisibility(t *testing.T) {
+func TestFilterPlazaHealthSnapshot_PreservesMetricsForVisibleGroups(t *testing.T) {
 	snap := &PlazaHealthSnapshot{
 		UpdatedAt: time.Now().UTC(),
 		Groups: map[int64]*PlazaGroupHealth{
 			1: {Status: PlazaHealthStatusUnhealthy, SampleCount: 25, Models: map[string]*PlazaModelHealth{
-				"listed": {Status: PlazaHealthStatusHealthy}, "old-private-model": {Status: PlazaHealthStatusUnhealthy},
+				"listed": {Status: PlazaHealthStatusHealthy}, "observed": {Status: PlazaHealthStatusUnhealthy},
 			}},
 			2: {Models: map[string]*PlazaModelHealth{"listed": {Status: PlazaHealthStatusUnhealthy}}},
 		},
@@ -208,8 +206,9 @@ func TestFilterPlazaHealthSnapshot_UsesCurrentGroupAndModelVisibility(t *testing
 	pruned := FilterPlazaHealthSnapshot(snap, []PlazaGroup{{ID: 1, Models: []PlazaModel{{Name: " LISTED "}}}})
 	require.Equal(t, snap.UpdatedAt, pruned.UpdatedAt)
 	require.Len(t, pruned.Groups, 1)
-	require.Equal(t, map[string]*PlazaModelHealth{"listed": {Status: PlazaHealthStatusHealthy}}, pruned.Groups[1].Models)
-	require.Zero(t, pruned.Groups[1].SampleCount)
+	require.Equal(t, snap.Groups[1].Models, pruned.Groups[1].Models)
+	require.Equal(t, int64(25), pruned.Groups[1].SampleCount)
+	require.NotContains(t, pruned.Groups, int64(2))
 	require.Len(t, snap.Groups[1].Models, 2, "shared data must remain immutable")
 }
 
@@ -230,9 +229,6 @@ func (c *stubPlazaHealthCache) Set(_ context.Context, snapshot *PlazaHealthSnaps
 func testPlazaHealthService(repo ModelPlazaHealthRepository, cache ModelPlazaHealthCache, locks LeaderLockCache) *ModelPlazaHealthService {
 	return &ModelPlazaHealthService{
 		repo: repo, cache: cache, locks: locks, nowFn: time.Now, enabled: true, workerEnabled: true,
-		loadScope: func(context.Context) (PlazaHealthScope, error) {
-			return PlazaHealthScope{1: {"gpt-5.4"}}, nil
-		},
 	}
 }
 
@@ -249,12 +245,11 @@ func TestModelPlazaHealthService_LeaseLimitsRefreshAndSnapshotExpires(t *testing
 	first.nowFn = func() time.Time { return now }
 	second.nowFn = first.nowFn
 
+	require.NotNil(t, first.GetSnapshot(ctx), "a cold worker can refresh as part of a request")
 	for range 10 {
-		require.Nil(t, first.GetSnapshot(ctx))
+		require.Same(t, cache.snapshot, first.GetSnapshot(ctx))
 	}
-	require.Zero(t, repo.calls)
-	require.Zero(t, cache.gets)
-	require.NoError(t, first.refresh(ctx))
+	require.Equal(t, 1, cache.gets)
 	require.NoError(t, second.refresh(ctx))
 	require.Equal(t, 1, repo.calls)
 	require.Equal(t, cache.snapshot, second.GetSnapshot(ctx))
@@ -267,6 +262,7 @@ func TestModelPlazaHealthService_LeaseLimitsRefreshAndSnapshotExpires(t *testing
 	require.Nil(t, second.GetSnapshot(ctx))
 	locks.acquireErr = errors.New("Redis unavailable")
 	require.Error(t, second.refresh(ctx))
+	require.Same(t, cache.snapshot, second.GetSnapshot(ctx), "a refresh error preserves the previous snapshot")
 	require.Equal(t, 1, repo.calls, "Redis outage must not fan out into database scans")
 }
 
@@ -280,22 +276,19 @@ func TestModelPlazaHealthService_APIOnlyReadsSharedSnapshot(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	reader.nowFn = func() time.Time { return now }
 
-	require.NoError(t, reader.refresh(ctx))
 	require.Nil(t, reader.GetSnapshot(ctx))
 
 	cache.snapshot = &PlazaHealthSnapshot{UpdatedAt: now}
-	require.NoError(t, reader.refresh(ctx))
 	require.Same(t, cache.snapshot, reader.GetSnapshot(ctx))
 
 	now = now.Add(plazaHealthRedisTTL)
-	require.NoError(t, reader.refresh(ctx))
 	require.Nil(t, reader.GetSnapshot(ctx))
 	require.Equal(t, 3, cache.gets)
 	require.Zero(t, repo.calls)
 	require.Zero(t, repo.trendCalls)
 }
 
-func TestModelPlazaHealthService_ReusesTrendsUntilRefreshIsDue(t *testing.T) {
+func TestModelPlazaHealthService_RefreshesTrendsWithEachSnapshot(t *testing.T) {
 	ctx := context.Background()
 	repo := &stubModelPlazaHealthRepo{bucketRows: []ModelPlazaBucketRow{
 		{GroupID: 1, ModelKey: "gpt-5.4", BucketIndex: 11, SuccessCount: 6},
@@ -307,31 +300,20 @@ func TestModelPlazaHealthService_ReusesTrendsUntilRefreshIsDue(t *testing.T) {
 
 	require.NoError(t, svc.refresh(ctx))
 	require.Equal(t, 1, repo.trendCalls)
-	first := svc.GetSnapshot(ctx)
-
 	now = now.Add(plazaHealthRefreshInterval)
 	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
 	repo.bucketRows = nil
 	require.NoError(t, svc.refresh(ctx))
-	require.Equal(t, 1, repo.trendCalls)
-	require.Equal(t, first.TrendUpdatedAt, svc.GetSnapshot(ctx).TrendUpdatedAt)
-	require.Equal(t, first.Groups[1].Models["gpt-5.4"].Buckets6h, svc.GetSnapshot(ctx).Groups[1].Models["gpt-5.4"].Buckets6h)
-
-	now = now.Add(plazaHealthTrendInterval)
-	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
-	require.NoError(t, svc.refresh(ctx))
 	require.Equal(t, 2, repo.trendCalls)
-	require.Equal(t, now, svc.GetSnapshot(ctx).TrendUpdatedAt)
+	lastSnapshot := svc.GetSnapshot(ctx)
+	require.Equal(t, now, lastSnapshot.TrendUpdatedAt)
 
-	now = now.Add(plazaHealthTrendInterval)
+	now = now.Add(plazaHealthRefreshInterval)
 	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
 	repo.trendErr = context.DeadlineExceeded
 	repo.succRows = []ModelPlazaSuccessAggRow{{GroupID: 1, ModelKey: "gpt-5.4", Succ15m: 5, Succ60m: 5}}
-	require.NoError(t, svc.refresh(ctx))
-	latest := svc.GetSnapshot(ctx)
-	require.Equal(t, now, latest.UpdatedAt)
-	require.Equal(t, now.Add(-plazaHealthTrendInterval), latest.TrendUpdatedAt)
-	require.Equal(t, PlazaHealthStatusHealthy, latest.Groups[1].Models["gpt-5.4"].Status)
+	require.ErrorIs(t, svc.refresh(ctx), context.DeadlineExceeded)
+	require.Same(t, lastSnapshot, svc.GetSnapshot(ctx))
 }
 
 func TestModelPlazaHealthService_DisabledDoesNotReadRedisOrLogs(t *testing.T) {
