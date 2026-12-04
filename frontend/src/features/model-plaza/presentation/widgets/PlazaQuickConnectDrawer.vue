@@ -293,6 +293,7 @@ const healthyAlternatives = computed(() => {
   const out: Array<{ group: ModelPlazaGroup; model: PlazaModel; health: PlazaModelHealth }> = []
   for (const g of props.allGroups) {
     if (g.id === props.group.id) continue
+    if (g.subscription_type === 'subscription') continue
     const matched = g.models.find((m) => m.name.trim().toLowerCase() === targetKey)
     if (!matched) continue
     const mh = lookupModelHealth(props.health, g.id, matched.name)
