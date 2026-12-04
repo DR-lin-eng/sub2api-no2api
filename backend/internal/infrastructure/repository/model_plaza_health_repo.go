@@ -53,19 +53,27 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			) AS p95_ttft_60m,
 			COALESCE(SUM(ul.output_tokens) FILTER (
-				WHERE ul.created_at >= $2 AND ul.output_tokens >= 20 AND ul.duration_ms > 0
+				WHERE ul.created_at >= $2 AND ul.output_tokens >= 20
+				  AND ul.first_token_ms IS NOT NULL AND ul.first_token_ms > 0
+				  AND ul.duration_ms > ul.first_token_ms
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			), 0) AS out_tok_15m,
-			COALESCE(SUM(GREATEST(ul.duration_ms - COALESCE(ul.first_token_ms, 0), 1)) FILTER (
-				WHERE ul.created_at >= $2 AND ul.output_tokens >= 20 AND ul.duration_ms > 0
+			COALESCE(SUM(ul.duration_ms - ul.first_token_ms) FILTER (
+				WHERE ul.created_at >= $2 AND ul.output_tokens >= 20
+				  AND ul.first_token_ms IS NOT NULL AND ul.first_token_ms > 0
+				  AND ul.duration_ms > ul.first_token_ms
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			), 0) AS gen_ms_15m,
 			COALESCE(SUM(ul.output_tokens) FILTER (
-				WHERE ul.output_tokens >= 20 AND ul.duration_ms > 0
+				WHERE ul.output_tokens >= 20
+				  AND ul.first_token_ms IS NOT NULL AND ul.first_token_ms > 0
+				  AND ul.duration_ms > ul.first_token_ms
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			), 0) AS out_tok_60m,
-			COALESCE(SUM(GREATEST(ul.duration_ms - COALESCE(ul.first_token_ms, 0), 1)) FILTER (
-				WHERE ul.output_tokens >= 20 AND ul.duration_ms > 0
+			COALESCE(SUM(ul.duration_ms - ul.first_token_ms) FILTER (
+				WHERE ul.output_tokens >= 20
+				  AND ul.first_token_ms IS NOT NULL AND ul.first_token_ms > 0
+				  AND ul.duration_ms > ul.first_token_ms
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			), 0) AS gen_ms_60m,
 			AVG(ul.duration_ms) FILTER (
