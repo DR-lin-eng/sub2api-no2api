@@ -6,6 +6,7 @@ import type { CodexAuthMode } from '../resolvers/cliConfigResolver'
 defineProps<{
   authMode: CodexAuthMode
   remoteModelCatalog: boolean
+  supportsRemoteModelCatalog: boolean
 }>()
 
 const emit = defineEmits<{
@@ -73,7 +74,10 @@ const { t } = useI18n()
       <p>{{ t('keys.useKeyModal.openai.authModeApiKeyRestartNotice') }}</p>
     </div>
 
-    <label class="mt-3 flex cursor-pointer items-start gap-2 text-xs leading-5 text-gray-600 dark:text-dark-300">
+    <label
+      v-if="supportsRemoteModelCatalog"
+      class="mt-3 flex cursor-pointer items-start gap-2 text-xs leading-5 text-gray-600 dark:text-dark-300"
+    >
       <input
         :checked="remoteModelCatalog"
         type="checkbox"

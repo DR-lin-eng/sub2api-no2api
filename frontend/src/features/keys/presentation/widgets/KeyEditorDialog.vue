@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Select from '@/common/widgets/forms/Select.vue'
@@ -39,7 +39,8 @@ const {
 } = props.context
 
 const advancedOpen = ref(false)
-const fetchingCurrentIp = ref(false)
+const currentIpRequest = shallowRef<AbortController | null>(null)
+const fetchingCurrentIp = computed(() => currentIpRequest.value !== null)
 const fetchIpError = ref('')
 
 const QUOTA_PRESETS: Array<{ labelKey?: string; label?: string; value: number | null }> = [
@@ -74,7 +75,9 @@ const hasAdvancedConfig = computed(() => {
   )
 })
 
-watch([showCreateModal, showEditModal], ([creating, editing]) => {
+watch([showCreateModal, showEditModal, formData], ([creating, editing]) => {
+  currentIpRequest.value?.abort()
+  currentIpRequest.value = null
   fetchIpError.value = ''
   if (creating) {
     advancedOpen.value = false
@@ -82,6 +85,8 @@ watch([showCreateModal, showEditModal], ([creating, editing]) => {
     advancedOpen.value = hasAdvancedConfig.value
   }
 })
+
+onBeforeUnmount(() => currentIpRequest.value?.abort())
 
 watch(
   () => formData.value.enable_expiration,
@@ -137,9 +142,12 @@ const quotaUsedPercent = computed(() => {
 })
 
 const minExpirationDateTime = computed(() => {
-  // Recompute when dialog opens or expiration toggles so :min stays fresh
   void isDialogOpen.value
   void formData.value.enable_expiration
+  const expiresAt = selectedKey.value?.expires_at
+  if (showEditModal.value && expiresAt && formData.value.expiration_date === formatDateTimeLocal(expiresAt)) {
+    return undefined
+  }
   return formatDateTimeLocal(new Date())
 })
 
@@ -189,27 +197,32 @@ function handleQuotaInput(event: Event) {
 
 async function handleFillCurrentIp() {
   if (!fetchCurrentIp || fetchingCurrentIp.value) return
-  fetchingCurrentIp.value = true
+  const form = formData.value
+  const request = new AbortController()
+  currentIpRequest.value = request
   fetchIpError.value = ''
   try {
-    const currentIp = (await fetchCurrentIp()).trim()
+    const currentIp = (await fetchCurrentIp(request.signal)).trim()
+    if (request.signal.aborted || formData.value !== form || !form.enable_ip_restriction) return
     if (!currentIp) {
       fetchIpError.value = t('keys.fillCurrentIpFailed')
       return
     }
-    const existingLines = formData.value.ip_whitelist
+    const existingLines = form.ip_whitelist
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean)
     if (!existingLines.includes(currentIp)) {
-      formData.value.ip_whitelist = existingLines.length > 0
+      form.ip_whitelist = existingLines.length > 0
         ? `${existingLines.join('\n')}\n${currentIp}`
         : currentIp
     }
   } catch {
-    fetchIpError.value = t('keys.fillCurrentIpFailed')
+    if (!request.signal.aborted && formData.value === form && form.enable_ip_restriction) {
+      fetchIpError.value = t('keys.fillCurrentIpFailed')
+    }
   } finally {
-    fetchingCurrentIp.value = false
+    if (currentIpRequest.value === request) currentIpRequest.value = null
   }
 }
 </script>

@@ -219,6 +219,7 @@ func (h *APIKeyHandler) GetClientIP(c *gin.Context) {
 		response.Unauthorized(c, "User not authenticated")
 		return
 	}
+	c.Header("Cache-Control", "private, no-store")
 	response.Success(c, gin.H{"ip": strings.TrimSpace(ip.GetClientIP(c))})
 }
 

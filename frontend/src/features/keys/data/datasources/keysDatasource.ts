@@ -62,6 +62,7 @@ export async function getById(id: number): Promise<ApiKey> {
  * @param expiresInDays - Optional days until expiry (undefined = never expires)
  * @param rateLimitData - Optional rate limit fields
  * @param groupBindings - Ordered group candidates for routing fallback
+ * @param concurrencyLimit - Optional maximum concurrent requests
  * @returns Created API key
  */
 export async function create(
@@ -177,8 +178,8 @@ export async function toggleStatus(id: number, status: 'active' | 'inactive'): P
   return update(id, { status })
 }
 
-export async function getClientIp(): Promise<string> {
-  const { data } = await apiClient.get<{ ip?: string }>('/keys/client-ip')
+export async function getClientIp(signal?: AbortSignal): Promise<string> {
+  const { data } = await apiClient.get<{ ip?: string }>('/keys/client-ip', { signal })
   return (data?.ip || '').trim()
 }
 

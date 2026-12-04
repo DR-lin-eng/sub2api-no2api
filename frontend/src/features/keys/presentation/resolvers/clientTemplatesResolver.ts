@@ -58,7 +58,7 @@ export function resolveClientEndpoints(
   platform: GroupPlatform,
   rawBaseUrl: string
 ): ResolvedClientEndpoints {
-  const { baseRoot, apiBase, antigravityRoot, antigravityBase, antigravityGeminiBase, geminiBase } =
+  const { baseRoot, apiBase, antigravityRoot, antigravityGeminiBase, geminiBase } =
     normalizeGatewayBaseUrls(rawBaseUrl)
 
   switch (platform) {
@@ -68,16 +68,16 @@ export function resolveClientEndpoints(
         anthropicBaseUrl: baseRoot,
         geminiBaseUrl: geminiBase,
         protocol: 'anthropic',
-        defaultModel: 'claude-sonnet-4-5',
+        defaultModel: 'claude-sonnet-4-6',
         websiteUrl: baseRoot
       }
     case 'antigravity':
       return {
-        openaiBaseUrl: antigravityBase,
+        openaiBaseUrl: apiBase,
         anthropicBaseUrl: antigravityRoot,
         geminiBaseUrl: antigravityGeminiBase,
         protocol: 'anthropic',
-        defaultModel: 'claude-sonnet-4-5',
+        defaultModel: 'claude-sonnet-4-6',
         websiteUrl: baseRoot
       }
     case 'gemini':
@@ -152,12 +152,13 @@ function normalizeProviderName(raw?: string): string {
   return trimmed || 'Sub2API'
 }
 
-function slugifyProviderId(name: string, platform: GroupPlatform): string {
-  const slug = name
+function importProviderId(baseUrl: string, platform: GroupPlatform): string {
+  const gateway = baseUrl
+    .replace(/^https?:\/\//i, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-  return `${slug || 'sub2api'}-${platform}`
+  return `sub2api-${gateway || 'gateway'}-${platform}`
 }
 
 /**
@@ -175,11 +176,11 @@ export function buildCherryStudioDeeplink(input: ClientTemplateInput): string {
         : endpoints.openaiBaseUrl
 
   const payload = {
-    id: slugifyProviderId(name, input.platform),
+    id: importProviderId(endpoints.websiteUrl, input.platform),
     name,
     baseUrl: cherryBaseUrl,
     apiKey: input.apiKey,
-    providerType: endpoints.protocol
+    type: endpoints.protocol
   }
 
   return `cherrystudio://providers/api-keys?v=1&data=${encodeURIComponent(encodeBase64Utf8(payload))}`
@@ -195,9 +196,10 @@ export function buildChatboxDeeplink(input: ClientTemplateInput): string {
   const apiHost = endpoints.openaiBaseUrl.replace(/\/v1\/?$/, '')
 
   const payload = {
-    id: slugifyProviderId(name, input.platform),
+    id: importProviderId(endpoints.websiteUrl, input.platform),
     name,
     type: 'openai' as const,
+    iconUrl: `${endpoints.websiteUrl}/logo.svg`,
     urls: {
       website: endpoints.websiteUrl
     },

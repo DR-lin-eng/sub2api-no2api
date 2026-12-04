@@ -196,22 +196,25 @@ describe('UseKeyModal', () => {
     wrapper.unmount()
   })
 
-  it('always shows both Claude Code and Codex CLI tabs across all standard gateway platforms', async () => {
+  it('offers both CLI templates for groups with Messages and Responses support', async () => {
     const platforms: GroupPlatform[] = [
       'anthropic',
       'openai',
-      'gemini',
       'antigravity',
       'grok',
       'deepseek',
       'kimi',
       'zhipu',
       'minimax',
-      'multimodal',
       'composite'
     ]
     for (const platform of platforms) {
-      const wrapper = mountUseKeyDialog({ platform, apiKey: 'sk-cross-proto', baseUrl: 'https://example.com' })
+      const wrapper = mountUseKeyDialog({
+        platform,
+        apiKey: 'sk-cross-proto',
+        baseUrl: 'https://example.com',
+        allowMessagesDispatch: true
+      })
       expect(wrapper.find('[data-test="use-key-tab-claude"]').exists(), `${platform} should show Claude Code`).toBe(true)
       expect(wrapper.find('[data-test="use-key-tab-codex"]').exists(), `${platform} should show Codex CLI`).toBe(true)
 
@@ -219,12 +222,30 @@ describe('UseKeyModal', () => {
       await nextTick()
       expect(codeTexts(wrapper).join('\n')).toContain('wire_api = "responses"')
       expect(wrapper.find('[data-testid="codex-auth-mode-legacy"]').exists()).toBe(platform !== 'grok')
+      expect(wrapper.find('[data-testid="codex-remote-model-catalog"]').exists())
+        .toBe(platform === 'openai' || platform === 'composite')
+      if (platform === 'antigravity') {
+        expect(codeTexts(wrapper).join('\n')).toContain('base_url = "https://example.com/v1"')
+        expect(codeTexts(wrapper).join('\n')).toContain('model = "claude-sonnet-4-6"')
+      }
 
       await wrapper.get('[data-test="use-key-tab-claude"]').trigger('click')
       await nextTick()
       expect(codeTexts(wrapper).join('\n')).toContain('ANTHROPIC_BASE_URL')
       wrapper.unmount()
     }
+  })
+
+  it('keeps OpenAI Messages opt-in and skips new text templates for unsupported protocols', async () => {
+    const wrapper = mountUseKeyDialog({ platform: 'openai', apiKey: 'sk-demo', baseUrl: 'https://example.com' })
+    expect(wrapper.find('[data-test="use-key-tab-claude"]').exists()).toBe(false)
+    await wrapper.setProps({ platform: 'gemini' })
+    expect(wrapper.find('[data-test="use-key-tab-claude"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="use-key-tab-codex"]').exists()).toBe(false)
+    expect(wrapper.get('pre code').text()).toContain('GOOGLE_GEMINI_BASE_URL')
+    await wrapper.setProps({ platform: 'multimodal' })
+    expect(wrapper.find('[data-test="use-key-tab-sdk"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('supports multi-protocol platforms (command_code, cline, kimi) with tab-matched notes', async () => {

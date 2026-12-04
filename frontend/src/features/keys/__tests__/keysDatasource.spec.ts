@@ -46,8 +46,9 @@ describe('keys datasource', () => {
   })
 
   it('fetches current client IP from /keys/client-ip', async () => {
+    const { signal } = new AbortController()
     get.mockResolvedValueOnce({ data: { ip: ' 203.0.113.42 ' } })
-    await expect(getClientIp()).resolves.toBe('203.0.113.42')
-    expect(get).toHaveBeenCalledWith('/keys/client-ip')
+    await expect(getClientIp(signal)).resolves.toBe('203.0.113.42')
+    expect(get).toHaveBeenCalledWith('/keys/client-ip', { signal })
   })
 })

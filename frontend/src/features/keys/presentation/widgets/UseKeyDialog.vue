@@ -91,6 +91,7 @@
           v-if="showCodexAuthMode"
           v-model:auth-mode="codexAuthMode"
           v-model:remote-model-catalog="codexRemoteModelCatalog"
+          :supports-remote-model-catalog="supportsCodexModelCatalog(platform)"
         />
 
         <!-- Sub-Tabs (OS/Shell for CLI, Language for SDK) -->
@@ -192,6 +193,7 @@ import {
 import {
   normalizeGatewayBaseUrls,
   resolveCliFiles,
+  supportsCodexModelCatalog,
   type CodexAuthMode,
   type FileConfig
 } from '@/features/keys/presentation/resolvers/cliConfigResolver'
@@ -322,25 +324,24 @@ const clientTabs = computed((): TabConfig[] => {
   let cliTabs: TabConfig[]
   switch (props.platform) {
     case 'multimodal':
-      cliTabs = [
+      return [
         { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
-        { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
         { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
       ]
-      break
     case 'openai':
       cliTabs = [
         { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
         { id: 'codex-ws', label: t('keys.useKeyModal.cliTabs.codexCliWs'), icon: TerminalIcon },
-        { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
-        { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
       ]
+      if (props.allowMessagesDispatch) {
+        cliTabs.push({ id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon })
+      }
+      cliTabs.push({ id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon })
       break
     case 'gemini':
       cliTabs = [
         { id: 'gemini', label: t('keys.useKeyModal.cliTabs.geminiCli'), icon: SparkleIcon },
         { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
-        { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
         { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
       ]
       break
@@ -423,7 +424,6 @@ const platformDescription = computed(() => {
       if (activeClientTab.value === 'codex') return t('keys.useKeyModal.grok.codexDescription')
       return t('keys.useKeyModal.grok.description')
     case 'gemini':
-      if (activeClientTab.value === 'codex') return t('keys.useKeyModal.openai.description')
       if (activeClientTab.value === 'claude') return t('keys.useKeyModal.description')
       return t('keys.useKeyModal.gemini.description')
     case 'antigravity':

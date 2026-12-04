@@ -35,6 +35,19 @@ const {
   nextStep: vi.fn(),
 }))
 
+vi.mock('@/features/keys/presentation/widgets/UseKeyDialog.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    __esModule: true,
+    default: defineComponent({
+      props: { show: Boolean, apiKey: String },
+      setup: props => () => props.show
+        ? h('div', { 'data-test': 'connection-dialog-stub' }, props.apiKey)
+        : null,
+    }),
+  }
+})
+
 const messages: Record<string, string> = {
   'common.actions': 'Actions',
   'common.edit': 'Edit',
@@ -296,7 +309,6 @@ const mountView = async () => {
         Select: SelectStub,
         SearchInput: SearchInputStub,
         Icon: IconStub,
-        UseKeyModal: true,
         EndpointPopover: true,
         GroupBadge: {
           props: ['name', 'rateMultiplier'],
@@ -331,6 +343,7 @@ describe('user KeysView column settings', () => {
     localStorage.clear()
 
     listKeys.mockReset()
+    createKey.mockReset()
     getPublicSettings.mockReset()
     getDashboardApiKeysUsage.mockReset()
     getDashboardApiKeysPendingUsage.mockReset()
@@ -1020,10 +1033,41 @@ describe('user KeysView column settings', () => {
       [{ group_id: 42, max_rate_multiplier: null }],
       6
     )
-    const useKeyModal = wrapper.findComponent({ name: 'UseKeyModal' })
-    expect(useKeyModal.exists()).toBe(true)
-    expect(useKeyModal.props('show')).toBe(true)
-    expect(useKeyModal.props('apiKey')).toBe('sk-created-dev-key-1234')
+    await vi.dynamicImportSettled()
+    expect(wrapper.get('[data-test="connection-dialog-stub"]').text()).toBe('sk-created-dev-key-1234')
+    expect(updateKey).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it.each([true, false])('handles an older create endpoint before showing connection details (update success: %s)', async (updateSucceeds) => {
+    const savedKey = { ...createApiKey(), id: 99, name: 'Rolling Upgrade', group_id: 42, concurrency_limit: 0 }
+    getAvailableGroups.mockResolvedValue([{ id: 42, name: 'Anthropic Main', platform: 'anthropic', rate_multiplier: 1 }])
+    createKey.mockResolvedValueOnce(savedKey)
+    if (updateSucceeds) {
+      updateKey.mockResolvedValueOnce({ ...savedKey, concurrency_limit: 6 })
+    } else {
+      updateKey.mockRejectedValueOnce(new Error('Update failed'))
+    }
+
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+    await wrapper.get('[data-tour="key-form-name"]').setValue(savedKey.name)
+    wrapper.findComponent({ name: 'KeyGroupBindingsEditor' }).vm.$emit('update:modelValue', [
+      { group_id: 42, max_rate_multiplier: null },
+    ])
+    await wrapper.get('[data-test="key-concurrency-limit"]').setValue('6')
+    await wrapper.get('#key-form').trigger('submit')
+    await flushPromises()
+
+    expect(createKey).toHaveBeenCalledTimes(1)
+    expect(updateKey).toHaveBeenCalledWith(99, { concurrency_limit: 6 })
+    await vi.dynamicImportSettled()
+    expect(wrapper.find('[data-test="connection-dialog-stub"]').exists()).toBe(updateSucceeds)
+    if (!updateSucceeds) {
+      expect(wrapper.get('#key-form').exists()).toBe(true)
+      expect((wrapper.get('[data-test="key-concurrency-limit"]').element as HTMLInputElement).value).toBe('6')
+      expect(showError).toHaveBeenCalled()
+    }
     wrapper.unmount()
   })
 

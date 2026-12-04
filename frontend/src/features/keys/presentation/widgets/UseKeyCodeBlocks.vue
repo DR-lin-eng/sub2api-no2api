@@ -69,7 +69,7 @@ const { t } = useI18n()
             {{ copiedKey === `file-${index}` ? t('keys.useKeyModal.copied') : t('keys.useKeyModal.copy') }}
           </button>
         </div>
-        <pre class="overflow-x-auto p-3.5 font-mono text-[13px] leading-relaxed text-gray-100"><code v-if="file.highlighted" v-html="file.highlighted"></code><code v-else v-text="file.content"></code></pre>
+        <pre class="overflow-x-auto p-3.5 font-mono text-[13px] leading-relaxed text-gray-100"><code v-if="file.tokens"><span v-for="(token, tokenIndex) in file.tokens" :key="tokenIndex" :class="token.className" v-text="token.text"></span></code><code v-else v-text="file.content"></code></pre>
       </div>
     </div>
   </div>

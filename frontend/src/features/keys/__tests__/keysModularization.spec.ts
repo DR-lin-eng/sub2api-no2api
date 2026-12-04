@@ -24,7 +24,7 @@ describe('keys page modularization', () => {
     }
   })
 
-  it('uses static typed widgets without introducing a store or dynamic boundary', () => {
+  it('loads typed editor and table widgets with the page and defers connection guidance', () => {
     expect(runtimeSources.page).toContain("import KeysTable from '@/features/keys/presentation/widgets/KeysTable.vue'")
     expect(runtimeSources.page).toContain("import KeyEditorDialog from '@/features/keys/presentation/widgets/KeyEditorDialog.vue'")
     expect(runtimeSources.page).toContain('<KeysTable :context="keysTableContext" />')
@@ -39,9 +39,11 @@ describe('keys page modularization', () => {
     )
     expect(runtimeSources.useKeyDialog).not.toContain('function generateOpenCodeConfig')
 
-    for (const source of Object.values(runtimeSources)) {
-      expect(source).not.toContain('import(')
-    }
+    const lazyImports = Object.values(runtimeSources).flatMap(source =>
+      Array.from(source.matchAll(/\bimport\s*\(\s*(['"])(.*?)\1/g), match => match[2])
+    )
+    expect(lazyImports).toEqual(['@/features/keys/presentation/widgets/UseKeyDialog.vue'])
+    expect(runtimeSources.page).toMatch(/<UseKeyModal\s+v-if="showUseKeyModal"/)
     expect(runtimeSources.table).not.toContain('useStore')
     expect(runtimeSources.editor).not.toContain('useStore')
   })

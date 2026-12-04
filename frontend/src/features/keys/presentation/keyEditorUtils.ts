@@ -66,6 +66,24 @@ export function formatReadableDateTime(dateInput: Date | string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+export function buildKeyExpirationPayload(
+  form: KeyFormState,
+  editing: boolean,
+  existingExpiration?: string | null
+): { expiresInDays?: number; expiresAt?: string } {
+  if (!form.enable_expiration || !form.expiration_date) {
+    return { expiresAt: editing ? '' : undefined }
+  }
+  if (editing) {
+    if (existingExpiration && form.expiration_date === formatDateTimeLocal(existingExpiration)) {
+      return {}
+    }
+    return { expiresAt: new Date(form.expiration_date).toISOString() }
+  }
+  const days = Math.ceil((new Date(form.expiration_date).getTime() - Date.now()) / 86_400_000)
+  return { expiresInDays: days > 0 ? days : 1 }
+}
+
 function isValidIPv4(value: string): boolean {
   const parts = value.split('.')
   if (parts.length !== 4) return false

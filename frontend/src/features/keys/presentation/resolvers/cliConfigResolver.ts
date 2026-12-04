@@ -6,7 +6,7 @@ export interface FileConfig {
   path: string
   content: string
   hint?: string
-  highlighted?: string
+  tokens?: Array<{ text: string; className: string }>
 }
 
 export interface CliTranslator {
@@ -26,23 +26,18 @@ export interface ResolveCliFilesInput {
 
 const CODEX_PROVIDER_ID = 'sub2api_openai'
 const CODEX_API_KEY_ENV = 'OPENAI_API_KEY'
+const CODEX_DEFAULT_MODELS: Partial<Record<GroupPlatform, string>> = {
+  anthropic: 'claude-sonnet-4-6',
+  antigravity: 'claude-sonnet-4-6',
+  deepseek: 'deepseek-chat',
+  kimi: 'kimi-k2-0905-preview',
+  zhipu: 'glm-4.6',
+  minimax: 'MiniMax-M1'
+}
 
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-
-const wrapToken = (className: string, value: string) =>
-  `<span class="${className}">${escapeHtml(value)}</span>`
-
-const keyword = (value: string) => wrapToken('text-emerald-300', value)
-const variable = (value: string) => wrapToken('text-sky-200', value)
-const operator = (value: string) => wrapToken('text-slate-400', value)
-const stringToken = (value: string) => wrapToken('text-amber-200', value)
-const comment = (value: string) => wrapToken('text-slate-500', value)
+export function supportsCodexModelCatalog(platform?: GroupPlatform | null): boolean {
+  return platform === 'openai' || platform === 'composite'
+}
 
 export function normalizeGatewayBaseUrls(rawBaseUrl: string) {
   const baseUrl = rawBaseUrl || (typeof window !== 'undefined' ? window.location.origin : '')
@@ -226,54 +221,43 @@ export function generateGrokClaudeFiles(
   ]
 }
 
-export function generateGeminiCliContent(
+function generateGeminiCliContent(
   baseUrl: string,
   apiKey: string,
   shellTab: string,
   t: CliTranslator
 ): FileConfig {
-  const model = 'gemini-2.0-flash'
-  const modelComment = t('keys.useKeyModal.gemini.modelComment')
-  let path: string
-  let content: string
-  let highlighted: string
-
-  switch (shellTab) {
-    case 'unix':
-      path = 'Terminal'
-      content = `export GOOGLE_GEMINI_BASE_URL="${baseUrl}"
-export GEMINI_API_KEY="${apiKey}"
-export GEMINI_MODEL="${model}"  # ${modelComment}`
-      highlighted = `${keyword('export')} ${variable('GOOGLE_GEMINI_BASE_URL')}${operator('=')}${stringToken(`"${baseUrl}"`)}
-${keyword('export')} ${variable('GEMINI_API_KEY')}${operator('=')}${stringToken(`"${apiKey}"`)}
-${keyword('export')} ${variable('GEMINI_MODEL')}${operator('=')}${stringToken(`"${model}"`)}  ${comment(`# ${modelComment}`)}`
-      break
-    case 'cmd':
-      path = 'Command Prompt'
-      content = `set GOOGLE_GEMINI_BASE_URL=${baseUrl}
-set GEMINI_API_KEY=${apiKey}
-set GEMINI_MODEL=${model}`
-      highlighted = `${keyword('set')} ${variable('GOOGLE_GEMINI_BASE_URL')}${operator('=')}${stringToken(baseUrl)}
-${keyword('set')} ${variable('GEMINI_API_KEY')}${operator('=')}${stringToken(apiKey)}
-${keyword('set')} ${variable('GEMINI_MODEL')}${operator('=')}${stringToken(model)}
-${comment(`REM ${modelComment}`)}`
-      break
-    case 'powershell':
-      path = 'PowerShell'
-      content = `$env:GOOGLE_GEMINI_BASE_URL="${baseUrl}"
-$env:GEMINI_API_KEY="${apiKey}"
-$env:GEMINI_MODEL="${model}"  # ${modelComment}`
-      highlighted = `${keyword('$env:')}${variable('GOOGLE_GEMINI_BASE_URL')}${operator('=')}${stringToken(`"${baseUrl}"`)}
-${keyword('$env:')}${variable('GEMINI_API_KEY')}${operator('=')}${stringToken(`"${apiKey}"`)}
-${keyword('$env:')}${variable('GEMINI_MODEL')}${operator('=')}${stringToken(`"${model}"`)}  ${comment(`# ${modelComment}`)}`
-      break
-    default:
-      path = 'Terminal'
-      content = ''
-      highlighted = ''
+  const shells = {
+    unix: { path: 'Terminal', prefix: 'export ', quote: '"' },
+    cmd: { path: 'Command Prompt', prefix: 'set ', quote: '' },
+    powershell: { path: 'PowerShell', prefix: '$env:', quote: '"' }
+  }
+  if (shellTab !== 'unix' && shellTab !== 'cmd' && shellTab !== 'powershell') {
+    return { path: 'Terminal', content: '' }
   }
 
-  return { path, content, highlighted }
+  const { path, prefix, quote } = shells[shellTab]
+  const tokens: NonNullable<FileConfig['tokens']> = []
+  for (const [name, value] of [
+    ['GOOGLE_GEMINI_BASE_URL', baseUrl],
+    ['GEMINI_API_KEY', apiKey],
+    ['GEMINI_MODEL', 'gemini-2.0-flash']
+  ]) {
+    if (tokens.length) tokens.push({ text: '\n', className: '' })
+    tokens.push(
+      { text: prefix, className: 'text-emerald-300' },
+      { text: name, className: 'text-sky-200' },
+      { text: '=', className: 'text-slate-400' },
+      { text: `${quote}${value}${quote}`, className: 'text-amber-200' }
+    )
+  }
+  if (shellTab !== 'cmd') {
+    tokens.push({
+      text: `  # ${t('keys.useKeyModal.gemini.modelComment')}`,
+      className: 'text-slate-500'
+    })
+  }
+  return { path, content: tokens.map(({ text }) => text).join(''), tokens }
 }
 
 function buildCodexModelCatalogUrl(baseUrl: string): string {
@@ -285,11 +269,13 @@ function escapeTomlBasicString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
-function generateCodexProviderAuthConfig(codexAuthMode: CodexAuthMode): string {
+function generateCodexProviderAuthConfig(codexAuthMode: CodexAuthMode, openAIExtensions: boolean): string {
   if (codexAuthMode === 'api-key') {
+    const actorHeader = openAIExtensions
+      ? '\nhttp_headers = { "x-openai-actor-authorization" = "local-image-extension" }'
+      : ''
     return `env_key = "${CODEX_API_KEY_ENV}"
-requires_openai_auth = false
-http_headers = { "x-openai-actor-authorization" = "local-image-extension" }`
+requires_openai_auth = false${actorHeader}`
   }
   return 'requires_openai_auth = true'
 }
@@ -304,55 +290,48 @@ function generateCodexEnvironmentFile(apiKey: string, shellTab: string): FileCon
   }
 }
 
-export function generateOpenAIConfigContent(
+function generateOpenAIConfigContent(
   baseUrl: string,
-  codexAuthMode: CodexAuthMode,
-  codexRemoteModelCatalog: boolean,
-  supportsWebSockets = false
+  { platform, codexAuthMode, codexRemoteModelCatalog }: ResolveCliFilesInput,
+  supportsWebSockets: boolean
 ): string {
+  const openAIExtensions = supportsCodexModelCatalog(platform) || platform === 'multimodal'
+  const model = CODEX_DEFAULT_MODELS[platform] ?? 'gpt-5.6-sol'
   const websocketConfig = supportsWebSockets ? '\nsupports_websockets = true' : ''
-  const catalogConfig = codexRemoteModelCatalog
+  const catalogConfig = codexRemoteModelCatalog && supportsCodexModelCatalog(platform)
     ? `\nmodel_catalog_url = "${escapeTomlBasicString(buildCodexModelCatalogUrl(baseUrl))}"`
     : ''
+  const openAIConfig = openAIExtensions
+    ? '\nweb_search = "live"\nmodel_reasoning_effort = "xhigh"\nmodel_context_window = 1000000'
+    : '\nweb_search = "disabled"'
 
   return `model_provider = "${CODEX_PROVIDER_ID}"
-model = "gpt-5.6-sol"
-review_model = "gpt-5.6-sol"
-web_search = "live"
-model_reasoning_effort = "xhigh"
-model_context_window = 1000000
+model = "${model}"
+review_model = "${model}"${openAIConfig}
 
 [model_providers.${CODEX_PROVIDER_ID}]
 name = "OpenAI"
-base_url = "${baseUrl}"
+base_url = "${escapeTomlBasicString(baseUrl)}"
 wire_api = "responses"${websocketConfig}${catalogConfig}
-${generateCodexProviderAuthConfig(codexAuthMode)}
+${generateCodexProviderAuthConfig(codexAuthMode, openAIExtensions)}
 
 [features]
-${codexAuthMode === 'api-key' ? 'image_generation = true\n' : ''}goals = true`
+${openAIExtensions && codexAuthMode === 'api-key' ? 'image_generation = true\n' : ''}goals = true`
 }
 
-export function generateOpenAIFiles(
+function generateOpenAIFiles(
   baseUrl: string,
-  apiKey: string,
-  shellTab: string,
-  codexAuthMode: CodexAuthMode,
-  codexRemoteModelCatalog: boolean,
-  t: CliTranslator,
+  input: ResolveCliFilesInput,
   supportsWebSockets = false
 ): FileConfig[] {
+  const { apiKey, shellTab, codexAuthMode, t } = input
   const isWindows = shellTab === 'windows'
   const configDir = isWindows ? '%userprofile%\\.codex' : '~/.codex'
 
   const files: FileConfig[] = [
     {
       path: `${configDir}/config.toml`,
-      content: generateOpenAIConfigContent(
-        baseUrl,
-        codexAuthMode,
-        codexRemoteModelCatalog,
-        supportsWebSockets
-      ),
+      content: generateOpenAIConfigContent(baseUrl, input, supportsWebSockets),
       hint: t('keys.useKeyModal.openai.configTomlHint')
     }
   ]
@@ -442,16 +421,8 @@ supports_websockets = true`
 }
 
 export function resolveCliFiles(input: ResolveCliFilesInput): FileConfig[] {
-  const {
-    platform,
-    clientTab,
-    shellTab,
-    apiKey,
-    codexAuthMode,
-    codexRemoteModelCatalog,
-    t
-  } = input
-  const { baseUrl, baseRoot, apiBase, antigravityRoot, antigravityBase } =
+  const { platform, clientTab, shellTab, apiKey, t } = input
+  const { baseRoot, apiBase, antigravityRoot } =
     normalizeGatewayBaseUrls(input.baseUrl)
 
   if (platform === 'typesafe') {
@@ -463,56 +434,18 @@ export function resolveCliFiles(input: ResolveCliFilesInput): FileConfig[] {
       if (clientTab === 'claude') {
         return generateAnthropicFiles(baseRoot, apiKey, shellTab, t)
       }
-      if (clientTab === 'codex-ws') {
-        return generateOpenAIFiles(
-          apiBase,
-          apiKey,
-          shellTab,
-          codexAuthMode,
-          codexRemoteModelCatalog,
-          t,
-          true
-        )
-      }
-      return generateOpenAIFiles(
-        apiBase,
-        apiKey,
-        shellTab,
-        codexAuthMode,
-        codexRemoteModelCatalog,
-        t,
-        false
-      )
+      return generateOpenAIFiles(apiBase, input, clientTab === 'codex-ws')
     case 'gemini':
       if (clientTab === 'claude') {
         return generateAnthropicFiles(baseRoot, apiKey, shellTab, t)
       }
-      if (clientTab === 'codex') {
-        return generateOpenAIFiles(
-          apiBase,
-          apiKey,
-          shellTab,
-          codexAuthMode,
-          codexRemoteModelCatalog,
-          t,
-          false
-        )
-      }
-      return [generateGeminiCliContent(baseUrl, apiKey, shellTab, t)]
+      return [generateGeminiCliContent(baseRoot, apiKey, shellTab, t)]
     case 'antigravity':
       if (clientTab === 'gemini') {
         return [generateGeminiCliContent(antigravityRoot, apiKey, shellTab, t)]
       }
       if (clientTab === 'codex') {
-        return generateOpenAIFiles(
-          antigravityBase,
-          apiKey,
-          shellTab,
-          codexAuthMode,
-          codexRemoteModelCatalog,
-          t,
-          false
-        )
+        return generateOpenAIFiles(apiBase, input)
       }
       return generateAnthropicFiles(antigravityRoot, apiKey, shellTab, t)
     case 'grok':
@@ -535,15 +468,7 @@ export function resolveCliFiles(input: ResolveCliFilesInput): FileConfig[] {
     case 'composite':
     default:
       return clientTab === 'codex'
-        ? generateOpenAIFiles(
-            apiBase,
-            apiKey,
-            shellTab,
-            codexAuthMode,
-            codexRemoteModelCatalog,
-            t,
-            false
-          )
+        ? generateOpenAIFiles(apiBase, input)
         : generateAnthropicFiles(baseRoot, apiKey, shellTab, t)
   }
 }

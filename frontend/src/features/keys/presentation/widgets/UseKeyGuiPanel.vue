@@ -39,6 +39,15 @@ const { t } = useI18n()
             <div class="flex items-center justify-between gap-2">
               <span class="shrink-0 text-gray-400">Base URL</span>
               <span class="truncate font-mono text-gray-700 dark:text-dark-200">{{ card.baseUrl }}</span>
+              <button
+                type="button"
+                :data-test="`gui-copy-base-url-${card.id}`"
+                :aria-label="`${t('keys.useKeyModal.copy')} ${card.name} Base URL`"
+                class="shrink-0 rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-700 transition hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-200 dark:hover:bg-dark-700"
+                @click="emit('copy', card.baseUrl, `base-url-${card.id}`)"
+              >
+                {{ copiedKey === `base-url-${card.id}` ? t('keys.useKeyModal.copied') : t('keys.useKeyModal.copy') }}
+              </button>
             </div>
             <div class="flex items-center justify-between gap-2">
               <span class="shrink-0 text-gray-400">{{ t('keys.useKeyModal.gui.defaultModel') }}</span>
@@ -73,22 +82,7 @@ const { t } = useI18n()
       <p class="mb-2.5 text-xs font-semibold text-gray-700 dark:text-dark-200">
         {{ t('keys.useKeyModal.gui.manualTitle') }}
       </p>
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <div class="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-dark-700 dark:bg-dark-900">
-          <div class="min-w-0">
-            <span class="block text-[10px] font-medium uppercase tracking-wide text-gray-400">API Base URL</span>
-            <span class="block truncate font-mono text-xs text-gray-800 dark:text-dark-100">{{ cards[0]?.baseUrl }}</span>
-          </div>
-          <button
-            type="button"
-            data-test="gui-copy-base-url"
-            class="shrink-0 rounded-lg bg-gray-100 px-2 py-1 text-[11px] font-medium text-gray-700 transition hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-200 dark:hover:bg-dark-700"
-            @click="emit('copy', cards[0]?.baseUrl || '', 'gui-base-url')"
-          >
-            {{ copiedKey === 'gui-base-url' ? t('keys.useKeyModal.copied') : t('keys.useKeyModal.copy') }}
-          </button>
-        </div>
-
+      <div>
         <div class="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-dark-700 dark:bg-dark-900">
           <div class="min-w-0">
             <span class="block text-[10px] font-medium uppercase tracking-wide text-gray-400">API Key</span>

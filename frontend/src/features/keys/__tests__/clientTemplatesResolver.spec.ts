@@ -20,7 +20,7 @@ describe('clientTemplatesResolver', () => {
       protocol: 'anthropic',
       anthropicBaseUrl: 'https://gw.example.com',
       openaiBaseUrl: 'https://gw.example.com/v1',
-      defaultModel: 'claude-sonnet-4-5'
+      defaultModel: 'claude-sonnet-4-6'
     })
     expect(resolveClientEndpoints('gemini', 'https://gw.example.com/')).toMatchObject({
       protocol: 'gemini',
@@ -30,7 +30,7 @@ describe('clientTemplatesResolver', () => {
     expect(resolveClientEndpoints('antigravity', 'https://gw.example.com')).toMatchObject({
       protocol: 'anthropic',
       anthropicBaseUrl: 'https://gw.example.com/antigravity',
-      openaiBaseUrl: 'https://gw.example.com/antigravity/v1'
+      openaiBaseUrl: 'https://gw.example.com/v1'
     })
   })
 
@@ -49,7 +49,7 @@ describe('clientTemplatesResolver', () => {
       name: '子网关 Sub2API',
       baseUrl: 'https://gw.example.com',
       apiKey: 'sk-gui-demo-1234',
-      providerType: 'anthropic'
+      type: 'anthropic'
     })
 
     const chatbox = buildChatboxDeeplink(input)
@@ -58,12 +58,13 @@ describe('clientTemplatesResolver', () => {
     expect(chatboxData).toMatchObject({
       name: '子网关 Sub2API',
       type: 'openai',
+      iconUrl: 'https://gw.example.com/logo.svg',
       settings: {
         apiHost: 'https://gw.example.com',
         apiKey: 'sk-gui-demo-1234'
       }
     })
-    expect(chatboxData.settings.models[0].modelId).toBe('claude-sonnet-4-5')
+    expect(chatboxData.settings.models[0].modelId).toBe('claude-sonnet-4-6')
   })
 
   it('returns GUI import cards and IDE guides for Cursor, Cline, and Roo Code', () => {

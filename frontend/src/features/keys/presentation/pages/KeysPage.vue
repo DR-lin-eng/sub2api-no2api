@@ -197,7 +197,8 @@
 
     <!-- Use Key Modal -->
     <UseKeyModal
-      :show="showUseKeyModal"
+      v-if="showUseKeyModal"
+      show
       :api-key="selectedKey?.key || ''"
       :base-url="publicSettings?.api_base_url || ''"
       :site-name="publicSettings?.site_name || ''"
@@ -262,7 +263,7 @@
 <script setup lang="ts">
 import TotpStepUpDialog from '@/features/auth/totpStepUpDialog'
 import { useStepUp, isStepUpCancelled } from '@/common/composables/useStepUp'
-	import { ref, reactive, computed, inject, onMounted, onUnmounted, watch } from 'vue'
+	import { ref, reactive, computed, defineAsyncComponent, inject, onMounted, onUnmounted, watch } from 'vue'
 	import { routeLocationKey, routerKey } from 'vue-router'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/core/stores/appStore'
@@ -285,7 +286,6 @@ import TablePageLayout from '@/common/widgets/layout/TablePageLayout.vue'
 	import Select from '@/common/widgets/forms/Select.vue'
 	import SearchInput from '@/common/widgets/forms/SearchInput.vue'
 	import Icon from '@/common/widgets/icons/Icon.vue'
-	import UseKeyModal from '@/features/keys/presentation/widgets/UseKeyDialog.vue'
 	import EndpointPopover from '@/features/keys/presentation/widgets/EndpointPopover.vue'
 import KeyEditorDialog from '@/features/keys/presentation/widgets/KeyEditorDialog.vue'
 import KeyGroupBindingsDialog from '@/features/keys/presentation/widgets/KeyGroupBindingsDialog.vue'
@@ -305,6 +305,7 @@ import type {
 import {
   OPEN_USE_KEY_AFTER_CREATE_STORAGE_KEY,
   buildEditKeyFormState,
+  buildKeyExpirationPayload,
   createEmptyKeyFormState,
   findInvalidIPLines,
   formatDateTimeLocal,
@@ -547,6 +548,7 @@ const showDiscardChangesDialog = ref(false)
 const showResetQuotaDialog = ref(false)
 const showResetRateLimitDialog = ref(false)
 const showUseKeyModal = ref(false)
+const UseKeyModal = defineAsyncComponent(() => import('@/features/keys/presentation/widgets/UseKeyDialog.vue'))
 const useKeyJustCreated = ref(false)
 const showCcsClientSelect = ref(false)
 const showColumnDropdown = ref(false)
@@ -1119,6 +1121,8 @@ const confirmDelete = (key: ApiKey) => {
 }
 
 const handleSubmit = async () => {
+  if (submitting.value) return
+
   const groupBindings = formData.value.group_bindings.map(binding => ({ ...binding }))
   const groupID = groupBindings[0]?.group_id ?? null
 
@@ -1162,24 +1166,10 @@ const handleSubmit = async () => {
   // Calculate quota value (null/empty/0 = unlimited, stored as 0)
   const quota = formData.value.quota && formData.value.quota > 0 ? formData.value.quota : 0
 
-  // Calculate expiration
-  let expiresInDays: number | undefined
-  let expiresAt: string | null | undefined
-  if (formData.value.enable_expiration && formData.value.expiration_date) {
-    if (!showEditModal.value) {
-      // Create mode: calculate days from date
-      const expDate = new Date(formData.value.expiration_date)
-      const now = new Date()
-      const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
-      expiresInDays = diffDays > 0 ? diffDays : 1
-    } else {
-      // Edit mode: use custom date directly
-      expiresAt = new Date(formData.value.expiration_date).toISOString()
-    }
-  } else if (showEditModal.value) {
-    // Edit mode: if expiration disabled or date cleared, send empty string to clear
-    expiresAt = ''
-  }
+  const wasEdit = showEditModal.value
+  const { expiresInDays, expiresAt } = buildKeyExpirationPayload(
+    formData.value, wasEdit, selectedKey.value?.expires_at
+  )
 
   // Calculate rate limit values (send 0 when toggle is off)
   const rateLimitData = formData.value.enable_rate_limit ? {
@@ -1189,7 +1179,6 @@ const handleSubmit = async () => {
   } : { rate_limit_5h: 0, rate_limit_1d: 0, rate_limit_7d: 0 }
 
   const concurrencyLimit = Math.max(0, Math.trunc(Number(formData.value.concurrency_limit) || 0))
-  const wasEdit = showEditModal.value
 
   submitting.value = true
   try {
@@ -1227,6 +1216,22 @@ const handleSubmit = async () => {
         groupBindings,
         concurrencyLimit
       )
+      if (concurrencyLimit > 0 && createdKey.concurrency_limit !== concurrencyLimit) {
+        // During a rolling upgrade, an old server supports the limit on update only.
+        try {
+          createdKey = await keysAPI.update(createdKey.id, { concurrency_limit: concurrencyLimit })
+        } catch {
+          // Keep the saved key available for editing if the follow-up write fails.
+        }
+        if (createdKey.concurrency_limit !== concurrencyLimit) {
+          forceCloseModals()
+          editKey(createdKey)
+          formData.value.concurrency_limit = concurrencyLimit
+          appStore.showError(t('keys.createdKeyLimitNotSaved'))
+          void loadApiKeys()
+          return
+        }
+      }
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
       // Only advance tour if active, on submit step, and creation succeeded
       if (onboardingStore.isCurrentStep('[data-tour="key-form-submit"]')) {
@@ -1280,6 +1285,7 @@ const forceCloseModals = () => {
 }
 
 const closeModals = () => {
+  if (submitting.value) return
   if (isFormDirty.value) {
     showDiscardChangesDialog.value = true
     return
