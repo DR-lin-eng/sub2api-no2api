@@ -500,16 +500,15 @@ func BuildPlazaHealthSnapshot(
 		if rollup, ok := groupRollup[gid]; ok {
 			if gh.WindowUsed == "15m" {
 				gh.P50TTFTMs = positiveRoundedIntPtr(rollup.P50TTFT15m)
-				if gh.P50TTFTMs == nil {
-					gh.P50TTFTMs = positiveRoundedIntPtr(rollup.P50TTFT60m)
-				}
 			} else {
 				gh.P50TTFTMs = positiveRoundedIntPtr(rollup.P50TTFT60m)
 			}
-		} else if gh.WindowUsed == "15m" && acc.ttft15mSamples > 0 {
-			avgTTFT := int(math.Round(acc.ttft15mWeighted / float64(acc.ttft15mSamples)))
-			if avgTTFT > 0 {
-				gh.P50TTFTMs = &avgTTFT
+		} else if gh.WindowUsed == "15m" {
+			if acc.ttft15mSamples > 0 {
+				avgTTFT := int(math.Round(acc.ttft15mWeighted / float64(acc.ttft15mSamples)))
+				if avgTTFT > 0 {
+					gh.P50TTFTMs = &avgTTFT
+				}
 			}
 		} else if acc.ttft60mSamples > 0 {
 			avgTTFT := int(math.Round(acc.ttft60mWeighted / float64(acc.ttft60mSamples)))
