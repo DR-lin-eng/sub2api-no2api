@@ -7,6 +7,7 @@ import KeysView from '../presentation/pages/KeysPage.vue'
 
 const {
   listKeys,
+  createKey,
   getPublicSettings,
   getDashboardApiKeysUsage,
   getDashboardApiKeysPendingUsage,
@@ -20,6 +21,7 @@ const {
   nextStep,
 } = vi.hoisted(() => ({
   listKeys: vi.fn(),
+  createKey: vi.fn(),
   getPublicSettings: vi.fn(),
   getDashboardApiKeysUsage: vi.fn(),
   getDashboardApiKeysPendingUsage: vi.fn(),
@@ -32,6 +34,19 @@ const {
   isCurrentStep: vi.fn(),
   nextStep: vi.fn(),
 }))
+
+vi.mock('@/features/keys/presentation/widgets/UseKeyDialog.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    __esModule: true,
+    default: defineComponent({
+      props: { show: Boolean, apiKey: String },
+      setup: props => () => props.show
+        ? h('div', { 'data-test': 'connection-dialog-stub' }, props.apiKey)
+        : null,
+    }),
+  }
+})
 
 const messages: Record<string, string> = {
   'common.actions': 'Actions',
@@ -89,10 +104,11 @@ const messages: Record<string, string> = {
 vi.mock('@/features/keys/data/datasources/keysDatasource', () => ({
   keysAPI: {
     list: listKeys,
-    create: vi.fn(),
+    create: createKey,
     update: updateKey,
     delete: vi.fn(),
     toggleStatus: vi.fn(),
+    getClientIp: vi.fn().mockResolvedValue('203.0.113.42'),
   },
 }))
 
@@ -293,7 +309,6 @@ const mountView = async () => {
         Select: SelectStub,
         SearchInput: SearchInputStub,
         Icon: IconStub,
-        UseKeyModal: true,
         EndpointPopover: true,
         GroupBadge: {
           props: ['name', 'rateMultiplier'],
@@ -328,6 +343,7 @@ describe('user KeysView column settings', () => {
     localStorage.clear()
 
     listKeys.mockReset()
+    createKey.mockReset()
     getPublicSettings.mockReset()
     getDashboardApiKeysUsage.mockReset()
     getDashboardApiKeysPendingUsage.mockReset()
@@ -976,6 +992,100 @@ describe('user KeysView column settings', () => {
     expect(wrapper.findAll('[data-test="usage"]')).toHaveLength(2)
     expect(wrapper.findAll('[data-test="usage"]')[0].text()).toContain('$0.0700')
     expect(wrapper.findAll('[data-test="usage"]')[0].text()).toContain('$0.2300')
+    wrapper.unmount()
+  })
+
+  it('passes concurrency_limit on create and opens UseKeyModal when openUseKeyAfterCreate is enabled', async () => {
+    getAvailableGroups.mockResolvedValue([{ id: 42, name: 'Anthropic Main', platform: 'anthropic', rate_multiplier: 1 }])
+    createKey.mockResolvedValueOnce({
+      ...createApiKey(),
+      id: 99,
+      name: 'New Dev Key',
+      key: 'sk-created-dev-key-1234',
+      group_id: 42,
+      concurrency_limit: 6,
+    })
+
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+    await nextTick()
+
+    await wrapper.get('[data-tour="key-form-name"]').setValue('New Dev Key')
+    // Bind group via KeyGroupBindingsEditor model update
+    wrapper.findComponent({ name: 'KeyGroupBindingsEditor' }).vm.$emit('update:modelValue', [
+      { group_id: 42, max_rate_multiplier: null },
+    ])
+    await wrapper.get('[data-test="key-concurrency-limit"]').setValue('6')
+    await nextTick()
+
+    await wrapper.get('#key-form').trigger('submit')
+    await flushPromises()
+
+    expect(createKey).toHaveBeenCalledWith(
+      'New Dev Key',
+      42,
+      undefined,
+      [],
+      [],
+      0,
+      undefined,
+      { rate_limit_5h: 0, rate_limit_1d: 0, rate_limit_7d: 0 },
+      [{ group_id: 42, max_rate_multiplier: null }],
+      6
+    )
+    await vi.dynamicImportSettled()
+    expect(wrapper.get('[data-test="connection-dialog-stub"]').text()).toBe('sk-created-dev-key-1234')
+    expect(updateKey).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it.each([true, false])('handles an older create endpoint before showing connection details (update success: %s)', async (updateSucceeds) => {
+    const savedKey = { ...createApiKey(), id: 99, name: 'Rolling Upgrade', group_id: 42, concurrency_limit: 0 }
+    getAvailableGroups.mockResolvedValue([{ id: 42, name: 'Anthropic Main', platform: 'anthropic', rate_multiplier: 1 }])
+    createKey.mockResolvedValueOnce(savedKey)
+    if (updateSucceeds) {
+      updateKey.mockResolvedValueOnce({ ...savedKey, concurrency_limit: 6 })
+    } else {
+      updateKey.mockRejectedValueOnce(new Error('Update failed'))
+    }
+
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+    await wrapper.get('[data-tour="key-form-name"]').setValue(savedKey.name)
+    wrapper.findComponent({ name: 'KeyGroupBindingsEditor' }).vm.$emit('update:modelValue', [
+      { group_id: 42, max_rate_multiplier: null },
+    ])
+    await wrapper.get('[data-test="key-concurrency-limit"]').setValue('6')
+    await wrapper.get('#key-form').trigger('submit')
+    await flushPromises()
+
+    expect(createKey).toHaveBeenCalledTimes(1)
+    expect(updateKey).toHaveBeenCalledWith(99, { concurrency_limit: 6 })
+    await vi.dynamicImportSettled()
+    expect(wrapper.find('[data-test="connection-dialog-stub"]').exists()).toBe(updateSucceeds)
+    if (!updateSucceeds) {
+      expect(wrapper.get('#key-form').exists()).toBe(true)
+      expect((wrapper.get('[data-test="key-concurrency-limit"]').element as HTMLInputElement).value).toBe('6')
+      expect(showError).toHaveBeenCalled()
+    }
+    wrapper.unmount()
+  })
+
+  it('prompts confirmation before closing when editor form has unsaved changes', async () => {
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+    await nextTick()
+
+    await wrapper.get('[data-tour="key-form-name"]').setValue('Dirty Draft')
+    await nextTick()
+
+    await wrapper.get('[data-test="key-editor-cancel"]').trigger('click')
+    await nextTick()
+
+    // Editor stays open while discard confirmation dialog is shown
+    expect(wrapper.find('#key-form').exists()).toBe(true)
+    const confirmDialogs = wrapper.findAllComponents({ name: 'ConfirmDialog' })
+    expect(confirmDialogs.some((d) => d.props('show') === true)).toBe(true)
     wrapper.unmount()
   })
 

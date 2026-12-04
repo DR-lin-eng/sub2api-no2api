@@ -91,6 +91,9 @@ export interface KeyEditorDialogContext {
   customKeyError: ComputedRef<string>
   statusOptions: ComputedRef<KeySelectOption[]>
   submitting: Ref<boolean>
+  openUseKeyAfterCreate?: Ref<boolean>
+  isFormDirty?: ComputedRef<boolean>
+  fetchCurrentIp?: (signal?: AbortSignal) => Promise<string>
   closeModals: () => void
   handleSubmit: () => void | Promise<void>
   confirmResetQuota: () => void
