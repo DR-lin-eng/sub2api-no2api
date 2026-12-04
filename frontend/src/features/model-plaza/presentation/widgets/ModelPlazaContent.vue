@@ -292,7 +292,7 @@ const filteredGroups = computed(() => {
     }
 
     if (onlyHealthy.value && hasHealthData.value) {
-      if (viewMode.value === 'groups' && lookupGroupHealth(props.health, g.id)?.status !== 'healthy') {
+      if (lookupGroupHealth(props.health, g.id)?.status !== 'healthy') {
         continue
       }
       models = models.filter((m) => lookupModelHealth(props.health, g.id, m.name)?.status === 'healthy')
