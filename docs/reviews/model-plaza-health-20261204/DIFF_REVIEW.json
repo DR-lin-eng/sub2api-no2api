@@ -16,6 +16,6 @@
   ],
   "diff_review_closed": true,
   "capability_complete": true,
-  "decision": "采用默认关闭的被动健康快照与性能展示。复用现有日志索引与分组目录，关闭原 382 覆盖索引迁移和 HTTP 同步聚合差异，集群协调后台刷新。复用前一批 DOMPurify 修复。",
+  "decision": "采用默认关闭的被动健康快照与性能展示。复用现有日志索引与分组目录，关闭原 382 覆盖索引迁移和 HTTP 同步聚合差异。Compose 只透传显式环境配置，API 专用节点从 Redis 同步，由 worker 节点协调聚合。复用前一批 DOMPurify 修复。",
   "reopen_when": "同一补丁的目录权限、混合版本、集群刷新或数据库性能出现回归，或需要改变已冻结的上线范围。"
 }

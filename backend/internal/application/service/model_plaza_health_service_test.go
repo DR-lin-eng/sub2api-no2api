@@ -229,14 +229,14 @@ func (c *stubPlazaHealthCache) Set(_ context.Context, snapshot *PlazaHealthSnaps
 
 func testPlazaHealthService(repo ModelPlazaHealthRepository, cache ModelPlazaHealthCache, locks LeaderLockCache) *ModelPlazaHealthService {
 	return &ModelPlazaHealthService{
-		repo: repo, cache: cache, locks: locks, nowFn: time.Now, enabled: true,
+		repo: repo, cache: cache, locks: locks, nowFn: time.Now, enabled: true, workerEnabled: true,
 		loadScope: func(context.Context) (PlazaHealthScope, error) {
 			return PlazaHealthScope{1: {"gpt-5.4"}}, nil
 		},
 	}
 }
 
-func TestModelPlazaHealthService_OnlyWorkerCanRefreshAndSnapshotExpires(t *testing.T) {
+func TestModelPlazaHealthService_LeaseLimitsRefreshAndSnapshotExpires(t *testing.T) {
 	ctx := context.Background()
 	repo := &stubModelPlazaHealthRepo{
 		succRows: []ModelPlazaSuccessAggRow{{GroupID: 1, ModelKey: "gpt-5.4", Succ15m: 10, Succ60m: 10}},
@@ -268,6 +268,31 @@ func TestModelPlazaHealthService_OnlyWorkerCanRefreshAndSnapshotExpires(t *testi
 	locks.acquireErr = errors.New("Redis unavailable")
 	require.Error(t, second.refresh(ctx))
 	require.Equal(t, 1, repo.calls, "Redis outage must not fan out into database scans")
+}
+
+func TestModelPlazaHealthService_APIOnlyReadsSharedSnapshot(t *testing.T) {
+	ctx := context.Background()
+	repo := &stubModelPlazaHealthRepo{}
+	cache := &stubPlazaHealthCache{}
+	locks := &fakeLeaderLockCache{acquireErr: errors.New("API-only node attempted to acquire the lease")}
+	reader := testPlazaHealthService(repo, cache, locks)
+	reader.workerEnabled = false
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	reader.nowFn = func() time.Time { return now }
+
+	require.NoError(t, reader.refresh(ctx))
+	require.Nil(t, reader.GetSnapshot(ctx))
+
+	cache.snapshot = &PlazaHealthSnapshot{UpdatedAt: now}
+	require.NoError(t, reader.refresh(ctx))
+	require.Same(t, cache.snapshot, reader.GetSnapshot(ctx))
+
+	now = now.Add(plazaHealthRedisTTL)
+	require.NoError(t, reader.refresh(ctx))
+	require.Nil(t, reader.GetSnapshot(ctx))
+	require.Equal(t, 3, cache.gets)
+	require.Zero(t, repo.calls)
+	require.Zero(t, repo.trendCalls)
 }
 
 func TestModelPlazaHealthService_ReusesTrendsUntilRefreshIsDue(t *testing.T) {
