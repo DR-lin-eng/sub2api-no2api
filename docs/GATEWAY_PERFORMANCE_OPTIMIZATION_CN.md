@@ -59,3 +59,5 @@
 ## 协议转换 JSON codec
 
 Anthropic、Responses、Chat Completions 和 Gemini 的兼容转换通过 [`internal/shared/jsonx`](../backend/internal/shared/jsonx/README.md) 加速常用的 JSON 编解码。纯校验、大包解码和 Responses 转 Anthropic 的请求转换沿用标准库。Docker 可用 `--build-arg GO_EXTRA_BUILD_TAGS=jsonx_std` 构建标准库版本。函数级基准、升级回退和差异决定见 [PR #269 审查](reviews/protocol-json-codec-20261203/README.md)。
+
+PR #271 为原先独立分配缓冲的流式读取路径复用 64 KiB 缓冲池，已有池化的路径共享读取泵。同步路径继续按原方式逐行推进。见 [PR #271 性能与回退记录](reviews/sse-stream-pump-20261204/README.md)。
