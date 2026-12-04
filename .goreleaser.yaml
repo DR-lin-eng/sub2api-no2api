@@ -2,12 +2,9 @@ version: 2
 
 project_name: sub2api
 
-before:
-  hooks:
-    - go mod tidy -C backend
-
 builds:
   - id: sub2api
+    tool: ../tools/goreleaser-go.sh
     dir: backend
     main: ./cmd/server
     binary: sub2api
