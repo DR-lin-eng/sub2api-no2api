@@ -31,7 +31,7 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 	const successSQL = `
 		SELECT
 			ul.group_id,
-			LOWER(COALESCE(NULLIF(ul.requested_model, ''), ul.model)) AS model_key,
+			COALESCE(LOWER(COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, ''))), '') AS model_key,
 			COUNT(*) FILTER (WHERE ul.created_at >= $2) AS succ_15m,
 			COUNT(*) AS succ_60m,
 			PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ul.first_token_ms) FILTER (
@@ -76,6 +76,7 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 		WHERE ul.created_at >= $1 AND ul.created_at < $3
 		  AND ul.group_id IS NOT NULL
 		  AND ul.actual_cost > 0
+		  AND COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, '')) IS NOT NULL
 		GROUP BY 1, 2
 	`
 
@@ -141,7 +142,7 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 	const failureSQL = `
 		SELECT
 			e.group_id,
-			LOWER(COALESCE(NULLIF(e.requested_model, ''), e.model)) AS model_key,
+			COALESCE(LOWER(COALESCE(NULLIF(e.requested_model, ''), NULLIF(e.model, ''))), '') AS model_key,
 			COUNT(*) FILTER (WHERE e.created_at >= $2) AS fail_15m,
 			COUNT(*) AS fail_60m
 		FROM ops_error_logs e
@@ -150,6 +151,7 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 		  AND e.is_business_limited = FALSE
 		  AND e.is_count_tokens = FALSE
 		  AND (e.status_code >= 500 OR e.status_code IN (408, 429))
+		  AND COALESCE(NULLIF(e.requested_model, ''), NULLIF(e.model, '')) IS NOT NULL
 		GROUP BY 1, 2
 	`
 
@@ -186,13 +188,14 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthBuckets6h(
 	const succBucketSQL = `
 		SELECT
 			ul.group_id,
-			LOWER(COALESCE(NULLIF(ul.requested_model, ''), ul.model)) AS model_key,
+			COALESCE(LOWER(COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, ''))), '') AS model_key,
 			LEAST(11, GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (ul.created_at - $1)) / 1800)::INT)) AS bucket_idx,
 			COUNT(*) AS cnt
 		FROM usage_logs ul
 		WHERE ul.created_at >= $1 AND ul.created_at < $2
 		  AND ul.group_id IS NOT NULL
 		  AND ul.actual_cost > 0
+		  AND COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, '')) IS NOT NULL
 		GROUP BY 1, 2, 3
 	`
 
@@ -217,7 +220,7 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthBuckets6h(
 	const failBucketSQL = `
 		SELECT
 			e.group_id,
-			LOWER(COALESCE(NULLIF(e.requested_model, ''), e.model)) AS model_key,
+			COALESCE(LOWER(COALESCE(NULLIF(e.requested_model, ''), NULLIF(e.model, ''))), '') AS model_key,
 			LEAST(11, GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (e.created_at - $1)) / 1800)::INT)) AS bucket_idx,
 			COUNT(*) AS cnt
 		FROM ops_error_logs e
@@ -226,6 +229,7 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthBuckets6h(
 		  AND e.is_business_limited = FALSE
 		  AND e.is_count_tokens = FALSE
 		  AND (e.status_code >= 500 OR e.status_code IN (408, 429))
+		  AND COALESCE(NULLIF(e.requested_model, ''), NULLIF(e.model, '')) IS NOT NULL
 		GROUP BY 1, 2, 3
 	`
 
