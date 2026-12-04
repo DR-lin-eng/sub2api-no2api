@@ -26,6 +26,7 @@ type ModelPlazaHandler struct {
 	gatewayService *service.GatewayService
 	apiKeyService  *service.APIKeyService
 	settingService *service.SettingService
+	healthService  *service.ModelPlazaHealthService
 }
 
 // NewModelPlazaHandler 创建模型广场 handler。
@@ -34,12 +35,14 @@ func NewModelPlazaHandler(
 	gatewayService *service.GatewayService,
 	apiKeyService *service.APIKeyService,
 	settingService *service.SettingService,
+	healthService *service.ModelPlazaHealthService,
 ) *ModelPlazaHandler {
 	return &ModelPlazaHandler{
 		channelService: channelService,
 		gatewayService: gatewayService,
 		apiKeyService:  apiKeyService,
 		settingService: settingService,
+		healthService:  healthService,
 	}
 }
 
@@ -233,6 +236,70 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 		return
 	}
 	c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+}
+
+// GetHealth 返回模型广场各可见分组/模型的被动监控健康度与性能快照。
+// GET /api/v1/model-plaza/health
+func (h *ModelPlazaHandler) GetHealth(c *gin.Context) {
+	if h.settingService == nil {
+		response.NotFound(c, "Model plaza is not enabled")
+		return
+	}
+	rt := h.settingService.GetModelPlazaRuntime(c.Request.Context())
+	if !rt.Enabled {
+		response.NotFound(c, "Model plaza is not enabled")
+		return
+	}
+
+	subject, authed := middleware.GetAuthSubjectFromContext(c)
+	if rt.RequireAuth && !authed {
+		response.Unauthorized(c, "Authentication required")
+		return
+	}
+
+	groups, err := h.channelService.ListPlazaGroups(c.Request.Context(), service.PlazaListOptions{
+		AutoPublicModels: rt.AutoPublicModels,
+		ModelSource:      h.gatewayService,
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+
+	var allowedExclusive map[int64]struct{}
+	var restrictPublicGroups bool
+	if authed {
+		allowedExclusive, restrictPublicGroups, err = h.apiKeyService.GetUserGroupVisibility(c.Request.Context(), subject.UserID)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+	}
+
+	visible := filterPlazaVisibleGroups(groups, allowedExclusive)
+	if restrictPublicGroups {
+		visible = filterRestrictedPublicPlazaGroups(visible, allowedExclusive)
+	}
+
+	visibleIDs := make(map[int64]struct{}, len(visible))
+	for _, g := range visible {
+		visibleIDs[g.ID] = struct{}{}
+	}
+
+	var snap *service.PlazaHealthSnapshot
+	if h.healthService != nil {
+		snap, err = h.healthService.GetSnapshot(c.Request.Context())
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+	}
+
+	pruned := service.FilterSnapshotByGroups(snap, visibleIDs)
+
+	c.Writer.Header().Add("Vary", "Authorization")
+	c.Header("Cache-Control", "private, max-age=30")
+	response.Success(c, pruned)
 }
 
 func isCompactPlazaQuery(raw string) bool {

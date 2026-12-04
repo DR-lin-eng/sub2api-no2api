@@ -190,6 +190,27 @@
         </div>
       </div>
 
+      <!-- Healthy-only quick filter toggle (shown when passive health snapshot is available) -->
+      <button
+        v-if="hasHealthData"
+        type="button"
+        data-testid="plaza-healthy-only-toggle"
+        class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition"
+        :class="
+          onlyHealthy
+            ? 'border-emerald-400/60 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/25 dark:text-emerald-300'
+            : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-dark-700 dark:bg-dark-800 dark:text-dark-300 dark:hover:bg-dark-700'
+        "
+        :title="t('modelPlaza.commandBar.onlyHealthyHint')"
+        @click="$emit('update:onlyHealthy', !onlyHealthy)"
+      >
+        <span
+          class="h-2 w-2 rounded-full"
+          :class="onlyHealthy ? 'animate-pulse bg-emerald-500' : 'bg-emerald-500/70'"
+        />
+        <span>{{ t('modelPlaza.commandBar.onlyHealthy') }}</span>
+      </button>
+
       <!-- Live Peak Pricing toggle (when any visible group configures peak rates) -->
       <button
         v-if="hasPeakConfigured"
@@ -344,6 +365,8 @@ const props = defineProps<{
   rateBucket: RateBucket
   onlyExclusive: boolean
   onlySubscription: boolean
+  onlyHealthy?: boolean
+  hasHealthData?: boolean
   hasExclusiveGroups: boolean
   hasSubscriptionGroups: boolean
   hasPeakConfigured: boolean
@@ -360,6 +383,7 @@ const emit = defineEmits<{
   'update:rateBucket': [value: RateBucket]
   'update:onlyExclusive': [value: boolean]
   'update:onlySubscription': [value: boolean]
+  'update:onlyHealthy': [value: boolean]
   'update:realtimePeak': [value: boolean]
 }>()
 

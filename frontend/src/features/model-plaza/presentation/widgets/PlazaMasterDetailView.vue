@@ -38,6 +38,7 @@
       >
         <PlazaGroupSidebar
           :groups="sortedGroups"
+          :health="health ?? null"
           :active-group-id="activeGroup.id"
           :realtime-peak="realtimePeak"
           :server-utc-offset="serverUtcOffset"
@@ -48,9 +49,11 @@
       <!-- Right Single-Group Detail Pane -->
       <PlazaGroupDetailPane
         :group="activeGroup"
+        :health="health ?? null"
         :realtime-peak="realtimePeak"
         :server-utc-offset="serverUtcOffset"
         @quick-connect="(g, m) => $emit('quickConnect', g, m)"
+        @inspect-health="(gn, mn, d) => $emit('inspectHealth', gn, mn, d)"
       />
     </div>
 
@@ -86,6 +89,7 @@
           <div class="min-h-0 flex-1 overflow-hidden">
             <PlazaGroupSidebar
               :groups="sortedGroups"
+              :health="health ?? null"
               :active-group-id="activeGroup?.id ?? null"
               :realtime-peak="realtimePeak"
               :server-utc-offset="serverUtcOffset"
@@ -106,11 +110,17 @@ import PlatformIcon from '@/common/widgets/icons/PlatformIcon.vue'
 import PlazaGroupSidebar from './PlazaGroupSidebar.vue'
 import PlazaGroupDetailPane from './PlazaGroupDetailPane.vue'
 import type { GroupPlatform } from '@/types'
-import type { ModelPlazaGroup, PlazaModel } from '../../data/datasources/modelPlazaDatasource'
+import type {
+  ModelPlazaGroup,
+  PlazaHealthSnapshot,
+  PlazaModel,
+  PlazaModelHealth
+} from '../../data/datasources/modelPlazaDatasource'
 import { effectiveGroupDisplayRate, sortPlazaGroupsForSidebar } from '../utils/plazaPricing'
 
 const props = defineProps<{
   groups: ModelPlazaGroup[]
+  health?: PlazaHealthSnapshot | null
   selectedGroupId: number | null
   realtimePeak: boolean
   serverUtcOffset?: string | null
@@ -120,6 +130,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:selectedGroupId': [groupId: number]
   quickConnect: [group: ModelPlazaGroup, model: PlazaModel | null]
+  inspectHealth: [groupName: string, modelName: string, detail: PlazaModelHealth]
 }>()
 
 const { t } = useI18n()

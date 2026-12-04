@@ -25,6 +25,16 @@
             >
               {{ billingModeLabel(m) }}
             </span>
+            <PlazaHealthBadge
+              v-if="modelHealth(m)"
+              :status="modelHealth(m)!.status"
+              size="sm"
+              :success-rate="modelHealth(m)!.success_rate"
+              :p50-ttft-ms="modelHealth(m)!.p50_ttft_ms"
+              :avg-duration-ms="modelHealth(m)!.avg_duration_ms"
+              clickable
+              @click="$emit('inspectHealth', groupName || '', m.name, modelHealth(m)!)"
+            />
           </div>
           <span class="shrink-0 font-mono text-xs font-bold text-primary-600 dark:text-primary-400">
             {{ usesIndependentMediaRate(m) ? requestRate(m) : effectiveTokenRate }}x
@@ -78,9 +88,20 @@
     <div v-else class="overflow-x-auto">
       <table
         class="w-full table-fixed border-collapse text-sm tabular-nums"
-        :class="showOfficial ? 'min-w-[860px]' : 'min-w-[580px]'"
+        :class="showOfficial ? (hasGroupHealth ? 'min-w-[960px]' : 'min-w-[860px]') : (hasGroupHealth ? 'min-w-[680px]' : 'min-w-[580px]')"
       >
-        <colgroup v-if="showOfficial">
+        <colgroup v-if="showOfficial && hasGroupHealth">
+          <col class="w-[19%]" />
+          <col class="w-[14%]" />
+          <col class="w-[9%]" />
+          <col class="w-[9%]" />
+          <col class="w-[12%]" />
+          <col class="w-[9%]" />
+          <col class="w-[9%]" />
+          <col class="w-[11%]" />
+          <col class="w-[8%]" />
+        </colgroup>
+        <colgroup v-else-if="showOfficial">
           <col class="w-[22%]" />
           <col class="w-[10%]" />
           <col class="w-[10%]" />
@@ -89,6 +110,14 @@
           <col class="w-[10%]" />
           <col class="w-[14%]" />
           <col class="w-[10%]" />
+        </colgroup>
+        <colgroup v-else-if="hasGroupHealth">
+          <col class="w-[27%]" />
+          <col class="w-[17%]" />
+          <col class="w-[12%]" />
+          <col class="w-[12%]" />
+          <col class="w-[18%]" />
+          <col class="w-[14%]" />
         </colgroup>
         <colgroup v-else>
           <col class="w-[34%]" />
@@ -106,6 +135,13 @@
               class="border-r border-gray-100 py-2.5 pl-5 pr-4 text-left align-middle dark:border-dark-700/60"
             >
               {{ t('modelPlaza.table.model') }}
+            </th>
+            <th
+              v-if="hasGroupHealth"
+              rowspan="2"
+              class="border-r border-gray-100 px-3 py-2.5 text-left align-middle dark:border-dark-700/60"
+            >
+              {{ t('modelPlaza.table.health') }}
             </th>
             <th colspan="3" class="pz-bg pt-2 text-center">
               <div class="pz-title border-b pb-2 font-semibold">
@@ -190,6 +226,38 @@
                   {{ t('modelPlaza.table.timePricing') }}: {{ timePricingSummary(m.pricing.time_pricing) }}
                 </span>
               </div>
+            </td>
+
+            <!-- 被动健康度 / 性能列 -->
+            <td
+              v-if="hasGroupHealth"
+              class="border-r border-gray-100 px-3 py-2.5 align-middle dark:border-dark-700/60"
+            >
+              <div v-if="modelHealth(m)" class="flex flex-col items-start gap-1">
+                <PlazaHealthBadge
+                  :status="modelHealth(m)!.status"
+                  size="sm"
+                  :success-rate="modelHealth(m)!.success_rate"
+                  clickable
+                  @click="$emit('inspectHealth', groupName || '', m.name, modelHealth(m)!)"
+                />
+                <span
+                  v-if="modelHealth(m)!.p50_ttft_ms != null || modelHealth(m)!.avg_tps != null"
+                  class="font-mono text-[11px] text-gray-500 dark:text-dark-400"
+                >
+                  {{ formatTtft(modelHealth(m)!.p50_ttft_ms) }}
+                  <template v-if="modelHealth(m)!.avg_tps != null">
+                    · {{ formatTps(modelHealth(m)!.avg_tps) }}
+                  </template>
+                </span>
+                <span
+                  v-else-if="modelHealth(m)!.avg_duration_ms != null"
+                  class="font-mono text-[11px] text-gray-500 dark:text-dark-400"
+                >
+                  {{ formatDuration(modelHealth(m)!.avg_duration_ms) }}
+                </span>
+              </div>
+              <PlazaHealthBadge v-else status="idle" size="sm" />
             </td>
 
             <!-- token 计费:输入 / 输出(阶梯内联)/ 缓存(写/读) -->
@@ -340,6 +408,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import PlazaHealthBadge from './PlazaHealthBadge.vue'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { formatScaled } from '@/core/utils/pricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/core/utils/platformColors'
@@ -349,12 +418,26 @@ import {
   BILLING_MODE_VIDEO,
   type BillingMode
 } from '@/core/constants/channel'
-import type { PlazaModel } from '../../data/datasources/modelPlazaDatasource'
+import type {
+  PlazaHealthSnapshot,
+  PlazaModel,
+  PlazaModelHealth
+} from '../../data/datasources/modelPlazaDatasource'
 import type { UserPricingInterval } from '@/features/channels-user/data/datasources/channelsUserDatasource'
+import {
+  formatDuration,
+  formatTps,
+  formatTtft,
+  lookupGroupHealth,
+  lookupModelHealth
+} from '../utils/plazaHealth'
 
 const props = withDefaults(
   defineProps<{
     models: PlazaModel[]
+    groupId?: number
+    groupName?: string
+    health?: PlazaHealthSnapshot | null
     /** 分组平台;实付分区底色随平台着色,未知平台回退品牌青。 */
     platform?: string
     /** 分组默认倍率。 */
@@ -382,10 +465,21 @@ const props = withDefaults(
 
 defineEmits<{
   quickConnect: [model: PlazaModel]
+  inspectHealth: [groupName: string, modelName: string, detail: PlazaModelHealth]
 }>()
 
 const { t } = useI18n()
 const { copyToClipboard } = useClipboard()
+
+const hasGroupHealth = computed(() => {
+  if (!props.health || props.groupId == null) return false
+  return Boolean(lookupGroupHealth(props.health, props.groupId))
+})
+
+function modelHealth(model: PlazaModel): PlazaModelHealth | null {
+  if (!props.health || props.groupId == null) return null
+  return lookupModelHealth(props.health, props.groupId, model.name)
+}
 
 const isMobileViewport = ref(false)
 let mediaQuery: MediaQueryList | null = null

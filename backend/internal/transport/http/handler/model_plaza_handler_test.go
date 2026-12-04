@@ -209,3 +209,49 @@ func TestPlazaHelpers_CompactQueryAndETagMatch(t *testing.T) {
 	require.False(t, etagMatches(`"other"`, `"abc123"`))
 	require.False(t, etagMatches("", `"abc123"`))
 }
+
+func TestModelPlazaHandler_GetHealth_NilSettingServiceFailsClosed404(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := &ModelPlazaHandler{}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/model-plaza/health", nil)
+
+	h.GetHealth(c)
+	require.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestFilterSnapshotByVisibleGroups_MatchesHandlerVisibility(t *testing.T) {
+	snap := &service.PlazaHealthSnapshot{
+		Groups: map[int64]*service.PlazaGroupHealth{
+			1: {Status: service.PlazaHealthStatusHealthy},
+			2: {Status: service.PlazaHealthStatusUnhealthy},
+			3: {Status: service.PlazaHealthStatusDegraded},
+			4: {Status: service.PlazaHealthStatusHealthy},
+		},
+	}
+
+	// Anonymous user sees only non-exclusive groups (1, 3) -> exclusive groups (2, 4) must be pruned.
+	anonVisible := filterPlazaVisibleGroups(plazaGroups(), nil)
+	anonIDs := make(map[int64]struct{}, len(anonVisible))
+	for _, g := range anonVisible {
+		anonIDs[g.ID] = struct{}{}
+	}
+	anonPruned := service.FilterSnapshotByGroups(snap, anonIDs)
+	require.Len(t, anonPruned.Groups, 2)
+	require.Contains(t, anonPruned.Groups, int64(1))
+	require.Contains(t, anonPruned.Groups, int64(3))
+	require.NotContains(t, anonPruned.Groups, int64(2))
+	require.NotContains(t, anonPruned.Groups, int64(4))
+
+	// Authenticated user with exclusive group 2 sees (1, 2, 3), still not 4.
+	authedVisible := filterPlazaVisibleGroups(plazaGroups(), map[int64]struct{}{2: {}})
+	authedIDs := make(map[int64]struct{}, len(authedVisible))
+	for _, g := range authedVisible {
+		authedIDs[g.ID] = struct{}{}
+	}
+	authedPruned := service.FilterSnapshotByGroups(snap, authedIDs)
+	require.Len(t, authedPruned.Groups, 3)
+	require.Contains(t, authedPruned.Groups, int64(2))
+	require.NotContains(t, authedPruned.Groups, int64(4))
+}
