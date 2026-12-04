@@ -320,13 +320,15 @@ type plazaBucketCounts struct {
 }
 
 type groupWindowAcc struct {
-	succ15m      int64
-	fail15m      int64
-	succ60m      int64
-	fail60m      int64
-	ttftWeighted float64
-	ttftSamples  int64
-	buckets      plazaBucketCounts
+	succ15m         int64
+	fail15m         int64
+	succ60m         int64
+	fail60m         int64
+	ttft15mWeighted float64
+	ttft15mSamples  int64
+	ttft60mWeighted float64
+	ttft60mSamples  int64
+	buckets         plazaBucketCounts
 }
 
 // BuildPlazaHealthSnapshot assembles an immutable PlazaHealthSnapshot from raw repository rows.
@@ -337,11 +339,16 @@ func BuildPlazaHealthSnapshot(
 	bucketRows []ModelPlazaBucketRow,
 ) *PlazaHealthSnapshot {
 	succMap := make(map[groupModelKey]ModelPlazaSuccessAggRow, len(succRows))
+	groupRollup := make(map[int64]ModelPlazaSuccessAggRow)
 	allKeys := make(map[groupModelKey]struct{}, len(succRows)+len(failRows))
 
 	for _, r := range succRows {
+		if r.GroupID <= 0 {
+			continue
+		}
 		mk := strings.ToLower(strings.TrimSpace(r.ModelKey))
-		if r.GroupID <= 0 || mk == "" {
+		if mk == "" {
+			groupRollup[r.GroupID] = r
 			continue
 		}
 		r.ModelKey = mk
@@ -426,9 +433,13 @@ func BuildPlazaHealthSnapshot(
 		gAcc.fail15m += fr.Fail15m
 		gAcc.succ60m += sr.Succ60m
 		gAcc.fail60m += fr.Fail60m
-		if mh.P50TTFTMs != nil && mh.SampleCount > 0 {
-			gAcc.ttftWeighted += float64(*mh.P50TTFTMs) * float64(mh.SampleCount)
-			gAcc.ttftSamples += mh.SampleCount
+		if sr.P50TTFT15m != nil && *sr.P50TTFT15m > 0 && sr.Succ15m > 0 {
+			gAcc.ttft15mWeighted += *sr.P50TTFT15m * float64(sr.Succ15m)
+			gAcc.ttft15mSamples += sr.Succ15m
+		}
+		if sr.P50TTFT60m != nil && *sr.P50TTFT60m > 0 && sr.Succ60m > 0 {
+			gAcc.ttft60mWeighted += *sr.P50TTFT60m * float64(sr.Succ60m)
+			gAcc.ttft60mSamples += sr.Succ60m
 		}
 	}
 
@@ -463,8 +474,22 @@ func BuildPlazaHealthSnapshot(
 
 		rate := roundOneDecimal(float64(succ) * 100.0 / float64(succ+fail))
 		gh.SuccessRate = &rate
-		if acc.ttftSamples > 0 {
-			avgTTFT := int(math.Round(acc.ttftWeighted / float64(acc.ttftSamples)))
+		if rollup, ok := groupRollup[gid]; ok {
+			if gh.WindowUsed == "15m" {
+				gh.P50TTFTMs = roundPositiveIntPtr(rollup.P50TTFT15m)
+				if gh.P50TTFTMs == nil {
+					gh.P50TTFTMs = roundPositiveIntPtr(rollup.P50TTFT60m)
+				}
+			} else {
+				gh.P50TTFTMs = roundPositiveIntPtr(rollup.P50TTFT60m)
+			}
+		} else if gh.WindowUsed == "15m" && acc.ttft15mSamples > 0 {
+			avgTTFT := int(math.Round(acc.ttft15mWeighted / float64(acc.ttft15mSamples)))
+			if avgTTFT > 0 {
+				gh.P50TTFTMs = &avgTTFT
+			}
+		} else if acc.ttft60mSamples > 0 {
+			avgTTFT := int(math.Round(acc.ttft60mWeighted / float64(acc.ttft60mSamples)))
 			if avgTTFT > 0 {
 				gh.P50TTFTMs = &avgTTFT
 			}

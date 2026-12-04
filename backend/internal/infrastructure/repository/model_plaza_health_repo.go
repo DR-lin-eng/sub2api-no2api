@@ -85,7 +85,10 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 		  AND ul.group_id IS NOT NULL
 		  AND ul.actual_cost > 0
 		  AND COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, '')) IS NOT NULL
-		GROUP BY 1, 2
+		GROUP BY GROUPING SETS (
+			(ul.group_id, LOWER(COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, '')))),
+			(ul.group_id)
+		)
 	`
 
 	sRows, err := r.db.QueryContext(ctx, successSQL, start60m, start15m, end)
