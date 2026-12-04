@@ -36,14 +36,27 @@ func TestDefaultModels_ContainsNewAndLegacyImageModels(t *testing.T) {
 		"gemini-3.8-flash-low",
 		"gemini-3.8-flash-medium",
 		"gemini-3.8-flash-tiered",
-		"gemini-4-argon-high",
-		"gemini-4-argon-low",
-		"gemini-4-argon-medium",
+		"gemini-4-carbon",
 	}
 
 	for _, id := range requiredIDs {
 		if _, ok := byID[id]; !ok {
 			t.Fatalf("expected model %q to be exposed in DefaultModels", id)
+		}
+	}
+
+	for _, retired := range []string{
+		"claude-sonnet-4-5",
+		"claude-sonnet-4-5-thinking",
+		"claude-opus-4-5-thinking",
+		"gemini-2.5-flash",
+		"gemini-2.5-flash-thinking",
+		"gemini-4-argon-high",
+		"gemini-4-argon-medium",
+		"gemini-4-argon-low",
+	} {
+		if _, ok := byID[retired]; ok {
+			t.Fatalf("did not expect retiring model %q to be exposed in DefaultModels", retired)
 		}
 	}
 }

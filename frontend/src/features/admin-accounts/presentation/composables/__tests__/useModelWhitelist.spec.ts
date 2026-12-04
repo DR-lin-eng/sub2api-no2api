@@ -55,11 +55,13 @@ describe('useModelWhitelist', () => {
       'gpt-5.2-pro', 'gpt-5.2-pro-2025-12-11',
       'gpt-5.6', 'gpt-5.5',
       'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-2026-03-05',
-      'gpt-5.3-codex-spark', 'gpt-4o-audio-preview', 'gpt-4o-realtime-preview'
+      'gpt-5.3-codex-spark'
     ]) {
       expect(globalIds).toContain(id)
       expect(getModelsByPlatform('openai')).not.toContain(id)
     }
+    expect(globalIds).not.toContain('gpt-4o-audio-preview')
+    expect(globalIds).not.toContain('gpt-4o-realtime-preview')
     expect(globalIds).not.toContain('gpt-reserve')
   })
 
@@ -148,14 +150,18 @@ describe('useModelWhitelist', () => {
     expect(models).toContain('gemini-2.5-flash-image')
     expect(models).toContain('gemini-3.1-flash-image')
     expect(models.indexOf('gemini-3.1-flash-image')).toBeLessThan(models.indexOf('gemini-2.0-flash'))
-    expect(models.indexOf('gemini-2.5-flash-image')).toBeLessThan(models.indexOf('gemini-2.5-flash'))
+    expect(models.indexOf('gemini-2.5-flash-image')).toBeLessThan(models.indexOf('gemini-2.0-flash'))
+    expect(models).not.toContain('gemini-2.5-flash')
+    expect(models).not.toContain('gemini-2.5-pro')
   })
 
   it('antigravity 模型列表会把新的 Gemini 图片模型排在前面', () => {
     const models = getModelsByPlatform('antigravity')
 
-    expect(models.indexOf('gemini-3.1-flash-image')).toBeLessThan(models.indexOf('gemini-2.5-flash'))
+    expect(models.indexOf('gemini-3.1-flash-image')).toBeLessThan(models.indexOf('gemini-2.5-flash-lite'))
     expect(models.indexOf('gemini-2.5-flash-image')).toBeLessThan(models.indexOf('gemini-2.5-flash-lite'))
+    expect(models).not.toContain('gemini-2.5-flash')
+    expect(models).not.toContain('gemini-2.5-pro')
   })
 
   it('antigravity 模型列表包含 Gemini 3.1 Pro 通用别名', () => {
@@ -164,18 +170,24 @@ describe('useModelWhitelist', () => {
     expect(models).toContain('gemini-3.1-pro')
   })
 
-  it('Gemini 4 Argon 在 gemini 与 antigravity 平台使用对应真实模型 ID 与预设映射', () => {
-    expect(getModelsByPlatform('gemini')).toContain('gemini-4-argon')
+  it('即将退役的模型已提前从默认模型列表与直通预设中移除，同时保留迁移映射预设', () => {
+    expect(getModelsByPlatform('gemini')).not.toContain('gemini-4-argon')
+    expect(getModelsByPlatform('claude')).not.toContain('claude-sonnet-4-5-20250929')
+    expect(getModelsByPlatform('claude')).not.toContain('claude-opus-4-5-20251101')
     const agModels = getModelsByPlatform('antigravity')
     expect(agModels).not.toContain('gemini-4-argon')
-    expect(agModels).toContain('gemini-4-argon-high')
-    expect(agModels).toContain('gemini-4-argon-medium')
-    expect(agModels).toContain('gemini-4-argon-low')
-    expect(getPresetMappingsByPlatform('antigravity')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ from: 'gemini-4-argon', to: 'gemini-4-argon-high' }),
-      expect.objectContaining({ from: 'gemini-4-argon-high', to: 'gemini-4-argon-high' }),
-      expect.objectContaining({ from: 'gemini-4-argon-medium', to: 'gemini-4-argon-medium' }),
-      expect.objectContaining({ from: 'gemini-4-argon-low', to: 'gemini-4-argon-low' })
+    expect(agModels).not.toContain('gemini-4-argon-high')
+    expect(agModels).not.toContain('gemini-4-argon-medium')
+    expect(agModels).not.toContain('gemini-4-argon-low')
+    expect(agModels).not.toContain('claude-sonnet-4-5')
+    expect(agModels).not.toContain('claude-opus-4-5-thinking')
+    const agPresets = getPresetMappingsByPlatform('antigravity')
+    expect(agPresets.map((item) => item.to)).not.toContain('gemini-4-argon-high')
+    expect(agPresets.map((item) => item.to)).not.toContain('claude-sonnet-4-5')
+    expect(agPresets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ from: 'gemini-4-carbon', to: 'gemini-4-carbon' }),
+      expect.objectContaining({ from: 'claude-sonnet-4-5-20250929', to: 'claude-sonnet-4-6' }),
+      expect.objectContaining({ from: 'claude-opus-4-5-20251101', to: 'claude-opus-4-6-thinking' })
     ]))
   })
 

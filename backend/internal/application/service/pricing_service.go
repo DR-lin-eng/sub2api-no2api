@@ -105,14 +105,14 @@ var (
 		SupportsPromptCaching:           true,
 	}
 	openAIGPT56SolFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   4e-06,
-		InputCostPerTokenPriority:           8e-06,
-		OutputCostPerToken:                  2e-05,
-		OutputCostPerTokenPriority:          4e-05,
-		CacheCreationInputTokenCost:         5e-06,
-		CacheCreationInputTokenCostPriority: 1e-05,
-		CacheReadInputTokenCost:             4e-07,
-		CacheReadInputTokenCostPriority:     8e-07,
+		InputCostPerToken:                   5e-06,
+		InputCostPerTokenPriority:           1e-05,
+		OutputCostPerToken:                  3e-05,
+		OutputCostPerTokenPriority:          6e-05,
+		CacheCreationInputTokenCost:         6.25e-06,
+		CacheCreationInputTokenCostPriority: 1.25e-05,
+		CacheReadInputTokenCost:             5e-07,
+		CacheReadInputTokenCostPriority:     1e-06,
 		LongContextInputTokenThreshold:      openAIGPT54LongContextInputThreshold,
 		LongContextInputCostMultiplier:      openAIGPT54LongContextInputMultiplier,
 		LongContextOutputCostMultiplier:     openAIGPT54LongContextOutputMultiplier,
@@ -773,7 +773,7 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 
 	// 标准化模型名称（同时兼容 "models/xxx"、VertexAI 资源名等前缀）
 	modelLower := strings.ToLower(strings.TrimSpace(modelName))
-	lookupCandidates := append(s.buildModelLookupCandidates(modelLower), claude55PricingID(modelLower), claude52PricingID(modelLower))
+	lookupCandidates := append(s.buildModelLookupCandidates(modelLower), claude55PricingID(modelLower), claude52PricingID(modelLower), claude5PricingID(modelLower))
 
 	// 1. 精确匹配
 	for _, candidate := range lookupCandidates {

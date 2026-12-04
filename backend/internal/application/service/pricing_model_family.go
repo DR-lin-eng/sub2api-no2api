@@ -34,6 +34,16 @@ func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
 		}
 		return claude52FallbackPricing
 	}
+	if claude55PricingID(model) == "" {
+		if id := claude5PricingID(model); id != "" {
+			if pricing, ok := s.pricingData[id]; ok {
+				return pricing
+			}
+			if card := claude5FallbackCard(id); card != nil {
+				return card
+			}
+		}
+	}
 	// modelFamily 定义一个模型系列的匹配和定价查找规则。
 	type modelFamily struct {
 		name    string   // 系列名称
