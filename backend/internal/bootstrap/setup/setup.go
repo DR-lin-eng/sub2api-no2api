@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,8 +18,8 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/infrastructure/repository"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 
-	_ "github.com/lib/pq"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"gopkg.in/yaml.v3"
@@ -184,10 +185,20 @@ func NeedsSetup() bool {
 }
 
 func buildPostgresDSN(cfg *DatabaseConfig, dbName string) string {
-	return fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Host, cfg.Port, cfg.User, cfg.Password, dbName, cfg.SSLMode,
-	)
+	database := config.DatabaseConfig{
+		Host:     cfg.Host,
+		Port:     cfg.Port,
+		User:     cfg.User,
+		Password: cfg.Password,
+		DBName:   dbName,
+		SSLMode:  cfg.SSLMode,
+	}
+	// Setup runs before config.yaml exists, so honor the same environment
+	// override the server uses for database.query_exec_mode.
+	if mode := strings.TrimSpace(os.Getenv("DATABASE_QUERY_EXEC_MODE")); slices.Contains(config.DatabaseQueryExecModes, mode) {
+		database.QueryExecMode = mode
+	}
+	return database.DSN()
 }
 
 func buildDatabaseConnectionDSNs(cfg *DatabaseConfig) (bootstrapDSN, targetDSN string) {
@@ -201,7 +212,7 @@ func TestDatabaseConnection(cfg *DatabaseConfig) error {
 	// created yet, so the bootstrap connection must use PostgreSQL's maintenance DB.
 	defaultDSN, targetDSN := buildDatabaseConnectionDSNs(cfg)
 
-	db, err := sql.Open("postgres", defaultDSN)
+	db, err := pgsql.Open(defaultDSN)
 	if err != nil {
 		return fmt.Errorf("failed to connect to PostgreSQL: %w", err)
 	}
@@ -247,7 +258,7 @@ func TestDatabaseConnection(cfg *DatabaseConfig) error {
 	}
 	db = nil
 
-	targetDB, err := sql.Open("postgres", targetDSN)
+	targetDB, err := pgsql.Open(targetDSN)
 	if err != nil {
 		return fmt.Errorf("failed to connect to database '%s': %w", cfg.DBName, err)
 	}
@@ -377,7 +388,7 @@ func acquireSetupAdvisoryLock(cfg *SetupConfig) (func(), error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("nil setup config")
 	}
-	db, err := sql.Open("postgres", buildPostgresDSN(&cfg.Database, "postgres"))
+	db, err := pgsql.Open(buildPostgresDSN(&cfg.Database, "postgres"))
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +426,7 @@ func openSetupTargetDB(cfg *SetupConfig) (*sql.DB, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("nil setup config")
 	}
-	return sql.Open("postgres", buildPostgresDSN(&cfg.Database, cfg.Database.DBName))
+	return pgsql.Open(buildPostgresDSN(&cfg.Database, cfg.Database.DBName))
 }
 
 func isDatabaseInstalled(cfg *SetupConfig) (bool, error) {
@@ -523,13 +534,9 @@ func createInstallLock() error {
 }
 
 func initializeDatabase(cfg *SetupConfig) error {
-	dsn := fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Database.Host, cfg.Database.Port, cfg.Database.User,
-		cfg.Database.Password, cfg.Database.DBName, cfg.Database.SSLMode,
-	)
+	dsn := buildPostgresDSN(&cfg.Database, cfg.Database.DBName)
 
-	db, err := sql.Open("postgres", dsn)
+	db, err := pgsql.Open(dsn)
 	if err != nil {
 		return err
 	}
@@ -553,13 +560,9 @@ func (cfg *SetupConfig) migrationTimeout() time.Duration {
 }
 
 func createAdminUser(cfg *SetupConfig) (bool, string, error) {
-	dsn := fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Database.Host, cfg.Database.Port, cfg.Database.User,
-		cfg.Database.Password, cfg.Database.DBName, cfg.Database.SSLMode,
-	)
+	dsn := buildPostgresDSN(&cfg.Database, cfg.Database.DBName)
 
-	db, err := sql.Open("postgres", dsn)
+	db, err := pgsql.Open(dsn)
 	if err != nil {
 		return false, "", err
 	}

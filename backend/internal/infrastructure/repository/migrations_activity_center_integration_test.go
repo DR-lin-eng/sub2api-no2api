@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"net/url"
 	"os"
 	"strings"
@@ -41,7 +42,7 @@ func activityMigrationDB(t *testing.T) *sql.DB {
 	dsn, err := url.Parse(integrationPostgresDSN)
 	require.NoError(t, err)
 	dsn.Path = "/" + name
-	db, err := sql.Open("postgres", dsn.String())
+	db, err := pgsql.Open(dsn.String())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	db.SetMaxOpenConns(2)

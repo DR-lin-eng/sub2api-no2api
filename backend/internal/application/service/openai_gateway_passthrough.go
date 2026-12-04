@@ -1622,6 +1622,12 @@ func sanitizeOpenAICapacityShedErrorForClient(payload []byte) ([]byte, bool) {
 	return updated, changed
 }
 
+// openAIStreamFailedAfterOutputKind is the ops upstream-error kind for failures
+// that arrive after semantic output was committed downstream. The stream cannot
+// be replayed, so these events are diagnostics-only and stay distinguishable
+// from pre-output failover attempts.
+const openAIStreamFailedAfterOutputKind = "stream_failed_after_output"
+
 func (s *OpenAIGatewayService) recordOpenAIStreamUpstreamError(
 	c *gin.Context,
 	account *Account,
@@ -2196,7 +2202,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 					}
 				} else if openAIStreamFailureIsExplicitlyRetryable(dataBytes, failedMessage) {
 					s.applyOpenAICapacityModelCooldownForRequest(c, account, dataBytes, mappedModel)
-					s.recordOpenAIStreamUpstreamError(c, account, true, upstreamRequestID, "http_error", dataBytes, failedMessage)
+					s.recordOpenAIStreamUpstreamError(c, account, true, upstreamRequestID, openAIStreamFailedAfterOutputKind, dataBytes, failedMessage)
 					if !capacityFailoverSuppressedLogged && isOpenAIUpstreamCapacityShedEvent(dataBytes) {
 						logOpenAICapacityFailoverSuppressed(ctx, account, "passthrough_sse", upstreamRequestID, eventType)
 						capacityFailoverSuppressedLogged = true

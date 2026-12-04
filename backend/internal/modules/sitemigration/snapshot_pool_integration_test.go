@@ -6,7 +6,7 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
-	"database/sql"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"os"
 	"testing"
 	"time"
@@ -23,7 +23,7 @@ func TestMigrationTransportSnapshotSingleConnection(t *testing.T) {
 	if dsn == "" {
 		t.Skip("requires an isolated migrated site")
 	}
-	db, err := sql.Open("postgres", dsn)
+	db, err := pgsql.Open(dsn)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)

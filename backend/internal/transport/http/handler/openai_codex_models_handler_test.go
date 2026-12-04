@@ -56,6 +56,10 @@ func (r codexModelsFailoverAccountRepo) GetByID(_ context.Context, id int64) (*s
 	return nil, service.ErrNoAvailableAccounts
 }
 
+func (r codexModelsFailoverAccountRepo) ListSchedulableByGroupID(_ context.Context, _ int64) ([]service.Account, error) {
+	return append([]service.Account(nil), r.accounts...), nil
+}
+
 func (r codexModelsFailoverAccountRepo) ListSchedulableByPlatform(_ context.Context, platform string) ([]service.Account, error) {
 	accounts := make([]service.Account, 0, len(r.accounts))
 	for _, account := range r.accounts {
@@ -250,7 +254,7 @@ func TestCodexModelsReturnsLastUpstreamErrorWhenAccountsAreExhausted(t *testing.
 		1: http.StatusServiceUnavailable,
 		2: http.StatusGatewayTimeout,
 	}
-	recorder := performCodexModelsRequest(t, handler, groupID)
+	recorder := performCodexModelsRequestForGroup(t, handler, codexModelsGroupWithoutLocalFallback(groupID), "")
 
 	if got, want := upstream.calls(), []int64{1, 2}; !equalInt64Slices(got, want) {
 		t.Fatalf("upstream account calls: got %v, want %v", got, want)
@@ -271,7 +275,7 @@ func TestCodexModelsHonorsAccountSwitchLimit(t *testing.T) {
 		3: http.StatusGatewayTimeout,
 		4: http.StatusInternalServerError,
 	}
-	recorder := performCodexModelsRequest(t, handler, groupID)
+	recorder := performCodexModelsRequestForGroup(t, handler, codexModelsGroupWithoutLocalFallback(groupID), "")
 
 	if got, want := upstream.calls(), []int64{1, 2, 3}; !equalInt64Slices(got, want) {
 		t.Fatalf("upstream account calls: got %v, want %v", got, want)
@@ -321,16 +325,33 @@ func newCodexModelsFailoverTestHandlerWithAccountCount(firstStatus, accountCount
 
 func performCodexModelsRequest(t *testing.T, handler *OpenAIGatewayHandler, groupID int64) *httptest.ResponseRecorder {
 	t.Helper()
+	return performCodexModelsRequestForGroup(t, handler, &service.Group{ID: groupID, Platform: service.PlatformOpenAI}, "")
+}
+
+func performCodexModelsRequestForGroup(t *testing.T, handler *OpenAIGatewayHandler, group *service.Group, ifNoneMatch string) *httptest.ResponseRecorder {
+	t.Helper()
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1/models?client_version=0.144.0", nil)
-	c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{
-		GroupID: &groupID,
-		Group:   &service.Group{ID: groupID, Platform: service.PlatformOpenAI},
-	})
+	if ifNoneMatch != "" {
+		c.Request.Header.Set("If-None-Match", ifNoneMatch)
+	}
+	groupID := group.ID
+	c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{GroupID: &groupID, Group: group})
 
 	handler.CodexModels(c)
 	return recorder
+}
+
+// codexModelsGroupWithoutLocalFallback only allows models Codex manifests
+// cannot advertise, so the local fallback stays empty and the original
+// upstream error remains observable.
+func codexModelsGroupWithoutLocalFallback(groupID int64) *service.Group {
+	return &service.Group{
+		ID:             groupID,
+		Platform:       service.PlatformOpenAI,
+		ModelAllowlist: service.GroupModelAllowlist{Enabled: true, Models: []string{"gpt-image-2"}},
+	}
 }
 
 func equalInt64Slices(got, want []int64) bool {

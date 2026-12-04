@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "repository": "DR-lin-eng/sub2api-no2api",
+  "pr": 268,
+  "url": "https://github.com/DR-lin-eng/sub2api-no2api/pull/268",
+  "source_base": "2404e02cd5f75596eec34d20ac6e9e59bc5e59cf",
+  "source_head": "ff3e9ecd7db8a56d05e198ee3bb5d447cb4a9a21",
+  "source_diff_sha256": "a66392530b6e99e4a7bd8e9281b504d4bc1bf5ddde0ee53c5cd8eb0bad269361",
+  "verified_code_head": "6ddf958d901cfd2ea7b0e40f26f95c2f75abcbed",
+  "diff_review_closed": true,
+  "capability_complete": true,
+  "current_owners": [
+    "backend/internal/shared/pgsql",
+    "backend/internal/bootstrap/setup",
+    "backend/internal/platform/config/config_storage_ops_types.go",
+    "backend/internal/infrastructure/repository"
+  ],
+  "decision": "采用 pgx stdlib。保留已有兼容修复，默认使用 cache_describe，并让安装和运行复用同一 DSN 构造。使用原生数组参数和有界 bigint 数组编码；验证 PostgreSQL、PgBouncer 事务池 SQL、混合镜像启动与回退。",
+  "reopen_when": "冻结补丁变化，或当前 owner 出现 SQL 类型、数组、计费事务、连接模式或混合版本回归。"
+}

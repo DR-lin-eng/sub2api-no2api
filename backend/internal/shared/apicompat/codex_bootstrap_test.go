@@ -1,6 +1,7 @@
 package apicompat
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -116,5 +117,74 @@ func TestNormalizeCodexCallOutputBootstrap_Heartbeat(t *testing.T) {
 				require.Equal(t, body, got)
 			}
 		})
+	}
+}
+
+func TestNormalizeCodexCallOutputBootstrap_HeartbeatWithUnescapedInstructionsAndHistory(t *testing.T) {
+	heartbeat1 := "<heartbeat>\r\n" +
+		"  <automation_id>automation</automation_id>\r\n" +
+		"  <current_time_iso>2026-11-22T14:55:28.776Z</current_time_iso>\r\n" +
+		"  <instructions>\r\n" +
+		"& 'C:\\Windows\\powershell.exe' -File 'Run-Monitor.ps1'\n" +
+		"find slt<OrderNo> row, evidence runs/verified_<id>.png, keep <nested/> and literal <instructions>x</instructions>.\r\n" +
+		"  </instructions>\r\n" +
+		"</heartbeat>\r\n"
+	heartbeat2 := `<heartbeat><automation_id>automation</automation_id><current_time_iso>2026-11-23T04:58:10.100Z</current_time_iso><instructions>a < b && c > d</instructions></heartbeat>`
+	body := []byte(`{"model":"gpt-5.5","previous_response_id":"resp_hist_1","metadata":{"large":9007199254740993},"input":[` +
+		`{"type":"message","role":"user","content":"initial"},` +
+		`{"type":"function_call","call_id":"call_1","name":"exec","arguments":"{}"},` +
+		`{"type":"function_call_output","call_id":"call_1","output":"ok"},` +
+		`{"type":"web_search_call","status":"completed"},` +
+		`{"type":"tool_search_call","id":"ts_1","arguments":{"query":"repo"}},` +
+		`{"type":"item_reference","id":"item_1"},` +
+		`{"type":"function_call_output","id":"fco_tabs","namespace":"agent","name":"browser_tabs","output":"<tabs/>"},` +
+		`{"type":"function_call_output","id":"fco_1","namespace":"codex_app","name":"automation_update","output":` + string(mustMarshalJSON(t, heartbeat1)) + `},` +
+		`{"type":"function_call_output","id":"fco_2","namespace":"codex_app","name":"automation_update","output":` + string(mustMarshalJSON(t, heartbeat2)) + `}` +
+		`]}`)
+
+	got, kind, changed := NormalizeCodexCallOutputBootstrap(body)
+
+	require.True(t, changed)
+	require.Equal(t, CodexBootstrapAutomation, kind)
+	require.Equal(t, "resp_hist_1", gjson.GetBytes(got, "previous_response_id").String())
+	require.Equal(t, "9007199254740993", gjson.GetBytes(got, "metadata.large").Raw)
+	require.Equal(t, "call_1", gjson.GetBytes(got, "input.1.call_id").String())
+	require.Equal(t, "web_search_call", gjson.GetBytes(got, "input.3.type").String())
+	require.Equal(t, heartbeat1, gjson.GetBytes(got, "input.7.content.0.text").String())
+	require.Equal(t, heartbeat2, gjson.GetBytes(got, "input.8.content.0.text").String())
+
+	again, _, changedAgain := NormalizeCodexCallOutputBootstrap(got)
+	require.False(t, changedAgain)
+	require.Equal(t, got, again)
+}
+
+func TestNormalizeCodexCallOutputBootstrap_AutomationAndDelegationCoexist(t *testing.T) {
+	body := []byte(`{"model":"gpt-5.5","input":[` +
+		`{"type":"function_call_output","namespace":"codex_app","name":"create_thread","output":` + string(mustMarshalJSON(t, codexDelegationBootstrapEnvelope)) + `},` +
+		`{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":"<heartbeat><automation_id>wiki</automation_id></heartbeat>"}` +
+		`]}`)
+
+	got, kind, changed := NormalizeCodexCallOutputBootstrap(body)
+
+	require.True(t, changed)
+	require.Equal(t, CodexBootstrapDelegation, kind)
+	require.Equal(t, "message", gjson.GetBytes(got, "input.0.type").String())
+	require.Equal(t, "message", gjson.GetBytes(got, "input.1.type").String())
+}
+
+func TestNormalizeCodexCallOutputBootstrap_HeartbeatRejectsAmbiguousShapes(t *testing.T) {
+	valid := `<heartbeat><automation_id>wiki</automation_id><current_time_iso>2026-09-09T00:33:34.775Z</current_time_iso><instructions>run</instructions></heartbeat>`
+	for _, invalid := range []string{
+		strings.Replace(valid, "2026-09-09T00:33:34.775Z", " 2026-09-09T00:33:34.775Z ", 1),
+		strings.Replace(valid, "</instructions>", "", 1),
+		valid + "<heartbeat><automation_id>dup</automation_id></heartbeat>",
+		`<heartbeat><automation_id>wiki</automation_id><current_time_iso>2026-09-09T00:33:34.775Z</current_time_iso><instructions>a</heartbeat>OUTSIDE<heartbeat><fake>b</fake></instructions></heartbeat>`,
+	} {
+		require.False(t, validCodexAutomationHeartbeat(invalid), invalid)
+	}
+	for _, sibling := range []string{`{"type":"function_call"}`, `{"type":"computer_call"}`, `{"type":"tool_search_call"}`} {
+		body := []byte(`{"model":"gpt-5.5","input":[{"type":"function_call_output","namespace":"codex_app","name":"automation_update","output":` + string(mustMarshalJSON(t, valid)) + `},` + sibling + `]}`)
+		_, _, changed := NormalizeCodexCallOutputBootstrap(body)
+		require.False(t, changed, sibling)
 	}
 }

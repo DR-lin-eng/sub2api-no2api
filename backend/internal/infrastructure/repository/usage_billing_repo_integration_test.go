@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/google/uuid"
-	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
@@ -377,12 +377,12 @@ func TestIncrementUsageBillingAccountQuota_StatementVariantsMatchFullStatement(t
 				}
 
 				if cfg.wantErr {
-					sqlState := func(accountID int64, daily, weekly bool) pq.ErrorCode {
+					sqlState := func(accountID int64, daily, weekly bool) string {
 						tx, err := integrationDB.BeginTx(ctx, nil)
 						require.NoError(t, err)
 						defer func() { _ = tx.Rollback() }()
 						_, err = incrementUsageBillingAccountQuotaWithLimits(ctx, tx, accountID, 2.5, daily, weekly)
-						var pqErr *pq.Error
+						var pqErr *pgsql.Error
 						require.ErrorAs(t, err, &pqErr)
 						return pqErr.Code
 					}

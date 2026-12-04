@@ -25,6 +25,12 @@ type openAIWSIngressRelay struct {
 	promptCacheKey         string
 	storeDisabled          bool
 	hasFunctionCallOutput  bool
+	// allowPrevResponseRecovery permits hiding previous_response_not_found
+	// from the client so the session can replay the turn once with full input.
+	allowPrevResponseRecovery bool
+	// terminateOnRelayedError ends the turn after a relayed
+	// previous_response_not_found, which upstream sends without a terminal event.
+	terminateOnRelayedError bool
 
 	responseID            string
 	usage                 OpenAIUsage
@@ -56,6 +62,9 @@ type openAIWSIngressRelay struct {
 
 func (p *openAIWSIngressPooledSession) sendAndRelay() (*OpenAIForwardResult, error) {
 	relay := openAIWSIngressRelay{openAIWSIngressSession: p.openAIWSIngressSession, turn: p.turn, lease: p.lease, payload: p.current}
+	relay.allowPrevResponseRecovery = !p.previousResponseRecoveryTried &&
+		p.replayInputComplete &&
+		!p.hasCurrentOrReplayFunctionCallOutput(p.current.payloadRaw)
 	if err := relay.sendRequest(); err != nil {
 		return nil, err
 	}
@@ -272,7 +281,7 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*OpenAIForwar
 		}
 	}
 
-	if isTerminalEvent {
+	if isTerminalEvent || r.terminateOnRelayedError {
 		return r.completeResponse(upstreamMessage), nil
 	}
 	return nil, nil
@@ -291,6 +300,7 @@ func (r *openAIWSIngressRelay) handleUpstreamErrorEvent(eventType string, upstre
 		errCode, errType, errMessage := summarizeOpenAIWSErrorEventFieldsFromRaw(errCodeRaw, errTypeRaw, errMsgRaw)
 		recoverablePrevNotFound := fallbackReason == openAIWSIngressStagePreviousResponseNotFound &&
 			r.previousResponseID != "" &&
+			r.allowPrevResponseRecovery &&
 			!r.hasFunctionCallOutput &&
 			r.service.openAIWSIngressPreviousResponseRecoveryEnabled() &&
 			!codexContinuationRecoveryForbidden(r.c) &&
@@ -345,6 +355,9 @@ func (r *openAIWSIngressRelay) handleUpstreamErrorEvent(eventType string, upstre
 				false,
 			)
 		}
+		if fallbackReason == openAIWSIngressStagePreviousResponseNotFound {
+			r.terminateOnRelayedError = true
+		}
 		if !r.wroteDownstream && (isOpenAIWSOverloadError(errCodeRaw, errTypeRaw, errMsgRaw) || isOpenAIWSOverloadPayload(upstreamMessage)) {
 			r.discardRateLimitsPreamble("503_overload_error")
 			r.discardSemanticPreamble("503_overload_error")
@@ -393,7 +406,10 @@ func (r *openAIWSIngressRelay) handleUpstreamErrorEvent(eventType string, upstre
 
 func (r *openAIWSIngressRelay) completeResponse(upstreamMessage []byte) *OpenAIForwardResult {
 	canonicalModel := canonicalOpenAIAccountSchedulingModel(r.account, r.payload.originalModel)
-	terminalEvent := r.service.handleOpenAIWSTerminalTransientFailure(r.ctx, r.account, canonicalModel, r.lease.HandshakeHeaders(), upstreamMessage)
+	terminalEvent := "error"
+	if !r.terminateOnRelayedError {
+		terminalEvent = r.service.handleOpenAIWSTerminalTransientFailure(r.ctx, r.account, canonicalModel, r.lease.HandshakeHeaders(), upstreamMessage)
+	}
 	if r.localFirstEventTTFTMs != nil &&
 		(terminalEvent == "response.completed" || terminalEvent == "response.done") {
 		r.firstTokenMs = r.localFirstEventTTFTMs
@@ -445,9 +461,12 @@ func (r *openAIWSIngressRelay) completeResponse(upstreamMessage []byte) *OpenAIF
 		Duration:                      time.Since(r.startedAt),
 		FirstTokenMs:                  r.firstTokenMs,
 	}
-	if replayInput := r.replayCollector.Items(); len(replayInput) > 0 {
-		result.wsReplayInput = replayInput
-		result.wsReplayInputExists = true
+	if !r.terminateOnRelayedError {
+		result.wsReplayOutputsComplete = r.replayCollector.ReplayComplete()
+		if replayInput := r.replayCollector.Items(); len(replayInput) > 0 {
+			result.wsReplayInput = replayInput
+			result.wsReplayInputExists = true
+		}
 	}
 	if imageCount > 0 {
 		result.ImageCount = imageCount

@@ -841,6 +841,16 @@ func (s *OpenAIGatewayService) ResolveAccountIDByPreviousResponseIDForScheduler(
 	return accountID
 }
 
+// OpenAIWSPreviousResponseAffinityTracked reports whether previous_response_id
+// continuations are pinned to this account. Only WSv2 transports keep that
+// binding; HTTP bridge and HTTP fallbacks rebuild context locally instead.
+func (s *OpenAIGatewayService) OpenAIWSPreviousResponseAffinityTracked(account *Account) bool {
+	if s == nil || account == nil {
+		return false
+	}
+	return s.getOpenAIWSProtocolResolver().Resolve(account).Transport == OpenAIUpstreamTransportResponsesWebsocketV2
+}
+
 func (s *OpenAIGatewayService) resolveAccountByPreviousResponseIDForCapability(
 	ctx context.Context,
 	groupID *int64,

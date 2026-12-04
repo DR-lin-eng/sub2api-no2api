@@ -128,7 +128,13 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesRoute(ctx context.Context, 
 	}
 	if shouldStripOpenAIResponsesInputNamespaces(account, wsDecision.Transport, passthroughEnabled) {
 		keepToolCallNamespaces := shouldKeepOpenAIResponsesToolCallNamespaces(account, wsDecision.Transport, passthroughEnabled, compactPath, c, body)
-		body, err = stripOpenAIResponsesInputNamespaces(body, keepToolCallNamespaces)
+		keepExternalMessageNamespaces := shouldKeepOpenAIResponsesExternalMessageNamespaces(
+			account, wsDecision.Transport, passthroughEnabled, compactPath,
+		)
+		body, err = stripOpenAIResponsesInputNamespacesWithOptions(body, openAIResponsesInputNamespaceStripOptions{
+			keepToolCallNamespaces:        keepToolCallNamespaces,
+			keepExternalMessageNamespaces: keepExternalMessageNamespaces,
+		})
 		if err != nil {
 			setOpsUpstreamError(c, http.StatusBadRequest, err.Error(), "")
 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{

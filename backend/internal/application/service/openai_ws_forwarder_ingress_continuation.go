@@ -107,6 +107,11 @@ func (p *openAIWSIngressPooledSession) prepareTurn() (openAIWSIngressTurnContinu
 		p.replayInput = nextReplayInput
 		p.replayInputExists = nextReplayInputExists
 	}
+	// The local replay only stands in for previous_response_id when it holds the
+	// whole chain: either no anchor is needed or the anchor is the last turn and
+	// every one of its output items was captured.
+	p.replayInputComplete = replayInputErr == nil && (currentPreviousResponseID == "" ||
+		(p.previous.replayInputComplete && currentPreviousResponseID == expectedPrev))
 	replayHasFunctionCallOutput := p.replayInputExists &&
 		openAIWSRawItemsHasFunctionCallOutput(p.replayInput)
 	hasFunctionCallOutput = hasFunctionCallOutput || replayHasFunctionCallOutput
@@ -149,6 +154,17 @@ func (p *openAIWSIngressPooledSession) reconcilePreviousResponseID(currentPrevio
 				truncateOpenAIWSLogValue(p.connID, openAIWSIDValueMaxLen),
 				normalizeOpenAIWSLogValue(strictReason),
 				truncateOpenAIWSLogValue(strictErr.Error(), openAIWSLogValueMaxLen),
+				truncateOpenAIWSLogValue(currentPreviousResponseID, openAIWSIDValueMaxLen),
+				truncateOpenAIWSLogValue(expectedPrev, openAIWSIDValueMaxLen),
+				hasFunctionCallOutput,
+			)
+		} else if !shouldKeepPreviousResponseID && !p.previous.replayInputComplete {
+			logOpenAIWSModeInfo(
+				"ingress_ws_prev_response_strict_eval account_id=%d turn=%d conn_id=%s action=keep_previous_response_id reason=%s drop_reason=incomplete_replay_history previous_response_id=%s expected_previous_response_id=%s has_function_call_output=%v",
+				p.account.ID,
+				p.turn,
+				truncateOpenAIWSLogValue(p.connID, openAIWSIDValueMaxLen),
+				normalizeOpenAIWSLogValue(strictReason),
 				truncateOpenAIWSLogValue(currentPreviousResponseID, openAIWSIDValueMaxLen),
 				truncateOpenAIWSLogValue(expectedPrev, openAIWSIDValueMaxLen),
 				hasFunctionCallOutput,
@@ -251,7 +267,7 @@ func (p *openAIWSIngressPooledSession) recoverPreviousResponseNotFound(relayErr 
 	if !isOpenAIWSIngressPreviousResponseNotFound(relayErr) {
 		return false
 	}
-	if p.previousResponseRecoveryTried || !p.service.openAIWSIngressPreviousResponseRecoveryEnabled() {
+	if p.previousResponseRecoveryTried || !p.service.openAIWSIngressPreviousResponseRecoveryEnabled() || !p.replayInputComplete {
 		return false
 	}
 	// 携带 function_call_output 的请求不能丢弃 previous_response_id：

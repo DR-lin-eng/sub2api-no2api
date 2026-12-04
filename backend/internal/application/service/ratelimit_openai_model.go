@@ -163,6 +163,18 @@ func (s *RateLimitService) HandleUpstreamModelNotFound(ctx context.Context, acco
 	if shouldSkipCodexPlanGatedImageModelCooldown(ctx, reason, requestedModel, modelKey) {
 		return true
 	}
+	if account.IsPoolMode() && !account.IsCustomErrorCodesEnabled() {
+		// Pool mode still fails the attempt over but writes no default cooldown:
+		// the pool may serve the model again once its members recover. An
+		// explicit temporary-unschedulable rule still applies.
+		ruleCtx := withTempUnschedulableModel(ctx, []string{requestedModel})
+		if tempUnschedRulesApply(account, statusCode, responseBody, tempUnschedulableModel(ruleCtx, nil)) &&
+			s.tryTempUnschedulable(ruleCtx, account, statusCode, responseBody) {
+			return true
+		}
+		slog.Info("upstream_model_not_found_pool_mode_cooldown_skipped", "account_id", account.ID, "model", modelKey, "reason", reason)
+		return true
+	}
 	resetAt := time.Now().Add(cooldown)
 	if err := s.accountRepo.SetModelRateLimit(ctx, account.ID, modelKey, resetAt, reason); err != nil {
 		slog.Warn("upstream_model_not_found_set_model_rate_limit_failed", "account_id", account.ID, "model", modelKey, "reason", reason, "error", err)

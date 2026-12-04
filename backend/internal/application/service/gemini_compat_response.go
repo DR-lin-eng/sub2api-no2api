@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -9,8 +10,10 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
@@ -27,7 +30,9 @@ type geminiStreamResult struct {
 	deliveredImages  int
 }
 
-func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context, resp *http.Response, originalModel string) (*ClaudeUsage, error) {
+// handleNonStreamingResponse 转换非流式响应。renderWithAntigravity 为 true 时响应体由 antigravity 的非流式处理器渲染，
+// 计费用量仍取自上游 usageMetadata。
+func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context, resp *http.Response, originalModel string, renderWithAntigravity bool) (*ClaudeUsage, error) {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadGateway, "upstream_error", "Failed to read upstream response")
@@ -44,6 +49,19 @@ func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context,
 	observer.ObserveGemini(unwrappedBody)
 	observeGeminiImageOutputs(c, unwrappedBody)
 
+	if renderWithAntigravity {
+		claudeResp, _, err := antigravity.TransformGeminiToClaudeWithOptions(unwrappedBody, originalModel, geminiVertexResponseOptions)
+		if err != nil {
+			return nil, s.writeClaudeError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
+		}
+		c.Data(http.StatusOK, "application/json", claudeResp)
+		usage := extractGeminiUsage(unwrappedBody)
+		if usage == nil {
+			usage = &ClaudeUsage{}
+		}
+		return usage, nil
+	}
+
 	var geminiResp map[string]any
 	if err := jsonx.Unmarshal(unwrappedBody, &geminiResp); err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
@@ -53,6 +71,65 @@ func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context,
 	c.JSON(http.StatusOK, claudeResp)
 
 	return usage, nil
+}
+
+// geminiVertexResponseOptions 是 Vertex 账号 /v1/messages 响应（流式与非流式）的渲染选项。
+// text part 的签名不回给客户端：只为承载它而输出的空 thinking 块排在文本之后时，
+// Claude Code 把最后一个块当作结果，得到空结果。Vertex 只强制校验 functionCall part 的签名。
+var geminiVertexResponseOptions = antigravity.ResponseTransformOptions{
+	ThinkingSignaturePrefix: geminiVertexThinkingSignatureMarker,
+	DropTextSignatures:      true,
+}
+
+// handleStreamingResponseWithAntigravity 用 antigravity 的流式处理器把上游 SSE 渲染为 Claude SSE。
+// 计费所需的用量（含图片输出 token）、图片张数与结束标记，按 handleStreamingResponse 的口径逐行取自上游。
+func (s *GeminiMessagesCompatService) handleStreamingResponseWithAntigravity(c *gin.Context, resp *http.Response, startTime time.Time, originalModel string) (*geminiStreamResult, error) {
+	var usage *ClaudeUsage
+	finished := false
+	observeLine := func(line string) {
+		payload := strings.TrimSpace(line)
+		if !strings.HasPrefix(payload, "data:") {
+			return
+		}
+		payload = strings.TrimSpace(strings.TrimPrefix(payload, "data:"))
+		if payload == "" || payload == "[DONE]" {
+			return
+		}
+		unwrappedBytes, err := unwrapGeminiResponse([]byte(payload))
+		if err != nil {
+			return
+		}
+		observer := upstreamResponseModelObserverFromContext(c)
+		if observer == nil {
+			observer = beginUpstreamResponseModelObservation(c)
+		}
+		observer.ObserveGemini(unwrappedBytes)
+		observeGeminiImageOutputs(c, unwrappedBytes)
+		if u := extractGeminiUsage(unwrappedBytes); u != nil {
+			usage = u
+		}
+		if gjson.GetBytes(unwrappedBytes, "candidates.0.finishReason").String() != "" {
+			finished = true
+		}
+	}
+
+	streamRes, err := streamGeminiSSEAsClaude(c, resp, startTime, originalModel, s.cfg, observeLine, geminiVertexResponseOptions)
+	if err != nil {
+		return nil, err
+	}
+	// 与 handleStreamingResponse 一致：客户端断开前没有可计费输出时按读取失败返回，不记零用量。
+	if streamRes.clientDisconnect && !usage.hasObservedTokens() && observedGeminiImageOutputs(c) == 0 {
+		return nil, fmt.Errorf("stream read error: %w", context.Canceled)
+	}
+	if usage == nil {
+		usage = &ClaudeUsage{}
+	}
+	return &geminiStreamResult{
+		usage:            usage,
+		firstTokenMs:     streamRes.firstTokenMs,
+		clientDisconnect: streamRes.clientDisconnect,
+		finished:         finished,
+	}, nil
 }
 
 func writeSSE(w io.Writer, event string, data any) {

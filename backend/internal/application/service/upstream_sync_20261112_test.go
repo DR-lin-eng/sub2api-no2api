@@ -82,11 +82,11 @@ func TestAntigravityProArgonCooldownDoesNotBlockFlash(t *testing.T) {
 	cache := &AccountUsageService{cache: NewUsageCache()}
 	window := &UsageProgress{RemainingSeconds: 7}
 	cache.cache.antigravityCache.Store(int64(3), &antigravityUsageCache{usageInfo: &UsageInfo{FiveHour: window}, timestamp: time.Now()})
-	read, ok := cache.cachedAntigravityUsage(3, false)
+	read, ok := cache.cachedAntigravityUsage(3, [32]byte{}, false)
 	require.True(t, ok)
 	read.FiveHour.RemainingSeconds = 999
 	require.Equal(t, 7, window.RemainingSeconds)
-	_, ok = cache.cachedAntigravityUsage(3, true)
+	_, ok = cache.cachedAntigravityUsage(3, [32]byte{}, true)
 	require.False(t, ok)
 }
 

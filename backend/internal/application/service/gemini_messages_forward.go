@@ -40,7 +40,10 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 	}
 
 	vertex := account.Type == AccountTypeServiceAccount
-	geminiReq, err := convertClaudeMessagesToGeminiGenerateContentForTarget(body, mappedModel, vertex)
+	// Vertex 账号的响应由 antigravity 处理器渲染：思考内容、thoughtSignature 与缓存用量都会回传给客户端，
+	// 非流式响应同样带思考内容；回给客户端的思考签名带 geminiVertexThinkingSignatureMarker。
+	renderWithAntigravity := account.IsVertexServiceAccount()
+	geminiReq, err := convertClaudeMessagesToGeminiMessagesRequest(body, mappedModel, vertex, true)
 	if err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 	}
@@ -48,7 +51,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", ImageGenerationPermissionMessage())
 	}
 	geminiReq = ensureGeminiFunctionCallThoughtSignatures(geminiReq)
-	includeThoughts := req.Stream && claudeRequestEnablesThinking(body)
+	includeThoughts := (req.Stream || renderWithAntigravity) && claudeRequestEnablesThinking(body)
 	geminiReq = applyGeminiCompatThinkingConfig(geminiReq, body, mappedModel, includeThoughts)
 	originalClaudeBody := body
 
@@ -288,7 +291,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					stageName = "thinking+tools"
 					signatureRetryStage = 2
 				}
-				retryGeminiReq, txErr := convertClaudeMessagesToGeminiGenerateContentForTarget(strippedClaudeBody, mappedModel, vertex)
+				retryGeminiReq, txErr := convertClaudeMessagesToGeminiMessagesRequest(strippedClaudeBody, mappedModel, vertex, true)
 				if txErr == nil {
 					logger.LegacyPrintf("service.gemini_messages_compat", "Gemini account %d: detected signature-related 400, retrying with downgraded Claude blocks (%s)", account.ID, stageName)
 					geminiReq = applyGeminiCompatThinkingConfig(retryGeminiReq, originalClaudeBody, mappedModel, includeThoughts)
@@ -505,7 +508,12 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 	var firstTokenMs *int
 	clientDisconnect, streamFinished := false, false
 	if req.Stream {
-		streamRes, err := s.handleStreamingResponse(c, resp, startTime, originalModel)
+		var streamRes *geminiStreamResult
+		if renderWithAntigravity {
+			streamRes, err = s.handleStreamingResponseWithAntigravity(c, resp, startTime, originalModel)
+		} else {
+			streamRes, err = s.handleStreamingResponse(c, resp, startTime, originalModel)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -528,7 +536,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				usage = usageObj
 			}
 		} else {
-			usage, err = s.handleNonStreamingResponse(c, resp, originalModel)
+			usage, err = s.handleNonStreamingResponse(c, resp, originalModel, renderWithAntigravity)
 			if err != nil {
 				return nil, err
 			}

@@ -312,6 +312,10 @@ type OpenAIForwardResult struct {
 
 	wsReplayInput       []json.RawMessage
 	wsReplayInputExists bool
+	// wsReplayOutputsComplete reports that wsReplayInput holds every output
+	// item of the turn, so a later turn may safely replay it without the
+	// previous_response_id anchor.
+	wsReplayOutputsComplete bool
 	// wsAccountFailoverReplayInput contains the full bridge history needed to
 	// retry a later turn on a replacement account without replaying the turn
 	// that already succeeded on the old account.

@@ -405,7 +405,7 @@ func (f *openAIResponsesStream) handleFailureEnvelope(dataBytes []byte, eventTyp
 		}
 	} else if openAIStreamFailureIsExplicitlyRetryable(dataBytes, f.failedMessage) {
 		f.service.applyOpenAICapacityModelCooldownForRequest(f.c, f.account, dataBytes, f.mappedModel)
-		f.service.recordOpenAIStreamUpstreamError(f.c, f.account, false, f.upstreamRequestID, "http_error", dataBytes, f.failedMessage)
+		f.service.recordOpenAIStreamUpstreamError(f.c, f.account, false, f.upstreamRequestID, openAIStreamFailedAfterOutputKind, dataBytes, f.failedMessage)
 		if !f.capacityFailoverSuppressedLogged && isOpenAIUpstreamCapacityShedEvent(dataBytes) {
 			logOpenAICapacityFailoverSuppressed(f.ctx, f.account, "native_sse", f.upstreamRequestID, eventType)
 			f.capacityFailoverSuppressedLogged = true

@@ -69,6 +69,74 @@ func (a *Account) GetModelRateLimitRemainingTimeWithContext(ctx context.Context,
 	return remaining
 }
 
+const (
+	// modelRateLimitDiagnosticOtherReason buckets empty and unrecognized reasons
+	// so diagnostic cardinality stays bounded.
+	modelRateLimitDiagnosticOtherReason = "other"
+	// modelRateLimitDiagnosticTempUnschedReason covers structured JSON reasons
+	// written by model-level temporary-unschedulable rules.
+	modelRateLimitDiagnosticTempUnschedReason = "temp_unschedulable"
+)
+
+// modelRateLimitDiagnostic describes the active model-level cooldown. It is
+// used only for selection-failure diagnostics, never for scheduling.
+type modelRateLimitDiagnostic struct {
+	Scope     string
+	Reason    string
+	Remaining time.Duration
+}
+
+// activeModelRateLimitDiagnostic returns the longest active model cooldown for
+// the request and its normalized persisted reason.
+func (a *Account) activeModelRateLimitDiagnostic(ctx context.Context, requestedModel string) (modelRateLimitDiagnostic, bool) {
+	if a == nil {
+		return modelRateLimitDiagnostic{}, false
+	}
+	best := modelRateLimitDiagnostic{}
+	found := false
+	for _, key := range a.modelRateLimitKeysForRequest(ctx, requestedModel) {
+		remaining := a.getRateLimitRemainingForKey(key)
+		if remaining <= 0 {
+			continue
+		}
+		if !found || remaining > best.Remaining {
+			_, reason := a.modelRateLimitState(key)
+			best = modelRateLimitDiagnostic{Scope: key, Reason: normalizeModelRateLimitDiagnosticReason(reason), Remaining: remaining}
+			found = true
+		}
+	}
+	return best, found
+}
+
+// modelRateLimitDiagnosticReasonPrefixes lists controlled reasons that write
+// model-level cooldowns, so upstream response text never reaches logs.
+var modelRateLimitDiagnosticReasonPrefixes = []string{
+	upstreamModelNotFoundReason,
+	upstreamCodexPlanGatedModelReason,
+	openAIImageRateLimitReason,
+	openAIModelRateLimitReason,
+	openAIImagesBalanceRateLimitReason,
+	anthropicFableWindowReason,
+	anthropicFableCreditsRequiredReason,
+	bedrockThrottlingReason,
+}
+
+func normalizeModelRateLimitDiagnosticReason(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return modelRateLimitDiagnosticOtherReason
+	}
+	for _, known := range modelRateLimitDiagnosticReasonPrefixes {
+		if raw == known || strings.HasPrefix(raw, known+":") || strings.HasPrefix(raw, known+" ") {
+			return known
+		}
+	}
+	if strings.HasPrefix(raw, "{") {
+		return modelRateLimitDiagnosticTempUnschedReason
+	}
+	return modelRateLimitDiagnosticOtherReason
+}
+
 func (a *Account) modelRateLimitKeysForRequest(ctx context.Context, requestedModel string) []string {
 	if a == nil {
 		return nil

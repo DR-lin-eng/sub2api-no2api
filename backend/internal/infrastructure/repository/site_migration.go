@@ -10,8 +10,8 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/sitemigration"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/google/uuid"
-	"github.com/lib/pq"
 )
 
 func ProvideSiteMigration(db *sql.DB, cfg *config.Config) sitemigration.Store {
@@ -27,7 +27,7 @@ func provisionMigrationDatabase(ctx context.Context, configDB config.DatabaseCon
 	if err != nil || job.Version() != 4 || job.String() != id || name != "sub2api_clone_"+strings.ReplaceAll(id, "-", "") || name == configDB.DBName {
 		return nil, errors.New("invalid clone database")
 	}
-	control, err := sql.Open("postgres", configDB.DSN())
+	control, err := pgsql.Open(configDB.DSN())
 	if err != nil {
 		return nil, err
 	}
@@ -51,14 +51,14 @@ func provisionMigrationDatabase(ctx context.Context, configDB config.DatabaseCon
 	} else if err != nil {
 		return nil, err
 	}
-	if _, err = control.ExecContext(ctx, "CREATE DATABASE "+pq.QuoteIdentifier(name)+" TEMPLATE template0"); err != nil {
-		var pg *pq.Error
+	if _, err = control.ExecContext(ctx, "CREATE DATABASE "+pgsql.QuoteIdentifier(name)+" TEMPLATE template0"); err != nil {
+		var pg *pgsql.Error
 		if !errors.As(err, &pg) || pg.Code != "42P04" {
 			return nil, fmt.Errorf("cannot create isolated database (CREATEDB required): %w", err)
 		}
 	}
 	configDB.DBName = name
-	target, err := sql.Open("postgres", configDB.DSN())
+	target, err := pgsql.Open(configDB.DSN())
 	if err != nil {
 		return nil, err
 	}
@@ -111,10 +111,10 @@ func bindMigrationDatabase(ctx context.Context, db *sql.DB, id, name, marker str
 			return errors.New("clone database ownership marker mismatch")
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "REVOKE ALL PRIVILEGES ON DATABASE "+pq.QuoteIdentifier(name)+" FROM PUBLIC"); err != nil {
+	if _, err = tx.ExecContext(ctx, "REVOKE ALL PRIVILEGES ON DATABASE "+pgsql.QuoteIdentifier(name)+" FROM PUBLIC"); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "GRANT CONNECT, TEMPORARY ON DATABASE "+pq.QuoteIdentifier(name)+" TO CURRENT_USER"); err != nil {
+	if _, err = tx.ExecContext(ctx, "GRANT CONNECT, TEMPORARY ON DATABASE "+pgsql.QuoteIdentifier(name)+" TO CURRENT_USER"); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -266,6 +266,12 @@ func (s *OpenAIGatewayService) handleOpenAIUpstreamTransportError(ctx context.Co
 	}
 
 	class := classifyOpenAITransportError(err)
+	// A pool-mode upstream (e.g. a restarting self-hosted cluster) recovers on
+	// its own, so reachability failures only fail the attempt over. Rejected
+	// proxy credentials are a local configuration fault and still cool down.
+	if class == openAITransportReachability && account.IsPoolMode() {
+		class = openAITransportTransient
+	}
 	if cooldown := class.CooldownDuration(); cooldown > 0 {
 		s.tempUnscheduleOpenAITransportError(ctx, account, safeErr, cooldown)
 	}

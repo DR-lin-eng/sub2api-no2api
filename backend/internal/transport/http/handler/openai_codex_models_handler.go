@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
@@ -70,6 +71,9 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 				return
 			}
 			if lastUpstreamErr != nil {
+				if h.writeLocalCodexModelsFallback(c, apiKey.Group, lastUpstreamErr) {
+					return
+				}
 				h.errorResponse(c, infraerrors.Code(lastUpstreamErr), "upstream_error", infraerrors.Message(lastUpstreamErr))
 				return
 			}
@@ -105,16 +109,25 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			if c.Request.Context().Err() != nil {
 				return
 			}
-			if service.IsRetryableCodexModelsManifestError(err) && switchCount < maxAccountSwitches {
-				addFailedAccountID(&failedAccountIDs, account.ID)
-				switchCount++
-				lastUpstreamErr = err
-				continue
+			if service.IsRetryableCodexModelsManifestError(err) {
+				if switchCount < maxAccountSwitches {
+					addFailedAccountID(&failedAccountIDs, account.ID)
+					switchCount++
+					lastUpstreamErr = err
+					continue
+				}
+				if h.writeLocalCodexModelsFallback(c, apiKey.Group, err) {
+					return
+				}
 			}
 			h.errorResponse(c, infraerrors.Code(err), "upstream_error", infraerrors.Message(err))
 			return
 		}
 		if c.Request.Context().Err() != nil {
+			return
+		}
+		if !manifest.NotModified && service.CodexModelsManifestIsEmpty(manifest.Body) &&
+			h.writeLocalCodexModelsFallback(c, apiKey.Group, errors.New("upstream returned an empty models manifest")) {
 			return
 		}
 		if service.CodexManifestProjectionEnabled(account) {
@@ -154,6 +167,39 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		c.Data(http.StatusOK, "application/json", manifest.Body)
 		return
 	}
+}
+
+// writeLocalCodexModelsFallback serves a locally built manifest when no upstream
+// can serve /models. It returns false when the local list is empty so callers
+// keep the original upstream error.
+func (h *OpenAIGatewayHandler) writeLocalCodexModelsFallback(c *gin.Context, group *service.Group, upstreamErr error) bool {
+	if h == nil || h.gatewayService == nil || c.Request.Context().Err() != nil {
+		return false
+	}
+	var groupID int64
+	if group != nil {
+		groupID = group.ID
+	}
+	reqLog := requestLogger(c, "handler.openai_gateway.codex_models", zap.Int64("group_id", groupID))
+	manifest, configured, err := h.gatewayService.BuildLocalCodexModelsFallbackManifest(c.Request.Context(), group, c.GetHeader("If-None-Match"))
+	if err != nil {
+		reqLog.Warn("openai.codex_models_local_fallback_failed", zap.Error(err), zap.NamedError("upstream_error", upstreamErr))
+		return false
+	}
+	if !configured || manifest == nil {
+		return false
+	}
+	reqLog.Warn("openai.codex_models_local_fallback_served", zap.NamedError("upstream_error", upstreamErr))
+	if manifest.ETag != "" {
+		c.Header("ETag", manifest.ETag)
+	}
+	if manifest.NotModified {
+		c.Status(http.StatusNotModified)
+		c.Writer.WriteHeaderNow()
+		return true
+	}
+	c.Data(http.StatusOK, "application/json", manifest.Body)
+	return true
 }
 
 func filterCodexManifestByAllowlist(body []byte, allowlist service.GroupModelAllowlist) ([]byte, error) {

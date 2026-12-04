@@ -37,6 +37,12 @@ type serverTimingConn struct {
 	driver.Conn
 }
 
+// Unwrap exposes the underlying driver connection for driver-specific
+// operations such as COPY.
+func (c *serverTimingConn) Unwrap() driver.Conn {
+	return c.Conn
+}
+
 func (c *serverTimingConn) Prepare(query string) (driver.Stmt, error) {
 	stmt, err := c.Conn.Prepare(query)
 	if err != nil {

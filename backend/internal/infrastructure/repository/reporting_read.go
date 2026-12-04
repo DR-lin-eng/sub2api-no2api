@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 const disableParallelReportingSQL = "SET LOCAL max_parallel_workers_per_gather = 0"
@@ -38,7 +38,7 @@ func isReportingSharedMemoryExhausted(err error) bool {
 	if err == nil {
 		return false
 	}
-	var pqErr *pq.Error
+	var pqErr *pgsql.Error
 	if errors.As(err, &pqErr) {
 		return pqErr.Code == "53100" && strings.Contains(strings.ToLower(pqErr.Message), "shared memory segment")
 	}

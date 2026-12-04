@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -24,7 +25,13 @@ type antigravityCompatStreamSession struct {
 	// so later failures must be reported as SSE errors instead of failover.
 	preContentKeepaliveSent     bool
 	preContentKeepaliveInterval time.Duration
+	// upstreamFailed records a terminal Claude error event (for example an
+	// invalid-output finish without visible content) so the stream is not
+	// finalized as a successful response.
+	upstreamFailed bool
 }
+
+var errAntigravityCompatUpstreamFailed = errors.New("antigravity upstream finished without visible content")
 
 func newAntigravityCompatStreamSession(
 	model string,
@@ -79,12 +86,19 @@ func (s *antigravityCompatStreamSession) finish() (*antigravityStreamResult, err
 	if !s.hasMeaningfulData() && !s.writer.Disconnected() {
 		return nil, antigravityCompatEmptyStreamError()
 	}
+	if s.upstreamFailed {
+		return s.result(s.writer.Disconnected()), errAntigravityCompatUpstreamFailed
+	}
 	s.adapter.Finalize(s.writer)
 	return s.result(s.writer.Disconnected()), nil
 }
 
 // ConsumeClaudeStreamEvent implements antigravity.ClaudeStreamEventSink.
 func (s *antigravityCompatStreamSession) ConsumeClaudeStreamEvent(event antigravity.ClaudeStreamEvent) error {
+	if event.Type == "error" {
+		s.upstreamFailed = true
+		return nil
+	}
 	converted := convertAntigravityClaudeStreamEvent(event)
 	eventMeaningful := isMeaningfulAntigravityCompatEvent(&converted)
 	if err := s.budget.observeEvent(

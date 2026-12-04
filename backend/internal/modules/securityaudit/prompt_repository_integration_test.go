@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,7 +26,7 @@ func openPromptAuditIntegrationDB(t testing.TB) *sql.DB {
 	if dsn == "" {
 		t.Skip(promptAuditPostgresTestEnv + " is not set")
 	}
-	db, err := sql.Open("postgres", dsn)
+	db, err := pgsql.Open(dsn)
 	require.NoError(t, err)
 	db.SetMaxOpenConns(16)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

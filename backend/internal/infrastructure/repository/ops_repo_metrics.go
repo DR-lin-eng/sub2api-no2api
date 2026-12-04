@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
-	"github.com/lib/pq"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 func (r *opsRepository) InsertSystemMetrics(ctx context.Context, input *service.OpsInsertSystemMetricsInput) error {
@@ -209,7 +209,7 @@ LIMIT 1`
 	var memPct sql.NullFloat64
 	var networkReceive sql.NullFloat64
 	var networkTransmit sql.NullFloat64
-	var networkInterfaces pq.StringArray
+	var networkInterfaces []string
 	var dbOK sql.NullBool
 	var redisOK sql.NullBool
 	var redisTotal sql.NullInt64
@@ -231,7 +231,7 @@ LIMIT 1`
 		&memPct,
 		&networkReceive,
 		&networkTransmit,
-		&networkInterfaces,
+		pgsql.Array(&networkInterfaces),
 		&dbOK,
 		&redisOK,
 		&redisTotal,
@@ -465,7 +465,7 @@ func opsNullStringArray(values []string) any {
 	if len(values) == 0 {
 		return nil
 	}
-	return pq.Array(values)
+	return pgsql.Array(values)
 }
 
 func opsNullFloat64(v *float64) any {
