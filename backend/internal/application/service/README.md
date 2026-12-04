@@ -30,6 +30,7 @@
 | `openai_live*` | Codex CLI/旧 Desktop Live、Sideband 控制、分钟结算和持久恢复 |
 | `gemini*`, `grok*`, `antigravity*`, `bedrock*` | 各上游协议适配与重试 |
 | `scheduler*`, `channel*`, `ratelimit*`, `concurrency*` | 调度、通道和并发控制 |
+| `model_plaza_health_service.go` | 可选的模型广场健康快照。集群按分钟协调短窗口，六小时趋势单独降频 |
 | `billing*`, `usage*`, `pricing*`, `subscription*` | 计费、用量和订阅 |
 | `media_studio*`, `model_attribute*`, `multimodal_media*`, `video_balance_hold*` | 媒体配置/预估、编译模板属性、有界媒体协议与视频冻结编排；浏览器历史不入服务端存储 |
 | `payment*`, `batch_image*` | 支付应用编排与批量图片任务；支付方式启停统一依据服务商实例和支持类型，见 [支付配置](../../../../docs/PAYMENT_CN.md) |

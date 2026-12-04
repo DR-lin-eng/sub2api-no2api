@@ -81,6 +81,8 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 
 项目内 PR #271 的 SSE 读取泵复用已有缓冲池，维持同步读取、背压和断线排水契约。冻结差异和重开条件见[审查台账](reviews/sse-stream-pump-20261204/DIFF_REVIEW.json)。
 
+项目内 PR #272 的模型广场被动健康度默认关闭，启用后复用日志索引和集群租约。原覆盖索引迁移和 HTTP 请求同步聚合已关闭，见[审查台账](reviews/model-plaza-health-20261204/DIFF_REVIEW.json)。
+
 
 2026-11-24 的上游增量审查见[审查记录](UPSTREAM_SYNC_20261124.md)及[机器台账](reviews/upstream-sync-20261124/UPSTREAM_PRS.json)。#9045 在当前 application owner 中补齐 `response.error` 非流式 400 字段保留，重复的 gorilla/websocket 依赖升级只应用一次。#9008 的自动分组写回和 #9052 的身份变量/WS 分桶保留本地契约，待独立能力设计后重开；上游版本号 0.2.25 不写入本项目。
 
