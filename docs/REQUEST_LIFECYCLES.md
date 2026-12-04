@@ -59,6 +59,8 @@ OpenAI 文本 Responses 流式请求在本地校验和安全检查通过后、�
 
 用户端 API Key 创建与分组修改统一校验每个 `group_id`/`group_bindings` 候选的 active 状态及用户授权；原绑定列表完全不变时，改名或编辑自有 Key 的消费上限仍允许保存，已经停用的旧候选由运行时路由过滤。`quota` 是 Key 的自设消费上限，余额与订阅扣费不因调整它而豁免。
 
+创建请求可通过 `concurrency_limit` 写入现有并发限制字段。编辑器按需调用 `GET /api/v1/keys/client-ip` 获取当前请求的可信客户端地址，响应仅供登录用户读取。见 [密钥编辑与接入配置](reviews/key-editor-20261204/README.md)。
+
 API Key 的 IP 白名单/黑名单随鉴权快照预编译；较大的规则集使用 [IP 前缀布隆过滤器](../backend/internal/shared/ip/README.md) 快速排除不匹配的网络，可能命中时仍执行精确 CIDR 比较。通用与 Gemini 原生入口共用该规则，无额外 DB/Redis 查询，黑名单优先与拒绝响应保持原有语义。
 
 API Key 入口可用 `api_key_auth_cache.bloom.enabled`（环境变量 `API_KEY_AUTH_CACHE_BLOOM_ENABLED`，默认 false）启用共享布隆成员预筛。本地 hot/L1 命中仍不访问 Redis；其余请求先通过一次 Redis Lua 查询，确定不存在即返回原有 401，无 L2 鉴权查询或数据库回源，也不为随机凭据写负缓存。可能存在继续原有鉴权，布隆误判不会授权请求；未完成预热、Redis 出错或位图丢失时回退原查找，原有回源并发上限和 IP 风控继续生效。

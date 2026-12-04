@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "repository": "DR-lin-eng/sub2api-no2api",
+  "pr": 273,
+  "url": "https://github.com/DR-lin-eng/sub2api-no2api/pull/273",
+  "source_base": "56ed96da1a11b6f7e414bb015389863e22f302c0",
+  "source_head": "d62d35075b81123a7e96c9bbf31f513439f73aa2",
+  "source_diff_sha256": "f452f332d4100cef2a08bc7b328b9b2e1b0451163469e98defc37953bca37f88",
+  "project_baseline": "176d7a346649b68a542ce54d5e44706c5466c419",
+  "verified_code_head": "84a4daf0bc1efccae7eb5ab4920d78715ff9f490",
+  "current_owners": [
+    "backend/internal/application/service/api_key_service.go",
+    "backend/internal/transport/http/handler/api_key_handler.go",
+    "frontend/src/features/keys"
+  ],
+  "diff_review_closed": true,
+  "capability_complete": false,
+  "decision": "采用密钥编辑、并发写入与按需接入配置。模板映射到已有协议，只向 OpenAI 和复合分组提供 Codex 远程模型目录。原方案的全平台通用 Codex 模板及媒体组文本模板不采用。",
+  "reopen_when": "现有分组网关新增对应协议、客户端导入契约变化，或密钥写入和滚动升级出现回归。"
+}
