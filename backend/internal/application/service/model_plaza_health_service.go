@@ -132,6 +132,7 @@ type ModelPlazaHealthService struct {
 	loadScope         func(context.Context) (PlazaHealthScope, error)
 	opsMonitorEnabled func(context.Context) bool
 	enabled           bool
+	workerEnabled     bool
 	nowFn             func() time.Time
 
 	snapshot atomic.Pointer[PlazaHealthSnapshot]
@@ -139,7 +140,7 @@ type ModelPlazaHealthService struct {
 	done     chan struct{}
 }
 
-// ProvideModelPlazaHealthService starts the opt-in background snapshot worker.
+// ProvideModelPlazaHealthService starts background snapshot sync and enables aggregation on worker nodes.
 func ProvideModelPlazaHealthService(
 	cfg *config.Config,
 	repo ModelPlazaHealthRepository,
@@ -152,7 +153,8 @@ func ProvideModelPlazaHealthService(
 ) *ModelPlazaHealthService {
 	s := &ModelPlazaHealthService{
 		repo: repo, cache: cache, locks: locks, nowFn: time.Now,
-		enabled: cfg != nil && cfg.Ops.ModelPlazaPassiveHealthEnabled && repo != nil && cache != nil && locks != nil,
+		enabled:       cfg != nil && cfg.Ops.ModelPlazaPassiveHealthEnabled && repo != nil && cache != nil && locks != nil,
+		workerEnabled: cfg != nil && cfg.Deployment.WorkerEnabledResolved(),
 	}
 	if opsService != nil {
 		s.opsMonitorEnabled = opsService.IsMonitoringEnabled
@@ -254,6 +256,9 @@ func (s *ModelPlazaHealthService) refresh(ctx context.Context) error {
 	if cached, ok := s.cache.Get(ctx); ok && (previous == nil || cached.UpdatedAt.After(previous.UpdatedAt)) {
 		s.snapshot.Store(cached)
 		previous = cached
+	}
+	if !s.workerEnabled {
+		return nil
 	}
 	if previous != nil && now.Sub(previous.UpdatedAt) < plazaHealthRefreshInterval {
 		return nil
