@@ -8,8 +8,53 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/migrations"
 	"github.com/stretchr/testify/require"
 )
+
+func TestModelPlazaHealthIndexMigration_PartitionedUsageLogs(t *testing.T) {
+	ctx := context.Background()
+	conn, err := integrationDB.Conn(ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, conn.Close()) }()
+	_, err = conn.ExecContext(ctx, "CREATE SCHEMA plaza_partition_index_test")
+	require.NoError(t, err)
+	defer func() {
+		_, cleanupErr := conn.ExecContext(ctx, "RESET search_path; DROP SCHEMA plaza_partition_index_test CASCADE")
+		require.NoError(t, cleanupErr)
+	}()
+	_, err = conn.ExecContext(ctx, "SET search_path = plaza_partition_index_test, public")
+	require.NoError(t, err)
+	_, err = conn.ExecContext(ctx, `
+		CREATE TABLE usage_logs (
+			created_at timestamptz NOT NULL,
+			group_id bigint, requested_model text, model text,
+			first_token_ms integer, duration_ms integer, output_tokens integer,
+			image_count integer, video_count integer, actual_cost numeric
+		) PARTITION BY RANGE (created_at);
+		CREATE TABLE usage_logs_current PARTITION OF usage_logs
+			FOR VALUES FROM ('2026-01-01T00:00:00Z') TO ('2027-01-01T00:00:00Z');
+	`)
+	require.NoError(t, err)
+	content, err := migrations.FS.ReadFile(modelPlazaHealthIndexMigration)
+	require.NoError(t, err)
+	indexSQL := splitSQLStatements(string(content))[0]
+	require.NoError(t, createModelPlazaHealthIndex(ctx, conn, indexSQL))
+	require.NoError(t, createModelPlazaHealthIndex(ctx, conn, indexSQL))
+	_, err = conn.ExecContext(ctx, `
+		CREATE TABLE usage_logs_future PARTITION OF usage_logs
+			FOR VALUES FROM ('2027-01-01T00:00:00Z') TO ('2028-01-01T00:00:00Z')
+	`)
+	require.NoError(t, err)
+	var indexes int
+	require.NoError(t, conn.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM pg_partition_tree('plaza_partition_index_test.idx_usage_logs_plaza_health_created') p
+		JOIN pg_index i ON i.indexrelid = p.relid
+		WHERE i.indisvalid
+	`).Scan(&indexes))
+	require.Equal(t, 3, indexes, "the parent and both leaf indexes must be valid")
+}
 
 func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 	ctx := context.Background()

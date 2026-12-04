@@ -235,7 +235,7 @@ func applyMigrationsFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 				if stripSQLLineComment(trimmed) == "" {
 					continue
 				}
-				if _, err := lockConn.ExecContext(ctx, trimmed); err != nil {
+				if err := executeConcurrentIndexMigration(ctx, lockConn, name, trimmed); err != nil {
 					return fmt.Errorf("apply migration %s (non-tx statement %d): %w", name, i+1, err)
 				}
 			}

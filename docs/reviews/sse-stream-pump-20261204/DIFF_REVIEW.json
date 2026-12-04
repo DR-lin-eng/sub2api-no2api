@@ -16,6 +16,6 @@
     "backend/internal/application/service/openai_gateway_stream_reader.go",
     "backend/internal/application/service/gateway_forward_compat_stream.go"
   ],
-  "decision": "复用现有 64 KiB scanner 池，在选定的网关 SSE 路径共用读取泵。保留同步读取、上游空闲检查、OpenAI 背压和断线用量排水。停止时释放等待，读协程退出后归还缓冲。",
+  "decision": "统一相关 SSE 路径的读取泵，复用 64 KiB 缓冲并保留负队列容量时的默认值、上下游时序、背压、取消和断线用量排水。",
   "reopen_when": "冻结补丁变化，或当前路径出现缓冲泄漏、事件顺序、断线用量、超时或性能回归。"
 }

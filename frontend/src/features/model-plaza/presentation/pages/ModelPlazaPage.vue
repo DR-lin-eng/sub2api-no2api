@@ -59,25 +59,29 @@ watch(viewerID, async (_current, _previous, onCleanup) => {
   loading.value = true
   loadFailed.value = false
 
-  async function refreshHealth() {
-    if (signal.aborted) return
-    if (document.visibilityState !== 'hidden') {
-      try {
-        const snapshot = await getModelPlazaHealth({ signal })
-        if (!signal.aborted) health.value = snapshot
-      } catch {
-        if (!signal.aborted) health.value = null
-      }
+  async function loadHealth() {
+    if (signal.aborted || document.visibilityState === 'hidden') return
+    try {
+      const snapshot = await getModelPlazaHealth({ signal })
+      if (!signal.aborted) health.value = snapshot
+    } catch {
+      if (!signal.aborted) health.value = null
     }
-    if (!signal.aborted) healthTimer = setTimeout(() => void refreshHealth(), 60_000)
   }
 
-  // 旧节点或关闭健康度的站点只返回价目。健康请求独立刷新。
+  function scheduleHealthRefresh() {
+    if (!signal.aborted) {
+      healthTimer = setTimeout(() => void loadHealth().then(scheduleHealthRefresh), 60_000)
+    }
+  }
+
+  // 首次健康请求与价目独立，旧节点返回 404 时仍能展示价目。
+  const initialHealth = loadHealth()
   try {
     const response = await getModelPlaza({ signal })
     if (signal.aborted) return
     data.value = response
-    if (response.health_enabled) void refreshHealth()
+    if (response.health_enabled) void initialHealth.then(scheduleHealthRefresh)
   } catch {
     if (!signal.aborted) loadFailed.value = true
   } finally {

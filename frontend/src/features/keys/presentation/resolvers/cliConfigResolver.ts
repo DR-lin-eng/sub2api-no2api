@@ -29,14 +29,11 @@ const CODEX_API_KEY_ENV = 'OPENAI_API_KEY'
 const CODEX_DEFAULT_MODELS: Partial<Record<GroupPlatform, string>> = {
   anthropic: 'claude-sonnet-4-6',
   antigravity: 'claude-sonnet-4-6',
+  gemini: 'gemini-2.5-flash',
   deepseek: 'deepseek-chat',
   kimi: 'kimi-k2-0905-preview',
   zhipu: 'glm-4.6',
   minimax: 'MiniMax-M1'
-}
-
-export function supportsCodexModelCatalog(platform?: GroupPlatform | null): boolean {
-  return platform === 'openai' || platform === 'composite'
 }
 
 export function normalizeGatewayBaseUrls(rawBaseUrl: string) {
@@ -295,10 +292,10 @@ function generateOpenAIConfigContent(
   { platform, codexAuthMode, codexRemoteModelCatalog }: ResolveCliFilesInput,
   supportsWebSockets: boolean
 ): string {
-  const openAIExtensions = supportsCodexModelCatalog(platform) || platform === 'multimodal'
+  const openAIExtensions = platform === 'openai' || platform === 'composite' || platform === 'multimodal'
   const model = CODEX_DEFAULT_MODELS[platform] ?? 'gpt-5.6-sol'
   const websocketConfig = supportsWebSockets ? '\nsupports_websockets = true' : ''
-  const catalogConfig = codexRemoteModelCatalog && supportsCodexModelCatalog(platform)
+  const catalogConfig = codexRemoteModelCatalog
     ? `\nmodel_catalog_url = "${escapeTomlBasicString(buildCodexModelCatalogUrl(baseUrl))}"`
     : ''
   const openAIConfig = openAIExtensions
@@ -438,6 +435,9 @@ export function resolveCliFiles(input: ResolveCliFilesInput): FileConfig[] {
     case 'gemini':
       if (clientTab === 'claude') {
         return generateAnthropicFiles(baseRoot, apiKey, shellTab, t)
+      }
+      if (clientTab === 'codex') {
+        return generateOpenAIFiles(apiBase, input)
       }
       return [generateGeminiCliContent(baseRoot, apiKey, shellTab, t)]
     case 'antigravity':

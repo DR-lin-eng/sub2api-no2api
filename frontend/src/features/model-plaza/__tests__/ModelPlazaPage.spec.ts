@@ -37,11 +37,13 @@ describe('Model Plaza price and health loading', () => {
   it('keeps the pricing page working against an older or disabled server', async () => {
     const catalog = { description: 'Previous API', groups: [] }
     prices.mockResolvedValue(catalog)
+    health.mockRejectedValue(new Error('health endpoint is unavailable'))
     const page = shallowMount(ModelPlazaPage)
     try {
       await flushPromises()
       expect(page.findComponent(ModelPlazaContent).props('response')).toEqual(catalog)
-      expect(health).not.toHaveBeenCalled()
+      expect(health).toHaveBeenCalledTimes(1)
+      expect(page.findComponent(ModelPlazaContent).props('health')).toBeNull()
     } finally {
       page.unmount()
     }

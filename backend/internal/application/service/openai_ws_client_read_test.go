@@ -15,6 +15,49 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestWatchOpenAIWSClientCancelsAdmissionOnPeerClose(t *testing.T) {
+	result := make(chan error, 1)
+	waiting := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := coderws.Accept(w, r, nil)
+		if err != nil {
+			result <- err
+			return
+		}
+		ctx, stopReader := WatchOpenAIWSClient(r.Context(), conn)
+		defer stopReader()
+		_, _, err = ReadOpenAIWSClientMessage(ctx, conn, time.Second, coderws.StatusPolicyViolation, "missing frame")
+		if err != nil {
+			result <- err
+			return
+		}
+		waitCtx, stopWaiting := OpenAIWSClientAdmissionContext(ctx)
+		defer stopWaiting()
+		close(waiting)
+		<-waitCtx.Done()
+		result <- context.Cause(waitCtx)
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	conn, _, err := coderws.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	require.NoError(t, err)
+	defer func() { _ = conn.CloseNow() }()
+	require.NoError(t, conn.Write(ctx, coderws.MessageText, []byte(`{"type":"response.create","model":"gpt-5.4"}`)))
+	select {
+	case <-waiting:
+	case <-ctx.Done():
+		t.Fatal("server never entered admission")
+	}
+	require.NoError(t, conn.Close(coderws.StatusNormalClosure, "done waiting"))
+	select {
+	case err := <-result:
+		require.Equal(t, coderws.StatusNormalClosure, coderws.CloseStatus(err))
+	case <-ctx.Done():
+		t.Fatal("peer close did not cancel admission")
+	}
+}
+
 func TestReadOpenAIWSClientMessageRejectsDuplicateModels(t *testing.T) {
 	for _, followup := range []bool{false, true} {
 		for _, messageType := range []coderws.MessageType{coderws.MessageText, coderws.MessageBinary} {

@@ -4,7 +4,7 @@
 
 「填入当前 IP」读取登录请求上的统一可信代理解析结果。接口返回 `Cache-Control: private, no-store`，表单关闭或更换时取消请求。更新复用已有数据库列、迁移记录和 Redis 缓存格式。
 
-接入弹窗按分组的现有协议分配模板。OpenAI 的 Claude Code 入口遵循消息转发开关。Antigravity 原生模板使用专用前缀，OpenAI 兼容模板使用通用 `/v1`。Gemini 提供 Gemini CLI 和 Messages 兼容配置，Codex 远程模型目录限 OpenAI 与复合分组。TypeSafe 保留 System One 配置，多模态分组保留原媒体接入说明。
+恢复原 PR 的全平台所选 Codex 模板和媒体组 Claude Code、GUI、IDE、SDK 文本模板。保留 TypeSafe 的 System One 入口和 Claude Code 专用组选项。页面提示实际网关的文本 Key、Messages 转发、Gemini Responses 和 Codex 远程目录适用条件。Antigravity 的 OpenAI 兼容模板继续走通用 `/v1`。
 
 GUI、IDE 和 SDK 适用的 API 地址按协议区分。Cherry Studio 导入使用 `type` 字段，Chatbox 导入使用 OpenAI 兼容地址。代码预览使用 Vue 文本节点渲染，两款客户端的导入载荷对照实现和文档核验。参见 [Cherry Studio 导入实现](https://github.com/CherryHQ/cherry-studio/blob/main/src/renderer/pages/settings/ProviderSettings/hooks/useProviderDeepLinkImport.ts) 和 [Chatbox 导入规范](https://github.com/chatboxai/chatbox-docs/blob/main/guides/providers/import-config.md)。
 

@@ -249,12 +249,11 @@ func TestModelPlazaHealthService_LeaseLimitsRefreshAndSnapshotExpires(t *testing
 	first.nowFn = func() time.Time { return now }
 	second.nowFn = first.nowFn
 
+	require.NotNil(t, first.GetSnapshot(ctx), "a cold worker can refresh as part of a request")
 	for range 10 {
-		require.Nil(t, first.GetSnapshot(ctx))
+		require.Same(t, cache.snapshot, first.GetSnapshot(ctx))
 	}
-	require.Zero(t, repo.calls)
-	require.Zero(t, cache.gets)
-	require.NoError(t, first.refresh(ctx))
+	require.Equal(t, 1, cache.gets)
 	require.NoError(t, second.refresh(ctx))
 	require.Equal(t, 1, repo.calls)
 	require.Equal(t, cache.snapshot, second.GetSnapshot(ctx))
@@ -267,6 +266,7 @@ func TestModelPlazaHealthService_LeaseLimitsRefreshAndSnapshotExpires(t *testing
 	require.Nil(t, second.GetSnapshot(ctx))
 	locks.acquireErr = errors.New("Redis unavailable")
 	require.Error(t, second.refresh(ctx))
+	require.Same(t, cache.snapshot, second.GetSnapshot(ctx), "a refresh error preserves the previous snapshot")
 	require.Equal(t, 1, repo.calls, "Redis outage must not fan out into database scans")
 }
 
@@ -280,22 +280,19 @@ func TestModelPlazaHealthService_APIOnlyReadsSharedSnapshot(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	reader.nowFn = func() time.Time { return now }
 
-	require.NoError(t, reader.refresh(ctx))
 	require.Nil(t, reader.GetSnapshot(ctx))
 
 	cache.snapshot = &PlazaHealthSnapshot{UpdatedAt: now}
-	require.NoError(t, reader.refresh(ctx))
 	require.Same(t, cache.snapshot, reader.GetSnapshot(ctx))
 
 	now = now.Add(plazaHealthRedisTTL)
-	require.NoError(t, reader.refresh(ctx))
 	require.Nil(t, reader.GetSnapshot(ctx))
 	require.Equal(t, 3, cache.gets)
 	require.Zero(t, repo.calls)
 	require.Zero(t, repo.trendCalls)
 }
 
-func TestModelPlazaHealthService_ReusesTrendsUntilRefreshIsDue(t *testing.T) {
+func TestModelPlazaHealthService_RefreshesTrendsWithEachSnapshot(t *testing.T) {
 	ctx := context.Background()
 	repo := &stubModelPlazaHealthRepo{bucketRows: []ModelPlazaBucketRow{
 		{GroupID: 1, ModelKey: "gpt-5.4", BucketIndex: 11, SuccessCount: 6},
@@ -307,31 +304,20 @@ func TestModelPlazaHealthService_ReusesTrendsUntilRefreshIsDue(t *testing.T) {
 
 	require.NoError(t, svc.refresh(ctx))
 	require.Equal(t, 1, repo.trendCalls)
-	first := svc.GetSnapshot(ctx)
-
 	now = now.Add(plazaHealthRefreshInterval)
 	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
 	repo.bucketRows = nil
 	require.NoError(t, svc.refresh(ctx))
-	require.Equal(t, 1, repo.trendCalls)
-	require.Equal(t, first.TrendUpdatedAt, svc.GetSnapshot(ctx).TrendUpdatedAt)
-	require.Equal(t, first.Groups[1].Models["gpt-5.4"].Buckets6h, svc.GetSnapshot(ctx).Groups[1].Models["gpt-5.4"].Buckets6h)
-
-	now = now.Add(plazaHealthTrendInterval)
-	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
-	require.NoError(t, svc.refresh(ctx))
 	require.Equal(t, 2, repo.trendCalls)
-	require.Equal(t, now, svc.GetSnapshot(ctx).TrendUpdatedAt)
+	lastSnapshot := svc.GetSnapshot(ctx)
+	require.Equal(t, now, lastSnapshot.TrendUpdatedAt)
 
-	now = now.Add(plazaHealthTrendInterval)
+	now = now.Add(plazaHealthRefreshInterval)
 	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
 	repo.trendErr = context.DeadlineExceeded
 	repo.succRows = []ModelPlazaSuccessAggRow{{GroupID: 1, ModelKey: "gpt-5.4", Succ15m: 5, Succ60m: 5}}
-	require.NoError(t, svc.refresh(ctx))
-	latest := svc.GetSnapshot(ctx)
-	require.Equal(t, now, latest.UpdatedAt)
-	require.Equal(t, now.Add(-plazaHealthTrendInterval), latest.TrendUpdatedAt)
-	require.Equal(t, PlazaHealthStatusHealthy, latest.Groups[1].Models["gpt-5.4"].Status)
+	require.ErrorIs(t, svc.refresh(ctx), context.DeadlineExceeded)
+	require.Same(t, lastSnapshot, svc.GetSnapshot(ctx))
 }
 
 func TestModelPlazaHealthService_DisabledDoesNotReadRedisOrLogs(t *testing.T) {

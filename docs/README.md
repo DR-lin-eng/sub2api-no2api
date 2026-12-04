@@ -69,6 +69,7 @@
 | [PR #271 网关 SSE 读取泵审查](reviews/sse-stream-pump-20261204/README.md) | 缓冲池、取消与背压、Docker 性能和同库回退 |
 | [PR #272 模型广场健康度](reviews/model-plaza-health-20261204/README.md) | 被动快照、目录权限、PostgreSQL 查询和升级回退 |
 | [PR #273 密钥编辑与接入配置](reviews/key-editor-20261204/README.md) | 并发上限、分组协议、滚动升级和按需加载 |
+| [本次原始 PR 差异复核](reviews/original-pr-reconciliation-20261204/README.md) | 原始提交、恢复行为及各项运行边界 |
 | [上游主线增量审查（2026-11-18）](UPSTREAM_SYNC_20261118.md) | 8 个 PR、缓存 TTL 用量与计费、流式性能和有界超时换号、Docker 升级回退与 CI |
 | [上游主线增量审查（2026-11-17）](UPSTREAM_SYNC_20261117.md) | 2 个 PR、已覆盖 Ultra Fast 计费、已核实 Qwen 输入价卡、能力边界与 Docker 升级回退 |
 | [上游主线增量同步审查（2026-11-16）](UPSTREAM_SYNC_20261116.md) | 61 个冻结 PR、当前 owner 适配、能力边界、性能与 Docker 升级回退 |

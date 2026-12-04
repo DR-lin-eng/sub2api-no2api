@@ -84,7 +84,7 @@ type sseStreamPumpConfig[S sseScanSource, T any] struct {
 	source S
 	// scanBuf 是 source 底层 scanner 使用的池化缓冲，泵 goroutine 退出时归还。
 	scanBuf *sseScannerBuf64K
-	// queueSize 是事件队列容量。
+	// queueSize 是事件队列容量，负数使用默认值。
 	queueSize int
 	// trackReadTime 供按上游读间隔计时的调用方使用。
 	trackReadTime bool
@@ -111,7 +111,11 @@ func startSSEStreamPump[S sseScanSource, T any](cfg sseStreamPumpConfig[S, T]) *
 	// 下游断开后，调用方可能仍需从上游读取最终用量。
 	ctx, stop := context.WithCancel(context.Background())
 	done := ctx.Done()
-	events := make(chan T, cfg.queueSize)
+	queueSize := cfg.queueSize
+	if queueSize < 0 {
+		queueSize = sseStreamPumpDefaultQueueSize
+	}
+	events := make(chan T, queueSize)
 	p := &sseStreamPump[T]{events: events, stop: stop}
 	if cfg.trackReadTime {
 		p.readAt.Store(time.Now().UnixNano())

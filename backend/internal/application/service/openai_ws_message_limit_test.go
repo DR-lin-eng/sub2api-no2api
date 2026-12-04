@@ -68,7 +68,7 @@ func TestParseOpenAIWSMaxMessageBytes(t *testing.T) {
 }
 
 func TestOpenAIWSUpstreamMessageLimitRegistry(t *testing.T) {
-	registry := &openAIWSUpstreamMessageLimitRegistry{limits: newBoundedAccountCache(2)}
+	registry := &openAIWSUpstreamMessageLimitRegistry{}
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 	registry.record(1, openAIWSLimitHeader("134217728"), now)
@@ -97,7 +97,9 @@ func TestOpenAIWSUpstreamMessageLimitRegistry(t *testing.T) {
 	for _, accountID := range []int64{4, 5, 6} {
 		registry.record(accountID, openAIWSLimitHeader("1048576"), now)
 	}
-	require.Equal(t, 2, registry.limits.Len())
+	require.Len(t, registry.limits, 4, "each current account retains its latest limit")
+	registry.record(7, openAIWSLimitHeader("1048576"), now.Add(openAIWSUpstreamMessageLimitTTL+time.Second))
+	require.Len(t, registry.limits, 1, "cleanup keeps the currently observed limit")
 }
 
 func TestOpenAIWSHTTPBridgeThreshold(t *testing.T) {

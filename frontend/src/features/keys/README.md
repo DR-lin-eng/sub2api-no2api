@@ -21,6 +21,6 @@ pnpm exec vitest run src/features/keys
 pnpm run typecheck
 ```
 
-接入弹窗在首次打开时加载，根据分组支持的协议生成 CLI、GUI、IDE 和 SDK 配置。OpenAI 和复合分组可选 Codex 远程模型目录，显式 API Key 模式继续使用 `env_key`。CC Switch 的 provider 配置由 `core/utils/codexAuthConfig.ts` 序列化。见 [PR #273 兼容性与验证](../../../../docs/reviews/key-editor-20261204/README.md)。
+接入弹窗在首次打开时加载，包含原 PR 的全平台 Codex 和媒体组文本模板。所选密钥、分组模型和网关协议决定实际请求权限。CC Switch 的 provider 配置由 `core/utils/codexAuthConfig.ts` 序列化。见 [PR #273 兼容性与验证](../../../../docs/reviews/key-editor-20261204/README.md)。
 
 OpenCode 原生 Anthropic 导出包含 Fable/Mythos 5.2 的 adaptive 与 effort variants，Antigravity 使用独立的已验证目录。新模型开放时序见 [升级边界](../../../../docs/UPSTREAM_SYNC_20261112.md)。

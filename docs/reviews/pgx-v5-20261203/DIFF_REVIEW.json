@@ -15,6 +15,6 @@
     "backend/internal/platform/config/config_storage_ops_types.go",
     "backend/internal/infrastructure/repository"
   ],
-  "decision": "采用 pgx stdlib。保留已有兼容修复，默认使用 cache_describe，并让安装和运行复用同一 DSN 构造。使用原生数组参数和有界 bigint 数组编码；验证 PostgreSQL、PgBouncer 事务池 SQL、混合镜像启动与回退。",
+  "decision": "采用 pgx stdlib。按原 PR 使用 cache_statement 默认值，保留 cache_describe 配置、DSN 转义、原生数组及有界 bigint 编码。安装和运行共用 DSN 构造。",
   "reopen_when": "冻结补丁变化，或当前 owner 出现 SQL 类型、数组、计费事务、连接模式或混合版本回归。"
 }

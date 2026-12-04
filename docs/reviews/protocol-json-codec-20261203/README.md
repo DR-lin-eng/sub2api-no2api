@@ -4,9 +4,9 @@
 
 ## 兼容性与内存
 
-- 原 PR 已覆盖尾随垃圾、解码失败后目标状态和递归工具树。此次沿用相关测试，额外比对具体错误类型。零值目标快解失败后清空再交给标准库，已有值的目标和自定义解码器内部直接使用标准库。
-- go-json v0.12.0 将输入复制到池化缓冲。快速解码上限设为 1 MiB。纯校验沿用标准库，避免复制不断增长的工具参数。
-- 分配 profile 指向 Responses 转 Anthropic 请求转换的内容数组。该请求转换沿用标准库。这个样本的分配字节增幅从早期候选的约 9% 收窄至 5.8%，耗时比当前 main 低 25.1%。
+- JSON 校验、Responses 转 Anthropic 的请求转换和嵌套解码恢复到原 PR 的快速编解码范围。解码失败时保留目标状态和错误语义。
+- go-json v0.12.0 使用池化缓冲。标准库构建和 UseNumber 路径继续可用。
+- 下表是最初合入时的历史对照，当时 Responses 转 Anthropic 请求采用的编解码路径比原 PR 窄。
 - 保留 RawMessage、Number、UseNumber 和现有 SSE 事件出口。兼容测试比对 Unicode、JSON 转义、工具结构、零索引与错误输入。
 
 原 PR 的 pprof 在协议夹具中观察到标准库 checkValid 和 appendCompact 的 CPU 占比分别为 22.5% 和 16.4%。原始候选对照中，json/v2 路线出现逐字节 wire 差异，Sonic 对 RawMessage 中的无效 UTF-8 处理不同。最终采用已有间接依赖的 goccy/go-json v0.12.0，应用到已验证的转换范围。

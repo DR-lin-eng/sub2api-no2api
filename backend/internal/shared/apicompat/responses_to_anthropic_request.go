@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 // ResponsesToAnthropicRequest converts a Responses API request into an
@@ -69,7 +70,7 @@ func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, erro
 			Type string `json:"type"`
 		}
 		if len(out.ToolChoice) > 0 {
-			if err := json.Unmarshal(out.ToolChoice, &choice); err != nil {
+			if err := jsonx.Unmarshal(out.ToolChoice, &choice); err != nil {
 				return nil, fmt.Errorf("invalid tool_choice: %w", err)
 			}
 		}
@@ -198,17 +199,17 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 
 	// Try as plain string input.
 	var inputStr string
-	if err := json.Unmarshal(inputRaw, &inputStr); err == nil {
-		content, _ := json.Marshal(inputStr)
+	if err := jsonx.Unmarshal(inputRaw, &inputStr); err == nil {
+		content, _ := jsonx.Marshal(inputStr)
 		var system json.RawMessage
 		if len(systemParts) > 0 {
-			system, _ = json.Marshal(strings.Join(systemParts, "\n\n"))
+			system, _ = jsonx.Marshal(strings.Join(systemParts, "\n\n"))
 		}
 		return system, []AnthropicMessage{{Role: "user", Content: content}}, nil
 	}
 
 	var items []ResponsesInputItem
-	if err := json.Unmarshal(inputRaw, &items); err != nil {
+	if err := jsonx.Unmarshal(inputRaw, &items); err != nil {
 		return nil, nil, fmt.Errorf("parse responses input: %w", err)
 	}
 
@@ -234,7 +235,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 				Name:  item.Name,
 				Input: input,
 			}
-			blockJSON, _ := json.Marshal([]AnthropicContentBlock{block})
+			blockJSON, _ := jsonx.Marshal([]AnthropicContentBlock{block})
 			messages = append(messages, AnthropicMessage{
 				Role:    "assistant",
 				Content: blockJSON,
@@ -248,7 +249,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 				ToolUseID: fromResponsesCallIDToAnthropic(item.CallID),
 				Content:   contentJSON,
 			}
-			blockJSON, _ := json.Marshal([]AnthropicContentBlock{block})
+			blockJSON, _ := jsonx.Marshal([]AnthropicContentBlock{block})
 			messages = append(messages, AnthropicMessage{
 				Role:    "user",
 				Content: blockJSON,
@@ -261,7 +262,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 					return nil, nil, err
 				}
 				if matched {
-					content, err := json.Marshal([]AnthropicContentBlock{block})
+					content, err := jsonx.Marshal([]AnthropicContentBlock{block})
 					if err != nil {
 						return nil, nil, err
 					}
@@ -326,7 +327,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 
 	var system json.RawMessage
 	if len(systemParts) > 0 {
-		system, _ = json.Marshal(strings.Join(systemParts, "\n\n"))
+		system, _ = jsonx.Marshal(strings.Join(systemParts, "\n\n"))
 	}
 
 	return system, messages, nil
@@ -338,12 +339,12 @@ func responsesFunctionOutputToAnthropicContent(item ResponsesInputItem) json.Raw
 		if output == "" {
 			output = "(empty)"
 		}
-		content, _ := json.Marshal(output)
+		content, _ := jsonx.Marshal(output)
 		return content
 	}
 
 	var parts []ResponsesContentPart
-	if err := json.Unmarshal(item.outputRaw, &parts); err == nil {
+	if err := jsonx.Unmarshal(item.outputRaw, &parts); err == nil {
 		blocks := make([]AnthropicContentBlock, 0, len(parts))
 		for _, part := range parts {
 			switch part.Type {
@@ -358,16 +359,16 @@ func responsesFunctionOutputToAnthropicContent(item ResponsesInputItem) json.Raw
 			}
 		}
 		if len(blocks) > 0 {
-			content, _ := json.Marshal(blocks)
+			content, _ := jsonx.Marshal(blocks)
 			return content
 		}
 		if len(parts) == 0 {
-			content, _ := json.Marshal("(empty)")
+			content, _ := jsonx.Marshal("(empty)")
 			return content
 		}
 	}
 
-	content, _ := json.Marshal(item.Output)
+	content, _ := jsonx.Marshal(item.Output)
 	return content
 }
 
@@ -484,7 +485,7 @@ func normalizeAnthropicToolPairing(messages []AnthropicMessage) []AnthropicMessa
 // anthropicMessageFromBlocks builds an AnthropicMessage whose content is the
 // marshaled block array.
 func anthropicMessageFromBlocks(role string, blocks []AnthropicContentBlock) AnthropicMessage {
-	content, _ := json.Marshal(blocks)
+	content, _ := jsonx.Marshal(blocks)
 	return AnthropicMessage{Role: role, Content: content}
 }
 
@@ -495,11 +496,11 @@ func extractTextFromContent(raw json.RawMessage) string {
 		return ""
 	}
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
 		return s
 	}
 	var parts []ResponsesContentPart
-	if err := json.Unmarshal(raw, &parts); err == nil {
+	if err := jsonx.Unmarshal(raw, &parts); err == nil {
 		var texts []string
 		for _, p := range parts {
 			if (p.Type == "input_text" || p.Type == "output_text" || p.Type == "text") && p.Text != "" {
@@ -537,18 +538,18 @@ func anthropicContentIsOnlyBlankText(content json.RawMessage) bool {
 // content field into Anthropic content blocks JSON.
 func convertResponsesUserToAnthropicContent(raw json.RawMessage) (json.RawMessage, error) {
 	if len(raw) == 0 {
-		return json.Marshal("") // empty string content
+		return jsonx.Marshal("") // empty string content
 	}
 
 	// Try plain string.
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		return json.Marshal(s)
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
+		return jsonx.Marshal(s)
 	}
 
 	// Array of content parts → Anthropic content blocks.
 	var parts []ResponsesContentPart
-	if err := json.Unmarshal(raw, &parts); err != nil {
+	if err := jsonx.Unmarshal(raw, &parts); err != nil {
 		// Pass through as-is if we can't parse
 		return raw, nil
 	}
@@ -583,27 +584,27 @@ func convertResponsesUserToAnthropicContent(raw json.RawMessage) (json.RawMessag
 	}
 
 	if len(blocks) == 0 {
-		return json.Marshal("")
+		return jsonx.Marshal("")
 	}
-	return json.Marshal(blocks)
+	return jsonx.Marshal(blocks)
 }
 
 // convertResponsesAssistantToAnthropicContent converts a Responses assistant
 // message content field into Anthropic content blocks JSON.
 func convertResponsesAssistantToAnthropicContent(raw json.RawMessage) (json.RawMessage, error) {
 	if len(raw) == 0 {
-		return json.Marshal([]AnthropicContentBlock{{Type: "text", Text: ""}})
+		return jsonx.Marshal([]AnthropicContentBlock{{Type: "text", Text: ""}})
 	}
 
 	// Try plain string.
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		return json.Marshal([]AnthropicContentBlock{{Type: "text", Text: s}})
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
+		return jsonx.Marshal([]AnthropicContentBlock{{Type: "text", Text: s}})
 	}
 
 	// Array of content parts → Anthropic content blocks.
 	var parts []ResponsesContentPart
-	if err := json.Unmarshal(raw, &parts); err != nil {
+	if err := jsonx.Unmarshal(raw, &parts); err != nil {
 		return raw, nil
 	}
 
@@ -623,7 +624,7 @@ func convertResponsesAssistantToAnthropicContent(raw json.RawMessage) (json.RawM
 	if len(blocks) == 0 {
 		blocks = append(blocks, AnthropicContentBlock{Type: "text", Text: ""})
 	}
-	return json.Marshal(blocks)
+	return jsonx.Marshal(blocks)
 }
 
 // fromResponsesCallIDToAnthropic converts an OpenAI function call ID back to
@@ -691,7 +692,7 @@ func mergeConsecutiveMessages(messages []AnthropicMessage) []AnthropicMessage {
 		lastBlocks := parseContentBlocks(last.Content)
 		newBlocks := parseContentBlocks(msg.Content)
 		combined := append(lastBlocks, newBlocks...)
-		last.Content, _ = json.Marshal(combined)
+		last.Content, _ = jsonx.Marshal(combined)
 	}
 	return merged
 }
@@ -700,11 +701,11 @@ func mergeConsecutiveMessages(messages []AnthropicMessage) []AnthropicMessage {
 // If it's a string, wraps it in a text block.
 func parseContentBlocks(raw json.RawMessage) []AnthropicContentBlock {
 	var blocks []AnthropicContentBlock
-	if err := json.Unmarshal(raw, &blocks); err == nil {
+	if err := jsonx.Unmarshal(raw, &blocks); err == nil {
 		return blocks
 	}
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
 		return []AnthropicContentBlock{{Type: "text", Text: s}}
 	}
 	return nil
@@ -756,7 +757,7 @@ func normalizeAnthropicInputSchema(schema json.RawMessage) json.RawMessage {
 	}
 
 	var m map[string]json.RawMessage
-	if err := json.Unmarshal(schema, &m); err != nil {
+	if err := jsonx.Unmarshal(schema, &m); err != nil {
 		return json.RawMessage(`{"type":"object","properties":{}}`)
 	}
 	if !flattenAnthropicRootUnions(m) {
@@ -768,7 +769,7 @@ func normalizeAnthropicInputSchema(schema json.RawMessage) json.RawMessage {
 		m["type"] = json.RawMessage(`"object"`)
 	} else {
 		var typ string
-		if err := json.Unmarshal(typeRaw, &typ); err != nil || typ != "object" {
+		if err := jsonx.Unmarshal(typeRaw, &typ); err != nil || typ != "object" {
 			return json.RawMessage(emptyObjectSchema)
 		}
 	}
@@ -777,7 +778,7 @@ func normalizeAnthropicInputSchema(schema json.RawMessage) json.RawMessage {
 		m["properties"] = json.RawMessage(`{}`)
 	}
 
-	out, err := json.Marshal(m)
+	out, err := jsonx.Marshal(m)
 	if err != nil {
 		return json.RawMessage(emptyObjectSchema)
 	}
@@ -795,14 +796,14 @@ func normalizeAnthropicInputSchema(schema json.RawMessage) json.RawMessage {
 func convertResponsesToAnthropicToolChoice(raw json.RawMessage) (json.RawMessage, error) {
 	// Try as string first
 	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
+	if err := jsonx.Unmarshal(raw, &s); err == nil {
 		switch s {
 		case "auto":
-			return json.Marshal(map[string]string{"type": "auto"})
+			return jsonx.Marshal(map[string]string{"type": "auto"})
 		case "required":
-			return json.Marshal(map[string]string{"type": "any"})
+			return jsonx.Marshal(map[string]string{"type": "any"})
 		case "none":
-			return json.Marshal(map[string]string{"type": "none"})
+			return jsonx.Marshal(map[string]string{"type": "none"})
 		default:
 			return raw, nil
 		}
@@ -816,7 +817,7 @@ func convertResponsesToAnthropicToolChoice(raw json.RawMessage) (json.RawMessage
 			Name string `json:"name"`
 		} `json:"function"`
 	}
-	if err := json.Unmarshal(raw, &tc); err == nil && tc.Type == "function" {
+	if err := jsonx.Unmarshal(raw, &tc); err == nil && tc.Type == "function" {
 		name := strings.TrimSpace(tc.Name)
 		if name == "" {
 			name = strings.TrimSpace(tc.Function.Name)
@@ -824,7 +825,7 @@ func convertResponsesToAnthropicToolChoice(raw json.RawMessage) (json.RawMessage
 		if name == "" {
 			return raw, nil
 		}
-		return json.Marshal(map[string]string{
+		return jsonx.Marshal(map[string]string{
 			"type": "tool",
 			"name": name,
 		})

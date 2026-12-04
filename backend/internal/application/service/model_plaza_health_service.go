@@ -10,6 +10,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 )
 
 // PlazaHealthStatus represents the passive health state of a group or model.
@@ -27,8 +28,7 @@ const (
 	plazaHealthQueryTimeout      = 10 * time.Second
 	plazaHealthRedisTTL          = 120 * time.Second
 	plazaHealthPollInterval      = 15 * time.Second
-	plazaHealthTrendInterval     = 5 * time.Minute
-	plazaHealthTrendTimeout      = 3 * time.Second
+	plazaHealthLocalFreshWindow  = 90 * time.Second
 	plazaHealthRefreshLease      = "model-plaza-health-refresh-v2"
 	plazaHealthPrimaryMinSamples = 5
 	plazaHealthIdleMinSamples    = 3
@@ -136,6 +136,7 @@ type ModelPlazaHealthService struct {
 	nowFn             func() time.Time
 
 	snapshot atomic.Pointer[PlazaHealthSnapshot]
+	onDemand singleflight.Group
 	stop     context.CancelFunc
 	done     chan struct{}
 }
@@ -231,12 +232,29 @@ func (s *ModelPlazaHealthService) run(ctx context.Context) {
 	}
 }
 
-// GetSnapshot reads memory only. A cold or expired snapshot leaves the catalog usable.
+// GetSnapshot serves a fresh cached snapshot or refreshes a cold one within
+// the same cluster lease used by the background worker.
 func (s *ModelPlazaHealthService) GetSnapshot(ctx context.Context) *PlazaHealthSnapshot {
 	if !s.Enabled(ctx) {
 		return nil
 	}
 	snap := s.snapshot.Load()
+	if snap == nil || s.nowFn().Sub(snap.UpdatedAt) >= plazaHealthLocalFreshWindow {
+		result := s.onDemand.DoChan("snapshot", func() (any, error) {
+			qCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), plazaHealthQueryTimeout)
+			defer cancel()
+			return nil, s.refresh(qCtx)
+		})
+		select {
+		case <-ctx.Done():
+			return nil
+		case finished := <-result:
+			snap = s.snapshot.Load()
+			if finished.Err != nil {
+				return snap
+			}
+		}
+	}
 	if snap == nil || s.nowFn().Sub(snap.UpdatedAt) >= plazaHealthRedisTTL {
 		return nil
 	}
@@ -278,61 +296,15 @@ func (s *ModelPlazaHealthService) refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var buckets []ModelPlazaBucketRow
-	refreshTrend := previous == nil || now.Sub(previous.TrendUpdatedAt) >= plazaHealthTrendInterval
-	if refreshTrend {
-		trendCtx, cancel := context.WithTimeout(ctx, plazaHealthTrendTimeout)
-		buckets, err = s.repo.QueryPassiveHealthBuckets6h(trendCtx, scope, now.Add(-6*time.Hour), now)
-		cancel()
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			slog.Warn("model_plaza_health_trend_refresh_failed", "error", err)
-			refreshTrend = false
-		}
+	buckets, err := s.repo.QueryPassiveHealthBuckets6h(ctx, scope, now.Add(-6*time.Hour), now)
+	if err != nil {
+		return err
 	}
 	snap := BuildPlazaHealthSnapshot(now, successes, failures, buckets)
-	if refreshTrend {
-		snap.TrendUpdatedAt = now
-	} else if previous != nil && now.Sub(previous.TrendUpdatedAt) < 2*plazaHealthTrendInterval {
-		snap.TrendUpdatedAt = previous.TrendUpdatedAt
-		copyPlazaHealthTrends(snap, previous, scope)
-	}
+	snap.TrendUpdatedAt = now
 	s.snapshot.Store(snap)
 	s.cache.Set(ctx, snap, plazaHealthRedisTTL)
 	return nil
-}
-
-func copyPlazaHealthTrends(snap, previous *PlazaHealthSnapshot, scope PlazaHealthScope) {
-	for groupID, models := range scope {
-		oldGroup := previous.Groups[groupID]
-		if oldGroup == nil {
-			continue
-		}
-		group := snap.Groups[groupID]
-		copied := 0
-		for _, key := range models {
-			oldModel := oldGroup.Models[key]
-			if oldModel == nil {
-				continue
-			}
-			copied++
-			if group == nil {
-				group = newIdlePlazaGroupHealth()
-				snap.Groups[groupID] = group
-			}
-			model := group.Models[key]
-			if model == nil {
-				model = &PlazaModelHealth{Status: PlazaHealthStatusIdle, WindowUsed: "60m"}
-				group.Models[key] = model
-			}
-			model.Buckets6h = oldModel.Buckets6h
-		}
-		if group != nil && copied == len(oldGroup.Models) {
-			group.Buckets6h = oldGroup.Buckets6h
-		}
-	}
 }
 
 func newIdlePlazaGroupHealth() *PlazaGroupHealth {

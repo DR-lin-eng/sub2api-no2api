@@ -375,7 +375,7 @@ func (s *GeminiMessagesCompatService) buildGeminiChatCompletionsUpstreamRequestF
 				}
 
 				// request 按原字节嵌入，保留 responseJsonSchema 等 schema 的属性顺序与数值字面量。
-				if !json.Valid(geminiReq) {
+				if !jsonx.Valid(geminiReq) {
 					return nil, "", errors.New("failed to parse gemini request: invalid JSON")
 				}
 				wrapperBytes, err := jsonx.Marshal(map[string]any{

@@ -10,8 +10,17 @@ import (
 	gojson "github.com/goccy/go-json"
 )
 
-// goccy copies input into a pooled buffer that retains its peak capacity.
-const maxFastDecodeBytes = 1 << 20
+var valid = gojson.Valid
+
+func unmarshalNested(data []byte, v any) error {
+	if err := gojson.Unmarshal(data, v); err != nil {
+		if !valid(data) {
+			return json.Unmarshal(data, v)
+		}
+		return err
+	}
+	return nil
+}
 
 func marshal(v any) ([]byte, error) {
 	data, err := gojson.Marshal(v)
@@ -22,9 +31,6 @@ func marshal(v any) ([]byte, error) {
 }
 
 func unmarshal(data []byte, v any) error {
-	if len(data) > maxFastDecodeBytes {
-		return json.Unmarshal(data, v)
-	}
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.IsNil() || !rv.Elem().IsZero() {
 		return json.Unmarshal(data, v)

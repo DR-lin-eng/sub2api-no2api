@@ -251,6 +251,7 @@ func (h *ModelPlazaHandler) GetHealth(c *gin.Context) {
 
 	snap := h.healthService.GetSnapshot(ctx)
 	if snap == nil || len(snap.Groups) == 0 {
+		c.Header("Cache-Control", "private, max-age=30")
 		response.Success(c, service.FilterPlazaHealthSnapshot(snap, nil))
 		return
 	}
@@ -259,6 +260,7 @@ func (h *ModelPlazaHandler) GetHealth(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+	c.Header("Cache-Control", "private, max-age=30")
 	response.Success(c, service.FilterPlazaHealthSnapshot(snap, visible))
 }
 
