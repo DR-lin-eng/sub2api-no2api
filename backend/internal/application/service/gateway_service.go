@@ -1293,6 +1293,15 @@ func (s *GatewayService) listModelCatalogAccounts(ctx context.Context, groupID *
 	return s.accountRepo.ListSchedulable(ctx)
 }
 
+// ListGroupModelCatalogAccounts returns the schedulable accounts assigned to a
+// group so display catalogs like Model Plaza can verify per-group model support.
+func (s *GatewayService) ListGroupModelCatalogAccounts(ctx context.Context, groupID int64) ([]Account, error) {
+	if s == nil || s.accountRepo == nil {
+		return nil, nil
+	}
+	return s.listModelCatalogAccounts(ctx, &groupID)
+}
+
 // GetAvailableModels returns the list of models available for a group
 // It aggregates model_mapping keys from all schedulable accounts in the group
 func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) []string {

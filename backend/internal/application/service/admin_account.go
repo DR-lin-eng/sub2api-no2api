@@ -853,6 +853,7 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		}
 	}
 
+	s.invalidatePlazaCache()
 	return account, nil
 }
 
@@ -1227,6 +1228,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err != nil {
 		return nil, err
 	}
+	s.invalidatePlazaCache()
 	return updated, nil
 }
 
@@ -1831,6 +1833,7 @@ func (s *adminServiceImpl) deleteAccount(ctx context.Context, id int64, skipAuto
 			logger.LegacyPrintf("service.admin_account", "rebalance after account delete failed: account_id=%d err=%v", id, err)
 		}
 	}
+	s.invalidatePlazaCache()
 	return nil
 }
 
@@ -1880,6 +1883,7 @@ func (s *adminServiceImpl) SetAccountSchedulable(ctx context.Context, id int64, 
 	if err != nil {
 		return nil, err
 	}
+	s.invalidatePlazaCache()
 	return updated, nil
 }
 

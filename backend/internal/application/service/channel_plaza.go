@@ -269,6 +269,10 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 		pg.Models = append(pg.Models, model)
 	}
 
+	accountCache := newPlazaGroupAccountCache(opts.ModelSource)
+	availableCache := newPlazaAvailableModelsCache(opts.ModelSource)
+	channelByGroupID := make(map[int64]*Channel, len(groups))
+
 	for i := range channels {
 		ch := &channels[i]
 		if ch.Status != StatusActive {
@@ -283,10 +287,35 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 			if !ok {
 				continue
 			}
+			if _, exists := channelByGroupID[gid]; !exists {
+				channelByGroupID[gid] = ch
+			}
+			group := groupByID[gid]
+			var groupAccounts []Account
+			if accountCache != nil {
+				groupAccounts, err = accountCache.accountsForGroup(ctx, gid)
+				if err != nil {
+					return nil, fmt.Errorf("list group %d model catalog accounts: %w", gid, err)
+				}
+			}
 			for j := range supported {
 				m := supported[j]
 				if !isPlatformPricingMatch(pg.Platform, m.Platform) {
 					continue
+				}
+				if !groupAllowsPlazaModel(group, m.Name) {
+					continue
+				}
+				routedModel := channelMappedTargetModel(ch, m.Platform, m.Name)
+				if accountCache != nil {
+					if !accountsSupportPlazaModel(groupAccounts, m.Platform, m.Name, routedModel) {
+						continue
+					}
+				} else if availableCache != nil {
+					if available := availableCache.get(ctx, gid, m.Platform); available != nil &&
+						!modelInAvailableList(available, m.Name, routedModel) {
+						continue
+					}
 				}
 				addModel(pg, PlazaModel{
 					Name:     m.Name,
@@ -304,10 +333,12 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 			if pg.IsExclusive {
 				continue
 			}
+			group := groupByID[gid]
+			groupChannel := channelByGroupID[gid]
 			for _, platform := range plazaAutoPlatforms(pg.Platform) {
-				candidates := plazaDefaultModelCandidateIDs(platform)
-				if opts.ModelSource != nil {
-					candidates = mergePlazaModelIDs(candidates, opts.ModelSource.GetAvailableModels(ctx, &pg.ID, platform))
+				candidates, err := resolvePlazaAutoCandidates(ctx, group, groupChannel, platform, accountCache, availableCache)
+				if err != nil {
+					return nil, fmt.Errorf("resolve plaza auto models for group %d: %w", gid, err)
 				}
 				for _, modelName := range candidates {
 					pricing, currency := s.plazaCNYOrPricing(modelName, s.plazaFallbackPricing(modelName))
@@ -400,48 +431,6 @@ func plazaImageDisplayPricing(p *ChannelModelPricing, g *Group) *ChannelModelPri
 		})
 	}
 	return &clone
-}
-
-func plazaAutoPlatforms(groupPlatform string) []string {
-	switch groupPlatform {
-	case PlatformComposite:
-		return matchingPlatforms(groupPlatform)
-	case PlatformAnthropic, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok,
-		PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline, PlatformMultimodal:
-		return []string{groupPlatform}
-	default:
-		return nil
-	}
-}
-
-func plazaDefaultModelCandidateIDs(platform string) []string {
-	switch platform {
-	case PlatformAnthropic, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok,
-		PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline, PlatformMultimodal:
-		return defaultModelsListCandidateIDs(platform)
-	default:
-		return nil
-	}
-}
-
-func mergePlazaModelIDs(primary, secondary []string) []string {
-	seen := make(map[string]struct{}, len(primary)+len(secondary))
-	merged := make([]string, 0, len(primary)+len(secondary))
-	for _, models := range [][]string{primary, secondary} {
-		for _, model := range models {
-			model = strings.TrimSpace(model)
-			if model == "" {
-				continue
-			}
-			key := strings.ToLower(model)
-			if _, ok := seen[key]; ok {
-				continue
-			}
-			seen[key] = struct{}{}
-			merged = append(merged, model)
-		}
-	}
-	return merged
 }
 
 // plazaFallbackPricing converts the global catalog price into the same
@@ -590,33 +579,4 @@ func (s *ChannelService) lookupModelCapabilities(
 	}
 	memo[key] = caps
 	return caps
-}
-
-func inferModelSupportsVision(lower string) bool {
-	if strings.Contains(lower, "image") || strings.Contains(lower, "video") || strings.Contains(lower, "veo") || strings.Contains(lower, "sora") {
-		return false
-	}
-	for _, token := range []string{
-		"claude-3", "claude-4", "claude-opus-4", "claude-sonnet-4", "claude-haiku-4",
-		"gpt-4o", "gpt-4.1", "gpt-5", "o3", "o4",
-		"gemini-", "grok-2-vision", "grok-3", "grok-4", "vl", "kimi-k2.5",
-	} {
-		if strings.Contains(lower, token) {
-			return true
-		}
-	}
-	return false
-}
-
-func inferModelSupportsReasoning(lower string) bool {
-	for _, token := range []string{
-		"o1", "o3", "o4", "gpt-5", "deepseek-r1", "deepseek-reasoner",
-		"claude-opus-4", "claude-sonnet-4", "claude-3-7", "claude-3.7",
-		"gemini-2.5", "gemini-3", "thinking", "reason", "qwq", "grok-3-mini", "grok-4",
-	} {
-		if strings.Contains(lower, token) {
-			return true
-		}
-	}
-	return false
 }

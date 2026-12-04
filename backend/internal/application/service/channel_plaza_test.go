@@ -249,11 +249,17 @@ func TestListPlazaGroups_AutoPublicModelsAddsDefaultsAndAccountModels(t *testing
 	for _, model := range byGroupID[20].Models {
 		autoModels[model.Name] = model
 	}
+	require.Len(t, autoModels, 1, "restricted account model source must not be polluted with unsupported platform defaults")
 	require.Contains(t, autoModels, "account-only-model")
 	require.NotNil(t, autoModels["account-only-model"].Pricing)
 	require.InDelta(t, 2e-6, *autoModels["account-only-model"].Pricing.InputPrice, 1e-12)
 	require.NotEmpty(t, plazaDefaultModelCandidateIDs(PlatformAnthropic))
-	require.Contains(t, autoModels, plazaDefaultModelCandidateIDs(PlatformAnthropic)[0])
+	configuredModels := make(map[string]PlazaModel, len(byGroupID[10].Models))
+	for _, model := range byGroupID[10].Models {
+		configuredModels[model.Name] = model
+	}
+	require.Contains(t, configuredModels, "configured-model")
+	require.Contains(t, configuredModels, plazaDefaultModelCandidateIDs(PlatformAnthropic)[0], "unrestricted group (nil available models) still receives platform defaults")
 }
 
 func TestListPlazaGroups_AutoPublicModelsDisabledPreservesConfiguredOnlyBehavior(t *testing.T) {

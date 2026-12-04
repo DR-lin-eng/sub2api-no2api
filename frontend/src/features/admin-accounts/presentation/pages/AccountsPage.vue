@@ -225,21 +225,14 @@ const autoRefresh = useAccountsAutoRefresh({
   loadAccounts: () => load()
 })
 
-const isFirstLoad = ref(true)
 type AccountLoadOptions = { refreshTodayStats?: boolean }
 
 const load = async (options: AccountLoadOptions = {}) => {
-  const requestParams = params as any
   columnPrefs.syncAccountListDerivedParams()
   autoRefresh.hasPendingListSync.value = false
   autoRefresh.resetAutoRefreshCache()
   pendingTodayStatsRefresh.value = false
-  if (isFirstLoad.value) requestParams.lite = '1'
   await baseLoad()
-  if (isFirstLoad.value) {
-    isFirstLoad.value = false
-    delete requestParams.lite
-  }
   if (options.refreshTodayStats !== false) await refreshTodayStatsBatch()
 }
 

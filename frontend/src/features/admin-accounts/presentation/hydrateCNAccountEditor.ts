@@ -53,7 +53,7 @@ export function hydrateCNAccountEditor(
     adaptiveBaseURLs,
     baseURL: protocol === 'adaptive'
       ? adaptiveBaseURLs.chat_completions
-      : legacyBaseURL || defaultCNBaseURL(platform, mode, protocol),
+      : legacyBaseURL || stored(protocol) || defaultCNBaseURL(platform, mode, protocol),
     openCodeAccountMode,
     openCodeProtocolRules: parseOpenCodeProtocolRules(credentials.protocol_rules, openCodeAccountMode),
     protocol,

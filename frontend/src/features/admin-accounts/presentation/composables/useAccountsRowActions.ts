@@ -72,6 +72,7 @@ export function useAccountsRowActions(options: UseAccountsRowActionsOptions) {
   const syncingCPAAccountIDs = new Set<number>()
   const duplicatingAccountIDs = new Set<number>()
   const recentTokenRefreshes = new Map<number, number>()
+  let editRequestSeq = 0
 
   const syncPaginationAfterLocalRemoval = () => {
     const nextTotal = Math.max(0, options.pagination.total - 1)
@@ -115,9 +116,32 @@ export function useAccountsRowActions(options: UseAccountsRowActionsOptions) {
     options.onStatusSummaryInvalidated?.()
   }
 
-  const handleEdit = (account: Account) => {
-    options.edAcc.value = account
-    options.showEdit.value = true
+  const handleEdit = async (account: Account) => {
+    const reqSeq = ++editRequestSeq
+    try {
+      const detailed = await accountQueries.getById(account.id)
+      if (reqSeq !== editRequestSeq) return
+      const resolved = detailed ? mergeRuntimeFields(account, detailed) : account
+      if (detailed) {
+        const index = options.accounts.value.findIndex(item => item.id === resolved.id)
+        if (index !== -1) {
+          const nextAccounts = [...options.accounts.value]
+          nextAccounts[index] = resolved
+          options.accounts.value = nextAccounts
+        }
+      }
+      options.edAcc.value = resolved
+      options.showEdit.value = true
+    } catch (error: any) {
+      if (reqSeq !== editRequestSeq) return
+      console.error('Failed to load account details for edit:', error)
+      if (account.credentials != null) {
+        options.edAcc.value = account
+        options.showEdit.value = true
+        return
+      }
+      options.showError(error?.response?.data?.message || error?.message || t('admin.accounts.failedToLoad'))
+    }
   }
 
   const openMenu = (account: Account, event: MouseEvent) => {

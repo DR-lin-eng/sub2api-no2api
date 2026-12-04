@@ -633,6 +633,15 @@ type ChannelCacheInvalidator interface {
 	InvalidateCache()
 }
 
+func (s *adminServiceImpl) invalidatePlazaCache() {
+	if s == nil || s.channelCacheInvalidator == nil {
+		return
+	}
+	if invalidator, ok := s.channelCacheInvalidator.(interface{ InvalidatePlazaCache() }); ok {
+		invalidator.InvalidatePlazaCache()
+	}
+}
+
 type proxyQualityTarget struct {
 	Target          string
 	URL             string

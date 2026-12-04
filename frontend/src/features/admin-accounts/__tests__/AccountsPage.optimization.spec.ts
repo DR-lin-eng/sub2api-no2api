@@ -260,6 +260,7 @@ describe('AccountsPage P0-P3 optimizations', () => {
     await flushPromises()
 
     // Click KPI error card -> reloads list with status='error'
+    expect(listAccounts.mock.calls[0]?.[2]?.lite).toBeUndefined()
     await wrapper.get('[data-test="status-kpi-error"]').trigger('click')
     await flushPromises()
     expect(listAccounts.mock.calls.at(-1)?.[2]).toMatchObject({ status: 'error' })
