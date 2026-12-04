@@ -87,10 +87,19 @@ jobs:
 
   test:
     needs: [test-unit, test-integration]
+    if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: All backend tests passed
-        run: echo "Backend unit and integration tests passed."
+      - name: Check backend test results
+        env:
+          UNIT_RESULT: ${{ needs.test-unit.result }}
+          INTEGRATION_RESULT: ${{ needs.test-integration.result }}
+        run: |
+          if [ "${UNIT_RESULT}" != "success" ] || [ "${INTEGRATION_RESULT}" != "success" ]; then
+            echo "Backend tests failed (test-unit=${UNIT_RESULT}, test-integration=${INTEGRATION_RESULT})" >&2
+            exit 1
+          fi
+          echo "Backend unit and integration tests passed."
 
   frontend:
     runs-on: ubuntu-latest
