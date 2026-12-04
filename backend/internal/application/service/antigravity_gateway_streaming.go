@@ -129,25 +129,23 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 	}
 
 	// 使用 Scanner 并限制单行大小，避免 ReadString 无上限导致 OOM
-	scanner := bufio.NewScanner(resp.Body)
 	maxLineSize := defaultMaxLineSize
 	if s.settingService.cfg != nil && s.settingService.cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = s.settingService.cfg.Gateway.MaxLineSize
 	}
-	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], maxLineSize)
+	scanner, scanBuf := newPooledSSEScanner(resp.Body, maxLineSize)
 	usage := &ClaudeUsage{}
 	var firstTokenMs *int
-
-	pump := startSSELinePump(scanner, scanBuf)
-	defer pump.stop()
-	events := pump.events
 
 	// 上游数据间隔超时保护（防止上游挂起长期占用连接）
 	streamInterval := time.Duration(0)
 	if s.settingService.cfg != nil && s.settingService.cfg.Gateway.StreamDataIntervalTimeout > 0 {
 		streamInterval = time.Duration(s.settingService.cfg.Gateway.StreamDataIntervalTimeout) * time.Second
 	}
+	pump := startSSELinePump(scanner, scanBuf, streamInterval > 0)
+	defer pump.stop()
+	events := pump.events
+
 	var intervalTicker *time.Ticker
 	if streamInterval > 0 {
 		intervalTicker = time.NewTicker(streamInterval)
@@ -313,13 +311,11 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 	if upstreamResponseModelObserverFromContext(c) == nil {
 		beginUpstreamResponseModelObservation(c)
 	}
-	scanner := bufio.NewScanner(resp.Body)
 	maxLineSize := defaultMaxLineSize
 	if s.settingService.cfg != nil && s.settingService.cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = s.settingService.cfg.Gateway.MaxLineSize
 	}
-	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], maxLineSize)
+	scanner, scanBuf := newPooledSSEScanner(resp.Body, maxLineSize)
 
 	usage := &ClaudeUsage{}
 	var firstTokenMs *int
@@ -327,15 +323,15 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 	var lastWithParts map[string]any
 	var collectedParts []map[string]any // 收集所有 parts（text、thinking、functionCall、inlineData 等）
 
-	pump := startSSELinePump(scanner, scanBuf)
-	defer pump.stop()
-	events := pump.events
-
 	// 上游数据间隔超时保护（防止上游挂起长期占用连接）
 	streamInterval := time.Duration(0)
 	if s.settingService.cfg != nil && s.settingService.cfg.Gateway.StreamDataIntervalTimeout > 0 {
 		streamInterval = time.Duration(s.settingService.cfg.Gateway.StreamDataIntervalTimeout) * time.Second
 	}
+	pump := startSSELinePump(scanner, scanBuf, streamInterval > 0)
+	defer pump.stop()
+	events := pump.events
+
 	var intervalTicker *time.Ticker
 	if streamInterval > 0 {
 		intervalTicker = time.NewTicker(streamInterval)
@@ -747,13 +743,11 @@ func streamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 	processor.SetDropTextSignatures(opts.DropTextSignatures)
 	var firstTokenMs *int
 	// 使用 Scanner 并限制单行大小，避免 ReadString 无上限导致 OOM
-	scanner := bufio.NewScanner(resp.Body)
 	maxLineSize := defaultMaxLineSize
 	if cfg != nil && cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = cfg.Gateway.MaxLineSize
 	}
-	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], maxLineSize)
+	scanner, scanBuf := newPooledSSEScanner(resp.Body, maxLineSize)
 
 	// 辅助函数：转换 antigravity.ClaudeUsage 到 service.ClaudeUsage
 	convertUsage := func(agUsage *antigravity.ClaudeUsage) *ClaudeUsage {
@@ -769,14 +763,14 @@ func streamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 		}
 	}
 
-	pump := startSSELinePump(scanner, scanBuf)
-	defer pump.stop()
-	events := pump.events
-
 	streamInterval := time.Duration(0)
 	if cfg != nil && cfg.Gateway.StreamDataIntervalTimeout > 0 {
 		streamInterval = time.Duration(cfg.Gateway.StreamDataIntervalTimeout) * time.Second
 	}
+	pump := startSSELinePump(scanner, scanBuf, streamInterval > 0)
+	defer pump.stop()
+	events := pump.events
+
 	var intervalTicker *time.Ticker
 	if streamInterval > 0 {
 		intervalTicker = time.NewTicker(streamInterval)

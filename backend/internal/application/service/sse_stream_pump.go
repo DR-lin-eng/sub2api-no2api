@@ -2,8 +2,8 @@ package service
 
 import (
 	"bufio"
+	"context"
 	"io"
-	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -68,7 +68,7 @@ func newPooledSSEScanner(r io.Reader, maxLineSize int) (*bufio.Scanner, *sseScan
 	}
 	scanner := bufio.NewScanner(r)
 	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], maxLineSize)
+	scanner.Buffer(scanBuf[:0:min(len(scanBuf), maxLineSize)], maxLineSize)
 	return scanner, scanBuf
 }
 
@@ -84,50 +84,65 @@ type sseStreamPumpConfig[S sseScanSource, T any] struct {
 	source S
 	// scanBuf 是 source 底层 scanner 使用的池化缓冲，泵 goroutine 退出时归还。
 	scanBuf *sseScannerBuf64K
-	// queueSize 是事件队列容量，<0 时取 sseStreamPumpDefaultQueueSize。
+	// queueSize 是事件队列容量。
 	queueSize int
+	// trackReadTime 供按上游读间隔计时的调用方使用。
+	trackReadTime bool
 	// event 在每次 Scan 成功后构造事件，必须拷贝所需数据。
 	event func(source S) T
 	// errEvent 把扫描错误包装为事件。
 	errEvent func(err error) T
 	// send 可选：自定义入队（背压、逐事件确认等）。返回 false 表示泵应退出。
-	// 实现必须在 done 关闭后及时返回。
-	send func(events chan<- T, done <-chan struct{}, ev T) bool
+	// 实现必须在 ctx 取消后及时返回。
+	send func(ctx context.Context, events chan<- T, ev T) bool
 }
 
 // sseStreamPump 在独立 goroutine 中读取上游并通过 events 交付。
 type sseStreamPump[T any] struct {
 	// events 在上游结束（或泵停止）后关闭。
-	events   <-chan T
-	done     chan struct{}
-	stopOnce sync.Once
-	readAt   atomic.Int64
+	events <-chan T
+	// stop 可重复调用。已阻塞的上游 Read 仍由调用方关闭 Body 解除。
+	stop   context.CancelFunc
+	readAt atomic.Int64
 }
 
 // startSSEStreamPump 启动泵 goroutine；调用方 defer pump.stop()。
 func startSSEStreamPump[S sseScanSource, T any](cfg sseStreamPumpConfig[S, T]) *sseStreamPump[T] {
-	queueSize := cfg.queueSize
-	if queueSize < 0 {
-		queueSize = sseStreamPumpDefaultQueueSize
+	// 下游断开后，调用方可能仍需从上游读取最终用量。
+	ctx, stop := context.WithCancel(context.Background())
+	done := ctx.Done()
+	events := make(chan T, cfg.queueSize)
+	p := &sseStreamPump[T]{events: events, stop: stop}
+	if cfg.trackReadTime {
+		p.readAt.Store(time.Now().UnixNano())
 	}
-	events := make(chan T, queueSize)
-	p := &sseStreamPump[T]{events: events, done: make(chan struct{})}
-	p.readAt.Store(time.Now().UnixNano())
-	send := cfg.send
-	if send == nil {
-		send = sendSSEStreamPumpEvent[T]
+	send := func(ev T) bool {
+		if cfg.send != nil {
+			return cfg.send(ctx, events, ev)
+		}
+		return sendSSEStreamPumpEvent(events, done, ev)
 	}
 	go func() {
-		defer putSSEScannerBuf64K(cfg.scanBuf)
 		defer close(events)
-		for cfg.source.Scan() {
-			p.readAt.Store(time.Now().UnixNano())
-			if !send(events, p.done, cfg.event(cfg.source)) {
+		defer putSSEScannerBuf64K(cfg.scanBuf)
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			if !cfg.source.Scan() {
+				break
+			}
+			if cfg.trackReadTime {
+				p.readAt.Store(time.Now().UnixNano())
+			}
+			if !send(cfg.event(cfg.source)) {
 				return
 			}
 		}
 		if err := cfg.source.Err(); err != nil {
-			_ = send(events, p.done, cfg.errEvent(err))
+			_ = send(cfg.errEvent(err))
 		}
 	}()
 	return p
@@ -142,24 +157,19 @@ func sendSSEStreamPumpEvent[T any](events chan<- T, done <-chan struct{}, ev T) 
 	}
 }
 
-// stop 通知泵退出，可重复调用。goroutine 若正阻塞在上游 Read 上，需由调用方
-// 关闭 resp.Body 才能真正退出；缓冲在其退出时归还。
-func (p *sseStreamPump[T]) stop() {
-	p.stopOnce.Do(func() { close(p.done) })
-}
-
 // lastReadAt 返回最近一次成功读到上游数据的时间（UnixNano）。
 func (p *sseStreamPump[T]) lastReadAt() int64 {
 	return p.readAt.Load()
 }
 
 // startSSELinePump 以默认队列泵送 scanner 的文本行。
-func startSSELinePump(scanner *bufio.Scanner, scanBuf *sseScannerBuf64K) *sseStreamPump[sseLineEvent] {
+func startSSELinePump(scanner *bufio.Scanner, scanBuf *sseScannerBuf64K, trackReadTime bool) *sseStreamPump[sseLineEvent] {
 	return startSSEStreamPump(sseStreamPumpConfig[*bufio.Scanner, sseLineEvent]{
-		source:    scanner,
-		scanBuf:   scanBuf,
-		queueSize: sseStreamPumpDefaultQueueSize,
-		event:     func(s *bufio.Scanner) sseLineEvent { return sseLineEvent{line: s.Text()} },
-		errEvent:  func(err error) sseLineEvent { return sseLineEvent{err: err} },
+		source:        scanner,
+		scanBuf:       scanBuf,
+		queueSize:     sseStreamPumpDefaultQueueSize,
+		trackReadTime: trackReadTime,
+		event:         func(s *bufio.Scanner) sseLineEvent { return sseLineEvent{line: s.Text()} },
+		errEvent:      func(err error) sseLineEvent { return sseLineEvent{err: err} },
 	})
 }

@@ -39,7 +39,7 @@ type anthropicNativeLinePump struct {
 // scanBuf 是 scanner 使用的池化缓冲，由泵 goroutine 退出时归还。
 func newAnthropicNativeLinePump(scanner *bufio.Scanner, scanBuf *sseScannerBuf64K, interval time.Duration) *anthropicNativeLinePump {
 	p := &anthropicNativeLinePump{
-		pump:     startSSELinePump(scanner, scanBuf),
+		pump:     startSSELinePump(scanner, scanBuf, false),
 		interval: interval,
 	}
 	if interval > 0 {

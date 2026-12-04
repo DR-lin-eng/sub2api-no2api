@@ -48,13 +48,11 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponseWithLimitsAndObse
 			observer = beginUpstreamResponseModelObservation(c)
 		}
 	}
-	scanner := bufio.NewScanner(resp.Body)
 	maxLineSize := defaultMaxLineSize
 	if s.settingService != nil && s.settingService.cfg != nil && s.settingService.cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = s.settingService.cfg.Gateway.MaxLineSize
 	}
-	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], maxLineSize)
+	scanner, scanBuf := newPooledSSEScanner(resp.Body, maxLineSize)
 
 	var firstTokenMs *int
 	var last map[string]any
@@ -63,14 +61,14 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponseWithLimitsAndObse
 	var meaningfulResponse bool
 	budget := newAntigravityStreamBudget(limits)
 
-	pump := startSSELinePump(scanner, scanBuf)
-	defer pump.stop()
-	events := pump.events
-
 	streamInterval := time.Duration(0)
 	if s.settingService != nil && s.settingService.cfg != nil && s.settingService.cfg.Gateway.StreamDataIntervalTimeout > 0 {
 		streamInterval = time.Duration(s.settingService.cfg.Gateway.StreamDataIntervalTimeout) * time.Second
 	}
+	pump := startSSELinePump(scanner, scanBuf, streamInterval > 0)
+	defer pump.stop()
+	events := pump.events
+
 	var intervalTicker *time.Ticker
 	if streamInterval > 0 {
 		intervalTicker = time.NewTicker(streamInterval)

@@ -283,7 +283,7 @@ func (s *AntigravityGatewayService) startAntigravityCompatScanner(
 		maxLineSize = s.settingService.cfg.Gateway.MaxLineSize
 	}
 	scanner, scanBuf := newPooledSSEScanner(body, maxLineSize)
-	pump := startSSELinePump(scanner, scanBuf)
+	pump := startSSELinePump(scanner, scanBuf, false)
 	return pump.events, pump.stop, maxLineSize
 }
 

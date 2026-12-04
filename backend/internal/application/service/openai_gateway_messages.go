@@ -2100,7 +2100,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 	resetTimeout()
 	defer stopTimeout()
 
-	pump := startSSELinePump(scanner, scanLease.take())
+	pump := startSSELinePump(scanner, scanLease.take(), false)
 	defer pump.stop()
 	events := pump.events
 
@@ -2622,7 +2622,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	}
 
 	// ── With keepalive: goroutine + channel + select ──
-	pump := startSSELinePump(scanner, scanLease.take())
+	pump := startSSELinePump(scanner, scanLease.take(), streamInterval > 0)
 	defer pump.stop()
 	events := pump.events
 

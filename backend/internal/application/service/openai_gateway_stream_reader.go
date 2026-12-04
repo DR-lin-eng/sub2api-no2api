@@ -104,9 +104,7 @@ func (f *openAIResponsesStream) scanResponseWithTimers(documentScanner *openAISS
 	// Guard 模式逐事件确认；普通流保留 16 槽排空语义。两种模式都受
 	// 字节预算限制，避免多条大 SSE 行同时驻留。
 	queueBudget := semaphore.NewWeighted(openAIStreamScanQueueByteLimit)
-	scanCtx, cancelScan := context.WithCancel(context.Background())
-	defer cancelScan()
-	sendEvent := func(events chan<- scanEvent, _ <-chan struct{}, ev scanEvent) bool {
+	sendEvent := func(scanCtx context.Context, events chan<- scanEvent, ev scanEvent) bool {
 		if scanGuard.Load() {
 			ev.processed = make(chan struct{})
 		}
@@ -143,9 +141,10 @@ func (f *openAIResponsesStream) scanResponseWithTimers(documentScanner *openAISS
 		queueBudget.Release(ev.weight)
 	}
 	pump := startSSEStreamPump(sseStreamPumpConfig[*openAISSEJSONDocumentScanner, scanEvent]{
-		source:    documentScanner,
-		scanBuf:   scanBuf,
-		queueSize: openAIFirstOutputEventQueueSize(f.guardFirstOutput),
+		source:        documentScanner,
+		scanBuf:       scanBuf,
+		queueSize:     openAIFirstOutputEventQueueSize(f.guardFirstOutput),
+		trackReadTime: streamInterval > 0,
 		event: func(src *openAISSEJSONDocumentScanner) scanEvent {
 			return scanEvent{line: src.Text(), dataValid: src.DataValid()}
 		},
