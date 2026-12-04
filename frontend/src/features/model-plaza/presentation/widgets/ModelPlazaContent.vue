@@ -151,7 +151,7 @@ import type {
   PlazaModel,
   PlazaModelHealth
 } from '../../data/datasources/modelPlazaDatasource'
-import { lookupModelHealth } from '../utils/plazaHealth'
+import { lookupGroupHealth, lookupModelHealth } from '../utils/plazaHealth'
 import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
 import { hasPeakRate } from '@/core/utils/peak-rate'
@@ -292,6 +292,9 @@ const filteredGroups = computed(() => {
     }
 
     if (onlyHealthy.value && hasHealthData.value) {
+      if (viewMode.value === 'groups' && lookupGroupHealth(props.health, g.id)?.status !== 'healthy') {
+        continue
+      }
       models = models.filter((m) => lookupModelHealth(props.health, g.id, m.name)?.status === 'healthy')
     }
 
