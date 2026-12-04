@@ -14,15 +14,14 @@ check-layout:
 	./scripts/check-source-layout.sh
 
 test: check-layout
-	go test ./...
+	./scripts/run-go-tests.sh default
 	golangci-lint run ./...
 
 test-unit:
-	go test -tags=unit ./...
-	go test -tags=mcp_go_client_oauth ./internal/transport/http/server/routes -run TestMCPOAuthOfficialGoSDKInteroperability -count=1
+	./scripts/run-go-tests.sh unit
 
 test-integration:
-	go test -tags=integration ./...
+	./scripts/run-go-tests.sh integration
 
 test-e2e:
 	./scripts/e2e-test.sh

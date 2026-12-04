@@ -4,6 +4,7 @@
 | --- | --- |
 | `resolve-version.sh` | 解析构建版本 |
 | `check-source-layout.sh` | 检查目录边界和超长文件基线 |
+| `run-go-tests.sh` | 按测试模式动态筛选含测试文件的 Go 包（跳过 `[no test files]` 包与重复单元测试），并对大型单元测试包做进程级分片并行执行 |
 | `finalize-ingress-reject-cleanup.sql` | 入口拒绝日志清理收尾 SQL |
 | `test-responses-image-ssrf.sh`, `responses-image-ssrf-baseline-overlay.json` | 在无外部出口的 Docker 网络中对照复现修复前后的 Responses 图片编辑 SSRF；固定基线 ref，保留测试日志并自动清理容器/网络 |
 
