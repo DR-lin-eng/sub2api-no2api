@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "repository": "DR-lin-eng/sub2api-no2api",
+  "pr": 271,
+  "url": "https://github.com/DR-lin-eng/sub2api-no2api/pull/271",
+  "source_base": "2404e02cd5f75596eec34d20ac6e9e59bc5e59cf",
+  "source_head": "04f5c20d791c50729788fb40cce264a9fce3b25c",
+  "source_diff_sha256": "140766a62852f509ffb9cf535f8f4e7fe92b6bf6ec4f4f716d480e8b75dfe308",
+  "project_baseline": "719be634506040c6d5c15b17f7f1f41ef55511d9",
+  "verified_code_head": "9a1432a328d78b8fd0ba5a88bb8119acda803486",
+  "diff_review_closed": true,
+  "capability_complete": true,
+  "current_owners": [
+    "backend/internal/application/service/sse_stream_pump.go",
+    "backend/internal/application/service/sse_scanner_buffer_pool.go",
+    "backend/internal/application/service/openai_gateway_stream_reader.go",
+    "backend/internal/application/service/gateway_forward_compat_stream.go"
+  ],
+  "decision": "复用现有 64 KiB scanner 池，在选定的网关 SSE 路径共用读取泵。保留同步读取、上游空闲检查、OpenAI 背压和断线用量排水。停止时释放等待，读协程退出后归还缓冲。",
+  "reopen_when": "冻结补丁变化，或当前路径出现缓冲泄漏、事件顺序、断线用量、超时或性能回归。"
+}

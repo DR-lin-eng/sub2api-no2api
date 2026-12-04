@@ -41,6 +41,8 @@ sequenceDiagram
 
 流式事件可能在最终用量结算前已经发送给客户端；这也是结算必须可恢复、幂等且不能依赖客户端连接继续存活的原因。
 
+共享 SSE 读取泵把独立读取、队列背压和缓冲归还集中在应用服务层。停止泵会取消排队和确认等待，正在阻塞的读取由调用方关闭上游 body。已输出后的断线排水继续由对应协议路径管理。见 [SSE 读取泵审查](reviews/sse-stream-pump-20261204/README.md)。
+
 `/v1/messages` 的 handler 持有用户槽位和在途余额预留，每次账号尝试独立交接账号槽位。备用分组重新检查计费资格，再开始该分组自己的选号和重试。Responses `Forward` 依次进行路由、请求改写、HTTP 或 WS 发送与响应归集。SSE 读取和下游提交共享同一次尝试的状态，租约与续链则由 WS 会话管理，每轮独立采集事件和用量。实现入口见 [应用服务索引](../backend/internal/application/service/README.md)和 [HTTP Handler 索引](../backend/internal/transport/http/handler/README.md)。
 
 OpenAI 原生与兼容转换在终止事件保留上游实际 `service_tier`，结算优先使用该值，缺失时使用请求档位。

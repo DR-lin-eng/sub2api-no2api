@@ -98,10 +98,7 @@ func (a *antigravityResponsesStreamAdapter) emitResponseEvent(event apicompat.Re
 	}
 }
 
-type antigravityCompatScanEvent struct {
-	line string
-	err  error
-}
+type antigravityCompatScanEvent = sseLineEvent
 
 func (s *AntigravityGatewayService) handleAntigravityCompatStream(
 	c *gin.Context,
@@ -285,33 +282,9 @@ func (s *AntigravityGatewayService) startAntigravityCompatScanner(
 	if s.settingService != nil && s.settingService.cfg != nil && s.settingService.cfg.Gateway.MaxLineSize > 0 {
 		maxLineSize = s.settingService.cfg.Gateway.MaxLineSize
 	}
-	scanner := bufio.NewScanner(body)
-	scanBuf := getSSEScannerBuf64K()
-	scanner.Buffer(scanBuf[:0], maxLineSize)
-
-	events := make(chan antigravityCompatScanEvent, 16)
-	done := make(chan struct{})
-	go func() {
-		defer putSSEScannerBuf64K(scanBuf)
-		defer close(events)
-		send := func(event antigravityCompatScanEvent) bool {
-			select {
-			case events <- event:
-				return true
-			case <-done:
-				return false
-			}
-		}
-		for scanner.Scan() {
-			if !send(antigravityCompatScanEvent{line: scanner.Text()}) {
-				return
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			send(antigravityCompatScanEvent{err: err})
-		}
-	}()
-	return events, func() { close(done) }, maxLineSize
+	scanner, scanBuf := newPooledSSEScanner(body, maxLineSize)
+	pump := startSSELinePump(scanner, scanBuf, false)
+	return pump.events, pump.stop, maxLineSize
 }
 
 func (s *AntigravityGatewayService) antigravityCompatStreamTimeout() time.Duration {
