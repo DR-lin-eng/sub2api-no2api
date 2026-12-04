@@ -29,7 +29,7 @@
 | 公告 | 应用壳层内嵌 | 定向公告、弹窗队列、已读状态：[announcements](../frontend/src/features/announcements/README.md) |
 | 活动中心 | `/activity-center`、详情与参与记录 | 抽奖、签到、兑换膨胀、自定义活动：[activity-center](../frontend/src/features/activity-center/README.md)、[活动专题](ACTIVITY_CENTER.md) |
 | 在线客服 | `/support` | 长期会话、图片、回复引用、已读状态：[support-chat](../frontend/src/features/support-chat/README.md)、[客服专题](SUPPORT_CHAT.md) |
-| 模型广场 | `/model-plaza` | 模型筛选、分组与价格展示：[model-plaza](../frontend/src/features/model-plaza/README.md) |
+| 模型广场 | `/model-plaza` | 模型筛选、分组价目及可选的被动健康快照：[model-plaza](../frontend/src/features/model-plaza/README.md) |
 | 渠道与自定义页 | `/available-channels`、`/monitor`、`/custom/:id` | 可用渠道、状态页组合与受控自定义页面：[channels-user](../frontend/src/features/channels-user/README.md) |
 | 只读渠道监控 | `/monitor/public`，登录状态页内嵌 | 可用率、延迟、模型时间线和共享视图：[channel-monitor-user](../frontend/src/features/channel-monitor-user/README.md) |
 | 公开账号质量看板 | `/monitor/quality/public` | 账号级质量时间线、分类缩略图和 24 小时聚合：[account-quality](../frontend/src/features/account-quality/README.md) |

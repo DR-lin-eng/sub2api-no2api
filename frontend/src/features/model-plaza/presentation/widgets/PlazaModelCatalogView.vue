@@ -46,10 +46,12 @@
           :value="sortMode"
           data-testid="plaza-catalog-sort"
           class="h-8 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 focus:border-primary-500 focus:outline-none dark:border-dark-700 dark:bg-dark-800 dark:text-dark-200"
-          @change="sortMode = ($event.target as HTMLSelectElement).value as CatalogSortMode"
+          @change="sortMode = ($event.target as HTMLSelectElement).value as CatalogViewSortMode"
         >
           <option value="recommended">{{ t('modelPlaza.catalog.sortRecommended') }}</option>
           <option value="price_asc">{{ t('modelPlaza.catalog.sortPriceAsc') }}</option>
+          <option v-if="hasHealthData" value="ttft_asc">{{ t('modelPlaza.catalog.sortTtftAsc') }}</option>
+          <option v-if="hasHealthData" value="tps_desc">{{ t('modelPlaza.catalog.sortTpsDesc') }}</option>
           <option value="groups_desc">{{ t('modelPlaza.catalog.sortGroupsDesc') }}</option>
           <option value="name_asc">{{ t('modelPlaza.catalog.sortNameAsc') }}</option>
         </select>
@@ -163,6 +165,40 @@
                 <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 {{ t('modelPlaza.peak.activeNow') }}
               </span>
+
+              <!-- Aggregated Passive Health & Performance Summary -->
+              <template v-if="entryHealth(entry)">
+                <span class="text-gray-300 dark:text-dark-600">·</span>
+                <PlazaHealthBadge
+                  :status="entryHealth(entry)!.status"
+                  size="sm"
+                  :success-rate="entryHealth(entry)!.bestSuccessRate"
+                />
+                <span
+                  v-if="entryHealth(entry)!.bestP50TtftMs != null"
+                  class="font-mono text-[11px] text-gray-600 tabular-nums dark:text-dark-300"
+                >
+                  TTFT {{ formatTtft(entryHealth(entry)!.bestP50TtftMs) }}
+                </span>
+                <span
+                  v-if="entryHealth(entry)!.avgTps != null"
+                  class="font-mono text-[11px] text-gray-600 tabular-nums dark:text-dark-300"
+                >
+                  {{ formatTps(entryHealth(entry)!.avgTps) }}
+                </span>
+                <span
+                  v-else-if="entryHealth(entry)!.avgDurationMs != null"
+                  class="font-mono text-[11px] text-gray-600 tabular-nums dark:text-dark-300"
+                >
+                  {{ formatDuration(entryHealth(entry)!.avgDurationMs) }}
+                </span>
+                <span
+                  v-if="entryHealth(entry)!.totalCount > 1"
+                  class="hidden text-[11px] text-gray-400 sm:inline dark:text-dark-400"
+                >
+                  ({{ t('modelPlaza.health.healthyGroupsRatio', { healthy: entryHealth(entry)!.healthyCount, total: entryHealth(entry)!.totalCount }) }})
+                </span>
+              </template>
             </div>
           </div>
 
@@ -234,6 +270,9 @@
                   </th>
                   <th v-if="entry.billingMode === BILLING_MODE_TOKEN" class="px-3 pb-2">
                     {{ t('modelPlaza.table.cache') }}
+                  </th>
+                  <th v-if="hasHealthData" class="px-3 pb-2">
+                    {{ t('modelPlaza.table.health') }}
                   </th>
                   <th class="pl-3 pb-2 text-right">{{ t('modelPlaza.catalog.actions') }}</th>
                 </tr>
@@ -316,6 +355,55 @@
                     <span v-else class="text-gray-400 dark:text-dark-500">-</span>
                   </td>
 
+                  <!-- Passive Health & 6h Trend -->
+                  <td v-if="hasHealthData" class="px-3 py-2.5">
+                    <div
+                      v-if="offerHealth(offer.group.id, offer.model.name)"
+                      class="flex flex-wrap items-center gap-2"
+                    >
+                      <PlazaHealthBadge
+                        :status="offerHealth(offer.group.id, offer.model.name)!.status"
+                        size="sm"
+                        :success-rate="offerHealth(offer.group.id, offer.model.name)!.success_rate"
+                        clickable
+                        @click="$emit('inspectHealth', offer.group.id, offer.group.name, offer.model.name)"
+                      />
+                      <span
+                        v-if="offerHealth(offer.group.id, offer.model.name)!.p50_ttft_ms != null"
+                        class="font-mono text-[11px] text-gray-600 dark:text-dark-300"
+                      >
+                        {{ formatTtft(offerHealth(offer.group.id, offer.model.name)!.p50_ttft_ms) }}
+                        <span
+                          v-if="offerHealth(offer.group.id, offer.model.name)!.avg_tps != null"
+                          class="ml-1 text-gray-400 dark:text-dark-400"
+                        >
+                          · {{ formatTps(offerHealth(offer.group.id, offer.model.name)!.avg_tps) }}
+                        </span>
+                      </span>
+                      <span
+                        v-else-if="offerHealth(offer.group.id, offer.model.name)!.avg_duration_ms != null"
+                        class="font-mono text-[11px] text-gray-600 dark:text-dark-300"
+                      >
+                        {{ formatDuration(offerHealth(offer.group.id, offer.model.name)!.avg_duration_ms) }}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="plaza-offer-trend-bars"
+                        class="inline-flex h-3.5 items-stretch gap-0.5 rounded px-0.5 hover:bg-gray-100 dark:hover:bg-dark-800"
+                        :title="t('modelPlaza.health.detailTitle')"
+                        @click="$emit('inspectHealth', offer.group.id, offer.group.name, offer.model.name)"
+                      >
+                        <span
+                          v-for="(code, bIdx) in parseBuckets6h(offerHealth(offer.group.id, offer.model.name)!.buckets_6h)"
+                          :key="bIdx"
+                          class="w-1 rounded-[1px]"
+                          :class="bucketBarClass(code)"
+                        />
+                      </button>
+                    </div>
+                    <PlazaHealthBadge v-else status="idle" size="sm" />
+                  </td>
+
                   <!-- Actions -->
                   <td class="py-2.5 pl-3 text-right">
                     <div class="inline-flex items-center gap-1.5">
@@ -378,6 +466,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import PlatformIcon from '@/common/widgets/icons/PlatformIcon.vue'
+import PlazaHealthBadge from './PlazaHealthBadge.vue'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { formatScaled } from '@/core/utils/pricing'
 import { platformBadgeLightClass, platformLabel } from '@/core/utils/platformColors'
@@ -390,8 +479,10 @@ import {
 import type { GroupPlatform } from '@/types'
 import type {
   ModelPlazaGroup,
+  PlazaHealthSnapshot,
   PlazaModel,
-  PlazaModelCapabilities
+  PlazaModelCapabilities,
+  PlazaModelHealth
 } from '../../data/datasources/modelPlazaDatasource'
 import {
   buildModelCatalog,
@@ -403,11 +494,23 @@ import {
   type CatalogVendor,
   type ModelCatalogEntry
 } from '../utils/plazaPricing'
+import {
+  aggregateModelHealth,
+  formatDuration,
+  formatTps,
+  formatTtft,
+  lookupModelHealth,
+  parseBuckets6h,
+  type AggregatedModelHealth,
+  type BucketCode
+} from '../utils/plazaHealth'
 
 export type VendorFilter = 'all' | CatalogVendor
+export type CatalogViewSortMode = CatalogSortMode | 'ttft_asc' | 'tps_desc'
 
 const props = defineProps<{
   groups: ModelPlazaGroup[]
+  health?: PlazaHealthSnapshot | null
   capabilities?: Record<string, PlazaModelCapabilities | null> | null
   vendor: VendorFilter
   realtimePeak: boolean
@@ -419,14 +522,19 @@ defineEmits<{
   'update:vendor': [value: VendorFilter]
   openGroup: [groupId: number]
   quickConnect: [group: ModelPlazaGroup, model: PlazaModel]
+  inspectHealth: [groupId: number, groupName: string, modelName: string]
 }>()
 
 const { t } = useI18n()
 const { copyToClipboard } = useClipboard()
 
-const sortMode = ref<CatalogSortMode>('recommended')
+const sortMode = ref<CatalogViewSortMode>('recommended')
 const expandedKeys = ref<Set<string>>(new Set())
 const visibleLimit = ref(40)
+
+const hasHealthData = computed(() =>
+  Boolean(props.health && Object.keys(props.health.groups ?? {}).length > 0)
+)
 
 const allEntries = computed(() =>
   buildModelCatalog(props.groups, props.capabilities, {
@@ -473,11 +581,61 @@ const visibleVendorTabs = computed<Array<{ id: VendorFilter; label: string; coun
 
 const selectedVendor = computed(() => props.vendor)
 
+const entryHealthMap = computed(() => {
+  const map = new Map<string, AggregatedModelHealth>()
+  if (!hasHealthData.value) return map
+  for (const entry of allEntries.value) {
+    const agg = aggregateModelHealth(
+      props.health,
+      entry.offers.map((o) => ({ groupId: o.group.id, modelName: o.model.name }))
+    )
+    if (agg) map.set(entry.key, agg)
+  }
+  return map
+})
+
+function entryHealth(entry: ModelCatalogEntry): AggregatedModelHealth | null {
+  return entryHealthMap.value.get(entry.key) ?? null
+}
+
+function offerHealth(groupId: number, modelName: string): PlazaModelHealth | null {
+  return lookupModelHealth(props.health, groupId, modelName)
+}
+
+function bucketBarClass(code: BucketCode): string {
+  switch (code) {
+    case 'g':
+      return 'bg-emerald-500'
+    case 'w':
+      return 'bg-amber-400'
+    case 'r':
+      return 'bg-red-500'
+    default:
+      return 'bg-gray-200 dark:bg-dark-700'
+  }
+}
+
 const filteredEntries = computed(() => {
   const list =
     props.vendor === 'all'
       ? allEntries.value
       : allEntries.value.filter((e) => e.vendor === props.vendor)
+  if (sortMode.value === 'ttft_asc') {
+    return [...list].sort((a, b) => {
+      const ta = entryHealthMap.value.get(a.key)?.bestP50TtftMs ?? Number.POSITIVE_INFINITY
+      const tb = entryHealthMap.value.get(b.key)?.bestP50TtftMs ?? Number.POSITIVE_INFINITY
+      if (ta !== tb) return ta - tb
+      return a.name.localeCompare(b.name)
+    })
+  }
+  if (sortMode.value === 'tps_desc') {
+    return [...list].sort((a, b) => {
+      const sa = entryHealthMap.value.get(a.key)?.avgTps ?? -1
+      const sb = entryHealthMap.value.get(b.key)?.avgTps ?? -1
+      if (sa !== sb) return sb - sa
+      return a.name.localeCompare(b.name)
+    })
+  }
   return sortModelCatalog(list, sortMode.value)
 })
 

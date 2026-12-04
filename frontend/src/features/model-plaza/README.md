@@ -4,6 +4,7 @@
 
 - `data/datasources/`: public model-plaza API contract (`GET /api/v1/model-plaza?compact=1`) and client-side `official_catalog` hydration.
 - `presentation/pages/`: standalone and authenticated-layout page composition (`ModelPlazaPage.vue`).
+- `presentation/utils/plazaHealth.ts`: health badges, deduplicated cross-group summaries, filters and formatting.
 - `presentation/utils/`: pure pricing, real-time peak evaluation, and cross-group model deduplication helpers (`plazaPricing.ts`).
 - `presentation/widgets/`:
   - `PlazaCommandBar.vue`: single-row 48px sticky search, compact filter popover, live peak toggle, and view switcher.
@@ -14,3 +15,5 @@
 - `__tests__/`: feature-level pricing, catalog deduplication, URL query sync, and component tests.
 
 The public route is `/model-plaza` and supports bidirectional URL query synchronization (`view`, `group`, `q`, `platform`, `mode`, `rate`, `vendor`, `exclusive`, `subscription`, `peak`) while preserving `embedded=1`. Availability and exclusive-group visibility are enforced by the backend; anonymous responses support ETag/304 and short public caching, while authenticated responses strictly use `Cache-Control: private, no-store`.
+
+When the pricing response advertises `health_enabled`, the page refreshes `GET /api/v1/model-plaza/health` every minute while visible. The health filter uses `healthy=1`. A failed health request clears health indicators and the pricing catalog stays usable. See [health rollout and verification](../../../../docs/reviews/model-plaza-health-20261204/README.md).

@@ -7,6 +7,7 @@ import {
   hydrateModelPlazaResponse,
   type ModelPlazaGroup,
   type ModelPlazaResponse,
+  type PlazaHealthSnapshot,
   type PlazaModel
 } from '../data/datasources/modelPlazaDatasource'
 import {
@@ -207,7 +208,7 @@ describe('plazaPricing & compact hydration', () => {
 })
 
 describe('ModelPlazaContent dual workbench & URL sync', () => {
-  async function mountPlaza(initialUrl = '/model-plaza') {
+  async function mountPlaza(initialUrl = '/model-plaza', health: PlazaHealthSnapshot | null = null) {
     setActivePinia(createPinia())
     const router = createRouter({
       history: createMemoryHistory(),
@@ -245,7 +246,7 @@ describe('ModelPlazaContent dual workbench & URL sync', () => {
     }
 
     const wrapper = mount(ModelPlazaContent, {
-      props: { response, loading: false, error: false },
+      props: { response, health, loading: false, error: false },
       global: { plugins: [router] }
     })
     await flushPromises()
@@ -297,5 +298,135 @@ describe('ModelPlazaContent dual workbench & URL sync', () => {
     expect(wrapper.find('[data-testid="plaza-master-detail-view"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="plaza-group-detail-pane"]').text()).toContain('OpenAI-Codex')
     expect((wrapper.get('[data-testid="plaza-search-input"]').element as HTMLInputElement).value).toBe('gpt-5')
+  })
+
+  it('gracefully hides health controls and still renders pricing when health snapshot is null', async () => {
+    const { wrapper } = await mountPlaza('/model-plaza', null)
+    expect(wrapper.find('[data-testid="plaza-healthy-only-toggle"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="plaza-health-badge"]')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid="plaza-catalog-row"]')).toHaveLength(3)
+  })
+
+  it('renders passive health badges, filters healthy-only, sorts by TTFT, and switches healthy alternatives in drawer', async () => {
+    const healthSnapshot: PlazaHealthSnapshot = {
+      updated_at: '2026-12-04T12:00:00Z',
+      groups: {
+        '10': {
+          status: 'unhealthy',
+          success_rate: 60.0,
+          p50_ttft_ms: 4200,
+          sample_count: 10,
+          window_used: '15m',
+          degraded_models: 0,
+          unhealthy_models: 1,
+          buckets_6h: 'gggggggggrrr',
+          models: {
+            'claude-sonnet-4-6': {
+              status: 'unhealthy',
+              success_rate: 60.0,
+              p50_ttft_ms: 4200,
+              p95_ttft_ms: 9100,
+              avg_tps: 32,
+              avg_duration_ms: null,
+              sample_count: 10,
+              window_used: '15m',
+              buckets_6h: 'gggggggggrrr'
+            },
+            'claude-haiku-4-5': {
+              status: 'degraded',
+              success_rate: 88.0,
+              p50_ttft_ms: 2100,
+              p95_ttft_ms: 4800,
+              avg_tps: 55,
+              avg_duration_ms: null,
+              sample_count: 25,
+              window_used: '15m',
+              buckets_6h: 'gggggggggwww'
+            }
+          }
+        },
+        '20': {
+          status: 'healthy',
+          success_rate: 99.6,
+          p50_ttft_ms: 950,
+          sample_count: 120,
+          window_used: '15m',
+          degraded_models: 0,
+          unhealthy_models: 0,
+          buckets_6h: 'gggggggggggg',
+          models: {
+            'claude-sonnet-4-6': {
+              status: 'healthy',
+              success_rate: 99.6,
+              p50_ttft_ms: 950,
+              p95_ttft_ms: 1900,
+              avg_tps: 88,
+              avg_duration_ms: null,
+              sample_count: 120,
+              window_used: '15m',
+              buckets_6h: 'gggggggggggg'
+            }
+          }
+        },
+        '30': {
+          status: 'healthy',
+          success_rate: 99.2,
+          p50_ttft_ms: 680,
+          sample_count: 80,
+          window_used: '15m',
+          degraded_models: 0,
+          unhealthy_models: 0,
+          buckets_6h: 'gggggggggggg',
+          models: {
+            'gpt-5.2': {
+              status: 'healthy',
+              success_rate: 99.2,
+              p50_ttft_ms: 680,
+              p95_ttft_ms: 1400,
+              avg_tps: 112,
+              avg_duration_ms: null,
+              sample_count: 80,
+              window_used: '15m',
+              buckets_6h: 'gggggggggggg'
+            }
+          }
+        }
+      }
+    }
+
+    const { wrapper, router } = await mountPlaza('/model-plaza', healthSnapshot)
+    expect(wrapper.find('[data-testid="plaza-healthy-only-toggle"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="plaza-health-badge"]').length).toBeGreaterThan(0)
+
+    // Sort by TTFT asc -> gpt-5.2 (680ms) must come first, then claude-sonnet-4-6 (950ms), then claude-haiku-4-5 (2100ms)
+    await wrapper.get('[data-testid="plaza-catalog-sort"]').setValue('ttft_asc')
+    await flushPromises()
+    const sortedRows = wrapper.findAll('[data-testid="plaza-catalog-row"]')
+    expect(sortedRows[0].text()).toContain('gpt-5.2')
+    expect(sortedRows[1].text()).toContain('claude-sonnet-4-6')
+
+    // Expand claude-sonnet-4-6 -> open quick connect on unhealthy Claude-Eco -> shows healthy alternative Claude-Pro
+    await wrapper.get('[data-testid="plaza-catalog-expand-claude-sonnet-4-6"]').trigger('click')
+    await flushPromises()
+    const createKeyBtns = wrapper.findAll('[data-testid="plaza-offer-create-key"]')
+    await createKeyBtns[0].trigger('click')
+    await flushPromises()
+
+    const alertEl = document.body.querySelector('[data-testid="plaza-quick-connect-health-alert"]')
+    expect(alertEl).not.toBeNull()
+    expect(alertEl?.textContent).toContain('Claude-Pro')
+
+    // Click switch alternative -> switches drawer to Claude-Pro and clears alert
+    const switchBtn = document.body.querySelector('[data-testid="plaza-quick-connect-switch-alt"]') as HTMLButtonElement | null
+    expect(switchBtn).not.toBeNull()
+    switchBtn?.click()
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="plaza-quick-connect-health-alert"]')).toBeNull()
+
+    // Toggle healthy-only -> claude-haiku-4-5 (degraded) disappears, only 2 healthy models remain
+    await wrapper.get('[data-testid="plaza-healthy-only-toggle"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="plaza-catalog-row"]')).toHaveLength(2)
+    expect(router.currentRoute.value.query.healthy).toBe('1')
   })
 })

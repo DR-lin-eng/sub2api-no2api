@@ -209,3 +209,40 @@ func TestPlazaHelpers_CompactQueryAndETagMatch(t *testing.T) {
 	require.False(t, etagMatches(`"other"`, `"abc123"`))
 	require.False(t, etagMatches("", `"abc123"`))
 }
+
+func TestModelPlazaHandler_GetHealth_NilSettingServiceFailsClosed404(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := &ModelPlazaHandler{}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/model-plaza/health", nil)
+
+	h.GetHealth(c)
+	require.Equal(t, http.StatusNotFound, w.Code)
+	require.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
+}
+
+func TestFilterSnapshotByVisibleGroups_MatchesHandlerVisibility(t *testing.T) {
+	snap := &service.PlazaHealthSnapshot{Groups: make(map[int64]*service.PlazaGroupHealth)}
+	groups := plazaGroups()
+	for i := range groups {
+		groups[i].Models = []service.PlazaModel{{Name: "Listed"}}
+		snap.Groups[groups[i].ID] = &service.PlazaGroupHealth{
+			Status: service.PlazaHealthStatusHealthy, Models: map[string]*service.PlazaModelHealth{"listed": {}},
+		}
+	}
+	anonVisible := filterPlazaVisibleGroups(groups, nil)
+	anonPruned := service.FilterPlazaHealthSnapshot(snap, anonVisible)
+	require.Len(t, anonPruned.Groups, 2)
+	require.Contains(t, anonPruned.Groups, int64(1))
+	require.Contains(t, anonPruned.Groups, int64(3))
+	require.NotContains(t, anonPruned.Groups, int64(2))
+	require.NotContains(t, anonPruned.Groups, int64(4))
+
+	// Authenticated user with exclusive group 2 sees (1, 2, 3), still not 4.
+	authedVisible := filterPlazaVisibleGroups(groups, map[int64]struct{}{2: {}})
+	authedPruned := service.FilterPlazaHealthSnapshot(snap, authedVisible)
+	require.Len(t, authedPruned.Groups, 3)
+	require.Contains(t, authedPruned.Groups, int64(2))
+	require.NotContains(t, authedPruned.Groups, int64(4))
+}

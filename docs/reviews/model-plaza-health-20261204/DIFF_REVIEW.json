@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "repository": "DR-lin-eng/sub2api-no2api",
+  "pr": 272,
+  "url": "https://github.com/DR-lin-eng/sub2api-no2api/pull/272",
+  "source_base": "719be634506040c6d5c15b17f7f1f41ef55511d9",
+  "source_head": "ec52cbe9f8b47e0fc85a4f03bb46453e39892178",
+  "source_diff_sha256": "43e10922c82a524e322bbac17ea0c0f1aa732fd0edd3c4f1fe5ae0fc1a4cc6bb",
+  "project_baseline": "56ed96da1a11b6f7e414bb015389863e22f302c0",
+  "verified_code_head": "d3385734a8da45402772dcc784d8a9b34a660609",
+  "current_owners": [
+    "backend/internal/application/service/model_plaza_health_service.go",
+    "backend/internal/infrastructure/repository/model_plaza_health_repo.go",
+    "backend/internal/transport/http/handler/model_plaza_handler.go",
+    "frontend/src/features/model-plaza"
+  ],
+  "diff_review_closed": true,
+  "capability_complete": true,
+  "decision": "采用默认关闭的被动健康快照与性能展示。复用现有日志索引与分组目录，关闭原 382 覆盖索引迁移和 HTTP 同步聚合差异。Compose 只透传显式环境配置，API 专用节点从 Redis 同步，由 worker 节点协调聚合。复用前一批 DOMPurify 修复。",
+  "reopen_when": "同一补丁的目录权限、混合版本、集群刷新或数据库性能出现回归，或需要改变已冻结的上线范围。"
+}

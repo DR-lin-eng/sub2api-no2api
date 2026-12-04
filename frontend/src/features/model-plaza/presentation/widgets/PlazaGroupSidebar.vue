@@ -70,8 +70,17 @@
               @click="$emit('select', g.id)"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="truncate text-xs font-semibold">
-                  {{ g.name }}
+                <span class="inline-flex min-w-0 items-center gap-1.5">
+                  <PlazaHealthBadge
+                    v-if="groupHealth(g.id)"
+                    :status="groupHealth(g.id)!.status"
+                    size="dot"
+                    :success-rate="groupHealth(g.id)!.success_rate"
+                    :p50-ttft-ms="groupHealth(g.id)!.p50_ttft_ms"
+                  />
+                  <span class="truncate text-xs font-semibold">
+                    {{ g.name }}
+                  </span>
                 </span>
                 <span
                   class="shrink-0 font-mono text-[11px] font-bold"
@@ -125,6 +134,13 @@
         >
           <div class="flex items-center justify-between gap-2">
             <span class="inline-flex min-w-0 items-center gap-1.5">
+              <PlazaHealthBadge
+                v-if="groupHealth(g.id)"
+                :status="groupHealth(g.id)!.status"
+                size="dot"
+                :success-rate="groupHealth(g.id)!.success_rate"
+                :p50-ttft-ms="groupHealth(g.id)!.p50_ttft_ms"
+              />
               <PlatformIcon :platform="g.platform as GroupPlatform" size="xs" />
               <span class="truncate text-xs font-semibold">{{ g.name }}</span>
             </span>
@@ -174,13 +190,20 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import PlatformIcon from '@/common/widgets/icons/PlatformIcon.vue'
+import PlazaHealthBadge from './PlazaHealthBadge.vue'
 import { platformLabel } from '@/core/utils/platformColors'
 import type { GroupPlatform } from '@/types'
-import type { ModelPlazaGroup } from '../../data/datasources/modelPlazaDatasource'
+import type {
+  ModelPlazaGroup,
+  PlazaGroupHealth,
+  PlazaHealthSnapshot
+} from '../../data/datasources/modelPlazaDatasource'
 import { effectiveGroupDisplayRate } from '../utils/plazaPricing'
+import { lookupGroupHealth } from '../utils/plazaHealth'
 
 const props = defineProps<{
   groups: ModelPlazaGroup[]
+  health?: PlazaHealthSnapshot | null
   activeGroupId: number | null
   realtimePeak: boolean
   serverUtcOffset?: string | null
@@ -230,6 +253,10 @@ function displayRate(group: ModelPlazaGroup) {
     realtimePeak: props.realtimePeak,
     serverUtcOffset: props.serverUtcOffset
   })
+}
+
+function groupHealth(groupId: number): PlazaGroupHealth | null {
+  return lookupGroupHealth(props.health, groupId)
 }
 
 function groupItemClass(id: number): string {

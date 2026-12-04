@@ -58,6 +58,21 @@
               </span>
               <span class="hidden font-mono text-[11px] opacity-80 sm:inline">· {{ peakWindowText }}</span>
             </span>
+
+            <!-- Group Passive Health Summary Pill -->
+            <PlazaHealthBadge
+              v-if="groupHealth"
+              :status="groupHealth.status"
+              size="md"
+              :success-rate="groupHealth.success_rate"
+              :p50-ttft-ms="groupHealth.p50_ttft_ms"
+            />
+            <span
+              v-if="groupAlertCount > 0"
+              class="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/25 dark:text-amber-300"
+            >
+              {{ t('modelPlaza.health.groupAlerts', { count: groupAlertCount }) }}
+            </span>
           </div>
 
           <p v-if="group.description" class="text-sm text-gray-600 dark:text-dark-300">
@@ -151,6 +166,9 @@
       <PlazaModelPricingTable
         v-if="visibleModels.length > 0"
         :models="visibleModels"
+        :group-id="group.id"
+        :group-name="group.name"
+        :health="health ?? null"
         :platform="group.platform"
         :rate-multiplier="group.rate_multiplier"
         :user-rate-multiplier="group.user_rate_multiplier ?? null"
@@ -162,6 +180,7 @@
         :show-official="showOfficialColumns"
         :show-quick-connect="true"
         @quick-connect="$emit('quickConnect', group, $event)"
+        @inspect-health="(id, gn, mn) => $emit('inspectHealth', id, gn, mn)"
       />
       <p v-else class="px-5 py-10 text-center text-sm text-gray-400 dark:text-dark-500">
         {{ localSearch || localMode !== 'all' ? t('modelPlaza.noSearchResult') : t('modelPlaza.detail.noModels') }}
@@ -199,6 +218,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import GroupBadge from '@/common/widgets/data/GroupBadge.vue'
+import PlazaHealthBadge from './PlazaHealthBadge.vue'
 import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
 import { platformBorderStrongClass } from '@/core/utils/platformColors'
 import { formatPeakRateWindow, hasPeakRate, serverTimezoneLabel } from '@/core/utils/peak-rate'
@@ -209,17 +229,24 @@ import {
   BILLING_MODE_VIDEO
 } from '@/core/constants/channel'
 import type { GroupPlatform, SubscriptionType } from '@/types'
-import type { ModelPlazaGroup, PlazaModel } from '../../data/datasources/modelPlazaDatasource'
+import type {
+  ModelPlazaGroup,
+  PlazaHealthSnapshot,
+  PlazaModel
+} from '../../data/datasources/modelPlazaDatasource'
 import { effectiveGroupDisplayRate, modelBillingMode } from '../utils/plazaPricing'
+import { lookupGroupHealth } from '../utils/plazaHealth'
 
 const props = defineProps<{
   group: ModelPlazaGroup
+  health?: PlazaHealthSnapshot | null
   realtimePeak: boolean
   serverUtcOffset?: string | null
 }>()
 
 defineEmits<{
   quickConnect: [group: ModelPlazaGroup, model: PlazaModel | null]
+  inspectHealth: [groupId: number, groupName: string, modelName: string]
 }>()
 
 const { t } = useI18n()
@@ -244,6 +271,12 @@ watch(
     visibleLimit.value = 60
   }
 )
+
+const groupHealth = computed(() => lookupGroupHealth(props.health, props.group.id))
+const groupAlertCount = computed(() => {
+  if (!groupHealth.value) return 0
+  return (groupHealth.value.degraded_models ?? 0) + (groupHealth.value.unhealthy_models ?? 0)
+})
 
 const rateStatus = computed(() =>
   effectiveGroupDisplayRate(props.group, {
