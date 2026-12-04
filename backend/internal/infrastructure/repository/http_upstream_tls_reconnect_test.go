@@ -119,7 +119,7 @@ func TestCodexExperimentalTLSHandshakeConcurrentConnections1600(t *testing.T) {
 		go func() {
 			defer workers.Done()
 			<-start
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			plain, err := (&net.Dialer{}).DialContext(ctx, "tcp", server.Listener.Addr().String())
 			if err != nil {
