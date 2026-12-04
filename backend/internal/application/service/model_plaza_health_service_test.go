@@ -236,3 +236,34 @@ func TestModelPlazaHealthService_PreservesLastSnapshotOnError(t *testing.T) {
 	require.Equal(t, snap1, snap3)
 	require.Equal(t, 2, repo.calls)
 }
+
+func TestModelPlazaHealthService_EmptyWhenOpsMonitoringDisabled(t *testing.T) {
+	repo := &stubModelPlazaHealthRepo{
+		succRows: []ModelPlazaSuccessAggRow{
+			{GroupID: 1, ModelKey: "gpt-5.4", Succ15m: 20, Succ60m: 20, P50TTFT15m: f64Ptr(840)},
+		},
+	}
+	svc := NewModelPlazaHealthService(repo, nil)
+	svc.opsMonitorEnabled = func(context.Context) bool { return false }
+
+	snap, err := svc.GetSnapshot(context.Background())
+	require.NoError(t, err)
+	require.Empty(t, snap.Groups)
+	require.Equal(t, 0, repo.calls)
+}
+
+func TestBuildPlazaHealthSnapshot_UsesGroupRollupMedian(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	snap := BuildPlazaHealthSnapshot(now, []ModelPlazaSuccessAggRow{
+		{GroupID: 1, ModelKey: "fast-model", Succ15m: 5, Succ60m: 5, P50TTFT15m: f64Ptr(500)},
+		{GroupID: 1, ModelKey: "slow-model", Succ15m: 5, Succ60m: 5, P50TTFT15m: f64Ptr(12000)},
+		// True request-level group median from GROUPING SETS rollup
+		{GroupID: 1, ModelKey: "", Succ15m: 10, Succ60m: 10, P50TTFT15m: f64Ptr(950)},
+	}, nil, nil)
+
+	g1 := snap.Groups[1]
+	require.NotNil(t, g1)
+	require.NotNil(t, g1.P50TTFTMs)
+	require.Equal(t, 950, *g1.P50TTFTMs)
+	require.Equal(t, PlazaHealthStatusHealthy, g1.Status)
+}

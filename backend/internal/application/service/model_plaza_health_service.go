@@ -116,10 +116,11 @@ type ModelPlazaHealthRepository interface {
 
 // ModelPlazaHealthService periodically aggregates passive health snapshots for Model Plaza.
 type ModelPlazaHealthService struct {
-	repo     ModelPlazaHealthRepository
-	rdb      *redis.Client
-	nowFn    func() time.Time
-	interval time.Duration
+	repo              ModelPlazaHealthRepository
+	rdb               *redis.Client
+	opsMonitorEnabled func(context.Context) bool
+	nowFn             func() time.Time
+	interval          time.Duration
 
 	snapshot atomic.Pointer[PlazaHealthSnapshot]
 	sf       singleflight.Group
@@ -141,8 +142,15 @@ func NewModelPlazaHealthService(repo ModelPlazaHealthRepository, rdb *redis.Clie
 }
 
 // ProvideModelPlazaHealthService constructs and starts the background snapshot worker.
-func ProvideModelPlazaHealthService(repo ModelPlazaHealthRepository, rdb *redis.Client) *ModelPlazaHealthService {
+func ProvideModelPlazaHealthService(
+	repo ModelPlazaHealthRepository,
+	rdb *redis.Client,
+	opsService *OpsService,
+) *ModelPlazaHealthService {
 	svc := NewModelPlazaHealthService(repo, rdb)
+	if opsService != nil {
+		svc.opsMonitorEnabled = opsService.IsMonitoringEnabled
+	}
 	svc.Start()
 	return svc
 }
@@ -198,6 +206,13 @@ func (s *ModelPlazaHealthService) GetSnapshot(ctx context.Context) (*PlazaHealth
 			Groups:    map[int64]*PlazaGroupHealth{},
 		}, nil
 	}
+	if s.opsMonitorEnabled != nil && !s.opsMonitorEnabled(ctx) {
+		empty := &PlazaHealthSnapshot{
+			UpdatedAt: s.nowFn().UTC(),
+			Groups:    map[int64]*PlazaGroupHealth{},
+		}
+		return empty, nil
+	}
 
 	if snap := s.snapshot.Load(); snap != nil && s.nowFn().Sub(snap.UpdatedAt) < plazaHealthLocalFreshWindow {
 		return snap, nil
@@ -237,6 +252,14 @@ func (s *ModelPlazaHealthService) GetSnapshot(ctx context.Context) (*PlazaHealth
 // RefreshSnapshot queries the DB and updates both the in-memory pointer and Redis cache.
 func (s *ModelPlazaHealthService) RefreshSnapshot(ctx context.Context) (*PlazaHealthSnapshot, error) {
 	now := s.nowFn().UTC()
+	if s.opsMonitorEnabled != nil && !s.opsMonitorEnabled(ctx) {
+		empty := &PlazaHealthSnapshot{
+			UpdatedAt: now,
+			Groups:    map[int64]*PlazaGroupHealth{},
+		}
+		s.snapshot.Store(empty)
+		return empty, nil
+	}
 	start60m := now.Add(-60 * time.Minute)
 	start15m := now.Add(-15 * time.Minute)
 	start6h := now.Add(-6 * time.Hour)
@@ -476,12 +499,12 @@ func BuildPlazaHealthSnapshot(
 		gh.SuccessRate = &rate
 		if rollup, ok := groupRollup[gid]; ok {
 			if gh.WindowUsed == "15m" {
-				gh.P50TTFTMs = roundPositiveIntPtr(rollup.P50TTFT15m)
+				gh.P50TTFTMs = positiveRoundedIntPtr(rollup.P50TTFT15m)
 				if gh.P50TTFTMs == nil {
-					gh.P50TTFTMs = roundPositiveIntPtr(rollup.P50TTFT60m)
+					gh.P50TTFTMs = positiveRoundedIntPtr(rollup.P50TTFT60m)
 				}
 			} else {
-				gh.P50TTFTMs = roundPositiveIntPtr(rollup.P50TTFT60m)
+				gh.P50TTFTMs = positiveRoundedIntPtr(rollup.P50TTFT60m)
 			}
 		} else if gh.WindowUsed == "15m" && acc.ttft15mSamples > 0 {
 			avgTTFT := int(math.Round(acc.ttft15mWeighted / float64(acc.ttft15mSamples)))
