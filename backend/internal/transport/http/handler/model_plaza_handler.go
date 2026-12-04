@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -129,8 +130,9 @@ type compactModelPlazaGroup struct {
 
 // modelPlazaResponse 广场页响应（默认全量兼容形态）。
 type modelPlazaResponse struct {
-	Description string            `json:"description"`
-	Groups      []modelPlazaGroup `json:"groups"`
+	Description   string            `json:"description"`
+	Groups        []modelPlazaGroup `json:"groups"`
+	HealthEnabled bool              `json:"health_enabled,omitempty"`
 }
 
 // compactModelPlazaResponse 广场页紧凑响应（?compact=1），通过顶层字典消除
@@ -140,6 +142,7 @@ type compactModelPlazaResponse struct {
 	OfficialCatalog   map[string]*modelPlazaOfficialPricing `json:"official_catalog"`
 	ModelCapabilities map[string]*modelPlazaCapabilities    `json:"model_capabilities,omitempty"`
 	Groups            []compactModelPlazaGroup              `json:"groups"`
+	HealthEnabled     bool                                  `json:"health_enabled,omitempty"`
 }
 
 // Get 返回模型广场数据。
@@ -161,49 +164,35 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 		return
 	}
 
-	groups, err := h.channelService.ListPlazaGroups(c.Request.Context(), service.PlazaListOptions{
-		AutoPublicModels: rt.AutoPublicModels,
-		ModelSource:      h.gatewayService,
-	})
+	visible, err := h.listVisibleGroups(c.Request.Context(), rt, subject.UserID, authed)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
 
-	// allowedExclusive == nil 表示匿名；登录用户恒为非 nil（可能为空集合）。
-	var allowedExclusive map[int64]struct{}
-	var restrictPublicGroups bool
 	var userRates map[int64]float64
 	if authed {
-		allowedExclusive, restrictPublicGroups, err = h.apiKeyService.GetUserGroupVisibility(c.Request.Context(), subject.UserID)
-		if err != nil {
-			// 可见性数据拿不到时不能静默降级成匿名视图（会错漏专属分组），直接报错。
-			response.ErrorFrom(c, err)
-			return
-		}
 		userRates, err = h.apiKeyService.GetUserGroupRates(c.Request.Context(), subject.UserID)
 		if err != nil {
-			// 专属倍率仅是展示增强，失败降级为分组默认倍率。
 			slog.Warn("model_plaza_user_rates_failed", "error", err, "user_id", subject.UserID)
 			userRates = nil
 		}
 	}
 
-	visible := filterPlazaVisibleGroups(groups, allowedExclusive)
-	if restrictPublicGroups {
-		visible = filterRestrictedPublicPlazaGroups(visible, allowedExclusive)
-	}
-
 	acceptLang := c.GetHeader("Accept-Language")
 	compact := isCompactPlazaQuery(c.Query("compact"))
 
+	healthEnabled := h.healthService.Enabled(c.Request.Context())
 	var payload any
 	if compact {
-		payload = buildCompactModelPlazaResponse(rt.Description, visible, userRates, acceptLang)
+		compactResponse := buildCompactModelPlazaResponse(rt.Description, visible, userRates, acceptLang)
+		compactResponse.HealthEnabled = healthEnabled
+		payload = compactResponse
 	} else {
 		payload = modelPlazaResponse{
-			Description: rt.Description,
-			Groups:      toLocalizedModelPlazaGroups(visible, userRates, acceptLang),
+			Description:   rt.Description,
+			Groups:        toLocalizedModelPlazaGroups(visible, userRates, acceptLang),
+			HealthEnabled: healthEnabled,
 		}
 	}
 
@@ -241,65 +230,58 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 // GetHealth 返回模型广场各可见分组/模型的被动监控健康度与性能快照。
 // GET /api/v1/model-plaza/health
 func (h *ModelPlazaHandler) GetHealth(c *gin.Context) {
-	if h.settingService == nil {
-		response.NotFound(c, "Model plaza is not enabled")
+	c.Writer.Header().Add("Vary", "Authorization")
+	c.Header("Cache-Control", "private, no-store")
+	ctx := c.Request.Context()
+	if h.settingService == nil || !h.healthService.Enabled(ctx) {
+		response.NotFound(c, "Model plaza health is not enabled")
 		return
 	}
-	rt := h.settingService.GetModelPlazaRuntime(c.Request.Context())
+
+	rt := h.settingService.GetModelPlazaRuntime(ctx)
 	if !rt.Enabled {
 		response.NotFound(c, "Model plaza is not enabled")
 		return
 	}
-
 	subject, authed := middleware.GetAuthSubjectFromContext(c)
 	if rt.RequireAuth && !authed {
 		response.Unauthorized(c, "Authentication required")
 		return
 	}
 
-	groups, err := h.channelService.ListPlazaGroups(c.Request.Context(), service.PlazaListOptions{
-		AutoPublicModels: rt.AutoPublicModels,
-		ModelSource:      h.gatewayService,
-	})
+	snap := h.healthService.GetSnapshot(ctx)
+	if snap == nil || len(snap.Groups) == 0 {
+		response.Success(c, service.FilterPlazaHealthSnapshot(snap, nil))
+		return
+	}
+	visible, err := h.listVisibleGroups(ctx, rt, subject.UserID, authed)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
+	response.Success(c, service.FilterPlazaHealthSnapshot(snap, visible))
+}
 
-	var allowedExclusive map[int64]struct{}
-	var restrictPublicGroups bool
-	if authed {
-		allowedExclusive, restrictPublicGroups, err = h.apiKeyService.GetUserGroupVisibility(c.Request.Context(), subject.UserID)
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
+func (h *ModelPlazaHandler) listVisibleGroups(ctx context.Context, rt service.ModelPlazaRuntime, userID int64, authed bool) ([]service.PlazaGroup, error) {
+	groups, err := h.channelService.ListPlazaGroups(ctx, service.PlazaListOptions{
+		AutoPublicModels: rt.AutoPublicModels,
+		ModelSource:      h.gatewayService,
+	})
+	if err != nil {
+		return nil, err
 	}
-
-	visible := filterPlazaVisibleGroups(groups, allowedExclusive)
-	if restrictPublicGroups {
-		visible = filterRestrictedPublicPlazaGroups(visible, allowedExclusive)
+	if !authed {
+		return filterPlazaVisibleGroups(groups, nil), nil
 	}
-
-	visibleIDs := make(map[int64]struct{}, len(visible))
-	for _, g := range visible {
-		visibleIDs[g.ID] = struct{}{}
+	allowed, restrictPublic, err := h.apiKeyService.GetUserGroupVisibility(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
-
-	var snap *service.PlazaHealthSnapshot
-	if h.healthService != nil {
-		snap, err = h.healthService.GetSnapshot(c.Request.Context())
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
+	visible := filterPlazaVisibleGroups(groups, allowed)
+	if restrictPublic {
+		visible = filterRestrictedPublicPlazaGroups(visible, allowed)
 	}
-
-	pruned := service.FilterSnapshotByGroups(snap, visibleIDs)
-
-	c.Writer.Header().Add("Vary", "Authorization")
-	c.Header("Cache-Control", "private, max-age=30")
-	response.Success(c, pruned)
+	return visible, nil
 }
 
 func isCompactPlazaQuery(raw string) bool {

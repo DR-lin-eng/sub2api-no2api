@@ -120,6 +120,9 @@ type OpsConfig struct {
 	// This config flag is the "hard switch" for deployments that want to disable ops completely.
 	Enabled bool `mapstructure:"enabled"`
 
+	// ModelPlazaPassiveHealthEnabled enables the shared Model Plaza snapshot worker.
+	ModelPlazaPassiveHealthEnabled bool `mapstructure:"model_plaza_passive_health_enabled"`
+
 	// UsePreaggregatedTables prefers ops_metrics_hourly/daily for long-window dashboard queries.
 	UsePreaggregatedTables bool `mapstructure:"use_preaggregated_tables"`
 

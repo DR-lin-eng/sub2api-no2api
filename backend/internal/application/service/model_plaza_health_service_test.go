@@ -18,11 +18,14 @@ type stubModelPlazaHealthRepo struct {
 	failRows   []ModelPlazaFailureAggRow
 	bucketRows []ModelPlazaBucketRow
 	err        error
+	trendErr   error
 	calls      int
+	trendCalls int
 }
 
 func (s *stubModelPlazaHealthRepo) QueryPassiveHealthWindow(
 	_ context.Context,
+	_ PlazaHealthScope,
 	_, _, _ time.Time,
 ) ([]ModelPlazaSuccessAggRow, []ModelPlazaFailureAggRow, error) {
 	s.calls++
@@ -34,10 +37,12 @@ func (s *stubModelPlazaHealthRepo) QueryPassiveHealthWindow(
 
 func (s *stubModelPlazaHealthRepo) QueryPassiveHealthBuckets6h(
 	_ context.Context,
+	_ PlazaHealthScope,
 	_, _ time.Time,
 ) ([]ModelPlazaBucketRow, error) {
-	if s.err != nil {
-		return nil, s.err
+	s.trendCalls++
+	if s.trendErr != nil {
+		return nil, s.trendErr
 	}
 	return s.bucketRows, nil
 }
@@ -118,10 +123,10 @@ func TestBuildPlazaHealthSnapshot_WindowsAndStateMachine(t *testing.T) {
 	}
 
 	bucketRows := []ModelPlazaBucketRow{
-		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 0, SuccessCount: 10, FailureCount: 0}, // g
-		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 1, SuccessCount: 9, FailureCount: 1},  // w (90%)
-		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 2, SuccessCount: 1, FailureCount: 3},  // r (25%)
-		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 3, SuccessCount: 1, FailureCount: 0},  // i (<2)
+		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 0, SuccessCount: 10, FailureCount: 0},  // g
+		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 1, SuccessCount: 9, FailureCount: 1},   // w (90%)
+		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 2, SuccessCount: 1, FailureCount: 3},   // r (25%)
+		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 3, SuccessCount: 1, FailureCount: 0},   // i (<2)
 		{GroupID: 10, ModelKey: "claude-sonnet-4-5", BucketIndex: 11, SuccessCount: 20, FailureCount: 0}, // g
 	}
 
@@ -189,67 +194,131 @@ func TestBuildPlazaHealthSnapshot_WindowsAndStateMachine(t *testing.T) {
 	require.Equal(t, 12401, *img.AvgDurationMs)
 }
 
-func TestFilterSnapshotByGroups_PrunesInvisibleGroups(t *testing.T) {
+func TestFilterPlazaHealthSnapshot_UsesCurrentGroupAndModelVisibility(t *testing.T) {
 	snap := &PlazaHealthSnapshot{
 		UpdatedAt: time.Now().UTC(),
 		Groups: map[int64]*PlazaGroupHealth{
-			1: {Status: PlazaHealthStatusHealthy},
-			2: {Status: PlazaHealthStatusUnhealthy},
-			3: {Status: PlazaHealthStatusDegraded},
+			1: {Status: PlazaHealthStatusUnhealthy, SampleCount: 25, Models: map[string]*PlazaModelHealth{
+				"listed": {Status: PlazaHealthStatusHealthy}, "old-private-model": {Status: PlazaHealthStatusUnhealthy},
+			}},
+			2: {Models: map[string]*PlazaModelHealth{"listed": {Status: PlazaHealthStatusUnhealthy}}},
 		},
 	}
 
-	pruned := FilterSnapshotByGroups(snap, map[int64]struct{}{1: {}, 3: {}})
-	require.Len(t, pruned.Groups, 2)
-	require.Contains(t, pruned.Groups, int64(1))
-	require.Contains(t, pruned.Groups, int64(3))
-	require.NotContains(t, pruned.Groups, int64(2))
+	pruned := FilterPlazaHealthSnapshot(snap, []PlazaGroup{{ID: 1, Models: []PlazaModel{{Name: " LISTED "}}}})
+	require.Equal(t, snap.UpdatedAt, pruned.UpdatedAt)
+	require.Len(t, pruned.Groups, 1)
+	require.Equal(t, map[string]*PlazaModelHealth{"listed": {Status: PlazaHealthStatusHealthy}}, pruned.Groups[1].Models)
+	require.Zero(t, pruned.Groups[1].SampleCount)
+	require.Len(t, snap.Groups[1].Models, 2, "shared data must remain immutable")
 }
 
-func TestModelPlazaHealthService_PreservesLastSnapshotOnError(t *testing.T) {
-	repo := &stubModelPlazaHealthRepo{
-		succRows: []ModelPlazaSuccessAggRow{
-			{GroupID: 1, ModelKey: "gpt-5.4", Succ15m: 10, Succ60m: 10, P50TTFT15m: f64Ptr(840)},
+type stubPlazaHealthCache struct {
+	snapshot *PlazaHealthSnapshot
+	gets     int
+}
+
+func (c *stubPlazaHealthCache) Get(context.Context) (*PlazaHealthSnapshot, bool) {
+	c.gets++
+	return c.snapshot, c.snapshot != nil
+}
+
+func (c *stubPlazaHealthCache) Set(_ context.Context, snapshot *PlazaHealthSnapshot, _ time.Duration) {
+	c.snapshot = snapshot
+}
+
+func testPlazaHealthService(repo ModelPlazaHealthRepository, cache ModelPlazaHealthCache, locks LeaderLockCache) *ModelPlazaHealthService {
+	return &ModelPlazaHealthService{
+		repo: repo, cache: cache, locks: locks, nowFn: time.Now, enabled: true,
+		loadScope: func(context.Context) (PlazaHealthScope, error) {
+			return PlazaHealthScope{1: {"gpt-5.4"}}, nil
 		},
 	}
-	svc := NewModelPlazaHealthService(repo, nil)
+}
+
+func TestModelPlazaHealthService_OnlyWorkerCanRefreshAndSnapshotExpires(t *testing.T) {
+	ctx := context.Background()
+	repo := &stubModelPlazaHealthRepo{
+		succRows: []ModelPlazaSuccessAggRow{{GroupID: 1, ModelKey: "gpt-5.4", Succ15m: 10, Succ60m: 10}},
+	}
+	cache := &stubPlazaHealthCache{}
+	locks := &fakeLeaderLockCache{}
+	first := testPlazaHealthService(repo, cache, locks)
+	second := testPlazaHealthService(repo, cache, locks)
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	first.nowFn = func() time.Time { return now }
+	second.nowFn = first.nowFn
+
+	for range 10 {
+		require.Nil(t, first.GetSnapshot(ctx))
+	}
+	require.Zero(t, repo.calls)
+	require.Zero(t, cache.gets)
+	require.NoError(t, first.refresh(ctx))
+	require.NoError(t, second.refresh(ctx))
+	require.Equal(t, 1, repo.calls)
+	require.Equal(t, cache.snapshot, second.GetSnapshot(ctx))
+
+	now = now.Add(plazaHealthRefreshInterval)
+	require.NoError(t, second.refresh(ctx))
+	require.Equal(t, 1, repo.calls, "a stale cache still requires the cluster lease")
+
+	now = now.Add(plazaHealthRedisTTL)
+	require.Nil(t, second.GetSnapshot(ctx))
+	locks.acquireErr = errors.New("Redis unavailable")
+	require.Error(t, second.refresh(ctx))
+	require.Equal(t, 1, repo.calls, "Redis outage must not fan out into database scans")
+}
+
+func TestModelPlazaHealthService_ReusesTrendsUntilRefreshIsDue(t *testing.T) {
+	ctx := context.Background()
+	repo := &stubModelPlazaHealthRepo{bucketRows: []ModelPlazaBucketRow{
+		{GroupID: 1, ModelKey: "gpt-5.4", BucketIndex: 11, SuccessCount: 6},
+	}}
+	locks := &fakeLeaderLockCache{}
+	svc := testPlazaHealthService(repo, &stubPlazaHealthCache{}, locks)
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	svc.nowFn = func() time.Time { return now }
 
-	snap1, err := svc.GetSnapshot(context.Background())
-	require.NoError(t, err)
-	require.Contains(t, snap1.Groups, int64(1))
-	require.Equal(t, 1, repo.calls)
+	require.NoError(t, svc.refresh(ctx))
+	require.Equal(t, 1, repo.trendCalls)
+	first := svc.GetSnapshot(ctx)
 
-	// Fresh cache hit within 90s should not hit repo again.
-	now = now.Add(30 * time.Second)
-	snap2, err := svc.GetSnapshot(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, snap1, snap2)
-	require.Equal(t, 1, repo.calls)
+	now = now.Add(plazaHealthRefreshInterval)
+	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
+	repo.bucketRows = nil
+	require.NoError(t, svc.refresh(ctx))
+	require.Equal(t, 1, repo.trendCalls)
+	require.Equal(t, first.TrendUpdatedAt, svc.GetSnapshot(ctx).TrendUpdatedAt)
+	require.Equal(t, first.Groups[1].Models["gpt-5.4"].Buckets6h, svc.GetSnapshot(ctx).Groups[1].Models["gpt-5.4"].Buckets6h)
 
-	// After 90s, repo fails -> stale snapshot must be preserved.
-	now = now.Add(70 * time.Second)
-	repo.err = errors.New("db timeout")
-	snap3, err := svc.GetSnapshot(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, snap1, snap3)
-	require.Equal(t, 2, repo.calls)
+	now = now.Add(plazaHealthTrendInterval)
+	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
+	require.NoError(t, svc.refresh(ctx))
+	require.Equal(t, 2, repo.trendCalls)
+	require.Equal(t, now, svc.GetSnapshot(ctx).TrendUpdatedAt)
+
+	now = now.Add(plazaHealthTrendInterval)
+	require.NoError(t, locks.ReleaseLeaderLock(ctx, plazaHealthRefreshLease, locks.heldBy(plazaHealthRefreshLease)))
+	repo.trendErr = context.DeadlineExceeded
+	repo.succRows = []ModelPlazaSuccessAggRow{{GroupID: 1, ModelKey: "gpt-5.4", Succ15m: 5, Succ60m: 5}}
+	require.NoError(t, svc.refresh(ctx))
+	latest := svc.GetSnapshot(ctx)
+	require.Equal(t, now, latest.UpdatedAt)
+	require.Equal(t, now.Add(-plazaHealthTrendInterval), latest.TrendUpdatedAt)
+	require.Equal(t, PlazaHealthStatusHealthy, latest.Groups[1].Models["gpt-5.4"].Status)
 }
 
-func TestModelPlazaHealthService_EmptyWhenOpsMonitoringDisabled(t *testing.T) {
-	repo := &stubModelPlazaHealthRepo{
-		succRows: []ModelPlazaSuccessAggRow{
-			{GroupID: 1, ModelKey: "gpt-5.4", Succ15m: 20, Succ60m: 20, P50TTFT15m: f64Ptr(840)},
-		},
-	}
-	svc := NewModelPlazaHealthService(repo, nil)
+func TestModelPlazaHealthService_DisabledDoesNotReadRedisOrLogs(t *testing.T) {
+	repo := &stubModelPlazaHealthRepo{}
+	cache := &stubPlazaHealthCache{}
+	svc := testPlazaHealthService(repo, cache, &fakeLeaderLockCache{})
 	svc.opsMonitorEnabled = func(context.Context) bool { return false }
 
-	snap, err := svc.GetSnapshot(context.Background())
-	require.NoError(t, err)
-	require.Empty(t, snap.Groups)
-	require.Equal(t, 0, repo.calls)
+	require.Nil(t, svc.GetSnapshot(context.Background()))
+	require.NoError(t, svc.refresh(context.Background()))
+	require.Zero(t, cache.gets)
+	require.Zero(t, repo.calls)
 }
 
 func TestBuildPlazaHealthSnapshot_UsesGroupRollupMedian(t *testing.T) {

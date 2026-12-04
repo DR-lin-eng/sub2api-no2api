@@ -10,6 +10,7 @@ func setOperationsDefaults() {
 	// Ops (vNext)
 	viper.SetDefault("mcp.public_url", "")
 	viper.SetDefault("ops.enabled", true)
+	viper.SetDefault("ops.model_plaza_passive_health_enabled", false)
 	viper.SetDefault("ops.use_preaggregated_tables", true)
 	viper.SetDefault("ops.cleanup.enabled", true)
 	viper.SetDefault("ops.cleanup.schedule", "0 2 * * *")

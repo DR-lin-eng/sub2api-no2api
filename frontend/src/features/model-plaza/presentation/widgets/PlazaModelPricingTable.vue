@@ -33,7 +33,7 @@
               :p50-ttft-ms="modelHealth(m)!.p50_ttft_ms"
               :avg-duration-ms="modelHealth(m)!.avg_duration_ms"
               clickable
-              @click="$emit('inspectHealth', groupName || '', m.name, modelHealth(m)!)"
+              @click="openHealth(m)"
             />
           </div>
           <span class="shrink-0 font-mono text-xs font-bold text-primary-600 dark:text-primary-400">
@@ -239,7 +239,7 @@
                   size="sm"
                   :success-rate="modelHealth(m)!.success_rate"
                   clickable
-                  @click="$emit('inspectHealth', groupName || '', m.name, modelHealth(m)!)"
+                  @click="openHealth(m)"
                 />
                 <span
                   v-if="modelHealth(m)!.p50_ttft_ms != null || modelHealth(m)!.avg_tps != null"
@@ -463,9 +463,9 @@ const props = withDefaults(
   }
 )
 
-defineEmits<{
+const emit = defineEmits<{
   quickConnect: [model: PlazaModel]
-  inspectHealth: [groupName: string, modelName: string, detail: PlazaModelHealth]
+  inspectHealth: [groupId: number, groupName: string, modelName: string]
 }>()
 
 const { t } = useI18n()
@@ -475,6 +475,10 @@ const hasGroupHealth = computed(() => {
   if (!props.health || props.groupId == null) return false
   return Boolean(lookupGroupHealth(props.health, props.groupId))
 })
+
+function openHealth(model: PlazaModel) {
+  if (props.groupId != null) emit('inspectHealth', props.groupId, props.groupName ?? '', model.name)
+}
 
 function modelHealth(model: PlazaModel): PlazaModelHealth | null {
   if (!props.health || props.groupId == null) return null

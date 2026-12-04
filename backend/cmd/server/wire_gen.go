@@ -356,7 +356,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	availableChannelHandler := handler.NewAvailableChannelHandler(channelService, apiKeyService, settingService)
 	modelPlazaHealthRepository := repository.NewModelPlazaHealthRepository(db)
 	modelPlazaHealthCache := repository.NewModelPlazaHealthCache(redisClient)
-	modelPlazaHealthService := service.ProvideModelPlazaHealthService(modelPlazaHealthRepository, modelPlazaHealthCache, opsService)
+	modelPlazaHealthService := service.ProvideModelPlazaHealthService(configConfig, modelPlazaHealthRepository, modelPlazaHealthCache, leaderLockCache, opsService, settingService, channelService, gatewayService)
 	modelPlazaHandler := handler.NewModelPlazaHandler(channelService, gatewayService, apiKeyService, settingService, modelPlazaHealthService)
 	imageTaskStore := repository.NewImageTaskStore(redisClient)
 	imageTaskService := service.ProvideImageTaskService(imageTaskStore, imageStorageSettingService, configConfig)

@@ -180,7 +180,7 @@
         :show-official="showOfficialColumns"
         :show-quick-connect="true"
         @quick-connect="$emit('quickConnect', group, $event)"
-        @inspect-health="(gn, mn, d) => $emit('inspectHealth', gn, mn, d)"
+        @inspect-health="(id, gn, mn) => $emit('inspectHealth', id, gn, mn)"
       />
       <p v-else class="px-5 py-10 text-center text-sm text-gray-400 dark:text-dark-500">
         {{ localSearch || localMode !== 'all' ? t('modelPlaza.noSearchResult') : t('modelPlaza.detail.noModels') }}
@@ -232,8 +232,7 @@ import type { GroupPlatform, SubscriptionType } from '@/types'
 import type {
   ModelPlazaGroup,
   PlazaHealthSnapshot,
-  PlazaModel,
-  PlazaModelHealth
+  PlazaModel
 } from '../../data/datasources/modelPlazaDatasource'
 import { effectiveGroupDisplayRate, modelBillingMode } from '../utils/plazaPricing'
 import { lookupGroupHealth } from '../utils/plazaHealth'
@@ -247,7 +246,7 @@ const props = defineProps<{
 
 defineEmits<{
   quickConnect: [group: ModelPlazaGroup, model: PlazaModel | null]
-  inspectHealth: [groupName: string, modelName: string, detail: PlazaModelHealth]
+  inspectHealth: [groupId: number, groupName: string, modelName: string]
 }>()
 
 const { t } = useI18n()

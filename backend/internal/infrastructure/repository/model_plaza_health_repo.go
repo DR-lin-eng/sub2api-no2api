@@ -12,7 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const plazaHealthRedisKey = "sub2api:model_plaza:health:v1"
+const plazaHealthRedisKey = "sub2api:model_plaza:health:v2"
 
 type modelPlazaHealthCache struct {
 	rdb *redis.Client
@@ -67,29 +67,67 @@ func NewModelPlazaHealthRepository(db *sql.DB) service.ModelPlazaHealthRepositor
 	return &modelPlazaHealthRepository{db: db}
 }
 
+// Catalog group/time joins reuse the existing log indexes on regular and
+// partitioned tables. Only listed model names are eligible for aggregation.
+const plazaHealthCatalogSQL = `
+	WITH catalog AS (
+		SELECT entry.key::bigint AS group_id, entry.value AS models
+		FROM jsonb_each($3::jsonb) AS entry
+	)
+`
+
+const plazaHealthUsageScopeSQL = `
+	FROM catalog c
+	JOIN usage_logs ul ON ul.group_id = c.group_id
+	CROSS JOIN LATERAL (VALUES (
+		LOWER(BTRIM(COALESCE(NULLIF(BTRIM(ul.requested_model), ''), ul.model, '')))
+	)) AS m(model_key)
+	WHERE ul.created_at >= $1 AND ul.created_at < $2
+	  AND ul.group_id IS NOT NULL AND ul.actual_cost > 0
+	  AND c.models ? m.model_key
+`
+
+const plazaHealthFailureScopeSQL = `
+	FROM catalog c
+	JOIN ops_error_logs e ON e.group_id = c.group_id
+	CROSS JOIN LATERAL (VALUES (
+		LOWER(BTRIM(COALESCE(NULLIF(BTRIM(e.requested_model), ''), e.model, '')))
+	)) AS m(model_key)
+	WHERE e.created_at >= $1 AND e.created_at < $2
+	  AND e.group_id IS NOT NULL
+	  AND e.is_business_limited = FALSE AND e.is_count_tokens = FALSE
+	  AND (e.status_code >= 500 OR e.status_code IN (408, 429))
+	  AND c.models ? m.model_key
+`
+
 // QueryPassiveHealthWindow aggregates 15m/60m success, TTFT, pure-generation tok/s, media duration,
 // and server-side failure counts across all groups and models.
 func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 	ctx context.Context,
+	scope service.PlazaHealthScope,
 	start60m, start15m, end time.Time,
 ) ([]service.ModelPlazaSuccessAggRow, []service.ModelPlazaFailureAggRow, error) {
-	if r == nil || r.db == nil || !end.After(start60m) {
+	if r == nil || r.db == nil || len(scope) == 0 || !end.After(start60m) {
 		return nil, nil, nil
 	}
+	catalog, err := json.Marshal(scope)
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode model plaza health catalog: %w", err)
+	}
 
-	const successSQL = `
+	const successSQL = plazaHealthCatalogSQL + `
 		SELECT
 			ul.group_id,
-			COALESCE(LOWER(COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, ''))), '') AS model_key,
-			COUNT(*) FILTER (WHERE ul.created_at >= $2) AS succ_15m,
+			COALESCE(m.model_key, '') AS model_key,
+			COUNT(*) FILTER (WHERE ul.created_at >= $4) AS succ_15m,
 			COUNT(*) AS succ_60m,
 			PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ul.first_token_ms) FILTER (
-				WHERE ul.created_at >= $2
+				WHERE ul.created_at >= $4
 				  AND ul.first_token_ms IS NOT NULL AND ul.first_token_ms > 0
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			) AS p50_ttft_15m,
 			PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY ul.first_token_ms) FILTER (
-				WHERE ul.created_at >= $2
+				WHERE ul.created_at >= $4
 				  AND ul.first_token_ms IS NOT NULL AND ul.first_token_ms > 0
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			) AS p95_ttft_15m,
@@ -102,13 +140,13 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			) AS p95_ttft_60m,
 			COALESCE(SUM(ul.output_tokens) FILTER (
-				WHERE ul.created_at >= $2 AND ul.output_tokens >= 20
+				WHERE ul.created_at >= $4 AND ul.output_tokens >= 20
 				  AND ul.first_token_ms IS NOT NULL AND ul.first_token_ms > 0
 				  AND ul.duration_ms > ul.first_token_ms
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
 			), 0) AS out_tok_15m,
 			COALESCE(SUM(ul.duration_ms - ul.first_token_ms) FILTER (
-				WHERE ul.created_at >= $2 AND ul.output_tokens >= 20
+				WHERE ul.created_at >= $4 AND ul.output_tokens >= 20
 				  AND ul.first_token_ms IS NOT NULL AND ul.first_token_ms > 0
 				  AND ul.duration_ms > ul.first_token_ms
 				  AND COALESCE(ul.image_count, 0) = 0 AND COALESCE(ul.video_count, 0) = 0
@@ -129,18 +167,11 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 				WHERE ul.duration_ms > 0
 				  AND (COALESCE(ul.image_count, 0) > 0 OR COALESCE(ul.video_count, 0) > 0)
 			) AS media_avg_dur_60m
-		FROM usage_logs ul
-		WHERE ul.created_at >= $1 AND ul.created_at < $3
-		  AND ul.group_id IS NOT NULL
-		  AND ul.actual_cost > 0
-		  AND COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, '')) IS NOT NULL
-		GROUP BY GROUPING SETS (
-			(ul.group_id, LOWER(COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, '')))),
-			(ul.group_id)
-		)
+	` + plazaHealthUsageScopeSQL + `
+		GROUP BY GROUPING SETS ((ul.group_id, m.model_key), (ul.group_id))
 	`
 
-	sRows, err := r.db.QueryContext(ctx, successSQL, start60m, start15m, end)
+	sRows, err := r.db.QueryContext(ctx, successSQL, start60m, end, catalog, start15m)
 	if err != nil {
 		return nil, nil, fmt.Errorf("query model plaza passive health successes: %w", err)
 	}
@@ -199,23 +230,17 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 		return nil, nil, fmt.Errorf("iterate model plaza passive health successes: %w", err)
 	}
 
-	const failureSQL = `
+	const failureSQL = plazaHealthCatalogSQL + `
 		SELECT
 			e.group_id,
-			COALESCE(LOWER(COALESCE(NULLIF(e.requested_model, ''), NULLIF(e.model, ''))), '') AS model_key,
-			COUNT(*) FILTER (WHERE e.created_at >= $2) AS fail_15m,
+			m.model_key,
+			COUNT(*) FILTER (WHERE e.created_at >= $4) AS fail_15m,
 			COUNT(*) AS fail_60m
-		FROM ops_error_logs e
-		WHERE e.created_at >= $1 AND e.created_at < $3
-		  AND e.group_id IS NOT NULL
-		  AND e.is_business_limited = FALSE
-		  AND e.is_count_tokens = FALSE
-		  AND (e.status_code >= 500 OR e.status_code IN (408, 429))
-		  AND COALESCE(NULLIF(e.requested_model, ''), NULLIF(e.model, '')) IS NOT NULL
+	` + plazaHealthFailureScopeSQL + `
 		GROUP BY 1, 2
 	`
 
-	fRows, err := r.db.QueryContext(ctx, failureSQL, start60m, start15m, end)
+	fRows, err := r.db.QueryContext(ctx, failureSQL, start60m, end, catalog, start15m)
 	if err != nil {
 		return nil, nil, fmt.Errorf("query model plaza passive health failures: %w", err)
 	}
@@ -239,27 +264,28 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 // QueryPassiveHealthBuckets6h aggregates 12 x 30-minute success/failure buckets over [start6h, end).
 func (r *modelPlazaHealthRepository) QueryPassiveHealthBuckets6h(
 	ctx context.Context,
+	scope service.PlazaHealthScope,
 	start6h, end time.Time,
 ) ([]service.ModelPlazaBucketRow, error) {
-	if r == nil || r.db == nil || !end.After(start6h) {
+	if r == nil || r.db == nil || len(scope) == 0 || !end.After(start6h) {
 		return nil, nil
 	}
+	catalog, err := json.Marshal(scope)
+	if err != nil {
+		return nil, fmt.Errorf("encode model plaza health catalog: %w", err)
+	}
 
-	const succBucketSQL = `
+	const succBucketSQL = plazaHealthCatalogSQL + `
 		SELECT
 			ul.group_id,
-			COALESCE(LOWER(COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, ''))), '') AS model_key,
+			m.model_key,
 			LEAST(11, GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (ul.created_at - $1)) / 1800)::INT)) AS bucket_idx,
 			COUNT(*) AS cnt
-		FROM usage_logs ul
-		WHERE ul.created_at >= $1 AND ul.created_at < $2
-		  AND ul.group_id IS NOT NULL
-		  AND ul.actual_cost > 0
-		  AND COALESCE(NULLIF(ul.requested_model, ''), NULLIF(ul.model, '')) IS NOT NULL
+	` + plazaHealthUsageScopeSQL + `
 		GROUP BY 1, 2, 3
 	`
 
-	sRows, err := r.db.QueryContext(ctx, succBucketSQL, start6h, end)
+	sRows, err := r.db.QueryContext(ctx, succBucketSQL, start6h, end, catalog)
 	if err != nil {
 		return nil, fmt.Errorf("query model plaza passive health 6h success buckets: %w", err)
 	}
@@ -277,23 +303,17 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthBuckets6h(
 		return nil, fmt.Errorf("iterate model plaza passive health 6h success buckets: %w", err)
 	}
 
-	const failBucketSQL = `
+	const failBucketSQL = plazaHealthCatalogSQL + `
 		SELECT
 			e.group_id,
-			COALESCE(LOWER(COALESCE(NULLIF(e.requested_model, ''), NULLIF(e.model, ''))), '') AS model_key,
+			m.model_key,
 			LEAST(11, GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (e.created_at - $1)) / 1800)::INT)) AS bucket_idx,
 			COUNT(*) AS cnt
-		FROM ops_error_logs e
-		WHERE e.created_at >= $1 AND e.created_at < $2
-		  AND e.group_id IS NOT NULL
-		  AND e.is_business_limited = FALSE
-		  AND e.is_count_tokens = FALSE
-		  AND (e.status_code >= 500 OR e.status_code IN (408, 429))
-		  AND COALESCE(NULLIF(e.requested_model, ''), NULLIF(e.model, '')) IS NOT NULL
+	` + plazaHealthFailureScopeSQL + `
 		GROUP BY 1, 2, 3
 	`
 
-	fRows, err := r.db.QueryContext(ctx, failBucketSQL, start6h, end)
+	fRows, err := r.db.QueryContext(ctx, failBucketSQL, start6h, end, catalog)
 	if err != nil {
 		return nil, fmt.Errorf("query model plaza passive health 6h failure buckets: %w", err)
 	}

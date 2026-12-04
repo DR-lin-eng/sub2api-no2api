@@ -66,6 +66,7 @@ export interface ModelPlazaGroup {
 export interface ModelPlazaResponse {
   /** 管理员配置的全局价格说明（Markdown）。 */
   description: string
+  health_enabled?: boolean
   /** compact=1 返回的顶层官方参考价字典（key = lowercase(model.name)）。 */
   official_catalog?: Record<string, PlazaOfficialPricing | null>
   /** compact=1 返回的顶层模型能力字典（key = lowercase(model.name)）。 */
@@ -101,6 +102,7 @@ export interface PlazaGroupHealth {
 
 export interface PlazaHealthSnapshot {
   updated_at: string
+  trend_updated_at?: string
   groups: Record<string, PlazaGroupHealth>
 }
 

@@ -53,7 +53,7 @@
         :realtime-peak="realtimePeak"
         :server-utc-offset="serverUtcOffset"
         @quick-connect="(g, m) => $emit('quickConnect', g, m)"
-        @inspect-health="(gn, mn, d) => $emit('inspectHealth', gn, mn, d)"
+        @inspect-health="(id, gn, mn) => $emit('inspectHealth', id, gn, mn)"
       />
     </div>
 
@@ -113,8 +113,7 @@ import type { GroupPlatform } from '@/types'
 import type {
   ModelPlazaGroup,
   PlazaHealthSnapshot,
-  PlazaModel,
-  PlazaModelHealth
+  PlazaModel
 } from '../../data/datasources/modelPlazaDatasource'
 import { effectiveGroupDisplayRate, sortPlazaGroupsForSidebar } from '../utils/plazaPricing'
 
@@ -130,7 +129,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:selectedGroupId': [groupId: number]
   quickConnect: [group: ModelPlazaGroup, model: PlazaModel | null]
-  inspectHealth: [groupName: string, modelName: string, detail: PlazaModelHealth]
+  inspectHealth: [groupId: number, groupName: string, modelName: string]
 }>()
 
 const { t } = useI18n()

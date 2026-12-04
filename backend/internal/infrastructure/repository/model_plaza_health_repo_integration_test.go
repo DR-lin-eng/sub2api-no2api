@@ -15,18 +15,7 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 	ctx := context.Background()
 	require.NotNil(t, integrationDB, "integrationDB must be initialized")
 
-	// Verify both partial indexes from migration 382 exist in PostgreSQL.
-	var idxCount int
-	err := integrationDB.QueryRowContext(ctx, `
-		SELECT COUNT(*)
-		FROM pg_indexes
-		WHERE indexname IN (
-			'idx_usage_logs_plaza_health_created',
-			'idx_ops_error_logs_plaza_health_created'
-		)
-	`).Scan(&idxCount)
-	require.NoError(t, err)
-	require.Equal(t, 2, idxCount, "expected migration 382 partial indexes to exist")
+	var err error
 
 	// Seed a real user, api_key, account, and group via Ent so FK constraints are satisfied.
 	user := mustCreateUser(t, integrationEntClient, &service.User{
@@ -122,15 +111,31 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	repo := NewModelPlazaHealthRepository(integrationDB)
-	svc := service.NewModelPlazaHealthService(repo, NewModelPlazaHealthCache(integrationRedis))
-
-	snap, err := svc.RefreshSnapshot(ctx)
+	// Recent logs for unlisted models must not affect the group's summary.
+	_, err = integrationDB.ExecContext(ctx, `
+		INSERT INTO ops_error_logs (error_type, error_phase, severity, status_code, platform, model, group_id, created_at)
+		VALUES ('upstream', 'upstream', 'error', 502, 'anthropic', 'internal-model', $1, $2)
+	`, group.ID, recent)
 	require.NoError(t, err)
-	require.NotNil(t, snap)
+
+	repo := NewModelPlazaHealthRepository(integrationDB)
+	scope := service.PlazaHealthScope{group.ID: {"claude-sonnet-4-5", "gpt-image-1"}}
+	succ, fail, err := repo.QueryPassiveHealthWindow(ctx, scope, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
+	require.NoError(t, err)
+	buckets, err := repo.QueryPassiveHealthBuckets6h(ctx, scope, now.Add(-6*time.Hour), now)
+	require.NoError(t, err)
+	snap := service.BuildPlazaHealthSnapshot(now, succ, fail, buckets)
+	cache := NewModelPlazaHealthCache(integrationRedis)
+	t.Cleanup(func() { _ = integrationRedis.Del(ctx, plazaHealthRedisKey).Err() })
+	cache.Set(ctx, snap, time.Minute)
+	cached, ok := cache.Get(ctx)
+	require.True(t, ok)
+	require.Equal(t, snap.Groups, cached.Groups)
 
 	gh := snap.Groups[group.ID]
 	require.NotNil(t, gh)
+	require.Len(t, gh.Models, 2)
+	require.Equal(t, int64(8), gh.SampleCount)
 
 	// claude-sonnet-4-5: 6 billable succ + 2 eligible errors (502, 429) = 8 total -> 75% success rate, fail < 3 -> degraded
 	sonnet := gh.Models["claude-sonnet-4-5"]

@@ -1110,6 +1110,10 @@ ops:
   # 其他详细设置（数据清理、预聚合等）在运维监控设置对话框中配置
   enabled: true
 
+  # Optional Model Plaza health snapshots from existing gateway logs.
+  # 从现有网关日志生成模型广场健康快照，默认关闭。
+  model_plaza_passive_health_enabled: false
+
 # =============================================================================
 # JWT Configuration
 # JWT 配置

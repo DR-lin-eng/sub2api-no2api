@@ -97,7 +97,7 @@
             <div class="flex items-center justify-between text-[10px] font-mono text-gray-400 dark:text-dark-500">
               <span>-6h</span>
               <span>-3h</span>
-              <span>{{ t('modelPlaza.health.now') }}</span>
+              <span>{{ trendTimeText || t('modelPlaza.health.now') }}</span>
             </div>
           </div>
 
@@ -133,6 +133,7 @@ const props = defineProps<{
   groupName: string
   health: PlazaModelHealth | null
   updatedAt?: string | null
+  trendUpdatedAt?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -150,12 +151,15 @@ const isMedia = computed(
 
 const buckets = computed(() => parseBuckets6h(props.health?.buckets_6h))
 
-const updatedAtText = computed(() => {
-  if (!props.updatedAt) return ''
-  const d = new Date(props.updatedAt)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-})
+const updatedAtText = computed(() => formatSnapshotTime(props.updatedAt))
+const trendTimeText = computed(() => formatSnapshotTime(props.trendUpdatedAt))
+
+function formatSnapshotTime(value: string | null | undefined): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
 
 function bucketColorClass(code: BucketCode): string {
   switch (code) {

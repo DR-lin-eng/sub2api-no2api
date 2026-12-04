@@ -219,25 +219,20 @@ func TestModelPlazaHandler_GetHealth_NilSettingServiceFailsClosed404(t *testing.
 
 	h.GetHealth(c)
 	require.Equal(t, http.StatusNotFound, w.Code)
+	require.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
 }
 
 func TestFilterSnapshotByVisibleGroups_MatchesHandlerVisibility(t *testing.T) {
-	snap := &service.PlazaHealthSnapshot{
-		Groups: map[int64]*service.PlazaGroupHealth{
-			1: {Status: service.PlazaHealthStatusHealthy},
-			2: {Status: service.PlazaHealthStatusUnhealthy},
-			3: {Status: service.PlazaHealthStatusDegraded},
-			4: {Status: service.PlazaHealthStatusHealthy},
-		},
+	snap := &service.PlazaHealthSnapshot{Groups: make(map[int64]*service.PlazaGroupHealth)}
+	groups := plazaGroups()
+	for i := range groups {
+		groups[i].Models = []service.PlazaModel{{Name: "Listed"}}
+		snap.Groups[groups[i].ID] = &service.PlazaGroupHealth{
+			Status: service.PlazaHealthStatusHealthy, Models: map[string]*service.PlazaModelHealth{"listed": {}},
+		}
 	}
-
-	// Anonymous user sees only non-exclusive groups (1, 3) -> exclusive groups (2, 4) must be pruned.
-	anonVisible := filterPlazaVisibleGroups(plazaGroups(), nil)
-	anonIDs := make(map[int64]struct{}, len(anonVisible))
-	for _, g := range anonVisible {
-		anonIDs[g.ID] = struct{}{}
-	}
-	anonPruned := service.FilterSnapshotByGroups(snap, anonIDs)
+	anonVisible := filterPlazaVisibleGroups(groups, nil)
+	anonPruned := service.FilterPlazaHealthSnapshot(snap, anonVisible)
 	require.Len(t, anonPruned.Groups, 2)
 	require.Contains(t, anonPruned.Groups, int64(1))
 	require.Contains(t, anonPruned.Groups, int64(3))
@@ -245,12 +240,8 @@ func TestFilterSnapshotByVisibleGroups_MatchesHandlerVisibility(t *testing.T) {
 	require.NotContains(t, anonPruned.Groups, int64(4))
 
 	// Authenticated user with exclusive group 2 sees (1, 2, 3), still not 4.
-	authedVisible := filterPlazaVisibleGroups(plazaGroups(), map[int64]struct{}{2: {}})
-	authedIDs := make(map[int64]struct{}, len(authedVisible))
-	for _, g := range authedVisible {
-		authedIDs[g.ID] = struct{}{}
-	}
-	authedPruned := service.FilterSnapshotByGroups(snap, authedIDs)
+	authedVisible := filterPlazaVisibleGroups(groups, map[int64]struct{}{2: {}})
+	authedPruned := service.FilterPlazaHealthSnapshot(snap, authedVisible)
 	require.Len(t, authedPruned.Groups, 3)
 	require.Contains(t, authedPruned.Groups, int64(2))
 	require.NotContains(t, authedPruned.Groups, int64(4))

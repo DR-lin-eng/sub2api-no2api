@@ -366,7 +366,7 @@
                         size="sm"
                         :success-rate="offerHealth(offer.group.id, offer.model.name)!.success_rate"
                         clickable
-                        @click="$emit('inspectHealth', offer.group.name, offer.model.name, offerHealth(offer.group.id, offer.model.name)!)"
+                        @click="$emit('inspectHealth', offer.group.id, offer.group.name, offer.model.name)"
                       />
                       <span
                         v-if="offerHealth(offer.group.id, offer.model.name)!.p50_ttft_ms != null"
@@ -391,7 +391,7 @@
                         data-testid="plaza-offer-trend-bars"
                         class="inline-flex h-3.5 items-stretch gap-0.5 rounded px-0.5 hover:bg-gray-100 dark:hover:bg-dark-800"
                         :title="t('modelPlaza.health.detailTitle')"
-                        @click="$emit('inspectHealth', offer.group.name, offer.model.name, offerHealth(offer.group.id, offer.model.name)!)"
+                        @click="$emit('inspectHealth', offer.group.id, offer.group.name, offer.model.name)"
                       >
                         <span
                           v-for="(code, bIdx) in parseBuckets6h(offerHealth(offer.group.id, offer.model.name)!.buckets_6h)"
@@ -522,7 +522,7 @@ defineEmits<{
   'update:vendor': [value: VendorFilter]
   openGroup: [groupId: number]
   quickConnect: [group: ModelPlazaGroup, model: PlazaModel]
-  inspectHealth: [groupName: string, modelName: string, detail: PlazaModelHealth]
+  inspectHealth: [groupId: number, groupName: string, modelName: string]
 }>()
 
 const { t } = useI18n()

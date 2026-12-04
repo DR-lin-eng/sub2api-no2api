@@ -124,6 +124,7 @@
       :group-name="healthDialogGroupName"
       :health="healthDialogData"
       :updated-at="health?.updated_at ?? null"
+      :trend-updated-at="health?.trend_updated_at ?? null"
       @close="healthDialogOpen = false"
     />
   </div>
@@ -148,8 +149,7 @@ import type {
   ModelPlazaGroup,
   ModelPlazaResponse,
   PlazaHealthSnapshot,
-  PlazaModel,
-  PlazaModelHealth
+  PlazaModel
 } from '../../data/datasources/modelPlazaDatasource'
 import { lookupGroupHealth, lookupModelHealth } from '../utils/plazaHealth'
 import { useAppStore } from '@/core/stores/appStore'
@@ -237,7 +237,8 @@ const quickConnectModel = ref<PlazaModel | null>(null)
 const healthDialogOpen = ref(false)
 const healthDialogModelName = ref('')
 const healthDialogGroupName = ref('')
-const healthDialogData = ref<PlazaModelHealth | null>(null)
+const healthDialogGroupID = ref(0)
+const healthDialogData = computed(() => lookupModelHealth(props.health, healthDialogGroupID.value, healthDialogModelName.value))
 
 const descriptionHtml = computed(() => {
   const md = props.response?.description?.trim()
@@ -389,10 +390,10 @@ function switchQuickConnectGroup(group: ModelPlazaGroup, model: PlazaModel | nul
   quickConnectModel.value = model
 }
 
-function openHealthDetail(groupName: string, modelName: string, detail: PlazaModelHealth) {
+function openHealthDetail(groupId: number, groupName: string, modelName: string) {
   healthDialogGroupName.value = groupName
   healthDialogModelName.value = modelName
-  healthDialogData.value = detail
+  healthDialogGroupID.value = groupId
   healthDialogOpen.value = true
 }
 </script>
