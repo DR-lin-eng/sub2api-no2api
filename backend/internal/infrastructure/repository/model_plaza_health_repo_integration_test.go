@@ -123,7 +123,7 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 	}
 
 	repo := NewModelPlazaHealthRepository(integrationDB)
-	svc := service.NewModelPlazaHealthService(repo, integrationRedis)
+	svc := service.NewModelPlazaHealthService(repo, NewModelPlazaHealthCache(integrationRedis))
 
 	snap, err := svc.RefreshSnapshot(ctx)
 	require.NoError(t, err)

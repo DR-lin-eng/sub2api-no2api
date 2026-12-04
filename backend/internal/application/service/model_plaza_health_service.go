@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"math"
 	"strings"
@@ -10,7 +9,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -27,7 +25,6 @@ const (
 const (
 	plazaHealthRefreshInterval   = 60 * time.Second
 	plazaHealthQueryTimeout      = 10 * time.Second
-	plazaHealthRedisKey          = "sub2api:model_plaza:health:v1"
 	plazaHealthRedisTTL          = 120 * time.Second
 	plazaHealthLocalFreshWindow  = 90 * time.Second
 	plazaHealthPrimaryMinSamples = 5
@@ -114,10 +111,16 @@ type ModelPlazaHealthRepository interface {
 	QueryPassiveHealthBuckets6h(ctx context.Context, start6h, end time.Time) ([]ModelPlazaBucketRow, error)
 }
 
+// ModelPlazaHealthCache caches serialized Model Plaza passive health snapshots (e.g. in Redis).
+type ModelPlazaHealthCache interface {
+	Get(ctx context.Context) (*PlazaHealthSnapshot, bool)
+	Set(ctx context.Context, snap *PlazaHealthSnapshot, ttl time.Duration)
+}
+
 // ModelPlazaHealthService periodically aggregates passive health snapshots for Model Plaza.
 type ModelPlazaHealthService struct {
 	repo              ModelPlazaHealthRepository
-	rdb               *redis.Client
+	cache             ModelPlazaHealthCache
 	opsMonitorEnabled func(context.Context) bool
 	nowFn             func() time.Time
 	interval          time.Duration
@@ -131,10 +134,10 @@ type ModelPlazaHealthService struct {
 }
 
 // NewModelPlazaHealthService creates a ModelPlazaHealthService.
-func NewModelPlazaHealthService(repo ModelPlazaHealthRepository, rdb *redis.Client) *ModelPlazaHealthService {
+func NewModelPlazaHealthService(repo ModelPlazaHealthRepository, cache ModelPlazaHealthCache) *ModelPlazaHealthService {
 	return &ModelPlazaHealthService{
 		repo:     repo,
-		rdb:      rdb,
+		cache:    cache,
 		nowFn:    func() time.Time { return time.Now().UTC() },
 		interval: plazaHealthRefreshInterval,
 		stopCh:   make(chan struct{}),
@@ -144,10 +147,10 @@ func NewModelPlazaHealthService(repo ModelPlazaHealthRepository, rdb *redis.Clie
 // ProvideModelPlazaHealthService constructs and starts the background snapshot worker.
 func ProvideModelPlazaHealthService(
 	repo ModelPlazaHealthRepository,
-	rdb *redis.Client,
+	cache ModelPlazaHealthCache,
 	opsService *OpsService,
 ) *ModelPlazaHealthService {
-	svc := NewModelPlazaHealthService(repo, rdb)
+	svc := NewModelPlazaHealthService(repo, cache)
 	if opsService != nil {
 		svc.opsMonitorEnabled = opsService.IsMonitoringEnabled
 	}
@@ -222,8 +225,8 @@ func (s *ModelPlazaHealthService) GetSnapshot(ctx context.Context) (*PlazaHealth
 		if snap := s.snapshot.Load(); snap != nil && s.nowFn().Sub(snap.UpdatedAt) < plazaHealthLocalFreshWindow {
 			return snap, nil
 		}
-		if s.rdb != nil {
-			if cached, ok := s.loadFromRedis(ctx); ok {
+		if s.cache != nil {
+			if cached, ok := s.cache.Get(ctx); ok {
 				s.snapshot.Store(cached)
 				return cached, nil
 			}
@@ -246,7 +249,14 @@ func (s *ModelPlazaHealthService) GetSnapshot(ctx context.Context) (*PlazaHealth
 		}
 		return nil, err
 	}
-	return val.(*PlazaHealthSnapshot), nil
+	snap, ok := val.(*PlazaHealthSnapshot)
+	if !ok || snap == nil {
+		return &PlazaHealthSnapshot{
+			UpdatedAt: s.nowFn().UTC(),
+			Groups:    map[int64]*PlazaGroupHealth{},
+		}, nil
+	}
+	return snap, nil
 }
 
 // RefreshSnapshot queries the DB and updates both the in-memory pointer and Redis cache.
@@ -275,43 +285,10 @@ func (s *ModelPlazaHealthService) RefreshSnapshot(ctx context.Context) (*PlazaHe
 
 	snap := BuildPlazaHealthSnapshot(now, succRows, failRows, bucketRows)
 	s.snapshot.Store(snap)
-	s.saveToRedis(ctx, snap)
+	if s.cache != nil {
+		s.cache.Set(ctx, snap, plazaHealthRedisTTL)
+	}
 	return snap, nil
-}
-
-func (s *ModelPlazaHealthService) loadFromRedis(ctx context.Context) (*PlazaHealthSnapshot, bool) {
-	if s.rdb == nil {
-		return nil, false
-	}
-	rCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	raw, err := s.rdb.Get(rCtx, plazaHealthRedisKey).Bytes()
-	if err != nil || len(raw) == 0 {
-		return nil, false
-	}
-	var snap PlazaHealthSnapshot
-	if err := json.Unmarshal(raw, &snap); err != nil {
-		return nil, false
-	}
-	if snap.Groups == nil {
-		snap.Groups = map[int64]*PlazaGroupHealth{}
-	}
-	return &snap, true
-}
-
-func (s *ModelPlazaHealthService) saveToRedis(ctx context.Context, snap *PlazaHealthSnapshot) {
-	if s.rdb == nil || snap == nil {
-		return
-	}
-	raw, err := json.Marshal(snap)
-	if err != nil {
-		return
-	}
-	rCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	if err := s.rdb.Set(rCtx, plazaHealthRedisKey, raw, plazaHealthRedisTTL).Err(); err != nil {
-		slog.Warn("model_plaza_health_redis_set_failed", "error", err)
-	}
 }
 
 // FilterSnapshotByGroups returns a pruned copy of snap containing only visibleGroupIDs.
@@ -445,9 +422,10 @@ func BuildPlazaHealthSnapshot(
 
 		gh := getGroupHealth(k.groupID)
 		gh.Models[k.modelKey] = mh
-		if mh.Status == PlazaHealthStatusDegraded {
+		switch mh.Status {
+		case PlazaHealthStatusDegraded:
 			gh.DegradedModels++
-		} else if mh.Status == PlazaHealthStatusUnhealthy {
+		case PlazaHealthStatusUnhealthy:
 			gh.UnhealthyModels++
 		}
 

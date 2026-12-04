@@ -3,11 +3,60 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/redis/go-redis/v9"
 )
+
+const plazaHealthRedisKey = "sub2api:model_plaza:health:v1"
+
+type modelPlazaHealthCache struct {
+	rdb *redis.Client
+}
+
+// NewModelPlazaHealthCache creates a Redis-backed cache for Model Plaza passive health snapshots.
+func NewModelPlazaHealthCache(rdb *redis.Client) service.ModelPlazaHealthCache {
+	return &modelPlazaHealthCache{rdb: rdb}
+}
+
+func (c *modelPlazaHealthCache) Get(ctx context.Context) (*service.PlazaHealthSnapshot, bool) {
+	if c == nil || c.rdb == nil {
+		return nil, false
+	}
+	rCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	raw, err := c.rdb.Get(rCtx, plazaHealthRedisKey).Bytes()
+	if err != nil || len(raw) == 0 {
+		return nil, false
+	}
+	var snap service.PlazaHealthSnapshot
+	if err := json.Unmarshal(raw, &snap); err != nil {
+		return nil, false
+	}
+	if snap.Groups == nil {
+		snap.Groups = map[int64]*service.PlazaGroupHealth{}
+	}
+	return &snap, true
+}
+
+func (c *modelPlazaHealthCache) Set(ctx context.Context, snap *service.PlazaHealthSnapshot, ttl time.Duration) {
+	if c == nil || c.rdb == nil || snap == nil {
+		return
+	}
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return
+	}
+	rCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := c.rdb.Set(rCtx, plazaHealthRedisKey, raw, ttl).Err(); err != nil {
+		slog.Warn("model_plaza_health_redis_set_failed", "error", err)
+	}
+}
 
 type modelPlazaHealthRepository struct {
 	db *sql.DB
