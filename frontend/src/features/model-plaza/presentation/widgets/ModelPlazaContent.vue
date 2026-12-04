@@ -56,6 +56,8 @@
         :rate-bucket="selectedRateBucket"
         :only-exclusive="onlyExclusive"
         :only-subscription="onlySubscription"
+        :only-healthy="onlyHealthy"
+        :has-health-data="hasHealthData"
         :has-exclusive-groups="hasExclusiveGroups"
         :has-subscription-groups="hasSubscriptionGroups"
         :has-peak-configured="hasPeakConfigured"
@@ -69,6 +71,7 @@
         @update:rate-bucket="selectedRateBucket = $event"
         @update:only-exclusive="onlyExclusive = $event"
         @update:only-subscription="onlySubscription = $event"
+        @update:only-healthy="onlyHealthy = $event"
         @update:realtime-peak="realtimePeak = $event"
       />
 
@@ -76,6 +79,7 @@
       <PlazaModelCatalogView
         v-if="viewMode === 'models'"
         :groups="filteredGroups"
+        :health="health ?? null"
         :capabilities="response?.model_capabilities ?? null"
         :vendor="selectedVendor"
         :realtime-peak="realtimePeak"
@@ -84,18 +88,21 @@
         @update:vendor="selectedVendor = $event"
         @open-group="jumpToGroupWorkbench"
         @quick-connect="openQuickConnect"
+        @inspect-health="openHealthDetail"
       />
 
       <!-- View B: Master-Detail Group Workbench (renders only 1 active group at a time) -->
       <PlazaMasterDetailView
         v-else
         :groups="filteredGroups"
+        :health="health ?? null"
         :selected-group-id="selectedGroupId"
         :realtime-peak="realtimePeak"
         :server-utc-offset="serverUtcOffset"
         :embedded="embedded"
         @update:selected-group-id="selectedGroupId = $event"
         @quick-connect="openQuickConnect"
+        @inspect-health="openHealthDetail"
       />
     </template>
 
@@ -104,7 +111,21 @@
       :show="quickConnectOpen"
       :group="quickConnectGroup"
       :model="quickConnectModel"
+      :all-groups="allGroups"
+      :health="health ?? null"
       @close="quickConnectOpen = false"
+      @switch-group="switchQuickConnectGroup"
+    />
+
+    <!-- Live Passive Health Detail Dialog -->
+    <PlazaHealthDetailDialog
+      :show="healthDialogOpen"
+      :model-name="healthDialogModelName"
+      :group-name="healthDialogGroupName"
+      :health="healthDialogData"
+      :updated-at="health?.updated_at ?? null"
+      :trend-updated-at="health?.trend_updated_at ?? null"
+      @close="healthDialogOpen = false"
     />
   </div>
 </template>
@@ -123,11 +144,14 @@ import PlazaCommandBar, {
 import PlazaModelCatalogView, { type VendorFilter } from './PlazaModelCatalogView.vue'
 import PlazaMasterDetailView from './PlazaMasterDetailView.vue'
 import PlazaQuickConnectDrawer from './PlazaQuickConnectDrawer.vue'
+import PlazaHealthDetailDialog from './PlazaHealthDetailDialog.vue'
 import type {
   ModelPlazaGroup,
   ModelPlazaResponse,
+  PlazaHealthSnapshot,
   PlazaModel
 } from '../../data/datasources/modelPlazaDatasource'
+import { lookupGroupHealth, lookupModelHealth } from '../utils/plazaHealth'
 import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
 import { hasPeakRate } from '@/core/utils/peak-rate'
@@ -141,6 +165,7 @@ import {
 
 const props = defineProps<{
   response: ModelPlazaResponse | null
+  health?: PlazaHealthSnapshot | null
   loading: boolean
   error?: boolean
   /** 后台内嵌形态(AppLayout 内):隐藏页头。 */
@@ -202,11 +227,18 @@ const selectedRateBucket = ref<RateBucket>(parseInitialRateBucket())
 const selectedVendor = ref<VendorFilter>(parseInitialVendor())
 const onlyExclusive = ref<boolean>(queryString('exclusive') === '1')
 const onlySubscription = ref<boolean>(queryString('subscription') === '1')
+const onlyHealthy = ref<boolean>(queryString('healthy') === '1')
 const realtimePeak = ref<boolean>(queryString('peak') === '1')
 
 const quickConnectOpen = ref(false)
 const quickConnectGroup = ref<ModelPlazaGroup | null>(null)
 const quickConnectModel = ref<PlazaModel | null>(null)
+
+const healthDialogOpen = ref(false)
+const healthDialogModelName = ref('')
+const healthDialogGroupName = ref('')
+const healthDialogGroupID = ref(0)
+const healthDialogData = computed(() => lookupModelHealth(props.health, healthDialogGroupID.value, healthDialogModelName.value))
 
 const descriptionHtml = computed(() => {
   const md = props.response?.description?.trim()
@@ -220,6 +252,9 @@ const platforms = computed(() =>
   [...new Set(allGroups.value.map((g) => g.platform).filter(Boolean))].sort()
 )
 
+const hasHealthData = computed(() =>
+  Boolean(props.health && Object.keys(props.health.groups ?? {}).length > 0)
+)
 const hasExclusiveGroups = computed(() => allGroups.value.some((g) => g.is_exclusive))
 const hasSubscriptionGroups = computed(() =>
   allGroups.value.some((g) => g.subscription_type === 'subscription')
@@ -257,6 +292,13 @@ const filteredGroups = computed(() => {
       models = models.filter((m) => modelBillingMode(m) === selectedBillingMode.value)
     }
 
+    if (onlyHealthy.value && hasHealthData.value) {
+      if (lookupGroupHealth(props.health, g.id)?.status !== 'healthy') {
+        continue
+      }
+      models = models.filter((m) => lookupModelHealth(props.health, g.id, m.name)?.status === 'healthy')
+    }
+
     if (q) {
       const groupMatches =
         g.name.toLowerCase().includes(q) ||
@@ -289,6 +331,7 @@ watch(
     selectedVendor,
     onlyExclusive,
     onlySubscription,
+    onlyHealthy,
     realtimePeak
   ],
   () => {
@@ -297,7 +340,7 @@ watch(
     // Preserve non-plaza query params (e.g. embedded=1)
     for (const [k, v] of Object.entries(route.query ?? {})) {
       if (
-        !['view', 'group', 'q', 'platform', 'mode', 'rate', 'vendor', 'exclusive', 'subscription', 'peak'].includes(k) &&
+        !['view', 'group', 'q', 'platform', 'mode', 'rate', 'vendor', 'exclusive', 'subscription', 'healthy', 'peak'].includes(k) &&
         typeof v === 'string'
       ) {
         nextQuery[k] = v
@@ -316,6 +359,7 @@ watch(
     }
     if (onlyExclusive.value) nextQuery.exclusive = '1'
     if (onlySubscription.value) nextQuery.subscription = '1'
+    if (onlyHealthy.value) nextQuery.healthy = '1'
     if (realtimePeak.value) nextQuery.peak = '1'
 
     const currentSerialized = JSON.stringify(
@@ -339,6 +383,18 @@ function openQuickConnect(group: ModelPlazaGroup, model: PlazaModel | null) {
   quickConnectGroup.value = group
   quickConnectModel.value = model
   quickConnectOpen.value = true
+}
+
+function switchQuickConnectGroup(group: ModelPlazaGroup, model: PlazaModel | null) {
+  quickConnectGroup.value = group
+  quickConnectModel.value = model
+}
+
+function openHealthDetail(groupId: number, groupName: string, modelName: string) {
+  healthDialogGroupName.value = groupName
+  healthDialogModelName.value = modelName
+  healthDialogGroupID.value = groupId
+  healthDialogOpen.value = true
 }
 </script>
 

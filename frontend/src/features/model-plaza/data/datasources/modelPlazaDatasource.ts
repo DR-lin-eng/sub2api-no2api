@@ -66,11 +66,44 @@ export interface ModelPlazaGroup {
 export interface ModelPlazaResponse {
   /** 管理员配置的全局价格说明（Markdown）。 */
   description: string
+  health_enabled?: boolean
   /** compact=1 返回的顶层官方参考价字典（key = lowercase(model.name)）。 */
   official_catalog?: Record<string, PlazaOfficialPricing | null>
   /** compact=1 返回的顶层模型能力字典（key = lowercase(model.name)）。 */
   model_capabilities?: Record<string, PlazaModelCapabilities | null>
   groups: ModelPlazaGroup[]
+}
+
+export type PlazaHealthStatus = 'healthy' | 'degraded' | 'unhealthy' | 'idle'
+
+export interface PlazaModelHealth {
+  status: PlazaHealthStatus
+  success_rate: number | null
+  p50_ttft_ms: number | null
+  p95_ttft_ms: number | null
+  avg_tps: number | null
+  avg_duration_ms: number | null
+  sample_count: number
+  window_used: '15m' | '60m' | string
+  buckets_6h: string
+}
+
+export interface PlazaGroupHealth {
+  status: PlazaHealthStatus
+  success_rate: number | null
+  p50_ttft_ms: number | null
+  sample_count: number
+  window_used: '15m' | '60m' | string
+  degraded_models: number
+  unhealthy_models: number
+  buckets_6h: string
+  models: Record<string, PlazaModelHealth>
+}
+
+export interface PlazaHealthSnapshot {
+  updated_at: string
+  trend_updated_at?: string
+  groups: Record<string, PlazaGroupHealth>
 }
 
 /** 将 compact=1 响应中顶层 official_catalog O(1) 还原到每个模型条目的 official_pricing。 */
@@ -111,6 +144,16 @@ export async function getModelPlaza(options?: {
   return hydrateModelPlazaResponse(data)
 }
 
-export const modelPlazaAPI = { getModelPlaza }
+/** 获取模型广场各可见分组/模型的被动健康度与性能快照。 */
+export async function getModelPlazaHealth(options?: {
+  signal?: AbortSignal
+}): Promise<PlazaHealthSnapshot> {
+  const { data } = await apiClient.get<PlazaHealthSnapshot>('/model-plaza/health', {
+    signal: options?.signal
+  })
+  return data
+}
+
+export const modelPlazaAPI = { getModelPlaza, getModelPlazaHealth }
 
 export default modelPlazaAPI

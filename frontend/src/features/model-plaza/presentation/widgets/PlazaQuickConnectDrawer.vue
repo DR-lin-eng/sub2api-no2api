@@ -62,10 +62,63 @@
               >
                 {{ t('modelPlaza.badges.subscription') }}
               </span>
+              <PlazaHealthBadge
+                v-if="currentHealth"
+                :status="currentHealth.status"
+                size="sm"
+                :success-rate="currentHealth.success_rate"
+                :p50-ttft-ms="currentHealth.p50_ttft_ms"
+              />
             </div>
             <p v-if="group.description" class="mt-2 text-xs leading-relaxed text-gray-600 dark:text-dark-300">
               {{ group.description }}
             </p>
+
+            <!-- Degraded / Unhealthy alert with healthy alternative group switcher -->
+            <div
+              v-if="isCurrentUnhealthyOrDegraded"
+              data-testid="plaza-quick-connect-health-alert"
+              class="mt-3 rounded-xl border border-amber-200 bg-amber-50/90 p-3 text-xs dark:border-amber-500/30 dark:bg-amber-900/20"
+            >
+              <div class="font-semibold text-amber-800 dark:text-amber-300">
+                {{ t('modelPlaza.quickConnect.healthAlertTitle') }}
+              </div>
+              <p class="mt-0.5 text-[11px] text-amber-700/90 dark:text-amber-200/80">
+                {{ t('modelPlaza.quickConnect.healthAlertDesc') }}
+              </p>
+              <div v-if="healthyAlternatives.length > 0" class="mt-2.5 space-y-1.5">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700/80 dark:text-amber-300/80">
+                  {{ t('modelPlaza.quickConnect.healthyAlternatives') }}
+                </div>
+                <div
+                  v-for="alt in healthyAlternatives"
+                  :key="alt.group.id"
+                  class="flex items-center justify-between gap-2 rounded-lg border border-emerald-200/80 bg-white px-2.5 py-1.5 dark:border-emerald-500/30 dark:bg-dark-900"
+                >
+                  <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span class="truncate font-semibold text-gray-900 dark:text-white">{{ alt.group.name }}</span>
+                    <span class="font-mono text-[11px] font-bold text-primary-600 dark:text-primary-400">
+                      {{ alt.group.user_rate_multiplier ?? alt.group.rate_multiplier }}x
+                    </span>
+                    <PlazaHealthBadge
+                      :status="alt.health.status"
+                      size="sm"
+                      :success-rate="alt.health.success_rate"
+                      :p50-ttft-ms="alt.health.p50_ttft_ms"
+                      :show-label="false"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="plaza-quick-connect-switch-alt"
+                    class="shrink-0 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
+                    @click="$emit('switchGroup', alt.group, alt.model)"
+                  >
+                    {{ t('modelPlaza.quickConnect.switchGroupAction') }}
+                  </button>
+                </div>
+              </div>
+            </div>
             <div
               v-if="effectiveModelName"
               class="mt-3 flex items-center justify-between gap-2 rounded-xl border border-gray-200/80 bg-white px-3 py-2 dark:border-dark-700 dark:bg-dark-900"
@@ -165,20 +218,30 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import GroupBadge from '@/common/widgets/data/GroupBadge.vue'
+import PlazaHealthBadge from './PlazaHealthBadge.vue'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
 import type { GroupPlatform, SubscriptionType } from '@/types'
-import type { ModelPlazaGroup, PlazaModel } from '../../data/datasources/modelPlazaDatasource'
+import type {
+  ModelPlazaGroup,
+  PlazaHealthSnapshot,
+  PlazaModel,
+  PlazaModelHealth
+} from '../../data/datasources/modelPlazaDatasource'
+import { lookupGroupHealth, lookupModelHealth } from '../utils/plazaHealth'
 
 const props = defineProps<{
   show: boolean
   group: ModelPlazaGroup | null
   model?: PlazaModel | null
+  allGroups?: ModelPlazaGroup[]
+  health?: PlazaHealthSnapshot | null
 }>()
 
 const emit = defineEmits<{
   close: []
+  switchGroup: [group: ModelPlazaGroup, model: PlazaModel]
 }>()
 
 const { t } = useI18n()
@@ -195,6 +258,57 @@ const isAuthenticated = computed(() => authStore.isAuthenticated)
 const effectiveModelName = computed(() => {
   if (props.model?.name) return props.model.name
   return props.group?.models?.[0]?.name || ''
+})
+
+const currentHealth = computed<PlazaModelHealth | null>(() => {
+  if (!props.health || !props.group) return null
+  if (effectiveModelName.value) {
+    const mh = lookupModelHealth(props.health, props.group.id, effectiveModelName.value)
+    if (mh) return mh
+  }
+  const gh = lookupGroupHealth(props.health, props.group.id)
+  if (!gh) return null
+  return {
+    status: gh.status,
+    success_rate: gh.success_rate,
+    p50_ttft_ms: gh.p50_ttft_ms,
+    p95_ttft_ms: null,
+    avg_tps: null,
+    avg_duration_ms: null,
+    sample_count: gh.sample_count,
+    window_used: gh.window_used,
+    buckets_6h: gh.buckets_6h
+  }
+})
+
+const isCurrentUnhealthyOrDegraded = computed(
+  () => currentHealth.value?.status === 'unhealthy' || currentHealth.value?.status === 'degraded'
+)
+
+const healthyAlternatives = computed(() => {
+  if (!props.health || !props.group || !effectiveModelName.value || !props.allGroups?.length) {
+    return []
+  }
+  const targetKey = effectiveModelName.value.trim().toLowerCase()
+  const out: Array<{ group: ModelPlazaGroup; model: PlazaModel; health: PlazaModelHealth }> = []
+  for (const g of props.allGroups) {
+    if (g.id === props.group.id) continue
+    if (g.subscription_type === 'subscription') continue
+    const matched = g.models.find((m) => m.name.trim().toLowerCase() === targetKey)
+    if (!matched) continue
+    const mh = lookupModelHealth(props.health, g.id, matched.name)
+    if (mh?.status === 'healthy') {
+      out.push({ group: g, model: matched, health: mh })
+    }
+  }
+  return out
+    .sort((a, b) => {
+      const ra = a.group.user_rate_multiplier ?? a.group.rate_multiplier
+      const rb = b.group.user_rate_multiplier ?? b.group.rate_multiplier
+      if (ra !== rb) return ra - rb
+      return (a.health.p50_ttft_ms ?? Number.POSITIVE_INFINITY) - (b.health.p50_ttft_ms ?? Number.POSITIVE_INFINITY)
+    })
+    .slice(0, 3)
 })
 
 const effectivePlatform = computed(() => {
