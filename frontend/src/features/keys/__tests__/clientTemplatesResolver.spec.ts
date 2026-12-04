@@ -20,7 +20,7 @@ describe('clientTemplatesResolver', () => {
       protocol: 'anthropic',
       anthropicBaseUrl: 'https://gw.example.com',
       openaiBaseUrl: 'https://gw.example.com/v1',
-      defaultModel: 'claude-sonnet-4-6'
+      defaultModel: 'claude-sonnet-4-5'
     })
     expect(resolveClientEndpoints('gemini', 'https://gw.example.com/')).toMatchObject({
       protocol: 'gemini',
@@ -64,7 +64,7 @@ describe('clientTemplatesResolver', () => {
         apiKey: 'sk-gui-demo-1234'
       }
     })
-    expect(chatboxData.settings.models[0].modelId).toBe('claude-sonnet-4-6')
+    expect(chatboxData.settings.models[0].modelId).toBe('claude-sonnet-4-5')
   })
 
   it('returns GUI import cards and IDE guides for Cursor, Cline, and Roo Code', () => {

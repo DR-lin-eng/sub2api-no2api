@@ -109,13 +109,10 @@ type ModelPlazaBucketRow struct {
 	FailureCount int64
 }
 
-// PlazaHealthScope holds the catalog model keys of each group eligible for aggregation.
-type PlazaHealthScope map[int64][]string
-
 // ModelPlazaHealthRepository queries passive gateway logs for Model Plaza health aggregation.
 type ModelPlazaHealthRepository interface {
-	QueryPassiveHealthWindow(ctx context.Context, scope PlazaHealthScope, start60m, start15m, end time.Time) ([]ModelPlazaSuccessAggRow, []ModelPlazaFailureAggRow, error)
-	QueryPassiveHealthBuckets6h(ctx context.Context, scope PlazaHealthScope, start6h, end time.Time) ([]ModelPlazaBucketRow, error)
+	QueryPassiveHealthWindow(ctx context.Context, start60m, start15m, end time.Time) ([]ModelPlazaSuccessAggRow, []ModelPlazaFailureAggRow, error)
+	QueryPassiveHealthBuckets6h(ctx context.Context, start6h, end time.Time) ([]ModelPlazaBucketRow, error)
 }
 
 // ModelPlazaHealthCache caches serialized Model Plaza passive health snapshots (e.g. in Redis).
@@ -129,7 +126,7 @@ type ModelPlazaHealthService struct {
 	repo              ModelPlazaHealthRepository
 	cache             ModelPlazaHealthCache
 	locks             LeaderLockCache
-	loadScope         func(context.Context) (PlazaHealthScope, error)
+	plazaEnabled      func(context.Context) bool
 	opsMonitorEnabled func(context.Context) bool
 	enabled           bool
 	workerEnabled     bool
@@ -149,8 +146,6 @@ func ProvideModelPlazaHealthService(
 	locks LeaderLockCache,
 	opsService *OpsService,
 	settings *SettingService,
-	channels *ChannelService,
-	gateway *GatewayService,
 ) *ModelPlazaHealthService {
 	s := &ModelPlazaHealthService{
 		repo: repo, cache: cache, locks: locks, nowFn: time.Now,
@@ -160,18 +155,10 @@ func ProvideModelPlazaHealthService(
 	if opsService != nil {
 		s.opsMonitorEnabled = opsService.IsMonitoringEnabled
 	}
-	s.loadScope = func(ctx context.Context) (PlazaHealthScope, error) {
-		runtime := settings.GetModelPlazaRuntime(ctx)
-		if !runtime.Enabled {
-			return nil, nil
+	if settings != nil {
+		s.plazaEnabled = func(ctx context.Context) bool {
+			return settings.GetModelPlazaRuntime(ctx).Enabled
 		}
-		groups, err := channels.buildPlazaGroups(ctx, PlazaListOptions{
-			AutoPublicModels: runtime.AutoPublicModels, ModelSource: gateway,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return newPlazaHealthScope(groups), nil
 	}
 	if s.enabled {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -180,25 +167,6 @@ func ProvideModelPlazaHealthService(
 		go s.run(ctx)
 	}
 	return s
-}
-
-func newPlazaHealthScope(groups []PlazaGroup) PlazaHealthScope {
-	scope := make(PlazaHealthScope, len(groups))
-	for _, group := range groups {
-		keys := make([]string, 0, len(group.Models))
-		seen := make(map[string]struct{}, len(group.Models))
-		for _, model := range group.Models {
-			key := strings.ToLower(strings.TrimSpace(model.Name))
-			if _, exists := seen[key]; key != "" && !exists {
-				seen[key] = struct{}{}
-				keys = append(keys, key)
-			}
-		}
-		if len(keys) != 0 {
-			scope[group.ID] = keys
-		}
-	}
-	return scope
 }
 
 func (s *ModelPlazaHealthService) Enabled(ctx context.Context) bool {
@@ -281,6 +249,9 @@ func (s *ModelPlazaHealthService) refresh(ctx context.Context) error {
 	if previous != nil && now.Sub(previous.UpdatedAt) < plazaHealthRefreshInterval {
 		return nil
 	}
+	if s.plazaEnabled != nil && !s.plazaEnabled(ctx) {
+		return nil
+	}
 	// Keep the lease until its TTL, including on a failed query. That bounds
 	// cluster-wide scans during outages and makes a Redis failure fail closed.
 	won, err := s.locks.TryAcquireLeaderLock(ctx, plazaHealthRefreshLease, uuid.NewString(), plazaHealthRefreshInterval)
@@ -288,15 +259,11 @@ func (s *ModelPlazaHealthService) refresh(ctx context.Context) error {
 		return err
 	}
 
-	scope, err := s.loadScope(ctx)
-	if err != nil || len(scope) == 0 {
-		return err
-	}
-	successes, failures, err := s.repo.QueryPassiveHealthWindow(ctx, scope, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
+	successes, failures, err := s.repo.QueryPassiveHealthWindow(ctx, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
 	if err != nil {
 		return err
 	}
-	buckets, err := s.repo.QueryPassiveHealthBuckets6h(ctx, scope, now.Add(-6*time.Hour), now)
+	buckets, err := s.repo.QueryPassiveHealthBuckets6h(ctx, now.Add(-6*time.Hour), now)
 	if err != nil {
 		return err
 	}
@@ -314,7 +281,7 @@ func newIdlePlazaGroupHealth() *PlazaGroupHealth {
 	}
 }
 
-// FilterPlazaHealthSnapshot applies the caller's current catalog, including model names.
+// FilterPlazaHealthSnapshot applies the caller's group visibility to the observed metrics.
 func FilterPlazaHealthSnapshot(snap *PlazaHealthSnapshot, groups []PlazaGroup) *PlazaHealthSnapshot {
 	out := &PlazaHealthSnapshot{Groups: make(map[int64]*PlazaGroupHealth)}
 	if snap == nil {
@@ -322,34 +289,9 @@ func FilterPlazaHealthSnapshot(snap *PlazaHealthSnapshot, groups []PlazaGroup) *
 	}
 	out.UpdatedAt = snap.UpdatedAt
 	out.TrendUpdatedAt = snap.TrendUpdatedAt
-	for id, models := range newPlazaHealthScope(groups) {
-		source := snap.Groups[id]
-		if source == nil {
-			continue
-		}
-		group := *source
-		group.Models = make(map[string]*PlazaModelHealth, min(len(models), len(source.Models)))
-		group.DegradedModels, group.UnhealthyModels = 0, 0
-		for _, model := range models {
-			if health := source.Models[model]; health != nil {
-				group.Models[model] = health
-				switch health.Status {
-				case PlazaHealthStatusDegraded:
-					group.DegradedModels++
-				case PlazaHealthStatusUnhealthy:
-					group.UnhealthyModels++
-				}
-			}
-		}
-		if len(group.Models) != 0 {
-			if len(group.Models) < len(source.Models) {
-				// Group aggregates may still include recently delisted models.
-				group.Status = PlazaHealthStatusIdle
-				group.SuccessRate, group.P50TTFTMs = nil, nil
-				group.SampleCount = 0
-				group.Buckets6h = plazaHealthEmptyBuckets
-			}
-			out.Groups[id] = &group
+	for _, group := range groups {
+		if observed := snap.Groups[group.ID]; observed != nil {
+			out.Groups[group.ID] = observed
 		}
 	}
 	return out

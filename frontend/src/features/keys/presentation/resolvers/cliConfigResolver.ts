@@ -26,15 +26,6 @@ export interface ResolveCliFilesInput {
 
 const CODEX_PROVIDER_ID = 'sub2api_openai'
 const CODEX_API_KEY_ENV = 'OPENAI_API_KEY'
-const CODEX_DEFAULT_MODELS: Partial<Record<GroupPlatform, string>> = {
-  anthropic: 'claude-sonnet-4-6',
-  antigravity: 'claude-sonnet-4-6',
-  gemini: 'gemini-2.5-flash',
-  deepseek: 'deepseek-chat',
-  kimi: 'kimi-k2-0905-preview',
-  zhipu: 'glm-4.6',
-  minimax: 'MiniMax-M1'
-}
 
 export function normalizeGatewayBaseUrls(rawBaseUrl: string) {
   const baseUrl = rawBaseUrl || (typeof window !== 'undefined' ? window.location.origin : '')
@@ -266,13 +257,11 @@ function escapeTomlBasicString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
-function generateCodexProviderAuthConfig(codexAuthMode: CodexAuthMode, openAIExtensions: boolean): string {
+function generateCodexProviderAuthConfig(codexAuthMode: CodexAuthMode): string {
   if (codexAuthMode === 'api-key') {
-    const actorHeader = openAIExtensions
-      ? '\nhttp_headers = { "x-openai-actor-authorization" = "local-image-extension" }'
-      : ''
     return `env_key = "${CODEX_API_KEY_ENV}"
-requires_openai_auth = false${actorHeader}`
+requires_openai_auth = false
+http_headers = { "x-openai-actor-authorization" = "local-image-extension" }`
   }
   return 'requires_openai_auth = true'
 }
@@ -289,31 +278,28 @@ function generateCodexEnvironmentFile(apiKey: string, shellTab: string): FileCon
 
 function generateOpenAIConfigContent(
   baseUrl: string,
-  { platform, codexAuthMode, codexRemoteModelCatalog }: ResolveCliFilesInput,
+  { codexAuthMode, codexRemoteModelCatalog }: ResolveCliFilesInput,
   supportsWebSockets: boolean
 ): string {
-  const openAIExtensions = platform === 'openai' || platform === 'composite' || platform === 'multimodal'
-  const model = CODEX_DEFAULT_MODELS[platform] ?? 'gpt-5.6-sol'
   const websocketConfig = supportsWebSockets ? '\nsupports_websockets = true' : ''
   const catalogConfig = codexRemoteModelCatalog
     ? `\nmodel_catalog_url = "${escapeTomlBasicString(buildCodexModelCatalogUrl(baseUrl))}"`
     : ''
-  const openAIConfig = openAIExtensions
-    ? '\nweb_search = "live"\nmodel_reasoning_effort = "xhigh"\nmodel_context_window = 1000000'
-    : '\nweb_search = "disabled"'
-
   return `model_provider = "${CODEX_PROVIDER_ID}"
-model = "${model}"
-review_model = "${model}"${openAIConfig}
+model = "gpt-5.6-sol"
+review_model = "gpt-5.6-sol"
+web_search = "live"
+model_reasoning_effort = "xhigh"
+model_context_window = 1000000
 
 [model_providers.${CODEX_PROVIDER_ID}]
 name = "OpenAI"
 base_url = "${escapeTomlBasicString(baseUrl)}"
 wire_api = "responses"${websocketConfig}${catalogConfig}
-${generateCodexProviderAuthConfig(codexAuthMode, openAIExtensions)}
+${generateCodexProviderAuthConfig(codexAuthMode)}
 
 [features]
-${openAIExtensions && codexAuthMode === 'api-key' ? 'image_generation = true\n' : ''}goals = true`
+${codexAuthMode === 'api-key' ? 'image_generation = true\n' : ''}goals = true`
 }
 
 function generateOpenAIFiles(

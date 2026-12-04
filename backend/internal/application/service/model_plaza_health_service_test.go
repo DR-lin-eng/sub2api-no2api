@@ -25,7 +25,6 @@ type stubModelPlazaHealthRepo struct {
 
 func (s *stubModelPlazaHealthRepo) QueryPassiveHealthWindow(
 	_ context.Context,
-	_ PlazaHealthScope,
 	_, _, _ time.Time,
 ) ([]ModelPlazaSuccessAggRow, []ModelPlazaFailureAggRow, error) {
 	s.calls++
@@ -37,7 +36,6 @@ func (s *stubModelPlazaHealthRepo) QueryPassiveHealthWindow(
 
 func (s *stubModelPlazaHealthRepo) QueryPassiveHealthBuckets6h(
 	_ context.Context,
-	_ PlazaHealthScope,
 	_, _ time.Time,
 ) ([]ModelPlazaBucketRow, error) {
 	s.trendCalls++
@@ -194,12 +192,12 @@ func TestBuildPlazaHealthSnapshot_WindowsAndStateMachine(t *testing.T) {
 	require.Equal(t, 12401, *img.AvgDurationMs)
 }
 
-func TestFilterPlazaHealthSnapshot_UsesCurrentGroupAndModelVisibility(t *testing.T) {
+func TestFilterPlazaHealthSnapshot_PreservesMetricsForVisibleGroups(t *testing.T) {
 	snap := &PlazaHealthSnapshot{
 		UpdatedAt: time.Now().UTC(),
 		Groups: map[int64]*PlazaGroupHealth{
 			1: {Status: PlazaHealthStatusUnhealthy, SampleCount: 25, Models: map[string]*PlazaModelHealth{
-				"listed": {Status: PlazaHealthStatusHealthy}, "old-private-model": {Status: PlazaHealthStatusUnhealthy},
+				"listed": {Status: PlazaHealthStatusHealthy}, "observed": {Status: PlazaHealthStatusUnhealthy},
 			}},
 			2: {Models: map[string]*PlazaModelHealth{"listed": {Status: PlazaHealthStatusUnhealthy}}},
 		},
@@ -208,8 +206,9 @@ func TestFilterPlazaHealthSnapshot_UsesCurrentGroupAndModelVisibility(t *testing
 	pruned := FilterPlazaHealthSnapshot(snap, []PlazaGroup{{ID: 1, Models: []PlazaModel{{Name: " LISTED "}}}})
 	require.Equal(t, snap.UpdatedAt, pruned.UpdatedAt)
 	require.Len(t, pruned.Groups, 1)
-	require.Equal(t, map[string]*PlazaModelHealth{"listed": {Status: PlazaHealthStatusHealthy}}, pruned.Groups[1].Models)
-	require.Zero(t, pruned.Groups[1].SampleCount)
+	require.Equal(t, snap.Groups[1].Models, pruned.Groups[1].Models)
+	require.Equal(t, int64(25), pruned.Groups[1].SampleCount)
+	require.NotContains(t, pruned.Groups, int64(2))
 	require.Len(t, snap.Groups[1].Models, 2, "shared data must remain immutable")
 }
 
@@ -230,9 +229,6 @@ func (c *stubPlazaHealthCache) Set(_ context.Context, snapshot *PlazaHealthSnaps
 func testPlazaHealthService(repo ModelPlazaHealthRepository, cache ModelPlazaHealthCache, locks LeaderLockCache) *ModelPlazaHealthService {
 	return &ModelPlazaHealthService{
 		repo: repo, cache: cache, locks: locks, nowFn: time.Now, enabled: true, workerEnabled: true,
-		loadScope: func(context.Context) (PlazaHealthScope, error) {
-			return PlazaHealthScope{1: {"gpt-5.4"}}, nil
-		},
 	}
 }
 

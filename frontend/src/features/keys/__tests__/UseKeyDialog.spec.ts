@@ -229,9 +229,13 @@ describe('UseKeyModal', () => {
       expect(wrapper.find('[data-testid="codex-auth-mode-legacy"]').exists()).toBe(platform !== 'grok')
       expect(wrapper.find('[data-testid="codex-remote-model-catalog"]').exists())
         .toBe(platform !== 'grok')
+      if (platform !== 'grok') {
+        expect(codeTexts(wrapper).join('\n')).toContain('model = "gpt-5.6-sol"')
+        await wrapper.get('[data-testid="codex-auth-mode-api-key"]').trigger('click')
+        expect(codeTexts(wrapper).join('\n')).toContain('image_generation = true')
+      }
       if (platform === 'antigravity') {
         expect(codeTexts(wrapper).join('\n')).toContain('base_url = "https://example.com/v1"')
-        expect(codeTexts(wrapper).join('\n')).toContain('model = "claude-sonnet-4-6"')
       }
 
       await wrapper.get('[data-test="use-key-tab-claude"]').trigger('click')

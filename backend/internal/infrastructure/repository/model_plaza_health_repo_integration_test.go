@@ -156,7 +156,7 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// Recent logs for unlisted models must not affect the group's summary.
+	// Recent observations participate in the group's summary independently of pricing.
 	_, err = integrationDB.ExecContext(ctx, `
 		INSERT INTO ops_error_logs (error_type, error_phase, severity, status_code, platform, model, group_id, created_at)
 		VALUES ('upstream', 'upstream', 'error', 502, 'anthropic', 'internal-model', $1, $2)
@@ -164,10 +164,9 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 	require.NoError(t, err)
 
 	repo := NewModelPlazaHealthRepository(integrationDB)
-	scope := service.PlazaHealthScope{group.ID: {"claude-sonnet-4-5", "gpt-image-1"}}
-	succ, fail, err := repo.QueryPassiveHealthWindow(ctx, scope, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
+	succ, fail, err := repo.QueryPassiveHealthWindow(ctx, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
 	require.NoError(t, err)
-	buckets, err := repo.QueryPassiveHealthBuckets6h(ctx, scope, now.Add(-6*time.Hour), now)
+	buckets, err := repo.QueryPassiveHealthBuckets6h(ctx, now.Add(-6*time.Hour), now)
 	require.NoError(t, err)
 	snap := service.BuildPlazaHealthSnapshot(now, succ, fail, buckets)
 	cache := NewModelPlazaHealthCache(integrationRedis)
@@ -179,8 +178,9 @@ func TestModelPlazaHealthRepository_Integration(t *testing.T) {
 
 	gh := snap.Groups[group.ID]
 	require.NotNil(t, gh)
-	require.Len(t, gh.Models, 2)
-	require.Equal(t, int64(8), gh.SampleCount)
+	require.Len(t, gh.Models, 3)
+	require.Contains(t, gh.Models, "internal-model")
+	require.Equal(t, int64(9), gh.SampleCount)
 
 	// claude-sonnet-4-5: 6 billable succ + 2 eligible errors (502, 429) = 8 total -> 75% success rate, fail < 3 -> degraded
 	sonnet := gh.Models["claude-sonnet-4-5"]
