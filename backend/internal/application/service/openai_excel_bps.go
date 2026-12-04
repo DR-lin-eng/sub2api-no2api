@@ -217,7 +217,8 @@ func (s *OpenAIGatewayService) forwardExcelBPS(ctx context.Context, c *gin.Conte
 
 	converted := bridge.StreamWithToolRepair(ctx, resp.Body, nil)
 	defer func() { _ = converted.Close() }()
-	scanner := s.newUpstreamSSEScanner(converted)
+	scanner, scanLease := s.newUpstreamSSEScanner(converted)
+	defer scanLease.release()
 	var completed []byte
 	terminal := ""
 	for scanner.Scan() {

@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -90,8 +89,8 @@ func (s *chatGPTImageSession) consume(ctx context.Context, resp *http.Response, 
 	}
 	frames := make(chan frame, 1)
 	go func() {
-		scanner := bufio.NewScanner(resp.Body)
-		scanner.Buffer(make([]byte, 32<<10), chatgptimages.MaxPayloadBytes)
+		scanner, scanBuf := newPooledSSEScanner(resp.Body, chatgptimages.MaxPayloadBytes)
+		defer putSSEScannerBuf64K(scanBuf)
 		for scanner.Scan() {
 			select {
 			case frames <- frame{line: scanner.Text()}:

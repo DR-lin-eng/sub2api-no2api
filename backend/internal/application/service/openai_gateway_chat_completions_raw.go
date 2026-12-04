@@ -336,7 +336,8 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	if coalesceFlushes {
 		streamReader = &flushBeforeUpstreamRead{r: resp.Body, flush: flushToClient}
 	}
-	scanner := s.newUpstreamSSEScanner(streamReader)
+	scanner, scanLease := s.newUpstreamSSEScanner(streamReader)
+	defer scanLease.release()
 	pendingLines := make([]string, 0, 8)
 	pendingBytes := 0
 	refusalDetector := newOpenAIChatSilentRefusalDetector(requestBodyLen)

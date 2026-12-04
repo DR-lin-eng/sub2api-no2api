@@ -83,6 +83,7 @@
 | `openai_gateway_forward.go`, `openai_gateway_forward_routing.go`, `openai_gateway_forward_payload.go` | Responses 的入口编排、协议分流、请求改写和图片计费参数 |
 | `openai_gateway_forward_http.go`, `openai_gateway_forward_ws.go` | HTTP 尝试与 WS 重连。各路径管理自己的重试预算，WS 回退时交还可供 HTTP 重放的请求 |
 | `openai_gateway_stream*.go`, `openai_gateway_response_*.go` | SSE 读取、事件处理和首次输出暂存，非流式聚合与共享的用量解析 |
+| `sse_stream_pump.go`, `sse_scanner_buffer_pool.go` | 上游 SSE 读取泵与 64 KiB scanner 缓冲池。泵交接事件和缓冲所有权，调用方管理 HTTP body、计时、排水与结算 |
 | `openai_ws_forwarder_ingress*.go` | 下游 WS 的首帧、HTTP 桥接、池化租约、请求续链与逐轮转发 |
 | `openai_ws_forwarder_v2*.go` | HTTP 转上游 WS 的握手、发送、响应读取与输出收尾 |
 | `openai_account_scheduler*.go` | 账号选择入口、粘性会话、负载排序/槽位、额度与成本信号、配置和指标 |
