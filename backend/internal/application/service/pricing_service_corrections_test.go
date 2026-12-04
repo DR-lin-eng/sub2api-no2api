@@ -278,8 +278,8 @@ func TestPricingService_CorrectsDefaultCatalogMismatchesAndShipsNewModels(t *tes
 	billing := NewBillingService(&config.Config{}, svc)
 
 	expected := []struct {
-		model               string
-		in, out, cacheRead  float64
+		model              string
+		in, out, cacheRead float64
 	}{
 		{"gpt-5.6-sol", 5e-6, 30e-6, 0.5e-6},
 		{"gpt-realtime-2", 4e-6, 24e-6, 0.4e-6},
