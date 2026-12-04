@@ -24,11 +24,14 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+      build_date: ${{ steps.version.outputs.build_date }}
+      targets: ${{ steps.version.outputs.targets }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           ref: ${{ github.event_name == 'workflow_dispatch' && github.event.repository.default_branch || github.ref }}
 
       - name: Resolve default version and tag
@@ -49,9 +52,9 @@ jobs:
             fi
 
             IFS=. read -r major minor patch <<< "$base_version"
-            git fetch --tags --force origin
+            existing_tags=$(git ls-remote --tags origin | awk '{print $2}' | sed 's|\^{}$||')
             release_tag="v${major}.${minor}.${patch}"
-            while git rev-parse -q --verify "refs/tags/${release_tag}^{commit}" >/dev/null; do
+            while printf '%s\n' "$existing_tags" | grep -Fxq "refs/tags/${release_tag}"; do
               patch=$((patch + 1))
               release_tag="v${major}.${minor}.${patch}"
             done
@@ -68,42 +71,22 @@ jobs:
           fi
 
           release_version=${release_tag#v}
+          release_commit=$(git rev-parse HEAD)
+          release_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          if [ "${SIMPLE_RELEASE:-false}" = "true" ]; then
+            targets='[{"goos":"linux","goarch":"amd64","ext":""}]'
+          else
+            targets='[{"goos":"linux","goarch":"amd64","ext":""},{"goos":"linux","goarch":"arm64","ext":""},{"goos":"darwin","goarch":"amd64","ext":""},{"goos":"darwin","goarch":"arm64","ext":""},{"goos":"windows","goarch":"amd64","ext":".exe"}]'
+          fi
+
           echo "Using release tag: $release_tag"
           {
             echo "tag=$release_tag"
             echo "version=$release_version"
+            echo "commit=$release_commit"
+            echo "build_date=$release_date"
+            echo "targets=$targets"
           } >> "$GITHUB_OUTPUT"
-
-  # Update VERSION file with tag version
-  update-version:
-    needs: [prepare-release]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: ${{ env.RELEASE_TAG }}
-
-      - name: Update VERSION file
-        run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid release tag: $RELEASE_TAG" >&2
-            exit 1
-          fi
-          VERSION=${RELEASE_TAG#v}
-          echo "$VERSION" > backend/cmd/server/VERSION
-          echo "Updated VERSION file to: $VERSION"
-
-      - name: Upload VERSION artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: version-file
-          path: backend/cmd/server/VERSION
-          retention-days: 1
 
   build-frontend:
     needs: [prepare-release]
@@ -135,18 +118,105 @@ jobs:
         working-directory: frontend
 
       - name: Build frontend
-        run: pnpm run build
         working-directory: frontend
+        run: |
+          set -euo pipefail
+          pnpm exec vue-tsc -b &
+          tsc_pid=$!
+          pnpm exec vite build --config vite.config.ts &
+          vite_pid=$!
+
+          tsc_status=0
+          vite_status=0
+          wait "$tsc_pid" || tsc_status=$?
+          wait "$vite_pid" || vite_status=$?
+
+          if [ "$tsc_status" -ne 0 ] || [ "$vite_status" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Upload frontend artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: frontend-dist
           path: backend/internal/transport/webassets/dist/
+          compression-level: 1
+          retention-days: 1
+
+  build-backend:
+    needs: [prepare-release, build-frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        target: ${{ fromJson(needs.prepare-release.outputs.targets) }}
+    env:
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+      RELEASE_COMMIT: ${{ needs.prepare-release.outputs.commit }}
+      RELEASE_DATE: ${{ needs.prepare-release.outputs.build_date }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Write VERSION file
+        run: echo "$RELEASE_VERSION" > backend/cmd/server/VERSION
+
+      - name: Download frontend artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: frontend-dist
+          path: backend/internal/transport/webassets/dist/
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: backend/go.mod
+          check-latest: false
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Verify Go version
+        run: |
+          go version | grep -q 'go1.26.11'
+
+      - name: Cache Go build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/go-build-release
+          key: ${{ runner.os }}-go-build-release-${{ matrix.target.goos }}-${{ matrix.target.goarch }}-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-release-${{ matrix.target.goos }}-${{ matrix.target.goarch }}-${{ hashFiles('backend/go.sum') }}-
+            ${{ runner.os }}-go-build-release-${{ matrix.target.goos }}-${{ matrix.target.goarch }}-
+
+      - name: Build binary (${{ matrix.target.goos }}/${{ matrix.target.goarch }})
+        working-directory: backend
+        env:
+          GOCACHE: ${{ runner.temp }}/go-build-release
+        run: |
+          set -euo pipefail
+          out_dir="${RUNNER_TEMP}/prebuilt/${{ matrix.target.goos }}_${{ matrix.target.goarch }}"
+          mkdir -p "$out_dir"
+          CGO_ENABLED=0 GOOS="${{ matrix.target.goos }}" GOARCH="${{ matrix.target.goarch }}" \
+            go build -tags=embed -trimpath \
+            -ldflags="-s -w -X main.Commit=${RELEASE_COMMIT} -X main.Date=${RELEASE_DATE} -X main.BuildType=release" \
+            -o "${out_dir}/sub2api${{ matrix.target.ext }}" \
+            ./cmd/server
+
+      - name: Upload prebuilt binary
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: prebuilt-${{ matrix.target.goos }}_${{ matrix.target.goarch }}
+          path: ${{ runner.temp }}/prebuilt/${{ matrix.target.goos }}_${{ matrix.target.goarch }}/sub2api${{ matrix.target.ext }}
+          compression-level: 1
           retention-days: 1
 
   release:
-    needs: [prepare-release, update-version, build-frontend]
+    needs: [prepare-release, build-backend]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -160,24 +230,18 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.RELEASE_TAG }}
 
-      - name: Download VERSION artifact
+      - name: Download prebuilt binaries
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          name: version-file
-          path: backend/cmd/server/
-
-      - name: Download frontend artifact
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: frontend-dist
-          path: backend/internal/transport/webassets/dist/
+          pattern: prebuilt-*
+          path: ${{ runner.temp }}/prebuilt
 
       - name: Setup Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version-file: backend/go.mod
           check-latest: false
-          cache-dependency-path: backend/go.sum
+          cache: false
 
       - name: Verify Go version
         run: |
@@ -185,6 +249,7 @@ jobs:
 
       # Docker setup for GoReleaser
       - name: Set up QEMU
+        if: ${{ env.SIMPLE_RELEASE != 'true' }}
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
 
       - name: Set up Docker Buildx
@@ -223,6 +288,7 @@ jobs:
           GITHUB_REPO_OWNER_LOWER: ${{ steps.lowercase.outputs.owner }}
           GITHUB_REPO_NAME: ${{ github.event.repository.name }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME || 'skip' }}
+          PREBUILT_BINARIES_DIR: ${{ runner.temp }}/prebuilt
 
       - name: Sign release checksum manifest
         if: ${{ env.SIMPLE_RELEASE != 'true' }}
