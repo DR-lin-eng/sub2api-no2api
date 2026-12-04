@@ -35,7 +35,7 @@ jobs:
           /bin/sh deploy/tests/docker-deploy-admin-test.sh
           /bin/sh deploy/test-caddyfile-cache.sh
 
-  test:
+  test-unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -45,15 +45,61 @@ jobs:
           check-latest: false
           cache: true
           cache-dependency-path: backend/go.sum
+      - name: Cache Go build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-unit-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-unit-${{ hashFiles('backend/go.sum') }}-
+            ${{ runner.os }}-go-build-unit-
       - name: Verify Go version
         run: |
           go version | grep -q 'go1.26.11'
       - name: Unit tests
         working-directory: backend
         run: make test-unit
+
+  test-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: backend/go.mod
+          check-latest: false
+          cache: true
+          cache-dependency-path: backend/go.sum
+      - name: Cache Go build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-integration-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-integration-${{ hashFiles('backend/go.sum') }}-
+            ${{ runner.os }}-go-build-integration-
+      - name: Verify Go version
+        run: |
+          go version | grep -q 'go1.26.11'
       - name: Integration tests
         working-directory: backend
         run: make test-integration
+
+  test:
+    needs: [test-unit, test-integration]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check backend test results
+        env:
+          UNIT_RESULT: ${{ needs.test-unit.result }}
+          INTEGRATION_RESULT: ${{ needs.test-integration.result }}
+        run: |
+          if [ "${UNIT_RESULT}" != "success" ] || [ "${INTEGRATION_RESULT}" != "success" ]; then
+            echo "Backend tests failed (test-unit=${UNIT_RESULT}, test-integration=${INTEGRATION_RESULT})" >&2
+            exit 1
+          fi
+          echo "Backend unit and integration tests passed."
 
   frontend:
     runs-on: ubuntu-latest
@@ -88,6 +134,14 @@ jobs:
       - name: Verify Go version
         run: |
           go version | grep -q 'go1.26.11'
+      - name: Cache Go build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-lint-${{ hashFiles('backend/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-lint-${{ hashFiles('backend/go.sum') }}-
+            ${{ runner.os }}-go-build-lint-
       - name: golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a
         with:
