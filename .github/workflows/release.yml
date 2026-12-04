@@ -199,19 +199,19 @@ jobs:
           GOCACHE: ${{ runner.temp }}/go-build-release
         run: |
           set -euo pipefail
-          out_dir="${RUNNER_TEMP}/prebuilt/${{ matrix.target.goos }}_${{ matrix.target.goarch }}"
+          out_dir="${RUNNER_TEMP}/prebuilt"
           mkdir -p "$out_dir"
           CGO_ENABLED=0 GOOS="${{ matrix.target.goos }}" GOARCH="${{ matrix.target.goarch }}" \
             go build -tags=embed -trimpath \
             -ldflags="-s -w -X main.Commit=${RELEASE_COMMIT} -X main.Date=${RELEASE_DATE} -X main.BuildType=release" \
-            -o "${out_dir}/sub2api${{ matrix.target.ext }}" \
+            -o "${out_dir}/sub2api_${{ matrix.target.goos }}_${{ matrix.target.goarch }}${{ matrix.target.ext }}" \
             ./cmd/server
 
       - name: Upload prebuilt binary
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: prebuilt-${{ matrix.target.goos }}_${{ matrix.target.goarch }}
-          path: ${{ runner.temp }}/prebuilt/${{ matrix.target.goos }}_${{ matrix.target.goarch }}/sub2api${{ matrix.target.ext }}
+          path: ${{ runner.temp }}/prebuilt/sub2api_${{ matrix.target.goos }}_${{ matrix.target.goarch }}${{ matrix.target.ext }}
           compression-level: 1
           retention-days: 1
 
@@ -234,6 +234,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           pattern: prebuilt-*
+          merge-multiple: true
           path: ${{ runner.temp }}/prebuilt
 
       - name: Setup Go

@@ -43,6 +43,7 @@ if [ -n "${PREBUILT_BINARIES_DIR:-}" ] && [ "${1:-}" = "build" ]; then
 
   prebuilt=""
   for candidate in \
+    "${PREBUILT_BINARIES_DIR}/sub2api_${GOOS}_${GOARCH}${ext}" \
     "${PREBUILT_BINARIES_DIR}/prebuilt-${GOOS}_${GOARCH}/sub2api${ext}" \
     "${PREBUILT_BINARIES_DIR}/${GOOS}_${GOARCH}/sub2api${ext}"; do
     if [ -f "$candidate" ]; then
