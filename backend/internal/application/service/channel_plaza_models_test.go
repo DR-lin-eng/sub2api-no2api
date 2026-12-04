@@ -206,3 +206,104 @@ func TestListPlazaGroups_RespectsGroupAllowlistAndChannelAliasMapping(t *testing
 	require.Equal(t, []string{"gpt-5.4"}, byName["allowlist-only-54"])
 	require.Equal(t, []string{"gpt-5.4", "gpt6luna-alias"}, byName["alias-enabled"], "channel alias routed to supported account model should be kept while unsupported gpt-6-luna is excluded")
 }
+
+func TestListPlazaGroups_DeepSeekOfficialPeakTimePricingAndChannelTimePricingPreserved(t *testing.T) {
+	customIn := 1e-6
+	customOut := 4e-6
+	customTP := &ChannelTimePricing{
+		Timezone: "Asia/Shanghai",
+		Periods:  []ChannelTimePricingPeriod{{StartTime: "00:00", EndTime: "08:00", Multiplier: 0.5}},
+	}
+	ch := Channel{
+		ID:       3,
+		Name:     "deepseek-shared",
+		Status:   StatusActive,
+		GroupIDs: []int64{101, 102, 103},
+		ModelPricing: []ChannelModelPricing{
+			// Model with empty prices + custom TimePricing -> fallback catalog price must preserve TimePricing
+			{Platform: PlatformDeepseek, Models: []string{"deepseek-v4-flash"}, TimePricing: customTP},
+			// Model with custom prices (non-fallback) -> should NOT get synthetic DeepSeek official peak schedule
+			{Platform: PlatformDeepseek, Models: []string{"deepseek-v4-pro"}, InputPrice: &customIn, OutputPrice: &customOut},
+		},
+	}
+	groups := []Group{
+		{ID: 101, Name: "ds-peak-on", Platform: PlatformDeepseek, RateMultiplier: 1, DeepSeekPeakPricingEnabled: true},
+		{ID: 102, Name: "ds-peak-off", Platform: PlatformDeepseek, RateMultiplier: 1, DeepSeekPeakPricingEnabled: false},
+		{ID: 103, Name: "ds-auto-peak-on", Platform: PlatformDeepseek, RateMultiplier: 1, DeepSeekPeakPricingEnabled: true},
+	}
+	pricingSvc := &PricingService{
+		pricingData: map[string]*LiteLLMModelPricing{
+			"deepseek-v4-flash": {InputCostPerToken: 1.5e-7, OutputCostPerToken: 6e-7},
+			"deepseek-chat":     {InputCostPerToken: 2.7e-7, OutputCostPerToken: 1.1e-6},
+		},
+	}
+	accAuto := Account{
+		ID:       501,
+		Platform: PlatformDeepseek,
+		Type:     AccountTypeAPIKey,
+		Status:   StatusActive,
+		Credentials: map[string]any{
+			"model_mapping": map[string]any{"deepseek-chat": "deepseek-chat"},
+		},
+	}
+	accChannel := Account{
+		ID:       502,
+		Platform: PlatformDeepseek,
+		Type:     AccountTypeAPIKey,
+		Status:   StatusActive,
+	}
+	source := plazaAccountSourceStub{
+		available: map[int64]map[string][]string{
+			102: {PlatformDeepseek: {"deepseek-chat"}},
+			103: {PlatformDeepseek: {"deepseek-chat"}},
+		},
+		accounts: map[int64][]Account{
+			101: {accChannel},
+			102: {accChannel, accAuto},
+			103: {accAuto},
+		},
+	}
+
+	svc := newPlazaChannelService([]Channel{ch}, groups, pricingSvc)
+	out, err := svc.ListPlazaGroups(context.Background(), PlazaListOptions{
+		AutoPublicModels: true,
+		ModelSource:      source,
+	})
+	require.NoError(t, err)
+
+	groupModels := make(map[string]map[string]PlazaModel, len(out))
+	for _, g := range out {
+		mMap := make(map[string]PlazaModel, len(g.Models))
+		for _, m := range g.Models {
+			mMap[m.Name] = m
+		}
+		groupModels[g.Name] = mMap
+	}
+
+	// 1. Custom TimePricing on fallback-priced model must be preserved
+	flash := groupModels["ds-peak-on"]["deepseek-v4-flash"]
+	require.NotNil(t, flash.Pricing)
+	require.NotNil(t, flash.Pricing.TimePricing)
+	require.Len(t, flash.Pricing.TimePricing.Periods, 1)
+	require.Equal(t, 0.5, flash.Pricing.TimePricing.Periods[0].Multiplier)
+
+	// 2. Custom channel-priced DeepSeek model does NOT receive synthetic official peak schedule
+	pro := groupModels["ds-peak-on"]["deepseek-v4-pro"]
+	require.NotNil(t, pro.Pricing)
+	require.Nil(t, pro.Pricing.TimePricing)
+
+	// 3. Auto/default-priced DeepSeek model gets official peak schedule when DeepSeekPeakPricingEnabled=true
+	chatOn := groupModels["ds-auto-peak-on"]["deepseek-chat"]
+	require.NotNil(t, chatOn.Pricing)
+	require.NotNil(t, chatOn.Pricing.TimePricing)
+	require.Equal(t, "Asia/Shanghai", chatOn.Pricing.TimePricing.Timezone)
+	require.True(t, chatOn.Pricing.TimePricing.WeekdaysOnly)
+	require.Len(t, chatOn.Pricing.TimePricing.Periods, 2)
+	require.Equal(t, "09:00", chatOn.Pricing.TimePricing.Periods[0].StartTime)
+	require.Equal(t, 2.0, chatOn.Pricing.TimePricing.Periods[0].Multiplier)
+
+	// 4. Group with DeepSeekPeakPricingEnabled=false does NOT get official peak schedule on auto-priced models
+	chatOff := groupModels["ds-peak-off"]["deepseek-chat"]
+	require.NotNil(t, chatOff.Pricing)
+	require.Nil(t, chatOff.Pricing.TimePricing)
+}

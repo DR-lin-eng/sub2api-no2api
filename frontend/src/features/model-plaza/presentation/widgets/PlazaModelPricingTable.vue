@@ -37,23 +37,51 @@
             />
           </div>
           <span class="shrink-0 font-mono text-xs font-bold text-primary-600 dark:text-primary-400">
-            {{ usesIndependentMediaRate(m) ? requestRate(m) : effectiveTokenRate }}x
+            {{ usesIndependentMediaRate(m) ? requestRate(m) : rowEffectiveTokenRate(m) }}x
+          </span>
+        </div>
+
+        <div
+          v-if="rowPeakSchedule(m).summaryText"
+          class="flex flex-wrap items-center gap-1.5 text-[10px]"
+        >
+          <span
+            class="max-w-full truncate rounded bg-amber-50 px-1.5 py-0.5 font-mono font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+            :title="rowPeakSchedule(m).summaryText"
+          >
+            {{ rowPeakSchedule(m).summaryText }}
           </span>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div v-if="billingMode(m) === BILLING_MODE_TOKEN" class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums text-gray-800 dark:text-gray-100">
-            <span>
-              <span class="font-sans text-[11px] text-gray-400">{{ t('modelPlaza.table.input') }}</span>
-              {{ tokenIntervals(m).length ? paidPerMillion(m, tokenIntervals(m)[0].input_price) : paidPerMillion(m, m.pricing?.input_price) }}
-            </span>
-            <span>
-              <span class="font-sans text-[11px] text-gray-400">{{ t('modelPlaza.table.output') }}</span>
-              {{ tokenIntervals(m).length ? paidPerMillion(m, tokenIntervals(m)[0].output_price) : paidPerMillion(m, m.pricing?.output_price) }}
-            </span>
-            <span v-if="hasCachePricing(m)" class="text-[11px] text-gray-500 dark:text-dark-300">
-              {{ t('modelPlaza.table.cacheRead') }} {{ paidPerMillion(m, m.pricing?.cache_read_price) }}
-            </span>
+          <div v-if="billingMode(m) === BILLING_MODE_TOKEN" class="flex flex-col gap-1 font-mono tabular-nums text-gray-800 dark:text-gray-100">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                <span class="font-sans text-[11px] text-gray-400">{{ t('modelPlaza.table.input') }}</span>
+                {{ tokenIntervals(m).length ? paidPerMillionForRate(m, tokenIntervals(m)[0].input_price, rowEffectiveTokenRate(m)) : paidPerMillionForRate(m, m.pricing?.input_price, rowEffectiveTokenRate(m)) }}
+              </span>
+              <span>
+                <span class="font-sans text-[11px] text-gray-400">{{ t('modelPlaza.table.output') }}</span>
+                {{ tokenIntervals(m).length ? paidPerMillionForRate(m, tokenIntervals(m)[0].output_price, rowEffectiveTokenRate(m)) : paidPerMillionForRate(m, m.pricing?.output_price, rowEffectiveTokenRate(m)) }}
+              </span>
+              <span v-if="hasCachePricing(m)" class="text-[11px] text-gray-500 dark:text-dark-300">
+                {{ t('modelPlaza.table.cacheRead') }} {{ paidPerMillionForRate(m, m.pricing?.cache_read_price, rowEffectiveTokenRate(m)) }}
+              </span>
+            </div>
+            <div
+              v-if="rowPeakSchedule(m).hasPeakOffPeak"
+              data-testid="plaza-mobile-valley-peak-price"
+              class="flex flex-wrap items-center gap-x-2.5 text-[11px] text-gray-500 dark:text-dark-300"
+            >
+              <span>
+                <span class="font-sans text-emerald-600 dark:text-emerald-400">{{ t('modelPlaza.peak.valleyLabel') }}</span>
+                {{ paidPerMillionForRate(m, primaryTokenPrice(m, 'input'), rowOffPeakTokenRate(m)) }} / {{ paidPerMillionForRate(m, primaryTokenPrice(m, 'output'), rowOffPeakTokenRate(m)) }}
+              </span>
+              <span>
+                <span class="font-sans text-amber-600 dark:text-amber-400">{{ t('modelPlaza.peak.peakLabel') }}</span>
+                {{ paidPerMillionForRate(m, primaryTokenPrice(m, 'input'), rowPeakTokenRate(m)) }} / {{ paidPerMillionForRate(m, primaryTokenPrice(m, 'output'), rowPeakTokenRate(m)) }}
+              </span>
+            </div>
           </div>
           <div v-else class="flex flex-wrap items-center gap-1.5 font-mono text-xs text-gray-800 dark:text-gray-100">
             <template v-if="requestIntervals(m).length">
@@ -270,10 +298,30 @@
                     class="whitespace-nowrap text-xs leading-5"
                   >
                     <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ tierLabel(iv) }}</span>
-                    {{ paidPerMillion(m, iv.input_price) }}
+                    {{ paidPerMillionForRate(m, iv.input_price, rowEffectiveTokenRate(m)) }}
+                    <span
+                      v-if="rowPeakSchedule(m).hasPeakOffPeak && iv.input_price != null"
+                      class="ml-1 text-[10px] font-normal text-amber-600 dark:text-amber-400"
+                    >
+                      ({{ t('modelPlaza.peak.peakLabel') }} {{ paidPerMillionForRate(m, iv.input_price, rowPeakTokenRate(m)) }})
+                    </span>
                   </div>
                 </template>
-                <template v-else>{{ paidPerMillion(m, m.pricing?.input_price) }}</template>
+                <template v-else>
+                  <div>{{ paidPerMillionForRate(m, m.pricing?.input_price, rowEffectiveTokenRate(m)) }}</div>
+                  <div
+                    v-if="rowPeakSchedule(m).hasPeakOffPeak && m.pricing?.input_price != null"
+                    data-testid="plaza-peak-offpeak-price"
+                    class="mt-0.5 space-y-0.5 text-[11px] font-normal leading-tight"
+                  >
+                    <div :class="!rowPeakSchedule(m).isPeakActiveNow ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'text-gray-500 dark:text-dark-400'">
+                      <span class="font-sans">{{ t('modelPlaza.peak.valleyLabel') }}</span> {{ paidPerMillionForRate(m, m.pricing.input_price, rowOffPeakTokenRate(m)) }}
+                    </div>
+                    <div :class="rowPeakSchedule(m).isPeakActiveNow ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-dark-400'">
+                      <span class="font-sans">{{ t('modelPlaza.peak.peakLabel') }}</span> {{ paidPerMillionForRate(m, m.pricing.input_price, rowPeakTokenRate(m)) }}
+                    </div>
+                  </div>
+                </template>
               </td>
               <td class="pz-cell px-3 py-2.5 align-middle font-mono font-semibold text-gray-900 dark:text-gray-50">
                 <template v-if="tokenIntervals(m).length">
@@ -283,10 +331,29 @@
                     class="whitespace-nowrap text-xs leading-5"
                   >
                     <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ tierLabel(iv) }}</span>
-                    {{ paidPerMillion(m, iv.output_price) }}
+                    {{ paidPerMillionForRate(m, iv.output_price, rowEffectiveTokenRate(m)) }}
+                    <span
+                      v-if="rowPeakSchedule(m).hasPeakOffPeak && iv.output_price != null"
+                      class="ml-1 text-[10px] font-normal text-amber-600 dark:text-amber-400"
+                    >
+                      ({{ t('modelPlaza.peak.peakLabel') }} {{ paidPerMillionForRate(m, iv.output_price, rowPeakTokenRate(m)) }})
+                    </span>
                   </div>
                 </template>
-                <template v-else>{{ paidPerMillion(m, m.pricing?.output_price) }}</template>
+                <template v-else>
+                  <div>{{ paidPerMillionForRate(m, m.pricing?.output_price, rowEffectiveTokenRate(m)) }}</div>
+                  <div
+                    v-if="rowPeakSchedule(m).hasPeakOffPeak && m.pricing?.output_price != null"
+                    class="mt-0.5 space-y-0.5 text-[11px] font-normal leading-tight"
+                  >
+                    <div :class="!rowPeakSchedule(m).isPeakActiveNow ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'text-gray-500 dark:text-dark-400'">
+                      <span class="font-sans">{{ t('modelPlaza.peak.valleyLabel') }}</span> {{ paidPerMillionForRate(m, m.pricing.output_price, rowOffPeakTokenRate(m)) }}
+                    </div>
+                    <div :class="rowPeakSchedule(m).isPeakActiveNow ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-dark-400'">
+                      <span class="font-sans">{{ t('modelPlaza.peak.peakLabel') }}</span> {{ paidPerMillionForRate(m, m.pricing.output_price, rowPeakTokenRate(m)) }}
+                    </div>
+                  </div>
+                </template>
               </td>
               <td class="pz-cell px-3 py-2.5 align-middle">
                 <div
@@ -295,18 +362,21 @@
                 >
                   <div>
                     <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheWrite') }}</span>
-                    {{ paidPerMillion(m, m.pricing?.cache_write_price)
+                    {{ paidPerMillionForRate(m, m.pricing?.cache_write_price, rowEffectiveTokenRate(m))
                     }}<template v-if="m.pricing?.cache_write_1h_price != null"
-                      ><span class="font-sans text-gray-400 dark:text-dark-500"> (1h </span>{{ paidPerMillion(m, m.pricing.cache_write_1h_price)
+                      ><span class="font-sans text-gray-400 dark:text-dark-500"> (1h </span>{{ paidPerMillionForRate(m, m.pricing.cache_write_1h_price, rowEffectiveTokenRate(m))
                       }}<span class="font-sans text-gray-400 dark:text-dark-500">)</span></template
                     ><template v-if="m.pricing?.cache_write_12h_price != null"
-                      ><span class="font-sans text-gray-400 dark:text-dark-500"> (12h </span>{{ paidPerMillion(m, m.pricing.cache_write_12h_price)
+                      ><span class="font-sans text-gray-400 dark:text-dark-500"> (12h </span>{{ paidPerMillionForRate(m, m.pricing.cache_write_12h_price, rowEffectiveTokenRate(m))
                       }}<span class="font-sans text-gray-400 dark:text-dark-500">)</span></template
                     >
                   </div>
                   <div>
                     <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheRead') }}</span>
-                    {{ paidPerMillion(m, m.pricing?.cache_read_price) }}
+                    {{ paidPerMillionForRate(m, m.pricing?.cache_read_price, rowEffectiveTokenRate(m))
+                    }}<template v-if="rowPeakSchedule(m).hasPeakOffPeak && m.pricing?.cache_read_price != null"
+                      ><span class="ml-1 font-sans text-[10px] text-amber-600 dark:text-amber-400">({{ t('modelPlaza.peak.peakLabel') }} {{ paidPerMillionForRate(m, m.pricing.cache_read_price, rowPeakTokenRate(m)) }})</span></template
+                    >
                   </div>
                 </div>
                 <span v-else class="text-gray-400 dark:text-dark-500">-</span>
@@ -376,25 +446,33 @@
             <td
               class="border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle font-mono text-xs dark:border-dark-700/60"
             >
-              <div class="inline-flex items-center justify-end gap-1.5">
+              <div class="flex flex-col items-end gap-0.5">
+                <div class="inline-flex items-center justify-end gap-1.5">
+                  <span
+                    v-if="usesIndependentMediaRate(m)"
+                    class="font-bold text-gray-700 dark:text-gray-300"
+                  >{{ requestRate(m) }}x</span>
+                  <template v-else-if="hasCustomRate">
+                    <span class="mr-1 text-gray-400 line-through dark:text-dark-500">{{ rateMultiplier }}x</span>
+                    <span class="font-bold text-primary-600 dark:text-primary-400">{{ rowEffectiveTokenRate(m) }}x</span>
+                  </template>
+                  <span v-else class="font-bold text-gray-700 dark:text-gray-300">{{ rowEffectiveTokenRate(m) }}x</span>
+                  <button
+                    v-if="showQuickConnect"
+                    type="button"
+                    class="inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition hover:bg-primary-50 hover:text-primary-600 dark:text-dark-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
+                    :title="t('modelPlaza.quickConnect.title')"
+                    @click="$emit('quickConnect', m)"
+                  >
+                    <Icon name="terminal" size="xs" />
+                  </button>
+                </div>
                 <span
-                  v-if="usesIndependentMediaRate(m)"
-                  class="font-bold text-gray-700 dark:text-gray-300"
-                >{{ requestRate(m) }}x</span>
-                <template v-else-if="hasCustomRate">
-                  <span class="mr-1 text-gray-400 line-through dark:text-dark-500">{{ rateMultiplier }}x</span>
-                  <span class="font-bold text-primary-600 dark:text-primary-400">{{ effectiveTokenRate }}x</span>
-                </template>
-                <span v-else class="font-bold text-gray-700 dark:text-gray-300">{{ effectiveTokenRate }}x</span>
-                <button
-                  v-if="showQuickConnect"
-                  type="button"
-                  class="inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition hover:bg-primary-50 hover:text-primary-600 dark:text-dark-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300"
-                  :title="t('modelPlaza.quickConnect.title')"
-                  @click="$emit('quickConnect', m)"
+                  v-if="rowPeakSchedule(m).hasPeakOffPeak"
+                  class="text-[10px] font-normal text-gray-400 dark:text-dark-400"
                 >
-                  <Icon name="terminal" size="xs" />
-                </button>
+                  {{ t('modelPlaza.peak.valleyPeakRate', { valley: rowOffPeakTokenRate(m), peak: rowPeakTokenRate(m) }) }}
+                </span>
               </div>
             </td>
           </tr>
@@ -431,6 +509,11 @@ import {
   lookupGroupHealth,
   lookupModelHealth
 } from '../utils/plazaHealth'
+import {
+  formatTimePricingSummary,
+  resolvePeakOffPeakSchedule,
+  type PeakOffPeakSchedule
+} from '../utils/plazaPeakPricing'
 
 const props = withDefaults(
   defineProps<{
@@ -446,6 +529,14 @@ const props = withDefaults(
     userRateMultiplier?: number | null
     /** 实时峰谷叠加倍率（仅影响 token 计费；默认为 1）。 */
     realtimePeakMultiplier?: number
+    /** 分组级高峰配置（用于直接展示谷/峰双价与时段）。 */
+    peakRateEnabled?: boolean
+    peakStart?: string
+    peakEnd?: string
+    peakRateMultiplier?: number
+    /** 是否按当前服务器/分时实时倍率显示主价格。 */
+    realtimePeak?: boolean
+    serverUtcOffset?: string | null
     /** 图片计费模型启用独立倍率时，不取分组或用户专属倍率。 */
     imageRateIndependent?: boolean
     imageRateMultiplier?: number | null
@@ -459,7 +550,13 @@ const props = withDefaults(
   {
     showOfficial: true,
     showQuickConnect: false,
-    realtimePeakMultiplier: 1
+    realtimePeakMultiplier: 1,
+    peakRateEnabled: false,
+    peakStart: '',
+    peakEnd: '',
+    peakRateMultiplier: 1,
+    realtimePeak: false,
+    serverUtcOffset: null
   }
 )
 
@@ -505,9 +602,51 @@ onUnmounted(() => {
 })
 
 function timePricingSummary(tp: { timezone: string; weekdays_only?: boolean; periods: { start_time: string; end_time: string; multiplier: number }[] }): string {
-  const periods = tp.periods.map(p => `${p.start_time}-${p.end_time} ×${p.multiplier}`).join(', ')
-  const scope = tp.weekdays_only ? ` ${t('modelPlaza.table.timePricingWeekdaysOnly')}` : ''
-  return `${periods} (${tp.timezone})${scope}`
+  return formatTimePricingSummary(tp, t('modelPlaza.table.timePricingWeekdaysOnly'))
+}
+
+function roundRate(n: number): number {
+  return Math.round(n * 10000) / 10000
+}
+
+function rowPeakSchedule(m: PlazaModel): PeakOffPeakSchedule {
+  return resolvePeakOffPeakSchedule(
+    {
+      peak_rate_enabled: props.peakRateEnabled,
+      peak_start: props.peakStart,
+      peak_end: props.peakEnd,
+      peak_rate_multiplier: props.peakRateMultiplier
+    },
+    m,
+    {
+      realtimePeak: props.realtimePeak,
+      serverUtcOffset: props.serverUtcOffset
+    },
+    t('modelPlaza.table.timePricingWeekdaysOnly')
+  )
+}
+
+function rowEffectiveTokenRate(m: PlazaModel): number {
+  if (props.realtimePeak) {
+    return roundRate(effectiveRate.value * rowPeakSchedule(m).liveFactor)
+  }
+  return effectiveTokenRate.value
+}
+
+function rowOffPeakTokenRate(m: PlazaModel): number {
+  return roundRate(effectiveRate.value * rowPeakSchedule(m).offPeakFactor)
+}
+
+function rowPeakTokenRate(m: PlazaModel): number {
+  return roundRate(effectiveRate.value * rowPeakSchedule(m).peakFactor)
+}
+
+function primaryTokenPrice(m: PlazaModel, kind: 'input' | 'output'): number | null | undefined {
+  const ivs = tokenIntervals(m)
+  if (ivs.length > 0) {
+    return kind === 'input' ? ivs[0].input_price : ivs[0].output_price
+  }
+  return kind === 'input' ? m.pricing?.input_price : m.pricing?.output_price
 }
 
 /** 实付分区只从平台拿一个主色,浅底/标题/下划线全部由 scoped CSS 用 color-mix 派生。 */
@@ -553,10 +692,10 @@ function billingModeLabel(m: PlazaModel): string {
 /** 价格统一保底 2 位小数,更长的有效小数原样保留。 */
 const MIN_DECIMALS = 2
 
-/** 实付价 = 渠道单价 × 生效倍率,按 $/1M token 展示。 */
-function paidPerMillion(m: PlazaModel, value: number | null | undefined): string {
+/** 实付价 = 渠道单价 × 指定倍率,按 $/1M token 展示。 */
+function paidPerMillionForRate(m: PlazaModel, value: number | null | undefined, rate: number): string {
   if (value == null) return '-'
-  return formatScaled(value * effectiveTokenRate.value, PER_MILLION, MIN_DECIMALS, m.currency)
+  return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS, m.currency)
 }
 
 function usesIndependentMediaRate(m: PlazaModel): boolean {

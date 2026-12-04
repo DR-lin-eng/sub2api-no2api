@@ -19,9 +19,7 @@ func DefaultModels() []Model {
 	methods := []string{"generateContent", "streamGenerateContent"}
 	return []Model{
 		{Name: "models/gemini-2.0-flash", SupportedGenerationMethods: methods},
-		{Name: "models/gemini-2.5-flash", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-2.5-flash-image", SupportedGenerationMethods: methods},
-		{Name: "models/gemini-2.5-pro", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-3.5-flash", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-3-flash-preview", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-3-pro-preview", SupportedGenerationMethods: methods},
@@ -29,7 +27,6 @@ func DefaultModels() []Model {
 		{Name: "models/gemini-3.1-pro-preview-customtools", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-3.1-flash-image", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-3.1-flash-lite-image", SupportedGenerationMethods: methods},
-		{Name: "models/gemini-4-argon", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-4-carbon", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-4-hydrogen", SupportedGenerationMethods: methods},
 		{Name: "models/gemini-4-neon", SupportedGenerationMethods: methods},

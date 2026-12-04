@@ -280,6 +280,10 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 		}
 		ch.normalizeBillingModelSource()
 		supported := ch.SupportedModels()
+		fallbackFlags := make([]bool, len(supported))
+		for j := range supported {
+			fallbackFlags[j] = pricingNeedsFallback(supported[j].Pricing)
+		}
 		s.fillGlobalPricingFallback(supported)
 
 		for _, gid := range ch.GroupIDs {
@@ -317,10 +321,11 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 						continue
 					}
 				}
+				pricing := plazaAttachDeepSeekOfficialTimePricing(m.Name, m.Pricing, group, fallbackFlags[j])
 				addModel(pg, PlazaModel{
 					Name:     m.Name,
 					Platform: m.Platform,
-					Pricing:  m.Pricing,
+					Pricing:  pricing,
 					Currency: m.Currency,
 				})
 			}
@@ -342,6 +347,7 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 				}
 				for _, modelName := range candidates {
 					pricing, currency := s.plazaCNYOrPricing(modelName, s.plazaFallbackPricing(modelName))
+					pricing = plazaAttachDeepSeekOfficialTimePricing(modelName, pricing, group, true)
 					addModel(pg, PlazaModel{
 						Name:     modelName,
 						Platform: platform,

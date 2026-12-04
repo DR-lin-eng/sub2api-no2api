@@ -109,12 +109,20 @@
                   {{ t('modelPlaza.badges.subscription') }}
                 </span>
                 <span
-                  v-if="displayRate(g).isPeakActive"
+                  v-if="hasPeakActive(g)"
                   class="inline-flex items-center gap-0.5 text-[10px] font-medium"
                   :class="activeGroupId === g.id ? 'text-amber-200' : 'text-amber-600 dark:text-amber-400'"
                 >
                   <span class="h-1.5 w-1.5 rounded-full bg-amber-400" />
                   {{ t('modelPlaza.peak.shortPeak') }}
+                </span>
+                <span
+                  v-else-if="hasPeakPricing(g)"
+                  class="inline-flex items-center gap-0.5 text-[10px] font-medium"
+                  :class="activeGroupId === g.id ? 'text-teal-100' : 'text-sky-600 dark:text-sky-400'"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-sky-400" />
+                  {{ t('modelPlaza.peak.shortPeakOffPeak') }}
                 </span>
               </div>
             </button>
@@ -171,12 +179,20 @@
               {{ t('modelPlaza.badges.subscription') }}
             </span>
             <span
-              v-if="displayRate(g).isPeakActive"
+              v-if="hasPeakActive(g)"
               class="inline-flex items-center gap-0.5 text-[10px] font-medium"
               :class="activeGroupId === g.id ? 'text-amber-200' : 'text-amber-600 dark:text-amber-400'"
             >
               <span class="h-1.5 w-1.5 rounded-full bg-amber-400" />
               {{ t('modelPlaza.peak.shortPeak') }}
+            </span>
+            <span
+              v-else-if="hasPeakPricing(g)"
+              class="inline-flex items-center gap-0.5 text-[10px] font-medium"
+              :class="activeGroupId === g.id ? 'text-teal-100' : 'text-sky-600 dark:text-sky-400'"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-sky-400" />
+              {{ t('modelPlaza.peak.shortPeakOffPeak') }}
             </span>
           </div>
         </button>
@@ -198,7 +214,11 @@ import type {
   PlazaGroupHealth,
   PlazaHealthSnapshot
 } from '../../data/datasources/modelPlazaDatasource'
-import { effectiveGroupDisplayRate } from '../utils/plazaPricing'
+import {
+  effectiveGroupDisplayRate,
+  groupHasAnyPeakActiveNow,
+  groupHasAnyPeakPricing
+} from '../utils/plazaPricing'
 import { lookupGroupHealth } from '../utils/plazaHealth'
 
 const props = defineProps<{
@@ -251,6 +271,16 @@ function togglePlatformCollapse(platform: string) {
 function displayRate(group: ModelPlazaGroup) {
   return effectiveGroupDisplayRate(group, {
     realtimePeak: props.realtimePeak,
+    serverUtcOffset: props.serverUtcOffset
+  })
+}
+
+function hasPeakPricing(group: ModelPlazaGroup): boolean {
+  return groupHasAnyPeakPricing(group)
+}
+
+function hasPeakActive(group: ModelPlazaGroup): boolean {
+  return groupHasAnyPeakActiveNow(group, {
     serverUtcOffset: props.serverUtcOffset
   })
 }

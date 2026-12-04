@@ -56,7 +56,15 @@
                     : t('modelPlaza.peak.offPeakDetail')
                 }}
               </span>
-              <span class="hidden font-mono text-[11px] opacity-80 sm:inline">· {{ peakWindowText }}</span>
+              <span class="font-mono text-[11px] opacity-80">· {{ peakWindowText }}</span>
+            </span>
+            <span
+              v-else-if="hasModelTimePricingInGroup"
+              data-testid="plaza-group-time-pricing-pill"
+              class="inline-flex items-center gap-1.5 rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-900/25 dark:text-sky-300"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-sky-500" />
+              <span>{{ t('modelPlaza.peak.timePricingGroupBadge') }}</span>
             </span>
 
             <!-- Group Passive Health Summary Pill -->
@@ -173,6 +181,12 @@
         :rate-multiplier="group.rate_multiplier"
         :user-rate-multiplier="group.user_rate_multiplier ?? null"
         :realtime-peak-multiplier="rateStatus.peakMultiplier"
+        :peak-rate-enabled="group.peak_rate_enabled"
+        :peak-start="group.peak_start"
+        :peak-end="group.peak_end"
+        :peak-rate-multiplier="group.peak_rate_multiplier"
+        :realtime-peak="realtimePeak"
+        :server-utc-offset="serverUtcOffset"
         :image-rate-independent="group.image_rate_independent"
         :image-rate-multiplier="group.image_rate_multiplier"
         :video-rate-independent="group.video_rate_independent"
@@ -234,7 +248,7 @@ import type {
   PlazaHealthSnapshot,
   PlazaModel
 } from '../../data/datasources/modelPlazaDatasource'
-import { effectiveGroupDisplayRate, modelBillingMode } from '../utils/plazaPricing'
+import { effectiveGroupDisplayRate, hasModelTimePricing, modelBillingMode } from '../utils/plazaPricing'
 import { lookupGroupHealth } from '../utils/plazaHealth'
 
 const props = defineProps<{
@@ -289,6 +303,12 @@ const peakWindowText = computed(() => {
   if (!hasPeakRate(props.group)) return ''
   return formatPeakRateWindow(props.group, serverTimezoneLabel(props.serverUtcOffset))
 })
+
+const hasModelTimePricingInGroup = computed(() =>
+  props.group.models.some(
+    (m) => modelBillingMode(m) === BILLING_MODE_TOKEN && hasModelTimePricing(m)
+  )
+)
 
 const availableModes = computed(() => {
   const set = new Set<string>()

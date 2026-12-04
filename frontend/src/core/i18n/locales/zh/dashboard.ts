@@ -926,10 +926,18 @@ export default {
     peak: {
       activeNow: '含高峰生效',
       shortPeak: '高峰',
+      shortPeakOffPeak: '峰谷',
+      configuredBadge: '峰谷计价',
       offPeakNow: '当前平谷',
+      offPeakDiscountNow: '当前谷时 ×{multiplier}',
       offPeakDetail: '当前平谷（基准价）',
       activeDetail: '当前高峰 ×{multiplier}',
-      peakMultiplierBadge: '高峰 ×{multiplier}'
+      peakMultiplierBadge: '高峰 ×{multiplier}',
+      valleyLabel: '谷',
+      peakLabel: '峰',
+      valleyPeakInline: '谷 {valley} · 峰 {peak}',
+      valleyPeakRate: '谷 {valley}x / 峰 {peak}x',
+      timePricingGroupBadge: '含分时峰谷价'
     },
     catalog: {
       summary: '{models} 个模型 · 覆盖 {groups} 个分组',

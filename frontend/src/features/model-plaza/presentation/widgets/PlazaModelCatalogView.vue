@@ -160,10 +160,21 @@
               </span>
               <span
                 v-if="entry.hasPeakActive"
+                data-testid="plaza-catalog-peak-active-badge"
                 class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                :title="entry.bestOffer.peakSchedule.summaryText || undefined"
               >
                 <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 {{ t('modelPlaza.peak.activeNow') }}
+              </span>
+              <span
+                v-else-if="entry.hasPeakOffPeak"
+                data-testid="plaza-catalog-peak-badge"
+                class="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300"
+                :title="entry.bestOffer.peakSchedule.summaryText || undefined"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                {{ t('modelPlaza.peak.configuredBadge') }}
               </span>
 
               <!-- Aggregated Passive Health & Performance Summary -->
@@ -213,6 +224,18 @@
                 >
                   {{ t('modelPlaza.catalog.fromSuffix') }}
                 </span>
+              </div>
+              <div
+                v-if="entry.bestOffer.hasPeakOffPeak && entry.bestOffer.offPeakDisplayPrice && entry.bestOffer.peakDisplayPrice"
+                data-testid="plaza-catalog-valley-peak-summary"
+                class="mt-0.5 font-mono text-[11px] tabular-nums text-gray-500 dark:text-dark-300"
+                :title="entry.bestOffer.peakSchedule.summaryText || undefined"
+              >
+                <span class="font-sans font-medium text-emerald-600 dark:text-emerald-400">{{ t('modelPlaza.peak.valleyLabel') }}</span>
+                {{ entry.bestOffer.offPeakDisplayPrice }}
+                <span class="mx-1 text-gray-300 dark:text-dark-600">·</span>
+                <span class="font-sans font-medium text-amber-600 dark:text-amber-400">{{ t('modelPlaza.peak.peakLabel') }}</span>
+                {{ entry.bestOffer.peakDisplayPrice }}
               </div>
               <div class="text-[11px] text-gray-400 tabular-nums dark:text-dark-400">
                 <template v-if="entry.billingMode === BILLING_MODE_TOKEN">
@@ -313,15 +336,29 @@
                         class="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
                       >
                         <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                        {{ t('modelPlaza.peak.peakMultiplierBadge', { multiplier: offer.group.peak_rate_multiplier }) }}
+                        {{ t('modelPlaza.peak.peakMultiplierBadge', { multiplier: offer.peakSchedule.liveFactor }) }}
                       </span>
                       <span
-                        v-else-if="offer.group.peak_rate_enabled"
+                        v-else-if="offer.peakSchedule.isOffPeakDiscountNow"
+                        class="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+                      >
+                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        {{ t('modelPlaza.peak.offPeakDiscountNow', { multiplier: offer.peakSchedule.liveFactor }) }}
+                      </span>
+                      <span
+                        v-else-if="offer.hasPeakOffPeak"
                         class="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400"
                       >
                         <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         {{ t('modelPlaza.peak.offPeakNow') }}
                       </span>
+                    </div>
+                    <div
+                      v-if="offer.peakSchedule.summaryText"
+                      data-testid="plaza-offer-peak-schedule"
+                      class="mt-1 pl-5 font-mono text-[10px] text-amber-700/90 dark:text-amber-300/90"
+                    >
+                      {{ offer.peakSchedule.summaryText }}
                     </div>
                   </td>
 
@@ -332,11 +369,30 @@
                       <span class="font-bold text-primary-600 dark:text-primary-400">{{ offer.effectiveRate }}x</span>
                     </template>
                     <span v-else class="font-bold text-gray-800 dark:text-gray-200">{{ offer.effectiveRate }}x</span>
+                    <div
+                      v-if="offer.hasPeakOffPeak"
+                      data-testid="plaza-offer-valley-peak-rate"
+                      class="mt-0.5 text-[10px] font-normal text-gray-400 dark:text-dark-400"
+                    >
+                      {{ t('modelPlaza.peak.valleyPeakRate', { valley: offer.offPeakRate, peak: offer.peakRate }) }}
+                    </div>
                   </td>
 
                   <!-- Paid Price -->
                   <td class="px-3 py-2.5 font-mono font-semibold text-gray-900 dark:text-gray-100">
-                    {{ offer.displayPrice }}
+                    <div>{{ offer.displayPrice }}</div>
+                    <div
+                      v-if="offer.hasPeakOffPeak && offer.offPeakDisplayPrice && offer.peakDisplayPrice"
+                      data-testid="plaza-offer-valley-peak-price"
+                      class="mt-1 space-y-0.5 text-[11px] font-normal"
+                    >
+                      <div :class="!offer.isPeakActive ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'text-gray-500 dark:text-dark-400'">
+                        <span class="font-sans">{{ t('modelPlaza.peak.valleyLabel') }}</span> {{ offer.offPeakDisplayPrice }}
+                      </div>
+                      <div :class="offer.isPeakActive ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-dark-400'">
+                        <span class="font-sans">{{ t('modelPlaza.peak.peakLabel') }}</span> {{ offer.peakDisplayPrice }}
+                      </div>
+                    </div>
                   </td>
 
                   <!-- Cache Prices -->
@@ -540,6 +596,7 @@ const allEntries = computed(() =>
   buildModelCatalog(props.groups, props.capabilities, {
     realtimePeak: props.realtimePeak,
     serverUtcOffset: props.serverUtcOffset,
+    weekdaysOnlyLabel: t('modelPlaza.table.timePricingWeekdaysOnly'),
     unitSuffixes: {
       image: t('modelPlaza.table.perUnitImage'),
       video: t('modelPlaza.table.perUnitSecond'),

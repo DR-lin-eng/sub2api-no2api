@@ -5,7 +5,12 @@ import {
   type BillingMode
 } from '@/core/constants/channel'
 import { formatScaled } from '@/core/utils/pricing'
-import { hasPeakRate } from '@/core/utils/peak-rate'
+import {
+  isPeakRateActiveNow,
+  resolvePeakOffPeakSchedule,
+  type PeakOffPeakSchedule,
+  type PeakPricingOptions
+} from './plazaPeakPricing'
 import type {
   ModelPlazaGroup,
   PlazaModel,
@@ -13,17 +18,24 @@ import type {
   PlazaOfficialPricing
 } from '../../data/datasources/modelPlazaDatasource'
 
+export {
+  formatTimePricingSummary,
+  getTimePricingMultiplierAt,
+  groupHasAnyPeakActiveNow,
+  groupHasAnyPeakPricing,
+  hasModelTimePricing,
+  isPeakRateActiveNow,
+  parseUtcOffsetMinutes,
+  resolvePeakOffPeakSchedule,
+  type PeakOffPeakSchedule,
+  type PeakPricingOptions
+} from './plazaPeakPricing'
+
 export const PER_MILLION = 1_000_000
 export const MIN_PRICE_DECIMALS = 2
 
 export type CatalogVendor = 'claude' | 'openai' | 'gemini' | 'deepseek' | 'media' | 'other'
 export type RateBucket = 'all' | 'lte05' | 'lte10' | 'gt10'
-
-export interface PeakPricingOptions {
-  realtimePeak?: boolean
-  serverUtcOffset?: string | null
-  now?: Date
-}
 
 export interface CatalogGroupOffer {
   group: ModelPlazaGroup
@@ -33,6 +45,12 @@ export interface CatalogGroupOffer {
   isIndependentRate: boolean
   hasCustomRate: boolean
   isPeakActive: boolean
+  hasPeakOffPeak: boolean
+  offPeakRate: number
+  peakRate: number
+  offPeakDisplayPrice: string | null
+  peakDisplayPrice: string | null
+  peakSchedule: PeakOffPeakSchedule
   billingMode: BillingMode
   currency: string
   /** Paid token prices per 1M tokens (already multiplied by effectiveRate). */
@@ -64,57 +82,9 @@ export interface ModelCatalogEntry {
   minRate: number
   groupCount: number
   hasPeakActive: boolean
+  hasPeakOffPeak: boolean
   hasCNY: boolean
   hasUSD: boolean
-}
-
-/** Parses "+08:00" / "-05:30" / "Z" into UTC offset minutes. */
-export function parseUtcOffsetMinutes(utcOffset?: string | null): number | null {
-  if (!utcOffset) return null
-  const trimmed = utcOffset.trim().toUpperCase()
-  if (trimmed === 'Z' || trimmed === '+00:00' || trimmed === '-00:00') return 0
-  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(trimmed)
-  if (!m) return null
-  const sign = m[1] === '-' ? -1 : 1
-  const hours = Number(m[2])
-  const mins = Number(m[3])
-  if (Number.isNaN(hours) || Number.isNaN(mins) || hours > 14 || mins >= 60) return null
-  return sign * (hours * 60 + mins)
-}
-
-function parseHHMMToMinutes(hhmm?: string | null): number | null {
-  if (!hhmm) return null
-  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim())
-  if (!m) return null
-  const h = Number(m[1])
-  const min = Number(m[2])
-  if (h < 0 || h > 23 || min < 0 || min > 59) return null
-  return h * 60 + min
-}
-
-/**
- * Evaluates whether a group's peak window [peak_start, peak_end) is currently active
- * in the server timezone (`server_utc_offset`). Falls back to local time if offset is absent.
- */
-export function isPeakRateActiveNow(
-  group: Pick<ModelPlazaGroup, 'peak_rate_enabled' | 'peak_start' | 'peak_end' | 'peak_rate_multiplier'>,
-  serverUtcOffset?: string | null,
-  now: Date = new Date()
-): boolean {
-  if (!hasPeakRate(group)) return false
-  const startMin = parseHHMMToMinutes(group.peak_start)
-  const endMin = parseHHMMToMinutes(group.peak_end)
-  if (startMin == null || endMin == null || endMin <= startMin) return false
-
-  const offsetMinutes = parseUtcOffsetMinutes(serverUtcOffset)
-  let currentMinutes: number
-  if (offsetMinutes != null) {
-    const shifted = new Date(now.getTime() + offsetMinutes * 60_000)
-    currentMinutes = shifted.getUTCHours() * 60 + shifted.getUTCMinutes()
-  } else {
-    currentMinutes = now.getHours() * 60 + now.getMinutes()
-  }
-  return currentMinutes >= startMin && currentMinutes < endMin
 }
 
 export function effectiveGroupBaseRate(group: Pick<ModelPlazaGroup, 'rate_multiplier' | 'user_rate_multiplier'>): number {
@@ -146,23 +116,31 @@ export function modelBillingMode(model: PlazaModel): BillingMode {
 export function effectiveModelRate(
   group: ModelPlazaGroup,
   model: PlazaModel,
-  options?: PeakPricingOptions
+  options?: PeakPricingOptions,
+  weekdaysOnlyLabel?: string
 ): {
   rate: number
   baseRate: number
+  offPeakRate: number
+  peakRate: number
   isIndependent: boolean
   isPeakActive: boolean
   hasCustomRate: boolean
+  peakSchedule: PeakOffPeakSchedule
 } {
   const mode = modelBillingMode(model)
+  const peakSchedule = resolvePeakOffPeakSchedule(group, model, options, weekdaysOnlyLabel)
   if (mode === BILLING_MODE_IMAGE && group.image_rate_independent === true) {
     const rate = Math.max(0, group.image_rate_multiplier ?? 1)
     return {
       rate,
       baseRate: rate,
+      offPeakRate: rate,
+      peakRate: rate,
       isIndependent: true,
       isPeakActive: false,
-      hasCustomRate: false
+      hasCustomRate: false,
+      peakSchedule
     }
   }
   if (mode === BILLING_MODE_VIDEO && group.video_rate_independent === true) {
@@ -170,21 +148,28 @@ export function effectiveModelRate(
     return {
       rate,
       baseRate: rate,
+      offPeakRate: rate,
+      peakRate: rate,
       isIndependent: true,
       isPeakActive: false,
-      hasCustomRate: false
+      hasCustomRate: false,
+      peakSchedule
     }
   }
 
-  const groupRate = effectiveGroupDisplayRate(group, options)
+  const baseRate = effectiveGroupBaseRate(group)
+  const appliedFactor = options?.realtimePeak ? peakSchedule.liveFactor : 1
   const hasCustomRate =
     group.user_rate_multiplier != null && group.user_rate_multiplier !== group.rate_multiplier
   return {
-    rate: groupRate.rate,
-    baseRate: groupRate.baseRate,
+    rate: roundRate(baseRate * appliedFactor),
+    baseRate,
+    offPeakRate: roundRate(baseRate * peakSchedule.offPeakFactor),
+    peakRate: roundRate(baseRate * peakSchedule.peakFactor),
     isIndependent: false,
-    isPeakActive: groupRate.isPeakActive,
-    hasCustomRate
+    isPeakActive: peakSchedule.isPeakActiveNow,
+    hasCustomRate,
+    peakSchedule
   }
 }
 
@@ -318,6 +303,7 @@ export function buildModelCatalog(
   capabilitiesMap?: Record<string, PlazaModelCapabilities | null> | null,
   options?: PeakPricingOptions & {
     unitSuffixes?: { image: string; video: string; request: string }
+    weekdaysOnlyLabel?: string
   }
 ): ModelCatalogEntry[] {
   const bucketMap = new Map<
@@ -337,7 +323,7 @@ export function buildModelCatalog(
       const key = model.name.trim().toLowerCase()
       if (!key) continue
       const mode = modelBillingMode(model)
-      const rateInfo = effectiveModelRate(group, model, options)
+      const rateInfo = effectiveModelRate(group, model, options, options?.weekdaysOnlyLabel)
       const currency = model.currency || ''
 
       let paidInputPerMillion: number | null = null
@@ -348,6 +334,8 @@ export function buildModelCatalog(
       let paidCacheReadPerMillion: number | null = null
       let paidUnitPrice: number | null = null
       let comparablePrice: number | null = null
+      let offPeakDisplayPrice: string | null = null
+      let peakDisplayPrice: string | null = null
 
       if (mode === BILLING_MODE_TOKEN) {
         const primary = resolvePrimaryTokenPrices(model)
@@ -369,6 +357,24 @@ export function buildModelCatalog(
         if (model.pricing?.cache_read_price != null) {
           paidCacheReadPerMillion = model.pricing.cache_read_price * rateInfo.rate * PER_MILLION
         }
+        if (rateInfo.peakSchedule.hasPeakOffPeak && (primary.input != null || primary.output != null)) {
+          offPeakDisplayPrice = formatOfferPrice(
+            mode,
+            currency,
+            primary.input != null ? primary.input * rateInfo.offPeakRate * PER_MILLION : null,
+            primary.output != null ? primary.output * rateInfo.offPeakRate * PER_MILLION : null,
+            null,
+            options?.unitSuffixes
+          )
+          peakDisplayPrice = formatOfferPrice(
+            mode,
+            currency,
+            primary.input != null ? primary.input * rateInfo.peakRate * PER_MILLION : null,
+            primary.output != null ? primary.output * rateInfo.peakRate * PER_MILLION : null,
+            null,
+            options?.unitSuffixes
+          )
+        }
         // Standard blended comparison metric (input + output) for sorting offers of the same model.
         if (paidInputPerMillion != null || paidOutputPerMillion != null) {
           comparablePrice = (paidInputPerMillion ?? 0) + (paidOutputPerMillion ?? 0)
@@ -389,6 +395,12 @@ export function buildModelCatalog(
         isIndependentRate: rateInfo.isIndependent,
         hasCustomRate: rateInfo.hasCustomRate,
         isPeakActive: rateInfo.isPeakActive,
+        hasPeakOffPeak: rateInfo.peakSchedule.hasPeakOffPeak,
+        offPeakRate: rateInfo.offPeakRate,
+        peakRate: rateInfo.peakRate,
+        offPeakDisplayPrice,
+        peakDisplayPrice,
+        peakSchedule: rateInfo.peakSchedule,
         billingMode: mode,
         currency,
         paidInputPerMillion,
@@ -487,6 +499,7 @@ export function buildModelCatalog(
       minRate,
       groupCount: uniqueGroupIds.size,
       hasPeakActive: bucket.offers.some((o) => o.isPeakActive),
+      hasPeakOffPeak: bucket.offers.some((o) => o.hasPeakOffPeak),
       hasCNY,
       hasUSD
     })

@@ -126,6 +126,11 @@ func (s *ChannelService) fillGlobalPricingFallback(models []SupportedModel) {
 			continue
 		}
 		if pricing, currency := s.plazaCNYOrPricing(models[i].Name, models[i].Pricing); currency != "" {
+			if models[i].Pricing != nil && models[i].Pricing.TimePricing != nil && pricing != nil && pricing.TimePricing == nil {
+				cloned := *pricing
+				cloned.TimePricing = models[i].Pricing.TimePricing
+				pricing = &cloned
+			}
 			models[i].Pricing, models[i].Currency = pricing, currency
 			continue
 		}
@@ -184,6 +189,11 @@ func synthesizePricingFromLiteLLM(lp *LiteLLMModelPricing, existing *ChannelMode
 		mode = BillingModeImage
 	}
 
+	var existingTimePricing *ChannelTimePricing
+	if existing != nil && existing.TimePricing != nil {
+		existingTimePricing = existing.TimePricing
+	}
+
 	if mode == BillingModeImage || mode == BillingModePerRequest {
 		return &ChannelModelPricing{
 			BillingMode:      mode,
@@ -191,6 +201,7 @@ func synthesizePricingFromLiteLLM(lp *LiteLLMModelPricing, existing *ChannelMode
 			ImageOutputPrice: nonZeroPtr(lp.OutputCostPerImageToken),
 			InputPrice:       nonZeroPtr(lp.InputCostPerToken),
 			OutputPrice:      nonZeroPtr(lp.OutputCostPerToken),
+			TimePricing:      existingTimePricing,
 		}
 	}
 	return &ChannelModelPricing{
@@ -200,6 +211,7 @@ func synthesizePricingFromLiteLLM(lp *LiteLLMModelPricing, existing *ChannelMode
 		CacheWritePrice:  nonZeroPtr(lp.CacheCreationInputTokenCost),
 		CacheReadPrice:   nonZeroPtr(lp.CacheReadInputTokenCost),
 		ImageOutputPrice: nonZeroPtr(lp.OutputCostPerImageToken),
+		TimePricing:      existingTimePricing,
 	}
 }
 

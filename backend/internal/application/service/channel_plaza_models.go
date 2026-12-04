@@ -383,3 +383,43 @@ func inferModelSupportsReasoning(lower string) bool {
 	}
 	return false
 }
+
+// deepseekOfficialTimePricing returns the display-only recurring peak schedule
+// matching BillingService.deepseekPeakMultiplierAt (Beijing weekdays 09:00-12:00
+// and 14:00-18:00 at 2x).
+func deepseekOfficialTimePricing() *ChannelTimePricing {
+	return &ChannelTimePricing{
+		Timezone:     "Asia/Shanghai",
+		WeekdaysOnly: true,
+		Periods: []ChannelTimePricingPeriod{
+			{StartTime: "09:00", EndTime: "12:00", Multiplier: 2},
+			{StartTime: "14:00", EndTime: "18:00", Multiplier: 2},
+		},
+	}
+}
+
+// plazaAttachDeepSeekOfficialTimePricing attaches the official DeepSeek peak/off-peak
+// schedule for display on catalog/fallback-priced DeepSeek models when the group enables
+// DeepSeek official peak pricing and no explicit channel TimePricing is configured.
+func plazaAttachDeepSeekOfficialTimePricing(
+	modelName string,
+	pricing *ChannelModelPricing,
+	group *Group,
+	usesDefaultPricing bool,
+) *ChannelModelPricing {
+	if !usesDefaultPricing || group == nil || !group.DeepSeekPeakPricingEnabled || pricing == nil {
+		return pricing
+	}
+	if !isDeepSeekModel(modelName) {
+		return pricing
+	}
+	if pricing.BillingMode != "" && pricing.BillingMode != BillingModeToken {
+		return pricing
+	}
+	if pricing.TimePricing != nil && len(pricing.TimePricing.Periods) > 0 {
+		return pricing
+	}
+	cloned := *pricing
+	cloned.TimePricing = deepseekOfficialTimePricing()
+	return &cloned
+}

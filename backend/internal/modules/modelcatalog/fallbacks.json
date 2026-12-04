@@ -1,4 +1,22 @@
 {
+  "chat-latest": {
+    "context_window": 1050000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1050000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "supports_parallel_tool_calls": true,
+    "supports_reasoning": true,
+    "supports_web_search": true
+  },
   "claude-3-7-sonnet-20250219": {
     "context_window": 200000,
     "default_reasoning_level": "medium",
@@ -70,6 +88,44 @@
     "supports_reasoning": true,
     "supports_web_search": true
   },
+  "claude-fable-5": {
+    "context_window": 1000000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1000000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "supports_computer_use": true,
+    "supports_reasoning": true
+  },
+  "claude-fable-5-1": {
+    "context_window": 1000000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1000000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "supports_computer_use": true,
+    "supports_reasoning": true
+  },
   "claude-haiku-4-5": {
     "context_window": 200000,
     "default_reasoning_level": "medium",
@@ -105,6 +161,44 @@
     "supports_reasoning": true
   },
   "claude-haiku-5-5": {
+    "context_window": 1000000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1000000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "supports_computer_use": true,
+    "supports_reasoning": true
+  },
+  "claude-mythos-5": {
+    "context_window": 1000000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1000000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "supports_computer_use": true,
+    "supports_reasoning": true
+  },
+  "claude-mythos-5-1": {
     "context_window": 1000000,
     "default_reasoning_level": "medium",
     "input_modalities": [
@@ -444,6 +538,25 @@
     "supports_computer_use": true,
     "supports_reasoning": true
   },
+  "claude-sonnet-5": {
+    "context_window": 1000000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1000000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "supports_computer_use": true,
+    "supports_reasoning": true
+  },
   "claude-sonnet-5-5": {
     "context_window": 1000000,
     "default_reasoning_level": "high",
@@ -719,6 +832,11 @@
     "supports_parallel_tool_calls": true,
     "supports_reasoning": true,
     "supports_web_search": true
+  },
+  "gemini-2.5-flash-native-audio": {
+    "context_window": 1048576,
+    "max_context_window": 1048576,
+    "max_output_tokens": 8192
   },
   "gemini-2.5-flash-native-audio-latest": {
     "context_window": 1048576,
@@ -1016,6 +1134,24 @@
     "supports_reasoning": true,
     "supports_web_search": true
   },
+  "gemini-3.5-flash-lite": {
+    "context_window": 1048576,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1048576,
+    "max_output_tokens": 65536,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "supports_parallel_tool_calls": true,
+    "supports_reasoning": true,
+    "supports_web_search": true
+  },
   "gemini-3.6-flash": {
     "context_window": 1048576,
     "default_reasoning_level": "medium",
@@ -1051,6 +1187,26 @@
       "high"
     ],
     "supports_reasoning": true
+  },
+  "gemini-3.8-flash-live": {
+    "context_window": 131072,
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 131072,
+    "max_output_tokens": 65536,
+    "supports_web_search": true
+  },
+  "gemini-3.8-flash-native-audio": {
+    "context_window": 131072,
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 131072,
+    "max_output_tokens": 65536,
+    "supports_web_search": true
   },
   "gemini-4-argon": {
     "context_window": 1048576,
@@ -1099,6 +1255,23 @@
       "high"
     ],
     "supports_reasoning": true
+  },
+  "gemini-4-live": {
+    "context_window": 131072,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 131072,
+    "max_output_tokens": 65536,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "supports_reasoning": true,
+    "supports_web_search": true
   },
   "gemini-4-neon": {
     "context_window": 1048576,
@@ -1200,6 +1373,15 @@
     "max_output_tokens": 65535,
     "supports_parallel_tool_calls": true,
     "supports_web_search": true
+  },
+  "gemini-nano-banana-2.1": {
+    "context_window": 32768,
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 32768,
+    "max_output_tokens": 32768
   },
   "gemini-pro-latest": {
     "context_window": 1048576,
@@ -2302,6 +2484,24 @@
     "supports_reasoning": true,
     "supports_web_search": true
   },
+  "gpt-5.6-chat-latest": {
+    "context_window": 1050000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1050000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "supports_parallel_tool_calls": true,
+    "supports_reasoning": true,
+    "supports_web_search": true
+  },
   "gpt-5.6-luna": {
     "context_window": 1050000,
     "default_reasoning_level": "medium",
@@ -2382,6 +2582,26 @@
     "supports_reasoning": true,
     "supports_web_search": true
   },
+  "gpt-6-cyber": {
+    "context_window": 1050000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1050000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "supports_parallel_tool_calls": true,
+    "supports_reasoning": true,
+    "supports_web_search": true
+  },
   "gpt-6-luna": {
     "context_window": 922000,
     "default_reasoning_level": "medium",
@@ -2400,6 +2620,26 @@
       "max"
     ],
     "supports_computer_use": true,
+    "supports_parallel_tool_calls": true,
+    "supports_reasoning": true,
+    "supports_web_search": true
+  },
+  "gpt-6-rosalind": {
+    "context_window": 1050000,
+    "default_reasoning_level": "medium",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1050000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
     "supports_parallel_tool_calls": true,
     "supports_reasoning": true,
     "supports_web_search": true
@@ -2589,6 +2829,26 @@
     "max_output_tokens": 4096,
     "supports_parallel_tool_calls": true
   },
+  "gpt-realtime-2.1": {
+    "context_window": 32000,
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 32000,
+    "max_output_tokens": 4096,
+    "supports_parallel_tool_calls": true
+  },
+  "gpt-realtime-2.1-mini": {
+    "context_window": 128000,
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 128000,
+    "max_output_tokens": 4096,
+    "supports_parallel_tool_calls": true
+  },
   "gpt-realtime-2025-08-28": {
     "context_window": 32000,
     "max_context_window": 32000,
@@ -2612,6 +2872,28 @@
     "max_context_window": 128000,
     "max_output_tokens": 4096,
     "supports_parallel_tool_calls": true
+  },
+  "gpt-transcribe": {
+    "context_window": 16000,
+    "max_context_window": 16000,
+    "max_output_tokens": 2000
+  },
+  "grok-4.7-build-fast": {
+    "context_window": 500000,
+    "max_context_window": 500000
+  },
+  "grok-4.7-fast": {
+    "context_window": 500000,
+    "max_context_window": 500000
+  },
+  "nano-banana-2.1": {
+    "context_window": 32768,
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 32768,
+    "max_output_tokens": 32768
   },
   "o1-2024-12-17": {
     "context_window": 200000,

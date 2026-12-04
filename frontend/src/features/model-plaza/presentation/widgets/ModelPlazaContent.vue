@@ -154,10 +154,10 @@ import type {
 import { lookupGroupHealth, lookupModelHealth } from '../utils/plazaHealth'
 import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
-import { hasPeakRate } from '@/core/utils/peak-rate'
 import {
   effectiveGroupDisplayRate,
-  isPeakRateActiveNow,
+  groupHasAnyPeakActiveNow,
+  groupHasAnyPeakPricing,
   matchesRateBucket,
   modelBillingMode,
   type RateBucket
@@ -259,9 +259,9 @@ const hasExclusiveGroups = computed(() => allGroups.value.some((g) => g.is_exclu
 const hasSubscriptionGroups = computed(() =>
   allGroups.value.some((g) => g.subscription_type === 'subscription')
 )
-const hasPeakConfigured = computed(() => allGroups.value.some((g) => hasPeakRate(g)))
+const hasPeakConfigured = computed(() => allGroups.value.some((g) => groupHasAnyPeakPricing(g)))
 const anyPeakActiveNow = computed(() =>
-  allGroups.value.some((g) => isPeakRateActiveNow(g, serverUtcOffset.value))
+  allGroups.value.some((g) => groupHasAnyPeakActiveNow(g, { serverUtcOffset: serverUtcOffset.value }))
 )
 
 const filteredGroups = computed(() => {
