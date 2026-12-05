@@ -218,10 +218,11 @@ func (s *FrontendServer) injectSettings(settingsJSON []byte) []byte {
 	headClose := []byte("</head>")
 	result := bytes.Replace(s.baseHTML, headClose, append(script, headClose...), 1)
 
-	// Apply custom branding before the browser paints the static defaults.
+	// Apply custom branding and SEO metadata before the browser or crawler reads static defaults.
 	result = injectSiteTitle(result, settingsJSON)
 	result = injectSiteFavicon(result, settingsJSON)
 	result = injectSiteLogoPreload(result, settingsJSON)
+	result = injectSiteSEOMeta(result, settingsJSON)
 
 	return result
 }
@@ -332,6 +333,87 @@ func injectSiteTitle(html, settingsJSON []byte) []byte {
 	buf.Write(html[:titleStart])
 	buf.Write(newTitle)
 	buf.Write(html[titleEnd+len("</title>"):])
+	return buf.Bytes()
+}
+
+// injectSiteSEOMeta updates static description, Open Graph, and Twitter Card metadata
+// using the configured site name, subtitle, and safe logo URL.
+func injectSiteSEOMeta(html, settingsJSON []byte) []byte {
+	var cfg struct {
+		SiteName     string `json:"site_name"`
+		SiteSubtitle string `json:"site_subtitle"`
+		SiteLogo     string `json:"site_logo"`
+	}
+	if err := json.Unmarshal(settingsJSON, &cfg); err != nil {
+		return html
+	}
+
+	siteName := strings.TrimSpace(cfg.SiteName)
+	siteSubtitle := strings.TrimSpace(cfg.SiteSubtitle)
+	ogImage := safeOGImageURL(cfg.SiteLogo)
+
+	if siteName != "" {
+		html = replaceMetaContent(html, `<meta property="og:site_name"`, siteName)
+	}
+
+	seoTitle := ""
+	if siteName != "" && siteSubtitle != "" {
+		seoTitle = siteName + " - " + siteSubtitle
+	} else if siteName != "" {
+		seoTitle = siteName + " - AI API Gateway"
+	}
+	if seoTitle != "" {
+		html = replaceMetaContent(html, `<meta property="og:title"`, seoTitle)
+		html = replaceMetaContent(html, `<meta name="twitter:title"`, seoTitle)
+	}
+
+	seoDesc := ""
+	if siteSubtitle != "" {
+		if siteName != "" && !strings.Contains(siteSubtitle, siteName) {
+			seoDesc = siteName + " - " + siteSubtitle
+		} else {
+			seoDesc = siteSubtitle
+		}
+	} else if siteName != "" {
+		seoDesc = siteName + " - AI API Gateway"
+	}
+	if seoDesc != "" {
+		html = replaceMetaContent(html, `<meta name="description"`, seoDesc)
+		html = replaceMetaContent(html, `<meta property="og:description"`, seoDesc)
+		html = replaceMetaContent(html, `<meta name="twitter:description"`, seoDesc)
+	}
+
+	if ogImage != "" {
+		html = replaceMetaContent(html, `<meta property="og:image"`, ogImage)
+	}
+
+	return html
+}
+
+func safeOGImageURL(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" || strings.HasPrefix(strings.ToLower(trimmed), "data:") {
+		return ""
+	}
+	return safeImageURL(trimmed)
+}
+
+func replaceMetaContent(html []byte, tagPrefix, newContent string) []byte {
+	start := bytes.Index(html, []byte(tagPrefix))
+	if start == -1 {
+		return html
+	}
+	endOffset := bytes.IndexByte(html[start:], '>')
+	if endOffset == -1 {
+		return html
+	}
+	end := start + endOffset + 1
+	replacement := []byte(tagPrefix + ` content="` + htmlpkg.EscapeString(newContent) + `" />`)
+
+	var buf bytes.Buffer
+	buf.Write(html[:start])
+	buf.Write(replacement)
+	buf.Write(html[end:])
 	return buf.Bytes()
 }
 

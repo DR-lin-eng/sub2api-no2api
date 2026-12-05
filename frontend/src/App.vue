@@ -4,6 +4,7 @@ import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, watch } fro
 import Toast from '@/common/widgets/feedback/Toast.vue'
 import NavigationProgress from '@/common/widgets/feedback/NavigationProgress.vue'
 import { resolveRouteDocumentTitle } from '@/core/routes/title'
+import { syncRouteSeoMeta } from '@/core/routes/seo'
 import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth/presentation/stores/authStore'
 import { useSubscriptionStore } from '@/features/subscriptions/presentation/stores/subscriptionsStore'
@@ -57,7 +58,15 @@ function updateDocumentTitle() {
     ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
     ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
   ]
-  document.title = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems)
+  const title = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems)
+  document.title = title
+  syncRouteSeoMeta({
+    route,
+    title,
+    siteName: appStore.siteName,
+    siteSubtitle: appStore.cachedPublicSettings?.site_subtitle,
+    siteLogo: appStore.siteLogo,
+  })
 }
 
 // Watch for site settings changes and update favicon/title
@@ -76,7 +85,10 @@ watch(
     () => route.fullPath,
     () => route.meta.title,
     () => route.meta.titleKey,
+    () => route.meta.descriptionKey,
     () => appStore.siteName,
+    () => appStore.cachedPublicSettings?.site_subtitle,
+    () => appStore.siteLogo,
     () => appStore.cachedPublicSettings?.custom_menu_items,
     () => authStore.isAdmin,
     () => adminSettingsStore.customMenuItems,

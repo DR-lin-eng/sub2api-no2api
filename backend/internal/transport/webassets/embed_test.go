@@ -1050,3 +1050,47 @@ func TestBothFrontendMiddlewaresLeaveAllPostRequestsToRouter(t *testing.T) {
 		}
 	}
 }
+
+func TestInjectSiteSEOMeta(t *testing.T) {
+	base := []byte(`<!doctype html><html><head>` +
+		`<title>Sub2API - AI API Gateway</title>` +
+		`<meta name="description" content="Default desc" />` +
+		`<meta property="og:site_name" content="Sub2API" />` +
+		`<meta property="og:title" content="Sub2API - AI API Gateway" />` +
+		`<meta property="og:description" content="Default desc" />` +
+		`<meta property="og:image" content="/logo.svg" />` +
+		`<meta name="twitter:title" content="Sub2API - AI API Gateway" />` +
+		`<meta name="twitter:description" content="Default desc" />` +
+		`</head></html>`)
+
+	t.Run("updates_seo_meta_with_branding", func(t *testing.T) {
+		settings := []byte(`{"site_name":"AcmeAI","site_subtitle":"Reliable Claude & GPT Gateway","site_logo":"https://cdn.example.com/logo.png"}`)
+		result := string(injectSiteSEOMeta(base, settings))
+
+		assert.Contains(t, result, `<meta property="og:site_name" content="AcmeAI" />`)
+		assert.Contains(t, result, `<meta property="og:title" content="AcmeAI - Reliable Claude &amp; GPT Gateway" />`)
+		assert.Contains(t, result, `<meta name="twitter:title" content="AcmeAI - Reliable Claude &amp; GPT Gateway" />`)
+		assert.Contains(t, result, `<meta name="description" content="AcmeAI - Reliable Claude &amp; GPT Gateway" />`)
+		assert.Contains(t, result, `<meta property="og:description" content="AcmeAI - Reliable Claude &amp; GPT Gateway" />`)
+		assert.Contains(t, result, `<meta name="twitter:description" content="AcmeAI - Reliable Claude &amp; GPT Gateway" />`)
+		assert.Contains(t, result, `<meta property="og:image" content="https://cdn.example.com/logo.png" />`)
+	})
+
+	t.Run("escapes_html_and_rejects_unsafe_or_data_og_image", func(t *testing.T) {
+		settings := []byte(`{"site_name":"A&B\"<script>","site_subtitle":"Fast <API>","site_logo":"data:image/png;base64,abc"}`)
+		result := string(injectSiteSEOMeta(base, settings))
+
+		assert.NotContains(t, result, "<script>")
+		assert.Contains(t, result, `&lt;script&gt;`)
+		assert.Contains(t, result, `<meta property="og:image" content="/logo.svg" />`)
+
+		jsLogo := []byte(`{"site_name":"Acme","site_logo":"javascript:alert(1)"}`)
+		jsResult := string(injectSiteSEOMeta(base, jsLogo))
+		assert.Contains(t, jsResult, `<meta property="og:image" content="/logo.svg" />`)
+	})
+
+	t.Run("returns_unchanged_for_invalid_or_empty_json", func(t *testing.T) {
+		assert.Equal(t, string(base), string(injectSiteSEOMeta(base, []byte(`{invalid}`))))
+		assert.Equal(t, string(base), string(injectSiteSEOMeta(base, []byte(`{}`))))
+	})
+}

@@ -3,17 +3,18 @@
     <div class="card flex min-h-0 flex-1 flex-col overflow-hidden">
       <IpGeoBatchToolbar :ips="rows.map((r) => r.client_ip)" @failed="emit('ipGeoBatchFailed')" />
 
-      <DataTable
-        :columns="columns"
-        :data="rows"
-        :loading="loading"
-        clickable-rows
-        server-side-sort
-        default-sort-key="created_at"
-        default-sort-order="desc"
-        @sort="onSort"
-        @rowClick="(row) => openDetail(row.id)"
-      >
+      <div class="hidden min-h-0 flex-1 flex-col md:flex">
+        <DataTable
+          :columns="columns"
+          :data="rows"
+          :loading="loading"
+          clickable-rows
+          server-side-sort
+          default-sort-key="created_at"
+          default-sort-order="desc"
+          @sort="onSort"
+          @rowClick="(row) => openDetail(row.id)"
+        >
         <template #cell-model="{ row }">
           <span v-if="row.model" class="text-sm font-medium text-gray-900 dark:text-white">{{ row.model }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
@@ -101,8 +102,17 @@
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
-        <template #empty><EmptyState :message="t('usage.errors.empty')" /></template>
-      </DataTable>
+          <template #empty><EmptyState :message="t('usage.errors.empty')" /></template>
+        </DataTable>
+      </div>
+
+      <UserErrorRequestsMobileList
+        class="md:hidden"
+        :rows="rows"
+        :loading="loading"
+        :status-class="statusClass"
+        @select="openDetail"
+      />
     </div>
 
     <div class="flex-shrink-0">
@@ -127,6 +137,7 @@ import DataTable from '@/common/widgets/data/DataTable.vue'
 import EmptyState from '@/common/widgets/feedback/EmptyState.vue'
 import Pagination from '@/common/widgets/data/Pagination.vue'
 import UserErrorDetailModal from '@/features/usage/presentation/widgets/UserErrorDetailDialog.vue'
+import UserErrorRequestsMobileList from '@/features/usage/presentation/widgets/UserErrorRequestsMobileList.vue'
 import IpGeoCell from '@/common/widgets/data/IpGeoCell.vue'
 import IpGeoBatchToolbar from '@/common/widgets/data/IpGeoBatchToolbar.vue'
 import { formatDateTime } from '@/core/utils/format'

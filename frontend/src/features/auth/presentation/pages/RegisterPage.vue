@@ -357,7 +357,7 @@
       <p class="text-gray-500 dark:text-dark-400">
         {{ t('auth.alreadyHaveAccount') }}
         <router-link
-          to="/login"
+          :to="loginTo"
           class="font-medium text-primary-600 transition-colors hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
         >
           {{ t('auth.signIn') }}
@@ -410,6 +410,7 @@ import {
   loadAffiliateReferralCode,
   resolveAffiliateReferralCode
 } from '@/core/utils/oauthAffiliate'
+import { buildPreservedRouteLocation } from '@/core/utils/referralQuery'
 import { safeLocalStorage, safeSessionStorage } from '@/core/utils/safeStorage'
 import {
   resolveHumanVerification,
@@ -432,6 +433,9 @@ const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 const appStore = useAppStore()
+const loginTo = computed(() =>
+  buildPreservedRouteLocation('/login', route.query, route.path),
+)
 
 // ==================== State ====================
 
@@ -586,7 +590,12 @@ watch(validationToastMessage, (value, previousValue) => {
 })
 
 function syncAffiliateReferralCode(): string {
-  const code = resolveAffiliateReferralCode(route.query.aff, route.query.aff_code)
+  const code = resolveAffiliateReferralCode(
+    route.query.aff,
+    route.query.aff_code,
+    route.query.ref,
+    route.query.code,
+  )
   if (code) {
     formData.aff_code = code
   }
@@ -630,13 +639,20 @@ onMounted(async () => {
     )
     applyLoginAgreementSettings(settings)
 
-    // Read promo code from URL parameter only if promo code is enabled
+    // Read promo/invitation code from URL parameter only if enabled
     if (promoCodeEnabled.value) {
-      const promoParam = route.query.promo as string
+      const promoParam = (route.query.promo || route.query.promo_code) as string
       if (promoParam) {
         formData.promo_code = promoParam
         // Validate the promo code from URL
         await validatePromoCodeDebounced(promoParam)
+      }
+    }
+    if (invitationCodeEnabled.value) {
+      const invitationParam = route.query.invitation_code as string
+      if (invitationParam) {
+        formData.invitation_code = invitationParam
+        await validateInvitationCodeDebounced(invitationParam)
       }
     }
     syncAffiliateReferralCode()
@@ -650,7 +666,7 @@ onMounted(async () => {
 })
 
 watch(
-  () => [route.query.aff, route.query.aff_code],
+  () => [route.query.aff, route.query.aff_code, route.query.ref, route.query.code],
   () => {
     syncAffiliateReferralCode()
   }

@@ -56,7 +56,15 @@ const { t } = useI18n()
 
 function startLogin(): void {
   const redirectTo = (route.query.redirect as string) || '/dashboard'
-  storeOAuthAffiliateCode(resolveAffiliateReferralCode(props.affCode, route.query.aff, route.query.aff_code))
+  storeOAuthAffiliateCode(
+    resolveAffiliateReferralCode(
+      props.affCode,
+      route.query.aff,
+      route.query.aff_code,
+      route.query.ref,
+      route.query.code,
+    ),
+  )
   emit('start', { provider: 'dingtalk', params: { redirect: redirectTo } })
 }
 </script>

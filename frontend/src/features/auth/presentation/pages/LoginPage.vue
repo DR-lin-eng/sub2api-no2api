@@ -252,7 +252,7 @@
       <p class="text-gray-500 dark:text-dark-400">
         {{ t('auth.dontHaveAccount') }}
         <router-link
-          to="/register"
+          :to="registerTo"
           class="font-medium text-primary-600 transition-colors hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
         >
           {{ t('auth.signUp') }}
@@ -307,6 +307,7 @@ import type {
 } from '@/types'
 import { extractI18nErrorMessage } from '@/core/utils/apiError'
 import { clearAllAffiliateReferralCodes } from '@/core/utils/oauthAffiliate'
+import { buildPreservedRouteLocation, readQueryRecord } from '@/core/utils/referralQuery'
 import { safeLocalStorage, safeSessionStorage } from '@/core/utils/safeStorage'
 import { isOpaqueDocument } from '@/core/utils/embedded-url'
 import {
@@ -324,6 +325,13 @@ const LOGIN_AGREEMENT_STORAGE_KEY = 'sub2api_login_agreement_consent'
 const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
+const registerTo = computed(() =>
+  buildPreservedRouteLocation(
+    '/register',
+    readQueryRecord(router.currentRoute?.value?.query),
+    router.currentRoute?.value?.path || '/login',
+  ),
+)
 
 // ==================== State ====================
 

@@ -14,8 +14,10 @@ import { useRoutePrefetch } from '@/common/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/features/setup/data/datasources/setupDatasource'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
+import { syncRouteSeoMeta } from './seo'
 import { isOpaqueDocument } from '@/core/utils/embedded-url'
 import { canonicalizeRoutePath } from '@/core/utils/routePath'
+import { captureAffiliateReferralFromQuery, buildPreservedRouteLocation } from '@/core/utils/referralQuery'
 import { loadRouteLocaleMessages } from '@/core/i18n'
 import { safeSessionStorage } from '@/core/utils/safeStorage'
 
@@ -41,7 +43,9 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/common/pages/HomePage.vue'),
     meta: {
       requiresAuth: false,
-      title: 'Home'
+      title: 'Home',
+      titleKey: 'home.landing.seo.title',
+      descriptionKey: 'home.landing.seo.description',
     }
   },
   {
@@ -233,7 +237,11 @@ const routes: RouteRecordRaw[] = [
   // ==================== User Routes ====================
   {
     path: '/',
-    redirect: '/home'
+    redirect: (to) => ({
+      path: '/home',
+      query: to.query,
+      hash: to.hash,
+    }),
   },
   {
     path: '/dashboard',
@@ -1065,6 +1073,8 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
+  captureAffiliateReferralFromQuery(to.query, to.path)
+
   // 开始导航加载状态
   navigationLoading.startNavigation()
 
@@ -1100,7 +1110,15 @@ router.beforeEach(async (to, _from, next) => {
     ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
     ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
   ]
-  document.title = resolveRouteDocumentTitle(to, appStore.siteName, customMenuItems)
+  const pageTitle = resolveRouteDocumentTitle(to, appStore.siteName, customMenuItems)
+  document.title = pageTitle
+  syncRouteSeoMeta({
+    route: to,
+    title: pageTitle,
+    siteName: appStore.siteName,
+    siteSubtitle: appStore.cachedPublicSettings?.site_subtitle,
+    siteLogo: appStore.siteLogo,
+  })
 
   // Check if route requires authentication
   if (to.path === '/setup') {
@@ -1188,7 +1206,7 @@ router.beforeEach(async (to, _from, next) => {
     if (appStore.backendModeEnabled && !authStore.isAuthenticated) {
       const isAllowed = isBackendModePublicRouteAllowed(to.path, authStore.hasPendingAuthSession)
       if (!isAllowed) {
-        next('/login')
+        next(buildPreservedRouteLocation('/login', to.query, to.path))
         return
       }
     }
@@ -1354,7 +1372,7 @@ router.beforeEach(async (to, _from, next) => {
     }
     const isAllowed = isBackendModePublicRouteAllowed(to.path, authStore.hasPendingAuthSession)
     if (!isAllowed) {
-      next('/login')
+      next(buildPreservedRouteLocation('/login', to.query, to.path))
       return
     }
   }
