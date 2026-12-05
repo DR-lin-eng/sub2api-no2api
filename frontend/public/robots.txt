@@ -1,0 +1,27 @@
+User-agent: *
+Allow: /
+Allow: /home
+Allow: /model-plaza
+Allow: /monitor/public
+Allow: /key-usage
+Allow: /legal/
+
+Disallow: /api/
+Disallow: /v1/
+Disallow: /v1beta/
+Disallow: /admin/
+Disallow: /dashboard
+Disallow: /keys
+Disallow: /usage
+Disallow: /orders
+Disallow: /purchase
+Disallow: /affiliate
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /auth/
+Disallow: /oauth/
+Disallow: /setup
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /email-verify

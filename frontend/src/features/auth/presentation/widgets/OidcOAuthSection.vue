@@ -51,7 +51,15 @@ const providerInitial = computed(() => normalizedProviderName.value.charAt(0).to
 
 function startLogin(): void {
   const redirectTo = (route.query.redirect as string) || '/dashboard'
-  storeOAuthAffiliateCode(resolveAffiliateReferralCode(props.affCode, route.query.aff, route.query.aff_code))
+  storeOAuthAffiliateCode(
+    resolveAffiliateReferralCode(
+      props.affCode,
+      route.query.aff,
+      route.query.aff_code,
+      route.query.ref,
+      route.query.code,
+    ),
+  )
   emit('start', { provider: 'oidc', params: { redirect: redirectTo } })
 }
 </script>

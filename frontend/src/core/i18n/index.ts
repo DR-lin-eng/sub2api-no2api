@@ -198,8 +198,9 @@ export async function setLocale(locale: string): Promise<void> {
   safeLocalStorage.setItem(LOCALE_KEY, locale)
   document.documentElement.setAttribute('lang', locale)
 
-  // 同步更新浏览器页签标题，使其跟随语言切换
+  // 同步更新浏览器页签标题与 SEO 元数据，使其跟随语言切换
   const { resolveRouteDocumentTitle } = await import('@/core/routes/title')
+  const { syncRouteSeoMeta } = await import('@/core/routes/seo')
   const { default: router } = await import('@/core/routes')
   const { useAppStore } = await import('@/core/stores/appStore')
   const { useAuthStore } = await import('@/features/auth')
@@ -212,7 +213,16 @@ export async function setLocale(locale: string): Promise<void> {
     ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
     ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
   ]
-  document.title = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems)
+  const pageTitle = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems)
+  document.title = pageTitle
+  syncRouteSeoMeta({
+    route,
+    title: pageTitle,
+    siteName: appStore.siteName,
+    siteSubtitle: appStore.cachedPublicSettings?.site_subtitle,
+    siteLogo: appStore.siteLogo,
+    locale,
+  })
 }
 
 export function getLocale(): LocaleCode {

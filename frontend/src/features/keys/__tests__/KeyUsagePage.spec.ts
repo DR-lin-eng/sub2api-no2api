@@ -231,4 +231,21 @@ describe('KeyUsageView daily detail', () => {
 
     wrapper.unmount()
   })
+
+  it('does not render any hardcoded github.com links in footer', () => {
+    const wrapper = mount(KeyUsageView, {
+      global: {
+        stubs: {
+          RouterLink: { template: '<a><slot /></a>' },
+          LocaleSwitcher: true,
+          Icon: true,
+        },
+      },
+    })
+
+    const anchors = wrapper.findAll('footer a')
+    expect(anchors.some((a) => (a.attributes('href') || '').includes('github.com'))).toBe(false)
+
+    wrapper.unmount()
+  })
 })

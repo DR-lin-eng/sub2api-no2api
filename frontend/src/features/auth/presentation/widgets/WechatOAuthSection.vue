@@ -92,7 +92,15 @@ function startLogin(): void {
     return
   }
   const redirectTo = (route.query.redirect as string) || '/dashboard'
-  storeOAuthAffiliateCode(resolveAffiliateReferralCode(props.affCode, route.query.aff, route.query.aff_code))
+  storeOAuthAffiliateCode(
+    resolveAffiliateReferralCode(
+      props.affCode,
+      route.query.aff,
+      route.query.aff_code,
+      route.query.ref,
+      route.query.code,
+    ),
+  )
   const mode = resolvedStart.value.mode
   emit('start', { provider: 'wechat', params: { mode, redirect: redirectTo } })
 }
