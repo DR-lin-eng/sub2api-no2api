@@ -302,7 +302,7 @@ export default {
         description: '立即开始体验按量透明扣费与高稳多号池调度，10 秒拿到属于你的全能 API Key。',
         primaryRegister: '免费注册开始使用',
         primaryLogin: '登录进入控制台',
-        secondaryKeyUsage: '已有 Key？免登录查余额',
+        secondaryLogin: '登录',
       },
       footer: {
         description: '稳定、透明的一站式 AI 模型 API 聚合服务，为个人开发者与团队提供高可用多模型调用、媒体生成与精细化配额管理。',

@@ -1073,8 +1073,6 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
-  captureAffiliateReferralFromQuery(to.query, to.path)
-
   // 开始导航加载状态
   navigationLoading.startNavigation()
 
@@ -1087,6 +1085,10 @@ router.beforeEach(async (to, _from, next) => {
       await authStore.checkAuth()
     }
     authInitialized = true
+  }
+
+  if (!authStore.isAuthenticated) {
+    captureAffiliateReferralFromQuery(to.query, to.path)
   }
 
   const requiresAuth = to.meta.requiresAuth !== false // Default to true

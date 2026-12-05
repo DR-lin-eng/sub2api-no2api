@@ -156,6 +156,12 @@ describe('HomePage default landing redesign', () => {
     expect(links).toContain('/legal/privacy')
     expect(wrapper.find('a[href*="github.com"]').exists()).toBe(false)
 
+    const closingLogin = wrapper.findAllComponents(RouterLinkStub).find(
+      (link) => link.attributes('data-testid') === 'closing-login-cta',
+    )
+    expect(closingLogin?.props('to')).toBe('/login')
+    expect(closingLogin?.text()).toBe('home.landing.closing.secondaryLogin')
+
     const closedReg = mountDefaultHome({
       registration_enabled: false,
       model_plaza_enabled: false,
@@ -167,6 +173,7 @@ describe('HomePage default landing redesign', () => {
     expect(closedLinks).not.toContain('/model-plaza')
     expect(closedLinks).not.toContain('/monitor/public')
     expect(closedLinks).not.toContain('/support')
+    expect(closedReg.find('[data-testid="closing-login-cta"]').exists()).toBe(false)
     expect(closedReg.getComponent(RouterLinkStub)).toBeTruthy()
     const heroPrimary = closedReg.findAllComponents(RouterLinkStub).find(
       (link) => link.attributes('data-testid') === 'hero-primary-cta',
@@ -211,6 +218,42 @@ describe('HomePage default landing redesign', () => {
       path: '/login',
       query: { ref: 'PROMO88', promo: 'WELCOME' },
     })
+    const closingLogin = wrapper.findAllComponents(RouterLinkStub).find(
+      (link) => link.attributes('data-testid') === 'closing-login-cta',
+    )
+    expect(closingLogin?.props('to')).toEqual({
+      path: '/login',
+      query: { ref: 'PROMO88', promo: 'WELCOME' },
+    })
     expect(loadAffiliateReferralCode()).toBe('PROMO88')
+  })
+
+  it('does not persist referral query params into localStorage when already authenticated', () => {
+    authStore.isAuthenticated = true
+    appStore.cachedPublicSettings = {
+      site_name: 'Sub2API Cloud',
+      registration_enabled: true,
+    }
+
+    mount(HomePage, {
+      global: {
+        provide: {
+          [routeLocationKey as symbol]: {
+            path: '/home',
+            query: { ref: 'SHOULD_NOT_SAVE' },
+          },
+        },
+        stubs: {
+          RouterLink: RouterLinkStub,
+          LocaleSwitcher: { template: '<div data-testid="locale-switcher" />' },
+          Icon: {
+            props: ['name'],
+            template: '<span data-testid="icon" :data-icon="name" />',
+          },
+        },
+      },
+    })
+
+    expect(loadAffiliateReferralCode()).toBe('')
   })
 })

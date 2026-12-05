@@ -22,6 +22,7 @@ import {
   setTokenExpiresAtMemory,
 } from '@/core/networks/tokenStore'
 import { safeLocalStorage } from '@/core/utils/safeStorage'
+import { clearAllAffiliateReferralCodes } from '@/core/utils/oauthAffiliate'
 import type {
   User,
   LoginRequest,
@@ -459,6 +460,7 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       // Always clear local state (tokens, user data, refresh timers)
       clearAuth()
+      clearAllAffiliateReferralCodes()
     }
   }
 
