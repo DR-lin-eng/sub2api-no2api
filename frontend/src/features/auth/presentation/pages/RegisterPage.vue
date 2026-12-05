@@ -165,8 +165,9 @@
 
         <AffiliateInvitationCodeField
           v-else-if="affiliateEnabled"
-          v-model="formData.aff_code"
+          :model-value="formData.aff_code"
           :disabled="registrationActionDisabled"
+          @update:model-value="handleAffiliateCodeUpdate"
         />
 
         <!-- Promo Code Input (Optional) -->
@@ -407,7 +408,9 @@ import {
 } from '@/core/utils/registrationEmailPolicy'
 import {
   clearAffiliateReferralCode,
+  clearAllAffiliateReferralCodes,
   loadAffiliateReferralCode,
+  pickOAuthAffiliateCode,
   resolveAffiliateReferralCode
 } from '@/core/utils/oauthAffiliate'
 import { buildPreservedRouteLocation } from '@/core/utils/referralQuery'
@@ -589,7 +592,31 @@ watch(validationToastMessage, (value, previousValue) => {
   }
 })
 
+const userClearedAffCode = ref(false)
+
+function handleAffiliateCodeUpdate(value: string): void {
+  formData.aff_code = value
+  if (!value.trim()) {
+    userClearedAffCode.value = true
+    clearAllAffiliateReferralCodes()
+  } else {
+    userClearedAffCode.value = false
+  }
+}
+
 function syncAffiliateReferralCode(): string {
+  const queryCode = pickOAuthAffiliateCode(
+    route.query.aff,
+    route.query.aff_code,
+    route.query.ref,
+    route.query.code,
+  )
+  if (queryCode) {
+    userClearedAffCode.value = false
+  } else if (userClearedAffCode.value) {
+    return ''
+  }
+
   const code = resolveAffiliateReferralCode(
     route.query.aff,
     route.query.aff_code,
@@ -1057,7 +1084,9 @@ async function handleRegister(): Promise<void> {
     const actionProof = await acquireActionCaptchaProof()
     if (actionCaptchaEnabled.value && !actionProof) return
 
-    const affCode = formData.aff_code.trim() || loadAffiliateReferralCode()
+    const affCode = userClearedAffCode.value
+      ? formData.aff_code.trim()
+      : (formData.aff_code.trim() || loadAffiliateReferralCode())
     if (affCode) {
       formData.aff_code = affCode
     }

@@ -302,7 +302,7 @@ export default {
         description: 'Get transparent pay-as-you-go billing and resilient multi-pool routing with your unified API key in 10 seconds.',
         primaryRegister: 'Sign Up Free Now',
         primaryLogin: 'Sign In to Console',
-        secondaryKeyUsage: 'Have a Key? Check Balance',
+        secondaryLogin: 'Sign In',
       },
       footer: {
         description: 'Reliable, transparent all-in-one AI API gateway for developers and teams with multi-model routing, media generation, and fine-grained quota control.',

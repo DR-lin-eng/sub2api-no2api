@@ -568,10 +568,12 @@
                   {{ isAuthenticated ? t('home.goToDashboard') : (registrationEnabled ? t('home.landing.closing.primaryRegister') : t('home.landing.closing.primaryLogin')) }} &rarr;
                 </router-link>
                 <router-link
-                  to="/key-usage"
+                  v-if="!isAuthenticated && registrationEnabled"
+                  data-testid="closing-login-cta"
+                  :to="loginTo"
                   class="inline-flex w-full items-center justify-center rounded-xl border border-white/20 bg-white/10 px-6 py-3.5 text-base font-medium text-white backdrop-blur-sm transition hover:bg-white/20 sm:w-auto"
                 >
-                  {{ t('home.landing.closing.secondaryKeyUsage') }}
+                  {{ t('home.landing.closing.secondaryLogin') }}
                 </router-link>
               </div>
             </div>
@@ -880,15 +882,19 @@ function initTheme() {
 }
 
 watch(
-  [currentQuery, currentPath],
-  ([query, path]) => {
-    captureAffiliateReferralFromQuery(query, path)
+  [currentQuery, currentPath, isAuthenticated],
+  ([query, path, authenticated]) => {
+    if (!authenticated) {
+      captureAffiliateReferralFromQuery(query, path)
+    }
   },
 )
 
 onMounted(() => {
   initTheme()
-  captureAffiliateReferralFromQuery(currentQuery.value, currentPath.value)
+  if (!isAuthenticated.value) {
+    captureAffiliateReferralFromQuery(currentQuery.value, currentPath.value)
+  }
 
   // Ensure public settings are loaded (will use cache if already loaded from injected config)
   if (!appStore.publicSettingsLoaded) {
