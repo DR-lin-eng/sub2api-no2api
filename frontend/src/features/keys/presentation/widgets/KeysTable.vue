@@ -8,6 +8,7 @@ import { maskApiKey } from '@/core/utils/maskApiKey'
 import type { ApiKey } from '@/types'
 import type { KeysTableContext } from '../keysPageContext'
 import KeyGroupBindingsSummary from './KeyGroupBindingsSummary.vue'
+import KeysMobileList from './KeysMobileList.vue'
 import { apiKeyStatusLabel } from '../keyLocale'
 
 const props = defineProps<{
@@ -57,7 +58,9 @@ function managedGroupNames(row: ApiKey): string[] {
 </script>
 
 <template>
-        <DataTable
+  <div class="flex min-h-0 flex-1 flex-col">
+    <div class="hidden min-h-0 flex-1 flex-col md:flex">
+      <DataTable
           :columns="columns"
           :data="apiKeys"
           :loading="loading"
@@ -415,4 +418,8 @@ function managedGroupNames(row: ApiKey): string[] {
             />
           </template>
         </DataTable>
+    </div>
+
+    <KeysMobileList class="md:hidden" :context="context" />
+  </div>
 </template>

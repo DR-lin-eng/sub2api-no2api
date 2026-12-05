@@ -30,6 +30,18 @@ const validityUnitKeys = {
   months: 'payment.admin.months',
 } as const
 
+const paymentMethodKeys = {
+  easypay: 'payment.methods.easypay',
+  alipay: 'payment.methods.alipay',
+  wxpay: 'payment.methods.wxpay',
+  stripe: 'payment.methods.stripe',
+  airwallex: 'payment.methods.airwallex',
+  card: 'payment.methods.card',
+  link: 'payment.methods.link',
+  alipay_direct: 'payment.methods.alipay_direct',
+  wxpay_direct: 'payment.methods.wxpay_direct',
+} as const
+
 function normalizedLower(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
@@ -44,4 +56,13 @@ export function paymentOrderTypeLabel(t: LocaleTranslate, value: unknown): strin
 
 export function paymentPlanValidityUnitLabel(t: LocaleTranslate, value: unknown): string {
   return enumLocaleLabel(t, validityUnitKeys, normalizedLower(value))
+}
+
+export function paymentMethodLabel(t: LocaleTranslate, value: unknown): string {
+  const normalized = normalizedLower(value)
+  if (Object.prototype.hasOwnProperty.call(paymentMethodKeys, normalized)) {
+    return t(paymentMethodKeys[normalized as keyof typeof paymentMethodKeys])
+  }
+  const raw = typeof value === 'string' ? value.trim() : ''
+  return raw || t('common.unknown')
 }

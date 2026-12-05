@@ -9,6 +9,7 @@ import type { GroupOption } from '../keysPageContext'
 const props = defineProps<{
   apiKey: ApiKey
   groupOptions: GroupOption[]
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -85,7 +86,12 @@ const routeTitle = computed(() => {
 <template>
   <button
     type="button"
-    class="group/route -mx-2 -my-1 w-full min-w-0 max-w-[24rem] rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 md:min-w-[15rem] dark:hover:bg-dark-700/70"
+    :class="[
+      'group/route w-full min-w-0 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30',
+      compact
+        ? 'mx-0 my-0 max-w-full rounded-lg border border-gray-100 bg-gray-50/70 px-2.5 py-2 hover:bg-gray-100/80 dark:border-dark-700 dark:bg-dark-900/50 dark:hover:bg-dark-700/70'
+        : '-mx-2 -my-1 max-w-[24rem] rounded-xl px-2.5 py-2 hover:bg-gray-50 md:min-w-[15rem] dark:hover:bg-dark-700/70'
+    ]"
     :title="routeTitle"
     :aria-label="t('keys.groupBindings.manageFor', { name: apiKey.name })"
     :data-test="`key-groups-summary-${apiKey.id}`"
@@ -96,7 +102,7 @@ const routeTitle = computed(() => {
         <span class="shrink-0 rounded-md bg-primary-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
           {{ t('keys.groupBindings.primary') }}
         </span>
-        <div class="min-w-0 max-w-[13rem]">
+        <div :class="compact ? 'min-w-0 flex-1 max-w-full' : 'min-w-0 max-w-[13rem]'">
           <GroupBadge
             v-if="primary.option"
             class="max-w-full"
