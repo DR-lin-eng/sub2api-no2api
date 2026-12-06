@@ -31,7 +31,7 @@
 server/routes/gateway.go
   -> server/middleware/api_key_auth.go
   -> transport/http/handler/gateway* or openai*
-  -> application/service/gateway* or openai*
+  -> application/gateway/ or application/upstream/<provider>/
   -> application ports
   -> infrastructure/repository implementations
 ```
@@ -54,7 +54,7 @@ server/routes/gateway.go
 make check-layout
 make test-unit
 make test-integration
-go test ./internal/application/service/...
+go test ./internal/application/...
 go test ./internal/transport/http/...
 golangci-lint run ./...
 ```

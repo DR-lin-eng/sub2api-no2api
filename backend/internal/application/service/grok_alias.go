@@ -1,0 +1,114 @@
+package service
+
+import grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+
+// Compatibility names retain the pre-migration application API.
+var ErrGrokOAuthReconcileCursor = grokupstream.ErrGrokOAuthReconcileCursor
+
+var ErrGrokOAuthReconcileLimit = grokupstream.ErrGrokOAuthReconcileLimit
+
+var ErrGrokOAuthReconcileMode = grokupstream.ErrGrokOAuthReconcileMode
+
+var ErrGrokOAuthReconcileWindow = grokupstream.ErrGrokOAuthReconcileWindow
+
+var ExtractGrokMediaModel = grokupstream.ExtractGrokMediaModel
+
+var GetGrokModelDiagnostics = grokupstream.GetGrokModelDiagnostics
+
+type GrokAuthURLResult = grokupstream.GrokAuthURLResult
+
+type GrokExchangeCodeInput = grokupstream.GrokExchangeCodeInput
+
+type GrokMediaEndpoint = grokupstream.GrokMediaEndpoint
+
+const GrokMediaEndpointImagesEdits = grokupstream.GrokMediaEndpointImagesEdits
+
+const GrokMediaEndpointImagesGenerations = grokupstream.GrokMediaEndpointImagesGenerations
+
+const GrokMediaEndpointVideoContent = grokupstream.GrokMediaEndpointVideoContent
+
+const GrokMediaEndpointVideoStatus = grokupstream.GrokMediaEndpointVideoStatus
+
+const GrokMediaEndpointVideosEdits = grokupstream.GrokMediaEndpointVideosEdits
+
+const GrokMediaEndpointVideosExtensions = grokupstream.GrokMediaEndpointVideosExtensions
+
+const GrokMediaEndpointVideosGenerations = grokupstream.GrokMediaEndpointVideosGenerations
+
+type GrokMediaRequestInfo = grokupstream.GrokMediaRequestInfo
+
+var GrokMediaVideoRequestSessionHash = grokupstream.GrokMediaVideoRequestSessionHash
+
+const GrokOAuthReconcileActionBlock = grokupstream.GrokOAuthReconcileActionBlock
+
+const GrokOAuthReconcileActionRefresh = grokupstream.GrokOAuthReconcileActionRefresh
+
+type GrokOAuthReconcileInput = grokupstream.GrokOAuthReconcileInput
+
+type GrokOAuthReconcileItem = grokupstream.GrokOAuthReconcileItem
+
+const GrokOAuthReconcileOutcomeApplied = grokupstream.GrokOAuthReconcileOutcomeApplied
+
+const GrokOAuthReconcileOutcomeFailed = grokupstream.GrokOAuthReconcileOutcomeFailed
+
+const GrokOAuthReconcileOutcomePartial = grokupstream.GrokOAuthReconcileOutcomePartial
+
+const GrokOAuthReconcileOutcomePlanned = grokupstream.GrokOAuthReconcileOutcomePlanned
+
+const GrokOAuthReconcileOutcomeSkipped = grokupstream.GrokOAuthReconcileOutcomeSkipped
+
+const GrokOAuthReconcileReasonCredentialRejected = grokupstream.GrokOAuthReconcileReasonCredentialRejected
+
+const GrokOAuthReconcileReasonInvalidExpiry = grokupstream.GrokOAuthReconcileReasonInvalidExpiry
+
+const GrokOAuthReconcileReasonMissingAccessToken = grokupstream.GrokOAuthReconcileReasonMissingAccessToken
+
+const GrokOAuthReconcileReasonMissingExpiry = grokupstream.GrokOAuthReconcileReasonMissingExpiry
+
+const GrokOAuthReconcileReasonMissingRefreshToken = grokupstream.GrokOAuthReconcileReasonMissingRefreshToken
+
+const GrokOAuthReconcileReasonNearExpiry = grokupstream.GrokOAuthReconcileReasonNearExpiry
+
+type GrokOAuthReconcileResult = grokupstream.GrokOAuthReconcileResult
+
+type GrokOAuthReconciler = grokupstream.GrokOAuthReconciler
+
+type GrokOAuthService = grokupstream.GrokOAuthService
+
+type GrokQuotaFetcher = grokupstream.GrokQuotaFetcher
+
+type GrokQuotaProbeResult = grokupstream.GrokQuotaProbeResult
+
+type GrokQuotaResetResult = grokupstream.GrokQuotaResetResult
+
+type GrokQuotaService = grokupstream.GrokQuotaService
+
+type GrokRefreshCoordinator = grokupstream.GrokRefreshCoordinator
+
+type GrokTokenCache = grokupstream.GrokTokenCache
+
+var GrokTokenCacheKey = grokupstream.GrokTokenCacheKey
+
+type GrokTokenProvider = grokupstream.GrokTokenProvider
+
+type GrokTokenRefresher = grokupstream.GrokTokenRefresher
+
+var NewGrokOAuthService = grokupstream.NewGrokOAuthService
+
+var NewGrokQuotaFetcher = grokupstream.NewGrokQuotaFetcher
+
+var NewGrokQuotaService = grokupstream.NewGrokQuotaService
+
+var NewGrokTokenProvider = grokupstream.NewGrokTokenProvider
+
+var NewGrokTokenRefresher = grokupstream.NewGrokTokenRefresher
+
+var NormalizeGrokMediaModelForEndpoint = grokupstream.NormalizeGrokMediaModelForEndpoint
+
+var ParseGrokMediaRequest = grokupstream.ParseGrokMediaRequest
+
+var ProvideGrokOAuthService = grokupstream.ProvideGrokOAuthService
+
+var ProvideGrokQuotaService = grokupstream.ProvideGrokQuotaService
+
+var ProvideGrokTokenProvider = grokupstream.ProvideGrokTokenProvider

@@ -10,48 +10,48 @@
 | --- | --- | --- | --- |
 | 服务启动、依赖注入 | `backend/cmd/server/main.go`, `wire.go` | 各层 `wire.go`、`server/router.go` | `go test ./cmd/server/...` |
 | 新增浏览器/管理 API | `server/routes/user.go` 或 `admin.go` | 对应 handler、application service、repository | 路由测试 + handler/service 测试 |
-| 修改 API Key 鉴权 | `server/middleware/api_key_auth.go` | `application/service/api_key*`, `infrastructure/repository/api_key*` | middleware + gateway route 测试 |
-| 修改 API Key 多分组路由 | `application/service/api_key_group_routing.go` | `gateway_scheduling.go`, `openai_account_scheduler.go`, `repository/api_key_repo.go`, `api_key_repo_sort.go`, `features/keys/` | service fallback + repository integration + 前端 feature 测试 |
-| 设置分组可用模型 | `application/service/group_model_allowlist.go`, `transport/http/server/middleware/group_model_allowlist.go` | `ent/schema/group.go`, admin group DTO/page、各模型列表 handler | allowlist service + gateway admission/listing + Docker |
-| 修改 JWT/管理员鉴权 | `server/middleware/jwt_auth.go`, `admin_auth.go` | `handler/auth*`, `application/service/auth*` | auth/middleware 测试 |
-| 修改管理员 Key 资源范围 | `server/middleware/admin_key_resource_scope.go`（路由目录） | `domain/adminaccess`, `application/service/admin_resource_scope.go`, `infrastructure/repository/admin_resource_scope.go` | `routes/admin_key_resource_scope_test.go` |
-| 注册邮箱黑名单与批量禁用 | `application/service/registration_email_blacklist.go`, `admin_user_email_blacklist.go` | admin setting/user handler、`repository/user_repo_email_blacklist.go`、`features/admin-settings/` 与 `admin-users/` | 注册/发码/邮箱 OAuth、权限、MCP 撤销集成与设置页测试；见 [同步说明](UPSTREAM_SYNC_20261107.md) |
+| 修改 API Key 鉴权 | `server/middleware/api_key_auth.go` | `application/identity/api_key*`, `infrastructure/repository/api_key*` | middleware + gateway route 测试 |
+| 修改 API Key 多分组路由 | `domain/api_key_group_routing.go` | `gateway_scheduling.go`, `openai_account_scheduler.go`, `repository/api_key_repo.go`, `api_key_repo_sort.go`, `features/keys/` | service fallback + repository integration + 前端 feature 测试 |
+| 设置分组可用模型 | `domain/group_model_allowlist.go`, `transport/http/server/middleware/group_model_allowlist.go` | `ent/schema/group.go`, admin group DTO/page、各模型列表 handler | allowlist service + gateway admission/listing + Docker |
+| 修改 JWT/管理员鉴权 | `server/middleware/jwt_auth.go`, `admin_auth.go` | `handler/auth*`, `application/identity/auth*` | auth/middleware 测试 |
+| 修改管理员 Key 资源范围 | `server/middleware/admin_key_resource_scope.go`（路由目录） | `domain/adminaccess`, `application/admin/admin_resource_scope.go`, `infrastructure/repository/admin_resource_scope.go` | `routes/admin_key_resource_scope_test.go` |
+| 注册邮箱黑名单与批量禁用 | `application/identity/registration_email_blacklist.go`, `application/admin/admin_user_email_blacklist.go` | admin setting/user handler、`repository/user_repo_email_blacklist.go`、`features/admin-settings/` 与 `admin-users/` | 注册/发码/邮箱 OAuth、权限、MCP 撤销集成与设置页测试；见 [同步说明](UPSTREAM_SYNC_20261107.md) |
 | 修改前端登录/会话 | `frontend/src/features/auth/data/datasources/authSessionActions.ts`, `authOAuthActions.ts` | `presentation/stores/authStore.ts`, `core/networks/sessionRefresh.ts`, `core/routes/index.ts` | auth/profile + sessionRefresh + route guard 测试 |
-| 修改 Claude/Anthropic 网关 | `routes/gateway.go`, `handler/gateway_handler_messages.go` | `handler/gateway_handler_messages_*`, `application/service/gateway*` | gateway handler + service 测试 |
-| 修改 Codex Remote Control client 证明 | `modules/codexremotecontrol/` | `shared/remotecontrol/device_key.go`, `platform/devicekey/`, `service/openai_codex_remote_control_client.go` | JS golden、HTTP/WS challenge、本地 native 可用性与回退测试 |
-| 修改 OpenAI/Codex/Responses/Decisions | `handler/openai_gateway_responses.go`, `handler/openai_decisions.go` | `application/service/openai_gateway_forward*`, `openai_gateway_stream*`, `openai_ws_forwarder_ingress*`, `openai_ws_forwarder_v2*` | responses/chat/WS/Decisions 的流式与非流式测试 |
-| 修改 ChatGPT App 生图与旧版回退 | `application/service/openai_images_chatgpt.go`, `setting_openai_images_mode.go` | `modules/chatgptimages/`、admin settings DTO 与媒体工坊协议能力；见 [生图对照](CHATGPT_APP_IMAGES.md) | 新旧选路、PoW/VM、SSE/topic、上传下载、计费保留、设置与前端 + Docker |
-| 修改 Gemini/Antigravity/Grok | `routes/gateway.go` | `application/service/gemini*`, `antigravity*`, `grok*` | 平台专项 service/handler 测试 |
-| 修改账号调度 | `application/service/gateway_scheduling.go`, `openai_account_scheduler.go` | `infrastructure/repository/scheduler*`, `concurrency*` | scheduler、并发、失败切换测试和 benchmark |
-| 工作区失效联动停用 | `application/service/openai_team_linked_error.go` | `ratelimit_oauth_401_delete.go`、`repository/account_repo_workspace_revocation.go`、`features/admin-settings/` | 开关/清理顺序单测、跨分组与影子/并发工作区变更/原子 outbox 集成测试、设置页 Vitest |
-| 修改代理自动分配/测活迁移 | `application/service/proxy_auto_assignment.go`, `proxy_health_service.go` | `infrastructure/repository/proxy_auto_assignment_repo.go`, `features/admin-proxies/` | service/handler + repository integration + admin-proxies Vitest + Docker |
-| 修改管理端账号筛选/额度快照/重置卡 | `transport/http/handler/admin/account_list.go`, `account_handler_list_lite.go`, `openai_oauth_quota.go`, `infrastructure/repository/account_repo_list.go` | `application/service/admin_account.go`, `account_usage_service.go`, `openai_quota_rate_limit_snapshot.go`, `frontend/src/features/admin-accounts/` | handler/repository 分页筛选与批量重置测试 + OpenAI quota/usage service 测试 + admin-accounts Vitest + Docker |
-| 修改 OpenAI 实时额度/详细用量 | `application/service/openai_usage_push.go`, `openai_usage_details.go`, `transport/http/handler/admin/openai_usage.go` | `openai_usage_push_protocol.go`, `openai_usage_http.go`, 前端 `admin-accounts` usage 组件；见 [用量说明](OPENAI_USAGE.md) | WS 连接/断连/身份/漏消息、HTTP 查询/分页/批量、前端生命周期 + Docker |
-| 新增账号巡检/质量监控 | `application/service/account_inspection.go`, `application/service/account_quality_monitor.go`, `transport/http/handler/admin/account_inspection_handler.go` | `usage_log_repo_stats.go`, `cmd/server/wire.go`, `frontend/src/features/admin-account-inspection/` | service/handler + account probe/group-switch tests + repository hourly stats + feature Vitest |
-| OAuth 账号模型能力同步 | `application/service/oauth_model_sync_service.go`, `application/service/openai_model_mapping.go` | `upstream_models.go`, `account_repo_extra.go`, `scheduler_cache.go`, `deploy/config.example.yaml` | service capability/scheduler tests + Docker |
-| OpenAI SIWC 账号授权 | `application/service/openai_siwc.go`, `shared/openai/siwc.go` | `repository/openai_siwc.go`, `handler/admin/openai_oauth_handler.go`, `features/admin-accounts/` | SIWC 授权、回调、刷新、HTTP/WS 契约与 Docker；见 [授权说明](OPENAI_SIWC.md) |
+| 修改 Claude/Anthropic 网关 | `routes/gateway.go`, `handler/gateway_handler_messages.go` | `handler/gateway_handler_messages_*`, `application/gateway/gateway*` | gateway handler + service 测试 |
+| 修改 Codex Remote Control client 证明 | `modules/codexremotecontrol/` | `shared/remotecontrol/device_key.go`, `platform/devicekey/`, `gateway/openai_codex_remote_control_client.go` | JS golden、HTTP/WS challenge、本地 native 可用性与回退测试 |
+| 修改 OpenAI/Codex/Responses/Decisions | `handler/openai_gateway_responses.go`, `handler/openai_decisions.go` | `application/gateway/openai_gateway_forward*`, `openai_gateway_stream*`, `openai_ws_forwarder_ingress*`, `openai_ws_forwarder_v2*` | responses/chat/WS/Decisions 的流式与非流式测试 |
+| 修改 ChatGPT App 生图与旧版回退 | `application/gateway/openai_images_chatgpt.go`, `setting_openai_images_mode.go` | `modules/chatgptimages/`、admin settings DTO 与媒体工坊协议能力；见 [生图对照](CHATGPT_APP_IMAGES.md) | 新旧选路、PoW/VM、SSE/topic、上传下载、计费保留、设置与前端 + Docker |
+| 修改 Gemini/Antigravity/Grok | `routes/gateway.go` | `application/upstream/gemini/`, `antigravity*`, `grok*` | 平台专项 service/handler 测试 |
+| 修改账号调度 | `application/gateway/gateway_scheduling.go`, `openai_account_scheduler.go` | `infrastructure/repository/scheduler*`, `concurrency*` | scheduler、并发、失败切换测试和 benchmark |
+| 工作区失效联动停用 | `application/protocol/openai_team_linked_error.go` | `ratelimit_oauth_401_delete.go`、`repository/account_repo_workspace_revocation.go`、`features/admin-settings/` | 开关/清理顺序单测、跨分组与影子/并发工作区变更/原子 outbox 集成测试、设置页 Vitest |
+| 修改代理自动分配/测活迁移 | `application/admin/proxy_auto_assignment.go`, `application/proxy/proxy_health_service.go` | `infrastructure/repository/proxy_auto_assignment_repo.go`, `features/admin-proxies/` | service/handler + repository integration + admin-proxies Vitest + Docker |
+| 修改管理端账号筛选/额度快照/重置卡 | `transport/http/handler/admin/account_list.go`, `account_handler_list_lite.go`, `openai_oauth_quota.go`, `infrastructure/repository/account_repo_list.go` | `application/admin/admin_account.go`, `application/accounts/account_usage_service.go`, `openai_quota_rate_limit_snapshot.go`, `frontend/src/features/admin-accounts/` | handler/repository 分页筛选与批量重置测试 + OpenAI quota/usage service 测试 + admin-accounts Vitest + Docker |
+| 修改 OpenAI 实时额度/详细用量 | `application/upstream/openai/openai_usage_push.go`, `openai_usage_details.go`, `transport/http/handler/admin/openai_usage.go` | `openai_usage_push_protocol.go`, `openai_usage_http.go`, 前端 `admin-accounts` usage 组件；见 [用量说明](OPENAI_USAGE.md) | WS 连接/断连/身份/漏消息、HTTP 查询/分页/批量、前端生命周期 + Docker |
+| 新增账号巡检/质量监控 | `application/accounts/account_inspection.go`, `application/accounts/account_quality_monitor.go`, `transport/http/handler/admin/account_inspection_handler.go` | `usage_log_repo_stats.go`, `cmd/server/wire.go`, `frontend/src/features/admin-account-inspection/` | service/handler + account probe/group-switch tests + repository hourly stats + feature Vitest |
+| OAuth 账号模型能力同步 | `application/upstream/openai/oauth_model_sync_service.go`, `application/gateway/openai_model_mapping.go` | `upstream_models.go`, `account_repo_extra.go`, `scheduler_cache.go`, `deploy/config.example.yaml` | service capability/scheduler tests + Docker |
+| OpenAI SIWC 账号授权 | `application/upstream/openai/openai_siwc.go`, `shared/openai/siwc.go` | `repository/openai_siwc.go`, `handler/admin/openai_oauth_handler.go`, `features/admin-accounts/` | SIWC 授权、回调、刷新、HTTP/WS 契约与 Docker；见 [授权说明](OPENAI_SIWC.md) |
 | 修改账号 IPv6 出口 | `modules/egress/`, `platform/egress/` | `repository/egress_repo.go`, `http_upstream.go`, `features/admin-egress/`, `deploy/docker-compose.ipv6-egress*.yml`, `deploy/ipv6-egress-sidecar.sh` | route/dialer + repository integration + Docker IPv6/6in4 sidecar + 前端 feature 测试 |
-| 修改计费/余额 | `application/service/gateway_usage_billing.go`, `openai_gateway_usage.go`, `billing_service.go` | `infrastructure/repository/usage_billing*`, `billing_cache*`, `channel_repo_pricing.go` | billing unit + repository integration; channel time pricing is validated/cached in `channel_time_pricing.go`; `pricing.override_file` merge/hot reload lives in `pricing_service_overrides.go` |
-| 修改分组用量汇总 | `application/service/group_usage_rollup.go` | `infrastructure/repository/group_usage_rollup_repo.go`, `usage_log_repo_group_rollup.go`, `features/admin-groups/` | rollup unit/integration + admin-groups feature tests |
-| 修改订阅配额 | `application/service/subscription*` | `repository/subscription*`, middleware | subscription + gateway billing 测试 |
+| 修改计费/余额 | `application/gateway/gateway_usage_billing.go`, `openai_gateway_usage.go`, `billing_service.go` | `infrastructure/repository/usage_billing*`, `billing_cache*`, `channel_repo_pricing.go` | billing unit + repository integration; channel time pricing is validated/cached in `channel_time_pricing.go`; `pricing.override_file` merge/hot reload lives in `pricing_service_overrides.go` |
+| 修改分组用量汇总 | `application/groups/group_usage_rollup.go` | `infrastructure/repository/group_usage_rollup_repo.go`, `usage_log_repo_group_rollup.go`, `features/admin-groups/` | rollup unit/integration + admin-groups feature tests |
+| 修改订阅配额 | `application/subscription/` | `repository/subscription*`, middleware | subscription + gateway billing 测试 |
 | 修改支付 | `internal/modules/payment/`, `frontend/src/features/billing/paymentContracts.ts` | `routes/payment.go`, payment handlers/repositories；前端 `features/billing/`, `features/admin-orders/` | provider、webhook、订单状态 + 前端 billing/admin-orders 测试 |
-| 商户硬限额与退款返利 | `application/service/payment_provider_budget.go`, `payment_refund.go`, `affiliate_refund.go` | `modules/payment/budget.go`, `repository/affiliate_refund.go`, `features/affiliate/` | PostgreSQL 并发准入、追回/解冻/转出、成功凭证重试与欠额展示 |
-| 管理密钥卡密权限 | `server/middleware/redeem_secrets.go`, `handler/admin/redeem_secrets.go` | `application/service/admin_api_keys.go`, `admin_api_key_legacy_scopes.go`, `features/admin-settings/` | 逐出口脱敏、搜索/导出/幂等撤权、旧密钥值兼容与编辑测试 |
-| 修改活动中心/抽奖 | `internal/modules/activitycenter/campaign.go`, `transport/http/server/routes/user.go`, `admin.go` | `repository/activity_center_repo.go`, `application/service/activity_center_rewards.go`, 前端 `features/activity-center/` | activitycenter + DTO/handler 编译 + activity-center Vitest/typecheck |
+| 商户硬限额与退款返利 | `modules/payment/usecase/payment_provider_budget.go`, `payment_refund.go`, `affiliate_refund.go` | `modules/payment/budget.go`, `repository/affiliate_refund.go`, `features/affiliate/` | PostgreSQL 并发准入、追回/解冻/转出、成功凭证重试与欠额展示 |
+| 管理密钥卡密权限 | `server/middleware/redeem_secrets.go`, `handler/admin/redeem_secrets.go` | `application/settings/admin_api_keys.go`, `admin_api_key_legacy_scopes.go`, `features/admin-settings/` | 逐出口脱敏、搜索/导出/幂等撤权、旧密钥值兼容与编辑测试 |
+| 修改活动中心/抽奖 | `internal/modules/activitycenter/campaign.go`, `transport/http/server/routes/user.go`, `admin.go` | `repository/activity_center_repo.go`, `modules/activitycenter/usecase/activity_center_rewards.go`, 前端 `features/activity-center/` | activitycenter + DTO/handler 编译 + activity-center Vitest/typecheck |
 | 修改数据库表 | `backend/ent/schema/` | `backend/migrations/`, repository, DTO | generate + migration/integration tests |
 | 修改运行配置 | `platform/config/` | `deploy/config.example.yaml`, setting service/admin UI | config tests + 相关 service/前端测试 |
-| 修改多实例节点或集群发布 | `application/service/cluster*` | `repository/cluster*`, admin cluster handler, `features/admin-cluster/` | cluster service/repository + handler + 页面测试 |
-| 修改 Ops/审计 | `handler/admin/ops*`, `application/service/ops*` | `repository/ops*`, 前端 `features/admin-ops/`, `features/admin-audit/` | query/service + 前端 feature 测试 |
-| 修改入口风控或 Cloudflare 封禁联动 | `application/service/invalid_auth_abuse_limiter.go`, `cloudflare_ingress_settings.go`, `server/middleware/ingress_reject.go` | `repository/cloudflare_ingress*`, `repository/cloudflare_waf*`, admin ops handler, `features/admin-risk-control/` | limiter + 持久密文 + Access Rule/WAF mock + Redis 状态 + 入口页测试 |
-| 修改在线客服 | `internal/modules/chat/`, `handler/chat*`, `handler/admin/chat*` | `repository/chat*`, `application/service/support_chat*`, 前端 `features/support-chat/` 与 `features/admin-settings/` | chat service/repository + handler + 设置/前端 feature 测试 |
-| 修改管理端权限组/客服角色 | `application/service/permission_groups.go`, `server/middleware/admin_permissions.go`, `handler/admin/permission_group_handler.go` | `settings.permission_groups` 迁移、用户角色分配、前端 `features/admin-settings/` 与 `features/auth/` | 权限组/service + middleware + 前端权限/设置测试 + Docker |
-| 修改管理 MCP | `modules/managementmcp/`, `application/service/mcp_oauth*`, `transport/http/managementmcp/` | `routes/mcp.go`, `repository/mcp_oauth*`, `features/mcp/` | OAuth/SDK、拒绝矩阵、SQL 并发、Docker 升级回退 |
-| 修改 OAuth2 对外授权服务 | `application/service/oauth2_provider.go`, `server/routes/oauth2_provider.go` | `repository/oauth2_provider_store.go`, `webassets/embed_on.go`、OAuth2/admin handler、`features/auth/` 与 `features/admin-settings/` | service + Redis store + embedded bypass + route + 授权页/设置面板测试 + Docker |
+| 修改多实例节点或集群发布 | `application/cluster/` | `repository/cluster*`, admin cluster handler, `features/admin-cluster/` | cluster service/repository + handler + 页面测试 |
+| 修改 Ops/审计 | `handler/admin/ops*`, `application/ops/` | `repository/ops*`, 前端 `features/admin-ops/`, `features/admin-audit/` | query/service + 前端 feature 测试 |
+| 修改入口风控或 Cloudflare 封禁联动 | `application/identity/invalid_auth_abuse_limiter.go`, `application/edgeconfig/cloudflare_ingress_settings.go`, `server/middleware/ingress_reject.go` | `repository/cloudflare_ingress*`, `repository/cloudflare_waf*`, admin ops handler, `features/admin-risk-control/` | limiter + 持久密文 + Access Rule/WAF mock + Redis 状态 + 入口页测试 |
+| 修改在线客服 | `internal/modules/chat/`, `handler/chat*`, `handler/admin/chat*` | `repository/chat*`, `application/supportchat/`, 前端 `features/support-chat/` 与 `features/admin-settings/` | chat service/repository + handler + 设置/前端 feature 测试 |
+| 修改管理端权限组/客服角色 | `application/settings/permission_groups.go`, `server/middleware/admin_permissions.go`, `handler/admin/permission_group_handler.go` | `settings.permission_groups` 迁移、用户角色分配、前端 `features/admin-settings/` 与 `features/auth/` | 权限组/service + middleware + 前端权限/设置测试 + Docker |
+| 修改管理 MCP | `modules/managementmcp/`, `application/identity/mcp_oauth*`, `transport/http/managementmcp/` | `routes/mcp.go`, `repository/mcp_oauth*`, `features/mcp/` | OAuth/SDK、拒绝矩阵、SQL 并发、Docker 升级回退 |
+| 修改 OAuth2 对外授权服务 | `application/identity/oauth2_provider.go`, `server/routes/oauth2_provider.go` | `repository/oauth2_provider_store.go`, `webassets/embed_on.go`、OAuth2/admin handler、`features/auth/` 与 `features/admin-settings/` | service + Redis store + embedded bypass + route + 授权页/设置面板测试 + Docker |
 | 修改前端页面 | `frontend/src/core/routes/index.ts`, `features/<domain>/presentation/pages/` | 同 feature 的 `widgets/`, `composables/`, `stores/`, `data/datasources/` 与 `core/i18n/` | 相邻 spec + typecheck |
 
 ## 后端功能前缀
 
-`backend/internal/application/service/` 是现阶段最大的兼容包。先按文件名前缀缩小范围，再读取结构体、构造器和相邻测试。
+从 [应用包索引](../backend/internal/application/README.md) 选择实际 owner；网关在 `application/gateway`，调度在 `application/scheduler`。`application/service` 保留公共别名、构造器兼容与跨域组合装配。先按 owner 和文件名前缀缩小范围，再读取结构体、构造器和相邻测试。
 
 | 前缀 | 主要职责 |
 | --- | --- |
@@ -163,7 +163,7 @@ rg -n 'TargetName|expected behavior' backend/internal -g '*_test.go'
 按文件前缀缩小大型包：
 
 ```sh
-rg --files backend/internal/application/service | rg '/openai_.*\.go$'
+rg --files backend/internal/application/gateway | rg '/openai_.*\.go$'
 rg --files backend/internal/infrastructure/repository | rg '/usage_billing.*\.go$'
 ```
 
@@ -185,7 +185,7 @@ rg -n "from '@/api|from '@/api/admin|from '@/stores" frontend/src -g '*.{ts,vue}
 | 新管理设置 | 持久设置、运行缓存/订阅、admin handler、所属 feature 的 store/page、配置说明 |
 | 新数据库字段 | Ent schema、迁移、repository、备份/恢复、DTO、测试 fixture |
 | 新网关协议行为 | route/handler、service 转换与上游、流式/非流式错误、计费、审计/日志测试 |
-| 新平台/账号类型 | `domain/platforms.go` 清单、常量、账号模型、调度过滤、凭据、探测、管理 UI、导入导出；按模型路由的多协议平台在 `service/model_routed_providers.go` |
+| 新平台/账号类型 | `domain/platforms.go` 清单、常量、账号模型、调度过滤、凭据、探测、管理 UI、导入导出；按模型路由的多协议平台在 `domain/model_routed_providers.go`、`application/routing/model_routed_providers.go` 与管理用例 |
 | 新前端页面 | core route、feature page/widget、导航可见性、datasource、core i18n、权限和相邻测试 |
 
 需要理解调用时序时，继续阅读 [关键请求链路](REQUEST_LIFECYCLES.md)。

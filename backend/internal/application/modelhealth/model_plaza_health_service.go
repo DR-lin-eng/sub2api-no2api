@@ -1,0 +1,539 @@
+package modelhealth
+
+import (
+	"context"
+	"log/slog"
+	"math"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/leaderlock"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
+	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
+)
+
+const (
+	PlazaHealthStatusHealthy   domain.PlazaHealthStatus = "healthy"
+	PlazaHealthStatusDegraded  domain.PlazaHealthStatus = "degraded"
+	PlazaHealthStatusUnhealthy domain.PlazaHealthStatus = "unhealthy"
+	PlazaHealthStatusIdle      domain.PlazaHealthStatus = "idle"
+)
+
+const (
+	plazaHealthRefreshInterval   = 60 * time.Second
+	plazaHealthQueryTimeout      = 10 * time.Second
+	plazaHealthRedisTTL          = 120 * time.Second
+	plazaHealthPollInterval      = 15 * time.Second
+	plazaHealthLocalFreshWindow  = 90 * time.Second
+	plazaHealthRefreshLease      = "model-plaza-health-refresh-v2"
+	plazaHealthPrimaryMinSamples = 5
+	plazaHealthIdleMinSamples    = 3
+	plazaHealthBucketMinSamples  = 2
+	plazaHealthBucketCount       = 12
+	plazaHealthHealthyRate       = 95.0
+	plazaHealthDegradedRate      = 80.0
+	plazaHealthUnhealthyMinFails = 3
+	plazaHealthSlowTTFTMs        = 10000
+	plazaHealthMaxReasonableTPS  = 10000.0
+	plazaHealthEmptyBuckets      = "iiiiiiiiiiii"
+)
+
+// ModelPlazaHealthService publishes an immutable snapshot from a shared background refresh.
+type ModelPlazaHealthService struct {
+	repo              ports.ModelPlazaHealthRepository
+	cache             ports.ModelPlazaHealthCache
+	locks             leaderlock.LeaderLockCache
+	plazaEnabled      func(context.Context) bool
+	opsMonitorEnabled func(context.Context) bool
+	enabled           bool
+	workerEnabled     bool
+	nowFn             func() time.Time
+
+	snapshot atomic.Pointer[domain.PlazaHealthSnapshot]
+	onDemand singleflight.Group
+	stop     context.CancelFunc
+	done     chan struct{}
+}
+
+// ProvideModelPlazaHealthService starts background snapshot sync and enables aggregation on worker nodes.
+type PlazaMonitoringReader interface {
+	IsMonitoringEnabled(context.Context) bool
+}
+
+type PlazaRuntimeReader interface {
+	GetModelPlazaRuntime(context.Context) appsettings.ModelPlazaRuntime
+}
+
+func ProvideModelPlazaHealthService(
+	cfg *config.Config,
+	repo ports.ModelPlazaHealthRepository,
+	cache ports.ModelPlazaHealthCache,
+	locks leaderlock.LeaderLockCache,
+	opsService PlazaMonitoringReader,
+	settings PlazaRuntimeReader,
+) *ModelPlazaHealthService {
+	opsService = nilcontract.Normalize[PlazaMonitoringReader](opsService)
+	settings = nilcontract.Normalize[PlazaRuntimeReader](settings)
+	s := &ModelPlazaHealthService{
+		repo: repo, cache: cache, locks: locks, nowFn: time.Now,
+		enabled:       cfg != nil && cfg.Ops.ModelPlazaPassiveHealthEnabled && repo != nil && cache != nil && locks != nil,
+		workerEnabled: cfg != nil && cfg.Deployment.WorkerEnabledResolved(),
+	}
+	if opsService != nil {
+		s.opsMonitorEnabled = opsService.IsMonitoringEnabled
+	}
+	if settings != nil {
+		s.plazaEnabled = func(ctx context.Context) bool {
+			return settings.GetModelPlazaRuntime(ctx).Enabled
+		}
+	}
+	if s.enabled {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.stop = cancel
+		s.done = make(chan struct{})
+		go s.run(ctx)
+	}
+	return s
+}
+
+func (s *ModelPlazaHealthService) Enabled(ctx context.Context) bool {
+	return s != nil && s.enabled && (s.opsMonitorEnabled == nil || s.opsMonitorEnabled(ctx))
+}
+
+// Stop cancels the active query and waits for the refresh loop to exit.
+func (s *ModelPlazaHealthService) Stop() {
+	if s != nil && s.stop != nil {
+		s.stop()
+		<-s.done
+	}
+}
+
+func (s *ModelPlazaHealthService) run(ctx context.Context) {
+	defer close(s.done)
+	ticker := time.NewTicker(plazaHealthPollInterval)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		qCtx, cancel := context.WithTimeout(ctx, plazaHealthQueryTimeout)
+		err := s.refresh(qCtx)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("model_plaza_health_refresh_failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// GetSnapshot serves a fresh cached snapshot or refreshes a cold one within
+// the same cluster lease used by the background worker.
+func (s *ModelPlazaHealthService) GetSnapshot(ctx context.Context) *domain.PlazaHealthSnapshot {
+	if !s.Enabled(ctx) {
+		return nil
+	}
+	snap := s.snapshot.Load()
+	if snap == nil || s.nowFn().Sub(snap.UpdatedAt) >= plazaHealthLocalFreshWindow {
+		result := s.onDemand.DoChan("snapshot", func() (any, error) {
+			qCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), plazaHealthQueryTimeout)
+			defer cancel()
+			return nil, s.refresh(qCtx)
+		})
+		select {
+		case <-ctx.Done():
+			return nil
+		case finished := <-result:
+			snap = s.snapshot.Load()
+			if finished.Err != nil {
+				return snap
+			}
+		}
+	}
+	if snap == nil || s.nowFn().Sub(snap.UpdatedAt) >= plazaHealthRedisTTL {
+		return nil
+	}
+	return snap
+}
+
+func (s *ModelPlazaHealthService) refresh(ctx context.Context) error {
+	if !s.Enabled(ctx) {
+		s.snapshot.Store(nil)
+		return nil
+	}
+	now := s.nowFn().UTC()
+	previous := s.snapshot.Load()
+	if previous != nil && now.Sub(previous.UpdatedAt) < plazaHealthRefreshInterval-plazaHealthPollInterval {
+		return nil
+	}
+	if cached, ok := s.cache.Get(ctx); ok && (previous == nil || cached.UpdatedAt.After(previous.UpdatedAt)) {
+		s.snapshot.Store(cached)
+		previous = cached
+	}
+	if !s.workerEnabled {
+		return nil
+	}
+	if previous != nil && now.Sub(previous.UpdatedAt) < plazaHealthRefreshInterval {
+		return nil
+	}
+	if s.plazaEnabled != nil && !s.plazaEnabled(ctx) {
+		return nil
+	}
+	// Keep the lease until its TTL, including on a failed query. That bounds
+	// cluster-wide scans during outages and makes a Redis failure fail closed.
+	won, err := s.locks.TryAcquireLeaderLock(ctx, plazaHealthRefreshLease, uuid.NewString(), plazaHealthRefreshInterval)
+	if err != nil || !won {
+		return err
+	}
+
+	successes, failures, err := s.repo.QueryPassiveHealthWindow(ctx, now.Add(-time.Hour), now.Add(-15*time.Minute), now)
+	if err != nil {
+		return err
+	}
+	buckets, err := s.repo.QueryPassiveHealthBuckets6h(ctx, now.Add(-6*time.Hour), now)
+	if err != nil {
+		return err
+	}
+	snap := BuildPlazaHealthSnapshot(now, successes, failures, buckets)
+	snap.TrendUpdatedAt = now
+	s.snapshot.Store(snap)
+	s.cache.Set(ctx, snap, plazaHealthRedisTTL)
+	return nil
+}
+
+func newIdlePlazaGroupHealth() *domain.PlazaGroupHealth {
+	return &domain.PlazaGroupHealth{
+		Status: PlazaHealthStatusIdle, WindowUsed: "60m", Buckets6h: plazaHealthEmptyBuckets,
+		Models: make(map[string]*domain.PlazaModelHealth),
+	}
+}
+
+// FilterPlazaHealthSnapshot applies the caller's group visibility to the observed metrics.
+func FilterPlazaHealthSnapshot(snap *domain.PlazaHealthSnapshot, groups []routing.PlazaGroup) *domain.PlazaHealthSnapshot {
+	out := &domain.PlazaHealthSnapshot{Groups: make(map[int64]*domain.PlazaGroupHealth)}
+	if snap == nil {
+		return out
+	}
+	out.UpdatedAt = snap.UpdatedAt
+	out.TrendUpdatedAt = snap.TrendUpdatedAt
+	for _, group := range groups {
+		if observed := snap.Groups[group.ID]; observed != nil {
+			out.Groups[group.ID] = observed
+		}
+	}
+	return out
+}
+
+type groupModelKey struct {
+	groupID  int64
+	modelKey string
+}
+
+type plazaBucketCounts struct {
+	succ [plazaHealthBucketCount]int64
+	fail [plazaHealthBucketCount]int64
+}
+
+type groupWindowAcc struct {
+	succ15m         int64
+	fail15m         int64
+	succ60m         int64
+	fail60m         int64
+	ttft15mWeighted float64
+	ttft15mSamples  int64
+	ttft60mWeighted float64
+	ttft60mSamples  int64
+	buckets         plazaBucketCounts
+}
+
+// BuildPlazaHealthSnapshot assembles an immutable PlazaHealthSnapshot from raw repository rows.
+func BuildPlazaHealthSnapshot(
+	now time.Time,
+	succRows []domain.ModelPlazaSuccessAggRow,
+	failRows []domain.ModelPlazaFailureAggRow,
+	bucketRows []domain.ModelPlazaBucketRow,
+) *domain.PlazaHealthSnapshot {
+	succMap := make(map[groupModelKey]domain.ModelPlazaSuccessAggRow, len(succRows))
+	groupRollup := make(map[int64]domain.ModelPlazaSuccessAggRow)
+	allKeys := make(map[groupModelKey]struct{}, len(succRows)+len(failRows))
+
+	for _, r := range succRows {
+		if r.GroupID <= 0 {
+			continue
+		}
+		mk := strings.ToLower(strings.TrimSpace(r.ModelKey))
+		if mk == "" {
+			groupRollup[r.GroupID] = r
+			continue
+		}
+		r.ModelKey = mk
+		k := groupModelKey{groupID: r.GroupID, modelKey: mk}
+		succMap[k] = r
+		allKeys[k] = struct{}{}
+	}
+
+	failMap := make(map[groupModelKey]domain.ModelPlazaFailureAggRow, len(failRows))
+	for _, r := range failRows {
+		mk := strings.ToLower(strings.TrimSpace(r.ModelKey))
+		if r.GroupID <= 0 || mk == "" {
+			continue
+		}
+		r.ModelKey = mk
+		k := groupModelKey{groupID: r.GroupID, modelKey: mk}
+		failMap[k] = r
+		allKeys[k] = struct{}{}
+	}
+
+	modelBuckets := make(map[groupModelKey]*plazaBucketCounts)
+	groupAccs := make(map[int64]*groupWindowAcc)
+	getGroupAcc := func(gid int64) *groupWindowAcc {
+		acc, ok := groupAccs[gid]
+		if !ok {
+			acc = &groupWindowAcc{}
+			groupAccs[gid] = acc
+		}
+		return acc
+	}
+
+	for _, r := range bucketRows {
+		mk := strings.ToLower(strings.TrimSpace(r.ModelKey))
+		if r.GroupID <= 0 || mk == "" || r.BucketIndex < 0 || r.BucketIndex >= plazaHealthBucketCount {
+			continue
+		}
+		k := groupModelKey{groupID: r.GroupID, modelKey: mk}
+		allKeys[k] = struct{}{}
+		bc, ok := modelBuckets[k]
+		if !ok {
+			bc = &plazaBucketCounts{}
+			modelBuckets[k] = bc
+		}
+		bc.succ[r.BucketIndex] += r.SuccessCount
+		bc.fail[r.BucketIndex] += r.FailureCount
+
+		gAcc := getGroupAcc(r.GroupID)
+		gAcc.buckets.succ[r.BucketIndex] += r.SuccessCount
+		gAcc.buckets.fail[r.BucketIndex] += r.FailureCount
+	}
+
+	groups := make(map[int64]*domain.PlazaGroupHealth)
+	getGroupHealth := func(gid int64) *domain.PlazaGroupHealth {
+		gh, ok := groups[gid]
+		if !ok {
+			gh = newIdlePlazaGroupHealth()
+			groups[gid] = gh
+		}
+		return gh
+	}
+
+	for k := range allKeys {
+		sr := succMap[k]
+		fr := failMap[k]
+		mh := computeModelHealth(sr, fr, modelBuckets[k])
+
+		gh := getGroupHealth(k.groupID)
+		gh.Models[k.modelKey] = mh
+		switch mh.Status {
+		case PlazaHealthStatusDegraded:
+			gh.DegradedModels++
+		case PlazaHealthStatusUnhealthy:
+			gh.UnhealthyModels++
+		}
+
+		gAcc := getGroupAcc(k.groupID)
+		gAcc.succ15m += sr.Succ15m
+		gAcc.fail15m += fr.Fail15m
+		gAcc.succ60m += sr.Succ60m
+		gAcc.fail60m += fr.Fail60m
+		if sr.P50TTFT15m != nil && *sr.P50TTFT15m > 0 && sr.Succ15m > 0 {
+			gAcc.ttft15mWeighted += *sr.P50TTFT15m * float64(sr.Succ15m)
+			gAcc.ttft15mSamples += sr.Succ15m
+		}
+		if sr.P50TTFT60m != nil && *sr.P50TTFT60m > 0 && sr.Succ60m > 0 {
+			gAcc.ttft60mWeighted += *sr.P50TTFT60m * float64(sr.Succ60m)
+			gAcc.ttft60mSamples += sr.Succ60m
+		}
+	}
+
+	for gid, gh := range groups {
+		acc := groupAccs[gid]
+		if acc == nil {
+			continue
+		}
+		gh.Buckets6h = formatBuckets6h(&acc.buckets)
+
+		total15m := acc.succ15m + acc.fail15m
+		total60m := acc.succ60m + acc.fail60m
+		if total60m < plazaHealthIdleMinSamples {
+			gh.Status = PlazaHealthStatusIdle
+			gh.SampleCount = total60m
+			gh.WindowUsed = "60m"
+			gh.SuccessRate = nil
+			gh.P50TTFTMs = nil
+			continue
+		}
+
+		var succ, fail int64
+		if total15m >= plazaHealthPrimaryMinSamples {
+			succ, fail = acc.succ15m, acc.fail15m
+			gh.WindowUsed = "15m"
+			gh.SampleCount = total15m
+		} else {
+			succ, fail = acc.succ60m, acc.fail60m
+			gh.WindowUsed = "60m"
+			gh.SampleCount = total60m
+		}
+
+		rate := roundOneDecimal(float64(succ) * 100.0 / float64(succ+fail))
+		gh.SuccessRate = &rate
+		if rollup, ok := groupRollup[gid]; ok {
+			if gh.WindowUsed == "15m" {
+				gh.P50TTFTMs = positiveRoundedIntPtr(rollup.P50TTFT15m)
+			} else {
+				gh.P50TTFTMs = positiveRoundedIntPtr(rollup.P50TTFT60m)
+			}
+		} else if gh.WindowUsed == "15m" {
+			if acc.ttft15mSamples > 0 {
+				avgTTFT := int(math.Round(acc.ttft15mWeighted / float64(acc.ttft15mSamples)))
+				if avgTTFT > 0 {
+					gh.P50TTFTMs = &avgTTFT
+				}
+			}
+		} else if acc.ttft60mSamples > 0 {
+			avgTTFT := int(math.Round(acc.ttft60mWeighted / float64(acc.ttft60mSamples)))
+			if avgTTFT > 0 {
+				gh.P50TTFTMs = &avgTTFT
+			}
+		}
+		gh.Status = classifyHealthStatus(rate, fail, gh.P50TTFTMs)
+	}
+
+	return &domain.PlazaHealthSnapshot{
+		UpdatedAt: now.UTC(),
+		Groups:    groups,
+	}
+}
+
+func computeModelHealth(sr domain.ModelPlazaSuccessAggRow, fr domain.ModelPlazaFailureAggRow, bc *plazaBucketCounts) *domain.PlazaModelHealth {
+	buckets := formatBuckets6h(bc)
+	total15m := sr.Succ15m + fr.Fail15m
+	total60m := sr.Succ60m + fr.Fail60m
+
+	if total60m < plazaHealthIdleMinSamples {
+		return &domain.PlazaModelHealth{
+			Status:      PlazaHealthStatusIdle,
+			SampleCount: total60m,
+			WindowUsed:  "60m",
+			Buckets6h:   buckets,
+		}
+	}
+
+	var (
+		succ, fail int64
+		windowUsed string
+		p50Raw     *float64
+		p95Raw     *float64
+		outTok     int64
+		genMs      int64
+	)
+
+	if total15m >= plazaHealthPrimaryMinSamples {
+		succ, fail = sr.Succ15m, fr.Fail15m
+		windowUsed = "15m"
+		p50Raw, p95Raw = sr.P50TTFT15m, sr.P95TTFT15m
+		outTok, genMs = sr.OutTok15m, sr.GenMs15m
+	} else {
+		succ, fail = sr.Succ60m, fr.Fail60m
+		windowUsed = "60m"
+		p50Raw, p95Raw = sr.P50TTFT60m, sr.P95TTFT60m
+		outTok, genMs = sr.OutTok60m, sr.GenMs60m
+	}
+
+	total := succ + fail
+	rate := roundOneDecimal(float64(succ) * 100.0 / float64(total))
+	p50 := positiveRoundedIntPtr(p50Raw)
+	p95 := positiveRoundedIntPtr(p95Raw)
+	avgDur := positiveRoundedIntPtr(sr.MediaAvgDur60m)
+
+	var avgTPS *float64
+	if outTok > 0 && genMs > 0 {
+		tps := float64(outTok) * 1000.0 / float64(genMs)
+		if !math.IsNaN(tps) && !math.IsInf(tps, 0) && tps > 0 {
+			if tps > plazaHealthMaxReasonableTPS {
+				tps = plazaHealthMaxReasonableTPS
+			}
+			rounded := roundOneDecimal(tps)
+			avgTPS = &rounded
+		}
+	}
+
+	return &domain.PlazaModelHealth{
+		Status:        classifyHealthStatus(rate, fail, p50),
+		SuccessRate:   &rate,
+		P50TTFTMs:     p50,
+		P95TTFTMs:     p95,
+		AvgTPS:        avgTPS,
+		AvgDurationMs: avgDur,
+		SampleCount:   total,
+		WindowUsed:    windowUsed,
+		Buckets6h:     buckets,
+	}
+}
+
+func classifyHealthStatus(successRate float64, failureCount int64, p50TTFTMs *int) domain.PlazaHealthStatus {
+	if successRate < plazaHealthDegradedRate && failureCount >= plazaHealthUnhealthyMinFails {
+		return PlazaHealthStatusUnhealthy
+	}
+	if successRate < plazaHealthHealthyRate {
+		return PlazaHealthStatusDegraded
+	}
+	if p50TTFTMs != nil && *p50TTFTMs >= plazaHealthSlowTTFTMs {
+		return PlazaHealthStatusDegraded
+	}
+	return PlazaHealthStatusHealthy
+}
+
+func formatBuckets6h(bc *plazaBucketCounts) string {
+	if bc == nil {
+		return plazaHealthEmptyBuckets
+	}
+	var b [plazaHealthBucketCount]byte
+	for i := range plazaHealthBucketCount {
+		tot := bc.succ[i] + bc.fail[i]
+		if tot < plazaHealthBucketMinSamples {
+			b[i] = 'i'
+			continue
+		}
+		rate := float64(bc.succ[i]) * 100.0 / float64(tot)
+		switch {
+		case rate >= plazaHealthHealthyRate:
+			b[i] = 'g'
+		case rate >= plazaHealthDegradedRate:
+			b[i] = 'w'
+		default:
+			b[i] = 'r'
+		}
+	}
+	return string(b[:])
+}
+
+func positiveRoundedIntPtr(v *float64) *int {
+	if v == nil || math.IsNaN(*v) || math.IsInf(*v, 0) || *v <= 0 {
+		return nil
+	}
+	n := int(math.Round(*v))
+	if n <= 0 {
+		return nil
+	}
+	return &n
+}
+
+func roundOneDecimal(v float64) float64 {
+	return math.Round(v*10) / 10
+}

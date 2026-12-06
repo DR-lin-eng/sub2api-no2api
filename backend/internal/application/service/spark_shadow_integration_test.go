@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/stretchr/testify/require"
 )
 
@@ -65,7 +68,7 @@ func TestSparkShadowIntegration(t *testing.T) {
 
 	t.Run("credential_readthrough_initial_T1", func(t *testing.T) {
 		// 影子无凭据，resolveCredentialAccount 必须透传到母账号。
-		got, err := resolveCredentialAccount(ctx, repo, shadow)
+		got, err := gatewayprotocol.ResolveCredentialAccount(ctx, repo, shadow)
 		require.NoError(t, err)
 		require.Equal(t, int64(100), got.ID, "解析结果应为母账号")
 		require.Equal(t, "T1", got.GetOpenAIAccessToken(),
@@ -77,7 +80,7 @@ func TestSparkShadowIntegration(t *testing.T) {
 		// 影子不持凭据、无本地缓存，下次解析必须见到新值。
 		parent.Credentials["access_token"] = "T2"
 
-		got, err := resolveCredentialAccount(ctx, repo, shadow)
+		got, err := gatewayprotocol.ResolveCredentialAccount(ctx, repo, shadow)
 		require.NoError(t, err)
 		require.Equal(t, "T2", got.GetOpenAIAccessToken(),
 			"轮换后影子必须立即反映母账号新 token（零脱钩）")
@@ -88,9 +91,7 @@ func TestSparkShadowIntegration(t *testing.T) {
 		// openAITokenProvider=nil → 降级到直接读 account.GetOpenAIAccessToken()。
 		parent.Credentials["access_token"] = "T3"
 
-		svc := &OpenAIGatewayService{
-			accountRepo: repo,
-		}
+		svc := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{accountRepo: repo})
 		token, tokenType, err := svc.GetAccessToken(ctx, shadow)
 		require.NoError(t, err)
 		require.Equal(t, "T3", token,
@@ -110,9 +111,7 @@ func TestSparkShadowIntegration(t *testing.T) {
 				"access_token": "ordinary-token",
 			},
 		}
-		svc := &OpenAIGatewayService{
-			accountRepo: newStubCredRepo(ordinary),
-		}
+		svc := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{accountRepo: newStubCredRepo(ordinary)})
 		token, _, err := svc.GetAccessToken(ctx, ordinary)
 		require.NoError(t, err)
 		require.Equal(t, "ordinary-token", token)
@@ -126,7 +125,7 @@ func TestSparkShadowIntegration(t *testing.T) {
 		// 路由资格已从「按账号类型」改为「按账号支持模型」(model_mapping / IsModelSupported)。
 		sparkModel := "gpt-5.3-codex-spark"
 		normalModel := "gpt-5.3-codex"
-		sparkCreds := map[string]any{"model_mapping": defaultSparkShadowModelMapping()}
+		sparkCreds := map[string]any{"model_mapping": appadmin.DefaultSparkShadowModelMapping()}
 
 		pid := int64(1)
 		sparkShadow := &Account{ID: 2, ParentAccountID: &pid, Platform: PlatformOpenAI, Credentials: sparkCreds}
@@ -158,25 +157,25 @@ func TestSparkShadowIntegration(t *testing.T) {
 		}
 
 		// 母健康 → 影子健康
-		require.True(t, parentHealthyForShadow(shadow, lookup),
+		require.True(t, appscheduler.ParentHealthyForShadow(shadow, lookup),
 			"健康母账号时影子应健康")
 
 		// 母 Status=error(凭据不可用)→ 影子不健康
 		parent.Status = StatusError
-		require.False(t, parentHealthyForShadow(shadow, lookup),
+		require.False(t, appscheduler.ParentHealthyForShadow(shadow, lookup),
 			"Status=error 母账号时影子应不健康")
 
 		// F1 决策 A:母 Schedulable=false (Status=active) 是手动调度暂停,不连坐影子(凭据仍可用)
 		parent.Status = StatusActive
 		parent.Schedulable = false
-		require.True(t, parentHealthyForShadow(shadow, lookup),
+		require.True(t, appscheduler.ParentHealthyForShadow(shadow, lookup),
 			"母账号手动暂停不应连坐影子(凭据仍可用)")
 
 		// F1 核心:母 global 限流(RateLimitResetAt 未来)不连坐 spark 影子
 		parent.Schedulable = true
 		resetAt := time.Now().Add(1 * time.Hour)
 		parent.RateLimitResetAt = &resetAt
-		require.True(t, parentHealthyForShadow(shadow, lookup),
+		require.True(t, appscheduler.ParentHealthyForShadow(shadow, lookup),
 			"母账号 global 限流不应连坐 spark 影子")
 		parent.RateLimitResetAt = nil
 
@@ -186,7 +185,7 @@ func TestSparkShadowIntegration(t *testing.T) {
 			t.Error("非影子账号不应调用 lookup")
 			return nil
 		}
-		require.True(t, parentHealthyForShadow(parent, lookupNotCalled),
+		require.True(t, appscheduler.ParentHealthyForShadow(parent, lookupNotCalled),
 			"普通账号应直接返回 true")
 	})
 }

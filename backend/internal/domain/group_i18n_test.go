@@ -1,6 +1,8 @@
 package domain
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestGroupI18nLocalizeUsesPreferredLanguageAndFallback(t *testing.T) {
 	m := GroupI18n{
@@ -24,5 +26,28 @@ func TestGroupI18nLocalizeUsesPreferredLanguageAndFallback(t *testing.T) {
 func TestCanonicalLocale(t *testing.T) {
 	if got := CanonicalLocale("zh-hant-tw"); got != "zh-Hant-TW" {
 		t.Fatalf("CanonicalLocale() = %q", got)
+	}
+}
+
+func TestNormalizeGroupI18nRejectsDuplicateCanonicalLocales(t *testing.T) {
+	_, err := NormalizeGroupI18n(GroupI18n{
+		"en": {Name: "one"},
+		"EN": {Name: "two"},
+	})
+	if err == nil {
+		t.Fatal("expected duplicate locale error")
+	}
+}
+
+func TestNormalizeGroupI18nTrimsAndDropsEmptyEntries(t *testing.T) {
+	got, err := NormalizeGroupI18n(GroupI18n{
+		"en-us": {Name: "  English  ", Description: "  "},
+		"zh":    {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["en-US"].Name != "English" || got["en-US"].Description != "" {
+		t.Fatalf("normalized i18n = %#v", got)
 	}
 }

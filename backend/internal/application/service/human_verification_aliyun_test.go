@@ -7,6 +7,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/stretchr/testify/require"
 )
 
@@ -44,9 +46,9 @@ func aliyunHumanVerificationSettings() map[string]string {
 
 func TestAliyunCaptchaVerificationUsesSingleSnapshotAndNormalizedCredentials(t *testing.T) {
 	repo := &humanVerificationSettingRepoSpy{values: aliyunHumanVerificationSettings()}
-	settings := NewSettingService(repo, nil)
+	settings := appsettings.NewSettingService(repo, nil)
 	verifier := &aliyunCaptchaVerifierSpy{}
-	humanVerification := NewHumanVerificationServiceWithAliyun(settings, nil, nil, nil, nil, verifier)
+	humanVerification := identity.NewHumanVerificationServiceWithAliyun(settings, nil, nil, nil, nil, verifier)
 
 	err := humanVerification.VerifyProof(context.Background(), HumanVerificationProof{Token: " captcha-param "}, "", false)
 
@@ -57,7 +59,7 @@ func TestAliyunCaptchaVerificationUsesSingleSnapshotAndNormalizedCredentials(t *
 		AccessKeyID:     "ak-id",
 		AccessKeySecret: "ak-secret",
 		SceneID:         "scene-1",
-		Endpoint:        aliyunCaptchaEndpointSGP,
+		Endpoint:        appsettings.AliyunCaptchaEndpointSGP,
 	}, verifier.credentials)
 	require.Equal(t, "captcha-param", verifier.param)
 }
@@ -65,34 +67,34 @@ func TestAliyunCaptchaVerificationUsesSingleSnapshotAndNormalizedCredentials(t *
 func TestAliyunCaptchaVerificationRejectsEmptyProofBeforeVerifier(t *testing.T) {
 	repo := &humanVerificationSettingRepoSpy{values: aliyunHumanVerificationSettings()}
 	verifier := &aliyunCaptchaVerifierSpy{}
-	humanVerification := NewHumanVerificationServiceWithAliyun(NewSettingService(repo, nil), nil, nil, nil, nil, verifier)
+	humanVerification := identity.NewHumanVerificationServiceWithAliyun(appsettings.NewSettingService(repo, nil), nil, nil, nil, nil, verifier)
 
 	err := humanVerification.VerifyProof(context.Background(), HumanVerificationProof{}, "", false)
 
-	require.ErrorIs(t, err, ErrAliyunCaptchaVerificationFailed)
+	require.ErrorIs(t, err, identity.ErrAliyunCaptchaVerificationFailed)
 	require.Zero(t, verifier.calls)
 }
 
 func TestAliyunCaptchaVerificationFailsClosedOnVerifierError(t *testing.T) {
 	repo := &humanVerificationSettingRepoSpy{values: aliyunHumanVerificationSettings()}
 	verifier := &aliyunCaptchaVerifierSpy{err: errors.New("upstream unavailable")}
-	humanVerification := NewHumanVerificationServiceWithAliyun(NewSettingService(repo, nil), nil, nil, nil, nil, verifier)
+	humanVerification := identity.NewHumanVerificationServiceWithAliyun(appsettings.NewSettingService(repo, nil), nil, nil, nil, nil, verifier)
 
 	err := humanVerification.VerifyProof(context.Background(), HumanVerificationProof{Token: "param"}, "", false)
 
-	require.ErrorIs(t, err, ErrAliyunCaptchaVerificationFailed)
+	require.ErrorIs(t, err, identity.ErrAliyunCaptchaVerificationFailed)
 }
 
 func TestAliyunCaptchaActionGateOnlyRunsForAliyunProvider(t *testing.T) {
 	verifier := &aliyunCaptchaVerifierSpy{}
-	settings := NewSettingService(&humanVerificationSettingRepoSpy{values: aliyunHumanVerificationSettings()}, nil)
-	humanVerification := NewHumanVerificationServiceWithAliyun(settings, nil, nil, nil, nil, verifier)
+	settings := appsettings.NewSettingService(&humanVerificationSettingRepoSpy{values: aliyunHumanVerificationSettings()}, nil)
+	humanVerification := identity.NewHumanVerificationServiceWithAliyun(settings, nil, nil, nil, nil, verifier)
 
 	require.NoError(t, humanVerification.VerifyActionCaptchaIfEnabled(context.Background(), HumanVerificationProof{Token: "param"}, ""))
 	require.Equal(t, 1, verifier.calls)
 
-	settings = NewSettingService(&humanVerificationSettingRepoSpy{values: map[string]string{}}, nil)
-	humanVerification = NewHumanVerificationServiceWithAliyun(settings, nil, nil, nil, nil, verifier)
+	settings = appsettings.NewSettingService(&humanVerificationSettingRepoSpy{values: map[string]string{}}, nil)
+	humanVerification = identity.NewHumanVerificationServiceWithAliyun(settings, nil, nil, nil, nil, verifier)
 	require.NoError(t, humanVerification.VerifyActionCaptchaIfEnabled(context.Background(), HumanVerificationProof{}, ""))
 	require.Equal(t, 1, verifier.calls)
 }
@@ -115,7 +117,7 @@ func TestValidateAliyunCaptchaPrefix(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateAliyunCaptchaPrefix(tt.prefix)
+			err := appsettings.ValidateAliyunCaptchaPrefix(tt.prefix)
 			if tt.wantErr {
 				require.Error(t, err)
 				return

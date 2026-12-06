@@ -10,8 +10,11 @@ import (
 	"testing"
 	"time"
 
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
+	tokenrefresh "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/refresh"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/maputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
-	"github.com/imroc/req/v3"
+	req "github.com/imroc/req/v3"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,7 +35,7 @@ func TestRefreshIfNeeded_OpenAIEnrichmentTimeoutKeepsRotatedCredentials(t *testi
 	account.Credentials["expires_at"] = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
 	repo := &refreshAPIAccountRepo{account: account, respectReadContext: true}
 	client := &openAIRotationClientStub{}
-	oauthService := NewOpenAIOAuthService(nil, client)
+	oauthService := openaiupstream.NewOpenAIOAuthService(nil, client)
 	defer oauthService.Stop()
 	privacyCalls := 0
 	oauthService.SetPrivacyClientFactory(func(context.Context, string) (*req.Client, error) {
@@ -46,9 +49,9 @@ func TestRefreshIfNeeded_OpenAIEnrichmentTimeoutKeepsRotatedCredentials(t *testi
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	executor := NewOpenAITokenRefresher(oauthService, repo)
+	executor := openaiupstream.NewOpenAITokenRefresher(oauthService, repo)
 
-	result, err := NewOAuthRefreshAPI(repo, nil).RefreshIfNeeded(ctx, account, executor, time.Hour)
+	result, err := tokenrefresh.NewOAuthRefreshAPI(repo, nil).RefreshIfNeeded(ctx, account, executor, time.Hour)
 
 	require.NoError(t, err)
 	require.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
@@ -76,7 +79,7 @@ func TestRefreshIfNeeded_OpenAILockLeaseReservesPersistenceBudget(t *testing.T) 
 		},
 	}
 
-	_, err := NewOAuthRefreshAPI(repo, cache).RefreshIfNeeded(context.Background(), account, executor, time.Hour)
+	_, err := tokenrefresh.NewOAuthRefreshAPI(repo, cache).RefreshIfNeeded(context.Background(), account, executor, time.Hour)
 
 	require.NoError(t, err)
 	require.Positive(t, executorBudget)
@@ -96,9 +99,9 @@ func TestRefreshIfNeeded_OpenAIShortLockLeaseDoesNotConsumeRefreshToken(t *testi
 				credentials:  map[string]any{"access_token": "rotated-access", "refresh_token": "rotated-refresh"},
 			}
 
-			_, err := NewOAuthRefreshAPI(repo, cache, lease).RefreshIfNeeded(context.Background(), account, executor, time.Hour)
+			_, err := tokenrefresh.NewOAuthRefreshAPI(repo, cache, lease).RefreshIfNeeded(context.Background(), account, executor, time.Hour)
 
-			var configuration *providerConfigurationRefreshError
+			var configuration *tokenrefresh.ProviderConfigurationRefreshError
 			require.ErrorAs(t, err, &configuration)
 			require.Zero(t, executor.refreshCalls)
 			require.Zero(t, repo.openAISuccessCASCalls)
@@ -112,7 +115,7 @@ func TestRefreshIfNeeded_OpenAILateSuccessPersistsWithBoundedContext(t *testing.
 	for _, cancellation := range []string{"deadline", "parent cancellation"} {
 		t.Run(cancellation, func(t *testing.T) {
 			account := openAIRefreshTestAccount()
-			expected := shallowCopyMap(account.Credentials)
+			expected := maputil.ShallowCopyMap(account.Credentials)
 			repo := &refreshAPIAccountRepo{account: account, respectReadContext: true}
 			cache := &refreshAPICacheStub{lockResult: true}
 			ctx, cancel := context.WithCancel(context.Background())
@@ -132,7 +135,7 @@ func TestRefreshIfNeeded_OpenAILateSuccessPersistsWithBoundedContext(t *testing.
 				},
 			}
 
-			result, err := NewOAuthRefreshAPI(repo, cache).RefreshIfNeeded(ctx, account, executor, time.Hour)
+			result, err := tokenrefresh.NewOAuthRefreshAPI(repo, cache).RefreshIfNeeded(ctx, account, executor, time.Hour)
 
 			require.NoError(t, err)
 			require.True(t, result.Refreshed)
@@ -161,7 +164,7 @@ func openAIRefreshTestAccount() *Account {
 
 func TestRefreshIfNeeded_OpenAICASKeepsConcurrentReauthorization(t *testing.T) {
 	account := openAIRefreshTestAccount()
-	expected := shallowCopyMap(account.Credentials)
+	expected := maputil.ShallowCopyMap(account.Credentials)
 	repo := &refreshAPIAccountRepo{account: account}
 	repo.beforeSuccessCAS = func(repo *refreshAPIAccountRepo) {
 		repo.account.Credentials = map[string]any{
@@ -173,7 +176,7 @@ func TestRefreshIfNeeded_OpenAICASKeepsConcurrentReauthorization(t *testing.T) {
 		credentials:  map[string]any{"access_token": "rotated-access", "refresh_token": "rotated-refresh"},
 	}
 
-	result, err := NewOAuthRefreshAPI(repo, nil).RefreshIfNeeded(context.Background(), account, executor, time.Hour)
+	result, err := tokenrefresh.NewOAuthRefreshAPI(repo, nil).RefreshIfNeeded(context.Background(), account, executor, time.Hour)
 
 	require.NoError(t, err)
 	require.False(t, result.Refreshed)
@@ -198,9 +201,9 @@ func TestRefreshIfNeeded_OpenAIPersistenceFailureContainsProvider(t *testing.T) 
 				credentials:  map[string]any{"access_token": "rotated-access", "refresh_token": "rotated-refresh"},
 			}
 
-			_, err := NewOAuthRefreshAPI(repo, nil).RefreshIfNeeded(context.Background(), account, executor, time.Hour)
+			_, err := tokenrefresh.NewOAuthRefreshAPI(repo, nil).RefreshIfNeeded(context.Background(), account, executor, time.Hour)
 
-			var containment *providerCycleContainmentRefreshError
+			var containment *tokenrefresh.ProviderCycleContainmentRefreshError
 			require.ErrorAs(t, err, &containment)
 			require.Equal(t, 1, executor.refreshCalls)
 			require.Equal(t, 1, repo.openAISuccessCASCalls)
@@ -220,7 +223,7 @@ func TestRefreshIfNeeded_OpenAICanceledWithoutSuccessfulCredentialsDoesNotPersis
 			defer cancel()
 			executor := &refreshAPIExecutorStub{needsRefresh: true, err: refreshErr, onRefresh: cancel}
 
-			_, err := NewOAuthRefreshAPI(repo, nil).RefreshIfNeeded(ctx, account, executor, time.Hour)
+			_, err := tokenrefresh.NewOAuthRefreshAPI(repo, nil).RefreshIfNeeded(ctx, account, executor, time.Hour)
 
 			require.Error(t, err)
 			require.Zero(t, repo.openAISuccessCASCalls)
@@ -242,7 +245,7 @@ func (r *refreshAPIAccountRepo) UpdateOpenAIOAuthCredentialsIfUnchanged(
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	r.lastExpectedCredentials = shallowCopyMap(expectedCredentials)
+	r.lastExpectedCredentials = maputil.ShallowCopyMap(expectedCredentials)
 	r.lastExpectedProxyID = expectedProxyID
 	if r.beforeSuccessCAS != nil {
 		r.beforeSuccessCAS(r)
@@ -258,7 +261,7 @@ func (r *refreshAPIAccountRepo) UpdateOpenAIOAuthCredentialsIfUnchanged(
 	}
 	r.updateCalls++
 	r.updateCredentialsCalls++
-	r.account.Credentials = shallowCopyMap(credentials)
+	r.account.Credentials = maputil.ShallowCopyMap(credentials)
 	return true, nil
 }
 
@@ -284,7 +287,7 @@ func TestOAuthRefreshAPI_RefreshNowForcesFutureExpiryRefresh(t *testing.T) {
 		},
 	}
 
-	result, err := NewOAuthRefreshAPI(repo, nil).RefreshNow(context.Background(), account, executor)
+	result, err := tokenrefresh.NewOAuthRefreshAPI(repo, nil).RefreshNow(context.Background(), account, executor)
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -316,8 +319,8 @@ func TestOpenAITokenProvider_RefreshAfterUnauthorizedForcesRefresh(t *testing.T)
 			"expires_at":    time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339),
 		},
 	}
-	provider := NewOpenAITokenProvider(repo, cache, nil)
-	provider.SetRefreshAPI(NewOAuthRefreshAPI(repo, cache), executor)
+	provider := openaiupstream.NewOpenAITokenProvider(repo, cache, nil)
+	provider.SetRefreshAPI(tokenrefresh.NewOAuthRefreshAPI(repo, cache), executor)
 
 	err := provider.RefreshAfterUnauthorized(context.Background(), account)
 

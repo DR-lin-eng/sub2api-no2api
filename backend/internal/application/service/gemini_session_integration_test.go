@@ -3,12 +3,14 @@ package service
 import (
 	"testing"
 
+	appsessions "github.com/DR-lin-eng/sub2api-no2api/internal/application/sessions"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 )
 
 // TestGeminiSessionContinuousConversation 测试连续会话的摘要链匹配
 func TestGeminiSessionContinuousConversation(t *testing.T) {
-	store := NewDigestSessionStore()
+	store := appsessions.NewDigestSessionStore()
 	groupID := int64(1)
 	prefixHash := "test_prefix_hash"
 	sessionUUID := "session-uuid-12345"
@@ -23,7 +25,7 @@ func TestGeminiSessionContinuousConversation(t *testing.T) {
 			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "Hello, what's your name?"}}},
 		},
 	}
-	chain1 := BuildGeminiDigestChain(req1)
+	chain1 := geminiupstream.BuildGeminiDigestChain(req1)
 	t.Logf("Round 1 chain: %s", chain1)
 
 	// 第一轮：没有找到会话，创建新会话
@@ -46,7 +48,7 @@ func TestGeminiSessionContinuousConversation(t *testing.T) {
 			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "What can you do?"}}},
 		},
 	}
-	chain2 := BuildGeminiDigestChain(req2)
+	chain2 := geminiupstream.BuildGeminiDigestChain(req2)
 	t.Logf("Round 2 chain: %s", chain2)
 
 	// 第二轮：应该能找到会话（通过前缀匹配）
@@ -77,7 +79,7 @@ func TestGeminiSessionContinuousConversation(t *testing.T) {
 			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "Great, help me write some Go code"}}},
 		},
 	}
-	chain3 := BuildGeminiDigestChain(req3)
+	chain3 := geminiupstream.BuildGeminiDigestChain(req3)
 	t.Logf("Round 3 chain: %s", chain3)
 
 	// 第三轮：应该能找到会话（通过第二轮的前缀匹配）
@@ -95,7 +97,7 @@ func TestGeminiSessionContinuousConversation(t *testing.T) {
 
 // TestGeminiSessionDifferentConversations 测试不同会话不会错误匹配
 func TestGeminiSessionDifferentConversations(t *testing.T) {
-	store := NewDigestSessionStore()
+	store := appsessions.NewDigestSessionStore()
 	groupID := int64(1)
 	prefixHash := "test_prefix_hash"
 
@@ -105,7 +107,7 @@ func TestGeminiSessionDifferentConversations(t *testing.T) {
 			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "Tell me about Go programming"}}},
 		},
 	}
-	chain1 := BuildGeminiDigestChain(req1)
+	chain1 := geminiupstream.BuildGeminiDigestChain(req1)
 	store.Save(groupID, prefixHash, chain1, "session-1", 100, "")
 
 	// 第二个完全不同的会话
@@ -114,7 +116,7 @@ func TestGeminiSessionDifferentConversations(t *testing.T) {
 			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "What's the weather today?"}}},
 		},
 	}
-	chain2 := BuildGeminiDigestChain(req2)
+	chain2 := geminiupstream.BuildGeminiDigestChain(req2)
 
 	// 不同会话不应该匹配
 	_, _, _, found := store.Find(groupID, prefixHash, chain2)
@@ -125,7 +127,7 @@ func TestGeminiSessionDifferentConversations(t *testing.T) {
 
 // TestGeminiSessionPrefixMatchingOrder 测试前缀匹配的优先级（最长匹配优先）
 func TestGeminiSessionPrefixMatchingOrder(t *testing.T) {
-	store := NewDigestSessionStore()
+	store := appsessions.NewDigestSessionStore()
 	groupID := int64(1)
 	prefixHash := "test_prefix_hash"
 

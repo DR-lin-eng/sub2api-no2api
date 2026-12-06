@@ -1,0 +1,142 @@
+package service
+
+import geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
+
+// Compatibility names retain the pre-migration application API.
+var BuildGeminiDigestChain = geminiupstream.BuildGeminiDigestChain
+
+var DeclaredGeminiModelsCover = geminiupstream.DeclaredGeminiModelsCover
+
+var ErrGeminiCachedContentBusy = geminiupstream.ErrGeminiCachedContentBusy
+
+var ErrGeminiCachedContentLimit = geminiupstream.ErrGeminiCachedContentLimit
+
+var ErrGeminiCachedContentNoAccount = geminiupstream.ErrGeminiCachedContentNoAccount
+
+var ErrGeminiCachedContentNotFound = geminiupstream.ErrGeminiCachedContentNotFound
+
+var ErrGeminiCachedContentPersist = geminiupstream.ErrGeminiCachedContentPersist
+
+var ErrGeminiCachedContentUnavailable = geminiupstream.ErrGeminiCachedContentUnavailable
+
+var FormatGeminiSessionValue = geminiupstream.FormatGeminiSessionValue
+
+const GB = geminiupstream.GB
+
+type GeminiAccountSnapshotReader = geminiupstream.GeminiAccountSnapshotReader
+
+type GeminiAntigravityGateway = geminiupstream.GeminiAntigravityGateway
+
+type GeminiAuthURLResult = geminiupstream.GeminiAuthURLResult
+
+type GeminiCacheAccountSelector = geminiupstream.GeminiCacheAccountSelector
+
+var GeminiCacheStoragePricePerTokenHour = geminiupstream.GeminiCacheStoragePricePerTokenHour
+
+type GeminiCachedContentBinding = geminiupstream.GeminiCachedContentBinding
+
+type GeminiCachedContentCreateInput = geminiupstream.GeminiCachedContentCreateInput
+
+var GeminiCachedContentCreateResult = geminiupstream.GeminiCachedContentCreateResult
+
+var GeminiCachedContentExtendResult = geminiupstream.GeminiCachedContentExtendResult
+
+type GeminiCachedContentRequestError = geminiupstream.GeminiCachedContentRequestError
+
+type GeminiCachedContentService = geminiupstream.GeminiCachedContentService
+
+var GeminiCachedContentStorageTokenHours = geminiupstream.GeminiCachedContentStorageTokenHours
+
+type GeminiCachedContentUpstreamError = geminiupstream.GeminiCachedContentUpstreamError
+
+var GeminiCachedContentView = geminiupstream.GeminiCachedContentView
+
+type GeminiCliCodeAssistClient = geminiupstream.GeminiCliCodeAssistClient
+
+type GeminiExchangeCodeInput = geminiupstream.GeminiExchangeCodeInput
+
+type GeminiMessagesCompatService = geminiupstream.GeminiMessagesCompatService
+
+type GeminiOAuthCapabilities = geminiupstream.GeminiOAuthCapabilities
+
+type GeminiOAuthClient = geminiupstream.GeminiOAuthClient
+
+type GeminiOAuthService = geminiupstream.GeminiOAuthService
+
+type GeminiQuotaPolicy = geminiupstream.GeminiQuotaPolicy
+
+type GeminiQuotaService = geminiupstream.GeminiQuotaService
+
+type GeminiRateLimitPolicy = geminiupstream.GeminiRateLimitPolicy
+
+type GeminiRefreshCoordinator = geminiupstream.GeminiRefreshCoordinator
+
+const GeminiTierAIStudioFree = geminiupstream.GeminiTierAIStudioFree
+
+const GeminiTierAIStudioPaid = geminiupstream.GeminiTierAIStudioPaid
+
+const GeminiTierGCPEnterprise = geminiupstream.GeminiTierGCPEnterprise
+
+const GeminiTierGCPStandard = geminiupstream.GeminiTierGCPStandard
+
+const GeminiTierGoogleAIPro = geminiupstream.GeminiTierGoogleAIPro
+
+const GeminiTierGoogleAIUltra = geminiupstream.GeminiTierGoogleAIUltra
+
+const GeminiTierGoogleOneFree = geminiupstream.GeminiTierGoogleOneFree
+
+const GeminiTierGoogleOneUnknown = geminiupstream.GeminiTierGoogleOneUnknown
+
+var GeminiTokenCacheKey = geminiupstream.GeminiTokenCacheKey
+
+type GeminiTokenInfo = geminiupstream.GeminiTokenInfo
+
+type GeminiTokenProvider = geminiupstream.GeminiTokenProvider
+
+type GeminiTokenRefresher = geminiupstream.GeminiTokenRefresher
+
+var GenerateGeminiContentSessionHash = geminiupstream.GenerateGeminiContentSessionHash
+
+var GenerateGeminiDigestSessionKey = geminiupstream.GenerateGeminiDigestSessionKey
+
+var GenerateGeminiPrefixHash = geminiupstream.GenerateGeminiPrefixHash
+
+var IsGeminiExplicitCacheAccount = geminiupstream.IsGeminiExplicitCacheAccount
+
+var IsSafeGeminiModelPathSegment = geminiupstream.IsSafeGeminiModelPathSegment
+
+var NewGeminiCachedContentService = geminiupstream.NewGeminiCachedContentService
+
+var NewGeminiMessagesCompatService = geminiupstream.NewGeminiMessagesCompatService
+
+var NewGeminiOAuthService = geminiupstream.NewGeminiOAuthService
+
+var NewGeminiQuotaService = geminiupstream.NewGeminiQuotaService
+
+var NewGeminiTokenProvider = geminiupstream.NewGeminiTokenProvider
+
+var NewGeminiTokenRefresher = geminiupstream.NewGeminiTokenRefresher
+
+var ParseGeminiSessionValue = geminiupstream.ParseGeminiSessionValue
+
+var ProvideGeminiOAuthService = geminiupstream.ProvideGeminiOAuthService
+
+var ProvideGeminiTokenProvider = geminiupstream.ProvideGeminiTokenProvider
+
+const StorageTierAIPremium = geminiupstream.StorageTierAIPremium
+
+const StorageTierBasic = geminiupstream.StorageTierBasic
+
+const StorageTierFree = geminiupstream.StorageTierFree
+
+const StorageTierStandard = geminiupstream.StorageTierStandard
+
+const StorageTierUnlimited = geminiupstream.StorageTierUnlimited
+
+const TB = geminiupstream.TB
+
+type UpstreamHTTPResult = geminiupstream.UpstreamHTTPResult
+
+var WithGeminiCachedContentBound = geminiupstream.WithGeminiCachedContentBound
+
+var NewGeminiMessagesCompatServiceWithHeaderFilter = geminiupstream.NewGeminiMessagesCompatServiceWithHeaderFilter

@@ -11,9 +11,15 @@ import (
 	"testing"
 	"time"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -22,40 +28,40 @@ import (
 func TestKimiConcurrency403UsesShortCooldown(t *testing.T) {
 	for _, platform := range []string{PlatformKimi, PlatformOpenAI} {
 		t.Run(platform, func(t *testing.T) {
-			repo := &rateLimitAccountRepoStub{}
-			svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
-			body, err := json.Marshal(map[string]any{"error": map[string]any{"message": kimiConcurrentRequestLimitMessage}})
+			repo := &testutil.RateLimitAccountRepoStub{}
+			svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+			body, err := json.Marshal(map[string]any{"error": map[string]any{"message": appscheduler.KimiConcurrentRequestLimitMessage}})
 			require.NoError(t, err)
 			before := time.Now()
 			disabled := svc.HandleUpstreamError(context.Background(), &Account{ID: 13, Platform: platform, Type: AccountTypeAPIKey}, http.StatusForbidden, http.Header{}, body)
 			if platform == PlatformKimi {
 				require.False(t, disabled)
-				require.Zero(t, repo.setErrorCalls)
-				require.Zero(t, repo.tempCalls)
-				require.Equal(t, 1, repo.rateLimitedCalls)
-				require.WithinDuration(t, before.Add(time.Duration(defaultRateLimit429CooldownSeconds)*time.Second), repo.lastRateLimitedResetAt, 2*time.Second)
+				require.Zero(t, repo.SetErrorCalls)
+				require.Zero(t, repo.TempCalls)
+				require.Equal(t, 1, repo.RateLimitedCalls)
+				require.WithinDuration(t, before.Add(time.Duration(appscheduler.DefaultRateLimit429CooldownSeconds)*time.Second), repo.LastRateLimitedResetAt, 2*time.Second)
 			} else {
 				require.True(t, disabled)
-				require.Equal(t, 1, repo.setErrorCalls)
-				require.Zero(t, repo.rateLimitedCalls)
+				require.Equal(t, 1, repo.SetErrorCalls)
+				require.Zero(t, repo.RateLimitedCalls)
 			}
 		})
 	}
 }
 
 func TestKimiOther403RetainsErrorPolicy(t *testing.T) {
-	repo := &rateLimitAccountRepoStub{}
-	svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+	repo := &testutil.RateLimitAccountRepoStub{}
+	svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 	require.True(t, svc.HandleUpstreamError(context.Background(), &Account{ID: 14, Platform: PlatformKimi, Type: AccountTypeAPIKey}, http.StatusForbidden, http.Header{}, []byte(`{"error":{"message":"Access denied"}}`)))
-	require.Equal(t, 1, repo.setErrorCalls)
-	require.Zero(t, repo.rateLimitedCalls)
+	require.Equal(t, 1, repo.SetErrorCalls)
+	require.Zero(t, repo.RateLimitedCalls)
 }
 
 func TestAntigravitySystemIdentityPreservesUserContent(t *testing.T) {
 	input := json.RawMessage(`[{"role":"developer","content":[{"type":"input_text","text":"YoU aRe Codex, an agent based on GPT-6.1. Keep this instruction."},{"type":"input_text","text":"You are Claude Code, Anthropic's official CLI for Claude. Keep this too."}]},{"role":"user","content":"You are Codex, an agent based on GPT-6.1. User quotation."}]`)
 	req := &apicompat.ResponsesRequest{Model: "claude-sonnet-4-5", Instructions: "x-anthropic-billing-header: private\nYou are a Claude agent, built on Anthropic's Claude Agent SDK. Follow the user.", Input: input}
 	original := string(input)
-	out, err := convertAntigravityCompatResponsesToAnthropic(req)
+	out, err := antigravityupstream.ConvertAntigravityCompatResponsesToAnthropic(req)
 	require.NoError(t, err)
 	require.Equal(t, original, string(req.Input), "do not mutate the caller's request")
 	require.NotContains(t, string(out.System), "Codex")
@@ -69,7 +75,7 @@ func TestAntigravitySystemIdentityPreservesUserContent(t *testing.T) {
 
 func TestGrokDelegatedInputPreservesFragmentOrderAndOtherItems(t *testing.T) {
 	body := []byte(`{"model":"grok-4.5","input":[{"type":"message","role":"user","content":"hello","custom":123},{"type":"agent_message","content":[{"type":"input_text","text":"Task:"},{"type":"encrypted_content","encrypted_content":"plaintext body"}]},{"type":"agent_message","content":[]},{"type":"function_call_output","call_id":"call_1","output":"result"}]}`)
-	out, err := patchGrokResponsesBody(body, "grok-4.5")
+	out, err := gatewayprotocol.PatchGrokResponsesBody(body, "grok-4.5")
 	require.NoError(t, err)
 	require.Equal(t, "Task:plaintext body", gjson.GetBytes(out, "input.1.content").String())
 	require.Equal(t, "user", gjson.GetBytes(out, "input.1.role").String())
@@ -77,14 +83,14 @@ func TestGrokDelegatedInputPreservesFragmentOrderAndOtherItems(t *testing.T) {
 	require.Equal(t, "call_1", gjson.GetBytes(out, "input.2.call_id").String())
 	require.Equal(t, int64(3), gjson.GetBytes(out, "input.#").Int())
 	noAgent := []byte(`{"input":[{"role":"user","content":"hello"}]}`)
-	unchanged, err := normalizeGrokAgentMessages(noAgent)
+	unchanged, err := gatewayprotocol.NormalizeGrokAgentMessages(noAgent)
 	require.NoError(t, err)
 	require.Equal(t, string(noAgent), string(unchanged))
 }
 
 func TestAntigravitySystemNullTextIsNotReplaced(t *testing.T) {
 	raw := json.RawMessage(`[{"type":"input_text","text":"You are Codex, an agent based on GPT-6.1. Keep this."},{"type":"input_text","text":null}]`)
-	out, changed := neutralizeAntigravitySystemContent(raw)
+	out, changed := antigravityupstream.NeutralizeAntigravitySystemContent(raw)
 	require.True(t, changed)
 	require.Equal(t, "null", gjson.GetBytes(out, "1.text").Raw)
 	require.Contains(t, gjson.GetBytes(out, "0.text").String(), "Keep this.")
@@ -118,9 +124,9 @@ func BenchmarkSyncInstructionsDelta(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				if mode == "event_gate" {
-					_ = restoreOpenAIResponsesInstructionsEchoInEvent(nil, body, "response.output_text.delta")
+					_ = gatewaycore.RestoreOpenAIResponsesInstructionsEchoInEvent(nil, body, "response.output_text.delta")
 				} else {
-					_ = restoreOpenAIResponsesInstructionsAtPath(body, "response.instructions", "null")
+					_ = gatewaycore.RestoreOpenAIResponsesInstructionsAtPath(body, "response.instructions", "null")
 				}
 			}
 		})
@@ -190,7 +196,7 @@ func BenchmarkSyncAntigravitySystemHistory(b *testing.B) {
 					req := &apicompat.ResponsesRequest{Model: "claude-sonnet-4-5", Input: input}
 					var err error
 					if mode == "batched" {
-						_, err = convertAntigravityCompatResponsesToAnthropic(req)
+						_, err = antigravityupstream.ConvertAntigravityCompatResponsesToAnthropic(req)
 					} else {
 						_, err = upstreamAntigravityCompatReference(req)
 					}
@@ -218,8 +224,8 @@ func upstreamOpenAIImageSizeTiersReference(a *Account) []string {
 	case []string:
 		values = raw
 	}
-	tiers := make([]string, 0, len(openAIImageSizeTierOrder))
-	for _, tier := range openAIImageSizeTierOrder {
+	tiers := make([]string, 0, len(domain.OpenAIImageSizeTierOrder))
+	for _, tier := range domain.OpenAIImageSizeTierOrder {
 		for _, value := range values {
 			if strings.EqualFold(strings.TrimSpace(value), tier) {
 				tiers = append(tiers, tier)
@@ -227,7 +233,7 @@ func upstreamOpenAIImageSizeTiersReference(a *Account) []string {
 			}
 		}
 	}
-	if len(tiers) == 0 || len(tiers) == len(openAIImageSizeTierOrder) {
+	if len(tiers) == 0 || len(tiers) == len(domain.OpenAIImageSizeTierOrder) {
 		return nil
 	}
 	return tiers

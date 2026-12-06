@@ -15,7 +15,7 @@
 
 ## 被动监控视图策略
 
-三项管理员设置都默认保持升级前行为，由后端 [channel_monitor_viewer_policy.go](../../../../backend/internal/application/service/channel_monitor_viewer_policy.go) 读取：
+三项管理员设置都默认保持升级前行为，由后端 [channel_monitor_viewer_policy.go](../../../../backend/internal/application/channelmonitor/channel_monitor_viewer_policy.go) 读取：
 
 - `channel_monitor_user_group_scope`（默认关闭）：开启后登录用户的列表、详情、批量状态和排行只包含其可用分组（分组目标，或渠道所属任一分组）的被动监控；主动监控、管理员和 `/monitor/public` 分享页不受影响。
 - `channel_monitor_passive_min_samples`（默认 1）：被动窗口请求数低于该值时记为 `unknown`，不参与成功率评分。

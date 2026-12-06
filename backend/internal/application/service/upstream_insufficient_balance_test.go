@@ -8,24 +8,12 @@ import (
 	"net/http"
 	"testing"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
-
-type insufficientBalanceAccountRepoStub struct {
-	rateLimitAccountRepoStub
-	setSchedulableCalls int
-	lastSchedulableID   int64
-	lastSchedulable     bool
-	setSchedulableErr   error
-}
-
-func (r *insufficientBalanceAccountRepoStub) SetSchedulable(_ context.Context, id int64, schedulable bool) error {
-	r.setSchedulableCalls++
-	r.lastSchedulableID = id
-	r.lastSchedulable = schedulable
-	return r.setSchedulableErr
-}
 
 func TestIsUpstreamInsufficientBalanceError(t *testing.T) {
 	t.Parallel()
@@ -101,15 +89,15 @@ func TestIsUpstreamInsufficientBalanceError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, tt.want, isUpstreamInsufficientBalanceError(tt.statusCode, []byte(tt.body)))
+			require.Equal(t, tt.want, gatewayprotocol.IsUpstreamInsufficientBalanceError(tt.statusCode, []byte(tt.body)))
 		})
 	}
 }
 
 func TestRateLimitServiceInsufficientBalanceAutoDisable(t *testing.T) {
 	t.Run("missing switch keeps existing behavior", func(t *testing.T) {
-		repo := &insufficientBalanceAccountRepoStub{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.InsufficientBalanceAccountRepoStub{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		account := &Account{ID: 601, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Schedulable: true}
 
 		shouldDisable := svc.HandleUpstreamError(
@@ -121,14 +109,14 @@ func TestRateLimitServiceInsufficientBalanceAutoDisable(t *testing.T) {
 		)
 
 		require.False(t, shouldDisable)
-		require.Zero(t, repo.setSchedulableCalls)
+		require.Zero(t, repo.SetSchedulableCalls)
 		require.True(t, account.Schedulable)
 	})
 
 	t.Run("enabled switch disables non-pool account", func(t *testing.T) {
-		repo := &insufficientBalanceAccountRepoStub{}
-		blocker := &runtimeBlockRecorder{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.InsufficientBalanceAccountRepoStub{}
+		blocker := &testutil.RuntimeBlockRecorder{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		svc.SetAccountRuntimeBlocker(blocker)
 		account := &Account{
 			ID:          606,
@@ -147,18 +135,18 @@ func TestRateLimitServiceInsufficientBalanceAutoDisable(t *testing.T) {
 		)
 
 		require.True(t, shouldDisable)
-		require.Equal(t, 1, repo.setSchedulableCalls)
-		require.Equal(t, account.ID, repo.lastSchedulableID)
-		require.False(t, repo.lastSchedulable)
-		require.Len(t, blocker.accounts, 1)
-		require.Equal(t, "upstream_insufficient_balance", blocker.reasons[0])
-		require.Zero(t, repo.setErrorCalls)
+		require.Equal(t, 1, repo.SetSchedulableCalls)
+		require.Equal(t, account.ID, repo.LastSchedulableID)
+		require.False(t, repo.LastSchedulable)
+		require.Len(t, blocker.Accounts, 1)
+		require.Equal(t, "upstream_insufficient_balance", blocker.Reasons[0])
+		require.Zero(t, repo.SetErrorCalls)
 	})
 
 	t.Run("pool mode 402 bypasses automatic balance disable", func(t *testing.T) {
-		repo := &insufficientBalanceAccountRepoStub{}
-		blocker := &runtimeBlockRecorder{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.InsufficientBalanceAccountRepoStub{}
+		blocker := &testutil.RuntimeBlockRecorder{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		svc.SetAccountRuntimeBlocker(blocker)
 		account := &Account{
 			ID:          602,
@@ -182,16 +170,16 @@ func TestRateLimitServiceInsufficientBalanceAutoDisable(t *testing.T) {
 		)
 
 		require.False(t, shouldDisable)
-		require.Zero(t, repo.setSchedulableCalls)
+		require.Zero(t, repo.SetSchedulableCalls)
 		require.True(t, account.Schedulable)
-		require.Empty(t, blocker.accounts)
-		require.Zero(t, repo.setErrorCalls)
+		require.Empty(t, blocker.Accounts)
+		require.Zero(t, repo.SetErrorCalls)
 	})
 
 	t.Run("pool mode explicit custom 402 still disables", func(t *testing.T) {
-		repo := &insufficientBalanceAccountRepoStub{}
-		blocker := &runtimeBlockRecorder{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.InsufficientBalanceAccountRepoStub{}
+		blocker := &testutil.RuntimeBlockRecorder{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		svc.SetAccountRuntimeBlocker(blocker)
 		account := &Account{
 			ID:          605,
@@ -215,16 +203,16 @@ func TestRateLimitServiceInsufficientBalanceAutoDisable(t *testing.T) {
 		)
 
 		require.True(t, shouldDisable)
-		require.Zero(t, repo.setSchedulableCalls)
-		require.Equal(t, 1, repo.setErrorCalls)
-		require.Len(t, blocker.accounts, 1)
-		require.Equal(t, "auth_error", blocker.reasons[0])
+		require.Zero(t, repo.SetSchedulableCalls)
+		require.Equal(t, 1, repo.SetErrorCalls)
+		require.Len(t, blocker.Accounts, 1)
+		require.Equal(t, "auth_error", blocker.Reasons[0])
 	})
 
 	t.Run("persistence failure still fails over without a permanent runtime block", func(t *testing.T) {
-		repo := &insufficientBalanceAccountRepoStub{setSchedulableErr: errors.New("db unavailable")}
-		blocker := &runtimeBlockRecorder{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.InsufficientBalanceAccountRepoStub{SetSchedulableErr: errors.New("db unavailable")}
+		blocker := &testutil.RuntimeBlockRecorder{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		svc.SetAccountRuntimeBlocker(blocker)
 		account := &Account{
 			ID:          603,
@@ -240,15 +228,15 @@ func TestRateLimitServiceInsufficientBalanceAutoDisable(t *testing.T) {
 		)
 
 		require.True(t, shouldDisable)
-		require.Equal(t, 1, repo.setSchedulableCalls)
+		require.Equal(t, 1, repo.SetSchedulableCalls)
 		require.True(t, account.Schedulable)
-		require.Empty(t, blocker.accounts)
+		require.Empty(t, blocker.Accounts)
 	})
 
 	t.Run("balance shortage still disables Codex prewarm account on 429", func(t *testing.T) {
-		repo := &insufficientBalanceAccountRepoStub{}
-		blocker := &runtimeBlockRecorder{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.InsufficientBalanceAccountRepoStub{}
+		blocker := &testutil.RuntimeBlockRecorder{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		svc.SetAccountRuntimeBlocker(blocker)
 		account := &Account{
 			ID:          604,
@@ -270,11 +258,11 @@ func TestRateLimitServiceInsufficientBalanceAutoDisable(t *testing.T) {
 		)
 
 		require.True(t, shouldDisable)
-		require.Equal(t, 1, repo.setSchedulableCalls)
-		require.False(t, repo.lastSchedulable)
+		require.Equal(t, 1, repo.SetSchedulableCalls)
+		require.False(t, repo.LastSchedulable)
 		require.True(t, account.Schedulable, "request snapshots remain immutable after persistence")
-		require.Len(t, blocker.accounts, 1)
-		require.Equal(t, "upstream_insufficient_balance", blocker.reasons[0])
+		require.Len(t, blocker.Accounts, 1)
+		require.Equal(t, "upstream_insufficient_balance", blocker.Reasons[0])
 	})
 }
 

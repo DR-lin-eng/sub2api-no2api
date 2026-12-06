@@ -1,15 +1,11 @@
 package service
 
 import (
-	"bytes"
 	"context"
-	"errors"
-	"log"
-	"testing"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
-	"github.com/stretchr/testify/require"
 )
 
 type subscriptionExpiryRepoStub struct {
@@ -21,23 +17,23 @@ func (r *subscriptionExpiryRepoStub) Create(context.Context, *UserSubscription) 
 }
 
 func (r *subscriptionExpiryRepoStub) GetByID(context.Context, int64) (*UserSubscription, error) {
-	return nil, ErrSubscriptionNotFound
+	return nil, domain.ErrSubscriptionNotFound
 }
 
 func (r *subscriptionExpiryRepoStub) GetByIDForUpdate(context.Context, int64) (*UserSubscription, error) {
-	return nil, ErrSubscriptionNotFound
+	return nil, domain.ErrSubscriptionNotFound
 }
 
 func (r *subscriptionExpiryRepoStub) GetByIDIncludeDeleted(context.Context, int64) (*UserSubscription, error) {
-	return nil, ErrSubscriptionNotFound
+	return nil, domain.ErrSubscriptionNotFound
 }
 
 func (r *subscriptionExpiryRepoStub) GetByUserIDAndGroupID(context.Context, int64, int64) (*UserSubscription, error) {
-	return nil, ErrSubscriptionNotFound
+	return nil, domain.ErrSubscriptionNotFound
 }
 
 func (r *subscriptionExpiryRepoStub) GetActiveByUserIDAndGroupID(context.Context, int64, int64) (*UserSubscription, error) {
-	return nil, ErrSubscriptionNotFound
+	return nil, domain.ErrSubscriptionNotFound
 }
 
 func (r *subscriptionExpiryRepoStub) Update(context.Context, *UserSubscription) error {
@@ -49,7 +45,7 @@ func (r *subscriptionExpiryRepoStub) Delete(context.Context, int64) error {
 }
 
 func (r *subscriptionExpiryRepoStub) Restore(context.Context, int64, string) (*UserSubscription, error) {
-	return nil, ErrSubscriptionNotFound
+	return nil, domain.ErrSubscriptionNotFound
 }
 
 func (r *subscriptionExpiryRepoStub) ListByUserID(context.Context, int64) ([]UserSubscription, error) {
@@ -123,7 +119,7 @@ type subscriptionExpirySettingRepoStub struct {
 }
 
 func (r *subscriptionExpirySettingRepoStub) Get(context.Context, string) (*Setting, error) {
-	return nil, ErrSettingNotFound
+	return nil, domain.ErrSettingNotFound
 }
 
 func (r *subscriptionExpirySettingRepoStub) GetValue(_ context.Context, key string) (string, error) {
@@ -132,7 +128,7 @@ func (r *subscriptionExpirySettingRepoStub) GetValue(_ context.Context, key stri
 	}
 	value, ok := r.values[key]
 	if !ok {
-		return "", ErrSettingNotFound
+		return "", domain.ErrSettingNotFound
 	}
 	return value, nil
 }
@@ -155,57 +151,4 @@ func (r *subscriptionExpirySettingRepoStub) GetAll(context.Context) (map[string]
 
 func (r *subscriptionExpirySettingRepoStub) Delete(context.Context, string) error {
 	return nil
-}
-
-func TestSubscriptionExpiryService_ExpiryReminderEnabledDefaultsToTrue(t *testing.T) {
-	svc := NewSubscriptionExpiryService(nil, time.Minute)
-	svc.SetSettingRepository(&subscriptionExpirySettingRepoStub{values: map[string]string{}})
-
-	require.True(t, svc.expiryReminderEnabled(context.Background()))
-}
-
-func TestSubscriptionExpiryService_ExpiryReminderDisabledSkipsSubscriptionScan(t *testing.T) {
-	repo := &subscriptionExpiryRepoStub{}
-	settingRepo := &subscriptionExpirySettingRepoStub{
-		values: map[string]string{SettingKeySubscriptionExpiryNotifyEnabled: "false"},
-	}
-	svc := NewSubscriptionExpiryService(repo, time.Minute)
-	svc.SetSettingRepository(settingRepo)
-	svc.SetNotificationEmailService(NewNotificationEmailService(settingRepo, nil))
-
-	svc.sendExpiryReminders(context.Background())
-
-	require.Zero(t, repo.listCalls)
-}
-
-func TestSubscriptionExpiryService_ExpiryReminderSettingReadErrorFailsClosed(t *testing.T) {
-	svc := NewSubscriptionExpiryService(nil, time.Minute)
-	svc.SetSettingRepository(&subscriptionExpirySettingRepoStub{err: errors.New("db down")})
-
-	require.False(t, svc.expiryReminderEnabled(context.Background()))
-}
-
-func TestSubscriptionExpiryService_MissingSMTPSkipsReminderScanAndWarnsOnce(t *testing.T) {
-	repo := &subscriptionExpiryRepoStub{}
-	settings := &subscriptionExpirySettingRepoStub{values: map[string]string{}}
-	emailService := NewEmailService(settings, nil)
-	svc := NewSubscriptionExpiryService(repo, time.Minute)
-	svc.SetSettingRepository(settings)
-	svc.SetNotificationEmailService(NewNotificationEmailService(settings, emailService))
-
-	var logs bytes.Buffer
-	previousWriter := log.Writer()
-	previousFlags := log.Flags()
-	log.SetOutput(&logs)
-	log.SetFlags(0)
-	t.Cleanup(func() {
-		log.SetOutput(previousWriter)
-		log.SetFlags(previousFlags)
-	})
-
-	svc.sendExpiryReminders(context.Background())
-	svc.sendExpiryReminders(context.Background())
-
-	require.Zero(t, repo.listCalls)
-	require.Equal(t, 1, bytes.Count(logs.Bytes(), []byte("SMTP is not configured")))
 }

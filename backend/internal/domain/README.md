@@ -4,6 +4,9 @@
 
 | 文件/目录 | 作用 |
 | --- | --- |
+| `account*.go`、`user.go`、`group*.go`、`api_key*.go`、`proxy.go` | 共享实体、账号能力和纯映射/额度规则 |
+| `gateway_service.go`、`openai_gateway_service.go` | 跨协议结果、用量和错误值对象 |
+| `setting*.go`、`ops*.go` | 持久设置与观测的值对象；IO 由应用 owner 负责 |
 | `announcement.go` | 公告领域规则 |
 | `constants.go` | 稳定领域常量 |
 | `platforms.go` | 具体平台静态清单：网关族、CN/多协议/按模型路由成员关系；行为仍归各平台 owner |

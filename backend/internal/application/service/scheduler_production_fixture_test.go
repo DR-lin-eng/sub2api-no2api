@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/stretchr/testify/require"
 )
 
@@ -85,7 +87,7 @@ func TestSchedulerProductionFixture_NewAndOldSelectionsRespectWeights(t *testing
 
 func selectFixtureAccountsWithBothEngines(t *testing.T, groupID int64, platform string, candidates []*Account) (*Account, *Account) {
 	t.Helper()
-	cache := newSchedulerV2CacheStub()
+	cache := NewSchedulerV2CacheStub()
 	cache.legacySnapshot = append([]*Account(nil), candidates...)
 	values := make([]Account, 0, len(candidates))
 	for _, account := range candidates {
@@ -98,15 +100,15 @@ func selectFixtureAccountsWithBothEngines(t *testing.T, groupID int64, platform 
 		mode = SchedulerModeSingle
 	}
 	bucket := SchedulerBucket{GroupID: groupID, Platform: platform, Mode: mode}
-	setSchedulerV2StubIndex(t, cache, bucket, values)
-	snapshot := NewSchedulerSnapshotService(cache, nil, nil, nil, &config.Config{})
+	SetSchedulerV2StubIndex(t, cache, bucket, values)
+	snapshot := appscheduler.NewSchedulerSnapshotService(cache, nil, nil, nil, &config.Config{})
 
 	selectAccount := func() (*Account, error) {
 		if platform == PlatformOpenAI || platform == PlatformGrok {
-			gateway := &OpenAIGatewayService{schedulerSnapshot: snapshot}
-			return gateway.selectAccountForModelWithExclusions(context.Background(), &groupID, platform, "", "", nil, false, 0, "", false)
+			gateway := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{schedulerSnapshot: nilcontract.Normalize[GatewaySchedulerSnapshotReader](snapshot)})
+			return gateway.InternalSelectAccountForModelWithExclusions(context.Background(), &groupID, platform, "", "", nil, false, 0, "", false)
 		}
-		gateway := &GatewayService{schedulerSnapshot: snapshot, cfg: &config.Config{}}
+		gateway := newGatewayForComposition(GatewayCompositionFixture{schedulerSnapshot: nilcontract.Normalize[GatewaySchedulerSnapshotReader](snapshot), cfg: &config.Config{}})
 		ctx := context.WithValue(context.Background(), ctxkey.ForcePlatform, platform)
 		return gateway.SelectAccountForModelWithExclusions(ctx, &groupID, "", "", nil)
 	}

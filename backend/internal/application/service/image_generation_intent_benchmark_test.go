@@ -3,6 +3,8 @@ package service
 import (
 	"strings"
 	"testing"
+
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 )
 
 var imageGenerationIntentBenchmarkResult bool
@@ -43,7 +45,7 @@ func BenchmarkIsImageGenerationIntent(b *testing.B) {
 
 	for _, benchmark := range benchmarks {
 		b.Run(benchmark.name, func(b *testing.B) {
-			if got := IsImageGenerationIntent("/v1/responses", "gpt-5.5", benchmark.body); got != benchmark.want {
+			if got := gatewaycore.IsImageGenerationIntent("/v1/responses", "gpt-5.5", benchmark.body); got != benchmark.want {
 				b.Fatalf("IsImageGenerationIntent() = %v, want %v", got, benchmark.want)
 			}
 			b.ReportAllocs()
@@ -51,7 +53,7 @@ func BenchmarkIsImageGenerationIntent(b *testing.B) {
 			b.ResetTimer()
 			var result bool
 			for i := 0; i < b.N; i++ {
-				result = IsImageGenerationIntent("/v1/responses", "gpt-5.5", benchmark.body)
+				result = gatewaycore.IsImageGenerationIntent("/v1/responses", "gpt-5.5", benchmark.body)
 			}
 			imageGenerationIntentBenchmarkResult = result
 		})
@@ -60,13 +62,13 @@ func BenchmarkIsImageGenerationIntent(b *testing.B) {
 
 func BenchmarkIsExplicitImageGenerationIntentLargeBody(b *testing.B) {
 	body := []byte(`{"model":"gpt-5.5","tools":[{"type":"namespace","name":"image_gen"}],"input":"` + strings.Repeat("x", 1<<20) + `","tool_choice":"auto"}`)
-	if IsExplicitImageGenerationIntent("/v1/responses", "gpt-5.5", body) {
+	if gatewaycore.IsExplicitImageGenerationIntent("/v1/responses", "gpt-5.5", body) {
 		b.Fatal("passive namespace must not be explicit image intent")
 	}
 	b.ReportAllocs()
 	b.SetBytes(int64(len(body)))
 	b.ResetTimer()
 	for range b.N {
-		imageGenerationIntentBenchmarkResult = IsExplicitImageGenerationIntent("/v1/responses", "gpt-5.5", body)
+		imageGenerationIntentBenchmarkResult = gatewaycore.IsExplicitImageGenerationIntent("/v1/responses", "gpt-5.5", body)
 	}
 }

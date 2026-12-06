@@ -3,6 +3,9 @@ package service
 import (
 	"context"
 	"testing"
+
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 )
 
 func TestRequestSchedulingTierValidationAndContext(t *testing.T) {
@@ -14,17 +17,17 @@ func TestRequestSchedulingTierValidationAndContext(t *testing.T) {
 		if !tier.Valid() {
 			t.Fatalf("expected tier %d to be valid", tier)
 		}
-		ctx := WithRequestSchedulingTier(context.Background(), tier)
-		got, ok := RequestSchedulingTierFromContextOK(ctx)
+		ctx := appscheduler.WithRequestSchedulingTier(context.Background(), tier)
+		got, ok := gatewaycore.RequestSchedulingTierFromContextOK(ctx)
 		if !ok || got != tier {
 			t.Fatalf("expected tier %d round trip, got %d, %v", tier, got, ok)
 		}
 	}
 
-	if got, ok := RequestSchedulingTierFromContextOK(context.Background()); ok || got != RequestSchedulingTierNormal {
+	if got, ok := gatewaycore.RequestSchedulingTierFromContextOK(context.Background()); ok || got != RequestSchedulingTierNormal {
 		t.Fatalf("absent tier must use normal without an explicit marker, got %d, %v", got, ok)
 	}
-	if got := NormalizeRequestSchedulingTier(99); got != RequestSchedulingTierNormal {
+	if got := appscheduler.NormalizeRequestSchedulingTier(99); got != RequestSchedulingTierNormal {
 		t.Fatalf("invalid tier must normalize to normal, got %d", got)
 	}
 }

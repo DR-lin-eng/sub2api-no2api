@@ -22,8 +22,8 @@
 
 - [usage_billing_repo.go](../../../backend/internal/infrastructure/repository/usage_billing_repo.go)：174 行起为完整账务效果；190–200 行仅跳过已删除 Key 自身计数的 `ErrAPIKeyNotFound`，其余数据库错误仍使事务失败。
 - [api_key_repo.go](../../../backend/internal/infrastructure/repository/api_key_repo.go)：382 行起使用 tombstone 与软删除，保留旧 ID 对应的账务关联，释放原密钥字符串。
-- [gateway_usage_billing.go](../../../backend/internal/application/service/gateway_usage_billing.go)：842 行起在结算失败时记录 0 实际费用；524 行起将结算 context 与客户端取消分离。
-- [openai_gateway_usage.go](../../../backend/internal/application/service/openai_gateway_usage.go)：459 行起具有相同的失败记录语义。
+- [gateway_usage_billing.go](../../../backend/internal/application/gateway/gateway_usage_billing.go)：842 行起在结算失败时记录 0 实际费用；524 行起将结算 context 与客户端取消分离。
+- [openai_gateway_usage.go](../../../backend/internal/application/gateway/openai_gateway_usage.go)：459 行起具有相同的失败记录语义。
 
 当前代码继续按请求开始时的用户、订阅和旧 Key ID 结算。用相同密钥字符串创建新 Key 会获得不同 ID，既不会免除旧请求费用，也不会把旧请求计数写到新 Key。
 

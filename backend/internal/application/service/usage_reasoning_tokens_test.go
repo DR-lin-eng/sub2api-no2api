@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,11 +28,11 @@ func TestReasoningUsageParsing(t *testing.T) {
 		{"overflow", `{"usage":{"input_tokens":12,"output_tokens":30,"output_tokens_details":{"reasoning_tokens":2147483648}}}`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := extractOpenAIUsageFromJSONBytes([]byte(tc.payload))
+			got, ok := gatewayprotocol.ExtractOpenAIUsageFromJSONBytes([]byte(tc.payload))
 			require.True(t, ok)
 			require.Equal(t, tc.want, got.ReasoningTokens)
 			require.Equal(t, 30, got.OutputTokens)
-			require.Equal(t, tc.want, extractCCStreamUsage(tc.payload).ReasoningTokens)
+			require.Equal(t, tc.want, gatewaycore.ExtractCCStreamUsage(tc.payload).ReasoningTokens)
 			var envelope map[string]json.RawMessage
 			require.NoError(t, json.Unmarshal([]byte(tc.payload), &envelope))
 			var typed apicompat.ResponsesUsage
@@ -38,10 +41,10 @@ func TestReasoningUsageParsing(t *testing.T) {
 				require.Error(t, err)
 			} else {
 				require.NoError(t, err)
-				require.Equal(t, tc.want, copyOpenAIUsageFromResponsesUsage(&typed).ReasoningTokens)
+				require.Equal(t, tc.want, gatewaycore.CopyOpenAIUsageFromResponsesUsage(&typed).ReasoningTokens)
 			}
 			stream := &OpenAIUsage{}
-			(&OpenAIGatewayService{}).parseSSEUsageBytes([]byte(`{"type":"response.completed","response":`+tc.payload+`}`), stream)
+			(newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{})).ParseSSEUsageBytes([]byte(`{"type":"response.completed","response":`+tc.payload+`}`), stream)
 			require.Equal(t, tc.want, stream.ReasoningTokens)
 			require.Equal(t, 30, stream.OutputTokens)
 		})
@@ -52,7 +55,7 @@ func reasoningCount(count int) *int { return &count }
 
 func TestReasoningUsageRecordedWithoutAdditionalCharge(t *testing.T) {
 	for _, count := range []*int{nil, reasoningCount(0), reasoningCount(250)} {
-		usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
+		usageRepo := &testutil.OpenAIRecordUsageLogRepoStub{Inserted: true}
 		userRepo := &openAIRecordUsageUserRepoStub{}
 		svc := newOpenAIRecordUsageServiceForTest(usageRepo, userRepo, &openAIRecordUsageSubRepoStub{}, nil)
 		usage := OpenAIUsage{InputTokens: 1200, OutputTokens: 300, ReasoningTokens: count}
@@ -61,10 +64,10 @@ func TestReasoningUsageRecordedWithoutAdditionalCharge(t *testing.T) {
 			APIKey: &APIKey{ID: 2}, User: &User{ID: 1}, Account: &Account{ID: 3, Type: AccountTypeAPIKey},
 		})
 		require.NoError(t, err)
-		require.NotNil(t, usageRepo.lastLog)
-		require.Equal(t, count, usageRepo.lastLog.ReasoningTokens)
-		require.Equal(t, 300, usageRepo.lastLog.OutputTokens)
-		require.InDelta(t, expectedOpenAICost(t, svc, "gpt-5.1", usage, 1.1).ActualCost, usageRepo.lastLog.ActualCost, 1e-12)
+		require.NotNil(t, usageRepo.LastLog)
+		require.Equal(t, count, usageRepo.LastLog.ReasoningTokens)
+		require.Equal(t, 300, usageRepo.LastLog.OutputTokens)
+		require.InDelta(t, expectedOpenAICost(t, svc, "gpt-5.1", usage, 1.1).ActualCost, usageRepo.LastLog.ActualCost, 1e-12)
 	}
 }
 
@@ -77,6 +80,6 @@ func TestGeminiReasoningUsage(t *testing.T) {
 		{`{"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"thoughtsTokenCount":0}}`, reasoningCount(0)},
 		{`{"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5}}`, nil},
 	} {
-		require.Equal(t, tc.want, extractGeminiUsage([]byte(tc.payload)).ReasoningTokens)
+		require.Equal(t, tc.want, gatewayprotocol.ExtractGeminiUsage([]byte(tc.payload)).ReasoningTokens)
 	}
 }

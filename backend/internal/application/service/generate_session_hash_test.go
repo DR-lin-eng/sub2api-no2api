@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"testing"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
 func mustParseSessionHashRequest(t *testing.T, body string, ctx *SessionContext) *ParsedRequest {
 	t.Helper()
-	parsed, err := ParseGatewayRequest(NewRequestBodyRef([]byte(body)), domain.PlatformAnthropic)
+	parsed, err := gatewayprotocol.ParseGatewayRequest(gatewayprotocol.NewRequestBodyRef([]byte(body)), domain.PlatformAnthropic)
 	require.NoError(t, err)
 	parsed.SessionContext = ctx
 	return parsed
@@ -20,7 +21,7 @@ func mustParseSessionHashRequest(t *testing.T, body string, ctx *SessionContext)
 
 func mustParseGeminiSessionHashRequest(t *testing.T, body string, ctx *SessionContext) *ParsedRequest {
 	t.Helper()
-	parsed, err := ParseGatewayRequest(NewRequestBodyRef([]byte(body)), domain.PlatformGemini)
+	parsed, err := gatewayprotocol.ParseGatewayRequest(gatewayprotocol.NewRequestBodyRef([]byte(body)), domain.PlatformGemini)
 	require.NoError(t, err)
 	parsed.SessionContext = ctx
 	return parsed
@@ -28,7 +29,7 @@ func mustParseGeminiSessionHashRequest(t *testing.T, body string, ctx *SessionCo
 
 func mustParseResponsesSessionHashRequest(t *testing.T, body string, ctx *SessionContext) *ParsedRequest {
 	t.Helper()
-	parsed, err := ParseGatewayRequest(NewRequestBodyRef([]byte(body)), "responses")
+	parsed, err := gatewayprotocol.ParseGatewayRequest(gatewayprotocol.NewRequestBodyRef([]byte(body)), "responses")
 	require.NoError(t, err)
 	parsed.SessionContext = ctx
 	return parsed
@@ -74,17 +75,17 @@ func geminiMsg(role string, texts ...string) map[string]any {
 }
 
 func TestGenerateSessionHash_NilParsedRequest(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	require.Empty(t, svc.GenerateSessionHash(nil))
 }
 
 func TestGenerateSessionHash_EmptyRequest(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	require.Empty(t, svc.GenerateSessionHash(&ParsedRequest{}))
 }
 
 func TestGenerateSessionHash_MetadataHasHighestPriority(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	metadata := "user_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2_account__session_123e4567-e89b-12d3-a456-426614174000"
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello")}, metadata), nil)
 
@@ -93,7 +94,7 @@ func TestGenerateSessionHash_MetadataHasHighestPriority(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SystemPlusMessages(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	withSystem := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello")}, ""), nil)
 	withoutSystem := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{msg("user", "hello")}, ""), nil)
 
@@ -105,7 +106,7 @@ func TestGenerateSessionHash_SystemPlusMessages(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SystemOnlyProducesHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", nil, ""), nil)
 
 	hash := svc.GenerateSessionHash(parsed)
@@ -113,7 +114,7 @@ func TestGenerateSessionHash_SystemOnlyProducesHash(t *testing.T) {
 }
 
 func TestGenerateSessionHash_DifferentSystemsSameMessages(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	parsed1 := mustParseSessionHashRequest(t, anthropicSessionBody("You are assistant A.", []any{msg("user", "hello")}, ""), nil)
 	parsed2 := mustParseSessionHashRequest(t, anthropicSessionBody("You are assistant B.", []any{msg("user", "hello")}, ""), nil)
 
@@ -123,7 +124,7 @@ func TestGenerateSessionHash_DifferentSystemsSameMessages(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SameSystemSameMessages(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	mk := func() *ParsedRequest {
 		return mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello"), msg("assistant", "hi")}, ""), nil)
 	}
@@ -134,7 +135,7 @@ func TestGenerateSessionHash_SameSystemSameMessages(t *testing.T) {
 }
 
 func TestGenerateSessionHash_DifferentMessagesProduceDifferentHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	parsed1 := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "help me with Go")}, ""), nil)
 	parsed2 := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "help me with Python")}, ""), nil)
 
@@ -144,7 +145,7 @@ func TestGenerateSessionHash_DifferentMessagesProduceDifferentHash(t *testing.T)
 }
 
 func TestGenerateSessionHash_DifferentSessionContextProducesDifferentHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody(nil, []any{msg("user", "hello")}, "")
 	parsed1 := mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "192.168.1.1", UserAgent: "Mozilla/5.0", APIKeyID: 100})
 	parsed2 := mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "10.0.0.1", UserAgent: "curl/7.0", APIKeyID: 200})
@@ -157,7 +158,7 @@ func TestGenerateSessionHash_DifferentSessionContextProducesDifferentHash(t *tes
 }
 
 func TestGenerateSessionHash_SameSessionContextProducesSameHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "192.168.1.1", UserAgent: "Mozilla/5.0", APIKeyID: 100}
 	body := anthropicSessionBody(nil, []any{msg("user", "hello")}, "")
 	mk := func() *ParsedRequest { return mustParseSessionHashRequest(t, body, ctx) }
@@ -168,7 +169,7 @@ func TestGenerateSessionHash_SameSessionContextProducesSameHash(t *testing.T) {
 }
 
 func TestGenerateSessionHash_MetadataOverridesSessionContext(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	metadata := "user_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2_account__session_123e4567-e89b-12d3-a456-426614174000"
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{msg("user", "hello")}, metadata), &SessionContext{ClientIP: "192.168.1.1", UserAgent: "Mozilla/5.0", APIKeyID: 100})
 
@@ -177,7 +178,7 @@ func TestGenerateSessionHash_MetadataOverridesSessionContext(t *testing.T) {
 }
 
 func TestGenerateSessionHash_MetadataJSON_HasHighestPriority(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	metadata := `{"device_id":"a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2","account_uuid":"","session_id":"c72554f2-1234-5678-abcd-123456789abc"}`
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello")}, metadata), nil)
 
@@ -186,7 +187,7 @@ func TestGenerateSessionHash_MetadataJSON_HasHighestPriority(t *testing.T) {
 }
 
 func TestGenerateSessionHash_NilSessionContextBackwardCompatible(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody(nil, []any{msg("user", "hello")}, "")
 	withCtx := mustParseSessionHashRequest(t, body, nil)
 	withoutCtx := mustParseSessionHashRequest(t, body, nil)
@@ -197,7 +198,7 @@ func TestGenerateSessionHash_NilSessionContextBackwardCompatible(t *testing.T) {
 }
 
 func TestGenerateSessionHash_ContinuousConversation_HashChangesWithMessages(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	round1 := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello")}, ""), ctx)
 	round2 := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello"), msg("assistant", "Hi there!"), msg("user", "How are you?")}, ""), ctx)
@@ -215,7 +216,7 @@ func TestGenerateSessionHash_ContinuousConversation_HashChangesWithMessages(t *t
 }
 
 func TestGenerateSessionHash_ContinuousConversation_SameRoundSameHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	body := anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello"), msg("assistant", "Hi there!"), msg("user", "How are you?")}, "")
 	mk := func() *ParsedRequest { return mustParseSessionHashRequest(t, body, ctx) }
@@ -226,7 +227,7 @@ func TestGenerateSessionHash_ContinuousConversation_SameRoundSameHash(t *testing
 }
 
 func TestGenerateSessionHash_ResponsesDifferentInputProducesDifferentHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "codex_cli_rs/0.1.0", APIKeyID: 1}
 	first := mustParseResponsesSessionHashRequest(t, `{"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"help me with Go"}]}]}`, ctx)
 	second := mustParseResponsesSessionHashRequest(t, `{"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"help me with Python"}]}]}`, ctx)
@@ -239,7 +240,7 @@ func TestGenerateSessionHash_ResponsesDifferentInputProducesDifferentHash(t *tes
 }
 
 func TestGenerateSessionHash_ResponsesGrowingInputKeepsStableHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "codex_cli_rs/0.1.0", APIKeyID: 1}
 	round1 := mustParseResponsesSessionHashRequest(t, `{"input":[{"type":"message","role":"developer","content":[{"type":"input_text","text":"Be concise."}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"help me with Go"}]}]}`, ctx)
 	round2 := mustParseResponsesSessionHashRequest(t, `{"input":[{"type":"message","role":"developer","content":[{"type":"input_text","text":"Be concise."}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"help me with Go"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Sure."}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"add tests"}]}]}`, ctx)
@@ -251,7 +252,7 @@ func TestGenerateSessionHash_ResponsesGrowingInputKeepsStableHash(t *testing.T) 
 }
 
 func TestGenerateSessionHash_MessagesPathIgnoresResponsesInput(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	first := mustParseResponsesSessionHashRequest(t, `{"messages":[{"role":"user","content":"hello"}],"input":"first"}`, ctx)
 	second := mustParseResponsesSessionHashRequest(t, `{"messages":[{"role":"user","content":"hello"}],"input":"second"}`, ctx)
@@ -262,7 +263,7 @@ func TestGenerateSessionHash_MessagesPathIgnoresResponsesInput(t *testing.T) {
 }
 
 func TestGenerateSessionHash_ResponsesInputDoesNotOverrideHigherPrioritySources(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 
 	t.Run("metadata user id", func(t *testing.T) {
@@ -280,7 +281,7 @@ func TestGenerateSessionHash_ResponsesInputDoesNotOverrideHigherPrioritySources(
 }
 
 func TestGenerateSessionHash_MessageRollback(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	original := mustParseSessionHashRequest(t, anthropicSessionBody("System prompt", []any{msg("user", "msg1"), msg("assistant", "reply1"), msg("user", "msg2"), msg("assistant", "reply2"), msg("user", "msg3")}, ""), ctx)
 	rollback := mustParseSessionHashRequest(t, anthropicSessionBody("System prompt", []any{msg("user", "msg1"), msg("assistant", "reply1"), msg("user", "msg2"), msg("assistant", "reply2"), msg("user", "different msg3")}, ""), ctx)
@@ -291,7 +292,7 @@ func TestGenerateSessionHash_MessageRollback(t *testing.T) {
 }
 
 func TestGenerateSessionHash_MessageRollbackSameContent(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	body := anthropicSessionBody("System prompt", []any{msg("user", "msg1"), msg("assistant", "reply1"), msg("user", "msg2")}, "")
 	mk := func() *ParsedRequest { return mustParseSessionHashRequest(t, body, ctx) }
@@ -302,7 +303,7 @@ func TestGenerateSessionHash_MessageRollbackSameContent(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SameSystemDifferentUsers(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	user1 := mustParseSessionHashRequest(t, anthropicSessionBody("You are a code reviewer.", []any{msg("user", "Review this Go code")}, ""), &SessionContext{ClientIP: "1.1.1.1", UserAgent: "vscode", APIKeyID: 1})
 	user2 := mustParseSessionHashRequest(t, anthropicSessionBody("You are a code reviewer.", []any{msg("user", "Review this Python code")}, ""), &SessionContext{ClientIP: "2.2.2.2", UserAgent: "vscode", APIKeyID: 2})
 
@@ -312,7 +313,7 @@ func TestGenerateSessionHash_SameSystemDifferentUsers(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SameSystemSameMessageDifferentContext(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello")}, "")
 	user1 := mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "1.1.1.1", UserAgent: "Mozilla/5.0", APIKeyID: 10})
 	user2 := mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "2.2.2.2", UserAgent: "Mozilla/5.0", APIKeyID: 20})
@@ -323,7 +324,7 @@ func TestGenerateSessionHash_SameSystemSameMessageDifferentContext(t *testing.T)
 }
 
 func TestGenerateSessionHash_SessionContext_IPDifference(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody(nil, []any{msg("user", "test")}, "")
 	base := func(ip string) *ParsedRequest {
 		return mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: ip, UserAgent: "same-ua", APIKeyID: 1})
@@ -335,7 +336,7 @@ func TestGenerateSessionHash_SessionContext_IPDifference(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SessionContext_UADifference(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody(nil, []any{msg("user", "test")}, "")
 	base := func(ua string) *ParsedRequest {
 		return mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "1.1.1.1", UserAgent: ua, APIKeyID: 1})
@@ -347,7 +348,7 @@ func TestGenerateSessionHash_SessionContext_UADifference(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SessionContext_UAVersionNoiseIgnored(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody(nil, []any{msg("user", "test")}, "")
 	base := func(ua string) *ParsedRequest {
 		return mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "1.1.1.1", UserAgent: ua, APIKeyID: 1})
@@ -359,7 +360,7 @@ func TestGenerateSessionHash_SessionContext_UAVersionNoiseIgnored(t *testing.T) 
 }
 
 func TestGenerateSessionHash_SessionContext_FreeformUAVersionNoiseIgnored(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody(nil, []any{msg("user", "test")}, "")
 	base := func(ua string) *ParsedRequest {
 		return mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "1.1.1.1", UserAgent: ua, APIKeyID: 1})
@@ -371,7 +372,7 @@ func TestGenerateSessionHash_SessionContext_FreeformUAVersionNoiseIgnored(t *tes
 }
 
 func TestGenerateSessionHash_SessionContext_APIKeyIDDifference(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody(nil, []any{msg("user", "test")}, "")
 	base := func(keyID int64) *ParsedRequest {
 		return mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "1.1.1.1", UserAgent: "same-ua", APIKeyID: keyID})
@@ -383,7 +384,7 @@ func TestGenerateSessionHash_SessionContext_APIKeyIDDifference(t *testing.T) {
 }
 
 func TestGenerateSessionHash_MultipleUsersSameFirstMessage(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	hashes := make(map[string]bool)
 	body := anthropicSessionBody(nil, []any{msg("user", "hello")}, "")
 	for i := 0; i < 5; i++ {
@@ -397,7 +398,7 @@ func TestGenerateSessionHash_MultipleUsersSameFirstMessage(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SameUserGrowingConversation(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "browser", APIKeyID: 42}
 	messages := []any{
 		msg("user", "msg1"), msg("assistant", "reply1"), msg("user", "msg2"), msg("assistant", "reply2"),
@@ -419,7 +420,7 @@ func TestGenerateSessionHash_SameUserGrowingConversation(t *testing.T) {
 }
 
 func TestGenerateSessionHash_MultipleUserMessages(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{msg("user", "first"), msg("user", "second"), msg("user", "third"), msg("user", "fourth"), msg("user", "fifth")}, ""), ctx)
 	h := svc.GenerateSessionHash(parsed)
@@ -431,7 +432,7 @@ func TestGenerateSessionHash_MultipleUserMessages(t *testing.T) {
 }
 
 func TestGenerateSessionHash_MessageOrderMatters(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	parsed1 := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{msg("user", "alpha"), msg("user", "beta")}, ""), ctx)
 	parsed2 := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{msg("user", "beta"), msg("user", "alpha")}, ""), ctx)
@@ -442,7 +443,7 @@ func TestGenerateSessionHash_MessageOrderMatters(t *testing.T) {
 }
 
 func TestGenerateSessionHash_StructuredContent(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	content := []any{map[string]any{"type": "text", "text": "Look at this"}, map[string]any{"type": "text", "text": "And this too"}}
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{msg("user", content)}, ""), ctx)
@@ -452,7 +453,7 @@ func TestGenerateSessionHash_StructuredContent(t *testing.T) {
 }
 
 func TestGenerateSessionHash_ArraySystemPrompt(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	system := []any{map[string]any{"type": "text", "text": "You are a helpful assistant."}, map[string]any{"type": "text", "text": "Be concise."}}
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody(system, []any{msg("user", "hello")}, ""), ctx)
@@ -462,7 +463,7 @@ func TestGenerateSessionHash_ArraySystemPrompt(t *testing.T) {
 }
 
 func TestGenerateSessionHash_CacheControlOverridesSessionContext(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	system := []any{map[string]any{"type": "text", "text": "You are a tool-specific assistant.", "cache_control": map[string]any{"type": "ephemeral"}}}
 	body := anthropicSessionBody(system, []any{msg("user", "hello")}, "")
 	parsed1 := mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "1.1.1.1", UserAgent: "ua1", APIKeyID: 100})
@@ -474,7 +475,7 @@ func TestGenerateSessionHash_CacheControlOverridesSessionContext(t *testing.T) {
 }
 
 func TestGenerateSessionHash_EmptyMessages(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{}, ""), &SessionContext{ClientIP: "1.1.1.1", UserAgent: "test", APIKeyID: 1})
 
 	h := svc.GenerateSessionHash(parsed)
@@ -482,7 +483,7 @@ func TestGenerateSessionHash_EmptyMessages(t *testing.T) {
 }
 
 func TestGenerateSessionHash_EmptyMessagesNoContext(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	parsed := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{}, ""), nil)
 
 	h := svc.GenerateSessionHash(parsed)
@@ -490,7 +491,7 @@ func TestGenerateSessionHash_EmptyMessagesNoContext(t *testing.T) {
 }
 
 func TestGenerateSessionHash_SessionContextWithEmptyFields(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := anthropicSessionBody(nil, []any{msg("user", "test")}, "")
 	withEmptyCtx := mustParseSessionHashRequest(t, body, &SessionContext{ClientIP: "", UserAgent: "", APIKeyID: 0})
 	withoutCtx := mustParseSessionHashRequest(t, body, nil)
@@ -501,7 +502,7 @@ func TestGenerateSessionHash_SessionContextWithEmptyFields(t *testing.T) {
 }
 
 func TestGenerateSessionHash_LongConversation(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
 	messages := make([]any, 0, 40)
 	for i := 0; i < 20; i++ {
@@ -520,7 +521,7 @@ func TestGenerateSessionHash_LongConversation(t *testing.T) {
 }
 
 func TestGenerateSessionHash_GeminiContentsProducesHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	parsed := mustParseGeminiSessionHashRequest(t, geminiSessionBody(nil, []any{geminiMsg("user", "Hello from Gemini")}), &SessionContext{ClientIP: "1.2.3.4", UserAgent: "gemini-cli", APIKeyID: 1})
 
 	h := svc.GenerateSessionHash(parsed)
@@ -528,7 +529,7 @@ func TestGenerateSessionHash_GeminiContentsProducesHash(t *testing.T) {
 }
 
 func TestGenerateSessionHash_GeminiDifferentContentsDifferentHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "gemini-cli", APIKeyID: 1}
 	parsed1 := mustParseGeminiSessionHashRequest(t, geminiSessionBody(nil, []any{geminiMsg("user", "Hello")}), ctx)
 	parsed2 := mustParseGeminiSessionHashRequest(t, geminiSessionBody(nil, []any{geminiMsg("user", "Goodbye")}), ctx)
@@ -539,7 +540,7 @@ func TestGenerateSessionHash_GeminiDifferentContentsDifferentHash(t *testing.T) 
 }
 
 func TestGenerateSessionHash_GeminiSameContentsSameHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "gemini-cli", APIKeyID: 1}
 	body := geminiSessionBody(nil, []any{geminiMsg("user", "Hello"), geminiMsg("model", "Hi there!")})
 	mk := func() *ParsedRequest { return mustParseGeminiSessionHashRequest(t, body, ctx) }
@@ -550,7 +551,7 @@ func TestGenerateSessionHash_GeminiSameContentsSameHash(t *testing.T) {
 }
 
 func TestGenerateSessionHash_GeminiMultiTurnHashChanges(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "gemini-cli", APIKeyID: 1}
 	round1 := mustParseGeminiSessionHashRequest(t, geminiSessionBody(nil, []any{geminiMsg("user", "hello")}), ctx)
 	round2 := mustParseGeminiSessionHashRequest(t, geminiSessionBody(nil, []any{geminiMsg("user", "hello"), geminiMsg("model", "Hi!"), geminiMsg("user", "How are you?")}), ctx)
@@ -563,7 +564,7 @@ func TestGenerateSessionHash_GeminiMultiTurnHashChanges(t *testing.T) {
 }
 
 func TestGenerateSessionHash_GeminiDifferentUsersSameContentDifferentHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := geminiSessionBody(nil, []any{geminiMsg("user", "hello")})
 	user1 := mustParseGeminiSessionHashRequest(t, body, &SessionContext{ClientIP: "1.1.1.1", UserAgent: "gemini-cli", APIKeyID: 10})
 	user2 := mustParseGeminiSessionHashRequest(t, body, &SessionContext{ClientIP: "2.2.2.2", UserAgent: "gemini-cli", APIKeyID: 20})
@@ -574,7 +575,7 @@ func TestGenerateSessionHash_GeminiDifferentUsersSameContentDifferentHash(t *tes
 }
 
 func TestGenerateSessionHash_GeminiSystemInstructionAffectsHash(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "gemini-cli", APIKeyID: 1}
 	withSys := mustParseGeminiSessionHashRequest(t, geminiSessionBody([]any{map[string]any{"text": "You are a coding assistant."}}, []any{geminiMsg("user", "hello")}), ctx)
 	withoutSys := mustParseGeminiSessionHashRequest(t, geminiSessionBody(nil, []any{geminiMsg("user", "hello")}), ctx)
@@ -585,7 +586,7 @@ func TestGenerateSessionHash_GeminiSystemInstructionAffectsHash(t *testing.T) {
 }
 
 func TestGenerateSessionHash_GeminiMultiPartMessage(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "gemini-cli", APIKeyID: 1}
 	parsed := mustParseGeminiSessionHashRequest(t, geminiSessionBody(nil, []any{geminiMsg("user", "Part 1", "Part 2", "Part 3")}), ctx)
 	h := svc.GenerateSessionHash(parsed)
@@ -597,7 +598,7 @@ func TestGenerateSessionHash_GeminiMultiPartMessage(t *testing.T) {
 }
 
 func TestGenerateSessionHash_GeminiNonTextPartsIgnored(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "gemini-cli", APIKeyID: 1}
 	content := []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "Describe this image"}, map[string]any{"inline_data": map[string]any{"mime_type": "image/png", "data": "base64..."}}}}}
 	parsed := mustParseGeminiSessionHashRequest(t, geminiSessionBody(nil, content), ctx)
@@ -607,7 +608,7 @@ func TestGenerateSessionHash_GeminiNonTextPartsIgnored(t *testing.T) {
 }
 
 func TestGenerateSessionHash_GeminiMultiTurnHashNotSticky(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	ctx := &SessionContext{ClientIP: "10.0.0.1", UserAgent: "gemini-cli", APIKeyID: 42}
 	rounds := []string{
 		geminiSessionBody([]any{map[string]any{"text": "You are a coding assistant."}}, []any{geminiMsg("user", "Write a Go function")}),
@@ -631,7 +632,7 @@ func TestGenerateSessionHash_GeminiMultiTurnHashNotSticky(t *testing.T) {
 }
 
 func TestGenerateSessionHash_GeminiEndToEnd(t *testing.T) {
-	svc := &GatewayService{}
+	svc := newGatewayForComposition(GatewayCompositionFixture{})
 	body := geminiSessionBody([]any{map[string]any{"text": "You are a coding assistant."}}, []any{geminiMsg("user", "Write a Go function"), geminiMsg("model", "Here is a function..."), geminiMsg("user", "Now add error handling")})
 	parsed := mustParseGeminiSessionHashRequest(t, body, &SessionContext{ClientIP: "10.0.0.1", UserAgent: "gemini-cli/1.0", APIKeyID: 42})
 

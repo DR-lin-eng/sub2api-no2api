@@ -230,3 +230,8 @@ func (a *Announcement) IsActiveAt(now time.Time) bool {
 	}
 	return true
 }
+
+type AnnouncementListFilters struct {
+	Status string
+	Search string
+}

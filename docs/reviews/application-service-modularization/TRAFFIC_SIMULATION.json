@@ -1,0 +1,1145 @@
+{
+  "image_id": "sha256:aedd90f4562c2a17b51825006154a767c82e3b6a22d140116861403fe3b35fbe",
+  "verification_date": "2026-12-06",
+  "type": "Local final-image black-box production-traffic simulation with deterministic mock providers",
+  "normal_http_requests": 18206,
+  "normal_unexpected_results": 0,
+  "http_scenarios": {
+    "smoke": {
+      "concurrency": 1,
+      "elapsed_seconds": 0.592933001,
+      "mode": "normal",
+      "phase": "smoke",
+      "requests": 6,
+      "requests_per_second": 10.119187142359783,
+      "routes": {
+        "chat-json": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 136.963,
+          "p50_ms": 138.259,
+          "p95_ms": 138.259,
+          "p99_ms": 138.259,
+          "status": {
+            "200": 1
+          }
+        },
+        "chat-sse": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 80.304,
+          "header_p95_ms": 26.123,
+          "p50_ms": 135.977,
+          "p95_ms": 135.977,
+          "p99_ms": 135.977,
+          "status": {
+            "200": 1
+          }
+        },
+        "messages-json": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 20.738,
+          "p50_ms": 21.039,
+          "p95_ms": 21.039,
+          "p99_ms": 21.039,
+          "status": {
+            "200": 1
+          }
+        },
+        "messages-sse": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 50.186,
+          "header_p95_ms": 17.41,
+          "p50_ms": 123.917,
+          "p95_ms": 123.917,
+          "p99_ms": 123.917,
+          "status": {
+            "200": 1
+          }
+        },
+        "responses-json": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 27.816,
+          "p50_ms": 29.251,
+          "p95_ms": 29.251,
+          "p99_ms": 29.251,
+          "status": {
+            "200": 1
+          }
+        },
+        "responses-sse": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 87.711,
+          "header_p95_ms": 87.694,
+          "p50_ms": 144.178,
+          "p95_ms": 144.178,
+          "p99_ms": 144.178,
+          "status": {
+            "200": 1
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "ramp8": {
+      "concurrency": 8,
+      "elapsed_seconds": 6.408754002,
+      "mode": "normal",
+      "phase": "ramp8",
+      "requests": 600,
+      "requests_per_second": 93.6219427072339,
+      "routes": {
+        "chat-json": {
+          "count": 100,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 124.593,
+          "p50_ms": 116.336,
+          "p95_ms": 124.614,
+          "p99_ms": 128.325,
+          "status": {
+            "200": 100
+          }
+        },
+        "chat-sse": {
+          "count": 100,
+          "errors": 0,
+          "first_text_p95_ms": 70.015,
+          "header_p95_ms": 19.961,
+          "p50_ms": 116.319,
+          "p95_ms": 123.844,
+          "p99_ms": 128.211,
+          "status": {
+            "200": 100
+          }
+        },
+        "messages-json": {
+          "count": 100,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 19.68,
+          "p50_ms": 18.118,
+          "p95_ms": 19.703,
+          "p99_ms": 20.749,
+          "status": {
+            "200": 100
+          }
+        },
+        "messages-sse": {
+          "count": 100,
+          "errors": 0,
+          "first_text_p95_ms": 52.574,
+          "header_p95_ms": 19.198,
+          "p50_ms": 116.064,
+          "p95_ms": 122.365,
+          "p99_ms": 124.885,
+          "status": {
+            "200": 100
+          }
+        },
+        "responses-json": {
+          "count": 100,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 20.927,
+          "p50_ms": 18.843,
+          "p95_ms": 20.957,
+          "p99_ms": 23.385,
+          "status": {
+            "200": 100
+          }
+        },
+        "responses-sse": {
+          "count": 100,
+          "errors": 0,
+          "first_text_p95_ms": 70.753,
+          "header_p95_ms": 70.745,
+          "p50_ms": 117.208,
+          "p95_ms": 124.794,
+          "p99_ms": 127.715,
+          "status": {
+            "200": 100
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "ramp32": {
+      "concurrency": 32,
+      "elapsed_seconds": 4.652715919,
+      "mode": "normal",
+      "phase": "ramp32",
+      "requests": 1800,
+      "requests_per_second": 386.87081509736163,
+      "routes": {
+        "chat-json": {
+          "count": 300,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 117.237,
+          "p50_ms": 112.979,
+          "p95_ms": 117.586,
+          "p99_ms": 127.833,
+          "status": {
+            "200": 300
+          }
+        },
+        "chat-sse": {
+          "count": 300,
+          "errors": 0,
+          "first_text_p95_ms": 68.655,
+          "header_p95_ms": 19.827,
+          "p50_ms": 112.872,
+          "p95_ms": 117.287,
+          "p99_ms": 127.947,
+          "status": {
+            "200": 300
+          }
+        },
+        "messages-json": {
+          "count": 300,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 19.293,
+          "p50_ms": 17.361,
+          "p95_ms": 19.323,
+          "p99_ms": 27.411,
+          "status": {
+            "200": 300
+          }
+        },
+        "messages-sse": {
+          "count": 300,
+          "errors": 0,
+          "first_text_p95_ms": 50.822,
+          "header_p95_ms": 18.755,
+          "p50_ms": 112.123,
+          "p95_ms": 116.179,
+          "p99_ms": 124.256,
+          "status": {
+            "200": 300
+          }
+        },
+        "responses-json": {
+          "count": 300,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 20.027,
+          "p50_ms": 17.938,
+          "p95_ms": 20.043,
+          "p99_ms": 27.853,
+          "status": {
+            "200": 300
+          }
+        },
+        "responses-sse": {
+          "count": 300,
+          "errors": 0,
+          "first_text_p95_ms": 68.452,
+          "header_p95_ms": 68.304,
+          "p50_ms": 113.008,
+          "p95_ms": 116.716,
+          "p99_ms": 125.741,
+          "status": {
+            "200": 300
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "burst64": {
+      "concurrency": 64,
+      "elapsed_seconds": 4.6524949190000005,
+      "mode": "normal",
+      "phase": "burst64",
+      "requests": 3600,
+      "requests_per_second": 773.7783840017128,
+      "routes": {
+        "chat-json": {
+          "count": 600,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 117.478,
+          "p50_ms": 112.777,
+          "p95_ms": 117.496,
+          "p99_ms": 125.086,
+          "status": {
+            "200": 600
+          }
+        },
+        "chat-sse": {
+          "count": 600,
+          "errors": 0,
+          "first_text_p95_ms": 68.834,
+          "header_p95_ms": 21.227,
+          "p50_ms": 112.684,
+          "p95_ms": 117.535,
+          "p99_ms": 125.138,
+          "status": {
+            "200": 600
+          }
+        },
+        "messages-json": {
+          "count": 600,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 19.93,
+          "p50_ms": 17.598,
+          "p95_ms": 19.939,
+          "p99_ms": 26.763,
+          "status": {
+            "200": 600
+          }
+        },
+        "messages-sse": {
+          "count": 600,
+          "errors": 0,
+          "first_text_p95_ms": 51.09,
+          "header_p95_ms": 19.205,
+          "p50_ms": 112.127,
+          "p95_ms": 116.165,
+          "p99_ms": 124.793,
+          "status": {
+            "200": 600
+          }
+        },
+        "responses-json": {
+          "count": 600,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 20.787,
+          "p50_ms": 18.315,
+          "p95_ms": 20.8,
+          "p99_ms": 29.124,
+          "status": {
+            "200": 600
+          }
+        },
+        "responses-sse": {
+          "count": 600,
+          "errors": 0,
+          "first_text_p95_ms": 68.346,
+          "header_p95_ms": 68.344,
+          "p50_ms": 112.977,
+          "p95_ms": 117.171,
+          "p99_ms": 124.466,
+          "status": {
+            "200": 600
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "soak": {
+      "concurrency": 32,
+      "elapsed_seconds": 60.11943511,
+      "mode": "normal",
+      "phase": "soak",
+      "requests": 12000,
+      "requests_per_second": 199.60267387815117,
+      "routes": {
+        "chat-json": {
+          "count": 2000,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 116.034,
+          "p50_ms": 113.138,
+          "p95_ms": 116.053,
+          "p99_ms": 117.503,
+          "status": {
+            "200": 2000
+          }
+        },
+        "chat-sse": {
+          "count": 2000,
+          "errors": 0,
+          "first_text_p95_ms": 66.993,
+          "header_p95_ms": 18.822,
+          "p50_ms": 112.833,
+          "p95_ms": 115.788,
+          "p99_ms": 116.997,
+          "status": {
+            "200": 2000
+          }
+        },
+        "messages-json": {
+          "count": 2000,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 18.151,
+          "p50_ms": 16.957,
+          "p95_ms": 18.162,
+          "p99_ms": 18.937,
+          "status": {
+            "200": 2000
+          }
+        },
+        "messages-sse": {
+          "count": 2000,
+          "errors": 0,
+          "first_text_p95_ms": 50.55,
+          "header_p95_ms": 18.026,
+          "p50_ms": 112.328,
+          "p95_ms": 115.322,
+          "p99_ms": 116.289,
+          "status": {
+            "200": 2000
+          }
+        },
+        "responses-json": {
+          "count": 2000,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 18.88,
+          "p50_ms": 17.54,
+          "p95_ms": 18.919,
+          "p99_ms": 19.695,
+          "status": {
+            "200": 2000
+          }
+        },
+        "responses-sse": {
+          "count": 2000,
+          "errors": 0,
+          "first_text_p95_ms": 67.277,
+          "header_p95_ms": 67.268,
+          "p50_ms": 113.028,
+          "p95_ms": 115.757,
+          "p99_ms": 116.63,
+          "status": {
+            "200": 2000
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "after-fault": {
+      "concurrency": 8,
+      "elapsed_seconds": 0.298604666,
+      "mode": "normal",
+      "phase": "after-fault",
+      "requests": 24,
+      "requests_per_second": 80.37382778204811,
+      "routes": {
+        "chat-json": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 118.695,
+          "p50_ms": 118.695,
+          "p95_ms": 118.715,
+          "p99_ms": 118.715,
+          "status": {
+            "200": 4
+          }
+        },
+        "chat-sse": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 69.633,
+          "header_p95_ms": 21.417,
+          "p50_ms": 117.786,
+          "p95_ms": 118.3,
+          "p99_ms": 118.3,
+          "status": {
+            "200": 4
+          }
+        },
+        "messages-json": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 25.546,
+          "p50_ms": 19.039,
+          "p95_ms": 25.953,
+          "p99_ms": 25.953,
+          "status": {
+            "200": 4
+          }
+        },
+        "messages-sse": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 55.732,
+          "header_p95_ms": 25.275,
+          "p50_ms": 116.519,
+          "p95_ms": 122.28,
+          "p99_ms": 122.28,
+          "status": {
+            "200": 4
+          }
+        },
+        "responses-json": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 19.401,
+          "p50_ms": 18.188,
+          "p95_ms": 19.436,
+          "p99_ms": 19.436,
+          "status": {
+            "200": 4
+          }
+        },
+        "responses-sse": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 69.115,
+          "header_p95_ms": 69.106,
+          "p50_ms": 115.9,
+          "p95_ms": 115.962,
+          "p99_ms": 115.962,
+          "status": {
+            "200": 4
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "after-transient": {
+      "concurrency": 8,
+      "elapsed_seconds": 0.219618167,
+      "mode": "normal",
+      "phase": "after-transient",
+      "requests": 24,
+      "requests_per_second": 109.28057695700556,
+      "routes": {
+        "chat-json": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 18.854,
+          "p50_ms": 18.015,
+          "p95_ms": 18.871,
+          "p99_ms": 18.871,
+          "status": {
+            "200": 4
+          }
+        },
+        "chat-sse": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 35.177,
+          "header_p95_ms": 18.676,
+          "p50_ms": 80.968,
+          "p95_ms": 84.797,
+          "p99_ms": 84.797,
+          "status": {
+            "200": 4
+          }
+        },
+        "messages-json": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 21.714,
+          "p50_ms": 18.354,
+          "p95_ms": 21.732,
+          "p99_ms": 21.732,
+          "status": {
+            "200": 4
+          }
+        },
+        "messages-sse": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 52.265,
+          "header_p95_ms": 21.068,
+          "p50_ms": 114.252,
+          "p95_ms": 119.674,
+          "p99_ms": 119.674,
+          "status": {
+            "200": 4
+          }
+        },
+        "responses-json": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 18.567,
+          "p50_ms": 18.387,
+          "p95_ms": 18.588,
+          "p99_ms": 18.588,
+          "status": {
+            "200": 4
+          }
+        },
+        "responses-sse": {
+          "count": 4,
+          "errors": 0,
+          "first_text_p95_ms": 34.514,
+          "header_p95_ms": 18.05,
+          "p50_ms": 81.429,
+          "p95_ms": 84.724,
+          "p99_ms": 84.724,
+          "status": {
+            "200": 4
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "shutdown-drain": {
+      "concurrency": 16,
+      "elapsed_seconds": 2.146179334,
+      "mode": "normal",
+      "phase": "shutdown-drain",
+      "requests": 16,
+      "requests_per_second": 7.455108595319276,
+      "routes": {
+        "responses-json": {
+          "count": 8,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 313.758,
+          "p50_ms": 313.9,
+          "p95_ms": 316.38,
+          "p99_ms": 316.38,
+          "status": {
+            "200": 8
+          }
+        },
+        "responses-sse": {
+          "count": 8,
+          "errors": 0,
+          "first_text_p95_ms": 1225.347,
+          "header_p95_ms": 1225.281,
+          "p50_ms": 2143.054,
+          "p95_ms": 2145.466,
+          "p99_ms": 2145.466,
+          "status": {
+            "200": 8
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "after-restart": {
+      "concurrency": 16,
+      "elapsed_seconds": 0.705734792,
+      "mode": "normal",
+      "phase": "after-restart",
+      "requests": 120,
+      "requests_per_second": 170.035545023831,
+      "routes": {
+        "chat-json": {
+          "count": 20,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 136.035,
+          "p50_ms": 113.032,
+          "p95_ms": 136.058,
+          "p99_ms": 136.058,
+          "status": {
+            "200": 20
+          }
+        },
+        "chat-sse": {
+          "count": 20,
+          "errors": 0,
+          "first_text_p95_ms": 83.364,
+          "header_p95_ms": 37.084,
+          "p50_ms": 114.08,
+          "p95_ms": 136.424,
+          "p99_ms": 136.424,
+          "status": {
+            "200": 20
+          }
+        },
+        "messages-json": {
+          "count": 20,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 37.265,
+          "p50_ms": 17.605,
+          "p95_ms": 37.728,
+          "p99_ms": 37.728,
+          "status": {
+            "200": 20
+          }
+        },
+        "messages-sse": {
+          "count": 20,
+          "errors": 0,
+          "first_text_p95_ms": 67.709,
+          "header_p95_ms": 36.872,
+          "p50_ms": 112.405,
+          "p95_ms": 136.361,
+          "p99_ms": 136.361,
+          "status": {
+            "200": 20
+          }
+        },
+        "responses-json": {
+          "count": 20,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 37.262,
+          "p50_ms": 18.322,
+          "p95_ms": 37.849,
+          "p99_ms": 37.849,
+          "status": {
+            "200": 20
+          }
+        },
+        "responses-sse": {
+          "count": 20,
+          "errors": 0,
+          "first_text_p95_ms": 83.15,
+          "header_p95_ms": 83.138,
+          "p50_ms": 112.983,
+          "p95_ms": 135.896,
+          "p99_ms": 135.896,
+          "status": {
+            "200": 20
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "live-drain": {
+      "concurrency": 16,
+      "elapsed_seconds": 2.162329751,
+      "mode": "normal",
+      "phase": "live-drain",
+      "requests": 16,
+      "requests_per_second": 7.3994264716565885,
+      "routes": {
+        "responses-json": {
+          "count": 8,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 324.167,
+          "p50_ms": 324.338,
+          "p95_ms": 326.613,
+          "p99_ms": 326.613,
+          "status": {
+            "200": 8
+          }
+        },
+        "responses-sse": {
+          "count": 8,
+          "errors": 0,
+          "first_text_p95_ms": 1241.798,
+          "header_p95_ms": 1241.689,
+          "p50_ms": 2160.188,
+          "p95_ms": 2161.571,
+          "p99_ms": 2161.571,
+          "status": {
+            "200": 8
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "fault503": {
+      "concurrency": 1,
+      "elapsed_seconds": 0.137074334,
+      "mode": "retry503",
+      "phase": "fault503",
+      "requests": 6,
+      "requests_per_second": 43.77187052391588,
+      "routes": {
+        "responses-json": {
+          "count": 3,
+          "errors": 2,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 4.393,
+          "p50_ms": 4.83,
+          "p95_ms": 4.83,
+          "p99_ms": 4.83,
+          "status": {
+            "200": 1,
+            "502": 1,
+            "503": 1
+          }
+        },
+        "responses-sse": {
+          "count": 3,
+          "errors": 2,
+          "first_text_p95_ms": 35.067,
+          "header_p95_ms": 2.922,
+          "p50_ms": 3.372,
+          "p95_ms": 3.372,
+          "p99_ms": 3.372,
+          "status": {
+            "200": 1,
+            "502": 1,
+            "503": 1
+          }
+        }
+      },
+      "unexpected_results": 4
+    },
+    "transient503": {
+      "concurrency": 1,
+      "elapsed_seconds": 0.025855334,
+      "mode": "retry503",
+      "phase": "transient503",
+      "requests": 1,
+      "requests_per_second": 38.67673881141895,
+      "routes": {
+        "responses-json": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 25.109,
+          "p50_ms": 25.729,
+          "p95_ms": 25.729,
+          "p99_ms": 25.729,
+          "status": {
+            "200": 1
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "transient429": {
+      "concurrency": 1,
+      "elapsed_seconds": 0.023741583,
+      "mode": "retry429",
+      "phase": "transient429",
+      "requests": 1,
+      "requests_per_second": 42.12019055342687,
+      "routes": {
+        "responses-json": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 0,
+          "header_p95_ms": 22.994,
+          "p50_ms": 23.632,
+          "p95_ms": 23.632,
+          "p99_ms": 23.632,
+          "status": {
+            "200": 1
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "cancel": {
+      "concurrency": 16,
+      "elapsed_seconds": 2.449169418,
+      "mode": "cancel",
+      "phase": "cancel",
+      "requests": 32,
+      "requests_per_second": 13.065653917127264,
+      "routes": {
+        "responses-sse": {
+          "count": 32,
+          "errors": 0,
+          "first_text_p95_ms": 1227.75,
+          "header_p95_ms": 1227.747,
+          "p50_ms": 1223.105,
+          "p95_ms": 1230.033,
+          "p99_ms": 1231.563,
+          "status": {
+            "200": 32
+          }
+        }
+      },
+      "unexpected_results": 0
+    },
+    "terminal-error": {
+      "concurrency": 1,
+      "elapsed_seconds": 0.101621208,
+      "mode": "stream_error",
+      "phase": "terminal-error",
+      "requests": 1,
+      "requests_per_second": 9.840465584703539,
+      "routes": {
+        "responses-sse": {
+          "count": 1,
+          "errors": 0,
+          "first_text_p95_ms": 83.473,
+          "header_p95_ms": 83.45,
+          "p50_ms": 101.404,
+          "p95_ms": 101.404,
+          "p99_ms": 101.404,
+          "status": {
+            "200": 1
+          }
+        }
+      },
+      "unexpected_results": 0
+    }
+  },
+  "websocket": {
+    "connections": 16,
+    "turns_per_connection": 3,
+    "completed_turns": 48,
+    "continuation_links": 32,
+    "bad_continuation_links": 0
+  },
+  "negative_and_panel_checks": 317,
+  "unexpected_negative_or_panel_results": 0,
+  "billing": {
+    "usage_rows": 18294,
+    "distinct_usage_rows": 18294,
+    "input_tokens": 1829400,
+    "output_tokens": 365880,
+    "actual_cost": "2.5611600000",
+    "unexpected_usage": 0,
+    "ws_rows": 48,
+    "balance": "99.93884000",
+    "pending_jobs": 0,
+    "dead_letters": 0
+  },
+  "mock_successful_user_generations": 18246,
+  "independent_capability_probes": [
+    {
+      "attempt": 1,
+      "case": "18010",
+      "mode": "normal",
+      "model": "gpt-4o-mini",
+      "n": 18010,
+      "path": "/openai/v1/responses",
+      "status": 200,
+      "stream": false
+    }
+  ],
+  "capability_probe_log": [
+    "probe_done: account_id=4 base_url=http://sub2api-production-sim-runner:9000/openai probe_model=gpt-4o-mini status=200 supported=false"
+  ],
+  "state": {
+    "concurrency_slots_remaining": 0,
+    "pending_billing_jobs": 0,
+    "dead_letters": 0,
+    "panics": 0,
+    "error_log_events_outside_initial_environment_setup": 0,
+    "live_requests_before_sigterm": 8,
+    "graceful_exit_code": 0,
+    "restart_recovery_requests": 120
+  },
+  "resource_samples": {
+    "sub2api-production-sim-app": {
+      "samples": 20,
+      "peak_memory_mib": 132.9,
+      "peak_cpu_percent": 61.11
+    },
+    "sub2api-production-sim-postgres": {
+      "samples": 20,
+      "peak_memory_mib": 520.1,
+      "peak_cpu_percent": 60.81
+    },
+    "sub2api-production-sim-redis": {
+      "samples": 20,
+      "peak_memory_mib": 21.17,
+      "peak_cpu_percent": 8.64
+    },
+    "sub2api-production-sim-runner": {
+      "samples": 20,
+      "peak_memory_mib": 65.03,
+      "peak_cpu_percent": 12.67
+    }
+  },
+  "limitations": [
+    "Provider responses are mocked; actual provider latency, account behavior, credentials, TLS/CDN ingress, and Internet performance were not exercised.",
+    "Peak observed request throughput is a local fixture result, not a production capacity promise.",
+    "The instance uses its existing trusted-private-upstream option only to reach the disposable mock servers. No production configuration or source code changed.",
+    "A synthetic test-only administrator-initialization record is seeded directly in the disposable database; no real acceptance API or user acknowledgement is submitted.",
+    "Initial startup/admission-only probes are excluded from generation success and load metrics.",
+    "The six-request all-upstreams-overloaded phase yields 2 recovered200,2 bounded502,2 bounded503 and is reported separately from healthy traffic."
+  ],
+  "evidence_directory": "/private/tmp/sub2api-production-sim-20261206",
+  "cleanup": {
+    "status": "completed",
+    "removed_containers": [
+      "sub2api-production-sim-app",
+      "sub2api-production-sim-runner",
+      "sub2api-production-sim-redis",
+      "sub2api-production-sim-postgres"
+    ],
+    "removed_anonymous_volumes": true,
+    "removed_network": "sub2api-production-sim-net",
+    "retained_image": "sub2api-service-refactor:verification",
+    "unrelated_containers_untouched": true
+  },
+  "evidence": [
+    {
+      "file": "control.go",
+      "sha256": "2c99e75fb2b2f0d0277e5642e8e0e08bf1644a204f93c961640d5c625db456af"
+    },
+    {
+      "file": "traffic.go",
+      "sha256": "a36d1d23440f055af2a0be3d095911d8e894681e52c17191798ba410d65358eb"
+    },
+    {
+      "file": "upstream.go",
+      "sha256": "29ece9d2b39a5d4eed0d566bc6a0b99fd2c64253ba1a75cb4adfc968c3860394"
+    },
+    {
+      "file": "ws-fixture.go",
+      "sha256": "a27cc285f5428fe36099d3c6e22345f56736de294b99936dfb1ee3a287d61d44"
+    },
+    {
+      "file": "edgecases.go",
+      "sha256": "707cae41ad5b9bbe135ccbf4599f0adfdf99568282fb3f8fcabe39acd41484b5"
+    },
+    {
+      "file": "audit.py",
+      "sha256": "8f28e704ee6b2b0b69910ec6927fabc43578ba07c6aa259f8252c45e5cc3a51a"
+    },
+    {
+      "file": "test-live-drain.sh",
+      "sha256": "25c2aa7224e7499588fba7843056b93febc45f4761a82ad561e6ba0fe20817f1"
+    },
+    {
+      "file": "setup.log",
+      "sha256": "7560610913c17cc3550bfaed6b7f7cf075e17c80b2d07d9b8598987bc0617213"
+    },
+    {
+      "file": "fault-setup.log",
+      "sha256": "2794b988a0e55777f362da146657723f2d70a1d4e2e0437a4a5071faa9e7ef0e"
+    },
+    {
+      "file": "ws-setup.log",
+      "sha256": "5c649ab1995711e2460b373f4b9562bc8c4a083ef41ac444e16dfee2bb67dd8f"
+    },
+    {
+      "file": "smoke.json",
+      "sha256": "f94fe04e27a48a11acb78cc4eaaaa5f0478eeb280527a37e6bd0de0bdc88b7c0"
+    },
+    {
+      "file": "ramp8.json",
+      "sha256": "149c73086f064c303453987844a0967897b36d4f27434b5e82c64c5ff26da8f8"
+    },
+    {
+      "file": "ramp32.json",
+      "sha256": "e2c1ee63b828174c079a167ad77384c5218ed249eec2d7902c397d4e901956a7"
+    },
+    {
+      "file": "burst64.json",
+      "sha256": "e0f369ea4029408a7c6115d4be3de7327eb82f90f568749c5d8f11f78758dca1"
+    },
+    {
+      "file": "soak.json",
+      "sha256": "d764bcfde1553a752d2a413f51bfe90f3e898ed455043ba41e88db9d3ac3e9da"
+    },
+    {
+      "file": "fault503.json",
+      "sha256": "080c916a1f6f5486151ec1b2a26be666982c296102f21282c3fdb0e5a77565ec"
+    },
+    {
+      "file": "transient503.json",
+      "sha256": "03aa9ac7351557b5f0af1aaeac43f0b4c565e069ecb9f5f151bd34811ac6c34d"
+    },
+    {
+      "file": "transient429.json",
+      "sha256": "361076917b05b950989f9411a70d806bd9d6a9b8f19aef18fc48538469956805"
+    },
+    {
+      "file": "cancel.json",
+      "sha256": "f84cbe6dbc217bc99fe82c31722675f4637013a44e024ae38b112da444229d72"
+    },
+    {
+      "file": "terminal-error.json",
+      "sha256": "1d6585676190492845d5884f21a6810c6b189be0e944d85a9f559c020ff0e15d"
+    },
+    {
+      "file": "after-fault.json",
+      "sha256": "fc693f598f44ee3f6eca0b777510b1d780e0b0805461514a10f5dd5b5670c89f"
+    },
+    {
+      "file": "after-transient.json",
+      "sha256": "a4872e48fa76604a38780f3f4328c85fadfa3658c84de41084d029fab6a55931"
+    },
+    {
+      "file": "ws-results.json",
+      "sha256": "b471f540b760936cf6c63db80118adff1312313fec32d779a30ad1b8b93a79b0"
+    },
+    {
+      "file": "ws-upstream-stats-final.json",
+      "sha256": "0526139e3e28d2c895879479a8914eac6cd101218c7fbcf46c8da30d21a9a101"
+    },
+    {
+      "file": "edge-results.json",
+      "sha256": "50bad9e8776baf3a05164dc6a102a69548f36b3790dff73146e576dca1696cc8"
+    },
+    {
+      "file": "shutdown-drain.json",
+      "sha256": "a3b76a22cc1f5310959c86827b2d773e7885d0b86b95cd392faf2b0729979162"
+    },
+    {
+      "file": "after-restart.json",
+      "sha256": "ed223ec56b9302e99dd9f5efa7e04269d8d78f9498dc540ede3cf47e71868c80"
+    },
+    {
+      "file": "live-drain.json",
+      "sha256": "c9d0a28d151d5b3a0e5200fb2f6288a2de4643534930b3b5366188a54f1fe754"
+    },
+    {
+      "file": "live-drain-test.log",
+      "sha256": "de11ae6fe6758a1575c6b38b5ec44b7eec027ac4f699d8ff638966622f501297"
+    },
+    {
+      "file": "live-drain-exit.json",
+      "sha256": "76815b39a3a703d611799a630d0eda92e6e173818c5ae7c2025eca745312475f"
+    },
+    {
+      "file": "billing-final.json",
+      "sha256": "993359c9daf1bacc337f406831b512ed5b6101ac24e57fea61bea44a873e7b3e"
+    },
+    {
+      "file": "usage-rows-final.json",
+      "sha256": "4b79c0a6c72c0eb25804ee671e2f5560f90c685377538efa64978a665b7db398"
+    },
+    {
+      "file": "upstream-stats-final.json",
+      "sha256": "ceac37443532422d911905c75bed9f4b662d5bfb90a83a71f21bb5f03330774b"
+    },
+    {
+      "file": "concurrency-final.log",
+      "sha256": "e94dd40731c1089412dde43fe8e4c6fafe4bbe63fbc4b927536843056d2a8c58"
+    },
+    {
+      "file": "resource-samples.log",
+      "sha256": "e02834ed98136a95adc2ba57d077f0f278f961e3c144efa933b5d6d6238abe79"
+    },
+    {
+      "file": "application-before-restart.log",
+      "sha256": "2a8a05f237d3f969104474c8ac09132a97bd35d515386e54005c4e5a012d5aa8"
+    },
+    {
+      "file": "application.log",
+      "sha256": "db5b15a82328861285ec6ee263679e67efa4b80d0f2676f60500ca8fa1d08697"
+    },
+    {
+      "file": "container-states-final.log",
+      "sha256": "30f4079b7c36b74349e0792df27293736d13c8146dafeb873b27466e07fa0b40"
+    },
+    {
+      "file": "cleanup-containers.log",
+      "sha256": "8af697534c48b819e43514c5bc819945e260bc395fe4d8e3982fe2830575f29a"
+    },
+    {
+      "file": "cleanup-network.log",
+      "sha256": "4794fb41959941ae3c42353dd54e1720b26536d0dd61818f193747faf7c2de39"
+    },
+    {
+      "file": "remaining-containers.log",
+      "sha256": "e4730d53c709e12f0b288372dfde40a16e70f78277318b5279cee7233b7df144"
+    },
+    {
+      "file": "retained-image.log",
+      "sha256": "ec8582b1da6f26718d08e15cd0b70348d24502c07c9443853313b22bc068f331"
+    },
+    {
+      "file": "owned-mounts.jsonl",
+      "sha256": "9a767c07c2bf4ea77b9e8b68adfb4fee2a6404c1599f6881b3c1baf5b8c33e1f"
+    }
+  ],
+  "fault_injection_interpretation": {
+    "all_accounts_overloaded": "The initial harness expected HTTP200 for every transient request. Repeated first-attempt503 responses cool down both available accounts; 4requests correctly end with bounded502/503. These are expected exhaustion outcomes, preserved in raw results and excluded from healthy-traffic success.",
+    "observed_bounded_errors": 4,
+    "unexpected_healthy_results": 0,
+    "single_503_and_429_recovery": "Both separately verified to retry/failover once, then complete200 with one billing record each."
+  }
+}

@@ -5,13 +5,15 @@ package service
 import (
 	"testing"
 
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGetModelPricing(t *testing.T) {
 	ch := &Channel{
 		ModelPricing: []ChannelModelPricing{
-			{ID: 1, Models: []string{"claude-sonnet-4"}, BillingMode: BillingModeToken, InputPrice: testPtrFloat64(3e-6)},
+			{ID: 1, Models: []string{"claude-sonnet-4"}, BillingMode: BillingModeToken, InputPrice: testutil.TestPtrFloat64(3e-6)},
 			{ID: 3, Models: []string{"gpt-5.1"}, BillingMode: BillingModePerRequest},
 		},
 	}
@@ -45,7 +47,7 @@ func TestGetModelPricing(t *testing.T) {
 func TestGetModelPricing_ReturnsCopy(t *testing.T) {
 	ch := &Channel{
 		ModelPricing: []ChannelModelPricing{
-			{ID: 1, Models: []string{"claude-sonnet-4"}, InputPrice: testPtrFloat64(3e-6)},
+			{ID: 1, Models: []string{"claude-sonnet-4"}, InputPrice: testutil.TestPtrFloat64(3e-6)},
 		},
 	}
 
@@ -70,8 +72,8 @@ func TestGetModelPricing_EmptyPricing(t *testing.T) {
 func TestGetIntervalForContext(t *testing.T) {
 	p := &ChannelModelPricing{
 		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6)},
-			{MinTokens: 128000, MaxTokens: nil, InputPrice: testPtrFloat64(2e-6)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), InputPrice: testutil.TestPtrFloat64(1e-6)},
+			{MinTokens: 128000, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(2e-6)},
 		},
 	}
 
@@ -81,12 +83,12 @@ func TestGetIntervalForContext(t *testing.T) {
 		wantPrice *float64
 		wantNil   bool
 	}{
-		{"first interval", 50000, testPtrFloat64(1e-6), false},
+		{"first interval", 50000, testutil.TestPtrFloat64(1e-6), false},
 		// (min, max] — 128000 在第一个区间的 max，包含，所以匹配第一个
-		{"boundary: max of first (inclusive)", 128000, testPtrFloat64(1e-6), false},
+		{"boundary: max of first (inclusive)", 128000, testutil.TestPtrFloat64(1e-6), false},
 		// 128001 > 128000，匹配第二个区间
-		{"boundary: just above first max", 128001, testPtrFloat64(2e-6), false},
-		{"unbounded interval", 500000, testPtrFloat64(2e-6), false},
+		{"boundary: just above first max", 128001, testutil.TestPtrFloat64(2e-6), false},
+		{"unbounded interval", 500000, testutil.TestPtrFloat64(2e-6), false},
 		// (0, max] — 0 不匹配任何区间（左开）
 		{"zero tokens: no match", 0, nil, true},
 	}
@@ -107,7 +109,7 @@ func TestGetIntervalForContext(t *testing.T) {
 func TestGetIntervalForContext_NoMatch(t *testing.T) {
 	p := &ChannelModelPricing{
 		Intervals: []PricingInterval{
-			{MinTokens: 10000, MaxTokens: testPtrInt(50000)},
+			{MinTokens: 10000, MaxTokens: testutil.TestPtrInt(50000)},
 		},
 	}
 	require.Nil(t, p.GetIntervalForContext(5000))     // 5000 <= 10000, not > min
@@ -124,9 +126,9 @@ func TestGetIntervalForContext_Empty(t *testing.T) {
 func TestGetTierByLabel(t *testing.T) {
 	p := &ChannelModelPricing{
 		Intervals: []PricingInterval{
-			{TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-			{TierLabel: "2K", PerRequestPrice: testPtrFloat64(0.08)},
-			{TierLabel: "HD", PerRequestPrice: testPtrFloat64(0.12)},
+			{TierLabel: "1K", PerRequestPrice: testutil.TestPtrFloat64(0.04)},
+			{TierLabel: "2K", PerRequestPrice: testutil.TestPtrFloat64(0.08)},
+			{TierLabel: "HD", PerRequestPrice: testutil.TestPtrFloat64(0.12)},
 		},
 	}
 
@@ -168,7 +170,7 @@ func TestChannelClone(t *testing.T) {
 			{
 				ID:         100,
 				Models:     []string{"model-a"},
-				InputPrice: testPtrFloat64(5e-6),
+				InputPrice: testutil.TestPtrFloat64(5e-6),
 			},
 		},
 	}
@@ -209,8 +211,6 @@ func TestChannelModelPricingClone(t *testing.T) {
 	require.Equal(t, "tier1", original.Intervals[0].TierLabel)
 }
 
-// --- BillingMode.IsValid ---
-
 func TestBillingModeIsValid(t *testing.T) {
 	tests := []struct {
 		name string
@@ -232,8 +232,6 @@ func TestBillingModeIsValid(t *testing.T) {
 	}
 }
 
-// --- Channel.IsActive ---
-
 func TestChannelIsActive(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -252,8 +250,6 @@ func TestChannelIsActive(t *testing.T) {
 		})
 	}
 }
-
-// --- ChannelModelPricing.Clone edge cases ---
 
 func TestChannelModelPricingClone_EdgeCases(t *testing.T) {
 	t.Run("nil models", func(t *testing.T) {
@@ -275,8 +271,6 @@ func TestChannelModelPricingClone_EdgeCases(t *testing.T) {
 		require.Empty(t, cloned.Models)
 	})
 }
-
-// --- Channel.Clone edge cases ---
 
 func TestChannelClone_EdgeCases(t *testing.T) {
 	t.Run("nil model mapping", func(t *testing.T) {
@@ -308,11 +302,9 @@ func TestChannelClone_EdgeCases(t *testing.T) {
 	})
 }
 
-// --- ValidateIntervals ---
-
 func TestValidateIntervals_Empty(t *testing.T) {
-	require.NoError(t, ValidateIntervals(nil, BillingModeToken))
-	require.NoError(t, ValidateIntervals([]PricingInterval{}, BillingModeToken))
+	require.NoError(t, approuting.ValidateIntervals(nil, BillingModeToken))
+	require.NoError(t, approuting.ValidateIntervals([]PricingInterval{}, BillingModeToken))
 }
 
 func TestValidateIntervals_ValidIntervals(t *testing.T) {
@@ -323,50 +315,50 @@ func TestValidateIntervals_ValidIntervals(t *testing.T) {
 		{
 			name: "single bounded interval",
 			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6)},
+				{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), InputPrice: testutil.TestPtrFloat64(1e-6)},
 			},
 		},
 		{
 			name: "two intervals with gap",
 			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(1e-6)},
-				{MinTokens: 128000, MaxTokens: nil, InputPrice: testPtrFloat64(2e-6)},
+				{MinTokens: 0, MaxTokens: testutil.TestPtrInt(100000), InputPrice: testutil.TestPtrFloat64(1e-6)},
+				{MinTokens: 128000, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(2e-6)},
 			},
 		},
 		{
 			name: "two contiguous intervals",
 			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6)},
-				{MinTokens: 128000, MaxTokens: nil, InputPrice: testPtrFloat64(2e-6)},
+				{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), InputPrice: testutil.TestPtrFloat64(1e-6)},
+				{MinTokens: 128000, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(2e-6)},
 			},
 		},
 		{
 			name: "unsorted input (auto-sorted by validator)",
 			intervals: []PricingInterval{
-				{MinTokens: 128000, MaxTokens: nil, InputPrice: testPtrFloat64(2e-6)},
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6)},
+				{MinTokens: 128000, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(2e-6)},
+				{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), InputPrice: testutil.TestPtrFloat64(1e-6)},
 			},
 		},
 		{
 			name: "single unbounded interval",
 			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: nil, InputPrice: testPtrFloat64(1e-6)},
+				{MinTokens: 0, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(1e-6)},
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.NoError(t, ValidateIntervals(tt.intervals, BillingModeToken))
+			require.NoError(t, approuting.ValidateIntervals(tt.intervals, BillingModeToken))
 		})
 	}
 }
 
 func TestValidateIntervals_NegativeMinTokens(t *testing.T) {
 	intervals := []PricingInterval{
-		{MinTokens: -1, MaxTokens: testPtrInt(100), InputPrice: testPtrFloat64(1e-6)},
+		{MinTokens: -1, MaxTokens: testutil.TestPtrInt(100), InputPrice: testutil.TestPtrFloat64(1e-6)},
 	}
-	err := ValidateIntervals(intervals, BillingModeToken)
+	err := approuting.ValidateIntervals(intervals, BillingModeToken)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "min_tokens")
 	require.Contains(t, err.Error(), ">= 0")
@@ -374,9 +366,9 @@ func TestValidateIntervals_NegativeMinTokens(t *testing.T) {
 
 func TestValidateIntervals_MaxTokensZero(t *testing.T) {
 	intervals := []PricingInterval{
-		{MinTokens: 0, MaxTokens: testPtrInt(0), InputPrice: testPtrFloat64(1e-6)},
+		{MinTokens: 0, MaxTokens: testutil.TestPtrInt(0), InputPrice: testutil.TestPtrFloat64(1e-6)},
 	}
-	err := ValidateIntervals(intervals, BillingModeToken)
+	err := approuting.ValidateIntervals(intervals, BillingModeToken)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "max_tokens")
 	require.Contains(t, err.Error(), "> 0")
@@ -384,9 +376,9 @@ func TestValidateIntervals_MaxTokensZero(t *testing.T) {
 
 func TestValidateIntervals_MaxLessThanMin(t *testing.T) {
 	intervals := []PricingInterval{
-		{MinTokens: 100, MaxTokens: testPtrInt(50), InputPrice: testPtrFloat64(1e-6)},
+		{MinTokens: 100, MaxTokens: testutil.TestPtrInt(50), InputPrice: testutil.TestPtrFloat64(1e-6)},
 	}
-	err := ValidateIntervals(intervals, BillingModeToken)
+	err := approuting.ValidateIntervals(intervals, BillingModeToken)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "max_tokens")
 	require.Contains(t, err.Error(), "> min_tokens")
@@ -394,9 +386,9 @@ func TestValidateIntervals_MaxLessThanMin(t *testing.T) {
 
 func TestValidateIntervals_MaxEqualsMin(t *testing.T) {
 	intervals := []PricingInterval{
-		{MinTokens: 100, MaxTokens: testPtrInt(100), InputPrice: testPtrFloat64(1e-6)},
+		{MinTokens: 100, MaxTokens: testutil.TestPtrInt(100), InputPrice: testutil.TestPtrFloat64(1e-6)},
 	}
-	err := ValidateIntervals(intervals, BillingModeToken)
+	err := approuting.ValidateIntervals(intervals, BillingModeToken)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "max_tokens")
 	require.Contains(t, err.Error(), "> min_tokens")
@@ -405,9 +397,9 @@ func TestValidateIntervals_MaxEqualsMin(t *testing.T) {
 func TestValidateIntervals_NegativePrice(t *testing.T) {
 	negPrice := -0.01
 	intervals := []PricingInterval{
-		{MinTokens: 0, MaxTokens: testPtrInt(100), InputPrice: &negPrice},
+		{MinTokens: 0, MaxTokens: testutil.TestPtrInt(100), InputPrice: &negPrice},
 	}
-	err := ValidateIntervals(intervals, BillingModeToken)
+	err := approuting.ValidateIntervals(intervals, BillingModeToken)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "input_price")
 	require.Contains(t, err.Error(), ">= 0")
@@ -415,20 +407,20 @@ func TestValidateIntervals_NegativePrice(t *testing.T) {
 
 func TestValidateIntervals_OverlappingIntervals(t *testing.T) {
 	intervals := []PricingInterval{
-		{MinTokens: 0, MaxTokens: testPtrInt(200), InputPrice: testPtrFloat64(1e-6)},
-		{MinTokens: 100, MaxTokens: testPtrInt(300), InputPrice: testPtrFloat64(2e-6)},
+		{MinTokens: 0, MaxTokens: testutil.TestPtrInt(200), InputPrice: testutil.TestPtrFloat64(1e-6)},
+		{MinTokens: 100, MaxTokens: testutil.TestPtrInt(300), InputPrice: testutil.TestPtrFloat64(2e-6)},
 	}
-	err := ValidateIntervals(intervals, BillingModeToken)
+	err := approuting.ValidateIntervals(intervals, BillingModeToken)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "overlap")
 }
 
 func TestValidateIntervals_UnboundedNotLast(t *testing.T) {
 	intervals := []PricingInterval{
-		{MinTokens: 0, MaxTokens: nil, InputPrice: testPtrFloat64(1e-6)},
-		{MinTokens: 128000, MaxTokens: testPtrInt(256000), InputPrice: testPtrFloat64(2e-6)},
+		{MinTokens: 0, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(1e-6)},
+		{MinTokens: 128000, MaxTokens: testutil.TestPtrInt(256000), InputPrice: testutil.TestPtrFloat64(2e-6)},
 	}
-	err := ValidateIntervals(intervals, BillingModeToken)
+	err := approuting.ValidateIntervals(intervals, BillingModeToken)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "unbounded")
 	require.Contains(t, err.Error(), "last")
@@ -437,20 +429,20 @@ func TestValidateIntervals_UnboundedNotLast(t *testing.T) {
 func TestValidateIntervals_ImageModeAllowsMultipleUnboundedTiers(t *testing.T) {
 	// image / per_request 按 tier_label 匹配，多条 min=0/max=nil 是合法形态。
 	intervals := []PricingInterval{
-		{MinTokens: 0, MaxTokens: nil, TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-		{MinTokens: 0, MaxTokens: nil, TierLabel: "2K", PerRequestPrice: testPtrFloat64(0.06)},
-		{MinTokens: 0, MaxTokens: nil, TierLabel: "4K", PerRequestPrice: testPtrFloat64(0.08)},
+		{MinTokens: 0, MaxTokens: nil, TierLabel: "1K", PerRequestPrice: testutil.TestPtrFloat64(0.04)},
+		{MinTokens: 0, MaxTokens: nil, TierLabel: "2K", PerRequestPrice: testutil.TestPtrFloat64(0.06)},
+		{MinTokens: 0, MaxTokens: nil, TierLabel: "4K", PerRequestPrice: testutil.TestPtrFloat64(0.08)},
 	}
-	require.NoError(t, ValidateIntervals(intervals, BillingModeImage))
-	require.NoError(t, ValidateIntervals(intervals, BillingModePerRequest))
+	require.NoError(t, approuting.ValidateIntervals(intervals, BillingModeImage))
+	require.NoError(t, approuting.ValidateIntervals(intervals, BillingModePerRequest))
 }
 
 func TestValidateIntervals_ImageModeStillRejectsNegativePrice(t *testing.T) {
 	// image 模式只跳过区间重叠校验，单条字段自洽（价格非负）仍要校验。
 	intervals := []PricingInterval{
-		{MinTokens: 0, MaxTokens: nil, TierLabel: "1K", PerRequestPrice: testPtrFloat64(-1)},
+		{MinTokens: 0, MaxTokens: nil, TierLabel: "1K", PerRequestPrice: testutil.TestPtrFloat64(-1)},
 	}
-	err := ValidateIntervals(intervals, BillingModeImage)
+	err := approuting.ValidateIntervals(intervals, BillingModeImage)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "must be >= 0")
 }
@@ -458,9 +450,9 @@ func TestValidateIntervals_ImageModeStillRejectsNegativePrice(t *testing.T) {
 func TestValidateIntervals_ImageModeStillRejectsBadMaxTokens(t *testing.T) {
 	// image 模式仍校验 max <= min 这种单条不合法。
 	intervals := []PricingInterval{
-		{MinTokens: 100, MaxTokens: testPtrInt(50), TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
+		{MinTokens: 100, MaxTokens: testutil.TestPtrInt(50), TierLabel: "1K", PerRequestPrice: testutil.TestPtrFloat64(0.04)},
 	}
-	err := ValidateIntervals(intervals, BillingModeImage)
+	err := approuting.ValidateIntervals(intervals, BillingModeImage)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "must be > min_tokens")
 }
@@ -468,8 +460,8 @@ func TestValidateIntervals_ImageModeStillRejectsBadMaxTokens(t *testing.T) {
 func TestSupportedModels_ExactKeysAndPricing(t *testing.T) {
 	ch := &Channel{
 		ModelPricing: []ChannelModelPricing{
-			{ID: 10, Platform: "anthropic", Models: []string{"claude-sonnet-4-6"}, InputPrice: testPtrFloat64(3e-6)},
-			{ID: 11, Platform: "anthropic", Models: []string{"claude-opus-4-6"}, InputPrice: testPtrFloat64(1.5e-5)},
+			{ID: 10, Platform: "anthropic", Models: []string{"claude-sonnet-4-6"}, InputPrice: testutil.TestPtrFloat64(3e-6)},
+			{ID: 11, Platform: "anthropic", Models: []string{"claude-opus-4-6"}, InputPrice: testutil.TestPtrFloat64(1.5e-5)},
 		},
 		ModelMapping: map[string]map[string]string{
 			"anthropic": {
@@ -562,8 +554,8 @@ func TestSupportedModels_NilChannelAndEmpty(t *testing.T) {
 func TestGetModelPricingByPlatform(t *testing.T) {
 	ch := &Channel{
 		ModelPricing: []ChannelModelPricing{
-			{ID: 1, Platform: "anthropic", Models: []string{"claude-sonnet-4-6"}, InputPrice: testPtrFloat64(3e-6)},
-			{ID: 2, Platform: "openai", Models: []string{"claude-sonnet-4-6"}, InputPrice: testPtrFloat64(1e-6)},
+			{ID: 1, Platform: "anthropic", Models: []string{"claude-sonnet-4-6"}, InputPrice: testutil.TestPtrFloat64(3e-6)},
+			{ID: 2, Platform: "openai", Models: []string{"claude-sonnet-4-6"}, InputPrice: testutil.TestPtrFloat64(1e-6)},
 		},
 	}
 
@@ -700,8 +692,8 @@ func TestSupportedModels_PricingOnlyNoMapping(t *testing.T) {
 	// 这是修复前的核心 bug 场景（前端显示"未配置模型"）。
 	ch := &Channel{
 		ModelPricing: []ChannelModelPricing{
-			{ID: 1, Platform: "anthropic", Models: []string{"claude-opus-4-6"}, InputPrice: testPtrFloat64(1.5e-5)},
-			{ID: 2, Platform: "anthropic", Models: []string{"claude-haiku-4-5"}, InputPrice: testPtrFloat64(3e-7)},
+			{ID: 1, Platform: "anthropic", Models: []string{"claude-opus-4-6"}, InputPrice: testutil.TestPtrFloat64(1.5e-5)},
+			{ID: 2, Platform: "anthropic", Models: []string{"claude-haiku-4-5"}, InputPrice: testutil.TestPtrFloat64(3e-7)},
 		},
 	}
 	got := ch.SupportedModels()
@@ -718,8 +710,8 @@ func TestSupportedModels_ExactMappingUsesTargetPricing(t *testing.T) {
 	// 而不是按 src 自查。
 	ch := &Channel{
 		ModelPricing: []ChannelModelPricing{
-			{ID: 100, Platform: "anthropic", Models: []string{"req-model"}, InputPrice: testPtrFloat64(3e-6)},
-			{ID: 200, Platform: "anthropic", Models: []string{"served-model"}, InputPrice: testPtrFloat64(1.5e-5)},
+			{ID: 100, Platform: "anthropic", Models: []string{"req-model"}, InputPrice: testutil.TestPtrFloat64(3e-6)},
+			{ID: 200, Platform: "anthropic", Models: []string{"served-model"}, InputPrice: testutil.TestPtrFloat64(1.5e-5)},
 		},
 		ModelMapping: map[string]map[string]string{
 			"anthropic": {
@@ -741,7 +733,7 @@ func TestSupportedModels_ExactMappingTargetMissingFromPricing(t *testing.T) {
 	// （等待 ListAvailable 阶段的全局 LiteLLM 回落填充）。
 	ch := &Channel{
 		ModelPricing: []ChannelModelPricing{
-			{ID: 1, Platform: "anthropic", Models: []string{"some-priced-model"}, InputPrice: testPtrFloat64(1.5e-5)},
+			{ID: 1, Platform: "anthropic", Models: []string{"some-priced-model"}, InputPrice: testutil.TestPtrFloat64(1.5e-5)},
 		},
 		ModelMapping: map[string]map[string]string{
 			"anthropic": {

@@ -56,6 +56,9 @@ jobs:
       - name: Verify Go version
         run: |
           go version | grep -q 'go1.26.11'
+      - name: Check application package boundaries
+        working-directory: backend
+        run: make check-service-arch
       - name: Unit tests
         working-directory: backend
         run: make test-unit

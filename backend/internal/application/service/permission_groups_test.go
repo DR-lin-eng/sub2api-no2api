@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,31 +18,37 @@ func (r *permissionGroupsSettingRepo) Get(ctx context.Context, key string) (*Set
 	}
 	return &Setting{Key: key, Value: value}, nil
 }
+
 func (r *permissionGroupsSettingRepo) GetValue(_ context.Context, key string) (string, error) {
 	value, ok := r.values[key]
 	if !ok {
-		return "", ErrSettingNotFound
+		return "", domain.ErrSettingNotFound
 	}
 	return value, nil
 }
+
 func (r *permissionGroupsSettingRepo) Set(_ context.Context, key, value string) error {
 	r.values[key] = value
 	return nil
 }
+
 func (r *permissionGroupsSettingRepo) GetMultiple(context.Context, []string) (map[string]string, error) {
 	return nil, nil
 }
+
 func (r *permissionGroupsSettingRepo) SetMultiple(context.Context, map[string]string) error {
 	return nil
 }
+
 func (r *permissionGroupsSettingRepo) GetAll(context.Context) (map[string]string, error) {
 	return r.values, nil
 }
+
 func (r *permissionGroupsSettingRepo) Delete(context.Context, string) error { return nil }
 
 func TestPermissionGroups_DefaultSupportGroupAndRoleResolution(t *testing.T) {
 	repo := &permissionGroupsSettingRepo{values: map[string]string{}}
-	svc := NewSettingService(repo, nil)
+	svc := appsettings.NewSettingService(repo, nil)
 
 	groups, err := svc.GetPermissionGroups(context.Background())
 	require.NoError(t, err)
@@ -54,9 +62,9 @@ func TestPermissionGroups_DefaultSupportGroupAndRoleResolution(t *testing.T) {
 }
 
 func TestPermissionGroups_RejectsRemovedBuiltInAndUnknownPermission(t *testing.T) {
-	_, err := NormalizePermissionGroups([]PermissionGroup{{ID: "ops", Name: "Ops", BuiltIn: false}})
+	_, err := appsettings.NormalizePermissionGroups([]PermissionGroup{{ID: "ops", Name: "Ops", BuiltIn: false}})
 	require.Error(t, err)
-	_, err = NormalizePermissionGroups([]PermissionGroup{
+	_, err = appsettings.NormalizePermissionGroups([]PermissionGroup{
 		{ID: "support", Name: "客服", Permissions: []string{PermissionSupportRead}, BuiltIn: true},
 		{ID: "ops", Name: "Ops", Permissions: []string{"unknown.permission"}},
 	})
@@ -65,8 +73,8 @@ func TestPermissionGroups_RejectsRemovedBuiltInAndUnknownPermission(t *testing.T
 
 func TestPermissionGroups_UpdatePersistsCustomGroup(t *testing.T) {
 	repo := &permissionGroupsSettingRepo{values: map[string]string{}}
-	svc := NewSettingService(repo, nil)
-	groups := append(DefaultPermissionGroups(), PermissionGroup{
+	svc := appsettings.NewSettingService(repo, nil)
+	groups := append(appsettings.DefaultPermissionGroups(), PermissionGroup{
 		ID: "ops", Name: "运营", Permissions: []string{PermissionDashboardRead},
 	})
 
@@ -79,17 +87,17 @@ func TestPermissionGroups_UpdatePersistsCustomGroup(t *testing.T) {
 }
 
 func TestPermissionGroups_AcceptsAnnouncementManagementPermission(t *testing.T) {
-	definitions := PermissionDefinitions()
+	definitions := appsettings.PermissionDefinitions()
 	keys := make([]string, 0, len(definitions))
 	for _, definition := range definitions {
 		keys = append(keys, definition.Key)
 	}
 	require.Contains(t, keys, PermissionAnnouncementsManage)
 
-	groups := append(DefaultPermissionGroups(), PermissionGroup{
+	groups := append(appsettings.DefaultPermissionGroups(), PermissionGroup{
 		ID: "publisher", Name: "公告运营", Permissions: []string{PermissionAnnouncementsManage},
 	})
-	normalized, err := NormalizePermissionGroups(groups)
+	normalized, err := appsettings.NormalizePermissionGroups(groups)
 	require.NoError(t, err)
 	require.Len(t, normalized, 2)
 }

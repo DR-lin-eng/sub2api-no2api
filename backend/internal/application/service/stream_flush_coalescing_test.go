@@ -6,12 +6,18 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -73,9 +79,12 @@ type streamFlushCase struct {
 }
 
 func streamFlushTestSettings(performanceMode bool) *SettingService {
-	settings := &SettingService{}
-	settings.streamModePerformanceEnabled.Store(performanceMode)
-	settings.streamModePerformanceLoaded.Store(time.Now().UnixNano())
+	repo := testutil.NewSettingRepositoryStub()
+	repo.Data[SettingKeyStreamModePerformanceEnabled] = strconv.FormatBool(performanceMode)
+	settings := appsettings.NewSettingService(repo, nil)
+	if err := settings.LoadStreamModePerformanceSetting(context.Background()); err != nil {
+		panic(err)
+	}
 	return settings
 }
 
@@ -90,12 +99,8 @@ func streamFlushCases() []streamFlushCase {
 			terminal: "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n" +
 				"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
 			run: func(c *gin.Context, resp *http.Response, performanceMode bool) error {
-				svc := &GatewayService{
-					cfg:              &config.Config{Gateway: config.GatewayConfig{MaxLineSize: defaultMaxLineSize}},
-					rateLimitService: &RateLimitService{},
-					settingService:   streamFlushTestSettings(performanceMode),
-				}
-				_, err := svc.handleStreamingResponse(context.Background(), resp, c, &Account{ID: 1}, time.Now(), "model", "model", false)
+				svc := newGatewayForComposition(GatewayCompositionFixture{cfg: &config.Config{Gateway: config.GatewayConfig{MaxLineSize: appbilling.DefaultMaxLineSize}}, rateLimitService: nilcontract.Normalize[GatewayRateLimitPolicy](appscheduler.NewRateLimitService(nil, nil, nil, nil, nil)), settingService: nilcontract.Normalize[GatewaySettingsReader](streamFlushTestSettings(performanceMode))})
+				_, err := svc.HandleStreamingResponse(context.Background(), resp, c, &Account{ID: 1}, time.Now(), "model", "model", false)
 				return err
 			},
 		},
@@ -108,11 +113,8 @@ func streamFlushCases() []streamFlushCase {
 			terminal: "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"usage\":{\"input_tokens\":1,\"output_tokens\":3,\"total_tokens\":4}}}\n\n",
 			run: func(c *gin.Context, resp *http.Response, performanceMode bool) error {
 				// A keepalive interval selects the channel-based loop used in production.
-				svc := &OpenAIGatewayService{
-					cfg:            &config.Config{Gateway: config.GatewayConfig{StreamKeepaliveInterval: 30}},
-					settingService: streamFlushTestSettings(performanceMode),
-				}
-				_, err := svc.handleChatStreamingResponse(resp, c, &Account{ID: 1, Platform: PlatformOpenAI}, "gpt-5.5", "gpt-5.5", "gpt-5.5", time.Now(), 0)
+				svc := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{cfg: &config.Config{Gateway: config.GatewayConfig{StreamKeepaliveInterval: 30}}, settingService: nilcontract.Normalize[GatewaySettingsReader](streamFlushTestSettings(performanceMode))})
+				_, err := svc.HandleChatStreamingResponse(resp, c, &Account{ID: 1, Platform: PlatformOpenAI}, "gpt-5.5", "gpt-5.5", "gpt-5.5", time.Now(), 0)
 				return err
 			},
 		},

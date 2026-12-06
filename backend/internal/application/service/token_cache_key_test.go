@@ -5,6 +5,10 @@ package service
 import (
 	"testing"
 
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -74,7 +78,7 @@ func TestGeminiTokenCacheKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := GeminiTokenCacheKey(tt.account)
+			result := geminiupstream.GeminiTokenCacheKey(tt.account)
 			require.Equal(t, tt.expected, result)
 		})
 	}
@@ -146,7 +150,7 @@ func TestAntigravityTokenCacheKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := AntigravityTokenCacheKey(tt.account)
+			result := antigravityupstream.AntigravityTokenCacheKey(tt.account)
 			require.Equal(t, tt.expected, result)
 		})
 	}
@@ -193,7 +197,7 @@ func TestOpenAITokenCacheKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := OpenAITokenCacheKey(tt.account)
+			result := domain.OpenAITokenCacheKey(tt.account)
 			require.Equal(t, tt.expected, result)
 		})
 	}
@@ -238,7 +242,7 @@ func TestGrokTokenCacheKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := GrokTokenCacheKey(tt.account)
+			result := grokupstream.GrokTokenCacheKey(tt.account)
 			require.Equal(t, tt.expected, result)
 		})
 	}
@@ -258,7 +262,7 @@ func TestGrokTokenCacheKeySeparatesAccountsWithSameEmail(t *testing.T) {
 		},
 	}
 
-	require.NotEqual(t, GrokTokenCacheKey(first), GrokTokenCacheKey(second))
+	require.NotEqual(t, grokupstream.GrokTokenCacheKey(first), grokupstream.GrokTokenCacheKey(second))
 }
 
 func TestClaudeTokenCacheKey(t *testing.T) {
@@ -302,7 +306,7 @@ func TestClaudeTokenCacheKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := ClaudeTokenCacheKey(tt.account)
+			result := domain.ClaudeTokenCacheKey(tt.account)
 			require.Equal(t, tt.expected, result)
 		})
 	}
@@ -312,8 +316,8 @@ func TestCacheKeyUniqueness(t *testing.T) {
 	// 确保不同平台的缓存键不会冲突
 	account := &Account{ID: 123}
 
-	openaiKey := OpenAITokenCacheKey(account)
-	claudeKey := ClaudeTokenCacheKey(account)
+	openaiKey := domain.OpenAITokenCacheKey(account)
+	claudeKey := domain.ClaudeTokenCacheKey(account)
 
 	require.NotEqual(t, openaiKey, claudeKey, "OpenAI and Claude cache keys should be different")
 	require.Contains(t, openaiKey, "openai:")

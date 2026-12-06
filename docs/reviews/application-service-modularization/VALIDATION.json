@@ -1,0 +1,644 @@
+{
+  "source_commit": "216e0f84f12614f8af82e6900a92f9d557b1bc1e",
+  "working_tree": "Uncommitted workspace at the time of local verification; subsequent commit, merge and CI status are recorded in Git/PR history.",
+  "execution": "Local Docker verification recorded before push; subsequent remote CI results are separate.",
+  "verification_date": "2026-12-06",
+  "go_version": "1.26.11",
+  "platform": "linux/arm64",
+  "logs_directory": "/private/tmp/sub2api-service-refactor",
+  "root_production_files": 66,
+  "root_compatibility_files": 65,
+  "root_composition_files": 1,
+  "build_input_scope": "Tracked/untracked current backend, frontend, deployment and legal build inputs, excluding README/AGENTS documentation; excludes editable review report.",
+  "build_input_file_count": 7437,
+  "build_input_manifest_sha256": "b3d3e71140ca08b11143e8418a74b29ba8d471da5ae10292036ce28de56a08c2",
+  "build_input_manifest_location": "/private/tmp/sub2api-service-refactor/continued-final-build-inputs.json",
+  "validation": [
+    {
+      "name": "backend-default",
+      "result": "passed",
+      "command": "./scripts/run-go-tests.sh default",
+      "logs": [
+        {
+          "file": "continued-final-default2.log",
+          "sha256": "26363a5e8b01b963c261552c712aa1b0be7e46a116107a18e7d998a84ed9a123"
+        }
+      ],
+      "passed_package_records": 123
+    },
+    {
+      "name": "backend-unit",
+      "result": "passed",
+      "command": "./scripts/run-go-tests.sh unit",
+      "logs": [
+        {
+          "file": "continued-final-unit2.log",
+          "sha256": "1863043673dd69eb8fb3841188d3b9cdde0c1162cb4ebadd8d492f5a1f4e6cd5"
+        }
+      ],
+      "passed_package_records": 136,
+      "composition_root_tests": 642,
+      "handler_tests": 830
+    },
+    {
+      "name": "application-all-tags-compile",
+      "result": "passed",
+      "command": "go test -run=^$ -tags=unit,benchmark,schedulerfixture ./internal/application/... ./internal/modules/activitycenter/...",
+      "logs": [
+        {
+          "file": "continued-final-all-tags.log",
+          "sha256": "0166cec74e37c5a793c9bb539c6ca478f314e240dec334b1255b1e8125253e7e"
+        }
+      ]
+    },
+    {
+      "name": "gateway-catalog-race",
+      "result": "passed",
+      "command": "go test -race -tags=unit ./internal/application/gateway ./internal/application/catalog",
+      "logs": [
+        {
+          "file": "continued-final-gateway-race.log",
+          "sha256": "0f7bc10359524bcb232191bae2c19a3cbef87735f8496039ef58c0fc524bcbce"
+        }
+      ],
+      "gateway_seconds": 200.961
+    },
+    {
+      "name": "final-owner-race",
+      "result": "passed",
+      "command": "go test -race -tags=unit ./internal/application/accounts ./internal/application/admin ./internal/application/upstream/ollama ./internal/application/billing ./internal/modules/activitycenter/...",
+      "logs": [
+        {
+          "file": "continued-final-owner-race.log",
+          "sha256": "fb5e5cd403a068e2c20e74e64b2c3c258571d4610c538c3ccede12e01bb8e0df"
+        }
+      ]
+    },
+    {
+      "name": "backend-integration",
+      "result": "passed",
+      "command": "CI=true SUB2API_TEST_EXTERNAL_POSTGRES_DSN=<fresh disposable task database DSN> SUB2API_TEST_EXTERNAL_REDIS_ADDR=<disposable task Redis> ./scripts/run-go-tests.sh integration",
+      "logs": [
+        {
+          "file": "continued-final-integration.log",
+          "sha256": "875044534a14b7ed64f447468b334bc24387761bc1e376062fc6e56cf29f19e9"
+        }
+      ],
+      "postgres": "18.7",
+      "redis": "8.12.0",
+      "repository_seconds": 16.382,
+      "environment_notes": [
+        "Fresh task-owned PostgreSQL database sub2api_test and dedicated Docker network; no host ports published for these services.",
+        "Local TLS CONNECT fixture needs a public chatgpt.com address. The disposable integration container hosts file uses a freshly validated Cloudflare DoH response instead of the host proxy RFC2544 answer. Production SSRF validation and host networking were not changed."
+      ]
+    },
+    {
+      "name": "golangci-lint",
+      "result": "passed",
+      "command": "golangci-lint v2.9.0 run --concurrency=1 --timeout=30m --max-issues-per-linter=0 --max-same-issues=0 ./...",
+      "logs": [
+        {
+          "file": "continued-final-linter-version.log",
+          "sha256": "57415747c08dc8d80b30ce1efea15d3242f4f51068baddbaae783f9b229a66e5"
+        },
+        {
+          "file": "continued-final-lint2.log",
+          "sha256": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+        }
+      ],
+      "issues": 0
+    },
+    {
+      "name": "wire-generation-consistency-and-check",
+      "result": "passed",
+      "command": "go generate ./cmd/server twice; cmp generated output; go run github.com/google/wire/cmd/wire check ./cmd/server; repeat after final import cleanup",
+      "logs": [
+        {
+          "file": "continued-final-wire.log",
+          "sha256": "919e9824936bebe8f50c003e352883628b6ee7caba2a87d380d3b62eb47f19b1"
+        },
+        {
+          "file": "continued-final-wire-after-cleanup.log",
+          "sha256": "2f8f0064d9ab7d851de7e9c5d0d9715e092f51ff40e8769d7fa1269818e77270"
+        }
+      ],
+      "generated_sha256": "cc00dc0f9ee7e409bd64c2ea5bca05980c227d7535e53b16a5328a76332cbdd8"
+    },
+    {
+      "name": "all-command-build",
+      "result": "passed",
+      "command": "go build -o /tmp/continued-final-bin/ ./cmd/...",
+      "logs": [
+        {
+          "file": "continued-final-cmd-build2.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "name": "architecture-layout-and-guard-race",
+      "result": "passed",
+      "command": "make check-layout; go test -race ./scripts/servicearch ./internal/shared/nilcontract",
+      "logs": [
+        {
+          "file": "continued-final-layout2.log",
+          "sha256": "9c110f7c92f04a6ae71a72c69f02be43f616782c7a3db57674c33b647e5b6e07"
+        },
+        {
+          "file": "continued-final-guard-race.log",
+          "sha256": "9b407df80235f4f5b1cf875290769419ad0f0aae91751a4ff2995ce35f968c9a"
+        }
+      ],
+      "root_files": 66,
+      "root_cap": 66,
+      "legacy_implementation_names": [
+        "wire.go"
+      ]
+    },
+    {
+      "name": "gofmt",
+      "result": "passed",
+      "command": "gofmt -l internal/application internal/domain internal/ports internal/shared internal/testutil scripts/servicearch cmd/server/wire.go",
+      "logs": [
+        {
+          "file": "continued-final-gofmt.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "unformatted_files": 0
+    },
+    {
+      "name": "benchmark-smoke",
+      "result": "passed",
+      "command": "go test -run ^$ -tags=unit,benchmark,schedulerfixture -bench <selected SSE/WS/request/pricing benchmarks> -benchtime=100ms -count=1 -benchmem ./internal/application/gateway ./internal/application/billing ./internal/application/openaiws/...",
+      "logs": [
+        {
+          "file": "continued-final-benchmark.log",
+          "sha256": "1f2c6bf5d7bb8e63a30dd67ec546b6aa8cbe847f0fd49771ba563d915604cbd1"
+        }
+      ],
+      "performance_comparison": false
+    },
+    {
+      "name": "frontend-lint",
+      "result": "passed",
+      "command": "pnpm run lint",
+      "logs": [
+        {
+          "file": "frontend-lint.log",
+          "sha256": "050c69da23536758722729aeda55a8d0fb9d557495ef6d33d70873a3b64a71c1"
+        }
+      ],
+      "scope": "Earlier phase; all recorded frontend runtime/build/test input hashes remain unchanged. Subsequent frontend edits only update README links. Final source Dockerfile also rebuilds the production frontend."
+    },
+    {
+      "name": "frontend-typecheck",
+      "result": "passed",
+      "command": "pnpm run typecheck",
+      "logs": [
+        {
+          "file": "frontend-typecheck.log",
+          "sha256": "aacdfedc485449151e8f0cedfb8264a7d15047256a7b3c3a4a9e848e28e7b178"
+        }
+      ],
+      "scope": "Earlier phase; all recorded frontend runtime/build/test input hashes remain unchanged. Subsequent frontend edits only update README links. Final source Dockerfile also rebuilds the production frontend."
+    },
+    {
+      "name": "frontend-build",
+      "result": "passed",
+      "command": "pnpm run build",
+      "logs": [
+        {
+          "file": "frontend-build.log",
+          "sha256": "1a0fde823aebb39d20ff826d9b437aa40b1dcd6dae21376bd26736df085941d3"
+        }
+      ],
+      "scope": "Earlier phase; all recorded frontend runtime/build/test input hashes remain unchanged. Subsequent frontend edits only update README links. Final source Dockerfile also rebuilds the production frontend."
+    },
+    {
+      "name": "frontend-vitest",
+      "result": "passed",
+      "command": "pnpm exec vitest run",
+      "logs": [
+        {
+          "file": "frontend-vitest.log",
+          "sha256": "0fd6ead3167cea3a3b546457277276e1fbede995565a2cf783d3c5faa210b6e8"
+        }
+      ],
+      "test_files": 485,
+      "tests": 2933,
+      "scope": "Earlier phase; all recorded frontend runtime/build/test input hashes remain unchanged. Subsequent frontend edits only update README links. Final source Dockerfile also rebuilds the production frontend."
+    },
+    {
+      "name": "final-source-docker-image",
+      "result": "passed",
+      "command": "docker build --build-arg GOLANG_IMAGE=sub2api-service-refactor-go:local --build-arg GOPROXY=https://proxy.golang.org,direct --build-arg GOSUMDB=sum.golang.org --build-arg VERSION=refactor-verification --build-arg COMMIT=216e0f84f-dirty -t sub2api-service-refactor:verification .; docker run --rm --entrypoint /app/sub2api sub2api-service-refactor:verification -version",
+      "logs": [
+        {
+          "file": "continued-final-source-docker-build.log",
+          "sha256": "e56f6537644d621c676b6bfabc38173c16798b37daf487d5c7496480ed363cc1"
+        },
+        {
+          "file": "continued-final-image-version.log",
+          "sha256": "a2dcd03e49965048e942a5de4812d18e2f3caf752efcf8a55428e68010d6af30"
+        }
+      ]
+    },
+    {
+      "name": "runtime-smoke",
+      "result": "passed",
+      "command": "Fresh task-owned PostgreSQL sub2api_runtime_continued + Redis DB15 + final image; HTTP ready/health/public-settings/static-frontend; docker stop",
+      "logs": [
+        {
+          "file": "continued-runtime-smoke-result.log",
+          "sha256": "dc677a572e8f7ff1d1bf7d019ad113d67f848939c4af9fa5d765bd0c4a8c6a21"
+        },
+        {
+          "file": "continued-runtime-smoke.log",
+          "sha256": "5b8be361bb4f738c925979df31ace7fb89ef2e05e5c880186d61bfd07858829f"
+        },
+        {
+          "file": "continued-runtime-ready.json",
+          "sha256": "b342fc286d0216cc212e0d7ba234894e2e7283ddf14f959adf0fe7fd5924308a"
+        },
+        {
+          "file": "continued-runtime-health.json",
+          "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288"
+        },
+        {
+          "file": "continued-runtime-exit.json",
+          "sha256": "ba0279cedf2cd7dcef1ffdb8ced9c80651265c23154603fa77ba9780fc68fd94"
+        }
+      ],
+      "published_host_ports": false,
+      "graceful_exit_code": 0
+    },
+    {
+      "name": "docs-and-repository-hygiene",
+      "result": "passed",
+      "command": "make check-docs check-repository-hygiene",
+      "logs": [
+        {
+          "file": "continued-docs-hygiene2.log",
+          "sha256": "ab1fbcf1c93cd55f385149bf1c995a2792e8b277a63057e99e56bdae540dc5e9"
+        }
+      ]
+    },
+    {
+      "name": "git-diff-check",
+      "result": "passed",
+      "command": "git diff --check",
+      "logs": [
+        {
+          "file": "continued-final-diff-check.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    }
+  ],
+  "batch_race_records": [
+    {
+      "log": {
+        "file": "domain-tests.log",
+        "sha256": "c91fbc401551ae9fa1c38d0f53a0ba7a0359cde7045696d65ced69af31732d46"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/domain\t1.029s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess\t1.007s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "backup-tests.log",
+        "sha256": "f2e6630be778bfd1b42f0ddcdf118f741f9ddd81032b442196619b1361b2da5d"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/backup\t1.155s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "channelmonitor-tests.log",
+        "sha256": "2377b5bfc5d847ce0f7d8b0d544b08568b78cbb066492f973fb795e4c902d8c1"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor\t1.246s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "batchimage-tests.log",
+        "sha256": "775d3325dc8de34a05662fbae1a04836a7f0842f937da2ed3e2fb4c976bdaf2c"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage\t1.044s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "content-tests.log",
+        "sha256": "ba1bf5af6dbeda2d2d94eaa14c7d7782d0bf2a7759608762366740bad5c1fc95"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/content\t1.229s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "subscription-tests.log",
+        "sha256": "51f87c2c296908b311c25c300164250306d1f580a5e8cc7b058df26cc343d779"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/subscription\t1.088s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency\t(cached)"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "settings-race.log",
+        "sha256": "98972e610c035dd2fe8612833fb94d3aef6fd95ee3c2787fb5add5564b7a6348"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/settings\t1.435s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "notification-tests3.log",
+        "sha256": "0d94978d74ba5e109705250d4143ab8b892a50b6421de221d17ad3a1537802f8"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/notification\t1.060s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "redeem-affiliate-tests.log",
+        "sha256": "e08088f6b1ddf743dc60622f7c47c3acb158faa7287a4e86b246a7b70003d470"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/affiliate\t1.037s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/redeem\t1.037s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "payment-tests3.log",
+        "sha256": "7ec9fecca26add2bc7315fe5f7b714f79e85fde172321a134427c7c7ccd5e767"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/modules/payment\t(cached)",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/provider\t(cached)",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase\t35.112s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "billing-race.log",
+        "sha256": "a0c9898fa1a9eb3583a41ff41f0adcb960139e40b11a97a890aec58d7b9ee345"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/billing\t2.320s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "ops-errorpolicy-tests.log",
+        "sha256": "01c71bfeb11e24b4c1120b5f1489c106a7ced3f187a2e55f44c588caee4b2b94"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy\t1.024s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "identity-final-tests.log",
+        "sha256": "935fa2daa9efd99be0e7766906ae29f0de2d7c1c04c07e412f3954ea15b14c1d"
+      },
+      "passed_package_records": [
+        "PASS"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "upstream-final-protocol-tests.log",
+        "sha256": "d0be06e6b7d215f91bc061f54eb992ba9fd0f82db2ddc997e82ff5d0880d1c0e"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/protocol\t1.048s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity\t55.693s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "ws-race.log",
+        "sha256": "c532a23ac039d99b4ad81e9c502a3907cbc4968e979efba8000c83d811b6821e"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws\t6.933s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws/v2\t4.037s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/protocol\t1.057s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "support-race.log",
+        "sha256": "128fac3d9c12dcbd47d8b1a6fd7049ad7d4613a3f722a7bc894da09ba7569571"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport\t1.212s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/background\t1.040s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity\t1.037s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/sessions\t1.815s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/tokenrefresh\t4.249s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity\t55.838s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/claude\t1.679s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini\t12.983s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok\t1.417s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai\t7.853s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/refresh\t1.358s"
+      ],
+      "notes": "Per-package successful records; the routing failure in support-race.log is superseded by support-routing-race.log."
+    },
+    {
+      "log": {
+        "file": "support-routing-race.log",
+        "sha256": "cb29553a11211a943a9fa50fe2dcee690c3af30467df2350a79c763850da330d"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/routing\t1.144s"
+      ],
+      "notes": "Batch verification at the time of extraction."
+    },
+    {
+      "log": {
+        "file": "cluster-update-race.log",
+        "sha256": "a242bf8ce3f08cfcdf29417a0b981e6f7e39f7cf4990a53398ab470696c863b8"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/cluster\t1.546s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/update\t1.040s"
+      ],
+      "notes": "Batch verification at extraction time. Final default/unit/integration and focused race logs above cover the final source."
+    },
+    {
+      "log": {
+        "file": "proxy-group-race.log",
+        "sha256": "a4939be069f0be7103dbb5703435877c02b82b397f539ca44cf19209706ee0a4"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/proxy\t1.043s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/groups\t1.047s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/domain\t1.041s"
+      ],
+      "notes": "Batch verification at extraction time. Final default/unit/integration and focused race logs above cover the final source."
+    },
+    {
+      "log": {
+        "file": "accounts-race.log",
+        "sha256": "140b74f758517d09750aa0dead06f56764adaa150817b801893837b6c614d487"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/accounts\t4.208s"
+      ],
+      "notes": "Batch verification at extraction time. Final default/unit/integration and focused race logs above cover the final source."
+    },
+    {
+      "log": {
+        "file": "admin-race2.log",
+        "sha256": "adf1d469aeb986b66fd11860f4e33640d8ea379c5c4614a1a9126e786783b964"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/admin\t12.463s"
+      ],
+      "notes": "Batch verification at extraction time. Final default/unit/integration and focused race logs above cover the final source."
+    },
+    {
+      "log": {
+        "file": "maintenance-race.log",
+        "sha256": "34419aff47962c0a431bec5a04443817271911c0a998f735b1d506207a899546"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/admin\t12.667s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/announcement\t1.062s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog\t1.055s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/dashboard\t1.068s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/datamanagement\t1.016s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/supportchat\t1.041s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/modelhealth\t1.036s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/media\t1.078s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/crssync\t1.078s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/edgeconfig\t1.027s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/cnprovider\t1.060s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity\t1.033s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/subscription\t1.101s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler\t1.588s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/settings\t1.409s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/protocol\t1.043s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/domain\t1.042s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess\t1.007s"
+      ],
+      "notes": "Batch verification at extraction time; the missing Ollama sample failure in maintenance-race.log was corrected and superseded by ollama-race-final.log and continued-final-owner-race.log."
+    },
+    {
+      "log": {
+        "file": "ollama-race-final.log",
+        "sha256": "1e536034bc7fa369ac4de3f13cc305aeb5dc17d3aa8d1a77c0a3f7923e27010f"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/ollama\t1.156s"
+      ],
+      "notes": "Batch verification at extraction time. Final default/unit/integration and focused race logs above cover the final source."
+    },
+    {
+      "log": {
+        "file": "closing-race.log",
+        "sha256": "85b593632fa7b63bdac2bf4602907785139f24e8bc01fcf6d775e4b62897e7c8"
+      },
+      "passed_package_records": [
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/application/billing\t2.314s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/modules/activitycenter\t1.021s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/internal/modules/activitycenter/usecase\t1.033s",
+        "ok  \tgithub.com/DR-lin-eng/sub2api-no2api/scripts/servicearch\t1.017s"
+      ],
+      "notes": "Batch verification at extraction time. Final default/unit/integration and focused race logs above cover the final source."
+    }
+  ],
+  "mechanical_evidence": {
+    "file_owners": "FILE_OWNERS.json",
+    "normalized_bodies": "NORMALIZED_BODIES.json",
+    "source_functions": 10353,
+    "matched_function_bodies": 9996,
+    "changed_or_extracted_function_bodies": 357,
+    "test_inventory": "TEST_INVENTORY.json",
+    "source_named_test_benchmark_fuzz_example_declarations": 8484,
+    "directly_retained_declarations": 8483,
+    "reviewed_owner_splits": 1,
+    "unresolved_missing_count": 0,
+    "limitation": "Normalized bodies and AST name presence are mechanical evidence, not a semantic-equivalence proof."
+  },
+  "migration_validation_adjustments": [
+    "Moved original Ollama and Claude validator test samples with their owning tests. No sample content or assertions were weakened.",
+    "All94 default-unused diagnostics remained needed with unit/benchmark/schedulerfixture. The25 parent helper/type/var declarations moved into4appropriately tagged test files; no test case or helper was deleted in this cleanup.",
+    "Duplicate imports were consolidated by AST package selectors only. No protocol or URL string was rewritten.",
+    "Legacy data-management facade names reference the same canonical constant/error objects."
+  ],
+  "image": {
+    "tag": "sub2api-service-refactor:verification",
+    "id": "sha256:aedd90f4562c2a17b51825006154a767c82e3b6a22d140116861403fe3b35fbe",
+    "os": "linux",
+    "architecture": "arm64",
+    "size_bytes": 52560698,
+    "published": false
+  },
+  "cleanup": {
+    "status": "completed",
+    "scope": "Only task-owned disposable verification resources were removed. Shared BuildKit caches were not pruned.",
+    "removed_containers": [
+      "sub2api-service-refactor-next-runtime",
+      "sub2api-service-refactor-next-integration",
+      "sub2api-service-refactor-next",
+      "sub2api-service-refactor-postgres",
+      "sub2api-service-refactor-redis"
+    ],
+    "removed_named_volumes": [
+      "sub2api-service-refactor-next-cache",
+      "sub2api-service-refactor-next-gomod"
+    ],
+    "removed_orphan_test_volume": "a5c7c42a53cdf0c521c003d9c2cbb80cb0f959e03e1abd2080059e090629d374",
+    "removed_network": "sub2api-service-refactor-next-net",
+    "removed_helper_image": "sub2api-service-refactor-go:local",
+    "retained_image": "sub2api-service-refactor:verification",
+    "retained_evidence_directory": "/private/tmp/sub2api-service-refactor",
+    "unrelated_containers_untouched": [
+      "hongguo-web",
+      "hongguo-web-hongguo-signer-1"
+    ]
+  },
+  "additional_validation": {
+    "production_traffic_simulation": "TRAFFIC_SIMULATION.json",
+    "report": "TRAFFIC_SIMULATION.md",
+    "same_image": "sha256:aedd90f4562c2a17b51825006154a767c82e3b6a22d140116861403fe3b35fbe",
+    "normal_http_requests": 18206,
+    "websocket_turns": 48,
+    "unique_billing_records": 18294,
+    "unexpected_healthy_results": 0,
+    "expected_injected_capacity_rejections": 4,
+    "cleanup": "completed"
+  }
+}

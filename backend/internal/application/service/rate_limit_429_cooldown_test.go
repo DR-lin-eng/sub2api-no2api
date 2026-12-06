@@ -9,27 +9,16 @@ import (
 	"testing"
 	"time"
 
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
-type rateLimit429AccountRepoStub struct {
-	mockAccountRepoForGemini
-	rateLimitCalls     int
-	lastRateLimitID    int64
-	lastRateLimitReset time.Time
-}
-
-func (r *rateLimit429AccountRepoStub) SetRateLimited(_ context.Context, id int64, resetAt time.Time) error {
-	r.rateLimitCalls++
-	r.lastRateLimitID = id
-	r.lastRateLimitReset = resetAt
-	return nil
-}
-
 func TestGetRateLimit429CooldownSettings_DefaultsWhenNotSet(t *testing.T) {
-	repo := newMockSettingRepo()
-	svc := NewSettingService(repo, &config.Config{})
+	repo := testutil.NewSettingRepositoryStub()
+	svc := appsettings.NewSettingService(repo, &config.Config{})
 
 	settings, err := svc.GetRateLimit429CooldownSettings(context.Background())
 	require.NoError(t, err)
@@ -43,7 +32,7 @@ func TestGetRateLimit429CooldownSettings_DefaultsWhenNotSet(t *testing.T) {
 }
 
 func TestGetRateLimit429CooldownSettings_ReadsFromDB(t *testing.T) {
-	repo := newMockSettingRepo()
+	repo := testutil.NewSettingRepositoryStub()
 	data, _ := json.Marshal(RateLimit429CooldownSettings{
 		Enabled:                             false,
 		CooldownSeconds:                     12,
@@ -53,8 +42,8 @@ func TestGetRateLimit429CooldownSettings_ReadsFromDB(t *testing.T) {
 		AutoEnableAfterQuotaResetEnabled:    true,
 		AutoEnableWhenQuotaAvailableEnabled: true,
 	})
-	repo.data[SettingKeyRateLimit429CooldownSettings] = string(data)
-	svc := NewSettingService(repo, &config.Config{})
+	repo.Data[SettingKeyRateLimit429CooldownSettings] = string(data)
+	svc := appsettings.NewSettingService(repo, &config.Config{})
 
 	settings, err := svc.GetRateLimit429CooldownSettings(context.Background())
 	require.NoError(t, err)
@@ -68,9 +57,9 @@ func TestGetRateLimit429CooldownSettings_ReadsFromDB(t *testing.T) {
 }
 
 func TestGetRateLimit429CooldownSettings_LegacyJSONKeepsCircuitBreakerDisabled(t *testing.T) {
-	repo := newMockSettingRepo()
-	repo.data[SettingKeyRateLimit429CooldownSettings] = `{"enabled":true,"cooldown_seconds":8}`
-	svc := NewSettingService(repo, &config.Config{})
+	repo := testutil.NewSettingRepositoryStub()
+	repo.Data[SettingKeyRateLimit429CooldownSettings] = `{"enabled":true,"cooldown_seconds":8}`
+	svc := appsettings.NewSettingService(repo, &config.Config{})
 
 	settings, err := svc.GetRateLimit429CooldownSettings(context.Background())
 
@@ -85,7 +74,7 @@ func TestGetRateLimit429CooldownSettings_LegacyJSONKeepsCircuitBreakerDisabled(t
 }
 
 func TestSetRateLimit429CooldownSettings_EnabledRejectsOutOfRange(t *testing.T) {
-	svc := NewSettingService(newMockSettingRepo(), &config.Config{})
+	svc := appsettings.NewSettingService(testutil.NewSettingRepositoryStub(), &config.Config{})
 
 	for _, seconds := range []int{0, -1, 7201, 99999} {
 		err := svc.SetRateLimit429CooldownSettings(context.Background(), &RateLimit429CooldownSettings{
@@ -97,91 +86,91 @@ func TestSetRateLimit429CooldownSettings_EnabledRejectsOutOfRange(t *testing.T) 
 }
 
 func TestHandle429_FallbackUsesDBSeconds(t *testing.T) {
-	accountRepo := &rateLimit429AccountRepoStub{}
-	settingRepo := newMockSettingRepo()
+	accountRepo := &testutil.RateLimit429AccountRepoStub{}
+	settingRepo := testutil.NewSettingRepositoryStub()
 	data, _ := json.Marshal(RateLimit429CooldownSettings{Enabled: true, CooldownSeconds: 12})
-	settingRepo.data[SettingKeyRateLimit429CooldownSettings] = string(data)
+	settingRepo.Data[SettingKeyRateLimit429CooldownSettings] = string(data)
 
-	settingSvc := NewSettingService(settingRepo, &config.Config{})
-	svc := NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
+	settingSvc := appsettings.NewSettingService(settingRepo, &config.Config{})
+	svc := appscheduler.NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
 	svc.SetSettingService(settingSvc)
 
 	account := &Account{ID: 42, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
 	before := time.Now()
-	svc.handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"type":"rate_limit_error","message":"slow down"}}`), "")
+	svc.Handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"type":"rate_limit_error","message":"slow down"}}`), "")
 	after := time.Now()
 
-	require.Equal(t, 1, accountRepo.rateLimitCalls)
-	require.Equal(t, int64(42), accountRepo.lastRateLimitID)
-	require.True(t, !accountRepo.lastRateLimitReset.Before(before.Add(12*time.Second)) && !accountRepo.lastRateLimitReset.After(after.Add(12*time.Second)))
+	require.Equal(t, 1, accountRepo.RateLimitCalls)
+	require.Equal(t, int64(42), accountRepo.LastRateLimitID)
+	require.True(t, !accountRepo.LastRateLimitReset.Before(before.Add(12*time.Second)) && !accountRepo.LastRateLimitReset.After(after.Add(12*time.Second)))
 }
 
 func TestHandle429_FallbackDisabledSkipsLocalMark(t *testing.T) {
-	accountRepo := &rateLimit429AccountRepoStub{}
-	settingRepo := newMockSettingRepo()
+	accountRepo := &testutil.RateLimit429AccountRepoStub{}
+	settingRepo := testutil.NewSettingRepositoryStub()
 	data, _ := json.Marshal(RateLimit429CooldownSettings{Enabled: false, CooldownSeconds: 12})
-	settingRepo.data[SettingKeyRateLimit429CooldownSettings] = string(data)
+	settingRepo.Data[SettingKeyRateLimit429CooldownSettings] = string(data)
 
-	settingSvc := NewSettingService(settingRepo, &config.Config{})
-	svc := NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
+	settingSvc := appsettings.NewSettingService(settingRepo, &config.Config{})
+	svc := appscheduler.NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
 	svc.SetSettingService(settingSvc)
 
 	account := &Account{ID: 43, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
-	svc.handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"type":"rate_limit_error","message":"slow down"}}`), "")
+	svc.Handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"type":"rate_limit_error","message":"slow down"}}`), "")
 
-	require.Zero(t, accountRepo.rateLimitCalls)
+	require.Zero(t, accountRepo.RateLimitCalls)
 }
 
 // Anthropic 无 reset 头的 429（如 Extra usage required）也应走兜底冷却，
 // 否则账号永不冷却，调度器会让每个请求反复撞同一批 429 账号（旋转木马）。
 func TestHandle429_AnthropicNoResetTimeUsesFallbackCooldown(t *testing.T) {
-	accountRepo := &rateLimit429AccountRepoStub{}
-	settingRepo := newMockSettingRepo()
+	accountRepo := &testutil.RateLimit429AccountRepoStub{}
+	settingRepo := testutil.NewSettingRepositoryStub()
 	data, _ := json.Marshal(RateLimit429CooldownSettings{Enabled: true, CooldownSeconds: 12})
-	settingRepo.data[SettingKeyRateLimit429CooldownSettings] = string(data)
+	settingRepo.Data[SettingKeyRateLimit429CooldownSettings] = string(data)
 
-	settingSvc := NewSettingService(settingRepo, &config.Config{})
-	svc := NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
+	settingSvc := appsettings.NewSettingService(settingRepo, &config.Config{})
+	svc := appscheduler.NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
 	svc.SetSettingService(settingSvc)
 
 	account := &Account{ID: 45, Platform: PlatformAnthropic, Type: AccountTypeOAuth}
 	before := time.Now()
-	svc.handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"type":"rate_limit_error","message":"Extra usage required"}}`), "")
+	svc.Handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"type":"rate_limit_error","message":"Extra usage required"}}`), "")
 	after := time.Now()
 
-	require.Equal(t, 1, accountRepo.rateLimitCalls)
-	require.Equal(t, int64(45), accountRepo.lastRateLimitID)
-	require.True(t, !accountRepo.lastRateLimitReset.Before(before.Add(12*time.Second)) && !accountRepo.lastRateLimitReset.After(after.Add(12*time.Second)))
+	require.Equal(t, 1, accountRepo.RateLimitCalls)
+	require.Equal(t, int64(45), accountRepo.LastRateLimitID)
+	require.True(t, !accountRepo.LastRateLimitReset.Before(before.Add(12*time.Second)) && !accountRepo.LastRateLimitReset.After(after.Add(12*time.Second)))
 }
 
 // 管理端关闭兜底冷却时，Anthropic 无 reset 头的 429 保持旧行为：不标记账号。
 func TestHandle429_AnthropicNoResetTimeFallbackDisabledSkipsMark(t *testing.T) {
-	accountRepo := &rateLimit429AccountRepoStub{}
-	settingRepo := newMockSettingRepo()
+	accountRepo := &testutil.RateLimit429AccountRepoStub{}
+	settingRepo := testutil.NewSettingRepositoryStub()
 	data, _ := json.Marshal(RateLimit429CooldownSettings{Enabled: false, CooldownSeconds: 12})
-	settingRepo.data[SettingKeyRateLimit429CooldownSettings] = string(data)
+	settingRepo.Data[SettingKeyRateLimit429CooldownSettings] = string(data)
 
-	settingSvc := NewSettingService(settingRepo, &config.Config{})
-	svc := NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
+	settingSvc := appsettings.NewSettingService(settingRepo, &config.Config{})
+	svc := appscheduler.NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
 	svc.SetSettingService(settingSvc)
 
 	account := &Account{ID: 46, Platform: PlatformAnthropic, Type: AccountTypeOAuth}
-	svc.handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"type":"rate_limit_error","message":"Extra usage required"}}`), "")
+	svc.Handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"type":"rate_limit_error","message":"Extra usage required"}}`), "")
 
-	require.Zero(t, accountRepo.rateLimitCalls)
+	require.Zero(t, accountRepo.RateLimitCalls)
 }
 
 func TestHandle429_FallbackUsesDefaultSecondsWhenSettingServiceMissing(t *testing.T) {
-	accountRepo := &rateLimit429AccountRepoStub{}
+	accountRepo := &testutil.RateLimit429AccountRepoStub{}
 	cfg := &config.Config{}
-	svc := NewRateLimitService(accountRepo, nil, cfg, nil, nil)
+	svc := appscheduler.NewRateLimitService(accountRepo, nil, cfg, nil, nil)
 
 	account := &Account{ID: 44, Platform: PlatformGemini, Type: AccountTypeAPIKey}
 	before := time.Now()
-	svc.handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"message":"slow down"}}`), "")
+	svc.Handle429(context.Background(), account, http.Header{}, []byte(`{"error":{"message":"slow down"}}`), "")
 	after := time.Now()
 
-	require.Equal(t, 1, accountRepo.rateLimitCalls)
-	require.Equal(t, int64(44), accountRepo.lastRateLimitID)
-	require.True(t, !accountRepo.lastRateLimitReset.Before(before.Add(5*time.Second)) && !accountRepo.lastRateLimitReset.After(after.Add(5*time.Second)))
+	require.Equal(t, 1, accountRepo.RateLimitCalls)
+	require.Equal(t, int64(44), accountRepo.LastRateLimitID)
+	require.True(t, !accountRepo.LastRateLimitReset.Before(before.Add(5*time.Second)) && !accountRepo.LastRateLimitReset.After(after.Add(5*time.Second)))
 }

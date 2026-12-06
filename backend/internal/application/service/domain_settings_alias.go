@@ -1,0 +1,644 @@
+package service
+
+import (
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+)
+
+// Setting keys keep the existing public names during migration.
+const SettingKeyAPIBaseURL = domain.SettingKeyAPIBaseURL
+
+const SettingKeyAPIKeyACLTrustForwardedIP = domain.SettingKeyAPIKeyACLTrustForwardedIP
+
+const SettingKeyAccountInspectionSettings = domain.SettingKeyAccountInspectionSettings
+
+const SettingKeyAccountInspectionState = domain.SettingKeyAccountInspectionState
+
+const SettingKeyAccountQualitySettings = domain.SettingKeyAccountQualitySettings
+
+const SettingKeyAccountQualityState = domain.SettingKeyAccountQualityState
+
+const SettingKeyAccountQuotaNotifyEmails = domain.SettingKeyAccountQuotaNotifyEmails
+
+const SettingKeyAccountQuotaNotifyEnabled = domain.SettingKeyAccountQuotaNotifyEnabled
+
+const SettingKeyActivityCenterEnabled = domain.SettingKeyActivityCenterEnabled
+
+const SettingKeyAdminAPIKey = domain.SettingKeyAdminAPIKey
+
+const SettingKeyAffiliateAdminRechargeEnabled = domain.SettingKeyAffiliateAdminRechargeEnabled
+
+const SettingKeyAffiliateEnabled = domain.SettingKeyAffiliateEnabled
+
+const SettingKeyAffiliateRebateDurationDays = domain.SettingKeyAffiliateRebateDurationDays
+
+const SettingKeyAffiliateRebateFreezeHours = domain.SettingKeyAffiliateRebateFreezeHours
+
+const SettingKeyAffiliateRebatePerInviteeCap = domain.SettingKeyAffiliateRebatePerInviteeCap
+
+const SettingKeyAffiliateRebateRate = domain.SettingKeyAffiliateRebateRate
+
+const SettingKeyAliyunCaptchaAccessKeyID = domain.SettingKeyAliyunCaptchaAccessKeyID
+
+const SettingKeyAliyunCaptchaAccessKeySecret = domain.SettingKeyAliyunCaptchaAccessKeySecret
+
+const SettingKeyAliyunCaptchaEnabled = domain.SettingKeyAliyunCaptchaEnabled
+
+const SettingKeyAliyunCaptchaPrefix = domain.SettingKeyAliyunCaptchaPrefix
+
+const SettingKeyAliyunCaptchaRegion = domain.SettingKeyAliyunCaptchaRegion
+
+const SettingKeyAliyunCaptchaSceneID = domain.SettingKeyAliyunCaptchaSceneID
+
+const SettingKeyAllowUngroupedKeyScheduling = domain.SettingKeyAllowUngroupedKeyScheduling
+
+const SettingKeyAntigravityUserAgentVersion = domain.SettingKeyAntigravityUserAgentVersion
+
+const SettingKeyAuditLogRetentionDays = domain.SettingKeyAuditLogRetentionDays
+
+const SettingKeyAuthSourceDefaultDingTalkBalance = domain.SettingKeyAuthSourceDefaultDingTalkBalance
+
+const SettingKeyAuthSourceDefaultDingTalkConcurrency = domain.SettingKeyAuthSourceDefaultDingTalkConcurrency
+
+const SettingKeyAuthSourceDefaultDingTalkGrantOnFirstBind = domain.SettingKeyAuthSourceDefaultDingTalkGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultDingTalkGrantOnSignup = domain.SettingKeyAuthSourceDefaultDingTalkGrantOnSignup
+
+const SettingKeyAuthSourceDefaultDingTalkSubscriptions = domain.SettingKeyAuthSourceDefaultDingTalkSubscriptions
+
+const SettingKeyAuthSourceDefaultEmailBalance = domain.SettingKeyAuthSourceDefaultEmailBalance
+
+const SettingKeyAuthSourceDefaultEmailConcurrency = domain.SettingKeyAuthSourceDefaultEmailConcurrency
+
+const SettingKeyAuthSourceDefaultEmailGrantOnFirstBind = domain.SettingKeyAuthSourceDefaultEmailGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultEmailGrantOnSignup = domain.SettingKeyAuthSourceDefaultEmailGrantOnSignup
+
+const SettingKeyAuthSourceDefaultEmailSubscriptions = domain.SettingKeyAuthSourceDefaultEmailSubscriptions
+
+const SettingKeyAuthSourceDefaultGitHubBalance = domain.SettingKeyAuthSourceDefaultGitHubBalance
+
+const SettingKeyAuthSourceDefaultGitHubConcurrency = domain.SettingKeyAuthSourceDefaultGitHubConcurrency
+
+const SettingKeyAuthSourceDefaultGitHubGrantOnFirstBind = domain.SettingKeyAuthSourceDefaultGitHubGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultGitHubGrantOnSignup = domain.SettingKeyAuthSourceDefaultGitHubGrantOnSignup
+
+const SettingKeyAuthSourceDefaultGitHubSubscriptions = domain.SettingKeyAuthSourceDefaultGitHubSubscriptions
+
+const SettingKeyAuthSourceDefaultGoogleBalance = domain.SettingKeyAuthSourceDefaultGoogleBalance
+
+const SettingKeyAuthSourceDefaultGoogleConcurrency = domain.SettingKeyAuthSourceDefaultGoogleConcurrency
+
+const SettingKeyAuthSourceDefaultGoogleGrantOnFirstBind = domain.SettingKeyAuthSourceDefaultGoogleGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultGoogleGrantOnSignup = domain.SettingKeyAuthSourceDefaultGoogleGrantOnSignup
+
+const SettingKeyAuthSourceDefaultGoogleSubscriptions = domain.SettingKeyAuthSourceDefaultGoogleSubscriptions
+
+const SettingKeyAuthSourceDefaultLinuxDoBalance = domain.SettingKeyAuthSourceDefaultLinuxDoBalance
+
+const SettingKeyAuthSourceDefaultLinuxDoConcurrency = domain.SettingKeyAuthSourceDefaultLinuxDoConcurrency
+
+const SettingKeyAuthSourceDefaultLinuxDoGrantOnFirstBind = domain.SettingKeyAuthSourceDefaultLinuxDoGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultLinuxDoGrantOnSignup = domain.SettingKeyAuthSourceDefaultLinuxDoGrantOnSignup
+
+const SettingKeyAuthSourceDefaultLinuxDoSubscriptions = domain.SettingKeyAuthSourceDefaultLinuxDoSubscriptions
+
+const SettingKeyAuthSourceDefaultOIDCBalance = domain.SettingKeyAuthSourceDefaultOIDCBalance
+
+const SettingKeyAuthSourceDefaultOIDCConcurrency = domain.SettingKeyAuthSourceDefaultOIDCConcurrency
+
+const SettingKeyAuthSourceDefaultOIDCGrantOnFirstBind = domain.SettingKeyAuthSourceDefaultOIDCGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultOIDCGrantOnSignup = domain.SettingKeyAuthSourceDefaultOIDCGrantOnSignup
+
+const SettingKeyAuthSourceDefaultOIDCSubscriptions = domain.SettingKeyAuthSourceDefaultOIDCSubscriptions
+
+const SettingKeyAuthSourceDefaultWeChatBalance = domain.SettingKeyAuthSourceDefaultWeChatBalance
+
+const SettingKeyAuthSourceDefaultWeChatConcurrency = domain.SettingKeyAuthSourceDefaultWeChatConcurrency
+
+const SettingKeyAuthSourceDefaultWeChatGrantOnFirstBind = domain.SettingKeyAuthSourceDefaultWeChatGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultWeChatGrantOnSignup = domain.SettingKeyAuthSourceDefaultWeChatGrantOnSignup
+
+const SettingKeyAuthSourceDefaultWeChatSubscriptions = domain.SettingKeyAuthSourceDefaultWeChatSubscriptions
+
+const SettingKeyAvailableChannelsEnabled = domain.SettingKeyAvailableChannelsEnabled
+
+const SettingKeyBackendModeEnabled = domain.SettingKeyBackendModeEnabled
+
+const SettingKeyBalanceLowNotifyEnabled = domain.SettingKeyBalanceLowNotifyEnabled
+
+const SettingKeyBalanceLowNotifyRechargeURL = domain.SettingKeyBalanceLowNotifyRechargeURL
+
+const SettingKeyBalanceLowNotifyThreshold = domain.SettingKeyBalanceLowNotifyThreshold
+
+const SettingKeyBetaPolicySettings = domain.SettingKeyBetaPolicySettings
+
+const SettingKeyCapAPIEndpoint = domain.SettingKeyCapAPIEndpoint
+
+const SettingKeyCapEnabled = domain.SettingKeyCapEnabled
+
+const SettingKeyCapSecretKey = domain.SettingKeyCapSecretKey
+
+const SettingKeyChannelMonitorDefaultIntervalSeconds = domain.SettingKeyChannelMonitorDefaultIntervalSeconds
+
+const SettingKeyChannelMonitorEnabled = domain.SettingKeyChannelMonitorEnabled
+
+const SettingKeyChannelMonitorLatencyUnit = domain.SettingKeyChannelMonitorLatencyUnit
+
+const SettingKeyChannelMonitorPassiveMinSamples = domain.SettingKeyChannelMonitorPassiveMinSamples
+
+const SettingKeyChannelMonitorPublicShareEnabled = domain.SettingKeyChannelMonitorPublicShareEnabled
+
+const SettingKeyChannelMonitorPublicShareRequireAuth = domain.SettingKeyChannelMonitorPublicShareRequireAuth
+
+const SettingKeyChannelMonitorTimelinePoints = domain.SettingKeyChannelMonitorTimelinePoints
+
+const SettingKeyChannelMonitorUserGroupScope = domain.SettingKeyChannelMonitorUserGroupScope
+
+const SettingKeyChannelMonitorUserRankingEnabled = domain.SettingKeyChannelMonitorUserRankingEnabled
+
+const SettingKeyClaudeOAuthSystemPrompt = domain.SettingKeyClaudeOAuthSystemPrompt
+
+const SettingKeyClaudeOAuthSystemPromptBlocks = domain.SettingKeyClaudeOAuthSystemPromptBlocks
+
+const SettingKeyClientIPResolutionMode = domain.SettingKeyClientIPResolutionMode
+
+const SettingKeyClientIPTrustedProxies = domain.SettingKeyClientIPTrustedProxies
+
+const SettingKeyCloudflareIngressSettings = domain.SettingKeyCloudflareIngressSettings
+
+const SettingKeyCodexCLIOnlyAllowAppServerClients = domain.SettingKeyCodexCLIOnlyAllowAppServerClients
+
+const SettingKeyCodexCLIOnlyAllowBodyEngineFingerprint = domain.SettingKeyCodexCLIOnlyAllowBodyEngineFingerprint
+
+const SettingKeyCodexCLIOnlyBlacklist = domain.SettingKeyCodexCLIOnlyBlacklist
+
+const SettingKeyCodexCLIOnlyEngineFingerprintSignals = domain.SettingKeyCodexCLIOnlyEngineFingerprintSignals
+
+const SettingKeyCodexCLIOnlyWhitelist = domain.SettingKeyCodexCLIOnlyWhitelist
+
+const SettingKeyCodexSimulationSettings = domain.SettingKeyCodexSimulationSettings
+
+const SettingKeyCompactHomeEnabled = domain.SettingKeyCompactHomeEnabled
+
+const SettingKeyContactInfo = domain.SettingKeyContactInfo
+
+const SettingKeyContentModerationConfig = domain.SettingKeyContentModerationConfig
+
+const SettingKeyCustomEndpoints = domain.SettingKeyCustomEndpoints
+
+const SettingKeyCustomMenuItems = domain.SettingKeyCustomMenuItems
+
+const SettingKeyCustomModelConfigEnabled = domain.SettingKeyCustomModelConfigEnabled
+
+const SettingKeyCyberPolicyUserAllowlist = domain.SettingKeyCyberPolicyUserAllowlist
+
+const SettingKeyCyberSessionBlockEnabled = domain.SettingKeyCyberSessionBlockEnabled
+
+const SettingKeyCyberSessionBlockTTLSeconds = domain.SettingKeyCyberSessionBlockTTLSeconds
+
+const SettingKeyDefaultBalance = domain.SettingKeyDefaultBalance
+
+const SettingKeyDefaultConcurrency = domain.SettingKeyDefaultConcurrency
+
+const SettingKeyDefaultSubscriptions = domain.SettingKeyDefaultSubscriptions
+
+const SettingKeyDefaultUserRPMLimit = domain.SettingKeyDefaultUserRPMLimit
+
+const SettingKeyDingTalkConnectBypassRegistration = domain.SettingKeyDingTalkConnectBypassRegistration
+
+const SettingKeyDingTalkConnectClientID = domain.SettingKeyDingTalkConnectClientID
+
+const SettingKeyDingTalkConnectClientSecret = domain.SettingKeyDingTalkConnectClientSecret
+
+const SettingKeyDingTalkConnectCorpRestrictionPolicy = domain.SettingKeyDingTalkConnectCorpRestrictionPolicy
+
+const SettingKeyDingTalkConnectEnabled = domain.SettingKeyDingTalkConnectEnabled
+
+const SettingKeyDingTalkConnectInternalCorpID = domain.SettingKeyDingTalkConnectInternalCorpID
+
+const SettingKeyDingTalkConnectRedirectURL = domain.SettingKeyDingTalkConnectRedirectURL
+
+const SettingKeyDingTalkConnectSyncCorpEmail = domain.SettingKeyDingTalkConnectSyncCorpEmail
+
+const SettingKeyDingTalkConnectSyncCorpEmailAttrKey = domain.SettingKeyDingTalkConnectSyncCorpEmailAttrKey
+
+const SettingKeyDingTalkConnectSyncCorpEmailAttrName = domain.SettingKeyDingTalkConnectSyncCorpEmailAttrName
+
+const SettingKeyDingTalkConnectSyncDept = domain.SettingKeyDingTalkConnectSyncDept
+
+const SettingKeyDingTalkConnectSyncDeptAttrKey = domain.SettingKeyDingTalkConnectSyncDeptAttrKey
+
+const SettingKeyDingTalkConnectSyncDeptAttrName = domain.SettingKeyDingTalkConnectSyncDeptAttrName
+
+const SettingKeyDingTalkConnectSyncDisplayName = domain.SettingKeyDingTalkConnectSyncDisplayName
+
+const SettingKeyDingTalkConnectSyncDisplayNameAttrKey = domain.SettingKeyDingTalkConnectSyncDisplayNameAttrKey
+
+const SettingKeyDingTalkConnectSyncDisplayNameAttrName = domain.SettingKeyDingTalkConnectSyncDisplayNameAttrName
+
+const SettingKeyDocURL = domain.SettingKeyDocURL
+
+const SettingKeyEmailVerifyEnabled = domain.SettingKeyEmailVerifyEnabled
+
+const SettingKeyEnableAnthropicCacheTTL1hInjection = domain.SettingKeyEnableAnthropicCacheTTL1hInjection
+
+const SettingKeyEnableCCHSigning = domain.SettingKeyEnableCCHSigning
+
+const SettingKeyEnableClaudeOAuthSystemPromptInjection = domain.SettingKeyEnableClaudeOAuthSystemPromptInjection
+
+const SettingKeyEnableClientDatelineNormalization = domain.SettingKeyEnableClientDatelineNormalization
+
+const SettingKeyEnableFingerprintUnification = domain.SettingKeyEnableFingerprintUnification
+
+const SettingKeyEnableIdentityPatch = domain.SettingKeyEnableIdentityPatch
+
+const SettingKeyEnableMetadataPassthrough = domain.SettingKeyEnableMetadataPassthrough
+
+const SettingKeyEnableModelFallback = domain.SettingKeyEnableModelFallback
+
+const SettingKeyFallbackModelAnthropic = domain.SettingKeyFallbackModelAnthropic
+
+const SettingKeyFallbackModelAntigravity = domain.SettingKeyFallbackModelAntigravity
+
+const SettingKeyFallbackModelGemini = domain.SettingKeyFallbackModelGemini
+
+const SettingKeyFallbackModelOpenAI = domain.SettingKeyFallbackModelOpenAI
+
+const SettingKeyForceEmailOnThirdPartySignup = domain.SettingKeyForceEmailOnThirdPartySignup
+
+const SettingKeyFrontendURL = domain.SettingKeyFrontendURL
+
+const SettingKeyGeminiQuotaPolicy = domain.SettingKeyGeminiQuotaPolicy
+
+const SettingKeyGitHubOAuthClientID = domain.SettingKeyGitHubOAuthClientID
+
+const SettingKeyGitHubOAuthClientSecret = domain.SettingKeyGitHubOAuthClientSecret
+
+const SettingKeyGitHubOAuthEnabled = domain.SettingKeyGitHubOAuthEnabled
+
+const SettingKeyGitHubOAuthFrontendRedirectURL = domain.SettingKeyGitHubOAuthFrontendRedirectURL
+
+const SettingKeyGitHubOAuthRedirectURL = domain.SettingKeyGitHubOAuthRedirectURL
+
+const SettingKeyGlobalTempUnschedulableEnabled = domain.SettingKeyGlobalTempUnschedulableEnabled
+
+const SettingKeyGoogleOAuthClientID = domain.SettingKeyGoogleOAuthClientID
+
+const SettingKeyGoogleOAuthClientSecret = domain.SettingKeyGoogleOAuthClientSecret
+
+const SettingKeyGoogleOAuthEnabled = domain.SettingKeyGoogleOAuthEnabled
+
+const SettingKeyGoogleOAuthFrontendRedirectURL = domain.SettingKeyGoogleOAuthFrontendRedirectURL
+
+const SettingKeyGoogleOAuthRedirectURL = domain.SettingKeyGoogleOAuthRedirectURL
+
+const SettingKeyHideCcsImportButton = domain.SettingKeyHideCcsImportButton
+
+const SettingKeyHomeContent = domain.SettingKeyHomeContent
+
+const SettingKeyIPv6EgressUIEnabled = domain.SettingKeyIPv6EgressUIEnabled
+
+const SettingKeyIdentityPatchPrompt = domain.SettingKeyIdentityPatchPrompt
+
+const SettingKeyImageIndependentSchedulingEnabled = domain.SettingKeyImageIndependentSchedulingEnabled
+
+const SettingKeyInvitationCodeEnabled = domain.SettingKeyInvitationCodeEnabled
+
+const SettingKeyLinuxDoConnectClientID = domain.SettingKeyLinuxDoConnectClientID
+
+const SettingKeyLinuxDoConnectClientSecret = domain.SettingKeyLinuxDoConnectClientSecret
+
+const SettingKeyLinuxDoConnectEnabled = domain.SettingKeyLinuxDoConnectEnabled
+
+const SettingKeyLinuxDoConnectRedirectURL = domain.SettingKeyLinuxDoConnectRedirectURL
+
+const SettingKeyLocalCaptchaEnabled = domain.SettingKeyLocalCaptchaEnabled
+
+const SettingKeyLoginAgreementDocuments = domain.SettingKeyLoginAgreementDocuments
+
+const SettingKeyLoginAgreementEnabled = domain.SettingKeyLoginAgreementEnabled
+
+const SettingKeyLoginAgreementMode = domain.SettingKeyLoginAgreementMode
+
+const SettingKeyLoginAgreementUpdatedAt = domain.SettingKeyLoginAgreementUpdatedAt
+
+const SettingKeyMaxClaudeCodeVersion = domain.SettingKeyMaxClaudeCodeVersion
+
+const SettingKeyMaxCodexVersion = domain.SettingKeyMaxCodexVersion
+
+const SettingKeyMediaStudioEnabled = domain.SettingKeyMediaStudioEnabled
+
+const SettingKeyMinClaudeCodeVersion = domain.SettingKeyMinClaudeCodeVersion
+
+const SettingKeyMinCodexVersion = domain.SettingKeyMinCodexVersion
+
+const SettingKeyModelPlazaAutoPublicModels = domain.SettingKeyModelPlazaAutoPublicModels
+
+const SettingKeyModelPlazaDescription = domain.SettingKeyModelPlazaDescription
+
+const SettingKeyModelPlazaEnabled = domain.SettingKeyModelPlazaEnabled
+
+const SettingKeyModelPlazaRequireAuth = domain.SettingKeyModelPlazaRequireAuth
+
+const SettingKeyOAuth401CleanupSettings = domain.SettingKeyOAuth401CleanupSettings
+
+const SettingKeyOIDCConnectAllowedSigningAlgs = domain.SettingKeyOIDCConnectAllowedSigningAlgs
+
+const SettingKeyOIDCConnectAuthorizeURL = domain.SettingKeyOIDCConnectAuthorizeURL
+
+const SettingKeyOIDCConnectClientID = domain.SettingKeyOIDCConnectClientID
+
+const SettingKeyOIDCConnectClientSecret = domain.SettingKeyOIDCConnectClientSecret
+
+const SettingKeyOIDCConnectClockSkewSeconds = domain.SettingKeyOIDCConnectClockSkewSeconds
+
+const SettingKeyOIDCConnectDiscoveryURL = domain.SettingKeyOIDCConnectDiscoveryURL
+
+const SettingKeyOIDCConnectEnabled = domain.SettingKeyOIDCConnectEnabled
+
+const SettingKeyOIDCConnectFrontendRedirectURL = domain.SettingKeyOIDCConnectFrontendRedirectURL
+
+const SettingKeyOIDCConnectIssuerURL = domain.SettingKeyOIDCConnectIssuerURL
+
+const SettingKeyOIDCConnectJWKSURL = domain.SettingKeyOIDCConnectJWKSURL
+
+const SettingKeyOIDCConnectProviderName = domain.SettingKeyOIDCConnectProviderName
+
+const SettingKeyOIDCConnectRedirectURL = domain.SettingKeyOIDCConnectRedirectURL
+
+const SettingKeyOIDCConnectRequireEmailVerified = domain.SettingKeyOIDCConnectRequireEmailVerified
+
+const SettingKeyOIDCConnectScopes = domain.SettingKeyOIDCConnectScopes
+
+const SettingKeyOIDCConnectTokenAuthMethod = domain.SettingKeyOIDCConnectTokenAuthMethod
+
+const SettingKeyOIDCConnectTokenURL = domain.SettingKeyOIDCConnectTokenURL
+
+const SettingKeyOIDCConnectUsePKCE = domain.SettingKeyOIDCConnectUsePKCE
+
+const SettingKeyOIDCConnectUserInfoEmailPath = domain.SettingKeyOIDCConnectUserInfoEmailPath
+
+const SettingKeyOIDCConnectUserInfoIDPath = domain.SettingKeyOIDCConnectUserInfoIDPath
+
+const SettingKeyOIDCConnectUserInfoURL = domain.SettingKeyOIDCConnectUserInfoURL
+
+const SettingKeyOIDCConnectUserInfoUsernamePath = domain.SettingKeyOIDCConnectUserInfoUsernamePath
+
+const SettingKeyOIDCConnectValidateIDToken = domain.SettingKeyOIDCConnectValidateIDToken
+
+const SettingKeyOllamaCloudUsageSettings = domain.SettingKeyOllamaCloudUsageSettings
+
+const SettingKeyOpenAIAdvancedSchedulerLBTopK = domain.SettingKeyOpenAIAdvancedSchedulerLBTopK
+
+const SettingKeyOpenAIAdvancedSchedulerStickyWeightedEnabled = domain.SettingKeyOpenAIAdvancedSchedulerStickyWeightedEnabled
+
+const SettingKeyOpenAIAdvancedSchedulerSubscriptionPriorityEnabled = domain.SettingKeyOpenAIAdvancedSchedulerSubscriptionPriorityEnabled
+
+const SettingKeyOpenAIAdvancedSchedulerWeightErrorRate = domain.SettingKeyOpenAIAdvancedSchedulerWeightErrorRate
+
+const SettingKeyOpenAIAdvancedSchedulerWeightLoad = domain.SettingKeyOpenAIAdvancedSchedulerWeightLoad
+
+const SettingKeyOpenAIAdvancedSchedulerWeightPreviousResponse = domain.SettingKeyOpenAIAdvancedSchedulerWeightPreviousResponse
+
+const SettingKeyOpenAIAdvancedSchedulerWeightPriority = domain.SettingKeyOpenAIAdvancedSchedulerWeightPriority
+
+const SettingKeyOpenAIAdvancedSchedulerWeightQueue = domain.SettingKeyOpenAIAdvancedSchedulerWeightQueue
+
+const SettingKeyOpenAIAdvancedSchedulerWeightQuotaHeadroom = domain.SettingKeyOpenAIAdvancedSchedulerWeightQuotaHeadroom
+
+const SettingKeyOpenAIAdvancedSchedulerWeightReset = domain.SettingKeyOpenAIAdvancedSchedulerWeightReset
+
+const SettingKeyOpenAIAdvancedSchedulerWeightSessionSticky = domain.SettingKeyOpenAIAdvancedSchedulerWeightSessionSticky
+
+const SettingKeyOpenAIAdvancedSchedulerWeightTTFT = domain.SettingKeyOpenAIAdvancedSchedulerWeightTTFT
+
+const SettingKeyOpenAIAdvancedSchedulerWeightUpstreamCost = domain.SettingKeyOpenAIAdvancedSchedulerWeightUpstreamCost
+
+const SettingKeyOpenAIAllowClaudeCodeCodexPlugin = domain.SettingKeyOpenAIAllowClaudeCodeCodexPlugin
+
+const SettingKeyOpenAICodexClientVersion = domain.SettingKeyOpenAICodexClientVersion
+
+const SettingKeyOpenAICodexClientVersionSynced = domain.SettingKeyOpenAICodexClientVersionSynced
+
+const SettingKeyOpenAICodexUserAgent = domain.SettingKeyOpenAICodexUserAgent
+
+const SettingKeyOpenAICodexVersionAutoSyncEnabled = domain.SettingKeyOpenAICodexVersionAutoSyncEnabled
+
+const SettingKeyOpenAIContentSessionBurstBalanceEnabled = domain.SettingKeyOpenAIContentSessionBurstBalanceEnabled
+
+const SettingKeyOpenAIFastPolicySettings = domain.SettingKeyOpenAIFastPolicySettings
+
+const SettingKeyOpenAIImagesLegacyEnabled = domain.SettingKeyOpenAIImagesLegacyEnabled
+
+const SettingKeyOpenAIImagesOAuthUnavailableCooldownSettings = domain.SettingKeyOpenAIImagesOAuthUnavailableCooldownSettings
+
+const SettingKeyOpenAILenovoAttributionEnabled = domain.SettingKeyOpenAILenovoAttributionEnabled
+
+const SettingKeyOpenAILocationEnabled = domain.SettingKeyOpenAILocationEnabled
+
+const SettingKeyOpenAILocationLatitude = domain.SettingKeyOpenAILocationLatitude
+
+const SettingKeyOpenAILocationLongitude = domain.SettingKeyOpenAILocationLongitude
+
+const SettingKeyOpenAILowUpstreamRatePriorityEnabled = domain.SettingKeyOpenAILowUpstreamRatePriorityEnabled
+
+const SettingKeyOpenAIOAuthAttestationEnabled = domain.SettingKeyOpenAIOAuthAttestationEnabled
+
+const SettingKeyOpenAIOAuthForceRelayBaseURL = domain.SettingKeyOpenAIOAuthForceRelayBaseURL
+
+const SettingKeyOpenAIOAuthForceRelayEnabled = domain.SettingKeyOpenAIOAuthForceRelayEnabled
+
+const SettingKeyOpenAIOAuthGatewayRateLimitBurst = domain.SettingKeyOpenAIOAuthGatewayRateLimitBurst
+
+const SettingKeyOpenAIOAuthGatewayRateLimitEnabled = domain.SettingKeyOpenAIOAuthGatewayRateLimitEnabled
+
+const SettingKeyOpenAIOAuthGatewayRateLimitRPM = domain.SettingKeyOpenAIOAuthGatewayRateLimitRPM
+
+const SettingKeyOpenAIOAuthSchedulingRateMultiplier = domain.SettingKeyOpenAIOAuthSchedulingRateMultiplier
+
+const SettingKeyOpenAIOAuthSchedulingUseAccountRate = domain.SettingKeyOpenAIOAuthSchedulingUseAccountRate
+
+const SettingKeyOpenAIRequestIntegrityObserveEnabled = domain.SettingKeyOpenAIRequestIntegrityObserveEnabled
+
+const SettingKeyOpenAIRequestTimezone = domain.SettingKeyOpenAIRequestTimezone
+
+const SettingKeyOpenAIRequestTimezoneEnabled = domain.SettingKeyOpenAIRequestTimezoneEnabled
+
+const SettingKeyOpenAISchedulingAccountRateFallbackEnabled = domain.SettingKeyOpenAISchedulingAccountRateFallbackEnabled
+
+const SettingKeyOpenAISessionIDRateLimitEnabled = domain.SettingKeyOpenAISessionIDRateLimitEnabled
+
+const SettingKeyOpenAISessionIDRateLimitPerMinute = domain.SettingKeyOpenAISessionIDRateLimitPerMinute
+
+const SettingKeyOpenAIVisibleOutputTTFTEnabled = domain.SettingKeyOpenAIVisibleOutputTTFTEnabled
+
+const SettingKeyOpenAIWSModeRouterV2Enabled = domain.SettingKeyOpenAIWSModeRouterV2Enabled
+
+const SettingKeyOpsAdvancedSettings = domain.SettingKeyOpsAdvancedSettings
+
+const SettingKeyOpsAlertRuntimeSettings = domain.SettingKeyOpsAlertRuntimeSettings
+
+const SettingKeyOpsEmailNotificationConfig = domain.SettingKeyOpsEmailNotificationConfig
+
+const SettingKeyOpsMetricsIntervalSeconds = domain.SettingKeyOpsMetricsIntervalSeconds
+
+const SettingKeyOpsMonitoringEnabled = domain.SettingKeyOpsMonitoringEnabled
+
+const SettingKeyOpsQueryModeDefault = domain.SettingKeyOpsQueryModeDefault
+
+const SettingKeyOpsRealtimeMonitoringEnabled = domain.SettingKeyOpsRealtimeMonitoringEnabled
+
+const SettingKeyOpsRuntimeLogConfig = domain.SettingKeyOpsRuntimeLogConfig
+
+const SettingKeyOverloadCooldownSettings = domain.SettingKeyOverloadCooldownSettings
+
+const SettingKeyPanelRateLimitSettings = domain.SettingKeyPanelRateLimitSettings
+
+const SettingKeyPasskeyEnabled = domain.SettingKeyPasskeyEnabled
+
+const SettingKeyPasswordResetEnabled = domain.SettingKeyPasswordResetEnabled
+
+const SettingKeyPromoCodeEnabled = domain.SettingKeyPromoCodeEnabled
+
+const SettingKeyProxyAutoAssignmentCursor = domain.SettingKeyProxyAutoAssignmentCursor
+
+const SettingKeyProxyAutoAssignmentSettings = domain.SettingKeyProxyAutoAssignmentSettings
+
+const SettingKeyPurchaseSubscriptionEnabled = domain.SettingKeyPurchaseSubscriptionEnabled
+
+const SettingKeyPurchaseSubscriptionURL = domain.SettingKeyPurchaseSubscriptionURL
+
+const SettingKeyRateLimit429CooldownSettings = domain.SettingKeyRateLimit429CooldownSettings
+
+const SettingKeyRecaptchaEnabled = domain.SettingKeyRecaptchaEnabled
+
+const SettingKeyRecaptchaSecretKey = domain.SettingKeyRecaptchaSecretKey
+
+const SettingKeyRecaptchaSiteKey = domain.SettingKeyRecaptchaSiteKey
+
+const SettingKeyRectifierSettings = domain.SettingKeyRectifierSettings
+
+const SettingKeyRegistrationEmailBlacklist = domain.SettingKeyRegistrationEmailBlacklist
+
+const SettingKeyRegistrationEmailSuffixWhitelist = domain.SettingKeyRegistrationEmailSuffixWhitelist
+
+const SettingKeyRegistrationEnabled = domain.SettingKeyRegistrationEnabled
+
+const SettingKeyRequestPriorityAdmissionEnabled = domain.SettingKeyRequestPriorityAdmissionEnabled
+
+const SettingKeyRequestPriorityPendingLimitPerInstance = domain.SettingKeyRequestPriorityPendingLimitPerInstance
+
+const SettingKeyRequestPriorityPendingMiBPerInstance = domain.SettingKeyRequestPriorityPendingMiBPerInstance
+
+const SettingKeyRewriteMessageCacheControl = domain.SettingKeyRewriteMessageCacheControl
+
+const SettingKeyRiskControlEnabled = domain.SettingKeyRiskControlEnabled
+
+const SettingKeySMTPFrom = domain.SettingKeySMTPFrom
+
+const SettingKeySMTPFromName = domain.SettingKeySMTPFromName
+
+const SettingKeySMTPHost = domain.SettingKeySMTPHost
+
+const SettingKeySMTPPassword = domain.SettingKeySMTPPassword
+
+const SettingKeySMTPPort = domain.SettingKeySMTPPort
+
+const SettingKeySMTPUseTLS = domain.SettingKeySMTPUseTLS
+
+const SettingKeySMTPUsername = domain.SettingKeySMTPUsername
+
+const SettingKeySchedulerV2CandidateLimit = domain.SettingKeySchedulerV2CandidateLimit
+
+const SettingKeySchedulerV2Enabled = domain.SettingKeySchedulerV2Enabled
+
+const SettingKeySchedulerV2ScanLimit = domain.SettingKeySchedulerV2ScanLimit
+
+const SettingKeySessionBindingEnabled = domain.SettingKeySessionBindingEnabled
+
+const SettingKeySiteLogo = domain.SettingKeySiteLogo
+
+const SettingKeySiteName = domain.SettingKeySiteName
+
+const SettingKeySiteSubtitle = domain.SettingKeySiteSubtitle
+
+const SettingKeyStepUpEnabled = domain.SettingKeyStepUpEnabled
+
+const SettingKeyStreamModePerformanceEnabled = domain.SettingKeyStreamModePerformanceEnabled
+
+const SettingKeyStreamTimeoutSettings = domain.SettingKeyStreamTimeoutSettings
+
+const SettingKeySubscriptionExpiryNotifyEnabled = domain.SettingKeySubscriptionExpiryNotifyEnabled
+
+const SettingKeySubscriptionsEnabled = domain.SettingKeySubscriptionsEnabled
+
+const SettingKeySupportChatEnabled = domain.SettingKeySupportChatEnabled
+
+const SettingKeySupportChatRetentionDays = domain.SettingKeySupportChatRetentionDays
+
+const SettingKeySupportChatRetentionEnabled = domain.SettingKeySupportChatRetentionEnabled
+
+const SettingKeyTableDefaultPageSize = domain.SettingKeyTableDefaultPageSize
+
+const SettingKeyTablePageSizeOptions = domain.SettingKeyTablePageSizeOptions
+
+const SettingKeyTencentCaptchaAppID = domain.SettingKeyTencentCaptchaAppID
+
+const SettingKeyTencentCaptchaAppSecretKey = domain.SettingKeyTencentCaptchaAppSecretKey
+
+const SettingKeyTencentCaptchaCloudSecretID = domain.SettingKeyTencentCaptchaCloudSecretID
+
+const SettingKeyTencentCaptchaCloudSecretKey = domain.SettingKeyTencentCaptchaCloudSecretKey
+
+const SettingKeyTencentCaptchaEnabled = domain.SettingKeyTencentCaptchaEnabled
+
+const SettingKeyTencentCaptchaRegion = domain.SettingKeyTencentCaptchaRegion
+
+const SettingKeyTotpEnabled = domain.SettingKeyTotpEnabled
+
+const SettingKeyTurnstileEnabled = domain.SettingKeyTurnstileEnabled
+
+const SettingKeyTurnstileSecretKey = domain.SettingKeyTurnstileSecretKey
+
+const SettingKeyTurnstileSiteKey = domain.SettingKeyTurnstileSiteKey
+
+const SettingKeyUpstreamBillingProbeSettings = domain.SettingKeyUpstreamBillingProbeSettings
+
+const SettingKeyWeChatConnectAppID = domain.SettingKeyWeChatConnectAppID
+
+const SettingKeyWeChatConnectAppSecret = domain.SettingKeyWeChatConnectAppSecret
+
+const SettingKeyWeChatConnectEnabled = domain.SettingKeyWeChatConnectEnabled
+
+const SettingKeyWeChatConnectFrontendRedirectURL = domain.SettingKeyWeChatConnectFrontendRedirectURL
+
+const SettingKeyWeChatConnectMPAppID = domain.SettingKeyWeChatConnectMPAppID
+
+const SettingKeyWeChatConnectMPAppSecret = domain.SettingKeyWeChatConnectMPAppSecret
+
+const SettingKeyWeChatConnectMPEnabled = domain.SettingKeyWeChatConnectMPEnabled
+
+const SettingKeyWeChatConnectMobileAppID = domain.SettingKeyWeChatConnectMobileAppID
+
+const SettingKeyWeChatConnectMobileAppSecret = domain.SettingKeyWeChatConnectMobileAppSecret
+
+const SettingKeyWeChatConnectMobileEnabled = domain.SettingKeyWeChatConnectMobileEnabled
+
+const SettingKeyWeChatConnectMode = domain.SettingKeyWeChatConnectMode
+
+const SettingKeyWeChatConnectOpenAppID = domain.SettingKeyWeChatConnectOpenAppID
+
+const SettingKeyWeChatConnectOpenAppSecret = domain.SettingKeyWeChatConnectOpenAppSecret
+
+const SettingKeyWeChatConnectOpenEnabled = domain.SettingKeyWeChatConnectOpenEnabled
+
+const SettingKeyWeChatConnectRedirectURL = domain.SettingKeyWeChatConnectRedirectURL
+
+const SettingKeyWeChatConnectScopes = domain.SettingKeyWeChatConnectScopes
+
+const SettingKeyWebSearchEmulationConfig = domain.SettingKeyWebSearchEmulationConfig

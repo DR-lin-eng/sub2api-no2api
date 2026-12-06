@@ -1,0 +1,300 @@
+package service
+
+import (
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage"
+)
+
+// Compatibility names retain the pre-migration application API.
+type BatchImageAccountLookup = batchimage.BatchImageAccountLookup
+
+type BatchImageAccountRepositoryResolver = batchimage.BatchImageAccountRepositoryResolver
+
+type BatchImageAccountResolver = batchimage.BatchImageAccountResolver
+
+type BatchImageAccountSelectionRepository = batchimage.BatchImageAccountSelectionRepository
+
+type BatchImageBillingRecoveryService = batchimage.BatchImageBillingRecoveryService
+
+var BatchImageCaptureRequestID = batchimage.BatchImageCaptureRequestID
+
+type BatchImageCleanupRunResult = batchimage.BatchImageCleanupRunResult
+
+type BatchImageCleanupService = batchimage.BatchImageCleanupService
+
+var BatchImageContentDispositionAttachment = batchimage.BatchImageContentDispositionAttachment
+
+type BatchImageContentStream = batchimage.BatchImageContentStream
+
+type BatchImageDownloadLimiter = batchimage.BatchImageDownloadLimiter
+
+type BatchImageDownloadPermit = batchimage.BatchImageDownloadPermit
+
+type BatchImageDownloadService = batchimage.BatchImageDownloadService
+
+type BatchImageGroupPricingRepository = batchimage.BatchImageGroupPricingRepository
+
+var BatchImageHoldRequestID = batchimage.BatchImageHoldRequestID
+
+type BatchImageIndexResult = batchimage.BatchImageIndexResult
+
+type BatchImageInlineImage = batchimage.BatchImageInlineImage
+
+type BatchImageInput = batchimage.BatchImageInput
+
+type BatchImageInputItem = batchimage.BatchImageInputItem
+
+var BatchImageItemToPublic = batchimage.BatchImageItemToPublic
+
+type BatchImageItemsQuery = batchimage.BatchImageItemsQuery
+
+type BatchImageJobLock = batchimage.BatchImageJobLock
+
+type BatchImageJobLockRefresher = batchimage.BatchImageJobLockRefresher
+
+var BatchImageJobToPublic = batchimage.BatchImageJobToPublic
+
+type BatchImageJobsQuery = batchimage.BatchImageJobsQuery
+
+type BatchImageLineImages = batchimage.BatchImageLineImages
+
+type BatchImageModelPricingResolver = batchimage.BatchImageModelPricingResolver
+
+type BatchImageOwner = batchimage.BatchImageOwner
+
+const BatchImageParsedStatusFailed = batchimage.BatchImageParsedStatusFailed
+
+const BatchImageParsedStatusSucceeded = batchimage.BatchImageParsedStatusSucceeded
+
+type BatchImagePipelineProcessor = batchimage.BatchImagePipelineProcessor
+
+type BatchImagePricingResolver = batchimage.BatchImagePricingResolver
+
+type BatchImagePricingSnapshot = batchimage.BatchImagePricingSnapshot
+
+type BatchImageProcessResult = batchimage.BatchImageProcessResult
+
+type BatchImageProcessor = batchimage.BatchImageProcessor
+
+type BatchImageProvider = batchimage.BatchImageProvider
+
+type BatchImageProviderProcessor = batchimage.BatchImageProviderProcessor
+
+type BatchImageProviderRegistry = batchimage.BatchImageProviderRegistry
+
+type BatchImagePublicBatch = batchimage.BatchImagePublicBatch
+
+type BatchImagePublicError = batchimage.BatchImagePublicError
+
+type BatchImagePublicItem = batchimage.BatchImagePublicItem
+
+type BatchImagePublicItemsResponse = batchimage.BatchImagePublicItemsResponse
+
+type BatchImagePublicListResponse = batchimage.BatchImagePublicListResponse
+
+type BatchImagePublicModel = batchimage.BatchImagePublicModel
+
+type BatchImagePublicModelsResponse = batchimage.BatchImagePublicModelsResponse
+
+type BatchImagePublicService = batchimage.BatchImagePublicService
+
+type BatchImageQueue = batchimage.BatchImageQueue
+
+type BatchImageReference = batchimage.BatchImageReference
+
+type BatchImageReferenceInput = batchimage.BatchImageReferenceInput
+
+var BatchImageReleaseRequestID = batchimage.BatchImageReleaseRequestID
+
+type BatchImageResultIndexer = batchimage.BatchImageResultIndexer
+
+var BatchImageSafeDownloadFilename = batchimage.BatchImageSafeDownloadFilename
+
+type BatchImageService = batchimage.BatchImageService
+
+var BatchImageSettlementRequestID = batchimage.BatchImageSettlementRequestID
+
+type BatchImageSettlementResult = batchimage.BatchImageSettlementResult
+
+type BatchImageSettlementService = batchimage.BatchImageSettlementService
+
+type BatchImageSubmitItem = batchimage.BatchImageSubmitItem
+
+type BatchImageSubmitRequest = batchimage.BatchImageSubmitRequest
+
+type BatchImageUserGroupRateRepository = batchimage.BatchImageUserGroupRateRepository
+
+type BatchImageWorker = batchimage.BatchImageWorker
+
+type BatchImageWorkerOptions = batchimage.BatchImageWorkerOptions
+
+type BatchImageWorkerRuntime = batchimage.BatchImageWorkerRuntime
+
+type BatchImageZipOptions = batchimage.BatchImageZipOptions
+
+type BatchImageZipResult = batchimage.BatchImageZipResult
+
+type BatchProviderInternalState = batchimage.BatchProviderInternalState
+
+type BatchProviderJob = batchimage.BatchProviderJob
+
+const BatchProviderStateCancelled = batchimage.BatchProviderStateCancelled
+
+const BatchProviderStateExpired = batchimage.BatchProviderStateExpired
+
+const BatchProviderStateFailed = batchimage.BatchProviderStateFailed
+
+const BatchProviderStateQueued = batchimage.BatchProviderStateQueued
+
+const BatchProviderStateRunning = batchimage.BatchProviderStateRunning
+
+const BatchProviderStateSucceeded = batchimage.BatchProviderStateSucceeded
+
+type BatchProviderStatus = batchimage.BatchProviderStatus
+
+var BuildBatchImageSettlementManifestHash = batchimage.BuildBatchImageSettlementManifestHash
+
+var BuildGeminiBatchJSONL = batchimage.BuildGeminiBatchJSONL
+
+var BuildVertexBatchJSONL = batchimage.BuildVertexBatchJSONL
+
+var BuildVertexBatchPredictionJobsEndpoint = batchimage.BuildVertexBatchPredictionJobsEndpoint
+
+type CleanupTarget = batchimage.CleanupTarget
+
+const CleanupTargetAll = batchimage.CleanupTargetAll
+
+const CleanupTargetInput = batchimage.CleanupTargetInput
+
+const CleanupTargetOutput = batchimage.CleanupTargetOutput
+
+var ErrBatchImageAlreadyQueued = batchimage.ErrBatchImageAlreadyQueued
+
+var ErrBatchImageLockNotAcquired = batchimage.ErrBatchImageLockNotAcquired
+
+var ErrBatchImageProviderInlineResultUnsupported = batchimage.ErrBatchImageProviderInlineResultUnsupported
+
+var ErrBatchImageProviderInvalidInput = batchimage.ErrBatchImageProviderInvalidInput
+
+var ErrBatchImageProviderMissingAPIKey = batchimage.ErrBatchImageProviderMissingAPIKey
+
+var ErrBatchImageProviderMissingJobName = batchimage.ErrBatchImageProviderMissingJobName
+
+var ErrBatchImageProviderMissingResultRef = batchimage.ErrBatchImageProviderMissingResultRef
+
+var ErrBatchImageProviderMissingServiceAccount = batchimage.ErrBatchImageProviderMissingServiceAccount
+
+var ErrBatchImageProviderUnsafeCleanupPath = batchimage.ErrBatchImageProviderUnsafeCleanupPath
+
+var ErrBatchImageProviderUnsupportedAccount = batchimage.ErrBatchImageProviderUnsupportedAccount
+
+var ErrBatchImageQueueEmpty = batchimage.ErrBatchImageQueueEmpty
+
+var ErrInvalidBatchImageQueuePayload = batchimage.ErrInvalidBatchImageQueuePayload
+
+var ErrUnsupportedCleanupTarget = batchimage.ErrUnsupportedCleanupTarget
+
+var ExtractBatchImagePartsFromResultLine = batchimage.ExtractBatchImagePartsFromResultLine
+
+type GeminiAPIBatchImageProvider = batchimage.GeminiAPIBatchImageProvider
+
+type GeminiAPIError = batchimage.GeminiAPIError
+
+type GeminiBatchClient = batchimage.GeminiBatchClient
+
+type GeminiBatchDest = batchimage.GeminiBatchDest
+
+type GeminiBatchError = batchimage.GeminiBatchError
+
+type GeminiBatchHTTPClient = batchimage.GeminiBatchHTTPClient
+
+type GeminiBatchJob = batchimage.GeminiBatchJob
+
+type GeminiBatchResponse = batchimage.GeminiBatchResponse
+
+type GeminiUploadedFile = batchimage.GeminiUploadedFile
+
+var HashBatchImageSubmitRequest = batchimage.HashBatchImageSubmitRequest
+
+var IsValidBatchImageID = batchimage.IsValidBatchImageID
+
+var NewBatchImageCleanupService = batchimage.NewBatchImageCleanupService
+
+var NewBatchImageDownloadService = batchimage.NewBatchImageDownloadService
+
+var NewBatchImageProviderRegistry = batchimage.NewBatchImageProviderRegistry
+
+var NewBatchImageProviderRegistryFromConfig = batchimage.NewBatchImageProviderRegistryFromConfig
+
+var NewBatchImagePublicService = batchimage.NewBatchImagePublicService
+
+var NewBatchImageService = batchimage.NewBatchImageService
+
+var NewBatchImageWorker = batchimage.NewBatchImageWorker
+
+var NewBatchImageWorkerOptionsFromConfig = batchimage.NewBatchImageWorkerOptionsFromConfig
+
+var NewBatchImageWorkerRuntime = batchimage.NewBatchImageWorkerRuntime
+
+var NewDefaultBatchImageProviderRegistry = batchimage.NewDefaultBatchImageProviderRegistry
+
+var NewGeminiAPIBatchImageProvider = batchimage.NewGeminiAPIBatchImageProvider
+
+var NewGeminiAPIBatchImageProviderFromConfig = batchimage.NewGeminiAPIBatchImageProviderFromConfig
+
+var NewGeminiBatchHTTPClient = batchimage.NewGeminiBatchHTTPClient
+
+var NewVertexBatchHTTPClient = batchimage.NewVertexBatchHTTPClient
+
+var NewVertexBatchImageProvider = batchimage.NewVertexBatchImageProvider
+
+var NewVertexBatchImageProviderFromConfig = batchimage.NewVertexBatchImageProviderFromConfig
+
+var NewVertexBatchImageProviderOptionsFromConfig = batchimage.NewVertexBatchImageProviderOptionsFromConfig
+
+var NewVertexGCSObjectStore = batchimage.NewVertexGCSObjectStore
+
+var NormalizeVertexBatchModelPath = batchimage.NormalizeVertexBatchModelPath
+
+var ParseBatchImageResultLine = batchimage.ParseBatchImageResultLine
+
+type ParsedBatchImageResult = batchimage.ParsedBatchImageResult
+
+var ProvideBatchImageCleanupService = batchimage.ProvideBatchImageCleanupService
+
+var ProvideBatchImageModelPricingResolver = batchimage.ProvideBatchImageModelPricingResolver
+
+var ProvideBatchImageWorkerRuntime = batchimage.ProvideBatchImageWorkerRuntime
+
+var PublicBatchImageStatus = batchimage.PublicBatchImageStatus
+
+type ReservedBatchImageJob = batchimage.ReservedBatchImageJob
+
+type VertexAPIError = batchimage.VertexAPIError
+
+type VertexBatchClient = batchimage.VertexBatchClient
+
+type VertexBatchGCSDestination = batchimage.VertexBatchGCSDestination
+
+type VertexBatchGCSSource = batchimage.VertexBatchGCSSource
+
+type VertexBatchHTTPClient = batchimage.VertexBatchHTTPClient
+
+type VertexBatchImageProvider = batchimage.VertexBatchImageProvider
+
+type VertexBatchImageProviderOptions = batchimage.VertexBatchImageProviderOptions
+
+type VertexBatchInputConfig = batchimage.VertexBatchInputConfig
+
+type VertexBatchInstanceConfig = batchimage.VertexBatchInstanceConfig
+
+type VertexBatchJobError = batchimage.VertexBatchJobError
+
+type VertexBatchObjectStore = batchimage.VertexBatchObjectStore
+
+type VertexBatchOutputConfig = batchimage.VertexBatchOutputConfig
+
+type VertexBatchPredictionJob = batchimage.VertexBatchPredictionJob
+
+type VertexCreateBatchPredictionJobRequest = batchimage.VertexCreateBatchPredictionJobRequest
+
+type VertexGCSObjectStore = batchimage.VertexGCSObjectStore

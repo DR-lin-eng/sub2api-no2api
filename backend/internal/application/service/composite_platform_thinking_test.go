@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -25,14 +27,14 @@ func forwardCompositeThinkingRequest(t *testing.T, publicModel, upstreamModel, c
 	body := []byte(clientBody)
 	ctx := context.Background()
 	if upstreamModel != publicModel {
-		body = RewriteCompositeRequestModel(body, "model", upstreamModel)
-		ctx = WithCompositeRouteDecision(ctx, CompositeRouteDecision{
+		body = approuting.RewriteCompositeRequestModel(body, "model", upstreamModel)
+		ctx = approuting.WithCompositeRouteDecision(ctx, CompositeRouteDecision{
 			Matched: true, Source: CompositeRouteSourceExplicit,
 			PublicModel: publicModel, TargetPlatform: PlatformAnthropic, UpstreamModel: upstreamModel,
 		})
 	}
 	c.Request = c.Request.WithContext(ctx)
-	parsed, err := ParseGatewayRequest(NewRequestBodyRef(body), PlatformAnthropic)
+	parsed, err := gatewayprotocol.ParseGatewayRequest(gatewayprotocol.NewRequestBodyRef(body), PlatformAnthropic)
 	require.NoError(t, err)
 
 	upstream := &anthropicHTTPUpstreamRecorder{resp: &http.Response{

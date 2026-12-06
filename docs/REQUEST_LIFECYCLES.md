@@ -10,6 +10,8 @@ OpenAI OAuth 模型请求在发送时通知后台额度同步服务：active 账
 
 网关在组合模型改写、调度和计费之前检查重复请求字段；Responses WebSocket 首帧和后续客户端帧共用读取校验。参见[协议和升级边界](UPSTREAM_SYNC_20261120.md)。
 
+网关实现入口在 `application/gateway`；`scheduler` 提供相同的账号快照、并发槽位和限流对象，`openaiws` 管理连接池与租约。入口转发和逐轮编排通过这些消费接口协作；用量继续交给 `billing` 的持久、幂等结算。OAuth 同步与定时刷新分别由 `upstream` 和 `tokenrefresh` 拥有；依赖装配保留原启动顺序。
+
 ## API Key 模型请求
 
 典型入口包括 TypeSafe 原生非流式 `/v1/systemone`、`/v1/messages`、`/v1/responses`、`/v1/decisions`、`/v1/chat/completions`、`/v1beta/...` 以及无 `/v1` 的兼容别名。所有绑定在 `backend/internal/transport/http/server/routes/gateway.go`。
@@ -45,7 +47,7 @@ sequenceDiagram
 
 共享 SSE 读取泵把独立读取、队列背压和缓冲归还集中在应用服务层。停止泵会取消排队和确认等待，正在阻塞的读取由调用方关闭上游 body。已输出后的断线排水继续由对应协议路径管理。见 [SSE 读取泵审查](reviews/sse-stream-pump-20261204/README.md)。
 
-`/v1/messages` 的 handler 持有用户槽位和在途余额预留，每次账号尝试独立交接账号槽位。备用分组重新检查计费资格，再开始该分组自己的选号和重试。Responses `Forward` 依次进行路由、请求改写、HTTP 或 WS 发送与响应归集。SSE 读取和下游提交共享同一次尝试的状态，租约与续链则由 WS 会话管理，每轮独立采集事件和用量。实现入口见 [应用服务索引](../backend/internal/application/service/README.md)和 [HTTP Handler 索引](../backend/internal/transport/http/handler/README.md)。
+`/v1/messages` 的 handler 持有用户槽位和在途余额预留，每次账号尝试独立交接账号槽位。备用分组重新检查计费资格，再开始该分组自己的选号和重试。Responses `Forward` 依次进行路由、请求改写、HTTP 或 WS 发送与响应归集。SSE 读取和下游提交共享同一次尝试的状态，租约与续链则由 WS 会话管理，每轮独立采集事件和用量。实现入口见 [网关实现索引](../backend/internal/application/gateway/README.md)和 [HTTP Handler 索引](../backend/internal/transport/http/handler/README.md)。
 
 OpenAI 原生与兼容转换在终止事件保留上游实际 `service_tier`，结算优先使用该值，缺失时使用请求档位。
 GPT-6.2 的请求参数与推理强度在最终账号模型映射后规范化；Ultrafast 优惠按计费时间自动切换，
@@ -162,7 +164,7 @@ OpenAI OAuth 质量探测会读取上游响应头 `X-Codex-Turn-State`。只有�
 1. `routes/gateway.go`：确认实际命中路径、middleware 顺序和平台分流。
 2. `server/middleware/api_key_auth.go`：确认 API Key、用户、分组和订阅如何进入 context。
 3. 协议 handler：Anthropic 从 `gateway_handler_messages.go`，OpenAI Responses 从 `openai_gateway_responses.go` 开始。
-4. `application/service/gateway_scheduling.go` 或 `openai_account_scheduler.go`：确认候选账号和会话粘性。
+4. `application/gateway/gateway_scheduling.go` 或 `openai_account_scheduler.go`：确认候选账号和会话粘性。
 5. 对应 `gateway*_forward*` / `openai*_forward*`：确认上游请求与响应转换。
 6. `gateway_usage_billing.go` 或 `openai_gateway_usage.go`：确认用量解析和计费提交。
 
@@ -664,7 +666,7 @@ EasyPay 的 `async` 选项通过服务端 `mapi.php` 创建订单，前端接收
 
 本地验证码由路由 middleware 在进入 handler 前消费；外部 provider proof 由 handler 映射到 application 值对象后验证。邮箱验证码发送阶段已经验证过一次性 proof 时，注册提交携带有效邮箱验证码即可跳过重复消费。Tencent Captcha 与 Aliyun Captcha 的 OAuth 登录启动在启用时由前端动作触发 POST 并取得 `authorize_url`；未启用时继续保留原 GET 重定向，账户绑定入口也不扩大门禁范围。
 
-阅读顺序：`server/routes/auth.go` -> `handler/human_verification.go` 与 `handler/auth*` -> `application/service/auth_service.go`、`turnstile_service.go`、`setting_features.go` -> `infrastructure/repository/*captcha*`。前端从 `features/auth/presentation/` 追到 `core/services/humanVerification.ts` 和同域 datasource。新增 proof 字段时还要同步审计脱敏、公开设置注入、CSP、API contract 和流转测试。
+阅读顺序：`server/routes/auth.go` -> `handler/human_verification.go` 与 `handler/auth*` -> `application/identity/auth_service.go`、`turnstile_service.go`、`setting_features.go` -> `infrastructure/repository/*captcha*`。前端从 `features/auth/presentation/` 追到 `core/services/humanVerification.ts` 和同域 datasource。新增 proof 字段时还要同步审计脱敏、公开设置注入、CSP、API contract 和流转测试。
 
 ## 用量与计费
 
@@ -683,9 +685,9 @@ handler success/usage
 
 核心文件：
 
-- `backend/internal/application/service/gateway_usage_billing.go`
-- `backend/internal/application/service/openai_gateway_usage.go`
-- `backend/internal/application/service/billing_service.go`
+- `backend/internal/application/gateway/gateway_usage_billing.go`
+- `backend/internal/application/gateway/openai_gateway_usage.go`
+- `backend/internal/application/billing/billing_service.go`
 - `backend/internal/infrastructure/repository/usage_billing_queue.go`
 - `backend/internal/infrastructure/repository/usage_billing_repo.go`
 - `backend/internal/infrastructure/repository/billing_cache.go`

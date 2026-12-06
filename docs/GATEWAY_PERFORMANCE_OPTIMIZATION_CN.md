@@ -16,8 +16,8 @@
 
 ## 本轮实现
 
-1. **合并大请求 set patch。** 对至少 64 KiB、包含多个普通 set 的请求，把涉及的小字段复制到局部 JSON，由既有 sjson 按原顺序应用嵌套改写，再一次性拼回完整请求。未触及的 input、未知扩展字段、大整数、JSON 空白及字符串转义直接保留原始字节。删除、特殊路径、重复根字段、被改写的大子树以及小请求继续使用既有路径。实现位于 [openai_request_set_patches.go](../backend/internal/application/service/openai_request_set_patches.go)，入口仍为 `openAIRequestView.ApplyPatches`。
-2. **复用 WS 握手快照。** `forwardOpenAIWSV2` 在 turn metadata 投影后，为 session、Responses Lite 和语义头共享一次编码。早于 metadata 清理的 OAuth 身份读取仍使用当时的 payload；连接预热可能生成新的 `previous_response_id`，因此后续日志缓存必须失效，发送仍编码最终 payload。实现位于 [openai_ws_forwarder_v2.go](../backend/internal/application/service/openai_ws_forwarder_v2.go)。
+1. **合并大请求 set patch。** 对至少 64 KiB、包含多个普通 set 的请求，把涉及的小字段复制到局部 JSON，由既有 sjson 按原顺序应用嵌套改写，再一次性拼回完整请求。未触及的 input、未知扩展字段、大整数、JSON 空白及字符串转义直接保留原始字节。删除、特殊路径、重复根字段、被改写的大子树以及小请求继续使用既有路径。实现位于 [openai_request_set_patches.go](../backend/internal/application/gateway/openai_request_set_patches.go)，入口仍为 `openAIRequestView.ApplyPatches`。
+2. **复用 WS 握手快照。** `forwardOpenAIWSV2` 在 turn metadata 投影后，为 session、Responses Lite 和语义头共享一次编码。早于 metadata 清理的 OAuth 身份读取仍使用当时的 payload；连接预热可能生成新的 `previous_response_id`，因此后续日志缓存必须失效，发送仍编码最终 payload。实现位于 [openai_ws_forwarder_v2.go](../backend/internal/application/gateway/openai_ws_forwarder_v2.go)。
 3. **线性累积流片段。** `AnthropicEventToResponsesState` 的文本、工具参数及未签名思考使用请求内 `strings.Builder`，保留原公开字符串快照。块结束时释放 builder，已生成的 done/terminal 事件继续持有其字符串内容。原有签名 envelope、计费、结束原因及断流结算语义沿用既有 owner。实现位于 [anthropic_to_responses_response.go](../backend/internal/shared/apicompat/anthropic_to_responses_response.go)。
 4. **用固定结构编码高频 SSE 事件。** text、reasoning、function arguments 和 custom input 的 delta/done 使用小型 typed wire struct，避免每次分配 map、排序 key 和装箱数字。保持空文本、零 index、可选标识字段和原有 JSON key 顺序。较少发生的 item/part 及未知事件沿用原路径。定义位于 [responses_stream_text_wire.go](../backend/internal/shared/apicompat/responses_stream_text_wire.go)。
 

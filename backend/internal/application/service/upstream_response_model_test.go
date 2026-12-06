@@ -5,12 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
 func TestUpstreamResponseModelObserverTerminalWinsAndRecordsConflict(t *testing.T) {
-	observer := &upstreamResponseModelObserver{}
+	observer := &gatewayprotocol.UpstreamResponseModelObserver{}
 	observer.ObserveOpenAI([]byte(`{"type":"response.created","response":{"model":"gpt-5.5"}}`), "response.created")
 	observer.ObserveOpenAI([]byte(`{"type":"response.completed","response":{"model":"gpt-5.4"}}`), "response.completed")
 	require.Equal(t, "gpt-5.4", observer.Model())
@@ -18,11 +21,11 @@ func TestUpstreamResponseModelObserverTerminalWinsAndRecordsConflict(t *testing.
 }
 
 func TestUpstreamResponseModelObserverSupportsAnthropicAndGeminiShapes(t *testing.T) {
-	observer := &upstreamResponseModelObserver{}
+	observer := &gatewayprotocol.UpstreamResponseModelObserver{}
 	observer.ObserveAnthropic([]byte(`{"type":"message_start","message":{"model":"claude-sonnet-4-20250514"}}`))
 	require.Equal(t, "claude-sonnet-4-20250514", observer.Model())
 
-	observer = &upstreamResponseModelObserver{}
+	observer = &gatewayprotocol.UpstreamResponseModelObserver{}
 	observer.ObserveGemini([]byte(`{"response":{"modelVersion":"gemini-2.5-pro"}}`))
 	observer.ObserveGemini([]byte(`{"modelVersion":"gemini-2.5-pro-latest"}`))
 	require.Equal(t, "gemini-2.5-pro-latest", observer.Model())
@@ -32,18 +35,18 @@ func TestUpstreamResponseModelObserverSupportsAnthropicAndGeminiShapes(t *testin
 func TestUpstreamResponseModelObservationAttemptReset(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(nil)
-	beginUpstreamResponseModelObservation(c).Observe("failed-attempt-model", false)
-	beginUpstreamResponseModelObservation(c).Observe("successful-attempt-model", false)
-	require.Equal(t, "successful-attempt-model", observedUpstreamResponseModel(c))
-	require.False(t, observedUpstreamResponseModelConflict(c))
+	gatewayprotocol.BeginUpstreamResponseModelObservation(c).Observe("failed-attempt-model", false)
+	gatewayprotocol.BeginUpstreamResponseModelObservation(c).Observe("successful-attempt-model", false)
+	require.Equal(t, "successful-attempt-model", gatewayprotocol.ObservedUpstreamResponseModel(c))
+	require.False(t, gatewayprotocol.ObservedUpstreamResponseModelConflict(c))
 }
 
 func TestUpstreamModelMismatchThreeStateAndCaseInsensitiveComparison(t *testing.T) {
-	require.Nil(t, upstreamModelMismatch("gpt-5.5", ""))
-	matched := upstreamModelMismatch("gpt-5.5", "GPT-5.5")
+	require.Nil(t, gatewaycore.UpstreamModelMismatch("gpt-5.5", ""))
+	matched := gatewaycore.UpstreamModelMismatch("gpt-5.5", "GPT-5.5")
 	require.NotNil(t, matched)
 	require.False(t, *matched)
-	mismatched := upstreamModelMismatch("gpt-5.5", "gpt-5.4")
+	mismatched := gatewaycore.UpstreamModelMismatch("gpt-5.5", "gpt-5.4")
 	require.NotNil(t, mismatched)
 	require.True(t, *mismatched)
 }
@@ -58,7 +61,7 @@ func TestUpstreamModelMismatchTreatsGrokBuildIDsAsAliases(t *testing.T) {
 		{name: "grok 4.6", sent: "grok-4.6", got: "grok-4.6-build"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			mismatch := upstreamModelMismatch(tt.sent, tt.got)
+			mismatch := gatewaycore.UpstreamModelMismatch(tt.sent, tt.got)
 			require.NotNil(t, mismatch)
 			require.False(t, *mismatch)
 		})
@@ -66,20 +69,20 @@ func TestUpstreamModelMismatchTreatsGrokBuildIDsAsAliases(t *testing.T) {
 }
 
 func TestUpstreamModelMismatchDoesNotCollapseUnrelatedBuildIDs(t *testing.T) {
-	mismatch := upstreamModelMismatch("gpt-5.5", "gpt-5.5-build")
+	mismatch := gatewaycore.UpstreamModelMismatch("gpt-5.5", "gpt-5.5-build")
 	require.NotNil(t, mismatch)
 	require.True(t, *mismatch)
 }
 
 func TestUpstreamResponseModelObserverBoundsUntrustedModelName(t *testing.T) {
-	observer := &upstreamResponseModelObserver{}
-	observer.Observe("  "+strings.Repeat("模", upstreamResponseModelMaxLength+1)+"  ", false)
-	require.Len(t, []rune(observer.Model()), upstreamResponseModelMaxLength)
+	observer := &gatewayprotocol.UpstreamResponseModelObserver{}
+	observer.Observe("  "+strings.Repeat("模", gatewayprotocol.UpstreamResponseModelMaxLength+1)+"  ", false)
+	require.Len(t, []rune(observer.Model()), gatewayprotocol.UpstreamResponseModelMaxLength)
 }
 
 func TestObserveOpenAISSEBodyIgnoresMalformedPayload(t *testing.T) {
-	observer := &upstreamResponseModelObserver{}
-	observeOpenAISSEBody(observer, "data: not-json\n\ndata: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-5.4\"}}\n\n")
+	observer := &gatewayprotocol.UpstreamResponseModelObserver{}
+	gatewaycore.ObserveOpenAISSEBody(observer, "data: not-json\n\ndata: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-5.4\"}}\n\n")
 
 	require.Equal(t, "gpt-5.4", observer.Model())
 	require.False(t, observer.Conflict())
@@ -101,16 +104,16 @@ func TestObserveAntigravityGeminiSSELineReadsWrapperModelWithoutUnwrap(t *testin
 		t.Run(tt.name, func(t *testing.T) {
 			gin.SetMode(gin.TestMode)
 			c, _ := gin.CreateTestContext(nil)
-			beginUpstreamResponseModelObservation(c)
-			(&AntigravityGatewayService{}).observeAntigravityGeminiSSELine(c, "data: "+tt.payload)
-			require.Equal(t, tt.want, observedUpstreamResponseModel(c))
-			require.False(t, observedUpstreamResponseModelConflict(c))
+			gatewayprotocol.BeginUpstreamResponseModelObservation(c)
+			(antigravityupstream.NewAntigravityGatewayService(nil, nil, nil, nil, nil, nil, nil, nil)).ObserveAntigravityGeminiSSELine(c, "data: "+tt.payload)
+			require.Equal(t, tt.want, gatewayprotocol.ObservedUpstreamResponseModel(c))
+			require.False(t, gatewayprotocol.ObservedUpstreamResponseModelConflict(c))
 		})
 	}
 }
 
 func TestUpstreamResponseModelObserverRejectsMalformedJSONWithModelField(t *testing.T) {
-	observer := &upstreamResponseModelObserver{}
+	observer := &gatewayprotocol.UpstreamResponseModelObserver{}
 	observer.ObserveOpenAI([]byte(`{"response":{"model":"gpt-5.4"}`), "response.completed")
 	require.Empty(t, observer.Model())
 }
@@ -121,9 +124,9 @@ func TestBuildRecordUsageLogPersistsUpstreamResponseModelAudit(t *testing.T) {
 		UpstreamModel:         "claude-sonnet-4-20250514",
 		UpstreamResponseModel: "claude-sonnet-4-20250513",
 	}
-	log := (&GatewayService{}).buildRecordUsageLog(
+	log := (newGatewayForComposition(GatewayCompositionFixture{})).BuildRecordUsageLog(
 		context.Background(),
-		&recordUsageCoreInput{},
+		&gatewaycore.RecordUsageCoreInput{},
 		result,
 		&APIKey{ID: 2},
 		&User{ID: 1},
@@ -136,7 +139,7 @@ func TestBuildRecordUsageLogPersistsUpstreamResponseModelAudit(t *testing.T) {
 		BillingTypeBalance,
 		false,
 		nil,
-		&recordUsageOpts{},
+		&gatewaycore.RecordUsageOpts{},
 	)
 
 	require.NotNil(t, log.UpstreamResponseModel)

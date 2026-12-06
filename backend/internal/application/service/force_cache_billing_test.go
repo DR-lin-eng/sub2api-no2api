@@ -5,6 +5,8 @@ package service
 import (
 	"context"
 	"testing"
+
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 )
 
 func TestIsForceCacheBilling(t *testing.T) {
@@ -20,24 +22,24 @@ func TestIsForceCacheBilling(t *testing.T) {
 		},
 		{
 			name:     "context with force cache billing set to true",
-			ctx:      context.WithValue(context.Background(), ForceCacheBillingContextKey, true),
+			ctx:      context.WithValue(context.Background(), gatewaycore.ForceCacheBillingContextKey, true),
 			expected: true,
 		},
 		{
 			name:     "context with force cache billing set to false",
-			ctx:      context.WithValue(context.Background(), ForceCacheBillingContextKey, false),
+			ctx:      context.WithValue(context.Background(), gatewaycore.ForceCacheBillingContextKey, false),
 			expected: false,
 		},
 		{
 			name:     "context with wrong type value",
-			ctx:      context.WithValue(context.Background(), ForceCacheBillingContextKey, "true"),
+			ctx:      context.WithValue(context.Background(), gatewaycore.ForceCacheBillingContextKey, "true"),
 			expected: false,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsForceCacheBilling(tt.ctx)
+			result := gatewaycore.IsForceCacheBilling(tt.ctx)
 			if result != tt.expected {
 				t.Errorf("IsForceCacheBilling() = %v, want %v", result, tt.expected)
 			}
@@ -49,18 +51,18 @@ func TestWithForceCacheBilling(t *testing.T) {
 	ctx := context.Background()
 
 	// 原始上下文没有标记
-	if IsForceCacheBilling(ctx) {
+	if gatewaycore.IsForceCacheBilling(ctx) {
 		t.Error("original context should not have force cache billing")
 	}
 
 	// 使用 WithForceCacheBilling 后应该有标记
-	newCtx := WithForceCacheBilling(ctx)
-	if !IsForceCacheBilling(newCtx) {
+	newCtx := gatewaycore.WithForceCacheBilling(ctx)
+	if !gatewaycore.IsForceCacheBilling(newCtx) {
 		t.Error("new context should have force cache billing")
 	}
 
 	// 原始上下文应该不受影响
-	if IsForceCacheBilling(ctx) {
+	if gatewaycore.IsForceCacheBilling(ctx) {
 		t.Error("original context should still not have force cache billing")
 	}
 }

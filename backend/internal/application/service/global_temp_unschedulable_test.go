@@ -7,91 +7,21 @@ import (
 	"testing"
 	"time"
 
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
-func TestGlobalTempUnschedulableSettingsDefaultEnabled(t *testing.T) {
-	svc := NewSettingService(newMockSettingRepo(), &config.Config{})
-
-	settings, err := svc.GetGlobalTempUnschedulableSettings(context.Background())
-	require.NoError(t, err)
-	require.True(t, settings.Enabled)
-	require.True(t, svc.IsGlobalTempUnschedulableEnabled(context.Background()))
-}
-
-func TestGlobalTempUnschedulableSettingsPersistAndPublish(t *testing.T) {
-	repo := newMockSettingRepo()
-	svc := NewSettingService(repo, &config.Config{})
-
-	require.NoError(t, svc.SetGlobalTempUnschedulableSettings(context.Background(), &GlobalTempUnschedulableSettings{Enabled: false}))
-	require.False(t, svc.IsGlobalTempUnschedulableEnabled(context.Background()))
-	require.Equal(t, "false", repo.data[SettingKeyGlobalTempUnschedulableEnabled])
-
-	reloaded := NewSettingService(repo, &config.Config{})
-	require.NoError(t, reloaded.LoadGlobalTempUnschedulableSetting(context.Background()))
-	require.False(t, reloaded.IsGlobalTempUnschedulableEnabled(context.Background()))
-}
-
-func TestGlobalTempUnschedulableRuntimeCacheRefreshesAcrossInstances(t *testing.T) {
-	repo := newMockSettingRepo()
-	svc := NewSettingService(repo, &config.Config{})
-	require.NoError(t, svc.LoadGlobalTempUnschedulableSetting(context.Background()))
-	require.True(t, svc.IsGlobalTempUnschedulableEnabled(context.Background()))
-
-	repo.data[SettingKeyGlobalTempUnschedulableEnabled] = "false"
-	svc.globalTempUnschedulableLoaded.Store(time.Now().Add(-2 * globalTempUnschedulableRefreshInterval).UnixNano())
-	require.False(t, svc.IsGlobalTempUnschedulableEnabled(context.Background()))
-}
-
-func TestGlobalTempUnschedulableDisabledClearsOnlyTaggedRuntimeBlock(t *testing.T) {
-	repo := newMockSettingRepo()
-	repo.data[SettingKeyGlobalTempUnschedulableEnabled] = "false"
-	settingSvc := NewSettingService(repo, &config.Config{})
-	require.NoError(t, settingSvc.LoadGlobalTempUnschedulableSetting(context.Background()))
-
-	svc := &OpenAIGatewayService{settingService: settingSvc}
-	tempAccount := &Account{ID: 501, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
-	svc.BlockAccountScheduling(tempAccount, time.Now().Add(time.Minute), "transport_error")
-	require.False(t, svc.isOpenAIAccountRuntimeBlocked(tempAccount))
-
-	rateLimitedAccount := &Account{ID: 502, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
-	svc.BlockAccountScheduling(rateLimitedAccount, time.Now().Add(time.Minute), "429")
-	require.True(t, svc.isOpenAIAccountRuntimeBlocked(rateLimitedAccount))
-}
-
-func TestGlobalTempUnschedulableDisabledSkipsGrokCredentialTransientMutation(t *testing.T) {
-	settingRepo := newMockSettingRepo()
-	settingRepo.data[SettingKeyGlobalTempUnschedulableEnabled] = "false"
-	settingSvc := NewSettingService(settingRepo, &config.Config{})
-	require.NoError(t, settingSvc.LoadGlobalTempUnschedulableSetting(context.Background()))
-
-	account := expiredGrokOAuthAccountForCredentialTest(503)
-	repo := &tokenRefreshAccountRepo{}
-	repo.accountsByID = map[int64]*Account{account.ID: account}
-	svc := &OpenAIGatewayService{accountRepo: repo, settingService: settingSvc}
-
-	token, err := svc.applyGrokCredentialAccountFailure(context.Background(), account, grokCredentialFailureClass{
-		scope:     GatewayFailureScopeAccount,
-		reason:    GrokCredentialReasonRefreshTransient,
-		action:    NextAccountRetry,
-		transient: true,
-	})
-
-	require.NoError(t, err)
-	require.Empty(t, token)
-	require.Zero(t, repo.setTempUnschedCalls)
-	require.False(t, svc.isOpenAIAccountRuntimeBlocked(account))
-}
-
 func TestRateLimitServiceGlobalTempUnschedulableDisabledSkipsRule(t *testing.T) {
-	accountRepo := &geminiErrorPolicyRepo{}
-	settingRepo := newMockSettingRepo()
-	settingRepo.data[SettingKeyGlobalTempUnschedulableEnabled] = "false"
-	settingSvc := NewSettingService(settingRepo, &config.Config{})
+	accountRepo := &testutil.GeminiErrorPolicyRepo{}
+	settingRepo := testutil.NewSettingRepositoryStub()
+	settingRepo.Data[SettingKeyGlobalTempUnschedulableEnabled] = "false"
+	settingSvc := appsettings.NewSettingService(settingRepo, &config.Config{})
 	require.NoError(t, settingSvc.LoadGlobalTempUnschedulableSetting(context.Background()))
 
-	svc := NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
+	svc := appscheduler.NewRateLimitService(accountRepo, nil, &config.Config{}, nil, nil)
 	svc.SetSettingService(settingSvc)
 	account := &Account{
 		ID:       91,
@@ -107,7 +37,7 @@ func TestRateLimitServiceGlobalTempUnschedulableDisabledSkipsRule(t *testing.T) 
 
 	result := svc.CheckErrorPolicy(context.Background(), account, 503, []byte(`{"error":"temporary"}`))
 	require.Equal(t, ErrorPolicyNone, result)
-	require.Zero(t, accountRepo.setTempCalls)
+	require.Zero(t, accountRepo.SetTempCalls)
 }
 
 type globalTempCleanerRepo struct {
@@ -153,7 +83,7 @@ func TestGlobalTempUnschedulableCleanerClearsEveryStateLayer(t *testing.T) {
 	repo := &globalTempCleanerRepo{ids: []int64{11, 29}}
 	cache := &globalTempCleanerCache{}
 	blocker := &globalTempCleanerBlocker{}
-	cleaner := NewGlobalTempUnschedulableCleaner(repo, cache, blocker)
+	cleaner := appscheduler.NewGlobalTempUnschedulableCleaner(repo, cache, blocker)
 
 	count, err := cleaner.Clear(context.Background())
 	require.NoError(t, err)

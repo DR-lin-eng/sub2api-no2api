@@ -1,0 +1,50 @@
+package service
+
+import (
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+)
+
+// Compatibility names retain the pre-migration application API.
+type HTTPUpstreamProfile = accounttransport.HTTPUpstreamProfile
+
+const HTTPUpstreamProfileDefault = accounttransport.HTTPUpstreamProfileDefault
+
+var HTTPUpstreamProfileFromContext = accounttransport.HTTPUpstreamProfileFromContext
+
+const HTTPUpstreamProfileOpenAI = accounttransport.HTTPUpstreamProfileOpenAI
+
+const HTTPUpstreamProfileOpenAIStream = accounttransport.HTTPUpstreamProfileOpenAIStream
+
+var HTTPUpstreamPublicDestination = accounttransport.HTTPUpstreamPublicDestination
+
+var HTTPUpstreamPublicUpload = accounttransport.HTTPUpstreamPublicUpload
+
+var HTTPUpstreamRedirectsDisabled = accounttransport.HTTPUpstreamRedirectsDisabled
+
+var HTTPUpstreamTLSProfileFromContext = accounttransport.HTTPUpstreamTLSProfileFromContext
+
+var IsOpenAIStreamResponseHeaderTimeout = accounttransport.IsOpenAIStreamResponseHeaderTimeout
+
+type OpenAIStreamResponseHeaderTimeoutError = accounttransport.OpenAIStreamResponseHeaderTimeoutError
+
+var WithAccountEgressContext = accounttransport.WithAccountEgressContext
+
+var WithHTTPUpstreamProfile = accounttransport.WithHTTPUpstreamProfile
+
+var WithHTTPUpstreamPublicDestination = accounttransport.WithHTTPUpstreamPublicDestination
+
+var WithHTTPUpstreamPublicUpload = accounttransport.WithHTTPUpstreamPublicUpload
+
+var WithHTTPUpstreamRedirectsDisabled = accounttransport.WithHTTPUpstreamRedirectsDisabled
+
+var WithHTTPUpstreamTLSProfile = accounttransport.WithHTTPUpstreamTLSProfile
+
+var WithOpenAIStreamScheduling = accounttransport.WithOpenAIStreamScheduling
+
+var WrapOpenAIStreamResponseHeaderTimeout = accounttransport.WrapOpenAIStreamResponseHeaderTimeout
+
+var NewTLSFingerprintProfileService = accounttransport.NewTLSFingerprintProfileService
+
+type TLSFingerprintProfileService = accounttransport.TLSFingerprintProfileService
+
+type TLSRuntimeSettingsReader = accounttransport.TLSRuntimeSettingsReader

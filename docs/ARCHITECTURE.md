@@ -14,7 +14,7 @@ flowchart LR
     HTTP --> Transport["transport: 路由、鉴权、协议映射"]
     Transport --> Application["application: 用例、网关、调度、计费"]
     Application --> Domain["domain / modules: 领域规则"]
-    Application --> Ports["application ports"]
+    Application --> Ports["internal/ports: 共享端口"]
     Ports --> Infrastructure["infrastructure: 端口实现"]
     Infrastructure --> PostgreSQL[(PostgreSQL)]
     Infrastructure --> Redis[(Redis)]
@@ -47,6 +47,16 @@ infrastructure implements application ports
 ```
 
 具体实现只应在 `backend/cmd/server/wire.go`、各层 `wire.go` 和生成的 `wire_gen.go` 中完成绑定。`wire_gen.go` 是生成文件，不手工编辑。
+
+## 应用包与兼容边界
+
+核心请求链路归属 `application/gateway`，账号快照/默认选择器/限流归属 `application/scheduler`，WS 池与租约归属 `application/openaiws`，价格和可靠结算归属 `application/billing`。登录与 API Key 在 `application/identity`；设置在 `application/settings`，各平台凭据及额度在 `application/upstream`。其余子域见 [应用索引](../backend/internal/application/README.md)。
+
+纯实体、值对象和共享错误在 `internal/domain`，仓储及基础设施契约在 `internal/ports`。应用包定义自己消费的能力接口，由 Wire 绑定实际对象。可选具体指针转成接口时规范化 nil；同一缓存、全局运行快照、锁和后台 worker 保持单一 owner。
+
+账号、管理、代理、分组、集群和媒体等独立用例均由对应应用子包拥有。`application/service` 保留公共别名、构造器兼容和跨域装配，根目录水位线为 66。新的 owner 不反向导入该门面。各 owner 提供自己的 ProviderSet，装配根组合这些集合；生成代码只通过生成命令更新。生产文件水位线与反向依赖由 `backend/scripts/check-service-arch.sh` 检查。
+
+迁移不更改数据库 schema、API JSON、SSE 或 WS 格式。连接/租约、单次尝试、请求和逐轮用量各自保留原生命周期；扣费仍经过原可靠队列与幂等落库。边界与验证见 [拆包审查记录](reviews/application-service-modularization/README.md)。
 
 ## 启动链路
 

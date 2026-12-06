@@ -7,12 +7,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/stretchr/testify/require"
 )
 
 func newTestValidator() *ClaudeCodeValidator {
-	return NewClaudeCodeValidator()
+	return gatewaycore.NewClaudeCodeValidator()
 }
 
 // validClaudeCodeBody 构造一个完整有效的 Claude Code 请求体
@@ -247,7 +248,7 @@ func TestDiceCoefficient(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := diceCoefficient(tt.a, tt.b)
+			result := gatewaycore.DiceCoefficient(tt.a, tt.b)
 			require.InDelta(t, tt.want, result, tt.tol)
 		})
 	}
@@ -257,15 +258,15 @@ func TestIsClaudeCodeClient_Context(t *testing.T) {
 	ctx := context.Background()
 
 	// 默认应为 false
-	require.False(t, IsClaudeCodeClient(ctx))
+	require.False(t, gatewaycore.IsClaudeCodeClient(ctx))
 
 	// 设置为 true
-	ctx = SetClaudeCodeClient(ctx, true)
-	require.True(t, IsClaudeCodeClient(ctx))
+	ctx = gatewaycore.SetClaudeCodeClient(ctx, true)
+	require.True(t, gatewaycore.IsClaudeCodeClient(ctx))
 
 	// 设置为 false
-	ctx = SetClaudeCodeClient(ctx, false)
-	require.False(t, IsClaudeCodeClient(ctx))
+	ctx = gatewaycore.SetClaudeCodeClient(ctx, false)
+	require.False(t, gatewaycore.IsClaudeCodeClient(ctx))
 }
 
 func TestValidate_NilBody_MessagesPath(t *testing.T) {

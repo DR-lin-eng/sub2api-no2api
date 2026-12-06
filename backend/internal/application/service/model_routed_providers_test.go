@@ -5,6 +5,8 @@ package service
 import (
 	"testing"
 
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,14 +50,14 @@ func TestClineOnlyRoutesChatCompletions(t *testing.T) {
 
 func TestModelRoutedProvidersKeepExistingOwners(t *testing.T) {
 	t.Parallel()
-	require.True(t, IsModelRoutedProvider(PlatformOpenCodeGo))
+	require.True(t, domain.IsModelRoutedProvider(PlatformOpenCodeGo))
 	for _, platform := range []string{PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformTypeSafe, PlatformOpenAI} {
-		require.False(t, IsModelRoutedProvider(platform), platform)
+		require.False(t, domain.IsModelRoutedProvider(platform), platform)
 	}
-	require.Contains(t, AllowedQuotaPlatforms, PlatformCommandCode)
-	require.Contains(t, AllowedQuotaPlatforms, PlatformCline)
-	require.Contains(t, AllowedQuotaPlatforms, PlatformMultimodal)
-	require.NotContains(t, AllowedQuotaPlatforms, PlatformComposite)
+	require.Contains(t, appsettings.AllowedQuotaPlatforms, PlatformCommandCode)
+	require.Contains(t, appsettings.AllowedQuotaPlatforms, PlatformCline)
+	require.Contains(t, appsettings.AllowedQuotaPlatforms, PlatformMultimodal)
+	require.NotContains(t, appsettings.AllowedQuotaPlatforms, PlatformComposite)
 }
 
 func BenchmarkResolveModelRoutedUpstreamProtocol(b *testing.B) {
@@ -71,6 +73,6 @@ func BenchmarkIsMultiProtocolAPIKeyProvider(b *testing.B) {
 	platforms := []string{PlatformOpenAI, PlatformKimi, PlatformOpenCodeGo, PlatformCommandCode, PlatformCline, PlatformTypeSafe}
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_ = IsMultiProtocolAPIKeyProvider(platforms[i%len(platforms)])
+		_ = domain.IsMultiProtocolAPIKeyProvider(platforms[i%len(platforms)])
 	}
 }

@@ -14,7 +14,7 @@
 
 ## 1. 按诊断准入创建原始快照
 
-基线入口 [openai_gateway_forward.go](../../../backend/internal/application/service/openai_gateway_forward.go) 在 timezone/协议处理前无条件执行 `bytes.Clone(body)`。该副本仅供两处 `observeOpenAIRequestIntegrity` 调用使用。诊断 owner 对非 OAuth、诊断关闭、超过 8 MiB 等情况直接返回。当前实现已在 [openai_request_integrity_observe.go](../../../backend/internal/application/service/openai_request_integrity_observe.go) 中按诊断准入捕获快照。设置仍使用原缓存，本轮没有读取任何生产配置。
+基线入口 [openai_gateway_forward.go](../../../backend/internal/application/gateway/openai_gateway_forward.go) 在 timezone/协议处理前无条件执行 `bytes.Clone(body)`。该副本仅供两处 `observeOpenAIRequestIntegrity` 调用使用。诊断 owner 对非 OAuth、诊断关闭、超过 8 MiB 等情况直接返回。当前实现已在 [openai_request_integrity_observe.go](../../../backend/internal/application/gateway/openai_request_integrity_observe.go) 中按诊断准入捕获快照。设置仍使用原缓存，本轮没有读取任何生产配置。
 
 因此，在普通 API Key、关闭诊断或过长请求场景，这份副本不参与诊断。探针只隔离了 `bytes.Clone` 的成本，未运行完整 Forward：1 MiB 为 0.098 ms / 1.05 MB；16 MiB 为 0.845 ms / 16.78 MB。按 100 个同时存活的 16 MiB 副本计算，单这一份快照约占 1.56 GiB；这是理论存活量，未做实际并发 RSS 测试。
 
@@ -40,17 +40,17 @@
 
 ## 4. WS 校验和 envelope 读取
 
-基线 [openai_ws_forwarder_v2.go](../../../backend/internal/application/service/openai_ws_forwarder_v2.go) 先调用 splitter，再调用 `json.Valid`，丢弃了 classifier 的 valid 状态。当前 [openai_sse_json_documents.go](../../../backend/internal/application/service/openai_sse_json_documents.go) 为 WS 提供准备入口，复用有效性证明并保留严格外围空白检查和超长单帧校验。调查原型的 1 MiB 对照为 4.03 → 2.00 ms；最终生产入口的独立对照为 3.67 → 1.84 ms。
+基线 [openai_ws_forwarder_v2.go](../../../backend/internal/application/gateway/openai_ws_forwarder_v2.go) 先调用 splitter，再调用 `json.Valid`，丢弃了 classifier 的 valid 状态。当前 [openai_sse_json_documents.go](../../../backend/internal/application/gateway/openai_sse_json_documents.go) 为 WS 提供准备入口，复用有效性证明并保留严格外围空白检查和超长单帧校验。调查原型的 1 MiB 对照为 4.03 → 2.00 ms；最终生产入口的独立对照为 3.67 → 1.84 ms。
 
 这不等于可以删除全部校验：超过 16 MiB 时 classifier 不执行普通校验，拼接修复后的首帧/队列中后续帧也有不同来源。实现需明确记录每个 payload 的校验状态，保留畸形 JSON、最大长度、修复文档数及终止事件后尾部帧导致连接不可复用等契约。
 
-基线 [openai_ws_forwarder_logutil.go](../../../backend/internal/application/service/openai_ws_forwarder_logutil.go) 的 `parseOpenAIWSEventEnvelope` 用 `gjson.GetManyBytes` 提取整个 `response`。8 MiB terminal 的基线为 3.40 ms / 8.40 MB；只读视图原型为 1.44 ms / 40 B，最终实现为 1.42 ms / 40 B。
+基线 [openai_ws_forwarder_logutil.go](../../../backend/internal/application/openaiws/openai_ws_forwarder_logutil.go) 的 `parseOpenAIWSEventEnvelope` 用 `gjson.GetManyBytes` 提取整个 `response`。8 MiB terminal 的基线为 3.40 ms / 8.40 MB；只读视图原型为 1.44 ms / 40 B，最终实现为 1.42 ms / 40 B。
 
 原型只对大终止、root ID 回退和转义 ID fixture 做结果对照；最终实现增加了与原函数的差分 fuzz 及缓冲复用测试。小 ID 独立保存，JSON response 视图只用于当前读取阶段，不能在复用输入缓冲后继续使用。
 
 ## 5. Tokenizer 适合作为有条件的 Rust 原型
 
-入口 [openai_gateway_count_tokens.go](../../../backend/internal/application/service/openai_gateway_count_tokens.go) 的完整估算用于 `responses/input_tokens`、兼容 `count_tokens` 或不支持上游的回退；普通生成首包已有字节估算，不应重新引入完整 tokenizer。
+入口 [openai_gateway_count_tokens.go](../../../backend/internal/application/gateway/openai_gateway_count_tokens.go) 的完整估算用于 `responses/input_tokens`、兼容 `count_tokens` 或不支持上游的回退；普通生成首包已有字节估算，不应重新引入完整 tokenizer。
 
 预热词表后，约 1 MiB 合成英文文本的完整估算为 54.77 ms / 65.18 MB；直接复用 codec 后，仅 `codec.Count` 仍为 50.31 ms / 64.11 MB，因此只缓存 codec 不能解决主要成本。[分配 profile](../../REPOSITORY_ARTIFACTS.md#历史产物)（`diagnostics/gateway-performance-round2-20261104/tokenizer-alloc-top.txt`） 的 80.54% flat 分配来自 `regexp2.newMatch`。CPU 涉及 Unicode 分类、生成的 split 正则和大量分配。
 

@@ -1,0 +1,212 @@
+package service
+
+import (
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
+)
+
+// Compatibility names retain the pre-migration application API.
+type AssociatedMonitorBrief = channelmonitor.AssociatedMonitorBrief
+
+type ChannelMonitor = channelmonitor.ChannelMonitor
+
+type ChannelMonitorAvailability = channelmonitor.ChannelMonitorAvailability
+
+type ChannelMonitorCreateParams = channelmonitor.ChannelMonitorCreateParams
+
+const ChannelMonitorDuplicateOperationIDMetadataKey = channelmonitor.ChannelMonitorDuplicateOperationIDMetadataKey
+
+type ChannelMonitorGroupRepository = channelmonitor.ChannelMonitorGroupRepository
+
+type ChannelMonitorHistoryEntry = channelmonitor.ChannelMonitorHistoryEntry
+
+type ChannelMonitorHistoryRow = channelmonitor.ChannelMonitorHistoryRow
+
+type ChannelMonitorLatest = channelmonitor.ChannelMonitorLatest
+
+type ChannelMonitorListParams = channelmonitor.ChannelMonitorListParams
+
+type ChannelMonitorPassiveSample = channelmonitor.ChannelMonitorPassiveSample
+
+const ChannelMonitorRankingWindow1h = channelmonitor.ChannelMonitorRankingWindow1h
+
+const ChannelMonitorRankingWindow24h = channelmonitor.ChannelMonitorRankingWindow24h
+
+type ChannelMonitorRepository = channelmonitor.ChannelMonitorRepository
+
+type ChannelMonitorRequestTemplate = channelmonitor.ChannelMonitorRequestTemplate
+
+type ChannelMonitorRequestTemplateCreateParams = channelmonitor.ChannelMonitorRequestTemplateCreateParams
+
+type ChannelMonitorRequestTemplateListParams = channelmonitor.ChannelMonitorRequestTemplateListParams
+
+type ChannelMonitorRequestTemplateRepository = channelmonitor.ChannelMonitorRequestTemplateRepository
+
+type ChannelMonitorRequestTemplateService = channelmonitor.ChannelMonitorRequestTemplateService
+
+type ChannelMonitorRequestTemplateUpdateParams = channelmonitor.ChannelMonitorRequestTemplateUpdateParams
+
+type ChannelMonitorRunner = channelmonitor.ChannelMonitorRunner
+
+type ChannelMonitorRuntime = channelmonitor.ChannelMonitorRuntime
+
+type ChannelMonitorService = channelmonitor.ChannelMonitorService
+
+type ChannelMonitorUpdateParams = channelmonitor.ChannelMonitorUpdateParams
+
+type ChannelMonitorUserRanking = channelmonitor.ChannelMonitorUserRanking
+
+type ChannelMonitorUserRankingItem = channelmonitor.ChannelMonitorUserRankingItem
+
+type ChannelMonitorUserRankingRepository = channelmonitor.ChannelMonitorUserRankingRepository
+
+type ChannelMonitorUserRankingRow = channelmonitor.ChannelMonitorUserRankingRow
+
+type ChannelMonitorViewerPolicyReader = channelmonitor.ChannelMonitorViewerPolicyReader
+
+type ChannelMonitorViewerRuntime = channelmonitor.ChannelMonitorViewerRuntime
+
+type ChannelMonitorViewerScope = channelmonitor.ChannelMonitorViewerScope
+
+type CheckOptions = channelmonitor.CheckOptions
+
+type CheckResult = channelmonitor.CheckResult
+
+var ErrChannelMonitorAPIKeyDecryptFailed = channelmonitor.ErrChannelMonitorAPIKeyDecryptFailed
+
+var ErrChannelMonitorEndpointPath = channelmonitor.ErrChannelMonitorEndpointPath
+
+var ErrChannelMonitorEndpointPrivate = channelmonitor.ErrChannelMonitorEndpointPrivate
+
+var ErrChannelMonitorEndpointScheme = channelmonitor.ErrChannelMonitorEndpointScheme
+
+var ErrChannelMonitorEndpointUnreachable = channelmonitor.ErrChannelMonitorEndpointUnreachable
+
+var ErrChannelMonitorInvalidAPIMode = channelmonitor.ErrChannelMonitorInvalidAPIMode
+
+var ErrChannelMonitorInvalidEndpoint = channelmonitor.ErrChannelMonitorInvalidEndpoint
+
+var ErrChannelMonitorInvalidInterval = channelmonitor.ErrChannelMonitorInvalidInterval
+
+var ErrChannelMonitorInvalidJitter = channelmonitor.ErrChannelMonitorInvalidJitter
+
+var ErrChannelMonitorInvalidMode = channelmonitor.ErrChannelMonitorInvalidMode
+
+var ErrChannelMonitorInvalidProvider = channelmonitor.ErrChannelMonitorInvalidProvider
+
+var ErrChannelMonitorInvalidRankingWindow = channelmonitor.ErrChannelMonitorInvalidRankingWindow
+
+var ErrChannelMonitorInvalidRequestBody = channelmonitor.ErrChannelMonitorInvalidRequestBody
+
+var ErrChannelMonitorInvalidTarget = channelmonitor.ErrChannelMonitorInvalidTarget
+
+var ErrChannelMonitorMissingAPIKey = channelmonitor.ErrChannelMonitorMissingAPIKey
+
+var ErrChannelMonitorMissingChannel = channelmonitor.ErrChannelMonitorMissingChannel
+
+var ErrChannelMonitorMissingPrimaryModel = channelmonitor.ErrChannelMonitorMissingPrimaryModel
+
+var ErrChannelMonitorMissingTarget = channelmonitor.ErrChannelMonitorMissingTarget
+
+var ErrChannelMonitorNotFound = channelmonitor.ErrChannelMonitorNotFound
+
+var ErrChannelMonitorTargetProviderMismatch = channelmonitor.ErrChannelMonitorTargetProviderMismatch
+
+var ErrChannelMonitorTemplateAPIModeMismatch = channelmonitor.ErrChannelMonitorTemplateAPIModeMismatch
+
+var ErrChannelMonitorTemplateApplyEmpty = channelmonitor.ErrChannelMonitorTemplateApplyEmpty
+
+var ErrChannelMonitorTemplateBodyRequired = channelmonitor.ErrChannelMonitorTemplateBodyRequired
+
+var ErrChannelMonitorTemplateHeaderForbidden = channelmonitor.ErrChannelMonitorTemplateHeaderForbidden
+
+var ErrChannelMonitorTemplateHeaderInvalidName = channelmonitor.ErrChannelMonitorTemplateHeaderInvalidName
+
+var ErrChannelMonitorTemplateInvalidAPIMode = channelmonitor.ErrChannelMonitorTemplateInvalidAPIMode
+
+var ErrChannelMonitorTemplateInvalidBodyMode = channelmonitor.ErrChannelMonitorTemplateInvalidBodyMode
+
+var ErrChannelMonitorTemplateInvalidProvider = channelmonitor.ErrChannelMonitorTemplateInvalidProvider
+
+var ErrChannelMonitorTemplateMissingName = channelmonitor.ErrChannelMonitorTemplateMissingName
+
+var ErrChannelMonitorTemplateNotFound = channelmonitor.ErrChannelMonitorTemplateNotFound
+
+var ErrChannelMonitorTemplateProviderMismatch = channelmonitor.ErrChannelMonitorTemplateProviderMismatch
+
+type ExtraModelStatus = channelmonitor.ExtraModelStatus
+
+var IsForbiddenHeaderName = channelmonitor.IsForbiddenHeaderName
+
+type ModelDetail = channelmonitor.ModelDetail
+
+const MonitorAPIModeChatCompletions = channelmonitor.MonitorAPIModeChatCompletions
+
+const MonitorAPIModeResponses = channelmonitor.MonitorAPIModeResponses
+
+const MonitorBodyOverrideModeMerge = channelmonitor.MonitorBodyOverrideModeMerge
+
+const MonitorBodyOverrideModeOff = channelmonitor.MonitorBodyOverrideModeOff
+
+const MonitorBodyOverrideModeReplace = channelmonitor.MonitorBodyOverrideModeReplace
+
+const MonitorDefaultGrokModel = channelmonitor.MonitorDefaultGrokModel
+
+const MonitorHistoryDefaultLimit = channelmonitor.MonitorHistoryDefaultLimit
+
+const MonitorHistoryMaxLimit = channelmonitor.MonitorHistoryMaxLimit
+
+const MonitorModeActive = channelmonitor.MonitorModeActive
+
+const MonitorModePassive = channelmonitor.MonitorModePassive
+
+const MonitorProviderAnthropic = channelmonitor.MonitorProviderAnthropic
+
+const MonitorProviderDeepseek = channelmonitor.MonitorProviderDeepseek
+
+const MonitorProviderGemini = channelmonitor.MonitorProviderGemini
+
+const MonitorProviderGrok = channelmonitor.MonitorProviderGrok
+
+const MonitorProviderKimi = channelmonitor.MonitorProviderKimi
+
+const MonitorProviderMiniMax = channelmonitor.MonitorProviderMiniMax
+
+const MonitorProviderOpenAI = channelmonitor.MonitorProviderOpenAI
+
+const MonitorProviderOpenCode = channelmonitor.MonitorProviderOpenCode
+
+const MonitorProviderZhipu = channelmonitor.MonitorProviderZhipu
+
+type MonitorScheduler = channelmonitor.MonitorScheduler
+
+const MonitorStatusDegraded = channelmonitor.MonitorStatusDegraded
+
+const MonitorStatusError = channelmonitor.MonitorStatusError
+
+const MonitorStatusFailed = channelmonitor.MonitorStatusFailed
+
+const MonitorStatusOperational = channelmonitor.MonitorStatusOperational
+
+type MonitorStatusSummary = channelmonitor.MonitorStatusSummary
+
+const MonitorStatusUnknown = channelmonitor.MonitorStatusUnknown
+
+var NewChannelMonitorRequestTemplateService = channelmonitor.NewChannelMonitorRequestTemplateService
+
+var NewChannelMonitorRunner = channelmonitor.NewChannelMonitorRunner
+
+var NewChannelMonitorService = channelmonitor.NewChannelMonitorService
+
+var NewChannelMonitorViewerScope = channelmonitor.NewChannelMonitorViewerScope
+
+var NormalizeChannelMonitorRankingWindow = channelmonitor.NormalizeChannelMonitorRankingWindow
+
+var ProvideChannelMonitorRunner = channelmonitor.ProvideChannelMonitorRunner
+
+var ProvideChannelMonitorService = channelmonitor.ProvideChannelMonitorService
+
+type UserMonitorDetail = channelmonitor.UserMonitorDetail
+
+type UserMonitorTimelinePoint = channelmonitor.UserMonitorTimelinePoint
+
+type UserMonitorView = channelmonitor.UserMonitorView

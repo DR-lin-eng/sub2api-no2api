@@ -7,6 +7,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/stretchr/testify/require"
 )
 
@@ -64,13 +66,13 @@ func TestGetHumanVerificationConfigUsesOneSettingsSnapshot(t *testing.T) {
 		SettingKeyTencentCaptchaCloudSecretKey: " cloud-secret ",
 		SettingKeyTencentCaptchaRegion:         " INTL ",
 	}}
-	settingService := NewSettingService(repo, nil)
+	settingService := appsettings.NewSettingService(repo, nil)
 
 	config, err := settingService.GetHumanVerificationConfig(context.Background())
 
 	require.NoError(t, err)
 	require.Equal(t, 1, repo.calls)
-	require.ElementsMatch(t, humanVerificationSettingKeys, repo.keys)
+	require.ElementsMatch(t, appsettings.HumanVerificationSettingKeys, repo.keys)
 	require.Equal(t, HumanVerificationProviderTencent, config.Provider)
 	require.Equal(t, TencentCaptchaConfig{
 		Enabled:        true,
@@ -88,7 +90,7 @@ func TestGetHumanVerificationConfigRejectsDirtyProviderState(t *testing.T) {
 		SettingKeyTencentCaptchaEnabled: "true",
 		SettingKeyLocalCaptchaEnabled:   "true",
 	}}
-	settingService := NewSettingService(repo, nil)
+	settingService := appsettings.NewSettingService(repo, nil)
 
 	config, err := settingService.GetHumanVerificationConfig(context.Background())
 
@@ -101,7 +103,7 @@ func TestGetHumanVerificationConfigPreservesLegacyTurnstileLocalPrecedence(t *te
 		SettingKeyTurnstileEnabled:    "true",
 		SettingKeyLocalCaptchaEnabled: "true",
 	}}
-	settingService := NewSettingService(repo, nil)
+	settingService := appsettings.NewSettingService(repo, nil)
 
 	config, err := settingService.GetHumanVerificationConfig(context.Background())
 
@@ -118,9 +120,9 @@ func TestTencentCaptchaVerificationUsesSnapshotCredentials(t *testing.T) {
 		SettingKeyTencentCaptchaCloudSecretKey: "cloud-secret",
 		SettingKeyTencentCaptchaRegion:         TencentCaptchaRegionINTL,
 	}}
-	settingService := NewSettingService(repo, nil)
+	settingService := appsettings.NewSettingService(repo, nil)
 	verifier := &tencentCaptchaVerifierSpy{result: &TencentCaptchaVerifyResponse{CaptchaCode: 1}}
-	humanVerification := NewHumanVerificationService(settingService, nil, nil, nil, verifier)
+	humanVerification := identity.NewHumanVerificationService(settingService, nil, nil, nil, verifier)
 
 	err := humanVerification.VerifyProof(context.Background(), HumanVerificationProof{
 		TencentTicket:  " ticket ",
@@ -135,7 +137,7 @@ func TestTencentCaptchaVerificationUsesSnapshotCredentials(t *testing.T) {
 		AppSecretKey:   "app-secret",
 		CloudSecretID:  "cloud-id",
 		CloudSecretKey: "cloud-secret",
-		Endpoint:       tencentCaptchaEndpointINTL,
+		Endpoint:       identity.TencentCaptchaEndpointINTL,
 	}, verifier.credentials)
 	require.Equal(t, TencentCaptchaProof{Ticket: "ticket", Randstr: "rand"}, verifier.proof)
 	require.Equal(t, "203.0.113.10", verifier.remoteIP)
@@ -150,16 +152,16 @@ func TestTencentCaptchaRegionDefaultsToChineseMainland(t *testing.T) {
 		SettingKeyTencentCaptchaCloudSecretKey: "cloud-secret",
 		SettingKeyTencentCaptchaRegion:         "unsupported",
 	}}
-	settingService := NewSettingService(repo, nil)
+	settingService := appsettings.NewSettingService(repo, nil)
 	verifier := &tencentCaptchaVerifierSpy{result: &TencentCaptchaVerifyResponse{CaptchaCode: 1}}
-	humanVerification := NewHumanVerificationService(settingService, nil, nil, nil, verifier)
+	humanVerification := identity.NewHumanVerificationService(settingService, nil, nil, nil, verifier)
 
 	err := humanVerification.VerifyProof(context.Background(), HumanVerificationProof{
 		TencentTicket: "ticket", TencentRandstr: "rand",
 	}, "203.0.113.10", false)
 
 	require.NoError(t, err)
-	require.Equal(t, tencentCaptchaEndpointCN, verifier.credentials.Endpoint)
+	require.Equal(t, identity.TencentCaptchaEndpointCN, verifier.credentials.Endpoint)
 }
 
 func TestTencentCaptchaVerificationRejectsInvalidProofBeforeNetwork(t *testing.T) {
@@ -170,25 +172,25 @@ func TestTencentCaptchaVerificationRejectsInvalidProofBeforeNetwork(t *testing.T
 		SettingKeyTencentCaptchaCloudSecretID:  "cloud-id",
 		SettingKeyTencentCaptchaCloudSecretKey: "cloud-secret",
 	}}
-	settingService := NewSettingService(repo, nil)
+	settingService := appsettings.NewSettingService(repo, nil)
 	verifier := &tencentCaptchaVerifierSpy{}
-	humanVerification := NewHumanVerificationService(settingService, nil, nil, nil, verifier)
+	humanVerification := identity.NewHumanVerificationService(settingService, nil, nil, nil, verifier)
 
 	err := humanVerification.VerifyProof(context.Background(), HumanVerificationProof{
 		TencentTicket:  "trerror_1001",
 		TencentRandstr: "rand",
 	}, "203.0.113.10", false)
 
-	require.ErrorIs(t, err, ErrTencentCaptchaVerificationFailed)
+	require.ErrorIs(t, err, identity.ErrTencentCaptchaVerificationFailed)
 	require.Zero(t, verifier.calls)
 }
 
 func TestHumanVerificationSettingsReadFailureFailsClosed(t *testing.T) {
 	repo := &humanVerificationSettingRepoSpy{err: errors.New("database unavailable")}
-	settingService := NewSettingService(repo, nil)
-	humanVerification := NewHumanVerificationService(settingService, nil, nil, nil, &tencentCaptchaVerifierSpy{})
+	settingService := appsettings.NewSettingService(repo, nil)
+	humanVerification := identity.NewHumanVerificationService(settingService, nil, nil, nil, &tencentCaptchaVerifierSpy{})
 
 	err := humanVerification.VerifyProof(context.Background(), HumanVerificationProof{}, "", false)
 
-	require.ErrorIs(t, err, ErrHumanVerificationUnavailable)
+	require.ErrorIs(t, err, identity.ErrHumanVerificationUnavailable)
 }

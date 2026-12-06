@@ -1,0 +1,333 @@
+package service
+
+import (
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
+)
+
+// Compatibility names retain the pre-migration application API.
+type AccountAntigravityGateway = appaccounts.AccountAntigravityGateway
+
+type AccountAntigravityQuotaFetcher = appaccounts.AccountAntigravityQuotaFetcher
+
+type AccountClaudeTokenProvider = appaccounts.AccountClaudeTokenProvider
+
+const AccountExcelBPSFilterDisabled = appaccounts.AccountExcelBPSFilterDisabled
+
+const AccountExcelBPSFilterEnabled = appaccounts.AccountExcelBPSFilterEnabled
+
+type AccountExpiryService = appaccounts.AccountExpiryService
+
+type AccountGeminiQuotaReader = appaccounts.AccountGeminiQuotaReader
+
+type AccountGeminiTokenProvider = appaccounts.AccountGeminiTokenProvider
+
+type AccountGrokBillingReader = appaccounts.AccountGrokBillingReader
+
+type AccountGrokQuotaReader = appaccounts.AccountGrokQuotaReader
+
+type AccountGrokTokenProvider = appaccounts.AccountGrokTokenProvider
+
+type AccountInspectionListFilter = appaccounts.AccountInspectionListFilter
+
+type AccountInspectionOverview = appaccounts.AccountInspectionOverview
+
+type AccountInspectionPage = appaccounts.AccountInspectionPage
+
+type AccountInspectionQuotaBucket = appaccounts.AccountInspectionQuotaBucket
+
+type AccountInspectionQuotaDistribution = appaccounts.AccountInspectionQuotaDistribution
+
+type AccountInspectionRunState = appaccounts.AccountInspectionRunState
+
+type AccountInspectionRunView = appaccounts.AccountInspectionRunView
+
+type AccountInspectionService = appaccounts.AccountInspectionService
+
+type AccountInspectionSettings = appaccounts.AccountInspectionSettings
+
+type AccountInspectionSummary = appaccounts.AccountInspectionSummary
+
+type AccountOAuthGatewayLimiter = appaccounts.AccountOAuthGatewayLimiter
+
+const AccountOAuthPlanFilterEdu = appaccounts.AccountOAuthPlanFilterEdu
+
+const AccountOAuthPlanFilterEnterprise = appaccounts.AccountOAuthPlanFilterEnterprise
+
+const AccountOAuthPlanFilterFree = appaccounts.AccountOAuthPlanFilterFree
+
+const AccountOAuthPlanFilterPlus = appaccounts.AccountOAuthPlanFilterPlus
+
+const AccountOAuthPlanFilterPro = appaccounts.AccountOAuthPlanFilterPro
+
+const AccountOAuthPlanFilterPro20x = appaccounts.AccountOAuthPlanFilterPro20x
+
+const AccountOAuthPlanFilterPro50x = appaccounts.AccountOAuthPlanFilterPro50x
+
+const AccountOAuthPlanFilterPro5x = appaccounts.AccountOAuthPlanFilterPro5x
+
+const AccountOAuthPlanFilterTeam = appaccounts.AccountOAuthPlanFilterTeam
+
+const AccountOAuthQuotaFilter5hExhausted = appaccounts.AccountOAuthQuotaFilter5hExhausted
+
+const AccountOAuthQuotaFilter7dExhausted = appaccounts.AccountOAuthQuotaFilter7dExhausted
+
+const AccountOAuthQuotaFilterExhausted = appaccounts.AccountOAuthQuotaFilterExhausted
+
+const AccountOAuthQuotaFilterHasQuota = appaccounts.AccountOAuthQuotaFilterHasQuota
+
+const AccountOAuthQuotaFilterWithReset = appaccounts.AccountOAuthQuotaFilterWithReset
+
+type AccountOpenAIQuotaReader = appaccounts.AccountOpenAIQuotaReader
+
+const AccountPrivacyModeUnsetFilter = appaccounts.AccountPrivacyModeUnsetFilter
+
+type AccountQualityArtifactProcessor = appaccounts.AccountQualityArtifactProcessor
+
+type AccountQualityDegradedAccount = appaccounts.AccountQualityDegradedAccount
+
+type AccountQualityDegradedAccountsResponse = appaccounts.AccountQualityDegradedAccountsResponse
+
+type AccountQualityMonitoringService = appaccounts.AccountQualityMonitoringService
+
+type AccountQualityOverview = appaccounts.AccountQualityOverview
+
+type AccountQualityProbeRunner = appaccounts.AccountQualityProbeRunner
+
+type AccountQualityPublicPoint = appaccounts.AccountQualityPublicPoint
+
+type AccountQualityPublicSnapshot = appaccounts.AccountQualityPublicSnapshot
+
+const AccountQualityRunTimeout = appaccounts.AccountQualityRunTimeout
+
+type AccountQualityRunView = appaccounts.AccountQualityRunView
+
+type AccountQualitySettings = appaccounts.AccountQualitySettings
+
+type AccountQuotaResetAutoEnabler = appaccounts.AccountQuotaResetAutoEnabler
+
+type AccountRateRuntimeCleaner = appaccounts.AccountRateRuntimeCleaner
+
+type AccountRedemptionCoordinator = appaccounts.AccountRedemptionCoordinator
+
+type AccountService = appaccounts.AccountService
+
+type AccountTLSProfileResolver = appaccounts.AccountTLSProfileResolver
+
+type AccountTestGateway = appaccounts.AccountTestGateway
+
+type AccountTestRecoveryUpdater = appaccounts.AccountTestRecoveryUpdater
+
+type AccountTestService = appaccounts.AccountTestService
+
+type AccountTestSettingsReader = appaccounts.AccountTestSettingsReader
+
+type AccountTestTLSProfileService = appaccounts.AccountTestTLSProfileService
+
+type AccountUpstreamErrorCounter = appaccounts.AccountUpstreamErrorCounter
+
+type AccountUsageGateway = appaccounts.AccountUsageGateway
+
+type AccountUsageService = appaccounts.AccountUsageService
+
+type AccountUsageSettingsReader = appaccounts.AccountUsageSettingsReader
+
+type AntigravityRuntimeStatePurger = appaccounts.AntigravityRuntimeStatePurger
+
+type BatchUpstreamModelSyncResult = appaccounts.BatchUpstreamModelSyncResult
+
+type ClaudeResetCredit = appaccounts.ClaudeResetCredit
+
+type ClaudeResetCreditService = appaccounts.ClaudeResetCreditService
+
+type ClaudeResetCredits = appaccounts.ClaudeResetCredits
+
+type ClaudeResetOutcome = appaccounts.ClaudeResetOutcome
+
+const ClaudeResetOutcomeAlreadyUsed = appaccounts.ClaudeResetOutcomeAlreadyUsed
+
+const ClaudeResetOutcomeCooldown = appaccounts.ClaudeResetOutcomeCooldown
+
+const ClaudeResetOutcomeIneligible = appaccounts.ClaudeResetOutcomeIneligible
+
+const ClaudeResetOutcomeNotLimited = appaccounts.ClaudeResetOutcomeNotLimited
+
+const ClaudeResetOutcomeReset = appaccounts.ClaudeResetOutcomeReset
+
+const ClaudeResetOutcomeUnknown = appaccounts.ClaudeResetOutcomeUnknown
+
+type ClaudeUsageFetchOptions = appaccounts.ClaudeUsageFetchOptions
+
+type ClaudeUsageFetcher = appaccounts.ClaudeUsageFetcher
+
+type ClaudeUsageResponse = appaccounts.ClaudeUsageResponse
+
+type ClaudeUsageWindow = appaccounts.ClaudeUsageWindow
+
+type CompositeTokenCacheInvalidator = appaccounts.CompositeTokenCacheInvalidator
+
+var ComputeQuotaResetAt = appaccounts.ComputeQuotaResetAt
+
+type CreateAccountRequest = appaccounts.CreateAccountRequest
+
+var DefaultAccountInspectionSettings = appaccounts.DefaultAccountInspectionSettings
+
+var DefaultAccountQualitySettings = appaccounts.DefaultAccountQualitySettings
+
+var ErrAccountInspectionBusy = appaccounts.ErrAccountInspectionBusy
+
+var ErrAccountInspectionUnavailable = appaccounts.ErrAccountInspectionUnavailable
+
+var ErrUpstreamBillingGroupSyncRequiresProbe = appaccounts.ErrUpstreamBillingGroupSyncRequiresProbe
+
+var ErrUpstreamBillingProbeAccountInvalid = appaccounts.ErrUpstreamBillingProbeAccountInvalid
+
+var ErrUpstreamBillingProbeIdentityChanged = appaccounts.ErrUpstreamBillingProbeIdentityChanged
+
+var ErrUpstreamBillingProbeUnavailable = appaccounts.ErrUpstreamBillingProbeUnavailable
+
+var ErrUpstreamBillingRateSyncBulkConflict = appaccounts.ErrUpstreamBillingRateSyncBulkConflict
+
+var ErrUpstreamBillingRateSyncConflict = appaccounts.ErrUpstreamBillingRateSyncConflict
+
+var ErrUpstreamGroupPreviewFailed = appaccounts.ErrUpstreamGroupPreviewFailed
+
+var ErrUpstreamGroupPreviewInvalid = appaccounts.ErrUpstreamGroupPreviewInvalid
+
+var ErrUpstreamModelCatalogChanged = appaccounts.ErrUpstreamModelCatalogChanged
+
+var ErrUpstreamModelSyncAccountChanged = appaccounts.ErrUpstreamModelSyncAccountChanged
+
+var ErrUpstreamQuotaAccountInvalid = appaccounts.ErrUpstreamQuotaAccountInvalid
+
+var ErrUpstreamQuotaAuthFailed = appaccounts.ErrUpstreamQuotaAuthFailed
+
+var ErrUpstreamQuotaIdentityChanged = appaccounts.ErrUpstreamQuotaIdentityChanged
+
+var ErrUpstreamQuotaInvalidResponse = appaccounts.ErrUpstreamQuotaInvalidResponse
+
+var ErrUpstreamQuotaRateLimited = appaccounts.ErrUpstreamQuotaRateLimited
+
+var ErrUpstreamQuotaRequestFailed = appaccounts.ErrUpstreamQuotaRequestFailed
+
+var ErrUpstreamQuotaTimeout = appaccounts.ErrUpstreamQuotaTimeout
+
+var ErrUpstreamQuotaUnsupported = appaccounts.ErrUpstreamQuotaUnsupported
+
+type GatewayAccountRuntimeStatePurger = appaccounts.GatewayAccountRuntimeStatePurger
+
+var IsSensitiveCredentialKey = appaccounts.IsSensitiveCredentialKey
+
+const MaxQualityHTMLBytes = appaccounts.MaxQualityHTMLBytes
+
+const MaxUpstreamModelSyncBatchSize = appaccounts.MaxUpstreamModelSyncBatchSize
+
+var MergePreservingSensitiveCreds = appaccounts.MergePreservingSensitiveCreds
+
+var NewAccountExpiryService = appaccounts.NewAccountExpiryService
+
+var NewAccountInspectionService = appaccounts.NewAccountInspectionService
+
+var NewAccountQualityMonitoringService = appaccounts.NewAccountQualityMonitoringService
+
+var NewAccountService = appaccounts.NewAccountService
+
+var NewAccountTestService = appaccounts.NewAccountTestService
+
+var NewAccountUsageService = appaccounts.NewAccountUsageService
+
+var NewClaudeResetCreditService = appaccounts.NewClaudeResetCreditService
+
+var NewCompositeTokenCacheInvalidator = appaccounts.NewCompositeTokenCacheInvalidator
+
+var NewScheduledTestRunnerService = appaccounts.NewScheduledTestRunnerService
+
+var NewScheduledTestService = appaccounts.NewScheduledTestService
+
+var NewUpstreamBillingProbeService = appaccounts.NewUpstreamBillingProbeService
+
+var NewUsageCache = appaccounts.NewUsageCache
+
+var NormalizeAccountExcelBPSFilter = appaccounts.NormalizeAccountExcelBPSFilter
+
+var NormalizeAccountOAuthPlanFilter = appaccounts.NormalizeAccountOAuthPlanFilter
+
+var NormalizeAccountOAuthQuotaFilter = appaccounts.NormalizeAccountOAuthQuotaFilter
+
+var NormalizeFixedQuotaWindows = appaccounts.NormalizeFixedQuotaWindows
+
+var NormalizeHeaderOverrideCredentials = appaccounts.NormalizeHeaderOverrideCredentials
+
+const OpenAIOAuthSupportedModelsSyncedAtExtraKey = appaccounts.OpenAIOAuthSupportedModelsSyncedAtExtraKey
+
+var ParseExtraInt = appaccounts.ParseExtraInt
+
+var ProvideAccountExpiryService = appaccounts.ProvideAccountExpiryService
+
+var ProvideAccountInspectionService = appaccounts.ProvideAccountInspectionService
+
+var ProvideAccountQualityMonitoringService = appaccounts.ProvideAccountQualityMonitoringService
+
+var ProvideAccountRuntimeStateCleaner = appaccounts.ProvideAccountRuntimeStateCleaner
+
+var ProvideClaudeResetCreditService = appaccounts.ProvideClaudeResetCreditService
+
+var ProvideScheduledTestRunnerService = appaccounts.ProvideScheduledTestRunnerService
+
+var ProvideScheduledTestService = appaccounts.ProvideScheduledTestService
+
+var ProvideUpstreamBillingProbeService = appaccounts.ProvideUpstreamBillingProbeService
+
+type QualityArtifact = appaccounts.QualityArtifact
+
+type ScheduledTestRunnerService = appaccounts.ScheduledTestRunnerService
+
+type ScheduledTestService = appaccounts.ScheduledTestService
+
+var SensitiveCredentialKeys = appaccounts.SensitiveCredentialKeys
+
+type UpdateAccountRequest = appaccounts.UpdateAccountRequest
+
+const UpstreamBillingGroupSyncEnabledExtraKey = appaccounts.UpstreamBillingGroupSyncEnabledExtraKey
+
+type UpstreamBillingProbeResult = appaccounts.UpstreamBillingProbeResult
+
+type UpstreamBillingProbeService = appaccounts.UpstreamBillingProbeService
+
+type UpstreamBillingRateListFilters = appaccounts.UpstreamBillingRateListFilters
+
+type UpstreamBillingRateProjection = appaccounts.UpstreamBillingRateProjection
+
+type UpstreamBillingRateSnapshotItem = appaccounts.UpstreamBillingRateSnapshotItem
+
+type UpstreamBillingSettings = appaccounts.UpstreamBillingSettings
+
+type UpstreamModelMappingWriter = appaccounts.UpstreamModelMappingWriter
+
+const UpstreamModelSyncErrorConfiguration = appaccounts.UpstreamModelSyncErrorConfiguration
+
+const UpstreamModelSyncErrorUnsupported = appaccounts.UpstreamModelSyncErrorUnsupported
+
+const UpstreamModelSyncErrorUpstream = appaccounts.UpstreamModelSyncErrorUpstream
+
+type UpstreamModelSyncResult = appaccounts.UpstreamModelSyncResult
+
+type UpstreamQuotaInfo = appaccounts.UpstreamQuotaInfo
+
+type UpstreamQuotaQueryResult = appaccounts.UpstreamQuotaQueryResult
+
+type UpstreamQuotaWindow = appaccounts.UpstreamQuotaWindow
+
+type UpstreamSubscriptionInfo = appaccounts.UpstreamSubscriptionInfo
+
+type UsageCache = appaccounts.UsageCache
+
+var ValidateQuotaResetConfig = appaccounts.ValidateQuotaResetConfig
+
+var WithAccountImageTestOptions = appaccounts.WithAccountImageTestOptions
+
+// UpstreamBillingProbeMaxBatchSize limits one manual batch and one runner cycle.
+const UpstreamBillingProbeMaxBatchSize = appsettings.UpstreamBillingProbeMaxPerCycle
+
+const UpstreamModelMetadataExtraKey = modelcatalog.ExtraKey

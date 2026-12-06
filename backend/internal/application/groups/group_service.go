@@ -1,0 +1,206 @@
+package groups
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
+)
+
+// GroupService 分组管理服务
+type GroupService struct {
+	groupRepo            ports.GroupRepository
+	authCacheInvalidator ports.APIKeyAuthCacheInvalidator
+}
+
+// NewGroupService 创建分组服务实例
+func NewGroupService(groupRepo ports.GroupRepository, authCacheInvalidator ports.APIKeyAuthCacheInvalidator) *GroupService {
+	return &GroupService{
+		groupRepo:            groupRepo,
+		authCacheInvalidator: authCacheInvalidator,
+	}
+}
+
+// Create 创建分组
+func (s *GroupService) Create(ctx context.Context, req domain.CreateGroupRequest) (*domain.Group, error) {
+	if req.ImageCountBilling {
+		return nil, fmt.Errorf("image_count_billing requires an OpenAI or composite group with image generation enabled")
+	}
+	imageRateMultiplier := 1.0
+	if req.ImageRateMultiplier != nil {
+		if *req.ImageRateMultiplier < 0 {
+			return nil, fmt.Errorf("image_rate_multiplier must be >= 0")
+		}
+		imageRateMultiplier = *req.ImageRateMultiplier
+	}
+	// 检查名称是否已存在
+	exists, err := s.groupRepo.ExistsByName(ctx, req.Name)
+	if err != nil {
+		return nil, fmt.Errorf("check group exists: %w", err)
+	}
+	if exists {
+		return nil, domain.ErrGroupExists
+	}
+
+	// 创建分组
+	group := &domain.Group{
+		Name:                 req.Name,
+		Description:          req.Description,
+		Platform:             domain.PlatformAnthropic,
+		RateMultiplier:       req.RateMultiplier,
+		IsExclusive:          req.IsExclusive,
+		Status:               domain.StatusActive,
+		SubscriptionType:     domain.SubscriptionTypeStandard,
+		AllowImageGeneration: req.AllowImageGeneration,
+		ImageCountBilling:    req.ImageCountBilling,
+		ImageRateIndependent: req.ImageRateIndependent,
+		ImageRateMultiplier:  imageRateMultiplier,
+		// Keep the official DeepSeek peak window, matching the column default.
+		DeepSeekPeakPricingEnabled: true,
+	}
+
+	if err := s.groupRepo.Create(ctx, group); err != nil {
+		return nil, fmt.Errorf("create group: %w", err)
+	}
+
+	return group, nil
+}
+
+// GetByID 根据ID获取分组
+func (s *GroupService) GetByID(ctx context.Context, id int64) (*domain.Group, error) {
+	group, err := s.groupRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get group: %w", err)
+	}
+	return group, nil
+}
+
+// List 获取分组列表
+func (s *GroupService) List(ctx context.Context, params pagination.PaginationParams) ([]domain.Group, *pagination.PaginationResult, error) {
+	groups, pagination, err := s.groupRepo.List(ctx, params)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list groups: %w", err)
+	}
+	return groups, pagination, nil
+}
+
+// ListActive 获取活跃分组列表
+func (s *GroupService) ListActive(ctx context.Context) ([]domain.Group, error) {
+	groups, err := s.groupRepo.ListActive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list active groups: %w", err)
+	}
+	return groups, nil
+}
+
+// Update 更新分组
+func (s *GroupService) Update(ctx context.Context, id int64, req domain.UpdateGroupRequest) (*domain.Group, error) {
+	group, err := s.groupRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get group: %w", err)
+	}
+
+	// 更新字段
+	if req.Name != nil && *req.Name != group.Name {
+		// 检查新名称是否已存在
+		exists, err := s.groupRepo.ExistsByName(ctx, *req.Name)
+		if err != nil {
+			return nil, fmt.Errorf("check group exists: %w", err)
+		}
+		if exists {
+			return nil, domain.ErrGroupExists
+		}
+		group.Name = *req.Name
+	}
+
+	if req.Description != nil {
+		group.Description = *req.Description
+	}
+
+	if req.RateMultiplier != nil {
+		group.RateMultiplier = *req.RateMultiplier
+	}
+
+	if req.IsExclusive != nil {
+		group.IsExclusive = *req.IsExclusive
+	}
+
+	if req.Status != nil {
+		group.Status = *req.Status
+	}
+	if req.AllowImageGeneration != nil {
+		group.AllowImageGeneration = *req.AllowImageGeneration
+	}
+	if req.ImageCountBilling != nil {
+		if *req.ImageCountBilling && (!group.AllowImageGeneration || (group.Platform != domain.PlatformComposite && group.Platform != domain.PlatformOpenAI)) {
+			return nil, fmt.Errorf("image_count_billing requires an OpenAI or composite group with image generation enabled")
+		}
+		group.ImageCountBilling = *req.ImageCountBilling
+	}
+	if !group.AllowImageGeneration || (group.Platform != domain.PlatformComposite && group.Platform != domain.PlatformOpenAI) {
+		group.ImageCountBilling = false
+	}
+	if req.ImageRateIndependent != nil {
+		group.ImageRateIndependent = *req.ImageRateIndependent
+	}
+	if req.ImageRateMultiplier != nil {
+		if *req.ImageRateMultiplier < 0 {
+			return nil, fmt.Errorf("image_rate_multiplier must be >= 0")
+		}
+		group.ImageRateMultiplier = *req.ImageRateMultiplier
+	}
+
+	if err := s.groupRepo.Update(ctx, group); err != nil {
+		return nil, fmt.Errorf("update group: %w", err)
+	}
+	if s.authCacheInvalidator != nil {
+		s.authCacheInvalidator.InvalidateAuthCacheByGroupID(ctx, id)
+	}
+
+	return group, nil
+}
+
+// Delete 删除分组
+func (s *GroupService) Delete(ctx context.Context, id int64) error {
+	// 检查分组是否存在
+	_, err := s.groupRepo.GetByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("get group: %w", err)
+	}
+
+	if s.authCacheInvalidator != nil {
+		s.authCacheInvalidator.InvalidateAuthCacheByGroupID(ctx, id)
+	}
+	if err := s.groupRepo.Delete(ctx, id); err != nil {
+		return fmt.Errorf("delete group: %w", err)
+	}
+
+	return nil
+}
+
+// GetStats 获取分组统计信息
+func (s *GroupService) GetStats(ctx context.Context, id int64) (map[string]any, error) {
+	group, err := s.groupRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get group: %w", err)
+	}
+
+	// 获取账号数量
+	accountCount, _, err := s.groupRepo.GetAccountCount(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get account count: %w", err)
+	}
+
+	stats := map[string]any{
+		"id":              group.ID,
+		"name":            group.Name,
+		"rate_multiplier": group.RateMultiplier,
+		"is_exclusive":    group.IsExclusive,
+		"status":          group.Status,
+		"account_count":   accountCount,
+	}
+
+	return stats, nil
+}

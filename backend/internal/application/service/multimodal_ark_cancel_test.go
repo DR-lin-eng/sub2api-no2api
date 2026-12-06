@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/gin-gonic/gin"
@@ -53,8 +54,7 @@ func TestArkNativeVideoTaskCancelSettlesBeforeDelete(t *testing.T) {
 	account := &Account{ID: 99, Platform: PlatformMultimodal, Type: AccountTypeAPIKey,
 		Credentials: map[string]any{"base_url": up.URL + "/api/v3", "api_key": "fixture-key", "media_protocol": "ark"}}
 	repo := newReproVideoBillingRepo()
-	svc := &OpenAIGatewayService{cfg: &config.Config{}, cache: &reproGatewayCache{}, usageBillingRepo: repo,
-		httpUpstream: mediaProtocolHTTP{client: up.Client()}}
+	svc := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{cfg: &config.Config{}, cache: &reproGatewayCache{}, usageBillingRepo: repo, httpUpstream: mediaProtocolHTTP{client: up.Client()}})
 	group := Group{ID: 3, Platform: PlatformMultimodal}
 	key := &APIKey{ID: 7, UserID: 42, GroupID: &group.ID, Group: &group}
 	call := func(op MultimodalMediaEndpoint, id string, body []byte, hold *BalanceHoldRecord) (*httptest.ResponseRecorder, *OpenAIForwardResult, error) {
@@ -62,11 +62,11 @@ func TestArkNativeVideoTaskCancelSettlesBeforeDelete(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v3/contents/generations/tasks", bytes.NewReader(body))
 		c.Set("api_key", key)
-		MarkMultimodalArkNativeTask(c)
+		gatewaycore.MarkMultimodalArkNativeTask(c)
 		result, err := svc.ForwardMultimodalMedia(context.Background(), c, account, op, id, body, "application/json", hold)
 		return w, result, err
 	}
-	body, err := NormalizeArkNativeVideoTaskRequest([]byte(`{"model":"m","content":[{"type":"text","text":"x"}],"duration":5,"resolution":"720p"}`))
+	body, err := gatewaycore.NormalizeArkNativeVideoTaskRequest([]byte(`{"model":"m","content":[{"type":"text","text":"x"}],"duration":5,"resolution":"720p"}`))
 	require.NoError(t, err)
 	create := func(holdKey string) (string, *BalanceHoldRecord) {
 		fx.mu.Lock()
@@ -133,22 +133,22 @@ func TestArkNativeVideoTaskCancelSettlesBeforeDelete(t *testing.T) {
 
 func TestMultimodalVideoTokenSettlementRatio(t *testing.T) {
 	record := &BalanceHoldRecord{Resolution: VideoBillingResolution720P, DurationSeconds: 5}
-	estimate := EstimateMultimodalVideoCompletionTokens(record.Resolution, record.DurationSeconds)
+	estimate := gatewaycore.EstimateMultimodalVideoCompletionTokens(record.Resolution, record.DurationSeconds)
 	require.Greater(t, estimate, 108900)
-	require.InDelta(t, 0.5, multimodalVideoTokenSettlementRatio(record, estimate/2), 0.001)
-	require.Equal(t, 1.0, multimodalVideoTokenSettlementRatio(record, 0))
-	require.Equal(t, 1.0, multimodalVideoTokenSettlementRatio(record, estimate*3))
+	require.InDelta(t, 0.5, gatewaycore.MultimodalVideoTokenSettlementRatio(record, estimate/2), 0.001)
+	require.Equal(t, 1.0, gatewaycore.MultimodalVideoTokenSettlementRatio(record, 0))
+	require.Equal(t, 1.0, gatewaycore.MultimodalVideoTokenSettlementRatio(record, estimate*3))
 }
 
 func TestMultimodalVideoTokenCaptureUsesReportedTokens(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Set("api_key", &APIKey{ID: 7, UserID: 42})
-	estimate := EstimateMultimodalVideoCompletionTokens(VideoBillingResolution720P, 5)
+	estimate := gatewaycore.EstimateMultimodalVideoCompletionTokens(VideoBillingResolution720P, 5)
 	record := &BalanceHoldRecord{HoldKey: "token-hold", UserID: 42, APIKeyID: 7, GroupID: 3, AccountID: 99,
 		Model: "seedance", Resolution: VideoBillingResolution720P, DurationSeconds: 5,
 		BillingMode: string(BillingModeToken), HoldAmount: 2, BaseAmount: 2, RateMultiplier: 1}
-	capture, err := (&OpenAIGatewayService{}).multimodalVideoCapture(context.Background(), c, nil, record, 5, estimate/4)
+	capture, err := (newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{})).MultimodalVideoCapture(context.Background(), c, nil, record, 5, estimate/4)
 	require.NoError(t, err)
 	require.Equal(t, estimate/4, capture.UsageLog.OutputTokens)
 	require.InDelta(t, 0.5, capture.UsageLog.ActualCost, 0.01)

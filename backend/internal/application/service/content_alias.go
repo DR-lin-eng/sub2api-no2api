@@ -1,0 +1,62 @@
+package service
+
+import (
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+)
+
+// Compatibility names retain the pre-migration application API.
+type ContentModerationAPIKeyLoad = content.ContentModerationAPIKeyLoad
+
+type ContentModerationAPIKeyStatus = content.ContentModerationAPIKeyStatus
+
+var ContentModerationCategories = content.ContentModerationCategories
+
+type ContentModerationCheckInput = content.ContentModerationCheckInput
+
+type ContentModerationClearHashesResult = content.ContentModerationClearHashesResult
+
+type ContentModerationConfig = content.ContentModerationConfig
+
+type ContentModerationConfigView = content.ContentModerationConfigView
+
+type ContentModerationDecision = content.ContentModerationDecision
+
+var ContentModerationDefaultThresholds = content.ContentModerationDefaultThresholds
+
+type ContentModerationDeleteHashResult = content.ContentModerationDeleteHashResult
+
+type ContentModerationEngineProfile = content.ContentModerationEngineProfile
+
+type ContentModerationInput = content.ContentModerationInput
+
+type ContentModerationModelFilter = content.ContentModerationModelFilter
+
+type ContentModerationRuntimeStatus = content.ContentModerationRuntimeStatus
+
+type ContentModerationService = content.ContentModerationService
+
+type ContentModerationTestAuditResult = content.ContentModerationTestAuditResult
+
+type ContentModerationUnbanUserResult = content.ContentModerationUnbanUserResult
+
+type CyberPolicyRecordInput = content.CyberPolicyRecordInput
+
+var ErrContentModerationEngineInvalid = content.ErrContentModerationEngineInvalid
+
+var ExtractContentModerationInput = content.ExtractContentModerationInput
+
+var ExtractContentModerationText = content.ExtractContentModerationText
+
+var NewContentModerationService = content.NewContentModerationService
+
+var ProvideContentModerationService = content.ProvideContentModerationService
+
+type TestContentModerationAPIKeysInput = content.TestContentModerationAPIKeysInput
+
+type TestContentModerationAPIKeysResult = content.TestContentModerationAPIKeysResult
+
+const TypeSafeModerationRulesVersion = content.TypeSafeModerationRulesVersion
+
+type UpdateContentModerationConfigInput = content.UpdateContentModerationConfigInput
+
+type UpdateContentModerationEngineInput = content.UpdateContentModerationEngineInput

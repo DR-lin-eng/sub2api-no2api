@@ -7,26 +7,25 @@ import (
 	"errors"
 	"testing"
 
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 func newTestBillingServiceForResolver() *BillingService {
-	bs := &BillingService{
-		fallbackPrices: make(map[string]*ModelPricing),
-	}
-	bs.fallbackPrices["claude-sonnet-4"] = &ModelPricing{
-		InputPricePerToken:         3e-6,
-		OutputPricePerToken:        15e-6,
-		CacheCreationPricePerToken: 3.75e-6,
-		CacheReadPricePerToken:     0.3e-6,
-		SupportsCacheBreakdown:     false,
-	}
-	return bs
+	return appbilling.NewBillingServiceWithFallbackPrices(nil, map[string]*ModelPricing{
+		"claude-sonnet-4": {
+			InputPricePerToken: 3e-6, OutputPricePerToken: 15e-6,
+			CacheCreationPricePerToken: 3.75e-6, CacheReadPricePerToken: 0.3e-6,
+			SupportsCacheBreakdown: false,
+		},
+	})
 }
 
 func TestResolve_NoGroupID(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "claude-sonnet-4",
@@ -44,7 +43,7 @@ func TestResolve_NoGroupID(t *testing.T) {
 
 func TestResolve_UnknownModel(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "unknown-model-xyz",
@@ -59,7 +58,7 @@ func TestResolve_UnknownModel(t *testing.T) {
 
 func TestGetIntervalPricing_NoIntervals(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	basePricing := &ModelPricing{InputPricePerToken: 5e-6}
 	resolved := &ResolvedPricing{
@@ -74,15 +73,15 @@ func TestGetIntervalPricing_NoIntervals(t *testing.T) {
 
 func TestGetIntervalPricing_MatchesInterval(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	resolved := &ResolvedPricing{
 		Mode:                   BillingModeToken,
 		BasePricing:            &ModelPricing{InputPricePerToken: 5e-6},
 		SupportsCacheBreakdown: true,
 		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6), OutputPrice: testPtrFloat64(2e-6)},
-			{MinTokens: 128000, MaxTokens: nil, InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(6e-6)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), InputPrice: testutil.TestPtrFloat64(1e-6), OutputPrice: testutil.TestPtrFloat64(2e-6)},
+			{MinTokens: 128000, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(3e-6), OutputPrice: testutil.TestPtrFloat64(6e-6)},
 		},
 	}
 
@@ -99,14 +98,14 @@ func TestGetIntervalPricing_MatchesInterval(t *testing.T) {
 
 func TestGetIntervalPricing_NoMatch_FallsBackToBase(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	basePricing := &ModelPricing{InputPricePerToken: 99e-6}
 	resolved := &ResolvedPricing{
 		Mode:        BillingModeToken,
 		BasePricing: basePricing,
 		Intervals: []PricingInterval{
-			{MinTokens: 10000, MaxTokens: testPtrInt(50000), InputPrice: testPtrFloat64(1e-6)},
+			{MinTokens: 10000, MaxTokens: testutil.TestPtrInt(50000), InputPrice: testutil.TestPtrFloat64(1e-6)},
 		},
 	}
 
@@ -114,61 +113,15 @@ func TestGetIntervalPricing_NoMatch_FallsBackToBase(t *testing.T) {
 	require.Equal(t, basePricing, result)
 }
 
-func TestGPT56ExplicitZeroCacheWritePriceIsPreserved(t *testing.T) {
-	bs := &BillingService{}
-	resolver := NewModelPricingResolver(nil, bs)
-	zero := 0.0
-
-	t.Run("flat channel price", func(t *testing.T) {
-		resolved := &ResolvedPricing{
-			Mode: BillingModeToken,
-			BasePricing: &ModelPricing{
-				InputPricePerToken:  5e-6,
-				OutputPricePerToken: 30e-6,
-			},
-		}
-		resolver.applyTokenOverrides(&ChannelModelPricing{CacheWritePrice: &zero}, resolved)
-
-		require.True(t, resolved.BasePricing.CacheCreationPriceExplicit)
-		cost, err := bs.CalculateCostUnified(CostInput{
-			Model:          "gpt-5.6-sol",
-			Tokens:         UsageTokens{CacheCreationTokens: 100},
-			RateMultiplier: 1,
-			Resolver:       resolver,
-			Resolved:       resolved,
-		})
-		require.NoError(t, err)
-		require.Zero(t, cost.CacheCreationCost)
-	})
-
-	t.Run("interval price", func(t *testing.T) {
-		pricing := intervalToModelPricing(&PricingInterval{CacheWritePrice: &zero}, false, nil, nil)
-		require.True(t, pricing.CacheCreationPriceExplicit)
-
-		cost, err := bs.CalculateCostUnified(CostInput{
-			Model:          "gpt-5.6-sol",
-			Tokens:         UsageTokens{CacheCreationTokens: 100},
-			RateMultiplier: 1,
-			Resolver:       resolver,
-			Resolved: &ResolvedPricing{
-				Mode:        BillingModeToken,
-				BasePricing: pricing,
-			},
-		})
-		require.NoError(t, err)
-		require.Zero(t, cost.CacheCreationCost)
-	})
-}
-
 func TestGetRequestTierPrice(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	resolved := &ResolvedPricing{
 		Mode: BillingModePerRequest,
 		RequestTiers: []PricingInterval{
-			{TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-			{TierLabel: "2K", PerRequestPrice: testPtrFloat64(0.08)},
+			{TierLabel: "1K", PerRequestPrice: testutil.TestPtrFloat64(0.04)},
+			{TierLabel: "2K", PerRequestPrice: testutil.TestPtrFloat64(0.08)},
 		},
 	}
 
@@ -179,13 +132,13 @@ func TestGetRequestTierPrice(t *testing.T) {
 
 func TestGetRequestTierPriceByContext(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	resolved := &ResolvedPricing{
 		Mode: BillingModePerRequest,
 		RequestTiers: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), PerRequestPrice: testPtrFloat64(0.05)},
-			{MinTokens: 128000, MaxTokens: nil, PerRequestPrice: testPtrFloat64(0.10)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), PerRequestPrice: testutil.TestPtrFloat64(0.05)},
+			{MinTokens: 128000, MaxTokens: nil, PerRequestPrice: testutil.TestPtrFloat64(0.10)},
 		},
 	}
 
@@ -194,7 +147,7 @@ func TestGetRequestTierPriceByContext(t *testing.T) {
 }
 
 func TestGetRequestTierPriceVideoResolutionAliases(t *testing.T) {
-	r := NewModelPricingResolver(&ChannelService{}, newTestBillingServiceForResolver())
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, newTestBillingServiceForResolver())
 	price720, price1080 := 0.3, 0.5
 	resolved := &ResolvedPricing{
 		Mode: BillingModePerRequest,
@@ -212,7 +165,7 @@ func TestGetRequestTierPriceVideoResolutionAliases(t *testing.T) {
 
 func TestGetRequestTierPrice_NilPerRequestPrice(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	resolved := &ResolvedPricing{
 		Mode: BillingModePerRequest,
@@ -223,10 +176,6 @@ func TestGetRequestTierPrice_NilPerRequestPrice(t *testing.T) {
 
 	require.InDelta(t, 0.0, r.GetRequestTierPrice(resolved, "1K"), 1e-12)
 }
-
-// ===========================================================================
-// Channel override tests — exercises applyChannelOverrides via Resolve
-// ===========================================================================
 
 // helper: creates a resolver wired to a ChannelService that returns the given
 // channel (active, groupID=100, platform=anthropic) with the specified pricing.
@@ -247,25 +196,21 @@ func newResolverWithChannel(t *testing.T, pricing []ChannelModelPricing) *ModelP
 			return map[int64]string{groupID: "anthropic"}, nil
 		},
 	}
-	cs := NewChannelService(repo, nil, nil, nil)
+	cs := approuting.NewChannelService(repo, nil, nil, nil)
 	bs := newTestBillingServiceForResolver()
-	return NewModelPricingResolver(cs, bs)
+	return appbilling.NewModelPricingResolver(cs, bs)
 }
 
 // groupIDPtr returns a pointer to groupID 100 (the test constant).
 func groupIDPtr() *int64 { v := int64(100); return &v }
-
-// ---------------------------------------------------------------------------
-// 1. Token mode overrides
-// ---------------------------------------------------------------------------
 
 func TestResolve_WithChannelOverride_TokenFlat(t *testing.T) {
 	r := newResolverWithChannel(t, []ChannelModelPricing{{
 		Platform:    "anthropic",
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(10e-6),
-		OutputPrice: testPtrFloat64(50e-6),
+		InputPrice:  testutil.TestPtrFloat64(10e-6),
+		OutputPrice: testutil.TestPtrFloat64(50e-6),
 	}})
 
 	resolved := r.Resolve(context.Background(), PricingInput{
@@ -289,7 +234,7 @@ func TestResolve_WithChannelOverride_TokenPartialOverride(t *testing.T) {
 		Platform:    "anthropic",
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(20e-6),
+		InputPrice:  testutil.TestPtrFloat64(20e-6),
 		// OutputPrice intentionally nil
 	}})
 
@@ -313,8 +258,8 @@ func TestResolve_WithChannelOverride_TokenWithIntervals(t *testing.T) {
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
 		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(2e-6), OutputPrice: testPtrFloat64(8e-6)},
-			{MinTokens: 128000, MaxTokens: nil, InputPrice: testPtrFloat64(4e-6), OutputPrice: testPtrFloat64(16e-6)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), InputPrice: testutil.TestPtrFloat64(2e-6), OutputPrice: testutil.TestPtrFloat64(8e-6)},
+			{MinTokens: 128000, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(4e-6), OutputPrice: testutil.TestPtrFloat64(16e-6)},
 		},
 	}})
 
@@ -349,8 +294,8 @@ func TestResolve_WithChannelOverride_TokenNilBasePricing(t *testing.T) {
 		Platform:    "anthropic",
 		Models:      []string{"unknown-model-xyz"},
 		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(7e-6),
-		OutputPrice: testPtrFloat64(21e-6),
+		InputPrice:  testutil.TestPtrFloat64(7e-6),
+		OutputPrice: testutil.TestPtrFloat64(21e-6),
 	}})
 
 	resolved := r.Resolve(context.Background(), PricingInput{
@@ -366,19 +311,15 @@ func TestResolve_WithChannelOverride_TokenNilBasePricing(t *testing.T) {
 	require.InDelta(t, 21e-6, resolved.BasePricing.OutputPricePerToken, 1e-12)
 }
 
-// ---------------------------------------------------------------------------
-// 2. Per-request mode overrides
-// ---------------------------------------------------------------------------
-
 func TestResolve_WithChannelOverride_PerRequest(t *testing.T) {
 	r := newResolverWithChannel(t, []ChannelModelPricing{{
 		Platform:        "anthropic",
 		Models:          []string{"claude-sonnet-4"},
 		BillingMode:     BillingModePerRequest,
-		PerRequestPrice: testPtrFloat64(0.05),
+		PerRequestPrice: testutil.TestPtrFloat64(0.05),
 		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), PerRequestPrice: testPtrFloat64(0.03)},
-			{MinTokens: 128000, MaxTokens: nil, PerRequestPrice: testPtrFloat64(0.10)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), PerRequestPrice: testutil.TestPtrFloat64(0.03)},
+			{MinTokens: 128000, MaxTokens: nil, PerRequestPrice: testutil.TestPtrFloat64(0.10)},
 		},
 	}})
 
@@ -406,7 +347,7 @@ func TestResolve_WithChannelOverride_PerRequestNilPrice(t *testing.T) {
 		BillingMode: BillingModePerRequest,
 		// PerRequestPrice intentionally nil
 		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), PerRequestPrice: testPtrFloat64(0.02)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), PerRequestPrice: testutil.TestPtrFloat64(0.02)},
 		},
 	}})
 
@@ -421,20 +362,16 @@ func TestResolve_WithChannelOverride_PerRequestNilPrice(t *testing.T) {
 	require.Len(t, resolved.RequestTiers, 1)
 }
 
-// ---------------------------------------------------------------------------
-// 3. Image mode overrides
-// ---------------------------------------------------------------------------
-
 func TestResolve_WithChannelOverride_Image(t *testing.T) {
 	r := newResolverWithChannel(t, []ChannelModelPricing{{
 		Platform:        "anthropic",
 		Models:          []string{"claude-sonnet-4"},
 		BillingMode:     BillingModeImage,
-		PerRequestPrice: testPtrFloat64(0.08),
+		PerRequestPrice: testutil.TestPtrFloat64(0.08),
 		Intervals: []PricingInterval{
-			{TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-			{TierLabel: "2K", PerRequestPrice: testPtrFloat64(0.08)},
-			{TierLabel: "4K", PerRequestPrice: testPtrFloat64(0.16)},
+			{TierLabel: "1K", PerRequestPrice: testutil.TestPtrFloat64(0.04)},
+			{TierLabel: "2K", PerRequestPrice: testutil.TestPtrFloat64(0.08)},
+			{TierLabel: "4K", PerRequestPrice: testutil.TestPtrFloat64(0.16)},
 		},
 	}})
 
@@ -456,9 +393,9 @@ func TestResolve_WithChannelOverride_ImageTierLabels(t *testing.T) {
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeImage,
 		Intervals: []PricingInterval{
-			{TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-			{TierLabel: "2K", PerRequestPrice: testPtrFloat64(0.08)},
-			{TierLabel: "4K", PerRequestPrice: testPtrFloat64(0.16)},
+			{TierLabel: "1K", PerRequestPrice: testutil.TestPtrFloat64(0.04)},
+			{TierLabel: "2K", PerRequestPrice: testutil.TestPtrFloat64(0.08)},
+			{TierLabel: "4K", PerRequestPrice: testutil.TestPtrFloat64(0.16)},
 		},
 	}})
 
@@ -473,16 +410,12 @@ func TestResolve_WithChannelOverride_ImageTierLabels(t *testing.T) {
 	require.InDelta(t, 0.0, r.GetRequestTierPrice(resolved, "8K"), 1e-12) // not found
 }
 
-// ---------------------------------------------------------------------------
-// 4. Source tracking & default mode
-// ---------------------------------------------------------------------------
-
 func TestResolve_WithChannelOverride_SourceIsChannel(t *testing.T) {
 	r := newResolverWithChannel(t, []ChannelModelPricing{{
 		Platform:    "anthropic",
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(1e-6),
+		InputPrice:  testutil.TestPtrFloat64(1e-6),
 	}})
 
 	resolved := r.Resolve(context.Background(), PricingInput{
@@ -499,7 +432,7 @@ func TestResolve_WithChannelOverride_DefaultMode(t *testing.T) {
 		Platform:    "anthropic",
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: "", // intentionally empty
-		InputPrice:  testPtrFloat64(5e-6),
+		InputPrice:  testutil.TestPtrFloat64(5e-6),
 	}})
 
 	resolved := r.Resolve(context.Background(), PricingInput{
@@ -513,10 +446,6 @@ func TestResolve_WithChannelOverride_DefaultMode(t *testing.T) {
 	require.InDelta(t, 5e-6, resolved.BasePricing.InputPricePerToken, 1e-12)
 }
 
-// ---------------------------------------------------------------------------
-// 5. GetIntervalPricing integration after channel override
-// ---------------------------------------------------------------------------
-
 func TestGetIntervalPricing_WithChannelIntervals(t *testing.T) {
 	// Channel provides intervals that override the base pricing path.
 	r := newResolverWithChannel(t, []ChannelModelPricing{{
@@ -524,8 +453,8 @@ func TestGetIntervalPricing_WithChannelIntervals(t *testing.T) {
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
 		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(1e-6), OutputPrice: testPtrFloat64(5e-6)},
-			{MinTokens: 100000, MaxTokens: nil, InputPrice: testPtrFloat64(2e-6), OutputPrice: testPtrFloat64(10e-6)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(100000), InputPrice: testutil.TestPtrFloat64(1e-6), OutputPrice: testutil.TestPtrFloat64(5e-6)},
+			{MinTokens: 100000, MaxTokens: nil, InputPrice: testutil.TestPtrFloat64(2e-6), OutputPrice: testutil.TestPtrFloat64(10e-6)},
 		},
 	}})
 
@@ -550,9 +479,9 @@ func TestGetIntervalPricing_WithChannelIntervals(t *testing.T) {
 func TestGetIntervalPricing_UsesConfiguredDefaultOutsideTier(t *testing.T) {
 	r := newResolverWithChannel(t, []ChannelModelPricing{{
 		Platform: PlatformAnthropic, Models: []string{"claude-sonnet-4"}, BillingMode: BillingModeToken,
-		InputPrice: testPtrFloat64(2.25e-6), CacheWritePrice: testPtrFloat64(0),
+		InputPrice: testutil.TestPtrFloat64(2.25e-6), CacheWritePrice: testutil.TestPtrFloat64(0),
 		Intervals: []PricingInterval{
-			{MinTokens: 100, MaxTokens: testPtrInt(200), InputPrice: testPtrFloat64(4e-6)},
+			{MinTokens: 100, MaxTokens: testutil.TestPtrInt(200), InputPrice: testutil.TestPtrFloat64(4e-6)},
 		},
 	}})
 	resolved := r.Resolve(context.Background(), PricingInput{Model: "claude-sonnet-4", GroupID: groupIDPtr()})
@@ -575,7 +504,7 @@ func TestGetIntervalPricing_ChannelIntervalsNoMatch(t *testing.T) {
 		BillingMode: BillingModeToken,
 		Intervals: []PricingInterval{
 			// Only covers tokens > 50000
-			{MinTokens: 50000, MaxTokens: testPtrInt(200000), InputPrice: testPtrFloat64(9e-6)},
+			{MinTokens: 50000, MaxTokens: testutil.TestPtrInt(200000), InputPrice: testutil.TestPtrFloat64(9e-6)},
 		},
 	}})
 
@@ -592,10 +521,6 @@ func TestGetIntervalPricing_ChannelIntervalsNoMatch(t *testing.T) {
 	require.InDelta(t, 3e-6, pricing.InputPricePerToken, 1e-12) // original base price
 }
 
-// ===========================================================================
-// 6. Error path tests
-// ===========================================================================
-
 func TestResolve_WithChannelOverride_CacheError(t *testing.T) {
 	// When ListAll returns an error, the ChannelService cache build fails.
 	// Resolve should gracefully fall back to base pricing without panicking.
@@ -604,9 +529,9 @@ func TestResolve_WithChannelOverride_CacheError(t *testing.T) {
 			return nil, errors.New("database unavailable")
 		},
 	}
-	cs := NewChannelService(repo, nil, nil, nil)
+	cs := approuting.NewChannelService(repo, nil, nil, nil)
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(cs, bs)
+	r := appbilling.NewModelPricingResolver(cs, bs)
 
 	gid := int64(100)
 	resolved := r.Resolve(context.Background(), PricingInput{
@@ -622,13 +547,9 @@ func TestResolve_WithChannelOverride_CacheError(t *testing.T) {
 	require.InDelta(t, 3e-6, resolved.BasePricing.InputPricePerToken, 1e-12)
 }
 
-// ===========================================================================
-// 7. GetRequestTierPriceByContext boundary tests
-// ===========================================================================
-
 func TestGetRequestTierPriceByContext_EmptyTiers(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	resolved := &ResolvedPricing{
 		Mode:         BillingModePerRequest,
@@ -650,13 +571,13 @@ func TestGetRequestTierPriceByContext_EmptyTiers(t *testing.T) {
 
 func TestGetRequestTierPriceByContext_ExactBoundary(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
-	r := NewModelPricingResolver(&ChannelService{}, bs)
+	r := appbilling.NewModelPricingResolver(&ChannelService{}, bs)
 
 	resolved := &ResolvedPricing{
 		Mode: BillingModePerRequest,
 		RequestTiers: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), PerRequestPrice: testPtrFloat64(0.05)},
-			{MinTokens: 128000, MaxTokens: nil, PerRequestPrice: testPtrFloat64(0.10)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(128000), PerRequestPrice: testutil.TestPtrFloat64(0.05)},
+			{MinTokens: 128000, MaxTokens: nil, PerRequestPrice: testutil.TestPtrFloat64(0.10)},
 		},
 	}
 
@@ -673,93 +594,13 @@ func TestGetRequestTierPriceByContext_ExactBoundary(t *testing.T) {
 	require.InDelta(t, 0.10, price2, 1e-12)
 }
 
-// ===========================================================================
-// 8. filterValidIntervals
-// ===========================================================================
-
-func TestFilterValidIntervals(t *testing.T) {
-	tests := []struct {
-		name      string
-		intervals []PricingInterval
-		wantLen   int
-	}{
-		{
-			name:      "empty list",
-			intervals: nil,
-			wantLen:   0,
-		},
-		{
-			name: "all-nil interval filtered out",
-			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000)},
-			},
-			wantLen: 0,
-		},
-		{
-			name: "interval with only InputPrice kept",
-			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "interval with only OutputPrice kept",
-			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), OutputPrice: testPtrFloat64(2e-6)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "interval with only CacheWritePrice kept",
-			intervals: []PricingInterval{
-				{MinTokens: 0, CacheWritePrice: testPtrFloat64(3e-6)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "interval with only CacheReadPrice kept",
-			intervals: []PricingInterval{
-				{MinTokens: 0, CacheReadPrice: testPtrFloat64(0.5e-6)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "interval with only PerRequestPrice kept",
-			intervals: []PricingInterval{
-				{TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "mixed valid and invalid",
-			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6)},
-				{MinTokens: 128000, MaxTokens: nil}, // all-nil → filtered out
-				{MinTokens: 256000, OutputPrice: testPtrFloat64(5e-6)},
-			},
-			wantLen: 2,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := filterValidIntervals(tt.intervals)
-			require.Len(t, result, tt.wantLen)
-		})
-	}
-}
-
-// ===========================================================================
-// 9. ImageOutputPriceExplicit tests
-// ===========================================================================
-
 func TestApplyTokenOverrides_FlatSetsImageOutputPriceExplicit(t *testing.T) {
 	r := newResolverWithChannel(t, []ChannelModelPricing{{
 		Platform:    "anthropic",
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(3e-6),
-		OutputPrice: testPtrFloat64(15e-6),
+		InputPrice:  testutil.TestPtrFloat64(3e-6),
+		OutputPrice: testutil.TestPtrFloat64(15e-6),
 		// ImageOutputPrice intentionally nil
 	}})
 	resolved := r.Resolve(context.Background(), PricingInput{
@@ -777,9 +618,9 @@ func TestApplyTokenOverrides_FlatWithImageOutputPriceSetsExplicit(t *testing.T) 
 		Platform:         "anthropic",
 		Models:           []string{"claude-sonnet-4"},
 		BillingMode:      BillingModeToken,
-		InputPrice:       testPtrFloat64(3e-6),
-		OutputPrice:      testPtrFloat64(15e-6),
-		ImageOutputPrice: testPtrFloat64(50e-6),
+		InputPrice:       testutil.TestPtrFloat64(3e-6),
+		OutputPrice:      testutil.TestPtrFloat64(15e-6),
+		ImageOutputPrice: testutil.TestPtrFloat64(50e-6),
 	}})
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "claude-sonnet-4",
@@ -797,7 +638,7 @@ func TestApplyTokenOverrides_IntervalSetsImageOutputPriceExplicit(t *testing.T) 
 		BillingMode: BillingModeToken,
 		// No ImageOutputPrice
 		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(100000), InputPrice: testutil.TestPtrFloat64(3e-6), OutputPrice: testutil.TestPtrFloat64(15e-6)},
 		},
 	}})
 	resolved := r.Resolve(context.Background(), PricingInput{
@@ -815,10 +656,6 @@ func TestApplyTokenOverrides_IntervalSetsImageOutputPriceExplicit(t *testing.T) 
 	require.Equal(t, 0.0, pricing.ImageOutputPricePerToken)
 }
 
-// ===========================================================================
-// 10. Regression: channel overrides must not pollute fallbackPrices
-// ===========================================================================
-
 // TestApplyTokenOverrides_FlatDoesNotPolluteFallbackPrices verifies that the
 // flat-override path in applyTokenOverrides clones the BasePricing struct
 // before mutation, so the shared fallbackPrices map entry is not written through.
@@ -827,8 +664,8 @@ func TestApplyTokenOverrides_FlatDoesNotPolluteFallbackPrices(t *testing.T) {
 		Platform:    "anthropic",
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(10e-6), // base is 3e-6
-		OutputPrice: testPtrFloat64(50e-6), // base is 15e-6
+		InputPrice:  testutil.TestPtrFloat64(10e-6), // base is 3e-6
+		OutputPrice: testutil.TestPtrFloat64(50e-6), // base is 15e-6
 	}})
 
 	resolved := r.Resolve(context.Background(), PricingInput{
@@ -842,7 +679,7 @@ func TestApplyTokenOverrides_FlatDoesNotPolluteFallbackPrices(t *testing.T) {
 	require.InDelta(t, 50e-6, resolved.BasePricing.OutputPricePerToken, 1e-12)
 
 	// Global fallbackPrices must NOT be polluted
-	fp := r.billingService.fallbackPrices["claude-sonnet-4"]
+	fp := r.BillingEngine().GetFallbackPricing("claude-sonnet-4")
 	require.InDelta(t, 3e-6, fp.InputPricePerToken, 1e-12, "fallback InputPricePerToken polluted")
 	require.InDelta(t, 15e-6, fp.OutputPricePerToken, 1e-12, "fallback OutputPricePerToken polluted")
 	require.False(t, fp.ImageOutputPriceExplicit, "fallback ImageOutputPriceExplicit polluted")
@@ -856,7 +693,7 @@ func TestApplyTokenOverrides_IntervalDoesNotPolluteFallbackPrices(t *testing.T) 
 		Models:      []string{"claude-sonnet-4"},
 		BillingMode: BillingModeToken,
 		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(2e-6), OutputPrice: testPtrFloat64(8e-6)},
+			{MinTokens: 0, MaxTokens: testutil.TestPtrInt(100000), InputPrice: testutil.TestPtrFloat64(2e-6), OutputPrice: testutil.TestPtrFloat64(8e-6)},
 		},
 	}})
 
@@ -869,7 +706,7 @@ func TestApplyTokenOverrides_IntervalDoesNotPolluteFallbackPrices(t *testing.T) 
 	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
 
 	// Global fallbackPrices must NOT be polluted
-	fp := r.billingService.fallbackPrices["claude-sonnet-4"]
+	fp := r.BillingEngine().GetFallbackPricing("claude-sonnet-4")
 	require.InDelta(t, 3e-6, fp.InputPricePerToken, 1e-12, "fallback InputPricePerToken polluted")
 	require.InDelta(t, 15e-6, fp.OutputPricePerToken, 1e-12, "fallback OutputPricePerToken polluted")
 	require.False(t, fp.ImageOutputPriceExplicit, "fallback ImageOutputPriceExplicit polluted")

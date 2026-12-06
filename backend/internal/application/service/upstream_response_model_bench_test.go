@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/tidwall/gjson"
 )
 
@@ -28,7 +29,7 @@ func BenchmarkUpstreamResponseModelOpenAI(b *testing.B) {
 			b.Run("optimized", func(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
-					upstreamResponseModelBenchmarkSink = firstValidTrimmedGJSONModel(tt.payload, "response.model", "model")
+					upstreamResponseModelBenchmarkSink = gatewayprotocol.FirstValidTrimmedGJSONModel(tt.payload, "response.model", "model")
 				}
 			})
 		})
@@ -47,7 +48,7 @@ func BenchmarkUpstreamResponseModelAntigravityWrapper(b *testing.B) {
 	b.Run("optimized", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			upstreamResponseModelBenchmarkSink = firstValidTrimmedGJSONModel(payload,
+			upstreamResponseModelBenchmarkSink = gatewayprotocol.FirstValidTrimmedGJSONModel(payload,
 				"modelVersion", "response.modelVersion", "response.response.modelVersion")
 		}
 	})

@@ -6,19 +6,22 @@ import (
 	"bytes"
 	"context"
 	"testing"
+
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 )
 
 func BenchmarkUpstreamSync20260909(b *testing.B) {
 	b.Run("channel_cache_hit", func(b *testing.B) {
-		svc := NewChannelService(&mockChannelRepository{}, nil, nil, nil)
+		svc := approuting.NewChannelService(&mockChannelRepository{}, nil, nil, nil)
 		ctx := context.Background()
-		if _, err := svc.loadCache(ctx); err != nil {
+		if _, err := svc.LoadCache(ctx); err != nil {
 			b.Fatal(err)
 		}
 		b.ReportAllocs()
 		b.ResetTimer()
 		for b.Loop() {
-			if _, err := svc.loadCache(ctx); err != nil {
+			if _, err := svc.LoadCache(ctx); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -30,7 +33,7 @@ func BenchmarkUpstreamSync20260909(b *testing.B) {
 		b.SetBytes(int64(len(body)))
 		b.ResetTimer()
 		for b.Loop() {
-			if _, err := sanitizeGrokResponsesUnsupportedFields(body); err != nil {
+			if _, err := gatewayprotocol.SanitizeGrokResponsesUnsupportedFields(body); err != nil {
 				b.Fatal(err)
 			}
 		}

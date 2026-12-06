@@ -125,6 +125,6 @@ Library 笔记的 `/wham/images/*` 是另一套单图、最小 JSON、`retry:nev
 代码入口：
 
 - [协议解码模块](../backend/internal/modules/chatgptimages/README.md)
-- [新版网关适配](../backend/internal/application/service/openai_images_chatgpt.go)
-- [版本设置缓存](../backend/internal/application/service/setting_openai_images_mode.go)
+- [新版网关适配](../backend/internal/application/gateway/openai_images_chatgpt.go)
+- [版本设置缓存](../backend/internal/application/settings/setting_openai_images_mode.go)
 - [媒体工坊](../frontend/src/features/media-studio/README.md)

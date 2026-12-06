@@ -10,32 +10,37 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
 
-func multimodalImageForwardFixture(t *testing.T, request []byte, contentType string, response io.Reader) (*OpenAIGatewayService, *gin.Context, *httptest.ResponseRecorder, *httpUpstreamRecorder, *Account) {
+func multimodalImageForwardFixture(t *testing.T, request []byte, contentType string, response io.Reader) (*OpenAIGatewayService, *gin.Context, *httptest.ResponseRecorder, *testutil.HttpUpstreamRecorder, *Account) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", bytes.NewReader(request))
 	c.Request.Header.Set("Content-Type", contentType)
-	upstream := &httpUpstreamRecorder{resp: &http.Response{
+	upstream := &testutil.HttpUpstreamRecorder{Resp: &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": {"text/event-stream"}, "X-Request-Id": {"req-multimodal"}},
 		Body:       io.NopCloser(response),
 	}}
 	account := &Account{ID: 17, Platform: PlatformMultimodal, Type: AccountTypeAPIKey,
 		Credentials: map[string]any{"api_key": "fixture-key", "base_url": "https://media.example/v1"}}
-	return &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}, c, recorder, upstream, account
+	return newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{cfg: &config.Config{}, httpUpstream: upstream}), c, recorder, upstream, account
 }
 
 func TestForwardMultimodalMediaImageSSEClientIntentAndAccounting(t *testing.T) {
@@ -49,7 +54,7 @@ func TestForwardMultimodalMediaImageSSEClientIntentAndAccounting(t *testing.T) {
 			result, err := svc.ForwardMultimodalMedia(context.Background(), c, account, MultimodalMediaEndpointImagesGenerations, "", body, "application/json", nil)
 			require.NoError(t, err)
 			require.NotNil(t, result)
-			require.True(t, gjson.GetBytes(upstream.lastBody, "stream").Bool(), "upstream must use SSE independently of the client's format")
+			require.True(t, gjson.GetBytes(upstream.LastBody, "stream").Bool(), "upstream must use SSE independently of the client's format")
 			require.Equal(t, 2, result.ImageCount)
 			require.Equal(t, []string{"1024x1024", "2048x2048"}, result.ImageOutputSizes)
 			require.Equal(t, 7, result.Usage.InputTokens)
@@ -121,19 +126,19 @@ func TestMultimodalStreamHeartbeatDuringUpstreamGaps(t *testing.T) {
 	}}
 	body := []byte(`{"model":"seedream","stream":true}`)
 	svc, c, rec, _, account := multimodalImageForwardFixture(t, body, "application/json", reader)
-	stop := StartOpenAIImagesSSEKeepalive(c, time.Hour)
+	stop := gatewaycore.StartOpenAIImagesSSEKeepalive(c, time.Hour)
 	defer stop()
-	k := openAIImagesJSONKeepaliveFromContext(c)
+	k := gatewaycore.OpenAIImagesJSONKeepaliveFromContext(c)
 	reader.beforeRead = func() {
 		switch len(reader.chunks) {
 		case 2:
-			require.Equal(t, -1, OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c))
-			require.False(t, IsResponseCommitted(c))
+			require.Equal(t, -1, gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c))
+			require.False(t, ops.IsResponseCommitted(c))
 		case 1:
-			require.True(t, IsResponseCommitted(c))
-			require.True(t, k.beat(), "a slow next frame still needs downstream heartbeats")
+			require.True(t, ops.IsResponseCommitted(c))
+			require.True(t, k.Beat(), "a slow next frame still needs downstream heartbeats")
 		case 0:
-			require.False(t, k.beat(), "no bytes may follow DONE")
+			require.False(t, k.Beat(), "no bytes may follow DONE")
 		}
 	}
 	result, err := svc.ForwardMultimodalMedia(context.Background(), c, account, MultimodalMediaEndpointImagesGenerations, "", body, "application/json", nil)
@@ -152,7 +157,7 @@ func TestMultimodalNativeImageStreamRequiresCompletion(t *testing.T) {
 		svc, c, rec, upstream, account := multimodalImageForwardFixture(t, body, "application/json", strings.NewReader(wire))
 		account.Credentials["media_protocol"] = "ark"
 		result, err := svc.ForwardMultimodalMedia(context.Background(), c, account, MultimodalMediaEndpointImagesGenerations, "", body, "application/json", nil)
-		require.True(t, gjson.GetBytes(upstream.lastBody, "stream").Bool())
+		require.True(t, gjson.GetBytes(upstream.LastBody, "stream").Bool())
 		if !complete {
 			require.Error(t, err)
 			require.Empty(t, rec.Body.String())
@@ -194,26 +199,6 @@ func TestForwardMultimodalMediaImageSSEDrainsAfterClientDisconnect(t *testing.T)
 	require.Empty(t, reader.chunks, "drain accepted upstream work for reliable accounting")
 	require.Equal(t, 2, result.ImageCount)
 	require.Equal(t, 9, result.Usage.OutputTokens)
-}
-
-func TestForwardMultimodalMediaImageSSERejectsUnpricedOutputBeforeDelivery(t *testing.T) {
-	for _, stream := range []bool{false, true} {
-		body := []byte(`{"model":"seedream","stream":` + strconv.FormatBool(stream) + `}`)
-		wire := "data: {\"data\":[{\"b64_json\":\"unpriced-image\",\"size\":\"3840x2160\"}],\"error\":null}\n\n"
-		svc, c, recorder, _, account := multimodalImageForwardFixture(t, body, "application/json", strings.NewReader(wire))
-		price := 0.01
-		group := &Group{ID: 12, Platform: PlatformMultimodal, ModelPricing: []ChannelModelPricing{{
-			Models: []string{"seedream"}, BillingMode: BillingModeImage,
-			Intervals: []PricingInterval{{TierLabel: ImageBillingSize1K, PerRequestPrice: &price}},
-		}}}
-		group.compileModelPricingIndex()
-		c.Set("api_key", &APIKey{ID: 2, UserID: 3, GroupID: &group.ID, Group: group})
-		svc.billingService = NewBillingService(&config.Config{}, nil)
-		svc.resolver = NewModelPricingResolver(nil, svc.billingService)
-		_, err := svc.ForwardMultimodalMedia(context.Background(), c, account, MultimodalMediaEndpointImagesGenerations, "", body, "application/json", nil)
-		require.ErrorIs(t, err, ErrImagePriceNotConfigured)
-		require.NotContains(t, recorder.Body.String(), "unpriced-image")
-	}
 }
 
 func TestAggregateMultimodalImageSSEIdentityAndBounds(t *testing.T) {
@@ -261,8 +246,8 @@ func TestAggregateMultimodalImageSSEIdentityAndBounds(t *testing.T) {
 		require.Equal(t, len(image), len(gjson.GetBytes(out, "data.0.b64_json").String()))
 	})
 	t.Run("total input is bounded and malformed frames fail", func(t *testing.T) {
-		err := readMultimodalSSEFrames(strings.NewReader(strings.Repeat("x", 33)), 32, func([]byte) error { return nil })
-		require.ErrorIs(t, err, ErrUpstreamResponseBodyTooLarge)
+		err := gatewaycore.ReadMultimodalSSEFrames(strings.NewReader(strings.Repeat("x", 33)), 32, func([]byte) error { return nil })
+		require.ErrorIs(t, err, gatewayprotocol.ErrUpstreamResponseBodyTooLarge)
 		_, ok := aggregateMultimodalImageSSE([]byte("data: {broken}\n\n"))
 		require.False(t, ok)
 	})
@@ -281,10 +266,10 @@ func TestMultimodalImageMultipartStreamIntent(t *testing.T) {
 		require.NoError(t, writer.WriteField("stream", value))
 		require.NoError(t, writer.Close())
 		original := append([]byte(nil), body.Bytes()...)
-		require.Equal(t, value == "true", ParseGrokMediaRequest(writer.FormDataContentType(), original).Stream)
-		upstream, contentType, err := prepareMultimodalRelayStream(MultimodalMediaEndpointImagesEdits, original, writer.FormDataContentType(), value == "true")
+		require.Equal(t, value == "true", grokupstream.ParseGrokMediaRequest(writer.FormDataContentType(), original).Stream)
+		upstream, contentType, err := gatewaycore.PrepareMultimodalRelayStream(MultimodalMediaEndpointImagesEdits, original, writer.FormDataContentType(), value == "true")
 		require.NoError(t, err)
-		require.True(t, ParseGrokMediaRequest(contentType, upstream).Stream)
+		require.True(t, grokupstream.ParseGrokMediaRequest(contentType, upstream).Stream)
 	}
 }
 
@@ -292,13 +277,13 @@ func TestMultimodalVideoRejectsUnbillableResolutionAliases(t *testing.T) {
 	for _, resolution := range []string{"1k", "2K", "4k", "1440p", "2160p"} {
 		t.Run(resolution, func(t *testing.T) {
 			body := []byte(`{"model":"seedance","resolution":"` + resolution + `"}`)
-			info := ParseGrokMediaRequest("application/json", body)
+			info := grokupstream.ParseGrokMediaRequest("application/json", body)
 			require.Equal(t, resolution, info.ResolutionRaw)
-			require.ErrorIs(t, ValidateMultimodalVideoResolution(info.ResolutionRaw, true), ErrVideoPriceNotConfigured)
+			require.ErrorIs(t, gatewaycore.ValidateMultimodalVideoResolution(info.ResolutionRaw, true), appbilling.ErrVideoPriceNotConfigured)
 			svc, c, _, upstream, account := multimodalImageForwardFixture(t, body, "application/json", strings.NewReader(`{}`))
 			_, err := svc.ForwardMultimodalMediaWithResolutionTierBilling(context.Background(), c, account, MultimodalMediaEndpointVideosGenerations, "", body, "application/json", nil, true)
-			require.True(t, errors.Is(err, ErrVideoPriceNotConfigured))
-			require.Nil(t, upstream.lastReq, "reject before submitting work upstream")
+			require.True(t, errors.Is(err, appbilling.ErrVideoPriceNotConfigured))
+			require.Nil(t, upstream.LastReq, "reject before submitting work upstream")
 		})
 	}
 }

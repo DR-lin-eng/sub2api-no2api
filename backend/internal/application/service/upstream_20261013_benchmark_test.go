@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 )
 
 func BenchmarkUpstream20261013(b *testing.B) {
@@ -20,7 +23,7 @@ func BenchmarkUpstream20261013(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				_, err := convertClaudeMessagesToGeminiContents(input, map[string]string{"t": "inspect"})
+				_, err := gatewayprotocol.ConvertClaudeMessagesToGeminiContents(input, map[string]string{"t": "inspect"})
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -32,7 +35,7 @@ func BenchmarkUpstream20261013(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for range b.N {
-			account.isModelRateLimitedWithContext(context.Background(), "gemini-3-flash")
+			account.IsModelRateLimitedWithContext(context.Background(), "gemini-3-flash")
 		}
 	})
 	b.Run("LegacyRules", func(b *testing.B) {
@@ -40,7 +43,7 @@ func BenchmarkUpstream20261013(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for range b.N {
-			matchTempUnschedulableRules(account, 503, []byte("upstream busy"))
+			appscheduler.MatchTempUnschedulableRules(account, 503, []byte("upstream busy"))
 		}
 	})
 }

@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/gin-gonic/gin"
@@ -45,8 +47,7 @@ func TestArkNativeVideoTaskThroughMultimodalOwner(t *testing.T) {
 		Credentials: map[string]any{"base_url": up.URL + "/api/v3", "api_key": "fixture-key", "media_protocol": "ark",
 			"model_mapping": map[string]any{"my-video": "seedance-up"}}}
 	repo := newReproVideoBillingRepo()
-	svc := &OpenAIGatewayService{cfg: &config.Config{}, cache: &reproGatewayCache{}, usageBillingRepo: repo,
-		httpUpstream: mediaProtocolHTTP{client: up.Client()}}
+	svc := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{cfg: &config.Config{}, cache: &reproGatewayCache{}, usageBillingRepo: repo, httpUpstream: mediaProtocolHTTP{client: up.Client()}})
 	group := Group{ID: 3, Platform: PlatformMultimodal}
 	key := &APIKey{ID: 7, UserID: 42, GroupID: &group.ID, Group: &group}
 	call := func(op MultimodalMediaEndpoint, id string, body []byte, hold *BalanceHoldRecord) (*httptest.ResponseRecorder, *OpenAIForwardResult, error) {
@@ -54,16 +55,16 @@ func TestArkNativeVideoTaskThroughMultimodalOwner(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodPost, "/api/v3/contents/generations/tasks", bytes.NewReader(body))
 		c.Set("api_key", key)
-		MarkMultimodalArkNativeTask(c)
+		gatewaycore.MarkMultimodalArkNativeTask(c)
 		result, err := svc.ForwardMultimodalMedia(context.Background(), c, account, op, id, body, "application/json", hold)
 		return w, result, err
 	}
 
 	native := []byte(`{"model":"my-video","content":[{"type":"text","text":"waves"},{"type":"image_url","image_url":{"url":"https://ref.example/a.jpg"},"role":"first_frame"}],"duration":5,"resolution":"720p","ratio":"16:9","generate_audio":true}`)
-	body, err := NormalizeArkNativeVideoTaskRequest(native)
+	body, err := gatewaycore.NormalizeArkNativeVideoTaskRequest(native)
 	require.NoError(t, err)
 	require.Equal(t, "waves", gjson.GetBytes(body, "prompt").String())
-	info := ParseGrokMediaRequest("application/json", body)
+	info := grokupstream.ParseGrokMediaRequest("application/json", body)
 	require.Equal(t, 5, info.DurationSeconds)
 	require.Equal(t, VideoBillingResolution720P, info.Resolution)
 
@@ -125,7 +126,7 @@ func TestNormalizeArkNativeVideoTaskRequestRejectsUnsafeFields(t *testing.T) {
 		`{"model":"m","content":[{"type":"text","text":"x"}],"prompt":"other"}`,
 		`{"model":"m","content":[{"type":"text","text":"x"}],"stream":true}`,
 	} {
-		_, err := NormalizeArkNativeVideoTaskRequest([]byte(raw))
+		_, err := gatewaycore.NormalizeArkNativeVideoTaskRequest([]byte(raw))
 		require.Error(t, err, raw)
 	}
 }

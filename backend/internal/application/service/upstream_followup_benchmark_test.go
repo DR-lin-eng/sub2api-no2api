@@ -4,14 +4,15 @@ import (
 	"strings"
 	"testing"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/tidwall/sjson"
 )
 
 // Frozen PR #8114 reference: the upstream implementation writes each thinking
 // field separately, copying the full request once per field.
 func upstreamGeminiThinkingReference(body, claude []byte) []byte {
-	intent := parseClaudeThinkingIntent(claude)
-	level := geminiThinkingLevelFor("gemini-3.8-flash", intent)
+	intent := gatewayprotocol.ParseClaudeThinkingIntent(claude)
+	level := gatewayprotocol.GeminiThinkingLevelFor("gemini-3.8-flash", intent)
 	body, err := sjson.SetBytes(body, "generationConfig.thinkingConfig.thinkingLevel", level)
 	if err != nil {
 		return body
@@ -35,7 +36,7 @@ func BenchmarkFollowupGeminiThinking(b *testing.B) {
 	b.Run("candidate_one_write", func(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			applyGeminiCompatThinkingConfig(body, claude, "gemini-3.8-flash", true)
+			gatewayprotocol.ApplyGeminiCompatThinkingConfig(body, claude, "gemini-3.8-flash", true)
 		}
 	})
 }
