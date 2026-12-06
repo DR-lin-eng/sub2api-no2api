@@ -5,6 +5,7 @@ package service
 import (
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -30,7 +31,7 @@ func TestMultimodalMediaUpstreamPath(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := multimodalMediaUpstreamPath(tt.endpoint, tt.requestID)
+			got, err := gatewaycore.MultimodalMediaUpstreamPath(tt.endpoint, tt.requestID)
 			if tt.wantErr {
 				require.Error(t, err)
 				return
@@ -100,7 +101,7 @@ func TestNormalizeMultimodalVideoReferenceBody(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := normalizeMultimodalVideoReferenceBody(tt.endpoint, []byte(tt.body))
+			got, err := gatewaycore.NormalizeMultimodalVideoReferenceBody(tt.endpoint, []byte(tt.body))
 			require.NoError(t, err)
 			if tt.wantBody != "" {
 				if gjson.Valid(tt.wantBody) {
@@ -153,7 +154,7 @@ func TestMultimodalVideoBillingDurationSeconds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, MultimodalVideoBillingDurationSeconds(tt.requestInfo, []byte(tt.body)))
+			require.Equal(t, tt.want, gatewaycore.MultimodalVideoBillingDurationSeconds(tt.requestInfo, []byte(tt.body)))
 		})
 	}
 }
@@ -191,24 +192,24 @@ func TestAggregateMultimodalImageSSE(t *testing.T) {
 }
 
 func TestMultimodalMediaVideoRequestSessionHash(t *testing.T) {
-	first := MultimodalMediaVideoRequestSessionHash("task_123", 1, 17)
-	second := MultimodalMediaVideoRequestSessionHash("task_123", 1, 17)
-	other := MultimodalMediaVideoRequestSessionHash("task_123", 1, 18)
+	first := gatewaycore.MultimodalMediaVideoRequestSessionHash("task_123", 1, 17)
+	second := gatewaycore.MultimodalMediaVideoRequestSessionHash("task_123", 1, 17)
+	other := gatewaycore.MultimodalMediaVideoRequestSessionHash("task_123", 1, 18)
 
 	require.NotEmpty(t, first)
 	require.Equal(t, first, second)
 	require.NotEqual(t, first, other)
-	require.Contains(t, first, multimodalVideoRequestSessionPrefix)
+	require.Contains(t, first, gatewaycore.MultimodalVideoRequestSessionPrefix)
 
-	require.Empty(t, MultimodalMediaVideoRequestSessionHash("", 1, 17))
-	require.Empty(t, MultimodalMediaVideoRequestSessionHash("task_123", 0, 17))
-	require.Empty(t, MultimodalMediaVideoRequestSessionHash("task_123", 1, 0))
+	require.Empty(t, gatewaycore.MultimodalMediaVideoRequestSessionHash("", 1, 17))
+	require.Empty(t, gatewaycore.MultimodalMediaVideoRequestSessionHash("task_123", 0, 17))
+	require.Empty(t, gatewaycore.MultimodalMediaVideoRequestSessionHash("task_123", 1, 0))
 }
 
 func TestIsVideoUsageResult(t *testing.T) {
-	require.False(t, isVideoUsageResult(nil))
-	require.False(t, isVideoUsageResult(&OpenAIForwardResult{ImageCount: 1, ImageSize: "2K"}))
-	require.True(t, isVideoUsageResult(&OpenAIForwardResult{VideoCount: 1, ImageCount: 1}))
+	require.False(t, gatewaycore.IsVideoUsageResult(nil))
+	require.False(t, gatewaycore.IsVideoUsageResult(&OpenAIForwardResult{ImageCount: 1, ImageSize: "2K"}))
+	require.True(t, gatewaycore.IsVideoUsageResult(&OpenAIForwardResult{VideoCount: 1, ImageCount: 1}))
 }
 
 func TestRenderMultimodalVideoResponse(t *testing.T) {
@@ -223,7 +224,7 @@ func TestRenderMultimodalVideoResponse(t *testing.T) {
 			"usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
 		}`)
 		requestBody := []byte(`{"model":"seedance","prompt":"dog","resolution":"480p","duration":1,"aspect_ratio":"9:16"}`)
-		got := renderMultimodalVideoResponse(
+		got := gatewaycore.RenderMultimodalVideoResponse(
 			MultimodalMediaEndpointVideosGenerations,
 			GrokMediaRequestInfo{Model: "seedance", Resolution: "480p", DurationSeconds: 1},
 			requestBody,
@@ -247,7 +248,7 @@ func TestRenderMultimodalVideoResponse(t *testing.T) {
 
 	t.Run("status done reports full progress and keeps content url", func(t *testing.T) {
 		upstream := []byte(`{"id":"task_1","status":"done","metadata":{"url":"https://upstream.example.com/v1/videos/task_1/content"},"usage":{"total_tokens":12}}`)
-		got := renderMultimodalVideoResponse(
+		got := gatewaycore.RenderMultimodalVideoResponse(
 			MultimodalMediaEndpointVideoStatus,
 			GrokMediaRequestInfo{},
 			nil,
@@ -262,7 +263,7 @@ func TestRenderMultimodalVideoResponse(t *testing.T) {
 
 	t.Run("status polling renames duration and resolution", func(t *testing.T) {
 		upstream := []byte(`{"id":"task_2","status":"processing","duration":5,"resolution":"720p"}`)
-		got := renderMultimodalVideoResponse(
+		got := gatewaycore.RenderMultimodalVideoResponse(
 			MultimodalMediaEndpointVideoStatus,
 			GrokMediaRequestInfo{},
 			nil,
@@ -274,7 +275,7 @@ func TestRenderMultimodalVideoResponse(t *testing.T) {
 
 	t.Run("job_id only payload still yields id", func(t *testing.T) {
 		upstream := []byte(`{"job_id":"job_9","status":"queued"}`)
-		got := renderMultimodalVideoResponse(
+		got := gatewaycore.RenderMultimodalVideoResponse(
 			MultimodalMediaEndpointVideosGenerations,
 			GrokMediaRequestInfo{Model: "seedance"},
 			[]byte(`{"model":"seedance"}`),
@@ -286,7 +287,7 @@ func TestRenderMultimodalVideoResponse(t *testing.T) {
 
 	t.Run("duration -1 omits unknown seconds", func(t *testing.T) {
 		upstream := []byte(`{"id":"task_3","status":"queued"}`)
-		got := renderMultimodalVideoResponse(
+		got := gatewaycore.RenderMultimodalVideoResponse(
 			MultimodalMediaEndpointVideosGenerations,
 			GrokMediaRequestInfo{Model: "seedance", Resolution: "480p", DurationSeconds: VideoBillingMaxDurationSeconds},
 			[]byte(`{"model":"seedance","duration":-1,"resolution":"480p"}`),
@@ -298,7 +299,7 @@ func TestRenderMultimodalVideoResponse(t *testing.T) {
 
 	t.Run("non object payload is untouched", func(t *testing.T) {
 		upstream := []byte(`[{"id":"task_4"}]`)
-		require.JSONEq(t, string(upstream), string(renderMultimodalVideoResponse(
+		require.JSONEq(t, string(upstream), string(gatewaycore.RenderMultimodalVideoResponse(
 			MultimodalMediaEndpointVideoStatus, GrokMediaRequestInfo{}, nil, upstream,
 		)))
 	})

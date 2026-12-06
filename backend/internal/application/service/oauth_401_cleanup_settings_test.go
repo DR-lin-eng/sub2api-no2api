@@ -4,12 +4,13 @@ import (
 	"context"
 	"testing"
 
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/stretchr/testify/require"
 )
 
 func TestOAuth401CleanupSettingsDefaultOffAndRoundTrip(t *testing.T) {
 	repo := &inspectionSettingRepoStub{values: map[string]string{}}
-	svc := NewSettingService(repo, nil)
+	svc := appsettings.NewSettingService(repo, nil)
 
 	settings, err := svc.GetOAuth401CleanupSettings(context.Background())
 	require.NoError(t, err)
@@ -23,7 +24,7 @@ func TestOAuth401CleanupSettingsDefaultOffAndRoundTrip(t *testing.T) {
 
 func TestOAuth401CleanupSettingsMalformedValueFailsClosed(t *testing.T) {
 	repo := &inspectionSettingRepoStub{values: map[string]string{SettingKeyOAuth401CleanupSettings: "{"}}
-	svc := NewSettingService(repo, nil)
+	svc := appsettings.NewSettingService(repo, nil)
 
 	settings, err := svc.GetOAuth401CleanupSettings(context.Background())
 	require.NoError(t, err)

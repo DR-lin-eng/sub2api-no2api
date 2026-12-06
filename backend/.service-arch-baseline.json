@@ -1,0 +1,6 @@
+{
+  "max_root_files": 66,
+  "legacy_files": [
+    "wire.go"
+  ]
+}

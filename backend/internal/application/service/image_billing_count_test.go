@@ -1,6 +1,11 @@
 package service
 
-import "testing"
+import (
+	"testing"
+
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+)
 
 func TestResolveBillableImageCount(t *testing.T) {
 	tests := []struct {
@@ -18,7 +23,7 @@ func TestResolveBillableImageCount(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := resolveBillableImageCount(tt.reported, tt.requested, tt.fallbackToOne); got != tt.want {
+			if got := gatewaycore.ResolveBillableImageCount(tt.reported, tt.requested, tt.fallbackToOne); got != tt.want {
 				t.Fatalf("resolveBillableImageCount(%d, %d, %v) = %d, want %d", tt.reported, tt.requested, tt.fallbackToOne, got, tt.want)
 			}
 		})
@@ -38,10 +43,10 @@ func TestCountOpenAIImageOutputs_OfficialMultiImageResponse(t *testing.T) {
 		"quality": "low"
 	}`)
 
-	if got := countOpenAIResponseImageOutputsFromJSONBytes(body); got != 3 {
+	if got := gatewayprotocol.CountOpenAIResponseImageOutputsFromJSONBytes(body); got != 3 {
 		t.Fatalf("countOpenAIResponseImageOutputsFromJSONBytes() = %d, want 3", got)
 	}
-	if got := resolveBillableImageCount(countOpenAIResponseImageOutputsFromJSONBytes(body), 1, false); got != 3 {
+	if got := gatewaycore.ResolveBillableImageCount(gatewayprotocol.CountOpenAIResponseImageOutputsFromJSONBytes(body), 1, false); got != 3 {
 		t.Fatalf("resolveBillableImageCount() = %d, want 3", got)
 	}
 }

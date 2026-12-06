@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +25,7 @@ func TestIsModelRateLimited(t *testing.T) {
 			name: "official model ID hit - claude-sonnet-4-5",
 			account: &Account{
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-sonnet-4-5": map[string]any{
 							"rate_limit_reset_at": future,
 						},
@@ -43,7 +44,7 @@ func TestIsModelRateLimited(t *testing.T) {
 					},
 				},
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-sonnet-4-5": map[string]any{
 							"rate_limit_reset_at": future,
 						},
@@ -57,7 +58,7 @@ func TestIsModelRateLimited(t *testing.T) {
 			name: "no rate limit - expired",
 			account: &Account{
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-sonnet-4-5": map[string]any{
 							"rate_limit_reset_at": past,
 						},
@@ -71,7 +72,7 @@ func TestIsModelRateLimited(t *testing.T) {
 			name: "no rate limit - no matching key",
 			account: &Account{
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"gemini-3-flash": map[string]any{
 							"rate_limit_reset_at": future,
 						},
@@ -97,7 +98,7 @@ func TestIsModelRateLimited(t *testing.T) {
 			name: "gemini model hit",
 			account: &Account{
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"gemini-3-pro-high": map[string]any{
 							"rate_limit_reset_at": future,
 						},
@@ -112,7 +113,7 @@ func TestIsModelRateLimited(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"gemini-3-pro-high": map[string]any{
 							"rate_limit_reset_at": future,
 						},
@@ -127,8 +128,8 @@ func TestIsModelRateLimited(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
-						antigravityGeminiModelRateLimitKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
+						domain.AntigravityGeminiModelRateLimitKey: map[string]any{
 							"rate_limit_reset_at": future,
 						},
 					},
@@ -142,8 +143,8 @@ func TestIsModelRateLimited(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
-						antigravityGeminiModelRateLimitKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
+						domain.AntigravityGeminiModelRateLimitKey: map[string]any{
 							"rate_limit_reset_at": future,
 						},
 					},
@@ -157,7 +158,7 @@ func TestIsModelRateLimited(t *testing.T) {
 			account: &Account{
 				Platform: PlatformGemini,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"gemini-3-pro-high": map[string]any{
 							"rate_limit_reset_at": future,
 						},
@@ -172,7 +173,7 @@ func TestIsModelRateLimited(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-opus-4-6-thinking": map[string]any{
 							"rate_limit_reset_at": future,
 						},
@@ -186,7 +187,7 @@ func TestIsModelRateLimited(t *testing.T) {
 			name: "no scope fallback - claude_sonnet should not match",
 			account: &Account{
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude_sonnet": map[string]any{
 							"rate_limit_reset_at": future,
 						},
@@ -201,8 +202,8 @@ func TestIsModelRateLimited(t *testing.T) {
 			account: &Account{
 				Platform: PlatformOpenAI,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
-						openAIImageGenerationRateLimitKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
+						domain.OpenAIImageGenerationRateLimitKey: map[string]any{
 							"rate_limit_reset_at": future,
 						},
 					},
@@ -216,8 +217,8 @@ func TestIsModelRateLimited(t *testing.T) {
 			account: &Account{
 				Platform: PlatformOpenAI,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
-						openAIImageGenerationRateLimitKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
+						domain.OpenAIImageGenerationRateLimitKey: map[string]any{
 							"rate_limit_reset_at": future,
 						},
 					},
@@ -230,7 +231,7 @@ func TestIsModelRateLimited(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := tt.account.isModelRateLimitedWithContext(context.Background(), tt.requestedModel)
+			result := tt.account.IsModelRateLimitedWithContext(context.Background(), tt.requestedModel)
 			if result != tt.expected {
 				t.Errorf("isModelRateLimited(%q) = %v, want %v", tt.requestedModel, result, tt.expected)
 			}
@@ -243,16 +244,16 @@ func TestIsModelRateLimited_OpenAIImageGenerationIntentBlocksTextModelImageTool(
 	account := &Account{
 		Platform: PlatformOpenAI,
 		Extra: map[string]any{
-			modelRateLimitsKey: map[string]any{
-				openAIImageGenerationRateLimitKey: map[string]any{
+			domain.ModelRateLimitsKey: map[string]any{
+				domain.OpenAIImageGenerationRateLimitKey: map[string]any{
 					"rate_limit_reset_at": future,
 				},
 			},
 		},
 	}
 
-	require.False(t, account.isModelRateLimitedWithContext(context.Background(), "gpt-5.4"))
-	require.True(t, account.isModelRateLimitedWithContext(WithOpenAIImageGenerationIntent(context.Background()), "gpt-5.4"))
+	require.False(t, account.IsModelRateLimitedWithContext(context.Background(), "gpt-5.4"))
+	require.True(t, account.IsModelRateLimitedWithContext(domain.WithOpenAIImageGenerationIntent(context.Background()), "gpt-5.4"))
 }
 
 func TestIsModelRateLimited_Antigravity_ThinkingAffectsModelKey(t *testing.T) {
@@ -262,7 +263,7 @@ func TestIsModelRateLimited_Antigravity_ThinkingAffectsModelKey(t *testing.T) {
 	account := &Account{
 		Platform: PlatformAntigravity,
 		Extra: map[string]any{
-			modelRateLimitsKey: map[string]any{
+			domain.ModelRateLimitsKey: map[string]any{
 				"claude-sonnet-4-5-thinking": map[string]any{
 					"rate_limit_reset_at": future,
 				},
@@ -271,7 +272,7 @@ func TestIsModelRateLimited_Antigravity_ThinkingAffectsModelKey(t *testing.T) {
 	}
 
 	ctx := context.WithValue(context.Background(), ctxkey.ThinkingEnabled, true)
-	if !account.isModelRateLimitedWithContext(ctx, "claude-sonnet-4-5") {
+	if !account.IsModelRateLimitedWithContext(ctx, "claude-sonnet-4-5") {
 		t.Errorf("expected model to be rate limited")
 	}
 }
@@ -300,7 +301,7 @@ func TestGetModelRateLimitRemainingTime(t *testing.T) {
 			name: "model rate limited - direct hit",
 			account: &Account{
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-sonnet-4-5": map[string]any{
 							"rate_limit_reset_at": future10m,
 						},
@@ -320,7 +321,7 @@ func TestGetModelRateLimitRemainingTime(t *testing.T) {
 					},
 				},
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-sonnet-4-5": map[string]any{
 							"rate_limit_reset_at": future5m,
 						},
@@ -335,7 +336,7 @@ func TestGetModelRateLimitRemainingTime(t *testing.T) {
 			name: "expired rate limit",
 			account: &Account{
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-sonnet-4-5": map[string]any{
 							"rate_limit_reset_at": past,
 						},
@@ -357,7 +358,7 @@ func TestGetModelRateLimitRemainingTime(t *testing.T) {
 			name: "no scope fallback",
 			account: &Account{
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude_sonnet": map[string]any{
 							"rate_limit_reset_at": future5m,
 						},
@@ -373,7 +374,7 @@ func TestGetModelRateLimitRemainingTime(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-opus-4-6-thinking": map[string]any{
 							"rate_limit_reset_at": future5m,
 						},
@@ -389,8 +390,8 @@ func TestGetModelRateLimitRemainingTime(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
-						antigravityGeminiModelRateLimitKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
+						domain.AntigravityGeminiModelRateLimitKey: map[string]any{
 							"rate_limit_reset_at": future10m,
 						},
 					},
@@ -405,8 +406,8 @@ func TestGetModelRateLimitRemainingTime(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
-						antigravityGeminiModelRateLimitKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
+						domain.AntigravityGeminiModelRateLimitKey: map[string]any{
 							"rate_limit_reset_at": future10m,
 						},
 					},
@@ -452,7 +453,7 @@ func TestGetRateLimitRemainingTime(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-sonnet-4-5": map[string]any{
 							"rate_limit_reset_at": future15m,
 						},
@@ -468,7 +469,7 @@ func TestGetRateLimitRemainingTime(t *testing.T) {
 			account: &Account{
 				Platform: PlatformAntigravity,
 				Extra: map[string]any{
-					modelRateLimitsKey: map[string]any{
+					domain.ModelRateLimitsKey: map[string]any{
 						"claude-sonnet-4-5": map[string]any{
 							"rate_limit_reset_at": future5m,
 						},
@@ -507,8 +508,8 @@ func TestIsModelRateLimited_AnthropicFableFamilyKey(t *testing.T) {
 	account := &Account{
 		Platform: PlatformAnthropic,
 		Extra: map[string]any{
-			modelRateLimitsKey: map[string]any{
-				anthropicFableRateLimitKey: map[string]any{
+			domain.ModelRateLimitsKey: map[string]any{
+				domain.AnthropicFableRateLimitKey: map[string]any{
 					"rate_limit_reset_at": future,
 				},
 			},
@@ -528,7 +529,7 @@ func TestIsModelRateLimited_AnthropicFableFamilyKey(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.requestedModel, func(t *testing.T) {
-			got := account.isModelRateLimitedWithContext(context.Background(), tc.requestedModel)
+			got := account.IsModelRateLimitedWithContext(context.Background(), tc.requestedModel)
 			require.Equal(t, tc.expected, got)
 			remaining := account.GetModelRateLimitRemainingTimeWithContext(context.Background(), tc.requestedModel)
 			require.Equal(t, tc.expected, remaining > 0)
@@ -537,9 +538,9 @@ func TestIsModelRateLimited_AnthropicFableFamilyKey(t *testing.T) {
 }
 
 func TestIsAnthropicFableModel(t *testing.T) {
-	require.True(t, isAnthropicFableModel("claude-fable-5"))
-	require.True(t, isAnthropicFableModel("claude-fable-5[1m]"))
-	require.True(t, isAnthropicFableModel("Claude-Fable-5"))
-	require.False(t, isAnthropicFableModel("claude-sonnet-4-6"))
-	require.False(t, isAnthropicFableModel(""))
+	require.True(t, domain.IsAnthropicFableModel("claude-fable-5"))
+	require.True(t, domain.IsAnthropicFableModel("claude-fable-5[1m]"))
+	require.True(t, domain.IsAnthropicFableModel("Claude-Fable-5"))
+	require.False(t, domain.IsAnthropicFableModel("claude-sonnet-4-6"))
+	require.False(t, domain.IsAnthropicFableModel(""))
 }

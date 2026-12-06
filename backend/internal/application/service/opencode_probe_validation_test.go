@@ -18,7 +18,7 @@ func TestOpenCodeProbeRejectsModelsForDedicatedEndpoints(t *testing.T) {
 			ctx, _ := gin.CreateTestContext(writer)
 			ctx.Request = httptest.NewRequest(http.MethodPost, "/test", nil)
 			account := &Account{Platform: PlatformOpenCodeGo, Type: AccountTypeAPIKey, Credentials: map[string]any{"api_key": "fixture"}}
-			err := (&AccountTestService{}).testOpenAIAccountConnection(ctx, account, model, "", "")
+			err := (&AccountTestService{}).TestOpenAIAccountConnection(ctx, account, model, "", "")
 			require.Error(t, err)
 			require.Contains(t, writer.Body.String(), "not supported on OpenCode standard gateway")
 		})

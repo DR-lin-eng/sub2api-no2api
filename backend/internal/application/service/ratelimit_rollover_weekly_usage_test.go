@@ -9,12 +9,14 @@ import (
 	"testing"
 	"time"
 
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 // applyExtraCalls applies UpdateExtra calls the way the JSONB merge does:
 // a nil value is stored as JSON null.
-func applyExtraCalls(extra map[string]any, calls []ueCall) map[string]any {
+func applyExtraCalls(extra map[string]any, calls []testutil.UeCall) map[string]any {
 	merged := maps.Clone(extra)
 	for _, call := range calls {
 		maps.Copy(merged, call.Updates)
@@ -46,78 +48,20 @@ func TestUpdateSessionWindow_RolloverKeepsCurrentWeeklyReadings(t *testing.T) {
 	headers.Set("anthropic-ratelimit-unified-7d-utilization", "0.71")
 	headers.Set("anthropic-ratelimit-unified-7d-reset", strconv.FormatInt(weeklyReset, 10))
 
-	repo := &sessionWindowMockRepo{}
+	repo := &testutil.SessionWindowMockRepo{}
 	newRateLimitServiceForTest(repo).UpdateSessionWindow(context.Background(), account, headers)
 
-	require.Len(t, repo.updateExtraCalls, 2, "rollover clear, then the new sample")
-	require.Equal(t, map[string]any{"session_window_utilization": nil}, repo.updateExtraCalls[0].Updates)
+	require.Len(t, repo.UpdateExtraCalls, 2, "rollover clear, then the new sample")
+	require.Equal(t, map[string]any{"session_window_utilization": nil}, repo.UpdateExtraCalls[0].Updates)
 
-	merged := applyExtraCalls(extra, repo.updateExtraCalls)
+	merged := applyExtraCalls(extra, repo.UpdateExtraCalls)
 	require.Equal(t, 0.05, merged["session_window_utilization"])
 	require.Equal(t, 0.71, merged["passive_usage_7d_utilization"])
 	require.Equal(t, 1.0, merged["passive_usage_7d_oi_utilization"], "7d F reading must survive a non-Fable rollover")
 	require.Equal(t, json.Number(strconv.FormatInt(weeklyReset, 10)), merged["passive_usage_7d_oi_reset"])
 	require.NotNil(t, merged["passive_usage_sampled_at"])
 
-	fable := buildPassiveUsageWindow(merged, "passive_usage_7d_oi_utilization", "passive_usage_7d_oi_reset")
+	fable := appaccounts.BuildPassiveUsageWindow(merged, "passive_usage_7d_oi_utilization", "passive_usage_7d_oi_reset")
 	require.NotNil(t, fable)
 	require.Equal(t, 100.0, fable.Utilization)
-}
-
-func TestRolloverPassiveUsageClears(t *testing.T) {
-	now := time.Now()
-	future := now.Add(24 * time.Hour).Unix()
-	past := now.Add(-time.Hour).Unix()
-	weekly := []string{"passive_usage_7d_utilization", "passive_usage_7d_reset"}
-	fable := []string{"passive_usage_7d_oi_utilization", "passive_usage_7d_oi_reset"}
-
-	for _, tc := range []struct {
-		name        string
-		extra       map[string]any
-		cleared     []string
-		kept        []string
-		clearSample bool
-	}{
-		{
-			name:  "both current",
-			extra: map[string]any{"passive_usage_7d_reset": future, "passive_usage_7d_oi_reset": float64(future)},
-			kept:  append(weekly, fable...),
-		},
-		{
-			name:    "weekly expired, fable current",
-			extra:   map[string]any{"passive_usage_7d_reset": past, "passive_usage_7d_oi_reset": strconv.FormatInt(future, 10)},
-			cleared: weekly,
-			kept:    fable,
-		},
-		{
-			name:        "reading without reset is stale",
-			extra:       map[string]any{"passive_usage_7d_utilization": 0.4, "passive_usage_7d_oi_reset": nil},
-			cleared:     append(weekly, fable...),
-			clearSample: true,
-		},
-		{
-			name:        "no extra",
-			cleared:     append(weekly, fable...),
-			clearSample: true,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			updates := rolloverPassiveUsageClears(tc.extra, now)
-			require.Contains(t, updates, "session_window_utilization")
-			require.Nil(t, updates["session_window_utilization"])
-			for _, key := range tc.cleared {
-				value, present := updates[key]
-				require.True(t, present, key)
-				require.Nil(t, value, key)
-			}
-			for _, key := range tc.kept {
-				require.NotContains(t, updates, key)
-			}
-			if tc.clearSample {
-				require.Contains(t, updates, "passive_usage_sampled_at")
-			} else {
-				require.NotContains(t, updates, "passive_usage_sampled_at")
-			}
-		})
-	}
 }

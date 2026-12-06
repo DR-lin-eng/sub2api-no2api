@@ -13,8 +13,11 @@ import (
 	"testing"
 	"time"
 
+	vertexupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/vertex"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/servertiming"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -25,51 +28,51 @@ func TestVertexServiceAccountHTTPClientExplicitIPv6DisabledFailsClosed(t *testin
 		platformegress.IPv6PoolRoute("2001:db8::10", 1, 1, false),
 		platformegress.Policy{},
 	)
-	_, err := newVertexServiceAccountHTTPClientForContext(ctx, "")
+	_, err := vertexupstream.NewVertexServiceAccountHTTPClientForContext(ctx, "")
 	require.ErrorIs(t, err, platformegress.ErrIPv6Disabled)
 }
 
 func TestBuildVertexGeminiURL(t *testing.T) {
-	got, err := buildVertexGeminiURL("my-project", "us-central1", "gemini-3-pro", "streamGenerateContent", true)
+	got, err := vertexupstream.BuildVertexGeminiURL("my-project", "us-central1", "gemini-3-pro", "streamGenerateContent", true)
 	require.NoError(t, err)
 	require.Equal(t, "https://us-central1-aiplatform.googleapis.com/v1/projects/my-project/locations/us-central1/publishers/google/models/gemini-3-pro:streamGenerateContent?alt=sse", got)
 }
 
 func TestBuildVertexGeminiURLUsesGlobalEndpointHost(t *testing.T) {
-	got, err := buildVertexGeminiURL("my-project", "global", "gemini-3-flash-preview", "streamGenerateContent", true)
+	got, err := vertexupstream.BuildVertexGeminiURL("my-project", "global", "gemini-3-flash-preview", "streamGenerateContent", true)
 	require.NoError(t, err)
 	require.Equal(t, "https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/google/models/gemini-3-flash-preview:streamGenerateContent?alt=sse", got)
 }
 
 func TestBuildVertexAnthropicURL(t *testing.T) {
-	got, err := buildVertexAnthropicURL("my-project", "us-east5", "claude-sonnet-4-5@20250929", false)
+	got, err := vertexupstream.BuildVertexAnthropicURL("my-project", "us-east5", "claude-sonnet-4-5@20250929", false)
 	require.NoError(t, err)
 	require.Equal(t, "https://us-east5-aiplatform.googleapis.com/v1/projects/my-project/locations/us-east5/publishers/anthropic/models/claude-sonnet-4-5@20250929:rawPredict", got)
 }
 
 func TestBuildVertexAnthropicURLUsesGlobalEndpointHost(t *testing.T) {
-	got, err := buildVertexAnthropicURL("my-project", "global", "claude-haiku-4-5@20251001", true)
+	got, err := vertexupstream.BuildVertexAnthropicURL("my-project", "global", "claude-haiku-4-5@20251001", true)
 	require.NoError(t, err)
 	require.Equal(t, "https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/anthropic/models/claude-haiku-4-5@20251001:streamRawPredict", got)
 }
 
 func TestNormalizeVertexAnthropicModelID(t *testing.T) {
-	require.Equal(t, "claude-sonnet-4-5@20250929", normalizeVertexAnthropicModelID("claude-sonnet-4-5-20250929"))
-	require.Equal(t, "claude-sonnet-4-5@20250929", normalizeVertexAnthropicModelID("claude-sonnet-4-5@20250929"))
-	require.Equal(t, "claude-sonnet-4-6", normalizeVertexAnthropicModelID("claude-sonnet-4-6"))
+	require.Equal(t, "claude-sonnet-4-5@20250929", vertexupstream.NormalizeVertexAnthropicModelID("claude-sonnet-4-5-20250929"))
+	require.Equal(t, "claude-sonnet-4-5@20250929", vertexupstream.NormalizeVertexAnthropicModelID("claude-sonnet-4-5@20250929"))
+	require.Equal(t, "claude-sonnet-4-6", vertexupstream.NormalizeVertexAnthropicModelID("claude-sonnet-4-6"))
 }
 
 func TestBuildVertexAnthropicRequestBody(t *testing.T) {
-	got, err := buildVertexAnthropicRequestBody([]byte(`{"model":"claude-sonnet-4-5","anthropic_version":"2023-06-01","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`))
+	got, err := vertexupstream.BuildVertexAnthropicRequestBody([]byte(`{"model":"claude-sonnet-4-5","anthropic_version":"2023-06-01","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`))
 	require.NoError(t, err)
 	require.Equal(t, "", gjson.GetBytes(got, "model").String())
-	require.Equal(t, vertexAnthropicVersion, gjson.GetBytes(got, "anthropic_version").String())
+	require.Equal(t, domain.VertexAnthropicVersion, gjson.GetBytes(got, "anthropic_version").String())
 	require.Equal(t, int64(64), gjson.GetBytes(got, "max_tokens").Int())
 	require.Equal(t, "hi", gjson.GetBytes(got, "messages.0.content").String())
 }
 
 func TestBuildVertexGeminiURLRejectsInvalidLocation(t *testing.T) {
-	_, err := buildVertexGeminiURL("my-project", "us-central1/path", "gemini-3-pro", "generateContent", false)
+	_, err := vertexupstream.BuildVertexGeminiURL("my-project", "us-central1/path", "gemini-3-pro", "generateContent", false)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "invalid vertex location")
 }
@@ -89,11 +92,11 @@ func TestParseVertexServiceAccountKey(t *testing.T) {
 			"service_account_json": raw,
 		},
 	}
-	key, err := parseVertexServiceAccountKey(account)
+	key, err := domain.ParseVertexServiceAccountKey(account)
 	require.NoError(t, err)
 	require.Equal(t, "vertex-proj", key.ProjectID)
 	require.Equal(t, "svc@vertex-proj.iam.gserviceaccount.com", key.ClientEmail)
-	require.Equal(t, vertexDefaultTokenURL, key.TokenURI)
+	require.Equal(t, domain.VertexDefaultTokenURL, key.TokenURI)
 	require.True(t, strings.Contains(key.PrivateKey, "BEGIN PRIVATE KEY"))
 }
 
@@ -108,9 +111,9 @@ func TestVertexServiceAccountProxyURL(t *testing.T) {
 		},
 	}
 
-	require.Equal(t, "http://proxy.example.com:8080", vertexServiceAccountProxyURL(account))
-	require.Empty(t, vertexServiceAccountProxyURL(&Account{Proxy: account.Proxy}))
-	require.Empty(t, vertexServiceAccountProxyURL(&Account{ProxyID: &proxyID}))
+	require.Equal(t, "http://proxy.example.com:8080", vertexupstream.VertexServiceAccountProxyURL(account))
+	require.Empty(t, vertexupstream.VertexServiceAccountProxyURL(&Account{Proxy: account.Proxy}))
+	require.Empty(t, vertexupstream.VertexServiceAccountProxyURL(&Account{ProxyID: &proxyID}))
 }
 
 func TestVertexServiceAccountHTTPClientRecordsDependency(t *testing.T) {
@@ -119,7 +122,7 @@ func TestVertexServiceAccountHTTPClientRecordsDependency(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := newVertexServiceAccountHTTPClient("")
+	client, err := vertexupstream.NewVertexServiceAccountHTTPClient("")
 	require.NoError(t, err)
 	collector := servertiming.New(time.Now())
 	ctx := servertiming.WithCollector(context.Background(), collector)
@@ -148,7 +151,7 @@ func TestExchangeVertexServiceAccountTokenUsesProxy(t *testing.T) {
 		require.Equal(t, "urn:ietf:params:oauth:grant-type:jwt-bearer", r.PostForm.Get("grant_type"))
 
 		w.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.NewEncoder(w).Encode(vertexTokenResponse{
+		require.NoError(t, json.NewEncoder(w).Encode(vertexupstream.VertexTokenResponse{
 			AccessToken: "proxied-token",
 			TokenType:   "Bearer",
 			ExpiresIn:   3600,
@@ -156,13 +159,13 @@ func TestExchangeVertexServiceAccountTokenUsesProxy(t *testing.T) {
 	}))
 	defer proxy.Close()
 
-	key := &vertexServiceAccountKey{
+	key := &domain.VertexServiceAccountKey{
 		ClientEmail: "svc@example.iam.gserviceaccount.com",
 		PrivateKey:  string(pemBytes),
 		TokenURI:    "http://oauth2.googleapis.com/token",
 	}
 
-	token, ttl, err := exchangeVertexServiceAccountToken(contextWithTestTimeout(t), key, proxy.URL)
+	token, ttl, err := vertexupstream.ExchangeVertexServiceAccountToken(testutil.ContextWithTestTimeout(t), key, proxy.URL)
 	require.NoError(t, err)
 	require.Equal(t, "proxied-token", token)
 	require.Equal(t, 55*time.Minute, ttl)
@@ -173,11 +176,4 @@ func TestExchangeVertexServiceAccountTokenUsesProxy(t *testing.T) {
 	default:
 		t.Fatal("token request did not reach proxy")
 	}
-}
-
-func contextWithTestTimeout(t *testing.T) context.Context {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	t.Cleanup(cancel)
-	return ctx
 }

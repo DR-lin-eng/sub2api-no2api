@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	clientidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,12 +16,15 @@ type identityCacheStub struct {
 func (s *identityCacheStub) GetFingerprint(_ context.Context, _ int64) (*Fingerprint, error) {
 	return nil, nil
 }
+
 func (s *identityCacheStub) SetFingerprint(_ context.Context, _ int64, _ *Fingerprint) error {
 	return nil
 }
+
 func (s *identityCacheStub) GetMaskedSessionID(_ context.Context, _ int64) (string, error) {
 	return s.maskedSessionID, nil
 }
+
 func (s *identityCacheStub) SetMaskedSessionID(_ context.Context, _ int64, sessionID string) error {
 	s.maskedSessionID = sessionID
 	return nil
@@ -28,9 +32,9 @@ func (s *identityCacheStub) SetMaskedSessionID(_ context.Context, _ int64, sessi
 
 func TestIdentityService_RewriteUserID_PreservesTopLevelFieldOrder(t *testing.T) {
 	cache := &identityCacheStub{}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
-	originalUserID := FormatMetadataUserID(
+	originalUserID := clientidentity.FormatMetadataUserID(
 		"d61f76d0730d2b920763648949bad5c79742155c27037fc77ac3f9805cb90169",
 		"",
 		"7578cf37-aaca-46e4-a45c-71285d9dbb83",
@@ -49,9 +53,9 @@ func TestIdentityService_RewriteUserID_PreservesTopLevelFieldOrder(t *testing.T)
 
 func TestIdentityService_RewriteUserIDWithMasking_PreservesTopLevelFieldOrder(t *testing.T) {
 	cache := &identityCacheStub{maskedSessionID: "11111111-2222-4333-8444-555555555555"}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
-	originalUserID := FormatMetadataUserID(
+	originalUserID := clientidentity.FormatMetadataUserID(
 		"d61f76d0730d2b920763648949bad5c79742155c27037fc77ac3f9805cb90169",
 		"",
 		"7578cf37-aaca-46e4-a45c-71285d9dbb83",

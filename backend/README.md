@@ -26,7 +26,7 @@
 
 推荐依赖方向为 `transport -> application -> domain`。`infrastructure` 实现 application 定义的端口，并只在 Wire/启动装配处与具体实现绑定。`shared` 不得依赖 application、transport 或 infrastructure。
 
-现有 `application/service` 仍是较大的兼容包。新增独立功能优先放入 `modules/<domain>`，再通过小接口接入 application；不要继续创建新的横向万能包。
+`application/gateway`、`scheduler`、`billing`、`identity` 等子包拥有各自用例；`application/service` 保留兼容别名、构造器转发和跨域装配。共享实体和端口在 `domain` 与 `ports`。新增独立功能优先放入 `modules/<domain>`，再通过小接口接入 application；不要继续创建新的横向万能包。
 
 ## 维护规则
 

@@ -3,6 +3,8 @@ package service
 import (
 	"net/http"
 	"testing"
+
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 )
 
 func TestIsUpstreamModelNotFoundError(t *testing.T) {
@@ -52,7 +54,7 @@ func TestIsUpstreamModelNotFoundError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := isUpstreamModelNotFoundError(tt.statusCode, tt.body); got != tt.want {
+			if got := gatewayprotocol.IsUpstreamModelNotFoundError(tt.statusCode, tt.body); got != tt.want {
 				t.Fatalf("isUpstreamModelNotFoundError() = %v, want %v", got, tt.want)
 			}
 		})
@@ -60,7 +62,7 @@ func TestIsUpstreamModelNotFoundError(t *testing.T) {
 }
 
 func TestAntigravityModelNotFoundKeepsBare404Fallback(t *testing.T) {
-	if !isModelNotFoundError(http.StatusNotFound, []byte(`endpoint not found`)) {
+	if !gatewayprotocol.IsModelNotFoundError(http.StatusNotFound, []byte(`endpoint not found`)) {
 		t.Fatal("antigravity model-not-found helper should keep bare 404 fallback")
 	}
 }
@@ -106,7 +108,7 @@ func TestIsOpenAICodexPlanGatedModelError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := isOpenAICodexPlanGatedModelError(tt.statusCode, tt.body); got != tt.want {
+			if got := gatewayprotocol.IsOpenAICodexPlanGatedModelError(tt.statusCode, tt.body); got != tt.want {
 				t.Fatalf("isOpenAICodexPlanGatedModelError() = %v, want %v", got, tt.want)
 			}
 		})

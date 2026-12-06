@@ -10,6 +10,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
+
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/infrastructure/repository"
@@ -37,6 +43,12 @@ type Application struct {
 
 func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	wire.Build(
+		wire.Bind(new(appbilling.BillingAPIKeyRateLimitLoader), new(service.APIKeyRepository)),
+		wire.Bind(new(subscription.BillingCacheInvalidator), new(*service.BillingCacheService)),
+		wire.Bind(new(content.EmailSender), new(*service.EmailService)),
+		wire.Bind(new(batchimage.ModelPricingReader), new(*service.ModelPricingResolver)),
+		wire.Bind(new(channelmonitor.ChannelLookup), new(service.ChannelRepository)),
+		wire.Bind(new(channelmonitor.ChannelMonitorGroupRepository), new(service.GroupRepository)),
 		// Infrastructure layer ProviderSets
 		config.ProviderSet,
 

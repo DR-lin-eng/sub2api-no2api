@@ -6,6 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/stretchr/testify/require"
 )
@@ -13,21 +17,21 @@ import (
 func TestGPT6SolAndLunaModelIdentityAndCapabilities(t *testing.T) {
 	for _, model := range []string{"gpt-6-sol", "gpt-6-luna"} {
 		t.Run(model, func(t *testing.T) {
-			require.Equal(t, model, normalizeKnownOpenAICodexModel(model))
-			require.Equal(t, model, normalizeKnownOpenAICodexModel("openai/"+model+"-2026-09-22"))
-			require.Equal(t, model, normalizeKnownOpenAICodexModel("gpt6_"+model[len("gpt-6-"):]+"-max"))
-			require.True(t, isOpenAIOAuthServableModel(model))
-			require.True(t, isOpenAIGPT6Model(model))
-			require.True(t, codexManifestKnownImageInputModel(model))
-			require.True(t, codexManifestKnownPriorityTierModel(model))
-			require.True(t, shouldAutoInjectPromptCacheKeyForCompat(model))
-			require.Equal(t, "max", normalizeOpenAIReasoningEffortForModel("max", model))
+			require.Equal(t, model, domain.NormalizeKnownOpenAICodexModel(model))
+			require.Equal(t, model, domain.NormalizeKnownOpenAICodexModel("openai/"+model+"-2026-09-22"))
+			require.Equal(t, model, domain.NormalizeKnownOpenAICodexModel("gpt6_"+model[len("gpt-6-"):]+"-max"))
+			require.True(t, domain.IsOpenAIOAuthServableModel(model))
+			require.True(t, domain.IsOpenAIGPT6Model(model))
+			require.True(t, gatewaycore.CodexManifestKnownImageInputModel(model))
+			require.True(t, gatewaycore.CodexManifestKnownPriorityTierModel(model))
+			require.True(t, gatewaycore.ShouldAutoInjectPromptCacheKeyForCompat(model))
+			require.Equal(t, "max", gatewayprotocol.NormalizeOpenAIReasoningEffortForModel("max", model))
 		})
 	}
 
-	require.Empty(t, normalizeKnownOpenAICodexModel("gpt-6-orion"))
-	require.False(t, isOpenAIGPT6Model("gpt-6-orion"))
-	require.False(t, shouldAutoInjectPromptCacheKeyForCompat("gpt-6-orion"))
+	require.Empty(t, domain.NormalizeKnownOpenAICodexModel("gpt-6-orion"))
+	require.False(t, domain.IsOpenAIGPT6Model("gpt-6-orion"))
+	require.False(t, gatewaycore.ShouldAutoInjectPromptCacheKeyForCompat("gpt-6-orion"))
 }
 
 func TestGPT6SolAndLunaOfficialFallbackPricing(t *testing.T) {
@@ -43,7 +47,7 @@ func TestGPT6SolAndLunaOfficialFallbackPricing(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.model, func(t *testing.T) {
-			svc := NewBillingService(&config.Config{}, nil)
+			svc := appbilling.NewBillingService(&config.Config{}, nil)
 			pricing, err := svc.GetModelPricing(tt.model)
 			require.NoError(t, err)
 			require.InDelta(t, tt.input, pricing.InputPricePerToken, 1e-15)
@@ -71,13 +75,13 @@ func TestGPT6SolAndLunaOfficialFallbackPricing(t *testing.T) {
 }
 
 func TestGPT61SolOfficialFallbackPricing(t *testing.T) {
-	require.Equal(t, "gpt-6.1-sol", normalizeKnownOpenAICodexModel("gpt6.1_sol-max"))
-	require.True(t, isOpenAIOAuthServableModel("gpt-6.1-sol"))
-	require.True(t, codexManifestKnownImageInputModel("gpt-6.1-sol"))
-	require.True(t, codexManifestKnownPriorityTierModel("gpt-6.1-sol"))
-	require.Equal(t, "low", normalizeOpenAIReasoningEffortForModel("none", "gpt-6.1-sol"))
+	require.Equal(t, "gpt-6.1-sol", domain.NormalizeKnownOpenAICodexModel("gpt6.1_sol-max"))
+	require.True(t, domain.IsOpenAIOAuthServableModel("gpt-6.1-sol"))
+	require.True(t, gatewaycore.CodexManifestKnownImageInputModel("gpt-6.1-sol"))
+	require.True(t, gatewaycore.CodexManifestKnownPriorityTierModel("gpt-6.1-sol"))
+	require.Equal(t, "low", gatewayprotocol.NormalizeOpenAIReasoningEffortForModel("none", "gpt-6.1-sol"))
 
-	svc := NewBillingService(&config.Config{}, nil)
+	svc := appbilling.NewBillingService(&config.Config{}, nil)
 	pricing, err := svc.GetModelPricing("gpt-6.1-sol")
 	require.NoError(t, err)
 	require.InDelta(t, 2e-6, pricing.InputPricePerToken, 1e-15)
@@ -85,9 +89,9 @@ func TestGPT61SolOfficialFallbackPricing(t *testing.T) {
 	require.InDelta(t, 2.5e-6, pricing.CacheCreationPricePerToken, 1e-15)
 	require.InDelta(t, 10e-6, pricing.OutputPricePerToken, 1e-15)
 
-	pricingSvc := &PricingService{pricingData: map[string]*LiteLLMModelPricing{
+	pricingSvc := appbilling.NewPricingServiceWithSnapshot(nil, map[string]*LiteLLMModelPricing{
 		"gpt-5.1-codex": {InputCostPerToken: 1.25e-6},
-	}}
+	})
 	static := pricingSvc.GetModelPricing("openai/gpt6.1_sol")
 	require.NotNil(t, static)
 	require.InDelta(t, 2e-6, static.InputCostPerToken, 1e-15)
@@ -105,8 +109,8 @@ func TestGPT6SolAndLunaBundledPricingCatalog(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", "resources", "model-pricing", "model_prices_and_context_window.json"))
 	require.NoError(t, err)
 
-	pricingSvc := &PricingService{}
-	catalog, err := pricingSvc.parsePricingData(data)
+	pricingSvc := appbilling.NewPricingServiceWithSnapshot(nil, nil)
+	catalog, err := pricingSvc.ParsePricingData(data)
 	require.NoError(t, err)
 	for model, input := range map[string]float64{"gpt-6.1-sol": 2e-6, "gpt-6-sol": 2e-6, "gpt-6-luna": 0.1e-6} {
 		pricing := catalog[model]

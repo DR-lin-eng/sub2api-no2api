@@ -1,0 +1,34 @@
+{
+  "limitations": "Checks name presence in test files, including all build-tag variants; does not prove unchanged bodies or actual test execution. Runtime evidence is the full default/unit/integration and race matrix.",
+  "missing_count": 1,
+  "missing_named_declarations": [
+    {
+      "File": "risk_control_allowlist_test.go",
+      "Name": "TestCyberPolicyLogOnly_UsesCachedRuntimeAndKeepsLastValidListOnParseError"
+    }
+  ],
+  "source_commit": "216e0f84f",
+  "source_test_benchmark_fuzz_example_declarations": 8484,
+  "directly_retained_declarations": 8483,
+  "reviewed_owner_splits": [
+    {
+      "original": {
+        "File": "risk_control_allowlist_test.go",
+        "Name": "TestCyberPolicyLogOnly_UsesCachedRuntimeAndKeepsLastValidListOnParseError"
+      },
+      "targets": [
+        {
+          "file": "backend/internal/application/gateway/risk_control_allowlist_test.go",
+          "name": "TestCyberPolicyLogOnly_UsesCachedRuntime"
+        },
+        {
+          "file": "backend/internal/application/settings/risk_control_allowlist_test.go",
+          "name": "TestCyberPolicySettingsKeepLastValidListOnParseError"
+        }
+      ],
+      "review": "Original gateway-cache assertions remain in the gateway test; malformed-list and private cache preservation assertions remain in the settings test. The same final assertion message is retained."
+    }
+  ],
+  "unresolved_missing_count": 0,
+  "missing_count_explanation": "Raw name comparison reports one changed name. It was reviewed against the original source and split by ownership into the two tests above."
+}

@@ -16,29 +16,19 @@ import (
 	"testing"
 	"time"
 
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
-
-type bedrockErrorRepoStub struct {
-	tempUnschedScopeRepoStub
-	errorMessages []string
-	rateLimitedAt []time.Time
-}
-
-func (r *bedrockErrorRepoStub) SetError(_ context.Context, _ int64, msg string) error {
-	r.errorCalls++
-	r.errorMessages = append(r.errorMessages, msg)
-	return nil
-}
-
-func (r *bedrockErrorRepoStub) SetRateLimited(_ context.Context, _ int64, resetAt time.Time) error {
-	r.rateLimitedAt = append(r.rateLimitedAt, resetAt)
-	return nil
-}
 
 type bedrockErrorUpstreamStub struct {
 	status  int
@@ -62,31 +52,6 @@ func (u *bedrockErrorUpstreamStub) DoWithTLS(req *http.Request, _ string, _ int6
 	return &http.Response{StatusCode: u.status, Header: header, Body: io.NopCloser(bytes.NewReader(u.body))}, nil
 }
 
-func newBedrockErrorTestAccount(rules ...map[string]any) *Account {
-	account := &Account{
-		ID:          77,
-		Name:        "bedrock-error-test",
-		Platform:    PlatformAnthropic,
-		Type:        AccountTypeBedrock,
-		Status:      StatusActive,
-		Schedulable: true,
-		Credentials: map[string]any{
-			"auth_mode":  "apikey",
-			"api_key":    "bedrock-key",
-			"aws_region": "us-east-1",
-		},
-	}
-	if len(rules) > 0 {
-		raw := make([]any, 0, len(rules))
-		for _, rule := range rules {
-			raw = append(raw, rule)
-		}
-		account.Credentials["temp_unschedulable_enabled"] = true
-		account.Credentials["temp_unschedulable_rules"] = raw
-	}
-	return account
-}
-
 type bedrockForwardOutcome struct {
 	result   *ForwardResult
 	err      error
@@ -102,18 +67,18 @@ type bedrockForwardOptions struct {
 	rateLimiter *RateLimitService
 }
 
-func runBedrockForward(t *testing.T, repo *bedrockErrorRepoStub, account *Account, upstream *bedrockErrorUpstreamStub, stream bool) bedrockForwardOutcome {
+func runBedrockForward(t *testing.T, repo *testutil.BedrockErrorRepoStub, account *Account, upstream *bedrockErrorUpstreamStub, stream bool) bedrockForwardOutcome {
 	t.Helper()
 	return runBedrockForwardWith(t, repo, account, upstream, bedrockForwardOptions{stream: stream})
 }
 
-func runBedrockForwardWith(t *testing.T, repo *bedrockErrorRepoStub, account *Account, upstream *bedrockErrorUpstreamStub, opts bedrockForwardOptions) bedrockForwardOutcome {
+func runBedrockForwardWith(t *testing.T, repo *testutil.BedrockErrorRepoStub, account *Account, upstream *bedrockErrorUpstreamStub, opts bedrockForwardOptions) bedrockForwardOutcome {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	cfg := &config.Config{Gateway: config.GatewayConfig{MaxLineSize: defaultMaxLineSize}}
+	cfg := &config.Config{Gateway: config.GatewayConfig{MaxLineSize: appbilling.DefaultMaxLineSize}}
 	rateLimiter := opts.rateLimiter
 	if rateLimiter == nil {
-		rateLimiter = &RateLimitService{accountRepo: repo, cfg: cfg}
+		rateLimiter = appscheduler.NewRateLimitService(repo, nil, cfg, nil, nil)
 	}
 	ctx := opts.ctx
 	if ctx == nil {
@@ -123,14 +88,14 @@ func runBedrockForwardWith(t *testing.T, repo *bedrockErrorRepoStub, account *Ac
 	if model == "" {
 		model = "claude-sonnet-4-5"
 	}
-	svc := &GatewayService{cfg: cfg, httpUpstream: upstream, rateLimitService: rateLimiter}
+	svc := newGatewayForComposition(GatewayCompositionFixture{cfg: cfg, httpUpstream: upstream, rateLimitService: nilcontract.Normalize[GatewayRateLimitPolicy](rateLimiter)})
 	body := []byte(`{"model":"` + model + `","messages":[{"role":"user","content":"hi"}]}`)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
-	parsed := &ParsedRequest{Body: NewRequestBodyRef(body), Model: model, Stream: opts.stream}
+	parsed := &ParsedRequest{Body: gatewayprotocol.NewRequestBodyRef(body), Model: model, Stream: opts.stream}
 
-	result, err := svc.forwardBedrock(ctx, c, account, parsed, time.Now())
+	result, err := svc.ForwardBedrock(ctx, c, account, parsed, time.Now())
 	out := bedrockForwardOutcome{result: result, err: err, recorder: rec, upstream: upstream}
 	var failover *UpstreamFailoverError
 	if errors.As(err, &failover) {
@@ -149,41 +114,41 @@ func bedrockErrorRule(statusCode int, keyword string, minutes int, scope string)
 }
 
 func TestBedrockUpstreamErrors_AccountBlockedDisablesAndFailsOver(t *testing.T) {
-	repo := &bedrockErrorRepoStub{}
+	repo := &testutil.BedrockErrorRepoStub{}
 	upstream := &bedrockErrorUpstreamStub{status: http.StatusBadRequest, body: []byte(`{"message":"Operation not allowed"}`)}
 
-	out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+	out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 	require.NotNil(t, out.failover, "封号必须换号，不能把 400 回给客户端")
 	require.Equal(t, http.StatusBadRequest, out.failover.StatusCode)
-	require.Equal(t, 1, repo.errorCalls)
-	require.Contains(t, repo.errorMessages[0], "Operation not allowed")
+	require.Equal(t, 1, repo.ErrorCalls)
+	require.Contains(t, repo.ErrorMessages[0], "Operation not allowed")
 	require.Zero(t, out.recorder.Body.Len())
 }
 
 func TestBedrockUpstreamErrors_UseCaseMissingDisablesAndFailsOver(t *testing.T) {
-	repo := &bedrockErrorRepoStub{}
+	repo := &testutil.BedrockErrorRepoStub{}
 	upstream := &bedrockErrorUpstreamStub{status: http.StatusNotFound, body: []byte(`{"message":"Model use case details have not been submitted for this account. Fill out the Anthropic use case details form before using the model. If you have already filled out the form, try again in 15 minutes."}`)}
 
-	out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+	out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 	require.NotNil(t, out.failover)
 	require.Equal(t, http.StatusNotFound, out.failover.StatusCode)
-	require.Equal(t, 1, repo.errorCalls)
-	require.Empty(t, repo.modelRateLimitCalls, "用例未提交是账号级问题，不按模型不存在冷却")
+	require.Equal(t, 1, repo.ErrorCalls)
+	require.Empty(t, repo.ModelRateLimitCalls, "用例未提交是账号级问题，不按模型不存在冷却")
 	require.Zero(t, out.recorder.Body.Len())
 }
 
 func TestBedrockUpstreamErrors_TempUnschedRuleOverridesAccountLevelDefaults(t *testing.T) {
-	repo := &bedrockErrorRepoStub{}
+	repo := &testutil.BedrockErrorRepoStub{}
 	upstream := &bedrockErrorUpstreamStub{status: http.StatusNotFound, body: []byte(`{"message":"Model use case details have not been submitted for this account."}`)}
-	account := newBedrockErrorTestAccount(bedrockErrorRule(http.StatusNotFound, "use case details", 30, TempUnschedScopeAccount))
+	account := testutil.NewBedrockErrorTestAccount(bedrockErrorRule(http.StatusNotFound, "use case details", 30, TempUnschedScopeAccount))
 
 	out := runBedrockForward(t, repo, account, upstream, false)
 
 	require.NotNil(t, out.failover)
-	require.Zero(t, repo.errorCalls)
-	require.Equal(t, 1, repo.tempCalls)
+	require.Zero(t, repo.ErrorCalls)
+	require.Equal(t, 1, repo.TempCalls)
 }
 
 func TestBedrockUpstreamErrors_ThrottlingCoolsOnlyRequestedModel(t *testing.T) {
@@ -192,65 +157,54 @@ func TestBedrockUpstreamErrors_ThrottlingCoolsOnlyRequestedModel(t *testing.T) {
 		"Too many tokens per day, please wait before trying again.",
 	} {
 		t.Run(msg, func(t *testing.T) {
-			repo := &bedrockErrorRepoStub{}
+			repo := &testutil.BedrockErrorRepoStub{}
 			upstream := &bedrockErrorUpstreamStub{status: http.StatusTooManyRequests, body: []byte(`{"message":"` + msg + `"}`)}
 
-			out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+			out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 			require.NotNil(t, out.failover)
 			require.Equal(t, http.StatusTooManyRequests, out.failover.StatusCode)
 			require.Equal(t, 1, upstream.calls, "Bedrock 429 不在同一个桶上重试")
-			require.Empty(t, repo.rateLimitedAt, "429 不冷却整个账号")
-			require.Len(t, repo.modelRateLimitCalls, 1)
-			call := repo.modelRateLimitCalls[0]
-			require.Equal(t, "claude-sonnet-4-5", call.scope, "冷却键与调度器读取的模型键一致")
-			require.Equal(t, bedrockThrottlingReason, call.reason)
-			require.WithinDuration(t, time.Now().Add(defaultRateLimit429CooldownSeconds*time.Second), call.resetAt, 2*time.Second)
+			require.Empty(t, repo.RateLimitedAt, "429 不冷却整个账号")
+			require.Len(t, repo.ModelRateLimitCalls, 1)
+			call := repo.ModelRateLimitCalls[0]
+			require.Equal(t, "claude-sonnet-4-5", call.Scope, "冷却键与调度器读取的模型键一致")
+			require.Equal(t, domain.BedrockThrottlingReason, call.Reason)
+			require.WithinDuration(t, time.Now().Add(appscheduler.DefaultRateLimit429CooldownSeconds*time.Second), call.ResetAt, 2*time.Second)
 		})
 	}
 }
 
 func TestBedrockUpstreamErrors_DailyTokenRuleTakesPrecedenceOverThrottlingCooldown(t *testing.T) {
-	repo := &bedrockErrorRepoStub{}
+	repo := &testutil.BedrockErrorRepoStub{}
 	upstream := &bedrockErrorUpstreamStub{status: http.StatusTooManyRequests, body: []byte(`{"message":"Too many tokens per day, please wait before trying again."}`)}
-	account := newBedrockErrorTestAccount(bedrockErrorRule(http.StatusTooManyRequests, "tokens per day", 240, TempUnschedScopeModel))
+	account := testutil.NewBedrockErrorTestAccount(bedrockErrorRule(http.StatusTooManyRequests, "tokens per day", 240, TempUnschedScopeModel))
 
 	out := runBedrockForward(t, repo, account, upstream, false)
 
 	require.NotNil(t, out.failover)
-	require.Empty(t, repo.rateLimitedAt)
-	require.Zero(t, repo.tempCalls)
-	require.Len(t, repo.modelRateLimitCalls, 1)
-	require.Equal(t, "claude-sonnet-4-5", repo.modelRateLimitCalls[0].scope)
-	require.WithinDuration(t, time.Now().Add(240*time.Minute), repo.modelRateLimitCalls[0].resetAt, 2*time.Second)
-}
-
-func TestBedrockThrottlingWithoutModelFallsBackToAccountCooldown(t *testing.T) {
-	repo := &bedrockErrorRepoStub{}
-	svc := &RateLimitService{accountRepo: repo}
-
-	shouldDisable := svc.HandleUpstreamError(context.Background(), newBedrockErrorTestAccount(), http.StatusTooManyRequests, http.Header{}, []byte(`{"message":"Too many requests, please wait before trying again."}`))
-
-	require.False(t, shouldDisable)
-	require.Empty(t, repo.modelRateLimitCalls)
-	require.Len(t, repo.rateLimitedAt, 1)
+	require.Empty(t, repo.RateLimitedAt)
+	require.Zero(t, repo.TempCalls)
+	require.Len(t, repo.ModelRateLimitCalls, 1)
+	require.Equal(t, "claude-sonnet-4-5", repo.ModelRateLimitCalls[0].Scope)
+	require.WithinDuration(t, time.Now().Add(240*time.Minute), repo.ModelRateLimitCalls[0].ResetAt, 2*time.Second)
 }
 
 func TestBedrockUpstreamErrors_ContentFilterReturnsRequestErrorWithoutFailover(t *testing.T) {
-	repo := &bedrockErrorRepoStub{}
+	repo := &testutil.BedrockErrorRepoStub{}
 	upstream := &bedrockErrorUpstreamStub{status: http.StatusInternalServerError, body: []byte(`{"message":"Output blocked by content filtering policy"}`)}
 
-	out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+	out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 	require.Error(t, out.err)
 	require.Nil(t, out.failover, "内容过滤换号结果相同，不换号")
 	require.Equal(t, http.StatusBadRequest, out.recorder.Code)
 	require.Equal(t, "invalid_request_error", gjson.Get(out.recorder.Body.String(), "error.type").String())
 	require.Equal(t, "Output blocked by content filtering policy", gjson.Get(out.recorder.Body.String(), "error.message").String())
-	require.Zero(t, repo.errorCalls)
-	require.Zero(t, repo.tempCalls)
-	require.Empty(t, repo.modelRateLimitCalls)
-	require.Empty(t, repo.rateLimitedAt)
+	require.Zero(t, repo.ErrorCalls)
+	require.Zero(t, repo.TempCalls)
+	require.Empty(t, repo.ModelRateLimitCalls)
+	require.Empty(t, repo.RateLimitedAt)
 }
 
 func TestBedrockUpstreamErrors_ServerErrorsStillFailOverWithoutPenalty(t *testing.T) {
@@ -261,30 +215,30 @@ func TestBedrockUpstreamErrors_ServerErrorsStillFailOverWithoutPenalty(t *testin
 		{http.StatusInternalServerError, `{"message":"Internal server error"}`},
 		{http.StatusServiceUnavailable, `{"message":"Bedrock is unable to process your request."}`},
 	} {
-		repo := &bedrockErrorRepoStub{}
+		repo := &testutil.BedrockErrorRepoStub{}
 		upstream := &bedrockErrorUpstreamStub{status: tc.status, body: []byte(tc.body)}
 
-		out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+		out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 		require.NotNil(t, out.failover, "status %d", tc.status)
 		require.Equal(t, tc.status, out.failover.StatusCode)
-		require.Zero(t, repo.errorCalls)
-		require.Zero(t, repo.tempCalls)
-		require.Empty(t, repo.modelRateLimitCalls)
-		require.Empty(t, repo.rateLimitedAt)
+		require.Zero(t, repo.ErrorCalls)
+		require.Zero(t, repo.TempCalls)
+		require.Empty(t, repo.ModelRateLimitCalls)
+		require.Empty(t, repo.RateLimitedAt)
 	}
 }
 
 func TestBedrockUpstreamErrors_OtherValidationErrorsReturnToClient(t *testing.T) {
-	repo := &bedrockErrorRepoStub{}
+	repo := &testutil.BedrockErrorRepoStub{}
 	upstream := &bedrockErrorUpstreamStub{status: http.StatusBadRequest, body: []byte(`{"message":"messages.0.content.0.image.source.base64: image exceeds 5 MB maximum"}`)}
 
-	out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+	out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 	require.Error(t, out.err)
 	require.Nil(t, out.failover)
 	require.Equal(t, http.StatusBadRequest, out.recorder.Code)
-	require.Zero(t, repo.errorCalls)
+	require.Zero(t, repo.ErrorCalls)
 }
 
 func buildBedrockEventStreamFrame(headers map[string]string, payload []byte) []byte {
@@ -330,14 +284,14 @@ func TestForwardBedrockStreamInterruptionKeepsObservedUsage(t *testing.T) {
 		":message-type":   "exception",
 	}, []byte(`{"message":"Overloaded"}`)))
 
-	repo := &bedrockErrorRepoStub{}
+	repo := &testutil.BedrockErrorRepoStub{}
 	upstream := &bedrockErrorUpstreamStub{
 		status: http.StatusOK,
 		header: http.Header{"Content-Type": []string{"application/vnd.amazon.eventstream"}},
 		body:   stream.Bytes(),
 	}
 
-	out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, true)
+	out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, true)
 
 	require.Error(t, out.err)
 	require.Nil(t, out.failover, "已向客户端输出内容后不换号")
@@ -354,96 +308,96 @@ func TestForwardBedrockStreamInterruptionKeepsObservedUsage(t *testing.T) {
 
 func TestBedrockUpstreamErrors_AccountBlockedMatchesWholeMessageOnly(t *testing.T) {
 	for _, msg := range []string{"Operation not allowed", "operation not allowed.", "  OPERATION NOT ALLOWED  "} {
-		repo := &bedrockErrorRepoStub{}
+		repo := &testutil.BedrockErrorRepoStub{}
 		upstream := &bedrockErrorUpstreamStub{status: http.StatusBadRequest, body: []byte(`{"message":"` + msg + `"}`)}
 
-		out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+		out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 		require.NotNil(t, out.failover, msg)
-		require.Equal(t, 1, repo.errorCalls, msg)
+		require.Equal(t, 1, repo.ErrorCalls, msg)
 	}
 }
 
 func TestBedrockUpstreamErrors_EchoedRequestContentDoesNotDisableAccount(t *testing.T) {
 	for _, echoed := range []string{"Operation not allowed", "credit balance", "organization has been disabled", "identity verification is required"} {
 		t.Run(echoed, func(t *testing.T) {
-			repo := &bedrockErrorRepoStub{}
+			repo := &testutil.BedrockErrorRepoStub{}
 			body := `{"message":"Malformed input request: #: extraneous key [` + echoed + `] is not permitted, please reformat your input and try again."}`
 			upstream := &bedrockErrorUpstreamStub{status: http.StatusBadRequest, body: []byte(body)}
 
-			out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+			out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 			require.Nil(t, out.failover, "请求错误不换号")
 			require.Equal(t, http.StatusBadRequest, out.recorder.Code)
-			require.Zero(t, repo.errorCalls, "回显进错误消息的请求内容不能触发停号")
-			require.Zero(t, repo.tempCalls)
-			require.Empty(t, repo.modelRateLimitCalls)
+			require.Zero(t, repo.ErrorCalls, "回显进错误消息的请求内容不能触发停号")
+			require.Zero(t, repo.TempCalls)
+			require.Empty(t, repo.ModelRateLimitCalls)
 		})
 	}
 }
 
 func TestBedrockUpstreamErrors_ChannelMappedModelCoolsSchedulingKey(t *testing.T) {
-	ctx := WithGatewaySchedulingModel(context.Background(), "claude-sonnet-4-5")
+	ctx := appscheduler.WithGatewaySchedulingModel(context.Background(), "claude-sonnet-4-5")
 
 	t.Run("throttling", func(t *testing.T) {
-		repo := &bedrockErrorRepoStub{}
+		repo := &testutil.BedrockErrorRepoStub{}
 		upstream := &bedrockErrorUpstreamStub{status: http.StatusTooManyRequests, body: []byte(`{"message":"Too many requests, please wait before trying again."}`)}
-		account := newBedrockErrorTestAccount()
+		account := testutil.NewBedrockErrorTestAccount()
 
 		out := runBedrockForwardWith(t, repo, account, upstream, bedrockForwardOptions{ctx: ctx, model: "claude-sonnet-4-6"})
 
 		require.NotNil(t, out.failover)
 		require.Contains(t, upstream.lastURL, "claude-sonnet-4-6", "上游按渠道映射后的模型请求")
-		require.Len(t, repo.modelRateLimitCalls, 1)
-		scope := repo.modelRateLimitCalls[0].scope
+		require.Len(t, repo.ModelRateLimitCalls, 1)
+		scope := repo.ModelRateLimitCalls[0].Scope
 		require.Equal(t, "claude-sonnet-4-5", scope, "冷却写在调度器按客户端模型读取的键上")
-		account.Extra = map[string]any{modelRateLimitsKey: map[string]any{scope: map[string]any{"rate_limit_reset_at": time.Now().Add(time.Minute).Format(time.RFC3339), "reason": bedrockThrottlingReason}}}
+		account.Extra = map[string]any{domain.ModelRateLimitsKey: map[string]any{scope: map[string]any{"rate_limit_reset_at": time.Now().Add(time.Minute).Format(time.RFC3339), "reason": domain.BedrockThrottlingReason}}}
 		require.False(t, account.IsSchedulableForModelWithContext(context.Background(), "claude-sonnet-4-5"))
 	})
 
 	t.Run("model scoped rule", func(t *testing.T) {
-		repo := &bedrockErrorRepoStub{}
+		repo := &testutil.BedrockErrorRepoStub{}
 		upstream := &bedrockErrorUpstreamStub{status: http.StatusTooManyRequests, body: []byte(`{"message":"Too many tokens per day, please wait before trying again."}`)}
-		account := newBedrockErrorTestAccount(bedrockErrorRule(http.StatusTooManyRequests, "tokens per day", 240, TempUnschedScopeModel))
+		account := testutil.NewBedrockErrorTestAccount(bedrockErrorRule(http.StatusTooManyRequests, "tokens per day", 240, TempUnschedScopeModel))
 
 		out := runBedrockForwardWith(t, repo, account, upstream, bedrockForwardOptions{ctx: ctx, model: "claude-sonnet-4-6"})
 
 		require.NotNil(t, out.failover)
-		require.Len(t, repo.modelRateLimitCalls, 1)
-		require.Equal(t, "claude-sonnet-4-5", repo.modelRateLimitCalls[0].scope)
+		require.Len(t, repo.ModelRateLimitCalls, 1)
+		require.Equal(t, "claude-sonnet-4-5", repo.ModelRateLimitCalls[0].Scope)
 	})
 }
 
 func TestBedrockUpstreamErrors_ThrottlingCooldownDisabledWritesNothing(t *testing.T) {
-	repo := &bedrockErrorRepoStub{}
-	settingRepo := newMockSettingRepo()
-	settingRepo.data[SettingKeyRateLimit429CooldownSettings] = `{"enabled":false,"cooldown_seconds":12}`
-	rateLimiter := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
-	rateLimiter.SetSettingService(NewSettingService(settingRepo, &config.Config{}))
+	repo := &testutil.BedrockErrorRepoStub{}
+	settingRepo := testutil.NewSettingRepositoryStub()
+	settingRepo.Data[SettingKeyRateLimit429CooldownSettings] = `{"enabled":false,"cooldown_seconds":12}`
+	rateLimiter := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+	rateLimiter.SetSettingService(appsettings.NewSettingService(settingRepo, &config.Config{}))
 	upstream := &bedrockErrorUpstreamStub{status: http.StatusTooManyRequests, body: []byte(`{"message":"Too many requests, please wait before trying again."}`)}
 
-	out := runBedrockForwardWith(t, repo, newBedrockErrorTestAccount(), upstream, bedrockForwardOptions{rateLimiter: rateLimiter})
+	out := runBedrockForwardWith(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, bedrockForwardOptions{rateLimiter: rateLimiter})
 
 	require.NotNil(t, out.failover)
-	require.Empty(t, repo.modelRateLimitCalls)
-	require.Empty(t, repo.rateLimitedAt)
+	require.Empty(t, repo.ModelRateLimitCalls)
+	require.Empty(t, repo.RateLimitedAt)
 }
 
 func TestBedrockUpstreamErrors_ContentFilterOnlyForRewrittenServerErrors(t *testing.T) {
 	for _, status := range []int{501, 529} {
-		repo := &bedrockErrorRepoStub{}
+		repo := &testutil.BedrockErrorRepoStub{}
 		upstream := &bedrockErrorUpstreamStub{status: status, body: []byte(`{"message":"Output blocked by content filtering policy"}`)}
 
-		out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+		out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 		require.NotNil(t, out.failover, "status %d 按原有 5xx 语义换号", status)
 		require.Equal(t, status, out.failover.StatusCode)
 	}
 	for _, status := range []int{500, 502, 503, 504} {
-		repo := &bedrockErrorRepoStub{}
+		repo := &testutil.BedrockErrorRepoStub{}
 		upstream := &bedrockErrorUpstreamStub{status: status, body: []byte(`{"message":"Input blocked by content filtering policy"}`)}
 
-		out := runBedrockForward(t, repo, newBedrockErrorTestAccount(), upstream, false)
+		out := runBedrockForward(t, repo, testutil.NewBedrockErrorTestAccount(), upstream, false)
 
 		require.Nil(t, out.failover, "status %d", status)
 		require.Equal(t, http.StatusBadRequest, out.recorder.Code, "status %d", status)

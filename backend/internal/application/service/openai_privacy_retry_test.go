@@ -8,45 +8,10 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
-	"github.com/imroc/req/v3"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
+	req "github.com/imroc/req/v3"
 	"github.com/stretchr/testify/require"
 )
-
-func TestAdminService_EnsureOpenAIPrivacy_RetriesNonSuccessModes(t *testing.T) {
-	t.Parallel()
-
-	for _, mode := range []string{PrivacyModeFailed, PrivacyModeCFBlocked} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
-
-			privacyCalls := 0
-			svc := &adminServiceImpl{
-				accountRepo: &mockAccountRepoForGemini{},
-				privacyClientFactory: func(_ context.Context, proxyURL string) (*req.Client, error) {
-					privacyCalls++
-					return nil, errors.New("factory failed")
-				},
-			}
-
-			account := &Account{
-				ID:       101,
-				Platform: PlatformOpenAI,
-				Type:     AccountTypeOAuth,
-				Credentials: map[string]any{
-					"access_token": "token-1",
-				},
-				Extra: map[string]any{
-					"privacy_mode": mode,
-				},
-			}
-
-			got := svc.EnsureOpenAIPrivacy(context.Background(), account)
-
-			require.Equal(t, PrivacyModeFailed, got)
-			require.Equal(t, 1, privacyCalls)
-		})
-	}
-}
 
 func TestTokenRefreshService_ensureOpenAIPrivacy_RetriesNonSuccessModes(t *testing.T) {
 	t.Parallel()
@@ -62,7 +27,7 @@ func TestTokenRefreshService_ensureOpenAIPrivacy_RetriesNonSuccessModes(t *testi
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 
-			service := NewTokenRefreshService(&tokenRefreshAccountRepo{}, nil, nil, nil, nil, nil, nil, cfg, nil)
+			service := NewTokenRefreshService(&testutil.TokenRefreshAccountRepo{}, nil, nil, nil, nil, nil, nil, cfg, nil)
 			privacyCalls := 0
 			service.SetPrivacyDeps(func(_ context.Context, proxyURL string) (*req.Client, error) {
 				privacyCalls++
@@ -81,7 +46,7 @@ func TestTokenRefreshService_ensureOpenAIPrivacy_RetriesNonSuccessModes(t *testi
 				},
 			}
 
-			service.ensureOpenAIPrivacy(context.Background(), account)
+			service.EnsureOpenAIPrivacy(context.Background(), account)
 
 			require.Equal(t, 1, privacyCalls)
 		})

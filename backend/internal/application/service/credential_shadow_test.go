@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -29,18 +30,18 @@ func TestResolveCredentialAccount(t *testing.T) {
 	// 普通账号（非影子）→ 返回自身
 	parent := &Account{ID: 100, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive}
 	repo := newStubCredRepo(parent)
-	got, err := resolveCredentialAccount(ctx, repo, parent)
+	got, err := gatewayprotocol.ResolveCredentialAccount(ctx, repo, parent)
 	require.NoError(t, err)
 	require.Equal(t, int64(100), got.ID)
 
 	// 影子账号 + 合法 OpenAI OAuth 母账号 → 返回母账号
 	shadow := &Account{ID: 200, ParentAccountID: &pid, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
-	got, err = resolveCredentialAccount(ctx, repo, shadow)
+	got, err = gatewayprotocol.ResolveCredentialAccount(ctx, repo, shadow)
 	require.NoError(t, err)
 	require.Equal(t, int64(100), got.ID)
 
 	// 影子账号 + 母账号非 OpenAI OAuth（API Key 类型）→ 返回 error
 	badRepo := newStubCredRepo(&Account{ID: 100, Platform: PlatformOpenAI, Type: AccountTypeAPIKey})
-	_, err = resolveCredentialAccount(ctx, badRepo, shadow)
+	_, err = gatewayprotocol.ResolveCredentialAccount(ctx, badRepo, shadow)
 	require.Error(t, err)
 }

@@ -44,9 +44,9 @@ WS 转发、WS/HTTP bridge 和 WS v2 passthrough。每个 attempt 或 turn 独�
 事实源：
 
 - [`openaitiming`](../backend/internal/shared/openaitiming/)：结构化解析、校验和单位转换。
-- [`openai_timing.go`](../backend/internal/application/service/openai_timing.go)：HTTP attempt 采集。
-- [`passthrough_relay.go`](../backend/internal/application/service/openai_ws_v2/passthrough_relay.go)：WS 按轮次关联。
-- [`openai_gateway_usage.go`](../backend/internal/application/service/openai_gateway_usage.go)：本地与上游数据双写。
+- [`openai_timing.go`](../backend/internal/application/gateway/openai_timing.go)：HTTP attempt 采集。
+- [`passthrough_relay.go`](../backend/internal/application/openaiws/v2/passthrough_relay.go)：WS 按轮次关联。
+- [`openai_gateway_usage.go`](../backend/internal/application/gateway/openai_gateway_usage.go)：本地与上游数据双写。
 - [`mappers.go`](../backend/internal/transport/http/handler/dto/mappers.go)：用户投影与管理员字段边界。
 - [`UsageDetailDialog.vue`](../frontend/src/features/admin-usage/presentation/widgets/UsageDetailDialog.vue)：管理员对比。
 

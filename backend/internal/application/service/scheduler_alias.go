@@ -1,0 +1,230 @@
+package service
+
+import (
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+)
+
+// Compatibility names retain the pre-migration application API.
+type AcquireResult = appscheduler.AcquireResult
+
+const CPACapacityStateFresh = appscheduler.CPACapacityStateFresh
+
+const CPACapacityStateStale = appscheduler.CPACapacityStateStale
+
+const CPACapacityStateUnavailable = appscheduler.CPACapacityStateUnavailable
+
+type CPACapacityStatus = appscheduler.CPACapacityStatus
+
+const CPAConcurrencyPerCredentialCredentialKey = appscheduler.CPAConcurrencyPerCredentialCredentialKey
+
+const CPAExcludeAbnormalCredentialsCredentialKey = appscheduler.CPAExcludeAbnormalCredentialsCredentialKey
+
+const CPAManagementKeyCredentialKey = appscheduler.CPAManagementKeyCredentialKey
+
+const CPAManagementURLCredentialKey = appscheduler.CPAManagementURLCredentialKey
+
+const CPAModeCredentialKey = appscheduler.CPAModeCredentialKey
+
+type CPATestInput = appscheduler.CPATestInput
+
+type CPATestResult = appscheduler.CPATestResult
+
+var CalculateMaxWait = appscheduler.CalculateMaxWait
+
+type ConcurrencyService = appscheduler.ConcurrencyService
+
+const DefaultCPAConcurrencyPerCredential = appscheduler.DefaultCPAConcurrencyPerCredential
+
+var DefaultPriorityAdmissionRuntimeConfig = appscheduler.DefaultPriorityAdmissionRuntimeConfig
+
+const DefaultPriorityPendingBytesPerInstance = appscheduler.DefaultPriorityPendingBytesPerInstance
+
+const DefaultPriorityPendingLimitPerInstance = appscheduler.DefaultPriorityPendingLimitPerInstance
+
+var ErrLiveCallNotFound = appscheduler.ErrLiveCallNotFound
+
+var ErrLiveConcurrencyFull = appscheduler.ErrLiveConcurrencyFull
+
+var ErrLiveControllerChanged = appscheduler.ErrLiveControllerChanged
+
+var ErrLiveIdentityMismatch = appscheduler.ErrLiveIdentityMismatch
+
+var ErrLiveUnavailable = appscheduler.ErrLiveUnavailable
+
+var ErrOpenAIWSIngressLeaseLost = appscheduler.ErrOpenAIWSIngressLeaseLost
+
+var ErrPriorityAdmissionDisabled = appscheduler.ErrPriorityAdmissionDisabled
+
+var ErrPriorityAdmissionUnavailable = appscheduler.ErrPriorityAdmissionUnavailable
+
+var IsCPAModeEnabled = appscheduler.IsCPAModeEnabled
+
+type LiveConcurrencyCache = appscheduler.LiveConcurrencyCache
+
+type LiveConcurrencyReplacements = appscheduler.LiveConcurrencyReplacements
+
+var NewConcurrencyService = appscheduler.NewConcurrencyService
+
+var NormalizeCPACredentials = appscheduler.NormalizeCPACredentials
+
+var NormalizeRequestSchedulingTier = appscheduler.NormalizeRequestSchedulingTier
+
+type OpenAIWSIngressLease = appscheduler.OpenAIWSIngressLease
+
+const PriorityAccountAdmissionAcquired = appscheduler.PriorityAccountAdmissionAcquired
+
+const PriorityAccountAdmissionQueueFull = appscheduler.PriorityAccountAdmissionQueueFull
+
+const PriorityAccountAdmissionRejected = appscheduler.PriorityAccountAdmissionRejected
+
+const PriorityAccountAdmissionWaiting = appscheduler.PriorityAccountAdmissionWaiting
+
+type PriorityAccountWaiter = appscheduler.PriorityAccountWaiter
+
+var PriorityAdmissionLoadCountsEnabled = appscheduler.PriorityAdmissionLoadCountsEnabled
+
+type PriorityAdmissionPendingSnapshot = appscheduler.PriorityAdmissionPendingSnapshot
+
+type PriorityAdmissionRuntimeConfig = appscheduler.PriorityAdmissionRuntimeConfig
+
+type PriorityUserWaitLease = appscheduler.PriorityUserWaitLease
+
+var ProvideConcurrencyService = appscheduler.ProvideConcurrencyService
+
+var RequestIDPrefix = appscheduler.RequestIDPrefix
+
+var WithRequestSchedulingTier = appscheduler.WithRequestSchedulingTier
+
+type AccountRecoveryOptions = appscheduler.AccountRecoveryOptions
+
+type AccountRuntimeBlocker = appscheduler.AccountRuntimeBlocker
+
+var BuildOpenAIAccountSchedulerScoreSnapshot = appscheduler.BuildOpenAIAccountSchedulerScoreSnapshot
+
+const ErrorPolicyMatched = appscheduler.ErrorPolicyMatched
+
+const ErrorPolicyNone = appscheduler.ErrorPolicyNone
+
+const ErrorPolicySkipped = appscheduler.ErrorPolicySkipped
+
+const ErrorPolicyTempUnscheduled = appscheduler.ErrorPolicyTempUnscheduled
+
+type GlobalTempUnschedulableCleaner = appscheduler.GlobalTempUnschedulableCleaner
+
+var LoadOpenAIAdvancedSchedulerRuntimeSettings = appscheduler.LoadOpenAIAdvancedSchedulerRuntimeSettings
+
+var NewGlobalTempUnschedulableCleaner = appscheduler.NewGlobalTempUnschedulableCleaner
+
+var NewRateLimitService = appscheduler.NewRateLimitService
+
+var ProvideRateLimitService = appscheduler.ProvideRateLimitService
+
+type RateLimitGeminiQuotaReader = appscheduler.RateLimitGeminiQuotaReader
+
+type RateLimitService = appscheduler.RateLimitService
+
+type RateLimitSettingsReader = appscheduler.RateLimitSettingsReader
+
+type SuccessfulTestRecoveryResult = appscheduler.SuccessfulTestRecoveryResult
+
+type TempUnschedCacheBulkCleaner = appscheduler.TempUnschedCacheBulkCleaner
+
+type TempUnschedulableBulkCleaner = appscheduler.TempUnschedulableBulkCleaner
+
+var WithGatewaySchedulingModel = appscheduler.WithGatewaySchedulingModel
+
+const AccountListGroupUngrouped = appscheduler.AccountListGroupUngrouped
+
+type AccountSchedulingState = appscheduler.AccountSchedulingState
+
+type AccountSchedulingStateCache = appscheduler.AccountSchedulingStateCache
+
+type AccountSelectionResult = appscheduler.AccountSelectionResult
+
+type AccountWaitPlan = appscheduler.AccountWaitPlan
+
+var ContextWithSelectionProfitGate = appscheduler.ContextWithSelectionProfitGate
+
+var ErrNoAvailableCompactAccounts = appscheduler.ErrNoAvailableCompactAccounts
+
+var ErrSchedulerBucketRebuildBusy = appscheduler.ErrSchedulerBucketRebuildBusy
+
+var ErrSchedulerBucketRetired = appscheduler.ErrSchedulerBucketRetired
+
+var ErrSchedulerBucketWriteFenced = appscheduler.ErrSchedulerBucketWriteFenced
+
+var ErrSchedulerCacheNotReady = appscheduler.ErrSchedulerCacheNotReady
+
+var ErrSchedulerCacheUnavailable = appscheduler.ErrSchedulerCacheUnavailable
+
+var ErrSchedulerFallbackLimited = appscheduler.ErrSchedulerFallbackLimited
+
+var ErrSchedulerGroupLifecycleLeaseBusy = appscheduler.ErrSchedulerGroupLifecycleLeaseBusy
+
+var ErrSchedulerGroupLifecycleLeaseInvalid = appscheduler.ErrSchedulerGroupLifecycleLeaseInvalid
+
+var ErrSchedulerGroupLifecycleLeaseLost = appscheduler.ErrSchedulerGroupLifecycleLeaseLost
+
+var GatewayTokenRequestPricingAtFromContext = appscheduler.GatewayTokenRequestPricingAtFromContext
+
+var NewOpenAIAccountSchedulerState = appscheduler.NewOpenAIAccountSchedulerState
+
+var NewSchedulerSnapshotService = appscheduler.NewSchedulerSnapshotService
+
+type OpenAIAccountCandidateReader = appscheduler.OpenAIAccountCandidateReader
+
+type OpenAIAccountScheduler = appscheduler.OpenAIAccountScheduler
+
+type OpenAIAccountSchedulerDependencies = appscheduler.OpenAIAccountSchedulerDependencies
+
+type OpenAIAccountSchedulingPolicy = appscheduler.OpenAIAccountSchedulingPolicy
+
+type OpenAIAccountSlotAcquirer = appscheduler.OpenAIAccountSlotAcquirer
+
+type OpenAIAccountStickySessions = appscheduler.OpenAIAccountStickySessions
+
+type OpenAIAccountStreamRecovery = appscheduler.OpenAIAccountStreamRecovery
+
+var OpenAIPricingAtFromContext = appscheduler.OpenAIPricingAtFromContext
+
+var OpenAIProfitControlVeto = appscheduler.OpenAIProfitControlVeto
+
+type OpenAIShadowAccountReader = appscheduler.OpenAIShadowAccountReader
+
+var ParseSchedulerBucket = appscheduler.ParseSchedulerBucket
+
+var ProvideSchedulerSnapshotService = appscheduler.ProvideSchedulerSnapshotService
+
+var SchedulerCandidateScore = appscheduler.SchedulerCandidateScore
+
+var SchedulerCandidateScoreBreakdown = appscheduler.SchedulerCandidateScoreBreakdown
+
+type SchedulerCandidateScoreFactor = appscheduler.SchedulerCandidateScoreFactor
+
+type SchedulerSnapshotService = appscheduler.SchedulerSnapshotService
+
+var WithGatewayTokenRequestPricing = appscheduler.WithGatewayTokenRequestPricing
+
+var WithOpenAIProfitControlSuppressed = appscheduler.WithOpenAIProfitControlSuppressed
+
+var IsRealUserMessage = appscheduler.IsRealUserMessage
+
+var NewUserMessageQueueService = appscheduler.NewUserMessageQueueService
+
+var ProvideUserMessageQueueService = appscheduler.ProvideUserMessageQueueService
+
+type QueueLockResult = appscheduler.QueueLockResult
+
+type UserMessageQueueService = appscheduler.UserMessageQueueService
+
+type ConcurrencyCache = ports.ConcurrencyCache
+
+type AccountWithConcurrency = domain.AccountWithConcurrency
+
+type UserWithConcurrency = domain.UserWithConcurrency
+
+type AccountLoadInfo = domain.AccountLoadInfo
+
+type UserLoadInfo = domain.UserLoadInfo

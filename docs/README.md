@@ -144,6 +144,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [应用服务拆包审查](reviews/application-service-modularization/README.md) | 实体/端口、各批次 owner、网关核心、兼容边界与 Docker 验证 |
 | [前端架构优化计划](FRONTEND_ARCHITECTURE_OPTIMIZATION_PLAN.md) | Feature owner 收口、DTO、Query/Action、依赖门禁与分阶段迁移路线 |
 | [网关性能优化与 Rust 评估](GATEWAY_PERFORMANCE_OPTIMIZATION_CN.md) | JSON/WS/SSE 热路径优化、Rust 候选边界与 Docker 对照证据 |
 

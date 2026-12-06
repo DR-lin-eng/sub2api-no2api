@@ -1,0 +1,23 @@
+package settings
+
+import "github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+
+type SchedulerEngineState = domain.SchedulerEngineState
+
+var ValidateSchedulerV2Limits = domain.ValidateSchedulerV2Limits
+
+const SchedulerModeSingle = domain.SchedulerModeSingle
+const SchedulerModeMixed = domain.SchedulerModeMixed
+const SchedulerModeForced = domain.SchedulerModeForced
+const SchedulerEngineLegacy = domain.SchedulerEngineLegacy
+const SchedulerEngineV2 = domain.SchedulerEngineV2
+const SchedulerEngineStatusDisabled = domain.SchedulerEngineStatusDisabled
+const SchedulerEngineStatusBuilding = domain.SchedulerEngineStatusBuilding
+const SchedulerEngineStatusActive = domain.SchedulerEngineStatusActive
+const SchedulerEngineStatusFailed = domain.SchedulerEngineStatusFailed
+const DefaultSchedulerCandidateFetchLimit = domain.DefaultSchedulerCandidateFetchLimit
+const DefaultSchedulerCandidateScanLimit = domain.DefaultSchedulerCandidateScanLimit
+const MinSchedulerCandidateFetchLimit = domain.MinSchedulerCandidateFetchLimit
+const MaxSchedulerCandidateFetchLimit = domain.MaxSchedulerCandidateFetchLimit
+const MaxSchedulerCandidateScanLimit = domain.MaxSchedulerCandidateScanLimit
+const SchedulerCandidateIndexVersion = domain.SchedulerCandidateIndexVersion

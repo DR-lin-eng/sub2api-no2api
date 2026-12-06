@@ -1,0 +1,609 @@
+package service
+
+import (
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+)
+
+// Compatibility names retain the pre-migration application API.
+type AccountInspectionAccountResult = appsettings.AccountInspectionAccountResult
+
+const AccountInspectionActionAlreadyDisabled = appsettings.AccountInspectionActionAlreadyDisabled
+
+const AccountInspectionActionDisabled = appsettings.AccountInspectionActionDisabled
+
+const AccountInspectionActionError = appsettings.AccountInspectionActionError
+
+const AccountInspectionActionNone = appsettings.AccountInspectionActionNone
+
+const AccountInspectionActionReported = appsettings.AccountInspectionActionReported
+
+const AccountInspectionStatusFailed = appsettings.AccountInspectionStatusFailed
+
+const AccountInspectionStatusIdle = appsettings.AccountInspectionStatusIdle
+
+const AccountInspectionStatusRunning = appsettings.AccountInspectionStatusRunning
+
+const AccountInspectionStatusSucceeded = appsettings.AccountInspectionStatusSucceeded
+
+const AccountInspectionTypeAPIKey = appsettings.AccountInspectionTypeAPIKey
+
+const AccountInspectionTypeBedrock = appsettings.AccountInspectionTypeBedrock
+
+const AccountInspectionTypeOAuth = appsettings.AccountInspectionTypeOAuth
+
+type AccountQualityCodeMatch = appsettings.AccountQualityCodeMatch
+
+type AccountQualityProgress = appsettings.AccountQualityProgress
+
+type AccountQualityReasoningTokenBucket = appsettings.AccountQualityReasoningTokenBucket
+
+type AccountQualityReasoningTokenDistribution = appsettings.AccountQualityReasoningTokenDistribution
+
+type AccountQualityRunState = appsettings.AccountQualityRunState
+
+type AccountQualitySummary = appsettings.AccountQualitySummary
+
+type AdminAPIKey = appsettings.AdminAPIKey
+
+type AdminAPIKeyCreateInput = appsettings.AdminAPIKeyCreateInput
+
+const AdminAPIKeyPrefix = appsettings.AdminAPIKeyPrefix
+
+const AdminAPIKeyScopeAccountsRead = appsettings.AdminAPIKeyScopeAccountsRead
+
+const AdminAPIKeyScopeAccountsWrite = appsettings.AdminAPIKeyScopeAccountsWrite
+
+const AdminAPIKeyScopeAuditRead = appsettings.AdminAPIKeyScopeAuditRead
+
+const AdminAPIKeyScopeAuditWrite = appsettings.AdminAPIKeyScopeAuditWrite
+
+const AdminAPIKeyScopeBackupsRead = appsettings.AdminAPIKeyScopeBackupsRead
+
+const AdminAPIKeyScopeBackupsWrite = appsettings.AdminAPIKeyScopeBackupsWrite
+
+const AdminAPIKeyScopeOpsRead = appsettings.AdminAPIKeyScopeOpsRead
+
+const AdminAPIKeyScopeOpsWrite = appsettings.AdminAPIKeyScopeOpsWrite
+
+const AdminAPIKeyScopeRead = appsettings.AdminAPIKeyScopeRead
+
+const AdminAPIKeyScopeRedeemSecrets = appsettings.AdminAPIKeyScopeRedeemSecrets
+
+const AdminAPIKeyScopeSettingsRead = appsettings.AdminAPIKeyScopeSettingsRead
+
+const AdminAPIKeyScopeSettingsWrite = appsettings.AdminAPIKeyScopeSettingsWrite
+
+const AdminAPIKeyScopeSystemRead = appsettings.AdminAPIKeyScopeSystemRead
+
+const AdminAPIKeyScopeSystemWrite = appsettings.AdminAPIKeyScopeSystemWrite
+
+const AdminAPIKeyScopeUsersRead = appsettings.AdminAPIKeyScopeUsersRead
+
+const AdminAPIKeyScopeUsersWrite = appsettings.AdminAPIKeyScopeUsersWrite
+
+const AdminAPIKeyScopeWrite = appsettings.AdminAPIKeyScopeWrite
+
+var AdminAPIKeyScopes = appsettings.AdminAPIKeyScopes
+
+type AdminAPIKeyUpdateInput = appsettings.AdminAPIKeyUpdateInput
+
+type AdminComplianceAcceptInput = appsettings.AdminComplianceAcceptInput
+
+const AdminComplianceAckPhraseEN = appsettings.AdminComplianceAckPhraseEN
+
+const AdminComplianceAckPhraseZH = appsettings.AdminComplianceAckPhraseZH
+
+type AdminComplianceAcknowledgement = appsettings.AdminComplianceAcknowledgement
+
+const AdminComplianceDocumentPathEN = appsettings.AdminComplianceDocumentPathEN
+
+const AdminComplianceDocumentPathZH = appsettings.AdminComplianceDocumentPathZH
+
+const AdminComplianceDocumentURLEN = appsettings.AdminComplianceDocumentURLEN
+
+const AdminComplianceDocumentURLZH = appsettings.AdminComplianceDocumentURLZH
+
+type AdminComplianceStatus = appsettings.AdminComplianceStatus
+
+const AdminComplianceVersion = appsettings.AdminComplianceVersion
+
+const AdminRechargeRebateEnabledDefault = appsettings.AdminRechargeRebateEnabledDefault
+
+const AffiliateEnabledDefault = appsettings.AffiliateEnabledDefault
+
+const AffiliateRebateDurationDaysDefault = appsettings.AffiliateRebateDurationDaysDefault
+
+const AffiliateRebateDurationDaysMax = appsettings.AffiliateRebateDurationDaysMax
+
+const AffiliateRebateFreezeHoursDefault = appsettings.AffiliateRebateFreezeHoursDefault
+
+const AffiliateRebateFreezeHoursMax = appsettings.AffiliateRebateFreezeHoursMax
+
+const AffiliateRebatePerInviteeCapDefault = appsettings.AffiliateRebatePerInviteeCapDefault
+
+const AffiliateRebateRateDefault = appsettings.AffiliateRebateRateDefault
+
+const AffiliateRebateRateMax = appsettings.AffiliateRebateRateMax
+
+const AffiliateRebateRateMin = appsettings.AffiliateRebateRateMin
+
+type AffiliateSettings = appsettings.AffiliateSettings
+
+type AliyunCaptchaConfig = domain.AliyunCaptchaConfig
+
+const AliyunCaptchaRegionCN = appsettings.AliyunCaptchaRegionCN
+
+const AliyunCaptchaRegionSGP = appsettings.AliyunCaptchaRegionSGP
+
+var AllowedQuotaPlatforms = appsettings.AllowedQuotaPlatforms
+
+type AuthSourceDefaultSettings = appsettings.AuthSourceDefaultSettings
+
+type AvailableChannelsRuntime = appsettings.AvailableChannelsRuntime
+
+const BetaPolicyActionBlock = appsettings.BetaPolicyActionBlock
+
+const BetaPolicyActionFilter = appsettings.BetaPolicyActionFilter
+
+const BetaPolicyActionPass = appsettings.BetaPolicyActionPass
+
+type BetaPolicyRule = appsettings.BetaPolicyRule
+
+const BetaPolicyScopeAPIKey = appsettings.BetaPolicyScopeAPIKey
+
+const BetaPolicyScopeAll = appsettings.BetaPolicyScopeAll
+
+const BetaPolicyScopeBedrock = appsettings.BetaPolicyScopeBedrock
+
+const BetaPolicyScopeOAuth = appsettings.BetaPolicyScopeOAuth
+
+type BetaPolicySettings = appsettings.BetaPolicySettings
+
+type ChannelMonitorPublicShareRuntime = appsettings.ChannelMonitorPublicShareRuntime
+
+type CodexRestrictionPolicy = appsettings.CodexRestrictionPolicy
+
+type CodexSimulationSettings = appsettings.CodexSimulationSettings
+
+var CoerceDingTalkCorpPolicyForWrite = appsettings.CoerceDingTalkCorpPolicyForWrite
+
+var DefaultBetaPolicySettings = appsettings.DefaultBetaPolicySettings
+
+var DefaultOAuth401CleanupSettings = appsettings.DefaultOAuth401CleanupSettings
+
+const DefaultOpenAICodexUserAgent = appsettings.DefaultOpenAICodexUserAgent
+
+var DefaultOpenAIFastPolicySettings = appsettings.DefaultOpenAIFastPolicySettings
+
+const DefaultOpenAIFirstOutputTimeoutSeconds = appsettings.DefaultOpenAIFirstOutputTimeoutSeconds
+
+const DefaultOpenAIHighEffortFirstOutputSeconds = appsettings.DefaultOpenAIHighEffortFirstOutputSeconds
+
+var DefaultOpenAIImagesOAuthUnavailableCooldownSettings = appsettings.DefaultOpenAIImagesOAuthUnavailableCooldownSettings
+
+const DefaultOpenAIOAuthForceRelayBaseURL = appsettings.DefaultOpenAIOAuthForceRelayBaseURL
+
+var DefaultOverloadCooldownSettings = appsettings.DefaultOverloadCooldownSettings
+
+var DefaultPanelRateLimitSettings = appsettings.DefaultPanelRateLimitSettings
+
+var DefaultPermissionGroups = appsettings.DefaultPermissionGroups
+
+type DefaultPlatformQuotaSetting = domain.DefaultPlatformQuotaSetting
+
+var DefaultProxyAutoAssignmentSettings = appsettings.DefaultProxyAutoAssignmentSettings
+
+var DefaultRateLimit429CooldownSettings = appsettings.DefaultRateLimit429CooldownSettings
+
+var DefaultRectifierSettings = appsettings.DefaultRectifierSettings
+
+const DefaultRequestPriorityPendingLimitPerInstance = appsettings.DefaultRequestPriorityPendingLimitPerInstance
+
+const DefaultRequestPriorityPendingMiBPerInstance = appsettings.DefaultRequestPriorityPendingMiBPerInstance
+
+const DefaultSchedulerCandidateFetchLimit = appsettings.DefaultSchedulerCandidateFetchLimit
+
+const DefaultSchedulerCandidateScanLimit = appsettings.DefaultSchedulerCandidateScanLimit
+
+const DefaultStreamKeepaliveIntervalSeconds = appsettings.DefaultStreamKeepaliveIntervalSeconds
+
+const DefaultStreamResponseHeaderTimeoutSeconds = appsettings.DefaultStreamResponseHeaderTimeoutSeconds
+
+var DefaultStreamTimeoutSettings = appsettings.DefaultStreamTimeoutSettings
+
+type DefaultSubscriptionGroupReader = appsettings.DefaultSubscriptionGroupReader
+
+type DefaultSubscriptionSetting = domain.DefaultSubscriptionSetting
+
+var DefaultWeChatConnectScopesForMode = appsettings.DefaultWeChatConnectScopesForMode
+
+type EmbeddedCapabilityTarget = domain.EmbeddedCapabilityTarget
+
+var ErrAdminAPIKeyFullAccessConfirmationRequired = appsettings.ErrAdminAPIKeyFullAccessConfirmationRequired
+
+var ErrAdminComplianceAcknowledgementRequired = appsettings.ErrAdminComplianceAcknowledgementRequired
+
+var ErrAdminComplianceInvalidPhrase = appsettings.ErrAdminComplianceInvalidPhrase
+
+var ErrEmbeddedCapabilityDenied = appsettings.ErrEmbeddedCapabilityDenied
+
+var ErrEmbeddedCapabilityInvalid = appsettings.ErrEmbeddedCapabilityInvalid
+
+var ErrLegacyAdminAPIKeyFullAccess = appsettings.ErrLegacyAdminAPIKeyFullAccess
+
+var ErrLegacyAdminAPIKeyResourcePolicy = appsettings.ErrLegacyAdminAPIKeyResourcePolicy
+
+var ErrOllamaCloudUsageAccountInvalid = appsettings.ErrOllamaCloudUsageAccountInvalid
+
+var ErrOllamaCloudUsageEncryptionKey = appsettings.ErrOllamaCloudUsageEncryptionKey
+
+var ErrOllamaCloudUsageIdentityChanged = appsettings.ErrOllamaCloudUsageIdentityChanged
+
+var ErrOllamaCloudUsageRefreshRateLimited = appsettings.ErrOllamaCloudUsageRefreshRateLimited
+
+var ErrOllamaCloudUsageSessionRequired = appsettings.ErrOllamaCloudUsageSessionRequired
+
+var ErrOllamaCloudUsageUnavailable = appsettings.ErrOllamaCloudUsageUnavailable
+
+var ErrProxyAutoAssignmentNoActiveProxy = appsettings.ErrProxyAutoAssignmentNoActiveProxy
+
+var ErrProxyAutoAssignmentUnavailable = appsettings.ErrProxyAutoAssignmentUnavailable
+
+type GlobalTempUnschedulableSettings = appsettings.GlobalTempUnschedulableSettings
+
+type HumanVerificationConfig = domain.HumanVerificationConfig
+
+const HumanVerificationProviderAliyun = appsettings.HumanVerificationProviderAliyun
+
+const HumanVerificationProviderCap = appsettings.HumanVerificationProviderCap
+
+const HumanVerificationProviderInvalid = appsettings.HumanVerificationProviderInvalid
+
+const HumanVerificationProviderLocal = appsettings.HumanVerificationProviderLocal
+
+const HumanVerificationProviderNone = appsettings.HumanVerificationProviderNone
+
+const HumanVerificationProviderRecaptcha = appsettings.HumanVerificationProviderRecaptcha
+
+const HumanVerificationProviderTencent = appsettings.HumanVerificationProviderTencent
+
+const HumanVerificationProviderTurnstile = appsettings.HumanVerificationProviderTurnstile
+
+var IsAllowedQuotaPlatform = appsettings.IsAllowedQuotaPlatform
+
+type LoginAgreementDocument = appsettings.LoginAgreementDocument
+
+var MarshalNotifyEmails = appsettings.MarshalNotifyEmails
+
+const MaxOpenAIFirstOutputTimeoutSeconds = appsettings.MaxOpenAIFirstOutputTimeoutSeconds
+
+const MaxOpenAIHighEffortFirstOutputSeconds = appsettings.MaxOpenAIHighEffortFirstOutputSeconds
+
+const MaxRegistrationEmailBlacklistSize = appsettings.MaxRegistrationEmailBlacklistSize
+
+const MaxSchedulerCandidateFetchLimit = appsettings.MaxSchedulerCandidateFetchLimit
+
+const MaxSchedulerCandidateScanLimit = appsettings.MaxSchedulerCandidateScanLimit
+
+const MaxStreamKeepaliveIntervalSeconds = appsettings.MaxStreamKeepaliveIntervalSeconds
+
+const MaxStreamResponseHeaderTimeoutSeconds = appsettings.MaxStreamResponseHeaderTimeoutSeconds
+
+const MinOpenAIFirstOutputTimeoutSeconds = appsettings.MinOpenAIFirstOutputTimeoutSeconds
+
+const MinSchedulerCandidateFetchLimit = appsettings.MinSchedulerCandidateFetchLimit
+
+const MinStreamKeepaliveIntervalSeconds = appsettings.MinStreamKeepaliveIntervalSeconds
+
+const MinStreamResponseHeaderTimeoutSeconds = appsettings.MinStreamResponseHeaderTimeoutSeconds
+
+type ModelPlazaRuntime = appsettings.ModelPlazaRuntime
+
+var NewSettingService = appsettings.NewSettingService
+
+var NormalizeCodexClientVersion = appsettings.NormalizeCodexClientVersion
+
+var NormalizeCyberPolicyUserAllowlist = appsettings.NormalizeCyberPolicyUserAllowlist
+
+var NormalizeEmailForAliasDedup = appsettings.NormalizeEmailForAliasDedup
+
+var NormalizePermissionGroups = appsettings.NormalizePermissionGroups
+
+var NormalizeRegistrationEmailBlacklist = appsettings.NormalizeRegistrationEmailBlacklist
+
+var NormalizeRegistrationEmailBlacklistEntry = appsettings.NormalizeRegistrationEmailBlacklistEntry
+
+var NormalizeRegistrationEmailSuffixWhitelist = appsettings.NormalizeRegistrationEmailSuffixWhitelist
+
+var NormalizeVisibleMethod = appsettings.NormalizeVisibleMethod
+
+var NormalizeVisibleMethodSource = appsettings.NormalizeVisibleMethodSource
+
+type OAuth401CleanupSettings = domain.OAuth401CleanupSettings
+
+const OllamaCloudUsageAutoRefreshExtraKey = appsettings.OllamaCloudUsageAutoRefreshExtraKey
+
+const OllamaCloudUsageMinFetchInterval = appsettings.OllamaCloudUsageMinFetchInterval
+
+const OllamaCloudUsageSessionExtraKey = appsettings.OllamaCloudUsageSessionExtraKey
+
+type OllamaCloudUsageSettings = appsettings.OllamaCloudUsageSettings
+
+const OllamaCloudUsageSnapshotExtraKey = appsettings.OllamaCloudUsageSnapshotExtraKey
+
+type OmittedSettingKeys = appsettings.OmittedSettingKeys
+
+const OpenAIFastPolicyActionForcePriority = appsettings.OpenAIFastPolicyActionForcePriority
+
+type OpenAIFastPolicyRule = appsettings.OpenAIFastPolicyRule
+
+type OpenAIFastPolicySettings = appsettings.OpenAIFastPolicySettings
+
+const OpenAIFastTierAny = appsettings.OpenAIFastTierAny
+
+const OpenAIFastTierFlex = appsettings.OpenAIFastTierFlex
+
+const OpenAIFastTierPriority = appsettings.OpenAIFastTierPriority
+
+const OpenAIFastTierUltrafast = appsettings.OpenAIFastTierUltrafast
+
+type OpenAIImagesOAuthUnavailableCooldownSettings = appsettings.OpenAIImagesOAuthUnavailableCooldownSettings
+
+type OpenAIStreamRuntimeSettings = appsettings.OpenAIStreamRuntimeSettings
+
+type OpsAdvancedSettings = domain.OpsAdvancedSettings
+
+type OpsAggregationSettings = domain.OpsAggregationSettings
+
+type OpsDataRetentionSettings = domain.OpsDataRetentionSettings
+
+type OpsOpenAIAccountQuotaAutoPauseSettings = domain.OpsOpenAIAccountQuotaAutoPauseSettings
+
+type OpsQueryMode = domain.OpsQueryMode
+
+const OpsQueryModeAuto = domain.OpsQueryModeAuto
+
+const OpsQueryModePreagg = domain.OpsQueryModePreagg
+
+const OpsQueryModeRaw = domain.OpsQueryModeRaw
+
+type OverloadCooldownSettings = domain.OverloadCooldownSettings
+
+type PanelRateLimitSettings = appsettings.PanelRateLimitSettings
+
+var ParseNotifyEmails = appsettings.ParseNotifyEmails
+
+var ParseOpsQueryMode = domain.ParseOpsQueryMode
+
+var ParseRegistrationEmailBlacklist = appsettings.ParseRegistrationEmailBlacklist
+
+var ParseRegistrationEmailSuffixWhitelist = appsettings.ParseRegistrationEmailSuffixWhitelist
+
+const PaymentSourceHostedRedirect = appsettings.PaymentSourceHostedRedirect
+
+const PaymentSourceWechatInAppResume = appsettings.PaymentSourceWechatInAppResume
+
+const PermissionAccountsManage = appsettings.PermissionAccountsManage
+
+const PermissionAnnouncementsManage = appsettings.PermissionAnnouncementsManage
+
+const PermissionDashboardRead = appsettings.PermissionDashboardRead
+
+type PermissionDefinition = appsettings.PermissionDefinition
+
+var PermissionDefinitions = appsettings.PermissionDefinitions
+
+type PermissionGroup = appsettings.PermissionGroup
+
+const PermissionGroupsManage = appsettings.PermissionGroupsManage
+
+const PermissionGroupsSettingKey = appsettings.PermissionGroupsSettingKey
+
+const PermissionPaymentManage = appsettings.PermissionPaymentManage
+
+const PermissionSettingsManage = appsettings.PermissionSettingsManage
+
+const PermissionSupportRead = appsettings.PermissionSupportRead
+
+const PermissionSupportTransfer = appsettings.PermissionSupportTransfer
+
+const PermissionSupportWrite = appsettings.PermissionSupportWrite
+
+const PermissionUsersBilling = appsettings.PermissionUsersBilling
+
+const PermissionUsersCredentials = appsettings.PermissionUsersCredentials
+
+const PermissionUsersManage = appsettings.PermissionUsersManage
+
+const PermissionUsersReadBasic = appsettings.PermissionUsersReadBasic
+
+type ProviderDefaultGrantSettings = domain.ProviderDefaultGrantSettings
+
+type ProxyAutoAssignmentSettings = appsettings.ProxyAutoAssignmentSettings
+
+type PublicSettings = appsettings.PublicSettings
+
+type PublicSettingsInjectionPayload = appsettings.PublicSettingsInjectionPayload
+
+type RateLimit429CooldownSettings = domain.RateLimit429CooldownSettings
+
+var ReadWeChatConnectOAuthConfig = appsettings.ReadWeChatConnectOAuthConfig
+
+type RectifierSettings = appsettings.RectifierSettings
+
+var RegistrationEmailBlacklistIdentities = appsettings.RegistrationEmailBlacklistIdentities
+
+type RequestPriorityAdmissionSettings = appsettings.RequestPriorityAdmissionSettings
+
+type RequestPriorityAdmissionSettingsNotifier = appsettings.RequestPriorityAdmissionSettingsNotifier
+
+type RequestPriorityAdmissionSettingsSubscription = appsettings.RequestPriorityAdmissionSettingsSubscription
+
+const SchedulerCandidateIndexVersion = appsettings.SchedulerCandidateIndexVersion
+
+const SchedulerEngineLegacy = appsettings.SchedulerEngineLegacy
+
+type SchedulerEngineState = appsettings.SchedulerEngineState
+
+const SchedulerEngineStatusActive = appsettings.SchedulerEngineStatusActive
+
+const SchedulerEngineStatusBuilding = appsettings.SchedulerEngineStatusBuilding
+
+const SchedulerEngineStatusDisabled = appsettings.SchedulerEngineStatusDisabled
+
+const SchedulerEngineStatusFailed = appsettings.SchedulerEngineStatusFailed
+
+type SchedulerEngineSwitcher = appsettings.SchedulerEngineSwitcher
+
+const SchedulerEngineV2 = appsettings.SchedulerEngineV2
+
+const SchedulerModeForced = appsettings.SchedulerModeForced
+
+const SchedulerModeMixed = appsettings.SchedulerModeMixed
+
+const SchedulerModeSingle = appsettings.SchedulerModeSingle
+
+var SetWebSearchManager = appsettings.SetWebSearchManager
+
+const SettingAlipayForceQRCode = appsettings.SettingAlipayForceQRCode
+
+const SettingAlipayMobilePrecreateDeepLink = appsettings.SettingAlipayMobilePrecreateDeepLink
+
+const SettingBalancePayDisabled = appsettings.SettingBalancePayDisabled
+
+const SettingBalanceRechargeMult = appsettings.SettingBalanceRechargeMult
+
+const SettingCancelRateLimitMax = appsettings.SettingCancelRateLimitMax
+
+const SettingCancelRateLimitOn = appsettings.SettingCancelRateLimitOn
+
+const SettingCancelWindowMode = appsettings.SettingCancelWindowMode
+
+const SettingCancelWindowSize = appsettings.SettingCancelWindowSize
+
+const SettingCancelWindowUnit = appsettings.SettingCancelWindowUnit
+
+const SettingDailyRechargeLimit = appsettings.SettingDailyRechargeLimit
+
+const SettingEnabledPaymentTypes = appsettings.SettingEnabledPaymentTypes
+
+const SettingHelpImageURL = appsettings.SettingHelpImageURL
+
+const SettingHelpText = appsettings.SettingHelpText
+
+const SettingKeyAllowUserViewErrorRequests = appsettings.SettingKeyAllowUserViewErrorRequests
+
+const SettingKeyAllowUserViewUsageDetails = appsettings.SettingKeyAllowUserViewUsageDetails
+
+var SettingKeyAuthSourcePlatformQuotas = appsettings.SettingKeyAuthSourcePlatformQuotas
+
+const SettingKeyCNModelCNYPricingEnabled = appsettings.SettingKeyCNModelCNYPricingEnabled
+
+const SettingKeyDefaultPlatformQuotas = appsettings.SettingKeyDefaultPlatformQuotas
+
+const SettingKeyDefaultPlatformQuotasApplyToAdminCreated = appsettings.SettingKeyDefaultPlatformQuotasApplyToAdminCreated
+
+const SettingLoadBalanceStrategy = appsettings.SettingLoadBalanceStrategy
+
+const SettingMaxPendingOrders = appsettings.SettingMaxPendingOrders
+
+const SettingMaxRechargeAmount = appsettings.SettingMaxRechargeAmount
+
+const SettingMinRechargeAmount = appsettings.SettingMinRechargeAmount
+
+const SettingOrderTimeoutMinutes = appsettings.SettingOrderTimeoutMinutes
+
+const SettingPaymentEnabled = appsettings.SettingPaymentEnabled
+
+const SettingPaymentVisibleMethodAlipayEnabled = appsettings.SettingPaymentVisibleMethodAlipayEnabled
+
+const SettingPaymentVisibleMethodAlipaySource = appsettings.SettingPaymentVisibleMethodAlipaySource
+
+const SettingPaymentVisibleMethodWxpayEnabled = appsettings.SettingPaymentVisibleMethodWxpayEnabled
+
+const SettingPaymentVisibleMethodWxpaySource = appsettings.SettingPaymentVisibleMethodWxpaySource
+
+const SettingProductNamePrefix = appsettings.SettingProductNamePrefix
+
+const SettingProductNameSuffix = appsettings.SettingProductNameSuffix
+
+const SettingRechargeFeeRate = appsettings.SettingRechargeFeeRate
+
+type SettingService = appsettings.SettingService
+
+const SettingSubscriptionUSDToCNYRate = appsettings.SettingSubscriptionUSDToCNYRate
+
+const StreamTimeoutActionError = appsettings.StreamTimeoutActionError
+
+const StreamTimeoutActionNone = appsettings.StreamTimeoutActionNone
+
+const StreamTimeoutActionTempUnsched = appsettings.StreamTimeoutActionTempUnsched
+
+type StreamTimeoutSettings = domain.StreamTimeoutSettings
+
+const SupportChatRetentionDaysMax = appsettings.SupportChatRetentionDaysMax
+
+type SystemSettings = appsettings.SystemSettings
+
+type TencentCaptchaConfig = domain.TencentCaptchaConfig
+
+const TencentCaptchaRegionCN = appsettings.TencentCaptchaRegionCN
+
+const TencentCaptchaRegionINTL = appsettings.TencentCaptchaRegionINTL
+
+const ThinkingDisplayModeDisplayOnly = appsettings.ThinkingDisplayModeDisplayOnly
+
+const ThinkingDisplayModeForce = appsettings.ThinkingDisplayModeForce
+
+const ThinkingDisplayModeOff = appsettings.ThinkingDisplayModeOff
+
+type UpdateAffiliateSettingsInput = appsettings.UpdateAffiliateSettingsInput
+
+const UpstreamBillingProbeEnabledExtraKey = appsettings.UpstreamBillingProbeEnabledExtraKey
+
+const UpstreamBillingProbeExtraKey = appsettings.UpstreamBillingProbeExtraKey
+
+const UpstreamBillingProbePeakEndMinuteKey = appsettings.UpstreamBillingProbePeakEndMinuteKey
+
+const UpstreamBillingProbePeakStartMinuteKey = appsettings.UpstreamBillingProbePeakStartMinuteKey
+
+type UpstreamBillingProbeSettings = appsettings.UpstreamBillingProbeSettings
+
+const UpstreamBillingProbeSortMetadataVersion = appsettings.UpstreamBillingProbeSortMetadataVersion
+
+const UpstreamBillingProbeSortMetadataVersionKey = appsettings.UpstreamBillingProbeSortMetadataVersionKey
+
+const UpstreamBillingRateSyncEnabledExtraKey = appsettings.UpstreamBillingRateSyncEnabledExtraKey
+
+var ValidateAliyunCaptchaPrefix = appsettings.ValidateAliyunCaptchaPrefix
+
+var ValidateClaudeOAuthSystemPromptBlocksConfig = appsettings.ValidateClaudeOAuthSystemPromptBlocksConfig
+
+var ValidateCodexClientEntriesJSON = appsettings.ValidateCodexClientEntriesJSON
+
+var ValidateCodexWhitelistEntriesJSON = appsettings.ValidateCodexWhitelistEntriesJSON
+
+var ValidateEngineFingerprintSignalsJSON = appsettings.ValidateEngineFingerprintSignalsJSON
+
+var ValidateOpenAILocation = appsettings.ValidateOpenAILocation
+
+var ValidateOpenAIRequestTimezone = appsettings.ValidateOpenAIRequestTimezone
+
+var ValidateSchedulerV2Limits = appsettings.ValidateSchedulerV2Limits
+
+const VisibleMethodSourceEasyPayAlipay = appsettings.VisibleMethodSourceEasyPayAlipay
+
+const VisibleMethodSourceEasyPayWechat = appsettings.VisibleMethodSourceEasyPayWechat
+
+const VisibleMethodSourceOfficialAlipay = appsettings.VisibleMethodSourceOfficialAlipay
+
+const VisibleMethodSourceOfficialWechat = appsettings.VisibleMethodSourceOfficialWechat
+
+type WeChatConnectOAuthConfig = appsettings.WeChatConnectOAuthConfig
+
+type WebSearchEmulationConfig = appsettings.WebSearchEmulationConfig
+
+type WebSearchManagerBuilder = appsettings.WebSearchManagerBuilder
+
+type WebSearchProviderConfig = appsettings.WebSearchProviderConfig

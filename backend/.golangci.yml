@@ -15,9 +15,13 @@ linters:
         text: 'SA1019: (golang\.org/x/net/)?http2\.(ConfigureServer|Server)\b'
       # Upstream clients can return the legacy typed GOAWAY error; retaining
       # errors.As matching avoids downgrading existing transport failover.
-      - path: 'internal/application/service/openai_codex_models_service(_test)?\.go$'
+      - path: 'internal/application/gateway/openai_codex_models_service(_test)?\.go$'
         linters: [ staticcheck ]
         text: 'SA1019: (golang\.org/x/net/)?http2\.GoAwayError\b'
+      # Retain the same deprecated legacy fallback counters after relocation.
+      - path: 'internal/application/gateway/gateway_(platform_quota_persistence|service|usage_billing|usage_quota_worker_test)\.go$'
+        linters: [ staticcheck ]
+        text: 'SA1019: appbilling\.UserPlatformQuotaDBIncr(Error|LegacyError)Total\b'
   enable:
     - depguard
     - errcheck
@@ -30,27 +34,34 @@ linters:
   settings:
     depguard:
       rules:
-        # Enforce: service must not depend on repository.
-        service-no-repository:
+        # Enforce the same infrastructure boundary in every application owner.
+        application-no-repository:
           list-mode: original
           files:
-            - "**/internal/application/service/**"
-            - "!**/internal/application/service/ops_aggregation_service.go"
-            - "!**/internal/application/service/ops_alert_evaluator_service.go"
-            - "!**/internal/application/service/ops_cleanup_service.go"
-            - "!**/internal/application/service/ops_metrics_collector.go"
-            - "!**/internal/application/service/ops_scheduled_report_service.go"
-            - "!**/internal/application/service/ops_system_log_redis.go"
-            - "!**/internal/application/service/ops_system_log_redis_test.go"
-            - "!**/internal/application/service/ops_system_log_sink.go"
+            - "**/internal/application/**"
+            - "!**/internal/application/ops/ops_aggregation_service.go"
+            - "!**/internal/application/ops/ops_alert_evaluator_service.go"
+            - "!**/internal/application/ops/ops_cleanup_service.go"
+            - "!**/internal/application/ops/ops_metrics_collector.go"
+            - "!**/internal/application/ops/ops_scheduled_report_service.go"
+            - "!**/internal/application/ops/ops_system_log_redis.go"
+            - "!**/internal/application/ops/ops_system_log_redis_test.go"
+            - "!**/internal/application/ops/ops_system_log_sink.go"
             - "!**/internal/application/service/wire.go"
+            # These composition providers moved from the former root wire.go.
+            - "!**/internal/application/ops/wire.go"
+            - "!**/internal/application/upstream/antigravity/wire.go"
+            - "!**/internal/application/upstream/claude/wire.go"
+            - "!**/internal/application/upstream/gemini/wire.go"
+            - "!**/internal/application/upstream/grok/wire.go"
+            - "!**/internal/application/upstream/openai/wire.go"
           deny:
             - pkg: github.com/DR-lin-eng/sub2api-no2api/internal/infrastructure/repository
-              desc: "service must not import repository"
+              desc: "application must not import repository"
             - pkg: gorm.io/gorm
-              desc: "service must not import gorm"
+              desc: "application must not import gorm"
             - pkg: github.com/redis/go-redis/v9
-              desc: "service must not import redis"
+              desc: "application must not import redis"
         handler-no-repository:
           list-mode: original
           files:

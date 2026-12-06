@@ -1,12 +1,9 @@
 package service
 
 import (
-	"context"
-	"errors"
-	"sync/atomic"
 	"testing"
-	"time"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/tidwall/gjson"
 )
 
@@ -52,7 +49,7 @@ func TestThinkingDisplayNeedsOptIn(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := thinkingDisplayNeedsOptIn(tt.modelID); got != tt.want {
+			if got := gatewaycore.ThinkingDisplayNeedsOptIn(tt.modelID); got != tt.want {
 				t.Errorf("thinkingDisplayNeedsOptIn(%q) = %v, want %v", tt.modelID, got, tt.want)
 			}
 		})
@@ -62,10 +59,10 @@ func TestThinkingDisplayNeedsOptIn(t *testing.T) {
 // 4-6 与 4-8 只差一个字符，任何 "claude-opus-4" 级别的前缀匹配都会把两者混为一谈，
 // 而它们的 display 默认值恰好相反。单独立一个测试钉住这条边界。
 func TestThinkingDisplayNeedsOptIn_MinorVersionBoundary(t *testing.T) {
-	if !thinkingDisplayNeedsOptIn("claude-opus-4-8") {
+	if !gatewaycore.ThinkingDisplayNeedsOptIn("claude-opus-4-8") {
 		t.Fatal("claude-opus-4-8 必须命中")
 	}
-	if thinkingDisplayNeedsOptIn("claude-opus-4-6") {
+	if gatewaycore.ThinkingDisplayNeedsOptIn("claude-opus-4-6") {
 		t.Fatal("claude-opus-4-6 的 display 默认已是 summarized，不得命中")
 	}
 }
@@ -127,14 +124,14 @@ func TestNormalizeAnthropicThinkingDisplay(t *testing.T) {
 			body:  `{"model":"claude-opus-4-8","max_tokens":1024}`,
 			model: "claude-opus-4-8", mode: ThinkingDisplayModeForce, stream: true,
 			applied: true, wantType: "adaptive", wantDisplay: "summarized",
-			wantMax: thinkingForceMaxTokens,
+			wantMax: gatewaycore.ThinkingForceMaxTokens,
 		},
 		{
 			name:  "无 thinking + force：非流式抬高到更保守的上限",
 			body:  `{"model":"claude-opus-4-8","max_tokens":1024}`,
 			model: "claude-opus-4-8", mode: ThinkingDisplayModeForce, stream: false,
 			applied: true, wantType: "adaptive", wantDisplay: "summarized",
-			wantMax: thinkingForceMaxTokensNonStream,
+			wantMax: gatewaycore.ThinkingForceMaxTokensNonStream,
 		},
 		{
 			name:  "无 thinking + force：不得下调已经够大的 max_tokens",
@@ -185,7 +182,7 @@ func TestNormalizeAnthropicThinkingDisplay(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, applied := NormalizeAnthropicThinkingDisplay([]byte(tt.body), tt.model, tt.mode, tt.stream)
+			got, applied := gatewaycore.NormalizeAnthropicThinkingDisplay([]byte(tt.body), tt.model, tt.mode, tt.stream)
 			if applied != tt.applied {
 				t.Fatalf("applied = %v, want %v (body=%s)", applied, tt.applied, got)
 			}
@@ -223,7 +220,7 @@ func TestNormalizeAnthropicThinkingDisplay_FailSafe(t *testing.T) {
 		`not json at all`,
 		`{"model":"claude-opus-4-8"`,
 	} {
-		got, applied := NormalizeAnthropicThinkingDisplay([]byte(body), "claude-opus-4-8", ThinkingDisplayModeDisplayOnly, true)
+		got, applied := gatewaycore.NormalizeAnthropicThinkingDisplay([]byte(body), "claude-opus-4-8", ThinkingDisplayModeDisplayOnly, true)
 		if applied {
 			t.Errorf("畸形 body %q 不应报告 applied=true（得到 %s）", body, got)
 		}
@@ -233,7 +230,7 @@ func TestNormalizeAnthropicThinkingDisplay_FailSafe(t *testing.T) {
 		`not json at all`,
 		`{"model":"claude-opus-4-8"`,
 	} {
-		got, applied := NormalizeAnthropicThinkingDisplay([]byte(body), "claude-opus-4-8", ThinkingDisplayModeForce, true)
+		got, applied := gatewaycore.NormalizeAnthropicThinkingDisplay([]byte(body), "claude-opus-4-8", ThinkingDisplayModeForce, true)
 		if applied || string(got) != body {
 			t.Errorf("force 模式不得改写畸形 body %q（applied=%v, got=%s）", body, applied, got)
 		}
@@ -244,134 +241,14 @@ func TestNormalizeAnthropicThinkingDisplay_FailSafe(t *testing.T) {
 // （见 gateway_body_order_test.go 与 400 重试对已签名 body 的处理）。
 func TestNormalizeAnthropicThinkingDisplay_Deterministic(t *testing.T) {
 	const body = `{"model":"claude-opus-4-8","max_tokens":1024,"messages":[]}`
-	first, applied := NormalizeAnthropicThinkingDisplay([]byte(body), "claude-opus-4-8", ThinkingDisplayModeForce, true)
+	first, applied := gatewaycore.NormalizeAnthropicThinkingDisplay([]byte(body), "claude-opus-4-8", ThinkingDisplayModeForce, true)
 	if !applied {
 		t.Fatal("force 模式应注入")
 	}
 	for i := 0; i < 50; i++ {
-		next, _ := NormalizeAnthropicThinkingDisplay([]byte(body), "claude-opus-4-8", ThinkingDisplayModeForce, true)
+		next, _ := gatewaycore.NormalizeAnthropicThinkingDisplay([]byte(body), "claude-opus-4-8", ThinkingDisplayModeForce, true)
 		if string(next) != string(first) {
 			t.Fatalf("输出字节序不稳定\n第一次: %s\n第 %d 次: %s", first, i+2, next)
 		}
-	}
-}
-
-type thinkingDisplaySettingRepo struct {
-	value    atomic.Value // string
-	getCalls atomic.Int64
-	failRead atomic.Bool
-}
-
-func newThinkingDisplaySettingRepo(value string) *thinkingDisplaySettingRepo {
-	repo := &thinkingDisplaySettingRepo{}
-	repo.value.Store(value)
-	return repo
-}
-
-func (r *thinkingDisplaySettingRepo) Get(context.Context, string) (*Setting, error) {
-	panic("unexpected Get call")
-}
-
-func (r *thinkingDisplaySettingRepo) GetValue(context.Context, string) (string, error) {
-	r.getCalls.Add(1)
-	if r.failRead.Load() {
-		return "", errors.New("forced thinking display setting read failure")
-	}
-	value, ok := r.value.Load().(string)
-	if !ok {
-		return "", errors.New("thinking display test setting is not a string")
-	}
-	return value, nil
-}
-
-func (r *thinkingDisplaySettingRepo) Set(_ context.Context, _ string, value string) error {
-	r.value.Store(value)
-	return nil
-}
-
-func (r *thinkingDisplaySettingRepo) GetMultiple(context.Context, []string) (map[string]string, error) {
-	panic("unexpected GetMultiple call")
-}
-
-func (r *thinkingDisplaySettingRepo) SetMultiple(context.Context, map[string]string) error {
-	panic("unexpected SetMultiple call")
-}
-
-func (r *thinkingDisplaySettingRepo) GetAll(context.Context) (map[string]string, error) {
-	panic("unexpected GetAll call")
-}
-
-func (r *thinkingDisplaySettingRepo) Delete(context.Context, string) error {
-	panic("unexpected Delete call")
-}
-
-func TestGetThinkingDisplayModeCachesAndPublishes(t *testing.T) {
-	repo := newThinkingDisplaySettingRepo(`{"enabled":true,"thinking_display_mode":"force"}`)
-	svc := NewSettingService(repo, nil)
-	ctx := context.Background()
-
-	if got := svc.GetThinkingDisplayMode(ctx); got != ThinkingDisplayModeForce {
-		t.Fatalf("initial mode = %q, want %q", got, ThinkingDisplayModeForce)
-	}
-	for i := 0; i < 100; i++ {
-		if got := svc.GetThinkingDisplayMode(ctx); got != ThinkingDisplayModeForce {
-			t.Fatalf("cached mode = %q, want %q", got, ThinkingDisplayModeForce)
-		}
-	}
-	if calls := repo.getCalls.Load(); calls != 1 {
-		t.Fatalf("cached reads queried repository %d times, want 1", calls)
-	}
-
-	if err := svc.SetRectifierSettings(ctx, &RectifierSettings{
-		Enabled:             true,
-		ThinkingDisplayMode: ThinkingDisplayModeOff,
-	}); err != nil {
-		t.Fatalf("SetRectifierSettings() error = %v", err)
-	}
-	if got := svc.GetThinkingDisplayMode(ctx); got != ThinkingDisplayModeOff {
-		t.Fatalf("published mode = %q, want %q", got, ThinkingDisplayModeOff)
-	}
-	if calls := repo.getCalls.Load(); calls != 1 {
-		t.Fatalf("published cache unexpectedly queried repository %d times", calls)
-	}
-
-	repo.value.Store(`{"enabled":true,"thinking_display_mode":"display_only"}`)
-	svc.thinkingDisplayModeLoaded.Store(time.Now().Add(-2 * thinkingDisplayModeRefreshInterval).UnixNano())
-	if got := svc.GetThinkingDisplayMode(ctx); got != ThinkingDisplayModeDisplayOnly {
-		t.Fatalf("refreshed mode = %q, want %q", got, ThinkingDisplayModeDisplayOnly)
-	}
-	if calls := repo.getCalls.Load(); calls != 2 {
-		t.Fatalf("refresh queried repository %d times, want 2", calls)
-	}
-
-	repo.value.Store(`{"enabled":true,"thinking_display_mode":"force"}`)
-	svc.thinkingDisplayModeLoaded.Store(time.Now().Add(-2 * thinkingDisplayModeRefreshInterval).UnixNano())
-	if got := svc.GetThinkingDisplayMode(ctx); got != ThinkingDisplayModeForce {
-		t.Fatalf("mode before read failure = %q, want %q", got, ThinkingDisplayModeForce)
-	}
-	repo.failRead.Store(true)
-	svc.thinkingDisplayModeLoaded.Store(time.Now().Add(-2 * thinkingDisplayModeRefreshInterval).UnixNano())
-	if got := svc.GetThinkingDisplayMode(ctx); got != ThinkingDisplayModeDisplayOnly {
-		t.Fatalf("mode after read failure = %q, want safe fallback %q", got, ThinkingDisplayModeDisplayOnly)
-	}
-}
-
-func BenchmarkGetThinkingDisplayModeCached(b *testing.B) {
-	repo := newThinkingDisplaySettingRepo(`{"enabled":true,"thinking_display_mode":"display_only"}`)
-	svc := NewSettingService(repo, nil)
-	ctx := context.Background()
-	if got := svc.GetThinkingDisplayMode(ctx); got != ThinkingDisplayModeDisplayOnly {
-		b.Fatalf("initial mode = %q", got)
-	}
-	repo.getCalls.Store(0)
-
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_ = svc.GetThinkingDisplayMode(ctx)
-	}
-	b.StopTimer()
-	if calls := repo.getCalls.Load(); calls != 0 {
-		b.Fatalf("cached benchmark queried repository %d times", calls)
 	}
 }

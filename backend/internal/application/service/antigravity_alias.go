@@ -1,0 +1,66 @@
+package service
+
+import antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+
+// Compatibility names retain the pre-migration application API.
+type AntigravityAccountSnapshotWriter = antigravityupstream.AntigravityAccountSnapshotWriter
+
+type AntigravityAccountSwitchError = antigravityupstream.AntigravityAccountSwitchError
+
+type AntigravityAuthURLResult = antigravityupstream.AntigravityAuthURLResult
+
+const AntigravityCredentialRejectedClientMessage = antigravityupstream.AntigravityCredentialRejectedClientMessage
+
+const AntigravityCredentialRejectedReason = antigravityupstream.AntigravityCredentialRejectedReason
+
+type AntigravityExchangeCodeInput = antigravityupstream.AntigravityExchangeCodeInput
+
+type AntigravityGatewayService = antigravityupstream.AntigravityGatewayService
+
+type AntigravityGatewaySettings = antigravityupstream.AntigravityGatewaySettings
+
+type AntigravityOAuthService = antigravityupstream.AntigravityOAuthService
+
+type AntigravityQuotaFetcher = antigravityupstream.AntigravityQuotaFetcher
+
+type AntigravityRateLimitPolicy = antigravityupstream.AntigravityRateLimitPolicy
+
+type AntigravityRefreshCoordinator = antigravityupstream.AntigravityRefreshCoordinator
+
+type AntigravitySubscriptionResult = antigravityupstream.AntigravitySubscriptionResult
+
+type AntigravityTempUnschedulableReader = antigravityupstream.AntigravityTempUnschedulableReader
+
+type AntigravityTokenCache = antigravityupstream.AntigravityTokenCache
+
+var AntigravityTokenCacheKey = antigravityupstream.AntigravityTokenCacheKey
+
+type AntigravityTokenInfo = antigravityupstream.AntigravityTokenInfo
+
+type AntigravityTokenProvider = antigravityupstream.AntigravityTokenProvider
+
+type AntigravityTokenRefresher = antigravityupstream.AntigravityTokenRefresher
+
+var IsAntigravityAccountSwitchError = antigravityupstream.IsAntigravityAccountSwitchError
+
+var IsAntigravityCompatCommittedNoContent = antigravityupstream.IsAntigravityCompatCommittedNoContent
+
+var NewAntigravityGatewayService = antigravityupstream.NewAntigravityGatewayService
+
+var NewAntigravityOAuthService = antigravityupstream.NewAntigravityOAuthService
+
+var NewAntigravityQuotaFetcher = antigravityupstream.NewAntigravityQuotaFetcher
+
+var NewAntigravityTokenProvider = antigravityupstream.NewAntigravityTokenProvider
+
+var NewAntigravityTokenRefresher = antigravityupstream.NewAntigravityTokenRefresher
+
+var NormalizeAntigravitySubscription = antigravityupstream.NormalizeAntigravitySubscription
+
+type PromptTooLongError = antigravityupstream.PromptTooLongError
+
+var ProvideAntigravityOAuthService = antigravityupstream.ProvideAntigravityOAuthService
+
+var ProvideAntigravityTokenProvider = antigravityupstream.ProvideAntigravityTokenProvider
+
+var WithForwardGeminiSession = antigravityupstream.WithForwardGeminiSession

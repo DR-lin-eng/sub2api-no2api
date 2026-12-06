@@ -8,15 +8,16 @@ import (
 	"context"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 // ============================================================
-// StubConcurrencyCache — service.ConcurrencyCache 的空实现
+// StubConcurrencyCache — ports.ConcurrencyCache 的空实现
 // ============================================================
 
 // 编译期接口断言
-var _ service.ConcurrencyCache = StubConcurrencyCache{}
+var _ ports.ConcurrencyCache = StubConcurrencyCache{}
 
 // StubConcurrencyCache 是 ConcurrencyCache 的默认空实现，所有方法返回零值。
 type StubConcurrencyCache struct{}
@@ -52,17 +53,17 @@ func (c StubConcurrencyCache) IncrementWaitCount(_ context.Context, _ int64, _ i
 	return true, nil
 }
 func (c StubConcurrencyCache) DecrementWaitCount(_ context.Context, _ int64) error { return nil }
-func (c StubConcurrencyCache) GetAccountsLoadBatch(_ context.Context, accounts []service.AccountWithConcurrency) (map[int64]*service.AccountLoadInfo, error) {
-	result := make(map[int64]*service.AccountLoadInfo, len(accounts))
+func (c StubConcurrencyCache) GetAccountsLoadBatch(_ context.Context, accounts []domain.AccountWithConcurrency) (map[int64]*domain.AccountLoadInfo, error) {
+	result := make(map[int64]*domain.AccountLoadInfo, len(accounts))
 	for _, acc := range accounts {
-		result[acc.ID] = &service.AccountLoadInfo{AccountID: acc.ID, LoadRate: 0}
+		result[acc.ID] = &domain.AccountLoadInfo{AccountID: acc.ID, LoadRate: 0}
 	}
 	return result, nil
 }
-func (c StubConcurrencyCache) GetUsersLoadBatch(_ context.Context, users []service.UserWithConcurrency) (map[int64]*service.UserLoadInfo, error) {
-	result := make(map[int64]*service.UserLoadInfo, len(users))
+func (c StubConcurrencyCache) GetUsersLoadBatch(_ context.Context, users []domain.UserWithConcurrency) (map[int64]*domain.UserLoadInfo, error) {
+	result := make(map[int64]*domain.UserLoadInfo, len(users))
 	for _, u := range users {
-		result[u.ID] = &service.UserLoadInfo{UserID: u.ID, LoadRate: 0}
+		result[u.ID] = &domain.UserLoadInfo{UserID: u.ID, LoadRate: 0}
 	}
 	return result, nil
 }
@@ -84,10 +85,10 @@ func (c StubConcurrencyCache) CleanupStaleProcessSlots(_ context.Context, _ stri
 }
 
 // ============================================================
-// StubGatewayCache — service.GatewayCache 的空实现
+// StubGatewayCache — ports.GatewayCache 的空实现
 // ============================================================
 
-var _ service.GatewayCache = StubGatewayCache{}
+var _ ports.GatewayCache = StubGatewayCache{}
 
 type StubGatewayCache struct{}
 
@@ -105,10 +106,10 @@ func (c StubGatewayCache) DeleteSessionAccountID(_ context.Context, _ int64, _ s
 }
 
 // ============================================================
-// StubSessionLimitCache — service.SessionLimitCache 的空实现
+// StubSessionLimitCache — ports.SessionLimitCache 的空实现
 // ============================================================
 
-var _ service.SessionLimitCache = StubSessionLimitCache{}
+var _ ports.SessionLimitCache = StubSessionLimitCache{}
 
 type StubSessionLimitCache struct{}
 

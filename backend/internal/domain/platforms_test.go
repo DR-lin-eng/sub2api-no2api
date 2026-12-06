@@ -2,7 +2,9 @@
 
 package domain
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestPlatformRegistryMembership(t *testing.T) {
 	ids := ConcretePlatformIDs()

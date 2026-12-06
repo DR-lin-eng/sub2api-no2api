@@ -3,6 +3,11 @@ package service
 import (
 	"testing"
 
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appcnprovider "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/cnprovider"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,7 +33,7 @@ func TestOpenCodeGoModelProtocol(t *testing.T) {
 		{"unknown-model", APIProtocolChatCompletions},
 	}
 	for _, tc := range cases {
-		require.Equal(t, tc.want, OpenCodeGoModelProtocol(tc.model), "model=%s", tc.model)
+		require.Equal(t, tc.want, domain.OpenCodeGoModelProtocol(tc.model), "model=%s", tc.model)
 	}
 }
 
@@ -61,7 +66,7 @@ func TestResolveOpenCodeGoUpstreamProtocolUsesAccountRules(t *testing.T) {
 		Platform: PlatformOpenCodeGo,
 		Credentials: map[string]any{
 			"api_protocol": APIProtocolAdaptive,
-			openCodeGoProtocolRulesKey: []any{
+			domain.OpenCodeGoProtocolRulesKey: []any{
 				map[string]any{"pattern": "grok-*", "protocol": APIProtocolChatCompletions},
 				map[string]any{"pattern": "deepseek-v4-flash", "protocol": APIProtocolResponses},
 				map[string]any{"pattern": "qwen*", "protocol": APIProtocolAnthropic},
@@ -80,7 +85,7 @@ func TestResolveOpenCodeGoUpstreamProtocolEmptyRulesAreAllChatCompletions(t *tes
 	account := &Account{
 		Platform: PlatformOpenCodeGo,
 		Credentials: map[string]any{
-			openCodeGoProtocolRulesKey: []any{},
+			domain.OpenCodeGoProtocolRulesKey: []any{},
 		},
 	}
 	require.Equal(t, APIProtocolChatCompletions, account.ResolveOpenCodeGoUpstreamProtocol("grok-4.6"))
@@ -92,7 +97,7 @@ func TestResolveOpenCodeGoUpstreamProtocolFirstMatchWins(t *testing.T) {
 	account := &Account{
 		Platform: PlatformOpenCodeGo,
 		Credentials: map[string]any{
-			openCodeGoProtocolRulesKey: []any{
+			domain.OpenCodeGoProtocolRulesKey: []any{
 				map[string]any{"pattern": "gpt-5.6-luna", "protocol": APIProtocolChatCompletions},
 				map[string]any{"pattern": "gpt-*", "protocol": APIProtocolResponses},
 			},
@@ -108,29 +113,29 @@ func TestOpenCodeGoNativeProtocolUnmatchedFallsBackToChatCompletions(t *testing.
 		Platform: PlatformOpenCodeGo,
 		Credentials: map[string]any{
 			"api_protocol": APIProtocolAdaptive,
-			openCodeGoProtocolRulesKey: []any{
+			domain.OpenCodeGoProtocolRulesKey: []any{
 				map[string]any{"pattern": "grok-*", "protocol": APIProtocolResponses},
 				map[string]any{"pattern": "gpt-*", "protocol": APIProtocolResponses},
 				map[string]any{"pattern": "qwen*", "protocol": APIProtocolAnthropic},
 			},
 		},
 	}
-	require.Equal(t, APIProtocolChatCompletions, openCodeGoNativeProtocol(withRules, "deepseek-v4-flash"))
-	require.Equal(t, APIProtocolChatCompletions, openCodeGoNativeProtocol(withRules, "glm-5.3"))
-	require.Equal(t, APIProtocolChatCompletions, openCodeGoNativeProtocol(withRules, "omen-alpha"))
-	require.Equal(t, APIProtocolChatCompletions, openCodeGoNativeProtocol(withRules, "kimi-k3"))
-	require.Equal(t, APIProtocolChatCompletions, openCodeGoNativeProtocol(withRules, "unknown-model"))
-	require.Equal(t, APIProtocolResponses, openCodeGoNativeProtocol(withRules, "grok-4.6"))
-	require.Equal(t, APIProtocolAnthropic, openCodeGoNativeProtocol(withRules, "qwen3.8-flash"))
+	require.Equal(t, APIProtocolChatCompletions, gatewaycore.OpenCodeGoNativeProtocol(withRules, "deepseek-v4-flash"))
+	require.Equal(t, APIProtocolChatCompletions, gatewaycore.OpenCodeGoNativeProtocol(withRules, "glm-5.3"))
+	require.Equal(t, APIProtocolChatCompletions, gatewaycore.OpenCodeGoNativeProtocol(withRules, "omen-alpha"))
+	require.Equal(t, APIProtocolChatCompletions, gatewaycore.OpenCodeGoNativeProtocol(withRules, "kimi-k3"))
+	require.Equal(t, APIProtocolChatCompletions, gatewaycore.OpenCodeGoNativeProtocol(withRules, "unknown-model"))
+	require.Equal(t, APIProtocolResponses, gatewaycore.OpenCodeGoNativeProtocol(withRules, "grok-4.6"))
+	require.Equal(t, APIProtocolAnthropic, gatewaycore.OpenCodeGoNativeProtocol(withRules, "qwen3.8-flash"))
 
 	defaults := &Account{Platform: PlatformOpenCodeGo}
-	require.Equal(t, APIProtocolChatCompletions, openCodeGoNativeProtocol(defaults, "deepseek-v4-flash"))
-	require.Equal(t, APIProtocolChatCompletions, openCodeGoNativeProtocol(nil, "grok-4.6"))
+	require.Equal(t, APIProtocolChatCompletions, gatewaycore.OpenCodeGoNativeProtocol(defaults, "deepseek-v4-flash"))
+	require.Equal(t, APIProtocolChatCompletions, gatewaycore.OpenCodeGoNativeProtocol(nil, "grok-4.6"))
 }
 
 func TestParseOpenCodeGoProtocolRulesAcceptsTypedMaps(t *testing.T) {
 	t.Parallel()
-	rules, err := parseOpenCodeGoProtocolRules([]map[string]any{
+	rules, err := domain.ParseOpenCodeGoProtocolRules([]map[string]any{
 		{"pattern": "grok-*", "protocol": APIProtocolResponses},
 		{"pattern": "qwen*", "protocol": APIProtocolAnthropic},
 	})
@@ -153,7 +158,7 @@ func TestShouldForwardOpenAIResponsesViaRawChatCompletions_OpenCodeGoIgnoresProb
 			"openai_responses_supported": false,
 		},
 	}
-	require.False(t, shouldForwardOpenAIResponsesViaRawChatCompletions(account))
+	require.False(t, domain.ShouldForwardOpenAIResponsesViaRawChatCompletions(account))
 	require.Equal(t, APIProtocolResponses, account.ResolveOpenCodeGoUpstreamProtocol("grok-4.6"))
 	require.Equal(t, APIProtocolResponses, account.ResolveOpenCodeGoUpstreamProtocol("gpt-5.6-luna"))
 	require.Equal(t, APIProtocolAnthropic, account.ResolveOpenCodeGoUpstreamProtocol("qwen3.8-flash"))
@@ -162,41 +167,41 @@ func TestShouldForwardOpenAIResponsesViaRawChatCompletions_OpenCodeGoIgnoresProb
 func TestStampOpenAIResponsesUpstreamEndpoint(t *testing.T) {
 	t.Parallel()
 	result := &OpenAIForwardResult{}
-	stampOpenAIResponsesUpstreamEndpoint(nil, result)
+	gatewaycore.StampOpenAIResponsesUpstreamEndpoint(nil, result)
 	require.Equal(t, "/v1/responses", result.UpstreamEndpoint)
 
 	existing := &OpenAIForwardResult{UpstreamEndpoint: "/v1/messages"}
-	stampOpenAIResponsesUpstreamEndpoint(nil, existing)
+	gatewaycore.StampOpenAIResponsesUpstreamEndpoint(nil, existing)
 	require.Equal(t, "/v1/messages", existing.UpstreamEndpoint)
 }
 
 func TestNormalizeOpenCodeGoProtocolRulesCredentials(t *testing.T) {
 	t.Parallel()
-	require.NoError(t, NormalizeOpenCodeGoProtocolRulesCredentials(nil))
-	require.NoError(t, NormalizeOpenCodeGoProtocolRulesCredentials(map[string]any{}))
+	require.NoError(t, appadmin.NormalizeOpenCodeGoProtocolRulesCredentials(nil))
+	require.NoError(t, appadmin.NormalizeOpenCodeGoProtocolRulesCredentials(map[string]any{}))
 
 	creds := map[string]any{
-		openCodeGoProtocolRulesKey: []any{
+		domain.OpenCodeGoProtocolRulesKey: []any{
 			map[string]any{"pattern": " Grok-* ", "protocol": APIProtocolResponses},
 		},
 	}
-	require.NoError(t, NormalizeOpenCodeGoProtocolRulesCredentials(creds))
-	rules, ok := creds[openCodeGoProtocolRulesKey].([]any)
+	require.NoError(t, appadmin.NormalizeOpenCodeGoProtocolRulesCredentials(creds))
+	rules, ok := creds[domain.OpenCodeGoProtocolRulesKey].([]any)
 	require.True(t, ok)
 	require.NotEmpty(t, rules)
 	entry, ok := rules[0].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "grok-*", entry["pattern"])
 
-	err := NormalizeOpenCodeGoProtocolRulesCredentials(map[string]any{
-		openCodeGoProtocolRulesKey: []any{
+	err := appadmin.NormalizeOpenCodeGoProtocolRulesCredentials(map[string]any{
+		domain.OpenCodeGoProtocolRulesKey: []any{
 			map[string]any{"pattern": "*grok", "protocol": APIProtocolResponses},
 		},
 	})
 	require.Error(t, err)
 
-	err = NormalizeOpenCodeGoProtocolRulesCredentials(map[string]any{
-		openCodeGoProtocolRulesKey: []any{
+	err = appadmin.NormalizeOpenCodeGoProtocolRulesCredentials(map[string]any{
+		domain.OpenCodeGoProtocolRulesKey: []any{
 			map[string]any{"pattern": "grok-*", "protocol": "adaptive"},
 		},
 	})
@@ -205,14 +210,14 @@ func TestNormalizeOpenCodeGoProtocolRulesCredentials(t *testing.T) {
 
 func TestOpenCodeGoQuotaURL(t *testing.T) {
 	t.Parallel()
-	require.Equal(t, "https://opencode.ai/zen/go/v1/usage", openCodeGoQuotaURL(""))
-	require.Equal(t, "https://opencode.ai/zen/go/v1/usage", openCodeGoQuotaURL(DefaultOpenCodeGoBaseURL+"/"))
-	require.Equal(t, "https://custom.example/v1/usage", openCodeGoQuotaURL("https://custom.example/v1"))
+	require.Equal(t, "https://opencode.ai/zen/go/v1/usage", appcnprovider.OpenCodeGoQuotaURL(""))
+	require.Equal(t, "https://opencode.ai/zen/go/v1/usage", appcnprovider.OpenCodeGoQuotaURL(DefaultOpenCodeGoBaseURL+"/"))
+	require.Equal(t, "https://custom.example/v1/usage", appcnprovider.OpenCodeGoQuotaURL("https://custom.example/v1"))
 }
 
 func TestDefaultOpenCodeGoModelIDsCoverDocumentedCatalog(t *testing.T) {
 	t.Parallel()
-	ids := DefaultOpenCodeGoModelIDs()
+	ids := approuting.DefaultOpenCodeGoModelIDs()
 	require.Contains(t, ids, "grok-4.6")
 	require.Contains(t, ids, "minimax-m3")
 	require.Contains(t, ids, "glm-5.3")

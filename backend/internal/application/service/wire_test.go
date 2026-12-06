@@ -5,12 +5,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	background "github.com/DR-lin-eng/sub2api-no2api/internal/application/background"
 	"github.com/stretchr/testify/require"
 )
 
 func TestProvideTimingWheelService_Starts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		svc, err := ProvideTimingWheelService()
+		svc, err := background.ProvideTimingWheelService()
 		require.NoError(t, err)
 		defer svc.Stop()
 		fired := make(chan struct{}, 1)

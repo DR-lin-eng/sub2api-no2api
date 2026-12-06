@@ -1,0 +1,189 @@
+package service
+
+import (
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
+)
+
+// Compatibility names retain the pre-migration application API.
+const AccountAutoEnableAtExtraKey = gatewayprotocol.AccountAutoEnableAtExtraKey
+
+const AccountAutoEnableSourceExtraKey = gatewayprotocol.AccountAutoEnableSourceExtraKey
+
+const AccountAutoEnableSourceOpenAIOAuthFailure = gatewayprotocol.AccountAutoEnableSourceOpenAIOAuthFailure
+
+var ApplyThinkingEnabledFallback = gatewayprotocol.ApplyThinkingEnabledFallback
+
+const BudgetRectifyBudgetTokens = gatewayprotocol.BudgetRectifyBudgetTokens
+
+const BudgetRectifyMaxTokens = gatewayprotocol.BudgetRectifyMaxTokens
+
+const BudgetRectifyMinMaxTokens = gatewayprotocol.BudgetRectifyMinMaxTokens
+
+var CleanGeminiNativeThoughtSignatures = gatewayprotocol.CleanGeminiNativeThoughtSignatures
+
+var DefaultEffortForThinkingEnabled = gatewayprotocol.DefaultEffortForThinkingEnabled
+
+var DeriveSessionHashFromSeed = gatewayprotocol.DeriveSessionHashFromSeed
+
+var DescribeInvalidJSON = gatewayprotocol.DescribeInvalidJSON
+
+var ErrUpstreamResponseBodyTooLarge = gatewayprotocol.ErrUpstreamResponseBodyTooLarge
+
+var ExtractResponsesReasoningEffortFromBody = gatewayprotocol.ExtractResponsesReasoningEffortFromBody
+
+var FilterSignatureSensitiveBlocksForRetry = gatewayprotocol.FilterSignatureSensitiveBlocksForRetry
+
+var FilterThinkingBlocksForRetry = gatewayprotocol.FilterThinkingBlocksForRetry
+
+type ForwardGeminiOption = gatewayprotocol.ForwardGeminiOption
+
+type GatewayOpenAIWSSchedulerScoreWeightsView = gatewayprotocol.GatewayOpenAIWSSchedulerScoreWeightsView
+
+var GeminiImageGenerationDenied = gatewayprotocol.GeminiImageGenerationDenied
+
+var GroupAllowsImageGeneration = gatewayprotocol.GroupAllowsImageGeneration
+
+var GroupAllowsMediaStudioGeneration = gatewayprotocol.GroupAllowsMediaStudioGeneration
+
+var ImageGenerationPermissionMessage = gatewayprotocol.ImageGenerationPermissionMessage
+
+var IsMediaStudioAPIKey = gatewayprotocol.IsMediaStudioAPIKey
+
+var IsOllamaCloudUsageAccount = gatewayprotocol.IsOllamaCloudUsageAccount
+
+var IsUpstreamBillingProbeIdentity = gatewayprotocol.IsUpstreamBillingProbeIdentity
+
+var NewRequestBodyRef = gatewayprotocol.NewRequestBodyRef
+
+var NormalizeSessionUserAgent = gatewayprotocol.NormalizeSessionUserAgent
+
+type NormalizedCodexLimits = gatewayprotocol.NormalizedCodexLimits
+
+type OllamaCloudUsageData = gatewayprotocol.OllamaCloudUsageData
+
+type OllamaCloudUsageModel = gatewayprotocol.OllamaCloudUsageModel
+
+type OllamaCloudUsageModelWindow = gatewayprotocol.OllamaCloudUsageModelWindow
+
+type OllamaCloudUsageSnapshot = gatewayprotocol.OllamaCloudUsageSnapshot
+
+const OllamaCloudUsageStatusFailed = gatewayprotocol.OllamaCloudUsageStatusFailed
+
+const OllamaCloudUsageStatusOK = gatewayprotocol.OllamaCloudUsageStatusOK
+
+const OllamaCloudUsageStatusUnauthorized = gatewayprotocol.OllamaCloudUsageStatusUnauthorized
+
+type OllamaCloudUsageWindow = gatewayprotocol.OllamaCloudUsageWindow
+
+type OpenAIAccountSchedulerScoreSnapshot = gatewayprotocol.OpenAIAccountSchedulerScoreSnapshot
+
+type OpenAIAdditionalRateLimit = gatewayprotocol.OpenAIAdditionalRateLimit
+
+type OpenAIAppServerRateLimitBucket = gatewayprotocol.OpenAIAppServerRateLimitBucket
+
+type OpenAIAppServerRateLimitWindow = gatewayprotocol.OpenAIAppServerRateLimitWindow
+
+type OpenAICodexUsageSnapshot = gatewayprotocol.OpenAICodexUsageSnapshot
+
+var OpenAIImagesEndpointFromContext = gatewayprotocol.OpenAIImagesEndpointFromContext
+
+type OpenAIQuotaStatusChecker = gatewayprotocol.OpenAIQuotaStatusChecker
+
+type OpenAIQuotaUsage = gatewayprotocol.OpenAIQuotaUsage
+
+type OpenAIRateLimit = gatewayprotocol.OpenAIRateLimit
+
+type OpenAIRateLimitResetCreditDetail = gatewayprotocol.OpenAIRateLimitResetCreditDetail
+
+type OpenAIRateLimitResetCredits = gatewayprotocol.OpenAIRateLimitResetCredits
+
+type OpenAIRateLimitWindow = gatewayprotocol.OpenAIRateLimitWindow
+
+var OpenAIRequestBodyField = gatewayprotocol.OpenAIRequestBodyField
+
+type OpenAIServerTokenUsage = gatewayprotocol.OpenAIServerTokenUsage
+
+type OpenAIStreamDegradationSnapshot = gatewayprotocol.OpenAIStreamDegradationSnapshot
+
+type OpenAITokenUsageDailyBucket = gatewayprotocol.OpenAITokenUsageDailyBucket
+
+type OpenAITokenUsageSummary = gatewayprotocol.OpenAITokenUsageSummary
+
+var ParseCodexRateLimitHeaders = gatewayprotocol.ParseCodexRateLimitHeaders
+
+var ParseGeminiRateLimitResetTime = gatewayprotocol.ParseGeminiRateLimitResetTime
+
+type ParsedRequest = gatewayprotocol.ParsedRequest
+
+var ReadUpstreamResponseBody = gatewayprotocol.ReadUpstreamResponseBody
+
+type RequestBodyRef = gatewayprotocol.RequestBodyRef
+
+var ResolveThinkingProtocol = gatewayprotocol.ResolveThinkingProtocol
+
+type SessionContext = gatewayprotocol.SessionContext
+
+var ShouldApplyRetryFilters = gatewayprotocol.ShouldApplyRetryFilters
+
+type ThinkingProtocol = gatewayprotocol.ThinkingProtocol
+
+const ThinkingProtocolAnthropicStrict = gatewayprotocol.ThinkingProtocolAnthropicStrict
+
+const ThinkingProtocolPassbackRequired = gatewayprotocol.ThinkingProtocolPassbackRequired
+
+const ThinkingProtocolUnknown = gatewayprotocol.ThinkingProtocolUnknown
+
+type TooLargeWriter = gatewayprotocol.TooLargeWriter
+
+type UpstreamBillingProbeSnapshot = gatewayprotocol.UpstreamBillingProbeSnapshot
+
+const UpstreamBillingProbeStatusFailed = gatewayprotocol.UpstreamBillingProbeStatusFailed
+
+const UpstreamBillingProbeStatusOK = gatewayprotocol.UpstreamBillingProbeStatusOK
+
+const UpstreamBillingProbeStatusUnsupported = gatewayprotocol.UpstreamBillingProbeStatusUnsupported
+
+var VertexUpstreamPriceMultiplier = gatewayprotocol.VertexUpstreamPriceMultiplier
+
+var ParseGatewayRequest = gatewayprotocol.ParseGatewayRequest
+var ParseGatewayRequestValidated = gatewayprotocol.ParseGatewayRequestValidated
+
+var WithSingleAccountRetryProbe = gatewayprotocol.WithSingleAccountRetryProbe
+
+var AnalyzeToolCallOutputContextCoverageBytes = gatewayprotocol.AnalyzeToolCallOutputContextCoverageBytes
+
+const OpenAIGenericUpstreamFailureClientMessage = gatewayprotocol.OpenAIGenericUpstreamFailureClientMessage
+
+const OpenAIInvalidPromptPolicyClientMessage = gatewayprotocol.OpenAIInvalidPromptPolicyClientMessage
+
+const OpenAIRequestBodyTooLargeClientMessage = gatewayprotocol.OpenAIRequestBodyTooLargeClientMessage
+
+var RemovePreviousResponseIDFromBody = gatewayprotocol.RemovePreviousResponseIDFromBody
+
+type ToolCallOutputContextCoverage = gatewayprotocol.ToolCallOutputContextCoverage
+
+type ToolContinuationSignals = gatewayprotocol.ToolContinuationSignals
+
+type OpenAIRateLimitBucket = gatewayprotocol.OpenAIRateLimitBucket
+
+type OpenAIRateLimitBucketWindow = gatewayprotocol.OpenAIRateLimitBucketWindow
+
+type PrivacyClientFactory = gatewayprotocol.PrivacyClientFactory
+
+type TokenInfo = gatewayprotocol.TokenInfo
+
+// Unconfigured accounts use the compatible media relay. Native drivers share
+// its scheduling, pricing, owner binding and settlement.
+type MultimodalMediaEndpoint = mediaprotocol.Operation
+
+const (
+	MultimodalMediaEndpointImagesGenerations = mediaprotocol.ImageGenerate
+	MultimodalMediaEndpointImagesEdits       = mediaprotocol.ImageEdit
+	MultimodalMediaEndpointVideosGenerations = mediaprotocol.VideoGenerate
+	MultimodalMediaEndpointVideosEdits       = mediaprotocol.VideoEdit
+	MultimodalMediaEndpointVideosExtensions  = mediaprotocol.VideoExtend
+	MultimodalMediaEndpointVideoStatus       = mediaprotocol.VideoStatus
+	MultimodalMediaEndpointVideoContent      = mediaprotocol.VideoContent
+	MultimodalMediaEndpointVideoCancel       = mediaprotocol.VideoCancel
+)

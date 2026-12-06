@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,18 +16,18 @@ func TestDeepseekPricingSyncProRetainsProRates(t *testing.T) {
 	cutoff := time.Date(2026, 9, 14, 4, 0, 0, 0, time.UTC)
 	for _, model := range []string{"deepseek-v4-pro", "deepseek-v4-pro-0813"} {
 		for _, at := range []time.Time{cutoff.Add(-time.Second), cutoff, cutoff.Add(40 * 24 * time.Hour)} {
-			pricing, err := bs.getModelPricingAt(model, at)
+			pricing, err := bs.GetModelPricingAt(model, at)
 			require.NoError(t, err)
-			require.InDelta(t, deepseekProOffPeakInputPrice, pricing.InputPricePerToken, 1e-15)
-			require.InDelta(t, deepseekProOffPeakOutputPrice, pricing.OutputPricePerToken, 1e-15)
-			require.InDelta(t, deepseekProOffPeakCacheRead, pricing.CacheReadPricePerToken, 1e-15)
+			require.InDelta(t, appbilling.DeepseekProOffPeakInputPrice, pricing.InputPricePerToken, 1e-15)
+			require.InDelta(t, appbilling.DeepseekProOffPeakOutputPrice, pricing.OutputPricePerToken, 1e-15)
+			require.InDelta(t, appbilling.DeepseekProOffPeakCacheRead, pricing.CacheReadPricePerToken, 1e-15)
 		}
 	}
 }
 
 func TestDeepseekPricingSyncPeakMultiplierAndCustomPriceBoundary(t *testing.T) {
 	bs := newTestBillingService()
-	resolver := NewModelPricingResolver(nil, bs)
+	resolver := appbilling.NewModelPricingResolver(nil, bs)
 	tokens := UsageTokens{InputTokens: 1000, OutputTokens: 500, CacheReadTokens: 1000}
 	offPeak := time.Date(2026, 9, 14, 12, 0, 0, 0, time.UTC)
 	peak := time.Date(2026, 9, 14, 6, 0, 0, 0, time.UTC)
@@ -73,7 +74,7 @@ func TestDeepseekPricingSyncResourceCatalog(t *testing.T) {
 
 func TestDeepseekGroupCanDisableOfficialPeakPricing(t *testing.T) {
 	bs := newTestBillingService()
-	resolver := NewModelPricingResolver(nil, bs)
+	resolver := appbilling.NewModelPricingResolver(nil, bs)
 	tokens := UsageTokens{InputTokens: 1000, OutputTokens: 500, CacheReadTokens: 1000}
 	offPeak := time.Date(2026, 9, 14, 12, 0, 0, 0, time.UTC)
 	peak := time.Date(2026, 9, 14, 6, 0, 0, 0, time.UTC)

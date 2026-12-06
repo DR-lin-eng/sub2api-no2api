@@ -6,6 +6,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -13,46 +14,46 @@ import (
 
 func TestResolveUpstreamResponseReadLimit(t *testing.T) {
 	t.Run("use default when config missing", func(t *testing.T) {
-		require.Equal(t, defaultUpstreamResponseReadMaxBytes, resolveUpstreamResponseReadLimit(nil))
+		require.Equal(t, config.DefaultUpstreamResponseReadMaxBytes, gatewayprotocol.ResolveUpstreamResponseReadLimit(nil))
 	})
 
 	t.Run("use configured value", func(t *testing.T) {
 		cfg := &config.Config{}
 		cfg.Gateway.UpstreamResponseReadMaxBytes = 1234
-		require.Equal(t, int64(1234), resolveUpstreamResponseReadLimit(cfg))
+		require.Equal(t, int64(1234), gatewayprotocol.ResolveUpstreamResponseReadLimit(cfg))
 	})
 }
 
 func TestResolveModelsListReadLimit(t *testing.T) {
 	t.Run("use default when config missing", func(t *testing.T) {
-		require.Equal(t, config.DefaultModelsListReadMaxBytes, resolveModelsListReadLimit(nil))
+		require.Equal(t, config.DefaultModelsListReadMaxBytes, gatewayprotocol.ResolveModelsListReadLimit(nil))
 	})
 
 	t.Run("use configured value", func(t *testing.T) {
 		cfg := &config.Config{}
 		cfg.Gateway.ModelsListReadMaxBytes = 4096
-		require.Equal(t, int64(4096), resolveModelsListReadLimit(cfg))
+		require.Equal(t, int64(4096), gatewayprotocol.ResolveModelsListReadLimit(cfg))
 	})
 }
 
 func TestReadUpstreamResponseBodyLimited(t *testing.T) {
 	t.Run("within limit", func(t *testing.T) {
-		body, err := readUpstreamResponseBodyLimited(bytes.NewReader([]byte("ok")), 2)
+		body, err := gatewayprotocol.ReadUpstreamResponseBodyLimited(bytes.NewReader([]byte("ok")), 2)
 		require.NoError(t, err)
 		require.Equal(t, []byte("ok"), body)
 	})
 
 	t.Run("exceeds limit", func(t *testing.T) {
-		body, err := readUpstreamResponseBodyLimited(bytes.NewReader([]byte("toolong")), 3)
+		body, err := gatewayprotocol.ReadUpstreamResponseBodyLimited(bytes.NewReader([]byte("toolong")), 3)
 		require.Nil(t, body)
 		require.Error(t, err)
-		require.True(t, errors.Is(err, ErrUpstreamResponseBodyTooLarge))
+		require.True(t, errors.Is(err, gatewayprotocol.ErrUpstreamResponseBodyTooLarge))
 	})
 }
 
 func TestReadUpstreamResponseBody(t *testing.T) {
 	t.Run("within limit", func(t *testing.T) {
-		body, err := ReadUpstreamResponseBody(bytes.NewReader([]byte("ok")), nil, nil, nil)
+		body, err := gatewayprotocol.ReadUpstreamResponseBody(bytes.NewReader([]byte("ok")), nil, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []byte("ok"), body)
 	})
@@ -64,9 +65,9 @@ func TestReadUpstreamResponseBody(t *testing.T) {
 		called := false
 		onTooLarge := func(_ *gin.Context) { called = true }
 
-		body, err := ReadUpstreamResponseBody(bytes.NewReader([]byte("toolong")), cfg, nil, onTooLarge)
+		body, err := gatewayprotocol.ReadUpstreamResponseBody(bytes.NewReader([]byte("toolong")), cfg, nil, onTooLarge)
 		require.Nil(t, body)
-		require.True(t, errors.Is(err, ErrUpstreamResponseBodyTooLarge))
+		require.True(t, errors.Is(err, gatewayprotocol.ErrUpstreamResponseBodyTooLarge))
 		require.True(t, called)
 	})
 
@@ -74,19 +75,19 @@ func TestReadUpstreamResponseBody(t *testing.T) {
 		cfg := &config.Config{}
 		cfg.Gateway.UpstreamResponseReadMaxBytes = 3
 
-		body, err := ReadUpstreamResponseBody(bytes.NewReader([]byte("toolong")), cfg, nil, nil)
+		body, err := gatewayprotocol.ReadUpstreamResponseBody(bytes.NewReader([]byte("toolong")), cfg, nil, nil)
 		require.Nil(t, body)
-		require.True(t, errors.Is(err, ErrUpstreamResponseBodyTooLarge))
+		require.True(t, errors.Is(err, gatewayprotocol.ErrUpstreamResponseBodyTooLarge))
 	})
 
 	t.Run("io error does not call onTooLarge", func(t *testing.T) {
 		called := false
 		onTooLarge := func(_ *gin.Context) { called = true }
 
-		body, err := ReadUpstreamResponseBody(iotest.ErrReader(errors.New("disk failure")), nil, nil, onTooLarge)
+		body, err := gatewayprotocol.ReadUpstreamResponseBody(iotest.ErrReader(errors.New("disk failure")), nil, nil, onTooLarge)
 		require.Nil(t, body)
 		require.Error(t, err)
-		require.False(t, errors.Is(err, ErrUpstreamResponseBodyTooLarge))
+		require.False(t, errors.Is(err, gatewayprotocol.ErrUpstreamResponseBodyTooLarge))
 		require.False(t, called)
 	})
 }

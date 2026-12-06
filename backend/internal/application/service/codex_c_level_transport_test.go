@@ -3,6 +3,7 @@ package service
 import (
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 	"github.com/stretchr/testify/require"
 )
@@ -18,8 +19,8 @@ func TestCLevelGateControlsVirtualClientTransportKey(t *testing.T) {
 	}
 	codexsimulation.SetCLevelEnabled(false)
 	t.Cleanup(func() { codexsimulation.SetCLevelEnabled(false) })
-	require.Empty(t, openAIVirtualClientKey(account))
+	require.Empty(t, accounttransport.OpenAIVirtualClientKey(account))
 
 	codexsimulation.SetCLevelEnabled(true)
-	require.Equal(t, "chatgpt:principal-c", openAIVirtualClientKey(account))
+	require.Equal(t, "chatgpt:principal-c", accounttransport.OpenAIVirtualClientKey(account))
 }

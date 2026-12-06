@@ -1,4 +1,4 @@
-.PHONY: build generate check-layout test test-unit test-integration test-e2e
+.PHONY: build generate check-layout check-service-arch test test-unit test-integration test-e2e
 
 VERSION ?= $(shell ./scripts/resolve-version.sh)
 LDFLAGS ?= -s -w -X main.Version=$(VERSION)
@@ -10,7 +10,10 @@ generate:
 	go generate ./ent
 	go generate ./cmd/server
 
-check-layout:
+check-service-arch:
+	./scripts/check-service-arch.sh
+
+check-layout: check-service-arch
 	./scripts/check-source-layout.sh
 
 test: check-layout

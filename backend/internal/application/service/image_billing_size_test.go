@@ -3,6 +3,8 @@ package service
 import (
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,7 +30,7 @@ func TestClassifyImageBillingTier(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotTier, gotOK := ClassifyImageBillingTier(tt.size)
+			gotTier, gotOK := domain.ClassifyImageBillingTier(tt.size)
 			require.Equal(t, tt.wantOK, gotOK)
 			require.Equal(t, tt.wantTier, gotTier)
 		})
@@ -99,7 +101,7 @@ func TestResolveImageBillingSize(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ResolveImageBillingSize(tt.inputSize, tt.outputSizes)
+			got := gatewaycore.ResolveImageBillingSize(tt.inputSize, tt.outputSizes)
 			require.Equal(t, tt.wantBilling, got.BillingSize)
 			require.Equal(t, tt.inputSize, got.InputSize)
 			require.Equal(t, tt.wantOutput, got.OutputSize)

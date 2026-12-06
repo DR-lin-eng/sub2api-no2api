@@ -1,0 +1,24 @@
+# Gateway
+
+本包拥有 Anthropic 与 OpenAI 兼容入口的请求编排，包括 Responses、Chat、Messages、Images、Decisions、Live 和多模态转发。入口是 `gateway_service.go`、`openai_gateway_service.go`；装配与后台恢复启动在 `wire.go` 和 `wire_openai_gateway.go`。
+
+| 职责 | 入口 |
+| --- | --- |
+| 消费方能力契约 | `dependencies.go` |
+| 账号选择、失败排除和粘性会话 | `gateway_scheduling.go`、`openai_account_scheduler.go` |
+| 转发阶段 | `openai_gateway_forward*.go`、`gateway_forward*.go` |
+| HTTP/SSE 单次尝试 | `openai_gateway_forward_http.go`、`openai_gateway_stream*.go` |
+| WS 入口与逐轮编排 | `openai_ws_forwarder_ingress*.go`、`openai_ws_forwarder_v2*.go` |
+| App / 原生 Images | `openai_images*.go` |
+| 计费交接 | `gateway_usage_billing.go`、`openai_gateway_usage.go` |
+| 账号运行态删除 | `openai_account_runtime_block_fastpath.go` |
+
+[openaiws](../openaiws/README.md) 管理连接池、租约和连接读写生命周期；网关拥有请求重放、身份、准入和逐轮结算。单次 SSE 提交状态、WS 会话状态和逐轮用量保持各自生命周期，状态字段不对其他应用包开放。
+
+调度快照、默认 OpenAI 选择器、并发和限流由 [scheduler](../scheduler/README.md) 管理。网关通过消费方接口使用相同的快照、缓存、设置和计费对象；可选接口在构造边界规范化 nil，保留原指针存在性判断。`gatewaySettings` 保留设置服务原有 nil receiver 默认值。
+
+用量交给 [billing](../billing/README.md) 的可靠、幂等结算流程。错误信封、JSON、SSE 和 WS 协议保持原约定；不要在重构中改变重试预算、已输出后的换号边界或槽位释放顺序。
+
+`RunChatGPTAppImageTest` 接受明确依赖与事件回调，供账号测试复用同一 App 图片会话流程。跨域测试使用正式构造器；私有状态和连接行为测试留在所属包。
+
+验证：在 `backend/` 执行 `go test -race -tags=unit ./internal/application/gateway/...`；涉及公共协议、计费或调度时同时运行对应 owner、transport 和 repository 测试。

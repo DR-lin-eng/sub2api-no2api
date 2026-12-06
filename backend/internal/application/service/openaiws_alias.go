@@ -1,0 +1,44 @@
+package service
+
+import openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+
+// Compatibility names retain the pre-migration application API.
+var NewOpenAIWSClientCloseError = openaiws.NewOpenAIWSClientCloseError
+
+var NewOpenAIWSProtocolResolver = openaiws.NewOpenAIWSProtocolResolver
+
+var NewOpenAIWSStateStore = openaiws.NewOpenAIWSStateStore
+
+const OpenAIUpstreamTransportAny = openaiws.OpenAIUpstreamTransportAny
+
+const OpenAIUpstreamTransportHTTPSSE = openaiws.OpenAIUpstreamTransportHTTPSSE
+
+const OpenAIUpstreamTransportResponsesWebsocket = openaiws.OpenAIUpstreamTransportResponsesWebsocket
+
+const OpenAIUpstreamTransportResponsesWebsocketV2 = openaiws.OpenAIUpstreamTransportResponsesWebsocketV2
+
+const OpenAIUpstreamTransportResponsesWebsocketV2Ingress = openaiws.OpenAIUpstreamTransportResponsesWebsocketV2Ingress
+
+var OpenAIWSClientAdmissionContext = openaiws.OpenAIWSClientAdmissionContext
+
+type OpenAIWSClientCloseError = openaiws.OpenAIWSClientCloseError
+
+var OpenAIWSCurrentTurnRetryPayload = openaiws.OpenAIWSCurrentTurnRetryPayload
+
+type OpenAIWSIngressHooks = openaiws.OpenAIWSIngressHooks
+
+type OpenAIWSProtocolResolver = openaiws.OpenAIWSProtocolResolver
+
+type OpenAIWSSharedStateCache = openaiws.OpenAIWSSharedStateCache
+
+type OpenAIWSTransportMetricsSnapshot = openaiws.OpenAIWSTransportMetricsSnapshot
+
+var ReadOpenAIWSClientMessage = openaiws.ReadOpenAIWSClientMessage
+
+var ResolveOpenAIWSClientFirstMessageTimeout = openaiws.ResolveOpenAIWSClientFirstMessageTimeout
+
+var ResolveOpenAIWSClientReadLimitBytes = openaiws.ResolveOpenAIWSClientReadLimitBytes
+
+var SetOpenAIWSClientMaxMessageBytesHeader = openaiws.SetOpenAIWSClientMaxMessageBytesHeader
+
+var WatchOpenAIWSClient = openaiws.WatchOpenAIWSClient

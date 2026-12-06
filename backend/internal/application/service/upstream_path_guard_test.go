@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -19,7 +22,7 @@ func TestSanitizedUpstreamPathSuffix(t *testing.T) {
 		"/...", "/compact/...",
 	} {
 		t.Run("reject_"+suffix, func(t *testing.T) {
-			got, ok := sanitizedUpstreamPathSuffix(suffix)
+			got, ok := gatewayprotocol.SanitizedUpstreamPathSuffix(suffix)
 			require.False(t, ok)
 			require.Empty(t, got)
 		})
@@ -31,7 +34,7 @@ func TestSanitizedUpstreamPathSuffix(t *testing.T) {
 		"/gemini-2.5-pro_v1.2":      "/gemini-2.5-pro_v1.2",
 	} {
 		t.Run("accept_"+suffix, func(t *testing.T) {
-			got, ok := sanitizedUpstreamPathSuffix(suffix)
+			got, ok := gatewayprotocol.SanitizedUpstreamPathSuffix(suffix)
 			require.True(t, ok)
 			require.Equal(t, want, got)
 		})
@@ -39,9 +42,9 @@ func TestSanitizedUpstreamPathSuffix(t *testing.T) {
 }
 
 func TestSanitizedUpstreamPathSuffixEnforcesBounds(t *testing.T) {
-	_, ok := sanitizedUpstreamPathSuffix("/" + strings.Repeat("a", maxUpstreamPathSegmentLen+1))
+	_, ok := gatewayprotocol.SanitizedUpstreamPathSuffix("/" + strings.Repeat("a", gatewayprotocol.MaxUpstreamPathSegmentLen+1))
 	require.False(t, ok)
-	_, ok = sanitizedUpstreamPathSuffix(strings.Repeat("/a", maxUpstreamPathSegments+1))
+	_, ok = gatewayprotocol.SanitizedUpstreamPathSuffix(strings.Repeat("/a", gatewayprotocol.MaxUpstreamPathSegments+1))
 	require.False(t, ok)
 }
 
@@ -55,9 +58,9 @@ func TestOpenAIResponsesRequestPathSuffixRejectsNonConformingSubpaths(t *testing
 	} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodPost, path, nil)
-		require.False(t, IsForwardableOpenAIResponsesRequestPath(c), "path=%s", path)
-		require.Empty(t, openAIResponsesRequestPathSuffix(c), "path=%s", path)
-		require.False(t, isOpenAIResponsesCompactPath(c), "path=%s", path)
+		require.False(t, gatewaycore.IsForwardableOpenAIResponsesRequestPath(c), "path=%s", path)
+		require.Empty(t, gatewayprotocol.OpenAIResponsesRequestPathSuffix(c), "path=%s", path)
+		require.False(t, gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c), "path=%s", path)
 	}
 
 	for path, want := range map[string]string{
@@ -66,12 +69,12 @@ func TestOpenAIResponsesRequestPathSuffixRejectsNonConformingSubpaths(t *testing
 	} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodPost, path, nil)
-		require.True(t, IsForwardableOpenAIResponsesRequestPath(c), "path=%s", path)
-		require.Equal(t, want, openAIResponsesRequestPathSuffix(c), "path=%s", path)
+		require.True(t, gatewaycore.IsForwardableOpenAIResponsesRequestPath(c), "path=%s", path)
+		require.Equal(t, want, gatewayprotocol.OpenAIResponsesRequestPathSuffix(c), "path=%s", path)
 	}
 	inputTokens := newResponsesSuffixTestContext(t, "/v1/responses/input_tokens")
-	require.True(t, IsOpenAIResponsesInputTokensRequestPath(inputTokens))
-	require.False(t, IsOpenAIResponsesInputTokensRequestPath(newResponsesSuffixTestContext(t, "/v1/responses")))
+	require.True(t, gatewaycore.IsOpenAIResponsesInputTokensRequestPath(inputTokens))
+	require.False(t, gatewaycore.IsOpenAIResponsesInputTokensRequestPath(newResponsesSuffixTestContext(t, "/v1/responses")))
 }
 
 func TestIsOpenAIResponsesCompactPathUsesLegacyEndpointShape(t *testing.T) {
@@ -81,7 +84,7 @@ func TestIsOpenAIResponsesCompactPathUsesLegacyEndpointShape(t *testing.T) {
 		"/responses/compact/",
 	} {
 		t.Run("legacy_"+path, func(t *testing.T) {
-			require.True(t, IsOpenAIResponsesCompactPath(newResponsesSuffixTestContext(t, path)))
+			require.True(t, gatewaycore.IsOpenAIResponsesCompactPath(newResponsesSuffixTestContext(t, path)))
 		})
 	}
 
@@ -93,15 +96,15 @@ func TestIsOpenAIResponsesCompactPathUsesLegacyEndpointShape(t *testing.T) {
 		"/v1/responses/resp_123/cancel",
 	} {
 		t.Run("non_legacy_"+path, func(t *testing.T) {
-			require.False(t, IsOpenAIResponsesCompactPath(newResponsesSuffixTestContext(t, path)))
+			require.False(t, gatewaycore.IsOpenAIResponsesCompactPath(newResponsesSuffixTestContext(t, path)))
 		})
 	}
 }
 
 func TestAppendOpenAIResponsesRequestPathSuffixRefusesUnsafeSuffix(t *testing.T) {
-	require.Equal(t, chatgptCodexURL, appendOpenAIResponsesRequestPathSuffix(chatgptCodexURL, "/../../x"))
-	require.Equal(t, chatgptCodexURL, appendOpenAIResponsesRequestPathSuffix(chatgptCodexURL, "/?a=b"))
-	require.Equal(t, chatgptCodexURL+"/compact", appendOpenAIResponsesRequestPathSuffix(chatgptCodexURL, "/compact"))
+	require.Equal(t, appsettings.ChatgptCodexURL, gatewaycore.AppendOpenAIResponsesRequestPathSuffix(appsettings.ChatgptCodexURL, "/../../x"))
+	require.Equal(t, appsettings.ChatgptCodexURL, gatewaycore.AppendOpenAIResponsesRequestPathSuffix(appsettings.ChatgptCodexURL, "/?a=b"))
+	require.Equal(t, appsettings.ChatgptCodexURL+"/compact", gatewaycore.AppendOpenAIResponsesRequestPathSuffix(appsettings.ChatgptCodexURL, "/compact"))
 }
 
 func newResponsesSuffixTestContext(t *testing.T, path string) *gin.Context {

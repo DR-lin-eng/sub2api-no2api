@@ -13,22 +13,24 @@ import (
 	"testing"
 	"time"
 
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/stretchr/testify/require"
 )
 
-func drainSSELinePump(t *testing.T, pump *sseStreamPump[sseLineEvent]) ([]string, error) {
+func drainSSELinePump(t *testing.T, pump *gatewayprotocol.SseStreamPump[gatewayprotocol.SseLineEvent]) ([]string, error) {
 	t.Helper()
 	var lines []string
 	for {
 		select {
-		case ev, ok := <-pump.events:
+		case ev, ok := <-pump.Events():
 			if !ok {
 				return lines, nil
 			}
-			if ev.err != nil {
-				return lines, ev.err
+			if ev.Err != nil {
+				return lines, ev.Err
 			}
-			lines = append(lines, ev.line)
+			lines = append(lines, ev.Line)
 		case <-time.After(5 * time.Second):
 			t.Fatal("pump did not finish")
 		}
@@ -36,22 +38,22 @@ func drainSSELinePump(t *testing.T, pump *sseStreamPump[sseLineEvent]) ([]string
 }
 
 func TestSSELinePump_DeliversLinesInOrderAndClosesOnEOF(t *testing.T) {
-	scanner, scanBuf := newPooledSSEScanner(strings.NewReader("data: a\n\ndata: b\n"), 0)
+	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader("data: a\n\ndata: b\n"), 0)
 	before := time.Now().UnixNano()
-	pump := startSSELinePump(scanner, scanBuf, true)
-	defer pump.stop()
+	pump := gatewayprotocol.StartSSELinePump(scanner, scanBuf, true)
+	defer pump.Stop()
 
 	lines, err := drainSSELinePump(t, pump)
 	require.NoError(t, err)
 	require.Equal(t, []string{"data: a", "", "data: b"}, lines)
-	require.GreaterOrEqual(t, pump.lastReadAt(), before)
+	require.GreaterOrEqual(t, pump.LastReadAt(), before)
 }
 
 func TestSSELinePump_GrowsPastPooledBufferWithoutCorruptingLines(t *testing.T) {
-	long := strings.Repeat("x", 3*sseScannerBuf64KSize)
-	scanner, scanBuf := newPooledSSEScanner(strings.NewReader("short\n"+long+"\ntail\n"), 4*sseScannerBuf64KSize)
-	pump := startSSELinePump(scanner, scanBuf, false)
-	defer pump.stop()
+	long := strings.Repeat("x", 3*gatewayprotocol.SseScannerBuf64KSize)
+	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader("short\n"+long+"\ntail\n"), 4*gatewayprotocol.SseScannerBuf64KSize)
+	pump := gatewayprotocol.StartSSELinePump(scanner, scanBuf, false)
+	defer pump.Stop()
 
 	lines, err := drainSSELinePump(t, pump)
 	require.NoError(t, err)
@@ -59,29 +61,29 @@ func TestSSELinePump_GrowsPastPooledBufferWithoutCorruptingLines(t *testing.T) {
 }
 
 func TestSSELinePump_ReportsLineTooLong(t *testing.T) {
-	for _, limit := range []int{256, sseScannerBuf64KSize} {
-		scanner, scanBuf := newPooledSSEScanner(strings.NewReader(strings.Repeat("x", 2*limit)+"\n"), limit)
-		pump := startSSELinePump(scanner, scanBuf, false)
-		defer pump.stop()
+	for _, limit := range []int{256, gatewayprotocol.SseScannerBuf64KSize} {
+		scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader(strings.Repeat("x", 2*limit)+"\n"), limit)
+		pump := gatewayprotocol.StartSSELinePump(scanner, scanBuf, false)
+		defer pump.Stop()
 
 		_, err := drainSSELinePump(t, pump)
 		require.ErrorIs(t, err, bufio.ErrTooLong)
-		_, ok := <-pump.events
+		_, ok := <-pump.Events()
 		require.False(t, ok)
 	}
 }
 
 func TestSSELinePump_StopUnblocksPendingSendAndIsIdempotent(t *testing.T) {
 	// 超过队列容量的行数，且消费者不读取：泵必须在 stop 后退出。
-	scanner, scanBuf := newPooledSSEScanner(strings.NewReader(strings.Repeat("line\n", 4*sseStreamPumpDefaultQueueSize)), 0)
-	pump := startSSELinePump(scanner, scanBuf, false)
-	pump.stop()
-	pump.stop()
+	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader(strings.Repeat("line\n", 4*gatewayprotocol.SseStreamPumpDefaultQueueSize)), 0)
+	pump := gatewayprotocol.StartSSELinePump(scanner, scanBuf, false)
+	pump.Stop()
+	pump.Stop()
 
 	deadline := time.After(5 * time.Second)
 	for {
 		select {
-		case _, ok := <-pump.events:
+		case _, ok := <-pump.Events():
 			if !ok {
 				return
 			}
@@ -93,20 +95,20 @@ func TestSSELinePump_StopUnblocksPendingSendAndIsIdempotent(t *testing.T) {
 
 func TestSSELinePump_StopWhileBlockedInReadExitsAfterBodyClose(t *testing.T) {
 	pr, pw := io.Pipe()
-	scanner, scanBuf := newPooledSSEScanner(pr, 0)
-	pump := startSSELinePump(scanner, scanBuf, false)
+	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(pr, 0)
+	pump := gatewayprotocol.StartSSELinePump(scanner, scanBuf, false)
 
 	_, err := pw.Write([]byte("data: 1\n"))
 	require.NoError(t, err)
-	ev := <-pump.events
-	require.Equal(t, "data: 1", ev.line)
+	ev := <-pump.Events()
+	require.Equal(t, "data: 1", ev.Line)
 
-	pump.stop()
+	pump.Stop()
 	require.NoError(t, pr.CloseWithError(errors.New("body closed")))
 	deadline := time.After(5 * time.Second)
 	for {
 		select {
-		case _, ok := <-pump.events:
+		case _, ok := <-pump.Events():
 			if !ok {
 				return
 			}
@@ -122,27 +124,27 @@ func TestSSEStreamPump_CustomEventAndSendHook(t *testing.T) {
 		line string
 		err  error
 	}
-	scanner, scanBuf := newPooledSSEScanner(strings.NewReader("a\nb\nc\n"), 0)
+	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader("a\nb\nc\n"), 0)
 	n := 0
 	var sent []string
-	pump := startSSEStreamPump(sseStreamPumpConfig[*bufio.Scanner, numbered]{
-		source:    scanner,
-		scanBuf:   scanBuf,
-		queueSize: 0,
-		event: func(s *bufio.Scanner) numbered {
+	pump := gatewayprotocol.StartSSEStreamPump(gatewayprotocol.SseStreamPumpConfig[*bufio.Scanner, numbered]{
+		Source:    scanner,
+		ScanBuf:   scanBuf,
+		QueueSize: 0,
+		Event: func(s *bufio.Scanner) numbered {
 			n++
 			return numbered{n: n, line: s.Text()}
 		},
-		errEvent: func(err error) numbered { return numbered{err: err} },
-		send: func(ctx context.Context, events chan<- numbered, ev numbered) bool {
+		ErrEvent: func(err error) numbered { return numbered{err: err} },
+		Send: func(ctx context.Context, events chan<- numbered, ev numbered) bool {
 			sent = append(sent, ev.line)
-			return sendSSEStreamPumpEvent(events, ctx.Done(), ev)
+			return gatewayprotocol.SendSSEStreamPumpEvent(events, ctx.Done(), ev)
 		},
 	})
-	defer pump.stop()
+	defer pump.Stop()
 
 	var got []numbered
-	for ev := range pump.events {
+	for ev := range pump.Events() {
 		got = append(got, ev)
 	}
 	require.Equal(t, []numbered{{n: 1, line: "a"}, {n: 2, line: "b"}, {n: 3, line: "c"}}, got)
@@ -150,13 +152,13 @@ func TestSSEStreamPump_CustomEventAndSendHook(t *testing.T) {
 }
 
 func TestSSEStreamPump_StopCancelsSendBeforeNextScan(t *testing.T) {
-	scanner, scanBuf := newPooledSSEScanner(strings.NewReader("a\nb\n"), 0)
+	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader("a\nb\n"), 0)
 	sending := make(chan struct{})
 	var lines []string
-	pump := startSSEStreamPump(sseStreamPumpConfig[*bufio.Scanner, string]{
-		source: scanner, scanBuf: scanBuf,
-		event: (*bufio.Scanner).Text,
-		send: func(ctx context.Context, _ chan<- string, line string) bool {
+	pump := gatewayprotocol.StartSSEStreamPump(gatewayprotocol.SseStreamPumpConfig[*bufio.Scanner, string]{
+		Source: scanner, ScanBuf: scanBuf,
+		Event: (*bufio.Scanner).Text,
+		Send: func(ctx context.Context, _ chan<- string, line string) bool {
 			lines = append(lines, line)
 			if len(lines) == 1 {
 				close(sending)
@@ -167,38 +169,20 @@ func TestSSEStreamPump_StopCancelsSendBeforeNextScan(t *testing.T) {
 			return false
 		},
 	})
-	defer pump.stop()
+	defer pump.Stop()
 	select {
 	case <-sending:
 	case <-time.After(5 * time.Second):
 		t.Fatal("pump did not reach the send")
 	}
-	pump.stop()
+	pump.Stop()
 	select {
-	case _, ok := <-pump.events:
+	case _, ok := <-pump.Events():
 		require.False(t, ok)
 	case <-time.After(5 * time.Second):
 		t.Fatal("pump still blocked after stop")
 	}
 	require.Equal(t, []string{"a"}, lines)
-}
-
-func TestSSEScannerLease_ReleaseAfterTakeIsNoop(t *testing.T) {
-	_, lease := newLeasedSSEScanner(strings.NewReader(""), 0)
-	buf := lease.take()
-	require.NotNil(t, buf)
-	require.Nil(t, lease.take())
-	lease.release()
-	putSSEScannerBuf64K(buf)
-
-	_, lease = newLeasedSSEScanner(strings.NewReader(""), 0)
-	lease.release()
-	lease.release()
-	require.Nil(t, lease.buf)
-
-	var nilLease *sseScannerLease
-	nilLease.release()
-	require.Nil(t, nilLease.take())
 }
 
 // 并发泵共享缓冲池时不得串行：每条流只能看到自己的数据（-race 下同时校验
@@ -213,12 +197,12 @@ func TestSSELinePump_ConcurrentStreamsDoNotShareBuffers(t *testing.T) {
 		go func(id int) {
 			defer wg.Done()
 			want := strings.Repeat(string(rune('a'+id%26)), 512+id)
-			scanner, scanBuf := newPooledSSEScanner(strings.NewReader(strings.Repeat(want+"\n", linesPerStream)), 0)
-			pump := startSSELinePump(scanner, scanBuf, false)
-			defer pump.stop()
+			scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader(strings.Repeat(want+"\n", linesPerStream)), 0)
+			pump := gatewayprotocol.StartSSELinePump(scanner, scanBuf, false)
+			defer pump.Stop()
 			count := 0
-			for ev := range pump.events {
-				if ev.err != nil || ev.line != want {
+			for ev := range pump.Events() {
+				if ev.Err != nil || ev.Line != want {
 					errs <- errors.New("stream observed foreign or corrupted line")
 					return
 				}
@@ -256,11 +240,11 @@ func benchmarkSSELinePump(b *testing.B, trackReadTime bool) {
 	b.SetBytes(int64(len(payload)))
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			scanner, scanBuf := newPooledSSEScanner(strings.NewReader(payload), 0)
-			pump := startSSELinePump(scanner, scanBuf, trackReadTime)
-			for range pump.events {
+			scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader(payload), 0)
+			pump := gatewayprotocol.StartSSELinePump(scanner, scanBuf, trackReadTime)
+			for range pump.Events() {
 			}
-			pump.stop()
+			pump.Stop()
 		}
 	})
 }
@@ -278,32 +262,32 @@ func benchmarkSSELinePumpBaseline(b *testing.B, pooled, trackReadTime bool) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			scanner := bufio.NewScanner(strings.NewReader(payload))
-			var scanBuf *sseScannerBuf64K
+			var scanBuf *gatewayprotocol.SseScannerBuf64K
 			if pooled {
-				scanBuf = getSSEScannerBuf64K()
-				scanner.Buffer(scanBuf[:0], defaultMaxLineSize)
+				scanBuf = gatewayprotocol.GetSSEScannerBuf64K()
+				scanner.Buffer(scanBuf[:0], appbilling.DefaultMaxLineSize)
 			} else {
-				scanner.Buffer(make([]byte, 0, sseScannerBuf64KSize), defaultMaxLineSize)
+				scanner.Buffer(make([]byte, 0, gatewayprotocol.SseScannerBuf64KSize), appbilling.DefaultMaxLineSize)
 			}
-			events := make(chan sseLineEvent, sseStreamPumpDefaultQueueSize)
+			events := make(chan gatewayprotocol.SseLineEvent, gatewayprotocol.SseStreamPumpDefaultQueueSize)
 			done := make(chan struct{})
 			var readAt atomic.Int64
 			if trackReadTime {
 				readAt.Store(time.Now().UnixNano())
 			}
 			go func() {
-				defer putSSEScannerBuf64K(scanBuf)
+				defer gatewayprotocol.PutSSEScannerBuf64K(scanBuf)
 				defer close(events)
 				for scanner.Scan() {
 					if trackReadTime {
 						readAt.Store(time.Now().UnixNano())
 					}
-					if !sendSSEStreamPumpEvent(events, done, sseLineEvent{line: scanner.Text()}) {
+					if !gatewayprotocol.SendSSEStreamPumpEvent(events, done, gatewayprotocol.SseLineEvent{Line: scanner.Text()}) {
 						return
 					}
 				}
 				if err := scanner.Err(); err != nil {
-					_ = sendSSEStreamPumpEvent(events, done, sseLineEvent{err: err})
+					_ = gatewayprotocol.SendSSEStreamPumpEvent(events, done, gatewayprotocol.SseLineEvent{Err: err})
 				}
 			}()
 			for range events {

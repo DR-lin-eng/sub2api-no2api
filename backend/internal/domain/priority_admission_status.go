@@ -1,0 +1,8 @@
+package domain
+
+const (
+	PriorityAccountAdmissionRejected PriorityAccountAdmissionStatus = iota
+	PriorityAccountAdmissionAcquired
+	PriorityAccountAdmissionWaiting
+	PriorityAccountAdmissionQueueFull
+)

@@ -1,0 +1,76 @@
+package service
+
+import appdatamanagement "github.com/DR-lin-eng/sub2api-no2api/internal/application/datamanagement"
+
+// Compatibility names retain the pre-migration application API.
+const BackupAgentSocketMissingReason = appdatamanagement.BackupAgentSocketMissingReason
+
+const BackupAgentUnavailableReason = appdatamanagement.BackupAgentUnavailableReason
+
+type DataManagementAgentHealth = appdatamanagement.DataManagementAgentHealth
+
+type DataManagementAgentInfo = appdatamanagement.DataManagementAgentInfo
+
+const DataManagementAgentSocketMissingReason = appdatamanagement.DataManagementAgentSocketMissingReason
+
+const DataManagementAgentUnavailableReason = appdatamanagement.DataManagementAgentUnavailableReason
+
+type DataManagementArtifactInfo = appdatamanagement.DataManagementArtifactInfo
+
+type DataManagementBackupJob = appdatamanagement.DataManagementBackupJob
+
+type DataManagementConfig = appdatamanagement.DataManagementConfig
+
+type DataManagementCreateBackupJobInput = appdatamanagement.DataManagementCreateBackupJobInput
+
+type DataManagementCreateS3ProfileInput = appdatamanagement.DataManagementCreateS3ProfileInput
+
+type DataManagementCreateSourceProfileInput = appdatamanagement.DataManagementCreateSourceProfileInput
+
+const DataManagementDeprecatedReason = appdatamanagement.DataManagementDeprecatedReason
+
+type DataManagementListBackupJobsInput = appdatamanagement.DataManagementListBackupJobsInput
+
+type DataManagementListBackupJobsResult = appdatamanagement.DataManagementListBackupJobsResult
+
+type DataManagementPostgresConfig = appdatamanagement.DataManagementPostgresConfig
+
+type DataManagementRedisConfig = appdatamanagement.DataManagementRedisConfig
+
+type DataManagementS3Config = appdatamanagement.DataManagementS3Config
+
+type DataManagementS3ObjectInfo = appdatamanagement.DataManagementS3ObjectInfo
+
+type DataManagementS3Profile = appdatamanagement.DataManagementS3Profile
+
+type DataManagementService = appdatamanagement.DataManagementService
+
+type DataManagementSourceConfig = appdatamanagement.DataManagementSourceConfig
+
+type DataManagementSourceProfile = appdatamanagement.DataManagementSourceProfile
+
+type DataManagementTestS3Result = appdatamanagement.DataManagementTestS3Result
+
+type DataManagementUpdateS3ProfileInput = appdatamanagement.DataManagementUpdateS3ProfileInput
+
+type DataManagementUpdateSourceProfileInput = appdatamanagement.DataManagementUpdateSourceProfileInput
+
+const DefaultBackupAgentSocketPath = appdatamanagement.DefaultDataManagementAgentSocketPath
+
+const DefaultDataManagementAgentSocketPath = appdatamanagement.DefaultDataManagementAgentSocketPath
+
+var ErrBackupAgentSocketMissing = appdatamanagement.ErrDataManagementAgentSocketMissing
+
+var ErrBackupAgentUnavailable = appdatamanagement.ErrBackupAgentUnavailable
+
+var ErrDataManagementAgentSocketMissing = appdatamanagement.ErrDataManagementAgentSocketMissing
+
+var ErrDataManagementAgentUnavailable = appdatamanagement.ErrDataManagementAgentUnavailable
+
+var ErrDataManagementDeprecated = appdatamanagement.ErrDataManagementDeprecated
+
+const LegacyBackupAgentSocketPath = appdatamanagement.LegacyBackupAgentSocketPath
+
+var NewDataManagementService = appdatamanagement.NewDataManagementService
+
+var NewDataManagementServiceWithOptions = appdatamanagement.NewDataManagementServiceWithOptions

@@ -14,7 +14,7 @@
 
 用户消息和资产读取始终限制在本人会话。消息持久化与会话未读更新必须原子完成；写入成功后才广播。重复幂等键不得让不同消息被当成同一条成功发送。管理员“标为未读”是私人提醒，不增加真实用户未读消息数。
 
-余额转账由 [support_chat_transfer.go](../../application/service/support_chat_transfer.go) 编排，不允许普通消息 payload 自行生成转账事实。普通消息保留清理由 [support_chat_retention.go](../../application/service/support_chat_retention.go) 调度，财务消息和图库的保留规则单独处理。
+余额转账由 [support_chat_transfer.go](../../application/supportchat/support_chat_transfer.go) 编排，不允许普通消息 payload 自行生成转账事实。普通消息保留清理由 [support_chat_retention.go](../../application/supportchat/support_chat_retention.go) 调度，财务消息和图库的保留规则单独处理。
 
 Hub 不提供跨实例消息总线；WebSocket 事件不能代替数据库历史查询。扩展多节点实时能力时必须明确投递、补拉和去重协议。
 

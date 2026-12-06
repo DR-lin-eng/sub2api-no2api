@@ -1,0 +1,644 @@
+package service
+
+import gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+
+// Compatibility names retain the pre-migration application API.
+var AccountDeclaresImageInputModel = gatewaycore.AccountDeclaresImageInputModel
+
+const AccountExtraUpstreamRequestIDHeader = gatewaycore.AccountExtraUpstreamRequestIDHeader
+
+type AccountImageTestOptions = gatewaycore.AccountImageTestOptions
+
+type AccountSchedulingStateReader = gatewaycore.AccountSchedulingStateReader
+
+const AccountTestModeChatCompletions = gatewaycore.AccountTestModeChatCompletions
+
+const AccountTestModeCompact = gatewaycore.AccountTestModeCompact
+
+const AccountTestModeDefault = gatewaycore.AccountTestModeDefault
+
+const AccountTestModeResponses = gatewaycore.AccountTestModeResponses
+
+var AdjustBedrockModelRegionPrefix = gatewaycore.AdjustBedrockModelRegionPrefix
+
+type AgnesVideoEndpoint = gatewaycore.AgnesVideoEndpoint
+
+const AgnesVideoEndpointContent = gatewaycore.AgnesVideoEndpointContent
+
+const AgnesVideoEndpointGenerations = gatewaycore.AgnesVideoEndpointGenerations
+
+const AgnesVideoEndpointStatus = gatewaycore.AgnesVideoEndpointStatus
+
+type AgnesVideoRequestInfo = gatewaycore.AgnesVideoRequestInfo
+
+var AgnesVideoTaskSessionHash = gatewaycore.AgnesVideoTaskSessionHash
+
+var AnalyzeToolContinuationSignals = gatewaycore.AnalyzeToolContinuationSignals
+
+var AnthropicSessionTTL = gatewaycore.AnthropicSessionTTL
+
+var ApplyForwardImageBillingResolution = gatewaycore.ApplyForwardImageBillingResolution
+
+var ApplyOpenAIImageBillingResolution = gatewaycore.ApplyOpenAIImageBillingResolution
+
+var ApplyOpenAIReasoningEffortPolicy = gatewaycore.ApplyOpenAIReasoningEffortPolicy
+
+var ApplyOpenAIReasoningEffortPolicyFromContext = gatewaycore.ApplyOpenAIReasoningEffortPolicyFromContext
+
+var BedrockCrossRegionPrefix = gatewaycore.BedrockCrossRegionPrefix
+
+type BedrockSigner = gatewaycore.BedrockSigner
+
+var BeginOpenAIRequestFirstEventTTFT = gatewaycore.BeginOpenAIRequestFirstEventTTFT
+
+type BetaBlockedError = gatewaycore.BetaBlockedError
+
+var BuildAnthropicDigestChain = gatewaycore.BuildAnthropicDigestChain
+
+var BuildBedrockURL = gatewaycore.BuildBedrockURL
+
+type BulkUpdateAccountFilters = gatewaycore.BulkUpdateAccountFilters
+
+type BulkUpdateAccountsInput = gatewaycore.BulkUpdateAccountsInput
+
+type ChatGPTAppImageTestDependencies = gatewaycore.ChatGPTAppImageTestDependencies
+
+var ClassifyOpenAIPreviousResponseIDKind = gatewaycore.ClassifyOpenAIPreviousResponseIDKind
+
+var ClearActualOpenAIUpstreamEndpoint = gatewaycore.ClearActualOpenAIUpstreamEndpoint
+
+var ClearOpenAIVerificationRecommendation = gatewaycore.ClearOpenAIVerificationRecommendation
+
+var ClearOpsCyberPolicy = gatewaycore.ClearOpsCyberPolicy
+
+type CodexClientRestrictionDetectionResult = gatewaycore.CodexClientRestrictionDetectionResult
+
+type CodexClientRestrictionDetector = gatewaycore.CodexClientRestrictionDetector
+
+var CodexClientRestrictionMessage = gatewaycore.CodexClientRestrictionMessage
+
+const CodexClientRestrictionReasonBlacklisted = gatewaycore.CodexClientRestrictionReasonBlacklisted
+
+const CodexClientRestrictionReasonDisabled = gatewaycore.CodexClientRestrictionReasonDisabled
+
+const CodexClientRestrictionReasonForceCodexCLI = gatewaycore.CodexClientRestrictionReasonForceCodexCLI
+
+const CodexClientRestrictionReasonMatchedAppServerClient = gatewaycore.CodexClientRestrictionReasonMatchedAppServerClient
+
+const CodexClientRestrictionReasonMatchedOriginator = gatewaycore.CodexClientRestrictionReasonMatchedOriginator
+
+const CodexClientRestrictionReasonMatchedUA = gatewaycore.CodexClientRestrictionReasonMatchedUA
+
+const CodexClientRestrictionReasonMatchedWhitelistClient = gatewaycore.CodexClientRestrictionReasonMatchedWhitelistClient
+
+const CodexClientRestrictionReasonMissingEngineFingerprint = gatewaycore.CodexClientRestrictionReasonMissingEngineFingerprint
+
+const CodexClientRestrictionReasonNotMatchedUA = gatewaycore.CodexClientRestrictionReasonNotMatchedUA
+
+const CodexClientRestrictionReasonVersionTooHigh = gatewaycore.CodexClientRestrictionReasonVersionTooHigh
+
+const CodexClientRestrictionReasonVersionTooLow = gatewaycore.CodexClientRestrictionReasonVersionTooLow
+
+const CodexClientRestrictionReasonVersionUndetectable = gatewaycore.CodexClientRestrictionReasonVersionUndetectable
+
+var CodexContinuationSchedulingAffinityActive = gatewaycore.CodexContinuationSchedulingAffinityActive
+
+type CodexContinuationTerminalError = gatewaycore.CodexContinuationTerminalError
+
+type CodexEncryptedContentObservation = gatewaycore.CodexEncryptedContentObservation
+
+var CodexManifestMappingEnabled = gatewaycore.CodexManifestMappingEnabled
+
+var CodexManifestProjectionEnabled = gatewaycore.CodexManifestProjectionEnabled
+
+type CodexModelsManifest = gatewaycore.CodexModelsManifest
+
+var CodexModelsManifestIsEmpty = gatewaycore.CodexModelsManifestIsEmpty
+
+const CodexOfficialClientsOnlyMessage = gatewaycore.CodexOfficialClientsOnlyMessage
+
+const CodexProjectIDHeader = gatewaycore.CodexProjectIDHeader
+
+type CodexRemoteControlClientOptions = gatewaycore.CodexRemoteControlClientOptions
+
+const CodexRemoteControlEnvironmentIDExtraKey = gatewaycore.CodexRemoteControlEnvironmentIDExtraKey
+
+const CodexRemoteControlExpiresAtExtraKey = gatewaycore.CodexRemoteControlExpiresAtExtraKey
+
+const CodexRemoteControlServerIDExtraKey = gatewaycore.CodexRemoteControlServerIDExtraKey
+
+const CodexRemoteControlServerNameExtraKey = gatewaycore.CodexRemoteControlServerNameExtraKey
+
+const CodexRemoteControlTokenCiphertextExtraKey = gatewaycore.CodexRemoteControlTokenCiphertextExtraKey
+
+const CodexRequestCompressionExtraKey = gatewaycore.CodexRequestCompressionExtraKey
+
+type CodexRiskRecommendation = gatewaycore.CodexRiskRecommendation
+
+const CodexRiskRecommendationContextKey = gatewaycore.CodexRiskRecommendationContextKey
+
+type CodexToolCorrector = gatewaycore.CodexToolCorrector
+
+type CodexTurnStateObservabilitySnapshot = gatewaycore.CodexTurnStateObservabilitySnapshot
+
+type CodexTurnStateObservation = gatewaycore.CodexTurnStateObservation
+
+type CodexTurnStateProbeObservation = gatewaycore.CodexTurnStateProbeObservation
+
+type CodexTurnStateRotationObservation = gatewaycore.CodexTurnStateRotationObservation
+
+type CodexTurnStateTokenMetadata = gatewaycore.CodexTurnStateTokenMetadata
+
+const CodexVerificationRecommendationTrustedAccessForCyber = gatewaycore.CodexVerificationRecommendationTrustedAccessForCyber
+
+const CodexVoiceModel = gatewaycore.CodexVoiceModel
+
+var CompileOpenAIResponsesImagePlan = gatewaycore.CompileOpenAIResponsesImagePlan
+
+var ConfigureOpenAIPassthroughAttemptBudget = gatewaycore.ConfigureOpenAIPassthroughAttemptBudget
+
+var CorrectToolName = gatewaycore.CorrectToolName
+
+type CyberPolicyMark = gatewaycore.CyberPolicyMark
+
+type CyberPolicyUsageInput = gatewaycore.CyberPolicyUsageInput
+
+var CyberSessionBlockKey = gatewaycore.CyberSessionBlockKey
+
+type CyberSessionBlockStore = gatewaycore.CyberSessionBlockStore
+
+var ErrAccountSchedulingChanged = gatewaycore.ErrAccountSchedulingChanged
+
+var ErrClaudeCodeOnly = gatewaycore.ErrClaudeCodeOnly
+
+var ErrGeneratedImageNotFound = gatewaycore.ErrGeneratedImageNotFound
+
+var ErrGeneratedImageUnavailable = gatewaycore.ErrGeneratedImageUnavailable
+
+var ErrOpenAIUpstreamStreamTruncated = gatewaycore.ErrOpenAIUpstreamStreamTruncated
+
+var ErrSimpleModeKeyRateLimitBillingUnavailable = gatewaycore.ErrSimpleModeKeyRateLimitBillingUnavailable
+
+var ErrStickySessionNotFound = gatewaycore.ErrStickySessionNotFound
+
+var EstimateGrokCountTokens = gatewaycore.EstimateGrokCountTokens
+
+var EstimateMultimodalVideoCompletionTokens = gatewaycore.EstimateMultimodalVideoCompletionTokens
+
+var ExtractClientSessionID = gatewaycore.ExtractClientSessionID
+
+const FallbackModeDirect = gatewaycore.FallbackModeDirect
+
+const FallbackModeNone = gatewaycore.FallbackModeNone
+
+const FallbackModeProxy = gatewaycore.FallbackModeProxy
+
+var FilterThinkingBlocks = gatewaycore.FilterThinkingBlocks
+
+var FilterWebSearchHistoryBlocks = gatewaycore.FilterWebSearchHistoryBlocks
+
+var ForceCacheBillingContextKey = gatewaycore.ForceCacheBillingContextKey
+
+var FunctionCallOutputCallIDs = gatewaycore.FunctionCallOutputCallIDs
+
+type FunctionCallOutputValidation = gatewaycore.FunctionCallOutputValidation
+
+type GatewayAccountIdentity = gatewaycore.GatewayAccountIdentity
+
+type GatewayBalanceNotifier = gatewaycore.GatewayBalanceNotifier
+
+type GatewayBillingEngine = gatewaycore.GatewayBillingEngine
+
+type GatewayChannelReader = gatewaycore.GatewayChannelReader
+
+type GatewayClaudeTokenProvider = gatewaycore.GatewayClaudeTokenProvider
+
+type GatewayCompositeRouteResolver = gatewaycore.GatewayCompositeRouteResolver
+
+type GatewayConcurrency = gatewaycore.GatewayConcurrency
+
+type GatewayDigestSessions = gatewaycore.GatewayDigestSessions
+
+type GatewayGrokTokenProvider = gatewaycore.GatewayGrokTokenProvider
+
+type GatewayLastUsedScheduler = gatewaycore.GatewayLastUsedScheduler
+
+type GatewayModelPricingResolver = gatewaycore.GatewayModelPricingResolver
+
+var GatewayModelsListCacheStats = gatewaycore.GatewayModelsListCacheStats
+
+type GatewayOpenAITokenProvider = gatewaycore.GatewayOpenAITokenProvider
+
+type GatewayRateLimitPolicy = gatewaycore.GatewayRateLimitPolicy
+
+type GatewaySchedulerSnapshotReader = gatewaycore.GatewaySchedulerSnapshotReader
+
+type GatewayService = gatewaycore.GatewayService
+
+type GatewaySettingsReader = gatewaycore.GatewaySettingsReader
+
+type GatewayTLSProfileResolver = gatewaycore.GatewayTLSProfileResolver
+
+type GatewayUsageActivityNotifier = gatewaycore.GatewayUsageActivityNotifier
+
+var GatewayUserGroupRateCacheStats = gatewaycore.GatewayUserGroupRateCacheStats
+
+type GatewayUserGroupRateResolver = gatewaycore.GatewayUserGroupRateResolver
+
+var GatewayUserPlatformQuotaIncrStats = gatewaycore.GatewayUserPlatformQuotaIncrStats
+
+var GatewayWindowCostPrefetchStats = gatewaycore.GatewayWindowCostPrefetchStats
+
+var GenerateAnthropicDigestSessionKey = gatewaycore.GenerateAnthropicDigestSessionKey
+
+var GenerateSessionUUID = gatewaycore.GenerateSessionUUID
+
+const GeneratedImageProxyMaxBytes = gatewaycore.GeneratedImageProxyMaxBytes
+
+type GeneratedImageRouteStore = gatewaycore.GeneratedImageRouteStore
+
+type GeneratedImageURLStore = gatewaycore.GeneratedImageURLStore
+
+var GetActualOpenAIUpstreamEndpoint = gatewaycore.GetActualOpenAIUpstreamEndpoint
+
+var GetOpenAIClientTransport = gatewaycore.GetOpenAIClientTransport
+
+var GetOpenAIVerificationRecommendation = gatewaycore.GetOpenAIVerificationRecommendation
+
+var GetOpsCyberPolicy = gatewaycore.GetOpsCyberPolicy
+
+var GetToolNameMapping = gatewaycore.GetToolNameMapping
+
+type GrokXSearchForwardResult = gatewaycore.GrokXSearchForwardResult
+
+var GroupForcesOpenAIImageTool = gatewaycore.GroupForcesOpenAIImageTool
+
+var GroupForcesOpenAIImageToolForPlatform = gatewaycore.GroupForcesOpenAIImageToolForPlatform
+
+var HasCompactionTriggerInInput = gatewaycore.HasCompactionTriggerInInput
+
+var HasCompactionTriggerInRequestInput = gatewaycore.HasCompactionTriggerInRequestInput
+
+var HasFunctionCallOutput = gatewaycore.HasFunctionCallOutput
+
+var HasFunctionCallOutputMissingCallID = gatewaycore.HasFunctionCallOutputMissingCallID
+
+var HasItemReferenceForCallIDs = gatewaycore.HasItemReferenceForCallIDs
+
+var HasToolCallContext = gatewaycore.HasToolCallContext
+
+type ImageBillingSizeResolution = gatewaycore.ImageBillingSizeResolution
+
+const ImageInputModelsExtraKey = gatewaycore.ImageInputModelsExtraKey
+
+var IsClaudeCodeClient = gatewaycore.IsClaudeCodeClient
+
+var IsCodexVoiceSession = gatewaycore.IsCodexVoiceSession
+
+var IsExplicitImageGenerationIntent = gatewaycore.IsExplicitImageGenerationIntent
+
+var IsForceCacheBilling = gatewaycore.IsForceCacheBilling
+
+var IsForwardableOpenAIResponsesRequestPath = gatewaycore.IsForwardableOpenAIResponsesRequestPath
+
+var IsImageGenerationEndpoint = gatewaycore.IsImageGenerationEndpoint
+
+var IsImageGenerationIntent = gatewaycore.IsImageGenerationIntent
+
+var IsImageGenerationIntentForPlatform = gatewaycore.IsImageGenerationIntentForPlatform
+
+var IsImageGenerationIntentForPlatformValidated = gatewaycore.IsImageGenerationIntentForPlatformValidated
+
+var IsImageGenerationIntentMap = gatewaycore.IsImageGenerationIntentMap
+
+var IsMultimodalArkNativeTask = gatewaycore.IsMultimodalArkNativeTask
+
+var IsOpenAIGenericUpstreamFailureBody = gatewaycore.IsOpenAIGenericUpstreamFailureBody
+
+var IsOpenAIImagesRetryableUpstreamError = gatewaycore.IsOpenAIImagesRetryableUpstreamError
+
+var IsOpenAINativeCompactionV2 = gatewaycore.IsOpenAINativeCompactionV2
+
+var IsOpenAIPreviousResponseIDLikelyMessageID = gatewaycore.IsOpenAIPreviousResponseIDLikelyMessageID
+
+var IsOpenAIResponsesCompactPath = gatewaycore.IsOpenAIResponsesCompactPath
+
+var IsOpenAIResponsesCompactPathForTest = gatewaycore.IsOpenAIResponsesCompactPathForTest
+
+var IsOpenAIResponsesInputTokensRequestPath = gatewaycore.IsOpenAIResponsesInputTokensRequestPath
+
+var IsOpenAISilentRefusalErrorBody = gatewaycore.IsOpenAISilentRefusalErrorBody
+
+var IsOpenCodeUnsupportedModel = gatewaycore.IsOpenCodeUnsupportedModel
+
+var IsReasoningEffortPolicyDenied = gatewaycore.IsReasoningEffortPolicyDenied
+
+var IsRetryableCodexModelsManifestError = gatewaycore.IsRetryableCodexModelsManifestError
+
+var IsSystemOneRequestErrorStatus = gatewaycore.IsSystemOneRequestErrorStatus
+
+type LiveAttestationUnavailableError = gatewaycore.LiveAttestationUnavailableError
+
+type LiveBillingSnapshot = gatewaycore.LiveBillingSnapshot
+
+type LiveCallBillingStore = gatewaycore.LiveCallBillingStore
+
+type LiveCallCreated = gatewaycore.LiveCallCreated
+
+type LiveCallIdentity = gatewaycore.LiveCallIdentity
+
+type LiveCallRecord = gatewaycore.LiveCallRecord
+
+type LiveCallRequest = gatewaycore.LiveCallRequest
+
+type LiveCallStore = gatewaycore.LiveCallStore
+
+const LiveControllerClosed = gatewaycore.LiveControllerClosed
+
+const LiveControllerObserver = gatewaycore.LiveControllerObserver
+
+const LiveControllerPending = gatewaycore.LiveControllerPending
+
+const LiveControllerProxy = gatewaycore.LiveControllerProxy
+
+var MarkOpenAICompactClientStream = gatewaycore.MarkOpenAICompactClientStream
+
+var MarkOpenAINativeCompactionV2 = gatewaycore.MarkOpenAINativeCompactionV2
+
+var MarkOpenAIVerificationRecommendation = gatewaycore.MarkOpenAIVerificationRecommendation
+
+var MarkOpsCyberPolicy = gatewaycore.MarkOpsCyberPolicy
+
+type ModelAvailabilityDiagnoser = gatewaycore.ModelAvailabilityDiagnoser
+
+type ModelAvailabilityDiagnosis = gatewaycore.ModelAvailabilityDiagnosis
+
+type MultimodalImagePricingRequest = gatewaycore.MultimodalImagePricingRequest
+
+var MultimodalMediaVideoRequestSessionHash = gatewaycore.MultimodalMediaVideoRequestSessionHash
+
+var MultimodalVideoBillingDurationSeconds = gatewaycore.MultimodalVideoBillingDurationSeconds
+
+var NeedsToolContinuation = gatewaycore.NeedsToolContinuation
+
+var NewBedrockSigner = gatewaycore.NewBedrockSigner
+
+var NewBedrockSignerFromAccount = gatewaycore.NewBedrockSignerFromAccount
+
+var NewCodexRemoteControlClient = gatewaycore.NewCodexRemoteControlClient
+
+var NewCodexToolCorrector = gatewaycore.NewCodexToolCorrector
+
+var NewGatewayService = gatewaycore.NewGatewayService
+
+var NewOpenAICodexClientRestrictionDetector = gatewaycore.NewOpenAICodexClientRestrictionDetector
+
+var NewOpenAIGatewayService = gatewaycore.NewOpenAIGatewayService
+
+var NewRemoteControlAccountEnrollmentStore = gatewaycore.NewRemoteControlAccountEnrollmentStore
+
+var NewSessionSlotLeases = gatewaycore.NewSessionSlotLeases
+
+var NormalizeAnthropicThinkingDisplay = gatewaycore.NormalizeAnthropicThinkingDisplay
+
+var NormalizeChineseLLMThinking = gatewaycore.NormalizeChineseLLMThinking
+
+var NormalizeClaudeOutputEffort = gatewaycore.NormalizeClaudeOutputEffort
+
+var NormalizeCodexCallOutputBootstrapForRequest = gatewaycore.NormalizeCodexCallOutputBootstrapForRequest
+
+var NormalizeGLMOpenAIReasoningEffort = gatewaycore.NormalizeGLMOpenAIReasoningEffort
+
+var NormalizeMaxReasoningEffortOverLimit = gatewaycore.NormalizeMaxReasoningEffortOverLimit
+
+var NormalizeOpenAICompactRequestBodyForTest = gatewaycore.NormalizeOpenAICompactRequestBodyForTest
+
+var NormalizeOpenAIResponsesImageToolRequest = gatewaycore.NormalizeOpenAIResponsesImageToolRequest
+
+var NormalizeReasoningEffortMappings = gatewaycore.NormalizeReasoningEffortMappings
+
+const OpenAIAgentIdentityUnavailableClientMessage = gatewaycore.OpenAIAgentIdentityUnavailableClientMessage
+
+const OpenAIAlphaSearchRejectedReason = gatewaycore.OpenAIAlphaSearchRejectedReason
+
+var OpenAIBodyHasThinkingEnabled = gatewaycore.OpenAIBodyHasThinkingEnabled
+
+const OpenAIChatReasoningContentExtraKey = gatewaycore.OpenAIChatReasoningContentExtraKey
+
+type OpenAIClientTransport = gatewaycore.OpenAIClientTransport
+
+const OpenAIClientTransportHTTP = gatewaycore.OpenAIClientTransportHTTP
+
+const OpenAIClientTransportUnknown = gatewaycore.OpenAIClientTransportUnknown
+
+const OpenAIClientTransportWS = gatewaycore.OpenAIClientTransportWS
+
+type OpenAICodexClientRestrictionDetector = gatewaycore.OpenAICodexClientRestrictionDetector
+
+type OpenAICodexPrincipalSourceStats = gatewaycore.OpenAICodexPrincipalSourceStats
+
+var OpenAICompactClientStreamKeyForTest = gatewaycore.OpenAICompactClientStreamKeyForTest
+
+var OpenAICompactKeepaliveAdjustedWrittenSize = gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize
+
+var OpenAICompactSessionSeedKeyForTest = gatewaycore.OpenAICompactSessionSeedKeyForTest
+
+type OpenAICompatibilityFallbackMetricsSnapshot = gatewaycore.OpenAICompatibilityFallbackMetricsSnapshot
+
+type OpenAIFastBlockedError = gatewaycore.OpenAIFastBlockedError
+
+type OpenAIGatewayService = gatewaycore.OpenAIGatewayService
+
+var OpenAIImageSizeTierUnsupportedMessage = gatewaycore.OpenAIImageSizeTierUnsupportedMessage
+
+var OpenAIImagesJSONKeepaliveAdjustedWrittenSize = gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize
+
+var OpenAIImagesJSONKeepalivePresent = gatewaycore.OpenAIImagesJSONKeepalivePresent
+
+type OpenAIImagesRequest = gatewaycore.OpenAIImagesRequest
+
+var OpenAIImagesSSEKeepalivePresent = gatewaycore.OpenAIImagesSSEKeepalivePresent
+
+type OpenAIImagesSVGOptions = gatewaycore.OpenAIImagesSVGOptions
+
+const OpenAILocationPersistentOffsetExtraKey = gatewaycore.OpenAILocationPersistentOffsetExtraKey
+
+type OpenAIOAuth429FailoverState = gatewaycore.OpenAIOAuth429FailoverState
+
+const OpenAIPreviousResponseIDKindEmpty = gatewaycore.OpenAIPreviousResponseIDKindEmpty
+
+const OpenAIPreviousResponseIDKindMessageID = gatewaycore.OpenAIPreviousResponseIDKindMessageID
+
+const OpenAIPreviousResponseIDKindResponseID = gatewaycore.OpenAIPreviousResponseIDKindResponseID
+
+const OpenAIPreviousResponseIDKindUnknown = gatewaycore.OpenAIPreviousResponseIDKindUnknown
+
+type OpenAIRecordUsageInput = gatewaycore.OpenAIRecordUsageInput
+
+var OpenAIRequestBodyMayHaveInputItemType = gatewaycore.OpenAIRequestBodyMayHaveInputItemType
+
+type OpenAIResponsesImageBillingConfig = gatewaycore.OpenAIResponsesImageBillingConfig
+
+type OpenAIResponsesImagePlan = gatewaycore.OpenAIResponsesImagePlan
+
+var OpenAIResponsesImageRequestSize = gatewaycore.OpenAIResponsesImageRequestSize
+
+const OpenAIResponsesToolsUnsupportedReason = gatewaycore.OpenAIResponsesToolsUnsupportedReason
+
+var OpenAISilentRefusalClientMessage = gatewaycore.OpenAISilentRefusalClientMessage
+
+const OpenAIUpstreamHTTP2StreamErrorCode = gatewaycore.OpenAIUpstreamHTTP2StreamErrorCode
+
+const OpenAIUpstreamStreamReadErrorCode = gatewaycore.OpenAIUpstreamStreamReadErrorCode
+
+var OpenAIUpstreamStreamReadErrorDetails = gatewaycore.OpenAIUpstreamStreamReadErrorDetails
+
+const OpenAIUpstreamStreamTruncatedCode = gatewaycore.OpenAIUpstreamStreamTruncatedCode
+
+var ParseAgnesVideoRequest = gatewaycore.ParseAgnesVideoRequest
+
+var PlatformFromAPIKey = gatewaycore.PlatformFromAPIKey
+
+var PreferOpenAIRequestFirstEventTTFT = gatewaycore.PreferOpenAIRequestFirstEventTTFT
+
+var PrepareBedrockRequestBody = gatewaycore.PrepareBedrockRequestBody
+
+var PrepareBedrockRequestBodyWithTokens = gatewaycore.PrepareBedrockRequestBodyWithTokens
+
+var PrepareOpenAIResponsesImageChildRequest = gatewaycore.PrepareOpenAIResponsesImageChildRequest
+
+var ProjectCodexModelsManifestForAccount = gatewaycore.ProjectCodexModelsManifestForAccount
+
+var ProvideOpenAIGatewayService = gatewaycore.ProvideOpenAIGatewayService
+
+const ProxyHealthDegraded = gatewaycore.ProxyHealthDegraded
+
+const ProxyHealthHealthy = gatewaycore.ProxyHealthHealthy
+
+const ProxyHealthUnhealthy = gatewaycore.ProxyHealthUnhealthy
+
+const ProxyHealthUnknown = gatewaycore.ProxyHealthUnknown
+
+const ProxyStatusInactive = gatewaycore.ProxyStatusInactive
+
+var QuotaPlatform = gatewaycore.QuotaPlatform
+
+type RPMCache = gatewaycore.RPMCache
+
+const ReasoningEffortOverLimitDeny = gatewaycore.ReasoningEffortOverLimitDeny
+
+const ReasoningEffortOverLimitDowngrade = gatewaycore.ReasoningEffortOverLimitDowngrade
+
+type ReasoningEffortOverLimitError = gatewaycore.ReasoningEffortOverLimitError
+
+type RecordUsageInput = gatewaycore.RecordUsageInput
+
+type RecordUsageLongContextInput = gatewaycore.RecordUsageLongContextInput
+
+var RectifyThinkingBudget = gatewaycore.RectifyThinkingBudget
+
+type RemoteControlAccountEnrollmentStore = gatewaycore.RemoteControlAccountEnrollmentStore
+
+var RequestSchedulingTierFromContextOK = gatewaycore.RequestSchedulingTierFromContextOK
+
+var RequestedReasoningEffortFromBody = gatewaycore.RequestedReasoningEffortFromBody
+
+var RequestedReasoningEffortFromContext = gatewaycore.RequestedReasoningEffortFromContext
+
+var ResolveBedrockBetaTokens = gatewaycore.ResolveBedrockBetaTokens
+
+var ResolveBedrockModelID = gatewaycore.ResolveBedrockModelID
+
+var ResolveImageBillingSize = gatewaycore.ResolveImageBillingSize
+
+var RunChatGPTAppImageTest = gatewaycore.RunChatGPTAppImageTest
+
+var SanitizeCodexCrossPrincipalBody = gatewaycore.SanitizeCodexCrossPrincipalBody
+
+var SanitizeOpenAICrossModeFailoverReasoning = gatewaycore.SanitizeOpenAICrossModeFailoverReasoning
+
+type SessionSlotLeases = gatewaycore.SessionSlotLeases
+
+var SetActualOpenAIUpstreamEndpoint = gatewaycore.SetActualOpenAIUpstreamEndpoint
+
+var SetOpenAIClientTransport = gatewaycore.SetOpenAIClientTransport
+
+var SetOpenAIImageIntentHint = gatewaycore.SetOpenAIImageIntentHint
+
+var ShouldPreFilterThinkingBlocks = gatewaycore.ShouldPreFilterThinkingBlocks
+
+var ShouldRectifyThinkingSignatureError = gatewaycore.ShouldRectifyThinkingSignatureError
+
+var SnapshotOpenAICompatibilityFallbackMetrics = gatewaycore.SnapshotOpenAICompatibilityFallbackMetrics
+
+var StartOpenAICompactSSEKeepalive = gatewaycore.StartOpenAICompactSSEKeepalive
+
+var StartOpenAIImagesJSONKeepalive = gatewaycore.StartOpenAIImagesJSONKeepalive
+
+var StartOpenAIImagesSSEKeepalive = gatewaycore.StartOpenAIImagesSSEKeepalive
+
+var StartOpenAIResponsesImageSSEKeepalive = gatewaycore.StartOpenAIResponsesImageSSEKeepalive
+
+var StartOpenAIResponsesSSEKeepalive = gatewaycore.StartOpenAIResponsesSSEKeepalive
+
+var StopOpenAICompactSSEKeepaliveCommitted = gatewaycore.StopOpenAICompactSSEKeepaliveCommitted
+
+var StopOpenAIImagesJSONKeepaliveCommitted = gatewaycore.StopOpenAIImagesJSONKeepaliveCommitted
+
+var StripEmptyTextBlocks = gatewaycore.StripEmptyTextBlocks
+
+var SupportsVerbosity = gatewaycore.SupportsVerbosity
+
+type SystemOneForwardResult = gatewaycore.SystemOneForwardResult
+
+type SystemOneUpstreamError = gatewaycore.SystemOneUpstreamError
+
+type ToolCorrectionStats = gatewaycore.ToolCorrectionStats
+
+type ToolNameRewrite = gatewaycore.ToolNameRewrite
+
+const TypeSafeCredentialRejectedReason = gatewaycore.TypeSafeCredentialRejectedReason
+
+var UpstreamRequestIDHeaderName = gatewaycore.UpstreamRequestIDHeaderName
+
+var UseOpenAIStreamPoolAccount = gatewaycore.UseOpenAIStreamPoolAccount
+
+var ValidateFunctionCallOutputContext = gatewaycore.ValidateFunctionCallOutputContext
+
+var ValidateFunctionCallOutputContextBytes = gatewaycore.ValidateFunctionCallOutputContextBytes
+
+var ValidateLiveCallRequest = gatewaycore.ValidateLiveCallRequest
+
+var ValidateMultimodalVideoRequestTierResolution = gatewaycore.ValidateMultimodalVideoRequestTierResolution
+
+var ValidateMultimodalVideoResolution = gatewaycore.ValidateMultimodalVideoResolution
+
+var ValidateOpenAIAgentIdentityPrivateKey = gatewaycore.ValidateOpenAIAgentIdentityPrivateKey
+
+var ValidateOpenAILongContextBillingExtra = gatewaycore.ValidateOpenAILongContextBillingExtra
+
+type VideoBalanceHoldRequest = gatewaycore.VideoBalanceHoldRequest
+
+var VideoBillingResolutionTier = gatewaycore.VideoBillingResolutionTier
+
+var VideoResolutionTierMatches = gatewaycore.VideoResolutionTierMatches
+
+var WithForceCacheBilling = gatewaycore.WithForceCacheBilling
+
+var WithImageIndependentScheduling = gatewaycore.WithImageIndependentScheduling
+
+var WithOpenAIForwardModel = gatewaycore.WithOpenAIForwardModel
+
+var WithOpenAIImageSizeRouting = gatewaycore.WithOpenAIImageSizeRouting
+
+var WithOpenAIImagesEndpoint = gatewaycore.WithOpenAIImagesEndpoint
+
+var WithOpenAIReasoningEffortPolicy = gatewaycore.WithOpenAIReasoningEffortPolicy
+
+var WithOpenAIStickyFailoverPreservation = gatewaycore.WithOpenAIStickyFailoverPreservation
+
+var WithPendingRequestedReasoningEffort = gatewaycore.WithPendingRequestedReasoningEffort
+
+var WithRequestedReasoningEffort = gatewaycore.WithRequestedReasoningEffort
+
+var WithSessionSlotLeases = gatewaycore.WithSessionSlotLeases

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
+	clientidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/stretchr/testify/require"
 )
 
 type stubIdentityCache struct {
@@ -75,14 +75,14 @@ func TestIsAcceptableFingerprintUserAgent(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, isAcceptableFingerprintUserAgent(tt.ua))
+			require.Equal(t, tt.want, clientidentity.IsAcceptableFingerprintUserAgent(tt.ua))
 		})
 	}
 }
 
 func TestGetOrCreateFingerprintRejectsMalformedUserAgentOnCreate(t *testing.T) {
 	cache := &stubIdentityCache{}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
 	fp, err := svc.GetOrCreateFingerprint(
 		context.Background(),
@@ -91,7 +91,7 @@ func TestGetOrCreateFingerprintRejectsMalformedUserAgentOnCreate(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-	require.Equal(t, defaultFingerprint.UserAgent, fp.UserAgent)
+	require.Equal(t, clientidentity.DefaultFingerprint.UserAgent, fp.UserAgent)
 	require.NotContains(t, cache.lastSet.UserAgent, "999.0.0")
 }
 
@@ -101,7 +101,7 @@ func TestGetOrCreateFingerprintRejectsSentinelVersionOnUpgrade(t *testing.T) {
 		ClientID:  "cid-1",
 		UpdatedAt: time.Now().Unix(),
 	}}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
 	fp, err := svc.GetOrCreateFingerprint(
 		context.Background(),
@@ -120,7 +120,7 @@ func TestGetOrCreateFingerprintStillUpgradesOnValidNewerVersion(t *testing.T) {
 		ClientID:  "cid-1",
 		UpdatedAt: time.Now().Unix(),
 	}}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
 	newUA := "claude-cli/2.1.223 (external, cli)"
 	fp, err := svc.GetOrCreateFingerprint(context.Background(), 1, headersWithUA(newUA))
@@ -132,7 +132,7 @@ func TestGetOrCreateFingerprintStillUpgradesOnValidNewerVersion(t *testing.T) {
 
 func TestGetOrCreateFingerprintAcceptsValidUserAgentOnCreate(t *testing.T) {
 	cache := &stubIdentityCache{}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
 	ua := "claude-cli/" + claude.CLICurrentVersion + " (external, cli)"
 	fp, err := svc.GetOrCreateFingerprint(context.Background(), 1, headersWithUA(ua))
@@ -144,7 +144,7 @@ func TestGetOrCreateFingerprintAcceptsValidUserAgentOnCreate(t *testing.T) {
 }
 
 func TestDefaultFingerprintUserAgentIsAcceptable(t *testing.T) {
-	require.True(t, isAcceptableFingerprintUserAgent(defaultFingerprint.UserAgent))
+	require.True(t, clientidentity.IsAcceptableFingerprintUserAgent(clientidentity.DefaultFingerprint.UserAgent))
 }
 
 func TestGetOrCreateFingerprintHealsPoisonedCacheUsingValidClientUA(t *testing.T) {
@@ -153,7 +153,7 @@ func TestGetOrCreateFingerprintHealsPoisonedCacheUsingValidClientUA(t *testing.T
 		ClientID:  "cid-1",
 		UpdatedAt: time.Now().Unix(),
 	}}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
 	realUA := "claude-cli/2.1.22 (external, cli)"
 	fp, err := svc.GetOrCreateFingerprint(context.Background(), 1, headersWithUA(realUA))
@@ -171,7 +171,7 @@ func TestGetOrCreateFingerprintHealsPoisonedCacheWithoutValidClientUA(t *testing
 		ClientID:  "cid-1",
 		UpdatedAt: time.Now().Unix(),
 	}}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
 	fp, err := svc.GetOrCreateFingerprint(
 		context.Background(),
@@ -180,7 +180,7 @@ func TestGetOrCreateFingerprintHealsPoisonedCacheWithoutValidClientUA(t *testing
 	)
 
 	require.NoError(t, err)
-	require.Equal(t, defaultFingerprint.UserAgent, fp.UserAgent)
+	require.Equal(t, clientidentity.DefaultFingerprint.UserAgent, fp.UserAgent)
 	require.Equal(t, 1, cache.setCalls)
 }
 
@@ -190,7 +190,7 @@ func TestGetOrCreateFingerprintDoesNotRewriteHealthyCache(t *testing.T) {
 		ClientID:  "cid-1",
 		UpdatedAt: time.Now().Unix(),
 	}}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
 	fp, err := svc.GetOrCreateFingerprint(
 		context.Background(),
@@ -205,12 +205,12 @@ func TestGetOrCreateFingerprintDoesNotRewriteHealthyCache(t *testing.T) {
 
 func TestGetOrCreateFingerprintMissingUserAgentKeepsDefault(t *testing.T) {
 	cache := &stubIdentityCache{}
-	svc := NewIdentityService(cache)
+	svc := clientidentity.NewIdentityService(cache)
 
 	fp, err := svc.GetOrCreateFingerprint(context.Background(), 1, http.Header{})
 
 	require.NoError(t, err)
-	require.Equal(t, defaultFingerprint.UserAgent, fp.UserAgent)
+	require.Equal(t, clientidentity.DefaultFingerprint.UserAgent, fp.UserAgent)
 }
 
 var benchmarkFingerprintUserAgentAccepted bool
@@ -225,7 +225,7 @@ func BenchmarkIsAcceptableFingerprintUserAgent(b *testing.B) {
 			b.ReportAllocs()
 			accepted := false
 			for b.Loop() {
-				accepted = isAcceptableFingerprintUserAgent(ua)
+				accepted = clientidentity.IsAcceptableFingerprintUserAgent(ua)
 			}
 			benchmarkFingerprintUserAgentAccepted = accepted
 		})

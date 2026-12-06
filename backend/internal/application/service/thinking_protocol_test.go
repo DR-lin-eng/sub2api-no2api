@@ -1,6 +1,11 @@
 package service
 
-import "testing"
+import (
+	"testing"
+
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+)
 
 func TestResolveThinkingProtocol(t *testing.T) {
 	tests := []struct {
@@ -61,7 +66,7 @@ func TestResolveThinkingProtocol(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ResolveThinkingProtocol(tt.modelID)
+			got := gatewayprotocol.ResolveThinkingProtocol(tt.modelID)
 			if got != tt.want {
 				t.Errorf("ResolveThinkingProtocol(%q) = %v, want %v", tt.modelID, got, tt.want)
 			}
@@ -83,7 +88,7 @@ func TestShouldPreFilterThinkingBlocks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.modelID, func(t *testing.T) {
-			if got := ShouldPreFilterThinkingBlocks(tt.modelID); got != tt.want {
+			if got := gatewaycore.ShouldPreFilterThinkingBlocks(tt.modelID); got != tt.want {
 				t.Errorf("ShouldPreFilterThinkingBlocks(%q) = %v, want %v", tt.modelID, got, tt.want)
 			}
 		})
@@ -91,16 +96,16 @@ func TestShouldPreFilterThinkingBlocks(t *testing.T) {
 }
 
 func TestShouldRectifyThinkingSignatureError(t *testing.T) {
-	if !ShouldRectifyThinkingSignatureError("claude-sonnet-4-5") {
+	if !gatewaycore.ShouldRectifyThinkingSignatureError("claude-sonnet-4-5") {
 		t.Error("anthropic-strict should rectify signature error")
 	}
-	if ShouldRectifyThinkingSignatureError("deepseek-v4-pro") {
+	if gatewaycore.ShouldRectifyThinkingSignatureError("deepseek-v4-pro") {
 		t.Error("passback-required must NOT rectify (would break protocol contract)")
 	}
-	if ShouldRectifyThinkingSignatureError("gpt-5.1") {
+	if gatewaycore.ShouldRectifyThinkingSignatureError("gpt-5.1") {
 		t.Error("unknown should NOT rectify (conservative default)")
 	}
-	if ShouldRectifyThinkingSignatureError("") {
+	if gatewaycore.ShouldRectifyThinkingSignatureError("") {
 		t.Error("empty model id should NOT rectify")
 	}
 }
@@ -116,9 +121,9 @@ func TestShouldApplyRetryFiltersMirrorsPreFilter(t *testing.T) {
 	}
 	for _, m := range models {
 		t.Run(m, func(t *testing.T) {
-			if got := ShouldApplyRetryFilters(m); got != ShouldPreFilterThinkingBlocks(m) {
+			if got := gatewayprotocol.ShouldApplyRetryFilters(m); got != gatewaycore.ShouldPreFilterThinkingBlocks(m) {
 				t.Errorf("ShouldApplyRetryFilters(%q)=%v but ShouldPreFilterThinkingBlocks=%v — must match",
-					m, got, ShouldPreFilterThinkingBlocks(m))
+					m, got, gatewaycore.ShouldPreFilterThinkingBlocks(m))
 			}
 		})
 	}

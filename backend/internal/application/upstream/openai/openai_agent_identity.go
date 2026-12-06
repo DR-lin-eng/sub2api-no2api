@@ -1,0 +1,415 @@
+package openai
+
+import (
+	"context"
+	"crypto"
+	"crypto/ed25519"
+	"crypto/sha512"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	tokenrefresh "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/refresh"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/maputil"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+	"golang.org/x/crypto/curve25519"
+	"golang.org/x/crypto/nacl/box"
+)
+
+var OpenAIAgentIdentityAuthAPIBaseURL = domain.AgentIdentityAuthAPIBaseURL
+
+var agentIdentityTaskLocks sync.Map
+
+type AgentIdentityKey struct {
+	runtimeID  string
+	privateKey ed25519.PrivateKey
+	taskID     string
+}
+
+type agentIdentityTaskRegistrationResponse struct {
+	TaskID               string `json:"task_id"`
+	TaskIDCamel          string `json:"taskId"`
+	EncryptedTaskID      string `json:"encrypted_task_id"`
+	EncryptedTaskIDCamel string `json:"encryptedTaskId"`
+}
+
+func AgentIdentityPrivateKey(account *domain.Account) (ed25519.PrivateKey, error) {
+	if account == nil {
+		return nil, errors.New("agent identity account is nil")
+	}
+	raw := strings.TrimSpace(account.GetCredential("agent_private_key"))
+	if raw == "" {
+		return nil, errors.New("agent identity private key is missing")
+	}
+	der, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		return nil, errors.New("agent identity private key is not valid base64")
+	}
+	key, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		return nil, errors.New("agent identity private key is not valid PKCS#8")
+	}
+	privateKey, ok := key.(ed25519.PrivateKey)
+	if !ok || len(privateKey) != ed25519.PrivateKeySize {
+		return nil, errors.New("agent identity private key is not Ed25519")
+	}
+	return privateKey, nil
+}
+
+func AgentIdentityKeyFromAccount(account *domain.Account) (AgentIdentityKey, error) {
+	privateKey, err := AgentIdentityPrivateKey(account)
+	if err != nil {
+		return AgentIdentityKey{}, err
+	}
+	runtimeID := strings.TrimSpace(account.GetCredential("agent_runtime_id"))
+	if runtimeID == "" {
+		return AgentIdentityKey{}, errors.New("agent identity runtime id is missing")
+	}
+	return AgentIdentityKey{
+		runtimeID:  runtimeID,
+		privateKey: privateKey,
+		taskID:     strings.TrimSpace(account.GetCredential("task_id")),
+	}, nil
+}
+
+func BuildAgentAssertion(key AgentIdentityKey, now time.Time) (string, error) {
+	if key.runtimeID == "" || key.taskID == "" {
+		return "", errors.New("agent identity runtime or task id is missing")
+	}
+	timestamp := now.UTC().Format(time.RFC3339)
+	payload := []byte(key.runtimeID + ":" + key.taskID + ":" + timestamp)
+	signature, err := key.privateKey.Sign(nil, payload, crypto.Hash(0))
+	if err != nil {
+		return "", errors.New("failed to sign agent assertion")
+	}
+	envelope := map[string]string{
+		"agent_runtime_id": key.runtimeID,
+		"task_id":          key.taskID,
+		"timestamp":        timestamp,
+		"signature":        base64.StdEncoding.EncodeToString(signature),
+	}
+	encoded, err := json.Marshal(envelope)
+	if err != nil {
+		return "", errors.New("failed to serialize agent assertion")
+	}
+	return "AgentAssertion " + base64.RawURLEncoding.EncodeToString(encoded), nil
+}
+
+func signAgentTaskRegistration(key AgentIdentityKey, timestamp time.Time) (string, string, error) {
+	if key.runtimeID == "" {
+		return "", "", errors.New("agent identity runtime id is missing")
+	}
+	formatted := timestamp.UTC().Format(time.RFC3339)
+	signature, err := key.privateKey.Sign(nil, []byte(key.runtimeID+":"+formatted), crypto.Hash(0))
+	if err != nil {
+		return "", "", errors.New("failed to sign agent task registration")
+	}
+	return formatted, base64.StdEncoding.EncodeToString(signature), nil
+}
+
+func DecryptAgentTaskID(key AgentIdentityKey, encoded string) (string, error) {
+	ciphertext, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil {
+		return "", errors.New("encrypted agent task id is not valid base64")
+	}
+	seed := key.privateKey.Seed()
+	digest := sha512.Sum512(seed)
+	var curvePrivate [32]byte
+	copy(curvePrivate[:], digest[:32])
+	curvePrivate[0] &= 248
+	curvePrivate[31] &= 127
+	curvePrivate[31] |= 64
+	curvePublicBytes, err := curve25519.X25519(curvePrivate[:], curve25519.Basepoint)
+	if err != nil {
+		return "", errors.New("failed to derive agent identity decryption key")
+	}
+	var curvePublic [32]byte
+	copy(curvePublic[:], curvePublicBytes)
+	plaintext, ok := box.OpenAnonymous(nil, ciphertext, &curvePublic, &curvePrivate)
+	if !ok {
+		return "", errors.New("failed to decrypt encrypted agent task id")
+	}
+	taskID := strings.TrimSpace(string(plaintext))
+	if taskID == "" {
+		return "", errors.New("decrypted agent task id is empty")
+	}
+	return taskID, nil
+}
+
+func RegisterAgentIdentityTask(ctx context.Context, account *domain.Account) (string, error) {
+	key, err := AgentIdentityKeyFromAccount(account)
+	if err != nil {
+		return "", err
+	}
+	timestamp, signature, err := signAgentTaskRegistration(key, time.Now())
+	if err != nil {
+		return "", err
+	}
+	proxyURL := ""
+	if account.ProxyID != nil && account.Proxy != nil {
+		proxyURL = account.Proxy.URL()
+	}
+	client, err := httpclient.GetClientForContext(ctx, httpclient.Options{
+		ProxyURL:              proxyURL,
+		Timeout:               domain.AgentIdentityTaskRegistrationTimeout,
+		ResponseHeaderTimeout: 15 * time.Second,
+	})
+	if err != nil {
+		return "", errors.New("invalid proxy configuration for agent task registration")
+	}
+	body, err := json.Marshal(map[string]string{
+		"timestamp": timestamp,
+		"signature": signature,
+	})
+	if err != nil {
+		return "", errors.New("failed to serialize agent task registration")
+	}
+	url := strings.TrimRight(strings.TrimSpace(OpenAIAgentIdentityAuthAPIBaseURL), "/") + "/v1/agent/" + key.runtimeID + "/task/register"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(string(body)))
+	if err != nil {
+		return "", errors.New("failed to build agent task registration request")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
+		return "", errors.New("agent task registration request failed")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return "", fmt.Errorf("agent task registration returned status %d", resp.StatusCode)
+	}
+	var result agentIdentityTaskRegistrationResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&result); err != nil {
+		return "", errors.New("agent task registration response is invalid")
+	}
+	if taskID := strings.TrimSpace(result.TaskID); taskID != "" {
+		return taskID, nil
+	}
+	if taskID := strings.TrimSpace(result.TaskIDCamel); taskID != "" {
+		return taskID, nil
+	}
+	encrypted := strings.TrimSpace(result.EncryptedTaskID)
+	if encrypted == "" {
+		encrypted = strings.TrimSpace(result.EncryptedTaskIDCamel)
+	}
+	if encrypted == "" {
+		return "", errors.New("agent task registration response omitted task id")
+	}
+	return DecryptAgentTaskID(key, encrypted)
+}
+
+func EnsureAgentIdentityTaskForAccount(ctx context.Context, repo ports.AccountRepository, wsInvalidator ports.AgentIdentityWSConnectionInvalidator, taskMu *sync.Mutex, account *domain.Account, expectedTaskID string, cfg *config.Config) error {
+	if account == nil || !account.IsOpenAIAgentIdentity() {
+		return nil
+	}
+	credAccount := account
+	if account.IsShadow() {
+		resolved, err := gatewayprotocol.ResolveCredentialAccount(ctx, repo, account)
+		if err != nil {
+			return err
+		}
+		credAccount = resolved
+	}
+	if credAccount == nil || !credAccount.IsOpenAIAgentIdentity() {
+		return errors.New("agent identity credentials are unavailable")
+	}
+	ctx = accounttransport.WithAccountEgressProxyContext(ctx, credAccount, accounttransport.ResolveAccountProxyURL(credAccount), cfg)
+	currentTaskID := strings.TrimSpace(credAccount.GetCredential("task_id"))
+	if currentTaskID != "" && (expectedTaskID == "" || currentTaskID != expectedTaskID) {
+		return nil
+	}
+	if taskMu == nil {
+		return errors.New("agent identity task lock is unavailable")
+	}
+	sharedTaskMu := taskMu
+	if credAccount.ID > 0 {
+		candidate := &sync.Mutex{}
+		actual, _ := agentIdentityTaskLocks.LoadOrStore(credAccount.ID, candidate)
+		loadedTaskMu, ok := actual.(*sync.Mutex)
+		if !ok {
+			return errors.New("agent identity task lock has invalid type")
+		}
+		sharedTaskMu = loadedTaskMu
+	}
+	sharedTaskMu.Lock()
+	defer sharedTaskMu.Unlock()
+	// Re-read inside the shared lock. Different request paths often receive
+	// independent repository snapshots; checking only the caller's snapshot
+	// would allow sequential duplicate registrations after the first writer
+	// has already persisted a new task.
+	if repo != nil && credAccount.ID > 0 {
+		if refreshed, refreshErr := repo.GetByID(ctx, credAccount.ID); refreshErr == nil && refreshed != nil {
+			if refreshed.IsShadow() {
+				if resolved, resolveErr := gatewayprotocol.ResolveCredentialAccount(ctx, repo, refreshed); resolveErr == nil && resolved != nil {
+					refreshed = resolved
+				}
+			}
+			if refreshed.IsOpenAIAgentIdentity() {
+				credAccount = refreshed
+				if !account.IsShadow() {
+					account.Credentials = maputil.ShallowCopyMap(credAccount.Credentials)
+				}
+			}
+		}
+	}
+	currentTaskID = strings.TrimSpace(credAccount.GetCredential("task_id"))
+	if currentTaskID != "" && (expectedTaskID == "" || currentTaskID != expectedTaskID) {
+		return nil
+	}
+	newTaskID, err := RegisterAgentIdentityTask(ctx, credAccount)
+	if err != nil {
+		return err
+	}
+	credentials := make(map[string]any, len(credAccount.Credentials)+1)
+	for key, value := range credAccount.Credentials {
+		credentials[key] = value
+	}
+	credentials["task_id"] = newTaskID
+	if err := tokenrefresh.PersistAccountCredentials(ctx, repo, credAccount, credentials); err != nil {
+		return err
+	}
+	if !account.IsShadow() && account != credAccount {
+		account.Credentials = maputil.ShallowCopyMap(credAccount.Credentials)
+	}
+	if wsInvalidator != nil {
+		wsInvalidator.InvalidateAgentIdentityWSConnections(credAccount.ID)
+	}
+	return nil
+}
+
+func IsAgentIdentityTaskInvalidHTTPResponse(statusCode int, body []byte) bool {
+	if statusCode != http.StatusUnauthorized {
+		return false
+	}
+	lower := strings.ToLower(string(body))
+	compact := strings.NewReplacer(" ", "", "\t", "", "\r", "", "\n", "").Replace(lower)
+	for _, marker := range []string{
+		`"code":"invalid_task_id"`,
+		`"code":"task_not_found"`,
+		`"code":"task_expired"`,
+		`"error":"invalid_task_id"`,
+	} {
+		if strings.Contains(compact, marker) {
+			return true
+		}
+	}
+	for _, marker := range []string{
+		"invalid task_id",
+		"invalid task id",
+		"task_id is invalid",
+		"task id is invalid",
+		"task not found",
+		"task expired",
+		"unknown task_id",
+		"unknown task id",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func SetOpenAIAgentIdentityAccountError(
+	ctx context.Context,
+	repo ports.AccountRepository,
+	wsInvalidator ports.AgentIdentityWSConnectionInvalidator,
+	credentialAccount *domain.Account,
+	reason string,
+) error {
+	if credentialAccount == nil || !credentialAccount.IsOpenAIAgentIdentity() {
+		return errors.New("agent identity credential account is unavailable")
+	}
+	if ctx != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+	}
+	if repo == nil {
+		return errors.New("account repository is unavailable")
+	}
+	reason = ops.TruncateString(upstreamerror.SanitizeUpstreamErrorMessage(strings.TrimSpace(reason)), 1024)
+	if reason == "" {
+		reason = "Agent Identity authentication failed"
+	}
+	stateCtx, cancel := gatewayprotocol.OpenAIAccountStateContext(ctx)
+	defer cancel()
+	if err := repo.SetError(stateCtx, credentialAccount.ID, reason); err != nil {
+		return err
+	}
+	credentialAccount.Status = domain.StatusError
+	credentialAccount.ErrorMessage = reason
+	if wsInvalidator != nil {
+		wsInvalidator.InvalidateAgentIdentityWSConnections(credentialAccount.ID)
+	}
+	return nil
+}
+
+// redactAgentIdentitySensitiveBody removes credential values before an
+// upstream error can reach logs, ops events, or returned error text. Agent
+// Identity responses should not echo these values, but keeping this boundary
+// defensive prevents accidental disclosure if an upstream error does.
+func RedactAgentIdentitySensitiveBodyForAccount(ctx context.Context, repo ports.AccountRepository, account *domain.Account, body []byte) []byte {
+	if account == nil || len(body) == 0 {
+		return body
+	}
+	credAccount := account
+	if account != nil && account.IsShadow() {
+		if resolved, err := gatewayprotocol.ResolveCredentialAccount(ctx, repo, account); err == nil && resolved != nil {
+			credAccount = resolved
+		}
+	}
+	if credAccount == nil || !credAccount.IsOpenAIAgentIdentity() {
+		return body
+	}
+	redacted := string(body)
+	for _, key := range []string{
+		"agent_private_key",
+		"agent_runtime_id",
+		"task_id",
+		"access_token",
+		"refresh_token",
+		"id_token",
+		"api_key",
+		"session_key",
+		"cookie",
+	} {
+		if value := strings.TrimSpace(credAccount.GetCredential(key)); value != "" {
+			redacted = strings.ReplaceAll(redacted, value, "[redacted]")
+		}
+	}
+	const assertionPrefix = "AgentAssertion "
+	for offset := 0; offset < len(redacted); {
+		relativeStart := strings.Index(redacted[offset:], assertionPrefix)
+		if relativeStart < 0 {
+			break
+		}
+		start := offset + relativeStart
+		valueStart := start + len(assertionPrefix)
+		end := valueStart
+		for end < len(redacted) && !strings.ContainsRune(" \t\r\n\"',}", rune(redacted[end])) {
+			end++
+		}
+		redacted = redacted[:valueStart] + "[redacted]" + redacted[end:]
+		offset = valueStart + len("[redacted]")
+	}
+	return []byte(redacted)
+}

@@ -3,6 +3,8 @@ package service
 import (
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,8 +71,8 @@ func TestIsImageGenerationIntentForPlatform_GrokCodexDeclarations(t *testing.T) 
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, IsImageGenerationIntentForPlatform(
-				openAIResponsesEndpoint,
+			require.Equal(t, tt.want, gatewaycore.IsImageGenerationIntentForPlatform(
+				gatewayprotocol.OpenAIResponsesEndpoint,
 				"grok-4.5",
 				[]byte(tt.body),
 				PlatformGrok,
@@ -80,20 +82,20 @@ func TestIsImageGenerationIntentForPlatform_GrokCodexDeclarations(t *testing.T) 
 }
 
 func TestIsImageGenerationIntentForPlatform_GrokPreservesHardSignals(t *testing.T) {
-	require.True(t, IsImageGenerationIntentForPlatform(
+	require.True(t, gatewaycore.IsImageGenerationIntentForPlatform(
 		"/v1/images/generations",
 		"grok-4.5",
 		[]byte(`{"input":"draw"}`),
 		PlatformGrok,
 	))
-	require.True(t, IsImageGenerationIntentForPlatform(
-		openAIResponsesEndpoint,
+	require.True(t, gatewaycore.IsImageGenerationIntentForPlatform(
+		gatewayprotocol.OpenAIResponsesEndpoint,
 		"gpt-image-2",
 		[]byte(`{"input":"draw"}`),
 		PlatformGrok,
 	))
-	require.True(t, IsImageGenerationIntentForPlatform(
-		openAIResponsesEndpoint,
+	require.True(t, gatewaycore.IsImageGenerationIntentForPlatform(
+		gatewayprotocol.OpenAIResponsesEndpoint,
 		"grok-4.5",
 		[]byte(`{"model":"gpt-image-2","input":"draw"}`),
 		PlatformGrok,
@@ -103,6 +105,6 @@ func TestIsImageGenerationIntentForPlatform_GrokPreservesHardSignals(t *testing.
 func TestIsImageGenerationIntentForPlatform_OtherPlatformsKeepDeclarationSemantics(t *testing.T) {
 	body := []byte(`{"model":"gpt-5.5","tools":[{"type":"namespace","name":"image_gen","tools":[{"type":"function","name":"imagegen"}]}],"input":"write code"}`)
 
-	require.True(t, IsImageGenerationIntentForPlatform(openAIResponsesEndpoint, "gpt-5.5", body, PlatformOpenAI))
-	require.True(t, IsImageGenerationIntentForPlatform(openAIResponsesEndpoint, "gpt-5.5", body, PlatformAnthropic))
+	require.True(t, gatewaycore.IsImageGenerationIntentForPlatform(gatewayprotocol.OpenAIResponsesEndpoint, "gpt-5.5", body, PlatformOpenAI))
+	require.True(t, gatewaycore.IsImageGenerationIntentForPlatform(gatewayprotocol.OpenAIResponsesEndpoint, "gpt-5.5", body, PlatformAnthropic))
 }

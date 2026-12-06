@@ -9,7 +9,7 @@
 
 主动监控发起探测，被动监控从实际请求观测中汇总；应区分探测延迟、ping 延迟和可用率。创建配置后再核对手动执行结果与历史状态，不以保存成功代表渠道正常。复制动作保留既有幂等语义。
 
-后端入口为 [channel_monitor_service.go](../../../../backend/internal/application/service/channel_monitor_service.go) 及同前缀 checker、runner、passive 和 repository；共享页面公开性由后端独立控制，不自动公开全部管理员配置。
+后端入口为 [channel_monitor_service.go](../../../../backend/internal/application/channelmonitor/channel_monitor_service.go) 及同前缀 checker、runner、passive 和 repository；共享页面公开性由后端独立控制，不自动公开全部管理员配置。
 
 ## 验证
 

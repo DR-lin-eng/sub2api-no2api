@@ -28,7 +28,7 @@
 | --- | --- |
 | 新增或修改 HTTP 路由 | `backend/internal/transport/http/server/routes/` |
 | 修改请求/响应协议 | `backend/internal/transport/http/handler/` |
-| 修改网关编排、调度、计费 | `backend/internal/application/service/` |
+| 修改网关编排、调度、计费 | `backend/internal/application/gateway/`、`scheduler/`、`billing/` |
 | 修改 PostgreSQL、Redis 或上游访问 | `backend/internal/infrastructure/repository/` |
 | 修改表结构 | `backend/ent/schema/` 与 `backend/migrations/` |
 | 修改管理端或用户端页面 | `frontend/src/features/<domain>/presentation/pages/`，再追到同域 `widgets/`、`data/`、`stores/` |
@@ -62,7 +62,7 @@ make test-frontend
 按风险缩小验证范围时：
 
 ```sh
-cd backend && go test ./internal/application/service/...
+cd backend && go test ./internal/application/...
 cd backend && go test ./internal/transport/http/...
 cd frontend && pnpm exec vitest run path/to/file.spec.ts
 cd frontend && pnpm run typecheck

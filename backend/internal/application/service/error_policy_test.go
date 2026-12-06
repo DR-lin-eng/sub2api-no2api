@@ -6,15 +6,12 @@ import (
 	"context"
 	"net/http"
 	"testing"
-	"time"
 
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
-
-// ---------------------------------------------------------------------------
-// TestCheckErrorPolicy — 6 table-driven cases for the pure logic function
-// ---------------------------------------------------------------------------
 
 func TestCheckErrorPolicy(t *testing.T) {
 	tests := []struct {
@@ -257,8 +254,8 @@ func TestCheckErrorPolicy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := &errorPolicyRepoStub{}
-			svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+			repo := &testutil.ErrorPolicyRepoStub{}
+			svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 
 			result := svc.CheckErrorPolicy(context.Background(), tt.account, tt.statusCode, tt.body)
 			require.Equal(t, tt.expected, result, "unexpected ErrorPolicyResult")
@@ -268,8 +265,8 @@ func TestCheckErrorPolicy(t *testing.T) {
 
 func TestHandleUpstreamError_PoolModePolicies(t *testing.T) {
 	t.Run("pool_mode_without_custom_error_codes_still_skips", func(t *testing.T) {
-		repo := &errorPolicyRepoStub{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.ErrorPolicyRepoStub{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		account := &Account{
 			ID:       30,
 			Type:     AccountTypeAPIKey,
@@ -282,13 +279,13 @@ func TestHandleUpstreamError_PoolModePolicies(t *testing.T) {
 		shouldDisable := svc.HandleUpstreamError(context.Background(), account, 401, http.Header{}, []byte("unauthorized"))
 
 		require.False(t, shouldDisable)
-		require.Equal(t, 0, repo.setErrCalls)
-		require.Equal(t, 0, repo.tempCalls)
+		require.Equal(t, 0, repo.SetErrCalls)
+		require.Equal(t, 0, repo.TempCalls)
 	})
 
 	t.Run("pool_mode_with_custom_error_codes_uses_local_error_policy", func(t *testing.T) {
-		repo := &errorPolicyRepoStub{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.ErrorPolicyRepoStub{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		account := &Account{
 			ID:       31,
 			Type:     AccountTypeAPIKey,
@@ -303,13 +300,13 @@ func TestHandleUpstreamError_PoolModePolicies(t *testing.T) {
 		shouldDisable := svc.HandleUpstreamError(context.Background(), account, 401, http.Header{}, []byte("unauthorized"))
 
 		require.True(t, shouldDisable)
-		require.Equal(t, 1, repo.setErrCalls)
-		require.Equal(t, 0, repo.tempCalls)
+		require.Equal(t, 1, repo.SetErrCalls)
+		require.Equal(t, 0, repo.TempCalls)
 	})
 
 	t.Run("pool_mode_explicit_temp_rule_stops_scheduling", func(t *testing.T) {
-		repo := &errorPolicyRepoStub{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.ErrorPolicyRepoStub{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		account := &Account{
 			ID:       32,
 			Type:     AccountTypeAPIKey,
@@ -336,13 +333,13 @@ func TestHandleUpstreamError_PoolModePolicies(t *testing.T) {
 		)
 
 		require.True(t, shouldDisable)
-		require.Equal(t, 0, repo.setErrCalls)
-		require.Equal(t, 1, repo.tempCalls)
+		require.Equal(t, 0, repo.SetErrCalls)
+		require.Equal(t, 1, repo.TempCalls)
 	})
 
 	t.Run("pool_mode_temp_rule_miss_still_skips", func(t *testing.T) {
-		repo := &errorPolicyRepoStub{}
-		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		repo := &testutil.ErrorPolicyRepoStub{}
+		svc := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 		account := &Account{
 			ID:       33,
 			Type:     AccountTypeAPIKey,
@@ -369,225 +366,7 @@ func TestHandleUpstreamError_PoolModePolicies(t *testing.T) {
 		)
 
 		require.False(t, shouldDisable)
-		require.Equal(t, 0, repo.setErrCalls)
-		require.Equal(t, 0, repo.tempCalls)
+		require.Equal(t, 0, repo.SetErrCalls)
+		require.Equal(t, 0, repo.TempCalls)
 	})
-}
-
-// ---------------------------------------------------------------------------
-// TestApplyErrorPolicy — 4 table-driven cases for the wrapper method
-// ---------------------------------------------------------------------------
-
-func TestApplyErrorPolicy(t *testing.T) {
-	tests := []struct {
-		name              string
-		account           *Account
-		statusCode        int
-		body              []byte
-		expectedHandled   bool
-		expectedStatus    int  // expected outStatus
-		expectedSwitchErr bool // expect *AntigravityAccountSwitchError
-		handleErrorCalls  int
-	}{
-		{
-			name: "none_not_handled",
-			account: &Account{
-				ID:       10,
-				Type:     AccountTypeOAuth,
-				Platform: PlatformAntigravity,
-			},
-			statusCode:       500,
-			body:             []byte(`"error"`),
-			expectedHandled:  false,
-			expectedStatus:   500, // passthrough
-			handleErrorCalls: 0,
-		},
-		{
-			name: "skipped_handled_no_handleError",
-			account: &Account{
-				ID:       11,
-				Type:     AccountTypeAPIKey,
-				Platform: PlatformAntigravity,
-				Credentials: map[string]any{
-					"custom_error_codes_enabled": true,
-					"custom_error_codes":         []any{float64(429)},
-				},
-			},
-			statusCode:       500, // not in custom codes
-			body:             []byte(`"error"`),
-			expectedHandled:  true,
-			expectedStatus:   http.StatusInternalServerError, // skipped → 500
-			handleErrorCalls: 0,
-		},
-		{
-			name: "matched_handled_calls_handleError",
-			account: &Account{
-				ID:       12,
-				Type:     AccountTypeAPIKey,
-				Platform: PlatformAntigravity,
-				Credentials: map[string]any{
-					"custom_error_codes_enabled": true,
-					"custom_error_codes":         []any{float64(500)},
-				},
-			},
-			statusCode:       500,
-			body:             []byte(`"error"`),
-			expectedHandled:  true,
-			expectedStatus:   500, // matched → original status
-			handleErrorCalls: 1,
-		},
-		{
-			name: "temp_unscheduled_returns_switch_error",
-			account: &Account{
-				ID:       13,
-				Type:     AccountTypeOAuth,
-				Platform: PlatformAntigravity,
-				Credentials: map[string]any{
-					"model_mapping": map[string]any{
-						"claude-sonnet-4-5": "claude-sonnet-4-5",
-					},
-					"temp_unschedulable_enabled": true,
-					"temp_unschedulable_rules": []any{
-						map[string]any{
-							"error_code":       float64(503),
-							"keywords":         []any{"overloaded"},
-							"duration_minutes": float64(10),
-						},
-					},
-				},
-			},
-			statusCode:        503,
-			body:              []byte(`overloaded`),
-			expectedHandled:   true,
-			expectedStatus:    503, // temp_unscheduled → original status
-			expectedSwitchErr: true,
-			handleErrorCalls:  0,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			repo := &errorPolicyRepoStub{}
-			rlSvc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
-			svc := &AntigravityGatewayService{
-				rateLimitService: rlSvc,
-			}
-
-			var handleErrorCount int
-			p := antigravityRetryLoopParams{
-				ctx:            context.Background(),
-				prefix:         "[test]",
-				account:        tt.account,
-				requestedModel: "claude-sonnet-4-5",
-				handleError: func(ctx context.Context, prefix string, account *Account, statusCode int, headers http.Header, body []byte, requestedModel string, groupID int64, sessionHash string, isStickySession bool) *handleModelRateLimitResult {
-					handleErrorCount++
-					return nil
-				},
-				isStickySession: true,
-			}
-
-			handled, outStatus, retErr := svc.applyErrorPolicy(p, tt.statusCode, http.Header{}, tt.body)
-
-			require.Equal(t, tt.expectedHandled, handled, "handled mismatch")
-			require.Equal(t, tt.expectedStatus, outStatus, "outStatus mismatch")
-			require.Equal(t, tt.handleErrorCalls, handleErrorCount, "handleError call count mismatch")
-
-			if tt.expectedSwitchErr {
-				var switchErr *AntigravityAccountSwitchError
-				require.ErrorAs(t, retErr, &switchErr)
-				require.Equal(t, tt.account.ID, switchErr.OriginalAccountID)
-				require.Zero(t, repo.tempCalls)
-				require.Len(t, repo.modelRateLimitCalls, 1)
-				require.Equal(t, "claude-sonnet-4-5", repo.modelRateLimitCalls[0].scope)
-			} else {
-				require.NoError(t, retErr)
-			}
-		})
-	}
-}
-
-func TestApplyErrorPolicy_GeminiRateLimitBypassesCustomSkip(t *testing.T) {
-	repo := &stubAntigravityAccountRepo{}
-	cache := &stubSmartRetryCache{}
-	rlSvc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
-	svc := &AntigravityGatewayService{
-		rateLimitService: rlSvc,
-		accountRepo:      repo,
-		cache:            cache,
-	}
-
-	account := &Account{
-		ID:       31,
-		Type:     AccountTypeAPIKey,
-		Platform: PlatformAntigravity,
-		Credentials: map[string]any{
-			"custom_error_codes_enabled": true,
-			"custom_error_codes":         []any{float64(500)},
-		},
-	}
-	body := []byte(`{
-		"error": {
-			"status": "RESOURCE_EXHAUSTED",
-			"details": [
-				{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "metadata": {"model": "gemini-3-flash"}, "reason": "RATE_LIMIT_EXCEEDED"},
-				{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "15s"}
-			]
-		}
-	}`)
-	p := antigravityRetryLoopParams{
-		ctx:         context.Background(),
-		prefix:      "[test]",
-		account:     account,
-		accountRepo: repo,
-		groupID:     42,
-		sessionHash: "gemini:sticky",
-		handleError: func(context.Context, string, *Account, int, http.Header, []byte, string, int64, string, bool) *handleModelRateLimitResult {
-			t.Fatal("model rate limit should be handled before custom error fallback")
-			return nil
-		},
-	}
-
-	handled, outStatus, retErr := svc.applyErrorPolicy(p, http.StatusTooManyRequests, http.Header{}, body)
-
-	require.True(t, handled)
-	require.Equal(t, http.StatusTooManyRequests, outStatus)
-	require.NoError(t, retErr)
-	require.Len(t, repo.modelRateLimitCalls, 2)
-	require.Equal(t, "gemini-3-flash", repo.modelRateLimitCalls[0].modelKey)
-	require.Equal(t, antigravityGeminiModelRateLimitKey, repo.modelRateLimitCalls[1].modelKey)
-	require.Len(t, cache.deleteCalls, 1)
-	require.Equal(t, int64(42), cache.deleteCalls[0].groupID)
-	require.Equal(t, "gemini:sticky", cache.deleteCalls[0].sessionHash)
-}
-
-// ---------------------------------------------------------------------------
-// errorPolicyRepoStub — minimal AccountRepository stub for error policy tests
-// ---------------------------------------------------------------------------
-
-type errorPolicyRepoStub struct {
-	mockAccountRepoForGemini
-	tempCalls           int
-	setErrCalls         int
-	lastErrorMsg        string
-	modelRateLimitCalls []modelNotFoundRateLimitCall
-}
-
-func (r *errorPolicyRepoStub) SetTempUnschedulable(ctx context.Context, id int64, until time.Time, reason string) error {
-	r.tempCalls++
-	return nil
-}
-
-func (r *errorPolicyRepoStub) SetError(ctx context.Context, id int64, errorMsg string) error {
-	r.setErrCalls++
-	r.lastErrorMsg = errorMsg
-	return nil
-}
-
-func (r *errorPolicyRepoStub) SetModelRateLimit(_ context.Context, id int64, scope string, resetAt time.Time, reason ...string) error {
-	call := modelNotFoundRateLimitCall{accountID: id, scope: scope, resetAt: resetAt}
-	if len(reason) > 0 {
-		call.reason = reason[0]
-	}
-	r.modelRateLimitCalls = append(r.modelRateLimitCalls, call)
-	return nil
 }

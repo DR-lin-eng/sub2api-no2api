@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"testing"
 
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	appcnprovider "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/cnprovider"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/stretchr/testify/require"
 )
@@ -21,12 +24,11 @@ func TestConfiguredHTTPBaseURLAcrossServices(t *testing.T) {
 				name     string
 				validate func(string) (string, error)
 			}{
-				{"account test", (&AccountTestService{cfg: cfg}).validateUpstreamBaseURL},
-				{"Anthropic gateway", (&GatewayService{cfg: cfg}).validateUpstreamBaseURL},
-				{"OpenAI gateway", (&OpenAIGatewayService{cfg: cfg}).validateUpstreamBaseURL},
-				{"Gemini messages", (&GeminiMessagesCompatService{cfg: cfg}).validateUpstreamBaseURL},
-				{"OAuth relay", func(raw string) (string, error) { return validateOpenAIOAuthCustomRelayBaseURL(raw, cfg) }},
-				{"CN quota probe", func(raw string) (string, error) { return cnValidateProbeURL(cfg, raw) }},
+				{"Anthropic gateway", (newGatewayForComposition(GatewayCompositionFixture{cfg: cfg})).ValidateUpstreamBaseURL},
+				{"OpenAI gateway", (newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{cfg: cfg})).ValidateUpstreamBaseURL},
+				{"Gemini messages", (geminiupstream.NewGeminiMessagesCompatServiceWithHeaderFilter(nil, nil, nil, nil, nil, nil, nil, nil, cfg, nil)).ValidateUpstreamBaseURL},
+				{"OAuth relay", func(raw string) (string, error) { return appsettings.ValidateOpenAIOAuthCustomRelayBaseURL(raw, cfg) }},
+				{"CN quota probe", func(raw string) (string, error) { return appcnprovider.CnValidateProbeURL(cfg, raw) }},
 			}
 			for _, validator := range validators {
 				t.Run(fmt.Sprintf("%s/allowlist=%t/legacyHTTP=%t", validator.name, allowlistEnabled, legacyHTTPFlag), func(t *testing.T) {

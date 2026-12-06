@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/queuepolicy"
 	"github.com/spf13/viper"
 )
 
@@ -40,9 +41,9 @@ const DefaultCSPPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eva
 // UMQ（用户消息队列）模式常量
 const (
 	// UMQModeSerialize: 账号级串行锁 + RPM 自适应延迟
-	UMQModeSerialize = "serialize"
+	UMQModeSerialize = queuepolicy.Serialize
 	// UMQModeThrottle: 仅 RPM 自适应前置延迟，不阻塞并发
-	UMQModeThrottle = "throttle"
+	UMQModeThrottle = queuepolicy.Throttle
 )
 
 // 连接池隔离策略常量

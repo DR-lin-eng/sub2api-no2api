@@ -3,206 +3,61 @@ package service
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"time"
 
-	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/chat"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/affiliate"
+	appannouncement "github.com/DR-lin-eng/sub2api-no2api/internal/application/announcement"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	background "github.com/DR-lin-eng/sub2api-no2api/internal/application/background"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/backup"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	appcatalog "github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
+	clientidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/cluster"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	appcrssync "github.com/DR-lin-eng/sub2api-no2api/internal/application/crssync"
+	appdashboard "github.com/DR-lin-eng/sub2api-no2api/internal/application/dashboard"
+	appdatamanagement "github.com/DR-lin-eng/sub2api-no2api/internal/application/datamanagement"
+	appedgeconfig "github.com/DR-lin-eng/sub2api-no2api/internal/application/edgeconfig"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appgroups "github.com/DR-lin-eng/sub2api-no2api/internal/application/groups"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appmedia "github.com/DR-lin-eng/sub2api-no2api/internal/application/media"
+	appmodelhealth "github.com/DR-lin-eng/sub2api-no2api/internal/application/modelhealth"
+	appnotification "github.com/DR-lin-eng/sub2api-no2api/internal/application/notification"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	appproxy "github.com/DR-lin-eng/sub2api-no2api/internal/application/proxy"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/redeem"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsessions "github.com/DR-lin-eng/sub2api-no2api/internal/application/sessions"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	subscription "github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
+	appsupportchat "github.com/DR-lin-eng/sub2api-no2api/internal/application/supportchat"
+	refreshrunner "github.com/DR-lin-eng/sub2api-no2api/internal/application/tokenrefresh"
+	appupdate "github.com/DR-lin-eng/sub2api-no2api/internal/application/update"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	claudeupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/claude"
+	appcnprovider "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/cnprovider"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	appollama "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/ollama"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
+	tokenrefresh "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/refresh"
+	appuserattrs "github.com/DR-lin-eng/sub2api-no2api/internal/application/userattrs"
+	activityapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/activitycenter/usecase"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 	"github.com/google/wire"
-	"github.com/redis/go-redis/v9"
-	"go.uber.org/zap"
 )
-
-// BuildInfo contains build information
-type BuildInfo struct {
-	Version   string
-	BuildType string
-}
-
-// ProvidePricingService creates and initializes PricingService
-func ProvidePricingService(cfg *config.Config, remoteClient PricingRemoteClient) (*PricingService, error) {
-	svc := NewPricingService(cfg, remoteClient)
-	if err := svc.Initialize(); err != nil {
-		// Pricing service initialization failure should not block startup, use fallback prices
-		println("[Service] Warning: Pricing service initialization failed:", err.Error())
-	}
-	return svc, nil
-}
-
-// ProvideUpdateService creates UpdateService with BuildInfo
-func ProvideUpdateService(cache UpdateCache, githubClient GitHubReleaseClient, buildInfo BuildInfo) *UpdateService {
-	return NewUpdateService(cache, githubClient, buildInfo.Version, buildInfo.BuildType)
-}
-
-// ProvideEmailQueueService creates EmailQueueService with default worker count
-func ProvideEmailQueueService(emailService *EmailService) *EmailQueueService {
-	return NewEmailQueueService(emailService, 3)
-}
-
-// ProvideOAuthRefreshAPI creates OAuthRefreshAPI with the default lock TTL.
-func ProvideOAuthRefreshAPI(accountRepo AccountRepository, tokenCache GeminiTokenCache) *OAuthRefreshAPI {
-	return NewOAuthRefreshAPI(accountRepo, tokenCache)
-}
-
-func ProvideBatchImageModelPricingResolver(resolver *ModelPricingResolver) *BatchImageModelPricingResolver {
-	return &BatchImageModelPricingResolver{Resolver: resolver}
-}
-
-func ProvideBatchImageCleanupService(repo BatchImageRepository, accountRepo AccountRepository, cfg *config.Config) *BatchImageCleanupService {
-	svc := NewBatchImageCleanupService(repo, accountRepo, cfg)
-	svc.Start()
-	return svc
-}
-
-// ProvideSupportChatRetentionService creates the retention worker even when
-// support chat is currently disabled so an existing retention policy keeps
-// applying. Worker-only nodes own periodic maintenance in distributed mode.
-func ProvideSupportChatRetentionService(
-	chatService *chat.Service,
-	settingService *SettingService,
-	lockCache LeaderLockCache,
-	db *sql.DB,
-	cfg *config.Config,
-) *SupportChatRetentionService {
-	svc := NewSupportChatRetentionService(chatService, settingService)
-	svc.SetLeaderLock(lockCache, db)
-	if cfg == nil || cfg.Deployment.WorkerEnabledResolved() {
-		svc.Start()
-	}
-	return svc
-}
-
-// ProvideOAuthService creates the Claude OAuth service with Redis-backed flow state.
-func ProvideOAuthService(proxyRepo ProxyRepository, oauthClient ClaudeOAuthClient, redisClient *redis.Client, cfg *config.Config) *OAuthService {
-	return &OAuthService{
-		sessionStore: oauth.NewRedisSessionStore(redisClient),
-		proxyRepo:    proxyRepo,
-		oauthClient:  oauthClient,
-		cfg:          cfg,
-	}
-}
-
-// ProvideOpenAIOAuthService creates OpenAIOAuthService with shared flow state and privacy support.
-func ProvideOpenAIOAuthService(
-	proxyRepo ProxyRepository,
-	oauthClient OpenAIOAuthClient,
-	privacyClientFactory PrivacyClientFactory,
-	redisClient *redis.Client,
-	cfg *config.Config,
-) *OpenAIOAuthService {
-	svc := &OpenAIOAuthService{
-		sessionStore: openai.NewRedisSessionStore(redisClient),
-		proxyRepo:    proxyRepo,
-		oauthClient:  oauthClient,
-		cfg:          cfg,
-	}
-	svc.SetPrivacyClientFactory(privacyClientFactory)
-	return svc
-}
-
-func ProvideGrokOAuthService(proxyRepo ProxyRepository, oauthClient GrokOAuthClient, redisClient *redis.Client, cfg *config.Config) *GrokOAuthService {
-	return &GrokOAuthService{
-		sessionStore: xai.NewRedisSessionStore(redisClient),
-		proxyRepo:    proxyRepo,
-		oauthClient:  oauthClient,
-		cfg:          cfg,
-	}
-}
-
-func ProvideGeminiOAuthService(
-	proxyRepo ProxyRepository,
-	oauthClient GeminiOAuthClient,
-	codeAssist GeminiCliCodeAssistClient,
-	driveClient geminicli.DriveClient,
-	cfg *config.Config,
-	redisClient *redis.Client,
-) *GeminiOAuthService {
-	return &GeminiOAuthService{
-		sessionStore: geminicli.NewRedisSessionStore(redisClient),
-		proxyRepo:    proxyRepo,
-		oauthClient:  oauthClient,
-		codeAssist:   codeAssist,
-		driveClient:  driveClient,
-		cfg:          cfg,
-	}
-}
-
-func ProvideAntigravityOAuthService(proxyRepo ProxyRepository, redisClient *redis.Client, cfg *config.Config) *AntigravityOAuthService {
-	return &AntigravityOAuthService{
-		sessionStore: antigravity.NewRedisSessionStore(redisClient),
-		proxyRepo:    proxyRepo,
-		cfg:          cfg,
-	}
-}
-
-// ProvideTokenRefreshService creates and starts TokenRefreshService
-func ProvideTokenRefreshService(
-	accountRepo AccountRepository,
-	oauthService *OAuthService,
-	openaiOAuthService *OpenAIOAuthService,
-	geminiOAuthService *GeminiOAuthService,
-	antigravityOAuthService *AntigravityOAuthService,
-	grokOAuthService *GrokOAuthService,
-	cacheInvalidator TokenCacheInvalidator,
-	schedulerCache SchedulerCache,
-	cfg *config.Config,
-	tempUnschedCache TempUnschedCache,
-	privacyClientFactory PrivacyClientFactory,
-	proxyRepo ProxyRepository,
-	refreshAPI *OAuthRefreshAPI,
-	runtimeBlocker AccountRuntimeBlocker,
-	settingService *SettingService,
-) *TokenRefreshService {
-	svc := NewTokenRefreshService(accountRepo, oauthService, openaiOAuthService, geminiOAuthService, antigravityOAuthService, cacheInvalidator, schedulerCache, cfg, tempUnschedCache, grokOAuthService)
-	// 注入 OpenAI privacy opt-out 依赖
-	svc.SetPrivacyDeps(privacyClientFactory, proxyRepo)
-	// 注入统一 OAuth 刷新 API（消除 TokenRefreshService 与 TokenProvider 之间的竞争条件）
-	svc.SetRefreshAPI(refreshAPI)
-	// 调用侧显式注入后台刷新策略，避免策略漂移
-	svc.SetRefreshPolicy(DefaultBackgroundRefreshPolicy())
-	svc.SetAccountRuntimeBlocker(runtimeBlocker)
-	svc.SetSettingService(settingService)
-	svc.Start()
-	return svc
-}
-
-// ProvideClaudeTokenProvider creates ClaudeTokenProvider with OAuthRefreshAPI injection
-func ProvideClaudeTokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-	oauthService *OAuthService,
-	refreshAPI *OAuthRefreshAPI,
-	cfg *config.Config,
-) *ClaudeTokenProvider {
-	p := NewClaudeTokenProvider(accountRepo, tokenCache, oauthService)
-	p.SetRuntimeConfig(cfg)
-	executor := NewClaudeTokenRefresher(oauthService)
-	p.SetRefreshAPI(refreshAPI, executor)
-	p.SetRefreshPolicy(ClaudeProviderRefreshPolicy())
-	return p
-}
-
-// ProvideOpenAITokenProvider creates OpenAITokenProvider with OAuthRefreshAPI injection
-func ProvideOpenAITokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-	openaiOAuthService *OpenAIOAuthService,
-	refreshAPI *OAuthRefreshAPI,
-) *OpenAITokenProvider {
-	p := NewOpenAITokenProvider(accountRepo, tokenCache, openaiOAuthService)
-	executor := NewOpenAITokenRefresher(openaiOAuthService, accountRepo)
-	p.SetRefreshAPI(refreshAPI, executor)
-	p.SetRefreshPolicy(OpenAIProviderRefreshPolicy())
-	return p
-}
 
 // ProvideOpenAIQuotaService wires the OpenAI quota query/reset service.
 // It depends on the OpenAI token provider for refreshed access tokens and the
@@ -217,22 +72,20 @@ func ProvideOpenAIQuotaService(
 	openAIGatewayService *OpenAIGatewayService,
 	cfg *config.Config,
 ) *OpenAIQuotaService {
-	service := NewOpenAIQuotaService(accountRepo, proxyRepo, tokenProvider, privacyClientFactory, cfg)
+	service := openaiupstream.NewOpenAIQuotaService(accountRepo, proxyRepo, tokenProvider, privacyClientFactory, cfg)
 	service.SetHTTPUpstream(httpUpstream, tlsFPProfileService)
 	if openAIGatewayService != nil {
-		service.SetCodexSimulationSettingService(openAIGatewayService.settingService)
-		if openAIGatewayService.rateLimitService != nil {
-			openAIGatewayService.rateLimitService.SetOpenAIQuotaLimitChecker(service)
-		}
+		service.SetCodexSimulationSettingsAvailable(openAIGatewayService.RuntimeSettingsAvailable())
+		openAIGatewayService.SetOpenAIQuotaLimitChecker(service)
 	}
-	service.agentIdentityWS = openAIGatewayService
+	service.SetAgentIdentityWSConnectionInvalidator(openAIGatewayService)
 	return service
 }
 
 func ProvideOpenAIUsageSyncService(quota *OpenAIQuotaService, gateway *OpenAIGatewayService, locks LeaderLockCache, cfg *config.Config) *OpenAIUsageSyncService {
-	svc := NewOpenAIUsageSyncService(quota, locks)
+	svc := openaiupstream.NewOpenAIUsageSyncService(quota, locks)
 	if gateway != nil {
-		gateway.usageSync = svc
+		gateway.SetOpenAIUsageActivityNotifier(svc)
 	}
 	if cfg != nil && cfg.Deployment.WorkerEnabledResolved() {
 		svc.Start()
@@ -254,9 +107,10 @@ func ProvideAccountUsageService(
 	tlsFPProfileService *TLSFingerprintProfileService,
 	httpUpstream HTTPUpstream,
 	openAIGatewayService *OpenAIGatewayService,
+	settingService *SettingService,
 	cfg *config.Config,
 ) *AccountUsageService {
-	service := NewAccountUsageService(
+	service := appaccounts.NewAccountUsageService(
 		accountRepo,
 		usageLogRepo,
 		usageFetcher,
@@ -270,12 +124,7 @@ func ProvideAccountUsageService(
 		tlsFPProfileService,
 	)
 	service.SetHTTPUpstream(httpUpstream)
-	if openAIGatewayService != nil {
-		service.SetCodexSimulationSettingService(openAIGatewayService.settingService)
-		service.oauthGatewayLimiter = openAIGatewayService
-	}
-	service.agentIdentityWS = openAIGatewayService
-	service.cfg = cfg
+	service.ConfigureGatewayRuntime(openAIGatewayService, settingService, cfg)
 	return service
 }
 
@@ -289,9 +138,10 @@ func ProvideAccountTestService(
 	cfg *config.Config,
 	tlsFPProfileService *TLSFingerprintProfileService,
 	openAIGatewayService *OpenAIGatewayService,
+	settingService *SettingService,
 	customModelCapabilities CustomModelCapabilityResolver,
 ) *AccountTestService {
-	service := NewAccountTestService(
+	service := appaccounts.NewAccountTestService(
 		accountRepo,
 		geminiTokenProvider,
 		claudeTokenProvider,
@@ -301,13 +151,7 @@ func ProvideAccountTestService(
 		cfg,
 		tlsFPProfileService,
 	)
-	service.agentIdentityWS = openAIGatewayService
-	service.oauthGatewayLimiter = openAIGatewayService
-	if openAIGatewayService != nil {
-		service.SetSettingService(openAIGatewayService.settingService)
-	}
-	service.openAIModelsManifest = openAIGatewayService
-	service.customModelCapabilities = customModelCapabilities
+	service.ConfigureGatewayRuntime(openAIGatewayService, settingService, customModelCapabilities)
 	return service
 }
 
@@ -322,510 +166,13 @@ func ProvideOAuthModelSyncService(
 	cfg *config.Config,
 	gatewayService *GatewayService,
 ) *OAuthModelSyncService {
-	svc := NewOAuthModelSyncServiceFromConfig(accountRepo, accountTestService, cfg)
+	svc := openaiupstream.NewOAuthModelSyncServiceFromConfig(accountRepo, accountTestService, cfg)
 	svc.SetLeaderLock(lockCache, db)
 	svc.SetModelsCacheInvalidator(gatewayService)
 	if accountTestService != nil && gatewayService != nil {
-		accountTestService.upstreamModelsCache = gatewayService
+		accountTestService.SetUpstreamModelsCacheInvalidator(gatewayService)
 	}
 	if cfg != nil && cfg.Deployment.WorkerEnabledResolved() && cfg.OAuthModelSync.Enabled {
-		svc.Start()
-	}
-	return svc
-}
-
-func ProvideGrokQuotaService(
-	accountRepo AccountRepository,
-	proxyRepo ProxyRepository,
-	tokenProvider *GrokTokenProvider,
-	httpUpstream HTTPUpstream,
-	cfg *config.Config,
-	usageLogRepo UsageLogRepository,
-) *GrokQuotaService {
-	return NewGrokQuotaService(accountRepo, proxyRepo, tokenProvider, httpUpstream, cfg, usageLogRepo)
-}
-
-// ProvideGeminiTokenProvider creates GeminiTokenProvider with OAuthRefreshAPI injection
-func ProvideGeminiTokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-	geminiOAuthService *GeminiOAuthService,
-	refreshAPI *OAuthRefreshAPI,
-	cfg *config.Config,
-) *GeminiTokenProvider {
-	p := NewGeminiTokenProvider(accountRepo, tokenCache, geminiOAuthService)
-	p.SetRuntimeConfig(cfg)
-	executor := NewGeminiTokenRefresher(geminiOAuthService)
-	p.SetRefreshAPI(refreshAPI, executor)
-	p.SetRefreshPolicy(GeminiProviderRefreshPolicy())
-	return p
-}
-
-// ProvideAntigravityTokenProvider creates AntigravityTokenProvider with OAuthRefreshAPI injection
-func ProvideAntigravityTokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-	antigravityOAuthService *AntigravityOAuthService,
-	refreshAPI *OAuthRefreshAPI,
-	tempUnschedCache TempUnschedCache,
-	settingService *SettingService,
-) *AntigravityTokenProvider {
-	p := NewAntigravityTokenProvider(accountRepo, tokenCache, antigravityOAuthService)
-	executor := NewAntigravityTokenRefresher(antigravityOAuthService)
-	p.SetRefreshAPI(refreshAPI, executor)
-	p.SetRefreshPolicy(AntigravityProviderRefreshPolicy())
-	p.SetTempUnschedCache(tempUnschedCache)
-	p.SetSettingService(settingService)
-	return p
-}
-
-// ProvideGrokTokenProvider creates GrokTokenProvider with OAuthRefreshAPI injection.
-func ProvideGrokTokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-	grokOAuthService *GrokOAuthService,
-	refreshAPI *OAuthRefreshAPI,
-	tempUnschedCache TempUnschedCache,
-) *GrokTokenProvider {
-	p := NewGrokTokenProvider(accountRepo, tokenCache)
-	executor := NewGrokTokenRefresher(grokOAuthService)
-	p.SetRefreshAPI(refreshAPI, executor)
-	p.SetRefreshPolicy(GrokProviderRefreshPolicy())
-	p.SetTempUnschedCache(tempUnschedCache)
-	return p
-}
-
-// ProvideDashboardAggregationService 创建并启动仪表盘聚合服务
-func ProvideDashboardAggregationService(repo DashboardAggregationRepository, timingWheel *TimingWheelService, lockCache LeaderLockCache, db *sql.DB, cfg *config.Config, settingRepo SettingRepository) *DashboardAggregationService {
-	svc := NewDashboardAggregationService(repo, timingWheel, cfg)
-	svc.SetLeaderLock(lockCache, db)
-	svc.SetRetentionSettingRepository(settingRepo)
-	svc.Start()
-	return svc
-}
-
-// ProvideUsageCleanupService 创建并启动使用记录清理任务服务
-func ProvideUsageCleanupService(repo UsageCleanupRepository, timingWheel *TimingWheelService, dashboardAgg *DashboardAggregationService, cfg *config.Config) *UsageCleanupService {
-	svc := NewUsageCleanupService(repo, timingWheel, dashboardAgg, cfg)
-	svc.Start()
-	return svc
-}
-
-// ProvideAccountExpiryService creates and starts AccountExpiryService.
-func ProvideAccountExpiryService(accountRepo AccountRepository, rateLimitService *RateLimitService) *AccountExpiryService {
-	svc := NewAccountExpiryService(accountRepo, time.Minute)
-	svc.SetOpenAIOAuthQuotaResetAutoEnabler(rateLimitService)
-	svc.Start()
-	return svc
-}
-
-// ProvideOpenAICodexVersionSyncService starts the bounded background release
-// synchronizer. It is stopped by the server cleanup lifecycle.
-func ProvideOpenAICodexVersionSyncService(
-	settingRepo SettingRepository,
-	settingService *SettingService,
-	githubClient GitHubReleaseClient,
-) *OpenAICodexVersionSyncService {
-	svc := NewOpenAICodexVersionSyncService(
-		settingRepo,
-		settingService,
-		githubClient,
-		openAICodexVersionSyncInterval,
-	)
-	svc.Start()
-	return svc
-}
-
-// ProvideProxyExpiryService creates and starts ProxyExpiryService.
-func ProvideProxyExpiryService(proxyRepo ProxyRepository, settingService *SettingService) *ProxyExpiryService {
-	svc := NewProxyExpiryService(proxyRepo, time.Minute)
-	autoAssignRepo, _ := proxyRepo.(ProxyAutoAssignmentRepository)
-	svc.SetAutoAssignment(settingService, autoAssignRepo)
-	svc.Start()
-	return svc
-}
-
-// ProvideSubscriptionExpiryService creates and starts SubscriptionExpiryService.
-func ProvideSubscriptionExpiryService(userSubRepo UserSubscriptionRepository, settingRepo SettingRepository, notificationEmailService *NotificationEmailService, lockCache LeaderLockCache, db *sql.DB) *SubscriptionExpiryService {
-	svc := NewSubscriptionExpiryService(userSubRepo, time.Minute)
-	svc.SetSettingRepository(settingRepo)
-	svc.SetNotificationEmailService(notificationEmailService)
-	svc.SetLeaderLock(lockCache, db)
-	svc.Start()
-	return svc
-}
-
-// ProvideTimingWheelService creates and starts TimingWheelService
-func ProvideTimingWheelService() (*TimingWheelService, error) {
-	svc, err := NewTimingWheelService()
-	if err != nil {
-		return nil, err
-	}
-	svc.Start()
-	return svc, nil
-}
-
-// ProvideDeferredService creates and starts DeferredService
-func ProvideDeferredService(accountRepo AccountRepository, apiKeyRepo APIKeyRepository, timingWheel *TimingWheelService) *DeferredService {
-	svc := NewDeferredService(accountRepo, timingWheel, 10*time.Second)
-	svc.SetAPIKeyRepository(apiKeyRepo)
-	svc.Start()
-	return svc
-}
-
-// ProvideConcurrencyService creates ConcurrencyService and starts slot cleanup worker.
-func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountRepository, cfg *config.Config) *ConcurrencyService {
-	svc := NewConcurrencyService(cache)
-	if cfg != nil {
-		svc.SetStandaloneRequestSlots(!cfg.Deployment.IsMultiInstance())
-	}
-	if err := svc.CleanupStaleProcessSlots(context.Background()); err != nil {
-		logger.LegacyPrintf("service.concurrency", "Warning: startup cleanup stale process slots failed: %v", err)
-	}
-	if cfg != nil {
-		svc.SetAccountLoadBatchCacheTTL(time.Duration(cfg.Gateway.Scheduling.LoadBatchCacheTTLMS) * time.Millisecond)
-		svc.StartSlotCleanupWorker(accountRepo, cfg.Gateway.Scheduling.SlotCleanupInterval)
-	}
-	return svc
-}
-
-// ProvideUserMessageQueueService 创建用户消息串行队列服务并启动清理 worker
-func ProvideUserMessageQueueService(cache UserMsgQueueCache, rpmCache RPMCache, cfg *config.Config) *UserMessageQueueService {
-	svc := NewUserMessageQueueService(cache, rpmCache, &cfg.Gateway.UserMessageQueue)
-	if cfg.Gateway.UserMessageQueue.CleanupIntervalSeconds > 0 {
-		svc.StartCleanupWorker(time.Duration(cfg.Gateway.UserMessageQueue.CleanupIntervalSeconds) * time.Second)
-	}
-	return svc
-}
-
-// ProvideSchedulerSnapshotService creates and starts SchedulerSnapshotService.
-func ProvideSchedulerSnapshotService(
-	cache SchedulerCache,
-	outboxRepo SchedulerOutboxRepository,
-	accountRepo AccountRepository,
-	groupRepo GroupRepository,
-	settingRepo SettingRepository,
-	cfg *config.Config,
-) *SchedulerSnapshotService {
-	svc := NewSchedulerSnapshotService(cache, outboxRepo, accountRepo, groupRepo, cfg)
-	svc.SetSchedulerEngineSettingRepository(settingRepo)
-	limitValues := map[string]string{}
-	if settingRepo != nil {
-		values, err := settingRepo.GetMultiple(context.Background(), []string{
-			SettingKeySchedulerV2CandidateLimit,
-			SettingKeySchedulerV2ScanLimit,
-		})
-		if err != nil {
-			logger.LegacyPrintf("service.scheduler_snapshot", "[Scheduler] load v2 limits failed: %v", err)
-		} else {
-			limitValues = values
-		}
-	}
-	candidateLimit, scanLimit := parseSchedulerV2Limits(
-		limitValues[SettingKeySchedulerV2CandidateLimit],
-		limitValues[SettingKeySchedulerV2ScanLimit],
-	)
-	if err := svc.ConfigureSchedulerV2Limits(context.Background(), candidateLimit, scanLimit); err != nil {
-		logger.LegacyPrintf("service.scheduler_snapshot", "[Scheduler] publish v2 limits failed: %v", err)
-	}
-	state := SchedulerEngineState{Engine: SchedulerEngineLegacy, Status: SchedulerEngineStatusDisabled}
-	enabled := false
-	if settingRepo != nil {
-		value, err := settingRepo.GetValue(context.Background(), SettingKeySchedulerV2Enabled)
-		if err == nil {
-			enabled = value == "true"
-		} else if !errors.Is(err, ErrSettingNotFound) {
-			logger.LegacyPrintf("service.scheduler_snapshot", "[Scheduler] load v2 setting failed: %v", err)
-		}
-	}
-	if enabled {
-		state = SchedulerEngineState{Engine: SchedulerEngineV2, Status: SchedulerEngineStatusBuilding}
-	}
-	if v2Cache, ok := cache.(SchedulerV2Cache); ok {
-		current, err := v2Cache.GetSchedulerEngineState(context.Background())
-		if err == nil && enabled && current.Engine == SchedulerEngineV2 && current.Status == SchedulerEngineStatusActive {
-			state = current
-		}
-		if !enabled && err == nil && current.V2Enabled() {
-			if clearErr := v2Cache.InvalidateLegacySnapshots(context.Background()); clearErr != nil {
-				logger.LegacyPrintf("service.scheduler_snapshot", "[Scheduler] invalidate stale legacy snapshots failed: %v", clearErr)
-			}
-		}
-		if err := v2Cache.SetSchedulerEngineState(context.Background(), state); err != nil {
-			logger.LegacyPrintf("service.scheduler_snapshot", "[Scheduler] publish engine state failed: %v", err)
-		}
-	}
-	svc.ConfigureSchedulerEngineState(state)
-	svc.Start()
-	return svc
-}
-
-// ProvideRateLimitService creates RateLimitService with optional dependencies.
-func ProvideRateLimitService(
-	accountRepo AccountRepository,
-	usageRepo UsageLogRepository,
-	cfg *config.Config,
-	geminiQuotaService *GeminiQuotaService,
-	tempUnschedCache TempUnschedCache,
-	timeoutCounterCache TimeoutCounterCache,
-	openAI403CounterCache OpenAI403CounterCache,
-	openAIFailureCounterCache OpenAIFailureCounterCache,
-	settingService *SettingService,
-	tokenCacheInvalidator TokenCacheInvalidator,
-) *RateLimitService {
-	svc := NewRateLimitService(accountRepo, usageRepo, cfg, geminiQuotaService, tempUnschedCache)
-	svc.SetTimeoutCounterCache(timeoutCounterCache)
-	svc.SetOpenAI403CounterCache(openAI403CounterCache)
-	svc.SetOpenAIFailureCounterCache(openAIFailureCounterCache)
-	svc.SetSettingService(settingService)
-	svc.SetTokenCacheInvalidator(tokenCacheInvalidator)
-	return svc
-}
-
-// ProvideOpsMetricsCollector creates and starts OpsMetricsCollector.
-func ProvideOpsMetricsCollector(
-	opsRepo OpsRepository,
-	settingRepo SettingRepository,
-	accountRepo AccountRepository,
-	concurrencyService *ConcurrencyService,
-	db *sql.DB,
-	redisClient *redis.Client,
-	cfg *config.Config,
-) *OpsMetricsCollector {
-	collector := NewOpsMetricsCollector(opsRepo, settingRepo, accountRepo, concurrencyService, db, redisClient, cfg)
-	collector.Start()
-	return collector
-}
-
-// ProvideOpsAggregationService creates and starts OpsAggregationService (hourly/daily pre-aggregation).
-func ProvideOpsAggregationService(
-	opsRepo OpsRepository,
-	settingRepo SettingRepository,
-	db *sql.DB,
-	redisClient *redis.Client,
-	cfg *config.Config,
-) *OpsAggregationService {
-	svc := NewOpsAggregationService(opsRepo, settingRepo, db, redisClient, cfg)
-	svc.Start()
-	return svc
-}
-
-// ProvideOpsAlertEvaluatorService creates and starts OpsAlertEvaluatorService.
-func ProvideOpsAlertEvaluatorService(
-	opsService *OpsService,
-	opsRepo OpsRepository,
-	emailService *EmailService,
-	redisClient *redis.Client,
-	cfg *config.Config,
-	proxyRepo ProxyRepository,
-) *OpsAlertEvaluatorService {
-	svc := NewOpsAlertEvaluatorService(opsService, opsRepo, emailService, redisClient, cfg, proxyRepo)
-	svc.Start()
-	return svc
-}
-
-// ProvideOpsCleanupService creates and starts OpsCleanupService (cron scheduled).
-// channelMonitorSvc 让维护任务（聚合 + 历史/聚合软删）跟随 ops 清理 cron 一起跑，
-// 共享 leader lock + heartbeat。
-// settingRepo 让 cleanup service 自己读 ops_advanced_settings.data_retention 覆盖 cfg；
-// opsService 用来反向注入 cleanup hook，以便 UI 改清理设置时能 Reload cron。
-func ProvideOpsCleanupService(
-	opsRepo OpsRepository,
-	db *sql.DB,
-	redisClient *redis.Client,
-	cfg *config.Config,
-	channelMonitorSvc *ChannelMonitorService,
-	settingRepo SettingRepository,
-	opsService *OpsService,
-) *OpsCleanupService {
-	svc := NewOpsCleanupService(opsRepo, db, redisClient, cfg, channelMonitorSvc, settingRepo)
-	svc.Start()
-	if opsService != nil {
-		opsService.SetCleanupReloader(svc)
-	}
-	return svc
-}
-
-func ProvideOpsSystemLogSink(opsRepo OpsRepository, redisClient *redis.Client, settingRepo SettingRepository) *OpsSystemLogSink {
-	sink := NewOpsSystemLogSink(opsRepo)
-	sink.ConfigureRedisOnlyStore(redisClient, settingRepo)
-	sink.Start()
-	logger.SetSink(sink)
-	return sink
-}
-
-// ProvideAuditLogService 创建操作审计日志服务并启动异步写入与保留期清理协程。
-// 停止逻辑挂在 cmd/server 的 provideCleanup。
-func ProvideAuditLogService(repo AuditLogRepository, settingService *SettingService) *AuditLogService {
-	svc := NewAuditLogService(repo, settingService)
-	svc.Start()
-	return svc
-}
-
-func buildIdempotencyConfig(cfg *config.Config) IdempotencyConfig {
-	idempotencyCfg := DefaultIdempotencyConfig()
-	if cfg != nil {
-		if cfg.Idempotency.DefaultTTLSeconds > 0 {
-			idempotencyCfg.DefaultTTL = time.Duration(cfg.Idempotency.DefaultTTLSeconds) * time.Second
-		}
-		if cfg.Idempotency.SystemOperationTTLSeconds > 0 {
-			idempotencyCfg.SystemOperationTTL = time.Duration(cfg.Idempotency.SystemOperationTTLSeconds) * time.Second
-		}
-		if cfg.Idempotency.ProcessingTimeoutSeconds > 0 {
-			idempotencyCfg.ProcessingTimeout = time.Duration(cfg.Idempotency.ProcessingTimeoutSeconds) * time.Second
-		}
-		if cfg.Idempotency.FailedRetryBackoffSeconds > 0 {
-			idempotencyCfg.FailedRetryBackoff = time.Duration(cfg.Idempotency.FailedRetryBackoffSeconds) * time.Second
-		}
-		if cfg.Idempotency.MaxStoredResponseLen > 0 {
-			idempotencyCfg.MaxStoredResponseLen = cfg.Idempotency.MaxStoredResponseLen
-		}
-		idempotencyCfg.ObserveOnly = cfg.Idempotency.ObserveOnly
-	}
-	return idempotencyCfg
-}
-
-// ProvideClaudeResetCreditService wires the Claude reset query and, with the
-// idempotency store and Redis leases, manual redemption.
-func ProvideClaudeResetCreditService(accounts AccountRepository, tokens *ClaudeTokenProvider, proxies ProxyRepository, idem *IdempotencyCoordinator, locks LeaderLockCache, cfg *config.Config, usage *UsageCache) *ClaudeResetCreditService {
-	s := NewClaudeResetCreditService(accounts, tokens, proxies)
-	s.cfg, s.usage = cfg, usage
-	s.ConfigureRedemption(idem, locks)
-	return s
-}
-
-func ProvideIdempotencyCoordinator(repo IdempotencyRepository, cfg *config.Config) *IdempotencyCoordinator {
-	coordinator := NewIdempotencyCoordinator(repo, buildIdempotencyConfig(cfg))
-	SetDefaultIdempotencyCoordinator(coordinator)
-	return coordinator
-}
-
-func ProvideSystemOperationLockService(repo IdempotencyRepository, cfg *config.Config) *SystemOperationLockService {
-	return NewSystemOperationLockService(repo, buildIdempotencyConfig(cfg))
-}
-
-func ProvideIdempotencyCleanupService(repo IdempotencyRepository, cfg *config.Config) *IdempotencyCleanupService {
-	svc := NewIdempotencyCleanupService(repo, cfg)
-	svc.Start()
-	return svc
-}
-
-// ProvideScheduledTestService creates ScheduledTestService.
-func ProvideScheduledTestService(
-	planRepo ScheduledTestPlanRepository,
-	resultRepo ScheduledTestResultRepository,
-) *ScheduledTestService {
-	return NewScheduledTestService(planRepo, resultRepo)
-}
-
-// ProvideScheduledTestRunnerService creates and starts ScheduledTestRunnerService.
-func ProvideScheduledTestRunnerService(
-	planRepo ScheduledTestPlanRepository,
-	scheduledSvc *ScheduledTestService,
-	accountTestSvc *AccountTestService,
-	rateLimitSvc *RateLimitService,
-	lockCache LeaderLockCache,
-	db *sql.DB,
-	cfg *config.Config,
-	cluster *ClusterService,
-) *ScheduledTestRunnerService {
-	svc := NewScheduledTestRunnerService(planRepo, scheduledSvc, accountTestSvc, rateLimitSvc, cfg)
-	svc.SetLeaderLock(lockCache, db)
-	svc.SetClusterTaskCoordinator(cluster)
-	if cfg.Deployment.WorkerEnabledResolved() {
-		svc.Start()
-	}
-	return svc
-}
-
-// ProvideAccountInspectionService creates and starts the account inspection runner.
-// Manual runs remain available even when worker scheduling is disabled.
-func ProvideAccountInspectionService(
-	accountRepo AccountRepository,
-	usageService *AccountUsageService,
-	settingRepo SettingRepository,
-	lockCache LeaderLockCache,
-	db *sql.DB,
-	cfg *config.Config,
-) *AccountInspectionService {
-	svc := NewAccountInspectionService(accountRepo, usageService, settingRepo)
-	svc.SetLeaderLock(lockCache, db)
-	if cfg != nil && cfg.Deployment.WorkerEnabledResolved() {
-		svc.Start()
-	}
-	return svc
-}
-
-// ProvideOpsScheduledReportService creates and starts OpsScheduledReportService.
-func ProvideOpsScheduledReportService(
-	opsService *OpsService,
-	userService *UserService,
-	emailService *EmailService,
-	redisClient *redis.Client,
-	cfg *config.Config,
-) *OpsScheduledReportService {
-	svc := NewOpsScheduledReportService(opsService, userService, emailService, redisClient, cfg)
-	svc.Start()
-	return svc
-}
-
-// ProvideAPIKeyAuthCacheInvalidator 提供 API Key 认证缓存失效能力
-func ProvideAPIKeyAuthCacheInvalidator(apiKeyService *APIKeyService) APIKeyAuthCacheInvalidator {
-	// Start Pub/Sub subscriber for L1 cache invalidation across instances
-	apiKeyService.StartAuthCacheInvalidationSubscriber(context.Background())
-	return apiKeyService
-}
-
-// ProvideImageStorageSettingService 构造异步生图对象存储的后台设置服务。
-//
-// config.yaml 里的 image_storage 作为回落：后台从未保存过设置时沿用它，
-// 使升级前已通过配置文件开启该功能的部署不被打断。
-func ProvideImageStorageSettingService(
-	settingRepo SettingRepository,
-	encryptor SecretEncryptor,
-	backup *BackupService,
-	factory ImageStorageFactory,
-	cfg *config.Config,
-	upstream HTTPUpstream,
-) *ImageStorageSettingService {
-	if cfg.ImageStorage.Enabled && !cfg.ImageStorage.Active() {
-		// 列出具体缺失的键。若这些键其实已在环境变量里设过，说明它们没被读进来，
-		// 请确认 setDefaults 中已为其注册默认值（见 config.setEnvReachableDefaults）。
-		logger.L().Warn("image_storage.enabled is true in config but object storage is not fully configured; configure it in the admin UI or complete the config file",
-			zap.Strings("missing_keys", cfg.ImageStorage.MissingCredentialKeys()))
-	}
-	svc := NewImageStorageSettingService(settingRepo, encryptor, backup, factory, cfg.ImageStorage)
-	svc.upstream = upstream
-	svc.allowHTTP = cfg.Security.URLAllowlist.AllowInsecureHTTP
-	return svc
-}
-
-// ProvideImageTaskService 构造异步图片任务服务。
-//
-// 对象存储是异步图片任务的启用前提：仅当开关打开且凭证齐全时功能才可用，否则整体禁用
-// （handler 返回 404，不创建任务、不写 Redis），从而避免大 base64 结果撑爆 Redis。
-// 启用状态由 settings 服务在运行时解析，因此后台改开关后无需重启即可生效。
-func ProvideImageTaskService(store ImageTaskStore, settings *ImageStorageSettingService, cfg *config.Config) *ImageTaskService {
-	svc := NewImageTaskServiceWithResolver(store, settings.Resolver(), defaultImageTaskTTL, defaultImageTaskExecutionTimeout)
-	svc.setMaxInFlight(cfg.ImageStorage.MaxInFlight)
-	return svc
-}
-
-// ProvideBackupService creates and starts BackupService
-func ProvideBackupService(
-	settingRepo SettingRepository,
-	cfg *config.Config,
-	encryptor SecretEncryptor,
-	storeFactory BackupObjectStoreFactory,
-	dumper DBDumper,
-	lockCache LeaderLockCache,
-	db *sql.DB,
-	cluster *ClusterService,
-) *BackupService {
-	svc := NewBackupService(settingRepo, cfg, encryptor, storeFactory, dumper)
-	svc.SetLeaderLock(lockCache, db)
-	svc.SetClusterTaskCoordinator(cluster)
-	if cfg.Deployment.WorkerEnabledResolved() {
 		svc.Start()
 	}
 	return svc
@@ -852,17 +199,13 @@ func ProvideOpsService(
 	authCacheInvalidationWorker *AuthCacheInvalidationWorker,
 	apiKeyService *APIKeyService,
 ) *OpsService {
-	svc := NewOpsService(
+	svc := ops.NewOpsServiceCore(
 		opsRepo,
 		settingRepo,
 		cfg,
 		accountRepo,
 		userRepo,
 		concurrencyService,
-		gatewayService,
-		openAIGatewayService,
-		geminiCompatService,
-		antigravityGatewayService,
 		systemLogSink,
 	)
 	if settingService != nil {
@@ -872,29 +215,14 @@ func ProvideOpsService(
 		// a populated cache rather than zero defaults. Best-effort, sync-bounded.
 		settingService.WarmOpenAIQuotaAutoPauseSettings(context.Background())
 	}
-	svc.authCacheInvalidationWorker = authCacheInvalidationWorker
-	svc.apiKeyService = apiKeyService
-	svc.cloudflareIngressSettings = cloudflareIngressSettings
+	svc.SetHealthReaders(authCacheInvalidationWorker, apiKeyService, cloudflareIngressSettings)
 	svc.StartRuntimeSettingsRefresh(context.Background())
 	return svc
 }
 
-// ProvideOpsIngressRejectAggregator starts the bounded security aggregation
-// runtime and attaches it to OpsService, which is the middleware recorder.
-func ProvideOpsIngressRejectAggregator(opsRepo OpsRepository, opsService *OpsService) *OpsIngressRejectAggregator {
-	repo, ok := opsRepo.(OpsIngressRejectRepository)
-	if !ok {
-		return nil
-	}
-	aggregator := NewOpsIngressRejectAggregator(repo)
-	aggregator.Start()
-	opsService.SetIngressRejectAggregator(aggregator)
-	return aggregator
-}
-
 // ProvideSettingService wires SettingService with group reader and proxy repo.
-func ProvideSettingService(settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, schedulerSnapshot *SchedulerSnapshotService, notifier RequestPriorityAdmissionSettingsNotifier, cfg *config.Config) *SettingService {
-	svc := NewSettingService(settingRepo, cfg)
+func ProvideSettingService(settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, schedulerSnapshot SchedulerEngineSwitcher, notifier RequestPriorityAdmissionSettingsNotifier, cfg *config.Config) *SettingService {
+	svc := appsettings.NewSettingService(settingRepo, cfg)
 	svc.SetDefaultSubscriptionGroupReader(groupRepo)
 	svc.SetProxyRepository(proxyRepo)
 	svc.SetSchedulerEngineSwitcher(schedulerSnapshot)
@@ -925,273 +253,238 @@ func ProvideSettingService(settingRepo SettingRepository, groupRepo GroupReposit
 	// The identity normalizer is on every OAuth request. Its resolver uses the
 	// SettingService atomic TTL cache, so this registration adds no DB read or
 	// mutex to the steady-state hot path.
-	SetCodexCanonicalUserAgentResolver(func() string {
+	clientidentity.SetCodexCanonicalUserAgentResolver(func() string {
 		return svc.GetOpenAICodexCanonicalUserAgent(context.Background())
 	})
 	return svc
 }
 
-// ProvideBillingCacheService wires BillingCacheService with its RPM dependencies.
-func ProvideBillingCacheService(
-	cache BillingCache,
-	userRepo UserRepository,
-	subRepo UserSubscriptionRepository,
-	apiKeyRepo APIKeyRepository,
-	rpmCache UserRPMCache,
-	rateRepo UserGroupRateRepository,
-	cfg *config.Config,
-	userPlatformQuotaRepo UserPlatformQuotaRepository,
-) *BillingCacheService {
-	return NewBillingCacheService(cache, userRepo, subRepo, apiKeyRepo, rpmCache, rateRepo, cfg, userPlatformQuotaRepo)
-}
-
-// ProvideAPIKeyService wires APIKeyService and connects rate-limit cache invalidation.
-func ProvideAPIKeyService(
-	apiKeyRepo APIKeyRepository,
-	userRepo UserRepository,
-	groupRepo GroupRepository,
-	userSubRepo UserSubscriptionRepository,
-	userGroupRateRepo UserGroupRateRepository,
-	cache APIKeyCache,
-	cfg *config.Config,
-	billingCacheService *BillingCacheService,
-	concurrencyService *ConcurrencyService,
-	deferredService *DeferredService,
-	invalidAuthEdge InvalidAuthEdgeBlocker,
-) *APIKeyService {
-	svc := NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, userGroupRateRepo, cache, cfg)
-	svc.SetRateLimitCacheInvalidator(billingCacheService)
-	svc.SetPendingUsageReader(billingCacheService)
-	svc.SetConcurrencyService(concurrencyService)
-	svc.SetLastUsedScheduler(deferredService)
-	svc.SetInvalidAuthEdgeBlocker(invalidAuthEdge)
-	return svc
-}
-
 // ProviderSet is the Wire provider set for all services
 var ProviderSet = wire.NewSet(
-	ProvideClusterService,
-	ProvideClusterReleaseService,
+	wire.Bind(new(QuotaFlushScheduler), new(*TimingWheelService)),
+	wire.Bind(new(ActivityRewardSubscriptions), new(*SubscriptionService)),
+	wire.Bind(new(ActivityRewardBillingCache), new(*BillingCacheService)),
+	wire.Bind(new(ActivityRewardSettings), new(*SettingService)),
+	wire.Bind(new(ActivityRedeemInflationRegistrar), new(*RedeemService)),
+	wire.Bind(new(MediaAPIKeys), new(*APIKeyService)),
+	wire.Bind(new(MediaGateway), new(*OpenAIGatewayService)),
+	wire.Bind(new(AuditRetentionSettings), new(*SettingService)),
+	wire.Bind(new(CRSClaudeOAuth), new(*OAuthService)),
+	wire.Bind(new(CRSOpenAIOAuth), new(*OpenAIOAuthService)),
+	wire.Bind(new(CRSGeminiOAuth), new(*GeminiOAuthService)),
+	wire.Bind(new(CRSProxySettings), new(*SettingService)),
+	wire.Bind(new(DashboardRecurringScheduler), new(*TimingWheelService)),
+	wire.Bind(new(ImageStorageBackup), new(*BackupService)),
+	wire.Bind(new(OllamaUsageSettings), new(*SettingService)),
+	wire.Bind(new(CodexVersionCacheInvalidator), new(*SettingService)),
+	wire.Bind(new(SubscriptionExpiryNotifier), new(*NotificationEmailService)),
+	wire.Bind(new(appsupportchat.SupportChatRetentionPolicy), new(*SettingService)),
+	wire.Bind(new(appsupportchat.SupportChatBalanceAdminService), new(AdminService)),
+	wire.Bind(new(PlazaMonitoringReader), new(*OpsService)),
+	wire.Bind(new(PlazaRuntimeReader), new(*SettingService)),
+
+	wire.Bind(new(GatewaySchedulerSnapshotReader), new(*SchedulerSnapshotService)),
+	wire.Bind(new(GatewayConcurrency), new(*ConcurrencyService)),
+	wire.Bind(new(GatewayBillingEngine), new(*BillingService)),
+	wire.Bind(new(GatewayRateLimitPolicy), new(*RateLimitService)),
+	wire.Bind(new(GatewayBillingCache), new(*BillingCacheService)),
+	wire.Bind(new(GatewayAccountIdentity), new(*IdentityService)),
+	wire.Bind(new(GatewayClaudeTokenProvider), new(*ClaudeTokenProvider)),
+	wire.Bind(new(GatewaySettingsReader), new(*SettingService)),
+	wire.Bind(new(GatewayTLSProfileResolver), new(*TLSFingerprintProfileService)),
+	wire.Bind(new(GatewayChannelReader), new(*ChannelService)),
+	wire.Bind(new(GatewayModelPricingResolver), new(*ModelPricingResolver)),
+	wire.Bind(new(GatewayCompositeRouteResolver), new(*CompositeRouteResolver)),
+	wire.Bind(new(GatewayBalanceNotifier), new(*BalanceNotifyService)),
+	wire.Bind(new(GatewayDigestSessions), new(*DigestSessionStore)),
+	wire.Bind(new(GatewayOpenAITokenProvider), new(*OpenAITokenProvider)),
+	wire.Bind(new(GatewayGrokTokenProvider), new(*GrokTokenProvider)),
+
+	wire.Bind(new(GatewayLastUsedScheduler), new(*DeferredService)),
+	wire.Bind(new(claudeupstream.ClaudeRefreshCoordinator), new(*OAuthRefreshAPI)),
+	wire.Bind(new(openaiupstream.OpenAIRefreshCoordinator), new(*OAuthRefreshAPI)),
+	wire.Bind(new(refreshrunner.TokenRefreshCoordinator), new(*OAuthRefreshAPI)),
+	wire.Bind(new(refreshrunner.TokenRefreshSettingsReader), new(*SettingService)),
+	wire.Bind(new(approuting.ChannelFallbackPricingReader), new(*PricingService)),
+	wire.Bind(new(approuting.ChannelCNYDisplayPricingReader), new(*BillingService)),
+
+	openaiupstream.ProviderSet,
+	claudeupstream.ProviderSet,
+	tokenrefresh.ProviderSet,
+	approuting.ProviderSet,
+	appsessions.ProviderSet,
+	background.ProviderSet,
+	accounttransport.ProviderSet,
+	clientidentity.ProviderSet,
+	cluster.ProviderSet,
 	// Core services
-	ProvideMCPAwareAuthService,
-	NewMCPOAuthService,
-	NewOAuth2ProviderService,
-	NewPasskeyService,
-	NewUserService,
-	ProvideAPIKeyService,
-	ProvideAPIKeyAuthCacheInvalidator,
-	ProvideAuthCacheInvalidationWorker,
-	NewGroupService,
-	NewCompositeRouteResolver,
-	NewAccountService,
-	NewProxyService,
-	NewRedeemService,
-	NewPromoService,
-	NewUsageService,
-	NewDashboardService,
-	ProvidePricingService,
-	ProvideBillingService,
-	ProvideBillingCacheService,
-	NewAnnouncementService,
-	ProvideActivityCenterService,
-	NewAdminService,
-	NewAdminResourceScopeService,
-	NewSupportChatTransferService,
-	NewGatewayService,
-	ProvideOpenAIGatewayService,
-	NewCustomModelConfigService,
+	identity.ProviderSet,
+	wire.Bind(new(identity.AuthSettingsReader), new(*SettingService)),
+	wire.Bind(new(identity.AuthEmailSender), new(*EmailService)),
+	wire.Bind(new(identity.AuthEmailQueue), new(*EmailQueueService)),
+	wire.Bind(new(identity.AuthAffiliateAccrual), new(*AffiliateService)),
+	wire.Bind(new(identity.TotpSettingsReader), new(*SettingService)),
+	wire.Bind(new(TotpEmailVerifier), new(*EmailService)),
+	wire.Bind(new(identity.TotpEmailQueue), new(*EmailQueueService)),
+	wire.Bind(new(identity.HumanVerificationSettingsReader), new(*SettingService)),
+	wire.Bind(new(identity.PromoBillingInvalidator), new(*BillingCacheService)),
+	wire.Bind(new(identity.APIKeyConcurrencyReader), new(*ConcurrencyService)),
+	wire.Bind(new(identity.APIKeyBillingRuntime), new(*BillingCacheService)),
+	wire.Bind(new(APIKeyLastUsedScheduler), new(*DeferredService)),
+
+	appgroups.ProviderSet,
+	appaccounts.ProviderSet,
+	wire.Bind(new(appaccounts.AccountGeminiTokenProvider), new(*GeminiTokenProvider)),
+	wire.Bind(new(appaccounts.AccountClaudeTokenProvider), new(*ClaudeTokenProvider)),
+	wire.Bind(new(appaccounts.AccountGrokTokenProvider), new(*GrokTokenProvider)),
+	wire.Bind(new(appaccounts.AccountAntigravityGateway), new(*AntigravityGatewayService)),
+	wire.Bind(new(appaccounts.AccountTestTLSProfileService), new(*TLSFingerprintProfileService)),
+	wire.Bind(new(appaccounts.AccountTLSProfileResolver), new(*TLSFingerprintProfileService)),
+	wire.Bind(new(appaccounts.AccountGeminiQuotaReader), new(*GeminiQuotaService)),
+	wire.Bind(new(appaccounts.AccountAntigravityQuotaFetcher), new(*AntigravityQuotaFetcher)),
+	wire.Bind(new(appaccounts.AccountGrokQuotaReader), new(*GrokQuotaFetcher)),
+	wire.Bind(new(appaccounts.AccountGrokBillingReader), new(*GrokQuotaService)),
+	wire.Bind(new(appaccounts.AccountOpenAIQuotaReader), new(*OpenAIQuotaService)),
+	wire.Bind(new(appaccounts.AccountQuotaResetAutoEnabler), new(*RateLimitService)),
+	wire.Bind(new(appaccounts.AccountTestRecoveryUpdater), new(*RateLimitService)),
+	wire.Bind(new(appaccounts.AccountRedemptionCoordinator), new(*IdempotencyCoordinator)),
+	wire.Bind(new(appaccounts.UpstreamBillingSettings), new(*SettingService)),
+
+	appproxy.ProviderSet,
+	redeem.ProviderSet,
+	wire.Bind(new(redeem.RedeemSubscriptionManager), new(*SubscriptionService)),
+	wire.Bind(new(redeem.RedeemBillingCacheInvalidator), new(*BillingCacheService)),
+	wire.Bind(new(redeem.RedeemAffiliateAccrual), new(*AffiliateService)),
+
+	appbilling.ProviderSet,
+	wire.Bind(new(appbilling.ChannelModelPricingReader), new(*ChannelService)),
+	wire.Bind(new(appbilling.UsageCleanupTicker), new(*TimingWheelService)),
+	wire.Bind(new(appbilling.UsageCleanupDashboard), new(*DashboardAggregationService)),
+	wire.Bind(new(appbilling.BalanceEmailSender), new(*EmailService)),
+	wire.Bind(new(appbilling.CNYPricingToggle), new(*SettingService)),
+	wire.Bind(new(NotificationEmailSender), new(*NotificationEmailService)),
+	appdashboard.ProviderSet,
+	appannouncement.ProviderSet,
+	activityapp.ProviderSet,
+	appadmin.ProviderSet,
+	wire.Bind(new(appadmin.AdminBillingCache), new(*BillingCacheService)),
+	wire.Bind(new(appadmin.AdminSettings), new(*SettingService)),
+	wire.Bind(new(appadmin.AdminCompositeRouteResolver), new(*CompositeRouteResolver)),
+	wire.Bind(new(appadmin.AdminRechargeAffiliateAccruer), new(*AffiliateService)),
+	appsupportchat.ProviderSet,
+	gatewaycore.ProviderSet,
+	appcatalog.ProviderSet,
 	wire.Bind(new(CustomModelCapabilityResolver), new(*CustomModelConfigService)),
-	ProvideImageStorageSettingService,
-	ProvideImageTaskService,
-	ProvideBatchImageModelPricingResolver,
-	NewBatchImagePublicService,
-	NewBatchImageDownloadService,
-	ProvideBatchImageCleanupService,
-	ProvideBatchImageWorkerRuntime,
+	batchimage.ProviderSet,
 	wire.Bind(new(AccountRuntimeBlocker), new(*OpenAIGatewayService)),
-	ProvideOAuthService,
-	ProvideOpenAIOAuthService,
-	ProvideGrokOAuthService,
+	grokupstream.ProviderSet,
 	wire.Bind(new(GrokOAuthTokenService), new(*GrokOAuthService)),
-	ProvideGeminiOAuthService,
-	NewGeminiQuotaService,
-	NewCompositeTokenCacheInvalidator,
+	geminiupstream.ProviderSet,
+
 	wire.Bind(new(TokenCacheInvalidator), new(*CompositeTokenCacheInvalidator)),
-	ProvideAntigravityOAuthService,
-	ProvideOAuthRefreshAPI,
-	ProvideGeminiTokenProvider,
-	NewGeminiMessagesCompatService,
-	NewGeminiCachedContentService,
-	ProvideAntigravityTokenProvider,
-	ProvideAccountRuntimeStateCleaner,
-	ProvideGrokTokenProvider,
-	ProvideOpenAITokenProvider,
+	antigravityupstream.ProviderSet,
+
+	wire.Bind(new(AntigravityRuntimeStatePurger), new(*AntigravityTokenProvider)),
+	wire.Bind(new(AccountRateRuntimeCleaner), new(*RateLimitService)),
+	wire.Bind(new(GatewayAccountRuntimeStatePurger), new(*OpenAIGatewayService)),
+
 	ProvideOpenAIQuotaService,
 	ProvideOpenAIUsageSyncService,
-	ProvideGrokQuotaService,
-	NewCNProviderQuotaService,
-	NewCNProviderBalanceService,
-	ProvideClaudeTokenProvider,
-	NewAntigravityGatewayService,
-	ProvideRateLimitService,
+
+	appcnprovider.ProviderSet,
+
 	ProvideAccountUsageService,
 	ProvideAccountTestService,
 	ProvideOAuthModelSyncService,
-	ProvideUpstreamBillingProbeService,
-	ProvideOllamaCloudUsageService,
+	appollama.ProviderSet,
 	ProvideSettingService,
-	ProvideMediaStudioService,
-	NewCloudflareIngressSettingService,
-	NewDataManagementService,
-	ProvideBackupService,
-	ProvideOpsSystemLogSink,
+	wire.Bind(new(appsettings.SchedulerEngineSwitcher), new(*SchedulerSnapshotService)),
+	appmedia.ProviderSet,
+	appedgeconfig.ProviderSet,
+	appdatamanagement.ProviderSet,
+	backup.ProviderSet,
+	wire.Bind(new(ClusterTaskCoordinator), new(*ClusterService)),
+	wire.Bind(new(ClusterReleaseUpdater), new(*UpdateService)),
+	wire.Bind(new(ProxyAssignmentSettingsReader), new(*SettingService)),
+	wire.Bind(new(GroupConcurrencyReader), new(*ConcurrencyService)),
+	ops.ProviderSet,
+	wire.Bind(new(ops.OpsConcurrencyReader), new(*ConcurrencyService)),
+	wire.Bind(new(ops.OpsAdminReader), new(*UserService)),
+	wire.Bind(new(ops.OpsMailSender), new(*EmailService)),
+	wire.Bind(new(ops.OpsDailyMaintenanceRunner), new(*ChannelMonitorService)),
 	ProvideOpsService,
-	ProvideOpsIngressRejectAggregator,
-	ProvideAuditLogService,
-	ProvideOpsMetricsCollector,
-	ProvideOpsAggregationService,
-	ProvideOpsAlertEvaluatorService,
-	ProvideOpsCleanupService,
-	ProvideOpsScheduledReportService,
-	NewEmailService,
-	NewNotificationEmailService,
-	ProvideEmailQueueService,
-	NewHumanVerificationServiceWithAliyun,
-	NewSubscriptionService,
+
+	appauditlog.ProviderSet,
+
+	appnotification.ProviderSet,
+
+	subscription.ProviderSet,
 	wire.Bind(new(DefaultSubscriptionAssigner), new(*SubscriptionService)),
-	ProvideConcurrencyService,
-	ProvideUserMessageQueueService,
-	NewUsageRecordWorkerPool,
+	appscheduler.ProviderSet,
+	wire.Bind(new(antigravityupstream.AntigravityRateLimitPolicy), new(*RateLimitService)),
+	wire.Bind(new(antigravityupstream.AntigravityAccountSnapshotWriter), new(*SchedulerSnapshotService)),
+	wire.Bind(new(antigravityupstream.AntigravityGatewaySettings), new(*SettingService)),
+	wire.Bind(new(antigravityupstream.AntigravityTempUnschedulableReader), new(*SettingService)),
+	wire.Bind(new(antigravityupstream.AntigravityRefreshCoordinator), new(*OAuthRefreshAPI)),
+	wire.Bind(new(geminiupstream.GeminiRateLimitPolicy), new(*RateLimitService)),
+	wire.Bind(new(geminiupstream.GeminiAccountSnapshotReader), new(*SchedulerSnapshotService)),
+	wire.Bind(new(geminiupstream.GeminiAntigravityGateway), new(*AntigravityGatewayService)),
+	wire.Bind(new(geminiupstream.GeminiCacheAccountSelector), new(*GatewayService)),
+	wire.Bind(new(geminiupstream.GeminiRefreshCoordinator), new(*OAuthRefreshAPI)),
+	wire.Bind(new(grokupstream.GrokRefreshCoordinator), new(*OAuthRefreshAPI)),
+	wire.Bind(new(appscheduler.RateLimitGeminiQuotaReader), new(*GeminiQuotaService)),
+	wire.Bind(new(appscheduler.RateLimitSettingsReader), new(*SettingService)),
+
 	ProvideUsageBillingQueueRuntimeCoordinator,
-	ProvideSchedulerSnapshotService,
-	NewIdentityService,
-	ProvideCRSSyncService,
-	ProvideUpdateService,
-	ProvideTokenRefreshService,
+	appcrssync.ProviderSet,
+	appupdate.ProviderSet,
+	refreshrunner.ProviderSet,
+	ProvideTokenRefreshRegistrations,
 	wire.Bind(new(GrokOAuthReconciler), new(*TokenRefreshService)),
-	ProvideAccountExpiryService,
-	ProvideOpenAICodexVersionSyncService,
-	ProvideProxyExpiryService,
-	ProvideProxyHealthService,
-	ProvideSubscriptionExpiryService,
-	ProvideTimingWheelService,
-	ProvideDashboardAggregationService,
-	ProvideUsageCleanupService,
-	ProvideDeferredService,
-	NewAntigravityQuotaFetcher,
-	NewGrokQuotaFetcher,
-	NewUserAttributeService,
-	NewUsageCache,
-	NewTotpService,
-	NewErrorPassthroughService,
-	NewTLSFingerprintProfileService,
-	NewDigestSessionStore,
-	ProvideIdempotencyCoordinator,
-	ProvideClaudeResetCreditService,
-	ProvideSystemOperationLockService,
-	ProvideIdempotencyCleanupService,
-	ProvideSupportChatRetentionService,
-	ProvideScheduledTestService,
-	ProvideScheduledTestRunnerService,
-	ProvideAccountInspectionService,
-	ProvideAccountQualityMonitoringService,
-	NewGroupCapacityService,
-	ProvideChannelService,
+
+	appuserattrs.ProviderSet,
+
+	errorpolicy.ProviderSet,
+	idempotency.ProviderSet,
+
 	wire.Bind(new(ChannelCacheInvalidator), new(*ChannelService)),
-	NewModelPricingResolver,
-	ProvideContentModerationService,
-	NewAffiliateService,
-	ProvidePaymentConfigService,
-	ProvidePaymentService,
-	ProvidePaymentOrderExpiryService,
-	ProvideBalanceNotifyService,
-	ProvideChannelMonitorService,
-	ProvideChannelMonitorRunner,
-	NewChannelMonitorRequestTemplateService,
-	ProvideModelPlazaHealthService,
-	ProvideUserPlatformQuotaUsageFlusher,
+	content.ProviderSet,
+	affiliate.ProviderSet,
+	wire.Bind(new(affiliate.AffiliateSettingsReader), new(*SettingService)),
+	wire.Bind(new(affiliate.AffiliateBalanceCacheInvalidator), new(*BillingCacheService)),
+	paymentapp.ProviderSet,
+	wire.Bind(new(paymentapp.PaymentRedemption), new(*RedeemService)),
+	wire.Bind(new(paymentapp.PaymentSubscriptions), new(*SubscriptionService)),
+	wire.Bind(new(paymentapp.PaymentAffiliateRebates), new(*AffiliateService)),
+	wire.Bind(new(paymentapp.PaymentNotifications), new(*NotificationEmailService)),
+	channelmonitor.ProviderSet,
+	wire.Bind(new(channelmonitor.ChannelMonitorViewerPolicyReader), new(*SettingService)),
+	wire.Bind(new(channelmonitor.RuntimeSettingsReader), new(*SettingService)),
+	appmodelhealth.ProviderSet,
 )
 
-// ProvideUserPlatformQuotaUsageFlusher 创建并启动 UserPlatformQuotaUsageFlusher。
-func ProvideUserPlatformQuotaUsageFlusher(cfg *config.Config, cache BillingCache, quotaRepo UserPlatformQuotaRepository, tw *TimingWheelService) *UserPlatformQuotaUsageFlusher {
-	svc := NewUserPlatformQuotaUsageFlusher(cfg, cache, quotaRepo, tw)
-	svc.Start()
-	return svc
-}
+// UsageBillingQueueRuntimeCoordinator connects optional queue capabilities
+// after Wire has constructed the gateway load sources, cluster heartbeat and
+// Ops service. Keeping this glue in application avoids infrastructure imports
+// in either consumer.
+type UsageBillingQueueRuntimeCoordinator struct{}
 
-// ProvidePaymentConfigService wraps NewPaymentConfigService to accept the named
-// payment.EncryptionKey type instead of raw []byte, avoiding Wire ambiguity.
-func ProvidePaymentConfigService(entClient *dbent.Client, settingRepo SettingRepository, key payment.EncryptionKey) (*PaymentConfigService, error) {
-	svc := NewPaymentConfigService(entClient, settingRepo, []byte(key))
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := svc.EncryptLegacyProviderConfigs(ctx); err != nil {
-		return nil, err
+func ProvideUsageBillingQueueRuntimeCoordinator(
+	repo UsageBillingRepository,
+	requestLoad *ClusterReleaseService,
+	workerLoad *UsageRecordWorkerPool,
+	cluster *ClusterService,
+	ops *OpsService,
+) *UsageBillingQueueRuntimeCoordinator {
+	if sink, ok := repo.(UsageBillingQueueLoadSink); ok {
+		sink.SetUsageBillingRequestLoadSource(requestLoad)
+		sink.SetUsageBillingWorkerLoadSource(workerLoad)
 	}
-	return svc, nil
-}
-
-// ProvideBalanceNotifyService creates BalanceNotifyService
-func ProvideBalanceNotifyService(emailService *EmailService, settingRepo SettingRepository, accountRepo AccountRepository, notificationEmailService *NotificationEmailService) *BalanceNotifyService {
-	svc := NewBalanceNotifyService(emailService, settingRepo, accountRepo)
-	svc.SetNotificationEmailService(notificationEmailService)
-	return svc
-}
-
-// ProvidePaymentService creates PaymentService and attaches notification email delivery.
-func ProvidePaymentService(entClient *dbent.Client, registry *payment.Registry, loadBalancer payment.LoadBalancer, redeemService *RedeemService, subscriptionSvc *SubscriptionService, configService *PaymentConfigService, userRepo UserRepository, groupRepo GroupRepository, affiliateService *AffiliateService, notificationEmailService *NotificationEmailService) *PaymentService {
-	svc := NewPaymentService(entClient, registry, loadBalancer, redeemService, subscriptionSvc, configService, userRepo, groupRepo, affiliateService)
-	svc.SetNotificationEmailService(notificationEmailService)
-	return svc
-}
-
-// ProvidePaymentOrderExpiryService creates and starts PaymentOrderExpiryService.
-func ProvidePaymentOrderExpiryService(paymentSvc *PaymentService, lockCache LeaderLockCache, db *sql.DB) *PaymentOrderExpiryService {
-	svc := NewPaymentOrderExpiryService(paymentSvc, 60*time.Second)
-	svc.SetLeaderLock(lockCache, db)
-	svc.Start()
-	return svc
-}
-
-// ProvideChannelMonitorService 创建渠道监控服务（CRUD + RunCheck + 用户视图聚合）。
-// 加密器复用 wire 中已注入的 SecretEncryptor（AES-256-GCM）。
-func ProvideChannelMonitorService(
-	repo ChannelMonitorRepository,
-	encryptor SecretEncryptor,
-	channelRepo ChannelRepository,
-	groupRepo GroupRepository,
-	settingService *SettingService,
-) *ChannelMonitorService {
-	svc := NewChannelMonitorService(repo, encryptor, channelRepo)
-	svc.SetGroupRepository(groupRepo)
-	svc.SetViewerPolicyReader(settingService)
-	if rankingRepo, ok := repo.(ChannelMonitorUserRankingRepository); ok {
-		svc.SetUserRankingRepository(rankingRepo)
+	if source, ok := repo.(UsageBillingQueueLoadSource); ok && cluster != nil {
+		cluster.SetUsageBillingQueueLoadSource(source)
 	}
-	return svc
-}
-
-// ProvideChannelMonitorRunner 创建并启动渠道监控调度器。
-// 通过 SetScheduler 注入回 service 后再 Start，确保启动时加载所有 enabled monitor，
-// 后续 CRUD 也能即时同步任务表。Runner.Stop 由 cleanup function 调用。
-// settingService 用于 runner 每次 fire 读取功能开关。
-func ProvideChannelMonitorRunner(svc *ChannelMonitorService, settingService *SettingService, lockCache LeaderLockCache, db *sql.DB, cfg *config.Config, cluster *ClusterService) *ChannelMonitorRunner {
-	r := NewChannelMonitorRunner(svc, settingService)
-	r.SetLeaderLock(lockCache, db)
-	r.SetClusterTaskCoordinator(cluster)
-	if cfg.Deployment.WorkerEnabledResolved() {
-		svc.SetScheduler(r)
-		r.Start()
+	if admin, ok := repo.(UsageBillingQueueAdmin); ok && ops != nil {
+		ops.SetUsageBillingQueueAdmin(admin)
 	}
-	return r
-}
-
-// ProvideBillingService wires the gateway setting that selects RMB list prices
-// for Chinese provider models.
-func ProvideBillingService(cfg *config.Config, pricingService *PricingService, settingService *SettingService) *BillingService {
-	svc := NewBillingService(cfg, pricingService)
-	if settingService != nil {
-		svc.SetCNYPricingSource(settingService.IsCNModelCNYPricingEnabled)
-	}
-	return svc
+	return &UsageBillingQueueRuntimeCoordinator{}
 }
