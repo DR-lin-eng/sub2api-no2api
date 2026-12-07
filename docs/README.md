@@ -181,3 +181,5 @@
 - 每个后端目录 README 维护“职责和文件前缀”，不要逐个列出所有文件。
 - 文档中的命令必须标明执行目录；示例凭据只能使用占位符。
 - 提交前在仓库根目录运行 `make check-docs`。
+
+本轮 [2026-12-07 上游主线同步审查](reviews/upstream-sync-20261207/README.md)覆盖 `874e1b337..aa5d53fe8` 的 31 个 PR，包含组合池/Ollama、Gemini Responses、压缩、平滑升级与冻结台账。

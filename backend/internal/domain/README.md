@@ -10,6 +10,7 @@
 | `announcement.go` | 公告领域规则 |
 | `constants.go` | 稳定领域常量 |
 | `platforms.go` | 具体平台静态清单：网关族、CN/多协议/按模型路由成员关系；行为仍归各平台 owner |
+| `account_ollama_cloud.go`、`ollama_cloud_models.go` | Ollama 账号模式、有限模型声明与默认目录；查价和准入由应用层处理 |
 | `models_list_config.go` | 模型列表配置值 |
 | `group_i18n.go` | 分组展示译文、语言优先级与缺失字段回退 |
 | `openai_messages_dispatch.go` | 消息分发领域枚举 |

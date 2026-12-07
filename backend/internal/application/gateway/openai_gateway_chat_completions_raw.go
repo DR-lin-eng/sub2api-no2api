@@ -404,6 +404,12 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 
 	for scanner.Scan() {
 		line := scanner.Text()
+		if payload, ok := gatewayprotocol.ExtractOpenAISSEDataLine(line); ok && strings.TrimSpace(payload) != "[DONE]" {
+			normalized := normalizeOllamaReasoningResponse(account, upstreamModel, []byte(payload))
+			if string(normalized) != payload {
+				line = line[:len(line)-len(payload)] + string(normalized)
+			}
+		}
 		refusalDetector.ObserveSSELine(line)
 		if payload, ok := gatewayprotocol.ExtractOpenAISSEDataLine(line); ok {
 			if _, policy := openAIUpstreamPolicyErrorDetails([]byte(payload)); policy {
@@ -573,6 +579,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		}
 		return nil, fmt.Errorf("read upstream body: %w", err)
 	}
+	respBody = normalizeOllamaReasoningResponse(account, upstreamModel, respBody)
 	if policyErr, handled := writeOpenAIUpstreamPolicyErrorForEndpoint(c, resp.StatusCode, respBody); handled {
 		return nil, policyErr
 	}

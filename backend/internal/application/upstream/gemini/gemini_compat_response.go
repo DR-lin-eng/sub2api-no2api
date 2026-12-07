@@ -195,6 +195,7 @@ func collectGeminiSSEObserved(body io.Reader, isOAuth bool, observe func([]byte)
 	var last map[string]any
 	var lastWithParts map[string]any
 	var collectedTextParts []string // Collect all text parts for aggregation
+	var grounding geminiGroundingAccumulator
 	usage := &domain.ClaudeUsage{}
 	stats := geminiSSECollectStats{fallback: &geminiSSEFallbackBody{}}
 
@@ -211,7 +212,7 @@ func collectGeminiSSEObserved(body io.Reader, isOAuth bool, observe func([]byte)
 				switch payload {
 				case "", "[DONE]":
 					if payload == "[DONE]" {
-						return mergeCollectedTextParts(gatewayprotocol.PickGeminiCollectResult(last, lastWithParts), collectedTextParts), usage, stats, nil
+						return attachGeminiGroundingMetadata(mergeCollectedTextParts(gatewayprotocol.PickGeminiCollectResult(last, lastWithParts), collectedTextParts), grounding.Raw()), usage, stats, nil
 					}
 				default:
 					// A non-empty data frame is evidence that the upstream emitted a
@@ -237,6 +238,7 @@ func collectGeminiSSEObserved(body io.Reader, isOAuth bool, observe func([]byte)
 					}
 					if parsed != nil {
 						last = parsed
+						grounding.Observe(parsed)
 						if u := gatewayprotocol.ExtractGeminiUsage(rawBytes); u != nil {
 							usage = u
 						}
@@ -262,7 +264,7 @@ func collectGeminiSSEObserved(body io.Reader, isOAuth bool, observe func([]byte)
 		}
 	}
 
-	return mergeCollectedTextParts(gatewayprotocol.PickGeminiCollectResult(last, lastWithParts), collectedTextParts), usage, stats, nil
+	return attachGeminiGroundingMetadata(mergeCollectedTextParts(gatewayprotocol.PickGeminiCollectResult(last, lastWithParts), collectedTextParts), grounding.Raw()), usage, stats, nil
 }
 
 // mergeCollectedTextParts merges all collected text chunks into the final response.
@@ -471,9 +473,38 @@ func ConvertGeminiToClaudeMessage(geminiResp map[string]any, originalModel strin
 		}
 	}
 
+	if groundingInfo := extractGeminiGroundingMetadata(geminiResp); groundingInfo != nil {
+		if citations := geminiGroundingToAnthropicCitations(groundingInfo); len(citations) > 0 {
+			for _, block := range contentBlocks {
+				bm, ok := block.(map[string]any)
+				if !ok || bm["type"] != "text" {
+					continue
+				}
+				if text, _ := bm["text"].(string); strings.HasPrefix(text, "![image](data:") {
+					continue
+				}
+				bm["citations"] = citations
+				break
+			}
+		}
+		if searchBlocks := geminiGroundingToAnthropicBlocks(groundingInfo); len(searchBlocks) > 0 {
+			prefixed := make([]any, 0, len(searchBlocks)+len(contentBlocks))
+			for _, sb := range searchBlocks {
+				prefixed = append(prefixed, sb)
+			}
+			prefixed = append(prefixed, contentBlocks...)
+			contentBlocks = prefixed
+		}
+	}
+
 	stopReason := mapGeminiFinishReasonToClaudeStopReason(gatewayprotocol.ExtractGeminiFinishReason(geminiResp))
 	if sawToolUse {
 		stopReason = "tool_use"
+	}
+
+	usageMap := map[string]any{"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens}
+	if usage.CacheReadInputTokens > 0 {
+		usageMap["cache_read_input_tokens"] = usage.CacheReadInputTokens
 	}
 
 	resp := map[string]any{
@@ -484,10 +515,7 @@ func ConvertGeminiToClaudeMessage(geminiResp map[string]any, originalModel strin
 		"content":       contentBlocks,
 		"stop_reason":   stopReason,
 		"stop_sequence": nil,
-		"usage": map[string]any{
-			"input_tokens":  usage.InputTokens,
-			"output_tokens": usage.OutputTokens,
-		},
+		"usage":         usageMap,
 	}
 
 	return resp, usage

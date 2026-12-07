@@ -3,6 +3,7 @@ package config
 import "github.com/spf13/viper"
 
 func setRuntimeDefaults() {
+	viper.SetDefault("payment_late_success_recovery_enabled", false)
 	viper.SetDefault("ipv6_egress.enabled", false)
 	viper.SetDefault("ipv6_egress.allocation_secret", "")
 	viper.SetDefault("ipv6_egress.freebind", true)

@@ -8,8 +8,8 @@ import (
 
 func TestPlatformRegistryMembership(t *testing.T) {
 	ids := ConcretePlatformIDs()
-	if len(ids) != 14 {
-		t.Fatalf("expected 14 concrete platforms, got %d: %v", len(ids), ids)
+	if len(ids) != 15 {
+		t.Fatalf("expected 15 concrete platforms, got %d: %v", len(ids), ids)
 	}
 	seen := map[string]bool{}
 	for _, id := range ids {

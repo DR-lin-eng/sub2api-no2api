@@ -95,7 +95,9 @@ func (s *GatewayService) selectAccountForModelWithExclusionsInGroup(ctx context.
 				return nil, fmt.Errorf("%w supporting model: %s (composite target platform unknown)", domain.ErrNoAvailableAccounts, requestedModel)
 			}
 			platform = decision.TargetPlatform
-			requestedModel = decision.UpstreamModel
+			if decision.UpstreamModel != "" {
+				requestedModel = decision.UpstreamModel
+			}
 			ctx = routing.WithCompositeRouteDecision(ctx, decision)
 		}
 	} else {
@@ -200,6 +202,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 }
 
 func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Context, groupID *int64, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, metadataUserID string, sub2apiUserID int64) (*scheduler.AccountSelectionResult, error) {
+	originalGroupID := gatewayprotocol.DerefGroupID(groupID)
 	ctx = scheduler.WithSchedulerCandidateExclusions(ctx, excludedIDs)
 	// 调试日志：记录调度入口参数
 	excludedIDsList := make([]int64, 0, len(excludedIDs))
@@ -219,6 +222,26 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
+	if originalGroupID != gatewayprotocol.DerefGroupID(groupID) {
+		ctx = routing.WithoutCompositeRouteContext(ctx)
+		if group != nil && group.Platform == domain.PlatformComposite {
+			endpoint, _ := ctx.Value(ctxkey.CompositeRouteEndpoint).(string)
+			if endpoint == "" {
+				endpoint = routing.CompositeRouteEndpointAny
+			}
+			decision, err := s.compositeResolver.Resolve(ctx, group.ID, requestedModel, endpoint)
+			if err != nil {
+				return nil, err
+			}
+			if decision.Matched {
+				ctx = routing.WithCompositeRouteDecision(ctx, decision)
+				if decision.UpstreamModel != "" {
+					requestedModel = decision.UpstreamModel
+				}
+			}
+		}
+	}
+
 	ctx = s.withGroupContext(ctx, group)
 	ctx = s.WithImageScheduling(ctx, requestedModel)
 	ctx = s.withGatewayProfitControlGate(ctx, groupID)
@@ -408,7 +431,7 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 				}
 				continue
 			}
-			if !s.isAccountAllowedForPlatform(account, platform, useMixed) {
+			if !s.isAccountAllowedForPlatform(ctx, account, platform, useMixed) {
 				filteredPlatform++
 				continue
 			}
@@ -463,7 +486,7 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 						var stickyCacheMissReason string
 
 						gatePass := s.isAccountSchedulableForSelection(ctx, stickyAccount) &&
-							s.isAccountAllowedForPlatform(stickyAccount, platform, useMixed) &&
+							s.isAccountAllowedForPlatform(ctx, stickyAccount, platform, useMixed) &&
 							(requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, stickyAccount, requestedModel)) &&
 							s.isAccountSchedulableForModelSelection(ctx, stickyAccount, requestedModel) &&
 							s.isAccountSchedulableForQuota(stickyAccount) &&
@@ -656,7 +679,7 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 				}
 
 				// accountByID comes from the candidate pool for this request's group.
-				platformOK := s.isAccountAllowedForPlatform(account, platform, useMixed)
+				platformOK := s.isAccountAllowedForPlatform(ctx, account, platform, useMixed)
 				modelSupported := requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)
 				modelSchedulable := s.isAccountSchedulableForModelSelection(ctx, account, requestedModel)
 				quotaOK := s.isAccountSchedulableForQuota(account)
@@ -779,7 +802,7 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 		if !s.isAccountSchedulableForSelection(ctx, acc) {
 			continue
 		}
-		if !s.isAccountAllowedForPlatform(acc, platform, useMixed) {
+		if !s.isAccountAllowedForPlatform(ctx, acc, platform, useMixed) {
 			continue
 		}
 		if requestedModel != "" && !s.isModelSupportedByAccountWithContext(ctx, acc, requestedModel) {
@@ -1114,6 +1137,9 @@ func (s *GatewayService) resolvePlatform(ctx context.Context, groupID *int64, gr
 }
 
 func (s *GatewayService) listSchedulableAccounts(ctx context.Context, groupID *int64, platform string, hasForcePlatform bool) ([]domain.Account, bool, error) {
+	if routing.CompositePoolActive(ctx) {
+		return s.listGenericCompositePoolAccounts(ctx, groupID)
+	}
 	if s.schedulerSnapshot != nil {
 		accounts, useMixed, err := s.schedulerSnapshot.ListSchedulableAccounts(ctx, groupID, platform, hasForcePlatform)
 		if err == nil {
@@ -1223,7 +1249,7 @@ func (s *GatewayService) withGatewaySchedulerCandidateFilter(ctx context.Context
 		if !s.isGatewayAccountProfitEligible(requestCtx, account) {
 			return false
 		}
-		if !s.isAccountAllowedForPlatform(account, platform, useMixed) {
+		if !s.isAccountAllowedForPlatform(ctx, account, platform, useMixed) {
 			return false
 		}
 		if requestedModel != "" && !s.isModelSupportedByAccountWithContext(requestCtx, account, requestedModel) {
@@ -1262,7 +1288,10 @@ func (s *GatewayService) IsSingleAntigravityAccountGroup(ctx context.Context, gr
 	return len(accounts) == 1
 }
 
-func (s *GatewayService) isAccountAllowedForPlatform(account *domain.Account, platform string, useMixed bool) bool {
+func (s *GatewayService) isAccountAllowedForPlatform(ctx context.Context, account *domain.Account, platform string, useMixed bool) bool {
+	if routing.CompositePoolActive(ctx) {
+		return routing.GenericCompositePoolAccountServable(account) && routing.CompositeSchedulingPlatformMatchesAccount(ctx, account, platform)
+	}
 	if account == nil {
 		return false
 	}
@@ -1283,6 +1312,9 @@ func (s *GatewayService) isAccountSchedulableForSelection(ctx context.Context, a
 }
 
 func (s *GatewayService) isAccountSchedulableForModelSelection(ctx context.Context, account *domain.Account, requestedModel string) bool {
+	if scheduler.ShouldAutoPauseOllamaAccountByQuota(ctx, account) {
+		return false
+	}
 	if account == nil {
 		return false
 	}
@@ -1660,10 +1692,12 @@ func (s *GatewayService) newSelectionResult(ctx context.Context, groupID *int64,
 		waitPlan = &updatedWaitPlan
 	}
 	return scheduler.AttachSelectionProfitGate(ctx, &scheduler.AccountSelectionResult{
-		Account:     hydrated,
-		Acquired:    acquired,
-		ReleaseFunc: release,
-		WaitPlan:    waitPlan,
+		EffectiveGroup: s.groupFromContext(ctx, gatewayprotocol.DerefGroupID(groupID)),
+		SelectionCtx:   ctx,
+		Account:        hydrated,
+		Acquired:       acquired,
+		ReleaseFunc:    release,
+		WaitPlan:       waitPlan,
 	}), nil
 }
 
@@ -2005,7 +2039,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 						if clearSticky {
 							_ = s.cache.DeleteSessionAccountID(ctx, gatewayprotocol.DerefGroupID(groupID), sessionHash)
 						}
-						if !clearSticky && (schedGroup == nil || !schedGroup.RequirePrivacySet || account.IsPrivacySet()) && account.MatchesSchedulingGroup(groupID) && account.Platform == platform && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) && !s.isStickyAccountUpstreamRestricted(ctx, groupID, account, requestedModel) {
+						if !clearSticky && (schedGroup == nil || !schedGroup.RequirePrivacySet || account.IsPrivacySet()) && account.MatchesSchedulingGroup(groupID) && s.isAccountAllowedForPlatform(ctx, account, platform, false) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) && !s.isStickyAccountUpstreamRestricted(ctx, groupID, account, requestedModel) {
 							if s.debugModelRoutingEnabled() {
 								logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] legacy routed sticky hit: group_id=%v model=%s session=%s account=%d", gatewayprotocol.DerefGroupID(groupID), requestedModel, gatewayprotocol.ShortSessionHash(sessionHash), accountID)
 							}
@@ -2123,7 +2157,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 					if clearSticky {
 						_ = s.cache.DeleteSessionAccountID(ctx, gatewayprotocol.DerefGroupID(groupID), sessionHash)
 					}
-					if !clearSticky && (schedGroup == nil || !schedGroup.RequirePrivacySet || account.IsPrivacySet()) && account.MatchesSchedulingGroup(groupID) && account.Platform == platform && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
+					if !clearSticky && (schedGroup == nil || !schedGroup.RequirePrivacySet || account.IsPrivacySet()) && account.MatchesSchedulingGroup(groupID) && s.isAccountAllowedForPlatform(ctx, account, platform, false) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
 						return account, nil
 					}
 				}
@@ -2724,6 +2758,9 @@ func formatSelectionFailureReasonCounts(counts map[string]int) string {
 // isModelSupportedByAccountWithContext 根据账户平台检查模型支持（带 context）
 // 对于 Antigravity 平台，会先获取映射后的最终模型名（包括 thinking 后缀）再检查支持
 func (s *GatewayService) isModelSupportedByAccountWithContext(ctx context.Context, account *domain.Account, requestedModel string) bool {
+	if !routing.CompositeSchedulingModelClaimAllowed(ctx, account, requestedModel) {
+		return false
+	}
 	if account.Platform == domain.PlatformAntigravity {
 		if strings.TrimSpace(requestedModel) == "" {
 			return true

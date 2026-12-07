@@ -6,4 +6,6 @@
 
 ProviderSet 保留原构造和订阅时机。独立测试可检查包内缓存；网关与计费组合测试通过仓储输入和真实缓存装填路径验证，不访问运行中缓存字段。
 
+组合账号归属使用 domain 的统一声明强度；精确声明优先，只有没有精确声明时才使用通配账号。`composite_pool_context.go` 保存原始候选与每次尝试的拒绝平台，`composite_pool_scheduling.go` 对齐选号、粘性与重查的能力判定。显式路由、已解析平台和 pool 的 context 生命周期见[组合分组](../../../../docs/COMPOSITE_GROUPS.md)。
+
 验证：在 backend 执行 `go test -race -tags=unit ./internal/application/routing/...`。

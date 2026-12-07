@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"database/sql"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
@@ -27,8 +28,11 @@ func ProvidePaymentConfigService(entClient *dbent.Client, settingRepo ports.Sett
 }
 
 // ProvidePaymentService creates PaymentService and attaches notification email delivery.
-func ProvidePaymentService(entClient *dbent.Client, registry *payment.Registry, loadBalancer payment.LoadBalancer, redeemService PaymentRedemption, subscriptionSvc PaymentSubscriptions, configService *PaymentConfigService, userRepo ports.UserRepository, groupRepo ports.GroupRepository, affiliateService PaymentAffiliateRebates, notificationEmailService PaymentNotifications) *PaymentService {
+func ProvidePaymentService(entClient *dbent.Client, registry *payment.Registry, loadBalancer payment.LoadBalancer, redeemService PaymentRedemption, subscriptionSvc PaymentSubscriptions, configService *PaymentConfigService, userRepo ports.UserRepository, groupRepo ports.GroupRepository, affiliateService PaymentAffiliateRebates, notificationEmailService PaymentNotifications, cfg *config.Config) *PaymentService {
 	svc := NewPaymentService(entClient, registry, loadBalancer, redeemService, subscriptionSvc, configService, userRepo, groupRepo, affiliateService)
+	if cfg != nil {
+		svc.allowLateSuccessRecovery = cfg.PaymentLateSuccessRecoveryEnabled
+	}
 	svc.SetNotificationEmailService(notificationEmailService)
 	return svc
 }

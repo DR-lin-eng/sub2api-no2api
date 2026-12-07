@@ -36,6 +36,23 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 		return
 	}
 
+	if account.IsOllamaCloud() {
+		ids := make([]string, 0)
+		for model := range account.GetModelMapping() {
+			ids = append(ids, model)
+		}
+		if len(ids) == 0 {
+			ids = account.GetOllamaCloudOutboundModels()
+		}
+		sort.Strings(ids)
+		models := make([]openai.Model, 0, len(ids))
+		for _, id := range ids {
+			models = append(models, openai.Model{ID: id, Object: "model", Type: "model", DisplayName: id})
+		}
+		response.Success(c, models)
+		return
+	}
+
 	// Handle OpenAI accounts
 	if account.IsOpenAI() {
 		// OpenAI 自动透传会绕过常规模型改写，测试/模型列表也应回落到默认模型集。

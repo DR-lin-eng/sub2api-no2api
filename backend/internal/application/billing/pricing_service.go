@@ -814,7 +814,7 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 	baseName := s.extractBaseName(lookupCandidates[0])
 	for key, pricing := range s.pricingData {
 		keyBase := s.extractBaseName(strings.ToLower(key))
-		if keyBase == baseName {
+		if baseName != "" && keyBase == baseName {
 			return pricing
 		}
 	}
@@ -825,7 +825,7 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 	}
 
 	// 5. OpenAI 模型回退策略
-	if strings.HasPrefix(lookupCandidates[0], "gpt-") {
+	if strings.HasPrefix(lookupCandidates[0], "gpt-") && !strings.Contains(lookupCandidates[0], ":") {
 		return s.matchOpenAIModel(lookupCandidates[0])
 	}
 
@@ -1007,7 +1007,7 @@ func (s *PricingService) matchOpenAIModel(model string) *LiteLLMModelPricing {
 	}
 
 	if domain.IsOpenAIImageGenerationModel(model) {
-		if model == "gpt-image-2.6-flare" || model == "gpt-image-2.6-sunburst" || model == "gpt-image-2.5-flare" || model == "gpt-image-2.5-flare-2026-09-08" ||
+		if domain.IsGPTImage26Model(model) || model == "gpt-image-2.5-flare" || model == "gpt-image-2.5-flare-2026-09-08" ||
 			model == "gpt-image-2.5-sunburst" || model == "gpt-image-2.5-sunburst-2026-09-08" {
 			logger.LegacyPrintf("service.pricing", "[Pricing] OpenAI image fallback matched %s -> gpt-image-2.5(static)", model)
 			return openAIGPTImage25FallbackPricing

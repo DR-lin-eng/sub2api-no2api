@@ -114,7 +114,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		writeModelsList(c, platform, defaultModelIDsForPlatform(platform))
 		return
 	}
-	if service.IsCNProvider(platform) {
+	if service.IsCNProvider(platform) || platform == service.PlatformOllamaCloud {
 		writeModelsList(c, platform, defaultModelIDsForPlatform(platform))
 		return
 	}
@@ -180,7 +180,7 @@ func (h *GatewayHandler) compositeAvailableModels(ctx context.Context, groupID *
 	for _, platform := range []string{
 		service.PlatformAnthropic, service.PlatformGemini, service.PlatformOpenAI, service.PlatformAntigravity, service.PlatformGrok,
 		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformTypeSafe, service.PlatformMultimodal,
+		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformOllamaCloud, service.PlatformTypeSafe, service.PlatformMultimodal,
 	} {
 		if platform == service.PlatformTypeSafe && !includeSystemOne {
 			continue
@@ -509,6 +509,8 @@ func defaultModelIDsForPlatform(platform string) []string {
 		return service.DefaultOpenCodeGoModelIDs()
 	case service.PlatformCommandCode:
 		return service.DefaultCommandCodeModelIDs()
+	case service.PlatformOllamaCloud:
+		return service.DefaultOllamaCloudModelIDs()
 	case service.PlatformCline:
 		return service.DefaultClineModelIDs()
 	case service.PlatformComposite:
@@ -517,7 +519,7 @@ func defaultModelIDsForPlatform(platform string) []string {
 		for _, concretePlatform := range []string{
 			service.PlatformAnthropic, service.PlatformGemini, service.PlatformOpenAI, service.PlatformAntigravity, service.PlatformGrok,
 			service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-			service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformMultimodal,
+			service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformOllamaCloud, service.PlatformMultimodal,
 		} {
 			for _, id := range defaultModelIDsForPlatform(concretePlatform) {
 				if _, ok := seen[id]; ok {

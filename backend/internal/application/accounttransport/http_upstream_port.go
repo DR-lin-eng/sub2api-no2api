@@ -101,6 +101,10 @@ func DoAccountHTTPUpstream(upstream ports.HTTPUpstream, req *http.Request, proxy
 }
 
 func DoAccountHTTPUpstreamWithConcurrency(upstream ports.HTTPUpstream, req *http.Request, proxyURL string, account *domain.Account, accountConcurrency int) (*http.Response, error) {
+	if err := normalizeOllamaOutboundBody(req); err != nil {
+		return nil, err
+	}
+
 	route := AccountEgressRoute(account, proxyURL)
 	accountID := int64(0)
 	if account != nil {
@@ -122,6 +126,10 @@ func DoAccountHTTPUpstreamWithConcurrency(upstream ports.HTTPUpstream, req *http
 }
 
 func DoAccountHTTPUpstreamWithTLS(upstream ports.HTTPUpstream, req *http.Request, proxyURL string, account *domain.Account, profile *tlsfingerprint.Profile) (*http.Response, error) {
+	if err := normalizeOllamaOutboundBody(req); err != nil {
+		return nil, err
+	}
+
 	route := AccountEgressRoute(account, proxyURL)
 	accountID, accountConcurrency := int64(0), 0
 	if account != nil {

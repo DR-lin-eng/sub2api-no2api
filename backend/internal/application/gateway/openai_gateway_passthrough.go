@@ -1585,7 +1585,7 @@ func sanitizeOpenAICapacityShedErrorForClient(payload []byte) ([]byte, bool) {
 		}
 		codePath := prefix + "code"
 		code := strings.ToLower(strings.TrimSpace(gjson.GetBytes(payload, codePath).String()))
-		if code != "" && code != "server_is_overloaded" && code != "slow_down" {
+		if code != "" && code != "server_is_overloaded" && code != "slow_down" && code != openAICapacityShedRetryableClientCode {
 			continue
 		}
 		next, err := sjson.SetBytes(updated, codePath, openAICapacityShedRetryableClientCode)
@@ -1594,6 +1594,41 @@ func sanitizeOpenAICapacityShedErrorForClient(payload []byte) ([]byte, bool) {
 		}
 		updated = next
 		changed = true
+
+		headersPath := prefix + "headers"
+		if headers := gjson.GetBytes(updated, headersPath); headers.IsObject() {
+			keys := make([]string, 0, 2)
+			headers.ForEach(func(key, _ gjson.Result) bool {
+				switch strings.ToLower(strings.TrimSpace(key.String())) {
+				case "retry-after", "retry-after-ms", "retry_after", "retry_after_ms":
+					keys = append(keys, key.String())
+				}
+				return true
+			})
+			for _, key := range keys {
+				next, err := sjson.DeleteBytes(updated, headersPath+"."+key)
+				if err != nil {
+					return payload, false
+				}
+				updated, changed = next, true
+			}
+			if len(keys) > 0 && len(gjson.GetBytes(updated, headersPath).Map()) == 0 {
+				next, err := sjson.DeleteBytes(updated, headersPath)
+				if err != nil {
+					return payload, false
+				}
+				updated = next
+			}
+		}
+		for _, key := range []string{"retry_after", "retry_after_ms", "resets_at", "resets_in_seconds"} {
+			if gjson.GetBytes(updated, prefix+key).Exists() {
+				next, err := sjson.DeleteBytes(updated, prefix+key)
+				if err != nil {
+					return payload, false
+				}
+				updated, changed = next, true
+			}
+		}
 		messagePath := prefix + "message"
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(gjson.GetBytes(payload, messagePath).Str)), gatewayprotocol.OpenAIModelAtCapacityPrefix) {
 			updated, err = sjson.SetBytes(updated, messagePath, openAIReplayUnsafeTransientFailureMessage)
@@ -1694,7 +1729,7 @@ func (s *OpenAIGatewayService) newOpenAIStreamFailoverError(
 		StatusCode:             statusCode,
 		ResponseBody:           body,
 		ResponseHeaders:        headers,
-		RetryableOnSameAccount: openAIStreamFailedEventRetryableOnSameAccount(account, payload, message),
+		RetryableOnSameAccount: openAIStreamFailedEventRetryableOnSameAccountWithHeaders(account, headers, payload, message),
 	}
 	if IsOpenAIGenericUpstreamFailureBody(payload) && !openAIResponseFailureReportsUsage(payload) {
 		failoverErr.Reason = openAIHTTP200GenericFailureReason
@@ -1703,6 +1738,7 @@ func (s *OpenAIGatewayService) newOpenAIStreamFailoverError(
 	if requestScopedCapacity {
 		failoverErr.Scope = domain.GatewayFailureScopeRequest
 		failoverErr.SameAccountRetryDelay = gatewayprotocol.OpenAIRequestScopedRetryDelay(headers, payload)
+		failoverErr.UpstreamRetryAfter = gatewayprotocol.OpenAIUpstreamRetryAfterDelay(headers, payload)
 	} else if statusCode == http.StatusBadGateway && shouldCountOpenAIStreamBadGatewayFailure(payload, message) &&
 		s != nil && s.rateLimitService != nil && account != nil {
 		failureCtx := context.Background()
@@ -2537,6 +2573,14 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 	contentType := resp.Header.Get("Content-Type")
 	if contentType == "" {
 		contentType = "application/json"
+	}
+	// The body was accepted as JSON above, so a text/event-stream declaration
+	// on the upstream response would make clients parse the JSON as SSE.
+	// Set the header explicitly: c.Data keeps an existing Content-Type that
+	// writeOpenAIPassthroughResponseHeaders copied from the upstream.
+	if isEventStreamResponse(resp.Header) {
+		contentType = "application/json"
+		c.Writer.Header().Set("Content-Type", contentType)
 	}
 	if originalModel != "" && mappedModel != "" && originalModel != mappedModel {
 		body = s.replaceModelInResponseBody(body, mappedModel, originalModel)

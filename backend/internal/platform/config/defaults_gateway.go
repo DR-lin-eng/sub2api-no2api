@@ -7,6 +7,8 @@ import (
 )
 
 func setGatewayDefaults() {
+	viper.SetDefault("gateway.composite_account_pools_enabled", false)
+	viper.SetDefault("gateway.upstream_gzip_request_hosts", []string{})
 	viper.SetDefault("gateway.disable_openai_transport_error_cooldown", false)
 	viper.SetDefault("gateway.min_output_tokens", 128)
 	// Gateway

@@ -41,6 +41,13 @@ func (h *GatewayHandler) forwardMessagesWithGroupFallback(c *gin.Context, req *m
 
 // forwardMessagesInGroup returns a new key only when fallback-group admission succeeds.
 func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesRequest, session messagesSession, group messagesBillingGroup, sessionLeases *service.SessionSlotLeases) *service.APIKey {
+	poolDenials := newCompositePoolPlatformDenials()
+	if compositePoolAttemptPolicyApplies(c, group.key) && h.rejectCompositePoolCyberSessionBlocked(c, group.key, req.body, req.model, cyberBlockFormatAnthropic) {
+		return nil
+	}
+
+	schedulingCtx := c.Request.Context()
+	schedulingGroupID := group.key.GroupID
 	fs := NewFailoverState(h.maxAccountSwitches, session.bound)
 	var attemptedAccountIDs []int64
 	for {
@@ -57,8 +64,14 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			zap.Bool("has_bound_session", session.bound),
 			zap.Int("failed_account_count", len(fs.FailedAccountIDs)),
 		)
-		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), group.key.GroupID, session.key, req.model, fs.FailedAccountIDs, req.parsed.MetadataUserID, req.subject.UserID)
+		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(poolDenials.context(schedulingCtx), schedulingGroupID, session.key, req.model, fs.FailedAccountIDs, req.parsed.MetadataUserID, req.subject.UserID)
 		if err != nil {
+			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
+				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, func(c *gin.Context, status int, code, message string) {
+					h.handleStreamingAwareError(c, status, code, message, req.streamStarted)
+				})
+				return nil
+			}
 
 			if h.retryMessagesSelection(c, req, session, group, fs, err) {
 				continue
@@ -66,6 +79,22 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			return nil
 		}
 		account := selection.Account
+		selectionCtx, schedulingKey, fallbackSelected := compositeSelectionScope(schedulingCtx, group.key, selection)
+		if fallbackSelected {
+			schedulingCtx, schedulingGroupID = selectionCtx, schedulingKey.GroupID
+		}
+		if schedulingKey.Group != nil && schedulingKey.Group.Platform == service.PlatformComposite && account.Platform == service.PlatformOpenAI && !schedulingKey.Group.AllowMessagesDispatch {
+			if selection.ReleaseFunc != nil {
+				selection.ReleaseFunc()
+			}
+			if service.GenericCompositePoolActive(selectionCtx) {
+				poolDenials.reject(account, compositePoolAttemptPolicyFailure{MessagesDispatchForbidden: true})
+				fs.ExcludeAccount(account.ID)
+				continue
+			}
+			h.handleStreamingAwareError(c, http.StatusForbidden, "permission_error", "This group does not allow /v1/messages dispatch", req.streamStarted)
+			return nil
+		}
 		setOpsSelectedAccount(c, account.ID, account.Platform)
 
 		// [DEBUG-STICKY] 打印账号选择结果
@@ -81,7 +110,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		if h.interceptMessages(c, req, selection) {
 			return nil
 		}
-		accountRelease, admission := h.acquireMessagesAccount(c, req, session, group.key.GroupID, selection, fs, sessionLeases)
+		accountRelease, admission := h.acquireMessagesAccount(c, req, session, schedulingKey.GroupID, selection, fs, sessionLeases)
 		switch admission {
 		case messagesAccountReselect:
 			continue
@@ -89,8 +118,64 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			return nil
 		}
 		account = selection.Account
+		attemptReq := *req
+		attemptReq.poolAttempt = service.GenericCompositePoolActive(selectionCtx) || fallbackSelected
+		attemptReq.forwardCtx = selectionCtx
+		if fallbackSelected {
+			attemptReq.billingMapping = &req.mapping
+		}
+		attemptReq.delegatedForward, attemptReq.delegatedOpenAIResult = false, nil
+		if service.GenericCompositePoolActive(selectionCtx) {
+			policy := evaluateCompositePoolAttemptPolicyForBillingGroup(selectionCtx, h.billingCacheService, h.openAIGatewayService, group.key, schedulingKey, group.subscription, account, req.model, false)
+			if account.Platform == service.PlatformOpenAI && !schedulingKey.Group.AllowMessagesDispatch {
+				policy.Failure.MessagesDispatchForbidden = true
+			}
+			if policy.Failure.denied() {
+				if accountRelease != nil {
+					accountRelease()
+				}
+				poolDenials.reject(account, policy.Failure)
+				if !policy.Failure.deniesPlatform() {
+					fs.ExcludeAccount(account.ID)
+				}
+				continue
+			}
+			attemptReq.forwardCtx, attemptReq.mapping = policy.AttemptCtx, policy.Mapping
+		}
+		if fallbackSelected && !service.GenericCompositePoolActive(selectionCtx) {
+			model := req.model
+			if rewritten, ok := service.ResolvedUpstreamModelFromContext(selectionCtx); ok {
+				model = rewritten
+			}
+			attemptReq.mapping, _ = h.gatewayService.ResolveChannelMappingAndRestrict(selectionCtx, schedulingKey.GroupID, model)
+			if !attemptReq.mapping.Mapped && model != req.model {
+				attemptReq.mapping.Mapped, attemptReq.mapping.MappedModel = true, model
+			}
+		}
+		policyBody, changed, policyErr := applyCompositePoolReasoningPolicy(c, selectionCtx, schedulingKey, account, attemptParsedReq.Body.Bytes())
+		if fallbackSelected {
+			policyBody, changed, policyErr = applySelectedAccountReasoningPolicy(c, schedulingKey, account, attemptParsedReq.Body.Bytes())
+		}
+		if policyErr != nil {
+			if accountRelease != nil {
+				accountRelease()
+			}
+			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+			h.handleStreamingAwareError(c, http.StatusForbidden, "permission_error", policyErr.Error(), req.streamStarted)
+			return nil
+		}
+		if changed {
+			if err := attemptParsedReq.ReplaceBody(policyBody); err != nil {
+				if accountRelease != nil {
+					accountRelease()
+				}
+				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to apply reasoning effort policy")
+				return nil
+			}
+		}
 		attemptedAccountIDs = append(attemptedAccountIDs, account.ID)
-		result, writerSizeBeforeForward, err, sent := h.sendMessagesAttempt(c, req, session, account, attemptParsedReq, fs, accountRelease)
+		result, writerSizeBeforeForward, err, sent := h.sendMessagesAttempt(c, &attemptReq, session, account, attemptParsedReq, fs, accountRelease)
+		req.streamStarted = attemptReq.streamStarted
 		if !sent {
 			return nil
 		}
@@ -114,18 +199,18 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 				}
 				return nil
 			}
-			h.logMessagesForwardError(c, req, account, writerSizeBeforeForward, err)
+			h.logMessagesForwardError(c, &attemptReq, account, writerSizeBeforeForward, err)
 			if result != nil {
 				sessionLeases.Forget()
-				h.submitMessagesUsage(c, req, group, account, attemptParsedReq, fs.ForceCacheBilling, result)
+				h.submitMessagesUsage(c, &attemptReq, group, account, attemptParsedReq, fs.ForceCacheBilling, result)
 			}
 			return nil
 		}
 
 		h.incrementMessagesRPM(c, req.log, account)
-		h.commitMessagesStickySession(c, req, session, group.key.GroupID, account, attemptedAccountIDs)
+		h.commitMessagesStickySession(c, req, session, schedulingKey.GroupID, account, attemptedAccountIDs)
 		sessionLeases.Forget()
-		h.submitMessagesUsage(c, req, group, account, attemptParsedReq, fs.ForceCacheBilling, result)
+		h.submitMessagesUsage(c, &attemptReq, group, account, attemptParsedReq, fs.ForceCacheBilling, result)
 		return nil
 	}
 }
@@ -164,7 +249,7 @@ func (h *GatewayHandler) resolveMessagesFallbackGroup(c *gin.Context, req *messa
 			return nil
 		}
 		// 兜底重试按"直接请求兜底分组"处理：清除强制平台，允许按分组平台调度
-		ctx := context.WithValue(c.Request.Context(), ctxkey.ForcePlatform, "")
+		ctx := context.WithValue(service.WithoutCompositeRouteContext(c.Request.Context()), ctxkey.ForcePlatform, "")
 		c.Request = c.Request.WithContext(ctx)
 
 		return fallbackAPIKey
@@ -278,7 +363,10 @@ func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesReques
 	c.Set("parsed_request", attemptParsedReq)
 	var result *service.ForwardResult
 	var err error
-	requestCtx := c.Request.Context()
+	requestCtx := req.forwardCtx
+	if requestCtx == nil {
+		requestCtx = c.Request.Context()
+	}
 	if fs.SwitchCount > 0 {
 		requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
 	}
@@ -287,7 +375,15 @@ func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesReques
 	}
 	// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
 	writerSizeBeforeForward := c.Writer.Size()
-	if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
+	if req.poolAttempt && compositePoolAccountDelegatesToOpenAI(account) {
+		req.delegatedForward = true
+		if h.openAIGatewayService == nil {
+			return nil, writerSizeBeforeForward, service.ErrNoAvailableAccounts, true
+		}
+		req.delegatedOpenAIResult, err = h.openAIGatewayService.ForwardAsAnthropic(requestCtx, c, account, attemptBody, "", "")
+		result = adaptOpenAIForwardResultToForwardResult(req.delegatedOpenAIResult)
+		h.recordDelegatedCyberPolicyIfMarked(requestCtx, c, req.key, account, nil, req.model, attemptBody, err != nil, req.mapping)
+	} else if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
 		result, err = h.antigravityGatewayService.Forward(requestCtx, c, account, attemptBody, session.bound)
 	} else {
 		result, err = h.gatewayService.Forward(requestCtx, c, account, attemptParsedReq)

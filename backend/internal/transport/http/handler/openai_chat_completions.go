@@ -125,6 +125,9 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
+	if compositePoolAttemptPolicyApplies(c, apiKey) {
+		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+	}
 
 	if h.errorPassthroughService != nil {
 		service.BindErrorPassthroughService(c, h.errorPassthroughService)
@@ -180,13 +183,15 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	var lastFailoverErr *service.UpstreamFailoverError
 	var oauth429FailoverState service.OpenAIOAuth429FailoverState
 
+	poolDenials := newCompositePoolPlatformDenials()
+
 	for {
 		if failoverClientGone(c) {
 			return
 		}
 		reqLog.Debug("openai_chat_completions.account_selecting", zap.Int("excluded_account_count", len(failedAccountIDs)))
 		selection, scheduleDecision, err := h.gatewayService.SelectAccountWithSchedulerForCapability(
-			service.WithOpenAIStreamScheduling(c.Request.Context(), reqStream),
+			service.WithOpenAIStreamScheduling(poolDenials.context(c.Request.Context()), reqStream),
 			apiKey.GroupID,
 			"",
 			sessionHash,
@@ -200,6 +205,13 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			requestPlatform,
 		)
 		if err != nil {
+			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
+				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, func(c *gin.Context, status int, code, message string) {
+					h.handleStreamingAwareError(c, status, code, message, streamStarted)
+				})
+				return
+			}
+
 			if failoverClientGone(c) {
 				reqLog.Info("openai_chat_completions.account_select_aborted_client_disconnected", zap.Error(err))
 				return
@@ -258,13 +270,39 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			return
 		}
 		account = selection.Account
+		attemptCtx := c.Request.Context()
+		attemptChannelMapping := channelMapping
+		if compositePoolAttemptPolicyApplies(c, apiKey) {
+			policy := evaluateCompositePoolAttemptPolicy(attemptCtx, h.billingCacheService, h.gatewayService, apiKey, subscription, account, reqModel, false)
+			if policy.Failure.denied() {
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				poolDenials.reject(account, policy.Failure)
+				if !policy.Failure.deniesPlatform() {
+					addFailedAccountID(&failedAccountIDs, account.ID)
+				}
+				continue
+			}
+			attemptCtx, attemptChannelMapping = policy.AttemptCtx, policy.Mapping
+		}
 
 		service.SetOpsLatencyMs(c, service.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
 		forwardStart := time.Now()
 
 		forwardBody := body
-		if channelMapping.Mapped {
-			forwardBody = h.gatewayService.ReplaceModelInBody(body, channelMapping.MappedModel)
+		if attemptChannelMapping.Mapped {
+			forwardBody = h.gatewayService.ReplaceModelInBody(body, attemptChannelMapping.MappedModel)
+		}
+		if policyBody, changed, policyErr := applyCompositePoolReasoningPolicy(c, c.Request.Context(), apiKey, account, forwardBody); policyErr != nil {
+			if accountReleaseFunc != nil {
+				accountReleaseFunc()
+			}
+			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+			h.handleStreamingAwareError(c, http.StatusForbidden, "permission_error", policyErr.Error(), streamStarted)
+			return
+		} else if changed {
+			forwardBody = policyBody
 		}
 		writerSizeBeforeForward := c.Writer.Size()
 		result, err := func() (*service.OpenAIForwardResult, error) {
@@ -273,14 +311,14 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 					accountReleaseFunc()
 				}
 			}()
-			return h.gatewayService.ForwardAsChatCompletions(c.Request.Context(), c, account, forwardBody, promptCacheKey, "")
+			return h.gatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, promptCacheKey, "")
 		}()
 		cyberBlockKeyChat, cyberPayloadHash := "", ""
 		if service.GetOpsCyberPolicy(c) != nil {
 			cyberBlockKeyChat = service.CyberSessionBlockKey(apiKey.ID, c, body)
 			cyberPayloadHash = usagePayloadHash()
 		}
-		h.recordCyberPolicyIfMarked(c, apiKey, account, subscription, reqModel, err != nil, cyberBlockKeyChat, clientRequestedUsageFields(c, channelMapping, reqModel, ""), cyberPayloadHash)
+		h.recordCyberPolicyIfMarkedWithUsageContext(attemptCtx, c, apiKey, account, subscription, reqModel, err != nil, cyberBlockKeyChat, clientRequestedUsageFields(c, attemptChannelMapping, reqModel, ""), cyberPayloadHash)
 
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
@@ -393,11 +431,11 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		clientIP := ip.GetClientIP(c)
 		inboundEndpoint := GetInboundEndpoint(c)
 		upstreamEndpoint := resolveOpenAIUpstreamEndpoint(c, account, result)
-		quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+		quotaPlatform := service.QuotaPlatform(attemptCtx, apiKey)
 		sessionID := service.ExtractClientSessionID(c)
 
 		cyberBlocked := service.GetOpsCyberPolicy(c) != nil
-		channelUsageFields := clientRequestedUsageFields(c, channelMapping, reqModel, result.UpstreamModel)
+		channelUsageFields := clientRequestedUsageFields(c, attemptChannelMapping, reqModel, result.UpstreamModel)
 		h.submitOpenAIUsageRecordTask(c.Request.Context(), result, func(ctx context.Context) {
 			if err := h.gatewayService.RecordUsage(ctx, &service.OpenAIRecordUsageInput{
 				Result:             result,

@@ -170,13 +170,14 @@ type providerAdapter struct {
 //
 //nolint:gochecknoglobals // 适配器表是只读静态数据，初始化后不变更。
 var ProviderAdapters = map[string]providerAdapter{
-	MonitorProviderOpenAI:   providerOpenAIChatAdapter,
-	MonitorProviderGrok:     providerGrokChatAdapter,
-	MonitorProviderKimi:     providerOpenAIChatAdapter,
-	MonitorProviderZhipu:    providerOpenAIChatAdapter,
-	MonitorProviderDeepseek: providerOpenAIChatAdapter,
-	MonitorProviderMiniMax:  providerOpenAIChatAdapter,
-	MonitorProviderOpenCode: providerOpenAIChatAdapter,
+	MonitorProviderOpenAI:      providerOpenAIChatAdapter,
+	MonitorProviderGrok:        providerGrokChatAdapter,
+	MonitorProviderKimi:        providerOpenAIChatAdapter,
+	MonitorProviderZhipu:       providerOpenAIChatAdapter,
+	MonitorProviderDeepseek:    providerOpenAIChatAdapter,
+	MonitorProviderMiniMax:     providerOpenAIChatAdapter,
+	MonitorProviderOpenCode:    providerOpenAIChatAdapter,
+	MonitorProviderOllamaCloud: providerOpenAIChatAdapter,
 	MonitorProviderAnthropic: {
 		buildPath: func(string) string { return providerAnthropicPath },
 		BuildBody: func(model, prompt string) ([]byte, error) {

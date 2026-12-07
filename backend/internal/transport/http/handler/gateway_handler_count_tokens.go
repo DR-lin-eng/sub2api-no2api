@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
@@ -158,7 +159,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 			}
 		} else {
 			// 开关关闭时保持原有路径，不增加账号并发 Redis 请求。
-			account, err = h.gatewayService.SelectAccountForModel(c.Request.Context(), apiKey.GroupID, sessionHash, parsedReq.Model)
+			account, err = h.gatewayService.SelectAccountForModelWithExclusions(c.Request.Context(), apiKey.GroupID, sessionHash, parsedReq.Model, failedAccountIDs)
 		}
 		if err != nil {
 			reqLog.Warn("gateway.count_tokens_select_account_failed", zap.Error(err))
@@ -177,6 +178,17 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 			markOpsRoutingCapacityLimited(c)
 			h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "No available accounts")
 			return
+		}
+		if !routing.GenericCompositePoolCountableAccount(account) {
+			if selection != nil && selection.ReleaseFunc != nil {
+				selection.ReleaseFunc()
+			}
+			if !routing.CompositePoolActive(c.Request.Context()) {
+				h.errorResponse(c, http.StatusNotFound, "not_found_error", "count_tokens endpoint is not supported for this platform")
+				return
+			}
+			addFailedAccountID(&failedAccountIDs, account.ID)
+			continue
 		}
 		setOpsSelectedAccount(c, account.ID, account.Platform)
 		if priorityAdmissionEnabled {

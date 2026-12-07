@@ -1,0 +1,1053 @@
+{
+  "schema_version": 1,
+  "project_baseline": "4cd683a518060f1b153f209bc36691d230a094de",
+  "upstream_base": "874e1b337a0d3b2c9c476454909cec1df119e8a7",
+  "upstream_head": "aa5d53fe81509314f371d53e3b3aa6495ac88b00",
+  "upstream_commit_count": 184,
+  "upstream_range_diff_sha256": "0c71d5cc8609550e3d602250541dcc23237f538bcd4b7e3848210669bbbd7b37",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261203/UPSTREAM_PRS.json",
+      "sha256": "b2ebb7c064c7e9bef7c0040b3d7940bbf9ed637aa0e32d9d3a6c7d731edd7ebb"
+    }
+  ],
+  "entries": [
+    {
+      "pr": 9250,
+      "merge_sha": "f8c9792d7b9d385ccec60fd3f8651753104d4722",
+      "title": "Merge pull request #9250 from HuntercodeT/fix/deps-dompurify-3.5.0",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9250",
+      "diff_sha256": "73bcc60695f811226b3365ac9182a810c3e2c8f96572c5e1758c8a8a7b365263",
+      "files": [
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml"
+      ],
+      "decision": "DOMPurify 固定到冻结上游 3.5.1，复用本站已有 HTML allowlist，不放宽动态 HTML 门禁。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9225,
+      "merge_sha": "725b235f97c8f704e03c293f4ea897eebe2790c5",
+      "title": "Merge pull request #9225 from debug-zhang/fix/3210-api-key-existence-oracle",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9225",
+      "diff_sha256": "73f54efbd4b31e8febb5f14a8da74e5baf6ee45b5c0b665097d320c2f5efcb1a",
+      "files": [
+        "backend/internal/service/api_key_service.go",
+        "backend/internal/service/api_key_service_custom_key_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/identity/api_key_service.go"
+      ],
+      "decision": "自定义 Key 格式失败、已占用和唯一约束竞态统一返回 API_KEY_UNAVAILABLE；保留本站创建上限与鉴权预筛。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9146,
+      "merge_sha": "5720d10c3813e248303217ca8f440da4bc196cb4",
+      "title": "Merge pull request #9146 from erywim/fix/balance-low-notify-dedup",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9146",
+      "diff_sha256": "d7d51345b91742bf8097eae12230389c9ad706af92cac58d407fd880f90560ae",
+      "files": [
+        "backend/internal/service/balance_notify_dedup_test.go",
+        "backend/internal/service/balance_notify_service.go",
+        "backend/internal/service/gateway_usage_billing.go",
+        "backend/internal/service/gateway_usage_billing_simple_mode_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/billing/balance_notify_service.go",
+        "backend/internal/application/gateway/gateway_usage_billing.go"
+      ],
+      "decision": "可靠结算 Applied 后生成 APIKeyID×RequestID 去重身份；重放同笔不重复通知，同日充值后再次越线可通知；旧无身份调用保留按日兼容。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9247,
+      "merge_sha": "ec68ce4f87cb73387a3745c13e34fe57f18e505b",
+      "title": "Merge pull request #9247 from Sjeary/fix/users-global-usage-sort",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9247",
+      "diff_sha256": "3c9a8ff64b911ea2e7d2076b3823bfb326b294196757341001ce3dc68186f916",
+      "files": [
+        "backend/internal/repository/user_repo.go",
+        "backend/internal/repository/user_repo_sort_integration_test.go",
+        "frontend/src/i18n/locales/en/admin/overview.ts",
+        "frontend/src/i18n/locales/zh/admin/overview.ts",
+        "frontend/src/views/admin/UsersView.vue",
+        "frontend/src/views/admin/__tests__/UsersView.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/infrastructure/repository/user_repo_usage_sort.go",
+        "frontend/src/features/admin-users/presentation/pages/UsersPage.vue"
+      ],
+      "decision": "用量按全部匹配用户在 SQL 分页前排序；统计边界与显示一致，聚合先限制匹配用户，保留零用量和唯一 ID 次序。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9223,
+      "merge_sha": "7a09fbf16770d07cae1e98dd4805fb0a6908d9cc",
+      "title": "Merge pull request #9223 from r266-tech/codex/ccswitch-codex-transport",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9223",
+      "diff_sha256": "81e0493e33a1284c2002a377b7a4e3c38bbeb0b3864ed47698e56ad3217b9052",
+      "files": [
+        "frontend/src/i18n/locales/en/dashboard.ts",
+        "frontend/src/i18n/locales/zh/dashboard.ts",
+        "frontend/src/utils/__tests__/ccswitchImport.spec.ts",
+        "frontend/src/utils/ccswitchImport.ts",
+        "frontend/src/views/user/KeysView.vue",
+        "frontend/src/views/user/__tests__/KeysView.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/core/utils/ccswitchImport.ts",
+        "frontend/src/features/keys/presentation/pages/KeysPage.vue"
+      ],
+      "decision": "CC Switch 导入提供 Codex HTTP/WebSocket 选择，保留本站模型默认值和鉴权头，不改全局 features。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9078,
+      "merge_sha": "49ef0328a5d8146cc18c458bfcf122327add562b",
+      "title": "Merge pull request #9078 from xidongyuandong/fix/codex-catalog-auto-refresh-v0.2.25",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9078",
+      "diff_sha256": "bb44197041878c1aed0803fb53618b7cb73889c93bc30b955c27e2cc6fca68f9",
+      "files": [
+        "backend/internal/server/routes/gateway.go",
+        "backend/internal/server/routes/gateway_models_pinned_test.go",
+        "frontend/src/api/__tests__/codex.spec.ts",
+        "frontend/src/api/codex.ts",
+        "frontend/src/components/keys/__tests__/UseKeyModal.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/transport/http/server/routes/gateway.go",
+        "frontend/src/features/keys/data/datasources/codexCatalogDatasource.ts"
+      ],
+      "decision": "format=codex 选择自动维护版本目录；新增 Key 使用弹窗下载，保留未知字段、8 MiB 上限和显式版本协商；普通 /models 仍返回本站本地目录，沿用 #9230 已完成的目录回退。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9224,
+      "merge_sha": "d63c48cf624d7407b3072e9847d44bce8860e309",
+      "title": "Merge pull request #9224 from debug-zhang/fix/8966-reasoning-only-completed",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9224",
+      "diff_sha256": "a7e6db036d4d4e90d40d806ce5f4030b4fbb570a45b904cc93d649e3dce8138d",
+      "files": [
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_gateway_responses_empty_completed_test.go",
+        "backend/internal/service/openai_silent_refusal.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_response_usage.go"
+      ],
+      "decision": "reasoning-only 终态无可见产物时视为空响应；仅首语义输出前可换号，工具调用和未知未来项仍视为可见。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9217,
+      "merge_sha": "57ddb49706a3038ce1b36e21b749e89d0e2fbddc",
+      "title": "Merge pull request #9217 from debug-zhang/fix/5010-proxy-circuit-diagnosis",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9217",
+      "diff_sha256": "c962a689b84e40bc87a4bbf4ed9ae5a1695f578379a59589ac519870b9a97f57",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/service/gateway_model_availability.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/model_availability_diagnosis_cache.go",
+        "backend/internal/service/model_availability_diagnosis_cache_test.go",
+        "backend/internal/service/openai_account_scheduler_test.go",
+        "backend/internal/service/openai_gateway_model_availability.go",
+        "backend/internal/service/openai_gateway_service.go",
+        "backend/internal/service/openai_image_size_routing_test.go",
+        "backend/internal/service/openai_legacy_scheduler_decision_test.go",
+        "backend/internal/service/openai_proxy_stream_circuit.go",
+        "backend/internal/service/openai_proxy_stream_circuit_test.go"
+      ],
+      "status": "adapted-refactored",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_proxy_stream_circuit.go",
+        "backend/internal/application/gateway/model_availability_diagnosis_cache.go"
+      ],
+      "decision": "熔断作用域改为账号×代理，保留本站无锁快照与迟到响应次序；错误诊断采用 1024 项/5s 有界 singleflight LRU，O(1) 淘汰代替上游满缓存扫描。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9236,
+      "merge_sha": "484625a239c348a4014cd1a8b6b95ef9f8f996b8",
+      "title": "Merge pull request #9236 from r266-tech/codex/antigravity-retry-after",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9236",
+      "diff_sha256": "febe0744bafb9916a513d776b3bb25509b82a9865398b057b7841f666dfc2145",
+      "files": [
+        "backend/internal/service/antigravity_bare429_scope.go",
+        "backend/internal/service/antigravity_gateway_claude.go",
+        "backend/internal/service/antigravity_gateway_compat.go",
+        "backend/internal/service/antigravity_gateway_gemini.go",
+        "backend/internal/service/antigravity_gateway_retry.go",
+        "backend/internal/service/antigravity_gateway_service.go",
+        "backend/internal/service/antigravity_retry_reset_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/antigravity/antigravity_gateway_retry_after.go",
+        "backend/internal/application/upstream/antigravity/antigravity_bare429_scope.go"
+      ],
+      "decision": "显式 Retry-After 不是 bare429；短等待保留重试预算，长等待冷却并携带真实429换号；保留既有 503 模型冷却及单账号退避。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 8302,
+      "merge_sha": "f7ec8b3ceef2076f2d8ee8e5ec702cbf099149d9",
+      "title": "Merge pull request #8302 from xz-dev/fix/http-bridge-unresolved-previous-response-id",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/8302",
+      "diff_sha256": "5a71178b66c594d5ba17d54a8132bc0907eeb133b533ce52ab996a333f3fe3d0",
+      "files": [
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_http_bridge_p2_test.go"
+      ],
+      "status": "adapted-final-reconciliation",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_http_bridge.go"
+      ],
+      "decision": "按 #9256 的最终边界校验 HTTP bridge opaque parent；不移植随后被修正的无条件首帧拒绝。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9256,
+      "merge_sha": "a2cd083dcec1a9dcc8a337c34ea05c5deda7fc40",
+      "title": "Merge pull request #9256 from Wei-Shaw/fix/ws-bridge-reconcile-8302",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9256",
+      "diff_sha256": "8f22893ddd0cdd892dc4f587bb1a11bf9d768cae7ea28604f7eac15ef060e963",
+      "files": [
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_http_bridge_p2_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_http_bridge.go"
+      ],
+      "decision": "连接内完成链、绑定同账号的 stateful API Key 首轮和 Grok 原生续链允许；其他 opaque parent 在出站前明确拒绝。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9252,
+      "merge_sha": "cd412f6c099603edcbc7cdce3cd9ab58b801c287",
+      "title": "Merge pull request #9252 from Wei-Shaw/fix/9183-capacity-shed-long-retry-after",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9252",
+      "diff_sha256": "94d3179ec3297aa4651336ca8d64650d2f3bf6676cbff9ab5b6897f1cd22160b",
+      "files": [
+        "backend/internal/handler/failover_loop.go",
+        "backend/internal/handler/openai_alpha_search.go",
+        "backend/internal/handler/openai_capacity_shed_retry_after_test.go",
+        "backend/internal/handler/openai_chat_completions.go",
+        "backend/internal/handler/openai_embeddings.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_images.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/openai_capacity_shed_test.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_upstream_errors.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/protocol/openai_capacity_retry.go",
+        "backend/internal/application/gateway/openai_stream_failure.go"
+      ],
+      "decision": "保留未经截断等待提示；超过8秒的非池凭据不原地盲重试，池模式保留配置预算；容量故障不封账号。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9253,
+      "merge_sha": "af6a5c3d0c7cc1bd4531cfedf2ce43670d2d1e88",
+      "title": "Merge pull request #9253 from Wei-Shaw/fix/9156-gpt-image-26-unified-generations",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9253",
+      "diff_sha256": "befeef22ae08bb27476fac8c025f0446a36a54e91310b99a929249e107ed5cff",
+      "files": [
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/openai_images.go",
+        "backend/internal/service/openai_images26_test.go",
+        "backend/internal/service/openai_images_direct.go",
+        "backend/internal/service/openai_images_responses.go",
+        "backend/internal/service/pricing_service.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_images.go",
+        "backend/internal/application/gateway/openai_images_direct.go"
+      ],
+      "decision": "统一 generations 接受图片/遮罩/markup输入，2.6及变体走原生路由；edits端点404/405只重试一次 unified generations，模型不存在不重试；保留本站默认 App Images 与旧版开关。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 8560,
+      "merge_sha": "9ac8925fe9930ddf9f395eca843750a27a89362d",
+      "title": "Merge pull request #8560 from weicheng59/fix/openai-capacity-shed-strip-retry-after",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/8560",
+      "diff_sha256": "b584541f2813e40242d04702b4e4e050fe81b09cef473acff1628df70dee9bc2",
+      "files": [
+        "backend/internal/handler/failover_loop.go",
+        "backend/internal/handler/failover_loop_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/service/openai_capacity_shed_test.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_ws_v2_passthrough_adapter.go",
+        "backend/internal/service/openai_ws_v2_passthrough_lifecycle_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_passthrough.go",
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go"
+      ],
+      "decision": "复用本项目 #270 已有容量重试；补客户端副本剥离容量重试延时和 WS 有界同号重试；原始诊断、真实配额429及显式禁重试不变。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9214,
+      "merge_sha": "2f39007e8641daab51310f84a29d8037bb17741b",
+      "title": "Merge pull request #9214 from dzolv/fix/ws-http-bridge-window-and-delegation",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9214",
+      "diff_sha256": "88686ae6b9cfa3c667714e66c0155233c32b50511b0032696b546a9747165e36",
+      "files": [
+        "backend/internal/service/openai_responses_input_compat.go",
+        "backend/internal/service/openai_tool_continuation.go",
+        "backend/internal/service/openai_tool_continuation_test.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_forwarder_ingress_test.go",
+        "backend/internal/service/openai_ws_forwarder_payload.go",
+        "backend/internal/service/openai_ws_http_bridge_resume_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_frame.go",
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_http_bridge.go",
+        "backend/internal/application/protocol/openai_tool_continuation.go"
+      ],
+      "decision": "逐帧窗口身份优先于握手；HTTP bridge窗口变更清理旧回放；有名字无call_id的独立派发输入不误判为工具续链，复用本站有界历史预算。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9251,
+      "merge_sha": "4f621a5a10c1e99882d5af4adc96de64f5f2ad2b",
+      "title": "Merge pull request #9251 from dzolv/fix/gemini-list-models-pagination",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9251",
+      "diff_sha256": "fcb870ea4fb6ba25e9451b13e96b6ca172bf51cf443673504357927188f000f9",
+      "files": [
+        "backend/internal/handler/gemini_mixed_models_test.go",
+        "backend/internal/handler/gemini_v1beta_handler.go",
+        "backend/internal/service/gemini_models_endpoints.go",
+        "backend/internal/service/gemini_models_endpoints_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/gemini/gemini_models_query.go",
+        "backend/internal/transport/http/handler/gemini_v1beta_handler.go"
+      ],
+      "decision": "分页仅放行pageSize/pageToken，经URL编码不转发客户端key或任意参数；静态和声明式元数据路径保持当前 owner。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9254,
+      "merge_sha": "3f99496496323d2af30ad0ec044451ef2e58a3ea",
+      "title": "Merge pull request #9254 from Sjeary/fix/users-mobile-layout",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9254",
+      "diff_sha256": "9c5b4cbcc0e5cfe009a27ec2f9635d4591b2b5a56597836ade443cb293955d27",
+      "files": [
+        "frontend/src/components/common/DataTable.vue",
+        "frontend/src/components/user/PlatformUsageBreakdown.vue",
+        "frontend/src/components/user/UserAttributesConfigModal.vue",
+        "frontend/src/components/user/__tests__/PlatformUsageBreakdown.spec.ts",
+        "frontend/src/views/admin/UsersView.vue"
+      ],
+      "status": "adapted-current-layout",
+      "current_owners": [
+        "frontend/src/common/widgets/data/DataTable.vue",
+        "frontend/src/features/admin-users/presentation/widgets/UsersTableToolbar.vue",
+        "frontend/src/features/subscriptions/presentation/widgets/PlatformUsageBreakdown.vue"
+      ],
+      "decision": "保留主线已有移动卡片重构，补长邮箱换行、下拉边界及触屏/键盘可开启的平台明细。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9255,
+      "merge_sha": "c589c121ec918e82055efca348a69a11f23f2aa2",
+      "title": "Merge pull request #9255 from zanyatta/fix/xai-input-too-large",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9255",
+      "diff_sha256": "6f38d459f6a5fa7cc695f8f15bebaf52af6fc0479363b298c2bb4f9ef9e9c2bf",
+      "files": [
+        "backend/internal/service/grok_context_length_exceeded_test.go",
+        "backend/internal/service/grok_upstream_errors.go",
+        "backend/internal/service/openai_gateway_upstream_errors.go",
+        "backend/internal/service/openai_upstream_client_error.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/grok/grok_context_window.go",
+        "backend/internal/application/gateway/openai_gateway_upstream_errors.go"
+      ],
+      "decision": "xAI input_too_large 转为明确 context_length_exceeded，窗口仅取同条上游错误或正整数响应头，其他平台错误不变。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9258,
+      "merge_sha": "eb413d9b3922be9fd7374abe18741b8b86189561",
+      "title": "Merge pull request #9258 from zriyox/fix/payment-expired-order-recovery",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9258",
+      "diff_sha256": "1dc8d9bc3eefeb5f612832f27a0f82be6c011fd952d036ac369d18849ff5ed11",
+      "files": [
+        "backend/internal/service/payment_fulfillment.go",
+        "backend/internal/service/payment_fulfillment_test.go",
+        "backend/internal/service/payment_order_lifecycle.go",
+        "backend/internal/service/payment_order_lifecycle_test.go",
+        "backend/internal/service/payment_service.go"
+      ],
+      "status": "adapted-opt-in",
+      "current_owners": [
+        "backend/internal/modules/payment/usecase/payment_confirmation.go",
+        "backend/internal/modules/payment/usecase/payment_order_lifecycle.go"
+      ],
+      "decision": "已验证成功支付可显式启用超期恢复；默认保留本站30分钟报价预留契约。查询失败保留pending最多1小时；既有验签、商户、金额和幂等履约不变。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 7114,
+      "merge_sha": "b8de02a482449412a4cc56827464da896d47952f",
+      "title": "Merge pull request #7114 from alfadb/feature/composite-ollama-unified",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7114",
+      "diff_sha256": "5c123326e7e3aebb8be9b3ecbfff2fb88d86e1b02877b24b8308e2cdb0117341",
+      "files": [
+        "backend/cmd/server/wire_gen.go",
+        "backend/ent/channelmonitor/channelmonitor.go",
+        "backend/ent/channelmonitorrequesttemplate/channelmonitorrequesttemplate.go",
+        "backend/ent/migrate/schema.go",
+        "backend/ent/schema/channel_monitor.go",
+        "backend/ent/schema/channel_monitor_request_template.go",
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/domain/constants.go",
+        "backend/internal/domain/platforms.go",
+        "backend/internal/domain/platforms_test.go",
+        "backend/internal/handler/admin/account_handler.go",
+        "backend/internal/handler/admin/channel_handler_test.go",
+        "backend/internal/handler/admin/channel_monitor_handler.go",
+        "backend/internal/handler/admin/channel_monitor_template_handler.go",
+        "backend/internal/handler/admin/group_handler_platform_test.go",
+        "backend/internal/handler/composite_generic_pool_messages_test.go",
+        "backend/internal/handler/composite_generic_pool_text_endpoints_test.go",
+        "backend/internal/handler/composite_platform.go",
+        "backend/internal/handler/composite_platform_pool_test.go",
+        "backend/internal/handler/composite_platform_test.go",
+        "backend/internal/handler/composite_pool_attempt_policy.go",
+        "backend/internal/handler/composite_pool_attempt_policy_test.go",
+        "backend/internal/handler/composite_pool_audit_r6_test.go",
+        "backend/internal/handler/composite_pool_audit_r7_test.go",
+        "backend/internal/handler/composite_pool_delegated_cyber_test.go",
+        "backend/internal/handler/composite_pool_gemini_credentials_test.go",
+        "backend/internal/handler/composite_pool_reasoning_policy_generic_test.go",
+        "backend/internal/handler/dto/account_mapper_ollama_cloud_usage_test.go",
+        "backend/internal/handler/dto/mappers.go",
+        "backend/internal/handler/endpoint.go",
+        "backend/internal/handler/endpoint_upstream_record_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_ollama_cloud_models_test.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/grok_media.go",
+        "backend/internal/handler/openai_chat_completions.go",
+        "backend/internal/handler/openai_gateway_count_tokens.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/ops_error_logger.go",
+        "backend/internal/handler/wire.go",
+        "backend/internal/model/error_passthrough_rule.go",
+        "backend/internal/model/error_passthrough_rule_test.go",
+        "backend/internal/pkg/ctxkey/ctxkey.go",
+        "backend/internal/repository/account_repo_ollama_cloud_usage.go",
+        "backend/internal/repository/account_repo_ollama_cloud_usage_integration_test.go",
+        "backend/internal/repository/account_repo_ollama_cloud_usage_test.go",
+        "backend/internal/repository/custom_admin_key_review_test.go",
+        "backend/internal/repository/proxy_repo_upstream_billing_probe_test.go",
+        "backend/internal/repository/scheduler_cache.go",
+        "backend/internal/repository/scheduler_cache_ollama_cloud_test.go",
+        "backend/internal/server/api_contract_test.go",
+        "backend/internal/server/routes/composite_platform_test.go",
+        "backend/internal/server/routes/custom_admin_key_group_models_test.go",
+        "backend/internal/server/routes/gateway.go",
+        "backend/internal/server/routes/gateway_composite_cross_platform_dispatch_test.go",
+        "backend/internal/server/routes/gateway_composite_pool_attempt_policy_test.go",
+        "backend/internal/server/routes/gateway_composite_pool_continuation_test.go",
+        "backend/internal/server/routes/gateway_composite_pool_policy_test.go",
+        "backend/internal/server/routes/gateway_composite_pool_test.go",
+        "backend/internal/server/routes/gateway_ollama_cloud_family_routing_test.go",
+        "backend/internal/service/account.go",
+        "backend/internal/service/account_codex_fingerprint_seed_lifecycle_test.go",
+        "backend/internal/service/account_ollama_cloud_mode_test.go",
+        "backend/internal/service/account_ollama_cloud_pricing_gate.go",
+        "backend/internal/service/account_ollama_cloud_pricing_gate_test.go",
+        "backend/internal/service/account_ollama_cloud_whitelist_test.go",
+        "backend/internal/service/account_scheduling_threshold_eval.go",
+        "backend/internal/service/account_scheduling_threshold_eval_test.go",
+        "backend/internal/service/account_service.go",
+        "backend/internal/service/account_test_service.go",
+        "backend/internal/service/account_test_service_cn_adaptive.go",
+        "backend/internal/service/account_test_service_ollama_cloud_test.go",
+        "backend/internal/service/adaptive_api_protocol_test.go",
+        "backend/internal/service/admin_account.go",
+        "backend/internal/service/admin_group.go",
+        "backend/internal/service/admin_service.go",
+        "backend/internal/service/admin_service_create_user_test.go",
+        "backend/internal/service/anthropic_apikey_auth.go",
+        "backend/internal/service/anthropic_apikey_auth_ollama_test.go",
+        "backend/internal/service/billing_cache_service.go",
+        "backend/internal/service/billing_inflight_reservation.go",
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/channel_monitor_checker.go",
+        "backend/internal/service/channel_monitor_checker_body_test.go",
+        "backend/internal/service/channel_monitor_const.go",
+        "backend/internal/service/channel_monitor_ollama_cloud_test.go",
+        "backend/internal/service/channel_monitor_quota_fetcher.go",
+        "backend/internal/service/channel_monitor_template_types.go",
+        "backend/internal/service/channel_monitor_validate.go",
+        "backend/internal/service/channel_service.go",
+        "backend/internal/service/channel_service_test.go",
+        "backend/internal/service/cn_providers_test.go",
+        "backend/internal/service/composite_account_claims.go",
+        "backend/internal/service/composite_account_claims_test.go",
+        "backend/internal/service/composite_antigravity_mixed_claim_test.go",
+        "backend/internal/service/composite_claim_tier_test.go",
+        "backend/internal/service/composite_generic_pool.go",
+        "backend/internal/service/composite_generic_pool_scheduling_test.go",
+        "backend/internal/service/composite_model_route.go",
+        "backend/internal/service/composite_ollama_ownership_test.go",
+        "backend/internal/service/composite_ownership_cache_test.go",
+        "backend/internal/service/composite_platform.go",
+        "backend/internal/service/composite_platform_test.go",
+        "backend/internal/service/composite_pool_attempt_policy_test.go",
+        "backend/internal/service/composite_pool_audit_r5_test.go",
+        "backend/internal/service/composite_pool_audit_r6_test.go",
+        "backend/internal/service/composite_pool_audit_r7_test.go",
+        "backend/internal/service/composite_pool_contract_test.go",
+        "backend/internal/service/composite_pool_openai_chain_test.go",
+        "backend/internal/service/composite_pool_policy.go",
+        "backend/internal/service/composite_route_resolver.go",
+        "backend/internal/service/domain_constants.go",
+        "backend/internal/service/gateway_anthropic_base_url_test.go",
+        "backend/internal/service/gateway_anthropic_passthrough.go",
+        "backend/internal/service/gateway_anthropic_upstream_target_url_test.go",
+        "backend/internal/service/gateway_cache_compatibility_boundary_test.go",
+        "backend/internal/service/gateway_count_tokens.go",
+        "backend/internal/service/gateway_forward.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gateway_forward_as_responses.go",
+        "backend/internal/service/gateway_gemini_anthropic_chain_guard_test.go",
+        "backend/internal/service/gateway_hotpath_optimization_test.go",
+        "backend/internal/service/gateway_ollama_cloud_pricing_preflight_test.go",
+        "backend/internal/service/gateway_record_usage_test.go",
+        "backend/internal/service/gateway_request_pricing.go",
+        "backend/internal/service/gateway_scheduling.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/gateway_systemone_test.go",
+        "backend/internal/service/gateway_upstream_record_test.go",
+        "backend/internal/service/gateway_upstream_request.go",
+        "backend/internal/service/gateway_usage_billing.go",
+        "backend/internal/service/model_pricing_resolver.go",
+        "backend/internal/service/ollama_cloud_dynamic_catalog_pricing_test.go",
+        "backend/internal/service/ollama_cloud_messages_max_tokens.go",
+        "backend/internal/service/ollama_cloud_messages_max_tokens_test.go",
+        "backend/internal/service/ollama_cloud_models.go",
+        "backend/internal/service/ollama_cloud_models_test.go",
+        "backend/internal/service/ollama_cloud_platform_routing_test.go",
+        "backend/internal/service/ollama_cloud_pricing_test.go",
+        "backend/internal/service/ollama_cloud_scheduling_test.go",
+        "backend/internal/service/ollama_cloud_usage.go",
+        "backend/internal/service/ollama_cloud_usage_test.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_account_scheduler_test.go",
+        "backend/internal/service/openai_apikey_responses_probe.go",
+        "backend/internal/service/openai_apikey_responses_probe_test.go",
+        "backend/internal/service/openai_codex_models_service.go",
+        "backend/internal/service/openai_codex_models_service_test.go",
+        "backend/internal/service/openai_composite_pool_prev_binding_test.go",
+        "backend/internal/service/openai_composite_pool_scheduling_test.go",
+        "backend/internal/service/openai_composite_pool_sticky_nil_test.go",
+        "backend/internal/service/openai_embeddings.go",
+        "backend/internal/service/openai_gateway_cc_pipeline.go",
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_gateway_chat_completions_raw.go",
+        "backend/internal/service/openai_gateway_conversation_guard_test.go",
+        "backend/internal/service/openai_gateway_count_tokens.go",
+        "backend/internal/service/openai_gateway_deepseek_input_image_test.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_gateway_messages.go",
+        "backend/internal/service/openai_gateway_messages_anthropic_native.go",
+        "backend/internal/service/openai_gateway_messages_chat_fallback.go",
+        "backend/internal/service/openai_gateway_messages_chat_fallback_ollama_test.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_billing_gate_test.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_cc_reasoning.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_cc_reasoning_test.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_max_tokens.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_max_tokens_test.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_pricing_preflight.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_pricing_preflight_test.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback_ollama_test.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_gateway_service.go",
+        "backend/internal/service/openai_gateway_stateless_field_error_test.go",
+        "backend/internal/service/openai_gateway_usage.go",
+        "backend/internal/service/openai_model_mapping.go",
+        "backend/internal/service/openai_ws_forwarder_support.go",
+        "backend/internal/service/opencode_go.go",
+        "backend/internal/service/ops_upstream_context.go",
+        "backend/internal/service/platform_catalog.go",
+        "backend/internal/service/platform_catalog_test.go",
+        "backend/internal/service/platform_list_test.go",
+        "backend/internal/service/pricing_service.go",
+        "backend/internal/service/provider_profile.go",
+        "backend/internal/service/ratelimit_service_403_html_test.go",
+        "backend/internal/service/ratelimit_service_scheduling_threshold_test.go",
+        "backend/internal/service/scheduler_snapshot_bulk_event_test.go",
+        "backend/internal/service/setting_service_platform_threshold_test.go",
+        "backend/internal/service/upstream_billing_probe.go",
+        "backend/internal/service/upstream_billing_probe_test.go",
+        "backend/internal/service/upstream_models.go",
+        "backend/internal/service/upstream_models_test.go",
+        "backend/internal/service/usage_pricing_context_test.go",
+        "backend/migrations/243_ollama_cloud_channel_monitor_provider.sql",
+        "backend/migrations/ollama_cloud_platform_migration_test.go",
+        "frontend/src/api/__tests__/settings.authSourceDefaults.spec.ts",
+        "frontend/src/api/admin/channelMonitor.ts",
+        "frontend/src/api/admin/settings.ts",
+        "frontend/src/components/account/AccountUsageCell.vue",
+        "frontend/src/components/account/BulkEditAccountModal.vue",
+        "frontend/src/components/account/CreateAccountModal.vue",
+        "frontend/src/components/account/EditAccountModal.vue",
+        "frontend/src/components/account/OllamaCloudUsageCell.vue",
+        "frontend/src/components/account/OllamaCloudUsageSettings.vue",
+        "frontend/src/components/account/__tests__/AccountUsageCell.spec.ts",
+        "frontend/src/components/account/__tests__/CreateAccountModal.spec.ts",
+        "frontend/src/components/account/__tests__/EditAccountModal.spec.ts",
+        "frontend/src/components/account/__tests__/OllamaCloudUsageCell.spec.ts",
+        "frontend/src/components/account/__tests__/credentialsBuilder.cnAdaptive.spec.ts",
+        "frontend/src/components/account/__tests__/credentialsBuilder.platformCatalog.spec.ts",
+        "frontend/src/components/account/credentialsBuilder.ts",
+        "frontend/src/components/admin/monitor/MonitorFiltersBar.vue",
+        "frontend/src/components/admin/monitor/MonitorFormDialog.vue",
+        "frontend/src/components/admin/monitor/MonitorTemplateManagerDialog.vue",
+        "frontend/src/components/admin/user/UserPlatformQuotaModal.vue",
+        "frontend/src/components/admin/user/__tests__/UserPlatformQuotaModal.spec.ts",
+        "frontend/src/components/common/PlatformIcon.vue",
+        "frontend/src/components/keys/UseKeyModal.vue",
+        "frontend/src/components/user/monitor/MonitorCard.vue",
+        "frontend/src/components/user/monitor/ProviderIcon.vue",
+        "frontend/src/composables/__tests__/useModelWhitelist.spec.ts",
+        "frontend/src/composables/useChannelMonitorFormat.ts",
+        "frontend/src/composables/useModelWhitelist.ts",
+        "frontend/src/constants/__tests__/platforms.spec.ts",
+        "frontend/src/constants/channelMonitor.ts",
+        "frontend/src/constants/platformCatalog.builtin.json",
+        "frontend/src/constants/platformCatalog.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/en/admin/overview.ts",
+        "frontend/src/i18n/locales/en/dashboard.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/overview.ts",
+        "frontend/src/i18n/locales/zh/dashboard.ts",
+        "frontend/src/types/index.ts",
+        "frontend/src/utils/keyGroupProviders.ts",
+        "frontend/src/utils/platformColors.ts",
+        "frontend/src/views/admin/GroupsView.vue",
+        "frontend/src/views/admin/__tests__/ChannelMonitorView.grok.spec.ts",
+        "frontend/src/views/admin/__tests__/SettingsView.spec.ts",
+        "frontend/src/views/admin/__tests__/channelPlatformOptions.spec.ts"
+      ],
+      "status": "adapted-refactored-opt-in",
+      "current_owners": [
+        "backend/internal/application/routing/composite_route_resolver.go",
+        "backend/internal/application/gateway/composite_pool_accounts.go",
+        "backend/internal/domain/account_ollama_cloud.go",
+        "backend/internal/transport/http/handler/composite_pool_attempt.go"
+      ],
+      "decision": "补齐Ollama独立平台、两种额度模式、三协议、定价准入、目录/配额/监控和组合账号池。显式route优先，精确声明高于通配；跨平台自动归属默认关闭，升级后可开启。池请求的渠道/配额/计费按实际attempt平台，保留可靠队列、现有优先级/负载/粘性/释放链。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9269,
+      "merge_sha": "8cd45b9990521fbf343bc9eb0dfbd40b76b0ad81",
+      "title": "Merge pull request #9269 from Wei-Shaw/fix/vue-i18n-ghsa-9qc3-h48f-7h96",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9269",
+      "diff_sha256": "7f92369e76bfc2deacb444677a0950e5933477651d833e4ab9fdd12757976080",
+      "files": [
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml"
+      ],
+      "status": "already-covered",
+      "current_owners": [
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml"
+      ],
+      "decision": "主线4cd683a51已包含vue-i18n及全部Intlify 11.4.25；固定净补丁及依赖图核对后复用，不重复升级。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9274,
+      "merge_sha": "1e69e6b8e062246b3002ebefb1d1fcef339943bc",
+      "title": "Merge pull request #9274 from Wei-Shaw/fix/pr7114-p0-p1-regressions",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9274",
+      "diff_sha256": "4ab66d8e2c28cb881b494edbd2fb81565274bfb355b9a306677b367534f5609f",
+      "files": [
+        "backend/internal/handler/composite_pool_attempt_policy.go",
+        "backend/internal/handler/composite_pr7114_regression_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/repository/account_repo.go",
+        "backend/internal/repository/account_repo_ollama_cloud_usage_test.go",
+        "backend/internal/server/routes/composite_platform_test.go",
+        "backend/internal/server/routes/gateway.go",
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/composite_account_claims.go",
+        "backend/internal/service/composite_pr7114_regression_test.go",
+        "backend/internal/service/gateway_model_availability.go",
+        "backend/internal/service/gateway_scheduling.go",
+        "backend/internal/service/gateway_usage_billing.go",
+        "backend/internal/service/model_availability_diagnosis_cache.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_gateway_model_availability.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_pricing_preflight.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_gateway_usage.go",
+        "backend/internal/service/pricing_service.go"
+      ],
+      "status": "adapted-with-7114",
+      "current_owners": [
+        "backend/internal/transport/http/handler/composite_pool_attempt.go",
+        "backend/internal/application/gateway/gateway_scheduling.go",
+        "backend/internal/application/billing/ollama_model_pricing.go"
+      ],
+      "decision": "与#7114一并处理实际平台策略、原计费分组归因、降级scope/模型、tag确定性价格、Grok原生声明、WS平台收窄与NULL安全批量维护。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9278,
+      "merge_sha": "e0685ff08ea64e1fb5add8c72d4486f058efc4a2",
+      "title": "Merge pull request #9278 from Wei-Shaw/fix/gemini-compat-pdf-responses-grounding",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9278",
+      "diff_sha256": "bf3c00460d7f7ce9e4defb599c41faca58f028d4767e83004965e3d85aa2a797",
+      "files": [
+        "backend/internal/handler/gateway_handler_gemini_responses_test.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/pkg/apicompat/anthropic_to_responses_response.go",
+        "backend/internal/pkg/apicompat/anthropic_to_responses_stream_test.go",
+        "backend/internal/pkg/apicompat/chatcompletions_to_responses.go",
+        "backend/internal/pkg/apicompat/responses_stream_event_wire.go",
+        "backend/internal/pkg/apicompat/responses_to_anthropic_request.go",
+        "backend/internal/pkg/apicompat/responses_to_chatcompletions.go",
+        "backend/internal/pkg/apicompat/types.go",
+        "backend/internal/repository/gateway_cache.go",
+        "backend/internal/repository/gateway_cache_gemini_responses_test.go",
+        "backend/internal/service/gemini_5md_fixes_test.go",
+        "backend/internal/service/gemini_chat_completions_compat_service.go",
+        "backend/internal/service/gemini_compat_response_format.go",
+        "backend/internal/service/gemini_grounding.go",
+        "backend/internal/service/gemini_messages_compat_service.go",
+        "backend/internal/service/gemini_messages_history_test.go",
+        "backend/internal/service/gemini_responses_compat_service.go",
+        "backend/internal/service/gemini_responses_state.go"
+      ],
+      "status": "adapted-refactored",
+      "current_owners": [
+        "backend/internal/application/upstream/gemini/gemini_responses_compat_service.go",
+        "backend/internal/application/upstream/gemini/gemini_responses_state.go",
+        "backend/internal/application/upstream/gemini/gemini_grounding.go"
+      ],
+      "decision": "Gemini原生Responses支持流式/非流式、工具降级还原、格式、缓存用量和grounding引用；24h/4MiB状态按用户与Key双重隔离，本地fallback额外32MiB总上限；PDF不放入仅支持图片的functionResponse.parts。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9286,
+      "merge_sha": "22ae534d65d2f75355e7c24a5a39f70616ab0efe",
+      "title": "Merge pull request #9286 from debug-zhang/docs/nginx-client-body-timeout",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9286",
+      "diff_sha256": "88d983298537f9c796312e35245555cb6bc052d94e074789e9a966af9e1d8fbc",
+      "files": [
+        "deploy/EDGE_SECURITY.md",
+        "deploy/config.example.yaml"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "deploy/EDGE_SECURITY.md",
+        "deploy/config.example.yaml"
+      ],
+      "decision": "Nginx示例增加client_body_timeout，并明确其为读取间隔、应晚于应用结构化408边界。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9287,
+      "merge_sha": "aedd0e325a176d0627b641343a3913e528d7022f",
+      "title": "Merge pull request #9287 from debug-zhang/fix/9245-retry-limit-log-semantics",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9287",
+      "diff_sha256": "04156426f2ff6169cd961e51e6e9215bcfd6e127104a9ec730d90804b86acab5",
+      "files": [
+        "backend/internal/handler/failover_loop.go",
+        "backend/internal/handler/failover_loop_test.go",
+        "backend/internal/handler/grok_media.go",
+        "backend/internal/handler/openai_alpha_search.go",
+        "backend/internal/handler/openai_chat_completions.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_images.go"
+      ],
+      "status": "already-covered-local-budget",
+      "current_owners": [
+        "backend/internal/transport/http/handler/failover_loop.go"
+      ],
+      "decision": "本站同号预算始终按账号有界计数，不引入上游无限次deadline预算；现有retry_limit/count同口径，追加原始Retry-After诊断。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9284,
+      "merge_sha": "1314a9ef7d13091286720d9982b85cc2d958d108",
+      "title": "Merge pull request #9284 from debug-zhang/fix/sse-reader-panic-recovery",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9284",
+      "diff_sha256": "014e2dabcae6b842f8f440efcf6883d72e723a482cd74d20c2ecc3703e9c76ea",
+      "files": [
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_stream_reader_panic_test.go"
+      ],
+      "status": "adapted-current-pump",
+      "current_owners": [
+        "backend/internal/application/protocol/sse_stream_pump.go",
+        "backend/internal/application/gateway/openai_gateway_stream_reader.go"
+      ],
+      "decision": "在本站池化读取泵捕获panic为普通错误，避免进程退出且不记录为账号故障；同步读取同样保护，保留背压/取消/缓冲池。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9275,
+      "merge_sha": "cb7d83cd00a22a0c6019bd21c61b25d3ce513c2b",
+      "title": "Merge pull request #9275 from erywim/fix/non-streaming-responses-usage",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9275",
+      "diff_sha256": "59fabdbbe3de116b53e6d912f412587632d1fde3fa5152ef9247685b9039dd75",
+      "files": [
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_non_streaming_sse_header_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_response_handling.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough.go"
+      ],
+      "decision": "JSON实体携带用量时优先于错误SSE Content-Type；真实SSE仍聚合，JSON输出明确application/json，防0用量。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9212,
+      "merge_sha": "4d3d893e3b28c5156285db4ac1fd926298f75ac2",
+      "title": "Merge pull request #9212 from magisk-k/feat/codex-request-zstd",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9212",
+      "diff_sha256": "53d83becdcac6f312778b44e0dfe226dc27a36e1e468798ef9535437f72097db",
+      "files": [
+        "backend/internal/service/account.go",
+        "backend/internal/service/openai_codex_request_compression.go",
+        "backend/internal/service/openai_codex_request_compression_test.go",
+        "backend/internal/service/openai_plugin_transport.go",
+        "frontend/src/components/account/CreateAccountModal.vue",
+        "frontend/src/components/account/EditAccountModal.vue",
+        "frontend/src/components/account/__tests__/CreateAccountModal.spec.ts",
+        "frontend/src/components/account/__tests__/EditAccountModal.spec.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_oauth_body_compression.go",
+        "backend/internal/application/gateway/openai_oauth_compression_recovery.go",
+        "frontend/src/features/admin-accounts/presentation/widgets/create/CreateOpenAISettings.vue",
+        "frontend/src/features/admin-accounts/presentation/widgets/edit/EditOpenAISettings.vue"
+      ],
+      "decision": "复用本站既有默认开启的 zstd 和 400/415 请求级恢复；管理开关写入已有 extra.codex_request_compression_enabled，保留显式 false，不引入第二套压缩 owner 或改变默认。共享编码器并发上限4。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9261,
+      "merge_sha": "ef245b0b5931ebff52ce8ffeef856866b2cc3b83",
+      "title": "Merge pull request #9261 from adamcjm/feat/upstream-gzip-request",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9261",
+      "diff_sha256": "92600924a5a0b1134c938edbe3c6c6acc0b87d156f31fd3cf8e56f7e12d13289",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/repository/http_upstream.go",
+        "backend/internal/repository/http_upstream_gzip_request.go",
+        "backend/internal/repository/http_upstream_gzip_request_test.go",
+        "deploy/config.example.yaml"
+      ],
+      "status": "adapted-bounded-opt-in",
+      "current_owners": [
+        "backend/internal/infrastructure/repository/http_upstream_gzip_request.go",
+        "backend/internal/platform/config/config_gateway_types.go"
+      ],
+      "decision": "默认空host白名单；最终HTTP transport压缩可重放无签名JSON，16KiB–64MiB/4并发，节省不足10%不采用；复用连接池，避免请求级Info日志。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9295,
+      "merge_sha": "365fdc37f9c734988e4d95a12c746626365e0422",
+      "title": "Merge pull request #9295 from QWEA0/fix/minimax-m4-billing-effort",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9295",
+      "diff_sha256": "a1d71d561a07a2aa9bab0b0181016288e5c52291e62b785e82addbe103601aaf",
+      "files": [
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/openai_gateway_minimax_m4_test.go",
+        "backend/internal/service/openai_gateway_request_body.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/billing/billing_service.go",
+        "backend/internal/application/protocol/openai_gateway_request_body.go"
+      ],
+      "decision": "MiniMax-M4保留原生max推理强度并补独立兜底价格；未修改本站现有人民币价卡与历史账单。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9264,
+      "merge_sha": "50481942071ea7b0a68e407d324b00730eb719e2",
+      "title": "Merge pull request #9264 from wc4440222/fix/glm54-low-reasoning-effort",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9264",
+      "diff_sha256": "35b009c7fbd7c270a20a31ca55cac1a700f1760d06abb2f6e5aac7af5b06b1f1",
+      "files": [
+        "backend/internal/service/gateway_request.go",
+        "backend/internal/service/gateway_request_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_request.go",
+        "backend/internal/application/gateway/openai_gateway_messages_anthropic_native.go"
+      ],
+      "decision": "GLM5.3/5.4及其变体的Chat与Anthropic协议支持原生low，强制thinking时明确映射low/high/max。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": null,
+      "merge_sha": "9e7d776df80744a2b246c119f88c6b26f1cd442e",
+      "title": "ci: filter cla-check issue comments at job level",
+      "url": "https://github.com/Wei-Shaw/sub2api/commit/9e7d776df80744a2b246c119f88c6b26f1cd442e",
+      "diff_sha256": "b6e577d59e759f861174f1a7a97e28d49d20b69272e9deae13de09c807d8d6e6",
+      "files": [
+        ".github/workflows/cla.yml"
+      ],
+      "status": "not-applicable-owned-release",
+      "current_owners": [
+        ".github/workflows/backend-ci.yml",
+        "backend/cmd/server/VERSION"
+      ],
+      "decision": "上游CLA工作流/版本号由本项目自己的CI与版本管理持有，不覆盖本站发布策略。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": null,
+      "merge_sha": "aa5d53fe81509314f371d53e3b3aa6495ac88b00",
+      "title": "chore: release v0.2.28",
+      "url": "https://github.com/Wei-Shaw/sub2api/commit/aa5d53fe81509314f371d53e3b3aa6495ac88b00",
+      "diff_sha256": "a2d53132cbb18d4f3972d0cde5b43131036382356e6f1faf1fdb04be47ffad1c",
+      "files": [
+        "backend/cmd/server/VERSION"
+      ],
+      "status": "not-applicable-owned-release",
+      "current_owners": [
+        ".github/workflows/backend-ci.yml",
+        "backend/cmd/server/VERSION"
+      ],
+      "decision": "上游CLA工作流/版本号由本项目自己的CI与版本管理持有，不覆盖本站发布策略。",
+      "reopen_when": "上游净补丁摘要变化，或当前owner/能力契约/启用方式发生相关变化时重开；同一补丁不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    }
+  ],
+  "counts": {
+    "adapted": 18,
+    "adapted-refactored": 2,
+    "adapted-final-reconciliation": 1,
+    "adapted-reused": 2,
+    "adapted-current-layout": 1,
+    "adapted-opt-in": 1,
+    "adapted-refactored-opt-in": 1,
+    "already-covered": 1,
+    "adapted-with-7114": 1,
+    "already-covered-local-budget": 1,
+    "adapted-current-pump": 1,
+    "adapted-bounded-opt-in": 1,
+    "not-applicable-owned-release": 2
+  }
+}

@@ -60,6 +60,13 @@ func applyOpenAIWSIngressPayloadMutation(current []byte, path string, value any)
 		payload[path] = value
 	case "client_metadata." + openaiws.OpenAIWSTurnMetadataHeader:
 		openaiws.SetOpenAIWSTurnMetadata(payload, fmt.Sprintf("%v", value))
+	case "client_metadata.x-codex-window-id":
+		metadata, _ := payload["client_metadata"].(map[string]any)
+		if metadata == nil {
+			metadata = make(map[string]any)
+			payload["client_metadata"] = metadata
+		}
+		metadata["x-codex-window-id"] = value
 	default:
 		return nil, err
 	}
@@ -169,13 +176,32 @@ func (u *openAIWSIngressSession) parseClientPayload(turn int, raw []byte) (openA
 			nil,
 		)
 	}
-	if turnMetadata := strings.TrimSpace(u.c.GetHeader(openaiws.OpenAIWSTurnMetadataHeader)); turnMetadata != "" {
-		next, setErr := applyOpenAIWSIngressPayloadMutation(normalized, "client_metadata."+openaiws.OpenAIWSTurnMetadataHeader, turnMetadata)
-		if setErr != nil {
-			return openAIWSClientPayload{}, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", setErr)
+	frameTurnMetadata := strings.TrimSpace(gjson.GetBytes(normalized, "client_metadata."+openaiws.OpenAIWSTurnMetadataHeader).String())
+	frameWindowID := strings.TrimSpace(gjson.GetBytes(normalized, "client_metadata.x-codex-window-id").String())
+	if frameTurnMetadata != "" {
+		u.activeTurnMetadata = frameTurnMetadata
+		if window := strings.TrimSpace(gjson.Get(frameTurnMetadata, "window_id").String()); window != "" {
+			u.activeWindowID = window
 		}
-		normalized = next
+	} else if frameWindowID != "" {
+		u.activeWindowID = frameWindowID
+		if u.activeTurnMetadata != "" && strings.TrimSpace(gjson.Get(u.activeTurnMetadata, "window_id").String()) != frameWindowID {
+			u.activeTurnMetadata = ""
+		}
+	} else {
+		path, value := "client_metadata."+openaiws.OpenAIWSTurnMetadataHeader, u.activeTurnMetadata
+		if value == "" {
+			path, value = "client_metadata.x-codex-window-id", u.activeWindowID
+		}
+		if value != "" {
+			next, err := applyOpenAIWSIngressPayloadMutation(normalized, path, value)
+			if err != nil {
+				return openAIWSClientPayload{}, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", err)
+			}
+			normalized = next
+		}
 	}
+
 	if isOpenAIResponsesLiteWebSocketPayload(normalized) {
 		litePayload, _, liteErr := normalizeOpenAIResponsesLitePayloadForAccount(normalized, u.account)
 		if liteErr != nil {
@@ -373,7 +399,7 @@ func (u *openAIWSIngressSession) parseClientPayload(turn int, raw []byte) (openA
 	return openAIWSClientPayload{
 		payloadRaw:         normalized,
 		rawForHash:         trimmed,
-		clientWindowID:     openaiws.OpenAIWSPayloadCodexWindowID(trimmed),
+		clientWindowID:     openaiws.OpenAIWSPayloadCodexWindowID(normalized),
 		fingerprintIDs:     turnFingerprintIDs,
 		promptCacheKey:     promptCacheKey,
 		previousResponseID: previousResponseID,

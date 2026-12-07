@@ -11,7 +11,10 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/paymentauditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/redeem"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -157,4 +160,69 @@ func TestExpirySweepClosesLatePaidPendingOrderWithoutFulfillment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, payment.OrderStatusExpired, stored.Status)
 	require.Nil(t, stored.PaidAt)
+}
+
+func TestLateSuccessRecoveryOptInRequiresConfirmationAndSettlesOnce(t *testing.T) {
+	ctx := t.Context()
+	client := newPaymentConfigServiceTestClient(t)
+	order := newPaymentRecoveryWindowOrder(t, ctx, client, payment.OrderStatusExpired, time.Now().Add(-3*time.Hour), time.Now(), nil)
+	var credited float64
+	userRepo := &testutil.MockUserRepo{GetByIDUser: &domain.User{ID: order.UserID}}
+	userRepo.UpdateBalanceFn = func(_ context.Context, id int64, amount float64) error {
+		require.Equal(t, order.UserID, id)
+		credited += amount
+		return nil
+	}
+	redeemRepo := &paymentOrderLifecycleRedeemRepo{codesByCode: map[string]*domain.RedeemCode{
+		order.RechargeCode: {ID: 1, Code: order.RechargeCode, Type: domain.RedeemTypeBalance, Value: order.Amount, Status: domain.StatusUnused},
+	}}
+	svc := &PaymentService{
+		entClient: client, allowLateSuccessRecovery: true, userRepo: userRepo,
+		redeemService: redeem.NewRedeemService(redeemRepo, userRepo, nil, nil, nil, client, nil, nil),
+	}
+	calls := 0
+	provider := paymentConfirmTestProvider{paymentFulfillmentTestProvider: paymentFulfillmentTestProvider{key: payment.TypeAlipay}, calls: &calls, err: errors.New("unconfirmed")}
+	notification := &payment.PaymentNotification{OrderID: order.OutTradeNo, TradeNo: "late-success", Amount: order.PayAmount, Status: payment.NotificationStatusSuccess}
+	require.ErrorIs(t, svc.HandleVerifiedPaymentNotification(ctx, notification, provider), ErrPaymentUpstreamUnconfirmed)
+	stored, err := client.PaymentOrder.Get(ctx, order.ID)
+	require.NoError(t, err)
+	require.Nil(t, stored.PaidAt)
+	provider.err = nil
+	require.NoError(t, svc.HandleVerifiedPaymentNotification(ctx, notification, provider))
+	require.NoError(t, svc.HandleVerifiedPaymentNotification(ctx, notification, provider))
+	stored, err = client.PaymentOrder.Get(ctx, order.ID)
+	require.NoError(t, err)
+	require.Equal(t, payment.OrderStatusCompleted, stored.Status)
+	require.NotNil(t, stored.PaidAt)
+	require.Equal(t, 2, calls, "the completed duplicate skips confirmation and fulfillment")
+	require.Equal(t, order.Amount, credited)
+	require.Len(t, redeemRepo.useCalls, 1)
+}
+
+func TestExpiryQueryFailureDelaysOnlyWithinBoundedWindow(t *testing.T) {
+	for _, age := range []time.Duration{10 * time.Minute, 2 * time.Hour} {
+		t.Run(age.String(), func(t *testing.T) {
+			ctx := t.Context()
+			client := newPaymentConfigServiceTestClient(t)
+			order := newPaymentRecoveryWindowOrder(t, ctx, client, payment.OrderStatusPending, time.Now().Add(-age), time.Now(), nil)
+			provider := &paymentOrderLifecycleQueryProvider{key: payment.TypeAlipay}
+			registry := payment.NewRegistry()
+			registry.Register(provider)
+			svc := &PaymentService{entClient: client, registry: registry, providersLoaded: true}
+			expired, err := svc.ExpireTimedOutOrders(ctx)
+			require.NoError(t, err)
+			stored, err := client.PaymentOrder.Get(ctx, order.ID)
+			require.NoError(t, err)
+			if age < paymentExpiryQueryRetryWindow {
+				require.Zero(t, expired)
+				require.Equal(t, payment.OrderStatusPending, stored.Status)
+				require.Zero(t, provider.cancelCalls)
+			} else {
+				require.Equal(t, 1, expired)
+				require.Equal(t, payment.OrderStatusExpired, stored.Status)
+				require.Zero(t, provider.cancelCalls, "unknown upstream status must not cancel a potentially paid remote order")
+			}
+			require.Equal(t, 1, provider.queryCalls)
+		})
+	}
 }

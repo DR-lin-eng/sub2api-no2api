@@ -110,6 +110,7 @@
     "default_balance": 1.25,
     "default_concurrency": 5,
     "default_platform_quotas": {
+      "ollama_cloud": {"daily": null, "weekly": null, "monthly": null},
       "anthropic": {
         "daily": null,
         "monthly": null,

@@ -171,15 +171,16 @@ type Provider string
 
 // Provider values.
 const (
-	ProviderOpenai     Provider = "openai"
-	ProviderAnthropic  Provider = "anthropic"
-	ProviderGemini     Provider = "gemini"
-	ProviderGrok       Provider = "grok"
-	ProviderKimi       Provider = "kimi"
-	ProviderZhipu      Provider = "zhipu"
-	ProviderDeepseek   Provider = "deepseek"
-	ProviderMinimax    Provider = "minimax"
-	ProviderOpencodeGo Provider = "opencode_go"
+	ProviderOpenai      Provider = "openai"
+	ProviderAnthropic   Provider = "anthropic"
+	ProviderGemini      Provider = "gemini"
+	ProviderGrok        Provider = "grok"
+	ProviderKimi        Provider = "kimi"
+	ProviderZhipu       Provider = "zhipu"
+	ProviderDeepseek    Provider = "deepseek"
+	ProviderMinimax     Provider = "minimax"
+	ProviderOpencodeGo  Provider = "opencode_go"
+	ProviderOllamaCloud Provider = "ollama_cloud"
 )
 
 func (pr Provider) String() string {
@@ -189,7 +190,7 @@ func (pr Provider) String() string {
 // ProviderValidator is a validator for the "provider" field enum values. It is called by the builders before save.
 func ProviderValidator(pr Provider) error {
 	switch pr {
-	case ProviderOpenai, ProviderAnthropic, ProviderGemini, ProviderGrok, ProviderKimi, ProviderZhipu, ProviderDeepseek, ProviderMinimax, ProviderOpencodeGo:
+	case ProviderOpenai, ProviderAnthropic, ProviderGemini, ProviderGrok, ProviderKimi, ProviderZhipu, ProviderDeepseek, ProviderMinimax, ProviderOpencodeGo, ProviderOllamaCloud:
 		return nil
 	default:
 		return fmt.Errorf("channelmonitor: invalid enum value for provider field: %q", pr)

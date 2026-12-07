@@ -3,7 +3,10 @@ package protocol
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
+	"log/slog"
+	"runtime/debug"
 	"sync/atomic"
 	"time"
 
@@ -11,6 +14,8 @@ import (
 )
 
 const SseStreamPumpDefaultQueueSize = 16
+
+var ErrSSEReaderPanic = errors.New("SSE reader panicked")
 
 // sseScanSource 是泵可驱动的行扫描源（*bufio.Scanner 及其包装）。
 type sseScanSource interface {
@@ -88,6 +93,12 @@ func StartSSEStreamPump[S sseScanSource, T any](cfg SseStreamPumpConfig[S, T]) *
 	go func() {
 		defer close(events)
 		defer PutSSEScannerBuf64K(cfg.ScanBuf)
+		defer func() {
+			if recover() != nil {
+				slog.Error("sse_reader_panic", "stack", string(debug.Stack()))
+				_ = send(cfg.ErrEvent(ErrSSEReaderPanic))
+			}
+		}()
 		for {
 			select {
 			case <-done:

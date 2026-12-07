@@ -62,7 +62,7 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 	if !compositeTargetPlatformAllowed(c, apiKey, reqModel,
 		service.PlatformOpenAI, service.PlatformGrok,
 		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline,
+		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformOllamaCloud,
 	) {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Model is not supported by this OpenAI-compatible endpoint for composite groups")
 		return
@@ -86,6 +86,9 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 	}
 
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
+	if compositePoolAttemptPolicyApplies(c, apiKey) {
+		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+	}
 	routingModel := reqModel
 	forwardBody := body
 	if channelMapping.Mapped {
@@ -128,11 +131,18 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 
 		account := selection.Account
 		setOpsSelectedAccount(c, account.ID, account.Platform)
+		attemptCtx := compositePoolAttemptContext(c.Request.Context(), account)
+		attemptBody := forwardBody
+		if compositePoolAttemptPolicyApplies(c, apiKey) {
+			mapping := h.gatewayService.CompositePoolAttemptChannelMapping(attemptCtx, apiKey.GroupID, reqModel)
+			attemptBody = openAIModelMappedBody(body, mapping.Mapped, mapping.MappedModel, h.gatewayService.ReplaceModelInBody)
+		}
+
 		forwardErr := func() error {
 			if selection.Acquired && selection.ReleaseFunc != nil {
 				defer selection.ReleaseFunc()
 			}
-			return h.gatewayService.ForwardResponsesInputTokens(c.Request.Context(), c, account, forwardBody)
+			return h.gatewayService.ForwardResponsesInputTokens(attemptCtx, c, account, attemptBody)
 		}()
 		if forwardErr == nil {
 			return
@@ -303,7 +313,7 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 	if !compositeTargetPlatformAllowed(c, apiKey, reqModel,
 		service.PlatformOpenAI,
 		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline,
+		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformOllamaCloud,
 	) {
 		h.anthropicErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Model is not supported by this OpenAI-compatible endpoint for composite groups")
 		return
@@ -332,6 +342,9 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 	}
 
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
+	if compositePoolAttemptPolicyApplies(c, apiKey) {
+		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+	}
 	mappedBodyForMessages := newOpenAIModelMappedBodyCache(body, h.gatewayService.ReplaceModelInBody)
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
@@ -403,6 +416,13 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 
 		account := selection.Account
 		setOpsSelectedAccount(c, account.ID, account.Platform)
+		attemptCtx := compositePoolAttemptContext(c.Request.Context(), account)
+		attemptBody := forwardBody
+		if compositePoolAttemptPolicyApplies(c, apiKey) {
+			mapping := h.gatewayService.CompositePoolAttemptChannelMapping(attemptCtx, apiKey.GroupID, reqModel)
+			attemptBody = openAIModelMappedBody(body, mapping.Mapped, mapping.MappedModel, h.gatewayService.ReplaceModelInBody)
+		}
+
 		var accountRelease func()
 		if priorityAdmissionEnabled {
 			waitedForAccount := !selection.Acquired
@@ -431,7 +451,7 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 			if accountRelease != nil {
 				defer accountRelease()
 			}
-			return h.gatewayService.ForwardCountTokensAsAnthropic(c.Request.Context(), c, account, forwardBody, defaultMappedModel)
+			return h.gatewayService.ForwardCountTokensAsAnthropic(attemptCtx, c, account, attemptBody, defaultMappedModel)
 		}()
 		if forwardErr == nil {
 			return

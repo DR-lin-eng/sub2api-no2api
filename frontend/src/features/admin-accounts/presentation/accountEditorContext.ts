@@ -186,6 +186,7 @@ export interface CreateAccountCredentialContext extends SharedMappingActions {
   modelMappings: Ref<ModelMapping[]>
   modelRestrictionMode: Ref<ModelRestrictionMode>
   cnAccountMode: Ref<'payg' | 'coding'>
+  ollamaCloudAccountMode: Ref<'ollama_legacy' | 'ollama_credits'>
   cnAPIProtocol: Ref<'chat_completions' | 'adaptive' | 'anthropic' | 'responses'>
   cnAdaptiveBaseURLs: Ref<CNAdaptiveBaseURLs>
   openCodeAccountMode: Ref<'zen' | 'go'>
@@ -228,6 +229,7 @@ export interface CreateAccountAdvancedContext
   cacheTTLOverrideTarget: Ref<string>
   codexCLIOnlyAppServerEnabled: Ref<boolean>
   codexCLIOnlyEnabled: Ref<boolean>
+  codexRequestCompressionEnabled: Ref<boolean>
   customBaseUrl: Ref<string>
   customBaseUrlEnabled: Ref<boolean>
   expiresAtInput: WritableComputedRef<string>
@@ -360,6 +362,7 @@ export interface EditAccountCredentialContext extends SharedMappingActions {
   modelRestrictionMode: Ref<ModelRestrictionMode>
   editOpenCodeAccountMode: Ref<'zen' | 'go'>
   editCNAccountMode: Ref<'payg' | 'coding'>
+  ollamaCloudAccountMode: Ref<'ollama_legacy' | 'ollama_credits'>
   editCNAPIProtocol: Ref<'chat_completions' | 'adaptive' | 'anthropic' | 'responses'>
   editCNAdaptiveBaseURLs: Ref<CNAdaptiveBaseURLs>
   editOpenCodeProtocolRules: Ref<OpenCodeProtocolRule[]>
@@ -394,6 +397,7 @@ export interface EditAccountAdvancedContext
   anthropicPassthroughEnabled: Ref<boolean>
   codexCLIOnlyAppServerEnabled: Ref<boolean>
   codexCLIOnlyEnabled: Ref<boolean>
+  codexRequestCompressionEnabled: Ref<boolean>
   codexThinkingTagNormalizationEnabled: Ref<boolean>
   codexImageToolMode: Ref<CodexImageToolMode>
   codexWebSearchEnabled: Ref<boolean>

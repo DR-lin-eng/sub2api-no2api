@@ -22,13 +22,23 @@ func (h *GatewayHandler) incrementMessagesRPM(c *gin.Context, reqLog *zap.Logger
 }
 
 func (h *GatewayHandler) submitMessagesUsage(c *gin.Context, req *messagesRequest, group messagesBillingGroup, account *service.Account, attemptParsedReq *service.ParsedRequest, forceCacheBilling bool, usageResult *service.ForwardResult) {
+	billingMapping := req.mapping
+	if req.billingMapping != nil {
+		billingMapping = *req.billingMapping
+	}
+
+	if req.delegatedOpenAIResult != nil {
+		quota := service.QuotaPlatform(req.forwardCtx, group.key)
+		h.submitDelegatedOpenAIUsage(c, delegatedOpenAIUsage{Result: req.delegatedOpenAIResult, APIKey: group.key, Account: account, Subscription: group.subscription, QuotaPlatform: quota, PricingAt: req.pricingAt, RequestPayloadHash: service.HashUsageRequestPayload(attemptParsedReq.Body.Bytes()), ChannelUsageFields: clientRequestedUsageFields(c, billingMapping, req.model, req.delegatedOpenAIResult.UpstreamModel)})
+		return
+	}
 	if usageResult == nil {
 		return
 	}
 	// Only capture billing inputs for the worker. The request and retry state remain with the handler.
 	apiKey, subscription := group.key, group.subscription
 	userID, reqModel, pricingAt := req.subject.UserID, req.model, req.pricingAt
-	channelMapping := req.mapping
+	channelMapping := billingMapping
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := ip.GetClientIP(c)
 	requestPayloadHash := service.HashUsageRequestPayload(attemptParsedReq.Body.Bytes())
@@ -46,7 +56,11 @@ func (h *GatewayHandler) submitMessagesUsage(c *gin.Context, req *messagesReques
 		usageResult.ReasoningEffort = service.DefaultEffortForThinkingEnabled(protocolModel)
 	}
 
-	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+	quotaCtx := req.forwardCtx
+	if quotaCtx == nil {
+		quotaCtx = c.Request.Context()
+	}
+	quotaPlatform := service.QuotaPlatform(quotaCtx, apiKey)
 	sessionID := service.ExtractClientSessionID(c)
 	channelUsageFields := clientRequestedUsageFields(c, channelMapping, reqModel, usageResult.UpstreamModel)
 	h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {

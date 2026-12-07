@@ -79,6 +79,11 @@ func openAIImageRateLimitResetAt(headers http.Header, body []byte) time.Time {
 	return now.Add(domain.OpenAIImageRateLimitDefaultCooldown)
 }
 
+// ParseRetryAfterResetTime shares the existing header parser with provider retry owners.
+func ParseRetryAfterResetTime(headers http.Header, now time.Time) *time.Time {
+	return parseRetryAfterResetTime(headers, now)
+}
+
 func parseRetryAfterResetTime(headers http.Header, now time.Time) *time.Time {
 	if headers == nil {
 		return nil

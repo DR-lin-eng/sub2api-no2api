@@ -1,6 +1,9 @@
 package service
 
-import approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+import (
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+)
 
 // Compatibility names retain the pre-migration application API.
 type AvailableChannel = approuting.AvailableChannel
@@ -114,3 +117,33 @@ var ValidateIntervals = approuting.ValidateIntervals
 var WithCompositeRouteDecision = approuting.WithCompositeRouteDecision
 
 var WithResolvedTargetPlatform = approuting.WithResolvedTargetPlatform
+
+type CompositeModelOwnership = approuting.CompositeModelOwnership
+type CompositeModelOwnershipResolver = approuting.CompositeModelOwnershipResolver
+type CompositeClaimStrength = domain.CompositeClaimStrength
+
+const CompositeClaimNone = domain.CompositeClaimNone
+const CompositeClaimWildcard = domain.CompositeClaimWildcard
+const CompositeClaimExplicit = domain.CompositeClaimExplicit
+const CompositeRouteSourceAccount = approuting.CompositeRouteSourceAccount
+const CompositeRouteSourceAccountPool = approuting.CompositeRouteSourceAccountPool
+
+var WithCompositeCandidatePlatforms = approuting.WithCompositeCandidatePlatforms
+var CompositeCandidatePlatformsFromContext = approuting.CompositeCandidatePlatformsFromContext
+var WithoutCompositeRouteContext = approuting.WithoutCompositeRouteContext
+var WithCompositePoolDeniedPlatforms = approuting.WithCompositePoolDeniedPlatforms
+var CompositePoolDeniedPlatformsFromContext = approuting.CompositePoolDeniedPlatformsFromContext
+var CompositeAccountClaimStrength = domain.CompositeAccountClaimStrength
+var CompositeAccountClaimsModel = domain.CompositeAccountClaimsModel
+var CompositeAccountMeetsClaimTier = domain.CompositeAccountMeetsClaimTier
+
+const PlatformOllamaCloud = domain.PlatformOllamaCloud
+const AccountModeOllamaLegacy = domain.AccountModeOllamaLegacy
+const AccountModeOllamaCredits = domain.AccountModeOllamaCredits
+
+var GenericCompositePoolActive = approuting.GenericCompositePoolActive
+var GenericCompositePoolCountableAccount = approuting.GenericCompositePoolCountableAccount
+
+var DefaultOllamaCloudModelIDs = domain.DefaultOllamaCloudModelIDs
+
+const OllamaCloudAllowedModelsExtraKey = domain.OllamaCloudAllowedModelsExtraKey

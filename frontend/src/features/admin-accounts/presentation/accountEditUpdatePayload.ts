@@ -56,6 +56,7 @@ type EditorFields =
     | 'editApiKey'
     | 'editBaseUrl'
     | 'editCNAccountMode'
+    | 'ollamaCloudAccountMode'
     | 'editCNAPIProtocol'
     | 'editCNAdaptiveBaseURLs'
     | 'editOpenCodeAccountMode'
@@ -93,6 +94,7 @@ type EditorFields =
     | 'codexThinkingTagNormalizationEnabled'
     | 'codexCLIOnlyAppServerEnabled'
     | 'codexCLIOnlyEnabled'
+    | 'codexRequestCompressionEnabled'
     | 'codexImageToolMode'
     | 'editDailyResetHour'
     | 'editDailyResetMode'
@@ -247,6 +249,10 @@ function buildAPIKeyCredentials(
     }
   }
 
+  if (account.platform === 'ollama_cloud') {
+    credentials.account_mode = context.ollamaCloudAccountMode.value
+    credentials.api_protocol = context.editCNAPIProtocol.value
+  }
   const isCNProvider = ['kimi', 'zhipu', 'deepseek', 'minimax'].includes(account.platform)
   if (isCNProvider || account.platform === 'opencode_go') {
     const mode = account.platform === 'opencode_go'
@@ -995,6 +1001,7 @@ function applyOpenAIExtra(
   applyCodexImageToolExtra(extra, context)
 
   if (account.type === 'oauth' || account.type === 'setup-token') {
+    extra.codex_request_compression_enabled = context.codexRequestCompressionEnabled.value
     if (context.codexCLIOnlyEnabled.value) {
       extra.codex_cli_only = true
     } else if (hadCodexCLIOnlyEnabled) {

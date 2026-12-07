@@ -400,7 +400,7 @@ func TestSelectAccountWithSchedulerForImages_UnspecifiedSizePrefersHealthyProxyO
 				quarantineTTL:    10 * time.Minute,
 				maxEntries:       16,
 			})
-			svc.openaiProxyStreamCircuit.recordFailure(quarantinedProxy, time.Now(), time.Now())
+			svc.openaiProxyStreamCircuit.recordFailure(openAIProxyStreamCircuitKey{accountID: unrestricted.ID, proxyID: quarantinedProxy}, time.Now(), time.Now())
 
 			groupID := int64(93010)
 			selection, _, err := svc.SelectAccountWithSchedulerForImages(accounttransport.WithOpenAIStreamScheduling(WithOpenAIImageSizeRouting(context.Background(), ""), true), &groupID, "", "gpt-image-2", nil, domain.OpenAIImagesCapabilityNative)

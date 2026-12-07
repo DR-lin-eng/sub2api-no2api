@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -13,17 +14,22 @@ import (
 )
 
 type messagesRequest struct {
-	key              *service.APIKey
-	subject          middleware2.AuthSubject
-	log              *zap.Logger
-	parsed           *service.ParsedRequest
-	body             []byte
-	model            string
-	stream           bool
-	claudeCodeClient bool
-	mapping          service.ChannelMappingResult
-	pricingAt        time.Time
-	streamStarted    bool
+	poolAttempt           bool
+	billingMapping        *service.ChannelMappingResult
+	forwardCtx            context.Context
+	delegatedForward      bool
+	delegatedOpenAIResult *service.OpenAIForwardResult
+	key                   *service.APIKey
+	subject               middleware2.AuthSubject
+	log                   *zap.Logger
+	parsed                *service.ParsedRequest
+	body                  []byte
+	model                 string
+	stream                bool
+	claudeCodeClient      bool
+	mapping               service.ChannelMappingResult
+	pricingAt             time.Time
+	streamStarted         bool
 }
 
 type messagesSession struct {
@@ -155,6 +161,9 @@ func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *service.AP
 
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
+	if compositePoolAttemptPolicyApplies(c, apiKey) {
+		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+	}
 
 	// 设置 max_tokens=1 + haiku 探测请求标识到 context 中
 	// 必须在 SetClaudeCodeClientContext 之前设置，因为 ClaudeCodeValidator 需要读取此标识进行绕过判断

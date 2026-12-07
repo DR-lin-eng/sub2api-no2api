@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"log/slog"
 	"sort"
 	"strings"
@@ -307,6 +308,9 @@ func (s *OpenAIGatewayService) withOpenAIQuotaAutoPauseContext(ctx context.Conte
 // the context carries only the model that will be sent upstream so empty-map
 // OAuth accounts do not absorb genuinely unknown direct requests.
 func (s *OpenAIGatewayService) withOpenAIRoutingModelContext(ctx context.Context, groupID *int64, requestedModel string, requireCompact bool) context.Context {
+	if routing.CompositePoolActive(ctx) {
+		return ctx
+	}
 	if s == nil || groupID == nil || s.channelService == nil || strings.TrimSpace(requestedModel) == "" {
 		return ctx
 	}
@@ -1229,6 +1233,13 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 }
 
 func (s *OpenAIGatewayService) ListSchedulableAccounts(ctx context.Context, groupID *int64, platform string) ([]domain.Account, error) {
+	if routing.CompositePoolActive(ctx) {
+		return s.listCompositePoolAccounts(ctx, groupID)
+	}
+	return s.listSchedulableAccountsSinglePlatform(ctx, groupID, platform)
+}
+
+func (s *OpenAIGatewayService) listSchedulableAccountsSinglePlatform(ctx context.Context, groupID *int64, platform string) ([]domain.Account, error) {
 	platform = scheduler.NormalizeOpenAICompatiblePlatform(platform)
 	if s.schedulerSnapshot != nil {
 		accounts, _, err := s.schedulerSnapshot.ListSchedulableAccounts(ctx, groupID, platform, false)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
@@ -383,6 +384,16 @@ func (s *OpenAIGatewayService) HandleErrorResponse(
 	// A non-failover 400 is deterministic for the submitted request. Preserve the
 	// sanitized OpenAI error metadata so downstream clients do not retry it as a 502.
 	if isOpenAIDeterministicClientError(resp.StatusCode) {
+		if account != nil && account.IsGrok() {
+			if exceeded, ok := grokupstream.DetectGrokContextLengthExceeded(resp.StatusCode, body); ok {
+				ops.InternalSetOpsUpstreamError(c, resp.StatusCode, exceeded.Message, upstreamDetail)
+				if window := grokupstream.GrokContextWindowForClient(resp.Header, exceeded.Window); window > 0 {
+					c.Header(grokupstream.GrokContextWindowHeader, strconv.FormatInt(window, 10))
+				}
+				c.JSON(resp.StatusCode, gin.H{"error": gin.H{"type": "invalid_request_error", "code": "context_length_exceeded", "message": exceeded.Message}})
+				return nil, fmt.Errorf("upstream context length exceeded: %d", resp.StatusCode)
+			}
+		}
 		writeOpenAIUpstreamClientError(c, resp.StatusCode, body, upstreamMsg)
 		if upstreamMsg == "" {
 			return nil, fmt.Errorf("upstream error: %d", resp.StatusCode)

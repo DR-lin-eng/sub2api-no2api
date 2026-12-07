@@ -1,6 +1,7 @@
 package routing
 
 import (
+	"context"
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -22,8 +23,10 @@ const (
 	CompositeRouteEndpointVideos          = "videos"
 	CompositeRouteEndpointGemini          = "gemini"
 
-	CompositeRouteSourceExplicit = "route"
-	CompositeRouteSourceDetector = "detector"
+	CompositeRouteSourceExplicit    = "route"
+	CompositeRouteSourceDetector    = "detector"
+	CompositeRouteSourceAccount     = "account_model"
+	CompositeRouteSourceAccountPool = "account_pool"
 )
 
 var (
@@ -37,15 +40,17 @@ type CompositeRoutePreviewRequest struct {
 }
 
 type CompositeRouteDecision struct {
-	Matched        bool                        `json:"matched"`
-	Source         string                      `json:"source"`
-	GroupID        int64                       `json:"group_id"`
-	PublicModel    string                      `json:"public_model"`
-	TargetPlatform string                      `json:"target_platform"`
-	UpstreamModel  string                      `json:"upstream_model"`
-	Endpoint       string                      `json:"endpoint"`
-	Route          *domain.CompositeModelRoute `json:"route,omitempty"`
-	Reason         string                      `json:"reason,omitempty"`
+	CandidatePlatforms    []string                      `json:"candidate_platforms,omitempty"`
+	RequiredClaimStrength domain.CompositeClaimStrength `json:"-"`
+	Matched               bool                          `json:"matched"`
+	Source                string                        `json:"source"`
+	GroupID               int64                         `json:"group_id"`
+	PublicModel           string                        `json:"public_model"`
+	TargetPlatform        string                        `json:"target_platform"`
+	UpstreamModel         string                        `json:"upstream_model"`
+	Endpoint              string                        `json:"endpoint"`
+	Route                 *domain.CompositeModelRoute   `json:"route,omitempty"`
+	Reason                string                        `json:"reason,omitempty"`
 }
 
 type CompositeRouteInput struct {
@@ -106,4 +111,25 @@ func NormalizeCompositeRouteInput(input CompositeRouteInput) CompositeRouteInput
 	}
 	input.Notes = strings.TrimSpace(input.Notes)
 	return input
+}
+
+type CompositeModelOwnership struct {
+	TargetPlatform     string
+	Matched            bool
+	Ambiguous          bool
+	CandidatePlatforms []string
+	// RequiredClaimStrength 是构成归属时采用的声明层级：存在强声明平台时为
+	// CompositeClaimExplicit，否则为 CompositeClaimWildcard。
+	RequiredClaimStrength domain.CompositeClaimStrength
+	// OpenAIGatewayOAuthClaimed 表示声明方中含 OpenAI 网关族平台的 OAuth /
+	// setup-token 凭据。歧义请求无法解析平台，会落到默认的 Anthropic 网关
+	// handler：Anthropic / Gemini / Antigravity 的 OAuth 在那里有原生或兼容
+	// 转发，API Key 上游可能兼容多种格式，唯独这类凭据只能走 OpenAI 网关。
+	OpenAIGatewayOAuthClaimed bool
+}
+
+type CompositeModelOwnershipResolver func(context.Context, int64, string) (CompositeModelOwnership, error)
+
+func isCompositePoolDecision(decision CompositeRouteDecision) bool {
+	return strings.TrimSpace(decision.TargetPlatform) == "" && len(decision.CandidatePlatforms) > 0
 }

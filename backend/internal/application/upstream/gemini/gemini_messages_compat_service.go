@@ -45,6 +45,7 @@ type GeminiMessagesCompatService struct {
 	antigravityGatewayService GeminiAntigravityGateway
 	cfg                       *config.Config
 	responseHeaderFilter      *responseheaders.CompiledHeaderFilter
+	localResponsesState       geminiResponsesLocalStateStore
 }
 
 func (s *GeminiMessagesCompatService) readUpstreamErrorBody(resp *http.Response) []byte {

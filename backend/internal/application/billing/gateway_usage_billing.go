@@ -3,6 +3,8 @@ package billing
 import (
 	"context"
 	"log/slog"
+	"strconv"
+	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
@@ -62,13 +64,15 @@ type APIKeyQuotaUpdater interface {
 
 // postUsageBillingParams 统一扣费所需的参数
 type PostUsageBillingParams struct {
-	Cost                  *CostBreakdown
-	AccountStatsCost      *float64
-	User                  *domain.User
-	APIKey                *domain.APIKey
-	Account               *domain.Account
-	Subscription          *domain.UserSubscription
-	RequestPayloadHash    string
+	Cost               *CostBreakdown
+	AccountStatsCost   *float64
+	User               *domain.User
+	APIKey             *domain.APIKey
+	Account            *domain.Account
+	Subscription       *domain.UserSubscription
+	RequestPayloadHash string
+	// DeductionKey is set only after the reliable billing command is applied.
+	DeductionKey          string
 	IsSubscriptionBill    bool
 	AccountRateMultiplier float64
 	APIKeyService         APIKeyQuotaUpdater
@@ -77,6 +81,22 @@ type PostUsageBillingParams struct {
 	// SimpleModeKeyRateLimitOnly records only API-key 5h/1d/7d window usage;
 	// balance, subscription, key/account/platform quotas are untouched.
 	SimpleModeKeyRateLimitOnly bool
+}
+
+func (p *PostUsageBillingParams) SetDeductionIdentity(apiKeyID int64, requestID string) {
+	if requestID = strings.TrimSpace(requestID); requestID != "" {
+		p.DeductionKey = strconv.FormatInt(apiKeyID, 10) + ":" + requestID
+	}
+}
+
+func checkBalanceAfterDeduction(ctx context.Context, notifier UsageBillingNotifier, p *PostUsageBillingParams, oldBalance float64) {
+	if keyed, ok := notifier.(interface {
+		CheckBalanceAfterDeductionWithKey(context.Context, *domain.User, float64, float64, string)
+	}); ok {
+		keyed.CheckBalanceAfterDeductionWithKey(ctx, p.User, oldBalance, p.Cost.ActualCost, p.DeductionKey)
+		return
+	}
+	notifier.CheckBalanceAfterDeduction(ctx, p.User, oldBalance, p.Cost.ActualCost)
 }
 
 func SimpleModeKeyRateLimitOnly(cfg *config.Config, apiKey *domain.APIKey) bool {
@@ -113,12 +133,7 @@ func notifyDeferredBalanceLow(parent context.Context, p *PostUsageBillingParams,
 		slog.Warn("load effective balance for deferred notification failed", "user_id", p.User.ID, "error", err)
 		return
 	}
-	deps.BalanceNotifyService.CheckBalanceAfterDeduction(
-		ctx,
-		p.User,
-		newBalance+p.Cost.ActualCost,
-		p.Cost.ActualCost,
-	)
+	checkBalanceAfterDeduction(ctx, deps.BalanceNotifyService, p, newBalance+p.Cost.ActualCost)
 }
 
 // notifyBalanceLow sends balance low notification after deduction.
@@ -149,7 +164,7 @@ func notifyBalanceLow(ctx context.Context, p *PostUsageBillingParams, deps *Bill
 		"threshold", p.User.BalanceNotifyThreshold,
 		"result_has_new_balance", result != nil && result.NewBalance != nil,
 	)
-	deps.BalanceNotifyService.CheckBalanceAfterDeduction(ctx, p.User, oldBalance, p.Cost.ActualCost)
+	checkBalanceAfterDeduction(ctx, deps.BalanceNotifyService, p, oldBalance)
 }
 
 // resolveOldBalance returns the pre-deduction balance.

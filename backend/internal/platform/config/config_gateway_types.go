@@ -6,6 +6,9 @@ import (
 )
 
 type GatewayConfig struct {
+	CompositeAccountPoolsEnabled bool `mapstructure:"composite_account_pools_enabled"`
+	// UpstreamGzipRequestHosts is empty by default; exact hosts and *.suffix are supported.
+	UpstreamGzipRequestHosts []string `mapstructure:"upstream_gzip_request_hosts"`
 	// Opt out only of persistent OpenAI transport-error account cooldown.
 	DisableOpenAITransportErrorCooldown bool `mapstructure:"disable_openai_transport_error_cooldown"`
 	// MinOutputTokens is the output floor for compatibility conversions.

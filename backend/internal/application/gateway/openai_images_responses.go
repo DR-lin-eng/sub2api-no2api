@@ -319,7 +319,7 @@ func buildOpenAIImagesResponsesRequest(parsed *OpenAIImagesRequest, toolModel st
 	req, _ = sjson.SetRawBytes(req, "input", input)
 
 	action := "generate"
-	if parsed.IsEdits() {
+	if parsed.IsEdits() || len(inputImages) > 0 {
 		action = "edit"
 	}
 	tool := []byte(`{"type":"image_generation","action":"","model":""}`)
@@ -1819,13 +1819,13 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesOAuth(
 	}
 
 	direct := UsesCodexDirectImages(upstreamModel)
-	responsesBody, _, err := BuildOpenAIImagesOAuthPayload(parsed, upstreamModel)
+	responsesBody, _, err := buildOpenAIImagesOAuthPayloadForContext(ctx, parsed, upstreamModel)
 	if err != nil {
 		return nil, err
 	}
 	if direct {
 		endpoint := "/images/generations"
-		if parsed.IsEdits() {
+		if parsed.IsEdits() && !isOpenAIImagesForceUnifiedGenerations(ctx) {
 			endpoint = "/images/edits"
 		}
 		upstreamCtx = context.WithValue(upstreamCtx, openAIImagesNativeEndpointContextKey{}, endpoint)
@@ -1884,6 +1884,12 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesOAuth(
 		respBody := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
 		respBody = s.redactAgentIdentitySensitiveBody(upstreamCtx, account, respBody)
+		endpointUnavailable := resp.StatusCode == http.StatusMethodNotAllowed ||
+			(resp.StatusCode == http.StatusNotFound && !isOpenAIImagesModelNotFoundBody(respBody))
+		if direct && parsed.IsEdits() && !isOpenAIImagesForceUnifiedGenerations(ctx) && endpointUnavailable {
+			return s.forwardOpenAIImagesOAuth(context.WithValue(ctx, openAIImagesForceUnifiedGenerationsContextKey{}, true), c, account, parsed, channelMappedModel)
+		}
+
 		if !AgentIdentityTaskRecoveryWasTried(ctx) && s.isAgentIdentityAccount(ctx, account) && openaiupstream.IsAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, respBody) {
 			expectedTaskID := account.GetCredential("task_id")
 			if err := s.recoverAgentIdentityTask(ctx, account, expectedTaskID); err != nil {

@@ -384,9 +384,10 @@ func (s *httpUpstreamService) doTrustedRouteWithVirtualClientKey(req *http.Reque
 	var resp *http.Response
 	if entry.experimentalReqClient != nil {
 		applyCodexExperimentalHeaderOrder(req)
+		req = s.gzipUpstreamRequestBody(req)
 		resp, err = doUpstreamRequest(experimentalHTTPClientForRequest(entry.experimentalReqClient, req), req)
 	} else {
-		client := entry.clientForRequest(req)
+		client := s.httpClientWithGzip(entry.clientForRequest(req))
 		resp, err = doUpstreamRequest(client, req)
 	}
 	if err != nil {
@@ -475,9 +476,10 @@ func (s *httpUpstreamService) doTrustedWithTLSRouteAndVirtualClientKey(req *http
 	var resp *http.Response
 	if entry.experimentalReqClient != nil {
 		applyCodexExperimentalHeaderOrder(req)
+		req = s.gzipUpstreamRequestBody(req)
 		resp, err = doUpstreamRequest(experimentalHTTPClientForRequest(entry.experimentalReqClient, req), req)
 	} else {
-		client := entry.clientForRequest(req)
+		client := s.httpClientWithGzip(entry.clientForRequest(req))
 		resp, err = doUpstreamRequest(client, req)
 	}
 	if err != nil {

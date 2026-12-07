@@ -317,6 +317,7 @@ func ApplyUsageBilling(ctx context.Context, requestID string, usageLog *domain.U
 		}
 	}
 
+	p.SetDeductionIdentity(cmd.APIKeyID, cmd.RequestID)
 	finalizePostUsageBilling(billingCtx, p, deps, result)
 	return true, nil
 }

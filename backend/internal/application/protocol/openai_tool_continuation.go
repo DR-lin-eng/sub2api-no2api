@@ -77,8 +77,11 @@ func AnalyzeToolCallOutputContextCoverageBytes(body []byte) ToolCallOutputContex
 		itemType := item.Get("type").String()
 		switch {
 		case IsCodexToolCallOutputItemType(itemType):
-			coverage.HasFunctionCallOutput = true
 			callID := strings.TrimSpace(item.Get("call_id").String())
+			if IsStandaloneNamedFunctionCallOutput(itemType, callID, item.Get("name").String()) {
+				return true
+			}
+			coverage.HasFunctionCallOutput = true
 			if callID == "" {
 				missingCallID = true
 				return true
@@ -125,4 +128,12 @@ func AnalyzeToolCallOutputContextCoverageBytes(body []byte) ToolCallOutputContex
 func HasNonEmptyString(value any) bool {
 	stringValue, ok := value.(string)
 	return ok && strings.TrimSpace(stringValue) != ""
+}
+
+// IsStandaloneNamedFunctionCallOutput 判断是否为 Codex 注入的带名称、无 call_id 的独立输入（如任务派发 create_thread）。
+// 此类项属于客户端注入的独立上下文而非需要前置工具调用配对的工具结果。
+func IsStandaloneNamedFunctionCallOutput(itemType, callID, name string) bool {
+	return strings.TrimSpace(callID) == "" &&
+		strings.TrimSpace(itemType) == "function_call_output" &&
+		strings.TrimSpace(name) != ""
 }

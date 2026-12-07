@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	routing "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"log/slog"
 	"net/http"
 	"os"
@@ -427,43 +428,46 @@ func (s *GatewayService) TempUnscheduleRetryableError(ctx context.Context, accou
 
 // GatewayService handles API gateway operations
 type GatewayService struct {
-	accountRepo           ports.AccountRepository
-	groupRepo             ports.GroupRepository
-	usageLogRepo          ports.UsageLogRepository
-	usageBillingRepo      ports.UsageBillingRepository
-	userRepo              ports.UserRepository
-	userSubRepo           ports.UserSubscriptionRepository
-	userGroupRateRepo     ports.UserGroupRateRepository
-	cache                 ports.GatewayCache
-	digestStore           GatewayDigestSessions
-	cfg                   *config.Config
-	schedulerSnapshot     GatewaySchedulerSnapshotReader
-	billingService        GatewayBillingEngine
-	rateLimitService      GatewayRateLimitPolicy
-	billingCacheService   ports.GatewayBillingCache
-	identityService       GatewayAccountIdentity
-	httpUpstream          ports.HTTPUpstream
-	deferredService       GatewayLastUsedScheduler
-	concurrencyService    GatewayConcurrency
-	claudeTokenProvider   GatewayClaudeTokenProvider
-	sessionLimitCache     ports.SessionLimitCache // 会话数量限制缓存（仅 Anthropic OAuth/SetupToken）
-	rpmCache              RPMCache                // RPM 计数缓存（仅 Anthropic OAuth/SetupToken）
-	userGroupRateResolver GatewayUserGroupRateResolver
-	userGroupRateCache    *gocache.Cache
-	userGroupRateSF       singleflight.Group
-	modelsListCache       *gocache.Cache
-	modelsListCacheTTL    time.Duration
-	settingService        GatewaySettingsReader
-	responseHeaderFilter  *responseheaders.CompiledHeaderFilter
-	debugModelRouting     atomic.Bool
-	debugClaudeMimic      atomic.Bool
-	channelService        GatewayChannelReader
-	resolver              GatewayModelPricingResolver
-	compositeResolver     GatewayCompositeRouteResolver
-	debugGatewayBodyFile  atomic.Pointer[os.File] // non-nil when SUB2API_DEBUG_GATEWAY_BODY is set
-	tlsFPProfileService   GatewayTLSProfileResolver
-	balanceNotifyService  GatewayBalanceNotifier
-	userPlatformQuotaRepo ports.UserPlatformQuotaRepository
+	compositeOwnershipGeneration atomic.Uint64
+	compositeOwnershipSF         singleflight.Group
+	modelAvailabilityDiagCache   modelAvailabilityDiagnosisCache
+	accountRepo                  ports.AccountRepository
+	groupRepo                    ports.GroupRepository
+	usageLogRepo                 ports.UsageLogRepository
+	usageBillingRepo             ports.UsageBillingRepository
+	userRepo                     ports.UserRepository
+	userSubRepo                  ports.UserSubscriptionRepository
+	userGroupRateRepo            ports.UserGroupRateRepository
+	cache                        ports.GatewayCache
+	digestStore                  GatewayDigestSessions
+	cfg                          *config.Config
+	schedulerSnapshot            GatewaySchedulerSnapshotReader
+	billingService               GatewayBillingEngine
+	rateLimitService             GatewayRateLimitPolicy
+	billingCacheService          ports.GatewayBillingCache
+	identityService              GatewayAccountIdentity
+	httpUpstream                 ports.HTTPUpstream
+	deferredService              GatewayLastUsedScheduler
+	concurrencyService           GatewayConcurrency
+	claudeTokenProvider          GatewayClaudeTokenProvider
+	sessionLimitCache            ports.SessionLimitCache // 会话数量限制缓存（仅 Anthropic OAuth/SetupToken）
+	rpmCache                     RPMCache                // RPM 计数缓存（仅 Anthropic OAuth/SetupToken）
+	userGroupRateResolver        GatewayUserGroupRateResolver
+	userGroupRateCache           *gocache.Cache
+	userGroupRateSF              singleflight.Group
+	modelsListCache              *gocache.Cache
+	modelsListCacheTTL           time.Duration
+	settingService               GatewaySettingsReader
+	responseHeaderFilter         *responseheaders.CompiledHeaderFilter
+	debugModelRouting            atomic.Bool
+	debugClaudeMimic             atomic.Bool
+	channelService               GatewayChannelReader
+	resolver                     GatewayModelPricingResolver
+	compositeResolver            GatewayCompositeRouteResolver
+	debugGatewayBodyFile         atomic.Pointer[os.File] // non-nil when SUB2API_DEBUG_GATEWAY_BODY is set
+	tlsFPProfileService          GatewayTLSProfileResolver
+	balanceNotifyService         GatewayBalanceNotifier
+	userPlatformQuotaRepo        ports.UserPlatformQuotaRepository
 }
 
 // NewGatewayService creates a new GatewayService
@@ -561,6 +565,11 @@ func NewGatewayService(
 	svc.debugClaudeMimic.Store(parseDebugEnvBool(os.Getenv("SUB2API_DEBUG_CLAUDE_MIMIC")))
 	if path := strings.TrimSpace(os.Getenv(appbilling.DebugGatewayBodyEnv)); path != "" {
 		svc.initDebugGatewayBodyFile(path)
+	}
+	if setter, ok := compositeResolver.(interface {
+		SetModelOwnershipResolver(routing.CompositeModelOwnershipResolver)
+	}); ok && cfg != nil && cfg.Gateway.CompositeAccountPoolsEnabled {
+		setter.SetModelOwnershipResolver(svc.resolveCompositeModelOwnership)
 	}
 	return svc
 }
@@ -1037,6 +1046,15 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 			}
 			hasUnobservedOAuth = true
 		}
+		if acc.IsOllamaCloud() && len(acc.GetModelMapping()) == 0 {
+			if allowed := acc.GetOllamaCloudOutboundModels(); len(allowed) > 0 {
+				hasExplicitMapping = true
+				for _, model := range allowed {
+					modelSet[model] = struct{}{}
+				}
+			}
+			continue
+		}
 		mapping := acc.GetModelMapping()
 		if len(mapping) > 0 {
 			hasExplicitMapping = true
@@ -1127,6 +1145,8 @@ func (s *GatewayService) InvalidateAvailableModelsCache(groupID *int64, platform
 	if s == nil || s.modelsListCache == nil {
 		return
 	}
+
+	s.invalidateCompositeModelOwnershipCache(groupID)
 
 	normalizedPlatform := strings.TrimSpace(platform)
 	// 完整匹配时精准失效；否则按维度批量失效。

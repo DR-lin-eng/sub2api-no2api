@@ -35,14 +35,17 @@ const (
 	PlatformMultimodal  = "multimodal"
 	PlatformCommandCode = "command_code"
 	PlatformCline       = "cline"
+	PlatformOllamaCloud = "ollama_cloud"
 	PlatformComposite   = "composite"
 )
 
 const (
-	AccountModePayG   = "payg"
-	AccountModeCoding = "coding"
-	AccountModeZen    = "zen"
-	AccountModeGo     = "go"
+	AccountModePayG          = "payg"
+	AccountModeCoding        = "coding"
+	AccountModeZen           = "zen"
+	AccountModeGo            = "go"
+	AccountModeOllamaLegacy  = "ollama_legacy"
+	AccountModeOllamaCredits = "ollama_credits"
 )
 
 // Account type constants

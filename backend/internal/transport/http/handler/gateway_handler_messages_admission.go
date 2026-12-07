@@ -228,7 +228,7 @@ func (h *GatewayHandler) retryMessagesAccount(c *gin.Context, req *messagesReque
 }
 
 func (h *GatewayHandler) logMessagesForwardError(c *gin.Context, req *messagesRequest, account *service.Account, writerSizeBeforeForward int, err error) {
-	upstreamErrorAlreadyCommunicated := gatewayForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err)
+	upstreamErrorAlreadyCommunicated := compositePoolDelegatedForwardErrorAlreadyCommunicated(c, req.delegatedForward, writerSizeBeforeForward, err)
 	wroteFallback := false
 	if !upstreamErrorAlreadyCommunicated {
 		wroteFallback = h.ensureForwardErrorResponse(c, req.streamStarted)

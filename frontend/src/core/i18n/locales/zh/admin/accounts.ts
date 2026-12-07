@@ -137,6 +137,7 @@ export default {
       },
       usageWindowsHint: '“5h / 7d”是上游账号（如 OpenAI ChatGPT、Claude）官方的滚动用量窗口限制，由上游对账号设定，并非 sub2api 配置，也与你映射的模型无关。窗口滚动到期后用量会自动重置，无法在 sub2api 端解除该限制。',
       ollamaCloud: {
+        mode: '额度模式', legacy: '传统 5 小时 / 7 日窗口', credits: '月度美元额度', protocol: '出站协议', adaptive: '按入站协议',
         title: 'Ollama Cloud 用量',
         sessionSecurityHint: '浏览器会话会加密落库，且只发送到固定的 Ollama 官方设置页。',
         configured: '已配置',
@@ -608,7 +609,7 @@ export default {
       setupTokenLongLived: 'Setup Token（长期有效）',
       ...channelMessages,
       // OpenAI specific hints
-      openai: {
+    openai: {
         baseUrlHint: '留空使用官方 OpenAI API',
         apiKeyHint: '您的 OpenAI API Key',
         oauthPassthrough: '自动透传（仅替换认证）',
@@ -676,6 +677,8 @@ export default {
         planType: '订阅档位（手动覆盖）',
         planTypeDesc: '手动纠正本账号的 ChatGPT 订阅档位（Plus / Pro / Free）。注意：令牌临期刷新或命中 429 限流时，会用真实档位自动覆盖此处设置。',
         planTypeClear: '清空（自动识别）',
+        codexRequestCompression: '压缩上游请求体',
+        codexRequestCompressionDesc: '使用 Zstandard 减少发送到 ChatGPT Codex 的数据量，默认开启；有兼容问题时可关闭。',
         codexCLIOnly: '仅允许 Codex 官方客户端',
         codexCLIOnlyDesc: '仅对 OpenAI OAuth 生效。开启后仅允许 Codex 官方客户端家族访问；关闭后完全绕过并保持原逻辑。',
         codexCLIOnlyAppServer: '允许 Codex app-server 客户端',

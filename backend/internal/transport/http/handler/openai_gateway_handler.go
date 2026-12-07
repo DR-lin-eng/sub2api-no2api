@@ -207,6 +207,9 @@ func allowOpenAICompatibleMessagesDispatch(c *gin.Context, apiKey *service.APIKe
 	// Grok Messages dispatch is an inherent capability of that target; OpenAI
 	// targets continue to honor the composite group's explicit opt-in.
 	if apiKey.Group.Platform == service.PlatformComposite {
+		if _, pool := compositeAccountPoolCandidates(c); pool {
+			return true // selected OpenAI accounts enforce the opt-in per attempt
+		}
 		if c != nil && c.Request != nil {
 			if target, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context()); ok && (target == service.PlatformGrok || isMultiProtocolAPIKeyPlatform(target)) {
 				return true
@@ -221,6 +224,7 @@ func openAICompatibleTextTargetAllowed(c *gin.Context, apiKey *service.APIKey, m
 		service.PlatformOpenAI, service.PlatformGrok,
 		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
 		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline,
+		service.PlatformOllamaCloud,
 	)
 }
 

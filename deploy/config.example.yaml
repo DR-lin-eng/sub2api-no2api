@@ -1,3 +1,8 @@
+# Optional recovery of verified successful payments after the 30-minute recovery window.
+# Enable only after all payment workers upgrade. Late funds count toward the day received;
+# old quotation reservations may already have expired. Env: PAYMENT_LATE_SUCCESS_RECOVERY_ENABLED
+payment_late_success_recovery_enabled: false
+
 # Sub2API Configuration File
 # Sub2API 配置文件
 #
@@ -259,6 +264,13 @@ security:
 # 网关配置
 # =============================================================================
 gateway:
+  # Enable automatic cross-platform model ownership only after all nodes upgrade.
+  # Existing explicit composite routes work with this disabled.
+  composite_account_pools_enabled: false
+  # Optional gzip for replayable unsigned JSON to matching upstream hosts.
+  # Example: ["opencode.ai", "*.example.com"]; empty keeps existing wire bytes.
+  # Env: GATEWAY_UPSTREAM_GZIP_REQUEST_HOSTS (comma-separated)
+  upstream_gzip_request_hosts: []
   # Minimum max_output_tokens when converting Chat Completions or Anthropic requests to Responses (minimum 16, default 128)
   # Chat Completions 或 Anthropic 请求转换为 Responses 时的最小 max_output_tokens（最小 16，默认 128）
   min_output_tokens: 128

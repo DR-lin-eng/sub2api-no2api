@@ -858,3 +858,9 @@ Compose 用户修改 `.env` 后，在部署目录执行 `docker compose up -d su
 可用 `docker build --build-arg NODE_BUILD_OPTIONS=--max-old-space-size=4096 .` 显式设置；该参数仅用于前端编译。
 
 两个已部署站点之间的搬迁和选择性合并可从管理后台「站点迁移」或容器内 `/app/sub2api migrate` 发起。网页迁移到私网时，在发起站设置 `SITE_MIGRATION_PRIVATE_PEERS` 指定对方的完整来源（含协议和端口），见[双站迁移手册](../docs/SITE_MIGRATION.md)。
+
+### 2026-12-07 同步的启用顺序
+
+`GATEWAY_COMPOSITE_ACCOUNT_POOLS_ENABLED` 与 `PAYMENT_LATE_SUCCESS_RECOVERY_ENABLED` 默认 `false`；全部网关、支付 worker 升级后再启用。`GATEWAY_UPSTREAM_GZIP_REQUEST_HOSTS` 默认空值，仅填写确认接受 gzip JSON 的主机名（支持 `*.example.com`）；账号级 `extra.codex_request_compression_enabled` 复用本站默认开启的 Codex zstd 与原有编码恢复规则。当前四份应用 Compose 示例转发这三个启动变量，修改 `.env` 后需重建应用容器。
+
+新增迁移仅放宽平台约束并并发增加索引；创建 Ollama Cloud 数据前先升级所有读写节点。回退先关闭新开关并停用新平台数据，保留向前迁移；详细范围和混合版本限制见[本次审查](../docs/reviews/upstream-sync-20261207/README.md)。

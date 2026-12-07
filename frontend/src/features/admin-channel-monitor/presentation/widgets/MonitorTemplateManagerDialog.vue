@@ -294,6 +294,7 @@ const templatesForActiveProvider = computed(() =>
 
 const countByProvider = computed<Record<Provider, number>>(() => {
   const out: Record<Provider, number> = {
+    ollama_cloud: 0,
     anthropic: 0,
     openai: 0,
     gemini: 0,

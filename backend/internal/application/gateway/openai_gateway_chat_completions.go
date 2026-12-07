@@ -71,6 +71,10 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	defaultMappedModel string,
 	compatPromptCacheTenantIsolated bool,
 ) (*domain.OpenAIForwardResult, error) {
+	if err := ensureOllamaPricing(ctx, c, account, body, s.resolver, s.billingService); err != nil {
+		return nil, err
+	}
+
 	rememberOpenCodeAccountSession(c, account, body)
 	distillation := s.IsDistillationGroupRequest(c, account)
 	if distillation {

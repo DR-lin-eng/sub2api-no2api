@@ -102,3 +102,10 @@ it.each(['https://api.example.com', 'https://api.example.com/', 'https://api.exa
   const query = Function(`return ${script}`)() as { request: { url: string } }
   expect(query.request.url).toBe('https://api.example.com/v1/usage')
 })
+
+it.each(['codex-http', 'codex-websocket'] as const)('keeps the selected CC Switch transport: %s', (clientType) => {
+  const params = new URL(buildCcSwitchImportDeeplink({ platform: 'openai', clientType, baseUrl: 'https://gateway.example', providerName: 'Sub2API', apiKey: 'sk-test', usageScript: 'return true' })).searchParams
+  const config = JSON.parse(atob(params.get('config') || '')).config
+  expect(config).toContain(`supports_websockets = ${clientType === 'codex-websocket'}`)
+  expect(config).toContain('experimental_bearer_token = "sk-test"')
+})

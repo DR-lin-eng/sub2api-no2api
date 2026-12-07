@@ -92,6 +92,12 @@
           v-model:auth-mode="codexAuthMode"
           v-model:remote-model-catalog="codexRemoteModelCatalog"
         />
+        <div v-if="showCodexAuthMode" class="flex flex-wrap items-center gap-3">
+          <button type="button" class="btn btn-secondary" :disabled="catalogDownloading" data-testid="codex-download-catalog" @click="downloadCodexCatalog">
+            {{ t('keys.useKeyModal.openai.downloadCatalog') }}
+          </button>
+          <p v-if="catalogError" role="alert" class="text-sm text-red-600">{{ catalogError }}</p>
+        </div>
 
         <!-- Sub-Tabs (OS/Shell for CLI, Language for SDK) -->
         <div
@@ -180,6 +186,7 @@
 </template>
 
 <script setup lang="ts">
+import { fetchCodexModelsManifest } from '@/features/keys/data/datasources/codexCatalogDatasource'
 import { computed, h, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
@@ -240,6 +247,26 @@ const activeSdkLang = ref<SdkLanguage>('python')
 const activeClientTab = ref<string>('claude')
 const codexAuthMode = ref<CodexAuthMode>('legacy')
 const codexRemoteModelCatalog = ref(false)
+const catalogDownloading = ref(false)
+const catalogError = ref('')
+const downloadCodexCatalog = async () => {
+  catalogDownloading.value = true
+  catalogError.value = ''
+  try {
+    const content = await fetchCodexModelsManifest(props.baseUrl, props.apiKey)
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'models.json'
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    catalogError.value = t('keys.useKeyModal.openai.downloadCatalogFailed')
+  } finally {
+    catalogDownloading.value = false
+  }
+}
+
 
 const defaultClientTab = computed(() => {
   if (props.claudeCodeOnly) return 'claude'

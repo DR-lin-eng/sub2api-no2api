@@ -1816,7 +1816,7 @@ func TestMatchingPlatforms(t *testing.T) {
 		{"composite returns concrete platforms", domain.PlatformComposite, []string{
 			domain.PlatformAnthropic, domain.PlatformGemini, domain.PlatformOpenAI, domain.PlatformAntigravity, domain.PlatformGrok,
 			domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax, domain.PlatformOpenCodeGo,
-			domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformMultimodal,
+			domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformOllamaCloud, domain.PlatformMultimodal,
 		}},
 	}
 

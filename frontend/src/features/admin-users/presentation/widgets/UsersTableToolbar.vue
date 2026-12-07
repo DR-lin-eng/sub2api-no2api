@@ -149,7 +149,7 @@
           </button>
           <div
             v-if="showFilterDropdown"
-            class="absolute right-0 top-full z-50 mt-1 w-48 rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+            class="absolute left-0 top-full z-50 mt-1 max-h-80 overflow-y-auto lg:left-auto lg:right-0 w-48 rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
           >
             <button
               v-for="filter in builtInFilters"
@@ -201,7 +201,7 @@
           </button>
           <div
             v-if="showColumnDropdown"
-            class="absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+            class="absolute left-0 top-full z-50 mt-1 lg:left-auto lg:right-0 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
           >
             <button
               v-for="col in toggleableColumns"
@@ -248,7 +248,7 @@
         {{ t('admin.users.bulkLimits.action', { count: selectedCount }) }}
       </button>
 
-      <button class="btn btn-primary flex-1 md:flex-initial" @click="emit('open-create')">
+      <button class="btn btn-primary flex-1 whitespace-nowrap md:flex-initial" @click="emit('open-create')">
         <Icon name="plus" size="md" class="mr-2" />
         {{ t('admin.users.createUser') }}
       </button>

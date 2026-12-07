@@ -44,6 +44,7 @@ var platformList = []PlatformSpec{
 	{ID: PlatformTypeSafe, DisplayName: "TypeSafe / Jev", Gateway: PlatformGatewayAnthropic},
 	{ID: PlatformMultimodal, DisplayName: "Multimodal", Gateway: PlatformGatewayMultimodal},
 	{ID: PlatformCommandCode, DisplayName: "Command Code", Gateway: PlatformGatewayOpenAI, MultiProtocol: true, ModelRouted: true},
+	{ID: PlatformOllamaCloud, DisplayName: "Ollama Cloud", Gateway: PlatformGatewayOpenAI, MultiProtocol: true},
 	{ID: PlatformCline, DisplayName: "Cline", Gateway: PlatformGatewayOpenAI, MultiProtocol: true, ModelRouted: true},
 }
 

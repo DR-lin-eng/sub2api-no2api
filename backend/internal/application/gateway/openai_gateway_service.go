@@ -220,41 +220,42 @@ var defaultOpenAICodexSnapshotPersistThrottle = NewAccountWriteThrottle(appsetti
 
 // OpenAIGatewayService handles OpenAI API gateway operations
 type OpenAIGatewayService struct {
-	accountRepo             ports.AccountRepository
-	usageLogRepo            ports.UsageLogRepository
-	usageBillingRepo        ports.UsageBillingRepository
-	userRepo                ports.UserRepository
-	userSubRepo             ports.UserSubscriptionRepository
-	cache                   ports.GatewayCache
-	cfg                     *config.Config
-	codexDetector           CodexClientRestrictionDetector
-	schedulerSnapshot       GatewaySchedulerSnapshotReader
-	concurrencyService      GatewayConcurrency
-	billingService          GatewayBillingEngine
-	rateLimitService        GatewayRateLimitPolicy
-	billingCacheService     ports.GatewayBillingCache
-	userGroupRateResolver   GatewayUserGroupRateResolver
-	httpUpstream            ports.HTTPUpstream
-	deferredService         GatewayLastUsedScheduler
-	usageSync               GatewayUsageActivityNotifier
-	openAITokenProvider     GatewayOpenAITokenProvider
-	grokTokenProvider       GatewayGrokTokenProvider
-	toolCorrector           *CodexToolCorrector
-	openaiWSResolver        openaiws.OpenAIWSProtocolResolver
-	resolver                GatewayModelPricingResolver
-	channelService          GatewayChannelReader
-	balanceNotifyService    GatewayBalanceNotifier
-	settingService          GatewaySettingsReader
-	proxyRepo               ports.ProxyRepository
-	codexAutoProbeLock      leaderlock.LeaderLockCache
-	userPlatformQuotaRepo   ports.UserPlatformQuotaRepository
-	customModelCapabilities ports.CustomModelCapabilityResolver
-	liveAttestation         liveattestation.Provider
-	liveAttestationCipher   ports.SecretEncryptor
-	liveBillingOnce         sync.Once
-	liveBillingCancel       context.CancelFunc
-	videoHoldSweepOnce      sync.Once
-	videoHoldSweepCancel    context.CancelFunc
+	modelAvailabilityDiagCache modelAvailabilityDiagnosisCache
+	accountRepo                ports.AccountRepository
+	usageLogRepo               ports.UsageLogRepository
+	usageBillingRepo           ports.UsageBillingRepository
+	userRepo                   ports.UserRepository
+	userSubRepo                ports.UserSubscriptionRepository
+	cache                      ports.GatewayCache
+	cfg                        *config.Config
+	codexDetector              CodexClientRestrictionDetector
+	schedulerSnapshot          GatewaySchedulerSnapshotReader
+	concurrencyService         GatewayConcurrency
+	billingService             GatewayBillingEngine
+	rateLimitService           GatewayRateLimitPolicy
+	billingCacheService        ports.GatewayBillingCache
+	userGroupRateResolver      GatewayUserGroupRateResolver
+	httpUpstream               ports.HTTPUpstream
+	deferredService            GatewayLastUsedScheduler
+	usageSync                  GatewayUsageActivityNotifier
+	openAITokenProvider        GatewayOpenAITokenProvider
+	grokTokenProvider          GatewayGrokTokenProvider
+	toolCorrector              *CodexToolCorrector
+	openaiWSResolver           openaiws.OpenAIWSProtocolResolver
+	resolver                   GatewayModelPricingResolver
+	channelService             GatewayChannelReader
+	balanceNotifyService       GatewayBalanceNotifier
+	settingService             GatewaySettingsReader
+	proxyRepo                  ports.ProxyRepository
+	codexAutoProbeLock         leaderlock.LeaderLockCache
+	userPlatformQuotaRepo      ports.UserPlatformQuotaRepository
+	customModelCapabilities    ports.CustomModelCapabilityResolver
+	liveAttestation            liveattestation.Provider
+	liveAttestationCipher      ports.SecretEncryptor
+	liveBillingOnce            sync.Once
+	liveBillingCancel          context.CancelFunc
+	videoHoldSweepOnce         sync.Once
+	videoHoldSweepCancel       context.CancelFunc
 
 	openaiWSPoolOnce               sync.Once
 	openaiWSStateStoreOnce         sync.Once
@@ -524,18 +525,6 @@ func (s *OpenAIGatewayService) isCodexImageGenerationBridgeEnabled(ctx context.C
 		}
 	}
 	return s != nil && s.cfg != nil && s.cfg.Gateway.CodexImageGenerationBridgeEnabled
-}
-
-func (s *OpenAIGatewayService) checkChannelPricingRestriction(ctx context.Context, groupID *int64, requestedModel string) bool {
-	if groupID == nil || s.channelService == nil || requestedModel == "" {
-		return false
-	}
-	mapping := s.channelService.ResolveChannelMapping(ctx, *groupID, requestedModel)
-	billingModel := billingModelForRestriction(mapping.BillingModelSource, requestedModel, mapping.MappedModel)
-	if billingModel == "" {
-		return false
-	}
-	return s.channelService.IsModelRestricted(ctx, *groupID, billingModel)
 }
 
 func (s *OpenAIGatewayService) IsUpstreamModelRestrictedByChannel(ctx context.Context, groupID int64, account *domain.Account, requestedModel string, requireCompact bool) bool {

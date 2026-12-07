@@ -283,11 +283,12 @@ func openAIResponseFailureShouldFailover(payload []byte, message string) bool {
 	return openAIStreamFailedEventShouldFailover(payload, message)
 }
 
-func openAIStreamFailedEventRetryableOnSameAccount(account *domain.Account, payload []byte, message string) bool {
+func openAIStreamFailedEventRetryableOnSameAccountWithHeaders(account *domain.Account, headers http.Header, payload []byte, message string) bool {
 	if account == nil {
 		return false
 	}
-	if gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(payload) {
+	if gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(payload) &&
+		gatewayprotocol.OpenAICapacityShedAllowsSameAccountRetry(gatewayprotocol.OpenAIUpstreamRetryAfterDelay(headers, payload)) {
 		return true
 	}
 	if !account.IsPoolMode() {

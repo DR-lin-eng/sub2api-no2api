@@ -53,6 +53,16 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	}
 
 	// 默认值
+	if raw, ok := os.LookupEnv("GATEWAY_UPSTREAM_GZIP_REQUEST_HOSTS"); ok {
+		hosts := make([]string, 0, 4)
+		for _, host := range strings.Split(raw, ",") {
+			if host = strings.TrimSpace(host); host != "" {
+				hosts = append(hosts, host)
+			}
+		}
+		viper.Set("gateway.upstream_gzip_request_hosts", hosts)
+	}
+
 	setDefaults()
 
 	if err := viper.ReadInConfig(); err != nil {

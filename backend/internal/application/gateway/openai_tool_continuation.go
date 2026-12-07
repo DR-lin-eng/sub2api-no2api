@@ -78,9 +78,13 @@ func AnalyzeToolContinuationSignals(reqBody map[string]any) gatewayprotocol.Tool
 				signals.HasToolCallContext = true
 			}
 		case gatewayprotocol.IsCodexToolCallOutputItemType(itemType):
-			signals.HasFunctionCallOutput = true
 			callID, _ := itemMap["call_id"].(string)
 			callID = strings.TrimSpace(callID)
+			name, _ := itemMap["name"].(string)
+			if gatewayprotocol.IsStandaloneNamedFunctionCallOutput(itemType, callID, name) {
+				continue
+			}
+			signals.HasFunctionCallOutput = true
 			if callID == "" {
 				signals.HasFunctionCallOutputMissingCallID = true
 				continue

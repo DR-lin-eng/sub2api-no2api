@@ -3,6 +3,8 @@ package routes
 import (
 	"bytes"
 	"errors"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -55,14 +57,19 @@ func RegisterGatewayRoutes(
 	r.GET("/v1/announcements", gin.HandlerFunc(apiKeyAuth), h.Announcement.ListForAuthenticatedAPIKey)
 
 	isOpenAIResponsesCompatibleGatewayPlatform := func(c *gin.Context) bool {
-		switch getGroupPlatform(c) {
-		case service.PlatformOpenAI, service.PlatformGrok,
-			service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-			service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline:
+		if domain.UsesOpenAIGateway(getGroupPlatform(c)) {
 			return true
-		default:
+		}
+		candidates := routing.CompositeCandidatePlatformsFromContext(c.Request.Context())
+		if len(candidates) == 0 {
 			return false
 		}
+		for _, platform := range candidates {
+			if !domain.UsesOpenAIGateway(platform) {
+				return false
+			}
+		}
+		return true
 	}
 	isOpenAIOnlyEndpointGatewayPlatform := func(c *gin.Context) bool {
 		return getGroupPlatform(c) == service.PlatformOpenAI
@@ -82,6 +89,15 @@ func RegisterGatewayRoutes(
 			},
 		})
 	}
+	codexModelsFormat := func(c *gin.Context) {
+		if c.Query("format") == "codex" {
+			h.OpenAIGateway.CodexModels(c)
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+
 	xSearchHandler := func(c *gin.Context) {
 		if getGroupPlatform(c) != service.PlatformGrok {
 			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
@@ -321,7 +337,7 @@ func RegisterGatewayRoutes(
 		// /v1/messages/count_tokens: OpenAI bridges upstream, Grok estimates
 		// locally, and Anthropic-compatible platforms retain their existing path.
 		gateway.POST("/messages/count_tokens", countTokensHandler)
-		gateway.GET("/models", h.Gateway.Models)
+		gateway.GET("/models", codexModelsFormat, h.Gateway.Models)
 		gateway.GET("/models/:model", h.Gateway.Models)
 		gateway.GET("/usage", h.Gateway.Usage)
 		gateway.POST("/live", h.OpenAIGateway.Live)
@@ -458,7 +474,7 @@ func RegisterGatewayRoutes(
 	})
 	// Keep /models as a strict alias of the local /v1/models list endpoint.
 	// The explicit ChatGPT Codex manifest remains under /backend-api/codex/models.
-	r.GET("/models", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, h.Gateway.Models)
+	r.GET("/models", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, codexModelsFormat, h.Gateway.Models)
 	r.GET("/models/:model", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, requireGroupAnthropic, h.Gateway.Models)
 	r.POST("/messages/count_tokens", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, countTokensHandler)
 	r.POST("/live", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, h.OpenAIGateway.Live)

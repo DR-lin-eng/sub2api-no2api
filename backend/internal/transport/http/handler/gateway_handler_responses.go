@@ -3,8 +3,10 @@ package handler
 import (
 	"context"
 	"errors"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
@@ -141,6 +143,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(requestCtx, apiKey.GroupID, reqModel)
+	if compositePoolAttemptPolicyApplies(c, apiKey) {
+		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+	}
 
 	if geminiImageGenerationRejected(c, apiKey, nil, reqModel, channelMapping.MappedModel) {
 		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.ImageGenerationPermissionMessage())
@@ -212,12 +217,24 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	// 3. Account selection + failover loop
 	fs := NewFailoverState(h.maxAccountSwitches, false)
 
+	schedulingCtx := requestCtx
+	schedulingGroupID := apiKey.GroupID
+	poolDenials := newCompositePoolPlatformDenials()
+	if compositePoolAttemptPolicyApplies(c, apiKey) && h.rejectCompositePoolCyberSessionBlocked(c, apiKey, body, reqModel, cyberBlockFormatResponses) {
+		return
+	}
+
 	for {
 		if failoverClientGone(c) {
 			return
 		}
-		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(requestCtx, apiKey.GroupID, sessionHash, reqModel, fs.FailedAccountIDs, "", int64(0))
+		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(poolDenials.context(schedulingCtx), schedulingGroupID, sessionHash, reqModel, fs.FailedAccountIDs, "", int64(0))
 		if err != nil {
+			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
+				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, h.responsesErrorResponse)
+				return
+			}
+
 			if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
 				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later")
 				return
@@ -251,6 +268,18 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			}
 		}
 		account := selection.Account
+		selectionCtx, schedulingKey, fallbackSelected := compositeSelectionScope(schedulingCtx, apiKey, selection)
+		if fallbackSelected {
+			schedulingCtx, schedulingGroupID = selectionCtx, schedulingKey.GroupID
+		}
+		if (routing.CompositePoolActive(selectionCtx) || (fallbackSelected && schedulingKey.Group != nil && schedulingKey.Group.Platform == service.PlatformComposite)) && compositePoolAccountDelegatesResponsesToOpenAI(account) && strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()) != "" {
+			if selection.ReleaseFunc != nil {
+				selection.ReleaseFunc()
+			}
+			h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "previous_response_id is not supported for this composite model; resend the full conversation")
+			return
+		}
+
 		setOpsSelectedAccount(c, account.ID, account.Platform)
 
 		// 4. Acquire account concurrency slot
@@ -326,15 +355,89 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		}
 		accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
 
+		attemptCtx := selectionCtx
+		attemptChannelMapping := channelMapping
+		billingChannelMapping := channelMapping
+		delegatedForward := false
+		var delegatedResult *service.OpenAIForwardResult
+		if routing.CompositePoolActive(attemptCtx) {
+			policy := evaluateCompositePoolAttemptPolicyForBillingGroup(attemptCtx, h.billingCacheService, h.openAIGatewayService, apiKey, schedulingKey, subscription, account, reqModel, false)
+			if policy.Failure.denied() {
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				poolDenials.reject(account, policy.Failure)
+				if !policy.Failure.deniesPlatform() {
+					fs.ExcludeAccount(account.ID)
+				}
+				continue
+			}
+			attemptCtx, attemptChannelMapping = policy.AttemptCtx, policy.Mapping
+		}
+		if fallbackSelected && !routing.CompositePoolActive(selectionCtx) {
+			model := reqModel
+			if rewritten, ok := service.ResolvedUpstreamModelFromContext(selectionCtx); ok {
+				model = rewritten
+			}
+			attemptChannelMapping, _ = h.gatewayService.ResolveChannelMappingAndRestrict(selectionCtx, schedulingKey.GroupID, model)
+			if !attemptChannelMapping.Mapped && model != reqModel {
+				attemptChannelMapping.Mapped, attemptChannelMapping.MappedModel = true, model
+			}
+			if err := h.billingCacheService.CheckUserPlatformQuotaEligibilityForRequest(attemptCtx, apiKey.User, apiKey.Group, subscription, account.Platform); err != nil {
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				respondCompositePoolAttemptPolicyFailure(c, compositePoolAttemptPolicyFailure{QuotaErr: err}, h.responsesErrorResponse)
+				return
+			}
+		}
+		if !fallbackSelected {
+			billingChannelMapping = attemptChannelMapping
+		}
 		// 5. Forward request
 		writerSizeBeforeForward := c.Writer.Size()
 		forwardBody := body
-		if channelMapping.Mapped {
-			forwardBody = h.gatewayService.ReplaceModelInBody(body, channelMapping.MappedModel)
+		if attemptChannelMapping.Mapped {
+			forwardBody = h.gatewayService.ReplaceModelInBody(body, attemptChannelMapping.MappedModel)
+		}
+		policyBody, changed, policyErr := applyCompositePoolReasoningPolicy(c, selectionCtx, schedulingKey, account, forwardBody)
+		if fallbackSelected {
+			policyBody, changed, policyErr = applySelectedAccountReasoningPolicy(c, schedulingKey, account, forwardBody)
+		}
+		if policyErr != nil {
+			if accountReleaseFunc != nil {
+				accountReleaseFunc()
+			}
+			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+			h.responsesErrorResponse(c, http.StatusForbidden, "permission_error", policyErr.Error())
+			return
+		} else if changed {
+			forwardBody = policyBody
 		}
 		var result *service.ForwardResult
 		setActualUpstreamEndpoint(c, "")
-		if shouldUseAntigravityCompat(account) {
+		if (routing.CompositePoolActive(selectionCtx) || fallbackSelected) && compositePoolAccountDelegatesResponsesToOpenAI(account) {
+			delegatedForward = true
+			if h.openAIGatewayService == nil {
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", "OpenAI compatibility service is unavailable")
+				return
+			}
+			delegatedResult, err = h.openAIGatewayService.Forward(attemptCtx, c, account, forwardBody)
+			result = adaptOpenAIForwardResultToForwardResult(delegatedResult)
+			h.recordDelegatedCyberPolicyIfMarked(attemptCtx, c, apiKey, account, subscription, reqModel, forwardBody, err != nil, attemptChannelMapping)
+		} else if account.Platform == service.PlatformGemini {
+			if h.geminiCompatService == nil {
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", "Gemini compatibility service is unavailable")
+				return
+			}
+			result, err = h.geminiCompatService.ForwardAsResponses(attemptCtx, c, account, forwardBody)
+		} else if shouldUseAntigravityCompat(account) {
 			if h.antigravityGatewayService == nil {
 				h.responsesErrorResponse(c, http.StatusBadGateway, "upstream_error", "Antigravity compatibility service is not configured")
 				if accountReleaseFunc != nil {
@@ -343,9 +446,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				return
 			}
 			setActualUpstreamEndpoint(c, EndpointAntigravityGenerateContent)
-			result, err = h.antigravityGatewayService.ForwardAsResponses(requestCtx, c, account, forwardBody, parsedReq)
+			result, err = h.antigravityGatewayService.ForwardAsResponses(attemptCtx, c, account, forwardBody, parsedReq)
 		} else {
-			result, err = h.gatewayService.ForwardAsResponses(requestCtx, c, account, forwardBody, parsedReq)
+			result, err = h.gatewayService.ForwardAsResponses(attemptCtx, c, account, forwardBody, parsedReq)
 		}
 
 		if accountReleaseFunc != nil {
@@ -355,15 +458,20 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		// 提交 usage 记录。成功路径与"流中断但 Forward 已观测到 usage 的部分结果"
 		// 错误路径共用；failover 错误恒定 result=nil，不会重复计费。
 		submitForwardUsage := func(result *service.ForwardResult) {
+			if delegatedResult != nil {
+				h.submitDelegatedOpenAIUsage(c, delegatedOpenAIUsage{Result: delegatedResult, APIKey: apiKey, Account: account, Subscription: subscription, QuotaPlatform: service.QuotaPlatform(attemptCtx, apiKey), PricingAt: pricingAt, RequestPayloadHash: service.HashUsageRequestPayload(body), ChannelUsageFields: clientRequestedUsageFields(c, billingChannelMapping, reqModel, delegatedResult.UpstreamModel)})
+				return
+			}
+
 			userAgent := c.GetHeader("User-Agent")
 			clientIP := ip.GetClientIP(c)
 			requestPayloadHash := service.HashUsageRequestPayload(body)
 			inboundEndpoint := GetInboundEndpoint(c)
 			upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
 
-			quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+			quotaPlatform := service.QuotaPlatform(attemptCtx, apiKey)
 			sessionID := service.ExtractClientSessionID(c)
-			channelUsageFields := clientRequestedUsageFields(c, channelMapping, reqModel, result.UpstreamModel)
+			channelUsageFields := clientRequestedUsageFields(c, billingChannelMapping, reqModel, result.UpstreamModel)
 			h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
 				if err := h.gatewayService.RecordUsage(ctx, &service.RecordUsageInput{
 					Result:             result,
@@ -414,7 +522,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 					return
 				}
 			}
-			upstreamErrorAlreadyCommunicated := gatewayForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err)
+			upstreamErrorAlreadyCommunicated := compositePoolDelegatedForwardErrorAlreadyCommunicated(c, delegatedForward, writerSizeBeforeForward, err)
 			wroteFallback := false
 			if !upstreamErrorAlreadyCommunicated {
 				wroteFallback = h.ensureForwardErrorResponse(c, streamStarted)

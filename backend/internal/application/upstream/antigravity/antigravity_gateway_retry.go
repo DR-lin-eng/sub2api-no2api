@@ -27,7 +27,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// antigravityRetryLoopParams 重试循环的参数
+// AntigravityRetryLoopParams 重试循环的参数
 type AntigravityRetryLoopParams struct {
 	ctx             context.Context
 	prefix          string
@@ -103,8 +103,16 @@ type smartRetryResult struct {
 // handleSmartRetry 处理 OAuth 账号的智能重试逻辑
 // 将 429/503 限流处理逻辑抽取为独立函数，减少 antigravityRetryLoop 的复杂度
 func (s *AntigravityGatewayService) handleSmartRetry(p AntigravityRetryLoopParams, resp *http.Response, respBody []byte, baseURL string, urlIdx int, availableURLs []string) *smartRetryResult {
+	retryAfter := time.Duration(0)
+	if p.account.Platform == domain.PlatformAntigravity {
+		retryAfter = time.Until(antigravity429RetryAt(resp.StatusCode, resp.Header, respBody))
+	}
+	if retryAfter >= antigravityRateLimitThreshold {
+		return s.cooldownAndSwitchAntigravity429(p, resp, respBody, true)
+	}
+
 	// "Resource has been exhausted" 是 URL 级别限流，切换 URL（仅 429）
-	if resp.StatusCode == http.StatusTooManyRequests && isURLLevelRateLimit(respBody) && urlIdx < len(availableURLs)-1 {
+	if resp.StatusCode == http.StatusTooManyRequests && retryAfter <= 0 && isURLLevelRateLimit(respBody) && urlIdx < len(availableURLs)-1 {
 		logger.LegacyPrintf("service.antigravity_gateway", "%s URL fallback (429): %s -> %s", p.prefix, baseURL, availableURLs[urlIdx+1])
 		return &smartRetryResult{action: smartRetryActionContinueURL}
 	}
@@ -120,6 +128,7 @@ func (s *AntigravityGatewayService) handleSmartRetry(p AntigravityRetryLoopParam
 	// AI Credits 超量请求：
 	// 仅在上游明确返回免费配额耗尽时才允许切换到 credits。
 	if resp.StatusCode == http.StatusTooManyRequests &&
+		retryAfter <= 0 &&
 		category == antigravity429QuotaExhausted &&
 		p.account.IsOveragesEnabled() &&
 		!p.account.IsCreditsExhausted() {
@@ -133,7 +142,7 @@ func (s *AntigravityGatewayService) handleSmartRetry(p AntigravityRetryLoopParam
 	}
 
 	if resp.StatusCode == http.StatusTooManyRequests && category == antigravity429QuotaExhausted &&
-		p.account.Platform == domain.PlatformAntigravity && !isBareAntigravity429(resp.StatusCode, respBody) {
+		p.account.Platform == domain.PlatformAntigravity && !isBareAntigravity429(resp.StatusCode, resp.Header, respBody) {
 		p.handleError(p.ctx, p.prefix, p.account, resp.StatusCode, resp.Header, respBody, p.requestedModel, p.groupID, p.sessionHash, p.isStickySession)
 		ops.AppendOpsUpstreamError(p.c, domain.OpsUpstreamErrorEvent{
 			Platform: p.account.Platform, AccountID: p.account.ID, AccountName: p.account.Name,
@@ -215,6 +224,9 @@ func (s *AntigravityGatewayService) handleSmartRetry(p AntigravityRetryLoopParam
 			}
 		}
 
+		if retryAfter > waitDuration {
+			waitDuration = retryAfter
+		}
 		for attempt := 1; attempt <= maxAttempts; attempt++ {
 			log.Printf("%s status=%d oauth_smart_retry attempt=%d/%d delay=%v model=%s account=%d",
 				p.prefix, resp.StatusCode, attempt, maxAttempts, waitDuration, modelName, p.account.ID)
@@ -269,6 +281,9 @@ func (s *AntigravityGatewayService) handleSmartRetry(p AntigravityRetryLoopParam
 			if retryResp != nil {
 				lastRetryBody, _ = io.ReadAll(io.LimitReader(retryResp.Body, 8<<10))
 				_ = retryResp.Body.Close()
+			}
+			if !antigravity429RetryAt(retryResp.StatusCode, retryResp.Header, nil).IsZero() {
+				return s.cooldownAndSwitchAntigravity429(p, retryResp, lastRetryBody, true)
 			}
 
 			// Honor updated reset information even on the final attempt: it also
@@ -446,6 +461,9 @@ func (s *AntigravityGatewayService) handleSingleAccountRetryInPlace(
 		lastRetryResp = retryResp
 		lastRetryBody, _ = io.ReadAll(io.LimitReader(retryResp.Body, 8<<10))
 		_ = retryResp.Body.Close()
+		if !antigravity429RetryAt(retryResp.StatusCode, retryResp.Header, nil).IsZero() {
+			return s.cooldownAndSwitchAntigravity429(p, retryResp, lastRetryBody, true)
+		}
 
 		// 解析新的重试信息，更新下次等待时间
 		if attempt < antigravitySingleAccountSmartRetryMaxAttempts && lastRetryBody != nil {
@@ -580,7 +598,7 @@ urlFallbackLoop:
 				}
 				if attempt < antigravityMaxRetries {
 					logger.LegacyPrintf("service.antigravity_gateway", "%s status=request_failed retry=%d/%d error=%v", p.prefix, attempt, antigravityMaxRetries, err)
-					if !sleepAntigravityBackoffWithContext(p.ctx, attempt) {
+					if !sleepAntigravityBackoffWithContext(p.ctx, attempt, 0) {
 						logger.LegacyPrintf("service.antigravity_gateway", "%s status=context_canceled_during_backoff", p.prefix)
 						return nil, p.ctx.Err()
 					}
@@ -654,7 +672,7 @@ urlFallbackLoop:
 							Detail:             getUpstreamDetail(respBody),
 						})
 						logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d retry=%d/%d body=%s", p.prefix, resp.StatusCode, attempt, antigravityMaxRetries, gatewayprotocol.TruncateForLog(respBody, 200))
-						if !sleepAntigravityBackoffWithContext(p.ctx, attempt) {
+						if !sleepAntigravityBackoffWithContext(p.ctx, attempt, 0) {
 							logger.LegacyPrintf("service.antigravity_gateway", "%s status=context_canceled_during_backoff", p.prefix)
 							return nil, p.ctx.Err()
 						}
@@ -662,7 +680,7 @@ urlFallbackLoop:
 					}
 
 					// 重试用尽，标记账户限流（无原因的 429 每个请求最多冷却一个账号）
-					if isBareAntigravity429(resp.StatusCode, respBody) && !claimBare429Cooldown(p.c, p.account.ID) {
+					if isBareAntigravity429(resp.StatusCode, resp.Header, respBody) && !claimBare429Cooldown(p.c, p.account.ID) {
 						logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d bare_429_cooldown_skipped account=%d (this request already cooled another account; the request is the likely cause)", p.prefix, resp.StatusCode, p.account.ID)
 					} else {
 						p.handleError(p.ctx, p.prefix, p.account, resp.StatusCode, resp.Header, respBody, p.requestedModel, p.groupID, p.sessionHash, p.isStickySession)
@@ -693,7 +711,7 @@ urlFallbackLoop:
 							Detail:             getUpstreamDetail(respBody),
 						})
 						logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d retry=%d/%d body=%s", p.prefix, resp.StatusCode, attempt, antigravityMaxRetries, gatewayprotocol.TruncateForLog(respBody, 500))
-						if !sleepAntigravityBackoffWithContext(p.ctx, attempt) {
+						if !sleepAntigravityBackoffWithContext(p.ctx, attempt, 0) {
 							logger.LegacyPrintf("service.antigravity_gateway", "%s status=context_canceled_during_backoff", p.prefix)
 							return nil, p.ctx.Err()
 						}
@@ -839,7 +857,7 @@ func TempUnscheduleEmptyResponse(ctx context.Context, repo ports.AccountReposito
 
 // sleepAntigravityBackoffWithContext 带 context 取消检查的退避等待
 // 返回 true 表示正常完成等待，false 表示 context 已取消
-func sleepAntigravityBackoffWithContext(ctx context.Context, attempt int) bool {
+func sleepAntigravityBackoffWithContext(ctx context.Context, attempt int, minimumDelay time.Duration) bool {
 	delay := antigravityRetryBaseDelay * time.Duration(1<<uint(attempt-1))
 	if delay > antigravityRetryMaxDelay {
 		delay = antigravityRetryMaxDelay
@@ -849,8 +867,8 @@ func sleepAntigravityBackoffWithContext(ctx context.Context, attempt int) bool {
 	r := mathrand.New(mathrand.NewSource(time.Now().UnixNano()))
 	jitter := time.Duration(float64(delay) * 0.2 * (r.Float64()*2 - 1))
 	sleepFor := delay + jitter
-	if sleepFor < 0 {
-		sleepFor = 0
+	if sleepFor < minimumDelay {
+		sleepFor = minimumDelay
 	}
 
 	timer := time.NewTimer(sleepFor)
@@ -1096,216 +1114,3 @@ func shouldTriggerAntigravitySmartRetry(account *domain.Account, respBody []byte
 }
 
 // handleModelRateLimitParams 模型级限流处理参数
-type handleModelRateLimitParams struct {
-	ctx             context.Context
-	prefix          string
-	account         *domain.Account
-	statusCode      int
-	body            []byte
-	cache           ports.GatewayCache
-	groupID         int64
-	sessionHash     string
-	isStickySession bool
-}
-
-// handleModelRateLimitResult 模型级限流处理结果
-type HandleModelRateLimitResult struct {
-	Handled      bool                           // 是否已处理
-	ShouldRetry  bool                           // 是否等待后重试
-	WaitDuration time.Duration                  // 等待时间
-	SwitchError  *AntigravityAccountSwitchError // 账号切换错误
-}
-
-// handleModelRateLimit 处理模型级限流（在原有逻辑之前调用）
-// 仅处理 429/503，解析模型名和 retryDelay
-// - MODEL_CAPACITY_EXHAUSTED: 返回 Handled=true（实际重试由 handleSmartRetry 处理）
-// - RATE_LIMIT_EXCEEDED + retryDelay < 阈值: 返回 ShouldRetry=true，由调用方等待后重试
-// - RATE_LIMIT_EXCEEDED + retryDelay >= 阈值: 设置模型限流 + 清除粘性会话 + 返回 SwitchError
-func (s *AntigravityGatewayService) handleModelRateLimit(p *handleModelRateLimitParams) *HandleModelRateLimitResult {
-	if p.statusCode != 429 && p.statusCode != 503 {
-		return &HandleModelRateLimitResult{Handled: false}
-	}
-
-	info := parseAntigravitySmartRetryInfo(p.body)
-	if info == nil || info.ModelName == "" {
-		return &HandleModelRateLimitResult{Handled: false}
-	}
-
-	// MODEL_CAPACITY_EXHAUSTED：模型容量不足，所有账号共享同一容量池
-	// 切换账号无意义，不设置模型限流（实际重试由 handleSmartRetry 处理）
-	if info.IsModelCapacityExhausted {
-		log.Printf("%s status=%d model_capacity_exhausted model=%s (not switching account, retry handled by smart retry)",
-			p.prefix, p.statusCode, info.ModelName)
-		return &HandleModelRateLimitResult{
-			Handled: true,
-		}
-	}
-
-	// RATE_LIMIT_EXCEEDED: < antigravityRateLimitThreshold: 等待后重试
-	if info.RetryDelay < antigravityRateLimitThreshold {
-		logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d model_rate_limit_wait model=%s wait=%v",
-			p.prefix, p.statusCode, info.ModelName, info.RetryDelay)
-		return &HandleModelRateLimitResult{
-			Handled:      true,
-			ShouldRetry:  true,
-			WaitDuration: info.RetryDelay,
-		}
-	}
-
-	// RATE_LIMIT_EXCEEDED: >= antigravityRateLimitThreshold: 设置限流 + 清除粘性会话 + 切换账号
-	s.setModelRateLimitAndClearSession(p, info)
-
-	return &HandleModelRateLimitResult{
-		Handled: true,
-		SwitchError: &AntigravityAccountSwitchError{
-			OriginalAccountID: p.account.ID,
-			RateLimitedModel:  info.ModelName,
-			IsStickySession:   p.isStickySession,
-		},
-	}
-}
-
-// setModelRateLimitAndClearSession 设置模型限流并清除粘性会话
-func (s *AntigravityGatewayService) setModelRateLimitAndClearSession(p *handleModelRateLimitParams, info *antigravitySmartRetryInfo) {
-	resetAt := time.Now().Add(info.RetryDelay)
-	logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d model_rate_limited model=%s account=%d reset_in=%v",
-		p.prefix, p.statusCode, info.ModelName, p.account.ID, info.RetryDelay)
-
-	s.setAntigravityModelRateLimits(p.ctx, s.accountRepo, p.account, info.ModelName, p.prefix, p.statusCode, resetAt, false)
-
-	// 清除粘性会话绑定
-	if p.cache != nil && p.sessionHash != "" {
-		_ = p.cache.DeleteSessionAccountID(p.ctx, p.groupID, p.sessionHash)
-	}
-}
-
-// updateAccountModelRateLimitInCache 立即更新 Redis 中账号的模型限流状态
-func (s *AntigravityGatewayService) UpdateAccountModelRateLimitInCache(ctx context.Context, account *domain.Account, modelKey string, resetAt time.Time) {
-	if s.schedulerSnapshot == nil || account == nil || modelKey == "" {
-		return
-	}
-
-	// 更新账号对象的 Extra 字段
-	if account.Extra == nil {
-		account.Extra = make(map[string]any)
-	}
-
-	limits, _ := account.Extra["model_rate_limits"].(map[string]any)
-	if limits == nil {
-		limits = make(map[string]any)
-		account.Extra["model_rate_limits"] = limits
-	}
-
-	limits[modelKey] = map[string]any{
-		"rate_limited_at":     time.Now().UTC().Format(time.RFC3339),
-		"rate_limit_reset_at": resetAt.UTC().Format(time.RFC3339),
-	}
-
-	// 更新 Redis 快照
-	if err := s.schedulerSnapshot.UpdateAccountInCache(ctx, account); err != nil {
-		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] cache_update_failed account=%d model=%s err=%v", account.ID, modelKey, err)
-	}
-}
-
-func (s *AntigravityGatewayService) handleUpstreamError(
-	ctx context.Context, prefix string, account *domain.Account,
-	statusCode int, headers http.Header, body []byte,
-	requestedModel string,
-	groupID int64, sessionHash string, isStickySession bool,
-) *HandleModelRateLimitResult {
-	// 遵守自定义错误码策略：未命中则跳过所有限流处理
-	if !account.ShouldHandleErrorCode(statusCode) {
-		return nil
-	}
-	// 模型级限流处理（优先）
-	result := s.handleModelRateLimit(&handleModelRateLimitParams{
-		ctx:             ctx,
-		prefix:          prefix,
-		account:         account,
-		statusCode:      statusCode,
-		body:            body,
-		cache:           s.cache,
-		groupID:         groupID,
-		sessionHash:     sessionHash,
-		isStickySession: isStickySession,
-	})
-	if result.Handled {
-		return result
-	}
-
-	// 503 仅处理模型限流（MODEL_CAPACITY_EXHAUSTED），非模型限流不做额外处理
-	// 避免将普通的 503 错误误判为账号问题
-	if statusCode == 503 {
-		return nil
-	}
-
-	// 429：尝试解析模型级限流，解析失败时兜底为账号级限流
-	if statusCode == 429 {
-		if logBody, maxBytes := s.getLogConfig(); logBody {
-			logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity-Debug] 429 response body: %s", ops.TruncateString(string(body), maxBytes))
-		}
-
-		resetAt := gatewayprotocol.ParseGeminiRateLimitResetTime(body)
-		defaultDur := s.getDefaultRateLimitDuration()
-
-		// 尝试解析模型 key 并设置模型级限流
-		//
-		// 注意：requestedModel 可能是"映射前"的请求模型名（例如 claude-opus-4-6），
-		// 调度与限流判定使用的是 Antigravity 最终模型名（包含映射与 thinking 后缀）。
-		// 因此这里必须写入最终模型 key，确保后续调度能正确避开已限流模型。
-		modelKey := domain.ResolveFinalAntigravityModelKey(ctx, account, requestedModel)
-		if strings.TrimSpace(modelKey) == "" {
-			// 极少数情况下无法映射（理论上不应发生：能转发成功说明映射已通过），
-			// 保持旧行为作为兜底，避免完全丢失模型级限流记录。
-			modelKey = resolveAntigravityModelKey(requestedModel)
-		}
-		if modelKey != "" {
-			ra := s.resolveResetTime(resetAt, defaultDur)
-			if !s.setAntigravityModelRateLimits(ctx, s.accountRepo, account, modelKey, prefix, statusCode, ra, false) {
-				logger.LegacyPrintf("service.antigravity_gateway", "%s status=429 model_rate_limit_set_failed model=%s", prefix, modelKey)
-			} else {
-				logger.LegacyPrintf("service.antigravity_gateway", "%s status=429 model_rate_limited model=%s account=%d reset_at=%v reset_in=%v",
-					prefix, modelKey, account.ID, ra.Format("15:04:05"), time.Until(ra).Truncate(time.Second))
-			}
-			return nil
-		}
-
-		// 无法解析模型 key，兜底为账号级限流
-		ra := s.resolveResetTime(resetAt, defaultDur)
-		logger.LegacyPrintf("service.antigravity_gateway", "%s status=429 rate_limited account=%d reset_at=%v reset_in=%v (fallback)",
-			prefix, account.ID, ra.Format("15:04:05"), time.Until(ra).Truncate(time.Second))
-		if err := s.accountRepo.SetRateLimited(ctx, account.ID, ra); err != nil {
-			logger.LegacyPrintf("service.antigravity_gateway", "%s status=429 rate_limit_set_failed account=%d error=%v", prefix, account.ID, err)
-		}
-		return nil
-	}
-	// 其他错误码继续使用 rateLimitService
-	if s.rateLimitService == nil {
-		return nil
-	}
-	shouldDisable := s.rateLimitService.HandleUpstreamError(ctx, account, statusCode, headers, body)
-	if shouldDisable {
-		logger.LegacyPrintf("service.antigravity_gateway", "%s status=%d marked_error", prefix, statusCode)
-	}
-	return nil
-}
-
-// getDefaultRateLimitDuration 获取默认限流时间
-func (s *AntigravityGatewayService) getDefaultRateLimitDuration() time.Duration {
-	defaultDur := antigravityDefaultRateLimitDuration
-	if s.settingService != nil && s.settingService.RuntimeConfig() != nil && s.settingService.RuntimeConfig().Gateway.AntigravityFallbackCooldownMinutes > 0 {
-		defaultDur = time.Duration(s.settingService.RuntimeConfig().Gateway.AntigravityFallbackCooldownMinutes) * time.Minute
-	}
-	if override, ok := antigravityFallbackCooldownSeconds(); ok {
-		defaultDur = override
-	}
-	return defaultDur
-}
-
-// resolveResetTime 根据解析的重置时间或默认时长计算重置时间点
-func (s *AntigravityGatewayService) resolveResetTime(resetAt *int64, defaultDur time.Duration) time.Time {
-	if resetAt != nil {
-		return time.Unix(*resetAt, 0)
-	}
-	return time.Now().Add(defaultDur)
-}

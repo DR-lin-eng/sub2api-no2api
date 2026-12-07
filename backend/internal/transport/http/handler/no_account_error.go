@@ -103,6 +103,9 @@ func classifyNoAccountError(
 			retryAt: *result.RateLimitResetAt,
 		}
 	}
+	if result.HasModelSupport && result.RecoveryRetryAt != nil {
+		fallback.retryAt = *result.RecoveryRetryAt
+	}
 	return fallback
 }
 

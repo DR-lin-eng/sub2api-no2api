@@ -804,6 +804,9 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	if err != nil {
 		return nil, err
 	}
+	if err := s.validateOllamaPricing(account); err != nil {
+		return nil, err
+	}
 	if err := s.accountRepo.Create(ctx, account); err != nil {
 		return nil, err
 	}
@@ -849,6 +852,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err != nil {
 		return nil, err
 	}
+	previousOllamaModels := account.GetOllamaCloudOutboundModels()
+	previousOllamaActive := account.Schedulable && account.Status == domain.StatusActive
+
 	if input.ProxyID != nil && !account.IsCredentialShadow() {
 		settings, settingsErr := s.GetProxyAutoAssignmentSettings(ctx)
 		if settingsErr != nil {
@@ -1177,6 +1183,11 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		billingSettingsAppliedAtomically = true
 	}
 	if !billingSettingsAppliedAtomically {
+		if ollamaOutboundModelsChanged(account, previousOllamaModels, previousOllamaActive) {
+			if err := s.validateOllamaPricing(account); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.accountRepo.Update(ctx, account); err != nil {
 			return nil, err
 		}

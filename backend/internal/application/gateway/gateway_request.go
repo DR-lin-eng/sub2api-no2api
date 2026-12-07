@@ -288,7 +288,7 @@ func NormalizeGLMOpenAIReasoningEffort(body []byte, mappedModel string) ([]byte,
 	}
 
 	mapped := normalizeGLMOpenAIReasoningEffort(raw)
-	if strings.EqualFold(strings.TrimSpace(mappedModel), "glm-5.3") && strings.EqualFold(raw, "low") {
+	if isGLMThreeTierForcedThinkingModel(mappedModel) && strings.EqualFold(raw, "low") {
 		mapped = "low"
 	}
 	if mapped == "" || mapped == raw {
@@ -300,6 +300,12 @@ func NormalizeGLMOpenAIReasoningEffort(body []byte, mappedModel string) ([]byte,
 		return body, false
 	}
 	return modified, true
+}
+
+func isGLMThreeTierForcedThinkingModel(model string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(model))
+	return normalized == "glm-5.3" || normalized == "glm-5.4" ||
+		strings.HasPrefix(normalized, "glm-5.3-") || strings.HasPrefix(normalized, "glm-5.4-")
 }
 
 func normalizeGLMOpenAIReasoningEffort(raw string) string {
@@ -388,6 +394,39 @@ func NormalizeChineseLLMThinking(body []byte, mappedModel string) ([]byte, bool)
 		return body, false
 	}
 	modified, err := sjson.SetBytes(body, "thinking.type", "adaptive")
+	if err != nil {
+		return body, false
+	}
+	return modified, true
+}
+
+func NormalizeGLM53AnthropicThinking(body []byte, mappedModel string) ([]byte, bool) {
+	if !isGLMThreeTierForcedThinkingModel(mappedModel) {
+		return body, false
+	}
+
+	raw := gjson.GetBytes(body, "output_config.effort").String()
+	if strings.TrimSpace(raw) == "" {
+		raw = gjson.GetBytes(body, "thinking.type").String()
+	}
+
+	var effort string
+	switch strings.NewReplacer("-", "", "_", "", " ", "").Replace(strings.ToLower(strings.TrimSpace(raw))) {
+	case "disabled", "off", "none", "minimal", "low":
+		effort = "low"
+	case "enabled", "adaptive", "medium", "high":
+		effort = "high"
+	case "xhigh", "max", "ultra":
+		effort = "max"
+	default:
+		return body, false
+	}
+
+	modified, err := sjson.SetBytes(body, "thinking.type", "enabled")
+	if err != nil {
+		return body, false
+	}
+	modified, err = sjson.SetBytes(modified, "output_config.effort", effort)
 	if err != nil {
 		return body, false
 	}

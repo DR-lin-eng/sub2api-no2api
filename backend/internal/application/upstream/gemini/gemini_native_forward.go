@@ -645,6 +645,14 @@ func estimateTokensForText(s string) int {
 //
 // This is used to support Gemini SDKs that call models listing endpoints before generation.
 func (s *GeminiMessagesCompatService) ForwardAIStudioGET(ctx context.Context, account *domain.Account, path string) (*UpstreamHTTPResult, error) {
+	return s.forwardAIStudioGETWithQuery(ctx, account, path, GeminiListModelsQuery{})
+}
+
+func (s *GeminiMessagesCompatService) ForwardListModelsWithQuery(ctx context.Context, account *domain.Account, query GeminiListModelsQuery) (*UpstreamHTTPResult, error) {
+	return s.forwardAIStudioGETWithQuery(ctx, account, "/v1beta/models", query)
+}
+
+func (s *GeminiMessagesCompatService) forwardAIStudioGETWithQuery(ctx context.Context, account *domain.Account, path string, query GeminiListModelsQuery) (*UpstreamHTTPResult, error) {
 	if account == nil {
 		return nil, errors.New("account is nil")
 	}
@@ -659,7 +667,14 @@ func (s *GeminiMessagesCompatService) ForwardAIStudioGET(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
+	values, err := query.toURLValues()
+	if err != nil {
+		return nil, err
+	}
 	fullURL := strings.TrimRight(normalizedBaseURL, "/") + path
+	if len(values) > 0 {
+		fullURL += "?" + values.Encode()
+	}
 
 	var proxyURL string
 	if account.ProxyID != nil && account.Proxy != nil {

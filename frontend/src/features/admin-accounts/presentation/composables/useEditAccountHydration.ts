@@ -82,6 +82,7 @@ function syncOpenAIFields(
   state.codexFingerprintMode.value = 'off'
   state.codexPrewarmContinuationEnabled.value = false
   state.codexCLIOnlyEnabled.value = false
+  state.codexRequestCompressionEnabled.value = true
   state.codexCLIOnlyAppServerEnabled.value = false
   state.codexThinkingTagNormalizationEnabled.value = false
   state.codexImageToolMode.value = 'inherit'
@@ -141,6 +142,7 @@ function syncOpenAIFields(
 
   if (newAccount.type === 'oauth' || newAccount.type === 'setup-token') {
     state.codexCLIOnlyEnabled.value = extra?.codex_cli_only === true
+    state.codexRequestCompressionEnabled.value = extra?.codex_request_compression_enabled !== false
     state.codexCLIOnlyAppServerEnabled.value = extra?.codex_cli_only_allow_app_server === true
   }
 
@@ -307,6 +309,7 @@ function syncProviderCredentials(
     const cnState = hydrateCNAccountEditor(newAccount.platform, credentials)
     if (cnState) {
       state.editCNAccountMode.value = cnState.accountMode
+  state.ollamaCloudAccountMode.value = credentials.account_mode === 'ollama_credits' ? 'ollama_credits' : 'ollama_legacy'
       state.editOpenCodeAccountMode.value = cnState.openCodeAccountMode
       state.editCNAPIProtocol.value = cnState.protocol
       state.editCNAdaptiveBaseURLs.value = cnState.adaptiveBaseURLs

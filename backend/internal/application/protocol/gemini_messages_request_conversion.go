@@ -279,9 +279,27 @@ func ConvertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 						name = "tool"
 					}
 					text, images := extractClaudeToolResultContent(bm["content"])
-					if text == "" && len(images) > 0 && !multimodalToolResults {
-						text = "[image attached below]"
+					var inlineParts, trailingParts []any
+					nonImage := false
+					for _, part := range images {
+						object, _ := part.(map[string]any)
+						data, _ := object["inlineData"].(map[string]any)
+						mime, _ := data["mimeType"].(string)
+						image := strings.HasPrefix(strings.ToLower(strings.TrimSpace(mime)), "image/")
+						if multimodalToolResults && image {
+							inlineParts = append(inlineParts, part)
+						} else {
+							trailingParts = append(trailingParts, part)
+							nonImage = nonImage || !image
+						}
 					}
+					if text == "" && len(trailingParts) > 0 {
+						text = "[image attached below]"
+						if nonImage {
+							text = "[document attached below]"
+						}
+					}
+
 					result := map[string]any{"content": text}
 					if isError, _ := bm["is_error"].(bool); isError {
 						result = map[string]any{"error": text}
@@ -290,11 +308,11 @@ func ConvertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 						"name":     name,
 						"response": result,
 					}
-					if multimodalToolResults && len(images) > 0 {
-						response["parts"] = images
-					} else {
-						toolImageParts = append(toolImageParts, images...)
+					if len(inlineParts) > 0 {
+						response["parts"] = inlineParts
 					}
+					toolImageParts = append(toolImageParts, trailingParts...)
+
 					resultPositions = append(resultPositions, len(parts))
 					resultIDs = append(resultIDs, toolUseID)
 					parts = append(parts, map[string]any{"functionResponse": response})
@@ -419,6 +437,14 @@ func extractClaudeToolResultContent(v any) (string, []any) {
 				_, _ = text.WriteString(value)
 			}
 		case "document":
+			if source, _ := pm["source"].(map[string]any); source["type"] == "text" {
+				if value, ok := source["data"].(string); ok && value != "" {
+					if text.Len() > 0 {
+						_ = text.WriteByte('\n')
+					}
+					_, _ = text.WriteString(value)
+				}
+			}
 			if source, _ := pm["source"].(map[string]any); source["type"] == "base64" {
 				if documentPart := claudeDocumentToGeminiPart(pm); documentPart != nil {
 					images = append(images, documentPart)

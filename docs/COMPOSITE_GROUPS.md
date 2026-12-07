@@ -7,13 +7,10 @@ admin-configured model route registry for public model aliases.
 
 ## Supported Providers
 
-Composite groups can route to these concrete account platforms:
-
-- Anthropic
-- Gemini
-- OpenAI
-- Antigravity
-- Grok
+Composite routes accept the concrete platforms in
+`backend/internal/domain/platforms.go`, including Ollama Cloud and the local
+multi-protocol providers. Each endpoint still requires a compatible account and
+protocol; Responses WebSocket supports OpenAI and Grok.
 
 The selected concrete platform is used for account selection, user platform
 quota checks, post-usage billing, ops error platform attribution, channel
@@ -43,7 +40,8 @@ Each route belongs to one composite group and contains:
 - `enabled`: disabled routes are ignored by runtime resolution but remain
   visible to admins.
 
-Resolution order is explicit route first, then built-in detection. When more
+Resolution order is explicit route first, then account ownership when enabled,
+then built-in detection. When more
 than one explicit route matches, exact matches beat prefix matches,
 endpoint-specific routes beat `any`, longer prefixes beat shorter prefixes,
 then lower `priority`, then lower route id.
@@ -74,6 +72,24 @@ resolve in the `responses` route domain; Live reads `session.model` from JSON or
 the multipart `session` field and rewrites it to the route's `upstream_model`.
 Non-OpenAI targets return 404. `allow_live` is kept for Composite groups and
 still requires a Live-capable OpenAI account.
+
+## Account ownership and cross-platform pools
+
+`gateway.composite_account_pools_enabled` defaults to `false`. Upgrade all
+nodes before enabling it. The gateway then resolves the requested public model
+against persistent account declarations in the composite group, independently
+of transient cooldowns. Exact mappings and supported native declarations take
+priority; wildcard accounts participate only if no exact declaration exists.
+One claiming platform selects that platform; several claiming platforms form an
+account pool. Explicit routes always take precedence.
+
+Each attempt resolves channel mapping, pricing, platform quota and account model
+mapping for its selected platform. Retries retain the original candidate pool,
+failed-account exclusions, account priority, sticky affinity and concurrency
+release behavior. Usage records retain the customer's billing group while
+charging the actual platform. Existing API-key multi-group fallback rules
+continue to apply. Responses WebSocket narrows the pool to OpenAI/Grok and must
+reconnect for an incompatible model or routing change.
 
 ## Built-In Detection
 
@@ -140,8 +156,7 @@ create synthetic model metadata, pricing, or upstream capability records by
 themselves. Keep channel pricing/model mapping configured for the concrete
 provider platforms that the routes target.
 
-This PR intentionally does not implement:
+Account ownership is based on declared models. It does not provide:
 
 - AUTO smart-routing among multiple providers for the same abstract task.
-- Direct API-key binding to several existing groups without a composite group.
 - Protocol-agnostic provider decoupling or a LiteLLM-style adapter rewrite.

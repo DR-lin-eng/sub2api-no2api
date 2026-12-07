@@ -472,6 +472,23 @@ func validateGatewayUsageRecord(c *Config) error {
 }
 
 func validateGatewayCaches(c *Config) error {
+	if len(c.Gateway.UpstreamGzipRequestHosts) > 64 {
+		return fmt.Errorf("gateway.upstream_gzip_request_hosts supports at most 64 hosts")
+	}
+	for _, host := range c.Gateway.UpstreamGzipRequestHosts {
+		pattern := strings.TrimSpace(host)
+		pattern = strings.TrimPrefix(pattern, "*.")
+		if pattern == "" || len(pattern) > 253 || strings.ContainsAny(pattern, "/:@?#* \t\r\n") {
+			return fmt.Errorf("gateway.upstream_gzip_request_hosts contains an invalid host")
+		}
+		for _, ch := range pattern {
+			if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' {
+				continue
+			}
+			return fmt.Errorf("gateway.upstream_gzip_request_hosts contains an invalid host")
+		}
+	}
+
 	if c.Gateway.UserGroupRateCacheTTLSeconds <= 0 {
 		return fmt.Errorf("gateway.user_group_rate_cache_ttl_seconds must be positive")
 	}

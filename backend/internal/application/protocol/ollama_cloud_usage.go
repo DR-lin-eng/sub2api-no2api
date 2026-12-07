@@ -15,7 +15,7 @@ import (
 // ollamaCloudUsagePlatformsSQL and migration 360 mirror this list.
 func isOllamaCloudUsagePlatform(platform string) bool {
 	switch platform {
-	case domain.PlatformOpenAI, domain.PlatformAnthropic, domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek:
+	case domain.PlatformOllamaCloud, domain.PlatformOpenAI, domain.PlatformAnthropic, domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax:
 		return true
 	default:
 		return false
@@ -27,6 +27,9 @@ func IsOllamaCloudUsageAccount(account *domain.Account) bool {
 		return false
 	}
 	baseURL, _ := account.Credentials["base_url"].(string)
+	if baseURL == "" && account.IsOllamaCloud() {
+		baseURL = domain.DefaultOllamaCloudBaseURL
+	}
 	return isOllamaCloudBaseURL(baseURL)
 }
 

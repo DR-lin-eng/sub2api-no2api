@@ -152,6 +152,7 @@ export function defaultAPIKeyBaseURL(platform: AccountPlatform): string {
     case 'zhipu':
     case 'deepseek':
     case 'minimax': return defaultCNBaseURL(platform, 'payg')
+    case 'ollama_cloud': return 'https://ollama.com/v1'
     case 'opencode_go': return defaultCNBaseURL(platform, 'go')
     case 'command_code': return 'https://api.commandcode.ai/provider/v1'
     case 'cline': return 'https://api.cline.bot/api/v1'

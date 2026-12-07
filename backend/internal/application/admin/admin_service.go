@@ -659,6 +659,7 @@ var ErrRPMStatusUnavailable = infraerrors.New(http.StatusNotImplemented, "RPM_ST
 
 // adminServiceImpl implements AdminService
 type adminServiceImpl struct {
+	ollamaModelPricing      AdminAccountModelPricing
 	userRepo                ports.UserRepository
 	groupRepo               ports.GroupRepository
 	groupDuplicateRepo      ports.GroupDuplicateRepository

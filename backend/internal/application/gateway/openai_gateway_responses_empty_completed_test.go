@@ -79,7 +79,7 @@ func TestOpenAIResponsesCompletedEventIsEmpty(t *testing.T) {
 		{name: "empty output", data: `{"type":"response.completed","response":{"output":[]}}`, want: true},
 		{name: "usage", data: `{"type":"response.completed","response":{"usage":{"input_tokens":1}}}`, want: false},
 		{name: "error", data: `{"type":"response.completed","response":{"error":{"code":"x"}}}`, want: false},
-		{name: "output", data: `{"type":"response.completed","response":{"output":[{"type":"message"}]}}`, want: false},
+		{name: "output", data: `{"type":"response.completed","response":{"output":[{"type":"message"}]}}`, want: true},
 		{name: "accumulated usage", data: `{"type":"response.completed"}`, usage: &domain.OpenAIUsage{InputTokens: 7}, want: false},
 		{name: "invalid", data: `{"type":`, want: false},
 	}

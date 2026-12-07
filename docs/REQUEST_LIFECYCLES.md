@@ -801,6 +801,12 @@ frontend/src
 
 功能到文件的更完整映射见 [代码地图](CODE_MAP.md)。
 
+### 组合账号池与 Gemini Responses
+
+显式开启 `gateway.composite_account_pools_enabled` 后，组合分组先匹配显式 route，再按组内账号声明解析唯一平台或跨平台池。精确声明高于通配；候选池随请求保存，每次尝试独立固定平台后执行渠道映射、平台额度与价格准入。失败后保留候选池与失败账号集合。实际账号的平台用于配额与用量归因，客户原计费分组保持不变；WS 池只接受 OpenAI/Grok。参见[组合分组](COMPOSITE_GROUPS.md)。
+
+Gemini Responses 将请求转换到原生 Gemini 转发，再输出 Responses JSON 或 SSE；搜索 grounding 形成引用与 web_search 事件。`previous_response_id` 先从共享 Redis 读取历史，按用户与 Key 双重校验后回放；`store:false` 不写入本轮状态。缺失、过期或异主历史明确失败，TTL 和本地 fallback 边界见[本次审查](reviews/upstream-sync-20261207/README.md)。
+
 
 ## 备份存储与恢复安全边界
 

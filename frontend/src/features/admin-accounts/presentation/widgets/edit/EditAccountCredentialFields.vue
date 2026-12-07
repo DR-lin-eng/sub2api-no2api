@@ -1,4 +1,19 @@
 <template>
+  <div v-if="account?.platform === 'ollama_cloud'" class="grid gap-3 sm:grid-cols-2">
+    <div><label class="input-label">{{ t('admin.accounts.ollamaCloud.mode') }}</label>
+      <select v-model="ollamaCloudAccountMode" class="input">
+        <option value="ollama_legacy">{{ t('admin.accounts.ollamaCloud.legacy') }}</option>
+        <option value="ollama_credits">{{ t('admin.accounts.ollamaCloud.credits') }}</option>
+      </select></div>
+    <div><label class="input-label">{{ t('admin.accounts.ollamaCloud.protocol') }}</label>
+      <select v-model="editCNAPIProtocol" class="input">
+        <option value="adaptive">{{ t('admin.accounts.ollamaCloud.adaptive') }}</option>
+        <option value="chat_completions">Chat Completions</option>
+        <option value="responses">Responses</option>
+        <option value="anthropic">Anthropic Messages</option>
+      </select></div>
+  </div>
+
   <div>
     <label class="input-label">{{ t('common.name') }} <span class="text-red-500">*</span></label>
     <input v-model="form.name" type="text" required class="input" data-tour="edit-account-form-name" />
@@ -618,7 +633,7 @@ const {
   VERTEX_LOCATION_OPTIONS, account, addAntigravityModelMapping, addAntigravityPresetMapping,
   addModelMapping, addPresetMapping, allowedModels, antigravityModelMappings,
   antigravityPresetMappings, antigravityProjectId, baseUrlHint, bedrockPresets,
-  editApiKey, editBaseUrl, editCNAccountMode, editCNAPIProtocol, editCNAdaptiveBaseURLs,
+  editApiKey, editBaseUrl, editCNAccountMode, ollamaCloudAccountMode, editCNAPIProtocol, editCNAdaptiveBaseURLs,
   editOpenCodeAccountMode, editOpenCodeProtocolRules, editZhipuOrganization, editZhipuProject,
   editBedrockAccessKeyId, editBedrockApiKeyValue, editBedrockForceGlobal, editBedrockRegion,
   editBedrockSecretAccessKey, editBedrockSessionToken, editVertexLocation, editVertexProjectId,

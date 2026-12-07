@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"strings"
 	"time"
 
@@ -45,43 +46,57 @@ func (s *OpenAIGatewayService) DiagnoseModelAvailabilityForPlatform(
 		queryGroupID = nil
 		includeGrouped = true
 	}
-	accounts, err := s.accountRepo.ListModelAvailabilityCandidates(
-		ctx,
-		queryGroupID,
-		[]string{platform},
-		includeGrouped,
-	)
-	if err != nil {
-		// Conservative fallback so the caller keeps returning 503; we do not
-		// want a transient lookup failure to flip into 404 model_not_found.
-		return ModelAvailabilityDiagnosis{HasAccountsInPool: true, HasModelSupport: true}
+	platforms := []string{platform}
+	if pool := activeCompositePoolPlatformsForDiagnosis(ctx); len(pool) > 0 {
+		platforms = pool
 	}
-
-	diag := ModelAvailabilityDiagnosis{}
-	matchingModelAccounts := 0
-	rateLimitedMatchingAccounts := 0
-	now := time.Now()
-	for i := range accounts {
-		diag.HasAccountsInPool = true
-		if domain.IsRetiredOpenAISubscriptionModel(&accounts[i], domain.ResolveOpenAIAccountUpstreamModelForRequest(&accounts[i], routedModel, false)) {
-			diag.HasRetiredSubscriptionModel = true
+	key := modelAvailabilityDiagnosisCacheKey{platform: platform, model: requestedModel, noGroup: queryGroupID == nil, grouped: includeGrouped, contextKey: modelAvailabilityDiagnosisContextKey(ctx)}
+	if queryGroupID != nil {
+		key.groupID = *queryGroupID
+	}
+	key.contextKey += ";routed=" + routedModel
+	return s.modelAvailabilityDiagCache.getOrLoad(key, func() (ModelAvailabilityDiagnosis, bool) {
+		accounts, err := s.accountRepo.ListModelAvailabilityCandidates(
+			ctx,
+			queryGroupID,
+			platforms,
+			includeGrouped,
+		)
+		if err != nil {
+			// Conservative fallback so the caller keeps returning 503; we do not
+			// want a transient lookup failure to flip into 404 model_not_found.
+			return ModelAvailabilityDiagnosis{HasAccountsInPool: true, HasModelSupport: true}, false
 		}
-		// Mirrors the per-candidate filter used during account selection,
-		// including the routed channel model used for empty-map OAuth accounts.
-		if accounts[i].IsModelSupportedForRequest(requestedModel, routedModel) {
-			diag.HasModelSupport = true
-			matchingModelAccounts++
-			if accounts[i].RateLimitResetAt != nil && now.Before(*accounts[i].RateLimitResetAt) {
-				rateLimitedMatchingAccounts++
-				if diag.RateLimitResetAt == nil || accounts[i].RateLimitResetAt.Before(*diag.RateLimitResetAt) {
-					resetAt := *accounts[i].RateLimitResetAt
-					diag.RateLimitResetAt = &resetAt
+
+		diag := ModelAvailabilityDiagnosis{}
+		matchingModelAccounts := 0
+		rateLimitedMatchingAccounts := 0
+		now := time.Now()
+		for i := range accounts {
+			diag.HasAccountsInPool = true
+			if domain.IsRetiredOpenAISubscriptionModel(&accounts[i], domain.ResolveOpenAIAccountUpstreamModelForRequest(&accounts[i], routedModel, false)) {
+				diag.HasRetiredSubscriptionModel = true
+			}
+			// Mirrors the per-candidate filter used during account selection,
+			// including the routed channel model used for empty-map OAuth accounts.
+			if routing.CompositeSchedulingModelClaimAllowed(ctx, &accounts[i], requestedModel) && accounts[i].IsModelSupportedForRequest(requestedModel, routedModel) {
+				diag.HasModelSupport = true
+				matchingModelAccounts++
+				if accounts[i].RateLimitResetAt != nil && now.Before(*accounts[i].RateLimitResetAt) {
+					rateLimitedMatchingAccounts++
+					if diag.RateLimitResetAt == nil || accounts[i].RateLimitResetAt.Before(*diag.RateLimitResetAt) {
+						resetAt := *accounts[i].RateLimitResetAt
+						diag.RateLimitResetAt = &resetAt
+					}
 				}
 			}
 		}
-	}
-	if matchingModelAccounts > 0 && matchingModelAccounts == rateLimitedMatchingAccounts {
-		diag.AllModelSupportingAccountsRateLimited = true
-	}
-	return diag
+		if matchingModelAccounts > 0 && matchingModelAccounts == rateLimitedMatchingAccounts {
+			diag.AllModelSupportingAccountsRateLimited = true
+		}
+		diag.RecoveryRetryAt = modelAvailabilityRecoveryAt(ctx, accounts, requestedModel, func(a *domain.Account) bool {
+			return routing.CompositeSchedulingModelClaimAllowed(ctx, a, requestedModel) && a.IsModelSupportedForRequest(requestedModel, routedModel)
+		})
+		return diag, true
+	})
 }

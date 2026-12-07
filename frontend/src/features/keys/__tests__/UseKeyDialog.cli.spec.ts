@@ -7,6 +7,8 @@ const { copyToClipboardMock } = vi.hoisted(() => ({
   copyToClipboardMock: vi.fn().mockResolvedValue(true)
 }))
 
+vi.mock('@/features/keys/data/datasources/codexCatalogDatasource', () => ({ fetchCodexModelsManifest: vi.fn() }))
+
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key })
 }))
