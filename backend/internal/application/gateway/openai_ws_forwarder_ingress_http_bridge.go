@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	coderws "github.com/coder/websocket"
 	"strings"
 	"time"
 
@@ -27,7 +28,6 @@ func (s *OpenAIGatewayService) openAIWSHTTPBridgeKeepaliveInterval(imageIntent b
 }
 
 func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) error {
-	var err error
 	bridgeThreshold, bridgeThresholdSource := u.service.openAIWSHTTPBridgeThreshold(u.account)
 	openaiws.LogOpenAIWSModeInfo(
 		"ingress_ws_http_bridge_start account_id=%d account_type=%s payload_bytes=%d threshold_bytes=%d threshold_source=%s has_session_hash=%v store_disabled=%v",
@@ -53,6 +53,8 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 	failoverHistoryUnavailable := false
 	var bridgeReplayInput []json.RawMessage
 	bridgeReplayInputExists := false
+	bridgeLastResponseID := ""
+	lastBridgeWindowID := ""
 	var bridgeAccountFailoverInput []json.RawMessage
 	bridgeAccountFailoverInputExists := false
 	for turn := 1; ; turn++ {
@@ -68,6 +70,31 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 		}
 		if u.turnState != "" && u.c != nil && u.c.Request != nil {
 			u.c.Request.Header.Set(openaiws.OpenAIWSTurnStateHeader, u.turnState)
+		}
+		boundaryPayload, boundary, err := openaiws.NormalizeOpenAIWSContextWindowBoundary(currentBridgePayload.payloadRaw, currentBridgePayload.clientWindowID, lastBridgeWindowID)
+		if err != nil {
+			return fmt.Errorf("normalize bridge context window: %w", err)
+		}
+		if boundary.Changed {
+			if boundary.PreviousResponseIDRemoved {
+				requestedEffort := currentBridgePayload.requestedReasoningEffort
+				parsed, err := u.parseClientPayload(turn, boundaryPayload)
+				if err != nil {
+					return err
+				}
+				currentBridgePayload = parsed
+				if requestedEffort != nil {
+					currentBridgePayload.requestedReasoningEffort = requestedEffort
+				}
+				boundaryPayload = parsed.payloadRaw
+			}
+			currentBridgePayload.payloadRaw, currentBridgePayload.payloadBytes = boundaryPayload, len(boundaryPayload)
+			currentBridgePayload.previousResponseID = ""
+			bridgeReplayInput, bridgeAccountFailoverInput = nil, nil
+			bridgeReplayInputExists, bridgeAccountFailoverInputExists = false, false
+			historyUnavailable, failoverHistoryUnavailable = false, false
+			bridgeLastResponseID = ""
+			historyBudget.reset()
 		}
 		bridgePayloadRaw := currentBridgePayload.payloadRaw
 		bridgePayloadBytes := currentBridgePayload.payloadBytes
@@ -85,6 +112,17 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 		}
 		if needsBridgeReplay && historyUnavailable {
 			return openAIWSBridgeHistoryCloseError()
+		}
+		if parent := currentBridgePayload.previousResponseID; parent != "" {
+			local := parent == bridgeLastResponseID && bridgeReplayInputExists && len(bridgeReplayInput) > 0
+			bound := false
+			if turn == 1 && u.account.IsOpenAIApiKey() && !u.service.isOpenAIWSStoreDisabledInRequestRaw(currentBridgePayload.payloadRaw, u.account) && u.stateStore != nil {
+				id, err := u.stateStore.GetResponseAccount(u.ctx, u.groupID, parent)
+				bound = err == nil && id == u.account.ID
+			}
+			if !local && !bound && !u.account.IsGrok() {
+				return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "previous_response_id cannot be resolved on this connection; resend full input without previous_response_id", nil)
+			}
 		}
 		var turnReplayInput, turnAccountFailoverInput []json.RawMessage
 		var turnReplayInputExists, turnAccountFailoverInputExists bool
@@ -212,7 +250,14 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 			// Keep this connection's state local, while account affinity remains shared.
 			u.turnState = bridgeTurnState
 		}
+		if boundary.WindowID != "" {
+			lastBridgeWindowID = boundary.WindowID
+		}
 		responseID := strings.TrimSpace(result.RequestID)
+		bridgeLastResponseID = ""
+		if result.UpstreamTerminalEvent == "response.completed" || result.UpstreamTerminalEvent == "response.done" {
+			bridgeLastResponseID = responseID
+		}
 		if responseID != "" && u.stateStore != nil {
 			ttl := u.service.openAIWSResponseStickyTTL()
 			openaiws.LogOpenAIWSBindResponseAccountWarn(u.groupID, u.account.ID, responseID, u.stateStore.BindResponseAccount(u.ctx, u.groupID, responseID, u.account.ID, ttl))

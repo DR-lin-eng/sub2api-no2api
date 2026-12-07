@@ -72,6 +72,8 @@ func supportsOpenAIReasoningEffortMax(model string) bool {
 	normalized := strings.ToLower(domain.LastOpenAIModelSegment(model))
 	normalized = strings.ReplaceAll(normalized, "_", "-")
 	switch {
+	case normalized == "minimax-m4":
+		return true
 	case strings.HasPrefix(normalized, "deepseek-v4"):
 		return true
 	case strings.HasPrefix(normalized, "glm-"):

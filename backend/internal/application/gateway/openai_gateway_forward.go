@@ -10,6 +10,9 @@ import (
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *domain.Account, body []byte) (*domain.OpenAIForwardResult, error) {
+	if err := ensureOllamaPricing(ctx, c, account, body, s.resolver, s.billingService); err != nil {
+		return nil, err
+	}
 
 	ctx, route, err := s.prepareOpenAIResponsesRoute(ctx, c, account, body)
 	if err != nil {

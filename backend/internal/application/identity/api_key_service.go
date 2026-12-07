@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"log/slog"
 	"math"
 	"sort"
 	"strconv"
@@ -544,9 +545,10 @@ func (s *APIKeyService) create(ctx context.Context, userID int64, req CreateAPIK
 	}
 
 	var key string
+	isCustomKey := req.CustomKey != nil && *req.CustomKey != ""
 
 	// 判断是否使用自定义Key
-	if req.CustomKey != nil && *req.CustomKey != "" {
+	if isCustomKey {
 		// 检查限流（仅对自定义key进行限流）
 		if err := s.checkAPIKeyRateLimit(ctx, userID); err != nil {
 			return nil, err
@@ -554,7 +556,8 @@ func (s *APIKeyService) create(ctx context.Context, userID int64, req CreateAPIK
 
 		// 验证自定义Key格式
 		if err := s.ValidateCustomKey(*req.CustomKey); err != nil {
-			return nil, err
+			slog.Info("custom_api_key_rejected", "user_id", userID, "reason", "invalid_format")
+			return nil, domain.ErrAPIKeyUnavailable
 		}
 
 		// 检查Key是否已存在
@@ -565,7 +568,8 @@ func (s *APIKeyService) create(ctx context.Context, userID int64, req CreateAPIK
 		if exists {
 			// Key已存在，增加错误计数
 			s.incrementAPIKeyErrorCount(ctx, userID)
-			return nil, domain.ErrAPIKeyExists
+			slog.Warn("custom_api_key_rejected", "user_id", userID, "reason", "already_exists")
+			return nil, domain.ErrAPIKeyUnavailable
 		}
 
 		key = *req.CustomKey
@@ -602,6 +606,11 @@ func (s *APIKeyService) create(ctx context.Context, userID int64, req CreateAPIK
 	}
 
 	if err := s.persistNewAPIKey(ctx, apiKey, allowReservedName); err != nil {
+		if isCustomKey && errors.Is(err, domain.ErrAPIKeyExists) {
+			s.incrementAPIKeyErrorCount(ctx, userID)
+			slog.Warn("custom_api_key_rejected", "user_id", userID, "reason", "already_exists")
+			return nil, domain.ErrAPIKeyUnavailable
+		}
 		if errors.Is(err, domain.ErrAPIKeyCountExceeded) || errors.Is(err, domain.ErrAPIKeyCreateLimited) {
 			return nil, err
 		}

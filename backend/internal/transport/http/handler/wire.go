@@ -268,6 +268,9 @@ func ProvideHandlers(
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 ) *Handlers {
+	if gatewayHandler != nil {
+		gatewayHandler.openAIHandler = openaiGatewayHandler
+	}
 	return &Handlers{
 		Auth:             authHandler,
 		User:             userHandler,

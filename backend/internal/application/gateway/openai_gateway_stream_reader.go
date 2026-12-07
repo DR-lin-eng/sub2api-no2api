@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"runtime/debug"
 	"sync/atomic"
 	"time"
 
@@ -14,7 +15,13 @@ import (
 
 const openAIStreamScanQueueByteLimit int64 = appbilling.OpenAIStreamPreOutputBufferLimit
 
-func (f *openAIResponsesStream) readResponse() (*openaiStreamingResult, error) {
+func (f *openAIResponsesStream) readResponse() (result *openaiStreamingResult, err error) {
+	defer func() {
+		if recover() != nil {
+			logger.LegacyPrintf("service.openai_gateway", "OpenAI synchronous SSE reader panic: model=%s\n%s", f.originalModel, debug.Stack())
+			result, err = f.resultWithUsage(), errOpenAISSEPanic
+		}
+	}()
 	f.maxLineSize = appbilling.DefaultMaxLineSize
 	if f.service.cfg != nil && f.service.cfg.Gateway.MaxLineSize > 0 {
 		f.maxLineSize = f.service.cfg.Gateway.MaxLineSize

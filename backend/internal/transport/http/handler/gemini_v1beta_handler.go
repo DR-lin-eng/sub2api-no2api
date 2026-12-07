@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	appgemini "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -36,6 +37,11 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil {
 		googleError(c, http.StatusUnauthorized, "Invalid API key")
+		return
+	}
+	listQuery, err := appgemini.ParseGeminiListModelsQuery(c.Query("pageSize"), c.Query("pageToken"))
+	if err != nil {
+		googleError(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	// 检查平台：优先使用强制平台（/antigravity 路由），否则要求 gemini 分组（composite 分组允许路由到 antigravity）
@@ -120,7 +126,7 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 		defer accountRelease()
 	}
 
-	res, err := h.geminiCompatService.ForwardAIStudioGET(c.Request.Context(), account, "/v1beta/models")
+	res, err := h.geminiCompatService.ForwardListModelsWithQuery(c.Request.Context(), account, listQuery)
 	if err != nil {
 		googleError(c, http.StatusBadGateway, err.Error())
 		return

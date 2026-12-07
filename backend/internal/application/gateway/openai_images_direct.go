@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,16 +17,21 @@ import (
 
 type openAIImagesNativeEndpointContextKey struct{}
 
-func UsesCodexDirectImages(model string) bool {
-	switch strings.TrimSpace(model) {
-	case "gpt-image-2.6-flare", "gpt-image-2.6-sunburst":
-		return true
-	}
-	return false
+func UsesCodexDirectImages(model string) bool { return domain.IsGPTImage26Model(model) }
+
+type openAIImagesForceUnifiedGenerationsContextKey struct{}
+
+func isOpenAIImagesForceUnifiedGenerations(ctx context.Context) bool {
+	forced, _ := ctx.Value(openAIImagesForceUnifiedGenerationsContextKey{}).(bool)
+	return forced
 }
 
 // 正式转发与后台测试共用同一份端点选择和请求构造。
 func BuildOpenAIImagesOAuthPayload(parsed *OpenAIImagesRequest, model string) ([]byte, string, error) {
+	return buildOpenAIImagesOAuthPayloadForContext(context.Background(), parsed, model)
+}
+
+func buildOpenAIImagesOAuthPayloadForContext(ctx context.Context, parsed *OpenAIImagesRequest, model string) ([]byte, string, error) {
 	if parsed == nil {
 		return nil, "", fmt.Errorf("parsed images request is required")
 	}
@@ -86,8 +92,10 @@ func BuildOpenAIImagesOAuthPayload(parsed *OpenAIImagesRequest, model string) ([
 	}
 
 	endpoint := "/images/generations"
-	if parsed.IsEdits() {
+	if parsed.IsEdits() && !isOpenAIImagesForceUnifiedGenerations(ctx) {
 		endpoint = "/images/edits"
+	}
+	if parsed.IsEdits() || parsed.HasImageInputs() {
 		images := make([]map[string]string, 0, len(parsed.InputImageURLs)+len(parsed.Uploads))
 		for _, imageURL := range parsed.InputImageURLs {
 			if imageURL = strings.TrimSpace(imageURL); imageURL != "" {
@@ -320,4 +328,13 @@ func mergeCodexDirectImagesUsage(dst *domain.OpenAIUsage, src domain.OpenAIUsage
 	if src.SVGUsage != nil {
 		dst.SVGUsage = src.SVGUsage
 	}
+}
+
+func isOpenAIImagesModelNotFoundBody(body []byte) bool {
+	code := strings.ToLower(strings.TrimSpace(gjson.GetBytes(body, "error.code").String()))
+	if code == "model_not_found" || code == "invalid_model" || code == "model_not_available" {
+		return true
+	}
+	message := strings.ToLower(gjson.GetBytes(body, "error.message").String())
+	return strings.Contains(message, "model") && (strings.Contains(message, "not found") || strings.Contains(message, "does not exist"))
 }

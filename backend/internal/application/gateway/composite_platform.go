@@ -30,6 +30,9 @@ func (s *GatewayService) resolveCompositeRouteDecision(ctx context.Context, grou
 			Endpoint:       routing.NormalizeCompositeRouteEndpoint(endpoint),
 		}, true, nil
 	}
+	if candidates := routing.CompositeCandidatePlatformsFromContext(ctx); len(candidates) > 0 {
+		return routing.CompositeRouteDecision{Matched: true, Source: routing.CompositeRouteSourceAccountPool, GroupID: group.ID, PublicModel: requestedModel, CandidatePlatforms: candidates, Endpoint: routing.NormalizeCompositeRouteEndpoint(endpoint)}, true, nil
+	}
 	decision, err := s.compositeResolver.Resolve(ctx, group.ID, requestedModel, endpoint)
 	if err != nil {
 		return decision, false, err

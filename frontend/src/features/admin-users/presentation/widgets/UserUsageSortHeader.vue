@@ -69,7 +69,7 @@
           </svg>
         </button>
         <div class="mt-1 border-t border-gray-100 px-3 py-1 text-[10px] normal-case tracking-normal text-gray-400 dark:border-dark-700 dark:text-dark-500">
-          {{ t('admin.users.sortCurrentPageOnly') }}
+          {{ t('admin.users.sortAllMatchingUsers') }}
         </div>
       </div>
     </div>

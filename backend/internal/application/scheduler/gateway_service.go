@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -14,6 +15,8 @@ type AccountWaitPlan struct {
 }
 
 type AccountSelectionResult struct {
+	EffectiveGroup            *domain.Group   `json:"-" yaml:"-"`
+	SelectionCtx              context.Context `json:"-" yaml:"-"`
 	Account                   *domain.Account
 	Acquired                  bool
 	ReleaseFunc               func()

@@ -257,7 +257,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	proxyLatencyCache := repository.NewProxyLatencyCache(redisClient)
 	usageCache := accounts.NewUsageCache()
 	accountRuntimeStateCleaner := accounts.ProvideAccountRuntimeStateCleaner(usageCache, v19, antigravityTokenProvider, rateLimitService)
-	v32 := admin2.NewAdminService(userRepository, adminGroupRepository, adminAccountRepository, v3, v6, redeemCodeRepository, userGroupRateRepository, userRPMCache, billingCacheService, proxyExitInfoProber, proxyLatencyCache, apiKeyAuthCacheInvalidator, channelService, client, v5, subscriptionService, userSubscriptionRepository, v18, v19, affiliateService, accountRuntimeStateCleaner, compositeModelRouteRepository, compositeRouteResolver, portsUserPlatformQuotaRepository, configConfig)
+	v32 := admin2.ProvideAdminService(userRepository, adminGroupRepository, adminAccountRepository, v3, v6, redeemCodeRepository, userGroupRateRepository, userRPMCache, billingCacheService, proxyExitInfoProber, proxyLatencyCache, apiKeyAuthCacheInvalidator, channelService, client, v5, subscriptionService, userSubscriptionRepository, v18, v19, affiliateService, accountRuntimeStateCleaner, compositeModelRouteRepository, compositeRouteResolver, portsUserPlatformQuotaRepository, configConfig, billingService)
 	adminUserHandler := admin.NewUserHandler(v32, concurrencyService, portsUserPlatformQuotaRepository, billingCache, v12, v10, v5)
 	v33 := groups.NewGroupCapacityService(accountRepository, v2, concurrencyService, sessionLimitCache, v16)
 	groupHandler := admin.NewGroupHandler(v32, v30, v33)
@@ -309,7 +309,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	}
 	registry := payment.ProvideRegistry()
 	defaultLoadBalancer := payment.ProvideDefaultLoadBalancer(client, encryptionKey)
-	v46 := usecase2.ProvidePaymentService(client, registry, defaultLoadBalancer, v11, subscriptionService, v45, userRepository, v2, affiliateService, notificationEmailService)
+	v46 := usecase2.ProvidePaymentService(client, registry, defaultLoadBalancer, v11, subscriptionService, v45, userRepository, v2, affiliateService, notificationEmailService, configConfig)
 	settingHandler := handler.ProvideAdminSettingHandler(v5, emailService, turnstileService, v26, v45, v46, v13, notificationEmailService, v12, v10, accountRepository, tempUnschedCache, v19)
 	opsHandler := admin.NewOpsHandler(v26)
 	updateCache := repository.NewUpdateCache(redisClient)

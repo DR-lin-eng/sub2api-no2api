@@ -41,7 +41,7 @@
         <UsersTable
           ref="tableRef"
           :columns="columns"
-          :users="sortedUsers"
+          :users="users"
           :loading="loading"
           :selected-keys="selectedIds"
           :sort-storage-key="USER_SORT_STORAGE_KEY"
@@ -278,12 +278,17 @@ const {
 const {
   usageSort,
   openUsageSortMenu,
-  sortedUsers,
   clearUsageSort,
   closeUsageSortMenu,
-  toggleUsageSort,
+  toggleUsageSort: setUsageSort,
   toggleUsageSortMenu,
-} = useUsersUsageSort(users, usageStats)
+} = useUsersUsageSort()
+
+const toggleUsageSort = (key: string, metric: 'today' | 'total') => {
+  setUsageSort(key, metric)
+  pagination.page = 1
+  void loadUsers()
+}
 
 const {
   showCreateModal,
@@ -384,7 +389,7 @@ const {
   setSelectedIds,
   clear: clearSelection,
 } = useTableSelection<AdminUser>({
-  rows: sortedUsers,
+  rows: users,
   getId: (user) => user.id,
 })
 
@@ -555,8 +560,8 @@ const loadUsers = async () => {
         api_key_group_id: filters.apiKeyGroup ?? undefined,
         attributes: buildAttributeFiltersParam(),
         include_subscriptions: true,
-        sort_by: sortState.sort_by,
-        sort_order: sortState.sort_order,
+        sort_by: usageSort.value ? `${usageSort.value.key}_${usageSort.value.metric}` : sortState.sort_by,
+        sort_order: usageSort.value?.order ?? sortState.sort_order,
       },
       { signal }
     )

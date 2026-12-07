@@ -382,7 +382,7 @@ func (s *DefaultOpenAIAccountScheduler) selectionFailureDetails(
 			stats.exclude("not_schedulable")
 			continue
 		}
-		if account.Platform != NormalizeOpenAICompatiblePlatform(req.Platform) || !account.IsOpenAICompatible() {
+		if !domain.CompositeSchedulingPlatformMatchesAccount(ctx, account, NormalizeOpenAICompatiblePlatform(req.Platform)) || !account.IsOpenAICompatible() {
 			stats.exclude("platform_mismatch")
 			continue
 		}
@@ -441,7 +441,7 @@ func (s *DefaultOpenAIAccountScheduler) selectByLoadBalance(
 		if !account.IsSchedulableWithContext(ctx) {
 			continue
 		}
-		if account.Platform != NormalizeOpenAICompatiblePlatform(req.Platform) || !account.IsOpenAICompatible() {
+		if !domain.CompositeSchedulingPlatformMatchesAccount(ctx, account, NormalizeOpenAICompatiblePlatform(req.Platform)) || !account.IsOpenAICompatible() {
 			continue
 		}
 		if s.service.IsOpenAIAccountRequestRuntimeBlocked(account, req.RequestedModel) {

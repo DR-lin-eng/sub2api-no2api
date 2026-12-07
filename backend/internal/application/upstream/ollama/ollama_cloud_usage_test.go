@@ -493,7 +493,7 @@ func TestIsOllamaCloudUsageAccountStrictOfficialHost(t *testing.T) {
 		{"https://ollama.com", domain.PlatformKimi, true},
 		{"https://ollama.com/v1", domain.PlatformZhipu, true},
 		{"https://ollama.com", domain.PlatformDeepseek, true},
-		{"https://ollama.com", domain.PlatformMiniMax, false},
+		{"https://ollama.com", domain.PlatformMiniMax, true},
 		{"https://ollama.com", domain.PlatformGemini, false},
 	}
 	for _, test := range tests {

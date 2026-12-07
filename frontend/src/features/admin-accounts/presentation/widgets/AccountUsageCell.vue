@@ -395,7 +395,7 @@
       </div>
     </template>
 
-    <template v-else-if="isCNProviderUsagePlatform(account.platform)">
+    <template v-else-if="account.platform === 'ollama_cloud' || isCNProviderUsagePlatform(account.platform)">
       <!-- Ollama Cloud keys mounted under a CN platform use the Ollama usage window;
            the CN probe endpoints derive from base_url and do not apply to ollama.com. -->
       <OllamaCloudUsageCell v-if="account.ollama_cloud_usage?.eligible" :account="account" />

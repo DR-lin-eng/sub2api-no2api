@@ -371,6 +371,7 @@ const platformOptions = computed(() => [
     { value: 'zhipu', label: 'Zhipu GLM' },
     { value: 'deepseek', label: 'DeepSeek' },
     { value: 'minimax', label: 'MiniMax' },
+    { value: 'ollama_cloud', label: 'Ollama Cloud' },
     { value: 'opencode_go', label: 'OpenCode' },
     { value: 'command_code', label: 'Command Code' },
     { value: 'cline', label: 'Cline' },

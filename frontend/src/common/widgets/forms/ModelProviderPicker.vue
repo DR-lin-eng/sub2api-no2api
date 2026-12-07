@@ -96,6 +96,7 @@ const descriptionKeys = {
   zhipu: 'admin.modelProviders.descriptions.zhipu',
   deepseek: 'admin.modelProviders.descriptions.deepseek',
   minimax: 'admin.modelProviders.descriptions.minimax',
+  ollama_cloud: 'admin.modelProviders.descriptions.ollama_cloud',
   opencode_go: 'admin.modelProviders.descriptions.opencode_go',
   command_code: 'admin.modelProviders.descriptions.command_code',
   cline: 'admin.modelProviders.descriptions.cline',

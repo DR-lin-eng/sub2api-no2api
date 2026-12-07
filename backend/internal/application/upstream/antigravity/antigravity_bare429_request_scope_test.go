@@ -60,7 +60,7 @@ func runBare429Loop(t *testing.T, c *gin.Context, account *domain.Account, body 
 			return nil
 		},
 	})
-	if classifyAntigravity429([]byte(body)) == antigravity429QuotaExhausted && !isBareAntigravity429(http.StatusTooManyRequests, []byte(body)) {
+	if classifyAntigravity429([]byte(body)) == antigravity429QuotaExhausted && !isBareAntigravity429(http.StatusTooManyRequests, nil, []byte(body)) {
 		switchErr, ok := IsAntigravityAccountSwitchError(err)
 		require.True(t, ok, "expected quota exhaustion to request a different account, got %v", err)
 		require.Equal(t, account.ID, switchErr.OriginalAccountID)

@@ -11,6 +11,7 @@ import {
 
 interface CreateCNProviderCredentialInput {
   platform: AccountPlatform
+  ollamaCloudAccountMode?: 'ollama_legacy' | 'ollama_credits'
   cnAccountMode: 'payg' | 'coding'
   cnAPIProtocol: CNAPIProtocol
   adaptiveBaseURLs: CNAdaptiveBaseURLs
@@ -40,6 +41,11 @@ export function applyCreateCNProviderCredentials(
   credentials: Record<string, unknown>,
   input: CreateCNProviderCredentialInput,
 ): void {
+  if (input.platform === 'ollama_cloud') {
+    credentials.account_mode = input.ollamaCloudAccountMode ?? 'ollama_legacy'
+    credentials.api_protocol = input.cnAPIProtocol
+    return
+  }
   if (isCNAccountPlatform(input.platform)) {
     credentials.account_mode = input.cnAccountMode
     credentials.api_protocol = input.cnAPIProtocol

@@ -88,6 +88,7 @@ export function useEditAccountFormState(options: UseEditAccountFormStateOptions)
   const editBaseUrl = ref('https://api.anthropic.com')
   const editApiKey = ref('')
   const editCNAccountMode = ref<'payg' | 'coding'>('payg')
+const ollamaCloudAccountMode = ref<'ollama_legacy' | 'ollama_credits'>('ollama_legacy')
   const editCNAPIProtocol = ref<'chat_completions' | 'adaptive' | 'anthropic' | 'responses'>('chat_completions')
   const editOpenCodeAccountMode = ref<'zen' | 'go'>('go')
   const editCNAdaptiveBaseURLs = ref<CNAdaptiveBaseURLs>(defaultCNAdaptiveBaseURLs('kimi', 'payg'))
@@ -238,6 +239,7 @@ export function useEditAccountFormState(options: UseEditAccountFormStateOptions)
   const codexPrewarmContinuationEnabled = ref(false)
   const codexThinkingTagNormalizationEnabled = ref(false)
   const codexCLIOnlyEnabled = ref(false)
+const codexRequestCompressionEnabled = ref(true)
   const codexCLIOnlyAppServerEnabled = ref(false)
   const codexImageToolMode = ref<CodexImageToolMode>('inherit')
   const anthropicPassthroughEnabled = ref(false)
@@ -483,7 +485,7 @@ export function useEditAccountFormState(options: UseEditAccountFormStateOptions)
     cacheTTLOverrideEnabled,
     cacheTTLOverrideTarget,
     codexCLIOnlyAppServerEnabled,
-    codexCLIOnlyEnabled,
+    codexCLIOnlyEnabled, codexRequestCompressionEnabled,
     codexFingerprintMode,
     codexFingerprintModeOptions,
     codexImageToolMode,
@@ -509,7 +511,7 @@ export function useEditAccountFormState(options: UseEditAccountFormStateOptions)
     editBedrockRegion,
     editBedrockSecretAccessKey,
     editBedrockSessionToken,
-    editCNAccountMode,
+    editCNAccountMode, ollamaCloudAccountMode,
     editCNAPIProtocol,
     editCNAdaptiveBaseURLs,
     editDailyResetHour,

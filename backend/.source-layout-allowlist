@@ -53,7 +53,6 @@ internal/application/settings/setting_features.go
 internal/application/subscription/subscription_service.go
 internal/application/tokenrefresh/token_refresh_service.go
 internal/application/tokenrefresh/token_refresh_service_test.go
-internal/application/upstream/antigravity/antigravity_gateway_retry.go
 internal/application/upstream/antigravity/antigravity_gateway_service_test.go
 internal/application/upstream/antigravity/antigravity_smart_retry_test.go
 internal/application/upstream/gemini/gemini_oauth_service_test.go

@@ -276,6 +276,9 @@ func (f *openAIResponsesStream) finalize() (*openaiStreamingResult, error) {
 }
 
 func (f *openAIResponsesStream) handleScanErr(scanErr error) (*openaiStreamingResult, error, bool) {
+	if errors.Is(scanErr, errOpenAISSEPanic) {
+		return f.resultWithUsage(), errOpenAISSEPanic, true
+	}
 	if scanErr == nil {
 		return nil, nil, false
 	}

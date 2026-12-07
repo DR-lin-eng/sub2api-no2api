@@ -233,6 +233,7 @@ type PaymentNotifications interface {
 }
 
 type PaymentService struct {
+	allowLateSuccessRecovery bool
 	providerMu               sync.Mutex
 	providersLoaded          bool
 	entClient                *dbent.Client

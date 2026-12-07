@@ -32,6 +32,7 @@ type EditorFields =
   Pick<
     CreateAccountCredentialContext,
     | 'accountCategory'
+    | 'cnAPIProtocol'
     | 'addMethod'
     | 'allowedModels'
     | 'apiKeyBaseUrl'
@@ -64,6 +65,7 @@ type EditorFields =
     | 'codexThinkingTagNormalizationEnabled'
       | 'codexCLIOnlyAppServerEnabled'
     | 'codexCLIOnlyEnabled'
+    | 'codexRequestCompressionEnabled'
     | 'interceptWarmupRequests'
     | 'openAICompactModelMappings'
     | 'openAIEndpointCapabilities'
@@ -117,7 +119,7 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
     antigravityWhitelistModels, apiKeyBaseUrl, bedrockAccessKeyId, bedrockApiKeyValue,
     bedrockAuthMode, bedrockForceGlobal, bedrockRegion, bedrockSecretAccessKey,
     bedrockSessionToken, codexFingerprintMode, codexPrewarmContinuationEnabled,
-    codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
+    codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled,
     customErrorCodeInput, form, geminiAIStudioOAuthEnabled, geminiExplicitCacheUpstream,
     geminiExplicitCacheUpstreamMaxTTL, geminiOAuth, geminiOAuthType,
     grokOAuth, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled,
@@ -199,6 +201,13 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
           addMethod.value = 'oauth'
           modelRestrictionMode.value = 'whitelist'
         }
+      if (newPlatform === 'ollama_cloud') {
+        accountCategory.value = 'apikey'
+        form.type = 'apikey'
+        context.cnAPIProtocol.value = 'adaptive'
+        modelRestrictionMode.value = 'whitelist'
+        allowedModels.value = getModelsByPlatform('ollama_cloud')
+      }
       if (newPlatform === 'typesafe') { accountCategory.value = 'apikey'; form.type = 'apikey'; modelRestrictionMode.value = 'mapping'; modelMappings.value = [{ from: 'jev-latest', to: 'jev-latest' }] }
         if (newPlatform === 'multimodal') {
           accountCategory.value = 'apikey'
@@ -243,6 +252,7 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
         codexPrewarmContinuationEnabled.value = false
         codexFingerprintMode.value = 'off'
         codexCLIOnlyEnabled.value = false
+        codexRequestCompressionEnabled.value = true
         codexCLIOnlyAppServerEnabled.value = false
       }
       if (newPlatform !== 'anthropic') {
@@ -277,6 +287,7 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
     ([category, platform]) => {
       if (platform === 'openai' && category !== 'oauth-based') {
         codexCLIOnlyEnabled.value = false
+        codexRequestCompressionEnabled.value = true
         codexCLIOnlyAppServerEnabled.value = false
       }
       if (platform !== 'anthropic' || category !== 'apikey') {

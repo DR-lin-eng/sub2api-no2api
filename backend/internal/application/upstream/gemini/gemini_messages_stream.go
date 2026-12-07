@@ -66,6 +66,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 	openToolName := ""
 	var toolBoundary geminiToolCallBoundary
 	var seenToolJSON geminiTextDelta
+	var grounding geminiGroundingAccumulator
 
 	reader := newBoundedSSELineReader(resp.Body, s.cfg)
 	for {
@@ -107,6 +108,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 			continue
 		}
 
+		grounding.Observe(geminiResp)
 		if fr := gatewayprotocol.ExtractGeminiFinishReason(geminiResp); fr != "" {
 			finishReason = fr
 		}
@@ -286,6 +288,20 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 		}
 	}
 
+	groundingInfo := grounding.Build()
+	if groundingInfo != nil && openBlockType == "text" && openBlockIndex >= 0 {
+		for _, citation := range geminiGroundingToAnthropicCitations(groundingInfo) {
+			writeSSE(c.Writer, "content_block_delta", map[string]any{
+				"type":  "content_block_delta",
+				"index": openBlockIndex,
+				"delta": map[string]any{
+					"type":     "citations_delta",
+					"citation": citation,
+				},
+			})
+		}
+	}
+
 	if openBlockIndex >= 0 {
 		writeSSE(writer, "content_block_stop", map[string]any{
 			"type":  "content_block_stop",
@@ -298,6 +314,21 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 			"index": openToolIndex,
 		})
 	}
+	if groundingInfo != nil {
+		for _, block := range geminiGroundingToAnthropicBlocks(groundingInfo) {
+			idx := nextBlockIndex
+			nextBlockIndex++
+			writeSSE(c.Writer, "content_block_start", map[string]any{
+				"type":          "content_block_start",
+				"index":         idx,
+				"content_block": block,
+			})
+			writeSSE(c.Writer, "content_block_stop", map[string]any{
+				"type":  "content_block_stop",
+				"index": idx,
+			})
+		}
+	}
 
 	stopReason := mapGeminiFinishReasonToClaudeStopReason(finishReason)
 	if sawToolUse {
@@ -307,8 +338,11 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 	usageObj := map[string]any{
 		"output_tokens": usage.OutputTokens,
 	}
-	if usage.InputTokens > 0 {
+	if usage.InputTokens > 0 || usage.CacheReadInputTokens > 0 {
 		usageObj["input_tokens"] = usage.InputTokens
+	}
+	if usage.CacheReadInputTokens > 0 {
+		usageObj["cache_read_input_tokens"] = usage.CacheReadInputTokens
 	}
 	writeSSE(writer, "message_delta", map[string]any{
 		"type": "message_delta",

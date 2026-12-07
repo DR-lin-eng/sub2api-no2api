@@ -1,4 +1,19 @@
 <template>
+  <div v-if="form.platform === 'ollama_cloud'" class="grid gap-3 sm:grid-cols-2">
+    <div><label class="input-label">{{ t('admin.accounts.ollamaCloud.mode') }}</label>
+      <select v-model="ollamaCloudAccountMode" class="input">
+        <option value="ollama_legacy">{{ t('admin.accounts.ollamaCloud.legacy') }}</option>
+        <option value="ollama_credits">{{ t('admin.accounts.ollamaCloud.credits') }}</option>
+      </select></div>
+    <div><label class="input-label">{{ t('admin.accounts.ollamaCloud.protocol') }}</label>
+      <select v-model="cnAPIProtocol" class="input">
+        <option value="adaptive">{{ t('admin.accounts.ollamaCloud.adaptive') }}</option>
+        <option value="chat_completions">Chat Completions</option>
+        <option value="responses">Responses</option>
+        <option value="anthropic">Anthropic Messages</option>
+      </select></div>
+  </div>
+
   <!-- Add Method (only for Anthropic OAuth-based type) -->
   <div v-if="form.platform === 'anthropic' && isOAuthFlow">
     <label class="input-label">{{ t('admin.accounts.addMethod') }}</label>
@@ -501,7 +516,7 @@ const {
   accountCategory, addMethod, addModelMapping, addPresetMapping, allowedModels,
   apiKeyBaseUrl, apiKeyHint, apiKeyValue, baseUrlHint, bedrockAccessKeyId,
   bedrockApiKeyValue, bedrockAuthMode, bedrockForceGlobal, bedrockPresets,
-  bedrockRegion, bedrockSecretAccessKey, bedrockSessionToken, cnAccountMode,
+  bedrockRegion, bedrockSecretAccessKey, bedrockSessionToken, cnAccountMode, ollamaCloudAccountMode,
   cnAPIProtocol, cnAdaptiveBaseURLs, form, geminiExplicitCacheUpstream,
   geminiExplicitCacheUpstreamMaxTTL, geminiTierAIStudio, getModelMappingKey,
   grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, isOAuthFlow,

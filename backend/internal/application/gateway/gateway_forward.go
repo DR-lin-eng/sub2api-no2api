@@ -109,6 +109,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 			return nil, err
 		}
 	}
+	if err := ensureOllamaPricing(ctx, c, account, parsed.Body.Bytes(), s.resolver, s.billingService); err != nil {
+		return nil, err
+	}
 	observer := gatewayprotocol.BeginUpstreamResponseModelObservation(c)
 	if parsed.Speed == "fast" {
 		// Attach the tier at this shared boundary so passthrough, OAuth and
@@ -976,6 +979,20 @@ func (s *GatewayService) ResolveChannelMappingAndRestrict(ctx context.Context, g
 // 供调度阶段预检查（requested / channel_mapped）。
 // upstream 需逐账号检查，此处返回 false。
 func (s *GatewayService) checkChannelPricingRestriction(ctx context.Context, groupID *int64, requestedModel string) bool {
+	if approuting.CompositePoolActive(ctx) {
+		checked := false
+		for _, platform := range approuting.CompositeCandidatePlatformsFromContext(ctx) {
+			if approuting.CompositePoolPlatformDenied(ctx, platform) {
+				continue
+			}
+			checked = true
+			if !s.checkChannelPricingRestriction(approuting.WithResolvedTargetPlatform(ctx, platform), groupID, requestedModel) {
+				return false
+			}
+		}
+		return checked
+	}
+
 	if groupID == nil || s.channelService == nil || requestedModel == "" {
 		return false
 	}

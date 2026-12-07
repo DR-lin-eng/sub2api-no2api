@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/tidwall/gjson"
@@ -174,11 +175,16 @@ func NewOpenAIUpstreamFailoverError(
 	retryableOnSameAccount bool,
 ) *domain.UpstreamFailoverError {
 	requestScopedCapacity := IsOpenAIRequestScopedCapacityShed(upstreamMsg, responseBody)
+	var retryAfter time.Duration
+	if requestScopedCapacity {
+		retryAfter = OpenAIUpstreamRetryAfterDelay(responseHeaders, responseBody)
+	}
 	failoverErr := &domain.UpstreamFailoverError{
 		StatusCode:             statusCode,
 		ResponseBody:           responseBody,
 		ResponseHeaders:        responseHeaders.Clone(),
-		RetryableOnSameAccount: retryableOnSameAccount || requestScopedCapacity,
+		RetryableOnSameAccount: retryableOnSameAccount || (requestScopedCapacity && OpenAICapacityShedAllowsSameAccountRetry(retryAfter)),
+		UpstreamRetryAfter:     retryAfter,
 	}
 	if requestScopedCapacity {
 		failoverErr.Scope = domain.GatewayFailureScopeRequest

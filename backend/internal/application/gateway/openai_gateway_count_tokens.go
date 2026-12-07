@@ -150,7 +150,7 @@ func prepareNativeOpenAIInputTokensCountRequest(body []byte, account *domain.Acc
 }
 
 func shouldEstimateOpenAIInputTokensLocally(account *domain.Account) bool {
-	if account == nil || account.IsGrok() || account.Type == domain.AccountTypeUpstream {
+	if account == nil || account.IsGrok() || account.IsMultiProtocolAPIKey() || account.Type == domain.AccountTypeUpstream {
 		return true
 	}
 	// Codex relays commonly expose only `/responses`; the optional
@@ -265,7 +265,7 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 		writeAnthropicCountTokensError(c, http.StatusServiceUnavailable, "api_error", "No available OpenAI accounts")
 		return fmt.Errorf("count_tokens: missing account")
 	}
-	if account.IsCNProvider() {
+	if account.IsMultiProtocolAPIKey() || account.IsGrok() {
 		estimated, estimateErr := EstimateGrokCountTokens(body)
 		if estimateErr != nil {
 			writeAnthropicCountTokensError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")

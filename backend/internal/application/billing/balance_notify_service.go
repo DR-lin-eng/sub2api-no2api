@@ -2,6 +2,8 @@ package billing
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"html"
 	"log/slog"
@@ -67,6 +69,12 @@ func resolveBalanceThreshold(threshold float64, thresholdType string, totalRecha
 // CheckBalanceAfterDeduction checks if balance crossed below threshold after deduction.
 // Notification is sent only on first crossing: oldBalance >= threshold && newBalance < threshold.
 func (s *BalanceNotifyService) CheckBalanceAfterDeduction(ctx context.Context, user *domain.User, oldBalance, cost float64) {
+	s.CheckBalanceAfterDeductionWithKey(ctx, user, oldBalance, cost, "")
+}
+
+// CheckBalanceAfterDeductionWithKey deduplicates a committed crossing by its
+// billing identity, allowing another crossing after a same-day recharge.
+func (s *BalanceNotifyService) CheckBalanceAfterDeductionWithKey(ctx context.Context, user *domain.User, oldBalance, cost float64, deductionKey string) {
 	if !s.canNotifyBalance(user) {
 		return
 	}
@@ -78,7 +86,16 @@ func (s *BalanceNotifyService) CheckBalanceAfterDeduction(ctx context.Context, u
 	if !crossedDownward(oldBalance, newBalance, effectiveThreshold) {
 		return
 	}
-	s.dispatchBalanceLowEmail(ctx, user, newBalance, effectiveThreshold, rechargeURL)
+	s.dispatchBalanceLowEmail(ctx, user, newBalance, effectiveThreshold, rechargeURL, deductionKey)
+}
+
+func balanceLowReminderKey(deductionKey string) string {
+	deductionKey = strings.TrimSpace(deductionKey)
+	if deductionKey == "" {
+		return time.Now().UTC().Format("2006-01-02")
+	}
+	sum := sha256.Sum256([]byte(deductionKey))
+	return "deduction:" + hex.EncodeToString(sum[:])
 }
 
 // canNotifyBalance checks nil guards and user-level toggle.
@@ -116,12 +133,12 @@ func crossedDownward(oldV, newV, threshold float64) bool {
 }
 
 // dispatchBalanceLowEmail sends within the bounded notification task.
-func (s *BalanceNotifyService) dispatchBalanceLowEmail(ctx context.Context, user *domain.User, newBalance, threshold float64, rechargeURL string) {
+func (s *BalanceNotifyService) dispatchBalanceLowEmail(ctx context.Context, user *domain.User, newBalance, threshold float64, rechargeURL, deductionKey string) {
 	siteName := s.getSiteName(ctx)
 	recipients := s.collectBalanceNotifyRecipients(user)
 	slog.Info("CheckBalanceAfterDeduction: sending notification",
 		"user_id", user.ID, "recipients", recipients, "new_balance", newBalance, "threshold", threshold)
-	s.sendBalanceLowEmails(ctx, recipients, user.ID, user.Username, user.Email, newBalance, threshold, siteName, rechargeURL)
+	s.sendBalanceLowEmails(ctx, recipients, user.ID, user.Username, user.Email, newBalance, threshold, siteName, rechargeURL, deductionKey)
 }
 
 // quotaDim describes one quota dimension for notification checking.
@@ -328,7 +345,7 @@ func (s *BalanceNotifyService) sendEmails(parent context.Context, recipients []s
 }
 
 // sendBalanceLowEmails sends balance low notification to all recipients.
-func (s *BalanceNotifyService) sendBalanceLowEmails(parent context.Context, recipients []string, userID int64, userName, userEmail string, balance, threshold float64, siteName, rechargeURL string) {
+func (s *BalanceNotifyService) sendBalanceLowEmails(parent context.Context, recipients []string, userID int64, userName, userEmail string, balance, threshold float64, siteName, rechargeURL, deductionKey string) {
 	displayName := userName
 	if displayName == "" {
 		displayName = userEmail
@@ -347,7 +364,7 @@ func (s *BalanceNotifyService) sendBalanceLowEmails(parent context.Context, reci
 				UserID:         userID,
 				SourceType:     "balance_low",
 				SourceID:       appsettings.FirstNonEmpty(strconv.FormatInt(userID, 10), userEmail),
-				ReminderKey:    time.Now().UTC().Format("2006-01-02"),
+				ReminderKey:    balanceLowReminderKey(deductionKey),
 				Variables: map[string]string{
 					"current_balance": fmt.Sprintf("%.2f", balance),
 					"threshold":       fmt.Sprintf("%.2f", threshold),

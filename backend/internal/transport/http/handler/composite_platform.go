@@ -9,11 +9,44 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+func compositeAccountPoolCandidates(c *gin.Context) ([]string, bool) {
+	if c == nil || c.Request == nil {
+		return nil, false
+	}
+	if _, resolved := service.ResolvedTargetPlatformFromContext(c.Request.Context()); resolved {
+		return nil, false
+	}
+	candidates := service.CompositeCandidatePlatformsFromContext(c.Request.Context())
+	return candidates, len(candidates) > 0
+}
+
+func compositeCandidatesWithinAllowed(candidates, allowed []string) bool {
+	if len(candidates) == 0 {
+		return false
+	}
+	for _, candidate := range candidates {
+		found := false
+		for _, platform := range allowed {
+			if candidate == platform {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
 func ensureCompositeTargetPlatform(c *gin.Context, apiKey *service.APIKey, model string) {
 	if c == nil || c.Request == nil || apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != service.PlatformComposite {
 		return
 	}
 	if _, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context()); ok {
+		return
+	}
+	if _, pool := compositeAccountPoolCandidates(c); pool {
 		return
 	}
 	if platform, ok := service.DetectModelPlatform(model); ok {
@@ -26,6 +59,9 @@ func compositeTargetPlatformAllowed(c *gin.Context, apiKey *service.APIKey, mode
 		return true
 	}
 	ensureCompositeTargetPlatform(c, apiKey, model)
+	if candidates, pool := compositeAccountPoolCandidates(c); pool {
+		return compositeCandidatesWithinAllowed(candidates, allowed)
+	}
 	platform, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context())
 	if !ok {
 		return false
@@ -43,6 +79,9 @@ func compositeTargetPlatformResolved(c *gin.Context, apiKey *service.APIKey, mod
 		return true
 	}
 	ensureCompositeTargetPlatform(c, apiKey, model)
+	if _, pool := compositeAccountPoolCandidates(c); pool {
+		return true
+	}
 	_, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context())
 	return ok
 }

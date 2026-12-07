@@ -415,7 +415,19 @@ func (a *Account) isModelMappingSupportedForRequest(requestedModel, routedModel 
 		if a.Platform == PlatformDeepseek {
 			return isDeepseekServableModel(firstNonEmptyModel(routedModel, requestedModel))
 		}
+		if a.IsOllamaCloud() {
+			for _, allowed := range a.GetOllamaCloudOutboundModels() {
+				if allowed == strings.TrimSpace(firstNonEmptyModel(routedModel, requestedModel)) {
+					return true
+				}
+			}
+			return false
+		}
 		return true // 无映射 = 允许所有
+	}
+	if a.IsOllamaCloud() {
+		mapped, matched := a.ResolveMappedModel(firstNonEmptyModel(routedModel, requestedModel))
+		return matched && strings.TrimSpace(mapped) != ""
 	}
 	models := []string{requestedModel}
 	if a.IsOpenAIOAuth() && strings.TrimSpace(routedModel) != "" && strings.TrimSpace(routedModel) != strings.TrimSpace(requestedModel) {

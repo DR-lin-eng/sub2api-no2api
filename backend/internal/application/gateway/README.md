@@ -6,6 +6,8 @@
 | --- | --- |
 | 消费方能力契约 | `dependencies.go` |
 | 账号选择、失败排除和粘性会话 | `gateway_scheduling.go`、`openai_account_scheduler.go` |
+| 组合账号归属与跨平台池 | `composite_model_ownership.go`、`composite_pool_accounts.go`、`composite_pool_channel.go` |
+| 无可用账号诊断与恢复提示 | `gateway_model_availability.go`、`model_availability_diagnosis_cache.go`、`model_availability_recovery.go` |
 | 转发阶段 | `openai_gateway_forward*.go`、`gateway_forward*.go` |
 | HTTP/SSE 单次尝试 | `openai_gateway_forward_http.go`、`openai_gateway_stream*.go` |
 | WS 入口与逐轮编排 | `openai_ws_forwarder_ingress*.go`、`openai_ws_forwarder_v2*.go` |
@@ -18,6 +20,8 @@
 调度快照、默认 OpenAI 选择器、并发和限流由 [scheduler](../scheduler/README.md) 管理。网关通过消费方接口使用相同的快照、缓存、设置和计费对象；可选接口在构造边界规范化 nil，保留原指针存在性判断。`gatewaySettings` 保留设置服务原有 nil receiver 默认值。
 
 用量交给 [billing](../billing/README.md) 的可靠、幂等结算流程。错误信封、JSON、SSE 和 WS 协议保持原约定；不要在重构中改变重试预算、已输出后的换号边界或槽位释放顺序。
+
+自动账号归属与跨平台池由 `gateway.composite_account_pools_enabled` 显式启用。routing 解析不可变池；每次尝试在独立 context 中固定平台，再执行渠道、配额与模型映射。显式组合路由优先。升级和启用顺序见[本次同步审查](../../../../docs/reviews/upstream-sync-20261207/README.md)。
 
 `RunChatGPTAppImageTest` 接受明确依赖与事件回调，供账号测试复用同一 App 图片会话流程。跨域测试使用正式构造器；私有状态和连接行为测试留在所属包。
 

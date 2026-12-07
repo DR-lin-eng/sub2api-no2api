@@ -19,6 +19,7 @@ export const channelProviders: Record<ChannelPlatform, ChannelProvider> = {
   zhipu: { catalogSync: true },
   deepseek: { catalogSync: true },
   minimax: { catalogSync: true },
+  ollama_cloud: { catalogSync: true },
   opencode_go: { catalogSync: true },
   command_code: { catalogSync: true },
   cline: { catalogSync: true },

@@ -54,7 +54,11 @@ func (s *DefaultOpenAIAccountScheduler) SelectBySessionHash(
 		}
 		return nil, 0, nil
 	}
-	if gatewayprotocol.ShouldClearStickySessionWithContext(ctx, account, req.RequestedModel) || account.Platform != NormalizeOpenAICompatiblePlatform(req.Platform) || !account.IsOpenAICompatible() || !account.IsSchedulableWithContext(ctx) {
+	// A policy exclusion must not destroy the other platform's session binding.
+	if domain.CompositePoolActive(ctx) && domain.CompositePoolPlatformDenied(ctx, account.Platform) {
+		return nil, 0, nil
+	}
+	if gatewayprotocol.ShouldClearStickySessionWithContext(ctx, account, req.RequestedModel) || !domain.CompositeSchedulingPlatformMatchesAccount(ctx, account, NormalizeOpenAICompatiblePlatform(req.Platform)) || !account.IsOpenAICompatible() || !account.IsSchedulableWithContext(ctx) {
 		if req.EphemeralStickyAccount {
 			s.sticky.DropOpenAIContentSessionCandidate(ctx, req.GroupID, sessionHash, accountID)
 		} else {

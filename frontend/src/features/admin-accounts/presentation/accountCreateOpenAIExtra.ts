@@ -25,6 +25,7 @@ interface CreateOpenAIExtraState extends OpenAIQuotaPauseState {
   codexThinkingTagNormalizationEnabled: Ref<boolean>
   openAILongContextBillingEnabled: Ref<boolean>
   codexCLIOnlyEnabled: Ref<boolean>
+  codexRequestCompressionEnabled: Ref<boolean>
   codexCLIOnlyAppServerEnabled: Ref<boolean>
   openAICompactMode: Ref<string>
   openAITextGenerationCapabilityEnabled: Ref<boolean>
@@ -33,7 +34,7 @@ interface CreateOpenAIExtraState extends OpenAIQuotaPauseState {
 }
 
 export function buildCreateOpenAIExtra(state: CreateOpenAIExtraState, base?: Record<string, unknown>): Record<string, unknown> | undefined {
-  const { form, openAIImageSizeTiers, accountCategory, openaiOAuthResponsesWebSocketV2Mode, openaiAPIKeyResponsesWebSocketV2Mode, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled, openaiFlattenNamespacesEnabled, codexPrewarmContinuationEnabled, codexFingerprintMode, customBaseUrlEnabled, customBaseUrl, codexThinkingTagNormalizationEnabled, openAILongContextBillingEnabled, codexCLIOnlyEnabled, codexCLIOnlyAppServerEnabled, openAICompactMode, openAITextGenerationCapabilityEnabled, openAIResponsesMode, openAIForceImageAPIEnabled } = state
+  const { form, openAIImageSizeTiers, accountCategory, openaiOAuthResponsesWebSocketV2Mode, openaiAPIKeyResponsesWebSocketV2Mode, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled, openaiFlattenNamespacesEnabled, codexPrewarmContinuationEnabled, codexFingerprintMode, customBaseUrlEnabled, customBaseUrl, codexThinkingTagNormalizationEnabled, openAILongContextBillingEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled, codexCLIOnlyAppServerEnabled, openAICompactMode, openAITextGenerationCapabilityEnabled, openAIResponsesMode, openAIForceImageAPIEnabled } = state
 
   if (form.platform !== 'openai') {
     return base
@@ -98,6 +99,8 @@ export function buildCreateOpenAIExtra(state: CreateOpenAIExtraState, base?: Rec
     delete extra.codex_thinking_tag_normalization_enabled
   }
   extra.openai_long_context_billing_enabled = openAILongContextBillingEnabled.value
+
+  extra.codex_request_compression_enabled = accountCategory.value === 'oauth-based' && codexRequestCompressionEnabled.value
 
   if (accountCategory.value === 'oauth-based' && codexCLIOnlyEnabled.value) {
     extra.codex_cli_only = true

@@ -193,6 +193,7 @@ export default {
       },
       usageWindowsHint: '"5h / 7d" are the upstream account\'s official rolling usage windows (e.g. OpenAI ChatGPT, Claude). They are imposed by the upstream provider on the account itself — not configured by sub2api, and unrelated to the models you map. Usage resets automatically once each window rolls over, and the limit cannot be lifted from within sub2api.',
       ollamaCloud: {
+        mode: 'Quota mode', legacy: 'Legacy 5-hour / 7-day windows', credits: 'Monthly dollar credits', protocol: 'Upstream protocol', adaptive: 'Match inbound protocol',
         title: 'Ollama Cloud usage',
         sessionSecurityHint: 'The browser session is encrypted at rest and sent only to the fixed official settings URL.',
         configured: 'Configured',
@@ -558,7 +559,7 @@ export default {
       setupTokenLongLived: 'Setup Token (Long-lived)',
       ...channelMessages,
       // OpenAI specific hints
-      openai: {
+    openai: {
         baseUrlHint: 'Leave default for official OpenAI API',
         apiKeyHint: 'Your OpenAI API Key',
         oauthPassthrough: 'Auto passthrough (auth only)',
@@ -631,6 +632,8 @@ export default {
         planTypeDesc:
           "Manually correct this account's ChatGPT plan tier (Plus / Pro / Free). Note: a token refresh near expiry or a 429 rate-limit response will auto-overwrite this with the real tier.",
         planTypeClear: 'Clear (auto-detect)',
+        codexRequestCompression: 'Compress upstream requests',
+        codexRequestCompressionDesc: 'Use Zstandard to reduce data sent to ChatGPT Codex. Enabled by default; disable for compatibility.',
         codexCLIOnly: 'Codex official clients only',
         codexCLIOnlyDesc:
           'Only applies to OpenAI OAuth. When enabled, only Codex official client families are allowed; when disabled, the gateway bypasses this restriction and keeps existing behavior.',

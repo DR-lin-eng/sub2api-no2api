@@ -307,6 +307,7 @@ describe('channel form codec', () => {
       'zhipu',
       'deepseek',
       'minimax',
+      'ollama_cloud',
       'opencode_go',
       'command_code',
       'cline',
@@ -316,6 +317,7 @@ describe('channel form codec', () => {
     expect(sections.map(section => section.group_ids)).toStrictEqual([
       [1, 3],
       [2, 1],
+      [1],
       [1],
       [1],
       [1],

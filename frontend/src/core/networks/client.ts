@@ -21,6 +21,11 @@ import { refreshBrowserSession } from './sessionRefresh'
 import { safeLocalStorage, safeSessionStorage } from '@/core/utils/safeStorage'
 export { buildApiUrl, buildGatewayUrl } from './url'
 
+// Explicit gateway downloads use the supplied Key, without browser session auth.
+declare module 'axios' {
+  interface AxiosRequestConfig { gatewayCredential?: boolean }
+}
+
 // ==================== Axios Instance Configuration ====================
 
 export const apiClient: AxiosInstance = axios.create({
@@ -70,7 +75,7 @@ apiClient.interceptors.request.use(
 	// Attach the short-lived access token from memory. Refresh credentials stay
 	// in the backend's HttpOnly cookie and are never read here.
 	const token = getAccessToken()
-    if (token && config.headers) {
+    if (token && config.headers && !config.gatewayCredential) {
       config.headers.Authorization = `Bearer ${token}`
     }
 
@@ -203,7 +208,7 @@ apiClient.interceptors.response.use(
 
       // 401: Try to refresh via the HttpOnly cookie
       // This handles TOKEN_EXPIRED, INVALID_TOKEN, TOKEN_REVOKED, etc.
-      if (status === 401 && !originalRequest._retry) {
+      if (status === 401 && !originalRequest._retry && !originalRequest.gatewayCredential) {
         const isAuthEndpoint =
           url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh')
 

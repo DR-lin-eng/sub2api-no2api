@@ -668,6 +668,10 @@ func userListOrder(params pagination.PaginationParams) []func(*entsql.Selector) 
 		return userLastUsedAtOrder(sortOrder)
 	}
 
+	if platform, metric, ok := parseUserUsageSort(sortBy); ok {
+		return userUsageOrder(platform, metric, sortOrder, time.Now())
+	}
+
 	var field string
 	defaultField := true
 	nullsLastField := false

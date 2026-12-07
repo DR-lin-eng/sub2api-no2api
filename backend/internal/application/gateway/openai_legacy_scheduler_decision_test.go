@@ -223,7 +223,7 @@ func TestLegacySchedulerDecision_PreviousResponseRouting(t *testing.T) {
 			quarantineTTL:    10 * time.Minute,
 			maxEntries:       16,
 		})
-		tripped, _ := svc.openaiProxyStreamCircuit.recordFailure(quarantinedProxy, time.Now(), time.Now())
+		tripped, _ := svc.openaiProxyStreamCircuit.recordFailure(openAIProxyStreamCircuitKey{accountID: accounts[1].ID, proxyID: quarantinedProxy}, time.Now(), time.Now())
 		require.True(t, tripped)
 		require.NoError(t, svc.getOpenAIWSStateStore().BindResponseAccount(ctx, groupID, responseID, 38102, time.Hour))
 
@@ -254,7 +254,8 @@ func TestLegacySchedulerDecision_PreviousResponseRouting(t *testing.T) {
 			quarantineTTL:    10 * time.Minute,
 			maxEntries:       16,
 		})
-		tripped, _ := svc.openaiProxyStreamCircuit.recordFailure(proxy, time.Now(), time.Now())
+		svc.openaiProxyStreamCircuit.recordFailure(openAIProxyStreamCircuitKey{accountID: accounts[0].ID, proxyID: proxy}, time.Now(), time.Now())
+		tripped, _ := svc.openaiProxyStreamCircuit.recordFailure(openAIProxyStreamCircuitKey{accountID: accounts[1].ID, proxyID: proxy}, time.Now(), time.Now())
 		require.True(t, tripped)
 		require.NoError(t, svc.getOpenAIWSStateStore().BindResponseAccount(ctx, groupID, responseID, 38102, time.Hour))
 

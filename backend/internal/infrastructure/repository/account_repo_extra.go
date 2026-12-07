@@ -429,6 +429,9 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 		args = append(args, key)
 		idx++
 	}
+	if base, ok := updates.Credentials["base_url"].(string); ok && strings.TrimSpace(base) != "" {
+		credentialExpression = "CASE WHEN platform = 'ollama_cloud' AND jsonb_typeof(credentials -> 'api_base_urls') = 'object' THEN jsonb_set((" + credentialExpression + "), '{api_base_urls}', (SELECT COALESCE(jsonb_object_agg(protocol, " + credentialPlaceholder + "::jsonb -> 'base_url'), '{}'::jsonb) FROM jsonb_object_keys(credentials -> 'api_base_urls') AS protocol)) ELSE (" + credentialExpression + ") END"
+	}
 	if len(updates.Credentials) > 0 || len(updates.CredentialKeysToDelete) > 0 {
 		setClauses = append(setClauses, "credentials = "+credentialExpression)
 	}
@@ -439,8 +442,8 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	}
 	if _, ok := updates.Credentials["base_url"]; ok {
 		ollamaGroupIdentityChanges = append(ollamaGroupIdentityChanges,
-			"NOT ("+ollamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'")+
-				" AND "+ollamaCloudBaseURLMatchesSQL(credentialPlaceholder+"::jsonb ->> 'base_url'")+")")
+			"COALESCE(NOT ("+ollamaCloudBaseURLMatchesSQL("credentials ->> 'base_url'")+
+				" AND "+ollamaCloudBaseURLMatchesSQL(credentialPlaceholder+"::jsonb ->> 'base_url'")+"), true)")
 	}
 
 	if len(updates.Extra) > 0 || len(ollamaGroupIdentityChanges) > 0 || ollamaProxyIdentityChanged != "" || clearAutoEnableMetadata {

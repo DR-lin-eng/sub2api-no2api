@@ -449,6 +449,7 @@ const codexFingerprintMode = ref<CodexFingerprintMode>(props.platform === 'opena
 const codexPrewarmContinuationEnabled = ref(props.platform === 'openai')
 const codexThinkingTagNormalizationEnabled = ref(false)
 const codexCLIOnlyEnabled = ref(false)
+const codexRequestCompressionEnabled = ref(true)
 const codexCLIOnlyAppServerEnabled = ref(false)
 type AnthropicAPIKeyAuthScheme = 'x_api_key' | 'authorization_bearer'
 const anthropicPassthroughEnabled = ref(false)
@@ -737,7 +738,7 @@ const form = reactive({
 })
 
 const {
-  cnAccountMode, cnAPIProtocol, cnAdaptiveBaseURLs, openCodeAccountMode,
+  cnAccountMode, ollamaCloudAccountMode, cnAPIProtocol, cnAdaptiveBaseURLs, openCodeAccountMode,
   openCodeProtocolRules, zhipuOrganization, zhipuProject,
 } = useCNAccountEditorState(() => form.platform)
 
@@ -802,13 +803,14 @@ const {
   removeTempUnschedRule,
   toggleErrorCode,
 } = useCreateAccountEditorPolicy({
+  cnAPIProtocol,
   accountCategory, addMethod, allowOverages, allowedModels, anthropicAPIKeyAuthScheme,
   anthropicPassthroughEnabled, antigravityAccountType, antigravityModelMappings,
   antigravityModelRestrictionMode, antigravityOAuth, antigravityProjectId,
   antigravityWhitelistModels, apiKeyBaseUrl, bedrockAccessKeyId, bedrockApiKeyValue,
   bedrockAuthMode, bedrockForceGlobal, bedrockRegion, bedrockSecretAccessKey,
   bedrockSessionToken, codexFingerprintMode, codexPrewarmContinuationEnabled,
-  codexThinkingTagNormalizationEnabled, codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
+  codexThinkingTagNormalizationEnabled, codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled,
   customErrorCodeInput, form, geminiAIStudioOAuthEnabled, geminiExplicitCacheUpstream,
   geminiExplicitCacheUpstreamMaxTTL, geminiOAuth, geminiOAuthType,
   grokOAuth, grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, headerOverrideEnabled,
@@ -955,7 +957,7 @@ const buildOpenAIExtra = (base?: Record<string, unknown>): Record<string, unknow
     openaiAPIKeyResponsesWebSocketV2Mode, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled, openaiFlattenNamespacesEnabled,
     codexPrewarmContinuationEnabled, codexFingerprintMode, customBaseUrlEnabled,
     customBaseUrl, codexThinkingTagNormalizationEnabled, openAILongContextBillingEnabled,
-    codexCLIOnlyEnabled, codexCLIOnlyAppServerEnabled, openAICompactMode,
+    codexCLIOnlyEnabled, codexRequestCompressionEnabled, codexCLIOnlyAppServerEnabled, openAICompactMode,
     openAITextGenerationCapabilityEnabled, openAIResponsesMode, openAIForceImageAPIEnabled,
   }, base)
 
@@ -1242,7 +1244,7 @@ const handleSubmit = async () => {
     api_key: apiKeyValue.value.trim()
     }
   applyCreateCNProviderCredentials(credentials, {
-    platform: form.platform, cnAccountMode: cnAccountMode.value, cnAPIProtocol: cnAPIProtocol.value,
+    platform: form.platform, ollamaCloudAccountMode: ollamaCloudAccountMode.value, cnAccountMode: cnAccountMode.value, cnAPIProtocol: cnAPIProtocol.value,
     adaptiveBaseURLs: cnAdaptiveBaseURLs.value, openCodeAccountMode: openCodeAccountMode.value,
     openCodeProtocolRules: openCodeProtocolRules.value, zhipuOrganization: zhipuOrganization.value,
     zhipuProject: zhipuProject.value,
@@ -1372,7 +1374,7 @@ const createAccountCredentialContext = {
   DEFAULT_POOL_MODE_RETRY_COUNT, DEFAULT_POOL_MODE_RETRY_STATUS_CODES, MAX_POOL_MODE_RETRY_COUNT,
   accountCategory, addCustomErrorCode, addMethod, addModelMapping, addPresetMapping, allowedModels,
   apiKeyBaseUrl, apiKeyHint, apiKeyValue, autoDisableOnUpstreamInsufficientBalance, baseUrlHint,
-  cnAccountMode, cnAPIProtocol, cnAdaptiveBaseURLs,
+  cnAccountMode, ollamaCloudAccountMode, cnAPIProtocol, cnAdaptiveBaseURLs,
   bedrockAccessKeyId, bedrockApiKeyValue, bedrockAuthMode, bedrockForceGlobal, bedrockPresets,
   bedrockRegion, bedrockSecretAccessKey, bedrockSessionToken, commonErrorCodes,
   customErrorCodeInput, customErrorCodesEnabled, editDailyResetHour, editDailyResetMode,
@@ -1392,7 +1394,7 @@ const createAccountAdvancedContext = {
   anthropicAPIKeyAuthScheme, anthropicPassthroughEnabled, isSimpleMode, autoPauseOnExpired, baseRpm,
     cacheTTLOverrideEnabled, cacheTTLOverrideTarget, codexFingerprintMode,
     codexFingerprintModeOptions, codexPrewarmContinuationEnabled, codexThinkingTagNormalizationEnabled,
-    codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled,
+    codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled,
   customBaseUrl, customBaseUrlEnabled, expiresAtInput, form, getOpenAICompactModelMappingKey,
   getTempUnschedRuleKey, groups: availableGroups, interceptWarmupRequests, maxSessions,
   mixedScheduling, moveTempUnschedRule, openAICompactMode, openAICompactModeOptions,

@@ -246,6 +246,13 @@ func (s *DefaultOpenAIAccountScheduler) IsAccountRequestCompatibleReason(ctx con
 	if account == nil {
 		return false, "account_nil"
 	}
+	if !domain.CompositeSchedulingModelClaimAllowed(ctx, account, req.RequestedModel) {
+		return false, "account_model_not_owned"
+	}
+
+	if ShouldAutoPauseOllamaAccountByQuota(ctx, account) {
+		return false, "ollama_quota_auto_pause"
+	}
 	if req.RequirePrivacySet && !account.IsPrivacySet() {
 		return false, "privacy_not_set"
 	}

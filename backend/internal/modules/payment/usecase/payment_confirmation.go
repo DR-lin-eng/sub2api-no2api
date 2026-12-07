@@ -181,7 +181,7 @@ func (s *PaymentService) confirmPaymentWithProvider(ctx context.Context, oid int
 		s.writeAuditLog(ctx, o.ID, "PAYMENT_AMOUNT_MISMATCH", pk, map[string]any{"expected": o.PayAmount, "paid": paid, "tradeNo": tradeNo})
 		return fmt.Errorf("amount mismatch: expected %s, got %s", strconv.FormatFloat(o.PayAmount, 'f', -1, 64), strconv.FormatFloat(paid, 'f', -1, 64))
 	}
-	if paymentOrderRequiresInitialConfirmation(o) && !paymentOrderWithinRecoveryWindow(o, time.Now()) {
+	if paymentOrderRequiresInitialConfirmation(o) && !s.allowLateSuccessRecovery && !paymentOrderWithinRecoveryWindow(o, time.Now()) {
 		return s.rejectLatePayment(ctx, o, n, pk, time.Now())
 	}
 	if !paymentOrderRequiresInitialConfirmation(o) {
@@ -230,15 +230,18 @@ func expectedNotificationProviderKey(registry *payment.Registry, orderPaymentTyp
 func (s *PaymentService) toPaid(ctx context.Context, o *dbent.PaymentOrder, tradeNo string, paid float64, pk string) error {
 	previousStatus := o.Status
 	now := time.Now()
-	if paymentOrderRequiresInitialConfirmation(o) && !paymentOrderWithinRecoveryWindow(o, now) {
+	if paymentOrderRequiresInitialConfirmation(o) && !s.allowLateSuccessRecovery && !paymentOrderWithinRecoveryWindow(o, now) {
 		return s.rejectLatePayment(ctx, o, &payment.PaymentNotification{TradeNo: tradeNo, Amount: paid}, pk, now)
 	}
-	c, err := s.entClient.PaymentOrder.Update().Where(
+	update := s.entClient.PaymentOrder.Update().Where(
 		paymentorder.IDEQ(o.ID),
 		paymentorder.PaidAtIsNil(),
-		paymentorder.ExpiresAtGTE(now.Add(-payment.OrderRecoveryWindow)),
 		paymentorder.StatusIn(payment.OrderStatusPending, payment.OrderStatusCancelled, payment.OrderStatusExpired, payment.OrderStatusFailed),
-	).SetStatus(payment.OrderStatusPaid).SetPayAmount(paid).SetPaymentTradeNo(tradeNo).SetPaidAt(now).ClearFailedAt().ClearFailedReason().Save(ctx)
+	).SetStatus(payment.OrderStatusPaid).SetPayAmount(paid).SetPaymentTradeNo(tradeNo).SetPaidAt(now).ClearFailedAt().ClearFailedReason()
+	if !s.allowLateSuccessRecovery {
+		update.Where(paymentorder.ExpiresAtGTE(now.Add(-payment.OrderRecoveryWindow)))
+	}
+	c, err := update.Save(ctx)
 	if err != nil {
 		return fmt.Errorf("update to PAID: %w", err)
 	}
@@ -248,7 +251,7 @@ func (s *PaymentService) toPaid(ctx context.Context, o *dbent.PaymentOrder, trad
 			return fmt.Errorf("reload payment transition: %w", getErr)
 		}
 		if paymentOrderRequiresInitialConfirmation(current) {
-			if !paymentOrderWithinRecoveryWindow(current, time.Now()) {
+			if !s.allowLateSuccessRecovery && !paymentOrderWithinRecoveryWindow(current, time.Now()) {
 				return s.rejectLatePayment(ctx, current, &payment.PaymentNotification{TradeNo: tradeNo, Amount: paid}, pk, time.Now())
 			}
 			return nil

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -112,6 +113,24 @@ func (s *GatewayCacheSuite) TestOpenAIWSSharedState() {
 	_, found, err = shared.GetOpenAIWSState(s.ctx, key)
 	require.NoError(s.T(), err)
 	require.False(s.T(), found)
+}
+
+func (s *GatewayCacheSuite) TestGeminiResponsesStateSharedAcrossInstancesAndExpires() {
+	first := &gatewayCache{rdb: s.rdb}
+	second := &gatewayCache{rdb: s.rdb}
+	payload := []byte(`{"user_id":7,"api_key_id":11,"items":[{"role":"user","content":"hello"}]}`)
+	const responseID = "resp_shared_gemini"
+	require.NoError(s.T(), first.SetGeminiResponsesState(s.ctx, responseID, payload, 0))
+	got, err := second.GetGeminiResponsesState(s.ctx, responseID)
+	require.NoError(s.T(), err)
+	require.Equal(s.T(), payload, got)
+	ttl, err := s.rdb.TTL(s.ctx, geminiResponsesStatePrefix+responseID).Result()
+	require.NoError(s.T(), err)
+	s.AssertTTLWithin(ttl, 23*time.Hour, 24*time.Hour)
+	// Expire at the server so this check does not depend on timer scheduling.
+	require.NoError(s.T(), s.rdb.PExpire(s.ctx, geminiResponsesStatePrefix+responseID, -time.Second).Err())
+	_, err = second.GetGeminiResponsesState(s.ctx, responseID)
+	require.ErrorIs(s.T(), err, ports.ErrGeminiResponsesStateNotFound)
 }
 
 func (s *GatewayCacheSuite) TestOpenAIWSGenerationAdvanceIsAtomicAndIdempotent() {

@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"log/slog"
 
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
@@ -15,7 +16,10 @@ import (
 // 检查母账号凭据可用性；该检查未内置于本函数，以避免注入 DB 依赖。
 func IsOpenAICompatibleAccountEligibleForRequest(ctx context.Context, account *domain.Account, platform string, requestedModel string, requireCompact bool, requiredCapability domain.OpenAIEndpointCapability) bool {
 	platform = appscheduler.NormalizeOpenAICompatiblePlatform(platform)
-	if account == nil || !codexContinuationSchedulingMatches(ctx, account) || account.Platform != platform || !account.IsOpenAICompatible() || !account.IsSchedulableForModelWithContext(ctx, requestedModel) {
+	if account == nil || !codexContinuationSchedulingMatches(ctx, account) || !routing.CompositeSchedulingPlatformMatchesAccount(ctx, account, platform) || !account.IsOpenAICompatible() || !account.IsSchedulableForModelWithContext(ctx, requestedModel) {
+		return false
+	}
+	if appscheduler.ShouldAutoPauseOllamaAccountByQuota(ctx, account) {
 		return false
 	}
 	if !openAIPrivacyAllows(ctx, account) {
@@ -50,6 +54,9 @@ func IsOpenAICompatibleAccountEligibleForRequest(ctx context.Context, account *d
 			)
 			return false
 		}
+	}
+	if !routing.CompositeSchedulingModelClaimAllowed(ctx, account, requestedModel) {
+		return false
 	}
 	if requestedModel != "" && !domain.SupportsOpenAIRequestModel(account, requestedModel, appscheduler.OpenAIRequestModelForSupport(ctx, requestedModel), requireCompact) {
 		return false

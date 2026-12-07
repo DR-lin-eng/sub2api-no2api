@@ -14,6 +14,7 @@ import (
 	http "net/http"
 	httptest "net/http/httptest"
 	regexp "regexp"
+	"sort"
 	strings "strings"
 	sync "sync"
 	time "time"
@@ -250,7 +251,14 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 	}
 
 	// Route to platform-specific test method
-	if account.IsOpenAI() || account.IsCNProvider() {
+	if account.IsOpenAI() || account.IsCNProvider() || account.IsOllamaCloud() {
+		if modelID == "" && account.IsOllamaCloud() {
+			models := account.GetOllamaCloudOutboundModels()
+			sort.Strings(models)
+			if len(models) > 0 {
+				modelID = models[0]
+			}
+		}
 		return s.TestOpenAIAccountConnection(c, account, modelID, prompt, gatewaycore.NormalizeAccountTestMode(mode))
 	}
 
@@ -670,7 +678,7 @@ func (s *AccountTestService) TestOpenAIAccountConnection(c *gin.Context, account
 		if err != nil {
 			return s.sendErrorAndEnd(c, fmt.Sprintf("Invalid base URL: %s", err.Error()))
 		}
-		if account.IsCNProvider() || mode == gatewaycore.AccountTestModeChatCompletions ||
+		if account.IsCNProvider() || account.IsOllamaCloud() || mode == gatewaycore.AccountTestModeChatCompletions ||
 			(mode == gatewaycore.AccountTestModeDefault && !openai_compat.ShouldUseResponsesAPI(account.Extra)) {
 			return s.testOpenAIChatCompletionsConnection(c, account, testModelID, prompt, normalizedBaseURL, authToken)
 		}

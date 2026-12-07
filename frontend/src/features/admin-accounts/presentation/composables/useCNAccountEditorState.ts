@@ -9,6 +9,7 @@ import {
 
 export function useCNAccountEditorState(platform: () => AccountPlatform) {
   const cnAccountMode = ref<'payg' | 'coding'>('payg')
+const ollamaCloudAccountMode = ref<'ollama_legacy' | 'ollama_credits'>('ollama_legacy')
   const cnAPIProtocol = ref<CNAPIProtocol>('chat_completions')
   const openCodeAccountMode = ref<'zen' | 'go'>('go')
   const cnAdaptiveBaseURLs = ref(defaultCNAdaptiveBaseURLs('kimi', 'payg'))
@@ -40,7 +41,7 @@ export function useCNAccountEditorState(platform: () => AccountPlatform) {
   }, { immediate: true })
 
   return {
-    cnAccountMode,
+    cnAccountMode, ollamaCloudAccountMode,
     cnAPIProtocol,
     cnAdaptiveBaseURLs,
     openCodeAccountMode,

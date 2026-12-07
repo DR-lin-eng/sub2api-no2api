@@ -75,7 +75,7 @@ func (a *Account) GetAPIProtocol() string {
 	case APIProtocolChatCompletions:
 		return APIProtocolChatCompletions
 	}
-	if a.RoutesProtocolByModel() {
+	if a.RoutesProtocolByModel() || a.IsOllamaCloud() {
 		return APIProtocolAdaptive
 	}
 	return APIProtocolChatCompletions
@@ -86,7 +86,7 @@ func (a *Account) SupportsNativeCNResponses() bool {
 		return false
 	}
 	switch a.Platform {
-	case PlatformDeepseek, PlatformKimi, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode:
+	case PlatformDeepseek, PlatformKimi, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode, PlatformOllamaCloud:
 		return true
 	default:
 		return false
@@ -123,7 +123,7 @@ func (a *Account) GetCNProtocolBaseURL(protocol string) string {
 				return strings.TrimSpace(value)
 			}
 		}
-		if protocol == APIProtocolChatCompletions {
+		if protocol == APIProtocolChatCompletions || a.IsOllamaCloud() {
 			if base := strings.TrimSpace(a.GetCredential("base_url")); base != "" {
 				return base
 			}
@@ -136,6 +136,8 @@ func (a *Account) defaultCNProtocolBaseURL(protocol string) string {
 	switch protocol {
 	case APIProtocolAnthropic:
 		switch a.Platform {
+		case PlatformOllamaCloud:
+			return DefaultOllamaCloudAnthropicBaseURL
 		case PlatformKimi:
 			if a.GetAccountMode() == AccountModeCoding {
 				return DefaultKimiCodingAnthropicBaseURL
@@ -154,6 +156,8 @@ func (a *Account) defaultCNProtocolBaseURL(protocol string) string {
 		}
 	case APIProtocolChatCompletions, APIProtocolResponses:
 		switch a.Platform {
+		case PlatformOllamaCloud:
+			return DefaultOllamaCloudBaseURL
 		case PlatformKimi:
 			if a.GetAccountMode() == AccountModeCoding {
 				return DefaultKimiCodingBaseURL
@@ -320,4 +324,9 @@ func (a *Account) GetGrokRefreshToken() string {
 		return ""
 	}
 	return a.GetCredential("refresh_token")
+}
+
+func (a *Account) RequiresOpenAIProtocolChain() bool {
+	return a != nil && a.IsMultiProtocolAPIKey() && a.IsAdaptiveAPIProtocol() &&
+		(a.RoutesProtocolByModel() || strings.TrimSpace(a.GetAnthropicProtocolBaseURL()) == "")
 }

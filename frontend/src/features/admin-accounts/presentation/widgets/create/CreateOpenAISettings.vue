@@ -319,6 +319,14 @@
     </div>
 
     <!-- Codex Official CLI Only (OAuth) -->
+    <div v-if="form.platform === 'openai' && accountCategory === 'oauth-based'" class="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700">
+      <div class="min-w-0">
+        <label class="input-label mb-0">{{ t('admin.accounts.openai.codexRequestCompression') }}</label>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.openai.codexRequestCompressionDesc') }}</p>
+      </div>
+      <Toggle v-model="codexRequestCompressionEnabled" :aria-label="t('admin.accounts.openai.codexRequestCompression')" />
+    </div>
+
     <div
       v-if="form.platform === 'openai' && accountCategory === 'oauth-based'"
       class="border-t border-gray-100 pt-4 dark:border-dark-700"
@@ -368,7 +376,7 @@ const props = defineProps<{ context: CreateAccountAdvancedContext }>()
 const {
   accountCategory, addOpenAICompactModelMapping, codexFingerprintMode, codexFingerprintModeOptions,
   codexPrewarmContinuationEnabled, codexThinkingTagNormalizationEnabled,
-  codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, customBaseUrl, customBaseUrlEnabled, form,
+  codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled, customBaseUrl, customBaseUrlEnabled, form,
   getOpenAICompactModelMappingKey, openAICompactMode, openAICompactModeOptions,
   openAICompactModelMappings, openAIEndpointCapabilities, openAIEndpointCapabilityOptions,
   openAIForceImageAPIEnabled, openAILongContextBillingEnabled, openAIResponsesMode,

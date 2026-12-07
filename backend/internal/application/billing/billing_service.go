@@ -220,6 +220,7 @@ func NewBillingServiceWithFallbackPrices(cfg *config.Config, prices map[string]*
 // initFallbackPricing 初始化硬编码回退价格（当动态价格不可用时使用）
 // 价格单位：USD per token（与LiteLLM格式一致）
 func (s *BillingService) initFallbackPricing() {
+	s.initOllamaFallbackPricing()
 	s.initGeminiArgonFallbackPricing()
 	s.initGrok47FastFallbackPricing()
 	s.initQwen3InputFallbackPricing()
@@ -782,6 +783,12 @@ func (s *BillingService) initFallbackPricing() {
 	// Source: https://platform.minimax.io/docs/guides/pricing-paygo
 	// MiniMax M3 标准价已含永久五折；输入 >512K 时整次请求按 2 倍计费。
 	// Priority（service_tier=priority）为标准价 1.5 倍。
+	s.fallbackPrices["minimax-m4"] = &domain.ModelPricing{
+		InputPricePerToken:     0.80e-6,
+		OutputPricePerToken:    3.10e-6,
+		CacheReadPricePerToken: 0.05e-6,
+	}
+
 	s.fallbackPrices["minimax-m3.1-flash"] = &domain.ModelPricing{
 		InputPricePerToken:     0.15e-6,
 		OutputPricePerToken:    0.60e-6,
@@ -896,7 +903,7 @@ func (s *BillingService) initFallbackPricing() {
 
 // getFallbackPricing 根据模型系列获取回退价格
 func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
-	if strings.EqualFold(model, "gpt-image-2.6-flare") || strings.EqualFold(model, "gpt-image-2.6-sunburst") {
+	if domain.IsGPTImage26Model(model) {
 		p := openAIGPTImage25FallbackPricing
 		return &domain.ModelPricing{InputPricePerToken: p.InputCostPerToken, CacheReadPricePerToken: p.CacheReadInputTokenCost, ImageInputPricePerToken: p.InputCostPerImageToken, ImageCacheReadPricePerToken: p.CacheReadInputImageTokenCost, ImageOutputPricePerToken: p.OutputCostPerImageToken}
 	}
@@ -1103,6 +1110,9 @@ func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
 	}
 
 	// MiniMax M 系列（M3 / M2.7 / M2.5 / M2.1 / M2；含 highspeed 变体）
+	if domain.LastOpenAIModelSegment(modelLower) == "minimax-m4" {
+		return s.fallbackPrices["minimax-m4"]
+	}
 	if strings.Contains(modelLower, "minimax-m3.1-flash") || strings.Contains(modelLower, "minimax-m3-1-flash") {
 		return s.fallbackPrices["minimax-m3.1-flash"]
 	}
@@ -1268,6 +1278,24 @@ func (s *BillingService) GetModelPricing(model string) (*domain.ModelPricing, er
 }
 
 func (s *BillingService) GetModelPricingAt(model string, pricingAt time.Time) (*domain.ModelPricing, error) {
+	if strings.Contains(model, ":") {
+		if _, ok := s.identifiedPositivePricing(model); ok {
+			return s.getModelPricingAtOnce(model, pricingAt, true)
+		}
+		if base, _, found := strings.Cut(model, ":"); found {
+			if _, ok := s.identifiedPositivePricing(base); ok {
+				return s.getModelPricingAtOnce(base, pricingAt, true)
+			}
+		}
+		if strings.HasPrefix(strings.ToLower(model), "gpt-oss") {
+			return nil, ErrModelPricingUnavailable
+		}
+	}
+	return s.getModelPricingAtOnce(model, pricingAt, false)
+}
+
+func (s *BillingService) getModelPricingAtOnce(model string, pricingAt time.Time, identifiedOnly bool) (*domain.ModelPricing, error) {
+
 	// 标准化模型名称（转小写）
 	model = strings.ToLower(model)
 
@@ -1278,6 +1306,9 @@ func (s *BillingService) GetModelPricingAt(model string, pricingAt time.Time) (*
 	// 1. 优先从动态价格服务获取
 	if s.pricingService != nil {
 		litellmPricing := s.pricingService.GetModelPricing(model)
+		if identifiedOnly {
+			litellmPricing = s.pricingService.GetIdentifiedModelPricing(model)
+		}
 		// 仅有图片价、无 token 价的条目（如 LiteLLM 的 imagen 类模型）不能用于
 		// token 计费：直接返回会把 token 流量按 $0 计费。跳过后走 fallback，
 		// 无 fallback 则 fail-closed（ErrModelPricingUnavailable）。
@@ -1317,6 +1348,15 @@ func (s *BillingService) GetModelPricingAt(model string, pricingAt time.Time) (*
 		}
 	}
 
+	if key := ollamaModelPricingKey(model); key != "" {
+		return s.fallbackPrices[key], nil
+	}
+	if identifiedOnly {
+		if pricing := s.fallbackPrices[model]; pricing != nil {
+			return s.applyModelSpecificPricingPolicyEx(model, pricing, false, pricingAt), nil
+		}
+		return nil, fmt.Errorf("%w for model: %s", ErrModelPricingUnavailable, model)
+	}
 	// 2. 使用硬编码回退价格
 	fallback := s.GetFallbackPricing(model)
 	if fallback != nil {
