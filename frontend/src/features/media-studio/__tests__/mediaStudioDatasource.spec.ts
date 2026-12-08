@@ -148,7 +148,10 @@ describe('media studio datasource', () => {
   it('separates image and video model capabilities', () => {
     expect(isMediaStudioImageModel('gpt-image-2')).toBe(true)
     expect(isMediaStudioImageModel('grok-imagine-image')).toBe(true)
+    expect(isMediaStudioImageModel('seedream')).toBe(true)
     expect(isMediaStudioVideoModel('grok-imagine-video-1.5')).toBe(true)
+    expect(isMediaStudioVideoModel('seedance')).toBe(true)
+    expect(isMediaStudioVideoModel('dreamina-seedance-2-0')).toBe(true)
     expect(isMediaStudioVideoModel('gpt-image-2')).toBe(false)
   })
 })

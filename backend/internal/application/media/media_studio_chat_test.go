@@ -2,9 +2,9 @@ package media
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/stretchr/testify/require"
@@ -33,56 +33,331 @@ func (s *mediaStudioSettingRepoStub) GetMultiple(_ context.Context, keys []strin
 	return out, nil
 }
 
-func (s *mediaStudioSettingRepoStub) Set(_ context.Context, key, value string) error {
-	if s.values == nil {
-		s.values = map[string]string{}
-	}
-	s.values[key] = value
-	return nil
-}
-
 type mediaStudioGroupRepoStub struct {
 	ports.GroupRepository
-	groups map[int64]*domain.Group
+	groups []domain.Group
+	byID   map[int64]*domain.Group
 }
 
 func (g *mediaStudioGroupRepoStub) GetByID(_ context.Context, id int64) (*domain.Group, error) {
-	return g.groups[id], nil
+	if g.byID != nil {
+		return g.byID[id], nil
+	}
+	for i := range g.groups {
+		if g.groups[i].ID == id {
+			groupCopy := g.groups[i]
+			return &groupCopy, nil
+		}
+	}
+	return nil, domain.ErrGroupNotFound
 }
 
-func TestMediaStudioSaveGroupRoutesSupportsSameGroupMultipleModalitiesAndChat(t *testing.T) {
+func (g *mediaStudioGroupRepoStub) ListActive(_ context.Context) ([]domain.Group, error) {
+	out := make([]domain.Group, 0, len(g.groups))
+	for _, grp := range g.groups {
+		if grp.IsActive() {
+			out = append(out, grp)
+		}
+	}
+	return out, nil
+}
+
+type mediaStudioUserRepoStub struct {
+	ports.UserRepository
+	users map[int64]*domain.User
+}
+
+func (u *mediaStudioUserRepoStub) GetByID(_ context.Context, id int64) (*domain.User, error) {
+	if user, ok := u.users[id]; ok {
+		return user, nil
+	}
+	return &domain.User{ID: id, Status: domain.StatusActive}, nil
+}
+
+type mediaStudioSubRepoStub struct {
+	ports.UserSubscriptionRepository
+	subsByUser map[int64][]domain.UserSubscription
+}
+
+func (s *mediaStudioSubRepoStub) ListActiveByUserID(_ context.Context, userID int64) ([]domain.UserSubscription, error) {
+	return s.subsByUser[userID], nil
+}
+
+type mediaStudioCatalogStub struct {
+	modelsByKey      map[string][]string
+	schedulableByID  map[int64]map[string]struct{}
+	compositeByGroup map[int64][]string
+}
+
+func (c *mediaStudioCatalogStub) GetAvailableModels(_ context.Context, groupID *int64, platform string) []string {
+	if c == nil || groupID == nil {
+		return nil
+	}
+	key := fmtCatalogKey(*groupID, platform)
+	if models, ok := c.modelsByKey[key]; ok {
+		return models
+	}
+	return nil
+}
+
+func (c *mediaStudioCatalogStub) GetSchedulablePlatforms(_ context.Context, groupID *int64) map[string]struct{} {
+	if c == nil || groupID == nil {
+		return map[string]struct{}{}
+	}
+	if p, ok := c.schedulableByID[*groupID]; ok {
+		return p
+	}
+	return map[string]struct{}{}
+}
+
+func (c *mediaStudioCatalogStub) GetCompositeRouteModels(_ context.Context, groupID *int64, _ string, _ bool) ([]string, error) {
+	if c == nil || groupID == nil {
+		return nil, nil
+	}
+	return c.compositeByGroup[*groupID], nil
+}
+
+func fmtCatalogKey(groupID int64, platform string) string {
+	return platform + ":" + string(rune(groupID+'0'))
+}
+
+type mediaStudioCustomCapStub struct {
+	capabilities map[string]map[string]bool
+	videoAPIType map[string]string
+	attributes   map[string]map[string]any
+	limits       map[string]map[string]any
+}
+
+func (c *mediaStudioCustomCapStub) HasCapability(_ context.Context, modelName, capability string) (bool, error) {
+	if c.capabilities != nil {
+		if m, ok := c.capabilities[modelName]; ok {
+			return m[capability], nil
+		}
+	}
+	return false, nil
+}
+
+func (c *mediaStudioCustomCapStub) ResolveVideoAPIType(_ context.Context, modelName string) (string, bool, error) {
+	if c.videoAPIType != nil {
+		if v, ok := c.videoAPIType[modelName]; ok && v != "" {
+			return v, true, nil
+		}
+	}
+	return "", false, nil
+}
+
+func (c *mediaStudioCustomCapStub) ResolveRequestAdapter(context.Context, string) (map[string]any, bool, error) {
+	return nil, false, nil
+}
+
+func (c *mediaStudioCustomCapStub) ResolveModelAttributes(_ context.Context, modelName string) (map[string]any, bool, error) {
+	if c.attributes != nil {
+		if attrs, ok := c.attributes[modelName]; ok {
+			return attrs, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
+func (c *mediaStudioCustomCapStub) ResolveMediaLimits(_ context.Context, modelName string) (map[string]any, bool, error) {
+	if c.limits != nil {
+		if lim, ok := c.limits[modelName]; ok {
+			return lim, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
+func (c *mediaStudioCustomCapStub) ValidateVideoRequest(context.Context, string, []byte) error {
+	return nil
+}
+
+func TestMediaStudioAutoExposesUserAvailableGroupsAndClassifiesModalities(t *testing.T) {
 	settings := &mediaStudioSettingRepoStub{values: map[string]string{}}
-	groups := &mediaStudioGroupRepoStub{groups: map[int64]*domain.Group{
-		1: {ID: 1, Name: "OpenAI", Platform: domain.PlatformOpenAI, Status: domain.StatusActive},
-		2: {ID: 2, Name: "Multimodal", Platform: domain.PlatformMultimodal, Status: domain.StatusActive},
-	}}
-	svc := NewMediaStudioService(settings, groups, nil, nil, nil)
+	groups := &mediaStudioGroupRepoStub{
+		groups: []domain.Group{
+			{ID: 1, Name: "OpenAI Public", Platform: domain.PlatformOpenAI, Status: domain.StatusActive},
+			{ID: 2, Name: "Grok Public", Platform: domain.PlatformGrok, Status: domain.StatusActive},
+			{ID: 3, Name: "Multimodal Public", Platform: domain.PlatformMultimodal, Status: domain.StatusActive},
+			{ID: 4, Name: "Anthropic Public", Platform: domain.PlatformAnthropic, Status: domain.StatusActive},
+			{ID: 5, Name: "Gemini Public", Platform: domain.PlatformGemini, Status: domain.StatusActive},
+			{ID: 6, Name: "Composite Public", Platform: domain.PlatformComposite, Status: domain.StatusActive},
+			{ID: 7, Name: "Exclusive VIP", Platform: domain.PlatformOpenAI, Status: domain.StatusActive, IsExclusive: true},
+			{ID: 8, Name: "Subscribed Group", Platform: domain.PlatformOpenAI, Status: domain.StatusActive, SubscriptionType: domain.SubscriptionTypeSubscription},
+			{ID: 9, Name: "Inactive Group", Platform: domain.PlatformOpenAI, Status: domain.StatusDisabled},
+		},
+	}
+	users := &mediaStudioUserRepoStub{
+		users: map[int64]*domain.User{
+			10: {ID: 10, Status: domain.StatusActive},
+			11: {ID: 11, Status: domain.StatusActive, AllowedGroups: []int64{7}},
+		},
+	}
+	subs := &mediaStudioSubRepoStub{
+		subsByUser: map[int64][]domain.UserSubscription{
+			11: {{UserID: 11, GroupID: 8, Status: domain.SubscriptionStatusActive}},
+		},
+	}
+	catalog := &mediaStudioCatalogStub{
+		modelsByKey: map[string][]string{
+			fmtCatalogKey(6, domain.PlatformOpenAI):     {"gpt-5.4", "gpt-image-2"},
+			fmtCatalogKey(6, domain.PlatformMultimodal): {"seedance2.0"},
+		},
+		schedulableByID: map[int64]map[string]struct{}{
+			6: {domain.PlatformOpenAI: {}, domain.PlatformMultimodal: {}},
+		},
+		compositeByGroup: map[int64][]string{
+			6: {"custom-route-chat"},
+		},
+	}
+	apiKeySvc := identity.NewAPIKeyService(nil, users, groups, subs, nil, nil, nil)
+	svc := NewMediaStudioService(settings, groups, apiKeySvc, nil, nil, catalog)
 
-	saved, err := svc.SaveGroupRoutes(context.Background(), MediaStudioGroupRoutes{
-		{GroupID: 1, MediaType: "image", Priority: 0, Enabled: true, Models: []string{"gpt-image-2"}},
-		{GroupID: 1, MediaType: "chat", Priority: 1, Enabled: true, Models: []string{"gpt-4o", "gpt-5"}},
-		{GroupID: 2, MediaType: "video", Priority: 2, Enabled: true, Models: []string{"seedance-1"}},
-	})
+	// User 10 sees only public active groups (1..6), never 7 (exclusive), 8 (unsubscribed), or 9 (inactive).
+	cfg10, err := svc.GetAvailableGroups(context.Background(), 10)
 	require.NoError(t, err)
-	require.Len(t, saved, 3)
-	require.Equal(t, "image", saved[0].MediaType)
-	require.Equal(t, "chat", saved[1].MediaType)
-	require.Equal(t, []string{"gpt-4o", "gpt-5"}, saved[1].Models)
+	require.True(t, cfg10.StorageAvailable)
 
-	loaded, err := svc.GetGroupRoutes(context.Background())
+	byGroupType := make(map[string][]string)
+	for _, opt := range cfg10.Groups {
+		key := fmtCatalogKey(opt.GroupID, opt.MediaType)
+		byGroupType[key] = opt.Models
+	}
+
+	// OpenAI -> image + chat
+	require.NotEmpty(t, byGroupType[fmtCatalogKey(1, "image")])
+	require.Contains(t, byGroupType[fmtCatalogKey(1, "image")], "gpt-image-2")
+	require.NotEmpty(t, byGroupType[fmtCatalogKey(1, "chat")])
+	require.Contains(t, byGroupType[fmtCatalogKey(1, "chat")], "gpt-5.4")
+	require.Empty(t, byGroupType[fmtCatalogKey(1, "video")])
+
+	// Grok -> image + video + chat
+	require.Contains(t, byGroupType[fmtCatalogKey(2, "image")], "grok-imagine-image")
+	require.Contains(t, byGroupType[fmtCatalogKey(2, "video")], "grok-imagine-video")
+	require.Contains(t, byGroupType[fmtCatalogKey(2, "chat")], "grok-4.5")
+
+	// Multimodal -> image + video, NO chat
+	require.Contains(t, byGroupType[fmtCatalogKey(3, "image")], "seedream")
+	require.Contains(t, byGroupType[fmtCatalogKey(3, "video")], "seedance2.0")
+	require.Empty(t, byGroupType[fmtCatalogKey(3, "chat")])
+
+	// Anthropic & Gemini -> chat only
+	require.NotEmpty(t, byGroupType[fmtCatalogKey(4, "chat")])
+	require.Empty(t, byGroupType[fmtCatalogKey(4, "image")])
+	require.NotEmpty(t, byGroupType[fmtCatalogKey(5, "chat")])
+	require.Empty(t, byGroupType[fmtCatalogKey(5, "image")])
+
+	// Composite -> image + video + chat
+	require.Equal(t, []string{"gpt-image-2"}, byGroupType[fmtCatalogKey(6, "image")])
+	require.Equal(t, []string{"seedance2.0"}, byGroupType[fmtCatalogKey(6, "video")])
+	require.Equal(t, []string{"gpt-5.4", "custom-route-chat"}, byGroupType[fmtCatalogKey(6, "chat")])
+
+	// Exclusive/subscribed/inactive hidden from user 10
+	require.Empty(t, byGroupType[fmtCatalogKey(7, "image")])
+	require.Empty(t, byGroupType[fmtCatalogKey(8, "image")])
+	require.Empty(t, byGroupType[fmtCatalogKey(9, "image")])
+
+	// ListModels succeeds for built-in image/video even without customModelCapabilities
+	multimodalVideos, err := svc.ListModels(context.Background(), 10, 3, "video")
 	require.NoError(t, err)
-	require.Equal(t, saved, loaded)
+	require.NotEmpty(t, multimodalVideos)
 
-	// Multimodal group must be rejected for chat modality.
-	_, err = svc.SaveGroupRoutes(context.Background(), MediaStudioGroupRoutes{
-		{GroupID: 2, MediaType: "chat", Priority: 0, Enabled: true, Models: []string{"some-model"}},
-	})
-	require.ErrorIs(t, err, ErrMediaStudioGroupRouteInvalid)
+	// Rejects unsupported modality (chat on multimodal) and unauthorized group (exclusive group 7)
+	_, err = svc.ListModels(context.Background(), 10, 3, "chat")
+	require.ErrorIs(t, err, ErrMediaStudioGroupUnavailable)
+	_, err = svc.ListModels(context.Background(), 10, 7, "image")
+	require.ErrorIs(t, err, ErrMediaStudioGroupUnavailable)
+	_, err = svc.EnsureAPIKey(context.Background(), 10, "image", 7)
+	require.ErrorIs(t, err, ErrMediaStudioGroupUnavailable)
 
-	// Verify serialized JSON keeps array shape.
-	var decoded MediaStudioGroupRoutes
-	require.NoError(t, json.Unmarshal([]byte(settings.values[SettingKeyMediaStudioGroupRoutes]), &decoded))
-	require.Len(t, decoded, 3)
+	// User 11 sees exclusive group 7 and subscribed group 8
+	cfg11, err := svc.GetAvailableGroups(context.Background(), 11)
+	require.NoError(t, err)
+	seen11 := map[int64]bool{}
+	for _, opt := range cfg11.Groups {
+		seen11[opt.GroupID] = true
+	}
+	require.True(t, seen11[7])
+	require.True(t, seen11[8])
+	require.False(t, seen11[9])
+}
+
+func TestMediaStudioRespectsAllowlistModelsListAndCustomCapabilities(t *testing.T) {
+	settings := &mediaStudioSettingRepoStub{values: map[string]string{}}
+	groups := &mediaStudioGroupRepoStub{
+		groups: []domain.Group{
+			{
+				ID:       1,
+				Name:     "Allowlisted OpenAI",
+				Platform: domain.PlatformOpenAI,
+				Status:   domain.StatusActive,
+				ModelAllowlist: domain.GroupRuntimeModelAllowlist{
+					Enabled: true,
+					Models:  []string{"gpt-image-*", "my-custom-video", "my-custom-audio"},
+				},
+			},
+			{
+				ID:       2,
+				Name:     "Custom List Group",
+				Platform: domain.PlatformOpenAI,
+				Status:   domain.StatusActive,
+				ModelsListConfig: domain.GroupModelsListConfig{
+					Enabled: true,
+					Models:  []string{"gpt-image-2", "gpt-5.4"},
+				},
+			},
+		},
+	}
+	users := &mediaStudioUserRepoStub{users: map[int64]*domain.User{1: {ID: 1, Status: domain.StatusActive}}}
+	subs := &mediaStudioSubRepoStub{subsByUser: map[int64][]domain.UserSubscription{}}
+	customCaps := &mediaStudioCustomCapStub{
+		capabilities: map[string]map[string]bool{
+			"my-custom-video": {"video": true},
+			"my-custom-audio": {"audio": true},
+		},
+		videoAPIType: map[string]string{
+			"my-custom-video": "agnes",
+		},
+		attributes: map[string]map[string]any{
+			"my-custom-video": {
+				"video": map[string]any{
+					"mode":   "overlay",
+					"fields": []any{map[string]any{"key": "camera", "type": "string", "label": "Camera"}},
+				},
+			},
+		},
+		limits: map[string]map[string]any{
+			"my-custom-video": {"allow_upload": false},
+		},
+	}
+	apiKeySvc := identity.NewAPIKeyService(nil, users, groups, subs, nil, nil, nil)
+	svc := NewMediaStudioService(settings, groups, apiKeySvc, customCaps, nil, nil)
+
+	cfg, err := svc.GetAvailableGroups(context.Background(), 1)
+	require.NoError(t, err)
+
+	byGroupType := make(map[string][]string)
+	for _, opt := range cfg.Groups {
+		byGroupType[fmtCatalogKey(opt.GroupID, opt.MediaType)] = opt.Models
+	}
+
+	// Group 1 allowlist: wildcard matched gpt-image-* models, no chat models, custom video & audio exposed
+	require.Contains(t, byGroupType[fmtCatalogKey(1, "image")], "gpt-image-2")
+	require.Empty(t, byGroupType[fmtCatalogKey(1, "chat")])
+	require.Equal(t, []string{"my-custom-video"}, byGroupType[fmtCatalogKey(1, "video")])
+	require.Equal(t, []string{"my-custom-audio"}, byGroupType[fmtCatalogKey(1, "audio")])
+
+	// Group 2 custom models list: image + chat split automatically
+	require.Equal(t, []string{"gpt-image-2"}, byGroupType[fmtCatalogKey(2, "image")])
+	require.Equal(t, []string{"gpt-5.4"}, byGroupType[fmtCatalogKey(2, "chat")])
+
+	// ListModels attaches attributes and limits
+	videoModels, err := svc.ListModels(context.Background(), 1, 1, "video")
+	require.NoError(t, err)
+	require.Len(t, videoModels, 1)
+	require.Equal(t, "my-custom-video", videoModels[0].ID)
+	require.NotEmpty(t, videoModels[0].Attributes)
+	require.Equal(t, map[string]any{"allow_upload": false}, videoModels[0].Limits)
 }
 
 func TestIsMediaStudioAPIKeyName(t *testing.T) {
@@ -92,7 +367,7 @@ func TestIsMediaStudioAPIKeyName(t *testing.T) {
 }
 
 func TestMediaStudioEnrichGroupOptionPricing(t *testing.T) {
-	svc := NewMediaStudioService(nil, nil, nil, nil, nil)
+	svc := NewMediaStudioService(nil, nil, nil, nil, nil, nil)
 	p1k := 0.04
 	p2k := 0.08
 	p4k := 0.12

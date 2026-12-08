@@ -1,7 +1,6 @@
 import { apiClient } from '@/core/networks/client'
 import type { ApiKey, PaginatedResponse } from '@/types'
 import type { GroupPlatform } from '@/types/group'
-import { loadRuntimeModelCapabilities } from '@/features/custom-model-config/modelCapabilityCache'
 import type {
   AdminGroup,
   CompositeModelRoute,
@@ -79,21 +78,6 @@ export async function getModelsListCandidates(
     { params: platform ? { platform } : undefined },
   )
   return data.models || []
-}
-
-export async function getMediaStudioModels(
-  id: number,
-  platform?: GroupPlatform,
-): Promise<string[]> {
-	const [response] = await Promise.all([
-		apiClient.get<{ models: string[] }>(
-			`/admin/groups/${id}/media-studio-models`,
-			{ params: platform ? { platform } : undefined },
-		),
-		loadRuntimeModelCapabilities().catch(() => undefined),
-	])
-	const { data } = response
-	return data.models || []
 }
 
 export async function getStats(id: number): Promise<GroupStats> {

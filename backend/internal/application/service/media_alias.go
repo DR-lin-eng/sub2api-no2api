@@ -16,8 +16,6 @@ var ErrImageTaskUnavailable = appmedia.ErrImageTaskUnavailable
 
 var ErrMediaStudioCostEstimateUnavailable = appmedia.ErrMediaStudioCostEstimateUnavailable
 
-var ErrMediaStudioGroupRouteInvalid = appmedia.ErrMediaStudioGroupRouteInvalid
-
 var ErrMediaStudioGroupUnavailable = appmedia.ErrMediaStudioGroupUnavailable
 
 type ImageResultUploader = appmedia.ImageResultUploader
@@ -56,9 +54,7 @@ type MediaStudioCostEstimateRequest = appmedia.MediaStudioCostEstimateRequest
 
 type MediaStudioGroupOption = appmedia.MediaStudioGroupOption
 
-type MediaStudioGroupRoute = appmedia.MediaStudioGroupRoute
-
-type MediaStudioGroupRoutes = appmedia.MediaStudioGroupRoutes
+type MediaStudioModelCatalog = appmedia.MediaStudioModelCatalog
 
 type MediaStudioImagePricing = appmedia.MediaStudioImagePricing
 
@@ -85,7 +81,5 @@ var ProvideImageStorageSettingService = appmedia.ProvideImageStorageSettingServi
 var ProvideImageTaskService = appmedia.ProvideImageTaskService
 
 var ProvideMediaStudioService = appmedia.ProvideMediaStudioService
-
-const SettingKeyMediaStudioGroupRoutes = appmedia.SettingKeyMediaStudioGroupRoutes
 
 const MediaStudioAPIKeyName = domain.MediaStudioAPIKeyName

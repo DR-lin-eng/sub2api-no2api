@@ -30,20 +30,3 @@ func TestMediaStudioHandlerRejectsOversizedSessionBodyWithoutCachingCredentialRe
 	require.Equal(t, "no-store", recorder.Header().Get("Cache-Control"))
 	require.Equal(t, "no-cache", recorder.Header().Get("Pragma"))
 }
-
-func TestMediaStudioHandlerRejectsOversizedAdminRoutesBody(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(
-		http.MethodPut,
-		"/api/v1/admin/media-studio/group-routes",
-		bytes.NewReader(bytes.Repeat([]byte{' '}, maxMediaStudioRequestBodyBytes+1)),
-	)
-	request.Header.Set("Content-Type", "application/json")
-	context, _ := gin.CreateTestContext(recorder)
-	context.Request = request
-
-	(&MediaStudioHandler{}).UpdateAdminGroupRoutes(context)
-
-	require.Equal(t, http.StatusRequestEntityTooLarge, recorder.Code)
-}

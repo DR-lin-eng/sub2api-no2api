@@ -23,28 +23,6 @@ func NewMediaStudioHandler(mediaStudioService *service.MediaStudioService) *Medi
 	return &MediaStudioHandler{mediaStudioService: mediaStudioService}
 }
 
-func (h *MediaStudioHandler) GetAdminGroupRoutes(c *gin.Context) {
-	routes, err := h.mediaStudioService.GetGroupRoutes(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, routes)
-}
-
-func (h *MediaStudioHandler) UpdateAdminGroupRoutes(c *gin.Context) {
-	var routes service.MediaStudioGroupRoutes
-	if !bindMediaStudioJSON(c, &routes, "Invalid media studio group routes") {
-		return
-	}
-	updated, err := h.mediaStudioService.SaveGroupRoutes(c.Request.Context(), routes)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, updated)
-}
-
 func (h *MediaStudioHandler) GetConfig(c *gin.Context) {
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {

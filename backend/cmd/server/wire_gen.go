@@ -419,7 +419,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	v71 := batchimage.ProvideBatchImageCleanupService(batchImageRepository, accountRepository, configConfig)
 	batchImageHandler := handler.ProvideBatchImageHandler(v69, v70, v71, openAIGatewayHandler)
 	handlerChatHandler := handler.NewChatHandler(chatService, hub)
-	v72 := media.ProvideMediaStudioService(v, v2, apiKeyService, customModelConfigService, v19)
+	v72 := media.ProvideMediaStudioService(v, v2, apiKeyService, customModelConfigService, v19, v17)
 	mediaStudioHandler := handler.NewMediaStudioHandler(v72)
 	handlerOAuth2ProviderHandler := handler.NewOAuth2ProviderHandler(v61)
 	v73 := idempotency.ProvideIdempotencyCleanupService(idempotencyRepository, configConfig)

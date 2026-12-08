@@ -276,7 +276,6 @@ GET /groups/usage-summary
 GET /groups/capacity-summary
 GET /groups/live-capability
 PUT /groups/sort-order
-GET /groups/:id/media-studio-models
 GET /groups/:id/composite-routes
 POST /groups/:id/composite-routes
 POST /groups/:id/composite-routes/preview

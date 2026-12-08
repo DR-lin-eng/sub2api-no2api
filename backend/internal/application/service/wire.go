@@ -268,6 +268,7 @@ var ProviderSet = wire.NewSet(
 	wire.Bind(new(ActivityRedeemInflationRegistrar), new(*RedeemService)),
 	wire.Bind(new(MediaAPIKeys), new(*APIKeyService)),
 	wire.Bind(new(MediaGateway), new(*OpenAIGatewayService)),
+	wire.Bind(new(MediaStudioModelCatalog), new(*GatewayService)),
 	wire.Bind(new(AuditRetentionSettings), new(*SettingService)),
 	wire.Bind(new(CRSClaudeOAuth), new(*OAuthService)),
 	wire.Bind(new(CRSOpenAIOAuth), new(*OpenAIOAuthService)),

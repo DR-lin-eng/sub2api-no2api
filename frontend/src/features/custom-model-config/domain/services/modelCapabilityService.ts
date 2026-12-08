@@ -49,16 +49,16 @@ export function isMediaStudioImageModel(model: string): boolean {
   const normalized = model.trim().toLowerCase()
   const configuredCapabilities = resolveConfiguredCapabilities(normalized)
   if (configuredCapabilities) return configuredCapabilities.has('image')
-  return normalized.startsWith('gpt-image-') || (
-    normalized.startsWith('grok-imagine') && !normalized.startsWith('grok-imagine-video')
-  )
+  return normalized.startsWith('gpt-image-') ||
+    normalized.includes('seedream') ||
+    (normalized.startsWith('grok-imagine') && !normalized.startsWith('grok-imagine-video'))
 }
 
 export function isMediaStudioVideoModel(model: string): boolean {
   const normalized = model.trim().toLowerCase()
   const configuredCapabilities = resolveConfiguredCapabilities(normalized)
   if (configuredCapabilities) return configuredCapabilities.has('video')
-  return normalized.startsWith('grok-imagine-video')
+  return normalized.startsWith('grok-imagine-video') || normalized.includes('seedance')
 }
 
 export function isMediaStudioAudioModel(model: string): boolean {

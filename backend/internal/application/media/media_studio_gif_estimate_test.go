@@ -48,7 +48,7 @@ func TestMediaStudioGPTImage26FrameEstimateMatchesSettlement(t *testing.T) {
 	groups := image26EstimateGroups{group: group}
 	gateway := newOpenAIRecordUsageServiceWithBillingRepoForTest(&testutil.OpenAIRecordUsageLogRepoStub{}, &openAIRecordUsageBillingRepoStub{}, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, nil, newOpenAITokenImageChannelPricingResolverForTest(t, group.ID, "gpt-image-2.6-flare"))
 	studio := &MediaStudioService{groupRepo: groups, gatewayService: nilcontract.Normalize[MediaGateway](gateway),
-		settingRepo:   &openAIAdvancedSchedulerSettingRepoStub{values: map[string]string{SettingKeyMediaStudioGroupRoutes: `[{"group_id":266,"media_type":"image","enabled":true,"models":["gpt-image-2.6-flare"]}]`}},
+		settingRepo:   &openAIAdvancedSchedulerSettingRepoStub{values: map[string]string{}},
 		apiKeyService: nilcontract.Normalize[MediaAPIKeys](identity.NewAPIKeyService(nil, image26EstimateUsers{}, groups, image26EstimateSubscriptions{}, nil, nil, nil)),
 	}
 	estimate, err := studio.EstimateCost(t.Context(), 1, MediaStudioCostEstimateRequest{MediaType: "image", GroupID: group.ID, Model: "gpt-image-2.6-flare", Size: "1024x1024", Count: 2, OutputFormat: "gif", FrameCount: &frames})

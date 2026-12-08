@@ -110,14 +110,6 @@
                   <Icon name="arrowsUpDown" size="sm" class="text-gray-400" />
                   <span>{{ t("admin.groups.sortOrder") }}</span>
                 </button>
-                <button
-                  type="button"
-                  @click="showMediaStudioRouting = true; showMoreTools = false"
-                  class="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
-                >
-                  <Icon name="sparkles" size="sm" class="text-primary-500" />
-                  <span>{{ t("admin.groups.mediaStudioRouting.action") }}</span>
-                </button>
               </div>
             </div>
             <button
@@ -142,17 +134,11 @@
           default-sort-order="asc"
           @sort="handleSort"
         >
-          <template #cell-name="{ value, row }">
+          <template #cell-name="{ value }">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="font-medium text-gray-900 dark:text-white">{{
                 value
               }}</span>
-              <span
-                v-if="isMediaStudioGroup(row.id)"
-                class="inline-flex items-center rounded-md bg-primary-100 px-1.5 py-0.5 text-[11px] font-medium text-primary-700 dark:bg-primary-500/15 dark:text-primary-300"
-              >
-                {{ t("admin.groups.mediaStudioRouting.tag") }}
-              </span>
             </div>
           </template>
 
@@ -457,11 +443,6 @@
       @close-rpm-overrides="showRPMOverridesModal = false"
       @reload="loadGroups"
     />
-    <MediaStudioGroupRoutingDialog
-      :visible="showMediaStudioRouting"
-      @close="showMediaStudioRouting = false"
-      @saved="handleMediaStudioRoutesSaved"
-    />
 
     <Teleport to="body">
       <div
@@ -530,15 +511,9 @@ import { useGroupsListController } from "../composables/useGroupsListController"
 import CreateGroupDialog from "../widgets/CreateGroupDialog.vue";
 import EditGroupDialog from "../widgets/EditGroupDialog.vue";
 import GroupPageDialogs from "../widgets/GroupPageDialogs.vue";
-import MediaStudioGroupRoutingDialog from "../widgets/MediaStudioGroupRoutingDialog.vue";
-import {
-  getMediaStudioGroupRoutes,
-} from "../../data/datasources/mediaStudioGroupRouteDatasource";
 import { groupPlatformLabel, groupStatusLabel } from "../groupsLocale";
 
 const { t } = useI18n();
-const showMediaStudioRouting = ref(false);
-const mediaStudioGroupIds = ref<Set<number>>(new Set());
 const showMoreTools = ref(false);
 const moreToolsDropdownRef = ref<HTMLElement | null>(null);
 const rowActionMenu = reactive<{
@@ -685,28 +660,8 @@ const handleKeydown = (event: KeyboardEvent) => {
   }
 };
 
-async function loadMediaStudioGroupIds(): Promise<void> {
-  try {
-    const routes = await getMediaStudioGroupRoutes();
-    mediaStudioGroupIds.value = new Set(
-      routes.filter(route => route.enabled).map(route => route.group_id),
-    );
-  } catch {
-    mediaStudioGroupIds.value = new Set();
-  }
-}
-
-function isMediaStudioGroup(groupId: number): boolean {
-  return mediaStudioGroupIds.value.has(groupId);
-}
-
-function handleMediaStudioRoutesSaved(): void {
-  void loadMediaStudioGroupIds();
-}
-
 onMounted(() => {
   loadGroups();
-  void loadMediaStudioGroupIds();
   void editorRuntime.loadLiveCapability();
   void loadCreateModelsListCandidates();
   document.addEventListener("click", handleClickOutside);
