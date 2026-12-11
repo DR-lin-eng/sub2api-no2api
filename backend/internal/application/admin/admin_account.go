@@ -1274,6 +1274,9 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 				return err
 			}
 			merged := cloneOpenAIAutoResetExtra(account.Extra)
+			if merged == nil {
+				merged = make(map[string]any)
+			}
 			for k, v := range updates {
 				merged[k] = v
 			}

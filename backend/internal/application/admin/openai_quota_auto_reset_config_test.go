@@ -1,7 +1,9 @@
 package admin
 
 import (
+	"context"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/stretchr/testify/require"
 	"testing"
 )
@@ -88,4 +90,28 @@ func TestAutoResetPartialPatchCannotDisableFinalCondition(t *testing.T) {
 	require.NoError(t, validateOpenAIAutoResetCreditPatch(a, map[string]any{domain.OpenAIAutoResetCreditEnabledExtraKey: false, domain.OpenAIAutoResetCredit7dDisabledExtraKey: true}))
 	a.Type = domain.AccountTypeAPIKey
 	require.Error(t, validateOpenAIAutoResetCreditPatch(a, map[string]any{domain.OpenAIAutoResetCreditEnabledExtraKey: true}))
+}
+
+func TestUpdateAccountExtraAutoResetAcceptsLegacyNullExtra(t *testing.T) {
+	repo := &autoResetNullExtraRepo{account: &domain.Account{ID: 1, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth}}
+	svc := &adminServiceImpl{accountRepo: repo}
+	require.NotPanics(t, func() {
+		require.NoError(t, svc.UpdateAccountExtra(context.Background(), 1, map[string]any{domain.OpenAIAutoResetCreditEnabledExtraKey: true}))
+	})
+	require.Equal(t, 1, repo.updateExtraCalls)
+	require.Nil(t, repo.account.Extra, "validation must not mutate the loaded snapshot")
+}
+
+type autoResetNullExtraRepo struct {
+	ports.AccountRepository
+	account          *domain.Account
+	updateExtraCalls int
+}
+
+func (r *autoResetNullExtraRepo) GetByID(context.Context, int64) (*domain.Account, error) {
+	return r.account, nil
+}
+func (r *autoResetNullExtraRepo) UpdateExtra(context.Context, int64, map[string]any) error {
+	r.updateExtraCalls++
+	return nil
 }

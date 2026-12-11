@@ -36,3 +36,7 @@
 推送的 [PR #280](https://github.com/DR-lin-eng/sub2api-no2api/pull/280) 代码 head 为 `aae4efb8bcda15ee7ef3d0136b842088cd51f46b`，其中 `6b18a05b3` 保存语义适配，后续 ours merge 只记录已审查的上游祖先关系。远端 [CI](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147075)、[安全扫描](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147162)与 [PR 镜像构建](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147371)按该 head 跟踪；文档提交不改变上述已验证运行源码，最终合并和主线发布状态以 PR 与精确 main SHA 的运行记录为准。
 
 上述代码 head 的 PR CI、安全扫描和 amd64 PR 镜像构建均已成功；后续文档提交只补充证据与运行链接。上游 CLA 辅助工作流在 fork 上没有执行 job（其 guard 仅允许 `Wei-Shaw/sub2api`），不计作应用测试，未代用户签署协议。
+
+## 旧账号空 Extra 兼容补充
+
+最终发布复核补充 `Extra=null` 的旧账号增量配置用例：首次写入自动重置设置时先建立空的合并草稿，避免向 nil map 写入；不修改所加载账号快照、不改变缺省关闭或校验语义。该改动不影响迁移、网关或后台兑换规则，沿用本批差异关闭决定。主批合并 `119334621` 的 CI、安全扫描和双架构镜像均已成功。
