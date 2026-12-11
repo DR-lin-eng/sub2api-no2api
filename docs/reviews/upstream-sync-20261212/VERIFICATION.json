@@ -105,9 +105,37 @@
       "status": "passed",
       "log": "artifacts/upstream-sync-20261212/lint-final-pass.log",
       "sha256": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    {
+      "name": "model-cooldown-baseline-controlled",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/benchmark-model-baseline-controlled.log",
+      "sha256": "d6ad26887eea4f6667d6f9ea66cfd91e478003880311d07b08843ac22faed7a4"
+    },
+    {
+      "name": "model-cooldown-candidate-controlled",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/benchmark-model-candidate-controlled.log",
+      "sha256": "60dacc8f36fdd0d3a66dc9a7bfcf702e7034c14ecb444277d39882728024dc4c"
     }
   ],
-  "publication": {},
+  "publication": {
+    "pull_request": "https://github.com/DR-lin-eng/sub2api-no2api/pull/280",
+    "reviewed_source_head": "aae4efb8bcda15ee7ef3d0136b842088cd51f46b",
+    "upstream_tracking_merge": "aae4efb8bcda15ee7ef3d0136b842088cd51f46b",
+    "ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147075",
+    "security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147162",
+    "docker_pr_build": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147371",
+    "status": "reviewed source head PR CI, security and Docker build passed",
+    "ci_conclusion": "success",
+    "security_conclusion": "success",
+    "docker_pr_build_conclusion": "success",
+    "auxiliary_workflow": {
+      "name": "CLA Assistant",
+      "result": "startup_failure with no jobs",
+      "applicability": "workflow job guards only allow Wei-Shaw/sub2api; no CLA signature or agreement was submitted for this fork"
+    }
+  },
   "runtime": {
     "historical_migrations_unchanged": 344,
     "new_migration": "387_openai_auto_reset_credit_scan_notx.sql",
