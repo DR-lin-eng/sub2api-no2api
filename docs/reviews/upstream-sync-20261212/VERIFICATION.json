@@ -1,0 +1,157 @@
+{
+  "status": "local_validation_passed",
+  "project_baseline": "d991496e8ed57d9130d8f8f83d35d599f288ee36",
+  "upstream_head": "b87e267281b2be14ae63535719a7eae2e24a28b1",
+  "artifacts_directory": "artifacts/upstream-sync-20261212",
+  "validation": [
+    {
+      "name": "backend-unit",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/unit-pass.log",
+      "sha256": "63f5fcf22c54bdfde38e9be722aefd52693d28bd29df3543220c1016ceca2b4c"
+    },
+    {
+      "name": "backend-admin-race-final",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/admin-final.log",
+      "sha256": "3c66f1e940c1f76d84fdae472388b372bd52a23d4aee0d971f94ff725235b02b"
+    },
+    {
+      "name": "gateway-json-sse-http-cooldown",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/gateway-final.log",
+      "sha256": "9cd96b704c0dfb38ef577b417865b2307057c7057f6bdeaf72e3d50e10841176"
+    },
+    {
+      "name": "repository-integration-postgres18-redis84",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/integration-clean.log",
+      "sha256": "a3041502985831560d2148c7b682a9ba1bd2e24c09de621d4c29bdffbdb32f47"
+    },
+    {
+      "name": "repository-unit",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/repository-unit-pass.log",
+      "sha256": "825655e8f1108c2aaaede9cf784fae649ba54db6ed96d737dbd914b595767bb6"
+    },
+    {
+      "name": "backend-race",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/race.log",
+      "sha256": "985b6ab47687e4bd0193b9ef7cff9d7d779db0e976c74ee31e704becb30d5110"
+    },
+    {
+      "name": "frontend-lint",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/frontend-lint-final.log",
+      "sha256": "050c69da23536758722729aeda55a8d0fb9d557495ef6d33d70873a3b64a71c1"
+    },
+    {
+      "name": "frontend-accounts-and-locales-643-tests",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/frontend-tests-final.log",
+      "sha256": "2e2b29bd5994605003f1104c90b67e5118ed0b88b02464df3afc4691654d620e"
+    },
+    {
+      "name": "frontend-typecheck",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/frontend-typecheck-second.log",
+      "sha256": "aacdfedc485449151e8f0cedfb8264a7d15047256a7b3c3a4a9e848e28e7b178"
+    },
+    {
+      "name": "govulncheck-go1.26.12-xnet0.64",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/govulncheck.log",
+      "sha256": "b5ae54ddcfa4cb39e85f84ad2d9e43556bd817c480eaab2a71bab63bfc29353b"
+    },
+    {
+      "name": "benchmark-1000-credits-and-model-aliases",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/benchmark.log",
+      "sha256": "5ef78d38f42f6a33485256546c07b4ab3d1bd436ff9cf011bbee518afb3fc5e7"
+    },
+    {
+      "name": "production-docker-build",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/release-final.log",
+      "sha256": "046bb512c345283f8f76511afb9d38039b6c74be62f9172e0b853d48aa737bb2"
+    },
+    {
+      "name": "same-database-upgrade-and-rollback",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/migration-compare.json",
+      "sha256": "f80b04865f0c2e951923e9359737c769fe8a74a685d3591ff72b1008d2a03b6b"
+    },
+    {
+      "name": "backend-final-race",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/race-final.log",
+      "sha256": "4f6af5cdca8da4704f7433e34abdafa2efd8a4de0ed38409dce34c683a5d243a"
+    },
+    {
+      "name": "backend-final-layout",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/layout-final.log",
+      "sha256": "9c110f7c92f04a6ae71a72c69f02be43f616782c7a3db57674c33b647e5b6e07"
+    },
+    {
+      "name": "production-final-docker-build",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/release-final-pass.log",
+      "sha256": "4ce23500aaf08f88507be351a4e8276aa434ec4785d734104b835de6e63806af"
+    },
+    {
+      "name": "backend-final-lint",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/lint-final-pass.log",
+      "sha256": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    {
+      "name": "model-cooldown-baseline-controlled",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/benchmark-model-baseline-controlled.log",
+      "sha256": "d6ad26887eea4f6667d6f9ea66cfd91e478003880311d07b08843ac22faed7a4"
+    },
+    {
+      "name": "model-cooldown-candidate-controlled",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/benchmark-model-candidate-controlled.log",
+      "sha256": "60dacc8f36fdd0d3a66dc9a7bfcf702e7034c14ecb444277d39882728024dc4c"
+    }
+  ],
+  "publication": {
+    "pull_request": "https://github.com/DR-lin-eng/sub2api-no2api/pull/280",
+    "reviewed_source_head": "aae4efb8bcda15ee7ef3d0136b842088cd51f46b",
+    "upstream_tracking_merge": "aae4efb8bcda15ee7ef3d0136b842088cd51f46b",
+    "ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147075",
+    "security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147162",
+    "docker_pr_build": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147371",
+    "status": "reviewed source head PR CI, security and Docker build passed",
+    "ci_conclusion": "success",
+    "security_conclusion": "success",
+    "docker_pr_build_conclusion": "success",
+    "auxiliary_workflow": {
+      "name": "CLA Assistant",
+      "result": "startup_failure with no jobs",
+      "applicability": "workflow job guards only allow Wei-Shaw/sub2api; no CLA signature or agreement was submitted for this fork"
+    }
+  },
+  "runtime": {
+    "historical_migrations_unchanged": 344,
+    "new_migration": "387_openai_auto_reset_credit_scan_notx.sql",
+    "mixed_health_and_ready": true,
+    "rollback_health_and_ready": true,
+    "rollback_migration_checksums_unchanged": true,
+    "external_upstream_or_real_credit_consumption_tested": false,
+    "browser_session_verification": "awaiting_explicit_local_test_admin_login_authorization",
+    "component_browser_verification": {
+      "default_disabled": true,
+      "switch_and_7d_only": true,
+      "disabled_5h_threshold": true,
+      "desktop_width": 1280,
+      "mobile_width": 390,
+      "mobile_scroll_width": 390,
+      "real_admin_page_verified": false
+    }
+  }
+}

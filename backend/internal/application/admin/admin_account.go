@@ -530,7 +530,11 @@ func (s *adminServiceImpl) DuplicateAccount(ctx context.Context, id int64, actor
 	} else if forced {
 		input.ProxyID = assignedProxyID
 	}
-	accountExtra, err := NormalizeOpenAILongContextBillingExtra(input.Platform, input.Extra)
+	accountExtra, err := NormalizeOpenAIAutoResetCreditExtra(input.Platform, input.Type, false, input.Extra)
+	if err != nil {
+		return nil, err
+	}
+	accountExtra, err = NormalizeOpenAILongContextBillingExtra(input.Platform, accountExtra)
 	if err != nil {
 		return nil, fmt.Errorf("normalize duplicate account extra: %w", err)
 	}
@@ -736,7 +740,11 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	if forced {
 		input.ProxyID = proxyID
 	}
-	accountExtra, err := NormalizeOpenAILongContextBillingExtra(input.Platform, input.Extra)
+	accountExtra, err := NormalizeOpenAIAutoResetCreditExtra(input.Platform, input.Type, false, input.Extra)
+	if err != nil {
+		return nil, err
+	}
+	accountExtra, err = NormalizeOpenAILongContextBillingExtra(input.Platform, accountExtra)
 	if err != nil {
 		return nil, err
 	}
@@ -879,7 +887,22 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	var normalizedExtra map[string]any
 	_, upstreamRequestIDHeaderProvided := input.Extra[gatewaycore.AccountExtraUpstreamRequestIDHeader]
 	if input.Extra != nil {
-		normalizedExtra, err = normalizeOpenAILongContextBillingUpdateExtra(account, input)
+		targetType := account.Type
+		if input.Type != "" {
+			targetType = input.Type
+		}
+		resetExtra := input.Extra
+		if targetType != domain.AccountTypeOAuth {
+			resetExtra = cloneOpenAIAutoResetExtra(resetExtra)
+			stripOpenAIAutoResetCreditManagedExtra(resetExtra, true)
+		}
+		normalizedExtra, err = NormalizeOpenAIAutoResetCreditExtra(account.Platform, targetType, account.IsShadow(), resetExtra)
+		if err != nil {
+			return nil, err
+		}
+		inputCopy := *input
+		inputCopy.Extra = normalizedExtra
+		normalizedExtra, err = normalizeOpenAILongContextBillingUpdateExtra(account, &inputCopy)
 		if err != nil {
 			return nil, err
 		}
@@ -953,6 +976,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 			return nil, err
 		}
 	}
+	if account.Extra != nil && !domain.IsOpenAIAutoResetCreditAccount(account) {
+		stripOpenAIAutoResetCreditManagedExtra(account.Extra, true)
+	}
 	// 放在 credentials 分支之外：只改账号类型的更新同样要拦，避免变量留在 OAuth 账号上。
 	if err := domain.ValidateHeaderOverrideVariableUsage(account.Type, account.Credentials); err != nil {
 		return nil, err
@@ -982,6 +1008,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		delete(normalizedExtra, appsettings.OllamaCloudUsageSnapshotExtraKey)
 		// 保留配额用量和专用服务受管字段，防止普通账号编辑意外覆盖。
 		for _, key := range []string{
+			domain.OpenAIAutoResetCreditStateExtraKey,
 			"quota_used",
 			"quota_daily_used",
 			"quota_daily_start",
@@ -1014,6 +1041,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 			}
 		}
 		account.Extra = normalizedExtra
+		if !domain.IsOpenAIAutoResetCreditAccount(account) {
+			stripOpenAIAutoResetCreditManagedExtra(account.Extra, true)
+		}
 		if account.Platform == domain.PlatformAntigravity && wasOveragesEnabled && !account.IsOveragesEnabled() {
 			delete(account.Extra, "antigravity_credits_overages") // 清理旧版 overages 运行态
 			// 清除 AICredits 限流 key
@@ -1236,6 +1266,29 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 	if err := ValidateUpstreamRequestIDHeaderExtra(updates); err != nil {
 		return err
 	}
+	delete(updates, domain.OpenAIAutoResetCreditStateExtraKey)
+	for _, key := range []string{domain.OpenAIAutoResetCreditEnabledExtraKey, domain.OpenAIAutoResetCredit5hThresholdExtraKey, domain.OpenAIAutoResetCredit7dThresholdExtraKey, domain.OpenAIAutoResetCredit5hDisabledExtraKey, domain.OpenAIAutoResetCredit7dDisabledExtraKey} {
+		if _, ok := updates[key]; ok {
+			account, err := s.accountRepo.GetByID(ctx, id)
+			if err != nil {
+				return err
+			}
+			merged := cloneOpenAIAutoResetExtra(account.Extra)
+			for k, v := range updates {
+				merged[k] = v
+			}
+			normalized, err := NormalizeOpenAIAutoResetCreditExtra(account.Platform, account.Type, account.IsShadow(), merged)
+			if err != nil {
+				return err
+			}
+			for k := range updates {
+				if v, ok := normalized[k]; ok {
+					updates[k] = v
+				}
+			}
+			break
+		}
+	}
 	delete(updates, domain.UpstreamBillingProbeEnabledExtraKey)
 	delete(updates, domain.UpstreamBillingRateSyncEnabledExtraKey)
 	delete(updates, domain.UpstreamBillingProbeExtraKey)
@@ -1287,6 +1340,7 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *gatewa
 	if err := ValidateUpstreamRequestIDHeaderExtra(input.Extra); err != nil {
 		return nil, err
 	}
+	delete(input.Extra, domain.OpenAIAutoResetCreditStateExtraKey)
 	delete(input.Extra, domain.UpstreamBillingProbeEnabledExtraKey)
 	delete(input.Extra, domain.UpstreamBillingRateSyncEnabledExtraKey)
 	delete(input.Extra, domain.UpstreamBillingProbeExtraKey)
@@ -1331,7 +1385,7 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *gatewa
 
 	// 预取所有目标账号，供凭据守卫/代理守卫/混合渠道检查共用，避免多次 DB 查询。
 	var cachedTargets []*domain.Account
-	if len(input.Credentials) > 0 || input.ProxyID != nil || needMixedChannelCheck || openAISettings.Any() || input.ProbeEnabled != nil || input.RateMultiplier != nil || input.ExcelBPSEnabled != nil {
+	if len(input.Credentials) > 0 || input.ProxyID != nil || needMixedChannelCheck || openAISettings.Any() || input.ProbeEnabled != nil || input.RateMultiplier != nil || input.ExcelBPSEnabled != nil || hasOpenAIAutoResetCreditPatch(input.Extra) {
 		loaded, err := s.accountRepo.GetByIDs(ctx, input.AccountIDs)
 		if err != nil {
 			return nil, err
@@ -1342,6 +1396,17 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *gatewa
 	for _, account := range cachedTargets {
 		if account != nil {
 			targetsByID[account.ID] = account
+		}
+	}
+	if hasOpenAIAutoResetCreditPatch(input.Extra) {
+		for _, id := range input.AccountIDs {
+			account := targetsByID[id]
+			if account == nil {
+				return nil, domain.ErrAccountNotFound
+			}
+			if err := validateOpenAIAutoResetCreditPatch(account, input.Extra); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if openAISettings.Any() {

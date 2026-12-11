@@ -547,7 +547,8 @@ func lockAndMergeAccountProbeExtra(
 			extra -> 'ollama_cloud_usage_snapshot',
 			extra -> 'upstream_model_metadata',
 			extra -> 'openai_location_persistent_offset',
-			extra -> 'openai_lenovo_attribution'
+			extra -> 'openai_lenovo_attribution',
+ extra -> 'codex_auto_reset_credit_state'
 		FROM accounts
 		WHERE id = $1 AND deleted_at IS NULL
 		FOR NO KEY UPDATE
@@ -577,6 +578,7 @@ func lockAndMergeAccountProbeExtra(
 		currentModelMetadata         []byte
 		currentLocationOffset        []byte
 		currentLenovoAttribution     []byte
+		currentAutoResetState        []byte
 	)
 	if err := rows.Scan(
 		&identityUnchanged,
@@ -592,6 +594,7 @@ func lockAndMergeAccountProbeExtra(
 		&currentModelMetadata,
 		&currentLocationOffset,
 		&currentLenovoAttribution,
+		&currentAutoResetState,
 	); err != nil {
 		return nil, err
 	}
@@ -615,6 +618,14 @@ func lockAndMergeAccountProbeExtra(
 		return nil, err
 	} else if ok {
 		extra["openai_lenovo_attribution"] = value
+	}
+	delete(extra, "codex_auto_reset_credit_state")
+	if account.Platform == "openai" && account.Type == "oauth" && !account.IsShadow() {
+		if value, ok, err := decodeAccountExtraJSON(currentAutoResetState); err != nil {
+			return nil, err
+		} else if ok {
+			extra["codex_auto_reset_credit_state"] = value
+		}
 	}
 	delete(extra, service.UpstreamModelMetadataExtraKey)
 	if identityUnchanged {

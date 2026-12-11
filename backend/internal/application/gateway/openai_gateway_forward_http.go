@@ -254,13 +254,17 @@ func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response)
 		})
 
 		shouldDisable := f.service.handleFailoverSideEffects(f.ctx, resp, f.account, respBody, f.payload.upstreamModel)
-		return nil, false, gatewayprotocol.NewOpenAIUpstreamFailoverError(
+		failure := gatewayprotocol.NewOpenAIUpstreamFailoverError(
 			resp.StatusCode,
 			resp.Header,
 			respBody,
 			upstreamMsg,
 			!shouldDisable && f.account.IsPoolMode() && (f.account.IsPoolModeRetryableStatus(resp.StatusCode) || gatewayprotocol.IsOpenAITransientProcessingError(resp.StatusCode, upstreamMsg, respBody)),
 		)
+		if shouldDisable {
+			failure.RetryableOnSameAccount = false
+		}
+		return nil, false, failure
 	}
 	result, err = f.service.HandleErrorResponse(f.ctx, resp, f.c, f.account, f.payload.body, f.payload.billingModel)
 	return result, false, err

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"log/slog"
 	"net/http"
 	"runtime"
@@ -116,7 +117,12 @@ func NewOpenAIQuotaService(
 // QueryUsage fetches the latest rate-limit/usage snapshot for the given OpenAI
 // OAuth account. Returns infraerrors so the handler layer can map them to
 // stable error codes / HTTP statuses.
-func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, accountID int64) (*gatewayprotocol.OpenAIQuotaUsage, error) {
+func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, accountID int64) (usage *gatewayprotocol.OpenAIQuotaUsage, err error) {
+	defer func() {
+		if err == nil && usage != nil && !isOpenAIAutoResetContext(ctx) {
+			scheduler.NotifyOpenAIAutoReset(accountID)
+		}
+	}()
 	if s != nil && appsettings.CLevelTransportSimulationEnabledForPresence(s.settingsAvailable) && s.httpUpstream != nil {
 		return s.queryUsageWithAccountTransport(ctx, accountID, true)
 	}
@@ -323,6 +329,7 @@ func (s *OpenAIQuotaService) queryResetCreditDetails(ctx context.Context, client
 	if details.AvailableCount == nil && !details.CreditListPresent {
 		return nil
 	}
+	captureAutoResetCandidates(ctx, &details)
 	return &details
 }
 
@@ -330,6 +337,15 @@ func (s *OpenAIQuotaService) queryResetCreditDetails(ctx context.Context, client
 // The redeem_request_id is auto-generated (uuid-like) — upstream uses it for
 // idempotency. Returns the consumed credit metadata so the UI can refresh.
 func (s *OpenAIQuotaService) ResetCredit(ctx context.Context, accountID int64) (*domain.OpenAIQuotaResetResult, error) {
+	return s.resetCredit(ctx, accountID, "", "")
+}
+func (s *OpenAIQuotaService) ResetCreditTargeted(ctx context.Context, accountID int64, creditID, redeemRequestID string) (*domain.OpenAIQuotaResetResult, error) {
+	if strings.TrimSpace(creditID) == "" || strings.TrimSpace(redeemRequestID) == "" {
+		return nil, infraerrors.BadRequest("OPENAI_QUOTA_TARGETED_RESET_INVALID", "credit_id and redeem_request_id are required")
+	}
+	return s.resetCredit(ctx, accountID, creditID, redeemRequestID)
+}
+func (s *OpenAIQuotaService) resetCredit(ctx context.Context, accountID int64, creditID, redeemRequestID string) (*domain.OpenAIQuotaResetResult, error) {
 	// Shadow guard: resetting credits via a shadow account would silently
 	// operate on the parent's quota; that is surprising and unwanted. Callers
 	// must reset the parent account directly.
@@ -348,7 +364,7 @@ func (s *OpenAIQuotaService) ResetCredit(ctx context.Context, accountID int64) (
 		}
 	}
 	if s != nil && appsettings.CLevelTransportSimulationEnabledForPresence(s.settingsAvailable) && s.httpUpstream != nil {
-		return s.resetCreditWithAccountTransport(ctx, accountID)
+		return s.resetCreditWithAccountTransport(ctx, accountID, creditID, redeemRequestID)
 	}
 
 	var route platformegress.Route
@@ -357,9 +373,11 @@ func (s *OpenAIQuotaService) ResetCredit(ctx context.Context, accountID int64) (
 		return nil, err
 	}
 
-	redeemRequestID, err := generateRedeemRequestID()
-	if err != nil {
-		return nil, infraerrors.Newf(http.StatusInternalServerError, "OPENAI_QUOTA_REDEEM_ID_FAILED", "failed to generate redeem id: %v", err)
+	if redeemRequestID == "" {
+		redeemRequestID, err = generateRedeemRequestID()
+		if err != nil {
+			return nil, infraerrors.Newf(http.StatusInternalServerError, "OPENAI_QUOTA_REDEEM_ID_FAILED", "failed to generate redeem id: %v", err)
+		}
 	}
 
 	ctx = accounttransport.WithEgressRouteContext(ctx, route, s.cfg)
@@ -372,10 +390,13 @@ func (s *OpenAIQuotaService) ResetCredit(ctx context.Context, accountID int64) (
 	defer cancel()
 	agentIdentity := s.isAgentIdentityAccount(ctx, accountID)
 
-	lookupCtx, cancelLookup := context.WithTimeout(callCtx, openAIManualResetCreditLookupTimeout)
-	details := s.queryResetCreditDetails(lookupCtx, client, accessToken, chatGPTAccountID, fedRAMP, accountID)
-	cancelLookup()
-	requestBody := OpenAIManualResetCreditBody(redeemRequestID, details, time.Now())
+	requestBody := map[string]string{"redeem_request_id": redeemRequestID, "credit_id": creditID}
+	if creditID == "" {
+		lookupCtx, cancelLookup := context.WithTimeout(callCtx, openAIManualResetCreditLookupTimeout)
+		details := s.queryResetCreditDetails(lookupCtx, client, accessToken, chatGPTAccountID, fedRAMP, accountID)
+		cancelLookup()
+		requestBody = OpenAIManualResetCreditBody(redeemRequestID, details, time.Now())
+	}
 
 	var payload domain.OpenAIQuotaResetResult
 	for recovered := false; ; {
@@ -402,6 +423,9 @@ func (s *OpenAIQuotaService) ResetCredit(ctx context.Context, accountID int64) (
 				continue
 			}
 			status := resp.StatusCode
+			if creditID != "" {
+				return nil, infraerrors.Newf(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "upstream returned %d", status)
+			}
 			body := gatewayprotocol.Truncate(s.redactQuotaErrorBody(callCtx, accountID, resp.String()), 240)
 			slog.Warn("openai_quota_reset_failed", "account_id", accountID, "status", status, "body", body)
 			return nil, infraerrors.Newf(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "upstream returned %d: %s", status, body)

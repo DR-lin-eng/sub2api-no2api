@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"log"
 	"net/http"
 	"sync"
@@ -139,6 +140,7 @@ func provideCleanup(
 	accountQuality *service.AccountQualityMonitoringService,
 	oauthModelSync *service.OAuthModelSyncService,
 	openAIUsageSync *service.OpenAIUsageSyncService,
+	openAIAutoReset *openaiupstream.OpenAIQuotaAutoResetService,
 	backupSvc *service.BackupService,
 	paymentOrderExpiry *service.PaymentOrderExpiryService,
 	channelMonitorRunner *service.ChannelMonitorRunner,
@@ -163,6 +165,9 @@ func provideCleanup(
 	return func() {
 		if migrationPanel != nil {
 			migrationPanel.Stop()
+		}
+		if openAIAutoReset != nil {
+			openAIAutoReset.Stop()
 		}
 		if openAIUsageSync != nil {
 			openAIUsageSync.Stop()

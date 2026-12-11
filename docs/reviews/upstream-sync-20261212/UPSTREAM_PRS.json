@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "project_baseline": "d991496e8ed57d9130d8f8f83d35d599f288ee36",
+  "upstream_base": "aa5d53fe81509314f371d53e3b3aa6495ac88b00",
+  "upstream_head": "b87e267281b2be14ae63535719a7eae2e24a28b1",
+  "upstream_commit_count": 10,
+  "upstream_range_diff_sha256": "8ac32e8a71e9c160abbddc8ee6ffc29d29d5dc073fcad9135552f687402ca131",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261207/UPSTREAM_PRS.json",
+      "sha256": "7f709a01d556087ceb999da71fb67ebf5e77adcdce75557735de6a3643d75145"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "sha256": "5bc0d5cfa87f43457a8bedb7ce02d3f65cc9b6d127e5e99586000ce13b2ecb57"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 6121,
+      "merge_sha": "5f43696a9ac30a734c88559ea212606f18420cc3",
+      "diff_sha256": "8014bb7454f0e438abd04b88683e7fc3903bfb5922927d30bbfed41ecce356f5",
+      "reason": "作为 #7924 的必需能力重开，采用本轮冻结上游的最终行为；原台账原始字节不修改。",
+      "current_owners": [
+        "backend/internal/application/upstream/openai/openai_quota_auto_reset.go",
+        "backend/internal/application/scheduler/openai_quota_auto_reset.go"
+      ],
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 7555,
+      "merge_sha": "93c3da03eb5760fdc95f42415d422fb205b5fb6d",
+      "diff_sha256": "cd613e803adf03033284a844a208a860f3b41560b331f9c66832b6a31d15e7fa",
+      "reason": "作为 #7924 的必需能力重开，采用本轮冻结上游的最终行为；原台账原始字节不修改。",
+      "current_owners": [
+        "backend/internal/application/upstream/openai/openai_quota_auto_reset.go",
+        "backend/internal/application/scheduler/openai_quota_auto_reset.go"
+      ],
+      "diff_review_closed": true,
+      "capability_complete": true
+    }
+  ],
+  "entries": [
+    {
+      "pr": null,
+      "merge_sha": "fa5fcab5f0e3f347aaed94ae038a2f7896b4932b",
+      "title": "chore: update sponsors",
+      "url": "https://github.com/Wei-Shaw/sub2api/commit/fa5fcab5f0e3f347aaed94ae038a2f7896b4932b",
+      "diff_sha256": "5bce8ef57f449634452c1067c6dd1e52d9b36986e570b7c5cca70315300d6725",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "assets/partners/logos/cctk.jpg"
+      ],
+      "status": "local-maintainer-content",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "上游赞助展示由各仓库维护；本站保留自己的品牌和说明。这两份净补丁不包含应用功能、依赖、接口或升级行为。",
+      "reopen_when": "冻结净补丁变化，或当前 owner、启用方式、功能/性能/升级契约发生相关变化时重开；同一补丁与同一已验证范围不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": null,
+      "merge_sha": "87d122ded648e96a74bcdb1c5ab92fabd29cc1b5",
+      "title": "chore: update sponsors",
+      "url": "https://github.com/Wei-Shaw/sub2api/commit/87d122ded648e96a74bcdb1c5ab92fabd29cc1b5",
+      "diff_sha256": "e68a3504b7c5cb4efd274dee9ac745b8e6fe9dad4fbead3f7979b0461349ebc9",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "assets/partners/logos/modelflare.png"
+      ],
+      "status": "local-maintainer-content",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "上游赞助展示由各仓库维护；本站保留自己的品牌和说明。这两份净补丁不包含应用功能、依赖、接口或升级行为。",
+      "reopen_when": "冻结净补丁变化，或当前 owner、启用方式、功能/性能/升级契约发生相关变化时重开；同一补丁与同一已验证范围不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 7924,
+      "merge_sha": "741c287a78c0d70dbfeaed0c7d2ee7a84f962495",
+      "title": "Merge pull request #7924 from xuhaihan/feat/openai-auto-reset-trigger-windows",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/7924",
+      "diff_sha256": "d14842956e321444ca741c9c3e842026975b7cfbf80975b7d064eeae1f8948da",
+      "files": [
+        "backend/internal/repository/scheduler_cache.go",
+        "backend/internal/repository/scheduler_cache_unit_test.go",
+        "backend/internal/service/admin_account.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_quota_auto_reset.go",
+        "backend/internal/service/openai_quota_auto_reset_config.go",
+        "backend/internal/service/openai_quota_auto_reset_test.go",
+        "frontend/src/components/account/EditAccountModal.vue",
+        "frontend/src/components/account/__tests__/EditAccountModal.spec.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts",
+        "frontend/src/types/index.ts"
+      ],
+      "status": "adapted-refactored",
+      "current_owners": [
+        "backend/internal/domain/openai_quota_auto_reset.go",
+        "backend/internal/application/admin/openai_quota_auto_reset_config.go",
+        "backend/internal/application/upstream/openai/openai_quota_auto_reset.go",
+        "backend/internal/application/scheduler/openai_quota_auto_reset.go",
+        "backend/internal/infrastructure/repository/account_repo_auto_reset.go",
+        "frontend/src/features/admin-accounts/presentation/accountAutoResetCredit.ts",
+        "frontend/src/features/admin-accounts/presentation/widgets/edit/OpenAIAutoResetCreditFields.vue"
+      ],
+      "decision": "补齐依赖的自动兑换流程和 #7555 防重复查询修复，提供独立 5h/7d 窗口、阈值、至少一窗校验、关闭时取消、状态显示、定向最早到期卡、固定兑换 ID 和持久幂等。默认关闭；使用当前账号出口/恢复/审计 owner。通知记录限制 4096 条、队列 1024、4 worker；线性选卡替代排序；并发小索引与 ID 游标只扫描已启用账号，不在调度中查 DB 或访问上游。",
+      "reopen_when": "冻结净补丁变化，或当前 owner、启用方式、功能/性能/升级契约发生相关变化时重开；同一补丁与同一已验证范围不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9330,
+      "merge_sha": "06b3593160b0b7659c19fea636b19c3a8725318c",
+      "title": "Merge pull request #9330 from r266-tech/codex/openai-cooldown-model-aliases",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9330",
+      "diff_sha256": "1dd247523d79573a19ae8fbedd7cdbf75752dcc1222bc26d69142d7612c4763a",
+      "files": [
+        "backend/internal/service/model_rate_limit.go",
+        "backend/internal/service/openai_capacity_shed_model_rule_test.go",
+        "backend/internal/service/openai_gateway_passthrough.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/domain/model_rate_limit.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough.go",
+        "backend/internal/application/gateway/openai_gateway_forward_http.go"
+      ],
+      "decision": "冷却同时识别历史映射名与按本站实际出站规则解析的最终模型；透传 SSE/缓冲/HTTP 错误使用实际请求体模型，不对已出站模型二次映射。匹配显式模型冷却时 HTTP 不再同号重放；无匹配规则仍保留 #270 现有有界重试。未新增状态格式、依赖 I/O 或全量账号扫描。",
+      "reopen_when": "冻结净补丁变化，或当前 owner、启用方式、功能/性能/升级契约发生相关变化时重开；同一补丁与同一已验证范围不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9361,
+      "merge_sha": "b87e267281b2be14ae63535719a7eae2e24a28b1",
+      "title": "Merge pull request #9361 from apple050620312/chore/go-1.27.5-go-2026-7052",
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9361",
+      "diff_sha256": "0b57b5797b2f608e501c488730d277e76cca7da2603233639c47d395e1974e68",
+      "files": [
+        ".github/workflows/backend-ci.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/security-scan.yml",
+        "DEV_GUIDE.md",
+        "Dockerfile",
+        "backend/Dockerfile",
+        "backend/go.mod",
+        "backend/go.sum",
+        "deploy/Dockerfile"
+      ],
+      "status": "security-backport",
+      "current_owners": [
+        "backend/go.mod",
+        "backend/go.sum",
+        "Dockerfile",
+        "backend/Dockerfile",
+        "deploy/Dockerfile",
+        ".github/workflows/backend-ci.yml",
+        ".github/workflows/security-scan.yml",
+        ".github/workflows/release.yml"
+      ],
+      "decision": "完整升级 x/net v0.64.0 及其 MVS 依赖。本站从 Go 1.26.11 采用官方同获安全修复且仍受支持的 Go 1.26.12，避免跨主版本改变 HTTP/2 与 lint 行为；这覆盖本 PR 的标准库和网络库安全修复，不声称本站改用了 Go 1.27。所有构建入口、CI 断言与版本说明同步，保留本站模块路径和依赖。",
+      "reopen_when": "冻结净补丁变化，或当前 owner、启用方式、功能/性能/升级契约发生相关变化时重开；同一补丁与同一已验证范围不重复移植。",
+      "diff_review_closed": true,
+      "capability_complete": true
+    }
+  ],
+  "counts": {
+    "local-maintainer-content": 2,
+    "adapted-refactored": 1,
+    "adapted": 1,
+    "security-backport": 1
+  }
+}

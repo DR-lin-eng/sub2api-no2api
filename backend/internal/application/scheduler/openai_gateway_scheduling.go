@@ -82,11 +82,17 @@ type OpenAIQuotaAutoPauseDecision struct {
 	Window      string  `json:"-" yaml:"-"`
 	Threshold   float64 `json:"-" yaml:"-"`
 	Utilization float64 `json:"-" yaml:"-"`
+	Reason      string  `json:"-" yaml:"-"`
 }
 
 func ShouldAutoPauseOpenAIAccountByQuota(ctx context.Context, account *domain.Account) (bool, OpenAIQuotaAutoPauseDecision) {
 	if account == nil || !account.IsOpenAI() {
 		return false, OpenAIQuotaAutoPauseDecision{}
+	}
+	if account.Extra[domain.OpenAIAutoResetCreditEnabledExtraKey] == true {
+		if config := domain.ResolveOpenAIAutoResetCreditConfig(account); config.Enabled {
+			return shouldAutoPauseOpenAIAutoReset(ctx, account, config)
+		}
 	}
 	// The opt-in Codex prewarm-continuation flow must reach upstream even when
 	// the locally cached 5h/7d utilization crosses an auto-pause threshold.
@@ -99,9 +105,9 @@ func ShouldAutoPauseOpenAIAccountByQuota(ctx context.Context, account *domain.Ac
 	// so an admin has no way to exempt a single account from auto-pause once a global
 	// default exists. The disable flag is per-window so an account can opt out of
 	// only 5h or only 7d auto-pause.
-	disabled5h := resolveAccountExtraBool(account.Extra, "auto_pause_5h_disabled")
-	disabled7d := resolveAccountExtraBool(account.Extra, "auto_pause_7d_disabled")
-	threshold5h, threshold7d := resolveOpenAIQuotaAutoPauseThresholds(ctx, account)
+	disabled5h := ResolveAccountExtraBool(account.Extra, "auto_pause_5h_disabled")
+	disabled7d := ResolveAccountExtraBool(account.Extra, "auto_pause_7d_disabled")
+	threshold5h, threshold7d := ResolveOpenAIQuotaAutoPauseThresholds(ctx, account)
 	now := time.Now()
 	if !disabled5h && threshold5h > 0 {
 		if utilization, ok := ResolveOpenAIQuotaUtilization(account.Extra, "5h", now); ok && utilization >= threshold5h {
@@ -116,10 +122,10 @@ func ShouldAutoPauseOpenAIAccountByQuota(ctx context.Context, account *domain.Ac
 	return false, OpenAIQuotaAutoPauseDecision{}
 }
 
-// resolveAccountExtraBool reads a bool-like value from account extra, tolerating
+// ResolveAccountExtraBool reads a bool-like value from account extra, tolerating
 // the few shapes JSON unmarshalling may produce (real bool, "true"/"false"
 // strings, 0/1 numbers).
-func resolveAccountExtraBool(extra map[string]any, key string) bool {
+func ResolveAccountExtraBool(extra map[string]any, key string) bool {
 	if len(extra) == 0 {
 		return false
 	}
@@ -149,7 +155,7 @@ func resolveAccountExtraBool(extra map[string]any, key string) bool {
 	return false
 }
 
-func resolveOpenAIQuotaAutoPauseThresholds(ctx context.Context, account *domain.Account) (float64, float64) {
+func ResolveOpenAIQuotaAutoPauseThresholds(ctx context.Context, account *domain.Account) (float64, float64) {
 	threshold5h, _ := gatewayprotocol.ResolveAccountExtraNumber(account.Extra, "auto_pause_5h_threshold")
 	threshold7d, _ := gatewayprotocol.ResolveAccountExtraNumber(account.Extra, "auto_pause_7d_threshold")
 	threshold5h = gatewayprotocol.Clamp01(threshold5h)
@@ -175,7 +181,7 @@ func resolveOpenAIQuotaAutoPauseThresholds(ctx context.Context, account *domain.
 // without this check an old used_percent would keep the account paused forever even
 // after the real window reset.
 func ResolveOpenAIQuotaUtilization(extra map[string]any, window string, now time.Time) (float64, bool) {
-	usedPercent := readOpenAIQuotaUsedPercent(extra, window)
+	usedPercent := ReadOpenAIQuotaUsedPercent(extra, window)
 	if usedPercent <= 0 {
 		return 0, false
 	}
@@ -217,7 +223,7 @@ func openAICodexSnapshotStaleForPause(extra map[string]any, now time.Time) bool 
 	return now.Sub(updatedAt) >= appsettings.OpenAICodexAutoPauseStaleAfter
 }
 
-func readOpenAIQuotaUsedPercent(extra map[string]any, window string) float64 {
+func ReadOpenAIQuotaUsedPercent(extra map[string]any, window string) float64 {
 	if len(extra) == 0 {
 		return 0
 	}

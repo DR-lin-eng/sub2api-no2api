@@ -156,6 +156,14 @@ func (a *Account) modelRateLimitKeysForRequest(ctx context.Context, requestedMod
 	case PlatformAntigravity:
 		keys = AntigravityModelRateLimitKeys(a, modelKey)
 	case PlatformOpenAI:
+		// Keep legacy mapped keys while also honoring the model Forward sends.
+		// Avoid model normalization work for the common no-cooldown snapshot.
+		if limits, _ := a.Extra[ModelRateLimitsKey].(map[string]any); len(limits) > 0 {
+			upstreamModel := ResolveOpenAIAccountUpstreamModelForRequest(a, requestedModel, false)
+			if upstreamModel != "" && upstreamModel != modelKey {
+				keys = append(keys, upstreamModel)
+			}
+		}
 		if openAIImageGenerationRateLimitApplies(ctx, requestedModel, modelKey) && modelKey != OpenAIImageGenerationRateLimitKey {
 			keys = append(keys, OpenAIImageGenerationRateLimitKey)
 		}

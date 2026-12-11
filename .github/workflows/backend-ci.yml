@@ -55,7 +55,7 @@ jobs:
             ${{ runner.os }}-go-build-unit-
       - name: Verify Go version
         run: |
-          go version | grep -q 'go1.26.11'
+          go version | grep -q 'go1.26.12'
       - name: Check application package boundaries
         working-directory: backend
         run: make check-service-arch
@@ -83,7 +83,7 @@ jobs:
             ${{ runner.os }}-go-build-integration-
       - name: Verify Go version
         run: |
-          go version | grep -q 'go1.26.11'
+          go version | grep -q 'go1.26.12'
       - name: Integration tests
         working-directory: backend
         run: make test-integration
@@ -136,7 +136,7 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Verify Go version
         run: |
-          go version | grep -q 'go1.26.11'
+          go version | grep -q 'go1.26.12'
       - name: Cache Go build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:

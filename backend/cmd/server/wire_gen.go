@@ -453,10 +453,11 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	v88 := accounts.ProvideScheduledTestRunnerService(scheduledTestPlanRepository, v51, accountTestService, rateLimitService, v8, db, configConfig, clusterService)
 	v89 := service.ProvideOAuthModelSyncService(accountRepository, accountTestService, v8, db, configConfig, v17)
 	v90 := service.ProvideOpenAIUsageSyncService(v38, v19, v8, configConfig)
+	openAIQuotaAutoResetService := service.ProvideOpenAIQuotaAutoResetService(accountRepository, v38, rateLimitService, idempotencyCoordinator, v54, v5, v8, configConfig)
 	v91 := usecase2.ProvidePaymentOrderExpiryService(v46, v8, db)
 	v92 := channelmonitor.ProvideChannelMonitorRunner(v28, v5, v8, db, configConfig, clusterService)
 	v93 := billing.ProvideUserPlatformQuotaUsageFlusher(configConfig, billingCache, portsUserPlatformQuotaRepository, timingWheelService)
-	v94 := provideCleanup(channelService, client, redisClient, v75, v76, v77, v78, v79, v23, v26, v5, v80, apiKeyService, invalidAuthEdgeBlocker, v25, schedulerSnapshotService, tokenRefreshService, v81, v82, v83, v84, v85, v49, v73, v86, v71, v87, pricingService, emailQueueService, billingCacheService, v63, balanceNotifyService, digestSessionStore, usageBillingRepository, usageBillingQueueRuntimeCoordinator, subscriptionService, oAuthService, openAIOAuthService, geminiOAuthService, antigravityOAuthService, grokOAuthService, v19, v88, v41, v29, v89, v90, v43, v91, v92, v67, v93, v55, v57, v54, promptService, v53, concurrencyService, v64, v31, deferredService, timingWheelService, v56, clusterService, resolver, egressService, panel)
+	v94 := provideCleanup(channelService, client, redisClient, v75, v76, v77, v78, v79, v23, v26, v5, v80, apiKeyService, invalidAuthEdgeBlocker, v25, schedulerSnapshotService, tokenRefreshService, v81, v82, v83, v84, v85, v49, v73, v86, v71, v87, pricingService, emailQueueService, billingCacheService, v63, balanceNotifyService, digestSessionStore, usageBillingRepository, usageBillingQueueRuntimeCoordinator, subscriptionService, oAuthService, openAIOAuthService, geminiOAuthService, antigravityOAuthService, grokOAuthService, v19, v88, v41, v29, v89, v90, openAIQuotaAutoResetService, v43, v91, v92, v67, v93, v55, v57, v54, promptService, v53, concurrencyService, v64, v31, deferredService, timingWheelService, v56, clusterService, resolver, egressService, panel)
 	application := &Application{
 		Server:      httpServer,
 		PromptAudit: promptService,
@@ -534,6 +535,7 @@ func provideCleanup(
 	accountQuality *service.AccountQualityMonitoringService,
 	oauthModelSync *service.OAuthModelSyncService,
 	openAIUsageSync *service.OpenAIUsageSyncService,
+	openAIAutoReset *openai.OpenAIQuotaAutoResetService,
 	backupSvc *service.BackupService,
 	paymentOrderExpiry *service.PaymentOrderExpiryService,
 	channelMonitorRunner *service.ChannelMonitorRunner,
@@ -557,6 +559,9 @@ func provideCleanup(
 	return func() {
 		if migrationPanel != nil {
 			migrationPanel.Stop()
+		}
+		if openAIAutoReset != nil {
+			openAIAutoReset.Stop()
 		}
 		if openAIUsageSync != nil {
 			openAIUsageSync.Stop()

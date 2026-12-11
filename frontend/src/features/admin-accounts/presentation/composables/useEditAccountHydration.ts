@@ -1,3 +1,4 @@
+import { readAutoResetCredit } from '../accountAutoResetCredit'
 import type { Account, OpenAICompactMode, OpenAIResponsesMode } from '@/types'
 import { defaultAPIKeyBaseURL, defaultOpenCodeProtocolRules } from '@/core/constants/account'
 import { OPENAI_WS_MODE_OFF, resolveOpenAIWSModeFromExtra } from '@/core/utils/openaiWsMode'
@@ -455,6 +456,7 @@ export function syncEditAccountFormFromAccount(state: EditAccountFormState, newA
   state.excelBpsEnabled.value = false
   state.mixedScheduling.value = extra?.mixed_scheduling === true
   state.allowOverages.value = extra?.allow_overages === true
+  state.autoResetCredit.value = readAutoResetCredit(extra)
   state.autoPause5hThreshold.value = typeof extra?.auto_pause_5h_threshold === 'number' ? extra.auto_pause_5h_threshold * 100 : null
   state.autoPause7dThreshold.value = typeof extra?.auto_pause_7d_threshold === 'number' ? extra.auto_pause_7d_threshold * 100 : null
   state.autoPause5hDisabled.value = extra?.auto_pause_5h_disabled === true

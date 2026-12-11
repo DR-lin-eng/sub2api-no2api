@@ -489,6 +489,8 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 		responseCtx = withOpenAITransportRetryCandidate(ctx)
 	}
 
+	// Error cooldowns must use the exact body model, including passthrough.
+	actualModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
 	var usage *domain.OpenAIUsage
 	var firstTokenMs *int
 	responseID := ""
@@ -496,7 +498,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	var imageOutputSizes []string
 	if reqStream {
 		result, err := s.handleStreamingResponsePassthrough(
-			responseCtx, resp, c, account, startTime, reqModel, upstreamPassthroughModel, reasoningEffortValue,
+			responseCtx, resp, c, account, startTime, reqModel, actualModel, reasoningEffortValue,
 		)
 		if err != nil {
 			if result != nil && openAIResponseHasReportedUsage(result.usage) {
@@ -513,7 +515,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 		imageCount = result.imageCount
 		imageOutputSizes = result.imageOutputSizes
 	} else {
-		result, err := s.handleNonStreamingResponsePassthrough(responseCtx, resp, c, account, reqModel, upstreamPassthroughModel)
+		result, err := s.handleNonStreamingResponsePassthrough(responseCtx, resp, c, account, reqModel, actualModel)
 		if err != nil {
 			return nil, err
 		}
@@ -995,7 +997,7 @@ func (s *OpenAIGatewayService) handleFailoverErrorResponsePassthrough(
 	shouldDisable := false
 	if !cyberHit {
 		reqModel, _, _ := extractOpenAIRequestMetaFromBody(requestBody)
-		canonicalModel := canonicalOpenAIAccountSchedulingModel(account, reqModel)
+		canonicalModel := strings.TrimSpace(reqModel)
 		shouldDisable = s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, canonicalModel)
 	}
 	ops.AppendOpsUpstreamError(c, domain.OpsUpstreamErrorEvent{
@@ -1069,7 +1071,7 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 	contextWindowClientError := resp.StatusCode == http.StatusBadRequest && gatewayprotocol.IsOpenAIContextWindowError(upstreamMsg, body)
 	if !contextWindowClientError {
 		reqModel, _, _ := extractOpenAIRequestMetaFromBody(requestBody)
-		canonicalModel := canonicalOpenAIAccountSchedulingModel(account, reqModel)
+		canonicalModel := strings.TrimSpace(reqModel)
 		_ = s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, canonicalModel)
 	}
 	ops.AppendOpsUpstreamError(c, domain.OpsUpstreamErrorEvent{

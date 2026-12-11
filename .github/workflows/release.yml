@@ -182,7 +182,7 @@ jobs:
 
       - name: Verify Go version
         run: |
-          go version | grep -q 'go1.26.11'
+          go version | grep -q 'go1.26.12'
 
       - name: Cache Go build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -246,7 +246,7 @@ jobs:
 
       - name: Verify Go version
         run: |
-          go version | grep -q 'go1.26.11'
+          go version | grep -q 'go1.26.12'
 
       # Docker setup for GoReleaser
       - name: Set up QEMU

@@ -285,6 +285,12 @@
       v-model:auto-pause7d-threshold="autoPause7dThreshold"
     />
 
+    <OpenAIAutoResetCreditFields
+      v-if="account?.type === 'oauth' && !isSparkShadow"
+      v-model="autoResetCredit"
+      :state="account.extra?.codex_auto_reset_credit_state"
+    />
+
     <!-- Long-Context Billing -->
     <div
       v-if="account?.platform === 'openai' && !isSparkShadow && (account?.type === 'oauth' || account?.type === 'setup-token' || account?.type === 'apikey')"
@@ -380,6 +386,7 @@
 </template>
 
 <script setup lang="ts">
+import OpenAIAutoResetCreditFields from './OpenAIAutoResetCreditFields.vue'
 import OpenAIImageToolPolicy from '../OpenAIImageToolPolicy.vue'
 import OpenAIPassthroughModelFilterField from '@/features/admin-accounts/presentation/widgets/OpenAIPassthroughModelFilterField.vue'
 import OpenAIQuotaPauseFields from '../OpenAIQuotaPauseFields.vue'
@@ -408,7 +415,7 @@ const {
 
 const {
   addOpenAICompactModelMapping, autoPause5hDisabled, autoPause5hThreshold,
-  autoPause7dDisabled, autoPause7dThreshold, customBaseUrl, customBaseUrlEnabled, editPlanType,
+  autoResetCredit, autoPause7dDisabled, autoPause7dThreshold, customBaseUrl, customBaseUrlEnabled, editPlanType,
   excelBpsEnabled, formatDateTime, getOpenAICompactModelMappingKey, openAICompactMode,
   openAICompactModeOptions, openAICompactModelMappings, openAICompactStatusKey, planTypeOptions,
   removeOpenAICompactModelMapping, tlsFingerprintEnabled, tlsFingerprintProfileId,

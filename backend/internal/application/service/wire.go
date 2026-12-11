@@ -82,6 +82,14 @@ func ProvideOpenAIQuotaService(
 	return service
 }
 
+func ProvideOpenAIQuotaAutoResetService(accounts AccountRepository, quota *OpenAIQuotaService, recoverer *RateLimitService, idem *IdempotencyCoordinator, audit *AuditLogService, settings *SettingService, locks LeaderLockCache, cfg *config.Config) *openaiupstream.OpenAIQuotaAutoResetService {
+	svc := openaiupstream.NewOpenAIQuotaAutoResetService(accounts, quota, recoverer, idem, audit, settings, locks)
+	if cfg != nil && cfg.Deployment.WorkerEnabledResolved() {
+		svc.Start()
+	}
+	return svc
+}
+
 func ProvideOpenAIUsageSyncService(quota *OpenAIQuotaService, gateway *OpenAIGatewayService, locks LeaderLockCache, cfg *config.Config) *OpenAIUsageSyncService {
 	svc := openaiupstream.NewOpenAIUsageSyncService(quota, locks)
 	if gateway != nil {
@@ -391,6 +399,7 @@ var ProviderSet = wire.NewSet(
 
 	ProvideOpenAIQuotaService,
 	ProvideOpenAIUsageSyncService,
+	ProvideOpenAIQuotaAutoResetService,
 
 	appcnprovider.ProviderSet,
 
