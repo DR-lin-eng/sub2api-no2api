@@ -1,3 +1,4 @@
+import type { AutoResetCreditDraft } from './accountAutoResetCredit'
 import type { ComputedRef, Ref, WritableComputedRef } from 'vue'
 import type { useI18n } from 'vue-i18n'
 import type {
@@ -436,6 +437,7 @@ export interface EditAccountPolicyContext {
   addOpenAICompactModelMapping: () => void
   allowOverages: Ref<boolean>
   isSimpleMode: ComputedRef<boolean>
+  autoResetCredit: Ref<AutoResetCreditDraft>
   autoPause5hDisabled: Ref<boolean>
   autoPause5hThreshold: Ref<number | null>
   autoPause7dDisabled: Ref<boolean>

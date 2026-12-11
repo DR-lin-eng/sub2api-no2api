@@ -2,9 +2,12 @@ package openai
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -228,4 +231,52 @@ func TestIsQuotaLimitReachedSkipsResetCreditQuery(t *testing.T) {
 	require.True(t, limited)
 	require.Equal(t, 1, usageCalls)
 	require.Zero(t, detailCalls)
+}
+
+func TestAutoResetCreditCandidatesStayPrivateAndTargeted(t *testing.T) {
+	now := time.Now().UTC()
+	account := &domain.Account{ID: 100, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth, Status: domain.StatusActive, Credentials: map[string]any{"chatgpt_account_id": "fixture-parent"}}
+	repo := &stubQuotaAccountRepo{accounts: map[int64]*domain.Account{100: account}}
+	tokens := &stubQuotaTokenCache{tokens: map[string]string{domain.OpenAITokenCacheKey(account): "fixture-token"}}
+	var requests []map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/backend-api/wham/usage":
+			_, _ = w.Write([]byte(`{"rate_limit_reset_credits":{"available_count":1}}`))
+		case "/backend-api/wham/rate-limit-reset-credits":
+			_, _ = fmt.Fprintf(w, `{"available_count":1,"credits":[{"id":"private-credit-id","expires_at":%q}]}`, now.Add(time.Hour).Format(time.RFC3339))
+		case "/backend-api/wham/rate-limit-reset-credits/consume":
+			var body map[string]string
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			requests = append(requests, body)
+			_, _ = w.Write([]byte(`{"code":"ok","windows_reset":2}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	svc := NewOpenAIQuotaService(repo, nil, NewOpenAITokenProvider(repo, tokens, nil), newQuotaRedirectingFactory(srv))
+	usage, err := svc.QueryAutoResetUsage(context.Background(), 100)
+	require.NoError(t, err)
+	require.Len(t, usage.autoResetCandidates, 1)
+	require.Equal(t, "private-credit-id", usage.autoResetCandidates[0].ID)
+	public, err := json.Marshal(usage.publicUsage())
+	require.NoError(t, err)
+	require.NotContains(t, string(public), "private-credit-id")
+	for range 2 {
+		result, err := svc.ResetCreditTargeted(context.Background(), 100, "private-credit-id", "stable-redeem-id")
+		require.NoError(t, err)
+		require.Equal(t, 2, result.WindowsReset)
+	}
+	require.Len(t, requests, 2)
+	require.Equal(t, requests[0], requests[1])
+	require.Equal(t, map[string]string{"credit_id": "private-credit-id", "redeem_request_id": "stable-redeem-id"}, requests[0])
+	capture := &quotaAccountTransportCapture{responseBody: `{"code":"ok","windows_reset":2}`}
+	svc.SetHTTPUpstream(capture, nil)
+	_, err = svc.resetCreditWithAccountTransport(context.Background(), 100, "private-credit-id", "stable-redeem-id")
+	require.NoError(t, err)
+	var accountBody map[string]string
+	require.NoError(t, json.Unmarshal([]byte(capture.requestBody), &accountBody))
+	require.Equal(t, requests[0], accountBody)
 }

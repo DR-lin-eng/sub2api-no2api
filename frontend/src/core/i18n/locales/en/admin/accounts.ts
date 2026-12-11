@@ -1394,6 +1394,16 @@ export default {
       },
       usageWindow,
       claudeResetCredits,
+      autoResetCredit: {
+        title: 'Automatic reset credits',
+        hint: 'Automatically spend one reset credit when a selected quota window reaches its threshold. Disabled by default; credits cannot be refunded.',
+        condition5h: 'Use the 5h window', condition7d: 'Use the 7d window',
+        threshold5h: '5h threshold (%)', threshold7d: '7d threshold (%)',
+        conditionRequired: 'Select at least one automatic reset condition.',
+        thresholdInvalid: 'Selected thresholds must be between 0.1% and 100%.',
+        statusLabel: 'Automatic reset status',
+        status: { checking: 'Checking', available: 'Credits available', resetting: 'Redeeming', success: 'Reset successful', no_credit: 'No credits', failed: 'Failed' },
+      },
       openaiQuotaReset: {
         count: 'Credits', reset: 'Reset', localStats: 'Local counters', serverUsage: 'Server token usage', serverUsageFields: { lifetimeTokens: 'Lifetime tokens', peakDailyTokens: 'Peak daily tokens', longestRunningTurnSec: 'Longest running turn', currentStreakDays: 'Current streak', longestStreakDays: 'Longest streak', dailyBucket: 'Daily tokens', dailyBucketsSummary: 'Daily breakdown ({count})', currentResetCycleTokens: 'Current reset-cycle tokens', approximate: 'approx.' },
         countTooltipLoad: 'Server data is loaded by the Query button',

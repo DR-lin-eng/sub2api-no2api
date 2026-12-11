@@ -270,6 +270,9 @@ func (s *DefaultOpenAIAccountScheduler) IsAccountRequestCompatibleReason(ctx con
 	// rechecks won't reach healthy accounts that fell outside TopK — manifesting as
 	// "no available accounts" even though healthy ones exist.
 	if paused, decision := ShouldAutoPauseOpenAIAccountByQuota(ctx, account); paused {
+		if decision.Reason != "" {
+			return false, decision.Reason
+		}
 		reason := "quota_auto_pause"
 		if decision.Window != "" {
 			reason += "_" + decision.Window

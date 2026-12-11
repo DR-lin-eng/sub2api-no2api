@@ -1,3 +1,4 @@
+import { readAutoResetCredit } from '../accountAutoResetCredit'
 import { computed, reactive, ref, watch } from 'vue'
 import type { useI18n } from 'vue-i18n'
 import type {
@@ -156,6 +157,7 @@ const ollamaCloudAccountMode = ref<'ollama_legacy' | 'ollama_credits'>('ollama_l
   const upstreamRequestIdHeader = ref('')
   const interceptWarmupRequests = ref(false)
   const autoPauseOnExpired = ref(false)
+  const autoResetCredit = ref(readAutoResetCredit())
   const autoPause5hThreshold = ref<number | null>(null)
   const autoPause7dThreshold = ref<number | null>(null)
   const autoPause5hDisabled = ref(false)
@@ -474,6 +476,7 @@ const codexRequestCompressionEnabled = ref(true)
     antigravityProjectId,
     antigravityWhitelistModels,
     autoDisableOnUpstreamInsufficientBalance,
+    autoResetCredit,
     autoPause5hDisabled,
     autoPause5hThreshold,
     autoPause7dDisabled,

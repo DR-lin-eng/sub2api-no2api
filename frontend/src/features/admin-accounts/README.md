@@ -92,3 +92,5 @@ OpenAI 与 Anthropic API-key 的 WebSearch 模拟共用已有三态字段和全�
 extra 和模型来源名单仍由原 payload owner 保存。`OpenAIQuotaResetCell.vue` 展示实际观测时间，
 刷新失败保留旧窗口，账号切换和卸载使在途查询失效。启用和回退要求见
 [后续同步](../../../../docs/UPSTREAM_SYNC_20261116_FOLLOWUP.md)。
+
+`presentation/accountAutoResetCredit.ts` 还原和校验自动重置草稿，`OpenAIAutoResetCreditFields.vue` 提供独立 5h/7d 条件和阈值，`OpenAIAutoResetCreditStatus.vue` 展示账号列表状态。缺省关闭；开启至少选一窗；不把服务运行态随编辑写回。

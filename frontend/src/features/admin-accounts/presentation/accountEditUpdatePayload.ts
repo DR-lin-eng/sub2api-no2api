@@ -1,3 +1,4 @@
+import { applyAutoResetCredit, autoResetCreditError } from './accountAutoResetCredit'
 import { applyCodexImageToolExtra, applyOpenAIAutoPauseExtra } from './openAIAccountPolicies'
 import { applyOpenAIImageSizeTiersToExtra, type OpenAIImageSizeTier } from './openaiImageSizeTiers'
 import { supportsAccountQuota } from '@/features/admin-accounts/presentation/accountQuota'
@@ -124,6 +125,7 @@ type EditorFields =
   Pick<
     EditAccountPolicyContext,
     | 'allowOverages'
+    | 'autoResetCredit'
     | 'autoPause5hDisabled'
     | 'autoPause5hThreshold'
     | 'autoPause7dDisabled'
@@ -1175,5 +1177,15 @@ export function buildEditAccountUpdatePayload(
   applyQuotaExtra(payload, account, context)
   applyAPIKeyBalanceExtra(payload, account, context)
   if (!applyUpstreamRequestIDHeaderExtra(payload, account, context)) return null
+  const draft = context.autoResetCredit?.value
+  if (account.platform === 'openai' && account.type === 'oauth' && !context.isSparkShadow.value && draft) {
+    const error = autoResetCreditError(draft)
+    if (error) { context.notifications.showError(context.t(error === 'conditionRequired' ? 'admin.accounts.autoResetCredit.conditionRequired' : 'admin.accounts.autoResetCredit.thresholdInvalid')); return null }
+  }
+  if (payload.extra || (account.platform === 'openai' && account.type === 'oauth' && draft)) {
+    const resetExtra = { ...((payload.extra as UpdatePayload | undefined) || account.extra || {}) }
+    applyAutoResetCredit(resetExtra, account, draft)
+    payload.extra = resetExtra
+  }
   return payload
 }

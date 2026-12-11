@@ -104,6 +104,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		nil, // accountQuality
 		nil, // oauthModelSync
 		nil, // openAIUsageSync
+		nil, // openAIAutoReset
 		nil, // backupSvc
 		nil, // paymentOrderExpiry
 		nil, // channelMonitorRunner

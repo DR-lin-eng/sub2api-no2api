@@ -15,7 +15,7 @@ func ShouldAutoPauseOllamaAccountByQuota(ctx context.Context, account *domain.Ac
 	if snapshot == nil || snapshot.Status != domain.OllamaCloudUsageStatusOK || snapshot.Data == nil {
 		return false
 	}
-	five, seven := resolveOpenAIQuotaAutoPauseThresholds(ctx, account)
+	five, seven := ResolveOpenAIQuotaAutoPauseThresholds(ctx, account)
 	if five <= 0 {
 		five = 1
 	}
@@ -30,7 +30,7 @@ func ShouldAutoPauseOllamaAccountByQuota(ctx context.Context, account *domain.Ac
 	}{
 		{snapshot.Data.FiveHour, five, "auto_pause_5h_disabled"}, {snapshot.Data.SevenDay, seven, "auto_pause_7d_disabled"},
 	} {
-		if value.window != nil && !resolveAccountExtraBool(account.Extra, value.disabled) && value.window.ResetAt != nil && value.window.ResetAt.After(now) && value.window.UsedPercent >= value.threshold*100 {
+		if value.window != nil && !ResolveAccountExtraBool(account.Extra, value.disabled) && value.window.ResetAt != nil && value.window.ResetAt.After(now) && value.window.UsedPercent >= value.threshold*100 {
 			return true
 		}
 	}

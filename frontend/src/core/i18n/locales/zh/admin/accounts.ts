@@ -388,6 +388,16 @@ export default {
       },
       usageWindow,
       claudeResetCredits,
+      autoResetCredit: {
+        title: '自动使用重置卡',
+        hint: '选中的额度窗口达到阈值时，自动消耗一张重置卡。默认关闭，重置卡消耗后不可退回。',
+        condition5h: '以 5h 窗口触发', condition7d: '以 7d 窗口触发',
+        threshold5h: '5h 触发阈值（%）', threshold7d: '7d 触发阈值（%）',
+        conditionRequired: '请至少选择一个自动重置条件。',
+        thresholdInvalid: '所选窗口的阈值须在 0.1% 至 100% 之间。',
+        statusLabel: '自动重置状态',
+        status: { checking: '查询中', available: '有可用重置卡', resetting: '兑换中', success: '重置成功', no_credit: '无可用重置卡', failed: '失败' },
+      },
       openaiQuotaReset: {
         count: '次数', reset: '重置', localStats: '本地计数', serverUsage: '服务端 Token 用量', serverUsageFields: { lifetimeTokens: '累计 Token', peakDailyTokens: '单日峰值 Token', longestRunningTurnSec: '最长运行轮次', currentStreakDays: '当前连续天数', longestStreakDays: '最长连续天数', dailyBucket: '每日 Token', dailyBucketsSummary: '每日明细（{count} 天）', currentResetCycleTokens: '本次重置周期 Token', approximate: '估算' },
         countTooltipLoad: '服务端数据由「查询」按钮加载',

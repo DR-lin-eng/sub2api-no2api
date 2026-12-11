@@ -7,3 +7,5 @@
 仓储与缓存接口归 ports，写入令牌、分组租约、引擎状态和调度请求值归 domain。高级调度配置继续读取 settings 的同一共享缓存。wire.go 导出 ProviderSet，按原时机启动并发清理、限流和快照后台工作。
 
 测试：在 backend 目录运行 `go test -race -tags=unit ./internal/application/scheduler/...`。网关组合测试继续验证真实候选重查、分组迁移、并发释放和身份亲和。
+
+`openai_quota_auto_reset.go` 按独立窗口检查自动兑换阈值，并通过小接口发送有界通知；不导入提供方服务、不在候选过滤中访问数据库或上游。原普通暂停规则和无显式容量冷却时的重试预算继续生效。

@@ -64,6 +64,7 @@ type openAIRateLimitResetCreditDetails struct {
 	AvailableCreditCount int
 	CreditListPresent    bool
 	Credits              []gatewayprotocol.OpenAIRateLimitResetCreditDetail
+	AutoResetCandidates  []openAIAutoResetCreditCandidate
 	earliestCreditID     string
 	earliestCreditExpiry time.Time
 }
@@ -105,6 +106,7 @@ func ParseOpenAIRateLimitResetCreditDetails(body []byte) (openAIRateLimitResetCr
 	var earliestExpiry time.Time
 	earliestID := ""
 	namedCredits := 0
+	candidates := make([]openAIAutoResetCreditCandidate, 0, len(rawCredits))
 	for _, raw := range rawCredits {
 		if raw == nil {
 			continue
@@ -129,6 +131,7 @@ func ParseOpenAIRateLimitResetCreditDetails(body []byte) (openAIRateLimitResetCr
 		}
 		credits = append(credits, gatewayprotocol.OpenAIRateLimitResetCreditDetail{ExpiresAt: expiresAt})
 		id := strings.TrimSpace(appsettings.FirstNonEmpty(raw.ID, raw.CreditID, raw.CreditIDCamel))
+		candidates = append(candidates, openAIAutoResetCreditCandidate{ID: id, ExpiresAt: expiresAt})
 		if expires, err := time.Parse(time.RFC3339, expiresAt); err == nil && id != "" {
 			namedCredits++
 			if earliestID == "" || expires.Before(earliestExpiry) {
@@ -144,6 +147,7 @@ func ParseOpenAIRateLimitResetCreditDetails(body []byte) (openAIRateLimitResetCr
 		AvailableCreditCount: availableCreditCount,
 		CreditListPresent:    creditListPresent,
 		Credits:              credits,
+		AutoResetCandidates:  candidates,
 		earliestCreditID:     earliestID,
 		earliestCreditExpiry: earliestExpiry,
 	}, nil

@@ -879,3 +879,7 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 - `gateway.codex_model_specific_instructions`（默认关闭）开启后，未携带 instructions 的 gpt-5.6、gpt-6-sol、gpt-6-luna 请求使用各自的 Codex 基础提示词（openai/codex rust-v0.172.0）；关闭时沿用原有提示词选择。
 - `gateway.ollama_cloud_usage_429_cooldown`（默认关闭）开启后，Ollama Cloud 用量账号收到 429 且账号上已缓存的用量快照（30 分钟内）证明 5h/7d 窗口耗尽时，冷却到该窗口重置点（只延长不缩短）；快照不能证明耗尽时沿用原有 429 处理。请求路径不发起上游探测，也不排队。
 - `gateway.upstream_tcp_dead_peer`（默认关闭）开启后，网关上游 HTTP 与账号 IPv6 出口 dialer 使用 TCP keepalive 探针和 Linux `TCP_USER_TIMEOUT`；默认连接参数不变。
+
+## OpenAI 自动重置卡
+
+账号级 `auto_reset_credit_enabled` 缺省关闭。启用后，当前 scheduler 只按快照判断独立 5h/7d 触发窗口并通知 upstream/openai worker；quota 显式查询成功也发送轻量信号。worker 以有界队列和已启用账号 ID 游标补偿扫描，账号租约与现有 PostgreSQL 幂等记录保护定向兑换。兑换后复用账号状态恢复及本地额度快照。真实卡 ID 只留在调用内，公开 DTO 与持久运行态只保留脱敏投影。启用前全节点升级、回退前关闭并排空；详见[冻结审查与升级边界](reviews/upstream-sync-20261212/README.md)。

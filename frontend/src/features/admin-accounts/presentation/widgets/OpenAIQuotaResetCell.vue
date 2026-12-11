@@ -185,6 +185,8 @@
       </details>
     </div>
 
+    <OpenAIAutoResetCreditStatus :account="account" />
+
     <div v-if="primaryResetCreditExpiry" class="space-y-1">
       <div class="flex flex-wrap items-center gap-1">
         <span
@@ -262,6 +264,7 @@
 </template>
 
 <script setup lang="ts">
+import OpenAIAutoResetCreditStatus from './OpenAIAutoResetCreditStatus.vue'
 import { ref, computed, watch, useSlots, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Account, WindowStats } from '@/types'
