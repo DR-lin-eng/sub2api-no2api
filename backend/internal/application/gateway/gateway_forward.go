@@ -125,33 +125,8 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 	}
 
 	if account != nil && account.IsAnthropicAPIKeyPassthroughEnabled() {
-		passthroughBody := parsed.Body.Bytes()
-		passthroughModel := parsed.Model
-		if passthroughModel != "" {
-			if mappedModel := account.GetMappedModel(passthroughModel); mappedModel != passthroughModel {
-				passthroughBody = s.replaceModelInBody(passthroughBody, mappedModel)
-				logger.LegacyPrintf("service.gateway", "Passthrough model mapping: %s -> %s (account: %s)", parsed.Model, mappedModel, account.Name)
-				passthroughModel = mappedModel
-			}
-		}
-		// 直通路径在此提前 return，走不到下方的整流链，因此思考摘要归一化需在这里单独做一次，
-		// 否则直通账号的流量看不到思考摘要 —— 同一个用户会因调度到的账号不同而时有时无。
-		if ThinkingDisplayNeedsOptIn(passthroughModel) {
-			if mode := gatewaySettings(s.settingService).GetThinkingDisplayMode(ctx); mode != appsettings.ThinkingDisplayModeOff {
-				if rewritten, applied := NormalizeAnthropicThinkingDisplay(passthroughBody, passthroughModel, mode, parsed.Stream); applied {
-					passthroughBody = rewritten
-					logger.LegacyPrintf("service.gateway", "Passthrough: normalized thinking display for %s (mode=%s, account: %s)", passthroughModel, mode, account.Name)
-				}
-			}
-		}
-		return s.forwardAnthropicAPIKeyPassthroughWithInput(ctx, c, account, anthropicPassthroughForwardInput{
-			Body:          passthroughBody,
-			Parsed:        parsed,
-			RequestModel:  passthroughModel,
-			OriginalModel: parsed.Model,
-			RequestStream: parsed.Stream,
-			StartTime:     startTime,
-		})
+		input := s.prepareAnthropicPassthrough(ctx, account, parsed, startTime)
+		return s.forwardAnthropicAPIKeyPassthroughWithInput(ctx, c, account, input)
 	}
 
 	if account != nil && account.IsBedrock() {
@@ -1081,4 +1056,34 @@ func (s *GatewayService) isStickyAccountUpstreamRestricted(ctx context.Context, 
 		return false
 	}
 	return s.isUpstreamModelRestrictedByChannel(ctx, *groupID, account, requestedModel)
+}
+
+func (s *GatewayService) prepareAnthropicPassthrough(ctx context.Context, account *domain.Account, parsed *gatewayprotocol.ParsedRequest, startTime time.Time) anthropicPassthroughForwardInput {
+	passthroughBody := parsed.Body.Bytes()
+	passthroughModel := parsed.Model
+	if passthroughModel != "" {
+		if mappedModel := account.GetMappedModel(passthroughModel); mappedModel != passthroughModel {
+			passthroughBody = s.replaceModelInBody(passthroughBody, mappedModel)
+			logger.LegacyPrintf("service.gateway", "Passthrough model mapping: %s -> %s (account: %s)", parsed.Model, mappedModel, account.Name)
+			passthroughModel = mappedModel
+		}
+	}
+	// 直通路径在此提前 return，走不到下方的整流链，因此思考摘要归一化需在这里单独做一次，
+	// 否则直通账号的流量看不到思考摘要 —— 同一个用户会因调度到的账号不同而时有时无。
+	if ThinkingDisplayNeedsOptIn(passthroughModel) {
+		if mode := gatewaySettings(s.settingService).GetThinkingDisplayMode(ctx); mode != appsettings.ThinkingDisplayModeOff {
+			if rewritten, applied := NormalizeAnthropicThinkingDisplay(passthroughBody, passthroughModel, mode, parsed.Stream); applied {
+				passthroughBody = rewritten
+				logger.LegacyPrintf("service.gateway", "Passthrough: normalized thinking display for %s (mode=%s, account: %s)", passthroughModel, mode, account.Name)
+			}
+		}
+	}
+	return anthropicPassthroughForwardInput{
+		Body:          passthroughBody,
+		Parsed:        parsed,
+		RequestModel:  passthroughModel,
+		OriginalModel: parsed.Model,
+		RequestStream: parsed.Stream,
+		StartTime:     startTime,
+	}
 }

@@ -303,7 +303,11 @@ func ApplyUsageBilling(ctx context.Context, requestID string, usageLog *domain.U
 
 	result, err := repo.Apply(billingCtx, cmd)
 	if err != nil {
+		slog.Error("usage billing acknowledgement failed", "request_id", cmd.RequestID, "api_key_id", cmd.APIKeyID, "request_fingerprint", cmd.RequestFingerprint, "error", err)
 		return false, err
+	}
+	if result != nil {
+		appbilling.AcknowledgeBilling(ctx)
 	}
 
 	if result == nil || !result.Applied {
@@ -551,7 +555,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *RecordUsage
 	}
 	if apiKey.GroupID != nil && apiKey.Group != nil {
 		groupDefault := apiKey.Group.RateMultiplier
-		multiplier = s.ResolveUserGroupRateMultiplier(ctx, user.ID, *apiKey.GroupID, groupDefault)
+		multiplier = appbilling.RateForKey(ctx, apiKey, user.ID, *apiKey.GroupID, groupDefault, s.ResolveUserGroupRateMultiplier)
 	}
 	// token 倍率叠加高峰因子（token 计费含图片 token，图片按次倍率不受影响）。高峰因子按请求时刻现算，
 	// 不并入上面的 getUserGroupRateMultiplier，以免污染 user:group 倍率缓存。

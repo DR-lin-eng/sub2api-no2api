@@ -124,7 +124,7 @@ func (s *GatewayService) loadCompositeModelOwnership(ctx context.Context, groupI
 	}
 	if s.modelsListCache != nil {
 		if generation == s.compositeOwnershipGeneration.Load() && len(model) <= 512 && s.modelsListCache.ItemCount() < 1024 {
-			s.modelsListCache.Set(cacheKey, cloneCompositeModelOwnership(ownership), s.modelsListCacheTTL)
+			s.storeModelsListCache(cacheKey, cloneCompositeModelOwnership(ownership))
 		}
 	}
 	return ownership, nil

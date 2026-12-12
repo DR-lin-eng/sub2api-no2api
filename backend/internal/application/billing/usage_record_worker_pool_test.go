@@ -496,3 +496,42 @@ func TestUsageRecordWorkerPool_ResizeAndLogDropBranches(t *testing.T) {
 		pool.logDrop("full")
 	})
 }
+
+func TestSubmitBillingWaitsForDurableAcceptanceOnly(t *testing.T) {
+	pool := NewUsageRecordWorkerPoolWithOptions(UsageRecordWorkerPoolOptions{WorkerCount: 1, QueueSize: 1, TaskTimeout: time.Second})
+	defer pool.Stop()
+	started, commit, logs := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	defer close(logs)
+	returned := make(chan UsageRecordSubmitMode, 1)
+	go func() {
+		returned <- pool.SubmitBilling(func(ctx context.Context) {
+			close(started)
+			<-commit
+			detached, cancel := DetachedBillingContext(ctx)
+			defer cancel()
+			AcknowledgeBilling(detached)
+			AcknowledgeBilling(detached)
+			<-logs
+		})
+	}()
+	<-started
+	select {
+	case <-returned:
+		t.Error("acknowledged an in-memory-only task")
+	default:
+	}
+	close(commit)
+	select {
+	case mode := <-returned:
+		require.False(t, mode.Dropped())
+	case <-time.After(time.Second):
+		t.Fatal("waiting for log sink after durable acceptance")
+	}
+}
+func TestSubmitBillingAlwaysUnblocksOnWorkerExit(t *testing.T) {
+	pool := NewUsageRecordWorkerPoolWithOptions(UsageRecordWorkerPoolOptions{WorkerCount: 1, QueueSize: 1, TaskTimeout: time.Second})
+	require.False(t, pool.SubmitBilling(func(ctx context.Context) { panic("worker") }).Dropped())
+	require.False(t, pool.SubmitBilling(func(ctx context.Context) {}).Dropped())
+	pool.Stop()
+	require.True(t, pool.SubmitBilling(func(ctx context.Context) { t.Error("stopped pool ran task") }).Dropped())
+}

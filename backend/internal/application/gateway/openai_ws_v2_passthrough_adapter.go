@@ -746,32 +746,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	firstClientMessage = normalizeCodexBootstrapForOpenAIWS(account.ID, 1, firstClientMessage)
 	firstClientMessage = s.normalizeOpenAIRequestTimezone(ctx, nil, account, firstClientMessage, "ws")
 	visibleOutputTTFT := s.useOpenAIVisibleOutputTTFT(ctx)
-	if isOpenAIResponsesLiteWebSocketPayload(firstClientMessage) {
-		liteFirstMessage, _, liteErr := normalizeOpenAIResponsesLitePayloadForAccount(firstClientMessage, account)
-		if liteErr != nil {
-			return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, liteErr.Error(), liteErr)
-		}
-		firstClientMessage = liteFirstMessage
-	}
-	if account.IsOpenAIOAuth() {
-		responsesLite := isOpenAIResponsesLiteHeader(c.GetHeader(gatewayprotocol.ResponsesLiteHeader)) || isOpenAIResponsesLiteWebSocketPayload(firstClientMessage)
-		replayMessage, _, replayErr := normalizeOpenAIOAuthReplayHistoryForAccount(firstClientMessage, account, false, responsesLite)
-		if replayErr != nil {
-			return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", replayErr)
-		}
-		firstClientMessage = replayMessage
-	}
-	nextFirstMessage, firstRequestedReasoningEffort, policyErr := applyOpenAIWSReasoningEffortPolicy(firstClientMessage, hooks)
-	if policyErr != nil {
-		return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
-	}
-	firstClientMessage = nextFirstMessage
-	if account.Platform == domain.PlatformOpenAI {
-		if sanitized, changed, sanitizeErr := sanitizeOpenAIResponsesAccessPrograms(firstClientMessage); sanitizeErr != nil {
-			return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", sanitizeErr)
-		} else if changed {
-			firstClientMessage = sanitized
-		}
+	firstClientMessage, firstRequestedReasoningEffort, frameErr := preparePassthroughFirstFrame(c, account, firstClientMessage, hooks)
+	if frameErr != nil {
+		return frameErr
 	}
 	fingerprintIDs := resolveCodexFingerprintIDsFromGinContext(account, c)
 	requestModel := strings.TrimSpace(gjson.GetBytes(firstClientMessage, "model").String())
@@ -1824,4 +1801,36 @@ func logOpenAIWSV2Passthrough(format string, args ...any) {
 		"[OpenAI WS v2 passthrough] %s "+format,
 		append([]any{openaiWSV2PassthroughModeFields}, args...)...,
 	)
+}
+
+// Normalize the first client frame before mapping, opening a socket or emitting output.
+func preparePassthroughFirstFrame(c *gin.Context, account *domain.Account, firstClientMessage []byte, hooks *openaiws.OpenAIWSIngressHooks) ([]byte, *string, error) {
+	if isOpenAIResponsesLiteWebSocketPayload(firstClientMessage) {
+		liteFirstMessage, _, liteErr := normalizeOpenAIResponsesLitePayloadForAccount(firstClientMessage, account)
+		if liteErr != nil {
+			return nil, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, liteErr.Error(), liteErr)
+		}
+		firstClientMessage = liteFirstMessage
+	}
+	if account.IsOpenAIOAuth() {
+		responsesLite := isOpenAIResponsesLiteHeader(c.GetHeader(gatewayprotocol.ResponsesLiteHeader)) || isOpenAIResponsesLiteWebSocketPayload(firstClientMessage)
+		replayMessage, _, replayErr := normalizeOpenAIOAuthReplayHistoryForAccount(firstClientMessage, account, false, responsesLite)
+		if replayErr != nil {
+			return nil, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", replayErr)
+		}
+		firstClientMessage = replayMessage
+	}
+	nextFirstMessage, firstRequestedReasoningEffort, policyErr := applyOpenAIWSReasoningEffortPolicy(firstClientMessage, hooks)
+	if policyErr != nil {
+		return nil, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
+	}
+	firstClientMessage = nextFirstMessage
+	if account.Platform == domain.PlatformOpenAI {
+		if sanitized, changed, sanitizeErr := sanitizeOpenAIResponsesAccessPrograms(firstClientMessage); sanitizeErr != nil {
+			return nil, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", sanitizeErr)
+		} else if changed {
+			firstClientMessage = sanitized
+		}
+	}
+	return firstClientMessage, firstRequestedReasoningEffort, nil
 }

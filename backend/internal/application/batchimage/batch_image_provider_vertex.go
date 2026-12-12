@@ -20,6 +20,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 )
 
 const (
@@ -1020,7 +1021,11 @@ func doVertexDecodeJSON(client *http.Client, req *http.Request, out any) error {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return readVertexAPIError(resp)
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	body, err := httpbody.ReadAllLimited(resp.Body, 1<<20)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, out)
 }
 
 func doVertexNoBody(client *http.Client, req *http.Request) error {

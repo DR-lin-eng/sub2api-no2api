@@ -2,16 +2,16 @@ package protocol
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/gin-gonic/gin"
 )
 
-var ErrUpstreamResponseBodyTooLarge = errors.New("upstream response body too large")
+var ErrUpstreamResponseBodyTooLarge = httpbody.ErrTooLarge
 
 func ResolveUpstreamResponseReadLimit(cfg *config.Config) int64 {
 	if cfg != nil && cfg.Gateway.UpstreamResponseReadMaxBytes > 0 {
@@ -21,21 +21,10 @@ func ResolveUpstreamResponseReadLimit(cfg *config.Config) int64 {
 }
 
 func ReadUpstreamResponseBodyLimited(reader io.Reader, maxBytes int64) ([]byte, error) {
-	if reader == nil {
-		return nil, errors.New("response body is nil")
-	}
 	if maxBytes <= 0 {
 		maxBytes = config.DefaultUpstreamResponseReadMaxBytes
 	}
-
-	body, err := io.ReadAll(io.LimitReader(reader, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(body)) > maxBytes {
-		return nil, fmt.Errorf("%w: limit=%d", ErrUpstreamResponseBodyTooLarge, maxBytes)
-	}
-	return body, nil
+	return httpbody.ReadAllLimited(reader, maxBytes)
 }
 
 // TooLargeWriter 在响应超限时向客户端写格式化的错误响应。

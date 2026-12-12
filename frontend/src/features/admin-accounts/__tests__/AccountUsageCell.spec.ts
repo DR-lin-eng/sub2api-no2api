@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
+import { createAccountUsageCache, accountUsageCacheKey } from '../presentation/composables/useAccountUsageCache'
 import AccountUsageCell from '@/features/admin-accounts/presentation/widgets/AccountUsageCell.vue'
 import type { Account } from '@/types'
 
@@ -70,6 +71,34 @@ describe('AccountUsageCell', () => {
         dispatchEvent: vi.fn(),
       }))
     })
+  })
+
+  it('shares pending and completed usage across 25 remounted rows and isolates refreshes', async () => {
+    const cache = createAccountUsageCache()
+    getUsage.mockResolvedValue({ antigravity_quota: {} })
+    const row = (id: number) => mount(AccountUsageCell, {
+      props: { account: makeAccount({ id }) },
+      global: { provide: { [accountUsageCacheKey]: cache }, stubs: { UsageProgressBar: true, AccountQuotaInfo: true } }
+    })
+    const first = Array.from({ length: 25 }, (_, index) => row(index + 1))
+    const extra = row(1)
+    await flushPromises()
+    expect(getUsage).toHaveBeenCalledTimes(25)
+    extra.unmount()
+    first.forEach(wrapper => wrapper.unmount())
+    const second = Array.from({ length: 25 }, (_, index) => row(index + 1))
+    await flushPromises()
+    expect(getUsage).toHaveBeenCalledTimes(25)
+    await second[0].setProps({ account: makeAccount({ id: 1, updated_at: '2026-10-02T00:00:00Z' }) })
+    expect(getUsage).toHaveBeenCalledTimes(26)
+    await Promise.all(second.map(wrapper => wrapper.setProps({ manualRefreshToken: 1 })))
+    await flushPromises()
+    expect(getUsage).toHaveBeenCalledTimes(51)
+    second.forEach(wrapper => wrapper.unmount())
+    cache.clear()
+    const third = row(1)
+    expect(getUsage).toHaveBeenCalledTimes(52)
+    third.unmount()
   })
 
   it('renders eligible Ollama Cloud state inside the unified usage cell', () => {

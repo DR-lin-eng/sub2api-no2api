@@ -2,7 +2,6 @@ package batchimage
 
 import (
 	"archive/zip"
-	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -21,6 +20,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/linebuffer"
 )
 
 const (
@@ -282,8 +282,8 @@ func (s *BatchImageDownloadService) writeZipImages(ctx context.Context, zipWrite
 		successByID[item.CustomID] = item
 		missing[item.CustomID] = struct{}{}
 	}
-	scanner := bufio.NewScanner(resultReader)
-	scanner.Buffer(make([]byte, 0, 64*1024), batchImageDownloadScannerMaxLineBytes)
+	scanner, releaseScanner := linebuffer.New(resultReader, batchImageDownloadScannerMaxLineBytes)
+	defer releaseScanner()
 
 	result := &BatchImageZipResult{}
 	var manifestFiles []batchImageZipManifestFile
@@ -496,8 +496,8 @@ func extractBatchImageInlineImages(raw any) []BatchImageInlineImage {
 }
 
 func findBatchImageLineImages(r io.Reader, customID string) (*BatchImageLineImages, error) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64*1024), batchImageDownloadScannerMaxLineBytes)
+	scanner, releaseScanner := linebuffer.New(r, batchImageDownloadScannerMaxLineBytes)
+	defer releaseScanner()
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {

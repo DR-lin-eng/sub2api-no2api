@@ -11,7 +11,6 @@ internal/application/gateway/gateway_claude_oauth_body.go
 internal/application/gateway/gateway_multiplatform_test.go
 internal/application/gateway/gateway_request_test.go
 internal/application/gateway/gateway_scheduling.go
-internal/application/gateway/gateway_service.go
 internal/application/gateway/gateway_upstream_response.go
 internal/application/gateway/grok_credential_failure_test.go
 internal/application/gateway/openai_account_scheduler_test.go

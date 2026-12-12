@@ -163,7 +163,7 @@ func (s *OpenAIGatewayService) multimodalImageRateMultiplier(
 		baseMultiplier = s.cfg.Default.RateMultiplier
 	}
 	if apiKey != nil && apiKey.Group != nil && groupID > 0 {
-		baseMultiplier = s.ResolveUserGroupRateMultiplier(ctx, userID, groupID, apiKey.Group.RateMultiplier)
+		baseMultiplier = appbilling.RateForKey(ctx, apiKey, userID, groupID, apiKey.Group.RateMultiplier, s.ResolveUserGroupRateMultiplier)
 	}
 	return domain.ResolveImageRateMultiplier(apiKey, baseMultiplier)
 }

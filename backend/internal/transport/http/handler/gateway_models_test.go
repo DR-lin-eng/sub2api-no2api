@@ -16,6 +16,7 @@ import (
 type gatewayModelsAccountRepoStub struct {
 	service.AccountRepository
 
+	queries int
 	byGroup map[int64][]service.Account
 }
 
@@ -42,6 +43,7 @@ type gatewayReasoningEffortOptionForTest struct {
 }
 
 func (s *gatewayModelsAccountRepoStub) ListSchedulableByGroupID(ctx context.Context, groupID int64) ([]service.Account, error) {
+	s.queries++
 	accounts, ok := s.byGroup[groupID]
 	if !ok {
 		return nil, nil
@@ -798,4 +800,26 @@ func modelIDsForTest(models []gatewayModelItemForTest) []string {
 		ids = append(ids, model.ID)
 	}
 	return ids
+}
+
+func TestCompositeCatalogSingleReadPerRequest(t *testing.T) {
+	group := int64(34)
+	for _, accounts := range [][]service.Account{nil, {{ID: 1, Platform: service.PlatformOpenAI}, {ID: 2, Platform: service.PlatformGrok}}} {
+		repo := &gatewayModelsAccountRepoStub{byGroup: map[int64][]service.Account{group: accounts}}
+		h := newGatewayModelsHandlerForTest(repo)
+		var previous string
+		for request := 1; request <= 2; request++ {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+			c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{Group: &service.Group{ID: group, Platform: service.PlatformComposite}})
+			h.Models(c)
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Equal(t, request, repo.queries)
+			if request > 1 {
+				require.JSONEq(t, previous, rec.Body.String())
+			}
+			previous = rec.Body.String()
+		}
+	}
 }

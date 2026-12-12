@@ -4,6 +4,8 @@
 
 `ProviderSet` 提供本域服务，渠道读取、定时任务、聚合报表、限流回源和邮件发送通过消费方小接口或 ports 注入。`BillingDeps` 与 `PostUsageBillingParams` 表达一次结算所需的快照，账号最后使用时间更新通过小接口协作。
 
+`SubmitBilling` 等待仓储确认或任务退出，已入内存队列的任务仍可能因进程中断而丢失。`user_group_rate_resolver.go` 优先读取请求或 WS 轮次已知倍率，兼容路径只缓存专属倍率或无覆盖状态。
+
 持久账务和幂等结算使用 `ports.UsageBillingRepository`；用量池继续使用有界排队、背压和原有同步兜底。日志批处理失败继续同步写入，超时窗口耗尽时建立新的独立窗口。数据库、Redis 与可恢复队列实现不在本包。
 
 `user_platform_quota_flusher.go` 拥有脏集批次、失败重入队和刷盘指标。定时器通过 `QuotaFlushScheduler` 绑定同一时间轮，保留 Redis 绝对值快照写入与原开关语义。

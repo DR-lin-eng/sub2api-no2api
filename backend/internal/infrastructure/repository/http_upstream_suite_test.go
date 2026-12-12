@@ -438,9 +438,11 @@ func (s *HTTPUpstreamSuite) TestVirtualClientRouteRotationEvictsOnlyMatchingPrin
 	oldRoute := platformegress.IPv6PoolRoute("2001:db8::10", 1, 1, false)
 	newRoute := platformegress.IPv6PoolRoute("2001:db8::11", 1, 2, false)
 	svc := &httpUpstreamService{clients: make(map[string]*upstreamClientEntry)}
-	svc.clients["shared-old"] = &upstreamClientEntry{accountID: 101, virtualClientKey: "chatgpt:shared", routeKey: oldRoute.CacheKey(), routeMode: platformegress.ModeIPv6Pool}
-	svc.clients["other-old"] = &upstreamClientEntry{accountID: 202, virtualClientKey: "chatgpt:other", routeKey: oldRoute.CacheKey(), routeMode: platformegress.ModeIPv6Pool}
-	svc.evictStaleAccountRoutesLocked(303, "chatgpt:shared", newRoute)
+	svc.storeClientLocked("shared-old", &upstreamClientEntry{accountID: 101, virtualClientKey: "chatgpt:shared", routeKey: oldRoute.CacheKey(), routeMode: platformegress.ModeIPv6Pool})
+	svc.storeClientLocked("other-old", &upstreamClientEntry{accountID: 202, virtualClientKey: "chatgpt:other", routeKey: oldRoute.CacheKey(), routeMode: platformegress.ModeIPv6Pool})
+	var retired retiredClients
+	svc.evictStaleAccountRoutesLocked(303, "chatgpt:shared", newRoute, &retired)
+	retired.close()
 	require.NotContains(s.T(), svc.clients, "shared-old")
 	require.Contains(s.T(), svc.clients, "other-old")
 }
@@ -592,4 +594,102 @@ func BenchmarkHTTPClientWithGrokAccessDeniedFallbackGrokSteadyState(b *testing.B
 	for b.Loop() {
 		benchmarkGrokFallbackClient = entry.clientForRequest(req)
 	}
+}
+
+type poolLockObserver struct {
+	http.RoundTripper
+	pool     *httpUpstreamService
+	unlocked bool
+}
+
+func (o *poolLockObserver) CloseIdleConnections() {
+	if o.pool.mu.TryLock() {
+		o.unlocked = true
+		o.pool.mu.Unlock()
+	}
+}
+
+func TestHTTPUpstreamConcurrentMissAndClose(t *testing.T) {
+	for _, tls := range []bool{false, true} {
+		pool, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 1}}, nil).(*httpUpstreamService)
+		require.True(t, ok)
+		entries := make(chan *upstreamClientEntry, 32)
+		for range cap(entries) {
+			go func() {
+				var entry *upstreamClientEntry
+				var err error
+				if tls {
+					entry, err = pool.getClientEntryWithTLS("", 1, 1, &tlsfingerprint.Profile{Name: "same"}, service.HTTPUpstreamProfileDefault, true, true)
+				} else {
+					entry, err = pool.acquireClient("", 1, 1)
+				}
+				if err != nil {
+					t.Error(err)
+				}
+				entries <- entry
+			}()
+		}
+		first := <-entries
+		require.NotNil(t, first)
+		for j := 1; j < cap(entries); j++ {
+			require.Same(t, first, <-entries)
+		}
+		require.EqualValues(t, cap(entries), atomic.LoadInt64(&first.inFlight))
+		_, err := pool.acquireClient("", 2, 1)
+		require.ErrorIs(t, err, errUpstreamClientLimitReached)
+		atomic.AddInt64(&first.inFlight, -int64(cap(entries)))
+		observer := &poolLockObserver{pool: pool}
+		first.client.Transport = observer
+		_, err = pool.acquireClient("", 2, 1)
+		require.NoError(t, err)
+		require.True(t, observer.unlocked)
+		require.NotContains(t, pool.accountClients, int64(1))
+		require.Len(t, pool.clients, 1)
+		require.Len(t, pool.clientAge, 1)
+	}
+}
+
+func TestHTTPUpstreamAgeHeapRefreshAndBusyRoot(t *testing.T) {
+	p, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 3}}, nil).(*httpUpstreamService)
+	require.True(t, ok)
+	first, err := p.acquireClient("", 1, 1)
+	require.NoError(t, err)
+	second := mustGetOrCreateClient(t, p, "", 2, 1)
+	third := mustGetOrCreateClient(t, p, "", 3, 1)
+	hit, err := p.acquireClient("", 2, 1)
+	require.NoError(t, err)
+	require.Same(t, second, hit)
+	atomic.AddInt64(&hit.inFlight, -1)
+	next, err := p.acquireClient("", 4, 1)
+	require.NoError(t, err)
+	require.True(t, hasEntry(p, first))
+	require.True(t, hasEntry(p, second))
+	require.False(t, hasEntry(p, third))
+	require.True(t, hasEntry(p, next))
+	require.Len(t, p.clientAge, 3)
+	for n, entry := range p.clientAge {
+		require.Equal(t, n, entry.heapIndex)
+		require.Same(t, entry, p.clients[entry.cacheKey])
+	}
+}
+
+func TestHTTPUpstreamFullyBusyBound(t *testing.T) {
+	p, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 100}}, nil).(*httpUpstreamService)
+	require.True(t, ok)
+	var last *upstreamClientEntry
+	for n := range 100 {
+		e, err := p.acquireClient("", int64(n+1), 1)
+		require.NoError(t, err)
+		last = e
+	}
+	_, err := p.acquireClient("", 101, 1)
+	require.ErrorIs(t, err, errUpstreamClientLimitReached)
+	require.Len(t, p.clients, 100)
+	require.Len(t, p.clientAge, 100)
+	atomic.AddInt64(&last.inFlight, -1)
+	_, err = p.acquireClient("", 101, 1)
+	require.NoError(t, err)
+	require.False(t, hasEntry(p, last))
+	require.Len(t, p.clients, 100)
+	require.Len(t, p.clientAge, 100)
 }

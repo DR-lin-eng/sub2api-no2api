@@ -66,6 +66,7 @@ type APIKey struct {
 type APIKeyRuntimeGroupBinding struct {
 	APIKeyGroupBinding
 	Group                   *Group  `json:"-"`
+	BillingRateKnown        bool    `json:"-"`
 	EffectiveRateMultiplier float64 `json:"effective_rate_multiplier"`
 }
 

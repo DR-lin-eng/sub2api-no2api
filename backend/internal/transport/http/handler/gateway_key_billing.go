@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -75,7 +75,7 @@ func (h *GatewayHandler) KeyBillingInfo(c *gin.Context) {
 // keyBillingInfoWithGroupResponse adds group_name/group_description only for include=group.
 type keyBillingInfoWithGroupResponse struct {
 	keyBillingInfoResponse
-	*service.BillingGroupInfo
+	*domain.BillingGroupInfo
 }
 
 // keyBillingIncludes accepts comma-separated and repeated include values; unknown sections are ignored.
@@ -90,12 +90,15 @@ func keyBillingIncludes(c *gin.Context, section string) bool {
 	return false
 }
 
-func (h *GatewayHandler) resolveKeyBillingRate(c *gin.Context, apiKey *service.APIKey) (float64, bool) {
+func (h *GatewayHandler) resolveKeyBillingRate(c *gin.Context, apiKey *domain.APIKey) (float64, bool) {
+	if rate, ok := apiKey.BillingRate(apiKey.UserID, *apiKey.GroupID); ok {
+		return rate, true
+	}
 	groupRate := apiKey.Group.RateMultiplier
 	switch apiKey.Group.Platform {
-	case service.PlatformOpenAI, service.PlatformGrok,
-		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformMultimodal:
+	case domain.PlatformOpenAI, domain.PlatformGrok,
+		domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax,
+		domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformMultimodal:
 		if h.openAIGatewayService == nil {
 			return 0, false
 		}
@@ -108,7 +111,7 @@ func (h *GatewayHandler) resolveKeyBillingRate(c *gin.Context, apiKey *service.A
 	}
 }
 
-func buildKeyBillingInfo(apiKey *service.APIKey, resolvedRate float64, now time.Time) keyBillingInfoResponse {
+func buildKeyBillingInfo(apiKey *domain.APIKey, resolvedRate float64, now time.Time) keyBillingInfoResponse {
 	groupRate := apiKey.Group.RateMultiplier
 	var userRate *float64
 	if resolvedRate != groupRate {

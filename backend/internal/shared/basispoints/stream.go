@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"sync"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/linebuffer"
 )
 
 type protocolError struct{ error }
@@ -280,8 +282,8 @@ func (b *Bridge) transformWithRepairs(ctx context.Context, reader io.Reader, wri
 }
 
 func readEvents(reader io.Reader, consume func(string, []byte) error) error {
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, 64*1024), 16<<20)
+	scanner, releaseScanner := linebuffer.New(reader, 16<<20)
+	defer releaseScanner()
 	var data strings.Builder
 	event := ""
 	flush := func() error {

@@ -2821,3 +2821,25 @@ func max(a, b int) int {
 	}
 	return b
 }
+
+func TestRecordUsageDefaultsDoNotLeakBetweenRequests(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		logs := &testutil.OpenAIRecordUsageLogRepoStub{Inserted: true}
+		commands := &openAIRecordUsageBillingRepoStub{result: &domain.UsageBillingApplyResult{Applied: true}}
+		rates := &openAIUserGroupRateRepoStub{}
+		svc := newOpenAIRecordUsageServiceWithBillingRepoForTest(logs, commands, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, rates)
+		id := int64(11)
+		for n, rate := range []float64{1, 2, 1} {
+			key := &domain.APIKey{ID: 1001, UserID: 2001, GroupID: &id, Group: &domain.Group{ID: id, RateMultiplier: rate}}
+			err := svc.RecordUsage(t.Context(), &OpenAIRecordUsageInput{
+				Result: &domain.OpenAIForwardResult{RequestID: []string{"first", "next", "last"}[n], Stream: stream, Model: "gpt-5.1", Usage: domain.OpenAIUsage{InputTokens: 2000, OutputTokens: 500}},
+				APIKey: key, User: &domain.User{ID: key.UserID}, Account: &domain.Account{ID: 3001},
+			})
+			require.NoError(t, err)
+			require.Equal(t, rate, logs.LastLog.RateMultiplier)
+			require.InDelta(t, rate*logs.LastLog.TotalCost, commands.lastCmd.BalanceCost, 1e-12)
+			require.Positive(t, commands.lastCmd.BalanceCost)
+		}
+		require.Equal(t, 1, rates.calls)
+	}
+}

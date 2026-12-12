@@ -184,3 +184,43 @@ func EligibleAPIKeyGroupBindings(apiKey *APIKey) []APIKeyRuntimeGroupBinding {
 	}
 	return out
 }
+
+// BillingRate returns the rate frozen at admission for this user and binding.
+// Old cache entries and failed rate lookups leave BillingRateKnown false.
+func (k *APIKey) BillingRate(userID, groupID int64) (float64, bool) {
+	if k == nil || userID <= 0 || groupID <= 0 || userID != k.UserID {
+		return 0, false
+	}
+	for i := range k.GroupBindings {
+		binding := &k.GroupBindings[i]
+		if binding.GroupID == groupID && binding.BillingRateKnown {
+			return binding.EffectiveRateMultiplier, true
+		}
+	}
+	return 0, false
+}
+
+type turnBillingRateKey struct{}
+
+// WithTurnBillingRate keeps the turn snapshot independent of connection routing.
+func WithTurnBillingRate(ctx context.Context, key *APIKey) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, turnBillingRateKey{}, key)
+}
+
+func RequestBillingRate(ctx context.Context, userID, groupID int64) (float64, bool) {
+	if ctx == nil {
+		return 0, false
+	}
+	if key, ok := ctx.Value(turnBillingRateKey{}).(*APIKey); ok {
+		return key.BillingRate(userID, groupID)
+	}
+	if state, _ := ctx.Value(ctxkey.APIKeyGroupRouting).(*ApiKeyGroupRoutingState); state != nil {
+		state.mu.RLock()
+		defer state.mu.RUnlock()
+		return state.ApiKey.BillingRate(userID, groupID)
+	}
+	return 0, false
+}

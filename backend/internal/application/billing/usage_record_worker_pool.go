@@ -196,6 +196,38 @@ func (p *UsageRecordWorkerPool) Submit(task UsageRecordTask) UsageRecordSubmitMo
 	return UsageRecordSubmitModeDropped
 }
 
+// SubmitBilling keeps the caller attached until the durable repository has
+// acknowledged the charge. Log writes and cache updates can finish in the
+// worker. Tasks that fail, panic or use the direct path always unblock on exit.
+func (p *UsageRecordWorkerPool) SubmitBilling(task UsageRecordTask) UsageRecordSubmitMode {
+	if task == nil {
+		return UsageRecordSubmitModeDropped
+	}
+	done := make(chan struct{})
+	complete := sync.OnceFunc(func() { close(done) })
+	mode := p.Submit(func(ctx context.Context) {
+		defer complete()
+		task(context.WithValue(ctx, billingAcknowledgedKey{}, complete))
+	})
+	if !mode.Dropped() {
+		<-done
+	}
+	return mode
+}
+
+type billingAcknowledgedKey struct{}
+
+// AcknowledgeBilling releases only a caller waiting for a successful durable
+// enqueue, direct commit or an idempotent replay. No request data is retained.
+func AcknowledgeBilling(ctx context.Context) {
+	if ctx == nil {
+		return
+	}
+	if signal, ok := ctx.Value(billingAcknowledgedKey{}).(func()); ok {
+		signal()
+	}
+}
+
 // Stats 返回当前池状态与计数器。
 func (p *UsageRecordWorkerPool) Stats() UsageRecordWorkerPoolStats {
 	if p == nil || p.pool == nil {

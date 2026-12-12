@@ -1,73 +1,104 @@
 package repository
 
 import (
-	"net/http"
-	"net/url"
+	"fmt"
+	"runtime/metrics"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
 )
 
-// httpClientSink 用于防止编译器优化掉基准测试中的赋值操作
-// 这是 Go 基准测试的常见模式，确保测试结果准确
-var httpClientSink *http.Client
-
-// BenchmarkHTTPUpstreamProxyClient 对比重复创建与复用代理客户端的开销
-//
-// 测试目的：
-// - 验证连接池复用相比每次新建的性能提升
-// - 量化内存分配差异
-//
-// 预期结果：
-// - "复用" 子测试应显著快于 "新建"
-// - "复用" 子测试应零内存分配
-func BenchmarkHTTPUpstreamProxyClient(b *testing.B) {
-	// 创建测试配置
-	cfg := &config.Config{
-		Gateway: config.GatewayConfig{ResponseHeaderTimeout: 300},
-	}
-	upstream := NewHTTPUpstream(cfg, nil)
-	svc, ok := upstream.(*httpUpstreamService)
-	if !ok {
-		b.Fatalf("类型断言失败，无法获取 httpUpstreamService")
-	}
-
-	proxyURL := "http://127.0.0.1:8080"
-	b.ReportAllocs() // 报告内存分配统计
-
-	// 子测试：每次新建客户端
-	// 模拟未优化前的行为，每次请求都创建新的 http.Client
-	b.Run("新建", func(b *testing.B) {
-		parsedProxy, err := url.Parse(proxyURL)
-		if err != nil {
-			b.Fatalf("解析代理地址失败: %v", err)
-		}
-		settings := defaultPoolSettings(cfg)
-		for i := 0; i < b.N; i++ {
-			// 每次迭代都创建新客户端，包含 Transport 分配
-			transport, err := buildUpstreamTransport(settings, parsedProxy, upstreamProtocolModeDefault)
-			if err != nil {
-				b.Fatalf("创建 Transport 失败: %v", err)
+// Includes normalization, lookup, in-flight accounting and release. Only
+// transport construction is measured, with no external network calls.
+func BenchmarkHTTPUpstreamAcquire(b *testing.B) {
+	for _, capacity := range []int{100, 1000, 5000} {
+		for _, kind := range []string{"hit", "rotate", "parallel99", "parallelHit", "parallelRotate", "tlsHit", "tlsRotate"} {
+			if capacity < 5000 && kind != "hit" && kind != "rotate" {
+				continue
 			}
-			httpClientSink = &http.Client{
-				Transport: transport,
-			}
+			b.Run(fmt.Sprintf("%d/%s", capacity, kind), func(b *testing.B) {
+				svc, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{
+					MaxUpstreamClients: capacity, ClientIdleTTLSeconds: 900, ConnectionPoolIsolation: config.ConnectionPoolIsolationAccountProxy,
+				}}, nil).(*httpUpstreamService)
+				if !ok {
+					b.Fatal("expected *httpUpstreamService")
+				}
+				tls := strings.HasPrefix(kind, "tls")
+				profile := &tlsfingerprint.Profile{Name: "test"}
+				acquire := func(id int64) {
+					var entry *upstreamClientEntry
+					var err error
+					if tls {
+						entry, err = svc.getClientEntryWithTLS("", id, 1, profile, service.HTTPUpstreamProfileDefault, true, true)
+					} else {
+						entry, err = svc.acquireClient("", id, 1)
+					}
+					if err != nil {
+						b.Error(err)
+						return
+					}
+					atomic.StoreInt64(&entry.lastUsed, time.Now().UnixNano())
+					atomic.AddInt64(&entry.inFlight, -1)
+				}
+				for id := 1; id <= capacity; id++ {
+					acquire(int64(id))
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				if !strings.HasPrefix(kind, "parallel") {
+					id := int64(capacity)
+					for range b.N {
+						if kind == "rotate" || kind == "tlsRotate" {
+							id++
+						}
+						acquire(id)
+					}
+					return
+				}
+				var sequence atomic.Int64
+				var mu sync.Mutex
+				var samples []int64
+				before := poolMutexWait()
+				b.RunParallel(func(pb *testing.PB) {
+					var elapsed []int64
+					for pb.Next() {
+						seq := sequence.Add(1)
+						id := int64(capacity)
+						if kind == "parallelRotate" || (kind == "parallel99" && seq%100 == 0) {
+							id += seq
+						}
+						if seq%17 == 0 {
+							started := time.Now()
+							acquire(id)
+							elapsed = append(elapsed, time.Since(started).Nanoseconds())
+						} else {
+							acquire(id)
+						}
+					}
+					mu.Lock()
+					samples = append(samples, elapsed...)
+					mu.Unlock()
+				})
+				b.StopTimer()
+				b.ReportMetric((poolMutexWait()-before)*1e9/float64(b.N), "mutex-ns/op")
+				if len(samples) > 0 {
+					slices.Sort(samples)
+					b.ReportMetric(float64(samples[(len(samples)-1)*99/100]), "p99-ns")
+				}
+			})
 		}
-	})
+	}
+}
 
-	// 子测试：复用已缓存的客户端
-	// 模拟优化后的行为，从缓存获取客户端
-	b.Run("复用", func(b *testing.B) {
-		// 预热：确保客户端已缓存
-		entry, err := svc.getOrCreateClient(proxyURL, 1, 1)
-		if err != nil {
-			b.Fatalf("getOrCreateClient: %v", err)
-		}
-		client := entry.client
-		b.ResetTimer() // 重置计时器，排除预热时间
-		for i := 0; i < b.N; i++ {
-			// 直接使用缓存的客户端，无内存分配
-			httpClientSink = client
-		}
-	})
+func poolMutexWait() float64 {
+	samples := []metrics.Sample{{Name: "/sync/mutex/wait/total:seconds"}}
+	metrics.Read(samples)
+	return samples[0].Value.Float64()
 }

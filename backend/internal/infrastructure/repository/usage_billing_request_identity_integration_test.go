@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -93,6 +94,12 @@ func TestUsageBillingGatewayRequestIdentity(t *testing.T) {
 						if strings.Contains(string(payload), "changed") {
 							outputTokens = 25
 						}
+						// Exercise new snapshots and retries with identical public correlations.
+						rate := []float64{1, 2, 1}[len(requestIDs)]
+						apiKey.GroupBindings = []domain.APIKeyRuntimeGroupBinding{{
+							APIKeyGroupBinding:      domain.APIKeyGroupBinding{GroupID: group.ID},
+							EffectiveRateMultiplier: rate, BillingRateKnown: true, Group: group,
+						}}
 						var record func() error
 						if platform == service.PlatformAnthropic {
 							input := &service.RecordUsageInput{
@@ -117,6 +124,8 @@ func TestUsageBillingGatewayRequestIdentity(t *testing.T) {
 						}
 						require.NoError(t, record())
 						require.NotNil(t, logs.last)
+						require.Equal(t, rate, logs.last.RateMultiplier)
+						require.InDelta(t, rate*logs.last.TotalCost, logs.last.ActualCost, 1e-8)
 						totalCost += service.QuantizeUsageBillingAmount(logs.last.ActualCost)
 						accountCost += service.QuantizeUsageBillingAmount(logs.last.TotalCost)
 						requestIDs = append(requestIDs, logs.last.RequestID)

@@ -308,8 +308,8 @@ gateway:
   # Pure-text endpoint body limit (embeddings and alpha/search), default 32 MiB.
   # 纯文本端点请求体上限（embeddings、alpha/search），默认 32 MiB。
   text_max_body_size: 33554432
-  # Max bytes to read for non-stream upstream responses (default: 8MB)
-  # 非流式上游响应体读取上限（默认 8MB）
+  # Example override for non-stream upstream responses. The built-in default is 128 MiB.
+  # 非流式上游响应体读取示例覆盖值。程序内置默认值为 128 MiB。
   upstream_response_read_max_bytes: 8388608
   # Max bytes to read for upstream model-list responses (default 8 MiB)
   # 上游模型列表响应体读取上限（默认 8 MiB）

@@ -5,19 +5,24 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/cachelimit"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	gocache "github.com/patrickmn/go-cache"
 	"golang.org/x/sync/singleflight"
 )
 
 type UserGroupRateResolver struct {
+	admission    cachelimit.Window
 	repo         ports.UserGroupRateRepository
 	cache        *gocache.Cache
 	cacheTTL     time.Duration
 	sf           *singleflight.Group
 	logComponent string
 }
+
+const userGroupRateCacheMaxEntries = 4096
 
 func NewUserGroupRateResolver(repo ports.UserGroupRateRepository, cache *gocache.Cache, cacheTTL time.Duration, sf *singleflight.Group, logComponent string) *UserGroupRateResolver {
 	if cacheTTL <= 0 {
@@ -42,49 +47,79 @@ func NewUserGroupRateResolver(repo ports.UserGroupRateRepository, cache *gocache
 	}
 }
 
+// RateForKey preserves the per-request (or per-turn) price across detached workers.
+func RateForKey(ctx context.Context, key *domain.APIKey, userID, groupID int64, fallback float64, lookup func(context.Context, int64, int64, float64) float64) float64 {
+	if rate, ok := key.BillingRate(userID, groupID); ok {
+		return rate
+	}
+	if lookup == nil {
+		return fallback
+	}
+	return lookup(ctx, userID, groupID, fallback)
+}
+
+// noUserRate is a negative lookup, never the default from the first caller.
+type noUserRate struct{}
+
+type rateGeneration interface {
+	RateCacheGeneration() uint64
+}
+
+func (r *UserGroupRateResolver) cached(key string) (any, bool) {
+	if r.cache != nil {
+		if value, ok := r.cache.Get(key); ok {
+			switch value.(type) {
+			case float64, noUserRate:
+				UserGroupRateCacheHitTotal.Add(1)
+				return value, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func resolvedRate(v any, fallback float64) float64 {
+	if rate, ok := v.(float64); ok {
+		return rate
+	}
+	return fallback
+}
+
+func (r *UserGroupRateResolver) store(key string, value any) {
+	r.admission.Set(r.cache, userGroupRateCacheMaxEntries, key, value, r.cacheTTL)
+}
+
 func (r *UserGroupRateResolver) Resolve(ctx context.Context, userID, groupID int64, groupDefaultMultiplier float64) float64 {
 	if r == nil || userID <= 0 || groupID <= 0 {
 		return groupDefaultMultiplier
 	}
-
 	key := fmt.Sprintf("%d:%d", userID, groupID)
-	if r.cache != nil {
-		if cached, ok := r.cache.Get(key); ok {
-			if multiplier, castOK := cached.(float64); castOK {
-				UserGroupRateCacheHitTotal.Add(1)
-				return multiplier
-			}
-		}
+	// A late result can only populate the old generation, including singleflight.
+	if gen, ok := r.repo.(rateGeneration); ok {
+		key += fmt.Sprintf(":%d", gen.RateCacheGeneration())
+	}
+	if v, ok := r.cached(key); ok {
+		return resolvedRate(v, groupDefaultMultiplier)
 	}
 	if r.repo == nil {
 		return groupDefaultMultiplier
 	}
 	UserGroupRateCacheMissTotal.Add(1)
-
 	value, err, shared := r.sf.Do(key, func() (any, error) {
-		if r.cache != nil {
-			if cached, ok := r.cache.Get(key); ok {
-				if multiplier, castOK := cached.(float64); castOK {
-					UserGroupRateCacheHitTotal.Add(1)
-					return multiplier, nil
-				}
-			}
+		if v, ok := r.cached(key); ok {
+			return v, nil
 		}
-
 		UserGroupRateCacheLoadTotal.Add(1)
-		userRate, repoErr := r.repo.GetByUserAndGroup(ctx, userID, groupID)
-		if repoErr != nil {
-			return nil, repoErr
+		rate, err := r.repo.GetByUserAndGroup(ctx, userID, groupID)
+		if err != nil {
+			return nil, err
 		}
-
-		multiplier := groupDefaultMultiplier
-		if userRate != nil {
-			multiplier = *userRate
+		var result any = noUserRate{}
+		if rate != nil {
+			result = *rate
 		}
-		if r.cache != nil {
-			r.cache.Set(key, multiplier, r.cacheTTL)
-		}
-		return multiplier, nil
+		r.store(key, result)
+		return result, nil
 	})
 	if shared {
 		UserGroupRateCacheSFSharedTotal.Add(1)
@@ -94,11 +129,5 @@ func (r *UserGroupRateResolver) Resolve(ctx context.Context, userID, groupID int
 		logger.LegacyPrintf(r.logComponent, "get user group rate failed, fallback to group default: user=%d group=%d err=%v", userID, groupID, err)
 		return groupDefaultMultiplier
 	}
-
-	multiplier, ok := value.(float64)
-	if !ok {
-		UserGroupRateCacheFallbackTotal.Add(1)
-		return groupDefaultMultiplier
-	}
-	return multiplier
+	return resolvedRate(value, groupDefaultMultiplier)
 }

@@ -32,10 +32,12 @@ func (r *keyBillingRouteAPIKeyRepo) GetByKeyForAuth(_ context.Context, key strin
 
 type keyBillingRouteRateRepo struct {
 	service.UserGroupRateRepository
-	lookupCalls int
+	lookupCalls   int
+	snapshotCalls int
 }
 
 func (r *keyBillingRouteRateRepo) GetByUserID(context.Context, int64) (map[int64]float64, error) {
+	r.snapshotCalls++
 	return nil, nil
 }
 
@@ -151,7 +153,8 @@ func TestGatewayRoutesKeyBillingInfoEndToEnd(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 		require.Equal(t, "sub2api.key_billing", body["object"])
 		require.Equal(t, 0.75, body["effective_rate_multiplier"])
-		require.Equal(t, 1, rateRepo.lookupCalls)
+		require.Equal(t, 1, rateRepo.snapshotCalls)
+		require.Zero(t, rateRepo.lookupCalls, "billing must reuse the admission snapshot")
 	})
 
 	t.Run("simple mode", func(t *testing.T) {
