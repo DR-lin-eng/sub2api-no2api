@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 )
 
@@ -20,7 +22,7 @@ type recaptchaVerifier struct {
 	verifyURL  string
 }
 
-func NewRecaptchaVerifier() service.RecaptchaVerifier {
+func NewRecaptchaVerifier() ports.RecaptchaVerifier {
 	sharedClient, err := httpclient.GetClient(httpclient.Options{
 		Timeout:            10 * time.Second,
 		ValidateResolvedIP: true,
@@ -31,7 +33,7 @@ func NewRecaptchaVerifier() service.RecaptchaVerifier {
 	return &recaptchaVerifier{httpClient: sharedClient, verifyURL: recaptchaVerifyURL}
 }
 
-func (v *recaptchaVerifier) VerifyToken(ctx context.Context, secretKey, token, remoteIP string) (*service.RecaptchaVerifyResponse, error) {
+func (v *recaptchaVerifier) VerifyToken(ctx context.Context, secretKey, token, remoteIP string) (*domain.RecaptchaVerifyResponse, error) {
 	formData := url.Values{}
 	formData.Set("secret", secretKey)
 	formData.Set("response", token)
@@ -48,8 +50,12 @@ func (v *recaptchaVerifier) VerifyToken(ctx context.Context, secretKey, token, r
 		return nil, fmt.Errorf("send request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	var result service.RecaptchaVerifyResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	var result domain.RecaptchaVerifyResponse
+	body, err := httpbody.ReadAllLimited(resp.Body, 1<<20)
+	if err != nil {
+		return nil, fmt.Errorf("read response: %w", err)
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
 	return &result, nil

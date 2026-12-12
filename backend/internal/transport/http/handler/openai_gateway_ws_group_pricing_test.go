@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	coderws "github.com/coder/websocket"
 	"github.com/stretchr/testify/require"
@@ -216,6 +217,30 @@ func TestRefreshOpenAIWSTurnBillingAPIKey(t *testing.T) {
 		}
 		return k
 	}
+
+	t.Run("new turn adopts its own user override", func(t *testing.T) {
+		previous := *conn
+		previous.UserID = 9
+		previous.GroupBindings = []domain.APIKeyRuntimeGroupBinding{{
+			APIKeyGroupBinding: domain.APIKeyGroupBinding{GroupID: groupID}, BillingRateKnown: true, EffectiveRateMultiplier: 1.25,
+		}}
+		current := refreshOpenAIWSTurnBillingAPIKey(t.Context(), wsTurnAPIKeyLookupFunc(func(context.Context, string) (*service.APIKey, error) {
+			return latestWith(func(k *service.APIKey) {
+				k.UserID = 9
+				k.GroupBindings = []domain.APIKeyRuntimeGroupBinding{{
+					APIKeyGroupBinding: domain.APIKeyGroupBinding{GroupID: groupID}, BillingRateKnown: true, EffectiveRateMultiplier: 2.5,
+				}}
+			}), nil
+		}), &previous)
+		a, ok := previous.BillingRate(9, groupID)
+		require.True(t, ok)
+		require.Equal(t, 1.25, a)
+		b, ok := domain.RequestBillingRate(domain.WithTurnBillingRate(t.Context(), current), 9, groupID)
+		require.True(t, ok)
+		require.Equal(t, 2.5, b)
+		_, ok = current.BillingRate(10, groupID)
+		require.False(t, ok)
+	})
 
 	t.Run("same group adopts the latest group and spending caps only", func(t *testing.T) {
 		got := refreshOpenAIWSTurnBillingAPIKey(context.Background(), wsTurnAPIKeyLookupFunc(func(ctx context.Context, key string) (*service.APIKey, error) {

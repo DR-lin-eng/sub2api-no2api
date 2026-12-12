@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,9 +17,9 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -1157,7 +1156,7 @@ func exchangeWeChatOAuthCode(ctx context.Context, cfg wechatOAuthConfig, code st
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := httpbody.ReadAllLimited(resp.Body, 1<<20)
 	if err != nil {
 		return nil, fmt.Errorf("read wechat access token response: %w", err)
 	}
@@ -1205,7 +1204,7 @@ func fetchWeChatUserInfo(ctx context.Context, tokenResp *wechatOAuthTokenRespons
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := httpbody.ReadAllLimited(resp.Body, 1<<20)
 	if err != nil {
 		return nil, fmt.Errorf("read wechat userinfo response: %w", err)
 	}

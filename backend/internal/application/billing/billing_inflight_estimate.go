@@ -7,11 +7,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
-
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 )
 
@@ -99,8 +98,8 @@ func (d InflightEstimateDeps) rates(ctx context.Context, apiKey *domain.APIKey) 
 	}
 	if apiKey != nil && apiKey.GroupID != nil && apiKey.Group != nil {
 		rate = apiKey.Group.RateMultiplier
-		if d.UserGroupRate != nil && apiKey.User != nil {
-			rate = d.UserGroupRate(ctx, apiKey.User.ID, *apiKey.GroupID, rate)
+		if apiKey.User != nil {
+			rate = RateForKey(ctx, apiKey, apiKey.User.ID, *apiKey.GroupID, rate, d.UserGroupRate)
 		}
 	}
 	return domain.ComputePeakAwareMultipliers(apiKey, rate, timezone.Now())

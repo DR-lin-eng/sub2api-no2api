@@ -674,12 +674,14 @@ Anthropic 兼容和 OpenAI 兼容 handler 分别调用自己的 `RecordUsage` �
 
 ```text
 handler success/usage
+  -> UsageRecordWorkerPool.SubmitBilling (bounded, synchronous fallback on rejection)
   -> GatewayService.RecordUsage or OpenAIGatewayService.RecordUsage
   -> BillingService.CalculateCostUnified
   -> applyUsageBilling
   -> UsageBillingRepository.Apply
-  -> queuedUsageBillingRepository (Redis Stream when enabled)
-  -> usageBillingRepository (PostgreSQL transaction + idempotency)
+  -> direct PostgreSQL settlement or durable insert into usage_billing_jobs
+  -> queued path rebuilds Redis pending projections and wakes consumers
+  -> PostgreSQL settlement + idempotency, then pending projection cleanup
   -> billing/auth/cache projection refresh + separate usage-log write
 ```
 
@@ -695,6 +697,8 @@ handler success/usage
 ### 关键不变量
 
 - `CalculateCostUnified` 是 token、按次和图片等计费模式的统一成本入口。
+- 鉴权快照记录计费倍率是否已知。普通请求和 WS 各轮使用对应分组快照，旧快照才需要走兼容查询。用户倍率写入后由管理端和数据库持久事件共同触发失效。跨节点可见时间取决于通知、事件积压和缓存 TTL。
+- `SubmitBilling` 收到持久写入确认或幂等命中后可返回，后续日志写入仍可异步运行。任务错误或异常退出同样结束等待，任务函数负责记录失败。网络输出可能早于数据库提交，排查时应按私有请求 ID、Key ID 和指纹查作业、幂等表和死信。
 - 渠道 token 定价的可选 `time_pricing` 使用请求固定的 `PricingAt` 计算；时区/时段配置编译后缓存，缺失或脏配置安全回退到 1x，不改变旧数据的升级口径。
 - 网关计费使用入口生成的私有 `UsageBillingRequestID`，不使用客户端关联头、`RequestID`/`ClientRequestID` 或上游响应 ID。异步结算保留该 ID；下游 WebSocket 为每次上游连接尝试生成独立私有 ID，再按服务端轮次派生，避免换号后轮次重置与已结算轮次冲突。后台任务保留已有的服务端任务 ID 重试语义。
 - 计费 ID 与请求指纹用于幂等；同一 ID 的不同请求不能被静默视为重复。

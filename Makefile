@@ -1,6 +1,8 @@
 .PHONY: build build-backend build-frontend build-docs-site test test-backend test-frontend test-frontend-critical check-docs check-repository-hygiene
 
 FRONTEND_CRITICAL_VITEST := \
+	src/features/admin-accounts/__tests__/ModelWhitelistSelector.spec.ts \
+	src/features/admin-accounts/presentation/composables/__tests__/useModelWhitelist.spec.ts \
 	src/common/widgets/data/__tests__/GroupOptionItem.spec.ts \
 	src/common/widgets/layout/__tests__/AppHeaderResponsive.spec.ts \
 	src/core/i18n/__tests__/routeLocaleCoverage.spec.ts \

@@ -313,6 +313,7 @@ type APIKeyService struct {
 	authBloom                 *apiKeyAuthBloom
 	authCfg                   apiKeyAuthCacheConfig
 	authGroup                 singleflight.Group
+	authEpoch                 [256]atomic.Uint64 // fixed-size invalidation stripes for in-flight fills
 	authLookupSlots           chan struct{}
 	authLookupTotal           atomic.Uint64
 	authLookupRejected        atomic.Uint64

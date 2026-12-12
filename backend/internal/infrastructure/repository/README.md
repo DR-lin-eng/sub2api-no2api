@@ -4,6 +4,10 @@
 
 ## 文件索引
 
+`http_upstream_pool.go` 管理普通与 TLS 客户端的并发构建、出口索引、空闲淘汰和锁外关闭。`http_upstream.go` 保留请求、流和传输协议处理。
+
+`user_group_rate_repo.go` 在资料更新时使用调用者的 Ent 事务，单独更新时自行提交。迁移 388 把用户倍率变更和主次分组的定价变化写入现有鉴权缓存失效事件表。
+
 `gateway_cache_integrity.go` 保存第一方 OAuth integrity 状态的共享读取与 Lua 原子 expected-state CAS。
 `account_repo_lenovo_attribution.go` 保存账号归因安装身份、请求租约和结果的凭据/状态 CAS；普通编辑与通用 Extra 补丁保留其当前状态。
 `account_repo_location.go` 原子固定账号首次位置偏移；`gateway_cache_location.go` 按固定 TTL 共享按请求生成的坐标和精度。

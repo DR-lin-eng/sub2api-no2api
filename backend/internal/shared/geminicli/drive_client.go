@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 )
 
@@ -133,7 +134,11 @@ func (c *driveClient) GetStorageQuota(ctx context.Context, accessToken, proxyURL
 		} `json:"storageQuota"`
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	body, err := httpbody.ReadAllLimited(resp.Body, 1<<20)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response: %w", err)
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 

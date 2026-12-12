@@ -10,6 +10,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/stretchr/testify/require"
 )
 
@@ -319,4 +320,27 @@ func TestPricingService_CorrectsDefaultCatalogMismatchesAndShipsNewModels(t *tes
 		_, err := billing.GetModelPricing(legacy)
 		require.NoError(t, err, "retiring model %s must stay in billing catalog", legacy)
 	}
+}
+
+type oversizedCatalog struct{ *solCatalogRemote }
+
+func (oversizedCatalog) FetchPricingJSON(context.Context, string) ([]byte, error) {
+	return nil, httpbody.ErrTooLarge
+}
+
+func TestPricingRefreshLimitPreservesWorkingCatalog(t *testing.T) {
+	cfg := &config.Config{Pricing: config.PricingConfig{RemoteURL: "https://raw.githubusercontent.com/Wei-Shaw/model-price-repo/main/model_prices_and_context_window.json", DataDir: t.TempDir()}}
+	remote := &solCatalogRemote{body: []byte(solExpiredPromoCatalog)}
+	svc := NewPricingService(cfg, remote)
+	require.NoError(t, svc.downloadPricingData())
+	savedHash := svc.localHash
+	before := svc.GetModelPricing("gpt-5.6-sol")
+	require.NotNil(t, before)
+	svc.remoteClient = oversizedCatalog{remote}
+	require.ErrorIs(t, svc.downloadPricingData(), httpbody.ErrTooLarge)
+	require.Equal(t, before, svc.GetModelPricing("gpt-5.6-sol"))
+	require.Equal(t, savedHash, svc.localHash)
+	raw, err := os.ReadFile(svc.GetPricingFilePath())
+	require.NoError(t, err)
+	require.Equal(t, remote.body, raw)
 }

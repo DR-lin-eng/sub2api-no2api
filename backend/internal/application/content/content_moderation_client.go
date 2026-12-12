@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 )
 
@@ -113,7 +114,11 @@ func (s *ContentModerationService) callModerationOnceWithInput(ctx context.Conte
 		return nil, fmt.Errorf("moderation api status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	var out ModerationAPIResponse
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	body, err := httpbody.ReadAllLimited(resp.Body, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
 		return nil, err
 	}
 	if len(out.Results) == 0 {

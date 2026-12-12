@@ -40,7 +40,7 @@ func (h *GatewayHandler) submitUsageRecordTask(parent context.Context, task serv
 	}
 	task = wrapUsageRecordTaskContext(parent, task)
 	if h.usageRecordWorkerPool != nil {
-		if mode := h.usageRecordWorkerPool.Submit(task); !mode.Dropped() {
+		if mode := h.usageRecordWorkerPool.SubmitBilling(task); !mode.Dropped() {
 			return
 		}
 		logger.L().With(

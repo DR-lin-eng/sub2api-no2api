@@ -4,21 +4,29 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sync/atomic"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 type userGroupRateRepository struct {
-	sql sqlExecutor
-	db  *sql.DB
+	generation atomic.Uint64
+	sql        sqlExecutor
+	db         *sql.DB
 }
 
 // NewUserGroupRateRepository 创建用户专属分组倍率/RPM 仓储
-func NewUserGroupRateRepository(sqlDB *sql.DB) service.UserGroupRateRepository {
+func NewUserGroupRateRepository(sqlDB *sql.DB) ports.UserGroupRateRepository {
 	return &userGroupRateRepository{sql: sqlDB, db: sqlDB}
 }
+
+// The same repository instance is shared by both gateways and the invalidation subscriber.
+func (r *userGroupRateRepository) RateCacheGeneration() uint64 { return r.generation.Load() }
+func (r *userGroupRateRepository) InvalidateUserRates()        { r.generation.Add(1) }
 
 func (r *userGroupRateRepository) beginTx(ctx context.Context) (*sql.Tx, error) {
 	if r == nil || r.db == nil {
@@ -29,12 +37,12 @@ func (r *userGroupRateRepository) beginTx(ctx context.Context) (*sql.Tx, error) 
 
 // dedupeGroupRateMultiplierEntries 按 user_id 去重，保留最后一次出现的值。
 // ON CONFLICT DO UPDATE 对同一行出现两次会直接报错，去重后才能安全写入。
-func dedupeGroupRateMultiplierEntries(entries []service.GroupRateMultiplierInput) []service.GroupRateMultiplierInput {
+func dedupeGroupRateMultiplierEntries(entries []domain.GroupRateMultiplierInput) []domain.GroupRateMultiplierInput {
 	if len(entries) < 2 {
 		return entries
 	}
 	index := make(map[int64]int, len(entries))
-	out := make([]service.GroupRateMultiplierInput, 0, len(entries))
+	out := make([]domain.GroupRateMultiplierInput, 0, len(entries))
 	for _, entry := range entries {
 		if pos, ok := index[entry.UserID]; ok {
 			out[pos] = entry
@@ -46,12 +54,12 @@ func dedupeGroupRateMultiplierEntries(entries []service.GroupRateMultiplierInput
 	return out
 }
 
-func dedupeGroupRPMOverrideEntries(entries []service.GroupRPMOverrideInput) []service.GroupRPMOverrideInput {
+func dedupeGroupRPMOverrideEntries(entries []domain.GroupRPMOverrideInput) []domain.GroupRPMOverrideInput {
 	if len(entries) < 2 {
 		return entries
 	}
 	index := make(map[int64]int, len(entries))
-	out := make([]service.GroupRPMOverrideInput, 0, len(entries))
+	out := make([]domain.GroupRPMOverrideInput, 0, len(entries))
 	for _, entry := range entries {
 		if pos, ok := index[entry.UserID]; ok {
 			out[pos] = entry
@@ -140,7 +148,7 @@ func (r *userGroupRateRepository) GetByUserIDs(ctx context.Context, userIDs []in
 }
 
 // GetByGroupID 获取指定分组下所有用户的专属配置（rate 与 rpm_override 任一非 NULL 即返回）
-func (r *userGroupRateRepository) GetByGroupID(ctx context.Context, groupID int64) ([]service.UserGroupRateEntry, error) {
+func (r *userGroupRateRepository) GetByGroupID(ctx context.Context, groupID int64) ([]domain.UserGroupRateEntry, error) {
 	query := `
 		SELECT ugr.user_id, u.username, u.email, COALESCE(u.notes, ''), u.status, ugr.rate_multiplier, ugr.rpm_override
 		FROM user_group_rate_multipliers ugr
@@ -154,9 +162,9 @@ func (r *userGroupRateRepository) GetByGroupID(ctx context.Context, groupID int6
 	}
 	defer func() { _ = rows.Close() }()
 
-	var result []service.UserGroupRateEntry
+	var result []domain.UserGroupRateEntry
 	for rows.Next() {
-		var entry service.UserGroupRateEntry
+		var entry domain.UserGroupRateEntry
 		var rate sql.NullFloat64
 		var rpm sql.NullInt32
 		if err := rows.Scan(&entry.UserID, &entry.UserName, &entry.UserEmail, &entry.UserNotes, &entry.UserStatus, &rate, &rpm); err != nil {
@@ -219,15 +227,30 @@ func (r *userGroupRateRepository) GetRPMOverrideByUserAndGroup(ctx context.Conte
 //   - 值为 nil：清空对应行的 rate_multiplier（保留 rpm_override）。
 //   - 值非 nil：upsert rate_multiplier（保留已有 rpm_override）。
 func (r *userGroupRateRepository) SyncUserGroupRates(ctx context.Context, userID int64, rates map[int64]*float64) error {
+	if tx := dbent.TxFromContext(ctx); tx != nil {
+		return syncUserRates(ctx, tx.Client(), userID, rates)
+	}
+	tx, err := r.beginTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := syncUserRates(ctx, tx, userID, rates); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func syncUserRates(ctx context.Context, exec sqlExecutor, userID int64, rates map[int64]*float64) error {
 	if len(rates) == 0 {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := exec.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rate_multiplier = NULL, updated_at = NOW()
 			WHERE user_id = $1
 		`, userID); err != nil {
 			return err
 		}
-		_, err := r.sql.ExecContext(ctx,
+		_, err := exec.ExecContext(ctx,
 			`DELETE FROM user_group_rate_multipliers WHERE user_id = $1 AND rate_multiplier IS NULL AND rpm_override IS NULL`,
 			userID)
 		return err
@@ -246,14 +269,14 @@ func (r *userGroupRateRepository) SyncUserGroupRates(ctx context.Context, userID
 	}
 
 	if len(clearGroupIDs) > 0 {
-		if _, err := r.sql.ExecContext(ctx, `
+		if _, err := exec.ExecContext(ctx, `
 			UPDATE user_group_rate_multipliers
 			SET rate_multiplier = NULL, updated_at = NOW()
 			WHERE user_id = $1 AND group_id = ANY($2)
 		`, userID, pgsql.Array(clearGroupIDs)); err != nil {
 			return err
 		}
-		if _, err := r.sql.ExecContext(ctx,
+		if _, err := exec.ExecContext(ctx,
 			`DELETE FROM user_group_rate_multipliers WHERE user_id = $1 AND group_id = ANY($2) AND rate_multiplier IS NULL AND rpm_override IS NULL`,
 			userID, pgsql.Array(clearGroupIDs)); err != nil {
 			return err
@@ -262,7 +285,7 @@ func (r *userGroupRateRepository) SyncUserGroupRates(ctx context.Context, userID
 
 	if len(upsertGroupIDs) > 0 {
 		now := time.Now()
-		_, err := r.sql.ExecContext(ctx, `
+		_, err := exec.ExecContext(ctx, `
 			INSERT INTO user_group_rate_multipliers (user_id, group_id, rate_multiplier, created_at, updated_at)
 			SELECT
 				$1::bigint,
@@ -288,7 +311,7 @@ func (r *userGroupRateRepository) SyncUserGroupRates(ctx context.Context, userID
 // 语义：
 //   - 未出现在 entries 中的用户行：rate_multiplier 归 NULL；若 rpm_override 也为 NULL 则整行删除。
 //   - 出现的用户行：upsert rate_multiplier。
-func (r *userGroupRateRepository) SyncGroupRateMultipliers(ctx context.Context, groupID int64, entries []service.GroupRateMultiplierInput) error {
+func (r *userGroupRateRepository) SyncGroupRateMultipliers(ctx context.Context, groupID int64, entries []domain.GroupRateMultiplierInput) error {
 	entries = dedupeGroupRateMultiplierEntries(entries)
 
 	keepUserIDs := make([]int64, 0, len(entries))
@@ -355,7 +378,7 @@ func (r *userGroupRateRepository) SyncGroupRateMultipliers(ctx context.Context, 
 // 语义：
 //   - 未出现的用户行：rpm_override 归 NULL；若 rate_multiplier 也为 NULL 则整行删除。
 //   - 出现的用户行：若 RPMOverride 为 nil 则清空；非 nil 则 upsert。
-func (r *userGroupRateRepository) SyncGroupRPMOverrides(ctx context.Context, groupID int64, entries []service.GroupRPMOverrideInput) error {
+func (r *userGroupRateRepository) SyncGroupRPMOverrides(ctx context.Context, groupID int64, entries []domain.GroupRPMOverrideInput) error {
 	entries = dedupeGroupRPMOverrideEntries(entries)
 
 	keepUserIDs := make([]int64, 0, len(entries))

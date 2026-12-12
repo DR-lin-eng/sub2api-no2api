@@ -115,7 +115,7 @@ func (s *APIKeyService) initAuthCache(cfg *config.Config) {
 // This should be called after the service is fully initialized.
 func (s *APIKeyService) StartAuthCacheInvalidationSubscriber(ctx context.Context) {
 	s.startAuthBloom(ctx)
-	if s.cache == nil || (s.authCacheL1 == nil && s.authNegativeCacheL1 == nil) {
+	if s.cache == nil || (s.authCacheL1 == nil && s.authNegativeCacheL1 == nil && s.userGroupRateRepo == nil) {
 		return
 	}
 	s.authInvalidationStart.Do(func() {
@@ -162,10 +162,22 @@ func (s *APIKeyService) StartAuthCacheInvalidationSubscriber(ctx context.Context
 	})
 }
 
+// Keys are SHA-256 hex. Stripe collisions only suppress a concurrent fill.
+func (s *APIKeyService) authEpochIndex(key string) uint8 {
+	if len(key) < 2 {
+		return 0
+	}
+	return key[0]*31 + key[1]
+}
+
 func (s *APIKeyService) invalidateLocalAuthCache(cacheKey string) {
 	if s == nil {
 		return
 	}
+	if cacheKey == rateInvalidationEvent {
+		s.invalidateUserRates()
+	}
+	s.authEpoch[s.authEpochIndex(cacheKey)].Add(1)
 	if s.authCacheL1 != nil {
 		s.authCacheL1.Del(cacheKey)
 	}
@@ -319,7 +331,7 @@ func (s *APIKeyService) getLocalAuthCacheEntry(cacheKey string) (*domain.APIKeyA
 	return nil, false
 }
 
-func (s *APIKeyService) getAuthCacheEntry(ctx context.Context, cacheKey string) (*domain.APIKeyAuthCacheEntry, bool) {
+func (s *APIKeyService) getAuthCacheEntry(ctx context.Context, cacheKey string, generation uint64) (*domain.APIKeyAuthCacheEntry, bool) {
 	if entry, ok := s.getLocalAuthCacheEntry(cacheKey); ok {
 		return entry, true
 	}
@@ -330,7 +342,12 @@ func (s *APIKeyService) getAuthCacheEntry(ctx context.Context, cacheKey string) 
 	if err != nil {
 		return nil, false
 	}
-	s.setAuthCacheL1(cacheKey, entry)
+	if s.authEpoch[s.authEpochIndex(cacheKey)].Load() == generation {
+		s.setAuthCacheL1(cacheKey, entry)
+		if s.authEpoch[s.authEpochIndex(cacheKey)].Load() != generation {
+			s.invalidateLocalAuthCache(cacheKey)
+		}
+	}
 	return entry, true
 }
 
@@ -364,13 +381,7 @@ func (s *APIKeyService) setAuthCacheEntry(ctx context.Context, cacheKey string, 
 }
 
 func (s *APIKeyService) deleteAuthCache(ctx context.Context, cacheKey string) {
-	s.clearAuthHotCacheEntry(cacheKey)
-	if s.authCacheL1 != nil {
-		s.authCacheL1.Del(cacheKey)
-	}
-	if s.authNegativeCacheL1 != nil {
-		s.authNegativeCacheL1.Del(cacheKey)
-	}
+	s.invalidateLocalAuthCache(cacheKey)
 	if s.cache == nil {
 		return
 	}
@@ -379,12 +390,12 @@ func (s *APIKeyService) deleteAuthCache(ctx context.Context, cacheKey string) {
 	_ = s.cache.PublishAuthCacheInvalidation(ctx, cacheKey)
 }
 
-func (s *APIKeyService) loadAuthCacheEntry(ctx context.Context, key, cacheKey string) (*domain.APIKeyAuthCacheEntry, error) {
+func (s *APIKeyService) loadAuthCacheEntry(ctx context.Context, key, cacheKey string, generation uint64) (*domain.APIKeyAuthCacheEntry, error) {
 	apiKey, err := s.lookupAPIKeyForAuth(ctx, key)
 	if err != nil {
 		if errors.Is(err, domain.ErrAPIKeyNotFound) {
 			entry := &domain.APIKeyAuthCacheEntry{NotFound: true}
-			if s.authCfg.negativeEnabled() {
+			if s.authCfg.negativeEnabled() && s.authEpoch[s.authEpochIndex(cacheKey)].Load() == generation {
 				// Invalid keys are attacker-controlled and high-cardinality. Keep their
 				// negative entries in the bounded process-local cache; do not amplify
 				// random-key scans into Redis writes on every instance.
@@ -400,7 +411,15 @@ func (s *APIKeyService) loadAuthCacheEntry(ctx context.Context, key, cacheKey st
 		return nil, fmt.Errorf("get api key: %w", domain.ErrAPIKeyNotFound)
 	}
 	entry := &domain.APIKeyAuthCacheEntry{Snapshot: snapshot}
-	s.setAuthCacheEntry(ctx, cacheKey, entry, s.authCfg.l2TTL)
+	epoch := &s.authEpoch[s.authEpochIndex(cacheKey)]
+	if epoch.Load() == generation {
+		s.setAuthCacheEntry(ctx, cacheKey, entry, s.authCfg.l2TTL)
+		if epoch.Load() != generation {
+			// A cross-node invalidation raced the Redis SET. Remove the
+			// possible stale value and notify readers that could have seen it.
+			s.deleteAuthCache(ctx, cacheKey)
+		}
+	}
 	return entry, nil
 }
 
@@ -450,7 +469,13 @@ func (s *APIKeyService) hydrateAPIKeyGroupBindingsForAuth(ctx context.Context, a
 
 	var userRates map[int64]float64
 	if s.userGroupRateRepo != nil && apiKey.UserID > 0 {
-		userRates, _ = s.userGroupRateRepo.GetByUserID(ctx, apiKey.UserID)
+		rates, err := s.userGroupRateRepo.GetByUserID(ctx, apiKey.UserID)
+		if err == nil {
+			userRates = rates
+			if userRates == nil {
+				userRates = map[int64]float64{}
+			}
+		}
 	}
 	for i := range bindings {
 		group := bindings[i].Group
@@ -461,6 +486,7 @@ func (s *APIKeyService) hydrateAPIKeyGroupBindingsForAuth(ctx context.Context, a
 			group, _ = s.groupRepo.GetByID(ctx, bindings[i].GroupID)
 		}
 		bindings[i].Group = group
+		bindings[i].BillingRateKnown = userRates != nil && group != nil
 		if group != nil {
 			bindings[i].EffectiveRateMultiplier = group.RateMultiplier
 		}
@@ -632,6 +658,7 @@ func (s *APIKeyService) SnapshotFromAPIKey(ctx context.Context, apiKey *domain.A
 			snapshot.GroupBindings = append(snapshot.GroupBindings, domain.APIKeyAuthGroupBindingSnapshot{
 				APIKeyGroupBinding:      binding.APIKeyGroupBinding,
 				EffectiveRateMultiplier: binding.EffectiveRateMultiplier,
+				BillingRateKnown:        binding.BillingRateKnown,
 				Group:                   apiKeyAuthGroupSnapshotFromGroup(binding.Group),
 			})
 		}
@@ -751,6 +778,7 @@ func (s *APIKeyService) SnapshotToAPIKey(key string, snapshot *domain.APIKeyAuth
 			apiKey.GroupBindings = append(apiKey.GroupBindings, domain.APIKeyRuntimeGroupBinding{
 				APIKeyGroupBinding:      binding.APIKeyGroupBinding,
 				EffectiveRateMultiplier: binding.EffectiveRateMultiplier,
+				BillingRateKnown:        binding.BillingRateKnown,
 				Group:                   apiKeyGroupFromAuthSnapshot(binding.Group),
 			})
 		}

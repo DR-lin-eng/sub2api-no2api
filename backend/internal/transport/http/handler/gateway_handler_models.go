@@ -126,6 +126,7 @@ func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bind
 	seen := make(map[string]struct{})
 	models := make([]string, 0)
 	platform := service.PlatformAnthropic
+	loaded := make(map[int64][]string, len(bindings))
 	for i := range bindings {
 		group := bindings[i].Group
 		if group == nil {
@@ -133,16 +134,19 @@ func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bind
 		}
 		platform = group.Platform
 		groupID := group.ID
-		var groupModels []string
-		if group.Platform == service.PlatformComposite {
-			groupModels = h.compositeAvailableModels(ctx, &groupID, true)
-		} else {
-			groupModels = h.gatewayService.GetAvailableModels(ctx, &groupID, group.Platform)
-			if len(groupModels) == 0 && (group.Platform != service.PlatformOpenAI || groupModels == nil) {
-				if _, ok := h.gatewayService.GetSchedulablePlatforms(ctx, &groupID)[group.Platform]; ok {
+		groupModels, ok := loaded[groupID]
+		if !ok {
+			if group.Platform == service.PlatformComposite {
+				groupModels = h.compositeAvailableModels(ctx, &groupID, true)
+			} else {
+				catalog, _ := h.gatewayService.GroupModelCatalog(ctx, &groupID)
+				var linked bool
+				groupModels, linked = catalog[group.Platform]
+				if linked && len(groupModels) == 0 && (group.Platform != service.PlatformOpenAI || groupModels == nil) {
 					groupModels = defaultModelIDsForPlatform(group.Platform)
 				}
 			}
+			loaded[groupID] = groupModels
 		}
 		if group.CustomModelsListEnabled() {
 			fallback := defaultModelIDsForPlatform(group.Platform)
@@ -176,7 +180,7 @@ func (h *GatewayHandler) compositeAvailableModels(ctx context.Context, groupID *
 	}
 	seen := make(map[string]struct{})
 	models := make([]string, 0)
-	schedulablePlatforms := h.gatewayService.GetSchedulablePlatforms(ctx, groupID)
+	catalog, _ := h.gatewayService.GroupModelCatalog(ctx, groupID)
 	for _, platform := range []string{
 		service.PlatformAnthropic, service.PlatformGemini, service.PlatformOpenAI, service.PlatformAntigravity, service.PlatformGrok,
 		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
@@ -185,9 +189,9 @@ func (h *GatewayHandler) compositeAvailableModels(ctx context.Context, groupID *
 		if platform == service.PlatformTypeSafe && !includeSystemOne {
 			continue
 		}
-		platformModels := h.gatewayService.GetAvailableModels(ctx, groupID, platform)
+		platformModels, linked := catalog[platform]
 		if len(platformModels) == 0 && (platform != service.PlatformOpenAI || platformModels == nil) {
-			if _, ok := schedulablePlatforms[platform]; ok {
+			if linked {
 				platformModels = defaultModelIDsForPlatform(platform)
 			}
 		}

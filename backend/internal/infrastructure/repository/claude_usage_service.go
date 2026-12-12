@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 )
 
@@ -21,12 +22,12 @@ const defaultUsageUserAgent = "claude-code/2.1.7"
 type claudeUsageService struct {
 	usageURL          string
 	allowPrivateHosts bool
-	httpUpstream      service.HTTPUpstream
+	httpUpstream      ports.HTTPUpstream
 }
 
 // NewClaudeUsageFetcher 创建 Claude 用量获取服务
 // httpUpstream: 可选，如果提供则支持 TLS 指纹伪装
-func NewClaudeUsageFetcher(httpUpstream service.HTTPUpstream) service.ClaudeUsageFetcher {
+func NewClaudeUsageFetcher(httpUpstream ports.HTTPUpstream) accounts.ClaudeUsageFetcher {
 	return &claudeUsageService{
 		usageURL:     defaultClaudeUsageURL,
 		httpUpstream: httpUpstream,
@@ -34,15 +35,15 @@ func NewClaudeUsageFetcher(httpUpstream service.HTTPUpstream) service.ClaudeUsag
 }
 
 // FetchUsage 简单版本，不支持 TLS 指纹（向后兼容）
-func (s *claudeUsageService) FetchUsage(ctx context.Context, accessToken, proxyURL string) (*service.ClaudeUsageResponse, error) {
-	return s.FetchUsageWithOptions(ctx, &service.ClaudeUsageFetchOptions{
+func (s *claudeUsageService) FetchUsage(ctx context.Context, accessToken, proxyURL string) (*accounts.ClaudeUsageResponse, error) {
+	return s.FetchUsageWithOptions(ctx, &accounts.ClaudeUsageFetchOptions{
 		AccessToken: accessToken,
 		ProxyURL:    proxyURL,
 	})
 }
 
 // FetchUsageWithOptions 完整版本，支持 TLS 指纹和自定义 User-Agent
-func (s *claudeUsageService) FetchUsageWithOptions(ctx context.Context, opts *service.ClaudeUsageFetchOptions) (*service.ClaudeUsageResponse, error) {
+func (s *claudeUsageService) FetchUsageWithOptions(ctx context.Context, opts *accounts.ClaudeUsageFetchOptions) (*accounts.ClaudeUsageResponse, error) {
 	if opts == nil {
 		return nil, fmt.Errorf("options is nil")
 	}
@@ -69,7 +70,7 @@ func (s *claudeUsageService) FetchUsageWithOptions(ctx context.Context, opts *se
 	var resp *http.Response
 
 	if opts.EgressRoute.Mode != "" && s.httpUpstream != nil {
-		if routed, ok := s.httpUpstream.(service.RoutedHTTPUpstream); ok {
+		if routed, ok := s.httpUpstream.(ports.RoutedHTTPUpstream); ok {
 			if opts.TLSProfile != nil {
 				resp, err = routed.DoWithTLSRoute(req, opts.EgressRoute, opts.AccountID, 0, opts.TLSProfile)
 			} else {
@@ -109,13 +110,20 @@ func (s *claudeUsageService) FetchUsageWithOptions(ctx context.Context, opts *se
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, readErr := httpbody.ReadAllLimited(resp.Body, 64<<10)
+		if readErr != nil {
+			return nil, fmt.Errorf("read Claude usage error response: %w", readErr)
+		}
 		msg := fmt.Sprintf("API returned status %d: %s", resp.StatusCode, string(body))
 		return nil, infraerrors.New(http.StatusInternalServerError, "UPSTREAM_ERROR", msg)
 	}
 
-	var usageResp service.ClaudeUsageResponse
-	if err := json.NewDecoder(resp.Body).Decode(&usageResp); err != nil {
+	body, err := httpbody.ReadAllLimited(resp.Body, 1<<20)
+	if err != nil {
+		return nil, fmt.Errorf("read response failed: %w", err)
+	}
+	var usageResp accounts.ClaudeUsageResponse
+	if err := json.Unmarshal(body, &usageResp); err != nil {
 		return nil, fmt.Errorf("decode response failed: %w", err)
 	}
 

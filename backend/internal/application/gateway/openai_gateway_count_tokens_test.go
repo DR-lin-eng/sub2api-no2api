@@ -490,3 +490,46 @@ func maxLocalInt(a, b int) int {
 	}
 	return b
 }
+
+type countedResponseBody struct {
+	*strings.Reader
+	closed bool
+}
+
+func (r *countedResponseBody) Close() error { r.closed = true; return nil }
+
+func TestTokenCountersLimitUnknownLength(t *testing.T) {
+	raw := `{"object":"response.input_tokens","input_tokens":23}`
+	for _, anthropic := range []bool{false, true} {
+		for _, delta := range []int{-1, 0, 1, -20} {
+			t.Run(fmt.Sprintf("anthropic=%t/limit=%d", anthropic, len(raw)+delta), func(t *testing.T) {
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				resp := &countedResponseBody{Reader: strings.NewReader(raw)}
+				upstream := &testutil.HttpUpstreamRecorder{Resp: &http.Response{StatusCode: 200, ContentLength: -1, Header: http.Header{}, Body: resp}}
+				svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
+				svc.cfg.Gateway.UpstreamResponseReadMaxBytes = int64(len(raw) + delta)
+				account := &domain.Account{ID: 112, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"api_key": "sk-test", "base_url": "https://api.openai.com/v1"}}
+				var err error
+				if anthropic {
+					c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", nil)
+					err = svc.ForwardCountTokensAsAnthropic(t.Context(), c, account, []byte(`{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hello"}]}`), "gpt-5.4")
+				} else {
+					c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses/input_tokens", nil)
+					err = svc.ForwardResponsesInputTokens(t.Context(), c, account, []byte(`{"model":"gpt-5.4","input":"hello"}`))
+				}
+				require.True(t, resp.closed)
+				if delta >= 0 {
+					require.NoError(t, err)
+					require.Equal(t, 200, rec.Code)
+					return
+				}
+				require.ErrorIs(t, err, gatewayprotocol.ErrUpstreamResponseBodyTooLarge)
+				require.Equal(t, 502, rec.Code)
+				require.Equal(t, -delta-1, resp.Len())
+				require.Equal(t, "upstream_error", gjson.GetBytes(rec.Body.Bytes(), "error.type").String())
+				require.Equal(t, anthropic, gjson.GetBytes(rec.Body.Bytes(), "type").String() == "error")
+			})
+		}
+	}
+}

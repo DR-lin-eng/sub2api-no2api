@@ -6,6 +6,7 @@
 | --- | --- |
 | 消费方能力契约 | `dependencies.go` |
 | 账号选择、失败排除和粘性会话 | `gateway_scheduling.go`、`openai_account_scheduler.go` |
+| 组合分组的模型目录 | `gateway_model_catalog.go` 按请求读取一次账号，区分缺省目录与显式空目录 |
 | 组合账号归属与跨平台池 | `composite_model_ownership.go`、`composite_pool_accounts.go`、`composite_pool_channel.go` |
 | 无可用账号诊断与恢复提示 | `gateway_model_availability.go`、`model_availability_diagnosis_cache.go`、`model_availability_recovery.go` |
 | 转发阶段 | `openai_gateway_forward*.go`、`gateway_forward*.go` |

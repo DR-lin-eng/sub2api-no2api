@@ -26,7 +26,7 @@ vi.mock('@/common/composables/useClipboard', () => ({
 }))
 
 import ModelWhitelistSelector from '../presentation/widgets/ModelWhitelistSelector.vue'
-import { allModels } from '../presentation/composables/useModelWhitelist'
+import { allModels, getModelsByPlatform } from '../presentation/composables/useModelWhitelist'
 
 function mountSelector(overrides: Record<string, unknown> = {}) {
   return mount(ModelWhitelistSelector, {
@@ -94,12 +94,12 @@ describe('ModelWhitelistSelector', () => {
     expect(findModelRow(wrapper, 'gpt-image-2.6-sunburst').exists()).toBe(true)
   })
 
-  it('offers the 19 OpenAI defaults in channel order and selects gpt-reserve', async () => {
+  it('offers the OpenAI defaults in channel order and selects gpt-reserve', async () => {
     const wrapper = mountSelector()
     await wrapper.get('div.cursor-pointer').trigger('click')
 
     const ids = wrapper.findAll('[data-testid="select-model"]').map(button => button.text())
-    expect(ids).toHaveLength(19)
+    expect(ids).toEqual(getModelsByPlatform('openai'))
     expect(ids.slice(0, 4)).toEqual(['codex-auto-review', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra'])
     expect(ids.at(-1)).toBe('gpt-reserve')
     expect(ids).not.toContain('gpt-5.4')
@@ -116,7 +116,7 @@ describe('ModelWhitelistSelector', () => {
 
     const models = wrapper.emitted('update:modelValue')![0][0] as string[]
     expect(models.slice(0, 3)).toEqual(selected)
-    expect(models).toHaveLength(21)
+    expect(models).toEqual([...new Set([...selected, ...getModelsByPlatform('openai')])])
     expect(models.filter(model => model === 'gpt-6.2-sol')).toHaveLength(1)
     expect(models.at(-1)).toBe('gpt-reserve')
     expect(models).not.toContain('gpt-5.2')

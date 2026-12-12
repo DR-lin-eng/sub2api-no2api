@@ -271,6 +271,18 @@ func (s *adminServiceImpl) assignDefaultSubscriptions(ctx context.Context, userI
 	}
 }
 
+func (s *adminServiceImpl) notifyUserRateChange(ctx context.Context) {
+	if publisher, ok := s.authCacheInvalidator.(interface{ PublishUserRateChange(context.Context) }); ok {
+		publisher.PublishUserRateChange(ctx)
+	} else if local, ok := s.userGroupRateRepo.(interface{ InvalidateUserRates() }); ok {
+		local.InvalidateUserRates()
+	}
+}
+
+type userRateUpdateTx interface {
+	WithUserProfileIdentityTx(context.Context, func(context.Context) error) error
+}
+
 func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *UpdateUserInput) (*domain.User, error) {
 	// 校验用户专属分组倍率：必须 > 0（nil 合法，表示清除专属倍率）
 	if input.GroupRates != nil {
@@ -371,7 +383,21 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		fields.RestrictPublicGroups = true
 	}
 
-	if err := s.userRepo.Update(ctx, user, fields); err != nil {
+	if input.GroupRates != nil {
+		tx, ok := s.userRepo.(userRateUpdateTx)
+		if !ok || s.userGroupRateRepo == nil {
+			return nil, errors.New("atomic user rate update unavailable")
+		}
+		if err := tx.WithUserProfileIdentityTx(ctx, func(txCtx context.Context) error {
+			if err := s.userRepo.Update(txCtx, user, fields); err != nil {
+				return err
+			}
+			return s.userGroupRateRepo.SyncUserGroupRates(txCtx, user.ID, input.GroupRates)
+		}); err != nil {
+			return nil, err
+		}
+		s.notifyUserRateChange(ctx)
+	} else if err := s.userRepo.Update(ctx, user, fields); err != nil {
 		return nil, err
 	}
 
@@ -389,17 +415,10 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 			input.ActorAdminID, user.ID, oldSchedulingTier, user.SchedulingTier)
 	}
 
-	// 同步用户专属分组倍率
-	if input.GroupRates != nil && s.userGroupRateRepo != nil {
-		if err := s.userGroupRateRepo.SyncUserGroupRates(ctx, user.ID, input.GroupRates); err != nil {
-			logger.LegacyPrintf("service.admin", "failed to sync user group rates: user_id=%d err=%v", user.ID, err)
-		}
-	}
-
 	if s.authCacheInvalidator != nil {
 		// RPMLimit 直接参与 billing_cache_service.checkRPM 的三级级联，
 		// allowed_groups 参与 API Key 专属分组授权判断；不失效缓存会让修改在一个 L2 TTL 内失去效果。
-		if user.Concurrency != oldConcurrency || user.Status != oldStatus || user.Role != oldRole || user.RPMLimit != oldRPMLimit || user.SchedulingTier != oldSchedulingTier || user.RestrictPublicGroups != oldRestrictPublicGroups || !sameInt64Set(user.AllowedGroups, oldAllowedGroups) {
+		if input.GroupRates != nil || user.Concurrency != oldConcurrency || user.Status != oldStatus || user.Role != oldRole || user.RPMLimit != oldRPMLimit || user.SchedulingTier != oldSchedulingTier || user.RestrictPublicGroups != oldRestrictPublicGroups || !sameInt64Set(user.AllowedGroups, oldAllowedGroups) {
 			s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, user.ID)
 		}
 	}

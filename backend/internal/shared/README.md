@@ -8,9 +8,9 @@
 | --- | --- |
 | 协议与兼容 | `anthropicfp`, `apicompat`, `claude`, `gemini`, `googleapi`, `openai_compat`, `openaitiming`, `remotecontrol` |
 | 上游客户端 | `antigravity`, `geminicli`, `openai`, `xai`, `websearch` |
-| HTTP 与网络 | `chatgptcookies`, `httpclient`, `httputil`, `ip`, `proxyurl`, `proxyutil`, `response`, `responseheaders`, `servertiming`, `urlvalidator` |
+| HTTP 与网络 | `httpbody`, `chatgptcookies`, `httpclient`, `httputil`, `ip`, `proxyurl`, `proxyutil`, `response`, `responseheaders`, `servertiming`, `urlvalidator` |
 | OAuth 与安全 | `codexsimulation`, `oauth`, `oauthstate`, `tlsfingerprint`, `logredact`, [migrationhttp](migrationhttp/README.md) |
-| 通用基础 | `ctxkey`, `errors`, [jsonx](jsonx/README.md), `logger`, `pagination`, `pgsql`, `sysutil`, `timezone`, `usagestats` |
+| 通用基础 | `cachelimit`, `linebuffer`, `ctxkey`, `errors`, [jsonx](jsonx/README.md), `logger`, `pagination`, `pgsql`, `sysutil`, `timezone`, `usagestats` |
 
 shared 包不得导入 `application`、`infrastructure`、`modules` 或 `transport`。出现业务名词和持久状态时，应建立模块或 application 端口，而不是继续扩充 shared。
 

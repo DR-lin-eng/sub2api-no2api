@@ -53,6 +53,19 @@ func TestAliasCannotExceedWatermark(t *testing.T) {
 	}
 }
 
+func TestFacadeImportWatermarkRejectsAddedImport(t *testing.T) {
+	root := fixture(t)
+	put(t, root, ".service-arch-baseline.json", `{"max_root_files":2,"legacy_files":["legacy.go"],"max_facade_import_files":{"infrastructure":1}}`)
+	put(t, root, "internal/infrastructure/one.go", `package infrastructure; import _ "github.com/DR-lin-eng/sub2api-no2api/internal/application/service"`)
+	if err := check(root); err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, "internal/infrastructure/two.go", `package infrastructure; import _ "github.com/DR-lin-eng/sub2api-no2api/internal/application/service"`)
+	if err := check(root); err == nil || !strings.Contains(err.Error(), "imports; cap is 1") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestReverseImportRejectedInEveryLayer(t *testing.T) {
 	for _, dir := range []string{"domain", "ports", "application/backup", "application/upstream/grok", "modules/payment/usecase", "modules/activitycenter/usecase", "testutil"} {
 		t.Run(dir, func(t *testing.T) {

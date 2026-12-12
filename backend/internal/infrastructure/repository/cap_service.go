@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 )
 
@@ -17,7 +19,7 @@ type capVerifier struct {
 	httpClient *http.Client
 }
 
-func NewCapVerifier() service.CapVerifier {
+func NewCapVerifier() ports.CapVerifier {
 	sharedClient, err := httpclient.GetClient(httpclient.Options{
 		Timeout:            10 * time.Second,
 		ValidateResolvedIP: true,
@@ -28,7 +30,7 @@ func NewCapVerifier() service.CapVerifier {
 	return &capVerifier{httpClient: sharedClient}
 }
 
-func (v *capVerifier) VerifyToken(ctx context.Context, apiEndpoint, secretKey, token string) (*service.CapVerifyResponse, error) {
+func (v *capVerifier) VerifyToken(ctx context.Context, apiEndpoint, secretKey, token string) (*domain.CapVerifyResponse, error) {
 	body, err := json.Marshal(map[string]string{"secret": secretKey, "response": token})
 	if err != nil {
 		return nil, fmt.Errorf("encode request: %w", err)
@@ -44,8 +46,12 @@ func (v *capVerifier) VerifyToken(ctx context.Context, apiEndpoint, secretKey, t
 		return nil, fmt.Errorf("send request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	var result service.CapVerifyResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	var result domain.CapVerifyResponse
+	responseBody, err := httpbody.ReadAllLimited(resp.Body, 1<<20)
+	if err != nil {
+		return nil, fmt.Errorf("read response: %w", err)
+	}
+	if err := json.Unmarshal(responseBody, &result); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
 	return &result, nil

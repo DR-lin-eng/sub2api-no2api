@@ -255,17 +255,7 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", domain.ErrNoAvailableAccounts, requestedModel)
 	}
 
-	var stickyAccountID int64
-	var stickySource string
-	if prefetch := prefetchedStickyAccountIDFromContext(ctx, groupID); prefetch > 0 {
-		stickyAccountID = prefetch
-		stickySource = "prefetch"
-	} else if sessionHash != "" && s.cache != nil {
-		if accountID, err := s.cache.GetSessionAccountID(ctx, gatewayprotocol.DerefGroupID(groupID), sessionHash); err == nil {
-			stickyAccountID = accountID
-			stickySource = "cache"
-		}
-	}
+	stickyAccountID, stickySource := s.schedulingStickyAccount(ctx, groupID, sessionHash)
 
 	// [DEBUG-STICKY] 调度器入口日志
 	slog.Info("sticky.scheduler_entry",
@@ -2819,4 +2809,17 @@ func (s *GatewayService) SelectAccountForCachedContent(ctx context.Context, grou
 		return nil, err
 	}
 	return &domain.GeminiCachedAccountSelection{Account: selection.Account, Acquired: selection.Acquired, ReleaseFunc: selection.ReleaseFunc}, err
+}
+
+// Resolve the sticky target after group fallback, preserving prefetch priority.
+func (s *GatewayService) schedulingStickyAccount(ctx context.Context, groupID *int64, sessionHash string) (int64, string) {
+	if prefetch := prefetchedStickyAccountIDFromContext(ctx, groupID); prefetch > 0 {
+		return prefetch, "prefetch"
+	}
+	if sessionHash != "" && s.cache != nil {
+		if accountID, err := s.cache.GetSessionAccountID(ctx, gatewayprotocol.DerefGroupID(groupID), sessionHash); err == nil {
+			return accountID, "cache"
+		}
+	}
+	return 0, ""
 }

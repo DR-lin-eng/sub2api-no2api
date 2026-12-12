@@ -674,6 +674,29 @@ func TestAutomaticCodexTurnStateSweepRunsTargetsAndAccountRouteAttemptsInParalle
 	svc.codexAutoProbeMu.Unlock()
 	require.Equal(t, openAICodexAutoProbeMaxConcurrent, inFlight)
 
+	// Simulate disable/enable or target churn with every dial still blocked.
+	svc.codexAutoProbeMu.Lock()
+	clear(svc.codexAutoProbeTargets)
+	var pending domain.Account
+	for _, candidate := range accounts {
+		if _, ok := svc.codexAutoProbeRunning[openAICodexAutoTurnStateKey(&candidate, "gpt-5.6-codex")]; !ok {
+			pending = candidate
+			break
+		}
+	}
+	svc.codexAutoProbeMu.Unlock()
+	svc.noteOpenAICodexAutoProbeObservation(&pending, "gpt-5.6-codex", false, dueAt)
+	svc.runOpenAICodexAutoProbeSweep(t.Context(), time.Now())
+	svc.codexAutoProbeMu.Lock()
+	running := len(svc.codexAutoProbeRunning)
+	var premature bool
+	for _, target := range svc.codexAutoProbeTargets {
+		premature = premature || target.InFlight
+	}
+	svc.codexAutoProbeMu.Unlock()
+	require.Equal(t, openAICodexAutoProbeMaxConcurrent, running)
+	require.False(t, premature)
+	t.Logf("target replacement: active targets=%d peak attempts=%d", running, peak)
 	close(release)
 	svc.codexAutoProbeWorkers.Wait()
 	svc.runOpenAICodexAutoProbeSweep(context.Background(), time.Now())
@@ -705,6 +728,7 @@ func TestAutomaticCodexTurnStateShutdownWaitsForInFlightProbes(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("probe did not start")
 	}
+	startCancel := time.Now()
 	closed := make(chan struct{})
 	go func() {
 		svc.CloseOpenAIWSPool()
@@ -715,6 +739,7 @@ func TestAutomaticCodexTurnStateShutdownWaitsForInFlightProbes(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("shutdown did not wait for the probe")
 	}
+	t.Logf("cancellation drained blocked attempts in %v", time.Since(startCancel))
 	key := openAICodexAutoTurnStateKey(account, "gpt-5.6-codex")
 	svc.codexAutoProbeMu.Lock()
 	inFlight := svc.codexAutoProbeTargets[key].InFlight

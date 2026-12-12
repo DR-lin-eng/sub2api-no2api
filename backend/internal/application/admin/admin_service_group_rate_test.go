@@ -136,13 +136,15 @@ func TestAdminService_GetGroupRateMultipliers(t *testing.T) {
 }
 
 func TestAdminService_ClearGroupRateMultipliers(t *testing.T) {
-	t.Run("deletes by group ID", func(t *testing.T) {
+	t.Run("clears only the rate column", func(t *testing.T) {
 		repo := &userGroupRateRepoStubForGroupRate{}
 		svc := &adminServiceImpl{userGroupRateRepo: repo}
 
 		err := svc.ClearGroupRateMultipliers(context.Background(), 42)
 		require.NoError(t, err)
-		require.Equal(t, []int64{42}, repo.deletedGroupIDs)
+		require.Equal(t, int64(42), repo.syncedGroupID)
+		require.Empty(t, repo.syncedEntries)
+		require.Empty(t, repo.deletedGroupIDs)
 	})
 
 	t.Run("returns nil when repo is nil", func(t *testing.T) {
@@ -154,13 +156,13 @@ func TestAdminService_ClearGroupRateMultipliers(t *testing.T) {
 
 	t.Run("propagates repo error", func(t *testing.T) {
 		repo := &userGroupRateRepoStubForGroupRate{
-			deleteByGroupErr: errors.New("delete failed"),
+			syncGroupErr: errors.New("sync failed"),
 		}
 		svc := &adminServiceImpl{userGroupRateRepo: repo}
 
 		err := svc.ClearGroupRateMultipliers(context.Background(), 42)
 		require.Error(t, err)
-		require.Contains(t, err.Error(), "delete failed")
+		require.ErrorContains(t, err, "sync failed")
 	})
 }
 
@@ -225,4 +227,58 @@ func TestAdminService_BatchSetGroupRPMOverrides(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, infraerrors.Code(err))
 		require.Zero(t, repo.rpmSyncedGroupID)
 	})
+}
+
+type rateTxStub struct {
+	*rpmUserRepoStub
+	commitErr error
+}
+type rateTxMarker struct{}
+
+func (s *rateTxStub) WithUserProfileIdentityTx(ctx context.Context, fn func(context.Context) error) error {
+	if err := fn(context.WithValue(ctx, rateTxMarker{}, true)); err != nil {
+		return err
+	}
+	return s.commitErr
+}
+
+type failingUserRateWriter struct {
+	*userGroupRateRepoStubForGroupRate
+	err error
+}
+
+func (s *failingUserRateWriter) SyncUserGroupRates(ctx context.Context, id int64, changes map[int64]*float64) error {
+	if ctx.Value(rateTxMarker{}) != true {
+		return errors.New("outside transaction")
+	}
+	return s.err
+}
+func TestUpdateUserRatesPropagatesFailureBeforeInvalidation(t *testing.T) {
+	for _, stage := range []string{"write", "commit"} {
+		t.Run(stage, func(t *testing.T) {
+			users := &rateTxStub{rpmUserRepoStub: &rpmUserRepoStub{UserRepoStub: &testutil.UserRepoStub{User: &domain.User{ID: 42, Email: "rate@example.org"}}}}
+			invalidator := &testutil.AuthCacheInvalidatorStub{}
+			rates := &failingUserRateWriter{}
+			svc := &adminServiceImpl{userRepo: users, userGroupRateRepo: rates, authCacheInvalidator: invalidator}
+			errStage := errors.New(stage)
+			if stage == "write" {
+				rates.err = errStage
+			} else {
+				users.commitErr = errStage
+			}
+			name := "saved"
+			rate := 1.2
+			input := &UpdateUserInput{Username: &name, GroupRates: map[int64]*float64{5: nil, 6: &rate}}
+			updated, err := svc.UpdateUser(t.Context(), 42, input)
+			require.ErrorIs(t, err, errStage)
+			require.Nil(t, updated)
+			require.Empty(t, invalidator.UserIDs)
+			rates.err = nil
+			users.commitErr = nil
+			updated, err = svc.UpdateUser(t.Context(), 42, input)
+			require.NoError(t, err)
+			require.NotNil(t, updated)
+			require.Equal(t, []int64{42}, invalidator.UserIDs)
+		})
+	}
 }

@@ -84,12 +84,40 @@ func TestDurableUsageBillingQueueSurvivesRedisLoss(t *testing.T) {
 	}})
 	require.NoError(t, err)
 
+	// Stop before a memory-only request has reached the batcher. Its caller
+	// has received no success, and may reconcile/retry with the original ID.
+	abandoned := newDurableBillingQueueIntegrationRepo()
+	interrupted, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { _, err := abandoned.Apply(interrupted, &cmd); done <- err }()
+	select {
+	case req := <-abandoned.enqueueCh:
+		require.Equal(t, cmd.RequestFingerprint, req.cmd.RequestFingerprint)
+	case <-time.After(3 * time.Second):
+		t.Fatal("failed to exercise pre-commit window")
+	}
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
+	abandoned.Stop()
+	var before int
+	require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT COUNT(*) FROM usage_billing_jobs WHERE request_id=$1", cmd.RequestID).Scan(&before))
+	require.Zero(t, before)
 	repo := newDurableBillingQueueIntegrationRepo()
 	statuses, err := repo.insertEnqueueBatch(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, usageBillingEnqueueInserted, statuses[usageBillingRequestKey(cmd.RequestID, cmd.APIKeyID)].status)
 	repo.reconcilePendingOverlay(&cmd)
 
+	// A fresh process after a lost commit acknowledgement must see pending,
+	// retain the fingerprint and avoid a second job.
+	repo.Stop()
+	repo = newDurableBillingQueueIntegrationRepo()
+	pending, err := repo.insertEnqueueBatch(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, usageBillingEnqueuePending, pending[usageBillingRequestKey(cmd.RequestID, cmd.APIKeyID)].status)
+	var fingerprint string
+	require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT request_fingerprint FROM usage_billing_jobs WHERE request_id=$1 AND api_key_id=$2", cmd.RequestID, cmd.APIKeyID).Scan(&fingerprint))
+	require.Equal(t, cmd.RequestFingerprint, fingerprint)
 	// Simulate total Redis data loss before PostgreSQL settlement.
 	require.NoError(t, integrationRedis.FlushDB(ctx).Err())
 	repo.recoverPendingOverlays()
@@ -116,6 +144,9 @@ func TestDurableUsageBillingQueueSurvivesRedisLoss(t *testing.T) {
 	require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT COUNT(*) FROM usage_billing_dedup WHERE request_id = $1 AND api_key_id = $2", cmd.RequestID, cmd.APIKeyID).Scan(&dedup))
 	require.Zero(t, jobs)
 	require.Equal(t, 1, dedup)
+	require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT request_fingerprint FROM usage_billing_dedup WHERE request_id=$1 AND api_key_id=$2", cmd.RequestID, cmd.APIKeyID).Scan(&fingerprint))
+	require.Equal(t, cmd.RequestFingerprint, fingerprint)
+	t.Logf("unacknowledged before commit=%d jobs, after replay balance=%.2f jobs=%d dedup=%d", before, balance, jobs, dedup)
 	require.Zero(t, mustRedisFloat(t, integrationRedis, usageBillingPendingAPIKeyUsageKey(apiKey.ID)))
 
 	statuses, err = repo.insertEnqueueBatch(ctx, input)
@@ -181,6 +212,8 @@ func TestDurableUsageBillingQueueRetriesOverlayCompletionAfterPostgresCommit(t *
 	require.Equal(t, 1, processed)
 	require.Error(t, err)
 	require.NoError(t, brokenRedis.Close())
+	repo.Stop()
+	repo = newDurableBillingQueueIntegrationRepo()
 	repo.rdb = workingRedis
 
 	var balance float64

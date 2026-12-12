@@ -8,6 +8,7 @@ import (
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 type captureState struct {
@@ -84,5 +85,19 @@ func TestSlogZapHandler_Handle_DoesNotAppendTimeField(t *testing.T) {
 	}
 	if !hasComponent {
 		t.Fatalf("component field should be preserved")
+	}
+}
+
+func TestSlogBridgeRequestFieldsAndLevel(t *testing.T) {
+	core, observed := observer.New(zapcore.DebugLevel)
+	log := slog.New(newSlogZapHandler(zap.New(core))).With("request_id", "fixture-42")
+	log.WarnContext(t.Context(), "billing retry", "attempt", 2)
+	entries := observed.All()
+	if len(entries) != 1 {
+		t.Fatalf("unexpected writes %d", len(entries))
+	}
+	entry := entries[0]
+	if entry.Level != zapcore.WarnLevel || entry.Message != "billing retry" || entry.ContextMap()["request_id"] != "fixture-42" || entry.ContextMap()["attempt"] != int64(2) {
+		t.Fatalf("fields or level lost: %+v", entry)
 	}
 }

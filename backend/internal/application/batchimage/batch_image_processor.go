@@ -1,7 +1,6 @@
 package batchimage
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/linebuffer"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"go.uber.org/zap"
 )
@@ -300,8 +300,8 @@ func (i *BatchImageResultIndexer) Index(ctx context.Context, job *domain.BatchIm
 	}
 	defer func() { _ = r.Close() }()
 
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	scanner, releaseScanner := linebuffer.New(r, 16*1024*1024)
+	defer releaseScanner()
 
 	seen := make(map[string]int)
 	unknownCount := 0

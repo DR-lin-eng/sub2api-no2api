@@ -322,6 +322,7 @@ type OpenAIGatewayService struct {
 	codexAutoTurnStateMu          sync.RWMutex
 	codexAutoTurnStates           map[string]openAICodexAutoTurnStateBinding
 	codexAutoProbeMu              sync.Mutex
+	codexAutoProbeRunning         map[string]struct{} // survives target eviction and monitoring toggles
 	codexAutoProbeTargets         map[string]openAICodexAutoProbeTarget
 	codexAutoProbeOnce            sync.Once
 	codexAutoProbeCancel          context.CancelFunc

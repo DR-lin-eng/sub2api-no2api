@@ -559,6 +559,7 @@ import type {
   WindowStats
 } from '@/types'
 import { buildAccountUsageRefreshKey } from '@/core/utils/accountUsageRefresh'
+import { useAccountUsageCache } from '../composables/useAccountUsageCache'
 import { enqueueUsageRequest } from '@/core/utils/usageLoadQueue'
 import { formatCompactNumber, formatRelativeTime } from '@/core/utils/format'
 import { useOpenAIQuotaDisplayState } from '@/features/admin-accounts/presentation/composables/useOpenAIQuotaDisplayState'
@@ -575,8 +576,7 @@ import CNProviderUsageCell from './CNProviderUsageCell.vue'
 import OllamaCloudUsageCell from './OllamaCloudUsageCell.vue'
 import AccountKeyUsageDetails from './AccountKeyUsageDetails.vue'
 
-const _usageCache = new Map<number, { data: AccountUsageInfo; ts: number; refreshKey: string }>()
-const USAGE_CACHE_TTL = 5 * 60 * 1000 // 5 minutes
+const usageCache = useAccountUsageCache()
 const SUPPRESS_USAGE_REFRESH_WINDOW_MS = 5 * 1000
 const props = withDefaults(
   defineProps<{
@@ -690,7 +690,11 @@ const {
   clearQuotaUsage: clearOpenAIQuotaUsage
 } = useOpenAIQuotaDisplayState(usageInfo)
 
-const usageRefreshKey = computed(() => buildAccountUsageRefreshKey(props.account))
+const usageRefreshKey = computed(() => {
+  const a = props.account
+  return JSON.stringify([a.id, a.platform, a.type, buildAccountUsageRefreshKey(a) || a.updated_at])
+})
+const cacheKey = (source?: string) => JSON.stringify([usageRefreshKey.value, source, props.manualRefreshToken])
 
 const shouldAutoLoadUsageOnMount = computed(() => {
   return shouldFetchUsage.value
@@ -1183,15 +1187,17 @@ const loadUsage = async (options?: { source?: 'passive' | 'active'; bypassCache?
   if (!shouldFetchUsage.value) return
 
   const accountID = props.account.id
-  const refreshKey = usageRefreshKey.value
+  const key = cacheKey(options?.source)
+  const session = usageCache.session.value
   const revision = ++usageRevision
-  const current = () => !unmounted.value && props.account.id === accountID && usageRefreshKey.value === refreshKey && revision === usageRevision
+  const current = () => !unmounted.value && props.account.id === accountID && usageCache.session.value === session && cacheKey(options?.source) === key && revision === usageRevision
 
   // Check cache
   if (!options?.bypassCache) {
-    const cached = _usageCache.get(props.account.id)
-    if (cached && cached.refreshKey === refreshKey && Date.now() - cached.ts < USAGE_CACHE_TTL) {
-      usageInfo.value = cached.data
+    const cached = usageCache.get(key)
+    if (cached) {
+      error.value = null
+      usageInfo.value = cached
       loading.value = false
       return
     }
@@ -1204,10 +1210,9 @@ const loadUsage = async (options?: { source?: 'passive' | 'active'; bypassCache?
     const fetchFn = () => options?.source
       ? getUsage(accountID, options.source)
       : getUsage(accountID)
-    const result = await enqueueUsageRequest(props.account, fetchFn)
+    const result = await usageCache.load(key, () => enqueueUsageRequest(props.account, fetchFn))
     if (current()) {
       usageInfo.value = result
-      _usageCache.set(accountID, { data: result, ts: Date.now(), refreshKey })
     }
   } catch (e: any) {
     if (current()) {
@@ -1270,7 +1275,17 @@ const attachVisibilityObserver = () => {
 }
 
 let activeUsageRequest = 0
-watch(() => props.account.id, () => {
+watch(usageCache.session, () => {
+  usageRevision++
+  activeUsageRequest++
+  loading.value = false
+  activeQueryLoading.value = false
+  usageInfo.value = null
+  error.value = null
+  clearOpenAIQuotaUsage()
+})
+
+watch(usageRefreshKey, () => {
   activeUsageRequest++
   activeQueryLoading.value = false
 })
@@ -1281,6 +1296,8 @@ const loadActiveUsage = async () => {
   try {
     const result = await getUsage(accountID, 'active', true)
     if (!unmounted.value && request === activeUsageRequest && props.account.id === accountID) {
+      usageRevision++
+      loading.value = false
       usageInfo.value = result
       error.value = null
     }
@@ -1352,7 +1369,9 @@ const handleGrokProbed = (result: GrokQuotaProbeResult) => {
     error_code: result.billing || snapshot ? undefined : current.error_code
   }
   usageInfo.value = merged
-  _usageCache.set(props.account.id, { data: merged, ts: Date.now(), refreshKey: usageRefreshKey.value })
+  usageRevision++
+  loading.value = false
+  usageCache.set(cacheKey(), merged)
 }
 
 const formatKeyRequests = computed(() => {
@@ -1411,7 +1430,6 @@ watch(usageRefreshKey, (nextKey, prevKey) => {
     return
   }
 
-  _usageCache.delete(props.account.id)
   clearOpenAIQuotaUsage()
   // Keep the explicit quota snapshot cache: this watcher also observes
   // background account metadata updates, and clearing it would make the
@@ -1426,7 +1444,6 @@ watch(
     if (!shouldFetchUsage.value) return
 
     const source = shouldLoadPassiveUsage.value ? 'passive' : undefined
-    _usageCache.delete(props.account.id)
     if (props.account.platform === 'openai' && props.account.type === 'oauth') {
       clearOpenAIQuotaUsage()
       openAIQuotaResetRef.value?.clear?.()

@@ -2,11 +2,14 @@ package handler
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/stretchr/testify/require"
 )
 
@@ -140,4 +143,23 @@ func TestDingTalkClient_GetDeptInfo_ErrCode60003(t *testing.T) {
 	apiErr, ok := err.(*DingTalkAPIError)
 	require.True(t, ok)
 	require.Equal(t, "60003", apiErr.Code)
+}
+
+func TestDingTalkRejectsTruncatedOrOversizedPayload(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/short" {
+			w.Header().Set("Content-Length", "1024")
+			_, _ = io.WriteString(w, "{\"accessToken\":\"partial\"}")
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, strings.Repeat("x", 1<<20+1))
+	}))
+	defer server.Close()
+	for path, want := range map[string]error{"/short": io.ErrUnexpectedEOF, "/large": httpbody.ErrTooLarge} {
+		client := &DingTalkClient{cfg: dingTalkClientConfig{TokenURL: server.URL + path}, httpClient: server.Client()}
+		got, err := client.ExchangeCodeForUserToken(t.Context(), "test")
+		require.Nil(t, got)
+		require.ErrorIs(t, err, want)
+	}
 }

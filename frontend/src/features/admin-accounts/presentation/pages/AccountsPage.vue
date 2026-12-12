@@ -31,6 +31,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref, 
 import { useIntervalFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
+import { provideAccountUsageCache } from '../composables/useAccountUsageCache'
 import { useAuthStore } from '@/features/auth'
 import * as accountQueries from '@/features/admin-accounts/data/datasources/adminAccountQueries'
 import { getAllWithCount as getAllProxies } from '@/features/admin-proxies/data/datasources/adminProxiesDatasource'
@@ -72,6 +73,7 @@ const TLSFingerprintProfilesModal = defineAsyncComponent(() => import('@/feature
 const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+provideAccountUsageCache(() => authStore.user?.id)
 
 const proxies = ref<AccountProxy[]>([])
 const groups = ref<AdminGroup[]>([])

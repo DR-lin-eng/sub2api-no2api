@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 )
 
 func PrepareOpenAISIWCProbe(req *http.Request, account *domain.Account) error {
@@ -17,11 +18,12 @@ func PrepareOpenAISIWCProbe(req *http.Request, account *domain.Account) error {
 	if req.Method != http.MethodPost || req.Body == nil || !strings.Contains(req.URL.Path, "/responses") {
 		return nil
 	}
-	body, err := io.ReadAll(req.Body)
+	// Only internally generated account probes pass here. This is a request, not a streamed response.
+	body, err := httpbody.ReadAllLimited(req.Body, 8<<20)
+	_ = req.Body.Close()
 	if err != nil {
 		return err
 	}
-	_ = req.Body.Close()
 	body, err = normalizeOpenAISIWCBody(body, strings.HasSuffix(req.URL.Path, "/compact"), false)
 	if err != nil {
 		return err

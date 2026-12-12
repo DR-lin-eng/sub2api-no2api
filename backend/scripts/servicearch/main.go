@@ -14,8 +14,9 @@ import (
 )
 
 type baseline struct {
-	MaxRootFiles int      `json:"max_root_files"`
-	LegacyFiles  []string `json:"legacy_files"`
+	MaxRootFiles         int            `json:"max_root_files"`
+	MaxFacadeImportFiles map[string]int `json:"max_facade_import_files"`
+	LegacyFiles          []string       `json:"legacy_files"`
 }
 
 func check(root string) error {
@@ -30,6 +31,40 @@ func check(root string) error {
 	allowed := make(map[string]bool, len(limit.LegacyFiles))
 	for _, name := range limit.LegacyFiles {
 		allowed[name] = true
+	}
+	module := "github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	for layer, maxFiles := range limit.MaxFacadeImportFiles {
+		layerDir := filepath.Join(root, "internal", layer)
+		importingFiles := 0
+		err := filepath.WalkDir(layerDir, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+			if err != nil {
+				return err
+			}
+			for _, spec := range file.Imports {
+				value, err := strconv.Unquote(spec.Path.Value)
+				if err != nil {
+					return err
+				}
+				if value == module {
+					importingFiles++
+					break
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if importingFiles > maxFiles {
+			return fmt.Errorf("internal/%s has %d service facade imports; cap is %d", layer, importingFiles, maxFiles)
+		}
 	}
 	serviceDir := filepath.Join(root, "internal/application/service")
 	entries, err := os.ReadDir(serviceDir)

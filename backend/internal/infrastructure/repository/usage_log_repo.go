@@ -9,6 +9,7 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/cachelimit"
 	gocache "github.com/patrickmn/go-cache"
 )
 
@@ -139,15 +140,22 @@ func appendUsageLogModelQueryFilter(query string, args []any, model string, sour
 }
 
 type usageLogRepository struct {
-	client *dbent.Client
-	sql    sqlExecutor
-	db     *sql.DB
+	recentAdmission cachelimit.Window
+	client          *dbent.Client
+	sql             sqlExecutor
+	db              *sql.DB
 
 	createBatchOnce     sync.Once
 	createBatchCh       chan usageLogCreateRequest
 	bestEffortBatchOnce sync.Once
 	bestEffortBatchCh   chan usageLogBestEffortRequest
 	bestEffortRecent    *gocache.Cache
+}
+
+const usageLogRecentMaxEntries = 8192
+
+func (r *usageLogRepository) rememberBestEffort(key string) {
+	r.recentAdmission.Set(r.bestEffortRecent, usageLogRecentMaxEntries, key, struct{}{}, gocache.DefaultExpiration)
 }
 
 func NewUsageLogRepository(client *dbent.Client, sqlDB *sql.DB) service.UsageLogRepository {

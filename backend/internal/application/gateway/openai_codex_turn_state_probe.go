@@ -240,13 +240,12 @@ func (s *OpenAIGatewayService) runOpenAICodexAutoProbeSweep(ctx context.Context,
 		s.codexAutoProbeMu.Unlock()
 		return
 	}
-	inFlight := 0
-	for _, target := range s.codexAutoProbeTargets {
-		if target.InFlight {
-			inFlight++
-		}
+	// Track actual workers separately from observations. Disabling monitoring
+	// or evicting a target must not return a slot while its dialers are alive.
+	if s.codexAutoProbeRunning == nil {
+		s.codexAutoProbeRunning = make(map[string]struct{}, openAICodexAutoProbeMaxConcurrent)
 	}
-	available := openAICodexAutoProbeMaxConcurrent - inFlight
+	available := openAICodexAutoProbeMaxConcurrent - len(s.codexAutoProbeRunning)
 	if available < 0 {
 		available = 0
 	}
@@ -256,7 +255,7 @@ func (s *OpenAIGatewayService) runOpenAICodexAutoProbeSweep(ctx context.Context,
 			delete(s.codexAutoProbeTargets, key)
 			continue
 		}
-		if target.InFlight || target.NextProbeAt.IsZero() || now.Before(target.NextProbeAt) {
+		if _, running := s.codexAutoProbeRunning[key]; running || target.InFlight || target.NextProbeAt.IsZero() || now.Before(target.NextProbeAt) {
 			continue
 		}
 		candidates = append(candidates, target)
@@ -272,6 +271,7 @@ func (s *OpenAIGatewayService) runOpenAICodexAutoProbeSweep(ctx context.Context,
 	}
 	for _, target := range candidates {
 		target.InFlight = true
+		s.codexAutoProbeRunning[target.Key] = struct{}{}
 		s.codexAutoProbeTargets[target.Key] = target
 		due = append(due, target)
 	}
@@ -325,8 +325,9 @@ func (s *OpenAIGatewayService) signalCodexAutoProbeWake() {
 func (s *OpenAIGatewayService) finishOpenAICodexAutoProbe(probed openAICodexAutoProbeTarget, healthy bool, finishedAt time.Time) {
 	s.codexAutoProbeMu.Lock()
 	defer s.codexAutoProbeMu.Unlock()
+	delete(s.codexAutoProbeRunning, probed.Key)
 	target, ok := s.codexAutoProbeTargets[probed.Key]
-	if !ok {
+	if !ok || (probed.InFlight && !target.InFlight) {
 		return
 	}
 	target.InFlight = false
