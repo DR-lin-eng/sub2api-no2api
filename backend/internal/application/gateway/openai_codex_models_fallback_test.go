@@ -8,6 +8,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 type codexFallbackAccountRepo struct {
@@ -244,4 +245,34 @@ func TestBuildLocalCodexModelsFallbackManifestWildcardMappingWithoutAllowlistIsE
 	require.NoError(t, err)
 	require.False(t, configured)
 	require.Nil(t, manifest)
+}
+
+func TestBuildLocalCodexModelsFallbackManifestGPT63Capabilities(t *testing.T) {
+	const model = "gpt-6.3-astra"
+	for _, tc := range []struct {
+		name      string
+		baseURL   string
+		wantAudio bool
+	}{
+		{name: "custom relay is conservative", baseURL: "https://relay.example/v1"},
+		{name: "official Responses account advertises audio", baseURL: "https://api.openai.com/v1", wantAudio: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			account := newCodexFallbackAPIKeyAccount(map[string]any{model: model})
+			account.Credentials["base_url"] = tc.baseURL
+			group := &domain.Group{ID: 7, Platform: domain.PlatformOpenAI}
+			manifest, configured, err := newCodexFallbackTestService([]domain.Account{account}).
+				BuildLocalCodexModelsFallbackManifest(context.Background(), group, "")
+			require.NoError(t, err)
+			require.True(t, configured)
+			require.Equal(t, []string{model}, codexFallbackManifestSlugs(t, manifest))
+			require.Equal(t, "1", gjson.GetBytes(manifest.Body, "models.0.priority").Raw)
+			if tc.wantAudio {
+				require.Equal(t, `["text","image","audio"]`, gjson.GetBytes(manifest.Body, "models.0.input_modalities").Raw)
+			} else {
+				require.Equal(t, `["text","image"]`, gjson.GetBytes(manifest.Body, "models.0.input_modalities").Raw)
+			}
+			require.Contains(t, gjson.GetBytes(manifest.Body, "models.0.supported_reasoning_levels").Raw, "persistent")
+		})
+	}
 }

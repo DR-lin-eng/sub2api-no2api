@@ -299,6 +299,25 @@
   >
     <slot name="quota-pause" />
 
+    <div
+      v-if="form.platform === 'openai' && accountCategory === 'apikey'"
+      class="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700"
+    >
+      <div class="min-w-0">
+        <label class="input-label mb-0">{{ t('admin.accounts.openai.ignoreDefaultServiceTierDowngrade') }}</label>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.openai.ignoreDefaultServiceTierDowngradeDesc') }}</p>
+      </div>
+      <Toggle
+        v-model="openAIIgnoreDefaultServiceTierDowngradeEnabled"
+        data-testid="openai-ignore-default-service-tier-downgrade-toggle"
+        :disabled="!isCustomOpenAIBaseUrl(apiKeyBaseUrl)"
+        :aria-label="t('admin.accounts.openai.ignoreDefaultServiceTierDowngrade')"
+      />
+    </div>
+    <p v-if="form.platform === 'openai' && accountCategory === 'apikey' && !isCustomOpenAIBaseUrl(apiKeyBaseUrl)" class="text-xs text-gray-500 dark:text-gray-400">
+      {{ t('admin.accounts.openai.ignoreDefaultServiceTierDowngradeCustomBaseUrlHint') }}
+    </p>
+
     <!-- Long-context Billing -->
     <div
       v-if="form.platform === 'openai' && (accountCategory === 'oauth-based' || accountCategory === 'apikey')"
@@ -371,10 +390,11 @@ import Select from '@/common/widgets/forms/Select.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import AccountSectionCard from '../AccountSectionCard.vue'
 import type { CreateAccountAdvancedContext } from '../../accountEditorContext'
+import { isCustomOpenAIBaseUrl } from '../../openAIServiceTierBilling'
 
 const props = defineProps<{ context: CreateAccountAdvancedContext }>()
 const {
-  accountCategory, addOpenAICompactModelMapping, codexFingerprintMode, codexFingerprintModeOptions,
+  accountCategory, addOpenAICompactModelMapping, apiKeyBaseUrl, openAIIgnoreDefaultServiceTierDowngradeEnabled, codexFingerprintMode, codexFingerprintModeOptions,
   codexPrewarmContinuationEnabled, codexThinkingTagNormalizationEnabled,
   codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled, customBaseUrl, customBaseUrlEnabled, form,
   getOpenAICompactModelMappingKey, openAICompactMode, openAICompactModeOptions,

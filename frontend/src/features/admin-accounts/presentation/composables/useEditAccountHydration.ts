@@ -1,3 +1,4 @@
+import { isCustomOpenAIBaseUrl } from '../openAIServiceTierBilling'
 import { readAutoResetCredit } from '../accountAutoResetCredit'
 import type { Account, OpenAICompactMode, OpenAIResponsesMode } from '@/types'
 import { defaultAPIKeyBaseURL, defaultOpenCodeProtocolRules } from '@/core/constants/account'
@@ -71,6 +72,7 @@ function syncOpenAIFields(
   state.openAIImageSizeTiers.value = readOpenAIImageSizeTiers(extra)
   state.openaiFlattenNamespacesEnabled.value = false
   state.openAILongContextBillingEnabled.value = false
+  state.openAIIgnoreDefaultServiceTierDowngradeEnabled.value = false
   state.editPlanType.value = ''
   state.openAICompactMode.value = 'auto'
   state.openAIResponsesMode.value = 'auto'
@@ -519,5 +521,8 @@ export function syncEditAccountFormFromAccount(state: EditAccountFormState, newA
   }
 
   syncProviderCredentials(state, newAccount, credentials)
+  state.openAIIgnoreDefaultServiceTierDowngradeEnabled.value =
+    newAccount.platform === 'openai' && newAccount.type === 'apikey' &&
+    isCustomOpenAIBaseUrl(state.editBaseUrl.value) && extra?.openai_ignore_default_service_tier_downgrade === true
   state.editApiKey.value = ''
 }

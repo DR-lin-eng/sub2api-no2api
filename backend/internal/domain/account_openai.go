@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,8 @@ import (
 )
 
 const OpenAILongContextBillingEnabledKey = "openai_long_context_billing_enabled"
+
+const OpenAIIgnoreDefaultServiceTierDowngradeExtraKey = "openai_ignore_default_service_tier_downgrade"
 
 // CodexPrewarmContinuationExtraKey enables the account-level Codex WSv2
 // empty-prewarm + developer-role continuation flow. It also opts the account
@@ -67,6 +70,37 @@ func (a *Account) IsOpenAILongContextBillingEnabled() bool {
 	}
 	enabled, ok := a.Extra[OpenAILongContextBillingEnabledKey].(bool)
 	return ok && enabled
+}
+
+// IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled opts a custom OpenAI API-key
+// relay into treating a terminal service_tier="default" echo as non-authoritative.
+// Direct OpenAI API accounts and malformed configuration remain fail-closed.
+func (a *Account) IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled() bool {
+	if a == nil || !a.IsOpenAIApiKey() || a.Extra == nil {
+		return false
+	}
+	enabled, ok := a.Extra[OpenAIIgnoreDefaultServiceTierDowngradeExtraKey].(bool)
+	if !ok || !enabled {
+		return false
+	}
+	return IsCustomOpenAIServiceTierEndpoint(a.GetOpenAIBaseURL())
+}
+
+func IsCustomOpenAIServiceTierEndpoint(raw string) bool {
+	endpoint, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (!strings.EqualFold(endpoint.Scheme, "https") && !strings.EqualFold(endpoint.Scheme, "http")) {
+		return false
+	}
+	host := strings.TrimSuffix(endpoint.Hostname(), ".")
+	return host != "" && !strings.EqualFold(host, "api.openai.com")
+}
+
+func (a *Account) IgnoresOpenAIDefaultServiceTierDowngrade() bool {
+	if a == nil {
+		return false
+	}
+	return (a.IsOpenAI() && a.IsOAuth()) ||
+		a.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled()
 }
 
 func (a *Account) IsOpenAIOAuth() bool {

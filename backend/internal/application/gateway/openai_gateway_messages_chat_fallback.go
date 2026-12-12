@@ -68,6 +68,15 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 		)
 	}
 
+	billingModel := domain.ResolveOpenAIForwardModel(account, anthropicReq.Model, defaultMappedModel)
+	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
+	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, writeAnthropicError)
+	if effortErr != nil {
+		return nil, effortErr
+	}
+	if len(checked) > 0 && &checked[0] != &body[0] && anthropicReq.OutputConfig != nil {
+		anthropicReq.OutputConfig.Effort = gjson.GetBytes(checked, "output_config.effort").String()
+	}
 	// 2. Anthropic → Chat Completions (direct, no Responses intermediary)
 	chatReq, err := apicompat.AnthropicToChatCompletionsRequestWithMinOutputTokens(&anthropicReq, gatewayprotocol.ConfiguredMinOutputTokens(s.cfg))
 	if err != nil {
@@ -75,8 +84,11 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 		return nil, fmt.Errorf("convert anthropic to chat completions: %w", err)
 	}
 
-	billingModel := domain.ResolveOpenAIForwardModel(account, anthropicReq.Model, defaultMappedModel)
-	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
+	if domain.IsOpenAIGPT63Model(upstreamModel) {
+		chatReq.Temperature = nil
+		chatReq.TopP = nil
+	}
+
 	if requiresResponsesForToolCalls(upstreamModel) && (len(anthropicReq.Tools) > 0) {
 		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", domain.NormalizeKnownOpenAICodexModel(upstreamModel))
 		writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
@@ -129,7 +141,7 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 		return nil, fastErr
 	}
 	chatBody = updatedChatBody
-	if serviceTier == nil {
+	if serviceTier == nil || s.usesCodexTierBilling(account) {
 		serviceTier = extractOpenAIServiceTierFromBody(chatBody)
 	}
 

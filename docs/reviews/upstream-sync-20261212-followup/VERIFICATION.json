@@ -1,0 +1,294 @@
+{
+  "status": "local_and_remote_source_checks_passed_documentation_head_checks_pending",
+  "project_baseline": "f8ae555707b3f500aa825b9cd30dab34a3077197",
+  "source_head": "76ca6ad1aff324ad84a747611834d4726cb6621e",
+  "upstream_head": "b0d97176144fddc6e860a011bb43e10397650165",
+  "checks": [
+    {
+      "name": "backend-layout-service-arch-and-unit",
+      "status": "passed",
+      "log": "artifacts/sync63/unit-final.log",
+      "sha256": "74f11b2acf5d51b2d7e42a67131324820790f476129f04837dd36c3bcc0048d3"
+    },
+    {
+      "name": "backend-race-eight-packages",
+      "status": "passed",
+      "log": "artifacts/sync63/race-final.log",
+      "sha256": "06dbba6f1cd4443f613a74e32ad8d907e0b15a1e4994911a7a0c49db7b240cab"
+    },
+    {
+      "name": "backend-lint-concurrency-2",
+      "status": "passed",
+      "log": "artifacts/sync63/lint-retry.log",
+      "sha256": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    {
+      "name": "postgres18-redis8.4-repository-integration",
+      "status": "passed",
+      "log": "artifacts/sync63/pg-full.log",
+      "sha256": "90343ea9a92d8715b730a3525517a46ef99218a7fe2e222521b9cdd730ddc265"
+    },
+    {
+      "name": "docker-build-baseline",
+      "status": "passed",
+      "log": "artifacts/sync63/build-baseline.log",
+      "sha256": "f58be39e1875e7774564a6dad5ed161f3593f9687b9bb0588b58c4260b375ec8"
+    },
+    {
+      "name": "docker-build-candidate",
+      "status": "passed",
+      "log": "artifacts/sync63/build-final.log",
+      "sha256": "ea61e8ce80bd8907ad11b63adefb179e579e0b7601cd50f6225655280992fe67"
+    },
+    {
+      "name": "same-database-upgrade-rollback",
+      "status": "passed",
+      "log": "artifacts/sync63/rollout.log",
+      "sha256": "2aaa69c0ba9cdbb04eb3f66bcfdd29a064ca05bcdcb1bff4e665bd363c974fdb"
+    },
+    {
+      "name": "frontend-vitest-eslint-vue-tsc",
+      "status": "passed",
+      "log": "artifacts/sync63/frontend-full.log",
+      "sha256": "8a074544fe6b87b38b91631b4a075d04aade70dfa5f60d00ea0c568627407261"
+    },
+    {
+      "name": "playwright-components",
+      "status": "passed",
+      "log": "artifacts/sync63/ui.log",
+      "sha256": "4e57b7187cbb0a28304fc18bdd4f1feb75681a64f047d732a1b74efe990fe1e1"
+    },
+    {
+      "name": "baseline-benchmark",
+      "status": "passed",
+      "log": "artifacts/sync63/basebench.log",
+      "sha256": "75b59eae1810c2b6771a8479b7d88c51f48a2d55e117a09157795fb68b9e2941"
+    },
+    {
+      "name": "initial-update-benchmark",
+      "status": "passed",
+      "log": "artifacts/sync63/focus8.log",
+      "sha256": "e1b8c7ee0eb2195d7bb231703e9ae40af8c654ee1fa30530f42a5b186e803968"
+    },
+    {
+      "name": "optimized-update-benchmark",
+      "status": "passed",
+      "log": "artifacts/sync63/focus9.log",
+      "sha256": "bd78546bf3e6017d5a2622c10b3246ec66a70e281b939332240d647fa3575f85"
+    },
+    {
+      "name": "frozen-ledger",
+      "status": "passed",
+      "log": "artifacts/sync63/ledger.log",
+      "sha256": "2c364b9646f777d6634c5736228e5d6367ee7e0b43731c08b489722bfacdfa41"
+    },
+    {
+      "name": "second-clean-baseline-control",
+      "status": "passed",
+      "log": "artifacts/sync63/true-baseline-bench.log",
+      "sha256": "8c752e6719ed7bff7bf82b0eca2086a67adc75d5c380ece5e80d98e7b860c9bc"
+    },
+    {
+      "name": "github-pr-ci",
+      "status": "passed",
+      "run": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995341990",
+      "head_sha": "8224a3143756f3526c75ce7b18b1b21faa1e0d20"
+    },
+    {
+      "name": "github-pr-security",
+      "status": "passed",
+      "run": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995342033",
+      "head_sha": "8224a3143756f3526c75ce7b18b1b21faa1e0d20"
+    },
+    {
+      "name": "github-pr-docker-image",
+      "status": "passed",
+      "run": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995341937",
+      "head_sha": "8224a3143756f3526c75ce7b18b1b21faa1e0d20"
+    },
+    {
+      "name": "github-push-ci",
+      "status": "passed",
+      "run": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995155821",
+      "head_sha": "8224a3143756f3526c75ce7b18b1b21faa1e0d20"
+    },
+    {
+      "name": "github-push-security",
+      "status": "passed",
+      "run": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995156208",
+      "head_sha": "8224a3143756f3526c75ce7b18b1b21faa1e0d20"
+    }
+  ],
+  "earlier_attempts": [
+    {
+      "log": "artifacts/sync63/unit1.log",
+      "reason": "Ent schema fixture needed a writable .entc directory. Full unit suite passed in a container-local copy."
+    },
+    {
+      "log": "artifacts/sync63/lint-final.log",
+      "exit_code": 137,
+      "reason": "Concurrent lint process killed. Retried separately with concurrency 2 and zero issues."
+    }
+  ],
+  "performance": {
+    "platform": "Docker linux/arm64",
+    "go_test_flags": "-count=5 -cpu=2 -benchmem -benchtime=300ms",
+    "median_units": [
+      "ns/op",
+      "B/op",
+      "allocs/op"
+    ],
+    "baseline": {
+      "BenchmarkCodexCatalogProjection-2": [
+        15459.0,
+        12148,
+        191
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/disabled-2": [
+        4.317,
+        0,
+        0
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/enabled_without_request_field-2": [
+        153.9,
+        0,
+        0
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/enabled_with_cap-2": [
+        471.8,
+        296,
+        6
+      ],
+      "BenchmarkGPT63Policy/plain-2": [
+        49303.0,
+        0,
+        0
+      ],
+      "BenchmarkGPT63Policy/active-2": [
+        49356.0,
+        0,
+        0
+      ]
+    },
+    "before_optimization": {
+      "BenchmarkCodexCatalogProjection-2": [
+        18221.0,
+        13068,
+        195
+      ],
+      "BenchmarkGPT63Policy/plain-2": [
+        28338.0,
+        0,
+        0
+      ],
+      "BenchmarkGPT63Policy/active-2": [
+        262948.0,
+        74236,
+        8
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/disabled-2": [
+        3.23,
+        0,
+        0
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/enabled_without_request_field-2": [
+        35.17,
+        0,
+        0
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/enabled_with_cap-2": [
+        648.5,
+        288,
+        5
+      ]
+    },
+    "candidate": {
+      "BenchmarkCodexCatalogProjection-2": [
+        16842.0,
+        13068,
+        195
+      ],
+      "BenchmarkGPT63Policy/plain-2": [
+        28034.0,
+        0,
+        0
+      ],
+      "BenchmarkGPT63Policy/active-2": [
+        143421.0,
+        73772,
+        3
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/disabled-2": [
+        3.264,
+        0,
+        0
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/enabled_without_request_field-2": [
+        35.03,
+        0,
+        0
+      ],
+      "BenchmarkApplyOpenAIReasoningEffortPolicy/enabled_with_cap-2": [
+        348.6,
+        64,
+        1
+      ]
+    },
+    "baseline_active_update_handled": false,
+    "second_clean_baseline_control": {
+      "BenchmarkCodexCatalogProjection-2": [
+        15459.0,
+        12148,
+        191
+      ],
+      "BenchmarkGPT63Policy/plain-2": [
+        49303.0,
+        0,
+        0
+      ],
+      "BenchmarkGPT63Policy/active-2": [
+        49356.0,
+        0,
+        0
+      ]
+    }
+  },
+  "frontend": {
+    "files": 488,
+    "tests": 2956,
+    "playwright": "Vue create, edit and bulk components with fictitious account data",
+    "viewports": [
+      1280,
+      390
+    ],
+    "horizontal_overflow": false,
+    "real_admin_session": false
+  },
+  "rollout": {
+    "stages": [
+      "baseline",
+      "mixed",
+      "candidate",
+      "rollback"
+    ],
+    "health_ready": true,
+    "migration_count": 346,
+    "migrations_sha256": "49d4a14c676c40137ef4a768328c610d84aaed10c012c12331f6718c3d6705b2",
+    "all_migrations_identical": true,
+    "new_migrations": 0,
+    "external_upstream": false,
+    "production": false
+  },
+  "publication": {
+    "semantic_commit": "9a1924785743c678ad8f0305fb1b5228a23f64ce",
+    "tracking_merge": "76ca6ad1aff324ad84a747611834d4726cb6621e",
+    "pull_request": "https://github.com/DR-lin-eng/sub2api-no2api/pull/284",
+    "ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995341990",
+    "security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995342033",
+    "docker_image": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995341937",
+    "status": "passed_for_code_head_documentation_update_pending",
+    "branch_head": "8224a3143756f3526c75ce7b18b1b21faa1e0d20",
+    "push_ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995155821",
+    "push_security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995156208"
+  }
+}

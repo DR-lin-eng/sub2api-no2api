@@ -791,6 +791,10 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		}
 	}
 	capturedSessionModel := openAIWSPassthroughPolicyModelForFrame(account, firstClientMessage)
+	firstClientMessage, frameErr = s.prepareGPT63WS(firstClientMessage, capturedSessionModel, hooks)
+	if frameErr != nil {
+		return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, frameErr.Error(), frameErr)
+	}
 	if capturedSessionModel != "" && capturedSessionModel != strings.TrimSpace(gjson.GetBytes(firstClientMessage, "model").String()) {
 		firstClientMessage = s.ReplaceModelInBody(firstClientMessage, capturedSessionModel)
 	}
@@ -1237,6 +1241,13 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			model := openAIWSPassthroughPolicyModelForFrame(account, payload)
 			if model == "" {
 				model = capturedSessionModel
+			}
+			if isResponseCreate {
+				checked, effortErr := s.prepareGPT63WS(payload, model, hooks)
+				if effortErr != nil {
+					return payload, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, effortErr.Error(), effortErr)
+				}
+				payload = checked
 			}
 			if isResponseCreate && model != "" && model != strings.TrimSpace(gjson.GetBytes(payload, "model").String()) {
 				payload = s.ReplaceModelInBody(payload, model)

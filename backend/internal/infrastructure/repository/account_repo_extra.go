@@ -446,7 +446,10 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 				" AND "+ollamaCloudBaseURLMatchesSQL(credentialPlaceholder+"::jsonb ->> 'base_url'")+"), true)")
 	}
 
-	if len(updates.Extra) > 0 || len(ollamaGroupIdentityChanges) > 0 || ollamaProxyIdentityChanged != "" || clearAutoEnableMetadata {
+	_, changesBaseURL := updates.Credentials["base_url"]
+	_, explicitServiceTierSetting := updates.Extra[service.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]
+	resetServiceTierSetting := changesBaseURL && !explicitServiceTierSetting
+	if len(updates.Extra) > 0 || len(ollamaGroupIdentityChanges) > 0 || ollamaProxyIdentityChanged != "" || clearAutoEnableMetadata || resetServiceTierSetting {
 		extraExpression := "COALESCE(extra, '{}'::jsonb)"
 		if len(updates.Extra) > 0 {
 			payload, err := json.Marshal(updates.Extra)
@@ -492,6 +495,10 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 				" ELSE " + extraExpression + " END"
 		} else if snapshotIdentityChanged != "" {
 			extraExpression = "CASE WHEN " + snapshotIdentityChanged + " THEN (" + extraExpression + ") - 'ollama_cloud_usage_snapshot' ELSE " + extraExpression + " END"
+		}
+		if resetServiceTierSetting {
+			baseURLChanged := "(credentials ->> 'base_url') IS DISTINCT FROM (" + credentialPlaceholder + "::jsonb ->> 'base_url')"
+			extraExpression = "(" + extraExpression + ") - (CASE WHEN platform = 'openai' AND " + baseURLChanged + " THEN ARRAY['" + service.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey + "'] ELSE ARRAY[]::text[] END)"
 		}
 		setClauses = append(setClauses, "extra = "+extraExpression)
 	}

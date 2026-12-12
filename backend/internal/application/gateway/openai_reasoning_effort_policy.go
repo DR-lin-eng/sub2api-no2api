@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -293,15 +296,6 @@ func reasoningEffortModelMatches(requestModel, matchType, scope string) bool {
 	}
 }
 
-func reasoningEffortMappingsNeedModel(mappings []domain.ReasoningEffortMapping) bool {
-	for i := range mappings {
-		if mappings[i].Model != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func SanitizeGroupReasoningEffortPolicy(group *domain.Group) {
 	if group == nil {
 		return
@@ -330,50 +324,155 @@ func ApplyOpenAIReasoningEffortPolicy(body []byte, maxEffort string, mappings []
 	if len(body) == 0 || (maxEffort == "" && len(mappings) == 0) {
 		return body, false, nil
 	}
+	return applyResolvedEffortPolicy(body, "", maxEffort, mappings, overLimit, false)
+}
+
+// A model alias can be resolved after ingress has applied mappings. At that
+// point only enforce the persistent ceiling, never map a second time.
+func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit string, persistentOnly bool) ([]byte, bool, error) {
 	maxRank, hasMax := reasoningEffortRank(maxEffort)
 	if !hasMax && len(mappings) == 0 {
 		return body, false, nil
 	}
-	deny := hasMax && NormalizeMaxReasoningEffortOverLimit(overLimit) == ReasoningEffortOverLimitDeny
-	requestModel := ""
-	if reasoningEffortMappingsNeedModel(mappings) {
-		requestModel = strings.TrimSpace(gjson.GetBytes(body, "model").String())
+	// Every applicable wire field contains effort or persistent. A Unicode
+	// escape can spell either field, so only skip unambiguous ordinary input.
+	if !bytes.Contains(body, []byte("effort")) && !bytes.Contains(body, []byte("persistent")) && !bytes.Contains(body, []byte("\\u00")) {
+		return body, false, nil
 	}
-
+	var reasoning, topEffort, outputEffort, input gjson.Result
+	jsonview.ParseRaw(body).ForEach(func(key, value gjson.Result) bool {
+		switch key.Str {
+		case "model":
+			if model == "" {
+				model = strings.TrimSpace(value.Str)
+			}
+		case "reasoning":
+			reasoning = value
+		case "reasoning_effort":
+			topEffort = value
+		case "output_config":
+			outputEffort = value.Get("effort")
+		case "input":
+			input = value
+		}
+		return true
+	})
+	astra := openai.IsGPT63AstraModelSpelling(model)
+	deny := hasMax && NormalizeMaxReasoningEffortOverLimit(overLimit) == ReasoningEffortOverLimitDeny
+	ceiling := domain.NormalizeMaxReasoningEffort(maxEffort)
 	result := body
 	changed := false
-	for _, path := range []string{"reasoning.effort", "reasoning_effort", "output_config.effort"} {
-		field := gjson.GetBytes(result, path)
-		if !field.Exists() || field.Type != gjson.String {
-			continue
+	rewrite := func(path string, field gjson.Result) error {
+		if field.Type != gjson.String {
+			return nil
 		}
-		original := strings.TrimSpace(field.String())
-		if original == "" {
-			continue
+		original := strings.TrimSpace(field.Str)
+		effective := original
+		if effective == "" {
+			return nil
 		}
-
-		effective, _ := mapReasoningEffort(original, mappings, requestModel)
-		if currentRank, recognized := reasoningEffortRank(effective); recognized {
-			effective = domain.NormalizeMaxReasoningEffort(effective)
-			if hasMax && currentRank > maxRank {
-				if deny {
-					return body, false, &ReasoningEffortOverLimitError{Requested: effective, Max: domain.NormalizeMaxReasoningEffort(maxEffort)}
-				}
-				effective = domain.NormalizeMaxReasoningEffort(maxEffort)
+		if !persistentOnly {
+			effective, _ = mapReasoningEffort(effective, mappings, model)
+		}
+		exceeds := astra && hasMax && strings.EqualFold(effective, "disabled")
+		if !persistentOnly {
+			if rank, ok := reasoningEffortRank(effective); ok {
+				effective = domain.NormalizeMaxReasoningEffort(effective)
+				exceeds = hasMax && rank > maxRank
 			}
 		}
+		if exceeds {
+			if deny {
+				return &ReasoningEffortOverLimitError{Requested: strings.Clone(effective), Max: ceiling}
+			}
+			effective = ceiling
+		}
 		if effective == original {
-			continue
+			return nil
 		}
-
-		updated, err := sjson.SetBytes(result, path, effective)
+		// An update can be at the end of a long transcript. Use its byte
+		// offset while the original buffer is still intact.
+		if !changed && field.Index > 0 && field.Index+len(field.Raw) <= len(body) && domain.NormalizeMaxReasoningEffort(effective) == effective {
+			result = replaceOpenAIRawValue(body, field, `"`+effective+`"`)
+			changed = true
+			return nil
+		}
+		next, err := sjson.SetBytes(result, path, effective)
 		if err != nil {
-			continue
+			return err
 		}
-		result = updated
+		result, changed = next, true
+		return nil
+	}
+	if err := rewrite("reasoning.effort", reasoning.Get("effort")); err != nil {
+		return body, false, err
+	}
+	if err := rewrite("reasoning_effort", topEffort); err != nil {
+		return body, false, err
+	}
+	if err := rewrite("output_config.effort", outputEffort); err != nil {
+		return body, false, err
+	}
+	const persistentPath = "reasoning.experimental.persistent"
+	if astra && hasMax && reasoning.Get("experimental.persistent").IsObject() {
+		if deny {
+			return body, false, &ReasoningEffortOverLimitError{Requested: "persistent", Max: ceiling}
+		}
+		var siblings bool
+		reasoning.Get("experimental").ForEach(func(k, _ gjson.Result) bool {
+			siblings = k.Str != "persistent"
+			return !siblings
+		})
+		path := persistentPath
+		if !siblings {
+			path = "reasoning.experimental"
+		}
+		next, err := sjson.DeleteBytes(result, path)
+		if err != nil {
+			return body, false, err
+		}
+		result, err = sjson.SetBytes(next, "reasoning.effort", ceiling)
+		if err != nil {
+			return body, false, err
+		}
 		changed = true
 	}
+	// Preserve historical configuration updates exactly, including the cache
+	// prefix. Empty or unknown trailing entries do not supersede an active one.
+	if idx, effort := latestInputEffort(input, astra); idx >= 0 {
+		if err := rewrite(fmt.Sprintf("input.%d.reasoning.effort", idx), effort); err != nil {
+			return body, false, err
+		}
+	}
 	return result, changed, nil
+}
+
+func activeEffortUpdate(body []byte, astra bool) (int, string) {
+	if !bytes.Contains(body, []byte("configuration_update")) && !bytes.Contains(body, []byte("\\u00")) {
+		return -1, ""
+	}
+	idx, field := latestInputEffort(jsonview.ParseRaw(body).Get("input"), astra)
+	return idx, strings.TrimSpace(field.Str)
+}
+
+func latestInputEffort(input gjson.Result, astra bool) (int, gjson.Result) {
+	last, effort := -1, gjson.Result{}
+	if input.IsArray() && (strings.Contains(input.Raw, "configuration_update") || strings.Contains(input.Raw, "\\u00")) {
+		i := -1
+		input.ForEach(func(_, item gjson.Result) bool {
+			i++
+			if item.Get("type").Str == "configuration_update" {
+				field := item.Get("reasoning.effort")
+				value := strings.TrimSpace(field.Str)
+				if field.Type == gjson.String && (domain.NormalizeMaxReasoningEffort(value) != "" ||
+					strings.EqualFold(value, "none") || (astra && strings.EqualFold(value, "disabled"))) {
+					last, effort = i, field
+				}
+			}
+			return true
+		})
+	}
+	return last, effort
 }
 
 // applyOpenAIWSReasoningEffortPolicy also returns the client effort when the
@@ -395,6 +494,12 @@ func applyOpenAIWSReasoningEffortPolicy(payload []byte, hooks *openaiws.OpenAIWS
 // RequestedReasoningEffortFromBody returns the explicit client effort in
 // canonical form ("max" is kept), or nil when absent or unrecognized.
 func RequestedReasoningEffortFromBody(body []byte) *string {
+	if idx, effort := activeEffortUpdate(body, true); idx >= 0 {
+		if canonical := domain.NormalizeMaxReasoningEffort(effort); canonical != "" {
+			return &canonical
+		}
+		return nil
+	}
 	for _, field := range gjson.GetManyBytes(body, "reasoning.effort", "reasoning_effort", "output_config.effort") {
 		if field.Type != gjson.String {
 			continue

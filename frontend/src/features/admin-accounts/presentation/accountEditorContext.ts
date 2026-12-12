@@ -233,6 +233,8 @@ export interface CreateAccountAdvancedContext
   codexRequestCompressionEnabled: Ref<boolean>
   customBaseUrl: Ref<string>
   customBaseUrlEnabled: Ref<boolean>
+  apiKeyBaseUrl: Ref<string>
+  openAIIgnoreDefaultServiceTierDowngradeEnabled: Ref<boolean>
   expiresAtInput: WritableComputedRef<string>
   form: CreateAccountFormState
   groups: ComputedRef<AdminGroup[]>
@@ -394,6 +396,8 @@ export interface EditAccountAdvancedContext
       | 'removeOpenAICompactModelMapping'
     > {
   account: ComputedRef<Account>
+  editBaseUrl: Ref<string>
+  openAIIgnoreDefaultServiceTierDowngradeEnabled: Ref<boolean>
   anthropicAPIKeyAuthScheme: Ref<'x_api_key' | 'authorization_bearer'>
   anthropicPassthroughEnabled: Ref<boolean>
   codexCLIOnlyAppServerEnabled: Ref<boolean>

@@ -38,6 +38,7 @@ import type {
 import { buildModelMappingObject } from './composables/useModelWhitelist'
 import type { useQuotaNotifyState } from './composables/useQuotaNotifyState'
 import { isUpstreamBillingProbeEligible } from './upstreamBillingProbeEligibility'
+import { isCustomOpenAIBaseUrl } from './openAIServiceTierBilling'
 
 type UpdatePayload = Record<string, unknown>
 
@@ -109,6 +110,7 @@ type EditorFields =
     | 'interceptWarmupRequests'
     | 'isOpenAIPersonalAccessTokenAccount'
     | 'isSparkShadow'
+    | 'openAIIgnoreDefaultServiceTierDowngradeEnabled'
     | 'openAIForceImageAPIEnabled'
     | 'openAILongContextBillingEnabled'
     | 'openAIResponsesMode'
@@ -944,8 +946,16 @@ function applyOpenAIExtra(
     } else {
       delete extra.codex_thinking_tag_normalization_enabled
     }
+    if (context.openAIIgnoreDefaultServiceTierDowngradeEnabled.value && isCustomOpenAIBaseUrl(context.editBaseUrl.value)) {
+      extra.openai_ignore_default_service_tier_downgrade = true
+    } else if (account.extra?.openai_ignore_default_service_tier_downgrade === true) {
+      extra.openai_ignore_default_service_tier_downgrade = false
+    } else {
+      delete extra.openai_ignore_default_service_tier_downgrade
+    }
   } else {
     delete extra.codex_thinking_tag_normalization_enabled
+    delete extra.openai_ignore_default_service_tier_downgrade
   }
   if (context.isSparkShadow.value) {
     delete extra.openai_long_context_billing_enabled

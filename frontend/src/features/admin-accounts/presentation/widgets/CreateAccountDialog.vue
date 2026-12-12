@@ -143,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AccountFormTabs from './AccountFormTabs.vue'
 import { computeAccountFormBadges } from '../accountFormBadges'
@@ -356,6 +356,10 @@ const submitting = ref(false)
 const accountCategory = ref<'oauth-based' | 'apikey' | 'bedrock' | 'service_account'>('apikey') // UI selection for account category
 const addMethod = ref<AddMethod>('oauth') // For oauth-based: 'oauth' or 'setup-token'
 const apiKeyBaseUrl = ref(defaultAPIKeyBaseURL(props.platform))
+const openAIIgnoreDefaultServiceTierDowngradeEnabled = ref(false)
+watch([apiKeyBaseUrl, accountCategory, () => props.show], () => {
+  openAIIgnoreDefaultServiceTierDowngradeEnabled.value = false
+}, { flush: 'sync' })
 const apiKeyValue = ref('')
 const upstreamBillingAutoProbeEnabled = ref(true)
 const autoDisableOnUpstreamInsufficientBalance = ref(false)
@@ -955,7 +959,7 @@ const buildOpenAIExtra = (base?: Record<string, unknown>): Record<string, unknow
     form, codexImageToolMode, tlsFingerprintEnabled, tlsFingerprintProfileId, autoPause5hDisabled, autoPause7dDisabled, autoPause5hThreshold, autoPause7dThreshold, excelBpsEnabled,
     openAIImageSizeTiers, accountCategory, openaiOAuthResponsesWebSocketV2Mode,
     openaiAPIKeyResponsesWebSocketV2Mode, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled, openaiFlattenNamespacesEnabled,
-    codexPrewarmContinuationEnabled, codexFingerprintMode, customBaseUrlEnabled,
+    codexPrewarmContinuationEnabled, codexFingerprintMode, customBaseUrlEnabled, apiKeyBaseUrl, openAIIgnoreDefaultServiceTierDowngradeEnabled,
     customBaseUrl, codexThinkingTagNormalizationEnabled, openAILongContextBillingEnabled,
     codexCLIOnlyEnabled, codexRequestCompressionEnabled, codexCLIOnlyAppServerEnabled, openAICompactMode,
     openAITextGenerationCapabilityEnabled, openAIResponsesMode, openAIForceImageAPIEnabled,
@@ -1395,7 +1399,7 @@ const createAccountAdvancedContext = {
     cacheTTLOverrideEnabled, cacheTTLOverrideTarget, codexFingerprintMode,
     codexFingerprintModeOptions, codexPrewarmContinuationEnabled, codexThinkingTagNormalizationEnabled,
     codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled,
-  customBaseUrl, customBaseUrlEnabled, expiresAtInput, form, getOpenAICompactModelMappingKey,
+  apiKeyBaseUrl, customBaseUrl, customBaseUrlEnabled, openAIIgnoreDefaultServiceTierDowngradeEnabled, expiresAtInput, form, getOpenAICompactModelMappingKey,
   getTempUnschedRuleKey, groups: availableGroups, interceptWarmupRequests, maxSessions,
   mixedScheduling, moveTempUnschedRule, openAICompactMode, openAICompactModeOptions,
   openAICompactModelMappings, openAIEndpointCapabilities, openAIEndpointCapabilityOptions,

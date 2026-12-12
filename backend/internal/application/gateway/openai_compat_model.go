@@ -15,7 +15,7 @@ func ApplyOpenAICompatModelNormalization(req *apicompat.AnthropicRequest) {
 
 	if base := domain.ResponsesToolModelBase(req.Model); base != "" {
 		canonical := domain.CanonicalizeOpenAIModelAliasSpelling(req.Model)
-		req.Model = base
+		req.Model = domain.NormalizeOpenAICompatRequestedModel(req.Model)
 		if effort, ok := strings.CutPrefix(canonical, base+"-"); ok {
 			switch effort {
 			case "none", "minimal", "low", "medium", "high", "xhigh", "max":
