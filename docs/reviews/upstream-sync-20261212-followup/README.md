@@ -51,5 +51,5 @@ Docker linux/arm64，Go 基准 `-cpu=2 -count=5 -benchtime=300ms -benchmem`。�
 原始日志、脚本和截图位于 Git 忽略的 `artifacts/sync63/`，按[产物归档规范](../../REPOSITORY_ARTIFACTS.md)处理。语义适配单独提交，随后以 ours 合并冻结上游，保证跟踪提交不改变运行代码。后续可运行下列命令复核首父补丁与祖先关系。
 
 ```sh
-python3 tools/verify-upstream-ledger.py --ledger docs/reviews/upstream-sync-20261212-followup/UPSTREAM_PRS.json --require-ancestry
+/usr/bin/python3 tools/verify-upstream-ledger.py --ledger docs/reviews/upstream-sync-20261212-followup/UPSTREAM_PRS.json --require-ancestry
 ```

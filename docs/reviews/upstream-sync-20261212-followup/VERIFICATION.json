@@ -1,6 +1,7 @@
 {
   "status": "local_validation_passed",
   "project_baseline": "f8ae555707b3f500aa825b9cd30dab34a3077197",
+  "source_head": "76ca6ad1aff324ad84a747611834d4726cb6621e",
   "upstream_head": "b0d97176144fddc6e860a011bb43e10397650165",
   "checks": [
     {
@@ -247,5 +248,14 @@
     "new_migrations": 0,
     "external_upstream": false,
     "production": false
+  },
+  "publication": {
+    "semantic_commit": "9a1924785743c678ad8f0305fb1b5228a23f64ce",
+    "tracking_merge": "76ca6ad1aff324ad84a747611834d4726cb6621e",
+    "pull_request": null,
+    "ci": null,
+    "security": null,
+    "docker_image": null,
+    "status": "awaiting_push"
   }
 }
