@@ -664,7 +664,7 @@ func (s *CRSSyncService) SyncFromCRS(ctx context.Context, input SyncFromCRSInput
 		if existing != nil {
 			existingExtra = existing.Extra
 		}
-		extra, err = mergeCRSOpenAILongContextBillingExtra(existingExtra, extra)
+		extra, err = mergeCRSOpenAIExtra(domain.AccountTypeOAuth, existingExtra, extra)
 		if err != nil {
 			item.Action = "failed"
 			item.Error = err.Error()
@@ -815,7 +815,11 @@ func (s *CRSSyncService) SyncFromCRS(ctx context.Context, input SyncFromCRSInput
 		if existing != nil {
 			existingExtra = existing.Extra
 		}
-		extra, err = mergeCRSOpenAILongContextBillingExtra(existingExtra, extra)
+		if existing != nil {
+			credentials = MergeMap(existing.Credentials, credentials)
+		}
+		_, explicitTier := extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]
+		extra, err = mergeCRSOpenAIExtra(domain.AccountTypeAPIKey, existingExtra, extra)
 		if err != nil {
 			item.Action = "failed"
 			item.Error = err.Error()
@@ -823,8 +827,9 @@ func (s *CRSSyncService) SyncFromCRS(ctx context.Context, input SyncFromCRSInput
 			result.Items = append(result.Items, item)
 			continue
 		}
-		if existing != nil {
-			credentials = MergeMap(existing.Credentials, credentials)
+		baseURL, _ := credentials["base_url"].(string)
+		if !domain.IsCustomOpenAIServiceTierEndpoint(baseURL) || (!explicitTier && existing != nil && existing.GetCredential("base_url") != baseURL) {
+			delete(extra, domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey)
 		}
 		ReconcileCRSUpstreamBillingProbeExtra(existing, domain.PlatformOpenAI, domain.AccountTypeAPIKey, credentials, extra)
 
@@ -1244,8 +1249,12 @@ func ReconcileCRSUpstreamBillingProbeExtra(
 	}
 }
 
-func mergeCRSOpenAILongContextBillingExtra(existing, updates map[string]any) (map[string]any, error) {
-	return appadmin.NormalizeOpenAILongContextBillingExtra(domain.PlatformOpenAI, MergeMap(existing, updates))
+func mergeCRSOpenAIExtra(accountType string, existing, updates map[string]any) (map[string]any, error) {
+	merged, err := appadmin.NormalizeOpenAILongContextBillingExtra(domain.PlatformOpenAI, MergeMap(existing, updates))
+	if err != nil {
+		return nil, err
+	}
+	return appadmin.NormalizeOpenAIIgnoreDefaultServiceTierDowngradeExtra(domain.PlatformOpenAI, accountType, merged)
 }
 
 func (s *CRSSyncService) mapOrCreateProxy(ctx context.Context, enabled bool, cached *[]domain.Proxy, src *crsProxy, defaultName string) (*int64, error) {

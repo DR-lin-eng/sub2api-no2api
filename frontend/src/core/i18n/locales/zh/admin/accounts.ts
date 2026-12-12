@@ -451,6 +451,9 @@ export default {
       bulkSchedulableResultUnknown: '批量调度结果不完整，请稍后重试或刷新列表',
       bulkActions: bulkActionsMessages,
       bulkEdit: {
+        serviceTierUnchanged: '不修改',
+        serviceTierEnable: '开启',
+        serviceTierDisable: '关闭',
         excelBpsUnchanged: '不修改 BPS',
         excelBpsEnable: '开启 BPS',
         excelBpsDisable: '关闭 BPS',
@@ -631,6 +634,11 @@ export default {
         excelBpsEnabledDesc:
           '将此 OpenAI OAuth 账号切换到 Excel / Basispoints Responses 兼容层。个人访问令牌、Agent Identity 和影子账号不会进入该桥接。',
         ...codexMessages,
+        ignoreDefaultServiceTierDowngrade: '忽略上游 default 档位降级',
+        ignoreDefaultServiceTierDowngradeDesc:
+          '默认关闭。仅对自定义地址生效。若 Codex 中转始终回显 service_tier=default，开启后按出站 Fast / Ultrafast 档位计费。仍接受显式 flex 降级，不会升档。直连 OpenAI 官方 API 时始终按实际档位结算。',
+        ignoreDefaultServiceTierDowngradeCustomBaseUrlHint:
+          '填写自定义 HTTP(S) 地址后可开启此选项。直连 OpenAI 官方 API 时始终采信实际降档。',
         longContextBilling: 'API 长上下文计费',
 		longContextBillingDesc: '默认关闭。仅当该账号的上游会按模型阈值收取 OpenAI API 长上下文费率时开启。',
         responsesWebsocketsV2: 'Responses WebSocket v2',

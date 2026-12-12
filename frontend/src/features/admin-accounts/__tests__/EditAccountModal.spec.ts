@@ -549,6 +549,22 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.openai_long_context_billing_enabled).toBe(false)
   })
 
+  it('loads and explicitly clears the custom-relay service-tier override', async () => {
+    const account = buildAccount()
+    account.credentials.base_url = 'https://relay.example/v1'
+    account.extra = { openai_ignore_default_service_tier_downgrade: true }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+    const wrapper = mountModal(account)
+    const toggle = wrapper.get('[data-testid="openai-ignore-default-service-tier-downgrade-toggle"]')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+
+    await toggle.trigger('click')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.openai_ignore_default_service_tier_downgrade).toBe(false)
+  })
+
   it('rehydrates OpenAI TLS fingerprint state from extra when flattened fields are absent', async () => {
     const account = {
       ...buildAccount(),

@@ -256,6 +256,14 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	if policyModel == "" {
 		policyModel = reqModel
 	}
+	checked, policyErr := s.prepareGPT63HTTP(ctx, c, account, body, policyModel, true, nil)
+	if policyErr != nil {
+		return nil, policyErr
+	}
+	if len(checked) > 0 && &checked[0] != &body[0] {
+		body = checked
+		reasoningEffort = extractOpenAIReasoningEffortFromBody(body, policyModel, reqModel)
+	}
 	updatedBody, policyErr := s.ApplyOpenAIFastPolicyToBody(ctx, account, policyModel, body)
 	if policyErr != nil {
 		var blocked *OpenAIFastBlockedError

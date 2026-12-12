@@ -196,6 +196,19 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	// derive a stable seed from the final upstream model family.
 	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
+	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, writeChatCompletionsError)
+	if effortErr != nil {
+		return nil, effortErr
+	}
+	if len(checked) > 0 && &checked[0] != &body[0] {
+		body = checked
+		if !isResponsesShape {
+			if e := gjson.GetBytes(body, "reasoning_effort"); e.Type == gjson.String {
+				chatReq.ReasoningEffort = e.Str
+			}
+		}
+	}
+
 	promptCacheKey = strings.TrimSpace(promptCacheKey)
 	compatPromptCacheInjected := false
 	if promptCacheKey == "" && !isResponsesShape && account.IsOpenAI() && ShouldAutoInjectPromptCacheKeyForCompat(upstreamModel) {
@@ -242,9 +255,11 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		if domain.IsOpenAIGPT62Model(upstreamModel) || domain.IsOpenAIGPT63Model(upstreamModel) {
 			view := NewOpenAIRequestView(responsesBody)
 			patchGPT62ResponsesParameters(responsesBody, upstreamModel, view.MarkPatchSet, view.MarkPatchDelete)
-			responsesBody, err = view.ApplyPatches()
-			if err != nil {
-				return nil, fmt.Errorf("normalize GPT-6.2 Responses parameters: %w", err)
+			if view.HasPatches() {
+				responsesBody, err = view.ApplyPatches()
+				if err != nil {
+					return nil, fmt.Errorf("normalize Responses sampling parameters: %w", err)
+				}
 			}
 		}
 		var normalizedServiceTier string
@@ -469,7 +484,9 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 
 	// Propagate ServiceTier and ReasoningEffort to result for billing
 	if handleErr == nil && result != nil {
-		if responsesReq.ServiceTier != "" {
+		if s.usesCodexTierBilling(account) {
+			result.ServiceTier = extractOpenAIServiceTierFromBody(responsesBody)
+		} else if responsesReq.ServiceTier != "" {
 			st := responsesReq.ServiceTier
 			result.ServiceTier = &st
 		}

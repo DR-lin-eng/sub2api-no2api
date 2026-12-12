@@ -275,6 +275,8 @@ docker compose down -v
 | `JWT_SECRET` | **Recommended** | *(auto-generated)* | JWT secret (fixed for persistent sessions) |
 | `TOTP_ENCRYPTION_KEY` | **Recommended** | *(auto-generated)* | TOTP encryption key (fixed for persistent 2FA) |
 | `SERVER_PORT` | No | `8080` | Server port |
+| `GATEWAY_OPENAI_CODEX_SUBSCRIPTION_BILLING` | No | `false` | Ignore default tier echoes and waive Astra model long-context surcharges for OpenAI OAuth and setup-token accounts. Enable after all nodes upgrade. |
+| `GATEWAY_OPENAI_GPT63_STRICT_REASONING` | No | `false` | Reject GPT-6.3 Astra requests with none or minimal reasoning. Check older clients before enabling. |
 | `ADMIN_EMAIL` | No | *(auto-generated)* | Random admin login email on first install |
 | `ADMIN_PASSWORD` | No | *(auto-generated)* | Admin password (8-72 bytes) |
 | `TZ` | No | `Asia/Shanghai` | Timezone |

@@ -92,6 +92,9 @@ type GatewayConfig struct {
 	// usage snapshot proves the exhaustion. Default false keeps the existing
 	// 429 handling.
 	OllamaCloudUsage429Cooldown bool `mapstructure:"ollama_cloud_usage_429_cooldown"`
+	// Opt-in Codex subscription tier settlement and Astra long-context exemption.
+	OpenAICodexSubscriptionBilling bool `mapstructure:"openai_codex_subscription_billing"`
+	OpenAIGPT63StrictReasoning     bool `mapstructure:"openai_gpt63_strict_reasoning"`
 	// CodexModelSpecificInstructions selects the dedicated Codex base prompts
 	// for gpt-5.6, gpt-6-sol and gpt-6-luna when a request carries no
 	// instructions. Default false keeps the prompts those models used before.

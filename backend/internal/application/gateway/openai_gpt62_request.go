@@ -11,8 +11,12 @@ import (
 // reasoning and unrelated include values on native and compatibility paths.
 // GPT-6.3 retains this GPT-6.2 sampling compatibility policy.
 func patchGPT62ResponsesParameters(body []byte, model string, set func(string, any), remove func(string)) {
-	if !domain.IsOpenAIGPT62Model(model) && !domain.IsOpenAIGPT63Model(model) {
+	isGPT63 := domain.IsOpenAIGPT63Model(model)
+	if !isGPT63 && !domain.IsOpenAIGPT62Model(model) {
 		return
+	}
+	if isGPT63 && gjson.GetBytes(body, "logprobs").Exists() {
+		remove("logprobs")
 	}
 	for _, field := range []string{"temperature", "top_p", "top_logprobs"} {
 		if gjson.GetBytes(body, field).Exists() {

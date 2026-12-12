@@ -158,6 +158,9 @@ func CodexBaseInstructionsForModel(model string) string {
 	if prompt := modelSpecificCodexInstructionsFor(m); prompt != "" {
 		return prompt
 	}
+	if IsGPT63AstraModelSpelling(m) {
+		return instructionsGPT63Astra
+	}
 	switch {
 	case IsGPT61TerraModelSpelling(m):
 		return codexTerraInstructions

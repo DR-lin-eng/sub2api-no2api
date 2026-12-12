@@ -8,6 +8,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 )
 
 // ImageInputModelsExtraKey lets custom OpenAI API-key accounts (e.g. vLLM/SGLang)
@@ -107,6 +108,12 @@ func EnrichCodexModelsManifest(body []byte, account *domain.Account) ([]byte, er
 		snapshot = modelcatalog.ReadSnapshot(account.Extra)
 	}
 	overrides := codexMetadataOverrides(account)
+	var mapping map[string]string
+	if account != nil && account.Credentials["model_mapping"] != nil && !account.IsOpenAIPassthroughEnabled() {
+		// Mapping memoization must not write through a shared account snapshot.
+		local := *account
+		mapping = local.GetModelMapping()
+	}
 	changed := false
 	for i, raw := range entries {
 		var entry modelcatalog.Descriptor
@@ -117,12 +124,21 @@ func EnrichCodexModelsManifest(body []byte, account *domain.Account) ([]byte, er
 		if json.Unmarshal(entry["slug"], &id) != nil || !modelcatalog.ValidID(id) {
 			continue
 		}
-		fallback := CodexKnownModelFallback(id)
+		metadataID := id
+		if mapped, ok := domain.ResolveRequestedModelInMapping(mapping, id); ok && (openai.IsGPT63AstraModelSpelling(mapped) || openai.IsGPT63AstraModelSpelling(id)) {
+			metadataID = mapped
+		}
+		fallback := CodexKnownModelFallback(metadataID)
+		var storedMetadata modelcatalog.Descriptor
 		if snapshot != nil {
-			fallback = modelcatalog.Fill(snapshot.Models[id], fallback)
+			storedMetadata = snapshot.Models[metadataID]
+			fallback = modelcatalog.Fill(storedMetadata, fallback)
 		}
 		merged := modelcatalog.Fill(entry, fallback)
 		delete(merged, "id")
+		if openai.IsGPT63AstraModelSpelling(metadataID) {
+			applyGPT63CodexModelCompatibility(merged, entry, storedMetadata, account, metadataID)
+		}
 		if AccountDeclaresImageInputModel(account, id) {
 			merged["input_modalities"] = codexTextAndImageModalitiesJSON
 		}
@@ -147,6 +163,68 @@ func EnrichCodexModelsManifest(body []byte, account *domain.Account) ([]byte, er
 		return nil, err
 	}
 	return json.Marshal(envelope)
+}
+
+func astraAudioAvailable(account *domain.Account, declared json.RawMessage) bool {
+	if domain.ShouldForwardOpenAIResponsesViaRawChatCompletions(account) {
+		return false
+	}
+	if len(declared) > 0 {
+		var values []string
+		if json.Unmarshal(declared, &values) != nil {
+			return false
+		}
+		for _, v := range values {
+			if strings.EqualFold(strings.TrimSpace(v), "audio") {
+				return true
+			}
+		}
+		return false
+	}
+	return account.IsOAuth() || (account.IsOpenAIApiKey() && isOfficialOpenAIModelsBaseURL(account.GetOpenAIBaseURL()))
+}
+
+func applyGPT63CodexModelCompatibility(entry, upstream, stored modelcatalog.Descriptor, account *domain.Account, modelID string) {
+	// The embedded descriptor already carries the full template. Only parse
+	// model_messages when the upstream supplied its own value.
+	if raw, ok := upstream["model_messages"]; ok {
+		var messages map[string]json.RawMessage
+		if json.Unmarshal(raw, &messages) == nil && messages != nil {
+			var current string
+			_ = json.Unmarshal(messages["instructions_template"], &current)
+			if current == "" || current == openai.CodexBaseInstructionsForModel("gpt-5.5") {
+				messages["instructions_template"], _ = json.Marshal(openai.CodexBaseInstructionsForModel(modelID))
+				entry["model_messages"], _ = json.Marshal(messages)
+			}
+		} else if messages == nil {
+			entry["model_messages"] = codexGPT63AstraMetadata["model_messages"]
+		}
+	}
+	if account == nil || !account.IsOpenAIApiKey() {
+		return
+	}
+	entry["use_responses_lite"] = json.RawMessage("false")
+	declared := upstream["input_modalities"]
+	if len(declared) == 0 {
+		declared = stored["input_modalities"]
+	}
+	if len(declared) == 0 && !astraAudioAvailable(account, nil) {
+		entry["input_modalities"] = codexTextAndImageModalitiesJSON
+	}
+	if domain.ShouldForwardOpenAIResponsesViaRawChatCompletions(account) {
+		var modes []string
+		if json.Unmarshal(entry["input_modalities"], &modes) == nil && len(modes) > 0 {
+			filtered := modes[:0]
+			for _, m := range modes {
+				if !strings.EqualFold(m, "audio") {
+					filtered = append(filtered, m)
+				}
+			}
+			if len(filtered) != len(modes) {
+				entry["input_modalities"], _ = json.Marshal(filtered)
+			}
+		}
+	}
 }
 
 func normalizeCodexReasoningLevels(entry modelcatalog.Descriptor) {

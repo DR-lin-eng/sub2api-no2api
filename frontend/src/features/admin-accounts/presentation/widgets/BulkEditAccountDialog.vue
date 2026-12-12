@@ -83,6 +83,7 @@
 
       <BulkEditOpenAIImageSizeOption v-if="allOpenAIPassthroughCapable" v-model="openAIImageSizeTiersUpdate" />
 
+      <BulkEditServiceTierOption v-if="allOpenAIAPIKey" v-model="serviceTierOverride" :base-url="enableBaseUrl ? baseUrl : undefined" />
       <BulkEditExcelBPSOption v-if="allOpenAIOAuthOnly" v-model="excelBpsMode" />
 
       <BulkEditOpenAICustomRelayOption
@@ -677,6 +678,7 @@ import BulkEditCPAFields from './BulkEditCPAFields.vue'
 import BulkEditCapacityFields from './BulkEditCapacityFields.vue'
 import BulkEditCodexOptions from './BulkEditCodexOptions.vue'
 import BulkEditCodexThinkingTagOption from './BulkEditCodexThinkingTagOption.vue'
+import BulkEditServiceTierOption from './BulkEditServiceTierOption.vue'
 import BulkEditExcelBPSOption from './BulkEditExcelBPSOption.vue'
 import BulkEditOpenAIImageSizeOption from './BulkEditOpenAIImageSizeOption.vue'
 import BulkEditOpenAICustomRelayOption from './BulkEditOpenAICustomRelayOption.vue'
@@ -847,6 +849,10 @@ const showMixedChannelWarning = ref(false)
 const mixedChannelWarningMessage = ref('')
 const pendingUpdatesForConfirm = ref<Record<string, unknown> | null>(null)
 const baseUrl = ref('')
+const serviceTierOverride = ref<boolean | null>(null)
+watch([baseUrl, enableBaseUrl, allOpenAIAPIKey], () => {
+  serviceTierOverride.value = null
+}, { flush: 'sync' })
 const modelRestrictionMode = ref<'whitelist' | 'mapping'>('whitelist')
 const allowedModels = ref<string[]>([])
 const modelMappings = ref<ModelMapping[]>([])
@@ -1086,6 +1092,7 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     enableOpenAICustomRelay: enableOpenAICustomRelay.value,
     openAICustomRelayEnabled: openAICustomRelayEnabled.value,
     openAICustomRelayURL: openAICustomRelayURL.value,
+    serviceTierOverride: allOpenAIAPIKey.value ? serviceTierOverride.value : null,
     enableOpenAILongContextBilling: enableOpenAILongContextBilling.value,
     openAILongContextBillingEnabled: openAILongContextBillingEnabled.value,
     enableTLSFingerprint: enableTLSFingerprint.value,
@@ -1199,6 +1206,7 @@ const handleSubmit = async () => {
     enableOpenAIFlattenNamespaces.value ||
     (allOpenAIOAuthOnly.value && excelBpsMode.value !== 'unchanged') ||
     enableOpenAICustomRelay.value ||
+    (allOpenAIAPIKey.value && serviceTierOverride.value !== null) ||
     enableOpenAILongContextBilling.value ||
     enableTLSFingerprint.value ||
     enableOpenAIEndpointCapabilities.value ||
@@ -1386,6 +1394,7 @@ watch(
       enableOpenAIFlattenNamespaces.value = false
       excelBpsMode.value = 'unchanged'
       enableOpenAICustomRelay.value = false
+      serviceTierOverride.value = null
       enableOpenAILongContextBilling.value = false
       enableTLSFingerprint.value = false
       enableOpenAIEndpointCapabilities.value = false

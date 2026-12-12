@@ -101,3 +101,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-07 的主线增量 `874e1b337..aa5d53fe8` 见[审查与验证](reviews/upstream-sync-20261207/README.md)及[逐项台账](reviews/upstream-sync-20261207/UPSTREAM_PRS.json)。31 个 PR 与两个直接提交按首父净补丁冻结，旧台账不变；本批关闭状态以新台账为准。
 
 2026-12-12 的主线增量 `aa5d53fe8..b87e26728`（3 个 PR、2 个赞助说明提交）见[审查记录](reviews/upstream-sync-20261212/README.md)和[冻结台账](reviews/upstream-sync-20261212/UPSTREAM_PRS.json)。#7924 补齐默认关闭的自动重置及独立窗口；必需的 #6121/#7555 因此前置依赖重开，能力状态以本轮 `prerequisite_reopenings` 为准。#9330 按当前出站模型识别冷却，保留无显式规则时的有界容量重试；#9361 的安全目的通过 Go 1.26.12 与完整 x/net v0.64.0 达成，保留本站 Go 主版本。相同净补丁与相同 owner 契约不重复处理。
+
+2026-12-12 后续主线增量 `b87e26728..b0d971761` 共 13 个提交。见[审查与升级记录](reviews/upstream-sync-20261212-followup/README.md)和[冻结台账](reviews/upstream-sync-20261212-followup/UPSTREAM_PRS.json)。#9367 的自定义中转计费与 #9376 的 Astra 适配均已完成，保留本项目版本号。复用 #282 的价格与 #283 的网关和计费改造。按 PR 和首父净补丁摘要关闭，摘要或能力边界变化时才重开。

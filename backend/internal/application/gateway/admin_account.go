@@ -22,3 +22,49 @@ func ValidateOpenAILongContextBillingExtra(platform string, extra map[string]any
 	}
 	return nil
 }
+
+func ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(platform string, extra map[string]any) error {
+	if platform != domain.PlatformOpenAI || extra == nil {
+		return nil
+	}
+	if _, exists := extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]; !exists {
+		return nil
+	}
+	if _, ok := extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey].(bool); !ok {
+		return infraerrors.BadRequest(
+			"OPENAI_IGNORE_DEFAULT_SERVICE_TIER_DOWNGRADE_INVALID",
+			"openai_ignore_default_service_tier_downgrade must be a boolean",
+		)
+	}
+	return nil
+}
+
+func ValidateOpenAIIgnoreDefaultServiceTierDowngradeAccountExtra(platform, accountType string, extra map[string]any) error {
+	if platform != domain.PlatformOpenAI || extra == nil {
+		return nil
+	}
+	if _, exists := extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]; !exists {
+		return nil
+	}
+	if err := ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(platform, extra); err != nil {
+		return err
+	}
+	if accountType != domain.AccountTypeAPIKey {
+		return infraerrors.BadRequest(
+			"OPENAI_IGNORE_DEFAULT_SERVICE_TIER_DOWNGRADE_ACCOUNT_INVALID",
+			"openai_ignore_default_service_tier_downgrade is only supported for OpenAI API-key accounts",
+		)
+	}
+	return nil
+}
+
+func ValidateOpenAIIgnoreDefaultServiceTierDowngradeEndpoint(credentials map[string]any) error {
+	baseURL, _ := credentials["base_url"].(string)
+	if !domain.IsCustomOpenAIServiceTierEndpoint(baseURL) {
+		return infraerrors.BadRequest(
+			"OPENAI_TIER_CUSTOM_ENDPOINT_REQUIRED",
+			"ignoring default service_tier downgrade requires a custom HTTP(S) base URL",
+		)
+	}
+	return nil
+}

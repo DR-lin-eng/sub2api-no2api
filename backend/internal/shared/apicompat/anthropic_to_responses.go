@@ -501,7 +501,7 @@ func boolPtr(v bool) *bool {
 // "Unsupported parameter: temperature" if these fields are present.
 func isReasoningModel(model string) bool {
 	major, ok := openAIModelGeneration(model)
-	return ok && major >= 5
+	return (ok && major >= 5) || isGPT61Or62CompatModel(model)
 }
 
 // normalizeToolParameters ensures the tool parameter schema is valid for

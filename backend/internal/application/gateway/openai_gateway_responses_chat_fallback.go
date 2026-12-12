@@ -15,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
 
@@ -85,6 +86,22 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	}
 	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, "")
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
+	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, nil)
+	if effortErr != nil {
+		return nil, effortErr
+	}
+	if len(checked) > 0 && &checked[0] != &body[0] {
+		body = checked
+		if responsesReq.Reasoning == nil {
+			responsesReq.Reasoning = &apicompat.ResponsesReasoning{}
+		}
+		responsesReq.Reasoning.Effort = gjson.GetBytes(body, "reasoning.effort").String()
+	}
+	if domain.IsOpenAIGPT63Model(upstreamModel) || domain.IsOpenAIGPT62Model(upstreamModel) {
+		responsesReq.Temperature = nil
+		responsesReq.TopP = nil
+	}
+
 	if requiresResponsesForToolCalls(upstreamModel) && len(effectiveTools) > 0 {
 		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", domain.NormalizeKnownOpenAICodexModel(upstreamModel))
 		if s.accountRepo != nil {
@@ -128,7 +145,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		}
 		return nil, err
 	}
-	if serviceTier == nil {
+	if serviceTier == nil || s.usesCodexTierBilling(account) {
 		serviceTier = extractOpenAIServiceTierFromBody(chatBody)
 	}
 

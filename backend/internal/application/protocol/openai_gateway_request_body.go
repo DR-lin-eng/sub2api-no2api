@@ -56,31 +56,28 @@ func NormalizeOpenAIReasoningEffortForModel(raw, model string) string {
 	if (rawNormalized == "none" || rawNormalized == "minimal") && IsOpenAIReasoningOnlyModel(model) {
 		return "low"
 	}
-	if rawNormalized == "max" && supportsOpenAIReasoningEffortMax(model) {
+	if rawNormalized == "max" && !usesLegacyOpenAIMaxEffort(model) {
 		return "max"
 	}
 	return normalizeOpenAIReasoningEffort(raw)
 }
 
-// supportsOpenAIReasoningEffortMax reports model families whose native scale
-// has a distinct max level. Other models retain the legacy max -> xhigh
-// normalization for compatibility with their upstream contract.
-func supportsOpenAIReasoningEffortMax(model string) bool {
-	if domain.IsOpenAIGPT56Model(model) || domain.IsOpenAIGPT6Model(model) {
-		return true
+// New and custom model IDs retain max. Only known older generations use xhigh.
+func usesLegacyOpenAIMaxEffort(model string) bool {
+	id := strings.TrimSuffix(domain.CanonicalizeOpenAIModelAliasSpelling(model), "-openai-compact")
+	if i := strings.LastIndexByte(id, '-'); i >= 0 && (domain.NormalizeMaxReasoningEffort(id[i+1:]) != "" || id[i+1:] == "none") {
+		id = id[:i]
 	}
-	normalized := strings.ToLower(domain.LastOpenAIModelSegment(model))
-	normalized = strings.ReplaceAll(normalized, "_", "-")
-	switch {
-	case normalized == "minimax-m4":
-		return true
-	case strings.HasPrefix(normalized, "deepseek-v4"):
-		return true
-	case strings.HasPrefix(normalized, "glm-"):
-		return true
-	case strings.HasPrefix(normalized, "kimi-"), strings.HasPrefix(normalized, "moonshot-"):
-		return true
-	case normalized == "k3" || strings.HasPrefix(normalized, "k3-") || domain.IsKimiK31Model(normalized):
+	if n := len(id); n > 11 && id[n-11] == '-' && domain.IsKnownCodexModelSuffix(id[n-10:]) {
+		id = id[:n-11]
+	}
+	switch id {
+	case "gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5-codex", "codex-mini-latest",
+		"gpt-5.1", "gpt-5.1-codex", "gpt-5.1-codex-mini",
+		"gpt-5.2", "gpt-5.2-codex", "gpt-5.2-pro",
+		"gpt-5.3", "gpt-5.3-codex", "gpt-5.3-codex-spark",
+		"gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4-pro", "gpt-5.4-chat-latest",
+		"gpt-5.5", "gpt-5.5-pro":
 		return true
 	default:
 		return false

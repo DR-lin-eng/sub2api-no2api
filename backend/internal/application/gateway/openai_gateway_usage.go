@@ -209,14 +209,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		result.Model,
 	)
 	isVideoUsage := IsVideoUsageResult(result)
-	billingServiceTier := result.ServiceTier
-	if result.Usage.ServiceTier != nil {
-		billingServiceTier = result.Usage.ServiceTier
-	}
-	serviceTier := ""
-	if billingServiceTier != nil {
-		serviceTier = strings.TrimSpace(*billingServiceTier)
-	}
 	billingAccount := account
 	if account.IsShadow() {
 		billingAccount, err = gatewayprotocol.ResolveCredentialAccount(ctx, s.accountRepo, account)
@@ -224,8 +216,13 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 			return err
 		}
 	}
+	billingServiceTier := s.openAISettlementTier(billingAccount, result)
+	serviceTier := ""
+	if billingServiceTier != nil {
+		serviceTier = strings.TrimSpace(*billingServiceTier)
+	}
 	longContextBillingEnabled := accountLongContextBillingEnabled(billingAccount)
-	modelLongContextExempt := OpenAISubscriptionLongContextExempt(billingAccount, result)
+	modelLongContextExempt := s.subscriptionLongContextExempt(billingAccount, result)
 	costResolution, err = s.CalculateOpenAIRecordUsageCostWithResolution(
 		ctx,
 		result,

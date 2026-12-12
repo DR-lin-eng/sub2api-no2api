@@ -26,6 +26,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/tidwall/gjson"
 	"golang.org/x/net/http2"
 	"golang.org/x/sync/singleflight"
@@ -617,6 +618,7 @@ func codexModelsManifestBodyETag(body []byte) string {
 
 var apiKeyCodexModelsWithoutResponsesLite = map[string]struct{}{
 	"gpt-6.1-terra": {},
+	"gpt-6.3-astra": {},
 	"gpt-5.6-sol":   {},
 	"gpt-5.6-terra": {},
 	"gpt-5.6-luna":  {},
@@ -655,7 +657,7 @@ func adjustAPIKeyCodexModelsManifest(body []byte, searchToolAccount *domain.Acco
 			model["service_tiers"] = json.RawMessage("[]")
 			modelChanged = true
 		}
-		if _, targeted := apiKeyCodexModelsWithoutResponsesLite[slug]; targeted {
+		if _, targeted := apiKeyCodexModelsWithoutResponsesLite[slug]; targeted || openai.IsGPT63AstraModelSpelling(slug) {
 			var useResponsesLite bool
 			if err := json.Unmarshal(model["use_responses_lite"], &useResponsesLite); err == nil && useResponsesLite {
 				model["use_responses_lite"] = json.RawMessage("false")

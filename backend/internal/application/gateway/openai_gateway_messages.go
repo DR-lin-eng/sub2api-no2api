@@ -159,6 +159,14 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 			anthropicCompactFallbackUpstreamModels = resolveOpenAICompactFallbackForwardModels(account, anthropicCompactRequestedModel, billingModel)
 		}
 	}
+	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, writeAnthropicError)
+	if effortErr != nil {
+		return nil, effortErr
+	}
+
+	if len(checked) > 0 && &checked[0] != &body[0] && anthropicReq.OutputConfig != nil {
+		anthropicReq.OutputConfig.Effort = gjson.GetBytes(checked, "output_config.effort").String()
+	}
 	modelCtx := ctx
 	if account.Platform == domain.PlatformGrok {
 		modelCtx = withGrokTeamRateLimitModel(ctx, upstreamModel)
@@ -657,7 +665,9 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 		if promptCacheKey != "" && anthropicDigestChain != "" {
 			s.BindOpenAICompatAnthropicDigestPromptCacheKey(account, apiKeyID, anthropicDigestChain, promptCacheKey, anthropicMatchedDigestChain)
 		}
-		if responsesReq.ServiceTier != "" {
+		if s.usesCodexTierBilling(account) {
+			result.ServiceTier = extractOpenAIServiceTierFromBody(responsesBody)
+		} else if responsesReq.ServiceTier != "" {
 			st := responsesReq.ServiceTier
 			result.ServiceTier = &st
 		}

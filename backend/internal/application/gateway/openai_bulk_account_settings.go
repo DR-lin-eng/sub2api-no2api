@@ -12,16 +12,17 @@ import (
 )
 
 type bulkOpenAISettings struct {
-	longContextBilling      bool
-	endpointCapabilities    bool
-	responsesMode           bool
-	customRelay             bool
-	capabilitiesIncludeChat bool
-	forcedResponsesMode     bool
+	longContextBilling                bool
+	ignoreDefaultServiceTierDowngrade bool
+	endpointCapabilities              bool
+	responsesMode                     bool
+	customRelay                       bool
+	capabilitiesIncludeChat           bool
+	forcedResponsesMode               bool
 }
 
 func (s bulkOpenAISettings) Any() bool {
-	return s.longContextBilling || s.endpointCapabilities || s.responsesMode || s.customRelay
+	return s.longContextBilling || s.ignoreDefaultServiceTierDowngrade || s.endpointCapabilities || s.responsesMode || s.customRelay
 }
 
 func NormalizeBulkOpenAISettings(input *BulkUpdateAccountsInput) (bulkOpenAISettings, error) {
@@ -32,6 +33,12 @@ func NormalizeBulkOpenAISettings(input *BulkUpdateAccountsInput) (bulkOpenAISett
 
 	if _, exists := input.Extra[domain.OpenAILongContextBillingEnabledKey]; exists {
 		settings.longContextBilling = true
+	}
+	if _, exists := input.Extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]; exists {
+		settings.ignoreDefaultServiceTierDowngrade = true
+		if err := ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(domain.PlatformOpenAI, input.Extra); err != nil {
+			return settings, err
+		}
 	}
 
 	if raw, exists := input.Credentials[domain.OpenAIEndpointCapabilitiesCredentialKey]; exists {
@@ -198,6 +205,21 @@ func ValidateBulkOpenAISettingsTargets(
 				return 0, invalidBulkOpenAITarget(accountID, "long-context billing requires an OpenAI OAuth, setup-token, or API-key account")
 			} else if account.IsShadow() {
 				inheritedCount++
+			}
+		}
+
+		if settings.ignoreDefaultServiceTierDowngrade {
+			if account.Platform != domain.PlatformOpenAI || account.Type != domain.AccountTypeAPIKey {
+				return 0, invalidBulkOpenAITarget(accountID, "ignoring default service_tier downgrade requires an OpenAI API-key account")
+			}
+			if input.Extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true {
+				credentials := account.Credentials
+				if _, changed := input.Credentials["base_url"]; changed {
+					credentials = input.Credentials
+				}
+				if err := ValidateOpenAIIgnoreDefaultServiceTierDowngradeEndpoint(credentials); err != nil {
+					return 0, invalidBulkOpenAITarget(accountID, err.Error())
+				}
 			}
 		}
 

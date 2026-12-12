@@ -13,6 +13,8 @@
 | HTTP/SSE 单次尝试 | `openai_gateway_forward_http.go`、`openai_gateway_stream*.go` |
 | WS 入口与逐轮编排 | `openai_ws_forwarder_ingress*.go`、`openai_ws_forwarder_v2*.go` |
 | App / 原生 Images | `openai_images*.go` |
+| Astra 请求与推理上限 | `openai_gpt63_request.go`、`openai_reasoning_effort_policy.go` |
+| OpenAI 响应档位与订阅计费 | `openai_service_tier_billing.go` |
 | 计费交接 | `gateway_usage_billing.go`、`openai_gateway_usage.go` |
 | 账号运行态删除 | `openai_account_runtime_block_fastpath.go` |
 
