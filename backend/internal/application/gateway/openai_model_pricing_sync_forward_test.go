@@ -24,6 +24,9 @@ import (
 func TestOpenAIModelPricingSyncForwardAndSettlement(t *testing.T) {
 
 	for _, tc := range []struct{ model, requested, actual string }{
+		{"gpt-6.3-astra", "priority", "priority"},
+		{"gpt-6.3-astra", "priority", "default"},
+		{"gpt-6.3-astra-healthcare", "priority", "priority"},
 		{"gpt-6.2-astra", "ultrafast", "ultrafast"},
 		{"gpt-6.2-astra", "ultrafast", "default"},
 		{"gpt-6.2-sol", "ultrafast", "ultrafast"},
@@ -59,7 +62,7 @@ func TestOpenAIModelPricingSyncForwardAndSettlement(t *testing.T) {
 				require.Equal(t, http.StatusOK, rec.Code)
 				require.Equal(t, tc.model, gjson.GetBytes(upstream.LastBody, "model").String())
 				require.Equal(t, tc.requested, gjson.GetBytes(upstream.LastBody, "service_tier").String())
-				if domain.IsOpenAIGPT62Model(tc.model) {
+				if domain.IsOpenAIGPT62Model(tc.model) || domain.IsOpenAIGPT63Model(tc.model) {
 					require.Equal(t, "low", gjson.GetBytes(upstream.LastBody, "reasoning.effort").String())
 					for _, field := range []string{"temperature", "top_p", "top_logprobs"} {
 						require.False(t, gjson.GetBytes(upstream.LastBody, field).Exists())

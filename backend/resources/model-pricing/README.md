@@ -68,3 +68,10 @@ local settlement records token usage and does not include those add-on charges.
 Gemini 3.7 and 3.8 Flash use $1.50/$7.50/$0.15 per million input/output/cache-read
 tokens. Recognized promo cards in the default feed are corrected before
 publication, and static fallback cards carry the same standard rates.
+
+GPT-6.3 Astra and its Healthcare configuration were reviewed on 2026-12-12
+against [OpenAI pricing](https://developers.openai.com/api/docs/pricing).
+Standard input/cache-read/30m-write/12h-write/output are $8/$0.40/$10/$20/$40
+per million tokens. Fast is 2x; above 272K input, input/cache are 2x and output
+1.5x. GPT-6.3 has no Ultrafast card. The existing 30m/12h usage buckets retain
+their TTL prices; explicit custom prices still win. See the [review](../../../docs/reviews/gpt63-billing-20261212.md).

@@ -239,7 +239,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 				responsesBody = stripped
 			}
 		}
-		if domain.IsOpenAIGPT62Model(upstreamModel) {
+		if domain.IsOpenAIGPT62Model(upstreamModel) || domain.IsOpenAIGPT63Model(upstreamModel) {
 			view := NewOpenAIRequestView(responsesBody)
 			patchGPT62ResponsesParameters(responsesBody, upstreamModel, view.MarkPatchSet, view.MarkPatchDelete)
 			responsesBody, err = view.ApplyPatches()

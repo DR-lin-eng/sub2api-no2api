@@ -910,6 +910,8 @@ func (s *PricingService) matchOpenAIModel(model string) *LiteLLMModelPricing {
 	// is absent, use the matching static price before generic family fallbacks.
 	if strings.HasPrefix(domain.CanonicalizeOpenAIModelAliasSpelling(model), "gpt-6") {
 		switch domain.NormalizeKnownOpenAICodexModel(model) {
+		case "gpt-6.3-astra", "gpt-6.3-astra-healthcare":
+			return openAIGPT63AstraFallbackPricing
 		case "gpt-6.2-astra":
 			return openAIGPT62AstraFallbackPricing
 		case "gpt-6.2-sol":

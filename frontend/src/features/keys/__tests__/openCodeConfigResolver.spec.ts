@@ -69,8 +69,15 @@ describe('OpenCode config resolver', () => {
 
     expect(result.path).toBe(`${platform}.json`)
     expect(result.hint).toBe('keys.useKeyModal.opencode.hint')
-    expect(Buffer.byteLength(result.content)).toBe(bytes)
-    expect(createHash('sha256').update(result.content).digest('hex')).toBe(sha256)
+    // Adding a reviewed model must preserve every existing field and default.
+    let baselineContent = result.content
+    if (platform === 'openai') {
+      expect(parsed.provider.openai.models['gpt-6.3-astra']).toMatchObject({ name: 'GPT-6.3 Astra', limit: { context: 1050000, output: 128000 } })
+      delete parsed.provider.openai.models['gpt-6.3-astra']
+      baselineContent = JSON.stringify(parsed, null, 2)
+    }
+    expect(Buffer.byteLength(baselineContent)).toBe(bytes)
+    expect(createHash('sha256').update(baselineContent).digest('hex')).toBe(sha256)
     expect(Object.keys(parsed)).toEqual(
       platform === 'openai' ? ['provider', 'agent', '$schema'] : ['provider', '$schema']
     )
