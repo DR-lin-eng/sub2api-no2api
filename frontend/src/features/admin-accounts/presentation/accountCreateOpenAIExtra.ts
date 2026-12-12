@@ -1,3 +1,4 @@
+import { isCustomOpenAIBaseUrl } from './openAIServiceTierBilling'
 import type { Ref } from 'vue'
 import { isOpenAIWSModeEnabled, type OpenAIWSMode } from '@/core/utils/openaiWsMode'
 import { applyOpenAIImageSizeTiersToExtra, type OpenAIImageSizeTier } from './openaiImageSizeTiers'
@@ -22,6 +23,8 @@ interface CreateOpenAIExtraState extends OpenAIQuotaPauseState {
   codexFingerprintMode: Ref<string>
   customBaseUrlEnabled: Ref<boolean>
   customBaseUrl: Ref<string>
+  apiKeyBaseUrl: Ref<string>
+  openAIIgnoreDefaultServiceTierDowngradeEnabled: Ref<boolean>
   codexThinkingTagNormalizationEnabled: Ref<boolean>
   openAILongContextBillingEnabled: Ref<boolean>
   codexCLIOnlyEnabled: Ref<boolean>
@@ -34,7 +37,7 @@ interface CreateOpenAIExtraState extends OpenAIQuotaPauseState {
 }
 
 export function buildCreateOpenAIExtra(state: CreateOpenAIExtraState, base?: Record<string, unknown>): Record<string, unknown> | undefined {
-  const { form, openAIImageSizeTiers, accountCategory, openaiOAuthResponsesWebSocketV2Mode, openaiAPIKeyResponsesWebSocketV2Mode, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled, openaiFlattenNamespacesEnabled, codexPrewarmContinuationEnabled, codexFingerprintMode, customBaseUrlEnabled, customBaseUrl, codexThinkingTagNormalizationEnabled, openAILongContextBillingEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled, codexCLIOnlyAppServerEnabled, openAICompactMode, openAITextGenerationCapabilityEnabled, openAIResponsesMode, openAIForceImageAPIEnabled } = state
+  const { form, openAIImageSizeTiers, accountCategory, openaiOAuthResponsesWebSocketV2Mode, openaiAPIKeyResponsesWebSocketV2Mode, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled, openaiFlattenNamespacesEnabled, codexPrewarmContinuationEnabled, codexFingerprintMode, customBaseUrlEnabled, customBaseUrl, openAIIgnoreDefaultServiceTierDowngradeEnabled, codexThinkingTagNormalizationEnabled, openAILongContextBillingEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled, codexCLIOnlyAppServerEnabled, openAICompactMode, openAITextGenerationCapabilityEnabled, openAIResponsesMode, openAIForceImageAPIEnabled } = state
 
   if (form.platform !== 'openai') {
     return base
@@ -99,6 +102,11 @@ export function buildCreateOpenAIExtra(state: CreateOpenAIExtraState, base?: Rec
     delete extra.codex_thinking_tag_normalization_enabled
   }
   extra.openai_long_context_billing_enabled = openAILongContextBillingEnabled.value
+  if (accountCategory.value === 'apikey' && openAIIgnoreDefaultServiceTierDowngradeEnabled.value && isCustomOpenAIBaseUrl(state.apiKeyBaseUrl.value)) {
+    extra.openai_ignore_default_service_tier_downgrade = true
+  } else {
+    delete extra.openai_ignore_default_service_tier_downgrade
+  }
 
   extra.codex_request_compression_enabled = accountCategory.value === 'oauth-based' && codexRequestCompressionEnabled.value
 

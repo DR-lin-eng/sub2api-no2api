@@ -83,3 +83,54 @@ func TestCodexCachedAdjustmentsDoNotOverrideStoredExplicitCapabilities(t *testin
 	require.Equal(t, "[]", gjson.GetBytes(projected.Body, "models.0.input_modalities").Raw)
 	require.Equal(t, int64(600000), gjson.GetBytes(projected.Body, "models.0.context_window").Int())
 }
+
+func TestGPT63CodexMetadataProjection(t *testing.T) {
+	const model = "gpt-6.3-astra"
+	fallback := CodexKnownModelFallback(model)
+	require.Equal(t, "1", string(fallback["priority"]))
+	require.Contains(t, string(fallback["supported_reasoning_levels"]), "persistent")
+	require.Equal(t, "priority", gjson.GetBytes(fallback["service_tiers"], "0.id").String())
+	require.NotContains(t, string(fallback["service_tiers"]), "ultrafast")
+
+	storedAudio := map[string]any{
+		"version": modelcatalog.Version,
+		"models": map[string]any{
+			model: map[string]any{"input_modalities": []string{"text", "image", "audio"}},
+		},
+	}
+	tests := []struct {
+		name       string
+		account    *domain.Account
+		modalities string
+	}{
+		{name: "OAuth keeps official audio", account: &domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth}, modalities: `["text","image","audio"]`},
+		{name: "official API key keeps Responses audio", account: &domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "https://api.openai.com/v1"}}, modalities: `["text","image","audio"]`},
+		{name: "custom relay does not claim undeclared audio", account: &domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "https://relay.example/v1"}}, modalities: `["text","image"]`},
+		{name: "custom relay keeps declared audio", account: &domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "https://relay.example/v1"}, Extra: map[string]any{modelcatalog.ExtraKey: storedAudio}}, modalities: `["text","image","audio"]`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			body, err := EnrichCodexModelsManifest([]byte(`{"models":[{"slug":"gpt-6.3-astra"}]}`), tc.account)
+			require.NoError(t, err)
+			require.JSONEq(t, tc.modalities, gjson.GetBytes(body, "models.0.input_modalities").Raw)
+			require.Equal(t, "1", gjson.GetBytes(body, "models.0.priority").Raw)
+			require.Equal(t, "persistent", gjson.GetBytes(body, "models.0.supported_reasoning_levels.6.effort").String())
+			require.Contains(t, gjson.GetBytes(body, "models.0.model_messages.instructions_template").String(), "You are Codex")
+			require.Contains(t, gjson.GetBytes(body, "models.0.service_tiers").Raw, "priority")
+			require.NotContains(t, gjson.GetBytes(body, "models.0.service_tiers").Raw, "ultrafast")
+		})
+	}
+
+	t.Run("mapped public alias inherits target metadata", func(t *testing.T) {
+		account := &domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
+			"base_url":      "https://relay.example/v1",
+			"model_mapping": map[string]any{"public": model},
+		}}
+		body, err := EnrichCodexModelsManifest([]byte(`{"models":[{"slug":"public"}]}`), account)
+		require.NoError(t, err)
+		require.Equal(t, "public", gjson.GetBytes(body, "models.0.slug").String())
+		require.Equal(t, "1", gjson.GetBytes(body, "models.0.priority").Raw)
+		require.Equal(t, `["text","image"]`, gjson.GetBytes(body, "models.0.input_modalities").Raw)
+		require.Contains(t, gjson.GetBytes(body, "models.0.model_messages.instructions_template").String(), "You are Codex")
+	})
+}

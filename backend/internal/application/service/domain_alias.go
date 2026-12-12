@@ -60,6 +60,8 @@ const CodexThinkingTagNormalizationExtraKey = domain.CodexThinkingTagNormalizati
 
 const CodexVirtualClientKeyExtraKey = domain.CodexVirtualClientKeyExtraKey
 
+const OpenAIIgnoreDefaultServiceTierDowngradeExtraKey = domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey
+
 const DefaultClineBaseURL = domain.DefaultClineBaseURL
 
 const DefaultClineTestModel = domain.DefaultClineTestModel

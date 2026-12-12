@@ -32,7 +32,22 @@ type openAIResponsesForwardPayload struct {
 }
 
 func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context, c *gin.Context, account *domain.Account, route *openAIResponsesRoute, protocol openAIResponsesProtocol) (openAIResponsesForwardPayload, error) {
-	p := openAIResponsesPayload{body: route.body, view: route.view}
+	// Resolve once before any request mutation, including OAuth prompt insertion.
+	billingModel := account.GetMappedModel(route.clientModel)
+	upstreamModel := billingModel
+	if route.compact {
+		if target := domain.ResolveOpenAICompactForwardModel(account, billingModel); target != "" {
+			upstreamModel = target
+		}
+	}
+	checked, err := s.prepareGPT63HTTP(ctx, c, account, route.body, upstreamModel, false, nil)
+	if err != nil {
+		return openAIResponsesForwardPayload{}, err
+	}
+	p := openAIResponsesPayload{body: checked, view: route.view}
+	if len(checked) > 0 && &checked[0] != &route.body[0] {
+		p.view = NewOpenAIRequestView(checked)
+	}
 	wsDecision := route.wsDecision
 	reqModel, promptCacheKey := route.clientModel, route.promptCacheKey
 	isCodexCLI, codexImageGenerationExplicitToolPolicy := protocol.codexCLI, protocol.imageToolPolicy
@@ -70,24 +85,16 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 		return openAIResponsesForwardPayload{}, errors.New("image generation disabled for group")
 	}
 
-	billingModel := account.GetMappedModel(reqModel)
 	if billingModel != reqModel {
 		logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Model mapping applied: %s -> %s (account: %s, isCodexCLI: %v)", reqModel, billingModel, account.Name, isCodexCLI)
 		reqModel = billingModel
 		p.setPatch("model", billingModel)
 	}
-	upstreamModel := billingModel
-	isCompactRequest := gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c)
-	compactMapped := false
-	if isCompactRequest {
-		compactMappedModel := domain.ResolveOpenAICompactForwardModel(account, billingModel)
-		if compactMappedModel != "" && compactMappedModel != billingModel {
-			compactMapped = true
-			upstreamModel = compactMappedModel
-			reqModel = compactMappedModel
-			p.setPatch("model", compactMappedModel)
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Compact model mapping applied: %s -> %s (account: %s, isCodexCLI: %v)", billingModel, compactMappedModel, account.Name, isCodexCLI)
-		}
+	isCompactRequest := route.compact
+	compactMapped := upstreamModel != billingModel
+	if compactMapped {
+		reqModel = upstreamModel
+		p.setPatch("model", upstreamModel)
 	}
 	if !compactMapped {
 		modelForNormalize := reqModel
@@ -129,7 +136,7 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 		}
 	}
 
-	upstreamModel, imageIntent, err := p.applyImageTools(c, account, upstreamModel, reqModel, billingModel, imageIntent, imageGenerationAllowed, isCompactRequest, codexImageGenerationBridgeEnabled)
+	upstreamModel, imageIntent, err = p.applyImageTools(c, account, upstreamModel, reqModel, billingModel, imageIntent, imageGenerationAllowed, isCompactRequest, codexImageGenerationBridgeEnabled)
 	if err != nil {
 		return openAIResponsesForwardPayload{}, err
 	}

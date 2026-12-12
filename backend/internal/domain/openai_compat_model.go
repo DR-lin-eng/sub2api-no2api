@@ -6,6 +6,12 @@ import (
 
 func NormalizeOpenAICompatRequestedModel(model string) string {
 	if base := ResponsesToolModelBase(model); base != "" {
+		if base == "gpt-6.3-astra" {
+			canonical := CanonicalizeOpenAIModelAliasSpelling(model)
+			if suffix, ok := strings.CutPrefix(canonical, base+"-"); ok && isCodexDateSuffix(suffix) {
+				return canonical
+			}
+		}
 		return base
 	}
 	trimmed := strings.TrimSpace(model)

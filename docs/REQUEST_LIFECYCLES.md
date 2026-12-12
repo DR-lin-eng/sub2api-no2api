@@ -49,7 +49,7 @@ sequenceDiagram
 
 `/v1/messages` 的 handler 持有用户槽位和在途余额预留，每次账号尝试独立交接账号槽位。备用分组重新检查计费资格，再开始该分组自己的选号和重试。Responses `Forward` 依次进行路由、请求改写、HTTP 或 WS 发送与响应归集。SSE 读取和下游提交共享同一次尝试的状态，租约与续链则由 WS 会话管理，每轮独立采集事件和用量。实现入口见 [网关实现索引](../backend/internal/application/gateway/README.md)和 [HTTP Handler 索引](../backend/internal/transport/http/handler/README.md)。
 
-OpenAI 原生与兼容转换在终止事件保留上游实际 `service_tier`，结算优先使用该值，缺失时使用请求档位。
+OpenAI 原生与兼容转换在终止事件保留上游实际 `service_tier`。默认优先按实际档位结算，缺失时使用请求档位。自定义 API Key 中转明确选择忽略 `default` 或启用 Codex 订阅计费后，以 Fast 策略处理后的出站档位为准，仍接受明确的 `flex` 降级。影子账号按实际凭据判断，保持用量原值和既有结算队列。Astra 在账号映射和 WS 逐轮模型解析后复核持久推理上限，保留已被覆盖的历史配置。见[启用与回退说明](reviews/upstream-sync-20261212-followup/README.md)。
 GPT-6.2 的请求参数与推理强度在最终账号模型映射后规范化；Ultrafast 优惠按计费时间自动切换，
 并保留动态/渠道基础价及既有长上下文规则。价卡和协议边界见 [GPT-6 模型说明](GPT6_MODELS.md)。
 

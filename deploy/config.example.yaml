@@ -583,6 +583,11 @@ gateway:
   # Default false keeps the prompts these models received before.
   # 为 gpt-5.6 / gpt-6-sol / gpt-6-luna 使用各自的 Codex 基础提示词（默认关闭，保持原有提示词）。
   codex_model_specific_instructions: false
+  # OAuth/setup-token only. Ignore default echoes for outbound Fast/Ultrafast and waive
+  # GPT-6.3 Astra model long-context surcharges. Enable after all gateway nodes upgrade.
+  openai_codex_subscription_billing: false
+  # Reject none/minimal on GPT-6.3 Astra instead of the existing conversion to low.
+  openai_gpt63_strict_reasoning: false
   # On a 429 from a real Ollama Cloud usage account (base_url ollama.com), cool
   # the account until its exhausted 5h/7d window resets, using the usage
   # snapshot already cached on the account. Default false keeps current handling.

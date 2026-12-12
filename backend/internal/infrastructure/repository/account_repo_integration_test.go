@@ -2151,6 +2151,39 @@ func (s *AccountRepoSuite) TestBulkUpdate_MergeCredentials() {
 	s.Require().Equal("new_value", got.Credentials["new_key"])
 }
 
+func (s *AccountRepoSuite) TestBulkUpdate_OpenAITierBoundToAddress() {
+	const key = service.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey
+	a := mustCreateAccount(s.T(), s.client, &service.Account{
+		Name: "tier-relay", Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
+		Credentials: map[string]any{"base_url": "https://first.example", "existing": "value"},
+		Extra:       map[string]any{key: true, "other": true},
+	})
+	for _, tc := range []struct {
+		target string
+		extra  map[string]any
+		want   bool
+	}{
+		{"https://first.example", nil, true},
+		{"https://second.example", map[string]any{"test": true}, false},
+		{"https://third.example", map[string]any{key: true}, true},
+		{"https://api.openai.com", nil, false},
+	} {
+		_, err := s.repo.BulkUpdate(s.ctx, []int64{a.ID}, service.AccountBulkUpdate{
+			Credentials: map[string]any{"base_url": tc.target}, Extra: tc.extra,
+		})
+		s.Require().NoError(err)
+		loaded, err := s.repo.GetByID(s.ctx, a.ID)
+		s.Require().NoError(err)
+		s.Require().Equal(tc.target, loaded.GetCredential("base_url"))
+		s.Require().Equal("value", loaded.GetCredential("existing"))
+		s.Require().Equal(true, loaded.Extra["other"])
+		s.Require().Equal(tc.want, loaded.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled())
+		if !tc.want {
+			s.Require().NotContains(loaded.Extra, key)
+		}
+	}
+}
+
 func (s *AccountRepoSuite) TestBulkUpdate_MergeExtra() {
 	a1 := mustCreateAccount(s.T(), s.client, &service.Account{
 		Name:  "bulk-extra",

@@ -88,6 +88,32 @@ function mountModal(extraProps: Record<string, unknown> = {}) {
 }
 
 describe('BulkEditAccountModal', () => {
+  it('supports three-state bulk editing for the custom-relay service-tier override', async () => {
+    const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['apikey'] })
+    const select = wrapper.get<HTMLSelectElement>('#bulk-edit-tier-override')
+    expect(select.element.selectedIndex).toBe(0)
+
+    await select.setValue('true')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      extra: { openai_ignore_default_service_tier_downgrade: true }
+    })
+  })
+
+  it('clears the override explicitly and hides it for mixed selections', async () => {
+    const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['apikey'] })
+    await wrapper.get('#bulk-edit-tier-override').setValue('false')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      extra: { openai_ignore_default_service_tier_downgrade: false }
+    })
+    await wrapper.setProps({ selectedTypes: ['apikey', 'oauth'] })
+    expect(wrapper.find('#bulk-edit-tier-override').exists()).toBe(false)
+  })
+
   it('BPS bulk mode defaults to unchanged, submits a boolean and respects filtered targets', async () => {
     const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['oauth'] })
     const select = wrapper.get('[data-testid="bulk-edit-excel-bps-mode"]')

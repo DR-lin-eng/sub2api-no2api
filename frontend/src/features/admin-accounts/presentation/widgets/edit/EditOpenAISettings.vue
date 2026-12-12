@@ -291,6 +291,25 @@
       :state="account.extra?.codex_auto_reset_credit_state"
     />
 
+    <div
+      v-if="account?.platform === 'openai' && account?.type === 'apikey'"
+      class="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700"
+    >
+      <div class="min-w-0">
+        <label class="input-label mb-0">{{ t('admin.accounts.openai.ignoreDefaultServiceTierDowngrade') }}</label>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.openai.ignoreDefaultServiceTierDowngradeDesc') }}</p>
+      </div>
+      <Toggle
+        v-model="openAIIgnoreDefaultServiceTierDowngradeEnabled"
+        data-testid="openai-ignore-default-service-tier-downgrade-toggle"
+        :disabled="!isCustomOpenAIBaseUrl(editBaseUrl)"
+        :aria-label="t('admin.accounts.openai.ignoreDefaultServiceTierDowngrade')"
+      />
+    </div>
+    <p v-if="account?.platform === 'openai' && account?.type === 'apikey' && !isCustomOpenAIBaseUrl(editBaseUrl)" class="text-xs text-gray-500 dark:text-gray-400">
+      {{ t('admin.accounts.openai.ignoreDefaultServiceTierDowngradeCustomBaseUrlHint') }}
+    </p>
+
     <!-- Long-Context Billing -->
     <div
       v-if="account?.platform === 'openai' && !isSparkShadow && (account?.type === 'oauth' || account?.type === 'setup-token' || account?.type === 'apikey')"
@@ -398,6 +417,7 @@ import type {
   EditAccountAdvancedContext,
   EditAccountPolicyContext,
 } from '../../accountEditorContext'
+import { isCustomOpenAIBaseUrl } from '../../openAIServiceTierBilling'
 
 const props = defineProps<{
   context: EditAccountAdvancedContext
@@ -405,7 +425,7 @@ const props = defineProps<{
 }>()
 
 const {
-  account, codexFingerprintMode, codexFingerprintModeOptions, codexPrewarmContinuationEnabled,
+  account, editBaseUrl, openAIIgnoreDefaultServiceTierDowngradeEnabled, codexFingerprintMode, codexFingerprintModeOptions, codexPrewarmContinuationEnabled,
   codexThinkingTagNormalizationEnabled, codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled,
   codexImageToolMode, codexWebSearchEnabled, isOpenAIPersonalAccessTokenAccount, isSparkShadow,
   openAIForceImageAPIEnabled, openAILongContextBillingEnabled, openAIWSModeConcurrencyHintKey,

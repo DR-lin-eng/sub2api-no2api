@@ -168,6 +168,9 @@ func isCodexDateSuffix(suffix string) bool {
 
 func NormalizeOpenAIModelForUpstream(account *Account, model string) string {
 	if account == nil || account.Type == AccountTypeOAuth {
+		if strings.Contains(model, "6.3") && ResponsesToolModelBase(model) == "gpt-6.3-astra" {
+			return NormalizeOpenAICompatRequestedModel(model)
+		}
 		return NormalizeCodexModel(model)
 	}
 	model = strings.TrimSpace(model)

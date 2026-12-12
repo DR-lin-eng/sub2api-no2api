@@ -389,6 +389,9 @@ export default {
       bulkSchedulableResultUnknown: 'Bulk scheduling result incomplete. Please retry or refresh.',
       bulkActions: bulkActionsMessages,
       bulkEdit: {
+        serviceTierUnchanged: 'Leave unchanged',
+        serviceTierEnable: 'Enable',
+        serviceTierDisable: 'Disable',
         excelBpsUnchanged: 'Leave BPS unchanged',
         excelBpsEnable: 'Enable BPS',
         excelBpsDisable: 'Disable BPS',
@@ -571,6 +574,11 @@ export default {
         excelBpsEnabledDesc:
           'Route this OpenAI OAuth account through the Excel / Basispoints Responses bridge. Personal access tokens, agent identities, and shadow accounts are excluded.',
         ...codexMessages,
+        ignoreDefaultServiceTierDowngrade: 'Ignore upstream default service tier downgrade',
+        ignoreDefaultServiceTierDowngradeDesc:
+          'Off by default. Only applies to custom URLs. For Codex relays that always return service_tier=default, retain outbound Fast / Ultrafast billing. Explicit flex downgrades and no-promotion rules still apply. Direct OpenAI API requests always honor actual downgrades.',
+        ignoreDefaultServiceTierDowngradeCustomBaseUrlHint:
+          'Enter a custom HTTP(S) Base URL to enable this option. Direct OpenAI connections always use the reported tier.',
         longContextBilling: 'API long-context pricing',
 		longContextBillingDesc:
 		  'Disabled by default. Enable only when this account\'s upstream charges OpenAI API long-context rates above the model threshold.',

@@ -271,6 +271,43 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     expect(createAccountMock.mock.calls[0]?.[0]?.extra?.openai_long_context_billing_enabled).toBe(false)
   })
 
+  it('enables the service-tier override only for a custom OpenAI URL', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')
+    await selectButtonByText(wrapper, 'API Key')
+    await wrapper.get('#create-account-name').setValue('Relay')
+    await wrapper.get('#create-account-api-key').setValue('test-api-key')
+    await wrapper.get('#create-account-base-url').setValue('https://relay.example/v1')
+    await wrapper.get('[data-tour="account-tab-openai"]').trigger('click')
+
+    const toggle = wrapper.get('[data-testid="openai-ignore-default-service-tier-downgrade-toggle"]')
+    expect(toggle.attributes('disabled')).toBeUndefined()
+    await toggle.trigger('click')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock.mock.calls[0]?.[0]?.extra?.openai_ignore_default_service_tier_downgrade).toBe(true)
+  })
+
+  it('clears the service-tier override when the OpenAI URL changes', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')
+    await selectButtonByText(wrapper, 'API Key')
+    await wrapper.get('#create-account-name').setValue('Relay')
+    await wrapper.get('#create-account-api-key').setValue('test-api-key')
+    await wrapper.get('#create-account-base-url').setValue('https://relay.example/v1')
+    await wrapper.get('[data-tour="account-tab-openai"]').trigger('click')
+    const toggle = wrapper.get('[data-testid="openai-ignore-default-service-tier-downgrade-toggle"]')
+    await toggle.trigger('click')
+    await wrapper.get('#create-account-base-url').setValue('https://api.openai.com/v1')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    expect(createAccountMock.mock.calls[0]?.[0]?.extra?.openai_ignore_default_service_tier_downgrade).toBeUndefined()
+  })
+
     it('shows namespace flattening only for OpenAI OAuth accounts', async () => {
     const wrapper = mountModal()
     await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')

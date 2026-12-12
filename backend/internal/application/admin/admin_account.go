@@ -538,6 +538,10 @@ func (s *adminServiceImpl) DuplicateAccount(ctx context.Context, id int64, actor
 	if err != nil {
 		return nil, fmt.Errorf("normalize duplicate account extra: %w", err)
 	}
+	accountExtra, err = NormalizeOpenAIIgnoreDefaultServiceTierDowngradeExtra(input.Platform, input.Type, accountExtra)
+	if err != nil {
+		return nil, fmt.Errorf("normalize duplicate account service tier extra: %w", err)
+	}
 	if err := appaccounts.NormalizeHeaderOverrideCredentials(input.Credentials); err != nil {
 		return nil, err
 	}
@@ -590,6 +594,21 @@ func NormalizeOpenAILongContextBillingExtra(platform string, extra map[string]an
 		normalized[domain.OpenAILongContextBillingEnabledKey] = false
 	}
 	return normalized, nil
+}
+
+func NormalizeOpenAIIgnoreDefaultServiceTierDowngradeExtra(platform, accountType string, extra map[string]any) (map[string]any, error) {
+	const key = domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey
+	if _, present := extra[key]; platform != domain.PlatformOpenAI || !present {
+		return extra, nil
+	}
+	if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(platform, extra); err != nil {
+		return nil, err
+	}
+	if accountType != domain.AccountTypeAPIKey || extra[key] != true {
+		extra = maps.Clone(extra)
+		delete(extra, key)
+	}
+	return extra, nil
 }
 
 func normalizeOpenAILongContextBillingUpdateExtra(account *domain.Account, input *UpdateAccountInput) (map[string]any, error) {
@@ -670,6 +689,12 @@ func BuildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 	if input.Platform == domain.PlatformTypeSafe && input.Type != domain.AccountTypeAPIKey {
 		return nil, errors.New("typesafe accounts only support apikey credentials")
 	}
+	if input.Platform == domain.PlatformOpenAI && input.Type == domain.AccountTypeAPIKey &&
+		accountExtra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true {
+		if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeEndpoint(input.Credentials); err != nil {
+			return nil, err
+		}
+	}
 	// Probe/session state is system-managed. New accounts always start with automatic refresh disabled.
 	delete(accountExtra, domain.UpstreamBillingProbeEnabledExtraKey)
 	delete(accountExtra, domain.UpstreamBillingRateSyncEnabledExtraKey)
@@ -745,6 +770,10 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		return nil, err
 	}
 	accountExtra, err = NormalizeOpenAILongContextBillingExtra(input.Platform, accountExtra)
+	if err != nil {
+		return nil, err
+	}
+	accountExtra, err = NormalizeOpenAIIgnoreDefaultServiceTierDowngradeExtra(input.Platform, input.Type, accountExtra)
 	if err != nil {
 		return nil, err
 	}
@@ -906,6 +935,10 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		if err != nil {
 			return nil, err
 		}
+		normalizedExtra, err = NormalizeOpenAIIgnoreDefaultServiceTierDowngradeExtra(account.Platform, targetType, normalizedExtra)
+		if err != nil {
+			return nil, err
+		}
 		normalizedExtra, err = NormalizeGrokMediaEligibilityUpdateExtra(account, input, normalizedExtra)
 		if err != nil {
 			return nil, err
@@ -914,6 +947,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 			return nil, err
 		}
 	}
+	previousTierEndpoint := account.GetCredential("base_url")
 	previousProbeIdentity := UpstreamBillingProbeIdentity(account)
 	previousOllamaUsageIdentity := OllamaCloudUsageIdentity(account)
 	// 安全/身份不变量(影子账号):通用更新路径被 edit/re-auth/refresh/batch 共用,
@@ -1040,6 +1074,11 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 				normalizedExtra[gatewaycore.AccountExtraUpstreamRequestIDHeader] = v
 			}
 		}
+		// Preserve an existing relay choice for older clients. Explicit false clears it.
+		if _, supplied := input.Extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]; !supplied && account.IsOpenAIApiKey() &&
+			account.Extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true {
+			normalizedExtra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] = true
+		}
 		account.Extra = normalizedExtra
 		if !domain.IsOpenAIAutoResetCreditAccount(account) {
 			stripOpenAIAutoResetCreditManagedExtra(account.Extra, true)
@@ -1061,6 +1100,21 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 		appaccounts.ComputeQuotaResetAt(account.Extra)
 		appaccounts.NormalizeFixedQuotaWindows(account.Extra)
+	}
+	if account.Platform == domain.PlatformOpenAI && account.Extra != nil {
+		_, explicitTierSetting := input.Extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]
+		enabled, _ := account.Extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey].(bool)
+		if account.Type != domain.AccountTypeAPIKey ||
+			(!explicitTierSetting && previousTierEndpoint != account.GetCredential("base_url")) {
+			delete(account.Extra, domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey)
+		} else if enabled {
+			if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeEndpoint(account.Credentials); err != nil {
+				if explicitTierSetting {
+					return nil, err
+				}
+				delete(account.Extra, domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey)
+			}
+		}
 	}
 	if requestedRateSyncEnabledUpdate != nil && *requestedRateSyncEnabledUpdate {
 		if requestedProbeEnabledUpdate != nil && !*requestedProbeEnabledUpdate {
@@ -1266,10 +1320,19 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 	if err := ValidateUpstreamRequestIDHeaderExtra(updates); err != nil {
 		return err
 	}
+	var loaded *domain.Account
+	loadAccount := func() (*domain.Account, error) {
+		if loaded != nil {
+			return loaded, nil
+		}
+		var err error
+		loaded, err = s.accountRepo.GetByID(ctx, id)
+		return loaded, err
+	}
 	delete(updates, domain.OpenAIAutoResetCreditStateExtraKey)
 	for _, key := range []string{domain.OpenAIAutoResetCreditEnabledExtraKey, domain.OpenAIAutoResetCredit5hThresholdExtraKey, domain.OpenAIAutoResetCredit7dThresholdExtraKey, domain.OpenAIAutoResetCredit5hDisabledExtraKey, domain.OpenAIAutoResetCredit7dDisabledExtraKey} {
 		if _, ok := updates[key]; ok {
-			account, err := s.accountRepo.GetByID(ctx, id)
+			account, err := loadAccount()
 			if err != nil {
 				return err
 			}
@@ -1305,7 +1368,7 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 		return nil
 	}
 	if _, exists := updates[domain.OpenAILongContextBillingEnabledKey]; exists {
-		account, err := s.accountRepo.GetByID(ctx, id)
+		account, err := loadAccount()
 		if err != nil {
 			return err
 		}
@@ -1313,8 +1376,22 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 			return err
 		}
 	}
+	if _, exists := updates[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]; exists {
+		account, err := loadAccount()
+		if err != nil {
+			return err
+		}
+		if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeAccountExtra(account.Platform, account.Type, updates); err != nil {
+			return err
+		}
+		if account.IsOpenAIApiKey() && updates[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true {
+			if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeEndpoint(account.Credentials); err != nil {
+				return err
+			}
+		}
+	}
 	if s.settingService != nil && s.settingService.CodexSimulationSettingsSnapshot(ctx).CodexPrewarmContinuationForceEnabled {
-		account, err := s.accountRepo.GetByID(ctx, id)
+		account, err := loadAccount()
 		if err != nil {
 			return err
 		}

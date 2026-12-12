@@ -617,6 +617,10 @@ var ValidateOpenAIAgentIdentityPrivateKey = gatewaycore.ValidateOpenAIAgentIdent
 
 var ValidateOpenAILongContextBillingExtra = gatewaycore.ValidateOpenAILongContextBillingExtra
 
+var ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra = gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra
+
+var ValidateOpenAIIgnoreDefaultServiceTierDowngradeAccountExtra = gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeAccountExtra
+
 type VideoBalanceHoldRequest = gatewaycore.VideoBalanceHoldRequest
 
 var VideoBillingResolutionTier = gatewaycore.VideoBillingResolutionTier

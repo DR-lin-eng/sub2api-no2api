@@ -87,6 +87,11 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(ctx cont
 	// 2. Resolve model mapping (same as ForwardAsChatCompletions)
 	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
+	body, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, writeChatCompletionsError)
+	if effortErr != nil {
+		return nil, effortErr
+	}
+
 	modelCtx := ctx
 	grokCacheIdentity := ""
 	if account.Platform == domain.PlatformGrok {
@@ -156,6 +161,9 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(ctx cont
 		return nil, policyErr
 	}
 	upstreamBody = updatedBody
+	if s.usesCodexTierBilling(account) {
+		serviceTier = extractOpenAIServiceTierFromBody(upstreamBody)
+	}
 	if account.Platform == domain.PlatformGrok {
 		normalizedGrokBody, normalizeErr := stripRedundantGrokChatViewImageTool(upstreamBody)
 		if normalizeErr != nil {

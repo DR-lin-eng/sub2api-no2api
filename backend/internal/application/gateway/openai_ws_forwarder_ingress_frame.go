@@ -270,6 +270,10 @@ func (u *openAIWSIngressSession) parseClientPayload(turn int, raw []byte) (openA
 		}
 	}
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(u.account, u.account.GetMappedModel(requestModel))
+	normalized, policyErr = u.service.prepareGPT63WS(normalized, upstreamModel, u.hooks)
+	if policyErr != nil {
+		return openAIWSClientPayload{}, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
+	}
 	if modelMissing || modelRouted || upstreamModel != originalModel {
 		next, setErr := applyOpenAIWSIngressPayloadMutation(normalized, "model", upstreamModel)
 		if setErr != nil {

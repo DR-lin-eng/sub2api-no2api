@@ -228,6 +228,10 @@ const ollamaCloudAccountMode = ref<'ollama_legacy' | 'ollama_credits'>('ollama_l
   const openAIImageSizeTiers = ref<OpenAIImageSizeTier[]>([...OPENAI_IMAGE_SIZE_TIERS])
   const openaiFlattenNamespacesEnabled = ref(false)
   const openAILongContextBillingEnabled = ref(false)
+  const openAIIgnoreDefaultServiceTierDowngradeEnabled = ref(false)
+  watch(editBaseUrl, () => {
+    openAIIgnoreDefaultServiceTierDowngradeEnabled.value = false
+  }, { flush: 'sync' })
   const editPlanType = ref<string>('')
   const openAICompactMode = ref<OpenAICompactMode>('auto')
   const excelBpsEnabled = ref(false)
@@ -575,6 +579,7 @@ const codexRequestCompressionEnabled = ref(true)
     openAIForceImageAPIEnabled,
     openAIImageSizeTiers,
     openAILongContextBillingEnabled,
+    openAIIgnoreDefaultServiceTierDowngradeEnabled,
     openAIResponsesMode,
     openAIResponsesModeOptions,
     openAIResponsesStatusKey,
