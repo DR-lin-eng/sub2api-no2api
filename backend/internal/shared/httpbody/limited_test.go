@@ -61,7 +61,7 @@ func TestLimitedDecodedBodyAndCancel(t *testing.T) {
 	require.Less(t, compressed.Len(), 1024)
 	decoded, err := gzip.NewReader(&compressed)
 	require.NoError(t, err)
-	defer decoded.Close()
+	defer func() { require.NoError(t, decoded.Close()) }()
 	body, err := ReadAllLimited(decoded, 1024)
 	require.ErrorIs(t, err, ErrTooLarge)
 	require.Nil(t, body)

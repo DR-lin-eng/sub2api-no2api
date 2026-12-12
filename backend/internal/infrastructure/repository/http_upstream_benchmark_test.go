@@ -24,9 +24,12 @@ func BenchmarkHTTPUpstreamAcquire(b *testing.B) {
 				continue
 			}
 			b.Run(fmt.Sprintf("%d/%s", capacity, kind), func(b *testing.B) {
-				svc := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{
+				svc, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{
 					MaxUpstreamClients: capacity, ClientIdleTTLSeconds: 900, ConnectionPoolIsolation: config.ConnectionPoolIsolationAccountProxy,
 				}}, nil).(*httpUpstreamService)
+				if !ok {
+					b.Fatal("expected *httpUpstreamService")
+				}
 				tls := strings.HasPrefix(kind, "tls")
 				profile := &tlsfingerprint.Profile{Name: "test"}
 				acquire := func(id int64) {

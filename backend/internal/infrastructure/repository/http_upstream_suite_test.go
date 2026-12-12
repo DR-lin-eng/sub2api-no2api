@@ -611,7 +611,8 @@ func (o *poolLockObserver) CloseIdleConnections() {
 
 func TestHTTPUpstreamConcurrentMissAndClose(t *testing.T) {
 	for _, tls := range []bool{false, true} {
-		pool := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 1}}, nil).(*httpUpstreamService)
+		pool, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 1}}, nil).(*httpUpstreamService)
+		require.True(t, ok)
 		entries := make(chan *upstreamClientEntry, 32)
 		for range cap(entries) {
 			go func() {
@@ -649,7 +650,8 @@ func TestHTTPUpstreamConcurrentMissAndClose(t *testing.T) {
 }
 
 func TestHTTPUpstreamAgeHeapRefreshAndBusyRoot(t *testing.T) {
-	p := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 3}}, nil).(*httpUpstreamService)
+	p, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 3}}, nil).(*httpUpstreamService)
+	require.True(t, ok)
 	first, err := p.acquireClient("", 1, 1)
 	require.NoError(t, err)
 	second := mustGetOrCreateClient(t, p, "", 2, 1)
@@ -672,7 +674,8 @@ func TestHTTPUpstreamAgeHeapRefreshAndBusyRoot(t *testing.T) {
 }
 
 func TestHTTPUpstreamFullyBusyBound(t *testing.T) {
-	p := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 100}}, nil).(*httpUpstreamService)
+	p, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{MaxUpstreamClients: 100}}, nil).(*httpUpstreamService)
+	require.True(t, ok)
 	var last *upstreamClientEntry
 	for n := range 100 {
 		e, err := p.acquireClient("", int64(n+1), 1)

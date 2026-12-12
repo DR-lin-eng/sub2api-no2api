@@ -17,7 +17,10 @@ var pool = sync.Pool{New: func() any { return new(buffer) }}
 // once, after the last use of Scanner.Bytes. The pool never retains a grown
 // buffer. Clear borrowed storage before it can serve a different request.
 func New(r io.Reader, maxLine int) (*bufio.Scanner, func()) {
-	scratch := pool.Get().(*buffer)
+	scratch, ok := pool.Get().(*buffer)
+	if !ok || scratch == nil {
+		scratch = new(buffer)
+	}
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(scratch[:0:min(maxLine, initial)], maxLine)
 	return scanner, func() { clear(scratch[:]); pool.Put(scratch) }

@@ -32,7 +32,8 @@ func TestRateProfileConsistencyAndReplay(t *testing.T) {
 		return u
 	}
 	u, v, w := create(1), create(2), create(3)
-	users := NewUserRepository(client, db).(*userRepository)
+	users, ok := NewUserRepository(client, db).(*userRepository)
+	require.True(t, ok)
 	rates := NewUserGroupRateRepository(db)
 	zero, fortyTwo := 0, 42
 	require.NoError(t, rates.SyncGroupRPMOverrides(ctx, g, []domain.GroupRPMOverrideInput{{UserID: u.ID, RPMOverride: &zero}, {UserID: v.ID, RPMOverride: &fortyTwo}}))

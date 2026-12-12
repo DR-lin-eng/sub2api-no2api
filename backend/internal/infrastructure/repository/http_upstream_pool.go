@@ -180,7 +180,10 @@ func (h clientAgeHeap) Swap(i, j int) {
 	h[i].heapIndex, h[j].heapIndex = i, j
 }
 func (h *clientAgeHeap) Push(v any) {
-	e := v.(*upstreamClientEntry)
+	e, ok := v.(*upstreamClientEntry)
+	if !ok || e == nil {
+		panic("clientAgeHeap requires a non-nil *upstreamClientEntry")
+	}
 	e.heapIndex = len(*h)
 	*h = append(*h, e)
 }
@@ -216,7 +219,8 @@ func (s *httpUpstreamService) reserveClientSlotLocked(now time.Time, retired *re
 			if len(busy) >= 32 {
 				return s.reserveFromBusyPoolLocked(limit, cutoff, retired)
 			}
-			busy = append(busy, heap.Pop(&s.clientAge).(*upstreamClientEntry))
+			heap.Pop(&s.clientAge)
+			busy = append(busy, entry)
 			continue
 		}
 		if last := atomic.LoadInt64(&entry.lastUsed); last != entry.observedUse {
