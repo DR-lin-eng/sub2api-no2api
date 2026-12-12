@@ -1,5 +1,5 @@
 {
-  "status": "local_and_remote_source_checks_passed_documentation_head_checks_pending",
+  "status": "local_and_remote_source_checks_passed",
   "project_baseline": "f8ae555707b3f500aa825b9cd30dab34a3077197",
   "source_head": "76ca6ad1aff324ad84a747611834d4726cb6621e",
   "upstream_head": "b0d97176144fddc6e860a011bb43e10397650165",
@@ -283,12 +283,19 @@
     "semantic_commit": "9a1924785743c678ad8f0305fb1b5228a23f64ce",
     "tracking_merge": "76ca6ad1aff324ad84a747611834d4726cb6621e",
     "pull_request": "https://github.com/DR-lin-eng/sub2api-no2api/pull/284",
-    "ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995341990",
-    "security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995342033",
-    "docker_image": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995341937",
-    "status": "passed_for_code_head_documentation_update_pending",
-    "branch_head": "8224a3143756f3526c75ce7b18b1b21faa1e0d20",
-    "push_ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995155821",
-    "push_security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995156208"
+    "ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48996383878",
+    "security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48996383906",
+    "docker_image": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48996383920",
+    "status": "success",
+    "push_ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48996246907",
+    "push_security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48996246903",
+    "checked_head": "874b66be217d6583c0b332662809380dee83f45e",
+    "merge_and_release_tracking": "https://github.com/DR-lin-eng/sub2api-no2api/pull/284",
+    "auxiliary_workflow": {
+      "name": "CLA Assistant",
+      "conclusion": "startup_failure",
+      "jobs": 0,
+      "scope": "Wei-Shaw/sub2api only. No agreement signed."
+    }
   }
 }
