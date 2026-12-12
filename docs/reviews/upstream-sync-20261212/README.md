@@ -31,7 +31,7 @@
 
 本轮原始日志、试验失败及临时脚本保存在 Git 忽略的 `artifacts/upstream-sync-20261212/`，按[产物归档规范](../../REPOSITORY_ARTIFACTS.md)处理。最终验证与精确 SHA 发布记录见 [VERIFICATION.json](VERIFICATION.json)。只有退出码和运行完成的检查计为通过；真实上游 OAuth、生产数据、真实重置卡消费不在隔离夹具范围内。
 
-最终前端组件使用实际 Vue 组件和本地虚构数据在 1280px 桌面与 390px 手机 viewport 检查：默认关闭、开启后选择 7d、未选 5h 的阈值禁用、状态文案可读；手机文档宽与滚动宽均为 390px。此组件夹具不登录管理员，不替代完整管理员页面和跨版本会话验收。
+最终前端组件使用实际 Vue 组件和本地虚构数据在 1280px 桌面与 390px 手机 viewport 检查：默认关闭、开启后选择 7d、未选 5h 的阈值禁用、状态文案可读；手机文档宽与滚动宽均为 390px。其后获得授权的实际管理页及双向跨版本会话补验已完成，详见[浏览器验收](BROWSER_VERIFICATION.md)。
 
 推送的 [PR #280](https://github.com/DR-lin-eng/sub2api-no2api/pull/280) 代码 head 为 `aae4efb8bcda15ee7ef3d0136b842088cd51f46b`，其中 `6b18a05b3` 保存语义适配，后续 ours merge 只记录已审查的上游祖先关系。远端 [CI](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147075)、[安全扫描](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147162)与 [PR 镜像构建](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48834147371)按该 head 跟踪；文档提交不改变上述已验证运行源码，最终合并和主线发布状态以 PR 与精确 main SHA 的运行记录为准。
 
@@ -40,3 +40,5 @@
 ## 旧账号空 Extra 兼容补充
 
 最终发布复核补充 `Extra=null` 的旧账号增量配置用例：首次写入自动重置设置时先建立空的合并草稿，避免向 nil map 写入；不修改所加载账号快照、不改变缺省关闭或校验语义。该改动不影响迁移、网关或后台兑换规则，沿用本批差异关闭决定。主批合并 `119334621` 的 CI、安全扫描和双架构镜像均已成功。
+
+2026-12-12 获得明确授权后，已补验实际管理员登录、双向跨版本会话恢复、独立窗口保存/读回/拒绝空条件，以及真实管理页手机布局。[完整范围与结果](BROWSER_VERIFICATION.md)；真实上游消费和生产部署仍未执行。

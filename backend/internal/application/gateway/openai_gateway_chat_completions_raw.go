@@ -109,12 +109,12 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(ctx cont
 	if upstreamModel != originalModel {
 		upstreamBody = approuting.ReplaceModelInBody(body, upstreamModel)
 	}
-	if domain.IsOpenAIGPT62Model(upstreamModel) {
+	if domain.IsOpenAIGPT62Model(upstreamModel) || domain.IsOpenAIGPT63Model(upstreamModel) {
 		for _, field := range []string{"temperature", "top_p", "logprobs", "top_logprobs"} {
 			var stripErr error
 			upstreamBody, stripErr = sjson.DeleteBytes(upstreamBody, field)
 			if stripErr != nil {
-				return nil, fmt.Errorf("remove unsupported GPT-6.2 parameter %s: %w", field, stripErr)
+				return nil, fmt.Errorf("remove unsupported OpenAI reasoning parameter %s: %w", field, stripErr)
 			}
 		}
 	}

@@ -72,6 +72,10 @@ func NormalizeKnownOpenAICodexModel(model string) string {
 	}
 
 	switch {
+	case IsOpenAIGPT6FamilyVariant(normalized, "gpt-6.3-astra-healthcare"):
+		return "gpt-6.3-astra-healthcare"
+	case IsOpenAIGPT6FamilyVariant(normalized, "gpt-6.3-astra"):
+		return "gpt-6.3-astra"
 	case IsOpenAIGPT6FamilyVariant(normalized, "gpt-6.2-astra"):
 		return "gpt-6.2-astra"
 	case IsOpenAIGPT6FamilyVariant(normalized, "gpt-6.2-sol"):
@@ -151,6 +155,11 @@ func IsOpenAIGPT61SolModel(model string) bool {
 	return IsOpenAIGPT6FamilyVariant(normalized, "gpt-6.1-sol")
 }
 
+func IsOpenAIGPT63Model(model string) bool {
+	normalized := strings.TrimSuffix(CanonicalizeOpenAIModelAliasSpelling(model), "-openai-compact")
+	return IsOpenAIGPT6FamilyVariant(normalized, "gpt-6.3-astra") || IsOpenAIGPT6FamilyVariant(normalized, "gpt-6.3-astra-healthcare")
+}
+
 func IsOpenAIGPT62Model(model string) bool {
 	normalized := CanonicalizeOpenAIModelAliasSpelling(model)
 	normalized = strings.TrimSuffix(normalized, "-openai-compact")
@@ -160,7 +169,7 @@ func IsOpenAIGPT62Model(model string) bool {
 func IsOpenAIGPT6Model(model string) bool {
 	normalized := CanonicalizeOpenAIModelAliasSpelling(model)
 	normalized = strings.TrimSuffix(normalized, "-openai-compact")
-	for _, family := range []string{"gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"} {
+	for _, family := range []string{"gpt-6.3-astra", "gpt-6.3-astra-healthcare", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"} {
 		if IsOpenAIGPT6FamilyVariant(normalized, family) {
 			return true
 		}

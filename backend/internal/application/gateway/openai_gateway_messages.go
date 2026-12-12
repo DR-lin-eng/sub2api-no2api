@@ -233,7 +233,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	if responsesReq.Reasoning != nil {
 		responsesReq.Reasoning.Effort = OpenAICompatAnthropicReasoningEffort(&anthropicReq, upstreamModel, responsesReq.Reasoning.Effort)
 	}
-	if domain.IsOpenAIGPT62Model(upstreamModel) {
+	if domain.IsOpenAIGPT62Model(upstreamModel) || domain.IsOpenAIGPT63Model(upstreamModel) {
 		normalizeGPT6AstraResponsesRequest(responsesReq, upstreamModel)
 	}
 	if previousResponseID != "" {

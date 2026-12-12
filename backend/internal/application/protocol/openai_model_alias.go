@@ -5,5 +5,5 @@ import (
 )
 
 func IsOpenAIReasoningOnlyModel(model string) bool {
-	return domain.IsOpenAIGPT6AstraModel(model) || domain.IsOpenAIGPT61SolModel(model) || domain.IsOpenAIGPT62Model(model)
+	return domain.IsOpenAIGPT63Model(model) || domain.IsOpenAIGPT6AstraModel(model) || domain.IsOpenAIGPT61SolModel(model) || domain.IsOpenAIGPT62Model(model)
 }

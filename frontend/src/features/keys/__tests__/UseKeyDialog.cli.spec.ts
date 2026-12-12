@@ -104,6 +104,7 @@ describe('UseKeyModal CLI and OpenCode matrix', () => {
     await clickTab(openaiWrapper, 'keys.useKeyModal.cliTabs.opencode')
     const openaiModels = JSON.parse(openaiWrapper.find('pre code').text()).provider.openai.models
     expect(openaiModels['gpt-5.4-mini'].name).toBe('GPT-5.4 Mini')
+    expect(openaiModels['gpt-6.3-astra'].variants).toEqual({ low: {}, medium: {}, high: {}, xhigh: {}, max: {} })
     expect(openaiModels['gpt-6.2-sol'].variants).toEqual({ low: {}, medium: {}, high: {}, xhigh: {}, max: {} })
     expect(openaiModels['gpt-6.1-terra'].variants).toHaveProperty('none')
     expect(openaiModels['gpt-5.6'].name).toBe('GPT-5.6 (Sol)')

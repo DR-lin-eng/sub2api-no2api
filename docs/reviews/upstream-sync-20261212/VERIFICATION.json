@@ -1,5 +1,5 @@
 {
-  "status": "local_validation_passed",
+  "status": "source_ci_security_images_and_browser_validation_passed",
   "project_baseline": "d991496e8ed57d9130d8f8f83d35d599f288ee36",
   "upstream_head": "b87e267281b2be14ae63535719a7eae2e24a28b1",
   "artifacts_directory": "artifacts/upstream-sync-20261212",
@@ -117,6 +117,24 @@
       "status": "passed",
       "log": "artifacts/upstream-sync-20261212/benchmark-model-candidate-controlled.log",
       "sha256": "60dacc8f36fdd0d3a66dc9a7bfcf702e7034c14ecb444277d39882728024dc4c"
+    },
+    {
+      "name": "legacy-null-extra-race",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/legacy-null-extra-race-final.log",
+      "sha256": "3e4abb2462744b211cd78d8d54f82dba66129eb9329aad67801dab4b10d51b35"
+    },
+    {
+      "name": "legacy-null-extra-lint",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/legacy-null-extra-lint-final.log",
+      "sha256": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    {
+      "name": "browser-final-fixture-state",
+      "status": "passed",
+      "log": "artifacts/upstream-sync-20261212/browser-final-db-state.log",
+      "sha256": "7dca89bee806c01c65a704d1d27200f411879d91d1c458abe4888a7749e6eacd"
     }
   ],
   "publication": {
@@ -134,6 +152,19 @@
       "name": "CLA Assistant",
       "result": "startup_failure with no jobs",
       "applicability": "workflow job guards only allow Wei-Shaw/sub2api; no CLA signature or agreement was submitted for this fork"
+    },
+    "final_runtime": {
+      "merge_sha": "b7f9b01f1d0faf0ff0963e65647ea4d5f2cc63bb",
+      "compatibility_pr": "https://github.com/DR-lin-eng/sub2api-no2api/pull/281",
+      "ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48841694201",
+      "security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48841694028",
+      "image": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48841694151",
+      "all_conclusions": "success",
+      "tag": "ghcr.io/dr-lin-eng/sub2api-no2api:sha-b7f9b01",
+      "verified_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ]
     }
   },
   "runtime": {
@@ -143,7 +174,7 @@
     "rollback_health_and_ready": true,
     "rollback_migration_checksums_unchanged": true,
     "external_upstream_or_real_credit_consumption_tested": false,
-    "browser_session_verification": "awaiting_explicit_local_test_admin_login_authorization",
+    "browser_session_verification": "passed: baseline login -> final restore; final login -> baseline restore",
     "component_browser_verification": {
       "default_disabled": true,
       "switch_and_7d_only": true,
@@ -151,7 +182,19 @@
       "desktop_width": 1280,
       "mobile_width": 390,
       "mobile_scroll_width": 390,
-      "real_admin_page_verified": false
+      "real_admin_page_verified": true
+    },
+    "admin_page_verification": {
+      "record": "BROWSER_VERIFICATION.md",
+      "authorization": "explicit user approval for temporary administrator login and a separate temporary-instance agreement confirmation",
+      "seven_day_only_save_and_reopen": true,
+      "zero_conditions_rejected": true,
+      "restored_disabled": true,
+      "mobile_width": 390,
+      "mobile_scroll_width": 390,
+      "fixture_inactive_unschedulable_without_credentials": true,
+      "automatic_redemptions": 0,
+      "logged_out_after_test": true
     }
   }
 }

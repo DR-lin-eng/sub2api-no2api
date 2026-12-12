@@ -343,6 +343,8 @@ func (s *BillingService) initFallbackPricing() {
 	s.fallbackPrices["gpt-5.5"] = s.fallbackPrices["gpt-5.4"]
 	s.fallbackPrices["gpt-5.5-pro"] = s.fallbackPrices["gpt-5.4"]
 
+	s.initGPT63FallbackPricing()
+
 	// OpenAI GPT-6.2 Standard/Fast cards, reviewed 2026-11-18.
 	// Ultrafast's time-limited multiplier follows the billing pricing instant.
 	s.fallbackPrices["gpt-6.2-astra"] = &domain.ModelPricing{
@@ -1151,7 +1153,7 @@ func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
 	}
 	if normalized := domain.NormalizeKnownOpenAICodexModel(modelLower); normalized != "" {
 		switch normalized {
-		case "gpt-6.2-astra", "gpt-6.2-sol":
+		case "gpt-6.3-astra", "gpt-6.3-astra-healthcare", "gpt-6.2-astra", "gpt-6.2-sol":
 			return s.fallbackPrices[normalized]
 		case "gpt-6-astra":
 			return s.fallbackPrices["gpt-6-astra"]

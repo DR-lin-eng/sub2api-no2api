@@ -20,7 +20,7 @@ import (
 
 func TestGPT62ChatForwardingStreamsAndReasoning(t *testing.T) {
 
-	for _, model := range []string{"gpt-6.2-astra", "gpt-6.2-sol"} {
+	for _, model := range []string{"gpt-6.3-astra", "gpt-6.3-astra-healthcare", "gpt-6.2-astra", "gpt-6.2-sol"} {
 		for _, viaResponses := range []bool{false, true} {
 			for _, stream := range []bool{false, true} {
 				for _, effort := range []string{"none", "minimal", "max"} {
@@ -77,7 +77,7 @@ func TestGPT62ChatForwardingStreamsAndReasoning(t *testing.T) {
 
 func TestGPT62ResponsesShapeOnChatURLPreservesReasoningPrefix(t *testing.T) {
 
-	for _, model := range []string{"gpt-6.2-astra", "gpt-6.2-sol"} {
+	for _, model := range []string{"gpt-6.3-astra", "gpt-6.3-astra-healthcare", "gpt-6.2-astra", "gpt-6.2-sol"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%t", model, stream), func(t *testing.T) {
 				terminal := fmt.Sprintf(`{"type":"response.completed","response":{"id":"resp_gpt62","object":"response","model":%q,"status":"completed","service_tier":"default","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":11,"output_tokens":2}}}`, model)
@@ -109,7 +109,7 @@ func TestGPT62ResponsesShapeOnChatURLPreservesReasoningPrefix(t *testing.T) {
 
 func TestGPT62AnthropicForwardingReasoningAndActualTier(t *testing.T) {
 
-	for _, model := range []string{"gpt-6.2-astra", "gpt-6.2-sol"} {
+	for _, model := range []string{"gpt-6.3-astra", "gpt-6.3-astra-healthcare", "gpt-6.2-astra", "gpt-6.2-sol"} {
 		for _, stream := range []bool{false, true} {
 			for _, disabled := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/stream=%t/disabled=%t", model, stream, disabled), func(t *testing.T) {

@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "feature": "official-gpt63-pricing-20261212",
+  "baseline": "b7f9b01f1d0faf0ff0963e65647ea4d5f2cc63bb",
+  "models": [
+    "gpt-6.3-astra",
+    "gpt-6.3-astra-healthcare"
+  ],
+  "sources": [
+    "https://developers.openai.com/api/docs/pricing.md",
+    "https://developers.openai.com/api/docs/models/gpt-6.3-astra.md",
+    "https://developers.openai.com/api/docs/guides/latest-model.md"
+  ],
+  "source_files": [
+    {
+      "path": "backend/internal/application/billing/billing_service.go",
+      "sha256": "1c98c75dccffd14fdcdedac0b6aaaf006ec8dd210df81bf7ecd0c44aae5dcfc6"
+    },
+    {
+      "path": "backend/internal/application/billing/gpt63_models_test.go",
+      "sha256": "e00e251b6f468a52779aa2d5be29ff5ced7dde006ea2d1e797f735ddd71b9561"
+    },
+    {
+      "path": "backend/internal/application/billing/pricing_gpt63.go",
+      "sha256": "27020ca769389105039c852ed17607eff9fa973a433d75781b014862a5154493"
+    },
+    {
+      "path": "backend/internal/application/billing/pricing_openai_defaults.go",
+      "sha256": "ceb9e991e056265484533563b72f7e6f3344b62b707e5614ca95fcbc10de54a0"
+    },
+    {
+      "path": "backend/internal/application/billing/pricing_service.go",
+      "sha256": "7f566698d2a06653c03214dea2456bf822f284cf14b24e94e3551531f4de194a"
+    },
+    {
+      "path": "backend/internal/application/gateway/gpt62_models_test.go",
+      "sha256": "710abdd262aaaeb5295846ca4db3fe4956029ccdacb6fffe1bf1c8912cef21a9"
+    },
+    {
+      "path": "backend/internal/application/gateway/gpt63_models_test.go",
+      "sha256": "44277bc4dc5d4d848c1f0a83e08c18d8a6ed5775fa993ccfe83f9262ffb88977"
+    },
+    {
+      "path": "backend/internal/application/gateway/openai_gateway_chat_completions.go",
+      "sha256": "96bb1d07d84606f024e4252e208fda42a208be21accc59616a13b5ba73bb3516"
+    },
+    {
+      "path": "backend/internal/application/gateway/openai_gateway_chat_completions_raw.go",
+      "sha256": "95a6bbf144de33f027124ceb6351591eb0b7896d4a3eccbe7844857661c826a7"
+    },
+    {
+      "path": "backend/internal/application/gateway/openai_gateway_messages.go",
+      "sha256": "60153599699d98ed88bff673a8a5ead494161022a39d53d93303bc5ace80fda3"
+    },
+    {
+      "path": "backend/internal/application/gateway/openai_gpt62_request.go",
+      "sha256": "75a65ff263a2a2d73aeca44c8935bbb41d68860932a5be632aa7353b2b089c96"
+    },
+    {
+      "path": "backend/internal/application/gateway/openai_model_pricing_sync_forward_test.go",
+      "sha256": "60d19d83a3928ef68c6a3903b84d599c0b9d871a92b84ffe5e437efbd15f94cc"
+    },
+    {
+      "path": "backend/internal/application/protocol/openai_model_alias.go",
+      "sha256": "30fea03885838edca7c59f4aa6aa6c216b8b09f1da845d50439fdc81c1a86d01"
+    },
+    {
+      "path": "backend/internal/domain/openai_codex_transform.go",
+      "sha256": "1e7424020028a1ffa1a960b763a1d499b23828bc30aa01d3c097eea0f5e698ff"
+    },
+    {
+      "path": "backend/internal/domain/openai_compat_tool_model.go",
+      "sha256": "88283ddcd5af332428cd61511e3a51a8a11362bba57cf208e6a6ccca4032bba4"
+    },
+    {
+      "path": "backend/internal/domain/openai_gpt63_test.go",
+      "sha256": "896c24fe74d1edcb2d94ce588334cf257794777415841a92be9b8757c1237d66"
+    },
+    {
+      "path": "backend/internal/domain/openai_model_alias.go",
+      "sha256": "51af51b080b742fa4b12f0680055ea53371b60321407515f8a83182a12f38d6d"
+    },
+    {
+      "path": "backend/internal/modules/modelcatalog/README.md",
+      "sha256": "df2448b4dc9f7990cd8c0c88f4792709c50e3c377b65caf7e27d449cfbc9af4a"
+    },
+    {
+      "path": "backend/internal/modules/modelcatalog/fallbacks.json",
+      "sha256": "d53a4a6ace34ac1d1b7340211c9ce1deaa56542a3158721305a2050cbf66ed73"
+    },
+    {
+      "path": "backend/internal/shared/apicompat/gpt61.go",
+      "sha256": "87c2c7f6f79f183b9ad3d8f3dc8624d0bffaa586632e045e0da7ae8e467d86cd"
+    },
+    {
+      "path": "backend/internal/shared/openai/constants.go",
+      "sha256": "860b7c034e91fed6e481dad934090fcabcb9941f585ff64930eea00d44900d85"
+    },
+    {
+      "path": "backend/resources/model-pricing/README.md",
+      "sha256": "31b91329dadaf1773818a8d7f45838457c8df6d706e2214d735242362c1f274d"
+    },
+    {
+      "path": "backend/resources/model-pricing/model_prices_and_context_window.json",
+      "sha256": "ff9ae5926e699e963bd1e7c388fd2192a8983d3313b6034182feade0ffb072b0"
+    },
+    {
+      "path": "frontend/src/features/admin-accounts/presentation/composables/__tests__/useModelWhitelist.spec.ts",
+      "sha256": "f8283a781f214e8b03005e1cb0d083dae7c9674c81a5f58394304b053066f115"
+    },
+    {
+      "path": "frontend/src/features/admin-accounts/presentation/composables/useModelWhitelist.ts",
+      "sha256": "daf6458381b48d306b669945398b490cc3487de0e0cd53dfed152a944365d28e"
+    },
+    {
+      "path": "frontend/src/features/keys/__tests__/UseKeyDialog.cli.spec.ts",
+      "sha256": "90606f407ba35746f088a82f128b2f1ae68425323bbc0b3bad0d7e26aaf1f328"
+    },
+    {
+      "path": "frontend/src/features/keys/__tests__/openCodeConfigResolver.spec.ts",
+      "sha256": "7447893e8237e758d4bb4f22f9d5d0174a45b522562417c7ccd376c152557157"
+    },
+    {
+      "path": "frontend/src/features/keys/presentation/resolvers/openCodeModelCatalogs.ts",
+      "sha256": "a9cb9c8b75d3829da4ef207604afea313a9eccf98dbbaf63922bd854ac0d8617"
+    }
+  ],
+  "validation": [
+    {
+      "log": "artifacts/gpt63-billing-20261212/focused-first.log",
+      "exit_code": 0,
+      "sha256": "1acb96968933b872b043062342fd2b6eea636aa9c27df3c8d9055ff80775b64e"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/layout.log",
+      "exit_code": 0,
+      "sha256": "9c110f7c92f04a6ae71a72c69f02be43f616782c7a3db57674c33b647e5b6e07"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/unit.log",
+      "exit_code": 0,
+      "sha256": "829d216ad9e742e89f67a9b19900af23c898e02ad284b4e9403fbb7d8c0e7bbd"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/race.log",
+      "exit_code": 0,
+      "sha256": "52c13afff612ef5dc12d6d499b75ccbd4491b84eac3fe7a86a36a8d29f36d688"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/lint.log",
+      "exit_code": 0,
+      "sha256": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/integration.log",
+      "exit_code": 0,
+      "sha256": "758687d59bc1cb911165f1d40cb6afedb0dea3eb3194e78b5f1d846f3b5db6a0"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/frontend-lint.log",
+      "exit_code": 0,
+      "sha256": "050c69da23536758722729aeda55a8d0fb9d557495ef6d33d70873a3b64a71c1"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/frontend-typecheck.log",
+      "exit_code": 0,
+      "sha256": "aacdfedc485449151e8f0cedfb8264a7d15047256a7b3c3a4a9e848e28e7b178"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/frontend-tests-final.log",
+      "exit_code": 0,
+      "sha256": "15410712218acdf619de0053de7d8a577a1649c0d2bdce8872003df5bdb34775"
+    },
+    {
+      "log": "artifacts/gpt63-billing-20261212/release.log",
+      "exit_code": 0,
+      "sha256": "de2e4cb6eee206e108333c9ab8f6d9cd99eb074300cade6face3418a05fb0632"
+    }
+  ],
+  "diff_review_closed": true,
+  "capability_complete": true,
+  "scope": "Standard/Fast prices, existing TTL and long-context settlement, known aliases and preserved Healthcare wire ID, generic catalog and compatibility integration; no new Batch/background/real upstream workflow",
+  "reopen_when": "Model price/reference changes, source owner hash changes, or pricing/alias/enablement contract changes. Keep the closed upstream PR ledgers byte-identical."
+}

@@ -3,6 +3,7 @@
 ## 官方资料
 
 - [Models](https://developers.openai.com/api/docs/models)
+- [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
 - [GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra)
 - [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
 - [GPT-6.2 迁移指南](https://developers.openai.com/api/docs/guides/latest-model)
@@ -12,7 +13,7 @@
 - [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
 - [Pricing](https://developers.openai.com/api/docs/pricing)
 
-截至 2026-11-18，内置 OpenAI 目录包含 `gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6-astra`、`gpt-6.1-sol`、
+截至 2026-12-12，内置 OpenAI 目录新增 `gpt-6.3-astra`，并包含 `gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6-astra`、`gpt-6.1-sol`、
 `gpt-6.1-terra`、`gpt-6-sol` 和 `gpt-6-luna`。本次更新不改变账号测试默认值或已有
 分组的默认映射。
 
@@ -20,6 +21,7 @@
 
 | 模型 | Model ID | 推理强度 | 上下文窗口 | 最大输入 | 最大输出 |
 | --- | --- | --- | ---: | ---: | ---: |
+| GPT-6.3 Astra | `gpt-6.3-astra` | low、medium、high、xhigh、max | 1,050,000 | 922,000 | 128,000 |
 | GPT-6.2 Astra | `gpt-6.2-astra` | low、medium、high、xhigh、max | 1,050,000 | 922,000 | 128,000 |
 | GPT-6.2 Sol | `gpt-6.2-sol` | low、medium、high、xhigh、max | 1,050,000 | 922,000 | 128,000 |
 | GPT-6 Astra | `gpt-6-astra` | low、medium、high、xhigh、max | 1,050,000 | 922,000 | 128,000 |
@@ -47,6 +49,7 @@ Batch 乘 0.5。GPT-6.2 的官方价卡未列出 Flex，不从旧模型推断其
 
 | 模型 | 输入 | 缓存读取 | 缓存写入 | 输出 |
 | --- | ---: | ---: | ---: | ---: |
+| GPT-6.3 Astra | 8.00 | 0.40 | 10.00 | 40.00 |
 | GPT-6.2 Astra | 8.00 | 0.40 | 10.00 | 40.00 |
 | GPT-6.2 Sol | 2.00 | 0.10 | 2.50 | 10.00 |
 | GPT-6 Astra | 10.00 | 1.00 | 12.50 | 50.00 |
@@ -66,8 +69,7 @@ JSON 或终止 SSE 事件附带实际 `service_tier` 时，以该值结算并记
 沿用请求档位。请求 Ultrafast 后上游降为 Standard 的响应因此按 Standard 收费。
 
 官方同时列出 12 小时缓存写入价格：GPT-6.2 Astra 为 20.00、GPT-6.2 Sol 为 5.00、Terra 为 2.50 USD / 1M tokens。
-当前本项目的 OpenAI 缓存写入计费仍沿用聚合用量的 30 分钟价格，尚未新增按
-`prompt_cache_options.ttl` 区分 12 小时写入的结算路径。
+当前计费支持 OpenAI 30m/12h 独立写入用量桶；两桶合计必须等于聚合写入量，否则沿用聚合的 30 分钟单价，避免重复计费。
 官方新增的 2/8 小时 background completion window 折扣也未接入当前同步计费。
 Batch 价卡为模型元数据，不代表本次新增 Batch 提交、异步轮询或多代理协议入口。
 
@@ -89,3 +91,7 @@ Batch 价卡为模型元数据，不代表本次新增 Batch 提交、异步轮�
 - `backend/internal/application/service/pricing_service.go`：动态目录缺失时的静态兜底
 - `frontend/src/features/admin-accounts/presentation/composables/useModelWhitelist.ts`：管理端白名单
 - `frontend/src/features/keys/presentation/resolvers/openCodeModelCatalogs.ts`：OpenCode 配置目录
+
+## GPT-6.3 补充
+
+`gpt-6.3-astra` 与已公布同价的 `gpt-6.3-astra-healthcare` 支持现有 Standard/Fast、长上下文和 30m/12h 独立写入桶计费；Healthcare 只登记价卡并保留出站 ID，不加入通用默认目录。6.3 不支持 Ultrafast/Flex，不继承 6.2 的促销倍率。12h 用量桶复用后续已补齐的计费能力。完整来源、验收和升级边界见[补充记录](reviews/gpt63-billing-20261212.md)。
