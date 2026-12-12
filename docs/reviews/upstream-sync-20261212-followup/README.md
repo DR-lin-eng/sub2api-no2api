@@ -48,7 +48,9 @@ Docker linux/arm64，Go 基准 `-cpu=2 -count=5 -benchtime=300ms -benchmem`。�
 
 用同一临时数据库和缓存依次运行原版、混合版本、新版及回退原版，逐阶段检查 /health 和 /ready。346 条迁移的文件名与校验值完全相同。Playwright 使用实际 Vue 创建、编辑和批量设置组件与虚构账号，1280 和 390 像素宽度均无横向溢出。浏览器验证未登录管理后台。未接入生产、真实上游或支付服务。
 
-原始日志、脚本和截图位于 Git 忽略的 `artifacts/sync63/`，按[产物归档规范](../../REPOSITORY_ARTIFACTS.md)处理。语义适配单独提交，随后以 ours 合并冻结上游，保证跟踪提交不改变运行代码。后续可运行下列命令复核首父补丁与祖先关系。
+PR #284 的代码提交 `8224a3143756f3526c75ce7b18b1b21faa1e0d20` 已通过 [GitHub CI](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995341990)、[安全扫描](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995342033)与 [Docker PR 镜像构建](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/48995341937)。相同 SHA 的 push 事件 CI 和安全扫描也通过。文档更新提交运行自己的检查后合并 PR。
+
+原始日志、脚本和截图位于 Git 忽略的 `artifacts/sync63/`，按[产物归档规范](../../REPOSITORY_ARTIFACTS.md)处理。语义适配单独提交，随后以 ours 合并冻结上游，保证跟踪提交不改变运行代码。PR 合并后检查 main 的精确合并 SHA。可用下列命令复核首父补丁与祖先关系。
 
 ```sh
 /usr/bin/python3 tools/verify-upstream-ledger.py --ledger docs/reviews/upstream-sync-20261212-followup/UPSTREAM_PRS.json --require-ancestry
