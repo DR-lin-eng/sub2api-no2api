@@ -38,7 +38,7 @@ func ResponsesToChatCompletions(resp *ResponsesResponse, model string) *ChatComp
 
 	var contentText string
 	var refusalText string
-	var reasoningText strings.Builder
+	var contentBuffer, refusalBuffer, reasoningText strings.Builder
 	var toolCalls []ChatToolCall
 	var annotations []ChatAnnotation
 	textRuneOffset := 0
@@ -57,11 +57,11 @@ func ResponsesToChatCompletions(resp *ResponsesResponse, model string) *ChatComp
 						}
 					}
 					if part.Text != "" {
-						contentText += part.Text
-						textRuneOffset += len([]rune(part.Text))
+						contentText = appendStreamFragment(&contentBuffer, contentText, part.Text)
+						textRuneOffset += utf8.RuneCountInString(part.Text)
 					}
 				case part.Type == "refusal" && part.Refusal != "":
-					refusalText += part.Refusal
+					refusalText = appendStreamFragment(&refusalBuffer, refusalText, part.Refusal)
 				}
 			}
 		case "function_call":
@@ -251,56 +251,43 @@ func chatContentDeltaChunkToSSE(chunk *ChatCompletionsChunk) (string, bool) {
 	choice := &chunk.Choices[0]
 	delta := &choice.Delta
 	if choice.FinishReason != nil || delta.Content == nil || delta.Role != "" || delta.Refusal != nil ||
-		delta.ReasoningContent != nil || delta.Reasoning != nil || len(delta.ToolCalls) != 0 {
+		delta.ReasoningContent != nil || delta.Reasoning != nil || len(delta.ToolCalls) != 0 || len(delta.Annotations) != 0 {
 		return "", false
 	}
-	buf := make([]byte, 0, 128+len(chunk.ID)+len(chunk.Object)+len(chunk.Model)+len(*delta.Content))
-	buf = append(buf, `data: {"id":`...)
-	buf = appendJSONString(buf, chunk.ID)
-	buf = append(buf, `,"object":`...)
-	buf = appendJSONString(buf, chunk.Object)
-	buf = append(buf, `,"created":`...)
-	buf = strconv.AppendInt(buf, chunk.Created, 10)
-	buf = append(buf, `,"model":`...)
-	buf = appendJSONString(buf, chunk.Model)
-	buf = append(buf, `,"choices":[{"index":`...)
-	buf = strconv.AppendInt(buf, int64(choice.Index), 10)
-	buf = append(buf, `,"delta":{"content":`...)
-	buf = appendJSONString(buf, *delta.Content)
-	buf = append(buf, "},\"finish_reason\":null}]}\n\n"...)
-	return string(buf), true
+	// Reserve space for the frame, both signed numbers, and the common
+	// unescaped strings. Grow as needed for JSON escapes.
+	var buf strings.Builder
+	buf.Grow(168 + len(chunk.ID) + len(chunk.Object) + len(chunk.Model) + len(*delta.Content))
+	var digits [20]byte
+	_, _ = buf.WriteString(`data: {"id":`)
+	writeJSONString(&buf, chunk.ID)
+	_, _ = buf.WriteString(`,"object":`)
+	writeJSONString(&buf, chunk.Object)
+	_, _ = buf.WriteString(`,"created":`)
+	_, _ = buf.Write(strconv.AppendInt(digits[:0], chunk.Created, 10))
+	_, _ = buf.WriteString(`,"model":`)
+	writeJSONString(&buf, chunk.Model)
+	_, _ = buf.WriteString(`,"choices":[{"index":`)
+	_, _ = buf.Write(strconv.AppendInt(digits[:0], int64(choice.Index), 10))
+	_, _ = buf.WriteString(`,"delta":{"content":`)
+	writeJSONString(&buf, *delta.Content)
+	_, _ = buf.WriteString("},\"finish_reason\":null}]}\n\n")
+	return buf.String(), true
 }
 
-// appendJSONString appends s as encoding/json would encode it. Strings that
-// need no escaping are copied; the rest are left to encoding/json.
-func appendJSONString(buf []byte, s string) []byte {
-	ascii := true
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c >= utf8.RuneSelf {
-			ascii = false
-			continue
-		}
-		if c < ' ' || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
-			return appendMarshaledJSONString(buf, s)
+// Leave all strings requiring escaping or UTF-8 replacement to the codec.
+func writeJSONString(buf *strings.Builder, s string) {
+	for _, r := range s {
+		if r < ' ' || r == '"' || r == '\\' || r == '<' || r == '>' || r == '&' ||
+			r == '\u2028' || r == '\u2029' || r == utf8.RuneError {
+			encoded, _ := jsonx.Marshal(s)
+			_, _ = buf.Write(encoded)
+			return
 		}
 	}
-	// encoding/json also escapes U+2028, U+2029 and invalid UTF-8.
-	if !ascii && (!utf8.ValidString(s) || strings.Contains(s, "\u2028") || strings.Contains(s, "\u2029")) {
-		return appendMarshaledJSONString(buf, s)
-	}
-	buf = append(buf, '"')
-	buf = append(buf, s...)
-	return append(buf, '"')
-}
-
-func appendMarshaledJSONString(buf []byte, s string) []byte {
-	encoded, err := jsonx.Marshal(s)
-	if err != nil {
-		// json.Marshal cannot fail for a string.
-		return append(buf, `""`...)
-	}
-	return append(buf, encoded...)
+	_ = buf.WriteByte('"')
+	_, _ = buf.WriteString(s)
+	_ = buf.WriteByte('"')
 }
 
 // --- internal handlers ---

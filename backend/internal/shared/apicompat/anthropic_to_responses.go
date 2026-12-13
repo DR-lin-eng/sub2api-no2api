@@ -159,8 +159,7 @@ func convertAnthropicToResponsesInput(system json.RawMessage, msgs []AnthropicMe
 // be a plain string or an array of text blocks. Claude Code may include an
 // x-anthropic-billing-header block; airgate drops it before sending to Codex.
 func parseAnthropicSystemContentParts(raw json.RawMessage) ([]ResponsesContentPart, error) {
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		if isAnthropicBillingHeaderText(s) || s == "" {
 			return nil, nil
 		}
@@ -211,8 +210,7 @@ func anthropicMsgToResponsesItems(m AnthropicMessage) ([]ResponsesInputItem, err
 // function_call_output items. Image blocks are converted to input_image parts.
 func anthropicUserToResponses(raw json.RawMessage) ([]ResponsesInputItem, error) {
 	// Try plain string.
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		parts := []ResponsesContentPart{{Type: "input_text", Text: s}}
 		partsJSON, err := jsonx.Marshal(parts)
 		if err != nil {
@@ -281,8 +279,7 @@ func anthropicUserToResponses(raw json.RawMessage) ([]ResponsesInputItem, error)
 // thinking without signature remains ignored (not accepted as plain text input).
 func anthropicAssistantToResponses(raw json.RawMessage) ([]ResponsesInputItem, error) {
 	// Try plain string.
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		parts := []ResponsesContentPart{{Type: "output_text", Text: s}}
 		partsJSON, err := jsonx.Marshal(parts)
 		if err != nil {
@@ -397,8 +394,7 @@ func convertToolResultOutput(b AnthropicContentBlock) (string, []ResponsesConten
 	}
 
 	// Try plain string content.
-	var s string
-	if err := jsonx.Unmarshal(b.Content, &s); err == nil {
+	if s, ok := decodeContentString(b.Content); ok {
 		if s == "" {
 			s = "(empty)"
 		}

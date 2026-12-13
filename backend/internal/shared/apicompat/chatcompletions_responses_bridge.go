@@ -27,11 +27,23 @@ func ResponsesToChatCompletionsRequest(req *ResponsesRequest) (*ChatCompletionsR
 		return nil, fmt.Errorf("responses request is nil")
 	}
 
-	messages, err := responsesInputToChatMessages(req.Instructions, req.Input)
+	items, err := splitResponsesChatItems(req.Input)
+	if err != nil {
+		return nil, fmt.Errorf("parse responses input: %w", err)
+	}
+	// Direct callers have always reported message errors before tool errors.
+	messages, err := responsesChatMessages(req, items)
 	if err != nil {
 		return nil, err
 	}
+	tools, err := effectiveResponsesTools(req.Tools, items)
+	if err != nil {
+		return nil, err
+	}
+	return buildChatRequest(req, messages, tools)
+}
 
+func buildChatRequest(req *ResponsesRequest, messages []ChatMessage, effectiveTools []ResponsesTool) (*ChatCompletionsRequest, error) {
 	out := &ChatCompletionsRequest{
 		Model:               req.Model,
 		Messages:            messages,
@@ -45,10 +57,6 @@ func ResponsesToChatCompletionsRequest(req *ResponsesRequest) (*ChatCompletionsR
 	}
 	if req.Reasoning != nil {
 		out.ReasoningEffort = req.Reasoning.Effort
-	}
-	effectiveTools, err := EffectiveResponsesTools(req)
-	if err != nil {
-		return nil, err
 	}
 	if len(effectiveTools) > 0 {
 		tools, err := responsesToolsToChatTools(effectiveTools)
@@ -90,16 +98,15 @@ func EffectiveResponsesTools(req *ResponsesRequest) ([]ResponsesTool, error) {
 		return nil, nil
 	}
 
-	tools := append([]ResponsesTool(nil), req.Tools...)
-	inputRaw := bytes.TrimSpace(req.Input)
-	if len(inputRaw) == 0 || string(inputRaw) == "null" || inputRaw[0] != '[' {
-		return tools, nil
+	prepared, err := PrepareResponsesChatInput(req)
+	if err != nil {
+		return nil, err
 	}
+	return prepared.Tools, nil
+}
 
-	var items []json.RawMessage
-	if err := jsonx.Unmarshal(inputRaw, &items); err != nil {
-		return nil, fmt.Errorf("parse responses input for additional tools: %w", err)
-	}
+func effectiveResponsesTools(declared []ResponsesTool, items []json.RawMessage) ([]ResponsesTool, error) {
+	tools := append([]ResponsesTool(nil), declared...)
 	var discoveryItems []any
 	for _, raw := range items {
 		raw = bytes.TrimSpace(raw)
@@ -231,52 +238,6 @@ func HasToolSearchTool(tools []ResponsesTool) bool {
 		}
 	}
 	return false
-}
-
-// responsesInputToChatMessages converts a Responses request's instructions +
-// input[] into Chat Completions messages. It is a three-stage pipeline:
-//
-//	parse   — instructions become a system message; input[] is split into items
-//	build   — buildChatMessagesFromItems walks items, attaching reasoning to the
-//	          assistant message that produced a tool call, merging parallel tool
-//	          calls into one assistant message, and skipping item types that have
-//	          no Chat equivalent
-//	normalize — normalizeChatMessages enforces the invariants DeepSeek requires
-//
-// The build + normalize split keeps every protocol rule in one place rather than
-// scattered across per-item cases, and makes unknown future codex item types
-// fail safe instead of leaking into the upstream request.
-func responsesInputToChatMessages(instructions string, inputRaw json.RawMessage) ([]ChatMessage, error) {
-	var messages []ChatMessage
-	if strings.TrimSpace(instructions) != "" {
-		content, _ := jsonx.Marshal(instructions)
-		messages = append(messages, ChatMessage{Role: "system", Content: content})
-	}
-
-	inputRaw = bytesTrimSpace(inputRaw)
-	if len(inputRaw) == 0 || string(inputRaw) == "null" {
-		return messages, nil
-	}
-
-	// Bare string input is a single user turn.
-	var inputText string
-	if err := jsonx.Unmarshal(inputRaw, &inputText); err == nil {
-		content, _ := jsonx.Marshal(inputText)
-		messages = append(messages, ChatMessage{Role: "user", Content: content})
-		return messages, nil
-	}
-
-	var rawItems []json.RawMessage
-	if err := jsonx.Unmarshal(inputRaw, &rawItems); err != nil {
-		return nil, fmt.Errorf("parse responses input: %w", err)
-	}
-
-	built, mediaByCallID, err := buildChatMessagesFromItems(messages, rawItems)
-	if err != nil {
-		return nil, err
-	}
-	normalized := normalizeChatMessagesWithToolOutputMedia(built, mediaByCallID)
-	return normalizeResponsesDerivedChatMessageRoles(normalized), nil
 }
 
 func normalizeResponsesDerivedChatMessageRoles(messages []ChatMessage) []ChatMessage {
@@ -559,8 +520,7 @@ func AgentMessageText(raw json.RawMessage) string {
 	if len(raw) == 0 || string(raw) == "null" {
 		return ""
 	}
-	var text string
-	if err := jsonx.Unmarshal(raw, &text); err == nil {
+	if text, ok := decodeContentString(raw); ok {
 		return text
 	}
 	var parts []map[string]json.RawMessage
@@ -615,8 +575,7 @@ func extractToolOutputMedia(outputRaw json.RawMessage) (string, []ChatContentPar
 		return "", nil, false
 	}
 
-	var outputString string
-	if err := jsonx.Unmarshal(outputRaw, &outputString); err == nil {
+	if outputString, ok := decodeContentString(outputRaw); ok {
 		if isToolOutputImageDataURL(outputString) {
 			return toolOutputMediaMarker, []ChatContentPart{toolOutputImagePart(outputString)}, true
 		}
@@ -903,8 +862,7 @@ func responsesContentToChatContent(raw json.RawMessage, role string) (json.RawMe
 		return empty, nil
 	}
 
-	var text string
-	if err := jsonx.Unmarshal(raw, &text); err == nil {
+	if _, ok := decodeContentString(raw); ok {
 		return raw, nil
 	}
 
@@ -1413,8 +1371,7 @@ func chatMessageContentText(raw json.RawMessage) string {
 	if len(raw) == 0 || string(raw) == "null" {
 		return ""
 	}
-	var text string
-	if err := jsonx.Unmarshal(raw, &text); err == nil {
+	if text, ok := decodeContentString(raw); ok {
 		return text
 	}
 	var parts []ChatContentPart
@@ -2273,7 +2230,7 @@ func rawNestedString(raw json.RawMessage, key string) string {
 }
 
 func bytesTrimSpace(raw json.RawMessage) json.RawMessage {
-	return json.RawMessage(strings.TrimSpace(string(raw)))
+	return bytes.TrimSpace(raw)
 }
 
 func nonEmpty(value, fallback string) string {

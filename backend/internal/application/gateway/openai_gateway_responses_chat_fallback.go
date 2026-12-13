@@ -79,11 +79,12 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	// custom_tool_call 项，先记下名字集合；tool_search 工具同理，回程还原为
 	// tool_search_call 项；namespace 子工具（如 MCP 工具）摊平转发，回程按映射还原
 	// 为带 namespace 字段的 function_call 项。
-	effectiveTools, err := apicompat.EffectiveResponsesTools(&responsesReq)
+	chatInput, err := apicompat.PrepareResponsesChatInput(&responsesReq)
 	if err != nil {
 		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, fmt.Errorf("resolve responses tools: %w", err)
 	}
+	effectiveTools := chatInput.Tools
 	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, "")
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
 	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, nil)
@@ -118,7 +119,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	toolSearch := apicompat.HasToolSearchTool(effectiveTools)
 	namespaceTools := apicompat.NamespaceToolNames(effectiveTools)
 
-	chatReq, err := apicompat.ResponsesToChatCompletionsRequest(&responsesReq)
+	chatReq, err := chatInput.ChatRequest()
 	if err != nil {
 		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, fmt.Errorf("convert responses to chat completions: %w", err)

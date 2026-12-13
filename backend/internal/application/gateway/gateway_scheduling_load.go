@@ -137,18 +137,15 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 	if len(accounts) == 0 {
 		return nil, domain.ErrNoAvailableAccounts
 	}
-	profitEligible := accounts[:0]
-	for i := range accounts {
-		if s.isGatewayAccountProfitEligible(ctx, &accounts[i]) {
-			profitEligible = append(profitEligible, accounts[i])
+	if scheduler.GatewayProfitControlGateActive(ctx) {
+		accounts = filterSchedulingAccounts(accounts, func(account *domain.Account) bool {
+			return s.isGatewayAccountProfitEligible(ctx, account)
+		})
+		if len(accounts) == 0 {
+			return nil, domain.ErrNoAvailableAccounts
 		}
 	}
-	accounts = profitEligible
-	if len(accounts) == 0 {
-		return nil, domain.ErrNoAvailableAccounts
-	}
-	ctx = s.withWindowCostPrefetch(ctx, accounts)
-	ctx = s.withRPMPrefetch(ctx, accounts)
+	ctx = s.withSchedulingLimitPrefetch(ctx, accounts)
 
 	sel.platform, sel.useMixed = platform, useMixed
 	routed := s.loadRoutingAccountIDs(group, &sel)
@@ -497,53 +494,25 @@ func (s *GatewayService) selectByGroupLoad(ctx context.Context, sel *groupLoadSe
 	} else {
 		available := availableByLoad(candidates, loadMap)
 
-		// Reuse a single scratch slice for every unsuccessful slot attempt.
-		// Keep available intact until the selected ID is known, and retain the
-		// full candidate list for the final wait plan.
-		scratch := make([]AccountWithLoad, 0, len(available))
-		for len(available) > 0 {
-			// 1. 取优先级最小的集合
-			candidates := filterByMinPriority(append(scratch[:0], available...))
-			// 2. （可选）use-it-or-lose-it：优先选用会话窗口最早重置的账号
-			if cfg.PreferSoonestReset {
-				candidates = filterBySoonestReset(candidates)
-			}
-			// 3. 取负载率最低的集合
-			candidates = filterByMinLoadRate(candidates)
-			// 4. LRU 选择最久未用的账号
-			selected := selectByLRU(candidates, preferOAuth)
-			if selected == nil {
-				break
-			}
-
-			result, err := s.tryAcquireAccountSlot(ctx, selected.account.ID, selected.account.Concurrency)
+		for selected := range loadAttempts(available, preferOAuth, cfg.PreferSoonestReset) {
+			result, err := s.tryAcquireAccountSlot(ctx, selected.ID, selected.Concurrency)
 			if errors.Is(err, scheduler.ErrPriorityAdmissionUnavailable) {
 				return nil, err
 			}
 			if err == nil && result.Acquired {
 				// 会话数量限制检查
-				if !s.checkAndRegisterSession(ctx, selected.account, sessionHash) {
+				if !s.checkAndRegisterSession(ctx, selected, sessionHash) {
 					result.ReleaseFunc() // 释放槽位，继续尝试下一个账号
 				} else {
 					if sessionHash != "" && s.cache != nil {
-						_ = s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.account.ID)
+						_ = s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.ID)
 					}
-					return s.newSelectionResult(ctx, groupID, selected.account, true, result.ReleaseFunc, nil)
+					return s.newSelectionResult(ctx, groupID, selected, true, result.ReleaseFunc, nil)
 				}
 			}
 			if result != nil && result.PriorityAdmissionTerminal {
-				return scheduler.PriorityAdmissionTerminalSelection(selected.account, cfg.FallbackWaitTimeout, cfg.FallbackMaxWaiting), nil
+				return scheduler.PriorityAdmissionTerminalSelection(selected, cfg.FallbackWaitTimeout, cfg.FallbackMaxWaiting), nil
 			}
-
-			// 移除已尝试的账号，重新进行分层过滤
-			selectedID := selected.account.ID
-			newAvailable := available[:0]
-			for _, acc := range available {
-				if acc.account.ID != selectedID {
-					newAvailable = append(newAvailable, acc)
-				}
-			}
-			available = newAvailable
 		}
 	}
 

@@ -111,7 +111,7 @@ func ChatCompletionsToResponsesWithMinOutputTokens(req *ChatCompletionsRequest, 
 // convertChatMessagesToResponsesInput converts the Chat Completions messages
 // array into a Responses API input items array.
 func convertChatMessagesToResponsesInput(msgs []ChatMessage) ([]ResponsesInputItem, error) {
-	var out []ResponsesInputItem
+	out := make([]ResponsesInputItem, 0, len(msgs))
 	legacyIDs := legacyFunctionCallIDs{msgs: msgs}
 	for _, m := range msgs {
 		switch {
@@ -124,11 +124,15 @@ func convertChatMessagesToResponsesInput(msgs []ChatMessage) ([]ResponsesInputIt
 		case m.Role == "function" && m.ToolCallID == "":
 			m.ToolCallID = legacyIDs.claim(m.Name)
 		}
-		items, err := chatMessageToResponsesItems(m)
+		var err error
+		out, err = appendChatMessageToResponses(out, m)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, items...)
+	}
+	if len(out) == 0 {
+		// The previous converter emitted a nil input for an empty history.
+		return nil, nil
 	}
 	return out, nil
 }
@@ -185,60 +189,47 @@ func (ids *legacyFunctionCallIDs) claim(name string) string {
 	return queue[0]
 }
 
-// chatMessageToResponsesItems converts a single ChatMessage into one or more
-// ResponsesInputItem values.
-func chatMessageToResponsesItems(m ChatMessage) ([]ResponsesInputItem, error) {
+// Append directly into the request's input so an assistant message can
+// contribute text and multiple function calls without a temporary slice.
+func appendChatMessageToResponses(items []ResponsesInputItem, m ChatMessage) ([]ResponsesInputItem, error) {
 	switch m.Role {
-	case "system", "developer":
-		return chatSystemToResponses(m)
-	case "user":
-		return chatUserToResponses(m)
 	case "assistant":
-		return chatAssistantToResponses(m)
-	case "tool":
-		return chatToolToResponses(m)
-	case "function":
-		return chatFunctionToResponses(m)
+		return appendChatAssistantToResponses(items, m)
+	case "tool", "function":
+		output, err := parseChatContent(m.Content)
+		if err != nil {
+			return nil, err
+		}
+		if output == "" {
+			output = "(empty)"
+		}
+		callID := m.ToolCallID
+		if m.Role == "function" && callID == "" {
+			callID = m.Name
+		}
+		return append(items, ResponsesInputItem{Type: "function_call_output", CallID: callID, Output: output}), nil
 	default:
-		return chatUserToResponses(m)
+		role := m.Role
+		if role != "system" && role != "developer" {
+			role = "user"
+		}
+		parsed, err := parseChatMessageContent(m.Content)
+		if err != nil {
+			if role == "user" {
+				return nil, fmt.Errorf("parse user content: %w", err)
+			}
+			return nil, err
+		}
+		content, err := marshalChatInputContent(parsed)
+		if err != nil {
+			return nil, err
+		}
+		return append(items, ResponsesInputItem{Type: "message", Role: role, Content: content}), nil
 	}
 }
 
-// chatSystemToResponses converts a system or developer message, keeping its
-// role: the Responses API accepts both, and developer must not be demoted to
-// a user turn.
-func chatSystemToResponses(m ChatMessage) ([]ResponsesInputItem, error) {
-	parsed, err := parseChatMessageContent(m.Content)
-	if err != nil {
-		return nil, err
-	}
-	content, err := marshalChatInputContent(parsed)
-	if err != nil {
-		return nil, err
-	}
-	return []ResponsesInputItem{{Type: "message", Role: m.Role, Content: content}}, nil
-}
-
-// chatUserToResponses converts a user message, handling both plain strings and
-// multi-modal content arrays.
-func chatUserToResponses(m ChatMessage) ([]ResponsesInputItem, error) {
-	parsed, err := parseChatMessageContent(m.Content)
-	if err != nil {
-		return nil, fmt.Errorf("parse user content: %w", err)
-	}
-	content, err := marshalChatInputContent(parsed)
-	if err != nil {
-		return nil, err
-	}
-	return []ResponsesInputItem{{Type: "message", Role: "user", Content: content}}, nil
-}
-
-// chatAssistantToResponses converts an assistant message. If there is both
-// text content and tool_calls, the text is emitted as an assistant message
-// first, then each tool_call becomes a function_call item. If the content is
-// empty/nil and there are tool_calls, only function_call items are emitted.
-func chatAssistantToResponses(m ChatMessage) ([]ResponsesInputItem, error) {
-	var items []ResponsesInputItem
+// Emit assistant text, if present, before that turn's function calls.
+func appendChatAssistantToResponses(items []ResponsesInputItem, m ChatMessage) ([]ResponsesInputItem, error) {
 	content := ""
 
 	if m.ReasoningContent != "" {
@@ -298,8 +289,7 @@ func parseAssistantContent(raw json.RawMessage) (string, error) {
 		return "", nil
 	}
 
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		return s, nil
 	}
 
@@ -355,46 +345,6 @@ func parseAssistantContent(raw json.RawMessage) (string, error) {
 	return b.String(), nil
 }
 
-// chatToolToResponses converts a tool result message (role=tool) into a
-// function_call_output item.
-func chatToolToResponses(m ChatMessage) ([]ResponsesInputItem, error) {
-	output, err := parseChatContent(m.Content)
-	if err != nil {
-		return nil, err
-	}
-	if output == "" {
-		output = "(empty)"
-	}
-	return []ResponsesInputItem{{
-		Type:   "function_call_output",
-		CallID: m.ToolCallID,
-		Output: output,
-	}}, nil
-}
-
-// chatFunctionToResponses converts a legacy function result message
-// (role=function) into a function_call_output item. ToolCallID holds the ID
-// assigned to the matching legacy call (see legacyFunctionCallIDs); without a
-// matching call the Name field is used as call_id.
-func chatFunctionToResponses(m ChatMessage) ([]ResponsesInputItem, error) {
-	output, err := parseChatContent(m.Content)
-	if err != nil {
-		return nil, err
-	}
-	if output == "" {
-		output = "(empty)"
-	}
-	callID := m.ToolCallID
-	if callID == "" {
-		callID = m.Name
-	}
-	return []ResponsesInputItem{{
-		Type:   "function_call_output",
-		CallID: callID,
-		Output: output,
-	}}, nil
-}
-
 // parseChatContent returns the string value of a ChatMessage Content field.
 // Content can be a JSON string or an array of typed parts. Array content is
 // flattened to text by concatenating text parts and ignoring non-text parts.
@@ -414,8 +364,7 @@ func parseChatMessageContent(raw json.RawMessage) (chatMessageContent, error) {
 		return chatMessageContent{Text: stringPtr("")}, nil
 	}
 
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		return chatMessageContent{Text: &s}, nil
 	}
 
@@ -608,8 +557,7 @@ func convertChatToolChoiceToResponses(raw json.RawMessage) json.RawMessage {
 //	{"name":"X"} → {"type":"function","name":"X"}
 func convertChatFunctionCallToToolChoice(raw json.RawMessage) (json.RawMessage, error) {
 	// Try string first ("auto", "none", etc.) — pass through as-is.
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		return jsonx.Marshal(s)
 	}
 

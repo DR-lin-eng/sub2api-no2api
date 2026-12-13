@@ -169,8 +169,7 @@ func anthropicMsgToChatMessages(m AnthropicMessage) ([]ChatMessage, error) {
 // — function_call_output only accepts strings, so images must travel separately).
 func anthropicUserToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 	// Plain string → single user message.
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		content, _ := jsonx.Marshal(s)
 		return []ChatMessage{{Role: "user", Content: content}}, nil
 	}
@@ -256,8 +255,7 @@ func anthropicUserToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 // inbound thinking field, matching anthropicAssistantToResponses).
 func anthropicAssistantToChatMessages(raw json.RawMessage) ([]ChatMessage, error) {
 	// Plain string → single assistant message.
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		content, _ := jsonx.Marshal(s)
 		return []ChatMessage{{Role: "assistant", Content: content}}, nil
 	}

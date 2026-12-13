@@ -30,6 +30,10 @@
 
 验证：在 `backend/` 执行 `go test -race -tags=unit ./internal/application/gateway/...`；涉及公共协议、计费或调度时同时运行对应 owner、transport 和 repository 测试。
 
-通用调度由 `gateway_scheduling_load.go` 按组编排，`_sticky.go` 区分模型路由内和普通粘性选择，`_slots.go` 管理槽位与完整账号回填。候选筛选、窗口及 RPM、排序和失败诊断分别见 `_candidates.go`、`_limits.go`、`_order.go` 和 `_failure.go`。分层筛选只原地压缩当次请求的临时切片，兜底排队仍使用完整候选集。
+通用调度由 `gateway_scheduling_load.go` 按组编排，`_sticky.go` 区分模型路由内和普通粘性选择，`_slots.go` 管理槽位与完整账号回填。候选筛选、窗口及 RPM、排序和失败诊断分别见 `_candidates.go`、`_limits.go`、`_order.go` 和 `_failure.go`。候选页和最终列表共用额度预取逻辑，各阶段仍独立检查额度。
+
+组内普通负载选择的前两次尝试按优先级、可选重置窗口、负载、精确最后使用时间分层筛选。连续抢槽失败后，若未启用最早重置策略且剩余账号 ID 唯一，就对请求内的可用列表排序并打乱完全并列的账号。开启最早重置时，每轮重查窗口是否过期。兜底排队始终使用完整候选集，沿用原有的秒级并列和等待策略。
+
+`openai_gateway_responses_chat_fallback.go` 在协议改写后调用 `apicompat.PrepareResponsesChatInput`。路由、Chat 请求构造和回程工具还原使用同一次工具解析。模型策略仍可在构造 Chat 请求前调整采样和推理参数。
 
 `openai_ws_v2_passthrough_*.go` 把帧策略、逐轮元数据、生命周期、超时与错误映射分开。自动监测的目标调度在 `openai_codex_turn_state_probe.go`，进程级并发和 429 退避在 `openai_codex_probe_budget.go`。普通用户的转发不占用后台探测额度。
