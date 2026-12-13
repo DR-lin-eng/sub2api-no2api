@@ -10,7 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/usagestats"
@@ -23,7 +27,7 @@ type AccountWithConcurrency struct {
 	*dto.Account
 	CurrentConcurrency        int                                 `json:"current_concurrency"`
 	SessionIDGrowthPerMinute  int64                               `json:"session_id_growth_per_minute"`
-	CPACapacity               *service.CPACapacityStatus          `json:"cpa_capacity,omitempty"`
+	CPACapacity               *appscheduler.CPACapacityStatus     `json:"cpa_capacity,omitempty"`
 	StreamDegraded            bool                                `json:"stream_degraded"`
 	StreamDegradationLevel    int                                 `json:"stream_degradation_level,omitempty"`
 	StreamDegradationTimeouts int                                 `json:"stream_degradation_timeouts,omitempty"`
@@ -55,7 +59,7 @@ func parseAccountExcelBPSFilter(c *gin.Context) (string, error) {
 	if value == "" {
 		return "", nil
 	}
-	normalized, err := service.NormalizeAccountExcelBPSFilter(value)
+	normalized, err := appaccounts.NormalizeAccountExcelBPSFilter(value)
 	if err != nil {
 		return "", infraerrors.BadRequest("INVALID_EXCEL_BPS_FILTER", "invalid Excel BPS filter")
 	}
@@ -66,7 +70,7 @@ func parseAccountOAuthQuotaFilter(c *gin.Context) (string, error) {
 	values := make([]string, 0, 2)
 	for _, key := range []string{accountOAuthQuotaFilterQueryKey, "oauth_quota_status"} {
 		if value := strings.TrimSpace(c.Query(key)); value != "" {
-			normalized, err := service.NormalizeAccountOAuthQuotaFilter(value)
+			normalized, err := appaccounts.NormalizeAccountOAuthQuotaFilter(value)
 			if err != nil {
 				return "", infraerrors.BadRequest("INVALID_OAUTH_QUOTA_FILTER", "invalid OAuth quota filter")
 			}
@@ -91,14 +95,14 @@ func parseAccountOAuthPlanFilter(c *gin.Context) (string, error) {
 	if value == "" {
 		return "", nil
 	}
-	normalized, err := service.NormalizeAccountOAuthPlanFilter(value)
+	normalized, err := appaccounts.NormalizeAccountOAuthPlanFilter(value)
 	if err != nil {
 		return "", infraerrors.BadRequest("INVALID_OAUTH_PLAN_FILTER", "invalid OAuth plan filter")
 	}
 	return normalized, nil
 }
 
-func (h *AccountHandler) accountResponseFromService(account *service.Account) *dto.Account {
+func (h *AccountHandler) accountResponseFromService(account *domain.Account) *dto.Account {
 	out := dto.AccountFromService(account)
 	if h != nil && h.ollamaCloudUsage != nil && out != nil {
 		h.ollamaCloudUsage.EnrichState(out.OllamaCloudUsage)
@@ -106,7 +110,7 @@ func (h *AccountHandler) accountResponseFromService(account *service.Account) *d
 	return out
 }
 
-func (h *AccountHandler) buildAccountResponseWithRuntime(ctx context.Context, account *service.Account) AccountWithConcurrency {
+func (h *AccountHandler) buildAccountResponseWithRuntime(ctx context.Context, account *domain.Account) AccountWithConcurrency {
 	item := AccountWithConcurrency{
 		Account:            h.accountResponseFromService(account),
 		CurrentConcurrency: 0,
@@ -120,7 +124,7 @@ func (h *AccountHandler) buildAccountResponseWithRuntime(ctx context.Context, ac
 			item.CurrentConcurrency = counts[account.ID]
 		}
 	}
-	item.SessionIDGrowthPerMinute = service.DefaultOpenAISessionIDRateMetrics().Snapshot([]int64{account.ID}, time.Now().UTC()).Counts[account.ID]
+	item.SessionIDGrowthPerMinute = ops.DefaultOpenAISessionIDRateMetrics().Snapshot([]int64{account.ID}, time.Now().UTC()).Counts[account.ID]
 	item.CPACapacity = h.getCPACapacityStatus(ctx, account)
 	h.enrichOpenAIStreamDegradation(&item, account.ID)
 
@@ -216,7 +220,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 	var groupID int64
 	if groupIDStr := c.Query("group"); groupIDStr != "" {
 		if groupIDStr == accountListGroupUngroupedQueryValue {
-			groupID = service.AccountListGroupUngrouped
+			groupID = appscheduler.AccountListGroupUngrouped
 		} else {
 			parsedGroupID, parseErr := strconv.ParseInt(groupIDStr, 10, 64)
 			if parseErr != nil {
@@ -231,11 +235,11 @@ func (h *AccountHandler) List(c *gin.Context) {
 		}
 	}
 
-	var accounts []service.Account
+	var accounts []domain.Account
 	var total int64
 	var err error
 	if planTypeFilter != "" {
-		filteredService, ok := h.adminService.(service.AdminAccountOAuthPlanListService)
+		filteredService, ok := h.adminService.(ports.AdminAccountOAuthPlanListService)
 		if !ok {
 			response.Error(c, http.StatusServiceUnavailable, "account service does not support OAuth plan filtering")
 			return
@@ -245,7 +249,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 			groupID, privacyMode, sortBy, sortOrder, oauthQuotaFilter, excelBPSFilter, planTypeFilter,
 		)
 	} else if excelBPSFilter != "" {
-		filteredService, ok := h.adminService.(service.AdminAccountFeatureListService)
+		filteredService, ok := h.adminService.(ports.AdminAccountFeatureListService)
 		if !ok {
 			response.Error(c, http.StatusServiceUnavailable, "account service does not support Excel BPS filtering")
 			return
@@ -255,7 +259,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 			groupID, privacyMode, sortBy, sortOrder, oauthQuotaFilter, excelBPSFilter,
 		)
 	} else if oauthQuotaFilter != "" {
-		filteredService, ok := h.adminService.(service.AdminAccountOAuthQuotaListService)
+		filteredService, ok := h.adminService.(ports.AdminAccountOAuthQuotaListService)
 		if !ok {
 			response.Error(c, http.StatusServiceUnavailable, "account service does not support OAuth quota filtering")
 			return
@@ -272,7 +276,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 		return
 	}
 	if h.ollamaCloudUsage != nil && len(accounts) > 0 {
-		accountPointers := make([]*service.Account, len(accounts))
+		accountPointers := make([]*domain.Account, len(accounts))
 		for index := range accounts {
 			accountPointers[index] = &accounts[index]
 		}
@@ -331,7 +335,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 	var schedulerGroupScores map[int64][]AccountSchedulerGroupScore
 	pageHasOpenAIAccounts := false
 	for i := range accounts {
-		if accounts[i].Platform == service.PlatformOpenAI {
+		if accounts[i].Platform == domain.PlatformOpenAI {
 			pageHasOpenAIAccounts = true
 			break
 		}
@@ -347,7 +351,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 			concurrencyCounts = cc
 		}
 	}
-	for accountID, count := range service.DefaultOpenAISessionIDRateMetrics().Snapshot(accountIDs, time.Now().UTC()).Counts {
+	for accountID, count := range ops.DefaultOpenAISessionIDRateMetrics().Snapshot(accountIDs, time.Now().UTC()).Counts {
 		sessionIDGrowth[accountID] = count
 	}
 

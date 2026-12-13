@@ -3,7 +3,7 @@ package admin
 import (
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/model"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -11,11 +11,11 @@ import (
 
 // TLSFingerprintProfileHandler 处理 TLS 指纹模板的 HTTP 请求
 type TLSFingerprintProfileHandler struct {
-	service *service.TLSFingerprintProfileService
+	service *accounttransport.TLSFingerprintProfileService
 }
 
 // NewTLSFingerprintProfileHandler 创建 TLS 指纹模板处理器
-func NewTLSFingerprintProfileHandler(service *service.TLSFingerprintProfileService) *TLSFingerprintProfileHandler {
+func NewTLSFingerprintProfileHandler(service *accounttransport.TLSFingerprintProfileService) *TLSFingerprintProfileHandler {
 	return &TLSFingerprintProfileHandler{service: service}
 }
 

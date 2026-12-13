@@ -8,7 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 
@@ -42,9 +46,9 @@ type cyberPolicyOpsErrorMeta struct {
 // buildCyberPolicyOpsErrorEntry builds the ops_error_logs entry for an upstream
 // cyber_policy hit. StatusCode mirrors what the codex client actually received
 // (400 non-stream / 200 stream), per F6.
-func buildCyberPolicyOpsErrorEntry(meta cyberPolicyOpsErrorMeta, mark *service.CyberPolicyMark) *service.OpsInsertErrorLogInput {
-	rt := int16(service.RequestTypeCyberBlocked)
-	entry := &service.OpsInsertErrorLogInput{
+func buildCyberPolicyOpsErrorEntry(meta cyberPolicyOpsErrorMeta, mark *gatewaycore.CyberPolicyMark) *domain.OpsInsertErrorLogInput {
+	rt := int16(domain.RequestTypeCyberBlocked)
+	entry := &domain.OpsInsertErrorLogInput{
 		RequestID:         meta.RequestID,
 		ClientRequestID:   meta.ClientRequestID,
 		Platform:          meta.Platform,
@@ -90,9 +94,9 @@ const cyberSessionBlockedClientMsg = "该会话已被网络安全策略屏蔽，
 // rejected locally by the cyber session block (F5a). Distinct error_type from
 // upstream `cyber_policy`; never feeds moderation logs / violation counting
 // (the request never reached upstream — see spec).
-func buildCyberSessionBlockedOpsEntry(meta cyberPolicyOpsErrorMeta) *service.OpsInsertErrorLogInput {
-	rt := int16(service.RequestTypeCyberBlocked)
-	entry := &service.OpsInsertErrorLogInput{
+func buildCyberSessionBlockedOpsEntry(meta cyberPolicyOpsErrorMeta) *domain.OpsInsertErrorLogInput {
+	rt := int16(domain.RequestTypeCyberBlocked)
+	entry := &domain.OpsInsertErrorLogInput{
 		RequestID:         meta.RequestID,
 		ClientRequestID:   meta.ClientRequestID,
 		Platform:          meta.Platform,
@@ -144,7 +148,7 @@ const (
 // selection. Returns true when the request was rejected (response already
 // written + ops entry enqueued). Fail-open: disabled switch / empty key /
 // store error → false.
-func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKey *service.APIKey, body []byte, model string, format cyberSessionBlockFormat) bool {
+func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKey *domain.APIKey, body []byte, model string, format cyberSessionBlockFormat) bool {
 	if h == nil || h.gatewayService == nil || apiKey == nil {
 		return false
 	}
@@ -156,7 +160,7 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 	if h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey) {
 		return false
 	}
-	key := service.CyberSessionBlockKey(apiKey.ID, c, body)
+	key := gatewaycore.CyberSessionBlockKey(apiKey.ID, c, body)
 	if key == "" {
 		return false
 	}
@@ -166,8 +170,8 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 	// body-signal compact 心跳可能已把响应头提交为 200（cyber 检查在用户槽位
 	// 长等待之后执行）：以 response.failed 终止事件回传；未提交时停拍后照常
 	// 写 JSON（#3887）。
-	if service.StopOpenAICompactSSEKeepaliveCommitted(c) {
-		service.MarkOpsStreamError(c, "permission_error", cyberSessionBlockedClientMsg, http.StatusForbidden)
+	if gatewaycore.StopOpenAICompactSSEKeepaliveCommitted(c) {
+		ops.MarkOpsStreamError(c, "permission_error", cyberSessionBlockedClientMsg, http.StatusForbidden)
 		if writeResponsesFailedSSE(c, "permission_error", cyberSessionBlockedClientMsg) {
 			h.enqueueCyberSessionBlockedOpsEntry(c, apiKey, model, key)
 			return true
@@ -192,7 +196,7 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 
 // enqueueCyberSessionBlockedOpsEntry captures request meta and enqueues the
 // ops_error_logs entry for a locally blocked request.
-func (h *OpenAIGatewayHandler) enqueueCyberSessionBlockedOpsEntry(c *gin.Context, apiKey *service.APIKey, model string, sessionBlockKey string) {
+func (h *OpenAIGatewayHandler) enqueueCyberSessionBlockedOpsEntry(c *gin.Context, apiKey *domain.APIKey, model string, sessionBlockKey string) {
 	if h.opsService == nil {
 		return
 	}
@@ -229,7 +233,7 @@ func (h *OpenAIGatewayHandler) enqueueCyberSessionBlockedOpsEntry(c *gin.Context
 // 并在 forward 返回错误时写一条 tokens=0 用量行。标记由 gateway 服务层在透传 cyber 后设置；
 // 当前请求已发给用户，本方法只做事后记录，不影响响应。forwardErrored 为 true 时才写用量行，
 // 避免与正常 RecordUsage(forward 成功路径)重复。每请求至多记录一次。
-func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey *service.APIKey, account *service.Account, subscription *service.UserSubscription, model string, forwardErrored bool, cyberBlockKey string, channelFields service.ChannelUsageFields, requestPayloadHash string) {
+func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey *domain.APIKey, account *domain.Account, subscription *domain.UserSubscription, model string, forwardErrored bool, cyberBlockKey string, channelFields appbilling.ChannelUsageFields, requestPayloadHash string) {
 	var usageCtx context.Context
 	if c.Request != nil {
 		usageCtx = c.Request.Context()
@@ -237,8 +241,8 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 	h.recordCyberPolicyIfMarkedWithUsageContext(usageCtx, c, apiKey, account, subscription, model, forwardErrored, cyberBlockKey, channelFields, requestPayloadHash)
 }
 
-func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCtx context.Context, c *gin.Context, apiKey *service.APIKey, account *service.Account, subscription *service.UserSubscription, model string, forwardErrored bool, cyberBlockKey string, channelFields service.ChannelUsageFields, requestPayloadHash string) {
-	mark := service.GetOpsCyberPolicy(c)
+func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCtx context.Context, c *gin.Context, apiKey *domain.APIKey, account *domain.Account, subscription *domain.UserSubscription, model string, forwardErrored bool, cyberBlockKey string, channelFields appbilling.ChannelUsageFields, requestPayloadHash string) {
+	mark := gatewaycore.GetOpsCyberPolicy(c)
 	if mark == nil {
 		return
 	}
@@ -298,8 +302,8 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 		clientIPStr = strings.TrimSpace(ip.GetClientIP(c))
 	}
 	// Snapshot request-scoped data before the asynchronous writer starts.
-	sessionID := service.ExtractClientSessionID(c)
-	nativeCompactionV2 := service.IsOpenAINativeCompactionV2(c)
+	sessionID := gatewaycore.ExtractClientSessionID(c)
+	nativeCompactionV2 := gatewaycore.IsOpenAINativeCompactionV2(c)
 	apiKeyPrefix := ""
 	if apiKey != nil {
 		apiKeyPrefix = keyPrefix(apiKey.Key, 8)
@@ -327,7 +331,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 		defer cancel()
 		ctx = usageRecordContext(usageCtx, ctx)
 		if cmSvc != nil {
-			cmSvc.RecordCyberPolicyEvent(ctx, service.CyberPolicyRecordInput{
+			cmSvc.RecordCyberPolicyEvent(ctx, content.CyberPolicyRecordInput{
 				RequestID:       requestID,
 				UserID:          userID,
 				UserEmail:       userEmail,
@@ -346,7 +350,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 			})
 		}
 		if forwardErrored && gwSvc != nil {
-			gwSvc.RecordCyberPolicyUsageLog(ctx, service.CyberPolicyUsageInput{
+			gwSvc.RecordCyberPolicyUsageLog(ctx, gatewaycore.CyberPolicyUsageInput{
 				APIKey:             apiKey,
 				Account:            account,
 				Subscription:       subscription,
@@ -387,8 +391,8 @@ func clearCyberPolicyAttemptState(c *gin.Context, resetRecorded bool) {
 	if c == nil {
 		return
 	}
-	service.ClearOpsCyberPolicy(c)
-	service.ClearOpenAIVerificationRecommendation(c)
+	gatewaycore.ClearOpsCyberPolicy(c)
+	gatewaycore.ClearOpenAIVerificationRecommendation(c)
 	if resetRecorded {
 		c.Set(cyberPolicyRecordedKey, false)
 	}

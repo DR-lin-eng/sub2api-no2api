@@ -3,10 +3,10 @@ package admin
 import (
 	"slices"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 )
 
-func appendAccessSettingChanges(changed []string, before, after *service.SystemSettings, req *UpdateSettingsRequest) []string {
+func appendAccessSettingChanges(changed []string, before, after *appsettings.SystemSettings, req *UpdateSettingsRequest) []string {
 	if before.RegistrationEnabled != after.RegistrationEnabled {
 		changed = append(changed, "registration_enabled")
 	}
@@ -148,7 +148,7 @@ func appendAccessSettingChanges(changed []string, before, after *service.SystemS
 	return changed
 }
 
-func appendIdentityProviderSettingChanges(changed []string, before, after *service.SystemSettings, req *UpdateSettingsRequest) []string {
+func appendIdentityProviderSettingChanges(changed []string, before, after *appsettings.SystemSettings, req *UpdateSettingsRequest) []string {
 	if before.LinuxDoConnectEnabled != after.LinuxDoConnectEnabled {
 		changed = append(changed, "linuxdo_connect_enabled")
 	}

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appollama "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/ollama"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	moduleegress "github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
@@ -50,9 +50,9 @@ type User struct {
 type AdminUser struct {
 	User
 
-	Notes          string                        `json:"notes"`
-	LastUsedAt     *time.Time                    `json:"last_used_at"`
-	SchedulingTier service.RequestSchedulingTier `json:"scheduling_tier"`
+	Notes          string                       `json:"notes"`
+	LastUsedAt     *time.Time                   `json:"last_used_at"`
+	SchedulingTier domain.RequestSchedulingTier `json:"scheduling_tier"`
 	// GroupRates 用户专属分组倍率配置
 	// map[groupID]rateMultiplier
 	GroupRates map[int64]float64 `json:"group_rates,omitempty"`
@@ -192,10 +192,10 @@ type Group struct {
 type AdminGroup struct {
 	Group
 
-	ProfitControlEnabled bool                          `json:"profit_control_enabled"`
-	ProfitMinMargin      float64                       `json:"profit_min_margin"`
-	ProfitSafetyBuffer   float64                       `json:"profit_safety_buffer"`
-	ModelPricing         []service.ChannelModelPricing `json:"model_pricing"`
+	ProfitControlEnabled bool                         `json:"profit_control_enabled"`
+	ProfitMinMargin      float64                      `json:"profit_min_margin"`
+	ProfitSafetyBuffer   float64                      `json:"profit_safety_buffer"`
+	ModelPricing         []domain.ChannelModelPricing `json:"model_pricing"`
 
 	// 模型路由配置（仅 anthropic 平台使用）
 	ModelRouting        map[string][]int64 `json:"model_routing"`
@@ -208,7 +208,7 @@ type AdminGroup struct {
 	DefaultMappedModel          string                                   `json:"default_mapped_model"`
 	MessagesDispatchModelConfig domain.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
 	ModelsListConfig            domain.GroupModelsListConfig             `json:"models_list_config"`
-	ModelAllowlist              service.GroupModelAllowlist              `json:"model_allowlist"`
+	ModelAllowlist              domain.GroupRuntimeModelAllowlist        `json:"model_allowlist"`
 
 	// 支持的模型系列（仅 antigravity 平台使用）
 	SupportedModelScopes    []string       `json:"supported_model_scopes"`
@@ -229,27 +229,27 @@ type Account struct {
 	Type     string  `json:"type"`
 	// Credentials 经 RedactCredentials 处理后只含非敏感子键；敏感 token / api_key / 私钥
 	// 的存在性通过 CredentialsStatus（has_<key>）暴露，原始值不返回前端。
-	Credentials             map[string]any                 `json:"credentials"`
-	CredentialsStatus       map[string]bool                `json:"credentials_status,omitempty"`
-	Extra                   map[string]any                 `json:"extra"`
-	GrokModelDiagnostics    *modelcatalog.GrokDiagnostics  `json:"grok_model_diagnostics,omitempty"`
-	OllamaCloudUsage        *service.OllamaCloudUsageState `json:"ollama_cloud_usage,omitempty"`
-	ProxyID                 *int64                         `json:"proxy_id"`
-	ProxyFallbackOriginID   *int64                         `json:"proxy_fallback_origin_id"`
-	ProxyFallbackOriginName *string                        `json:"proxy_fallback_origin_name,omitempty"`
-	EgressMode              string                         `json:"egress_mode"`
-	EgressBinding           *moduleegress.Binding          `json:"egress_binding,omitempty"`
-	Concurrency             int                            `json:"concurrency"`
-	LoadFactor              *int                           `json:"load_factor,omitempty"`
-	Priority                int                            `json:"priority"`
-	RateMultiplier          float64                        `json:"rate_multiplier"`
-	Status                  string                         `json:"status"`
-	ErrorMessage            string                         `json:"error_message"`
-	LastUsedAt              *time.Time                     `json:"last_used_at"`
-	ExpiresAt               *int64                         `json:"expires_at"`
-	AutoPauseOnExpired      bool                           `json:"auto_pause_on_expired"`
-	CreatedAt               time.Time                      `json:"created_at"`
-	UpdatedAt               time.Time                      `json:"updated_at"`
+	Credentials             map[string]any                   `json:"credentials"`
+	CredentialsStatus       map[string]bool                  `json:"credentials_status,omitempty"`
+	Extra                   map[string]any                   `json:"extra"`
+	GrokModelDiagnostics    *modelcatalog.GrokDiagnostics    `json:"grok_model_diagnostics,omitempty"`
+	OllamaCloudUsage        *appollama.OllamaCloudUsageState `json:"ollama_cloud_usage,omitempty"`
+	ProxyID                 *int64                           `json:"proxy_id"`
+	ProxyFallbackOriginID   *int64                           `json:"proxy_fallback_origin_id"`
+	ProxyFallbackOriginName *string                          `json:"proxy_fallback_origin_name,omitempty"`
+	EgressMode              string                           `json:"egress_mode"`
+	EgressBinding           *moduleegress.Binding            `json:"egress_binding,omitempty"`
+	Concurrency             int                              `json:"concurrency"`
+	LoadFactor              *int                             `json:"load_factor,omitempty"`
+	Priority                int                              `json:"priority"`
+	RateMultiplier          float64                          `json:"rate_multiplier"`
+	Status                  string                           `json:"status"`
+	ErrorMessage            string                           `json:"error_message"`
+	LastUsedAt              *time.Time                       `json:"last_used_at"`
+	ExpiresAt               *int64                           `json:"expires_at"`
+	AutoPauseOnExpired      bool                             `json:"auto_pause_on_expired"`
+	CreatedAt               time.Time                        `json:"created_at"`
+	UpdatedAt               time.Time                        `json:"updated_at"`
 
 	Schedulable              bool   `json:"schedulable"`
 	SchedulingDisabledReason string `json:"scheduling_disabled_reason,omitempty"`

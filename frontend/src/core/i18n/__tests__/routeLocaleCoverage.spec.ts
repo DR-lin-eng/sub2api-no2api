@@ -3,29 +3,8 @@ import { dirname, extname, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
-import { getLocaleScopesForRoute, type LocaleScope } from '@/core/i18n'
-import enActivityCenter from '@/core/i18n/locales/en/activityCenter'
-import enAdmin from '@/core/i18n/locales/en/admin'
-import enBatchImage from '@/core/i18n/locales/en/batchImage'
-import enCommon from '@/core/i18n/locales/en/common'
-import enDashboard from '@/core/i18n/locales/en/dashboard'
-import enLanding from '@/core/i18n/locales/en/landing'
-import enMediaStudio from '@/core/i18n/locales/en/mediaStudio'
-import enMisc from '@/core/i18n/locales/en/misc'
-import enMCP from '@/core/i18n/locales/en/mcp'
-import enSupportChat from '@/core/i18n/locales/en/supportChat'
-import zhActivityCenter from '@/core/i18n/locales/zh/activityCenter'
-import zhAdmin from '@/core/i18n/locales/zh/admin'
-import zhBatchImage from '@/core/i18n/locales/zh/batchImage'
-import zhCommon from '@/core/i18n/locales/zh/common'
-import zhDashboard from '@/core/i18n/locales/zh/dashboard'
-import zhLanding from '@/core/i18n/locales/zh/landing'
-import zhMediaStudio from '@/core/i18n/locales/zh/mediaStudio'
-import zhMisc from '@/core/i18n/locales/zh/misc'
-import zhMCP from '@/core/i18n/locales/zh/mcp'
-import zhSupportChat from '@/core/i18n/locales/zh/supportChat'
-
-type Messages = Record<string, unknown>
+import { getLocaleScopesForRoute } from '@/core/i18n'
+import { localeScopes, mergeMessages, isRecord, type Messages } from './routeMessages'
 
 interface RouteSource {
   path: string
@@ -45,27 +24,6 @@ const scriptContentsCache = new Map<string, string[]>()
 const sourceImportsCache = new Map<string, SourceImport[]>()
 const sourceCandidateKeysCache = new Map<string, Set<string>>()
 
-const localeScopes = {
-  en: {
-    base: { ...enLanding, ...enCommon },
-    user: { ...enDashboard, ...enMisc, ...enMCP },
-    activityCenter: enActivityCenter,
-    batchImage: enBatchImage,
-    mediaStudio: enMediaStudio,
-    supportChat: enSupportChat,
-    admin: { admin: enAdmin },
-  },
-  zh: {
-    base: { ...zhLanding, ...zhCommon },
-    user: { ...zhDashboard, ...zhMisc, ...zhMCP },
-    activityCenter: zhActivityCenter,
-    batchImage: zhBatchImage,
-    mediaStudio: zhMediaStudio,
-    supportChat: zhSupportChat,
-    admin: { admin: zhAdmin },
-  },
-} satisfies Record<'en' | 'zh', Record<LocaleScope, Messages>>
-
 const fullMessages = {
   en: mergeMessages(Object.values(localeScopes.en)),
   zh: mergeMessages(Object.values(localeScopes.zh)),
@@ -75,24 +33,6 @@ const knownNamespaces = new Set([
   ...Object.keys(fullMessages.en),
   ...Object.keys(fullMessages.zh),
 ])
-
-function mergeMessages(parts: readonly Messages[]): Messages {
-  const merged: Messages = {}
-  for (const part of parts) {
-    for (const [key, value] of Object.entries(part)) {
-      if (isRecord(merged[key]) && isRecord(value)) {
-        merged[key] = mergeMessages([merged[key] as Messages, value])
-      } else {
-        merged[key] = value
-      }
-    }
-  }
-  return merged
-}
-
-function isRecord(value: unknown): value is Messages {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
 
 function resolveMessage(messages: Messages, key: string): unknown {
   return key.split('.').reduce<unknown>((current, segment) => {
@@ -196,6 +136,15 @@ function sourceImports(file: string, requestedExports?: ReadonlySet<string>): So
   for (const source of scriptContents(file)) {
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
     ast.forEachChild(function visit(node) {
+      // Follow lazy widgets as well as static imports. Router declarations
+      // are enumerated above and must not pull unrelated pages into this route.
+      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+        && node.arguments.length && ts.isStringLiteral(node.arguments[0])
+        && ts.isArrowFunction(node.parent) && ts.isCallExpression(node.parent.parent)
+        && ts.isIdentifier(node.parent.parent.expression)
+        && node.parent.parent.expression.text === 'defineAsyncComponent') {
+        imports.push({ specifier: node.arguments[0].text, names: ['default'] })
+      }
       if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
         imports.push({ specifier: node.moduleSpecifier.text, names: importedNames(node) })
       }
@@ -378,7 +327,7 @@ describe('locale coverage', () => {
     expect(findings.join('\n')).toBe('')
   }, 60_000)
 
-  it('loads every statically reachable message for every route', () => {
+  it('loads every reachable static key including lazy widgets for every route', () => {
     const findings: string[] = []
     const appFiles = dependencyClosure([appFile])
     const componentFilesCache = new Map<string, Set<string>>()

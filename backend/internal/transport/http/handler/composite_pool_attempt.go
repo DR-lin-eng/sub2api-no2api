@@ -2,8 +2,11 @@ package handler
 
 import (
 	"context"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/gin-gonic/gin"
@@ -47,16 +50,16 @@ func (d *compositePoolPlatformDenials) context(ctx context.Context) context.Cont
 	sort.Strings(platforms)
 	return routing.WithCompositePoolDeniedPlatforms(ctx, platforms)
 }
-func (d *compositePoolPlatformDenials) reject(account *service.Account, failure compositePoolAttemptPolicyFailure) {
+func (d *compositePoolPlatformDenials) reject(account *domain.Account, failure compositePoolAttemptPolicyFailure) {
 	d.last = failure
 	if account != nil && failure.deniesPlatform() {
 		d.denied[account.Platform] = struct{}{}
 	}
 }
-func compositePoolAttemptPolicyApplies(c *gin.Context, key *service.APIKey) bool {
-	return c != nil && c.Request != nil && key != nil && key.Group != nil && key.Group.Platform == service.PlatformComposite && routing.CompositePoolActive(c.Request.Context())
+func compositePoolAttemptPolicyApplies(c *gin.Context, key *domain.APIKey) bool {
+	return c != nil && c.Request != nil && key != nil && key.Group != nil && key.Group.Platform == domain.PlatformComposite && routing.CompositePoolActive(c.Request.Context())
 }
-func compositePoolAttemptContext(base context.Context, account *service.Account) context.Context {
+func compositePoolAttemptContext(base context.Context, account *domain.Account) context.Context {
 	if routing.CompositePoolActive(base) && account != nil {
 		return routing.WithResolvedTargetPlatform(base, account.Platform)
 	}
@@ -65,15 +68,15 @@ func compositePoolAttemptContext(base context.Context, account *service.Account)
 
 type compositePoolAttemptPolicy struct {
 	AttemptCtx context.Context
-	Mapping    service.ChannelMappingResult
+	Mapping    appbilling.ChannelMappingResult
 	Failure    compositePoolAttemptPolicyFailure
 }
 
-func evaluateCompositePoolAttemptPolicy(base context.Context, billing *service.BillingCacheService, gateway *service.OpenAIGatewayService, key *service.APIKey, subscription *service.UserSubscription, account *service.Account, model string, compact bool) compositePoolAttemptPolicy {
+func evaluateCompositePoolAttemptPolicy(base context.Context, billing *appbilling.BillingCacheService, gateway *gatewaycore.OpenAIGatewayService, key *domain.APIKey, subscription *domain.UserSubscription, account *domain.Account, model string, compact bool) compositePoolAttemptPolicy {
 	return evaluateCompositePoolAttemptPolicyForBillingGroup(base, billing, gateway, key, key, subscription, account, model, compact)
 }
 
-func evaluateCompositePoolAttemptPolicyForBillingGroup(base context.Context, billing *service.BillingCacheService, gateway *service.OpenAIGatewayService, key, schedulingKey *service.APIKey, subscription *service.UserSubscription, account *service.Account, model string, compact bool) compositePoolAttemptPolicy {
+func evaluateCompositePoolAttemptPolicyForBillingGroup(base context.Context, billing *appbilling.BillingCacheService, gateway *gatewaycore.OpenAIGatewayService, key, schedulingKey *domain.APIKey, subscription *domain.UserSubscription, account *domain.Account, model string, compact bool) compositePoolAttemptPolicy {
 
 	result := compositePoolAttemptPolicy{AttemptCtx: compositePoolAttemptContext(base, account)}
 	if !routing.CompositePoolActive(base) || account == nil || key == nil {
@@ -101,30 +104,30 @@ func respondCompositePoolAttemptPolicyFailure(c *gin.Context, failure compositeP
 		write(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable")
 	}
 }
-func compositePoolAccountDelegatesToOpenAI(account *service.Account) bool {
+func compositePoolAccountDelegatesToOpenAI(account *domain.Account) bool {
 	if account == nil {
 		return false
 	}
 	switch account.Platform {
-	case service.PlatformAnthropic, service.PlatformGemini, service.PlatformAntigravity:
+	case domain.PlatformAnthropic, domain.PlatformGemini, domain.PlatformAntigravity:
 		return false
 	}
 	return account.RequiresOpenAIProtocolChain() || (!account.IsAnthropicProtocol() && !account.IsAdaptiveAPIProtocol())
 }
-func compositePoolAccountDelegatesResponsesToOpenAI(account *service.Account) bool {
+func compositePoolAccountDelegatesResponsesToOpenAI(account *domain.Account) bool {
 	return account != nil && (compositePoolAccountDelegatesToOpenAI(account) || account.UsesNativeCNResponses())
 }
-func compositePoolAccountDelegatesChatCompletionsToOpenAI(account *service.Account) bool {
+func compositePoolAccountDelegatesChatCompletionsToOpenAI(account *domain.Account) bool {
 	return account != nil && account.IsOpenAICompatible() && !account.IsAnthropicProtocol()
 }
-func adaptOpenAIForwardResultToForwardResult(src *service.OpenAIForwardResult) *service.ForwardResult {
+func adaptOpenAIForwardResultToForwardResult(src *domain.OpenAIForwardResult) *domain.ForwardResult {
 	if src == nil {
 		return nil
 	}
 	// This adapter is for retry/metrics only. Billing uses the original result.
-	return &service.ForwardResult{
+	return &domain.ForwardResult{
 		RequestID: src.RequestID, ResponseHeaders: src.ResponseHeaders,
-		Usage: service.ClaudeUsage{InputTokens: src.Usage.InputTokens, OutputTokens: src.Usage.OutputTokens, CacheCreationInputTokens: src.Usage.CacheCreationInputTokens, CacheReadInputTokens: src.Usage.CacheReadInputTokens, ImageOutputTokens: src.Usage.ImageOutputTokens},
+		Usage: domain.ClaudeUsage{InputTokens: src.Usage.InputTokens, OutputTokens: src.Usage.OutputTokens, CacheCreationInputTokens: src.Usage.CacheCreationInputTokens, CacheReadInputTokens: src.Usage.CacheReadInputTokens, ImageOutputTokens: src.Usage.ImageOutputTokens},
 		Model: src.Model, UpstreamModel: src.UpstreamModel, UpstreamResponseModel: src.UpstreamResponseModel, UpstreamResponseModelConflict: src.UpstreamResponseModelConflict,
 		Stream: src.Stream, Duration: src.Duration, FirstTokenMs: src.FirstTokenMs, ClientDisconnect: src.ClientDisconnect, ReasoningEffort: src.ReasoningEffort, ServiceTier: src.ServiceTier,
 		ImageCount: src.ImageCount, ImageSize: src.ImageSize, ImageInputSize: src.ImageInputSize, ImageOutputSize: src.ImageOutputSize, ImageOutputSizes: src.ImageOutputSizes, ImageSizeSource: src.ImageSizeSource, ImageSizeBreakdown: src.ImageSizeBreakdown,
@@ -132,24 +135,24 @@ func adaptOpenAIForwardResultToForwardResult(src *service.OpenAIForwardResult) *
 }
 
 type delegatedOpenAIUsage struct {
-	Result             *service.OpenAIForwardResult
-	APIKey             *service.APIKey
-	Account            *service.Account
-	Subscription       *service.UserSubscription
+	Result             *domain.OpenAIForwardResult
+	APIKey             *domain.APIKey
+	Account            *domain.Account
+	Subscription       *domain.UserSubscription
 	QuotaPlatform      string
 	PricingAt          time.Time
 	RequestPayloadHash string
-	ChannelUsageFields service.ChannelUsageFields
+	ChannelUsageFields appbilling.ChannelUsageFields
 }
 
 func (h *GatewayHandler) submitDelegatedOpenAIUsage(c *gin.Context, in delegatedOpenAIUsage) {
 	if in.Result == nil || h.openAIGatewayService == nil {
 		return
 	}
-	if requested := service.RequestedReasoningEffortFromContext(c.Request.Context()); requested != nil {
+	if requested := gatewaycore.RequestedReasoningEffortFromContext(c.Request.Context()); requested != nil {
 		in.Result.RequestedReasoningEffort = requested
 	}
-	input := &service.OpenAIRecordUsageInput{Result: in.Result, APIKey: in.APIKey, User: in.APIKey.User, Account: in.Account, Subscription: in.Subscription, InboundEndpoint: GetInboundEndpoint(c), UpstreamEndpoint: resolveOpenAIUpstreamEndpoint(c, in.Account, in.Result), UserAgent: c.GetHeader("User-Agent"), IPAddress: ip.GetClientIP(c), SessionID: service.ExtractClientSessionID(c), RequestPayloadHash: in.RequestPayloadHash, APIKeyService: h.apiKeyService, QuotaPlatform: in.QuotaPlatform, PricingAt: in.PricingAt, ChannelUsageFields: in.ChannelUsageFields, CyberBlocked: service.GetOpsCyberPolicy(c) != nil}
+	input := &gatewaycore.OpenAIRecordUsageInput{Result: in.Result, APIKey: in.APIKey, User: in.APIKey.User, Account: in.Account, Subscription: in.Subscription, InboundEndpoint: GetInboundEndpoint(c), UpstreamEndpoint: resolveOpenAIUpstreamEndpoint(c, in.Account, in.Result), UserAgent: c.GetHeader("User-Agent"), IPAddress: ip.GetClientIP(c), SessionID: gatewaycore.ExtractClientSessionID(c), RequestPayloadHash: in.RequestPayloadHash, APIKeyService: h.apiKeyService, QuotaPlatform: in.QuotaPlatform, PricingAt: in.PricingAt, ChannelUsageFields: in.ChannelUsageFields, CyberBlocked: gatewaycore.GetOpsCyberPolicy(c) != nil}
 	// The current queue has a synchronous fallback; every result is mandatory.
 	h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
 		if err := h.openAIGatewayService.RecordUsage(ctx, input); err != nil {
@@ -164,18 +167,18 @@ func compositePoolDelegatedForwardErrorAlreadyCommunicated(c *gin.Context, deleg
 	}
 	return gatewayForwardErrorAlreadyCommunicated(c, size, err)
 }
-func (h *GatewayHandler) rejectCompositePoolCyberSessionBlocked(c *gin.Context, key *service.APIKey, body []byte, model string, format cyberSessionBlockFormat) bool {
+func (h *GatewayHandler) rejectCompositePoolCyberSessionBlocked(c *gin.Context, key *domain.APIKey, body []byte, model string, format cyberSessionBlockFormat) bool {
 	return h.openAIHandler != nil && h.openAIHandler.rejectIfCyberSessionBlocked(c, key, body, model, format)
 }
-func (h *GatewayHandler) recordDelegatedCyberPolicyIfMarked(ctx context.Context, c *gin.Context, key *service.APIKey, account *service.Account, subscription *service.UserSubscription, model string, body []byte, forwardErrored bool, mapping service.ChannelMappingResult) {
-	if h.openAIHandler == nil || service.GetOpsCyberPolicy(c) == nil {
+func (h *GatewayHandler) recordDelegatedCyberPolicyIfMarked(ctx context.Context, c *gin.Context, key *domain.APIKey, account *domain.Account, subscription *domain.UserSubscription, model string, body []byte, forwardErrored bool, mapping appbilling.ChannelMappingResult) {
+	if h.openAIHandler == nil || gatewaycore.GetOpsCyberPolicy(c) == nil {
 		return
 	}
-	blockKey := service.CyberSessionBlockKey(key.ID, c, body)
-	h.openAIHandler.recordCyberPolicyIfMarkedWithUsageContext(ctx, c, key, account, subscription, model, forwardErrored, blockKey, clientRequestedUsageFields(c, mapping, model, ""), service.HashUsageRequestPayload(body))
+	blockKey := gatewaycore.CyberSessionBlockKey(key.ID, c, body)
+	h.openAIHandler.recordCyberPolicyIfMarkedWithUsageContext(ctx, c, key, account, subscription, model, forwardErrored, blockKey, clientRequestedUsageFields(c, mapping, model, ""), appbilling.HashUsageRequestPayload(body))
 }
 
-func compositeSelectionScope(base context.Context, key *service.APIKey, selection *service.AccountSelectionResult) (context.Context, *service.APIKey, bool) {
+func compositeSelectionScope(base context.Context, key *domain.APIKey, selection *appscheduler.AccountSelectionResult) (context.Context, *domain.APIKey, bool) {
 	if selection == nil || selection.EffectiveGroup == nil || key == nil || key.GroupID == nil || selection.EffectiveGroup.ID == *key.GroupID {
 		return base, key, false
 	}

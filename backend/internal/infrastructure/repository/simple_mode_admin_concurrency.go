@@ -8,7 +8,7 @@ import (
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/setting"
 	dbuser "github.com/DR-lin-eng/sub2api-no2api/ent/user"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 const (
@@ -32,7 +32,7 @@ func ensureSimpleModeAdminConcurrency(ctx context.Context, client *dbent.Client)
 
 	if _, err := client.User.Update().
 		Where(
-			dbuser.RoleEQ(service.RoleAdmin),
+			dbuser.RoleEQ(domain.RoleAdmin),
 			dbuser.ConcurrencyEQ(simpleModeLegacyAdminConcurrency),
 		).
 		SetConcurrency(simpleModeTargetAdminConcurrency).

@@ -5,7 +5,7 @@
 | 职责 | 入口 |
 | --- | --- |
 | 消费方能力契约 | `dependencies.go` |
-| 账号选择、失败排除和粘性会话 | `gateway_scheduling.go`、`openai_account_scheduler.go` |
+| 账号选择、失败排除和粘性会话 | `gateway_scheduling*.go`、`openai_account_scheduler.go` |
 | 组合分组的模型目录 | `gateway_model_catalog.go` 按请求读取一次账号，区分缺省目录与显式空目录 |
 | 组合账号归属与跨平台池 | `composite_model_ownership.go`、`composite_pool_accounts.go`、`composite_pool_channel.go` |
 | 无可用账号诊断与恢复提示 | `gateway_model_availability.go`、`model_availability_diagnosis_cache.go`、`model_availability_recovery.go` |
@@ -29,3 +29,7 @@
 `RunChatGPTAppImageTest` 接受明确依赖与事件回调，供账号测试复用同一 App 图片会话流程。跨域测试使用正式构造器；私有状态和连接行为测试留在所属包。
 
 验证：在 `backend/` 执行 `go test -race -tags=unit ./internal/application/gateway/...`；涉及公共协议、计费或调度时同时运行对应 owner、transport 和 repository 测试。
+
+通用调度由 `gateway_scheduling_load.go` 按组编排，`_sticky.go` 区分模型路由内和普通粘性选择，`_slots.go` 管理槽位与完整账号回填。候选筛选、窗口及 RPM、排序和失败诊断分别见 `_candidates.go`、`_limits.go`、`_order.go` 和 `_failure.go`。分层筛选只原地压缩当次请求的临时切片，兜底排队仍使用完整候选集。
+
+`openai_ws_v2_passthrough_*.go` 把帧策略、逐轮元数据、生命周期、超时与错误映射分开。自动监测的目标调度在 `openai_codex_turn_state_probe.go`，进程级并发和 429 退避在 `openai_codex_probe_budget.go`。普通用户的转发不占用后台探测额度。

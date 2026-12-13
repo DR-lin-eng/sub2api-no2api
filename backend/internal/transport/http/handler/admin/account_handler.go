@@ -8,7 +8,21 @@ import (
 	"log/slog"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	appcrssync "github.com/DR-lin-eng/sub2api-no2api/internal/application/crssync"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	claudeupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/claude"
+	appcnprovider "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/cnprovider"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	appollama "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/ollama"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -17,48 +31,48 @@ import (
 // AccountHandler handles admin account management
 type AccountHandler struct {
 	claudeResetCredits      claudeResetReader
-	adminService            service.AdminService
-	oauthService            *service.OAuthService
-	openaiOAuthService      *service.OpenAIOAuthService
-	geminiOAuthService      *service.GeminiOAuthService
-	antigravityOAuthService *service.AntigravityOAuthService
-	grokOAuthService        service.GrokOAuthTokenService
-	rateLimitService        *service.RateLimitService
-	accountUsageService     *service.AccountUsageService
-	accountTestService      *service.AccountTestService
-	concurrencyService      *service.ConcurrencyService
-	crsSyncService          *service.CRSSyncService
-	sessionLimitCache       service.SessionLimitCache
-	rpmCache                service.RPMCache
-	tokenCacheInvalidator   service.TokenCacheInvalidator
+	adminService            appadmin.AdminService
+	oauthService            *claudeupstream.OAuthService
+	openaiOAuthService      *openaiupstream.OpenAIOAuthService
+	geminiOAuthService      *geminiupstream.GeminiOAuthService
+	antigravityOAuthService *antigravityupstream.AntigravityOAuthService
+	grokOAuthService        ports.GrokOAuthTokenService
+	rateLimitService        *appscheduler.RateLimitService
+	accountUsageService     *appaccounts.AccountUsageService
+	accountTestService      *appaccounts.AccountTestService
+	concurrencyService      *appscheduler.ConcurrencyService
+	crsSyncService          *appcrssync.CRSSyncService
+	sessionLimitCache       ports.SessionLimitCache
+	rpmCache                gatewaycore.RPMCache
+	tokenCacheInvalidator   ports.TokenCacheInvalidator
 	grokImportProber        grokImportProber
-	upstreamBillingProbe    *service.UpstreamBillingProbeService
-	ollamaCloudUsage        *service.OllamaCloudUsageService
-	cnProviderQuota         *service.CNProviderQuotaService
-	cnProviderBalance       *service.CNProviderBalanceService
+	upstreamBillingProbe    *appaccounts.UpstreamBillingProbeService
+	ollamaCloudUsage        *appollama.OllamaCloudUsageService
+	cnProviderQuota         *appcnprovider.CNProviderQuotaService
+	cnProviderBalance       *appcnprovider.CNProviderBalanceService
 }
 
 // SetUpstreamBillingProbeService attaches the optional remote billing probe service.
-func (h *AccountHandler) SetUpstreamBillingProbeService(probe *service.UpstreamBillingProbeService) {
+func (h *AccountHandler) SetUpstreamBillingProbeService(probe *appaccounts.UpstreamBillingProbeService) {
 	h.upstreamBillingProbe = probe
 }
 
 // NewAccountHandler creates a new admin account handler
 func NewAccountHandler(
-	adminService service.AdminService,
-	oauthService *service.OAuthService,
-	openaiOAuthService *service.OpenAIOAuthService,
-	geminiOAuthService *service.GeminiOAuthService,
-	antigravityOAuthService *service.AntigravityOAuthService,
-	grokOAuthService service.GrokOAuthTokenService,
-	rateLimitService *service.RateLimitService,
-	accountUsageService *service.AccountUsageService,
-	accountTestService *service.AccountTestService,
-	concurrencyService *service.ConcurrencyService,
-	crsSyncService *service.CRSSyncService,
-	sessionLimitCache service.SessionLimitCache,
-	rpmCache service.RPMCache,
-	tokenCacheInvalidator service.TokenCacheInvalidator,
+	adminService appadmin.AdminService,
+	oauthService *claudeupstream.OAuthService,
+	openaiOAuthService *openaiupstream.OpenAIOAuthService,
+	geminiOAuthService *geminiupstream.GeminiOAuthService,
+	antigravityOAuthService *antigravityupstream.AntigravityOAuthService,
+	grokOAuthService ports.GrokOAuthTokenService,
+	rateLimitService *appscheduler.RateLimitService,
+	accountUsageService *appaccounts.AccountUsageService,
+	accountTestService *appaccounts.AccountTestService,
+	concurrencyService *appscheduler.ConcurrencyService,
+	crsSyncService *appcrssync.CRSSyncService,
+	sessionLimitCache ports.SessionLimitCache,
+	rpmCache gatewaycore.RPMCache,
+	tokenCacheInvalidator ports.TokenCacheInvalidator,
 ) *AccountHandler {
 	return &AccountHandler{
 		adminService:            adminService,
@@ -143,14 +157,14 @@ func (h *AccountHandler) GetByID(c *gin.Context) {
 		return
 	}
 	if h.ollamaCloudUsage != nil {
-		if err := h.ollamaCloudUsage.ResolveAccounts(c.Request.Context(), []*service.Account{account}); err != nil {
+		if err := h.ollamaCloudUsage.ResolveAccounts(c.Request.Context(), []*domain.Account{account}); err != nil {
 			response.ErrorFrom(c, err)
 			return
 		}
 	}
 
 	result := h.buildAccountResponseWithRuntime(c.Request.Context(), account)
-	result.GrokModelDiagnostics = service.GetGrokModelDiagnostics(account)
+	result.GrokModelDiagnostics = grokupstream.GetGrokModelDiagnostics(account)
 	response.Success(c, result)
 }
 
@@ -224,7 +238,7 @@ func (h *AccountHandler) CheckMixedChannel(c *gin.Context) {
 
 	err := h.adminService.CheckMixedChannelRisk(c.Request.Context(), accountID, req.Platform, req.GroupIDs)
 	if err != nil {
-		var mixedErr *service.MixedChannelError
+		var mixedErr *appadmin.MixedChannelError
 		if errors.As(err, &mixedErr) {
 			response.Success(c, gin.H{
 				"has_risk": true,
@@ -255,11 +269,11 @@ func (h *AccountHandler) Create(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if err := service.ValidateOpenAILongContextBillingExtra(req.Platform, req.Extra); err != nil {
+	if err := gatewaycore.ValidateOpenAILongContextBillingExtra(req.Platform, req.Extra); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if err := service.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(req.Platform, req.Extra); err != nil {
+	if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(req.Platform, req.Extra); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
@@ -275,10 +289,10 @@ func (h *AccountHandler) Create(c *gin.Context) {
 
 	// 捕获闭包内创建的账号引用，用于创建成功后触发异步探测。
 	// 幂等重放时闭包不会执行 → createdAccount 为 nil → 不重复调度。
-	var createdAccount *service.Account
+	var createdAccount *domain.Account
 
-	result, err := executeAdminIdempotent(c, "admin.accounts.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
-		account, execErr := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
+	result, err := executeAdminIdempotent(c, "admin.accounts.create", req, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+		account, execErr := h.adminService.CreateAccount(ctx, &appadmin.CreateAccountInput{
 			Name:                  req.Name,
 			Notes:                 req.Notes,
 			Platform:              req.Platform,
@@ -308,7 +322,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 	})
 	if err != nil {
 		// 检查是否为混合渠道错误
-		var mixedErr *service.MixedChannelError
+		var mixedErr *appadmin.MixedChannelError
 		if errors.As(err, &mixedErr) {
 			// 创建接口仅返回最小必要字段，详细信息由专门检查接口提供
 			c.JSON(409, gin.H{
@@ -318,7 +332,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 			return
 		}
 
-		if retryAfter := service.RetryAfterSecondsFromError(err); retryAfter > 0 {
+		if retryAfter := idempotency.RetryAfterSecondsFromError(err); retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
 		response.ErrorFrom(c, err)
@@ -351,7 +365,7 @@ func (h *AccountHandler) Duplicate(c *gin.Context) {
 		struct {
 			AccountID int64 `json:"account_id"`
 		}{AccountID: accountID},
-		service.DefaultWriteIdempotencyTTL(),
+		idempotency.DefaultWriteIdempotencyTTL(),
 		func(ctx context.Context) (any, error) {
 			account, execErr := h.adminService.DuplicateAccount(ctx, accountID, actorScope, c.GetHeader("Idempotency-Key"))
 			if execErr != nil {
@@ -362,7 +376,7 @@ func (h *AccountHandler) Duplicate(c *gin.Context) {
 	)
 	if err != nil {
 		reason := infraerrors.Reason(err)
-		if reason == infraerrors.Reason(service.ErrIdempotencyInProgress) || reason == infraerrors.Reason(service.ErrIdempotencyStoreUnavail) {
+		if reason == infraerrors.Reason(domain.ErrIdempotencyInProgress) || reason == infraerrors.Reason(domain.ErrIdempotencyStoreUnavail) {
 			recovered, recoverErr := h.adminService.RecoverDuplicateAccount(c.Request.Context(), accountID, actorScope, c.GetHeader("Idempotency-Key"))
 			if recoverErr != nil {
 				slog.Warn("account_duplicate_recovery_failed", "account_id", accountID, "actor_scope", actorScope, "reason", reason, "error", recoverErr)
@@ -416,7 +430,7 @@ func (h *AccountHandler) Update(c *gin.Context) {
 		}
 	}
 
-	account, err := h.adminService.UpdateAccount(c.Request.Context(), accountID, &service.UpdateAccountInput{
+	account, err := h.adminService.UpdateAccount(c.Request.Context(), accountID, &appadmin.UpdateAccountInput{
 		Name:                  req.Name,
 		Notes:                 req.Notes,
 		Type:                  req.Type,
@@ -438,7 +452,7 @@ func (h *AccountHandler) Update(c *gin.Context) {
 	})
 	if err != nil {
 		// 检查是否为混合渠道错误
-		var mixedErr *service.MixedChannelError
+		var mixedErr *appadmin.MixedChannelError
 		if errors.As(err, &mixedErr) {
 			// 更新接口仅返回最小必要字段，详细信息由专门检查接口提供
 			c.JSON(409, gin.H{
@@ -467,8 +481,8 @@ func (h *AccountHandler) Update(c *gin.Context) {
 // 探测本身在 goroutine 中执行（会发一次 HTTP 请求到上游），不会阻塞
 // 当前请求。探测错误仅记录日志，不向上下文传播：探测失败时标记保持缺失，
 // 网关会按"现状即证据"默认走 Responses。
-func (h *AccountHandler) scheduleOpenAIResponsesProbe(account *service.Account) {
-	if account == nil || account.Platform != service.PlatformOpenAI || account.Type != service.AccountTypeAPIKey {
+func (h *AccountHandler) scheduleOpenAIResponsesProbe(account *domain.Account) {
+	if account == nil || account.Platform != domain.PlatformOpenAI || account.Type != domain.AccountTypeAPIKey {
 		return
 	}
 	if h.accountTestService == nil {
@@ -505,7 +519,7 @@ func (h *AccountHandler) Delete(c *gin.Context) {
 
 // TestAccountRequest represents the request body for testing an account
 type TestAccountRequest struct {
-	service.AccountImageTestOptions
+	gatewaycore.AccountImageTestOptions
 	ModelID string `json:"model_id"`
 	Prompt  string `json:"prompt"`
 	Mode    string `json:"mode"`
@@ -541,7 +555,7 @@ func (h *AccountHandler) Test(c *gin.Context) {
 		return
 	}
 
-	c.Request = c.Request.WithContext(service.WithAccountImageTestOptions(c.Request.Context(), req.AccountImageTestOptions))
+	c.Request = c.Request.WithContext(appaccounts.WithAccountImageTestOptions(c.Request.Context(), req.AccountImageTestOptions))
 
 	// Use AccountTestService to test the account with SSE streaming
 	if err := h.accountTestService.TestAccountConnection(c, accountID, req.ModelID, req.Prompt, req.Mode); err != nil {
@@ -571,7 +585,7 @@ func (h *AccountHandler) SyncFromCRS(c *gin.Context) {
 		syncProxies = *req.SyncProxies
 	}
 
-	result, err := h.crsSyncService.SyncFromCRS(c.Request.Context(), service.SyncFromCRSInput{
+	result, err := h.crsSyncService.SyncFromCRS(c.Request.Context(), appcrssync.SyncFromCRSInput{
 		BaseURL:            req.BaseURL,
 		Username:           req.Username,
 		Password:           req.Password,
@@ -596,7 +610,7 @@ func (h *AccountHandler) PreviewFromCRS(c *gin.Context) {
 		return
 	}
 
-	result, err := h.crsSyncService.PreviewFromCRS(c.Request.Context(), service.SyncFromCRSInput{
+	result, err := h.crsSyncService.PreviewFromCRS(c.Request.Context(), appcrssync.SyncFromCRSInput{
 		BaseURL:  req.BaseURL,
 		Username: req.Username,
 		Password: req.Password,
@@ -619,7 +633,7 @@ func sanitizeExtraBaseRPM(extra map[string]any) {
 	if !ok {
 		return
 	}
-	v := service.ParseExtraInt(raw)
+	v := appaccounts.ParseExtraInt(raw)
 	if v < 0 {
 		v = 0
 	} else if v > 10000 {

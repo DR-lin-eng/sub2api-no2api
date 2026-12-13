@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/binary"
 	"encoding/pem"
 	"io"
 	"math/big"
@@ -21,6 +22,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,23 +32,16 @@ import (
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/net/dns/dnsmessage"
 )
 
-// Exercise both production transports against one local, certificate-verified
-// TLS server. The CONNECT proxy routes the fixed OAuth hostname locally, so no
-// request or credential leaves the test process.
-func TestCodexUATLSHTTPAndWebSocketWire(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("run in Docker: SSL_CERT_FILE configures the isolated Linux trust store")
-	}
-	const ua = "Codex Desktop/0.153.4 (Windows 10.0.26200; x86_64) unknown (Codex Desktop; 26.903.71938)"
-	const completed = `{"type":"response.completed","response":{"id":"resp_wire","status":"completed","model":"gpt-5.5","output":[],"usage":{"input_tokens":1,"output_tokens":1}}}`
-	service.SetCodexCanonicalUserAgentResolver(func() string { return ua })
-	t.Cleanup(func() { service.SetCodexCanonicalUserAgentResolver(nil) })
-	gin.SetMode(gin.TestMode)
-
+// Linux caches the system trust roots once per process. Reuse the same
+// ephemeral fixture on repeated runs (-count) without bypassing TLS checks.
+var wireCertificate = sync.OnceValues(func() (tls.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1), DNSNames: []string{"chatgpt.com"},
 		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
@@ -55,11 +50,35 @@ func TestCodexUATLSHTTPAndWebSocketWire(t *testing.T) {
 		BasicConstraintsValid: true, IsCA: true,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	require.NoError(t, err)
-	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+})
+
+// Exercise both production transports against one local, certificate-verified
+// TLS server. The CONNECT proxy routes the fixed OAuth hostname locally, so no
+// request or credential leaves the test process.
+func TestCodexUATLSHTTPAndWebSocketWire(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("run in Docker: SSL_CERT_FILE configures the isolated Linux trust store")
+	}
+	// This test runs serially in its own integration package. Preserve host
+	// validation while keeping DNS and both wire transports in this process.
+	original := net.DefaultResolver
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: dialWireDNS}
+	t.Cleanup(func() { net.DefaultResolver = original })
+
+	const ua = "Codex Desktop/0.153.4 (Windows 10.0.26200; x86_64) unknown (Codex Desktop; 26.903.71938)"
+	const completed = `{"type":"response.completed","response":{"id":"resp_wire","status":"completed","model":"gpt-5.5","output":[],"usage":{"input_tokens":1,"output_tokens":1}}}`
+	service.SetCodexCanonicalUserAgentResolver(func() string { return ua })
+	t.Cleanup(func() { service.SetCodexCanonicalUserAgentResolver(nil) })
+	gin.SetMode(gin.TestMode)
+
+	cert, err := wireCertificate()
 	require.NoError(t, err)
 	rootFile := filepath.Join(t.TempDir(), "ca.pem")
-	require.NoError(t, os.WriteFile(rootFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), 0600))
+	require.NoError(t, os.WriteFile(rootFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]}), 0600))
 	t.Setenv("SSL_CERT_FILE", rootFile)
 
 	type helloSnapshot struct {
@@ -100,7 +119,7 @@ func TestCodexUATLSHTTPAndWebSocketWire(t *testing.T) {
 		_, _, _ = conn.Read(r.Context())
 	}))
 	upstream.TLS = &tls.Config{
-		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
+		Certificates: []tls.Certificate{cert},
 		NextProtos:   []string{"http/1.1"},
 		GetConfigForClient: func(h *tls.ClientHelloInfo) (*tls.Config, error) {
 			hellos <- helloSnapshot{
@@ -219,4 +238,42 @@ func TestCodexUATLSHTTPAndWebSocketWire(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
+}
+
+// net.Pipe is a stream, so net.Resolver uses length-prefixed DNS messages.
+// Only an A record for the fixture hostname exists. The CONNECT proxy always
+// dials the local TLS listener, never this syntactically public address.
+func dialWireDNS(context.Context, string, string) (net.Conn, error) {
+	client, server := net.Pipe()
+	go func() {
+		defer server.Close()
+		var size uint16
+		if binary.Read(server, binary.BigEndian, &size) != nil {
+			return
+		}
+		packet := make([]byte, size)
+		if _, err := io.ReadFull(server, packet); err != nil {
+			return
+		}
+		var msg dnsmessage.Message
+		if msg.Unpack(packet) != nil || len(msg.Questions) != 1 {
+			return
+		}
+		q := msg.Questions[0]
+		msg.Response = true
+		msg.RecursionAvailable = true
+		if q.Name.String() != "chatgpt.com." {
+			msg.RCode = dnsmessage.RCodeNameError
+		} else if q.Type == dnsmessage.TypeA {
+			msg.Answers = []dnsmessage.Resource{{
+				Header: dnsmessage.ResourceHeader{Name: q.Name, Class: q.Class, Type: q.Type, TTL: 60},
+				Body:   &dnsmessage.AResource{A: [4]byte{93, 184, 216, 34}},
+			}}
+		}
+		response, err := msg.Pack()
+		if err == nil {
+			_, _ = server.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(response))), response...))
+		}
+	}()
+	return client, nil
 }

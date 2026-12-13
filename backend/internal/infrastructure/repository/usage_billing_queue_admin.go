@@ -9,14 +9,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
-func (r *queuedUsageBillingRepository) GetUsageBillingQueueSnapshot(ctx context.Context) (*service.UsageBillingQueueSnapshot, error) {
+func (r *queuedUsageBillingRepository) GetUsageBillingQueueSnapshot(ctx context.Context) (*domain.UsageBillingQueueSnapshot, error) {
 	if r == nil || r.db == nil {
-		return nil, service.ErrUsageBillingQueueUnavailable
+		return nil, appbilling.ErrUsageBillingQueueUnavailable
 	}
-	snapshot := &service.UsageBillingQueueSnapshot{CollectedAt: time.Now().UTC()}
+	snapshot := &domain.UsageBillingQueueSnapshot{CollectedAt: time.Now().UTC()}
 	err := r.db.QueryRowContext(ctx, `
 		SELECT
 			COUNT(*) FILTER (WHERE settled_at IS NULL),
@@ -80,14 +82,14 @@ func (r *queuedUsageBillingRepository) GetUsageBillingQueueSnapshot(ctx context.
 	return snapshot, nil
 }
 
-func (r *queuedUsageBillingRepository) ListUsageBillingQueueJobs(ctx context.Context, filter service.UsageBillingQueueJobFilter) (*service.UsageBillingQueueJobList, error) {
+func (r *queuedUsageBillingRepository) ListUsageBillingQueueJobs(ctx context.Context, filter domain.UsageBillingQueueJobFilter) (*domain.UsageBillingQueueJobList, error) {
 	if r == nil || r.db == nil {
-		return nil, service.ErrUsageBillingQueueUnavailable
+		return nil, appbilling.ErrUsageBillingQueueUnavailable
 	}
 	filter = normalizeUsageBillingQueueJobFilter(filter)
 	state := strings.ToLower(strings.TrimSpace(filter.State))
 	if state != "" && state != "all" && state != "unsettled" && state != "cleanup" && state != "reconcile" {
-		return nil, fmt.Errorf("%w: invalid state %q", service.ErrUsageBillingQueueFilterInvalid, state)
+		return nil, fmt.Errorf("%w: invalid state %q", appbilling.ErrUsageBillingQueueFilterInvalid, state)
 	}
 	query := strings.TrimSpace(filter.Query)
 	var total int64
@@ -139,9 +141,9 @@ func (r *queuedUsageBillingRepository) ListUsageBillingQueueJobs(ctx context.Con
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	items := make([]service.UsageBillingQueueJob, 0, filter.PageSize)
+	items := make([]domain.UsageBillingQueueJob, 0, filter.PageSize)
 	for rows.Next() {
-		var item service.UsageBillingQueueJob
+		var item domain.UsageBillingQueueJob
 		var settledAt, lastAttemptAt, reconcileAt sql.NullTime
 		if err := rows.Scan(
 			&item.ID,
@@ -170,12 +172,12 @@ func (r *queuedUsageBillingRepository) ListUsageBillingQueueJobs(ctx context.Con
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return &service.UsageBillingQueueJobList{Jobs: items, Total: total, Page: filter.Page, PageSize: filter.PageSize}, nil
+	return &domain.UsageBillingQueueJobList{Jobs: items, Total: total, Page: filter.Page, PageSize: filter.PageSize}, nil
 }
 
-func (r *queuedUsageBillingRepository) ListUsageBillingDeadLetters(ctx context.Context, filter service.UsageBillingQueueJobFilter) (*service.UsageBillingDeadLetterList, error) {
+func (r *queuedUsageBillingRepository) ListUsageBillingDeadLetters(ctx context.Context, filter domain.UsageBillingQueueJobFilter) (*domain.UsageBillingDeadLetterList, error) {
 	if r == nil || r.db == nil {
-		return nil, service.ErrUsageBillingQueueUnavailable
+		return nil, appbilling.ErrUsageBillingQueueUnavailable
 	}
 	filter = normalizeUsageBillingQueueJobFilter(filter)
 	query := strings.TrimSpace(filter.Query)
@@ -206,9 +208,9 @@ func (r *queuedUsageBillingRepository) ListUsageBillingDeadLetters(ctx context.C
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	items := make([]service.UsageBillingDeadLetter, 0, filter.PageSize)
+	items := make([]domain.UsageBillingDeadLetter, 0, filter.PageSize)
 	for rows.Next() {
-		var item service.UsageBillingDeadLetter
+		var item domain.UsageBillingDeadLetter
 		var replayedAt sql.NullTime
 		var replayedBy sql.NullInt64
 		if err := rows.Scan(
@@ -237,10 +239,10 @@ func (r *queuedUsageBillingRepository) ListUsageBillingDeadLetters(ctx context.C
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return &service.UsageBillingDeadLetterList{DeadLetters: items, Total: total, Page: filter.Page, PageSize: filter.PageSize}, nil
+	return &domain.UsageBillingDeadLetterList{DeadLetters: items, Total: total, Page: filter.Page, PageSize: filter.PageSize}, nil
 }
 
-func (r *queuedUsageBillingRepository) RetryUsageBillingQueueJob(ctx context.Context, input service.UsageBillingJobRetry) error {
+func (r *queuedUsageBillingRepository) RetryUsageBillingQueueJob(ctx context.Context, input domain.UsageBillingJobRetry) error {
 	reason, err := normalizeUsageBillingAdminAction(input.OperatorID, input.Reason)
 	if err != nil {
 		return err
@@ -263,7 +265,7 @@ func (r *queuedUsageBillingRepository) RetryUsageBillingQueueJob(ctx context.Con
 		RETURNING request_id, api_key_id
 	`, input.JobID).Scan(&requestID, &apiKeyID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return service.ErrUsageBillingQueueJobNotFound
+			return appbilling.ErrUsageBillingQueueJobNotFound
 		}
 		return err
 	}
@@ -277,7 +279,7 @@ func (r *queuedUsageBillingRepository) RetryUsageBillingQueueJob(ctx context.Con
 	return nil
 }
 
-func (r *queuedUsageBillingRepository) ReplayUsageBillingDeadLetter(ctx context.Context, input service.UsageBillingDeadLetterReplay) error {
+func (r *queuedUsageBillingRepository) ReplayUsageBillingDeadLetter(ctx context.Context, input domain.UsageBillingDeadLetterReplay) error {
 	reason, err := normalizeUsageBillingAdminAction(input.OperatorID, input.Reason)
 	if err != nil {
 		return err
@@ -297,17 +299,17 @@ func (r *queuedUsageBillingRepository) ReplayUsageBillingDeadLetter(ctx context.
 		FOR UPDATE
 	`, input.DeadLetterID).Scan(&sourceJobID, &requestID, &apiKeyID, &fingerprint, &payload); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return service.ErrUsageBillingDeadLetterNotFound
+			return appbilling.ErrUsageBillingDeadLetterNotFound
 		}
 		return err
 	}
-	var cmd service.UsageBillingCommand
+	var cmd domain.UsageBillingCommand
 	if err := json.Unmarshal(payload, &cmd); err != nil {
-		return fmt.Errorf("%w: %v", service.ErrUsageBillingDeadLetterInvalid, err)
+		return fmt.Errorf("%w: %v", appbilling.ErrUsageBillingDeadLetterInvalid, err)
 	}
 	cmd.Normalize()
 	if cmd.RequestID != requestID || cmd.APIKeyID != apiKeyID || cmd.RequestFingerprint != fingerprint {
-		return fmt.Errorf("%w: identity mismatch", service.ErrUsageBillingDeadLetterInvalid)
+		return fmt.Errorf("%w: identity mismatch", appbilling.ErrUsageBillingDeadLetterInvalid)
 	}
 	var replayedJobID int64
 	if err := tx.QueryRowContext(ctx, `
@@ -327,7 +329,7 @@ func (r *queuedUsageBillingRepository) ReplayUsageBillingDeadLetter(ctx context.
 		RETURNING id
 	`, requestID, apiKeyID, fingerprint, payload).Scan(&replayedJobID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return service.ErrUsageBillingRequestConflict
+			return domain.ErrUsageBillingRequestConflict
 		}
 		return err
 	}
@@ -371,7 +373,7 @@ func insertUsageBillingAdminAction(
 	return err
 }
 
-func normalizeUsageBillingQueueJobFilter(filter service.UsageBillingQueueJobFilter) service.UsageBillingQueueJobFilter {
+func normalizeUsageBillingQueueJobFilter(filter domain.UsageBillingQueueJobFilter) domain.UsageBillingQueueJobFilter {
 	if filter.Page <= 0 {
 		filter.Page = 1
 	}
@@ -384,11 +386,11 @@ func normalizeUsageBillingQueueJobFilter(filter service.UsageBillingQueueJobFilt
 
 func normalizeUsageBillingAdminAction(operatorID int64, reason string) (string, error) {
 	if operatorID <= 0 {
-		return "", service.ErrUsageBillingAdminReasonRequired
+		return "", appbilling.ErrUsageBillingAdminReasonRequired
 	}
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
-		return "", service.ErrUsageBillingAdminReasonRequired
+		return "", appbilling.ErrUsageBillingAdminReasonRequired
 	}
 	if len(reason) > 2000 {
 		reason = reason[:2000]
@@ -404,4 +406,4 @@ func nullTimePointer(value sql.NullTime) *time.Time {
 	return &result
 }
 
-var _ service.UsageBillingQueueAdmin = (*queuedUsageBillingRepository)(nil)
+var _ ports.UsageBillingQueueAdmin = (*queuedUsageBillingRepository)(nil)

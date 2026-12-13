@@ -7,7 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	appdashboard "github.com/DR-lin-eng/sub2api-no2api/internal/application/dashboard"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/usagestats"
@@ -17,13 +18,13 @@ import (
 
 // DashboardHandler handles admin dashboard statistics
 type DashboardHandler struct {
-	dashboardService   *service.DashboardService
-	aggregationService *service.DashboardAggregationService
+	dashboardService   *appdashboard.DashboardService
+	aggregationService *appdashboard.DashboardAggregationService
 	startTime          time.Time // Server start time for uptime calculation
 }
 
 // NewDashboardHandler creates a new admin dashboard handler
-func NewDashboardHandler(dashboardService *service.DashboardService, aggregationService *service.DashboardAggregationService) *DashboardHandler {
+func NewDashboardHandler(dashboardService *appdashboard.DashboardService, aggregationService *appdashboard.DashboardAggregationService) *DashboardHandler {
 	return &DashboardHandler{
 		dashboardService:   dashboardService,
 		aggregationService: aggregationService,
@@ -174,11 +175,11 @@ func (h *DashboardHandler) BackfillAggregation(c *gin.Context) {
 	}
 
 	if err := h.aggregationService.TriggerBackfill(start, end); err != nil {
-		if errors.Is(err, service.ErrDashboardBackfillDisabled) {
+		if errors.Is(err, appdashboard.ErrDashboardBackfillDisabled) {
 			response.Forbidden(c, "Backfill is disabled")
 			return
 		}
-		if errors.Is(err, service.ErrDashboardBackfillTooLarge) {
+		if errors.Is(err, appdashboard.ErrDashboardBackfillTooLarge) {
 			response.BadRequest(c, "Backfill range too large")
 			return
 		}
@@ -242,7 +243,7 @@ func (h *DashboardHandler) GetUsageTrend(c *gin.Context) {
 		model = modelStr
 	}
 	if requestTypeStr := strings.TrimSpace(c.Query("request_type")); requestTypeStr != "" {
-		parsed, err := service.ParseUsageRequestType(requestTypeStr)
+		parsed, err := appbilling.ParseUsageRequestType(requestTypeStr)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return
@@ -329,7 +330,7 @@ func (h *DashboardHandler) GetModelStats(c *gin.Context) {
 		modelSource = rawModelSource
 	}
 	if requestTypeStr := strings.TrimSpace(c.Query("request_type")); requestTypeStr != "" {
-		parsed, err := service.ParseUsageRequestType(requestTypeStr)
+		parsed, err := appbilling.ParseUsageRequestType(requestTypeStr)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return
@@ -406,7 +407,7 @@ func (h *DashboardHandler) GetGroupStats(c *gin.Context) {
 		}
 	}
 	if requestTypeStr := strings.TrimSpace(c.Query("request_type")); requestTypeStr != "" {
-		parsed, err := service.ParseUsageRequestType(requestTypeStr)
+		parsed, err := appbilling.ParseUsageRequestType(requestTypeStr)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return
@@ -685,7 +686,7 @@ func (h *DashboardHandler) GetUserBreakdown(c *gin.Context) {
 		}
 	}
 	if v := strings.TrimSpace(c.Query("request_type")); v != "" {
-		parsed, err := service.ParseUsageRequestType(v)
+		parsed, err := appbilling.ParseUsageRequestType(v)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return

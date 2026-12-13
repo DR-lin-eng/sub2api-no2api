@@ -6,7 +6,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -15,19 +20,19 @@ import (
 
 type messagesRequest struct {
 	poolAttempt           bool
-	billingMapping        *service.ChannelMappingResult
+	billingMapping        *appbilling.ChannelMappingResult
 	forwardCtx            context.Context
 	delegatedForward      bool
-	delegatedOpenAIResult *service.OpenAIForwardResult
-	key                   *service.APIKey
+	delegatedOpenAIResult *domain.OpenAIForwardResult
+	key                   *domain.APIKey
 	subject               middleware2.AuthSubject
 	log                   *zap.Logger
-	parsed                *service.ParsedRequest
+	parsed                *gatewayprotocol.ParsedRequest
 	body                  []byte
 	model                 string
 	stream                bool
 	claudeCodeClient      bool
-	mapping               service.ChannelMappingResult
+	mapping               appbilling.ChannelMappingResult
 	pricingAt             time.Time
 	streamStarted         bool
 }
@@ -40,8 +45,8 @@ type messagesSession struct {
 }
 
 type messagesBillingGroup struct {
-	key             *service.APIKey
-	subscription    *service.UserSubscription
+	key             *domain.APIKey
+	subscription    *domain.UserSubscription
 	fallbackGroupID *int64
 	fallbackUsed    bool
 }
@@ -74,13 +79,13 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if decision := h.checkSecurityAudit(c, req.log, apiKey, subject, service.ContentModerationProtocolAnthropicMessages, req.model, req.body); decision != nil && !decision.AllowNextStage {
+	if decision := h.checkSecurityAudit(c, req.log, apiKey, subject, domain.ContentModerationProtocolAnthropicMessages, req.model, req.body); decision != nil && !decision.AllowNextStage {
 		h.anthropicSecurityAuditError(c, decision)
 		return
 	}
 	// 绑定错误透传服务，允许 service 层在非 failover 错误场景复用规则。
 	if h.errorPassthroughService != nil {
-		service.BindErrorPassthroughService(c, h.errorPassthroughService)
+		errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
 	}
 
 	// 获取订阅信息（可能为nil）- 提前获取用于后续检查
@@ -103,14 +108,14 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	defer inflightRelease()
 
 	session := h.resolveMessagesSession(c, &req)
-	if session.platform == service.PlatformGemini {
+	if session.platform == domain.PlatformGemini {
 		h.forwardGeminiMessages(c, &req, session, subscription)
 		return
 	}
 	h.forwardMessagesWithGroupFallback(c, &req, session, subscription)
 }
 
-func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *service.APIKey, subject middleware2.AuthSubject, reqLog *zap.Logger) (messagesRequest, bool) {
+func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *domain.APIKey, subject middleware2.AuthSubject, reqLog *zap.Logger) (messagesRequest, bool) {
 	// 读取请求体
 	body, err := readLenientJSONRequestBodyWithPrealloc(c.Request, h.cfg)
 	if err != nil {
@@ -133,8 +138,8 @@ func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *service.AP
 
 	setOpsRequestContext(c, "", false)
 
-	bodyRef := service.NewRequestBodyRef(body)
-	parsedReq, err := service.ParseGatewayRequest(bodyRef, domain.PlatformAnthropic)
+	bodyRef := gatewayprotocol.NewRequestBodyRef(body)
+	parsedReq, err := gatewayprotocol.ParseGatewayRequest(bodyRef, domain.PlatformAnthropic)
 	if err != nil {
 		logRequestBodyParseFailure(reqLog, body, err)
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
@@ -146,7 +151,7 @@ func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *service.AP
 	reqStream := parsedReq.Stream
 	ensureCompositeTargetPlatform(c, apiKey, reqModel)
 	if policyBody, changed, policyErr := applyAnthropicReasoningEffortPolicyForRequest(c, apiKey, body); policyErr != nil {
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalPolicyDenied)
 		h.errorResponse(c, http.StatusForbidden, "permission_error", policyErr.Error())
 		return messagesRequest{}, false
 	} else if changed {
@@ -162,19 +167,19 @@ func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *service.AP
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
 	if compositePoolAttemptPolicyApplies(c, apiKey) {
-		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+		channelMapping = appbilling.ChannelMappingResult{MappedModel: reqModel}
 	}
 
 	// 设置 max_tokens=1 + haiku 探测请求标识到 context 中
 	// 必须在 SetClaudeCodeClientContext 之前设置，因为 ClaudeCodeValidator 需要读取此标识进行绕过判断
 	if isMaxTokensOneHaikuRequest(reqModel, parsedReq.MaxTokens) {
-		ctx := service.WithIsMaxTokensOneHaikuRequest(c.Request.Context(), true, h.metadataBridgeEnabled())
+		ctx := domain.WithIsMaxTokensOneHaikuRequest(c.Request.Context(), true, h.metadataBridgeEnabled())
 		c.Request = c.Request.WithContext(ctx)
 	}
 
 	// 检查是否为 Claude Code 客户端，设置到 context 中（复用已解析请求，避免二次反序列化）。
 	SetClaudeCodeClientContext(c, body, parsedReq)
-	isClaudeCodeClient := service.IsClaudeCodeClient(c.Request.Context())
+	isClaudeCodeClient := gatewaycore.IsClaudeCodeClient(c.Request.Context())
 
 	// 版本检查：仅对 Claude Code 客户端，拒绝低于最低版本的请求
 	if !h.checkClaudeCodeVersion(c) {
@@ -182,12 +187,12 @@ func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *service.AP
 	}
 
 	// 在请求上下文中记录 thinking 状态，供 Antigravity 最终模型 key 推导/模型维度限流使用
-	c.Request = c.Request.WithContext(service.WithThinkingEnabled(c.Request.Context(), parsedReq.ThinkingEnabled, h.metadataBridgeEnabled()))
+	c.Request = c.Request.WithContext(domain.WithThinkingEnabled(c.Request.Context(), parsedReq.ThinkingEnabled, h.metadataBridgeEnabled()))
 
 	setOpsRequestContext(c, reqModel, reqStream)
 	c.Request = c.Request.WithContext(h.gatewayService.WithImageScheduling(c.Request.Context(), reqModel))
-	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(reqStream, false)))
-	pricingCtx, pricingAt := service.WithGatewayTokenRequestPricing(c.Request.Context())
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeFromLegacy(reqStream, false)))
+	pricingCtx, pricingAt := appscheduler.WithGatewayTokenRequestPricing(c.Request.Context())
 	c.Request = c.Request.WithContext(pricingCtx)
 
 	// 验证 model 必填
@@ -204,7 +209,7 @@ func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *service.AP
 	}
 
 	if geminiImageGenerationRejected(c, apiKey, nil, reqModel, channelMapping.MappedModel) {
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", service.ImageGenerationPermissionMessage())
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", gatewayprotocol.ImageGenerationPermissionMessage())
 		return messagesRequest{}, false
 	}
 	return messagesRequest{
@@ -213,9 +218,9 @@ func (h *GatewayHandler) parseMessagesRequest(c *gin.Context, apiKey *service.AP
 	}, true
 }
 
-func (h *GatewayHandler) reserveMessagesBilling(c *gin.Context, req *messagesRequest, subscription *service.UserSubscription) (func(), bool) {
+func (h *GatewayHandler) reserveMessagesBilling(c *gin.Context, req *messagesRequest, subscription *domain.UserSubscription) (func(), bool) {
 	// Recheck billing after the request waits for its user slot.
-	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), req.key.User, req.key, req.key.Group, subscription, service.QuotaPlatform(c.Request.Context(), req.key)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), req.key.User, req.key, req.key.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), req.key)); err != nil {
 		req.log.Info("gateway.billing_eligibility_check_failed", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {

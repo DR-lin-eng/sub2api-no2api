@@ -8,7 +8,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
@@ -20,60 +29,60 @@ import (
 
 // MultimodalImages handles image generation/editing through multimodal groups.
 func (h *OpenAIGatewayHandler) MultimodalImages(c *gin.Context) {
-	endpoint := service.MultimodalMediaEndpointImagesGenerations
+	endpoint := mediaprotocol.ImageGenerate
 	if strings.Contains(c.Request.URL.Path, "/images/edits") {
-		endpoint = service.MultimodalMediaEndpointImagesEdits
+		endpoint = mediaprotocol.ImageEdit
 	}
 	h.handleMultimodalMedia(c, endpoint, "")
 }
 
 // MultimodalVideoGeneration handles video generation through multimodal groups.
 func (h *OpenAIGatewayHandler) MultimodalVideoGeneration(c *gin.Context) {
-	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideosGenerations, "")
+	h.handleMultimodalMedia(c, mediaprotocol.VideoGenerate, "")
 }
 
 // MultimodalVideoEdit handles asynchronous video edits through multimodal groups.
 func (h *OpenAIGatewayHandler) MultimodalVideoEdit(c *gin.Context) {
-	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideosEdits, "")
+	h.handleMultimodalMedia(c, mediaprotocol.VideoEdit, "")
 }
 
 // MultimodalVideoExtension handles asynchronous video extensions through multimodal groups.
 func (h *OpenAIGatewayHandler) MultimodalVideoExtension(c *gin.Context) {
-	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideosExtensions, "")
+	h.handleMultimodalMedia(c, mediaprotocol.VideoExtend, "")
 }
 
 // MultimodalVideoStatus handles multimodal video status retrieval.
 func (h *OpenAIGatewayHandler) MultimodalVideoStatus(c *gin.Context) {
-	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideoStatus, c.Param("request_id"))
+	h.handleMultimodalMedia(c, mediaprotocol.VideoStatus, c.Param("request_id"))
 }
 
 // MultimodalVideoContent proxies downloadable video content through the task's upstream account.
 func (h *OpenAIGatewayHandler) MultimodalVideoContent(c *gin.Context) {
-	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideoContent, c.Param("request_id"))
+	h.handleMultimodalMedia(c, mediaprotocol.VideoContent, c.Param("request_id"))
 }
 
 // MultimodalArkVideoTaskCreate serves the native Ark create-task protocol on
 // the same scheduling, hold and settlement path as /v1/videos/generations.
 func (h *OpenAIGatewayHandler) MultimodalArkVideoTaskCreate(c *gin.Context) {
-	service.MarkMultimodalArkNativeTask(c)
-	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideosGenerations, "")
+	gatewaycore.MarkMultimodalArkNativeTask(c)
+	h.handleMultimodalMedia(c, mediaprotocol.VideoGenerate, "")
 }
 
 // MultimodalArkVideoTaskStatus reads an owned task and settles it on success
 // before revealing the native result URL.
 func (h *OpenAIGatewayHandler) MultimodalArkVideoTaskStatus(c *gin.Context) {
-	service.MarkMultimodalArkNativeTask(c)
-	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideoStatus, c.Param("request_id"))
+	gatewaycore.MarkMultimodalArkNativeTask(c)
+	h.handleMultimodalMedia(c, mediaprotocol.VideoStatus, c.Param("request_id"))
 }
 
 // MultimodalArkVideoTaskCancel cancels a queued owned task, or deletes a
 // finished one only after its hold has been settled or released.
 func (h *OpenAIGatewayHandler) MultimodalArkVideoTaskCancel(c *gin.Context) {
-	service.MarkMultimodalArkNativeTask(c)
-	h.handleMultimodalMedia(c, service.MultimodalMediaEndpointVideoCancel, c.Param("request_id"))
+	gatewaycore.MarkMultimodalArkNativeTask(c)
+	h.handleMultimodalMedia(c, mediaprotocol.VideoCancel, c.Param("request_id"))
 }
 
-func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint service.MultimodalMediaEndpoint, requestID string) {
+func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint mediaprotocol.Operation, requestID string) {
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
 
@@ -127,8 +136,8 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 			writeError(http.StatusBadRequest, "invalid_request_error", "Request body is empty")
 			return
 		}
-		if service.IsMultimodalArkNativeTask(c) {
-			if body, err = service.NormalizeArkNativeVideoTaskRequest(body); err != nil {
+		if gatewaycore.IsMultimodalArkNativeTask(c) {
+			if body, err = gatewaycore.NormalizeArkNativeVideoTaskRequest(body); err != nil {
 				writeError(http.StatusBadRequest, "invalid_request_error", err.Error())
 				return
 			}
@@ -137,7 +146,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 	}
 
 	contentType := c.GetHeader("Content-Type")
-	requestInfo := service.ParseGrokMediaRequest(contentType, body)
+	requestInfo := grokupstream.ParseGrokMediaRequest(contentType, body)
 	requestModel := requestInfo.Model
 	routingModel := requestModel
 	if endpoint.IsGenerationRequest() && strings.TrimSpace(requestModel) == "" {
@@ -152,19 +161,19 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 	reqLog = reqLog.With(zap.String("model", requestModel))
 	wantsStream := endpoint.IsGenerationRequest() && requestInfo.Stream
 	setOpsRequestContext(c, requestModel, wantsStream)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(wantsStream, false)))
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeFromLegacy(wantsStream, false)))
 
 	if endpoint.IsGenerationRequest() {
 		mediaType := "video"
 		if endpoint.IsImageRequest() {
 			mediaType = "image"
 		}
-		if !service.GroupAllowsMediaStudioGeneration(apiKey, mediaType) {
-			writeError(http.StatusForbidden, "permission_error", service.ImageGenerationPermissionMessage())
+		if !gatewayprotocol.GroupAllowsMediaStudioGeneration(apiKey, mediaType) {
+			writeError(http.StatusForbidden, "permission_error", gatewayprotocol.ImageGenerationPermissionMessage())
 			return
 		}
 		if moderationBody := requestInfo.ModerationBody(); len(moderationBody) > 0 {
-			decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIImages, requestModel, moderationBody)
+			decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIImages, requestModel, moderationBody)
 			if decision != nil && !decision.AllowNextStage {
 				h.openAISecurityAuditError(c, decision)
 				return
@@ -173,11 +182,11 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 		// One writer owns the heartbeat through admission, account switches and
 		// the upstream read. Slot waiters do not start a second ping loop.
 		if wantsStream {
-			stop := service.StartOpenAIImagesSSEKeepalive(c, h.openAIImagesStreamKeepaliveInterval())
+			stop := gatewaycore.StartOpenAIImagesSSEKeepalive(c, h.openAIImagesStreamKeepaliveInterval())
 			defer stop()
-			streamStarted = service.OpenAIImagesSSEKeepalivePresent(c)
+			streamStarted = gatewaycore.OpenAIImagesSSEKeepalivePresent(c)
 		} else {
-			defer service.StartOpenAIImagesJSONKeepalive(c, h.openAIImagesJSONKeepaliveInterval())()
+			defer gatewaycore.StartOpenAIImagesJSONKeepalive(c, h.openAIImagesJSONKeepaliveInterval())()
 		}
 		imageReleaseFunc, acquired := h.acquireImageGenerationSlot(c, streamStarted)
 		if !acquired {
@@ -189,11 +198,11 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 	}
 
 	if h.errorPassthroughService != nil {
-		service.BindErrorPassthroughService(c, h.errorPassthroughService)
+		errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
 	}
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
-	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
+	ops.SetOpsLatencyMs(c, ops.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
 
 	userReleaseFunc, acquired := h.acquireResponsesUserSlot(c, subject.UserID, subject.Concurrency, false, &streamStarted, reqLog)
 	if !acquired {
@@ -207,7 +216,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 	// reservation can consume the last available dollar without invalidating the
 	// accepted task; only new generation needs another billing admission check.
 	if endpoint.IsGenerationRequest() {
-		if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+		if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 			reqLog.Info("multimodal_media.billing_eligibility_check_failed", zap.Error(err))
 			status, code, message, retryAfter := billingErrorDetails(err)
 			if retryAfter > 0 {
@@ -225,7 +234,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 	sessionHash := h.gatewayService.GenerateExplicitSessionHash(c, sessionSeed)
 	boundLookupAccountID := int64(0)
 	if endpoint.IsVideoTaskRequest() {
-		sessionHash = service.MultimodalMediaVideoRequestSessionHash(requestID, subject.UserID, apiKey.ID)
+		sessionHash = gatewaycore.MultimodalMediaVideoRequestSessionHash(requestID, subject.UserID, apiKey.ID)
 		var ownerChecked bool
 		boundLookupAccountID, ownerChecked = middleware2.GetMultimodalVideoTaskAccount(c, apiKey, requestID)
 		if !ownerChecked {
@@ -268,16 +277,16 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 			}
 		}
 	}
-	if endpoint == service.MultimodalMediaEndpointVideoStatus {
+	if endpoint == mediaprotocol.VideoStatus {
 		// Only a verified task owner can start a padded status response.
-		defer service.StartOpenAIImagesJSONKeepalive(c, h.openAIImagesJSONKeepaliveInterval())()
+		defer gatewaycore.StartOpenAIImagesJSONKeepalive(c, h.openAIImagesJSONKeepaliveInterval())()
 	}
 	requestCtx := c.Request.Context()
 	var failedAccountIDs map[int64]struct{}
 	var sameAccountRetryCount map[int64]int
-	var lastFailoverErr *service.UpstreamFailoverError
+	var lastFailoverErr *domain.UpstreamFailoverError
 	var lastCapabilityErr error
-	var oauth429FailoverState service.OpenAIOAuth429FailoverState
+	var oauth429FailoverState gatewaycore.OpenAIOAuth429FailoverState
 	switchCount := 0
 	maxAccountSwitches := h.maxAccountSwitches
 	if maxAccountSwitches <= 0 {
@@ -296,7 +305,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 
 	// 视频生成走两段式计费：提交上游前冻结预估金额，成功拿到任务 id 后交由
 	// 轮询阶段结算；任何未成功提交上游的退出路径都在这里全额释放。
-	var videoHold *service.BalanceHoldRecord
+	var videoHold *domain.BalanceHoldRecord
 	videoHoldBound := false
 	// 两段式开启后，创建阶段一律不写用量、不直扣：失败由轮询阶段全额释放，
 	// 成功在轮询结算时落唯一一条流水。订阅制与简单模式仍走原直扣路径。
@@ -317,7 +326,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 	if endpoint.IsVideoGenerationRequest() {
 		requestInfo.ResolutionTierLocked = h.gatewayService.MultimodalVideoRequestTierBilling(c.Request.Context(), apiKey, requestModel)
 		if requestInfo.ResolutionTierLocked {
-			if resolutionErr := service.ValidateMultimodalVideoResolution(requestInfo.ResolutionRaw, true); resolutionErr != nil {
+			if resolutionErr := gatewaycore.ValidateMultimodalVideoResolution(requestInfo.ResolutionRaw, true); resolutionErr != nil {
 				reqLog.Warn("multimodal_media.video_resolution_unsupported",
 					zap.String("model", requestModel),
 					zap.String("resolution", requestInfo.ResolutionRaw),
@@ -347,13 +356,13 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 		if apiKey.GroupID != nil {
 			pricingGroupID = *apiKey.GroupID
 		}
-		if pricingErr := h.gatewayService.ValidateMultimodalVideoPricing(requestCtx, service.VideoBalanceHoldRequest{
+		if pricingErr := h.gatewayService.ValidateMultimodalVideoPricing(requestCtx, gatewaycore.VideoBalanceHoldRequest{
 			APIKey:          apiKey,
 			UserID:          subject.UserID,
 			GroupID:         pricingGroupID,
 			Model:           requestModel,
 			Resolution:      videoBillingResolution,
-			DurationSeconds: service.MultimodalVideoBillingDurationSeconds(requestInfo, body),
+			DurationSeconds: gatewaycore.MultimodalVideoBillingDurationSeconds(requestInfo, body),
 			TierBilling:     requestInfo.ResolutionTierLocked,
 		}); pricingErr != nil {
 			reqLog.Warn("multimodal_media.video_pricing_unavailable",
@@ -376,7 +385,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 		if apiKey.GroupID != nil {
 			pricingGroupID = *apiKey.GroupID
 		}
-		if pricingErr := h.gatewayService.ValidateMultimodalImagePricing(requestCtx, service.MultimodalImagePricingRequest{
+		if pricingErr := h.gatewayService.ValidateMultimodalImagePricing(requestCtx, gatewaycore.MultimodalImagePricingRequest{
 			APIKey:  apiKey,
 			UserID:  subject.UserID,
 			GroupID: pricingGroupID,
@@ -403,8 +412,8 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 		if failoverClientGone(c) {
 			return
 		}
-		var selection *service.AccountSelectionResult
-		var scheduleDecision service.OpenAIAccountScheduleDecision
+		var selection *appscheduler.AccountSelectionResult
+		var scheduleDecision domain.OpenAIAccountScheduleDecision
 		if boundLookupAccountID > 0 {
 			selection, scheduleDecision, err = h.gatewayService.SelectMultimodalMediaVideoRequestAccount(
 				requestCtx, apiKey.GroupID, sessionHash, boundLookupAccountID, routingModel,
@@ -417,12 +426,12 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 				sessionHash,
 				routingModel,
 				failedAccountIDs,
-				service.OpenAIUpstreamTransportHTTPSSE,
+				openaiws.OpenAIUpstreamTransportHTTPSSE,
 				requiredCapability,
 				false,
 				false,
 				false,
-				service.PlatformMultimodal,
+				domain.PlatformMultimodal,
 			)
 		}
 		// Own a scheduler-acquired slot before forwarding; every exit path
@@ -435,7 +444,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 				reqLog.Info("multimodal_media.account_select_aborted_client_disconnected", zap.Error(err))
 				return
 			}
-			if boundLookupAccountID > 0 && errors.Is(err, service.ErrNoAvailableAccounts) {
+			if boundLookupAccountID > 0 && errors.Is(err, domain.ErrNoAvailableAccounts) {
 				writeError(http.StatusNotFound, "not_found_error", "Video request not found")
 				return
 			}
@@ -443,21 +452,21 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 				zap.Error(err),
 				zap.Int("excluded_account_count", len(failedAccountIDs)),
 			)
-			if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+			if errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 				writeError(http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later")
 				return
 			}
-			if lastCapabilityErr != nil && lastFailoverErr == nil && errors.Is(err, service.ErrNoAvailableAccounts) {
+			if lastCapabilityErr != nil && lastFailoverErr == nil && errors.Is(err, domain.ErrNoAvailableAccounts) {
 				writeError(http.StatusBadRequest, "invalid_request_error", lastCapabilityErr.Error())
 				return
 			}
-			if endpoint.IsGenerationRequest() && errors.Is(err, service.ErrNoAvailableAccounts) && len(failedAccountIDs) == 0 {
+			if endpoint.IsGenerationRequest() && errors.Is(err, domain.ErrNoAvailableAccounts) && len(failedAccountIDs) == 0 {
 				markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				writeError(http.StatusServiceUnavailable, "multimodal_media_no_eligible_account", "No eligible multimodal media accounts")
 				return
 			}
 			if len(failedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, routingModel, service.PlatformMultimodal)
+				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, routingModel, domain.PlatformMultimodal)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				}
@@ -481,7 +490,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 				writeError(http.StatusServiceUnavailable, "multimodal_media_no_eligible_account", "No eligible multimodal media accounts")
 				return
 			}
-			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, routingModel, service.PlatformMultimodal)
+			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, routingModel, domain.PlatformMultimodal)
 			if !cls.ModelNotFound {
 				markOpsRoutingCapacityLimited(c)
 			}
@@ -515,7 +524,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 		}
 		sessionHash = ensureOpenAIPoolModeSessionHash(sessionHash, account)
 		setOpsSelectedAccount(c, account.ID, account.Platform)
-		c.Request = c.Request.WithContext(service.WithAccountEgressContext(c.Request.Context(), account, h.cfg))
+		c.Request = c.Request.WithContext(accounttransport.WithAccountEgressContext(c.Request.Context(), account, h.cfg))
 
 		admissionSessionHash := sessionHash
 		if boundLookupAccountID > 0 {
@@ -533,13 +542,13 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 			return
 		}
 
-		service.SetOpsLatencyMs(c, service.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
+		ops.SetOpsLatencyMs(c, ops.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
 		if videoHoldEnabled && videoHold == nil {
 			var groupID int64
 			if apiKey.GroupID != nil {
 				groupID = *apiKey.GroupID
 			}
-			hold, holdErr := h.gatewayService.ReserveMultimodalVideoBalance(requestCtx, service.VideoBalanceHoldRequest{
+			hold, holdErr := h.gatewayService.ReserveMultimodalVideoBalance(requestCtx, gatewaycore.VideoBalanceHoldRequest{
 				APIKey:     apiKey,
 				UserID:     subject.UserID,
 				GroupID:    groupID,
@@ -548,7 +557,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 				Resolution: videoBillingResolution,
 				// 与结算阶段使用同一口径的时长（duration=-1 按上限），否则冻结额偏小，
 				// 结算时会被封顶导致少扣费。
-				DurationSeconds: service.MultimodalVideoBillingDurationSeconds(requestInfo, body),
+				DurationSeconds: gatewaycore.MultimodalVideoBillingDurationSeconds(requestInfo, body),
 				TierBilling:     requestInfo.ResolutionTierLocked,
 			})
 			if holdErr != nil {
@@ -566,19 +575,19 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 			videoHold = hold
 		}
 		forwardStart := time.Now()
-		writerSizeBeforeForward := service.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c)
-		result, err := func() (*service.OpenAIForwardResult, error) {
+		writerSizeBeforeForward := gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c)
+		result, err := func() (*domain.OpenAIForwardResult, error) {
 			defer releaseAccount()
 			return h.gatewayService.ForwardMultimodalMediaWithResolutionTierBilling(requestCtx, c, account, endpoint, requestID, body, contentType, videoHold, requestInfo.ResolutionTierLocked)
 		}()
 
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
-		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
+		upstreamLatencyMs, _ := getContextInt64(c, ops.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
 		if upstreamLatencyMs > 0 && forwardDurationMs > upstreamLatencyMs {
 			responseLatencyMs = forwardDurationMs - upstreamLatencyMs
 		}
-		service.SetOpsLatencyMs(c, service.OpsResponseLatencyMsKey, responseLatencyMs)
+		ops.SetOpsLatencyMs(c, ops.OpsResponseLatencyMsKey, responseLatencyMs)
 
 		if err != nil {
 			if errors.Is(err, mediaprotocol.ErrUnsupported) {
@@ -593,14 +602,14 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 				writeError(http.StatusBadRequest, "invalid_request_error", err.Error())
 				return
 			}
-			if endpoint.IsImageRequest() && result != nil && result.ImageCount > 0 && service.IsResponseCommitted(c) {
+			if endpoint.IsImageRequest() && result != nil && result.ImageCount > 0 && ops.IsResponseCommitted(c) {
 				// A later stream read can fail after images were delivered. Keep
 				// their usage and never retry accepted work on another account.
 				recordMultimodalMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID)
 				h.gatewayService.ReportOpenAIAccountScheduleResult(account.ID, multimodalMediaScheduleModel(account, routingModel, result), false, nil)
 				return
 			}
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if failoverClientGone(c) {
 					reqLog.Info("multimodal_media.failover_aborted_client_disconnected",
@@ -612,7 +621,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 				if failoverErr.ShouldReportAccountScheduleFailure() {
 					h.gatewayService.ReportOpenAIAccountScheduleResult(account.ID, multimodalMediaScheduleModel(account, routingModel, nil), false, nil)
 				}
-				if service.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) != writerSizeBeforeForward {
+				if gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) != writerSizeBeforeForward {
 					h.handleFailoverExhausted(c, failoverErr, true)
 					return
 				}
@@ -662,10 +671,10 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 				continue
 			}
 			h.gatewayService.ReportOpenAIAccountScheduleResult(account.ID, multimodalMediaScheduleModel(account, routingModel, nil), false, nil)
-			if !service.IsResponseCommitted(c) && service.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward {
+			if !ops.IsResponseCommitted(c) && gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward {
 				// 上游已成功但实际输出档位缺价：按计费错误返回，让客户端看到明确原因，
 				// 而不是被包装成上游故障。
-				if errors.Is(err, service.ErrImagePriceNotConfigured) {
+				if errors.Is(err, appbilling.ErrImagePriceNotConfigured) {
 					status, code, message, retryAfter := billingErrorDetails(err)
 					if retryAfter > 0 {
 						c.Header("Retry-After", strconv.Itoa(retryAfter))
@@ -689,7 +698,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 		// 只有没有冻结记录的路径（订阅制、简单模式）才在这里补写，失败仅记录日志。
 		if videoHold == nil && endpoint.IsGenerationRequest() && strings.TrimSpace(result.ResponseID) != "" &&
 			mediaprotocol.IsRelay(account.GetCredential("media_protocol")) &&
-			(apiKey.Group == nil || apiKey.Group.Platform != service.PlatformComposite) {
+			(apiKey.Group == nil || apiKey.Group.Platform != domain.PlatformComposite) {
 			if err := h.gatewayService.BindMultimodalMediaVideoRequestAccount(
 				requestCtx, apiKey.GroupID, result.ResponseID, subject.UserID, apiKey.ID, account.ID,
 			); err != nil {
@@ -713,14 +722,14 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint se
 	}
 }
 
-func multimodalMediaRequiredCapability(endpoint service.MultimodalMediaEndpoint) service.OpenAIEndpointCapability {
+func multimodalMediaRequiredCapability(endpoint mediaprotocol.Operation) domain.OpenAIEndpointCapability {
 	if endpoint.IsGenerationRequest() {
-		return service.OpenAIEndpointCapabilityMultimodalMediaGeneration
+		return domain.OpenAIEndpointCapabilityMultimodalMediaGeneration
 	}
 	return ""
 }
 
-func multimodalMediaScheduleModel(account *service.Account, routingModel string, result *service.OpenAIForwardResult) string {
+func multimodalMediaScheduleModel(account *domain.Account, routingModel string, result *domain.OpenAIForwardResult) string {
 	if result != nil && strings.TrimSpace(result.UpstreamModel) != "" {
 		return result.UpstreamModel
 	}
@@ -730,7 +739,7 @@ func multimodalMediaScheduleModel(account *service.Account, routingModel string,
 	return account.GetMappedModel(routingModel)
 }
 
-func shouldRecordMultimodalMediaUsage(endpoint service.MultimodalMediaEndpoint, requestModel string) bool {
+func shouldRecordMultimodalMediaUsage(endpoint mediaprotocol.Operation, requestModel string) bool {
 	return endpoint.IsGenerationRequest() && strings.TrimSpace(requestModel) != ""
 }
 
@@ -738,31 +747,31 @@ func recordMultimodalMediaUsage(
 	c *gin.Context,
 	h *OpenAIGatewayHandler,
 	reqLog *zap.Logger,
-	apiKey *service.APIKey,
+	apiKey *domain.APIKey,
 	subject middleware2.AuthSubject,
-	subscription *service.UserSubscription,
-	account *service.Account,
-	result *service.OpenAIForwardResult,
+	subscription *domain.UserSubscription,
+	account *domain.Account,
+	result *domain.OpenAIForwardResult,
 	requestModel string,
 	body []byte,
 	requestID string,
 ) {
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := ip.GetClientIP(c)
-	sessionID := service.ExtractClientSessionID(c)
+	sessionID := gatewaycore.ExtractClientSessionID(c)
 	payloadForHash := body
 	if len(payloadForHash) == 0 && strings.TrimSpace(requestID) != "" {
 		payloadForHash = []byte(requestID)
 	}
 	inboundEndpoint := GetInboundEndpoint(c)
 	upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
-	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
-	channelUsageFields := service.ChannelUsageFields{
+	quotaPlatform := gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)
+	channelUsageFields := appbilling.ChannelUsageFields{
 		OriginalModel:      clientRequestedModel(c, requestModel),
 		ChannelMappedModel: requestModel,
 	}
 	h.submitOpenAIUsageRecordTask(c.Request.Context(), result, func(ctx context.Context) {
-		if err := h.gatewayService.RecordUsage(ctx, &service.OpenAIRecordUsageInput{
+		if err := h.gatewayService.RecordUsage(ctx, &gatewaycore.OpenAIRecordUsageInput{
 			Result:             result,
 			APIKey:             apiKey,
 			User:               apiKey.User,
@@ -772,7 +781,7 @@ func recordMultimodalMediaUsage(
 			UpstreamEndpoint:   upstreamEndpoint,
 			UserAgent:          userAgent,
 			IPAddress:          clientIP,
-			RequestPayloadHash: service.HashUsageRequestPayload(payloadForHash),
+			RequestPayloadHash: appbilling.HashUsageRequestPayload(payloadForHash),
 			APIKeyService:      h.apiKeyService,
 			QuotaPlatform:      quotaPlatform,
 			SessionID:          sessionID,

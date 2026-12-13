@@ -5,14 +5,13 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // ClaimMigratedMediaStudioKey is called only after the studio validates the
 // operator's own eligible group. An unbound or inactive key alone cannot be
 // claimed: its import must have recorded that it was active before migration.
-func (r *apiKeyRepository) ClaimMigratedMediaStudioKey(ctx context.Context, userID, groupID int64) (*service.APIKey, error) {
+func (r *apiKeyRepository) ClaimMigratedMediaStudioKey(ctx context.Context, userID, groupID int64) (*domain.APIKey, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
 		return nil, err

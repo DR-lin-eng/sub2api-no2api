@@ -3,7 +3,8 @@ package admin
 import (
 	"fmt"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -34,8 +35,8 @@ func (h *UserHandler) FindBlacklistedEmailUsers(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if len(req.Emails) > service.MaxRegistrationEmailBlacklistSize {
-		response.BadRequest(c, fmt.Sprintf("emails cannot exceed %d", service.MaxRegistrationEmailBlacklistSize))
+	if len(req.Emails) > appsettings.MaxRegistrationEmailBlacklistSize {
+		response.BadRequest(c, fmt.Sprintf("emails cannot exceed %d", appsettings.MaxRegistrationEmailBlacklistSize))
 		return
 	}
 
@@ -63,8 +64,8 @@ func (h *UserHandler) BatchDisable(c *gin.Context) {
 		response.BadRequest(c, "user_ids is required")
 		return
 	}
-	if len(req.UserIDs) > service.MaxBatchDisableUsers {
-		response.BadRequest(c, fmt.Sprintf("user_ids cannot exceed %d", service.MaxBatchDisableUsers))
+	if len(req.UserIDs) > appadmin.MaxBatchDisableUsers {
+		response.BadRequest(c, fmt.Sprintf("user_ids cannot exceed %d", appadmin.MaxBatchDisableUsers))
 		return
 	}
 

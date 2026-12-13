@@ -164,7 +164,7 @@ OpenAI OAuth 质量探测会读取上游响应头 `X-Codex-Turn-State`。只有�
 1. `routes/gateway.go`：确认实际命中路径、middleware 顺序和平台分流。
 2. `server/middleware/api_key_auth.go`：确认 API Key、用户、分组和订阅如何进入 context。
 3. 协议 handler：Anthropic 从 `gateway_handler_messages.go`，OpenAI Responses 从 `openai_gateway_responses.go` 开始。
-4. `application/gateway/gateway_scheduling.go` 或 `openai_account_scheduler.go`：确认候选账号和会话粘性。
+4. `application/gateway/gateway_scheduling*.go` 或 `openai_account_scheduler.go`：确认候选账号和会话粘性。
 5. 对应 `gateway*_forward*` / `openai*_forward*`：确认上游请求与响应转换。
 6. `gateway_usage_billing.go` 或 `openai_gateway_usage.go`：确认用量解析和计费提交。
 
@@ -642,7 +642,7 @@ sequenceDiagram
 4. 后端 `routes/auth.go`, `user.go`, `admin.go` 或 `payment.go` 找精确路由。
 5. 跟到 handler、application service 接口和 infrastructure repository。
 
-跨功能复用 UI/交互位于 `frontend/src/common/`；应用级 Router、网络、i18n、主题和全局 Store 位于 `frontend/src/core/`。`frontend/src/api/` 与 `frontend/src/stores/` 只保留旧导入的过渡兼容 barrel，排障时必须继续追到实际 feature/core owner。
+跨功能 UI 位于 `frontend/src/common/`，Router、网络、i18n 和共享 Store 位于 `frontend/src/core/`。管理端路由按需加载 `adminAccounts`、`adminSettings`、`adminOps`。账号弹窗和非默认设置标签在首次挂载时下载，切换回已访问的标签时保留输入。
 
 ### 易支付异步支付
 
@@ -679,7 +679,7 @@ handler success/usage
   -> BillingService.CalculateCostUnified
   -> applyUsageBilling
   -> UsageBillingRepository.Apply
-  -> direct PostgreSQL settlement or durable insert into usage_billing_jobs
+  -> direct PostgreSQL settlement or a bounded batch inserted into usage_billing_jobs
   -> queued path rebuilds Redis pending projections and wakes consumers
   -> PostgreSQL settlement + idempotency, then pending projection cleanup
   -> billing/auth/cache projection refresh + separate usage-log write
@@ -697,11 +697,13 @@ handler success/usage
 ### 关键不变量
 
 - `CalculateCostUnified` 是 token、按次和图片等计费模式的统一成本入口。
+- 持久队列按最多 64 笔或 1 毫秒聚合，通过 PostgreSQL `UNNEST` 单语句写入。返回结果前完整读取数据库确认。并发写入与快照错位时，只对未确认的键再核对一次。关闭队列时排空已接收的请求。入队等待窗口不包含数据库和 Redis 操作耗时。
+- 消费时按可用时间和 ID 领取任务。多个批次活跃时缩小领取上限，后台主消费者的空队列轮询有随机抖动。已结算任务批量提交 Redis 清理请求，逐项处理结果，失败项由原有租约和重试机制恢复。
 - 鉴权快照记录计费倍率是否已知。普通请求和 WS 各轮使用对应分组快照，旧快照才需要走兼容查询。用户倍率写入后由管理端和数据库持久事件共同触发失效。跨节点可见时间取决于通知、事件积压和缓存 TTL。
 - `SubmitBilling` 收到持久写入确认或幂等命中后可返回，后续日志写入仍可异步运行。任务错误或异常退出同样结束等待，任务函数负责记录失败。网络输出可能早于数据库提交，排查时应按私有请求 ID、Key ID 和指纹查作业、幂等表和死信。
 - 渠道 token 定价的可选 `time_pricing` 使用请求固定的 `PricingAt` 计算；时区/时段配置编译后缓存，缺失或脏配置安全回退到 1x，不改变旧数据的升级口径。
 - 网关计费使用入口生成的私有 `UsageBillingRequestID`，不使用客户端关联头、`RequestID`/`ClientRequestID` 或上游响应 ID。异步结算保留该 ID；下游 WebSocket 为每次上游连接尝试生成独立私有 ID，再按服务端轮次派生，避免换号后轮次重置与已结算轮次冲突。后台任务保留已有的服务端任务 ID 重试语义。
-- 计费 ID 与请求指纹用于幂等；同一 ID 的不同请求不能被静默视为重复。
+- 计费以请求 ID 和 API Key ID 为幂等键。同批首次写入由首笔确定指纹，之后的请求逐笔与已持久化的指纹比较。即使一笔冲突重试排在批首，也不能改变同批其他重试的判断。死信仍需人工核对。
 - PostgreSQL 结算事务内完成幂等占位以及余额、订阅、API Key/账号额度等账务效果。
 - usage log 是相邻的独立写入，不与结算事务共享原子性；排障时不能仅凭日志是否存在判断扣费是否成功。
 - 队列满、worker 拒绝或 Redis 不可用时，关键结算必须进入受限 fallback 或同步执行，不能丢弃。

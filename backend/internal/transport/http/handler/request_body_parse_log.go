@@ -3,7 +3,7 @@ package handler
 import (
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"go.uber.org/zap"
 )
 
@@ -26,7 +26,7 @@ func logRequestBodyParseFailure(reqLog *zap.Logger, body []byte, err error) {
 		return
 	}
 	if err == nil {
-		err = service.DescribeInvalidJSON(body)
+		err = gatewayprotocol.DescribeInvalidJSON(body)
 	}
 
 	head := body

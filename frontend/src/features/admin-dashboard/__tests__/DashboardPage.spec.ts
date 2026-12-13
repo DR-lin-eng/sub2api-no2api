@@ -9,11 +9,9 @@ const { getSnapshotV2 } = vi.hoisted(() => ({
   getSnapshotV2: vi.fn()
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    dashboard: {
-      getSnapshotV2
-    }
+vi.mock('@/features/admin-dashboard/data/datasources/adminDashboardDatasource', () => ({
+  dashboardAPI: {
+    getSnapshotV2
   }
 }))
 

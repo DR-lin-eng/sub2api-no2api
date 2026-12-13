@@ -73,7 +73,7 @@
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
-import { adminAPI } from '@/api/admin'
+import announcementsAPI from '@/features/announcements/data/datasources/adminAnnouncementsDatasource'
 import { formatDateTime } from '@/core/utils/format'
 import type { AnnouncementUserReadStatus } from '@/types'
 import type { Column } from '@/common/types/uiTypes'
@@ -157,7 +157,7 @@ async function load() {
 
   try {
     loading.value = true
-    const res = await adminAPI.announcements.getReadStatus(
+    const res = await announcementsAPI.getReadStatus(
       props.announcementId,
       pagination.page,
       pagination.page_size,

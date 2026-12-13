@@ -5,8 +5,8 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/errorpassthroughrule"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/model"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 type errorPassthroughRepository struct {
@@ -14,7 +14,7 @@ type errorPassthroughRepository struct {
 }
 
 // NewErrorPassthroughRepository 创建错误透传规则仓库
-func NewErrorPassthroughRepository(client *ent.Client) service.ErrorPassthroughRepository {
+func NewErrorPassthroughRepository(client *ent.Client) ports.ErrorPassthroughRepository {
 	return &errorPassthroughRepository{client: client}
 }
 

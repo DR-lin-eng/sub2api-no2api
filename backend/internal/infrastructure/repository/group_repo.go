@@ -11,7 +11,9 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/group"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
@@ -29,13 +31,13 @@ type groupRepository struct {
 	sql    sqlExecutor
 }
 
-func NewGroupRepository(client *dbent.Client, sqlDB *sql.DB) service.GroupRepository {
+func NewGroupRepository(client *dbent.Client, sqlDB *sql.DB) ports.GroupRepository {
 	return newGroupRepositoryWithSQL(client, sqlDB)
 }
 
 // NewAdminGroupRepository exposes the atomic group-duplication capability as
 // an explicit dependency of the admin service.
-func NewAdminGroupRepository(client *dbent.Client, sqlDB *sql.DB) service.AdminGroupRepository {
+func NewAdminGroupRepository(client *dbent.Client, sqlDB *sql.DB) ports.AdminGroupRepository {
 	return newGroupRepositoryWithSQL(client, sqlDB)
 }
 
@@ -43,17 +45,17 @@ func newGroupRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor) *groupRep
 	return &groupRepository{client: client, sql: sqlq}
 }
 
-func (r *groupRepository) Create(ctx context.Context, groupIn *service.Group) error {
+func (r *groupRepository) Create(ctx context.Context, groupIn *domain.Group) error {
 	if err := createGroupRecord(ctx, r.client, groupIn); err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &groupIn.ID, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventGroupChanged, nil, &groupIn.ID, nil); err != nil {
 		logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue group create failed: group=%d err=%v", groupIn.ID, err)
 	}
 	return nil
 }
 
-func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *service.Group) error {
+func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *domain.Group) error {
 	if groupIn == nil {
 		return errors.New("group is nil")
 	}
@@ -108,7 +110,7 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 		SetDefaultMappedModel(groupIn.DefaultMappedModel).
 		SetMessagesDispatchModelConfig(groupIn.MessagesDispatchModelConfig).
 		SetModelsListConfig(groupIn.ModelsListConfig).
-		SetModelAllowlist(service.DomainGroupModelAllowlist(groupIn.ModelAllowlist)).
+		SetModelAllowlist(domain.DomainGroupModelAllowlist(groupIn.ModelAllowlist)).
 		SetRpmLimit(groupIn.RPMLimit).
 		SetMaxReasoningEffort(groupIn.MaxReasoningEffort).
 		SetReasoningEffortMappings(groupIn.ReasoningEffortMappings).
@@ -141,7 +143,7 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 
 	created, err := builder.Save(ctx)
 	if err != nil {
-		return translatePersistenceError(err, nil, service.ErrGroupExists)
+		return translatePersistenceError(err, nil, domain.ErrGroupExists)
 	}
 	groupIn.ID = created.ID
 	groupIn.CreatedAt = created.CreatedAt
@@ -149,7 +151,7 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 	return nil
 }
 
-func (r *groupRepository) FindByDuplicateOperationID(ctx context.Context, operationID string) (*service.Group, error) {
+func (r *groupRepository) FindByDuplicateOperationID(ctx context.Context, operationID string) (*domain.Group, error) {
 	operationID = strings.TrimSpace(operationID)
 	if operationID == "" {
 		return nil, nil
@@ -169,7 +171,7 @@ func (r *groupRepository) FindByDuplicateOperationID(ctx context.Context, operat
 
 // CreateFromSource atomically persists a copied group, clones the source
 // account bindings with their exact priorities, and writes its scheduler event.
-func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *service.Group, sourceGroupID int64) error {
+func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *domain.Group, sourceGroupID int64) error {
 	if groupIn == nil {
 		return errors.New("group is nil")
 	}
@@ -203,7 +205,7 @@ func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *service
 		sourceGroupID,
 		groupIn.ID,
 		groupIn.RequireOAuthOnly,
-		service.AccountTypeAPIKey,
+		domain.AccountTypeAPIKey,
 	)
 	if err != nil {
 		return err
@@ -211,7 +213,7 @@ func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *service
 	if count, countErr := result.RowsAffected(); countErr == nil {
 		groupIn.AccountCount = count
 	}
-	if err := enqueueSchedulerOutbox(ctx, txClient, service.SchedulerOutboxEventGroupChanged, nil, &groupIn.ID, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, txClient, domain.SchedulerOutboxEventGroupChanged, nil, &groupIn.ID, nil); err != nil {
 		return err
 	}
 
@@ -223,7 +225,7 @@ func (r *groupRepository) CreateFromSource(ctx context.Context, groupIn *service
 	return nil
 }
 
-func (r *groupRepository) GetByID(ctx context.Context, id int64) (*service.Group, error) {
+func (r *groupRepository) GetByID(ctx context.Context, id int64) (*domain.Group, error) {
 	out, err := r.GetByIDLite(ctx, id)
 	if err != nil {
 		return nil, err
@@ -238,18 +240,18 @@ func (r *groupRepository) GetByID(ctx context.Context, id int64) (*service.Group
 	return out, nil
 }
 
-func (r *groupRepository) GetByIDLite(ctx context.Context, id int64) (*service.Group, error) {
+func (r *groupRepository) GetByIDLite(ctx context.Context, id int64) (*domain.Group, error) {
 	// AccountCount is intentionally not loaded here; use GetByID when needed.
 	m, err := r.client.Group.Query().
 		Where(group.IDEQ(id)).
 		Only(ctx)
 	if err != nil {
-		return nil, translatePersistenceError(err, service.ErrGroupNotFound, nil)
+		return nil, translatePersistenceError(err, domain.ErrGroupNotFound, nil)
 	}
 	return groupEntityToService(m), nil
 }
 
-func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) error {
+func (r *groupRepository) Update(ctx context.Context, groupIn *domain.Group) error {
 	modelPricing, err := json.Marshal(groupIn.ModelPricing)
 	if err != nil {
 		return fmt.Errorf("marshal group model pricing: %w", err)
@@ -296,7 +298,7 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		SetDefaultMappedModel(groupIn.DefaultMappedModel).
 		SetMessagesDispatchModelConfig(groupIn.MessagesDispatchModelConfig).
 		SetModelsListConfig(groupIn.ModelsListConfig).
-		SetModelAllowlist(service.DomainGroupModelAllowlist(groupIn.ModelAllowlist)).
+		SetModelAllowlist(domain.DomainGroupModelAllowlist(groupIn.ModelAllowlist)).
 		SetRpmLimit(groupIn.RPMLimit).
 		SetMaxReasoningEffort(groupIn.MaxReasoningEffort).
 		SetReasoningEffortMappings(groupIn.ReasoningEffortMappings).
@@ -394,16 +396,16 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 
 	i18n := groupIn.I18n
 	if i18n == nil {
-		i18n = service.GroupI18n{}
+		i18n = domain.GroupI18n{}
 	}
 	builder = builder.SetI18n(i18n)
 
 	updated, err := builder.Save(ctx)
 	if err != nil {
-		return translatePersistenceError(err, service.ErrGroupNotFound, service.ErrGroupExists)
+		return translatePersistenceError(err, domain.ErrGroupNotFound, domain.ErrGroupExists)
 	}
 	groupIn.UpdatedAt = updated.UpdatedAt
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &groupIn.ID, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventGroupChanged, nil, &groupIn.ID, nil); err != nil {
 		logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue group update failed: group=%d err=%v", groupIn.ID, err)
 	}
 	return nil
@@ -422,10 +424,10 @@ func (r *groupRepository) Delete(ctx context.Context, id int64) error {
 	// Deleters acquire the write lock directly. Upgrading shared locks can
 	// deadlock when two nodes delete the same group concurrently.
 	if _, err := client.Group.Query().Where(group.IDEQ(id)).ForUpdate().Only(ctx); err != nil {
-		return translatePersistenceError(err, service.ErrGroupNotFound, nil)
+		return translatePersistenceError(err, domain.ErrGroupNotFound, nil)
 	}
 	if _, err := client.Group.Delete().Where(group.IDEQ(id)).Exec(ctx); err != nil {
-		return translatePersistenceError(err, service.ErrGroupNotFound, nil)
+		return translatePersistenceError(err, domain.ErrGroupNotFound, nil)
 	}
 	if err := cleanupDeletedModerationGroup(ctx, client, id); err != nil {
 		return err
@@ -435,17 +437,17 @@ func (r *groupRepository) Delete(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &id, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventGroupChanged, nil, &id, nil); err != nil {
 		logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue group delete failed: group=%d err=%v", id, err)
 	}
 	return nil
 }
 
-func (r *groupRepository) List(ctx context.Context, params pagination.PaginationParams) ([]service.Group, *pagination.PaginationResult, error) {
+func (r *groupRepository) List(ctx context.Context, params pagination.PaginationParams) ([]domain.Group, *pagination.PaginationResult, error) {
 	return r.ListWithFilters(ctx, params, "", "", "", nil)
 }
 
-func (r *groupRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, platform, status, search string, isExclusive *bool) ([]service.Group, *pagination.PaginationResult, error) {
+func (r *groupRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, platform, status, search string, isExclusive *bool) ([]domain.Group, *pagination.PaginationResult, error) {
 	q := r.client.Group.Query()
 	if scope, restricted := adminScopeGroupPredicate(ctx); restricted {
 		q = q.Where(scope)
@@ -489,7 +491,7 @@ func (r *groupRepository) ListWithFilters(ctx context.Context, params pagination
 	}
 
 	groupIDs := make([]int64, 0, len(groups))
-	outGroups := make([]service.Group, 0, len(groups))
+	outGroups := make([]domain.Group, 0, len(groups))
 	for i := range groups {
 		g := groupEntityToService(groups[i])
 		outGroups = append(outGroups, *g)
@@ -509,7 +511,7 @@ func (r *groupRepository) ListWithFilters(ctx context.Context, params pagination
 	return outGroups, paginationResultFromTotal(int64(total), params), nil
 }
 
-func (r *groupRepository) listWithAccountCountSort(ctx context.Context, q *dbent.GroupQuery, params pagination.PaginationParams, total int) ([]service.Group, *pagination.PaginationResult, error) {
+func (r *groupRepository) listWithAccountCountSort(ctx context.Context, q *dbent.GroupQuery, params pagination.PaginationParams, total int) ([]domain.Group, *pagination.PaginationResult, error) {
 	// 第一步：只查 ID + sort_order（轻量，不做分页 — 需要全量排序 account_count）。
 	rows, err := q.Clone().
 		Select(group.FieldID, group.FieldSortOrder).
@@ -581,7 +583,7 @@ func (r *groupRepository) listWithAccountCountSort(ctx context.Context, q *dbent
 		return nil, nil, err
 	}
 
-	outGroups := make([]service.Group, len(page))
+	outGroups := make([]domain.Group, len(page))
 	for i := range groups {
 		g := groupEntityToService(groups[i])
 		c := counts[g.ID]
@@ -650,13 +652,13 @@ func groupListOrder(params pagination.PaginationParams) []func(*entsql.Selector)
 	return []func(*entsql.Selector){dbent.Asc(field), dbent.Asc(tieField)}
 }
 
-func (r *groupRepository) ListActive(ctx context.Context) ([]service.Group, error) {
+func (r *groupRepository) ListActive(ctx context.Context) ([]domain.Group, error) {
 	scoped := r.client.Group.Query()
 	if scope, restricted := adminScopeGroupPredicate(ctx); restricted {
 		scoped = scoped.Where(scope)
 	}
 	groups, err := scoped.
-		Where(group.StatusEQ(service.StatusActive)).
+		Where(group.StatusEQ(domain.StatusActive)).
 		Order(dbent.Asc(group.FieldSortOrder), dbent.Asc(group.FieldID)).
 		All(ctx)
 	if err != nil {
@@ -664,7 +666,7 @@ func (r *groupRepository) ListActive(ctx context.Context) ([]service.Group, erro
 	}
 
 	groupIDs := make([]int64, 0, len(groups))
-	outGroups := make([]service.Group, 0, len(groups))
+	outGroups := make([]domain.Group, 0, len(groups))
 	for i := range groups {
 		g := groupEntityToService(groups[i])
 		outGroups = append(outGroups, *g)
@@ -692,7 +694,7 @@ func (r *groupRepository) ListActiveIDs(ctx context.Context) ([]int64, error) {
 			WHERE status = $1
 			  AND deleted_at IS NULL
 			ORDER BY sort_order ASC, id ASC
-		`, service.StatusActive)
+		`, domain.StatusActive)
 		if err != nil {
 			return nil, err
 		}
@@ -713,7 +715,7 @@ func (r *groupRepository) ListActiveIDs(ctx context.Context) ([]int64, error) {
 	}
 
 	groups, err := r.client.Group.Query().
-		Where(group.StatusEQ(service.StatusActive)).
+		Where(group.StatusEQ(domain.StatusActive)).
 		Select(group.FieldID).
 		Order(dbent.Asc(group.FieldSortOrder), dbent.Asc(group.FieldID)).
 		All(ctx)
@@ -727,13 +729,13 @@ func (r *groupRepository) ListActiveIDs(ctx context.Context) ([]int64, error) {
 	return ids, nil
 }
 
-func (r *groupRepository) ListActiveByPlatform(ctx context.Context, platform string) ([]service.Group, error) {
+func (r *groupRepository) ListActiveByPlatform(ctx context.Context, platform string) ([]domain.Group, error) {
 	scoped := r.client.Group.Query()
 	if scope, restricted := adminScopeGroupPredicate(ctx); restricted {
 		scoped = scoped.Where(scope)
 	}
 	groups, err := scoped.
-		Where(group.StatusEQ(service.StatusActive), group.PlatformEQ(platform)).
+		Where(group.StatusEQ(domain.StatusActive), group.PlatformEQ(platform)).
 		Order(dbent.Asc(group.FieldSortOrder), dbent.Asc(group.FieldID)).
 		All(ctx)
 	if err != nil {
@@ -741,7 +743,7 @@ func (r *groupRepository) ListActiveByPlatform(ctx context.Context, platform str
 	}
 
 	groupIDs := make([]int64, 0, len(groups))
-	outGroups := make([]service.Group, 0, len(groups))
+	outGroups := make([]domain.Group, 0, len(groups))
 	for i := range groups {
 		g := groupEntityToService(groups[i])
 		outGroups = append(outGroups, *g)
@@ -832,7 +834,7 @@ func (r *groupRepository) DeleteAccountGroupsByGroupID(ctx context.Context, grou
 		return 0, err
 	}
 	affected, _ := res.RowsAffected()
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &groupID, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventGroupChanged, nil, &groupID, nil); err != nil {
 		logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue group account clear failed: group=%d err=%v", groupID, err)
 	}
 	return affected, nil
@@ -841,7 +843,7 @@ func (r *groupRepository) DeleteAccountGroupsByGroupID(ctx context.Context, grou
 func (r *groupRepository) DeleteCascade(ctx context.Context, id int64) ([]int64, error) {
 	g, err := r.client.Group.Query().Where(group.IDEQ(id)).Only(ctx)
 	if err != nil {
-		return nil, translatePersistenceError(err, service.ErrGroupNotFound, nil)
+		return nil, translatePersistenceError(err, domain.ErrGroupNotFound, nil)
 	}
 	groupSvc := groupEntityToService(g)
 
@@ -880,7 +882,7 @@ func (r *groupRepository) DeleteCascade(ctx context.Context, id int64) ([]int64,
 		return nil, err
 	}
 	if lockedID == 0 {
-		return nil, service.ErrGroupNotFound
+		return nil, domain.ErrGroupNotFound
 	}
 
 	var affectedUserIDs []int64
@@ -940,7 +942,7 @@ func (r *groupRepository) DeleteCascade(ctx context.Context, id int64) ([]int64,
 			return nil, err
 		}
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &id, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventGroupChanged, nil, &id, nil); err != nil {
 		logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue group cascade delete failed: group=%d err=%v", id, err)
 	}
 
@@ -1074,7 +1076,7 @@ func (r *groupRepository) BindAccountsToGroup(ctx context.Context, groupID int64
 	}
 
 	// 发送调度器事件
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &groupID, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventGroupChanged, nil, &groupID, nil); err != nil {
 		logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue bind accounts to group failed: group=%d err=%v", groupID, err)
 	}
 
@@ -1082,7 +1084,7 @@ func (r *groupRepository) BindAccountsToGroup(ctx context.Context, groupID int64
 }
 
 // UpdateSortOrders 批量更新分组排序
-func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []service.GroupSortOrderUpdate) error {
+func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []domain.GroupSortOrderUpdate) error {
 	if len(updates) == 0 {
 		return nil
 	}
@@ -1115,7 +1117,7 @@ func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []servic
 		return err
 	}
 	if existingCount != len(groupIDs) {
-		return service.ErrGroupNotFound
+		return domain.ErrGroupNotFound
 	}
 
 	args := make([]any, 0, len(groupIDs)*2+1)
@@ -1146,11 +1148,11 @@ func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []servic
 		return err
 	}
 	if affected != int64(len(groupIDs)) {
-		return service.ErrGroupNotFound
+		return domain.ErrGroupNotFound
 	}
 
 	for _, id := range groupIDs {
-		if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventGroupChanged, nil, &id, nil); err != nil {
+		if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventGroupChanged, nil, &id, nil); err != nil {
 			logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue group sort update failed: group=%d err=%v", id, err)
 		}
 	}
@@ -1158,8 +1160,8 @@ func (r *groupRepository) UpdateSortOrders(ctx context.Context, updates []servic
 }
 
 func groupReasoningEffortOverLimitValue(raw string) string {
-	if value := service.NormalizeMaxReasoningEffortOverLimit(raw); value != "" {
+	if value := gatewaycore.NormalizeMaxReasoningEffortOverLimit(raw); value != "" {
 		return value
 	}
-	return service.ReasoningEffortOverLimitDowngrade
+	return gatewaycore.ReasoningEffortOverLimitDowngrade
 }

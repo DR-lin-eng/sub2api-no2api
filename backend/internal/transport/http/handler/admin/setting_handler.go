@@ -9,7 +9,14 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appnotification "github.com/DR-lin-eng/sub2api-no2api/internal/application/notification"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	appuserattrs "github.com/DR-lin-eng/sub2api-no2api/internal/application/userattrs"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 
@@ -51,22 +58,22 @@ func firstNonEmpty(values ...string) string {
 
 // SettingHandler 系统设置处理器
 type SettingHandler struct {
-	settingService           *service.SettingService
-	emailService             *service.EmailService
-	turnstileService         *service.TurnstileService
-	opsService               *service.OpsService
-	paymentConfigService     *service.PaymentConfigService
-	paymentService           *service.PaymentService
-	userAttributeService     *service.UserAttributeService
-	notificationEmailService *service.NotificationEmailService
-	totpService              *service.TotpService
-	userService              *service.UserService
-	tempUnschedulableCleaner *service.GlobalTempUnschedulableCleaner
-	openAIGatewayService     *service.OpenAIGatewayService
+	settingService           *appsettings.SettingService
+	emailService             *appnotification.EmailService
+	turnstileService         *identity.TurnstileService
+	opsService               *ops.OpsService
+	paymentConfigService     *paymentapp.PaymentConfigService
+	paymentService           *paymentapp.PaymentService
+	userAttributeService     *appuserattrs.UserAttributeService
+	notificationEmailService *appnotification.NotificationEmailService
+	totpService              *identity.TotpService
+	userService              *identity.UserService
+	tempUnschedulableCleaner *appscheduler.GlobalTempUnschedulableCleaner
+	openAIGatewayService     *gatewaycore.OpenAIGatewayService
 }
 
 // NewSettingHandler 创建系统设置处理器
-func NewSettingHandler(settingService *service.SettingService, emailService *service.EmailService, turnstileService *service.TurnstileService, opsService *service.OpsService, paymentConfigService *service.PaymentConfigService, paymentService *service.PaymentService, userAttributeService *service.UserAttributeService) *SettingHandler {
+func NewSettingHandler(settingService *appsettings.SettingService, emailService *appnotification.EmailService, turnstileService *identity.TurnstileService, opsService *ops.OpsService, paymentConfigService *paymentapp.PaymentConfigService, paymentService *paymentapp.PaymentService, userAttributeService *appuserattrs.UserAttributeService) *SettingHandler {
 	return &SettingHandler{
 		settingService:       settingService,
 		emailService:         emailService,
@@ -80,7 +87,7 @@ func NewSettingHandler(settingService *service.SettingService, emailService *ser
 
 // SetNotificationEmailService attaches the notification template service without changing
 // the constructor signature used by existing unit tests.
-func (h *SettingHandler) SetNotificationEmailService(notificationEmailService *service.NotificationEmailService) {
+func (h *SettingHandler) SetNotificationEmailService(notificationEmailService *appnotification.NotificationEmailService) {
 	h.notificationEmailService = notificationEmailService
 }
 
@@ -88,16 +95,16 @@ func (h *SettingHandler) SetNotificationEmailService(notificationEmailService *s
 // (enable requires the acting admin to have TOTP enabled; disable is itself a
 // step-up gated operation), without changing the constructor signature used by
 // existing unit tests.
-func (h *SettingHandler) SetStepUpDeps(totpService *service.TotpService, userService *service.UserService) {
+func (h *SettingHandler) SetStepUpDeps(totpService *identity.TotpService, userService *identity.UserService) {
 	h.totpService = totpService
 	h.userService = userService
 }
 
-func (h *SettingHandler) SetGlobalTempUnschedulableCleaner(cleaner *service.GlobalTempUnschedulableCleaner) {
+func (h *SettingHandler) SetGlobalTempUnschedulableCleaner(cleaner *appscheduler.GlobalTempUnschedulableCleaner) {
 	h.tempUnschedulableCleaner = cleaner
 }
 
-func (h *SettingHandler) SetOpenAIGatewayService(gateway *service.OpenAIGatewayService) {
+func (h *SettingHandler) SetOpenAIGatewayService(gateway *gatewaycore.OpenAIGatewayService) {
 	h.openAIGatewayService = gateway
 }
 
@@ -126,12 +133,12 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 	}
 
 	// Load payment config
-	var paymentCfg *service.PaymentConfig
+	var paymentCfg *paymentapp.PaymentConfig
 	if h.paymentConfigService != nil {
 		paymentCfg, _ = h.paymentConfigService.GetPaymentConfig(c.Request.Context())
 	}
 	if paymentCfg == nil {
-		paymentCfg = &service.PaymentConfig{}
+		paymentCfg = &paymentapp.PaymentConfig{}
 	}
 	passkeyConfigured, passkeyRPID, passkeyRPOrigins := h.settingService.PasskeyConfiguration()
 
@@ -469,7 +476,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 }
 
 // openaiFastPolicySettingsToDTO converts service -> dto for OpenAI fast policy.
-func openaiFastPolicySettingsToDTO(s *service.OpenAIFastPolicySettings) *dto.OpenAIFastPolicySettings {
+func openaiFastPolicySettingsToDTO(s *appsettings.OpenAIFastPolicySettings) *dto.OpenAIFastPolicySettings {
 	if s == nil {
 		return nil
 	}
@@ -483,26 +490,26 @@ func openaiFastPolicySettingsToDTO(s *service.OpenAIFastPolicySettings) *dto.Ope
 // openaiFastPolicySettingsFromDTO converts dto -> service for OpenAI fast policy.
 //
 // 规范化 ServiceTier：在 DTO 进入 service 层之前统一把空字符串归一为
-// service.OpenAIFastTierAny ("all")，避免管理员保存时空串与 "all" 同时
+// appsettings.OpenAIFastTierAny ("all")，避免管理员保存时空串与 "all" 同时
 // 表达"匹配任意 tier"造成数据库取值的二义性。其它非空值原样透传，由
 // service.SetOpenAIFastPolicySettings 负责合法值校验。
-func openaiFastPolicySettingsFromDTO(s *dto.OpenAIFastPolicySettings) *service.OpenAIFastPolicySettings {
+func openaiFastPolicySettingsFromDTO(s *dto.OpenAIFastPolicySettings) *appsettings.OpenAIFastPolicySettings {
 	if s == nil {
 		return nil
 	}
-	rules := make([]service.OpenAIFastPolicyRule, len(s.Rules))
+	rules := make([]appsettings.OpenAIFastPolicyRule, len(s.Rules))
 	for i, r := range s.Rules {
-		rules[i] = service.OpenAIFastPolicyRule(r)
+		rules[i] = appsettings.OpenAIFastPolicyRule(r)
 		tier := strings.ToLower(strings.TrimSpace(rules[i].ServiceTier))
 		if tier == "" {
-			tier = service.OpenAIFastTierAny
+			tier = appsettings.OpenAIFastTierAny
 		}
 		rules[i].ServiceTier = tier
 	}
-	return &service.OpenAIFastPolicySettings{Rules: rules}
+	return &appsettings.OpenAIFastPolicySettings{Rules: rules}
 }
 
-func loginAgreementDocumentsToDTO(items []service.LoginAgreementDocument) []dto.LoginAgreementDocument {
+func loginAgreementDocumentsToDTO(items []appsettings.LoginAgreementDocument) []dto.LoginAgreementDocument {
 	result := make([]dto.LoginAgreementDocument, 0, len(items))
 	for _, item := range items {
 		result = append(result, dto.LoginAgreementDocument{
@@ -514,15 +521,15 @@ func loginAgreementDocumentsToDTO(items []service.LoginAgreementDocument) []dto.
 	return result
 }
 
-func loginAgreementDocumentsToService(items []dto.LoginAgreementDocument) []service.LoginAgreementDocument {
-	result := make([]service.LoginAgreementDocument, 0, len(items))
+func loginAgreementDocumentsToService(items []dto.LoginAgreementDocument) []appsettings.LoginAgreementDocument {
+	result := make([]appsettings.LoginAgreementDocument, 0, len(items))
 	for _, item := range items {
 		title := strings.TrimSpace(item.Title)
 		content := strings.TrimSpace(item.ContentMD)
 		if title == "" && content == "" {
 			continue
 		}
-		result = append(result, service.LoginAgreementDocument{
+		result = append(result, appsettings.LoginAgreementDocument{
 			ID:        strings.TrimSpace(item.ID),
 			Title:     title,
 			ContentMD: content,
@@ -531,14 +538,14 @@ func loginAgreementDocumentsToService(items []dto.LoginAgreementDocument) []serv
 	return result
 }
 
-func systemSettingsResponseData(settings dto.SystemSettings, authSourceDefaults *service.AuthSourceDefaultSettings) map[string]any {
+func systemSettingsResponseData(settings dto.SystemSettings, authSourceDefaults *appsettings.AuthSourceDefaultSettings) map[string]any {
 	data := make(map[string]any)
 	raw, err := json.Marshal(settings)
 	if err == nil {
 		_ = json.Unmarshal(raw, &data)
 	}
 	if authSourceDefaults == nil {
-		authSourceDefaults = &service.AuthSourceDefaultSettings{}
+		authSourceDefaults = &appsettings.AuthSourceDefaultSettings{}
 	}
 
 	data["auth_source_default_email_balance"] = authSourceDefaults.Email.Balance

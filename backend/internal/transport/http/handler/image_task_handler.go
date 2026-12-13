@@ -11,7 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appmedia "github.com/DR-lin-eng/sub2api-no2api/internal/application/media"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
@@ -21,13 +24,13 @@ import (
 )
 
 type AsyncImageHandler struct {
-	tasks          *service.ImageTaskService
+	tasks          *appmedia.ImageTaskService
 	openAI         *OpenAIGatewayHandler
 	execute        func(platform string, c *gin.Context)
 	executionSlots chan struct{}
 }
 
-func NewAsyncImageHandler(tasks *service.ImageTaskService, openAI *OpenAIGatewayHandler) *AsyncImageHandler {
+func NewAsyncImageHandler(tasks *appmedia.ImageTaskService, openAI *OpenAIGatewayHandler) *AsyncImageHandler {
 	maxInFlight := 1
 	if tasks != nil {
 		maxInFlight = tasks.MaxInFlight()
@@ -35,7 +38,7 @@ func NewAsyncImageHandler(tasks *service.ImageTaskService, openAI *OpenAIGateway
 	return newAsyncImageHandlerWithLimit(tasks, openAI, maxInFlight)
 }
 
-func newAsyncImageHandlerWithLimit(tasks *service.ImageTaskService, openAI *OpenAIGatewayHandler, maxInFlight int) *AsyncImageHandler {
+func newAsyncImageHandlerWithLimit(tasks *appmedia.ImageTaskService, openAI *OpenAIGatewayHandler, maxInFlight int) *AsyncImageHandler {
 	if maxInFlight <= 0 {
 		maxInFlight = 1
 	}
@@ -71,23 +74,23 @@ func (h *AsyncImageHandler) Submit(c *gin.Context) {
 	}
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil || apiKey.UserID <= 0 || apiKey.ID <= 0 {
-		imageTaskError(c, service.ErrImageTaskForbidden)
+		imageTaskError(c, appmedia.ErrImageTaskForbidden)
 		return
 	}
 	platform := ""
 	if apiKey.Group != nil {
 		platform = apiKey.Group.Platform
 	}
-	if platform != service.PlatformOpenAI && platform != service.PlatformGrok {
+	if platform != domain.PlatformOpenAI && platform != domain.PlatformGrok {
 		imageTaskJSONError(c, http.StatusNotFound, "not_found_error", "Images API is not supported for this platform")
 		return
 	}
-	if !service.GroupAllowsMediaStudioGeneration(apiKey, "image") {
-		imageTaskJSONError(c, http.StatusForbidden, "permission_error", service.ImageGenerationPermissionMessage())
+	if !gatewayprotocol.GroupAllowsMediaStudioGeneration(apiKey, "image") {
+		imageTaskJSONError(c, http.StatusForbidden, "permission_error", gatewayprotocol.ImageGenerationPermissionMessage())
 		return
 	}
 	if h == nil || h.tasks == nil || h.execute == nil {
-		imageTaskError(c, service.ErrImageTaskUnavailable)
+		imageTaskError(c, appmedia.ErrImageTaskUnavailable)
 		return
 	}
 	if !h.tryAcquireExecutionSlot() {
@@ -132,7 +135,7 @@ func (h *AsyncImageHandler) Submit(c *gin.Context) {
 	}
 
 	taskCtx, recorder, cancel := newAsyncImageContext(c, body, h.tasks.ExecutionTimeout())
-	task, err := h.tasks.Create(c.Request.Context(), service.ImageTaskOwner{UserID: apiKey.UserID, APIKeyID: apiKey.ID})
+	task, err := h.tasks.Create(c.Request.Context(), domain.ImageTaskOwner{UserID: apiKey.UserID, APIKeyID: apiKey.ID})
 	if err != nil {
 		cancel()
 		imageTaskError(c, err)
@@ -157,7 +160,7 @@ func (h *AsyncImageHandler) Submit(c *gin.Context) {
 	go h.run(task.ID, platform, taskCtx, recorder, cancel)
 }
 
-func (h *AsyncImageHandler) checkSecurityAuditBeforeSubmit(c *gin.Context, apiKey *service.APIKey, platform string, body []byte) bool {
+func (h *AsyncImageHandler) checkSecurityAuditBeforeSubmit(c *gin.Context, apiKey *domain.APIKey, platform string, body []byte) bool {
 	if h == nil || h.openAI == nil {
 		return true
 	}
@@ -168,8 +171,8 @@ func (h *AsyncImageHandler) checkSecurityAuditBeforeSubmit(c *gin.Context, apiKe
 	}
 	model := ""
 	moderationBody := body
-	if platform == service.PlatformGrok {
-		parsed := service.ParseGrokMediaRequest(c.GetHeader("Content-Type"), body)
+	if platform == domain.PlatformGrok {
+		parsed := grokupstream.ParseGrokMediaRequest(c.GetHeader("Content-Type"), body)
 		model, moderationBody = parsed.Model, parsed.ModerationBody()
 	} else if h.openAI.gatewayService != nil {
 		parsed, err := h.openAI.gatewayService.ParseOpenAIImagesRequest(c, body)
@@ -185,7 +188,7 @@ func (h *AsyncImageHandler) checkSecurityAuditBeforeSubmit(c *gin.Context, apiKe
 	}
 	reqLog := requestLogger(c, "handler.async_image.security_audit",
 		zap.Int64("user_id", subject.UserID), zap.Int64("api_key_id", apiKey.ID), zap.String("model", model))
-	decision := h.openAI.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIImages, model, moderationBody)
+	decision := h.openAI.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIImages, model, moderationBody)
 	if decision != nil && !decision.AllowNextStage {
 		h.openAI.openAISecurityAuditError(c, decision)
 		return false
@@ -223,16 +226,16 @@ func (h *AsyncImageHandler) Get(c *gin.Context) {
 	}
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil || apiKey.UserID <= 0 || apiKey.ID <= 0 {
-		imageTaskError(c, service.ErrImageTaskForbidden)
+		imageTaskError(c, appmedia.ErrImageTaskForbidden)
 		return
 	}
-	task, err := h.tasks.Get(c.Request.Context(), service.ImageTaskOwner{UserID: apiKey.UserID, APIKeyID: apiKey.ID}, c.Param("task_id"))
+	task, err := h.tasks.Get(c.Request.Context(), domain.ImageTaskOwner{UserID: apiKey.UserID, APIKeyID: apiKey.ID}, c.Param("task_id"))
 	if err != nil {
 		imageTaskError(c, err)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	if task.Status == service.ImageTaskStatusProcessing {
+	if task.Status == appmedia.ImageTaskStatusProcessing {
 		c.Header("Retry-After", "3")
 	}
 	c.JSON(http.StatusOK, task)
@@ -242,8 +245,8 @@ func (h *AsyncImageHandler) validateRequest(c *gin.Context, platform string, bod
 	if h.openAI == nil || h.openAI.gatewayService == nil {
 		return nil
 	}
-	if platform == service.PlatformGrok {
-		parsed := service.ParseGrokMediaRequest(c.GetHeader("Content-Type"), body)
+	if platform == domain.PlatformGrok {
+		parsed := grokupstream.ParseGrokMediaRequest(c.GetHeader("Content-Type"), body)
 		if strings.TrimSpace(parsed.Model) == "" {
 			return errors.New("model is required")
 		}
@@ -264,7 +267,7 @@ func (h *AsyncImageHandler) executeWithGateway(platform string, c *gin.Context) 
 		imageTaskJSONError(c, http.StatusServiceUnavailable, "api_error", "image gateway is unavailable")
 		return
 	}
-	if platform == service.PlatformGrok {
+	if platform == domain.PlatformGrok {
 		h.openAI.GrokImages(c)
 		return
 	}

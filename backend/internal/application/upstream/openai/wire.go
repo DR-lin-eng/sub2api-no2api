@@ -7,7 +7,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/google/wire"
-	redis "github.com/redis/go-redis/v9"
 )
 
 // ProvideOpenAIOAuthService creates OpenAIOAuthService with shared flow state and privacy support.
@@ -15,11 +14,11 @@ func ProvideOpenAIOAuthService(
 	proxyRepo ports.ProxyRepository,
 	oauthClient ports.OpenAIOAuthClient,
 	privacyClientFactory gatewayprotocol.PrivacyClientFactory,
-	redisClient *redis.Client,
+	sessionStore *openai.SessionStore,
 	cfg *config.Config,
 ) *OpenAIOAuthService {
 	svc := &OpenAIOAuthService{
-		sessionStore: openai.NewRedisSessionStore(redisClient),
+		sessionStore: sessionStore,
 		proxyRepo:    proxyRepo,
 		oauthClient:  oauthClient,
 		cfg:          cfg,

@@ -6,18 +6,20 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 // userPlatformQuotaServiceAdapter 将 repository 层的 userPlatformQuotaRepository
-// 适配为 service.UserPlatformQuotaRepository 接口（返回 *service.UserPlatformQuotaRecord）。
+// 适配为 ports.UserPlatformQuotaRepository 接口（返回 *domain.UserPlatformQuotaRecord）。
 type userPlatformQuotaServiceAdapter struct {
 	inner *userPlatformQuotaRepository
 }
 
 // NewUserPlatformQuotaServiceAdapter 将 UserPlatformQuotaRepository 实现包装为
-// 满足 service.UserPlatformQuotaRepository 接口的适配器。
-func NewUserPlatformQuotaServiceAdapter(repo UserPlatformQuotaRepository) service.UserPlatformQuotaRepository {
+// 满足 ports.UserPlatformQuotaRepository 接口的适配器。
+func NewUserPlatformQuotaServiceAdapter(repo UserPlatformQuotaRepository) ports.UserPlatformQuotaRepository {
 	impl, ok := repo.(*userPlatformQuotaRepository)
 	if !ok {
 		// 非标准实现（如测试 fake），通过通用适配器包装
@@ -26,7 +28,7 @@ func NewUserPlatformQuotaServiceAdapter(repo UserPlatformQuotaRepository) servic
 	return &userPlatformQuotaServiceAdapter{inner: impl}
 }
 
-func (a *userPlatformQuotaServiceAdapter) GetByUserPlatform(ctx context.Context, userID int64, platform string) (*service.UserPlatformQuotaRecord, error) {
+func (a *userPlatformQuotaServiceAdapter) GetByUserPlatform(ctx context.Context, userID int64, platform string) (*domain.UserPlatformQuotaRecord, error) {
 	rec, err := a.inner.GetByUserPlatform(ctx, userID, platform)
 	if err != nil || rec == nil {
 		return nil, err
@@ -40,14 +42,14 @@ func (a *userPlatformQuotaServiceAdapter) IncrementUsageWithReset(ctx context.Co
 }
 
 // ListByUser 查询用户的所有平台配额记录。
-func (a *userPlatformQuotaServiceAdapter) ListByUser(ctx context.Context, userID int64) ([]service.UserPlatformQuotaRecord, error) {
+func (a *userPlatformQuotaServiceAdapter) ListByUser(ctx context.Context, userID int64) ([]domain.UserPlatformQuotaRecord, error) {
 	rows, err := a.inner.ListByUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]service.UserPlatformQuotaRecord, len(rows))
+	out := make([]domain.UserPlatformQuotaRecord, len(rows))
 	for i, r := range rows {
-		out[i] = service.UserPlatformQuotaRecord{
+		out[i] = domain.UserPlatformQuotaRecord{
 			UserID:             r.UserID,
 			Platform:           r.Platform,
 			DailyLimitUSD:      r.DailyLimitUSD,
@@ -64,7 +66,7 @@ func (a *userPlatformQuotaServiceAdapter) ListByUser(ctx context.Context, userID
 	return out, nil
 }
 
-func (a *userPlatformQuotaServiceAdapter) ListByUsers(ctx context.Context, userIDs []int64) (map[int64][]service.UserPlatformQuotaRecord, error) {
+func (a *userPlatformQuotaServiceAdapter) ListByUsers(ctx context.Context, userIDs []int64) (map[int64][]domain.UserPlatformQuotaRecord, error) {
 	rowsByUser, err := a.inner.ListByUsers(ctx, userIDs)
 	if err != nil {
 		return nil, err
@@ -72,8 +74,8 @@ func (a *userPlatformQuotaServiceAdapter) ListByUsers(ctx context.Context, userI
 	return toServiceRecordsByUser(rowsByUser), nil
 }
 
-// BulkInsertInitial 将 service.UserPlatformQuotaRecord 切片转换后调用底层 repo。
-func (a *userPlatformQuotaServiceAdapter) BulkInsertInitial(ctx context.Context, records []service.UserPlatformQuotaRecord) error {
+// BulkInsertInitial 将 domain.UserPlatformQuotaRecord 切片转换后调用底层 repo。
+func (a *userPlatformQuotaServiceAdapter) BulkInsertInitial(ctx context.Context, records []domain.UserPlatformQuotaRecord) error {
 	repoRecords := make([]UserPlatformQuotaRecord, len(records))
 	for i, r := range records {
 		repoRecords[i] = UserPlatformQuotaRecord{
@@ -88,7 +90,7 @@ func (a *userPlatformQuotaServiceAdapter) BulkInsertInitial(ctx context.Context,
 }
 
 // UpsertForUser 全量替换该用户所有平台限额。
-func (a *userPlatformQuotaServiceAdapter) UpsertForUser(ctx context.Context, userID int64, records []service.UserPlatformQuotaRecord) error {
+func (a *userPlatformQuotaServiceAdapter) UpsertForUser(ctx context.Context, userID int64, records []domain.UserPlatformQuotaRecord) error {
 	repoRecords := toRepoRecords(records)
 	return a.inner.UpsertForUser(ctx, userID, repoRecords)
 }
@@ -97,14 +99,14 @@ func (a *userPlatformQuotaServiceAdapter) UpsertForUser(ctx context.Context, use
 func (a *userPlatformQuotaServiceAdapter) ResetExpiredWindow(ctx context.Context, userID int64, platform string, window string, newStart time.Time) error {
 	err := a.inner.ResetExpiredWindow(ctx, userID, platform, window, newStart)
 	if errors.Is(err, ErrUserPlatformQuotaNotFound) {
-		return fmt.Errorf("%w: %w", service.ErrUserPlatformQuotaNotFound, err)
+		return fmt.Errorf("%w: %w", domain.ErrUserPlatformQuotaNotFound, err)
 	}
 	return err
 }
 
-// BatchSnapshotUsage 转换 []service.UserPlatformQuotaSnapshot → []UserPlatformQuotaSnapshot，
+// BatchSnapshotUsage 转换 []domain.UserPlatformQuotaSnapshot → []UserPlatformQuotaSnapshot，
 // 调底层 repo，并将 repository FK sentinel 包装为 service sentinel。
-func (a *userPlatformQuotaServiceAdapter) BatchSnapshotUsage(ctx context.Context, snapshots []service.UserPlatformQuotaSnapshot, now time.Time) error {
+func (a *userPlatformQuotaServiceAdapter) BatchSnapshotUsage(ctx context.Context, snapshots []domain.UserPlatformQuotaSnapshot, now time.Time) error {
 	repoSnaps := make([]UserPlatformQuotaSnapshot, len(snapshots))
 	for i, s := range snapshots {
 		repoSnaps[i] = UserPlatformQuotaSnapshot{
@@ -120,7 +122,7 @@ func (a *userPlatformQuotaServiceAdapter) BatchSnapshotUsage(ctx context.Context
 	}
 	err := a.inner.BatchSnapshotUsage(ctx, repoSnaps, now)
 	if errors.Is(err, ErrUserPlatformQuotaFKViolation) {
-		return fmt.Errorf("%w: %v", service.ErrUserPlatformQuotaFKViolation, err)
+		return fmt.Errorf("%w: %v", appbilling.ErrUserPlatformQuotaFKViolation, err)
 	}
 	return err
 }
@@ -130,7 +132,7 @@ type genericUserPlatformQuotaAdapter struct {
 	inner UserPlatformQuotaRepository
 }
 
-func (a *genericUserPlatformQuotaAdapter) GetByUserPlatform(ctx context.Context, userID int64, platform string) (*service.UserPlatformQuotaRecord, error) {
+func (a *genericUserPlatformQuotaAdapter) GetByUserPlatform(ctx context.Context, userID int64, platform string) (*domain.UserPlatformQuotaRecord, error) {
 	rec, err := a.inner.GetByUserPlatform(ctx, userID, platform)
 	if err != nil || rec == nil {
 		return nil, err
@@ -144,14 +146,14 @@ func (a *genericUserPlatformQuotaAdapter) IncrementUsageWithReset(ctx context.Co
 }
 
 // ListByUser 查询用户的所有平台配额记录（通用 adapter 实现）。
-func (a *genericUserPlatformQuotaAdapter) ListByUser(ctx context.Context, userID int64) ([]service.UserPlatformQuotaRecord, error) {
+func (a *genericUserPlatformQuotaAdapter) ListByUser(ctx context.Context, userID int64) ([]domain.UserPlatformQuotaRecord, error) {
 	rows, err := a.inner.ListByUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]service.UserPlatformQuotaRecord, len(rows))
+	out := make([]domain.UserPlatformQuotaRecord, len(rows))
 	for i, r := range rows {
-		out[i] = service.UserPlatformQuotaRecord{
+		out[i] = domain.UserPlatformQuotaRecord{
 			UserID:             r.UserID,
 			Platform:           r.Platform,
 			DailyLimitUSD:      r.DailyLimitUSD,
@@ -168,7 +170,7 @@ func (a *genericUserPlatformQuotaAdapter) ListByUser(ctx context.Context, userID
 	return out, nil
 }
 
-func (a *genericUserPlatformQuotaAdapter) ListByUsers(ctx context.Context, userIDs []int64) (map[int64][]service.UserPlatformQuotaRecord, error) {
+func (a *genericUserPlatformQuotaAdapter) ListByUsers(ctx context.Context, userIDs []int64) (map[int64][]domain.UserPlatformQuotaRecord, error) {
 	type batchReader interface {
 		ListByUsers(context.Context, []int64) (map[int64][]UserPlatformQuotaRecord, error)
 	}
@@ -180,7 +182,7 @@ func (a *genericUserPlatformQuotaAdapter) ListByUsers(ctx context.Context, userI
 		return toServiceRecordsByUser(rowsByUser), nil
 	}
 
-	out := make(map[int64][]service.UserPlatformQuotaRecord, len(userIDs))
+	out := make(map[int64][]domain.UserPlatformQuotaRecord, len(userIDs))
 	for _, userID := range userIDs {
 		rows, err := a.ListByUser(ctx, userID)
 		if err != nil {
@@ -191,8 +193,8 @@ func (a *genericUserPlatformQuotaAdapter) ListByUsers(ctx context.Context, userI
 	return out, nil
 }
 
-// BulkInsertInitial 将 service.UserPlatformQuotaRecord 切片转换后调用底层 generic repo。
-func (a *genericUserPlatformQuotaAdapter) BulkInsertInitial(ctx context.Context, records []service.UserPlatformQuotaRecord) error {
+// BulkInsertInitial 将 domain.UserPlatformQuotaRecord 切片转换后调用底层 generic repo。
+func (a *genericUserPlatformQuotaAdapter) BulkInsertInitial(ctx context.Context, records []domain.UserPlatformQuotaRecord) error {
 	repoRecords := make([]UserPlatformQuotaRecord, len(records))
 	for i, r := range records {
 		repoRecords[i] = UserPlatformQuotaRecord{
@@ -207,7 +209,7 @@ func (a *genericUserPlatformQuotaAdapter) BulkInsertInitial(ctx context.Context,
 }
 
 // UpsertForUser 全量替换（通用 adapter 实现）。
-func (a *genericUserPlatformQuotaAdapter) UpsertForUser(ctx context.Context, userID int64, records []service.UserPlatformQuotaRecord) error {
+func (a *genericUserPlatformQuotaAdapter) UpsertForUser(ctx context.Context, userID int64, records []domain.UserPlatformQuotaRecord) error {
 	repoRecords := toRepoRecords(records)
 	return a.inner.UpsertForUser(ctx, userID, repoRecords)
 }
@@ -216,14 +218,14 @@ func (a *genericUserPlatformQuotaAdapter) UpsertForUser(ctx context.Context, use
 func (a *genericUserPlatformQuotaAdapter) ResetExpiredWindow(ctx context.Context, userID int64, platform string, window string, newStart time.Time) error {
 	err := a.inner.ResetExpiredWindow(ctx, userID, platform, window, newStart)
 	if errors.Is(err, ErrUserPlatformQuotaNotFound) {
-		return fmt.Errorf("%w: %w", service.ErrUserPlatformQuotaNotFound, err)
+		return fmt.Errorf("%w: %w", domain.ErrUserPlatformQuotaNotFound, err)
 	}
 	return err
 }
 
-// BatchSnapshotUsage 转换 []service.UserPlatformQuotaSnapshot → []UserPlatformQuotaSnapshot（通用 adapter），
+// BatchSnapshotUsage 转换 []domain.UserPlatformQuotaSnapshot → []UserPlatformQuotaSnapshot（通用 adapter），
 // 并将 repository FK sentinel 包装为 service sentinel。
-func (a *genericUserPlatformQuotaAdapter) BatchSnapshotUsage(ctx context.Context, snapshots []service.UserPlatformQuotaSnapshot, now time.Time) error {
+func (a *genericUserPlatformQuotaAdapter) BatchSnapshotUsage(ctx context.Context, snapshots []domain.UserPlatformQuotaSnapshot, now time.Time) error {
 	repoSnaps := make([]UserPlatformQuotaSnapshot, len(snapshots))
 	for i, s := range snapshots {
 		repoSnaps[i] = UserPlatformQuotaSnapshot{
@@ -239,14 +241,14 @@ func (a *genericUserPlatformQuotaAdapter) BatchSnapshotUsage(ctx context.Context
 	}
 	err := a.inner.BatchSnapshotUsage(ctx, repoSnaps, now)
 	if errors.Is(err, ErrUserPlatformQuotaFKViolation) {
-		return fmt.Errorf("%w: %v", service.ErrUserPlatformQuotaFKViolation, err)
+		return fmt.Errorf("%w: %v", appbilling.ErrUserPlatformQuotaFKViolation, err)
 	}
 	return err
 }
 
-// toServiceRecord 将 repository.UserPlatformQuotaRecord 转换为 service.UserPlatformQuotaRecord。
-func toServiceRecord(rec *UserPlatformQuotaRecord) *service.UserPlatformQuotaRecord {
-	return &service.UserPlatformQuotaRecord{
+// toServiceRecord 将 repository.UserPlatformQuotaRecord 转换为 domain.UserPlatformQuotaRecord。
+func toServiceRecord(rec *UserPlatformQuotaRecord) *domain.UserPlatformQuotaRecord {
+	return &domain.UserPlatformQuotaRecord{
 		UserID:             rec.UserID,
 		Platform:           rec.Platform,
 		DailyLimitUSD:      rec.DailyLimitUSD,
@@ -261,10 +263,10 @@ func toServiceRecord(rec *UserPlatformQuotaRecord) *service.UserPlatformQuotaRec
 	}
 }
 
-func toServiceRecordsByUser(rowsByUser map[int64][]UserPlatformQuotaRecord) map[int64][]service.UserPlatformQuotaRecord {
-	out := make(map[int64][]service.UserPlatformQuotaRecord, len(rowsByUser))
+func toServiceRecordsByUser(rowsByUser map[int64][]UserPlatformQuotaRecord) map[int64][]domain.UserPlatformQuotaRecord {
+	out := make(map[int64][]domain.UserPlatformQuotaRecord, len(rowsByUser))
 	for userID, rows := range rowsByUser {
-		converted := make([]service.UserPlatformQuotaRecord, 0, len(rows))
+		converted := make([]domain.UserPlatformQuotaRecord, 0, len(rows))
 		for i := range rows {
 			converted = append(converted, *toServiceRecord(&rows[i]))
 		}
@@ -273,8 +275,8 @@ func toServiceRecordsByUser(rowsByUser map[int64][]UserPlatformQuotaRecord) map[
 	return out
 }
 
-// toRepoRecords 将 service.UserPlatformQuotaRecord 切片转换为 repository.UserPlatformQuotaRecord（含 limit 字段，含 usage/window_start）。
-func toRepoRecords(records []service.UserPlatformQuotaRecord) []UserPlatformQuotaRecord {
+// toRepoRecords 将 domain.UserPlatformQuotaRecord 切片转换为 repository.UserPlatformQuotaRecord（含 limit 字段，含 usage/window_start）。
+func toRepoRecords(records []domain.UserPlatformQuotaRecord) []UserPlatformQuotaRecord {
 	out := make([]UserPlatformQuotaRecord, len(records))
 	for i, r := range records {
 		out[i] = UserPlatformQuotaRecord{

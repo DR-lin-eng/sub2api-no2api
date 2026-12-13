@@ -15,7 +15,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/mailutil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/google/uuid"
-	redis "github.com/redis/go-redis/v9"
 	cron "github.com/robfig/cron/v3"
 )
 
@@ -25,25 +24,16 @@ const (
 	opsScheduledReportLeaderLockKeyDefault = "ops:scheduled_reports:leader"
 	opsScheduledReportLeaderLockTTLDefault = 5 * time.Minute
 
-	opsScheduledReportLastRunKeyPrefix = "ops:scheduled_reports:last_run:"
-
 	opsScheduledReportTickInterval = 1 * time.Minute
 )
 
 var opsScheduledReportCronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
-var opsScheduledReportReleaseScript = redis.NewScript(`
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-  return redis.call("DEL", KEYS[1])
-end
-return 0
-`)
-
 type OpsScheduledReportService struct {
 	opsService   *OpsService
 	userService  OpsAdminReader
 	emailService OpsMailSender
-	redisClient  *redis.Client
+	cache        ReportCache
 	cfg          *config.Config
 
 	instanceID string
@@ -63,7 +53,7 @@ func NewOpsScheduledReportService(
 	opsService *OpsService,
 	userService OpsAdminReader,
 	emailService OpsMailSender,
-	redisClient *redis.Client,
+	cache ReportCache,
 	cfg *config.Config,
 ) *OpsScheduledReportService {
 	lockOn := cfg == nil || strings.TrimSpace(cfg.RunMode) != config.RunModeSimple
@@ -78,7 +68,7 @@ func NewOpsScheduledReportService(
 		opsService:   opsService,
 		userService:  nilcontract.Normalize(userService),
 		emailService: nilcontract.Normalize(emailService),
-		redisClient:  redisClient,
+		cache:        nilcontract.Normalize(cache),
 		cfg:          cfg,
 
 		instanceID:        uuid.NewString(),
@@ -793,7 +783,7 @@ func (s *OpsScheduledReportService) tryAcquireLeaderLock(ctx context.Context) (f
 	if s == nil || !s.distributedLockOn {
 		return nil, true
 	}
-	if s.redisClient == nil {
+	if s.cache == nil {
 		s.warnNoRedisOnce.Do(func() {
 			log.Printf("[OpsScheduledReport] redis not configured; running without distributed lock")
 		})
@@ -812,7 +802,7 @@ func (s *OpsScheduledReportService) tryAcquireLeaderLock(ctx context.Context) (f
 		ttl = 5 * time.Minute
 	}
 
-	ok, err := s.redisClient.SetNX(ctx, key, s.instanceID, ttl).Result()
+	ok, err := s.cache.TryAcquireLeaderLock(ctx, key, s.instanceID, ttl)
 	if err != nil {
 		// Prefer fail-closed to avoid duplicate report sends when Redis is flaky.
 		log.Printf("[OpsScheduledReport] leader lock SetNX failed; skipping this cycle: %v", err)
@@ -822,29 +812,22 @@ func (s *OpsScheduledReportService) tryAcquireLeaderLock(ctx context.Context) (f
 		return nil, false
 	}
 	return func() {
-		_, _ = opsScheduledReportReleaseScript.Run(ctx, s.redisClient, []string{key}, s.instanceID).Result()
+		_ = s.cache.ReleaseLeaderLock(ctx, key, s.instanceID)
 	}, true
 }
 
 func (s *OpsScheduledReportService) getLastRunAt(ctx context.Context, reportType string) time.Time {
-	if s == nil || s.redisClient == nil {
+	if s == nil || s.cache == nil {
 		return time.Time{}
 	}
 	kind := strings.TrimSpace(reportType)
 	if kind == "" {
 		return time.Time{}
 	}
-	key := opsScheduledReportLastRunKeyPrefix + kind
-
-	raw, err := s.redisClient.Get(ctx, key).Result()
-	if err != nil || strings.TrimSpace(raw) == "" {
+	last, err := s.cache.LastReportRun(ctx, kind)
+	if err != nil || last.IsZero() {
 		return time.Time{}
 	}
-	sec, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	if err != nil || sec <= 0 {
-		return time.Time{}
-	}
-	last := time.Unix(sec, 0)
 	// Cron schedules are interpreted in the configured timezone (s.loc). Ensure the base time
 	// passed into cron.Next() uses the same location; otherwise the job will drift by timezone
 	// offset (e.g. Asia/Shanghai default would run 8h later after the first execution).
@@ -855,7 +838,7 @@ func (s *OpsScheduledReportService) getLastRunAt(ctx context.Context, reportType
 }
 
 func (s *OpsScheduledReportService) setLastRunAt(ctx context.Context, reportType string, t time.Time) {
-	if s == nil || s.redisClient == nil {
+	if s == nil || s.cache == nil {
 		return
 	}
 	kind := strings.TrimSpace(reportType)
@@ -865,8 +848,7 @@ func (s *OpsScheduledReportService) setLastRunAt(ctx context.Context, reportType
 	if t.IsZero() {
 		t = time.Now().UTC()
 	}
-	key := opsScheduledReportLastRunKeyPrefix + kind
-	_ = s.redisClient.Set(ctx, key, strconv.FormatInt(t.UTC().Unix(), 10), 14*24*time.Hour).Err()
+	_ = s.cache.SaveLastReportRun(ctx, kind, t)
 }
 
 func (s *OpsScheduledReportService) recordHeartbeatSuccess(runAt time.Time, duration time.Duration, result string) {

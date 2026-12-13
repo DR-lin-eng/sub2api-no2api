@@ -8,7 +8,11 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 )
 
@@ -20,13 +24,13 @@ type usageBillingRepository struct {
 	db *sql.DB
 }
 
-func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB) service.UsageBillingRepository {
+func NewUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB) ports.UsageBillingRepository {
 	return &usageBillingRepository{db: sqlDB}
 }
 
-func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBillingCommand) (_ *service.UsageBillingApplyResult, err error) {
+func (r *usageBillingRepository) Apply(ctx context.Context, cmd *domain.UsageBillingCommand) (_ *domain.UsageBillingApplyResult, err error) {
 	if cmd == nil {
-		return &service.UsageBillingApplyResult{}, nil
+		return &domain.UsageBillingApplyResult{}, nil
 	}
 	if r == nil || r.db == nil {
 		return nil, errors.New("usage billing repository db is nil")
@@ -34,7 +38,7 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 
 	cmd.Normalize()
 	if cmd.RequestID == "" {
-		return nil, service.ErrUsageBillingRequestIDRequired
+		return nil, appbilling.ErrUsageBillingRequestIDRequired
 	}
 
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -52,10 +56,10 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 		return nil, err
 	}
 	if !applied {
-		return &service.UsageBillingApplyResult{Applied: false}, nil
+		return &domain.UsageBillingApplyResult{Applied: false}, nil
 	}
 
-	result := &service.UsageBillingApplyResult{Applied: true}
+	result := &domain.UsageBillingApplyResult{Applied: true}
 	if err := r.applyUsageBillingEffects(ctx, tx, cmd, result); err != nil {
 		return nil, err
 	}
@@ -67,7 +71,7 @@ func (r *usageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBi
 	return result, nil
 }
 
-func (r *usageBillingRepository) claimUsageBillingKey(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand) (bool, error) {
+func (r *usageBillingRepository) claimUsageBillingKey(ctx context.Context, tx *sql.Tx, cmd *domain.UsageBillingCommand) (bool, error) {
 	return r.claimUsageBillingRequest(ctx, tx, cmd.RequestID, cmd.APIKeyID, cmd.RequestFingerprint)
 }
 
@@ -89,7 +93,7 @@ func (r *usageBillingRepository) claimUsageBillingRequest(ctx context.Context, t
 			return false, err
 		}
 		if strings.TrimSpace(existingFingerprint) != strings.TrimSpace(requestFingerprint) {
-			return false, service.ErrUsageBillingRequestConflict
+			return false, domain.ErrUsageBillingRequestConflict
 		}
 		return false, nil
 	}
@@ -104,7 +108,7 @@ func (r *usageBillingRepository) claimUsageBillingRequest(ctx context.Context, t
 	`, requestID, apiKeyID).Scan(&archivedFingerprint)
 	if err == nil {
 		if strings.TrimSpace(archivedFingerprint) != strings.TrimSpace(requestFingerprint) {
-			return false, service.ErrUsageBillingRequestConflict
+			return false, domain.ErrUsageBillingRequestConflict
 		}
 		return false, nil
 	}
@@ -114,32 +118,32 @@ func (r *usageBillingRepository) claimUsageBillingRequest(ctx context.Context, t
 	return true, nil
 }
 
-func (r *usageBillingRepository) ReserveBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func (r *usageBillingRepository) ReserveBatchImageBalance(ctx context.Context, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	return r.applyBatchImageBalanceHold(ctx, cmd, reserveUsageBillingBatchImageBalance)
 }
 
-func (r *usageBillingRepository) CaptureBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func (r *usageBillingRepository) CaptureBatchImageBalance(ctx context.Context, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	return r.applyBatchImageBalanceHold(ctx, cmd, captureUsageBillingBatchImageBalance)
 }
 
-func (r *usageBillingRepository) ReleaseBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func (r *usageBillingRepository) ReleaseBatchImageBalance(ctx context.Context, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	return r.applyBatchImageBalanceHold(ctx, cmd, releaseUsageBillingBatchImageBalance)
 }
 
 func (r *usageBillingRepository) applyBatchImageBalanceHold(
 	ctx context.Context,
-	cmd *service.BatchImageBalanceHoldCommand,
-	apply func(context.Context, *sql.Tx, *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error),
-) (_ *service.BatchImageBalanceHoldResult, err error) {
+	cmd *domain.BatchImageBalanceHoldCommand,
+	apply func(context.Context, *sql.Tx, *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error),
+) (_ *domain.BatchImageBalanceHoldResult, err error) {
 	if cmd == nil {
-		return &service.BatchImageBalanceHoldResult{}, nil
+		return &domain.BatchImageBalanceHoldResult{}, nil
 	}
 	if r == nil || r.db == nil {
 		return nil, errors.New("usage billing repository db is nil")
 	}
 	cmd.Normalize()
 	if cmd.RequestID == "" {
-		return nil, service.ErrUsageBillingRequestIDRequired
+		return nil, appbilling.ErrUsageBillingRequestIDRequired
 	}
 
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -157,7 +161,7 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 		return nil, err
 	}
 	if !applied {
-		return &service.BatchImageBalanceHoldResult{Applied: false}, nil
+		return &domain.BatchImageBalanceHoldResult{Applied: false}, nil
 	}
 
 	result, err := apply(ctx, tx, cmd)
@@ -165,7 +169,7 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 		return nil, err
 	}
 	if result == nil {
-		result = &service.BatchImageBalanceHoldResult{}
+		result = &domain.BatchImageBalanceHoldResult{}
 	}
 	result.Applied = true
 
@@ -176,7 +180,7 @@ func (r *usageBillingRepository) applyBatchImageBalanceHold(
 	return result, nil
 }
 
-func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, tx *sql.Tx, cmd *service.UsageBillingCommand, result *service.UsageBillingApplyResult) error {
+func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, tx *sql.Tx, cmd *domain.UsageBillingCommand, result *domain.UsageBillingApplyResult) error {
 	if cmd.SubscriptionCost > 0 && cmd.SubscriptionID != nil {
 		if err := incrementUsageBillingSubscription(ctx, tx, *cmd.SubscriptionID, cmd.SubscriptionCost); err != nil {
 			return err
@@ -195,21 +199,21 @@ func (r *usageBillingRepository) applyUsageBillingEffects(ctx context.Context, t
 	// A key deleted during an in-flight request must not roll back the other billing effects.
 	if cmd.APIKeyQuotaCost > 0 {
 		exhausted, err := incrementUsageBillingAPIKeyQuota(ctx, tx, cmd.APIKeyID, cmd.APIKeyQuotaCost)
-		if err != nil && !errors.Is(err, service.ErrAPIKeyNotFound) {
+		if err != nil && !errors.Is(err, domain.ErrAPIKeyNotFound) {
 			return err
 		}
 		result.APIKeyQuotaExhausted = exhausted
 	}
 
 	if cmd.APIKeyRateLimitCost > 0 {
-		if err := incrementUsageBillingAPIKeyRateLimit(ctx, tx, cmd.APIKeyID, cmd.APIKeyRateLimitCost); err != nil && !errors.Is(err, service.ErrAPIKeyNotFound) {
+		if err := incrementUsageBillingAPIKeyRateLimit(ctx, tx, cmd.APIKeyID, cmd.APIKeyRateLimitCost); err != nil && !errors.Is(err, domain.ErrAPIKeyNotFound) {
 			return err
 		}
 	}
 
-	if cmd.AccountQuotaCost > 0 && service.AccountTypeSupportsQuota(cmd.AccountType) {
+	if cmd.AccountQuotaCost > 0 && domain.AccountTypeSupportsQuota(cmd.AccountType) {
 		quotaState, err := incrementUsageBillingAccountQuotaWithLimits(ctx, tx, cmd.AccountID, cmd.AccountQuotaCost, cmd.AccountQuotaHasDailyLimit, cmd.AccountQuotaHasWeeklyLimit)
-		if err != nil && !errors.Is(err, service.ErrAccountNotFound) {
+		if err != nil && !errors.Is(err, domain.ErrAccountNotFound) {
 			return err
 		}
 		result.QuotaState = quotaState
@@ -291,7 +295,7 @@ func incrementUsageBillingSubscription(ctx context.Context, tx *sql.Tx, subscrip
 	if affected > 0 {
 		return nil
 	}
-	return service.ErrSubscriptionNotFound
+	return domain.ErrSubscriptionNotFound
 }
 
 func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, amount float64) (float64, bool, error) {
@@ -318,7 +322,7 @@ func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, am
 		RETURNING balance
 	`, amount, userID).Scan(&newBalance)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, service.ErrUserNotFound
+		return 0, false, domain.ErrUserNotFound
 	}
 	if err != nil {
 		return 0, false, err
@@ -326,9 +330,9 @@ func deductUsageBillingBalance(ctx context.Context, tx *sql.Tx, userID int64, am
 	return newBalance, false, nil
 }
 
-func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	if cmd.HoldAmount <= 0 {
-		return &service.BatchImageBalanceHoldResult{}, nil
+		return &domain.BatchImageBalanceHoldResult{}, nil
 	}
 	var balance, frozen float64
 	err := tx.QueryRowContext(ctx, `
@@ -340,7 +344,7 @@ func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
-		return &service.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
+		return &domain.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -348,17 +352,17 @@ func reserveUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 	if exists, existsErr := userExistsForBilling(ctx, tx, cmd.UserID); existsErr != nil {
 		return nil, existsErr
 	} else if !exists {
-		return nil, service.ErrUserNotFound
+		return nil, domain.ErrUserNotFound
 	}
-	return nil, service.ErrBatchImageInsufficientBalance
+	return nil, domain.ErrBatchImageInsufficientBalance
 }
 
-func captureUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func captureUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	if cmd.HoldAmount <= 0 && cmd.ActualAmount <= 0 {
-		return &service.BatchImageBalanceHoldResult{}, nil
+		return &domain.BatchImageBalanceHoldResult{}, nil
 	}
 	if cmd.ActualAmount-cmd.HoldAmount > 0.00000001 {
-		return nil, service.ErrBatchImageSettlementCostExceedsHold
+		return nil, domain.ErrBatchImageSettlementCostExceedsHold
 	}
 	var balance, frozen float64
 	err := tx.QueryRowContext(ctx, `
@@ -372,7 +376,7 @@ func captureUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.ActualAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
-		return &service.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
+		return &domain.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -380,24 +384,24 @@ func captureUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 	if exists, existsErr := userExistsForBilling(ctx, tx, cmd.UserID); existsErr != nil {
 		return nil, existsErr
 	} else if !exists {
-		return nil, service.ErrUserNotFound
+		return nil, domain.ErrUserNotFound
 	}
 	return nil, errors.New("batch image frozen balance is insufficient")
 }
 
-func releaseUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func releaseUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	if cmd.HoldAmount <= 0 {
-		return &service.BatchImageBalanceHoldResult{}, nil
+		return &domain.BatchImageBalanceHoldResult{}, nil
 	}
 	// 释放前校验该 job 确实预留过 hold（hold request id 已被 claim），
 	// 防止从未成功冻结的 job 触发"幻影释放"，从其他用户的冻结资金池中凭空生成余额。
-	held, heldErr := batchImageHoldClaimExists(ctx, tx, service.BatchImageHoldRequestID(cmd.BatchID), cmd.APIKeyID)
+	held, heldErr := batchImageHoldClaimExists(ctx, tx, batchimage.BatchImageHoldRequestID(cmd.BatchID), cmd.APIKeyID)
 	if heldErr != nil {
 		return nil, heldErr
 	}
 	if !held {
 		logger.LegacyPrintf("repository.usage_billing", "[BatchImage] release skipped, hold was never reserved: batch=%s", cmd.BatchID)
-		return &service.BatchImageBalanceHoldResult{}, nil
+		return &domain.BatchImageBalanceHoldResult{}, nil
 	}
 	var balance, frozen float64
 	err := tx.QueryRowContext(ctx, `
@@ -409,7 +413,7 @@ func releaseUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
-		return &service.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
+		return &domain.BatchImageBalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -417,7 +421,7 @@ func releaseUsageBillingBatchImageBalance(ctx context.Context, tx *sql.Tx, cmd *
 	if exists, existsErr := userExistsForBilling(ctx, tx, cmd.UserID); existsErr != nil {
 		return nil, existsErr
 	} else if !exists {
-		return nil, service.ErrUserNotFound
+		return nil, domain.ErrUserNotFound
 	}
 	return nil, errors.New("batch image frozen balance is insufficient")
 }
@@ -428,9 +432,9 @@ func batchImageHoldClaimExists(ctx context.Context, tx *sql.Tx, holdRequestID st
 	return usageBillingHoldClaimExists(ctx, tx, holdRequestID, apiKeyID)
 }
 
-func reserveUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.BalanceHoldCommand) (*service.BalanceHoldResult, error) {
+func reserveUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *domain.BalanceHoldCommand) (*domain.BalanceHoldResult, error) {
 	if cmd.HoldAmount <= 0 {
-		return &service.BalanceHoldResult{}, nil
+		return &domain.BalanceHoldResult{}, nil
 	}
 	var balance, frozen float64
 	err := tx.QueryRowContext(ctx, `
@@ -442,7 +446,7 @@ func reserveUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.Ba
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
-		return &service.BalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
+		return &domain.BalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -450,17 +454,17 @@ func reserveUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.Ba
 	if exists, existsErr := userExistsForBilling(ctx, tx, cmd.UserID); existsErr != nil {
 		return nil, existsErr
 	} else if !exists {
-		return nil, service.ErrUserNotFound
+		return nil, domain.ErrUserNotFound
 	}
-	return nil, service.ErrBalanceHoldInsufficientBalance
+	return nil, appbilling.ErrBalanceHoldInsufficientBalance
 }
 
-func captureUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.BalanceHoldCommand) (*service.BalanceHoldResult, error) {
+func captureUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *domain.BalanceHoldCommand) (*domain.BalanceHoldResult, error) {
 	if cmd.HoldAmount <= 0 && cmd.ActualAmount <= 0 {
-		return &service.BalanceHoldResult{}, nil
+		return &domain.BalanceHoldResult{}, nil
 	}
 	if cmd.ActualAmount-cmd.HoldAmount > 0.00000001 {
-		return nil, service.ErrBalanceHoldCostExceedsHold
+		return nil, appbilling.ErrBalanceHoldCostExceedsHold
 	}
 	var balance, frozen float64
 	err := tx.QueryRowContext(ctx, `
@@ -474,7 +478,7 @@ func captureUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.Ba
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.ActualAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
-		return &service.BalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
+		return &domain.BalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -482,24 +486,24 @@ func captureUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.Ba
 	if exists, existsErr := userExistsForBilling(ctx, tx, cmd.UserID); existsErr != nil {
 		return nil, existsErr
 	} else if !exists {
-		return nil, service.ErrUserNotFound
+		return nil, domain.ErrUserNotFound
 	}
 	return nil, errors.New("frozen balance is insufficient")
 }
 
-func releaseUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.BalanceHoldCommand) (*service.BalanceHoldResult, error) {
+func releaseUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *domain.BalanceHoldCommand) (*domain.BalanceHoldResult, error) {
 	if cmd.HoldAmount <= 0 {
-		return &service.BalanceHoldResult{}, nil
+		return &domain.BalanceHoldResult{}, nil
 	}
 	// 释放前校验该 hold 确实预留过（hold request id 已被 claim），
 	// 防止从未成功冻结的记录触发"幻影释放"，从其他用户的冻结资金池中凭空生成余额。
-	held, heldErr := usageBillingHoldClaimExists(ctx, tx, service.BalanceHoldRequestID(cmd.HoldKey), cmd.APIKeyID)
+	held, heldErr := usageBillingHoldClaimExists(ctx, tx, appbilling.BalanceHoldRequestID(cmd.HoldKey), cmd.APIKeyID)
 	if heldErr != nil {
 		return nil, heldErr
 	}
 	if !held {
 		logger.LegacyPrintf("repository.usage_billing", "[BalanceHold] release skipped, hold was never reserved: hold_key=%s", cmd.HoldKey)
-		return &service.BalanceHoldResult{}, nil
+		return &domain.BalanceHoldResult{}, nil
 	}
 	var balance, frozen float64
 	err := tx.QueryRowContext(ctx, `
@@ -511,7 +515,7 @@ func releaseUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.Ba
 		RETURNING balance, frozen_balance
 	`, cmd.HoldAmount, cmd.UserID).Scan(&balance, &frozen)
 	if err == nil {
-		return &service.BalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
+		return &domain.BalanceHoldResult{NewBalance: &balance, FrozenBalance: &frozen}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -519,7 +523,7 @@ func releaseUsageBillingBalance(ctx context.Context, tx *sql.Tx, cmd *service.Ba
 	if exists, existsErr := userExistsForBilling(ctx, tx, cmd.UserID); existsErr != nil {
 		return nil, existsErr
 	} else if !exists {
-		return nil, service.ErrUserNotFound
+		return nil, domain.ErrUserNotFound
 	}
 	return nil, errors.New("frozen balance is insufficient")
 }
@@ -555,13 +559,13 @@ func (r *usageBillingRepository) BindBalanceHoldUpstreamRequest(ctx context.Cont
 	if affected != 1 {
 		// 命中 0 行说明冻结记录不存在或已被清理，绑定失败必须向上暴露，
 		// 否则调用方会误认为任务已可结算，最终导致任务白拿。
-		return service.ErrBalanceHoldNotFound
+		return appbilling.ErrBalanceHoldNotFound
 	}
 	return nil
 }
 
 // GetBalanceHoldByUpstreamRequestID 按上游任务 id 读取冻结记录，未找到时返回 (nil, nil)。
-func (r *usageBillingRepository) GetBalanceHoldByUpstreamRequestID(ctx context.Context, upstreamRequestID string) (*service.BalanceHoldRecord, error) {
+func (r *usageBillingRepository) GetBalanceHoldByUpstreamRequestID(ctx context.Context, upstreamRequestID string) (*domain.BalanceHoldRecord, error) {
 	upstreamRequestID = strings.TrimSpace(upstreamRequestID)
 	if upstreamRequestID == "" {
 		return nil, nil
@@ -583,7 +587,7 @@ func (r *usageBillingRepository) GetBalanceHoldByUpstreamRequestID(ctx context.C
 }
 
 // ListExpiredBalanceHolds 返回已过期但仍未结算的冻结记录，供后台扫描释放。
-func (r *usageBillingRepository) ListExpiredBalanceHolds(ctx context.Context, now time.Time, limit int) ([]*service.BalanceHoldRecord, error) {
+func (r *usageBillingRepository) ListExpiredBalanceHolds(ctx context.Context, now time.Time, limit int) ([]*domain.BalanceHoldRecord, error) {
 	if r == nil || r.db == nil {
 		return nil, errors.New("usage billing repository db is nil")
 	}
@@ -596,13 +600,13 @@ func (r *usageBillingRepository) ListExpiredBalanceHolds(ctx context.Context, no
 		WHERE status = $1 AND expires_at <= $2 AND upstream_request_id = ''
 		ORDER BY expires_at ASC, hold_key ASC
 		LIMIT $3
-	`, service.BalanceHoldStatusPending, now, limit)
+	`, appbilling.BalanceHoldStatusPending, now, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 
-	records := make([]*service.BalanceHoldRecord, 0, limit)
+	records := make([]*domain.BalanceHoldRecord, 0, limit)
 	for rows.Next() {
 		record, scanErr := scanBalanceHoldRecord(rows)
 		if scanErr != nil {
@@ -620,9 +624,9 @@ type balanceHoldScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanBalanceHoldRecord(scanner balanceHoldScanner) (*service.BalanceHoldRecord, error) {
+func scanBalanceHoldRecord(scanner balanceHoldScanner) (*domain.BalanceHoldRecord, error) {
 	var (
-		record       service.BalanceHoldRecord
+		record       domain.BalanceHoldRecord
 		actualAmount sql.NullFloat64
 	)
 	if err := scanner.Scan(
@@ -718,9 +722,9 @@ func incrementUsageBillingAPIKeyQuota(ctx context.Context, tx *sql.Tx, apiKeyID 
 			updated_at = NOW()
 		WHERE id = $2 AND deleted_at IS NULL
 		RETURNING quota > 0 AND quota_used >= quota AND quota_used - $1 < quota
-	`, amount, apiKeyID, service.StatusAPIKeyActive, service.StatusAPIKeyQuotaExhausted).Scan(&exhausted)
+	`, amount, apiKeyID, identity.StatusAPIKeyActive, identity.StatusAPIKeyQuotaExhausted).Scan(&exhausted)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, service.ErrAPIKeyNotFound
+		return false, domain.ErrAPIKeyNotFound
 	}
 	if err != nil {
 		return false, err
@@ -748,11 +752,11 @@ func incrementUsageBillingAPIKeyRateLimit(ctx context.Context, tx *sql.Tx, apiKe
 		return err
 	}
 	if affected == 0 {
-		return service.ErrAPIKeyNotFound
+		return domain.ErrAPIKeyNotFound
 	}
 	return nil
 }
 
-func incrementUsageBillingAccountQuota(ctx context.Context, tx *sql.Tx, accountID int64, amount float64) (*service.AccountQuotaState, error) {
+func incrementUsageBillingAccountQuota(ctx context.Context, tx *sql.Tx, accountID int64, amount float64) (*domain.AccountQuotaState, error) {
 	return incrementUsageBillingAccountQuotaWithLimits(ctx, tx, accountID, amount, true, true)
 }

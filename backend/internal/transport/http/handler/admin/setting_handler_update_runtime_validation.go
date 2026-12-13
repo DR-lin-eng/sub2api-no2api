@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -24,9 +26,9 @@ func validateRuntimeSettingsUpdate(c *gin.Context, prepared *preparedSettingsUpd
 		}
 		req.OpsMetricsIntervalSeconds = &v
 	}
-	defaultSubscriptions := make([]service.DefaultSubscriptionSetting, 0, len(req.DefaultSubscriptions))
+	defaultSubscriptions := make([]domain.DefaultSubscriptionSetting, 0, len(req.DefaultSubscriptions))
 	for _, sub := range req.DefaultSubscriptions {
-		defaultSubscriptions = append(defaultSubscriptions, service.DefaultSubscriptionSetting{
+		defaultSubscriptions = append(defaultSubscriptions, domain.DefaultSubscriptionSetting{
 			GroupID:      sub.GroupID,
 			ValidityDays: sub.ValidityDays,
 		})
@@ -66,7 +68,7 @@ func validateRuntimeSettingsUpdate(c *gin.Context, prepared *preparedSettingsUpd
 	}
 	if req.OpenAICodexClientVersion != nil {
 		normalized := strings.TrimSpace(*req.OpenAICodexClientVersion)
-		if normalized != "" && service.NormalizeCodexClientVersion(normalized) == "" {
+		if normalized != "" && appsettings.NormalizeCodexClientVersion(normalized) == "" {
 			response.Error(c, http.StatusBadRequest, "openai_codex_client_version must be empty or a valid version (e.g. 0.146.0)")
 			return false
 		}
@@ -82,28 +84,28 @@ func validateRuntimeSettingsUpdate(c *gin.Context, prepared *preparedSettingsUpd
 		response.Error(c, http.StatusBadRequest, "max_codex_version must be empty or a valid semver (e.g. 0.200.0)")
 		return false
 	}
-	if req.MinCodexVersion != "" && req.MaxCodexVersion != "" && service.CompareVersions(req.MaxCodexVersion, req.MinCodexVersion) < 0 {
+	if req.MinCodexVersion != "" && req.MaxCodexVersion != "" && clientidentity.CompareVersions(req.MaxCodexVersion, req.MinCodexVersion) < 0 {
 		response.Error(c, http.StatusBadRequest, "max_codex_version must be greater than or equal to min_codex_version")
 		return false
 	}
 	// codex_cli_only 黑/白名单：非空须为合法 []AllowedClientEntry JSON。
 	// 黑名单 OR 宽 deny（允许 originator-only）；白名单双因子 AND，额外要求每条可命中（非空 originator + ua_contains）。
-	if err := service.ValidateCodexClientEntriesJSON(req.CodexCLIOnlyBlacklist); err != nil {
+	if err := appsettings.ValidateCodexClientEntriesJSON(req.CodexCLIOnlyBlacklist); err != nil {
 		response.Error(c, http.StatusBadRequest, "codex_cli_only_blacklist "+err.Error())
 		return false
 	}
-	if err := service.ValidateCodexWhitelistEntriesJSON(req.CodexCLIOnlyWhitelist); err != nil {
+	if err := appsettings.ValidateCodexWhitelistEntriesJSON(req.CodexCLIOnlyWhitelist); err != nil {
 		response.Error(c, http.StatusBadRequest, "codex_cli_only_whitelist "+err.Error())
 		return false
 	}
-	if err := service.ValidateEngineFingerprintSignalsJSON(req.CodexCLIOnlyEngineFingerprintSignals); err != nil {
+	if err := appsettings.ValidateEngineFingerprintSignalsJSON(req.CodexCLIOnlyEngineFingerprintSignals); err != nil {
 		response.Error(c, http.StatusBadRequest, "codex_cli_only_engine_fingerprint_signals "+err.Error())
 		return false
 	}
 
 	// 交叉验证：如果同时设置了最低和最高版本号，最高版本号必须 >= 最低版本号
 	if req.MinClaudeCodeVersion != "" && req.MaxClaudeCodeVersion != "" {
-		if service.CompareVersions(req.MaxClaudeCodeVersion, req.MinClaudeCodeVersion) < 0 {
+		if clientidentity.CompareVersions(req.MaxClaudeCodeVersion, req.MinClaudeCodeVersion) < 0 {
 			response.Error(c, http.StatusBadRequest, "max_claude_code_version must be greater than or equal to min_claude_code_version")
 			return false
 		}
@@ -115,7 +117,7 @@ func validateRuntimeSettingsUpdate(c *gin.Context, prepared *preparedSettingsUpd
 		return false
 	}
 	if req.CyberPolicyUserAllowlist != nil {
-		normalized, err := service.NormalizeCyberPolicyUserAllowlist(*req.CyberPolicyUserAllowlist)
+		normalized, err := appsettings.NormalizeCyberPolicyUserAllowlist(*req.CyberPolicyUserAllowlist)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return false

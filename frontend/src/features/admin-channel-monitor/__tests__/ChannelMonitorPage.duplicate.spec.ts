@@ -18,15 +18,13 @@ const {
   showError: vi.fn(),
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    channelMonitor: {
-      list: listMonitors,
-      duplicate: duplicateMonitor,
-      update: vi.fn(),
-      runNow: vi.fn(),
-      del: vi.fn(),
-    },
+vi.mock('@/features/admin-channel-monitor/data/datasources/adminChannelMonitorDatasource', () => ({
+  channelMonitorAPI: {
+    list: listMonitors,
+    duplicate: duplicateMonitor,
+    update: vi.fn(),
+    runNow: vi.fn(),
+    del: vi.fn(),
   },
 }))
 

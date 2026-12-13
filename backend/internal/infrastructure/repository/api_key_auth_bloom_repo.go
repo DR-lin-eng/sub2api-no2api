@@ -8,16 +8,17 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/apikey"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 const authKeyBloomLockID int64 = 73622804170501
 
-func (r *apiKeyRepository) SetAuthKeyBloomCache(cache service.APIKeyAuthBloomCache) {
+func (r *apiKeyRepository) SetAuthKeyBloomCache(cache ports.APIKeyAuthBloomCache) {
 	r.authBloom = cache // Set once during dependency construction, before serving.
 }
 
-func (r *apiKeyRepository) createWithAuthBloom(ctx context.Context, key *service.APIKey) error {
+func (r *apiKeyRepository) createWithAuthBloom(ctx context.Context, key *domain.APIKey) error {
 	client := r.client
 	var tx *dbent.Tx
 	if existing := dbent.TxFromContext(ctx); existing != nil {

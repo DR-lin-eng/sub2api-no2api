@@ -3,7 +3,10 @@ package middleware
 import (
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 
 	"github.com/gin-gonic/gin"
@@ -18,18 +21,18 @@ func SessionBindingContext(_ any) gin.HandlerFunc {
 			return
 		}
 		binding := newSessionBinding(c)
-		c.Request = c.Request.WithContext(service.WithSessionBinding(c.Request.Context(), binding))
+		c.Request = c.Request.WithContext(domain.WithSessionBinding(c.Request.Context(), binding))
 		c.Next()
 	}
 }
 
 // requestSessionBinding 返回当前请求的会话指纹，优先取 SessionBindingContext
 // 注入的解析结果；注入缺失时回退到统一解析器的安全直连结果。
-func requestSessionBinding(c *gin.Context) *service.SessionBinding {
-	if binding := service.SessionBindingFromContext(c.Request.Context()); binding != nil {
+func requestSessionBinding(c *gin.Context) *domain.SessionBinding {
+	if binding := domain.SessionBindingFromContext(c.Request.Context()); binding != nil {
 		return binding
 	}
-	return &service.SessionBinding{
+	return &domain.SessionBinding{
 		IP:        ip.GetClientIP(c),
 		UserAgent: normalizePersistentText(c.Request.UserAgent(), maxPersistentUserAgentBytes),
 	}
@@ -38,17 +41,17 @@ func requestSessionBinding(c *gin.Context) *service.SessionBinding {
 // SecurityClientIP 返回当前请求用于安全敏感记录（审计日志等）的客户端 IP。
 // 与会话绑定、API Key IP 限制共用请求级统一解析结果。
 func SecurityClientIP(c *gin.Context) string {
-	if binding := service.SessionBindingFromContext(c.Request.Context()); binding != nil &&
+	if binding := domain.SessionBindingFromContext(c.Request.Context()); binding != nil &&
 		strings.TrimSpace(binding.IP) != "" {
 		return binding.IP
 	}
 	return ip.GetClientIP(c)
 }
 
-func newSessionBinding(c *gin.Context) *service.SessionBinding {
+func newSessionBinding(c *gin.Context) *domain.SessionBinding {
 	userAgent := normalizePersistentText(c.Request.UserAgent(), maxPersistentUserAgentBytes)
 	c.Request.Header.Set("User-Agent", userAgent)
-	return &service.SessionBinding{IP: ip.GetClientIP(c), UserAgent: userAgent}
+	return &domain.SessionBinding{IP: ip.GetClientIP(c), UserAgent: userAgent}
 }
 
 // enforceSessionBinding 校验 access token 的会话指纹（始终绑定 UA，按可信代理配置可选绑定 IP）。
@@ -59,10 +62,10 @@ func newSessionBinding(c *gin.Context) *service.SessionBinding {
 // 该会话在下一次 refresh 轮转时会自动获得绑定。
 func enforceSessionBinding(
 	c *gin.Context,
-	authService *service.AuthService,
-	settingService *service.SettingService,
-	auditService *service.AuditLogService,
-	claims *service.JWTClaims,
+	authService *identity.AuthService,
+	settingService *appsettings.SettingService,
+	auditService *appauditlog.AuditLogService,
+	claims *domain.JWTClaims,
 ) bool {
 	if settingService == nil || !settingService.IsSessionBindingEnabled(c.Request.Context()) {
 		return true
@@ -85,12 +88,12 @@ func enforceSessionBinding(
 		if path == "" {
 			path = c.Request.URL.Path
 		}
-		auditService.Record(&service.AuditLog{
+		auditService.Record(&domain.AuditLog{
 			ActorUserID: &uid,
 			ActorEmail:  claims.Email,
 			ActorRole:   claims.Role,
-			AuthMethod:  service.AuditAuthMethodJWT,
-			Action:      service.AuditActionSessionBindingMismatch,
+			AuthMethod:  appauditlog.AuditAuthMethodJWT,
+			Action:      appauditlog.AuditActionSessionBindingMismatch,
 			Method:      c.Request.Method,
 			Path:        path,
 			ClientIP:    binding.IP,

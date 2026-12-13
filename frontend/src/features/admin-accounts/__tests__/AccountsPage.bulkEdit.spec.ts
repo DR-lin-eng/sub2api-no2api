@@ -23,29 +23,6 @@ const {
   probeUpstreamBillingBatch: vi.fn()
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    accounts: {
-      list: listAccounts,
-      listWithEtag,
-      getUpstreamBillingRatesWithEtag,
-      getBatchTodayStats,
-      getUpstreamBillingProbeSettings,
-      delete: vi.fn(),
-      batchClearError: vi.fn(),
-      batchRefresh: vi.fn(),
-      probeUpstreamBillingBatch,
-      toggleSchedulable: vi.fn()
-    },
-    proxies: {
-      getAll: getAllProxies
-    },
-    groups: {
-      getAll: getAllGroups
-    }
-  }
-}))
-
 vi.mock('@/features/admin-accounts/data/datasources/adminAccountQueries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/admin-accounts/data/datasources/adminAccountQueries')>()
   return {
@@ -194,7 +171,7 @@ describe('admin AccountsView bulk edit scope', () => {
           TLSFingerprintProfilesModal: true,
           CreateAccountDialog: true,
           EditAccountDialog: true,
-          BulkEditAccountDialog: BulkEditAccountModalStub,
+          BulkEditAccountModal: BulkEditAccountModalStub,
           PlatformTypeBadge: true,
           AccountCapacityCell: true,
           AccountStatusIndicator: true,
@@ -259,7 +236,7 @@ describe('admin AccountsView bulk edit scope', () => {
           TLSFingerprintProfilesModal: true,
           CreateAccountDialog: true,
           EditAccountDialog: true,
-          BulkEditAccountDialog: BulkEditAccountModalStub,
+          BulkEditAccountModal: BulkEditAccountModalStub,
           PlatformTypeBadge: true,
           AccountCapacityCell: true,
           AccountStatusIndicator: true,
@@ -393,7 +370,7 @@ describe('admin AccountsView bulk edit scope', () => {
           TLSFingerprintProfilesModal: true,
           CreateAccountDialog: true,
           EditAccountDialog: true,
-          BulkEditAccountDialog: BulkEditAccountModalStub,
+          BulkEditAccountModal: BulkEditAccountModalStub,
           PlatformTypeBadge: true,
           AccountCapacityCell: true,
           AccountStatusIndicator: true,
@@ -482,7 +459,7 @@ describe('admin AccountsView bulk edit scope', () => {
           TLSFingerprintProfilesModal: true,
           CreateAccountDialog: true,
           EditAccountDialog: true,
-          BulkEditAccountDialog: BulkEditAccountModalStub,
+          BulkEditAccountModal: BulkEditAccountModalStub,
           PlatformTypeBadge: true,
           AccountCapacityCell: true,
           AccountStatusIndicator: true,

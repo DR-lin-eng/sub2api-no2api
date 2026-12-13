@@ -10,14 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 type clusterRepository struct {
 	db *sql.DB
 }
 
-func NewClusterRepository(db *sql.DB) service.ClusterRepository {
+func NewClusterRepository(db *sql.DB) ports.ClusterRepository {
 	return &clusterRepository{db: db}
 }
 
@@ -31,7 +32,7 @@ func initialClusterNodeDisplayName(configuredName, nodeID string) string {
 	return string(runes) + suffix
 }
 
-func touchClusterNode(ctx context.Context, tx *sql.Tx, instance service.ClusterInstance) (bool, error) {
+func touchClusterNode(ctx context.Context, tx *sql.Tx, instance domain.ClusterInstance) (bool, error) {
 	result, err := tx.ExecContext(ctx, `
 		UPDATE cluster_nodes
 		SET configured_name = $2,
@@ -46,7 +47,7 @@ func touchClusterNode(ctx context.Context, tx *sql.Tx, instance service.ClusterI
 	return rows > 0, err
 }
 
-func insertClusterNode(ctx context.Context, tx *sql.Tx, instance service.ClusterInstance, displayName string) (bool, error) {
+func insertClusterNode(ctx context.Context, tx *sql.Tx, instance domain.ClusterInstance, displayName string) (bool, error) {
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO cluster_nodes (node_id, display_name, configured_name, last_seen_at)
 		VALUES ($1,$2,$3,$4)
@@ -59,7 +60,7 @@ func insertClusterNode(ctx context.Context, tx *sql.Tx, instance service.Cluster
 	return rows > 0, err
 }
 
-func ensureClusterNode(ctx context.Context, tx *sql.Tx, instance service.ClusterInstance) error {
+func ensureClusterNode(ctx context.Context, tx *sql.Tx, instance domain.ClusterInstance) error {
 	if touched, err := touchClusterNode(ctx, tx, instance); err != nil || touched {
 		return err
 	}
@@ -78,10 +79,10 @@ func ensureClusterNode(ctx context.Context, tx *sql.Tx, instance service.Cluster
 	if touched, err := touchClusterNode(ctx, tx, instance); err != nil || touched {
 		return err
 	}
-	return service.ErrClusterNodeNameConflict
+	return domain.ErrClusterNodeNameConflict
 }
 
-func (r *clusterRepository) UpsertInstance(ctx context.Context, instance service.ClusterInstance) error {
+func (r *clusterRepository) UpsertInstance(ctx context.Context, instance domain.ClusterInstance) error {
 	if r == nil || r.db == nil {
 		return errors.New("cluster repository database is unavailable")
 	}
@@ -201,7 +202,7 @@ func (r *clusterRepository) RenameNode(ctx context.Context, nodeID, displayName 
 	`, nodeID, displayName)
 	if err != nil {
 		if isUniqueViolation(err) {
-			return service.ErrClusterNodeNameConflict
+			return domain.ErrClusterNodeNameConflict
 		}
 		return err
 	}
@@ -210,7 +211,7 @@ func (r *clusterRepository) RenameNode(ctx context.Context, nodeID, displayName 
 		return err
 	}
 	if rows == 0 {
-		return service.ErrClusterNodeNotFound
+		return domain.ErrClusterNodeNotFound
 	}
 	return nil
 }
@@ -227,7 +228,7 @@ func (r *clusterRepository) MarkInstanceStopped(ctx context.Context, runnerID st
 	return err
 }
 
-func (r *clusterRepository) ListInstances(ctx context.Context) ([]service.ClusterInstance, error) {
+func (r *clusterRepository) ListInstances(ctx context.Context) ([]domain.ClusterInstance, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT node_id, runner_id, node_name, deployment_mode, worker_mode, worker_enabled,
 			version, hostname, process_id, database_ok, redis_ok, started_at, last_seen_at, stopped_at,
@@ -279,9 +280,9 @@ func (r *clusterRepository) ListInstances(ctx context.Context) ([]service.Cluste
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	instances := make([]service.ClusterInstance, 0)
+	instances := make([]domain.ClusterInstance, 0)
 	for rows.Next() {
-		var instance service.ClusterInstance
+		var instance domain.ClusterInstance
 		var stoppedAt sql.NullTime
 		var cpuUsagePercent, memoryUsagePercent sql.NullFloat64
 		var memoryUsedBytes, memoryLimitBytes, inFlightRequests sql.NullInt64
@@ -306,7 +307,7 @@ func (r *clusterRepository) ListInstances(ctx context.Context) ([]service.Cluste
 			instance.StoppedAt = &value
 		}
 		if metricsCollectedAt.Valid {
-			load := &service.ClusterInstanceLoad{
+			load := &domain.ClusterInstanceLoad{
 				InFlightRequests:       inFlightRequests.Int64,
 				GoroutineCount:         int(goroutineCount.Int64),
 				DBConnectionsActive:    int(dbConnectionsActive.Int64),
@@ -340,12 +341,12 @@ func (r *clusterRepository) ListInstances(ctx context.Context) ([]service.Cluste
 	return instances, rows.Err()
 }
 
-func (r *clusterRepository) ClusterConnectionStats() service.ClusterConnectionStats {
+func (r *clusterRepository) ClusterConnectionStats() domain.ClusterConnectionStats {
 	if r == nil || r.db == nil {
-		return service.ClusterConnectionStats{}
+		return domain.ClusterConnectionStats{}
 	}
 	stats := r.db.Stats()
-	return service.ClusterConnectionStats{
+	return domain.ClusterConnectionStats{
 		Active: stats.InUse,
 		Idle:   stats.Idle,
 		Max:    stats.MaxOpenConnections,
@@ -361,7 +362,7 @@ func (r *clusterRepository) ExpireStaleTasks(ctx context.Context, now time.Time)
 			finished_at = COALESCE(finished_at, $2),
 			updated_at = NOW()
 		WHERE status = $3 AND lease_until < $2
-	`, service.ClusterTaskStatusLost, now, service.ClusterTaskStatusRunning)
+	`, domain.ClusterTaskStatusLost, now, domain.ClusterTaskStatusRunning)
 	return err
 }
 
@@ -393,7 +394,7 @@ func (r *clusterRepository) PruneRuntime(ctx context.Context, stoppedBefore, tas
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM cluster_task_runs
 		WHERE status <> $1 AND finished_at IS NOT NULL AND finished_at < $2
-	`, service.ClusterTaskStatusRunning, taskBefore); err != nil {
+	`, domain.ClusterTaskStatusRunning, taskBefore); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -404,13 +405,13 @@ func (r *clusterRepository) PruneRuntime(ctx context.Context, stoppedBefore, tas
 			ORDER BY started_at DESC, id DESC
 			OFFSET $2
 		)
-	`, service.ClusterTaskStatusRunning, maxTaskHistory); err != nil {
+	`, domain.ClusterTaskStatusRunning, maxTaskHistory); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (r *clusterRepository) TryAcquireTask(ctx context.Context, task service.ClusterTaskRun) (bool, error) {
+func (r *clusterRepository) TryAcquireTask(ctx context.Context, task domain.ClusterTaskRun) (bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -426,7 +427,7 @@ func (r *clusterRepository) TryAcquireTask(ctx context.Context, task service.Clu
 		SET status = $1, active_key = NULL, error_message = 'task lease expired',
 			finished_at = NOW(), updated_at = NOW()
 		WHERE task_key = $2 AND status = $3 AND lease_until < NOW()
-	`, service.ClusterTaskStatusLost, task.TaskKey, service.ClusterTaskStatusRunning); err != nil {
+	`, domain.ClusterTaskStatusLost, task.TaskKey, domain.ClusterTaskStatusRunning); err != nil {
 		return false, err
 	}
 	var active bool
@@ -435,7 +436,7 @@ func (r *clusterRepository) TryAcquireTask(ctx context.Context, task service.Clu
 			SELECT 1 FROM cluster_task_runs
 			WHERE task_key = $1 AND status = $2 AND lease_until >= NOW()
 		)
-	`, task.TaskKey, service.ClusterTaskStatusRunning).Scan(&active); err != nil {
+	`, task.TaskKey, domain.ClusterTaskStatusRunning).Scan(&active); err != nil {
 		return false, err
 	}
 	if active {
@@ -453,7 +454,7 @@ func (r *clusterRepository) TryAcquireTask(ctx context.Context, task service.Clu
 			run_id, task_key, active_key, status, node_name, runner_id,
 			metadata, result, started_at, heartbeat_at, lease_until, updated_at
 		) VALUES ($1,$2,$2,$3,$4,$5,$6,'{}'::jsonb,$7,$8,$9,NOW())
-	`, task.RunID, task.TaskKey, service.ClusterTaskStatusRunning, task.NodeName,
+	`, task.RunID, task.TaskKey, domain.ClusterTaskStatusRunning, task.NodeName,
 		task.RunnerID, metadata, task.StartedAt, task.HeartbeatAt, task.LeaseUntil)
 	if err != nil {
 		return false, err
@@ -469,7 +470,7 @@ func (r *clusterRepository) RenewTaskLease(ctx context.Context, runID, runnerID 
 		UPDATE cluster_task_runs
 		SET heartbeat_at = NOW(), lease_until = $3, updated_at = NOW()
 		WHERE run_id = $1 AND runner_id = $2 AND status = $4 AND lease_until >= NOW()
-	`, runID, runnerID, leaseUntil, service.ClusterTaskStatusRunning)
+	`, runID, runnerID, leaseUntil, domain.ClusterTaskStatusRunning)
 	if err != nil {
 		return err
 	}
@@ -478,7 +479,7 @@ func (r *clusterRepository) RenewTaskLease(ctx context.Context, runID, runnerID 
 		return err
 	}
 	if rows == 0 {
-		return service.ErrClusterTaskLeaseLost
+		return domain.ErrClusterTaskLeaseLost
 	}
 	return nil
 }
@@ -493,7 +494,7 @@ func (r *clusterRepository) FinishTask(ctx context.Context, runID, runnerID, sta
 		SET status = $3, active_key = NULL, result = $4, error_message = $5,
 			finished_at = NOW(), heartbeat_at = NOW(), updated_at = NOW()
 		WHERE run_id = $1 AND runner_id = $2 AND status = $6 AND lease_until >= NOW()
-	`, runID, runnerID, status, resultJSON, errorMessage, service.ClusterTaskStatusRunning)
+	`, runID, runnerID, status, resultJSON, errorMessage, domain.ClusterTaskStatusRunning)
 	if err != nil {
 		return err
 	}
@@ -502,12 +503,12 @@ func (r *clusterRepository) FinishTask(ctx context.Context, runID, runnerID, sta
 		return err
 	}
 	if rows == 0 {
-		return service.ErrClusterTaskLeaseLost
+		return domain.ErrClusterTaskLeaseLost
 	}
 	return nil
 }
 
-func (r *clusterRepository) ListTaskRuns(ctx context.Context, limit int) ([]service.ClusterTaskRun, error) {
+func (r *clusterRepository) ListTaskRuns(ctx context.Context, limit int) ([]domain.ClusterTaskRun, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
@@ -523,9 +524,9 @@ func (r *clusterRepository) ListTaskRuns(ctx context.Context, limit int) ([]serv
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	tasks := make([]service.ClusterTaskRun, 0)
+	tasks := make([]domain.ClusterTaskRun, 0)
 	for rows.Next() {
-		var task service.ClusterTaskRun
+		var task domain.ClusterTaskRun
 		var metadataJSON, resultJSON []byte
 		var finishedAt sql.NullTime
 		if err := rows.Scan(
@@ -557,4 +558,4 @@ func marshalClusterJSON(value map[string]any) ([]byte, error) {
 	return json.Marshal(value)
 }
 
-var _ service.ClusterRepository = (*clusterRepository)(nil)
+var _ ports.ClusterRepository = (*clusterRepository)(nil)

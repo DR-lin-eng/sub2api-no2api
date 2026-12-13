@@ -5,7 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -15,7 +17,7 @@ import (
 // non-status filters for the admin accounts health KPI bar.
 // GET /api/v1/admin/accounts/status-summary
 func (h *AccountHandler) GetStatusSummary(c *gin.Context) {
-	summaryService, ok := h.adminService.(service.AdminAccountStatusSummaryService)
+	summaryService, ok := h.adminService.(ports.AdminAccountStatusSummaryService)
 	if !ok {
 		response.Error(c, http.StatusServiceUnavailable, "account service does not support status summary")
 		return
@@ -48,7 +50,7 @@ func (h *AccountHandler) GetStatusSummary(c *gin.Context) {
 	var groupID int64
 	if groupIDStr := c.Query("group"); groupIDStr != "" {
 		if groupIDStr == accountListGroupUngroupedQueryValue {
-			groupID = service.AccountListGroupUngrouped
+			groupID = appscheduler.AccountListGroupUngrouped
 		} else {
 			parsedGroupID, parseErr := strconv.ParseInt(groupIDStr, 10, 64)
 			if parseErr != nil || parsedGroupID < 0 {
@@ -59,7 +61,7 @@ func (h *AccountHandler) GetStatusSummary(c *gin.Context) {
 		}
 	}
 
-	summary, err := summaryService.GetAccountStatusSummary(c.Request.Context(), service.AccountStatusSummaryFilter{
+	summary, err := summaryService.GetAccountStatusSummary(c.Request.Context(), domain.AccountStatusSummaryFilter{
 		Platform:         platform,
 		AccountType:      accountType,
 		Search:           search,

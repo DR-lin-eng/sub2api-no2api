@@ -37,3 +37,5 @@
 `gateway.disable_openai_transport_error_cooldown` 默认 false，只有显式设为 true 才停止为新的持久传输故障
 写入临时不可调度冷却（代理/DNS/网络可达性故障 30 秒，代理鉴权失败 10 分钟）；环境名为 `GATEWAY_DISABLE_OPENAI_TRANSPORT_ERROR_COOLDOWN`。其他状态与已存在
 冷却保留，配置修改后重启生效。见 [同步审查](../../../../docs/UPSTREAM_SYNC_20261107.md)。
+
+后台自动探测使用 `gateway.codex_simulation.probe_concurrency`，环境变量为 `GATEWAY_CODEX_SIMULATION_PROBE_CONCURRENCY`。默认 64，允许 1–128，0 恢复默认值。配置随进程启动加载，不开启监测功能。

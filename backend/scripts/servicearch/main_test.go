@@ -82,6 +82,7 @@ func TestLowerLayersRejectImplementationDependencies(t *testing.T) {
 	cases := []struct{ dir, dependency string }{
 		{"domain", "ports"}, {"domain", "application/settings"}, {"domain", "platform/config"},
 		{"ports", "application/gateway"}, {"ports", "infrastructure/repository"},
+		{"application/ops", "infrastructure/repository"}, {"application/service/subpackage", "transport/http"},
 		{"testutil", "application/settings"}, {"testutil", "transport/http/handler"},
 	}
 	for _, tc := range cases {
@@ -89,6 +90,19 @@ func TestLowerLayersRejectImplementationDependencies(t *testing.T) {
 			root := fixture(t)
 			put(t, root, "internal/"+tc.dir+"/dependency.go", "package sample\nimport _ "+strconv.Quote("github.com/DR-lin-eng/sub2api-no2api/internal/"+tc.dependency)+"\n")
 			if err := check(root); err == nil || !strings.Contains(err.Error(), "dependency direction") {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}
+
+func TestApplicationGuardIncludesWiringAndTaggedTests(t *testing.T) {
+	for _, file := range []string{"ops/wire.go", "service/wire.go", "identity/cache_test.go"} {
+		t.Run(file, func(t *testing.T) {
+			root := fixture(t)
+			put(t, root, ".service-arch-baseline.json", `{"max_root_files":2,"legacy_files":["legacy.go","wire.go"]}`)
+			put(t, root, "internal/application/"+file, "//go:build unit\n\npackage sample\nimport _ \"github.com/redis/go-redis/v9\"\n")
+			if err := check(root); err == nil || !strings.Contains(err.Error(), "Redis client") {
 				t.Fatalf("got %v", err)
 			}
 		})

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -27,46 +29,46 @@ type oauth2ProviderStore struct {
 	rdb *redis.Client
 }
 
-func NewOAuth2ProviderStore(rdb *redis.Client) service.OAuth2ProviderStore {
+func NewOAuth2ProviderStore(rdb *redis.Client) ports.OAuth2ProviderStore {
 	return &oauth2ProviderStore{rdb: rdb}
 }
 
-func (s *oauth2ProviderStore) StoreAuthorizationCode(ctx context.Context, hash string, data *service.OAuth2AuthorizationCodeData, ttl time.Duration) error {
+func (s *oauth2ProviderStore) StoreAuthorizationCode(ctx context.Context, hash string, data *domain.OAuth2AuthorizationCodeData, ttl time.Duration) error {
 	return s.store(ctx, oauth2AuthorizationCodePrefix+hash, data, ttl)
 }
 
-func (s *oauth2ProviderStore) ConsumeAuthorizationCode(ctx context.Context, hash string) (*service.OAuth2AuthorizationCodeData, error) {
+func (s *oauth2ProviderStore) ConsumeAuthorizationCode(ctx context.Context, hash string) (*domain.OAuth2AuthorizationCodeData, error) {
 	value, err := oauth2GetAndDeleteScript.Run(ctx, s.rdb, []string{oauth2AuthorizationCodePrefix + hash}).Result()
 	if err != nil {
 		if err == redis.Nil {
-			return nil, service.ErrOAuth2GrantNotFound
+			return nil, identity.ErrOAuth2GrantNotFound
 		}
 		return nil, fmt.Errorf("consume oauth2 authorization code: %w", err)
 	}
 	encoded, ok := value.(string)
 	if !ok || encoded == "" {
-		return nil, service.ErrOAuth2GrantNotFound
+		return nil, identity.ErrOAuth2GrantNotFound
 	}
-	var data service.OAuth2AuthorizationCodeData
+	var data domain.OAuth2AuthorizationCodeData
 	if err := json.Unmarshal([]byte(encoded), &data); err != nil {
 		return nil, fmt.Errorf("decode oauth2 authorization code: %w", err)
 	}
 	return &data, nil
 }
 
-func (s *oauth2ProviderStore) StoreAccessToken(ctx context.Context, hash string, data *service.OAuth2AccessTokenData, ttl time.Duration) error {
+func (s *oauth2ProviderStore) StoreAccessToken(ctx context.Context, hash string, data *domain.OAuth2AccessTokenData, ttl time.Duration) error {
 	return s.store(ctx, oauth2AccessTokenPrefix+hash, data, ttl)
 }
 
-func (s *oauth2ProviderStore) GetAccessToken(ctx context.Context, hash string) (*service.OAuth2AccessTokenData, error) {
+func (s *oauth2ProviderStore) GetAccessToken(ctx context.Context, hash string) (*domain.OAuth2AccessTokenData, error) {
 	encoded, err := s.rdb.Get(ctx, oauth2AccessTokenPrefix+hash).Result()
 	if err != nil {
 		if err == redis.Nil {
-			return nil, service.ErrOAuth2GrantNotFound
+			return nil, identity.ErrOAuth2GrantNotFound
 		}
 		return nil, fmt.Errorf("get oauth2 access token: %w", err)
 	}
-	var data service.OAuth2AccessTokenData
+	var data domain.OAuth2AccessTokenData
 	if err := json.Unmarshal([]byte(encoded), &data); err != nil {
 		return nil, fmt.Errorf("decode oauth2 access token: %w", err)
 	}

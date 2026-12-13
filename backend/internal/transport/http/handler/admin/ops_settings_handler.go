@@ -3,7 +3,8 @@ package admin
 import (
 	"net/http"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -11,10 +12,10 @@ import (
 )
 
 type opsSettingsSnapshotResponse struct {
-	Runtime          *service.OpsAlertRuntimeSettings    `json:"runtime"`
-	Email            *service.OpsEmailNotificationConfig `json:"email"`
-	Advanced         *service.OpsAdvancedSettings        `json:"advanced"`
-	MetricThresholds *service.OpsMetricThresholds        `json:"metric_thresholds"`
+	Runtime          *ops.OpsAlertRuntimeSettings    `json:"runtime"`
+	Email            *ops.OpsEmailNotificationConfig `json:"email"`
+	Advanced         *domain.OpsAdvancedSettings     `json:"advanced"`
+	MetricThresholds *ops.OpsMetricThresholds        `json:"metric_thresholds"`
 }
 
 // GetSettingsSnapshot returns all settings used by the Ops dialog in one request.
@@ -89,7 +90,7 @@ func (h *OpsHandler) UpdateEmailNotificationConfig(c *gin.Context) {
 		return
 	}
 
-	var req service.OpsEmailNotificationConfigUpdateRequest
+	var req ops.OpsEmailNotificationConfigUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request body")
 		return
@@ -136,7 +137,7 @@ func (h *OpsHandler) UpdateAlertRuntimeSettings(c *gin.Context) {
 		return
 	}
 
-	var req service.OpsAlertRuntimeSettings
+	var req ops.OpsAlertRuntimeSettings
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request body")
 		return
@@ -182,7 +183,7 @@ func (h *OpsHandler) UpdateRuntimeLogConfig(c *gin.Context) {
 		return
 	}
 
-	var req service.OpsRuntimeLogConfig
+	var req ops.OpsRuntimeLogConfig
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request body")
 		return
@@ -251,7 +252,7 @@ func (h *OpsHandler) GetAdvancedSettings(c *gin.Context) {
 // UpdateAdvancedSettings updates Ops advanced settings (DB-backed).
 // PUT /api/v1/admin/ops/advanced-settings
 type updateOpsAdvancedSettingsRequest struct {
-	service.OpsAdvancedSettings
+	domain.OpsAdvancedSettings
 	RecordBusinessLimited429           *bool `json:"record_business_limited_429"`
 	DisplayNetworkBandwidth            *bool `json:"display_network_bandwidth"`
 	DisplayOAuthPlanExpiryDistribution *bool `json:"display_oauth_plan_expiry_distribution"`
@@ -273,7 +274,7 @@ func (h *OpsHandler) UpdateAdvancedSettings(c *gin.Context) {
 		return
 	}
 
-	var current *service.OpsAdvancedSettings
+	var current *domain.OpsAdvancedSettings
 	if req.RecordBusinessLimited429 == nil || req.DisplayNetworkBandwidth == nil || req.DisplayOAuthPlanExpiryDistribution == nil {
 		current, _ = h.opsService.GetOpsAdvancedSettings(c.Request.Context())
 	}
@@ -340,7 +341,7 @@ func (h *OpsHandler) UpdateMetricThresholds(c *gin.Context) {
 		return
 	}
 
-	var req service.OpsMetricThresholds
+	var req ops.OpsMetricThresholds
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request body")
 		return

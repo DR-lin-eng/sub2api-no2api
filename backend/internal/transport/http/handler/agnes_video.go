@@ -8,7 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
@@ -19,17 +27,17 @@ import (
 
 // AgnesVideoGeneration handles Agnes video generation.
 func (h *OpenAIGatewayHandler) AgnesVideoGeneration(c *gin.Context) {
-	h.handleAgnesVideo(c, service.AgnesVideoEndpointGenerations, "")
+	h.handleAgnesVideo(c, gatewaycore.AgnesVideoEndpointGenerations, "")
 }
 
 // AgnesVideoStatus handles Agnes video status retrieval.
 func (h *OpenAIGatewayHandler) AgnesVideoStatus(c *gin.Context) {
-	h.handleAgnesVideo(c, service.AgnesVideoEndpointStatus, c.Param("request_id"))
+	h.handleAgnesVideo(c, gatewaycore.AgnesVideoEndpointStatus, c.Param("request_id"))
 }
 
 // AgnesVideoContent proxies downloadable video content.
 func (h *OpenAIGatewayHandler) AgnesVideoContent(c *gin.Context) {
-	h.handleAgnesVideo(c, service.AgnesVideoEndpointContent, c.Param("request_id"))
+	h.handleAgnesVideo(c, gatewaycore.AgnesVideoEndpointContent, c.Param("request_id"))
 }
 
 func (h *OpenAIGatewayHandler) ResolveCustomModelVideoAPIType(ctx context.Context, model string) (string, bool, error) {
@@ -62,7 +70,7 @@ func (h *OpenAIGatewayHandler) HasAgnesVideoTaskBinding(c *gin.Context, taskID s
 	return err == nil && accountID > 0
 }
 
-func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service.AgnesVideoEndpoint, taskID string) {
+func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint gatewaycore.AgnesVideoEndpoint, taskID string) {
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
 
@@ -93,7 +101,7 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 	var body []byte
 	var err error
 	var contentType string
-	if endpoint == service.AgnesVideoEndpointGenerations {
+	if endpoint == gatewaycore.AgnesVideoEndpointGenerations {
 		body, ok = pkghttputil.BufferedRequestBody(c.Request)
 		if !ok {
 			body, err = pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
@@ -118,28 +126,28 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 		h.concurrencyHelper.SetPriorityAdmissionPendingBytes(c, int64(len(body)))
 	}
 
-	requestInfo := service.ParseAgnesVideoRequest(body)
+	requestInfo := gatewaycore.ParseAgnesVideoRequest(body)
 	requestModel := requestInfo.Model
-	if endpoint == service.AgnesVideoEndpointGenerations && strings.TrimSpace(requestModel) == "" {
+	if endpoint == gatewaycore.AgnesVideoEndpointGenerations && strings.TrimSpace(requestModel) == "" {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "model is required")
 		return
 	}
-	if (endpoint == service.AgnesVideoEndpointStatus || endpoint == service.AgnesVideoEndpointContent) && strings.TrimSpace(taskID) == "" {
+	if (endpoint == gatewaycore.AgnesVideoEndpointStatus || endpoint == gatewaycore.AgnesVideoEndpointContent) && strings.TrimSpace(taskID) == "" {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "task_id is required")
 		return
 	}
 
 	reqLog = reqLog.With(zap.String("model", requestModel))
 	setOpsRequestContext(c, requestModel, false)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeSync))
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeSync))
 
-	if endpoint == service.AgnesVideoEndpointGenerations {
-		if !service.GroupAllowsMediaStudioGeneration(apiKey, "video") {
-			h.errorResponse(c, http.StatusForbidden, "permission_error", service.ImageGenerationPermissionMessage())
+	if endpoint == gatewaycore.AgnesVideoEndpointGenerations {
+		if !gatewayprotocol.GroupAllowsMediaStudioGeneration(apiKey, "video") {
+			h.errorResponse(c, http.StatusForbidden, "permission_error", gatewayprotocol.ImageGenerationPermissionMessage())
 			return
 		}
 		if len(requestInfo.Prompt) > 0 {
-			decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIImages, requestModel, []byte(requestInfo.Prompt))
+			decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIImages, requestModel, []byte(requestInfo.Prompt))
 			if decision != nil && !decision.AllowNextStage {
 				h.openAISecurityAuditError(c, decision)
 				return
@@ -155,11 +163,11 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 	}
 
 	if h.errorPassthroughService != nil {
-		service.BindErrorPassthroughService(c, h.errorPassthroughService)
+		errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
 	}
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
-	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
+	ops.SetOpsLatencyMs(c, ops.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
 
 	userReleaseFunc, acquired := h.acquireResponsesUserSlot(c, subject.UserID, subject.Concurrency, false, &streamStarted, reqLog)
 	if !acquired {
@@ -169,7 +177,7 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 		defer userReleaseFunc()
 	}
 
-	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("agnes_video.billing_eligibility_check_failed", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
@@ -185,8 +193,8 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 	}
 	sessionHash := h.gatewayService.GenerateExplicitSessionHash(c, sessionSeed)
 	boundLookupAccountID := int64(0)
-	if endpoint == service.AgnesVideoEndpointStatus || endpoint == service.AgnesVideoEndpointContent {
-		sessionHash = service.AgnesVideoTaskSessionHash(taskID, subject.UserID, apiKey.ID)
+	if endpoint == gatewaycore.AgnesVideoEndpointStatus || endpoint == gatewaycore.AgnesVideoEndpointContent {
+		sessionHash = gatewaycore.AgnesVideoTaskSessionHash(taskID, subject.UserID, apiKey.ID)
 		boundLookupAccountID, err = h.gatewayService.ResolveAgnesVideoTaskAccount(
 			c.Request.Context(), apiKey.GroupID, taskID, subject.UserID, apiKey.ID,
 		)
@@ -198,14 +206,14 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 	}
 	requestCtx := c.Request.Context()
 	var failedAccountIDs map[int64]struct{}
-	var lastFailoverErr *service.UpstreamFailoverError
+	var lastFailoverErr *domain.UpstreamFailoverError
 	switchCount := 0
 	maxAccountSwitches := h.maxAccountSwitches
 	if maxAccountSwitches <= 0 {
 		maxAccountSwitches = 3
 	}
 	routingStart := time.Now()
-	var requiredCapability service.OpenAIEndpointCapability
+	var requiredCapability domain.OpenAIEndpointCapability
 
 	for {
 		if failoverClientGone(c) {
@@ -218,12 +226,12 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 			sessionHash,
 			requestModel,
 			failedAccountIDs,
-			service.OpenAIUpstreamTransportHTTPSSE,
+			openaiws.OpenAIUpstreamTransportHTTPSSE,
 			requiredCapability,
 			false,
 			false,
 			false,
-			service.PlatformOpenAI,
+			domain.PlatformOpenAI,
 		)
 		_ = scheduleDecision
 		if err != nil {
@@ -238,12 +246,12 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 				// scheduler's capability-filter count.
 				zap.Int("failed_account_count", len(failedAccountIDs)),
 			)
-			if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+			if errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 				h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later")
 				return
 			}
 			if len(failedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, requestModel, service.PlatformOpenAI)
+				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, requestModel, domain.PlatformOpenAI)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				}
@@ -258,7 +266,7 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 			return
 		}
 		if selection == nil || selection.Account == nil {
-			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, requestModel, service.PlatformOpenAI)
+			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, requestModel, domain.PlatformOpenAI)
 			if !cls.ModelNotFound {
 				markOpsRoutingCapacityLimited(c)
 			}
@@ -276,7 +284,7 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 
 		account := selection.Account
 		setOpsSelectedAccount(c, account.ID, account.Platform)
-		c.Request = c.Request.WithContext(service.WithAccountEgressContext(c.Request.Context(), account, h.cfg))
+		c.Request = c.Request.WithContext(accounttransport.WithAccountEgressContext(c.Request.Context(), account, h.cfg))
 
 		accountReleaseFunc, acquireOutcome := h.acquireResponsesAccountSlot(c, apiKey.GroupID, sessionHash, selection, false, &streamStarted, reqLog)
 		if acquireOutcome == accountSlotAcquireReschedule {
@@ -287,10 +295,10 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 			return
 		}
 
-		service.SetOpsLatencyMs(c, service.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
+		ops.SetOpsLatencyMs(c, ops.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
 		forwardStart := time.Now()
 		writerSizeBeforeForward := c.Writer.Size()
-		result, err := func() (*service.OpenAIForwardResult, error) {
+		result, err := func() (*domain.OpenAIForwardResult, error) {
 			defer func() {
 				if accountReleaseFunc != nil {
 					accountReleaseFunc()
@@ -300,15 +308,15 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 		}()
 
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
-		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
+		upstreamLatencyMs, _ := getContextInt64(c, ops.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
 		if upstreamLatencyMs > 0 && forwardDurationMs > upstreamLatencyMs {
 			responseLatencyMs = forwardDurationMs - upstreamLatencyMs
 		}
-		service.SetOpsLatencyMs(c, service.OpsResponseLatencyMsKey, responseLatencyMs)
+		ops.SetOpsLatencyMs(c, ops.OpsResponseLatencyMsKey, responseLatencyMs)
 
 		if err != nil {
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				lastFailoverErr = failoverErr
 				if failoverClientGone(c) {
@@ -332,7 +340,7 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 					h.handleFailoverExhausted(c, failoverErr, false)
 					return
 				}
-				if endpoint == service.AgnesVideoEndpointStatus || endpoint == service.AgnesVideoEndpointContent {
+				if endpoint == gatewaycore.AgnesVideoEndpointStatus || endpoint == gatewaycore.AgnesVideoEndpointContent {
 					h.handleFailoverExhausted(c, failoverErr, false)
 					return
 				}
@@ -355,7 +363,7 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 		}
 
 		h.gatewayService.ReportOpenAIAccountScheduleResult(account.ID, requestModel, true, nil)
-		if endpoint == service.AgnesVideoEndpointGenerations && strings.TrimSpace(result.ResponseID) != "" {
+		if endpoint == gatewaycore.AgnesVideoEndpointGenerations && strings.TrimSpace(result.ResponseID) != "" {
 			if err := h.gatewayService.BindAgnesVideoTaskAccount(
 				requestCtx, apiKey.GroupID, result.ResponseID, subject.UserID, apiKey.ID, account.ID,
 			); err != nil {
@@ -367,7 +375,7 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint service
 			}
 		}
 
-		if endpoint == service.AgnesVideoEndpointGenerations && strings.TrimSpace(requestModel) != "" {
+		if endpoint == gatewaycore.AgnesVideoEndpointGenerations && strings.TrimSpace(requestModel) != "" {
 			recordAgnesVideoUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, taskID)
 		}
 
@@ -380,32 +388,32 @@ func recordAgnesVideoUsage(
 	c *gin.Context,
 	h *OpenAIGatewayHandler,
 	reqLog *zap.Logger,
-	apiKey *service.APIKey,
+	apiKey *domain.APIKey,
 	subject middleware2.AuthSubject,
-	subscription *service.UserSubscription,
-	account *service.Account,
-	result *service.OpenAIForwardResult,
+	subscription *domain.UserSubscription,
+	account *domain.Account,
+	result *domain.OpenAIForwardResult,
 	requestModel string,
 	body []byte,
 	taskID string,
 ) {
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := ip.GetClientIP(c)
-	sessionID := service.ExtractClientSessionID(c)
+	sessionID := gatewaycore.ExtractClientSessionID(c)
 	payloadForHash := body
 	if len(payloadForHash) == 0 && strings.TrimSpace(taskID) != "" {
 		payloadForHash = []byte(taskID)
 	}
 	inboundEndpoint := GetInboundEndpoint(c)
 	upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
-	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
-	channelUsageFields := service.ChannelUsageFields{
+	quotaPlatform := gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)
+	channelUsageFields := appbilling.ChannelUsageFields{
 		OriginalModel:      clientRequestedModel(c, requestModel),
 		ChannelMappedModel: requestModel,
 	}
 
 	h.submitOpenAIUsageRecordTask(c.Request.Context(), result, func(ctx context.Context) {
-		if err := h.gatewayService.RecordUsage(ctx, &service.OpenAIRecordUsageInput{
+		if err := h.gatewayService.RecordUsage(ctx, &gatewaycore.OpenAIRecordUsageInput{
 			Result:             result,
 			APIKey:             apiKey,
 			User:               apiKey.User,
@@ -415,7 +423,7 @@ func recordAgnesVideoUsage(
 			UpstreamEndpoint:   upstreamEndpoint,
 			UserAgent:          userAgent,
 			IPAddress:          clientIP,
-			RequestPayloadHash: service.HashUsageRequestPayload(payloadForHash),
+			RequestPayloadHash: appbilling.HashUsageRequestPayload(payloadForHash),
 			APIKeyService:      h.apiKeyService,
 			QuotaPlatform:      quotaPlatform,
 			SessionID:          sessionID,

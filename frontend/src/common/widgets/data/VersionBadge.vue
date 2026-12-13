@@ -662,7 +662,8 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { useAuthStore, useAppStore } from '@/stores'
+import { useAuthStore } from '@/features/auth'
+import { useAppStore } from '@/core/stores/appStore'
 import {
   performUpdate,
   restartService,

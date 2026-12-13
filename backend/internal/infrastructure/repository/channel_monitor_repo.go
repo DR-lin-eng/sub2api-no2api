@@ -10,14 +10,14 @@ import (
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/channelmonitor"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/channelmonitorhistory"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appchannelmonitor "github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 
 	entsql "entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqljson"
 )
 
-// channelMonitorRepository 实现 service.ChannelMonitorRepository。
+// channelMonitorRepository 实现 channelmonitor.ChannelMonitorRepository。
 //
 // 选型说明：
 //   - CRUD 走 ent，复用项目的事务上下文支持
@@ -29,13 +29,13 @@ type channelMonitorRepository struct {
 }
 
 // NewChannelMonitorRepository 创建仓储实例。
-func NewChannelMonitorRepository(client *dbent.Client, db *sql.DB) service.ChannelMonitorRepository {
+func NewChannelMonitorRepository(client *dbent.Client, db *sql.DB) appchannelmonitor.ChannelMonitorRepository {
 	return &channelMonitorRepository{client: client, db: db}
 }
 
 // ---------- CRUD ----------
 
-func (r *channelMonitorRepository) Create(ctx context.Context, m *service.ChannelMonitor) error {
+func (r *channelMonitorRepository) Create(ctx context.Context, m *appchannelmonitor.ChannelMonitor) error {
 	client := clientFromContext(ctx, r.client)
 	builder := client.ChannelMonitor.Create().
 		SetName(m.Name).
@@ -68,7 +68,7 @@ func (r *channelMonitorRepository) Create(ctx context.Context, m *service.Channe
 
 	created, err := builder.Save(ctx)
 	if err != nil {
-		return translatePersistenceError(err, service.ErrChannelMonitorNotFound, nil)
+		return translatePersistenceError(err, appchannelmonitor.ErrChannelMonitorNotFound, nil)
 	}
 	m.ID = created.ID
 	m.CreatedAt = created.CreatedAt
@@ -76,7 +76,7 @@ func (r *channelMonitorRepository) Create(ctx context.Context, m *service.Channe
 	return nil
 }
 
-func (r *channelMonitorRepository) FindByDuplicateOperationID(ctx context.Context, operationID string) (*service.ChannelMonitor, error) {
+func (r *channelMonitorRepository) FindByDuplicateOperationID(ctx context.Context, operationID string) (*appchannelmonitor.ChannelMonitor, error) {
 	if strings.TrimSpace(operationID) == "" {
 		return nil, nil
 	}
@@ -86,7 +86,7 @@ func (r *channelMonitorRepository) FindByDuplicateOperationID(ctx context.Contex
 			selector.Where(sqljson.ValueEQ(
 				channelmonitor.FieldExtraHeaders,
 				operationID,
-				sqljson.Path(service.ChannelMonitorDuplicateOperationIDMetadataKey),
+				sqljson.Path(appchannelmonitor.ChannelMonitorDuplicateOperationIDMetadataKey),
 			))
 		}).
 		Order(dbent.Asc(channelmonitor.FieldID)).
@@ -100,17 +100,17 @@ func (r *channelMonitorRepository) FindByDuplicateOperationID(ctx context.Contex
 	return entToServiceMonitor(row), nil
 }
 
-func (r *channelMonitorRepository) GetByID(ctx context.Context, id int64) (*service.ChannelMonitor, error) {
+func (r *channelMonitorRepository) GetByID(ctx context.Context, id int64) (*appchannelmonitor.ChannelMonitor, error) {
 	row, err := r.client.ChannelMonitor.Query().
 		Where(channelmonitor.IDEQ(id)).
 		Only(ctx)
 	if err != nil {
-		return nil, translatePersistenceError(err, service.ErrChannelMonitorNotFound, nil)
+		return nil, translatePersistenceError(err, appchannelmonitor.ErrChannelMonitorNotFound, nil)
 	}
 	return entToServiceMonitor(row), nil
 }
 
-func (r *channelMonitorRepository) Update(ctx context.Context, m *service.ChannelMonitor) error {
+func (r *channelMonitorRepository) Update(ctx context.Context, m *appchannelmonitor.ChannelMonitor) error {
 	client := clientFromContext(ctx, r.client)
 	updater := client.ChannelMonitor.UpdateOneID(m.ID).
 		SetName(m.Name).
@@ -150,7 +150,7 @@ func (r *channelMonitorRepository) Update(ctx context.Context, m *service.Channe
 
 	updated, err := updater.Save(ctx)
 	if err != nil {
-		return translatePersistenceError(err, service.ErrChannelMonitorNotFound, nil)
+		return translatePersistenceError(err, appchannelmonitor.ErrChannelMonitorNotFound, nil)
 	}
 	m.UpdatedAt = updated.UpdatedAt
 	return nil
@@ -159,12 +159,12 @@ func (r *channelMonitorRepository) Update(ctx context.Context, m *service.Channe
 func (r *channelMonitorRepository) Delete(ctx context.Context, id int64) error {
 	client := clientFromContext(ctx, r.client)
 	if err := client.ChannelMonitor.DeleteOneID(id).Exec(ctx); err != nil {
-		return translatePersistenceError(err, service.ErrChannelMonitorNotFound, nil)
+		return translatePersistenceError(err, appchannelmonitor.ErrChannelMonitorNotFound, nil)
 	}
 	return nil
 }
 
-func (r *channelMonitorRepository) List(ctx context.Context, params service.ChannelMonitorListParams) ([]*service.ChannelMonitor, int64, error) {
+func (r *channelMonitorRepository) List(ctx context.Context, params appchannelmonitor.ChannelMonitorListParams) ([]*appchannelmonitor.ChannelMonitor, int64, error) {
 	q := r.client.ChannelMonitor.Query()
 	if params.Provider != "" {
 		q = q.Where(channelmonitor.ProviderEQ(channelmonitor.Provider(params.Provider)))
@@ -203,7 +203,7 @@ func (r *channelMonitorRepository) List(ctx context.Context, params service.Chan
 		return nil, 0, fmt.Errorf("list monitors: %w", err)
 	}
 
-	out := make([]*service.ChannelMonitor, 0, len(rows))
+	out := make([]*appchannelmonitor.ChannelMonitor, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, entToServiceMonitor(row))
 	}
@@ -212,14 +212,14 @@ func (r *channelMonitorRepository) List(ctx context.Context, params service.Chan
 
 // ---------- 调度器辅助 ----------
 
-func (r *channelMonitorRepository) ListEnabled(ctx context.Context) ([]*service.ChannelMonitor, error) {
+func (r *channelMonitorRepository) ListEnabled(ctx context.Context) ([]*appchannelmonitor.ChannelMonitor, error) {
 	rows, err := r.client.ChannelMonitor.Query().
 		Where(channelmonitor.EnabledEQ(true)).
 		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list enabled monitors: %w", err)
 	}
-	out := make([]*service.ChannelMonitor, 0, len(rows))
+	out := make([]*appchannelmonitor.ChannelMonitor, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, entToServiceMonitor(row))
 	}
@@ -231,7 +231,7 @@ func (r *channelMonitorRepository) MarkChecked(ctx context.Context, id int64, ch
 	if err := client.ChannelMonitor.UpdateOneID(id).
 		SetLastCheckedAt(checkedAt).
 		Exec(ctx); err != nil {
-		return translatePersistenceError(err, service.ErrChannelMonitorNotFound, nil)
+		return translatePersistenceError(err, appchannelmonitor.ErrChannelMonitorNotFound, nil)
 	}
 	return nil
 }
@@ -246,12 +246,12 @@ func (r *channelMonitorRepository) ComputePassiveSamples(
 	provider string,
 	models []string,
 	startTime, endTime time.Time,
-) ([]*service.ChannelMonitorPassiveSample, error) {
+) ([]*appchannelmonitor.ChannelMonitorPassiveSample, error) {
 	if (channelID == nil) == (groupID == nil) ||
 		(channelID != nil && *channelID <= 0) ||
 		(groupID != nil && *groupID <= 0) ||
 		len(models) == 0 || !endTime.After(startTime) {
-		return []*service.ChannelMonitorPassiveSample{}, nil
+		return []*appchannelmonitor.ChannelMonitorPassiveSample{}, nil
 	}
 	var channelArg, groupArg any
 	if channelID != nil {
@@ -320,9 +320,9 @@ func (r *channelMonitorRepository) ComputePassiveSamples(
 	}
 	defer func() { _ = rows.Close() }()
 
-	out := make([]*service.ChannelMonitorPassiveSample, 0, len(models))
+	out := make([]*appchannelmonitor.ChannelMonitorPassiveSample, 0, len(models))
 	for rows.Next() {
-		sample := &service.ChannelMonitorPassiveSample{}
+		sample := &appchannelmonitor.ChannelMonitorPassiveSample{}
 		var avgTTFT sql.NullFloat64
 		if err := rows.Scan(&sample.Model, &sample.SuccessCount, &sample.FailureCount, &avgTTFT); err != nil {
 			return nil, fmt.Errorf("scan passive channel monitor sample: %w", err)
@@ -349,12 +349,12 @@ func (r *channelMonitorRepository) ListPassiveUserRanking(
 	models []string,
 	startTime, endTime time.Time,
 	limit int,
-) ([]*service.ChannelMonitorUserRankingRow, error) {
+) ([]*appchannelmonitor.ChannelMonitorUserRankingRow, error) {
 	if (channelID == nil) == (groupID == nil) ||
 		(channelID != nil && *channelID <= 0) ||
 		(groupID != nil && *groupID <= 0) ||
 		len(models) == 0 || !endTime.After(startTime) || limit <= 0 {
-		return []*service.ChannelMonitorUserRankingRow{}, nil
+		return []*appchannelmonitor.ChannelMonitorUserRankingRow{}, nil
 	}
 	var channelArg, groupArg any
 	if channelID != nil {
@@ -432,9 +432,9 @@ func (r *channelMonitorRepository) ListPassiveUserRanking(
 	}
 	defer func() { _ = rows.Close() }()
 
-	out := make([]*service.ChannelMonitorUserRankingRow, 0, limit)
+	out := make([]*appchannelmonitor.ChannelMonitorUserRankingRow, 0, limit)
 	for rows.Next() {
-		row := &service.ChannelMonitorUserRankingRow{}
+		row := &appchannelmonitor.ChannelMonitorUserRankingRow{}
 		var avgTTFT sql.NullFloat64
 		if err := rows.Scan(&row.UserID, &row.Email, &row.Username, &row.SuccessCount, &row.FailureCount, &avgTTFT); err != nil {
 			return nil, fmt.Errorf("scan passive channel monitor user ranking: %w", err)
@@ -451,7 +451,7 @@ func (r *channelMonitorRepository) ListPassiveUserRanking(
 	return out, nil
 }
 
-func (r *channelMonitorRepository) InsertHistoryBatch(ctx context.Context, rows []*service.ChannelMonitorHistoryRow) error {
+func (r *channelMonitorRepository) InsertHistoryBatch(ctx context.Context, rows []*appchannelmonitor.ChannelMonitorHistoryRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -486,7 +486,7 @@ func (r *channelMonitorRepository) DeleteHistoryBefore(ctx context.Context, befo
 
 // ListHistory 按 checked_at 倒序返回某个监控的最近 N 条历史记录。
 // model 为空时不过滤；非空时只返回该模型的记录。
-func (r *channelMonitorRepository) ListHistory(ctx context.Context, monitorID int64, model string, limit int) ([]*service.ChannelMonitorHistoryEntry, error) {
+func (r *channelMonitorRepository) ListHistory(ctx context.Context, monitorID int64, model string, limit int) ([]*appchannelmonitor.ChannelMonitorHistoryEntry, error) {
 	q := r.client.ChannelMonitorHistory.Query().
 		Where(channelmonitorhistory.MonitorIDEQ(monitorID))
 	if strings.TrimSpace(model) != "" {
@@ -499,9 +499,9 @@ func (r *channelMonitorRepository) ListHistory(ctx context.Context, monitorID in
 	if err != nil {
 		return nil, fmt.Errorf("list history: %w", err)
 	}
-	out := make([]*service.ChannelMonitorHistoryEntry, 0, len(rows))
+	out := make([]*appchannelmonitor.ChannelMonitorHistoryEntry, 0, len(rows))
 	for _, row := range rows {
-		entry := &service.ChannelMonitorHistoryEntry{
+		entry := &appchannelmonitor.ChannelMonitorHistoryEntry{
 			ID:            row.ID,
 			Model:         row.Model,
 			Status:        string(row.Status),
@@ -519,7 +519,7 @@ func (r *channelMonitorRepository) ListHistory(ctx context.Context, monitorID in
 
 // ListLatestPerModel 用 DISTINCT ON 取每个 (monitor_id, model) 的最近一条记录。
 // 借助 (monitor_id, model, checked_at DESC) 索引可走 Index Scan。
-func (r *channelMonitorRepository) ListLatestPerModel(ctx context.Context, monitorID int64) ([]*service.ChannelMonitorLatest, error) {
+func (r *channelMonitorRepository) ListLatestPerModel(ctx context.Context, monitorID int64) ([]*appchannelmonitor.ChannelMonitorLatest, error) {
 	const q = `
 		SELECT DISTINCT ON (model)
 		    model, status, latency_ms, ping_latency_ms, checked_at
@@ -533,9 +533,9 @@ func (r *channelMonitorRepository) ListLatestPerModel(ctx context.Context, monit
 	}
 	defer func() { _ = rows.Close() }()
 
-	out := make([]*service.ChannelMonitorLatest, 0)
+	out := make([]*appchannelmonitor.ChannelMonitorLatest, 0)
 	for rows.Next() {
-		l := &service.ChannelMonitorLatest{}
+		l := &appchannelmonitor.ChannelMonitorLatest{}
 		var latency, ping sql.NullInt64
 		if err := rows.Scan(&l.Model, &l.Status, &latency, &ping, &l.CheckedAt); err != nil {
 			return nil, fmt.Errorf("scan latest row: %w", err)
@@ -563,7 +563,7 @@ func assignNullInt(dst **int, n sql.NullInt64) {
 // 数据来源：明细表只保留 1 天；窗口前其余天数走聚合表。
 // 明细保留 30 天（monitorHistoryRetentionDays），窗口 <= 30 天时直接扫 histories，
 // 精度到秒，避免与聚合表 UNION 带来的 UTC 日切精度损失。
-func (r *channelMonitorRepository) ComputeAvailability(ctx context.Context, monitorID int64, windowDays int) ([]*service.ChannelMonitorAvailability, error) {
+func (r *channelMonitorRepository) ComputeAvailability(ctx context.Context, monitorID int64, windowDays int) ([]*appchannelmonitor.ChannelMonitorAvailability, error) {
 	if windowDays <= 0 {
 		windowDays = 7
 	}
@@ -585,7 +585,7 @@ func (r *channelMonitorRepository) ComputeAvailability(ctx context.Context, moni
 	}
 	defer func() { _ = rows.Close() }()
 
-	out := make([]*service.ChannelMonitorAvailability, 0)
+	out := make([]*appchannelmonitor.ChannelMonitorAvailability, 0)
 	for rows.Next() {
 		row, err := scanAvailabilityRow(rows, windowDays)
 		if err != nil {
@@ -598,8 +598,8 @@ func (r *channelMonitorRepository) ComputeAvailability(ctx context.Context, moni
 
 // scanAvailabilityRow 把单行 (model, total, ok, avg_latency) 扫描为 ChannelMonitorAvailability。
 // 仅服务于 ComputeAvailability（4 列）；批量版本因为多一列 monitor_id 直接 inline 调 finalizeAvailabilityRow。
-func scanAvailabilityRow(rows interface{ Scan(...any) error }, windowDays int) (*service.ChannelMonitorAvailability, error) {
-	row := &service.ChannelMonitorAvailability{WindowDays: windowDays}
+func scanAvailabilityRow(rows interface{ Scan(...any) error }, windowDays int) (*appchannelmonitor.ChannelMonitorAvailability, error) {
+	row := &appchannelmonitor.ChannelMonitorAvailability{WindowDays: windowDays}
 	var avgLatency sql.NullFloat64
 	if err := rows.Scan(&row.Model, &row.TotalChecks, &row.OperationalChecks, &avgLatency); err != nil {
 		return nil, fmt.Errorf("scan availability row: %w", err)
@@ -610,7 +610,7 @@ func scanAvailabilityRow(rows interface{ Scan(...any) error }, windowDays int) (
 
 // finalizeAvailabilityRow 根据 OperationalChecks/TotalChecks 算出可用率，
 // 并把 sql.NullFloat64 的平均延迟解包为 *int。两处复用避免维护漂移。
-func finalizeAvailabilityRow(row *service.ChannelMonitorAvailability, avgLatency sql.NullFloat64) {
+func finalizeAvailabilityRow(row *appchannelmonitor.ChannelMonitorAvailability, avgLatency sql.NullFloat64) {
 	if row.TotalChecks > 0 {
 		row.AvailabilityPct = float64(row.OperationalChecks) * 100.0 / float64(row.TotalChecks)
 	}
@@ -622,8 +622,8 @@ func finalizeAvailabilityRow(row *service.ChannelMonitorAvailability, avgLatency
 
 // ListLatestForMonitorIDs 一次性查询多个监控的"每个 (monitor_id, model) 最近一条"记录。
 // 利用 PG 的 DISTINCT ON 特性，借助 (monitor_id, model, checked_at DESC) 索引可走 Index Scan。
-func (r *channelMonitorRepository) ListLatestForMonitorIDs(ctx context.Context, ids []int64) (map[int64][]*service.ChannelMonitorLatest, error) {
-	out := make(map[int64][]*service.ChannelMonitorLatest, len(ids))
+func (r *channelMonitorRepository) ListLatestForMonitorIDs(ctx context.Context, ids []int64) (map[int64][]*appchannelmonitor.ChannelMonitorLatest, error) {
+	out := make(map[int64][]*appchannelmonitor.ChannelMonitorLatest, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -642,7 +642,7 @@ func (r *channelMonitorRepository) ListLatestForMonitorIDs(ctx context.Context, 
 
 	for rows.Next() {
 		var monitorID int64
-		l := &service.ChannelMonitorLatest{}
+		l := &appchannelmonitor.ChannelMonitorLatest{}
 		var latency, ping sql.NullInt64
 		if err := rows.Scan(&monitorID, &l.Model, &l.Status, &latency, &ping, &l.CheckedAt); err != nil {
 			return nil, fmt.Errorf("scan latest batch row: %w", err)
@@ -669,8 +669,8 @@ func (r *channelMonitorRepository) ListRecentHistoryForMonitors(
 	ids []int64,
 	primaryModels map[int64]string,
 	perMonitorLimit int,
-) (map[int64][]*service.ChannelMonitorHistoryEntry, error) {
-	out := make(map[int64][]*service.ChannelMonitorHistoryEntry, len(ids))
+) (map[int64][]*appchannelmonitor.ChannelMonitorHistoryEntry, error) {
+	out := make(map[int64][]*appchannelmonitor.ChannelMonitorHistoryEntry, len(ids))
 	pairIDs, pairModels := buildMonitorModelPairs(ids, primaryModels)
 	if len(pairIDs) == 0 {
 		return out, nil
@@ -706,7 +706,7 @@ func (r *channelMonitorRepository) ListRecentHistoryForMonitors(
 
 	for rows.Next() {
 		var monitorID int64
-		entry := &service.ChannelMonitorHistoryEntry{}
+		entry := &appchannelmonitor.ChannelMonitorHistoryEntry{}
 		var latency, ping sql.NullInt64
 		if err := rows.Scan(&monitorID, &entry.Status, &latency, &ping, &entry.CheckedAt); err != nil {
 			return nil, fmt.Errorf("scan recent history row: %w", err)
@@ -760,8 +760,8 @@ func clampTimelineLimit(n int) int {
 
 // ComputeAvailabilityForMonitors 一次性计算多个监控在某个窗口内的每模型可用率与平均延迟。
 // 明细保留 30 天，直接扫 histories（窗口 <= 30 天时无需聚合）。
-func (r *channelMonitorRepository) ComputeAvailabilityForMonitors(ctx context.Context, ids []int64, windowDays int) (map[int64][]*service.ChannelMonitorAvailability, error) {
-	out := make(map[int64][]*service.ChannelMonitorAvailability, len(ids))
+func (r *channelMonitorRepository) ComputeAvailabilityForMonitors(ctx context.Context, ids []int64, windowDays int) (map[int64][]*appchannelmonitor.ChannelMonitorAvailability, error) {
+	out := make(map[int64][]*appchannelmonitor.ChannelMonitorAvailability, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -789,7 +789,7 @@ func (r *channelMonitorRepository) ComputeAvailabilityForMonitors(ctx context.Co
 
 	for rows.Next() {
 		var monitorID int64
-		row := &service.ChannelMonitorAvailability{WindowDays: windowDays}
+		row := &appchannelmonitor.ChannelMonitorAvailability{WindowDays: windowDays}
 		var avgLatency sql.NullFloat64
 		if err := rows.Scan(&monitorID, &row.Model, &row.TotalChecks, &row.OperationalChecks, &avgLatency); err != nil {
 			return nil, fmt.Errorf("scan availability batch row: %w", err)
@@ -956,7 +956,7 @@ func (r *channelMonitorRepository) UpdateAggregationWatermark(ctx context.Contex
 
 // ---------- helpers ----------
 
-func entToServiceMonitor(row *dbent.ChannelMonitor) *service.ChannelMonitor {
+func entToServiceMonitor(row *dbent.ChannelMonitor) *appchannelmonitor.ChannelMonitor {
 	if row == nil {
 		return nil
 	}
@@ -968,9 +968,9 @@ func entToServiceMonitor(row *dbent.ChannelMonitor) *service.ChannelMonitor {
 	for key, value := range row.ExtraHeaders {
 		headers[key] = value
 	}
-	duplicateOperationID := headers[service.ChannelMonitorDuplicateOperationIDMetadataKey]
-	delete(headers, service.ChannelMonitorDuplicateOperationIDMetadataKey)
-	out := &service.ChannelMonitor{
+	duplicateOperationID := headers[appchannelmonitor.ChannelMonitorDuplicateOperationIDMetadataKey]
+	delete(headers, appchannelmonitor.ChannelMonitorDuplicateOperationIDMetadataKey)
+	out := &appchannelmonitor.ChannelMonitor{
 		ID:                   row.ID,
 		Name:                 row.Name,
 		Provider:             string(row.Provider),
@@ -1008,19 +1008,19 @@ func entToServiceMonitor(row *dbent.ChannelMonitor) *service.ChannelMonitor {
 	return out
 }
 
-func channelMonitorHeadersForPersistence(m *service.ChannelMonitor) map[string]string {
+func channelMonitorHeadersForPersistence(m *appchannelmonitor.ChannelMonitor) map[string]string {
 	if m == nil {
 		return map[string]string{}
 	}
 	headers := make(map[string]string, len(m.ExtraHeaders)+1)
 	for key, value := range m.ExtraHeaders {
-		if key == service.ChannelMonitorDuplicateOperationIDMetadataKey {
+		if key == appchannelmonitor.ChannelMonitorDuplicateOperationIDMetadataKey {
 			continue
 		}
 		headers[key] = value
 	}
 	if operationID := strings.TrimSpace(m.DuplicateOperationID); operationID != "" {
-		headers[service.ChannelMonitorDuplicateOperationIDMetadataKey] = operationID
+		headers[appchannelmonitor.ChannelMonitorDuplicateOperationIDMetadataKey] = operationID
 	}
 	return headers
 }
@@ -1051,7 +1051,7 @@ func defaultAPIModeRepo(apiMode string) string {
 
 func defaultMonitorModeRepo(mode string) string {
 	if mode == "" {
-		return service.MonitorModeActive
+		return appchannelmonitor.MonitorModeActive
 	}
 	return mode
 }

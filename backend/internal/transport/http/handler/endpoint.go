@@ -3,7 +3,8 @@ package handler
 import (
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/gin-gonic/gin"
 )
 
@@ -210,7 +211,7 @@ func DeriveUpstreamEndpoint(inbound, rawRequestPath, platform string) string {
 	inbound = strings.TrimSpace(inbound)
 
 	switch platform {
-	case service.PlatformOpenAI, service.PlatformGrok, service.PlatformMultimodal:
+	case domain.PlatformOpenAI, domain.PlatformGrok, domain.PlatformMultimodal:
 		if inbound == EndpointModels || inbound == EndpointEmbeddings || inbound == EndpointDecisions || inbound == EndpointAlphaSearch || inbound == EndpointResponsesInputTokens || inbound == EndpointImagesGenerations || inbound == EndpointImagesEdits || inbound == EndpointVideosGenerations || inbound == EndpointVideosEdits || inbound == EndpointVideosExtensions || inbound == EndpointVideos || inbound == EndpointArkVideoTasks {
 			return inbound
 		}
@@ -231,16 +232,16 @@ func DeriveUpstreamEndpoint(inbound, rawRequestPath, platform string) string {
 		}
 		return EndpointResponses
 
-	case service.PlatformAnthropic:
+	case domain.PlatformAnthropic:
 		return EndpointMessages
 
-	case service.PlatformTypeSafe:
+	case domain.PlatformTypeSafe:
 		return EndpointSystemOne
 
-	case service.PlatformGemini:
+	case domain.PlatformGemini:
 		return EndpointGeminiModels
 
-	case service.PlatformAntigravity:
+	case domain.PlatformAntigravity:
 		// Antigravity accounts serve both Claude and Gemini.
 		if inbound == EndpointGeminiModels {
 			return EndpointGeminiModels
@@ -330,10 +331,10 @@ func GetInboundEndpoint(c *gin.Context) string {
 // account, passing account.Platform.
 func GetUpstreamEndpoint(c *gin.Context, platform string) string {
 	switch platform {
-	case service.PlatformOpenAI, service.PlatformGrok, service.PlatformMultimodal,
-		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek,
-		service.PlatformMiniMax, service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline:
-		if endpoint := service.GetActualOpenAIUpstreamEndpoint(c); endpoint != "" {
+	case domain.PlatformOpenAI, domain.PlatformGrok, domain.PlatformMultimodal,
+		domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek,
+		domain.PlatformMiniMax, domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline:
+		if endpoint := gatewaycore.GetActualOpenAIUpstreamEndpoint(c); endpoint != "" {
 			return endpoint
 		}
 	}
@@ -358,8 +359,8 @@ func setActualUpstreamEndpoint(c *gin.Context, endpoint string) {
 	}
 }
 
-func shouldUseAntigravityCompat(account *service.Account) bool {
+func shouldUseAntigravityCompat(account *domain.Account) bool {
 	return account != nil &&
-		account.Platform == service.PlatformAntigravity &&
-		account.Type == service.AccountTypeOAuth
+		account.Platform == domain.PlatformAntigravity &&
+		account.Type == domain.AccountTypeOAuth
 }

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	moduleegress "github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
 )
 
@@ -30,7 +30,7 @@ type schedulerDecodeMemo struct {
 
 type schedulerDecodedAccount struct {
 	payload string
-	master  service.Account
+	master  domain.Account
 }
 
 func newSchedulerDecodeMemo(maxBytes int) *schedulerDecodeMemo {
@@ -53,7 +53,7 @@ func schedulerCachePayload(value any) (string, error) {
 
 // decodeInto fills out[i] with a private copy of every payload. All lookups
 // share one read lock and all inserts share one write lock per call.
-func (m *schedulerDecodeMemo) decodeInto(out []service.Account, payloads []string, ids []int64) error {
+func (m *schedulerDecodeMemo) decodeInto(out []domain.Account, payloads []string, ids []int64) error {
 	misses := make([]int, 0)
 	if m != nil {
 		m.mu.RLock()
@@ -128,8 +128,8 @@ func (m *schedulerDecodeMemo) forget(accountID int64) {
 
 // cloneSchedulerSnapshotAccount returns a copy that shares no mutable memory
 // with src. Unexported hot-path caches are reset so they are rebuilt per copy.
-func cloneSchedulerSnapshotAccount(src *service.Account) service.Account {
-	return service.Account{
+func cloneSchedulerSnapshotAccount(src *domain.Account) domain.Account {
+	return domain.Account{
 		ID:                      src.ID,
 		Name:                    src.Name,
 		Notes:                   clonePtr(src.Notes),
@@ -190,27 +190,27 @@ func cloneEgressBinding(binding *moduleegress.Binding) *moduleegress.Binding {
 
 // Metadata payloads never carry Proxy or expanded Groups; JSON payloads that do
 // are still copied by value so a decoded master cannot leak through them.
-func cloneSchedulerProxy(proxy *service.Proxy) *service.Proxy {
+func cloneSchedulerProxy(proxy *domain.Proxy) *domain.Proxy {
 	if proxy == nil {
 		return nil
 	}
-	var copied service.Proxy
+	var copied domain.Proxy
 	if raw, err := json.Marshal(proxy); err == nil && json.Unmarshal(raw, &copied) == nil {
 		return &copied
 	}
 	return nil
 }
 
-func cloneSchedulerGroups(groups []*service.Group) []*service.Group {
+func cloneSchedulerGroups(groups []*domain.Group) []*domain.Group {
 	if groups == nil {
 		return nil
 	}
-	out := make([]*service.Group, len(groups))
+	out := make([]*domain.Group, len(groups))
 	for i, group := range groups {
 		if group == nil {
 			continue
 		}
-		var copied service.Group
+		var copied domain.Group
 		if raw, err := json.Marshal(group); err == nil && json.Unmarshal(raw, &copied) == nil {
 			out[i] = &copied
 		}
@@ -218,20 +218,20 @@ func cloneSchedulerGroups(groups []*service.Group) []*service.Group {
 	return out
 }
 
-func cloneSchedulerAccountGroups(groups []service.AccountGroup) []service.AccountGroup {
+func cloneSchedulerAccountGroups(groups []domain.AccountGroup) []domain.AccountGroup {
 	if groups == nil {
 		return nil
 	}
-	out := make([]service.AccountGroup, len(groups))
+	out := make([]domain.AccountGroup, len(groups))
 	for i, group := range groups {
-		out[i] = service.AccountGroup{
+		out[i] = domain.AccountGroup{
 			AccountID: group.AccountID,
 			GroupID:   group.GroupID,
 			Priority:  group.Priority,
 			CreatedAt: group.CreatedAt,
 		}
 		if group.Group != nil {
-			out[i].Group = cloneSchedulerGroups([]*service.Group{group.Group})[0]
+			out[i].Group = cloneSchedulerGroups([]*domain.Group{group.Group})[0]
 		}
 		if group.Account != nil {
 			copied := cloneSchedulerSnapshotAccount(group.Account)

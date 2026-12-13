@@ -1,7 +1,7 @@
 package middleware
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,7 +20,7 @@ func CanReadRedeemSecrets(c *gin.Context) bool {
 		return false
 	}
 	for _, scope := range scopes {
-		if scope == service.AdminAPIKeyScopeRedeemSecrets {
+		if scope == appsettings.AdminAPIKeyScopeRedeemSecrets {
 			return true
 		}
 	}

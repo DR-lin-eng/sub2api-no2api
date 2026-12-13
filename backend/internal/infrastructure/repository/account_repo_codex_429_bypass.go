@@ -6,7 +6,7 @@ import (
 
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbpredicate "github.com/DR-lin-eng/sub2api-no2api/ent/predicate"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -42,18 +42,18 @@ func accountSchedulableTempUnschedulableSQL() string {
 func codexPrewarmContinuationEnabledAccountPredicate() dbpredicate.Account {
 	if codexsimulation.PrewarmContinuationEnabled() {
 		return dbaccount.And(
-			dbaccount.PlatformEQ(service.PlatformOpenAI),
-			dbaccount.TypeEQ(service.AccountTypeOAuth),
+			dbaccount.PlatformEQ(domain.PlatformOpenAI),
+			dbaccount.TypeEQ(domain.AccountTypeOAuth),
 		)
 	}
 	return dbaccount.And(
-		dbaccount.PlatformEQ(service.PlatformOpenAI),
-		dbaccount.TypeEQ(service.AccountTypeOAuth),
+		dbaccount.PlatformEQ(domain.PlatformOpenAI),
+		dbaccount.TypeEQ(domain.AccountTypeOAuth),
 		dbpredicate.Account(func(s *entsql.Selector) {
 			s.Where(sqljson.ValueEQ(
 				dbaccount.FieldExtra,
 				true,
-				sqljson.Path(service.CodexPrewarmContinuationExtraKey),
+				sqljson.Path(domain.CodexPrewarmContinuationExtraKey),
 			))
 		}),
 	)
@@ -62,19 +62,19 @@ func codexPrewarmContinuationEnabledAccountPredicate() dbpredicate.Account {
 func codexPrewarmContinuationDisabledAccountPredicate() dbpredicate.Account {
 	if codexsimulation.PrewarmContinuationEnabled() {
 		return dbaccount.Or(
-			dbaccount.PlatformNEQ(service.PlatformOpenAI),
-			dbaccount.TypeNEQ(service.AccountTypeOAuth),
+			dbaccount.PlatformNEQ(domain.PlatformOpenAI),
+			dbaccount.TypeNEQ(domain.AccountTypeOAuth),
 		)
 	}
 	return dbaccount.Or(
-		dbaccount.PlatformNEQ(service.PlatformOpenAI),
-		dbaccount.TypeNEQ(service.AccountTypeOAuth),
+		dbaccount.PlatformNEQ(domain.PlatformOpenAI),
+		dbaccount.TypeNEQ(domain.AccountTypeOAuth),
 		dbpredicate.Account(func(s *entsql.Selector) {
 			extraColumn := s.C(dbaccount.FieldExtra)
 			s.Where(entsql.ExprP(fmt.Sprintf(
 				`NOT (COALESCE(%s, '{}'::jsonb) @> '{"%s":true}'::jsonb)`,
 				extraColumn,
-				service.CodexPrewarmContinuationExtraKey,
+				domain.CodexPrewarmContinuationExtraKey,
 			)))
 		}),
 	)

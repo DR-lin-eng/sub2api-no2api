@@ -31,33 +31,23 @@ const {
   showError: vi.fn(),
 }))
 
-vi.mock('@/api', () => ({
-  adminAPI: {
-    backup: {
-      getS3Config,
-      updateS3Config: vi.fn(),
-      testS3Connection,
-      getImageStorageConfig,
-      updateImageStorageConfig: vi.fn(),
-      testImageStorageConnection,
-      getSchedule,
-      updateSchedule,
-      createBackup: vi.fn(),
-      listBackups,
-      getBackup: vi.fn(),
-      deleteBackup,
-      getDownloadURL,
-      restoreBackup,
-    },
+vi.mock('@/features/admin-backup/data/datasources/adminBackupDatasource', () => ({
+  backupAPI: {
+    getS3Config,
+    updateS3Config: vi.fn(),
+    testS3Connection,
+    getImageStorageConfig,
+    updateImageStorageConfig: vi.fn(),
+    testImageStorageConnection,
+    getSchedule,
+    updateSchedule,
+    createBackup: vi.fn(),
+    listBackups,
+    getBackup: vi.fn(),
+    deleteBackup,
+    getDownloadURL,
+    restoreBackup,
   },
-}))
-
-vi.mock('@/stores', () => ({
-  useAppStore: () => ({
-    showError,
-    showSuccess: vi.fn(),
-    showWarning: vi.fn(),
-  }),
 }))
 
 vi.mock('@/core/stores/appStore', () => ({

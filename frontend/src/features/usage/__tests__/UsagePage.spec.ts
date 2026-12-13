@@ -70,21 +70,16 @@ const messages: Record<string, string> = {
   'common.reset': 'Reset',
 }
 
-vi.mock('@/features/usage/data/datasources/usageDatasource', () => ({ query }))
+vi.mock('@/features/usage/data/datasources/usageDatasource', () => ({
+  query,
+  getStats,
+  getDashboardModels,
+  getDashboardSnapshotV2,
+}))
 
-vi.mock('@/api', () => ({
-  usageAPI: {
-    query,
-    getStats,
-    getDashboardModels,
-    getDashboardSnapshotV2,
-  },
-  keysAPI: {
-    list,
-  },
-  userGroupsAPI: {
-    getAvailable,
-  },
+vi.mock('@/features/keys/data/datasources/keysDatasource', () => ({ keysAPI: { list } }))
+vi.mock('@/features/groups-user/data/datasources/groupsUserDatasource', () => ({
+  userGroupsAPI: { getAvailable },
 }))
 
 vi.mock('@/core/stores/appStore', () => ({

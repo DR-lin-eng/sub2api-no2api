@@ -6,14 +6,14 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/announcementread"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 type announcementReadRepository struct {
 	client *dbent.Client
 }
 
-func NewAnnouncementReadRepository(client *dbent.Client) service.AnnouncementReadRepository {
+func NewAnnouncementReadRepository(client *dbent.Client) ports.AnnouncementReadRepository {
 	return &announcementReadRepository{client: client}
 }
 

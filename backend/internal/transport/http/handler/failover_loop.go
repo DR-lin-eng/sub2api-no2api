@@ -7,7 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"go.uber.org/zap"
 )
@@ -15,7 +16,7 @@ import (
 // TempUnscheduler 用于 HandleFailoverError 中同账号重试耗尽后的临时封禁。
 // GatewayService 隐式实现此接口。
 type TempUnscheduler interface {
-	TempUnscheduleRetryableError(ctx context.Context, accountID int64, failoverErr *service.UpstreamFailoverError)
+	TempUnscheduleRetryableError(ctx context.Context, accountID int64, failoverErr *domain.UpstreamFailoverError)
 }
 
 // FailoverAction 表示 failover 错误处理后的下一步动作
@@ -49,8 +50,8 @@ const (
 
 const profitVetoExhaustedMessage = "No available accounts: all candidates rejected by group profit control"
 
-func sameAccountRetryDelayFor(failoverErr *service.UpstreamFailoverError, retryCount int) time.Duration {
-	if failoverErr == nil || failoverErr.Scope != service.GatewayFailureScopeRequest {
+func sameAccountRetryDelayFor(failoverErr *domain.UpstreamFailoverError, retryCount int) time.Duration {
+	if failoverErr == nil || failoverErr.Scope != domain.GatewayFailureScopeRequest {
 		return sameAccountRetryDelay
 	}
 
@@ -73,7 +74,7 @@ type FailoverState struct {
 	MaxSwitches            int
 	FailedAccountIDs       map[int64]struct{}
 	SameAccountRetryCount  map[int64]int
-	LastFailoverErr        *service.UpstreamFailoverError
+	LastFailoverErr        *domain.UpstreamFailoverError
 	ForceCacheBilling      bool
 	hasBoundSession        bool
 	profitVetoedAccountIDs map[int64]struct{}
@@ -156,7 +157,7 @@ func (s *FailoverState) HandleFailoverError(
 	accountID int64,
 	platform string,
 	retryLimit int,
-	failoverErr *service.UpstreamFailoverError,
+	failoverErr *domain.UpstreamFailoverError,
 ) FailoverAction {
 	// 客户端已断开：failover 只会用已取消的 context 重新选号并必然失败，
 	// 不应再被当成账号耗尽处理（误报 502）。
@@ -219,7 +220,7 @@ func (s *FailoverState) HandleFailoverError(
 	)
 
 	// Antigravity 平台换号线性递增延时
-	if platform == service.PlatformAntigravity {
+	if platform == domain.PlatformAntigravity {
 		delay := time.Duration(s.SwitchCount-1) * time.Second
 		if !sleepWithContext(ctx, delay) {
 			return FailoverCanceled
@@ -277,7 +278,7 @@ func (s *FailoverState) HandleSelectionExhausted(ctx context.Context) FailoverAc
 
 // needForceCacheBilling 判断 failover 时是否需要强制缓存计费。
 // 粘性会话实际切换账号、或上游明确标记时，将 input_tokens 转为 cache_read 计费。
-func needForceCacheBilling(hasBoundSession bool, failoverErr *service.UpstreamFailoverError, sameAccountRetry bool) bool {
+func needForceCacheBilling(hasBoundSession bool, failoverErr *domain.UpstreamFailoverError, sameAccountRetry bool) bool {
 	return (hasBoundSession && !sameAccountRetry) || (failoverErr != nil && failoverErr.ForceCacheBilling)
 }
 
@@ -294,7 +295,7 @@ func failoverClientGone(c *gin.Context) bool {
 	// handleStreamingAwareError/errorResponse 等终结路径对齐，避免心跳
 	// goroutine 与下面的状态标记并发触碰同一 writer。心跳已提交 200 时
 	// 状态码已固化，不再标 499。
-	if service.StopOpenAICompactSSEKeepaliveCommitted(c) {
+	if gatewaycore.StopOpenAICompactSSEKeepaliveCommitted(c) {
 		return true
 	}
 	if !c.Writer.Written() {

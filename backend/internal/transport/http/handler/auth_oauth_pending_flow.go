@@ -17,7 +17,8 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/ent/identityadoptiondecision"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/predicate"
 	dbuser "github.com/DR-lin-eng/sub2api-no2api/ent/user"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
@@ -44,7 +45,7 @@ var pendingOAuthCreateAccountPreCommitHook func(context.Context, *dbent.PendingA
 
 type oauthPendingSessionPayload struct {
 	Intent                 string
-	Identity               service.PendingAuthIdentityKey
+	Identity               appidentity.PendingAuthIdentityKey
 	TargetUserID           *int64
 	ResolvedEmail          string
 	RedirectTo             string
@@ -107,11 +108,11 @@ func (r createPendingOAuthAccountRequest) adoptionDecision() oauthAdoptionDecisi
 	}
 }
 
-func (h *AuthHandler) pendingIdentityService() (*service.AuthPendingIdentityService, error) {
+func (h *AuthHandler) pendingIdentityService() (*appidentity.AuthPendingIdentityService, error) {
 	if h == nil || h.authService == nil || h.authService.EntClient() == nil {
 		return nil, infraerrors.ServiceUnavailable("PENDING_AUTH_NOT_READY", "pending auth service is not ready")
 	}
-	return service.NewAuthPendingIdentityService(h.authService.EntClient()), nil
+	return appidentity.NewAuthPendingIdentityService(h.authService.EntClient()), nil
 }
 
 func generateOAuthPendingBrowserSession() (string, error) {
@@ -250,7 +251,7 @@ func (h *AuthHandler) createOAuthPendingSession(c *gin.Context, payload oauthPen
 		localFlowState[oauthPromoCodeStateKey] = promoCode
 	}
 
-	session, err := svc.CreatePendingSession(c.Request.Context(), service.CreatePendingAuthSessionInput{
+	session, err := svc.CreatePendingSession(c.Request.Context(), appidentity.CreatePendingAuthSessionInput{
 		Intent:                 strings.TrimSpace(payload.Intent),
 		Identity:               payload.Identity,
 		TargetUserID:           payload.TargetUserID,
@@ -524,7 +525,7 @@ func (h *AuthHandler) isForceEmailOnThirdPartySignup(ctx context.Context) bool {
 	return defaults.ForceEmailOnThirdPartySignup
 }
 
-func (h *AuthHandler) findOAuthIdentityUser(ctx context.Context, identity service.PendingAuthIdentityKey) (*dbent.User, error) {
+func (h *AuthHandler) findOAuthIdentityUser(ctx context.Context, identity appidentity.PendingAuthIdentityKey) (*dbent.User, error) {
 	client := h.entClient()
 	if client == nil {
 		return nil, infraerrors.ServiceUnavailable("PENDING_AUTH_NOT_READY", "pending auth service is not ready")
@@ -605,7 +606,7 @@ func (h *AuthHandler) SendPendingOAuthVerifyCode(c *gin.Context) {
 		}
 		c.JSON(http.StatusOK, buildPendingOAuthSessionStatusPayload(session))
 		return
-	} else if err != nil && !errors.Is(err, service.ErrUserNotFound) {
+	} else if err != nil && !errors.Is(err, domain.ErrUserNotFound) {
 		response.ErrorFrom(c, err)
 		return
 	}
@@ -645,7 +646,7 @@ func (h *AuthHandler) upsertPendingOAuthAdoptionDecision(
 		return nil, nil
 	}
 
-	input := service.PendingIdentityAdoptionDecisionInput{
+	input := appidentity.PendingIdentityAdoptionDecisionInput{
 		PendingAuthSessionID: sessionID,
 	}
 	if existing != nil {
@@ -688,7 +689,7 @@ func (h *AuthHandler) ensurePendingOAuthAdoptionDecision(
 	if err != nil {
 		return nil, err
 	}
-	decision, err = svc.UpsertAdoptionDecision(c.Request.Context(), service.PendingIdentityAdoptionDecisionInput{
+	decision, err = svc.UpsertAdoptionDecision(c.Request.Context(), appidentity.PendingIdentityAdoptionDecisionInput{
 		PendingAuthSessionID: sessionID,
 	})
 	if err != nil {
@@ -739,7 +740,7 @@ func resolvePendingOAuthTargetUserID(ctx context.Context, client *dbent.Client, 
 
 	userEntity, err := findUserByNormalizedEmail(ctx, client, email)
 	if err != nil {
-		if errors.Is(err, service.ErrUserNotFound) {
+		if errors.Is(err, domain.ErrUserNotFound) {
 			return 0, infraerrors.InternalServer("PENDING_AUTH_TARGET_USER_NOT_FOUND", "pending auth target user was not found")
 		}
 		return 0, err
@@ -775,7 +776,7 @@ func findUserByNormalizedEmail(ctx context.Context, client *dbent.Client, email 
 		return nil, err
 	}
 	if len(matches) == 0 {
-		return nil, service.ErrUserNotFound
+		return nil, domain.ErrUserNotFound
 	}
 	if len(matches) > 1 {
 		return nil, infraerrors.Conflict("USER_EMAIL_CONFLICT", "normalized email matched multiple users")
@@ -1101,8 +1102,8 @@ func findActiveUserByID(ctx context.Context, client *dbent.Client, userID int64)
 		}
 		return nil, infraerrors.InternalServer("AUTH_IDENTITY_USER_LOOKUP_FAILED", "failed to load auth identity user").WithCause(err)
 	}
-	if !strings.EqualFold(strings.TrimSpace(userEntity.Status), service.StatusActive) {
-		return nil, service.ErrUserNotActive
+	if !strings.EqualFold(strings.TrimSpace(userEntity.Status), domain.StatusActive) {
+		return nil, appidentity.ErrUserNotActive
 	}
 	return userEntity, nil
 }
@@ -1127,16 +1128,16 @@ func shouldBindPendingOAuthIdentity(session *dbent.PendingAuthSession, decision 
 }
 
 func shouldSkipAvatarAdoption(err error) bool {
-	return errors.Is(err, service.ErrAvatarInvalid) ||
-		errors.Is(err, service.ErrAvatarTooLarge) ||
-		errors.Is(err, service.ErrAvatarNotImage)
+	return errors.Is(err, domain.ErrAvatarInvalid) ||
+		errors.Is(err, domain.ErrAvatarTooLarge) ||
+		errors.Is(err, domain.ErrAvatarNotImage)
 }
 
 func applyPendingOAuthBinding(
 	ctx context.Context,
 	client *dbent.Client,
-	authService *service.AuthService,
-	userService *service.UserService,
+	authService *appidentity.AuthService,
+	userService *appidentity.UserService,
 	session *dbent.PendingAuthSession,
 	decision *dbent.IdentityAdoptionDecision,
 	overrideUserID *int64,
@@ -1170,8 +1171,8 @@ func applyPendingOAuthBinding(
 func applyPendingOAuthBindingTx(
 	ctx context.Context,
 	tx *dbent.Tx,
-	authService *service.AuthService,
-	userService *service.UserService,
+	authService *appidentity.AuthService,
+	userService *appidentity.UserService,
 	session *dbent.PendingAuthSession,
 	decision *dbent.IdentityAdoptionDecision,
 	overrideUserID *int64,
@@ -1206,7 +1207,7 @@ func applyPendingOAuthBindingTx(
 	}
 	shouldAdoptAvatar := false
 	if decision != nil && decision.AdoptAvatar && adoptedAvatarURL != "" {
-		if err := service.ValidateUserAvatar(adoptedAvatarURL); err == nil {
+		if err := appidentity.ValidateUserAvatar(adoptedAvatarURL); err == nil {
 			shouldAdoptAvatar = true
 		} else if !shouldSkipAvatarAdoption(err) {
 			return err
@@ -1283,27 +1284,27 @@ func consumePendingOAuthBrowserSessionTx(
 	session *dbent.PendingAuthSession,
 ) error {
 	if tx == nil || session == nil {
-		return service.ErrPendingAuthSessionNotFound
+		return appidentity.ErrPendingAuthSessionNotFound
 	}
 
 	storedSession, err := tx.Client().PendingAuthSession.Get(ctx, session.ID)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return service.ErrPendingAuthSessionNotFound
+			return appidentity.ErrPendingAuthSessionNotFound
 		}
 		return err
 	}
 
 	now := time.Now().UTC()
 	if storedSession.ConsumedAt != nil {
-		return service.ErrPendingAuthSessionConsumed
+		return appidentity.ErrPendingAuthSessionConsumed
 	}
 	if !storedSession.ExpiresAt.IsZero() && now.After(storedSession.ExpiresAt) {
-		return service.ErrPendingAuthSessionExpired
+		return appidentity.ErrPendingAuthSessionExpired
 	}
 	if strings.TrimSpace(storedSession.BrowserSessionKey) != "" &&
 		strings.TrimSpace(storedSession.BrowserSessionKey) != strings.TrimSpace(session.BrowserSessionKey) {
-		return service.ErrPendingAuthBrowserMismatch
+		return appidentity.ErrPendingAuthBrowserMismatch
 	}
 
 	if _, err := tx.Client().PendingAuthSession.UpdateOneID(storedSession.ID).
@@ -1320,8 +1321,8 @@ func consumePendingOAuthBrowserSessionTx(
 func applyPendingOAuthAdoptionAndConsumeSession(
 	ctx context.Context,
 	client *dbent.Client,
-	authService *service.AuthService,
-	userService *service.UserService,
+	authService *appidentity.AuthService,
+	userService *appidentity.UserService,
 	session *dbent.PendingAuthSession,
 	decision *dbent.IdentityAdoptionDecision,
 	userID int64,
@@ -1352,8 +1353,8 @@ func applyPendingOAuthAdoptionAndConsumeSession(
 func applyPendingOAuthAdoption(
 	ctx context.Context,
 	client *dbent.Client,
-	authService *service.AuthService,
-	userService *service.UserService,
+	authService *appidentity.AuthService,
+	userService *appidentity.UserService,
 	session *dbent.PendingAuthSession,
 	decision *dbent.IdentityAdoptionDecision,
 	overrideUserID *int64,
@@ -1449,7 +1450,7 @@ func (h *AuthHandler) shouldSkipPendingOAuthAdoptionPrompt(
 	return pendingOAuthIdentityExistsForUser(ctx, h.entClient(), session, *session.TargetUserID)
 }
 
-func readPendingOAuthBrowserSession(c *gin.Context, h *AuthHandler) (*service.AuthPendingIdentityService, *dbent.PendingAuthSession, func(), error) {
+func readPendingOAuthBrowserSession(c *gin.Context, h *AuthHandler) (*appidentity.AuthPendingIdentityService, *dbent.PendingAuthSession, func(), error) {
 	secureCookie := isRequestHTTPS(c)
 	clearCookies := func() {
 		clearOAuthPendingSessionCookie(c, secureCookie)
@@ -1459,12 +1460,12 @@ func readPendingOAuthBrowserSession(c *gin.Context, h *AuthHandler) (*service.Au
 	sessionToken, err := readOAuthPendingSessionCookie(c)
 	if err != nil || strings.TrimSpace(sessionToken) == "" {
 		clearCookies()
-		return nil, nil, clearCookies, service.ErrPendingAuthSessionNotFound
+		return nil, nil, clearCookies, appidentity.ErrPendingAuthSessionNotFound
 	}
 	browserSessionKey, err := readOAuthPendingBrowserCookie(c)
 	if err != nil || strings.TrimSpace(browserSessionKey) == "" {
 		clearCookies()
-		return nil, nil, clearCookies, service.ErrPendingAuthBrowserMismatch
+		return nil, nil, clearCookies, appidentity.ErrPendingAuthBrowserMismatch
 	}
 
 	svc, err := h.pendingIdentityService()
@@ -1616,7 +1617,7 @@ func (h *AuthHandler) transitionPendingOAuthAccountToChoiceState(
 	return session, nil
 }
 
-func writeOAuthTokenPairResponse(c *gin.Context, tokenPair *service.TokenPair) {
+func writeOAuthTokenPairResponse(c *gin.Context, tokenPair *appidentity.TokenPair) {
 	setRefreshTokenCookie(c, tokenPair.RefreshToken, 30*24*time.Hour)
 	c.JSON(http.StatusOK, gin.H{
 		"access_token":  tokenPair.AccessToken,
@@ -1677,7 +1678,7 @@ func (h *AuthHandler) bindPendingOAuthLogin(c *gin.Context, provider string) {
 		response.Success(c, TotpLoginResponse{
 			Requires2FA:     true,
 			TempToken:       tempToken,
-			UserEmailMasked: service.MaskEmail(user.Email),
+			UserEmailMasked: appidentity.MaskEmail(user.Email),
 		})
 		return
 	}
@@ -1752,7 +1753,7 @@ func (h *AuthHandler) createPendingOAuthAccount(c *gin.Context, provider string)
 	existingUser, err := findUserByNormalizedEmail(c.Request.Context(), client, email)
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrUserNotFound):
+		case errors.Is(err, domain.ErrUserNotFound):
 			existingUser = nil
 		case infraerrors.Code(err) >= http.StatusBadRequest && infraerrors.Code(err) < http.StatusInternalServerError:
 			response.ErrorFrom(c, err)
@@ -1785,7 +1786,7 @@ func (h *AuthHandler) createPendingOAuthAccount(c *gin.Context, provider string)
 		strings.TrimSpace(session.ProviderType),
 	)
 	if err != nil {
-		if errors.Is(err, service.ErrEmailExists) {
+		if errors.Is(err, appidentity.ErrEmailExists) {
 			existingUser, lookupErr := findUserByNormalizedEmail(c.Request.Context(), client, email)
 			if lookupErr != nil {
 				response.ErrorFrom(c, lookupErr)
@@ -1920,13 +1921,13 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 	sessionToken, err := readOAuthPendingSessionCookie(c)
 	if err != nil || strings.TrimSpace(sessionToken) == "" {
 		clearCookies()
-		response.ErrorFrom(c, service.ErrPendingAuthSessionNotFound)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthSessionNotFound)
 		return
 	}
 	browserSessionKey, err := readOAuthPendingBrowserCookie(c)
 	if err != nil || strings.TrimSpace(browserSessionKey) == "" {
 		clearCookies()
-		response.ErrorFrom(c, service.ErrPendingAuthBrowserMismatch)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthBrowserMismatch)
 		return
 	}
 
@@ -1959,7 +1960,7 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 	applySuggestedProfileToCompletionResponse(payload, session.UpstreamIdentityClaims)
 
 	canIssueTokenPair := pendingOAuthCompletionCanIssueTokenPair(session, payload)
-	var loginUser *service.User
+	var loginUser *domain.User
 	if canIssueTokenPair {
 		loginUser, err = h.userService.GetByID(c.Request.Context(), *session.TargetUserID)
 		if err != nil {
@@ -1997,7 +1998,7 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 			response.Success(c, TotpLoginResponse{
 				Requires2FA:     true,
 				TempToken:       tempToken,
-				UserEmailMasked: service.MaskEmail(loginUser.Email),
+				UserEmailMasked: appidentity.MaskEmail(loginUser.Email),
 			})
 			return
 		}

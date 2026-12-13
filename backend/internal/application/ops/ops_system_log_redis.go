@@ -8,88 +8,28 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	redis "github.com/redis/go-redis/v9"
-)
-
-const (
-	redisSystemLogKey   = "ops:system_logs:recent:v1"
-	redisSystemLogIDKey = "ops:system_logs:recent:id:v1"
-	redisSystemLogLimit = 500
 )
 
 func (s *OpsSystemLogSink) writeRedisSystemLogs(ctx context.Context, inputs []*domain.OpsInsertSystemLogInput) (int, error) {
-	if s == nil || s.redisClient == nil {
+	if s == nil || s.recentLogs == nil {
 		return 0, fmt.Errorf("redis system log store is not configured")
 	}
-	validInputs := make([]*domain.OpsInsertSystemLogInput, 0, len(inputs))
-	for _, input := range inputs {
-		if input != nil {
-			validInputs = append(validInputs, input)
-		}
-	}
-	if len(validInputs) == 0 {
-		return 0, nil
-	}
-	lastID, err := s.redisClient.IncrBy(ctx, redisSystemLogIDKey, int64(len(validInputs))).Result()
-	if err != nil {
-		return 0, err
-	}
-	firstID := lastID - int64(len(validInputs)) + 1
-	values := make([]any, 0, len(validInputs))
-	for index, input := range validInputs {
-		item := &domain.OpsSystemLog{
-			ID:              firstID + int64(index),
-			CreatedAt:       input.CreatedAt.UTC(),
-			Host:            input.Host,
-			Level:           input.Level,
-			Component:       input.Component,
-			Message:         input.Message,
-			RequestID:       input.RequestID,
-			ClientRequestID: input.ClientRequestID,
-			UserID:          input.UserID,
-			APIKeyID:        input.APIKeyID,
-			AccountID:       input.AccountID,
-			Platform:        input.Platform,
-			Model:           input.Model,
-		}
-		if extra := strings.TrimSpace(input.ExtraJSON); extra != "" && extra != "{}" && extra != "null" {
-			_ = json.Unmarshal([]byte(extra), &item.Extra)
-		}
-		raw, err := json.Marshal(item)
-		if err != nil {
-			return 0, err
-		}
-		values = append(values, raw)
-	}
-	_, err = s.redisClient.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		pipe.LPush(ctx, redisSystemLogKey, values...)
-		pipe.LTrim(ctx, redisSystemLogKey, 0, redisSystemLogLimit-1)
-		return nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	return len(values), nil
+	return s.recentLogs.AppendRecentLogs(ctx, inputs)
 }
 
 func (s *OpsSystemLogSink) ListRedisSystemLogs(ctx context.Context, filter *domain.OpsSystemLogFilter) (*domain.OpsSystemLogList, error) {
-	if s == nil || s.redisClient == nil {
+	if s == nil || s.recentLogs == nil {
 		return nil, fmt.Errorf("redis system log store is not configured")
 	}
 	if filter == nil {
 		filter = &domain.OpsSystemLogFilter{}
 	}
-	rawItems, err := s.redisClient.LRange(ctx, redisSystemLogKey, 0, redisSystemLogLimit-1).Result()
+	items, err := s.recentLogs.RecentLogs(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	matched := make([]*domain.OpsSystemLog, 0, len(rawItems))
-	for _, raw := range rawItems {
-		item := &domain.OpsSystemLog{}
-		if err := json.Unmarshal([]byte(raw), item); err != nil {
-			continue
-		}
+	matched := make([]*domain.OpsSystemLog, 0, len(items))
+	for _, item := range items {
 		if matchesOpsSystemLog(item, filter) {
 			matched = append(matched, item)
 		}
@@ -112,9 +52,9 @@ func (s *OpsSystemLogSink) ListRedisSystemLogs(ctx context.Context, filter *doma
 	if pageSize > 200 {
 		pageSize = 200
 	}
-	start := (page - 1) * pageSize
-	if start > len(matched) {
-		start = len(matched)
+	start := len(matched)
+	if page-1 <= len(matched)/pageSize {
+		start = (page - 1) * pageSize
 	}
 	end := start + pageSize
 	if end > len(matched) {
@@ -129,7 +69,7 @@ func (s *OpsSystemLogSink) ListRedisSystemLogs(ctx context.Context, filter *doma
 }
 
 func (s *OpsSystemLogSink) DeleteRedisSystemLogs(ctx context.Context, filter *domain.OpsSystemLogCleanupFilter) (int64, error) {
-	if s == nil || s.redisClient == nil {
+	if s == nil || s.recentLogs == nil {
 		return 0, fmt.Errorf("redis system log store is not configured")
 	}
 	hasConstraint := hasOpsSystemLogCleanupConstraint(filter)
@@ -139,40 +79,10 @@ func (s *OpsSystemLogSink) DeleteRedisSystemLogs(ctx context.Context, filter *do
 	if hasConstraint && filter.ClearAll {
 		return 0, fmt.Errorf("clear_all cannot be combined with filter conditions")
 	}
-	rawItems, err := s.redisClient.LRange(ctx, redisSystemLogKey, 0, redisSystemLogLimit-1).Result()
-	if err != nil {
-		return 0, err
-	}
 	listFilter := opsSystemLogCleanupListFilter(filter)
-	toDelete := make([]string, 0)
-	for _, raw := range rawItems {
-		item := &domain.OpsSystemLog{}
-		if err := json.Unmarshal([]byte(raw), item); err != nil {
-			continue
-		}
-		if matchesOpsSystemLog(item, listFilter) {
-			toDelete = append(toDelete, raw)
-		}
-	}
-	if len(toDelete) == 0 {
-		return 0, nil
-	}
-
-	commands := make([]*redis.IntCmd, 0, len(toDelete))
-	_, err = s.redisClient.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
-		for _, raw := range toDelete {
-			commands = append(commands, pipe.LRem(ctx, redisSystemLogKey, 1, raw))
-		}
-		return nil
+	return s.recentLogs.RemoveRecentLogs(ctx, func(item *domain.OpsSystemLog) bool {
+		return matchesOpsSystemLog(item, listFilter)
 	})
-	if err != nil {
-		return 0, err
-	}
-	var deleted int64
-	for _, command := range commands {
-		deleted += command.Val()
-	}
-	return deleted, nil
 }
 
 func matchesOpsSystemLog(item *domain.OpsSystemLog, filter *domain.OpsSystemLogFilter) bool {

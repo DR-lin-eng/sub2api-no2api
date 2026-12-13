@@ -8,7 +8,12 @@ import (
 	"strings"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
@@ -62,10 +67,10 @@ func (r *accountRepository) UpdateExtra(ctx context.Context, id int64, updates m
 		return err
 	}
 	if affected == 0 {
-		return service.ErrAccountNotFound
+		return domain.ErrAccountNotFound
 	}
 	if durableSchedulerChange {
-		if err := enqueueSchedulerOutbox(ctx, client, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+		if err := enqueueSchedulerOutbox(ctx, client, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 			return err
 		}
 		if tx != nil {
@@ -91,14 +96,14 @@ func (r *accountRepository) UpdateExtra(ctx context.Context, id int64, updates m
 // network identity used by that probe is still current.
 func (r *accountRepository) UpdateUpstreamBillingProbeSnapshot(
 	ctx context.Context,
-	account *service.Account,
-	snapshot *service.UpstreamBillingProbeSnapshot,
+	account *domain.Account,
+	snapshot *gatewayprotocol.UpstreamBillingProbeSnapshot,
 	rateMultiplier *float64,
 ) error {
 	if account == nil || snapshot == nil {
-		return service.ErrAccountNilInput
+		return domain.ErrAccountNilInput
 	}
-	if snapshot.Status != service.UpstreamBillingProbeStatusOK {
+	if snapshot.Status != gatewayprotocol.UpstreamBillingProbeStatusOK {
 		rateMultiplier = nil
 	}
 	if dbent.TxFromContext(ctx) == nil {
@@ -127,11 +132,11 @@ func (r *accountRepository) UpdateUpstreamBillingProbeSnapshot(
 
 func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 	ctx context.Context,
-	account *service.Account,
-	snapshot *service.UpstreamBillingProbeSnapshot,
+	account *domain.Account,
+	snapshot *gatewayprotocol.UpstreamBillingProbeSnapshot,
 	rateMultiplier *float64,
 ) error {
-	payload, err := json.Marshal(map[string]any{service.UpstreamBillingProbeExtraKey: snapshot})
+	payload, err := json.Marshal(map[string]any{appsettings.UpstreamBillingProbeExtraKey: snapshot})
 	if err != nil {
 		return err
 	}
@@ -141,7 +146,7 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 	}
 	var expectedSnapshot any
 	if account.Extra != nil {
-		expectedSnapshot = account.Extra[service.UpstreamBillingProbeExtraKey]
+		expectedSnapshot = account.Extra[appsettings.UpstreamBillingProbeExtraKey]
 	}
 	expectedSnapshotJSON, err := json.Marshal(expectedSnapshot)
 	if err != nil {
@@ -149,7 +154,7 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 	}
 	var expectedEnabled any
 	if account.Extra != nil {
-		expectedEnabled = account.Extra[service.UpstreamBillingProbeEnabledExtraKey]
+		expectedEnabled = account.Extra[appsettings.UpstreamBillingProbeEnabledExtraKey]
 	}
 	expectedEnabledJSON, err := json.Marshal(expectedEnabled)
 	if err != nil {
@@ -157,14 +162,14 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 	}
 	var expectedRateSyncEnabled any
 	if account.Extra != nil {
-		expectedRateSyncEnabled = account.Extra[service.UpstreamBillingRateSyncEnabledExtraKey]
+		expectedRateSyncEnabled = account.Extra[appsettings.UpstreamBillingRateSyncEnabledExtraKey]
 	}
 	expectedRateSyncEnabledJSON, err := json.Marshal(expectedRateSyncEnabled)
 	if err != nil {
 		return err
 	}
 	var groupName, groupNotes string
-	if snapshot.Status == service.UpstreamBillingProbeStatusOK && snapshot.GroupSync != nil {
+	if snapshot.Status == gatewayprotocol.UpstreamBillingProbeStatusOK && snapshot.GroupSync != nil {
 		groupName, groupNotes = snapshot.GroupSync.Name, snapshot.GroupSync.Description
 	}
 	client := clientFromContext(ctx, r.client)
@@ -173,7 +178,7 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 		return err
 	}
 	if !proxyMatches {
-		return service.ErrUpstreamBillingProbeIdentityChanged
+		return appaccounts.ErrUpstreamBillingProbeIdentityChanged
 	}
 	var proxyID any
 	if account.ProxyID != nil {
@@ -223,12 +228,12 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 		return err
 	}
 	if affected == 0 {
-		return service.ErrUpstreamBillingProbeIdentityChanged
+		return appaccounts.ErrUpstreamBillingProbeIdentityChanged
 	}
-	return enqueueSchedulerOutbox(ctx, client, service.SchedulerOutboxEventAccountChanged, &account.ID, nil, nil)
+	return enqueueSchedulerOutbox(ctx, client, domain.SchedulerOutboxEventAccountChanged, &account.ID, nil, nil)
 }
 
-func lockAndMatchProbeProxyIdentity(ctx context.Context, client *dbent.Client, account *service.Account) (bool, error) {
+func lockAndMatchProbeProxyIdentity(ctx context.Context, client *dbent.Client, account *domain.Account) (bool, error) {
 	if account.ProxyID == nil {
 		return true, nil
 	}
@@ -288,30 +293,30 @@ func isSchedulerNeutralExtraKey(key string) bool {
 }
 
 func upstreamBillingProbeExplicitlyDisabled(extra map[string]any) bool {
-	enabled, ok := extra[service.UpstreamBillingProbeEnabledExtraKey].(bool)
+	enabled, ok := extra[appsettings.UpstreamBillingProbeEnabledExtraKey].(bool)
 	return ok && !enabled
 }
 
 func upstreamBillingProbeSnapshotClearRequested(extra map[string]any) bool {
-	value, ok := extra[service.UpstreamBillingProbeExtraKey]
+	value, ok := extra[appsettings.UpstreamBillingProbeExtraKey]
 	return ok && value == nil
 }
 
 func ollamaCloudUsageSnapshotClearRequested(extra map[string]any) bool {
-	value, ok := extra[service.OllamaCloudUsageSnapshotExtraKey]
+	value, ok := extra[appsettings.OllamaCloudUsageSnapshotExtraKey]
 	return ok && value == nil
 }
 
-func accountBulkUpdateRequiresImmediateSchedulerSync(updates service.AccountBulkUpdate) bool {
+func accountBulkUpdateRequiresImmediateSchedulerSync(updates domain.AccountBulkUpdate) bool {
 	if updates.Concurrency != nil || updates.Priority != nil || updates.LoadFactor != nil || updates.ExcelBPSEnabled != nil {
 		return true
 	}
 	for _, key := range []string{
-		service.CPAModeCredentialKey,
-		service.CPAManagementURLCredentialKey,
-		service.CPAManagementKeyCredentialKey,
-		service.CPAConcurrencyPerCredentialCredentialKey,
-		service.CPAExcludeAbnormalCredentialsCredentialKey,
+		appscheduler.CPAModeCredentialKey,
+		appscheduler.CPAManagementURLCredentialKey,
+		appscheduler.CPAManagementKeyCredentialKey,
+		appscheduler.CPAConcurrencyPerCredentialCredentialKey,
+		appscheduler.CPAExcludeAbnormalCredentialsCredentialKey,
 	} {
 		if _, ok := updates.Credentials[key]; ok {
 			return true
@@ -325,7 +330,7 @@ func accountBulkUpdateRequiresImmediateSchedulerSync(updates service.AccountBulk
 	return false
 }
 
-func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates service.AccountBulkUpdate) (int64, error) {
+func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates domain.AccountBulkUpdate) (int64, error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
@@ -333,14 +338,14 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	// Generic extra patches must not bypass the typed eligibility check.
 	updates.Extra = maps.Clone(updates.Extra)
 	delete(updates.Extra, "openai_lenovo_attribution")
-	delete(updates.Extra, service.ExcelBPSEnabledExtraKey)
+	delete(updates.Extra, domain.ExcelBPSEnabledExtraKey)
 	delete(updates.Extra, "openai_excel_bps")
 	if updates.ExcelBPSEnabled != nil {
 		// Merge an explicit JSON boolean so a legacy true cannot override false.
 		if updates.Extra == nil {
 			updates.Extra = make(map[string]any)
 		}
-		updates.Extra[service.ExcelBPSEnabledExtraKey] = *updates.ExcelBPSEnabled
+		updates.Extra[domain.ExcelBPSEnabledExtraKey] = *updates.ExcelBPSEnabled
 	}
 	setClauses := make([]string, 0, 8)
 	args := make([]any, 0, 8)
@@ -405,10 +410,10 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 		if updates.Extra == nil {
 			updates.Extra = make(map[string]any)
 		}
-		updates.Extra[service.UpstreamBillingProbeEnabledExtraKey] = *updates.ProbeEnabled
+		updates.Extra[appsettings.UpstreamBillingProbeEnabledExtraKey] = *updates.ProbeEnabled
 		if !*updates.ProbeEnabled {
-			updates.Extra[service.UpstreamBillingRateSyncEnabledExtraKey] = false
-			updates.Extra[service.UpstreamBillingGroupSyncEnabledExtraKey] = false
+			updates.Extra[appsettings.UpstreamBillingRateSyncEnabledExtraKey] = false
+			updates.Extra[appaccounts.UpstreamBillingGroupSyncEnabledExtraKey] = false
 		}
 	}
 	// JSONB 需要合并而非覆盖，使用 raw SQL 保持旧行为。
@@ -447,7 +452,7 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	}
 
 	_, changesBaseURL := updates.Credentials["base_url"]
-	_, explicitServiceTierSetting := updates.Extra[service.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]
+	_, explicitServiceTierSetting := updates.Extra[domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey]
 	resetServiceTierSetting := changesBaseURL && !explicitServiceTierSetting
 	if len(updates.Extra) > 0 || len(ollamaGroupIdentityChanges) > 0 || ollamaProxyIdentityChanged != "" || clearAutoEnableMetadata || resetServiceTierSetting {
 		extraExpression := "COALESCE(extra, '{}'::jsonb)"
@@ -467,12 +472,12 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 			}
 		}
 		if clearSchedulingDisabledReason {
-			extraExpression = "(" + extraExpression + ") - '" + service.AccountSchedulingDisabledReasonExtraKey + "'"
+			extraExpression = "(" + extraExpression + ") - '" + domain.AccountSchedulingDisabledReasonExtraKey + "'"
 		}
 		if clearAutoEnableMetadata {
 			extraExpression = "(" + extraExpression + ")" +
-				" - '" + service.AccountAutoEnableSourceExtraKey + "'" +
-				" - '" + service.AccountAutoEnableAtExtraKey + "'"
+				" - '" + gatewayprotocol.AccountAutoEnableSourceExtraKey + "'" +
+				" - '" + gatewayprotocol.AccountAutoEnableAtExtraKey + "'"
 		}
 		eligibleAccount := "platform IN (" + ollamaCloudUsagePlatformsSQL + ") AND type = 'apikey'"
 		groupIdentityChanged := ""
@@ -498,7 +503,7 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 		}
 		if resetServiceTierSetting {
 			baseURLChanged := "(credentials ->> 'base_url') IS DISTINCT FROM (" + credentialPlaceholder + "::jsonb ->> 'base_url')"
-			extraExpression = "(" + extraExpression + ") - (CASE WHEN platform = 'openai' AND " + baseURLChanged + " THEN ARRAY['" + service.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey + "'] ELSE ARRAY[]::text[] END)"
+			extraExpression = "(" + extraExpression + ") - (CASE WHEN platform = 'openai' AND " + baseURLChanged + " THEN ARRAY['" + domain.OpenAIIgnoreDefaultServiceTierDowngradeExtraKey + "'] ELSE ARRAY[]::text[] END)"
 		}
 		setClauses = append(setClauses, "extra = "+extraExpression)
 	}
@@ -520,7 +525,7 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	}
 	if updates.ProbeEnabled != nil {
 		whereClause += " AND platform = ANY($" + itoa(idx) + ") AND type = $" + itoa(idx+1)
-		args = append(args, pgsql.Array([]string{service.PlatformOpenAI, service.PlatformAnthropic, service.PlatformGemini, service.PlatformAntigravity, service.PlatformGrok}), service.AccountTypeAPIKey)
+		args = append(args, pgsql.Array([]string{domain.PlatformOpenAI, domain.PlatformAnthropic, domain.PlatformGemini, domain.PlatformAntigravity, domain.PlatformGrok}), domain.AccountTypeAPIKey)
 	}
 	query := "UPDATE accounts SET " + joinClauses(setClauses, ", ") + whereClause
 
@@ -558,7 +563,7 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 		}
 		if rows != int64(len(seenIDs)) {
 			// Return before committing the local transaction: no partial BPS batch.
-			return 0, service.ErrExcelBPSBulkTargetChanged
+			return 0, appadmin.ErrExcelBPSBulkTargetChanged
 		}
 	}
 	if updates.ProbeEnabled != nil {
@@ -572,12 +577,12 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 			expectedRows++
 		}
 		if rows != expectedRows {
-			return 0, service.ErrUpstreamBillingProbeAccountInvalid
+			return 0, appaccounts.ErrUpstreamBillingProbeAccountInvalid
 		}
 	}
 	if rows > 0 {
 		payload := map[string]any{"account_ids": ids}
-		if err := enqueueSchedulerOutbox(ctx, exec, service.SchedulerOutboxEventAccountBulkChanged, nil, nil, payload); err != nil {
+		if err := enqueueSchedulerOutbox(ctx, exec, domain.SchedulerOutboxEventAccountBulkChanged, nil, nil, payload); err != nil {
 			return 0, err
 		}
 	}
@@ -588,7 +593,7 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	}
 	if rows > 0 && contextTx == nil {
 		shouldSync := accountBulkUpdateRequiresImmediateSchedulerSync(updates)
-		if updates.Status != nil && (*updates.Status == service.StatusError || *updates.Status == service.StatusDisabled) {
+		if updates.Status != nil && (*updates.Status == domain.StatusError || *updates.Status == domain.StatusDisabled) {
 			shouldSync = true
 		}
 		if updates.Schedulable != nil && !*updates.Schedulable {

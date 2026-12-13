@@ -3,7 +3,9 @@ package middleware
 import (
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -14,10 +16,10 @@ import (
 // 带 header 则委托严格 JWT 校验（token 版本 / 用户状态 / 会话绑定），失败返回 401——
 // 前端 API client 对 401 会自动走 refresh-token 重试，因此不做静默降级。
 func NewOptionalJWTAuthMiddleware(
-	authService *service.AuthService,
-	userService *service.UserService,
-	settingService *service.SettingService,
-	auditService *service.AuditLogService,
+	authService *identity.AuthService,
+	userService *identity.UserService,
+	settingService *appsettings.SettingService,
+	auditService *appauditlog.AuditLogService,
 ) OptionalJWTAuthMiddleware {
 	strict := jwtAuth(authService, userService, userService, settingService, auditService)
 	return OptionalJWTAuthMiddleware(func(c *gin.Context) {

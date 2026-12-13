@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/go-webauthn/webauthn/webauthn"
 )
@@ -18,7 +20,7 @@ type passkeyRepository struct {
 	db *sql.DB
 }
 
-func NewPasskeyRepository(db *sql.DB) service.PasskeyRepository {
+func NewPasskeyRepository(db *sql.DB) ports.PasskeyRepository {
 	return &passkeyRepository{db: db}
 }
 
@@ -48,7 +50,7 @@ func (r *passkeyRepository) GetUserHandle(ctx context.Context, userID int64) ([]
 		WHERE user_id = $1
 	`, userID).Scan(&handle)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, service.ErrPasskeyNotFound
+		return nil, identity.ErrPasskeyNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get passkey user handle: %w", err)
@@ -59,7 +61,7 @@ func (r *passkeyRepository) GetUserHandle(ctx context.Context, userID int64) ([]
 func (r *passkeyRepository) GetByCredentialID(
 	ctx context.Context,
 	credentialID []byte,
-) (*service.PasskeyCredentialRecord, error) {
+) (*domain.PasskeyCredentialRecord, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT c.id, c.user_id, h.user_handle, c.name, c.credential_data,
 		       c.last_used_at, c.created_at, c.updated_at
@@ -69,7 +71,7 @@ func (r *passkeyRepository) GetByCredentialID(
 	`, credentialID)
 	record, err := scanPasskeyCredential(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, service.ErrPasskeyNotFound
+		return nil, identity.ErrPasskeyNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get passkey credential: %w", err)
@@ -80,7 +82,7 @@ func (r *passkeyRepository) GetByCredentialID(
 func (r *passkeyRepository) ListByUserID(
 	ctx context.Context,
 	userID int64,
-) ([]service.PasskeyCredentialRecord, error) {
+) ([]domain.PasskeyCredentialRecord, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT c.id, c.user_id, h.user_handle, c.name, c.credential_data,
 		       c.last_used_at, c.created_at, c.updated_at
@@ -94,7 +96,7 @@ func (r *passkeyRepository) ListByUserID(
 	}
 	defer func() { _ = rows.Close() }()
 
-	records := make([]service.PasskeyCredentialRecord, 0)
+	records := make([]domain.PasskeyCredentialRecord, 0)
 	for rows.Next() {
 		record, scanErr := scanPasskeyCredential(rows)
 		if scanErr != nil {
@@ -110,8 +112,8 @@ func (r *passkeyRepository) ListByUserID(
 
 func (r *passkeyRepository) Create(
 	ctx context.Context,
-	record *service.PasskeyCredentialRecord,
-) (*service.PasskeyCredentialRecord, error) {
+	record *domain.PasskeyCredentialRecord,
+) (*domain.PasskeyCredentialRecord, error) {
 	if record == nil || len(record.Credential.ID) == 0 {
 		return nil, fmt.Errorf("passkey credential is required")
 	}
@@ -123,7 +125,7 @@ func (r *passkeyRepository) Create(
 	if name == "" {
 		name = "Passkey"
 	}
-	created := &service.PasskeyCredentialRecord{
+	created := &domain.PasskeyCredentialRecord{
 		UserID:     record.UserID,
 		UserHandle: append([]byte(nil), record.UserHandle...),
 		Name:       name,
@@ -139,7 +141,7 @@ func (r *passkeyRepository) Create(
 	if err != nil {
 		var pqErr *pgsql.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
-			return nil, service.ErrPasskeyExists
+			return nil, identity.ErrPasskeyExists
 		}
 		return nil, fmt.Errorf("create passkey credential: %w", err)
 	}
@@ -204,9 +206,9 @@ type passkeyScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanPasskeyCredential(scanner passkeyScanner) (*service.PasskeyCredentialRecord, error) {
+func scanPasskeyCredential(scanner passkeyScanner) (*domain.PasskeyCredentialRecord, error) {
 	var (
-		record         service.PasskeyCredentialRecord
+		record         domain.PasskeyCredentialRecord
 		credentialJSON []byte
 	)
 	if err := scanner.Scan(
@@ -233,7 +235,7 @@ func requirePasskeyAffected(result sql.Result) error {
 		return err
 	}
 	if affected == 0 {
-		return service.ErrPasskeyNotFound
+		return identity.ErrPasskeyNotFound
 	}
 	return nil
 }

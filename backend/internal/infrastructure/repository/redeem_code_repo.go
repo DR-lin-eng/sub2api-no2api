@@ -10,7 +10,8 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/ent/redeemcode"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/redeemcodeusage"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/user"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -20,11 +21,11 @@ type redeemCodeRepository struct {
 	client *dbent.Client
 }
 
-func NewRedeemCodeRepository(client *dbent.Client) service.RedeemCodeRepository {
+func NewRedeemCodeRepository(client *dbent.Client) ports.RedeemCodeRepository {
 	return &redeemCodeRepository{client: client}
 }
 
-func (r *redeemCodeRepository) Create(ctx context.Context, code *service.RedeemCode) error {
+func (r *redeemCodeRepository) Create(ctx context.Context, code *domain.RedeemCode) error {
 	if !code.LimitsConfigured && code.MaxUses == 0 && code.MaxUsesPerUser == 0 {
 		code.MaxUses = 1
 		code.MaxUsesPerUser = 1
@@ -51,7 +52,7 @@ func (r *redeemCodeRepository) Create(ctx context.Context, code *service.RedeemC
 	return err
 }
 
-func (r *redeemCodeRepository) CreateBatch(ctx context.Context, codes []service.RedeemCode) error {
+func (r *redeemCodeRepository) CreateBatch(ctx context.Context, codes []domain.RedeemCode) error {
 	if len(codes) == 0 {
 		return nil
 	}
@@ -92,26 +93,26 @@ func (r *redeemCodeRepository) CreateBatch(ctx context.Context, codes []service.
 	return nil
 }
 
-func (r *redeemCodeRepository) GetByID(ctx context.Context, id int64) (*service.RedeemCode, error) {
+func (r *redeemCodeRepository) GetByID(ctx context.Context, id int64) (*domain.RedeemCode, error) {
 	m, err := r.client.RedeemCode.Query().
 		Where(redeemcode.IDEQ(id)).
 		Only(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return nil, service.ErrRedeemCodeNotFound
+			return nil, domain.ErrRedeemCodeNotFound
 		}
 		return nil, err
 	}
 	return redeemCodeEntityToService(m), nil
 }
 
-func (r *redeemCodeRepository) GetByIDs(ctx context.Context, ids []int64) ([]service.RedeemCode, error) {
+func (r *redeemCodeRepository) GetByIDs(ctx context.Context, ids []int64) ([]domain.RedeemCode, error) {
 	if len(ids) == 0 {
-		return []service.RedeemCode{}, nil
+		return []domain.RedeemCode{}, nil
 	}
 
 	const queryChunkSize = 500
-	byID := make(map[int64]service.RedeemCode, len(ids))
+	byID := make(map[int64]domain.RedeemCode, len(ids))
 	for start := 0; start < len(ids); start += queryChunkSize {
 		end := start + queryChunkSize
 		if end > len(ids) {
@@ -129,24 +130,24 @@ func (r *redeemCodeRepository) GetByIDs(ctx context.Context, ids []int64) ([]ser
 		}
 	}
 
-	codes := make([]service.RedeemCode, 0, len(ids))
+	codes := make([]domain.RedeemCode, 0, len(ids))
 	for _, id := range ids {
 		code, ok := byID[id]
 		if !ok {
-			return nil, service.ErrRedeemCodeNotFound
+			return nil, domain.ErrRedeemCodeNotFound
 		}
 		codes = append(codes, code)
 	}
 	return codes, nil
 }
 
-func (r *redeemCodeRepository) GetByCode(ctx context.Context, code string) (*service.RedeemCode, error) {
+func (r *redeemCodeRepository) GetByCode(ctx context.Context, code string) (*domain.RedeemCode, error) {
 	m, err := r.client.RedeemCode.Query().
 		Where(redeemcode.CodeEQ(code)).
 		Only(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return nil, service.ErrRedeemCodeNotFound
+			return nil, domain.ErrRedeemCodeNotFound
 		}
 		return nil, err
 	}
@@ -158,11 +159,11 @@ func (r *redeemCodeRepository) Delete(ctx context.Context, id int64) error {
 	return err
 }
 
-func (r *redeemCodeRepository) List(ctx context.Context, params pagination.PaginationParams) ([]service.RedeemCode, *pagination.PaginationResult, error) {
+func (r *redeemCodeRepository) List(ctx context.Context, params pagination.PaginationParams) ([]domain.RedeemCode, *pagination.PaginationResult, error) {
 	return r.ListWithFilters(ctx, params, "", "", "")
 }
 
-func (r *redeemCodeRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, codeType, status, search string) ([]service.RedeemCode, *pagination.PaginationResult, error) {
+func (r *redeemCodeRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, codeType, status, search string) ([]domain.RedeemCode, *pagination.PaginationResult, error) {
 	q := r.client.RedeemCode.Query()
 
 	if codeType != "" {
@@ -171,18 +172,18 @@ func (r *redeemCodeRepository) ListWithFilters(ctx context.Context, params pagin
 	if status != "" {
 		now := time.Now()
 		switch status {
-		case service.StatusExpired:
+		case domain.StatusExpired:
 			q = q.Where(redeemcode.Or(
-				redeemcode.StatusEQ(service.StatusExpired),
+				redeemcode.StatusEQ(domain.StatusExpired),
 				redeemcode.And(
-					redeemcode.StatusEQ(service.StatusUnused),
+					redeemcode.StatusEQ(domain.StatusUnused),
 					redeemcode.ExpiresAtNotNil(),
 					redeemcode.ExpiresAtLTE(now),
 				),
 			))
-		case service.StatusUnused:
+		case domain.StatusUnused:
 			q = q.Where(
-				redeemcode.StatusEQ(service.StatusUnused),
+				redeemcode.StatusEQ(domain.StatusUnused),
 				redeemcode.Or(
 					redeemcode.ExpiresAtIsNil(),
 					redeemcode.ExpiresAtGT(now),
@@ -255,7 +256,7 @@ func redeemCodeListOrder(params pagination.PaginationParams) []func(*entsql.Sele
 	return []func(*entsql.Selector){dbent.Desc(field), dbent.Desc(redeemcode.FieldID)}
 }
 
-func (r *redeemCodeRepository) Update(ctx context.Context, code *service.RedeemCode) error {
+func (r *redeemCodeRepository) Update(ctx context.Context, code *domain.RedeemCode) error {
 	if !code.LimitsConfigured && code.MaxUses == 0 && code.MaxUsesPerUser == 0 {
 		code.MaxUses = 1
 		code.MaxUsesPerUser = 1
@@ -295,7 +296,7 @@ func (r *redeemCodeRepository) Update(ctx context.Context, code *service.RedeemC
 	updated, err := up.Save(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return service.ErrRedeemCodeNotFound
+			return domain.ErrRedeemCodeNotFound
 		}
 		return err
 	}
@@ -303,7 +304,7 @@ func (r *redeemCodeRepository) Update(ctx context.Context, code *service.RedeemC
 	return nil
 }
 
-func (r *redeemCodeRepository) BatchUpdate(ctx context.Context, ids []int64, fields service.RedeemCodeBatchUpdateFields) (int64, error) {
+func (r *redeemCodeRepository) BatchUpdate(ctx context.Context, ids []int64, fields domain.RedeemCodeBatchUpdateFields) (int64, error) {
 	uniqueIDs := make([]int64, 0, len(ids))
 	seen := make(map[int64]struct{}, len(ids))
 	for _, id := range ids {
@@ -338,7 +339,7 @@ func (r *redeemCodeRepository) BatchUpdate(ctx context.Context, ids []int64, fie
 	return updated, nil
 }
 
-func (r *redeemCodeRepository) batchUpdate(ctx context.Context, client *dbent.Client, ids []int64, fields service.RedeemCodeBatchUpdateFields) (int64, error) {
+func (r *redeemCodeRepository) batchUpdate(ctx context.Context, client *dbent.Client, ids []int64, fields domain.RedeemCodeBatchUpdateFields) (int64, error) {
 	existing, err := client.RedeemCode.Query().
 		Where(redeemcode.IDIn(ids...)).
 		All(ctx)
@@ -346,12 +347,12 @@ func (r *redeemCodeRepository) batchUpdate(ctx context.Context, client *dbent.Cl
 		return 0, err
 	}
 	if len(existing) != len(ids) {
-		return 0, service.ErrRedeemCodeNotFound
+		return 0, domain.ErrRedeemCodeNotFound
 	}
 	if fields.TouchesUsedSensitiveFields() {
 		for _, code := range existing {
-			if code.Status == service.StatusUsed {
-				return 0, service.ErrRedeemCodeUsed
+			if code.Status == domain.StatusUsed {
+				return 0, domain.ErrRedeemCodeUsed
 			}
 		}
 	}
@@ -383,7 +384,7 @@ func (r *redeemCodeRepository) batchUpdate(ctx context.Context, client *dbent.Cl
 		return 0, err
 	}
 	if affected != len(ids) {
-		return 0, service.ErrRedeemCodeNotFound
+		return 0, domain.ErrRedeemCodeNotFound
 	}
 	return int64(affected), nil
 }
@@ -401,15 +402,15 @@ func (r *redeemCodeRepository) use(ctx context.Context, id, userID int64, usageV
 	code, err := client.RedeemCode.Query().Where(redeemcode.IDEQ(id)).ForUpdate().Only(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return service.ErrRedeemCodeNotFound
+			return domain.ErrRedeemCodeNotFound
 		}
 		return err
 	}
-	if code.Status != service.StatusUnused || (code.MaxUses > 0 && code.UsedCount >= code.MaxUses) {
-		return service.ErrRedeemCodeUsed
+	if code.Status != domain.StatusUnused || (code.MaxUses > 0 && code.UsedCount >= code.MaxUses) {
+		return domain.ErrRedeemCodeUsed
 	}
 	if code.ExpiresAt != nil && !code.ExpiresAt.After(time.Now()) {
-		return service.ErrRedeemCodeExpired
+		return domain.ErrRedeemCodeExpired
 	}
 	if code.MaxUsesPerUser > 0 {
 		usedCount, err := client.RedeemCodeUsage.Query().Where(
@@ -420,14 +421,14 @@ func (r *redeemCodeRepository) use(ctx context.Context, id, userID int64, usageV
 			return err
 		}
 		if usedCount >= code.MaxUsesPerUser {
-			return service.ErrRedeemCodeUsed
+			return domain.ErrRedeemCodeUsed
 		}
 	}
 	now := time.Now()
 	newCount := code.UsedCount + 1
-	status := service.StatusUnused
+	status := domain.StatusUnused
 	if code.MaxUses > 0 && newCount >= code.MaxUses {
-		status = service.StatusUsed
+		status = domain.StatusUsed
 	}
 	if _, err := client.RedeemCode.UpdateOneID(id).
 		SetStatus(status).
@@ -452,7 +453,7 @@ func (r *redeemCodeRepository) use(ctx context.Context, id, userID int64, usageV
 	return nil
 }
 
-func (r *redeemCodeRepository) ListByUser(ctx context.Context, userID int64, limit int) ([]service.RedeemCode, error) {
+func (r *redeemCodeRepository) ListByUser(ctx context.Context, userID int64, limit int) ([]domain.RedeemCode, error) {
 	if limit <= 0 {
 		limit = 10
 	}
@@ -466,7 +467,7 @@ func (r *redeemCodeRepository) ListByUser(ctx context.Context, userID int64, lim
 	if err != nil {
 		return nil, err
 	}
-	out := make([]service.RedeemCode, 0, len(usages))
+	out := make([]domain.RedeemCode, 0, len(usages))
 	seen := make(map[int64]struct{}, len(usages))
 	for _, usage := range usages {
 		code := redeemCodeEntityToService(usage.Edges.RedeemCode)
@@ -501,7 +502,7 @@ func (r *redeemCodeRepository) ListByUser(ctx context.Context, userID int64, lim
 // Supports optional type filter (e.g. "balance", "admin_balance", "concurrency", "admin_concurrency", "subscription").
 // Usage rows and legacy rows without a usage row are counted in SQL; each source
 // reads at most offset+limit ordered rows, so cost scales with the page, not the history.
-func (r *redeemCodeRepository) ListByUserPaginated(ctx context.Context, userID int64, params pagination.PaginationParams, codeType string) ([]service.RedeemCode, *pagination.PaginationResult, error) {
+func (r *redeemCodeRepository) ListByUserPaginated(ctx context.Context, userID int64, params pagination.PaginationParams, codeType string) ([]domain.RedeemCode, *pagination.PaginationResult, error) {
 	usageQuery := r.client.RedeemCodeUsage.Query().Where(redeemcodeusage.UserIDEQ(userID))
 	legacyQuery := r.client.RedeemCode.Query().Where(
 		redeemcode.UsedByEQ(userID),
@@ -522,7 +523,7 @@ func (r *redeemCodeRepository) ListByUserPaginated(ctx context.Context, userID i
 	total := usageTotal + legacyTotal
 	start := params.Offset()
 	if start >= total {
-		return []service.RedeemCode{}, paginationResultFromTotal(int64(total), params), nil
+		return []domain.RedeemCode{}, paginationResultFromTotal(int64(total), params), nil
 	}
 	window := start + params.Limit()
 	usages, err := usageQuery.
@@ -540,7 +541,7 @@ func (r *redeemCodeRepository) ListByUserPaginated(ctx context.Context, userID i
 	if err != nil {
 		return nil, nil, err
 	}
-	all := make([]service.RedeemCode, 0, len(usages)+len(legacy))
+	all := make([]domain.RedeemCode, 0, len(usages)+len(legacy))
 	for _, usage := range usages {
 		code := redeemCodeEntityToService(usage.Edges.RedeemCode)
 		if code == nil {
@@ -561,7 +562,7 @@ func (r *redeemCodeRepository) ListByUserPaginated(ctx context.Context, userID i
 }
 
 // redeemHistoryNewerFirst orders by used_at desc, then code id desc so equal timestamps page deterministically.
-func redeemHistoryNewerFirst(a, b service.RedeemCode) bool {
+func redeemHistoryNewerFirst(a, b domain.RedeemCode) bool {
 	switch {
 	case a.UsedAt == nil || b.UsedAt == nil:
 		if (a.UsedAt == nil) != (b.UsedAt == nil) {
@@ -607,11 +608,11 @@ func (r *redeemCodeRepository) SumPositiveBalanceByUser(ctx context.Context, use
 	return total, nil
 }
 
-func redeemCodeEntityToService(m *dbent.RedeemCode) *service.RedeemCode {
+func redeemCodeEntityToService(m *dbent.RedeemCode) *domain.RedeemCode {
 	if m == nil {
 		return nil
 	}
-	out := &service.RedeemCode{
+	out := &domain.RedeemCode{
 		ID:               m.ID,
 		Code:             m.Code,
 		Type:             m.Type,
@@ -638,8 +639,8 @@ func redeemCodeEntityToService(m *dbent.RedeemCode) *service.RedeemCode {
 	return out
 }
 
-func redeemCodeEntitiesToService(models []*dbent.RedeemCode) []service.RedeemCode {
-	out := make([]service.RedeemCode, 0, len(models))
+func redeemCodeEntitiesToService(models []*dbent.RedeemCode) []domain.RedeemCode {
+	out := make([]domain.RedeemCode, 0, len(models))
 	for i := range models {
 		if s := redeemCodeEntityToService(models[i]); s != nil {
 			out = append(out, *s)

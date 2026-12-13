@@ -5,14 +5,14 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/gin-gonic/gin"
 )
 
 const multimodalVideoOwnerResolverKey = "multimodal_video_owner_resolver"
 const multimodalVideoOwnerResultKey = "multimodal_video_owner_result"
 
-type MultimodalVideoOwnerResolver func(context.Context, *service.APIKey, string) (int64, error)
+type MultimodalVideoOwnerResolver func(context.Context, *domain.APIKey, string) (int64, error)
 
 type multimodalVideoOwnerResult struct {
 	requestID                            string
@@ -31,8 +31,8 @@ func WithMultimodalVideoOwnerResolver(auth APIKeyAuthMiddleware, resolve Multimo
 	}
 }
 
-func resolveCompositeMultimodalVideoOwner(c *gin.Context, apiKey *service.APIKey) (bool, error) {
-	if apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != service.PlatformComposite ||
+func resolveCompositeMultimodalVideoOwner(c *gin.Context, apiKey *domain.APIKey) (bool, error) {
+	if apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != domain.PlatformComposite ||
 		!isMultimodalVideoTaskRead(c.Request.Method, c.Request.URL.Path) {
 		return false, nil
 	}
@@ -55,7 +55,7 @@ func resolveCompositeMultimodalVideoOwner(c *gin.Context, apiKey *service.APIKey
 
 // SetMultimodalVideoTaskAccount caches the result only for this authenticated
 // owner, group and request ID. Zero records a checked-but-unmatched lookup.
-func SetMultimodalVideoTaskAccount(c *gin.Context, apiKey *service.APIKey, requestID string, accountID int64) {
+func SetMultimodalVideoTaskAccount(c *gin.Context, apiKey *domain.APIKey, requestID string, accountID int64) {
 	if c == nil || apiKey == nil || apiKey.GroupID == nil {
 		return
 	}
@@ -65,7 +65,7 @@ func SetMultimodalVideoTaskAccount(c *gin.Context, apiKey *service.APIKey, reque
 	})
 }
 
-func GetMultimodalVideoTaskAccount(c *gin.Context, apiKey *service.APIKey, requestID string) (int64, bool) {
+func GetMultimodalVideoTaskAccount(c *gin.Context, apiKey *domain.APIKey, requestID string) (int64, bool) {
 	if c == nil || apiKey == nil || apiKey.GroupID == nil {
 		return 0, false
 	}

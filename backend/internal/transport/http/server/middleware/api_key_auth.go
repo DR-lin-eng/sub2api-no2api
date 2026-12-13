@@ -10,7 +10,10 @@ import (
 	"go.uber.org/zap"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	appsubscription "github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
@@ -20,7 +23,7 @@ import (
 
 const statusClientClosedRequest = 499
 
-const maxAPIKeyAuthorizationHeaderBytes = service.MaxAPIKeyCredentialBytes + 128
+const maxAPIKeyAuthorizationHeaderBytes = identity.MaxAPIKeyCredentialBytes + 128
 
 const (
 	// MediaStudioSessionCookieName stores the HttpOnly managed Media Studio session credential.
@@ -30,7 +33,7 @@ const (
 )
 
 // NewAPIKeyAuthMiddleware 创建 API Key 认证中间件
-func NewAPIKeyAuthMiddleware(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config) APIKeyAuthMiddleware {
+func NewAPIKeyAuthMiddleware(apiKeyService *identity.APIKeyService, subscriptionService *appsubscription.SubscriptionService, cfg *config.Config) APIKeyAuthMiddleware {
 	return APIKeyAuthMiddleware(apiKeyAuthWithSubscription(apiKeyService, subscriptionService, cfg))
 }
 
@@ -42,7 +45,7 @@ func NewAPIKeyAuthMiddleware(apiKeyService *service.APIKeyService, subscriptionS
 //
 // /v1/usage、认证元数据端点与异步生图任务查询只需鉴权，不需要计费执行。
 // 元数据端点还跳过订阅加载与 last-used 写入，避免轮询监控产生写放大。
-func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config) gin.HandlerFunc {
+func apiKeyAuthWithSubscription(apiKeyService *identity.APIKeyService, subscriptionService *appsubscription.SubscriptionService, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// ── 1. 提取 API Key ──────────────────────────────────────────
 		if rejectInvalidAuthAbuse(c, apiKeyService) {
@@ -82,7 +85,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		if apiKeyString == "" {
 			apiKeyString = c.GetHeader("x-api-key")
 		}
-		if len(apiKeyString) > service.MaxAPIKeyCredentialBytes {
+		if len(apiKeyString) > identity.MaxAPIKeyCredentialBytes {
 			recordInvalidAuthFailure(c, apiKeyService)
 			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 			AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid API key")
@@ -100,7 +103,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			if cookie, err := c.Request.Cookie(MediaStudioSessionCookieName); err == nil {
 				cookieValue := strings.TrimSpace(cookie.Value)
 				if cookieValue != "" {
-					if len(cookieValue) > service.MaxAPIKeyCredentialBytes {
+					if len(cookieValue) > identity.MaxAPIKeyCredentialBytes {
 						recordInvalidAuthFailure(c, apiKeyService)
 						MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 						AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid API key")
@@ -128,13 +131,13 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 
 		apiKey, err := apiKeyService.GetByKey(c.Request.Context(), apiKeyString)
 		if err != nil {
-			if errors.Is(err, service.ErrAPIKeyNotFound) {
+			if errors.Is(err, domain.ErrAPIKeyNotFound) {
 				recordInvalidAuthFailure(c, apiKeyService)
 				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 				AbortWithError(c, 401, "INVALID_API_KEY", "Invalid API key")
 				return
 			}
-			if errors.Is(err, service.ErrAPIKeyAuthOverloaded) {
+			if errors.Is(err, domain.ErrAPIKeyAuthOverloaded) {
 				MarkIngressRejected(c, IngressRejectAPIKeyAuthOverloaded)
 				AbortWithError(c, http.StatusServiceUnavailable, "API_KEY_AUTH_OVERLOADED", "API key authentication is temporarily unavailable")
 				return
@@ -146,7 +149,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			return
 		}
 		// Cookie 鉴权仅限 Media Studio 托管 Key，拒绝普通用户 Key 通过 Cookie 认证。
-		if fromMediaStudioCookie && !service.IsMediaStudioAPIKeyName(apiKey.Name) {
+		if fromMediaStudioCookie && !domain.IsMediaStudioAPIKeyName(apiKey.Name) {
 			recordInvalidAuthFailure(c, apiKeyService)
 			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 			AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid API key")
@@ -158,7 +161,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		if c.Request.URL.Path == "/v1/systemone" {
 			filterSystemOneGroupBindings(apiKey)
 		}
-		c.Request = c.Request.WithContext(service.WithAPIKeyGroupRouting(c.Request.Context(), apiKey))
+		c.Request = c.Request.WithContext(domain.WithAPIKeyGroupRouting(c.Request.Context(), apiKey))
 
 		// apiKey 已加载（含 User/Group）。即便后续因分组停用/Key 停用/用户停用/
 		// IP 限制等早退中断，也让 Ops 错误日志能回退取到 user/group/platform。
@@ -168,8 +171,8 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 
 		// disabled / 未知状态 → 无条件拦截（expired 和 quota_exhausted 留给计费阶段）
 		if !apiKey.IsActive() &&
-			apiKey.Status != service.StatusAPIKeyExpired &&
-			apiKey.Status != service.StatusAPIKeyQuotaExhausted {
+			apiKey.Status != identity.StatusAPIKeyExpired &&
+			apiKey.Status != identity.StatusAPIKeyQuotaExhausted {
 			MarkIngressRejected(c, IngressRejectAPIKeyDisabled)
 			AbortWithError(c, 401, "API_KEY_DISABLED", "API key is disabled")
 			return
@@ -184,7 +187,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 				if clientIP == "" {
 					clientIP = "unknown"
 				}
-				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonIPRestriction)
+				ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonIPRestriction)
 				MarkIngressRejected(c, IngressRejectIPRestricted)
 				AbortWithError(c, 403, "ACCESS_DENIED", fmt.Sprintf("Access denied. Your IP is %s", clientIP))
 				return
@@ -210,7 +213,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			return
 		}
 		ctx := context.WithValue(c.Request.Context(), ctxkey.UserID, apiKey.User.ID)
-		ctx = service.WithHeaderOverrideRequestScope(ctx, apiKey.User.ID, apiKey.ID, apiKey.GroupID)
+		ctx = domain.WithHeaderOverrideRequestScope(ctx, apiKey.User.ID, apiKey.ID, apiKey.GroupID)
 		c.Request = c.Request.WithContext(ctx)
 		authMetadataRequest := c.Request.URL.Path == "/v1/sub2api/billing" ||
 			c.Request.URL.Path == "/v1/api-key-groups" ||
@@ -225,7 +228,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			AbortWithError(c, http.StatusBadGateway, "VIDEO_TASK_OWNER_UNAVAILABLE", "Failed to verify video task ownership, please retry later")
 			return
 		}
-		videoTaskRead := compositeVideoRead || (apiKey.Group != nil && apiKey.Group.Platform == service.PlatformMultimodal &&
+		videoTaskRead := compositeVideoRead || (apiKey.Group != nil && apiKey.Group.Platform == domain.PlatformMultimodal &&
 			(isMultimodalVideoTaskRead(c.Request.Method, c.Request.URL.Path) ||
 				isArkVideoTaskOwnerRequest(c.Request.Method, c.Request.URL.Path)))
 		skipBilling := c.Request.URL.Path == "/v1/usage" || authMetadataRequest ||
@@ -247,7 +250,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 
 		// ── 5. 按端点需要加载订阅 ───────────────────────────────────
 
-		var subscription *service.UserSubscription
+		var subscription *domain.UserSubscription
 		isSubscriptionType := apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
 
 		// 倍率自省不需要订阅数据；/v1/usage 仍保留原有订阅读取行为。
@@ -276,10 +279,10 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		if !skipBilling || videoTaskRead {
 			// Key 状态检查
 			switch apiKey.Status {
-			case service.StatusAPIKeyQuotaExhausted:
+			case identity.StatusAPIKeyQuotaExhausted:
 				abortWithAPIKeyQuotaError(c)
 				return
-			case service.StatusAPIKeyExpired:
+			case identity.StatusAPIKeyExpired:
 				AbortWithError(c, 403, "API_KEY_EXPIRED", "API key 已过期")
 				return
 			}
@@ -311,9 +314,9 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 				if validateErr != nil {
 					code := "SUBSCRIPTION_INVALID"
 					status := 403
-					if errors.Is(validateErr, service.ErrDailyLimitExceeded) ||
-						errors.Is(validateErr, service.ErrWeeklyLimitExceeded) ||
-						errors.Is(validateErr, service.ErrMonthlyLimitExceeded) {
+					if errors.Is(validateErr, domain.ErrDailyLimitExceeded) ||
+						errors.Is(validateErr, domain.ErrWeeklyLimitExceeded) ||
+						errors.Is(validateErr, domain.ErrMonthlyLimitExceeded) {
 						code = "USAGE_LIMIT_EXCEEDED"
 						status = 429
 					}
@@ -351,8 +354,8 @@ func apiKeyHeadersTooLarge(c *gin.Context) bool {
 		return false
 	}
 	return len(c.GetHeader("Authorization")) > maxAPIKeyAuthorizationHeaderBytes ||
-		len(c.GetHeader("x-api-key")) > service.MaxAPIKeyCredentialBytes ||
-		len(c.GetHeader("x-goog-api-key")) > service.MaxAPIKeyCredentialBytes
+		len(c.GetHeader("x-api-key")) > identity.MaxAPIKeyCredentialBytes ||
+		len(c.GetHeader("x-goog-api-key")) > identity.MaxAPIKeyCredentialBytes
 }
 
 func hasAPIKeyCredentialInput(c *gin.Context) bool {
@@ -400,19 +403,19 @@ func isAsyncImageTaskRead(method, path string) bool {
 }
 
 // GetAPIKeyFromContext 从上下文中获取API key
-func GetAPIKeyFromContext(c *gin.Context) (*service.APIKey, bool) {
+func GetAPIKeyFromContext(c *gin.Context) (*domain.APIKey, bool) {
 	value, exists := c.Get(string(ContextKeyAPIKey))
 	if !exists {
 		return nil, false
 	}
-	apiKey, ok := value.(*service.APIKey)
+	apiKey, ok := value.(*domain.APIKey)
 	return apiKey, ok
 }
 
 // SetOpsFallbackAPIKey 记录已加载的 API Key，供 Ops 错误日志在鉴权早退时回退使用。
 // 与 ContextKeyAPIKey 区分：写入它不代表请求已通过鉴权，因此不影响 handler、
 // 审计日志等对“已鉴权”的判断。
-func SetOpsFallbackAPIKey(c *gin.Context, apiKey *service.APIKey) {
+func SetOpsFallbackAPIKey(c *gin.Context, apiKey *domain.APIKey) {
 	if c == nil || apiKey == nil {
 		return
 	}
@@ -420,30 +423,30 @@ func SetOpsFallbackAPIKey(c *gin.Context, apiKey *service.APIKey) {
 }
 
 // GetOpsFallbackAPIKey 读取 Ops 错误日志专用的回退 API Key。
-func GetOpsFallbackAPIKey(c *gin.Context) (*service.APIKey, bool) {
+func GetOpsFallbackAPIKey(c *gin.Context) (*domain.APIKey, bool) {
 	value, exists := c.Get(string(ContextKeyOpsFallbackAPIKey))
 	if !exists {
 		return nil, false
 	}
-	apiKey, ok := value.(*service.APIKey)
+	apiKey, ok := value.(*domain.APIKey)
 	return apiKey, ok
 }
 
 // GetSubscriptionFromContext 从上下文中获取订阅信息
-func GetSubscriptionFromContext(c *gin.Context) (*service.UserSubscription, bool) {
+func GetSubscriptionFromContext(c *gin.Context) (*domain.UserSubscription, bool) {
 	value, exists := c.Get(string(ContextKeySubscription))
 	if !exists {
 		return nil, false
 	}
-	subscription, ok := value.(*service.UserSubscription)
+	subscription, ok := value.(*domain.UserSubscription)
 	return subscription, ok
 }
 
-func setGroupContext(c *gin.Context, group *service.Group) {
-	if !service.IsGroupContextValid(group) {
+func setGroupContext(c *gin.Context, group *domain.Group) {
+	if !domain.IsGroupContextValid(group) {
 		return
 	}
-	if existing, ok := c.Request.Context().Value(ctxkey.Group).(*service.Group); ok && existing != nil && existing.ID == group.ID && service.IsGroupContextValid(existing) {
+	if existing, ok := c.Request.Context().Value(ctxkey.Group).(*domain.Group); ok && existing != nil && existing.ID == group.ID && domain.IsGroupContextValid(existing) {
 		return
 	}
 	ctx := context.WithValue(c.Request.Context(), ctxkey.Group, group)
@@ -457,12 +460,12 @@ func apiKeyBalanceBelowAuthThreshold(balance float64, _ *config.Config) bool {
 	return balance <= 0
 }
 
-func abortIfAPIKeyGroupUnavailable(c *gin.Context, apiKey *service.APIKey) bool {
+func abortIfAPIKeyGroupUnavailable(c *gin.Context, apiKey *domain.APIKey) bool {
 	code, message, ok := validateAPIKeyGroupAvailable(apiKey)
 	if ok {
 		return false
 	}
-	service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonAPIKeyGroupUnavailable)
+	ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonAPIKeyGroupUnavailable)
 	if code == "GROUP_DELETED" {
 		MarkIngressRejected(c, IngressRejectGroupDeleted)
 	} else {
@@ -472,17 +475,17 @@ func abortIfAPIKeyGroupUnavailable(c *gin.Context, apiKey *service.APIKey) bool 
 	return true
 }
 
-func abortIfAPIKeyGroupNotAllowed(c *gin.Context, apiKey *service.APIKey) bool {
+func abortIfAPIKeyGroupNotAllowed(c *gin.Context, apiKey *domain.APIKey) bool {
 	if validateAPIKeyGroupAllowed(apiKey) {
 		return false
 	}
-	service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonAPIKeyGroupUnavailable)
+	ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonAPIKeyGroupUnavailable)
 	MarkIngressRejected(c, IngressRejectGroupNotAllowed)
 	AbortWithError(c, 403, "GROUP_NOT_ALLOWED", "API Key 所属专属分组不再允许当前用户使用")
 	return true
 }
 
-func validateAPIKeyGroupAllowed(apiKey *service.APIKey) bool {
+func validateAPIKeyGroupAllowed(apiKey *domain.APIKey) bool {
 	if apiKey == nil || apiKey.GroupID == nil || apiKey.User == nil || apiKey.Group == nil {
 		return true
 	}
@@ -493,7 +496,7 @@ func validateAPIKeyGroupAllowed(apiKey *service.APIKey) bool {
 	return apiKey.User.CanBindGroup(group.ID, group.IsExclusive)
 }
 
-func validateAPIKeyGroupAvailable(apiKey *service.APIKey) (string, string, bool) {
+func validateAPIKeyGroupAvailable(apiKey *domain.APIKey) (string, string, bool) {
 	if apiKey == nil || apiKey.GroupID == nil {
 		return "", "", true
 	}

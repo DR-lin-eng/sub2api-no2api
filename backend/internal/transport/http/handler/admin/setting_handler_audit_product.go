@@ -1,8 +1,8 @@
 package admin
 
-import "github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+import appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 
-func appendProductSettingChanges(changed []string, before, after *service.SystemSettings) []string {
+func appendProductSettingChanges(changed []string, before, after *appsettings.SystemSettings) []string {
 	if before.SiteName != after.SiteName {
 		changed = append(changed, "site_name")
 	}

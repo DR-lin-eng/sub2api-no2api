@@ -330,6 +330,20 @@ describe("SettingsPage P0 lazy loading, error retry, admin gating, and section n
     globalThis.IntersectionObserver = originalIntersectionObserver;
   });
 
+  it("scrolls to a deep link after its first asynchronous tab mount", async () => {
+    routeQuery.tab = "gateway";
+    routeQuery.section = "gateway-ratelimit-429";
+    const wrapper = mountPage();
+    await flushPromises();
+    await vi.dynamicImportSettled();
+    await flushPromises();
+
+    expect(wrapper.get("#settings-tab-gateway").attributes("aria-selected")).toBe("true");
+    expect(wrapper.get(".settings-section-flash").text()).toContain("429");
+    expect(getRateLimit429CooldownSettings).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
   it("loads only main settings on initial general tab and defers tab-specific APIs until visited", async () => {
     const wrapper = mountPage();
     await flushPromises();
@@ -411,6 +425,7 @@ describe("SettingsPage P0 lazy loading, error retry, admin gating, and section n
     expect(wrapper.find("#settings-tab-permission-groups").exists()).toBe(false);
 
     await wrapper.get("#settings-tab-security").trigger("click");
+    await vi.dynamicImportSettled();
     await flushPromises();
 
     expect(getAdminApiKey).not.toHaveBeenCalled();
@@ -468,6 +483,7 @@ describe("SettingsPage P0 lazy loading, error retry, admin gating, and section n
 
     // Clicking cross-tab match switches to gateway tab with section query
     await crossResult.trigger("click");
+    await vi.dynamicImportSettled();
     await flushPromises();
     expect(wrapper.get("#settings-tab-gateway").attributes("aria-selected")).toBe("true");
     expect(getRateLimit429CooldownSettings).toHaveBeenCalledTimes(1);

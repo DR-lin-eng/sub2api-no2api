@@ -7,7 +7,7 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -15,12 +15,12 @@ import (
 
 // PaymentHandler handles admin payment management.
 type PaymentHandler struct {
-	paymentService *service.PaymentService
-	configService  *service.PaymentConfigService
+	paymentService *paymentapp.PaymentService
+	configService  *paymentapp.PaymentConfigService
 }
 
 // NewPaymentHandler creates a new admin PaymentHandler.
-func NewPaymentHandler(paymentService *service.PaymentService, configService *service.PaymentConfigService) *PaymentHandler {
+func NewPaymentHandler(paymentService *paymentapp.PaymentService, configService *paymentapp.PaymentConfigService) *PaymentHandler {
 	return &PaymentHandler{
 		paymentService: paymentService,
 		configService:  configService,
@@ -82,7 +82,7 @@ func (h *PaymentHandler) ListOrders(c *gin.Context) {
 			userID = v
 		}
 	}
-	orders, total, err := h.paymentService.AdminListOrders(c.Request.Context(), userID, service.OrderListParams{
+	orders, total, err := h.paymentService.AdminListOrders(c.Request.Context(), userID, paymentapp.OrderListParams{
 		Page:        page,
 		PageSize:    pageSize,
 		Status:      c.Query("status"),
@@ -219,7 +219,7 @@ func sanitizeAdminPaymentOrderForResponse(order *dbent.PaymentOrder) *AdminPayme
 		PayAmount:           order.PayAmount,
 		FeeRate:             order.FeeRate,
 		BonusAmount:         order.BonusAmount,
-		Currency:            service.PaymentOrderCurrency(order),
+		Currency:            paymentapp.PaymentOrderCurrency(order),
 		RechargeCode:        order.RechargeCode,
 		OutTradeNo:          order.OutTradeNo,
 		PaymentType:         order.PaymentType,
@@ -349,7 +349,7 @@ type AdminSubscriptionPlanResult struct {
 	UpdatedAt       time.Time `json:"updated_at,omitempty"`
 }
 
-func adminSubscriptionPlansForResponse(plans []*dbent.SubscriptionPlan, groupInfo map[int64]service.PlanGroupInfo) []AdminSubscriptionPlanResult {
+func adminSubscriptionPlansForResponse(plans []*dbent.SubscriptionPlan, groupInfo map[int64]paymentapp.PlanGroupInfo) []AdminSubscriptionPlanResult {
 	result := make([]AdminSubscriptionPlanResult, 0, len(plans))
 	for _, p := range plans {
 		if p == nil {
@@ -387,7 +387,7 @@ func adminSubscriptionPlansForResponse(plans []*dbent.SubscriptionPlan, groupInf
 // CreatePlan creates a new subscription plan.
 // POST /api/v1/admin/payment/plans
 func (h *PaymentHandler) CreatePlan(c *gin.Context) {
-	var req service.CreatePlanRequest
+	var req paymentapp.CreatePlanRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -407,7 +407,7 @@ func (h *PaymentHandler) UpdatePlan(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req service.UpdatePlanRequest
+	var req paymentapp.UpdatePlanRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -450,7 +450,7 @@ func (h *PaymentHandler) ListProviders(c *gin.Context) {
 // CreateProvider creates a new payment provider instance.
 // POST /api/v1/admin/payment/providers
 func (h *PaymentHandler) CreateProvider(c *gin.Context) {
-	var req service.CreateProviderInstanceRequest
+	var req paymentapp.CreateProviderInstanceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -471,7 +471,7 @@ func (h *PaymentHandler) UpdateProvider(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req service.UpdateProviderInstanceRequest
+	var req paymentapp.UpdateProviderInstanceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -527,7 +527,7 @@ func (h *PaymentHandler) GetConfig(c *gin.Context) {
 // UpdateConfig updates the payment configuration.
 // PUT /api/v1/admin/payment/config
 func (h *PaymentHandler) UpdateConfig(c *gin.Context) {
-	var req service.UpdatePaymentConfigRequest
+	var req paymentapp.UpdatePaymentConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return

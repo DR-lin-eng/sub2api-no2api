@@ -3,7 +3,7 @@ package middleware
 import (
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -11,7 +11,7 @@ import (
 
 // BackendModeUserGuard blocks non-admin users from accessing user routes when backend mode is enabled.
 // Must be placed AFTER JWT auth middleware so that the user role is available in context.
-func BackendModeUserGuard(settingService *service.SettingService) gin.HandlerFunc {
+func BackendModeUserGuard(settingService *appsettings.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if settingService == nil || !settingService.IsBackendModeEnabled(c.Request.Context()) {
 			c.Next()
@@ -79,7 +79,7 @@ func backendModeAllowsAuthPath(path string) bool {
 // Allows the minimal auth surface admins still need in backend mode, including
 // OAuth callbacks and pending continuations. Handler-level backend mode checks
 // still enforce admin-only login and forbid self-service registration.
-func BackendModeAuthGuard(settingService *service.SettingService) gin.HandlerFunc {
+func BackendModeAuthGuard(settingService *appsettings.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if settingService == nil || !settingService.IsBackendModeEnabled(c.Request.Context()) {
 			c.Next()

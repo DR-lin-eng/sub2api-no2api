@@ -565,7 +565,6 @@ func (s *ConcurrencyCacheSuite) TestGetUserConcurrency_Missing() {
 }
 
 func (s *ConcurrencyCacheSuite) TestGetAccountsLoadBatch() {
-	s.T().Skip("TODO: Fix this test - CurrentConcurrency returns 0 instead of expected value in CI")
 	// Setup: Create accounts with different load states
 	account1 := int64(100)
 	account2 := int64(101)
@@ -623,6 +622,15 @@ func (s *ConcurrencyCacheSuite) TestGetAccountsLoadBatch() {
 	require.Equal(s.T(), 0, load3.CurrentConcurrency)
 	require.Equal(s.T(), 0, load3.WaitingCount)
 	require.Equal(s.T(), 0, load3.LoadRate)
+
+	require.NoError(s.T(), s.cache.ReleaseAccountSlot(s.ctx, account1, "req1"))
+	require.NoError(s.T(), s.cache.DecrementAccountWaitCount(s.ctx, account1))
+	updated, err := s.cache.GetAccountsLoadBatch(s.ctx, accounts)
+	require.NoError(s.T(), err)
+	require.Equal(s.T(), 1, updated[account1].CurrentConcurrency)
+	require.Zero(s.T(), updated[account1].WaitingCount)
+	require.Equal(s.T(), 33, updated[account1].LoadRate)
+	require.Equal(s.T(), 50, updated[account2].LoadRate)
 }
 
 func (s *ConcurrencyCacheSuite) TestGetAccountsLoadBatch_Empty() {

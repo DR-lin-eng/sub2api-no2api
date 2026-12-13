@@ -1,7 +1,8 @@
 package middleware
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,7 +18,7 @@ func AdminOnly() gin.HandlerFunc {
 		}
 
 		// 检查是否为管理员
-		if role != service.RoleAdmin {
+		if role != domain.RoleAdmin {
 			AbortWithError(c, 403, "FORBIDDEN", "Admin access required")
 			return
 		}
@@ -36,11 +37,11 @@ func AdminSessionOnly() gin.HandlerFunc {
 			AbortWithError(c, 401, "UNAUTHORIZED", "User not found in context")
 			return
 		}
-		if role != service.RoleAdmin {
+		if role != domain.RoleAdmin {
 			AbortWithError(c, 403, "FORBIDDEN", "Admin access required")
 			return
 		}
-		if c.GetString("auth_method") == service.AuditAuthMethodAdminAPIKey {
+		if c.GetString("auth_method") == appauditlog.AuditAuthMethodAdminAPIKey {
 			AbortWithError(c, 403, "ADMIN_SESSION_REQUIRED", "A full administrator session is required")
 			return
 		}

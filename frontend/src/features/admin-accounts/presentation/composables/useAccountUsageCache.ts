@@ -28,8 +28,8 @@ export function createAccountUsageCache(capacity = 512) {
   function load(key: string, fetch: () => Promise<AccountUsageInfo>) {
     const active = pending.get(key)
     if (active) return active
-    const request = fetch().then(data => {
-      if (pending.get(key) === request) set(key, data)
+    const request = Promise.resolve().then(fetch).then(data => {
+      if (data != null && pending.get(key) === request) set(key, data)
       return data
     }).finally(() => {
       if (pending.get(key) === request) pending.delete(key)

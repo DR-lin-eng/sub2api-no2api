@@ -3,14 +3,15 @@ package admin
 import (
 	"log/slog"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
 	"github.com/gin-gonic/gin"
 )
 
-func (h *SettingHandler) auditSettingsUpdate(c *gin.Context, before *service.SystemSettings, after *service.SystemSettings, beforeAuthSourceDefaults *service.AuthSourceDefaultSettings, afterAuthSourceDefaults *service.AuthSourceDefaultSettings, req UpdateSettingsRequest) {
+func (h *SettingHandler) auditSettingsUpdate(c *gin.Context, before *appsettings.SystemSettings, after *appsettings.SystemSettings, beforeAuthSourceDefaults *appsettings.AuthSourceDefaultSettings, afterAuthSourceDefaults *appsettings.AuthSourceDefaultSettings, req UpdateSettingsRequest) {
 	if before == nil || after == nil {
 		return
 	}
@@ -30,7 +31,7 @@ func (h *SettingHandler) auditSettingsUpdate(c *gin.Context, before *service.Sys
 	)
 }
 
-func diffSettings(before *service.SystemSettings, after *service.SystemSettings, beforeAuthSourceDefaults *service.AuthSourceDefaultSettings, afterAuthSourceDefaults *service.AuthSourceDefaultSettings, req UpdateSettingsRequest) []string {
+func diffSettings(before *appsettings.SystemSettings, after *appsettings.SystemSettings, beforeAuthSourceDefaults *appsettings.AuthSourceDefaultSettings, afterAuthSourceDefaults *appsettings.AuthSourceDefaultSettings, req UpdateSettingsRequest) []string {
 	changed := make([]string, 0, 20)
 	changed = appendAccessSettingChanges(changed, before, after, &req)
 	changed = appendIdentityProviderSettingChanges(changed, before, after, &req)
@@ -40,26 +41,26 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	changed = appendOpenAISchedulerSettingChanges(changed, before, after)
 	changed = appendNotificationAndRiskSettingChanges(changed, before, after)
 	if !equalPlatformQuotaSettings(before.DefaultPlatformQuotas, after.DefaultPlatformQuotas) {
-		changed = append(changed, service.SettingKeyDefaultPlatformQuotas)
+		changed = append(changed, appsettings.SettingKeyDefaultPlatformQuotas)
 	}
 	if before.DefaultPlatformQuotasApplyToAdminCreated != after.DefaultPlatformQuotasApplyToAdminCreated {
-		changed = append(changed, service.SettingKeyDefaultPlatformQuotasApplyToAdminCreated)
+		changed = append(changed, appsettings.SettingKeyDefaultPlatformQuotasApplyToAdminCreated)
 	}
 	return appendAuthSourceDefaultChanges(changed, beforeAuthSourceDefaults, afterAuthSourceDefaults)
 }
 
-func appendAuthSourceDefaultChanges(changed []string, before *service.AuthSourceDefaultSettings, after *service.AuthSourceDefaultSettings) []string {
+func appendAuthSourceDefaultChanges(changed []string, before *appsettings.AuthSourceDefaultSettings, after *appsettings.AuthSourceDefaultSettings) []string {
 	if before == nil {
-		before = &service.AuthSourceDefaultSettings{}
+		before = &appsettings.AuthSourceDefaultSettings{}
 	}
 	if after == nil {
-		after = &service.AuthSourceDefaultSettings{}
+		after = &appsettings.AuthSourceDefaultSettings{}
 	}
 
 	type providerDefaultGrantField struct {
 		name   string
-		before service.ProviderDefaultGrantSettings
-		after  service.ProviderDefaultGrantSettings
+		before domain.ProviderDefaultGrantSettings
+		after  domain.ProviderDefaultGrantSettings
 	}
 
 	fields := []providerDefaultGrantField{
@@ -89,7 +90,7 @@ func appendAuthSourceDefaultChanges(changed []string, before *service.AuthSource
 		}
 		// Platform quotas diff：整体替换语义，发单个 JSON key。
 		if !equalPlatformQuotaSettings(field.before.PlatformQuotas, field.after.PlatformQuotas) {
-			changed = append(changed, service.SettingKeyAuthSourcePlatformQuotas(field.name))
+			changed = append(changed, appsettings.SettingKeyAuthSourcePlatformQuotas(field.name))
 		}
 	}
 	if before.ForceEmailOnThirdPartySignup != after.ForceEmailOnThirdPartySignup {
@@ -107,8 +108,8 @@ func normalizeDefaultSubscriptions(input []dto.DefaultSubscriptionSetting) []dto
 		if item.GroupID <= 0 || item.ValidityDays <= 0 {
 			continue
 		}
-		if item.ValidityDays > service.MaxValidityDays {
-			item.ValidityDays = service.MaxValidityDays
+		if item.ValidityDays > domain.MaxValidityDays {
+			item.ValidityDays = domain.MaxValidityDays
 		}
 		normalized = append(normalized, item)
 	}
@@ -151,13 +152,13 @@ func boolValueOrDefault(value *bool, fallback bool) bool {
 	return *value
 }
 
-func defaultSubscriptionsValueOrDefault(input *[]dto.DefaultSubscriptionSetting, fallback []service.DefaultSubscriptionSetting) []service.DefaultSubscriptionSetting {
+func defaultSubscriptionsValueOrDefault(input *[]dto.DefaultSubscriptionSetting, fallback []domain.DefaultSubscriptionSetting) []domain.DefaultSubscriptionSetting {
 	if input == nil {
 		return fallback
 	}
-	result := make([]service.DefaultSubscriptionSetting, 0, len(*input))
+	result := make([]domain.DefaultSubscriptionSetting, 0, len(*input))
 	for _, item := range *input {
-		result = append(result, service.DefaultSubscriptionSetting{
+		result = append(result, domain.DefaultSubscriptionSetting{
 			GroupID:      item.GroupID,
 			ValidityDays: item.ValidityDays,
 		})
@@ -169,7 +170,7 @@ func defaultSubscriptionsValueOrDefault(input *[]dto.DefaultSubscriptionSetting,
 // nil = 请求未包含该字段（保留 fallback），non-nil（含 empty map）= 整体覆盖。
 // 注意：JSON null 与字段省略等价——两者均反序列化为 nil map，因此都保留旧值；
 // 若要清空某 source 的所有 quota 配置，须显式发空对象 {}。
-func platformQuotasValueOrDefault(value, fallback map[string]*service.DefaultPlatformQuotaSetting) map[string]*service.DefaultPlatformQuotaSetting {
+func platformQuotasValueOrDefault(value, fallback map[string]*domain.DefaultPlatformQuotaSetting) map[string]*domain.DefaultPlatformQuotaSetting {
 	if value == nil {
 		return fallback
 	}
@@ -188,7 +189,7 @@ func equalStringSlice(a, b []string) bool {
 	return true
 }
 
-func equalDefaultSubscriptions(a, b []service.DefaultSubscriptionSetting) bool {
+func equalDefaultSubscriptions(a, b []domain.DefaultSubscriptionSetting) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -200,7 +201,7 @@ func equalDefaultSubscriptions(a, b []service.DefaultSubscriptionSetting) bool {
 	return true
 }
 
-func equalLoginAgreementDocuments(a, b []service.LoginAgreementDocument) bool {
+func equalLoginAgreementDocuments(a, b []appsettings.LoginAgreementDocument) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -224,7 +225,7 @@ func equalIntSlice(a, b []int) bool {
 	return true
 }
 
-func equalNotifyEmailEntries(a, b []service.NotifyEmailEntry) bool {
+func equalNotifyEmailEntries(a, b []domain.NotifyEmailEntry) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -248,7 +249,7 @@ func equalNullableFloat(a, b *float64) bool {
 }
 
 // slotOf returns the *float64 for the given window from a DefaultPlatformQuotaSetting.
-func slotOf(s *service.DefaultPlatformQuotaSetting, win string) *float64 {
+func slotOf(s *domain.DefaultPlatformQuotaSetting, win string) *float64 {
 	if s == nil {
 		return nil
 	}
@@ -264,8 +265,8 @@ func slotOf(s *service.DefaultPlatformQuotaSetting, win string) *float64 {
 }
 
 // equalPlatformQuotaSettings reports whether two platform-quota maps are identical across all allowed slots.
-func equalPlatformQuotaSettings(before, after map[string]*service.DefaultPlatformQuotaSetting) bool {
-	for _, platform := range service.AllowedQuotaPlatforms {
+func equalPlatformQuotaSettings(before, after map[string]*domain.DefaultPlatformQuotaSetting) bool {
+	for _, platform := range appsettings.AllowedQuotaPlatforms {
 		b := before[platform]
 		a := after[platform]
 		if !equalNullableFloat(slotOf(b, "daily"), slotOf(a, "daily")) {

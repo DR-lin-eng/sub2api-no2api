@@ -7,7 +7,9 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
@@ -35,14 +37,14 @@ func ollamaCloudBaseURLMatchesSQL(expression string) string {
 // ListOllamaCloudUsageGroupAccounts resolves every sibling for all supplied
 // identities with one ID query and one batch hydration. API keys are query
 // parameters only; no derived shared key is persisted.
-func (r *accountRepository) ListOllamaCloudUsageGroupAccounts(ctx context.Context, accounts []*service.Account) ([]service.Account, error) {
+func (r *accountRepository) ListOllamaCloudUsageGroupAccounts(ctx context.Context, accounts []*domain.Account) ([]domain.Account, error) {
 	if r == nil || r.sql == nil {
-		return nil, service.ErrOllamaCloudUsageUnavailable
+		return nil, appsettings.ErrOllamaCloudUsageUnavailable
 	}
 	keys := make([]string, 0, len(accounts))
 	seen := make(map[string]struct{}, len(accounts))
 	for _, account := range accounts {
-		if !service.IsOllamaCloudUsageAccount(account) || account.Credentials == nil {
+		if !gatewayprotocol.IsOllamaCloudUsageAccount(account) || account.Credentials == nil {
 			continue
 		}
 		apiKey, ok := account.Credentials["api_key"].(string)
@@ -56,7 +58,7 @@ func (r *accountRepository) ListOllamaCloudUsageGroupAccounts(ctx context.Contex
 		keys = append(keys, apiKey)
 	}
 	if len(keys) == 0 {
-		return []service.Account{}, nil
+		return []domain.Account{}, nil
 	}
 	rows, err := r.sql.QueryContext(ctx, `
 		WITH requested_keys AS MATERIALIZED (
@@ -96,7 +98,7 @@ func (r *accountRepository) ListOllamaCloudUsageGroupAccounts(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	result := make([]service.Account, 0, len(hydrated))
+	result := make([]domain.Account, 0, len(hydrated))
 	for _, account := range hydrated {
 		if account != nil {
 			result = append(result, *account)
@@ -105,59 +107,59 @@ func (r *accountRepository) ListOllamaCloudUsageGroupAccounts(ctx context.Contex
 	return result, nil
 }
 
-func (r *accountRepository) SaveOllamaCloudUsageSession(ctx context.Context, account *service.Account, ciphertext string, autoRefresh bool) error {
+func (r *accountRepository) SaveOllamaCloudUsageSession(ctx context.Context, account *domain.Account, ciphertext string, autoRefresh bool) error {
 	return r.updateOllamaCloudUsageGroup(ctx, account, map[string]any{
-		service.OllamaCloudUsageSessionExtraKey:     ciphertext,
-		service.OllamaCloudUsageAutoRefreshExtraKey: autoRefresh,
+		appsettings.OllamaCloudUsageSessionExtraKey:     ciphertext,
+		appsettings.OllamaCloudUsageAutoRefreshExtraKey: autoRefresh,
 	}, false)
 }
 
-func (r *accountRepository) DeleteOllamaCloudUsageSession(ctx context.Context, account *service.Account) error {
+func (r *accountRepository) DeleteOllamaCloudUsageSession(ctx context.Context, account *domain.Account) error {
 	return r.updateOllamaCloudUsageGroup(ctx, account, map[string]any{}, false)
 }
 
-func (r *accountRepository) SetOllamaCloudUsageAutoRefresh(ctx context.Context, account *service.Account, enabled bool) error {
+func (r *accountRepository) SetOllamaCloudUsageAutoRefresh(ctx context.Context, account *domain.Account, enabled bool) error {
 	if !ollamaCloudUsageAccountHasSession(account) {
-		return service.ErrOllamaCloudUsageSessionRequired
+		return appsettings.ErrOllamaCloudUsageSessionRequired
 	}
 	payload := ollamaCloudUsageManagedPayload(account)
-	payload[service.OllamaCloudUsageAutoRefreshExtraKey] = enabled
+	payload[appsettings.OllamaCloudUsageAutoRefreshExtraKey] = enabled
 	return r.updateOllamaCloudUsageGroup(ctx, account, payload, true)
 }
 
-func (r *accountRepository) UpdateOllamaCloudUsageSnapshot(ctx context.Context, account *service.Account, snapshot *service.OllamaCloudUsageSnapshot) error {
+func (r *accountRepository) UpdateOllamaCloudUsageSnapshot(ctx context.Context, account *domain.Account, snapshot *gatewayprotocol.OllamaCloudUsageSnapshot) error {
 	if account == nil || snapshot == nil {
-		return service.ErrAccountNilInput
+		return domain.ErrAccountNilInput
 	}
 	if !ollamaCloudUsageAccountHasSession(account) {
-		return service.ErrOllamaCloudUsageSessionRequired
+		return appsettings.ErrOllamaCloudUsageSessionRequired
 	}
 	payload := ollamaCloudUsageManagedPayload(account)
-	payload[service.OllamaCloudUsageSnapshotExtraKey] = snapshot
+	payload[appsettings.OllamaCloudUsageSnapshotExtraKey] = snapshot
 	return r.updateOllamaCloudUsageGroup(ctx, account, payload, true)
 }
 
 // DisableOllamaCloudUsageAutoRefresh is group-scoped and retains the loaded
 // identity CAS. It cannot disable a new group after the account changes key.
-func (r *accountRepository) DisableOllamaCloudUsageAutoRefresh(ctx context.Context, account *service.Account) error {
+func (r *accountRepository) DisableOllamaCloudUsageAutoRefresh(ctx context.Context, account *domain.Account) error {
 	if !ollamaCloudUsageAccountHasSession(account) {
-		return service.ErrOllamaCloudUsageSessionRequired
+		return appsettings.ErrOllamaCloudUsageSessionRequired
 	}
 	payload := ollamaCloudUsageManagedPayload(account)
-	payload[service.OllamaCloudUsageAutoRefreshExtraKey] = false
-	delete(payload, service.OllamaCloudUsageSnapshotExtraKey)
+	payload[appsettings.OllamaCloudUsageAutoRefreshExtraKey] = false
+	delete(payload, appsettings.OllamaCloudUsageSnapshotExtraKey)
 	return r.updateOllamaCloudUsageGroup(ctx, account, payload, true)
 }
 
-func ollamaCloudUsageManagedPayload(account *service.Account) map[string]any {
+func ollamaCloudUsageManagedPayload(account *domain.Account) map[string]any {
 	payload := make(map[string]any, 3)
 	if account == nil || account.Extra == nil {
 		return payload
 	}
 	for _, key := range []string{
-		service.OllamaCloudUsageSessionExtraKey,
-		service.OllamaCloudUsageAutoRefreshExtraKey,
-		service.OllamaCloudUsageSnapshotExtraKey,
+		appsettings.OllamaCloudUsageSessionExtraKey,
+		appsettings.OllamaCloudUsageAutoRefreshExtraKey,
+		appsettings.OllamaCloudUsageSnapshotExtraKey,
 	} {
 		if value, ok := account.Extra[key]; ok {
 			payload[key] = value
@@ -166,11 +168,11 @@ func ollamaCloudUsageManagedPayload(account *service.Account) map[string]any {
 	return payload
 }
 
-func ollamaCloudUsageAccountHasSession(account *service.Account) bool {
+func ollamaCloudUsageAccountHasSession(account *domain.Account) bool {
 	if account == nil || account.Extra == nil {
 		return false
 	}
-	value, ok := account.Extra[service.OllamaCloudUsageSessionExtraKey].(string)
+	value, ok := account.Extra[appsettings.OllamaCloudUsageSessionExtraKey].(string)
 	return ok && value != ""
 }
 
@@ -184,19 +186,19 @@ type lockedOllamaCloudUsageMember struct {
 
 func (r *accountRepository) updateOllamaCloudUsageGroup(
 	ctx context.Context,
-	account *service.Account,
+	account *domain.Account,
 	payload map[string]any,
 	requireExpectedState bool,
 ) error {
 	if account == nil {
-		return service.ErrAccountNilInput
+		return domain.ErrAccountNilInput
 	}
-	if r == nil || r.client == nil || !service.IsOllamaCloudUsageAccount(account) {
-		return service.ErrOllamaCloudUsageUnavailable
+	if r == nil || r.client == nil || !gatewayprotocol.IsOllamaCloudUsageAccount(account) {
+		return appsettings.ErrOllamaCloudUsageUnavailable
 	}
 	apiKey, ok := account.Credentials["api_key"].(string)
 	if !ok || apiKey == "" {
-		return service.ErrOllamaCloudUsageAccountInvalid
+		return appsettings.ErrOllamaCloudUsageAccountInvalid
 	}
 	var syncedIDs []int64
 	apply := func(txCtx context.Context, client *dbent.Client) error {
@@ -205,7 +207,7 @@ func (r *accountRepository) updateOllamaCloudUsageGroup(
 			return err
 		}
 		if !matchesProxy {
-			return service.ErrOllamaCloudUsageIdentityChanged
+			return appsettings.ErrOllamaCloudUsageIdentityChanged
 		}
 		members, err := lockOllamaCloudUsageGroup(txCtx, client, account, apiKey)
 		if err != nil {
@@ -216,18 +218,18 @@ func (r *accountRepository) updateOllamaCloudUsageGroup(
 			anchorMatches = anchorMatches || member.anchorMatches
 		}
 		if !anchorMatches {
-			return service.ErrOllamaCloudUsageIdentityChanged
+			return appsettings.ErrOllamaCloudUsageIdentityChanged
 		}
 		if requireExpectedState {
-			expectedSession, err := canonicalAccountExtraJSON(account, service.OllamaCloudUsageSessionExtraKey)
+			expectedSession, err := canonicalAccountExtraJSON(account, appsettings.OllamaCloudUsageSessionExtraKey)
 			if err != nil {
 				return err
 			}
-			expectedAuto, err := canonicalAccountExtraJSON(account, service.OllamaCloudUsageAutoRefreshExtraKey)
+			expectedAuto, err := canonicalAccountExtraJSON(account, appsettings.OllamaCloudUsageAutoRefreshExtraKey)
 			if err != nil {
 				return err
 			}
-			expectedSnapshot, err := canonicalAccountExtraJSON(account, service.OllamaCloudUsageSnapshotExtraKey)
+			expectedSnapshot, err := canonicalAccountExtraJSON(account, appsettings.OllamaCloudUsageSnapshotExtraKey)
 			if err != nil {
 				return err
 			}
@@ -241,7 +243,7 @@ func (r *accountRepository) updateOllamaCloudUsageGroup(
 				}
 			}
 			if !stateMatches {
-				return service.ErrOllamaCloudUsageIdentityChanged
+				return appsettings.ErrOllamaCloudUsageIdentityChanged
 			}
 		}
 		encoded, err := json.Marshal(payload)
@@ -272,9 +274,9 @@ func (r *accountRepository) updateOllamaCloudUsageGroup(
 			return err
 		}
 		if affected != int64(len(members)) {
-			return service.ErrOllamaCloudUsageIdentityChanged
+			return appsettings.ErrOllamaCloudUsageIdentityChanged
 		}
-		if _, err := client.ExecContext(txCtx, `INSERT INTO scheduler_outbox (event_type, account_id) SELECT $1, member_id FROM unnest($2::bigint[]) AS member_id`, service.SchedulerOutboxEventAccountChanged, pgsql.Array(memberIDs)); err != nil {
+		if _, err := client.ExecContext(txCtx, `INSERT INTO scheduler_outbox (event_type, account_id) SELECT $1, member_id FROM unnest($2::bigint[]) AS member_id`, domain.SchedulerOutboxEventAccountChanged, pgsql.Array(memberIDs)); err != nil {
 			return err
 		}
 		syncedIDs = memberIDs
@@ -317,7 +319,7 @@ func (r *accountRepository) updateOllamaCloudUsageGroup(
 func lockOllamaCloudUsageGroup(
 	ctx context.Context,
 	client *dbent.Client,
-	account *service.Account,
+	account *domain.Account,
 	apiKey string,
 ) ([]lockedOllamaCloudUsageMember, error) {
 	credentials, err := json.Marshal(normalizeJSONMap(account.Credentials))
@@ -362,12 +364,12 @@ func lockOllamaCloudUsageGroup(
 		return nil, err
 	}
 	if len(members) == 0 {
-		return nil, service.ErrOllamaCloudUsageIdentityChanged
+		return nil, appsettings.ErrOllamaCloudUsageIdentityChanged
 	}
 	return members, nil
 }
 
-func canonicalAccountExtraJSON(account *service.Account, key string) (string, error) {
+func canonicalAccountExtraJSON(account *domain.Account, key string) (string, error) {
 	var value any
 	if account != nil && account.Extra != nil {
 		value = account.Extra[key]
@@ -439,9 +441,9 @@ func (r *accountRepository) ListDueOllamaCloudUsageAccounts(
 	now time.Time,
 	debounce, maxWait time.Duration,
 	limit int,
-) ([]service.Account, error) {
+) ([]domain.Account, error) {
 	if limit <= 0 {
-		return []service.Account{}, nil
+		return []domain.Account{}, nil
 	}
 	if r == nil || r.sql == nil {
 		return nil, errors.New("account repository SQL executor not configured")
@@ -454,7 +456,7 @@ func (r *accountRepository) ListDueOllamaCloudUsageAccounts(
 	}
 	debounceSeconds := debounce.Seconds()
 	maxWaitSeconds := maxWait.Seconds()
-	minFetchIntervalSeconds := service.OllamaCloudUsageMinFetchInterval.Seconds()
+	minFetchIntervalSeconds := appsettings.OllamaCloudUsageMinFetchInterval.Seconds()
 	rows, err := r.sql.QueryContext(ctx, `
 		WITH configured AS (
 			SELECT id, status, credentials ->> 'api_key' AS api_key, extra,
@@ -584,13 +586,13 @@ func (r *accountRepository) ListDueOllamaCloudUsageAccounts(
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[int64]*service.Account, len(accounts))
+	byID := make(map[int64]*domain.Account, len(accounts))
 	for _, account := range accounts {
 		if account != nil {
 			byID[account.ID] = account
 		}
 	}
-	result := make([]service.Account, 0, len(rowsOut))
+	result := make([]domain.Account, 0, len(rowsOut))
 	for _, row := range rowsOut {
 		account := byID[row.id]
 		if account == nil {

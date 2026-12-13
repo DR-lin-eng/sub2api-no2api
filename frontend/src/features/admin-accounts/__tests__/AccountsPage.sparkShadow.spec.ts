@@ -31,25 +31,6 @@ const {
   showError: vi.fn()
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    accounts: {
-      list: listAccounts,
-      listWithEtag,
-      getBatchTodayStats,
-      duplicate: duplicateAccount,
-      getUpstreamBillingProbeSettings: vi.fn().mockResolvedValue({ enabled: true, interval_minutes: 30 }),
-      createSparkShadow,
-      delete: vi.fn(),
-      batchClearError: vi.fn(),
-      batchRefresh: vi.fn(),
-      toggleSchedulable: vi.fn()
-    },
-    proxies: { getAll: getAllProxies },
-    groups: { getAll: getAllGroups }
-  }
-}))
-
 vi.mock('@/features/admin-accounts/data/datasources/adminAccountQueries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/admin-accounts/data/datasources/adminAccountQueries')>()),
   list: listAccounts,

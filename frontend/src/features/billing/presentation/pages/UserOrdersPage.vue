@@ -84,7 +84,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/core/stores/appStore'
 import { paymentAPI } from '@/features/billing/data/datasources/paymentDatasource'
 import { extractI18nErrorMessage } from '@/core/utils/apiError'
 import type { PaymentOrder } from '@/features/billing/paymentContracts'

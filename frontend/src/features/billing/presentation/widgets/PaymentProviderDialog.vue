@@ -311,6 +311,7 @@
 <script setup lang="ts">
 import { reactive, computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAppStore } from '@/core/stores/appStore'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import HelpTooltip from '@/common/widgets/feedback/HelpTooltip.vue'
 import Select from '@/common/widgets/forms/Select.vue'
@@ -796,12 +797,9 @@ function validateEasyPayCustomMethods(): string | null {
 }
 
 function emitValidationError(msg: string) {
-  // Use a custom event or inject appStore — for now use window alert fallback
-  // The parent handles this via the save event validation
-  import('@/stores').then(m => m.useAppStore().showError(msg))
+  useAppStore().showError(msg)
 }
 
-// --- Public API for parent to call ---
 function reset(defaultKey: string) {
   form.name = ''
   form.provider_key = defaultKey
@@ -862,6 +860,10 @@ function loadProvider(provider: ProviderInstance) {
     } catch { /* ignore */ }
   }
 }
+
+// The lazy dialog is mounted once per opening. Hydrate before its first render.
+if (props.editing) loadProvider(props.editing)
+else reset(props.enabledKeyOptions[0]?.value ?? 'easypay')
 
 defineExpose({ reset, loadProvider })
 </script>

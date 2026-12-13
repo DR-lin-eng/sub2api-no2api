@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	ratelimit "github.com/DR-lin-eng/sub2api-no2api/internal/platform/middleware"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/managementmcp"
@@ -21,7 +21,7 @@ var mcpRateLimitOptions = ratelimit.RateLimitOptions{FailureMode: ratelimit.Rate
 // RegisterMCPRoutes exposes MCP over HTTP and reuses the normal management
 // routes in a private router, preserving ownership checks, guards and audit.
 func RegisterMCPRoutes(v1 *gin.RouterGroup, h *handler.Handlers, audit middleware.AuditLogMiddleware,
-	stepUp middleware.StepUpAuthMiddleware, settings *service.SettingService,
+	stepUp middleware.StepUpAuthMiddleware, settings *appsettings.SettingService,
 	limiter *middleware.PanelRateLimiter, allowedOrigins []string, redisClient *redis.Client,
 ) {
 	if h.MCPOAuth == nil {

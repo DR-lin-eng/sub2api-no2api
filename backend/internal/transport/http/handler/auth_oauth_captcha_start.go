@@ -4,7 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -29,8 +30,8 @@ func (h *AuthHandler) requireActionCaptchaForOAuthLoginStart(c *gin.Context) boo
 	if c.Request.Method == http.MethodPost {
 		_ = c.ShouldBindJSON(&req)
 	}
-	var authService *service.AuthService
-	var settingService *service.SettingService
+	var authService *identity.AuthService
+	var settingService *appsettings.SettingService
 	if h != nil {
 		authService = h.authService
 		settingService = h.settingSvc

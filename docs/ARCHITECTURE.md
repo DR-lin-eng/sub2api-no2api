@@ -54,7 +54,7 @@ infrastructure implements application ports
 
 纯实体、值对象和共享错误在 `internal/domain`，仓储及基础设施契约在 `internal/ports`。应用包定义自己消费的能力接口，由 Wire 绑定实际对象。可选具体指针转成接口时规范化 nil；同一缓存、全局运行快照、锁和后台 worker 保持单一 owner。
 
-账号、管理、代理、分组、集群和媒体等独立用例均由对应应用子包拥有。`application/service` 保留公共别名、构造器兼容和跨域装配，根目录水位线为 66。新的 owner 不反向导入该门面。各 owner 提供自己的 ProviderSet，装配根组合这些集合；生成代码只通过生成命令更新。生产文件水位线与反向依赖由 `backend/scripts/check-service-arch.sh` 检查。
+各应用子包拥有自己的用例和 ProviderSet。`application/service` 保留跨域装配、兼容别名与构造器，根目录最多 64 个生产文件。传输层和基础设施层的生产代码直接导入所属子包、`domain` 或 `ports`。应用包通过接口使用运维租约、指标和近期日志，Redis 客户端在基础设施层装配。`backend/scripts/check-service-arch.sh` 包含带构建标签的应用代码。
 
 迁移不更改数据库 schema、API JSON、SSE 或 WS 格式。连接/租约、单次尝试、请求和逐轮用量各自保留原生命周期；扣费仍经过原可靠队列与幂等落库。边界与验证见 [拆包审查记录](reviews/application-service-modularization/README.md)。
 
@@ -129,11 +129,11 @@ feature presentation -> common + core services/stores/utils
 
 页面、领域组件、交互、Store 和 API 默认跟随 `features/<domain>` 的 owner。跨业务的展示与交互能力进入 `common`；应用级组合与运行能力进入 `core`。Router 作为组合入口可以懒加载 feature page，`main.ts` 只连接 Pinia、公开设置、i18n、Router 和主题。
 
-复杂 feature 页面继续按 `page -> widget -> composable/resolver` 收敛：page 保留路由级加载、保存和生命周期，widget 承担领域表单、表格与 tab/panel，composable/resolver 承担可复用状态和纯转换。feature 内的源码拆分使用静态 import，确保仍归入原路由 chunk；不得用动态组件或全局 Store 仅为缩短文件而改变挂载、请求或分包语义。
+复杂页面按 `page -> widget -> composable/resolver` 分工。页面负责路由级加载、保存和生命周期。普通拆分保留静态导入。账号弹窗、设置页非默认标签和支付服务商弹窗按首次使用分包，访问过的设置标签保留挂载和草稿。管理词典分为共享、账号、设置和运维四部分，路由守卫在渲染前加载所需文案。
 
 前端非测试运行时 TypeScript/Vue 模块执行 1500 有效行硬门禁。超限代码必须在所属 feature 内按职责拆分，不能通过格式压缩、跨层搬运或扩大兼容 barrel 绕过。
 
-`frontend/src/api/index.ts`、`frontend/src/api/admin/index.ts` 和 `frontend/src/stores/index.ts` 仅保留旧导入的过渡兼容导出。它们不拥有业务实现；新代码应直接导入所属 feature datasource/store 或 core 模块，避免迁移期 barrel 重新变成长期公共层。为保证滚动升级和平滑迁移，在旧导入全部替换且回归验证通过前保留这些导出。
+跨 feature 组件和状态通过所属功能的公开入口复用。`frontend/eslint/architecture-boundaries.cjs` 直接拒绝旧的顶层 API、Store 汇总导入和跨 feature 的私有 `presentation` 引用。
 
 ## 关键不变量
 

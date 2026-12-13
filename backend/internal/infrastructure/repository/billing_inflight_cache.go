@@ -6,7 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -85,9 +86,9 @@ return 1
 `)
 )
 
-var _ service.BillingInflightReservationCache = (*billingCache)(nil)
+var _ ports.BillingInflightReservationCache = (*billingCache)(nil)
 
-func (c *billingCache) ReserveInflight(ctx context.Context, userID int64, token string, amount, balance float64, ttl time.Duration, maxEntries int) (service.InflightReservationResult, error) {
+func (c *billingCache) ReserveInflight(ctx context.Context, userID int64, token string, amount, balance float64, ttl time.Duration, maxEntries int) (domain.InflightReservationResult, error) {
 	now := time.Now()
 	keyTTL := ttl + time.Minute
 	res, err := reserveInflightScript.Run(ctx, c.rdb, billingInflightKeys(userID),
@@ -96,15 +97,15 @@ func (c *billingCache) ReserveInflight(ctx context.Context, userID int64, token 
 		maxEntries, keyTTL.Milliseconds(), billingInflightCleanupScan,
 	).Slice()
 	if err != nil {
-		return service.InflightReservationResult{}, err
+		return domain.InflightReservationResult{}, err
 	}
 	if len(res) != 2 {
-		return service.InflightReservationResult{}, fmt.Errorf("unexpected inflight reservation reply: %v", res)
+		return domain.InflightReservationResult{}, fmt.Errorf("unexpected inflight reservation reply: %v", res)
 	}
 	code, _ := res[0].(int64)
 	sumText, _ := res[1].(string)
 	inflight, _ := strconv.ParseFloat(sumText, 64)
-	return service.InflightReservationResult{
+	return domain.InflightReservationResult{
 		Allowed:    code == 1,
 		AtCapacity: code == 2,
 		Inflight:   inflight,

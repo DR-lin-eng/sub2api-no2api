@@ -1,17 +1,17 @@
 package admin
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
 // OAuth2ProviderHandler exposes the administrator-only OAuth2 provider control plane.
 type OAuth2ProviderHandler struct {
-	provider *service.OAuth2ProviderService
+	provider *identity.OAuth2ProviderService
 }
 
-func NewOAuth2ProviderHandler(provider *service.OAuth2ProviderService) *OAuth2ProviderHandler {
+func NewOAuth2ProviderHandler(provider *identity.OAuth2ProviderService) *OAuth2ProviderHandler {
 	return &OAuth2ProviderHandler{provider: provider}
 }
 
@@ -61,7 +61,7 @@ func (h *OAuth2ProviderHandler) UpdateConfig(c *gin.Context) {
 		response.BadRequest(c, "Invalid OAuth2 provider configuration")
 		return
 	}
-	config, err := h.provider.UpdateAdminConfig(c.Request.Context(), service.OAuth2ProviderConfigUpdate{
+	config, err := h.provider.UpdateAdminConfig(c.Request.Context(), identity.OAuth2ProviderConfigUpdate{
 		Enabled:               request.Enabled,
 		Issuer:                request.Issuer,
 		AccessTokenTTLSeconds: request.AccessTokenTTLSeconds,
@@ -84,7 +84,7 @@ func (h *OAuth2ProviderHandler) CreateClient(c *gin.Context) {
 		response.BadRequest(c, "Invalid OAuth2 client configuration")
 		return
 	}
-	result, err := h.provider.CreateClient(c.Request.Context(), service.OAuth2ClientCreateInput{
+	result, err := h.provider.CreateClient(c.Request.Context(), identity.OAuth2ClientCreateInput{
 		Name:          request.Name,
 		ClientType:    request.ClientType,
 		RedirectURIs:  request.RedirectURIs,
@@ -109,7 +109,7 @@ func (h *OAuth2ProviderHandler) UpdateClient(c *gin.Context) {
 		response.BadRequest(c, "Invalid OAuth2 client configuration")
 		return
 	}
-	client, err := h.provider.UpdateClient(c.Request.Context(), c.Param("client_id"), service.OAuth2ClientUpdateInput{
+	client, err := h.provider.UpdateClient(c.Request.Context(), c.Param("client_id"), identity.OAuth2ClientUpdateInput{
 		Name:          request.Name,
 		RedirectURIs:  request.RedirectURIs,
 		AllowedScopes: request.AllowedScopes,

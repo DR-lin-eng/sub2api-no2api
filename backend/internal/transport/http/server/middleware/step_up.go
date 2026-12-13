@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,7 +23,7 @@ type stepUpGrantChecker interface {
 
 // stepUpUserReader 抽象用户读取能力（检查 TOTP 是否启用）。
 type stepUpUserReader interface {
-	GetByID(ctx context.Context, id int64) (*service.User, error)
+	GetByID(ctx context.Context, id int64) (*domain.User, error)
 }
 
 // stepUpSettingReader 抽象 step-up 功能开关读取能力（由 SettingService 实现）。
@@ -47,9 +50,9 @@ func StepUpSessionKey(c *gin.Context, userID int64) string {
 //
 // 失败响应使用可区分的错误码，前端据此弹出 TOTP 验证对话框后重试。
 func NewStepUpAuthMiddleware(
-	totpService *service.TotpService,
-	userService *service.UserService,
-	settingService *service.SettingService,
+	totpService *identity.TotpService,
+	userService *identity.UserService,
+	settingService *appsettings.SettingService,
 ) StepUpAuthMiddleware {
 	var checker stepUpGrantChecker
 	var reader stepUpUserReader
@@ -64,7 +67,7 @@ func NewStepUpAuthMiddleware(
 
 // stepUpSettingsOrNil 将可能为 nil 的具体指针归一化为接口，
 // 避免 typed-nil 装箱后绕过 enforceStepUp 内的 nil 判断。
-func stepUpSettingsOrNil(settingService *service.SettingService) stepUpSettingReader {
+func stepUpSettingsOrNil(settingService *appsettings.SettingService) stepUpSettingReader {
 	if settingService == nil {
 		return nil
 	}
@@ -95,9 +98,9 @@ func stepUpAuth(grantChecker stepUpGrantChecker, userReader stepUpUserReader, se
 // 校验失败时写入错误响应并中止请求，返回 false；通过返回 true。
 func EnforceStepUp(
 	c *gin.Context,
-	totpService *service.TotpService,
-	userService *service.UserService,
-	settingService *service.SettingService,
+	totpService *identity.TotpService,
+	userService *identity.UserService,
+	settingService *appsettings.SettingService,
 ) bool {
 	return enforceStepUp(c, totpService, userService, stepUpSettingsOrNil(settingService))
 }
@@ -107,8 +110,8 @@ func EnforceStepUp(
 // 持久化设置读到开关为开启状态，不应依赖二次读取——读取失败会导致门控被跳过）。
 func EnforceStepUpAlways(
 	c *gin.Context,
-	totpService *service.TotpService,
-	userService *service.UserService,
+	totpService *identity.TotpService,
+	userService *identity.UserService,
 ) bool {
 	return enforceStepUp(c, totpService, userService, nil)
 }
@@ -119,11 +122,11 @@ func EnforceStepUpAlways(
 // credential and is denied by default; the reason distinguishes known kinds.
 func MachineCredentialReason(c *gin.Context) (string, bool) {
 	switch c.GetString("auth_method") {
-	case "", service.AuditAuthMethodJWT:
+	case "", appauditlog.AuditAuthMethodJWT:
 		return "", false
-	case service.AuditAuthMethodAdminAPIKey:
+	case appauditlog.AuditAuthMethodAdminAPIKey:
 		return "STEP_UP_ADMIN_API_KEY_FORBIDDEN", true
-	case service.AuditAuthMethodMCPOAuth:
+	case appauditlog.AuditAuthMethodMCPOAuth:
 		return "STEP_UP_MCP_OAUTH_FORBIDDEN", true
 	default:
 		return "STEP_UP_MACHINE_CREDENTIAL_FORBIDDEN", true

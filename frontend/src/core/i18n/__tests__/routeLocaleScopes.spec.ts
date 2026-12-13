@@ -87,6 +87,32 @@ describe('route locale scopes', () => {
   })
 
   it.each([
+    ['/ADMIN/accounts?sort=id', 'adminAccounts'],
+    ['/admin/risk-control', 'adminAccounts'],
+    ['/admin/settings', 'adminSettings'],
+    ['/admin/affiliates/settings', 'adminSettings'],
+    ['/admin/ops', 'adminOps'],
+    ['/admin/usage', 'adminOps'],
+    ['/admin/audit-logs', 'adminOps'],
+  ])('loads only the additional scope used by %s', (path, scope) => {
+    expect(getLocaleScopesForRoute(path)).toEqual(['base', 'user', 'admin', scope])
+  })
+
+  it.each(['en', 'zh'] as const)('merges independent %s admin scopes without overwriting shared labels', async locale => {
+    await loadLocaleMessages(locale, getLocaleScopesForRoute('/admin/dashboard'))
+    expect(i18n.global.te('admin.accounts.noProxy', locale)).toBe(true)
+    for (const key of ['accounts', 'settings', 'ops']) {
+      expect(i18n.global.te('admin.' + key + '.title', locale)).toBe(false)
+    }
+    await Promise.all(['accounts', 'settings', 'ops'].map(key =>
+      loadLocaleMessages(locale, getLocaleScopesForRoute('/admin/' + key)),
+    ))
+    for (const key of ['accounts.title', 'accounts.noProxy', 'settings.title', 'ops.title', 'errorPassthrough.title']) {
+      expect(i18n.global.te('admin.' + key, locale)).toBe(true)
+    }
+  })
+
+  it.each([
     ['/ADMIN/dashboard', ['base', 'user', 'admin']],
     ['/Admin/support?tab=overview#details', ['base', 'user', 'admin', 'supportChat']],
   ] as const)('resolves admin messages for uppercase route URLs (%s)', (path, expectedScopes) => {

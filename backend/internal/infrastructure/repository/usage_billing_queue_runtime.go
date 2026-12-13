@@ -11,8 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/cluster"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/google/uuid"
 )
 
@@ -49,9 +51,9 @@ type usageBillingQueueRuntime struct {
 	retryClassTotals      map[string]uint64
 
 	loadMu                sync.RWMutex
-	requestLoadSource     service.UsageBillingRequestLoadSource
-	workerLoadSource      service.UsageBillingWorkerLoadSource
-	loadSampler           service.ClusterLoadSampler
+	requestLoadSource     ports.UsageBillingRequestLoadSource
+	workerLoadSource      ports.UsageBillingWorkerLoadSource
+	loadSampler           cluster.ClusterLoadSampler
 	cpuEWMA               float64
 	cpuKnown              bool
 	inFlightRequests      int64
@@ -82,7 +84,7 @@ func newUsageBillingQueueRuntime(queueCfg config.UsageBillingQueueConfig, config
 		configuredConsumers: configuredConsumers,
 		clusterMaxConsumers: queueCfg.ClusterMaxConsumers,
 		rescueEnabled:       queueCfg.Rescue.Enabled && mode != config.UsageBillingConsumerModeProducerOnly,
-		loadSampler:         service.NewClusterLoadSampler(),
+		loadSampler:         cluster.NewClusterLoadSampler(),
 		retryClassTotals:    make(map[string]uint64),
 	}
 	runtime.effectiveConsumers.Store(int64(effective))
@@ -117,7 +119,7 @@ func (r *queuedUsageBillingRepository) reconcileRetryInterval() time.Duration {
 	return r.reconcileRetryDelay
 }
 
-func (r *queuedUsageBillingRepository) SetUsageBillingRequestLoadSource(source service.UsageBillingRequestLoadSource) {
+func (r *queuedUsageBillingRepository) SetUsageBillingRequestLoadSource(source ports.UsageBillingRequestLoadSource) {
 	if r == nil || r.runtime == nil {
 		return
 	}
@@ -126,7 +128,7 @@ func (r *queuedUsageBillingRepository) SetUsageBillingRequestLoadSource(source s
 	r.runtime.loadMu.Unlock()
 }
 
-func (r *queuedUsageBillingRepository) SetUsageBillingWorkerLoadSource(source service.UsageBillingWorkerLoadSource) {
+func (r *queuedUsageBillingRepository) SetUsageBillingWorkerLoadSource(source ports.UsageBillingWorkerLoadSource) {
 	if r == nil || r.runtime == nil {
 		return
 	}
@@ -135,14 +137,14 @@ func (r *queuedUsageBillingRepository) SetUsageBillingWorkerLoadSource(source se
 	r.runtime.loadMu.Unlock()
 }
 
-func (r *queuedUsageBillingRepository) UsageBillingQueueNodeStats() service.UsageBillingQueueNodeStats {
+func (r *queuedUsageBillingRepository) UsageBillingQueueNodeStats() domain.UsageBillingQueueNodeStats {
 	if r == nil || r.runtime == nil {
-		return service.UsageBillingQueueNodeStats{CollectedAt: time.Now().UTC()}
+		return domain.UsageBillingQueueNodeStats{CollectedAt: time.Now().UTC()}
 	}
 	rt := r.runtime
 	rt.loadMu.RLock()
 	durations := append([]int64(nil), rt.batchDurations[:rt.batchDurationCount]...)
-	stats := service.UsageBillingQueueNodeStats{
+	stats := domain.UsageBillingQueueNodeStats{
 		ConsumerMode:           rt.mode,
 		ConfiguredConsumers:    rt.configuredConsumers,
 		EffectiveConsumers:     int(rt.effectiveConsumers.Load()),
@@ -565,5 +567,5 @@ func (r *queuedUsageBillingRepository) logUsageBillingWakeError(operation string
 	}
 }
 
-var _ service.UsageBillingQueueLoadSink = (*queuedUsageBillingRepository)(nil)
-var _ service.UsageBillingQueueLoadSource = (*queuedUsageBillingRepository)(nil)
+var _ ports.UsageBillingQueueLoadSink = (*queuedUsageBillingRepository)(nil)
+var _ ports.UsageBillingQueueLoadSource = (*queuedUsageBillingRepository)(nil)

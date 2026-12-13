@@ -7,7 +7,7 @@ linters:
       # x/net v0.60 deprecates adapters that still own our explicit HTTP/2
       # idle-PING/proxy behavior. Keep that verified contract for this patch
       # upgrade, as upstream #7618 does; do not globally disable SA1019.
-      - path: 'internal/infrastructure/repository/http_upstream(_http2_keepalive_test)?\.go$'
+      - path: 'internal/infrastructure/repository/http_upstream_(transport|http2_keepalive_test)\.go$'
         linters: [ staticcheck ]
         text: 'SA1019: ((golang\.org/x/net/)?http2\.(Transport|ConfigureTransports)|h2\.(ReadIdleTimeout|PingTimeout)|\(golang\.org/x/net/http2\.Transport\)\.(ReadIdleTimeout|PingTimeout))'
       - path: 'internal/transport/http/server/http\.go$'
@@ -39,22 +39,6 @@ linters:
           list-mode: original
           files:
             - "**/internal/application/**"
-            - "!**/internal/application/ops/ops_aggregation_service.go"
-            - "!**/internal/application/ops/ops_alert_evaluator_service.go"
-            - "!**/internal/application/ops/ops_cleanup_service.go"
-            - "!**/internal/application/ops/ops_metrics_collector.go"
-            - "!**/internal/application/ops/ops_scheduled_report_service.go"
-            - "!**/internal/application/ops/ops_system_log_redis.go"
-            - "!**/internal/application/ops/ops_system_log_redis_test.go"
-            - "!**/internal/application/ops/ops_system_log_sink.go"
-            - "!**/internal/application/service/wire.go"
-            # These composition providers moved from the former root wire.go.
-            - "!**/internal/application/ops/wire.go"
-            - "!**/internal/application/upstream/antigravity/wire.go"
-            - "!**/internal/application/upstream/claude/wire.go"
-            - "!**/internal/application/upstream/gemini/wire.go"
-            - "!**/internal/application/upstream/grok/wire.go"
-            - "!**/internal/application/upstream/openai/wire.go"
           deny:
             - pkg: github.com/DR-lin-eng/sub2api-no2api/internal/infrastructure/repository
               desc: "application must not import repository"

@@ -149,7 +149,7 @@
 
       <!-- Provider dialogs placed outside the settings form to prevent form submission bubbling -->
       <PaymentProviderDialog
-        ref="providerDialogRef"
+        v-if="showProviderDialog"
         :show="showProviderDialog"
         :saving="providerSaving"
         :editing="editingProvider"
@@ -179,31 +179,32 @@
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
-import PaymentProviderDialog from '@/features/billing/paymentProviderDialog'
 import TotpStepUpDialog from '@/features/auth/totpStepUpDialog'
 import SettingsSearchTrigger from '@/features/admin-settings/presentation/widgets/SettingsSearchTrigger.vue'
 import SettingsSectionLayout from '@/features/admin-settings/presentation/widgets/SettingsSectionLayout.vue'
 import SettingsGeneralTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsGeneralTab.vue'
-import SettingsAgreementTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsAgreementTab.vue'
-import SettingsFeaturesTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsFeaturesTab.vue'
-import SettingsSecurityTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsSecurityTab.vue'
-import SettingsUsersTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsUsersTab.vue'
-import SettingsPermissionGroupsTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsPermissionGroupsTab.vue'
-import SettingsGatewayTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsGatewayTab.vue'
-import SettingsPerformanceTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsPerformanceTab.vue'
-import SettingsPaymentTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsPaymentTab.vue'
-import SettingsEmailTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsEmailTab.vue'
-import SettingsBackupTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsBackupTab.vue'
 import { useAuthStore } from '@/features/auth'
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useSettingsPage } from '@/features/admin-settings/presentation/composables/useSettingsPage'
 import { provideSettingsPageContext } from '@/features/admin-settings/presentation/composables/settingsPageContext'
+
+const PaymentProviderDialog = defineAsyncComponent(() => import('@/features/billing/paymentProviderDialog'))
+const SettingsAgreementTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsAgreementTab.vue'))
+const SettingsFeaturesTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsFeaturesTab.vue'))
+const SettingsSecurityTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsSecurityTab.vue'))
+const SettingsUsersTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsUsersTab.vue'))
+const SettingsPermissionGroupsTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsPermissionGroupsTab.vue'))
+const SettingsGatewayTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsGatewayTab.vue'))
+const SettingsPerformanceTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsPerformanceTab.vue'))
+const SettingsPaymentTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsPaymentTab.vue'))
+const SettingsEmailTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsEmailTab.vue'))
+const SettingsBackupTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsBackupTab.vue'))
 
 const settingsPage = useSettingsPage()
 provideSettingsPageContext(settingsPage)
 
 const authStore = useAuthStore()
-const { activeTab, allPaymentTypes, editingProvider, enabledProviderKeyOptions, form, handleDeleteProvider, handleSaveProvider, handleSettingsTabKeydown, loadErrorMessage, loadFailed, loading, mountedTabs, providerDialogRef, providerKeyOptions, providerSaving, requestedSectionId, retryLoadSettings, saveSettings, saving, selectSettingsTab, settingsStepUp, settingsTabs, showDeleteProviderDialog, showProviderDialog, t, updateSettingsSectionQuery } = settingsPage
+const { activeTab, allPaymentTypes, editingProvider, enabledProviderKeyOptions, form, handleDeleteProvider, handleSaveProvider, handleSettingsTabKeydown, loadErrorMessage, loadFailed, loading, mountedTabs, providerKeyOptions, providerSaving, requestedSectionId, retryLoadSettings, saveSettings, saving, selectSettingsTab, settingsStepUp, settingsTabs, showDeleteProviderDialog, showProviderDialog, t, updateSettingsSectionQuery } = settingsPage
 
 const navContext = computed(() => ({
   form,

@@ -28,25 +28,8 @@ const {
   showSuccess: vi.fn(),
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    riskControl: {
-      getConfig,
-      updateConfig,
-      getStatus,
-      listLogs,
-      testAPIKeys: vi.fn(),
-      deleteFlaggedHash: vi.fn(),
-      clearFlaggedHashes,
-      unbanUser: vi.fn(),
-    },
-    groups: {
-      getAll: getGroups,
-    },
-    proxies: {
-      getAll: getProxies,
-    },
-  },
+vi.mock('@/features/admin-proxies/data/datasources/adminProxiesDatasource', () => ({
+  proxiesAPI: { getAll: getProxies },
 }))
 
 vi.mock('@/features/admin-risk-control/data/datasources/adminRiskControlDatasource', () => ({

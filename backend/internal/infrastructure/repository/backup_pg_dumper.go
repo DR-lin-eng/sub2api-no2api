@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/backup"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 )
 
-// PgDumper implements service.DBDumper using pg_dump/psql
+// PgDumper implements backup.DBDumper using pg_dump/psql
 type PgDumper struct {
 	cfg            *config.DatabaseConfig
 	db             *sql.DB
@@ -24,7 +24,7 @@ type PgDumper struct {
 }
 
 // NewPgDumper creates a new PgDumper
-func NewPgDumper(cfg *config.Config, db *sql.DB) service.DBDumper {
+func NewPgDumper(cfg *config.Config, db *sql.DB) backup.DBDumper {
 	return &PgDumper{
 		cfg:            &cfg.Database,
 		db:             db,

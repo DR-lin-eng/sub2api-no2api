@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -14,7 +15,7 @@ import (
 var delegatedAccountEndpointCredentialKeys = []string{
 	"base_url",
 	"api_base_urls",
-	service.CPAManagementURLCredentialKey,
+	appscheduler.CPAManagementURLCredentialKey,
 }
 
 var delegatedAccountEndpointExtraKeys = []string{
@@ -24,7 +25,7 @@ var delegatedAccountEndpointExtraKeys = []string{
 
 func delegatedAdmin(c *gin.Context) bool {
 	role, ok := middleware.GetUserRoleFromContext(c)
-	return ok && role != service.RoleAdmin
+	return ok && role != domain.RoleAdmin
 }
 
 func jsonValuesEqual(left, right any) bool {
@@ -33,7 +34,7 @@ func jsonValuesEqual(left, right any) bool {
 	return leftErr == nil && rightErr == nil && bytes.Equal(leftJSON, rightJSON)
 }
 
-func accountEndpointPatchChanges(account *service.Account, credentials, extra map[string]any) bool {
+func accountEndpointPatchChanges(account *domain.Account, credentials, extra map[string]any) bool {
 	if account == nil {
 		return true
 	}
@@ -42,7 +43,7 @@ func accountEndpointPatchChanges(account *service.Account, credentials, extra ma
 		if !present {
 			continue
 		}
-		if key == "base_url" || key == service.CPAManagementURLCredentialKey {
+		if key == "base_url" || key == appscheduler.CPAManagementURLCredentialKey {
 			incomingString, ok := incoming.(string)
 			if !ok || strings.TrimSpace(incomingString) != strings.TrimSpace(account.GetCredential(key)) {
 				return true
@@ -87,7 +88,7 @@ func accountEndpointPatchHasAny(credentials, extra map[string]any) bool {
 	return false
 }
 
-func rejectDelegatedAccountEndpointChange(c *gin.Context, account *service.Account, credentials, extra map[string]any) bool {
+func rejectDelegatedAccountEndpointChange(c *gin.Context, account *domain.Account, credentials, extra map[string]any) bool {
 	if !delegatedAdmin(c) || !accountEndpointPatchChanges(account, credentials, extra) {
 		return false
 	}

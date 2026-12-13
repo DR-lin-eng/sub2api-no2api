@@ -11,7 +11,8 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
@@ -163,7 +164,7 @@ func (h *AuthHandler) emailOAuthCallbackWithProfile(
 	redirectTo string,
 	profile *emailOAuthProfile,
 ) {
-	input := service.EmailOAuthIdentityInput{
+	input := appidentity.EmailOAuthIdentityInput{
 		ProviderType:     provider,
 		ProviderKey:      provider,
 		ProviderSubject:  profile.Subject,
@@ -202,7 +203,7 @@ func (h *AuthHandler) emailOAuthCallbackWithProfile(
 		readOAuthPromoCode(c),
 	)
 	if err != nil {
-		if errors.Is(err, service.ErrOAuthInvitationRequired) {
+		if errors.Is(err, appidentity.ErrOAuthInvitationRequired) {
 			if pendingErr := h.createEmailOAuthRegistrationPendingSession(c, provider, frontendCallback, redirectTo, profile); pendingErr != nil {
 				redirectOAuthError(c, frontendCallback, infraerrors.Reason(pendingErr), infraerrors.Message(pendingErr), "")
 				return
@@ -228,12 +229,12 @@ func (h *AuthHandler) emailOAuthCallbackWithProfile(
 	redirectWithFragment(c, frontendCallback, fragment)
 }
 
-func (h *AuthHandler) emailOAuthShouldCreatePendingRegistration(ctx context.Context, input service.EmailOAuthIdentityInput) (bool, error) {
+func (h *AuthHandler) emailOAuthShouldCreatePendingRegistration(ctx context.Context, input appidentity.EmailOAuthIdentityInput) (bool, error) {
 	client := h.entClient()
 	if client == nil {
 		return false, infraerrors.ServiceUnavailable("PENDING_AUTH_NOT_READY", "pending auth service is not ready")
 	}
-	identityUser, err := h.findOAuthIdentityUser(ctx, service.PendingAuthIdentityKey{
+	identityUser, err := h.findOAuthIdentityUser(ctx, appidentity.PendingAuthIdentityKey{
 		ProviderType:    strings.TrimSpace(input.ProviderType),
 		ProviderKey:     strings.TrimSpace(input.ProviderKey),
 		ProviderSubject: strings.TrimSpace(input.ProviderSubject),
@@ -249,7 +250,7 @@ func (h *AuthHandler) emailOAuthShouldCreatePendingRegistration(ctx context.Cont
 		return false, nil
 	}
 	if _, err := findUserByNormalizedEmail(ctx, client, email); err != nil {
-		if errors.Is(err, service.ErrUserNotFound) {
+		if errors.Is(err, domain.ErrUserNotFound) {
 			return true, nil
 		}
 		return false, err
@@ -266,7 +267,7 @@ func (h *AuthHandler) emailOAuthRequireTotpPendingSession(
 	provider string,
 	frontendCallback string,
 	redirectTo string,
-	input service.EmailOAuthIdentityInput,
+	input appidentity.EmailOAuthIdentityInput,
 	profile *emailOAuthProfile,
 ) (bool, error) {
 	if h == nil || h.settingSvc == nil || h.entClient() == nil ||
@@ -274,7 +275,7 @@ func (h *AuthHandler) emailOAuthRequireTotpPendingSession(
 		return false, nil
 	}
 
-	identity := service.PendingAuthIdentityKey{
+	identity := appidentity.PendingAuthIdentityKey{
 		ProviderType:    strings.TrimSpace(input.ProviderType),
 		ProviderKey:     strings.TrimSpace(input.ProviderKey),
 		ProviderSubject: strings.TrimSpace(input.ProviderSubject),
@@ -286,7 +287,7 @@ func (h *AuthHandler) emailOAuthRequireTotpPendingSession(
 	if target == nil {
 		target, err = findUserByNormalizedEmail(c.Request.Context(), h.entClient(), strings.TrimSpace(input.Email))
 		if err != nil {
-			if errors.Is(err, service.ErrUserNotFound) {
+			if errors.Is(err, domain.ErrUserNotFound) {
 				return false, nil
 			}
 			return false, err
@@ -414,7 +415,7 @@ func (h *AuthHandler) createEmailOAuthRegistrationPendingSession(
 
 	return h.createOAuthPendingSession(c, oauthPendingSessionPayload{
 		Intent:                 oauthIntentLogin,
-		Identity:               service.PendingAuthIdentityKey{ProviderType: provider, ProviderKey: provider, ProviderSubject: strings.TrimSpace(profile.Subject)},
+		Identity:               appidentity.PendingAuthIdentityKey{ProviderType: provider, ProviderKey: provider, ProviderSubject: strings.TrimSpace(profile.Subject)},
 		ResolvedEmail:          email,
 		RedirectTo:             redirectTo,
 		BrowserSessionKey:      browserSessionKey,

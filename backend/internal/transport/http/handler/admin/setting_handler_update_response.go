@@ -5,7 +5,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	appuserattrs "github.com/DR-lin-eng/sub2api-no2api/internal/application/userattrs"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -13,8 +16,8 @@ import (
 
 func (h *SettingHandler) writeSettingsUpdateResponse(
 	c *gin.Context,
-	previousSettings *service.SystemSettings,
-	previousAuthSourceDefaults *service.AuthSourceDefaultSettings,
+	previousSettings *appsettings.SystemSettings,
+	previousAuthSourceDefaults *appsettings.AuthSourceDefaultSettings,
 	submittedReq UpdateSettingsRequest,
 ) {
 	updatedSettings, err := h.settingService.GetAllSettings(c.Request.Context())
@@ -33,12 +36,12 @@ func (h *SettingHandler) writeSettingsUpdateResponse(
 	}
 	h.auditSettingsUpdate(c, previousSettings, updatedSettings, previousAuthSourceDefaults, updatedAuthSourceDefaults, submittedReq)
 	// Reload payment config for response
-	var updatedPaymentCfg *service.PaymentConfig
+	var updatedPaymentCfg *paymentapp.PaymentConfig
 	if h.paymentConfigService != nil {
 		updatedPaymentCfg, _ = h.paymentConfigService.GetPaymentConfig(c.Request.Context())
 	}
 	if updatedPaymentCfg == nil {
-		updatedPaymentCfg = &service.PaymentConfig{}
+		updatedPaymentCfg = &paymentapp.PaymentConfig{}
 	}
 	passkeyConfigured, passkeyRPID, passkeyRPOrigins := h.settingService.PasskeyConfiguration()
 	payload := buildSettingsUpdateResponsePayload(
@@ -68,7 +71,7 @@ func (h *SettingHandler) writeSettingsUpdateResponse(
 // 兜底 upsert 对应 user attribute definition：不存在则创建；存在但 name 不同则更新 name
 // （type/options/required 不变）。仅 internal_only + 对应 sync 开关开启时执行。
 // 失败仅记录日志，不阻塞 settings 保存。
-func (h *SettingHandler) ensureDingTalkSyncAttributes(ctx context.Context, settings *service.SystemSettings) {
+func (h *SettingHandler) ensureDingTalkSyncAttributes(ctx context.Context, settings *appsettings.SystemSettings) {
 	if h.userAttributeService == nil || settings == nil {
 		return
 	}
@@ -76,17 +79,17 @@ func (h *SettingHandler) ensureDingTalkSyncAttributes(ctx context.Context, setti
 		return
 	}
 	if settings.DingTalkConnectSyncDisplayName {
-		h.ensureUserAttributeDefinition(ctx, settings.DingTalkConnectSyncDisplayNameAttrKey, settings.DingTalkConnectSyncDisplayNameAttrName, "钉钉 internal_only 登录时同步的钉钉姓名", service.AttributeTypeText)
+		h.ensureUserAttributeDefinition(ctx, settings.DingTalkConnectSyncDisplayNameAttrKey, settings.DingTalkConnectSyncDisplayNameAttrName, "钉钉 internal_only 登录时同步的钉钉姓名", appuserattrs.AttributeTypeText)
 	}
 	if settings.DingTalkConnectSyncCorpEmail {
-		h.ensureUserAttributeDefinition(ctx, settings.DingTalkConnectSyncCorpEmailAttrKey, settings.DingTalkConnectSyncCorpEmailAttrName, "钉钉 internal_only 登录时同步的企业邮箱", service.AttributeTypeEmail)
+		h.ensureUserAttributeDefinition(ctx, settings.DingTalkConnectSyncCorpEmailAttrKey, settings.DingTalkConnectSyncCorpEmailAttrName, "钉钉 internal_only 登录时同步的企业邮箱", appuserattrs.AttributeTypeEmail)
 	}
 	if settings.DingTalkConnectSyncDept {
-		h.ensureUserAttributeDefinition(ctx, settings.DingTalkConnectSyncDeptAttrKey, settings.DingTalkConnectSyncDeptAttrName, "钉钉 internal_only 登录时同步的完整部门路径（如：公司/研发部）", service.AttributeTypeText)
+		h.ensureUserAttributeDefinition(ctx, settings.DingTalkConnectSyncDeptAttrKey, settings.DingTalkConnectSyncDeptAttrName, "钉钉 internal_only 登录时同步的完整部门路径（如：公司/研发部）", appuserattrs.AttributeTypeText)
 	}
 }
 
-func (h *SettingHandler) ensureUserAttributeDefinition(ctx context.Context, key, name, description string, attrType service.UserAttributeType) {
+func (h *SettingHandler) ensureUserAttributeDefinition(ctx context.Context, key, name, description string, attrType domain.UserAttributeType) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return
@@ -94,7 +97,7 @@ func (h *SettingHandler) ensureUserAttributeDefinition(ctx context.Context, key,
 	existing, err := h.userAttributeService.GetDefinitionByKey(ctx, key)
 	if err == nil && existing != nil {
 		if strings.TrimSpace(name) != "" && existing.Name != name {
-			if _, err := h.userAttributeService.UpdateDefinition(ctx, existing.ID, service.UpdateAttributeDefinitionInput{
+			if _, err := h.userAttributeService.UpdateDefinition(ctx, existing.ID, appuserattrs.UpdateAttributeDefinitionInput{
 				Name: &name,
 			}); err != nil {
 				slog.Warn("dingtalk: update user attribute definition name failed", "key", key, "err", err.Error())
@@ -104,7 +107,7 @@ func (h *SettingHandler) ensureUserAttributeDefinition(ctx context.Context, key,
 		}
 		return
 	}
-	if _, err := h.userAttributeService.CreateDefinition(ctx, service.CreateAttributeDefinitionInput{
+	if _, err := h.userAttributeService.CreateDefinition(ctx, appuserattrs.CreateAttributeDefinitionInput{
 		Key:         key,
 		Name:        name,
 		Description: description,

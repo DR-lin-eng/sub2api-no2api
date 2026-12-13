@@ -14,8 +14,10 @@ import (
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/authidentity"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/authidentitychannel"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
@@ -243,7 +245,7 @@ func (h *AuthHandler) WeChatOAuthCallback(c *gin.Context) {
 		"suggested_display_name": strings.TrimSpace(userInfo.Nickname),
 		"suggested_avatar_url":   strings.TrimSpace(userInfo.HeadImgURL),
 	}
-	identityRef := service.PendingAuthIdentityKey{
+	identityRef := appidentity.PendingAuthIdentityKey{
 		ProviderType:    "wechat",
 		ProviderKey:     wechatOAuthProviderKey,
 		ProviderSubject: providerSubject,
@@ -454,7 +456,7 @@ func (h *AuthHandler) WeChatPaymentOAuthCallback(c *gin.Context) {
 		scope = strings.TrimSpace(tokenResp.Scope)
 	}
 
-	resumeToken, err := h.wechatPaymentResumeService().CreateWeChatPaymentResumeToken(service.WeChatPaymentResumeClaims{
+	resumeToken, err := h.wechatPaymentResumeService().CreateWeChatPaymentResumeToken(paymentapp.WeChatPaymentResumeClaims{
 		OpenID:      openid,
 		PaymentType: paymentContext.PaymentType,
 		Amount:      paymentContext.Amount,
@@ -474,13 +476,13 @@ func (h *AuthHandler) WeChatPaymentOAuthCallback(c *gin.Context) {
 	redirectWithFragment(c, frontendCallback, fragment)
 }
 
-func (h *AuthHandler) wechatPaymentResumeService() *service.PaymentResumeService {
+func (h *AuthHandler) wechatPaymentResumeService() *paymentapp.PaymentResumeService {
 	var legacyKey []byte
 	key, err := payment.ProvideEncryptionKey(h.cfg)
 	if err == nil {
 		legacyKey = []byte(key)
 	}
-	return service.NewLegacyAwarePaymentResumeService(legacyKey)
+	return paymentapp.NewLegacyAwarePaymentResumeService(legacyKey)
 }
 
 type completeWeChatOAuthRequest struct {
@@ -505,14 +507,14 @@ func (h *AuthHandler) CompleteWeChatOAuthRegistration(c *gin.Context) {
 	if err != nil {
 		clearOAuthPendingSessionCookie(c, secureCookie)
 		clearOAuthPendingBrowserCookie(c, secureCookie)
-		response.ErrorFrom(c, service.ErrPendingAuthSessionNotFound)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthSessionNotFound)
 		return
 	}
 	browserSessionKey, err := readOAuthPendingBrowserCookie(c)
 	if err != nil {
 		clearOAuthPendingSessionCookie(c, secureCookie)
 		clearOAuthPendingBrowserCookie(c, secureCookie)
-		response.ErrorFrom(c, service.ErrPendingAuthBrowserMismatch)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthBrowserMismatch)
 		return
 	}
 	pendingSvc, err := h.pendingIdentityService()
@@ -598,7 +600,7 @@ func (h *AuthHandler) createWeChatPendingSession(
 	redirectTo string,
 	browserSessionKey string,
 	upstreamClaims map[string]any,
-	tokenPair *service.TokenPair,
+	tokenPair *appidentity.TokenPair,
 	authErr error,
 	targetUserID *int64,
 ) error {
@@ -606,7 +608,7 @@ func (h *AuthHandler) createWeChatPendingSession(
 		"redirect": redirectTo,
 	}
 	if authErr != nil {
-		if errors.Is(authErr, service.ErrOAuthInvitationRequired) {
+		if errors.Is(authErr, appidentity.ErrOAuthInvitationRequired) {
 			completionResponse["error"] = "invitation_required"
 		} else {
 			return authErr
@@ -620,7 +622,7 @@ func (h *AuthHandler) createWeChatPendingSession(
 
 	return h.createOAuthPendingSession(c, oauthPendingSessionPayload{
 		Intent: intent,
-		Identity: service.PendingAuthIdentityKey{
+		Identity: appidentity.PendingAuthIdentityKey{
 			ProviderType:    "wechat",
 			ProviderKey:     wechatOAuthProviderKey,
 			ProviderSubject: providerSubject,
@@ -636,7 +638,7 @@ func (h *AuthHandler) createWeChatPendingSession(
 
 func (h *AuthHandler) createWeChatChoicePendingSession(
 	c *gin.Context,
-	identity service.PendingAuthIdentityKey,
+	identity appidentity.PendingAuthIdentityKey,
 	suggestedEmail string,
 	resolvedEmail string,
 	redirectTo string,
@@ -811,7 +813,7 @@ func (h *AuthHandler) ensureWeChatBindOwnership(
 
 func (h *AuthHandler) findWeChatUserByLegacyOpenID(
 	ctx context.Context,
-	identity service.PendingAuthIdentityKey,
+	identity appidentity.PendingAuthIdentityKey,
 	cfg wechatOAuthConfig,
 	openid string,
 ) (*dbent.User, error) {
@@ -941,7 +943,7 @@ func singleWeChatChannelUser(records []*dbent.AuthIdentityChannel) (*dbent.User,
 func (h *AuthHandler) ensureWeChatRuntimeIdentityBinding(
 	ctx context.Context,
 	userID int64,
-	identity service.PendingAuthIdentityKey,
+	identity appidentity.PendingAuthIdentityKey,
 	upstreamClaims map[string]any,
 ) error {
 	client := h.entClient()
@@ -1227,7 +1229,7 @@ func wechatSyntheticEmail(subject string) string {
 	if subject == "" {
 		return ""
 	}
-	return "wechat-" + subject + service.WeChatConnectSyntheticEmailDomain
+	return "wechat-" + subject + domain.WeChatConnectSyntheticEmailDomain
 }
 
 func wechatFallbackUsername(subject string) string {

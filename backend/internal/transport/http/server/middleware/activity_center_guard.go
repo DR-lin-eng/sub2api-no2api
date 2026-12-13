@@ -1,13 +1,13 @@
 package middleware
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ActivityCenterFeatureGuard(settingService *service.SettingService) gin.HandlerFunc {
+func ActivityCenterFeatureGuard(settingService *appsettings.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if settingService != nil && settingService.IsActivityCenterEnabled(c.Request.Context()) {
 			c.Next()

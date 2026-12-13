@@ -8,14 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/imroc/req/v3"
 )
 
 // NewOpenAIOAuthClient creates a new OpenAI OAuth client
-func NewOpenAIOAuthClient() service.OpenAIOAuthClient {
+func NewOpenAIOAuthClient() ports.OpenAIOAuthClient {
 	return &openaiOAuthService{tokenURL: openai.TokenURL}
 }
 
@@ -47,7 +48,7 @@ func (s *openaiOAuthService) ExchangeCode(ctx context.Context, code, codeVerifie
 
 	var tokenResp openai.TokenResponse
 
-	authUA, authOriginator := service.CodexCanonicalAuthIdentity()
+	authUA, authOriginator := clientidentity.CodexCanonicalAuthIdentity()
 	resp, err := client.R().
 		SetContext(ctx).
 		SetHeader("User-Agent", authUA).
@@ -97,7 +98,7 @@ func (s *openaiOAuthService) refreshTokenWithClientID(ctx context.Context, refre
 
 	var tokenResp openai.TokenResponse
 
-	authUA, authOriginator := service.CodexCanonicalAuthIdentity()
+	authUA, authOriginator := clientidentity.CodexCanonicalAuthIdentity()
 	resp, err := client.R().
 		SetContext(ctx).
 		SetHeader("User-Agent", authUA).

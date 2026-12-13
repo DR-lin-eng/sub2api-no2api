@@ -60,12 +60,13 @@ import {
 } from '@/features/channel-monitor-user/data/datasources/channelMonitorUserDatasource'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import Select from '@/common/widgets/forms/Select.vue'
-import MonitorHero, {
+import {
+  MonitorCardGrid,
+  MonitorDetailDialog,
+  MonitorHero,
   type MonitorWindow,
   type OverallStatus,
-} from '@/features/channel-monitor-user/presentation/widgets/MonitorHero.vue'
-import MonitorCardGrid from '@/features/channel-monitor-user/presentation/widgets/MonitorCardGrid.vue'
-import MonitorDetailDialog from '@/features/channel-monitor-user/presentation/widgets/MonitorDetailDialog.vue'
+} from '@/features/channel-monitor-user/statusWidgets'
 import {
   DEFAULT_INTERVAL_SECONDS,
   STATUS_DEGRADED,

@@ -7,15 +7,22 @@ import (
 
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 	"github.com/google/wire"
 	"github.com/redis/go-redis/v9"
 )
 
 // ProvideConcurrencyCache 创建并发控制缓存，从配置读取 TTL 参数
 // 性能优化：TTL 可配置，支持长时间运行的 LLM 请求场景
-func ProvideConcurrencyCache(rdb *redis.Client, cfg *config.Config) service.ConcurrencyCache {
+func ProvideConcurrencyCache(rdb *redis.Client, cfg *config.Config) ports.ConcurrencyCache {
 	waitTTLSeconds := int(cfg.Gateway.Scheduling.StickySessionWaitTimeout.Seconds())
 	if cfg.Gateway.Scheduling.FallbackWaitTimeout > cfg.Gateway.Scheduling.StickySessionWaitTimeout {
 		waitTTLSeconds = int(cfg.Gateway.Scheduling.FallbackWaitTimeout.Seconds())
@@ -28,19 +35,19 @@ func ProvideConcurrencyCache(rdb *redis.Client, cfg *config.Config) service.Conc
 
 // ProvideGitHubReleaseClient 创建 GitHub Release 客户端
 // 从配置中读取代理设置，支持国内服务器通过代理访问 GitHub
-func ProvideGitHubReleaseClient(cfg *config.Config) service.GitHubReleaseClient {
+func ProvideGitHubReleaseClient(cfg *config.Config) ports.GitHubReleaseClient {
 	return NewGitHubReleaseClient(cfg.Update.ProxyURL, cfg.Security.ProxyFallback.AllowDirectOnError)
 }
 
 // ProvidePricingRemoteClient 创建定价数据远程客户端
 // 从配置中读取代理设置，支持国内服务器通过代理访问 GitHub 上的定价数据
-func ProvidePricingRemoteClient(cfg *config.Config) service.PricingRemoteClient {
+func ProvidePricingRemoteClient(cfg *config.Config) appbilling.PricingRemoteClient {
 	return NewPricingRemoteClient(cfg.Update.ProxyURL, cfg.Security.ProxyFallback.AllowDirectOnError)
 }
 
 // ProvideSessionLimitCache 创建会话限制缓存
 // 用于 Anthropic OAuth/SetupToken 账号的并发会话数量控制
-func ProvideSessionLimitCache(rdb *redis.Client, cfg *config.Config) service.SessionLimitCache {
+func ProvideSessionLimitCache(rdb *redis.Client, cfg *config.Config) ports.SessionLimitCache {
 	defaultIdleTimeoutMinutes := 5 // 默认 5 分钟空闲超时
 	if cfg != nil && cfg.Gateway.SessionIdleTimeoutMinutes > 0 {
 		defaultIdleTimeoutMinutes = cfg.Gateway.SessionIdleTimeoutMinutes
@@ -49,7 +56,7 @@ func ProvideSessionLimitCache(rdb *redis.Client, cfg *config.Config) service.Ses
 }
 
 // ProvideSchedulerCache 创建调度快照缓存，并注入快照分块参数。
-func ProvideSchedulerCache(rdb *redis.Client, cfg *config.Config) service.SchedulerCache {
+func ProvideSchedulerCache(rdb *redis.Client, cfg *config.Config) ports.SchedulerCache {
 	mgetChunkSize := defaultSchedulerSnapshotMGetChunkSize
 	writeChunkSize := defaultSchedulerSnapshotWriteChunkSize
 	if cfg != nil {
@@ -96,6 +103,11 @@ var ProviderSet = wire.NewSet(
 	NewDashboardAggregationRepository,
 	NewSettingRepository,
 	NewOpsRepository,
+	NewOpsRuntimeCache,
+	wire.Bind(new(ops.JobLease), new(*opsRuntimeCache)),
+	wire.Bind(new(ops.MetricsCache), new(*opsRuntimeCache)),
+	wire.Bind(new(ops.ReportCache), new(*opsRuntimeCache)),
+	wire.Bind(new(ops.RecentLogStore), new(*opsRuntimeCache)),
 	NewAuditLogRepository,
 	NewPasskeyRepository,
 	NewPasskeySessionStore,
@@ -121,6 +133,12 @@ var ProviderSet = wire.NewSet(
 	NewChatQuickReplyRepository,
 	NewActivityCenterRepository,
 	NewCustomModelConfigRepository,
+	// Construct each provider’s flow store with the shared Redis client.
+	openai.NewRedisSessionStore,
+	geminicli.NewRedisSessionStore,
+	oauth.NewRedisSessionStore,
+	antigravity.NewRedisSessionStore,
+	xai.NewRedisSessionStore,
 	// Cache implementations
 	NewGatewayCache,
 	NewBillingCache,
@@ -209,8 +227,8 @@ func ProvideEnt(cfg *config.Config) (*ent.Client, error) {
 //
 // 这里返回工厂而不是实例：异步生图的开关与凭证可以在后台随时改动，客户端必须能在
 // 设置保存后重建，而不是在启动时定死一份。
-func ProvideImageStorageFactory() service.ImageStorageFactory {
-	return func(ctx context.Context, cfg *config.ImageStorageConfig) (service.ImageStorage, error) {
+func ProvideImageStorageFactory() ports.ImageStorageFactory {
+	return func(ctx context.Context, cfg *config.ImageStorageConfig) (ports.ImageStorage, error) {
 		return NewS3ImageStorage(ctx, cfg)
 	}
 }

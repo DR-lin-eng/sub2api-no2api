@@ -13,7 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -111,7 +114,7 @@ type codexJWTOpenAIClaims struct {
 }
 
 type codexAccountIndex struct {
-	accountsByKey   map[string][]service.Account
+	accountsByKey   map[string][]domain.Account
 	keysByAccountID map[int64]map[string]struct{}
 }
 
@@ -121,11 +124,11 @@ func (h *AccountHandler) ImportCodexSession(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if err := service.ValidateOpenAILongContextBillingExtra(service.PlatformOpenAI, req.Extra); err != nil {
+	if err := gatewaycore.ValidateOpenAILongContextBillingExtra(domain.PlatformOpenAI, req.Extra); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if err := service.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(service.PlatformOpenAI, req.Extra); err != nil {
+	if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(domain.PlatformOpenAI, req.Extra); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
@@ -156,7 +159,7 @@ func (h *AccountHandler) ImportCodexSession(c *gin.Context) {
 		return
 	}
 
-	executeAdminIdempotentJSON(c, "admin.accounts.import_codex_session", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.accounts.import_codex_session", req, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		return h.importCodexSessions(ctx, req, entries)
 	})
 }
@@ -167,7 +170,7 @@ func (h *AccountHandler) importCodexSessions(ctx context.Context, req CodexSessi
 		Items: make([]CodexSessionImportItem, 0, len(entries)),
 	}
 
-	existingAccounts, err := h.listAccountsFiltered(ctx, service.PlatformOpenAI, service.AccountTypeOAuth, "", "", 0, "", "created_at", "desc", "")
+	existingAccounts, err := h.listAccountsFiltered(ctx, domain.PlatformOpenAI, domain.AccountTypeOAuth, "", "", 0, "", "created_at", "desc", "")
 	if err != nil {
 		return result, err
 	}
@@ -280,7 +283,7 @@ func (h *AccountHandler) importCodexSessions(ctx context.Context, req CodexSessi
 			}
 			mergedCredentials := mergeCodexImportCredentials(existing.Credentials, credentials, item)
 			mergedExtra := mergeCodexImportMap(existing.Extra, extra)
-			updateInput := &service.UpdateAccountInput{
+			updateInput := &appadmin.UpdateAccountInput{
 				Credentials:        mergedCredentials,
 				Extra:              mergedExtra,
 				Concurrency:        req.Concurrency,
@@ -332,11 +335,11 @@ func (h *AccountHandler) importCodexSessions(ctx context.Context, req CodexSessi
 			continue
 		}
 
-		account, createErr := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
+		account, createErr := h.adminService.CreateAccount(ctx, &appadmin.CreateAccountInput{
 			Name:                  accountName,
 			Notes:                 req.Notes,
-			Platform:              service.PlatformOpenAI,
-			Type:                  service.AccountTypeOAuth,
+			Platform:              domain.PlatformOpenAI,
+			Type:                  domain.AccountTypeOAuth,
 			Credentials:           credentials,
 			Extra:                 extra,
 			ProxyID:               req.ProxyID,
@@ -506,7 +509,7 @@ func normalizeCodexImportEntry(entry codexImportEntry) (*codexImportAccount, err
 	case string:
 		item.AccessToken = strings.TrimSpace(raw)
 	case map[string]any:
-		if agentIdentity, ok := firstCodexMap(raw, []string{"agent_identity"}, []string{"agentIdentity"}); ok || strings.EqualFold(firstCodexString(raw, []string{"auth_mode"}, []string{"authMode"}), service.OpenAIAuthModeAgentIdentity) {
+		if agentIdentity, ok := firstCodexMap(raw, []string{"agent_identity"}, []string{"agentIdentity"}); ok || strings.EqualFold(firstCodexString(raw, []string{"auth_mode"}, []string{"authMode"}), domain.OpenAIAuthModeAgentIdentity) {
 			if !ok {
 				agentIdentity = raw
 			}
@@ -522,10 +525,10 @@ func normalizeCodexImportEntry(entry codexImportEntry) (*codexImportAccount, err
 			if item.AgentRuntimeID == "" || item.AgentPrivateKey == "" || item.AccountID == "" || item.UserID == "" {
 				return nil, errors.New("agent identity 缺少必要字段")
 			}
-			if err := service.ValidateOpenAIAgentIdentityPrivateKey(item.AgentPrivateKey); err != nil {
+			if err := gatewaycore.ValidateOpenAIAgentIdentityPrivateKey(item.AgentPrivateKey); err != nil {
 				return nil, errors.New("agent identity private key 格式无效")
 			}
-			item.Credentials["auth_mode"] = service.OpenAIAuthModeAgentIdentity
+			item.Credentials["auth_mode"] = domain.OpenAIAuthModeAgentIdentity
 			item.Credentials["agent_runtime_id"] = item.AgentRuntimeID
 			item.Credentials["agent_private_key"] = item.AgentPrivateKey
 			item.Credentials["chatgpt_account_id"] = item.AccountID
@@ -942,9 +945,9 @@ func codexCompositeIdentityKey(accountID, userID string) string {
 	return fmt.Sprintf("%d:%s%d:%s", len(accountID), accountID, len(userID), userID)
 }
 
-func buildCodexAccountIndex(accounts []service.Account) *codexAccountIndex {
+func buildCodexAccountIndex(accounts []domain.Account) *codexAccountIndex {
 	index := &codexAccountIndex{
-		accountsByKey:   map[string][]service.Account{},
+		accountsByKey:   map[string][]domain.Account{},
 		keysByAccountID: map[int64]map[string]struct{}{},
 	}
 	for _, account := range accounts {
@@ -953,12 +956,12 @@ func buildCodexAccountIndex(accounts []service.Account) *codexAccountIndex {
 	return index
 }
 
-func (i *codexAccountIndex) Add(account service.Account) {
+func (i *codexAccountIndex) Add(account domain.Account) {
 	if i == nil {
 		return
 	}
 	if i.accountsByKey == nil {
-		i.accountsByKey = map[string][]service.Account{}
+		i.accountsByKey = map[string][]domain.Account{}
 	}
 	if i.keysByAccountID == nil {
 		i.keysByAccountID = map[int64]map[string]struct{}{}
@@ -1025,7 +1028,7 @@ func (i *codexAccountIndex) removeFromKey(key string, accountID int64) {
 
 // upsertCodexAccount keeps all candidates for shared keys while replacing an
 // existing account in place so ambiguous legacy matches retain their order.
-func upsertCodexAccount(accounts []service.Account, account service.Account) []service.Account {
+func upsertCodexAccount(accounts []domain.Account, account domain.Account) []domain.Account {
 	for idx := range accounts {
 		if accounts[idx].ID == account.ID {
 			accounts[idx] = account
@@ -1036,7 +1039,7 @@ func upsertCodexAccount(accounts []service.Account, account service.Account) []s
 }
 
 // Find 返回第一个通过跨用户校验的候选账号及其命中的匹配键。
-func (i *codexAccountIndex) Find(keys []string, userID string) (*service.Account, string) {
+func (i *codexAccountIndex) Find(keys []string, userID string) (*domain.Account, string) {
 	if i == nil {
 		return nil, ""
 	}

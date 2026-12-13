@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -16,12 +16,12 @@ import (
 var opsSwitchTrendCache = newSnapshotCache(60 * time.Second)
 
 type opsSwitchTrendCacheKey struct {
-	StartTime    string               `json:"start_time"`
-	EndTime      string               `json:"end_time"`
-	Platform     string               `json:"platform"`
-	GroupID      *int64               `json:"group_id"`
-	QueryMode    service.OpsQueryMode `json:"mode"`
-	BucketSecond int                  `json:"bucket_second"`
+	StartTime    string              `json:"start_time"`
+	EndTime      string              `json:"end_time"`
+	Platform     string              `json:"platform"`
+	GroupID      *int64              `json:"group_id"`
+	QueryMode    domain.OpsQueryMode `json:"mode"`
+	BucketSecond int                 `json:"bucket_second"`
 }
 
 // GetDashboardSwitchTrend isolates the expensive upstream_errors expansion
@@ -40,7 +40,7 @@ func (h *OpsHandler) GetDashboardSwitchTrend(c *gin.Context) {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  strings.ToLower(strings.TrimSpace(c.Query("platform"))),

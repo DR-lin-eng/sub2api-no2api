@@ -1,7 +1,7 @@
 package admin
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 
@@ -39,7 +39,7 @@ func (h *SettingHandler) UpdatePanelRateLimitSettings(c *gin.Context) {
 		response.BadRequest(c, "enabled, user_rpm, heavy_rpm, exempt_admin, and public_ip_rpm are required")
 		return
 	}
-	settings := &service.PanelRateLimitSettings{
+	settings := &appsettings.PanelRateLimitSettings{
 		Enabled:     *req.Enabled,
 		UserRPM:     *req.UserRPM,
 		HeavyRPM:    *req.HeavyRPM,
@@ -53,7 +53,7 @@ func (h *SettingHandler) UpdatePanelRateLimitSettings(c *gin.Context) {
 	response.Success(c, panelRateLimitSettingsDTO(settings))
 }
 
-func panelRateLimitSettingsDTO(settings *service.PanelRateLimitSettings) dto.PanelRateLimitSettings {
+func panelRateLimitSettingsDTO(settings *appsettings.PanelRateLimitSettings) dto.PanelRateLimitSettings {
 	return dto.PanelRateLimitSettings{
 		Enabled:     settings.Enabled,
 		UserRPM:     settings.UserRPM,

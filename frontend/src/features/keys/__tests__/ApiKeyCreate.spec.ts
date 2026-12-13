@@ -7,22 +7,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { defineComponent, ref, reactive } from 'vue'
 
-// Mock keysAPI
+// Mock create action
 const mockCreate = vi.fn()
-const mockList = vi.fn()
-
-vi.mock('@/api', () => ({
-  keysAPI: {
-    create: (...args: any[]) => mockCreate(...args),
-    list: (...args: any[]) => mockList(...args),
-  },
-  authAPI: {
-    getCurrentUser: vi.fn().mockResolvedValue({ data: {} }),
-    logout: vi.fn(),
-    refreshToken: vi.fn(),
-  },
-  isTotp2FARequired: () => false,
-}))
 
 vi.mock('@/features/admin-settings/data/datasources/systemDatasource', () => ({
   checkUpdates: vi.fn(),

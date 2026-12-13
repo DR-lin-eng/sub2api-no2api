@@ -7,7 +7,8 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/migrationhttp"
 	"github.com/gin-gonic/gin"
 )
@@ -28,7 +29,7 @@ func MigrationPeerKey(c *gin.Context) (string, bool) {
 	}
 	return c.GetHeader("x-api-key"), false
 }
-func serveMigrationHTTP(c *gin.Context, settings *service.SettingService, users *service.UserService) {
+func serveMigrationHTTP(c *gin.Context, settings *appsettings.SettingService, users *identity.UserService) {
 	const route = "/api/v1/admin/site-migration/:mode/:action"
 	if c.FullPath() != route || c.Request.Method != http.MethodPost || len(c.Request.Header.Values(migrationhttp.Header)) != 1 || c.GetHeader(migrationhttp.Header) != migrationhttp.Version || c.Request.URL.EscapedPath() != c.Request.URL.Path || len(c.Request.URL.RequestURI()) > 512 || c.GetHeader("x-api-key") != "" || c.GetHeader("Authorization") != "" || c.GetHeader("Cookie") != "" {
 		c.AbortWithStatus(400)

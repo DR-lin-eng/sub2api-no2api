@@ -7,14 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 )
 
 type OpsHandler struct {
-	opsService *service.OpsService
+	opsService *ops.OpsService
 }
 
 // GetErrorLogByID returns ops error log detail.
@@ -68,7 +69,7 @@ func parseOpsViewParam(c *gin.Context) string {
 	}
 }
 
-func NewOpsHandler(opsService *service.OpsService) *OpsHandler {
+func NewOpsHandler(opsService *ops.OpsService) *OpsHandler {
 	return &OpsHandler{opsService: opsService}
 }
 
@@ -76,7 +77,7 @@ func NewOpsHandler(opsService *service.OpsService) *OpsHandler {
 // applyOpsErrorSortParams reads sort_by/sort_order query params into the filter.
 // Column whitelist and order normalization live in the repository; unknown
 // values degrade to the default (created_at DESC), mirroring the usage list.
-func applyOpsErrorSortParams(c *gin.Context, filter *service.OpsErrorLogFilter) {
+func applyOpsErrorSortParams(c *gin.Context, filter *domain.OpsErrorLogFilter) {
 	filter.SetSort(c.Query("sort_by"), c.Query("sort_order"))
 }
 
@@ -103,7 +104,7 @@ func (h *OpsHandler) GetErrorLogs(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsErrorLogFilter{Page: page, PageSize: pageSize}
+	filter := &domain.OpsErrorLogFilter{Page: page, PageSize: pageSize}
 
 	if !startTime.IsZero() {
 		filter.StartTime = &startTime
@@ -129,7 +130,7 @@ func (h *OpsHandler) GetErrorLogs(c *gin.Context) {
 	// 分类(用户侧粗分类码)→ phase/type ANY 条件,与用户端 /usage/errors 同一映射;
 	// 未知分类返回空切片 = 不过滤。与 phase 参数可同时设置(AND 语义)。
 	if cat := strings.TrimSpace(c.Query("category")); cat != "" {
-		phases, types := service.CategoryToFilter(cat)
+		phases, types := ops.CategoryToFilter(cat)
 		filter.ErrorPhasesAny = phases
 		filter.ErrorTypesAny = types
 	}
@@ -233,7 +234,7 @@ func (h *OpsHandler) ListRequestErrors(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsErrorLogFilter{Page: page, PageSize: pageSize}
+	filter := &domain.OpsErrorLogFilter{Page: page, PageSize: pageSize}
 	if !startTime.IsZero() {
 		filter.StartTime = &startTime
 	}
@@ -258,7 +259,7 @@ func (h *OpsHandler) ListRequestErrors(c *gin.Context) {
 	// 分类(用户侧粗分类码)→ phase/type ANY 条件,与用户端 /usage/errors 同一映射;
 	// 未知分类返回空切片 = 不过滤。与 phase 参数可同时设置(AND 语义)。
 	if cat := strings.TrimSpace(c.Query("category")); cat != "" {
-		phases, types := service.CategoryToFilter(cat)
+		phases, types := ops.CategoryToFilter(cat)
 		filter.ErrorPhasesAny = phases
 		filter.ErrorTypesAny = types
 	}
@@ -361,7 +362,7 @@ func (h *OpsHandler) ListRequestErrorUpstreamErrors(c *gin.Context) {
 	requestID := strings.TrimSpace(detail.RequestID)
 	clientRequestID := strings.TrimSpace(detail.ClientRequestID)
 	if requestID == "" && clientRequestID == "" {
-		response.Paginated(c, []*service.OpsErrorLog{}, 0, 1, 10)
+		response.Paginated(c, []*domain.OpsErrorLog{}, 0, 1, 10)
 		return
 	}
 
@@ -378,7 +379,7 @@ func (h *OpsHandler) ListRequestErrorUpstreamErrors(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsErrorLogFilter{Page: page, PageSize: pageSize}
+	filter := &domain.OpsErrorLogFilter{Page: page, PageSize: pageSize}
 	if !startTime.IsZero() {
 		filter.StartTime = &startTime
 	}
@@ -415,7 +416,7 @@ func (h *OpsHandler) ListRequestErrorUpstreamErrors(c *gin.Context) {
 	// If client asks for details, expand each upstream error log to include upstream response fields.
 	includeDetail := strings.TrimSpace(c.Query("include_detail"))
 	if includeDetail == "1" || strings.EqualFold(includeDetail, "true") || strings.EqualFold(includeDetail, "yes") {
-		details := make([]*service.OpsErrorLogDetail, 0, len(result.Errors))
+		details := make([]*domain.OpsErrorLogDetail, 0, len(result.Errors))
 		for _, item := range result.Errors {
 			if item == nil {
 				continue
@@ -461,7 +462,7 @@ func (h *OpsHandler) ListUpstreamErrors(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsErrorLogFilter{Page: page, PageSize: pageSize}
+	filter := &domain.OpsErrorLogFilter{Page: page, PageSize: pageSize}
 	if !startTime.IsZero() {
 		filter.StartTime = &startTime
 	}
@@ -575,7 +576,7 @@ func (h *OpsHandler) ListRequestDetails(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsRequestDetailFilter{
+	filter := &domain.OpsRequestDetailFilter{
 		Page:      page,
 		PageSize:  pageSize,
 		StartTime: &startTime,

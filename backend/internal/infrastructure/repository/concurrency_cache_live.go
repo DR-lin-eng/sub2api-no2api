@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -84,7 +84,7 @@ func (c *concurrencyCache) AcquireLiveLease(
 	apiKeyID int64,
 	apiKeyMax int,
 	leaseID string,
-	replacements service.LiveConcurrencyReplacements,
+	replacements appscheduler.LiveConcurrencyReplacements,
 ) (bool, error) {
 	if c == nil || c.rdb == nil || accountID <= 0 || userID <= 0 || apiKeyID <= 0 || leaseID == "" {
 		return false, nil

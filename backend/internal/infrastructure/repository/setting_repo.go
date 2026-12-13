@@ -7,7 +7,8 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/setting"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 // SetContentModerationConfig holds live group rows until the setting is written.
@@ -27,7 +28,7 @@ func (r *settingRepository) SetContentModerationConfig(ctx context.Context, valu
 		return err
 	}
 	now := time.Now()
-	if err := client.Setting.Create().SetKey(service.SettingKeyContentModerationConfig).
+	if err := client.Setting.Create().SetKey(domain.SettingKeyContentModerationConfig).
 		SetValue(value).SetUpdatedAt(now).OnConflictColumns(setting.FieldKey).
 		UpdateNewValues().Exec(ctx); err != nil {
 		return err
@@ -42,19 +43,19 @@ type settingRepository struct {
 	client *ent.Client
 }
 
-func NewSettingRepository(client *ent.Client) service.SettingRepository {
+func NewSettingRepository(client *ent.Client) ports.SettingRepository {
 	return &settingRepository{client: client}
 }
 
-func (r *settingRepository) Get(ctx context.Context, key string) (*service.Setting, error) {
+func (r *settingRepository) Get(ctx context.Context, key string) (*domain.Setting, error) {
 	m, err := r.client.Setting.Query().Where(setting.KeyEQ(key)).Only(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
-			return nil, service.ErrSettingNotFound
+			return nil, domain.ErrSettingNotFound
 		}
 		return nil, err
 	}
-	return &service.Setting{
+	return &domain.Setting{
 		ID:        m.ID,
 		Key:       m.Key,
 		Value:     m.Value,

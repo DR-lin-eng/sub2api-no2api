@@ -9,3 +9,5 @@
 - `clone.go` 与 `pages.go` 恢复独立的新站数据库和私有页面目录。建库和本地 schema 初始化由 infrastructure 注入。
 
 独立 Go 测试覆盖加密记录、CSV、关系映射、凭证投影和静态页面。数据库专项使用已经运行仓库 migrations 的隔离 PostgreSQL。连接串使用 `SITE_MIGRATION_TEST_DSN` 和 `SITE_MIGRATION_POLICY_TEST_DSN`。
+
+CI 为该测试包单独创建临时 PostgreSQL，并设置 `SITE_MIGRATION_TEST_BOOTSTRAP=1`。此时集成测试启动前会对 `SITE_MIGRATION_TEST_DSN` 执行完整迁移，并让策略测试使用同一临时库。只在一次性测试库启用，连接失败或缺少 DSN 将直接失败。默认不建表，仍可分别指定已迁移的测试库。

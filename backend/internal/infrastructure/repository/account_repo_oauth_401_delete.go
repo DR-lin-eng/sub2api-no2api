@@ -11,7 +11,7 @@ import (
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbbinding "github.com/DR-lin-eng/sub2api-no2api/ent/accountegressbinding"
 	dbaccountgroup "github.com/DR-lin-eng/sub2api-no2api/ent/accountgroup"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
@@ -50,7 +50,7 @@ func (r *accountRepository) DeleteOAuthAccountIfCredentialsUnchanged(
 			AND type = $2
 			AND credentials = $3::jsonb
 		FOR UPDATE
-	`, id, service.AccountTypeOAuth, string(expectedJSON))
+	`, id, domain.AccountTypeOAuth, string(expectedJSON))
 	if err != nil {
 		return nil, false, err
 	}
@@ -101,7 +101,7 @@ func (r *accountRepository) DeleteOAuthAccountIfCredentialsUnchanged(
 		if err := enqueueSchedulerOutbox(
 			ctx,
 			txClient,
-			service.SchedulerOutboxEventAccountChanged,
+			domain.SchedulerOutboxEventAccountChanged,
 			&accountID,
 			nil,
 			buildSchedulerGroupPayload(groupIDsByAccount[accountID]),

@@ -5,7 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 
@@ -82,7 +84,7 @@ func (h *SettingHandler) UpdateOverloadCooldownSettings(c *gin.Context) {
 		return
 	}
 
-	settings := &service.OverloadCooldownSettings{
+	settings := &domain.OverloadCooldownSettings{
 		Enabled:         req.Enabled,
 		CooldownMinutes: req.CooldownMinutes,
 	}
@@ -163,7 +165,7 @@ func (h *SettingHandler) UpdateRateLimit429CooldownSettings(c *gin.Context) {
 		autoEnableWhenAvailable = *req.AutoEnableWhenQuotaAvailableEnabled
 	}
 
-	settings := &service.RateLimit429CooldownSettings{
+	settings := &domain.RateLimit429CooldownSettings{
 		Enabled:                             req.Enabled,
 		CooldownSeconds:                     req.CooldownSeconds,
 		AutoDisableEnabled:                  req.AutoDisableEnabled,
@@ -219,7 +221,7 @@ func (h *SettingHandler) UpdateOpenAIImagesOAuthUnavailableCooldownSettings(c *g
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	settings := &service.OpenAIImagesOAuthUnavailableCooldownSettings{CooldownMinutes: req.CooldownMinutes}
+	settings := &appsettings.OpenAIImagesOAuthUnavailableCooldownSettings{CooldownMinutes: req.CooldownMinutes}
 	if err := h.settingService.SetOpenAIImagesOAuthUnavailableCooldownSettings(c.Request.Context(), settings); err != nil {
 		response.BadRequest(c, err.Error())
 		return
@@ -283,7 +285,7 @@ func (h *SettingHandler) UpdateGlobalTempUnschedulableSettings(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	settings := &service.GlobalTempUnschedulableSettings{Enabled: req.Enabled}
+	settings := &appsettings.GlobalTempUnschedulableSettings{Enabled: req.Enabled}
 	if err := h.settingService.SetGlobalTempUnschedulableSettings(c.Request.Context(), settings); err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -413,7 +415,7 @@ func (h *SettingHandler) UpdateCodexSimulationSettings(c *gin.Context) {
 	if req.TurnStates != nil {
 		turnStates = *req.TurnStates
 	}
-	settings, err := h.settingService.SetCodexSimulationSettings(c.Request.Context(), &service.CodexSimulationSettings{
+	settings, err := h.settingService.SetCodexSimulationSettings(c.Request.Context(), &appsettings.CodexSimulationSettings{
 		FullSimulationEnabled:                *req.FullSimulationEnabled,
 		CLevelSimulationEnabled:              cLevelEnabled,
 		ExperimentalTransportEnabled:         experimentalTransportEnabled,
@@ -461,7 +463,7 @@ func (h *SettingHandler) RestoreOriginalCodexBehavior(c *gin.Context) {
 	response.Success(c, h.codexSimulationSettingsDTO(c, settings))
 }
 
-func (h *SettingHandler) codexSimulationSettingsDTO(c *gin.Context, settings *service.CodexSimulationSettings) dto.CodexSimulationSettings {
+func (h *SettingHandler) codexSimulationSettingsDTO(c *gin.Context, settings *appsettings.CodexSimulationSettings) dto.CodexSimulationSettings {
 	if settings == nil {
 		return dto.CodexSimulationSettings{}
 	}
@@ -494,7 +496,7 @@ func (h *SettingHandler) codexSimulationSettingsDTO(c *gin.Context, settings *se
 	}
 }
 
-func codexTurnStateObservabilityDTO(snapshot service.CodexTurnStateObservabilitySnapshot) dto.CodexTurnStateObservability {
+func codexTurnStateObservabilityDTO(snapshot gatewaycore.CodexTurnStateObservabilitySnapshot) dto.CodexTurnStateObservability {
 	items := make([]dto.CodexTurnStateObservation, 0, len(snapshot.Items))
 	for _, item := range snapshot.Items {
 		items = append(items, dto.CodexTurnStateObservation{
@@ -596,16 +598,16 @@ func (h *SettingHandler) UpdateRectifierSettings(c *gin.Context) {
 
 	displayMode := strings.TrimSpace(req.ThinkingDisplayMode)
 	if displayMode == "" {
-		displayMode = service.ThinkingDisplayModeDisplayOnly
+		displayMode = appsettings.ThinkingDisplayModeDisplayOnly
 	}
 	switch displayMode {
-	case service.ThinkingDisplayModeOff, service.ThinkingDisplayModeDisplayOnly, service.ThinkingDisplayModeForce:
+	case appsettings.ThinkingDisplayModeOff, appsettings.ThinkingDisplayModeDisplayOnly, appsettings.ThinkingDisplayModeForce:
 	default:
 		response.BadRequest(c, "Invalid thinking_display_mode (expected off, display_only or force)")
 		return
 	}
 
-	settings := &service.RectifierSettings{
+	settings := &appsettings.RectifierSettings{
 		Enabled:                  req.Enabled,
 		ThinkingSignatureEnabled: req.ThinkingSignatureEnabled,
 		ThinkingBudgetEnabled:    req.ThinkingBudgetEnabled,
@@ -670,12 +672,12 @@ func (h *SettingHandler) UpdateBetaPolicySettings(c *gin.Context) {
 		return
 	}
 
-	rules := make([]service.BetaPolicyRule, len(req.Rules))
+	rules := make([]appsettings.BetaPolicyRule, len(req.Rules))
 	for i, r := range req.Rules {
-		rules[i] = service.BetaPolicyRule(r)
+		rules[i] = appsettings.BetaPolicyRule(r)
 	}
 
-	settings := &service.BetaPolicySettings{Rules: rules}
+	settings := &appsettings.BetaPolicySettings{Rules: rules}
 	if err := h.settingService.SetBetaPolicySettings(c.Request.Context(), settings); err != nil {
 		response.BadRequest(c, err.Error())
 		return
@@ -742,7 +744,7 @@ func (h *SettingHandler) UpdateStreamTimeoutSettings(c *gin.Context) {
 		keepaliveInterval = *req.StreamKeepaliveIntervalSeconds
 	}
 
-	settings := &service.StreamTimeoutSettings{
+	settings := &domain.StreamTimeoutSettings{
 		ResponseHeaderTimeoutDegradationEnabled:   degradationEnabled,
 		ResponseHeaderTimeoutSeconds:              req.ResponseHeaderTimeoutSeconds,
 		Enabled:                                   req.Enabled,
@@ -789,13 +791,13 @@ func (h *SettingHandler) GetWebSearchEmulationConfig(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, service.PopulateWebSearchUsage(c.Request.Context(), cfg))
+	response.Success(c, gatewaycore.PopulateWebSearchUsage(c.Request.Context(), cfg))
 }
 
 // UpdateWebSearchEmulationConfig 更新 Web Search 模拟配置
 // PUT /api/v1/admin/settings/web-search-emulation
 func (h *SettingHandler) UpdateWebSearchEmulationConfig(c *gin.Context) {
-	var cfg service.WebSearchEmulationConfig
+	var cfg appsettings.WebSearchEmulationConfig
 	if err := c.ShouldBindJSON(&cfg); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -812,7 +814,7 @@ func (h *SettingHandler) UpdateWebSearchEmulationConfig(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, service.PopulateWebSearchUsage(c.Request.Context(), updated))
+	response.Success(c, gatewaycore.PopulateWebSearchUsage(c.Request.Context(), updated))
 }
 
 // ResetWebSearchUsage 重置指定 provider 的配额用量
@@ -829,7 +831,7 @@ func (h *SettingHandler) ResetWebSearchUsage(c *gin.Context) {
 		response.BadRequest(c, "provider_type is required")
 		return
 	}
-	if err := service.ResetWebSearchUsage(c.Request.Context(), req.ProviderType); err != nil {
+	if err := gatewaycore.ResetWebSearchUsage(c.Request.Context(), req.ProviderType); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
@@ -850,7 +852,7 @@ func (h *SettingHandler) TestWebSearchEmulation(c *gin.Context) {
 		req.Query = "搜索今年世界大事件"
 	}
 
-	result, err := service.TestWebSearch(c.Request.Context(), req.Query)
+	result, err := gatewaycore.TestWebSearch(c.Request.Context(), req.Query)
 	if err != nil {
 		response.BadRequest(c, "Web search test failed: "+err.Error())
 		return

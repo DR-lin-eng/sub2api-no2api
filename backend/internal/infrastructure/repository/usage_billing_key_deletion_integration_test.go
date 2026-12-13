@@ -62,9 +62,7 @@ func TestUsageBillingKeyDeletion_DurableQueueSettlement(t *testing.T) {
 					RequestFingerprint: command.RequestFingerprint, Payload: payload,
 				})
 			}
-			payload, err := json.Marshal(inputs)
-			require.NoError(t, err)
-			statuses, err := repo.insertEnqueueBatch(ctx, payload)
+			statuses, err := repo.insertEnqueueBatch(ctx, inputs)
 			require.NoError(t, err)
 			for _, command := range commands {
 				require.Equal(t, usageBillingEnqueueInserted, statuses[usageBillingRequestKey(command.RequestID, command.APIKeyID)].status)
@@ -90,7 +88,7 @@ func TestUsageBillingKeyDeletion_DurableQueueSettlement(t *testing.T) {
 			if subscriptionBilling {
 				require.Zero(t, mustRedisFloat(t, integrationRedis, usageBillingPendingSubscriptionKey(cmd.UserID, cmd.GroupID)))
 			}
-			statuses, err = repo.insertEnqueueBatch(ctx, payload)
+			statuses, err = repo.insertEnqueueBatch(ctx, inputs)
 			require.NoError(t, err)
 			for _, command := range commands {
 				require.Equal(t, usageBillingEnqueueApplied, statuses[usageBillingRequestKey(command.RequestID, command.APIKeyID)].status)

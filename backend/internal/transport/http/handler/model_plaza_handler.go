@@ -9,7 +9,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appmodelhealth "github.com/DR-lin-eng/sub2api-no2api/internal/application/modelhealth"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -23,20 +27,20 @@ import (
 //   - 匿名：仅非专属分组（订阅型照常展示）；
 //   - 登录：非专属分组 + user_allowed_groups 授权的专属分组（不检查订阅有效性）。
 type ModelPlazaHandler struct {
-	channelService *service.ChannelService
-	gatewayService *service.GatewayService
-	apiKeyService  *service.APIKeyService
-	settingService *service.SettingService
-	healthService  *service.ModelPlazaHealthService
+	channelService *approuting.ChannelService
+	gatewayService *gatewaycore.GatewayService
+	apiKeyService  *identity.APIKeyService
+	settingService *appsettings.SettingService
+	healthService  *appmodelhealth.ModelPlazaHealthService
 }
 
 // NewModelPlazaHandler 创建模型广场 handler。
 func NewModelPlazaHandler(
-	channelService *service.ChannelService,
-	gatewayService *service.GatewayService,
-	apiKeyService *service.APIKeyService,
-	settingService *service.SettingService,
-	healthService *service.ModelPlazaHealthService,
+	channelService *approuting.ChannelService,
+	gatewayService *gatewaycore.GatewayService,
+	apiKeyService *identity.APIKeyService,
+	settingService *appsettings.SettingService,
+	healthService *appmodelhealth.ModelPlazaHealthService,
 ) *ModelPlazaHandler {
 	return &ModelPlazaHandler{
 		channelService: channelService,
@@ -252,7 +256,7 @@ func (h *ModelPlazaHandler) GetHealth(c *gin.Context) {
 	snap := h.healthService.GetSnapshot(ctx)
 	if snap == nil || len(snap.Groups) == 0 {
 		c.Header("Cache-Control", "private, max-age=30")
-		response.Success(c, service.FilterPlazaHealthSnapshot(snap, nil))
+		response.Success(c, appmodelhealth.FilterPlazaHealthSnapshot(snap, nil))
 		return
 	}
 	visible, err := h.listVisibleGroups(ctx, rt, subject.UserID, authed)
@@ -261,11 +265,11 @@ func (h *ModelPlazaHandler) GetHealth(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "private, max-age=30")
-	response.Success(c, service.FilterPlazaHealthSnapshot(snap, visible))
+	response.Success(c, appmodelhealth.FilterPlazaHealthSnapshot(snap, visible))
 }
 
-func (h *ModelPlazaHandler) listVisibleGroups(ctx context.Context, rt service.ModelPlazaRuntime, userID int64, authed bool) ([]service.PlazaGroup, error) {
-	groups, err := h.channelService.ListPlazaGroups(ctx, service.PlazaListOptions{
+func (h *ModelPlazaHandler) listVisibleGroups(ctx context.Context, rt appsettings.ModelPlazaRuntime, userID int64, authed bool) ([]approuting.PlazaGroup, error) {
+	groups, err := h.channelService.ListPlazaGroups(ctx, approuting.PlazaListOptions{
 		AutoPublicModels: rt.AutoPublicModels,
 		ModelSource:      h.gatewayService,
 	})
@@ -307,10 +311,10 @@ func etagMatches(ifNoneMatch, etag string) bool {
 // filterPlazaVisibleGroups 按登录态裁剪分组可见性。
 // allowedExclusive == nil 表示匿名（仅非专属）；非 nil 表示登录（非专属 + 授权专属）。
 func filterPlazaVisibleGroups(
-	groups []service.PlazaGroup,
+	groups []approuting.PlazaGroup,
 	allowedExclusive map[int64]struct{},
-) []service.PlazaGroup {
-	visible := make([]service.PlazaGroup, 0, len(groups))
+) []approuting.PlazaGroup {
+	visible := make([]approuting.PlazaGroup, 0, len(groups))
 	for _, g := range groups {
 		if g.IsExclusive {
 			if allowedExclusive == nil {
@@ -327,8 +331,8 @@ func filterPlazaVisibleGroups(
 
 // filterRestrictedPublicPlazaGroups 对开启公开分组限制的用户，隐藏未授权的公开分组，
 // 避免广场展示用户实际无法绑定的分组。
-func filterRestrictedPublicPlazaGroups(groups []service.PlazaGroup, allowed map[int64]struct{}) []service.PlazaGroup {
-	visible := make([]service.PlazaGroup, 0, len(groups))
+func filterRestrictedPublicPlazaGroups(groups []approuting.PlazaGroup, allowed map[int64]struct{}) []approuting.PlazaGroup {
+	visible := make([]approuting.PlazaGroup, 0, len(groups))
 	for _, g := range groups {
 		if _, ok := allowed[g.ID]; g.IsExclusive || ok {
 			visible = append(visible, g)
@@ -339,7 +343,7 @@ func filterRestrictedPublicPlazaGroups(groups []service.PlazaGroup, allowed map[
 
 func buildCompactModelPlazaResponse(
 	description string,
-	visible []service.PlazaGroup,
+	visible []approuting.PlazaGroup,
 	userRates map[int64]float64,
 	acceptLanguage string,
 ) compactModelPlazaResponse {
@@ -410,7 +414,7 @@ func buildCompactModelPlazaResponse(
 	return resp
 }
 
-func toModelPlazaCapabilities(c *service.PlazaModelCapabilities) *modelPlazaCapabilities {
+func toModelPlazaCapabilities(c *approuting.PlazaModelCapabilities) *modelPlazaCapabilities {
 	if c == nil {
 		return nil
 	}
@@ -424,7 +428,7 @@ func toModelPlazaCapabilities(c *service.PlazaModelCapabilities) *modelPlazaCapa
 }
 
 // toLocalizedModelPlazaGroups 转换可见分组，并把名称与描述换成请求首选语言的版本。
-func toLocalizedModelPlazaGroups(visible []service.PlazaGroup, userRates map[int64]float64, acceptLanguage string) []modelPlazaGroup {
+func toLocalizedModelPlazaGroups(visible []approuting.PlazaGroup, userRates map[int64]float64, acceptLanguage string) []modelPlazaGroup {
 	out := make([]modelPlazaGroup, 0, len(visible))
 	for i := range visible {
 		group := toModelPlazaGroupDTO(&visible[i], userRates)
@@ -435,7 +439,7 @@ func toLocalizedModelPlazaGroups(visible []service.PlazaGroup, userRates map[int
 }
 
 // toModelPlazaGroupDTO 将 service 层广场分组映射为白名单 DTO,并合并用户专属倍率。
-func toModelPlazaGroupDTO(g *service.PlazaGroup, userRates map[int64]float64) modelPlazaGroup {
+func toModelPlazaGroupDTO(g *approuting.PlazaGroup, userRates map[int64]float64) modelPlazaGroup {
 	models := make([]modelPlazaModel, 0, len(g.Models))
 	for i := range g.Models {
 		m := &g.Models[i]
@@ -473,7 +477,7 @@ func toModelPlazaGroupDTO(g *service.PlazaGroup, userRates map[int64]float64) mo
 }
 
 // toModelPlazaOfficialPricing 转换官方参考价；nil 透传（前端显示 "-"）。
-func toModelPlazaOfficialPricing(p *service.PlazaOfficialPricing) *modelPlazaOfficialPricing {
+func toModelPlazaOfficialPricing(p *approuting.PlazaOfficialPricing) *modelPlazaOfficialPricing {
 	if p == nil {
 		return nil
 	}

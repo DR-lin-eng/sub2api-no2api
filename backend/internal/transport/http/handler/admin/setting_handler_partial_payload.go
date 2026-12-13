@@ -6,7 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 )
 
@@ -14,7 +15,7 @@ import (
 // the setting key written by SettingService. All other value-typed fields use
 // their JSON name as the persisted key.
 var settingKeyJSONAliases = map[string]string{
-	"smtp_from_email": service.SettingKeySMTPFrom,
+	"smtp_from_email": domain.SettingKeySMTPFrom,
 }
 
 // settingKeyByJSONName is built from the request tags so newly added
@@ -37,25 +38,25 @@ var omittedUpdateSettingsMergeExclusions = map[string]struct{}{
 	"AuthSourceDingTalkPlatformQuotas": {},
 }
 
-type omittedUpdateSettingsFieldConverter func(*service.SystemSettings) any
+type omittedUpdateSettingsFieldConverter func(*appsettings.SystemSettings) any
 
 // Most request and service fields have identical Go types. Converters keep DTO
 // boundaries explicit and clone reference-typed fields so later normalization
 // cannot mutate the previous-settings snapshot through shared storage.
 var omittedUpdateSettingsFieldConverters = map[string]omittedUpdateSettingsFieldConverter{
-	"RegistrationEmailSuffixWhitelist": func(settings *service.SystemSettings) any {
+	"RegistrationEmailSuffixWhitelist": func(settings *appsettings.SystemSettings) any {
 		return slices.Clone(settings.RegistrationEmailSuffixWhitelist)
 	},
-	"LoginAgreementDocuments": func(settings *service.SystemSettings) any {
+	"LoginAgreementDocuments": func(settings *appsettings.SystemSettings) any {
 		return loginAgreementDocumentsToDTO(settings.LoginAgreementDocuments)
 	},
-	"TablePageSizeOptions": func(settings *service.SystemSettings) any {
+	"TablePageSizeOptions": func(settings *appsettings.SystemSettings) any {
 		return slices.Clone(settings.TablePageSizeOptions)
 	},
-	"DefaultSubscriptions": func(settings *service.SystemSettings) any {
+	"DefaultSubscriptions": func(settings *appsettings.SystemSettings) any {
 		return defaultSubscriptionsToDTO(settings.DefaultSubscriptions)
 	},
-	"DefaultPlatformQuotas": func(settings *service.SystemSettings) any {
+	"DefaultPlatformQuotas": func(settings *appsettings.SystemSettings) any {
 		return cloneDefaultPlatformQuotas(settings.DefaultPlatformQuotas)
 	},
 }
@@ -88,7 +89,7 @@ func buildSettingKeyByJSONName() map[string]string {
 // omission semantics and are merged at their individual call sites.
 func mergeOmittedUpdateSettingsRequest(
 	req *UpdateSettingsRequest,
-	previous *service.SystemSettings,
+	previous *appsettings.SystemSettings,
 	sentFields map[string]json.RawMessage,
 ) {
 	if req == nil || previous == nil {
@@ -130,12 +131,12 @@ func mergeOmittedUpdateSettingsRequest(
 }
 
 func cloneDefaultPlatformQuotas(
-	items map[string]*service.DefaultPlatformQuotaSetting,
-) map[string]*service.DefaultPlatformQuotaSetting {
+	items map[string]*domain.DefaultPlatformQuotaSetting,
+) map[string]*domain.DefaultPlatformQuotaSetting {
 	if items == nil {
 		return nil
 	}
-	result := make(map[string]*service.DefaultPlatformQuotaSetting, len(items))
+	result := make(map[string]*domain.DefaultPlatformQuotaSetting, len(items))
 	for platform, item := range items {
 		if item == nil {
 			result[platform] = nil
@@ -158,7 +159,7 @@ func cloneFloat64Pointer(value *float64) *float64 {
 	return &cloned
 }
 
-func defaultSubscriptionsToDTO(items []service.DefaultSubscriptionSetting) []dto.DefaultSubscriptionSetting {
+func defaultSubscriptionsToDTO(items []domain.DefaultSubscriptionSetting) []dto.DefaultSubscriptionSetting {
 	result := make([]dto.DefaultSubscriptionSetting, 0, len(items))
 	for _, item := range items {
 		result = append(result, dto.DefaultSubscriptionSetting{
@@ -171,8 +172,8 @@ func defaultSubscriptionsToDTO(items []service.DefaultSubscriptionSetting) []dto
 
 // omittedSettingKeys reports setting keys that the JSON payload did not carry.
 // An explicitly present zero value remains a deliberate write.
-func omittedSettingKeys(sentFields map[string]json.RawMessage) service.OmittedSettingKeys {
-	omitted := make(service.OmittedSettingKeys, len(settingKeyByJSONName))
+func omittedSettingKeys(sentFields map[string]json.RawMessage) appsettings.OmittedSettingKeys {
+	omitted := make(appsettings.OmittedSettingKeys, len(settingKeyByJSONName))
 	for jsonName, settingKey := range settingKeyByJSONName {
 		if _, sent := sentFields[jsonName]; !sent {
 			omitted[settingKey] = struct{}{}
@@ -181,7 +182,7 @@ func omittedSettingKeys(sentFields map[string]json.RawMessage) service.OmittedSe
 	// These runtime switches also use presence at the persistence boundary:
 	// an unrelated save prepared before another admin's toggle must not write
 	// the earlier snapshot back over that toggle.
-	for _, key := range []string{service.SettingKeyOpenAIOAuthAttestationEnabled, service.SettingKeyOpenAILenovoAttributionEnabled} {
+	for _, key := range []string{domain.SettingKeyOpenAIOAuthAttestationEnabled, domain.SettingKeyOpenAILenovoAttributionEnabled} {
 		if raw, sent := sentFields[key]; !sent || strings.TrimSpace(string(raw)) == "null" {
 			omitted[key] = struct{}{}
 		}

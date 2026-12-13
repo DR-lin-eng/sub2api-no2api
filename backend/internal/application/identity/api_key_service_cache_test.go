@@ -15,9 +15,10 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
-	redis "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
+
+var errAuthCacheMiss = errors.New("auth cache miss")
 
 type authRepoStub struct {
 	getByKeyForAuth   func(ctx context.Context, key string) (*domain.APIKey, error)
@@ -159,7 +160,7 @@ func (s *authCacheStub) SetDailyUsageExpiry(ctx context.Context, apiKey string, 
 
 func (s *authCacheStub) GetAuthCache(ctx context.Context, key string) (*domain.APIKeyAuthCacheEntry, error) {
 	if s.getAuthCache == nil {
-		return nil, redis.Nil
+		return nil, errAuthCacheMiss
 	}
 	return s.getAuthCache(ctx, key)
 }
@@ -499,7 +500,7 @@ func TestAPIKeyService_GetByKey_CacheMissStoresL2(t *testing.T) {
 	}
 	svc := NewAPIKeyService(repo, nil, nil, nil, nil, cache, cfg)
 	cache.getAuthCache = func(ctx context.Context, key string) (*domain.APIKeyAuthCacheEntry, error) {
-		return nil, redis.Nil
+		return nil, errAuthCacheMiss
 	}
 
 	apiKey, err := svc.GetByKey(context.Background(), "k2")
@@ -633,7 +634,7 @@ func TestAPIKeyService_GetByKey_CachesNegativeOnRepoMiss(t *testing.T) {
 	}
 	svc := NewAPIKeyService(repo, nil, nil, nil, nil, cache, cfg)
 	cache.getAuthCache = func(ctx context.Context, key string) (*domain.APIKeyAuthCacheEntry, error) {
-		return nil, redis.Nil
+		return nil, errAuthCacheMiss
 	}
 
 	_, err := svc.GetByKey(context.Background(), "missing")
@@ -649,7 +650,7 @@ func TestAPIKeyService_GetByKeyRejectsInvalidLengthBeforeCaches(t *testing.T) {
 	var cacheCalls atomic.Int32
 	cache := &authCacheStub{getAuthCache: func(context.Context, string) (*domain.APIKeyAuthCacheEntry, error) {
 		cacheCalls.Add(1)
-		return nil, redis.Nil
+		return nil, errAuthCacheMiss
 	}}
 	repo := &authRepoStub{getByKeyForAuth: func(context.Context, string) (*domain.APIKey, error) {
 		t.Fatal("invalid credential reached repository")

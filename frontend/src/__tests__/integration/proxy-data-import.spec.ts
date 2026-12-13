@@ -12,11 +12,9 @@ vi.mock('@/core/stores/appStore', () => ({
   })
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    proxies: {
-      importData: vi.fn()
-    }
+vi.mock('@/features/admin-proxies/data/datasources/adminProxiesDatasource', () => ({
+  proxiesAPI: {
+    importData: vi.fn()
   }
 }))
 

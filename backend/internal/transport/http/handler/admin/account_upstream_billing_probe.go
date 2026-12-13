@@ -4,7 +4,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -19,7 +22,7 @@ type upstreamBillingProbeBatchRequest struct {
 
 func (h *AccountHandler) GetUpstreamBillingProbeSettings(c *gin.Context) {
 	if h.upstreamBillingProbe == nil {
-		response.ErrorFrom(c, service.ErrUpstreamBillingProbeUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrUpstreamBillingProbeUnavailable)
 		return
 	}
 	settings, err := h.upstreamBillingProbe.GetSettings(c.Request.Context())
@@ -32,10 +35,10 @@ func (h *AccountHandler) GetUpstreamBillingProbeSettings(c *gin.Context) {
 
 func (h *AccountHandler) UpdateUpstreamBillingProbeSettings(c *gin.Context) {
 	if h.upstreamBillingProbe == nil {
-		response.ErrorFrom(c, service.ErrUpstreamBillingProbeUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrUpstreamBillingProbeUnavailable)
 		return
 	}
-	var req service.UpstreamBillingProbeSettings
+	var req appsettings.UpstreamBillingProbeSettings
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -54,7 +57,7 @@ func (h *AccountHandler) UpdateUpstreamBillingProbeSettings(c *gin.Context) {
 
 func (h *AccountHandler) SetUpstreamBillingProbeEnabled(c *gin.Context) {
 	if h.upstreamBillingProbe == nil {
-		response.ErrorFrom(c, service.ErrUpstreamBillingProbeUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrUpstreamBillingProbeUnavailable)
 		return
 	}
 	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -76,7 +79,7 @@ func (h *AccountHandler) SetUpstreamBillingProbeEnabled(c *gin.Context) {
 
 func (h *AccountHandler) ProbeUpstreamBilling(c *gin.Context) {
 	if h.upstreamBillingProbe == nil {
-		response.ErrorFrom(c, service.ErrUpstreamBillingProbeUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrUpstreamBillingProbeUnavailable)
 		return
 	}
 	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -89,14 +92,14 @@ func (h *AccountHandler) ProbeUpstreamBilling(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, service.UpstreamBillingProbeResult{AccountID: accountID, Snapshot: snapshot})
+	response.Success(c, appaccounts.UpstreamBillingProbeResult{AccountID: accountID, Snapshot: snapshot})
 }
 
 // QueryUpstreamQuota reads quota directly from the configured upstream. The
 // result is transient and is never stored in the local database.
 func (h *AccountHandler) QueryUpstreamQuota(c *gin.Context) {
 	if h.upstreamBillingProbe == nil {
-		response.ErrorFrom(c, service.ErrUpstreamBillingProbeUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrUpstreamBillingProbeUnavailable)
 		return
 	}
 	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -114,7 +117,7 @@ func (h *AccountHandler) QueryUpstreamQuota(c *gin.Context) {
 
 func (h *AccountHandler) ProbeUpstreamBillingBatch(c *gin.Context) {
 	if h.upstreamBillingProbe == nil {
-		response.ErrorFrom(c, service.ErrUpstreamBillingProbeUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrUpstreamBillingProbeUnavailable)
 		return
 	}
 	var req upstreamBillingProbeBatchRequest
@@ -122,7 +125,7 @@ func (h *AccountHandler) ProbeUpstreamBillingBatch(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if len(req.AccountIDs) == 0 || len(req.AccountIDs) > service.UpstreamBillingProbeMaxBatchSize {
+	if len(req.AccountIDs) == 0 || len(req.AccountIDs) > appsettings.UpstreamBillingProbeMaxPerCycle {
 		response.BadRequest(c, "account_ids must contain between 1 and 20 items")
 		return
 	}
@@ -154,7 +157,7 @@ type upstreamGroupPreviewRequest struct {
 // account's connection or the editor's draft credentials. Nothing is persisted.
 func (h *AccountHandler) PreviewUpstreamGroup(c *gin.Context) {
 	if h.upstreamBillingProbe == nil {
-		response.ErrorFrom(c, service.ErrUpstreamBillingProbeUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrUpstreamBillingProbeUnavailable)
 		return
 	}
 	var req upstreamGroupPreviewRequest
@@ -163,7 +166,7 @@ func (h *AccountHandler) PreviewUpstreamGroup(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	var account *service.Account
+	var account *domain.Account
 	if req.AccountID > 0 {
 		// A stored key must only be sent with its stored URL, headers and proxy.
 		if req.Platform != "" || req.BaseURL != "" || req.APIKey != "" || req.ProxyID != nil {
@@ -177,12 +180,12 @@ func (h *AccountHandler) PreviewUpstreamGroup(c *gin.Context) {
 		}
 	} else {
 		baseURL, apiKey := strings.TrimSpace(req.BaseURL), strings.TrimSpace(req.APIKey)
-		if !service.IsUpstreamBillingProbeIdentity(req.Platform, service.AccountTypeAPIKey) || baseURL == "" || apiKey == "" {
+		if !gatewayprotocol.IsUpstreamBillingProbeIdentity(req.Platform, domain.AccountTypeAPIKey) || baseURL == "" || apiKey == "" {
 			response.BadRequest(c, "A supported platform, base URL and API key are required")
 			return
 		}
-		account = &service.Account{
-			Platform: req.Platform, Type: service.AccountTypeAPIKey, ProxyID: req.ProxyID,
+		account = &domain.Account{
+			Platform: req.Platform, Type: domain.AccountTypeAPIKey, ProxyID: req.ProxyID,
 			Credentials: map[string]any{"base_url": baseURL, "api_key": apiKey},
 		}
 		if req.ProxyID != nil {

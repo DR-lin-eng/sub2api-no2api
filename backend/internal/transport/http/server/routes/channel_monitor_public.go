@@ -1,7 +1,7 @@
 package routes
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -18,7 +18,7 @@ func RegisterChannelMonitorPublicRoutes(
 	v1 *gin.RouterGroup,
 	h *handler.Handlers,
 	optionalJWT middleware.OptionalJWTAuthMiddleware,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 	panelRateLimiter *middleware.PanelRateLimiter,
 ) {
 	quality := v1.Group("/account-quality-share")

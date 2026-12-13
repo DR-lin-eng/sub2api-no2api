@@ -2,18 +2,18 @@ package admin
 
 import (
 	"context"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 	"strconv"
 )
 
 type claudeResetReader interface {
-	Query(context.Context, int64) (*service.ClaudeResetCredits, error)
-	Redeem(context.Context, int64, string) (*service.ClaudeResetOutcome, error)
+	Query(context.Context, int64) (*appaccounts.ClaudeResetCredits, error)
+	Redeem(context.Context, int64, string) (*appaccounts.ClaudeResetOutcome, error)
 }
 
-func (h *AccountHandler) SetClaudeResetCreditService(s *service.ClaudeResetCreditService) {
+func (h *AccountHandler) SetClaudeResetCreditService(s *appaccounts.ClaudeResetCreditService) {
 	h.claudeResetCredits = s
 }
 func (h *AccountHandler) ClaudeResetCredits(c *gin.Context) {

@@ -6,17 +6,20 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appcnprovider "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/cnprovider"
+	appollama "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/ollama"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	"github.com/gin-gonic/gin"
 )
 
-func (h *AccountHandler) SetOllamaCloudUsageService(usage *service.OllamaCloudUsageService) {
+func (h *AccountHandler) SetOllamaCloudUsageService(usage *appollama.OllamaCloudUsageService) {
 	h.ollamaCloudUsage = usage
 }
 
-func (h *AccountHandler) SetCNProviderServices(quota *service.CNProviderQuotaService, balance *service.CNProviderBalanceService) {
+func (h *AccountHandler) SetCNProviderServices(quota *appcnprovider.CNProviderQuotaService, balance *appcnprovider.CNProviderBalanceService) {
 	h.cnProviderQuota = quota
 	h.cnProviderBalance = balance
 }
@@ -71,7 +74,7 @@ func (h *AccountHandler) RecoverState(c *gin.Context) {
 		return
 	}
 
-	if _, err := h.rateLimitService.RecoverAccountState(c.Request.Context(), accountID, service.AccountRecoveryOptions{
+	if _, err := h.rateLimitService.RecoverAccountState(c.Request.Context(), accountID, appscheduler.AccountRecoveryOptions{
 		InvalidateToken: true,
 	}); err != nil {
 		response.ErrorFrom(c, err)
@@ -97,9 +100,9 @@ func (h *AccountHandler) GetStats(c *gin.Context) {
 	}
 
 	// Account/channel display data has a fixed 30-day durable retention window.
-	days := service.AccountUsageDisplayDays
+	days := domain.AccountUsageDisplayDays
 	if daysStr := c.Query("days"); daysStr != "" {
-		if d, err := strconv.Atoi(daysStr); err == nil && d > 0 && d <= service.AccountUsageDisplayDays {
+		if d, err := strconv.Atoi(daysStr); err == nil && d > 0 && d <= domain.AccountUsageDisplayDays {
 			days = d
 		}
 	}
@@ -171,7 +174,7 @@ func (h *AccountHandler) GetUsage(c *gin.Context) {
 	source := c.DefaultQuery("source", "active")
 	force := c.Query("force") == "true"
 
-	var usage *service.UsageInfo
+	var usage *domain.UsageInfo
 	if source == "passive" {
 		usage, err = h.accountUsageService.GetPassiveUsage(c.Request.Context(), accountID)
 	} else {

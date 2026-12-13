@@ -231,7 +231,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
-import { adminAPI } from '@/api/admin'
+import { channelMonitorTemplateAPI } from '@/features/admin-channel-monitor/data/datasources/adminChannelMonitorTemplateDatasource'
 import type {
   APIMode,
   BodyOverrideMode,
@@ -243,7 +243,7 @@ import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import MonitorAdvancedRequestConfig from '@/features/admin-channel-monitor/presentation/widgets/MonitorAdvancedRequestConfig.vue'
 import MonitorTemplateApplyPickerDialog from '@/features/admin-channel-monitor/presentation/widgets/MonitorTemplateApplyPickerDialog.vue'
-import { useChannelMonitorFormat } from '@/features/channel-monitor-user/presentation/composables/useChannelMonitorFormat'
+import { useChannelMonitorFormat } from '@/features/channel-monitor-user'
 import { channelMonitorBodyModeLabel } from '@/features/channel-monitor-user/channelMonitorLocale'
 import {
   PROVIDER_ANTHROPIC,
@@ -368,7 +368,7 @@ async function fetchTemplates() {
   const requestId = ++listRequestId
   loading.value = true
   try {
-    const { items } = await adminAPI.channelMonitorTemplate.list()
+    const { items } = await channelMonitorTemplateAPI.list()
     if (requestId !== listRequestId) return
     templates.value = items
   } catch (err: unknown) {
@@ -403,7 +403,7 @@ async function handleSubmit() {
   submitting.value = true
   try {
     if (editing.value === 'new') {
-      await adminAPI.channelMonitorTemplate.create({
+      await channelMonitorTemplateAPI.create({
         name: form.name.trim(),
         provider: form.provider,
         api_mode: form.provider === PROVIDER_OPENAI ? form.api_mode : API_MODE_CHAT_COMPLETIONS,
@@ -414,7 +414,7 @@ async function handleSubmit() {
       })
       appStore.showSuccess(t('admin.channelMonitor.template.createSuccess'))
     } else if (typeof editing.value === 'number') {
-      await adminAPI.channelMonitorTemplate.update(editing.value, {
+      await channelMonitorTemplateAPI.update(editing.value, {
         name: form.name.trim(),
         api_mode: form.provider === PROVIDER_OPENAI ? form.api_mode : API_MODE_CHAT_COMPLETIONS,
         description: form.description.trim(),
@@ -476,7 +476,7 @@ async function doDelete() {
   confirmDelete.show = false
   if (!tpl) return
   try {
-    await adminAPI.channelMonitorTemplate.del(tpl.id)
+    await channelMonitorTemplateAPI.del(tpl.id)
     appStore.showSuccess(t('admin.channelMonitor.template.deleteSuccess'))
     await fetchTemplates()
     emit('updated')

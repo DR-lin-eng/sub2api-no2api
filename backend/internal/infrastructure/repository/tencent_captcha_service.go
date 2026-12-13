@@ -13,7 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 )
 
@@ -58,7 +59,7 @@ type tencentCaptchaResponse struct {
 	} `json:"Response"`
 }
 
-func NewTencentCaptchaVerifier() service.TencentCaptchaVerifier {
+func NewTencentCaptchaVerifier() ports.TencentCaptchaVerifier {
 	client, err := httpclient.GetClient(httpclient.Options{
 		Timeout:            5 * time.Second,
 		ValidateResolvedIP: true,
@@ -85,10 +86,10 @@ func NewTencentCaptchaVerifier() service.TencentCaptchaVerifier {
 
 func (v *tencentCaptchaVerifier) VerifyTicket(
 	ctx context.Context,
-	credentials service.TencentCaptchaCredentials,
-	proof service.TencentCaptchaProof,
+	credentials domain.TencentCaptchaCredentials,
+	proof domain.TencentCaptchaProof,
 	remoteIP string,
-) (*service.TencentCaptchaVerifyResponse, error) {
+) (*domain.TencentCaptchaVerifyResponse, error) {
 	if v == nil || v.initErr != nil || v.httpClient == nil {
 		if v != nil && v.initErr != nil {
 			return nil, v.initErr
@@ -154,14 +155,14 @@ func (v *tencentCaptchaVerifier) VerifyTicket(
 	if envelope.Response.CaptchaCode == nil {
 		return nil, fmt.Errorf("decode tencent captcha response: missing CaptchaCode")
 	}
-	return &service.TencentCaptchaVerifyResponse{
+	return &domain.TencentCaptchaVerifyResponse{
 		CaptchaCode: *envelope.Response.CaptchaCode,
 		CaptchaMsg:  envelope.Response.CaptchaMsg,
 		RequestID:   envelope.Response.RequestID,
 	}, nil
 }
 
-func signTencentCaptchaRequest(req *http.Request, payload []byte, credentials service.TencentCaptchaCredentials, now time.Time) {
+func signTencentCaptchaRequest(req *http.Request, payload []byte, credentials domain.TencentCaptchaCredentials, now time.Time) {
 	timestamp := fmt.Sprintf("%d", now.Unix())
 	date := now.Format("2006-01-02")
 	canonicalHeaders := "content-type:" + tencentCaptchaContentType + "\n" +

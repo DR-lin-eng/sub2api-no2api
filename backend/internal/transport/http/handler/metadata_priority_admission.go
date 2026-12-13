@@ -4,7 +4,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -41,7 +43,7 @@ func acquireMetadataAccountSlot(
 	c *gin.Context,
 	helper *ConcurrencyHelper,
 	cfg *config.Config,
-	account *service.Account,
+	account *domain.Account,
 	revalidator accountWaitRevalidator,
 	groupID *int64,
 ) (func(), error) {
@@ -56,9 +58,9 @@ func acquireMetadataAccountSlot(
 		}
 	}
 
-	selection := &service.AccountSelectionResult{
+	selection := &appscheduler.AccountSelectionResult{
 		Account: account,
-		WaitPlan: &service.AccountWaitPlan{
+		WaitPlan: &appscheduler.AccountWaitPlan{
 			AccountID:      account.ID,
 			MaxConcurrency: account.Concurrency,
 			Timeout:        timeout,
@@ -73,7 +75,7 @@ func (h *GatewayHandler) selectGeminiMetadataAccount(
 	c *gin.Context,
 	groupID *int64,
 	priorityAdmissionEnabled bool,
-) (*service.Account, func(), error) {
+) (*domain.Account, func(), error) {
 	var excludedAccountIDs map[int64]struct{}
 	for {
 		account, err := h.geminiCompatService.SelectAccountForAIStudioEndpointsWithExclusions(
@@ -90,7 +92,7 @@ func (h *GatewayHandler) selectGeminiMetadataAccount(
 			revalidator = h.gatewayService
 		}
 		release, err := acquireMetadataAccountSlot(c, h.concurrencyHelper, h.cfg, account, revalidator, groupID)
-		if errors.Is(err, service.ErrAccountSchedulingChanged) {
+		if errors.Is(err, gatewaycore.ErrAccountSchedulingChanged) {
 			addFailedAccountID(&excludedAccountIDs, account.ID)
 			continue
 		}

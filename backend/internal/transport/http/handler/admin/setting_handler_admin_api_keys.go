@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -121,13 +121,13 @@ func (h *SettingHandler) CreateAdminAPIKey(c *gin.Context) {
 		return
 	}
 	if req.FullAccess && !req.ConfirmFullAccess {
-		response.BadRequest(c, service.ErrAdminAPIKeyFullAccessConfirmationRequired.Error())
+		response.BadRequest(c, appsettings.ErrAdminAPIKeyFullAccessConfirmationRequired.Error())
 		return
 	}
 	if (req.FullAccess || migrationScopes(req.Scopes)) && !h.authorizeKeyGrant(c) {
 		return
 	}
-	key, secret, err := h.settingService.CreateAdminAPIKey(c.Request.Context(), service.AdminAPIKeyCreateInput{
+	key, secret, err := h.settingService.CreateAdminAPIKey(c.Request.Context(), appsettings.AdminAPIKeyCreateInput{
 		Name: req.Name, Scopes: req.Scopes, ExpiresAt: req.ExpiresAt,
 		FullAccess: req.FullAccess, ConfirmFullAccess: req.ConfirmFullAccess,
 		AllowedIPs: req.AllowedIPs, ResourcePolicy: req.ResourcePolicy,
@@ -148,7 +148,7 @@ func (h *SettingHandler) UpdateAdminAPIKey(c *gin.Context) {
 	// Extending an expired key can re-enable an existing migration grant without a scopes field.
 	enablingFullAccess := req.FullAccess != nil && *req.FullAccess
 	if enablingFullAccess && !req.ConfirmFullAccess {
-		response.BadRequest(c, service.ErrAdminAPIKeyFullAccessConfirmationRequired.Error())
+		response.BadRequest(c, appsettings.ErrAdminAPIKeyFullAccessConfirmationRequired.Error())
 		return
 	}
 	// Changing the source or resource restrictions can widen what the key reaches.
@@ -164,7 +164,7 @@ func (h *SettingHandler) UpdateAdminAPIKey(c *gin.Context) {
 	if req.ExpiresAt.Present {
 		expiresAt = &req.ExpiresAt.Value
 	}
-	key, err := h.settingService.UpdateAdminAPIKey(c.Request.Context(), c.Param("id"), service.AdminAPIKeyUpdateInput{
+	key, err := h.settingService.UpdateAdminAPIKey(c.Request.Context(), c.Param("id"), appsettings.AdminAPIKeyUpdateInput{
 		Name: req.Name, Scopes: req.Scopes, ExpiresAt: expiresAt,
 		FullAccess: req.FullAccess, ConfirmFullAccess: req.ConfirmFullAccess,
 		AllowedIPs: req.AllowedIPs, ResourcePolicy: resourcePolicy,

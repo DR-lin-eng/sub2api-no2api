@@ -9,7 +9,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/cluster"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/sitemigration"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	clientip "github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
@@ -30,7 +35,7 @@ var ProviderSet = wire.NewSet(
 	ProvideHTTPServer,
 )
 
-func ProvideClientIPResolver(cfg *config.Config, settingService *service.SettingService) *clientip.Resolver {
+func ProvideClientIPResolver(cfg *config.Config, settingService *appsettings.SettingService) *clientip.Resolver {
 	resolver, err := clientip.NewResolver(cfg.Server.TrustedProxies)
 	if err != nil {
 		log.Printf("Warning: invalid server.trusted_proxies ignored by client IP resolver: %v", err)
@@ -57,12 +62,12 @@ func ProvideRouter(
 	apiKeyAuth middleware2.APIKeyAuthMiddleware,
 	auditLog middleware2.AuditLogMiddleware,
 	stepUpAuth middleware2.StepUpAuthMiddleware,
-	apiKeyService *service.APIKeyService,
-	subscriptionService *service.SubscriptionService,
-	opsService *service.OpsService,
-	settingService *service.SettingService,
-	compositeResolver *service.CompositeRouteResolver,
-	clusterReleaseService *service.ClusterReleaseService,
+	apiKeyService *identity.APIKeyService,
+	subscriptionService *subscription.SubscriptionService,
+	opsService *ops.OpsService,
+	settingService *appsettings.SettingService,
+	compositeResolver *approuting.CompositeRouteResolver,
+	clusterReleaseService *cluster.ClusterReleaseService,
 	clientIPResolver *clientip.Resolver,
 	redisClient *redis.Client,
 	db *sql.DB,
@@ -82,9 +87,9 @@ func ProvideRouter(
 	}
 
 	// Wire up websearch Manager builder so it initializes on startup and rebuilds on config save.
-	settingService.SetWebSearchManagerBuilder(context.Background(), func(cfg *service.WebSearchEmulationConfig, proxyURLs map[int64]string) {
+	settingService.SetWebSearchManagerBuilder(context.Background(), func(cfg *appsettings.WebSearchEmulationConfig, proxyURLs map[int64]string) {
 		if cfg == nil || !cfg.Enabled || len(cfg.Providers) == 0 {
-			service.SetWebSearchManager(nil)
+			appsettings.SetWebSearchManager(nil)
 			return
 		}
 		configs := make([]websearch.ProviderConfig, 0, len(cfg.Providers))
@@ -114,7 +119,7 @@ func ProvideRouter(
 			}
 			configs = append(configs, pc)
 		}
-		service.SetWebSearchManager(websearch.NewManager(configs, redisClient))
+		appsettings.SetWebSearchManager(websearch.NewManager(configs, redisClient))
 	})
 
 	return SetupRouter(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, clusterReleaseService, clientIPResolver, cfg, redisClient, db, migration, migrationPanel)

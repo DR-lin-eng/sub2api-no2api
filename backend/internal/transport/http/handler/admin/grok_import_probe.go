@@ -6,7 +6,18 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	appcrssync "github.com/DR-lin-eng/sub2api-no2api/internal/application/crssync"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	claudeupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/claude"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 )
 
@@ -16,7 +27,7 @@ const (
 )
 
 type grokImportProber interface {
-	QueryQuota(ctx context.Context, accountID int64) (*service.GrokQuotaProbeResult, error)
+	QueryQuota(ctx context.Context, accountID int64) (*grokupstream.GrokQuotaProbeResult, error)
 }
 
 type grokImportProbeTask struct {
@@ -51,11 +62,11 @@ func newGrokImportProbeScheduler(concurrency int, timeout time.Duration) *grokIm
 	}
 }
 
-func (s *grokImportProbeScheduler) schedule(prober grokImportProber, account *service.Account) {
+func (s *grokImportProbeScheduler) schedule(prober grokImportProber, account *domain.Account) {
 	if s == nil || prober == nil || account == nil || account.ID <= 0 {
 		return
 	}
-	if account.Platform != service.PlatformGrok || account.Type != service.AccountTypeOAuth {
+	if account.Platform != domain.PlatformGrok || account.Type != domain.AccountTypeOAuth {
 		return
 	}
 
@@ -151,14 +162,14 @@ func panicType(value any) string {
 	}
 }
 
-func (h *AccountHandler) scheduleGrokImportProbe(account *service.Account) {
+func (h *AccountHandler) scheduleGrokImportProbe(account *domain.Account) {
 	if h == nil {
 		return
 	}
 	defaultGrokImportProbeScheduler.schedule(h.grokImportProber, account)
 }
 
-func (h *GrokOAuthHandler) scheduleGrokImportProbe(account *service.Account) {
+func (h *GrokOAuthHandler) scheduleGrokImportProbe(account *domain.Account) {
 	if h == nil {
 		return
 	}
@@ -168,21 +179,21 @@ func (h *GrokOAuthHandler) scheduleGrokImportProbe(account *service.Account) {
 // ProvideAccountHandler injects the Grok active prober for production while
 // keeping NewAccountHandler convenient for focused unit tests.
 func ProvideAccountHandler(
-	adminService service.AdminService,
-	oauthService *service.OAuthService,
-	openaiOAuthService *service.OpenAIOAuthService,
-	geminiOAuthService *service.GeminiOAuthService,
-	antigravityOAuthService *service.AntigravityOAuthService,
-	grokOAuthService service.GrokOAuthTokenService,
-	rateLimitService *service.RateLimitService,
-	accountUsageService *service.AccountUsageService,
-	accountTestService *service.AccountTestService,
-	concurrencyService *service.ConcurrencyService,
-	crsSyncService *service.CRSSyncService,
-	sessionLimitCache service.SessionLimitCache,
-	rpmCache service.RPMCache,
-	tokenCacheInvalidator service.TokenCacheInvalidator,
-	grokQuotaService *service.GrokQuotaService,
+	adminService appadmin.AdminService,
+	oauthService *claudeupstream.OAuthService,
+	openaiOAuthService *openaiupstream.OpenAIOAuthService,
+	geminiOAuthService *geminiupstream.GeminiOAuthService,
+	antigravityOAuthService *antigravityupstream.AntigravityOAuthService,
+	grokOAuthService ports.GrokOAuthTokenService,
+	rateLimitService *appscheduler.RateLimitService,
+	accountUsageService *appaccounts.AccountUsageService,
+	accountTestService *appaccounts.AccountTestService,
+	concurrencyService *appscheduler.ConcurrencyService,
+	crsSyncService *appcrssync.CRSSyncService,
+	sessionLimitCache ports.SessionLimitCache,
+	rpmCache gatewaycore.RPMCache,
+	tokenCacheInvalidator ports.TokenCacheInvalidator,
+	grokQuotaService *grokupstream.GrokQuotaService,
 ) *AccountHandler {
 	handler := NewAccountHandler(
 		adminService,

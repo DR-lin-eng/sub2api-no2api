@@ -184,6 +184,12 @@ export default defineConfig(({ mode }) => {
               return 'vendor-credential-crypto'
             }
 
+            // cap-widget starts a WASM download on import. Keep it behind
+            // the verification widget's explicit, on-demand import.
+            if (id.includes('/cap-widget/')) {
+              return 'vendor-cap-widget'
+            }
+
             // Stripe 仅在支付流程中按需加载，避免进入首页公共依赖。
             if (id.includes('/@stripe/stripe-js/')) {
               return 'vendor-stripe'

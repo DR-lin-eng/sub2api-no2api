@@ -9,7 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
@@ -34,8 +39,8 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 		h.errorResponse(c, http.StatusUnauthorized, "authentication_error", "Invalid API key")
 		return
 	}
-	if apiKey.Group.Platform != service.PlatformGrok {
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+	if apiKey.Group.Platform != domain.PlatformGrok {
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		h.errorResponse(c, http.StatusNotFound, "not_found_error", "X Search API is only available for Grok groups")
 		return
 	}
@@ -97,11 +102,11 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 
 	requestedModel := xai.DefaultTextModel
 	setOpsRequestContext(c, requestedModel, false)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeSync))
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeSync))
 	pricingCtx, pricingAt := h.gatewayService.WithOpenAIRequestPricingContext(c.Request.Context(), apiKey.GroupID)
 	c.Request = c.Request.WithContext(pricingCtx)
 	auditBody, _ := json.Marshal(map[string]any{"model": requestedModel, "input": query})
-	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, requestedModel, auditBody); decision != nil && !decision.AllowNextStage {
+	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIResponses, requestedModel, auditBody); decision != nil && !decision.AllowNextStage {
 		h.openAISecurityAuditError(c, decision)
 		return
 	}
@@ -114,7 +119,7 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, requestedModel)
 	forwardBody := openAIModelMappedBody(searchBody, channelMapping.Mapped, channelMapping.MappedModel, h.gatewayService.ReplaceModelInBody)
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
-	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
+	ops.SetOpsLatencyMs(c, ops.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
 
 	userRelease, acquired := h.acquireResponsesUserSlot(c, subject.UserID, subject.Concurrency, false, &streamStarted, reqLog)
 	if !acquired {
@@ -123,7 +128,7 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 	if userRelease != nil {
 		defer userRelease()
 	}
-	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
@@ -132,8 +137,8 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 		return
 	}
 
-	inflightRelease, inflightErr := reserveInflightBalance(c.Request.Context(), h.billingCacheService, h.gatewayService, apiKey, subscription, func() service.InflightEstimateRequest {
-		return service.InflightEstimateRequest{Model: requestedModel, BodyBytes: len(forwardBody), SearchCalls: 1}
+	inflightRelease, inflightErr := reserveInflightBalance(c.Request.Context(), h.billingCacheService, h.gatewayService, apiKey, subscription, func() appbilling.InflightEstimateRequest {
+		return appbilling.InflightEstimateRequest{Model: requestedModel, BodyBytes: len(forwardBody), SearchCalls: 1}
 	})
 	if inflightErr != nil {
 		status, code, message, retryAfter := billingErrorDetails(inflightErr)
@@ -153,25 +158,25 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 	var sameAccountRetryCount map[int64]int
 	profitVetoCount := 0
 	switchCount := 0
-	var lastFailoverErr *service.UpstreamFailoverError
-	var oauth429FailoverState service.OpenAIOAuth429FailoverState
+	var lastFailoverErr *domain.UpstreamFailoverError
+	var oauth429FailoverState gatewaycore.OpenAIOAuth429FailoverState
 
 	for {
 		selection, _, err := h.gatewayService.SelectAccountWithSchedulerForCapability(
 			c.Request.Context(), apiKey.GroupID, "", sessionHash, requestedModel, failedAccountIDs,
-			service.OpenAIUpstreamTransportHTTPSSE, service.OpenAIEndpointCapabilityChatCompletions,
-			false, false, false, service.PlatformGrok,
+			openaiws.OpenAIUpstreamTransportHTTPSSE, domain.OpenAIEndpointCapabilityChatCompletions,
+			false, false, false, domain.PlatformGrok,
 		)
 		if err != nil || selection == nil || selection.Account == nil {
 			if failoverClientGone(c) {
 				return
 			}
-			if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+			if errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 				h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later")
 				return
 			}
 			if len(failedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestedModel, requestedModel, service.PlatformGrok)
+				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestedModel, requestedModel, domain.PlatformGrok)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				}
@@ -204,15 +209,15 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 			return
 		}
 		account = selection.Account
-		service.SetOpsLatencyMs(c, service.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
+		ops.SetOpsLatencyMs(c, ops.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
 		forwardStart := time.Now()
-		forwardResult, err := func() (*service.GrokXSearchForwardResult, error) {
+		forwardResult, err := func() (*gatewaycore.GrokXSearchForwardResult, error) {
 			if accountRelease != nil {
 				defer accountRelease()
 			}
 			return h.gatewayService.ForwardGrokXSearch(c.Request.Context(), c, account, forwardBody, requestID)
 		}()
-		service.SetOpsLatencyMs(c, service.OpsResponseLatencyMsKey, time.Since(forwardStart).Milliseconds())
+		ops.SetOpsLatencyMs(c, ops.OpsResponseLatencyMsKey, time.Since(forwardStart).Milliseconds())
 		if err != nil {
 			if h.handleGrokXSearchFailover(c, reqLog, account, requestedModel, err, &failedAccountIDs, &sameAccountRetryCount, &switchCount, &lastFailoverErr, &oauth429FailoverState) {
 				continue
@@ -238,19 +243,19 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 func (h *OpenAIGatewayHandler) handleGrokXSearchFailover(
 	c *gin.Context,
 	reqLog *zap.Logger,
-	account *service.Account,
+	account *domain.Account,
 	requestedModel string,
 	err error,
 	failedAccountIDs *map[int64]struct{},
 	sameAccountRetryCount *map[int64]int,
 	switchCount *int,
-	lastFailoverErr **service.UpstreamFailoverError,
-	oauth429FailoverState *service.OpenAIOAuth429FailoverState,
+	lastFailoverErr **domain.UpstreamFailoverError,
+	oauth429FailoverState *gatewaycore.OpenAIOAuth429FailoverState,
 ) bool {
-	var failoverErr *service.UpstreamFailoverError
+	var failoverErr *domain.UpstreamFailoverError
 	if !errors.As(err, &failoverErr) {
 		h.gatewayService.ReportOpenAIAccountScheduleResult(account.ID, account.GetMappedModel(requestedModel), false, nil)
-		if !service.IsResponseCommitted(c) {
+		if !ops.IsResponseCommitted(c) {
 			h.errorResponse(c, http.StatusBadGateway, "upstream_error", "X Search request failed")
 		}
 		reqLog.Warn("openai_x_search.forward_failed", zap.Int64("account_id", account.ID), zap.Error(err))
@@ -289,25 +294,25 @@ func (h *OpenAIGatewayHandler) handleGrokXSearchFailover(
 
 func (h *OpenAIGatewayHandler) recordGrokXSearchUsage(
 	c *gin.Context,
-	apiKey *service.APIKey,
-	account *service.Account,
-	subscription *service.UserSubscription,
-	channelMapping service.ChannelMappingResult,
+	apiKey *domain.APIKey,
+	account *domain.Account,
+	subscription *domain.UserSubscription,
+	channelMapping appbilling.ChannelMappingResult,
 	requestedModel string,
 	body []byte,
-	result *service.OpenAIForwardResult,
+	result *domain.OpenAIForwardResult,
 	userID int64,
 	pricingAt time.Time,
 ) {
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := ip.GetClientIP(c)
-	sessionID := service.ExtractClientSessionID(c)
-	requestPayloadHash := service.HashUsageRequestPayload(body)
+	sessionID := gatewaycore.ExtractClientSessionID(c)
+	requestPayloadHash := appbilling.HashUsageRequestPayload(body)
 	inboundEndpoint := GetInboundEndpoint(c)
 	upstreamEndpoint := resolveOpenAIUpstreamEndpoint(c, account, result)
-	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+	quotaPlatform := gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)
 	h.submitMandatoryUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
-		if err := h.gatewayService.RecordUsage(ctx, &service.OpenAIRecordUsageInput{
+		if err := h.gatewayService.RecordUsage(ctx, &gatewaycore.OpenAIRecordUsageInput{
 			Result: result, APIKey: apiKey, User: apiKey.User, Account: account, Subscription: subscription,
 			InboundEndpoint: inboundEndpoint, UpstreamEndpoint: upstreamEndpoint, UserAgent: userAgent,
 			IPAddress: clientIP, SessionID: sessionID, RequestPayloadHash: requestPayloadHash,

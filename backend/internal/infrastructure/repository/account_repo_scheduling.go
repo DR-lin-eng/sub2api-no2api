@@ -10,12 +10,14 @@ import (
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbpredicate "github.com/DR-lin-eng/sub2api-no2api/ent/predicate"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
-func (r *accountRepository) ListSchedulable(ctx context.Context) ([]service.Account, error) {
+func (r *accountRepository) ListSchedulable(ctx context.Context) ([]domain.Account, error) {
 	accounts, err := r.schedulableAccountsQuery(ctx, time.Now()).All(ctx)
 	if err != nil {
 		return nil, err
@@ -23,7 +25,7 @@ func (r *accountRepository) ListSchedulable(ctx context.Context) ([]service.Acco
 	return r.accountsToService(ctx, accounts)
 }
 
-func (r *accountRepository) ListSchedulableAccountLoads(ctx context.Context) ([]service.AccountWithConcurrency, error) {
+func (r *accountRepository) ListSchedulableAccountLoads(ctx context.Context) ([]domain.AccountWithConcurrency, error) {
 	accounts, err := r.schedulableAccountsQuery(ctx, time.Now()).
 		Select(
 			dbaccount.FieldID,
@@ -35,14 +37,14 @@ func (r *accountRepository) ListSchedulableAccountLoads(ctx context.Context) ([]
 		return nil, err
 	}
 
-	loads := make([]service.AccountWithConcurrency, 0, len(accounts))
+	loads := make([]domain.AccountWithConcurrency, 0, len(accounts))
 	for _, account := range accounts {
-		projection := service.Account{
+		projection := domain.Account{
 			ID:          account.ID,
 			Concurrency: account.Concurrency,
 			LoadFactor:  account.LoadFactor,
 		}
-		loads = append(loads, service.AccountWithConcurrency{
+		loads = append(loads, domain.AccountWithConcurrency{
 			ID:             account.ID,
 			MaxConcurrency: projection.EffectiveLoadFactor(),
 		})
@@ -53,7 +55,7 @@ func (r *accountRepository) ListSchedulableAccountLoads(ctx context.Context) ([]
 func (r *accountRepository) schedulableAccountsQuery(ctx context.Context, now time.Time) *dbent.AccountQuery {
 	return r.client.Account.Query().
 		Where(
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 			accountSchedulingSwitchPredicate(ctx),
 			schedulableTempUnschedulablePredicate(),
 			notExpiredPredicate(now),
@@ -63,20 +65,20 @@ func (r *accountRepository) schedulableAccountsQuery(ctx context.Context, now ti
 		Order(dbent.Asc(dbaccount.FieldPriority))
 }
 
-func (r *accountRepository) ListSchedulableByGroupID(ctx context.Context, groupID int64) ([]service.Account, error) {
+func (r *accountRepository) ListSchedulableByGroupID(ctx context.Context, groupID int64) ([]domain.Account, error) {
 	return r.queryAccountsByGroup(ctx, groupID, accountGroupQueryOptions{
-		status:      service.StatusActive,
+		status:      domain.StatusActive,
 		schedulable: true,
 	})
 }
 
-func (r *accountRepository) ListSchedulableCapacityByGroupIDs(ctx context.Context, groupIDs []int64) ([]service.GroupAccountCapacityRow, error) {
+func (r *accountRepository) ListSchedulableCapacityByGroupIDs(ctx context.Context, groupIDs []int64) ([]domain.GroupAccountCapacityRow, error) {
 	groupIDs = uniquePositiveInt64s(groupIDs)
 	if len(groupIDs) == 0 {
-		return []service.GroupAccountCapacityRow{}, nil
+		return []domain.GroupAccountCapacityRow{}, nil
 	}
 	if r.sql == nil {
-		rows := make([]service.GroupAccountCapacityRow, 0)
+		rows := make([]domain.GroupAccountCapacityRow, 0)
 		for _, groupID := range groupIDs {
 			accounts, err := r.ListSchedulableByGroupID(ctx, groupID)
 			if err != nil {
@@ -84,7 +86,7 @@ func (r *accountRepository) ListSchedulableCapacityByGroupIDs(ctx context.Contex
 			}
 			for i := range accounts {
 				acc := &accounts[i]
-				rows = append(rows, service.GroupAccountCapacityRow{
+				rows = append(rows, domain.GroupAccountCapacityRow{
 					GroupID:             groupID,
 					AccountID:           acc.ID,
 					Concurrency:         acc.Concurrency,
@@ -118,15 +120,15 @@ func (r *accountRepository) ListSchedulableCapacityByGroupIDs(ctx context.Contex
 			AND (a.overload_until IS NULL OR a.overload_until <= $3)
 			AND %s
 		ORDER BY ag.group_id ASC, ag.priority ASC, a.priority ASC, a.id ASC
-	`, strings.ReplaceAll(accountSchedulableTempUnschedulableSQL(), "NOW()", "$3"), strings.ReplaceAll(accountSchedulableRateLimitSQL(), "NOW()", "$3")), pgsql.Array(groupIDs), service.StatusActive, time.Now())
+	`, strings.ReplaceAll(accountSchedulableTempUnschedulableSQL(), "NOW()", "$3"), strings.ReplaceAll(accountSchedulableRateLimitSQL(), "NOW()", "$3")), pgsql.Array(groupIDs), domain.StatusActive, time.Now())
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 
-	out := make([]service.GroupAccountCapacityRow, 0)
+	out := make([]domain.GroupAccountCapacityRow, 0)
 	for rows.Next() {
-		var row service.GroupAccountCapacityRow
+		var row domain.GroupAccountCapacityRow
 		var extraRaw string
 		if err := rows.Scan(
 			&row.GroupID,
@@ -154,12 +156,12 @@ func (r *accountRepository) ListSchedulableCapacityByGroupIDs(ctx context.Contex
 	return out, nil
 }
 
-func (r *accountRepository) ListSchedulableByPlatform(ctx context.Context, platform string) ([]service.Account, error) {
+func (r *accountRepository) ListSchedulableByPlatform(ctx context.Context, platform string) ([]domain.Account, error) {
 	now := time.Now()
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformEQ(platform),
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 			accountSchedulingSwitchPredicate(ctx),
 			schedulableTempUnschedulablePredicate(),
 			notExpiredPredicate(now),
@@ -174,16 +176,16 @@ func (r *accountRepository) ListSchedulableByPlatform(ctx context.Context, platf
 	return r.accountsToService(ctx, accounts)
 }
 
-func (r *accountRepository) ListSchedulableByGroupIDAndPlatform(ctx context.Context, groupID int64, platform string) ([]service.Account, error) {
+func (r *accountRepository) ListSchedulableByGroupIDAndPlatform(ctx context.Context, groupID int64, platform string) ([]domain.Account, error) {
 	// 单平台查询复用多平台逻辑，保持过滤条件与排序策略一致。
 	return r.queryAccountsByGroup(ctx, groupID, accountGroupQueryOptions{
-		status:      service.StatusActive,
+		status:      domain.StatusActive,
 		schedulable: true,
 		platforms:   []string{platform},
 	})
 }
 
-func (r *accountRepository) ListSchedulableByPlatforms(ctx context.Context, platforms []string) ([]service.Account, error) {
+func (r *accountRepository) ListSchedulableByPlatforms(ctx context.Context, platforms []string) ([]domain.Account, error) {
 	if len(platforms) == 0 {
 		return nil, nil
 	}
@@ -193,7 +195,7 @@ func (r *accountRepository) ListSchedulableByPlatforms(ctx context.Context, plat
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformIn(platforms...),
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 			accountSchedulingSwitchPredicate(ctx),
 			schedulableTempUnschedulablePredicate(),
 			notExpiredPredicate(now),
@@ -208,12 +210,12 @@ func (r *accountRepository) ListSchedulableByPlatforms(ctx context.Context, plat
 	return r.accountsToService(ctx, accounts)
 }
 
-func (r *accountRepository) ListSchedulableUngroupedByPlatform(ctx context.Context, platform string) ([]service.Account, error) {
+func (r *accountRepository) ListSchedulableUngroupedByPlatform(ctx context.Context, platform string) ([]domain.Account, error) {
 	now := time.Now()
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformEQ(platform),
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 			accountSchedulingSwitchPredicate(ctx),
 			dbaccount.Not(dbaccount.HasAccountGroups()),
 			schedulableTempUnschedulablePredicate(),
@@ -229,7 +231,7 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatform(ctx context.Conte
 	return r.accountsToService(ctx, accounts)
 }
 
-func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Context, platforms []string) ([]service.Account, error) {
+func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Context, platforms []string) ([]domain.Account, error) {
 	if len(platforms) == 0 {
 		return nil, nil
 	}
@@ -237,7 +239,7 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Cont
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformIn(platforms...),
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 			accountSchedulingSwitchPredicate(ctx),
 			dbaccount.Not(dbaccount.HasAccountGroups()),
 			schedulableTempUnschedulablePredicate(),
@@ -253,13 +255,13 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Cont
 	return r.accountsToService(ctx, accounts)
 }
 
-func (r *accountRepository) ListSchedulableByGroupIDAndPlatforms(ctx context.Context, groupID int64, platforms []string) ([]service.Account, error) {
+func (r *accountRepository) ListSchedulableByGroupIDAndPlatforms(ctx context.Context, groupID int64, platforms []string) ([]domain.Account, error) {
 	if len(platforms) == 0 {
 		return nil, nil
 	}
 	// 复用按分组查询逻辑，保证分组优先级 + 账号优先级的排序与筛选一致。
 	return r.queryAccountsByGroup(ctx, groupID, accountGroupQueryOptions{
-		status:      service.StatusActive,
+		status:      domain.StatusActive,
 		schedulable: true,
 		platforms:   platforms,
 	})
@@ -274,13 +276,13 @@ func (r *accountRepository) ListModelAvailabilityCandidates(
 	groupID *int64,
 	platforms []string,
 	includeGrouped bool,
-) ([]service.Account, error) {
+) ([]domain.Account, error) {
 	if len(platforms) == 0 {
-		return []service.Account{}, nil
+		return []domain.Account{}, nil
 	}
 	if groupID != nil {
 		return r.queryAccountsByGroup(ctx, *groupID, accountGroupQueryOptions{
-			status:               service.StatusActive,
+			status:               domain.StatusActive,
 			schedulable:          true,
 			ignoreTransientState: true,
 			platforms:            platforms,
@@ -288,7 +290,7 @@ func (r *accountRepository) ListModelAvailabilityCandidates(
 	}
 
 	preds := []dbpredicate.Account{
-		dbaccount.StatusEQ(service.StatusActive),
+		dbaccount.StatusEQ(domain.StatusActive),
 		accountSchedulingSwitchPredicate(ctx),
 		dbaccount.PlatformIn(platforms...),
 	}
@@ -315,7 +317,7 @@ func (r *accountRepository) SetRateLimited(ctx context.Context, id int64, resetA
 	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue rate limit failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -347,7 +349,7 @@ func (r *accountRepository) SetRateLimitedIfLater(ctx context.Context, id int64,
 		r.syncSchedulerAccountSnapshot(ctx, id)
 		return nil
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue extended rate limit failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -361,8 +363,8 @@ func (r *accountRepository) ClearRateLimitIfObserved(ctx context.Context, id int
 	updated, err := r.client.Account.Update().
 		Where(
 			dbaccount.IDEQ(id),
-			dbaccount.PlatformEQ(service.PlatformGrok),
-			dbaccount.TypeEQ(service.AccountTypeOAuth),
+			dbaccount.PlatformEQ(domain.PlatformGrok),
+			dbaccount.TypeEQ(domain.AccountTypeOAuth),
 			dbaccount.RateLimitedAtEQ(observedLimitedAt),
 			dbaccount.RateLimitResetAtEQ(observedResetAt),
 		).
@@ -376,7 +378,7 @@ func (r *accountRepository) ClearRateLimitIfObserved(ctx context.Context, id int
 		r.syncSchedulerAccountSnapshot(ctx, id)
 		return false, nil
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue observed rate-limit clear failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -427,9 +429,9 @@ func (r *accountRepository) SetModelRateLimit(ctx context.Context, id int64, sco
 		return err
 	}
 	if affected == 0 {
-		return service.ErrAccountNotFound
+		return domain.ErrAccountNotFound
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue model rate limit failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -444,7 +446,7 @@ func (r *accountRepository) SetOverloaded(ctx context.Context, id int64, until t
 	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue overload failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -464,7 +466,7 @@ func (r *accountRepository) SetTempUnschedulable(ctx context.Context, id int64, 
 				SELECT 1 FROM settings
 				WHERE key = $4 AND value = 'false'
 			)
-	`, until, reason, id, service.SettingKeyGlobalTempUnschedulableEnabled)
+	`, until, reason, id, domain.SettingKeyGlobalTempUnschedulableEnabled)
 	if err != nil {
 		return err
 	}
@@ -475,7 +477,7 @@ func (r *accountRepository) SetTempUnschedulable(ctx context.Context, id int64, 
 	if affected <= 0 {
 		return nil
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue temp unschedulable failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -485,7 +487,7 @@ func (r *accountRepository) SetTempUnschedulable(ctx context.Context, id int64, 
 func (r *accountRepository) SetGrokCredentialTempUnschedulableIfMatch(
 	ctx context.Context,
 	id int64,
-	snapshot service.GrokCredentialMutationSnapshot,
+	snapshot ports.GrokCredentialMutationSnapshot,
 	until time.Time,
 	reason string,
 ) (bool, error) {
@@ -514,8 +516,8 @@ func (r *accountRepository) SetGrokCredentialTempUnschedulableIfMatch(
 		)
 		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
 		SELECT $9, updated.id, NULL, NULL FROM updated
-	`, until, reason, id, service.StatusActive, service.PlatformGrok, service.AccountTypeOAuth,
-		snapshot.CredentialsJSON, snapshot.ProxyID, service.SchedulerOutboxEventAccountChanged)
+	`, until, reason, id, domain.StatusActive, domain.PlatformGrok, domain.AccountTypeOAuth,
+		snapshot.CredentialsJSON, snapshot.ProxyID, domain.SchedulerOutboxEventAccountChanged)
 	if err != nil {
 		return false, err
 	}
@@ -558,7 +560,7 @@ func (r *accountRepository) ClearAllTempUnschedulable(ctx context.Context) ([]in
 	}
 
 	payload := map[string]any{"account_ids": accountIDs}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountBulkChanged, nil, nil, payload); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountBulkChanged, nil, nil, payload); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue clear all temp unschedulable failed: err=%v", err)
 	}
 	r.syncSchedulerAccountSnapshots(ctx, accountIDs)
@@ -577,7 +579,7 @@ func (r *accountRepository) ClearTempUnschedulable(ctx context.Context, id int64
 	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue clear temp unschedulable failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -594,7 +596,7 @@ func (r *accountRepository) ClearRateLimit(ctx context.Context, id int64) error 
 	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue clear rate limit failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -617,9 +619,9 @@ func (r *accountRepository) ClearAntigravityQuotaScopes(ctx context.Context, id 
 		return err
 	}
 	if affected == 0 {
-		return service.ErrAccountNotFound
+		return domain.ErrAccountNotFound
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue clear quota scopes failed: account=%d err=%v", id, err)
 	}
 	return nil
@@ -641,9 +643,9 @@ func (r *accountRepository) ClearModelRateLimits(ctx context.Context, id int64) 
 		return err
 	}
 	if affected == 0 {
-		return service.ErrAccountNotFound
+		return domain.ErrAccountNotFound
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue clear model rate limit failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -654,7 +656,7 @@ func (r *accountRepository) ClearModelRateLimits(ctx context.Context, id int64) 
 // its stored reason, rate_limited_at and rate_limit_reset_at still equal the
 // snapshot the caller observed. A limit written concurrently by another request
 // changes rate_limited_at, so it is never cleared by a stale recovery signal.
-func (r *accountRepository) ClearModelRateLimitIfUnchanged(ctx context.Context, id int64, expected service.ModelRateLimitSnapshot) (bool, error) {
+func (r *accountRepository) ClearModelRateLimitIfUnchanged(ctx context.Context, id int64, expected domain.ModelRateLimitSnapshot) (bool, error) {
 	scope := strings.TrimSpace(expected.Scope)
 	if id <= 0 || scope == "" || expected.Reason == "" || expected.RateLimitedAt == "" || expected.RateLimitResetAt == "" {
 		return false, nil
@@ -674,7 +676,7 @@ func (r *accountRepository) ClearModelRateLimitIfUnchanged(ctx context.Context, 
 		)
 		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
 		SELECT $6, updated.id, NULL, NULL FROM updated
-	`, scope, id, expected.Reason, expected.RateLimitedAt, expected.RateLimitResetAt, service.SchedulerOutboxEventAccountChanged)
+	`, scope, id, expected.Reason, expected.RateLimitedAt, expected.RateLimitResetAt, domain.SchedulerOutboxEventAccountChanged)
 	if err != nil {
 		return false, err
 	}
@@ -702,7 +704,7 @@ func (r *accountRepository) UpdateSessionWindow(ctx context.Context, id int64, s
 	}
 	// 触发调度器缓存更新（仅当窗口时间有变化时）
 	if start != nil || end != nil {
-		if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+		if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 			logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue session window update failed: account=%d err=%v", id, err)
 		}
 	}
@@ -718,7 +720,7 @@ func (r *accountRepository) UpdateSessionWindowEnd(ctx context.Context, id int64
 	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue session window end update failed: account=%d err=%v", id, err)
 	}
 	return nil
@@ -732,7 +734,7 @@ func (r *accountRepository) SetSchedulable(ctx context.Context, id int64, schedu
 	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue schedulable change failed: account=%d err=%v", id, err)
 	}
 	if !schedulable {
@@ -788,13 +790,13 @@ func (r *accountRepository) SetSchedulableWithReasonAndAutoEnable(
 	`,
 		schedulable,
 		reason,
-		service.AccountSchedulingDisabledReasonExtraKey,
-		service.AccountAutoEnableSourceExtraKey,
-		service.AccountAutoEnableAtExtraKey,
+		domain.AccountSchedulingDisabledReasonExtraKey,
+		gatewayprotocol.AccountAutoEnableSourceExtraKey,
+		gatewayprotocol.AccountAutoEnableAtExtraKey,
 		autoEnableSource,
 		autoEnableAtUnix,
 		id,
-		service.SchedulerOutboxEventAccountChanged,
+		domain.SchedulerOutboxEventAccountChanged,
 	)
 	if err != nil {
 		return err
@@ -804,7 +806,7 @@ func (r *accountRepository) SetSchedulableWithReasonAndAutoEnable(
 		return err
 	}
 	if affected == 0 {
-		return service.ErrAccountNotFound
+		return domain.ErrAccountNotFound
 	}
 	r.syncSchedulerAccountSnapshotDetached(ctx, id)
 	return nil
@@ -838,15 +840,15 @@ func (r *accountRepository) AutoEnableOpenAIOAuthAccountIfMarked(ctx context.Con
 		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
 		SELECT $9, updated.id, NULL, NULL FROM updated
 	`,
-		service.AccountSchedulingDisabledReasonExtraKey,
-		service.AccountAutoEnableSourceExtraKey,
-		service.AccountAutoEnableAtExtraKey,
+		domain.AccountSchedulingDisabledReasonExtraKey,
+		gatewayprotocol.AccountAutoEnableSourceExtraKey,
+		gatewayprotocol.AccountAutoEnableAtExtraKey,
 		id,
-		service.PlatformOpenAI,
-		service.AccountTypeOAuth,
-		service.StatusActive,
-		service.AccountAutoEnableSourceOpenAIOAuthFailure,
-		service.SchedulerOutboxEventAccountChanged,
+		domain.PlatformOpenAI,
+		domain.AccountTypeOAuth,
+		domain.StatusActive,
+		gatewayprotocol.AccountAutoEnableSourceOpenAIOAuthFailure,
+		domain.SchedulerOutboxEventAccountChanged,
 	)
 	if err != nil {
 		return false, err
@@ -910,16 +912,16 @@ func (r *accountRepository) AutoEnableOpenAIOAuthAccountsAfterQuotaReset(ctx con
 		)
 		SELECT id FROM updated ORDER BY id
 	`,
-		service.PlatformOpenAI,
-		service.AccountTypeOAuth,
-		service.StatusActive,
-		service.AccountAutoEnableSourceExtraKey,
-		service.AccountAutoEnableSourceOpenAIOAuthFailure,
-		service.AccountAutoEnableAtExtraKey,
+		domain.PlatformOpenAI,
+		domain.AccountTypeOAuth,
+		domain.StatusActive,
+		gatewayprotocol.AccountAutoEnableSourceExtraKey,
+		gatewayprotocol.AccountAutoEnableSourceOpenAIOAuthFailure,
+		gatewayprotocol.AccountAutoEnableAtExtraKey,
 		now,
 		limit,
-		service.AccountSchedulingDisabledReasonExtraKey,
-		service.SchedulerOutboxEventAccountChanged,
+		domain.AccountSchedulingDisabledReasonExtraKey,
+		domain.SchedulerOutboxEventAccountChanged,
 	)
 	if err != nil {
 		return nil, err
@@ -978,7 +980,7 @@ func (r *accountRepository) AutoPauseExpiredAccounts(ctx context.Context, now ti
 	if len(accountIDs) > 0 {
 		// 只刷新本次暂停的账号及其所属分组，避免少量账号到期触发所有调度桶重建。
 		payload := map[string]any{"account_ids": accountIDs}
-		if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountBulkChanged, nil, nil, payload); err != nil {
+		if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountBulkChanged, nil, nil, payload); err != nil {
 			logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue auto pause account changes failed: err=%v", err)
 		}
 	}

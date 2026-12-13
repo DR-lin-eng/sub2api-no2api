@@ -5,7 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appannouncement "github.com/DR-lin-eng/sub2api-no2api/internal/application/announcement"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -16,34 +17,34 @@ import (
 
 // AnnouncementHandler handles admin announcement management
 type AnnouncementHandler struct {
-	announcementService *service.AnnouncementService
+	announcementService *appannouncement.AnnouncementService
 }
 
 // NewAnnouncementHandler creates a new admin announcement handler
-func NewAnnouncementHandler(announcementService *service.AnnouncementService) *AnnouncementHandler {
+func NewAnnouncementHandler(announcementService *appannouncement.AnnouncementService) *AnnouncementHandler {
 	return &AnnouncementHandler{
 		announcementService: announcementService,
 	}
 }
 
 type CreateAnnouncementRequest struct {
-	Title      string                        `json:"title" binding:"required"`
-	Content    string                        `json:"content" binding:"required"`
-	Status     string                        `json:"status" binding:"omitempty,oneof=draft active archived"`
-	NotifyMode string                        `json:"notify_mode" binding:"omitempty,oneof=silent popup"`
-	Targeting  service.AnnouncementTargeting `json:"targeting"`
-	StartsAt   *int64                        `json:"starts_at"` // Unix seconds, 0/empty = immediate
-	EndsAt     *int64                        `json:"ends_at"`   // Unix seconds, 0/empty = never
+	Title      string                       `json:"title" binding:"required"`
+	Content    string                       `json:"content" binding:"required"`
+	Status     string                       `json:"status" binding:"omitempty,oneof=draft active archived"`
+	NotifyMode string                       `json:"notify_mode" binding:"omitempty,oneof=silent popup"`
+	Targeting  domain.AnnouncementTargeting `json:"targeting"`
+	StartsAt   *int64                       `json:"starts_at"` // Unix seconds, 0/empty = immediate
+	EndsAt     *int64                       `json:"ends_at"`   // Unix seconds, 0/empty = never
 }
 
 type UpdateAnnouncementRequest struct {
-	Title      *string                        `json:"title"`
-	Content    *string                        `json:"content"`
-	Status     *string                        `json:"status" binding:"omitempty,oneof=draft active archived"`
-	NotifyMode *string                        `json:"notify_mode" binding:"omitempty,oneof=silent popup"`
-	Targeting  *service.AnnouncementTargeting `json:"targeting"`
-	StartsAt   *int64                         `json:"starts_at"` // Unix seconds, 0 = clear
-	EndsAt     *int64                         `json:"ends_at"`   // Unix seconds, 0 = clear
+	Title      *string                       `json:"title"`
+	Content    *string                       `json:"content"`
+	Status     *string                       `json:"status" binding:"omitempty,oneof=draft active archived"`
+	NotifyMode *string                       `json:"notify_mode" binding:"omitempty,oneof=silent popup"`
+	Targeting  *domain.AnnouncementTargeting `json:"targeting"`
+	StartsAt   *int64                        `json:"starts_at"` // Unix seconds, 0 = clear
+	EndsAt     *int64                        `json:"ends_at"`   // Unix seconds, 0 = clear
 }
 
 // List handles listing announcements with filters
@@ -68,7 +69,7 @@ func (h *AnnouncementHandler) List(c *gin.Context) {
 	items, paginationResult, err := h.announcementService.List(
 		c.Request.Context(),
 		params,
-		service.AnnouncementListFilters{Status: status, Search: search},
+		domain.AnnouncementListFilters{Status: status, Search: search},
 	)
 	if err != nil {
 		response.ErrorFrom(c, err)
@@ -115,7 +116,7 @@ func (h *AnnouncementHandler) Create(c *gin.Context) {
 		return
 	}
 
-	input := &service.CreateAnnouncementInput{
+	input := &appannouncement.CreateAnnouncementInput{
 		Title:      req.Title,
 		Content:    req.Content,
 		Status:     req.Status,
@@ -163,7 +164,7 @@ func (h *AnnouncementHandler) Update(c *gin.Context) {
 		return
 	}
 
-	input := &service.UpdateAnnouncementInput{
+	input := &appannouncement.UpdateAnnouncementInput{
 		Title:      req.Title,
 		Content:    req.Content,
 		Status:     req.Status,

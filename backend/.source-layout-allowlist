@@ -3,14 +3,12 @@
 internal/application/backup/backup_service.go
 internal/application/batchimage/batch_image_public.go
 internal/application/billing/billing_cache_service.go
-internal/application/billing/billing_service.go
 internal/application/billing/billing_service_test.go
 internal/application/content/content_moderation_test.go
 internal/application/gateway/gateway_anthropic_apikey_passthrough_test.go
 internal/application/gateway/gateway_claude_oauth_body.go
 internal/application/gateway/gateway_multiplatform_test.go
 internal/application/gateway/gateway_request_test.go
-internal/application/gateway/gateway_scheduling.go
 internal/application/gateway/gateway_upstream_response.go
 internal/application/gateway/grok_credential_failure_test.go
 internal/application/gateway/openai_account_scheduler_test.go
@@ -32,7 +30,6 @@ internal/application/gateway/openai_oauth_passthrough_test.go
 internal/application/gateway/openai_ws_forwarder_ingress_session_test.go
 internal/application/gateway/openai_ws_forwarder_success_test.go
 internal/application/gateway/openai_ws_protocol_forward_test.go
-internal/application/gateway/openai_ws_v2_passthrough_adapter.go
 internal/application/identity/api_key_service.go
 internal/application/identity/auth_service.go
 internal/application/identity/user_service.go
@@ -57,8 +54,6 @@ internal/application/upstream/antigravity/antigravity_smart_retry_test.go
 internal/application/upstream/gemini/gemini_oauth_service_test.go
 internal/infrastructure/repository/account_repo_integration_test.go
 internal/infrastructure/repository/affiliate_repo.go
-internal/infrastructure/repository/http_upstream.go
-internal/infrastructure/repository/scheduler_cache.go
 internal/infrastructure/repository/usage_log_repo_insert.go
 internal/infrastructure/repository/usage_log_repo_integration_test.go
 internal/infrastructure/repository/user_repo.go

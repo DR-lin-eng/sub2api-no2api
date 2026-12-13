@@ -147,6 +147,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [v0.1.257 代码质量优化与验证](reviews/code-quality-20261213.md) | CI 覆盖、管理端分包、连接池和可靠计费对照、应用依赖与 Docker 验收 |
 | [v0.1.256 工程问题评估与优化计划](reviews/project-optimization-20261212.md) | 八批优化的实施结果、计费恢复演练、Docker 基准和发布边界 |
 | [应用服务拆包审查](reviews/application-service-modularization/README.md) | 实体/端口、各批次 owner、网关核心、兼容边界与 Docker 验证 |
 | [前端架构优化计划](FRONTEND_ARCHITECTURE_OPTIMIZATION_PLAN.md) | Feature owner 收口、DTO、Query/Action、依赖门禁与分阶段迁移路线 |

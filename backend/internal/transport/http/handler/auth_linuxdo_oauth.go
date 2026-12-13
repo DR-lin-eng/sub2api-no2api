@@ -17,7 +17,8 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	dbuser "github.com/DR-lin-eng/sub2api-no2api/ent/user"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
@@ -257,7 +258,7 @@ func (h *AuthHandler) LinuxDoOAuthCallback(c *gin.Context) {
 	if subject != "" {
 		email = linuxDoSyntheticEmail(subject)
 	}
-	identityKey := service.PendingAuthIdentityKey{
+	identityKey := appidentity.PendingAuthIdentityKey{
 		ProviderType:    "linuxdo",
 		ProviderKey:     "linuxdo",
 		ProviderSubject: subject,
@@ -371,7 +372,7 @@ func (h *AuthHandler) LinuxDoOAuthCallback(c *gin.Context) {
 			redirectOAuthTokenPair(c, frontendCallback, tokenPair, redirectTo)
 			return
 		}
-		if !errors.Is(err, service.ErrOAuthInvitationRequired) {
+		if !errors.Is(err, appidentity.ErrOAuthInvitationRequired) {
 			redirectOAuthError(c, frontendCallback, "session_error", infraerrors.Reason(err), infraerrors.Message(err))
 			return
 		}
@@ -403,10 +404,10 @@ func (h *AuthHandler) findLinuxDoCompatEmailUser(ctx context.Context, email stri
 
 	email = strings.TrimSpace(strings.ToLower(email))
 	if email == "" ||
-		strings.HasSuffix(email, service.LinuxDoConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.OIDCConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.WeChatConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.DingTalkConnectSyntheticEmailDomain) {
+		strings.HasSuffix(email, domain.LinuxDoConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.OIDCConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.WeChatConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.DingTalkConnectSyntheticEmailDomain) {
 		return nil, nil
 	}
 
@@ -429,7 +430,7 @@ func (h *AuthHandler) findLinuxDoCompatEmailUser(ctx context.Context, email stri
 
 func (h *AuthHandler) createLinuxDoOAuthChoicePendingSession(
 	c *gin.Context,
-	identity service.PendingAuthIdentityKey,
+	identity appidentity.PendingAuthIdentityKey,
 	suggestedEmail string,
 	resolvedEmail string,
 	redirectTo string,
@@ -523,14 +524,14 @@ func (h *AuthHandler) CompleteLinuxDoOAuthRegistration(c *gin.Context) {
 	if err != nil {
 		clearOAuthPendingSessionCookie(c, secureCookie)
 		clearOAuthPendingBrowserCookie(c, secureCookie)
-		response.ErrorFrom(c, service.ErrPendingAuthSessionNotFound)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthSessionNotFound)
 		return
 	}
 	browserSessionKey, err := readOAuthPendingBrowserCookie(c)
 	if err != nil {
 		clearOAuthPendingSessionCookie(c, secureCookie)
 		clearOAuthPendingBrowserCookie(c, secureCookie)
-		response.ErrorFrom(c, service.ErrPendingAuthBrowserMismatch)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthBrowserMismatch)
 		return
 	}
 	pendingSvc, err := h.pendingIdentityService()
@@ -819,7 +820,7 @@ func redirectOAuthError(c *gin.Context, frontendCallback string, code string, me
 	redirectWithFragment(c, frontendCallback, fragment)
 }
 
-func redirectOAuthTokenPair(c *gin.Context, frontendCallback string, tokenPair *service.TokenPair, redirectTo string) {
+func redirectOAuthTokenPair(c *gin.Context, frontendCallback string, tokenPair *appidentity.TokenPair, redirectTo string) {
 	fragment := url.Values{}
 	if tokenPair != nil {
 		setRefreshTokenCookie(c, tokenPair.RefreshToken, 30*24*time.Hour)
@@ -1142,7 +1143,7 @@ func linuxDoSyntheticEmail(subject string) string {
 	if subject == "" {
 		return ""
 	}
-	return "linuxdo-" + subject + service.LinuxDoConnectSyntheticEmailDomain
+	return "linuxdo-" + subject + domain.LinuxDoConnectSyntheticEmailDomain
 }
 
 func normalizeOAuthIntent(raw string) string {
@@ -1189,7 +1190,7 @@ func (h *AuthHandler) resolveOAuthBindTargetUserID(c *gin.Context) (*int64, erro
 		return &subject.UserID, nil
 	}
 	if h == nil || h.authService == nil || h.userService == nil {
-		return nil, service.ErrInvalidToken
+		return nil, appidentity.ErrInvalidToken
 	}
 
 	ck, err := c.Request.Cookie(oauthBindAccessTokenCookieName)
@@ -1203,7 +1204,7 @@ func (h *AuthHandler) resolveOAuthBindTargetUserID(c *gin.Context) (*int64, erro
 		return nil, err
 	}
 	if tokenString == "" {
-		return nil, service.ErrInvalidToken
+		return nil, appidentity.ErrInvalidToken
 	}
 
 	claims, err := h.authService.ValidateToken(tokenString)
@@ -1215,7 +1216,7 @@ func (h *AuthHandler) resolveOAuthBindTargetUserID(c *gin.Context) (*int64, erro
 		return nil, err
 	}
 	if user == nil || !user.IsActive() || claims.TokenVersion != user.TokenVersion {
-		return nil, service.ErrInvalidToken
+		return nil, appidentity.ErrInvalidToken
 	}
 	return &user.ID, nil
 }

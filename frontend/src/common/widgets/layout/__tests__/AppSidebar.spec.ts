@@ -42,7 +42,7 @@ vi.mock('@/features/admin-settings/adminSettingsStore', () => ({
   useAdminSettingsStore: () => adminSettingsMock,
 }))
 
-vi.mock('@/features/batch-image/presentation/composables/useBatchImageAccess', () => ({
+vi.mock('@/features/batch-image/access', () => ({
   useBatchImageAccess: () => ({
     canUseBatchImage: { value: true },
     refreshBatchImageAccess: vi.fn(),

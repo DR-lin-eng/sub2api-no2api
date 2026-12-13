@@ -5,7 +5,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/securityaudit"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
@@ -15,16 +23,16 @@ import (
 
 // OpenAIGatewayHandler handles OpenAI API gateway requests
 type OpenAIGatewayHandler struct {
-	compositeResolver          *service.CompositeRouteResolver
-	gatewayService             *service.OpenAIGatewayService
-	billingCacheService        *service.BillingCacheService
-	apiKeyService              *service.APIKeyService
-	usageRecordWorkerPool      *service.UsageRecordWorkerPool
-	errorPassthroughService    *service.ErrorPassthroughService
-	contentModerationService   *service.ContentModerationService
+	compositeResolver          *approuting.CompositeRouteResolver
+	gatewayService             *gatewaycore.OpenAIGatewayService
+	billingCacheService        *appbilling.BillingCacheService
+	apiKeyService              *identity.APIKeyService
+	usageRecordWorkerPool      *appbilling.UsageRecordWorkerPool
+	errorPassthroughService    *errorpolicy.ErrorPassthroughService
+	contentModerationService   *content.ContentModerationService
 	securityAuditCoordinator   *securityaudit.Coordinator
 	grokMediaEligibilityProber grokMediaEligibilityProber
-	opsService                 *service.OpsService
+	opsService                 *ops.OpsService
 	concurrencyHelper          *ConcurrencyHelper
 	imageLimiter               *imageConcurrencyLimiter
 	maxAccountSwitches         int
@@ -37,28 +45,28 @@ type grokMediaEligibilityProber interface {
 
 const maxOpenAIFirstOutputTimeoutSwitches = 1
 
-func openAIForwardSucceededForScheduling(result *service.OpenAIForwardResult) bool {
+func openAIForwardSucceededForScheduling(result *domain.OpenAIForwardResult) bool {
 	return result.SucceededForScheduling()
 }
 
-func openAIFirstTokenForTTFT(result *service.OpenAIForwardResult, imageIntent bool) *int {
+func openAIFirstTokenForTTFT(result *domain.OpenAIForwardResult, imageIntent bool) *int {
 	if result == nil || imageIntent || result.ImageCount > 0 {
 		return nil
 	}
 	return result.FirstTokenMs
 }
-func resolveOpenAIMessagesDispatchMappedModel(apiKey *service.APIKey, requestedModel string) string {
+func resolveOpenAIMessagesDispatchMappedModel(apiKey *domain.APIKey, requestedModel string) string {
 	if apiKey == nil || apiKey.Group == nil {
 		return ""
 	}
 	return strings.TrimSpace(apiKey.Group.ResolveMessagesDispatchModel(requestedModel))
 }
 
-func resolveOpenAIMessagesDispatchMappedModelForContext(c *gin.Context, apiKey *service.APIKey, requestedModel string) string {
-	if apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != service.PlatformComposite || c == nil || c.Request == nil {
+func resolveOpenAIMessagesDispatchMappedModelForContext(c *gin.Context, apiKey *domain.APIKey, requestedModel string) string {
+	if apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != domain.PlatformComposite || c == nil || c.Request == nil {
 		return resolveOpenAIMessagesDispatchMappedModel(apiKey, requestedModel)
 	}
-	target, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context())
+	target, ok := approuting.ResolvedTargetPlatformFromContext(c.Request.Context())
 	if !ok {
 		return resolveOpenAIMessagesDispatchMappedModel(apiKey, requestedModel)
 	}
@@ -66,8 +74,8 @@ func resolveOpenAIMessagesDispatchMappedModelForContext(c *gin.Context, apiKey *
 	// feed OpenAI defaults into Grok/CN scheduling, which would select the wrong
 	// account pool and add avoidable candidate scans.
 	switch {
-	case target == service.PlatformGrok:
-		return (&service.Group{Platform: service.PlatformGrok}).ResolveMessagesDispatchModel(requestedModel)
+	case target == domain.PlatformGrok:
+		return (&domain.Group{Platform: domain.PlatformGrok}).ResolveMessagesDispatchModel(requestedModel)
 	case isMultiProtocolAPIKeyPlatform(target):
 		return ""
 	default:
@@ -76,7 +84,7 @@ func resolveOpenAIMessagesDispatchMappedModelForContext(c *gin.Context, apiKey *
 }
 
 func isMultiProtocolAPIKeyPlatform(platform string) bool {
-	return service.IsMultiProtocolAPIKeyProvider(strings.ToLower(strings.TrimSpace(platform)))
+	return domain.IsMultiProtocolAPIKeyProvider(strings.ToLower(strings.TrimSpace(platform)))
 }
 
 type openAIModelBodyReplaceFunc func([]byte, string) []byte
@@ -93,7 +101,7 @@ func seedOpenAIForwardImageIntentHint(c *gin.Context, channelMapped bool, imageI
 		// 渠道映射改变了规范请求，保持 unknown，由 Forward 按映射后的 model/body 初始化。
 		return
 	}
-	service.SetOpenAIImageIntentHint(c, imageIntent)
+	gatewaycore.SetOpenAIImageIntentHint(c, imageIntent)
 }
 
 func openAIResponsesRequiredCapability(
@@ -102,18 +110,18 @@ func openAIResponsesRequiredCapability(
 	requestedModel string,
 	channelMapped bool,
 	mappedModel string,
-) service.OpenAIEndpointCapability {
-	if !imageIntent || requestPlatform != service.PlatformOpenAI {
-		return service.OpenAIEndpointCapabilityChatCompletions
+) domain.OpenAIEndpointCapability {
+	if !imageIntent || requestPlatform != domain.PlatformOpenAI {
+		return domain.OpenAIEndpointCapabilityChatCompletions
 	}
 	effectiveModel := strings.TrimSpace(requestedModel)
 	if channelMapped {
 		effectiveModel = strings.TrimSpace(mappedModel)
 	}
-	if service.IsGPTImageGenerationModel(effectiveModel) {
-		return service.OpenAIEndpointCapabilityResponsesOrForcedImageAPI
+	if domain.IsGPTImageGenerationModel(effectiveModel) {
+		return domain.OpenAIEndpointCapabilityResponsesOrForcedImageAPI
 	}
-	return service.OpenAIEndpointCapabilityResponses
+	return domain.OpenAIEndpointCapabilityResponses
 }
 
 // openAIResponsesRequiredCapabilityForRequest extends the image capability
@@ -125,9 +133,9 @@ func openAIResponsesRequiredCapabilityForRequest(
 	requestedModel string,
 	channelMapped bool,
 	mappedModel string,
-) service.OpenAIEndpointCapability {
-	if needsResponses && requestPlatform == service.PlatformOpenAI {
-		return service.OpenAIEndpointCapabilityResponses
+) domain.OpenAIEndpointCapability {
+	if needsResponses && requestPlatform == domain.PlatformOpenAI {
+		return domain.OpenAIEndpointCapabilityResponses
 	}
 	return openAIResponsesRequiredCapability(
 		imageIntent,
@@ -169,10 +177,10 @@ func usageRecordContext(parent context.Context, base context.Context) context.Co
 	if requestID, _ := parent.Value(ctxkey.UsageBillingRequestID).(string); strings.TrimSpace(requestID) != "" {
 		base = context.WithValue(base, ctxkey.UsageBillingRequestID, strings.TrimSpace(requestID))
 	}
-	return service.WithRequestedReasoningEffort(base, service.RequestedReasoningEffortFromContext(parent))
+	return gatewaycore.WithRequestedReasoningEffort(base, gatewaycore.RequestedReasoningEffortFromContext(parent))
 }
 
-func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecordTask) service.UsageRecordTask {
+func wrapUsageRecordTaskContext(parent context.Context, task appbilling.UsageRecordTask) appbilling.UsageRecordTask {
 	if task == nil {
 		return nil
 	}
@@ -182,36 +190,36 @@ func wrapUsageRecordTaskContext(parent context.Context, task service.UsageRecord
 	}
 }
 
-func openAICompatibleRequestPlatform(ctx context.Context, apiKey *service.APIKey) string {
-	if platform, ok := service.ResolvedTargetPlatformFromContext(ctx); ok {
-		if platform == service.PlatformGrok || service.IsMultiProtocolAPIKeyProvider(platform) {
+func openAICompatibleRequestPlatform(ctx context.Context, apiKey *domain.APIKey) string {
+	if platform, ok := approuting.ResolvedTargetPlatformFromContext(ctx); ok {
+		if platform == domain.PlatformGrok || domain.IsMultiProtocolAPIKeyProvider(platform) {
 			return platform
 		}
-		return service.PlatformOpenAI
+		return domain.PlatformOpenAI
 	}
 	if apiKey != nil && apiKey.Group != nil &&
-		(apiKey.Group.Platform == service.PlatformGrok || service.IsMultiProtocolAPIKeyProvider(apiKey.Group.Platform)) {
+		(apiKey.Group.Platform == domain.PlatformGrok || domain.IsMultiProtocolAPIKeyProvider(apiKey.Group.Platform)) {
 		return apiKey.Group.Platform
 	}
-	return service.PlatformOpenAI
+	return domain.PlatformOpenAI
 }
 
-func allowOpenAICompatibleMessagesDispatch(c *gin.Context, apiKey *service.APIKey) bool {
+func allowOpenAICompatibleMessagesDispatch(c *gin.Context, apiKey *domain.APIKey) bool {
 	if apiKey == nil || apiKey.Group == nil {
 		return true
 	}
-	if apiKey.Group.Platform == service.PlatformGrok || service.IsMultiProtocolAPIKeyProvider(apiKey.Group.Platform) {
+	if apiKey.Group.Platform == domain.PlatformGrok || domain.IsMultiProtocolAPIKeyProvider(apiKey.Group.Platform) {
 		return true
 	}
 	// Composite routes resolve the target platform before the handler runs.
 	// Grok Messages dispatch is an inherent capability of that target; OpenAI
 	// targets continue to honor the composite group's explicit opt-in.
-	if apiKey.Group.Platform == service.PlatformComposite {
+	if apiKey.Group.Platform == domain.PlatformComposite {
 		if _, pool := compositeAccountPoolCandidates(c); pool {
 			return true // selected OpenAI accounts enforce the opt-in per attempt
 		}
 		if c != nil && c.Request != nil {
-			if target, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context()); ok && (target == service.PlatformGrok || isMultiProtocolAPIKeyPlatform(target)) {
+			if target, ok := approuting.ResolvedTargetPlatformFromContext(c.Request.Context()); ok && (target == domain.PlatformGrok || isMultiProtocolAPIKeyPlatform(target)) {
 				return true
 			}
 		}
@@ -219,25 +227,25 @@ func allowOpenAICompatibleMessagesDispatch(c *gin.Context, apiKey *service.APIKe
 	return apiKey.Group.AllowMessagesDispatch
 }
 
-func openAICompatibleTextTargetAllowed(c *gin.Context, apiKey *service.APIKey, model string) bool {
+func openAICompatibleTextTargetAllowed(c *gin.Context, apiKey *domain.APIKey, model string) bool {
 	return compositeTargetPlatformAllowed(c, apiKey, model,
-		service.PlatformOpenAI, service.PlatformGrok,
-		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline,
-		service.PlatformOllamaCloud,
+		domain.PlatformOpenAI, domain.PlatformGrok,
+		domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax,
+		domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline,
+		domain.PlatformOllamaCloud,
 	)
 }
 
 // NewOpenAIGatewayHandler creates a new OpenAIGatewayHandler
 func NewOpenAIGatewayHandler(
-	gatewayService *service.OpenAIGatewayService,
-	concurrencyService *service.ConcurrencyService,
-	billingCacheService *service.BillingCacheService,
-	apiKeyService *service.APIKeyService,
-	usageRecordWorkerPool *service.UsageRecordWorkerPool,
-	errorPassthroughService *service.ErrorPassthroughService,
-	contentModerationService *service.ContentModerationService,
-	opsService *service.OpsService,
+	gatewayService *gatewaycore.OpenAIGatewayService,
+	concurrencyService *appscheduler.ConcurrencyService,
+	billingCacheService *appbilling.BillingCacheService,
+	apiKeyService *identity.APIKeyService,
+	usageRecordWorkerPool *appbilling.UsageRecordWorkerPool,
+	errorPassthroughService *errorpolicy.ErrorPassthroughService,
+	contentModerationService *content.ContentModerationService,
+	opsService *ops.OpsService,
 	cfg *config.Config,
 ) *OpenAIGatewayHandler {
 	pingInterval := defaultPingInterval

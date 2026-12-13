@@ -9,7 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai_compat"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -92,7 +98,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		return
 	}
 	if cappedBody, changed, policyErr := applyAnthropicCompatEffortPolicyForRequest(c, apiKey, body); policyErr != nil {
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalPolicyDenied)
 		h.responsesErrorResponse(c, http.StatusForbidden, "permission_error", policyErr.Error())
 		return
 	} else if changed {
@@ -118,11 +124,11 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		)
 		return
 	}
-	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(reqStream, false)))
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeFromLegacy(reqStream, false)))
 	requestCtx := c.Request.Context()
-	requestCtx, pricingAt := service.WithGatewayTokenRequestPricing(requestCtx)
-	if service.IsImageGenerationIntentForPlatformValidated("/v1/responses", reqModel, body, openAICompatibleRequestPlatform(c.Request.Context(), apiKey)) {
-		requestCtx = service.WithOpenAIImageGenerationIntent(requestCtx)
+	requestCtx, pricingAt := appscheduler.WithGatewayTokenRequestPricing(requestCtx)
+	if gatewaycore.IsImageGenerationIntentForPlatformValidated("/v1/responses", reqModel, body, openAICompatibleRequestPlatform(c.Request.Context(), apiKey)) {
+		requestCtx = domain.WithOpenAIImageGenerationIntent(requestCtx)
 	}
 	c.Request = c.Request.WithContext(requestCtx)
 
@@ -144,26 +150,26 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	// 解析渠道级模型映射
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(requestCtx, apiKey.GroupID, reqModel)
 	if compositePoolAttemptPolicyApplies(c, apiKey) {
-		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+		channelMapping = appbilling.ChannelMappingResult{MappedModel: reqModel}
 	}
 
 	if geminiImageGenerationRejected(c, apiKey, nil, reqModel, channelMapping.MappedModel) {
-		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.ImageGenerationPermissionMessage())
+		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", gatewayprotocol.ImageGenerationPermissionMessage())
 		return
 	}
-	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, reqModel, body); decision != nil && !decision.AllowNextStage {
+	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIResponses, reqModel, body); decision != nil && !decision.AllowNextStage {
 		h.responsesSecurityAuditError(c, decision)
 		return
 	}
 
 	// Error passthrough binding
 	if h.errorPassthroughService != nil {
-		service.BindErrorPassthroughService(c, h.errorPassthroughService)
+		errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
 	}
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 
-	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
+	ops.SetOpsLatencyMs(c, ops.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
 
 	userReleaseFunc, err := h.concurrencyHelper.AcquireUserSlotWithWait(c, subject.UserID, subject.Concurrency, reqStream, &streamStarted)
 	if err != nil {
@@ -179,7 +185,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	}
 
 	// 2. Re-check billing
-	if err := h.billingCacheService.CheckBillingEligibility(requestCtx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(requestCtx, apiKey)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(requestCtx, apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(requestCtx, apiKey)); err != nil {
 		reqLog.Info("gateway.responses.billing_check_failed", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
@@ -202,12 +208,12 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 
 	// Parse request for session hash
 	// body was validated above and only rewritten through sjson since then.
-	bodyRef := service.NewRequestBodyRef(body)
-	parsedReq, _ := service.ParseGatewayRequestValidated(bodyRef, "responses")
+	bodyRef := gatewayprotocol.NewRequestBodyRef(body)
+	parsedReq, _ := gatewayprotocol.ParseGatewayRequestValidated(bodyRef, "responses")
 	if parsedReq == nil {
-		parsedReq = &service.ParsedRequest{Model: reqModel, Stream: reqStream, Body: bodyRef}
+		parsedReq = &gatewayprotocol.ParsedRequest{Model: reqModel, Stream: reqStream, Body: bodyRef}
 	}
-	parsedReq.SessionContext = &service.SessionContext{
+	parsedReq.SessionContext = &gatewayprotocol.SessionContext{
 		ClientIP:  ip.GetClientIP(c),
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
@@ -235,7 +241,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				return
 			}
 
-			if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+			if errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later")
 				return
 			}
@@ -272,7 +278,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		if fallbackSelected {
 			schedulingCtx, schedulingGroupID = selectionCtx, schedulingKey.GroupID
 		}
-		if (routing.CompositePoolActive(selectionCtx) || (fallbackSelected && schedulingKey.Group != nil && schedulingKey.Group.Platform == service.PlatformComposite)) && compositePoolAccountDelegatesResponsesToOpenAI(account) && strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()) != "" {
+		if (routing.CompositePoolActive(selectionCtx) || (fallbackSelected && schedulingKey.Group != nil && schedulingKey.Group.Platform == domain.PlatformComposite)) && compositePoolAccountDelegatesResponsesToOpenAI(account) && strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()) != "" {
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()
 			}
@@ -322,7 +328,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				if accountReleaseFunc != nil {
 					accountReleaseFunc()
 				}
-				if errors.Is(err, service.ErrAccountSchedulingChanged) {
+				if errors.Is(err, gatewaycore.ErrAccountSchedulingChanged) {
 					reqLog.Info("gateway.responses.account_reschedule_after_wait", zap.Int64("account_id", account.ID))
 					fs.ExcludeAccount(account.ID)
 					continue
@@ -332,7 +338,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				return
 			}
 		}
-		admissionCtx := service.ContextWithSelectionProfitGate(requestCtx, selection)
+		admissionCtx := appscheduler.ContextWithSelectionProfitGate(requestCtx, selection)
 		latest, vetoed, reason := h.gatewayService.GatewayProfitControlVetoLatest(admissionCtx, account)
 		if vetoed {
 			if accountReleaseFunc != nil {
@@ -359,7 +365,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		attemptChannelMapping := channelMapping
 		billingChannelMapping := channelMapping
 		delegatedForward := false
-		var delegatedResult *service.OpenAIForwardResult
+		var delegatedResult *domain.OpenAIForwardResult
 		if routing.CompositePoolActive(attemptCtx) {
 			policy := evaluateCompositePoolAttemptPolicyForBillingGroup(attemptCtx, h.billingCacheService, h.openAIGatewayService, apiKey, schedulingKey, subscription, account, reqModel, false)
 			if policy.Failure.denied() {
@@ -376,7 +382,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		}
 		if fallbackSelected && !routing.CompositePoolActive(selectionCtx) {
 			model := reqModel
-			if rewritten, ok := service.ResolvedUpstreamModelFromContext(selectionCtx); ok {
+			if rewritten, ok := routing.ResolvedUpstreamModelFromContext(selectionCtx); ok {
 				model = rewritten
 			}
 			attemptChannelMapping, _ = h.gatewayService.ResolveChannelMappingAndRestrict(selectionCtx, schedulingKey.GroupID, model)
@@ -408,13 +414,13 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
 			}
-			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+			ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalPolicyDenied)
 			h.responsesErrorResponse(c, http.StatusForbidden, "permission_error", policyErr.Error())
 			return
 		} else if changed {
 			forwardBody = policyBody
 		}
-		var result *service.ForwardResult
+		var result *domain.ForwardResult
 		setActualUpstreamEndpoint(c, "")
 		if (routing.CompositePoolActive(selectionCtx) || fallbackSelected) && compositePoolAccountDelegatesResponsesToOpenAI(account) {
 			delegatedForward = true
@@ -428,7 +434,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			delegatedResult, err = h.openAIGatewayService.Forward(attemptCtx, c, account, forwardBody)
 			result = adaptOpenAIForwardResultToForwardResult(delegatedResult)
 			h.recordDelegatedCyberPolicyIfMarked(attemptCtx, c, apiKey, account, subscription, reqModel, forwardBody, err != nil, attemptChannelMapping)
-		} else if account.Platform == service.PlatformGemini {
+		} else if account.Platform == domain.PlatformGemini {
 			if h.geminiCompatService == nil {
 				if accountReleaseFunc != nil {
 					accountReleaseFunc()
@@ -457,23 +463,23 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 
 		// 提交 usage 记录。成功路径与"流中断但 Forward 已观测到 usage 的部分结果"
 		// 错误路径共用；failover 错误恒定 result=nil，不会重复计费。
-		submitForwardUsage := func(result *service.ForwardResult) {
+		submitForwardUsage := func(result *domain.ForwardResult) {
 			if delegatedResult != nil {
-				h.submitDelegatedOpenAIUsage(c, delegatedOpenAIUsage{Result: delegatedResult, APIKey: apiKey, Account: account, Subscription: subscription, QuotaPlatform: service.QuotaPlatform(attemptCtx, apiKey), PricingAt: pricingAt, RequestPayloadHash: service.HashUsageRequestPayload(body), ChannelUsageFields: clientRequestedUsageFields(c, billingChannelMapping, reqModel, delegatedResult.UpstreamModel)})
+				h.submitDelegatedOpenAIUsage(c, delegatedOpenAIUsage{Result: delegatedResult, APIKey: apiKey, Account: account, Subscription: subscription, QuotaPlatform: gatewaycore.QuotaPlatform(attemptCtx, apiKey), PricingAt: pricingAt, RequestPayloadHash: appbilling.HashUsageRequestPayload(body), ChannelUsageFields: clientRequestedUsageFields(c, billingChannelMapping, reqModel, delegatedResult.UpstreamModel)})
 				return
 			}
 
 			userAgent := c.GetHeader("User-Agent")
 			clientIP := ip.GetClientIP(c)
-			requestPayloadHash := service.HashUsageRequestPayload(body)
+			requestPayloadHash := appbilling.HashUsageRequestPayload(body)
 			inboundEndpoint := GetInboundEndpoint(c)
 			upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
 
-			quotaPlatform := service.QuotaPlatform(attemptCtx, apiKey)
-			sessionID := service.ExtractClientSessionID(c)
+			quotaPlatform := gatewaycore.QuotaPlatform(attemptCtx, apiKey)
+			sessionID := gatewaycore.ExtractClientSessionID(c)
 			channelUsageFields := clientRequestedUsageFields(c, billingChannelMapping, reqModel, result.UpstreamModel)
 			h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
-				if err := h.gatewayService.RecordUsage(ctx, &service.RecordUsageInput{
+				if err := h.gatewayService.RecordUsage(ctx, &gatewaycore.RecordUsageInput{
 					Result:             result,
 					QuotaPlatform:      quotaPlatform,
 					APIKey:             apiKey,
@@ -499,7 +505,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		}
 
 		if err != nil {
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if h.gatewayService.IsDistillationGroupRequest(c, account) {
 					h.handleResponsesFailoverExhausted(c, failoverErr, streamStarted)
@@ -571,7 +577,7 @@ func (h *GatewayHandler) responsesInvalidRequestParamErrorResponse(c *gin.Contex
 }
 
 // handleResponsesFailoverExhausted writes a failover-exhausted error in Responses format.
-func (h *GatewayHandler) handleResponsesFailoverExhausted(c *gin.Context, lastErr *service.UpstreamFailoverError, streamStarted bool) {
+func (h *GatewayHandler) handleResponsesFailoverExhausted(c *gin.Context, lastErr *domain.UpstreamFailoverError, streamStarted bool) {
 	if streamStarted {
 		return // Can't write error after stream started
 	}
@@ -579,7 +585,7 @@ func (h *GatewayHandler) handleResponsesFailoverExhausted(c *gin.Context, lastEr
 		copyFailoverRetryAfter(c, lastErr.ResponseHeaders)
 	}
 	if lastErr != nil && lastErr.IsOpenAIInvalidPromptPolicyError() {
-		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", service.OpenAIInvalidPromptPolicyClientMessage)
+		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", gatewayprotocol.OpenAIInvalidPromptPolicyClientMessage)
 		return
 	}
 	if lastErr != nil && lastErr.IsCredentialFailure() {
@@ -591,9 +597,9 @@ func (h *GatewayHandler) handleResponsesFailoverExhausted(c *gin.Context, lastEr
 	if lastErr != nil && lastErr.StatusCode > 0 {
 		statusCode = lastErr.StatusCode
 	}
-	if lastErr != nil && service.IsOpenAISilentRefusalErrorBody(lastErr.ResponseBody) {
-		service.SetOpsUpstreamError(c, statusCode, service.OpenAISilentRefusalClientMessage(), "")
-		h.responsesErrorResponse(c, http.StatusBadGateway, "upstream_error", service.OpenAISilentRefusalClientMessage())
+	if lastErr != nil && gatewaycore.IsOpenAISilentRefusalErrorBody(lastErr.ResponseBody) {
+		ops.SetOpsUpstreamError(c, statusCode, gatewaycore.OpenAISilentRefusalClientMessage(), "")
+		h.responsesErrorResponse(c, http.StatusBadGateway, "upstream_error", gatewaycore.OpenAISilentRefusalClientMessage())
 		return
 	}
 	h.responsesErrorResponse(c, statusCode, "server_error", "All available accounts exhausted")

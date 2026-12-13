@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appdatamanagement "github.com/DR-lin-eng/sub2api-no2api/internal/application/datamanagement"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -17,29 +17,29 @@ type DataManagementHandler struct {
 	dataManagementService dataManagementService
 }
 
-func NewDataManagementHandler(dataManagementService *service.DataManagementService) *DataManagementHandler {
+func NewDataManagementHandler(dataManagementService *appdatamanagement.DataManagementService) *DataManagementHandler {
 	return &DataManagementHandler{dataManagementService: dataManagementService}
 }
 
 type dataManagementService interface {
-	GetConfig(ctx context.Context) (service.DataManagementConfig, error)
-	UpdateConfig(ctx context.Context, cfg service.DataManagementConfig) (service.DataManagementConfig, error)
-	ValidateS3(ctx context.Context, cfg service.DataManagementS3Config) (service.DataManagementTestS3Result, error)
-	CreateBackupJob(ctx context.Context, input service.DataManagementCreateBackupJobInput) (service.DataManagementBackupJob, error)
-	ListSourceProfiles(ctx context.Context, sourceType string) ([]service.DataManagementSourceProfile, error)
-	CreateSourceProfile(ctx context.Context, input service.DataManagementCreateSourceProfileInput) (service.DataManagementSourceProfile, error)
-	UpdateSourceProfile(ctx context.Context, input service.DataManagementUpdateSourceProfileInput) (service.DataManagementSourceProfile, error)
+	GetConfig(ctx context.Context) (appdatamanagement.DataManagementConfig, error)
+	UpdateConfig(ctx context.Context, cfg appdatamanagement.DataManagementConfig) (appdatamanagement.DataManagementConfig, error)
+	ValidateS3(ctx context.Context, cfg appdatamanagement.DataManagementS3Config) (appdatamanagement.DataManagementTestS3Result, error)
+	CreateBackupJob(ctx context.Context, input appdatamanagement.DataManagementCreateBackupJobInput) (appdatamanagement.DataManagementBackupJob, error)
+	ListSourceProfiles(ctx context.Context, sourceType string) ([]appdatamanagement.DataManagementSourceProfile, error)
+	CreateSourceProfile(ctx context.Context, input appdatamanagement.DataManagementCreateSourceProfileInput) (appdatamanagement.DataManagementSourceProfile, error)
+	UpdateSourceProfile(ctx context.Context, input appdatamanagement.DataManagementUpdateSourceProfileInput) (appdatamanagement.DataManagementSourceProfile, error)
 	DeleteSourceProfile(ctx context.Context, sourceType, profileID string) error
-	SetActiveSourceProfile(ctx context.Context, sourceType, profileID string) (service.DataManagementSourceProfile, error)
-	ListS3Profiles(ctx context.Context) ([]service.DataManagementS3Profile, error)
-	CreateS3Profile(ctx context.Context, input service.DataManagementCreateS3ProfileInput) (service.DataManagementS3Profile, error)
-	UpdateS3Profile(ctx context.Context, input service.DataManagementUpdateS3ProfileInput) (service.DataManagementS3Profile, error)
+	SetActiveSourceProfile(ctx context.Context, sourceType, profileID string) (appdatamanagement.DataManagementSourceProfile, error)
+	ListS3Profiles(ctx context.Context) ([]appdatamanagement.DataManagementS3Profile, error)
+	CreateS3Profile(ctx context.Context, input appdatamanagement.DataManagementCreateS3ProfileInput) (appdatamanagement.DataManagementS3Profile, error)
+	UpdateS3Profile(ctx context.Context, input appdatamanagement.DataManagementUpdateS3ProfileInput) (appdatamanagement.DataManagementS3Profile, error)
 	DeleteS3Profile(ctx context.Context, profileID string) error
-	SetActiveS3Profile(ctx context.Context, profileID string) (service.DataManagementS3Profile, error)
-	ListBackupJobs(ctx context.Context, input service.DataManagementListBackupJobsInput) (service.DataManagementListBackupJobsResult, error)
-	GetBackupJob(ctx context.Context, jobID string) (service.DataManagementBackupJob, error)
+	SetActiveS3Profile(ctx context.Context, profileID string) (appdatamanagement.DataManagementS3Profile, error)
+	ListBackupJobs(ctx context.Context, input appdatamanagement.DataManagementListBackupJobsInput) (appdatamanagement.DataManagementListBackupJobsResult, error)
+	GetBackupJob(ctx context.Context, jobID string) (appdatamanagement.DataManagementBackupJob, error)
 	EnsureAgentEnabled(ctx context.Context) error
-	GetAgentHealth(ctx context.Context) service.DataManagementAgentHealth
+	GetAgentHealth(ctx context.Context) appdatamanagement.DataManagementAgentHealth
 }
 
 type TestS3ConnectionRequest struct {
@@ -63,15 +63,15 @@ type CreateBackupJobRequest struct {
 }
 
 type CreateSourceProfileRequest struct {
-	ProfileID string                             `json:"profile_id" binding:"required"`
-	Name      string                             `json:"name" binding:"required"`
-	Config    service.DataManagementSourceConfig `json:"config" binding:"required"`
-	SetActive bool                               `json:"set_active"`
+	ProfileID string                                       `json:"profile_id" binding:"required"`
+	Name      string                                       `json:"name" binding:"required"`
+	Config    appdatamanagement.DataManagementSourceConfig `json:"config" binding:"required"`
+	SetActive bool                                         `json:"set_active"`
 }
 
 type UpdateSourceProfileRequest struct {
-	Name   string                             `json:"name" binding:"required"`
-	Config service.DataManagementSourceConfig `json:"config" binding:"required"`
+	Name   string                                       `json:"name" binding:"required"`
+	Config appdatamanagement.DataManagementSourceConfig `json:"config" binding:"required"`
 }
 
 type CreateS3ProfileRequest struct {
@@ -132,7 +132,7 @@ func (h *DataManagementHandler) GetConfig(c *gin.Context) {
 }
 
 func (h *DataManagementHandler) UpdateConfig(c *gin.Context) {
-	var req service.DataManagementConfig
+	var req appdatamanagement.DataManagementConfig
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -159,7 +159,7 @@ func (h *DataManagementHandler) TestS3(c *gin.Context) {
 	if !h.requireAgentEnabled(c) {
 		return
 	}
-	result, err := h.dataManagementService.ValidateS3(c.Request.Context(), service.DataManagementS3Config{
+	result, err := h.dataManagementService.ValidateS3(c.Request.Context(), appdatamanagement.DataManagementS3Config{
 		Enabled:         true,
 		Endpoint:        req.Endpoint,
 		Region:          req.Region,
@@ -193,7 +193,7 @@ func (h *DataManagementHandler) CreateBackupJob(c *gin.Context) {
 	if subject, ok := middleware2.GetAuthSubjectFromContext(c); ok {
 		triggeredBy = "admin:" + strconv.FormatInt(subject.UserID, 10)
 	}
-	job, err := h.dataManagementService.CreateBackupJob(c.Request.Context(), service.DataManagementCreateBackupJobInput{
+	job, err := h.dataManagementService.CreateBackupJob(c.Request.Context(), appdatamanagement.DataManagementCreateBackupJobInput{
 		BackupType:     req.BackupType,
 		UploadToS3:     req.UploadToS3,
 		S3ProfileID:    req.S3ProfileID,
@@ -247,7 +247,7 @@ func (h *DataManagementHandler) CreateSourceProfile(c *gin.Context) {
 	if !h.requireAgentEnabled(c) {
 		return
 	}
-	profile, err := h.dataManagementService.CreateSourceProfile(c.Request.Context(), service.DataManagementCreateSourceProfileInput{
+	profile, err := h.dataManagementService.CreateSourceProfile(c.Request.Context(), appdatamanagement.DataManagementCreateSourceProfileInput{
 		SourceType: sourceType,
 		ProfileID:  req.ProfileID,
 		Name:       req.Name,
@@ -282,7 +282,7 @@ func (h *DataManagementHandler) UpdateSourceProfile(c *gin.Context) {
 	if !h.requireAgentEnabled(c) {
 		return
 	}
-	profile, err := h.dataManagementService.UpdateSourceProfile(c.Request.Context(), service.DataManagementUpdateSourceProfileInput{
+	profile, err := h.dataManagementService.UpdateSourceProfile(c.Request.Context(), appdatamanagement.DataManagementUpdateSourceProfileInput{
 		SourceType: sourceType,
 		ProfileID:  profileID,
 		Name:       req.Name,
@@ -364,11 +364,11 @@ func (h *DataManagementHandler) CreateS3Profile(c *gin.Context) {
 		return
 	}
 
-	profile, err := h.dataManagementService.CreateS3Profile(c.Request.Context(), service.DataManagementCreateS3ProfileInput{
+	profile, err := h.dataManagementService.CreateS3Profile(c.Request.Context(), appdatamanagement.DataManagementCreateS3ProfileInput{
 		ProfileID: req.ProfileID,
 		Name:      req.Name,
 		SetActive: req.SetActive,
-		S3: service.DataManagementS3Config{
+		S3: appdatamanagement.DataManagementS3Config{
 			Enabled:         req.Enabled,
 			Endpoint:        req.Endpoint,
 			Region:          req.Region,
@@ -404,10 +404,10 @@ func (h *DataManagementHandler) UpdateS3Profile(c *gin.Context) {
 		return
 	}
 
-	profile, err := h.dataManagementService.UpdateS3Profile(c.Request.Context(), service.DataManagementUpdateS3ProfileInput{
+	profile, err := h.dataManagementService.UpdateS3Profile(c.Request.Context(), appdatamanagement.DataManagementUpdateS3ProfileInput{
 		ProfileID: profileID,
 		Name:      req.Name,
-		S3: service.DataManagementS3Config{
+		S3: appdatamanagement.DataManagementS3Config{
 			Enabled:         req.Enabled,
 			Endpoint:        req.Endpoint,
 			Region:          req.Region,
@@ -476,7 +476,7 @@ func (h *DataManagementHandler) ListBackupJobs(c *gin.Context) {
 		pageSize = int32(v)
 	}
 
-	result, err := h.dataManagementService.ListBackupJobs(c.Request.Context(), service.DataManagementListBackupJobsInput{
+	result, err := h.dataManagementService.ListBackupJobs(c.Request.Context(), appdatamanagement.DataManagementListBackupJobsInput{
 		PageSize:   pageSize,
 		PageToken:  c.Query("page_token"),
 		Status:     c.Query("status"),
@@ -510,9 +510,9 @@ func (h *DataManagementHandler) GetBackupJob(c *gin.Context) {
 func (h *DataManagementHandler) requireAgentEnabled(c *gin.Context) bool {
 	if h.dataManagementService == nil {
 		err := infraerrors.ServiceUnavailable(
-			service.DataManagementAgentUnavailableReason,
+			appdatamanagement.DataManagementAgentUnavailableReason,
 			"data management agent service is not configured",
-		).WithMetadata(map[string]string{"socket_path": service.DefaultDataManagementAgentSocketPath})
+		).WithMetadata(map[string]string{"socket_path": appdatamanagement.DefaultDataManagementAgentSocketPath})
 		response.ErrorFrom(c, err)
 		return false
 	}
@@ -525,12 +525,12 @@ func (h *DataManagementHandler) requireAgentEnabled(c *gin.Context) bool {
 	return true
 }
 
-func (h *DataManagementHandler) getAgentHealth(c *gin.Context) service.DataManagementAgentHealth {
+func (h *DataManagementHandler) getAgentHealth(c *gin.Context) appdatamanagement.DataManagementAgentHealth {
 	if h.dataManagementService == nil {
-		return service.DataManagementAgentHealth{
+		return appdatamanagement.DataManagementAgentHealth{
 			Enabled:    false,
-			Reason:     service.DataManagementAgentUnavailableReason,
-			SocketPath: service.DefaultDataManagementAgentSocketPath,
+			Reason:     appdatamanagement.DataManagementAgentUnavailableReason,
+			SocketPath: appdatamanagement.DefaultDataManagementAgentSocketPath,
 		}
 	}
 	return h.dataManagementService.GetAgentHealth(c.Request.Context())

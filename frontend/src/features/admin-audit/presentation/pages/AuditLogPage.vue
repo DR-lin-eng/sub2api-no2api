@@ -354,7 +354,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { adminAPI, type AuditLog } from '@/api/admin'
+import { auditAPI, type AuditLog } from '@/features/admin-audit/data/datasources/adminAuditDatasource'
 import { getStatus as getTotpStatus } from '@/features/profile/data/datasources/totpDatasource'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import TablePageLayout from '@/common/widgets/layout/TablePageLayout.vue'
@@ -365,7 +365,7 @@ import Select from '@/common/widgets/forms/Select.vue'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/core/stores/appStore'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -536,7 +536,7 @@ function buildQuery() {
 async function fetchLogs() {
   loading.value = true
   try {
-    const res = await adminAPI.audit.list(buildQuery())
+    const res = await auditAPI.list(buildQuery())
     logs.value = res.items
     total.value = res.total
   } catch (err: any) {
@@ -586,7 +586,7 @@ async function openDetail(id: number) {
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await adminAPI.audit.get(id)
+    detail.value = await auditAPI.get(id)
   } catch (err: any) {
     appStore.showError(err?.message || t('admin.audit.loadFailed'))
     detailVisible.value = false
@@ -645,7 +645,7 @@ async function submitClear() {
   if (clearTotpCode.value.length !== 6) return
   clearing.value = true
   try {
-    const res = await adminAPI.audit.clear(clearTotpCode.value)
+    const res = await auditAPI.clear(clearTotpCode.value)
     clearTotpVisible.value = false
     appStore.showSuccess(t('admin.audit.clearConfirm.success', { count: res.deleted }))
     search()

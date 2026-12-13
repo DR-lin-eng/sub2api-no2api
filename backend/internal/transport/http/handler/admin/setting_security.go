@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -12,12 +13,12 @@ import (
 
 func rejectDelegatedSMTPEndpointChange(
 	c *gin.Context,
-	previous *service.SystemSettings,
+	previous *appsettings.SystemSettings,
 	request *UpdateSettingsRequest,
 	sentFields map[string]json.RawMessage,
 ) bool {
 	role, ok := middleware.GetUserRoleFromContext(c)
-	if !ok || role == service.RoleAdmin || previous == nil || request == nil {
+	if !ok || role == domain.RoleAdmin || previous == nil || request == nil {
 		return false
 	}
 	if fieldSent(sentFields, "smtp_host") && strings.TrimSpace(request.SMTPHost) != strings.TrimSpace(previous.SMTPHost) {

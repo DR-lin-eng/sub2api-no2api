@@ -20,7 +20,8 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
@@ -373,7 +374,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 		}(),
 		oidcFallbackUsername(subject),
 	)
-	identityRef := service.PendingAuthIdentityKey{
+	identityRef := appidentity.PendingAuthIdentityKey{
 		ProviderType:    "oidc",
 		ProviderKey:     issuer,
 		ProviderSubject: subject,
@@ -523,16 +524,16 @@ func (h *AuthHandler) findOIDCCompatEmailUser(ctx context.Context, email string)
 
 	email = strings.TrimSpace(strings.ToLower(email))
 	if email == "" ||
-		strings.HasSuffix(email, service.LinuxDoConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.OIDCConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.WeChatConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.DingTalkConnectSyntheticEmailDomain) {
+		strings.HasSuffix(email, domain.LinuxDoConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.OIDCConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.WeChatConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.DingTalkConnectSyntheticEmailDomain) {
 		return nil, nil
 	}
 
 	userEntity, err := findUserByNormalizedEmail(ctx, client, email)
 	if err != nil {
-		if errors.Is(err, service.ErrUserNotFound) {
+		if errors.Is(err, domain.ErrUserNotFound) {
 			return nil, nil
 		}
 		return nil, infraerrors.InternalServer("COMPAT_EMAIL_LOOKUP_FAILED", "failed to look up compat email user").WithCause(err)
@@ -542,7 +543,7 @@ func (h *AuthHandler) findOIDCCompatEmailUser(ctx context.Context, email string)
 
 func (h *AuthHandler) createOIDCOAuthChoicePendingSession(
 	c *gin.Context,
-	identity service.PendingAuthIdentityKey,
+	identity appidentity.PendingAuthIdentityKey,
 	suggestedEmail string,
 	resolvedEmail string,
 	redirectTo string,
@@ -626,14 +627,14 @@ func (h *AuthHandler) CompleteOIDCOAuthRegistration(c *gin.Context) {
 	if err != nil {
 		clearOAuthPendingSessionCookie(c, secureCookie)
 		clearOAuthPendingBrowserCookie(c, secureCookie)
-		response.ErrorFrom(c, service.ErrPendingAuthSessionNotFound)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthSessionNotFound)
 		return
 	}
 	browserSessionKey, err := readOAuthPendingBrowserCookie(c)
 	if err != nil {
 		clearOAuthPendingSessionCookie(c, secureCookie)
 		clearOAuthPendingBrowserCookie(c, secureCookie)
-		response.ErrorFrom(c, service.ErrPendingAuthBrowserMismatch)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthBrowserMismatch)
 		return
 	}
 	pendingSvc, err := h.pendingIdentityService()
@@ -1181,7 +1182,7 @@ func oidcSyntheticEmailFromIdentityKey(identityKey string) string {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(identityKey))
-	return "oidc-" + hex.EncodeToString(sum[:16]) + service.OIDCConnectSyntheticEmailDomain
+	return "oidc-" + hex.EncodeToString(sum[:16]) + domain.OIDCConnectSyntheticEmailDomain
 }
 
 func oidcFallbackUsername(subject string) string {
@@ -1223,7 +1224,7 @@ func (h *AuthHandler) tryOIDCVerifiedEmailFastPath(
 	c *gin.Context,
 	frontendCallback string,
 	redirectTo string,
-	identity service.PendingAuthIdentityKey,
+	identity appidentity.PendingAuthIdentityKey,
 	compatEmail string,
 	username string,
 	upstreamClaims map[string]any,
@@ -1255,7 +1256,7 @@ func (h *AuthHandler) tryOIDCVerifiedEmailFastPath(
 		upstreamMetadata["synthetic_email"] = syntheticEmail
 	}
 	upstreamMetadata["email"] = verifiedEmail
-	input := service.EmailOAuthIdentityInput{
+	input := appidentity.EmailOAuthIdentityInput{
 		ProviderType:     strings.TrimSpace(identity.ProviderType),
 		ProviderKey:      strings.TrimSpace(identity.ProviderKey),
 		ProviderSubject:  strings.TrimSpace(identity.ProviderSubject),

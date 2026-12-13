@@ -147,7 +147,7 @@ import { useI18n } from 'vue-i18n'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
-import ModelWhitelistSelector from '@/features/admin-accounts/presentation/widgets/ModelWhitelistSelector.vue'
+import ModelWhitelistSelector from '@/features/admin-accounts/modelWhitelistSelector'
 import RiskControlOverviewCards from '@/features/admin-risk-control/presentation/widgets/RiskControlOverviewCards.vue'
 import RiskControlRuntimeCards from '@/features/admin-risk-control/presentation/widgets/RiskControlRuntimeCards.vue'
 import RiskControlRecordsPanel from '@/features/admin-risk-control/presentation/widgets/RiskControlRecordsPanel.vue'
@@ -165,7 +165,8 @@ import {
 } from '@/features/admin-risk-control/presentation/composables/useRiskControlApiKeys'
 import { useRiskControlConfig } from '@/features/admin-risk-control/presentation/composables/useRiskControlConfig'
 import { formatRiskNumber } from '@/features/admin-risk-control/presentation/composables/riskControlFormResolvers'
-import { adminAPI } from '@/api/admin'
+import { proxiesAPI } from '@/features/admin-proxies/data/datasources/adminProxiesDatasource'
+import { riskControlAPI } from '@/features/admin-risk-control/data/datasources/adminRiskControlDatasource'
 import { getAll as getAllAdminGroups } from '@/features/admin-groups/data/datasources/adminGroupQueries'
 import type {
   ContentModerationRuntimeStatus,
@@ -397,10 +398,10 @@ async function loadAll() {
   loading.value = true
   try {
     const [config, groupItems, runtimeStatus, proxyItems] = await Promise.all([
-      adminAPI.riskControl.getConfig(),
+      riskControlAPI.getConfig(),
       getAllAdminGroups(),
-      adminAPI.riskControl.getStatus(),
-      adminAPI.proxies.getAll().catch(() => [] as Proxy[]),
+      riskControlAPI.getStatus(),
+      proxiesAPI.getAll().catch(() => [] as Proxy[]),
       loadLogs(),
     ])
     applySavedConfig(config)
@@ -418,7 +419,7 @@ async function loadAll() {
 async function loadStatus(silent = true) {
   statusLoading.value = true
   try {
-    const runtimeStatus = await adminAPI.riskControl.getStatus()
+    const runtimeStatus = await riskControlAPI.getStatus()
     status.value = runtimeStatus
     prunePendingDeleteAPIKeyHashes()
   } catch (err: unknown) {

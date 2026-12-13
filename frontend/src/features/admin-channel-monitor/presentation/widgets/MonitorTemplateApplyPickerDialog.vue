@@ -91,7 +91,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
-import { adminAPI } from '@/api/admin'
+import { channelMonitorTemplateAPI } from '@/features/admin-channel-monitor/data/datasources/adminChannelMonitorTemplateDatasource'
 import type { AssociatedMonitorBrief } from '@/features/admin-channel-monitor/data/datasources/adminChannelMonitorTemplateDatasource'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 
@@ -134,7 +134,7 @@ async function fetchMonitors(id: number, version: number) {
   monitors.value = []
   selectedIds.value = []
   try {
-    const { items } = await adminAPI.channelMonitorTemplate.listAssociatedMonitors(id)
+    const { items } = await channelMonitorTemplateAPI.listAssociatedMonitors(id)
     if (version !== requestVersion) return
     monitors.value = items
     // 默认全选
@@ -165,7 +165,7 @@ async function handleApply() {
   if (props.templateId == null || selectedIds.value.length === 0 || submitting.value) return
   submitting.value = true
   try {
-    const { affected } = await adminAPI.channelMonitorTemplate.apply(
+    const { affected } = await channelMonitorTemplateAPI.apply(
       props.templateId,
       [...selectedIds.value],
     )

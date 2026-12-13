@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appgroups "github.com/DR-lin-eng/sub2api-no2api/internal/application/groups"
 )
 
 const (
@@ -22,7 +22,7 @@ func (r *dashboardAggregationRepository) SyncGroupUsageRollups(ctx context.Conte
 	if r == nil || r.sql == nil {
 		return nil
 	}
-	todayStart = service.GroupUsageTodayStart(todayStart)
+	todayStart = appgroups.GroupUsageTodayStart(todayStart)
 
 	needsSync, err := r.groupUsageRollupsNeedSync(ctx, todayStart)
 	if err != nil || !needsSync {
@@ -58,15 +58,15 @@ func (r *dashboardAggregationRepository) groupUsageRollupsNeedSync(ctx context.C
 	`, nil, &closedBefore, &timezoneName); err != nil {
 		return false, fmt.Errorf("read group usage rollup state: %w", err)
 	}
-	todayDate := service.GroupUsageDate(todayStart)
-	if timezoneName != service.GroupUsageTimezoneName() {
+	todayDate := appgroups.GroupUsageDate(todayStart)
+	if timezoneName != appgroups.GroupUsageTimezoneName() {
 		return true, nil
 	}
-	closedTime, err := service.ParseGroupUsageDate(closedBefore)
+	closedTime, err := appgroups.ParseGroupUsageDate(closedBefore)
 	if err != nil {
 		return false, fmt.Errorf("parse group usage rollup watermark %q: %w", closedBefore, err)
 	}
-	todayTime, err := service.ParseGroupUsageDate(todayDate)
+	todayTime, err := appgroups.ParseGroupUsageDate(todayDate)
 	if err != nil {
 		return false, err
 	}
@@ -106,17 +106,17 @@ func (r *dashboardAggregationRepository) syncGroupUsageRollupsInTx(ctx context.C
 		return fmt.Errorf("read group usage rollup watermark: %w", err)
 	}
 
-	todayDate := service.GroupUsageDate(todayStart)
-	timezoneName := service.GroupUsageTimezoneName()
+	todayDate := appgroups.GroupUsageDate(todayStart)
+	timezoneName := appgroups.GroupUsageTimezoneName()
 	timezoneChanged := stateTimezoneName != timezoneName
 	var closedTime time.Time
 	if !timezoneChanged {
 		var err error
-		closedTime, err = service.ParseGroupUsageDate(closedBefore)
+		closedTime, err = appgroups.ParseGroupUsageDate(closedBefore)
 		if err != nil {
 			return fmt.Errorf("parse group usage rollup watermark %q: %w", closedBefore, err)
 		}
-		todayDateTime, err := service.ParseGroupUsageDate(todayDate)
+		todayDateTime, err := appgroups.ParseGroupUsageDate(todayDate)
 		if err != nil {
 			return err
 		}
@@ -136,8 +136,8 @@ func (r *dashboardAggregationRepository) syncGroupUsageRollupsInTx(ctx context.C
 	if earliest.Valid {
 		retainedFrom = earliest.Time.UTC()
 	}
-	retainedDate := service.GroupUsageDate(retainedFrom)
-	retainedDateTime, err := service.ParseGroupUsageDate(retainedDate)
+	retainedDate := appgroups.GroupUsageDate(retainedFrom)
+	retainedDateTime, err := appgroups.ParseGroupUsageDate(retainedDate)
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func (r *dashboardAggregationRepository) syncGroupUsageRollupsInTx(ctx context.C
 	if !timezoneChanged && closedTime.After(retainedDateTime) {
 		rebuildStartDate = closedBefore
 	}
-	rebuildStart, err := service.ParseGroupUsageDate(rebuildStartDate)
+	rebuildStart, err := appgroups.ParseGroupUsageDate(rebuildStartDate)
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func lockGroupUsageRollupState(ctx context.Context, tx *sql.Tx) error {
 }
 
 func invalidateGroupUsageRollupsAt(ctx context.Context, tx *sql.Tx, affectedAt time.Time) error {
-	timezoneName := service.GroupUsageTimezoneName()
+	timezoneName := appgroups.GroupUsageTimezoneName()
 	_, err := tx.ExecContext(ctx, `
 		UPDATE usage_group_rollup_state
 		SET closed_before = LEAST(

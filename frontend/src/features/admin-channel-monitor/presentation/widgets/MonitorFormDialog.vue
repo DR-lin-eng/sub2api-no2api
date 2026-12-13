@@ -254,7 +254,9 @@ import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
-import { adminAPI } from '@/api/admin'
+import { channelMonitorAPI } from '@/features/admin-channel-monitor/data/datasources/adminChannelMonitorDatasource'
+import { channelMonitorTemplateAPI } from '@/features/admin-channel-monitor/data/datasources/adminChannelMonitorTemplateDatasource'
+import channelsAPI from '@/features/admin-channels/data/datasources/adminChannelsDatasource'
 import { getAll as getAllAdminGroups } from '@/features/admin-groups/data/datasources/adminGroupQueries'
 import { keysAPI } from '@/features/keys/data/datasources/keysDatasource'
 import { userGroupsAPI } from '@/features/groups-user/data/datasources/groupsUserDatasource'
@@ -273,12 +275,11 @@ import type { AdminGroup, ApiKey } from '@/types'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import Select from '@/common/widgets/forms/Select.vue'
-import ModelTagInput from '@/features/admin-channels/presentation/widgets/ModelTagInput.vue'
-import { getPlatformTextClass } from '@/features/admin-channels/presentation/adminChannelSignals'
+import ModelTagInput, { getPlatformTextClass } from '@/features/admin-channels/modelTagInput'
 import MonitorKeyPickerDialog from '@/features/admin-channel-monitor/presentation/widgets/MonitorKeyPickerDialog.vue'
 import MonitorAdvancedRequestConfig from '@/features/admin-channel-monitor/presentation/widgets/MonitorAdvancedRequestConfig.vue'
-import ProviderIcon from '@/features/channel-monitor-user/presentation/widgets/ProviderIcon.vue'
-import { useChannelMonitorFormat } from '@/features/channel-monitor-user/presentation/composables/useChannelMonitorFormat'
+import ProviderIcon from '@/common/widgets/icons/ProviderIcon.vue'
+import { useChannelMonitorFormat } from '@/features/channel-monitor-user'
 import {
   PROVIDER_OPENAI,
   PROVIDER_ANTHROPIC,
@@ -417,7 +418,7 @@ function selectPassiveTarget(target: 'channel' | 'group') {
 async function loadChannels() {
   if (channelsCache.value.length > 0) return
   try {
-    const response = await adminAPI.channels.list(1, 1000)
+    const response = await channelsAPI.list(1, 1000)
     channelsCache.value = response.items || []
   } catch (err: unknown) {
     appStore.showError(extractApiErrorMessage(err, t('admin.channelMonitor.form.channelLoadError')))
@@ -459,7 +460,7 @@ async function loadTemplates() {
   if (templatesCache.value.length > 0) return
   templatesLoading.value = true
   try {
-    const { items } = await adminAPI.channelMonitorTemplate.list()
+    const { items } = await channelMonitorTemplateAPI.list()
     templatesCache.value = items
   } catch (err: unknown) {
     // 模板拉取失败不阻塞监控表单，用户可以不选模板
@@ -779,10 +780,10 @@ async function handleSubmit() {
         req.clear_channel = true
         delete req.channel_id
       }
-      await adminAPI.channelMonitor.update(target.id, req)
+      await channelMonitorAPI.update(target.id, req)
       appStore.showSuccess(t('admin.channelMonitor.updateSuccess'))
     } else {
-      await adminAPI.channelMonitor.create(buildPayload())
+      await channelMonitorAPI.create(buildPayload())
       appStore.showSuccess(t('admin.channelMonitor.createSuccess'))
     }
     emit('saved')

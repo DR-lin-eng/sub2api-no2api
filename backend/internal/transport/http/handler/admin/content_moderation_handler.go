@@ -5,17 +5,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
 type ContentModerationHandler struct {
-	service *service.ContentModerationService
+	service *content.ContentModerationService
 }
 
-func NewContentModerationHandler(svc *service.ContentModerationService) *ContentModerationHandler {
+func NewContentModerationHandler(svc *content.ContentModerationService) *ContentModerationHandler {
 	return &ContentModerationHandler{service: svc}
 }
 
@@ -46,7 +47,7 @@ type contentModerationConfigRequest struct {
 	BanThreshold         *int                `json:"ban_threshold"`
 	ViolationWindowHours *int                `json:"violation_window_hours"`
 	// cyber_policy 命中是否排除出自动封号计数；前端 RiskControlView 已发送该字段，
-	// service.UpdateContentModerationConfigInput 已支持，此前 handler 层缺透传导致开关静默失效。
+	// content.UpdateContentModerationConfigInput 已支持，此前 handler 层缺透传导致开关静默失效。
 	CyberPolicyExcludeFromBanCount *bool                                                 `json:"cyber_policy_exclude_from_ban_count"`
 	RetryCount                     *int                                                  `json:"retry_count"`
 	HitRetentionDays               *int                                                  `json:"hit_retention_days"`
@@ -54,8 +55,8 @@ type contentModerationConfigRequest struct {
 	PreHashCheckEnabled            *bool                                                 `json:"pre_hash_check_enabled"`
 	BlockedKeywords                *[]string                                             `json:"blocked_keywords"`
 	KeywordBlockingMode            *string                                               `json:"keyword_blocking_mode"`
-	ModelFilter                    *service.ContentModerationModelFilter                 `json:"model_filter"`
-	EngineConfigs                  map[string]service.UpdateContentModerationEngineInput `json:"engine_configs"`
+	ModelFilter                    *content.ContentModerationModelFilter                 `json:"model_filter"`
+	EngineConfigs                  map[string]content.UpdateContentModerationEngineInput `json:"engine_configs"`
 }
 
 type contentModerationAPIKeyTestRequest struct {
@@ -89,7 +90,7 @@ func (h *ContentModerationHandler) UpdateConfig(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	cfg, err := h.service.UpdateConfig(c.Request.Context(), service.UpdateContentModerationConfigInput{
+	cfg, err := h.service.UpdateConfig(c.Request.Context(), content.UpdateContentModerationConfigInput{
 		Enabled:                        req.Enabled,
 		Mode:                           req.Mode,
 		Engine:                         req.Engine,
@@ -138,7 +139,7 @@ func (h *ContentModerationHandler) TestAPIKeys(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	result, err := h.service.TestAPIKeys(c.Request.Context(), service.TestContentModerationAPIKeysInput{
+	result, err := h.service.TestAPIKeys(c.Request.Context(), content.TestContentModerationAPIKeysInput{
 		Engine:     req.Engine,
 		Thresholds: req.Thresholds,
 		APIKeys:    req.APIKeys,
@@ -167,7 +168,7 @@ func (h *ContentModerationHandler) GetStatus(c *gin.Context) {
 
 func (h *ContentModerationHandler) ListLogs(c *gin.Context) {
 	page, pageSize := response.ParsePagination(c)
-	filter := service.ContentModerationLogFilter{
+	filter := domain.ContentModerationLogFilter{
 		Pagination: pagination.PaginationParams{
 			Page:      page,
 			PageSize:  pageSize,

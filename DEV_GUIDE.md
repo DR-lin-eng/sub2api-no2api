@@ -113,7 +113,9 @@ go test ./internal/transport/http/...
 golangci-lint run ./...
 ```
 
-`make test` 会先运行目录结构约束，再执行 `go test ./...` 和 golangci-lint。集成/E2E 测试可能需要 Docker 或本地依赖。
+`make test` 会先运行目录结构约束，再执行默认 Go 测试和 golangci-lint。CI 另跑 `make generate` 并核对跟踪文件及新增的 Ent 和 Wire 文件，再对 billing、identity 和 scheduler 运行竞态检查。
+
+`make test-integration` 默认通过 Testcontainers 启动仓储测试。也可以按 [验证记录](docs/reviews/code-quality-20261213.md) 注入临时服务。需要分别准备仓储和站点迁移数据库，并为限流测试准备单独的空 Redis。
 
 ### 前端
 
@@ -128,7 +130,7 @@ pnpm exec vitest run src/path/to/example.spec.ts
 pnpm run build
 ```
 
-前端生产构建输出到 `backend/internal/transport/webassets/dist/`，由 Go 后端嵌入。该目录是生成产物，不直接修改。
+前端生产构建输出到 `backend/internal/transport/webassets/dist/`，由 Go 后端嵌入。该目录是生成产物，不直接修改。CI 使用两片 Vitest 跑全部文件，再检查生产构建清单。根目录 `make test-frontend` 保留本地快速回归入口。
 
 ## 生成代码
 
@@ -219,7 +221,7 @@ main / core routes -> feature presentation -> feature data datasource -> core ne
 - 业务默认归属 `frontend/src/features/<domain>/`；页面、领域组件、交互和 Store 分别进入 `presentation/pages/`, `widgets/`, `composables/`, `stores/`。
 - 领域 HTTP 调用进入所属 feature 的 `data/datasources/`，统一通过 `frontend/src/core/networks/client.ts`。
 - 跨业务复用 UI、页面、composable 和 UI 类型放 `frontend/src/common/`；应用级 Router、HTTP/session、i18n、主题、全局 Store、服务、常量和工具放 `frontend/src/core/`。
-- `frontend/src/api/`、`frontend/src/stores/` 仍保留迁移期兼容导出；`frontend/src/types/` 是稳定共享类型入口。新代码按 owner 路径导入，不继续扩充兼容 barrel。
+- 直接从所属 feature 的数据源、公开入口或 `core` 导入。共享协议类型位于 `frontend/src/types/`。
 - 新增用户可见文案时同步 `frontend/src/core/i18n/locales/`。
 - 管理端可见性不能代替后端权限检查。
 

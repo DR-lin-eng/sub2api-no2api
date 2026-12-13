@@ -3,7 +3,7 @@ package handler
 import (
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/redeem"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -14,11 +14,11 @@ import (
 
 // RedeemHandler handles redeem code-related requests
 type RedeemHandler struct {
-	redeemService *service.RedeemService
+	redeemService *redeem.RedeemService
 }
 
 // NewRedeemHandler creates a new RedeemHandler
-func NewRedeemHandler(redeemService *service.RedeemService) *RedeemHandler {
+func NewRedeemHandler(redeemService *redeem.RedeemService) *RedeemHandler {
 	return &RedeemHandler{
 		redeemService: redeemService,
 	}

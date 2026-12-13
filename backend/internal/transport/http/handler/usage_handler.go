@@ -8,7 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
@@ -49,20 +54,20 @@ type userGroupStat struct {
 
 // UsageHandler handles usage-related requests
 type UsageHandler struct {
-	usageService   *service.UsageService
-	apiKeyService  *service.APIKeyService
-	opsService     *service.OpsService
-	settingService *service.SettingService
-	channelService *service.ChannelService
+	usageService   *appbilling.UsageService
+	apiKeyService  *identity.APIKeyService
+	opsService     *ops.OpsService
+	settingService *appsettings.SettingService
+	channelService *approuting.ChannelService
 }
 
 // NewUsageHandler creates a new UsageHandler
 func NewUsageHandler(
-	usageService *service.UsageService,
-	apiKeyService *service.APIKeyService,
-	opsService *service.OpsService,
-	settingService *service.SettingService,
-	channelService *service.ChannelService,
+	usageService *appbilling.UsageService,
+	apiKeyService *identity.APIKeyService,
+	opsService *ops.OpsService,
+	settingService *appsettings.SettingService,
+	channelService *approuting.ChannelService,
 ) *UsageHandler {
 	return &UsageHandler{
 		usageService:   usageService,
@@ -73,7 +78,7 @@ func NewUsageHandler(
 	}
 }
 
-func (h *UsageHandler) userUsageLogs(c *gin.Context, records []service.UsageLog) []dto.UsageLog {
+func (h *UsageHandler) userUsageLogs(c *gin.Context, records []domain.UsageLog) []dto.UsageLog {
 	out := make([]dto.UsageLog, 0, len(records))
 	if len(records) == 0 {
 		return out
@@ -150,7 +155,7 @@ func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) 
 	var requestType *int16
 	var stream *bool
 	if requestTypeStr := strings.TrimSpace(c.Query("request_type")); requestTypeStr != "" {
-		parsed, err := service.ParseUsageRequestType(requestTypeStr)
+		parsed, err := appbilling.ParseUsageRequestType(requestTypeStr)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return nil, false
@@ -188,7 +193,7 @@ func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) 
 	}
 
 	billingMode := strings.TrimSpace(c.Query("billing_mode"))
-	if billingMode != "" && !service.BillingMode(billingMode).IsValidUsageFilter() {
+	if billingMode != "" && !domain.BillingMode(billingMode).IsValidUsageFilter() {
 		response.BadRequest(c, "Invalid billing_mode")
 		return nil, false
 	}
@@ -324,7 +329,7 @@ func (h *UsageHandler) ListErrors(c *gin.Context) {
 		pageSize = 100
 	}
 
-	filter := &service.OpsErrorLogFilter{Page: page, PageSize: pageSize}
+	filter := &domain.OpsErrorLogFilter{Page: page, PageSize: pageSize}
 
 	// Date range (half-open [start, end)), reuse usage-list semantics.
 	userTZ := c.Query("timezone")
@@ -371,7 +376,7 @@ func (h *UsageHandler) ListErrors(c *gin.Context) {
 	}
 
 	if cat := strings.TrimSpace(c.Query("category")); cat != "" {
-		phases, types := service.CategoryToFilter(cat)
+		phases, types := ops.CategoryToFilter(cat)
 		filter.ErrorPhasesAny = phases
 		filter.ErrorTypesAny = types
 	}
@@ -447,7 +452,7 @@ func (h *UsageHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	items := h.userUsageLogs(c, []service.UsageLog{*record})
+	items := h.userUsageLogs(c, []domain.UsageLog{*record})
 	response.Success(c, &items[0])
 }
 

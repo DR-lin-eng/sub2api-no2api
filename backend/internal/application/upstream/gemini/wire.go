@@ -6,7 +6,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
 	"github.com/google/wire"
-	redis "github.com/redis/go-redis/v9"
 )
 
 func ProvideGeminiOAuthService(
@@ -15,10 +14,10 @@ func ProvideGeminiOAuthService(
 	codeAssist GeminiCliCodeAssistClient,
 	driveClient geminicli.DriveClient,
 	cfg *config.Config,
-	redisClient *redis.Client,
+	sessionStore *geminicli.SessionStore,
 ) *GeminiOAuthService {
 	return &GeminiOAuthService{
-		sessionStore: geminicli.NewRedisSessionStore(redisClient),
+		sessionStore: sessionStore,
 		proxyRepo:    proxyRepo,
 		oauthClient:  oauthClient,
 		codeAssist:   codeAssist,

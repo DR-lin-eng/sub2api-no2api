@@ -261,7 +261,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
-import { adminAPI } from '@/api/admin'
+import announcementsAPI from '@/features/announcements/data/datasources/adminAnnouncementsDatasource'
 import { getAll as getAllAdminGroups } from '@/features/admin-groups/data/datasources/adminGroupQueries'
 import { formatDateTime, formatDateTimeLocalInput, parseDateTimeLocalInput } from '@/core/utils/format'
 import type { AdminGroup, Announcement, AnnouncementTargeting } from '@/types'
@@ -356,7 +356,7 @@ async function loadAnnouncements() {
 
   try {
     loading.value = true
-    const res = await adminAPI.announcements.list(pagination.page, pagination.page_size, {
+    const res = await announcementsAPI.list(pagination.page, pagination.page_size, {
       status: filters.status || undefined,
       search: searchQuery.value || undefined,
       sort_by: sortState.sort_by,
@@ -554,7 +554,7 @@ async function handleSave() {
   try {
     if (!editingAnnouncement.value) {
       const payload = buildCreatePayload()
-      await adminAPI.announcements.create(payload)
+      await announcementsAPI.create(payload)
       appStore.showSuccess(t('common.success'))
       showEditDialog.value = false
       await loadAnnouncements()
@@ -563,7 +563,7 @@ async function handleSave() {
 
     const original = editingAnnouncement.value
     const payload = buildUpdatePayload(original)
-    await adminAPI.announcements.update(original.id, payload)
+    await announcementsAPI.update(original.id, payload)
     appStore.showSuccess(t('common.success'))
     showEditDialog.value = false
     editingAnnouncement.value = null
@@ -589,7 +589,7 @@ async function confirmDelete() {
   if (!deletingAnnouncement.value) return
 
   try {
-    await adminAPI.announcements.delete(deletingAnnouncement.value.id)
+    await announcementsAPI.delete(deletingAnnouncement.value.id)
     appStore.showSuccess(t('common.success'))
     showDeleteDialog.value = false
     deletingAnnouncement.value = null

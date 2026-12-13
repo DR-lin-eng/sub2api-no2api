@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appannouncement "github.com/DR-lin-eng/sub2api-no2api/internal/application/announcement"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -14,11 +14,11 @@ import (
 
 // AnnouncementHandler handles user announcement operations
 type AnnouncementHandler struct {
-	announcementService *service.AnnouncementService
+	announcementService *appannouncement.AnnouncementService
 }
 
 // NewAnnouncementHandler creates a new user announcement handler
-func NewAnnouncementHandler(announcementService *service.AnnouncementService) *AnnouncementHandler {
+func NewAnnouncementHandler(announcementService *appannouncement.AnnouncementService) *AnnouncementHandler {
 	return &AnnouncementHandler{
 		announcementService: announcementService,
 	}

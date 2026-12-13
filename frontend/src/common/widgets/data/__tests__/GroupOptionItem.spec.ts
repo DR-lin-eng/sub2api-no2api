@@ -3,44 +3,12 @@ import { createI18n } from 'vue-i18n'
 import { describe, expect, it, vi } from 'vitest'
 
 import GroupOptionItem from '../GroupOptionItem.vue'
-import { getLocaleScopesForRoute, type LocaleScope } from '@/core/i18n'
-import enAdmin from '@/core/i18n/locales/en/admin'
-import enCommon from '@/core/i18n/locales/en/common'
-import enDashboard from '@/core/i18n/locales/en/dashboard'
-import enLanding from '@/core/i18n/locales/en/landing'
-import enMisc from '@/core/i18n/locales/en/misc'
-import zhAdmin from '@/core/i18n/locales/zh/admin'
-import zhCommon from '@/core/i18n/locales/zh/common'
-import zhDashboard from '@/core/i18n/locales/zh/dashboard'
-import zhLanding from '@/core/i18n/locales/zh/landing'
-import zhMisc from '@/core/i18n/locales/zh/misc'
+import type { LocaleCode } from '@/core/i18n'
+import { messagesForRoute, type Messages } from '@/core/i18n/__tests__/routeMessages'
 
 vi.mock('@/core/stores/appStore', () => ({
   useAppStore: () => ({ cachedPublicSettings: null }),
 }))
-
-type LocaleCode = 'en' | 'zh'
-type Messages = Record<string, unknown>
-
-const localeScopes = {
-  en: {
-    base: { ...enLanding, ...enCommon },
-    user: { ...enDashboard, ...enMisc },
-    admin: { admin: enAdmin },
-  },
-  zh: {
-    base: { ...zhLanding, ...zhCommon },
-    user: { ...zhDashboard, ...zhMisc },
-    admin: { admin: zhAdmin },
-  },
-} satisfies Record<LocaleCode, Pick<Record<LocaleScope, Messages>, 'base' | 'user' | 'admin'>>
-
-function messagesForRoute(locale: LocaleCode, routePath: string): Messages {
-  return getLocaleScopesForRoute(routePath).reduce<Messages>((messages, scope) => {
-    const scopeMessages = localeScopes[locale][scope as keyof typeof localeScopes.en]
-    return scopeMessages ? { ...messages, ...scopeMessages } : messages
-  }, {})
-}
 
 function toRuntimeMessages(value: unknown): unknown {
   if (typeof value === 'string') return () => value

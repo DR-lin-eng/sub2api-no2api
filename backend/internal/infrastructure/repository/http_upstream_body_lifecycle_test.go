@@ -33,7 +33,7 @@ func lifecycleClient(t *testing.T, srv *httptest.Server, withTLS bool) (*httpUps
 	} else {
 		entry, err = s.acquireClientWithProfile("", 1, 1, service.HTTPUpstreamProfileDefault)
 		if err == nil {
-			atomic.AddInt64(&entry.inFlight, -1)
+			s.releaseClient(entry)
 		}
 	}
 	require.NoError(t, err)
@@ -55,10 +55,11 @@ func lifecycleClient(t *testing.T, srv *httptest.Server, withTLS bool) (*httpUps
 
 func requireNoUpstreamInFlight(t *testing.T, s *httpUpstreamService) {
 	t.Helper()
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, entry := range s.clients {
-		require.Zero(t, atomic.LoadInt64(&entry.inFlight))
+		require.Zero(t, entry.inFlight.Load())
+		require.Same(t, entry, s.idleClients[entry.heapIndex])
 	}
 }
 

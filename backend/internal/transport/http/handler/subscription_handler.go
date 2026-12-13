@@ -3,7 +3,8 @@ package handler
 import (
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -28,17 +29,17 @@ type SubscriptionSummaryItem struct {
 
 // SubscriptionProgressInfo represents subscription with progress info
 type SubscriptionProgressInfo struct {
-	Subscription *dto.UserSubscription         `json:"subscription"`
-	Progress     *service.SubscriptionProgress `json:"progress"`
+	Subscription *dto.UserSubscription              `json:"subscription"`
+	Progress     *subscription.SubscriptionProgress `json:"progress"`
 }
 
 // SubscriptionHandler handles user subscription operations
 type SubscriptionHandler struct {
-	subscriptionService *service.SubscriptionService
+	subscriptionService *subscription.SubscriptionService
 }
 
 // NewSubscriptionHandler creates a new user subscription handler
-func NewSubscriptionHandler(subscriptionService *service.SubscriptionService) *SubscriptionHandler {
+func NewSubscriptionHandler(subscriptionService *subscription.SubscriptionService) *SubscriptionHandler {
 	return &SubscriptionHandler{
 		subscriptionService: subscriptionService,
 	}
@@ -63,7 +64,7 @@ func (h *SubscriptionHandler) List(c *gin.Context) {
 	for i := range subscriptions {
 		sub := &subscriptions[i]
 		item := dto.UserSubscriptionFromService(sub).Localized(c.GetHeader("Accept-Language"))
-		if sub.Status == service.SubscriptionStatusActive && sub.Group != nil {
+		if sub.Status == domain.SubscriptionStatusActive && sub.Group != nil {
 			if sub.Group.HasDailyLimit() {
 				item.DailyResetsAt = sub.DailyResetTime()
 			}

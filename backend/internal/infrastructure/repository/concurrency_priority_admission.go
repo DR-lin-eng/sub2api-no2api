@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -234,7 +236,7 @@ func priorityWaitCountKey(prefix string, id int64) string {
 	return prefix + strconv.FormatInt(id, 10) + ":count"
 }
 
-func (c *concurrencyCache) AcquirePriorityAccountSlot(ctx context.Context, request service.PriorityAccountAdmissionRequest) (service.PriorityAccountAdmissionStatus, error) {
+func (c *concurrencyCache) AcquirePriorityAccountSlot(ctx context.Context, request domain.PriorityAccountAdmissionRequest) (domain.PriorityAccountAdmissionStatus, error) {
 	return c.acquirePrioritySlot(ctx, prioritySlotAcquireParams{
 		id:             request.AccountID,
 		maxConcurrency: request.MaxConcurrency,
@@ -250,7 +252,7 @@ func (c *concurrencyCache) AcquirePriorityAccountSlot(ctx context.Context, reque
 	})
 }
 
-func (c *concurrencyCache) AcquirePriorityUserSlot(ctx context.Context, request service.PriorityUserAdmissionRequest) (service.PriorityAccountAdmissionStatus, error) {
+func (c *concurrencyCache) AcquirePriorityUserSlot(ctx context.Context, request domain.PriorityUserAdmissionRequest) (domain.PriorityAccountAdmissionStatus, error) {
 	return c.acquirePrioritySlot(ctx, prioritySlotAcquireParams{
 		id:             request.UserID,
 		maxConcurrency: request.MaxConcurrency,
@@ -270,7 +272,7 @@ type prioritySlotAcquireParams struct {
 	id             int64
 	maxConcurrency int
 	maxWaiting     int
-	tier           service.RequestSchedulingTier
+	tier           domain.RequestSchedulingTier
 	requestID      string
 	waitTimeout    time.Duration
 	register       bool
@@ -280,16 +282,16 @@ type prioritySlotAcquireParams struct {
 	activeIndexKey string
 }
 
-func (c *concurrencyCache) acquirePrioritySlot(ctx context.Context, params prioritySlotAcquireParams) (service.PriorityAccountAdmissionStatus, error) {
+func (c *concurrencyCache) acquirePrioritySlot(ctx context.Context, params prioritySlotAcquireParams) (domain.PriorityAccountAdmissionStatus, error) {
 	if c == nil || c.rdb == nil {
-		return service.PriorityAccountAdmissionRejected, fmt.Errorf("redis client is unavailable")
+		return appscheduler.PriorityAccountAdmissionRejected, fmt.Errorf("redis client is unavailable")
 	}
 	if params.id <= 0 || params.maxConcurrency <= 0 || params.requestID == "" {
-		return service.PriorityAccountAdmissionRejected, nil
+		return appscheduler.PriorityAccountAdmissionRejected, nil
 	}
 	tier := params.tier
 	if !tier.Valid() {
-		tier = service.RequestSchedulingTierNormal
+		tier = domain.RequestSchedulingTierNormal
 	}
 	waitTimeoutMillis := params.waitTimeout.Milliseconds()
 	if waitTimeoutMillis <= 0 {
@@ -325,9 +327,9 @@ func (c *concurrencyCache) acquirePrioritySlot(ctx context.Context, params prior
 		params.id,
 	)
 	if err != nil {
-		return service.PriorityAccountAdmissionRejected, err
+		return appscheduler.PriorityAccountAdmissionRejected, err
 	}
-	return service.PriorityAccountAdmissionStatus(status), nil
+	return domain.PriorityAccountAdmissionStatus(status), nil
 }
 
 func (c *concurrencyCache) CancelPriorityAccountWait(ctx context.Context, accountID int64, requestID string) error {
@@ -366,4 +368,4 @@ func (c *concurrencyCache) CancelPriorityUserWait(ctx context.Context, userID in
 	return nil
 }
 
-var _ service.PriorityAdmissionCache = (*concurrencyCache)(nil)
+var _ ports.PriorityAdmissionCache = (*concurrencyCache)(nil)

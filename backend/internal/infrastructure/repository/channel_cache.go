@@ -2,7 +2,7 @@ package repository
 
 import (
 	"context"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 	"log/slog"
 	"sync"
@@ -12,7 +12,7 @@ const channelCachePubSubKey = "channel_cache_updated"
 
 type channelCacheNotifier struct{ rdb *redis.Client }
 
-func NewChannelCache(rdb *redis.Client) service.ChannelCachePubSub {
+func NewChannelCache(rdb *redis.Client) ports.ChannelCachePubSub {
 	return &channelCacheNotifier{rdb: rdb}
 }
 

@@ -10,7 +10,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -19,18 +21,18 @@ import (
 )
 
 type MCPOAuthHandler struct {
-	oauth    *service.MCPOAuthService
-	totp     *service.TotpService
-	users    *service.UserService
-	settings *service.SettingService
+	oauth    *identity.MCPOAuthService
+	totp     *identity.TotpService
+	users    *identity.UserService
+	settings *appsettings.SettingService
 	cfg      *config.Config
 }
 
-func NewMCPOAuthHandler(oauth *service.MCPOAuthService, totp *service.TotpService, users *service.UserService, settings *service.SettingService, cfg *config.Config) *MCPOAuthHandler {
+func NewMCPOAuthHandler(oauth *identity.MCPOAuthService, totp *identity.TotpService, users *identity.UserService, settings *appsettings.SettingService, cfg *config.Config) *MCPOAuthHandler {
 	return &MCPOAuthHandler{oauth: oauth, totp: totp, users: users, settings: settings, cfg: cfg}
 }
 
-func (h *MCPOAuthHandler) Service() *service.MCPOAuthService { return h.oauth }
+func (h *MCPOAuthHandler) Service() *identity.MCPOAuthService { return h.oauth }
 
 // ResourceURL is anchored to operator configuration, never the request Host or
 // forwarded headers. MCP stays disabled until MCP_PUBLIC_URL is set explicitly,
@@ -65,7 +67,7 @@ func (h *MCPOAuthHandler) ResourceMetadata(c *gin.Context) {
 	issuer := u.Scheme + "://" + u.Host + "/api/v1/mcp"
 	c.JSON(http.StatusOK, oauthex.ProtectedResourceMetadata{
 		Resource: resource, AuthorizationServers: []string{issuer},
-		ScopesSupported: []string{service.MCPOAuthScope}, BearerMethodsSupported: []string{"header"},
+		ScopesSupported: []string{identity.MCPOAuthScope}, BearerMethodsSupported: []string{"header"},
 		ResourceName: "Sub2API management",
 	})
 }
@@ -94,7 +96,7 @@ func (h *MCPOAuthHandler) AuthorizationMetadata(c *gin.Context) {
 		"revocation_endpoint":      resource + "/oauth/revoke",
 		"response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"},
-		"revocation_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{service.MCPOAuthScope},
+		"revocation_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{identity.MCPOAuthScope},
 	})
 }
 
@@ -117,7 +119,7 @@ func (h *MCPOAuthHandler) Register(c *gin.Context) {
 	if _, ok := h.resource(c, true); !ok {
 		return
 	}
-	var input service.MCPOAuthRegisterInput
+	var input identity.MCPOAuthRegisterInput
 	if !mcpOAuthReadJSON(c, &input, false) {
 		return
 	}
@@ -142,7 +144,7 @@ func (h *MCPOAuthHandler) Token(c *gin.Context) {
 		mcpOAuthErrorResponse(c, http.StatusBadRequest, "invalid_client", "Only public clients using token_endpoint_auth_method=none are supported")
 		return
 	}
-	input := service.MCPOAuthTokenInput{
+	input := identity.MCPOAuthTokenInput{
 		GrantType: form.Get("grant_type"), ClientID: form.Get("client_id"), Code: form.Get("code"),
 		RedirectURI: form.Get("redirect_uri"), CodeVerifier: form.Get("code_verifier"),
 		RefreshToken: form.Get("refresh_token"), Resource: form.Get("resource"), Scope: form.Get("scope"),
@@ -191,7 +193,7 @@ func (h *MCPOAuthHandler) Preview(c *gin.Context) {
 			return
 		}
 	}
-	input := service.MCPOAuthAuthorizeInput{
+	input := identity.MCPOAuthAuthorizeInput{
 		ResponseType: query.Get("response_type"), ClientID: query.Get("client_id"), RedirectURI: query.Get("redirect_uri"),
 		Scope: query.Get("scope"), State: query.Get("state"), CodeChallenge: query.Get("code_challenge"),
 		CodeChallengeMethod: query.Get("code_challenge_method"), Resource: query.Get("resource"),
@@ -214,13 +216,13 @@ func (h *MCPOAuthHandler) Decide(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var input service.MCPOAuthConsentInput
+	var input identity.MCPOAuthConsentInput
 	if !mcpOAuthReadJSON(c, &input, true) {
 		return
 	}
-	if input.Approved && input.Scope == service.MCPScopeAdmin {
+	if input.Approved && input.Scope == identity.MCPScopeAdmin {
 		role, _ := middleware.GetUserRoleFromContext(c)
-		if role != service.RoleAdmin {
+		if role != domain.RoleAdmin {
 			response.Forbidden(c, "Only administrators can authorize admin MCP access")
 			return
 		}
@@ -311,14 +313,14 @@ func mcpOAuthNoStore(c *gin.Context) {
 
 func mcpOAuthErrorResponse(c *gin.Context, status int, code, description string) {
 	mcpOAuthNoStore(c)
-	c.JSON(status, service.MCPOAuthError{Code: code, Description: description})
+	c.JSON(status, identity.MCPOAuthError{Code: code, Description: description})
 }
 
 func mcpOAuthHandleError(c *gin.Context, err error, protocol bool) bool {
 	if err == nil {
 		return false
 	}
-	var oauthErr *service.MCPOAuthError
+	var oauthErr *identity.MCPOAuthError
 	if errors.As(err, &oauthErr) {
 		if protocol {
 			mcpOAuthErrorResponse(c, http.StatusBadRequest, oauthErr.Code, oauthErr.Description)

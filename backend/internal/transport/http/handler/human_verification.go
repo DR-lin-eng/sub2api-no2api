@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 )
 
 func firstHumanVerificationToken(captchaToken, turnstileToken string) string {
@@ -14,8 +15,8 @@ func firstHumanVerificationToken(captchaToken, turnstileToken string) string {
 	return strings.TrimSpace(turnstileToken)
 }
 
-func humanVerificationProof(captchaToken, turnstileToken, tencentTicket, tencentRandstr string) service.HumanVerificationProof {
-	return service.HumanVerificationProof{
+func humanVerificationProof(captchaToken, turnstileToken, tencentTicket, tencentRandstr string) identity.HumanVerificationProof {
+	return identity.HumanVerificationProof{
 		Token:          firstHumanVerificationToken(captchaToken, turnstileToken),
 		TencentTicket:  strings.TrimSpace(tencentTicket),
 		TencentRandstr: strings.TrimSpace(tencentRandstr),
@@ -26,9 +27,9 @@ func humanVerificationProof(captchaToken, turnstileToken, tencentTicket, tencent
 // closed when a popup captcha provider is selected without its verifier.
 func verifyActionCaptcha(
 	ctx context.Context,
-	authService *service.AuthService,
-	settingService *service.SettingService,
-	proof service.HumanVerificationProof,
+	authService *identity.AuthService,
+	settingService *appsettings.SettingService,
+	proof identity.HumanVerificationProof,
 	remoteIP string,
 ) error {
 	if authService != nil {
@@ -40,15 +41,15 @@ func verifyActionCaptcha(
 
 	config, err := settingService.GetHumanVerificationConfig(ctx)
 	if err != nil {
-		return service.ErrHumanVerificationUnavailable
+		return identity.ErrHumanVerificationUnavailable
 	}
 	switch config.Provider {
-	case service.HumanVerificationProviderTencent:
-		return service.ErrTencentCaptchaNotConfigured
-	case service.HumanVerificationProviderAliyun:
-		return service.ErrAliyunCaptchaNotConfigured
-	case service.HumanVerificationProviderInvalid:
-		return service.ErrHumanVerificationConflict
+	case appsettings.HumanVerificationProviderTencent:
+		return identity.ErrTencentCaptchaNotConfigured
+	case appsettings.HumanVerificationProviderAliyun:
+		return identity.ErrAliyunCaptchaNotConfigured
+	case appsettings.HumanVerificationProviderInvalid:
+		return identity.ErrHumanVerificationConflict
 	default:
 		return nil
 	}

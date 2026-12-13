@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
@@ -37,14 +37,14 @@ func lockLiveGroups(ctx context.Context, client *ent.Client, ids []int64) error 
 		return err
 	}
 	if count != len(ids) {
-		return service.ErrGroupNotFound
+		return domain.ErrGroupNotFound
 	}
 	return nil
 }
 
 func cleanupDeletedModerationGroup(ctx context.Context, client *ent.Client, id int64) error {
 	var value string
-	err := scanSingleRow(ctx, client, `SELECT value FROM settings WHERE key = $1 FOR UPDATE`, []any{service.SettingKeyContentModerationConfig}, &value)
+	err := scanSingleRow(ctx, client, `SELECT value FROM settings WHERE key = $1 FOR UPDATE`, []any{domain.SettingKeyContentModerationConfig}, &value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -63,6 +63,6 @@ func cleanupDeletedModerationGroup(ctx context.Context, client *ent.Client, id i
 	     WHERE group_id <> to_jsonb($2::bigint))
 	  ELSE value::jsonb->'group_ids' END)::text, updated_at = NOW()
 	WHERE key = $1 AND jsonb_typeof(value::jsonb->'group_ids') = 'array'
-	  AND value::jsonb->'group_ids' @> jsonb_build_array($2::bigint)`, service.SettingKeyContentModerationConfig, id)
+	  AND value::jsonb->'group_ids' @> jsonb_build_array($2::bigint)`, domain.SettingKeyContentModerationConfig, id)
 	return err
 }

@@ -3,7 +3,7 @@ package admin
 import (
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -12,10 +12,10 @@ import (
 )
 
 type ComplianceHandler struct {
-	settingService *service.SettingService
+	settingService *appsettings.SettingService
 }
 
-func NewComplianceHandler(settingService *service.SettingService) *ComplianceHandler {
+func NewComplianceHandler(settingService *appsettings.SettingService) *ComplianceHandler {
 	return &ComplianceHandler{settingService: settingService}
 }
 
@@ -52,7 +52,7 @@ func (h *ComplianceHandler) Accept(c *gin.Context) {
 		return
 	}
 
-	status, err := h.settingService.AcceptAdminCompliance(c.Request.Context(), service.AdminComplianceAcceptInput{
+	status, err := h.settingService.AcceptAdminCompliance(c.Request.Context(), appsettings.AdminComplianceAcceptInput{
 		AdminUserID: subject.UserID,
 		Phrase:      req.Phrase,
 		Language:    req.Language,

@@ -8,7 +8,11 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -240,23 +244,23 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 		return
 	}
 	for _, item := range req.Accounts {
-		if err := service.ValidateOpenAILongContextBillingExtra(item.Platform, item.Extra); err != nil {
+		if err := gatewaycore.ValidateOpenAILongContextBillingExtra(item.Platform, item.Extra); err != nil {
 			response.ErrorFrom(c, err)
 			return
 		}
-		if err := service.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(item.Platform, item.Extra); err != nil {
+		if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(item.Platform, item.Extra); err != nil {
 			response.ErrorFrom(c, err)
 			return
 		}
 	}
 
-	executeAdminIdempotentJSON(c, "admin.accounts.batch_create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.accounts.batch_create", req, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		success := 0
 		failed := 0
 		results := make([]gin.H, 0, len(req.Accounts))
 		// 收集需要异步设置隐私的 OAuth 账号
-		var antigravityPrivacyAccounts []*service.Account
-		var openaiPrivacyAccounts []*service.Account
+		var antigravityPrivacyAccounts []*domain.Account
+		var openaiPrivacyAccounts []*domain.Account
 
 		for _, item := range req.Accounts {
 			if item.RateMultiplier != nil && *item.RateMultiplier < 0 {
@@ -274,7 +278,7 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 
 			skipCheck := item.ConfirmMixedChannelRisk != nil && *item.ConfirmMixedChannelRisk
 
-			account, err := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
+			account, err := h.adminService.CreateAccount(ctx, &appadmin.CreateAccountInput{
 				Name:                  item.Name,
 				Notes:                 item.Notes,
 				Platform:              item.Platform,
@@ -300,11 +304,11 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 				continue
 			}
 			// 收集需要异步设置隐私的 OAuth 账号
-			if account.Type == service.AccountTypeOAuth {
+			if account.Type == domain.AccountTypeOAuth {
 				switch account.Platform {
-				case service.PlatformAntigravity:
+				case domain.PlatformAntigravity:
 					antigravityPrivacyAccounts = append(antigravityPrivacyAccounts, account)
-				case service.PlatformOpenAI:
+				case domain.PlatformOpenAI:
 					openaiPrivacyAccounts = append(openaiPrivacyAccounts, account)
 				}
 			}
@@ -419,7 +423,7 @@ func (h *AccountHandler) BatchUpdateCredentials(c *gin.Context) {
 	failedIDs := make([]int64, 0, len(updates))
 	results := make([]gin.H, 0, len(updates))
 	for _, u := range updates {
-		updateInput := &service.UpdateAccountInput{Credentials: u.Credentials}
+		updateInput := &appadmin.UpdateAccountInput{Credentials: u.Credentials}
 		if _, err := h.adminService.UpdateAccount(ctx, u.ID, updateInput); err != nil {
 			failed++
 			failedIDs = append(failedIDs, u.ID)
@@ -467,13 +471,13 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 		return
 	}
 	if req.Filters != nil {
-		oauthQuotaFilter, err := service.NormalizeAccountOAuthQuotaFilter(req.Filters.OAuthQuota)
+		oauthQuotaFilter, err := appaccounts.NormalizeAccountOAuthQuotaFilter(req.Filters.OAuthQuota)
 		if err != nil {
 			response.ErrorFrom(c, infraerrors.BadRequest("INVALID_OAUTH_QUOTA_FILTER", "invalid OAuth quota filter"))
 			return
 		}
 		req.Filters.OAuthQuota = oauthQuotaFilter
-		excelBPSFilter, err := service.NormalizeAccountExcelBPSFilter(req.Filters.ExcelBPS)
+		excelBPSFilter, err := appaccounts.NormalizeAccountExcelBPSFilter(req.Filters.ExcelBPS)
 		if err != nil {
 			response.BadRequest(c, "invalid Excel BPS filter")
 			return
@@ -482,7 +486,7 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 	}
 	// Only the typed field may change BPS: generic extra patches cannot bypass
 	// the account eligibility check in the application layer.
-	if _, ok := req.Extra[service.ExcelBPSEnabledExtraKey]; ok {
+	if _, ok := req.Extra[domain.ExcelBPSEnabledExtraKey]; ok {
 		response.BadRequest(c, "use excel_bps_enabled instead of extra.excel_bps_enabled")
 		return
 	}
@@ -515,7 +519,7 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 		return
 	}
 
-	result, err := h.adminService.BulkUpdateAccounts(c.Request.Context(), &service.BulkUpdateAccountsInput{
+	result, err := h.adminService.BulkUpdateAccounts(c.Request.Context(), &gatewaycore.BulkUpdateAccountsInput{
 		AccountIDs:            req.AccountIDs,
 		Filters:               toServiceBulkUpdateAccountFilters(req.Filters),
 		Name:                  req.Name,
@@ -534,7 +538,7 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 		SkipMixedChannelCheck: skipCheck,
 	})
 	if err != nil {
-		var mixedErr *service.MixedChannelError
+		var mixedErr *appadmin.MixedChannelError
 		if errors.As(err, &mixedErr) {
 			c.JSON(409, gin.H{
 				"error":   "mixed_channel_warning",
@@ -555,11 +559,11 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 	response.Success(c, result)
 }
 
-func toServiceBulkUpdateAccountFilters(filters *BulkUpdateAccountFilters) *service.BulkUpdateAccountFilters {
+func toServiceBulkUpdateAccountFilters(filters *BulkUpdateAccountFilters) *gatewaycore.BulkUpdateAccountFilters {
 	if filters == nil {
 		return nil
 	}
-	return &service.BulkUpdateAccountFilters{
+	return &gatewaycore.BulkUpdateAccountFilters{
 		Platform:    filters.Platform,
 		Type:        filters.Type,
 		Status:      filters.Status,

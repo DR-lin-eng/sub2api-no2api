@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 )
 
 func (r *opsRepository) GetNetworkBandwidthTrend(
@@ -14,7 +14,7 @@ func (r *opsRepository) GetNetworkBandwidthTrend(
 	startTime time.Time,
 	endTime time.Time,
 	bucketSeconds int,
-) (*service.OpsNetworkBandwidthTrendResponse, error) {
+) (*ops.OpsNetworkBandwidthTrendResponse, error) {
 	if r == nil || r.db == nil {
 		return nil, fmt.Errorf("nil ops repository")
 	}
@@ -51,9 +51,9 @@ ORDER BY 1`
 	}
 	defer func() { _ = rows.Close() }()
 
-	points := make([]*service.OpsNetworkBandwidthTrendPoint, 0, 128)
+	points := make([]*ops.OpsNetworkBandwidthTrendPoint, 0, 128)
 	for rows.Next() {
-		var point service.OpsNetworkBandwidthTrendPoint
+		var point ops.OpsNetworkBandwidthTrendPoint
 		var receive sql.NullFloat64
 		var transmit sql.NullFloat64
 		if err := rows.Scan(&point.BucketStart, &receive, &transmit); err != nil {
@@ -74,7 +74,7 @@ ORDER BY 1`
 		return nil, err
 	}
 
-	return &service.OpsNetworkBandwidthTrendResponse{
+	return &ops.OpsNetworkBandwidthTrendResponse{
 		StartTime: start,
 		EndTime:   end,
 		Bucket:    opsBucketLabel(bucketSeconds),
@@ -86,8 +86,8 @@ func fillOpsNetworkBandwidthBuckets(
 	start time.Time,
 	end time.Time,
 	bucketSeconds int,
-	points []*service.OpsNetworkBandwidthTrendPoint,
-) []*service.OpsNetworkBandwidthTrendPoint {
+	points []*ops.OpsNetworkBandwidthTrendPoint,
+) []*ops.OpsNetworkBandwidthTrendPoint {
 	if bucketSeconds <= 0 {
 		bucketSeconds = 60
 	}
@@ -103,19 +103,19 @@ func fillOpsNetworkBandwidthBuckets(
 	last := opsFloorToBucketStart(endMinus, bucketSeconds)
 	step := time.Duration(bucketSeconds) * time.Second
 
-	existing := make(map[int64]*service.OpsNetworkBandwidthTrendPoint, len(points))
+	existing := make(map[int64]*ops.OpsNetworkBandwidthTrendPoint, len(points))
 	for _, point := range points {
 		if point != nil {
 			existing[point.BucketStart.UTC().Unix()] = point
 		}
 	}
-	result := make([]*service.OpsNetworkBandwidthTrendPoint, 0, int(last.Sub(first)/step)+1)
+	result := make([]*ops.OpsNetworkBandwidthTrendPoint, 0, int(last.Sub(first)/step)+1)
 	for cursor := first; !cursor.After(last); cursor = cursor.Add(step) {
 		if point, ok := existing[cursor.Unix()]; ok {
 			result = append(result, point)
 			continue
 		}
-		result = append(result, &service.OpsNetworkBandwidthTrendPoint{BucketStart: cursor})
+		result = append(result, &ops.OpsNetworkBandwidthTrendPoint{BucketStart: cursor})
 	}
 	return result
 }

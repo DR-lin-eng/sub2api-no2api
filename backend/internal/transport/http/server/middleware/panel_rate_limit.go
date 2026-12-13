@@ -10,7 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	platformmiddleware "github.com/DR-lin-eng/sub2api-no2api/internal/platform/middleware"
 
 	"github.com/gin-gonic/gin"
@@ -44,12 +46,12 @@ type panelRateLimitAllower interface {
 // on every request while it is unavailable.
 type PanelRateLimiter struct {
 	limiter        panelRateLimitAllower
-	settingService *service.SettingService
+	settingService *appsettings.SettingService
 	redisRetryAt   atomic.Int64
 	lastFailureLog atomic.Int64
 }
 
-func NewPanelRateLimiter(redisClient *redis.Client, settingService *service.SettingService) *PanelRateLimiter {
+func NewPanelRateLimiter(redisClient *redis.Client, settingService *appsettings.SettingService) *PanelRateLimiter {
 	return &PanelRateLimiter{
 		limiter:        platformmiddleware.NewRateLimiter(redisClient),
 		settingService: settingService,
@@ -81,8 +83,8 @@ func (p *PanelRateLimiter) Authenticated() gin.HandlerFunc {
 			return
 		}
 		apiKeyAuth := c.GetString("auth_method") == "admin_api_key"
-		if settings.ExemptAdmin && !apiKeyAuth && c.GetString("auth_method") != service.AuditAuthMethodMCPOAuth {
-			if role, hasRole := GetUserRoleFromContext(c); hasRole && role == service.RoleAdmin {
+		if settings.ExemptAdmin && !apiKeyAuth && c.GetString("auth_method") != appauditlog.AuditAuthMethodMCPOAuth {
+			if role, hasRole := GetUserRoleFromContext(c); hasRole && role == domain.RoleAdmin {
 				c.Next()
 				return
 			}

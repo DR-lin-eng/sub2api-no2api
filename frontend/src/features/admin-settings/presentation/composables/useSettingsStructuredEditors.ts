@@ -4,7 +4,7 @@ import {
   parseFingerprintSignalsToRows,
   serializeFingerprintRowsToJSON,
   type FingerprintSignalRow,
-} from "@/features/admin-accounts/presentation/codexFingerprintSignals";
+} from "@/features/admin-settings/presentation/codexFingerprintSignals";
 import type { LoginAgreementDocument } from "@/types";
 import {
   normalizeLoginAgreementDocumentId,

@@ -1,13 +1,14 @@
 package admin
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 )
 
 func buildSettingsUpdateResponsePayload(
-	updatedSettings *service.SystemSettings,
-	updatedPaymentCfg *service.PaymentConfig,
+	updatedSettings *appsettings.SystemSettings,
+	updatedPaymentCfg *paymentapp.PaymentConfig,
 	totpEncryptionKeyConfigured bool,
 	passkeyConfigured bool,
 	passkeyRPID string,

@@ -9,11 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
-var _ service.VideoBalanceHoldRepository = (*usageBillingRepository)(nil)
-var _ service.VideoBalanceHoldRepository = (*queuedUsageBillingRepository)(nil)
+var _ ports.VideoBalanceHoldRepository = (*usageBillingRepository)(nil)
+var _ ports.VideoBalanceHoldRepository = (*queuedUsageBillingRepository)(nil)
 
 const videoBalanceHoldColumns = `hold_key, request_id, upstream_request_id, user_id, api_key_id,
  COALESCE(group_id, 0), COALESCE(account_id, 0), model, resolution, duration_seconds,
@@ -26,10 +28,10 @@ func validVideoMoney(amount float64) bool {
 
 // ReserveVideoBalance commits the recoverable hold and the money movement
 // together. A canceled request or failed insert cannot orphan frozen funds.
-func (r *usageBillingRepository) ReserveVideoBalance(ctx context.Context, record *service.BalanceHoldRecord) (*service.BalanceHoldRecord, error) {
+func (r *usageBillingRepository) ReserveVideoBalance(ctx context.Context, record *domain.BalanceHoldRecord) (*domain.BalanceHoldRecord, error) {
 	if record == nil || record.HoldKey == "" || record.UserID <= 0 || record.APIKeyID <= 0 ||
 		!validVideoMoney(record.HoldAmount) || !validVideoMoney(record.BaseAmount) || !validVideoMoney(record.RateMultiplier) {
-		return nil, service.ErrBalanceHoldFailed
+		return nil, appbilling.ErrBalanceHoldFailed
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -54,8 +56,8 @@ func (r *usageBillingRepository) ReserveVideoBalance(ctx context.Context, record
 	if err != nil {
 		return nil, err
 	}
-	cmd := &service.BalanceHoldCommand{
-		RequestID: service.BalanceHoldRequestID(record.HoldKey), APIKeyID: record.APIKeyID,
+	cmd := &domain.BalanceHoldCommand{
+		RequestID: appbilling.BalanceHoldRequestID(record.HoldKey), APIKeyID: record.APIKeyID,
 		UserID: record.UserID, HoldKey: record.HoldKey, HoldAmount: record.HoldAmount,
 	}
 	cmd.Normalize()
@@ -71,17 +73,17 @@ func (r *usageBillingRepository) ReserveVideoBalance(ctx context.Context, record
 	return created, nil
 }
 
-func lockVideoBalanceHold(ctx context.Context, tx *sql.Tx, holdKey string, userID, apiKeyID int64) (*service.BalanceHoldRecord, error) {
+func lockVideoBalanceHold(ctx context.Context, tx *sql.Tx, holdKey string, userID, apiKeyID int64) (*domain.BalanceHoldRecord, error) {
 	record, err := scanBalanceHoldRecord(tx.QueryRowContext(ctx,
 		`SELECT `+videoBalanceHoldColumns+` FROM video_balance_holds WHERE hold_key = $1 FOR UPDATE`, strings.TrimSpace(holdKey)))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, service.ErrBalanceHoldNotFound
+		return nil, appbilling.ErrBalanceHoldNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
 	if record.UserID != userID || record.APIKeyID != apiKeyID {
-		return nil, service.ErrBalanceHoldNotFound
+		return nil, appbilling.ErrBalanceHoldNotFound
 	}
 	return record, nil
 }
@@ -89,16 +91,16 @@ func lockVideoBalanceHold(ctx context.Context, tx *sql.Tx, holdKey string, userI
 // CaptureVideoBalance serializes capture/release on the hold row. The usage
 // claim, money, quotas, scheduler/auth outboxes, usage log and settled status
 // either all commit or all roll back. Replays return the committed amount.
-func (r *usageBillingRepository) CaptureVideoBalance(ctx context.Context, input *service.VideoBalanceCapture) (*service.VideoBalanceCaptureResult, error) {
+func (r *usageBillingRepository) CaptureVideoBalance(ctx context.Context, input *domain.VideoBalanceCapture) (*domain.VideoBalanceCaptureResult, error) {
 	if input == nil || input.Billing == nil || input.UsageLog == nil {
-		return nil, service.ErrBalanceHoldFailed
+		return nil, appbilling.ErrBalanceHoldFailed
 	}
 	cmd := *input.Billing
 	log := *input.UsageLog
 	if !validVideoMoney(log.ActualCost) || !validVideoMoney(log.TotalCost) ||
 		cmd.BalanceCost != 0 || cmd.SubscriptionCost != 0 ||
 		log.UserID != cmd.UserID || log.APIKeyID != cmd.APIKeyID {
-		return nil, service.ErrBalanceHoldFailed
+		return nil, appbilling.ErrBalanceHoldFailed
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -109,22 +111,22 @@ func (r *usageBillingRepository) CaptureVideoBalance(ctx context.Context, input 
 	if err != nil {
 		return nil, err
 	}
-	result := &service.VideoBalanceCaptureResult{Record: record, Billing: &service.UsageBillingApplyResult{}}
-	if record.Status == service.BalanceHoldStatusSettled {
+	result := &domain.VideoBalanceCaptureResult{Record: record, Billing: &domain.UsageBillingApplyResult{}}
+	if record.Status == appbilling.BalanceHoldStatusSettled {
 		return result, nil
 	}
-	if record.Status != service.BalanceHoldStatusPending || record.UpstreamRequestID == "" ||
+	if record.Status != appbilling.BalanceHoldStatusPending || record.UpstreamRequestID == "" ||
 		record.AccountID != cmd.AccountID || record.GroupID != cmd.GroupID || log.ActualCost > record.HoldAmount {
-		return nil, service.ErrBalanceHoldFailed
+		return nil, appbilling.ErrBalanceHoldFailed
 	}
-	released, err := usageBillingHoldClaimExists(ctx, tx, service.BalanceReleaseRequestID(record.HoldKey), record.APIKeyID)
+	released, err := usageBillingHoldClaimExists(ctx, tx, appbilling.BalanceReleaseRequestID(record.HoldKey), record.APIKeyID)
 	if err != nil {
 		return nil, err
 	}
 	if released {
 		return nil, fmt.Errorf("pending video hold requires release reconciliation: %s", record.HoldKey)
 	}
-	cmd.RequestID = service.BalanceCaptureRequestID(record.HoldKey)
+	cmd.RequestID = appbilling.BalanceCaptureRequestID(record.HoldKey)
 	cmd.Normalize()
 	applied, err := r.claimUsageBillingKey(ctx, tx, &cmd)
 	if err != nil {
@@ -136,8 +138,8 @@ func (r *usageBillingRepository) CaptureVideoBalance(ctx context.Context, input 
 		// require reconciliation instead of guessing or refunding a paid task.
 		return nil, fmt.Errorf("pending video hold has a previous capture claim: %s", record.HoldKey)
 	}
-	amount := service.QuantizeUsageBillingAmount(log.ActualCost)
-	funds, err := captureUsageBillingBalance(ctx, tx, &service.BalanceHoldCommand{
+	amount := domain.QuantizeUsageBillingAmount(log.ActualCost)
+	funds, err := captureUsageBillingBalance(ctx, tx, &domain.BalanceHoldCommand{
 		UserID: record.UserID, HoldKey: record.HoldKey, HoldAmount: record.HoldAmount, ActualAmount: amount,
 	})
 	if err != nil {
@@ -168,13 +170,13 @@ func (r *usageBillingRepository) CaptureVideoBalance(ctx context.Context, input 
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	record.Status, record.ActualAmount, record.SettledDurationSeconds = service.BalanceHoldStatusSettled, &amount, seconds
+	record.Status, record.ActualAmount, record.SettledDurationSeconds = appbilling.BalanceHoldStatusSettled, &amount, seconds
 	return result, nil
 }
 
-func (r *usageBillingRepository) ReleaseVideoBalance(ctx context.Context, snapshot *service.BalanceHoldRecord) (*service.BalanceHoldRecord, error) {
+func (r *usageBillingRepository) ReleaseVideoBalance(ctx context.Context, snapshot *domain.BalanceHoldRecord) (*domain.BalanceHoldRecord, error) {
 	if snapshot == nil {
-		return nil, service.ErrBalanceHoldNotFound
+		return nil, appbilling.ErrBalanceHoldNotFound
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -185,22 +187,22 @@ func (r *usageBillingRepository) ReleaseVideoBalance(ctx context.Context, snapsh
 	if err != nil {
 		return nil, err
 	}
-	if record.Status != service.BalanceHoldStatusPending {
+	if record.Status != appbilling.BalanceHoldStatusPending {
 		return record, nil
 	}
 	if record.UpstreamRequestID != snapshot.UpstreamRequestID {
-		return nil, service.ErrBalanceHoldFailed
+		return nil, appbilling.ErrBalanceHoldFailed
 	}
 	// Do not refund an interrupted capture performed by an earlier preview build.
-	claimed, err := usageBillingHoldClaimExists(ctx, tx, service.BalanceCaptureRequestID(record.HoldKey), record.APIKeyID)
+	claimed, err := usageBillingHoldClaimExists(ctx, tx, appbilling.BalanceCaptureRequestID(record.HoldKey), record.APIKeyID)
 	if err != nil {
 		return nil, err
 	}
 	if claimed {
 		return nil, fmt.Errorf("pending video hold requires capture reconciliation: %s", record.HoldKey)
 	}
-	cmd := &service.BalanceHoldCommand{
-		RequestID: service.BalanceReleaseRequestID(record.HoldKey), APIKeyID: record.APIKeyID,
+	cmd := &domain.BalanceHoldCommand{
+		RequestID: appbilling.BalanceReleaseRequestID(record.HoldKey), APIKeyID: record.APIKeyID,
 		UserID: record.UserID, HoldKey: record.HoldKey, HoldAmount: record.HoldAmount,
 	}
 	cmd.Normalize()
@@ -219,28 +221,28 @@ func (r *usageBillingRepository) ReleaseVideoBalance(ctx context.Context, snapsh
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	record.Status = service.BalanceHoldStatusReleased
+	record.Status = appbilling.BalanceHoldStatusReleased
 	return record, nil
 }
 
-func (r *queuedUsageBillingRepository) ReserveVideoBalance(ctx context.Context, record *service.BalanceHoldRecord) (*service.BalanceHoldRecord, error) {
+func (r *queuedUsageBillingRepository) ReserveVideoBalance(ctx context.Context, record *domain.BalanceHoldRecord) (*domain.BalanceHoldRecord, error) {
 	return r.direct.ReserveVideoBalance(ctx, record)
 }
 
-func (r *queuedUsageBillingRepository) CaptureVideoBalance(ctx context.Context, input *service.VideoBalanceCapture) (*service.VideoBalanceCaptureResult, error) {
+func (r *queuedUsageBillingRepository) CaptureVideoBalance(ctx context.Context, input *domain.VideoBalanceCapture) (*domain.VideoBalanceCaptureResult, error) {
 	result, err := r.direct.CaptureVideoBalance(ctx, input)
 	if err == nil && result != nil && result.Billing != nil && result.Billing.Applied {
 		// Same cache invalidation protocol as ordinary durable billing. The
 		// money transaction is already committed; Redis failure never retries it.
 		cmd := *input.Billing
-		cmd.RequestID = service.BalanceCaptureRequestID(input.HoldKey)
+		cmd.RequestID = appbilling.BalanceCaptureRequestID(input.HoldKey)
 		cmd.Normalize()
 		_ = r.completePendingOverlay(&cmd)
 	}
 	return result, err
 }
 
-func (r *queuedUsageBillingRepository) ReleaseVideoBalance(ctx context.Context, record *service.BalanceHoldRecord) (*service.BalanceHoldRecord, error) {
+func (r *queuedUsageBillingRepository) ReleaseVideoBalance(ctx context.Context, record *domain.BalanceHoldRecord) (*domain.BalanceHoldRecord, error) {
 	return r.direct.ReleaseVideoBalance(ctx, record)
 }
 
@@ -248,10 +250,10 @@ func (r *queuedUsageBillingRepository) BindBalanceHoldUpstreamRequest(ctx contex
 	return r.direct.BindBalanceHoldUpstreamRequest(ctx, key, upstream, accountID)
 }
 
-func (r *queuedUsageBillingRepository) GetBalanceHoldByUpstreamRequestID(ctx context.Context, upstream string) (*service.BalanceHoldRecord, error) {
+func (r *queuedUsageBillingRepository) GetBalanceHoldByUpstreamRequestID(ctx context.Context, upstream string) (*domain.BalanceHoldRecord, error) {
 	return r.direct.GetBalanceHoldByUpstreamRequestID(ctx, upstream)
 }
 
-func (r *queuedUsageBillingRepository) ListExpiredBalanceHolds(ctx context.Context, now time.Time, limit int) ([]*service.BalanceHoldRecord, error) {
+func (r *queuedUsageBillingRepository) ListExpiredBalanceHolds(ctx context.Context, now time.Time, limit int) ([]*domain.BalanceHoldRecord, error) {
 	return r.direct.ListExpiredBalanceHolds(ctx, now, limit)
 }

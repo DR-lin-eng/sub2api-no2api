@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/wsutil"
 	"github.com/gin-gonic/gin"
@@ -13,11 +13,11 @@ import (
 )
 
 type openAIUsageDetailsQuerier interface {
-	QueryUsageDetails(context.Context, int64, service.OpenAIUsageDetailsRequest) (*service.OpenAIUsageDetails, error)
+	QueryUsageDetails(context.Context, int64, openaiupstream.OpenAIUsageDetailsRequest) (*openaiupstream.OpenAIUsageDetails, error)
 }
 
 type openAIUsageSubscriber interface {
-	SubscribeUsage(context.Context, int64) (<-chan service.OpenAIUsagePushEvent, func(), error)
+	SubscribeUsage(context.Context, int64) (<-chan openaiupstream.OpenAIUsagePushEvent, func(), error)
 }
 
 var openAIUsageSocketLimiter = wsutil.NewConnLimiter(512, 256)
@@ -38,7 +38,7 @@ func (h *OpenAIOAuthHandler) QueryUsageDetails(c *gin.Context) {
 		return
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 256<<10)
-	var query service.OpenAIUsageDetailsRequest
+	var query openaiupstream.OpenAIUsageDetailsRequest
 	if err := c.ShouldBindJSON(&query); err != nil {
 		response.BadRequest(c, "Invalid usage query")
 		return

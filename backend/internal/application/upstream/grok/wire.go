@@ -6,12 +6,11 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 	"github.com/google/wire"
-	redis "github.com/redis/go-redis/v9"
 )
 
-func ProvideGrokOAuthService(proxyRepo ports.ProxyRepository, oauthClient ports.GrokOAuthClient, redisClient *redis.Client, cfg *config.Config) *GrokOAuthService {
+func ProvideGrokOAuthService(proxyRepo ports.ProxyRepository, oauthClient ports.GrokOAuthClient, sessionStore *xai.SessionStore, cfg *config.Config) *GrokOAuthService {
 	return &GrokOAuthService{
-		sessionStore: xai.NewRedisSessionStore(redisClient),
+		sessionStore: sessionStore,
 		proxyRepo:    proxyRepo,
 		oauthClient:  oauthClient,
 		cfg:          cfg,

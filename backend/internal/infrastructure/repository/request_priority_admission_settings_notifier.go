@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -22,11 +22,11 @@ type requestPriorityAdmissionSettingsSubscription struct {
 	closeErr  error
 }
 
-func NewRequestPriorityAdmissionSettingsNotifier(redisClient *redis.Client) service.RequestPriorityAdmissionSettingsNotifier {
+func NewRequestPriorityAdmissionSettingsNotifier(redisClient *redis.Client) appsettings.RequestPriorityAdmissionSettingsNotifier {
 	return &requestPriorityAdmissionSettingsNotifier{redis: redisClient}
 }
 
-func (n *requestPriorityAdmissionSettingsNotifier) Subscribe(ctx context.Context) service.RequestPriorityAdmissionSettingsSubscription {
+func (n *requestPriorityAdmissionSettingsNotifier) Subscribe(ctx context.Context) appsettings.RequestPriorityAdmissionSettingsSubscription {
 	if n == nil || n.redis == nil {
 		return nil
 	}

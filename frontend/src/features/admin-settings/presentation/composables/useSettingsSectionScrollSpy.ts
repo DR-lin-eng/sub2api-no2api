@@ -28,6 +28,7 @@ export function useSettingsSectionScrollSpy({
   const activeSectionId = ref("");
 
   let observer: IntersectionObserver | null = null;
+  let tabObserver: MutationObserver | null = null;
   let scrollLockTimer: number | null = null;
   let highlightTimer: number | null = null;
   let highlightedElement: HTMLElement | null = null;
@@ -42,6 +43,8 @@ export function useSettingsSectionScrollSpy({
   }
 
   function disconnectObserver(): void {
+    tabObserver?.disconnect();
+    tabObserver = null;
     if (observer) {
       observer.disconnect();
       observer = null;
@@ -80,6 +83,17 @@ export function useSettingsSectionScrollSpy({
   function setupScrollSpy(): void {
     disconnectObserver();
     const items = currentTabFlatItems.value;
+    // A deep-linked tab can finish importing after the route watcher. Wait
+    // for the tab root once, then observe and scroll to its actual sections.
+    const root = contentRootRef.value;
+    if (root && items.length && !items.some(resolveSectionElement) && typeof MutationObserver !== "undefined") {
+      tabObserver = new MutationObserver(() => {
+        if (!items.some(resolveSectionElement)) return;
+        setupScrollSpy();
+        if (requestedSectionId.value) scrollToSectionById(requestedSectionId.value);
+      });
+      tabObserver.observe(root, { childList: true });
+    }
     if (!hasSidebar.value || items.length === 0) {
       activeSectionId.value = items[0]?.id ?? "";
       return;

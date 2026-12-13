@@ -86,7 +86,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import SubscriptionQuotaBars from '@/common/widgets/data/SubscriptionQuotaBars.vue'
-import { useSubscriptionStore } from '@/stores'
+import { useSubscriptionStore } from '@/features/subscriptions/subscriptionStore'
 import type { UserSubscription } from '@/types'
 import {
   getExpirationDateRelation,

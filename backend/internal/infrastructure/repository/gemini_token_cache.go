@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -19,7 +19,7 @@ type geminiTokenCache struct {
 	rdb *redis.Client
 }
 
-func NewGeminiTokenCache(rdb *redis.Client) service.GeminiTokenCache {
+func NewGeminiTokenCache(rdb *redis.Client) ports.GeminiTokenCache {
 	return &geminiTokenCache{rdb: rdb}
 }
 

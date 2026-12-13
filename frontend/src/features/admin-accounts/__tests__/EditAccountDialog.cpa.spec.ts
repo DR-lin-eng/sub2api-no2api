@@ -10,14 +10,6 @@ const { updateAccountMock, testCPAConnectionMock, checkMixedChannelRiskMock, sho
   showSuccessMock: vi.fn()
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    accounts: {},
-    settings: {},
-    tlsFingerprintProfiles: {},
-  },
-}))
-
 vi.mock('@/core/stores/appStore', () => ({
   useAppStore: () => ({
     showError: showErrorMock,

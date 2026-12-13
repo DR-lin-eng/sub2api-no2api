@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
-func (r *opsRepository) GetSwitchTrend(ctx context.Context, filter *service.OpsDashboardFilter, bucketSeconds int) (*service.OpsThroughputTrendResponse, error) {
+func (r *opsRepository) GetSwitchTrend(ctx context.Context, filter *domain.OpsDashboardFilter, bucketSeconds int) (*domain.OpsThroughputTrendResponse, error) {
 	if r == nil || r.db == nil {
 		return nil, fmt.Errorf("nil ops repository")
 	}
@@ -44,14 +44,14 @@ ORDER BY 1`
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	points := make([]*service.OpsThroughputTrendPoint, 0, 128)
+	points := make([]*domain.OpsThroughputTrendPoint, 0, 128)
 	for rows.Next() {
 		var bucket time.Time
 		var switches int64
 		if err := rows.Scan(&bucket, &switches); err != nil {
 			return nil, err
 		}
-		points = append(points, &service.OpsThroughputTrendPoint{
+		points = append(points, &domain.OpsThroughputTrendPoint{
 			BucketStart: bucket.UTC(),
 			SwitchCount: switches,
 		})
@@ -59,7 +59,7 @@ ORDER BY 1`
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return &service.OpsThroughputTrendResponse{
+	return &domain.OpsThroughputTrendResponse{
 		Bucket: opsBucketLabel(bucketSeconds),
 		Points: fillOpsThroughputBuckets(start, end, bucketSeconds, points),
 	}, nil

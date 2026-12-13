@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appnotification "github.com/DR-lin-eng/sub2api-no2api/internal/application/notification"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -15,13 +16,13 @@ import (
 
 // SettingHandler 公开设置处理器（无需认证）
 type SettingHandler struct {
-	settingService           *service.SettingService
-	notificationEmailService *service.NotificationEmailService
+	settingService           *appsettings.SettingService
+	notificationEmailService *appnotification.NotificationEmailService
 	version                  string
 }
 
 // NewSettingHandler 创建公开设置处理器
-func NewSettingHandler(settingService *service.SettingService, version string) *SettingHandler {
+func NewSettingHandler(settingService *appsettings.SettingService, version string) *SettingHandler {
 	return &SettingHandler{
 		settingService: settingService,
 		version:        version,
@@ -30,7 +31,7 @@ func NewSettingHandler(settingService *service.SettingService, version string) *
 
 // SetNotificationEmailService attaches the public notification email service without
 // changing the constructor signature used by existing tests.
-func (h *SettingHandler) SetNotificationEmailService(notificationEmailService *service.NotificationEmailService) {
+func (h *SettingHandler) SetNotificationEmailService(notificationEmailService *appnotification.NotificationEmailService) {
 	h.notificationEmailService = notificationEmailService
 }
 
@@ -157,7 +158,7 @@ func (h *SettingHandler) UnsubscribeNotificationEmail(c *gin.Context) {
 	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(body))
 }
 
-func publicLoginAgreementDocumentsToDTO(items []service.LoginAgreementDocument) []dto.LoginAgreementDocument {
+func publicLoginAgreementDocumentsToDTO(items []appsettings.LoginAgreementDocument) []dto.LoginAgreementDocument {
 	result := make([]dto.LoginAgreementDocument, 0, len(items))
 	for _, item := range items {
 		result = append(result, dto.LoginAgreementDocument{

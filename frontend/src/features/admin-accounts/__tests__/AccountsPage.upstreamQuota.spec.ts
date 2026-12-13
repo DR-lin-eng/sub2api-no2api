@@ -37,26 +37,6 @@ const {
   showSuccess: vi.fn()
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    accounts: {
-      list: listAccounts,
-      listWithEtag,
-      getUpstreamBillingRatesWithEtag,
-      getBatchTodayStats,
-      getUpstreamBillingProbeSettings,
-      getById: getAccountById,
-      queryUpstreamQuota,
-      delete: vi.fn(),
-      batchClearError: vi.fn(),
-      batchRefresh: vi.fn(),
-      toggleSchedulable: vi.fn()
-    },
-    proxies: { getAll: getAllProxies },
-    groups: { getAll: getAllGroups }
-  }
-}))
-
 vi.mock('@/features/admin-accounts/data/datasources/adminAccountQueries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/admin-accounts/data/datasources/adminAccountQueries')>()),
   list: listAccounts,
@@ -201,7 +181,7 @@ const mountView = () => mount(AccountsView, {
       UpstreamBillingRateCell: UpstreamBillingRateCellStub,
       AccountUsageCell: AccountUsageCellStub,
       AccountBulkActionsBar: AccountBulkActionsBarStub,
-      EditAccountDialog: EditAccountModalStub,
+      EditAccountModal: EditAccountModalStub,
       Pagination: true,
       ConfirmDialog: true,
       AccountTableActions: true,

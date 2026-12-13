@@ -127,7 +127,7 @@ import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
-import { adminAPI } from '@/api/admin'
+import { channelMonitorAPI } from '@/features/admin-channel-monitor/data/datasources/adminChannelMonitorDatasource'
 import type {
   ChannelMonitor,
   CheckResult,
@@ -151,7 +151,7 @@ import MonitorRunResultDialog from '@/features/admin-channel-monitor/presentatio
 import MonitorPrimaryModelCell from '@/features/admin-channel-monitor/presentation/widgets/MonitorPrimaryModelCell.vue'
 import MonitorActionsCell from '@/features/admin-channel-monitor/presentation/widgets/MonitorActionsCell.vue'
 import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
-import { useChannelMonitorFormat } from '@/features/channel-monitor-user/presentation/composables/useChannelMonitorFormat'
+import { useChannelMonitorFormat } from '@/features/channel-monitor-user'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -214,7 +214,7 @@ async function reload() {
     if (enabledFilter.value === 'false') params.enabled = false
     if (searchQuery.value.trim()) params.search = searchQuery.value.trim()
 
-    const res = await adminAPI.channelMonitor.list(params, { signal: ctrl.signal })
+    const res = await channelMonitorAPI.list(params, { signal: ctrl.signal })
     if (ctrl.signal.aborted || abortController !== ctrl) return
     monitors.value = res.items || []
     pagination.total = res.total
@@ -267,7 +267,7 @@ function closeDialog() {
 async function toggleEnabled(row: ChannelMonitor) {
   const next = !row.enabled
   try {
-    await adminAPI.channelMonitor.update(row.id, { enabled: next })
+    await channelMonitorAPI.update(row.id, { enabled: next })
     row.enabled = next
   } catch (err: unknown) {
     appStore.showError(extractApiErrorMessage(err, t('common.error')))
@@ -278,7 +278,7 @@ async function handleRunNow(row: ChannelMonitor) {
   if (runningId.value != null) return
   runningId.value = row.id
   try {
-    const res = await adminAPI.channelMonitor.runNow(row.id)
+    const res = await channelMonitorAPI.runNow(row.id)
     runResults.value = res.results || []
     showRunResult.value = true
     appStore.showSuccess(t('admin.channelMonitor.runSuccess'))
@@ -300,7 +300,7 @@ async function handleDuplicate(row: ChannelMonitor) {
 
   duplicatingIds.add(row.id)
   try {
-    const duplicate = await adminAPI.channelMonitor.duplicate(row.id)
+    const duplicate = await channelMonitorAPI.duplicate(row.id)
     appStore.showSuccess(t('admin.channelMonitor.duplicateSuccess', { name: duplicate.name }))
     await reload()
   } catch (err: unknown) {
@@ -318,7 +318,7 @@ function handleDelete(row: ChannelMonitor) {
 async function confirmDelete() {
   if (!deleting.value) return
   try {
-    await adminAPI.channelMonitor.del(deleting.value.id)
+    await channelMonitorAPI.del(deleting.value.id)
     appStore.showSuccess(t('admin.channelMonitor.deleteSuccess'))
     showDeleteDialog.value = false
     deleting.value = null

@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -21,11 +23,11 @@ import (
 
 // APIKeyHandler handles API key-related requests
 type APIKeyHandler struct {
-	apiKeyService *service.APIKeyService
+	apiKeyService *identity.APIKeyService
 }
 
 // NewAPIKeyHandler creates a new APIKeyHandler
-func NewAPIKeyHandler(apiKeyService *service.APIKeyService) *APIKeyHandler {
+func NewAPIKeyHandler(apiKeyService *identity.APIKeyService) *APIKeyHandler {
 	return &APIKeyHandler{
 		apiKeyService: apiKeyService,
 	}
@@ -33,15 +35,15 @@ func NewAPIKeyHandler(apiKeyService *service.APIKeyService) *APIKeyHandler {
 
 // CreateAPIKeyRequest represents the create API key request payload
 type CreateAPIKeyRequest struct {
-	Name             string                             `json:"name" binding:"required"`
-	GroupID          *int64                             `json:"group_id"` // nullable
-	GroupBindings    *[]service.APIKeyGroupBindingInput `json:"group_bindings"`
-	CustomKey        *string                            `json:"custom_key"`        // 可选的自定义key
-	IPWhitelist      []string                           `json:"ip_whitelist"`      // IP 白名单
-	IPBlacklist      []string                           `json:"ip_blacklist"`      // IP 黑名单
-	Quota            *float64                           `json:"quota"`             // 配额限制 (USD)
-	ConcurrencyLimit *int                               `json:"concurrency_limit"` // 最大并发数 (0 = 无限制)
-	ExpiresInDays    *int                               `json:"expires_in_days"`   // 过期天数
+	Name             string                              `json:"name" binding:"required"`
+	GroupID          *int64                              `json:"group_id"` // nullable
+	GroupBindings    *[]identity.APIKeyGroupBindingInput `json:"group_bindings"`
+	CustomKey        *string                             `json:"custom_key"`        // 可选的自定义key
+	IPWhitelist      []string                            `json:"ip_whitelist"`      // IP 白名单
+	IPBlacklist      []string                            `json:"ip_blacklist"`      // IP 黑名单
+	Quota            *float64                            `json:"quota"`             // 配额限制 (USD)
+	ConcurrencyLimit *int                                `json:"concurrency_limit"` // 最大并发数 (0 = 无限制)
+	ExpiresInDays    *int                                `json:"expires_in_days"`   // 过期天数
 
 	// Rate limit fields (0 = unlimited)
 	RateLimit5h *float64 `json:"rate_limit_5h"`
@@ -51,16 +53,16 @@ type CreateAPIKeyRequest struct {
 
 // UpdateAPIKeyRequest represents the update API key request payload
 type UpdateAPIKeyRequest struct {
-	Name             string                             `json:"name"`
-	GroupID          *int64                             `json:"group_id"`
-	GroupBindings    *[]service.APIKeyGroupBindingInput `json:"group_bindings"`
-	Status           string                             `json:"status" binding:"omitempty,oneof=active inactive"`
-	IPWhitelist      *[]string                          `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
-	IPBlacklist      *[]string                          `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
-	Quota            *float64                           `json:"quota"`        // 配额限制 (USD), 0=无限制
-	ExpiresAt        *string                            `json:"expires_at"`   // 过期时间 (ISO 8601)
-	ResetQuota       *bool                              `json:"reset_quota"`  // 重置已用配额
-	ConcurrencyLimit *int                               `json:"concurrency_limit"`
+	Name             string                              `json:"name"`
+	GroupID          *int64                              `json:"group_id"`
+	GroupBindings    *[]identity.APIKeyGroupBindingInput `json:"group_bindings"`
+	Status           string                              `json:"status" binding:"omitempty,oneof=active inactive"`
+	IPWhitelist      *[]string                           `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
+	IPBlacklist      *[]string                           `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
+	Quota            *float64                            `json:"quota"`        // 配额限制 (USD), 0=无限制
+	ExpiresAt        *string                             `json:"expires_at"`   // 过期时间 (ISO 8601)
+	ResetQuota       *bool                               `json:"reset_quota"`  // 重置已用配额
+	ConcurrencyLimit *int                                `json:"concurrency_limit"`
 
 	// Rate limit fields (nil = no change, 0 = unlimited)
 	RateLimit5h         *float64 `json:"rate_limit_5h"`
@@ -122,7 +124,7 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 	}
 
 	// Parse filter parameters
-	var filters service.APIKeyListFilters
+	var filters domain.APIKeyListFilters
 	if search := strings.TrimSpace(c.Query("search")); search != "" {
 		if len(search) > 100 {
 			search = search[:100]
@@ -163,7 +165,7 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 	out := make([]dto.APIKey, 0, len(keys))
 	emittedAggregated := false
 	for i := range keys {
-		if service.IsMediaStudioAPIKeyName(keys[i].Name) {
+		if domain.IsMediaStudioAPIKeyName(keys[i].Name) {
 			if !emittedAggregated && (keys[i].ID == anchorID || (anchorID == 0 && page == 1)) {
 				out = append(out, *aggregated)
 				emittedAggregated = true
@@ -180,7 +182,7 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 	response.Paginated(c, out, adjustedTotal, page, pageSize)
 }
 
-func selectManagedAnchorID(managedKeys []service.APIKey, sortBy, sortOrder string) int64 {
+func selectManagedAnchorID(managedKeys []domain.APIKey, sortBy, sortOrder string) int64 {
 	if len(managedKeys) == 0 {
 		return 0
 	}
@@ -272,7 +274,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		return
 	}
 
-	svcReq := service.CreateAPIKeyRequest{
+	svcReq := identity.CreateAPIKeyRequest{
 		Name:          req.Name,
 		GroupID:       req.GroupID,
 		GroupBindings: req.GroupBindings,
@@ -297,7 +299,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		svcReq.RateLimit7d = *req.RateLimit7d
 	}
 
-	executeUserIdempotentJSON(c, "user.api_keys.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeUserIdempotentJSON(c, "user.api_keys.create", req, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		key, err := h.apiKeyService.Create(ctx, subject.UserID, svcReq)
 		if err != nil {
 			return nil, err
@@ -357,8 +359,8 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 	response.Success(c, dto.APIKeyFromService(key).Localized(c.GetHeader("Accept-Language")))
 }
 
-func apiKeyUpdateRequestToService(req UpdateAPIKeyRequest) service.UpdateAPIKeyRequest {
-	svcReq := service.UpdateAPIKeyRequest{
+func apiKeyUpdateRequestToService(req UpdateAPIKeyRequest) identity.UpdateAPIKeyRequest {
+	svcReq := identity.UpdateAPIKeyRequest{
 		IPWhitelist:         req.IPWhitelist,
 		IPBlacklist:         req.IPBlacklist,
 		Quota:               req.Quota,

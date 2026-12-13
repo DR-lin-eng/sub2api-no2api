@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -27,4 +27,4 @@ func (c *gatewayCache) GetOrCreateCodexSessionID(ctx context.Context, key, candi
 	return codexSessionGetOrCreateScript.Run(ctx, c.rdb, []string{key}, candidate, ttlMillis).Text()
 }
 
-var _ service.OpenAICodexSessionCache = (*gatewayCache)(nil)
+var _ ports.OpenAICodexSessionCache = (*gatewayCache)(nil)

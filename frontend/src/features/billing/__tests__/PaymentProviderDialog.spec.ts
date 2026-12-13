@@ -41,7 +41,7 @@ vi.mock('vue-i18n', () => ({
   }),
 }))
 
-vi.mock('@/stores', () => ({
+vi.mock('@/core/stores/appStore', () => ({
   useAppStore: () => ({ showError }),
 }))
 
@@ -114,7 +114,6 @@ describe('PaymentProviderDialog payment guide', () => {
       payment_mode: paymentMode,
     })
     const wrapper = mountDialog({ editing: provider })
-    ;(wrapper.vm as unknown as { loadProvider: (provider: ProviderInstance) => void }).loadProvider(provider)
     await nextTick()
 
     expect(wrapper.text()).toContain('Async payment')
@@ -132,7 +131,6 @@ describe('PaymentProviderDialog payment guide', () => {
       payment_mode: 'popup',
     })
     const wrapper = mountDialog({ editing: provider })
-    ;(wrapper.vm as unknown as { loadProvider: (provider: ProviderInstance) => void }).loadProvider(provider)
     await nextTick()
 
     const asyncButton = wrapper.findAll('button').find(button => button.text() === 'Async payment')!
@@ -201,7 +199,6 @@ describe('PaymentProviderDialog payment guide', () => {
     })
     const wrapper = mountDialog({ editing: provider })
 
-    ;(wrapper.vm as unknown as { loadProvider: (provider: ProviderInstance) => void }).loadProvider(provider)
     await nextTick()
 
     const accountIdInput = wrapper
@@ -231,7 +228,6 @@ describe('PaymentProviderDialog payment guide', () => {
     })
     const wrapper = mountDialog({ editing: provider })
 
-    ;(wrapper.vm as unknown as { loadProvider: (provider: ProviderInstance) => void }).loadProvider(provider)
     await nextTick()
 
     await wrapper.find('button.btn-sm').trigger('click')
@@ -274,7 +270,6 @@ describe('PaymentProviderDialog payment guide', () => {
     })
     const wrapper = mountDialog({ editing: provider })
 
-    ;(wrapper.vm as unknown as { loadProvider: (provider: ProviderInstance) => void }).loadProvider(provider)
     await nextTick()
 
     await wrapper.find('button.btn-sm').trigger('click')

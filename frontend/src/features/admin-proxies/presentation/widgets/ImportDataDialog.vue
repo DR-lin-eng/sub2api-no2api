@@ -88,7 +88,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
-import { adminAPI } from '@/api/admin'
+import { proxiesAPI } from '@/features/admin-proxies/data/datasources/adminProxiesDatasource'
 import { useAppStore } from '@/core/stores/appStore'
 import type { AdminDataImportResult } from '@/types'
 
@@ -172,7 +172,7 @@ const handleImport = async () => {
     const text = await readFileAsText(file.value)
     const dataPayload = JSON.parse(text)
 
-    const res = await adminAPI.proxies.importData({ data: dataPayload })
+    const res = await proxiesAPI.importData({ data: dataPayload })
 
     result.value = res
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/leaderlock"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -34,9 +34,9 @@ type leaderLockCache struct {
 }
 
 // NewLeaderLockCache returns a Redis-backed implementation of
-// service.LeaderLockCache used by periodic background jobs to elect a single
+// leaderlock.LeaderLockCache used by periodic background jobs to elect a single
 // runner across instances.
-func NewLeaderLockCache(rdb *redis.Client) service.LeaderLockCache {
+func NewLeaderLockCache(rdb *redis.Client) leaderlock.LeaderLockCache {
 	return &leaderLockCache{rdb: rdb}
 }
 

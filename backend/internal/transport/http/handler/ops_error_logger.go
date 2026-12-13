@@ -19,7 +19,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appops "github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -86,8 +90,8 @@ func keyPrefix(key string, n int) string {
 }
 
 type opsErrorLogJob struct {
-	ops         *service.OpsService
-	entry       *service.OpsInsertErrorLogInput
+	ops         *appops.OpsService
+	entry       *domain.OpsInsertErrorLogInput
 	queuedBytes int64
 }
 
@@ -184,7 +188,7 @@ func flushOpsErrorLogBatch(batch []opsErrorLogJob) {
 		}
 	}()
 
-	grouped := make(map[*service.OpsService][]*service.OpsInsertErrorLogInput, len(batch))
+	grouped := make(map[*appops.OpsService][]*domain.OpsInsertErrorLogInput, len(batch))
 	var processed int64
 	for _, job := range batch {
 		if job.ops == nil || job.entry == nil {
@@ -208,7 +212,7 @@ func flushOpsErrorLogBatch(batch []opsErrorLogJob) {
 	opsErrorLogProcessed.Add(processed)
 }
 
-func enqueueOpsErrorLog(ops *service.OpsService, entry *service.OpsInsertErrorLogInput) {
+func enqueueOpsErrorLog(ops *appops.OpsService, entry *domain.OpsInsertErrorLogInput) {
 	if ops == nil || entry == nil {
 		return
 	}
@@ -218,13 +222,13 @@ func enqueueOpsErrorLog(ops *service.OpsService, entry *service.OpsInsertErrorLo
 	entry.UserAgent = normalizeOpsPersistentUserAgent(entry.UserAgent)
 	if entry.ErrorBody != "" {
 		originalBody := entry.ErrorBody
-		body, truncated := service.SanitizeOpsErrorBodyForQueue(originalBody)
+		body, truncated := appops.SanitizeOpsErrorBodyForQueue(originalBody)
 		entry.ErrorBody = body
 		if truncated || body != originalBody {
 			opsErrorLogSanitized.Add(1)
 		}
 	}
-	if err := service.SanitizeOpsUpstreamErrorsForQueue(entry); err != nil {
+	if err := appops.SanitizeOpsUpstreamErrorsForQueue(entry); err != nil {
 		opsErrorLogDropped.Add(1)
 		maybeLogOpsErrorLogDrop()
 		return
@@ -398,7 +402,7 @@ func reserveOpsErrorLogQueueBytes(size int64) bool {
 	}
 }
 
-func estimateOpsErrorLogJobBytes(entry *service.OpsInsertErrorLogInput) int64 {
+func estimateOpsErrorLogJobBytes(entry *domain.OpsInsertErrorLogInput) int64 {
 	if entry == nil {
 		return 1
 	}
@@ -514,7 +518,7 @@ func isOpsNoAvailableAccountError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, service.ErrNoAvailableAccounts) || errors.Is(err, service.ErrNoAvailableCompactAccounts) {
+	if errors.Is(err, domain.ErrNoAvailableAccounts) || errors.Is(err, appscheduler.ErrNoAvailableCompactAccounts) {
 		return true
 	}
 	return isOpsNoAvailableAccountMessage(err.Error())
@@ -525,12 +529,12 @@ type opsCaptureWriter struct {
 	limit int
 	buf   bytes.Buffer
 	ctx   *gin.Context
-	ops   *service.OpsService
+	ops   *appops.OpsService
 }
 
-const opsCaptureWriterLimit = service.OpsErrorLogQueueBodyMaxBytes
+const opsCaptureWriterLimit = appops.OpsErrorLogQueueBodyMaxBytes
 
-const opsCaptureWriterPoolMaxRetainedCapacity = service.OpsErrorLogQueueBodyMaxBytes
+const opsCaptureWriterPoolMaxRetainedCapacity = appops.OpsErrorLogQueueBodyMaxBytes
 
 var opsCaptureWriterPool = sync.Pool{
 	New: func() any {
@@ -684,21 +688,21 @@ func (w *opsCaptureWriter) shouldCapture() bool {
 	return !rejected && !shouldSuppressOpsBusinessLimited429(w.ctx, w.ops, w.Status())
 }
 
-func shouldSuppressOpsBusinessLimited429(c *gin.Context, ops *service.OpsService, status int) bool {
+func shouldSuppressOpsBusinessLimited429(c *gin.Context, ops *appops.OpsService, status int) bool {
 	if ops == nil || status != http.StatusTooManyRequests || ops.RecordBusinessLimited429Enabled() {
 		return false
 	}
 	if hasOpsUpstreamErrorContext(c) {
 		return false
 	}
-	return service.HasOpsClientBusinessLimited(c) || isOpsRoutingCapacityLimited(c)
+	return appops.HasOpsClientBusinessLimited(c) || isOpsRoutingCapacityLimited(c)
 }
 
 func markOpsLocalBusinessLimited429(c *gin.Context, status int) {
 	if status != http.StatusTooManyRequests || hasOpsUpstreamErrorContext(c) {
 		return
 	}
-	service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalRateLimit)
+	appops.MarkOpsClientBusinessLimited(c, appops.OpsClientBusinessLimitedReasonLocalRateLimit)
 }
 
 // OpsErrorLoggerMiddleware records error responses (status >= 400) into ops_error_logs.
@@ -706,7 +710,7 @@ func markOpsLocalBusinessLimited429(c *gin.Context, status int) {
 // Notes:
 // - It buffers response bodies only when status >= 400 to avoid overhead for successful traffic.
 // - Streaming errors after the response has started (SSE) may still need explicit logging.
-func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
+func OpsErrorLoggerMiddleware(ops *appops.OpsService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		originalWriter := c.Writer
 		w := acquireOpsCaptureWriter(originalWriter)
@@ -746,7 +750,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			return
 		}
 		if status < 400 {
-			if streamErr, marked := service.GetOpsStreamError(c); marked {
+			if streamErr, marked := appops.GetOpsStreamError(c); marked {
 				// In-band results are the final request outcome even when a retry
 				// left upstream-attempt context behind. Request-scoped signals keep
 				// the existing recovered-attempt path below when such context exists.
@@ -757,16 +761,16 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			}
 			// Even when the client request succeeds, we still want to persist upstream error attempts
 			// (retries/failover) so ops can observe upstream instability that gets "covered" by retries.
-			var events []*service.OpsUpstreamErrorEvent
-			if v, ok := c.Get(service.OpsUpstreamErrorsKey); ok {
-				if arr, ok := v.([]*service.OpsUpstreamErrorEvent); ok && len(arr) > 0 {
+			var events []*domain.OpsUpstreamErrorEvent
+			if v, ok := c.Get(appops.OpsUpstreamErrorsKey); ok {
+				if arr, ok := v.([]*domain.OpsUpstreamErrorEvent); ok && len(arr) > 0 {
 					events = arr
 				}
 			}
 			// Also accept single upstream fields set by gateway services (rare for successful requests).
 			hasUpstreamContext := len(events) > 0
 			if !hasUpstreamContext {
-				if v, ok := c.Get(service.OpsUpstreamStatusCodeKey); ok {
+				if v, ok := c.Get(appops.OpsUpstreamStatusCodeKey); ok {
 					switch t := v.(type) {
 					case int:
 						hasUpstreamContext = t > 0
@@ -776,14 +780,14 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 				}
 			}
 			if !hasUpstreamContext {
-				if v, ok := c.Get(service.OpsUpstreamErrorMessageKey); ok {
+				if v, ok := c.Get(appops.OpsUpstreamErrorMessageKey); ok {
 					if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
 						hasUpstreamContext = true
 					}
 				}
 			}
 			if !hasUpstreamContext {
-				if v, ok := c.Get(service.OpsUpstreamErrorDetailKey); ok {
+				if v, ok := c.Get(appops.OpsUpstreamErrorDetailKey); ok {
 					if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
 						hasUpstreamContext = true
 					}
@@ -844,7 +848,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			if len(events) > 0 {
 				last := events[len(events)-1]
 				if last != nil {
-					finalAccountAuth = last.Stage == string(service.GatewayFailureStageAccountAuth)
+					finalAccountAuth = last.Stage == string(domain.GatewayFailureStageAccountAuth)
 					if finalAccountAuth {
 						code := 0
 						upstreamStatusCode = &code
@@ -862,7 +866,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			}
 
 			if !finalAccountAuth && upstreamStatusCode == nil {
-				if v, ok := c.Get(service.OpsUpstreamStatusCodeKey); ok {
+				if v, ok := c.Get(appops.OpsUpstreamStatusCodeKey); ok {
 					switch t := v.(type) {
 					case int:
 						if t > 0 {
@@ -878,7 +882,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 				}
 			}
 			if !finalAccountAuth && upstreamErrorMessage == nil {
-				if v, ok := c.Get(service.OpsUpstreamErrorMessageKey); ok {
+				if v, ok := c.Get(appops.OpsUpstreamErrorMessageKey); ok {
 					if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
 						msg := strings.TrimSpace(s)
 						upstreamErrorMessage = &msg
@@ -886,7 +890,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 				}
 			}
 			if !finalAccountAuth && upstreamErrorDetail == nil {
-				if v, ok := c.Get(service.OpsUpstreamErrorDetailKey); ok {
+				if v, ok := c.Get(appops.OpsUpstreamErrorDetailKey); ok {
 					if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
 						detail := strings.TrimSpace(s)
 						upstreamErrorDetail = &detail
@@ -918,7 +922,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 				c, "upstream_error", recoveredMsg, "", effectiveUpstreamStatus,
 			)
 
-			entry := &service.OpsInsertErrorLogInput{
+			entry := &domain.OpsInsertErrorLogInput{
 				RequestID:       requestID,
 				ClientRequestID: clientRequestID,
 
@@ -1003,7 +1007,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			}
 
 			// Skip logging if a passthrough rule with skip_monitoring=true matched.
-			if v, ok := c.Get(service.OpsSkipPassthroughKey); ok {
+			if v, ok := c.Get(appops.OpsSkipPassthroughKey); ok {
 				if skip, _ := v.(bool); skip {
 					return
 				}
@@ -1017,7 +1021,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 		parsed := parseOpsErrorResponse(body)
 
 		// Skip logging if a passthrough rule with skip_monitoring=true matched.
-		if v, ok := c.Get(service.OpsSkipPassthroughKey); ok {
+		if v, ok := c.Get(appops.OpsSkipPassthroughKey); ok {
 			if skip, _ := v.(bool); skip {
 				return
 			}
@@ -1060,7 +1064,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 
 		phase, isBusinessLimited, errorOwner, errorSource := classifyOpsErrorLog(c, normalizedType, parsed.Message, parsed.Code, status)
 
-		entry := &service.OpsInsertErrorLogInput{
+		entry := &domain.OpsInsertErrorLogInput{
 			RequestID:       requestID,
 			ClientRequestID: clientRequestID,
 
@@ -1146,13 +1150,13 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 
 // logOpsStreamError 记录一次挂在已固化 HTTP 200 SSE 流上的就地错误。
 // 由于 wire 状态码停留在 200，常规的 status>=400 捕获路径永远不会触发；
-// handleStreamingAwareError 通过 service.MarkOpsStreamError 标记这类错误，
+// handleStreamingAwareError 通过 ops.MarkOpsStreamError 标记这类错误，
 // 此函数据此补记一条错误日志，让并发限流/流内失败在错误看板里可见。
 //
 // 仅在 status<400 且不存在上游错误上下文时调用：上游透传错误已由中间件的
 // upstream-context 分支落库，无需在此重复记录。
-func logOpsStreamError(c *gin.Context, ops *service.OpsService, wireStatus int) {
-	streamErr, ok := service.GetOpsStreamError(c)
+func logOpsStreamError(c *gin.Context, ops *appops.OpsService, wireStatus int) {
+	streamErr, ok := appops.GetOpsStreamError(c)
 	if !ok {
 		return
 	}
@@ -1162,7 +1166,7 @@ func logOpsStreamError(c *gin.Context, ops *service.OpsService, wireStatus int) 
 
 	// 命中 skip_monitoring=true 透传规则的请求跳过落库，与其它分支一致。
 	if !streamErr.RequestScoped {
-		if v, ok := c.Get(service.OpsSkipPassthroughKey); ok {
+		if v, ok := c.Get(appops.OpsSkipPassthroughKey); ok {
 			if skip, _ := v.(bool); skip {
 				return
 			}
@@ -1228,7 +1232,7 @@ func logOpsStreamError(c *gin.Context, ops *service.OpsService, wireStatus int) 
 		requestID = c.Writer.Header().Get("x-request-id")
 	}
 
-	entry := &service.OpsInsertErrorLogInput{
+	entry := &domain.OpsInsertErrorLogInput{
 		RequestID:       requestID,
 		ClientRequestID: clientRequestID,
 
@@ -1320,25 +1324,25 @@ func isTokenCountRequestPath(path string) bool {
 	return strings.Contains(path, "/count_tokens") || strings.Contains(path, "/responses/input_tokens")
 }
 
-func applyOpsLatencyFieldsFromContext(c *gin.Context, entry *service.OpsInsertErrorLogInput) {
+func applyOpsLatencyFieldsFromContext(c *gin.Context, entry *domain.OpsInsertErrorLogInput) {
 	if c == nil || entry == nil {
 		return
 	}
-	entry.AuthLatencyMs = getContextLatencyMs(c, service.OpsAuthLatencyMsKey)
-	entry.RoutingLatencyMs = getContextLatencyMs(c, service.OpsRoutingLatencyMsKey)
-	entry.UpstreamLatencyMs = getContextLatencyMs(c, service.OpsUpstreamLatencyMsKey)
-	entry.ResponseLatencyMs = getContextLatencyMs(c, service.OpsResponseLatencyMsKey)
-	entry.TimeToFirstTokenMs = getContextLatencyMs(c, service.OpsTimeToFirstTokenMsKey)
+	entry.AuthLatencyMs = getContextLatencyMs(c, appops.OpsAuthLatencyMsKey)
+	entry.RoutingLatencyMs = getContextLatencyMs(c, appops.OpsRoutingLatencyMsKey)
+	entry.UpstreamLatencyMs = getContextLatencyMs(c, appops.OpsUpstreamLatencyMsKey)
+	entry.ResponseLatencyMs = getContextLatencyMs(c, appops.OpsResponseLatencyMsKey)
+	entry.TimeToFirstTokenMs = getContextLatencyMs(c, appops.OpsTimeToFirstTokenMsKey)
 }
 
 // applyOpsUpstreamFieldsFromContext captures attempt-level upstream context.
 // A final account_auth event owns the top-level status and forces it to zero;
 // prior inference statuses remain available in UpstreamErrors.
-func applyOpsUpstreamFieldsFromContext(c *gin.Context, entry *service.OpsInsertErrorLogInput) {
+func applyOpsUpstreamFieldsFromContext(c *gin.Context, entry *domain.OpsInsertErrorLogInput) {
 	if c == nil || entry == nil {
 		return
 	}
-	if v, ok := c.Get(service.OpsUpstreamStatusCodeKey); ok {
+	if v, ok := c.Get(appops.OpsUpstreamStatusCodeKey); ok {
 		switch t := v.(type) {
 		case int:
 			if t > 0 {
@@ -1352,28 +1356,28 @@ func applyOpsUpstreamFieldsFromContext(c *gin.Context, entry *service.OpsInsertE
 			}
 		}
 	}
-	if v, ok := c.Get(service.OpsUpstreamErrorMessageKey); ok {
+	if v, ok := c.Get(appops.OpsUpstreamErrorMessageKey); ok {
 		if value, ok := v.(string); ok {
 			if message := strings.TrimSpace(value); message != "" {
 				entry.UpstreamErrorMessage = &message
 			}
 		}
 	}
-	if v, ok := c.Get(service.OpsUpstreamErrorDetailKey); ok {
+	if v, ok := c.Get(appops.OpsUpstreamErrorDetailKey); ok {
 		if value, ok := v.(string); ok {
 			if detail := strings.TrimSpace(value); detail != "" {
 				entry.UpstreamErrorDetail = &detail
 			}
 		}
 	}
-	if v, ok := c.Get(service.OpsUpstreamErrorsKey); ok {
-		if events, ok := v.([]*service.OpsUpstreamErrorEvent); ok && len(events) > 0 {
+	if v, ok := c.Get(appops.OpsUpstreamErrorsKey); ok {
+		if events, ok := v.([]*domain.OpsUpstreamErrorEvent); ok && len(events) > 0 {
 			entry.UpstreamErrors = events
 			last := events[len(events)-1]
 			if last == nil {
 				return
 			}
-			if last.Stage == string(service.GatewayFailureStageAccountAuth) {
+			if last.Stage == string(domain.GatewayFailureStageAccountAuth) {
 				code := 0
 				entry.UpstreamStatusCode = &code
 				entry.UpstreamErrorMessage = nil
@@ -1489,7 +1493,7 @@ func parseOpsErrorResponse(body []byte) parsedOpsError {
 // 鉴权早退（分组停用/删除、Key 停用/过期/额度、用户停用、IP 限制等）时，
 // 正式 key 尚未写入，回退到 middleware 写入的 ops fallback key
 // （含 User/Group/Platform），从而让日志能展示 用户/分组/平台。
-func getOpsAPIKey(c *gin.Context) *service.APIKey {
+func getOpsAPIKey(c *gin.Context) *domain.APIKey {
 	if apiKey, ok := middleware2.GetAPIKeyFromContext(c); ok && apiKey != nil {
 		return apiKey
 	}
@@ -1499,8 +1503,8 @@ func getOpsAPIKey(c *gin.Context) *service.APIKey {
 	return nil
 }
 
-func resolveOpsPlatform(ctx context.Context, apiKey *service.APIKey, fallback string) string {
-	if platform, ok := service.ResolvedTargetPlatformFromContext(ctx); ok {
+func resolveOpsPlatform(ctx context.Context, apiKey *domain.APIKey, fallback string) string {
+	if platform, ok := approuting.ResolvedTargetPlatformFromContext(ctx); ok {
 		return platform
 	}
 	if apiKey != nil && apiKey.Group != nil && apiKey.Group.Platform != "" {
@@ -1513,11 +1517,11 @@ func guessPlatformFromPath(path string) string {
 	p := strings.ToLower(path)
 	switch {
 	case strings.HasPrefix(p, "/antigravity/"):
-		return service.PlatformAntigravity
+		return domain.PlatformAntigravity
 	case strings.HasPrefix(p, "/v1beta/"):
-		return service.PlatformGemini
+		return domain.PlatformGemini
 	case strings.Contains(p, "/responses"), strings.Contains(p, "/images/"):
-		return service.PlatformOpenAI
+		return domain.PlatformOpenAI
 	default:
 		return ""
 	}
@@ -1613,8 +1617,8 @@ func classifyOpsSeverity(errType string, status int) string {
 func classifyOpsErrorLog(c *gin.Context, errType, message, code string, status int) (phase string, isBusinessLimited bool, errorOwner string, errorSource string) {
 	phase = classifyOpsPhase(errType, message, code)
 	routingCapacityLimited := isOpsRoutingCapacityLimited(c)
-	clientBusinessLimited := service.HasOpsClientBusinessLimited(c)
-	localModelConfiguration := clientBusinessLimited && service.OpsClientBusinessLimitedReason(c) == service.OpsClientBusinessLimitedReasonLocalModelConfiguration
+	clientBusinessLimited := appops.HasOpsClientBusinessLimited(c)
+	localModelConfiguration := clientBusinessLimited && appops.OpsClientBusinessLimitedReason(c) == appops.OpsClientBusinessLimitedReasonLocalModelConfiguration
 	upstreamError := hasOpsUpstreamErrorContext(c)
 	accountAuthFailure := hasOpsAccountAuthFailure(c)
 	if localModelConfiguration {
@@ -1725,7 +1729,7 @@ func isOpsLocalBusinessLimitError(code string, msg string) bool {
 
 // shouldSkipOpsClientClosed drops pure client-cancel 499s under IgnoreContextCanceled.
 // A 499 after an observed upstream error is still recorded as an upstream failure.
-func shouldSkipOpsClientClosed(c *gin.Context, ops *service.OpsService, status int) bool {
+func shouldSkipOpsClientClosed(c *gin.Context, ops *appops.OpsService, status int) bool {
 	if status != statusClientClosedRequest || ops == nil {
 		return false
 	}
@@ -1739,7 +1743,7 @@ func hasOpsUpstreamErrorContext(c *gin.Context) bool {
 	if c == nil {
 		return false
 	}
-	if v, ok := c.Get(service.OpsUpstreamStatusCodeKey); ok {
+	if v, ok := c.Get(appops.OpsUpstreamStatusCodeKey); ok {
 		switch code := v.(type) {
 		case int:
 			if code > 0 {
@@ -1751,8 +1755,8 @@ func hasOpsUpstreamErrorContext(c *gin.Context) bool {
 			}
 		}
 	}
-	if v, ok := c.Get(service.OpsUpstreamErrorsKey); ok {
-		if events, ok := v.([]*service.OpsUpstreamErrorEvent); ok && len(events) > 0 {
+	if v, ok := c.Get(appops.OpsUpstreamErrorsKey); ok {
+		if events, ok := v.([]*domain.OpsUpstreamErrorEvent); ok && len(events) > 0 {
 			return true
 		}
 	}
@@ -1763,11 +1767,11 @@ func hasOpsAccountAuthFailure(c *gin.Context) bool {
 	if c == nil {
 		return false
 	}
-	if v, ok := c.Get(service.OpsUpstreamErrorsKey); ok {
-		if events, ok := v.([]*service.OpsUpstreamErrorEvent); ok {
+	if v, ok := c.Get(appops.OpsUpstreamErrorsKey); ok {
+		if events, ok := v.([]*domain.OpsUpstreamErrorEvent); ok {
 			for i := len(events) - 1; i >= 0; i-- {
 				if events[i] != nil {
-					return events[i].Stage == string(service.GatewayFailureStageAccountAuth)
+					return events[i].Stage == string(domain.GatewayFailureStageAccountAuth)
 				}
 			}
 		}
@@ -1845,7 +1849,7 @@ func strconvItoa(v int) string {
 
 // shouldSkipOpsErrorLog determines if an error should be skipped from logging based on settings.
 // Returns true for errors that should be filtered according to OpsAdvancedSettings.
-func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message, body, requestPath string) bool {
+func shouldSkipOpsErrorLog(ctx context.Context, ops *appops.OpsService, message, body, requestPath string) bool {
 	if ops == nil {
 		return false
 	}
@@ -1898,5 +1902,5 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *service.OpsService, message
 // shouldSkipOpsErrorLogForCyber：cyber_policy 命中的请求由 recordCyberPolicyIfMarked
 // 统一落一条 status=403 的错误请求，故中间件跳过自身落库，避免双写。
 func shouldSkipOpsErrorLogForCyber(c *gin.Context) bool {
-	return service.GetOpsCyberPolicy(c) != nil
+	return gatewaycore.GetOpsCyberPolicy(c) != nil
 }

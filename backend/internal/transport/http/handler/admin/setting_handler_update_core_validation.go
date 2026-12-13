@@ -4,7 +4,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -29,38 +31,38 @@ func (h *SettingHandler) validateCoreSettingsUpdate(c *gin.Context, prepared *pr
 	if req.AffiliateRebateRate != nil {
 		affiliateRebateRate = *req.AffiliateRebateRate
 	}
-	if affiliateRebateRate < service.AffiliateRebateRateMin {
-		affiliateRebateRate = service.AffiliateRebateRateMin
+	if affiliateRebateRate < appsettings.AffiliateRebateRateMin {
+		affiliateRebateRate = appsettings.AffiliateRebateRateMin
 	}
-	if affiliateRebateRate > service.AffiliateRebateRateMax {
-		affiliateRebateRate = service.AffiliateRebateRateMax
+	if affiliateRebateRate > appsettings.AffiliateRebateRateMax {
+		affiliateRebateRate = appsettings.AffiliateRebateRateMax
 	}
 	affiliateRebateFreezeHours := previousSettings.AffiliateRebateFreezeHours
 	if req.AffiliateRebateFreezeHours != nil {
 		affiliateRebateFreezeHours = *req.AffiliateRebateFreezeHours
 	}
 	if affiliateRebateFreezeHours < 0 {
-		affiliateRebateFreezeHours = service.AffiliateRebateFreezeHoursDefault
+		affiliateRebateFreezeHours = appsettings.AffiliateRebateFreezeHoursDefault
 	}
-	if affiliateRebateFreezeHours > service.AffiliateRebateFreezeHoursMax {
-		affiliateRebateFreezeHours = service.AffiliateRebateFreezeHoursMax
+	if affiliateRebateFreezeHours > appsettings.AffiliateRebateFreezeHoursMax {
+		affiliateRebateFreezeHours = appsettings.AffiliateRebateFreezeHoursMax
 	}
 	affiliateRebateDurationDays := previousSettings.AffiliateRebateDurationDays
 	if req.AffiliateRebateDurationDays != nil {
 		affiliateRebateDurationDays = *req.AffiliateRebateDurationDays
 	}
 	if affiliateRebateDurationDays < 0 {
-		affiliateRebateDurationDays = service.AffiliateRebateDurationDaysDefault
+		affiliateRebateDurationDays = appsettings.AffiliateRebateDurationDaysDefault
 	}
-	if affiliateRebateDurationDays > service.AffiliateRebateDurationDaysMax {
-		affiliateRebateDurationDays = service.AffiliateRebateDurationDaysMax
+	if affiliateRebateDurationDays > appsettings.AffiliateRebateDurationDaysMax {
+		affiliateRebateDurationDays = appsettings.AffiliateRebateDurationDaysMax
 	}
 	affiliateRebatePerInviteeCap := previousSettings.AffiliateRebatePerInviteeCap
 	if req.AffiliateRebatePerInviteeCap != nil {
 		affiliateRebatePerInviteeCap = *req.AffiliateRebatePerInviteeCap
 	}
 	if affiliateRebatePerInviteeCap < 0 {
-		affiliateRebatePerInviteeCap = service.AffiliateRebatePerInviteeCapDefault
+		affiliateRebatePerInviteeCap = appsettings.AffiliateRebatePerInviteeCapDefault
 	}
 	adminRechargeRebateEnabled := previousSettings.AdminRechargeRebateEnabled
 	if req.AdminRechargeRebateEnabled != nil {
@@ -156,7 +158,7 @@ func (h *SettingHandler) validateCoreSettingsUpdate(c *gin.Context, prepared *pr
 			req.CapAPIEndpoint = previousSettings.CapAPIEndpoint
 		}
 		req.CapAPIEndpoint = strings.TrimRight(strings.TrimSpace(req.CapAPIEndpoint), "/")
-		if err := service.ValidateCapAPIEndpoint(req.CapAPIEndpoint); err != nil {
+		if err := identity.ValidateCapAPIEndpoint(req.CapAPIEndpoint); err != nil {
 			response.BadRequest(c, err.Error())
 			return false
 		}
@@ -177,10 +179,10 @@ func (h *SettingHandler) validateCoreSettingsUpdate(c *gin.Context, prepared *pr
 		}
 	}
 
-	if strings.EqualFold(strings.TrimSpace(req.TencentCaptchaRegion), service.TencentCaptchaRegionINTL) {
-		req.TencentCaptchaRegion = service.TencentCaptchaRegionINTL
+	if strings.EqualFold(strings.TrimSpace(req.TencentCaptchaRegion), appsettings.TencentCaptchaRegionINTL) {
+		req.TencentCaptchaRegion = appsettings.TencentCaptchaRegionINTL
 	} else {
-		req.TencentCaptchaRegion = service.TencentCaptchaRegionCN
+		req.TencentCaptchaRegion = appsettings.TencentCaptchaRegionCN
 	}
 	if tencentCaptchaEnabled {
 		req.TencentCaptchaAppID = strings.TrimSpace(req.TencentCaptchaAppID)
@@ -220,10 +222,10 @@ func (h *SettingHandler) validateCoreSettingsUpdate(c *gin.Context, prepared *pr
 	req.AliyunCaptchaAccessKeySecret = strings.TrimSpace(req.AliyunCaptchaAccessKeySecret)
 	req.AliyunCaptchaSceneID = strings.TrimSpace(req.AliyunCaptchaSceneID)
 	req.AliyunCaptchaPrefix = strings.TrimSpace(req.AliyunCaptchaPrefix)
-	if strings.EqualFold(strings.TrimSpace(req.AliyunCaptchaRegion), service.AliyunCaptchaRegionSGP) {
-		req.AliyunCaptchaRegion = service.AliyunCaptchaRegionSGP
+	if strings.EqualFold(strings.TrimSpace(req.AliyunCaptchaRegion), appsettings.AliyunCaptchaRegionSGP) {
+		req.AliyunCaptchaRegion = appsettings.AliyunCaptchaRegionSGP
 	} else {
-		req.AliyunCaptchaRegion = service.AliyunCaptchaRegionCN
+		req.AliyunCaptchaRegion = appsettings.AliyunCaptchaRegionCN
 	}
 	if aliyunCaptchaEnabled {
 		if req.AliyunCaptchaAccessKeyID == "" {
@@ -248,7 +250,7 @@ func (h *SettingHandler) validateCoreSettingsUpdate(c *gin.Context, prepared *pr
 			response.BadRequest(c, "Aliyun Captcha Prefix is required when enabled")
 			return false
 		}
-		if err := service.ValidateAliyunCaptchaPrefix(req.AliyunCaptchaPrefix); err != nil {
+		if err := appsettings.ValidateAliyunCaptchaPrefix(req.AliyunCaptchaPrefix); err != nil {
 			response.BadRequest(c, err.Error())
 			return false
 		}
@@ -260,10 +262,10 @@ func (h *SettingHandler) validateCoreSettingsUpdate(c *gin.Context, prepared *pr
 			previousSettings.AliyunCaptchaRegion != req.AliyunCaptchaRegion
 		if credentialsChanged {
 			if h.turnstileService == nil {
-				response.ErrorFrom(c, service.ErrAliyunCaptchaNotConfigured)
+				response.ErrorFrom(c, identity.ErrAliyunCaptchaNotConfigured)
 				return false
 			}
-			err := h.turnstileService.ValidateAliyunCaptchaConfiguration(c.Request.Context(), service.AliyunCaptchaConfig{
+			err := h.turnstileService.ValidateAliyunCaptchaConfiguration(c.Request.Context(), domain.AliyunCaptchaConfig{
 				Enabled:         true,
 				AccessKeyID:     req.AliyunCaptchaAccessKeyID,
 				AccessKeySecret: req.AliyunCaptchaAccessKeySecret,

@@ -1,6 +1,6 @@
 //go:build unit
 
-package service_test
+package integration
 
 import (
 	"context"

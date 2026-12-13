@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -16,7 +16,7 @@ const (
 	sessionLimitLeaseCleanupScan = 64
 )
 
-var _ service.SessionLimitLeaseCache = (*sessionLimitCache)(nil)
+var _ ports.SessionLimitLeaseCache = (*sessionLimitCache)(nil)
 
 var (
 	// KEYS[1] = session_limit:account:{id}; KEYS[2] = session_limit_lease:account:{id}

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -16,14 +16,14 @@ import (
 // UserMsgQueueHelper 用户消息串行队列 Handler 层辅助
 // 复用 ConcurrencyHelper 的退避 + SSE ping 模式
 type UserMsgQueueHelper struct {
-	queueService *service.UserMessageQueueService
+	queueService *appscheduler.UserMessageQueueService
 	pingFormat   SSEPingFormat
 	pingInterval time.Duration
 }
 
 // NewUserMsgQueueHelper 创建用户消息串行队列辅助
 func NewUserMsgQueueHelper(
-	queueService *service.UserMessageQueueService,
+	queueService *appscheduler.UserMessageQueueService,
 	pingFormat SSEPingFormat,
 	pingInterval time.Duration,
 ) *UserMsgQueueHelper {

@@ -13,7 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/google/uuid"
 )
 
@@ -29,7 +31,7 @@ type httpAccountQualityArtifactProcessor struct {
 	client   *http.Client
 }
 
-func NewAccountQualityArtifactProcessor() service.AccountQualityArtifactProcessor {
+func NewAccountQualityArtifactProcessor() appaccounts.AccountQualityArtifactProcessor {
 	// Preview rendering moved to the browser. Keep the optional HTTP adapter for
 	// deployments that still use it, but the quality service never invokes it.
 	if strings.TrimSpace(os.Getenv("ACCOUNT_QUALITY_RENDERER_URL")) == "" {
@@ -42,7 +44,7 @@ func NewAccountQualityArtifactProcessor() service.AccountQualityArtifactProcesso
 	}
 }
 
-func (p *httpAccountQualityArtifactProcessor) Process(ctx context.Context, html string) (*service.QualityArtifact, error) {
+func (p *httpAccountQualityArtifactProcessor) Process(ctx context.Context, html string) (*appaccounts.QualityArtifact, error) {
 	if p == nil || p.endpoint == "" {
 		return nil, errors.New("account quality renderer is not configured")
 	}
@@ -84,16 +86,16 @@ func (p *httpAccountQualityArtifactProcessor) Process(ctx context.Context, html 
 	if err != nil || len(webp) == 0 || len(webp) > qualityArtifactMaxBytes {
 		return nil, errors.New("quality renderer returned invalid WebP")
 	}
-	return &service.QualityArtifact{PNG: png, WebP: webp}, nil
+	return &appaccounts.QualityArtifact{PNG: png, WebP: webp}, nil
 }
 
 type accountQualityArtifactRepository struct{ db *sql.DB }
 
-func NewAccountQualityArtifactRepository(db *sql.DB) service.AccountQualityArtifactRepository {
+func NewAccountQualityArtifactRepository(db *sql.DB) ports.AccountQualityArtifactRepository {
 	return &accountQualityArtifactRepository{db: db}
 }
 
-func (r *accountQualityArtifactRepository) Save(ctx context.Context, run *service.AccountQualityRun) error {
+func (r *accountQualityArtifactRepository) Save(ctx context.Context, run *domain.AccountQualityRun) error {
 	if r == nil || r.db == nil || run == nil {
 		return errors.New("quality artifact repository unavailable")
 	}
@@ -129,7 +131,7 @@ func (r *accountQualityArtifactRepository) Save(ctx context.Context, run *servic
 	return nil
 }
 
-func (r *accountQualityArtifactRepository) ListPublic(ctx context.Context, since time.Time, limit int) ([]service.AccountQualityRun, error) {
+func (r *accountQualityArtifactRepository) ListPublic(ctx context.Context, since time.Time, limit int) ([]domain.AccountQualityRun, error) {
 	if r == nil || r.db == nil {
 		return nil, errors.New("quality artifact repository unavailable")
 	}
@@ -143,9 +145,9 @@ func (r *accountQualityArtifactRepository) ListPublic(ctx context.Context, since
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	out := make([]service.AccountQualityRun, 0, limit)
+	out := make([]domain.AccountQualityRun, 0, limit)
 	for rows.Next() {
-		var run service.AccountQualityRun
+		var run domain.AccountQualityRun
 		var details []byte
 		if err := rows.Scan(&run.ID, &run.AccountID, &run.Model, &run.Effort, &run.Status, &run.Label, &run.Confidence, &run.StartedAt, &run.FinishedAt, &run.LatencyMs, &run.ModelVersion, &run.Error, &details, &run.HasPreview); err != nil {
 			return nil, err

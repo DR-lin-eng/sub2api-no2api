@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -15,11 +15,11 @@ import (
 
 // PromoHandler handles admin promo code management
 type PromoHandler struct {
-	promoService *service.PromoService
+	promoService *identity.PromoService
 }
 
 // NewPromoHandler creates a new admin promo handler
-func NewPromoHandler(promoService *service.PromoService) *PromoHandler {
+func NewPromoHandler(promoService *identity.PromoService) *PromoHandler {
 	return &PromoHandler{
 		promoService: promoService,
 	}
@@ -101,7 +101,7 @@ func (h *PromoHandler) Create(c *gin.Context) {
 		return
 	}
 
-	input := &service.CreatePromoCodeInput{
+	input := &identity.CreatePromoCodeInput{
 		Code:        req.Code,
 		BonusAmount: req.BonusAmount,
 		MaxUses:     req.MaxUses,
@@ -137,7 +137,7 @@ func (h *PromoHandler) Update(c *gin.Context) {
 		return
 	}
 
-	input := &service.UpdatePromoCodeInput{
+	input := &identity.UpdatePromoCodeInput{
 		Code:        req.Code,
 		BonusAmount: req.BonusAmount,
 		MaxUses:     req.MaxUses,

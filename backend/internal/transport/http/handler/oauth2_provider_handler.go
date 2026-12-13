@@ -7,17 +7,17 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 )
 
 type OAuth2ProviderHandler struct {
-	service *service.OAuth2ProviderService
+	service *identity.OAuth2ProviderService
 }
 
-func NewOAuth2ProviderHandler(provider *service.OAuth2ProviderService) *OAuth2ProviderHandler {
+func NewOAuth2ProviderHandler(provider *identity.OAuth2ProviderService) *OAuth2ProviderHandler {
 	return &OAuth2ProviderHandler{service: provider}
 }
 
@@ -36,8 +36,8 @@ type OAuth2AuthorizePayload struct {
 	Approved bool `json:"approved"`
 }
 
-func (p OAuth2AuthorizationRequestPayload) serviceRequest() service.OAuth2AuthorizationRequest {
-	return service.OAuth2AuthorizationRequest{
+func (p OAuth2AuthorizationRequestPayload) serviceRequest() identity.OAuth2AuthorizationRequest {
+	return identity.OAuth2AuthorizationRequest{
 		ClientID:            strings.TrimSpace(p.ClientID),
 		RedirectURI:         p.RedirectURI,
 		ResponseType:        p.ResponseType,
@@ -54,7 +54,7 @@ func (h *OAuth2ProviderHandler) AuthorizationPreview(c *gin.Context) {
 		response.InternalError(c, "OAuth2 provider is unavailable")
 		return
 	}
-	preview, err := h.service.ValidateAuthorizationRequest(c.Request.Context(), service.OAuth2AuthorizationRequest{
+	preview, err := h.service.ValidateAuthorizationRequest(c.Request.Context(), identity.OAuth2AuthorizationRequest{
 		ClientID:            strings.TrimSpace(c.Query("client_id")),
 		RedirectURI:         c.Query("redirect_uri"),
 		ResponseType:        c.Query("response_type"),
@@ -107,7 +107,7 @@ func (h *OAuth2ProviderHandler) Discovery(c *gin.Context) {
 	}
 	document, err := h.service.Discovery(c.Request.Context())
 	if err != nil {
-		if errors.Is(err, service.ErrOAuth2ProviderDisabled) {
+		if errors.Is(err, identity.ErrOAuth2ProviderDisabled) {
 			writeOAuth2JSONError(c, http.StatusNotFound, "not_found", "OAuth2 provider is disabled")
 			return
 		}
@@ -137,7 +137,7 @@ func (h *OAuth2ProviderHandler) Token(c *gin.Context) {
 		writeOAuth2JSONError(c, http.StatusUnauthorized, "invalid_client", "client authentication failed")
 		return
 	}
-	result, err := h.service.ExchangeToken(c.Request.Context(), service.OAuth2TokenRequest{
+	result, err := h.service.ExchangeToken(c.Request.Context(), identity.OAuth2TokenRequest{
 		GrantType:    c.PostForm("grant_type"),
 		Code:         c.PostForm("code"),
 		RedirectURI:  c.PostForm("redirect_uri"),
@@ -242,8 +242,8 @@ func oauth2BearerToken(header string) (string, bool) {
 	return parts[1], true
 }
 
-func asOAuth2ProtocolError(err error) (*service.OAuth2ProtocolError, bool) {
-	var protocol *service.OAuth2ProtocolError
+func asOAuth2ProtocolError(err error) (*identity.OAuth2ProtocolError, bool) {
+	var protocol *identity.OAuth2ProtocolError
 	if errors.As(err, &protocol) {
 		return protocol, true
 	}

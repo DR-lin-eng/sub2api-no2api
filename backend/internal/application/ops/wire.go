@@ -8,7 +8,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
-	redis "github.com/redis/go-redis/v9"
 )
 
 // ProvideOpsMetricsCollector creates and starts OpsMetricsCollector.
@@ -18,10 +17,10 @@ func ProvideOpsMetricsCollector(
 	accountRepo ports.AccountRepository,
 	concurrencyService OpsConcurrencyReader,
 	db *sql.DB,
-	redisClient *redis.Client,
+	cache MetricsCache,
 	cfg *config.Config,
 ) *OpsMetricsCollector {
-	collector := NewOpsMetricsCollector(opsRepo, settingRepo, accountRepo, concurrencyService, db, redisClient, cfg)
+	collector := NewOpsMetricsCollector(opsRepo, settingRepo, accountRepo, concurrencyService, db, cache, cfg)
 	collector.Start()
 	return collector
 }
@@ -31,10 +30,10 @@ func ProvideOpsAggregationService(
 	opsRepo ports.OpsRepository,
 	settingRepo ports.SettingRepository,
 	db *sql.DB,
-	redisClient *redis.Client,
+	leases JobLease,
 	cfg *config.Config,
 ) *OpsAggregationService {
-	svc := NewOpsAggregationService(opsRepo, settingRepo, db, redisClient, cfg)
+	svc := NewOpsAggregationService(opsRepo, settingRepo, db, leases, cfg)
 	svc.Start()
 	return svc
 }
@@ -44,11 +43,11 @@ func ProvideOpsAlertEvaluatorService(
 	opsService *OpsService,
 	opsRepo ports.OpsRepository,
 	emailService OpsMailSender,
-	redisClient *redis.Client,
+	leases JobLease,
 	cfg *config.Config,
 	proxyRepo ports.ProxyRepository,
 ) *OpsAlertEvaluatorService {
-	svc := NewOpsAlertEvaluatorService(opsService, opsRepo, emailService, redisClient, cfg, proxyRepo)
+	svc := NewOpsAlertEvaluatorService(opsService, opsRepo, emailService, leases, cfg, proxyRepo)
 	svc.Start()
 	return svc
 }
@@ -61,13 +60,13 @@ func ProvideOpsAlertEvaluatorService(
 func ProvideOpsCleanupService(
 	opsRepo ports.OpsRepository,
 	db *sql.DB,
-	redisClient *redis.Client,
+	leases JobLease,
 	cfg *config.Config,
 	channelMonitorSvc OpsDailyMaintenanceRunner,
 	settingRepo ports.SettingRepository,
 	opsService *OpsService,
 ) *OpsCleanupService {
-	svc := NewOpsCleanupService(opsRepo, db, redisClient, cfg, channelMonitorSvc, settingRepo)
+	svc := NewOpsCleanupService(opsRepo, db, leases, cfg, channelMonitorSvc, settingRepo)
 	svc.Start()
 	if opsService != nil {
 		opsService.SetCleanupReloader(svc)
@@ -75,9 +74,9 @@ func ProvideOpsCleanupService(
 	return svc
 }
 
-func ProvideOpsSystemLogSink(opsRepo ports.OpsRepository, redisClient *redis.Client, settingRepo ports.SettingRepository) *OpsSystemLogSink {
+func ProvideOpsSystemLogSink(opsRepo ports.OpsRepository, recentLogs RecentLogStore, settingRepo ports.SettingRepository) *OpsSystemLogSink {
 	sink := NewOpsSystemLogSink(opsRepo)
-	sink.ConfigureRedisOnlyStore(redisClient, settingRepo)
+	sink.ConfigureRedisOnlyStore(recentLogs, settingRepo)
 	sink.Start()
 	logger.SetSink(sink)
 	return sink
@@ -88,10 +87,10 @@ func ProvideOpsScheduledReportService(
 	opsService *OpsService,
 	userService OpsAdminReader,
 	emailService OpsMailSender,
-	redisClient *redis.Client,
+	cache ReportCache,
 	cfg *config.Config,
 ) *OpsScheduledReportService {
-	svc := NewOpsScheduledReportService(opsService, userService, emailService, redisClient, cfg)
+	svc := NewOpsScheduledReportService(opsService, userService, emailService, cache, cfg)
 	svc.Start()
 	return svc
 }

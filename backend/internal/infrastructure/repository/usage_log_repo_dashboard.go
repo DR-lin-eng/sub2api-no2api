@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/usagestats"
 )
@@ -173,7 +173,7 @@ func (r *usageLogRepository) fillDashboardEntityStats(ctx context.Context, stats
 		ctx,
 		r.sql,
 		query,
-		[]any{todayUTC, service.StatusActive, service.StatusError, now},
+		[]any{todayUTC, domain.StatusActive, domain.StatusError, now},
 		&stats.TotalUsers,
 		&stats.TodayNewUsers,
 		&stats.TotalAPIKeys,
@@ -364,7 +364,7 @@ func (r *usageLogRepository) GetUserDashboardStats(ctx context.Context, userID i
 			COUNT(*) FILTER (WHERE status = $2) AS active_api_keys
 		FROM api_keys
 		WHERE user_id = $1 AND deleted_at IS NULL`,
-		[]any{userID, service.StatusActive},
+		[]any{userID, domain.StatusActive},
 		&stats.TotalAPIKeys,
 		&stats.ActiveAPIKeys,
 	); err != nil {

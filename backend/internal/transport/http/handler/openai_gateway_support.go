@@ -11,9 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
@@ -124,7 +131,7 @@ func getContextInt64(c *gin.Context, key string) (int64, bool) {
 	}
 }
 
-func (h *OpenAIGatewayHandler) submitUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
+func (h *OpenAIGatewayHandler) submitUsageRecordTask(parent context.Context, task appbilling.UsageRecordTask) {
 	if task == nil {
 		return
 	}
@@ -151,7 +158,7 @@ func (h *OpenAIGatewayHandler) submitUsageRecordTask(parent context.Context, tas
 	task(ctx)
 }
 
-func (h *OpenAIGatewayHandler) submitOpenAIUsageRecordTask(parent context.Context, result *service.OpenAIForwardResult, task service.UsageRecordTask) {
+func (h *OpenAIGatewayHandler) submitOpenAIUsageRecordTask(parent context.Context, result *domain.OpenAIForwardResult, task appbilling.UsageRecordTask) {
 	if result != nil && result.ImageCount > 0 {
 		h.submitMandatoryUsageRecordTask(parent, task)
 		return
@@ -159,7 +166,7 @@ func (h *OpenAIGatewayHandler) submitOpenAIUsageRecordTask(parent context.Contex
 	h.submitUsageRecordTask(parent, task)
 }
 
-func (h *OpenAIGatewayHandler) submitMandatoryUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
+func (h *OpenAIGatewayHandler) submitMandatoryUsageRecordTask(parent context.Context, task appbilling.UsageRecordTask) {
 	if task == nil {
 		return
 	}
@@ -191,7 +198,7 @@ func (h *OpenAIGatewayHandler) acquireImageGenerationSlot(c *gin.Context, stream
 	}
 	imageConcurrency := h.cfg.Gateway.ImageConcurrency
 	wait := strings.TrimSpace(imageConcurrency.OverflowMode) == config.ImageConcurrencyOverflowModeWait
-	if tier, ok := service.RequestSchedulingTierFromContextOK(c.Request.Context()); ok && tier == service.RequestSchedulingTierLow {
+	if tier, ok := gatewaycore.RequestSchedulingTierFromContextOK(c.Request.Context()); ok && tier == domain.RequestSchedulingTierLow {
 		wait = false
 	}
 	release, acquired, queueFull := h.imageLimiter.AcquireWithQueueState(
@@ -235,30 +242,30 @@ func copyOpenAIPassthroughFailoverHeaders(dst http.Header, src http.Header) {
 	}
 }
 
-func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *service.UpstreamFailoverError, streamStarted bool) {
+func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *domain.UpstreamFailoverError, streamStarted bool) {
 	if failoverErr == nil {
 		h.handleFailoverExhaustedSimple(c, http.StatusBadGateway, streamStarted)
 		return
 	}
-	if failoverErr.Reason == service.OpenAIResponsesToolsUnsupportedReason {
+	if failoverErr.Reason == gatewaycore.OpenAIResponsesToolsUnsupportedReason {
 		h.handleStreamingAwareError(c, failoverErr.ClientStatusCode, "invalid_request_error", failoverErr.ClientMessage, streamStarted)
 		return
 	}
-	if failoverErr.Reason == service.OpenAIImagesInsufficientBalanceReason {
+	if failoverErr.Reason == domain.OpenAIImagesInsufficientBalanceReason {
 		status := failoverErr.ClientStatusCode
 		if status <= 0 {
 			status = http.StatusPaymentRequired
 		}
 		message := strings.TrimSpace(failoverErr.ClientMessage)
 		if message == "" {
-			message = service.OpenAIImagesInsufficientBalanceMessage
+			message = domain.OpenAIImagesInsufficientBalanceMessage
 		}
-		service.SetOpsUpstreamError(c, failoverErr.StatusCode, message, "")
+		ops.SetOpsUpstreamError(c, failoverErr.StatusCode, message, "")
 		copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)
 		if h.applyOpenAIFailoverPassthroughRule(c, failoverErr.StatusCode, failoverErr.ResponseBody, streamStarted) {
 			return
 		}
-		h.handleStreamingAwareErrorWithCode(c, status, "upstream_error", service.OpenAIImagesInsufficientBalanceCode, message, streamStarted, false)
+		h.handleStreamingAwareErrorWithCode(c, status, "upstream_error", domain.OpenAIImagesInsufficientBalanceCode, message, streamStarted, false)
 		return
 	}
 	if failoverErr.IsOpenAIRequestBodyTooLarge() {
@@ -273,23 +280,23 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		if h.applyOpenAIFailoverPassthroughRule(c, failoverErr.StatusCode, failoverErr.ResponseBody, streamStarted) {
 			return
 		}
-		service.SetOpsUpstreamError(c, http.StatusRequestEntityTooLarge, service.OpenAIRequestBodyTooLargeClientMessage, "")
+		ops.SetOpsUpstreamError(c, http.StatusRequestEntityTooLarge, gatewayprotocol.OpenAIRequestBodyTooLargeClientMessage, "")
 		h.handleStreamingAwareError(
 			c,
 			http.StatusRequestEntityTooLarge,
 			"invalid_request_error",
-			service.OpenAIRequestBodyTooLargeClientMessage,
+			gatewayprotocol.OpenAIRequestBodyTooLargeClientMessage,
 			streamStarted,
 		)
 		return
 	}
 	if failoverErr.IsOpenAIInvalidPromptPolicyError() {
-		service.SetOpsUpstreamError(c, failoverErr.StatusCode, service.OpenAIInvalidPromptPolicyClientMessage, "")
+		ops.SetOpsUpstreamError(c, failoverErr.StatusCode, gatewayprotocol.OpenAIInvalidPromptPolicyClientMessage, "")
 		h.handleStreamingAwareError(
 			c,
 			http.StatusBadRequest,
 			"invalid_request_error",
-			service.OpenAIInvalidPromptPolicyClientMessage,
+			gatewayprotocol.OpenAIInvalidPromptPolicyClientMessage,
 			streamStarted,
 		)
 		return
@@ -308,7 +315,7 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		if status == http.StatusServiceUnavailable {
 			errType = "api_error"
 		}
-		service.SetOpsUpstreamError(c, status, message, "")
+		ops.SetOpsUpstreamError(c, status, message, "")
 		h.handleStreamingAwareError(c, status, errType, message, streamStarted)
 		return
 	}
@@ -320,40 +327,40 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 	}
 	statusCode := failoverErr.StatusCode
 	responseBody := failoverErr.ResponseBody
-	if service.IsOpenAIGenericUpstreamFailureBody(responseBody) && !failoverErr.PreserveUpstreamResponse {
+	if gatewaycore.IsOpenAIGenericUpstreamFailureBody(responseBody) && !failoverErr.PreserveUpstreamResponse {
 		// This body is an internal retry sentinel (also used by transport and
 		// attempt-budget failures). Never let the final exhausted response expose
 		// it as if it were a useful upstream diagnostic.
-		service.SetOpsUpstreamError(c, statusCode, service.OpenAIGenericUpstreamFailureClientMessage, "")
+		ops.SetOpsUpstreamError(c, statusCode, gatewayprotocol.OpenAIGenericUpstreamFailureClientMessage, "")
 		h.handleStreamingAwareError(
 			c,
 			http.StatusBadGateway,
 			"upstream_error",
-			service.OpenAIGenericUpstreamFailureClientMessage,
+			gatewayprotocol.OpenAIGenericUpstreamFailureClientMessage,
 			streamStarted,
 		)
 		return
 	}
-	if service.StopOpenAICompactSSEKeepaliveCommitted(c) {
+	if gatewaycore.StopOpenAICompactSSEKeepaliveCommitted(c) {
 		streamStarted = true
 	}
-	if failoverErr.PreserveUpstreamResponse && !streamStarted && !c.Writer.Written() && !service.IsResponseCommitted(c) {
+	if failoverErr.PreserveUpstreamResponse && !streamStarted && !c.Writer.Written() && !ops.IsResponseCommitted(c) {
 		copyOpenAIPassthroughFailoverHeaders(c.Writer.Header(), failoverErr.ResponseHeaders)
 		contentType := strings.TrimSpace(c.Writer.Header().Get("Content-Type"))
 		if contentType == "" {
 			contentType = "application/json"
 		}
-		service.SetOpsUpstreamError(c, statusCode, service.ExtractUpstreamErrorMessage(responseBody), "")
+		ops.SetOpsUpstreamError(c, statusCode, upstreamerror.ExtractUpstreamErrorMessage(responseBody), "")
 		c.Data(statusCode, contentType, responseBody)
 		return
 	}
-	if service.IsOpenAISilentRefusalErrorBody(responseBody) {
-		service.SetOpsUpstreamError(c, statusCode, service.OpenAISilentRefusalClientMessage(), "")
-		h.handleStreamingAwareError(c, http.StatusBadGateway, "upstream_error", service.OpenAISilentRefusalClientMessage(), streamStarted)
+	if gatewaycore.IsOpenAISilentRefusalErrorBody(responseBody) {
+		ops.SetOpsUpstreamError(c, statusCode, gatewaycore.OpenAISilentRefusalClientMessage(), "")
+		h.handleStreamingAwareError(c, http.StatusBadGateway, "upstream_error", gatewaycore.OpenAISilentRefusalClientMessage(), streamStarted)
 		return
 	}
-	upstreamMsg := service.ExtractUpstreamErrorMessage(responseBody)
-	service.SetOpsUpstreamError(c, statusCode, upstreamMsg, "")
+	upstreamMsg := upstreamerror.ExtractUpstreamErrorMessage(responseBody)
+	ops.SetOpsUpstreamError(c, statusCode, upstreamMsg, "")
 
 	// 先检查透传规则
 	if h.applyOpenAIFailoverPassthroughRule(c, statusCode, responseBody, streamStarted) {
@@ -391,27 +398,27 @@ func (h *OpenAIGatewayHandler) applyOpenAIFailoverPassthroughRule(
 		respCode = *rule.ResponseCode
 	}
 
-	msg := service.ExtractUpstreamErrorMessage(responseBody)
+	msg := upstreamerror.ExtractUpstreamErrorMessage(responseBody)
 	if !rule.PassthroughBody && rule.CustomMessage != nil {
 		msg = *rule.CustomMessage
 	}
 
 	if rule.SkipMonitoring {
-		c.Set(service.OpsSkipPassthroughKey, true)
+		c.Set(ops.OpsSkipPassthroughKey, true)
 	}
 
 	h.handleStreamingAwareError(c, respCode, "upstream_error", msg, streamStarted)
 	return true
 }
 
-func credentialFailoverClientResponse(failoverErr *service.UpstreamFailoverError) (int, string) {
-	if failoverErr != nil && failoverErr.Reason == service.AntigravityCredentialRejectedReason {
-		return http.StatusBadGateway, service.AntigravityCredentialRejectedClientMessage
+func credentialFailoverClientResponse(failoverErr *domain.UpstreamFailoverError) (int, string) {
+	if failoverErr != nil && failoverErr.Reason == antigravityupstream.AntigravityCredentialRejectedReason {
+		return http.StatusBadGateway, antigravityupstream.AntigravityCredentialRejectedClientMessage
 	}
 	if failoverErr != nil && failoverErr.IsOpenAIAgentIdentityAuthenticationFailure() {
-		return http.StatusServiceUnavailable, service.OpenAIAgentIdentityUnavailableClientMessage
+		return http.StatusServiceUnavailable, gatewaycore.OpenAIAgentIdentityUnavailableClientMessage
 	}
-	return http.StatusServiceUnavailable, service.GrokCredentialUnavailableClientMessage
+	return http.StatusServiceUnavailable, domain.GrokCredentialUnavailableClientMessage
 }
 
 func copyFailoverRetryAfter(c *gin.Context, headers http.Header) {
@@ -447,7 +454,7 @@ func isSafeRetryAfter(value string) bool {
 // handleFailoverExhaustedSimple 简化版本，用于没有响应体的情况
 func (h *OpenAIGatewayHandler) handleFailoverExhaustedSimple(c *gin.Context, statusCode int, streamStarted bool) {
 	status, errType, errMsg := h.mapUpstreamError(statusCode)
-	service.SetOpsUpstreamError(c, statusCode, errMsg, "")
+	ops.SetOpsUpstreamError(c, statusCode, errMsg, "")
 	h.handleStreamingAwareError(c, status, errType, errMsg, streamStarted)
 }
 
@@ -485,19 +492,19 @@ func (h *OpenAIGatewayHandler) handleStreamingAwareErrorWithCode(
 	markOpsLocalBusinessLimited429(c, status)
 	// body-signal compact 心跳可能已把响应头提交为 200：先停心跳（建立
 	// happens-before，接管 ResponseWriter），并升级为流内错误处理。
-	if service.StopOpenAICompactSSEKeepaliveCommitted(c) {
+	if gatewaycore.StopOpenAICompactSSEKeepaliveCommitted(c) {
 		streamStarted = true
 	}
-	if service.OpenAIImagesSSEKeepalivePresent(c) {
-		service.StopOpenAIImagesJSONKeepaliveCommitted(c)
+	if gatewaycore.OpenAIImagesSSEKeepalivePresent(c) {
+		gatewaycore.StopOpenAIImagesJSONKeepaliveCommitted(c)
 		streamStarted = true
 	}
 	if streamStarted {
 		setSSEResponseHeaders(c)
 		if countTowardsSLA {
-			service.MarkOpsStreamFailure(c, errType, code, message, status)
+			ops.MarkOpsStreamFailure(c, errType, code, message, status)
 		} else {
-			service.MarkOpsStreamError(c, errType, message, status)
+			ops.MarkOpsStreamError(c, errType, message, status)
 		}
 		// /v1/responses 的严格 SDK（Codex CLI）要求终止事件必须属于
 		// response.completed/failed/incomplete/cancelled 集合。
@@ -544,8 +551,8 @@ func (h *OpenAIGatewayHandler) handleStreamingAwareErrorWithCode(
 }
 
 func (h *OpenAIGatewayHandler) ensureOpenAIStreamReadErrorResponse(c *gin.Context, err error, streamStarted bool) bool {
-	code, message, ok := service.OpenAIUpstreamStreamReadErrorDetails(err)
-	if !ok || c == nil || c.Writer == nil || service.IsResponseCommitted(c) {
+	code, message, ok := gatewaycore.OpenAIUpstreamStreamReadErrorDetails(err)
+	if !ok || c == nil || c.Writer == nil || ops.IsResponseCommitted(c) {
 		return false
 	}
 	if c.Writer.Written() {
@@ -598,21 +605,21 @@ func (h *OpenAIGatewayHandler) ensureForwardErrorResponse(c *gin.Context, stream
 		return false
 	}
 	// 先停 compact 心跳再读 Writer 状态，避免与心跳 goroutine 竞争。
-	compactKeepaliveCommitted := service.StopOpenAICompactSSEKeepaliveCommitted(c)
+	compactKeepaliveCommitted := gatewaycore.StopOpenAICompactSSEKeepaliveCommitted(c)
 	if compactKeepaliveCommitted {
 		streamStarted = true
 	}
-	imageKeepalivePresent := service.OpenAIImagesJSONKeepalivePresent(c)
-	service.StopOpenAIImagesJSONKeepaliveCommitted(c)
+	imageKeepalivePresent := gatewaycore.OpenAIImagesJSONKeepalivePresent(c)
+	gatewaycore.StopOpenAIImagesJSONKeepaliveCommitted(c)
 	imageKeepalivePaddingOnly := false
 	imageKeepaliveResponseWritten := false
 	if imageKeepalivePresent {
-		adjustedSize := service.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c)
+		adjustedSize := gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c)
 		imageKeepalivePaddingOnly = adjustedSize < 0
 		imageKeepaliveResponseWritten = adjustedSize >= 0
 	}
-	compactKeepaliveHasMeaningfulOutput := compactKeepaliveCommitted && service.OpenAICompactKeepaliveAdjustedWrittenSize(c) > 0
-	if (service.IsResponseCommitted(c) && (!compactKeepaliveCommitted || compactKeepaliveHasMeaningfulOutput)) ||
+	compactKeepaliveHasMeaningfulOutput := compactKeepaliveCommitted && gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c) > 0
+	if (ops.IsResponseCommitted(c) && (!compactKeepaliveCommitted || compactKeepaliveHasMeaningfulOutput)) ||
 		(!compactKeepaliveCommitted && imageKeepaliveResponseWritten) {
 		return false
 	}
@@ -650,8 +657,8 @@ func openAIForwardErrorAlreadyCommunicated(c *gin.Context, writerSizeBeforeForwa
 	}
 	// 与快照同口径：排除 compact 心跳字节，避免"仅心跳写出"被误判为
 	// 响应已写出（#3887）。
-	if service.OpenAICompactKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward ||
-		service.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward {
+	if gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward ||
+		gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward {
 		return false
 	}
 
@@ -659,7 +666,7 @@ func openAIForwardErrorAlreadyCommunicated(c *gin.Context, writerSizeBeforeForwa
 	// 流式写出 response.failed 事件），不能再让 ensureForwardErrorResponse 追加
 	// fallback —— 否则在已写出的完整响应尾部追加 SSE（responses 端点尾随
 	// response.failed、chat 端点尾随 event:error），污染响应体。Size 已变化证明响应确已写出。
-	if service.GetOpsCyberPolicy(c) != nil {
+	if gatewaycore.GetOpsCyberPolicy(c) != nil {
 		return true
 	}
 
@@ -675,14 +682,14 @@ func openAIForwardErrorAlreadyCommunicated(c *gin.Context, writerSizeBeforeForwa
 	return false
 }
 
-func openAIForwardMayFailover(c *gin.Context, writerSizeBeforeForward int, failoverErr *service.UpstreamFailoverError) bool {
+func openAIForwardMayFailover(c *gin.Context, writerSizeBeforeForward int, failoverErr *domain.UpstreamFailoverError) bool {
 	if c == nil || c.Writer == nil {
 		return false
 	}
-	if service.OpenAICompactKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward {
+	if gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward {
 		return true
 	}
-	if service.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward {
+	if gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c) == writerSizeBeforeForward {
 		return true
 	}
 	return failoverErr != nil && failoverErr.SafeToFailoverAfterWrite
@@ -695,7 +702,7 @@ func openAIRequestAllowsFailoverReplay(c *gin.Context) bool {
 	return !failoverClientGone(c)
 }
 
-func openAIFirstOutputFailoverExhausted(failoverErr *service.UpstreamFailoverError, switchCount *int) bool {
+func openAIFirstOutputFailoverExhausted(failoverErr *domain.UpstreamFailoverError, switchCount *int) bool {
 	if failoverErr == nil || !failoverErr.SafeToFailoverAfterWrite || switchCount == nil {
 		return false
 	}
@@ -711,8 +718,8 @@ func (h *OpenAIGatewayHandler) errorResponse(c *gin.Context, status int, errType
 	markOpsLocalBusinessLimited429(c, status)
 	// body-signal compact 心跳可能已把响应头提交为 200：JSON 错误体会与已
 	// 提交的 SSE 流交错，必须降级为 response.failed 终止事件（#3887）。
-	if service.StopOpenAICompactSSEKeepaliveCommitted(c) {
-		service.MarkOpsStreamError(c, errType, message, status)
+	if gatewaycore.StopOpenAICompactSSEKeepaliveCommitted(c) {
+		ops.MarkOpsStreamError(c, errType, message, status)
 		if writeResponsesFailedSSE(c, errType, message) {
 			return
 		}
@@ -742,14 +749,14 @@ func (h *OpenAIGatewayHandler) openAICompactKeepaliveInterval(c *gin.Context) ti
 }
 
 func setOpenAIClientTransportHTTP(c *gin.Context) {
-	service.SetOpenAIClientTransport(c, service.OpenAIClientTransportHTTP)
+	gatewaycore.SetOpenAIClientTransport(c, gatewaycore.OpenAIClientTransportHTTP)
 }
 
 func setOpenAIClientTransportWS(c *gin.Context) {
-	service.SetOpenAIClientTransport(c, service.OpenAIClientTransportWS)
+	gatewaycore.SetOpenAIClientTransport(c, gatewaycore.OpenAIClientTransportWS)
 }
 
-func ensureOpenAIPoolModeSessionHash(sessionHash string, account *service.Account) string {
+func ensureOpenAIPoolModeSessionHash(sessionHash string, account *domain.Account) string {
 	if sessionHash != "" || account == nil || !account.IsPoolMode() {
 		return sessionHash
 	}
@@ -797,18 +804,18 @@ func openAIWSNextAttemptMessage(current, retryPayload []byte, retryCurrentTurn b
 	return append([]byte(nil), retryPayload...), true
 }
 
-func closeOpenAIWSFailoverExhausted(conn *coderws.Conn, failoverErr *service.UpstreamFailoverError) {
+func closeOpenAIWSFailoverExhausted(conn *coderws.Conn, failoverErr *domain.UpstreamFailoverError) {
 	if failoverErr == nil {
 		closeOpenAIClientWS(conn, coderws.StatusInternalError, "upstream websocket proxy failed")
 		return
 	}
-	if failoverErr.Stage == service.GatewayFailureStageAccountAuth {
+	if failoverErr.Stage == domain.GatewayFailureStageAccountAuth {
 		_, message := credentialFailoverClientResponse(failoverErr)
 		closeOpenAIClientWS(conn, coderws.StatusTryAgainLater, message)
 		return
 	}
 	if failoverErr.IsOpenAIInvalidPromptPolicyError() {
-		closeOpenAIClientWS(conn, coderws.StatusPolicyViolation, service.OpenAIInvalidPromptPolicyClientMessage)
+		closeOpenAIClientWS(conn, coderws.StatusPolicyViolation, gatewayprotocol.OpenAIInvalidPromptPolicyClientMessage)
 		return
 	}
 	if failoverErr.IsOpenAIOAuthGatewayRateLimit() {
@@ -831,7 +838,7 @@ func closeOpenAIWSFailoverExhausted(conn *coderws.Conn, failoverErr *service.Ups
 	}
 }
 
-func writeContentModerationWSError(ctx context.Context, conn *coderws.Conn, decision *service.ContentModerationDecision) {
+func writeContentModerationWSError(ctx context.Context, conn *coderws.Conn, decision *content.ContentModerationDecision) {
 	if conn == nil || decision == nil {
 		return
 	}

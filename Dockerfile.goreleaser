@@ -9,18 +9,15 @@ ARG ALPINE_IMAGE=alpine:3.21
 ARG POSTGRES_IMAGE=postgres:18-alpine
 
 FROM ${POSTGRES_IMAGE} AS pg-client
-RUN mkdir -p /client && cp /usr/local/bin/pg_dump /usr/local/bin/psql /client/ \
-    && cp /usr/local/lib/libpq.so.5 /client/libpq.so.5
 
 FROM ${ALPINE_IMAGE}
 LABEL maintainer="DR-lin-eng <github.com/DR-lin-eng>"
 LABEL description="Sub2API - AI API Gateway Platform"
 LABEL org.opencontainers.image.source="https://github.com/DR-lin-eng/sub2api-no2api"
-RUN apk add --no-cache ca-certificates tzdata curl su-exec libpq zstd-libs lz4-libs krb5-libs libldap libedit \
+RUN apk add --no-cache ca-certificates tzdata curl su-exec zstd-libs lz4-libs krb5-libs libldap libedit \
     && rm -rf /var/cache/apk/*
-COPY --from=pg-client /usr/local/bin/pg_dump /usr/local/bin/pg_dump
-COPY --from=pg-client /usr/local/bin/psql /usr/local/bin/psql
-COPY --from=pg-client /usr/local/lib/libpq.so.5* /usr/local/lib/
+COPY --from=pg-client /usr/local/bin/pg_dump /usr/local/bin/psql /usr/local/bin/
+COPY --from=pg-client /usr/local/lib/libpq.so.5 /usr/local/lib/libpq.so.5
 RUN addgroup -g 1000 sub2api && adduser -u 1000 -G sub2api -s /bin/sh -D sub2api
 WORKDIR /app
 COPY sub2api /app/sub2api

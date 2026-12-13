@@ -6,7 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -16,22 +20,22 @@ import (
 
 // OpenAIOAuthHandler handles OpenAI OAuth-related operations
 type OpenAIOAuthHandler struct {
-	openaiOAuthService *service.OpenAIOAuthService
-	adminService       service.AdminService
+	openaiOAuthService *openaiupstream.OpenAIOAuthService
+	adminService       appadmin.AdminService
 	quotaService       openAIQuotaService
 	rateLimitService   openAIAccountStateRecoverer
 }
 
 func oauthPlatformFromPath(c *gin.Context) string {
-	return service.PlatformOpenAI
+	return domain.PlatformOpenAI
 }
 
 // NewOpenAIOAuthHandler creates a new OpenAI OAuth handler
 func NewOpenAIOAuthHandler(
-	openaiOAuthService *service.OpenAIOAuthService,
-	adminService service.AdminService,
-	quotaService *service.OpenAIQuotaService,
-	rateLimitService *service.RateLimitService,
+	openaiOAuthService *openaiupstream.OpenAIOAuthService,
+	adminService appadmin.AdminService,
+	quotaService *openaiupstream.OpenAIQuotaService,
+	rateLimitService *appscheduler.RateLimitService,
 ) *OpenAIOAuthHandler {
 	h := &OpenAIOAuthHandler{
 		openaiOAuthService: openaiOAuthService,
@@ -96,7 +100,7 @@ func (h *OpenAIOAuthHandler) ExchangeCode(c *gin.Context) {
 		return
 	}
 
-	tokenInfo, err := h.openaiOAuthService.ExchangeCode(c.Request.Context(), &service.OpenAIExchangeCodeInput{
+	tokenInfo, err := h.openaiOAuthService.ExchangeCode(c.Request.Context(), &openaiupstream.OpenAIExchangeCodeInput{
 		SessionID:   req.SessionID,
 		Code:        req.Code,
 		State:       req.State,
@@ -230,9 +234,9 @@ func (h *OpenAIOAuthHandler) RefreshAccountToken(c *gin.Context) {
 			newCredentials[k] = v
 		}
 	}
-	newCredentials = service.NormalizeOpenAIPersonalAccessTokenCredentials(account, tokenInfo, newCredentials)
+	newCredentials = openaiupstream.NormalizeOpenAIPersonalAccessTokenCredentials(account, tokenInfo, newCredentials)
 
-	updatedAccount, err := h.adminService.UpdateAccount(c.Request.Context(), accountID, &service.UpdateAccountInput{
+	updatedAccount, err := h.adminService.UpdateAccount(c.Request.Context(), accountID, &appadmin.UpdateAccountInput{
 		Credentials: newCredentials,
 	})
 	if err != nil {
@@ -264,7 +268,7 @@ func (h *OpenAIOAuthHandler) CreateAccountFromOAuth(c *gin.Context) {
 	}
 
 	// Exchange code for tokens
-	tokenInfo, err := h.openaiOAuthService.ExchangeCode(c.Request.Context(), &service.OpenAIExchangeCodeInput{
+	tokenInfo, err := h.openaiOAuthService.ExchangeCode(c.Request.Context(), &openaiupstream.OpenAIExchangeCodeInput{
 		SessionID:   req.SessionID,
 		Code:        req.Code,
 		State:       req.State,
@@ -292,7 +296,7 @@ func (h *OpenAIOAuthHandler) CreateAccountFromOAuth(c *gin.Context) {
 	}
 
 	// Create account
-	account, err := h.adminService.CreateAccount(c.Request.Context(), &service.CreateAccountInput{
+	account, err := h.adminService.CreateAccount(c.Request.Context(), &appadmin.CreateAccountInput{
 		Name:        name,
 		Platform:    platform,
 		Type:        "oauth",
@@ -319,11 +323,11 @@ func (h *OpenAIOAuthHandler) CreateAccountFromCodexPAT(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	if err := service.ValidateOpenAILongContextBillingExtra(service.PlatformOpenAI, req.Extra); err != nil {
+	if err := gatewaycore.ValidateOpenAILongContextBillingExtra(domain.PlatformOpenAI, req.Extra); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if err := service.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(service.PlatformOpenAI, req.Extra); err != nil {
+	if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeExtra(domain.PlatformOpenAI, req.Extra); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
@@ -386,11 +390,11 @@ func (h *OpenAIOAuthHandler) CreateAccountFromCodexPAT(c *gin.Context) {
 		skipDefaultGroupBind = *req.SkipDefaultGroupBind
 	}
 
-	account, err := h.adminService.CreateAccount(c.Request.Context(), &service.CreateAccountInput{
+	account, err := h.adminService.CreateAccount(c.Request.Context(), &appadmin.CreateAccountInput{
 		Name:                  buildOpenAICodexPATAccountName(req.Name, tokenInfo),
 		Notes:                 req.Notes,
-		Platform:              service.PlatformOpenAI,
-		Type:                  service.AccountTypeOAuth,
+		Platform:              domain.PlatformOpenAI,
+		Type:                  domain.AccountTypeOAuth,
 		Credentials:           credentials,
 		Extra:                 extra,
 		ProxyID:               req.ProxyID,
@@ -412,7 +416,7 @@ func (h *OpenAIOAuthHandler) CreateAccountFromCodexPAT(c *gin.Context) {
 	response.Success(c, dto.AccountFromService(account))
 }
 
-func buildOpenAICodexPATAccountName(name string, tokenInfo *service.OpenAITokenInfo) string {
+func buildOpenAICodexPATAccountName(name string, tokenInfo *domain.OpenAITokenInfo) string {
 	name = strings.TrimSpace(name)
 	if name != "" {
 		return name
@@ -450,7 +454,7 @@ func (h *OpenAIOAuthHandler) CreateShadow(c *gin.Context) {
 		return
 	}
 
-	shadow, err := h.adminService.CreateShadow(c.Request.Context(), parentID, service.ShadowOptions{
+	shadow, err := h.adminService.CreateShadow(c.Request.Context(), parentID, appadmin.ShadowOptions{
 		Name:        req.Name,
 		Priority:    req.Priority,
 		Concurrency: req.Concurrency,

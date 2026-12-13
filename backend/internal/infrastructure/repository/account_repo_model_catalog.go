@@ -7,16 +7,18 @@ import (
 	"sort"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 )
 
 // UpdateUpstreamModelCatalog atomically replaces a complete successful snapshot
 // and OAuth ID list. Identity and refresh generation prevent late refreshes from
 // overwriting newer results or attaching one account's metadata to another.
-func (r *accountRepository) UpdateUpstreamModelCatalog(ctx context.Context, account *service.Account, snapshot *modelcatalog.Snapshot) error {
+func (r *accountRepository) UpdateUpstreamModelCatalog(ctx context.Context, account *domain.Account, snapshot *modelcatalog.Snapshot) error {
 	if account == nil || snapshot == nil || snapshot.Version != modelcatalog.Version {
-		return service.ErrAccountNilInput
+		return domain.ErrAccountNilInput
 	}
 	raw, err := json.Marshal(snapshot)
 	if err != nil {
@@ -32,8 +34,8 @@ func (r *accountRepository) UpdateUpstreamModelCatalog(ctx context.Context, acco
 			ids = append(ids, id)
 		}
 		sort.Strings(ids)
-		updates[service.OAuthSupportedModelsExtraKey] = ids
-		updates[service.OAuthSupportedModelsSyncedAtExtraKey] = snapshot.SyncedAt.UTC().Format("2006-01-02T15:04:05Z")
+		updates[domain.OAuthSupportedModelsExtraKey] = ids
+		updates[openaiupstream.OAuthSupportedModelsSyncedAtExtraKey] = snapshot.SyncedAt.UTC().Format("2006-01-02T15:04:05Z")
 	}
 	payload, err := json.Marshal(updates)
 	if err != nil {
@@ -61,7 +63,7 @@ func (r *accountRepository) UpdateUpstreamModelCatalog(ctx context.Context, acco
 		return err
 	}
 	if !proxyMatches {
-		return service.ErrUpstreamModelCatalogChanged
+		return appaccounts.ErrUpstreamModelCatalogChanged
 	}
 	var proxyID any
 	if account.ProxyID != nil {
@@ -84,11 +86,11 @@ func (r *accountRepository) UpdateUpstreamModelCatalog(ctx context.Context, acco
 		return err
 	}
 	if affected == 0 {
-		return service.ErrUpstreamModelCatalogChanged
+		return appaccounts.ErrUpstreamModelCatalogChanged
 	}
 	// OAuth capability changes affect scheduling; metadata-only refreshes use
 	// the same outbox so every instance sees an account-scoped fresh snapshot.
-	if err := enqueueSchedulerOutbox(ctx, client, service.SchedulerOutboxEventAccountChanged, &account.ID, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, client, domain.SchedulerOutboxEventAccountChanged, &account.ID, nil, nil); err != nil {
 		return err
 	}
 	if tx != nil {

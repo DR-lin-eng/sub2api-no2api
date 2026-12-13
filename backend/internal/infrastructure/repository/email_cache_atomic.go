@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appnotification "github.com/DR-lin-eng/sub2api-no2api/internal/application/notification"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -51,15 +51,15 @@ return 1
 func (c *emailCache) verifyCode(ctx context.Context, key, code string, maxAttempts int) error {
 	result, err := verifyEmailCodeScript.Run(ctx, c.rdb, []string{key}, code, maxAttempts).Int()
 	if err != nil {
-		return service.ErrInvalidVerifyCode
+		return appnotification.ErrInvalidVerifyCode
 	}
 	switch result {
 	case 1:
 		return nil
 	case -2:
-		return service.ErrVerifyCodeMaxAttempts
+		return appnotification.ErrVerifyCodeMaxAttempts
 	default:
-		return service.ErrInvalidVerifyCode
+		return appnotification.ErrInvalidVerifyCode
 	}
 }
 

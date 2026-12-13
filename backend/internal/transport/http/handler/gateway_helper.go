@@ -11,25 +11,28 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
 	"github.com/gin-gonic/gin"
 )
 
 // claudeCodeValidator is a singleton validator for Claude Code client detection
-var claudeCodeValidator = service.NewClaudeCodeValidator()
+var claudeCodeValidator = gatewaycore.NewClaudeCodeValidator()
 
 // SetClaudeCodeClientContext 检查请求是否来自 Claude Code 客户端，并设置到 context 中
 // 返回更新后的 context
-func SetClaudeCodeClientContext(c *gin.Context, body []byte, parsedReq *service.ParsedRequest) {
+func SetClaudeCodeClientContext(c *gin.Context, body []byte, parsedReq *gatewayprotocol.ParsedRequest) {
 	if c == nil || c.Request == nil {
 		return
 	}
 	ua := c.GetHeader("User-Agent")
 	// Fast path：非 Claude CLI UA 直接判定 false，避免热路径二次 JSON 反序列化。
 	if !claudeCodeValidator.ValidateUserAgent(ua) {
-		ctx := service.SetClaudeCodeClient(c.Request.Context(), false)
+		ctx := gatewaycore.SetClaudeCodeClient(c.Request.Context(), false)
 		c.Request = c.Request.WithContext(ctx)
 		return
 	}
@@ -48,19 +51,19 @@ func SetClaudeCodeClientContext(c *gin.Context, body []byte, parsedReq *service.
 	}
 
 	// 更新 request context
-	ctx := service.SetClaudeCodeClient(c.Request.Context(), isClaudeCode)
+	ctx := gatewaycore.SetClaudeCodeClient(c.Request.Context(), isClaudeCode)
 
 	// 仅在确认为 Claude Code 客户端时提取版本号写入 context
 	if isClaudeCode {
 		if version := claudeCodeValidator.ExtractVersion(ua); version != "" {
-			ctx = service.SetClaudeCodeVersion(ctx, version)
+			ctx = gatewaycore.SetClaudeCodeVersion(ctx, version)
 		}
 	}
 
 	c.Request = c.Request.WithContext(ctx)
 }
 
-func claudeCodeBodyMapFromParsedRequest(parsedReq *service.ParsedRequest) map[string]any {
+func claudeCodeBodyMapFromParsedRequest(parsedReq *gatewayprotocol.ParsedRequest) map[string]any {
 	if parsedReq == nil {
 		return nil
 	}
@@ -153,13 +156,13 @@ func (e *WaitQueueFullError) Error() string {
 
 // ConcurrencyHelper provides common concurrency slot management for gateway handlers
 type ConcurrencyHelper struct {
-	concurrencyService *service.ConcurrencyService
+	concurrencyService *appscheduler.ConcurrencyService
 	pingFormat         SSEPingFormat
 	pingInterval       time.Duration
 }
 
 // NewConcurrencyHelper creates a new ConcurrencyHelper
-func NewConcurrencyHelper(concurrencyService *service.ConcurrencyService, pingFormat SSEPingFormat, pingInterval time.Duration) *ConcurrencyHelper {
+func NewConcurrencyHelper(concurrencyService *appscheduler.ConcurrencyService, pingFormat SSEPingFormat, pingInterval time.Duration) *ConcurrencyHelper {
 	if pingInterval < 0 {
 		pingInterval = defaultPingInterval
 	}
@@ -219,9 +222,9 @@ func (h *ConcurrencyHelper) RefreshPriorityAdmissionRequestSnapshot(c *gin.Conte
 	if h == nil || h.concurrencyService == nil || c == nil || c.Request == nil {
 		return false
 	}
-	tier := service.RequestSchedulingTierNormal
+	tier := domain.RequestSchedulingTierNormal
 	if subject, ok := middleware2.GetAuthSubjectFromContext(c); ok {
-		tier = service.NormalizeRequestSchedulingTier(subject.SchedulingTier)
+		tier = appscheduler.NormalizeRequestSchedulingTier(subject.SchedulingTier)
 	}
 	ctx, enabled := h.concurrencyService.RefreshPriorityAdmissionRequestSnapshot(c.Request.Context(), tier)
 	c.Request = c.Request.WithContext(ctx)
@@ -233,15 +236,15 @@ func (h *ConcurrencyHelper) RefreshPriorityAdmissionRequestSnapshot(c *gin.Conte
 // admission is enabled as it enters the user-slot stage. Presence of the
 // context value is the per-request snapshot used by the later scheduler and
 // account-slot stage, including while an administrator toggles the feature.
-func (h *ConcurrencyHelper) priorityAdmissionRequestSnapshot(c *gin.Context) (context.Context, service.RequestSchedulingTier, bool) {
+func (h *ConcurrencyHelper) priorityAdmissionRequestSnapshot(c *gin.Context) (context.Context, domain.RequestSchedulingTier, bool) {
 	if c == nil || c.Request == nil {
-		return context.Background(), service.RequestSchedulingTierNormal, false
+		return context.Background(), domain.RequestSchedulingTierNormal, false
 	}
 	ctx := c.Request.Context()
 	if h == nil || h.concurrencyService == nil {
-		return ctx, service.RequestSchedulingTierNormal, false
+		return ctx, domain.RequestSchedulingTierNormal, false
 	}
-	if tier, ok := service.RequestSchedulingTierFromContextOK(ctx); ok {
+	if tier, ok := gatewaycore.RequestSchedulingTierFromContextOK(ctx); ok {
 		ctx, enabled := h.concurrencyService.WithPriorityAdmissionRequestSnapshot(ctx, tier)
 		if enabled {
 			c.Request = c.Request.WithContext(ctx)
@@ -249,16 +252,16 @@ func (h *ConcurrencyHelper) priorityAdmissionRequestSnapshot(c *gin.Context) (co
 		return ctx, tier, enabled
 	}
 	if !h.concurrencyService.PriorityAdmissionEnabled() {
-		return ctx, service.RequestSchedulingTierNormal, false
+		return ctx, domain.RequestSchedulingTierNormal, false
 	}
-	tier := service.RequestSchedulingTierNormal
+	tier := domain.RequestSchedulingTierNormal
 	if subject, ok := middleware2.GetAuthSubjectFromContext(c); ok {
-		tier = service.NormalizeRequestSchedulingTier(subject.SchedulingTier)
+		tier = appscheduler.NormalizeRequestSchedulingTier(subject.SchedulingTier)
 	}
 	var enabled bool
 	ctx, enabled = h.concurrencyService.WithPriorityAdmissionRequestSnapshot(ctx, tier)
 	if !enabled {
-		return c.Request.Context(), service.RequestSchedulingTierNormal, false
+		return c.Request.Context(), domain.RequestSchedulingTierNormal, false
 	}
 	c.Request = c.Request.WithContext(ctx)
 	return ctx, tier, true
@@ -359,7 +362,7 @@ func (h *ConcurrencyHelper) AcquireUserSlotForAPIKeyWithWait(ctx context.Context
 		return nil, err
 	}
 	if !acquired {
-		queueLimit := service.CalculateMaxWait(maxConcurrency) - maxConcurrency
+		queueLimit := appscheduler.CalculateMaxWait(maxConcurrency) - maxConcurrency
 		if queueLimit < 1 {
 			queueLimit = 1
 		}
@@ -424,7 +427,7 @@ func (h *ConcurrencyHelper) waitForUserSlot(ctx context.Context, userID int64, m
 
 // AcquireOpenAIWSIngressLease bounds the whole client WebSocket lifecycle,
 // independently from per-turn user and account slots.
-func (h *ConcurrencyHelper) AcquireOpenAIWSIngressLease(ctx context.Context, apiKeyID int64, maxConnections int) (*service.OpenAIWSIngressLease, bool, error) {
+func (h *ConcurrencyHelper) AcquireOpenAIWSIngressLease(ctx context.Context, apiKeyID int64, maxConnections int) (*appscheduler.OpenAIWSIngressLease, bool, error) {
 	if h == nil || h.concurrencyService == nil {
 		return nil, false, fmt.Errorf("concurrency service is unavailable")
 	}
@@ -476,7 +479,7 @@ func (h *ConcurrencyHelper) acquireUserSlotWithWaitTimeout(c *gin.Context, userI
 		return h.withAPIKeySlotFromGin(c, releaseFunc)
 	}
 
-	queueLimit := service.CalculateMaxWait(maxConcurrency) - maxConcurrency
+	queueLimit := appscheduler.CalculateMaxWait(maxConcurrency) - maxConcurrency
 	if queueLimit < 1 {
 		queueLimit = 1
 	}
@@ -606,7 +609,7 @@ func (h *ConcurrencyHelper) waitForSlotWithPingTimeout(c *gin.Context, slotType 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 	defer cancel()
 
-	acquireSlot := func() (*service.AcquireResult, error) {
+	acquireSlot := func() (*appscheduler.AcquireResult, error) {
 		if slotType == "user" {
 			return h.concurrencyService.AcquireUserSlot(ctx, id, maxConcurrency)
 		}
@@ -705,7 +708,7 @@ func (h *ConcurrencyHelper) AcquireAccountSlotWithPriorityWaitTimeout(c *gin.Con
 		return nil, fmt.Errorf("request context is unavailable")
 	}
 	requestCtx := c.Request.Context()
-	tier, priorityEnabled := service.RequestSchedulingTierFromContextOK(requestCtx)
+	tier, priorityEnabled := gatewaycore.RequestSchedulingTierFromContextOK(requestCtx)
 	if !priorityEnabled || !h.concurrencyService.PriorityAdmissionEnabledForRequest(requestCtx) {
 		return h.AcquireAccountSlotWithWaitTimeout(c, accountID, maxConcurrency, timeout, isStream, streamStarted)
 	}
@@ -717,7 +720,7 @@ func (h *ConcurrencyHelper) AcquireAccountSlotWithPriorityWaitTimeout(c *gin.Con
 	if result.Acquired {
 		return result.ReleaseFunc, nil
 	}
-	if tier == service.RequestSchedulingTierLow {
+	if tier == domain.RequestSchedulingTierLow {
 		return nil, &WaitQueueFullError{SlotType: "account"}
 	}
 
@@ -743,15 +746,15 @@ func (h *ConcurrencyHelper) AcquireAccountSlotWithPriorityWaitTimeout(c *gin.Con
 	return h.waitForPrioritySlotWithPing(ctx, c, "account", isStream, streamStarted, waiter.TryAcquire)
 }
 
-type prioritySlotAcquireFunc func(context.Context) (*service.AcquireResult, service.PriorityAccountAdmissionStatus, error)
+type prioritySlotAcquireFunc func(context.Context) (*appscheduler.AcquireResult, domain.PriorityAccountAdmissionStatus, error)
 
 func (h *ConcurrencyHelper) waitForPrioritySlotWithPing(ctx context.Context, c *gin.Context, slotType string, isStream bool, streamStarted *bool, acquire prioritySlotAcquireFunc) (func(), error) {
-	tryAcquire := func() (*service.AcquireResult, error) {
+	tryAcquire := func() (*appscheduler.AcquireResult, error) {
 		result, status, err := acquire(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if status == service.PriorityAccountAdmissionQueueFull || status == service.PriorityAccountAdmissionRejected {
+		if status == appscheduler.PriorityAccountAdmissionQueueFull || status == appscheduler.PriorityAccountAdmissionRejected {
 			return nil, &WaitQueueFullError{SlotType: slotType}
 		}
 		if result == nil {
@@ -816,7 +819,7 @@ func (h *ConcurrencyHelper) waitForPrioritySlotWithPing(ctx context.Context, c *
 	}
 }
 
-var rejectedAcquireResultForHandler = &service.AcquireResult{}
+var rejectedAcquireResultForHandler = &appscheduler.AcquireResult{}
 
 // nextBackoff 计算下一次退避时间
 // 性能优化：使用指数退避 + 随机抖动，避免惊群效应

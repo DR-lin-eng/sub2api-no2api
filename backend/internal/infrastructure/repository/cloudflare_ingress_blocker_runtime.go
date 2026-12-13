@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appedgeconfig "github.com/DR-lin-eng/sub2api-no2api/internal/application/edgeconfig"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/google/uuid"
 )
 
@@ -22,7 +23,7 @@ func (b *cloudflareIngressBlocker) run() {
 	active := make(map[string]*cloudflareActiveRule)
 	pending := make(map[string]*cloudflarePendingBlock)
 	b.applyRuntimeHealth(runtime, len(active))
-	if runtime.settings.Mode == service.CloudflareIngressModeWAFCustomRules && runtime.wafClient != nil && b.wafState != nil {
+	if runtime.settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules && runtime.wafClient != nil && b.wafState != nil {
 		if err := b.syncWAF(runtime, false); err != nil {
 			b.recordFailure(err)
 		}
@@ -68,7 +69,7 @@ func (b *cloudflareIngressBlocker) run() {
 			}
 			update.result <- err
 		case <-pollTicker.C:
-			if runtime.settings.Mode == service.CloudflareIngressModeWAFCustomRules && runtime.wafClient != nil && b.wafState != nil {
+			if runtime.settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules && runtime.wafClient != nil && b.wafState != nil {
 				b.processPendingForMode(runtime, active, pending, cloudflareIngressPendingBatchSize)
 				now := b.now()
 				forceReconcile := !nextReconcile.After(now)
@@ -159,7 +160,7 @@ func (b *cloudflareIngressBlocker) applyRuntimeUpdate(
 	*current = next
 	b.revision.Store(next.revision)
 	b.applyRuntimeHealth(next, len(active))
-	if next.settings.Mode == service.CloudflareIngressModeWAFCustomRules && next.wafClient != nil && b.wafState != nil {
+	if next.settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules && next.wafClient != nil && b.wafState != nil {
 		if err := b.syncWAF(next, false); err != nil {
 			b.recordFailure(err)
 		} else {
@@ -180,7 +181,7 @@ func (b *cloudflareIngressBlocker) applyRuntimeUpdate(
 func (b *cloudflareIngressBlocker) loadPersistedSettings() (cloudflareIngressRuntime, error) {
 	ctx, cancel := context.WithTimeout(b.ctx, cloudflareSettingsSyncTimeout)
 	defer cancel()
-	settings, err := service.LoadPersistedCloudflareIngressSettings(ctx, b.settingRepo, b.encryptor)
+	settings, err := appedgeconfig.LoadPersistedCloudflareIngressSettings(ctx, b.settingRepo, b.encryptor)
 	if err != nil {
 		return cloudflareIngressRuntime{}, fmt.Errorf("refresh Cloudflare ingress settings: %w", err)
 	}
@@ -221,7 +222,7 @@ func (b *cloudflareIngressBlocker) processPendingForMode(
 	pending map[string]*cloudflarePendingBlock,
 	limit int,
 ) {
-	if runtime.settings.Mode == service.CloudflareIngressModeWAFCustomRules {
+	if runtime.settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules {
 		b.processWAFPending(runtime, pending, limit)
 		return
 	}
@@ -511,7 +512,7 @@ func (b *cloudflareIngressBlocker) syncWAF(runtime cloudflareIngressRuntime, for
 	)
 	overflow := max(int(total)-included, expressionOverflow)
 	b.activeRules.Store(total)
-	b.updateWAFHealth(runtime, func(health *service.InvalidAuthWAFHealth) {
+	b.updateWAFHealth(runtime, func(health *domain.InvalidAuthWAFHealth) {
 		health.OverflowEntries = overflow
 	})
 
@@ -527,7 +528,7 @@ func (b *cloudflareIngressBlocker) syncWAF(runtime cloudflareIngressRuntime, for
 	}
 	fullReconcileDue := state.SyncedAt.IsZero() || now.Sub(state.SyncedAt) >= time.Duration(runtime.settings.ReconcileIntervalSeconds)*time.Second
 	if !force && !fullReconcileDue && state.Binding == binding && state.Revision == revision {
-		b.updateWAFHealth(runtime, func(health *service.InvalidAuthWAFHealth) {
+		b.updateWAFHealth(runtime, func(health *domain.InvalidAuthWAFHealth) {
 			health.SyncedEntries = state.SyncedEntries
 			if !state.SyncedAt.IsZero() {
 				syncedAt := state.SyncedAt
@@ -549,7 +550,7 @@ func (b *cloudflareIngressBlocker) syncWAF(runtime cloudflareIngressRuntime, for
 	if err := b.wafState.SaveSyncState(b.ctx, state); err != nil {
 		return err
 	}
-	b.updateWAFHealth(runtime, func(health *service.InvalidAuthWAFHealth) {
+	b.updateWAFHealth(runtime, func(health *domain.InvalidAuthWAFHealth) {
 		health.SyncedEntries = included
 		health.LastSyncedAt = &now
 	})
@@ -646,7 +647,7 @@ func (b *cloudflareIngressBlocker) loadCachedWAFHealth(runtime cloudflareIngress
 		if active, countErr := b.wafState.CountActive(b.ctx, b.now()); countErr == nil {
 			b.activeRules.Store(active)
 		}
-		b.updateWAFHealth(runtime, func(health *service.InvalidAuthWAFHealth) {
+		b.updateWAFHealth(runtime, func(health *domain.InvalidAuthWAFHealth) {
 			health.SyncedEntries = state.SyncedEntries
 			if !state.SyncedAt.IsZero() {
 				syncedAt := state.SyncedAt
@@ -667,12 +668,12 @@ func (b *cloudflareIngressBlocker) applyWAFAnalyticsSnapshot(
 	if snapshot.Binding != cloudflareWAFBindingRevision(runtime.settings) {
 		return
 	}
-	b.updateWAFHealth(runtime, func(health *service.InvalidAuthWAFHealth) {
+	b.updateWAFHealth(runtime, func(health *domain.InvalidAuthWAFHealth) {
 		health.HostnameRequests24h = snapshot.HostnameRequests24h
 		health.BlockedRequests24h = snapshot.BlockedRequests24h
-		health.HostnameStats = make([]service.InvalidAuthWAFHostnameHealth, 0, len(snapshot.HostnameStats))
+		health.HostnameStats = make([]domain.InvalidAuthWAFHostnameHealth, 0, len(snapshot.HostnameStats))
 		for _, item := range snapshot.HostnameStats {
-			health.HostnameStats = append(health.HostnameStats, service.InvalidAuthWAFHostnameHealth{
+			health.HostnameStats = append(health.HostnameStats, domain.InvalidAuthWAFHostnameHealth{
 				Hostname:           item.Hostname,
 				Requests24h:        item.Requests24h,
 				BlockedRequests24h: item.BlockedRequests24h,
@@ -692,7 +693,7 @@ func (b *cloudflareIngressBlocker) applyWAFAnalyticsSnapshot(
 
 func (b *cloudflareIngressBlocker) updateWAFHealth(
 	runtime cloudflareIngressRuntime,
-	update func(*service.InvalidAuthWAFHealth),
+	update func(*domain.InvalidAuthWAFHealth),
 ) {
 	b.wafHealthMu.Lock()
 	b.wafHealth.Hostname = runtime.settings.WAFHostname
@@ -725,7 +726,7 @@ func (b *cloudflareIngressBlocker) applyRuntimeHealth(runtime cloudflareIngressR
 	b.mode.Store(runtime.settings.Mode)
 	b.configured.Store(cloudflareRuntimeConfigured(runtime, b.wafState))
 	b.queueCapacity.Store(int64(runtime.settings.QueueCapacity))
-	if runtime.settings.Mode == service.CloudflareIngressModeWAFCustomRules {
+	if runtime.settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules {
 		activeRules = int(b.activeRules.Load())
 	}
 	b.running.Store(cloudflareRuntimeConfigured(runtime, b.wafState) && (runtime.settings.Enabled || activeRules > 0))
@@ -800,11 +801,11 @@ func (b *cloudflareIngressBlocker) recordSuccess() {
 	b.lastSuccessAt.Store(b.now().UnixNano())
 }
 
-func normalizeCloudflareRuntimeSettings(settings service.CloudflareIngressSettings) service.CloudflareIngressSettings {
-	defaults := service.DefaultCloudflareIngressSettings()
+func normalizeCloudflareRuntimeSettings(settings domain.CloudflareIngressSettings) domain.CloudflareIngressSettings {
+	defaults := appedgeconfig.DefaultCloudflareIngressSettings()
 	settings.Mode = strings.ToLower(strings.TrimSpace(settings.Mode))
 	if settings.Mode == "" {
-		settings.Mode = service.CloudflareIngressModeZoneAccessRules
+		settings.Mode = appedgeconfig.CloudflareIngressModeZoneAccessRules
 	}
 	settings.ZoneID = strings.ToLower(strings.TrimSpace(settings.ZoneID))
 	settings.APIToken = strings.TrimSpace(settings.APIToken)
@@ -834,28 +835,28 @@ func normalizeCloudflareRuntimeSettings(settings service.CloudflareIngressSettin
 	for index := range settings.WAFRuleIDs {
 		settings.WAFRuleIDs[index] = strings.ToLower(strings.TrimSpace(settings.WAFRuleIDs[index]))
 	}
-	if settings.WAFSyncIntervalSeconds < service.CloudflareIngressMinWAFSyncIntervalSeconds || settings.WAFSyncIntervalSeconds > service.CloudflareIngressMaxWAFSyncIntervalSeconds {
+	if settings.WAFSyncIntervalSeconds < appedgeconfig.CloudflareIngressMinWAFSyncIntervalSeconds || settings.WAFSyncIntervalSeconds > appedgeconfig.CloudflareIngressMaxWAFSyncIntervalSeconds {
 		settings.WAFSyncIntervalSeconds = defaults.WAFSyncIntervalSeconds
 	}
-	if settings.AnalyticsIntervalSeconds < service.CloudflareIngressMinAnalyticsIntervalSeconds || settings.AnalyticsIntervalSeconds > service.CloudflareIngressMaxAnalyticsIntervalSeconds {
+	if settings.AnalyticsIntervalSeconds < appedgeconfig.CloudflareIngressMinAnalyticsIntervalSeconds || settings.AnalyticsIntervalSeconds > appedgeconfig.CloudflareIngressMaxAnalyticsIntervalSeconds {
 		settings.AnalyticsIntervalSeconds = defaults.AnalyticsIntervalSeconds
 	}
-	if settings.RequestTimeoutSeconds < service.CloudflareIngressMinRequestTimeoutSeconds || settings.RequestTimeoutSeconds > service.CloudflareIngressMaxRequestTimeoutSeconds {
+	if settings.RequestTimeoutSeconds < appedgeconfig.CloudflareIngressMinRequestTimeoutSeconds || settings.RequestTimeoutSeconds > appedgeconfig.CloudflareIngressMaxRequestTimeoutSeconds {
 		settings.RequestTimeoutSeconds = defaults.RequestTimeoutSeconds
 	}
-	if settings.QueueCapacity < service.CloudflareIngressMinQueueCapacity || settings.QueueCapacity > service.CloudflareIngressMaxQueueCapacity {
+	if settings.QueueCapacity < appedgeconfig.CloudflareIngressMinQueueCapacity || settings.QueueCapacity > appedgeconfig.CloudflareIngressMaxQueueCapacity {
 		settings.QueueCapacity = defaults.QueueCapacity
 	}
-	if settings.MaxActiveRules < service.CloudflareIngressMinMaxActiveRules || settings.MaxActiveRules > service.CloudflareIngressMaxMaxActiveRules {
+	if settings.MaxActiveRules < appedgeconfig.CloudflareIngressMinMaxActiveRules || settings.MaxActiveRules > appedgeconfig.CloudflareIngressMaxMaxActiveRules {
 		settings.MaxActiveRules = defaults.MaxActiveRules
 	}
-	if settings.ReconcileIntervalSeconds < service.CloudflareIngressMinReconcileIntervalSeconds || settings.ReconcileIntervalSeconds > service.CloudflareIngressMaxReconcileIntervalSeconds {
+	if settings.ReconcileIntervalSeconds < appedgeconfig.CloudflareIngressMinReconcileIntervalSeconds || settings.ReconcileIntervalSeconds > appedgeconfig.CloudflareIngressMaxReconcileIntervalSeconds {
 		settings.ReconcileIntervalSeconds = defaults.ReconcileIntervalSeconds
 	}
 	return settings
 }
 
-func cloudflareSettingsRevision(settings service.CloudflareIngressSettings) string {
+func cloudflareSettingsRevision(settings domain.CloudflareIngressSettings) string {
 	payload := fmt.Sprintf(
 		"%t\x00%s\x00%s\x00%s\x00%s\x00%s\x00%d\x00%d\x00%d\x00%d\x00%d\x00%d",
 		settings.Enabled,
@@ -874,13 +875,13 @@ func cloudflareSettingsRevision(settings service.CloudflareIngressSettings) stri
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))
 }
 
-func (b *cloudflareIngressBlocker) buildRuntime(settings service.CloudflareIngressSettings) cloudflareIngressRuntime {
+func (b *cloudflareIngressBlocker) buildRuntime(settings domain.CloudflareIngressSettings) cloudflareIngressRuntime {
 	settings = normalizeCloudflareRuntimeSettings(settings)
 	runtime := cloudflareIngressRuntime{
 		settings: settings,
 		revision: cloudflareSettingsRevision(settings),
 	}
-	if settings.Mode == service.CloudflareIngressModeWAFCustomRules {
+	if settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules {
 		runtime.wafClient = b.wafClientBuild(settings)
 	} else {
 		runtime.client = b.clientBuild(settings)
@@ -889,13 +890,13 @@ func (b *cloudflareIngressBlocker) buildRuntime(settings service.CloudflareIngre
 }
 
 func cloudflareRuntimeConfigured(runtime cloudflareIngressRuntime, state *cloudflareWAFStateStore) bool {
-	if runtime.settings.Mode == service.CloudflareIngressModeWAFCustomRules {
+	if runtime.settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules {
 		return runtime.wafClient != nil && state != nil && len(runtime.settings.WAFHostnames) > 0 && len(runtime.settings.WAFRuleIDs) > 0
 	}
 	return runtime.client != nil
 }
 
-func cloudflareRuntimeBindingChanged(current, next service.CloudflareIngressSettings) bool {
+func cloudflareRuntimeBindingChanged(current, next domain.CloudflareIngressSettings) bool {
 	return current.Mode != next.Mode ||
 		current.ZoneID != next.ZoneID ||
 		current.APIToken != next.APIToken ||
@@ -903,7 +904,7 @@ func cloudflareRuntimeBindingChanged(current, next service.CloudflareIngressSett
 		strings.Join(current.WAFRuleIDs, "\x00") != strings.Join(next.WAFRuleIDs, "\x00")
 }
 
-func cloudflareWAFBindingRevision(settings service.CloudflareIngressSettings) string {
+func cloudflareWAFBindingRevision(settings domain.CloudflareIngressSettings) string {
 	payload := strings.Join([]string{
 		settings.Mode,
 		settings.ZoneID,

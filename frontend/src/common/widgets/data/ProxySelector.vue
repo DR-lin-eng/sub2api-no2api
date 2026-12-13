@@ -171,7 +171,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { adminAPI } from '@/api/admin'
+import { proxiesAPI } from '@/features/admin-proxies/data/datasources/adminProxiesDatasource'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import type { Proxy } from '@/types'
 
@@ -264,7 +264,7 @@ const handleTestProxy = async (proxy: Proxy) => {
 
   testingProxyIds.add(proxy.id)
   try {
-    const result = await adminAPI.proxies.testProxy(proxy.id)
+    const result = await proxiesAPI.testProxy(proxy.id)
     testResults[proxy.id] = result
   } catch (error: any) {
     testResults[proxy.id] = {

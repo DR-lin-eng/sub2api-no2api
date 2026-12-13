@@ -16,7 +16,9 @@ function deferred<T>() {
 
 import MonitorTemplateManagerDialog from '@/features/admin-channel-monitor/presentation/widgets/MonitorTemplateManagerDialog.vue'
 const { list, showError } = vi.hoisted(() => ({ list: vi.fn(), showError: vi.fn() }))
-vi.mock('@/api/admin', () => ({ adminAPI: { channelMonitorTemplate: { list } } }))
+vi.mock('@/features/admin-channel-monitor/data/datasources/adminChannelMonitorTemplateDatasource', () => ({
+  channelMonitorTemplateAPI: { list },
+}))
 vi.mock('@/core/stores/appStore', () => ({ useAppStore: () => ({ showError }) }))
 const response = (name: string) => ({ items: [{ id: 1, name, provider: 'anthropic', body_override_mode: 'off' }] })
 function mountDialog() {

@@ -1,7 +1,8 @@
 package handler
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"go.uber.org/zap"
 )
 
@@ -31,7 +32,7 @@ type openAIPassthroughFailoverState struct {
 func (h *OpenAIGatewayHandler) deriveOpenAIForwardAttemptBody(
 	reqLog *zap.Logger,
 	canonicalBody []byte,
-	account *service.Account,
+	account *domain.Account,
 	state *openAIPassthroughFailoverState,
 ) []byte {
 	if account == nil || state == nil {
@@ -47,7 +48,7 @@ func (h *OpenAIGatewayHandler) deriveOpenAIForwardAttemptBody(
 	}
 
 	if !state.sanitizeComputed {
-		state.sanitizedBody, state.sanitizedChanged, state.sanitizeErr = service.SanitizeOpenAICrossModeFailoverReasoning(canonicalBody)
+		state.sanitizedBody, state.sanitizedChanged, state.sanitizeErr = gatewaycore.SanitizeOpenAICrossModeFailoverReasoning(canonicalBody)
 		state.sanitizeComputed = true
 	}
 	if state.sanitizeErr != nil {

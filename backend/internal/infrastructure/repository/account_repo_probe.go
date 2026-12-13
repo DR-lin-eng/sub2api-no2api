@@ -8,13 +8,13 @@ import (
 	"time"
 
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
 	entsql "entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqljson"
 )
 
-func (r *accountRepository) FindByExtraField(ctx context.Context, key string, value any) ([]service.Account, error) {
+func (r *accountRepository) FindByExtraField(ctx context.Context, key string, value any) ([]domain.Account, error) {
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.DeletedAtIsNil(),
@@ -57,7 +57,7 @@ func (r *accountRepository) FindByExtraField(ctx context.Context, key string, va
 		).
 		All(ctx)
 	if err != nil {
-		return nil, translatePersistenceError(err, service.ErrAccountNotFound, nil)
+		return nil, translatePersistenceError(err, domain.ErrAccountNotFound, nil)
 	}
 
 	return r.accountsToService(ctx, accounts)
@@ -66,9 +66,9 @@ func (r *accountRepository) FindByExtraField(ctx context.Context, key string, va
 // ListDueUpstreamBillingProbeAccounts bounds result hydration and network work
 // to limit. New and migrated snapshots use an indexed Unix timestamp.
 // Malformed snapshots are drained first and repaired by the next probe.
-func (r *accountRepository) ListDueUpstreamBillingProbeAccounts(ctx context.Context, now time.Time, limit int) ([]service.Account, error) {
+func (r *accountRepository) ListDueUpstreamBillingProbeAccounts(ctx context.Context, now time.Time, limit int) ([]domain.Account, error) {
 	if limit <= 0 {
-		return []service.Account{}, nil
+		return []domain.Account{}, nil
 	}
 	if r.sql == nil {
 		return nil, errors.New("account repository SQL executor not configured")
@@ -170,14 +170,14 @@ func (r *accountRepository) ListDueUpstreamBillingProbeAccounts(ctx context.Cont
 		return nil, err
 	}
 	if len(ids) == 0 {
-		return []service.Account{}, nil
+		return []domain.Account{}, nil
 	}
 
 	accounts, err := r.GetByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]service.Account, 0, len(accounts))
+	out := make([]domain.Account, 0, len(accounts))
 	for _, account := range accounts {
 		if account != nil {
 			out = append(out, *account)

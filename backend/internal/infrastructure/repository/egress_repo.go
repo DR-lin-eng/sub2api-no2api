@@ -11,9 +11,10 @@ import (
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbbinding "github.com/DR-lin-eng/sub2api-no2api/ent/accountegressbinding"
 	dbpool "github.com/DR-lin-eng/sub2api-no2api/ent/ipv6egresspool"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	moduleegress "github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 const egressPoolAdvisoryLock int64 = 0x6970763665677265
@@ -21,10 +22,10 @@ const egressPoolAdvisoryLock int64 = 0x6970763665677265
 type egressRepository struct {
 	client         *dbent.Client
 	sql            sqlExecutor
-	schedulerCache service.SchedulerCache
+	schedulerCache ports.SchedulerCache
 }
 
-func NewEgressStore(client *dbent.Client, sqlDB *sql.DB, schedulerCache service.SchedulerCache) moduleegress.Store {
+func NewEgressStore(client *dbent.Client, sqlDB *sql.DB, schedulerCache ports.SchedulerCache) moduleegress.Store {
 	return &egressRepository{client: client, sql: sqlDB, schedulerCache: schedulerCache}
 }
 
@@ -323,7 +324,7 @@ func (r *egressRepository) UpsertBinding(ctx context.Context, binding moduleegre
 		}
 		return nil, err
 	}
-	if err := enqueueSchedulerOutbox(ctx, tx.Client(), service.SchedulerOutboxEventAccountChanged, &binding.AccountID, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, tx.Client(), domain.SchedulerOutboxEventAccountChanged, &binding.AccountID, nil, nil); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -346,7 +347,7 @@ func (r *egressRepository) DeleteBinding(ctx context.Context, accountID int64) e
 	if deleted == 0 {
 		return moduleegress.ErrBindingNotFound
 	}
-	if err := enqueueSchedulerOutbox(ctx, tx.Client(), service.SchedulerOutboxEventAccountChanged, &accountID, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, tx.Client(), domain.SchedulerOutboxEventAccountChanged, &accountID, nil, nil); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -367,9 +368,9 @@ func (r *egressRepository) SetAccountMode(ctx context.Context, accountID int64, 
 		return err
 	}
 	if updated == 0 {
-		return service.ErrAccountNotFound
+		return domain.ErrAccountNotFound
 	}
-	if err := enqueueSchedulerOutbox(ctx, tx.Client(), service.SchedulerOutboxEventAccountChanged, &accountID, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, tx.Client(), domain.SchedulerOutboxEventAccountChanged, &accountID, nil, nil); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

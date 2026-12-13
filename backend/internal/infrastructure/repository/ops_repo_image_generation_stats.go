@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
-func (r *opsRepository) GetImageGenerationStats(ctx context.Context, filter *service.OpsDashboardFilter) (*service.OpsImageGenerationStatsResponse, error) {
+func (r *opsRepository) GetImageGenerationStats(ctx context.Context, filter *domain.OpsDashboardFilter) (*ops.OpsImageGenerationStatsResponse, error) {
 	if r == nil || r.db == nil {
 		return nil, fmt.Errorf("nil ops repository")
 	}
@@ -105,9 +106,9 @@ ORDER BY request_count DESC, image_count DESC, resolution ASC, billing_tier ASC`
 	}
 	defer func() { _ = rows.Close() }()
 
-	items := make([]*service.OpsImageGenerationResolutionStats, 0, 8)
+	items := make([]*ops.OpsImageGenerationResolutionStats, 0, 8)
 	for rows.Next() {
-		item := &service.OpsImageGenerationResolutionStats{}
+		item := &ops.OpsImageGenerationResolutionStats{}
 		var itemAvg, itemP95 sql.NullFloat64
 		var itemMax sql.NullInt64
 		if err := rows.Scan(
@@ -139,7 +140,7 @@ ORDER BY request_count DESC, image_count DESC, resolution ASC, billing_tier ASC`
 		requestsPerMinute = roundTo1DP(float64(requestCount) / windowMinutes)
 	}
 
-	result := &service.OpsImageGenerationStatsResponse{
+	result := &ops.OpsImageGenerationStatsResponse{
 		StartTime:         start,
 		EndTime:           end,
 		Platform:          strings.TrimSpace(strings.ToLower(filter.Platform)),

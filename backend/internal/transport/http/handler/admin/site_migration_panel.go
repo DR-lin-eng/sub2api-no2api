@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/sitemigration"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/migrationhttp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -22,7 +22,7 @@ func SiteMigrationPanel(p *sitemigration.Panel, settings *SettingHandler) gin.Ha
 		c.Header("Cache-Control", "no-store")
 		who, ok := middleware.GetAuthSubjectFromContext(c)
 		role, _ := middleware.GetUserRoleFromContext(c)
-		if !ok || who.UserID <= 0 || role != service.RoleAdmin || c.GetString("auth_method") != "jwt" {
+		if !ok || who.UserID <= 0 || role != domain.RoleAdmin || c.GetString("auth_method") != "jwt" {
 			middleware.AbortWithError(c, 403, "ADMIN_SESSION_REQUIRED", "Administrator session required")
 			return
 		}

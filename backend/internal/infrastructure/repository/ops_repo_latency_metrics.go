@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // Output rates share the existing raw latency scan. No extra query, sampling,
@@ -17,7 +17,7 @@ var opsOutputTPSRate = fmt.Sprintf(`CASE WHEN ul.output_tokens > 0 AND ul.durati
   AND COALESCE(ul.billing_mode, '') NOT IN ('image', 'live')
   AND ul.request_type IN (%d, %d, %d, %d)
   THEN ul.output_tokens * 1000.0 / NULLIF(ul.duration_ms, 0) END`,
-	service.RequestTypeSync, service.RequestTypeStream, service.RequestTypeWSV2, service.RequestTypeCyberBlocked)
+	domain.RequestTypeSync, domain.RequestTypeStream, domain.RequestTypeWSV2, domain.RequestTypeCyberBlocked)
 
 var opsOutputTPSColumns = fmt.Sprintf(`
   percentile_cont(0.05) WITHIN GROUP (ORDER BY %[1]s),
@@ -25,7 +25,7 @@ var opsOutputTPSColumns = fmt.Sprintf(`
   percentile_cont(0.50) WITHIN GROUP (ORDER BY %[1]s),
   AVG(%[1]s), COUNT(%[1]s)`, opsOutputTPSRate)
 
-func (r *opsRepository) queryUsageLatencyMetrics(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time, includeOutputTPS bool) (duration service.OpsPercentiles, ttft service.OpsPercentiles, ttftSampleCount int64, outputTPS *service.OpsOutputTPS, err error) {
+func (r *opsRepository) queryUsageLatencyMetrics(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time, includeOutputTPS bool) (duration domain.OpsPercentiles, ttft domain.OpsPercentiles, ttftSampleCount int64, outputTPS *domain.OpsOutputTPS, err error) {
 	join, where, args, _ := buildUsageWhere(filter, start, end, 1)
 	q := `
 SELECT
@@ -56,7 +56,7 @@ FROM usage_logs ul
 	var tAvg sql.NullFloat64
 	var tMax sql.NullInt64
 	var tCount int64
-	var stats service.OpsOutputTPS
+	var stats domain.OpsOutputTPS
 	destinations := []any{&dP50, &dP90, &dP95, &dP99, &dAvg, &dMax, &tP50, &tP90, &tP95, &tP99, &tAvg, &tMax, &tCount}
 	if includeOutputTPS {
 		destinations = append(destinations, &stats.P5, &stats.P10, &stats.P50, &stats.Avg, &stats.SampleCount)
@@ -65,7 +65,7 @@ FROM usage_logs ul
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = ctxErr
 		}
-		return service.OpsPercentiles{}, service.OpsPercentiles{}, 0, nil, err
+		return domain.OpsPercentiles{}, domain.OpsPercentiles{}, 0, nil, err
 	}
 	if includeOutputTPS {
 		outputTPS = &stats
@@ -94,7 +94,7 @@ FROM usage_logs ul
 	return duration, ttft, tCount, outputTPS, nil
 }
 
-func (r *opsRepository) queryUsageTTFTAndOutputTPS(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) (service.OpsPercentiles, *service.OpsOutputTPS, error) {
+func (r *opsRepository) queryUsageTTFTAndOutputTPS(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) (domain.OpsPercentiles, *domain.OpsOutputTPS, error) {
 	join, where, args, _ := buildUsageWhere(filter, start, end, 1)
 	q := `SELECT
 percentile_cont(0.50) WITHIN GROUP (ORDER BY CASE WHEN first_token_ms IS NOT NULL AND COALESCE(image_count, 0) = 0 THEN first_token_ms END),
@@ -109,14 +109,14 @@ FROM usage_logs ul
 ` + where
 	var p50, p90, p95, p99, avg sql.NullFloat64
 	var max sql.NullInt64
-	var stats service.OpsOutputTPS
+	var stats domain.OpsOutputTPS
 	if err := r.db.QueryRowContext(ctx, q, args...).Scan(&p50, &p90, &p95, &p99, &avg, &max, &stats.P5, &stats.P10, &stats.P50, &stats.Avg, &stats.SampleCount); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = ctxErr
 		}
-		return service.OpsPercentiles{}, nil, err
+		return domain.OpsPercentiles{}, nil, err
 	}
-	out := service.OpsPercentiles{P50: floatToIntPtr(p50), P90: floatToIntPtr(p90), P95: floatToIntPtr(p95), P99: floatToIntPtr(p99), Avg: floatToIntPtr(avg)}
+	out := domain.OpsPercentiles{P50: floatToIntPtr(p50), P90: floatToIntPtr(p90), P95: floatToIntPtr(p95), P99: floatToIntPtr(p99), Avg: floatToIntPtr(avg)}
 	if max.Valid {
 		v := int(max.Int64)
 		out.Max = &v

@@ -7,8 +7,9 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	clientip "github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -19,12 +20,12 @@ import (
 
 // PaymentHandler handles user-facing payment requests.
 type PaymentHandler struct {
-	paymentService *service.PaymentService
-	configService  *service.PaymentConfigService
+	paymentService *paymentapp.PaymentService
+	configService  *paymentapp.PaymentConfigService
 }
 
 // NewPaymentHandler creates a new PaymentHandler.
-func NewPaymentHandler(paymentService *service.PaymentService, configService *service.PaymentConfigService) *PaymentHandler {
+func NewPaymentHandler(paymentService *paymentapp.PaymentService, configService *paymentapp.PaymentConfigService) *PaymentHandler {
 	return &PaymentHandler{
 		paymentService: paymentService,
 		configService:  configService,
@@ -171,24 +172,24 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 }
 
 type checkoutInfoResponse struct {
-	RechargeBonusEnabled          bool                            `json:"recharge_bonus_enabled"`
-	Methods                       map[string]service.MethodLimits `json:"methods"`
-	GlobalMin                     float64                         `json:"global_min"`
-	GlobalMax                     float64                         `json:"global_max"`
-	Plans                         []checkoutPlan                  `json:"plans"`
-	BalanceDisabled               bool                            `json:"balance_disabled"`
-	SubscriptionsEnabled          bool                            `json:"subscriptions_enabled"`
-	BalanceRechargeMultiplier     float64                         `json:"balance_recharge_multiplier"`
-	SubscriptionUSDToCNYRate      float64                         `json:"subscription_usd_to_cny_rate"`
-	RechargeFeeRate               float64                         `json:"recharge_fee_rate"`
-	RechargeBonusTiers            []service.RechargeBonusTier     `json:"recharge_bonus_tiers"`
-	RechargeBonusMode             string                          `json:"recharge_bonus_mode"`
-	RechargeBonusNotice           string                          `json:"recharge_bonus_notice"`
-	HelpText                      string                          `json:"help_text"`
-	HelpImageURL                  string                          `json:"help_image_url"`
-	StripePublishableKey          string                          `json:"stripe_publishable_key"`
-	AlipayForceQRCode             bool                            `json:"alipay_force_qrcode"`
-	AlipayMobilePrecreateDeepLink bool                            `json:"alipay_mobile_precreate_deep_link"`
+	RechargeBonusEnabled          bool                               `json:"recharge_bonus_enabled"`
+	Methods                       map[string]paymentapp.MethodLimits `json:"methods"`
+	GlobalMin                     float64                            `json:"global_min"`
+	GlobalMax                     float64                            `json:"global_max"`
+	Plans                         []checkoutPlan                     `json:"plans"`
+	BalanceDisabled               bool                               `json:"balance_disabled"`
+	SubscriptionsEnabled          bool                               `json:"subscriptions_enabled"`
+	BalanceRechargeMultiplier     float64                            `json:"balance_recharge_multiplier"`
+	SubscriptionUSDToCNYRate      float64                            `json:"subscription_usd_to_cny_rate"`
+	RechargeFeeRate               float64                            `json:"recharge_fee_rate"`
+	RechargeBonusTiers            []payment.RechargeBonusTier        `json:"recharge_bonus_tiers"`
+	RechargeBonusMode             string                             `json:"recharge_bonus_mode"`
+	RechargeBonusNotice           string                             `json:"recharge_bonus_notice"`
+	HelpText                      string                             `json:"help_text"`
+	HelpImageURL                  string                             `json:"help_image_url"`
+	StripePublishableKey          string                             `json:"stripe_publishable_key"`
+	AlipayForceQRCode             bool                               `json:"alipay_force_qrcode"`
+	AlipayMobilePrecreateDeepLink bool                               `json:"alipay_mobile_precreate_deep_link"`
 }
 
 type checkoutPlan struct {
@@ -289,7 +290,7 @@ func (h *PaymentHandler) CreateOrder(c *gin.Context) {
 	if req.IsMobile != nil {
 		mobile = *req.IsMobile
 	}
-	result, err := h.paymentService.CreateOrder(c.Request.Context(), service.CreateOrderRequest{
+	result, err := h.paymentService.CreateOrder(c.Request.Context(), paymentapp.CreateOrderRequest{
 		UserID:          subject.UserID,
 		Amount:          req.Amount,
 		PaymentType:     req.PaymentType,
@@ -312,7 +313,7 @@ func (h *PaymentHandler) CreateOrder(c *gin.Context) {
 	response.Success(c, result)
 }
 
-func applyWeChatPaymentResumeClaims(req *CreateOrderRequest, claims *service.WeChatPaymentResumeClaims) error {
+func applyWeChatPaymentResumeClaims(req *CreateOrderRequest, claims *paymentapp.WeChatPaymentResumeClaims) error {
 	if req == nil || claims == nil {
 		return infraerrors.BadRequest("INVALID_WECHAT_PAYMENT_RESUME_TOKEN", "wechat payment resume context is missing")
 	}
@@ -321,12 +322,12 @@ func applyWeChatPaymentResumeClaims(req *CreateOrderRequest, claims *service.WeC
 		return infraerrors.BadRequest("INVALID_WECHAT_PAYMENT_RESUME_TOKEN", "wechat payment resume token missing openid")
 	}
 
-	paymentType := service.NormalizeVisibleMethod(claims.PaymentType)
+	paymentType := appsettings.NormalizeVisibleMethod(claims.PaymentType)
 	if paymentType == "" {
 		paymentType = payment.TypeWxpay
 	}
 	if req.PaymentType != "" {
-		requestPaymentType := service.NormalizeVisibleMethod(req.PaymentType)
+		requestPaymentType := appsettings.NormalizeVisibleMethod(req.PaymentType)
 		if requestPaymentType != "" && requestPaymentType != paymentType {
 			return infraerrors.BadRequest("INVALID_WECHAT_PAYMENT_RESUME_TOKEN", "wechat payment resume token payment type mismatch")
 		}
@@ -359,7 +360,7 @@ func (h *PaymentHandler) GetMyOrders(c *gin.Context) {
 	}
 
 	page, pageSize := response.ParsePagination(c)
-	orders, total, err := h.paymentService.GetUserOrders(c.Request.Context(), subject.UserID, service.OrderListParams{
+	orders, total, err := h.paymentService.GetUserOrders(c.Request.Context(), subject.UserID, paymentapp.OrderListParams{
 		Page:        page,
 		PageSize:    pageSize,
 		Status:      c.Query("status"),
@@ -537,7 +538,7 @@ func buildPublicOrderResult(order *dbent.PaymentOrder) PublicOrderResult {
 		PayAmount:           order.PayAmount,
 		FeeRate:             order.FeeRate,
 		BonusAmount:         order.BonusAmount,
-		Currency:            service.PaymentOrderCurrency(order),
+		Currency:            paymentapp.PaymentOrderCurrency(order),
 		PaymentType:         order.PaymentType,
 		OrderType:           order.OrderType,
 		Status:              order.Status,
@@ -568,14 +569,14 @@ func buildPublicOrderVerifyResult(order *dbent.PaymentOrder) PublicOrderVerifyRe
 
 func publicOrderStatusPaid(status string) bool {
 	switch status {
-	case service.OrderStatusPaid,
-		service.OrderStatusCompleted,
-		service.OrderStatusRefundRequested,
-		service.OrderStatusRefunding,
-		service.OrderStatusRefundPending,
-		service.OrderStatusPartiallyRefunded,
-		service.OrderStatusRefunded,
-		service.OrderStatusRefundFailed:
+	case payment.OrderStatusPaid,
+		payment.OrderStatusCompleted,
+		payment.OrderStatusRefundRequested,
+		payment.OrderStatusRefunding,
+		payment.OrderStatusRefundPending,
+		payment.OrderStatusPartiallyRefunded,
+		payment.OrderStatusRefunded,
+		payment.OrderStatusRefundFailed:
 		return true
 	default:
 		return false
@@ -685,7 +686,7 @@ func sanitizePaymentOrderForResponse(order *dbent.PaymentOrder) *PaymentOrderRes
 		PayAmount:           order.PayAmount,
 		FeeRate:             order.FeeRate,
 		BonusAmount:         order.BonusAmount,
-		Currency:            service.PaymentOrderCurrency(order),
+		Currency:            paymentapp.PaymentOrderCurrency(order),
 		PaymentType:         order.PaymentType,
 		OutTradeNo:          order.OutTradeNo,
 		Status:              order.Status,

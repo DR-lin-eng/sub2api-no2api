@@ -3,7 +3,8 @@ package admin
 import (
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -71,8 +72,8 @@ func (h *AccountHandler) UpdateGrokMediaEligibility(c *gin.Context) {
 		return
 	}
 
-	updates := map[string]any{service.GrokMediaEligibleExtraKey: value}
-	if err := service.ValidateGrokMediaEligibilityExtra(account.Platform, updates); err != nil {
+	updates := map[string]any{domain.GrokMediaEligibleExtraKey: value}
+	if err := appadmin.ValidateGrokMediaEligibilityExtra(account.Platform, updates); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
@@ -93,7 +94,7 @@ func (h *AccountHandler) UpdateGrokMediaEligibility(c *gin.Context) {
 	response.Success(c, buildGrokMediaEligibilityResponse(updated))
 }
 
-func (h *AccountHandler) getGrokOAuthAccount(c *gin.Context) (*service.Account, error) {
+func (h *AccountHandler) getGrokOAuthAccount(c *gin.Context) (*domain.Account, error) {
 	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
 		return nil, infraerrors.BadRequest("INVALID_ACCOUNT_ID", "Invalid account ID")
@@ -108,11 +109,11 @@ func (h *AccountHandler) getGrokOAuthAccount(c *gin.Context) (*service.Account, 
 	return account, nil
 }
 
-func ensureGrokOAuthAccount(account *service.Account) error {
+func ensureGrokOAuthAccount(account *domain.Account) error {
 	if account == nil {
 		return infraerrors.NotFound("ACCOUNT_NOT_FOUND", "account not found")
 	}
-	if account.Platform != service.PlatformGrok || account.Type != service.AccountTypeOAuth {
+	if account.Platform != domain.PlatformGrok || account.Type != domain.AccountTypeOAuth {
 		return infraerrors.BadRequest(
 			"GROK_MEDIA_ELIGIBILITY_UNSUPPORTED_ACCOUNT",
 			"media eligibility is only supported for Grok OAuth accounts",
@@ -121,7 +122,7 @@ func ensureGrokOAuthAccount(account *service.Account) error {
 	return nil
 }
 
-func buildGrokMediaEligibilityResponse(account *service.Account) grokMediaEligibilityResponse {
+func buildGrokMediaEligibilityResponse(account *domain.Account) grokMediaEligibilityResponse {
 	eligible, reason := account.GrokMediaGenerationEligibility()
 	return grokMediaEligibilityResponse{
 		AccountID: account.ID,
@@ -133,7 +134,7 @@ func buildGrokMediaEligibilityResponse(account *service.Account) grokMediaEligib
 
 func grokMediaEligibilityModeFromExtra(extra map[string]any) string {
 	if extra != nil {
-		if enabled, ok := extra[service.GrokMediaEligibleExtraKey].(bool); ok {
+		if enabled, ok := extra[domain.GrokMediaEligibleExtraKey].(bool); ok {
 			if enabled {
 				return grokMediaEligibilityModeEnabled
 			}

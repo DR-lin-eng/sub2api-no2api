@@ -7,7 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -27,20 +28,20 @@ func (h *UserHandler) ListPermissionGroups(c *gin.Context) {
 // BasicUser is an explicit allowlist for the support profile dialog. It never
 // embeds the admin DTO, API keys, identity bindings or notification recipients.
 type BasicUser struct {
-	ID               int64                         `json:"id"`
-	Email            string                        `json:"email"`
-	Username         string                        `json:"username"`
-	Role             string                        `json:"role"`
-	Status           string                        `json:"status"`
-	Balance          float64                       `json:"balance"`
-	AvailableBalance *float64                      `json:"available_balance,omitempty"`
-	Concurrency      int                           `json:"concurrency"`
-	RPMLimit         int                           `json:"rpm_limit"`
-	Notes            string                        `json:"notes"`
-	SchedulingTier   service.RequestSchedulingTier `json:"scheduling_tier"`
-	CreatedAt        time.Time                     `json:"created_at"`
-	LastActiveAt     *time.Time                    `json:"last_active_at"`
-	LastUsedAt       *time.Time                    `json:"last_used_at"`
+	ID               int64                        `json:"id"`
+	Email            string                       `json:"email"`
+	Username         string                       `json:"username"`
+	Role             string                       `json:"role"`
+	Status           string                       `json:"status"`
+	Balance          float64                      `json:"balance"`
+	AvailableBalance *float64                     `json:"available_balance,omitempty"`
+	Concurrency      int                          `json:"concurrency"`
+	RPMLimit         int                          `json:"rpm_limit"`
+	Notes            string                       `json:"notes"`
+	SchedulingTier   domain.RequestSchedulingTier `json:"scheduling_tier"`
+	CreatedAt        time.Time                    `json:"created_at"`
+	LastActiveAt     *time.Time                   `json:"last_active_at"`
+	LastUsedAt       *time.Time                   `json:"last_used_at"`
 }
 
 func (h *UserHandler) GetBasic(c *gin.Context) {
@@ -64,7 +65,7 @@ func (h *UserHandler) GetBasic(c *gin.Context) {
 // It also checks every explicit batch target before allowing any writes.
 func (h *UserHandler) RequireManagedUser(c *gin.Context) {
 	role, ok := middleware.GetUserRoleFromContext(c)
-	if !ok || role == service.RoleAdmin {
+	if !ok || role == domain.RoleAdmin {
 		c.Next()
 		return
 	}
@@ -105,7 +106,7 @@ func (h *UserHandler) RequireManagedUser(c *gin.Context) {
 			c.Abort()
 			return
 		}
-		if target.Role != service.RoleUser {
+		if target.Role != domain.RoleUser {
 			response.Forbidden(c, "Only administrators can access staff accounts")
 			c.Abort()
 			return
@@ -116,7 +117,7 @@ func (h *UserHandler) RequireManagedUser(c *gin.Context) {
 
 func delegatedUserFieldsAllowed(c *gin.Context, credentials, billing bool) bool {
 	role, ok := middleware.GetUserRoleFromContext(c)
-	if !ok || role == service.RoleAdmin {
+	if !ok || role == domain.RoleAdmin {
 		return true
 	}
 	permissions := middleware.GetAdminPermissionsFromContext(c)
@@ -128,11 +129,11 @@ func delegatedUserFieldsAllowed(c *gin.Context, credentials, billing bool) bool 
 		}
 		return false
 	}
-	if credentials && !has(service.PermissionUsersCredentials) {
+	if credentials && !has(appsettings.PermissionUsersCredentials) {
 		response.Forbidden(c, "Permission required: users.credentials")
 		return false
 	}
-	if billing && !has(service.PermissionUsersBilling) {
+	if billing && !has(appsettings.PermissionUsersBilling) {
 		response.Forbidden(c, "Permission required: users.billing")
 		return false
 	}

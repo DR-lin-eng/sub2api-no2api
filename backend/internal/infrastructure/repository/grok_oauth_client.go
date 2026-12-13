@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	sharedhttp "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logredact"
@@ -20,7 +20,7 @@ type grokOAuthClient struct {
 	tokenURL string
 }
 
-func NewGrokOAuthClient() service.GrokOAuthClient {
+func NewGrokOAuthClient() ports.GrokOAuthClient {
 	return &grokOAuthClient{tokenURL: xai.EffectiveTokenURL()}
 }
 

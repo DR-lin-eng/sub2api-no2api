@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -16,15 +18,15 @@ import (
 )
 
 type PasskeyHandler struct {
-	passkeys    *service.PasskeyService
+	passkeys    *identity.PasskeyService
 	authHandler *AuthHandler
-	settingSvc  *service.SettingService
+	settingSvc  *appsettings.SettingService
 }
 
 func NewPasskeyHandler(
-	passkeys *service.PasskeyService,
+	passkeys *identity.PasskeyService,
 	authHandler *AuthHandler,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 ) *PasskeyHandler {
 	return &PasskeyHandler{
 		passkeys:    passkeys,
@@ -78,7 +80,7 @@ func (h *PasskeyHandler) BeginLogin(c *gin.Context) {
 	}
 	var req passkeyBeginLoginRequest
 	_ = c.ShouldBindJSON(&req)
-	var authService *service.AuthService
+	var authService *identity.AuthService
 	if h.authHandler != nil {
 		authService = h.authHandler.authService
 	}
@@ -127,7 +129,7 @@ func (h *PasskeyHandler) FinishLogin(c *gin.Context) {
 		return
 	}
 	middleware2.SetAuditActor(c, user.ID, user.Email)
-	c.Set("auth_method", service.AuditAuthMethodPasskey)
+	c.Set("auth_method", appauditlog.AuditAuthMethodPasskey)
 	h.authHandler.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
 	h.authHandler.respondWithTokenPair(c, user)
 }
@@ -222,7 +224,7 @@ func (h *PasskeyHandler) Delete(c *gin.Context) {
 
 func (h *PasskeyHandler) requirePasskeysEnabled(c *gin.Context) bool {
 	if h.settingSvc == nil {
-		response.ErrorFrom(c, service.ErrPasskeysDisabled)
+		response.ErrorFrom(c, identity.ErrPasskeysDisabled)
 		return false
 	}
 	enabled, err := h.settingSvc.PasskeyEnabled(c.Request.Context())
@@ -231,7 +233,7 @@ func (h *PasskeyHandler) requirePasskeysEnabled(c *gin.Context) bool {
 		return false
 	}
 	if !enabled {
-		response.ErrorFrom(c, service.ErrPasskeysDisabled)
+		response.ErrorFrom(c, identity.ErrPasskeysDisabled)
 	}
 	return enabled
 }

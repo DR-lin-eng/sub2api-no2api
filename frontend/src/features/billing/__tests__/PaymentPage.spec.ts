@@ -68,7 +68,7 @@ vi.mock('@/features/subscriptions/subscriptionStore', () => ({
   }),
 }))
 
-vi.mock('@/stores', () => ({
+vi.mock('@/core/stores/appStore', () => ({
   useAppStore: () => ({
     showError,
     showInfo,
@@ -716,7 +716,6 @@ describe('PaymentView WeChat JSAPI flow', () => {
     expect(window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY)).toContain('weixin://wxpay/bizpayurl?pr=fallback-native')
   })
 })
-
 
 describe('Payment help rendering', () => {
   it('renders sanitized Markdown inside the checkout help panel', async () => {

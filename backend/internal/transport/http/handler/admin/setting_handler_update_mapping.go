@@ -3,11 +3,13 @@ package admin
 import (
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 )
 
-func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.SystemSettings {
+func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *appsettings.SystemSettings {
 	req := prepared.request
 	previousSettings := prepared.previousSettings
 	passkeyEnabled := prepared.passkeyEnabled
@@ -36,7 +38,7 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 	customEndpointsJSON := prepared.customEndpointsJSON
 	defaultSubscriptions := prepared.defaultSubscriptions
 
-	return &service.SystemSettings{
+	return &appsettings.SystemSettings{
 		// 系统全局 platform quota 默认值（整体替换语义）
 		DefaultPlatformQuotas: req.DefaultPlatformQuotas,
 
@@ -306,14 +308,14 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *service.System
 	}
 }
 
-func buildAuthSourceDefaultSettingsUpdate(prepared *preparedSettingsUpdate) *service.AuthSourceDefaultSettings {
+func buildAuthSourceDefaultSettingsUpdate(prepared *preparedSettingsUpdate) *appsettings.AuthSourceDefaultSettings {
 	req := prepared.request
 	previousAuthSourceDefaults := prepared.previousAuthSourceDefaults
 
 	// req.AuthSourceXxxPlatformQuotas 为 nil 表示本次请求未包含该 source 的 quota 配置（保留 previousAuthSourceDefaults 中的值）；
 	// non-nil（含 empty map）表示整体覆盖：empty map = 清空该 source 的所有 quota 配置。
-	return &service.AuthSourceDefaultSettings{
-		Email: service.ProviderDefaultGrantSettings{
+	return &appsettings.AuthSourceDefaultSettings{
+		Email: domain.ProviderDefaultGrantSettings{
 			Balance:          float64ValueOrDefault(req.AuthSourceDefaultEmailBalance, previousAuthSourceDefaults.Email.Balance),
 			Concurrency:      intValueOrDefault(req.AuthSourceDefaultEmailConcurrency, previousAuthSourceDefaults.Email.Concurrency),
 			Subscriptions:    defaultSubscriptionsValueOrDefault(req.AuthSourceDefaultEmailSubscriptions, previousAuthSourceDefaults.Email.Subscriptions),
@@ -321,7 +323,7 @@ func buildAuthSourceDefaultSettingsUpdate(prepared *preparedSettingsUpdate) *ser
 			GrantOnFirstBind: boolValueOrDefault(req.AuthSourceDefaultEmailGrantOnFirstBind, previousAuthSourceDefaults.Email.GrantOnFirstBind),
 			PlatformQuotas:   platformQuotasValueOrDefault(req.AuthSourceEmailPlatformQuotas, previousAuthSourceDefaults.Email.PlatformQuotas),
 		},
-		LinuxDo: service.ProviderDefaultGrantSettings{
+		LinuxDo: domain.ProviderDefaultGrantSettings{
 			Balance:          float64ValueOrDefault(req.AuthSourceDefaultLinuxDoBalance, previousAuthSourceDefaults.LinuxDo.Balance),
 			Concurrency:      intValueOrDefault(req.AuthSourceDefaultLinuxDoConcurrency, previousAuthSourceDefaults.LinuxDo.Concurrency),
 			Subscriptions:    defaultSubscriptionsValueOrDefault(req.AuthSourceDefaultLinuxDoSubscriptions, previousAuthSourceDefaults.LinuxDo.Subscriptions),
@@ -329,7 +331,7 @@ func buildAuthSourceDefaultSettingsUpdate(prepared *preparedSettingsUpdate) *ser
 			GrantOnFirstBind: boolValueOrDefault(req.AuthSourceDefaultLinuxDoGrantOnFirstBind, previousAuthSourceDefaults.LinuxDo.GrantOnFirstBind),
 			PlatformQuotas:   platformQuotasValueOrDefault(req.AuthSourceLinuxDoPlatformQuotas, previousAuthSourceDefaults.LinuxDo.PlatformQuotas),
 		},
-		OIDC: service.ProviderDefaultGrantSettings{
+		OIDC: domain.ProviderDefaultGrantSettings{
 			Balance:          float64ValueOrDefault(req.AuthSourceDefaultOIDCBalance, previousAuthSourceDefaults.OIDC.Balance),
 			Concurrency:      intValueOrDefault(req.AuthSourceDefaultOIDCConcurrency, previousAuthSourceDefaults.OIDC.Concurrency),
 			Subscriptions:    defaultSubscriptionsValueOrDefault(req.AuthSourceDefaultOIDCSubscriptions, previousAuthSourceDefaults.OIDC.Subscriptions),
@@ -337,7 +339,7 @@ func buildAuthSourceDefaultSettingsUpdate(prepared *preparedSettingsUpdate) *ser
 			GrantOnFirstBind: boolValueOrDefault(req.AuthSourceDefaultOIDCGrantOnFirstBind, previousAuthSourceDefaults.OIDC.GrantOnFirstBind),
 			PlatformQuotas:   platformQuotasValueOrDefault(req.AuthSourceOIDCPlatformQuotas, previousAuthSourceDefaults.OIDC.PlatformQuotas),
 		},
-		WeChat: service.ProviderDefaultGrantSettings{
+		WeChat: domain.ProviderDefaultGrantSettings{
 			Balance:          float64ValueOrDefault(req.AuthSourceDefaultWeChatBalance, previousAuthSourceDefaults.WeChat.Balance),
 			Concurrency:      intValueOrDefault(req.AuthSourceDefaultWeChatConcurrency, previousAuthSourceDefaults.WeChat.Concurrency),
 			Subscriptions:    defaultSubscriptionsValueOrDefault(req.AuthSourceDefaultWeChatSubscriptions, previousAuthSourceDefaults.WeChat.Subscriptions),
@@ -345,7 +347,7 @@ func buildAuthSourceDefaultSettingsUpdate(prepared *preparedSettingsUpdate) *ser
 			GrantOnFirstBind: boolValueOrDefault(req.AuthSourceDefaultWeChatGrantOnFirstBind, previousAuthSourceDefaults.WeChat.GrantOnFirstBind),
 			PlatformQuotas:   platformQuotasValueOrDefault(req.AuthSourceWeChatPlatformQuotas, previousAuthSourceDefaults.WeChat.PlatformQuotas),
 		},
-		GitHub: service.ProviderDefaultGrantSettings{
+		GitHub: domain.ProviderDefaultGrantSettings{
 			Balance:          float64ValueOrDefault(req.AuthSourceDefaultGitHubBalance, previousAuthSourceDefaults.GitHub.Balance),
 			Concurrency:      intValueOrDefault(req.AuthSourceDefaultGitHubConcurrency, previousAuthSourceDefaults.GitHub.Concurrency),
 			Subscriptions:    defaultSubscriptionsValueOrDefault(req.AuthSourceDefaultGitHubSubscriptions, previousAuthSourceDefaults.GitHub.Subscriptions),
@@ -353,7 +355,7 @@ func buildAuthSourceDefaultSettingsUpdate(prepared *preparedSettingsUpdate) *ser
 			GrantOnFirstBind: boolValueOrDefault(req.AuthSourceDefaultGitHubGrantOnFirstBind, previousAuthSourceDefaults.GitHub.GrantOnFirstBind),
 			PlatformQuotas:   platformQuotasValueOrDefault(req.AuthSourceGitHubPlatformQuotas, previousAuthSourceDefaults.GitHub.PlatformQuotas),
 		},
-		Google: service.ProviderDefaultGrantSettings{
+		Google: domain.ProviderDefaultGrantSettings{
 			Balance:          float64ValueOrDefault(req.AuthSourceDefaultGoogleBalance, previousAuthSourceDefaults.Google.Balance),
 			Concurrency:      intValueOrDefault(req.AuthSourceDefaultGoogleConcurrency, previousAuthSourceDefaults.Google.Concurrency),
 			Subscriptions:    defaultSubscriptionsValueOrDefault(req.AuthSourceDefaultGoogleSubscriptions, previousAuthSourceDefaults.Google.Subscriptions),
@@ -361,7 +363,7 @@ func buildAuthSourceDefaultSettingsUpdate(prepared *preparedSettingsUpdate) *ser
 			GrantOnFirstBind: boolValueOrDefault(req.AuthSourceDefaultGoogleGrantOnFirstBind, previousAuthSourceDefaults.Google.GrantOnFirstBind),
 			PlatformQuotas:   platformQuotasValueOrDefault(req.AuthSourceGooglePlatformQuotas, previousAuthSourceDefaults.Google.PlatformQuotas),
 		},
-		DingTalk: service.ProviderDefaultGrantSettings{
+		DingTalk: domain.ProviderDefaultGrantSettings{
 			Balance:          float64ValueOrDefault(req.AuthSourceDefaultDingTalkBalance, previousAuthSourceDefaults.DingTalk.Balance),
 			Concurrency:      intValueOrDefault(req.AuthSourceDefaultDingTalkConcurrency, previousAuthSourceDefaults.DingTalk.Concurrency),
 			Subscriptions:    defaultSubscriptionsValueOrDefault(req.AuthSourceDefaultDingTalkSubscriptions, previousAuthSourceDefaults.DingTalk.Subscriptions),
@@ -382,16 +384,16 @@ func trimmedStringValueOrDefault(value *string, fallback string) string {
 
 func notifyEmailEntriesValueOrDefault(
 	value *[]dto.NotifyEmailEntry,
-	fallback []service.NotifyEmailEntry,
-) []service.NotifyEmailEntry {
+	fallback []domain.NotifyEmailEntry,
+) []domain.NotifyEmailEntry {
 	if value == nil {
 		return fallback
 	}
 	return dto.NotifyEmailEntriesToService(*value)
 }
 
-func buildPaymentConfigUpdate(req *UpdateSettingsRequest) service.UpdatePaymentConfigRequest {
-	return service.UpdatePaymentConfigRequest{
+func buildPaymentConfigUpdate(req *UpdateSettingsRequest) paymentapp.UpdatePaymentConfigRequest {
+	return paymentapp.UpdatePaymentConfigRequest{
 		Enabled:                       req.PaymentEnabled,
 		MinAmount:                     req.PaymentMinAmount,
 		MaxAmount:                     req.PaymentMaxAmount,

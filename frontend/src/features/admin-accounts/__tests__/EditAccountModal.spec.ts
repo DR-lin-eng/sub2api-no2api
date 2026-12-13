@@ -9,14 +9,6 @@ const { updateAccountMock, checkMixedChannelRiskMock, previewUpstreamGroupMock, 
   authIsSimpleMode: { value: true }
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    accounts: {},
-    settings: {},
-    tlsFingerprintProfiles: {},
-  },
-}))
-
 vi.mock('@/core/stores/appStore', () => ({
   useAppStore: () => ({
     showError: vi.fn(),

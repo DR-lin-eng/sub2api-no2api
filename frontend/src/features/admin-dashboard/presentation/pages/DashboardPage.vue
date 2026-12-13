@@ -388,7 +388,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '@/core/stores/appStore'
 
 const { t } = useI18n()
-import { adminAPI } from '@/api/admin'
+import { dashboardAPI } from '@/features/admin-dashboard/data/datasources/adminDashboardDatasource'
 import type {
   DashboardStats,
   TrendDataPoint,
@@ -404,7 +404,7 @@ import DateRangePicker from '@/common/widgets/forms/DateRangePicker.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import ModelDistributionChart from '@/common/widgets/charts/ModelDistributionChart.vue'
 import TokenUsageTrend from '@/common/widgets/charts/TokenUsageTrend.vue'
-import { useBatchImageAccess } from '@/features/batch-image/presentation/composables/useBatchImageAccess'
+import { useBatchImageAccess } from '@/features/batch-image/access'
 import { getLast24HourRange } from '@/core/utils/dateRange'
 
 import {
@@ -682,7 +682,7 @@ const loadStatsSnapshot = async (currentSeq: number) => {
     loading.value = true
   }
   try {
-    const response = await adminAPI.dashboard.getSnapshotV2({
+    const response = await dashboardAPI.getSnapshotV2({
       start_date: startDate.value,
       end_date: endDate.value,
       granularity: granularity.value,
@@ -711,7 +711,7 @@ const loadStatsSnapshot = async (currentSeq: number) => {
 const loadChartSnapshot = async (currentSeq: number) => {
   chartsLoading.value = true
   try {
-    const response = await adminAPI.dashboard.getSnapshotV2({
+    const response = await dashboardAPI.getSnapshotV2({
       start_date: startDate.value,
       end_date: endDate.value,
       granularity: granularity.value,
@@ -758,7 +758,7 @@ const loadUserTrendSnapshot = async (currentSeq: number) => {
   userTrendLoading.value = true
   userTrendError.value = false
   try {
-    const response = await adminAPI.dashboard.getSnapshotV2({
+    const response = await dashboardAPI.getSnapshotV2({
       start_date: startDate.value,
       end_date: endDate.value,
       granularity: granularity.value,
@@ -795,7 +795,7 @@ const loadUserInsightsSnapshot = async (currentSeq: number) => {
   rankingLoading.value = true
   rankingError.value = false
   try {
-    const response = await adminAPI.dashboard.getSnapshotV2({
+    const response = await dashboardAPI.getSnapshotV2({
       start_date: startDate.value,
       end_date: endDate.value,
       granularity: granularity.value,

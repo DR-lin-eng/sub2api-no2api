@@ -6,7 +6,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,30 +22,30 @@ func (h *GatewayHandler) handleConcurrencyError(c *gin.Context, err error, slotT
 	h.handleStreamingAwareErrorWithCode(c, status, errType, code, message, streamStarted)
 }
 
-func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *service.UpstreamFailoverError, platform string, streamStarted bool) {
+func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *domain.UpstreamFailoverError, platform string, streamStarted bool) {
 	statusCode := failoverErr.StatusCode
 	responseBody := failoverErr.ResponseBody
-	if service.IsOpenAIGenericUpstreamFailureBody(responseBody) && !failoverErr.PreserveUpstreamResponse {
+	if gatewaycore.IsOpenAIGenericUpstreamFailureBody(responseBody) && !failoverErr.PreserveUpstreamResponse {
 		// The shared OpenAI transport/failover envelope is an internal retry
 		// sentinel. Do not let a compatible gateway route apply a passthrough
 		// rule to it after all safe account attempts have been exhausted.
-		service.SetOpsUpstreamError(c, statusCode, service.OpenAIGenericUpstreamFailureClientMessage, "")
+		ops.SetOpsUpstreamError(c, statusCode, gatewayprotocol.OpenAIGenericUpstreamFailureClientMessage, "")
 		h.handleStreamingAwareError(
 			c,
 			http.StatusBadGateway,
 			"upstream_error",
-			service.OpenAIGenericUpstreamFailureClientMessage,
+			gatewayprotocol.OpenAIGenericUpstreamFailureClientMessage,
 			streamStarted,
 		)
 		return
 	}
-	if service.IsOpenAISilentRefusalErrorBody(responseBody) {
-		service.SetOpsUpstreamError(c, statusCode, service.OpenAISilentRefusalClientMessage(), "")
-		h.handleStreamingAwareError(c, http.StatusBadGateway, "upstream_error", service.OpenAISilentRefusalClientMessage(), streamStarted)
+	if gatewaycore.IsOpenAISilentRefusalErrorBody(responseBody) {
+		ops.SetOpsUpstreamError(c, statusCode, gatewaycore.OpenAISilentRefusalClientMessage(), "")
+		h.handleStreamingAwareError(c, http.StatusBadGateway, "upstream_error", gatewaycore.OpenAISilentRefusalClientMessage(), streamStarted)
 		return
 	}
-	upstreamMsg := service.ExtractUpstreamErrorMessage(responseBody)
-	service.SetOpsUpstreamError(c, statusCode, upstreamMsg, "")
+	upstreamMsg := upstreamerror.ExtractUpstreamErrorMessage(responseBody)
+	ops.SetOpsUpstreamError(c, statusCode, upstreamMsg, "")
 
 	// 先检查透传规则
 	if h.errorPassthroughService != nil && len(responseBody) > 0 {
@@ -52,13 +57,13 @@ func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *se
 			}
 
 			// 确定响应消息
-			msg := service.ExtractUpstreamErrorMessage(responseBody)
+			msg := upstreamerror.ExtractUpstreamErrorMessage(responseBody)
 			if !rule.PassthroughBody && rule.CustomMessage != nil {
 				msg = *rule.CustomMessage
 			}
 
 			if rule.SkipMonitoring {
-				c.Set(service.OpsSkipPassthroughKey, true)
+				c.Set(ops.OpsSkipPassthroughKey, true)
 			}
 
 			h.handleStreamingAwareError(c, respCode, "upstream_error", msg, streamStarted)
@@ -74,7 +79,7 @@ func (h *GatewayHandler) handleFailoverExhausted(c *gin.Context, failoverErr *se
 // handleFailoverExhaustedSimple 简化版本，用于没有响应体的情况
 func (h *GatewayHandler) handleFailoverExhaustedSimple(c *gin.Context, statusCode int, streamStarted bool) {
 	status, errType, errMsg := h.mapUpstreamError(statusCode)
-	service.SetOpsUpstreamError(c, statusCode, errMsg, "")
+	ops.SetOpsUpstreamError(c, statusCode, errMsg, "")
 	h.handleStreamingAwareError(c, status, errType, errMsg, streamStarted)
 }
 
@@ -107,7 +112,7 @@ func (h *GatewayHandler) handleStreamingAwareErrorWithCode(c *gin.Context, statu
 		// 响应状态码已固化为 200（ping/部分数据已 flush），错误只能就地以 SSE 帧回传。
 		// 标记本次流内错误，供 ops_error_logger 补记——否则该中间件按 status>=400 采集，
 		// 这类挂在 200 流上的失败（如并发限流回退）不会进错误看板。
-		service.MarkOpsStreamError(c, errType, message, status)
+		ops.MarkOpsStreamError(c, errType, message, status)
 
 		// /v1/responses 的严格 SDK（Codex CLI）要求终止事件必须属于
 		// response.completed/failed/incomplete/cancelled 集合。
@@ -146,7 +151,7 @@ func (h *GatewayHandler) ensureForwardErrorResponse(c *gin.Context, streamStarte
 	if c == nil || c.Writer == nil {
 		return false
 	}
-	if service.IsResponseCommitted(c) {
+	if ops.IsResponseCommitted(c) {
 		return false
 	}
 	if c.Writer.Written() {
@@ -185,7 +190,7 @@ func gatewayForwardErrorAlreadyCommunicated(c *gin.Context, writerSizeBeforeForw
 // 仅对已识别的 Claude Code 客户端执行，count_tokens 路径除外
 func (h *GatewayHandler) checkClaudeCodeVersion(c *gin.Context) bool {
 	ctx := c.Request.Context()
-	if !service.IsClaudeCodeClient(ctx) {
+	if !gatewaycore.IsClaudeCodeClient(ctx) {
 		return true
 	}
 
@@ -199,21 +204,21 @@ func (h *GatewayHandler) checkClaudeCodeVersion(c *gin.Context) bool {
 		return true // 未设置，不检查
 	}
 
-	clientVersion := service.GetClaudeCodeVersion(ctx)
+	clientVersion := gatewaycore.GetClaudeCodeVersion(ctx)
 	if clientVersion == "" {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error",
 			"Unable to determine Claude Code version. Please update Claude Code: npm update -g @anthropic-ai/claude-code")
 		return false
 	}
 
-	if minVersion != "" && service.CompareVersions(clientVersion, minVersion) < 0 {
+	if minVersion != "" && clientidentity.CompareVersions(clientVersion, minVersion) < 0 {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error",
 			fmt.Sprintf("Your Claude Code version (%s) is below the minimum required version (%s). Please update: npm update -g @anthropic-ai/claude-code",
 				clientVersion, minVersion))
 		return false
 	}
 
-	if maxVersion != "" && service.CompareVersions(clientVersion, maxVersion) > 0 {
+	if maxVersion != "" && clientidentity.CompareVersions(clientVersion, maxVersion) > 0 {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error",
 			fmt.Sprintf("Your Claude Code version (%s) exceeds the maximum allowed version (%s). "+
 				"Please downgrade: npm install -g @anthropic-ai/claude-code@%s && "+

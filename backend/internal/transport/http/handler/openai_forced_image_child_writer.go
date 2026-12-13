@@ -10,7 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -52,14 +53,14 @@ type openAIForcedImageChildResult struct {
 	output  map[string]any
 	usage   map[string]any
 	err     error
-	account *service.Account
-	result  *service.OpenAIForwardResult
+	account *domain.Account
+	result  *domain.OpenAIForwardResult
 }
 
 type openAIForcedImageRunInput struct {
-	apiKey        *service.APIKey
-	subscription  *service.UserSubscription
-	plan          *service.OpenAIResponsesImagePlan
+	apiKey        *domain.APIKey
+	subscription  *domain.UserSubscription
+	plan          *gatewaycore.OpenAIResponsesImagePlan
 	requestModel  string
 	stream        bool
 	sessionHash   string

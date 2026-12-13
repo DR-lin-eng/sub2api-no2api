@@ -428,7 +428,9 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
 import type { BillingModelSource } from '@/core/constants/channel'
-import { adminAPI } from '@/api/admin'
+import * as accountQueries from '@/features/admin-accounts/data/datasources/adminAccountQueries'
+import channelsAPI from '@/features/admin-channels/data/datasources/adminChannelsDatasource'
+import { getWebSearchEmulationConfig } from '@/features/admin-settings/data/datasources/adminSettingsQueries'
 import { getAll as getAllAdminGroups } from '@/features/admin-groups/data/datasources/adminGroupQueries'
 import { groupPlatformLabel } from '@/features/admin-groups/groupsLocale'
 import type { Channel, CreateChannelRequest, UpdateChannelRequest, AccountStatsPricingRule } from '@/features/admin-channels/data/datasources/adminChannelsDatasource'
@@ -469,7 +471,7 @@ const appStore = useAppStore()
 const webSearchGlobalEnabled = ref(false)
 async function loadWebSearchGlobalState() {
   try {
-    const cfg = await adminAPI.settings.getWebSearchEmulationConfig()
+    const cfg = await getWebSearchEmulationConfig()
     webSearchGlobalEnabled.value = cfg?.enabled === true && (cfg?.providers?.length ?? 0) > 0
   } catch (err: unknown) {
     console.warn('Failed to load web search global state:', err)
@@ -649,7 +651,7 @@ async function syncLatestModels(section: PlatformSection) {
   if (syncingSections.has(section)) return
   syncingSections.add(section)
   try {
-    const result = await adminAPI.channels.syncPricingModels(section.platform)
+    const result = await channelsAPI.syncPricingModels(section.platform)
     // The user can close the drawer or replace this provider while the catalog loads.
     if (!form.platforms.includes(section) || !section.enabled) return
     const existingModels = new Set(section.model_pricing.flatMap(entry => entry.models))
@@ -707,7 +709,7 @@ const ruleAccountSearchRunner = useKeyedDebouncedSearch<SimpleAccount[]>({
   delay: 300,
   search: async (keyword, { key, signal }) => {
     const platform = key.split('-')[0]
-    const res = await adminAPI.accounts.list(1, 20, { platform, search: keyword }, { signal })
+    const res = await accountQueries.list(1, 20, { platform, search: keyword }, { signal })
     return res.items.map(a => ({ id: a.id, name: a.name, platform: a.platform }))
   },
   onSuccess: (key, result) => { ruleAccountSearchResults.value[key] = result },
@@ -792,7 +794,7 @@ async function loadChannels() {
   loading.value = true
 
   try {
-    const response = await adminAPI.channels.list(pagination.page, pagination.page_size, {
+    const response = await channelsAPI.list(pagination.page, pagination.page_size, {
       status: filters.status || undefined,
       search: searchQuery.value || undefined,
       sort_by: sortState.sort_by,
@@ -826,7 +828,7 @@ async function fetchDialogChoices() {
   try {
     const [groups, conflictCandidates] = await Promise.all([
       getAllAdminGroups(),
-      adminAPI.channels.list(1, 1000).then(result => result.items || []).catch(() => channels.value),
+      channelsAPI.list(1, 1000).then(result => result.items || []).catch(() => channels.value),
     ])
     allGroups.value = groups
     allChannelsForConflict.value = conflictCandidates
@@ -933,7 +935,7 @@ async function populateRuleAccountNameCache() {
   if (allAccountIds.size === 0) return
 
   const ids = [...allAccountIds]
-  const accounts = await adminAPI.accounts.getBatchSummaries(ids)
+  const accounts = await accountQueries.getBatchSummaries(ids)
   for (const account of accounts) {
     ruleAccountNameCache.value[account.id] = account.name
   }
@@ -1056,7 +1058,7 @@ async function handleSubmit() {
         apply_pricing_to_account_stats: form.apply_pricing_to_account_stats,
         account_stats_pricing_rules: accountStatsRulesToAPI()
       }
-      await adminAPI.channels.update(editingChannel.value.id, req)
+      await channelsAPI.update(editingChannel.value.id, req)
       appStore.showSuccess(t('admin.channels.updateSuccess', 'Channel updated'))
     } else {
       const req: CreateChannelRequest = {
@@ -1071,7 +1073,7 @@ async function handleSubmit() {
         apply_pricing_to_account_stats: form.apply_pricing_to_account_stats,
         account_stats_pricing_rules: accountStatsRulesToAPI()
       }
-      await adminAPI.channels.create(req)
+      await channelsAPI.create(req)
       appStore.showSuccess(t('admin.channels.createSuccess', 'Channel created'))
     }
     closeDialog()
@@ -1089,7 +1091,7 @@ async function handleSubmit() {
 async function toggleChannelStatus(channel: Channel) {
   const newStatus = channel.status === 'active' ? 'disabled' : 'active'
   try {
-    await adminAPI.channels.update(channel.id, { status: newStatus })
+    await channelsAPI.update(channel.id, { status: newStatus })
     if (filters.status && filters.status !== newStatus) {
       // Item no longer matches the active filter — reload list
       await loadChannels()
@@ -1112,7 +1114,7 @@ async function confirmDelete() {
   if (!deletingChannel.value) return
 
   try {
-    await adminAPI.channels.remove(deletingChannel.value.id)
+    await channelsAPI.remove(deletingChannel.value.id)
     appStore.showSuccess(t('admin.channels.deleteSuccess', 'Channel deleted'))
     showDeleteDialog.value = false
     deletingChannel.value = null

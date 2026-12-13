@@ -1,3 +1,5 @@
+import accountLabels from './accounts.shared'
+import accountTools from './accounts.tools'
 import usageWindow from './accounts.usage-window'
 import grokCatalog from './accounts.grok-catalog'
 import grokMediaEligibility from './accounts.grok-media-eligibility'
@@ -15,7 +17,9 @@ import quotaControl from './accounts.quota-control'
 import crsSyncMessages from './accounts.crs-sync'
 
 export default {
+    ...accountTools,
     accounts: {
+      ...accountLabels,
       providerSetup,
       upstreamUsage,
       grokCatalog,
@@ -97,31 +101,6 @@ export default {
       failedToToggleSchedulable: '切换调度状态失败',
       groupCountTotal: '共 {count} 个分组',
       ...accountPriority,
-      columns: {
-        name: '名称',
-        id: '账号ID',
-        platformType: '平台/类型',
-        platform: '平台',
-        type: '类型',
-        capacity: '容量',
-        notes: '备注',
-        priority: '优先级',
-        billingRateMultiplier: '账号倍率',
-        upstreamBillingRate: '上游信息',
-        weight: '权重',
-        schedulerScore: '调度权值',
-        status: '状态',
-        schedulable: '调度',
-        todayStats: '今日统计',
-        hourlyUsage: '近一小时使用',
-        groups: '分组',
-        usageWindows: '用量窗口',
-        proxy: '代理',
-        lastUsed: '最近使用',
-        createdAt: '创建时间',
-        expiresAt: '过期时间',
-        actions: '操作'
-      },
       schedulerScore: {
         baseShort: '普通',
         stickyShort: '粘性',
@@ -189,14 +168,7 @@ export default {
       upstreamBilling: billingMessages,
       allPrivacyModes: '全部隐私状态',
       privacyUnset: '未设置',
-      privacyTrainingOff: '已关闭训练数据共享',
-      privacyCfBlocked: '被 Cloudflare 拦截，训练可能仍开启',
-      privacyFailed: '关闭训练数据共享失败',
-      privacyAntigravitySet: '已关闭遥测和营销邮件',
-      privacyAntigravityFailed: '隐私设置失败',
       setPrivacy: '设置隐私',
-      subscriptionAbnormal: '异常',
-      subscriptionExpires: '到期',
       // 容量状态提示
       capacity: {
         cpaCapacityCredentials: '计入并发凭据 {count}',
@@ -317,27 +289,6 @@ export default {
       antigravityProjectIdPlaceholder: 'your-gcp-project-id',
       antigravityProjectIdHint:
         'standard-tier 且未自动返回 project_id 的 Antigravity 账号需要填写用户自带 GCP project。',
-      status: {
-        active: '正常',
-        inactive: '停用',
-        error: '错误',
-        cooldown: '冷却中',
-        paused: '暂停',
-        limited: '限流',
-        rateLimited: '限流中',
-        overloaded: '过载中',
-        tempUnschedulable: '临时不可调度',
-        quotaExceeded: '配额超限',
-        unschedulable: '不可调度',
-        rateLimitedUntil: '限流中，当前不参与调度，预计 {time} 自动恢复',
-        rateLimitedAutoResume: '{time} 自动恢复',
-        modelRateLimitedUntil: '{model} 限流至 {time}',
-        modelCreditOveragesUntil: '{model} 正在使用 AI Credits，至 {time}',
-        creditsExhausted: '积分已用尽',
-        creditsExhaustedUntil: 'AI Credits 已用尽，预计 {time} 恢复',
-        overloadedUntil: '负载过重，重置时间：{time}',
-        viewTempUnschedDetails: '查看临时不可调度详情'
-      },
       tempUnschedulable: {
       scope: '暂停范围',
       scopeAuto: '自动（保持原有行为）',
@@ -898,7 +849,6 @@ export default {
       affinityBufferInfinite: '不限制',
       expired: '已过期',
       proxy: '代理',
-      noProxy: '无代理',
       concurrency: '并发数',
       loadFactor: '负载因子',
       loadFactorHint: '提高负载因子可以提高对账号的调度频率',
@@ -951,7 +901,6 @@ export default {
       bedrockApiKeyRequired: '请输入 Bedrock API Key',
       bedrockApiKeyLeaveEmpty: '留空以保持当前密钥',
       apiKeyIsRequired: 'API Key 是必需的',
-      leaveEmptyToKeep: '留空以保持当前密钥',
       // Upstream type
       upstream: {
         baseUrl: '上游 Base URL',

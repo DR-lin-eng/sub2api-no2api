@@ -13,10 +13,6 @@ const settingsSource = readFileSync(
   resolve(frontendDir, 'src/features/admin-settings/presentation/widgets/settings-tabs/general/SettingsCustomMenuCard.vue'),
   'utf8',
 )
-const baselineSource = readFileSync(
-  resolve(frontendDir, 'eslint/architecture-debt-baseline.cjs'),
-  'utf8',
-)
 
 describe('CustomLandingPage security boundary', () => {
   it('keeps access tokens out of iframe and new-window URLs', () => {
@@ -48,9 +44,6 @@ describe('CustomLandingPage security boundary', () => {
     expect(pageSource).toContain("from '@/features/admin-settings/adminSettingsStore'")
     expect(pageSource).not.toContain(
       "@/features/admin-settings/presentation/stores/adminSettingsStore",
-    )
-    expect(baselineSource).not.toContain(
-      "'src/features/channels-user/presentation/pages/CustomLandingPage.vue'",
     )
   })
 

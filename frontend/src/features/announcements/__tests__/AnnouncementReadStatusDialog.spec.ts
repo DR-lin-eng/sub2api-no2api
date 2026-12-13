@@ -8,11 +8,9 @@ const { getReadStatus, showError } = vi.hoisted(() => ({
   showError: vi.fn(),
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    announcements: {
-      getReadStatus,
-    },
+vi.mock('@/features/announcements/data/datasources/adminAnnouncementsDatasource', () => ({
+  default: {
+    getReadStatus,
   },
 }))
 

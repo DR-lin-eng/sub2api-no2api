@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -92,11 +93,11 @@ func TestDurableUsageBillingQueueClusterPerformance(t *testing.T) {
 				nodes = append(nodes, node)
 			}
 			consumerCtx, stopConsumers := context.WithCancel(ctx)
-			var consumerWG sync.WaitGroup
+			t.Cleanup(stopConsumers)
 			for _, node := range nodes {
 				for workerID := 0; workerID < workersPerNode; workerID++ {
-					consumerWG.Add(1)
-					go runBillingClusterPerformanceConsumer(consumerCtx, &consumerWG, node)
+					node.repo.wg.Add(1)
+					go node.repo.runConsumer(consumerCtx, workerID)
 				}
 			}
 
@@ -105,10 +106,12 @@ func TestDurableUsageBillingQueueClusterPerformance(t *testing.T) {
 			producer.wakeCh = make(chan struct{}, 1)
 			producerCtx, stopProducer := context.WithCancel(ctx)
 			producer.cancel = stopProducer
+			t.Cleanup(producer.Stop)
 			producer.wg.Add(1)
 			go producer.runEnqueueBatcher(producerCtx)
 
 			metricsCtx, stopMetrics := context.WithCancel(ctx)
+			t.Cleanup(stopMetrics)
 			metricsDone := make(chan billingClusterPerformanceMetrics, 1)
 			go sampleBillingClusterPerformanceMetrics(metricsCtx, runPrefix, metricsDone)
 
@@ -154,22 +157,27 @@ func TestDurableUsageBillingQueueClusterPerformance(t *testing.T) {
 			drainElapsed := time.Since(drainStartedAt)
 			totalElapsed := time.Since(startedAt)
 			stopConsumers()
-			consumerWG.Wait()
+			for _, node := range nodes {
+				node.repo.wg.Wait()
+			}
 			stopMetrics()
 			metrics := <-metricsDone
 
-			var totalProcessed uint64
+			// A cycle may settle jobs from one node and clean overlays from another.
+			// Only committed settlements measure a node’s share of the work.
+			var totalProcessed, totalCleaned uint64
 			shares := make([]float64, len(nodes))
 			var openConnections int
 			var waitCount int64
 			var waitDuration time.Duration
 			for _, node := range nodes {
-				totalProcessed += node.processed.Load()
+				totalProcessed += node.repo.runtime.settledTotal.Load()
+				totalCleaned += node.repo.runtime.cleanupTotal.Load()
 			}
+			require.EqualValues(t, jobCount, totalProcessed)
+			require.EqualValues(t, jobCount, totalCleaned)
 			for i, node := range nodes {
-				if totalProcessed > 0 {
-					shares[i] = float64(node.processed.Load()) * 100 / float64(totalProcessed)
-				}
+				shares[i] = float64(node.repo.runtime.settledTotal.Load()) * 100 / float64(totalProcessed)
 				stats := node.db.Stats()
 				openConnections += stats.OpenConnections
 				waitCount += stats.WaitCount
@@ -227,9 +235,8 @@ type billingClusterPerformanceTarget struct {
 }
 
 type billingClusterPerformanceNode struct {
-	db        *sql.DB
-	repo      *queuedUsageBillingRepository
-	processed atomic.Uint64
+	db   *sql.DB
+	repo *queuedUsageBillingRepository
 }
 
 type billingClusterPerformanceMetrics struct {
@@ -280,40 +287,24 @@ func newBillingClusterPerformanceNode(t *testing.T, ctx context.Context, index, 
 	dsn.RawQuery = query.Encode()
 	db, err := openSQLWithRetry(ctx, dsn.String(), 30*time.Second)
 	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
 	db.SetMaxOpenConns(workerCount + 2)
 	db.SetMaxIdleConns(workerCount + 2)
 	repo := &queuedUsageBillingRepository{
-		direct:         &usageBillingRepository{db: db},
-		db:             db,
-		rdb:            integrationRedis,
-		consumerCount:  workerCount,
-		readBatchSize:  128,
-		pollInterval:   10 * time.Millisecond,
-		commandTimeout: 15 * time.Second,
-		maxRetryDelay:  time.Second,
-		enqueueCh:      make(chan usageBillingEnqueueRequest, usageBillingEnqueueQueueSize),
-		wakeCh:         make(chan struct{}, workerCount),
+		direct:           &usageBillingRepository{db: db},
+		db:               db,
+		rdb:              integrationRedis,
+		consumerCount:    workerCount,
+		readBatchSize:    128,
+		cleanupBatchSize: 128,
+		runtime:          newUsageBillingQueueRuntime(config.UsageBillingQueueConfig{}, workerCount),
+		pollInterval:     10 * time.Millisecond,
+		commandTimeout:   15 * time.Second,
+		maxRetryDelay:    time.Second,
+		enqueueCh:        make(chan usageBillingEnqueueRequest, usageBillingEnqueueQueueSize),
+		wakeCh:           make(chan struct{}, workerCount),
 	}
 	return &billingClusterPerformanceNode{db: db, repo: repo}
-}
-
-func runBillingClusterPerformanceConsumer(ctx context.Context, wg *sync.WaitGroup, node *billingClusterPerformanceNode) {
-	defer wg.Done()
-	for ctx.Err() == nil {
-		processed, err := node.repo.processUsageBillingCycle(ctx, 0, false)
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-			continue
-		}
-		if processed == 0 {
-			time.Sleep(2 * time.Millisecond)
-			continue
-		}
-		node.processed.Add(uint64(processed))
-	}
 }
 
 func waitForBillingClusterPerformanceDrain(t *testing.T, ctx context.Context, prefix string, expected int) {

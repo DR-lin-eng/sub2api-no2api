@@ -1,4 +1,4 @@
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 
@@ -435,72 +435,18 @@ export const baseSettingsResponse = {
   },
 };
 
-export async function openPaymentTab(wrapper: VueWrapper) {
-  const paymentTabButton = wrapper
-    .findAll("button")
-    .find((node) => node.text().includes("admin.settings.tabs.payment"));
-
-  expect(paymentTabButton).toBeDefined();
-  await paymentTabButton?.trigger("click");
+async function openSettingsTab(wrapper: VueWrapper, key: string) {
+  const button = wrapper.get(`#settings-tab-${key}`);
+  expect(button.text()).toContain(`admin.settings.tabs.${key}`);
+  await button.trigger("click");
+  await vi.dynamicImportSettled();
   await flushPromises();
 }
 
-export async function openSecurityTab(wrapper: VueWrapper) {
-  const securityTabButton = wrapper
-    .findAll("button")
-    .find((node) => node.text().includes("admin.settings.tabs.security"));
-
-  expect(securityTabButton).toBeDefined();
-  await securityTabButton?.trigger("click");
-  await flushPromises();
-}
-
-export async function openGeneralTab(wrapper: VueWrapper) {
-  const generalTabButton = wrapper
-    .findAll("button")
-    .find((node) => node.text().includes("admin.settings.tabs.general"));
-
-  expect(generalTabButton).toBeDefined();
-  await generalTabButton?.trigger("click");
-  await flushPromises();
-}
-
-export async function openFeaturesTab(wrapper: VueWrapper) {
-  const featuresTabButton = wrapper
-    .findAll("button")
-    .find((node) => node.text().includes("admin.settings.tabs.features"));
-
-  expect(featuresTabButton).toBeDefined();
-  await featuresTabButton?.trigger("click");
-  await flushPromises();
-}
-
-export async function openGatewayTab(wrapper: VueWrapper) {
-  const gatewayTabButton = wrapper
-    .findAll("button")
-    .find((node) => node.text().includes("admin.settings.tabs.gateway"));
-
-  expect(gatewayTabButton).toBeDefined();
-  await gatewayTabButton?.trigger("click");
-  await flushPromises();
-}
-
-export async function openUsersTab(wrapper: VueWrapper) {
-  const usersTabButton = wrapper
-    .findAll("button")
-    .find((node) => node.text().includes("admin.settings.tabs.users"));
-
-  expect(usersTabButton).toBeDefined();
-  await usersTabButton?.trigger("click");
-  await flushPromises();
-}
-
-export async function openPerformanceTab(wrapper: VueWrapper) {
-  const performanceTabButton = wrapper
-    .findAll("button")
-    .find((node) => node.text().includes("admin.settings.tabs.performance"));
-
-  expect(performanceTabButton).toBeDefined();
-  await performanceTabButton?.trigger("click");
-  await flushPromises();
-}
+export const openPaymentTab = (wrapper: VueWrapper) => openSettingsTab(wrapper, "payment");
+export const openSecurityTab = (wrapper: VueWrapper) => openSettingsTab(wrapper, "security");
+export const openGeneralTab = (wrapper: VueWrapper) => openSettingsTab(wrapper, "general");
+export const openFeaturesTab = (wrapper: VueWrapper) => openSettingsTab(wrapper, "features");
+export const openGatewayTab = (wrapper: VueWrapper) => openSettingsTab(wrapper, "gateway");
+export const openUsersTab = (wrapper: VueWrapper) => openSettingsTab(wrapper, "users");
+export const openPerformanceTab = (wrapper: VueWrapper) => openSettingsTab(wrapper, "performance");

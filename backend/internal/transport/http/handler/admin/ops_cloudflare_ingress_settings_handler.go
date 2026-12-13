@@ -3,7 +3,7 @@ package admin
 import (
 	"net/http"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -29,7 +29,7 @@ func (h *OpsHandler) UpdateCloudflareIngressSettings(c *gin.Context) {
 		response.Error(c, http.StatusServiceUnavailable, "Ops service not available")
 		return
 	}
-	var input service.UpdateCloudflareIngressSettingsInput
+	var input domain.UpdateCloudflareIngressSettingsInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		response.BadRequest(c, "Invalid request body")
 		return

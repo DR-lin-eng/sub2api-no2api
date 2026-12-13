@@ -8,18 +8,24 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/geminicache"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
 
 // geminiCachedContentAuth returns the API key of an enabled Gemini cache request.
-func (h *GatewayHandler) geminiCachedContentAuth(c *gin.Context) (*service.APIKey, middleware.AuthSubject, bool) {
+func (h *GatewayHandler) geminiCachedContentAuth(c *gin.Context) (*domain.APIKey, middleware.AuthSubject, bool) {
 	if !h.geminiCachedContentService.Enabled() {
 		googleError(c, http.StatusNotFound, "Not found")
 		return nil, middleware.AuthSubject{}, false
@@ -34,7 +40,7 @@ func (h *GatewayHandler) geminiCachedContentAuth(c *gin.Context) (*service.APIKe
 		googleError(c, http.StatusInternalServerError, "User context not found")
 		return nil, middleware.AuthSubject{}, false
 	}
-	if !middleware.HasForcePlatform(c) && effectiveAPIKeyPlatform(c, apiKey) != service.PlatformGemini {
+	if !middleware.HasForcePlatform(c) && effectiveAPIKeyPlatform(c, apiKey) != domain.PlatformGemini {
 		googleError(c, http.StatusBadRequest, "API key group platform is not gemini")
 		return nil, middleware.AuthSubject{}, false
 	}
@@ -42,24 +48,24 @@ func (h *GatewayHandler) geminiCachedContentAuth(c *gin.Context) (*service.APIKe
 }
 
 func writeGeminiCachedContentError(c *gin.Context, err error) {
-	var reqErr *service.GeminiCachedContentRequestError
-	var upErr *service.GeminiCachedContentUpstreamError
+	var reqErr *geminiupstream.GeminiCachedContentRequestError
+	var upErr *geminiupstream.GeminiCachedContentUpstreamError
 	switch {
 	case errors.As(err, &reqErr):
 		googleError(c, http.StatusBadRequest, reqErr.Message)
 	case errors.As(err, &upErr):
-		msg := strings.TrimSpace(service.ExtractUpstreamErrorMessage(upErr.Body))
+		msg := strings.TrimSpace(upstreamerror.ExtractUpstreamErrorMessage(upErr.Body))
 		if msg == "" {
 			msg = http.StatusText(upErr.StatusCode)
 		}
 		googleError(c, upErr.StatusCode, msg)
-	case errors.Is(err, service.ErrGeminiCachedContentNotFound):
+	case errors.Is(err, geminiupstream.ErrGeminiCachedContentNotFound):
 		c.Data(http.StatusForbidden, "application/json", []byte(geminicache.NotFoundResponse))
-	case errors.Is(err, service.ErrGeminiCachedContentUnavailable), errors.Is(err, service.ErrGeminiCachedContentNoAccount):
+	case errors.Is(err, geminiupstream.ErrGeminiCachedContentUnavailable), errors.Is(err, geminiupstream.ErrGeminiCachedContentNoAccount):
 		googleError(c, http.StatusServiceUnavailable, err.Error())
-	case errors.Is(err, service.ErrGeminiCachedContentBusy):
+	case errors.Is(err, geminiupstream.ErrGeminiCachedContentBusy):
 		googleError(c, http.StatusConflict, err.Error())
-	case errors.Is(err, service.ErrGeminiCachedContentLimit):
+	case errors.Is(err, geminiupstream.ErrGeminiCachedContentLimit):
 		googleError(c, http.StatusTooManyRequests, err.Error())
 	case errors.Is(err, context.Canceled):
 		failoverClientGone(c)
@@ -95,9 +101,9 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 	reqLog := requestLogger(c, "handler.gemini_cached_contents.create",
 		zap.Int64("user_id", subject.UserID), zap.Int64("api_key_id", apiKey.ID), zap.String("model", req.Model))
 	setOpsRequestContext(c, req.Model, false)
-	pricingCtx, pricingAt := service.WithGatewayTokenRequestPricing(c.Request.Context())
+	pricingCtx, pricingAt := appscheduler.WithGatewayTokenRequestPricing(c.Request.Context())
 	c.Request = c.Request.WithContext(pricingCtx)
-	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolGemini, req.Model, body); decision != nil && !decision.AllowNextStage {
+	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolGemini, req.Model, body); decision != nil && !decision.AllowNextStage {
 		googleSecurityAuditError(c, decision)
 		return
 	}
@@ -119,7 +125,7 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 	if userReleaseFunc != nil {
 		defer userReleaseFunc()
 	}
-	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+	quotaPlatform := gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)
 	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, quotaPlatform); err != nil {
 		status, _, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
@@ -129,7 +135,7 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 		return
 	}
 	start := time.Now()
-	record, account, err := h.geminiCachedContentService.Create(c.Request.Context(), service.GeminiCachedContentCreateInput{
+	record, account, err := h.geminiCachedContentService.Create(c.Request.Context(), geminiupstream.GeminiCachedContentCreateInput{
 		APIKey: apiKey, Request: req, RoutedModel: routedModel,
 	})
 	if err != nil {
@@ -138,11 +144,11 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 		return
 	}
 	setOpsSelectedAccount(c, account.ID, account.Platform)
-	result := service.GeminiCachedContentCreateResult(record, time.Since(start), h.geminiCachedContentService.CreateStorageTokenHours(record))
+	result := geminiupstream.GeminiCachedContentCreateResult(record, time.Since(start), h.geminiCachedContentService.CreateStorageTokenHours(record))
 	result.UpstreamPriceMultiplier = h.geminiCachedContentService.CreateUpstreamPriceMultiplier(account, record)
 	h.submitGeminiCachedContentUsage(c, apiKey, subscription, account, record, result, quotaPlatform, pricingAt, body,
 		clientRequestedUsageFields(c, channelMapping, req.Model, record.UpstreamModel))
-	c.JSON(http.StatusOK, service.GeminiCachedContentView(record))
+	c.JSON(http.StatusOK, geminiupstream.GeminiCachedContentView(record))
 }
 
 // GeminiCachedContentsList handles GET /v1beta/cachedContents.
@@ -167,7 +173,7 @@ func (h *GatewayHandler) GeminiCachedContentsList(c *gin.Context) {
 	}
 	views := make([]map[string]any, 0, len(records))
 	for _, record := range records {
-		views = append(views, service.GeminiCachedContentView(record))
+		views = append(views, geminiupstream.GeminiCachedContentView(record))
 	}
 	resp := gin.H{}
 	if len(views) > 0 {
@@ -190,7 +196,7 @@ func (h *GatewayHandler) GeminiCachedContentsGet(c *gin.Context) {
 		writeGeminiCachedContentError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, service.GeminiCachedContentView(record))
+	c.JSON(http.StatusOK, geminiupstream.GeminiCachedContentView(record))
 }
 
 // GeminiCachedContentsPatch handles PATCH /v1beta/cachedContents/:cacheID.
@@ -210,7 +216,7 @@ func (h *GatewayHandler) GeminiCachedContentsPatch(c *gin.Context) {
 	}
 	storageBilling := h.geminiCachedContentService.StorageBillingEnabled()
 	subscription, _ := middleware.GetSubscriptionFromContext(c)
-	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+	quotaPlatform := gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)
 	pricingAt := time.Time{}
 	if storageBilling {
 		// A TTL extension prepays storage, so it needs the same billing gate as creation.
@@ -223,7 +229,7 @@ func (h *GatewayHandler) GeminiCachedContentsPatch(c *gin.Context) {
 			return
 		}
 		var pricingCtx context.Context
-		pricingCtx, pricingAt = service.WithGatewayTokenRequestPricing(c.Request.Context())
+		pricingCtx, pricingAt = appscheduler.WithGatewayTokenRequestPricing(c.Request.Context())
 		c.Request = c.Request.WithContext(pricingCtx)
 	}
 	start := time.Now()
@@ -233,28 +239,28 @@ func (h *GatewayHandler) GeminiCachedContentsPatch(c *gin.Context) {
 		return
 	}
 	if tokenHours := h.geminiCachedContentService.ExtendStorageTokenHours(record, extension); tokenHours > 0 && account != nil {
-		result := service.GeminiCachedContentExtendResult(record, time.Since(start), tokenHours)
+		result := geminiupstream.GeminiCachedContentExtendResult(record, time.Since(start), tokenHours)
 		h.submitGeminiCachedContentUsage(c, apiKey, subscription, account, record, result, quotaPlatform, pricingAt, body,
-			service.ChannelUsageFields{OriginalModel: record.Model, ChannelMappedModel: record.Model})
+			appbilling.ChannelUsageFields{OriginalModel: record.Model, ChannelMappedModel: record.Model})
 	}
-	c.JSON(http.StatusOK, service.GeminiCachedContentView(record))
+	c.JSON(http.StatusOK, geminiupstream.GeminiCachedContentView(record))
 }
 
 // submitGeminiCachedContentUsage records creation or TTL-extension usage on
 // the reliable usage path; the request ID makes retries bill once.
 func (h *GatewayHandler) submitGeminiCachedContentUsage(
 	c *gin.Context,
-	apiKey *service.APIKey,
-	subscription *service.UserSubscription,
-	account *service.Account,
-	record *service.GeminiCachedContent,
-	result *service.ForwardResult,
+	apiKey *domain.APIKey,
+	subscription *domain.UserSubscription,
+	account *domain.Account,
+	record *ports.GeminiCachedContent,
+	result *domain.ForwardResult,
 	quotaPlatform string,
 	pricingAt time.Time,
 	body []byte,
-	channelUsageFields service.ChannelUsageFields,
+	channelUsageFields appbilling.ChannelUsageFields,
 ) {
-	input := &service.RecordUsageLongContextInput{
+	input := &gatewaycore.RecordUsageLongContextInput{
 		Result:                result,
 		QuotaPlatform:         quotaPlatform,
 		APIKey:                apiKey,
@@ -266,7 +272,7 @@ func (h *GatewayHandler) submitGeminiCachedContentUsage(
 		UpstreamEndpoint:      GetUpstreamEndpoint(c, account.Platform),
 		UserAgent:             c.GetHeader("User-Agent"),
 		IPAddress:             ip.GetClientIP(c),
-		RequestPayloadHash:    service.HashUsageRequestPayload(body),
+		RequestPayloadHash:    appbilling.HashUsageRequestPayload(body),
 		LongContextThreshold:  200000,
 		LongContextMultiplier: 2.0,
 		APIKeyService:         h.apiKeyService,
@@ -298,7 +304,7 @@ func (h *GatewayHandler) GeminiCachedContentsDelete(c *gin.Context) {
 }
 
 // resolveGeminiCachedContentBinding writes the error response when it fails.
-func (h *GatewayHandler) resolveGeminiCachedContentBinding(c *gin.Context, apiKey *service.APIKey, body []byte) (*service.GeminiCachedContentBinding, bool) {
+func (h *GatewayHandler) resolveGeminiCachedContentBinding(c *gin.Context, apiKey *domain.APIKey, body []byte) (*geminiupstream.GeminiCachedContentBinding, bool) {
 	if !h.geminiCachedContentService.Enabled() {
 		return nil, true
 	}
@@ -308,16 +314,16 @@ func (h *GatewayHandler) resolveGeminiCachedContentBinding(c *gin.Context, apiKe
 		return nil, false
 	}
 	if binding != nil {
-		c.Request = c.Request.WithContext(service.WithGeminiCachedContentBound(c.Request.Context()))
+		c.Request = c.Request.WithContext(geminiupstream.WithGeminiCachedContentBound(c.Request.Context()))
 	}
 	return binding, true
 }
 
 // geminiBoundCacheSelection pins scheduling to the cache-holding account.
-func (h *GatewayHandler) geminiBoundCacheSelection(ctx context.Context, account *service.Account) *service.AccountSelectionResult {
+func (h *GatewayHandler) geminiBoundCacheSelection(ctx context.Context, account *domain.Account) *appscheduler.AccountSelectionResult {
 	release, acquired, err := h.concurrencyHelper.TryAcquireAccountSlot(ctx, account.ID, account.Concurrency)
 	if err == nil && acquired {
-		return &service.AccountSelectionResult{Account: account, Acquired: true, ReleaseFunc: release}
+		return &appscheduler.AccountSelectionResult{Account: account, Acquired: true, ReleaseFunc: release}
 	}
 	timeout, maxWaiting := 30*time.Second, 3
 	if h.cfg != nil {
@@ -328,7 +334,7 @@ func (h *GatewayHandler) geminiBoundCacheSelection(ctx context.Context, account 
 			maxWaiting = h.cfg.Gateway.Scheduling.StickySessionMaxWaiting
 		}
 	}
-	return &service.AccountSelectionResult{Account: account, WaitPlan: &service.AccountWaitPlan{
+	return &appscheduler.AccountSelectionResult{Account: account, WaitPlan: &appscheduler.AccountWaitPlan{
 		AccountID: account.ID, MaxConcurrency: account.Concurrency, Timeout: timeout, MaxWaiting: maxWaiting,
 	}}
 }

@@ -5,36 +5,39 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
 	"github.com/gin-gonic/gin"
 )
 
 // NewJWTAuthMiddleware 创建 JWT 认证中间件
 func NewJWTAuthMiddleware(
-	authService *service.AuthService,
-	userService *service.UserService,
-	settingService *service.SettingService,
-	auditService *service.AuditLogService,
+	authService *identity.AuthService,
+	userService *identity.UserService,
+	settingService *appsettings.SettingService,
+	auditService *appauditlog.AuditLogService,
 ) JWTAuthMiddleware {
 	return JWTAuthMiddleware(jwtAuth(authService, userService, userService, settingService, auditService))
 }
 
 type jwtUserReader interface {
-	GetByID(ctx context.Context, id int64) (*service.User, error)
+	GetByID(ctx context.Context, id int64) (*domain.User, error)
 }
 
 type userActivityToucher interface {
-	TouchLastActiveForUser(ctx context.Context, user *service.User)
+	TouchLastActiveForUser(ctx context.Context, user *domain.User)
 }
 
 // jwtAuth JWT认证中间件实现
 func jwtAuth(
-	authService *service.AuthService,
+	authService *identity.AuthService,
 	userService jwtUserReader,
 	activityToucher userActivityToucher,
-	settingService *service.SettingService,
-	auditService *service.AuditLogService,
+	settingService *appsettings.SettingService,
+	auditService *appauditlog.AuditLogService,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// WebSocket upgrade requests cannot set Authorization headers in browsers.
@@ -86,15 +89,15 @@ func jwtAuth(
 func validateJWTForUser(
 	c *gin.Context,
 	token string,
-	authService *service.AuthService,
+	authService *identity.AuthService,
 	userService jwtUserReader,
 	activityToucher userActivityToucher,
-	settingService *service.SettingService,
-	auditService *service.AuditLogService,
+	settingService *appsettings.SettingService,
+	auditService *appauditlog.AuditLogService,
 ) bool {
 	claims, err := authService.ValidateToken(token)
 	if err != nil {
-		if errors.Is(err, service.ErrTokenExpired) {
+		if errors.Is(err, identity.ErrTokenExpired) {
 			AbortWithError(c, 401, "TOKEN_EXPIRED", "Token has expired")
 			return false
 		}
@@ -105,7 +108,7 @@ func validateJWTForUser(
 	// 从数据库获取最新的用户信息
 	user, err := userService.GetByID(c.Request.Context(), claims.UserID)
 	if err != nil {
-		if errors.Is(err, service.ErrUserNotFound) {
+		if errors.Is(err, domain.ErrUserNotFound) {
 			AbortWithError(c, 401, "USER_NOT_FOUND", "User not found")
 		} else {
 			// A transient database/cache failure must not look like token

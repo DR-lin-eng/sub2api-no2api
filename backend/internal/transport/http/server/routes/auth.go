@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/middleware"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	servermiddleware "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -23,7 +23,7 @@ func RegisterAuthRoutes(
 	auditLog servermiddleware.AuditLogMiddleware,
 	redisClient *redis.Client,
 	db *sql.DB,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 	panelRateLimiter *servermiddleware.PanelRateLimiter,
 ) {
 	// 创建速率限制器
@@ -34,7 +34,7 @@ func RegisterAuthRoutes(
 	localCaptcha := middleware.NewLocalCaptcha(redisClient)
 	credentialCipher := middleware.NewCredentialCipher(redisClient, db)
 	localCaptchaEnabled := func(ctx context.Context) bool {
-		return settingService.GetHumanVerificationProvider(ctx) == service.HumanVerificationProviderLocal
+		return settingService.GetHumanVerificationProvider(ctx) == appsettings.HumanVerificationProviderLocal
 	}
 	localCaptchaRequired := localCaptcha.Require(middleware.LocalCaptchaRequireOptions{
 		Enabled: localCaptchaEnabled,

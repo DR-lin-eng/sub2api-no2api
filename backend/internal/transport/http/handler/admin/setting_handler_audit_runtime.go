@@ -1,8 +1,8 @@
 package admin
 
-import "github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+import appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 
-func appendRuntimeSettingChanges(changed []string, before, after *service.SystemSettings) []string {
+func appendRuntimeSettingChanges(changed []string, before, after *appsettings.SystemSettings) []string {
 	if before.ImageIndependentSchedulingEnabled != after.ImageIndependentSchedulingEnabled {
 		changed = append(changed, "image_independent_scheduling_enabled")
 	}
@@ -159,7 +159,7 @@ func appendRuntimeSettingChanges(changed []string, before, after *service.System
 	return changed
 }
 
-func appendOpenAISchedulerSettingChanges(changed []string, before, after *service.SystemSettings) []string {
+func appendOpenAISchedulerSettingChanges(changed []string, before, after *appsettings.SystemSettings) []string {
 	if before.OpenAILowUpstreamRatePriorityEnabled != after.OpenAILowUpstreamRatePriorityEnabled {
 		changed = append(changed, "openai_low_upstream_rate_priority_enabled")
 	}

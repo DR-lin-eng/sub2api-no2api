@@ -5,7 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -21,7 +22,7 @@ func executeUserIdempotentJSON(
 	ttl time.Duration,
 	execute func(context.Context) (any, error),
 ) {
-	coordinator := service.DefaultIdempotencyCoordinator()
+	coordinator := idempotency.DefaultIdempotencyCoordinator()
 	if coordinator == nil {
 		data, err := execute(c.Request.Context())
 		if err != nil {
@@ -37,7 +38,7 @@ func executeUserIdempotentJSON(
 		actorScope = "user:" + strconv.FormatInt(subject.UserID, 10)
 	}
 
-	result, err := coordinator.Execute(c.Request.Context(), service.IdempotencyExecuteOptions{
+	result, err := coordinator.Execute(c.Request.Context(), idempotency.IdempotencyExecuteOptions{
 		Scope:          scope,
 		ActorScope:     actorScope,
 		Method:         c.Request.Method,
@@ -48,11 +49,11 @@ func executeUserIdempotentJSON(
 		TTL:            ttl,
 	}, execute)
 	if err != nil {
-		if infraerrors.Code(err) == infraerrors.Code(service.ErrIdempotencyStoreUnavail) {
-			service.RecordIdempotencyStoreUnavailable(c.FullPath(), scope, "handler_fail_close")
+		if infraerrors.Code(err) == infraerrors.Code(domain.ErrIdempotencyStoreUnavail) {
+			idempotency.RecordIdempotencyStoreUnavailable(c.FullPath(), scope, "handler_fail_close")
 			logger.LegacyPrintf("handler.idempotency", "[Idempotency] store unavailable: method=%s route=%s scope=%s strategy=fail_close", c.Request.Method, c.FullPath(), scope)
 		}
-		if retryAfter := service.RetryAfterSecondsFromError(err); retryAfter > 0 {
+		if retryAfter := idempotency.RetryAfterSecondsFromError(err); retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
 		response.ErrorFrom(c, err)
