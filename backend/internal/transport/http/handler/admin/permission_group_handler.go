@@ -3,13 +3,13 @@ package admin
 import (
 	"net/http"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
 type updatePermissionGroupsRequest struct {
-	Groups []service.PermissionGroup `json:"groups" binding:"required"`
+	Groups []appsettings.PermissionGroup `json:"groups" binding:"required"`
 }
 
 // GetPermissionGroups returns the configurable admin permission catalog and groups.
@@ -22,7 +22,7 @@ func (h *SettingHandler) GetPermissionGroups(c *gin.Context) {
 	}
 	response.Success(c, gin.H{
 		"groups":      groups,
-		"permissions": service.PermissionDefinitions(),
+		"permissions": appsettings.PermissionDefinitions(),
 	})
 }
 
@@ -41,6 +41,6 @@ func (h *SettingHandler) UpdatePermissionGroups(c *gin.Context) {
 	}
 	response.Success(c, gin.H{
 		"groups":      groups,
-		"permissions": service.PermissionDefinitions(),
+		"permissions": appsettings.PermissionDefinitions(),
 	})
 }

@@ -30,13 +30,6 @@ vi.mock('@/common/composables/useRoutePrefetch', () => ({
 }))
 
 // Mock API 相关模块
-vi.mock('@/api', () => ({
-  authAPI: {
-    getCurrentUser: vi.fn().mockResolvedValue({ data: {} }),
-    logout: vi.fn(),
-  },
-  isTotp2FARequired: () => false,
-}))
 
 vi.mock('@/features/admin-settings/data/datasources/systemDatasource', () => ({
   checkUpdates: vi.fn(),
@@ -45,7 +38,6 @@ vi.mock('@/features/admin-settings/data/datasources/systemDatasource', () => ({
 vi.mock('@/features/auth/data/datasources/authDatasource', () => ({
   getPublicSettings: vi.fn(),
 }))
-
 
 // 用于测试的 auth 状态
 interface MockAuthState {

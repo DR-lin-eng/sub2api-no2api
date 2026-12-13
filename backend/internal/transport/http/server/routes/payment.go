@@ -3,7 +3,7 @@ package routes
 import (
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	ratelimit "github.com/DR-lin-eng/sub2api-no2api/internal/platform/middleware"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/admin"
@@ -28,7 +28,7 @@ func RegisterPaymentRoutes(
 	jwtAuth middleware.JWTAuthMiddleware,
 	adminAuth middleware.AdminAuthMiddleware,
 	auditLog middleware.AuditLogMiddleware,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 	panelRateLimiter *middleware.PanelRateLimiter,
 	redisClient *redis.Client,
 ) {

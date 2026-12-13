@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
@@ -14,11 +14,11 @@ import (
 
 // ChannelMonitorRequestTemplateHandler 请求模板管理后台 handler。
 type ChannelMonitorRequestTemplateHandler struct {
-	templateService *service.ChannelMonitorRequestTemplateService
+	templateService *channelmonitor.ChannelMonitorRequestTemplateService
 }
 
 // NewChannelMonitorRequestTemplateHandler 创建 handler。
-func NewChannelMonitorRequestTemplateHandler(templateService *service.ChannelMonitorRequestTemplateService) *ChannelMonitorRequestTemplateHandler {
+func NewChannelMonitorRequestTemplateHandler(templateService *channelmonitor.ChannelMonitorRequestTemplateService) *ChannelMonitorRequestTemplateHandler {
 	return &ChannelMonitorRequestTemplateHandler{templateService: templateService}
 }
 
@@ -57,7 +57,7 @@ type channelMonitorTemplateResponse struct {
 	AssociatedMonitors int64             `json:"associated_monitors"`
 }
 
-func (h *ChannelMonitorRequestTemplateHandler) toResponse(c *gin.Context, t *service.ChannelMonitorRequestTemplate) *channelMonitorTemplateResponse {
+func (h *ChannelMonitorRequestTemplateHandler) toResponse(c *gin.Context, t *channelmonitor.ChannelMonitorRequestTemplate) *channelMonitorTemplateResponse {
 	if t == nil {
 		return nil
 	}
@@ -95,7 +95,7 @@ func parseTemplateID(c *gin.Context) (int64, bool) {
 
 // List GET /api/v1/admin/channel-monitor-templates?provider=anthropic
 func (h *ChannelMonitorRequestTemplateHandler) List(c *gin.Context) {
-	items, err := h.templateService.List(c.Request.Context(), service.ChannelMonitorRequestTemplateListParams{
+	items, err := h.templateService.List(c.Request.Context(), channelmonitor.ChannelMonitorRequestTemplateListParams{
 		Provider: strings.TrimSpace(c.Query("provider")),
 		APIMode:  strings.TrimSpace(c.Query("api_mode")),
 	})
@@ -131,7 +131,7 @@ func (h *ChannelMonitorRequestTemplateHandler) Create(c *gin.Context) {
 		response.ErrorFrom(c, infraerrors.BadRequest("VALIDATION_ERROR", err.Error()))
 		return
 	}
-	t, err := h.templateService.Create(c.Request.Context(), service.ChannelMonitorRequestTemplateCreateParams{
+	t, err := h.templateService.Create(c.Request.Context(), channelmonitor.ChannelMonitorRequestTemplateCreateParams{
 		Name:             req.Name,
 		Provider:         req.Provider,
 		APIMode:          req.APIMode,
@@ -158,7 +158,7 @@ func (h *ChannelMonitorRequestTemplateHandler) Update(c *gin.Context) {
 		response.ErrorFrom(c, infraerrors.BadRequest("VALIDATION_ERROR", err.Error()))
 		return
 	}
-	t, err := h.templateService.Update(c.Request.Context(), id, service.ChannelMonitorRequestTemplateUpdateParams{
+	t, err := h.templateService.Update(c.Request.Context(), id, channelmonitor.ChannelMonitorRequestTemplateUpdateParams{
 		Name:             req.Name,
 		APIMode:          req.APIMode,
 		Description:      req.Description,

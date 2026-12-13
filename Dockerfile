@@ -4,7 +4,8 @@
 # =============================================================================
 # Stage 1: Build frontend
 # Stage 2: Build Go backend with embedded frontend
-# Stage 3: Final minimal image
+# Stage 3: PostgreSQL client source
+# Stage 4: Final minimal image
 # =============================================================================
 
 ARG NODE_IMAGE=node:24-alpine
@@ -35,7 +36,7 @@ RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/stor
     pnpm install --frozen-lockfile --prefer-offline
 
 # Copy frontend source and build.
-# LegalDocumentView.vue (admin-compliance gate) build-time imports
+# LegalDocumentPage.vue (admin-compliance gate) build-time imports
 # ../../../../docs/legal/*.md?raw, so docs/legal/ must sit beside frontend/
 # in the image (WORKDIR /app/frontend -> resolves to /app/docs/legal/*.md).
 # Copy only that subtree to keep the build dependency minimal.
@@ -105,8 +106,6 @@ RUN --mount=type=cache,id=sub2api-gomod,target=/go/pkg/mod \
 # Stage 3: PostgreSQL Client (version-matched with docker-compose)
 # -----------------------------------------------------------------------------
 FROM ${POSTGRES_IMAGE} AS pg-client
-RUN mkdir -p /client && cp /usr/local/bin/pg_dump /usr/local/bin/psql /client/ \
-    && cp /usr/local/lib/libpq.so.5 /client/libpq.so.5
 
 # -----------------------------------------------------------------------------
 # Stage 4: Final Runtime Image
@@ -117,12 +116,11 @@ LABEL maintainer="DR-lin-eng <github.com/DR-lin-eng>"
 LABEL description="Sub2API - AI API Gateway Platform"
 LABEL org.opencontainers.image.source="https://github.com/DR-lin-eng/sub2api-no2api"
 
-RUN apk add --no-cache ca-certificates tzdata curl su-exec libpq zstd-libs lz4-libs krb5-libs libldap libedit \
+RUN apk add --no-cache ca-certificates tzdata curl su-exec zstd-libs lz4-libs krb5-libs libldap libedit \
     && rm -rf /var/cache/apk/*
 
-COPY --from=pg-client /usr/local/bin/pg_dump /usr/local/bin/pg_dump
-COPY --from=pg-client /usr/local/bin/psql /usr/local/bin/psql
-COPY --from=pg-client /usr/local/lib/libpq.so.5* /usr/local/lib/
+COPY --from=pg-client /usr/local/bin/pg_dump /usr/local/bin/psql /usr/local/bin/
+COPY --from=pg-client /usr/local/lib/libpq.so.5 /usr/local/lib/libpq.so.5
 
 RUN addgroup -g 1000 sub2api && adduser -u 1000 -G sub2api -s /bin/sh -D sub2api
 WORKDIR /app

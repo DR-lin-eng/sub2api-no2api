@@ -9,12 +9,12 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/servertiming"
 )
 
-// S3ImageStorage 用 S3 兼容对象存储实现 service.ImageStorage。
+// S3ImageStorage 用 S3 兼容对象存储实现 ports.ImageStorage。
 type S3ImageStorage struct {
 	client        *s3.Client
 	bucket        string
@@ -22,7 +22,7 @@ type S3ImageStorage struct {
 	presignExpiry time.Duration
 }
 
-var _ service.ImageStorage = (*S3ImageStorage)(nil)
+var _ ports.ImageStorage = (*S3ImageStorage)(nil)
 
 // NewS3ImageStorage 依据配置构造 S3 图片存储（调用方应先确认 cfg.Active()）。
 func NewS3ImageStorage(ctx context.Context, cfg *config.ImageStorageConfig) (*S3ImageStorage, error) {

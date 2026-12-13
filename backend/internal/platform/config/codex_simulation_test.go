@@ -17,6 +17,7 @@ func TestLoadGatewayCodexSimulationDefaults(t *testing.T) {
 	require.Equal(t, "off", cfg.Gateway.CodexSimulation.ContinuationMode)
 	require.Empty(t, cfg.Gateway.CodexSimulation.IdentitySecret)
 	require.Equal(t, 7*24*60*60, cfg.Gateway.CodexSimulation.StateTTLSeconds)
+	require.Equal(t, 64, cfg.Gateway.CodexSimulation.ProbeConcurrency)
 }
 
 func TestLoadGatewayCodexSimulationFromEnvironment(t *testing.T) {
@@ -28,6 +29,7 @@ func TestLoadGatewayCodexSimulationFromEnvironment(t *testing.T) {
 	t.Setenv("GATEWAY_CODEX_SIMULATION_IDENTITY_SECRET", secret)
 	t.Setenv("GATEWAY_CODEX_SIMULATION_CONTINUATION_MODE", "shadow")
 	t.Setenv("GATEWAY_CODEX_SIMULATION_STATE_TTL_SECONDS", "3600")
+	t.Setenv("GATEWAY_CODEX_SIMULATION_PROBE_CONCURRENCY", "12")
 
 	cfg, err := Load()
 	require.NoError(t, err)
@@ -37,6 +39,7 @@ func TestLoadGatewayCodexSimulationFromEnvironment(t *testing.T) {
 	require.Equal(t, secret, cfg.Gateway.CodexSimulation.IdentitySecret)
 	require.Equal(t, "shadow", cfg.Gateway.CodexSimulation.ContinuationMode)
 	require.Equal(t, 3600, cfg.Gateway.CodexSimulation.StateTTLSeconds)
+	require.Equal(t, 12, cfg.Gateway.CodexSimulation.ProbeConcurrency)
 }
 
 func TestValidateGatewayCodexSimulation(t *testing.T) {
@@ -52,6 +55,9 @@ func TestValidateGatewayCodexSimulation(t *testing.T) {
 		{name: "shadow", value: GatewayCodexSimulationConfig{ContinuationMode: " SHADOW ", IdentitySecret: validSecret, StateTTLSeconds: 60}, wantMode: "shadow"},
 		{name: "enforce", value: GatewayCodexSimulationConfig{ContinuationMode: "enforce", IdentitySecret: validSecret, StateTTLSeconds: 60}, wantMode: "enforce"},
 		{name: "full simulation", value: GatewayCodexSimulationConfig{FullSimulationEnabled: true, ContinuationMode: "off", IdentitySecret: validSecret, StateTTLSeconds: 60}, wantMode: "off"},
+		{name: "negative budget", value: GatewayCodexSimulationConfig{StateTTLSeconds: 1, ProbeConcurrency: -1}, wantError: "probe_concurrency"},
+		{name: "too many probes", value: GatewayCodexSimulationConfig{StateTTLSeconds: 1, ProbeConcurrency: 129}, wantError: "probe_concurrency"},
+		{name: "legacy maximum", value: GatewayCodexSimulationConfig{StateTTLSeconds: 1, ProbeConcurrency: 128}, wantMode: "off"},
 		{name: "invalid mode", value: GatewayCodexSimulationConfig{ContinuationMode: "on", StateTTLSeconds: 60}, wantError: "off|shadow|enforce"},
 		{name: "nonpositive ttl", value: GatewayCodexSimulationConfig{ContinuationMode: "off"}, wantError: "must be positive"},
 		{name: "missing secret", value: GatewayCodexSimulationConfig{ContinuationMode: "shadow", StateTTLSeconds: 60}, wantError: "identity_secret is required"},

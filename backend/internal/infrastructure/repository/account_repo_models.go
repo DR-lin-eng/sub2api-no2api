@@ -6,15 +6,16 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // MergeUpstreamModelMapping changes just model_mapping. The row lock preserves
 // mappings edited during the probe; a credential/proxy change requires a retry.
 // The model update and scheduler outbox insertion commit in one SQL statement.
-func (r *accountRepository) MergeUpstreamModelMapping(ctx context.Context, account *service.Account, models []string) (int, error) {
+func (r *accountRepository) MergeUpstreamModelMapping(ctx context.Context, account *domain.Account, models []string) (int, error) {
 	if account == nil || account.IsCredentialShadow() {
-		return 0, service.ErrUpstreamModelSyncAccountChanged
+		return 0, appaccounts.ErrUpstreamModelSyncAccountChanged
 	}
 	identity := make(map[string]any, len(account.Credentials))
 	for key, value := range account.Credentials {
@@ -61,7 +62,7 @@ func (r *accountRepository) MergeUpstreamModelMapping(ctx context.Context, accou
 		)
 		SELECT updated.added FROM updated JOIN outbox ON outbox.account_id = updated.id
 	`, account.ID, account.Platform, account.Type, string(expected), account.ProxyID,
-		string(payload), service.SchedulerOutboxEventAccountChanged)
+		string(payload), domain.SchedulerOutboxEventAccountChanged)
 	if err != nil {
 		return 0, err
 	}
@@ -70,7 +71,7 @@ func (r *accountRepository) MergeUpstreamModelMapping(ctx context.Context, accou
 		if err := rows.Err(); err != nil {
 			return 0, err
 		}
-		return 0, service.ErrUpstreamModelSyncAccountChanged
+		return 0, appaccounts.ErrUpstreamModelSyncAccountChanged
 	}
 	var added int
 	if err := rows.Scan(&added); err != nil {

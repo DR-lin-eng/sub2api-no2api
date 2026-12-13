@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -35,4 +35,4 @@ func (c *gatewayCache) GetOrCreateOpenAILocation(ctx context.Context, key, candi
 	return value, time.Duration(remaining) * time.Millisecond, nil
 }
 
-var _ service.OpenAILocationCache = (*gatewayCache)(nil)
+var _ ports.OpenAILocationCache = (*gatewayCache)(nil)

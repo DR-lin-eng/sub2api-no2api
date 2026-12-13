@@ -3,7 +3,8 @@ package dto
 import (
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appannouncement "github.com/DR-lin-eng/sub2api-no2api/internal/application/announcement"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 type Announcement struct {
@@ -13,7 +14,7 @@ type Announcement struct {
 	Status     string `json:"status"`
 	NotifyMode string `json:"notify_mode"`
 
-	Targeting service.AnnouncementTargeting `json:"targeting"`
+	Targeting domain.AnnouncementTargeting `json:"targeting"`
 
 	StartsAt *time.Time `json:"starts_at,omitempty"`
 	EndsAt   *time.Time `json:"ends_at,omitempty"`
@@ -40,7 +41,7 @@ type UserAnnouncement struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-func AnnouncementFromService(a *service.Announcement) *Announcement {
+func AnnouncementFromService(a *domain.Announcement) *Announcement {
 	if a == nil {
 		return nil
 	}
@@ -60,7 +61,7 @@ func AnnouncementFromService(a *service.Announcement) *Announcement {
 	}
 }
 
-func UserAnnouncementFromService(a *service.UserAnnouncement) *UserAnnouncement {
+func UserAnnouncementFromService(a *appannouncement.UserAnnouncement) *UserAnnouncement {
 	if a == nil {
 		return nil
 	}

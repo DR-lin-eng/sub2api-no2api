@@ -4,10 +4,11 @@ import (
 	"context"
 
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
-func (r *accountRepository) GetAccountSchedulingState(ctx context.Context, accountID int64) (service.AccountSchedulingState, error) {
+func (r *accountRepository) GetAccountSchedulingState(ctx context.Context, accountID int64) (appscheduler.AccountSchedulingState, error) {
 	account, err := r.client.Account.Query().
 		Where(dbaccount.IDEQ(accountID)).
 		Select(
@@ -26,10 +27,10 @@ func (r *accountRepository) GetAccountSchedulingState(ctx context.Context, accou
 		).
 		Only(ctx)
 	if err != nil {
-		return service.AccountSchedulingState{}, translatePersistenceError(err, service.ErrAccountNotFound, nil)
+		return appscheduler.AccountSchedulingState{}, translatePersistenceError(err, domain.ErrAccountNotFound, nil)
 	}
 
-	projection := service.Account{
+	projection := domain.Account{
 		ID:                      account.ID,
 		Platform:                account.Platform,
 		Type:                    account.Type,
@@ -43,7 +44,7 @@ func (r *accountRepository) GetAccountSchedulingState(ctx context.Context, accou
 		TempUnschedulableReason: derefString(account.TempUnschedulableReason),
 		Extra:                   account.Extra,
 	}
-	return service.AccountSchedulingState{
+	return appscheduler.AccountSchedulingState{
 		Exists:      true,
 		Schedulable: projection.IsSchedulable(),
 	}, nil

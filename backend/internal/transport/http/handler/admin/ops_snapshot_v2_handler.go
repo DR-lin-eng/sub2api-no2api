@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -20,27 +21,27 @@ const opsDashboardSnapshotV2LoadTimeout = 10 * time.Second
 type opsDashboardSnapshotV2Response struct {
 	GeneratedAt string `json:"generated_at"`
 
-	Overview          *service.OpsDashboardOverview             `json:"overview"`
-	ThroughputTrend   *service.OpsThroughputTrendResponse       `json:"throughput_trend,omitempty"`
-	LatencyHistogram  *service.OpsLatencyHistogramResponse      `json:"latency_histogram,omitempty"`
-	ErrorTrend        *service.OpsErrorTrendResponse            `json:"error_trend,omitempty"`
-	ErrorDistribution *service.OpsErrorDistributionResponse     `json:"error_distribution,omitempty"`
-	NetworkBandwidth  *service.OpsNetworkBandwidthTrendResponse `json:"network_bandwidth_trend,omitempty"`
+	Overview          *domain.OpsDashboardOverview          `json:"overview"`
+	ThroughputTrend   *domain.OpsThroughputTrendResponse    `json:"throughput_trend,omitempty"`
+	LatencyHistogram  *domain.OpsLatencyHistogramResponse   `json:"latency_histogram,omitempty"`
+	ErrorTrend        *domain.OpsErrorTrendResponse         `json:"error_trend,omitempty"`
+	ErrorDistribution *domain.OpsErrorDistributionResponse  `json:"error_distribution,omitempty"`
+	NetworkBandwidth  *ops.OpsNetworkBandwidthTrendResponse `json:"network_bandwidth_trend,omitempty"`
 }
 
 type opsDashboardSnapshotV2CacheKey struct {
-	StartTime                string               `json:"start_time"`
-	EndTime                  string               `json:"end_time"`
-	Platform                 string               `json:"platform"`
-	GroupID                  *int64               `json:"group_id"`
-	QueryMode                service.OpsQueryMode `json:"mode"`
-	BucketSecond             int                  `json:"bucket_second"`
-	IncludeThroughputTrend   bool                 `json:"include_throughput_trend"`
-	IncludeLatencyHistogram  bool                 `json:"include_latency_histogram"`
-	IncludeErrorTrend        bool                 `json:"include_error_trend"`
-	IncludeErrorDistribution bool                 `json:"include_error_distribution"`
-	IncludeSwitchCount       bool                 `json:"include_switch_count"`
-	IncludeNetworkBandwidth  bool                 `json:"include_network_bandwidth"`
+	StartTime                string              `json:"start_time"`
+	EndTime                  string              `json:"end_time"`
+	Platform                 string              `json:"platform"`
+	GroupID                  *int64              `json:"group_id"`
+	QueryMode                domain.OpsQueryMode `json:"mode"`
+	BucketSecond             int                 `json:"bucket_second"`
+	IncludeThroughputTrend   bool                `json:"include_throughput_trend"`
+	IncludeLatencyHistogram  bool                `json:"include_latency_histogram"`
+	IncludeErrorTrend        bool                `json:"include_error_trend"`
+	IncludeErrorDistribution bool                `json:"include_error_distribution"`
+	IncludeSwitchCount       bool                `json:"include_switch_count"`
+	IncludeNetworkBandwidth  bool                `json:"include_network_bandwidth"`
 }
 
 // GetDashboardSnapshotV2 returns ops dashboard core snapshot in one request.
@@ -61,7 +62,7 @@ func (h *OpsHandler) GetDashboardSnapshotV2(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  strings.ToLower(strings.TrimSpace(c.Query("platform"))),
@@ -121,7 +122,7 @@ func (h *OpsHandler) GetDashboardSnapshotV2(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
-		var networkBandwidth *service.OpsNetworkBandwidthTrendResponse
+		var networkBandwidth *ops.OpsNetworkBandwidthTrendResponse
 		if includeNetworkBandwidth {
 			networkBandwidth, err = h.opsService.GetNetworkBandwidthTrend(loadCtx, f.StartTime, f.EndTime, bucketSeconds)
 			if err != nil {

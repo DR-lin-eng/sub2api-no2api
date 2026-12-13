@@ -1,10 +1,10 @@
 {
-  "max_root_files": 66,
+  "max_root_files": 64,
   "legacy_files": [
     "wire.go"
   ],
   "max_facade_import_files": {
-    "infrastructure": 172,
-    "transport": 237
+    "infrastructure": 0,
+    "transport": 0
   }
 }

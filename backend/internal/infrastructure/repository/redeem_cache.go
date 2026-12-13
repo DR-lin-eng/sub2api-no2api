@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -38,7 +38,7 @@ type redeemCache struct {
 	rdb *redis.Client
 }
 
-func NewRedeemCache(rdb *redis.Client) service.RedeemCache {
+func NewRedeemCache(rdb *redis.Client) ports.RedeemCache {
 	return &redeemCache{rdb: rdb}
 }
 

@@ -7,7 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -38,7 +39,7 @@ redis.call("EXPIRE", KEYS[1], ARGV[2])
 return 1
 `)
 
-func encodeLiveBillingSnapshot(values map[string]any, record *service.LiveCallRecord) error {
+func encodeLiveBillingSnapshot(values map[string]any, record *gatewaycore.LiveCallRecord) error {
 	if record.Billing == nil {
 		return nil
 	}
@@ -51,7 +52,7 @@ func encodeLiveBillingSnapshot(values map[string]any, record *service.LiveCallRe
 	return nil
 }
 
-func decodeLiveBillingSnapshot(values map[string]string, record *service.LiveCallRecord) error {
+func decodeLiveBillingSnapshot(values map[string]string, record *gatewaycore.LiveCallRecord) error {
 	if encoded := values["billing_snapshot"]; encoded != "" {
 		if err := json.Unmarshal([]byte(encoded), &record.Billing); err != nil {
 			return fmt.Errorf("decode Live billing snapshot: %w", err)
@@ -67,22 +68,22 @@ func decodeLiveBillingSnapshot(values map[string]string, record *service.LiveCal
 	return nil
 }
 
-func (c *gatewayCache) PrepareLiveCallSettlement(ctx context.Context, callHash string, endedAt time.Time) (*service.LiveCallRecord, error) {
+func (c *gatewayCache) PrepareLiveCallSettlement(ctx context.Context, callHash string, endedAt time.Time) (*gatewaycore.LiveCallRecord, error) {
 	state, err := prepareLiveSettlementScript.Run(ctx, c.rdb,
 		[]string{liveCallKey(callHash), liveBillingPendingKey}, endedAt.UnixMilli(), callHash).Int()
 	if err != nil {
 		return nil, err
 	}
 	if state == -1 {
-		return nil, service.ErrLiveCallNotFound
+		return nil, appscheduler.ErrLiveCallNotFound
 	}
 	if state != 1 {
-		return nil, service.ErrLiveUnavailable
+		return nil, appscheduler.ErrLiveUnavailable
 	}
 	return c.GetLiveCall(ctx, callHash)
 }
 
-func (c *gatewayCache) ListDueLiveCalls(ctx context.Context, now time.Time, limit int) ([]*service.LiveCallRecord, error) {
+func (c *gatewayCache) ListDueLiveCalls(ctx context.Context, now time.Time, limit int) ([]*gatewaycore.LiveCallRecord, error) {
 	if limit <= 0 || limit > 32 {
 		limit = 32
 	}
@@ -93,7 +94,7 @@ func (c *gatewayCache) ListDueLiveCalls(ctx context.Context, now time.Time, limi
 	if err != nil {
 		return nil, err
 	}
-	records := make([]*service.LiveCallRecord, 0, len(hashes))
+	records := make([]*gatewaycore.LiveCallRecord, 0, len(hashes))
 	for _, hash := range hashes {
 		record, err := c.GetLiveCall(ctx, hash)
 		if err != nil {
@@ -111,7 +112,7 @@ func (c *gatewayCache) MarkLiveCallBilled(ctx context.Context, callHash string, 
 		return err
 	}
 	if state != 1 {
-		return service.ErrLiveCallNotFound
+		return appscheduler.ErrLiveCallNotFound
 	}
 	return nil
 }

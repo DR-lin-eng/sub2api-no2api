@@ -9,7 +9,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	claudeupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/claude"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -18,11 +22,11 @@ import (
 
 // OAuthHandler handles OAuth-related operations for accounts
 type OAuthHandler struct {
-	oauthService *service.OAuthService
+	oauthService *claudeupstream.OAuthService
 }
 
 // NewOAuthHandler creates a new OAuth handler
-func NewOAuthHandler(oauthService *service.OAuthService) *OAuthHandler {
+func NewOAuthHandler(oauthService *claudeupstream.OAuthService) *OAuthHandler {
 	return &OAuthHandler{
 		oauthService: oauthService,
 	}
@@ -30,7 +34,7 @@ func NewOAuthHandler(oauthService *service.OAuthService) *OAuthHandler {
 
 // refreshSingleAccount refreshes credentials for a single OAuth account.
 // Returns (updatedAccount, warning, error) where warning is used for Antigravity ProjectIDMissing scenario.
-func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *service.Account) (*service.Account, string, error) {
+func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *domain.Account) (*domain.Account, string, error) {
 	if !account.IsOAuth() {
 		return nil, "", infraerrors.BadRequest("NOT_OAUTH", "cannot refresh non-OAuth account")
 	}
@@ -57,8 +61,8 @@ func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *serv
 				newCredentials[k] = v
 			}
 		}
-		newCredentials = service.NormalizeOpenAIPersonalAccessTokenCredentials(account, tokenInfo, newCredentials)
-	} else if account.Platform == service.PlatformGemini {
+		newCredentials = openaiupstream.NormalizeOpenAIPersonalAccessTokenCredentials(account, tokenInfo, newCredentials)
+	} else if account.Platform == domain.PlatformGemini {
 		tokenInfo, err := h.geminiOAuthService.RefreshAccountToken(ctx, account)
 		if err != nil {
 			return nil, "", fmt.Errorf("failed to refresh credentials: %w", err)
@@ -70,7 +74,7 @@ func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *serv
 				newCredentials[k] = v
 			}
 		}
-	} else if account.Platform == service.PlatformAntigravity {
+	} else if account.Platform == domain.PlatformAntigravity {
 		tokenInfo, err := h.antigravityOAuthService.RefreshAccountToken(ctx, account)
 		if err != nil {
 			return nil, "", err
@@ -93,7 +97,7 @@ func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *serv
 
 		// 如果 project_id 获取失败，更新凭证但不标记为 error
 		if tokenInfo.ProjectIDMissing {
-			updatedAccount, updateErr := h.adminService.UpdateAccount(ctx, account.ID, &service.UpdateAccountInput{
+			updatedAccount, updateErr := h.adminService.UpdateAccount(ctx, account.ID, &appadmin.UpdateAccountInput{
 				Credentials: newCredentials,
 			})
 			if updateErr != nil {
@@ -104,12 +108,12 @@ func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *serv
 		}
 
 		// 成功获取到 project_id，如果之前是 missing_project_id 错误则清除
-		if account.Status == service.StatusError && strings.Contains(account.ErrorMessage, "missing_project_id:") {
+		if account.Status == domain.StatusError && strings.Contains(account.ErrorMessage, "missing_project_id:") {
 			if _, clearErr := h.adminService.ClearAccountError(ctx, account.ID); clearErr != nil {
 				return nil, "", fmt.Errorf("failed to clear account error: %w", clearErr)
 			}
 		}
-	} else if account.Platform == service.PlatformGrok {
+	} else if account.Platform == domain.PlatformGrok {
 		if h.grokOAuthService == nil {
 			return nil, "", fmt.Errorf("grok oauth service is not configured")
 		}
@@ -118,7 +122,7 @@ func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *serv
 			return nil, "", fmt.Errorf("failed to refresh Grok credentials: %w", err)
 		}
 
-		newCredentials = service.MergeCredentials(account.Credentials, h.grokOAuthService.BuildAccountCredentials(tokenInfo))
+		newCredentials = domain.MergeCredentials(account.Credentials, h.grokOAuthService.BuildAccountCredentials(tokenInfo))
 		if baseURL := strings.TrimSpace(account.GetCredential("base_url")); baseURL != "" {
 			newCredentials["base_url"] = baseURL
 		}
@@ -148,7 +152,7 @@ func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *serv
 		}
 	}
 
-	updatedAccount, err := h.adminService.UpdateAccount(ctx, account.ID, &service.UpdateAccountInput{
+	updatedAccount, err := h.adminService.UpdateAccount(ctx, account.ID, &appadmin.UpdateAccountInput{
 		Credentials: newCredentials,
 	})
 	if err != nil {
@@ -249,16 +253,16 @@ func (h *AccountHandler) ApplyOAuthCredentials(c *gin.Context) {
 		response.ErrorFrom(c, infraerrors.BadRequest("NOT_OAUTH", "cannot apply oauth credentials to non-OAuth account"))
 		return
 	}
-	if err := service.ValidateOpenAILongContextBillingExtra(existing.Platform, req.Extra); err != nil {
+	if err := gatewaycore.ValidateOpenAILongContextBillingExtra(existing.Platform, req.Extra); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if err := service.ValidateOpenAIIgnoreDefaultServiceTierDowngradeAccountExtra(existing.Platform, existing.Type, req.Extra); err != nil {
+	if err := gatewaycore.ValidateOpenAIIgnoreDefaultServiceTierDowngradeAccountExtra(existing.Platform, existing.Type, req.Extra); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
 
-	updatedAccount, err := h.adminService.UpdateAccount(ctx, accountID, &service.UpdateAccountInput{
+	updatedAccount, err := h.adminService.UpdateAccount(ctx, accountID, &appadmin.UpdateAccountInput{
 		Type:        req.Type,
 		Credentials: req.Credentials,
 	})
@@ -363,7 +367,7 @@ func (h *OAuthHandler) ExchangeCode(c *gin.Context) {
 		return
 	}
 
-	tokenInfo, err := h.oauthService.ExchangeCode(c.Request.Context(), &service.ExchangeCodeInput{
+	tokenInfo, err := h.oauthService.ExchangeCode(c.Request.Context(), &claudeupstream.ExchangeCodeInput{
 		SessionID: req.SessionID,
 		Code:      req.Code,
 		ProxyID:   req.ProxyID,
@@ -385,7 +389,7 @@ func (h *OAuthHandler) ExchangeSetupTokenCode(c *gin.Context) {
 		return
 	}
 
-	tokenInfo, err := h.oauthService.ExchangeCode(c.Request.Context(), &service.ExchangeCodeInput{
+	tokenInfo, err := h.oauthService.ExchangeCode(c.Request.Context(), &claudeupstream.ExchangeCodeInput{
 		SessionID: req.SessionID,
 		Code:      req.Code,
 		ProxyID:   req.ProxyID,
@@ -413,7 +417,7 @@ func (h *OAuthHandler) CookieAuth(c *gin.Context) {
 		return
 	}
 
-	tokenInfo, err := h.oauthService.CookieAuth(c.Request.Context(), &service.CookieAuthInput{
+	tokenInfo, err := h.oauthService.CookieAuth(c.Request.Context(), &claudeupstream.CookieAuthInput{
 		SessionKey: req.SessionKey,
 		ProxyID:    req.ProxyID,
 		Scope:      "full",
@@ -435,7 +439,7 @@ func (h *OAuthHandler) SetupTokenCookieAuth(c *gin.Context) {
 		return
 	}
 
-	tokenInfo, err := h.oauthService.CookieAuth(c.Request.Context(), &service.CookieAuthInput{
+	tokenInfo, err := h.oauthService.CookieAuth(c.Request.Context(), &claudeupstream.CookieAuthInput{
 		SessionKey: req.SessionKey,
 		ProxyID:    req.ProxyID,
 		Scope:      "inference",
@@ -461,15 +465,15 @@ func (h *AccountHandler) SetPrivacy(c *gin.Context) {
 		response.NotFound(c, "Account not found")
 		return
 	}
-	if account.Type != service.AccountTypeOAuth {
+	if account.Type != domain.AccountTypeOAuth {
 		response.BadRequest(c, "Only OAuth accounts support privacy setting")
 		return
 	}
 	var mode string
 	switch account.Platform {
-	case service.PlatformOpenAI:
+	case domain.PlatformOpenAI:
 		mode = h.adminService.ForceOpenAIPrivacy(c.Request.Context(), account)
-	case service.PlatformAntigravity:
+	case domain.PlatformAntigravity:
 		mode = h.adminService.ForceAntigravityPrivacy(c.Request.Context(), account)
 	default:
 		response.BadRequest(c, "Only OpenAI and Antigravity OAuth accounts support privacy setting")
@@ -509,7 +513,7 @@ func (h *AccountHandler) RefreshTier(c *gin.Context) {
 		return
 	}
 
-	if account.Platform != service.PlatformGemini || account.Type != service.AccountTypeOAuth {
+	if account.Platform != domain.PlatformGemini || account.Type != domain.AccountTypeOAuth {
 		response.BadRequest(c, "Only Gemini OAuth accounts support tier refresh")
 		return
 	}
@@ -526,7 +530,7 @@ func (h *AccountHandler) RefreshTier(c *gin.Context) {
 		return
 	}
 
-	_, updateErr := h.adminService.UpdateAccount(ctx, accountID, &service.UpdateAccountInput{
+	_, updateErr := h.adminService.UpdateAccount(ctx, accountID, &appadmin.UpdateAccountInput{
 		Credentials: creds,
 		Extra:       extra,
 	})
@@ -558,7 +562,7 @@ func (h *AccountHandler) BatchRefreshTier(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	accounts := make([]*service.Account, 0)
+	accounts := make([]*domain.Account, 0)
 
 	if len(req.AccountIDs) == 0 {
 		allAccounts, _, err := h.adminService.ListAccounts(ctx, 1, 10000, "gemini", "oauth", "", "", 0, "", "name", "asc")
@@ -584,7 +588,7 @@ func (h *AccountHandler) BatchRefreshTier(c *gin.Context) {
 			if acc == nil {
 				continue
 			}
-			if acc.Platform != service.PlatformGemini || acc.Type != service.AccountTypeOAuth {
+			if acc.Platform != domain.PlatformGemini || acc.Type != domain.AccountTypeOAuth {
 				continue
 			}
 			oauthType, _ := acc.Credentials["oauth_type"].(string)
@@ -618,7 +622,7 @@ func (h *AccountHandler) BatchRefreshTier(c *gin.Context) {
 				return nil
 			}
 
-			_, updateErr := h.adminService.UpdateAccount(gctx, acc.ID, &service.UpdateAccountInput{
+			_, updateErr := h.adminService.UpdateAccount(gctx, acc.ID, &appadmin.UpdateAccountInput{
 				Credentials: creds,
 				Extra:       extra,
 			})

@@ -7,7 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -60,22 +65,22 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 	reqModel := strings.TrimSpace(modelResult.String())
 	ensureCompositeTargetPlatform(c, apiKey, reqModel)
 	if !compositeTargetPlatformAllowed(c, apiKey, reqModel,
-		service.PlatformOpenAI, service.PlatformGrok,
-		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformOllamaCloud,
+		domain.PlatformOpenAI, domain.PlatformGrok,
+		domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax,
+		domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformOllamaCloud,
 	) {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Model is not supported by this OpenAI-compatible endpoint for composite groups")
 		return
 	}
 
 	setOpsRequestContext(c, reqModel, false)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(false, false)))
-	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, reqModel, body); decision != nil && !decision.AllowNextStage {
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeFromLegacy(false, false)))
+	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIResponses, reqModel, body); decision != nil && !decision.AllowNextStage {
 		h.openAISecurityAuditError(c, decision)
 		return
 	}
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
-	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("openai_input_tokens.billing_eligibility_check_failed", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
@@ -87,7 +92,7 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
 	if compositePoolAttemptPolicyApplies(c, apiKey) {
-		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+		channelMapping = appbilling.ChannelMappingResult{MappedModel: reqModel}
 	}
 	routingModel := reqModel
 	forwardBody := body
@@ -95,20 +100,20 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 		routingModel = channelMapping.MappedModel
 		forwardBody = h.gatewayService.ReplaceModelInBody(body, routingModel)
 	}
-	c.Request = c.Request.WithContext(service.WithOpenAIProfitControlSuppressed(c.Request.Context()))
+	c.Request = c.Request.WithContext(appscheduler.WithOpenAIProfitControlSuppressed(c.Request.Context()))
 	requestPlatform := openAICompatibleRequestPlatform(c.Request.Context(), apiKey)
 	sessionHash := h.gatewayService.GenerateSessionHash(c, body)
 	var failedAccountIDs map[int64]struct{}
-	var lastFailoverErr *service.UpstreamFailoverError
+	var lastFailoverErr *domain.UpstreamFailoverError
 	switchCount := 0
 	for {
 		routingStart := time.Now()
 		selection, _, selectErr := h.gatewayService.SelectAccountWithSchedulerForCapability(
 			c.Request.Context(), apiKey.GroupID, "", sessionHash, routingModel, failedAccountIDs,
-			service.OpenAIUpstreamTransportAny, service.OpenAIEndpointCapabilityChatCompletions,
+			openaiws.OpenAIUpstreamTransportAny, domain.OpenAIEndpointCapabilityChatCompletions,
 			false, false, false, requestPlatform,
 		)
-		service.SetOpsLatencyMs(c, service.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
+		ops.SetOpsLatencyMs(c, ops.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
 		if selectErr != nil || selection == nil || selection.Account == nil {
 			if lastFailoverErr != nil {
 				h.handleFailoverExhausted(c, lastFailoverErr, false)
@@ -148,7 +153,7 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 			return
 		}
 
-		var failoverErr *service.UpstreamFailoverError
+		var failoverErr *domain.UpstreamFailoverError
 		if !errors.As(forwardErr, &failoverErr) || !failoverErr.IsOpenAIOAuthGatewayRateLimit() {
 			reqLog.Error("openai_input_tokens.forward_failed", zap.Int64("account_id", account.ID), zap.Error(forwardErr))
 			return
@@ -197,8 +202,8 @@ func (h *OpenAIGatewayHandler) GrokCountTokens(c *gin.Context) {
 	priorityAdmissionEnabled := priorityAdmissionActiveForRequest(c, h.concurrencyHelper)
 	reqLog := requestLogger(c, "handler.openai_gateway.grok_count_tokens")
 
-	bodyRef := service.NewRequestBodyRef(body)
-	parsedReq, err := service.ParseGatewayRequest(bodyRef, domain.PlatformAnthropic)
+	bodyRef := gatewayprotocol.NewRequestBodyRef(body)
+	parsedReq, err := gatewayprotocol.ParseGatewayRequest(bodyRef, domain.PlatformAnthropic)
 	if err != nil {
 		logRequestBodyParseFailure(reqLog, body, err)
 		h.anthropicErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
@@ -230,7 +235,7 @@ func (h *OpenAIGatewayHandler) GrokCountTokens(c *gin.Context) {
 		}
 	}
 
-	estimated, err := service.EstimateGrokCountTokens(parsedReq.Body.Bytes())
+	estimated, err := gatewaycore.EstimateGrokCountTokens(parsedReq.Body.Bytes())
 	if err != nil {
 		reqLog.Warn("grok_count_tokens.local_estimate_failed", zap.Error(err))
 		h.anthropicErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
@@ -238,7 +243,7 @@ func (h *OpenAIGatewayHandler) GrokCountTokens(c *gin.Context) {
 	}
 
 	setOpsRequestContext(c, parsedReq.Model, false)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(false, false)))
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeFromLegacy(false, false)))
 	c.JSON(http.StatusOK, gin.H{"input_tokens": estimated})
 }
 
@@ -295,8 +300,8 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 	h.concurrencyHelper.SetPriorityAdmissionPendingBytes(c, int64(len(body)))
 	priorityAdmissionEnabled := priorityAdmissionActiveForRequest(c, h.concurrencyHelper)
 
-	bodyRef := service.NewRequestBodyRef(body)
-	parsedReq, err := service.ParseGatewayRequest(bodyRef, domain.PlatformAnthropic)
+	bodyRef := gatewayprotocol.NewRequestBodyRef(body)
+	parsedReq, err := gatewayprotocol.ParseGatewayRequest(bodyRef, domain.PlatformAnthropic)
 	if err != nil {
 		logRequestBodyParseFailure(reqLog, body, err)
 		h.anthropicErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
@@ -311,19 +316,19 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 	reqModel := parsedReq.Model
 	ensureCompositeTargetPlatform(c, apiKey, reqModel)
 	if !compositeTargetPlatformAllowed(c, apiKey, reqModel,
-		service.PlatformOpenAI,
-		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformOllamaCloud,
+		domain.PlatformOpenAI,
+		domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax,
+		domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformOllamaCloud,
 	) {
 		h.anthropicErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Model is not supported by this OpenAI-compatible endpoint for composite groups")
 		return
 	}
-	routingModel := service.NormalizeOpenAICompatRequestedModel(reqModel)
+	routingModel := domain.NormalizeOpenAICompatRequestedModel(reqModel)
 	preferredMappedModel := resolveOpenAIMessagesDispatchMappedModelForContext(c, apiKey, reqModel)
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", parsedReq.Stream))
 
 	setOpsRequestContext(c, reqModel, false)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(false, false)))
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeFromLegacy(false, false)))
 	var streamStarted bool
 	if priorityAdmissionEnabled {
 		userRelease, acquireErr := h.concurrencyHelper.AcquireUserSlotWithWait(c, subject.UserID, subject.Concurrency, false, &streamStarted)
@@ -343,12 +348,12 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
 	if compositePoolAttemptPolicyApplies(c, apiKey) {
-		channelMapping = service.ChannelMappingResult{MappedModel: reqModel}
+		channelMapping = appbilling.ChannelMappingResult{MappedModel: reqModel}
 	}
 	mappedBodyForMessages := newOpenAIModelMappedBodyCache(body, h.gatewayService.ReplaceModelInBody)
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
-	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("openai_count_tokens.billing_eligibility_check_failed", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
@@ -368,7 +373,7 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 	defaultMappedModel := preferredMappedModel
 	requestPlatform := openAICompatibleRequestPlatform(c.Request.Context(), apiKey)
 	var failedAccountIDs map[int64]struct{}
-	var lastFailoverErr *service.UpstreamFailoverError
+	var lastFailoverErr *domain.UpstreamFailoverError
 	switchCount := 0
 
 	for {
@@ -380,16 +385,16 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 			sessionHash,
 			currentRoutingModel,
 			failedAccountIDs,
-			service.OpenAIUpstreamTransportAny,
-			service.OpenAIEndpointCapabilityChatCompletions,
+			openaiws.OpenAIUpstreamTransportAny,
+			domain.OpenAIEndpointCapabilityChatCompletions,
 			false,
 			false,
 			false,
 			requestPlatform,
 		)
-		service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
+		ops.SetOpsLatencyMs(c, ops.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
 		if selectErr != nil || selection == nil || selection.Account == nil {
-			if priorityAdmissionEnabled && errors.Is(selectErr, service.ErrPriorityAdmissionUnavailable) {
+			if priorityAdmissionEnabled && errors.Is(selectErr, appscheduler.ErrPriorityAdmissionUnavailable) {
 				reqLog.Warn("openai_count_tokens.priority_admission_unavailable", zap.Error(selectErr))
 				status, errType, code, message := concurrencyErrorResponseWithCode(selectErr, "account")
 				h.anthropicErrorResponseWithCode(c, status, errType, code, message)
@@ -428,7 +433,7 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 			waitedForAccount := !selection.Acquired
 			accountRelease, err = acquireAccountSelectionSlot(c, h.concurrencyHelper, selection, false, &streamStarted, reqLog, h.gatewayService, apiKey.GroupID, sessionHash)
 			if err != nil {
-				if errors.Is(err, service.ErrAccountSchedulingChanged) {
+				if errors.Is(err, gatewaycore.ErrAccountSchedulingChanged) {
 					addFailedAccountID(&failedAccountIDs, account.ID)
 					continue
 				}
@@ -457,7 +462,7 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 			return
 		}
 
-		var failoverErr *service.UpstreamFailoverError
+		var failoverErr *domain.UpstreamFailoverError
 		if !errors.As(forwardErr, &failoverErr) {
 			reqLog.Error("openai_count_tokens.forward_failed", zap.Int64("account_id", account.ID), zap.Error(forwardErr))
 			return

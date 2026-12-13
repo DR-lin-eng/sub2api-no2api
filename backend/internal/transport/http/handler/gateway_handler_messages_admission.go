@@ -6,7 +6,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -21,7 +25,7 @@ const (
 	messagesAccountRejected
 )
 
-func (h *GatewayHandler) interceptMessages(c *gin.Context, req *messagesRequest, selection *service.AccountSelectionResult) bool {
+func (h *GatewayHandler) interceptMessages(c *gin.Context, req *messagesRequest, selection *appscheduler.AccountSelectionResult) bool {
 	account := selection.Account
 	if account.IsInterceptWarmupEnabled() {
 		interceptType := detectInterceptType(req.body, req.model, req.parsed.MaxTokens, req.claudeCodeClient)
@@ -41,7 +45,7 @@ func (h *GatewayHandler) interceptMessages(c *gin.Context, req *messagesRequest,
 	return false
 }
 
-func (h *GatewayHandler) acquireMessagesAccount(c *gin.Context, req *messagesRequest, session messagesSession, groupID *int64, selection *service.AccountSelectionResult, fs *FailoverState, sessionLeases *service.SessionSlotLeases) (func(), messagesAccountAdmission) {
+func (h *GatewayHandler) acquireMessagesAccount(c *gin.Context, req *messagesRequest, session messagesSession, groupID *int64, selection *appscheduler.AccountSelectionResult, fs *FailoverState, sessionLeases *gatewaycore.SessionSlotLeases) (func(), messagesAccountAdmission) {
 	account := selection.Account
 	var err error
 	accountReleaseFunc := selection.ReleaseFunc
@@ -118,7 +122,7 @@ func (h *GatewayHandler) acquireMessagesAccount(c *gin.Context, req *messagesReq
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
 			}
-			if errors.Is(err, service.ErrAccountSchedulingChanged) {
+			if errors.Is(err, gatewaycore.ErrAccountSchedulingChanged) {
 				req.log.Info("gateway.account_reschedule_after_wait", zap.Int64("account_id", account.ID))
 				fs.ExcludeAccount(account.ID)
 				h.gatewayService.ReleaseSessionSlotLease(sessionLeases, account.ID)
@@ -129,7 +133,7 @@ func (h *GatewayHandler) acquireMessagesAccount(c *gin.Context, req *messagesReq
 			return nil, messagesAccountRejected
 		}
 	}
-	admissionCtx := service.ContextWithSelectionProfitGate(c.Request.Context(), selection)
+	admissionCtx := appscheduler.ContextWithSelectionProfitGate(c.Request.Context(), selection)
 	latest, vetoed, reason := h.gatewayService.GatewayProfitControlVetoLatest(admissionCtx, account)
 	if vetoed {
 		if accountReleaseFunc != nil {
@@ -157,7 +161,7 @@ func (h *GatewayHandler) acquireMessagesAccount(c *gin.Context, req *messagesReq
 }
 
 func (h *GatewayHandler) retryMessagesSelection(c *gin.Context, req *messagesRequest, session messagesSession, group messagesBillingGroup, fs *FailoverState, err error) bool {
-	if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+	if errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 		h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later", req.streamStarted)
 		return false
 	}
@@ -171,7 +175,7 @@ func (h *GatewayHandler) retryMessagesSelection(c *gin.Context, req *messagesReq
 			zap.Int64p("group_id", group.key.GroupID),
 			zap.String("platform", session.platform),
 		}
-		if session.platform != service.PlatformGemini {
+		if session.platform != domain.PlatformGemini {
 			fields = append(fields, zap.Bool("fallback_used", group.fallbackUsed))
 		}
 		req.log.Warn("gateway.select_account_no_available", append(fields, zap.Bool("model_not_found", cls.ModelNotFound), zap.Error(err))...)
@@ -185,7 +189,7 @@ func (h *GatewayHandler) retryMessagesSelection(c *gin.Context, req *messagesReq
 	action := fs.HandleSelectionExhausted(c.Request.Context())
 	switch action {
 	case FailoverContinue:
-		ctx := service.WithSingleAccountRetry(c.Request.Context(), true, h.metadataBridgeEnabled())
+		ctx := domain.WithSingleAccountRetry(c.Request.Context(), true, h.metadataBridgeEnabled())
 		c.Request = c.Request.WithContext(ctx)
 		return true
 	case FailoverCanceled:
@@ -201,7 +205,7 @@ func (h *GatewayHandler) retryMessagesSelection(c *gin.Context, req *messagesReq
 	}
 }
 
-func (h *GatewayHandler) retryMessagesAccount(c *gin.Context, req *messagesRequest, fs *FailoverState, account *service.Account, errorPlatform string, writerSizeBeforeForward int, failoverErr *service.UpstreamFailoverError, sessionLeases *service.SessionSlotLeases) bool {
+func (h *GatewayHandler) retryMessagesAccount(c *gin.Context, req *messagesRequest, fs *FailoverState, account *domain.Account, errorPlatform string, writerSizeBeforeForward int, failoverErr *domain.UpstreamFailoverError, sessionLeases *gatewaycore.SessionSlotLeases) bool {
 	if h.gatewayService.IsDistillationGroupRequest(c, account) {
 		h.handleFailoverExhausted(c, failoverErr, account.Platform, req.streamStarted)
 		return false
@@ -227,7 +231,7 @@ func (h *GatewayHandler) retryMessagesAccount(c *gin.Context, req *messagesReque
 	return false
 }
 
-func (h *GatewayHandler) logMessagesForwardError(c *gin.Context, req *messagesRequest, account *service.Account, writerSizeBeforeForward int, err error) {
+func (h *GatewayHandler) logMessagesForwardError(c *gin.Context, req *messagesRequest, account *domain.Account, writerSizeBeforeForward int, err error) {
 	upstreamErrorAlreadyCommunicated := compositePoolDelegatedForwardErrorAlreadyCommunicated(c, req.delegatedForward, writerSizeBeforeForward, err)
 	wroteFallback := false
 	if !upstreamErrorAlreadyCommunicated {
@@ -259,7 +263,7 @@ func (h *GatewayHandler) resolveMessagesSession(c *gin.Context, req *messagesReq
 	req.parsed.GroupID = req.key.GroupID
 
 	// 计算粘性会话hash
-	req.parsed.SessionContext = &service.SessionContext{
+	req.parsed.SessionContext = &gatewayprotocol.SessionContext{
 		ClientIP:  ip.GetClientIP(c),
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  req.key.ID,
@@ -276,13 +280,13 @@ func (h *GatewayHandler) resolveMessagesSession(c *gin.Context, req *messagesReq
 	platform := ""
 	if forcePlatform, ok := middleware2.GetForcePlatformFromContext(c); ok {
 		platform = forcePlatform
-	} else if resolvedPlatform, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context()); ok {
+	} else if resolvedPlatform, ok := approuting.ResolvedTargetPlatformFromContext(c.Request.Context()); ok {
 		platform = resolvedPlatform
 	} else if req.key.Group != nil {
 		platform = req.key.Group.Platform
 	}
 	sessionKey := sessionHash
-	if platform == service.PlatformGemini && sessionHash != "" {
+	if platform == domain.PlatformGemini && sessionHash != "" {
 		sessionKey = "gemini:" + sessionHash
 	}
 
@@ -300,7 +304,7 @@ func (h *GatewayHandler) resolveMessagesSession(c *gin.Context, req *messagesReq
 			if req.key.GroupID != nil {
 				prefetchedGroupID = *req.key.GroupID
 			}
-			ctx := service.WithPrefetchedStickySession(c.Request.Context(), sessionBoundAccountID, prefetchedGroupID, h.metadataBridgeEnabled())
+			ctx := domain.WithPrefetchedStickySession(c.Request.Context(), sessionBoundAccountID, prefetchedGroupID, h.metadataBridgeEnabled())
 			c.Request = c.Request.WithContext(ctx)
 		}
 	} else {
@@ -312,7 +316,7 @@ func (h *GatewayHandler) resolveMessagesSession(c *gin.Context, req *messagesReq
 	return messagesSession{platform: platform, key: sessionKey, boundAccountID: sessionBoundAccountID, bound: hasBoundSession}
 }
 
-func (h *GatewayHandler) commitMessagesStickySession(c *gin.Context, req *messagesRequest, session messagesSession, groupID *int64, account *service.Account, attemptedAccountIDs []int64) {
+func (h *GatewayHandler) commitMessagesStickySession(c *gin.Context, req *messagesRequest, session messagesSession, groupID *int64, account *domain.Account, attemptedAccountIDs []int64) {
 	// 绑定粘性会话（成功转发后原子 CAS 绑定/刷新，不覆盖并发请求的新绑定）
 	// - 无现有绑定（首次请求）：若未被并发请求改绑则创建绑定
 	// - 选中账号与原粘性账号一致：仅当仍指向该账号时刷新 TTL

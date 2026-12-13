@@ -29,9 +29,9 @@ main / core routes
 - 用户可见文案进入 `src/core/i18n/locales/`，同步所有受支持语言。
 - 新增 `v-html` 或非空 `innerHTML` 前必须先建立专用清洗 owner，并同步更新动态 HTML 安全门禁；不得直接渲染 API、设置、URL、storage 或消息返回的原始 HTML。
 
-`src/api/index.ts`、`src/api/admin/index.ts` 和 `src/stores/index.ts` 是旧导入的过渡兼容 barrel。新代码直接导入 owner 路径；除维持既有导入兼容外，不要把新功能继续注册到这些 barrel，也不要为旧目录再创建平行实现。旧导入全部迁移并通过回归验证前不得移除兼容导出。
+顶层 `@/api`、`@/api/admin`、`@/stores` 汇总导出已移除。直接导入所属 feature 数据源、公开入口或 core 模块。
 
-存量旧 barrel 和跨 feature 私有 `presentation` 导入逐条登记在 `eslint/architecture-debt-baseline.cjs`。ESLint 会拒绝新增债务，也会在旧引用迁移后要求删除对应基线项；不要为通过检查而扩大该文件。`domain`、`data` 的相对导入同样受反向依赖检查，不能用相对路径绕过 owner 边界。
+`eslint/architecture-boundaries.cjs` 直接拒绝旧导入和跨 feature 私有 `presentation` 依赖。`domain`、`data` 的相对导入同样受反向依赖检查。
 
 不要在页面中创建新的 Axios client、token 刷新队列或权限事实源。前端 guard 和菜单隐藏只负责体验，后端必须执行真实权限校验。
 

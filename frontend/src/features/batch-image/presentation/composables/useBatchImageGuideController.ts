@@ -4,7 +4,7 @@ import type { SelectOption } from '@/common/widgets/forms/Select.vue'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { getPersistedPageSize, setPersistedPageSize } from '@/common/composables/usePersistedPageSize'
 import { useAppStore } from '@/core/stores/appStore'
-import { keysAPI } from '@/api'
+import { keysAPI } from '@/features/keys/data/datasources/keysDatasource'
 import {
   cancelBatchImageJob,
   deleteBatchImageJobRecord,

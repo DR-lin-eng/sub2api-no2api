@@ -4,7 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -65,12 +66,12 @@ func openAIOAuthGatewayRateLimitKeys(accountID int64) (string, string) {
 	return prefix + ":bucket", prefix + ":seen"
 }
 
-func (c *gatewayCache) AdmitOpenAIOAuthGatewayRequest(ctx context.Context, accountID int64, requestKey string, rpm, burst int) (service.OpenAIOAuthGatewayRateLimitDecision, error) {
+func (c *gatewayCache) AdmitOpenAIOAuthGatewayRequest(ctx context.Context, accountID int64, requestKey string, rpm, burst int) (domain.OpenAIOAuthGatewayRateLimitDecision, error) {
 	if c == nil || c.rdb == nil {
-		return service.OpenAIOAuthGatewayRateLimitDecision{}, fmt.Errorf("openai oauth gateway limiter cache is unavailable")
+		return domain.OpenAIOAuthGatewayRateLimitDecision{}, fmt.Errorf("openai oauth gateway limiter cache is unavailable")
 	}
 	if accountID <= 0 || requestKey == "" || rpm <= 0 || burst <= 0 {
-		return service.OpenAIOAuthGatewayRateLimitDecision{}, fmt.Errorf("invalid openai oauth gateway limiter request")
+		return domain.OpenAIOAuthGatewayRateLimitDecision{}, fmt.Errorf("invalid openai oauth gateway limiter request")
 	}
 	bucketKey, seenKey := openAIOAuthGatewayRateLimitKeys(accountID)
 	values, err := openAIOAuthGatewayRateLimitScript.Run(
@@ -82,16 +83,16 @@ func (c *gatewayCache) AdmitOpenAIOAuthGatewayRequest(ctx context.Context, accou
 		burst,
 	).Int64Slice()
 	if err != nil {
-		return service.OpenAIOAuthGatewayRateLimitDecision{}, err
+		return domain.OpenAIOAuthGatewayRateLimitDecision{}, err
 	}
 	if len(values) != 3 {
-		return service.OpenAIOAuthGatewayRateLimitDecision{}, fmt.Errorf("invalid openai oauth gateway limiter response")
+		return domain.OpenAIOAuthGatewayRateLimitDecision{}, fmt.Errorf("invalid openai oauth gateway limiter response")
 	}
-	return service.OpenAIOAuthGatewayRateLimitDecision{
+	return domain.OpenAIOAuthGatewayRateLimitDecision{
 		Allowed:           values[0] == 1,
 		RetryAfterSeconds: int(values[1]),
 		Existing:          values[2] == 1,
 	}, nil
 }
 
-var _ service.OpenAIOAuthGatewayRateLimitCache = (*gatewayCache)(nil)
+var _ ports.OpenAIOAuthGatewayRateLimitCache = (*gatewayCache)(nil)

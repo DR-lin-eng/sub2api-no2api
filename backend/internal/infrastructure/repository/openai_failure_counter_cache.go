@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -23,7 +23,7 @@ type openAIFailureCounterCache struct {
 	rdb *redis.Client
 }
 
-func NewOpenAIFailureCounterCache(rdb *redis.Client) service.OpenAIFailureCounterCache {
+func NewOpenAIFailureCounterCache(rdb *redis.Client) ports.OpenAIFailureCounterCache {
 	return &openAIFailureCounterCache{rdb: rdb}
 }
 

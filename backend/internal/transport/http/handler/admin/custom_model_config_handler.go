@@ -7,7 +7,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appcatalog "github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 	"github.com/gin-gonic/gin"
@@ -16,16 +17,16 @@ import (
 const maxCustomModelConfigBodyBytes = 256 << 10
 
 type CustomModelConfigHandler struct {
-	service *service.CustomModelConfigService
+	service *appcatalog.CustomModelConfigService
 }
 
-func NewCustomModelConfigHandler(configService *service.CustomModelConfigService) *CustomModelConfigHandler {
+func NewCustomModelConfigHandler(configService *appcatalog.CustomModelConfigService) *CustomModelConfigHandler {
 	return &CustomModelConfigHandler{service: configService}
 }
 
 func (h *CustomModelConfigHandler) List(c *gin.Context) {
 	var (
-		items []service.CustomModelConfig
+		items []domain.CustomModelConfig
 		err   error
 	)
 	if c.Query("runtime") == "1" {
@@ -49,7 +50,7 @@ func (h *CustomModelConfigHandler) Create(c *gin.Context) {
 	if !bindCustomModelJSON(c, &req) {
 		return
 	}
-	item, err := h.service.Create(c.Request.Context(), service.CreateCustomModelConfigInput{
+	item, err := h.service.Create(c.Request.Context(), domain.CreateCustomModelConfigInput{
 		ModelName:    req.ModelName,
 		PrefixMatch:  req.PrefixMatch,
 		Capabilities: req.Capabilities,
@@ -88,7 +89,7 @@ func (h *CustomModelConfigHandler) Update(c *gin.Context) {
 		response.BadRequest(c, "media_limits must be an object or null")
 		return
 	}
-	input := service.UpdateCustomModelConfigInput{
+	input := domain.UpdateCustomModelConfigInput{
 		PrefixMatch:    req.PrefixMatch,
 		Capabilities:   req.Capabilities,
 		VideoAPIType:   videoAPIType,
@@ -162,7 +163,7 @@ func (h *CustomModelConfigHandler) CreateTemplate(c *gin.Context) {
 	if !bindCustomModelJSON(c, &req) {
 		return
 	}
-	item, err := h.service.CreateTemplate(c.Request.Context(), service.CreateCustomModelRequestTemplateInput{
+	item, err := h.service.CreateTemplate(c.Request.Context(), domain.CreateCustomModelRequestTemplateInput{
 		Name:           req.Name,
 		Description:    req.Description,
 		RequestAdapter: req.RequestAdapter,
@@ -189,7 +190,7 @@ func (h *CustomModelConfigHandler) UpdateTemplate(c *gin.Context) {
 		response.BadRequest(c, "attributes must be an object or null")
 		return
 	}
-	input := service.UpdateCustomModelRequestTemplateInput{
+	input := domain.UpdateCustomModelRequestTemplateInput{
 		Name:           req.Name,
 		Description:    req.Description,
 		RequestAdapter: req.RequestAdapter,

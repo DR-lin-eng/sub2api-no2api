@@ -7,7 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -21,18 +25,18 @@ import (
 
 // UsageHandler handles admin usage-related requests
 type UsageHandler struct {
-	usageService   *service.UsageService
-	apiKeyService  *service.APIKeyService
-	adminService   service.AdminService
-	cleanupService *service.UsageCleanupService
+	usageService   *appbilling.UsageService
+	apiKeyService  *identity.APIKeyService
+	adminService   appadmin.AdminService
+	cleanupService *appbilling.UsageCleanupService
 }
 
 // NewUsageHandler creates a new admin usage handler
 func NewUsageHandler(
-	usageService *service.UsageService,
-	apiKeyService *service.APIKeyService,
-	adminService service.AdminService,
-	cleanupService *service.UsageCleanupService,
+	usageService *appbilling.UsageService,
+	apiKeyService *identity.APIKeyService,
+	adminService appadmin.AdminService,
+	cleanupService *appbilling.UsageCleanupService,
 ) *UsageHandler {
 	return &UsageHandler{
 		usageService:   usageService,
@@ -116,7 +120,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 	var requestType *int16
 	var stream *bool
 	if requestTypeStr := strings.TrimSpace(c.Query("request_type")); requestTypeStr != "" {
-		parsed, err := service.ParseUsageRequestType(requestTypeStr)
+		parsed, err := appbilling.ParseUsageRequestType(requestTypeStr)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return
@@ -273,7 +277,7 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 	var requestType *int16
 	var stream *bool
 	if requestTypeStr := strings.TrimSpace(c.Query("request_type")); requestTypeStr != "" {
-		parsed, err := service.ParseUsageRequestType(requestTypeStr)
+		parsed, err := appbilling.ParseUsageRequestType(requestTypeStr)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return
@@ -547,7 +551,7 @@ func (h *UsageHandler) CreateCleanupTask(c *gin.Context) {
 	var requestType *int16
 	stream := req.Stream
 	if req.RequestType != nil {
-		parsed, err := service.ParseUsageRequestType(*req.RequestType)
+		parsed, err := appbilling.ParseUsageRequestType(*req.RequestType)
 		if err != nil {
 			response.BadRequest(c, err.Error())
 			return
@@ -557,7 +561,7 @@ func (h *UsageHandler) CreateCleanupTask(c *gin.Context) {
 		stream = nil
 	}
 
-	filters := service.UsageCleanupFilters{
+	filters := domain.UsageCleanupFilters{
 		StartTime:   startTime,
 		EndTime:     endTime,
 		UserID:      req.UserID,
@@ -596,7 +600,7 @@ func (h *UsageHandler) CreateCleanupTask(c *gin.Context) {
 	}
 	var requestTypeName any
 	if filters.RequestType != nil {
-		requestTypeName = service.RequestTypeFromInt16(*filters.RequestType).String()
+		requestTypeName = appbilling.RequestTypeFromInt16(*filters.RequestType).String()
 	}
 	var billingType any
 	if filters.BillingType != nil {
@@ -610,7 +614,7 @@ func (h *UsageHandler) CreateCleanupTask(c *gin.Context) {
 		OperatorID: subject.UserID,
 		Body:       req,
 	}
-	executeAdminIdempotentJSON(c, "admin.usage.cleanup_tasks.create", idempotencyPayload, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.usage.cleanup_tasks.create", idempotencyPayload, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		logger.LegacyPrintf("handler.admin.usage", "[UsageCleanup] 请求创建清理任务: operator=%d start=%s end=%s user_id=%v api_key_id=%v account_id=%v group_id=%v model=%v request_type=%v stream=%v billing_type=%v tz=%q",
 			subject.UserID,
 			filters.StartTime.Format(time.RFC3339),
@@ -661,5 +665,5 @@ func (h *UsageHandler) CancelCleanupTask(c *gin.Context) {
 		return
 	}
 	logger.LegacyPrintf("handler.admin.usage", "[UsageCleanup] 清理任务已取消: task=%d operator=%d", taskID, subject.UserID)
-	response.Success(c, gin.H{"id": taskID, "status": service.UsageCleanupStatusCanceled})
+	response.Success(c, gin.H{"id": taskID, "status": domain.UsageCleanupStatusCanceled})
 }

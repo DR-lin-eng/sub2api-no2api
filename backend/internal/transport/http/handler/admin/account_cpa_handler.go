@@ -6,7 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -38,7 +39,7 @@ func (h *AccountHandler) TestCPAConnection(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	result, err := h.concurrencyService.TestCPACapacity(c.Request.Context(), account, service.CPATestInput{
+	result, err := h.concurrencyService.TestCPACapacity(c.Request.Context(), account, appscheduler.CPATestInput{
 		UseAccountBaseURL:          req.UseAccountBaseURL,
 		BaseURL:                    strings.TrimSpace(req.BaseURL),
 		ManagementURL:              strings.TrimSpace(req.ManagementURL),
@@ -73,16 +74,16 @@ func (h *AccountHandler) SyncCPACapacity(c *gin.Context) {
 	response.Success(c, status)
 }
 
-func (h *AccountHandler) getCPACapacityStatus(ctx context.Context, account *service.Account) *service.CPACapacityStatus {
-	if h == nil || h.concurrencyService == nil || account == nil || !service.IsCPAModeEnabled(account) {
+func (h *AccountHandler) getCPACapacityStatus(ctx context.Context, account *domain.Account) *appscheduler.CPACapacityStatus {
+	if h == nil || h.concurrencyService == nil || account == nil || !appscheduler.IsCPAModeEnabled(account) {
 		return nil
 	}
 	status, _ := h.concurrencyService.GetCPACapacityStatus(ctx, account)
 	return status
 }
 
-func (h *AccountHandler) getCPACapacityStatuses(ctx context.Context, accounts []service.Account) map[int64]*service.CPACapacityStatus {
-	result := make(map[int64]*service.CPACapacityStatus)
+func (h *AccountHandler) getCPACapacityStatuses(ctx context.Context, accounts []domain.Account) map[int64]*appscheduler.CPACapacityStatus {
+	result := make(map[int64]*appscheduler.CPACapacityStatus)
 	if h == nil || h.concurrencyService == nil || len(accounts) == 0 {
 		return result
 	}
@@ -91,7 +92,7 @@ func (h *AccountHandler) getCPACapacityStatuses(ctx context.Context, accounts []
 	sem := make(chan struct{}, 8)
 	for index := range accounts {
 		account := &accounts[index]
-		if !service.IsCPAModeEnabled(account) {
+		if !appscheduler.IsCPAModeEnabled(account) {
 			continue
 		}
 		wg.Add(1)

@@ -9,11 +9,11 @@ import ChannelsPage from '../presentation/pages/ChannelsPage.vue'
 const { create, groups, syncModels, showError } = vi.hoisted(() => ({
   create: vi.fn(), groups: vi.fn(), syncModels: vi.fn(), showError: vi.fn(),
 }))
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    channels: { list: async () => ({ items: [], total: 0 }), create, syncPricingModels: syncModels },
-    settings: { getWebSearchEmulationConfig: async () => ({ enabled: true, providers: [{}] }) },
-  },
+vi.mock('@/features/admin-channels/data/datasources/adminChannelsDatasource', () => ({
+  default: { list: async () => ({ items: [], total: 0 }), create, syncPricingModels: syncModels },
+}))
+vi.mock('@/features/admin-settings/data/datasources/adminSettingsQueries', () => ({
+  getWebSearchEmulationConfig: async () => ({ enabled: true, providers: [{}] }),
 }))
 vi.mock('@/features/admin-groups/data/datasources/adminGroupQueries', () => ({ getAll: groups }))
 vi.mock('@/core/stores/appStore', () => ({ useAppStore: () => ({ showError, showSuccess: vi.fn() }) }))

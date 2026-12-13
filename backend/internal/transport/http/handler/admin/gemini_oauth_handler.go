@@ -4,17 +4,17 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
 )
 
 type GeminiOAuthHandler struct {
-	geminiOAuthService *service.GeminiOAuthService
+	geminiOAuthService *geminiupstream.GeminiOAuthService
 }
 
-func NewGeminiOAuthHandler(geminiOAuthService *service.GeminiOAuthService) *GeminiOAuthHandler {
+func NewGeminiOAuthHandler(geminiOAuthService *geminiupstream.GeminiOAuthService) *GeminiOAuthHandler {
 	return &GeminiOAuthHandler{geminiOAuthService: geminiOAuthService}
 }
 
@@ -107,7 +107,7 @@ func (h *GeminiOAuthHandler) ExchangeCode(c *gin.Context) {
 		return
 	}
 
-	tokenInfo, err := h.geminiOAuthService.ExchangeCode(c.Request.Context(), &service.GeminiExchangeCodeInput{
+	tokenInfo, err := h.geminiOAuthService.ExchangeCode(c.Request.Context(), &geminiupstream.GeminiExchangeCodeInput{
 		SessionID: req.SessionID,
 		State:     req.State,
 		Code:      req.Code,

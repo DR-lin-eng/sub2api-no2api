@@ -117,51 +117,6 @@ const {
 
 const localeRef = vi.hoisted(() => ({ value: "zh-CN" }));
 
-vi.mock("@/api", () => ({
-  adminAPI: {
-    settings: {
-      getSettings,
-      updateSettings,
-      getWebSearchEmulationConfig,
-      updateWebSearchEmulationConfig,
-      getAdminApiKey,
-      getOverloadCooldownSettings,
-      getRateLimit429CooldownSettings,
-      updateRateLimit429CooldownSettings,
-      getOpenAIImagesOAuthUnavailableCooldownSettings,
-      updateOpenAIImagesOAuthUnavailableCooldownSettings,
-      getOAuth401CleanupSettings,
-      updateOAuth401CleanupSettings,
-      getGlobalTempUnschedulableSettings,
-      updateGlobalTempUnschedulableSettings,
-      getPanelRateLimitSettings,
-      updatePanelRateLimitSettings,
-      getStreamTimeoutSettings,
-      updateStreamTimeoutSettings,
-      getRectifierSettings,
-      getBetaPolicySettings,
-    },
-    accounts: {
-      getUpstreamBillingProbeSettings,
-      updateUpstreamBillingProbeSettings,
-      getOllamaCloudUsageSettings,
-      updateOllamaCloudUsageSettings,
-    },
-    groups: {
-      getAll: getGroups,
-    },
-    proxies: {
-      list: listProxies,
-    },
-    payment: {
-      getProviders,
-      updateProvider,
-      createProvider,
-      deleteProvider,
-    },
-  },
-}));
-
 vi.mock(
   "@/features/admin-settings/data/datasources/adminSettingsQueries",
   async (importOriginal) => {
@@ -295,16 +250,6 @@ vi.mock(
     return { affiliatesAPI, default: affiliatesAPI };
   },
 );
-
-vi.mock("@/stores", () => ({
-  useAppStore: () => ({
-    showError,
-    showSuccess,
-    showWarning: vi.fn(),
-    showInfo: vi.fn(),
-    fetchPublicSettings,
-  }),
-}));
 
 vi.mock("@/core/stores/appStore", () => ({
   useAppStore: () => ({

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -34,4 +34,4 @@ func (c *gatewayCache) CompareAndSwapOpenAIIntegrityState(ctx context.Context, k
 	return err == nil && value == 1, err
 }
 
-var _ service.OpenAIIntegrityStateCache = (*gatewayCache)(nil)
+var _ ports.OpenAIIntegrityStateCache = (*gatewayCache)(nil)

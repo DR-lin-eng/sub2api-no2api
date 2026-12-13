@@ -9,7 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	coderws "github.com/coder/websocket"
@@ -29,7 +32,7 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		h.errorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")
 		return
 	}
-	if apiKey.Group == nil || (apiKey.Group.Platform != service.PlatformOpenAI && apiKey.Group.Platform != service.PlatformComposite) {
+	if apiKey.Group == nil || (apiKey.Group.Platform != domain.PlatformOpenAI && apiKey.Group.Platform != domain.PlatformComposite) {
 		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Live is not supported for this platform")
 		return
 	}
@@ -43,12 +46,12 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		return
 	}
 	model := strings.TrimSpace(gjson.GetBytes(request.Session, "model").String())
-	if !compositeTargetPlatformAllowed(c, apiKey, model, service.PlatformOpenAI) {
+	if !compositeTargetPlatformAllowed(c, apiKey, model, domain.PlatformOpenAI) {
 		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Live only supports OpenAI models for Composite groups")
 		return
 	}
-	if upstreamModel, ok := service.ResolvedUpstreamModelFromContext(c.Request.Context()); ok && upstreamModel != "" && upstreamModel != model {
-		request.Session = service.RewriteCompositeRequestModel(request.Session, "model", upstreamModel)
+	if upstreamModel, ok := approuting.ResolvedUpstreamModelFromContext(c.Request.Context()); ok && upstreamModel != "" && upstreamModel != model {
+		request.Session = approuting.RewriteCompositeRequestModel(request.Session, "model", upstreamModel)
 		model = upstreamModel
 	}
 	reqLog := requestLogger(
@@ -63,7 +66,7 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		reqLog,
 		apiKey,
 		subject,
-		service.ContentModerationProtocolOpenAIResponses,
+		domain.ContentModerationProtocolOpenAIResponses,
 		model,
 		request.Session,
 	); decision != nil && !decision.AllowNextStage {
@@ -82,7 +85,7 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 		apiKey,
 		apiKey.Group,
 		subscription,
-		service.QuotaPlatform(c.Request.Context(), apiKey),
+		gatewaycore.QuotaPlatform(c.Request.Context(), apiKey),
 	); err != nil {
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
@@ -110,7 +113,7 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 	defer userRelease()
 	if err := h.billingCacheService.CheckBillingEligibility(
 		c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription,
-		service.QuotaPlatform(c.Request.Context(), apiKey),
+		gatewaycore.QuotaPlatform(c.Request.Context(), apiKey),
 	); err != nil {
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
@@ -137,18 +140,18 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 	c.Data(http.StatusOK, "application/sdp", created.SDP)
 }
 
-func parseLiveCallRequest(c *gin.Context) (*service.LiveCallRequest, error) {
+func parseLiveCallRequest(c *gin.Context) (*gatewaycore.LiveCallRequest, error) {
 	contentType := strings.ToLower(c.GetHeader("Content-Type"))
 	if strings.HasPrefix(contentType, "multipart/form-data") {
 		sdp := c.PostForm("sdp")
 		session := json.RawMessage(c.PostForm("session"))
-		request := &service.LiveCallRequest{SDP: sdp, Session: session}
-		if err := service.ValidateLiveCallRequest(request); err != nil {
+		request := &gatewaycore.LiveCallRequest{SDP: sdp, Session: session}
+		if err := gatewaycore.ValidateLiveCallRequest(request); err != nil {
 			return nil, err
 		}
 		return request, nil
 	}
-	var request service.LiveCallRequest
+	var request gatewaycore.LiveCallRequest
 	decoder := json.NewDecoder(c.Request.Body)
 	if err := decoder.Decode(&request); err != nil {
 		return nil, errors.New("request body must be valid JSON")
@@ -156,7 +159,7 @@ func parseLiveCallRequest(c *gin.Context) (*service.LiveCallRequest, error) {
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return nil, errors.New("request body must contain one JSON object")
 	}
-	if err := service.ValidateLiveCallRequest(&request); err != nil {
+	if err := gatewaycore.ValidateLiveCallRequest(&request); err != nil {
 		return nil, err
 	}
 	return &request, nil
@@ -175,16 +178,16 @@ func liveSidebandLocation(fullPath, callID string) string {
 
 func liveCallIdentity(
 	c *gin.Context,
-	apiKey *service.APIKey,
+	apiKey *domain.APIKey,
 	userID int64,
-	subscription *service.UserSubscription,
-) service.LiveCallIdentity {
+	subscription *domain.UserSubscription,
+) gatewaycore.LiveCallIdentity {
 	var subscriptionID *int64
 	if subscription != nil {
 		value := subscription.ID
 		subscriptionID = &value
 	}
-	return service.LiveCallIdentity{
+	return gatewaycore.LiveCallIdentity{
 		APIKeyID:        apiKey.ID,
 		UserID:          userID,
 		GroupID:         apiKey.GroupID,
@@ -197,17 +200,17 @@ func liveCallIdentity(
 
 func (h *OpenAIGatewayHandler) writeLiveCreateError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, service.ErrLiveConcurrencyFull):
+	case errors.Is(err, appscheduler.ErrLiveConcurrencyFull):
 		h.errorResponse(c, http.StatusTooManyRequests, "rate_limit_error", "Live concurrency limit reached")
-	case errors.Is(err, service.ErrLiveUnavailable):
+	case errors.Is(err, appscheduler.ErrLiveUnavailable):
 		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Live is unavailable")
 	default:
-		var attestationErr *service.LiveAttestationUnavailableError
+		var attestationErr *gatewaycore.LiveAttestationUnavailableError
 		if errors.As(err, &attestationErr) {
 			h.errorResponse(c, http.StatusServiceUnavailable, "api_error", attestationErr.Error())
 			return
 		}
-		var upstreamErr *service.UpstreamFailoverError
+		var upstreamErr *domain.UpstreamFailoverError
 		if errors.As(err, &upstreamErr) && upstreamErr.IsOpenAIOAuthGatewayRateLimit() {
 			copyFailoverRetryAfter(c, upstreamErr.ResponseHeaders)
 			status := upstreamErr.ClientStatusCode
@@ -244,14 +247,14 @@ func (h *OpenAIGatewayHandler) LiveSideband(c *gin.Context) {
 		h.errorResponse(c, http.StatusForbidden, "permission_error", "Live is not enabled for this group")
 		return
 	}
-	identity := service.LiveCallIdentity{
+	identity := gatewaycore.LiveCallIdentity{
 		APIKeyID: apiKey.ID,
 		UserID:   subject.UserID,
 		GroupID:  apiKey.GroupID,
 	}
 	record, err := h.gatewayService.GetLiveCallForIdentity(c.Request.Context(), c.Param("call_id"), identity)
 	if err != nil {
-		if errors.Is(err, service.ErrLiveIdentityMismatch) {
+		if errors.Is(err, appscheduler.ErrLiveIdentityMismatch) {
 			h.errorResponse(c, http.StatusForbidden, "permission_error", "Live call belongs to another identity")
 			return
 		}
@@ -272,9 +275,9 @@ func (h *OpenAIGatewayHandler) LiveSideband(c *gin.Context) {
 	_ = downstream.Close(coderws.StatusNormalClosure, "")
 }
 
-func liveEnabledForAPIKey(apiKey *service.APIKey) bool {
+func liveEnabledForAPIKey(apiKey *domain.APIKey) bool {
 	return apiKey != nil &&
 		apiKey.Group != nil &&
-		(apiKey.Group.Platform == service.PlatformOpenAI || apiKey.Group.Platform == service.PlatformComposite) &&
+		(apiKey.Group.Platform == domain.PlatformOpenAI || apiKey.Group.Platform == domain.PlatformComposite) &&
 		apiKey.Group.AllowLive
 }

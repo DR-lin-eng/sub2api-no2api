@@ -5,7 +5,7 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 )
 
@@ -45,7 +45,7 @@ func (r *accountRepository) buildFilteredAccountQuery(ctx context.Context, opts 
 	return q, nil
 }
 
-func (r *accountRepository) listAccountsPaginated(ctx context.Context, q *dbent.AccountQuery, params pagination.PaginationParams) ([]service.Account, *pagination.PaginationResult, error) {
+func (r *accountRepository) listAccountsPaginated(ctx context.Context, q *dbent.AccountQuery, params pagination.PaginationParams) ([]domain.Account, *pagination.PaginationResult, error) {
 	// Clone before Count so interceptor-appended predicates (SoftDeleteMixin's
 	// deleted_at IS NULL) don't accumulate on the shared builder and pollute the
 	// subsequent list query. Same pattern used in group_repo/promo_code_repo/user_repo
@@ -72,11 +72,11 @@ func (r *accountRepository) listAccountsPaginated(ctx context.Context, q *dbent.
 	return outAccounts, paginationResultFromTotal(int64(total), params), nil
 }
 
-func (r *accountRepository) List(ctx context.Context, params pagination.PaginationParams) ([]service.Account, *pagination.PaginationResult, error) {
+func (r *accountRepository) List(ctx context.Context, params pagination.PaginationParams) ([]domain.Account, *pagination.PaginationResult, error) {
 	return r.ListWithFilters(ctx, params, "", "", "", "", 0, "")
 }
 
-func (r *accountRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, platform, accountType, status, search string, groupID int64, privacyMode string) ([]service.Account, *pagination.PaginationResult, error) {
+func (r *accountRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, platform, accountType, status, search string, groupID int64, privacyMode string) ([]domain.Account, *pagination.PaginationResult, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:    platform,
 		accountType: accountType,
@@ -97,7 +97,7 @@ func (r *accountRepository) ListWithFeatureFilters(
 	platform, accountType, status, search string,
 	groupID int64,
 	privacyMode, oauthQuotaFilter, excelBPSFilter string,
-) ([]service.Account, *pagination.PaginationResult, error) {
+) ([]domain.Account, *pagination.PaginationResult, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:         platform,
 		accountType:      accountType,
@@ -120,7 +120,7 @@ func (r *accountRepository) ListWithPlanTypeFilters(
 	platform, accountType, status, search string,
 	groupID int64,
 	privacyMode, oauthQuotaFilter, excelBPSFilter, planTypeFilter string,
-) ([]service.Account, *pagination.PaginationResult, error) {
+) ([]domain.Account, *pagination.PaginationResult, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:         platform,
 		accountType:      accountType,
@@ -144,7 +144,7 @@ func (r *accountRepository) ListWithOAuthQuotaFilter(
 	platform, accountType, status, search string,
 	groupID int64,
 	privacyMode, oauthQuotaFilter string,
-) ([]service.Account, *pagination.PaginationResult, error) {
+) ([]domain.Account, *pagination.PaginationResult, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:         platform,
 		accountType:      accountType,
@@ -160,7 +160,7 @@ func (r *accountRepository) ListWithOAuthQuotaFilter(
 	return r.listAccountsPaginated(ctx, q, params)
 }
 
-func (r *accountRepository) ListAllWithFilters(ctx context.Context, platform, accountType, status, search string, groupID int64, privacyMode string) ([]service.Account, error) {
+func (r *accountRepository) ListAllWithFilters(ctx context.Context, platform, accountType, status, search string, groupID int64, privacyMode string) ([]domain.Account, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:    platform,
 		accountType: accountType,
@@ -184,7 +184,7 @@ func (r *accountRepository) ListAllWithFeatureFilters(
 	platform, accountType, status, search string,
 	groupID int64,
 	privacyMode, oauthQuotaFilter, excelBPSFilter string,
-) ([]service.Account, error) {
+) ([]domain.Account, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:         platform,
 		accountType:      accountType,
@@ -210,7 +210,7 @@ func (r *accountRepository) ListAllWithPlanTypeFilters(
 	platform, accountType, status, search string,
 	groupID int64,
 	privacyMode, oauthQuotaFilter, excelBPSFilter, planTypeFilter string,
-) ([]service.Account, error) {
+) ([]domain.Account, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:         platform,
 		accountType:      accountType,
@@ -237,7 +237,7 @@ func (r *accountRepository) ListAllWithOAuthQuotaFilter(
 	platform, accountType, status, search string,
 	groupID int64,
 	privacyMode, oauthQuotaFilter string,
-) ([]service.Account, error) {
+) ([]domain.Account, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:         platform,
 		accountType:      accountType,
@@ -257,9 +257,9 @@ func (r *accountRepository) ListAllWithOAuthQuotaFilter(
 	return r.accountsToService(ctx, accounts)
 }
 
-func (r *accountRepository) ListByGroup(ctx context.Context, groupID int64) ([]service.Account, error) {
+func (r *accountRepository) ListByGroup(ctx context.Context, groupID int64) ([]domain.Account, error) {
 	accounts, err := r.queryAccountsByGroup(ctx, groupID, accountGroupQueryOptions{
-		status: service.StatusActive,
+		status: domain.StatusActive,
 	})
 	if err != nil {
 		return nil, err
@@ -267,9 +267,9 @@ func (r *accountRepository) ListByGroup(ctx context.Context, groupID int64) ([]s
 	return accounts, nil
 }
 
-func (r *accountRepository) ListActive(ctx context.Context) ([]service.Account, error) {
+func (r *accountRepository) ListActive(ctx context.Context) ([]domain.Account, error) {
 	accounts, err := r.client.Account.Query().
-		Where(dbaccount.StatusEQ(service.StatusActive)).
+		Where(dbaccount.StatusEQ(domain.StatusActive)).
 		Order(dbent.Asc(dbaccount.FieldPriority)).
 		All(ctx)
 	if err != nil {
@@ -278,11 +278,11 @@ func (r *accountRepository) ListActive(ctx context.Context) ([]service.Account, 
 	return r.accountsToService(ctx, accounts)
 }
 
-func (r *accountRepository) ListByPlatform(ctx context.Context, platform string) ([]service.Account, error) {
+func (r *accountRepository) ListByPlatform(ctx context.Context, platform string) ([]domain.Account, error) {
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformEQ(platform),
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 		).
 		Order(dbent.Asc(dbaccount.FieldPriority)).
 		All(ctx)

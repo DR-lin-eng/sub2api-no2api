@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -280,7 +281,7 @@ func (h *OpsHandler) CreateAlertRule(c *gin.Context) {
 		return
 	}
 
-	var rule service.OpsAlertRule
+	var rule domain.OpsAlertRule
 	if err := c.ShouldBindBodyWith(&rule, binding.JSON); err != nil {
 		response.BadRequest(c, "Invalid request body")
 		return
@@ -334,7 +335,7 @@ func (h *OpsHandler) UpdateAlertRule(c *gin.Context) {
 		return
 	}
 
-	var rule service.OpsAlertRule
+	var rule domain.OpsAlertRule
 	if err := c.ShouldBindBodyWith(&rule, binding.JSON); err != nil {
 		response.BadRequest(c, "Invalid request body")
 		return
@@ -441,13 +442,13 @@ func (h *OpsHandler) UpdateAlertEventStatus(c *gin.Context) {
 		response.BadRequest(c, "Invalid status")
 		return
 	}
-	if payload.Status != service.OpsAlertStatusResolved && payload.Status != service.OpsAlertStatusManualResolved {
+	if payload.Status != ops.OpsAlertStatusResolved && payload.Status != ops.OpsAlertStatusManualResolved {
 		response.BadRequest(c, "Invalid status")
 		return
 	}
 
 	var resolvedAt *time.Time
-	if payload.Status == service.OpsAlertStatusResolved || payload.Status == service.OpsAlertStatusManualResolved {
+	if payload.Status == ops.OpsAlertStatusResolved || payload.Status == ops.OpsAlertStatusManualResolved {
 		now := time.Now().UTC()
 		resolvedAt = &now
 	}
@@ -496,7 +497,7 @@ func (h *OpsHandler) CreateAlertSilence(c *gin.Context) {
 		createdBy = &uid
 	}
 
-	silence := &service.OpsAlertSilence{
+	silence := &domain.OpsAlertSilence{
 		RuleID:    payload.RuleID,
 		Platform:  strings.TrimSpace(payload.Platform),
 		GroupID:   payload.GroupID,
@@ -534,7 +535,7 @@ func (h *OpsHandler) ListAlertEvents(c *gin.Context) {
 		limit = n
 	}
 
-	filter := &service.OpsAlertEventFilter{
+	filter := &domain.OpsAlertEventFilter{
 		Limit:    limit,
 		Status:   strings.TrimSpace(c.Query("status")),
 		Severity: strings.TrimSpace(c.Query("severity")),

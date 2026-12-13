@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
-func (r *opsRepository) GetUserUsageStats(ctx context.Context, filter *service.OpsUserUsageStatsFilter) (*service.OpsUserUsageStatsResponse, error) {
+func (r *opsRepository) GetUserUsageStats(ctx context.Context, filter *domain.OpsUserUsageStatsFilter) (*domain.OpsUserUsageStatsResponse, error) {
 	if r == nil || r.db == nil {
 		return nil, fmt.Errorf("nil ops repository")
 	}
@@ -22,7 +22,7 @@ func (r *opsRepository) GetUserUsageStats(ctx context.Context, filter *service.O
 		return nil, fmt.Errorf("start_time must be <= end_time")
 	}
 
-	var result *service.OpsUserUsageStatsResponse
+	var result *domain.OpsUserUsageStatsResponse
 	err := withReportingRead(ctx, r.db, func(q sqlQueryer) error {
 		var queryErr error
 		result, queryErr = queryOpsUserUsageStats(ctx, q, filter)
@@ -31,8 +31,8 @@ func (r *opsRepository) GetUserUsageStats(ctx context.Context, filter *service.O
 	return result, err
 }
 
-func queryOpsUserUsageStats(ctx context.Context, q sqlQueryer, filter *service.OpsUserUsageStatsFilter) (*service.OpsUserUsageStatsResponse, error) {
-	dashboardFilter := &service.OpsDashboardFilter{
+func queryOpsUserUsageStats(ctx context.Context, q sqlQueryer, filter *domain.OpsUserUsageStatsFilter) (*domain.OpsUserUsageStatsResponse, error) {
+	dashboardFilter := &domain.OpsDashboardFilter{
 		StartTime: filter.StartTime.UTC(),
 		EndTime:   filter.EndTime.UTC(),
 		Platform:  strings.TrimSpace(strings.ToLower(filter.Platform)),
@@ -105,9 +105,9 @@ ORDER BY actual_cost DESC, total_tokens DESC, user_id ASC`
 	}
 	defer func() { _ = rows.Close() }()
 
-	items := make([]*service.OpsUserUsageStatsItem, 0, 32)
+	items := make([]*domain.OpsUserUsageStatsItem, 0, 32)
 	for rows.Next() {
-		item := &service.OpsUserUsageStatsItem{}
+		item := &domain.OpsUserUsageStatsItem{}
 		scanArgs := []any{
 			&item.UserID,
 			&item.Username,
@@ -132,7 +132,7 @@ ORDER BY actual_cost DESC, total_tokens DESC, user_id ASC`
 		return nil, err
 	}
 
-	resp := &service.OpsUserUsageStatsResponse{
+	resp := &domain.OpsUserUsageStatsResponse{
 		TimeRange: strings.TrimSpace(filter.TimeRange),
 		StartTime: dashboardFilter.StartTime,
 		EndTime:   dashboardFilter.EndTime,

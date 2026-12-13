@@ -5,7 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/affiliate"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appnotification "github.com/DR-lin-eng/sub2api-no2api/internal/application/notification"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/quotaview"
@@ -16,22 +20,22 @@ import (
 
 // UserHandler handles user-related requests
 type UserHandler struct {
-	userService           *service.UserService
-	authService           *service.AuthService
-	emailService          *service.EmailService
-	emailCache            service.EmailCache
-	affiliateService      *service.AffiliateService
-	userPlatformQuotaRepo service.UserPlatformQuotaRepository
+	userService           *identity.UserService
+	authService           *identity.AuthService
+	emailService          *appnotification.EmailService
+	emailCache            ports.EmailCache
+	affiliateService      *affiliate.AffiliateService
+	userPlatformQuotaRepo ports.UserPlatformQuotaRepository
 }
 
 // NewUserHandler creates a new UserHandler
 func NewUserHandler(
-	userService *service.UserService,
-	authService *service.AuthService,
-	emailService *service.EmailService,
-	emailCache service.EmailCache,
-	affiliateService *service.AffiliateService,
-	userPlatformQuotaRepo service.UserPlatformQuotaRepository,
+	userService *identity.UserService,
+	authService *identity.AuthService,
+	emailService *appnotification.EmailService,
+	emailCache ports.EmailCache,
+	affiliateService *affiliate.AffiliateService,
+	userPlatformQuotaRepo ports.UserPlatformQuotaRepository,
 ) *UserHandler {
 	return &UserHandler{
 		userService:           userService,
@@ -85,20 +89,20 @@ type UpdateProfileRequest struct {
 
 type userProfileResponse struct {
 	dto.User
-	AvatarURL         string                                 `json:"avatar_url,omitempty"`
-	AvatarSource      *userProfileSourceContext              `json:"avatar_source,omitempty"`
-	UsernameSource    *userProfileSourceContext              `json:"username_source,omitempty"`
-	DisplayNameSource *userProfileSourceContext              `json:"display_name_source,omitempty"`
-	NicknameSource    *userProfileSourceContext              `json:"nickname_source,omitempty"`
-	ProfileSources    map[string]*userProfileSourceContext   `json:"profile_sources,omitempty"`
-	Identities        service.UserIdentitySummarySet         `json:"identities"`
-	AuthBindings      map[string]service.UserIdentitySummary `json:"auth_bindings"`
-	IdentityBindings  map[string]service.UserIdentitySummary `json:"identity_bindings"`
-	EmailBound        bool                                   `json:"email_bound"`
-	LinuxDoBound      bool                                   `json:"linuxdo_bound"`
-	OIDCBound         bool                                   `json:"oidc_bound"`
-	WeChatBound       bool                                   `json:"wechat_bound"`
-	DingTalkBound     bool                                   `json:"dingtalk_bound"`
+	AvatarURL         string                                  `json:"avatar_url,omitempty"`
+	AvatarSource      *userProfileSourceContext               `json:"avatar_source,omitempty"`
+	UsernameSource    *userProfileSourceContext               `json:"username_source,omitempty"`
+	DisplayNameSource *userProfileSourceContext               `json:"display_name_source,omitempty"`
+	NicknameSource    *userProfileSourceContext               `json:"nickname_source,omitempty"`
+	ProfileSources    map[string]*userProfileSourceContext    `json:"profile_sources,omitempty"`
+	Identities        identity.UserIdentitySummarySet         `json:"identities"`
+	AuthBindings      map[string]identity.UserIdentitySummary `json:"auth_bindings"`
+	IdentityBindings  map[string]identity.UserIdentitySummary `json:"identity_bindings"`
+	EmailBound        bool                                    `json:"email_bound"`
+	LinuxDoBound      bool                                    `json:"linuxdo_bound"`
+	OIDCBound         bool                                    `json:"oidc_bound"`
+	WeChatBound       bool                                    `json:"wechat_bound"`
+	DingTalkBound     bool                                    `json:"dingtalk_bound"`
 }
 
 type userProfileSourceContext struct {
@@ -145,7 +149,7 @@ func (h *UserHandler) ChangePassword(c *gin.Context) {
 		return
 	}
 
-	svcReq := service.ChangePasswordRequest{
+	svcReq := identity.ChangePasswordRequest{
 		CurrentPassword: req.OldPassword,
 		NewPassword:     req.NewPassword,
 	}
@@ -173,7 +177,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	svcReq := service.UpdateProfileRequest{
+	svcReq := identity.UpdateProfileRequest{
 		Username:               req.Username,
 		AvatarURL:              req.AvatarURL,
 		BalanceNotifyEnabled:   req.BalanceNotifyEnabled,
@@ -261,7 +265,7 @@ func (h *UserHandler) StartIdentityBinding(c *gin.Context) {
 		return
 	}
 
-	result, err := h.userService.PrepareIdentityBindingStart(c.Request.Context(), service.StartUserIdentityBindingRequest{
+	result, err := h.userService.PrepareIdentityBindingStart(c.Request.Context(), identity.StartUserIdentityBindingRequest{
 		Provider:   req.Provider,
 		RedirectTo: req.RedirectTo,
 	})
@@ -530,7 +534,7 @@ func (h *UserHandler) ToggleNotifyEmail(c *gin.Context) {
 	response.Success(c, profileResp)
 }
 
-func (h *UserHandler) buildUserProfileResponse(ctx context.Context, userID int64, user *service.User) (userProfileResponse, error) {
+func (h *UserHandler) buildUserProfileResponse(ctx context.Context, userID int64, user *domain.User) (userProfileResponse, error) {
 	if user != nil && user.BalanceSyncStatus == "" {
 		h.userService.HydrateWalletSnapshot(ctx, user)
 	}
@@ -541,7 +545,7 @@ func (h *UserHandler) buildUserProfileResponse(ctx context.Context, userID int64
 	return userProfileResponseFromService(user, identities), nil
 }
 
-func userProfileResponseFromService(user *service.User, identities service.UserIdentitySummarySet) userProfileResponse {
+func userProfileResponseFromService(user *domain.User, identities identity.UserIdentitySummarySet) userProfileResponse {
 	base := dto.UserFromService(user)
 	if base == nil {
 		return userProfileResponse{}
@@ -567,8 +571,8 @@ func userProfileResponseFromService(user *service.User, identities service.UserI
 	}
 }
 
-func userProfileBindingMap(identities service.UserIdentitySummarySet) map[string]service.UserIdentitySummary {
-	return map[string]service.UserIdentitySummary{
+func userProfileBindingMap(identities identity.UserIdentitySummarySet) map[string]identity.UserIdentitySummary {
+	return map[string]identity.UserIdentitySummary{
 		"email":    identities.Email,
 		"linuxdo":  identities.LinuxDo,
 		"oidc":     identities.OIDC,
@@ -577,7 +581,7 @@ func userProfileBindingMap(identities service.UserIdentitySummarySet) map[string
 	}
 }
 
-func inferUserProfileSources(user *service.User, identities service.UserIdentitySummarySet) (
+func inferUserProfileSources(user *domain.User, identities identity.UserIdentitySummarySet) (
 	map[string]*userProfileSourceContext,
 	*userProfileSourceContext,
 	*userProfileSourceContext,
@@ -620,9 +624,9 @@ func inferUserProfileSources(user *service.User, identities service.UserIdentity
 	return profileSources, avatarSource, usernameSource
 }
 
-func thirdPartyIdentityProviders(identities service.UserIdentitySummarySet) []service.UserIdentitySummary {
-	out := make([]service.UserIdentitySummary, 0, 3)
-	for _, summary := range []service.UserIdentitySummary{identities.LinuxDo, identities.OIDC, identities.WeChat, identities.DingTalk} {
+func thirdPartyIdentityProviders(identities identity.UserIdentitySummarySet) []identity.UserIdentitySummary {
+	out := make([]identity.UserIdentitySummary, 0, 3)
+	for _, summary := range []identity.UserIdentitySummary{identities.LinuxDo, identities.OIDC, identities.WeChat, identities.DingTalk} {
 		if summary.Bound {
 			out = append(out, summary)
 		}

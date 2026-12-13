@@ -3,18 +3,18 @@ package dto
 import (
 	"sort"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // AggregateManagedMediaStudioKeys merges all per-group managed Media Studio API keys
 // belonging to a user into a single display row so the API Keys page shows one unified
 // Web quota / usage summary instead of one row per group.
-func AggregateManagedMediaStudioKeys(keys []service.APIKey, acceptLanguage string) *APIKey {
+func AggregateManagedMediaStudioKeys(keys []domain.APIKey, acceptLanguage string) *APIKey {
 	if len(keys) == 0 {
 		return nil
 	}
 
-	sorted := append([]service.APIKey(nil), keys...)
+	sorted := append([]domain.APIKey(nil), keys...)
 	sort.Slice(sorted, func(i, j int) bool {
 		return sorted[i].ID < sorted[j].ID
 	})
@@ -22,7 +22,7 @@ func AggregateManagedMediaStudioKeys(keys []service.APIKey, acceptLanguage strin
 	primary := APIKeyFromService(&sorted[0])
 	primary.Key = ""
 	primary.IsManaged = true
-	primary.Name = service.MediaStudioAPIKeyName
+	primary.Name = domain.MediaStudioAPIKeyName
 
 	keyIDs := make([]int64, 0, len(sorted))
 	seenGroups := make(map[int64]struct{}, len(sorted))
@@ -44,7 +44,7 @@ func AggregateManagedMediaStudioKeys(keys []service.APIKey, acceptLanguage strin
 		primary.Usage1d += item.EffectiveUsage1d()
 		primary.Usage7d += item.EffectiveUsage7d()
 
-		if item.Status == service.StatusActive {
+		if item.Status == domain.StatusActive {
 			hasActive = true
 		}
 		if item.CreatedAt.Before(primary.CreatedAt) {
@@ -72,7 +72,7 @@ func AggregateManagedMediaStudioKeys(keys []service.APIKey, acceptLanguage strin
 	}
 
 	if hasActive {
-		primary.Status = service.StatusActive
+		primary.Status = domain.StatusActive
 	}
 	sort.Slice(groups, func(i, j int) bool {
 		if groups[i].Name != groups[j].Name {

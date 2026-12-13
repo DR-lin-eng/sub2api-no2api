@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -18,20 +20,20 @@ import (
 )
 
 type BatchImageHandler struct {
-	service  *service.BatchImagePublicService
-	download *service.BatchImageDownloadService
-	cleanup  *service.BatchImageCleanupService
+	service  *batchimage.BatchImagePublicService
+	download *batchimage.BatchImageDownloadService
+	cleanup  *batchimage.BatchImageCleanupService
 	openAI   *OpenAIGatewayHandler
 }
 
-func NewBatchImageHandler(service *service.BatchImagePublicService, download *service.BatchImageDownloadService, cleanup *service.BatchImageCleanupService) *BatchImageHandler {
+func NewBatchImageHandler(service *batchimage.BatchImagePublicService, download *batchimage.BatchImageDownloadService, cleanup *batchimage.BatchImageCleanupService) *BatchImageHandler {
 	return &BatchImageHandler{service: service, download: download, cleanup: cleanup}
 }
 
 func (h *BatchImageHandler) Submit(c *gin.Context) {
-	var req service.BatchImageSubmitRequest
+	var req batchimage.BatchImageSubmitRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		batchImageError(c, service.ErrBatchImageInvalidItems)
+		batchImageError(c, domain.ErrBatchImageInvalidItems)
 		return
 	}
 	owner, ok := batchImageOwnerFromContext(c)
@@ -42,7 +44,7 @@ func (h *BatchImageHandler) Submit(c *gin.Context) {
 	if !h.checkSecurityAuditBeforeSubmit(c, &req) {
 		return
 	}
-	if sessionID := service.ExtractClientSessionID(c); sessionID != "" {
+	if sessionID := gatewaycore.ExtractClientSessionID(c); sessionID != "" {
 		req.SessionID = &sessionID
 	}
 	got, err := h.service.Submit(c.Request.Context(), owner, req, c.GetHeader("Idempotency-Key"))
@@ -53,11 +55,11 @@ func (h *BatchImageHandler) Submit(c *gin.Context) {
 	c.JSON(http.StatusOK, got)
 }
 
-func filterBatchImageModelsByAllowlist(models []service.BatchImagePublicModel, allowlist service.GroupModelAllowlist) []service.BatchImagePublicModel {
+func filterBatchImageModelsByAllowlist(models []batchimage.BatchImagePublicModel, allowlist domain.GroupRuntimeModelAllowlist) []batchimage.BatchImagePublicModel {
 	if !allowlist.Enabled {
 		return models
 	}
-	filtered := make([]service.BatchImagePublicModel, 0, len(models))
+	filtered := make([]batchimage.BatchImagePublicModel, 0, len(models))
 	for _, model := range models {
 		if allowlist.Allows(model.ID) {
 			filtered = append(filtered, model)
@@ -66,7 +68,7 @@ func filterBatchImageModelsByAllowlist(models []service.BatchImagePublicModel, a
 	return filtered
 }
 
-func (h *BatchImageHandler) checkSecurityAuditBeforeSubmit(c *gin.Context, req *service.BatchImageSubmitRequest) bool {
+func (h *BatchImageHandler) checkSecurityAuditBeforeSubmit(c *gin.Context, req *batchimage.BatchImageSubmitRequest) bool {
 	if h == nil || h.openAI == nil || req == nil {
 		return true
 	}
@@ -96,7 +98,7 @@ func (h *BatchImageHandler) checkSecurityAuditBeforeSubmit(c *gin.Context, req *
 	}
 	reqLog := requestLogger(c, "handler.batch_image.security_audit",
 		zap.Int64("user_id", subject.UserID), zap.Int64("api_key_id", apiKey.ID), zap.String("model", req.Model))
-	decision := h.openAI.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIImages, req.Model, body)
+	decision := h.openAI.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIImages, req.Model, body)
 	if decision != nil && !decision.AllowNextStage {
 		h.openAI.openAISecurityAuditError(c, decision)
 		return false
@@ -125,7 +127,7 @@ func (h *BatchImageHandler) List(c *gin.Context) {
 		return
 	}
 	limit, _ := strconv.Atoi(c.Query("limit"))
-	got, err := h.service.List(c.Request.Context(), owner, service.BatchImageJobsQuery{
+	got, err := h.service.List(c.Request.Context(), owner, batchimage.BatchImageJobsQuery{
 		Status:     c.Query("status"),
 		TaskName:   c.Query("task_name"),
 		Downloaded: c.Query("downloaded"),
@@ -165,7 +167,7 @@ func (h *BatchImageHandler) Items(c *gin.Context) {
 		return
 	}
 	limit, _ := strconv.Atoi(c.Query("limit"))
-	got, err := h.service.ListItems(c.Request.Context(), owner, c.Param("id"), service.BatchImageItemsQuery{
+	got, err := h.service.ListItems(c.Request.Context(), owner, c.Param("id"), batchimage.BatchImageItemsQuery{
 		Status: c.Query("status"),
 		Limit:  limit,
 		Cursor: c.Query("cursor"),
@@ -201,7 +203,7 @@ func (h *BatchImageHandler) ItemContent(c *gin.Context) {
 	if raw := c.Query("image_index"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil {
-			batchImageError(c, service.ErrBatchImageItemImageIndexOutOfRange)
+			batchImageError(c, domain.ErrBatchImageItemImageIndexOutOfRange)
 			return
 		}
 		imageIndex = parsed
@@ -214,7 +216,7 @@ func (h *BatchImageHandler) ItemContent(c *gin.Context) {
 	defer func() { _ = stream.Reader.Close() }()
 
 	c.Header("Content-Type", stream.ContentType)
-	c.Header("Content-Disposition", service.BatchImageContentDispositionAttachment(stream.Filename))
+	c.Header("Content-Disposition", batchimage.BatchImageContentDispositionAttachment(stream.Filename))
 	c.Header("Cache-Control", "private, max-age=300")
 	c.Header("X-Content-Type-Options", "nosniff")
 	if stream.ContentLength != nil && *stream.ContentLength >= 0 {
@@ -229,7 +231,7 @@ func (h *BatchImageHandler) ItemContent(c *gin.Context) {
 
 // markDownloadedBestEffort 在响应体已写出后标记下载状态；
 // 此时无法再向客户端返回错误，失败只能记日志（不能静默丢弃）。
-func (h *BatchImageHandler) markDownloadedBestEffort(c *gin.Context, owner service.BatchImageOwner) {
+func (h *BatchImageHandler) markDownloadedBestEffort(c *gin.Context, owner batchimage.BatchImageOwner) {
 	if err := h.service.MarkDownloaded(c.Request.Context(), owner, c.Param("id")); err != nil {
 		logger.L().Warn("batch_image.mark_downloaded_failed",
 			zap.String("batch_id", c.Param("id")),
@@ -247,10 +249,10 @@ func (h *BatchImageHandler) Download(c *gin.Context) {
 	maxItems, _ := strconv.Atoi(c.Query("max_items"))
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", service.BatchImageContentDispositionAttachment(c.Param("id")+".zip"))
+	c.Header("Content-Disposition", batchimage.BatchImageContentDispositionAttachment(c.Param("id")+".zip"))
 	c.Header("Cache-Control", "private, no-store")
 	c.Header("X-Content-Type-Options", "nosniff")
-	result, err := h.download.StreamZip(c.Request.Context(), owner, c.Param("id"), service.BatchImageZipOptions{
+	result, err := h.download.StreamZip(c.Request.Context(), owner, c.Param("id"), batchimage.BatchImageZipOptions{
 		Status:          c.Query("status"),
 		MaxItems:        maxItems,
 		IncludeManifest: true,
@@ -291,12 +293,12 @@ func (h *BatchImageHandler) DeleteOutputs(c *gin.Context) {
 	c.JSON(http.StatusOK, got)
 }
 
-func batchImageOwnerFromContext(c *gin.Context) (service.BatchImageOwner, bool) {
+func batchImageOwnerFromContext(c *gin.Context) (batchimage.BatchImageOwner, bool) {
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil || apiKey.ID <= 0 || apiKey.UserID <= 0 {
-		return service.BatchImageOwner{}, false
+		return batchimage.BatchImageOwner{}, false
 	}
-	return service.BatchImageOwner{
+	return batchimage.BatchImageOwner{
 		UserID:   apiKey.UserID,
 		APIKeyID: apiKey.ID,
 		GroupID:  apiKey.GroupID,
@@ -317,7 +319,7 @@ func batchImageError(c *gin.Context, err error) {
 		code = "INTERNAL_ERROR"
 		message = "internal error"
 	}
-	if errors.Is(err, service.ErrBatchImageJobNotFound) {
+	if errors.Is(err, domain.ErrBatchImageJobNotFound) {
 		status = http.StatusNotFound
 		code = "BATCH_IMAGE_NOT_FOUND"
 		message = "batch image job not found"

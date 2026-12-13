@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/servertiming"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
@@ -22,14 +22,14 @@ import (
 const publicImageDownloadTimeout = 30 * time.Second
 
 func (s *httpUpstreamService) doRouteWithVirtualClientKey(req *http.Request, route platformegress.Route, accountID int64, concurrency int, virtualClientKey string) (*http.Response, error) {
-	if req != nil && service.HTTPUpstreamPublicDestination(req.Context()) {
+	if req != nil && accounttransport.HTTPUpstreamPublicDestination(req.Context()) {
 		return s.doPublicDestination(req, route, concurrency)
 	}
 	return s.doTrustedRouteWithVirtualClientKey(req, route, accountID, concurrency, virtualClientKey)
 }
 
 func (s *httpUpstreamService) doWithTLSRouteAndVirtualClientKey(req *http.Request, route platformegress.Route, accountID int64, concurrency int, profile *tlsfingerprint.Profile, virtualClientKey string) (*http.Response, error) {
-	if req != nil && service.HTTPUpstreamPublicDestination(req.Context()) {
+	if req != nil && accounttransport.HTTPUpstreamPublicDestination(req.Context()) {
 		return s.doPublicDestination(req, route, concurrency)
 	}
 	return s.doTrustedWithTLSRouteAndVirtualClientKey(req, route, accountID, concurrency, profile, virtualClientKey)
@@ -66,7 +66,7 @@ func (s *httpUpstreamService) doPublicDestination(req *http.Request, route platf
 		Transport: transport,
 		Timeout:   publicImageDownloadTimeout,
 		CheckRedirect: func(next *http.Request, via []*http.Request) error {
-			if service.HTTPUpstreamRedirectsDisabled(req.Context()) {
+			if accounttransport.HTTPUpstreamRedirectsDisabled(req.Context()) {
 				return http.ErrUseLastResponse
 			}
 			if len(via) >= 10 {
@@ -84,14 +84,14 @@ func (s *httpUpstreamService) doPublicDestination(req *http.Request, route platf
 }
 
 func validatePublicDestinationMethod(req *http.Request) error {
-	if !service.HTTPUpstreamPublicUpload(req.Context()) {
+	if !accounttransport.HTTPUpstreamPublicUpload(req.Context()) {
 		if req.Method != http.MethodGet && req.Method != http.MethodHead {
 			return fmt.Errorf("public image download requires GET or HEAD")
 		}
 		return nil
 	}
 	if req.Method != http.MethodPut || req.URL == nil || req.URL.Scheme != "https" ||
-		!service.HTTPUpstreamRedirectsDisabled(req.Context()) {
+		!accounttransport.HTTPUpstreamRedirectsDisabled(req.Context()) {
 		return fmt.Errorf("public image upload requires HTTPS PUT without redirects")
 	}
 	if req.ContentLength <= 0 || req.ContentLength > 50<<20 || req.Body == nil {

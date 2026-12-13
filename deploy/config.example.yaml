@@ -420,6 +420,9 @@ gateway:
     continuation_mode: off
     # owner、response 与 Compact generation 短状态 TTL；默认 7 天。
     state_ttl_seconds: 604800
+    # 自动探测的进程级并发上限（1–128，默认 64，0 回到默认值）。
+    # 仅影响已启用的后台探测，HTTP 和 WebSocket 共用额度。重启生效。
+    probe_concurrency: 64
   # ChatGPT Frameless Live 单会话硬上限（秒）。
   live:
     max_session_duration_seconds: 3600
@@ -1397,8 +1400,8 @@ billing:
     # practical starting point) to cap active settlement transactions cluster-wide.
     # 0 保持旧版逐节点行为；设为正数可限制全集群活跃结算事务总数。
     cluster_max_consumers: 0
-    # Jobs applied in one PostgreSQL transaction.
-    # 单个 PostgreSQL 事务处理的任务数。
+    # Maximum jobs per transaction. Concurrent consumers claim smaller batches.
+    # 单次结算的任务上限。同时有 2–3 个活跃批次时最多领取 64 笔，4 个及以上时最多 32 笔。
     read_batch_size: 128
     # Settled overlay-cleanup jobs have a separate budget so they cannot starve
     # unsettled billing work.
@@ -1406,7 +1409,7 @@ billing:
     cleanup_batch_size: 128
     # Cross-instance fallback polling interval. Local commits wake workers immediately.
     # Lower explicit values reduce cross-instance latency at the cost of more empty DB queries.
-    # 跨实例兜底轮询间隔；本实例入队会立即唤醒。显式降低该值会增加空队列查询。
+    # 主消费者在该间隔的 80%–100% 内随机轮询。本实例提交后立即唤醒。
     read_block_milliseconds: 1000
     command_timeout_seconds: 15
     max_retry_delay_seconds: 30

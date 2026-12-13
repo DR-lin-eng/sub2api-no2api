@@ -3,12 +3,33 @@ package repository
 import (
 	"container/heap"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
 	"github.com/cespare/xxhash/v2"
 )
+
+// The map and idle heap change under the same lock. A full pool with no
+// idle entry can reject a miss before constructing a transport. A replacement
+// for a stale entry under the same key can still reuse its cache slot.
+func (s *httpUpstreamService) lookupPooledClient(key, isolation, routeKey, poolKey string, mark, enforce bool) (*upstreamClientEntry, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	entry := s.clients[key]
+	if s.shouldReuseEntry(entry, isolation, routeKey, poolKey) {
+		s.acquireClientLocked(entry, mark)
+		return entry, nil
+	}
+	if enforce && entry == nil && len(s.clients) >= s.maxUpstreamClients() {
+		s.idleMu.Lock()
+		busy := len(s.idleClients) == 0
+		s.idleMu.Unlock()
+		if busy {
+			return nil, errUpstreamClientLimitReached
+		}
+	}
+	return nil, nil
+}
 
 // Only misses take the striped construction lock. A competing call must
 // acquire its own reference, even when it shares an existing transport.
@@ -18,14 +39,9 @@ func (s *httpUpstreamService) buildPooledClient(key, isolation, routeKey, poolKe
 	stripe := &s.buildLocks[xxhash.Sum64String(key)%uint64(len(s.buildLocks))]
 	stripe.Lock()
 	defer stripe.Unlock()
-	s.mu.RLock()
-	current := s.clients[key]
-	if s.shouldReuseEntry(current, isolation, routeKey, poolKey) {
-		current.acquire(mark)
-		s.mu.RUnlock()
-		return current, nil
+	if entry, err := s.lookupPooledClient(key, isolation, routeKey, poolKey, mark, enforce); entry != nil || err != nil {
+		return entry, err
 	}
-	s.mu.RUnlock()
 
 	candidate, err := build()
 	if err != nil {
@@ -39,10 +55,16 @@ func (s *httpUpstreamService) buildPooledClient(key, isolation, routeKey, poolKe
 	if entry := s.clients[key]; entry != nil {
 		if s.shouldReuseEntry(entry, isolation, routeKey, poolKey) {
 			retired.add(candidate)
-			entry.acquire(mark)
+			s.acquireClientLocked(entry, mark)
 			return entry, nil
 		}
 		s.detachClientLocked(key, entry, &retired)
+	}
+	candidate.heapIndex = -1
+	if mark {
+		candidate.inFlight.Store(1)
+	} else {
+		candidate.lastUsed = time.Now().UnixNano()
 	}
 	if !s.reserveClientSlotLocked(time.Now(), &retired) {
 		if enforce {
@@ -50,19 +72,49 @@ func (s *httpUpstreamService) buildPooledClient(key, isolation, routeKey, poolKe
 			return nil, errUpstreamClientLimitReached
 		}
 		// Unbounded test/maintenance callers can use an uncached candidate.
-		candidate.acquire(mark)
 		return candidate, nil
 	}
 	s.evictStaleAccountRoutesLocked(candidate.accountID, candidate.virtualClientKey, route, &retired)
-	candidate.acquire(mark)
 	s.storeClientLocked(key, candidate)
 	return candidate, nil
 }
 
-func (entry *upstreamClientEntry) acquire(mark bool) {
-	atomic.StoreInt64(&entry.lastUsed, time.Now().UnixNano())
+// Caller holds mu for at least reading. Only the first concurrent stream
+// needs to remove the client from the heap. No writer can evict it meanwhile.
+func (s *httpUpstreamService) acquireClientLocked(entry *upstreamClientEntry, mark bool) {
+	if mark && entry.inFlight.Add(1) > 1 {
+		return
+	}
+	s.idleMu.Lock()
+	defer s.idleMu.Unlock()
+	if entry.heapIndex < 0 {
+		return // A preceding release has not yet published its idle entry.
+	}
 	if mark {
-		atomic.AddInt64(&entry.inFlight, 1)
+		heap.Remove(&s.idleClients, entry.heapIndex)
+	} else {
+		entry.lastUsed = time.Now().UnixNano()
+		heap.Fix(&s.idleClients, entry.heapIndex)
+	}
+}
+
+func (s *httpUpstreamService) releaseClient(entry *upstreamClientEntry) {
+	if entry.inFlight.Add(-1) != 0 {
+		return
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	// A route/config change can detach an active client. Its late Close must
+	// never reinsert it in place of the new transport.
+	if s.clients[entry.cacheKey] != entry {
+		return
+	}
+	s.idleMu.Lock()
+	defer s.idleMu.Unlock()
+	// Recheck both conditions: a newer acquire/release may have raced ahead.
+	if entry.inFlight.Load() == 0 && entry.heapIndex < 0 {
+		entry.lastUsed = time.Now().UnixNano()
+		heap.Push(&s.idleClients, entry)
 	}
 }
 
@@ -99,7 +151,9 @@ func (entry *upstreamClientEntry) closeIdle() {
 }
 
 func (s *httpUpstreamService) detachClientLocked(key string, entry *upstreamClientEntry, retired *retiredClients) {
-	heap.Remove(&s.clientAge, entry.heapIndex)
+	if entry.heapIndex >= 0 {
+		heap.Remove(&s.idleClients, entry.heapIndex)
+	}
 	delete(s.clients, key)
 	s.removeClientIndexLocked(key, entry)
 	retired.add(entry)
@@ -107,8 +161,10 @@ func (s *httpUpstreamService) detachClientLocked(key string, entry *upstreamClie
 
 func (s *httpUpstreamService) storeClientLocked(key string, entry *upstreamClientEntry) {
 	entry.cacheKey = key
-	entry.observedUse = atomic.LoadInt64(&entry.lastUsed)
-	heap.Push(&s.clientAge, entry)
+	entry.heapIndex = -1
+	if entry.inFlight.Load() == 0 {
+		heap.Push(&s.idleClients, entry)
+	}
 	s.clients[key] = entry
 	if entry.accountID > 0 {
 		if s.accountClients == nil {
@@ -169,25 +225,25 @@ func (s *httpUpstreamService) evictStaleAccountRoutesLocked(accountID int64, vir
 	}
 }
 
-// Hits only advance lastUsed. The heap keeps a lower bound so the next
-// eviction only repairs entries that actually reach the front of the queue.
-type clientAgeHeap []*upstreamClientEntry
+// Only cached clients with no outstanding responses are indexed. lastUsed
+// is the last release time (or the last untracked maintenance lookup).
+type idleClientHeap []*upstreamClientEntry
 
-func (h clientAgeHeap) Len() int           { return len(h) }
-func (h clientAgeHeap) Less(i, j int) bool { return h[i].observedUse < h[j].observedUse }
-func (h clientAgeHeap) Swap(i, j int) {
+func (h idleClientHeap) Len() int           { return len(h) }
+func (h idleClientHeap) Less(i, j int) bool { return h[i].lastUsed < h[j].lastUsed }
+func (h idleClientHeap) Swap(i, j int) {
 	h[i], h[j] = h[j], h[i]
 	h[i].heapIndex, h[j].heapIndex = i, j
 }
-func (h *clientAgeHeap) Push(v any) {
+func (h *idleClientHeap) Push(v any) {
 	e, ok := v.(*upstreamClientEntry)
 	if !ok || e == nil {
-		panic("clientAgeHeap requires a non-nil *upstreamClientEntry")
+		panic("idleClientHeap requires a non-nil *upstreamClientEntry")
 	}
 	e.heapIndex = len(*h)
 	*h = append(*h, e)
 }
-func (h *clientAgeHeap) Pop() any {
+func (h *idleClientHeap) Pop() any {
 	n := len(*h) - 1
 	e := (*h)[n]
 	(*h)[n] = nil
@@ -196,69 +252,15 @@ func (h *clientAgeHeap) Pop() any {
 	return e
 }
 
-// Active clients never qualify for TTL/LRU eviction. Temporarily skip an
-// active root and restore it before releasing the lock. A release stamps
-// lastUsed before decrementing inFlight, even on upstream failure.
 func (s *httpUpstreamService) reserveClientSlotLocked(now time.Time, retired *retiredClients) bool {
 	limit, ttl := s.maxUpstreamClients(), s.clientIdleTTL()
 	cutoff := now.Add(-ttl).UnixNano()
-	var busy []*upstreamClientEntry
-	defer func() {
-		for _, entry := range busy {
-			heap.Push(&s.clientAge, entry)
-		}
-	}()
-	for len(s.clientAge) > 0 {
-		entry := s.clientAge[0]
-		full := limit > 0 && len(s.clients) >= limit
-		if !full && (ttl <= 0 || entry.observedUse > cutoff) {
-			return true
-		}
-		if atomic.LoadInt64(&entry.inFlight) != 0 {
-			// Bound heap churn if most or all clients are busy.
-			if len(busy) >= 32 {
-				return s.reserveFromBusyPoolLocked(limit, cutoff, retired)
-			}
-			heap.Pop(&s.clientAge)
-			busy = append(busy, entry)
-			continue
-		}
-		if last := atomic.LoadInt64(&entry.lastUsed); last != entry.observedUse {
-			entry.observedUse = last
-			heap.Fix(&s.clientAge, 0)
-			continue
-		}
-		s.detachClientLocked(entry.cacheKey, entry, retired)
-	}
-	return limit <= 0 || len(s.clients) < limit
-}
-
-// Walk the remaining heap only in the saturated case. Entries temporarily
-// popped by reserveClientSlotLocked are still referenced by active calls.
-func (s *httpUpstreamService) reserveFromBusyPoolLocked(limit int, cutoff int64, retired *retiredClients) bool {
-	for {
-		var oldest *upstreamClientEntry
-		var earliest int64
-		for i := 0; i < len(s.clientAge); {
-			e := s.clientAge[i]
-			if atomic.LoadInt64(&e.inFlight) == 0 {
-				last := atomic.LoadInt64(&e.lastUsed)
-				if last <= cutoff {
-					s.detachClientLocked(e.cacheKey, e, retired)
-					continue
-				}
-				if oldest == nil || last < earliest {
-					oldest, earliest = e, last
-				}
-			}
-			i++
-		}
-		if limit <= 0 || len(s.clients) < limit {
-			return true
-		}
-		if oldest == nil {
-			return false
+	for len(s.idleClients) > 0 {
+		oldest := s.idleClients[0]
+		if len(s.clients) < limit && (ttl <= 0 || oldest.lastUsed > cutoff) {
+			break
 		}
 		s.detachClientLocked(oldest.cacheKey, oldest, retired)
 	}
+	return len(s.clients) < limit
 }

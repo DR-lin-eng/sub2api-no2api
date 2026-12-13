@@ -22,21 +22,20 @@ const { createMonitor, listChannels, listGroups, listTemplates } = vi.hoisted(()
   listTemplates: vi.fn(),
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    channelMonitor: {
-      create: createMonitor,
-      update: vi.fn(),
-    },
-    channels: {
-      list: listChannels,
-    },
-    groups: {
-      getAll: listGroups,
-    },
-    channelMonitorTemplate: {
-      list: listTemplates,
-    },
+vi.mock('@/features/admin-channel-monitor/data/datasources/adminChannelMonitorDatasource', () => ({
+  channelMonitorAPI: {
+    create: createMonitor,
+    update: vi.fn(),
+  },
+}))
+vi.mock('@/features/admin-channels/data/datasources/adminChannelsDatasource', () => ({
+  default: {
+    list: listChannels,
+  },
+}))
+vi.mock('@/features/admin-channel-monitor/data/datasources/adminChannelMonitorTemplateDatasource', () => ({
+  channelMonitorTemplateAPI: {
+    list: listTemplates,
   },
 }))
 

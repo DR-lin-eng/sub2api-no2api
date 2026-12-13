@@ -12,7 +12,7 @@ import (
 	dbgroup "github.com/DR-lin-eng/sub2api-no2api/ent/group"
 	dbpredicate "github.com/DR-lin-eng/sub2api-no2api/ent/predicate"
 	dbproxy "github.com/DR-lin-eng/sub2api-no2api/ent/proxy"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	moduleegress "github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
 
@@ -26,7 +26,7 @@ type accountGroupQueryOptions struct {
 	platforms            []string // 允许的多个平台，空切片表示不进行平台过滤
 }
 
-func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID int64, opts accountGroupQueryOptions) ([]service.Account, error) {
+func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID int64, opts accountGroupQueryOptions) ([]domain.Account, error) {
 	q := r.client.AccountGroup.Query().
 		Where(dbaccountgroup.GroupIDEQ(groupID))
 
@@ -90,9 +90,9 @@ func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID in
 	return r.accountsToService(ctx, accounts)
 }
 
-func (r *accountRepository) accountsToService(ctx context.Context, accounts []*dbent.Account) ([]service.Account, error) {
+func (r *accountRepository) accountsToService(ctx context.Context, accounts []*dbent.Account) ([]domain.Account, error) {
 	if len(accounts) == 0 {
-		return []service.Account{}, nil
+		return []domain.Account{}, nil
 	}
 
 	accountIDs := make([]int64, 0, len(accounts))
@@ -120,7 +120,7 @@ func (r *accountRepository) accountsToService(ctx context.Context, accounts []*d
 		return nil, err
 	}
 
-	outAccounts := make([]service.Account, 0, len(accounts))
+	outAccounts := make([]domain.Account, 0, len(accounts))
 	for _, acc := range accounts {
 		out := accountEntityToService(acc)
 		if out == nil {
@@ -197,8 +197,8 @@ func notExpiredPredicate(now time.Time) dbpredicate.Account {
 	)
 }
 
-func (r *accountRepository) loadProxies(ctx context.Context, proxyIDs []int64) (map[int64]*service.Proxy, error) {
-	proxyMap := make(map[int64]*service.Proxy)
+func (r *accountRepository) loadProxies(ctx context.Context, proxyIDs []int64) (map[int64]*domain.Proxy, error) {
+	proxyMap := make(map[int64]*domain.Proxy)
 	proxyIDs = uniquePositiveInt64s(proxyIDs)
 	if len(proxyIDs) == 0 {
 		return proxyMap, nil
@@ -220,10 +220,10 @@ func (r *accountRepository) loadProxies(ctx context.Context, proxyIDs []int64) (
 	return proxyMap, nil
 }
 
-func (r *accountRepository) loadAccountGroups(ctx context.Context, accountIDs []int64) (map[int64][]*service.Group, map[int64][]int64, map[int64][]service.AccountGroup, error) {
-	groupsByAccount := make(map[int64][]*service.Group)
+func (r *accountRepository) loadAccountGroups(ctx context.Context, accountIDs []int64) (map[int64][]*domain.Group, map[int64][]int64, map[int64][]domain.AccountGroup, error) {
+	groupsByAccount := make(map[int64][]*domain.Group)
 	groupIDsByAccount := make(map[int64][]int64)
-	accountGroupsByAccount := make(map[int64][]service.AccountGroup)
+	accountGroupsByAccount := make(map[int64][]domain.AccountGroup)
 
 	accountIDs = uniquePositiveInt64s(accountIDs)
 	if len(accountIDs) == 0 {
@@ -253,7 +253,7 @@ func (r *accountRepository) loadAccountGroups(ctx context.Context, accountIDs []
 
 		for _, ag := range entries {
 			groupSvc := groupMap[ag.GroupID]
-			agSvc := service.AccountGroup{
+			agSvc := domain.AccountGroup{
 				AccountID: ag.AccountID,
 				GroupID:   ag.GroupID,
 				Priority:  ag.Priority,
@@ -271,8 +271,8 @@ func (r *accountRepository) loadAccountGroups(ctx context.Context, accountIDs []
 	return groupsByAccount, groupIDsByAccount, accountGroupsByAccount, nil
 }
 
-func (r *accountRepository) loadGroups(ctx context.Context, groupIDs []int64) (map[int64]*service.Group, error) {
-	groupMap := make(map[int64]*service.Group)
+func (r *accountRepository) loadGroups(ctx context.Context, groupIDs []int64) (map[int64]*domain.Group, error) {
+	groupMap := make(map[int64]*domain.Group)
 	groupIDs = uniquePositiveInt64s(groupIDs)
 	if len(groupIDs) == 0 {
 		return groupMap, nil
@@ -365,14 +365,14 @@ func buildSchedulerGroupPayload(groupIDs []int64) any {
 	return map[string]any{"group_ids": groupIDs}
 }
 
-func accountEntityToService(m *dbent.Account) *service.Account {
+func accountEntityToService(m *dbent.Account) *domain.Account {
 	if m == nil {
 		return nil
 	}
 
 	rateMultiplier := m.RateMultiplier
 
-	return &service.Account{
+	return &domain.Account{
 		ID:                      m.ID,
 		Name:                    m.Name,
 		Notes:                   m.Notes,

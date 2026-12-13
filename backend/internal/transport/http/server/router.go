@@ -7,7 +7,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/cluster"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/sitemigration"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	coremiddleware "github.com/DR-lin-eng/sub2api-no2api/internal/platform/middleware"
@@ -34,12 +39,12 @@ func SetupRouter(
 	apiKeyAuth middleware2.APIKeyAuthMiddleware,
 	auditLog middleware2.AuditLogMiddleware,
 	stepUpAuth middleware2.StepUpAuthMiddleware,
-	apiKeyService *service.APIKeyService,
-	subscriptionService *service.SubscriptionService,
-	opsService *service.OpsService,
-	settingService *service.SettingService,
-	compositeResolver *service.CompositeRouteResolver,
-	clusterReleaseService *service.ClusterReleaseService,
+	apiKeyService *identity.APIKeyService,
+	subscriptionService *subscription.SubscriptionService,
+	opsService *ops.OpsService,
+	settingService *appsettings.SettingService,
+	compositeResolver *approuting.CompositeRouteResolver,
+	clusterReleaseService *cluster.ClusterReleaseService,
 	clientIPResolver *clientip.Resolver,
 	cfg *config.Config,
 	redisClient *redis.Client,
@@ -132,12 +137,12 @@ func registerRoutes(
 	apiKeyAuth middleware2.APIKeyAuthMiddleware,
 	auditLog middleware2.AuditLogMiddleware,
 	stepUpAuth middleware2.StepUpAuthMiddleware,
-	apiKeyService *service.APIKeyService,
-	subscriptionService *service.SubscriptionService,
-	opsService *service.OpsService,
-	settingService *service.SettingService,
-	compositeResolver *service.CompositeRouteResolver,
-	clusterReleaseService *service.ClusterReleaseService,
+	apiKeyService *identity.APIKeyService,
+	subscriptionService *subscription.SubscriptionService,
+	opsService *ops.OpsService,
+	settingService *appsettings.SettingService,
+	compositeResolver *approuting.CompositeRouteResolver,
+	clusterReleaseService *cluster.ClusterReleaseService,
 	cfg *config.Config,
 	redisClient *redis.Client,
 	db *sql.DB,

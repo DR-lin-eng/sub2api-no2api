@@ -5,21 +5,24 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
 
-func contentModerationStatus(decision *service.ContentModerationDecision) int {
+func contentModerationStatus(decision *content.ContentModerationDecision) int {
 	if decision == nil || decision.StatusCode < 400 || decision.StatusCode > 599 {
 		return http.StatusForbidden
 	}
 	return decision.StatusCode
 }
 
-func contentModerationErrorCode(decision *service.ContentModerationDecision) string {
+func contentModerationErrorCode(decision *content.ContentModerationDecision) string {
 	return "content_policy_violation"
 }
 
@@ -28,16 +31,16 @@ func clientRequestedModel(c *gin.Context, fallback string) string {
 	if c == nil || c.Request == nil {
 		return fallback
 	}
-	if model, ok := service.RequestedPublicModelFromContext(c.Request.Context()); ok {
+	if model, ok := approuting.RequestedPublicModelFromContext(c.Request.Context()); ok {
 		return model
 	}
 	return fallback
 }
 
-func clientRequestedUsageFields(c *gin.Context, mapping service.ChannelMappingResult, fallbackModel, upstreamModel string) service.ChannelUsageFields {
+func clientRequestedUsageFields(c *gin.Context, mapping appbilling.ChannelMappingResult, fallbackModel, upstreamModel string) appbilling.ChannelUsageFields {
 	return mapping.ToUsageFields(clientRequestedModel(c, fallbackModel), upstreamModel)
 }
-func runContentModeration(c *gin.Context, reqLog *zap.Logger, svc *service.ContentModerationService, apiKey *service.APIKey, subject middleware2.AuthSubject, protocol string, model string, body []byte) *service.ContentModerationDecision {
+func runContentModeration(c *gin.Context, reqLog *zap.Logger, svc *content.ContentModerationService, apiKey *domain.APIKey, subject middleware2.AuthSubject, protocol string, model string, body []byte) *content.ContentModerationDecision {
 	if svc == nil || c == nil || c.Request == nil {
 		return nil
 	}
@@ -79,8 +82,8 @@ func runContentModeration(c *gin.Context, reqLog *zap.Logger, svc *service.Conte
 	return decision
 }
 
-func buildContentModerationInput(c *gin.Context, apiKey *service.APIKey, subject middleware2.AuthSubject, protocol string, model string, body []byte) service.ContentModerationCheckInput {
-	input := service.ContentModerationCheckInput{
+func buildContentModerationInput(c *gin.Context, apiKey *domain.APIKey, subject middleware2.AuthSubject, protocol string, model string, body []byte) content.ContentModerationCheckInput {
+	input := content.ContentModerationCheckInput{
 		RequestID: contentModerationRequestID(c.Request.Context()),
 		UserID:    subject.UserID,
 		Endpoint:  GetInboundEndpoint(c),
@@ -89,7 +92,7 @@ func buildContentModerationInput(c *gin.Context, apiKey *service.APIKey, subject
 		Protocol:  protocol,
 		Body:      body,
 	}
-	if resolvedPlatform, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context()); ok {
+	if resolvedPlatform, ok := approuting.ResolvedTargetPlatformFromContext(c.Request.Context()); ok {
 		input.Provider = resolvedPlatform
 	}
 	if forcedPlatform, ok := middleware2.GetForcePlatformFromContext(c); ok {
@@ -115,7 +118,7 @@ func buildContentModerationInput(c *gin.Context, apiKey *service.APIKey, subject
 	return input
 }
 
-func contentModerationProvider(apiKey *service.APIKey) string {
+func contentModerationProvider(apiKey *domain.APIKey) string {
 	if apiKey == nil || apiKey.Group == nil {
 		return ""
 	}

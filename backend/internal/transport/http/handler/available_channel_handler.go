@@ -3,7 +3,10 @@ package handler
 import (
 	"sort"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -19,16 +22,16 @@ import (
 //  4. 字段白名单：仅返回用户需要的字段（省略 BillingModelSource / RestrictModels
 //     / 内部 ID / Status 等管理字段）。
 type AvailableChannelHandler struct {
-	channelService *service.ChannelService
-	apiKeyService  *service.APIKeyService
-	settingService *service.SettingService
+	channelService *approuting.ChannelService
+	apiKeyService  *identity.APIKeyService
+	settingService *appsettings.SettingService
 }
 
 // NewAvailableChannelHandler 创建用户侧可用渠道 handler。
 func NewAvailableChannelHandler(
-	channelService *service.ChannelService,
-	apiKeyService *service.APIKeyService,
-	settingService *service.SettingService,
+	channelService *approuting.ChannelService,
+	apiKeyService *identity.APIKeyService,
+	settingService *appsettings.SettingService,
 ) *AvailableChannelHandler {
 	return &AvailableChannelHandler{
 		channelService: channelService,
@@ -63,7 +66,7 @@ type userAvailableGroup struct {
 	IsExclusive        bool    `json:"is_exclusive"`
 
 	// 不对外输出；List 按请求语言把 Name 换成译文后丢弃。
-	i18n service.GroupI18n
+	i18n domain.GroupI18n
 }
 
 // userSupportedModelPricing 用户可见的定价字段白名单。
@@ -80,7 +83,7 @@ type userSupportedModelPricing struct {
 	PerRequestPrice    *float64                 `json:"per_request_price"`
 	Intervals          []userPricingIntervalDTO `json:"intervals"`
 	// TimePricing exposes the channel time-of-day multiplier schedule (read-only).
-	TimePricing *service.ChannelTimePricing `json:"time_pricing,omitempty"`
+	TimePricing *domain.ChannelTimePricing `json:"time_pricing,omitempty"`
 }
 
 // userPricingIntervalDTO 定价区间白名单（去掉内部 ID、SortOrder 等前端不渲染的字段）。
@@ -159,7 +162,7 @@ func (h *AvailableChannelHandler) List(c *gin.Context) {
 	acceptLanguage := c.GetHeader("Accept-Language")
 	out := make([]userAvailableChannel, 0, len(channels))
 	for _, ch := range channels {
-		if ch.Status != service.StatusActive {
+		if ch.Status != domain.StatusActive {
 			continue
 		}
 		visibleGroups := filterUserVisibleGroups(ch.Groups, allowedGroupIDs)
@@ -191,7 +194,7 @@ func localizeUserAvailableGroups(groups []userAvailableGroup, acceptLanguage str
 // Composite 分组会展开到每个已配置模型的平台；无模型时保留 composite 空状态。
 // 输出按 platform 字母序稳定排序，便于前端等效比较与回归测试。
 func buildPlatformSections(
-	ch service.AvailableChannel,
+	ch approuting.AvailableChannel,
 	visibleGroups []userAvailableGroup,
 ) []userChannelPlatformSection {
 	groupsByPlatform := make(map[string][]userAvailableGroup, 4)
@@ -200,7 +203,7 @@ func buildPlatformSections(
 		if g.Platform == "" {
 			continue
 		}
-		if g.Platform == service.PlatformComposite {
+		if g.Platform == domain.PlatformComposite {
 			compositeGroups = append(compositeGroups, g)
 			continue
 		}
@@ -214,7 +217,7 @@ func buildPlatformSections(
 			}
 		}
 		if len(modelPlatforms) == 0 {
-			groupsByPlatform[service.PlatformComposite] = append(groupsByPlatform[service.PlatformComposite], compositeGroups...)
+			groupsByPlatform[domain.PlatformComposite] = append(groupsByPlatform[domain.PlatformComposite], compositeGroups...)
 		} else {
 			for platform := range modelPlatforms {
 				groupsByPlatform[platform] = append(groupsByPlatform[platform], compositeGroups...)
@@ -245,7 +248,7 @@ func buildPlatformSections(
 
 // filterUserVisibleGroups 仅保留用户可访问的分组。
 func filterUserVisibleGroups(
-	groups []service.AvailableGroupRef,
+	groups []approuting.AvailableGroupRef,
 	allowed map[int64]struct{},
 ) []userAvailableGroup {
 	visible := make([]userAvailableGroup, 0, len(groups))
@@ -274,7 +277,7 @@ func filterUserVisibleGroups(
 // 仅保留平台在 allowedPlatforms 中的条目，防止跨平台模型信息泄漏。
 // allowedPlatforms 为 nil 时不做平台过滤（保留全部，供测试或明确无过滤场景使用）。
 func toUserSupportedModels(
-	src []service.SupportedModel,
+	src []domain.SupportedModel,
 	allowedPlatforms map[string]struct{},
 ) []userSupportedModel {
 	out := make([]userSupportedModel, 0, len(src))
@@ -296,7 +299,7 @@ func toUserSupportedModels(
 }
 
 // toUserPricing 将 service 层定价转换为用户 DTO；入参为 nil 时返回 nil。
-func toUserPricing(p *service.ChannelModelPricing) *userSupportedModelPricing {
+func toUserPricing(p *domain.ChannelModelPricing) *userSupportedModelPricing {
 	if p == nil {
 		return nil
 	}
@@ -317,7 +320,7 @@ func toUserPricing(p *service.ChannelModelPricing) *userSupportedModelPricing {
 	}
 	billingMode := string(p.BillingMode)
 	if billingMode == "" {
-		billingMode = string(service.BillingModeToken)
+		billingMode = string(domain.BillingModeToken)
 	}
 	return &userSupportedModelPricing{
 		BillingMode:        billingMode,

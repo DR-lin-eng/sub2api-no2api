@@ -22,3 +22,5 @@
 - `channel_monitor_user_ranking_enabled`（默认关闭）：[MonitorUserRanking.vue](presentation/widgets/MonitorUserRanking.vue) 在登录详情弹窗中展示被动监控 1h/24h 前 20 名请求排行。普通用户只看到脱敏标签和自己的行，管理员始终可见并显示身份。排行只读现有 `usage_logs` 与 `ops_error_logs`，按监控和窗口缓存 60 秒，不做逐请求写库；分享页不显示排行。
 
 从 `frontend/` 执行 `pnpm exec vitest run src/features/channel-monitor-user`，并核对后端用户/公共监控测试。新增状态需覆盖中英文及未来未知值。
+
+登录后的渠道状态页通过 `statusWidgets.ts` 复用监控卡片、详情和概览。管理端统一通过 `index.ts` 复用格式化函数。提供商图标由 `common/widgets/icons/ProviderIcon.vue` 持有。

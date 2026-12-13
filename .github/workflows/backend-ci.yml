@@ -56,15 +56,41 @@ jobs:
       - name: Verify Go version
         run: |
           go version | grep -q 'go1.26.12'
-      - name: Check application package boundaries
+      - name: Check layout and application package boundaries
         working-directory: backend
-        run: make check-service-arch
+        run: make check-layout
+      - name: Verify generated Ent and Wire code
+        working-directory: backend
+        run: |
+          make generate
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard -- ent cmd/server)"
       - name: Unit tests
         working-directory: backend
         run: make test-unit
 
   test-integration:
     runs-on: ubuntu-latest
+    # Site snapshots need a dedicated migrated database. Repository tests
+    # concurrently create and truncate their own Testcontainers fixtures.
+    services:
+      rate-redis:
+        image: redis:8.4-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+      site-postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: site_migration_test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d site_migration_test"
+          --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
@@ -86,10 +112,32 @@ jobs:
           go version | grep -q 'go1.26.12'
       - name: Integration tests
         working-directory: backend
+        env:
+          SITE_MIGRATION_TEST_DSN: postgres://postgres:postgres@127.0.0.1:${{ job.services.site-postgres.ports['5432'] }}/site_migration_test?sslmode=disable
+          SUB2API_TEST_RATE_LIMIT_REDIS_ADDR: 127.0.0.1:${{ job.services.rate-redis.ports['6379'] }}
+          SITE_MIGRATION_TEST_BOOTSTRAP: '1'
         run: make test-integration
 
+  test-race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Race detector for billing, identity and scheduling
+        working-directory: backend
+        run: go test -race -tags=unit -count=1 ./internal/application/billing ./internal/application/identity ./internal/application/scheduler
+      - name: Race detector for pool, durable queue and gateway concurrency
+        working-directory: backend
+        run: |
+          go test -race -tags=unit -count=1 \
+            -run '^Test(HTTPUpstream|DurableUsageBilling|UsageBillingClaim|AutomaticCodexTurnState|CodexProbe|GatewayLoadSelection)' \
+            ./internal/application/gateway ./internal/infrastructure/repository
+
   test:
-    needs: [test-unit, test-integration]
+    needs: [test-unit, test-integration, test-race]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -97,15 +145,22 @@ jobs:
         env:
           UNIT_RESULT: ${{ needs.test-unit.result }}
           INTEGRATION_RESULT: ${{ needs.test-integration.result }}
+          RACE_RESULT: ${{ needs.test-race.result }}
         run: |
-          if [ "${UNIT_RESULT}" != "success" ] || [ "${INTEGRATION_RESULT}" != "success" ]; then
-            echo "Backend tests failed (test-unit=${UNIT_RESULT}, test-integration=${INTEGRATION_RESULT})" >&2
+          if [ "${UNIT_RESULT}" != "success" ] || [ "${INTEGRATION_RESULT}" != "success" ] || [ "${RACE_RESULT}" != "success" ]; then
+            echo "Backend tests failed (unit=${UNIT_RESULT}, integration=${INTEGRATION_RESULT}, race=${RACE_RESULT})" >&2
             exit 1
           fi
-          echo "Backend unit and integration tests passed."
+          echo "Backend unit, integration and race tests passed."
 
-  frontend:
+  frontend-shard:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Setup pnpm
@@ -121,8 +176,28 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: pnpm install --frozen-lockfile
-      - name: Frontend typecheck and critical vitest
-        run: make test-frontend
+      - name: Lint
+        if: matrix.shard == 1
+        run: pnpm --dir frontend run lint:check
+      - name: Typecheck
+        if: matrix.shard == 2
+        run: pnpm --dir frontend run typecheck
+      - name: Full Vitest suite
+        working-directory: frontend
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Verify production route chunks
+        if: matrix.shard == 2
+        run: |
+          pnpm --dir frontend exec vite build --config vite.config.ts --manifest
+          python3 tools/check_frontend_chunks.py
+
+  frontend:
+    needs: frontend-shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all frontend shards
+        run: test "${{ needs.frontend-shard.result }}" = success
 
   golangci-lint:
     runs-on: ubuntu-latest

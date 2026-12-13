@@ -6,7 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	pkgerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 
@@ -44,7 +45,7 @@ func extractQuotaResetSeconds(err error) int {
 }
 
 func billingErrorDetails(err error) (status int, code, message string, retryAfter int) {
-	if errors.Is(err, service.ErrBillingServiceUnavailable) {
+	if errors.Is(err, appbilling.ErrBillingServiceUnavailable) {
 		msg := pkgerrors.Message(err)
 		if msg == "" {
 			msg = "Billing service temporarily unavailable. Please retry later."
@@ -52,7 +53,7 @@ func billingErrorDetails(err error) (status int, code, message string, retryAfte
 		return http.StatusServiceUnavailable, "billing_service_error", msg, 0
 	}
 	// 视频两段式计费的冻结失败：余额不足以覆盖预估金额时拒绝本次生成。
-	if errors.Is(err, service.ErrBalanceHoldInsufficientBalance) {
+	if errors.Is(err, appbilling.ErrBalanceHoldInsufficientBalance) {
 		msg := pkgerrors.Message(err)
 		if msg == "" {
 			msg = "Insufficient balance to reserve funds for this request"
@@ -60,7 +61,7 @@ func billingErrorDetails(err error) (status int, code, message string, retryAfte
 		return http.StatusPaymentRequired, "insufficient_balance", msg, 0
 	}
 	// 视频单价缺失：分组未配置视频价且模型没有内置每秒价。直接拒绝，不猜测价格。
-	if errors.Is(err, service.ErrVideoPriceNotConfigured) {
+	if errors.Is(err, appbilling.ErrVideoPriceNotConfigured) {
 		msg := pkgerrors.Message(err)
 		if msg == "" {
 			msg = "Video price is not configured for this model and resolution"
@@ -68,45 +69,45 @@ func billingErrorDetails(err error) (status int, code, message string, retryAfte
 		return http.StatusServiceUnavailable, "video_price_not_configured", msg, 0
 	}
 	// 图片单价缺失：逐模型定价分组未给该模型配置图片价。直接拒绝，不猜测价格。
-	if errors.Is(err, service.ErrImagePriceNotConfigured) {
+	if errors.Is(err, appbilling.ErrImagePriceNotConfigured) {
 		msg := pkgerrors.Message(err)
 		if msg == "" {
 			msg = "Image price is not configured for this model and size"
 		}
 		return http.StatusServiceUnavailable, "image_price_not_configured", msg, 0
 	}
-	if errors.Is(err, service.ErrInflightReservationLimit) {
+	if errors.Is(err, appbilling.ErrInflightReservationLimit) {
 		return http.StatusTooManyRequests, "rate_limit_exceeded", pkgerrors.Message(err), 1
 	}
-	if errors.Is(err, service.ErrBalanceHoldFailed) {
+	if errors.Is(err, appbilling.ErrBalanceHoldFailed) {
 		msg := pkgerrors.Message(err)
 		if msg == "" {
 			msg = "Failed to reserve balance for this request"
 		}
 		return http.StatusBadGateway, "billing_service_error", msg, 0
 	}
-	if errors.Is(err, service.ErrAPIKeyRateLimit5hExceeded) {
+	if errors.Is(err, domain.ErrAPIKeyRateLimit5hExceeded) {
 		msg := pkgerrors.Message(err)
 		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, 0
 	}
-	if errors.Is(err, service.ErrAPIKeyRateLimit1dExceeded) {
+	if errors.Is(err, domain.ErrAPIKeyRateLimit1dExceeded) {
 		msg := pkgerrors.Message(err)
 		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, 0
 	}
-	if errors.Is(err, service.ErrAPIKeyRateLimit7dExceeded) {
+	if errors.Is(err, domain.ErrAPIKeyRateLimit7dExceeded) {
 		msg := pkgerrors.Message(err)
 		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, 0
 	}
 	// 用户/分组 RPM 超限统一映射为 HTTP 429；保留与其它 rate_limit 一致的错误码便于客户端分类。
 	// 返回 Retry-After 秒数（当前分钟剩余秒数），让 SDK 自动退避。
-	if errors.Is(err, service.ErrGroupRPMExceeded) || errors.Is(err, service.ErrUserRPMExceeded) {
+	if errors.Is(err, appbilling.ErrGroupRPMExceeded) || errors.Is(err, appbilling.ErrUserRPMExceeded) {
 		msg := pkgerrors.Message(err)
 		retrySeconds := 60 - int(time.Now().Unix()%60)
 		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, retrySeconds
 	}
-	if errors.Is(err, service.ErrUserPlatformDailyQuotaExhausted) ||
-		errors.Is(err, service.ErrUserPlatformWeeklyQuotaExhausted) ||
-		errors.Is(err, service.ErrUserPlatformMonthlyQuotaExhausted) {
+	if errors.Is(err, appbilling.ErrUserPlatformDailyQuotaExhausted) ||
+		errors.Is(err, appbilling.ErrUserPlatformWeeklyQuotaExhausted) ||
+		errors.Is(err, appbilling.ErrUserPlatformMonthlyQuotaExhausted) {
 		// 与 RPM 超限一致映射 429 + Retry-After，让 SDK 自动退避（而非 403 直接失败）。
 		// 错误码用 rate_limit_exceeded 与 OpenAI 兼容客户端一致；细分类型由 ErrCode + window_resets_at metadata 区分。
 		msg := pkgerrors.Message(err)

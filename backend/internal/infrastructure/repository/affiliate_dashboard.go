@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 const affiliateDashboardSummarySQL = `
@@ -161,13 +161,13 @@ LEFT JOIN period_invites pi ON pi.user_id = ua.user_id
 LEFT JOIN period_rebates pr ON pr.user_id = ua.user_id
 WHERE ua.aff_count > 0 OR ua.aff_history_quota > 0`
 
-func (r *affiliateRepository) GetAffiliateDashboard(ctx context.Context, req service.AffiliateDashboardRepoRequest) (*service.AffiliateDashboard, error) {
+func (r *affiliateRepository) GetAffiliateDashboard(ctx context.Context, req domain.AffiliateDashboardRepoRequest) (*domain.AffiliateDashboard, error) {
 	client := clientFromContext(ctx, r.client)
 
-	dashboard := &service.AffiliateDashboard{
-		DailySeries:          make([]service.AffiliateDashboardDailyPoint, 0, req.Days),
-		TopInvitersByRebate:  make([]service.AffiliateDashboardTopInviter, 0),
-		TopInvitersByInvites: make([]service.AffiliateDashboardTopInviter, 0),
+	dashboard := &domain.AffiliateDashboard{
+		DailySeries:          make([]domain.AffiliateDashboardDailyPoint, 0, req.Days),
+		TopInvitersByRebate:  make([]domain.AffiliateDashboardTopInviter, 0),
+		TopInvitersByInvites: make([]domain.AffiliateDashboardTopInviter, 0),
 	}
 
 	if err := queryAffiliateDashboardSummary(ctx, client, req, &dashboard.Summary); err != nil {
@@ -208,8 +208,8 @@ func (r *affiliateRepository) GetAffiliateDashboard(ctx context.Context, req ser
 func queryAffiliateDashboardSummary(
 	ctx context.Context,
 	client affiliateQueryExecer,
-	req service.AffiliateDashboardRepoRequest,
-	out *service.AffiliateDashboardSummary,
+	req domain.AffiliateDashboardRepoRequest,
+	out *domain.AffiliateDashboardSummary,
 ) error {
 	rows, err := client.QueryContext(ctx, affiliateDashboardSummarySQL, req.WindowStart, req.TodayStart)
 	if err != nil {
@@ -251,17 +251,17 @@ func queryAffiliateDashboardSummary(
 func queryAffiliateDashboardDaily(
 	ctx context.Context,
 	client affiliateQueryExecer,
-	req service.AffiliateDashboardRepoRequest,
-) ([]service.AffiliateDashboardDailyPoint, error) {
+	req domain.AffiliateDashboardRepoRequest,
+) ([]domain.AffiliateDashboardDailyPoint, error) {
 	rows, err := client.QueryContext(ctx, affiliateDashboardDailySQL, req.Timezone, req.WindowStart)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 
-	points := make([]service.AffiliateDashboardDailyPoint, 0, req.Days)
+	points := make([]domain.AffiliateDashboardDailyPoint, 0, req.Days)
 	for rows.Next() {
-		var p service.AffiliateDashboardDailyPoint
+		var p domain.AffiliateDashboardDailyPoint
 		if err := rows.Scan(
 			&p.Date,
 			&p.InviteCount,
@@ -284,9 +284,9 @@ func queryAffiliateDashboardDaily(
 func queryAffiliateDashboardTopInviters(
 	ctx context.Context,
 	client affiliateQueryExecer,
-	req service.AffiliateDashboardRepoRequest,
+	req domain.AffiliateDashboardRepoRequest,
 	orderClause string,
-) ([]service.AffiliateDashboardTopInviter, error) {
+) ([]domain.AffiliateDashboardTopInviter, error) {
 	query := affiliateDashboardTopInvitersBaseSQL + "\n" + orderClause + "\nLIMIT $2"
 	rows, err := client.QueryContext(ctx, query, req.WindowStart, req.TopLimit)
 	if err != nil {
@@ -294,9 +294,9 @@ func queryAffiliateDashboardTopInviters(
 	}
 	defer func() { _ = rows.Close() }()
 
-	items := make([]service.AffiliateDashboardTopInviter, 0, req.TopLimit)
+	items := make([]domain.AffiliateDashboardTopInviter, 0, req.TopLimit)
 	for rows.Next() {
-		var item service.AffiliateDashboardTopInviter
+		var item domain.AffiliateDashboardTopInviter
 		var customRate sql.NullFloat64
 		if err := rows.Scan(
 			&item.UserID,

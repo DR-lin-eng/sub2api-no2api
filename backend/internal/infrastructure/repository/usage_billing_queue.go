@@ -11,8 +11,11 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -21,8 +24,8 @@ const (
 	usageBillingMutationPrefix      = "billing:usage:mutation:"
 	usageBillingOverlayPrefix       = "billing:usage:overlay:"
 	usageBillingCompletedPrefix     = "billing:usage:completed:"
-	usageBillingEnqueueBatchMaxSize = 256
-	usageBillingEnqueueBatchWindow  = 3 * time.Millisecond
+	usageBillingEnqueueBatchMaxSize = 64
+	usageBillingEnqueueBatchWindow  = time.Millisecond
 	usageBillingEnqueueQueueSize    = 32768
 	usageBillingMutationTTL         = 24 * time.Hour
 	// A producer can be delayed after PostgreSQL commits (for example during a
@@ -34,72 +37,56 @@ const (
 
 var errUsageBillingJobPayloadInvalid = errors.New("usage billing job payload is invalid")
 
+// All four lookups have a unique (request_id, api_key_id) index. Keep them
+// tied to this small input, even when queue size changes faster than ANALYZE.
 const usageBillingEnqueueBatchSQL = `
 	WITH input AS (
-		SELECT request_id, api_key_id, request_fingerprint, payload
-		FROM jsonb_to_recordset($1::jsonb) AS x(
-			request_id text,
-			api_key_id bigint,
-			request_fingerprint text,
-			payload jsonb
-		)
-	),
-	eligible AS (
-		SELECT i.*
-		FROM input i
-		LEFT JOIN usage_billing_dedup d
-			ON d.request_id = i.request_id AND d.api_key_id = i.api_key_id
-		LEFT JOIN usage_billing_dedup_archive a
-			ON a.request_id = i.request_id AND a.api_key_id = i.api_key_id
-		LEFT JOIN usage_billing_dead_letters dl
-			ON dl.request_id = i.request_id AND dl.api_key_id = i.api_key_id
-		WHERE d.id IS NULL AND a.request_id IS NULL AND dl.id IS NULL
+		SELECT i.request_id, i.api_key_id, i.request_fingerprint, i.payload,
+			COALESCE(j.request_fingerprint, d.request_fingerprint, a.request_fingerprint, '') AS stored_fingerprint,
+			CASE
+				WHEN j.id IS NOT NULL THEN 'pending'
+				WHEN d.id IS NOT NULL OR a.request_id IS NOT NULL THEN 'applied'
+				WHEN dl.id IS NOT NULL THEN 'conflict'
+			END AS existing_status
+		FROM unnest($1::text[], $2::bigint[], $3::text[], $4::text[])
+			AS i(request_id, api_key_id, request_fingerprint, payload)
+		LEFT JOIN LATERAL (
+			SELECT id, request_fingerprint FROM usage_billing_jobs
+			WHERE request_id = i.request_id AND api_key_id = i.api_key_id LIMIT 1
+		) j ON true
+		LEFT JOIN LATERAL (
+			SELECT id, request_fingerprint FROM usage_billing_dedup
+			WHERE request_id = i.request_id AND api_key_id = i.api_key_id LIMIT 1
+		) d ON true
+		LEFT JOIN LATERAL (
+			SELECT request_id, request_fingerprint FROM usage_billing_dedup_archive
+			WHERE request_id = i.request_id AND api_key_id = i.api_key_id LIMIT 1
+		) a ON true
+		LEFT JOIN LATERAL (
+			SELECT id FROM usage_billing_dead_letters
+			WHERE request_id = i.request_id AND api_key_id = i.api_key_id LIMIT 1
+		) dl ON true
 	),
 	inserted AS (
-		INSERT INTO usage_billing_jobs (
-			request_id, api_key_id, request_fingerprint, payload
-		)
-		SELECT request_id, api_key_id, request_fingerprint, payload
-		FROM eligible
+		INSERT INTO usage_billing_jobs (request_id, api_key_id, request_fingerprint, payload)
+		SELECT request_id, api_key_id, request_fingerprint, payload::jsonb
+		FROM input
+		WHERE existing_status IS NULL
 		ON CONFLICT (request_id, api_key_id) DO NOTHING
-		RETURNING id, request_id, api_key_id, request_fingerprint
+		RETURNING request_id, api_key_id
 	)
-	SELECT
-		i.request_id,
-		i.api_key_id,
-		COALESCE(ins.id, j.id, 0) AS job_id,
-		CASE
-			WHEN ins.id IS NOT NULL THEN 'inserted'
-			WHEN j.id IS NOT NULL AND j.request_fingerprint = i.request_fingerprint THEN 'pending'
-			WHEN j.id IS NOT NULL THEN 'conflict'
-			WHEN d.id IS NOT NULL AND d.request_fingerprint = i.request_fingerprint THEN 'applied'
-			WHEN d.id IS NOT NULL THEN 'conflict'
-			WHEN a.request_id IS NOT NULL AND a.request_fingerprint = i.request_fingerprint THEN 'applied'
-			WHEN a.request_id IS NOT NULL THEN 'conflict'
-			ELSE 'conflict'
-		END AS status
+	SELECT i.request_id, i.api_key_id, i.stored_fingerprint,
+		CASE WHEN ins.request_id IS NOT NULL THEN 'inserted'
+			ELSE COALESCE(i.existing_status, 'recheck') END AS status
 	FROM input i
-	LEFT JOIN inserted ins
-		ON ins.request_id = i.request_id AND ins.api_key_id = i.api_key_id
-	LEFT JOIN usage_billing_jobs j
-		ON j.request_id = i.request_id AND j.api_key_id = i.api_key_id
-	LEFT JOIN usage_billing_dedup d
-		ON d.request_id = i.request_id AND d.api_key_id = i.api_key_id
-	LEFT JOIN usage_billing_dedup_archive a
-		ON a.request_id = i.request_id AND a.api_key_id = i.api_key_id
-	LEFT JOIN usage_billing_dead_letters dl
-		ON dl.request_id = i.request_id AND dl.api_key_id = i.api_key_id
-	`
+	LEFT JOIN inserted ins USING (request_id, api_key_id)
+`
 
 const usageBillingClaimBatchSQL = `
 	WITH input AS (
-		SELECT job_id, request_id, api_key_id, request_fingerprint
-		FROM jsonb_to_recordset($1::jsonb) AS x(
-			job_id bigint,
-			request_id text,
-			api_key_id bigint,
-			request_fingerprint text
-		)
+		SELECT id AS job_id, request_id, api_key_id, request_fingerprint
+		FROM usage_billing_jobs
+		WHERE id = ANY($1::bigint[])
 	),
 	eligible AS (
 		SELECT i.*
@@ -127,8 +114,10 @@ const usageBillingClaimBatchSQL = `
 	FROM input i
 	LEFT JOIN inserted ins
 		ON ins.request_id = i.request_id AND ins.api_key_id = i.api_key_id
-	LEFT JOIN usage_billing_dedup d
-		ON d.request_id = i.request_id AND d.api_key_id = i.api_key_id
+	LEFT JOIN LATERAL (
+		SELECT id, request_fingerprint FROM usage_billing_dedup
+		WHERE request_id = i.request_id AND api_key_id = i.api_key_id LIMIT 1
+	) d ON true
 	LEFT JOIN usage_billing_dedup_archive a
 		ON a.request_id = i.request_id AND a.api_key_id = i.api_key_id
 `
@@ -236,32 +225,52 @@ const (
 	usageBillingEnqueuePending  usageBillingEnqueueStatus = "pending"
 	usageBillingEnqueueApplied  usageBillingEnqueueStatus = "applied"
 	usageBillingEnqueueConflict usageBillingEnqueueStatus = "conflict"
+	usageBillingEnqueueRecheck  usageBillingEnqueueStatus = "recheck"
 )
 
 type usageBillingEnqueueRequest struct {
-	cmd      service.UsageBillingCommand
+	cmd      domain.UsageBillingCommand
 	payload  json.RawMessage
 	resultCh chan usageBillingEnqueueResult
 }
 
 type usageBillingEnqueueResult struct {
 	status usageBillingEnqueueStatus
-	jobID  int64
 	err    error
 }
 
-type usageBillingBatchInput struct {
-	RequestID          string          `json:"request_id"`
-	APIKeyID           int64           `json:"api_key_id"`
-	RequestFingerprint string          `json:"request_fingerprint"`
-	Payload            json.RawMessage `json:"payload"`
+// One database record can answer several requests. Only a new insert takes
+// its fingerprint from the first request; retries must match the stored one.
+type usageBillingEnqueueRecord struct {
+	usageBillingEnqueueResult
+	storedFingerprint string
 }
 
-type usageBillingClaimInput struct {
-	JobID              int64  `json:"job_id"`
-	RequestID          string `json:"request_id"`
-	APIKeyID           int64  `json:"api_key_id"`
-	RequestFingerprint string `json:"request_fingerprint"`
+func (record usageBillingEnqueueRecord) forRequest(req, first *usageBillingEnqueueRequest) usageBillingEnqueueResult {
+	result := record.usageBillingEnqueueResult
+	if result.err != nil {
+		return result
+	}
+	switch result.status {
+	case usageBillingEnqueueInserted:
+		if req.cmd.RequestFingerprint != first.cmd.RequestFingerprint {
+			result.status = usageBillingEnqueueConflict
+		} else if req != first {
+			result.status = usageBillingEnqueuePending
+		}
+	case usageBillingEnqueuePending, usageBillingEnqueueApplied:
+		if req.cmd.RequestFingerprint != record.storedFingerprint {
+			result.status = usageBillingEnqueueConflict
+		}
+	}
+	return result
+}
+
+type usageBillingBatchInput struct {
+	RequestID          string
+	APIKeyID           int64
+	RequestFingerprint string
+	Payload            json.RawMessage
 }
 
 type usageBillingJob struct {
@@ -321,7 +330,7 @@ type queuedUsageBillingRepository struct {
 
 // ProvideUsageBillingRepository uses a PostgreSQL WAL-backed queue in
 // production. Redis is optional and only accelerates pending-usage visibility.
-func ProvideUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB, rdb *redis.Client, cfg *config.Config) service.UsageBillingRepository {
+func ProvideUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB, rdb *redis.Client, cfg *config.Config) ports.UsageBillingRepository {
 	direct := &usageBillingRepository{db: sqlDB}
 	if cfg == nil || !cfg.Billing.Queue.Enabled || sqlDB == nil {
 		return direct
@@ -369,9 +378,9 @@ func ProvideUsageBillingRepository(_ *dbent.Client, sqlDB *sql.DB, rdb *redis.Cl
 	return repo
 }
 
-func (r *queuedUsageBillingRepository) Apply(ctx context.Context, cmd *service.UsageBillingCommand) (*service.UsageBillingApplyResult, error) {
+func (r *queuedUsageBillingRepository) Apply(ctx context.Context, cmd *domain.UsageBillingCommand) (*domain.UsageBillingApplyResult, error) {
 	if cmd == nil {
-		return &service.UsageBillingApplyResult{}, nil
+		return &domain.UsageBillingApplyResult{}, nil
 	}
 	if r == nil || r.db == nil {
 		return nil, errors.New("durable usage billing queue db is nil")
@@ -379,7 +388,7 @@ func (r *queuedUsageBillingRepository) Apply(ctx context.Context, cmd *service.U
 	cloned := cloneUsageBillingCommand(cmd)
 	cloned.Normalize()
 	if cloned.RequestID == "" {
-		return nil, service.ErrUsageBillingRequestIDRequired
+		return nil, appbilling.ErrUsageBillingRequestIDRequired
 	}
 	payload, err := json.Marshal(&cloned)
 	if err != nil {
@@ -416,16 +425,16 @@ func (r *queuedUsageBillingRepository) Apply(ctx context.Context, cmd *service.U
 			// Wake only after reconciliation so a cross-node consumer cannot
 			// settle and remove an overlay that the producer has not published yet.
 			r.signalConsumersAfterCommit()
-			return &service.UsageBillingApplyResult{Applied: true, Deferred: true}, nil
+			return &domain.UsageBillingApplyResult{Applied: true, Deferred: true}, nil
 		case usageBillingEnqueuePending:
 			// Rebuild the Redis overlay after a Redis restart without double-counting.
 			r.reconcilePendingOverlay(&cloned)
 			r.signalConsumersAfterCommit()
-			return &service.UsageBillingApplyResult{Applied: false, Deferred: true}, nil
+			return &domain.UsageBillingApplyResult{Applied: false, Deferred: true}, nil
 		case usageBillingEnqueueApplied:
-			return &service.UsageBillingApplyResult{Applied: false}, nil
+			return &domain.UsageBillingApplyResult{Applied: false}, nil
 		default:
-			return nil, service.ErrUsageBillingRequestConflict
+			return nil, domain.ErrUsageBillingRequestConflict
 		}
 	case <-ctx.Done():
 		// The batcher uses its own context and will still durably persist this
@@ -434,7 +443,7 @@ func (r *queuedUsageBillingRepository) Apply(ctx context.Context, cmd *service.U
 	}
 }
 
-func cloneUsageBillingCommand(cmd *service.UsageBillingCommand) service.UsageBillingCommand {
+func cloneUsageBillingCommand(cmd *domain.UsageBillingCommand) domain.UsageBillingCommand {
 	cloned := *cmd
 	if cmd.SubscriptionID != nil {
 		subscriptionID := *cmd.SubscriptionID
@@ -443,15 +452,15 @@ func cloneUsageBillingCommand(cmd *service.UsageBillingCommand) service.UsageBil
 	return cloned
 }
 
-func (r *queuedUsageBillingRepository) ReserveBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func (r *queuedUsageBillingRepository) ReserveBatchImageBalance(ctx context.Context, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	return r.direct.ReserveBatchImageBalance(ctx, cmd)
 }
 
-func (r *queuedUsageBillingRepository) CaptureBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func (r *queuedUsageBillingRepository) CaptureBatchImageBalance(ctx context.Context, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	return r.direct.CaptureBatchImageBalance(ctx, cmd)
 }
 
-func (r *queuedUsageBillingRepository) ReleaseBatchImageBalance(ctx context.Context, cmd *service.BatchImageBalanceHoldCommand) (*service.BatchImageBalanceHoldResult, error) {
+func (r *queuedUsageBillingRepository) ReleaseBatchImageBalance(ctx context.Context, cmd *domain.BatchImageBalanceHoldCommand) (*domain.BatchImageBalanceHoldResult, error) {
 	return r.direct.ReleaseBatchImageBalance(ctx, cmd)
 }
 
@@ -543,24 +552,18 @@ func (r *queuedUsageBillingRepository) flushEnqueueBatch(batch []usageBillingEnq
 	if len(batch) == 0 {
 		return
 	}
-	unique := make([]usageBillingEnqueueRequest, 0, len(batch))
-	byKey := make(map[string]int, len(batch))
-	conflicted := make(map[int]struct{})
-	for i, req := range batch {
+	// Submit one candidate per key. All retries wait for the database record.
+	keys := make([]string, len(batch))
+	first := make(map[string]int, len(batch))
+	inputs := make([]usageBillingBatchInput, 0, len(batch))
+	for i := range batch {
+		req := &batch[i]
 		key := usageBillingRequestKey(req.cmd.RequestID, req.cmd.APIKeyID)
-		idx, exists := byKey[key]
-		if !exists {
-			byKey[key] = len(unique)
-			unique = append(unique, req)
+		keys[i] = key
+		if _, exists := first[key]; exists {
 			continue
 		}
-		if unique[idx].cmd.RequestFingerprint != req.cmd.RequestFingerprint {
-			conflicted[i] = struct{}{}
-		}
-	}
-
-	inputs := make([]usageBillingBatchInput, 0, len(unique))
-	for _, req := range unique {
+		first[key] = i
 		inputs = append(inputs, usageBillingBatchInput{
 			RequestID:          req.cmd.RequestID,
 			APIKeyID:           req.cmd.APIKeyID,
@@ -568,13 +571,9 @@ func (r *queuedUsageBillingRepository) flushEnqueueBatch(batch []usageBillingEnq
 			Payload:            req.payload,
 		})
 	}
-	payload, err := json.Marshal(inputs)
-	results := make(map[string]usageBillingEnqueueResult, len(unique))
-	if err == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), r.commandTimeout)
-		results, err = r.insertEnqueueBatch(ctx, payload)
-		cancel()
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), r.commandTimeout)
+	results, err := r.insertEnqueueBatch(ctx, inputs)
+	cancel()
 	if err != nil {
 		for _, req := range batch {
 			req.resultCh <- usageBillingEnqueueResult{err: err}
@@ -593,42 +592,75 @@ func (r *queuedUsageBillingRepository) flushEnqueueBatch(batch []usageBillingEnq
 	// PostgreSQL polling leader.
 	r.notifyConsumersAfterCommit(inserted)
 
-	seen := make(map[string]bool, len(unique))
-	for i, req := range batch {
-		if _, conflict := conflicted[i]; conflict {
-			req.resultCh <- usageBillingEnqueueResult{status: usageBillingEnqueueConflict}
+	for i, key := range keys {
+		req := &batch[i]
+		record, ok := results[key]
+		if !ok {
+			req.resultCh <- usageBillingEnqueueResult{err: errors.New("durable usage billing enqueue result missing")}
 			continue
 		}
-		key := usageBillingRequestKey(req.cmd.RequestID, req.cmd.APIKeyID)
-		result, ok := results[key]
-		if !ok {
-			result.err = errors.New("durable usage billing enqueue result missing")
-		}
-		if seen[key] && result.status == usageBillingEnqueueInserted {
-			result.status = usageBillingEnqueuePending
-		}
-		seen[key] = true
-		req.resultCh <- result
+		req.resultCh <- record.forRequest(req, &batch[first[key]])
 	}
 }
 
-func (r *queuedUsageBillingRepository) insertEnqueueBatch(ctx context.Context, payload []byte) (map[string]usageBillingEnqueueResult, error) {
-	rows, err := r.db.QueryContext(ctx, usageBillingEnqueueBatchSQL, payload)
+func (r *queuedUsageBillingRepository) insertEnqueueBatch(ctx context.Context, inputs []usageBillingBatchInput) (map[string]usageBillingEnqueueRecord, error) {
+	results, needsRecheck, err := r.queryEnqueueBatch(ctx, inputs)
+	if err != nil || !needsRecheck {
+		return results, err
+	}
+	// ON CONFLICT can see a different writer's commit that was invisible to
+	// this statement's snapshot. Only those keys need a fresh snapshot.
+	var retry []usageBillingBatchInput
+	for _, input := range inputs {
+		key := usageBillingRequestKey(input.RequestID, input.APIKeyID)
+		if results[key].status == usageBillingEnqueueRecheck {
+			retry = append(retry, input)
+		}
+	}
+	rechecked, _, err := r.queryEnqueueBatch(ctx, retry)
+	for _, input := range retry {
+		key := usageBillingRequestKey(input.RequestID, input.APIKeyID)
+		result, ok := rechecked[key]
+		if err != nil {
+			result.err = err
+		} else if !ok || result.status == usageBillingEnqueueRecheck {
+			result.err = errors.New("durable usage billing enqueue could not confirm concurrent write")
+		}
+		results[key] = result
+	}
+	return results, nil
+}
+
+// Pass the already encoded command as text. PostgreSQL decodes only the
+// individual JSONB payloads, without a second JSON envelope for the batch.
+func (r *queuedUsageBillingRepository) queryEnqueueBatch(ctx context.Context, inputs []usageBillingBatchInput) (map[string]usageBillingEnqueueRecord, bool, error) {
+	requestIDs := make([]string, len(inputs))
+	apiKeyIDs := make([]int64, len(inputs))
+	fingerprints := make([]string, len(inputs))
+	payloads := make([]string, len(inputs))
+	for i, in := range inputs {
+		requestIDs[i] = in.RequestID
+		apiKeyIDs[i] = in.APIKeyID
+		fingerprints[i] = in.RequestFingerprint
+		payloads[i] = string(in.Payload)
+	}
+	rows, err := r.db.QueryContext(ctx, usageBillingEnqueueBatchSQL,
+		pgsql.Array(requestIDs), pgsql.Array(apiKeyIDs), pgsql.Array(fingerprints), pgsql.Array(payloads))
 	if err != nil {
-		return nil, fmt.Errorf("insert durable usage billing batch: %w", err)
+		return nil, false, fmt.Errorf("insert durable usage billing batch: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	results := make(map[string]usageBillingEnqueueResult)
+	results := make(map[string]usageBillingEnqueueRecord, len(inputs))
+	needsRecheck := false
 	for rows.Next() {
-		var requestID, status string
-		var apiKeyID, jobID int64
-		if err := rows.Scan(&requestID, &apiKeyID, &jobID, &status); err != nil {
-			return nil, err
+		var requestID string
+		var record usageBillingEnqueueRecord
+		var apiKeyID int64
+		if err := rows.Scan(&requestID, &apiKeyID, &record.storedFingerprint, &record.status); err != nil {
+			return nil, false, err
 		}
-		results[usageBillingRequestKey(requestID, apiKeyID)] = usageBillingEnqueueResult{
-			status: usageBillingEnqueueStatus(status),
-			jobID:  jobID,
-		}
+		needsRecheck = needsRecheck || record.status == usageBillingEnqueueRecheck
+		results[usageBillingRequestKey(requestID, apiKeyID)] = record
 	}
-	return results, rows.Err()
+	return results, needsRecheck, rows.Err()
 }

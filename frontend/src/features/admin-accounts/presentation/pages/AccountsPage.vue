@@ -67,8 +67,8 @@ import type { Account, AdminGroup, Proxy as AccountProxy } from '@/types'
 import type { OpenAIQuotaUsage } from '@/features/admin-accounts/data/dtos/openAIQuotaDtos'
 
 // Cross-feature settings modals kept on the page owner and split into async chunks.
-const ErrorPassthroughRulesModal = defineAsyncComponent(() => import('@/features/admin-settings/presentation/widgets/ErrorPassthroughRulesDialog.vue'))
-const TLSFingerprintProfilesModal = defineAsyncComponent(() => import('@/features/admin-settings/presentation/widgets/TLSFingerprintProfilesDialog.vue'))
+const ErrorPassthroughRulesModal = defineAsyncComponent(() => import('@/features/admin-settings/errorPassthroughRulesDialog'))
+const TLSFingerprintProfilesModal = defineAsyncComponent(() => import('@/features/admin-settings/tlsFingerprintProfilesDialog'))
 
 const { t } = useI18n()
 const appStore = useAppStore()

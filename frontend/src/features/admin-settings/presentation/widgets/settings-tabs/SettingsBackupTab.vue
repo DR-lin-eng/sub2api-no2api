@@ -10,7 +10,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/features/auth'
-import BackupSettings from '@/features/admin-backup/presentation/pages/BackupPage.vue'
+import BackupSettings from '@/features/admin-backup/backupSettings'
 
 const auth = useAuthStore()
 const { t } = useI18n()

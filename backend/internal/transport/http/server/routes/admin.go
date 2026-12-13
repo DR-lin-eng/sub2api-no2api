@@ -2,7 +2,7 @@
 package routes
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -16,7 +16,7 @@ func RegisterAdminRoutes(
 	adminAuth middleware.AdminAuthMiddleware,
 	auditLog middleware.AuditLogMiddleware,
 	stepUpAuth middleware.StepUpAuthMiddleware,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 	panelRateLimiter *middleware.PanelRateLimiter,
 	migration ...gin.HandlerFunc,
 ) {
@@ -200,7 +200,7 @@ func registerEgressRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAut
 	}
 }
 
-func registerChatRoutes(admin *gin.RouterGroup, h *handler.Handlers, settingService *service.SettingService) {
+func registerChatRoutes(admin *gin.RouterGroup, h *handler.Handlers, settingService *appsettings.SettingService) {
 	chat := admin.Group("/chat", middleware.SupportChatFeatureGuard(settingService))
 	{
 		chat.GET("/conversations", h.Admin.Chat.ListConversations)

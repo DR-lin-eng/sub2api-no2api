@@ -9,16 +9,17 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
 type upstreamBillingRatesResponse struct {
-	Items    []service.UpstreamBillingRateSnapshotItem `json:"items"`
-	Total    int64                                     `json:"total"`
-	Page     int                                       `json:"page"`
-	PageSize int                                       `json:"page_size"`
+	Items    []appaccounts.UpstreamBillingRateSnapshotItem `json:"items"`
+	Total    int64                                         `json:"total"`
+	Page     int                                           `json:"page"`
+	PageSize int                                           `json:"page_size"`
 }
 
 type upstreamBillingRateSnapshotService interface {
@@ -26,10 +27,10 @@ type upstreamBillingRateSnapshotService interface {
 		context.Context,
 		int,
 		int,
-		service.UpstreamBillingRateListFilters,
+		appaccounts.UpstreamBillingRateListFilters,
 		string,
 		string,
-	) ([]service.UpstreamBillingRateSnapshotItem, int64, error)
+	) ([]appaccounts.UpstreamBillingRateSnapshotItem, int64, error)
 }
 
 // GetUpstreamBillingRates returns only the persisted snapshot projection for
@@ -45,7 +46,7 @@ func (h *AccountHandler) GetUpstreamBillingRates(c *gin.Context) {
 	if len(search) > 100 {
 		search = search[:100]
 	}
-	filters := service.UpstreamBillingRateListFilters{
+	filters := appaccounts.UpstreamBillingRateListFilters{
 		Platform: c.Query("platform"), AccountType: c.Query("type"), Status: c.Query("status"),
 		Search: search, PrivacyMode: strings.TrimSpace(c.Query("privacy_mode")),
 	}
@@ -69,7 +70,7 @@ func (h *AccountHandler) GetUpstreamBillingRates(c *gin.Context) {
 	filters.ExcelBPSFilter = excelBPSFilter
 	if groupQuery := c.Query("group"); groupQuery != "" {
 		if groupQuery == accountListGroupUngroupedQueryValue {
-			filters.GroupID = service.AccountListGroupUngrouped
+			filters.GroupID = appscheduler.AccountListGroupUngrouped
 		} else {
 			parsed, err := strconv.ParseInt(groupQuery, 10, 64)
 			if err != nil || parsed < 0 {

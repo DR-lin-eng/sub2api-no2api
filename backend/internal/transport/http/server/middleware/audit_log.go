@@ -6,7 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 
 	"github.com/gin-gonic/gin"
@@ -133,13 +134,13 @@ var auditSensitiveReads = map[string]string{
 
 // auditActionOverrides 变更类请求的动作名精确映射（未命中时自动推导）。
 var auditActionOverrides = map[string]string{
-	"POST /api/v1/auth/login":                                 service.AuditActionLogin,
-	"POST /api/v1/auth/login/2fa":                             service.AuditActionLogin2FA,
-	"POST /api/v1/auth/passkey/login/finish":                  service.AuditActionLogin,
-	"POST /api/v1/auth/register":                              service.AuditActionRegister,
-	"POST /api/v1/auth/refresh":                               service.AuditActionTokenRefresh,
-	"POST /api/v1/user/totp/step-up":                          service.AuditActionStepUpVerify,
-	"POST /api/v1/admin/audit-logs/clear":                     service.AuditActionAuditLogClear,
+	"POST /api/v1/auth/login":                                 appauditlog.AuditActionLogin,
+	"POST /api/v1/auth/login/2fa":                             appauditlog.AuditActionLogin2FA,
+	"POST /api/v1/auth/passkey/login/finish":                  appauditlog.AuditActionLogin,
+	"POST /api/v1/auth/register":                              appauditlog.AuditActionRegister,
+	"POST /api/v1/auth/refresh":                               appauditlog.AuditActionTokenRefresh,
+	"POST /api/v1/user/totp/step-up":                          appauditlog.AuditActionStepUpVerify,
+	"POST /api/v1/admin/audit-logs/clear":                     appauditlog.AuditActionAuditLogClear,
 	"POST /api/v1/admin/accounts/data":                        "admin.accounts.import",
 	"POST /api/v1/admin/accounts/:id/upstream-quota/query":    "admin.accounts.upstream_quota.query",
 	"POST /api/v1/admin/redeem-codes/export-generated":        "admin.redeem_codes.export_generated",
@@ -195,7 +196,7 @@ var auditBodyOmittedRoutes = map[string]struct{}{
 // 记录范围：变更类请求（POST/PUT/PATCH/DELETE）+ 白名单内的敏感 GET 读取 + MCP OAuth 的全部读取。
 // 挂载位置：admin / user / admin-payment 组挂在各自认证中间件之后（只审计已认证请求，
 // 未过认证的 401/403 不入库）；auth 组（登录/注册/刷新）无前置认证，天然记录失败尝试。
-func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddleware {
+func NewAuditLogMiddleware(auditService *appauditlog.AuditLogService) AuditLogMiddleware {
 	return AuditLogMiddleware(func(c *gin.Context) {
 		routeKey := c.Request.Method + " " + c.FullPath()
 
@@ -211,7 +212,7 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 			if v, ok := auditSensitiveReads[routeKey]; ok {
 				record = true
 				action = v
-			} else if c.GetString("auth_method") == service.AuditAuthMethodMCPOAuth {
+			} else if c.GetString("auth_method") == appauditlog.AuditAuthMethodMCPOAuth {
 				// Machine credentials can read user data in bulk; every MCP tool
 				// call is attributable to its grant via audit extra fields.
 				record = true
@@ -230,13 +231,13 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 			bodyRedacted = "<sensitive body omitted>"
 		} else if c.Request.Body != nil && c.Request.Method != "GET" {
 			orig := c.Request.Body
-			raw, err := io.ReadAll(io.LimitReader(orig, service.AuditRequestBodyCaptureLimit+1))
+			raw, err := io.ReadAll(io.LimitReader(orig, appauditlog.AuditRequestBodyCaptureLimit+1))
 			if err == nil {
 				c.Request.Body = &restoredBody{
 					Reader: io.MultiReader(bytes.NewReader(raw), orig),
 					closer: orig,
 				}
-				bodyRedacted = service.RedactAuditBody(raw, c.GetHeader("Content-Type"))
+				bodyRedacted = appauditlog.RedactAuditBody(raw, c.GetHeader("Content-Type"))
 			}
 		}
 
@@ -253,7 +254,7 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 			return
 		}
 
-		entry := &service.AuditLog{
+		entry := &domain.AuditLog{
 			CreatedAt:   time.Now().UTC(),
 			Action:      action,
 			Method:      c.Request.Method,
@@ -290,7 +291,7 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 		entry.ActorEmail = c.GetString(ContextKeyAuthEmail)
 		entry.AuthMethod = c.GetString("auth_method")
 		if entry.AuthMethod == "" && entry.ActorUserID != nil {
-			entry.AuthMethod = service.AuditAuthMethodJWT
+			entry.AuthMethod = appauditlog.AuditAuthMethodJWT
 		}
 		if v, ok := c.Get(auditCtxKeyActorID); ok {
 			if id, ok := v.(int64); ok && id > 0 {
@@ -321,7 +322,7 @@ func NewAuditLogMiddleware(auditService *service.AuditLogService) AuditLogMiddle
 			}
 			extra["params"] = params
 		}
-		if q := service.RedactAuditQuery(c.Request.URL.RawQuery); q != "" {
+		if q := appauditlog.RedactAuditQuery(c.Request.URL.RawQuery); q != "" {
 			extra["query"] = q
 		}
 		if len(extra) > 0 {
@@ -344,7 +345,7 @@ func (b *restoredBody) Close() error { return b.closer.Close() }
 // MaskedRequestCredential 提取请求头中的凭证并做首尾掩码。
 func MaskedRequestCredential(c *gin.Context) string {
 	if apiKey := strings.TrimSpace(c.GetHeader("x-api-key")); apiKey != "" {
-		return "x-api-key " + service.MaskAuditCredential(apiKey)
+		return "x-api-key " + appauditlog.MaskAuditCredential(apiKey)
 	}
 	authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
 	if authHeader == "" {
@@ -352,9 +353,9 @@ func MaskedRequestCredential(c *gin.Context) string {
 	}
 	parts := strings.SplitN(authHeader, " ", 2)
 	if len(parts) == 2 {
-		return parts[0] + " " + service.MaskAuditCredential(strings.TrimSpace(parts[1]))
+		return parts[0] + " " + appauditlog.MaskAuditCredential(strings.TrimSpace(parts[1]))
 	}
-	return service.MaskAuditCredential(authHeader)
+	return appauditlog.MaskAuditCredential(authHeader)
 }
 
 // deriveAuditAction 由 method + 路由模板自动推导动作名，

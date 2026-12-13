@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 const (
@@ -17,7 +18,7 @@ const (
 	opsRawPeakQueryTimeout    = 1500 * time.Millisecond
 )
 
-func (r *opsRepository) GetDashboardOverview(ctx context.Context, filter *service.OpsDashboardFilter) (*service.OpsDashboardOverview, error) {
+func (r *opsRepository) GetDashboardOverview(ctx context.Context, filter *domain.OpsDashboardFilter) (*domain.OpsDashboardOverview, error) {
 	if r == nil || r.db == nil {
 		return nil, fmt.Errorf("nil ops repository")
 	}
@@ -30,15 +31,15 @@ func (r *opsRepository) GetDashboardOverview(ctx context.Context, filter *servic
 
 	mode := filter.QueryMode
 	if !mode.IsValid() {
-		mode = service.OpsQueryModeRaw
+		mode = domain.OpsQueryModeRaw
 	}
 
 	switch mode {
-	case service.OpsQueryModePreagg:
+	case domain.OpsQueryModePreagg:
 		return r.getDashboardOverviewPreaggregated(ctx, filter)
-	case service.OpsQueryModeAuto:
+	case domain.OpsQueryModeAuto:
 		out, err := r.getDashboardOverviewPreaggregated(ctx, filter)
-		if err != nil && errors.Is(err, service.ErrOpsPreaggregatedNotPopulated) {
+		if err != nil && errors.Is(err, ops.ErrOpsPreaggregatedNotPopulated) {
 			return r.getDashboardOverviewRaw(ctx, filter)
 		}
 		return out, err
@@ -47,7 +48,7 @@ func (r *opsRepository) GetDashboardOverview(ctx context.Context, filter *servic
 	}
 }
 
-func (r *opsRepository) getDashboardOverviewRaw(ctx context.Context, filter *service.OpsDashboardFilter) (*service.OpsDashboardOverview, error) {
+func (r *opsRepository) getDashboardOverviewRaw(ctx context.Context, filter *domain.OpsDashboardFilter) (*domain.OpsDashboardOverview, error) {
 	start := filter.StartTime.UTC()
 	end := filter.EndTime.UTC()
 	degraded := false
@@ -63,8 +64,8 @@ func (r *opsRepository) getDashboardOverviewRaw(ctx context.Context, filter *ser
 	if err != nil {
 		if isQueryTimeoutErr(err) {
 			degraded = true
-			duration = service.OpsPercentiles{}
-			ttft = service.OpsPercentiles{}
+			duration = domain.OpsPercentiles{}
+			ttft = domain.OpsPercentiles{}
 		} else {
 			return nil, err
 		}
@@ -124,7 +125,7 @@ func (r *opsRepository) getDashboardOverviewRaw(ctx context.Context, filter *ser
 		}
 	}
 
-	return &service.OpsDashboardOverview{
+	return &domain.OpsDashboardOverview{
 		StartTime: start,
 		EndTime:   end,
 		Platform:  strings.TrimSpace(filter.Platform),
@@ -145,12 +146,12 @@ func (r *opsRepository) getDashboardOverviewRaw(ctx context.Context, filter *ser
 		Upstream429Count:             upstream429,
 		Upstream529Count:             upstream529,
 
-		QPS: service.OpsRateSummary{
+		QPS: domain.OpsRateSummary{
 			Current: qpsCurrent,
 			Peak:    qpsPeak,
 			Avg:     qpsAvg,
 		},
-		TPS: service.OpsRateSummary{
+		TPS: domain.OpsRateSummary{
 			Current: tpsCurrent,
 			Peak:    tpsPeak,
 			Avg:     tpsAvg,
@@ -175,11 +176,11 @@ type opsDashboardPartial struct {
 
 	tokenConsumed int64
 
-	duration service.OpsPercentiles
-	ttft     service.OpsPercentiles
+	duration domain.OpsPercentiles
+	ttft     domain.OpsPercentiles
 }
 
-func (r *opsRepository) getDashboardOverviewPreaggregated(ctx context.Context, filter *service.OpsDashboardFilter) (*service.OpsDashboardOverview, error) {
+func (r *opsRepository) getDashboardOverviewPreaggregated(ctx context.Context, filter *domain.OpsDashboardFilter) (*domain.OpsDashboardOverview, error) {
 	if filter == nil {
 		return nil, fmt.Errorf("nil filter")
 	}
@@ -205,7 +206,7 @@ func (r *opsRepository) getDashboardOverviewPreaggregated(ctx context.Context, f
 	if len(preaggRows) == 0 {
 		// Distinguish "no data" vs "preagg not populated yet".
 		if exists, err := r.rawOpsDataExists(ctx, filter, aggFullStart, aggFullEnd); err == nil && exists {
-			return nil, service.ErrOpsPreaggregatedNotPopulated
+			return nil, ops.ErrOpsPreaggregatedNotPopulated
 		}
 	}
 	preagg := aggregateHourlyRows(preaggRows)
@@ -251,14 +252,14 @@ func (r *opsRepository) getDashboardOverviewPreaggregated(ctx context.Context, f
 	})
 	// Existing pre-aggregated buckets may predate the image-exclusion rule. Read
 	// TTFT from raw logs so switching to preagg cannot reintroduce image latency.
-	var ttft service.OpsPercentiles
+	var ttft domain.OpsPercentiles
 	ttftCtx, cancelTTFT := context.WithTimeout(ctx, opsRawLatencyQueryTimeout)
 	rawTTFT, outputTPS, err := r.queryUsageTTFTAndOutputTPS(ttftCtx, filter, start, end)
 	cancelTTFT()
 	if err == nil {
 		ttft = rawTTFT
 	} else if isQueryTimeoutErr(err) {
-		ttft = service.OpsPercentiles{}
+		ttft = domain.OpsPercentiles{}
 	} else {
 		return nil, err
 	}
@@ -314,7 +315,7 @@ func (r *opsRepository) getDashboardOverviewPreaggregated(ctx context.Context, f
 		}
 	}
 
-	return &service.OpsDashboardOverview{
+	return &domain.OpsDashboardOverview{
 		StartTime: start,
 		EndTime:   end,
 		Platform:  strings.TrimSpace(filter.Platform),
@@ -335,12 +336,12 @@ func (r *opsRepository) getDashboardOverviewPreaggregated(ctx context.Context, f
 		Upstream429Count:             upstream429,
 		Upstream529Count:             upstream529,
 
-		QPS: service.OpsRateSummary{
+		QPS: domain.OpsRateSummary{
 			Current: qpsCurrent,
 			Peak:    qpsPeak,
 			Avg:     qpsAvg,
 		},
-		TPS: service.OpsRateSummary{
+		TPS: domain.OpsRateSummary{
 			Current: tpsCurrent,
 			Peak:    tpsPeak,
 			Avg:     tpsAvg,
@@ -382,7 +383,7 @@ type opsHourlyMetricsRow struct {
 	ttftMax sql.NullInt64
 }
 
-func (r *opsRepository) listHourlyMetricsRows(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) ([]opsHourlyMetricsRow, error) {
+func (r *opsRepository) listHourlyMetricsRows(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) ([]opsHourlyMetricsRow, error) {
 	if r == nil || r.db == nil {
 		return nil, fmt.Errorf("nil ops repository")
 	}
@@ -645,7 +646,7 @@ func aggregateHourlyRows(rows []opsHourlyMetricsRow) opsDashboardPartial {
 	return out
 }
 
-func (r *opsRepository) queryRawPartial(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) (*opsDashboardPartial, error) {
+func (r *opsRepository) queryRawPartial(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) (*opsDashboardPartial, error) {
 	successCount, tokenConsumed, err := r.queryUsageCounts(ctx, filter, start, end)
 	if err != nil {
 		return nil, err
@@ -656,8 +657,8 @@ func (r *opsRepository) queryRawPartial(ctx context.Context, filter *service.Ops
 	cancelLatency()
 	if err != nil {
 		if isQueryTimeoutErr(err) {
-			duration = service.OpsPercentiles{}
-			ttft = service.OpsPercentiles{}
+			duration = domain.OpsPercentiles{}
+			ttft = domain.OpsPercentiles{}
 			ttftSampleCount = 0
 		} else {
 			return nil, err
@@ -684,7 +685,7 @@ func (r *opsRepository) queryRawPartial(ctx context.Context, filter *service.Ops
 	}, nil
 }
 
-func (r *opsRepository) rawOpsDataExists(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) (bool, error) {
+func (r *opsRepository) rawOpsDataExists(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) (bool, error) {
 	{
 		join, where, args, _ := buildUsageWhere(filter, start, end, 1)
 		q := `SELECT EXISTS(SELECT 1 FROM usage_logs ul ` + join + ` ` + where + ` LIMIT 1)`
@@ -710,11 +711,11 @@ func (r *opsRepository) rawOpsDataExists(ctx context.Context, filter *service.Op
 
 type opsPercentileSegment struct {
 	weight int64
-	p      service.OpsPercentiles
+	p      domain.OpsPercentiles
 }
 
-func combineApproxPercentiles(segments []opsPercentileSegment) service.OpsPercentiles {
-	weightedInt := func(get func(service.OpsPercentiles) *int) *int {
+func combineApproxPercentiles(segments []opsPercentileSegment) domain.OpsPercentiles {
+	weightedInt := func(get func(domain.OpsPercentiles) *int) *int {
 		var sum float64
 		var w int64
 		for _, seg := range segments {
@@ -735,7 +736,7 @@ func combineApproxPercentiles(segments []opsPercentileSegment) service.OpsPercen
 		return &out
 	}
 
-	maxInt := func(get func(service.OpsPercentiles) *int) *int {
+	maxInt := func(get func(domain.OpsPercentiles) *int) *int {
 		var max *int
 		for _, seg := range segments {
 			v := get(seg.p)
@@ -750,13 +751,13 @@ func combineApproxPercentiles(segments []opsPercentileSegment) service.OpsPercen
 		return max
 	}
 
-	return service.OpsPercentiles{
-		P50: weightedInt(func(p service.OpsPercentiles) *int { return p.P50 }),
-		P90: weightedInt(func(p service.OpsPercentiles) *int { return p.P90 }),
-		P95: maxInt(func(p service.OpsPercentiles) *int { return p.P95 }),
-		P99: maxInt(func(p service.OpsPercentiles) *int { return p.P99 }),
-		Avg: weightedInt(func(p service.OpsPercentiles) *int { return p.Avg }),
-		Max: maxInt(func(p service.OpsPercentiles) *int { return p.Max }),
+	return domain.OpsPercentiles{
+		P50: weightedInt(func(p domain.OpsPercentiles) *int { return p.P50 }),
+		P90: weightedInt(func(p domain.OpsPercentiles) *int { return p.P90 }),
+		P95: maxInt(func(p domain.OpsPercentiles) *int { return p.P95 }),
+		P99: maxInt(func(p domain.OpsPercentiles) *int { return p.P99 }),
+		Avg: weightedInt(func(p domain.OpsPercentiles) *int { return p.Avg }),
+		Max: maxInt(func(p domain.OpsPercentiles) *int { return p.Max }),
 	}
 }
 
@@ -796,7 +797,7 @@ func maxTime(a, b time.Time) time.Time {
 	return b
 }
 
-func (r *opsRepository) queryUsageCounts(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) (successCount int64, tokenConsumed int64, err error) {
+func (r *opsRepository) queryUsageCounts(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) (successCount int64, tokenConsumed int64, err error) {
 	join, where, args, _ := buildUsageWhere(filter, start, end, 1)
 
 	q := `
@@ -817,12 +818,12 @@ FROM usage_logs ul
 	return successCount, tokenConsumed, nil
 }
 
-func (r *opsRepository) queryUsageLatency(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) (service.OpsPercentiles, service.OpsPercentiles, int64, error) {
+func (r *opsRepository) queryUsageLatency(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) (domain.OpsPercentiles, domain.OpsPercentiles, int64, error) {
 	duration, ttft, count, _, err := r.queryUsageLatencyMetrics(ctx, filter, start, end, false)
 	return duration, ttft, count, err
 }
 
-func (r *opsRepository) queryUsageTTFT(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) (service.OpsPercentiles, error) {
+func (r *opsRepository) queryUsageTTFT(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) (domain.OpsPercentiles, error) {
 	join, where, args, _ := buildUsageWhere(filter, start, end, 1)
 	q := `
 SELECT
@@ -841,9 +842,9 @@ FROM usage_logs ul
 	var p50, p90, p95, p99, avg sql.NullFloat64
 	var max sql.NullInt64
 	if err := r.db.QueryRowContext(ctx, q, args...).Scan(&p50, &p90, &p95, &p99, &avg, &max); err != nil {
-		return service.OpsPercentiles{}, err
+		return domain.OpsPercentiles{}, err
 	}
-	out := service.OpsPercentiles{
+	out := domain.OpsPercentiles{
 		P50: floatToIntPtr(p50),
 		P90: floatToIntPtr(p90),
 		P95: floatToIntPtr(p95),
@@ -857,7 +858,7 @@ FROM usage_logs ul
 	return out, nil
 }
 
-func (r *opsRepository) queryErrorCounts(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) (
+func (r *opsRepository) queryErrorCounts(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) (
 	errorTotal int64,
 	businessLimited int64,
 	errorCountSLA int64,
@@ -892,7 +893,7 @@ FROM ops_error_logs
 	return errorTotal, businessLimited, errorCountSLA, upstreamExcl429529, upstream429, upstream529, nil
 }
 
-func (r *opsRepository) queryCurrentRates(ctx context.Context, filter *service.OpsDashboardFilter, end time.Time) (qpsCurrent float64, tpsCurrent float64, err error) {
+func (r *opsRepository) queryCurrentRates(ctx context.Context, filter *domain.OpsDashboardFilter, end time.Time) (qpsCurrent float64, tpsCurrent float64, err error) {
 	windowStart := end.Add(-1 * time.Minute)
 
 	successCount1m, token1m, err := r.queryUsageCounts(ctx, filter, windowStart, end)
@@ -909,7 +910,7 @@ func (r *opsRepository) queryCurrentRates(ctx context.Context, filter *service.O
 	return qpsCurrent, tpsCurrent, nil
 }
 
-func (r *opsRepository) queryPeakRates(ctx context.Context, filter *service.OpsDashboardFilter, start, end time.Time) (qpsPeak float64, tpsPeak float64, err error) {
+func (r *opsRepository) queryPeakRates(ctx context.Context, filter *domain.OpsDashboardFilter, start, end time.Time) (qpsPeak float64, tpsPeak float64, err error) {
 	usageJoin, usageWhere, usageArgs, next := buildUsageWhere(filter, start, end, 1)
 	errorWhere, errorArgs, _ := buildErrorWhere(filter, start, end, next)
 
@@ -962,7 +963,7 @@ func isQueryTimeoutErr(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded)
 }
 
-func buildUsageWhere(filter *service.OpsDashboardFilter, start, end time.Time, startIndex int) (join string, where string, args []any, nextIndex int) {
+func buildUsageWhere(filter *domain.OpsDashboardFilter, start, end time.Time, startIndex int) (join string, where string, args []any, nextIndex int) {
 	platform := ""
 	groupID := (*int64)(nil)
 	if filter != nil {
@@ -999,7 +1000,7 @@ func buildUsageWhere(filter *service.OpsDashboardFilter, start, end time.Time, s
 	return join, where, args, idx
 }
 
-func buildErrorWhere(filter *service.OpsDashboardFilter, start, end time.Time, startIndex int) (where string, args []any, nextIndex int) {
+func buildErrorWhere(filter *domain.OpsDashboardFilter, start, end time.Time, startIndex int) (where string, args []any, nextIndex int) {
 	platform := ""
 	groupID := (*int64)(nil)
 	if filter != nil {

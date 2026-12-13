@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -22,7 +24,7 @@ func (h *ProxyHandler) ExportData(c *gin.Context) {
 		return
 	}
 
-	var proxies []service.Proxy
+	var proxies []domain.Proxy
 	if len(selectedIDs) > 0 {
 		proxies, err = h.getProxiesByIDs(ctx, selectedIDs)
 		if err != nil {
@@ -117,7 +119,7 @@ func (h *ProxyHandler) ImportData(c *gin.Context) {
 		return
 	}
 
-	proxyByKey := make(map[string]service.Proxy, len(existingProxies))
+	proxyByKey := make(map[string]domain.Proxy, len(existingProxies))
 	// proxyNameToID 用于 backup_proxy_name 反查：DB 已有 + 本批次新建均会写入
 	proxyNameToID := make(map[string]int64, len(existingProxies))
 	for i := range existingProxies {
@@ -161,7 +163,7 @@ func (h *ProxyHandler) ImportData(c *gin.Context) {
 				}
 				existingFallbackMode := item.FallbackMode
 				if existingFallbackMode == "" {
-					existingFallbackMode = service.FallbackModeNone
+					existingFallbackMode = gatewaycore.FallbackModeNone
 				}
 				var existingBackupProxyID *int64
 				if item.BackupProxyName != "" {
@@ -169,7 +171,7 @@ func (h *ProxyHandler) ImportData(c *gin.Context) {
 						existingBackupProxyID = &bid
 					}
 				}
-				updateInput := &service.UpdateProxyInput{
+				updateInput := &appadmin.UpdateProxyInput{
 					Status:         normalizedStatus,
 					ExpiresAt:      existingExpiresAt,
 					ClearExpiresAt: existingExpiresAt == nil,
@@ -214,7 +216,7 @@ func (h *ProxyHandler) ImportData(c *gin.Context) {
 				backupProxyID = &bid
 			} else {
 				// 查不到备用代理：降级 fallback_mode=none，记录 warning
-				fallbackMode = service.FallbackModeNone
+				fallbackMode = gatewaycore.FallbackModeNone
 				result.Errors = append(result.Errors, DataImportError{
 					Kind:     "proxy",
 					Name:     item.Name,
@@ -224,7 +226,7 @@ func (h *ProxyHandler) ImportData(c *gin.Context) {
 			}
 		}
 
-		created, err := h.adminService.CreateProxy(ctx, &service.CreateProxyInput{
+		created, err := h.adminService.CreateProxy(ctx, &appadmin.CreateProxyInput{
 			Name:              defaultProxyName(item.Name),
 			Protocol:          item.Protocol,
 			Host:              item.Host,
@@ -256,7 +258,7 @@ func (h *ProxyHandler) ImportData(c *gin.Context) {
 
 		if normalizedStatus != "" && normalizedStatus != created.Status {
 			// 新建后同步 status 时，传入完整字段，避免零值覆盖刚创建的有效期/fallback 配置。
-			if _, err := h.adminService.UpdateProxy(ctx, created.ID, &service.UpdateProxyInput{
+			if _, err := h.adminService.UpdateProxy(ctx, created.ID, &appadmin.UpdateProxyInput{
 				Status:            normalizedStatus,
 				ExpiresAt:         expiresAt,
 				ClearExpiresAt:    expiresAt == nil,
@@ -298,9 +300,9 @@ func (h *ProxyHandler) ImportData(c *gin.Context) {
 	response.Success(c, result)
 }
 
-func (h *ProxyHandler) getProxiesByIDs(ctx context.Context, ids []int64) ([]service.Proxy, error) {
+func (h *ProxyHandler) getProxiesByIDs(ctx context.Context, ids []int64) ([]domain.Proxy, error) {
 	if len(ids) == 0 {
-		return []service.Proxy{}, nil
+		return []domain.Proxy{}, nil
 	}
 	return h.adminService.GetProxiesByIDs(ctx, ids)
 }
@@ -334,10 +336,10 @@ func parseProxyIDs(c *gin.Context) ([]int64, error) {
 	return ids, nil
 }
 
-func (h *ProxyHandler) listProxiesFiltered(ctx context.Context, protocol, status, search, sortBy, sortOrder string) ([]service.Proxy, error) {
+func (h *ProxyHandler) listProxiesFiltered(ctx context.Context, protocol, status, search, sortBy, sortOrder string) ([]domain.Proxy, error) {
 	page := 1
 	pageSize := dataPageCap
-	var out []service.Proxy
+	var out []domain.Proxy
 	sortBy = strings.TrimSpace(sortBy)
 	useAccountCountSort := strings.EqualFold(sortBy, "account_count")
 	for {

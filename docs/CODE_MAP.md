@@ -27,7 +27,7 @@
 | Ollama Cloud 平台与定价准入 | `domain/account_ollama_cloud.go` | `application/admin/admin_ollama_pricing.go`、`application/gateway/ollama_pricing_admission.go`、`application/billing/ollama_model_pricing.go`、`features/admin-accounts/` | 三协议、已知/未知价卡、额度与监控迁移 |
 | 修改模型列表 | `application/gateway/gateway_model_catalog.go` | `transport/http/handler/gateway_handler_models.go` | 组合组读取次数、模型映射、OAuth 快照与白名单 |
 | 修改专属倍率 | `application/billing/user_group_rate_resolver.go` | `application/admin/admin_user.go`、`application/admin/admin_group.go`、`infrastructure/repository/user_group_rate_repo.go` | 事务回滚、跨节点事件、WS 逐轮与余额和订阅对账 |
-| 修改账号调度 | `application/gateway/gateway_scheduling.go`, `openai_account_scheduler.go` | `infrastructure/repository/scheduler*`, `concurrency*` | scheduler、并发、失败切换测试和 benchmark |
+| 修改账号调度 | `application/gateway/gateway_scheduling*.go`, `openai_account_scheduler.go` | `infrastructure/repository/scheduler*`, `concurrency*` | scheduler、并发、失败切换测试和 benchmark |
 | 工作区失效联动停用 | `application/protocol/openai_team_linked_error.go` | `ratelimit_oauth_401_delete.go`、`repository/account_repo_workspace_revocation.go`、`features/admin-settings/` | 开关/清理顺序单测、跨分组与影子/并发工作区变更/原子 outbox 集成测试、设置页 Vitest |
 | 修改代理自动分配/测活迁移 | `application/admin/proxy_auto_assignment.go`, `application/proxy/proxy_health_service.go` | `infrastructure/repository/proxy_auto_assignment_repo.go`, `features/admin-proxies/` | service/handler + repository integration + admin-proxies Vitest + Docker |
 | 修改管理端账号筛选/额度快照/重置卡 | `transport/http/handler/admin/account_list.go`, `account_handler_list_lite.go`, `openai_oauth_quota.go`, `infrastructure/repository/account_repo_list.go` | `application/admin/admin_account.go`, `application/accounts/account_usage_service.go`, `openai_quota_rate_limit_snapshot.go`, `frontend/src/features/admin-accounts/` | handler/repository 分页筛选与批量重置测试 + OpenAI quota/usage service 测试 + admin-accounts Vitest + Docker |
@@ -37,7 +37,7 @@
 | OAuth 账号模型能力同步 | `application/upstream/openai/oauth_model_sync_service.go`, `application/gateway/openai_model_mapping.go` | `upstream_models.go`, `account_repo_extra.go`, `scheduler_cache.go`, `deploy/config.example.yaml` | service capability/scheduler tests + Docker |
 | OpenAI SIWC 账号授权 | `application/upstream/openai/openai_siwc.go`, `shared/openai/siwc.go` | `repository/openai_siwc.go`, `handler/admin/openai_oauth_handler.go`, `features/admin-accounts/` | SIWC 授权、回调、刷新、HTTP/WS 契约与 Docker；见 [授权说明](OPENAI_SIWC.md) |
 | 修改账号 IPv6 出口 | `modules/egress/`, `platform/egress/` | `repository/egress_repo.go`, `http_upstream.go`, `features/admin-egress/`, `deploy/docker-compose.ipv6-egress*.yml`, `deploy/ipv6-egress-sidecar.sh` | route/dialer + repository integration + Docker IPv6/6in4 sidecar + 前端 feature 测试 |
-| 修改计费/余额 | `application/gateway/gateway_usage_billing.go`, `openai_gateway_usage.go`, `billing_service.go` | `infrastructure/repository/usage_billing*`, `billing_cache*`, `channel_repo_pricing.go` | billing unit + repository integration; channel time pricing is validated/cached in `channel_time_pricing.go`; `pricing.override_file` merge/hot reload lives in `pricing_service_overrides.go` |
+| 修改计费/余额 | `application/gateway/gateway_usage_billing.go`, `openai_gateway_usage.go`, `billing_service*.go` | `infrastructure/repository/usage_billing*`, `billing_cache*`, `channel_repo_pricing.go` | billing unit + repository integration; channel time pricing is validated/cached in `channel_time_pricing.go`; `pricing.override_file` merge/hot reload lives in `pricing_service_overrides.go` |
 | 修改分组用量汇总 | `application/groups/group_usage_rollup.go` | `infrastructure/repository/group_usage_rollup_repo.go`, `usage_log_repo_group_rollup.go`, `features/admin-groups/` | rollup unit/integration + admin-groups feature tests |
 | 修改订阅配额 | `application/subscription/` | `repository/subscription*`, middleware | subscription + gateway billing 测试 |
 | 修改支付 | `internal/modules/payment/`, `frontend/src/features/billing/paymentContracts.ts` | `routes/payment.go`, payment handlers/repositories；前端 `features/billing/`, `features/admin-orders/` | provider、webhook、订单状态 + 前端 billing/admin-orders 测试 |
@@ -137,7 +137,7 @@ rg -n '"/api/v1|"/v1|"/responses' backend/internal/transport/http/server/routes
 
 常规追踪顺序是 `core route -> feature page/widget/composable/store -> feature datasource -> core network client -> backend route`。遇到登录失效或统一错误处理，先读 `core/networks/client.ts`、`sessionRefresh.ts` 和 `tokenStore.ts`，不要在单页重复实现拦截逻辑。
 
-`frontend/src/api/index.ts`、`frontend/src/api/admin/index.ts` 和 `frontend/src/stores/index.ts` 是旧导入的过渡兼容 barrel，不是实现事实源。查调用时可以将它们作为迁移线索；新增或修改业务时应继续追到明确的 feature/core owner。
+从页面直接追到对应的 feature datasource、Store 或跨功能公开入口。原 `@/api`、`@/api/admin` 和 `@/stores` 汇总导出已移除。
 
 ## 数据库与生成代码
 
@@ -178,10 +178,10 @@ rg --files backend/internal/infrastructure/repository | rg '/usage_billing.*\.go
 ```sh
 rg -n "from '@/features|from '@/common|from '@/core" frontend/src/features/admin-accounts/presentation/pages/AccountsPage.vue
 rg -n "adminAccountsDatasource|/admin/accounts" frontend/src/features/admin-accounts frontend/src/core/routes
-rg -n "from '@/api|from '@/api/admin|from '@/stores" frontend/src -g '*.{ts,vue}'
+rg -n 'adminAccountQueries|adminAccountActions' frontend/src/features/admin-accounts
 ```
 
-最后一条用于定位尚未迁离兼容 barrel 的调用，不应作为新增导入的示例。
+跨模块导入边界见 [前端指南](../frontend/README.md)。
 
 ## 常见完整改动集合
 

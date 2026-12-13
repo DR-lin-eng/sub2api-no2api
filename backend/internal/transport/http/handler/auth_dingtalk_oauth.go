@@ -12,7 +12,8 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	dbuser "github.com/DR-lin-eng/sub2api-no2api/ent/user"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
@@ -188,10 +189,10 @@ func (h *AuthHandler) findDingTalkCompatEmailUser(ctx context.Context, email str
 
 	email = strings.TrimSpace(strings.ToLower(email))
 	if email == "" ||
-		strings.HasSuffix(email, service.DingTalkConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.LinuxDoConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.OIDCConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(email, service.WeChatConnectSyntheticEmailDomain) {
+		strings.HasSuffix(email, domain.DingTalkConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.LinuxDoConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.OIDCConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(email, domain.WeChatConnectSyntheticEmailDomain) {
 		return nil, nil
 	}
 
@@ -219,7 +220,7 @@ func (h *AuthHandler) findDingTalkCompatEmailUser(ctx context.Context, email str
 // 直接把 step 切到 bind_login_required，避免前端展示一个没有实际可点选项的 choice 界面。
 func (h *AuthHandler) createDingTalkOAuthChoicePendingSession(
 	c *gin.Context,
-	identity service.PendingAuthIdentityKey,
+	identity appidentity.PendingAuthIdentityKey,
 	suggestedEmail string,
 	resolvedEmail string,
 	redirectTo string,
@@ -362,7 +363,7 @@ func (h *AuthHandler) DingTalkOAuthCallback(c *gin.Context) {
 		return
 	}
 
-	identityKey := service.PendingAuthIdentityKey{ProviderType: "dingtalk", ProviderKey: "dingtalk", ProviderSubject: unionID}
+	identityKey := appidentity.PendingAuthIdentityKey{ProviderType: "dingtalk", ProviderKey: "dingtalk", ProviderSubject: unionID}
 
 	// Step 3/4 调用策略由 policy 决定，与 require_email 解耦。
 	// policy=internal_only → 必须成功（hard fail），因为 AppType=internal 已保证用户在应用企业。
@@ -533,12 +534,12 @@ func (h *AuthHandler) DingTalkOAuthCallback(c *gin.Context) {
 }
 
 func buildDingTalkSyntheticEmail(userID string) string {
-	return "dingtalk-" + strings.ToLower(strings.TrimSpace(userID)) + service.DingTalkConnectSyntheticEmailDomain
+	return "dingtalk-" + strings.ToLower(strings.TrimSpace(userID)) + domain.DingTalkConnectSyntheticEmailDomain
 }
 
 // isDingTalkSignupBlocked 当注册总开关关闭且未开启钉钉企业模式豁免
 // （policy=internal_only + dingtalk_connect_bypass_registration=true）时返回 true。
-// 镜像 service.AuthService.canBypassRegistrationDisabledForOAuth 用于 OAuth callback
+// 镜像 identity.AuthService.canBypassRegistrationDisabledForOAuth 用于 OAuth callback
 // 早期路由决策：注册被拦 → 跳过补邮箱页直接进 bind_login，避免用户填完表单才报错。
 func (h *AuthHandler) isDingTalkSignupBlocked(ctx context.Context, cfg config.DingTalkConnectConfig) bool {
 	if h.settingSvc == nil {
@@ -712,14 +713,14 @@ func (h *AuthHandler) CompleteDingTalkOAuthRegistration(c *gin.Context) {
 	if err != nil {
 		clearOAuthPendingSessionCookie(c, secureCookie)
 		clearOAuthPendingBrowserCookie(c, secureCookie)
-		response.ErrorFrom(c, service.ErrPendingAuthSessionNotFound)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthSessionNotFound)
 		return
 	}
 	browserSessionKey, err := readOAuthPendingBrowserCookie(c)
 	if err != nil {
 		clearOAuthPendingSessionCookie(c, secureCookie)
 		clearOAuthPendingBrowserCookie(c, secureCookie)
-		response.ErrorFrom(c, service.ErrPendingAuthBrowserMismatch)
+		response.ErrorFrom(c, appidentity.ErrPendingAuthBrowserMismatch)
 		return
 	}
 	pendingSvc, err := h.pendingIdentityService()
@@ -890,7 +891,7 @@ func (h *AuthHandler) syncDingTalkIdentity(ctx context.Context, cfg config.DingT
 			source = "name(fallback)"
 		}
 		if username != "" && h.userService != nil {
-			if _, err := h.userService.UpdateProfile(ctx, userID, service.UpdateProfileRequest{Username: &username}); err != nil {
+			if _, err := h.userService.UpdateProfile(ctx, userID, appidentity.UpdateProfileRequest{Username: &username}); err != nil {
 				slog.Warn("dingtalk sync: failed to update username", "user_id", userID, "err", err)
 			} else {
 				slog.Info("dingtalk sync: username updated (register)", "user_id", userID, "username", username, "source", source)
@@ -1026,7 +1027,7 @@ func (h *AuthHandler) setUserAttributeByKey(ctx context.Context, userID int64, k
 		slog.Warn("dingtalk sync: attribute definition not found, skipping", "key", key, "err", err.Error())
 		return nil
 	}
-	if err := h.userAttributeService.UpdateUserAttributes(ctx, userID, []service.UpdateUserAttributeInput{
+	if err := h.userAttributeService.UpdateUserAttributes(ctx, userID, []domain.UpdateUserAttributeInput{
 		{AttributeID: def.ID, Value: value},
 	}); err != nil {
 		return err

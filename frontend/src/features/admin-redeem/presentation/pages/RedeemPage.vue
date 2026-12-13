@@ -676,7 +676,7 @@ import { useAppStore } from '@/core/stores/appStore'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { useTableSelection } from '@/common/composables/useTableSelection'
 import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
-import { adminAPI } from '@/api/admin'
+import { redeemAPI } from '@/features/admin-redeem/data/datasources/adminRedeemDatasource'
 import { getAll as getAllAdminGroups } from '@/features/admin-groups/data/datasources/adminGroupQueries'
 import { formatDateTime, getBrowserTimeZone, parseDateTimeLocalInput } from '@/core/utils/format'
 import type {
@@ -776,7 +776,7 @@ const copyGeneratedCodes = async () => {
 const downloadGeneratedCodes = async (format: 'csv' | 'txt') => {
   downloadingFormat.value = format
   try {
-    const blob = await adminAPI.redeem.exportGenerated(
+    const blob = await redeemAPI.exportGenerated(
       generatedCodes.value.map((code) => code.id),
       format
     )
@@ -945,7 +945,7 @@ const loadCodes = async () => {
   abortController = currentController
   loading.value = true
   try {
-    const response = await adminAPI.redeem.list(
+    const response = await redeemAPI.list(
       pagination.page,
       pagination.page_size,
       buildRedeemQueryFilters(),
@@ -1112,7 +1112,7 @@ const handleGenerateCodes = async () => {
 
   generating.value = true
   try {
-    const result = await adminAPI.redeem.generate(
+    const result = await redeemAPI.generate(
       generateForm.count,
       generateForm.type,
       generateForm.value,
@@ -1153,7 +1153,7 @@ const copyToClipboard = async (text: string) => {
 
 const handleExportCodes = async () => {
   try {
-    const blob = await adminAPI.redeem.exportCodes(buildRedeemQueryFilters())
+    const blob = await redeemAPI.exportCodes(buildRedeemQueryFilters())
 
     // Create download link
     const url = window.URL.createObjectURL(blob)
@@ -1181,7 +1181,7 @@ const confirmDelete = async () => {
   if (!deletingCode.value) return
 
   try {
-    await adminAPI.redeem.delete(deletingCode.value.id)
+    await redeemAPI.delete(deletingCode.value.id)
     appStore.showSuccess(t('admin.redeem.codeDeleted'))
     showDeleteDialog.value = false
     deletingCode.value = null
@@ -1195,7 +1195,7 @@ const confirmDelete = async () => {
 const confirmDeleteUnused = async () => {
   try {
     // Get all unused codes and delete them
-    const unusedCodesResponse = await adminAPI.redeem.list(1, 1000, { status: 'unused' })
+    const unusedCodesResponse = await redeemAPI.list(1, 1000, { status: 'unused' })
     const unusedCodeIds = unusedCodesResponse.items.map((code) => code.id)
 
     if (unusedCodeIds.length === 0) {
@@ -1204,7 +1204,7 @@ const confirmDeleteUnused = async () => {
       return
     }
 
-    const result = await adminAPI.redeem.batchDelete(unusedCodeIds)
+    const result = await redeemAPI.batchDelete(unusedCodeIds)
     appStore.showSuccess(t('admin.redeem.codesDeleted', { count: result.deleted }))
     showDeleteUnusedDialog.value = false
     loadCodes()
@@ -1238,7 +1238,7 @@ const handleBatchUpdate = async () => {
 
   batchUpdating.value = true
   try {
-    const result = await adminAPI.redeem.batchUpdate(ids, fields)
+    const result = await redeemAPI.batchUpdate(ids, fields)
     appStore.showSuccess(t('admin.redeem.batchUpdateSuccess', { count: result.updated }))
     showBatchUpdateDialog.value = false
     clearSelectedCodes()

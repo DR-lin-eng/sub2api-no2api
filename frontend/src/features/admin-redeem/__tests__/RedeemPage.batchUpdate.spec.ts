@@ -24,21 +24,16 @@ const {
     showInfo: vi.fn()
   }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    redeem: {
-      list: listRedeemCodes,
-      generate: generateRedeemCodes,
-      delete: vi.fn(),
-      batchDelete: vi.fn(),
-      batchUpdate: batchUpdateRedeemCodes,
-      exportCodes: vi.fn(),
-      exportGenerated: exportGeneratedRedeemCodes
-    },
-    groups: {
-      getAll: getAllGroups
-    }
-  }
+vi.mock('@/features/admin-redeem/data/datasources/adminRedeemDatasource', () => ({
+  redeemAPI: {
+    list: listRedeemCodes,
+    generate: generateRedeemCodes,
+    delete: vi.fn(),
+    batchDelete: vi.fn(),
+    batchUpdate: batchUpdateRedeemCodes,
+    exportCodes: vi.fn(),
+    exportGenerated: exportGeneratedRedeemCodes
+  },
 }))
 
 vi.mock('@/features/admin-groups/data/datasources/adminGroupQueries', () => ({

@@ -5,7 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -27,7 +28,7 @@ func executeAdminIdempotent(
 	payload any,
 	ttl time.Duration,
 	execute func(context.Context) (any, error),
-) (*service.IdempotencyExecuteResult, error) {
+) (*idempotency.IdempotencyExecuteResult, error) {
 	return executeAdminIdempotentWithTimeout(c, scope, payload, ttl, 0, execute)
 }
 
@@ -43,7 +44,7 @@ func executeAdminIdempotentWithTimeout(
 	ttl time.Duration,
 	executionTimeout time.Duration,
 	execute func(context.Context) (any, error),
-) (*service.IdempotencyExecuteResult, error) {
+) (*idempotency.IdempotencyExecuteResult, error) {
 	ctx := c.Request.Context()
 	if executionTimeout > 0 {
 		// Persistence gets its own budget past the execution deadline so results
@@ -58,16 +59,16 @@ func executeAdminIdempotentWithTimeout(
 			return run(execCtx)
 		}
 	}
-	coordinator := service.DefaultIdempotencyCoordinator()
+	coordinator := idempotency.DefaultIdempotencyCoordinator()
 	if coordinator == nil {
 		data, err := execute(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return &service.IdempotencyExecuteResult{Data: data}, nil
+		return &idempotency.IdempotencyExecuteResult{Data: data}, nil
 	}
 
-	return coordinator.Execute(ctx, service.IdempotencyExecuteOptions{
+	return coordinator.Execute(ctx, idempotency.IdempotencyExecuteOptions{
 		Scope:            scope,
 		ActorScope:       adminActorScope(c),
 		Method:           c.Request.Method,
@@ -130,12 +131,12 @@ func executeAdminIdempotentJSONWithMode(
 ) {
 	result, err := executeAdminIdempotentWithTimeout(c, scope, payload, ttl, executionTimeout, execute)
 	if err != nil {
-		if infraerrors.Code(err) == infraerrors.Code(service.ErrIdempotencyStoreUnavail) {
+		if infraerrors.Code(err) == infraerrors.Code(domain.ErrIdempotencyStoreUnavail) {
 			strategy := "fail_close"
 			if mode == idempotencyStoreUnavailableFailOpen {
 				strategy = "fail_open"
 			}
-			service.RecordIdempotencyStoreUnavailable(c.FullPath(), scope, "handler_"+strategy)
+			idempotency.RecordIdempotencyStoreUnavailable(c.FullPath(), scope, "handler_"+strategy)
 			logger.LegacyPrintf("handler.idempotency", "[Idempotency] store unavailable: method=%s route=%s scope=%s strategy=%s", c.Request.Method, c.FullPath(), scope, strategy)
 			if mode == idempotencyStoreUnavailableFailOpen {
 				data, fallbackErr := execute(c.Request.Context())
@@ -148,7 +149,7 @@ func executeAdminIdempotentJSONWithMode(
 				return
 			}
 		}
-		if retryAfter := service.RetryAfterSecondsFromError(err); retryAfter > 0 {
+		if retryAfter := idempotency.RetryAfterSecondsFromError(err); retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 		}
 		response.ErrorFrom(c, err)

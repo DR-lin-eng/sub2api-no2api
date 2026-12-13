@@ -10,7 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	appdashboard "github.com/DR-lin-eng/sub2api-no2api/internal/application/dashboard"
+	appgroups "github.com/DR-lin-eng/sub2api-no2api/internal/application/groups"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/liveattestation"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -21,9 +26,9 @@ import (
 
 // GroupHandler handles admin group management
 type GroupHandler struct {
-	adminService         service.AdminService
-	dashboardService     *service.DashboardService
-	groupCapacityService *service.GroupCapacityService
+	adminService         appadmin.AdminService
+	dashboardService     *appdashboard.DashboardService
+	groupCapacityService *appgroups.GroupCapacityService
 }
 
 // GetLiveCapability reports Codex voice separately from legacy Desktop proof.
@@ -86,7 +91,7 @@ func (f optionalLimitField) ToServiceInput() *float64 {
 }
 
 // NewGroupHandler creates a new admin group handler
-func NewGroupHandler(adminService service.AdminService, dashboardService *service.DashboardService, groupCapacityService *service.GroupCapacityService) *GroupHandler {
+func NewGroupHandler(adminService appadmin.AdminService, dashboardService *appdashboard.DashboardService, groupCapacityService *appgroups.GroupCapacityService) *GroupHandler {
 	return &GroupHandler{
 		adminService:         adminService,
 		dashboardService:     dashboardService,
@@ -96,19 +101,19 @@ func NewGroupHandler(adminService service.AdminService, dashboardService *servic
 
 // CreateGroupRequest represents create group request
 type CreateGroupRequest struct {
-	Name                       string                        `json:"name" binding:"required"`
-	Description                string                        `json:"description"`
-	I18n                       service.GroupI18n             `json:"i18n"`
-	Platform                   string                        `json:"platform" binding:"omitempty,oneof=anthropic openai gemini antigravity grok kimi zhipu deepseek minimax opencode_go typesafe multimodal composite"`
-	RateMultiplier             float64                       `json:"rate_multiplier"`
-	IsExclusive                bool                          `json:"is_exclusive"`
-	SubscriptionType           string                        `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
-	DailyLimitUSD              optionalLimitField            `json:"daily_limit_usd"`
-	WeeklyLimitUSD             optionalLimitField            `json:"weekly_limit_usd"`
-	MonthlyLimitUSD            optionalLimitField            `json:"monthly_limit_usd"`
-	LongContextPricingEnabled  *bool                         `json:"long_context_pricing_enabled"`
-	DeepSeekPeakPricingEnabled *bool                         `json:"deepseek_peak_pricing_enabled"`
-	ModelPricing               []service.ChannelModelPricing `json:"model_pricing"`
+	Name                       string                       `json:"name" binding:"required"`
+	Description                string                       `json:"description"`
+	I18n                       domain.GroupI18n             `json:"i18n"`
+	Platform                   string                       `json:"platform" binding:"omitempty,oneof=anthropic openai gemini antigravity grok kimi zhipu deepseek minimax opencode_go typesafe multimodal composite"`
+	RateMultiplier             float64                      `json:"rate_multiplier"`
+	IsExclusive                bool                         `json:"is_exclusive"`
+	SubscriptionType           string                       `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
+	DailyLimitUSD              optionalLimitField           `json:"daily_limit_usd"`
+	WeeklyLimitUSD             optionalLimitField           `json:"weekly_limit_usd"`
+	MonthlyLimitUSD            optionalLimitField           `json:"monthly_limit_usd"`
+	LongContextPricingEnabled  *bool                        `json:"long_context_pricing_enabled"`
+	DeepSeekPeakPricingEnabled *bool                        `json:"deepseek_peak_pricing_enabled"`
+	ModelPricing               []domain.ChannelModelPricing `json:"model_pricing"`
 	// 图片生成权限与计费配置（负数表示清除价格配置）
 	AllowImageGeneration            bool     `json:"allow_image_generation"`
 	OpenAIForceImageTool            bool     `json:"openai_force_image_tool"`
@@ -146,44 +151,44 @@ type CreateGroupRequest struct {
 	// 支持的模型系列（仅 antigravity 平台使用）
 	SupportedModelScopes []string `json:"supported_model_scopes"`
 	// OpenAI Messages 调度配置（仅 openai 平台使用）
-	AllowMessagesDispatch       bool                                      `json:"allow_messages_dispatch"`
-	AllowLive                   bool                                      `json:"allow_live"`
-	RequireOAuthOnly            bool                                      `json:"require_oauth_only"`
-	RequirePrivacySet           bool                                      `json:"require_privacy_set"`
-	DefaultMappedModel          string                                    `json:"default_mapped_model"`
-	MessagesDispatchModelConfig service.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
-	ModelsListConfig            service.GroupModelsListConfig             `json:"models_list_config"`
-	ModelAllowlist              service.GroupModelAllowlist               `json:"model_allowlist"`
+	AllowMessagesDispatch       bool                                     `json:"allow_messages_dispatch"`
+	AllowLive                   bool                                     `json:"allow_live"`
+	RequireOAuthOnly            bool                                     `json:"require_oauth_only"`
+	RequirePrivacySet           bool                                     `json:"require_privacy_set"`
+	DefaultMappedModel          string                                   `json:"default_mapped_model"`
+	MessagesDispatchModelConfig domain.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
+	ModelsListConfig            domain.GroupModelsListConfig             `json:"models_list_config"`
+	ModelAllowlist              domain.GroupRuntimeModelAllowlist        `json:"model_allowlist"`
 	// 分组 RPM 上限（0 = 不限制）
 	RPMLimit int `json:"rpm_limit"`
 	// OpenAI/Codex 请求推理强度上限，空字符串表示不限制。
 	MaxReasoningEffort string `json:"max_reasoning_effort"`
 	// OpenAI/Codex 推理强度精确映射。
-	ReasoningEffortMappings     []service.ReasoningEffortMapping `json:"reasoning_effort_mappings"`
-	MaxReasoningEffortOverLimit string                           `json:"max_reasoning_effort_over_limit"`
-	ForceOpenAIFast             bool                             `json:"force_openai_fast"`
-	ForceOpenAIUltrafast        bool                             `json:"force_openai_ultrafast"`
-	FreeOpenAIFast              bool                             `json:"free_openai_fast"`
+	ReasoningEffortMappings     []domain.ReasoningEffortMapping `json:"reasoning_effort_mappings"`
+	MaxReasoningEffortOverLimit string                          `json:"max_reasoning_effort_over_limit"`
+	ForceOpenAIFast             bool                            `json:"force_openai_fast"`
+	ForceOpenAIUltrafast        bool                            `json:"force_openai_ultrafast"`
+	FreeOpenAIFast              bool                            `json:"free_openai_fast"`
 	// 从指定分组复制账号（创建后自动绑定）
 	CopyAccountsFromGroupIDs []int64 `json:"copy_accounts_from_group_ids"`
 }
 
 // UpdateGroupRequest represents update group request
 type UpdateGroupRequest struct {
-	Name                       string                         `json:"name"`
-	Description                *string                        `json:"description"`
-	I18n                       *service.GroupI18n             `json:"i18n"`
-	Platform                   string                         `json:"platform" binding:"omitempty,oneof=anthropic openai gemini antigravity grok kimi zhipu deepseek minimax opencode_go typesafe multimodal composite"`
-	RateMultiplier             *float64                       `json:"rate_multiplier"`
-	IsExclusive                *bool                          `json:"is_exclusive"`
-	Status                     string                         `json:"status" binding:"omitempty,oneof=active inactive"`
-	SubscriptionType           string                         `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
-	DailyLimitUSD              optionalLimitField             `json:"daily_limit_usd"`
-	WeeklyLimitUSD             optionalLimitField             `json:"weekly_limit_usd"`
-	MonthlyLimitUSD            optionalLimitField             `json:"monthly_limit_usd"`
-	LongContextPricingEnabled  *bool                          `json:"long_context_pricing_enabled"`
-	DeepSeekPeakPricingEnabled *bool                          `json:"deepseek_peak_pricing_enabled"`
-	ModelPricing               *[]service.ChannelModelPricing `json:"model_pricing"`
+	Name                       string                        `json:"name"`
+	Description                *string                       `json:"description"`
+	I18n                       *domain.GroupI18n             `json:"i18n"`
+	Platform                   string                        `json:"platform" binding:"omitempty,oneof=anthropic openai gemini antigravity grok kimi zhipu deepseek minimax opencode_go typesafe multimodal composite"`
+	RateMultiplier             *float64                      `json:"rate_multiplier"`
+	IsExclusive                *bool                         `json:"is_exclusive"`
+	Status                     string                        `json:"status" binding:"omitempty,oneof=active inactive"`
+	SubscriptionType           string                        `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
+	DailyLimitUSD              optionalLimitField            `json:"daily_limit_usd"`
+	WeeklyLimitUSD             optionalLimitField            `json:"weekly_limit_usd"`
+	MonthlyLimitUSD            optionalLimitField            `json:"monthly_limit_usd"`
+	LongContextPricingEnabled  *bool                         `json:"long_context_pricing_enabled"`
+	DeepSeekPeakPricingEnabled *bool                         `json:"deepseek_peak_pricing_enabled"`
+	ModelPricing               *[]domain.ChannelModelPricing `json:"model_pricing"`
 	// 图片生成权限与计费配置（负数表示清除价格配置）
 	AllowImageGeneration            *bool    `json:"allow_image_generation"`
 	OpenAIForceImageTool            *bool    `json:"openai_force_image_tool"`
@@ -221,24 +226,24 @@ type UpdateGroupRequest struct {
 	// 支持的模型系列（仅 antigravity 平台使用）
 	SupportedModelScopes *[]string `json:"supported_model_scopes"`
 	// OpenAI Messages 调度配置（仅 openai 平台使用）
-	AllowMessagesDispatch       *bool                                      `json:"allow_messages_dispatch"`
-	AllowLive                   *bool                                      `json:"allow_live"`
-	RequireOAuthOnly            *bool                                      `json:"require_oauth_only"`
-	RequirePrivacySet           *bool                                      `json:"require_privacy_set"`
-	DefaultMappedModel          *string                                    `json:"default_mapped_model"`
-	MessagesDispatchModelConfig *service.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
-	ModelsListConfig            *service.GroupModelsListConfig             `json:"models_list_config"`
-	ModelAllowlist              *service.GroupModelAllowlist               `json:"model_allowlist"`
+	AllowMessagesDispatch       *bool                                     `json:"allow_messages_dispatch"`
+	AllowLive                   *bool                                     `json:"allow_live"`
+	RequireOAuthOnly            *bool                                     `json:"require_oauth_only"`
+	RequirePrivacySet           *bool                                     `json:"require_privacy_set"`
+	DefaultMappedModel          *string                                   `json:"default_mapped_model"`
+	MessagesDispatchModelConfig *domain.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
+	ModelsListConfig            *domain.GroupModelsListConfig             `json:"models_list_config"`
+	ModelAllowlist              *domain.GroupRuntimeModelAllowlist        `json:"model_allowlist"`
 	// 分组 RPM 上限（0 = 不限制）；nil 表示未提供不改动
 	RPMLimit *int `json:"rpm_limit"`
 	// OpenAI/Codex 请求推理强度上限；空字符串清除，nil 不修改。
 	MaxReasoningEffort *string `json:"max_reasoning_effort"`
 	// nil 不修改，空数组清空，非空数组替换。
-	ReasoningEffortMappings     *[]service.ReasoningEffortMapping `json:"reasoning_effort_mappings"`
-	MaxReasoningEffortOverLimit *string                           `json:"max_reasoning_effort_over_limit"`
-	ForceOpenAIFast             *bool                             `json:"force_openai_fast"`
-	ForceOpenAIUltrafast        *bool                             `json:"force_openai_ultrafast"`
-	FreeOpenAIFast              *bool                             `json:"free_openai_fast"`
+	ReasoningEffortMappings     *[]domain.ReasoningEffortMapping `json:"reasoning_effort_mappings"`
+	MaxReasoningEffortOverLimit *string                          `json:"max_reasoning_effort_over_limit"`
+	ForceOpenAIFast             *bool                            `json:"force_openai_fast"`
+	ForceOpenAIUltrafast        *bool                            `json:"force_openai_ultrafast"`
+	FreeOpenAIFast              *bool                            `json:"free_openai_fast"`
 	// 从指定分组复制账号（同步操作：先清空当前分组的账号绑定，再绑定源分组的账号）
 	CopyAccountsFromGroupIDs []int64 `json:"copy_accounts_from_group_ids"`
 }
@@ -383,7 +388,7 @@ func (h *GroupHandler) PreviewCompositeRoute(c *gin.Context) {
 		response.BadRequest(c, "Invalid request body: "+err.Error())
 		return
 	}
-	decision, err := h.adminService.PreviewCompositeRoute(c.Request.Context(), groupID, service.CompositeRoutePreviewRequest{
+	decision, err := h.adminService.PreviewCompositeRoute(c.Request.Context(), groupID, approuting.CompositeRoutePreviewRequest{
 		Model:    req.Model,
 		Endpoint: req.Endpoint,
 	})
@@ -394,12 +399,12 @@ func (h *GroupHandler) PreviewCompositeRoute(c *gin.Context) {
 	response.Success(c, decision)
 }
 
-func compositeRouteRequestToInput(req CompositeRouteRequest, defaultEnabled bool) service.CompositeRouteInput {
+func compositeRouteRequestToInput(req CompositeRouteRequest, defaultEnabled bool) approuting.CompositeRouteInput {
 	enabled := defaultEnabled
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
-	return service.CompositeRouteInput{
+	return approuting.CompositeRouteInput{
 		PublicModel:    req.PublicModel,
 		MatchType:      req.MatchType,
 		TargetPlatform: req.TargetPlatform,
@@ -430,7 +435,7 @@ func (h *GroupHandler) GetAll(c *gin.Context) {
 	platform := c.Query("platform")
 	includeInactive := c.Query("include_inactive") == "true"
 
-	var groups []service.Group
+	var groups []domain.Group
 	var err error
 
 	if includeInactive {
@@ -502,12 +507,12 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		return
 	}
 
-	if err := service.ValidatePeakRateConfig(req.SubscriptionType, req.PeakRateEnabled, req.PeakStart, req.PeakEnd, float64ValueOrDefault(req.PeakRateMultiplier, 1.0)); err != nil {
+	if err := domain.ValidatePeakRateConfig(req.SubscriptionType, req.PeakRateEnabled, req.PeakStart, req.PeakEnd, float64ValueOrDefault(req.PeakRateMultiplier, 1.0)); err != nil {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	if err := service.ValidateProfitControlConfig(
-		service.NormalizeGroupPlatform(req.Platform),
+	if err := appgroups.ValidateProfitControlConfig(
+		domain.NormalizeGroupPlatform(req.Platform),
 		req.ProfitControlEnabled,
 		float64ValueOrDefault(req.ProfitMinMargin, 0),
 		float64ValueOrDefault(req.ProfitSafetyBuffer, 0),
@@ -516,7 +521,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		return
 	}
 
-	group, err := h.adminService.CreateGroup(c.Request.Context(), &service.CreateGroupInput{
+	group, err := h.adminService.CreateGroup(c.Request.Context(), &appadmin.CreateGroupInput{
 		Name:                            req.Name,
 		Description:                     req.Description,
 		I18n:                            req.I18n,
@@ -604,7 +609,7 @@ func (h *GroupHandler) Duplicate(c *gin.Context) {
 		struct {
 			GroupID int64 `json:"group_id"`
 		}{GroupID: groupID},
-		service.DefaultWriteIdempotencyTTL(),
+		idempotency.DefaultWriteIdempotencyTTL(),
 		func(ctx context.Context) (any, error) {
 			group, execErr := h.adminService.DuplicateGroup(ctx, groupID, actorScope, c.GetHeader("Idempotency-Key"))
 			if execErr != nil {
@@ -615,7 +620,7 @@ func (h *GroupHandler) Duplicate(c *gin.Context) {
 	)
 	if err != nil {
 		reason := infraerrors.Reason(err)
-		if reason == infraerrors.Reason(service.ErrIdempotencyInProgress) || reason == infraerrors.Reason(service.ErrIdempotencyStoreUnavail) {
+		if reason == infraerrors.Reason(domain.ErrIdempotencyInProgress) || reason == infraerrors.Reason(domain.ErrIdempotencyStoreUnavail) {
 			recovered, recoverErr := h.adminService.RecoverDuplicateGroup(c.Request.Context(), groupID, actorScope, c.GetHeader("Idempotency-Key"))
 			if recoverErr != nil {
 				slog.Warn("group_duplicate_recovery_failed", "group_id", groupID, "actor_scope", actorScope, "reason", reason, "error", recoverErr)
@@ -650,7 +655,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		return
 	}
 
-	group, err := h.adminService.UpdateGroup(c.Request.Context(), groupID, &service.UpdateGroupInput{
+	group, err := h.adminService.UpdateGroup(c.Request.Context(), groupID, &appadmin.UpdateGroupInput{
 		Name:                            req.Name,
 		Description:                     req.Description,
 		I18n:                            req.I18n,
@@ -763,7 +768,7 @@ func (h *GroupHandler) GetStats(c *gin.Context) {
 // GetUsageSummary returns today's, yesterday's, and cumulative cost for all groups.
 // GET /api/v1/admin/groups/usage-summary
 func (h *GroupHandler) GetUsageSummary(c *gin.Context) {
-	todayStart := service.GroupUsageTodayStart(time.Now())
+	todayStart := appgroups.GroupUsageTodayStart(time.Now())
 
 	results, err := h.dashboardService.GetGroupUsageSummary(c.Request.Context(), todayStart)
 	if err != nil {
@@ -825,7 +830,7 @@ func (h *GroupHandler) GetGroupRateMultipliers(c *gin.Context) {
 	}
 
 	if entries == nil {
-		entries = []service.UserGroupRateEntry{}
+		entries = []domain.UserGroupRateEntry{}
 	}
 	response.Success(c, entries)
 }
@@ -849,7 +854,7 @@ func (h *GroupHandler) ClearGroupRateMultipliers(c *gin.Context) {
 
 // BatchSetGroupRateMultipliersRequest represents batch set rate multipliers request
 type BatchSetGroupRateMultipliersRequest struct {
-	Entries []service.GroupRateMultiplierInput `json:"entries" binding:"required"`
+	Entries []domain.GroupRateMultiplierInput `json:"entries" binding:"required"`
 }
 
 // BatchSetGroupRateMultipliers handles batch setting rate multipliers for a group
@@ -877,7 +882,7 @@ func (h *GroupHandler) BatchSetGroupRateMultipliers(c *gin.Context) {
 
 // BatchSetGroupRPMOverridesRequest represents batch set rpm_override request
 type BatchSetGroupRPMOverridesRequest struct {
-	Entries []service.GroupRPMOverrideInput `json:"entries" binding:"required"`
+	Entries []domain.GroupRPMOverrideInput `json:"entries" binding:"required"`
 }
 
 // BatchSetGroupRPMOverrides handles batch setting rpm_override for users in a group
@@ -937,9 +942,9 @@ func (h *GroupHandler) UpdateSortOrder(c *gin.Context) {
 		return
 	}
 
-	updates := make([]service.GroupSortOrderUpdate, 0, len(req.Updates))
+	updates := make([]domain.GroupSortOrderUpdate, 0, len(req.Updates))
 	for _, u := range req.Updates {
-		updates = append(updates, service.GroupSortOrderUpdate{
+		updates = append(updates, domain.GroupSortOrderUpdate{
 			ID:        u.ID,
 			SortOrder: u.SortOrder,
 		})

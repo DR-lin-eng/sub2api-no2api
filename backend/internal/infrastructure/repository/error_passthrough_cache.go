@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/model"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -25,7 +25,7 @@ type errorPassthroughCache struct {
 }
 
 // NewErrorPassthroughCache 创建错误透传规则缓存
-func NewErrorPassthroughCache(rdb *redis.Client) service.ErrorPassthroughCache {
+func NewErrorPassthroughCache(rdb *redis.Client) ports.ErrorPassthroughCache {
 	return &errorPassthroughCache{
 		rdb: rdb,
 	}

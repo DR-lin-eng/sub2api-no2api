@@ -5,7 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/affiliate"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 
@@ -16,12 +19,12 @@ import (
 // listing users with custom settings, updating per-user invite codes
 // and exclusive rebate rates, and batch operations.
 type AffiliateHandler struct {
-	affiliateService *service.AffiliateService
-	adminService     service.AdminService
+	affiliateService *affiliate.AffiliateService
+	adminService     appadmin.AdminService
 }
 
 // NewAffiliateHandler creates a new admin affiliate handler.
-func NewAffiliateHandler(affiliateService *service.AffiliateService, adminService service.AdminService) *AffiliateHandler {
+func NewAffiliateHandler(affiliateService *affiliate.AffiliateService, adminService appadmin.AdminService) *AffiliateHandler {
 	return &AffiliateHandler{
 		affiliateService: affiliateService,
 		adminService:     adminService,
@@ -44,7 +47,7 @@ func (h *AffiliateHandler) GetDashboard(c *gin.Context) {
 		}
 	}
 
-	dashboard, err := h.affiliateService.AdminGetDashboard(c.Request.Context(), service.AffiliateDashboardQuery{
+	dashboard, err := h.affiliateService.AdminGetDashboard(c.Request.Context(), affiliate.AffiliateDashboardQuery{
 		Days:     days,
 		Timezone: c.Query("timezone"),
 		TopLimit: topLimit,
@@ -71,7 +74,7 @@ func (h *AffiliateHandler) GetSettings(c *gin.Context) {
 // unrelated system settings.
 // PUT /api/v1/admin/affiliates/settings
 func (h *AffiliateHandler) UpdateSettings(c *gin.Context) {
-	var req service.UpdateAffiliateSettingsInput
+	var req appsettings.UpdateAffiliateSettingsInput
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -90,7 +93,7 @@ func (h *AffiliateHandler) ListUsers(c *gin.Context) {
 	page, pageSize := response.ParsePagination(c)
 	search := c.Query("search")
 
-	entries, total, err := h.affiliateService.AdminListCustomUsers(c.Request.Context(), service.AffiliateAdminFilter{
+	entries, total, err := h.affiliateService.AdminListCustomUsers(c.Request.Context(), domain.AffiliateAdminFilter{
 		Search:   search,
 		Page:     page,
 		PageSize: pageSize,
@@ -229,7 +232,7 @@ func (h *AffiliateHandler) LookupUsers(c *gin.Context) {
 		response.Success(c, []AffiliateUserSummary{})
 		return
 	}
-	users, _, err := h.adminService.ListUsers(c.Request.Context(), 1, 20, service.UserListFilters{Search: keyword}, "email", "asc")
+	users, _, err := h.adminService.ListUsers(c.Request.Context(), 1, 20, domain.UserListFilters{Search: keyword}, "email", "asc")
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -327,8 +330,8 @@ func (h *AffiliateHandler) ListTransferRecords(c *gin.Context) {
 	response.Paginated(c, items, total, filter.Page, filter.PageSize)
 }
 
-func parseAffiliateRecordFilter(c *gin.Context, page, pageSize int) service.AffiliateRecordFilter {
-	filter := service.AffiliateRecordFilter{
+func parseAffiliateRecordFilter(c *gin.Context, page, pageSize int) domain.AffiliateRecordFilter {
+	filter := domain.AffiliateRecordFilter{
 		Search:   c.Query("search"),
 		Page:     page,
 		PageSize: pageSize,

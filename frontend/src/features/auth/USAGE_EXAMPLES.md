@@ -142,8 +142,8 @@ router.push({
 ### Programmatic Auth Flow
 
 ```typescript
-import { useAuthStore } from '@/stores'
-import { useAppStore } from '@/stores'
+import { useAuthStore } from '@/features/auth'
+import { useAppStore } from '@/core/stores/appStore'
 import { useRouter } from 'vue-router'
 
 const authStore = useAuthStore()
@@ -360,7 +360,7 @@ test('shows validation errors for invalid inputs', async ({ page }) => {
 ### Router Guard Example
 
 ```typescript
-import { useAuthStore } from '@/stores'
+import { useAuthStore } from '@/features/auth'
 
 router.beforeEach((to, from, next) => {
   const authStore = useAuthStore()
@@ -549,7 +549,7 @@ import LoginView from '@/features/auth/presentation/pages/LoginPage.vue'; // ❌
 ```typescript
 // Solution: Initialize auth state on app mount
 // In main.ts or App.vue
-import { useAuthStore } from '@/stores'
+import { useAuthStore } from '@/features/auth'
 
 const authStore = useAuthStore()
 authStore.checkAuth() // Restore auth from localStorage

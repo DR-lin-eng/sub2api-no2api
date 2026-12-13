@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logredact"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
@@ -18,7 +18,7 @@ import (
 	"github.com/imroc/req/v3"
 )
 
-func NewClaudeOAuthClient() service.ClaudeOAuthClient {
+func NewClaudeOAuthClient() ports.ClaudeOAuthClient {
 	return &claudeOAuthService{
 		baseURL:       "https://claude.ai",
 		tokenURL:      oauth.TokenURL,

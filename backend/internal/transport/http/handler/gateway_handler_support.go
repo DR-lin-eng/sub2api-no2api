@@ -4,7 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 
 	"go.uber.org/zap"
@@ -24,7 +28,7 @@ func (h *GatewayHandler) maybeLogCompatibilityFallbackMetrics(reqLog *zap.Logger
 	if gatewayCompatibilityMetricsLogCounter.Add(1)%gatewayCompatibilityMetricsLogInterval != 0 {
 		return
 	}
-	metrics := service.SnapshotOpenAICompatibilityFallbackMetrics()
+	metrics := gatewaycore.SnapshotOpenAICompatibilityFallbackMetrics()
 	reqLog.Info("gateway.compatibility_fallback_metrics",
 		zap.Int64("session_hash_legacy_read_fallback_total", metrics.SessionHashLegacyReadFallbackTotal),
 		zap.Int64("session_hash_legacy_read_fallback_hit", metrics.SessionHashLegacyReadFallbackHit),
@@ -34,7 +38,7 @@ func (h *GatewayHandler) maybeLogCompatibilityFallbackMetrics(reqLog *zap.Logger
 	)
 }
 
-func (h *GatewayHandler) submitUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
+func (h *GatewayHandler) submitUsageRecordTask(parent context.Context, task appbilling.UsageRecordTask) {
 	if task == nil {
 		return
 	}
@@ -63,7 +67,7 @@ func (h *GatewayHandler) submitUsageRecordTask(parent context.Context, task serv
 
 // getUserMsgQueueMode 获取当前请求的 UMQ 模式
 // 返回 "serialize" | "throttle" | ""
-func (h *GatewayHandler) getUserMsgQueueMode(account *service.Account, parsed *service.ParsedRequest) string {
+func (h *GatewayHandler) getUserMsgQueueMode(account *domain.Account, parsed *gatewayprotocol.ParsedRequest) string {
 	if h.userMsgQueueHelper == nil {
 		return ""
 	}
@@ -71,7 +75,7 @@ func (h *GatewayHandler) getUserMsgQueueMode(account *service.Account, parsed *s
 	if !account.IsAnthropicOAuthOrSetupToken() {
 		return ""
 	}
-	if !service.IsRealUserMessage(parsed) {
+	if !appscheduler.IsRealUserMessage(parsed) {
 		return ""
 	}
 	// 账号级模式优先，fallback 到全局配置

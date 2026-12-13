@@ -11,7 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/redeem"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -22,12 +25,12 @@ import (
 
 // RedeemHandler handles admin redeem code management
 type RedeemHandler struct {
-	adminService  service.AdminService
-	redeemService *service.RedeemService
+	adminService  appadmin.AdminService
+	redeemService *redeem.RedeemService
 }
 
 // NewRedeemHandler creates a new admin redeem handler
-func NewRedeemHandler(adminService service.AdminService, redeemService *service.RedeemService) *RedeemHandler {
+func NewRedeemHandler(adminService appadmin.AdminService, redeemService *redeem.RedeemService) *RedeemHandler {
 	return &RedeemHandler{
 		adminService:  adminService,
 		redeemService: redeemService,
@@ -157,8 +160,8 @@ func (h *RedeemHandler) Generate(c *gin.Context) {
 		return
 	}
 
-	executeAdminIdempotentJSON(c, "admin.redeem_codes.generate", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
-		codes, execErr := h.adminService.GenerateRedeemCodes(ctx, &service.GenerateRedeemCodesInput{
+	executeAdminIdempotentJSON(c, "admin.redeem_codes.generate", req, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+		codes, execErr := h.adminService.GenerateRedeemCodes(ctx, &appadmin.GenerateRedeemCodesInput{
 			Count:          req.Count,
 			Type:           req.Type,
 			Value:          req.Value,
@@ -220,20 +223,20 @@ func (h *RedeemHandler) CreateAndRedeem(c *gin.Context) {
 		return
 	}
 
-	executeAdminIdempotentJSON(c, "admin.redeem_codes.create_and_redeem", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.redeem_codes.create_and_redeem", req, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		existing, err := h.redeemService.GetByCode(ctx, req.Code)
 		if err == nil {
 			return h.resolveCreateAndRedeemExisting(ctx, existing, req.UserID)
 		}
-		if !errors.Is(err, service.ErrRedeemCodeNotFound) {
+		if !errors.Is(err, domain.ErrRedeemCodeNotFound) {
 			return nil, err
 		}
 
-		createErr := h.redeemService.CreateCode(ctx, &service.RedeemCode{
+		createErr := h.redeemService.CreateCode(ctx, &domain.RedeemCode{
 			Code:         req.Code,
 			Type:         req.Type,
 			Value:        req.Value,
-			Status:       service.StatusUnused,
+			Status:       domain.StatusUnused,
 			Notes:        req.Notes,
 			GroupID:      req.GroupID,
 			ValidityDays: req.ValidityDays,
@@ -256,21 +259,21 @@ func (h *RedeemHandler) CreateAndRedeem(c *gin.Context) {
 	})
 }
 
-func (h *RedeemHandler) resolveCreateAndRedeemExisting(ctx context.Context, existing *service.RedeemCode, userID int64) (any, error) {
+func (h *RedeemHandler) resolveCreateAndRedeemExisting(ctx context.Context, existing *domain.RedeemCode, userID int64) (any, error) {
 	if existing == nil {
 		return nil, infraerrors.Conflict("REDEEM_CODE_CONFLICT", "redeem code conflict")
 	}
 
 	// If previous run created the code but crashed before redeem, redeem it now.
 	if existing.IsExpired() {
-		return nil, service.ErrRedeemCodeExpired
+		return nil, domain.ErrRedeemCodeExpired
 	}
 	if existing.CanUse() {
 		redeemed, err := h.redeemService.Redeem(ctx, userID, existing.Code)
 		if err == nil {
 			return gin.H{"redeem_code": dto.RedeemCodeFromServiceAdmin(redeemed)}, nil
 		}
-		if !errors.Is(err, service.ErrRedeemCodeUsed) {
+		if !errors.Is(err, domain.ErrRedeemCodeUsed) {
 			return nil, err
 		}
 		latest, getErr := h.redeemService.GetByCode(ctx, existing.Code)
@@ -341,7 +344,7 @@ func (h *RedeemHandler) BatchUpdate(c *gin.Context) {
 		return
 	}
 
-	result, err := h.redeemService.BatchUpdate(c.Request.Context(), &service.RedeemCodeBatchUpdateInput{
+	result, err := h.redeemService.BatchUpdate(c.Request.Context(), &redeem.RedeemCodeBatchUpdateInput{
 		IDs:    req.IDs,
 		Fields: redeemBatchUpdateFieldsFromDTO(req.Fields),
 	})
@@ -356,18 +359,18 @@ func (h *RedeemHandler) BatchUpdate(c *gin.Context) {
 	})
 }
 
-func redeemBatchUpdateFieldsFromDTO(in dto.BatchUpdateRedeemCodeFields) service.RedeemCodeBatchUpdateFields {
-	out := service.RedeemCodeBatchUpdateFields{
+func redeemBatchUpdateFieldsFromDTO(in dto.BatchUpdateRedeemCodeFields) domain.RedeemCodeBatchUpdateFields {
+	out := domain.RedeemCodeBatchUpdateFields{
 		Status: in.Status,
 		Notes:  in.Notes,
 		Type:   in.Type,
 		Value:  in.Value,
 	}
 	if in.ExpiresAt.Set {
-		out.ExpiresAt = service.NullableTimeUpdate{Set: true, Value: in.ExpiresAt.Value}
+		out.ExpiresAt = domain.NullableTimeUpdate{Set: true, Value: in.ExpiresAt.Value}
 	}
 	if in.GroupID.Set {
-		out.GroupID = service.NullableInt64Update{Set: true, Value: in.GroupID.Value}
+		out.GroupID = domain.NullableInt64Update{Set: true, Value: in.GroupID.Value}
 	}
 	return out
 }

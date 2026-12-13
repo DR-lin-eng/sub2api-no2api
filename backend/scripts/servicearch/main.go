@@ -32,7 +32,8 @@ func check(root string) error {
 	for _, name := range limit.LegacyFiles {
 		allowed[name] = true
 	}
-	module := "github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	const module = "github.com/DR-lin-eng/sub2api-no2api/"
+	const facade = module + "internal/application/service"
 	for layer, maxFiles := range limit.MaxFacadeImportFiles {
 		layerDir := filepath.Join(root, "internal", layer)
 		importingFiles := 0
@@ -52,7 +53,7 @@ func check(root string) error {
 				if err != nil {
 					return err
 				}
-				if value == module {
+				if value == facade {
 					importingFiles++
 					break
 				}
@@ -94,7 +95,7 @@ func check(root string) error {
 			if err != nil {
 				return err
 			}
-			if d.IsDir() || !strings.HasSuffix(path, ".go") || filepath.Dir(path) == serviceDir {
+			if d.IsDir() || !strings.HasSuffix(path, ".go") {
 				return nil
 			}
 			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
@@ -106,12 +107,16 @@ func check(root string) error {
 				if err != nil {
 					return err
 				}
-				if value == "github.com/DR-lin-eng/sub2api-no2api/internal/application/service" {
+				if value == facade && filepath.Dir(path) != serviceDir {
 					return fmt.Errorf("%s imports the service facade", path)
 				}
-				const module = "github.com/DR-lin-eng/sub2api-no2api/"
+				if dir == "internal/application" && (value == "github.com/redis/go-redis/v9" || strings.HasPrefix(value, "github.com/redis/go-redis/v9/")) {
+					return fmt.Errorf("%s imports the Redis client directly", path)
+				}
 				forbidden := []string{}
 				switch dir {
+				case "internal/application":
+					forbidden = []string{"internal/infrastructure", "internal/transport"}
 				case "internal/domain":
 					forbidden = []string{"internal/ports", "internal/application", "internal/infrastructure", "internal/transport", "internal/platform/config"}
 				case "internal/ports":

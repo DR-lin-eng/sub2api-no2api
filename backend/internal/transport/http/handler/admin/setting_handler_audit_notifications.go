@@ -1,8 +1,8 @@
 package admin
 
-import "github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+import appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 
-func appendNotificationAndRiskSettingChanges(changed []string, before, after *service.SystemSettings) []string {
+func appendNotificationAndRiskSettingChanges(changed []string, before, after *appsettings.SystemSettings) []string {
 	if before.BalanceLowNotifyEnabled != after.BalanceLowNotifyEnabled {
 		changed = append(changed, "balance_low_notify_enabled")
 	}

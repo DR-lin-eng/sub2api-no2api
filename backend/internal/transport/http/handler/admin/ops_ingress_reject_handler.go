@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -43,7 +43,7 @@ func (h *OpsHandler) ListIngressRejects(c *gin.Context) {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	filter := &service.OpsIngressRejectFilter{Page: page, PageSize: pageSize}
+	filter := &domain.OpsIngressRejectFilter{Page: page, PageSize: pageSize}
 	if !startTime.IsZero() {
 		filter.StartTime = &startTime
 	}

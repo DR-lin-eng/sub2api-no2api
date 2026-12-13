@@ -2,11 +2,12 @@ package repository
 
 import (
 	"context"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
-func (r *mcpOAuthRepository) GetAuthentication(ctx context.Context, hash string) (*service.MCPAuthentication, error) {
-	state := &service.MCPAuthentication{Credential: &service.MCPOAuthCredential{}, Grant: &service.MCPOAuthGrant{}, User: &service.User{}}
+func (r *mcpOAuthRepository) GetAuthentication(ctx context.Context, hash string) (*identity.MCPAuthentication, error) {
+	state := &identity.MCPAuthentication{Credential: &domain.MCPOAuthCredential{}, Grant: &domain.MCPOAuthGrant{}, User: &domain.User{}}
 	c, g, u := state.Credential, state.Grant, state.User
 	err := r.db.QueryRowContext(ctx, `SELECT c.key_hash,c.grant_id,c.kind,c.expires_at,c.used_at,
  g.id,g.client_id,g.client_name,g.user_id,g.token_version,g.resource,g.scope,g.read_only,g.created_at,g.expires_at,g.last_used_at,g.revoked_at,

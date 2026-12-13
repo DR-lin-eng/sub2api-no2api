@@ -3,7 +3,8 @@ package admin
 import (
 	"net/http"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -12,8 +13,8 @@ import (
 
 type preparedSettingsUpdate struct {
 	request                    *UpdateSettingsRequest
-	previousSettings           *service.SystemSettings
-	previousAuthSourceDefaults *service.AuthSourceDefaultSettings
+	previousSettings           *appsettings.SystemSettings
+	previousAuthSourceDefaults *appsettings.AuthSourceDefaultSettings
 
 	passkeyEnabled          bool
 	sessionBindingEnabled   bool
@@ -32,21 +33,21 @@ type preparedSettingsUpdate struct {
 	adminRechargeRebate     bool
 	loginAgreementMode      string
 	loginAgreementUpdatedAt string
-	loginAgreementDocuments []service.LoginAgreementDocument
+	loginAgreementDocuments []appsettings.LoginAgreementDocument
 	oidcUsePKCE             bool
 	oidcValidateIDToken     bool
 	purchaseEnabled         bool
 	purchaseURL             string
 	customMenuJSON          string
 	customEndpointsJSON     string
-	defaultSubscriptions    []service.DefaultSubscriptionSetting
+	defaultSubscriptions    []domain.DefaultSubscriptionSetting
 }
 
 func (h *SettingHandler) prepareSettingsUpdate(
 	c *gin.Context,
 	req *UpdateSettingsRequest,
-	previousSettings *service.SystemSettings,
-	previousAuthSourceDefaults *service.AuthSourceDefaultSettings,
+	previousSettings *appsettings.SystemSettings,
+	previousAuthSourceDefaults *appsettings.AuthSourceDefaultSettings,
 ) (*preparedSettingsUpdate, bool) {
 	prepared := &preparedSettingsUpdate{
 		request:                    req,

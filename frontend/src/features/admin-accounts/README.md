@@ -97,3 +97,5 @@ extra 和模型来源名单仍由原 payload owner 保存。`OpenAIQuotaResetCel
 [后续同步](../../../../docs/UPSTREAM_SYNC_20261116_FOLLOWUP.md)。
 
 `presentation/accountAutoResetCredit.ts` 还原和校验自动重置草稿，`OpenAIAutoResetCreditFields.vue` 提供独立 5h/7d 条件和阈值，`OpenAIAutoResetCreditStatus.vue` 展示账号列表状态。缺省关闭；开启至少选一窗；不把服务运行态随编辑写回。
+
+`AccountsDialogsHost.vue` 保持行操作菜单同步可用。检查抽屉和 11 个低频对话框直接按文件异步导入。风控页通过 `modelWhitelistSelector.ts` 使用模型选择器，模型数据与同步操作仍由账号模块持有。

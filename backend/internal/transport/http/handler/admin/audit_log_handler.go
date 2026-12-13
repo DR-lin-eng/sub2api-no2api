@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -16,12 +18,12 @@ import (
 // AuditLogHandler 操作审计日志管理接口。
 // 审计日志仅管理员可见；不提供单条删除，仅支持带 TOTP 验证的全量清空。
 type AuditLogHandler struct {
-	auditService *service.AuditLogService
-	totpService  *service.TotpService
+	auditService *appauditlog.AuditLogService
+	totpService  *identity.TotpService
 }
 
 // NewAuditLogHandler 创建审计日志处理器。
-func NewAuditLogHandler(auditService *service.AuditLogService, totpService *service.TotpService) *AuditLogHandler {
+func NewAuditLogHandler(auditService *appauditlog.AuditLogService, totpService *identity.TotpService) *AuditLogHandler {
 	return &AuditLogHandler{
 		auditService: auditService,
 		totpService:  totpService,
@@ -36,7 +38,7 @@ func (h *AuditLogHandler) List(c *gin.Context) {
 		pageSize = 200
 	}
 
-	filter := &service.AuditLogFilter{
+	filter := &domain.AuditLogFilter{
 		Page:       page,
 		PageSize:   pageSize,
 		ActorEmail: strings.TrimSpace(c.Query("actor_email")),
@@ -141,7 +143,7 @@ func (h *AuditLogHandler) Clear(c *gin.Context) {
 
 	uid := subject.UserID
 	role, _ := middleware.GetUserRoleFromContext(c)
-	trace := &service.AuditLog{
+	trace := &domain.AuditLog{
 		ActorUserID:      &uid,
 		ActorEmail:       c.GetString(middleware.ContextKeyAuthEmail),
 		ActorRole:        role,

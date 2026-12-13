@@ -5,7 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/redis/go-redis/v9"
 )
@@ -43,7 +44,7 @@ type batchImageDownloadLimiter struct {
 	ttl          time.Duration
 }
 
-func NewBatchImageDownloadLimiter(rdb *redis.Client, cfg *config.Config) service.BatchImageDownloadLimiter {
+func NewBatchImageDownloadLimiter(rdb *redis.Client, cfg *config.Config) batchimage.BatchImageDownloadLimiter {
 	maxActive := defaultBatchImageDownloadConcurrency
 	ttl := defaultBatchImageDownloadActiveTTL
 	if cfg != nil {
@@ -62,9 +63,9 @@ func NewBatchImageDownloadLimiter(rdb *redis.Client, cfg *config.Config) service
 	}
 }
 
-func (l *batchImageDownloadLimiter) Acquire(ctx context.Context, userID string, kind string) (service.BatchImageDownloadPermit, error) {
+func (l *batchImageDownloadLimiter) Acquire(ctx context.Context, userID string, kind string) (batchimage.BatchImageDownloadPermit, error) {
 	if l == nil || l.rdb == nil {
-		return nil, service.ErrBatchImageDownloadLimited
+		return nil, domain.ErrBatchImageDownloadLimited
 	}
 	key := l.activeKey(userID)
 	ok, err := batchImageDownloadAcquireScript.Run(ctx, l.rdb, []string{key}, l.maxActive, int(l.ttl.Seconds())).Int()
@@ -72,7 +73,7 @@ func (l *batchImageDownloadLimiter) Acquire(ctx context.Context, userID string, 
 		return nil, err
 	}
 	if ok != 1 {
-		return nil, service.ErrBatchImageDownloadLimited
+		return nil, domain.ErrBatchImageDownloadLimited
 	}
 	return &batchImageDownloadPermit{rdb: l.rdb, key: key}, nil
 }
@@ -98,5 +99,5 @@ func (p *batchImageDownloadPermit) Release(ctx context.Context) error {
 	return p.err
 }
 
-var _ service.BatchImageDownloadLimiter = (*batchImageDownloadLimiter)(nil)
-var _ service.BatchImageDownloadPermit = (*batchImageDownloadPermit)(nil)
+var _ batchimage.BatchImageDownloadLimiter = (*batchImageDownloadLimiter)(nil)
+var _ batchimage.BatchImageDownloadPermit = (*batchImageDownloadPermit)(nil)

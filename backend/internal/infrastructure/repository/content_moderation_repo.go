@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 )
 
@@ -16,11 +17,11 @@ type contentModerationRepository struct {
 	db *sql.DB
 }
 
-func NewContentModerationRepository(db *sql.DB) service.ContentModerationRepository {
+func NewContentModerationRepository(db *sql.DB) ports.ContentModerationRepository {
 	return &contentModerationRepository{db: db}
 }
 
-func (r *contentModerationRepository) CreateLog(ctx context.Context, log *service.ContentModerationLog) error {
+func (r *contentModerationRepository) CreateLog(ctx context.Context, log *domain.ContentModerationLog) error {
 	if log == nil {
 		return nil
 	}
@@ -75,7 +76,7 @@ INSERT INTO content_moderation_logs (
 	return nil
 }
 
-func (r *contentModerationRepository) ListLogs(ctx context.Context, filter service.ContentModerationLogFilter) ([]service.ContentModerationLog, *pagination.PaginationResult, error) {
+func (r *contentModerationRepository) ListLogs(ctx context.Context, filter domain.ContentModerationLogFilter) ([]domain.ContentModerationLog, *pagination.PaginationResult, error) {
 	where, args := buildContentModerationLogWhere(filter)
 	whereSQL := "WHERE " + strings.Join(where, " AND ")
 
@@ -113,9 +114,9 @@ LIMIT $`+fmt.Sprint(len(queryArgs)-1)+` OFFSET $`+fmt.Sprint(len(queryArgs)),
 	}
 	defer func() { _ = rows.Close() }()
 
-	items := make([]service.ContentModerationLog, 0)
+	items := make([]domain.ContentModerationLog, 0)
 	for rows.Next() {
-		var item service.ContentModerationLog
+		var item domain.ContentModerationLog
 		var userID, apiKeyID, groupID, latency, queueDelay sql.NullInt64
 		var scoresRaw, thresholdsRaw, engineMetaRaw []byte
 		if err := rows.Scan(
@@ -188,8 +189,8 @@ func (r *contentModerationRepository) CountFlaggedByUserSince(ctx context.Contex
 	if userID <= 0 {
 		return 0, nil
 	}
-	// SQL 中的 'cyber_policy' 字面量须与 service.ContentModerationActionCyberPolicy 保持一致；
-	// log-only mode 字面量须与 service.ContentModerationModeCyberLogOnly/RiskControlLogOnly 保持一致。
+	// SQL 中的 'cyber_policy' 字面量须与 domain.ContentModerationActionCyberPolicy 保持一致；
+	// log-only mode 字面量须与 domain.ContentModerationModeCyberLogOnly/RiskControlLogOnly 保持一致。
 	var count int
 	err := r.db.QueryRowContext(ctx, `
 WITH last_auto_ban AS (
@@ -221,8 +222,8 @@ func (r *contentModerationRepository) UpdateLogEmailSent(ctx context.Context, id
 	return nil
 }
 
-func (r *contentModerationRepository) CleanupExpiredLogs(ctx context.Context, hitBefore time.Time, nonHitBefore time.Time) (*service.ContentModerationCleanupResult, error) {
-	result := &service.ContentModerationCleanupResult{FinishedAt: time.Now()}
+func (r *contentModerationRepository) CleanupExpiredLogs(ctx context.Context, hitBefore time.Time, nonHitBefore time.Time) (*domain.ContentModerationCleanupResult, error) {
+	result := &domain.ContentModerationCleanupResult{FinishedAt: time.Now()}
 	if r == nil || r.db == nil {
 		return result, nil
 	}
@@ -255,7 +256,7 @@ func nullableIntPtr(value *int) any {
 	return *value
 }
 
-func buildContentModerationLogWhere(filter service.ContentModerationLogFilter) ([]string, []any) {
+func buildContentModerationLogWhere(filter domain.ContentModerationLogFilter) ([]string, []any) {
 	where := []string{"l.id IS NOT NULL"}
 	args := make([]any, 0)
 	add := func(expr string, value any) {
@@ -293,7 +294,7 @@ func buildContentModerationLogWhere(filter service.ContentModerationLogFilter) (
 	return where, args
 }
 
-func marshalContentModerationEngineMeta(meta *service.ContentModerationEngineMeta) (any, error) {
+func marshalContentModerationEngineMeta(meta *domain.ContentModerationEngineMeta) (any, error) {
 	if meta == nil {
 		return nil, nil
 	}
@@ -304,11 +305,11 @@ func marshalContentModerationEngineMeta(meta *service.ContentModerationEngineMet
 	return string(raw), nil
 }
 
-func decodeContentModerationEngineMeta(raw []byte) *service.ContentModerationEngineMeta {
+func decodeContentModerationEngineMeta(raw []byte) *domain.ContentModerationEngineMeta {
 	if len(raw) == 0 {
 		return nil
 	}
-	var meta service.ContentModerationEngineMeta
+	var meta domain.ContentModerationEngineMeta
 	if err := json.Unmarshal(raw, &meta); err != nil || meta.Engine == "" {
 		return nil
 	}

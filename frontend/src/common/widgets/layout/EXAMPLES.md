@@ -42,7 +42,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { AppLayout } from '@/common/widgets/layout'
-import { useAuthStore } from '@/stores'
+import { useAuthStore } from '@/features/auth'
 
 const authStore = useAuthStore()
 const balance = computed(() => authStore.user?.balance.toFixed(2) || '0.00')
@@ -111,7 +111,8 @@ const balance = computed(() => authStore.user?.balance.toFixed(2) || '0.00')
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { AuthLayout } from '@/common/widgets/layout'
-import { useAuthStore, useAppStore } from '@/stores'
+import { useAuthStore } from '@/features/auth'
+import { useAppStore } from '@/core/stores/appStore'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -387,7 +388,8 @@ const users = ref<User[]>([])
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { AppLayout } from '@/common/widgets/layout'
-import { useAuthStore, useAppStore } from '@/stores'
+import { useAuthStore } from '@/features/auth'
+import { useAppStore } from '@/core/stores/appStore'
 
 const authStore = useAuthStore()
 const appStore = useAppStore()

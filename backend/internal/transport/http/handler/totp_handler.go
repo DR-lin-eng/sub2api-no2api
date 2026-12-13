@@ -3,18 +3,18 @@ package handler
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 )
 
 // TotpHandler handles TOTP-related requests
 type TotpHandler struct {
-	totpService *service.TotpService
+	totpService *identity.TotpService
 }
 
 // NewTotpHandler creates a new TotpHandler
-func NewTotpHandler(totpService *service.TotpService) *TotpHandler {
+func NewTotpHandler(totpService *identity.TotpService) *TotpHandler {
 	return &TotpHandler{
 		totpService: totpService,
 	}

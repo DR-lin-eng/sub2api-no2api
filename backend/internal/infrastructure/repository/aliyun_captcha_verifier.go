@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 )
 
@@ -43,7 +45,7 @@ type aliyunCaptchaResponse struct {
 	} `json:"Result"`
 }
 
-func NewAliyunCaptchaVerifier() service.AliyunCaptchaVerifier {
+func NewAliyunCaptchaVerifier() ports.AliyunCaptchaVerifier {
 	client, err := httpclient.GetClient(httpclient.Options{
 		Timeout:            5 * time.Second,
 		ValidateResolvedIP: true,
@@ -68,7 +70,7 @@ func NewAliyunCaptchaVerifier() service.AliyunCaptchaVerifier {
 	}
 }
 
-func (v *aliyunCaptchaVerifier) VerifyCaptcha(ctx context.Context, credentials service.AliyunCaptchaCredentials, captchaVerifyParam string) (*service.AliyunCaptchaVerifyResult, error) {
+func (v *aliyunCaptchaVerifier) VerifyCaptcha(ctx context.Context, credentials domain.AliyunCaptchaCredentials, captchaVerifyParam string) (*domain.AliyunCaptchaVerifyResult, error) {
 	if v == nil || v.initErr != nil || v.httpClient == nil {
 		if v != nil && v.initErr != nil {
 			return nil, v.initErr
@@ -122,7 +124,7 @@ func (v *aliyunCaptchaVerifier) VerifyCaptcha(ctx context.Context, credentials s
 		return nil, fmt.Errorf("decode aliyun captcha response: %w", err)
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices || (envelope.Code != "" && !strings.EqualFold(envelope.Code, "Success")) {
-		return nil, &service.AliyunCaptchaAPIError{
+		return nil, &identity.AliyunCaptchaAPIError{
 			Code:      strings.TrimSpace(envelope.Code),
 			Message:   strings.TrimSpace(envelope.Message),
 			RequestID: strings.TrimSpace(envelope.RequestID),
@@ -131,14 +133,14 @@ func (v *aliyunCaptchaVerifier) VerifyCaptcha(ctx context.Context, credentials s
 	if envelope.Result == nil {
 		return nil, fmt.Errorf("decode aliyun captcha response: missing Result")
 	}
-	return &service.AliyunCaptchaVerifyResult{
+	return &domain.AliyunCaptchaVerifyResult{
 		VerifyResult: envelope.Result.VerifyResult,
 		VerifyCode:   envelope.Result.VerifyCode,
 		RequestID:    envelope.RequestID,
 	}, nil
 }
 
-func signAliyunCaptchaRequest(req *http.Request, body []byte, credentials service.AliyunCaptchaCredentials, now time.Time, nonce string) {
+func signAliyunCaptchaRequest(req *http.Request, body []byte, credentials domain.AliyunCaptchaCredentials, now time.Time, nonce string) {
 	payloadHash := sha256Hex(body)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", aliyunCaptchaContentType)

@@ -11,7 +11,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
@@ -152,8 +159,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		c.Request = c.Request.WithContext(ctx)
 	}
 
-	clientReadLimit := service.ResolveOpenAIWSClientReadLimitBytes(h.cfg)
-	service.SetOpenAIWSClientMaxMessageBytesHeader(c.Writer.Header(), clientReadLimit)
+	clientReadLimit := openaiws.ResolveOpenAIWSClientReadLimitBytes(h.cfg)
+	openaiws.SetOpenAIWSClientMaxMessageBytesHeader(c.Writer.Header(), clientReadLimit)
 	wsConn, err := coderws.Accept(c.Writer, c.Request, &coderws.AcceptOptions{
 		CompressionMode: coderws.CompressionContextTakeover,
 	})
@@ -170,12 +177,12 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		return
 	}
 	wsConn.SetReadLimit(clientReadLimit)
-	ctx, stopClientReader := service.WatchOpenAIWSClient(ctx, wsConn)
+	ctx, stopClientReader := openaiws.WatchOpenAIWSClient(ctx, wsConn)
 	defer stopClientReader()
 	c.Request = c.Request.WithContext(ctx)
 
-	firstMessageTimeout := service.ResolveOpenAIWSClientFirstMessageTimeout(h.cfg)
-	msgType, firstMessage, err := service.ReadOpenAIWSClientMessage(
+	firstMessageTimeout := openaiws.ResolveOpenAIWSClientFirstMessageTimeout(h.cfg)
+	msgType, firstMessage, err := openaiws.ReadOpenAIWSClientMessage(
 		ctx,
 		wsConn,
 		firstMessageTimeout,
@@ -183,7 +190,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		"missing first response.create message",
 	)
 	if err != nil {
-		if errors.Is(context.Cause(ctx), service.ErrOpenAIWSIngressLeaseLost) {
+		if errors.Is(context.Cause(ctx), appscheduler.ErrOpenAIWSIngressLeaseLost) {
 			reqLog.Warn("openai.websocket_ingress_lease_lost_before_first_message", zap.Error(err))
 			closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "websocket ingress capacity lease lost; please reconnect")
 			return
@@ -214,7 +221,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		return
 	}
 	if apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() && !apiKey.Group.ModelAllowlist.Allows(reqModel) {
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 		middleware2.MarkIngressRejected(c, middleware2.IngressRejectModelNotAllowed)
 		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, fmt.Sprintf("Model %q is not available for this group", reqModel))
 		return
@@ -224,30 +231,30 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	// model. Resolve it from the first frame and route the connection to the
 	// upstream model exactly as HTTP does after rewriting the body.
 	publicModel := reqModel
-	if apiKey.Group != nil && apiKey.Group.Platform == service.PlatformComposite {
-		if _, resolved := service.ResolvedTargetPlatformFromContext(c.Request.Context()); !resolved {
-			decision, resolveErr := h.compositeResolver.Resolve(c.Request.Context(), apiKey.Group.ID, reqModel, service.CompositeRouteEndpointResponses)
+	if apiKey.Group != nil && apiKey.Group.Platform == domain.PlatformComposite {
+		if _, resolved := routing.ResolvedTargetPlatformFromContext(c.Request.Context()); !resolved {
+			decision, resolveErr := h.compositeResolver.Resolve(c.Request.Context(), apiKey.Group.ID, reqModel, routing.CompositeRouteEndpointResponses)
 			if resolveErr != nil {
 				reqLog.Error("openai.websocket_composite_route_failed", zap.Error(resolveErr))
 				closeOpenAIClientWS(wsConn, coderws.StatusInternalError, "Failed to resolve composite model route")
 				return
 			}
 			if decision.Matched {
-				c.Request = c.Request.WithContext(service.WithCompositeRouteDecision(c.Request.Context(), decision))
+				c.Request = c.Request.WithContext(routing.WithCompositeRouteDecision(c.Request.Context(), decision))
 				if upstreamModel := strings.TrimSpace(decision.UpstreamModel); upstreamModel != "" && upstreamModel != reqModel {
-					firstMessage = service.RewriteCompositeRequestModel(firstMessage, "model", upstreamModel)
+					firstMessage = routing.RewriteCompositeRequestModel(firstMessage, "model", upstreamModel)
 					reqModel = upstreamModel
 				}
 			}
 		}
 	}
 	ctx = c.Request.Context()
-	if apiKey.Group != nil && apiKey.Group.Platform == service.PlatformComposite {
-		if _, resolved := service.ResolvedTargetPlatformFromContext(ctx); !resolved {
-			candidates := service.CompositeCandidatePlatformsFromContext(ctx)
+	if apiKey.Group != nil && apiKey.Group.Platform == domain.PlatformComposite {
+		if _, resolved := routing.ResolvedTargetPlatformFromContext(ctx); !resolved {
+			candidates := routing.CompositeCandidatePlatformsFromContext(ctx)
 			supported := make([]string, 0, 2)
 			for _, platform := range candidates {
-				if platform == service.PlatformOpenAI || platform == service.PlatformGrok {
+				if platform == domain.PlatformOpenAI || platform == domain.PlatformGrok {
 					supported = append(supported, platform)
 				}
 			}
@@ -256,26 +263,26 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				return
 			}
 			if len(supported) == 1 {
-				ctx = service.WithResolvedTargetPlatform(ctx, supported[0])
+				ctx = routing.WithResolvedTargetPlatform(ctx, supported[0])
 			} else if len(supported) > 1 {
-				ctx = service.WithCompositeCandidatePlatforms(ctx, supported)
+				ctx = routing.WithCompositeCandidatePlatforms(ctx, supported)
 			}
 			c.Request = c.Request.WithContext(ctx)
 		}
-		platform, resolved := service.ResolvedTargetPlatformFromContext(ctx)
-		if (!resolved && !routing.CompositePoolActive(ctx)) || (resolved && platform != service.PlatformOpenAI && platform != service.PlatformGrok) {
+		platform, resolved := routing.ResolvedTargetPlatformFromContext(ctx)
+		if (!resolved && !routing.CompositePoolActive(ctx)) || (resolved && platform != domain.PlatformOpenAI && platform != domain.PlatformGrok) {
 			closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "Responses WebSocket API only supports OpenAI-compatible models for composite groups")
 			return
 		}
 	}
 
 	previousResponseID := strings.TrimSpace(gjson.GetBytes(firstMessage, "previous_response_id").String())
-	previousResponseIDKind := service.ClassifyOpenAIPreviousResponseIDKind(previousResponseID)
-	if previousResponseID != "" && previousResponseIDKind == service.OpenAIPreviousResponseIDKindMessageID {
+	previousResponseIDKind := gatewaycore.ClassifyOpenAIPreviousResponseIDKind(previousResponseID)
+	if previousResponseID != "" && previousResponseIDKind == gatewaycore.OpenAIPreviousResponseIDKindMessageID {
 		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "previous_response_id must be a response.id (resp_*), not a message id")
 		return
 	}
-	firstMessageToolCoverage := service.AnalyzeToolCallOutputContextCoverageBytes(firstMessage)
+	firstMessageToolCoverage := gatewayprotocol.AnalyzeToolCallOutputContextCoverageBytes(firstMessage)
 	previousResponseCanMove := !firstMessageToolCoverage.HasFunctionCallOutput || firstMessageToolCoverage.ContextCoversAllCallIDs
 	reqLog = reqLog.With(
 		zap.Bool("ws_ingress", true),
@@ -286,24 +293,24 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	ctx = h.gatewayService.WithImageScheduling(ctx, reqModel)
 	c.Request = c.Request.WithContext(ctx)
 	setOpsRequestContext(c, reqModel, true)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeWSV2))
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeWSV2))
 
-	if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, reqModel, firstMessage, "first_turn"); decision != nil && !decision.AllowNextStage {
+	if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIResponses, reqModel, firstMessage, "first_turn"); decision != nil && !decision.AllowNextStage {
 		writeSecurityAuditWSError(ctx, wsConn, decision)
 		closeOpenAIClientWS(wsConn, securityAuditWSCloseStatus(decision), securityAuditWSCloseReason(decision))
 		return
 	}
 
 	forceImageTool := groupForcesOpenAIImageTool(c, apiKey)
-	imageIntent := forceImageTool || service.IsExplicitImageGenerationIntent("/v1/responses", reqModel, firstMessage)
-	if imageIntent && !service.GroupAllowsImageGeneration(apiKey.Group) {
-		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, service.ImageGenerationPermissionMessage())
+	imageIntent := forceImageTool || gatewaycore.IsExplicitImageGenerationIntent("/v1/responses", reqModel, firstMessage)
+	if imageIntent && !gatewayprotocol.GroupAllowsImageGeneration(apiKey.Group) {
+		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, gatewayprotocol.ImageGenerationPermissionMessage())
 		return
 	}
 
 	// F5a: 握手层会话屏蔽检查。WS 握手无 body，显式标识仅来自握手 header
 	// （session_id / conversation_id）；无标识则放行，连接内仍有本地 flag 兜底。
-	cyberBlockKey := service.CyberSessionBlockKey(apiKey.ID, c, nil)
+	cyberBlockKey := gatewaycore.CyberSessionBlockKey(apiKey.ID, c, nil)
 	if cyberBlockKey != "" && !h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey) && h.gatewayService.IsCyberSessionBlocked(c.Request.Context(), cyberBlockKey) {
 		writeCyberSessionBlockedWSError(c.Request.Context(), wsConn)
 		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "session blocked by cyber-security policy")
@@ -323,7 +330,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	if shouldApplyCodexContinuationAffinity(forceImageTool, requestPlatform) {
 		ctx, err = h.gatewayService.WithCodexContinuationSchedulingAffinity(c.Request.Context(), c, codexSchedulingBody)
 		if err != nil {
-			var terminalErr *service.CodexContinuationTerminalError
+			var terminalErr *gatewaycore.CodexContinuationTerminalError
 			if errors.As(err, &terminalErr) {
 				closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, terminalErr.Message)
 				return
@@ -341,7 +348,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		if !h.concurrencyHelper.concurrencyService.PriorityAdmissionEnabledForRequest(turnCtx) {
 			// The client already uploaded the full turn and Codex moves the session
 			// to HTTP after repeated rejections, so wait in the bounded user queue.
-			waitCtx, stopWaiting := service.OpenAIWSClientAdmissionContext(turnCtx)
+			waitCtx, stopWaiting := openaiws.OpenAIWSClientAdmissionContext(turnCtx)
 			defer stopWaiting()
 			release, err := h.concurrencyHelper.AcquireUserSlotForAPIKeyWithWait(waitCtx, subject.UserID, subject.Concurrency, apiKey.ID, apiKey.ConcurrencyLimit, openAIWSUserSlotWait)
 			if err != nil {
@@ -412,11 +419,11 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	}
 
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
-	requiredTransport := service.OpenAIUpstreamTransportResponsesWebsocketV2Ingress
-	if requestPlatform == service.PlatformGrok {
-		requiredTransport = service.OpenAIUpstreamTransportHTTPSSE
+	requiredTransport := openaiws.OpenAIUpstreamTransportResponsesWebsocketV2Ingress
+	if requestPlatform == domain.PlatformGrok {
+		requiredTransport = openaiws.OpenAIUpstreamTransportHTTPSSE
 	}
-	if err := h.billingCacheService.CheckBillingEligibility(ctx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(ctx, apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("openai.websocket_billing_eligibility_check_failed", zap.Error(err))
 		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
 		return
@@ -440,7 +447,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	ctx = c.Request.Context()
 	if forceImageTool {
 		h.handleForcedOpenAIImageResponsesWebSocket(
-			service.WithOpenAIStreamScheduling(ctx, true),
+			accounttransport.WithOpenAIStreamScheduling(ctx, true),
 			c,
 			wsConn,
 			firstMessage,
@@ -460,12 +467,12 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	switchCount := 0
 	var failedAccountIDs map[int64]struct{}
 	profitVetoCount := 0
-	var lastFailoverErr *service.UpstreamFailoverError
-	var oauth429FailoverState service.OpenAIOAuth429FailoverState
+	var lastFailoverErr *domain.UpstreamFailoverError
+	var oauth429FailoverState gatewaycore.OpenAIOAuth429FailoverState
 	wsAttemptMessage := append([]byte(nil), firstMessage...)
 	sameAccountRetryCount := make(map[int64]int)
 	poolDenials := newCompositePoolPlatformDenials()
-	handleWSFailover := func(account *service.Account, failoverErr *service.UpstreamFailoverError) bool {
+	handleWSFailover := func(account *domain.Account, failoverErr *domain.UpstreamFailoverError) bool {
 		if ctx.Err() != nil {
 			return false
 		}
@@ -473,7 +480,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(reqModel), false, nil, true)
 		}
 		releaseAccountSlot()
-		if failoverErr.Scope == service.GatewayFailureScopeRequest && failoverErr.RetryableOnSameAccount && sameAccountRetryCount[account.ID] < account.GetPoolModeRetryCount() {
+		if failoverErr.Scope == domain.GatewayFailureScopeRequest && failoverErr.RetryableOnSameAccount && sameAccountRetryCount[account.ID] < account.GetPoolModeRetryCount() {
 			sameAccountRetryCount[account.ID]++
 			delay := sameAccountRetryDelayFor(failoverErr, sameAccountRetryCount[account.ID])
 			reqLog.Warn("openai.websocket_same_account_retry", zap.Int64("account_id", account.ID), zap.Int("retry_count", sameAccountRetryCount[account.ID]), zap.Int("retry_limit", account.GetPoolModeRetryCount()), zap.Duration("upstream_retry_after", failoverErr.UpstreamRetryAfter), zap.Duration("retry_delay", delay))
@@ -489,7 +496,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		if ctx.Err() != nil {
 			return false
 		}
-		if failoverErr.Scope == service.GatewayFailureScopeRequest && sessionHash != "" {
+		if failoverErr.Scope == domain.GatewayFailureScopeRequest && sessionHash != "" {
 			ctx = h.gatewayService.PreserveOpenAIStickyBindingForFailover(ctx, apiKey.GroupID, sessionHash, account.ID)
 		}
 		h.gatewayService.RecordOpenAIAccountSwitch()
@@ -519,9 +526,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	// 与 HTTP Responses 路径保持一致：生图意图请求要求账号支持 Responses API（#4417）。
 	// WSv2 传输本身已隐含 Responses 支持，此处为防御性对齐。
 	// 使用 IsExplicitImageGenerationIntent 排除被动 namespace 声明（#4476）。
-	requiredCapability := service.OpenAIEndpointCapabilityChatCompletions
-	if imageIntent && requestPlatform == service.PlatformOpenAI {
-		requiredCapability = service.OpenAIEndpointCapabilityResponses
+	requiredCapability := domain.OpenAIEndpointCapabilityChatCompletions
+	if imageIntent && requestPlatform == domain.PlatformOpenAI {
+		requiredCapability = domain.OpenAIEndpointCapabilityResponses
 	}
 	if !routing.CompositePoolActive(ctx) {
 		wsPricingCtx, _ := h.gatewayService.WithOpenAIRequestPricingContext(ctx, apiKey.GroupID)
@@ -535,7 +542,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		// Re-evaluated on every selection: a current-turn failover replay clears
 		// previousResponseID because the retry payload already carries the full
 		// input, so it must not be held to the original continuation chain.
-		strictPreviousResponseAffinity := previousResponseID != "" && requestPlatform == service.PlatformOpenAI
+		strictPreviousResponseAffinity := previousResponseID != "" && requestPlatform == domain.PlatformOpenAI
 		schedulePreviousResponseCanMove := previousResponseCanMove && !strictPreviousResponseAffinity
 		reqLog.Debug("openai.websocket_account_selecting", zap.Int("excluded_account_count", len(failedAccountIDs)))
 		selection, scheduleDecision, err := h.gatewayService.SelectAccountWithSchedulerForCapability(
@@ -557,7 +564,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				zap.Error(openAICompatibleSelectionErrorForLog(err, requestPlatform)),
 				zap.Int("excluded_account_count", len(failedAccountIDs)),
 			)
-			if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+			if errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 				closeOpenAIClientWS(wsConn, coderws.StatusInternalError, "service temporarily unavailable")
 				return
 			}
@@ -603,7 +610,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			accountMaxWaiting = h.cfg.Gateway.Scheduling.StickySessionMaxWaiting
 			accountWaitTimeout = h.cfg.Gateway.Scheduling.StickySessionWaitTimeout
 		}
-		admissionCtx := service.ContextWithSelectionProfitGate(ctx, selection)
+		admissionCtx := appscheduler.ContextWithSelectionProfitGate(ctx, selection)
 		accountReleaseFunc := selection.ReleaseFunc
 		if !selection.Acquired {
 			if selection.WaitPlan == nil {
@@ -648,7 +655,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				if accountReleaseFunc != nil {
 					accountReleaseFunc()
 				}
-				if errors.Is(err, service.ErrAccountSchedulingChanged) {
+				if errors.Is(err, gatewaycore.ErrAccountSchedulingChanged) {
 					reqLog.Info("openai.websocket_account_reschedule_after_wait", zap.Int64("account_id", account.ID))
 					addFailedAccountID(&failedAccountIDs, account.ID)
 					continue
@@ -663,7 +670,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
 			}
-			if errors.Is(refreshErr, service.ErrAccountSchedulingChanged) {
+			if errors.Is(refreshErr, gatewaycore.ErrAccountSchedulingChanged) {
 				reqLog.Info("openai.websocket_codex_continuation_account_reschedule", zap.Int64("account_id", account.ID), zap.Error(refreshErr))
 				addFailedAccountID(&failedAccountIDs, account.ID)
 				continue
@@ -716,7 +723,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if handleWSFailover(account, failoverErr) {
 					continue
@@ -741,7 +748,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		var turnPricing openAIWSTurnPricing
 		var turnBillingAPIKeys openAIWSTurnBillingAPIKeys
 		attemptUsageCtx := openAIWSAttemptUsageContext(wsAttemptCtx)
-		hooks := &service.OpenAIWSIngressHooks{
+		hooks := &openaiws.OpenAIWSIngressHooks{
 			ClientLifecycleContext:      clientLifecycleCtx,
 			InitialRequestModel:         reqModel,
 			MaxReasoningEffort:          maxReasoningEffort,
@@ -757,7 +764,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					return nil
 				}
 				if !gjson.ValidBytes(payload) {
-					return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", errors.New("invalid json"))
+					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", errors.New("invalid json"))
 				}
 				model := strings.TrimSpace(originalModel)
 				if model == "" {
@@ -772,13 +779,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					admissionModel = publicModel
 				}
 				if apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() && !apiKey.Group.ModelAllowlist.Allows(admissionModel) {
-					service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+					ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 					middleware2.MarkIngressRejected(c, middleware2.IngressRejectModelNotAllowed)
-					return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, fmt.Sprintf("Model %q is not available for this group", model), nil)
+					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, fmt.Sprintf("Model %q is not available for this group", model), nil)
 				}
-				if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, model, payload, "subsequent_turn"); decision != nil && !decision.AllowNextStage {
+				if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIResponses, model, payload, "subsequent_turn"); decision != nil && !decision.AllowNextStage {
 					writeSecurityAuditWSError(ctx, wsConn, decision)
-					return service.NewOpenAIWSClientCloseError(securityAuditWSCloseStatus(decision), securityAuditWSCloseReason(decision), nil)
+					return openaiws.NewOpenAIWSClientCloseError(securityAuditWSCloseStatus(decision), securityAuditWSCloseReason(decision), nil)
 				}
 				return nil
 			},
@@ -804,13 +811,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			BeforeTurn: func(turn int) error {
 				// turn==1 的会话屏蔽已由握手层检查覆盖；连接内 flag 只拦截后续 turn。
 				if cyberBlockedThisConn {
-					return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, cyberSessionBlockedClientMsg, nil)
+					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, cyberSessionBlockedClientMsg, nil)
 				}
 				turnBillingCtx := turnBillingAPIKeys.begin(wsAttemptCtx, h.apiKeyService, turn, apiKey)
 				turnCtx, turnAt := h.gatewayService.WithOpenAITurnPricingContext(turnBillingCtx, apiKey.GroupID)
 				if _, vetoed, reason := h.gatewayService.ProfitControlVetoLatest(turnCtx, account); vetoed {
 					reqLog.Info("openai.websocket_turn_profit_vetoed", zap.Int("turn", turn), zap.Int64("account_id", account.ID), zap.String("reason", reason))
-					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "account is no longer eligible for this connection, please reconnect", nil)
+					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "account is no longer eligible for this connection, please reconnect", nil)
 				}
 				turnPricing.freeze(turnAt)
 				if turn == 1 {
@@ -823,8 +830,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 						return nil
 					}
 					turnKey := turnBillingAPIKeys.forTurn(turn, apiKey)
-					if err := h.billingCacheService.CheckBillingEligibility(ctx, turnKey.User, turnKey, turnKey.Group, subscription, service.QuotaPlatform(ctx, turnKey)); err != nil {
-						return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
+					if err := h.billingCacheService.CheckBillingEligibility(ctx, turnKey.User, turnKey, turnKey.Group, subscription, gatewaycore.QuotaPlatform(ctx, turnKey)); err != nil {
+						return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "billing check failed", err)
 					}
 					return nil
 				}
@@ -836,10 +843,10 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				// 非首轮 turn 需要重新抢占并发槽位，避免长连接空闲占槽。
 				userReleaseFunc, userAcquired, err := acquireUserTurnSlot()
 				if err != nil {
-					return service.NewOpenAIWSClientCloseError(openAIWSConcurrencyCloseStatus(err), "failed to acquire user concurrency slot", err)
+					return openaiws.NewOpenAIWSClientCloseError(openAIWSConcurrencyCloseStatus(err), "failed to acquire user concurrency slot", err)
 				}
 				if !userAcquired {
-					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "too many concurrent requests, please retry later", nil)
+					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "too many concurrent requests, please retry later", nil)
 				}
 				// The user slot may have been queued; concurrent turns can exhaust
 				// the key's allowance meanwhile, so re-check at admission time.
@@ -871,13 +878,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					if userReleaseFunc != nil {
 						userReleaseFunc()
 					}
-					return service.NewOpenAIWSClientCloseError(openAIWSConcurrencyCloseStatus(err), "failed to acquire account concurrency slot", err)
+					return openaiws.NewOpenAIWSClientCloseError(openAIWSConcurrencyCloseStatus(err), "failed to acquire account concurrency slot", err)
 				}
 				if !accountAcquired {
 					if userReleaseFunc != nil {
 						userReleaseFunc()
 					}
-					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "account is busy, please retry later", nil)
+					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "account is busy, please retry later", nil)
 				}
 				if err := h.gatewayService.EnsureAccountSchedulableAfterWait(c.Request.Context(), apiKey.GroupID, sessionHash, account.ID); err != nil {
 					if accountReleaseFunc != nil {
@@ -886,7 +893,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					if userReleaseFunc != nil {
 						userReleaseFunc()
 					}
-					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "account scheduling changed; reconnect to reschedule", err)
+					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "account scheduling changed; reconnect to reschedule", err)
 				}
 				if _, vetoed, reason := h.gatewayService.ProfitControlVetoLatest(turnCtx, account); vetoed {
 					if accountReleaseFunc != nil {
@@ -896,13 +903,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 						userReleaseFunc()
 					}
 					reqLog.Info("openai.websocket_turn_post_slot_profit_vetoed", zap.Int("turn", turn), zap.Int64("account_id", account.ID), zap.String("reason", reason))
-					return service.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "account is no longer eligible for this connection, please reconnect", nil)
+					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater, "account is no longer eligible for this connection, please reconnect", nil)
 				}
 				currentUserRelease = wrapReleaseOnDone(turnCtx, userReleaseFunc)
 				currentAccountRelease = wrapReleaseOnDone(turnCtx, accountReleaseFunc)
 				return nil
 			},
-			AfterTurn: func(turn int, result *service.OpenAIForwardResult, turnErr error) {
+			AfterTurn: func(turn int, result *domain.OpenAIForwardResult, turnErr error) {
 				// Keep the first reservation across failover but release it once
 				// that turn finishes and its usage has been submitted.
 				if turn == 1 && turnErr == nil {
@@ -937,7 +944,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				}
 				turnUsageFields := turnMapping.ToUsageFields(turnRequestedModel, turnUpstreamModel)
 				// 可信用户命中 cyber 仍记录审计，但不触发连接内后续 turn 屏蔽。
-				cyberMarked := service.GetOpsCyberPolicy(c) != nil && !h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey)
+				cyberMarked := gatewaycore.GetOpsCyberPolicy(c) != nil && !h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey)
 				h.recordCyberPolicyIfMarkedWithUsageContext(usageCtx, c, apiKey, account, subscription, turnRequestedModel, turnErr != nil, cyberBlockKey, turnUsageFields, requestPayloadHash)
 				cyberBlockedThisConn, cyberBlockPendingAfterFailover = advanceOpenAIWSCyberBlockState(
 					cyberBlockedThisConn, cyberBlockPendingAfterFailover, cyberMarked, turnErr,
@@ -948,7 +955,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					}
 					// cyber 命中时该 turn 的用量已由 recordCyberPolicyIfMarked(forwardErrored=true)
 					// 按真实 token 记录，这里不再走下方 RecordUsage，避免对同一 turn 双写/双扣费。
-					if service.GetOpsCyberPolicy(c) != nil {
+					if gatewaycore.GetOpsCyberPolicy(c) != nil {
 						return
 					}
 					reqLog.Warn("openai.websocket_partial_error_with_image_result",
@@ -968,19 +975,19 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					zap.String("billing_model", result.BillingModel),
 				)
 				// 排除 spark 影子:其 codex_* 仅由 QueryUsage(/wham/usage bengalfox)更新(外审第7轮 P1)。
-				if account.Type == service.AccountTypeOAuth && !account.IsShadow() {
+				if account.Type == domain.AccountTypeOAuth && !account.IsShadow() {
 					h.gatewayService.UpdateCodexUsageSnapshotFromHeaders(ctx, account.ID, result.ResponseHeaders)
 				}
 				h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, turnUpstreamModel, openAIForwardSucceededForScheduling(result), openAIFirstTokenForTTFT(result, imageIntent), true)
 				inboundEndpoint := GetInboundEndpoint(c)
 				upstreamEndpoint := resolveOpenAIUpstreamEndpoint(c, account, result)
-				quotaPlatform := service.QuotaPlatform(wsAttemptCtx, apiKey)
-				sessionID := service.ExtractClientSessionID(c)
+				quotaPlatform := gatewaycore.QuotaPlatform(wsAttemptCtx, apiKey)
+				sessionID := gatewaycore.ExtractClientSessionID(c)
 				turnRecordPricingAt := turnPricing.current()
 				turnBillingAPIKey := turnBillingAPIKeys.forTurn(turn, apiKey)
-				cyberBlocked := service.GetOpsCyberPolicy(c) != nil
+				cyberBlocked := gatewaycore.GetOpsCyberPolicy(c) != nil
 				h.submitOpenAIUsageRecordTask(usageCtx, result, func(taskCtx context.Context) {
-					if err := h.gatewayService.RecordUsage(taskCtx, &service.OpenAIRecordUsageInput{
+					if err := h.gatewayService.RecordUsage(taskCtx, &gatewaycore.OpenAIRecordUsageInput{
 						Result:             result,
 						APIKey:             turnBillingAPIKey,
 						User:               apiKey.User,
@@ -1017,9 +1024,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			previousResponseID,
 			scheduleDecision.StickyPreviousHit,
 			previousResponseCanMove,
-			service.CodexContinuationSchedulingAffinityActive(ctx),
+			gatewaycore.CodexContinuationSchedulingAffinityActive(ctx),
 		) {
-			wsFirstMessage = service.RemovePreviousResponseIDFromBody(wsFirstMessage)
+			wsFirstMessage = gatewayprotocol.RemovePreviousResponseIDFromBody(wsFirstMessage)
 			wsAttemptMessage = append([]byte(nil), wsFirstMessage...)
 			reqLog.Debug("openai.websocket_previous_response_id_stripped_cross_group",
 				zap.Int64("account_id", account.ID),
@@ -1028,12 +1035,12 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		}
 
 		// WebSocket 首包可能很大，hash 必须在 hooks 外算成字符串，避免 AfterTurn 闭包保活请求体。
-		requestPayloadHash = service.HashUsageRequestPayload(wsFirstMessage)
+		requestPayloadHash = appbilling.HashUsageRequestPayload(wsFirstMessage)
 
 		if err := h.gatewayService.ProxyResponsesWebSocketFromClient(wsAttemptCtx, c, wsConn, account, token, wsFirstMessage, hooks); err != nil {
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
-				retryPayload, retryCurrentTurn := service.OpenAIWSCurrentTurnRetryPayload(err)
+				retryPayload, retryCurrentTurn := openaiws.OpenAIWSCurrentTurnRetryPayload(err)
 				nextAttemptMessage, retrySafe := openAIWSNextAttemptMessage(wsAttemptMessage, retryPayload, retryCurrentTurn)
 				if !retrySafe {
 					closeOpenAIWSFailoverExhausted(wsConn, failoverErr)
@@ -1054,7 +1061,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				return
 			}
 
-			if errors.Is(context.Cause(ctx), service.ErrOpenAIWSIngressLeaseLost) {
+			if errors.Is(context.Cause(ctx), appscheduler.ErrOpenAIWSIngressLeaseLost) {
 				reqLog.Warn("openai.websocket_ingress_lease_lost",
 					zap.Int64("account_id", account.ID),
 					zap.Error(err),
@@ -1063,7 +1070,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				return
 			}
 
-			var closeErr *service.OpenAIWSClientCloseError
+			var closeErr *openaiws.OpenAIWSClientCloseError
 			hasClientCloseErr := errors.As(err, &closeErr)
 			if openAIWSIngressEndedByClient(err) {
 				fields := []zap.Field{zap.Int64("account_id", account.ID)}
@@ -1115,7 +1122,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 // advanceOpenAIWSCyberBlockState permits only the in-flight failover attempt;
 // once that logical turn finishes the connection rejects subsequent turns.
 func advanceOpenAIWSCyberBlockState(blocked, pending, marked bool, turnErr error) (bool, bool) {
-	var failoverErr *service.UpstreamFailoverError
+	var failoverErr *domain.UpstreamFailoverError
 	isFailover := errors.As(turnErr, &failoverErr)
 	if blocked {
 		return true, false
@@ -1136,14 +1143,14 @@ func advanceOpenAIWSCyberBlockState(blocked, pending, marked bool, turnErr error
 // composite connection to model. The target platform and account are chosen per
 // connection, so only a model routed to the same platform without a rewrite can
 // continue; anything else must reconnect and resolve its route again.
-func (h *OpenAIGatewayHandler) compositeWSModelSwitchAllowed(ctx context.Context, apiKey *service.APIKey, model string) bool {
-	if apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != service.PlatformComposite {
+func (h *OpenAIGatewayHandler) compositeWSModelSwitchAllowed(ctx context.Context, apiKey *domain.APIKey, model string) bool {
+	if apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != domain.PlatformComposite {
 		return true
 	}
-	target, ok := service.ResolvedTargetPlatformFromContext(ctx)
+	target, ok := routing.ResolvedTargetPlatformFromContext(ctx)
 	if !ok {
 		return false
 	}
-	decision, err := h.compositeResolver.Resolve(ctx, apiKey.Group.ID, model, service.CompositeRouteEndpointResponses)
+	decision, err := h.compositeResolver.Resolve(ctx, apiKey.Group.ID, model, routing.CompositeRouteEndpointResponses)
 	return err == nil && decision.Matched && decision.TargetPlatform == target && strings.TrimSpace(decision.UpstreamModel) == model
 }

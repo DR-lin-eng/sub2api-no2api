@@ -24,9 +24,9 @@
 - `presentation/composables/settingsSavePayload.ts`: 按设置领域组装兼容 payload；新增字段放入所属 builder，不改变统一保存请求。
 - `presentation/composables/settingsSaveResponse.ts`: 回填保存响应并清理敏感输入，保持后续缓存刷新与通知顺序。
 
-新增设置项时，先确定所属 tab 和 datasource 字段，再把交互放入对应 controller。feature 内组件使用静态 import；不要把页面 context 提升为全局 Store，也不要通过 `@/api` 或 `@/stores` 兼容 barrel 新增依赖。保留单次设置加载、统一保存、敏感操作 step-up 和按需挂载语义。
+默认的常规标签静态加载。其余标签按首次选择异步加载，切换时保留已访问标签和未保存的输入。`useSettingsSectionScrollSpy.ts` 等待标签根节点就绪后恢复深链接。支付服务商弹窗每次打开时通过属性初始化，创建和编辑互不继承输入。新增标签需要检查单次请求、统一保存和敏感操作确认。
 
-邮件模板、面板限流、管理员 API Key、OAuth2 provider、独立网关策略、Web Search、SMTP 测试及主设置均已迁入明确 owner。`adminSettingsDatasource.ts` 仅服务旧 `src/api/admin` 兼容出口；新调用不得继续扩展 `settingsAPI`。
+邮件模板、面板限流、管理员 API Key、OAuth2 provider、独立网关策略、Web Search、SMTP 测试及主设置均已迁入明确 owner。同域兼容对象留在 `adminSettingsDatasource.ts`，新调用直接引用对应查询或操作。
 
 管理员密钥面板提供独立“读取卡密”权限 `admin.redeem.secrets`，普通读写 scope 不会自动勾选它。已有 scoped/legacy 密钥均通过编辑接口更新权限，保持原密钥值；创建和轮换仍只展示一次完整值。scope 数组完整替换，编辑时保留已有选项。
 

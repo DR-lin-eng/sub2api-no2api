@@ -8,13 +8,15 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
-var _ service.UserEmailBlacklistRepository = (*userRepository)(nil)
+var _ ports.UserEmailBlacklistRepository = (*userRepository)(nil)
 
-// listActiveUsersByEmailAliasProbeKeysSQL 把每个用户邮箱折成与 service.EmailAliasProbeKey
+// listActiveUsersByEmailAliasProbeKeysSQL 把每个用户邮箱折成与 appadmin.EmailAliasProbeKey
 // 相同的形态（小写、去首尾空白与域名根点、本地部分去 "+后缀"、本地与域名都去点）后与探针键做
 // 哈希连接；去点会在 Gmail 系之外过度匹配，由 service 层按收件箱身份复核。
 const listActiveUsersByEmailAliasProbeKeysSQL = `
@@ -37,41 +39,41 @@ JOIN probes p ON p.probe =
 ORDER BY c.id
 LIMIT 20001`
 
-// ListActiveUsersByEmailAliasProbeKeys 见 service.UserEmailBlacklistRepository。
-func (r *userRepository) ListActiveUsersByEmailAliasProbeKeys(ctx context.Context, keys []string) ([]service.User, error) {
+// ListActiveUsersByEmailAliasProbeKeys 见 ports.UserEmailBlacklistRepository。
+func (r *userRepository) ListActiveUsersByEmailAliasProbeKeys(ctx context.Context, keys []string) ([]domain.User, error) {
 	if len(keys) == 0 {
-		return []service.User{}, nil
+		return []domain.User{}, nil
 	}
 	if r.sql == nil {
 		return nil, fmt.Errorf("sql executor is not configured")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	rows, err := r.sql.QueryContext(ctx, listActiveUsersByEmailAliasProbeKeysSQL, pgsql.Array(keys), service.StatusActive, service.RoleAdmin)
+	rows, err := r.sql.QueryContext(ctx, listActiveUsersByEmailAliasProbeKeysSQL, pgsql.Array(keys), domain.StatusActive, domain.RoleAdmin)
 	if err != nil {
 		return nil, fmt.Errorf("list users by email alias probes: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	users := make([]service.User, 0)
+	users := make([]domain.User, 0)
 	for rows.Next() {
-		var user service.User
+		var user domain.User
 		if err := rows.Scan(&user.ID, &user.Email, &user.Username); err != nil {
 			return nil, fmt.Errorf("scan user by email alias probe: %w", err)
 		}
-		user.Status = service.StatusActive
+		user.Status = domain.StatusActive
 		users = append(users, user)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate users by email alias probes: %w", err)
 	}
-	if len(users) > service.MaxRegistrationEmailBlacklistSize {
+	if len(users) > appsettings.MaxRegistrationEmailBlacklistSize {
 		return nil, fmt.Errorf("too many matching users; check a smaller email batch")
 	}
 	return users, nil
 }
 
-// BatchDisableUsers 见 service.UserEmailBlacklistRepository。
+// BatchDisableUsers 见 ports.UserEmailBlacklistRepository。
 //
 // 与 userRepository.Update 停用单个用户的口径一致：停用与吊销 MCP 授权在同一事务内分两条语句
 // 执行，恢复账号后旧授权不会复活。吊销语句在停用语句拿到用户行锁之后才取快照，能看到持有该行锁
@@ -121,7 +123,7 @@ func batchDisableUserRows(ctx context.Context, exec sqlQueryExecutor, userIDs []
 	rows, err := exec.QueryContext(ctx, `
 UPDATE users SET status = $1, updated_at = NOW()
 WHERE id = ANY($2) AND deleted_at IS NULL AND role <> $3 AND status <> $1
-RETURNING id`, service.StatusDisabled, pgsql.Array(userIDs), service.RoleAdmin)
+RETURNING id`, domain.StatusDisabled, pgsql.Array(userIDs), domain.RoleAdmin)
 	if err != nil {
 		return nil, fmt.Errorf("batch disable users: %w", err)
 	}

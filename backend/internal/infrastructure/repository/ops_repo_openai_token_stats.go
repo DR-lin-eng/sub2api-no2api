@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
-func (r *opsRepository) GetOpenAITokenStats(ctx context.Context, filter *service.OpsOpenAITokenStatsFilter) (*service.OpsOpenAITokenStatsResponse, error) {
+func (r *opsRepository) GetOpenAITokenStats(ctx context.Context, filter *domain.OpsOpenAITokenStatsFilter) (*domain.OpsOpenAITokenStatsResponse, error) {
 	if r == nil || r.db == nil {
 		return nil, fmt.Errorf("nil ops repository")
 	}
@@ -24,7 +24,7 @@ func (r *opsRepository) GetOpenAITokenStats(ctx context.Context, filter *service
 		return nil, fmt.Errorf("start_time must be <= end_time")
 	}
 
-	var result *service.OpsOpenAITokenStatsResponse
+	var result *domain.OpsOpenAITokenStatsResponse
 	err := withReportingRead(ctx, r.db, func(q sqlQueryer) error {
 		var queryErr error
 		result, queryErr = queryOpsOpenAITokenStats(ctx, q, filter)
@@ -33,8 +33,8 @@ func (r *opsRepository) GetOpenAITokenStats(ctx context.Context, filter *service
 	return result, err
 }
 
-func queryOpsOpenAITokenStats(ctx context.Context, q sqlQueryer, filter *service.OpsOpenAITokenStatsFilter) (*service.OpsOpenAITokenStatsResponse, error) {
-	dashboardFilter := &service.OpsDashboardFilter{
+func queryOpsOpenAITokenStats(ctx context.Context, q sqlQueryer, filter *domain.OpsOpenAITokenStatsFilter) (*domain.OpsOpenAITokenStatsResponse, error) {
+	dashboardFilter := &domain.OpsDashboardFilter{
 		StartTime: filter.StartTime.UTC(),
 		EndTime:   filter.EndTime.UTC(),
 		Platform:  strings.TrimSpace(strings.ToLower(filter.Platform)),
@@ -108,9 +108,9 @@ ORDER BY request_count DESC, model ASC`
 	}
 	defer func() { _ = rows.Close() }()
 
-	items := make([]*service.OpsOpenAITokenStatsItem, 0, 32)
+	items := make([]*domain.OpsOpenAITokenStatsItem, 0, 32)
 	for rows.Next() {
-		item := &service.OpsOpenAITokenStatsItem{}
+		item := &domain.OpsOpenAITokenStatsItem{}
 		var avgTPS sql.NullFloat64
 		var avgFirstToken sql.NullFloat64
 		scanArgs := []any{
@@ -142,7 +142,7 @@ ORDER BY request_count DESC, model ASC`
 		return nil, err
 	}
 
-	resp := &service.OpsOpenAITokenStatsResponse{
+	resp := &domain.OpsOpenAITokenStatsResponse{
 		TimeRange: strings.TrimSpace(filter.TimeRange),
 		StartTime: dashboardFilter.StartTime,
 		EndTime:   dashboardFilter.EndTime,

@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 
@@ -15,11 +17,11 @@ import (
 
 // ProxyHandler handles admin proxy management
 type ProxyHandler struct {
-	adminService service.AdminService
+	adminService appadmin.AdminService
 }
 
 // NewProxyHandler creates a new admin proxy handler
-func NewProxyHandler(adminService service.AdminService) *ProxyHandler {
+func NewProxyHandler(adminService appadmin.AdminService) *ProxyHandler {
 	return &ProxyHandler{
 		adminService: adminService,
 	}
@@ -85,7 +87,7 @@ func (h *ProxyHandler) UpdateAutoAssignmentSettings(c *gin.Context) {
 		response.BadRequest(c, "enabled, health_check_enabled, health_check_interval_minutes, and failure_threshold are required")
 		return
 	}
-	settings, err := h.adminService.UpdateProxyAutoAssignmentSettings(c.Request.Context(), &service.ProxyAutoAssignmentSettings{
+	settings, err := h.adminService.UpdateProxyAutoAssignmentSettings(c.Request.Context(), &appsettings.ProxyAutoAssignmentSettings{
 		Enabled:                    *req.Enabled,
 		HealthCheckEnabled:         *req.HealthCheckEnabled,
 		HealthCheckIntervalMinutes: *req.HealthCheckIntervalMinutes,
@@ -110,7 +112,7 @@ func (h *ProxyHandler) RebalanceAutoAssignments(c *gin.Context) {
 	response.Success(c, gin.H{"reassigned_accounts": changed})
 }
 
-func rebalanceProxyAssignmentsIfEnabled(ctx context.Context, adminService service.AdminService) error {
+func rebalanceProxyAssignmentsIfEnabled(ctx context.Context, adminService appadmin.AdminService) error {
 	settings, err := adminService.GetProxyAutoAssignmentSettings(ctx)
 	if err != nil {
 		return err
@@ -210,13 +212,13 @@ func (h *ProxyHandler) Create(c *gin.Context) {
 		return
 	}
 
-	executeAdminIdempotentJSON(c, "admin.proxies.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.proxies.create", req, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		var expiresAt *time.Time
 		if req.ExpiresAt != nil && *req.ExpiresAt > 0 {
 			t := time.Unix(*req.ExpiresAt, 0).UTC()
 			expiresAt = &t
 		}
-		proxy, err := h.adminService.CreateProxy(ctx, &service.CreateProxyInput{
+		proxy, err := h.adminService.CreateProxy(ctx, &appadmin.CreateProxyInput{
 			Name:           strings.TrimSpace(req.Name),
 			Protocol:       strings.TrimSpace(req.Protocol),
 			Host:           strings.TrimSpace(req.Host),
@@ -261,7 +263,7 @@ func (h *ProxyHandler) Update(c *gin.Context) {
 	if req.Password != nil {
 		*req.Password = strings.TrimSpace(*req.Password)
 	}
-	proxy, err := h.adminService.UpdateProxy(c.Request.Context(), proxyID, &service.UpdateProxyInput{
+	proxy, err := h.adminService.UpdateProxy(c.Request.Context(), proxyID, &appadmin.UpdateProxyInput{
 		Name:           strings.TrimSpace(req.Name),
 		Protocol:       strings.TrimSpace(req.Protocol),
 		Host:           strings.TrimSpace(req.Host),
@@ -448,7 +450,7 @@ func (h *ProxyHandler) BatchCreate(c *gin.Context) {
 		}
 
 		// Create proxy with default name
-		_, err = h.adminService.CreateProxy(c.Request.Context(), &service.CreateProxyInput{
+		_, err = h.adminService.CreateProxy(c.Request.Context(), &appadmin.CreateProxyInput{
 			Name:              "default",
 			Protocol:          protocol,
 			Host:              host,

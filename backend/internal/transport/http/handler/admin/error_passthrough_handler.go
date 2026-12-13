@@ -3,7 +3,7 @@ package admin
 import (
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/model"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
@@ -11,11 +11,11 @@ import (
 
 // ErrorPassthroughHandler 处理错误透传规则的 HTTP 请求
 type ErrorPassthroughHandler struct {
-	service *service.ErrorPassthroughService
+	service *errorpolicy.ErrorPassthroughService
 }
 
 // NewErrorPassthroughHandler 创建错误透传规则处理器
-func NewErrorPassthroughHandler(service *service.ErrorPassthroughService) *ErrorPassthroughHandler {
+func NewErrorPassthroughHandler(service *errorpolicy.ErrorPassthroughService) *ErrorPassthroughHandler {
 	return &ErrorPassthroughHandler{service: service}
 }
 

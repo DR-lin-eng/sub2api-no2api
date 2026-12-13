@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -300,10 +301,14 @@ func TestAutomaticCodexTurnStateProbeSkipsWhenSharedLockUnavailable(t *testing.T
 }
 
 type automaticTurnStateProbeDialer struct {
-	mu       sync.Mutex
-	states   []string
-	proxies  []string
-	payloads []map[string]any
+	// Concurrency tests must let every expected writer arrive before the
+	// first success cancels its siblings, including those waiting for a slot.
+	waitForWrites int
+	allWritten    chan struct{}
+	mu            sync.Mutex
+	states        []string
+	proxies       []string
+	payloads      []map[string]any
 }
 
 func (d *automaticTurnStateProbeDialer) Dial(_ context.Context, _ string, _ http.Header, proxyURL string) (openaiws.OpenAIWSClientConn, int, http.Header, error) {
@@ -381,7 +386,21 @@ func (c *automaticTurnStateProbeConn) WriteJSON(ctx context.Context, value any) 
 	if payload, ok := value.(map[string]any); ok {
 		c.owner.mu.Lock()
 		c.owner.payloads = append(c.owner.payloads, cloneMapStringAny(payload))
+		if c.owner.waitForWrites > 0 && c.owner.allWritten == nil {
+			c.owner.allWritten = make(chan struct{})
+		}
+		allWritten := c.owner.allWritten
+		if allWritten != nil && len(c.owner.payloads) == c.owner.waitForWrites {
+			close(allWritten)
+		}
 		c.owner.mu.Unlock()
+		if allWritten != nil {
+			select {
+			case <-allWritten:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 	}
 	return nil
 }
@@ -391,7 +410,7 @@ func TestAutomaticCodexTurnStateProbeRacesAccountRouteAndUsesZeroOutputPing(t *t
 	repo := &stubOpenAIAccountRepo{accounts: []domain.Account{*account}}
 	previousState := strings.Repeat("x", appsettings.OpenAICodexDefaultTurnStateCharacters)
 	healthyState := strings.Repeat("y", appsettings.OpenAICodexDefaultTurnStateCharacters)
-	dialer := &automaticTurnStateProbeDialer{states: []string{"wrong-one", healthyState, "wrong-three", "wrong-four"}}
+	dialer := &automaticTurnStateProbeDialer{waitForWrites: 4, states: []string{"wrong-one", healthyState, "wrong-three", "wrong-four"}}
 	svc := &OpenAIGatewayService{
 		accountRepo:               repo,
 		settingService:            nilcontract.Normalize[GatewaySettingsReader](automaticTurnStateTestSettings(t, "gpt-5.6-codex")),
@@ -503,7 +522,7 @@ func TestAutomaticCodexTurnStateHTTPProbeUsesAccountRouteAndModelInstructions(t 
 		cfg:            &config.Config{},
 	}
 
-	result, err := svc.probeOpenAICodexTurnStateViaHTTP(context.Background(), account, model)
+	result, err := svc.runCodexProbeAttempt(t.Context(), account, model, true, nil)
 	require.NoError(t, err)
 	require.Empty(t, upstream.LastProxyURL)
 	require.NotNil(t, upstream.LastReq)
@@ -527,7 +546,7 @@ func TestAutomaticCodexTurnStateDedicatedProxyProbeUsesOnlyConfiguredProxy(t *te
 	model := "gpt-5.6-codex"
 	proxyID := int64(42)
 	state := strings.Repeat("d", appsettings.OpenAICodexDefaultTurnStateCharacters)
-	dialer := &automaticTurnStateProbeDialer{states: []string{state, "bad", "bad", "bad"}}
+	dialer := &automaticTurnStateProbeDialer{waitForWrites: 4, states: []string{state, "bad", "bad", "bad"}}
 	settings := automaticTurnStateTestSettings(t, model)
 	settingsValue := settings.CodexSimulationSettingsSnapshot(context.Background())
 	settingsValue.TurnStateProxyProbeEnabled = true
@@ -549,7 +568,7 @@ func TestAutomaticCodexTurnStateProxyPoolProbeRequiresExplicitSwitch(t *testing.
 	account := automaticTurnStateTestAccount(27)
 	model := "gpt-5.6-codex"
 	state := strings.Repeat("p", appsettings.OpenAICodexDefaultTurnStateCharacters)
-	dialer := &automaticTurnStateProbeDialer{states: []string{"bad", state, "bad", "bad"}}
+	dialer := &automaticTurnStateProbeDialer{waitForWrites: 2, states: []string{"bad", state, "bad", "bad"}}
 	settings := automaticTurnStateTestSettings(t, model)
 	value := settings.CodexSimulationSettingsSnapshot(context.Background())
 	value.TurnStateProxyProbeEnabled = true
@@ -640,8 +659,10 @@ func TestAutomaticCodexTurnStateSweepRunsTargetsAndAccountRouteAttemptsInParalle
 		release: release,
 		state:   strings.Repeat("p", appsettings.OpenAICodexDefaultTurnStateCharacters),
 	}
+	// Repository reads populate per-account model caches. Keep the list
+	// used to simulate target churn independent of these mutable fields.
 	svc := &OpenAIGatewayService{
-		accountRepo:               &stubOpenAIAccountRepo{accounts: accounts},
+		accountRepo:               &stubOpenAIAccountRepo{accounts: slices.Clone(accounts)},
 		settingService:            nilcontract.Normalize[GatewaySettingsReader](automaticTurnStateTestSettings(t, "gpt-5.6-codex")),
 		cfg:                       &config.Config{},
 		openaiWSPassthroughDialer: dialer,
@@ -652,7 +673,7 @@ func TestAutomaticCodexTurnStateSweepRunsTargetsAndAccountRouteAttemptsInParalle
 	}
 
 	svc.runOpenAICodexAutoProbeSweep(context.Background(), time.Now())
-	wantConcurrentAttempts := openAICodexAutoProbeMaxConcurrent * openAICodexAutoProbeAttemptsPerTarget
+	wantConcurrentAttempts := config.DefaultCodexProbeConcurrency
 	for range wantConcurrentAttempts {
 		select {
 		case <-entered:
@@ -701,7 +722,8 @@ func TestAutomaticCodexTurnStateSweepRunsTargetsAndAccountRouteAttemptsInParalle
 	svc.codexAutoProbeWorkers.Wait()
 	svc.runOpenAICodexAutoProbeSweep(context.Background(), time.Now())
 	svc.codexAutoProbeWorkers.Wait()
-	calls, _ = dialer.snapshot()
+	calls, peak = dialer.snapshot()
+	require.LessOrEqual(t, peak, wantConcurrentAttempts)
 	require.GreaterOrEqual(t, calls, wantConcurrentAttempts+1)
 	require.LessOrEqual(t, calls, targetCount*openAICodexAutoProbeAttemptsPerTarget)
 }

@@ -9,7 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 )
@@ -31,12 +33,12 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		h.errorResponse(c, http.StatusUnauthorized, "invalid_request_error", "API key group is required")
 		return
 	}
-	if apiKey.Group.Platform != service.PlatformOpenAI && apiKey.Group.Platform != service.PlatformComposite {
+	if apiKey.Group.Platform != domain.PlatformOpenAI && apiKey.Group.Platform != domain.PlatformComposite {
 		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Codex models manifest is only available for OpenAI and Composite groups")
 		return
 	}
-	if apiKey.Group.Platform == service.PlatformComposite {
-		c.Request = c.Request.WithContext(service.WithResolvedTargetPlatform(c.Request.Context(), service.PlatformOpenAI))
+	if apiKey.Group.Platform == domain.PlatformComposite {
+		c.Request = c.Request.WithContext(approuting.WithResolvedTargetPlatform(c.Request.Context(), domain.PlatformOpenAI))
 	}
 
 	priorityAdmissionEnabled := metadataPriorityAdmissionEnabled(c, h.concurrencyHelper)
@@ -87,7 +89,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		if priorityAdmissionEnabled {
 			accountRelease, err = acquireMetadataAccountSlot(c, h.concurrencyHelper, h.cfg, account, h.gatewayService, apiKey.GroupID)
 			if err != nil {
-				if errors.Is(err, service.ErrAccountSchedulingChanged) {
+				if errors.Is(err, gatewaycore.ErrAccountSchedulingChanged) {
 					addFailedAccountID(&failedAccountIDs, account.ID)
 					continue
 				}
@@ -96,11 +98,11 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			}
 		}
 
-		manifest, err := func() (*service.CodexModelsManifest, error) {
+		manifest, err := func() (*gatewaycore.CodexModelsManifest, error) {
 			if accountRelease != nil {
 				defer accountRelease()
 			}
-			if apiKey.Group.ModelAllowlistEnabled() || service.CodexManifestProjectionEnabled(account) {
+			if apiKey.Group.ModelAllowlistEnabled() || gatewaycore.CodexManifestProjectionEnabled(account) {
 				return h.gatewayService.FetchCodexModelsManifest(c.Request.Context(), account, c.Query("client_version"), "")
 			}
 			return h.gatewayService.FetchCodexModelsManifest(c.Request.Context(), account, c.Query("client_version"), c.GetHeader("If-None-Match"))
@@ -109,7 +111,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			if c.Request.Context().Err() != nil {
 				return
 			}
-			if service.IsRetryableCodexModelsManifestError(err) {
+			if gatewaycore.IsRetryableCodexModelsManifestError(err) {
 				if switchCount < maxAccountSwitches {
 					addFailedAccountID(&failedAccountIDs, account.ID)
 					switchCount++
@@ -126,16 +128,16 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		if c.Request.Context().Err() != nil {
 			return
 		}
-		if !manifest.NotModified && service.CodexModelsManifestIsEmpty(manifest.Body) &&
+		if !manifest.NotModified && gatewaycore.CodexModelsManifestIsEmpty(manifest.Body) &&
 			h.writeLocalCodexModelsFallback(c, apiKey.Group, errors.New("upstream returned an empty models manifest")) {
 			return
 		}
-		if service.CodexManifestProjectionEnabled(account) {
+		if gatewaycore.CodexManifestProjectionEnabled(account) {
 			ifNoneMatch := c.GetHeader("If-None-Match")
 			if apiKey.Group.ModelAllowlistEnabled() {
 				ifNoneMatch = ""
 			}
-			manifest, err = service.ProjectCodexModelsManifestForAccount(manifest, account, apiKey.Group, ifNoneMatch)
+			manifest, err = gatewaycore.ProjectCodexModelsManifestForAccount(manifest, account, apiKey.Group, ifNoneMatch)
 			if err != nil {
 				h.errorResponse(c, http.StatusBadGateway, "upstream_error", "invalid mapped Codex models manifest")
 				return
@@ -172,7 +174,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 // writeLocalCodexModelsFallback serves a locally built manifest when no upstream
 // can serve /models. It returns false when the local list is empty so callers
 // keep the original upstream error.
-func (h *OpenAIGatewayHandler) writeLocalCodexModelsFallback(c *gin.Context, group *service.Group, upstreamErr error) bool {
+func (h *OpenAIGatewayHandler) writeLocalCodexModelsFallback(c *gin.Context, group *domain.Group, upstreamErr error) bool {
 	if h == nil || h.gatewayService == nil || c.Request.Context().Err() != nil {
 		return false
 	}
@@ -202,7 +204,7 @@ func (h *OpenAIGatewayHandler) writeLocalCodexModelsFallback(c *gin.Context, gro
 	return true
 }
 
-func filterCodexManifestByAllowlist(body []byte, allowlist service.GroupModelAllowlist) ([]byte, error) {
+func filterCodexManifestByAllowlist(body []byte, allowlist domain.GroupRuntimeModelAllowlist) ([]byte, error) {
 	if !allowlist.Enabled {
 		return body, nil
 	}

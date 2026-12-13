@@ -7,7 +7,7 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 // geminiCachedContentLockNamespace scopes per-API-key advisory locks.
@@ -21,14 +21,14 @@ type geminiCachedContentRepository struct {
 	db *sql.DB
 }
 
-func NewGeminiCachedContentRepository(_ *dbent.Client, sqlDB *sql.DB) service.GeminiCachedContentRepository {
+func NewGeminiCachedContentRepository(_ *dbent.Client, sqlDB *sql.DB) ports.GeminiCachedContentRepository {
 	return &geminiCachedContentRepository{db: sqlDB}
 }
 
 const geminiCachedContentColumns = `id, public_id, user_id, api_key_id, group_id, account_id, upstream_name,
 	model, upstream_model, display_name, total_token_count, expire_time, created_at, updated_at`
 
-func (r *geminiCachedContentRepository) CreateBounded(ctx context.Context, record *service.GeminiCachedContent, maxActive int, now time.Time) (created bool, err error) {
+func (r *geminiCachedContentRepository) CreateBounded(ctx context.Context, record *ports.GeminiCachedContent, maxActive int, now time.Time) (created bool, err error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -82,7 +82,7 @@ func (r *geminiCachedContentRepository) CountActiveForAPIKey(ctx context.Context
 	return n, err
 }
 
-func (r *geminiCachedContentRepository) GetActiveForOwner(ctx context.Context, apiKeyID int64, publicID string, now time.Time) (*service.GeminiCachedContent, error) {
+func (r *geminiCachedContentRepository) GetActiveForOwner(ctx context.Context, apiKeyID int64, publicID string, now time.Time) (*ports.GeminiCachedContent, error) {
 	row := r.db.QueryRowContext(ctx, `SELECT `+geminiCachedContentColumns+`
 		FROM gemini_cached_contents
 		WHERE public_id = $1 AND api_key_id = $2 AND deleted_at IS NULL AND expire_time > $3`,
@@ -94,7 +94,7 @@ func (r *geminiCachedContentRepository) GetActiveForOwner(ctx context.Context, a
 	return record, err
 }
 
-func (r *geminiCachedContentRepository) ListActiveForOwner(ctx context.Context, apiKeyID, groupID int64, now time.Time, beforeID int64, limit int) ([]*service.GeminiCachedContent, error) {
+func (r *geminiCachedContentRepository) ListActiveForOwner(ctx context.Context, apiKeyID, groupID int64, now time.Time, beforeID int64, limit int) ([]*ports.GeminiCachedContent, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+geminiCachedContentColumns+`
 		FROM gemini_cached_contents
 		WHERE api_key_id = $1 AND group_id = $2 AND deleted_at IS NULL AND expire_time > $3
@@ -105,7 +105,7 @@ func (r *geminiCachedContentRepository) ListActiveForOwner(ctx context.Context, 
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	out := make([]*service.GeminiCachedContent, 0, limit)
+	out := make([]*ports.GeminiCachedContent, 0, limit)
 	for rows.Next() {
 		record, err := scanGeminiCachedContent(rows)
 		if err != nil {
@@ -134,8 +134,8 @@ type geminiCachedContentScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanGeminiCachedContent(row geminiCachedContentScanner) (*service.GeminiCachedContent, error) {
-	record := &service.GeminiCachedContent{}
+func scanGeminiCachedContent(row geminiCachedContentScanner) (*ports.GeminiCachedContent, error) {
+	record := &ports.GeminiCachedContent{}
 	err := row.Scan(&record.ID, &record.PublicID, &record.UserID, &record.APIKeyID, &record.GroupID, &record.AccountID,
 		&record.UpstreamName, &record.Model, &record.UpstreamModel, &record.DisplayName, &record.TotalTokenCount,
 		&record.ExpireTime, &record.CreatedAt, &record.UpdatedAt)

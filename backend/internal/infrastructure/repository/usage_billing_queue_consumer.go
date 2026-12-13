@@ -7,12 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
@@ -69,6 +70,37 @@ func (r *queuedUsageBillingRepository) runRescue(ctx context.Context) {
 	}
 }
 
+// Spread fallback polls across nodes without delaying an explicit wake or
+// exceeding the configured interval. Only the leader polls an idle queue.
+func usageBillingPollDelay(interval time.Duration) time.Duration {
+	jitter := interval / 5
+	if jitter <= 0 {
+		return interval
+	}
+	return interval - rand.N(jitter)
+}
+
+// Leave larger batches to a lone consumer. Under contention, share the
+// oldest ready rows in smaller transactions without losing index ordering.
+func (r *queuedUsageBillingRepository) claimBatchSize(rescue bool) int {
+	if rescue {
+		return max(1, r.rescueBatchSize)
+	}
+	limit := max(1, r.readBatchSize)
+	if r.runtime == nil {
+		return limit
+	}
+	active := r.runtime.activeBatches.Load()
+	switch {
+	case active >= 4:
+		return min(limit, 32)
+	case active >= 2:
+		return min(limit, 64)
+	default:
+		return limit
+	}
+}
+
 func (r *queuedUsageBillingRepository) waitForConsumer(ctx context.Context, workerID int) bool {
 	if workerID != 0 {
 		select {
@@ -79,7 +111,7 @@ func (r *queuedUsageBillingRepository) waitForConsumer(ctx context.Context, work
 		}
 	}
 
-	timer := time.NewTimer(r.pollInterval)
+	timer := time.NewTimer(usageBillingPollDelay(r.pollInterval))
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -147,10 +179,7 @@ func (r *queuedUsageBillingRepository) processUnsettledJobBatch(parent context.C
 		r.runtime.activeBatches.Add(1)
 		defer r.runtime.activeBatches.Add(-1)
 	}
-	batchSize := r.readBatchSize
-	if rescue {
-		batchSize = r.rescueBatchSize
-	}
+	batchSize := r.claimBatchSize(rescue)
 
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, request_id, api_key_id, request_fingerprint, payload, attempts, created_at
@@ -165,7 +194,7 @@ func (r *queuedUsageBillingRepository) processUnsettledJobBatch(parent context.C
 	if err != nil {
 		return 0, err
 	}
-	jobs := make([]usageBillingJob, 0, r.readBatchSize)
+	jobs := make([]usageBillingJob, 0, batchSize)
 	for rows.Next() {
 		var job usageBillingJob
 		if err := rows.Scan(&job.id, &job.requestID, &job.apiKeyID, &job.requestFingerprint, &job.payload, &job.attempts, &job.createdAt); err != nil {
@@ -177,13 +206,12 @@ func (r *queuedUsageBillingRepository) processUnsettledJobBatch(parent context.C
 	if err := rows.Close(); err != nil {
 		return 0, err
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	if len(jobs) == 0 {
 		return 0, nil
 	}
-	if err := markUsageBillingJobsClaimed(ctx, tx, jobs, r.usageBillingInstanceID()); err != nil {
-		return 0, err
-	}
-
 	settledCount, fastErr := r.applyJobBatchFast(ctx, tx, jobs)
 	if fastErr != nil {
 		_ = tx.Rollback()
@@ -240,7 +268,7 @@ func (r *queuedUsageBillingRepository) processSingleUnsettledJob(parent context.
 	var job usageBillingJob
 	if !rows.Next() {
 		_ = rows.Close()
-		return 0, nil
+		return 0, rows.Err()
 	}
 	if err := rows.Scan(&job.id, &job.requestID, &job.apiKeyID, &job.requestFingerprint, &job.payload, &job.attempts, &job.createdAt); err != nil {
 		_ = rows.Close()
@@ -249,7 +277,7 @@ func (r *queuedUsageBillingRepository) processSingleUnsettledJob(parent context.
 	if err := rows.Close(); err != nil {
 		return 0, err
 	}
-	if err := markUsageBillingJobsClaimed(ctx, tx, []usageBillingJob{job}, r.usageBillingInstanceID()); err != nil {
+	if err := rows.Err(); err != nil {
 		return 0, err
 	}
 	cmd, _, err := r.applyJobWithSavepoint(ctx, tx, job)
@@ -337,16 +365,15 @@ func (r *queuedUsageBillingRepository) processCleanupJobBatch(parent context.Con
 	if err := rows.Close(); err != nil {
 		return 0, err
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	if len(jobs) == 0 {
 		return 0, nil
 	}
 	ids := make([]int64, 0, len(jobs))
 	for _, job := range jobs {
 		ids = append(ids, job.id)
-	}
-	idsJSON, err := json.Marshal(ids)
-	if err != nil {
-		return 0, err
 	}
 	lease := max(r.commandTimeout*2, time.Minute)
 	if _, err := tx.ExecContext(ctx, `
@@ -355,10 +382,8 @@ func (r *queuedUsageBillingRepository) processCleanupJobBatch(parent context.Con
 			last_attempt_at = NOW(),
 			last_claimed_by = $3,
 			updated_at = NOW()
-		WHERE id IN (
-			SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb)
-		)
-	`, idsJSON, lease.Milliseconds(), r.usageBillingInstanceID()); err != nil {
+		WHERE id = ANY($1::bigint[])
+	`, pgsql.Array(ids), lease.Milliseconds(), r.usageBillingInstanceID()); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -366,11 +391,12 @@ func (r *queuedUsageBillingRepository) processCleanupJobBatch(parent context.Con
 	}
 	tx = nil
 
-	completed := make([]int64, 0, len(jobs))
+	commands := make([]*domain.UsageBillingCommand, 0, len(jobs))
+	validIDs := ids[:0]
 	failures := make([]usageBillingCleanupFailure, 0)
 	errorsSeen := make([]error, 0)
 	for _, job := range jobs {
-		var cmd service.UsageBillingCommand
+		var cmd domain.UsageBillingCommand
 		if unmarshalErr := json.Unmarshal(job.payload, &cmd); unmarshalErr != nil {
 			failure := fmt.Errorf("%w: %v", errUsageBillingJobPayloadInvalid, unmarshalErr)
 			failures = append(failures, usageBillingCleanupFailure{jobID: job.id, errorClass: "cleanup_payload_invalid", errorText: truncateUsageBillingError(failure)})
@@ -384,12 +410,17 @@ func (r *queuedUsageBillingRepository) processCleanupJobBatch(parent context.Con
 			errorsSeen = append(errorsSeen, failure)
 			continue
 		}
-		if cleanupErr := r.completePendingOverlayContext(ctx, &cmd); cleanupErr != nil {
-			failures = append(failures, usageBillingCleanupFailure{jobID: job.id, errorClass: "redis_overlay_cleanup", errorText: truncateUsageBillingError(cleanupErr)})
+		commands = append(commands, &cmd)
+		validIDs = append(validIDs, job.id)
+	}
+	completed := validIDs[:0]
+	for i, cleanupErr := range r.completePendingOverlays(ctx, commands) {
+		if cleanupErr != nil {
+			failures = append(failures, usageBillingCleanupFailure{jobID: validIDs[i], errorClass: "redis_overlay_cleanup", errorText: truncateUsageBillingError(cleanupErr)})
 			errorsSeen = append(errorsSeen, cleanupErr)
 			continue
 		}
-		completed = append(completed, job.id)
+		completed = append(completed, validIDs[i])
 	}
 	if err := r.finalizeUsageBillingCleanup(ctx, beginner, completed, failures); err != nil {
 		return 0, errors.Join(append(errorsSeen, err)...)
@@ -418,17 +449,10 @@ func (r *queuedUsageBillingRepository) finalizeUsageBillingCleanup(
 	}
 	defer func() { _ = tx.Rollback() }()
 	if len(completed) > 0 {
-		payload, err := json.Marshal(completed)
-		if err != nil {
-			return err
-		}
 		if _, err := tx.ExecContext(ctx, `
 			DELETE FROM usage_billing_jobs
-			WHERE settled_at IS NOT NULL
-				AND id IN (
-					SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb)
-				)
-		`, payload); err != nil {
+			WHERE settled_at IS NOT NULL AND id = ANY($1::bigint[])
+		`, pgsql.Array(completed)); err != nil {
 			return err
 		}
 	}
@@ -489,70 +513,39 @@ func (r *queuedUsageBillingRepository) finalizeUsageBillingCleanup(
 	return nil
 }
 
-func markUsageBillingJobsClaimed(ctx context.Context, tx *sql.Tx, jobs []usageBillingJob, instanceID string) error {
-	if len(jobs) == 0 {
-		return nil
-	}
-	ids := make([]int64, 0, len(jobs))
-	for _, job := range jobs {
-		ids = append(ids, job.id)
-	}
-	payload, err := json.Marshal(ids)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `
-		UPDATE usage_billing_jobs
-		SET last_attempt_at = NOW(),
-			last_claimed_by = $2,
-			updated_at = NOW()
-		WHERE id IN (
-			SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb)
-		)
-	`, payload, instanceID)
-	return err
-}
-
 func (r *queuedUsageBillingRepository) applyJobBatchFast(ctx context.Context, tx *sql.Tx, jobs []usageBillingJob) (int, error) {
-	commands := make(map[int64]*service.UsageBillingCommand, len(jobs))
+	commands := make(map[int64]*domain.UsageBillingCommand, len(jobs))
 	jobsByID := make(map[int64]usageBillingJob, len(jobs))
-	claimInputs := make([]usageBillingClaimInput, 0, len(jobs))
+	claimIDs := make([]int64, 0, len(jobs))
 	for _, job := range jobs {
 		jobsByID[job.id] = job
-		var cmd service.UsageBillingCommand
+		var cmd domain.UsageBillingCommand
 		if err := json.Unmarshal(job.payload, &cmd); err != nil {
-			if deadErr := deadLetterUsageBillingJob(ctx, tx, job, fmt.Sprintf("%v: %v", errUsageBillingJobPayloadInvalid, err)); deadErr != nil {
+			if deadErr := r.deadLetterUsageBillingJob(ctx, tx, job, fmt.Sprintf("%v: %v", errUsageBillingJobPayloadInvalid, err)); deadErr != nil {
 				return 0, deadErr
 			}
 			continue
 		}
 		cmd.Normalize()
 		if cmd.RequestID != job.requestID || cmd.APIKeyID != job.apiKeyID || cmd.RequestFingerprint != job.requestFingerprint {
-			if deadErr := deadLetterUsageBillingJob(ctx, tx, job, errUsageBillingJobPayloadInvalid.Error()+": identity mismatch"); deadErr != nil {
+			if deadErr := r.deadLetterUsageBillingJob(ctx, tx, job, errUsageBillingJobPayloadInvalid.Error()+": identity mismatch"); deadErr != nil {
 				return 0, deadErr
 			}
 			continue
 		}
 		commands[job.id] = &cmd
-		claimInputs = append(claimInputs, usageBillingClaimInput{
-			JobID:              job.id,
-			RequestID:          job.requestID,
-			APIKeyID:           job.apiKeyID,
-			RequestFingerprint: job.requestFingerprint,
-		})
+		claimIDs = append(claimIDs, job.id)
 	}
-	if len(claimInputs) == 0 {
+	if len(claimIDs) == 0 {
 		return 0, nil
 	}
-	payload, err := json.Marshal(claimInputs)
+	// The batch is already locked. Read the identity columns from the locked
+	// rows instead of encoding them as another JSON recordset.
+	rows, err := tx.QueryContext(ctx, usageBillingClaimBatchSQL, pgsql.Array(claimIDs))
 	if err != nil {
 		return 0, err
 	}
-	rows, err := tx.QueryContext(ctx, usageBillingClaimBatchSQL, payload)
-	if err != nil {
-		return 0, err
-	}
-	claimStatus := make(map[int64]usageBillingEnqueueStatus, len(claimInputs))
+	claimStatus := make(map[int64]usageBillingEnqueueStatus, len(claimIDs))
 	for rows.Next() {
 		var jobID int64
 		var status string
@@ -565,8 +558,11 @@ func (r *queuedUsageBillingRepository) applyJobBatchFast(ctx context.Context, tx
 	if err := rows.Close(); err != nil {
 		return 0, err
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 
-	inserted := make([]*service.UsageBillingCommand, 0, len(commands))
+	inserted := make([]*domain.UsageBillingCommand, 0, len(commands))
 	terminalIDs := make([]int64, 0, len(commands))
 	for jobID, cmd := range commands {
 		status, ok := claimStatus[jobID]
@@ -580,7 +576,7 @@ func (r *queuedUsageBillingRepository) applyJobBatchFast(ctx context.Context, tx
 		case usageBillingEnqueueApplied:
 			terminalIDs = append(terminalIDs, jobID)
 		default:
-			if err := deadLetterUsageBillingJob(ctx, tx, jobsByID[jobID], service.ErrUsageBillingRequestConflict.Error()); err != nil {
+			if err := r.deadLetterUsageBillingJob(ctx, tx, jobsByID[jobID], domain.ErrUsageBillingRequestConflict.Error()); err != nil {
 				return 0, err
 			}
 		}
@@ -589,29 +585,26 @@ func (r *queuedUsageBillingRepository) applyJobBatchFast(ctx context.Context, tx
 		return 0, err
 	}
 	if len(terminalIDs) > 0 {
-		idsJSON, err := json.Marshal(terminalIDs)
-		if err != nil {
-			return 0, err
-		}
+		// Claim metadata only becomes visible at commit. Write it together
+		// with the outcome, avoiding an extra version of every queue row.
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE usage_billing_jobs
 			SET settled_at = COALESCE(settled_at, NOW()),
+				last_attempt_at = NOW(), last_claimed_by = $2,
 				available_at = NOW(),
 				last_error = NULL,
 				last_error_class = NULL,
 				reconcile_required_at = NULL,
 				updated_at = NOW()
-			WHERE id IN (
-				SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb)
-			)
-		`, idsJSON); err != nil {
+			WHERE id = ANY($1::bigint[])
+		`, pgsql.Array(terminalIDs), r.usageBillingInstanceID()); err != nil {
 			return 0, err
 		}
 	}
 	return len(terminalIDs), nil
 }
 
-func applyAggregatedUsageBillingEffects(ctx context.Context, tx *sql.Tx, commands []*service.UsageBillingCommand) error {
+func applyAggregatedUsageBillingEffects(ctx context.Context, tx *sql.Tx, commands []*domain.UsageBillingCommand) error {
 	balances := make(map[int64]float64)
 	subscriptions := make(map[int64]float64)
 	apiKeyQuotas := make(map[int64]float64)
@@ -634,7 +627,7 @@ func applyAggregatedUsageBillingEffects(ctx context.Context, tx *sql.Tx, command
 		if cmd.APIKeyRateLimitCost > 0 {
 			apiKeyRateLimits[cmd.APIKeyID] += cmd.APIKeyRateLimitCost
 		}
-		if cmd.AccountQuotaCost > 0 && (strings.EqualFold(cmd.AccountType, service.AccountTypeAPIKey) || strings.EqualFold(cmd.AccountType, service.AccountTypeBedrock)) {
+		if cmd.AccountQuotaCost > 0 && (strings.EqualFold(cmd.AccountType, domain.AccountTypeAPIKey) || strings.EqualFold(cmd.AccountType, domain.AccountTypeBedrock)) {
 			accountQuotas[cmd.AccountID] += cmd.AccountQuotaCost
 		}
 		if cmd.UserPlatformQuotaCost > 0 && strings.TrimSpace(cmd.QuotaPlatform) != "" {
@@ -654,11 +647,8 @@ func applyAggregatedUsageBillingEffects(ctx context.Context, tx *sql.Tx, command
 			return err
 		}
 	}
-	for _, userID := range sortedUsageBillingInt64Keys(balances) {
-		amount := balances[userID]
-		if _, _, err := deductUsageBillingBalance(ctx, tx, userID, amount); err != nil {
-			return err
-		}
+	if err := deductQueuedUsageBalances(ctx, tx, balances); err != nil {
+		return err
 	}
 	for _, apiKeyID := range sortedUsageBillingInt64Keys(apiKeyQuotas) {
 		amount := apiKeyQuotas[apiKeyID]
@@ -692,6 +682,48 @@ func applyAggregatedUsageBillingEffects(ctx context.Context, tx *sql.Tx, command
 	return nil
 }
 
+// Already consumed usage must settle even if the balance has since dropped
+// below the cost. Lock users in the same order as the single-row path and fail
+// the entire fast batch on a missing/deleted user so it can be isolated.
+func deductQueuedUsageBalances(ctx context.Context, tx *sql.Tx, balances map[int64]float64) error {
+	if len(balances) <= 1 {
+		for id, cost := range balances {
+			_, _, err := deductUsageBillingBalance(ctx, tx, id, cost)
+			return err
+		}
+		return nil
+	}
+	ids := sortedUsageBillingInt64Keys(balances)
+	amounts := make([]string, len(ids))
+	for i, id := range ids {
+		amounts[i] = strconv.FormatFloat(balances[id], 'f', -1, 64)
+	}
+	result, err := tx.ExecContext(ctx, `
+		WITH locked AS MATERIALIZED (
+			SELECT u.id, b.amount::numeric AS cost
+			FROM unnest($1::bigint[], $2::text[]) AS b(id, amount)
+			JOIN users u ON u.id = b.id
+			WHERE u.deleted_at IS NULL
+			ORDER BY u.id
+			FOR NO KEY UPDATE OF u
+		)
+		UPDATE users AS u
+		SET balance = u.balance - locked.cost, updated_at = NOW()
+		FROM locked WHERE u.id = locked.id
+	`, pgsql.Array(ids), pgsql.Array(amounts))
+	if err != nil {
+		return err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if updated != int64(len(ids)) {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
 func sortedUsageBillingInt64Keys[T any](values map[int64]T) []int64 {
 	keys := make([]int64, 0, len(values))
 	for key := range values {
@@ -701,11 +733,11 @@ func sortedUsageBillingInt64Keys[T any](values map[int64]T) []int64 {
 	return keys
 }
 
-func (r *queuedUsageBillingRepository) applyJobWithSavepoint(ctx context.Context, tx *sql.Tx, job usageBillingJob) (*service.UsageBillingCommand, bool, error) {
+func (r *queuedUsageBillingRepository) applyJobWithSavepoint(ctx context.Context, tx *sql.Tx, job usageBillingJob) (*domain.UsageBillingCommand, bool, error) {
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT usage_billing_job"); err != nil {
 		return nil, false, err
 	}
-	var cmd service.UsageBillingCommand
+	var cmd domain.UsageBillingCommand
 	err := json.Unmarshal(job.payload, &cmd)
 	if err != nil {
 		err = fmt.Errorf("%w: %v", errUsageBillingJobPayloadInvalid, err)
@@ -720,7 +752,7 @@ func (r *queuedUsageBillingRepository) applyJobWithSavepoint(ctx context.Context
 		var applied bool
 		applied, err = r.direct.claimUsageBillingKey(ctx, tx, &cmd)
 		if err == nil && applied {
-			result := &service.UsageBillingApplyResult{Applied: true}
+			result := &domain.UsageBillingApplyResult{Applied: true}
 			err = r.direct.applyUsageBillingEffects(ctx, tx, &cmd, result)
 		}
 		if err == nil && !applied {
@@ -732,13 +764,14 @@ func (r *queuedUsageBillingRepository) applyJobWithSavepoint(ctx context.Context
 			if _, updateErr := tx.ExecContext(ctx, `
 				UPDATE usage_billing_jobs
 				SET settled_at = COALESCE(settled_at, NOW()),
+					last_attempt_at = NOW(), last_claimed_by = $2,
 					available_at = NOW(),
 					last_error = NULL,
 					last_error_class = NULL,
 					reconcile_required_at = NULL,
 					updated_at = NOW()
 				WHERE id = $1
-			`, job.id); updateErr != nil {
+			`, job.id, r.usageBillingInstanceID()); updateErr != nil {
 				return nil, false, updateErr
 			}
 			if _, releaseErr := tx.ExecContext(ctx, "RELEASE SAVEPOINT usage_billing_job"); releaseErr != nil {
@@ -752,7 +785,7 @@ func (r *queuedUsageBillingRepository) applyJobWithSavepoint(ctx context.Context
 		return nil, false, rollbackErr
 	}
 	if isPermanentUsageBillingError(err) {
-		if deadErr := deadLetterUsageBillingJob(ctx, tx, job, err.Error()); deadErr != nil {
+		if deadErr := r.deadLetterUsageBillingJob(ctx, tx, job, err.Error()); deadErr != nil {
 			return nil, false, deadErr
 		}
 		if _, releaseErr := tx.ExecContext(ctx, "RELEASE SAVEPOINT usage_billing_job"); releaseErr != nil {
@@ -769,6 +802,7 @@ func (r *queuedUsageBillingRepository) applyJobWithSavepoint(ctx context.Context
 	if _, updateErr := tx.ExecContext(ctx, `
 		UPDATE usage_billing_jobs
 		SET attempts = attempts + 1,
+			last_attempt_at = NOW(), last_claimed_by = $8,
 			last_error = $2,
 			last_error_class = $3,
 			reconcile_required_at = CASE
@@ -787,7 +821,7 @@ func (r *queuedUsageBillingRepository) applyJobWithSavepoint(ctx context.Context
 			),
 			updated_at = NOW()
 		WHERE id = $1
-	`, job.id, truncateUsageBillingError(err), errorClass, r.retryAlertThreshold(), r.oldestAgeThreshold().Milliseconds(), r.reconcileRetryInterval().Milliseconds(), delay.Milliseconds()); updateErr != nil {
+	`, job.id, truncateUsageBillingError(err), errorClass, r.retryAlertThreshold(), r.oldestAgeThreshold().Milliseconds(), r.reconcileRetryInterval().Milliseconds(), delay.Milliseconds(), r.usageBillingInstanceID()); updateErr != nil {
 		return nil, false, updateErr
 	}
 	r.recordUsageBillingRetryClass(errorClass, 1)
@@ -797,7 +831,7 @@ func (r *queuedUsageBillingRepository) applyJobWithSavepoint(ctx context.Context
 	return nil, false, nil
 }
 
-func deadLetterUsageBillingJob(ctx context.Context, tx *sql.Tx, job usageBillingJob, reason string) error {
+func (r *queuedUsageBillingRepository) deadLetterUsageBillingJob(ctx context.Context, tx *sql.Tx, job usageBillingJob, reason string) error {
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO usage_billing_dead_letters (
 			source_job_id, request_id, api_key_id, request_fingerprint,
@@ -816,13 +850,14 @@ func deadLetterUsageBillingJob(ctx context.Context, tx *sql.Tx, job usageBilling
 	_, err := tx.ExecContext(ctx, `
 		UPDATE usage_billing_jobs
 		SET settled_at = COALESCE(settled_at, NOW()),
+			last_attempt_at = NOW(), last_claimed_by = $3,
 			available_at = NOW(),
 			last_error = $2,
 			last_error_class = 'permanent',
 			reconcile_required_at = NULL,
 			updated_at = NOW()
 		WHERE id = $1
-	`, job.id, truncateUsageBillingError(errors.New(reason)))
+	`, job.id, truncateUsageBillingError(errors.New(reason)), r.usageBillingInstanceID())
 	return err
 }
 

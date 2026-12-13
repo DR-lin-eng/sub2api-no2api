@@ -4,18 +4,19 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
 // ScheduledTestHandler handles admin scheduled-test-plan management.
 type ScheduledTestHandler struct {
-	scheduledTestSvc *service.ScheduledTestService
+	scheduledTestSvc *appaccounts.ScheduledTestService
 }
 
 // NewScheduledTestHandler creates a new ScheduledTestHandler.
-func NewScheduledTestHandler(scheduledTestSvc *service.ScheduledTestService) *ScheduledTestHandler {
+func NewScheduledTestHandler(scheduledTestSvc *appaccounts.ScheduledTestService) *ScheduledTestHandler {
 	return &ScheduledTestHandler{scheduledTestSvc: scheduledTestSvc}
 }
 
@@ -60,7 +61,7 @@ func (h *ScheduledTestHandler) Create(c *gin.Context) {
 		return
 	}
 
-	plan := &service.ScheduledTestPlan{
+	plan := &domain.ScheduledTestPlan{
 		AccountID:      req.AccountID,
 		ModelID:        req.ModelID,
 		CronExpression: req.CronExpression,

@@ -7,25 +7,26 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/redis/go-redis/v9"
 )
 
-func (c *schedulerCache) GetCachedAccountSchedulingState(ctx context.Context, accountID int64) (service.AccountSchedulingState, bool, error) {
+func (c *schedulerCache) GetCachedAccountSchedulingState(ctx context.Context, accountID int64) (appscheduler.AccountSchedulingState, bool, error) {
 	if accountID <= 0 {
-		return service.AccountSchedulingState{}, false, nil
+		return appscheduler.AccountSchedulingState{}, false, nil
 	}
 
 	value, err := c.rdb.Get(ctx, schedulerAccountMetaKey(strconv.FormatInt(accountID, 10))).Result()
 	if err == redis.Nil {
-		return service.AccountSchedulingState{}, false, nil
+		return appscheduler.AccountSchedulingState{}, false, nil
 	}
 	if err != nil {
-		return service.AccountSchedulingState{}, false, err
+		return appscheduler.AccountSchedulingState{}, false, err
 	}
 	state, err := decodeCachedAccountSchedulingState(value)
 	if err != nil {
-		return service.AccountSchedulingState{}, false, err
+		return appscheduler.AccountSchedulingState{}, false, err
 	}
 	return state, true, nil
 }
@@ -44,7 +45,7 @@ type cachedAccountSchedulingProjection struct {
 	Extra                   map[string]any
 }
 
-func decodeCachedAccountSchedulingState(value any) (service.AccountSchedulingState, error) {
+func decodeCachedAccountSchedulingState(value any) (appscheduler.AccountSchedulingState, error) {
 	var payload []byte
 	switch raw := value.(type) {
 	case string:
@@ -52,14 +53,14 @@ func decodeCachedAccountSchedulingState(value any) (service.AccountSchedulingSta
 	case []byte:
 		payload = raw
 	default:
-		return service.AccountSchedulingState{}, fmt.Errorf("unexpected account scheduling cache type: %T", value)
+		return appscheduler.AccountSchedulingState{}, fmt.Errorf("unexpected account scheduling cache type: %T", value)
 	}
 
 	var projection cachedAccountSchedulingProjection
 	if err := json.Unmarshal(payload, &projection); err != nil {
-		return service.AccountSchedulingState{}, err
+		return appscheduler.AccountSchedulingState{}, err
 	}
-	account := service.Account{
+	account := domain.Account{
 		Platform:                projection.Platform,
 		Type:                    projection.Type,
 		Status:                  projection.Status,
@@ -72,5 +73,5 @@ func decodeCachedAccountSchedulingState(value any) (service.AccountSchedulingSta
 		TempUnschedulableReason: projection.TempUnschedulableReason,
 		Extra:                   projection.Extra,
 	}
-	return service.AccountSchedulingState{Exists: true, Schedulable: account.IsSchedulable()}, nil
+	return appscheduler.AccountSchedulingState{Exists: true, Schedulable: account.IsSchedulable()}, nil
 }

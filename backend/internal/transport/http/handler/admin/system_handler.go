@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/sysutil"
@@ -20,7 +21,7 @@ import (
 // SystemHandler handles system-related operations
 type SystemHandler struct {
 	updateSvc     systemUpdateService
-	lockSvc       *service.SystemOperationLockService
+	lockSvc       *idempotency.SystemOperationLockService
 	multiInstance bool
 }
 
@@ -34,7 +35,7 @@ func (h *SystemHandler) rejectMultiInstanceLocalOperation(c *gin.Context) bool {
 	if h == nil || !h.multiInstance {
 		return false
 	}
-	response.ErrorFrom(c, service.ErrClusterRolloutRequiresMultiInstance)
+	response.ErrorFrom(c, domain.ErrClusterRolloutRequiresMultiInstance)
 	return true
 }
 
@@ -60,10 +61,10 @@ func systemUpdateContext(ctx context.Context) (context.Context, context.CancelFu
 }
 
 type systemUpdateService interface {
-	CheckUpdate(ctx context.Context, force bool) (*service.UpdateInfo, error)
+	CheckUpdate(ctx context.Context, force bool) (*domain.UpdateInfo, error)
 	PerformUpdate(ctx context.Context) error
 	Rollback() error
-	ListRollbackVersions(ctx context.Context) ([]service.RollbackVersion, error)
+	ListRollbackVersions(ctx context.Context) ([]domain.RollbackVersion, error)
 	RollbackToVersion(ctx context.Context, version string) error
 }
 
@@ -80,7 +81,7 @@ func requireSystemActionConfirmation(c *gin.Context, req *systemActionConfirmati
 }
 
 // NewSystemHandler creates a new SystemHandler
-func NewSystemHandler(updateSvc systemUpdateService, lockSvc *service.SystemOperationLockService) *SystemHandler {
+func NewSystemHandler(updateSvc systemUpdateService, lockSvc *idempotency.SystemOperationLockService) *SystemHandler {
 	return &SystemHandler{
 		updateSvc: updateSvc,
 		lockSvc:   lockSvc,
@@ -124,7 +125,7 @@ func (h *SystemHandler) PerformUpdate(c *gin.Context) {
 	}
 	operationID := buildSystemOperationID(c, "update")
 	payload := gin.H{"operation_id": operationID}
-	executeAdminIdempotentJSON(c, "admin.system.update", payload, service.DefaultSystemOperationIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.system.update", payload, idempotency.DefaultSystemOperationIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		lock, release, err := h.acquireSystemLock(ctx, operationID)
 		if err != nil {
 			return nil, err
@@ -139,7 +140,7 @@ func (h *SystemHandler) PerformUpdate(c *gin.Context) {
 		defer cancel()
 
 		if err := h.updateSvc.PerformUpdate(updateCtx); err != nil {
-			if errors.Is(err, service.ErrNoUpdateAvailable) {
+			if errors.Is(err, domain.ErrNoUpdateAvailable) {
 				info, checkErr := h.updateSvc.CheckUpdate(updateCtx, false)
 				if checkErr != nil {
 					releaseReason = "SYSTEM_UPDATE_FAILED"
@@ -212,7 +213,7 @@ func (h *SystemHandler) Rollback(c *gin.Context) {
 	}
 	operationID := buildSystemOperationID(c, operation)
 	payload := gin.H{"operation_id": operationID, "version": targetVersion}
-	executeAdminIdempotentJSON(c, "admin.system.rollback", payload, service.DefaultSystemOperationIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.system.rollback", payload, idempotency.DefaultSystemOperationIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		lock, release, err := h.acquireSystemLock(ctx, operationID)
 		if err != nil {
 			return nil, err
@@ -257,7 +258,7 @@ func (h *SystemHandler) RestartService(c *gin.Context) {
 	}
 	operationID := buildSystemOperationID(c, "restart")
 	payload := gin.H{"operation_id": operationID}
-	executeAdminIdempotentJSON(c, "admin.system.restart", payload, service.DefaultSystemOperationIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.system.restart", payload, idempotency.DefaultSystemOperationIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		lock, release, err := h.acquireSystemLock(ctx, operationID)
 		if err != nil {
 			return nil, err
@@ -285,9 +286,9 @@ func (h *SystemHandler) RestartService(c *gin.Context) {
 func (h *SystemHandler) acquireSystemLock(
 	ctx context.Context,
 	operationID string,
-) (*service.SystemOperationLock, func(string, bool), error) {
+) (*idempotency.SystemOperationLock, func(string, bool), error) {
 	if h.lockSvc == nil {
-		return nil, nil, service.ErrIdempotencyStoreUnavail
+		return nil, nil, domain.ErrIdempotencyStoreUnavail
 	}
 	lock, err := h.lockSvc.Acquire(ctx, operationID)
 	if err != nil {
@@ -311,7 +312,7 @@ func buildSystemOperationID(c *gin.Context, operation string) string {
 		actorScope = "admin:" + strconv.FormatInt(subject.UserID, 10)
 	}
 	seed := operation + "|" + actorScope + "|" + c.FullPath() + "|" + key
-	hash := service.HashIdempotencyKey(seed)
+	hash := idempotency.HashIdempotencyKey(seed)
 	if len(hash) > 24 {
 		hash = hash[:24]
 	}

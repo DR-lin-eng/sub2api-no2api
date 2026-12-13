@@ -31,7 +31,7 @@ vi.mock('@/features/channel-monitor-user/data/datasources/channelMonitorUserData
 }))
 
 import ChannelStatusPage from '@/features/channels-user/presentation/pages/ChannelStatusPage.vue'
-import MonitorCardGrid from '@/features/channel-monitor-user/presentation/widgets/MonitorCardGrid.vue'
+import { MonitorCardGrid } from '@/features/channel-monitor-user/statusWidgets'
 import Select from '@/common/widgets/forms/Select.vue'
 import type {
   Provider,

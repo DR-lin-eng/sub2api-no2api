@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/securityaudit"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/googleapi"
 	coderws "github.com/coder/websocket"
@@ -148,11 +148,11 @@ func writeSecurityAuditWSError(ctx context.Context, conn *coderws.Conn, decision
 
 type legacyContentModerationDecision struct{ value *securityaudit.LegacyDecision }
 
-func (d legacyContentModerationDecision) toService() *service.ContentModerationDecision {
+func (d legacyContentModerationDecision) toService() *content.ContentModerationDecision {
 	if d.value == nil {
 		return nil
 	}
-	return &service.ContentModerationDecision{Allowed: d.value.Allowed, Blocked: d.value.Blocked, Flagged: d.value.Flagged, Message: d.value.Message, StatusCode: d.value.StatusCode, Action: d.value.Action}
+	return &content.ContentModerationDecision{Allowed: d.value.Allowed, Blocked: d.value.Blocked, Flagged: d.value.Flagged, Message: d.value.Message, StatusCode: d.value.StatusCode, Action: d.value.Action}
 }
 
 func securityAuditWSCloseStatus(decision *securityaudit.Decision) coderws.StatusCode {

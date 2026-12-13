@@ -10,7 +10,12 @@ import (
 
 	"log/slog"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -117,7 +122,7 @@ func (h *AccountHandler) ExportData(c *gin.Context) {
 	// status,管理员可单独调)随之不进备份,还原后需在重建的影子上重新调优;前端按 skipped_shadows
 	// 提示用户(外审第5轮发现、第6轮裁决:保持排除 + 警告,不做完整往返)。
 	skippedShadows := 0
-	exportable := make([]service.Account, 0, len(accounts))
+	exportable := make([]domain.Account, 0, len(accounts))
 	for i := range accounts {
 		if accounts[i].IsCredentialShadow() {
 			skippedShadows++
@@ -136,7 +141,7 @@ func (h *AccountHandler) ExportData(c *gin.Context) {
 		return
 	}
 
-	var proxies []service.Proxy
+	var proxies []domain.Proxy
 	if includeProxies {
 		proxies, err = h.resolveExportProxies(ctx, accounts)
 		if err != nil {
@@ -144,7 +149,7 @@ func (h *AccountHandler) ExportData(c *gin.Context) {
 			return
 		}
 	} else {
-		proxies = []service.Proxy{}
+		proxies = []domain.Proxy{}
 	}
 
 	// 构建 id→name 映射，用于导出备用代理 name
@@ -237,7 +242,7 @@ func (h *AccountHandler) ImportData(c *gin.Context) {
 		return
 	}
 
-	executeAdminIdempotentJSON(c, "admin.accounts.import_data", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.accounts.import_data", req, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		return h.importData(ctx, req)
 	})
 }
@@ -298,7 +303,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 					}
 					existingFallbackMode := item.FallbackMode
 					if existingFallbackMode == "" {
-						existingFallbackMode = service.FallbackModeNone
+						existingFallbackMode = gatewaycore.FallbackModeNone
 					}
 					var existingBackupProxyID *int64
 					if item.BackupProxyName != "" {
@@ -306,7 +311,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 							existingBackupProxyID = &bid
 						}
 					}
-					_, _ = h.adminService.UpdateProxy(ctx, existingID, &service.UpdateProxyInput{
+					_, _ = h.adminService.UpdateProxy(ctx, existingID, &appadmin.UpdateProxyInput{
 						Status:            normalizedStatus,
 						ExpiresAt:         existingExpiresAt,
 						ClearExpiresAt:    existingExpiresAt == nil,
@@ -342,7 +347,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 				backupProxyID = &bid
 			} else {
 				// 查不到备用代理：降级 fallback_mode=none，记录 warning
-				fallbackMode = service.FallbackModeNone
+				fallbackMode = gatewaycore.FallbackModeNone
 				result.Errors = append(result.Errors, DataImportError{
 					Kind:     "proxy",
 					Name:     item.Name,
@@ -352,7 +357,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 			}
 		}
 
-		created, createErr := h.adminService.CreateProxy(ctx, &service.CreateProxyInput{
+		created, createErr := h.adminService.CreateProxy(ctx, &appadmin.CreateProxyInput{
 			Name:              defaultProxyName(item.Name),
 			Protocol:          item.Protocol,
 			Host:              item.Host,
@@ -384,7 +389,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 
 		if normalizedStatus != "" && normalizedStatus != created.Status {
 			// 新建后同步 status 时，传入完整字段，避免零值覆盖刚创建的有效期/fallback 配置。
-			_, _ = h.adminService.UpdateProxy(ctx, created.ID, &service.UpdateProxyInput{
+			_, _ = h.adminService.UpdateProxy(ctx, created.ID, &appadmin.UpdateProxyInput{
 				Status:            normalizedStatus,
 				ExpiresAt:         expiresAt,
 				ClearExpiresAt:    expiresAt == nil,
@@ -407,7 +412,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 	}
 
 	// 收集需要异步设置隐私的 Antigravity OAuth 账号
-	var privacyAccounts []*service.Account
+	var privacyAccounts []*domain.Account
 
 	for i := range dataPayload.Accounts {
 		item := dataPayload.Accounts[i]
@@ -439,7 +444,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 
 		enrichCredentialsFromIDToken(&item)
 
-		accountInput := &service.CreateAccountInput{
+		accountInput := &appadmin.CreateAccountInput{
 			Name:                 item.Name,
 			Notes:                item.Notes,
 			Platform:             item.Platform,
@@ -467,7 +472,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 			continue
 		}
 		// 收集 Antigravity OAuth 账号，稍后异步设置隐私
-		if created.Platform == service.PlatformAntigravity && created.Type == service.AccountTypeOAuth {
+		if created.Platform == domain.PlatformAntigravity && created.Type == domain.AccountTypeOAuth {
 			privacyAccounts = append(privacyAccounts, created)
 		}
 		h.scheduleGrokImportProbe(created)
@@ -494,10 +499,10 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 	return result, nil
 }
 
-func (h *AccountHandler) listAllProxies(ctx context.Context) ([]service.Proxy, error) {
+func (h *AccountHandler) listAllProxies(ctx context.Context) ([]domain.Proxy, error) {
 	page := 1
 	pageSize := dataPageCap
-	var out []service.Proxy
+	var out []domain.Proxy
 	for {
 		items, total, err := h.adminService.ListProxies(ctx, page, pageSize, "", "", "", "created_at", "desc")
 		if err != nil {
@@ -512,7 +517,7 @@ func (h *AccountHandler) listAllProxies(ctx context.Context) ([]service.Proxy, e
 	return out, nil
 }
 
-func (h *AccountHandler) listAccountsFiltered(ctx context.Context, platform, accountType, status, search string, groupID int64, privacyMode, sortBy, sortOrder string, featureFilters ...string) ([]service.Account, error) {
+func (h *AccountHandler) listAccountsFiltered(ctx context.Context, platform, accountType, status, search string, groupID int64, privacyMode, sortBy, sortOrder string, featureFilters ...string) ([]domain.Account, error) {
 	oauthQuotaFilter, excelBPSFilter := "", ""
 	planTypeFilter := ""
 	if len(featureFilters) > 0 {
@@ -526,13 +531,13 @@ func (h *AccountHandler) listAccountsFiltered(ctx context.Context, platform, acc
 	}
 	page := 1
 	pageSize := dataPageCap
-	var out []service.Account
+	var out []domain.Account
 	for {
-		var items []service.Account
+		var items []domain.Account
 		var total int64
 		var err error
 		if planTypeFilter != "" {
-			filteredService, ok := h.adminService.(service.AdminAccountOAuthPlanListService)
+			filteredService, ok := h.adminService.(ports.AdminAccountOAuthPlanListService)
 			if !ok {
 				return nil, fmt.Errorf("account service does not support OAuth plan filtering")
 			}
@@ -541,7 +546,7 @@ func (h *AccountHandler) listAccountsFiltered(ctx context.Context, platform, acc
 				groupID, privacyMode, sortBy, sortOrder, oauthQuotaFilter, excelBPSFilter, planTypeFilter,
 			)
 		} else if excelBPSFilter != "" {
-			filteredService, ok := h.adminService.(service.AdminAccountFeatureListService)
+			filteredService, ok := h.adminService.(ports.AdminAccountFeatureListService)
 			if !ok {
 				return nil, fmt.Errorf("account service does not support Excel BPS filtering")
 			}
@@ -550,7 +555,7 @@ func (h *AccountHandler) listAccountsFiltered(ctx context.Context, platform, acc
 				groupID, privacyMode, sortBy, sortOrder, oauthQuotaFilter, excelBPSFilter,
 			)
 		} else if oauthQuotaFilter != "" {
-			filteredService, ok := h.adminService.(service.AdminAccountOAuthQuotaListService)
+			filteredService, ok := h.adminService.(ports.AdminAccountOAuthQuotaListService)
 			if !ok {
 				return nil, fmt.Errorf("account service does not support OAuth quota filtering")
 			}
@@ -573,13 +578,13 @@ func (h *AccountHandler) listAccountsFiltered(ctx context.Context, platform, acc
 	return out, nil
 }
 
-func (h *AccountHandler) resolveExportAccounts(ctx context.Context, ids []int64, c *gin.Context) ([]service.Account, error) {
+func (h *AccountHandler) resolveExportAccounts(ctx context.Context, ids []int64, c *gin.Context) ([]domain.Account, error) {
 	if len(ids) > 0 {
 		accounts, err := h.adminService.GetAccountsByIDs(ctx, ids)
 		if err != nil {
 			return nil, err
 		}
-		out := make([]service.Account, 0, len(accounts))
+		out := make([]domain.Account, 0, len(accounts))
 		for _, acc := range accounts {
 			if acc == nil {
 				continue
@@ -615,7 +620,7 @@ func (h *AccountHandler) resolveExportAccounts(ctx context.Context, ids []int64,
 	groupID := int64(0)
 	if groupIDStr := c.Query("group"); groupIDStr != "" {
 		if groupIDStr == accountListGroupUngroupedQueryValue {
-			groupID = service.AccountListGroupUngrouped
+			groupID = appscheduler.AccountListGroupUngrouped
 		} else {
 			parsedGroupID, parseErr := strconv.ParseInt(groupIDStr, 10, 64)
 			if parseErr != nil || parsedGroupID <= 0 {
@@ -628,9 +633,9 @@ func (h *AccountHandler) resolveExportAccounts(ctx context.Context, ids []int64,
 	return h.listAccountsFiltered(ctx, platform, accountType, status, search, groupID, privacyMode, sortBy, sortOrder, oauthQuotaFilter, excelBPSFilter, planTypeFilter)
 }
 
-func (h *AccountHandler) resolveExportProxies(ctx context.Context, accounts []service.Account) ([]service.Proxy, error) {
+func (h *AccountHandler) resolveExportProxies(ctx context.Context, accounts []domain.Account) ([]domain.Proxy, error) {
 	if len(accounts) == 0 {
-		return []service.Proxy{}, nil
+		return []domain.Proxy{}, nil
 	}
 
 	seen := make(map[int64]struct{})
@@ -650,7 +655,7 @@ func (h *AccountHandler) resolveExportProxies(ctx context.Context, accounts []se
 		ids = append(ids, id)
 	}
 	if len(ids) == 0 {
-		return []service.Proxy{}, nil
+		return []domain.Proxy{}, nil
 	}
 
 	return h.adminService.GetProxiesByIDs(ctx, ids)
@@ -733,7 +738,7 @@ func validateDataProxy(item DataProxy) error {
 	}
 	if item.Status != "" {
 		normalizedStatus := normalizeProxyStatus(item.Status)
-		if normalizedStatus != service.StatusActive && normalizedStatus != "inactive" {
+		if normalizedStatus != domain.StatusActive && normalizedStatus != "inactive" {
 			return fmt.Errorf("proxy status is invalid: %s", item.Status)
 		}
 	}
@@ -754,7 +759,7 @@ func validateDataAccount(item DataAccount) error {
 		return errors.New("account credentials is required")
 	}
 	switch item.Type {
-	case service.AccountTypeOAuth, service.AccountTypeSetupToken, service.AccountTypeAPIKey, service.AccountTypeUpstream:
+	case domain.AccountTypeOAuth, domain.AccountTypeSetupToken, domain.AccountTypeAPIKey, domain.AccountTypeUpstream:
 	default:
 		return fmt.Errorf("account type is invalid: %s", item.Type)
 	}
@@ -787,10 +792,10 @@ func enrichCredentialsFromIDToken(item *DataAccount) {
 	}
 	// Only enrich OpenAI OAuth accounts
 	platform := strings.ToLower(strings.TrimSpace(item.Platform))
-	if platform != service.PlatformOpenAI {
+	if platform != domain.PlatformOpenAI {
 		return
 	}
-	if strings.ToLower(strings.TrimSpace(item.Type)) != service.AccountTypeOAuth {
+	if strings.ToLower(strings.TrimSpace(item.Type)) != domain.AccountTypeOAuth {
 		return
 	}
 
@@ -833,9 +838,9 @@ func normalizeProxyStatus(status string) string {
 	switch normalized {
 	case "":
 		return ""
-	case service.StatusActive:
-		return service.StatusActive
-	case "inactive", service.StatusDisabled:
+	case domain.StatusActive:
+		return domain.StatusActive
+	case "inactive", domain.StatusDisabled:
 		return "inactive"
 	case "expired":
 		// 导入 expired 代理按 inactive 处理，避免导入即触发到期改投逻辑

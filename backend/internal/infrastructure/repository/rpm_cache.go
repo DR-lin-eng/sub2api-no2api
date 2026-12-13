@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -43,7 +43,7 @@ type RPMCacheImpl struct {
 }
 
 // NewRPMCache 创建 RPM 计数器缓存
-func NewRPMCache(rdb *redis.Client) service.RPMCache {
+func NewRPMCache(rdb *redis.Client) gatewaycore.RPMCache {
 	return &RPMCacheImpl{rdb: rdb}
 }
 

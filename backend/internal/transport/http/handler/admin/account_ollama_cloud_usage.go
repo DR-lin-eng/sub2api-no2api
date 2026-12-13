@@ -3,7 +3,7 @@ package admin
 import (
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -18,7 +18,7 @@ type ollamaCloudUsageAutoRefreshRequest struct {
 
 func (h *AccountHandler) GetOllamaCloudUsageSettings(c *gin.Context) {
 	if h.ollamaCloudUsage == nil {
-		response.ErrorFrom(c, service.ErrOllamaCloudUsageUnavailable)
+		response.ErrorFrom(c, appsettings.ErrOllamaCloudUsageUnavailable)
 		return
 	}
 	settings, err := h.ollamaCloudUsage.GetSettings(c.Request.Context())
@@ -31,10 +31,10 @@ func (h *AccountHandler) GetOllamaCloudUsageSettings(c *gin.Context) {
 
 func (h *AccountHandler) UpdateOllamaCloudUsageSettings(c *gin.Context) {
 	if h.ollamaCloudUsage == nil {
-		response.ErrorFrom(c, service.ErrOllamaCloudUsageUnavailable)
+		response.ErrorFrom(c, appsettings.ErrOllamaCloudUsageUnavailable)
 		return
 	}
-	var req service.OllamaCloudUsageSettings
+	var req appsettings.OllamaCloudUsageSettings
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -145,7 +145,7 @@ func (h *AccountHandler) requireOllamaCloudUsage(c *gin.Context) bool {
 	if h != nil && h.ollamaCloudUsage != nil {
 		return true
 	}
-	response.ErrorFrom(c, service.ErrOllamaCloudUsageUnavailable)
+	response.ErrorFrom(c, appsettings.ErrOllamaCloudUsageUnavailable)
 	return false
 }
 

@@ -1,19 +1,21 @@
 package admin
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/backup"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appmedia "github.com/DR-lin-eng/sub2api-no2api/internal/application/media"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 )
 
 type BackupHandler struct {
-	backupService *service.BackupService
-	userService   *service.UserService
-	imageStorage  *service.ImageStorageSettingService
+	backupService *backup.BackupService
+	userService   *identity.UserService
+	imageStorage  *appmedia.ImageStorageSettingService
 }
 
-func NewBackupHandler(backupService *service.BackupService, userService *service.UserService, imageStorage *service.ImageStorageSettingService) *BackupHandler {
+func NewBackupHandler(backupService *backup.BackupService, userService *identity.UserService, imageStorage *appmedia.ImageStorageSettingService) *BackupHandler {
 	return &BackupHandler{
 		backupService: backupService,
 		userService:   userService,
@@ -33,7 +35,7 @@ func (h *BackupHandler) GetS3Config(c *gin.Context) {
 }
 
 func (h *BackupHandler) UpdateS3Config(c *gin.Context) {
-	var req service.BackupS3Config
+	var req backup.BackupS3Config
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -47,7 +49,7 @@ func (h *BackupHandler) UpdateS3Config(c *gin.Context) {
 }
 
 func (h *BackupHandler) TestS3Connection(c *gin.Context) {
-	var req service.BackupS3Config
+	var req backup.BackupS3Config
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -72,7 +74,7 @@ func (h *BackupHandler) GetSchedule(c *gin.Context) {
 }
 
 func (h *BackupHandler) UpdateSchedule(c *gin.Context) {
-	var req service.BackupScheduleConfig
+	var req backup.BackupScheduleConfig
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -115,7 +117,7 @@ func (h *BackupHandler) ListBackups(c *gin.Context) {
 		return
 	}
 	if records == nil {
-		records = []service.BackupRecord{}
+		records = []backup.BackupRecord{}
 	}
 	response.Success(c, gin.H{"items": records})
 }
@@ -231,7 +233,7 @@ func (h *BackupHandler) GetImageStorageConfig(c *gin.Context) {
 }
 
 func (h *BackupHandler) UpdateImageStorageConfig(c *gin.Context) {
-	var req service.ImageStorageSettings
+	var req appmedia.ImageStorageSettings
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -245,7 +247,7 @@ func (h *BackupHandler) UpdateImageStorageConfig(c *gin.Context) {
 }
 
 func (h *BackupHandler) TestImageStorageConnection(c *gin.Context) {
-	var req service.ImageStorageSettings
+	var req appmedia.ImageStorageSettings
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return

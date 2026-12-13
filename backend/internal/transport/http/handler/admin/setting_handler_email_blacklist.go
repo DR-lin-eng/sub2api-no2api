@@ -1,7 +1,7 @@
 package admin
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -36,7 +36,7 @@ func (h *SettingHandler) GetRegistrationEmailBlacklist(c *gin.Context) {
 	}
 	response.Success(c, RegistrationEmailBlacklistResponse{
 		Emails: emails,
-		Max:    service.MaxRegistrationEmailBlacklistSize,
+		Max:    appsettings.MaxRegistrationEmailBlacklistSize,
 	})
 }
 
@@ -60,6 +60,6 @@ func (h *SettingHandler) UpdateRegistrationEmailBlacklist(c *gin.Context) {
 	response.Success(c, UpdateRegistrationEmailBlacklistResponse{
 		Emails: saved,
 		Added:  added,
-		Max:    service.MaxRegistrationEmailBlacklistSize,
+		Max:    appsettings.MaxRegistrationEmailBlacklistSize,
 	})
 }

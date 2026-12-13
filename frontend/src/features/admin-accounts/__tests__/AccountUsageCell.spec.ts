@@ -73,6 +73,20 @@ describe('AccountUsageCell', () => {
     })
   })
 
+  it('shares synchronous fetch failures, clears pending state and allows a retry', async () => {
+    const cache = createAccountUsageCache()
+    const fetch = vi.fn().mockImplementationOnce(() => { throw new Error('offline') })
+    const first = cache.load('x', fetch)
+    expect(cache.load('x', fetch)).toBe(first)
+    await expect(first).rejects.toThrow('offline')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(cache.get('x')).toBeUndefined()
+    await expect(cache.load('x', fetch)).resolves.toBeUndefined()
+    fetch.mockResolvedValue({ antigravity_quota: {} })
+    await cache.load('x', fetch)
+    expect(cache.get('x')).toEqual({ antigravity_quota: {} })
+  })
+
   it('shares pending and completed usage across 25 remounted rows and isolates refreshes', async () => {
     const cache = createAccountUsageCache()
     getUsage.mockResolvedValue({ antigravity_quota: {} })
@@ -97,6 +111,7 @@ describe('AccountUsageCell', () => {
     second.forEach(wrapper => wrapper.unmount())
     cache.clear()
     const third = row(1)
+    await flushPromises()
     expect(getUsage).toHaveBeenCalledTimes(52)
     third.unmount()
   })

@@ -5,18 +5,20 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/compositemodelroute"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 type compositeModelRouteRepository struct {
 	client *dbent.Client
 }
 
-func NewCompositeModelRouteRepository(client *dbent.Client) service.CompositeModelRouteRepository {
+func NewCompositeModelRouteRepository(client *dbent.Client) ports.CompositeModelRouteRepository {
 	return &compositeModelRouteRepository{client: client}
 }
 
-func (r *compositeModelRouteRepository) ListByGroup(ctx context.Context, groupID int64, includeDisabled bool) ([]service.CompositeModelRoute, error) {
+func (r *compositeModelRouteRepository) ListByGroup(ctx context.Context, groupID int64, includeDisabled bool) ([]domain.CompositeModelRoute, error) {
 	q := clientFromContext(ctx, r.client).CompositeModelRoute.Query().
 		Where(compositemodelroute.GroupIDEQ(groupID)).
 		Order(
@@ -30,16 +32,16 @@ func (r *compositeModelRouteRepository) ListByGroup(ctx context.Context, groupID
 	if err != nil {
 		return nil, err
 	}
-	out := make([]service.CompositeModelRoute, 0, len(rows))
+	out := make([]domain.CompositeModelRoute, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, *compositeModelRouteEntityToService(row))
 	}
 	return out, nil
 }
 
-func (r *compositeModelRouteRepository) Create(ctx context.Context, route *service.CompositeModelRoute) error {
+func (r *compositeModelRouteRepository) Create(ctx context.Context, route *domain.CompositeModelRoute) error {
 	if route == nil {
-		return service.ErrCompositeRouteNotFound
+		return approuting.ErrCompositeRouteNotFound
 	}
 	created, err := clientFromContext(ctx, r.client).CompositeModelRoute.Create().
 		SetGroupID(route.GroupID).
@@ -53,15 +55,15 @@ func (r *compositeModelRouteRepository) Create(ctx context.Context, route *servi
 		SetNotes(route.Notes).
 		Save(ctx)
 	if err != nil {
-		return translatePersistenceError(err, nil, service.ErrCompositeRouteExists)
+		return translatePersistenceError(err, nil, approuting.ErrCompositeRouteExists)
 	}
 	*route = *compositeModelRouteEntityToService(created)
 	return nil
 }
 
-func (r *compositeModelRouteRepository) Update(ctx context.Context, route *service.CompositeModelRoute) error {
+func (r *compositeModelRouteRepository) Update(ctx context.Context, route *domain.CompositeModelRoute) error {
 	if route == nil {
-		return service.ErrCompositeRouteNotFound
+		return approuting.ErrCompositeRouteNotFound
 	}
 	updated, err := clientFromContext(ctx, r.client).CompositeModelRoute.UpdateOneID(route.ID).
 		SetPublicModel(route.PublicModel).
@@ -74,7 +76,7 @@ func (r *compositeModelRouteRepository) Update(ctx context.Context, route *servi
 		SetNotes(route.Notes).
 		Save(ctx)
 	if err != nil {
-		return translatePersistenceError(err, service.ErrCompositeRouteNotFound, service.ErrCompositeRouteExists)
+		return translatePersistenceError(err, approuting.ErrCompositeRouteNotFound, approuting.ErrCompositeRouteExists)
 	}
 	*route = *compositeModelRouteEntityToService(updated)
 	return nil
@@ -82,7 +84,7 @@ func (r *compositeModelRouteRepository) Update(ctx context.Context, route *servi
 
 func (r *compositeModelRouteRepository) Delete(ctx context.Context, id int64) error {
 	err := clientFromContext(ctx, r.client).CompositeModelRoute.DeleteOneID(id).Exec(ctx)
-	return translatePersistenceError(err, service.ErrCompositeRouteNotFound, nil)
+	return translatePersistenceError(err, approuting.ErrCompositeRouteNotFound, nil)
 }
 
 func (r *compositeModelRouteRepository) DeleteByGroup(ctx context.Context, groupID int64) error {
@@ -92,11 +94,11 @@ func (r *compositeModelRouteRepository) DeleteByGroup(ctx context.Context, group
 	return err
 }
 
-func compositeModelRouteEntityToService(row *dbent.CompositeModelRoute) *service.CompositeModelRoute {
+func compositeModelRouteEntityToService(row *dbent.CompositeModelRoute) *domain.CompositeModelRoute {
 	if row == nil {
 		return nil
 	}
-	return &service.CompositeModelRoute{
+	return &domain.CompositeModelRoute{
 		ID:             row.ID,
 		GroupID:        row.GroupID,
 		PublicModel:    row.PublicModel,

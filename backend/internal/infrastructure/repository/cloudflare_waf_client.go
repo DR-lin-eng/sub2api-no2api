@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 const (
@@ -92,7 +92,7 @@ type cloudflareGraphQLResponse struct {
 
 func newCloudflareWAFClient(
 	baseURL string,
-	settings service.CloudflareIngressSettings,
+	settings domain.CloudflareIngressSettings,
 ) *cloudflareWAFClient {
 	if strings.TrimSpace(settings.ZoneID) == "" || strings.TrimSpace(settings.APIToken) == "" {
 		return nil

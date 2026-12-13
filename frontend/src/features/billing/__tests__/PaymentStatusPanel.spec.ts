@@ -23,7 +23,7 @@ vi.mock('@/features/billing/presentation/stores/paymentStore', () => ({
   }),
 }))
 
-vi.mock('@/stores', () => ({
+vi.mock('@/core/stores/appStore', () => ({
   useAppStore: () => ({
     showError,
   }),

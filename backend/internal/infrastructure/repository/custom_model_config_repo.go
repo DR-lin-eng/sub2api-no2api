@@ -9,25 +9,26 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/ent/custommodelconfig"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/custommodelrequesttemplate"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/setting"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 type customModelConfigRepository struct {
 	client *ent.Client
 }
 
-func NewCustomModelConfigRepository(client *ent.Client) service.CustomModelConfigRepository {
+func NewCustomModelConfigRepository(client *ent.Client) ports.CustomModelConfigRepository {
 	return &customModelConfigRepository{client: client}
 }
 
 func (r *customModelConfigRepository) LoadRuntimeSnapshot(
 	ctx context.Context,
-) (*service.CustomModelRuntimeSnapshot, error) {
+) (*domain.CustomModelRuntimeSnapshot, error) {
 	if r == nil || r.client == nil {
 		return nil, fmt.Errorf("custom model config repository is unavailable")
 	}
 	enabledSetting, err := r.client.Setting.Query().
-		Where(setting.KeyEQ(service.SettingKeyCustomModelConfigEnabled)).
+		Where(setting.KeyEQ(domain.SettingKeyCustomModelConfigEnabled)).
 		Only(ctx)
 	if ent.IsNotFound(err) {
 		return emptyCustomModelRuntimeSnapshot(), nil
@@ -51,14 +52,14 @@ func (r *customModelConfigRepository) LoadRuntimeSnapshot(
 	if err != nil {
 		return nil, fmt.Errorf("list custom model templates for runtime: %w", err)
 	}
-	templateMap := make(map[int64]service.CustomModelRequestTemplate, len(templates))
+	templateMap := make(map[int64]domain.CustomModelRequestTemplate, len(templates))
 	for _, item := range templates {
 		mapped := customModelTemplateFromEnt(item)
 		templateMap[mapped.ID] = mapped
 	}
-	result := &service.CustomModelRuntimeSnapshot{
+	result := &domain.CustomModelRuntimeSnapshot{
 		Enabled:   true,
-		Configs:   make([]service.CustomModelConfig, 0, len(configs)),
+		Configs:   make([]domain.CustomModelConfig, 0, len(configs)),
 		Templates: templateMap,
 	}
 	for _, item := range configs {
@@ -69,7 +70,7 @@ func (r *customModelConfigRepository) LoadRuntimeSnapshot(
 
 func (r *customModelConfigRepository) ListConfigs(
 	ctx context.Context,
-) ([]service.CustomModelConfig, error) {
+) ([]domain.CustomModelConfig, error) {
 	configs, err := r.client.CustomModelConfig.Query().
 		Order(ent.Asc(custommodelconfig.FieldModelName)).
 		All(ctx)
@@ -80,12 +81,12 @@ func (r *customModelConfigRepository) ListConfigs(
 	if err != nil {
 		return nil, fmt.Errorf("list custom model templates: %w", err)
 	}
-	templateMap := make(map[int64]service.CustomModelRequestTemplate, len(templates))
+	templateMap := make(map[int64]domain.CustomModelRequestTemplate, len(templates))
 	for _, item := range templates {
 		mapped := customModelTemplateFromEnt(item)
 		templateMap[mapped.ID] = mapped
 	}
-	result := make([]service.CustomModelConfig, 0, len(configs))
+	result := make([]domain.CustomModelConfig, 0, len(configs))
 	for _, item := range configs {
 		result = append(result, customModelConfigFromEnt(item, templateMap))
 	}
@@ -95,15 +96,15 @@ func (r *customModelConfigRepository) ListConfigs(
 func (r *customModelConfigRepository) GetConfig(
 	ctx context.Context,
 	id int64,
-) (*service.CustomModelConfig, error) {
+) (*domain.CustomModelConfig, error) {
 	item, err := r.client.CustomModelConfig.Get(ctx, id)
 	if ent.IsNotFound(err) {
-		return nil, service.ErrCustomModelConfigNotFound
+		return nil, domain.ErrCustomModelConfigNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get custom model config: %w", err)
 	}
-	templates := map[int64]service.CustomModelRequestTemplate{}
+	templates := map[int64]domain.CustomModelRequestTemplate{}
 	if item.TemplateID != nil {
 		template, templateErr := r.client.CustomModelRequestTemplate.Get(ctx, *item.TemplateID)
 		if templateErr == nil {
@@ -119,8 +120,8 @@ func (r *customModelConfigRepository) GetConfig(
 
 func (r *customModelConfigRepository) CreateConfig(
 	ctx context.Context,
-	input service.CreateCustomModelConfigInput,
-) (*service.CustomModelConfig, error) {
+	input domain.CreateCustomModelConfigInput,
+) (*domain.CustomModelConfig, error) {
 	mediaLimits := input.MediaLimits
 	if mediaLimits == nil {
 		mediaLimits = map[string]any{}
@@ -134,7 +135,7 @@ func (r *customModelConfigRepository) CreateConfig(
 		SetMediaLimits(mediaLimits)
 	item, err := builder.Save(ctx)
 	if ent.IsConstraintError(err) {
-		return nil, service.ErrCustomModelConfigDuplicate
+		return nil, domain.ErrCustomModelConfigDuplicate
 	}
 	if err != nil {
 		return nil, fmt.Errorf("create custom model config: %w", err)
@@ -145,8 +146,8 @@ func (r *customModelConfigRepository) CreateConfig(
 func (r *customModelConfigRepository) UpdateConfig(
 	ctx context.Context,
 	id int64,
-	input service.UpdateCustomModelConfigInput,
-) (*service.CustomModelConfig, error) {
+	input domain.UpdateCustomModelConfigInput,
+) (*domain.CustomModelConfig, error) {
 	builder := r.client.CustomModelConfig.UpdateOneID(id)
 	if input.PrefixMatch != nil {
 		builder.SetPrefixMatch(*input.PrefixMatch)
@@ -172,9 +173,9 @@ func (r *customModelConfigRepository) UpdateConfig(
 		builder.SetMediaLimits(mediaLimits)
 	}
 	if _, err := builder.Save(ctx); ent.IsNotFound(err) {
-		return nil, service.ErrCustomModelConfigNotFound
+		return nil, domain.ErrCustomModelConfigNotFound
 	} else if ent.IsConstraintError(err) {
-		return nil, service.ErrCustomModelConfigDuplicate
+		return nil, domain.ErrCustomModelConfigDuplicate
 	} else if err != nil {
 		return nil, fmt.Errorf("update custom model config: %w", err)
 	}
@@ -184,7 +185,7 @@ func (r *customModelConfigRepository) UpdateConfig(
 func (r *customModelConfigRepository) DeleteConfig(ctx context.Context, id int64) error {
 	err := r.client.CustomModelConfig.DeleteOneID(id).Exec(ctx)
 	if ent.IsNotFound(err) {
-		return service.ErrCustomModelConfigNotFound
+		return domain.ErrCustomModelConfigNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("delete custom model config: %w", err)
@@ -194,14 +195,14 @@ func (r *customModelConfigRepository) DeleteConfig(ctx context.Context, id int64
 
 func (r *customModelConfigRepository) ListTemplates(
 	ctx context.Context,
-) ([]service.CustomModelRequestTemplate, error) {
+) ([]domain.CustomModelRequestTemplate, error) {
 	items, err := r.client.CustomModelRequestTemplate.Query().
 		Order(ent.Asc(custommodelrequesttemplate.FieldName)).
 		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list custom model templates: %w", err)
 	}
-	result := make([]service.CustomModelRequestTemplate, 0, len(items))
+	result := make([]domain.CustomModelRequestTemplate, 0, len(items))
 	for _, item := range items {
 		result = append(result, customModelTemplateFromEnt(item))
 	}
@@ -211,10 +212,10 @@ func (r *customModelConfigRepository) ListTemplates(
 func (r *customModelConfigRepository) GetTemplate(
 	ctx context.Context,
 	id int64,
-) (*service.CustomModelRequestTemplate, error) {
+) (*domain.CustomModelRequestTemplate, error) {
 	item, err := r.client.CustomModelRequestTemplate.Get(ctx, id)
 	if ent.IsNotFound(err) {
-		return nil, service.ErrCustomModelTemplateNotFound
+		return nil, domain.ErrCustomModelTemplateNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get custom model template: %w", err)
@@ -225,8 +226,8 @@ func (r *customModelConfigRepository) GetTemplate(
 
 func (r *customModelConfigRepository) CreateTemplate(
 	ctx context.Context,
-	input service.CreateCustomModelRequestTemplateInput,
-) (*service.CustomModelRequestTemplate, error) {
+	input domain.CreateCustomModelRequestTemplateInput,
+) (*domain.CustomModelRequestTemplate, error) {
 	item, err := r.client.CustomModelRequestTemplate.Create().
 		SetName(input.Name).
 		SetDescription(input.Description).
@@ -234,7 +235,7 @@ func (r *customModelConfigRepository) CreateTemplate(
 		SetAttributes(input.Attributes).
 		Save(ctx)
 	if ent.IsConstraintError(err) {
-		return nil, service.ErrCustomModelTemplateDuplicate
+		return nil, domain.ErrCustomModelTemplateDuplicate
 	}
 	if err != nil {
 		return nil, fmt.Errorf("create custom model template: %w", err)
@@ -246,8 +247,8 @@ func (r *customModelConfigRepository) CreateTemplate(
 func (r *customModelConfigRepository) UpdateTemplate(
 	ctx context.Context,
 	id int64,
-	input service.UpdateCustomModelRequestTemplateInput,
-) (*service.CustomModelRequestTemplate, error) {
+	input domain.UpdateCustomModelRequestTemplateInput,
+) (*domain.CustomModelRequestTemplate, error) {
 	builder := r.client.CustomModelRequestTemplate.UpdateOneID(id)
 	if input.Name != nil {
 		builder.SetName(*input.Name)
@@ -263,10 +264,10 @@ func (r *customModelConfigRepository) UpdateTemplate(
 	}
 	item, err := builder.Save(ctx)
 	if ent.IsNotFound(err) {
-		return nil, service.ErrCustomModelTemplateNotFound
+		return nil, domain.ErrCustomModelTemplateNotFound
 	}
 	if ent.IsConstraintError(err) {
-		return nil, service.ErrCustomModelTemplateDuplicate
+		return nil, domain.ErrCustomModelTemplateDuplicate
 	}
 	if err != nil {
 		return nil, fmt.Errorf("update custom model template: %w", err)
@@ -278,7 +279,7 @@ func (r *customModelConfigRepository) UpdateTemplate(
 func (r *customModelConfigRepository) DeleteTemplate(ctx context.Context, id int64) error {
 	err := r.client.CustomModelRequestTemplate.DeleteOneID(id).Exec(ctx)
 	if ent.IsNotFound(err) {
-		return service.ErrCustomModelTemplateNotFound
+		return domain.ErrCustomModelTemplateNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("delete custom model template: %w", err)
@@ -286,18 +287,18 @@ func (r *customModelConfigRepository) DeleteTemplate(ctx context.Context, id int
 	return nil
 }
 
-func emptyCustomModelRuntimeSnapshot() *service.CustomModelRuntimeSnapshot {
-	return &service.CustomModelRuntimeSnapshot{
-		Configs:   []service.CustomModelConfig{},
-		Templates: map[int64]service.CustomModelRequestTemplate{},
+func emptyCustomModelRuntimeSnapshot() *domain.CustomModelRuntimeSnapshot {
+	return &domain.CustomModelRuntimeSnapshot{
+		Configs:   []domain.CustomModelConfig{},
+		Templates: map[int64]domain.CustomModelRequestTemplate{},
 	}
 }
 
 func customModelConfigFromEnt(
 	item *ent.CustomModelConfig,
-	templates map[int64]service.CustomModelRequestTemplate,
-) service.CustomModelConfig {
-	mapped := service.CustomModelConfig{
+	templates map[int64]domain.CustomModelRequestTemplate,
+) domain.CustomModelConfig {
+	mapped := domain.CustomModelConfig{
 		ID:           item.ID,
 		ModelName:    item.ModelName,
 		PrefixMatch:  item.PrefixMatch,
@@ -314,7 +315,7 @@ func customModelConfigFromEnt(
 	return mapped
 }
 
-func customModelTemplateFromEnt(item *ent.CustomModelRequestTemplate) service.CustomModelRequestTemplate {
+func customModelTemplateFromEnt(item *ent.CustomModelRequestTemplate) domain.CustomModelRequestTemplate {
 	adapter := item.RequestAdapter
 	if adapter == nil {
 		adapter = map[string]any{}
@@ -323,7 +324,7 @@ func customModelTemplateFromEnt(item *ent.CustomModelRequestTemplate) service.Cu
 	if attributes == nil {
 		attributes = map[string]any{}
 	}
-	return service.CustomModelRequestTemplate{
+	return domain.CustomModelRequestTemplate{
 		ID:             item.ID,
 		Name:           item.Name,
 		Description:    item.Description,

@@ -122,7 +122,7 @@ import {
   providerGradient,
   hslForPct,
 } from '@/features/channel-monitor-user/presentation/composables/useChannelMonitorFormat'
-import ProviderIcon from './ProviderIcon.vue'
+import ProviderIcon from '@/common/widgets/icons/ProviderIcon.vue'
 import MonitorTimeline from './MonitorTimeline.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 

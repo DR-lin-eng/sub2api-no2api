@@ -491,8 +491,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { adminAPI } from '@/api'
-import { useAppStore } from '@/stores'
+import { backupAPI } from '@/features/admin-backup/data/datasources/adminBackupDatasource'
+import { useAppStore } from '@/core/stores/appStore'
 import { backupRecordStatusLabel } from '@/features/admin-backup/backupStatus'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
@@ -620,7 +620,7 @@ function startPolling(backupId: string) {
       return
     }
     try {
-      const record = await adminAPI.backup.getBackup(backupId)
+      const record = await backupAPI.getBackup(backupId)
       updateRecordInList(record)
       if (record.status === 'completed' || record.status === 'failed') {
         stopPolling()
@@ -657,7 +657,7 @@ function startRestorePolling(backupId: string) {
       return
     }
     try {
-      const record = await adminAPI.backup.getBackup(backupId)
+      const record = await backupAPI.getBackup(backupId)
       updateRecordInList(record)
       if (record.restore_status === 'completed' || record.restore_status === 'failed') {
         stopRestorePolling()
@@ -717,7 +717,7 @@ const r2ConfigRows = computed(() => [
 
 async function loadS3Config() {
   try {
-    const cfg = await adminAPI.backup.getS3Config()
+    const cfg = await backupAPI.getS3Config()
     s3Form.value = {
       endpoint: cfg.endpoint || '',
       region: cfg.region || 'auto',
@@ -736,7 +736,7 @@ async function loadS3Config() {
 async function saveS3Config() {
   savingS3.value = true
   try {
-    await backupStepUp.run(() => adminAPI.backup.updateS3Config(s3Form.value))
+    await backupStepUp.run(() => backupAPI.updateS3Config(s3Form.value))
     appStore.showSuccess(t('admin.backup.s3.saved'))
     await loadS3Config()
   } catch (error) {
@@ -752,7 +752,7 @@ async function saveS3Config() {
 
 async function loadImageStorageConfig() {
   try {
-    const { config, secret_configured } = await adminAPI.backup.getImageStorageConfig()
+    const { config, secret_configured } = await backupAPI.getImageStorageConfig()
     imageStorageForm.value = {
       ...config,
       prefix: config.prefix || 'images/',
@@ -768,7 +768,7 @@ async function loadImageStorageConfig() {
 async function saveImageStorageConfig() {
   savingImageStorage.value = true
   try {
-    await backupStepUp.run(() => adminAPI.backup.updateImageStorageConfig(imageStorageForm.value))
+    await backupStepUp.run(() => backupAPI.updateImageStorageConfig(imageStorageForm.value))
     appStore.showSuccess(t('admin.backup.imageStorage.saved'))
     await loadImageStorageConfig()
   } catch (error) {
@@ -785,7 +785,7 @@ async function saveImageStorageConfig() {
 async function testImageStorage() {
   testingImageStorage.value = true
   try {
-    const result = await backupStepUp.run(() => adminAPI.backup.testImageStorageConnection(imageStorageForm.value))
+    const result = await backupStepUp.run(() => backupAPI.testImageStorageConnection(imageStorageForm.value))
     if (result.ok) {
       appStore.showSuccess(result.message || t('admin.backup.s3.testSuccess'))
     } else {
@@ -802,7 +802,7 @@ async function testImageStorage() {
 async function testS3() {
   testingS3.value = true
   try {
-    const result = await backupStepUp.run(() => adminAPI.backup.testS3Connection(s3Form.value))
+    const result = await backupStepUp.run(() => backupAPI.testS3Connection(s3Form.value))
     if (result.ok) {
       appStore.showSuccess(result.message || t('admin.backup.s3.testSuccess'))
     } else {
@@ -837,7 +837,7 @@ function applyScheduleConfig(cfg: Partial<BackupScheduleConfig>) {
 
 async function loadSchedule() {
   try {
-    const cfg = await adminAPI.backup.getSchedule()
+    const cfg = await backupAPI.getSchedule()
     applyScheduleConfig(cfg)
   } catch (error) {
     appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
@@ -851,7 +851,7 @@ async function saveSchedule() {
   }
   savingSchedule.value = true
   try {
-    const updated = await adminAPI.backup.updateSchedule({
+    const updated = await backupAPI.updateSchedule({
       ...scheduleForm.value,
       monthly_archive: { ...monthlyArchiveForm.value },
     })
@@ -869,7 +869,7 @@ async function saveSchedule() {
 async function loadBackups() {
   loadingBackups.value = true
   try {
-    const result = await adminAPI.backup.listBackups()
+    const result = await backupAPI.listBackups()
     backups.value = result.items || []
   } catch (error) {
     appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
@@ -881,7 +881,7 @@ async function loadBackups() {
 async function createBackup() {
   creatingBackup.value = true
   try {
-    const record = await backupStepUp.run(() => adminAPI.backup.createBackup({ expire_days: manualExpireDays.value }))
+    const record = await backupStepUp.run(() => backupAPI.createBackup({ expire_days: manualExpireDays.value }))
     // 插入到列表顶部
     backups.value.unshift(record)
     startPolling(record.id)
@@ -905,7 +905,7 @@ async function createBackup() {
 
 async function downloadBackup(id: string) {
   try {
-    const result = await backupStepUp.run(() => adminAPI.backup.getDownloadURL(id))
+    const result = await backupStepUp.run(() => backupAPI.getDownloadURL(id))
     if (result.parts?.length) {
       downloadParts.value = result.parts
       downloadPartsModalOpen.value = true
@@ -966,7 +966,7 @@ async function confirmRestoreBackup() {
   closeRestoreDialog()
   restoringId.value = id
   try {
-    const record = await backupStepUp.run(() => adminAPI.backup.restoreBackup(id, password))
+    const record = await backupStepUp.run(() => backupAPI.restoreBackup(id, password))
     updateRecordInList(record)
     startRestorePolling(id)
   } catch (error: any) {
@@ -1001,7 +1001,7 @@ async function confirmDeleteBackup() {
   cancelDeleteBackup()
   if (!id) return
   try {
-    await adminAPI.backup.deleteBackup(id, { deleteArchived: archived })
+    await backupAPI.deleteBackup(id, { deleteArchived: archived })
     appStore.showSuccess(t('admin.backup.actions.deleted'))
     await loadBackups()
   } catch (error) {

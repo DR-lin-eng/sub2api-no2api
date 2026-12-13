@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // WithdrawQuota records an offline withdrawal paid outside the site. The
@@ -13,18 +13,18 @@ import (
 // committed key is always visible to the replay lookup. The ledger row is only
 // inserted after the deduction succeeds; the operation_id partial unique index
 // rejects a concurrent reuse of the key by another user, rolling back the tx.
-func (r *affiliateRepository) WithdrawQuota(ctx context.Context, userID int64, amount float64, operationID string) (*service.AffiliateWithdrawResult, error) {
+func (r *affiliateRepository) WithdrawQuota(ctx context.Context, userID int64, amount float64, operationID string) (*domain.AffiliateWithdrawResult, error) {
 	if userID <= 0 {
-		return nil, service.ErrUserNotFound
+		return nil, domain.ErrUserNotFound
 	}
 	if amount <= 0 {
-		return nil, service.ErrAffiliateWithdrawAmountInvalid
+		return nil, domain.ErrAffiliateWithdrawAmountInvalid
 	}
 	if operationID == "" {
-		return nil, service.ErrIdempotencyKeyRequired
+		return nil, domain.ErrIdempotencyKeyRequired
 	}
 
-	var result *service.AffiliateWithdrawResult
+	var result *domain.AffiliateWithdrawResult
 	err := r.withTx(ctx, func(txCtx context.Context, txClient *dbent.Client) error {
 		found, err := lockAffiliateAccount(txCtx, txClient, userID)
 		if err != nil {
@@ -36,7 +36,7 @@ func (r *affiliateRepository) WithdrawQuota(ctx context.Context, userID int64, a
 			return err
 		}
 		if !found {
-			return service.ErrAffiliateQuotaInsufficient
+			return domain.ErrAffiliateQuotaInsufficient
 		}
 		if _, err := thawFrozenQuotaTx(txCtx, txClient, userID); err != nil {
 			return fmt.Errorf("thaw before withdraw: %w", err)
@@ -55,7 +55,7 @@ WHERE user_id = $2
 			return fmt.Errorf("deduct affiliate quota: %w", err)
 		}
 		if affected == 0 {
-			return service.ErrAffiliateQuotaInsufficient
+			return domain.ErrAffiliateQuotaInsufficient
 		}
 		snapshot, err := queryAffiliateTransferSnapshot(txCtx, txClient, userID)
 		if err != nil {
@@ -66,9 +66,9 @@ WHERE user_id = $2
 			return err
 		}
 		if !inserted {
-			return service.ErrIdempotencyKeyConflict
+			return domain.ErrIdempotencyKeyConflict
 		}
-		result = &service.AffiliateWithdrawResult{
+		result = &domain.AffiliateWithdrawResult{
 			LedgerID:            ledgerID,
 			UserID:              userID,
 			Amount:              amount,
@@ -112,7 +112,7 @@ RETURNING id`,
 
 // findAffiliateWithdrawByOperation returns the registration for a key, nil when
 // the key is unused; another user, action or amount is a key conflict.
-func findAffiliateWithdrawByOperation(ctx context.Context, client affiliateQueryExecer, userID int64, amount float64, operationID string) (*service.AffiliateWithdrawResult, error) {
+func findAffiliateWithdrawByOperation(ctx context.Context, client affiliateQueryExecer, userID int64, amount float64, operationID string) (*domain.AffiliateWithdrawResult, error) {
 	rows, err := client.QueryContext(ctx, `
 SELECT id,
        user_id = $2 AND action = 'withdraw' AND amount = CAST($3 AS DECIMAL(20,8)),
@@ -134,7 +134,7 @@ WHERE operation_id = $1`, operationID, userID, amount)
 		return nil, nil
 	}
 	var sameRequest bool
-	result := &service.AffiliateWithdrawResult{Replayed: true}
+	result := &domain.AffiliateWithdrawResult{Replayed: true}
 	if err := rows.Scan(
 		&result.LedgerID,
 		&sameRequest,
@@ -150,7 +150,7 @@ WHERE operation_id = $1`, operationID, userID, amount)
 		return nil, err
 	}
 	if !sameRequest {
-		return nil, service.ErrIdempotencyKeyConflict
+		return nil, domain.ErrIdempotencyKeyConflict
 	}
 	return result, nil
 }

@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -27,11 +29,11 @@ const (
 
 // ChannelMonitorHandler 渠道监控管理后台 handler。
 type ChannelMonitorHandler struct {
-	monitorService *service.ChannelMonitorService
+	monitorService *channelmonitor.ChannelMonitorService
 }
 
 // NewChannelMonitorHandler 创建 handler。
-func NewChannelMonitorHandler(monitorService *service.ChannelMonitorService) *ChannelMonitorHandler {
+func NewChannelMonitorHandler(monitorService *channelmonitor.ChannelMonitorService) *ChannelMonitorHandler {
 	return &ChannelMonitorHandler{monitorService: monitorService}
 }
 
@@ -144,7 +146,7 @@ func maskAPIKey(plain string) string {
 	return plain[:monitorAPIKeyMaskPrefix] + monitorAPIKeyMaskSuffix
 }
 
-func channelMonitorToResponse(m *service.ChannelMonitor) *channelMonitorResponse {
+func channelMonitorToResponse(m *channelmonitor.ChannelMonitor) *channelMonitorResponse {
 	if m == nil {
 		return nil
 	}
@@ -189,7 +191,7 @@ func channelMonitorToResponse(m *service.ChannelMonitor) *channelMonitorResponse
 	return resp
 }
 
-func checkResultToResponse(r *service.CheckResult) channelMonitorCheckResultResponse {
+func checkResultToResponse(r *channelmonitor.CheckResult) channelMonitorCheckResultResponse {
 	return channelMonitorCheckResultResponse{
 		Model:         r.Model,
 		Status:        r.Status,
@@ -200,7 +202,7 @@ func checkResultToResponse(r *service.CheckResult) channelMonitorCheckResultResp
 	}
 }
 
-func historyEntryToResponse(e *service.ChannelMonitorHistoryEntry) channelMonitorHistoryItemResponse {
+func historyEntryToResponse(e *channelmonitor.ChannelMonitorHistoryEntry) channelMonitorHistoryItemResponse {
 	return channelMonitorHistoryItemResponse{
 		ID:            e.ID,
 		Model:         e.Model,
@@ -246,7 +248,7 @@ func (h *ChannelMonitorHandler) List(c *gin.Context) {
 		pageSize = monitorMaxPageSize
 	}
 
-	params := service.ChannelMonitorListParams{
+	params := channelmonitor.ChannelMonitorListParams{
 		Page:     page,
 		PageSize: pageSize,
 		Provider: strings.TrimSpace(c.Query("provider")),
@@ -269,7 +271,7 @@ func (h *ChannelMonitorHandler) List(c *gin.Context) {
 }
 
 // batchSummaryFor 批量聚合 latest + 7d 可用率，避免每行 2 次 SQL（消除 N+1）。
-func (h *ChannelMonitorHandler) batchSummaryFor(c *gin.Context, items []*service.ChannelMonitor) map[int64]service.MonitorStatusSummary {
+func (h *ChannelMonitorHandler) batchSummaryFor(c *gin.Context, items []*channelmonitor.ChannelMonitor) map[int64]channelmonitor.MonitorStatusSummary {
 	ids := make([]int64, 0, len(items))
 	primaryByID := make(map[int64]string, len(items))
 	extrasByID := make(map[int64][]string, len(items))
@@ -282,7 +284,7 @@ func (h *ChannelMonitorHandler) batchSummaryFor(c *gin.Context, items []*service
 }
 
 // buildListItemResponse 把 monitor + summary 装成 admin list 的响应行。
-func buildListItemResponse(m *service.ChannelMonitor, summary service.MonitorStatusSummary) *channelMonitorResponse {
+func buildListItemResponse(m *channelmonitor.ChannelMonitor, summary channelmonitor.MonitorStatusSummary) *channelMonitorResponse {
 	resp := channelMonitorToResponse(m)
 	resp.PrimaryStatus = summary.PrimaryStatus
 	resp.PrimaryLatencyMs = summary.PrimaryLatencyMs
@@ -327,7 +329,7 @@ func (h *ChannelMonitorHandler) Create(c *gin.Context) {
 		enabled = *req.Enabled
 	}
 
-	m, err := h.monitorService.Create(c.Request.Context(), service.ChannelMonitorCreateParams{
+	m, err := h.monitorService.Create(c.Request.Context(), channelmonitor.ChannelMonitorCreateParams{
 		Name:             req.Name,
 		Provider:         req.Provider,
 		MonitorMode:      req.MonitorMode,
@@ -370,7 +372,7 @@ func (h *ChannelMonitorHandler) Duplicate(c *gin.Context) {
 		struct {
 			MonitorID int64 `json:"monitor_id"`
 		}{MonitorID: id},
-		service.DefaultWriteIdempotencyTTL(),
+		idempotency.DefaultWriteIdempotencyTTL(),
 		func(ctx context.Context) (any, error) {
 			monitor, err := h.monitorService.Duplicate(
 				ctx,
@@ -387,7 +389,7 @@ func (h *ChannelMonitorHandler) Duplicate(c *gin.Context) {
 	)
 	if err != nil {
 		reason := infraerrors.Reason(err)
-		if reason == infraerrors.Reason(service.ErrIdempotencyInProgress) || reason == infraerrors.Reason(service.ErrIdempotencyStoreUnavail) {
+		if reason == infraerrors.Reason(domain.ErrIdempotencyInProgress) || reason == infraerrors.Reason(domain.ErrIdempotencyStoreUnavail) {
 			recovered, recoverErr := h.monitorService.RecoverDuplicate(
 				c.Request.Context(),
 				id,
@@ -424,7 +426,7 @@ func (h *ChannelMonitorHandler) Update(c *gin.Context) {
 		return
 	}
 
-	m, err := h.monitorService.Update(c.Request.Context(), id, service.ChannelMonitorUpdateParams{
+	m, err := h.monitorService.Update(c.Request.Context(), id, channelmonitor.ChannelMonitorUpdateParams{
 		Name:             req.Name,
 		Provider:         req.Provider,
 		MonitorMode:      req.MonitorMode,
@@ -510,14 +512,14 @@ func (h *ChannelMonitorHandler) History(c *gin.Context) {
 // 使用 service 包的统一上下限常量，避免在 handler 重复定义同名魔法值。
 func parseHistoryLimit(raw string) int {
 	if strings.TrimSpace(raw) == "" {
-		return service.MonitorHistoryDefaultLimit
+		return channelmonitor.MonitorHistoryDefaultLimit
 	}
 	v, err := strconv.Atoi(raw)
 	if err != nil || v <= 0 {
-		return service.MonitorHistoryDefaultLimit
+		return channelmonitor.MonitorHistoryDefaultLimit
 	}
-	if v > service.MonitorHistoryMaxLimit {
-		return service.MonitorHistoryMaxLimit
+	if v > channelmonitor.MonitorHistoryMaxLimit {
+		return channelmonitor.MonitorHistoryMaxLimit
 	}
 	return v
 }

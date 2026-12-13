@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // AccountListLiteItem is the compact `/admin/accounts?lite=1` row used by
@@ -29,7 +29,7 @@ type AccountListLiteItem struct {
 	ParentAccountID          *int64  `json:"parent_account_id,omitempty"`
 }
 
-func (h *AccountHandler) buildAccountListLiteItems(ctx context.Context, accounts []service.Account, accountIDs []int64) []AccountListLiteItem {
+func (h *AccountHandler) buildAccountListLiteItems(ctx context.Context, accounts []domain.Account, accountIDs []int64) []AccountListLiteItem {
 	var concurrencyCounts map[int64]int
 	if h.concurrencyService != nil && len(accountIDs) > 0 {
 		if counts, err := h.concurrencyService.GetAccountConcurrencyBatch(ctx, accountIDs); err == nil {

@@ -1,7 +1,7 @@
 package admin
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -10,7 +10,7 @@ import (
 func (h *SettingHandler) persistSettingsUpdate(
 	c *gin.Context,
 	prepared *preparedSettingsUpdate,
-	omitted service.OmittedSettingKeys,
+	omitted appsettings.OmittedSettingKeys,
 ) bool {
 	settings := buildSystemSettingsUpdate(prepared)
 	authSourceDefaults := buildAuthSourceDefaultSettingsUpdate(prepared)

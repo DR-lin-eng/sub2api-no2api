@@ -6,7 +6,7 @@ import (
 
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbpredicate "github.com/DR-lin-eng/sub2api-no2api/ent/predicate"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // accountListStatusPredicates centralizes the exact status bucket predicates
@@ -16,7 +16,7 @@ func accountListStatusPredicates(status string, now time.Time) []dbpredicate.Acc
 	switch status {
 	case "":
 		return nil
-	case service.StatusActive:
+	case domain.StatusActive:
 		return []dbpredicate.Account{
 			dbaccount.StatusEQ(status),
 			dbaccount.SchedulableEQ(true),
@@ -25,19 +25,19 @@ func accountListStatusPredicates(status string, now time.Time) []dbpredicate.Acc
 		}
 	case "rate_limited":
 		return []dbpredicate.Account{
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 			dbaccount.RateLimitResetAtGT(now),
 			codexPrewarmContinuationDisabledAccountPredicate(),
 			schedulableTempUnschedulablePredicate(),
 		}
 	case "temp_unschedulable":
 		return []dbpredicate.Account{
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 			activeHardTempUnschedulablePredicate(),
 		}
 	case "unschedulable":
 		return []dbpredicate.Account{
-			dbaccount.StatusEQ(service.StatusActive),
+			dbaccount.StatusEQ(domain.StatusActive),
 			dbaccount.SchedulableEQ(false),
 			schedulableRateLimitPredicate(now),
 			schedulableTempUnschedulablePredicate(),
@@ -51,8 +51,8 @@ func accountListStatusPredicates(status string, now time.Time) []dbpredicate.Acc
 
 func (r *accountRepository) GetAccountStatusSummary(
 	ctx context.Context,
-	filter service.AccountStatusSummaryFilter,
-) (*service.AccountStatusSummary, error) {
+	filter domain.AccountStatusSummaryFilter,
+) (*domain.AccountStatusSummary, error) {
 	baseQuery := r.accountListFilteredQuery(
 		ctx,
 		filter.Platform,
@@ -87,7 +87,7 @@ func (r *accountRepository) GetAccountStatusSummary(
 	if err != nil {
 		return nil, err
 	}
-	summary := &service.AccountStatusSummary{
+	summary := &domain.AccountStatusSummary{
 		Total: int64(total),
 	}
 	if total == 0 {
@@ -103,7 +103,7 @@ func (r *accountRepository) GetAccountStatusSummary(
 		return int64(n), nil
 	}
 
-	if summary.Active, err = countBucket(service.StatusActive); err != nil {
+	if summary.Active, err = countBucket(domain.StatusActive); err != nil {
 		return nil, err
 	}
 	if summary.RateLimited, err = countBucket("rate_limited"); err != nil {
@@ -112,7 +112,7 @@ func (r *accountRepository) GetAccountStatusSummary(
 	if summary.TempUnschedulable, err = countBucket("temp_unschedulable"); err != nil {
 		return nil, err
 	}
-	if summary.Error, err = countBucket(service.StatusError); err != nil {
+	if summary.Error, err = countBucket(domain.StatusError); err != nil {
 		return nil, err
 	}
 	if summary.Unschedulable, err = countBucket("unschedulable"); err != nil {

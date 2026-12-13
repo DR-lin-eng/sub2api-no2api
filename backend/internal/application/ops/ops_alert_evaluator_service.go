@@ -16,7 +16,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/mailutil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/google/uuid"
-	redis "github.com/redis/go-redis/v9"
 )
 
 const (
@@ -28,22 +27,15 @@ const (
 	opsAlertEvaluatorSkipLogInterval = 1 * time.Minute
 )
 
-var opsAlertEvaluatorReleaseScript = redis.NewScript(`
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-  return redis.call("DEL", KEYS[1])
-end
-return 0
-`)
-
 type OpsAlertEvaluatorService struct {
 	opsService   *OpsService
 	opsRepo      ports.OpsRepository
 	emailService OpsMailSender
 	proxyRepo    ports.ProxyRepository
 
-	redisClient *redis.Client
-	cfg         *config.Config
-	instanceID  string
+	leases     JobLease
+	cfg        *config.Config
+	instanceID string
 
 	stopCh    chan struct{}
 	startOnce sync.Once
@@ -70,7 +62,7 @@ func NewOpsAlertEvaluatorService(
 	opsService *OpsService,
 	opsRepo ports.OpsRepository,
 	emailService OpsMailSender,
-	redisClient *redis.Client,
+	leases JobLease,
 	cfg *config.Config,
 	proxyRepo ports.ProxyRepository,
 ) *OpsAlertEvaluatorService {
@@ -79,7 +71,7 @@ func NewOpsAlertEvaluatorService(
 		opsRepo:      opsRepo,
 		emailService: nilcontract.Normalize(emailService),
 		proxyRepo:    proxyRepo,
-		redisClient:  redisClient,
+		leases:       nilcontract.Normalize(leases),
 		cfg:          cfg,
 		instanceID:   uuid.NewString(),
 		ruleStates:   map[int64]*opsAlertRuleState{},
@@ -911,7 +903,7 @@ func (s *OpsAlertEvaluatorService) tryAcquireLeaderLock(ctx context.Context, loc
 	if !lock.Enabled {
 		return nil, true
 	}
-	if s.redisClient == nil {
+	if s.leases == nil {
 		s.warnNoRedisOnce.Do(func() {
 			logger.LegacyPrintf("service.ops_alert_evaluator", "[OpsAlertEvaluator] redis not configured; running without distributed lock")
 		})
@@ -926,7 +918,7 @@ func (s *OpsAlertEvaluatorService) tryAcquireLeaderLock(ctx context.Context, loc
 		ttl = opsAlertEvaluatorLeaderLockTTL
 	}
 
-	ok, err := s.redisClient.SetNX(ctx, key, s.instanceID, ttl).Result()
+	ok, err := s.leases.TryAcquireLeaderLock(ctx, key, s.instanceID, ttl)
 	if err != nil {
 		// Prefer fail-closed to avoid duplicate evaluators stampeding the DB when Redis is flaky.
 		// Single-node deployments can disable the distributed lock via runtime settings.
@@ -942,7 +934,7 @@ func (s *OpsAlertEvaluatorService) tryAcquireLeaderLock(ctx context.Context, loc
 	return func() {
 		releaseCtx, releaseCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer releaseCancel()
-		_, _ = opsAlertEvaluatorReleaseScript.Run(releaseCtx, s.redisClient, []string{key}, s.instanceID).Result()
+		_ = s.leases.ReleaseLeaderLock(releaseCtx, key, s.instanceID)
 	}, true
 }
 

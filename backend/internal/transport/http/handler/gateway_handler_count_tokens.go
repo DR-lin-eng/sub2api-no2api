@@ -11,8 +11,10 @@ import (
 	"strings"
 	"time"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -69,8 +71,8 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 
 	setOpsRequestContext(c, "", false)
 
-	bodyRef := service.NewRequestBodyRef(body)
-	parsedReq, err := service.ParseGatewayRequest(bodyRef, domain.PlatformAnthropic)
+	bodyRef := gatewayprotocol.NewRequestBodyRef(body)
+	parsedReq, err := gatewayprotocol.ParseGatewayRequest(bodyRef, domain.PlatformAnthropic)
 	if err != nil {
 		logRequestBodyParseFailure(reqLog, body, err)
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
@@ -82,7 +84,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	ensureCompositeTargetPlatform(c, apiKey, parsedReq.Model)
 	reqLog = reqLog.With(zap.String("model", parsedReq.Model), zap.Bool("stream", parsedReq.Stream))
 	// 在请求上下文中记录 thinking 状态，供 Antigravity 最终模型 key 推导/模型维度限流使用
-	c.Request = c.Request.WithContext(service.WithThinkingEnabled(c.Request.Context(), parsedReq.ThinkingEnabled, h.metadataBridgeEnabled()))
+	c.Request = c.Request.WithContext(domain.WithThinkingEnabled(c.Request.Context(), parsedReq.ThinkingEnabled, h.metadataBridgeEnabled()))
 
 	// 验证 model 必填
 	if parsedReq.Model == "" {
@@ -98,7 +100,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	}
 
 	setOpsRequestContext(c, parsedReq.Model, parsedReq.Stream)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(parsedReq.Stream, false)))
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeFromLegacy(parsedReq.Stream, false)))
 	var streamStarted bool
 	if priorityAdmissionEnabled {
 		userReleaseFunc, acquireErr := h.concurrencyHelper.AcquireUserSlotWithWait(c, subject.UserID, subject.Concurrency, false, &streamStarted)
@@ -119,7 +121,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 
 	// 校验 billing eligibility（订阅/余额）；用户槽已在上方取得。
-	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
@@ -129,15 +131,15 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	}
 
 	// 计算粘性会话 hash
-	parsedReq.SessionContext = &service.SessionContext{
+	parsedReq.SessionContext = &gatewayprotocol.SessionContext{
 		ClientIP:  ip.GetClientIP(c),
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
 	}
 	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
 
-	var account *service.Account
-	var selection *service.AccountSelectionResult
+	var account *domain.Account
+	var selection *appscheduler.AccountSelectionResult
 	var accountReleaseFunc func()
 	var failedAccountIDs map[int64]struct{}
 	for {
@@ -163,11 +165,11 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 		}
 		if err != nil {
 			reqLog.Warn("gateway.count_tokens_select_account_failed", zap.Error(err))
-			if priorityAdmissionEnabled && errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+			if priorityAdmissionEnabled && errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 				h.handleConcurrencyError(c, err, "account", false)
 				return
 			}
-			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, service.PlatformAnthropic)
+			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, domain.PlatformAnthropic)
 			if !cls.ModelNotFound {
 				markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 			}
@@ -196,7 +198,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 			var acquireErr error
 			accountReleaseFunc, acquireErr = acquireAccountSelectionSlot(c, h.concurrencyHelper, selection, false, &streamStarted, reqLog, h.gatewayService, apiKey.GroupID, sessionHash)
 			if acquireErr != nil {
-				if errors.Is(acquireErr, service.ErrAccountSchedulingChanged) {
+				if errors.Is(acquireErr, gatewaycore.ErrAccountSchedulingChanged) {
 					addFailedAccountID(&failedAccountIDs, account.ID)
 					continue
 				}
@@ -230,7 +232,7 @@ func priorityAdmissionActiveForRequest(c *gin.Context, helper *ConcurrencyHelper
 	if c == nil || c.Request == nil || helper == nil || helper.concurrencyService == nil {
 		return false
 	}
-	if _, ok := service.RequestSchedulingTierFromContextOK(c.Request.Context()); !ok {
+	if _, ok := gatewaycore.RequestSchedulingTierFromContextOK(c.Request.Context()); !ok {
 		return false
 	}
 	return helper.concurrencyService.PriorityAdmissionEnabledForRequest(c.Request.Context())
@@ -246,7 +248,7 @@ type accountWaitRevalidator interface {
 func acquireAccountSelectionSlot(
 	c *gin.Context,
 	helper *ConcurrencyHelper,
-	selection *service.AccountSelectionResult,
+	selection *appscheduler.AccountSelectionResult,
 	reqStream bool,
 	streamStarted *bool,
 	reqLog *zap.Logger,
@@ -279,7 +281,7 @@ func acquireAccountSelectionSlot(
 	}
 
 	plan := selection.WaitPlan
-	if _, prioritySnapshotted := service.RequestSchedulingTierFromContextOK(c.Request.Context()); prioritySnapshotted {
+	if _, prioritySnapshotted := gatewaycore.RequestSchedulingTierFromContextOK(c.Request.Context()); prioritySnapshotted {
 		release, err := helper.AcquireAccountSlotWithPriorityWaitTimeout(
 			c,
 			selection.Account.ID,

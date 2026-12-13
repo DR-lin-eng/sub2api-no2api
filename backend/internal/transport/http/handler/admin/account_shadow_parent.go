@@ -3,12 +3,12 @@ package admin
 import (
 	"context"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // enrichShadowParentInfo 把母账号的展示信息回填到影子行的 parent_* 字段。
 // 纯函数：仅依赖传入的母账号 map，便于单测；非影子或母账号缺失时优雅留空。
-func enrichShadowParentInfo(items []AccountWithConcurrency, parents map[int64]*service.Account) {
+func enrichShadowParentInfo(items []AccountWithConcurrency, parents map[int64]*domain.Account) {
 	for i := range items {
 		a := items[i].Account
 		if a == nil || a.ParentAccountID == nil {
@@ -48,7 +48,7 @@ func (h *AccountHandler) enrichShadowParents(ctx context.Context, items []Accoun
 	if err != nil {
 		return
 	}
-	pmap := make(map[int64]*service.Account, len(parents))
+	pmap := make(map[int64]*domain.Account, len(parents))
 	for _, p := range parents {
 		pmap[p.ID] = p
 	}

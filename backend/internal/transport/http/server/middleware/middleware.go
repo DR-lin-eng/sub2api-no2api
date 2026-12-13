@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/googleapi"
 	"github.com/gin-gonic/gin"
@@ -97,7 +98,7 @@ func NewErrorResponse(code, message string) ErrorResponse {
 // AbortWithError 中断请求并返回JSON错误
 func AbortWithError(c *gin.Context, statusCode int, code, message string) {
 	if statusCode == http.StatusTooManyRequests {
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalRateLimit)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalRateLimit)
 	}
 	c.JSON(statusCode, NewErrorResponse(code, message))
 	c.Abort()
@@ -106,7 +107,7 @@ func AbortWithError(c *gin.Context, statusCode int, code, message string) {
 // abortWithOpenAIQuotaError writes the OpenAI-compatible insufficient quota response.
 func abortWithOpenAIQuotaError(c *gin.Context, statusCode int, message string) {
 	if statusCode == http.StatusTooManyRequests {
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalRateLimit)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalRateLimit)
 	}
 	c.JSON(statusCode, gin.H{
 		"error": gin.H{
@@ -158,7 +159,7 @@ func OpenAIErrorWriter(c *gin.Context, status int, message string) {
 
 // RequireGroupAssignment 检查 API Key 是否已分配到分组，
 // 如果未分组且系统设置不允许未分组 Key 调度则返回 403。
-func RequireGroupAssignment(settingService *service.SettingService, writeError GatewayErrorWriter) gin.HandlerFunc {
+func RequireGroupAssignment(settingService *appsettings.SettingService, writeError GatewayErrorWriter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		apiKey, ok := GetAPIKeyFromContext(c)
 		if !ok || apiKey.GroupID != nil {
@@ -170,7 +171,7 @@ func RequireGroupAssignment(settingService *service.SettingService, writeError G
 			c.Next()
 			return
 		}
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonAPIKeyGroupUnassigned)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonAPIKeyGroupUnassigned)
 		MarkIngressRejected(c, IngressRejectGroupUnassigned)
 		writeError(c, http.StatusForbidden, "API Key is not assigned to any group and cannot be used. Please contact the administrator to assign it to a group.")
 		c.Abort()

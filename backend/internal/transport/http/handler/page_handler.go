@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -21,10 +21,10 @@ const maxPageFileSize = 1 << 20 // 1MB
 
 type PageHandler struct {
 	pagesDir       string
-	settingService *service.SettingService
+	settingService *appsettings.SettingService
 }
 
-func NewPageHandler(dataDir string, settingService *service.SettingService) *PageHandler {
+func NewPageHandler(dataDir string, settingService *appsettings.SettingService) *PageHandler {
 	pagesDir := filepath.Join(dataDir, "pages")
 	_ = os.MkdirAll(pagesDir, 0755)
 	return &PageHandler{pagesDir: pagesDir, settingService: settingService}
@@ -258,7 +258,7 @@ func (h *PageHandler) checkImageSlugVisibility(c *gin.Context, slug string) bool
 }
 
 // RegisterPageRoutes registers page routes on a router group.
-func RegisterPageRoutes(v1 *gin.RouterGroup, dataDir string, jwtAuth gin.HandlerFunc, adminAuth gin.HandlerFunc, settingService *service.SettingService) {
+func RegisterPageRoutes(v1 *gin.RouterGroup, dataDir string, jwtAuth gin.HandlerFunc, adminAuth gin.HandlerFunc, settingService *appsettings.SettingService) {
 	h := NewPageHandler(dataDir, settingService)
 
 	// Authenticated page content (JWT required + visibility check)

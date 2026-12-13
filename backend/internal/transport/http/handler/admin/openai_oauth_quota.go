@@ -10,7 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 	"github.com/gin-gonic/gin"
@@ -18,25 +20,25 @@ import (
 )
 
 type openAIQuotaService interface {
-	QueryUsage(ctx context.Context, accountID int64) (*service.OpenAIQuotaUsage, error)
-	CacheResetCreditsSnapshot(ctx context.Context, accountID int64, credits *service.OpenAIRateLimitResetCredits) error
-	ResetCredit(ctx context.Context, accountID int64) (*service.OpenAIQuotaResetResult, error)
+	QueryUsage(ctx context.Context, accountID int64) (*gatewayprotocol.OpenAIQuotaUsage, error)
+	CacheResetCreditsSnapshot(ctx context.Context, accountID int64, credits *gatewayprotocol.OpenAIRateLimitResetCredits) error
+	ResetCredit(ctx context.Context, accountID int64) (*domain.OpenAIQuotaResetResult, error)
 }
 
 type openAIQuotaServerUsageQuerier interface {
-	QueryUsageWithServerUsage(ctx context.Context, accountID int64) (*service.OpenAIQuotaUsage, error)
+	QueryUsageWithServerUsage(ctx context.Context, accountID int64) (*gatewayprotocol.OpenAIQuotaUsage, error)
 }
 
 type openAIQuotaRateLimitSnapshotCacher interface {
-	CacheRateLimitSnapshot(ctx context.Context, accountID int64, usage *service.OpenAIQuotaUsage) error
+	CacheRateLimitSnapshot(ctx context.Context, accountID int64, usage *gatewayprotocol.OpenAIQuotaUsage) error
 }
 
 type openAIAccountStateRecoverer interface {
-	RecoverAccountState(ctx context.Context, accountID int64, options service.AccountRecoveryOptions) (*service.SuccessfulTestRecoveryResult, error)
+	RecoverAccountState(ctx context.Context, accountID int64, options appscheduler.AccountRecoveryOptions) (*appscheduler.SuccessfulTestRecoveryResult, error)
 }
 
 type openAIQuotaAccountAutoEnabler interface {
-	MaybeAutoEnableOpenAIAccountAfterQuotaQuery(ctx context.Context, accountID int64, usage *service.OpenAIQuotaUsage) (*service.Account, bool, error)
+	MaybeAutoEnableOpenAIAccountAfterQuotaQuery(ctx context.Context, accountID int64, usage *gatewayprotocol.OpenAIQuotaUsage) (*domain.Account, bool, error)
 }
 
 const (
@@ -53,16 +55,16 @@ const (
 var errOpenAIQuotaEmptyResult = errors.New("openai quota query returned an empty result")
 
 type openAIQuotaResetResponse struct {
-	service.OpenAIQuotaResetResult
-	Quota                 *service.OpenAIQuotaUsage `json:"quota,omitempty"`
-	Account               *dto.Account              `json:"account,omitempty"`
-	CacheRefreshed        bool                      `json:"cache_refreshed"`
-	AccountStateRecovered bool                      `json:"account_state_recovered"`
-	WarningCode           string                    `json:"warning_code,omitempty"`
+	domain.OpenAIQuotaResetResult
+	Quota                 *gatewayprotocol.OpenAIQuotaUsage `json:"quota,omitempty"`
+	Account               *dto.Account                      `json:"account,omitempty"`
+	CacheRefreshed        bool                              `json:"cache_refreshed"`
+	AccountStateRecovered bool                              `json:"account_state_recovered"`
+	WarningCode           string                            `json:"warning_code,omitempty"`
 }
 
 type openAIQuotaRefreshResponse struct {
-	service.OpenAIQuotaUsage
+	gatewayprotocol.OpenAIQuotaUsage
 	CachePersisted             bool         `json:"cache_persisted"`
 	RateLimitSnapshotPersisted bool         `json:"rate_limit_snapshot_persisted"`
 	AccountAutoEnabled         bool         `json:"account_auto_enabled"`
@@ -77,7 +79,7 @@ func (r *openAIQuotaRefreshResponse) UnmarshalJSON(data []byte) error {
 	if r == nil {
 		return nil
 	}
-	var usage service.OpenAIQuotaUsage
+	var usage gatewayprotocol.OpenAIQuotaUsage
 	if err := json.Unmarshal(data, &usage); err != nil {
 		return err
 	}
@@ -106,7 +108,7 @@ func openAIQuotaResetPostProcessContext(ctx context.Context) (context.Context, c
 	return context.WithTimeout(base, openAIQuotaResetPostProcessTimeout)
 }
 
-func (h *OpenAIOAuthHandler) queryOpenAIQuotaUsage(ctx context.Context, accountID int64) (*service.OpenAIQuotaUsage, error) {
+func (h *OpenAIOAuthHandler) queryOpenAIQuotaUsage(ctx context.Context, accountID int64) (*gatewayprotocol.OpenAIQuotaUsage, error) {
 	if detailed, ok := h.quotaService.(openAIQuotaServerUsageQuerier); ok {
 		return detailed.QueryUsageWithServerUsage(ctx, accountID)
 	}
@@ -248,7 +250,7 @@ func (h *OpenAIOAuthHandler) RefreshQuotaBatch(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	accountsByID := make(map[int64]*service.Account, len(accounts))
+	accountsByID := make(map[int64]*domain.Account, len(accounts))
 	for _, account := range accounts {
 		if account != nil {
 			accountsByID[account.ID] = account
@@ -263,7 +265,7 @@ func (h *OpenAIOAuthHandler) RefreshQuotaBatch(c *gin.Context) {
 	for _, accountID := range accountIDs {
 		account := accountsByID[accountID]
 		if account == nil {
-			result.Errors[accountID] = service.ErrAccountNotFound.Error()
+			result.Errors[accountID] = domain.ErrAccountNotFound.Error()
 			continue
 		}
 		if !account.IsOpenAIOAuth() {
@@ -320,7 +322,7 @@ func (h *OpenAIOAuthHandler) resetOpenAIQuota(ctx context.Context, accountID int
 		resetResponse.WarningCode = openAIQuotaResetWarningAccountRecoveryFailed
 		return resetResponse, nil
 	}
-	if _, err := h.rateLimitService.RecoverAccountState(postCtx, accountID, service.AccountRecoveryOptions{
+	if _, err := h.rateLimitService.RecoverAccountState(postCtx, accountID, appscheduler.AccountRecoveryOptions{
 		InvalidateToken: true,
 	}); err != nil {
 		slog.Warn("openai_quota_reset_account_recovery_failed", "account_id", accountID, "error", err)
@@ -425,7 +427,7 @@ func (h *OpenAIOAuthHandler) ResetQuotaBatch(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	accountsByID := make(map[int64]*service.Account, len(accounts))
+	accountsByID := make(map[int64]*domain.Account, len(accounts))
 	for _, account := range accounts {
 		if account != nil {
 			accountsByID[account.ID] = account
@@ -439,7 +441,7 @@ func (h *OpenAIOAuthHandler) ResetQuotaBatch(c *gin.Context) {
 	for _, accountID := range accountIDs {
 		account := accountsByID[accountID]
 		if account == nil {
-			result.Errors[accountID] = service.ErrAccountNotFound.Error()
+			result.Errors[accountID] = domain.ErrAccountNotFound.Error()
 			continue
 		}
 		if !account.IsOpenAIOAuth() || account.IsShadow() {

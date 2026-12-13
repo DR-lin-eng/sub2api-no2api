@@ -4,7 +4,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/securityaudit"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 )
@@ -16,46 +24,46 @@ var gatewayCompatibilityMetricsLogCounter atomic.Uint64
 // GatewayHandler handles API gateway requests
 type GatewayHandler struct {
 	openAIHandler             *OpenAIGatewayHandler
-	gatewayService            *service.GatewayService
-	openAIGatewayService      *service.OpenAIGatewayService
-	geminiCompatService       *service.GeminiMessagesCompatService
-	antigravityGatewayService *service.AntigravityGatewayService
-	userService               *service.UserService
-	billingCacheService       *service.BillingCacheService
-	usageService              *service.UsageService
-	apiKeyService             *service.APIKeyService
-	usageRecordWorkerPool     *service.UsageRecordWorkerPool
-	errorPassthroughService   *service.ErrorPassthroughService
-	contentModerationService  *service.ContentModerationService
+	gatewayService            *gatewaycore.GatewayService
+	openAIGatewayService      *gatewaycore.OpenAIGatewayService
+	geminiCompatService       *geminiupstream.GeminiMessagesCompatService
+	antigravityGatewayService *antigravityupstream.AntigravityGatewayService
+	userService               *identity.UserService
+	billingCacheService       *appbilling.BillingCacheService
+	usageService              *appbilling.UsageService
+	apiKeyService             *identity.APIKeyService
+	usageRecordWorkerPool     *appbilling.UsageRecordWorkerPool
+	errorPassthroughService   *errorpolicy.ErrorPassthroughService
+	contentModerationService  *content.ContentModerationService
 	securityAuditCoordinator  *securityaudit.Coordinator
 	concurrencyHelper         *ConcurrencyHelper
 	userMsgQueueHelper        *UserMsgQueueHelper
 	maxAccountSwitches        int
 	maxAccountSwitchesGemini  int
 	cfg                       *config.Config
-	settingService            *service.SettingService
+	settingService            *appsettings.SettingService
 
 	// geminiCachedContentService serves Gemini explicit context caches (nil = disabled).
-	geminiCachedContentService *service.GeminiCachedContentService
+	geminiCachedContentService *geminiupstream.GeminiCachedContentService
 }
 
 // NewGatewayHandler creates a new GatewayHandler
 func NewGatewayHandler(
-	gatewayService *service.GatewayService,
-	openAIGatewayService *service.OpenAIGatewayService,
-	geminiCompatService *service.GeminiMessagesCompatService,
-	antigravityGatewayService *service.AntigravityGatewayService,
-	userService *service.UserService,
-	concurrencyService *service.ConcurrencyService,
-	billingCacheService *service.BillingCacheService,
-	usageService *service.UsageService,
-	apiKeyService *service.APIKeyService,
-	usageRecordWorkerPool *service.UsageRecordWorkerPool,
-	errorPassthroughService *service.ErrorPassthroughService,
-	contentModerationService *service.ContentModerationService,
-	userMsgQueueService *service.UserMessageQueueService,
+	gatewayService *gatewaycore.GatewayService,
+	openAIGatewayService *gatewaycore.OpenAIGatewayService,
+	geminiCompatService *geminiupstream.GeminiMessagesCompatService,
+	antigravityGatewayService *antigravityupstream.AntigravityGatewayService,
+	userService *identity.UserService,
+	concurrencyService *appscheduler.ConcurrencyService,
+	billingCacheService *appbilling.BillingCacheService,
+	usageService *appbilling.UsageService,
+	apiKeyService *identity.APIKeyService,
+	usageRecordWorkerPool *appbilling.UsageRecordWorkerPool,
+	errorPassthroughService *errorpolicy.ErrorPassthroughService,
+	contentModerationService *content.ContentModerationService,
+	userMsgQueueService *appscheduler.UserMessageQueueService,
 	cfg *config.Config,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 ) *GatewayHandler {
 	pingInterval := defaultPingInterval
 	maxAccountSwitches := 10

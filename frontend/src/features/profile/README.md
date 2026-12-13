@@ -8,7 +8,7 @@
 - `data/datasources/totpDatasource.ts`: TOTP status, setup, enable, disable, verification, and step-up requests.
 - `presentation/`: `/profile` page and profile-owned widgets.
 
-Profile presentation imports named datasource functions directly. `userAPI` and `totpAPI` remain compatibility objects for `src/api/index.ts` only.
+Profile presentation imports named datasource functions directly. The profile and TOTP datasources also expose their domain-specific API objects.
 
 Cross-feature state and UI use stable public entries:
 

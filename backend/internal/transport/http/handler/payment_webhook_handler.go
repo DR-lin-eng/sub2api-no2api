@@ -11,15 +11,15 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 
 	"github.com/gin-gonic/gin"
 )
 
 // PaymentWebhookHandler handles payment provider webhook callbacks.
 type PaymentWebhookHandler struct {
-	paymentService *service.PaymentService
+	paymentService *paymentapp.PaymentService
 	registry       *payment.Registry
 }
 
@@ -30,7 +30,7 @@ const maxWebhookBodySize = 1 << 20
 const webhookLogTruncateLen = 200
 
 // NewPaymentWebhookHandler creates a new PaymentWebhookHandler.
-func NewPaymentWebhookHandler(paymentService *service.PaymentService, registry *payment.Registry) *PaymentWebhookHandler {
+func NewPaymentWebhookHandler(paymentService *paymentapp.PaymentService, registry *payment.Registry) *PaymentWebhookHandler {
 	return &PaymentWebhookHandler{
 		paymentService: paymentService,
 		registry:       registry,
@@ -130,7 +130,7 @@ func (h *PaymentWebhookHandler) handleNotify(c *gin.Context, providerKey string)
 	}
 
 	if err := h.paymentService.HandleVerifiedPaymentNotification(c.Request.Context(), notification, verifiedProvider); err != nil {
-		if errors.Is(err, service.ErrPaymentAfterRecoveryWindow) {
+		if errors.Is(err, paymentapp.ErrPaymentAfterRecoveryWindow) {
 			slog.Warn("[Payment Webhook] payment arrived after recovery window; acknowledging for manual reconciliation",
 				"provider", resolvedProviderKey,
 				"outTradeNo", notification.OrderID,
@@ -139,7 +139,7 @@ func (h *PaymentWebhookHandler) handleNotify(c *gin.Context, providerKey string)
 			writeSuccessResponse(c, resolvedProviderKey)
 			return
 		}
-		if errors.Is(err, service.ErrPaymentUpstreamUnconfirmed) {
+		if errors.Is(err, paymentapp.ErrPaymentUpstreamUnconfirmed) {
 			slog.Error("[Payment Webhook] upstream confirmation failed", "provider", resolvedProviderKey, "outTradeNo", notification.OrderID, "error", err)
 			c.String(http.StatusBadGateway, "confirm failed")
 			return
@@ -149,7 +149,7 @@ func (h *PaymentWebhookHandler) handleNotify(c *gin.Context, providerKey string)
 		// (mis)configured to point at us — without a 2xx, the provider will
 		// retry for days and spam our error logs. We still emit a WARN so the
 		// event is discoverable in logs.
-		if errors.Is(err, service.ErrOrderNotFound) {
+		if errors.Is(err, paymentapp.ErrOrderNotFound) {
 			slog.Warn("[Payment Webhook] unknown order, acking to stop retries",
 				"provider", resolvedProviderKey,
 				"outTradeNo", notification.OrderID,

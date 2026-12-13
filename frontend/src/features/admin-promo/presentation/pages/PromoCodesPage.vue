@@ -391,7 +391,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { getPersistedPageSize } from '@/common/composables/usePersistedPageSize'
-import { adminAPI } from '@/api/admin'
+import promoAPI from '@/features/admin-promo/data/datasources/adminPromoDatasource'
 import { formatDateTime, formatDateTimeLocalInput } from '@/core/utils/format'
 import type { PromoCode, PromoCodeUsage } from '@/types'
 import type { Column } from '@/common/types/uiTypes'
@@ -520,7 +520,7 @@ const loadCodes = async () => {
   loading.value = true
 
   try {
-    const response = await adminAPI.promo.list(
+    const response = await promoAPI.list(
       pagination.page,
       pagination.page_size,
       {
@@ -595,7 +595,7 @@ const copyToClipboard = async (text: string) => {
 const handleCreate = async () => {
   creating.value = true
   try {
-    await adminAPI.promo.create({
+    await promoAPI.create({
       code: createForm.code || undefined,
       bonus_amount: createForm.bonus_amount,
       max_uses: createForm.max_uses,
@@ -645,7 +645,7 @@ const handleUpdate = async () => {
 
   updating.value = true
   try {
-    await adminAPI.promo.update(editingCode.value.id, {
+    await promoAPI.update(editingCode.value.id, {
       code: editForm.code,
       bonus_amount: editForm.bonus_amount,
       max_uses: editForm.max_uses,
@@ -693,7 +693,7 @@ const confirmDelete = async () => {
   if (!deletingCode.value) return
 
   try {
-    await adminAPI.promo.delete(deletingCode.value.id)
+    await promoAPI.delete(deletingCode.value.id)
     appStore.showSuccess(t('admin.promo.codeDeleted'))
     showDeleteDialog.value = false
     deletingCode.value = null
@@ -717,7 +717,7 @@ const loadUsages = async () => {
   usages.value = []
 
   try {
-    const response = await adminAPI.promo.getUsages(
+    const response = await promoAPI.getUsages(
       currentViewingCode.value.id,
       usagesPage.value,
       usagesPageSize.value

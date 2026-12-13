@@ -44,8 +44,7 @@ func BenchmarkHTTPUpstreamAcquire(b *testing.B) {
 						b.Error(err)
 						return
 					}
-					atomic.StoreInt64(&entry.lastUsed, time.Now().UnixNano())
-					atomic.AddInt64(&entry.inFlight, -1)
+					svc.releaseClient(entry)
 				}
 				for id := 1; id <= capacity; id++ {
 					acquire(int64(id))
@@ -101,4 +100,31 @@ func poolMutexWait() float64 {
 	samples := []metrics.Sample{{Name: "/sync/mutex/wait/total:seconds"}}
 	metrics.Read(samples)
 	return samples[0].Value.Float64()
+}
+
+// Keep every transport leased. Misses must fail without scanning or disturbing
+// the active streams. This also runs unchanged against the pre-index baseline.
+func BenchmarkHTTPUpstreamAllBusy(b *testing.B) {
+	for _, capacity := range []int{100, 1000, 5000} {
+		b.Run(fmt.Sprint(capacity), func(b *testing.B) {
+			svc, ok := NewHTTPUpstream(&config.Config{Gateway: config.GatewayConfig{
+				MaxUpstreamClients: capacity, ConnectionPoolIsolation: config.ConnectionPoolIsolationAccountProxy,
+			}}, nil).(*httpUpstreamService)
+			if !ok {
+				b.Fatal("expected *httpUpstreamService")
+			}
+			for id := 1; id <= capacity; id++ {
+				if _, err := svc.acquireClient("", int64(id), 1); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				if _, err := svc.acquireClient("", int64(capacity+1), 1); err != errUpstreamClientLimitReached {
+					b.Fatalf("unexpected saturated-pool result: %v", err)
+				}
+			}
+		})
+	}
 }

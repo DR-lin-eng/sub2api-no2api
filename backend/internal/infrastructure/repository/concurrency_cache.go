@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/redis/go-redis/v9"
 )
@@ -304,7 +306,7 @@ type concurrencyCache struct {
 // NewConcurrencyCache 创建并发控制缓存
 // slotTTLMinutes: 槽位过期时间（分钟），0 或负数使用默认值 15 分钟
 // waitQueueTTLSeconds: 等待队列过期时间（秒），0 或负数使用 slot TTL
-func NewConcurrencyCache(rdb *redis.Client, slotTTLMinutes int, waitQueueTTLSeconds int) service.ConcurrencyCache {
+func NewConcurrencyCache(rdb *redis.Client, slotTTLMinutes int, waitQueueTTLSeconds int) ports.ConcurrencyCache {
 	if slotTTLMinutes <= 0 {
 		slotTTLMinutes = defaultSlotTTLMinutes
 	}
@@ -815,7 +817,7 @@ func (c *concurrencyCache) DecrementAccountWaitCount(ctx context.Context, accoun
 
 func (c *concurrencyCache) GetAccountWaitingCount(ctx context.Context, accountID int64) (int, error) {
 	key := accountWaitKey(accountID)
-	if service.PriorityAdmissionLoadCountsEnabled(ctx) {
+	if appscheduler.PriorityAdmissionLoadCountsEnabled(ctx) {
 		pipe := c.rdb.Pipeline()
 		legacyCmd := pipe.Get(ctx, key)
 		priorityCmd := pipe.Get(ctx, priorityWaitCountKey(priorityAccountWaitPrefix, accountID))
@@ -845,9 +847,9 @@ func redisOptionalInt(cmd *redis.StringCmd) int {
 	return value
 }
 
-func (c *concurrencyCache) GetAccountsLoadBatch(ctx context.Context, accounts []service.AccountWithConcurrency) (map[int64]*service.AccountLoadInfo, error) {
+func (c *concurrencyCache) GetAccountsLoadBatch(ctx context.Context, accounts []domain.AccountWithConcurrency) (map[int64]*domain.AccountLoadInfo, error) {
 	if len(accounts) == 0 {
-		return map[int64]*service.AccountLoadInfo{}, nil
+		return map[int64]*domain.AccountLoadInfo{}, nil
 	}
 
 	// 使用 Pipeline 替代 Lua 脚本，兼容 Redis Cluster（Lua 内动态拼 key 会 CROSSSLOT）。
@@ -878,7 +880,7 @@ func (c *concurrencyCache) GetAccountsLoadBatch(ctx context.Context, accounts []
 			zcardCmd:       pipe.ZCard(ctx, slotKey),
 			getCmd:         pipe.Get(ctx, waitKey),
 		}
-		if service.PriorityAdmissionLoadCountsEnabled(ctx) {
+		if appscheduler.PriorityAdmissionLoadCountsEnabled(ctx) {
 			ac.priorityGetCmd = pipe.Get(ctx, priorityWaitCountKey(priorityAccountWaitPrefix, acc.ID))
 		}
 		cmds = append(cmds, ac)
@@ -888,7 +890,7 @@ func (c *concurrencyCache) GetAccountsLoadBatch(ctx context.Context, accounts []
 		return nil, fmt.Errorf("pipeline exec: %w", err)
 	}
 
-	loadMap := make(map[int64]*service.AccountLoadInfo, len(accounts))
+	loadMap := make(map[int64]*domain.AccountLoadInfo, len(accounts))
 	for _, ac := range cmds {
 		currentConcurrency := int(ac.zcardCmd.Val())
 		waitingCount := 0
@@ -900,7 +902,7 @@ func (c *concurrencyCache) GetAccountsLoadBatch(ctx context.Context, accounts []
 		if ac.maxConcurrency > 0 {
 			loadRate = (currentConcurrency + waitingCount) * 100 / ac.maxConcurrency
 		}
-		loadMap[ac.id] = &service.AccountLoadInfo{
+		loadMap[ac.id] = &domain.AccountLoadInfo{
 			AccountID:          ac.id,
 			CurrentConcurrency: currentConcurrency,
 			WaitingCount:       waitingCount,
@@ -911,9 +913,9 @@ func (c *concurrencyCache) GetAccountsLoadBatch(ctx context.Context, accounts []
 	return loadMap, nil
 }
 
-func (c *concurrencyCache) GetUsersLoadBatch(ctx context.Context, users []service.UserWithConcurrency) (map[int64]*service.UserLoadInfo, error) {
+func (c *concurrencyCache) GetUsersLoadBatch(ctx context.Context, users []domain.UserWithConcurrency) (map[int64]*domain.UserLoadInfo, error) {
 	if len(users) == 0 {
-		return map[int64]*service.UserLoadInfo{}, nil
+		return map[int64]*domain.UserLoadInfo{}, nil
 	}
 
 	// 使用 Pipeline 替代 Lua 脚本，兼容 Redis Cluster。
@@ -943,7 +945,7 @@ func (c *concurrencyCache) GetUsersLoadBatch(ctx context.Context, users []servic
 			zcardCmd:       pipe.ZCard(ctx, slotKey),
 			getCmd:         pipe.Get(ctx, waitKey),
 		}
-		if service.PriorityAdmissionLoadCountsEnabled(ctx) {
+		if appscheduler.PriorityAdmissionLoadCountsEnabled(ctx) {
 			uc.priorityGetCmd = pipe.Get(ctx, priorityWaitCountKey(priorityUserWaitPrefix, u.ID))
 		}
 		cmds = append(cmds, uc)
@@ -953,7 +955,7 @@ func (c *concurrencyCache) GetUsersLoadBatch(ctx context.Context, users []servic
 		return nil, fmt.Errorf("pipeline exec: %w", err)
 	}
 
-	loadMap := make(map[int64]*service.UserLoadInfo, len(users))
+	loadMap := make(map[int64]*domain.UserLoadInfo, len(users))
 	for _, uc := range cmds {
 		currentConcurrency := int(uc.zcardCmd.Val())
 		waitingCount := 0
@@ -965,7 +967,7 @@ func (c *concurrencyCache) GetUsersLoadBatch(ctx context.Context, users []servic
 		if uc.maxConcurrency > 0 {
 			loadRate = (currentConcurrency + waitingCount) * 100 / uc.maxConcurrency
 		}
-		loadMap[uc.id] = &service.UserLoadInfo{
+		loadMap[uc.id] = &domain.UserLoadInfo{
 			UserID:             uc.id,
 			CurrentConcurrency: currentConcurrency,
 			WaitingCount:       waitingCount,

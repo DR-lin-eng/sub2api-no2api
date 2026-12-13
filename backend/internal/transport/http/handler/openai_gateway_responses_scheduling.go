@@ -4,7 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -49,7 +50,7 @@ func (h *OpenAIGatewayHandler) acquireResponsesAccountSlot(
 	c *gin.Context,
 	groupID *int64,
 	sessionHash string,
-	selection *service.AccountSelectionResult,
+	selection *appscheduler.AccountSelectionResult,
 	reqStream bool,
 	streamStarted *bool,
 	reqLog *zap.Logger,
@@ -60,7 +61,7 @@ func (h *OpenAIGatewayHandler) acquireResponsesAccountSlot(
 		return nil, accountSlotAcquireFailed
 	}
 
-	ctx := service.ContextWithSelectionProfitGate(c.Request.Context(), selection)
+	ctx := appscheduler.ContextWithSelectionProfitGate(c.Request.Context(), selection)
 	account := selection.Account
 	if selection.Acquired {
 		latest, err := h.gatewayService.RefreshCodexContinuationSchedulingAccount(ctx, account)
@@ -68,7 +69,7 @@ func (h *OpenAIGatewayHandler) acquireResponsesAccountSlot(
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()
 			}
-			if errors.Is(err, service.ErrAccountSchedulingChanged) {
+			if errors.Is(err, gatewaycore.ErrAccountSchedulingChanged) {
 				reqLog.Info("openai.codex_continuation_account_reschedule", zap.Int64("account_id", account.ID), zap.Error(err))
 				return nil, accountSlotAcquireReschedule
 			}
@@ -175,7 +176,7 @@ func (h *OpenAIGatewayHandler) acquireResponsesAccountSlot(
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
 		}
-		if errors.Is(err, service.ErrAccountSchedulingChanged) {
+		if errors.Is(err, gatewaycore.ErrAccountSchedulingChanged) {
 			reqLog.Info("openai.account_reschedule_after_wait", zap.Int64("account_id", account.ID))
 			return nil, accountSlotAcquireReschedule
 		}
@@ -188,7 +189,7 @@ func (h *OpenAIGatewayHandler) acquireResponsesAccountSlot(
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
 		}
-		if errors.Is(refreshErr, service.ErrAccountSchedulingChanged) {
+		if errors.Is(refreshErr, gatewaycore.ErrAccountSchedulingChanged) {
 			reqLog.Info("openai.codex_continuation_account_reschedule_after_wait", zap.Int64("account_id", account.ID), zap.Error(refreshErr))
 			return nil, accountSlotAcquireReschedule
 		}

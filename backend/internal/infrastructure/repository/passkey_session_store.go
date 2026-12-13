@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -19,13 +21,13 @@ type passkeySessionStore struct {
 	redis *redis.Client
 }
 
-func NewPasskeySessionStore(redisClient *redis.Client) service.PasskeySessionStore {
+func NewPasskeySessionStore(redisClient *redis.Client) ports.PasskeySessionStore {
 	return &passkeySessionStore{redis: redisClient}
 }
 
 func (s *passkeySessionStore) Store(
 	ctx context.Context,
-	session *service.PasskeySession,
+	session *domain.PasskeySession,
 	ttl time.Duration,
 ) (string, error) {
 	if session == nil || ttl <= 0 {
@@ -49,21 +51,21 @@ func (s *passkeySessionStore) Store(
 func (s *passkeySessionStore) Consume(
 	ctx context.Context,
 	token string,
-) (*service.PasskeySession, error) {
+) (*domain.PasskeySession, error) {
 	token = strings.TrimSpace(token)
 	if token == "" || len(token) > 128 {
-		return nil, service.ErrPasskeySession
+		return nil, identity.ErrPasskeySession
 	}
 	payload, err := s.redis.GetDel(ctx, passkeySessionPrefix+token).Bytes()
 	if err == redis.Nil {
-		return nil, service.ErrPasskeySession
+		return nil, identity.ErrPasskeySession
 	}
 	if err != nil {
 		return nil, fmt.Errorf("consume passkey session: %w", err)
 	}
-	var session service.PasskeySession
+	var session domain.PasskeySession
 	if err = json.Unmarshal(payload, &session); err != nil {
-		return nil, service.ErrPasskeySession
+		return nil, identity.ErrPasskeySession
 	}
 	return &session, nil
 }

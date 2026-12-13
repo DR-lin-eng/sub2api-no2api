@@ -8,7 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/typesafe"
@@ -130,13 +133,13 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 	}
 
 	// Explicit account mappings expose their request-side names to connectivity tests.
-	if account.Platform == service.PlatformAntigravity {
+	if account.Platform == domain.PlatformAntigravity {
 		response.Success(c, antigravityAccountTestModels(account.Credentials["model_mapping"]))
 		return
 	}
 
 	// Handle Grok accounts
-	if account.Platform == service.PlatformGrok {
+	if account.Platform == domain.PlatformGrok {
 		defaultModels := xai.DefaultModels()
 
 		hasExplicitMapping := false
@@ -196,7 +199,7 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 	if account.IsMultimodal() {
 		mapping := account.GetModelMapping()
 		if len(mapping) == 0 {
-			response.Success(c, multimodalAccountTestModels(service.DefaultMultimodalModelIDs()))
+			response.Success(c, multimodalAccountTestModels(approuting.DefaultMultimodalModelIDs()))
 			return
 		}
 		requestedModels := make([]string, 0, len(mapping))
@@ -331,10 +334,10 @@ func (h *AccountHandler) SyncUpstreamModels(c *gin.Context) {
 
 	catalog, err := h.accountTestService.SyncUpstreamModelCatalog(c.Request.Context(), account)
 	if err != nil {
-		var syncErr *service.UpstreamModelSyncError
+		var syncErr *openaiupstream.UpstreamModelSyncError
 		if errors.As(err, &syncErr) {
 			switch syncErr.Kind {
-			case service.UpstreamModelSyncErrorConfiguration, service.UpstreamModelSyncErrorUnsupported:
+			case appaccounts.UpstreamModelSyncErrorConfiguration, appaccounts.UpstreamModelSyncErrorUnsupported:
 				response.BadRequest(c, syncErr.SafeMessage())
 			default:
 				slog.Warn("sync_upstream_models_failed", "account_id", accountID, "kind", syncErr.Kind)
@@ -351,7 +354,7 @@ func (h *AccountHandler) SyncUpstreamModels(c *gin.Context) {
 	response.Success(c, struct {
 		*modelcatalog.Catalog
 		Diagnostics *modelcatalog.GrokDiagnostics `json:"grok_model_diagnostics,omitempty"`
-	}{catalog, service.GetGrokModelDiagnostics(account)})
+	}{catalog, grokupstream.GetGrokModelDiagnostics(account)})
 }
 
 // SyncUpstreamModelsPreview handles syncing live supported models using provided credentials (no account ID needed).
@@ -368,7 +371,7 @@ func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 		return
 	}
 
-	tempAccount := &service.Account{
+	tempAccount := &domain.Account{
 		Platform: req.Platform,
 		Type:     req.Type,
 		Credentials: map[string]any{
@@ -384,10 +387,10 @@ func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 
 	catalog, err := h.accountTestService.FetchUpstreamModelCatalog(c.Request.Context(), tempAccount)
 	if err != nil {
-		var syncErr *service.UpstreamModelSyncError
+		var syncErr *openaiupstream.UpstreamModelSyncError
 		if errors.As(err, &syncErr) {
 			switch syncErr.Kind {
-			case service.UpstreamModelSyncErrorConfiguration, service.UpstreamModelSyncErrorUnsupported:
+			case appaccounts.UpstreamModelSyncErrorConfiguration, appaccounts.UpstreamModelSyncErrorUnsupported:
 				response.BadRequest(c, syncErr.SafeMessage())
 			default:
 				slog.Warn("sync_upstream_models_preview_failed", "platform", req.Platform, "kind", syncErr.Kind)

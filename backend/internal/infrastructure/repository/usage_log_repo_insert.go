@@ -12,7 +12,8 @@ import (
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 )
 
@@ -105,7 +106,7 @@ const (
 )
 
 type usageLogCreateRequest struct {
-	log      *service.UsageLog
+	log      *domain.UsageLog
 	prepared usageLogInsertPrepared
 	shared   *usageLogCreateShared
 	resultCh chan usageLogCreateResult
@@ -154,7 +155,7 @@ const (
 	usageLogCreateStateCanceled
 )
 
-func (r *usageLogRepository) Create(ctx context.Context, log *service.UsageLog) (bool, error) {
+func (r *usageLogRepository) Create(ctx context.Context, log *domain.UsageLog) (bool, error) {
 	if log == nil {
 		return false, nil
 	}
@@ -170,7 +171,7 @@ func (r *usageLogRepository) Create(ctx context.Context, log *service.UsageLog) 
 	return r.createBatched(ctx, log)
 }
 
-func (r *usageLogRepository) CreateBestEffort(ctx context.Context, log *service.UsageLog) error {
+func (r *usageLogRepository) CreateBestEffort(ctx context.Context, log *domain.UsageLog) error {
 	if log == nil {
 		return nil
 	}
@@ -207,24 +208,24 @@ func (r *usageLogRepository) CreateBestEffort(ctx context.Context, log *service.
 	select {
 	case r.bestEffortBatchCh <- req:
 	case <-ctx.Done():
-		return service.MarkUsageLogCreateDropped(ctx.Err())
+		return appbilling.MarkUsageLogCreateDropped(ctx.Err())
 	}
 
 	select {
 	case err := <-req.resultCh:
 		return err
 	case <-ctx.Done():
-		return service.MarkUsageLogCreateDropped(ctx.Err())
+		return appbilling.MarkUsageLogCreateDropped(ctx.Err())
 	}
 }
 
-func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor, log *service.UsageLog) (bool, error) {
+func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor, log *domain.UsageLog) (bool, error) {
 	prepared := prepareUsageLogInsert(log)
 	if sqlq == nil {
 		sqlq = r.sql
 	}
 	if ctx != nil && ctx.Err() != nil {
-		return false, service.MarkUsageLogCreateNotPersisted(ctx.Err())
+		return false, appbilling.MarkUsageLogCreateNotPersisted(ctx.Err())
 	}
 
 	query := `
@@ -323,7 +324,7 @@ func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor,
 	return true, nil
 }
 
-func (r *usageLogRepository) createBatched(ctx context.Context, log *service.UsageLog) (bool, error) {
+func (r *usageLogRepository) createBatched(ctx context.Context, log *domain.UsageLog) (bool, error) {
 	if r.db == nil {
 		return r.createSingle(ctx, r.sql, log)
 	}
@@ -344,7 +345,7 @@ func (r *usageLogRepository) createBatched(ctx context.Context, log *service.Usa
 	select {
 	case r.createBatchCh <- req:
 	case <-ctx.Done():
-		return false, service.MarkUsageLogCreateNotPersisted(ctx.Err())
+		return false, appbilling.MarkUsageLogCreateNotPersisted(ctx.Err())
 	}
 
 	select {
@@ -352,7 +353,7 @@ func (r *usageLogRepository) createBatched(ctx context.Context, log *service.Usa
 		return res.inserted, res.err
 	case <-ctx.Done():
 		if req.shared != nil && req.shared.state.CompareAndSwap(usageLogCreateStateQueued, usageLogCreateStateCanceled) {
-			return false, service.MarkUsageLogCreateNotPersisted(ctx.Err())
+			return false, appbilling.MarkUsageLogCreateNotPersisted(ctx.Err())
 		}
 		timer := time.NewTimer(usageLogCreateCancelWait)
 		defer timer.Stop()
@@ -478,7 +479,7 @@ func (r *usageLogRepository) flushCreateBatch(db *sql.DB, batch []usageLogCreate
 			if req.shared.state.Load() == usageLogCreateStateCanceled {
 				completeUsageLogCreateRequest(req, usageLogCreateResult{
 					inserted: false,
-					err:      service.MarkUsageLogCreateNotPersisted(context.Canceled),
+					err:      appbilling.MarkUsageLogCreateNotPersisted(context.Canceled),
 				})
 				continue
 			}
@@ -1284,7 +1285,7 @@ func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared 
 	return err
 }
 
-func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
+func prepareUsageLogInsert(log *domain.UsageLog) usageLogInsertPrepared {
 	createdAt := log.CreatedAt
 	if createdAt.IsZero() {
 		createdAt = time.Now()

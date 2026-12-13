@@ -18,7 +18,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/google/uuid"
-	redis "github.com/redis/go-redis/v9"
 	cron "github.com/robfig/cron/v3"
 	"go.uber.org/zap"
 )
@@ -32,13 +31,6 @@ const (
 
 var opsCleanupCronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
-var opsCleanupReleaseScript = redis.NewScript(`
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-  return redis.call("DEL", KEYS[1])
-end
-return 0
-`)
-
 // OpsCleanupService periodically deletes old ops data to prevent unbounded DB growth.
 //
 // - Scheduling: 5-field cron spec (minute hour dom month dow).
@@ -50,7 +42,7 @@ return 0
 type OpsCleanupService struct {
 	opsRepo           ports.OpsRepository
 	db                *sql.DB
-	redisClient       *redis.Client
+	leases            JobLease
 	cfg               *config.Config
 	channelMonitorSvc OpsDailyMaintenanceRunner
 	settingRepo       ports.SettingRepository
@@ -72,7 +64,7 @@ type OpsCleanupService struct {
 func NewOpsCleanupService(
 	opsRepo ports.OpsRepository,
 	db *sql.DB,
-	redisClient *redis.Client,
+	leases JobLease,
 	cfg *config.Config,
 	channelMonitorSvc OpsDailyMaintenanceRunner,
 	settingRepo ports.SettingRepository,
@@ -80,7 +72,7 @@ func NewOpsCleanupService(
 	return &OpsCleanupService{
 		opsRepo:           opsRepo,
 		db:                db,
-		redisClient:       redisClient,
+		leases:            nilcontract.Normalize(leases),
 		cfg:               cfg,
 		channelMonitorSvc: nilcontract.Normalize(channelMonitorSvc),
 		settingRepo:       settingRepo,
@@ -380,14 +372,14 @@ func (s *OpsCleanupService) tryAcquireLeaderLock(ctx context.Context) (func(), b
 
 	// Prefer Redis leader lock when available, but avoid stampeding the DB when Redis is flaky by
 	// falling back to a DB advisory lock.
-	if s.redisClient != nil {
-		ok, err := s.redisClient.SetNX(ctx, key, s.instanceID, ttl).Result()
+	if s.leases != nil {
+		ok, err := s.leases.TryAcquireLeaderLock(ctx, key, s.instanceID, ttl)
 		if err == nil {
 			if !ok {
 				return nil, false
 			}
 			return func() {
-				_, _ = opsCleanupReleaseScript.Run(ctx, s.redisClient, []string{key}, s.instanceID).Result()
+				_ = s.leases.ReleaseLeaderLock(ctx, key, s.instanceID)
 			}, true
 		}
 		// Redis error: fall back to DB advisory lock.

@@ -9,7 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	appsupportchat "github.com/DR-lin-eng/sub2api-no2api/internal/application/supportchat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/chat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
@@ -27,13 +28,13 @@ import (
 // agents; there is no separate agent identity).
 type ChatHandler struct {
 	chatService     *chat.Service
-	transferService *service.SupportChatTransferService
+	transferService *appsupportchat.SupportChatTransferService
 	hub             *chat.Hub
 	upgrader        websocket.Upgrader
 	limiter         *wsutil.ConnLimiter
 }
 
-func (h *ChatHandler) SetTransferService(transferService *service.SupportChatTransferService) {
+func (h *ChatHandler) SetTransferService(transferService *appsupportchat.SupportChatTransferService) {
 	h.transferService = transferService
 }
 
@@ -234,7 +235,7 @@ func (h *ChatHandler) TransferBalance(c *gin.Context) {
 		c,
 		"admin.chat.balance.transfer",
 		payload,
-		service.DefaultWriteIdempotencyTTL(),
+		idempotency.DefaultWriteIdempotencyTTL(),
 		func(ctx context.Context) (any, error) {
 			return h.transferService.Transfer(
 				ctx,

@@ -11,8 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -85,10 +88,10 @@ type gatewayCache struct {
 	rdb *redis.Client
 }
 
-var _ service.StickySessionCASCache = (*gatewayCache)(nil)
-var _ service.StickySessionCompareAndDeleteCache = (*gatewayCache)(nil)
+var _ ports.StickySessionCASCache = (*gatewayCache)(nil)
+var _ ports.StickySessionCompareAndDeleteCache = (*gatewayCache)(nil)
 
-func NewGatewayCache(rdb *redis.Client) service.GatewayCache {
+func NewGatewayCache(rdb *redis.Client) ports.GatewayCache {
 	return &gatewayCache{rdb: rdb}
 }
 
@@ -102,7 +105,7 @@ func (c *gatewayCache) GetSessionAccountID(ctx context.Context, groupID int64, s
 	key := buildSessionKey(groupID, sessionHash)
 	accountID, err := c.rdb.Get(ctx, key).Int64()
 	if errors.Is(err, redis.Nil) {
-		return 0, service.ErrStickySessionNotFound
+		return 0, gatewaycore.ErrStickySessionNotFound
 	}
 	return accountID, err
 }
@@ -303,14 +306,14 @@ func buildOpenAIWSSharedStateKey(key string) string {
 	return openAIWSSharedStateKeyPrefix + key
 }
 
-var _ service.OpenAIWSSharedStateCache = (*gatewayCache)(nil)
-var _ service.OpenAIWSAtomicGenerationCache = (*gatewayCache)(nil)
-var _ service.GeneratedImageURLStore = (*gatewayCache)(nil)
-var _ service.GeneratedImageRouteStore = (*gatewayCache)(nil)
+var _ openaiws.OpenAIWSSharedStateCache = (*gatewayCache)(nil)
+var _ ports.OpenAIWSAtomicGenerationCache = (*gatewayCache)(nil)
+var _ gatewaycore.GeneratedImageURLStore = (*gatewayCache)(nil)
+var _ gatewaycore.GeneratedImageRouteStore = (*gatewayCache)(nil)
 
 // Compile-time assertion: gatewayCache must implement CyberSessionBlockStore.
-var _ service.CyberSessionBlockStore = (*gatewayCache)(nil)
-var _ service.LiveCallStore = (*gatewayCache)(nil)
+var _ gatewaycore.CyberSessionBlockStore = (*gatewayCache)(nil)
+var _ gatewaycore.LiveCallStore = (*gatewayCache)(nil)
 
 const cyberSessionBlockPrefix = "cyber_session_block:"
 
@@ -380,7 +383,7 @@ func HashLiveCallID(callID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (c *gatewayCache) SaveLiveCall(ctx context.Context, record *service.LiveCallRecord, ttl time.Duration) error {
+func (c *gatewayCache) SaveLiveCall(ctx context.Context, record *gatewaycore.LiveCallRecord, ttl time.Duration) error {
 	if record == nil || record.CallHash == "" || record.CallID == "" {
 		return fmt.Errorf("invalid live call record")
 	}
@@ -422,13 +425,13 @@ func (c *gatewayCache) SaveLiveCall(ctx context.Context, record *service.LiveCal
 	return err
 }
 
-func (c *gatewayCache) GetLiveCall(ctx context.Context, callHash string) (*service.LiveCallRecord, error) {
+func (c *gatewayCache) GetLiveCall(ctx context.Context, callHash string) (*gatewaycore.LiveCallRecord, error) {
 	values, err := c.rdb.HGetAll(ctx, liveCallKey(callHash)).Result()
 	if err != nil {
 		return nil, err
 	}
 	if len(values) == 0 {
-		return nil, service.ErrLiveCallNotFound
+		return nil, appscheduler.ErrLiveCallNotFound
 	}
 	parseInt := func(field string) int64 {
 		value, _ := strconv.ParseInt(values[field], 10, 64)
@@ -436,7 +439,7 @@ func (c *gatewayCache) GetLiveCall(ctx context.Context, callHash string) (*servi
 	}
 	createdAt := time.UnixMilli(parseInt("created_at"))
 	expiresAt := time.UnixMilli(parseInt("expires_at"))
-	record := &service.LiveCallRecord{
+	record := &gatewaycore.LiveCallRecord{
 		CallID:                values["call_id"],
 		CallHash:              callHash,
 		AccountID:             parseInt("account_id"),
@@ -472,7 +475,7 @@ func (c *gatewayCache) ClaimLiveController(ctx context.Context, callHash, contro
 func (c *gatewayCache) GetLiveController(ctx context.Context, callHash string) (string, error) {
 	value, err := c.rdb.HGet(ctx, liveCallKey(callHash), "controller").Result()
 	if err == redis.Nil {
-		return "", service.ErrLiveCallNotFound
+		return "", appscheduler.ErrLiveCallNotFound
 	}
 	return value, err
 }

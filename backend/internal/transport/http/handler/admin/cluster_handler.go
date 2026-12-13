@@ -5,18 +5,19 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/cluster"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 )
 
 type ClusterHandler struct {
-	service        *service.ClusterService
-	releaseService *service.ClusterReleaseService
+	service        *cluster.ClusterService
+	releaseService *cluster.ClusterReleaseService
 }
 
-func NewClusterHandler(clusterService *service.ClusterService, releaseService *service.ClusterReleaseService) *ClusterHandler {
+func NewClusterHandler(clusterService *cluster.ClusterService, releaseService *cluster.ClusterReleaseService) *ClusterHandler {
 	return &ClusterHandler{service: clusterService, releaseService: releaseService}
 }
 
@@ -65,7 +66,7 @@ func (h *ClusterHandler) CreateRollout(c *gin.Context) {
 	if subject, ok := middleware2.GetAuthSubjectFromContext(c); ok {
 		actorID = subject.UserID
 	}
-	rollout, err := h.releaseService.CreateRollout(c.Request.Context(), service.CreateClusterRolloutInput{
+	rollout, err := h.releaseService.CreateRollout(c.Request.Context(), domain.CreateClusterRolloutInput{
 		TargetVersion: req.TargetVersion,
 		CreatedBy:     actorID,
 	})

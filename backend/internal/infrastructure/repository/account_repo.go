@@ -14,10 +14,12 @@ import (
 	"database/sql"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
-// accountRepository 实现 service.AccountRepository 接口。
+// accountRepository 实现 ports.AccountRepository 接口。
 // 提供 AI API 账户的完整数据访问功能。
 //
 // 设计说明：
@@ -31,7 +33,7 @@ type accountRepository struct {
 	// 确保粘性会话能及时感知账号不可用状态。
 	// Used to proactively sync account snapshot to cache when status changes,
 	// ensuring sticky sessions can promptly detect unavailable accounts.
-	schedulerCache service.SchedulerCache
+	schedulerCache ports.SchedulerCache
 }
 
 var schedulerNeutralExtraKeyPrefixes = []string{
@@ -45,17 +47,17 @@ var schedulerNeutralExtraKeyPrefixes = []string{
 	"upstream_billing_probe",
 	"ollama_cloud_usage",
 	"openai_location_",
-	service.OAuthSupportedModelsExtraKey,
-	service.OpenAIOAuthSupportedModelsExtraKey,
+	domain.OAuthSupportedModelsExtraKey,
+	domain.OpenAIOAuthSupportedModelsExtraKey,
 }
 
 var schedulerNeutralExtraKeys = map[string]struct{}{
 	"codex_usage_updated_at":                     {},
 	"grok_billing_snapshot":                      {},
-	service.OpenAIQuotaCreditsSnapshotKey:        {},
+	openaiupstream.OpenAIQuotaCreditsSnapshotKey: {},
 	"session_window_utilization":                 {},
-	service.AccountQualityOriginalGroupsExtraKey: {},
-	service.AccountQualityRoutingGroupExtraKey:   {},
+	domain.AccountQualityOriginalGroupsExtraKey:  {},
+	domain.AccountQualityRoutingGroupExtraKey:    {},
 	"account_quality_status":                     {},
 	"account_quality_consecutive_failures":       {},
 	"account_quality_consecutive_passes":         {},
@@ -67,18 +69,18 @@ const postgresParameterBatchSize = 50000
 
 // NewAccountRepository 创建账户仓储实例。
 // 这是对外暴露的构造函数，返回接口类型以便于依赖注入。
-func NewAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCache service.SchedulerCache) service.AccountRepository {
+func NewAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCache ports.SchedulerCache) ports.AccountRepository {
 	return newAccountRepositoryWithSQL(client, sqlDB, schedulerCache)
 }
 
 // NewAdminAccountRepository exposes the account repository's atomic duplication capability
 // as an explicit dependency of the admin service.
-func NewAdminAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCache service.SchedulerCache) service.AdminAccountRepository {
+func NewAdminAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCache ports.SchedulerCache) ports.AdminAccountRepository {
 	return newAccountRepositoryWithSQL(client, sqlDB, schedulerCache)
 }
 
 // newAccountRepositoryWithSQL 是内部构造函数，支持依赖注入 SQL 执行器。
 // 这种设计便于单元测试时注入 mock 对象。
-func newAccountRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor, schedulerCache service.SchedulerCache) *accountRepository {
+func newAccountRepositoryWithSQL(client *dbent.Client, sqlq sqlExecutor, schedulerCache ports.SchedulerCache) *accountRepository {
 	return &accountRepository{client: client, sql: sqlq, schedulerCache: schedulerCache}
 }

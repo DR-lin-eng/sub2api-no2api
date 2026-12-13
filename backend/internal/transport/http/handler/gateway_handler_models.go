@@ -7,7 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
@@ -25,7 +26,7 @@ import (
 func (h *GatewayHandler) Models(c *gin.Context) {
 	apiKey, _ := middleware2.GetAPIKeyFromContext(c)
 	if apiKey != nil && len(apiKey.GroupBindings) > 0 {
-		bindings := service.EligibleAPIKeyGroupBindings(apiKey)
+		bindings := domain.EligibleAPIKeyGroupBindings(apiKey)
 		if len(bindings) != 1 || len(apiKey.GroupBindings) > 1 {
 			models, platform := h.apiKeyBindingsAvailableModels(c.Request.Context(), bindings)
 			if forcedPlatform, ok := middleware2.GetForcePlatformFromContext(c); ok && strings.TrimSpace(forcedPlatform) != "" {
@@ -47,26 +48,26 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		platform = forcedPlatform
 	}
 
-	if platform == service.PlatformComposite {
+	if platform == domain.PlatformComposite {
 		availableModels := h.compositeAvailableModels(c.Request.Context(), groupID, true)
 		if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
 			source := availableModels
 			if len(source) == 0 {
-				source = defaultModelIDsForPlatform(service.PlatformComposite)
+				source = defaultModelIDsForPlatform(domain.PlatformComposite)
 			}
-			writeAllowlistedModelsList(c, service.PlatformComposite, apiKey.Group.ModelAllowlist.FilterForListing(source))
+			writeAllowlistedModelsList(c, domain.PlatformComposite, apiKey.Group.ModelAllowlist.FilterForListing(source))
 			return
 		}
 		if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
-			availableModels = filterModelsByCustomList(availableModels, defaultModelIDsForPlatform(service.PlatformComposite), apiKey.Group.ModelsListConfig.Models)
-			writeCustomModelsList(c, service.PlatformComposite, availableModels)
+			availableModels = filterModelsByCustomList(availableModels, defaultModelIDsForPlatform(domain.PlatformComposite), apiKey.Group.ModelsListConfig.Models)
+			writeCustomModelsList(c, domain.PlatformComposite, availableModels)
 			return
 		}
 		if len(availableModels) > 0 {
-			writeModelsList(c, service.PlatformComposite, availableModels)
+			writeModelsList(c, domain.PlatformComposite, availableModels)
 			return
 		}
-		writeModelsList(c, service.PlatformComposite, defaultModelIDsForPlatform(service.PlatformComposite))
+		writeModelsList(c, domain.PlatformComposite, defaultModelIDsForPlatform(domain.PlatformComposite))
 		return
 	}
 
@@ -79,7 +80,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 	}
 	if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
 		fallbackModels := defaultModelIDsForPlatform(platform)
-		if platform == service.PlatformOpenAI && availableModels != nil {
+		if platform == domain.PlatformOpenAI && availableModels != nil {
 			fallbackModels = nil
 		}
 		availableModels = filterModelsByCustomList(customModelsListSource(platform, availableModels, fallbackModels), fallbackModels, apiKey.Group.ModelsListConfig.Models)
@@ -87,34 +88,34 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		return
 	}
 
-	if len(availableModels) > 0 || (platform == service.PlatformOpenAI && availableModels != nil) {
+	if len(availableModels) > 0 || (platform == domain.PlatformOpenAI && availableModels != nil) {
 		writeModelsList(c, platform, availableModels)
 		return
 	}
 
 	// Fallback to default models
-	if platform == service.PlatformOpenAI {
+	if platform == domain.PlatformOpenAI {
 		writeModelsListResponse(c, openai.DefaultModels)
 		return
 	}
 
-	if platform == service.PlatformGemini {
+	if platform == domain.PlatformGemini {
 		writeModelsListResponse(c, geminicli.DefaultModels)
 		return
 	}
-	if platform == service.PlatformTypeSafe {
+	if platform == domain.PlatformTypeSafe {
 		writeModelsList(c, platform, []string{"jev-latest"})
 		return
 	}
-	if platform == service.PlatformGrok {
+	if platform == domain.PlatformGrok {
 		writeGrokModelsList(c, xai.DefaultModelIDs())
 		return
 	}
-	if platform == service.PlatformMultimodal {
+	if platform == domain.PlatformMultimodal {
 		writeModelsList(c, platform, defaultModelIDsForPlatform(platform))
 		return
 	}
-	if service.IsCNProvider(platform) || platform == service.PlatformOllamaCloud {
+	if domain.IsCNProvider(platform) || platform == domain.PlatformOllamaCloud {
 		writeModelsList(c, platform, defaultModelIDsForPlatform(platform))
 		return
 	}
@@ -122,10 +123,10 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 	writeModelsListResponse(c, claude.DefaultModels)
 }
 
-func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bindings []service.APIKeyGroupBinding) ([]string, string) {
+func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bindings []domain.APIKeyRuntimeGroupBinding) ([]string, string) {
 	seen := make(map[string]struct{})
 	models := make([]string, 0)
-	platform := service.PlatformAnthropic
+	platform := domain.PlatformAnthropic
 	loaded := make(map[int64][]string, len(bindings))
 	for i := range bindings {
 		group := bindings[i].Group
@@ -136,13 +137,13 @@ func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bind
 		groupID := group.ID
 		groupModels, ok := loaded[groupID]
 		if !ok {
-			if group.Platform == service.PlatformComposite {
+			if group.Platform == domain.PlatformComposite {
 				groupModels = h.compositeAvailableModels(ctx, &groupID, true)
 			} else {
 				catalog, _ := h.gatewayService.GroupModelCatalog(ctx, &groupID)
 				var linked bool
 				groupModels, linked = catalog[group.Platform]
-				if linked && len(groupModels) == 0 && (group.Platform != service.PlatformOpenAI || groupModels == nil) {
+				if linked && len(groupModels) == 0 && (group.Platform != domain.PlatformOpenAI || groupModels == nil) {
 					groupModels = defaultModelIDsForPlatform(group.Platform)
 				}
 			}
@@ -150,7 +151,7 @@ func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bind
 		}
 		if group.CustomModelsListEnabled() {
 			fallback := defaultModelIDsForPlatform(group.Platform)
-			if group.Platform == service.PlatformOpenAI && groupModels != nil {
+			if group.Platform == domain.PlatformOpenAI && groupModels != nil {
 				fallback = nil
 			}
 			groupModels = filterModelsByCustomList(customModelsListSource(group.Platform, groupModels, fallback), fallback, group.ModelsListConfig.Models)
@@ -182,15 +183,15 @@ func (h *GatewayHandler) compositeAvailableModels(ctx context.Context, groupID *
 	models := make([]string, 0)
 	catalog, _ := h.gatewayService.GroupModelCatalog(ctx, groupID)
 	for _, platform := range []string{
-		service.PlatformAnthropic, service.PlatformGemini, service.PlatformOpenAI, service.PlatformAntigravity, service.PlatformGrok,
-		service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-		service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformOllamaCloud, service.PlatformTypeSafe, service.PlatformMultimodal,
+		domain.PlatformAnthropic, domain.PlatformGemini, domain.PlatformOpenAI, domain.PlatformAntigravity, domain.PlatformGrok,
+		domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax,
+		domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformOllamaCloud, domain.PlatformTypeSafe, domain.PlatformMultimodal,
 	} {
-		if platform == service.PlatformTypeSafe && !includeSystemOne {
+		if platform == domain.PlatformTypeSafe && !includeSystemOne {
 			continue
 		}
 		platformModels, linked := catalog[platform]
-		if len(platformModels) == 0 && (platform != service.PlatformOpenAI || platformModels == nil) {
+		if len(platformModels) == 0 && (platform != domain.PlatformOpenAI || platformModels == nil) {
 			if linked {
 				platformModels = defaultModelIDsForPlatform(platform)
 			}
@@ -219,16 +220,16 @@ func (h *GatewayHandler) compositeAvailableModels(ctx context.Context, groupID *
 }
 
 func writeModelsList(c *gin.Context, platform string, modelIDs []string) {
-	if platform == service.PlatformOpenAI {
+	if platform == domain.PlatformOpenAI {
 		writeOpenAIModelsList(c, modelIDs, true)
 		return
 	}
-	if platform == service.PlatformGrok {
+	if platform == domain.PlatformGrok {
 		writeGrokModelsList(c, modelIDs)
 		return
 	}
-	if platform == service.PlatformMultimodal {
-		writeOpenAIModelsListOwnedBy(c, modelIDs, service.PlatformMultimodal, true)
+	if platform == domain.PlatformMultimodal {
+		writeOpenAIModelsListOwnedBy(c, modelIDs, domain.PlatformMultimodal, true)
 		return
 	}
 	models := make([]claude.Model, 0, len(modelIDs))
@@ -244,7 +245,7 @@ func writeModelsList(c *gin.Context, platform string, modelIDs []string) {
 }
 
 func writeCustomModelsList(c *gin.Context, platform string, modelIDs []string) {
-	if platform == service.PlatformOpenAI {
+	if platform == domain.PlatformOpenAI {
 		writeOpenAIModelsList(c, modelIDs)
 		return
 	}
@@ -252,7 +253,7 @@ func writeCustomModelsList(c *gin.Context, platform string, modelIDs []string) {
 }
 
 func writeAllowlistedModelsList(c *gin.Context, platform string, modelIDs []string) {
-	if platform == service.PlatformOpenAI {
+	if platform == domain.PlatformOpenAI {
 		writeOpenAIModelsList(c, modelIDs)
 		return
 	}
@@ -396,23 +397,23 @@ func writeOpenAIModelsListOwnedBy(c *gin.Context, modelIDs []string, ownedBy str
 }
 
 func customModelsListSource(platform string, availableModels, fallbackModels []string) []string {
-	if platform == service.PlatformOpenAI && availableModels != nil {
+	if platform == domain.PlatformOpenAI && availableModels != nil {
 		return availableModels
 	}
-	if platform == service.PlatformAnthropic && len(availableModels) > 0 {
+	if platform == domain.PlatformAnthropic && len(availableModels) > 0 {
 		return mergeModelIDs(availableModels, fallbackModels)
 	}
 	return availableModels
 }
 
 func modelListingSource(platform string, availableModels, fallbackModels []string) []string {
-	if platform == service.PlatformOpenAI && availableModels != nil {
+	if platform == domain.PlatformOpenAI && availableModels != nil {
 		return availableModels
 	}
 	if len(availableModels) == 0 {
 		return fallbackModels
 	}
-	if platform == service.PlatformAnthropic {
+	if platform == domain.PlatformAnthropic {
 		return mergeModelIDs(availableModels, fallbackModels)
 	}
 	return availableModels
@@ -471,22 +472,22 @@ func customModelsListAllowsModel(availablePatterns []string, model string) bool 
 
 func defaultModelIDsForPlatform(platform string) []string {
 	switch platform {
-	case service.PlatformOpenAI:
+	case domain.PlatformOpenAI:
 		return openai.DefaultModelIDs()
-	case service.PlatformGemini:
+	case domain.PlatformGemini:
 		ids := make([]string, 0, len(geminicli.DefaultModels))
 		for _, model := range geminicli.DefaultModels {
 			ids = append(ids, model.ID)
 		}
 		return ids
-	case service.PlatformAntigravity:
+	case domain.PlatformAntigravity:
 		models := antigravity.DefaultModels()
 		ids := make([]string, 0, len(models))
 		for _, model := range models {
 			ids = append(ids, model.ID)
 		}
 		return ids
-	case service.PlatformAnthropic:
+	case domain.PlatformAnthropic:
 		ids := make([]string, 0, len(claude.DefaultModels)+len(antigravity.DefaultModels()))
 		for _, model := range claude.DefaultModels {
 			ids = append(ids, model.ID)
@@ -495,35 +496,35 @@ func defaultModelIDsForPlatform(platform string) []string {
 			ids = append(ids, model.ID)
 		}
 		return mergeModelIDs(ids, nil)
-	case service.PlatformGrok:
+	case domain.PlatformGrok:
 		return xai.DefaultModelIDs()
-	case service.PlatformMultimodal:
-		return service.DefaultMultimodalModelIDs()
-	case service.PlatformKimi:
+	case domain.PlatformMultimodal:
+		return approuting.DefaultMultimodalModelIDs()
+	case domain.PlatformKimi:
 		return []string{"kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3", "kimi-k2.7-code", "kimi-k2.7-code-highspeed", "kimi-k2.6"}
-	case service.PlatformZhipu:
+	case domain.PlatformZhipu:
 		return []string{"glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "glm-5.2", "glm-5.1", "glm-5", "glm-4.7", "glm-4.6"}
-	case service.PlatformDeepseek:
+	case domain.PlatformDeepseek:
 		return []string{"deepseek-flash", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"}
-	case service.PlatformMiniMax:
+	case domain.PlatformMiniMax:
 		return []string{"MiniMax-M3", "MiniMax-M3.1-Flash", "MiniMax-M2.7", "MiniMax-M2.5"}
-	case service.PlatformTypeSafe:
+	case domain.PlatformTypeSafe:
 		return []string{"jev-latest"}
-	case service.PlatformOpenCodeGo:
-		return service.DefaultOpenCodeGoModelIDs()
-	case service.PlatformCommandCode:
-		return service.DefaultCommandCodeModelIDs()
-	case service.PlatformOllamaCloud:
-		return service.DefaultOllamaCloudModelIDs()
-	case service.PlatformCline:
-		return service.DefaultClineModelIDs()
-	case service.PlatformComposite:
+	case domain.PlatformOpenCodeGo:
+		return approuting.DefaultOpenCodeGoModelIDs()
+	case domain.PlatformCommandCode:
+		return approuting.DefaultCommandCodeModelIDs()
+	case domain.PlatformOllamaCloud:
+		return domain.DefaultOllamaCloudModelIDs()
+	case domain.PlatformCline:
+		return approuting.DefaultClineModelIDs()
+	case domain.PlatformComposite:
 		ids := make([]string, 0)
 		seen := make(map[string]struct{})
 		for _, concretePlatform := range []string{
-			service.PlatformAnthropic, service.PlatformGemini, service.PlatformOpenAI, service.PlatformAntigravity, service.PlatformGrok,
-			service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek, service.PlatformMiniMax,
-			service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline, service.PlatformOllamaCloud, service.PlatformMultimodal,
+			domain.PlatformAnthropic, domain.PlatformGemini, domain.PlatformOpenAI, domain.PlatformAntigravity, domain.PlatformGrok,
+			domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax,
+			domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformOllamaCloud, domain.PlatformMultimodal,
 		} {
 			for _, id := range defaultModelIDsForPlatform(concretePlatform) {
 				if _, ok := seen[id]; ok {
@@ -581,7 +582,7 @@ func (h *GatewayHandler) AntigravityModels(c *gin.Context) {
 	})
 }
 
-func cloneAPIKeyWithGroup(apiKey *service.APIKey, group *service.Group) *service.APIKey {
+func cloneAPIKeyWithGroup(apiKey *domain.APIKey, group *domain.Group) *domain.APIKey {
 	if apiKey == nil || group == nil {
 		return apiKey
 	}

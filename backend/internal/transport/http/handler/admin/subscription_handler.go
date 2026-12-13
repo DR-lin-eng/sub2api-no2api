@@ -5,7 +5,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	appsubscription "github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
@@ -29,11 +32,11 @@ func toResponsePagination(p *pagination.PaginationResult) *response.PaginationRe
 
 // SubscriptionHandler handles admin subscription management
 type SubscriptionHandler struct {
-	subscriptionService *service.SubscriptionService
+	subscriptionService *appsubscription.SubscriptionService
 }
 
 // NewSubscriptionHandler creates a new admin subscription handler
-func NewSubscriptionHandler(subscriptionService *service.SubscriptionService) *SubscriptionHandler {
+func NewSubscriptionHandler(subscriptionService *appsubscription.SubscriptionService) *SubscriptionHandler {
 	return &SubscriptionHandler{
 		subscriptionService: subscriptionService,
 	}
@@ -78,7 +81,7 @@ func (h *SubscriptionHandler) List(c *gin.Context) {
 		}
 	}
 	status := c.Query("status")
-	subscriptions, pagination, err := h.subscriptionService.List(c.Request.Context(), page, pageSize, service.UserSubscriptionListFilter{
+	subscriptions, pagination, err := h.subscriptionService.List(c.Request.Context(), page, pageSize, domain.UserSubscriptionListFilter{
 		UserID:       userID,
 		GroupID:      groupID,
 		Status:       status,
@@ -151,7 +154,7 @@ func (h *SubscriptionHandler) Assign(c *gin.Context) {
 		Body AssignSubscriptionRequest `json:"body"`
 	}{Body: req}
 	execute := func(ctx context.Context) (any, error) {
-		subscription, err := h.subscriptionService.AssignSubscription(ctx, &service.AssignSubscriptionInput{
+		subscription, err := h.subscriptionService.AssignSubscription(ctx, &domain.AssignSubscriptionInput{
 			UserID: req.UserID, GroupID: req.GroupID, ValidityDays: req.ValidityDays, AssignedBy: adminID, Notes: req.Notes,
 		})
 		if err != nil {
@@ -159,8 +162,8 @@ func (h *SubscriptionHandler) Assign(c *gin.Context) {
 		}
 		return dto.UserSubscriptionFromServiceAdmin(subscription), nil
 	}
-	if c.GetString("auth_method") == service.AuditAuthMethodMCPOAuth {
-		executeAdminIdempotentJSON(c, "admin.subscriptions.assign", idempotencyPayload, service.DefaultWriteIdempotencyTTL(), execute)
+	if c.GetString("auth_method") == appauditlog.AuditAuthMethodMCPOAuth {
+		executeAdminIdempotentJSON(c, "admin.subscriptions.assign", idempotencyPayload, idempotency.DefaultWriteIdempotencyTTL(), execute)
 		return
 	}
 	result, err := execute(c.Request.Context())
@@ -183,7 +186,7 @@ func (h *SubscriptionHandler) BulkAssign(c *gin.Context) {
 	// Get admin user ID from context
 	adminID := getAdminIDFromContext(c)
 
-	result, err := h.subscriptionService.BulkAssignSubscription(c.Request.Context(), &service.BulkAssignSubscriptionInput{
+	result, err := h.subscriptionService.BulkAssignSubscription(c.Request.Context(), &appsubscription.BulkAssignSubscriptionInput{
 		UserIDs:      req.UserIDs,
 		GroupID:      req.GroupID,
 		ValidityDays: req.ValidityDays,
@@ -203,7 +206,7 @@ const subscriptionBulkActionTimeout = 2 * time.Minute
 // BulkAction applies one operation to selected subscriptions and returns each outcome.
 // POST /api/v1/admin/subscriptions/bulk-action
 func (h *SubscriptionHandler) BulkAction(c *gin.Context) {
-	var req service.BulkSubscriptionActionInput
+	var req appsubscription.BulkSubscriptionActionInput
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -212,22 +215,22 @@ func (h *SubscriptionHandler) BulkAction(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	key, err := service.NormalizeIdempotencyKey(c.GetHeader("Idempotency-Key"))
+	key, err := idempotency.NormalizeIdempotencyKey(c.GetHeader("Idempotency-Key"))
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
 	if key == "" {
-		response.ErrorFrom(c, service.ErrIdempotencyKeyRequired)
+		response.ErrorFrom(c, domain.ErrIdempotencyKeyRequired)
 		return
 	}
-	fingerprint, err := service.BuildIdempotencyFingerprint(c.Request.Method, c.FullPath(), adminActorScope(c), req)
+	fingerprint, err := idempotency.BuildIdempotencyFingerprint(c.Request.Method, c.FullPath(), adminActorScope(c), req)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	req.OperationID = service.HashIdempotencyKey(key + ":" + fingerprint)
-	executeAdminIdempotentJSONWithTimeout(c, "admin.subscriptions.bulk-action", req, service.DefaultWriteIdempotencyTTL(), subscriptionBulkActionTimeout, func(ctx context.Context) (any, error) {
+	req.OperationID = idempotency.HashIdempotencyKey(key + ":" + fingerprint)
+	executeAdminIdempotentJSONWithTimeout(c, "admin.subscriptions.bulk-action", req, idempotency.DefaultWriteIdempotencyTTL(), subscriptionBulkActionTimeout, func(ctx context.Context) (any, error) {
 		return h.subscriptionService.BulkSubscriptionAction(ctx, &req)
 	})
 }
@@ -254,7 +257,7 @@ func (h *SubscriptionHandler) Extend(c *gin.Context) {
 		SubscriptionID: subscriptionID,
 		Body:           req,
 	}
-	executeAdminIdempotentJSON(c, "admin.subscriptions.extend", idempotencyPayload, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.subscriptions.extend", idempotencyPayload, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		subscription, execErr := h.subscriptionService.ExtendSubscription(ctx, subscriptionID, req.Days)
 		if execErr != nil {
 			return nil, execErr

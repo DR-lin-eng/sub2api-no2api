@@ -10,12 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpclient"
 )
 
-func NewProxyExitInfoProber(cfg *config.Config) service.ProxyExitInfoProber {
+func NewProxyExitInfoProber(cfg *config.Config) ports.ProxyExitInfoProber {
 	insecure := false
 	allowPrivate := false
 	validateResolvedIP := true
@@ -75,7 +76,7 @@ type proxyProbeService struct {
 	configuredProbeURLs []configuredProbeTarget
 }
 
-func (s *proxyProbeService) ProbeProxy(ctx context.Context, proxyURL string) (*service.ProxyExitInfo, int64, error) {
+func (s *proxyProbeService) ProbeProxy(ctx context.Context, proxyURL string) (*domain.ProxyExitInfo, int64, error) {
 	client, err := httpclient.GetClient(httpclient.Options{
 		ProxyURL:           proxyURL,
 		Timeout:            defaultProxyProbeTimeout,
@@ -112,7 +113,7 @@ func (s *proxyProbeService) ProbeProxy(ctx context.Context, proxyURL string) (*s
 	return nil, 0, fmt.Errorf("all probe URLs failed, last error: %w", lastErr)
 }
 
-func (s *proxyProbeService) probeWithURL(ctx context.Context, client *http.Client, url string, parser string) (*service.ProxyExitInfo, int64, error) {
+func (s *proxyProbeService) probeWithURL(ctx context.Context, client *http.Client, url string, parser string) (*domain.ProxyExitInfo, int64, error) {
 	startTime := time.Now()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -155,7 +156,7 @@ func (s *proxyProbeService) probeWithURL(ctx context.Context, client *http.Clien
 	}
 }
 
-func (s *proxyProbeService) parseChatGPTTrace(body []byte, latencyMs int64) (*service.ProxyExitInfo, int64, error) {
+func (s *proxyProbeService) parseChatGPTTrace(body []byte, latencyMs int64) (*domain.ProxyExitInfo, int64, error) {
 	var ip, loc string
 	for _, line := range strings.Split(string(body), "\n") {
 		key, value, found := strings.Cut(strings.TrimSpace(line), "=")
@@ -172,10 +173,10 @@ func (s *proxyProbeService) parseChatGPTTrace(body []byte, latencyMs int64) (*se
 	if ip == "" {
 		return nil, latencyMs, fmt.Errorf("chatgpt-trace: no ip= found in response")
 	}
-	return &service.ProxyExitInfo{IP: ip, CountryCode: loc}, latencyMs, nil
+	return &domain.ProxyExitInfo{IP: ip, CountryCode: loc}, latencyMs, nil
 }
 
-func (s *proxyProbeService) parseIPAPI(body []byte, latencyMs int64) (*service.ProxyExitInfo, int64, error) {
+func (s *proxyProbeService) parseIPAPI(body []byte, latencyMs int64) (*domain.ProxyExitInfo, int64, error) {
 	var ipInfo struct {
 		Status      string `json:"status"`
 		Message     string `json:"message"`
@@ -205,7 +206,7 @@ func (s *proxyProbeService) parseIPAPI(body []byte, latencyMs int64) (*service.P
 	if region == "" {
 		region = ipInfo.Region
 	}
-	return &service.ProxyExitInfo{
+	return &domain.ProxyExitInfo{
 		IP:          ipInfo.Query,
 		City:        ipInfo.City,
 		Region:      region,
@@ -214,7 +215,7 @@ func (s *proxyProbeService) parseIPAPI(body []byte, latencyMs int64) (*service.P
 	}, latencyMs, nil
 }
 
-func (s *proxyProbeService) parseIPify(body []byte, latencyMs int64) (*service.ProxyExitInfo, int64, error) {
+func (s *proxyProbeService) parseIPify(body []byte, latencyMs int64) (*domain.ProxyExitInfo, int64, error) {
 	var result struct {
 		IP string `json:"ip"`
 	}
@@ -224,7 +225,7 @@ func (s *proxyProbeService) parseIPify(body []byte, latencyMs int64) (*service.P
 	if result.IP == "" {
 		return nil, latencyMs, fmt.Errorf("ipify: no IP found in response")
 	}
-	return &service.ProxyExitInfo{
+	return &domain.ProxyExitInfo{
 		IP: result.IP,
 	}, latencyMs, nil
 }

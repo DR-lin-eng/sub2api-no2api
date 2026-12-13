@@ -8,7 +8,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -19,11 +20,11 @@ type modelPlazaHealthCache struct {
 }
 
 // NewModelPlazaHealthCache creates a Redis-backed cache for Model Plaza passive health snapshots.
-func NewModelPlazaHealthCache(rdb *redis.Client) service.ModelPlazaHealthCache {
+func NewModelPlazaHealthCache(rdb *redis.Client) ports.ModelPlazaHealthCache {
 	return &modelPlazaHealthCache{rdb: rdb}
 }
 
-func (c *modelPlazaHealthCache) Get(ctx context.Context) (*service.PlazaHealthSnapshot, bool) {
+func (c *modelPlazaHealthCache) Get(ctx context.Context) (*domain.PlazaHealthSnapshot, bool) {
 	if c == nil || c.rdb == nil {
 		return nil, false
 	}
@@ -33,17 +34,17 @@ func (c *modelPlazaHealthCache) Get(ctx context.Context) (*service.PlazaHealthSn
 	if err != nil || len(raw) == 0 {
 		return nil, false
 	}
-	var snap service.PlazaHealthSnapshot
+	var snap domain.PlazaHealthSnapshot
 	if err := json.Unmarshal(raw, &snap); err != nil {
 		return nil, false
 	}
 	if snap.Groups == nil {
-		snap.Groups = map[int64]*service.PlazaGroupHealth{}
+		snap.Groups = map[int64]*domain.PlazaGroupHealth{}
 	}
 	return &snap, true
 }
 
-func (c *modelPlazaHealthCache) Set(ctx context.Context, snap *service.PlazaHealthSnapshot, ttl time.Duration) {
+func (c *modelPlazaHealthCache) Set(ctx context.Context, snap *domain.PlazaHealthSnapshot, ttl time.Duration) {
 	if c == nil || c.rdb == nil || snap == nil {
 		return
 	}
@@ -63,7 +64,7 @@ type modelPlazaHealthRepository struct {
 }
 
 // NewModelPlazaHealthRepository creates a PostgreSQL-backed passive health repository for Model Plaza.
-func NewModelPlazaHealthRepository(db *sql.DB) service.ModelPlazaHealthRepository {
+func NewModelPlazaHealthRepository(db *sql.DB) ports.ModelPlazaHealthRepository {
 	return &modelPlazaHealthRepository{db: db}
 }
 
@@ -72,7 +73,7 @@ func NewModelPlazaHealthRepository(db *sql.DB) service.ModelPlazaHealthRepositor
 func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 	ctx context.Context,
 	start60m, start15m, end time.Time,
-) ([]service.ModelPlazaSuccessAggRow, []service.ModelPlazaFailureAggRow, error) {
+) ([]domain.ModelPlazaSuccessAggRow, []domain.ModelPlazaFailureAggRow, error) {
 	if r == nil || r.db == nil || !end.After(start60m) {
 		return nil, nil, nil
 	}
@@ -146,10 +147,10 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 	}
 	defer func() { _ = sRows.Close() }()
 
-	var successes []service.ModelPlazaSuccessAggRow
+	var successes []domain.ModelPlazaSuccessAggRow
 	for sRows.Next() {
 		var (
-			row            service.ModelPlazaSuccessAggRow
+			row            domain.ModelPlazaSuccessAggRow
 			p50TTFT15m     sql.NullFloat64
 			p95TTFT15m     sql.NullFloat64
 			p50TTFT60m     sql.NullFloat64
@@ -221,9 +222,9 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 	}
 	defer func() { _ = fRows.Close() }()
 
-	var failures []service.ModelPlazaFailureAggRow
+	var failures []domain.ModelPlazaFailureAggRow
 	for fRows.Next() {
-		var row service.ModelPlazaFailureAggRow
+		var row domain.ModelPlazaFailureAggRow
 		if err := fRows.Scan(&row.GroupID, &row.ModelKey, &row.Fail15m, &row.Fail60m); err != nil {
 			return nil, nil, fmt.Errorf("scan model plaza passive health failure row: %w", err)
 		}
@@ -240,7 +241,7 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthWindow(
 func (r *modelPlazaHealthRepository) QueryPassiveHealthBuckets6h(
 	ctx context.Context,
 	start6h, end time.Time,
-) ([]service.ModelPlazaBucketRow, error) {
+) ([]domain.ModelPlazaBucketRow, error) {
 	if r == nil || r.db == nil || !end.After(start6h) {
 		return nil, nil
 	}
@@ -265,9 +266,9 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthBuckets6h(
 	}
 	defer func() { _ = sRows.Close() }()
 
-	var out []service.ModelPlazaBucketRow
+	var out []domain.ModelPlazaBucketRow
 	for sRows.Next() {
-		var row service.ModelPlazaBucketRow
+		var row domain.ModelPlazaBucketRow
 		if err := sRows.Scan(&row.GroupID, &row.ModelKey, &row.BucketIndex, &row.SuccessCount); err != nil {
 			return nil, fmt.Errorf("scan model plaza passive health 6h success bucket: %w", err)
 		}
@@ -300,7 +301,7 @@ func (r *modelPlazaHealthRepository) QueryPassiveHealthBuckets6h(
 	defer func() { _ = fRows.Close() }()
 
 	for fRows.Next() {
-		var row service.ModelPlazaBucketRow
+		var row domain.ModelPlazaBucketRow
 		if err := fRows.Scan(&row.GroupID, &row.ModelKey, &row.BucketIndex, &row.FailureCount); err != nil {
 			return nil, fmt.Errorf("scan model plaza passive health 6h failure bucket: %w", err)
 		}

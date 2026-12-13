@@ -89,14 +89,22 @@ describe('frontend architecture boundaries', () => {
     expect(messages).toEqual([])
   })
 
-  it('requires a migrated import to be removed from the exact baseline', () => {
-    const messages = verify('export {}', 'src/common/widgets/data/SubscriptionProgressMini.vue')
+  it('rejects re-exports of the retired barrels through relative paths', () => {
+    expect(verify("export * from '../../../api/admin'", 'src/features/keys/presentation/old.ts'))
+      .toMatchObject([{ messageId: 'legacy' }])
+  })
 
-    expect(messages).toEqual([
-      expect.objectContaining({
-        messageId: 'staleBaseline',
-        ruleId: 'architecture/no-new-debt',
-      }),
-    ])
+  it('rejects even formerly exempt static and dynamic imports', () => {
+    const legacy = verify(
+      "import { useSubscriptionStore } from '@/stores'",
+      'src/common/widgets/data/SubscriptionProgressMini.vue',
+    )
+    const crossFeature = verify(
+      "import('@/features/admin-settings/presentation/widgets/ErrorPassthroughRulesDialog.vue')",
+      'src/features/admin-accounts/presentation/pages/AccountsPage.vue',
+    )
+
+    expect(legacy).toMatchObject([{ messageId: 'legacy' }])
+    expect(crossFeature).toMatchObject([{ messageId: 'crossFeature' }])
   })
 })

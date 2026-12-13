@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	"github.com/gin-gonic/gin"
 )
@@ -126,7 +126,7 @@ func adminScopeRouteKey(c *gin.Context) (string, bool) {
 
 // enforceAdminKeyResourceScope applies the key's resource policy. It runs
 // after the operation scope check and never widens what that check allowed.
-func enforceAdminKeyResourceScope(c *gin.Context, key *service.AdminAPIKey, resolver AdminResourceScopeResolver) bool {
+func enforceAdminKeyResourceScope(c *gin.Context, key *appsettings.AdminAPIKey, resolver AdminResourceScopeResolver) bool {
 	if !key.ResourceRestricted() {
 		return true
 	}

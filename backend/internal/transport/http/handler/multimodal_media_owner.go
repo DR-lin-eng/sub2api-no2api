@@ -4,12 +4,12 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 )
 
-func (h *OpenAIGatewayHandler) ResolveMultimodalVideoTaskOwner(ctx context.Context, apiKey *service.APIKey, requestID string) (int64, error) {
+func (h *OpenAIGatewayHandler) ResolveMultimodalVideoTaskOwner(ctx context.Context, apiKey *domain.APIKey, requestID string) (int64, error) {
 	if h == nil || h.gatewayService == nil {
 		return 0, nil
 	}
@@ -20,7 +20,7 @@ func (h *OpenAIGatewayHandler) ResolveMultimodalVideoTaskOwner(ctx context.Conte
 // Unmatched requests retain the existing Grok composite lookup path.
 func (h *OpenAIGatewayHandler) DispatchCompositeMultimodalVideoLookup(c *gin.Context, content bool) bool {
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
-	if !ok || apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != service.PlatformComposite {
+	if !ok || apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != domain.PlatformComposite {
 		return false
 	}
 	requestID := c.Param("request_id")

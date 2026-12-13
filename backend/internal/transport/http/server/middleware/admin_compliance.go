@@ -4,12 +4,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func AdminComplianceGuard(settingService *service.SettingService) gin.HandlerFunc {
+func AdminComplianceGuard(settingService *appsettings.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if settingService == nil || isAdminComplianceBypassPath(c.Request.URL.Path) {
 			c.Next()
@@ -36,11 +36,11 @@ func AdminComplianceGuard(settingService *service.SettingService) gin.HandlerFun
 			"code":    "ADMIN_COMPLIANCE_ACK_REQUIRED",
 			"message": "administrator compliance acknowledgement is required",
 			"metadata": gin.H{
-				"version":          service.AdminComplianceVersion,
-				"document_path_zh": service.AdminComplianceDocumentPathZH,
-				"document_path_en": service.AdminComplianceDocumentPathEN,
-				"document_url_zh":  service.AdminComplianceDocumentURLZH,
-				"document_url_en":  service.AdminComplianceDocumentURLEN,
+				"version":          appsettings.AdminComplianceVersion,
+				"document_path_zh": appsettings.AdminComplianceDocumentPathZH,
+				"document_path_en": appsettings.AdminComplianceDocumentPathEN,
+				"document_url_zh":  appsettings.AdminComplianceDocumentURLZH,
+				"document_url_en":  appsettings.AdminComplianceDocumentURLEN,
 			},
 		})
 		c.Abort()

@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appmedia "github.com/DR-lin-eng/sub2api-no2api/internal/application/media"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/dgraph-io/ristretto"
 	"github.com/redis/go-redis/v9"
 )
@@ -26,7 +28,7 @@ type imageTaskStore struct {
 	terminalCacheTTL   time.Duration
 }
 
-func NewImageTaskStore(rdb *redis.Client) service.ImageTaskStore {
+func NewImageTaskStore(rdb *redis.Client) ports.ImageTaskStore {
 	store := &imageTaskStore{
 		rdb:                rdb,
 		processingCacheTTL: imageTaskProcessingCacheTTL,
@@ -43,13 +45,13 @@ func NewImageTaskStore(rdb *redis.Client) service.ImageTaskStore {
 	return store
 }
 
-func (s *imageTaskStore) Save(ctx context.Context, task *service.ImageTaskRecord, ttl time.Duration) error {
+func (s *imageTaskStore) Save(ctx context.Context, task *domain.ImageTaskRecord, ttl time.Duration) error {
 	data, err := json.Marshal(task)
 	if err != nil {
 		return err
 	}
-	if len(data) > service.MaxImageTaskRecordBytes {
-		return fmt.Errorf("image task record exceeds %d bytes", service.MaxImageTaskRecordBytes)
+	if len(data) > appmedia.MaxImageTaskRecordBytes {
+		return fmt.Errorf("image task record exceeds %d bytes", appmedia.MaxImageTaskRecordBytes)
 	}
 	if err := s.rdb.Set(ctx, imageTaskKey(task.ID), data, ttl).Err(); err != nil {
 		return err
@@ -58,11 +60,11 @@ func (s *imageTaskStore) Save(ctx context.Context, task *service.ImageTaskRecord
 	return nil
 }
 
-func (s *imageTaskStore) Get(ctx context.Context, id string) (*service.ImageTaskRecord, error) {
+func (s *imageTaskStore) Get(ctx context.Context, id string) (*domain.ImageTaskRecord, error) {
 	id = strings.TrimSpace(id)
 	if s.l1 != nil {
 		if value, ok := s.l1.Get(id); ok {
-			if task, ok := value.(*service.ImageTaskRecord); ok {
+			if task, ok := value.(*domain.ImageTaskRecord); ok {
 				return cloneImageTaskRecord(task), nil
 			}
 		}
@@ -70,7 +72,7 @@ func (s *imageTaskStore) Get(ctx context.Context, id string) (*service.ImageTask
 	data, err := s.rdb.Get(ctx, imageTaskKey(id)).Bytes()
 	if err != nil {
 		if err == redis.Nil {
-			return nil, service.ErrImageTaskNotFound
+			return nil, appmedia.ErrImageTaskNotFound
 		}
 		return nil, err
 	}
@@ -82,15 +84,15 @@ func (s *imageTaskStore) Get(ctx context.Context, id string) (*service.ImageTask
 	return task, nil
 }
 
-func decodeImageTask(data []byte) (*service.ImageTaskRecord, error) {
-	var task service.ImageTaskRecord
+func decodeImageTask(data []byte) (*domain.ImageTaskRecord, error) {
+	var task domain.ImageTaskRecord
 	if err := json.Unmarshal(data, &task); err != nil {
 		return nil, err
 	}
 	return &task, nil
 }
 
-func cloneImageTaskRecord(task *service.ImageTaskRecord) *service.ImageTaskRecord {
+func cloneImageTaskRecord(task *domain.ImageTaskRecord) *domain.ImageTaskRecord {
 	if task == nil {
 		return nil
 	}
@@ -104,7 +106,7 @@ func cloneImageTaskRecord(task *service.ImageTaskRecord) *service.ImageTaskRecor
 	return &cloned
 }
 
-func (s *imageTaskStore) cache(task *service.ImageTaskRecord, cost int) {
+func (s *imageTaskStore) cache(task *domain.ImageTaskRecord, cost int) {
 	if s == nil || s.l1 == nil || task == nil || cost <= 0 {
 		return
 	}
@@ -112,7 +114,7 @@ func (s *imageTaskStore) cache(task *service.ImageTaskRecord, cost int) {
 	if ttl <= 0 {
 		ttl = imageTaskProcessingCacheTTL
 	}
-	if task.Status == service.ImageTaskStatusCompleted || task.Status == service.ImageTaskStatusFailed {
+	if task.Status == appmedia.ImageTaskStatusCompleted || task.Status == appmedia.ImageTaskStatusFailed {
 		ttl = s.terminalCacheTTL
 		if ttl <= 0 {
 			ttl = imageTaskTerminalCacheTTL

@@ -7,7 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/migrationhttp"
 
@@ -16,11 +20,11 @@ import (
 
 // NewAdminAuthMiddleware 创建管理员认证中间件
 func NewAdminAuthMiddleware(
-	authService *service.AuthService,
-	userService *service.UserService,
-	settingService *service.SettingService,
-	auditService *service.AuditLogService,
-	resourceScopes *service.AdminResourceScopeService,
+	authService *identity.AuthService,
+	userService *identity.UserService,
+	settingService *appsettings.SettingService,
+	auditService *appauditlog.AuditLogService,
+	resourceScopes *appadmin.AdminResourceScopeService,
 ) AdminAuthMiddleware {
 	var resolver AdminResourceScopeResolver
 	if resourceScopes != nil {
@@ -34,10 +38,10 @@ func NewAdminAuthMiddleware(
 // 1. Admin API Key: x-api-key: <admin-api-key>
 // 2. JWT Token: Authorization: Bearer <jwt-token> (需要管理员角色)
 func adminAuth(
-	authService *service.AuthService,
-	userService *service.UserService,
-	settingService *service.SettingService,
-	auditService *service.AuditLogService,
+	authService *identity.AuthService,
+	userService *identity.UserService,
+	settingService *appsettings.SettingService,
+	auditService *appauditlog.AuditLogService,
 	resourceScopes AdminResourceScopeResolver,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -134,8 +138,8 @@ func extractJWTFromWebSocketSubprotocol(c *gin.Context) string {
 func validateAdminAPIKey(
 	c *gin.Context,
 	key string,
-	settingService *service.SettingService,
-	userService *service.UserService,
+	settingService *appsettings.SettingService,
+	userService *identity.UserService,
 	resourceScopes AdminResourceScopeResolver,
 ) bool {
 	if settingService == nil {
@@ -205,16 +209,16 @@ func adminAPIKeyRequestAllowed(c *gin.Context, scopes []string, fullAccess bool)
 	required := adminAPIKeyRequiredScope(c.Request.Method, path)
 	// Confirmed full-access keys cover ordinary read/write families; secret
 	// material still requires its explicit scope.
-	if fullAccess && required != service.AdminAPIKeyScopeRedeemSecrets {
+	if fullAccess && required != appsettings.AdminAPIKeyScopeRedeemSecrets {
 		return true
 	}
 	for _, scope := range scopes {
 		// This endpoint exposes provider email addresses and local account IDs,
 		// so the broad admin.read scope is intentionally insufficient.
-		if path == "/api/v1/admin/account-quality/degraded-accounts" && scope == service.AdminAPIKeyScopeRead {
+		if path == "/api/v1/admin/account-quality/degraded-accounts" && scope == appsettings.AdminAPIKeyScopeRead {
 			continue
 		}
-		if scope == required || scope == service.AdminAPIKeyScopeRead && strings.HasSuffix(required, ".read") || scope == service.AdminAPIKeyScopeWrite && strings.HasSuffix(required, ".write") {
+		if scope == required || scope == appsettings.AdminAPIKeyScopeRead && strings.HasSuffix(required, ".read") || scope == appsettings.AdminAPIKeyScopeWrite && strings.HasSuffix(required, ".write") {
 			return true
 		}
 	}
@@ -224,7 +228,7 @@ func adminAPIKeyRequestAllowed(c *gin.Context, scopes []string, fullAccess bool)
 func adminAPIKeyRequiredScope(method, path string) string {
 	if strings.EqualFold(method, http.MethodGet) && path == "/api/v1/admin/redeem-codes/export" ||
 		strings.EqualFold(method, http.MethodPost) && path == "/api/v1/admin/redeem-codes/export-generated" {
-		return service.AdminAPIKeyScopeRedeemSecrets
+		return appsettings.AdminAPIKeyScopeRedeemSecrets
 	}
 	read := strings.EqualFold(method, http.MethodGet) ||
 		strings.EqualFold(method, http.MethodHead) ||
@@ -235,28 +239,28 @@ func adminAPIKeyRequiredScope(method, path string) string {
 	}
 	switch {
 	case strings.HasPrefix(path, "/api/v1/admin/users"):
-		return service.AdminAPIKeyScopeUsersRead[:len(service.AdminAPIKeyScopeUsersRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeUsersRead[:len(appsettings.AdminAPIKeyScopeUsersRead)-len(".read")] + verb
 	case strings.HasPrefix(path, "/api/v1/admin/accounts"):
-		return service.AdminAPIKeyScopeAccountsRead[:len(service.AdminAPIKeyScopeAccountsRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeAccountsRead[:len(appsettings.AdminAPIKeyScopeAccountsRead)-len(".read")] + verb
 	case strings.HasPrefix(path, "/api/v1/admin/account-inspection"):
-		return service.AdminAPIKeyScopeAccountsRead[:len(service.AdminAPIKeyScopeAccountsRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeAccountsRead[:len(appsettings.AdminAPIKeyScopeAccountsRead)-len(".read")] + verb
 	case strings.HasPrefix(path, "/api/v1/admin/account-quality"):
-		return service.AdminAPIKeyScopeAccountsRead[:len(service.AdminAPIKeyScopeAccountsRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeAccountsRead[:len(appsettings.AdminAPIKeyScopeAccountsRead)-len(".read")] + verb
 	case strings.HasPrefix(path, "/api/v1/admin/settings"):
-		return service.AdminAPIKeyScopeSettingsRead[:len(service.AdminAPIKeyScopeSettingsRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeSettingsRead[:len(appsettings.AdminAPIKeyScopeSettingsRead)-len(".read")] + verb
 	case strings.HasPrefix(path, "/api/v1/admin/backups"):
-		return service.AdminAPIKeyScopeBackupsRead[:len(service.AdminAPIKeyScopeBackupsRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeBackupsRead[:len(appsettings.AdminAPIKeyScopeBackupsRead)-len(".read")] + verb
 	case strings.HasPrefix(path, "/api/v1/admin/system"):
-		return service.AdminAPIKeyScopeSystemRead[:len(service.AdminAPIKeyScopeSystemRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeSystemRead[:len(appsettings.AdminAPIKeyScopeSystemRead)-len(".read")] + verb
 	case strings.HasPrefix(path, "/api/v1/admin/audit"):
-		return service.AdminAPIKeyScopeAuditRead[:len(service.AdminAPIKeyScopeAuditRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeAuditRead[:len(appsettings.AdminAPIKeyScopeAuditRead)-len(".read")] + verb
 	case strings.HasPrefix(path, "/api/v1/admin/ops"):
-		return service.AdminAPIKeyScopeOpsRead[:len(service.AdminAPIKeyScopeOpsRead)-len(".read")] + verb
+		return appsettings.AdminAPIKeyScopeOpsRead[:len(appsettings.AdminAPIKeyScopeOpsRead)-len(".read")] + verb
 	default:
 		if read {
-			return service.AdminAPIKeyScopeRead
+			return appsettings.AdminAPIKeyScopeRead
 		}
-		return service.AdminAPIKeyScopeWrite
+		return appsettings.AdminAPIKeyScopeWrite
 	}
 }
 
@@ -264,15 +268,15 @@ func adminAPIKeyRequiredScope(method, path string) string {
 func validateJWTForAdmin(
 	c *gin.Context,
 	token string,
-	authService *service.AuthService,
-	userService *service.UserService,
-	settingService *service.SettingService,
-	auditService *service.AuditLogService,
+	authService *identity.AuthService,
+	userService *identity.UserService,
+	settingService *appsettings.SettingService,
+	auditService *appauditlog.AuditLogService,
 ) bool {
 	// 验证 JWT token
 	claims, err := authService.ValidateToken(token)
 	if err != nil {
-		if errors.Is(err, service.ErrTokenExpired) {
+		if errors.Is(err, identity.ErrTokenExpired) {
 			AbortWithError(c, 401, "TOKEN_EXPIRED", "Token has expired")
 			return false
 		}
@@ -283,7 +287,7 @@ func validateJWTForAdmin(
 	// 从数据库获取用户
 	user, err := userService.GetByID(c.Request.Context(), claims.UserID)
 	if err != nil {
-		if errors.Is(err, service.ErrUserNotFound) {
+		if errors.Is(err, domain.ErrUserNotFound) {
 			AbortWithError(c, 401, "USER_NOT_FOUND", "User not found")
 		} else {
 			// Keep temporary storage failures retryable; returning 401 would

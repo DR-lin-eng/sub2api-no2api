@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
@@ -48,7 +48,7 @@ func (h *SettingHandler) validateIdentitySettingsUpdate(c *gin.Context, prepared
 	// DingTalk Connect 参数验证
 	// 防御性：任何写入路径上把已废弃的 corp_restriction_policy=whitelist 入参 coerce 为 none，
 	// 避免任何直连 admin API 的客户端把死值写回 DB（前端 UI 已无此选项）。
-	req.DingTalkConnectCorpRestrictionPolicy = service.CoerceDingTalkCorpPolicyForWrite(req.DingTalkConnectCorpRestrictionPolicy)
+	req.DingTalkConnectCorpRestrictionPolicy = appsettings.CoerceDingTalkCorpPolicyForWrite(req.DingTalkConnectCorpRestrictionPolicy)
 
 	if req.DingTalkConnectEnabled {
 		req.DingTalkConnectClientID = strings.TrimSpace(req.DingTalkConnectClientID)
@@ -244,9 +244,9 @@ func (h *SettingHandler) validateIdentitySettingsUpdate(c *gin.Context, prepared
 
 		if req.WeChatConnectScopes == "" {
 			if req.WeChatConnectMPEnabled {
-				req.WeChatConnectScopes = service.DefaultWeChatConnectScopesForMode("mp")
+				req.WeChatConnectScopes = appsettings.DefaultWeChatConnectScopesForMode("mp")
 			} else {
-				req.WeChatConnectScopes = service.DefaultWeChatConnectScopesForMode(req.WeChatConnectMode)
+				req.WeChatConnectScopes = appsettings.DefaultWeChatConnectScopesForMode(req.WeChatConnectMode)
 			}
 		}
 		if req.WeChatConnectOpenEnabled || req.WeChatConnectMPEnabled {

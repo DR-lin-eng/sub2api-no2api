@@ -1,7 +1,7 @@
 package routes
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -14,7 +14,7 @@ func RegisterUserRoutes(
 	h *handler.Handlers,
 	jwtAuth middleware.JWTAuthMiddleware,
 	auditLog middleware.AuditLogMiddleware,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 	panelRateLimiter *middleware.PanelRateLimiter,
 	stepUpMiddleware ...middleware.StepUpAuthMiddleware,
 ) {

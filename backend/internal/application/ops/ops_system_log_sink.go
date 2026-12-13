@@ -15,7 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logredact"
-	redis "github.com/redis/go-redis/v9"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 )
 
 type OpsSystemLogSinkHealth struct {
@@ -30,7 +30,7 @@ type OpsSystemLogSinkHealth struct {
 
 type OpsSystemLogSink struct {
 	opsRepo     ports.OpsRepository
-	redisClient *redis.Client
+	recentLogs  RecentLogStore
 	settingRepo ports.SettingRepository
 	host        string
 
@@ -100,11 +100,11 @@ func (s *OpsSystemLogSink) flushBackoffFor(failures int) time.Duration {
 	return backoff
 }
 
-func (s *OpsSystemLogSink) ConfigureRedisOnlyStore(redisClient *redis.Client, settingRepo ports.SettingRepository) {
+func (s *OpsSystemLogSink) ConfigureRedisOnlyStore(recentLogs RecentLogStore, settingRepo ports.SettingRepository) {
 	if s == nil {
 		return
 	}
-	s.redisClient = redisClient
+	s.recentLogs = nilcontract.Normalize(recentLogs)
 	s.settingRepo = settingRepo
 }
 
@@ -143,7 +143,7 @@ func normalizeSystemLogHost(host string, err error) string {
 }
 
 func (s *OpsSystemLogSink) Start() {
-	if s == nil || (s.opsRepo == nil && s.redisClient == nil) {
+	if s == nil || (s.opsRepo == nil && s.recentLogs == nil) {
 		return
 	}
 	s.wg.Add(1)

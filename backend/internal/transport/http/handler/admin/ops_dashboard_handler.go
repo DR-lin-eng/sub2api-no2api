@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -31,7 +31,7 @@ func (h *OpsHandler) GetDashboardOverview(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  strings.TrimSpace(c.Query("platform")),
@@ -72,7 +72,7 @@ func (h *OpsHandler) GetDashboardThroughputTrend(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  strings.TrimSpace(c.Query("platform")),
@@ -140,7 +140,7 @@ func (h *OpsHandler) GetDashboardLatencyHistogram(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  strings.TrimSpace(c.Query("platform")),
@@ -181,7 +181,7 @@ func (h *OpsHandler) GetDashboardErrorTrend(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  strings.TrimSpace(c.Query("platform")),
@@ -223,7 +223,7 @@ func (h *OpsHandler) GetDashboardErrorDistribution(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  strings.TrimSpace(c.Query("platform")),
@@ -264,7 +264,7 @@ func (h *OpsHandler) GetDashboardImageGenerationStats(c *gin.Context) {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  strings.TrimSpace(c.Query("platform")),
@@ -338,15 +338,15 @@ func (h *OpsHandler) GetDashboardUserUsageStats(c *gin.Context) {
 	response.Success(c, data)
 }
 
-func parseOpsUserUsageStatsFilter(c *gin.Context) (*service.OpsUserUsageStatsFilter, error) {
+func parseOpsUserUsageStatsFilter(c *gin.Context) (*domain.OpsUserUsageStatsFilter, error) {
 	return parseOpsRankedStatsFilter(c, "24h")
 }
 
-func parseOpsOpenAITokenStatsFilter(c *gin.Context) (*service.OpsOpenAITokenStatsFilter, error) {
+func parseOpsOpenAITokenStatsFilter(c *gin.Context) (*domain.OpsOpenAITokenStatsFilter, error) {
 	return parseOpsRankedStatsFilter(c, "30d")
 }
 
-func parseOpsRankedStatsFilter(c *gin.Context, defaultTimeRange string) (*service.OpsOpenAITokenStatsFilter, error) {
+func parseOpsRankedStatsFilter(c *gin.Context, defaultTimeRange string) (*domain.OpsOpenAITokenStatsFilter, error) {
 	if c == nil {
 		return nil, fmt.Errorf("invalid request")
 	}
@@ -362,7 +362,7 @@ func parseOpsRankedStatsFilter(c *gin.Context, defaultTimeRange string) (*servic
 	end := time.Now().UTC()
 	start := end.Add(-dur)
 
-	filter := &service.OpsOpenAITokenStatsFilter{
+	filter := &domain.OpsOpenAITokenStatsFilter{
 		TimeRange: timeRange,
 		StartTime: start,
 		EndTime:   end,
@@ -446,7 +446,7 @@ func pickThroughputBucketSeconds(window time.Duration) int {
 	}
 }
 
-func parseOpsQueryMode(c *gin.Context) service.OpsQueryMode {
+func parseOpsQueryMode(c *gin.Context) domain.OpsQueryMode {
 	if c == nil {
 		return ""
 	}
@@ -455,5 +455,5 @@ func parseOpsQueryMode(c *gin.Context) service.OpsQueryMode {
 		// Empty means "use server default" (DB setting ops_query_mode_default).
 		return ""
 	}
-	return service.ParseOpsQueryMode(raw)
+	return domain.ParseOpsQueryMode(raw)
 }

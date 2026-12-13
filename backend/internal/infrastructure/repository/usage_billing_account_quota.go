@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 )
 
@@ -115,7 +115,7 @@ func buildAccountQuotaIncrementSQLs() [4]string {
 
 // incrementUsageBillingAccountQuota 累加账号配额并返回累加后的状态。hasDaily/hasWeekly 是调用方所见的
 // 账号日/周上限设置，只决定先执行哪条语句；该语句的附加条件不成立而命中 0 行时，再执行同时包含日、周维度的语句。
-func incrementUsageBillingAccountQuotaWithLimits(ctx context.Context, tx *sql.Tx, accountID int64, amount float64, hasDaily, hasWeekly bool) (*service.AccountQuotaState, error) {
+func incrementUsageBillingAccountQuotaWithLimits(ctx context.Context, tx *sql.Tx, accountID int64, amount float64, hasDaily, hasWeekly bool) (*domain.AccountQuotaState, error) {
 	index := accountQuotaIncrementSQLIndex(hasDaily, hasWeekly)
 	fullIndex := accountQuotaIncrementSQLIndex(true, true)
 	state, err := execAccountQuotaIncrement(ctx, tx, accountQuotaIncrementSQLs[index], accountID, amount)
@@ -129,7 +129,7 @@ func incrementUsageBillingAccountQuotaWithLimits(ctx context.Context, tx *sql.Tx
 		}
 	}
 	if state == nil {
-		return nil, service.ErrAccountNotFound
+		return nil, domain.ErrAccountNotFound
 	}
 	// 任意维度额度在本次递增中从"未超"跨越到"已超"时，必须刷新调度快照，
 	// 否则 Redis 中缓存的 Account 仍显示旧的 used 值，后续请求会继续选中本账号，
@@ -140,7 +140,7 @@ func incrementUsageBillingAccountQuotaWithLimits(ctx context.Context, tx *sql.Tx
 	crossedDaily := state.DailyLimit > 0 && state.DailyUsed >= state.DailyLimit && (state.DailyUsed-amount) < state.DailyLimit
 	crossedWeekly := state.WeeklyLimit > 0 && state.WeeklyUsed >= state.WeeklyLimit && (state.WeeklyUsed-amount) < state.WeeklyLimit
 	if crossedTotal || crossedDaily || crossedWeekly {
-		if err := enqueueSchedulerOutbox(ctx, tx, service.SchedulerOutboxEventAccountChanged, &accountID, nil, nil); err != nil {
+		if err := enqueueSchedulerOutbox(ctx, tx, domain.SchedulerOutboxEventAccountChanged, &accountID, nil, nil); err != nil {
 			logger.LegacyPrintf("repository.usage_billing", "[SchedulerOutbox] enqueue quota exceeded failed: account=%d err=%v", accountID, err)
 			return nil, err
 		}
@@ -149,15 +149,15 @@ func incrementUsageBillingAccountQuotaWithLimits(ctx context.Context, tx *sql.Tx
 }
 
 // execAccountQuotaIncrement 执行一条账号配额累加语句，未命中任何行时返回 nil 状态。
-func execAccountQuotaIncrement(ctx context.Context, tx *sql.Tx, query string, accountID int64, amount float64) (*service.AccountQuotaState, error) {
+func execAccountQuotaIncrement(ctx context.Context, tx *sql.Tx, query string, accountID int64, amount float64) (*domain.AccountQuotaState, error) {
 	rows, err := tx.QueryContext(ctx, query, amount, accountID)
 	if err != nil {
 		return nil, err
 	}
 
-	var state *service.AccountQuotaState
+	var state *domain.AccountQuotaState
 	if rows.Next() {
-		state = &service.AccountQuotaState{}
+		state = &domain.AccountQuotaState{}
 		if err := rows.Scan(
 			&state.TotalUsed, &state.TotalLimit,
 			&state.DailyUsed, &state.DailyLimit,

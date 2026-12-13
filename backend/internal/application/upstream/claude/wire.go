@@ -6,13 +6,12 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/oauth"
 	"github.com/google/wire"
-	redis "github.com/redis/go-redis/v9"
 )
 
 // ProvideOAuthService creates the Claude OAuth service with Redis-backed flow state.
-func ProvideOAuthService(proxyRepo ports.ProxyRepository, oauthClient ports.ClaudeOAuthClient, redisClient *redis.Client, cfg *config.Config) *OAuthService {
+func ProvideOAuthService(proxyRepo ports.ProxyRepository, oauthClient ports.ClaudeOAuthClient, sessionStore *oauth.SessionStore, cfg *config.Config) *OAuthService {
 	return &OAuthService{
-		sessionStore: oauth.NewRedisSessionStore(redisClient),
+		sessionStore: sessionStore,
 		proxyRepo:    proxyRepo,
 		oauthClient:  oauthClient,
 		cfg:          cfg,

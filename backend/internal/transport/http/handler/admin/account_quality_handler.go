@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -12,20 +12,20 @@ import (
 // AccountQualityHandler exposes quality monitoring independently from the
 // account health inspection policy.
 type AccountQualityHandler struct {
-	qualityService *service.AccountQualityMonitoringService
+	qualityService *appaccounts.AccountQualityMonitoringService
 }
 
-func NewAccountQualityHandler(qualityService *service.AccountQualityMonitoringService) *AccountQualityHandler {
+func NewAccountQualityHandler(qualityService *appaccounts.AccountQualityMonitoringService) *AccountQualityHandler {
 	return &AccountQualityHandler{qualityService: qualityService}
 }
 
 func (h *AccountQualityHandler) Overview(c *gin.Context) {
 	if h == nil || h.qualityService == nil {
-		response.ErrorFrom(c, service.ErrAccountInspectionUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrAccountInspectionUnavailable)
 		return
 	}
 	page, pageSize := parseQualityPagination(c)
-	overview, err := h.qualityService.GetOverview(c.Request.Context(), service.AccountInspectionListFilter{Page: page, PageSize: pageSize, Status: strings.TrimSpace(c.Query("status")), Type: strings.TrimSpace(c.Query("type")), Search: strings.TrimSpace(c.Query("search"))})
+	overview, err := h.qualityService.GetOverview(c.Request.Context(), appaccounts.AccountInspectionListFilter{Page: page, PageSize: pageSize, Status: strings.TrimSpace(c.Query("status")), Type: strings.TrimSpace(c.Query("type")), Search: strings.TrimSpace(c.Query("search"))})
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -35,10 +35,10 @@ func (h *AccountQualityHandler) Overview(c *gin.Context) {
 
 func (h *AccountQualityHandler) UpdateSettings(c *gin.Context) {
 	if h == nil || h.qualityService == nil {
-		response.ErrorFrom(c, service.ErrAccountInspectionUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrAccountInspectionUnavailable)
 		return
 	}
-	var req service.AccountQualitySettings
+	var req appaccounts.AccountQualitySettings
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -53,14 +53,14 @@ func (h *AccountQualityHandler) UpdateSettings(c *gin.Context) {
 
 func (h *AccountQualityHandler) Run(c *gin.Context) {
 	if h == nil || h.qualityService == nil {
-		response.ErrorFrom(c, service.ErrAccountInspectionUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrAccountInspectionUnavailable)
 		return
 	}
 	if _, err := h.qualityService.StartNow(c.Request.Context(), "manual"); err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	overview, err := h.qualityService.GetOverview(c.Request.Context(), service.AccountInspectionListFilter{Page: 1, PageSize: 50})
+	overview, err := h.qualityService.GetOverview(c.Request.Context(), appaccounts.AccountInspectionListFilter{Page: 1, PageSize: 50})
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -72,7 +72,7 @@ func (h *AccountQualityHandler) Run(c *gin.Context) {
 // accounts with a recorded HTTP 401 quality/upstream error.
 func (h *AccountQualityHandler) DegradedAccounts(c *gin.Context) {
 	if h == nil || h.qualityService == nil {
-		response.ErrorFrom(c, service.ErrAccountInspectionUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrAccountInspectionUnavailable)
 		return
 	}
 	result, err := h.qualityService.ListDegradedQualityAccounts(c.Request.Context())

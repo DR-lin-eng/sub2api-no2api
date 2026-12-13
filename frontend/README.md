@@ -35,7 +35,6 @@ pnpm run build
 | `src/features/<domain>/data/datasources/` | 对应功能的请求协议、响应类型和 API 调用 |
 | `src/features/<domain>/presentation/` | 对应功能的页面、组件、交互逻辑和 Store |
 | `src/types/` | 仍被多个功能共享的协议类型和全局类型声明 |
-| `src/api/`, `src/stores/` | 迁移期兼容 barrel；只转发旧导入，不是新代码的归属位置 |
 | `src/assets/`, `src/core/themes/` | 静态资源、全局样式和专题样式 |
 
 真实的应用级入口如下：
@@ -48,7 +47,7 @@ pnpm run build
 
 ## 首屏与按需加载
 
-- i18n 启动时只加载 `base` 文案；Router 在进入页面前按路由加载 `user`、`batchImage`、`supportChat` 或 `admin` scope。新增路由或把文案移入独立语言文件时，同步更新 `src/core/i18n/index.ts` 的路由映射和 scope 测试。
+- i18n 启动只加载 `base`。管理路由复用 `user` 和 `admin`，账号、设置、运维另有 `adminAccounts`、`adminSettings`、`adminOps`，被其他功能复用的词条也按实际消费路由加载。`src/core/i18n/index.ts` 定义加载映射，`routeLocaleCoverage.spec.ts` 用实际加载器检查每条路由及异步组件的静态文案。
 - 跨用户端和管理端复用的组件必须使用所有消费路由都能加载的词表 owner。`routeLocaleCoverage.spec.ts` 会按每条路由的实际 scope 扫描静态组件依赖，关键共享组件还应使用真实 runtime message 在中英文和用户/管理员权限组合下验证，禁止把 `admin.*` 等未加载 key 原样渲染到界面。
 - 公告、管理员合规等非必现的全局对话框使用 `defineAsyncComponent` 并只在状态需要时挂载。不要把低频弹窗或它们的重依赖静态导入应用壳层。
 - `vite.config.ts` 将 Markdown、二维码、表格虚拟化、引导、支付和导出等低频依赖拆为独立 chunk。新增重依赖后检查生产 `index.html` 的 `modulepreload`，避免它重新进入匿名用户首屏。
@@ -80,13 +79,15 @@ feature presentation -> common widgets/composables + core services/stores/utils
 - 跨 feature 协作应导入明确的 owner 文件，避免新增无归属的顶层聚合模块。
 - 认证状态通过 `features/auth/index.ts` 的稳定入口复用，敏感操作弹窗通过 `features/auth/totpStepUpDialog.ts` 单独公开；其他 feature 不得直接导入 `features/auth/presentation/`。access token 仅驻留内存，持久 refresh 凭据继续由后端 HttpOnly cookie 管理。
 - 支付协议和展示规则分别由 `features/billing/paymentContracts.ts` 与 `paymentDisplay.ts` 持有；订单/Provider 组件通过同目录的逐组件公开入口复用。其他 feature 不得直接导入 `features/billing/presentation/`。
-- `src/api/index.ts`、`src/api/admin/index.ts` 和 `src/stores/index.ts` 仅用于平滑迁移旧调用。新代码直接导入 `@/features/...` 或 `@/core/...`，不向兼容 barrel 添加新的业务边界；在旧导入全部迁移并通过回归验证前不要移除这些 barrel。
+- 导入明确的 feature 数据源、公开组件入口或 Store。顶层 `@/api`、`@/api/admin` 和 `@/stores` 已删除。
 
 复杂页面采用稳定的三段式边界：page 负责路由级加载、保存和对话框编排；feature-private widget 负责表单、表格和 tab/panel；composable/resolver 负责可测试的交互状态与纯转换。源码组织拆分使用静态 import，使子模块继续归入原路由 chunk；只有现有路由懒加载和明确的按需重依赖可以使用动态 import。
 
 所有运行时 TypeScript/Vue 模块受 ESLint 的 1500 有效行硬门禁约束，空行和注释不计入。接近上限时按领域职责拆分，不以新增全局 Store、无归属 barrel、一对一 DTO/反射层或把代码搬进 composable/datasource 来转移复杂度。
 
-ESLint 还对迁移期架构债务执行“只减不增”门禁：禁止新增 `@/api`、`@/api/admin`、`@/stores` 引用，禁止新增跨 feature 的私有 `presentation` 导入，并阻止相对路径绕过 `domain -> data -> presentation` 依赖方向。现有引用逐条记录在 `eslint/architecture-debt-baseline.cjs`；迁移一条引用时必须在同一改动中删除对应基线项，不得为新代码扩充基线。
+`eslint/architecture-boundaries.cjs` 禁止已移除的旧导入、访问其他 feature 的私有 `presentation` 以及违反分层方向的相对导入。静态导入、动态导入和重新导出都适用。
+
+从仓库根目录运行 `pnpm --dir frontend exec vite build --config vite.config.ts --manifest`，再执行 `python3 tools/check_frontend_chunks.py`。该检查读取 Vite 构建结果，确保账号弹窗、非默认设置标签、服务商弹窗、管理端词典、验证码和表格导出按需加载。
 
 ## 认证和权限
 
@@ -153,8 +154,7 @@ pnpm run typecheck
 - 使用 `@/` 别名导入 `src/` 内容。
 - 不混用 npm/yarn，不提交 `node_modules/` 和构建缓存。
 - 不在页面中创建第二套 Axios client 或 token 刷新逻辑。
-- 不在新代码中继续依赖或扩充 `@/api`、`@/api/admin`、`@/stores` 兼容 barrel。
-- 不为新增旧 barrel 或跨 feature 私有 presentation 依赖扩充 `eslint/architecture-debt-baseline.cjs`；该文件只随迁移缩小。
+- 跨 feature 共享组件或状态时通过公开入口导入。
 - 不把后端实体直接当作 UI 状态；通过类型和映射隔离可选字段与兼容字段。
 - 大页面在所属 feature 内按 page 编排、widget 展示、composable 交互和 datasource 协议拆分；保持原路由 chunk、请求时序与局部状态 owner。
 - 目录或公共约定变化时更新本 README 和最近的子目录 README。

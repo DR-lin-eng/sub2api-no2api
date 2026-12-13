@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	moduleegress "github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
@@ -23,7 +23,7 @@ type EgressHandler struct {
 	cfg       *config.Config
 }
 
-func NewEgressHandler(egressService *moduleegress.Service, heControl *moduleegress.HETunnelControlService, cfg *config.Config, settingServices ...*service.SettingService) *EgressHandler {
+func NewEgressHandler(egressService *moduleegress.Service, heControl *moduleegress.HETunnelControlService, cfg *config.Config, settingServices ...*appsettings.SettingService) *EgressHandler {
 	h := &EgressHandler{service: egressService, heControl: heControl, cfg: cfg}
 	if len(settingServices) > 0 && settingServices[0] != nil {
 		settingServices[0].SetIPv6EgressRuntimeSink(func(enabled bool) {

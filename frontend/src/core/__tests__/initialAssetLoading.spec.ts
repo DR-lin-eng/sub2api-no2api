@@ -29,6 +29,7 @@ describe('initial asset loading contract', () => {
       ['driver.js', 'vendor-onboarding'],
       ['@airwallex/components-sdk', 'vendor-airwallex'],
       ['node-forge', 'vendor-credential-crypto'],
+      ['cap-widget', 'vendor-cap-widget'],
     ]
 
     for (const [dependency, chunk] of expectedChunks) {

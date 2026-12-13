@@ -29,8 +29,10 @@ describe('admin channels modularization', () => {
   })
 
   it('keeps requests and lifecycle ownership in the route page', () => {
-    expect(pageSource).toContain('await adminAPI.channels.update')
-    expect(pageSource).toContain('await adminAPI.channels.create')
+    expect(pageSource).toContain("from '@/features/admin-channels/data/datasources/adminChannelsDatasource'")
+    expect(pageSource).not.toContain("from '@/api/admin'")
+    expect(pageSource).toContain('await channelsAPI.update')
+    expect(pageSource).toContain('await channelsAPI.create')
     expect(pageSource).toContain('onMounted(() => {')
     expect(pageSource).toContain("document.addEventListener('click', handleRuleAccountClickOutside)")
     expect(codecSource).not.toContain('adminAPI')

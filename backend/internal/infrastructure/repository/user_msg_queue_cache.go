@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/redis/go-redis/v9"
 )
@@ -89,7 +89,7 @@ type userMsgQueueCache struct {
 }
 
 // NewUserMsgQueueCache 创建用户消息队列缓存
-func NewUserMsgQueueCache(rdb *redis.Client) service.UserMsgQueueCache {
+func NewUserMsgQueueCache(rdb *redis.Client) ports.UserMsgQueueCache {
 	return &userMsgQueueCache{rdb: rdb}
 }
 

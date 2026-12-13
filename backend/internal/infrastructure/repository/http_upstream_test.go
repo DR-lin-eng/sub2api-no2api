@@ -430,7 +430,7 @@ func TestHTTPUpstreamDoAppliesGrokCLIIdentityBeforeOAuthRoundTrip(t *testing.T) 
 			cacheKey := buildCacheKey(isolation, proxyKey, accountID, protocolMode)
 
 			var capturedHeaders http.Header
-			svc.clients[cacheKey] = &upstreamClientEntry{
+			svc.storeClientLocked(cacheKey, &upstreamClientEntry{
 				client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					capturedHeaders = req.Header.Clone()
 					statusCode := http.StatusOK
@@ -447,7 +447,7 @@ func TestHTTPUpstreamDoAppliesGrokCLIIdentityBeforeOAuthRoundTrip(t *testing.T) 
 				proxyKey:     proxyKey,
 				poolKey:      buildPoolKey(settings, protocolMode),
 				protocolMode: protocolMode,
-			}
+			})
 
 			req, err := http.NewRequest(http.MethodPost, "https://cli-chat-proxy.grok.com/v1/"+endpoint, nil)
 			require.NoError(t, err)
@@ -483,7 +483,7 @@ func TestHTTPUpstreamDoFallsBackToOfficialGrokAPIOnCLIAccessDenied(t *testing.T)
 	var calls int
 	var fallbackBody []byte
 	var fallbackHeaders http.Header
-	svc.clients[cacheKey] = &upstreamClientEntry{
+	svc.storeClientLocked(cacheKey, &upstreamClientEntry{
 		client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			calls++
 			body, err := io.ReadAll(req.Body)
@@ -513,7 +513,7 @@ func TestHTTPUpstreamDoFallsBackToOfficialGrokAPIOnCLIAccessDenied(t *testing.T)
 		proxyKey:     proxyKey,
 		poolKey:      buildPoolKey(settings, protocolMode),
 		protocolMode: protocolMode,
-	}
+	})
 
 	req, err := http.NewRequest(http.MethodPost, "https://cli-chat-proxy.grok.com/v1/responses", bytes.NewReader(payload))
 	require.NoError(t, err)

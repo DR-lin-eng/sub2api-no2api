@@ -9,7 +9,10 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/proxy"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 
 	entsql "entgo.io/ent/dialect/sql"
 )
@@ -44,7 +47,7 @@ func (r *proxyRepository) selectNextActiveProxyOnExec(ctx context.Context, exec 
 			AND (expires_at IS NULL OR expires_at > $2)
 		ORDER BY id
 		FOR NO KEY UPDATE
-	`, service.StatusActive, now.UTC())
+	`, domain.StatusActive, now.UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +68,7 @@ func (r *proxyRepository) selectNextActiveProxyOnExec(ctx context.Context, exec 
 		return nil, err
 	}
 	if len(proxyIDs) == 0 {
-		return nil, service.ErrProxyAutoAssignmentNoActiveProxy
+		return nil, appsettings.ErrProxyAutoAssignmentNoActiveProxy
 	}
 
 	var parentCount int64
@@ -79,18 +82,18 @@ func (r *proxyRepository) selectNextActiveProxyOnExec(ctx context.Context, exec 
 		INSERT INTO settings (key, value, updated_at)
 		VALUES ($1, $2, NOW())
 		ON CONFLICT (key) DO NOTHING
-	`, service.SettingKeyProxyAutoAssignmentCursor, initialCursor); err != nil {
+	`, domain.SettingKeyProxyAutoAssignmentCursor, initialCursor); err != nil {
 		return nil, err
 	}
 	cursorRows, err := exec.QueryContext(ctx, `
 		SELECT value FROM settings WHERE key = $1 FOR UPDATE
-	`, service.SettingKeyProxyAutoAssignmentCursor)
+	`, domain.SettingKeyProxyAutoAssignmentCursor)
 	if err != nil {
 		return nil, err
 	}
 	if !cursorRows.Next() {
 		_ = cursorRows.Close()
-		return nil, service.ErrProxyAutoAssignmentUnavailable
+		return nil, appsettings.ErrProxyAutoAssignmentUnavailable
 	}
 	var rawCursor string
 	if err := cursorRows.Scan(&rawCursor); err != nil {
@@ -107,7 +110,7 @@ func (r *proxyRepository) selectNextActiveProxyOnExec(ctx context.Context, exec 
 	selectedID := proxyIDs[cursor%int64(len(proxyIDs))]
 	if _, err := exec.ExecContext(ctx, `
 		UPDATE settings SET value = $1, updated_at = NOW() WHERE key = $2
-	`, strconv.FormatInt(cursor+1, 10), service.SettingKeyProxyAutoAssignmentCursor); err != nil {
+	`, strconv.FormatInt(cursor+1, 10), domain.SettingKeyProxyAutoAssignmentCursor); err != nil {
 		return nil, err
 	}
 	return &selectedID, nil
@@ -142,7 +145,7 @@ func (r *proxyRepository) rebalanceActiveProxyAccountsOnExec(ctx context.Context
 			AND (expires_at IS NULL OR expires_at > $2)
 		ORDER BY id
 		FOR NO KEY UPDATE
-	`, service.StatusActive, now.UTC())
+	`, domain.StatusActive, now.UTC())
 	if err != nil {
 		return 0, err
 	}
@@ -158,7 +161,7 @@ func (r *proxyRepository) rebalanceActiveProxyAccountsOnExec(ctx context.Context
 		return 0, err
 	}
 	if activeCount == 0 {
-		return 0, service.ErrProxyAutoAssignmentNoActiveProxy
+		return 0, appsettings.ErrProxyAutoAssignmentNoActiveProxy
 	}
 
 	rows, err := exec.QueryContext(ctx, `
@@ -201,7 +204,7 @@ func (r *proxyRepository) rebalanceActiveProxyAccountsOnExec(ctx context.Context
 				OR account.proxy_fallback_origin_id IS NOT NULL
 			)
 		RETURNING account.id
-	`, service.StatusActive, now.UTC())
+	`, domain.StatusActive, now.UTC())
 	if err != nil {
 		return 0, err
 	}
@@ -234,19 +237,19 @@ func (r *proxyRepository) rebalanceActiveProxyAccountsOnExec(ctx context.Context
 		INSERT INTO settings (key, value, updated_at)
 		VALUES ($1, $2, NOW())
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at
-	`, service.SettingKeyProxyAutoAssignmentCursor, strconv.FormatInt(parentCount, 10)); err != nil {
+	`, domain.SettingKeyProxyAutoAssignmentCursor, strconv.FormatInt(parentCount, 10)); err != nil {
 		return 0, err
 	}
 	return int64(len(changedAccountIDs)), nil
 }
 
-func (r *proxyRepository) ListDueProxyHealthChecks(ctx context.Context, cutoff, now time.Time, limit int) ([]service.Proxy, error) {
+func (r *proxyRepository) ListDueProxyHealthChecks(ctx context.Context, cutoff, now time.Time, limit int) ([]domain.Proxy, error) {
 	if limit <= 0 {
-		return []service.Proxy{}, nil
+		return []domain.Proxy{}, nil
 	}
 	entities, err := r.client.Proxy.Query().
 		Where(
-			proxy.StatusEQ(service.StatusActive),
+			proxy.StatusEQ(domain.StatusActive),
 			proxy.Or(proxy.ExpiresAtIsNil(), proxy.ExpiresAtGT(now.UTC())),
 			proxy.Or(proxy.LastHealthCheckAtIsNil(), proxy.LastHealthCheckAtLTE(cutoff.UTC())),
 		).
@@ -259,7 +262,7 @@ func (r *proxyRepository) ListDueProxyHealthChecks(ctx context.Context, cutoff, 
 	if err != nil {
 		return nil, err
 	}
-	result := make([]service.Proxy, 0, len(entities))
+	result := make([]domain.Proxy, 0, len(entities))
 	for i := range entities {
 		result = append(result, *proxyEntityToService(entities[i]))
 	}
@@ -304,7 +307,7 @@ func (r *proxyRepository) recordProxyHealthCheckOnExec(ctx context.Context, exec
 		if err := rows.Err(); err != nil {
 			return false, err
 		}
-		return false, service.ErrProxyNotFound
+		return false, domain.ErrProxyNotFound
 	}
 	var status string
 	var failures int
@@ -325,15 +328,15 @@ func (r *proxyRepository) recordProxyHealthCheckOnExec(ctx context.Context, exec
 				last_health_error = NULL,
 				updated_at = NOW()
 			WHERE id = $3 AND deleted_at IS NULL
-		`, service.ProxyHealthHealthy, checkedAt.UTC(), proxyID)
+		`, gatewaycore.ProxyHealthHealthy, checkedAt.UTC(), proxyID)
 		return false, err
 	}
 
 	failures++
-	healthStatus := service.ProxyHealthDegraded
-	deactivated := status == service.StatusActive && failures >= failureThreshold
+	healthStatus := gatewaycore.ProxyHealthDegraded
+	deactivated := status == domain.StatusActive && failures >= failureThreshold
 	if failures >= failureThreshold {
-		healthStatus = service.ProxyHealthUnhealthy
+		healthStatus = gatewaycore.ProxyHealthUnhealthy
 	}
 	message = strings.TrimSpace(message)
 	if len(message) > proxyHealthErrorMaxBytes {
@@ -341,7 +344,7 @@ func (r *proxyRepository) recordProxyHealthCheckOnExec(ctx context.Context, exec
 	}
 	newStatus := status
 	if deactivated {
-		newStatus = service.ProxyStatusInactive
+		newStatus = gatewaycore.ProxyStatusInactive
 	}
 	if _, err := exec.ExecContext(ctx, `
 		UPDATE proxies
@@ -376,6 +379,6 @@ func nullableHealthError(message string) any {
 }
 
 var (
-	_ service.ProxyAutoAssignmentRepository = (*proxyRepository)(nil)
-	_ service.ProxyHealthRepository         = (*proxyRepository)(nil)
+	_ ports.ProxyAutoAssignmentRepository = (*proxyRepository)(nil)
+	_ ports.ProxyHealthRepository         = (*proxyRepository)(nil)
 )

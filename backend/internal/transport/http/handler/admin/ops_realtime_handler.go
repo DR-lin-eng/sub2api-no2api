@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
@@ -28,10 +29,10 @@ func (h *OpsHandler) GetConcurrencyStats(c *gin.Context) {
 	if !h.opsService.IsRealtimeMonitoringEnabled(c.Request.Context()) {
 		response.Success(c, gin.H{
 			"enabled":           false,
-			"platform":          map[string]*service.PlatformConcurrencyInfo{},
-			"group":             map[int64]*service.GroupConcurrencyInfo{},
-			"account":           map[int64]*service.AccountConcurrencyInfo{},
-			"session_id_growth": service.SessionIDGrowthInfo{},
+			"platform":          map[string]*ops.PlatformConcurrencyInfo{},
+			"group":             map[int64]*ops.GroupConcurrencyInfo{},
+			"account":           map[int64]*ops.AccountConcurrencyInfo{},
+			"session_id_growth": ops.SessionIDGrowthInfo{},
 			"timestamp":         time.Now().UTC(),
 		})
 		return
@@ -62,7 +63,7 @@ func (h *OpsHandler) GetConcurrencyStats(c *gin.Context) {
 		"platform":          platform,
 		"group":             group,
 		"account":           account,
-		"session_id_growth": service.SessionIDGrowthInfoFromAccounts(account),
+		"session_id_growth": ops.SessionIDGrowthInfoFromAccounts(account),
 	}
 	if collectedAt != nil {
 		payload["timestamp"] = collectedAt.UTC()
@@ -86,7 +87,7 @@ func (h *OpsHandler) GetConcurrencySnapshot(c *gin.Context) {
 			"enabled":           false,
 			"concurrency":       gin.H{"platform": map[string]any{}, "group": map[int64]any{}, "account": map[int64]any{}},
 			"availability":      gin.H{"platform": map[string]any{}, "group": map[int64]any{}, "account": map[int64]any{}},
-			"session_id_growth": service.SessionIDGrowthInfo{},
+			"session_id_growth": ops.SessionIDGrowthInfo{},
 			"timestamp":         time.Now().UTC(),
 		})
 		return
@@ -154,7 +155,7 @@ func (h *OpsHandler) GetUserConcurrencyStats(c *gin.Context) {
 	if !h.opsService.IsRealtimeMonitoringEnabled(c.Request.Context()) {
 		response.Success(c, gin.H{
 			"enabled":   false,
-			"user":      map[int64]*service.UserConcurrencyInfo{},
+			"user":      map[int64]*ops.UserConcurrencyInfo{},
 			"timestamp": time.Now().UTC(),
 		})
 		return
@@ -198,9 +199,9 @@ func (h *OpsHandler) GetAccountAvailability(c *gin.Context) {
 	if !h.opsService.IsRealtimeMonitoringEnabled(c.Request.Context()) {
 		response.Success(c, gin.H{
 			"enabled":   false,
-			"platform":  map[string]*service.PlatformAvailability{},
-			"group":     map[int64]*service.GroupAvailability{},
-			"account":   map[int64]*service.AccountAvailability{},
+			"platform":  map[string]*ops.PlatformAvailability{},
+			"group":     map[int64]*ops.GroupAvailability{},
+			"account":   map[int64]*ops.AccountAvailability{},
 			"timestamp": time.Now().UTC(),
 		})
 		return
@@ -336,14 +337,14 @@ func (h *OpsHandler) GetRealtimeTrafficSummary(c *gin.Context) {
 	startTime := endTime.Add(-windowDur)
 
 	if !h.opsService.IsRealtimeMonitoringEnabled(c.Request.Context()) {
-		disabledSummary := &service.OpsRealtimeTrafficSummary{
+		disabledSummary := &domain.OpsRealtimeTrafficSummary{
 			Window:    windowLabel,
 			StartTime: startTime,
 			EndTime:   endTime,
 			Platform:  platform,
 			GroupID:   groupID,
-			QPS:       service.OpsRateSummary{},
-			TPS:       service.OpsRateSummary{},
+			QPS:       domain.OpsRateSummary{},
+			TPS:       domain.OpsRateSummary{},
 		}
 		response.Success(c, gin.H{
 			"enabled":   false,
@@ -353,12 +354,12 @@ func (h *OpsHandler) GetRealtimeTrafficSummary(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsDashboardFilter{
+	filter := &domain.OpsDashboardFilter{
 		StartTime: startTime,
 		EndTime:   endTime,
 		Platform:  platform,
 		GroupID:   groupID,
-		QueryMode: service.OpsQueryModeRaw,
+		QueryMode: domain.OpsQueryModeRaw,
 	}
 
 	summary, err := h.opsService.GetRealtimeTrafficSummary(c.Request.Context(), filter)

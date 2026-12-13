@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	appdashboard "github.com/DR-lin-eng/sub2api-no2api/internal/application/dashboard"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/usagestats"
 	"github.com/gin-gonic/gin"
@@ -124,7 +125,7 @@ func (h *DashboardHandler) GetSnapshotV2(c *gin.Context) {
 		RankingLimit:          rankingLimit,
 	})
 	cacheKey := string(keyRaw)
-	query := service.DashboardSnapshotQuery{
+	query := appdashboard.DashboardSnapshotQuery{
 		StartTime:         startTime,
 		EndTime:           endTime,
 		Granularity:       granularity,
@@ -161,7 +162,7 @@ func (h *DashboardHandler) GetSnapshotV2(c *gin.Context) {
 
 func (h *DashboardHandler) buildSnapshotV2Response(
 	ctx context.Context,
-	query service.DashboardSnapshotQuery,
+	query appdashboard.DashboardSnapshotQuery,
 ) (*dashboardSnapshotV2Response, error) {
 	snapshot, err := h.dashboardService.GetDashboardSnapshot(ctx, query)
 	if err != nil {
@@ -196,51 +197,51 @@ func (h *DashboardHandler) buildSnapshotV2Response(
 	return resp, nil
 }
 
-func parseDashboardSnapshotV2Filters(c *gin.Context) (service.DashboardSnapshotFilters, error) {
-	filters := service.DashboardSnapshotFilters{
+func parseDashboardSnapshotV2Filters(c *gin.Context) (appdashboard.DashboardSnapshotFilters, error) {
+	filters := appdashboard.DashboardSnapshotFilters{
 		Model: strings.TrimSpace(c.Query("model")),
 	}
 
 	if userIDStr := strings.TrimSpace(c.Query("user_id")); userIDStr != "" {
 		id, err := strconv.ParseInt(userIDStr, 10, 64)
 		if err != nil {
-			return service.DashboardSnapshotFilters{}, err
+			return appdashboard.DashboardSnapshotFilters{}, err
 		}
 		filters.UserID = id
 	}
 	if apiKeyIDStr := strings.TrimSpace(c.Query("api_key_id")); apiKeyIDStr != "" {
 		id, err := strconv.ParseInt(apiKeyIDStr, 10, 64)
 		if err != nil {
-			return service.DashboardSnapshotFilters{}, err
+			return appdashboard.DashboardSnapshotFilters{}, err
 		}
 		filters.APIKeyID = id
 	}
 	if accountIDStr := strings.TrimSpace(c.Query("account_id")); accountIDStr != "" {
 		id, err := strconv.ParseInt(accountIDStr, 10, 64)
 		if err != nil {
-			return service.DashboardSnapshotFilters{}, err
+			return appdashboard.DashboardSnapshotFilters{}, err
 		}
 		filters.AccountID = id
 	}
 	if groupIDStr := strings.TrimSpace(c.Query("group_id")); groupIDStr != "" {
 		id, err := strconv.ParseInt(groupIDStr, 10, 64)
 		if err != nil {
-			return service.DashboardSnapshotFilters{}, err
+			return appdashboard.DashboardSnapshotFilters{}, err
 		}
 		filters.GroupID = id
 	}
 
 	if requestTypeStr := strings.TrimSpace(c.Query("request_type")); requestTypeStr != "" {
-		parsed, err := service.ParseUsageRequestType(requestTypeStr)
+		parsed, err := appbilling.ParseUsageRequestType(requestTypeStr)
 		if err != nil {
-			return service.DashboardSnapshotFilters{}, err
+			return appdashboard.DashboardSnapshotFilters{}, err
 		}
 		value := int16(parsed)
 		filters.RequestType = &value
 	} else if streamStr := strings.TrimSpace(c.Query("stream")); streamStr != "" {
 		streamVal, err := strconv.ParseBool(streamStr)
 		if err != nil {
-			return service.DashboardSnapshotFilters{}, err
+			return appdashboard.DashboardSnapshotFilters{}, err
 		}
 		filters.Stream = &streamVal
 	}
@@ -248,7 +249,7 @@ func parseDashboardSnapshotV2Filters(c *gin.Context) (service.DashboardSnapshotF
 	if billingTypeStr := strings.TrimSpace(c.Query("billing_type")); billingTypeStr != "" {
 		v, err := strconv.ParseInt(billingTypeStr, 10, 8)
 		if err != nil {
-			return service.DashboardSnapshotFilters{}, err
+			return appdashboard.DashboardSnapshotFilters{}, err
 		}
 		bt := int8(v)
 		filters.BillingType = &bt
@@ -257,7 +258,7 @@ func parseDashboardSnapshotV2Filters(c *gin.Context) (service.DashboardSnapshotF
 	if raw := strings.TrimSpace(c.Query("upstream_model_mismatch")); raw != "" {
 		value, err := strconv.ParseBool(raw)
 		if err != nil {
-			return service.DashboardSnapshotFilters{}, err
+			return appdashboard.DashboardSnapshotFilters{}, err
 		}
 		filters.UpstreamModelMismatch = &value
 	}

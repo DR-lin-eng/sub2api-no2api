@@ -6,7 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -14,16 +15,16 @@ import (
 
 func respondUsageBillingQueueError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, service.ErrUsageBillingQueueUnavailable):
+	case errors.Is(err, appbilling.ErrUsageBillingQueueUnavailable):
 		response.Error(c, http.StatusServiceUnavailable, err.Error())
-	case errors.Is(err, service.ErrUsageBillingQueueJobNotFound),
-		errors.Is(err, service.ErrUsageBillingDeadLetterNotFound):
+	case errors.Is(err, appbilling.ErrUsageBillingQueueJobNotFound),
+		errors.Is(err, appbilling.ErrUsageBillingDeadLetterNotFound):
 		response.Error(c, http.StatusNotFound, err.Error())
-	case errors.Is(err, service.ErrUsageBillingAdminReasonRequired),
-		errors.Is(err, service.ErrUsageBillingDeadLetterInvalid),
-		errors.Is(err, service.ErrUsageBillingQueueFilterInvalid):
+	case errors.Is(err, appbilling.ErrUsageBillingAdminReasonRequired),
+		errors.Is(err, appbilling.ErrUsageBillingDeadLetterInvalid),
+		errors.Is(err, appbilling.ErrUsageBillingQueueFilterInvalid):
 		response.Error(c, http.StatusBadRequest, err.Error())
-	case errors.Is(err, service.ErrUsageBillingRequestConflict):
+	case errors.Is(err, domain.ErrUsageBillingRequestConflict):
 		response.Error(c, http.StatusConflict, err.Error())
 	default:
 		response.ErrorFrom(c, err)
@@ -56,7 +57,7 @@ func (h *OpsHandler) ListUsageBillingQueueJobs(c *gin.Context) {
 		return
 	}
 	page, pageSize := response.ParsePagination(c)
-	filter := service.UsageBillingQueueJobFilter{
+	filter := domain.UsageBillingQueueJobFilter{
 		State:    strings.TrimSpace(c.Query("state")),
 		Query:    strings.TrimSpace(c.Query("q")),
 		Page:     page,
@@ -79,7 +80,7 @@ func (h *OpsHandler) ListUsageBillingDeadLetters(c *gin.Context) {
 		return
 	}
 	page, pageSize := response.ParsePagination(c)
-	result, err := h.opsService.ListUsageBillingDeadLetters(c.Request.Context(), service.UsageBillingQueueJobFilter{
+	result, err := h.opsService.ListUsageBillingDeadLetters(c.Request.Context(), domain.UsageBillingQueueJobFilter{
 		Query:    strings.TrimSpace(c.Query("q")),
 		Page:     page,
 		PageSize: pageSize,
@@ -127,7 +128,7 @@ func (h *OpsHandler) RetryUsageBillingQueueJob(c *gin.Context) {
 		response.BadRequest(c, "reason is required")
 		return
 	}
-	if err := h.opsService.RetryUsageBillingQueueJob(c.Request.Context(), service.UsageBillingJobRetry{
+	if err := h.opsService.RetryUsageBillingQueueJob(c.Request.Context(), domain.UsageBillingJobRetry{
 		JobID:      jobID,
 		OperatorID: operatorID,
 		Reason:     req.Reason,
@@ -165,7 +166,7 @@ func (h *OpsHandler) ReplayUsageBillingDeadLetter(c *gin.Context) {
 		response.BadRequest(c, "reason is required")
 		return
 	}
-	if err := h.opsService.ReplayUsageBillingDeadLetter(c.Request.Context(), service.UsageBillingDeadLetterReplay{
+	if err := h.opsService.ReplayUsageBillingDeadLetter(c.Request.Context(), domain.UsageBillingDeadLetterReplay{
 		DeadLetterID: deadLetterID,
 		OperatorID:   operatorID,
 		Reason:       req.Reason,

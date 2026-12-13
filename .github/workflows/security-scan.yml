@@ -47,12 +47,14 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: pnpm install --frozen-lockfile
-      - name: Run pnpm audit
+      - name: Test audit report validation
+        run: python3 -m unittest discover -s tools -p 'test_check_pnpm_audit_exceptions.py'
+      - name: Audit production dependencies and check exceptions
         working-directory: frontend
+        shell: bash
         run: |
-          pnpm audit --prod --audit-level=high --json > audit.json || true
-      - name: Check audit exceptions
-        run: |
-          python tools/check_pnpm_audit_exceptions.py \
-            --audit frontend/audit.json \
-            --exceptions .github/audit-exceptions.yml
+          audit_status=0
+          pnpm audit --registry=https://registry.npmjs.org/ --prod --audit-level=high --json > audit.json || audit_status=$?
+          python3 ../tools/check_pnpm_audit_exceptions.py \
+            --audit audit.json --audit-status "$audit_status" \
+            --exceptions ../.github/audit-exceptions.yml

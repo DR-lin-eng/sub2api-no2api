@@ -11,7 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/quotaview"
@@ -28,24 +34,24 @@ type UserWithConcurrency struct {
 
 // UserHandler handles admin user management
 type UserHandler struct {
-	adminService          service.AdminService
-	concurrencyService    *service.ConcurrencyService
-	userPlatformQuotaRepo service.UserPlatformQuotaRepository // T13 admin quota view
-	billingCache          service.BillingCache                // T17/T18 缓存失效（PUT/POST 路径）
-	totpService           *service.TotpService                // 角色提升为管理员的 step-up 门控
-	userService           *service.UserService
-	settingService        *service.SettingService // step-up 功能开关
+	adminService          appadmin.AdminService
+	concurrencyService    *appscheduler.ConcurrencyService
+	userPlatformQuotaRepo ports.UserPlatformQuotaRepository // T13 admin quota view
+	billingCache          ports.BillingCache                // T17/T18 缓存失效（PUT/POST 路径）
+	totpService           *identity.TotpService             // 角色提升为管理员的 step-up 门控
+	userService           *identity.UserService
+	settingService        *appsettings.SettingService // step-up 功能开关
 }
 
 // NewUserHandler creates a new admin user handler
 func NewUserHandler(
-	adminService service.AdminService,
-	concurrencyService *service.ConcurrencyService,
-	userPlatformQuotaRepo service.UserPlatformQuotaRepository,
-	billingCache service.BillingCache,
-	totpService *service.TotpService,
-	userService *service.UserService,
-	settingService *service.SettingService,
+	adminService appadmin.AdminService,
+	concurrencyService *appscheduler.ConcurrencyService,
+	userPlatformQuotaRepo ports.UserPlatformQuotaRepository,
+	billingCache ports.BillingCache,
+	totpService *identity.TotpService,
+	userService *identity.UserService,
+	settingService *appsettings.SettingService,
 ) *UserHandler {
 	return &UserHandler{
 		adminService:          adminService,
@@ -60,16 +66,16 @@ func NewUserHandler(
 
 // CreateUserRequest represents admin create user request
 type CreateUserRequest struct {
-	Email          string                         `json:"email" binding:"required,email"`
-	Password       string                         `json:"password" binding:"required,min=6"`
-	Username       string                         `json:"username"`
-	Notes          string                         `json:"notes"`
-	Role           string                         `json:"role" binding:"omitempty,max=20"`
-	Balance        *float64                       `json:"balance"`
-	Concurrency    int                            `json:"concurrency"`
-	RPMLimit       int                            `json:"rpm_limit"`
-	SchedulingTier *service.RequestSchedulingTier `json:"scheduling_tier" binding:"omitempty,oneof=0 1 2"`
-	AllowedGroups  []int64                        `json:"allowed_groups"`
+	Email          string                        `json:"email" binding:"required,email"`
+	Password       string                        `json:"password" binding:"required,min=6"`
+	Username       string                        `json:"username"`
+	Notes          string                        `json:"notes"`
+	Role           string                        `json:"role" binding:"omitempty,max=20"`
+	Balance        *float64                      `json:"balance"`
+	Concurrency    int                           `json:"concurrency"`
+	RPMLimit       int                           `json:"rpm_limit"`
+	SchedulingTier *domain.RequestSchedulingTier `json:"scheduling_tier" binding:"omitempty,oneof=0 1 2"`
+	AllowedGroups  []int64                       `json:"allowed_groups"`
 	// RestrictPublicGroups 为 true 时该用户只能使用 allowed_groups 中的公开分组。
 	RestrictPublicGroups bool `json:"restrict_public_groups"`
 }
@@ -77,17 +83,17 @@ type CreateUserRequest struct {
 // UpdateUserRequest represents admin update user request
 // 使用指针类型来区分"未提供"和"设置为0"
 type UpdateUserRequest struct {
-	Email          string                         `json:"email" binding:"omitempty,email"`
-	Password       string                         `json:"password" binding:"omitempty,min=6"`
-	Username       *string                        `json:"username"`
-	Notes          *string                        `json:"notes"`
-	Role           string                         `json:"role" binding:"omitempty,max=20"`
-	Balance        *float64                       `json:"balance"`
-	Concurrency    *int                           `json:"concurrency"`
-	RPMLimit       *int                           `json:"rpm_limit"`
-	SchedulingTier *service.RequestSchedulingTier `json:"scheduling_tier" binding:"omitempty,oneof=0 1 2"`
-	Status         string                         `json:"status" binding:"omitempty,oneof=active disabled"`
-	AllowedGroups  *[]int64                       `json:"allowed_groups"`
+	Email          string                        `json:"email" binding:"omitempty,email"`
+	Password       string                        `json:"password" binding:"omitempty,min=6"`
+	Username       *string                       `json:"username"`
+	Notes          *string                       `json:"notes"`
+	Role           string                        `json:"role" binding:"omitempty,max=20"`
+	Balance        *float64                      `json:"balance"`
+	Concurrency    *int                          `json:"concurrency"`
+	RPMLimit       *int                          `json:"rpm_limit"`
+	SchedulingTier *domain.RequestSchedulingTier `json:"scheduling_tier" binding:"omitempty,oneof=0 1 2"`
+	Status         string                        `json:"status" binding:"omitempty,oneof=active disabled"`
+	AllowedGroups  *[]int64                      `json:"allowed_groups"`
 	// RestrictPublicGroups nil 表示不修改。
 	RestrictPublicGroups *bool `json:"restrict_public_groups"`
 	// GroupRates 用户专属分组倍率配置
@@ -137,19 +143,19 @@ func (h *UserHandler) List(c *gin.Context) {
 		search = string(runes[:100])
 	}
 
-	filters := service.UserListFilters{
+	filters := domain.UserListFilters{
 		Status:     c.Query("status"),
 		Role:       c.Query("role"),
 		Search:     search,
 		GroupName:  strings.TrimSpace(c.Query("group_name")),
 		Attributes: parseAttributeFilters(c),
 	}
-	if role, ok := middleware.GetUserRoleFromContext(c); ok && role != service.RoleAdmin {
-		filters.Role = service.RoleUser
+	if role, ok := middleware.GetUserRoleFromContext(c); ok && role != domain.RoleAdmin {
+		filters.Role = domain.RoleUser
 	}
 	if raw, ok := c.GetQuery("scheduling_tier"); ok {
 		value, parseErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 16)
-		tier := service.RequestSchedulingTier(value)
+		tier := domain.RequestSchedulingTier(value)
 		if parseErr != nil || !tier.Valid() {
 			response.BadRequest(c, "scheduling_tier must be 0, 1, or 2")
 			return
@@ -175,11 +181,11 @@ func (h *UserHandler) List(c *gin.Context) {
 	}
 
 	// Batch get current concurrency (nil map if unavailable)
-	var loadInfo map[int64]*service.UserLoadInfo
+	var loadInfo map[int64]*domain.UserLoadInfo
 	if len(users) > 0 && h.concurrencyService != nil {
-		usersConcurrency := make([]service.UserWithConcurrency, len(users))
+		usersConcurrency := make([]domain.UserWithConcurrency, len(users))
 		for i := range users {
-			usersConcurrency[i] = service.UserWithConcurrency{
+			usersConcurrency[i] = domain.UserWithConcurrency{
 				ID:             users[i].ID,
 				MaxConcurrency: users[i].Concurrency,
 			}
@@ -233,7 +239,7 @@ func (h *UserHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	var user *service.User
+	var user *domain.User
 	if c.Query("include_deleted") == "true" {
 		user, err = h.adminService.GetUserIncludeDeleted(c.Request.Context(), userID)
 	} else {
@@ -262,7 +268,7 @@ func (h *UserHandler) BindAuthIdentity(c *gin.Context) {
 		return
 	}
 
-	input := service.AdminBindAuthIdentityInput{
+	input := appadmin.AdminBindAuthIdentityInput{
 		ProviderType:    req.ProviderType,
 		ProviderKey:     req.ProviderKey,
 		ProviderSubject: req.ProviderSubject,
@@ -270,7 +276,7 @@ func (h *UserHandler) BindAuthIdentity(c *gin.Context) {
 		Metadata:        req.Metadata,
 	}
 	if req.Channel != nil {
-		input.Channel = &service.AdminBindAuthIdentityChannelInput{
+		input.Channel = &appadmin.AdminBindAuthIdentityChannelInput{
 			Channel:        req.Channel.Channel,
 			ChannelAppID:   req.Channel.ChannelAppID,
 			ChannelSubject: req.Channel.ChannelSubject,
@@ -299,19 +305,19 @@ func (h *UserHandler) Create(c *gin.Context) {
 		return
 	}
 
-	if role, ok := middleware.GetUserRoleFromContext(c); ok && role != service.RoleAdmin && req.Role != "" && req.Role != service.RoleUser {
+	if role, ok := middleware.GetUserRoleFromContext(c); ok && role != domain.RoleAdmin && req.Role != "" && req.Role != domain.RoleUser {
 		response.Forbidden(c, "Only administrators can assign permission groups")
 		return
 	}
 
 	// 创建管理员账号属权限敏感操作：需最近完成 step-up 2FA 验证。
-	if req.Role == service.RoleAdmin {
+	if req.Role == domain.RoleAdmin {
 		if !middleware.EnforceStepUp(c, h.totpService, h.userService, h.settingService) {
 			return
 		}
 	}
 
-	user, err := h.adminService.CreateUser(c.Request.Context(), &service.CreateUserInput{
+	user, err := h.adminService.CreateUser(c.Request.Context(), &appadmin.CreateUserInput{
 		Email:          req.Email,
 		Password:       req.Password,
 		Username:       req.Username,
@@ -353,13 +359,13 @@ func (h *UserHandler) Update(c *gin.Context) {
 		return
 	}
 
-	if role, ok := middleware.GetUserRoleFromContext(c); ok && role != service.RoleAdmin {
+	if role, ok := middleware.GetUserRoleFromContext(c); ok && role != domain.RoleAdmin {
 		target, err := h.adminService.GetUser(c.Request.Context(), userID)
 		if err != nil {
 			response.ErrorFrom(c, err)
 			return
 		}
-		if target.Role != service.RoleUser || (req.Role != "" && req.Role != service.RoleUser) {
+		if target.Role != domain.RoleUser || (req.Role != "" && req.Role != domain.RoleUser) {
 			response.Forbidden(c, "Only administrators can modify staff accounts or permission groups")
 			return
 		}
@@ -367,20 +373,20 @@ func (h *UserHandler) Update(c *gin.Context) {
 
 	// 防锁死保护：管理员不能把自己降级为普通用户(单管理员场景下会失去后台访问权)。
 	// 与既有"不能禁用/删除 admin"保护一致。降级其他管理员仍然允许。
-	if req.Role != "" && req.Role != service.RoleAdmin && userID == getAdminIDFromContext(c) {
+	if req.Role != "" && req.Role != domain.RoleAdmin && userID == getAdminIDFromContext(c) {
 		response.BadRequest(c, "cannot demote yourself from admin")
 		return
 	}
 
 	// 把普通用户提升为管理员属权限敏感操作：需最近完成 step-up 2FA 验证。
 	// 目标已是管理员时（前端编辑表单总是携带 role）不触发，避免日常编辑被打断。
-	if req.Role == service.RoleAdmin {
+	if req.Role == domain.RoleAdmin {
 		target, err := h.adminService.GetUser(c.Request.Context(), userID)
 		if err != nil {
 			response.ErrorFrom(c, err)
 			return
 		}
-		if target.Role != service.RoleAdmin {
+		if target.Role != domain.RoleAdmin {
 			if !middleware.EnforceStepUp(c, h.totpService, h.userService, h.settingService) {
 				return
 			}
@@ -388,7 +394,7 @@ func (h *UserHandler) Update(c *gin.Context) {
 	}
 
 	// 使用指针类型直接传递，nil 表示未提供该字段
-	user, err := h.adminService.UpdateUser(c.Request.Context(), userID, &service.UpdateUserInput{
+	user, err := h.adminService.UpdateUser(c.Request.Context(), userID, &appadmin.UpdateUserInput{
 		Email:          req.Email,
 		Password:       req.Password,
 		Username:       req.Username,
@@ -453,7 +459,7 @@ func (h *UserHandler) UpdateBalance(c *gin.Context) {
 		UserID: userID,
 		Body:   req,
 	}
-	executeAdminIdempotentJSON(c, "admin.users.balance.update", idempotencyPayload, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeAdminIdempotentJSON(c, "admin.users.balance.update", idempotencyPayload, idempotency.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		user, execErr := h.adminService.UpdateUserBalance(ctx, userID, req.Balance, req.Operation, req.Notes)
 		if execErr != nil {
 			return nil, execErr
@@ -629,7 +635,7 @@ func (h *UserHandler) BatchUpdateConcurrency(c *gin.Context) {
 		page := 1
 		const pageSize = 500
 		for {
-			users, _, err := h.adminService.ListUsers(c.Request.Context(), page, pageSize, service.UserListFilters{}, "id", "asc")
+			users, _, err := h.adminService.ListUsers(c.Request.Context(), page, pageSize, domain.UserListFilters{}, "id", "asc")
 			if err != nil {
 				response.ErrorFrom(c, err)
 				return
@@ -662,11 +668,11 @@ func (h *UserHandler) BatchUpdateConcurrency(c *gin.Context) {
 // BatchUpdateLimits overwrites concurrency and/or RPM limits for multiple users.
 // POST /api/v1/admin/users/batch-limits
 type BatchUpdateLimitsRequest struct {
-	UserIDs        []int64                        `json:"user_ids"`
-	All            bool                           `json:"all"`
-	Concurrency    *int                           `json:"concurrency" binding:"omitempty,min=0"`
-	RPMLimit       *int                           `json:"rpm_limit" binding:"omitempty,min=0"`
-	SchedulingTier *service.RequestSchedulingTier `json:"scheduling_tier" binding:"omitempty,oneof=0 1 2"`
+	UserIDs        []int64                       `json:"user_ids"`
+	All            bool                          `json:"all"`
+	Concurrency    *int                          `json:"concurrency" binding:"omitempty,min=0"`
+	RPMLimit       *int                          `json:"rpm_limit" binding:"omitempty,min=0"`
+	SchedulingTier *domain.RequestSchedulingTier `json:"scheduling_tier" binding:"omitempty,oneof=0 1 2"`
 }
 
 func (h *UserHandler) BatchUpdateLimits(c *gin.Context) {
@@ -694,7 +700,7 @@ func (h *UserHandler) BatchUpdateLimits(c *gin.Context) {
 		page := 1
 		const pageSize = 500
 		for {
-			users, _, err := h.adminService.ListUsers(c.Request.Context(), page, pageSize, service.UserListFilters{}, "id", "asc")
+			users, _, err := h.adminService.ListUsers(c.Request.Context(), page, pageSize, domain.UserListFilters{}, "id", "asc")
 			if err != nil {
 				response.ErrorFrom(c, err)
 				return
@@ -765,7 +771,7 @@ type batchUserPlatformQuotasRequest struct {
 }
 
 type userPlatformQuotaBatchReader interface {
-	ListByUsers(context.Context, []int64) (map[int64][]service.UserPlatformQuotaRecord, error)
+	ListByUsers(context.Context, []int64) (map[int64][]domain.UserPlatformQuotaRecord, error)
 }
 
 // GetBatchUserPlatformQuotas returns quota rows for the current user page in one request/query.
@@ -838,7 +844,7 @@ type PlatformQuotaInput struct {
 	MonthlyLimitUSD *float64 `json:"monthly_limit_usd"`
 }
 
-// platform 合法性由 service.IsAllowedQuotaPlatform / service.AllowedQuotaPlatforms 统一判断（单一源）。
+// platform 合法性由 appsettings.IsAllowedQuotaPlatform / appsettings.AllowedQuotaPlatforms 统一判断（单一源）。
 
 // UpdateUserPlatformQuotas PUT /admin/users/:id/platform-quotas
 // 全量替换该用户所有平台限额。
@@ -860,13 +866,13 @@ func (h *UserHandler) UpdateUserPlatformQuotas(c *gin.Context) {
 		return
 	}
 
-	if len(req.Quotas) > len(service.AllowedQuotaPlatforms) {
-		response.BadRequest(c, fmt.Sprintf("quotas length must be <= %d", len(service.AllowedQuotaPlatforms)))
+	if len(req.Quotas) > len(appsettings.AllowedQuotaPlatforms) {
+		response.BadRequest(c, fmt.Sprintf("quotas length must be <= %d", len(appsettings.AllowedQuotaPlatforms)))
 		return
 	}
 	seen := make(map[string]struct{}, len(req.Quotas))
 	for _, q := range req.Quotas {
-		if !service.IsAllowedQuotaPlatform(q.Platform) {
+		if !appsettings.IsAllowedQuotaPlatform(q.Platform) {
 			response.BadRequest(c, "invalid platform: "+q.Platform)
 			return
 		}
@@ -904,9 +910,9 @@ func (h *UserHandler) UpdateUserPlatformQuotas(c *gin.Context) {
 		}
 	}
 
-	records := make([]service.UserPlatformQuotaRecord, 0, len(req.Quotas))
+	records := make([]domain.UserPlatformQuotaRecord, 0, len(req.Quotas))
 	for _, q := range req.Quotas {
-		record := service.UserPlatformQuotaRecord{
+		record := domain.UserPlatformQuotaRecord{
 			UserID:          userID,
 			Platform:        q.Platform,
 			DailyLimitUSD:   q.DailyLimitUSD,
@@ -935,7 +941,7 @@ func (h *UserHandler) UpdateUserPlatformQuotas(c *gin.Context) {
 		return
 	}
 
-	beforeByPlatform := make(map[string]service.UserPlatformQuotaRecord, len(beforeRecords))
+	beforeByPlatform := make(map[string]domain.UserPlatformQuotaRecord, len(beforeRecords))
 	for _, r := range beforeRecords {
 		beforeByPlatform[r.Platform] = r
 	}
@@ -986,7 +992,7 @@ func (h *UserHandler) UpdateUserPlatformQuotas(c *gin.Context) {
 	// 增加一次 DB 查询和逻辑复杂度。由于 AllowedQuotaPlatforms 数量很少，
 	// 全量 invalidate 的额外开销可接受，且能可靠覆盖软删除场景。
 	if h.billingCache != nil {
-		for _, p := range service.AllowedQuotaPlatforms {
+		for _, p := range appsettings.AllowedQuotaPlatforms {
 			if err := h.billingCache.DeleteUserPlatformQuotaCache(ctx, userID, p); err != nil {
 				slog.Error("ALERT: quota cache invalidation failed after UpsertForUser; limit 生效可能延迟至 sentinel TTL(最长 1h),需人工确认或重试失效", "user_id", userID, "platform", p, "err", err)
 			}
@@ -1039,7 +1045,7 @@ func (h *UserHandler) ResetUserPlatformQuotaWindow(c *gin.Context) {
 		return
 	}
 
-	if !service.IsAllowedQuotaPlatform(req.Platform) {
+	if !appsettings.IsAllowedQuotaPlatform(req.Platform) {
 		response.BadRequest(c, "invalid platform: "+req.Platform)
 		return
 	}
@@ -1056,7 +1062,7 @@ func (h *UserHandler) ResetUserPlatformQuotaWindow(c *gin.Context) {
 	}
 	now := time.Now().UTC()
 	if err := h.userPlatformQuotaRepo.ResetExpiredWindow(ctx, userID, req.Platform, req.Window, now); err != nil {
-		if errors.Is(err, service.ErrUserPlatformQuotaNotFound) {
+		if errors.Is(err, domain.ErrUserPlatformQuotaNotFound) {
 			response.NotFound(c, "user platform quota not found")
 			return
 		}

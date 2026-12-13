@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // RevokeOpenAIWorkspaceAccounts disables direct OAuth owners of this workspace
@@ -41,7 +41,7 @@ func (r *accountRepository) RevokeOpenAIWorkspaceAccounts(ctx context.Context, w
 			RETURNING account_id
 		)
 		SELECT account_id FROM outbox ORDER BY account_id
-	`, service.StatusError, errorMessage, workspaceID, service.PlatformOpenAI, service.AccountTypeOAuth, service.SchedulerOutboxEventAccountChanged)
+	`, domain.StatusError, errorMessage, workspaceID, domain.PlatformOpenAI, domain.AccountTypeOAuth, domain.SchedulerOutboxEventAccountChanged)
 	if err != nil {
 		return nil, err
 	}

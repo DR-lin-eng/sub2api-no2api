@@ -17,27 +17,6 @@ const {
   getAllGroups: vi.fn()
 }))
 
-vi.mock('@/api/admin', () => ({
-  adminAPI: {
-    accounts: {
-      list: listAccounts,
-      listWithEtag,
-      getBatchTodayStats,
-      getUpstreamBillingProbeSettings: vi.fn().mockResolvedValue({ enabled: true, interval_minutes: 30 }),
-      delete: vi.fn(),
-      batchClearError: vi.fn(),
-      batchRefresh: vi.fn(),
-      toggleSchedulable: vi.fn()
-    },
-    proxies: {
-      getAll: getAllProxies
-    },
-    groups: {
-      getAll: getAllGroups
-    }
-  }
-}))
-
 vi.mock('@/features/admin-accounts/data/datasources/adminAccountQueries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/admin-accounts/data/datasources/adminAccountQueries')>()
   return {

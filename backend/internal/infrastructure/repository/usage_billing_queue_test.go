@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -121,14 +122,17 @@ func TestDurableUsageBillingInsertBatchReturnsStatuses(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	repo := &queuedUsageBillingRepository{db: db}
 
-	rows := sqlmock.NewRows([]string{"request_id", "api_key_id", "job_id", "status"}).
-		AddRow("inserted", int64(1), int64(11), "inserted").
-		AddRow("pending", int64(2), int64(12), "pending").
-		AddRow("applied", int64(3), int64(0), "applied").
-		AddRow("conflict", int64(4), int64(0), "conflict")
-	mock.ExpectQuery(regexp.QuoteMeta("WITH input AS")).WithArgs(sqlmock.AnyArg()).WillReturnRows(rows)
+	rows := sqlmock.NewRows([]string{"request_id", "api_key_id", "stored_fingerprint", "status"}).
+		AddRow("inserted", int64(1), "", "inserted").
+		AddRow("pending", int64(2), "original", "pending").
+		AddRow("applied", int64(3), "original", "applied").
+		AddRow("conflict", int64(4), "", "conflict")
+	mock.ExpectQuery(regexp.QuoteMeta("FROM unnest(")).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnRows(rows)
 
-	results, err := repo.insertEnqueueBatch(context.Background(), []byte(`[]`))
+	results, err := repo.insertEnqueueBatch(context.Background(), []usageBillingBatchInput{
+		{RequestID: "inserted", APIKeyID: 1}, {RequestID: "pending", APIKeyID: 2},
+		{RequestID: "applied", APIKeyID: 3}, {RequestID: "conflict", APIKeyID: 4},
+	})
 	require.NoError(t, err)
 	require.Equal(t, usageBillingEnqueueInserted, results[usageBillingRequestKey("inserted", 1)].status)
 	require.Equal(t, usageBillingEnqueuePending, results[usageBillingRequestKey("pending", 2)].status)
@@ -156,9 +160,9 @@ func TestDurableUsageBillingFlushBatchDeduplicatesInMemory(t *testing.T) {
 	payload, err := json.Marshal(&first)
 	require.NoError(t, err)
 
-	rows := sqlmock.NewRows([]string{"request_id", "api_key_id", "job_id", "status"}).
-		AddRow("same", int64(5), int64(9), "inserted")
-	mock.ExpectQuery(regexp.QuoteMeta("WITH input AS")).WithArgs(sqlmock.AnyArg()).WillReturnRows(rows)
+	rows := sqlmock.NewRows([]string{"request_id", "api_key_id", "stored_fingerprint", "status"}).
+		AddRow("same", int64(5), "", "inserted")
+	mock.ExpectQuery(regexp.QuoteMeta("FROM unnest(")).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnRows(rows)
 
 	batch := []usageBillingEnqueueRequest{
 		{cmd: first, payload: payload, resultCh: make(chan usageBillingEnqueueResult, 1)},
@@ -244,4 +248,137 @@ func mustRedisFloat(t *testing.T, rdb *redis.Client, key string) float64 {
 	}
 	require.NoError(t, err)
 	return value
+}
+
+func TestUsageBillingClaimBatchAndPollBounds(t *testing.T) {
+	repo := &queuedUsageBillingRepository{
+		readBatchSize: 128, rescueBatchSize: 7, runtime: &usageBillingQueueRuntime{},
+	}
+	for _, tc := range []struct {
+		active int64
+		want   int
+	}{{1, 128}, {2, 64}, {4, 32}, {8, 32}} {
+		repo.runtime.activeBatches.Store(tc.active)
+		require.Equal(t, tc.want, repo.claimBatchSize(false))
+		require.Equal(t, 7, repo.claimBatchSize(true))
+	}
+	repo.readBatchSize = 5
+	require.Equal(t, 5, repo.claimBatchSize(false))
+	for range 100 {
+		delay := usageBillingPollDelay(time.Second)
+		require.GreaterOrEqual(t, delay, 800*time.Millisecond)
+		require.LessOrEqual(t, delay, time.Second)
+	}
+}
+
+func TestDurableUsageBillingFailedBatchNeverAcknowledgesPartialResults(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	repo := &queuedUsageBillingRepository{
+		db: db, commandTimeout: time.Second, runtime: &usageBillingQueueRuntime{},
+	}
+	failure := errors.New("write not committed")
+	rows := sqlmock.NewRows([]string{"request_id", "api_key_id", "stored_fingerprint", "status"}).
+		AddRow("one", 1, "", "inserted").AddRow("two", 2, "", "inserted").RowError(1, failure)
+	mock.ExpectQuery("FROM unnest").WillReturnRows(rows).RowsWillBeClosed()
+	batch := []usageBillingEnqueueRequest{
+		{cmd: service.UsageBillingCommand{RequestID: "one", APIKeyID: 1}, resultCh: make(chan usageBillingEnqueueResult, 1)},
+		{cmd: service.UsageBillingCommand{RequestID: "two", APIKeyID: 2}, resultCh: make(chan usageBillingEnqueueResult, 1)},
+	}
+	repo.flushEnqueueBatch(batch)
+	for _, in := range batch {
+		result := <-in.resultCh
+		require.ErrorIs(t, result.err, failure)
+		require.Empty(t, result.status)
+	}
+	require.Zero(t, repo.runtime.enqueuedTotal.Load())
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestDurableUsageBillingConcurrentInsertRechecksOnce(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	repo := &queuedUsageBillingRepository{db: db}
+	inputs := []usageBillingBatchInput{{RequestID: "one", APIKeyID: 1}, {RequestID: "two", APIKeyID: 2}}
+	cols := []string{"request_id", "api_key_id", "stored_fingerprint", "status"}
+	for _, status := range []string{"pending", "applied", "conflict", "recheck"} {
+		mock.ExpectQuery("FROM unnest").WillReturnRows(sqlmock.NewRows(cols).
+			AddRow("one", 1, "", "inserted").AddRow("two", 2, "", "recheck"))
+		mock.ExpectQuery("FROM unnest").WithArgs(sqlmock.AnyArg(), "{2}", sqlmock.AnyArg(), sqlmock.AnyArg()).
+			WillReturnRows(sqlmock.NewRows(cols).AddRow("two", 2, "original", status))
+		results, err := repo.insertEnqueueBatch(t.Context(), inputs)
+		require.NoError(t, err)
+		require.Equal(t, usageBillingEnqueueInserted, results[usageBillingRequestKey("one", 1)].status)
+		rechecked := results[usageBillingRequestKey("two", 2)]
+		if status == "recheck" {
+			require.Error(t, rechecked.err)
+		} else {
+			require.NoError(t, rechecked.err)
+			require.EqualValues(t, status, rechecked.status)
+		}
+		if status == "pending" || status == "applied" {
+			wrong := &usageBillingEnqueueRequest{cmd: service.UsageBillingCommand{RequestFingerprint: "changed"}}
+			right := &usageBillingEnqueueRequest{cmd: service.UsageBillingCommand{RequestFingerprint: "original"}}
+			require.Equal(t, usageBillingEnqueueConflict, rechecked.forRequest(wrong, wrong).status)
+			require.EqualValues(t, status, rechecked.forRequest(right, wrong).status)
+		}
+	}
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestDurableUsageBillingCleanupPipelineIsolatesFailures(t *testing.T) {
+	repo, rdb := newDurableUsageBillingRedisTestRepository(t)
+	ctx := t.Context()
+	commands := []*service.UsageBillingCommand{
+		{RequestID: "a", APIKeyID: 1, UserID: 4, BalanceCost: 1},
+		{RequestID: "b", APIKeyID: 2, UserID: 4, BalanceCost: 2},
+		{RequestID: "c", APIKeyID: 3, UserID: 4, BalanceCost: 3, APIKeyQuotaCost: 3, APIKeyAuthCacheKey: "fixture"},
+	}
+	for _, cmd := range commands {
+		cmd.Normalize()
+		repo.reconcilePendingOverlay(cmd)
+	}
+	key := apiKeyAuthCacheKey("fixture")
+	require.NoError(t, rdb.Set(ctx, key, "cached", time.Hour).Err())
+	// Cold Lua cache after restart. Each command still gets a confirmed result.
+	require.NoError(t, rdb.ScriptFlush(ctx).Err())
+	for _, err := range repo.completePendingOverlays(ctx, commands) {
+		require.NoError(t, err)
+	}
+	require.Zero(t, rdb.Exists(ctx, key).Val())
+	require.Zero(t, mustRedisFloat(t, rdb, usageBillingPendingBalanceKey(4)))
+	for _, cmd := range commands {
+		cmd.RequestID += "-next"
+		repo.reconcilePendingOverlay(cmd)
+	}
+	broken := usageBillingOverlayKey(commands[1].RequestID, 2)
+	require.NoError(t, rdb.Del(ctx, broken).Err())
+	require.NoError(t, rdb.LPush(ctx, broken, "wrong type").Err())
+	errs := repo.completePendingOverlays(ctx, commands)
+	require.NoError(t, errs[0])
+	require.Error(t, errs[1])
+	require.NoError(t, errs[2])
+	require.Equal(t, float64(2), mustRedisFloat(t, rdb, usageBillingPendingBalanceKey(4)))
+	require.NoError(t, rdb.Set(ctx, broken, commands[1].RequestFingerprint, 0).Err())
+	require.NoError(t, repo.completePendingOverlay(commands[1]))
+	require.Zero(t, mustRedisFloat(t, rdb, usageBillingPendingBalanceKey(4)))
+}
+
+func TestDurableUsageBillingBatchSizeAndWindow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := &queuedUsageBillingRepository{enqueueCh: make(chan usageBillingEnqueueRequest, 80)}
+		start := time.Now()
+		first := usageBillingEnqueueRequest{}
+		require.Len(t, repo.collectEnqueueBatch(t.Context(), first), 1)
+		require.Equal(t, time.Millisecond, time.Since(start))
+		for range cap(repo.enqueueCh) {
+			repo.enqueueCh <- first
+		}
+		start = time.Now()
+		require.Len(t, repo.collectEnqueueBatch(t.Context(), first), 64)
+		require.Zero(t, time.Since(start))
+		require.Len(t, repo.enqueueCh, 17)
+	})
 }

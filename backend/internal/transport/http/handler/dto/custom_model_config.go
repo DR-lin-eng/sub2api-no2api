@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 type CustomModelConfig struct {
@@ -47,7 +47,7 @@ type UpdateCustomModelConfigRequest struct {
 	MediaLimits  json.RawMessage `json:"media_limits"`
 }
 
-func CustomModelConfigFromService(item *service.CustomModelConfig) *CustomModelConfig {
+func CustomModelConfigFromService(item *domain.CustomModelConfig) *CustomModelConfig {
 	if item == nil {
 		return nil
 	}
@@ -65,7 +65,7 @@ func CustomModelConfigFromService(item *service.CustomModelConfig) *CustomModelC
 	}
 }
 
-func CustomModelRequestTemplateFromService(item *service.CustomModelRequestTemplate) *CustomModelRequestTemplate {
+func CustomModelRequestTemplateFromService(item *domain.CustomModelRequestTemplate) *CustomModelRequestTemplate {
 	if item == nil {
 		return nil
 	}

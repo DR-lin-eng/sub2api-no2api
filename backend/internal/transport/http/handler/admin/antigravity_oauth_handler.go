@@ -1,16 +1,16 @@
 package admin
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
 type AntigravityOAuthHandler struct {
-	antigravityOAuthService *service.AntigravityOAuthService
+	antigravityOAuthService *antigravityupstream.AntigravityOAuthService
 }
 
-func NewAntigravityOAuthHandler(antigravityOAuthService *service.AntigravityOAuthService) *AntigravityOAuthHandler {
+func NewAntigravityOAuthHandler(antigravityOAuthService *antigravityupstream.AntigravityOAuthService) *AntigravityOAuthHandler {
 	return &AntigravityOAuthHandler{antigravityOAuthService: antigravityOAuthService}
 }
 
@@ -52,7 +52,7 @@ func (h *AntigravityOAuthHandler) ExchangeCode(c *gin.Context) {
 		return
 	}
 
-	tokenInfo, err := h.antigravityOAuthService.ExchangeCode(c.Request.Context(), &service.AntigravityExchangeCodeInput{
+	tokenInfo, err := h.antigravityOAuthService.ExchangeCode(c.Request.Context(), &antigravityupstream.AntigravityExchangeCodeInput{
 		SessionID: req.SessionID,
 		State:     req.State,
 		Code:      req.Code,

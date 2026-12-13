@@ -5,15 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 // PostgreSQL serializes competing first requests on the account row. Every
 // replica receives the winning offset, including when its snapshot is stale.
-func (r *accountRepository) GetOrCreateOpenAILocationOffset(ctx context.Context, id int64, candidate service.OpenAILocationOffset) (service.OpenAILocationOffset, error) {
+func (r *accountRepository) GetOrCreateOpenAILocationOffset(ctx context.Context, id int64, candidate domain.OpenAILocationOffset) (domain.OpenAILocationOffset, error) {
 	raw, err := json.Marshal(candidate)
 	if err != nil {
-		return service.OpenAILocationOffset{}, err
+		return domain.OpenAILocationOffset{}, err
 	}
 	rows, err := clientFromContext(ctx, r.client).QueryContext(ctx, `
 		UPDATE accounts SET extra = jsonb_set(COALESCE(extra, '{}'::jsonb),
@@ -30,24 +31,24 @@ func (r *accountRepository) GetOrCreateOpenAILocationOffset(ctx context.Context,
 		RETURNING extra -> 'openai_location_persistent_offset'
 	`, id, string(raw))
 	if err != nil {
-		return service.OpenAILocationOffset{}, err
+		return domain.OpenAILocationOffset{}, err
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return service.OpenAILocationOffset{}, err
+			return domain.OpenAILocationOffset{}, err
 		}
-		return service.OpenAILocationOffset{}, service.ErrAccountNotFound
+		return domain.OpenAILocationOffset{}, domain.ErrAccountNotFound
 	}
 	var stored []byte
 	if err := rows.Scan(&stored); err != nil {
-		return service.OpenAILocationOffset{}, err
+		return domain.OpenAILocationOffset{}, err
 	}
-	var offset service.OpenAILocationOffset
+	var offset domain.OpenAILocationOffset
 	if err := json.Unmarshal(stored, &offset); err != nil {
 		return offset, fmt.Errorf("decode persisted location offset: %w", err)
 	}
 	return offset, rows.Err()
 }
 
-var _ service.OpenAILocationOffsetRepository = (*accountRepository)(nil)
+var _ ports.OpenAILocationOffsetRepository = (*accountRepository)(nil)

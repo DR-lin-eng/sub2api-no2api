@@ -406,7 +406,7 @@ import { sanitizeSvg } from '@/core/utils/sanitize'
 import { sanitizeUrl } from '@/core/utils/url'
 import { FeatureFlags, isFeatureFlagEnabled, makeSidebarFlag } from '@/core/services/featureFlags'
 import { safeLocalStorage } from '@/core/utils/safeStorage'
-import { useBatchImageAccess } from '@/features/batch-image/presentation/composables/useBatchImageAccess'
+import { useBatchImageAccess } from '@/features/batch-image/access'
 import SidebarFlyoutMenu from './SidebarFlyoutMenu.vue'
 import SidebarCommandPalette from './SidebarCommandPalette.vue'
 import {

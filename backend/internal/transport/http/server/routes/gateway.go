@@ -12,7 +12,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
@@ -28,11 +32,11 @@ func RegisterGatewayRoutes(
 	r *gin.Engine,
 	h *handler.Handlers,
 	apiKeyAuth middleware.APIKeyAuthMiddleware,
-	apiKeyService *service.APIKeyService,
-	subscriptionService *service.SubscriptionService,
-	opsService *service.OpsService,
-	settingService *service.SettingService,
-	compositeResolver *service.CompositeRouteResolver,
+	apiKeyService *identity.APIKeyService,
+	subscriptionService *subscription.SubscriptionService,
+	opsService *ops.OpsService,
+	settingService *appsettings.SettingService,
+	compositeResolver *routing.CompositeRouteResolver,
 	cfg *config.Config,
 	publicResourceMiddleware ...gin.HandlerFunc,
 ) {
@@ -72,16 +76,16 @@ func RegisterGatewayRoutes(
 		return true
 	}
 	isOpenAIOnlyEndpointGatewayPlatform := func(c *gin.Context) bool {
-		return getGroupPlatform(c) == service.PlatformOpenAI
+		return getGroupPlatform(c) == domain.PlatformOpenAI
 	}
 	// Multimodal groups only serve media endpoints. Text endpoints must answer
 	// with an explicit local 404 instead of falling through to the Anthropic
 	// gateway, which has no multimodal accounts to schedule.
 	isMultimodalGatewayPlatform := func(c *gin.Context) bool {
-		return getGroupPlatform(c) == service.PlatformMultimodal
+		return getGroupPlatform(c) == domain.PlatformMultimodal
 	}
 	rejectMultimodalTextEndpoint := func(c *gin.Context, endpointName string) {
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": gin.H{
 				"type":    "not_found_error",
@@ -99,8 +103,8 @@ func RegisterGatewayRoutes(
 	}
 
 	xSearchHandler := func(c *gin.Context) {
-		if getGroupPlatform(c) != service.PlatformGrok {
-			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+		if getGroupPlatform(c) != domain.PlatformGrok {
+			ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": gin.H{"type": "not_found_error", "message": "X Search API is not supported for this platform"},
 			})
@@ -110,10 +114,10 @@ func RegisterGatewayRoutes(
 	}
 	countTokensHandler := func(c *gin.Context) {
 		switch getGroupPlatform(c) {
-		case service.PlatformOpenAI, service.PlatformKimi, service.PlatformZhipu, service.PlatformDeepseek,
-			service.PlatformMiniMax, service.PlatformOpenCodeGo, service.PlatformCommandCode, service.PlatformCline:
+		case domain.PlatformOpenAI, domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek,
+			domain.PlatformMiniMax, domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline:
 			h.OpenAIGateway.CountTokens(c)
-		case service.PlatformGrok:
+		case domain.PlatformGrok:
 			h.OpenAIGateway.GrokCountTokens(c)
 		default:
 			if isMultimodalGatewayPlatform(c) {
@@ -125,14 +129,14 @@ func RegisterGatewayRoutes(
 	}
 	imagesHandler := func(c *gin.Context) {
 		switch getGroupPlatform(c) {
-		case service.PlatformOpenAI:
+		case domain.PlatformOpenAI:
 			h.OpenAIGateway.Images(c)
-		case service.PlatformGrok:
+		case domain.PlatformGrok:
 			h.OpenAIGateway.GrokImages(c)
-		case service.PlatformMultimodal:
+		case domain.PlatformMultimodal:
 			h.OpenAIGateway.MultimodalImages(c)
 		default:
-			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+			ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": gin.H{
 					"type":    "not_found_error",
@@ -192,16 +196,16 @@ func RegisterGatewayRoutes(
 
 		// 回退到平台检查（兼容未配置 CustomModelConfig 的情况）
 		platform := getGroupPlatform(c)
-		if platform == service.PlatformGrok || platform == service.PlatformComposite {
+		if platform == domain.PlatformGrok || platform == domain.PlatformComposite {
 			h.OpenAIGateway.GrokVideoGeneration(c)
 			return
 		}
-		if platform == service.PlatformMultimodal {
+		if platform == domain.PlatformMultimodal {
 			h.OpenAIGateway.MultimodalVideoGeneration(c)
 			return
 		}
 
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": gin.H{
 				"type":    "not_found_error",
@@ -221,15 +225,15 @@ func RegisterGatewayRoutes(
 		// be resolved by compositeTargetPlatformMiddleware. Route them through
 		// the platform-specific handler and let scheduler/account selection enforce capacity.
 		platform := getGroupPlatform(c)
-		if platform == service.PlatformGrok || platform == service.PlatformComposite {
+		if platform == domain.PlatformGrok || platform == domain.PlatformComposite {
 			h.OpenAIGateway.GrokVideoStatus(c)
 			return
 		}
-		if platform == service.PlatformMultimodal {
+		if platform == domain.PlatformMultimodal {
 			h.OpenAIGateway.MultimodalVideoStatus(c)
 			return
 		}
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": gin.H{
 				"type":    "not_found_error",
@@ -249,15 +253,15 @@ func RegisterGatewayRoutes(
 		// be resolved by compositeTargetPlatformMiddleware. Route them through
 		// the platform-specific handler just like video status lookups.
 		platform := getGroupPlatform(c)
-		if platform == service.PlatformGrok || platform == service.PlatformComposite {
+		if platform == domain.PlatformGrok || platform == domain.PlatformComposite {
 			h.OpenAIGateway.GrokVideoContent(c)
 			return
 		}
-		if platform == service.PlatformMultimodal {
+		if platform == domain.PlatformMultimodal {
 			h.OpenAIGateway.MultimodalVideoContent(c)
 			return
 		}
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": gin.H{
 				"type":    "not_found_error",
@@ -266,37 +270,37 @@ func RegisterGatewayRoutes(
 		})
 	}
 	videoEditHandler := func(c *gin.Context) {
-		if getGroupPlatform(c) == service.PlatformGrok {
+		if getGroupPlatform(c) == domain.PlatformGrok {
 			h.OpenAIGateway.GrokVideoEdit(c)
 			return
 		}
-		if getGroupPlatform(c) == service.PlatformMultimodal {
+		if getGroupPlatform(c) == domain.PlatformMultimodal {
 			h.OpenAIGateway.MultimodalVideoEdit(c)
 			return
 		}
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"type": "not_found_error", "message": "Videos API is not supported for this platform"}})
 	}
 	videoExtensionHandler := func(c *gin.Context) {
-		if getGroupPlatform(c) == service.PlatformGrok {
+		if getGroupPlatform(c) == domain.PlatformGrok {
 			h.OpenAIGateway.GrokVideoExtension(c)
 			return
 		}
-		if getGroupPlatform(c) == service.PlatformMultimodal {
+		if getGroupPlatform(c) == domain.PlatformMultimodal {
 			h.OpenAIGateway.MultimodalVideoExtension(c)
 			return
 		}
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"type": "not_found_error", "message": "Videos API is not supported for this platform"}})
 	}
 	guardResponsesSubpath := func(next gin.HandlerFunc) gin.HandlerFunc {
 		return func(c *gin.Context) {
-			if service.IsOpenAIResponsesInputTokensRequestPath(c) && isOpenAIResponsesCompatibleGatewayPlatform(c) {
+			if gatewaycore.IsOpenAIResponsesInputTokensRequestPath(c) && isOpenAIResponsesCompatibleGatewayPlatform(c) {
 				h.OpenAIGateway.ResponsesInputTokens(c)
 				return
 			}
-			if !service.IsForwardableOpenAIResponsesRequestPath(c) {
-				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+			if !gatewaycore.IsForwardableOpenAIResponsesRequestPath(c) {
+				ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalPolicyDenied)
 				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{
 					"error": gin.H{"type": "not_found_error", "message": "Unsupported responses subpath"},
 				})
@@ -385,7 +389,7 @@ func RegisterGatewayRoutes(
 		})
 		gateway.POST("/embeddings", textBodyLimit, func(c *gin.Context) {
 			if !isOpenAIOnlyEndpointGatewayPlatform(c) {
-				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+				ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 				c.JSON(http.StatusNotFound, gin.H{
 					"error": gin.H{
 						"type":    "not_found_error",
@@ -398,7 +402,7 @@ func RegisterGatewayRoutes(
 		})
 		gateway.POST("/decisions", func(c *gin.Context) {
 			if !isOpenAIOnlyEndpointGatewayPlatform(c) {
-				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+				ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 				c.JSON(http.StatusNotFound, gin.H{
 					"error": gin.H{
 						"type":    "not_found_error",
@@ -507,7 +511,7 @@ func RegisterGatewayRoutes(
 	})
 	r.POST("/embeddings", textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, func(c *gin.Context) {
 		if !isOpenAIOnlyEndpointGatewayPlatform(c) {
-			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+			ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": gin.H{
 					"type":    "not_found_error",
@@ -520,7 +524,7 @@ func RegisterGatewayRoutes(
 	})
 	r.POST("/decisions", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, func(c *gin.Context) {
 		if !isOpenAIOnlyEndpointGatewayPlatform(c) {
-			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+			ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": gin.H{
 					"type":    "not_found_error",
@@ -547,8 +551,8 @@ func RegisterGatewayRoutes(
 	// hold before forwarding, so a deleted task never loses its settlement.
 	arkNativeOnly := func(next gin.HandlerFunc) gin.HandlerFunc {
 		return func(c *gin.Context) {
-			if getGroupPlatform(c) != service.PlatformMultimodal {
-				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+			if getGroupPlatform(c) != domain.PlatformMultimodal {
+				ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 				c.JSON(http.StatusNotFound, gin.H{"error": gin.H{
 					"type":    "not_found_error",
 					"message": "Ark video task API is only supported for multimodal groups",
@@ -576,7 +580,7 @@ func RegisterGatewayRoutes(
 	antigravityV1.Use(clientRequestID)
 	antigravityV1.Use(opsErrorLogger)
 	antigravityV1.Use(endpointNorm)
-	antigravityV1.Use(middleware.ForcePlatform(service.PlatformAntigravity))
+	antigravityV1.Use(middleware.ForcePlatform(domain.PlatformAntigravity))
 	antigravityV1.Use(gin.HandlerFunc(apiKeyAuth))
 	antigravityV1.Use(gatewayModelValidation, groupModelAllowlist)
 	antigravityV1.Use(requireGroupAnthropic)
@@ -592,7 +596,7 @@ func RegisterGatewayRoutes(
 	antigravityV1Beta.Use(clientRequestID)
 	antigravityV1Beta.Use(opsErrorLogger)
 	antigravityV1Beta.Use(endpointNorm)
-	antigravityV1Beta.Use(middleware.ForcePlatform(service.PlatformAntigravity))
+	antigravityV1Beta.Use(middleware.ForcePlatform(domain.PlatformAntigravity))
 	antigravityV1Beta.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, cfg))
 	antigravityV1Beta.Use(gatewayModelValidation, groupModelAllowlist)
 	antigravityV1Beta.Use(requireGroupGoogle)
@@ -610,21 +614,21 @@ func getGroupPlatform(c *gin.Context) string {
 	if !ok || apiKey.Group == nil {
 		return ""
 	}
-	if apiKey.Group.Platform == service.PlatformComposite {
-		if platform, ok := service.ResolvedTargetPlatformFromContext(c.Request.Context()); ok {
+	if apiKey.Group.Platform == domain.PlatformComposite {
+		if platform, ok := routing.ResolvedTargetPlatformFromContext(c.Request.Context()); ok {
 			return platform
 		}
 	}
 	return apiKey.Group.Platform
 }
 
-func compositeTargetPlatformMiddleware(resolver *service.CompositeRouteResolver) gin.HandlerFunc {
+func compositeTargetPlatformMiddleware(resolver *routing.CompositeRouteResolver) gin.HandlerFunc {
 	if resolver == nil {
-		resolver = service.NewCompositeRouteResolver(nil)
+		resolver = routing.NewCompositeRouteResolver(nil)
 	}
 	return func(c *gin.Context) {
 		apiKey, ok := middleware.GetAPIKeyFromContext(c)
-		if !ok || apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != service.PlatformComposite {
+		if !ok || apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != domain.PlatformComposite {
 			c.Next()
 			return
 		}
@@ -648,10 +652,10 @@ func compositeTargetPlatformMiddleware(resolver *service.CompositeRouteResolver)
 				return
 			}
 			if decision.Matched {
-				c.Request = c.Request.WithContext(service.WithCompositeRouteDecision(c.Request.Context(), decision))
+				c.Request = c.Request.WithContext(routing.WithCompositeRouteDecision(c.Request.Context(), decision))
 				if upstreamModel := strings.TrimSpace(decision.UpstreamModel); upstreamModel != "" && upstreamModel != model && gjson.ValidBytes(body) {
 					if _, modelPath := compositeJSONRequestModel(body); modelPath != "" {
-						body = service.RewriteCompositeRequestModel(body, modelPath, upstreamModel)
+						body = routing.RewriteCompositeRequestModel(body, modelPath, upstreamModel)
 					}
 				}
 			}
@@ -719,27 +723,27 @@ func compositeMultipartModelFromBody(contentType string, body []byte) string {
 	}
 }
 
-func compositeGeminiTargetPlatformMiddleware(resolver *service.CompositeRouteResolver) gin.HandlerFunc {
+func compositeGeminiTargetPlatformMiddleware(resolver *routing.CompositeRouteResolver) gin.HandlerFunc {
 	if resolver == nil {
-		resolver = service.NewCompositeRouteResolver(nil)
+		resolver = routing.NewCompositeRouteResolver(nil)
 	}
 	return func(c *gin.Context) {
 		apiKey, ok := middleware.GetAPIKeyFromContext(c)
-		if ok && apiKey != nil && apiKey.Group != nil && apiKey.Group.Platform == service.PlatformComposite {
+		if ok && apiKey != nil && apiKey.Group != nil && apiKey.Group.Platform == domain.PlatformComposite {
 			model := compositeGeminiModelFromParams(c)
 			if model != "" {
-				decision, err := resolver.Resolve(c.Request.Context(), apiKey.Group.ID, model, service.CompositeRouteEndpointGemini)
+				decision, err := resolver.Resolve(c.Request.Context(), apiKey.Group.ID, model, routing.CompositeRouteEndpointGemini)
 				if err != nil {
 					c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"type": "server_error", "message": "Failed to resolve composite model route"}})
 					c.Abort()
 					return
 				}
 				if decision.Matched {
-					c.Request = c.Request.WithContext(service.WithCompositeRouteDecision(c.Request.Context(), decision))
+					c.Request = c.Request.WithContext(routing.WithCompositeRouteDecision(c.Request.Context(), decision))
 				}
 			}
-			if _, resolved := service.ResolvedTargetPlatformFromContext(c.Request.Context()); !resolved {
-				c.Request = c.Request.WithContext(service.WithResolvedTargetPlatform(c.Request.Context(), service.PlatformGemini))
+			if _, resolved := routing.ResolvedTargetPlatformFromContext(c.Request.Context()); !resolved {
+				c.Request = c.Request.WithContext(routing.WithResolvedTargetPlatform(c.Request.Context(), domain.PlatformGemini))
 			}
 		}
 		c.Next()
@@ -773,27 +777,27 @@ func resetRequestBody(c *gin.Context, body []byte) {
 func compositeRouteEndpointForPath(path string) string {
 	switch {
 	case strings.Contains(path, "/messages/count_tokens"):
-		return service.CompositeRouteEndpointCountTokens
+		return routing.CompositeRouteEndpointCountTokens
 	case strings.Contains(path, "/messages"):
-		return service.CompositeRouteEndpointMessages
+		return routing.CompositeRouteEndpointMessages
 	case strings.Contains(path, "/responses"),
 		strings.Contains(path, "/alpha/search"),
 		strings.Contains(path, "/realtime/calls"),
 		strings.HasSuffix(strings.TrimRight(path, "/"), "/live"):
-		return service.CompositeRouteEndpointResponses
+		return routing.CompositeRouteEndpointResponses
 	case strings.Contains(path, "/chat/completions"):
-		return service.CompositeRouteEndpointChatCompletions
+		return routing.CompositeRouteEndpointChatCompletions
 	case strings.Contains(path, "/embeddings"):
-		return service.CompositeRouteEndpointEmbeddings
+		return routing.CompositeRouteEndpointEmbeddings
 	case strings.Contains(path, "/decisions"):
-		return service.CompositeRouteEndpointDecisions
+		return routing.CompositeRouteEndpointDecisions
 	case strings.Contains(path, "/images/"):
-		return service.CompositeRouteEndpointImages
+		return routing.CompositeRouteEndpointImages
 	case strings.Contains(path, "/videos/"):
-		return service.CompositeRouteEndpointVideos
+		return routing.CompositeRouteEndpointVideos
 	case strings.Contains(path, "/v1beta/"):
-		return service.CompositeRouteEndpointGemini
+		return routing.CompositeRouteEndpointGemini
 	default:
-		return service.CompositeRouteEndpointAny
+		return routing.CompositeRouteEndpointAny
 	}
 }

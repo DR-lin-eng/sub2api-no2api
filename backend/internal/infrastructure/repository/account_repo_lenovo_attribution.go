@@ -4,16 +4,17 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/lenovoattribution"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 // CompareAndSwapOpenAILenovoAttribution serializes both installation creation
 // and network leases across replicas. Unrelated extra fields are merged; the
 // result can only be committed by the same credentials, proxy and lease.
-func (r *accountRepository) CompareAndSwapOpenAILenovoAttribution(ctx context.Context, account *service.Account, expected any, next *lenovoattribution.State) (bool, error) {
+func (r *accountRepository) CompareAndSwapOpenAILenovoAttribution(ctx context.Context, account *domain.Account, expected any, next *lenovoattribution.State) (bool, error) {
 	if account == nil || next == nil {
-		return false, service.ErrAccountNilInput
+		return false, domain.ErrAccountNilInput
 	}
 	credentials, err := json.Marshal(account.Credentials)
 	if err != nil {
@@ -49,9 +50,9 @@ func (r *accountRepository) CompareAndSwapOpenAILenovoAttribution(ctx context.Co
 	return affected == 1, err
 }
 
-func lenovoAttributionDigestJSON(account *service.Account) string {
+func lenovoAttributionDigestJSON(account *domain.Account) string {
 	raw, _ := json.Marshal(account.Extra[lenovoattribution.DigestExtraKey])
 	return string(raw)
 }
 
-var _ service.OpenAILenovoAttributionRepository = (*accountRepository)(nil)
+var _ ports.OpenAILenovoAttributionRepository = (*accountRepository)(nil)

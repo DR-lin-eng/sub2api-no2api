@@ -8,7 +8,8 @@ import (
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbpredicate "github.com/DR-lin-eng/sub2api-no2api/ent/predicate"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
 	entsql "entgo.io/ent/dialect/sql"
 )
@@ -232,7 +233,7 @@ func jsonFutureUnixPredicate(extra, key string) string {
 }
 
 func applyOAuthQuotaFilter(q *dbent.AccountQuery, filter string) (*dbent.AccountQuery, error) {
-	normalized, err := service.NormalizeAccountOAuthQuotaFilter(filter)
+	normalized, err := appaccounts.NormalizeAccountOAuthQuotaFilter(filter)
 	if err != nil {
 		return nil, err
 	}
@@ -240,34 +241,34 @@ func applyOAuthQuotaFilter(q *dbent.AccountQuery, filter string) (*dbent.Account
 	switch filter {
 	case "":
 		return q, nil
-	case service.AccountOAuthQuotaFilterExhausted:
+	case appaccounts.AccountOAuthQuotaFilterExhausted:
 		// The filter is specifically for OAuth accounts. Combining it with an
 		// explicit non-OAuth type in the UI correctly yields an empty result.
 		return q.Where(
-			dbaccount.TypeEQ(service.AccountTypeOAuth),
+			dbaccount.TypeEQ(domain.AccountTypeOAuth),
 			oauthQuotaExhaustedPredicate(),
 		), nil
-	case service.AccountOAuthQuotaFilterHasQuota:
+	case appaccounts.AccountOAuthQuotaFilterHasQuota:
 		return q.Where(
-			dbaccount.TypeEQ(service.AccountTypeOAuth),
+			dbaccount.TypeEQ(domain.AccountTypeOAuth),
 			oauthQuotaHasQuotaPredicate(),
 		), nil
-	case service.AccountOAuthQuotaFilterWithReset:
+	case appaccounts.AccountOAuthQuotaFilterWithReset:
 		return q.Where(
-			dbaccount.PlatformEQ(service.PlatformOpenAI),
-			dbaccount.TypeEQ(service.AccountTypeOAuth),
+			dbaccount.PlatformEQ(domain.PlatformOpenAI),
+			dbaccount.TypeEQ(domain.AccountTypeOAuth),
 			openAIQuotaWithResetPredicate(),
 		), nil
-	case service.AccountOAuthQuotaFilter5hExhausted:
+	case appaccounts.AccountOAuthQuotaFilter5hExhausted:
 		return q.Where(
-			dbaccount.PlatformEQ(service.PlatformOpenAI),
-			dbaccount.TypeEQ(service.AccountTypeOAuth),
+			dbaccount.PlatformEQ(domain.PlatformOpenAI),
+			dbaccount.TypeEQ(domain.AccountTypeOAuth),
 			openAIQuotaWindowExhaustedPredicate("5h"),
 		), nil
-	case service.AccountOAuthQuotaFilter7dExhausted:
+	case appaccounts.AccountOAuthQuotaFilter7dExhausted:
 		return q.Where(
-			dbaccount.PlatformEQ(service.PlatformOpenAI),
-			dbaccount.TypeEQ(service.AccountTypeOAuth),
+			dbaccount.PlatformEQ(domain.PlatformOpenAI),
+			dbaccount.TypeEQ(domain.AccountTypeOAuth),
 			openAIQuotaWindowExhaustedPredicate("7d"),
 		), nil
 	default:

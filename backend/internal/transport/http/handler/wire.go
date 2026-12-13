@@ -4,12 +4,34 @@ import (
 	"context"
 	"log"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/idempotency"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appnotification "github.com/DR-lin-eng/sub2api-no2api/internal/application/notification"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	appsupportchat "github.com/DR-lin-eng/sub2api-no2api/internal/application/supportchat"
+	appupdate "github.com/DR-lin-eng/sub2api-no2api/internal/application/update"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	appcnprovider "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/cnprovider"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	appollama "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/ollama"
+	appuserattrs "github.com/DR-lin-eng/sub2api-no2api/internal/application/userattrs"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/activitycenter"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/chat"
 	moduleegress "github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
+	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/securityaudit"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/admin"
 
 	"github.com/google/wire"
@@ -54,16 +76,16 @@ func ProvideAdminHandlers(
 	affiliateHandler *admin.AffiliateHandler,
 	complianceHandler *admin.ComplianceHandler,
 	auditLogHandler *admin.AuditLogHandler,
-	upstreamBillingProbe *service.UpstreamBillingProbeService,
+	upstreamBillingProbe *appaccounts.UpstreamBillingProbeService,
 	clusterHandler *admin.ClusterHandler,
-	ollamaCloudUsage *service.OllamaCloudUsageService,
-	cnProviderQuota *service.CNProviderQuotaService,
-	cnProviderBalance *service.CNProviderBalanceService,
+	ollamaCloudUsage *appollama.OllamaCloudUsageService,
+	cnProviderQuota *appcnprovider.CNProviderQuotaService,
+	cnProviderBalance *appcnprovider.CNProviderBalanceService,
 	chatHandler *admin.ChatHandler,
 	egressHandler *admin.EgressHandler,
 	customModelConfigHandler *admin.CustomModelConfigHandler,
 	oauth2ProviderHandler *admin.OAuth2ProviderHandler,
-	claudeResetCredits *service.ClaudeResetCreditService,
+	claudeResetCredits *appaccounts.ClaudeResetCreditService,
 ) *AdminHandlers {
 	accountHandler.SetUpstreamBillingProbeService(upstreamBillingProbe)
 	accountHandler.SetOllamaCloudUsageService(ollamaCloudUsage)
@@ -121,7 +143,7 @@ func ProvideEgressHandler(
 	egressService *moduleegress.Service,
 	heControl *moduleegress.HETunnelControlService,
 	cfg *config.Config,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 ) *admin.EgressHandler {
 	if settingService != nil {
 		if err := settingService.LoadIPv6EgressRuntime(context.Background()); err != nil {
@@ -134,23 +156,23 @@ func ProvideEgressHandler(
 }
 
 func ProvideGatewayHandler(
-	gatewayService *service.GatewayService,
-	openAIGatewayService *service.OpenAIGatewayService,
-	geminiCompatService *service.GeminiMessagesCompatService,
-	antigravityGatewayService *service.AntigravityGatewayService,
-	userService *service.UserService,
-	concurrencyService *service.ConcurrencyService,
-	billingCacheService *service.BillingCacheService,
-	usageService *service.UsageService,
-	apiKeyService *service.APIKeyService,
-	usageRecordWorkerPool *service.UsageRecordWorkerPool,
-	errorPassthroughService *service.ErrorPassthroughService,
-	contentModerationService *service.ContentModerationService,
-	userMsgQueueService *service.UserMessageQueueService,
+	gatewayService *gatewaycore.GatewayService,
+	openAIGatewayService *gatewaycore.OpenAIGatewayService,
+	geminiCompatService *geminiupstream.GeminiMessagesCompatService,
+	antigravityGatewayService *antigravityupstream.AntigravityGatewayService,
+	userService *identity.UserService,
+	concurrencyService *appscheduler.ConcurrencyService,
+	billingCacheService *appbilling.BillingCacheService,
+	usageService *appbilling.UsageService,
+	apiKeyService *identity.APIKeyService,
+	usageRecordWorkerPool *appbilling.UsageRecordWorkerPool,
+	errorPassthroughService *errorpolicy.ErrorPassthroughService,
+	contentModerationService *content.ContentModerationService,
+	userMsgQueueService *appscheduler.UserMessageQueueService,
 	cfg *config.Config,
-	settingService *service.SettingService,
+	settingService *appsettings.SettingService,
 	coordinator *securityaudit.Coordinator,
-	geminiCachedContentService *service.GeminiCachedContentService,
+	geminiCachedContentService *geminiupstream.GeminiCachedContentService,
 ) *GatewayHandler {
 	h := NewGatewayHandler(gatewayService, openAIGatewayService, geminiCompatService, antigravityGatewayService,
 		userService, concurrencyService, billingCacheService, usageService, apiKeyService, usageRecordWorkerPool,
@@ -161,18 +183,18 @@ func ProvideGatewayHandler(
 }
 
 func ProvideOpenAIGatewayHandler(
-	gatewayService *service.OpenAIGatewayService,
-	concurrencyService *service.ConcurrencyService,
-	billingCacheService *service.BillingCacheService,
-	apiKeyService *service.APIKeyService,
-	usageRecordWorkerPool *service.UsageRecordWorkerPool,
-	errorPassthroughService *service.ErrorPassthroughService,
-	contentModerationService *service.ContentModerationService,
-	opsService *service.OpsService,
-	grokQuotaService *service.GrokQuotaService,
+	gatewayService *gatewaycore.OpenAIGatewayService,
+	concurrencyService *appscheduler.ConcurrencyService,
+	billingCacheService *appbilling.BillingCacheService,
+	apiKeyService *identity.APIKeyService,
+	usageRecordWorkerPool *appbilling.UsageRecordWorkerPool,
+	errorPassthroughService *errorpolicy.ErrorPassthroughService,
+	contentModerationService *content.ContentModerationService,
+	opsService *ops.OpsService,
+	grokQuotaService *grokupstream.GrokQuotaService,
 	cfg *config.Config,
 	coordinator *securityaudit.Coordinator,
-	compositeResolver *service.CompositeRouteResolver,
+	compositeResolver *approuting.CompositeRouteResolver,
 ) *OpenAIGatewayHandler {
 	h := NewOpenAIGatewayHandler(gatewayService, concurrencyService, billingCacheService, apiKeyService,
 		usageRecordWorkerPool, errorPassthroughService, contentModerationService, opsService, cfg)
@@ -183,9 +205,9 @@ func ProvideOpenAIGatewayHandler(
 }
 
 func ProvideBatchImageHandler(
-	batchService *service.BatchImagePublicService,
-	download *service.BatchImageDownloadService,
-	cleanup *service.BatchImageCleanupService,
+	batchService *batchimage.BatchImagePublicService,
+	download *batchimage.BatchImageDownloadService,
+	cleanup *batchimage.BatchImageCleanupService,
 	openAI *OpenAIGatewayHandler,
 ) *BatchImageHandler {
 	h := NewBatchImageHandler(batchService, download, cleanup)
@@ -202,7 +224,7 @@ func ProvideActivityCenterAdminHandler(svc *activitycenter.Service) *admin.Activ
 }
 
 // ProvideSystemHandler creates admin.SystemHandler with UpdateService
-func ProvideSystemHandler(updateService *service.UpdateService, lockService *service.SystemOperationLockService, cfg *config.Config) *admin.SystemHandler {
+func ProvideSystemHandler(updateService *appupdate.UpdateService, lockService *idempotency.SystemOperationLockService, cfg *config.Config) *admin.SystemHandler {
 	handler := admin.NewSystemHandler(updateService, lockService)
 	handler.SetMultiInstance(cfg != nil && cfg.Deployment.IsMultiInstance())
 	return handler
@@ -211,7 +233,7 @@ func ProvideSystemHandler(updateService *service.UpdateService, lockService *ser
 func ProvideAdminChatHandler(
 	chatService *chat.Service,
 	hub *chat.Hub,
-	transferService *service.SupportChatTransferService,
+	transferService *appsupportchat.SupportChatTransferService,
 ) *admin.ChatHandler {
 	handler := admin.NewChatHandler(chatService, hub)
 	handler.SetTransferService(transferService)
@@ -219,20 +241,20 @@ func ProvideAdminChatHandler(
 }
 
 // ProvideSettingHandler creates SettingHandler with version from BuildInfo
-func ProvideSettingHandler(settingService *service.SettingService, buildInfo BuildInfo, notificationEmailService *service.NotificationEmailService) *SettingHandler {
+func ProvideSettingHandler(settingService *appsettings.SettingService, buildInfo BuildInfo, notificationEmailService *appnotification.NotificationEmailService) *SettingHandler {
 	h := NewSettingHandler(settingService, buildInfo.Version)
 	h.SetNotificationEmailService(notificationEmailService)
 	return h
 }
 
 // ProvideAdminSettingHandler creates admin.SettingHandler with notification template APIs.
-func ProvideAdminSettingHandler(settingService *service.SettingService, emailService *service.EmailService, turnstileService *service.TurnstileService, opsService *service.OpsService, paymentConfigService *service.PaymentConfigService, paymentService *service.PaymentService, userAttributeService *service.UserAttributeService, notificationEmailService *service.NotificationEmailService, totpService *service.TotpService, userService *service.UserService, accountRepo service.AccountRepository, tempUnschedCache service.TempUnschedCache, runtimeBlocker service.AccountRuntimeBlocker) *admin.SettingHandler {
+func ProvideAdminSettingHandler(settingService *appsettings.SettingService, emailService *appnotification.EmailService, turnstileService *identity.TurnstileService, opsService *ops.OpsService, paymentConfigService *paymentapp.PaymentConfigService, paymentService *paymentapp.PaymentService, userAttributeService *appuserattrs.UserAttributeService, notificationEmailService *appnotification.NotificationEmailService, totpService *identity.TotpService, userService *identity.UserService, accountRepo ports.AccountRepository, tempUnschedCache ports.TempUnschedCache, runtimeBlocker appscheduler.AccountRuntimeBlocker) *admin.SettingHandler {
 	h := admin.NewSettingHandler(settingService, emailService, turnstileService, opsService, paymentConfigService, paymentService, userAttributeService)
 	h.SetNotificationEmailService(notificationEmailService)
 	h.SetStepUpDeps(totpService, userService)
-	repoCleaner, _ := accountRepo.(service.TempUnschedulableBulkCleaner)
-	h.SetGlobalTempUnschedulableCleaner(service.NewGlobalTempUnschedulableCleaner(repoCleaner, tempUnschedCache, runtimeBlocker))
-	if gateway, ok := runtimeBlocker.(*service.OpenAIGatewayService); ok {
+	repoCleaner, _ := accountRepo.(appscheduler.TempUnschedulableBulkCleaner)
+	h.SetGlobalTempUnschedulableCleaner(appscheduler.NewGlobalTempUnschedulableCleaner(repoCleaner, tempUnschedCache, runtimeBlocker))
+	if gateway, ok := runtimeBlocker.(*gatewaycore.OpenAIGatewayService); ok {
 		h.SetOpenAIGatewayService(gateway)
 	}
 	return h
@@ -265,8 +287,8 @@ func ProvideHandlers(
 	chatHandler *ChatHandler,
 	mediaStudioHandler *MediaStudioHandler,
 	oauth2ProviderHandler *OAuth2ProviderHandler,
-	_ *service.IdempotencyCoordinator,
-	_ *service.IdempotencyCleanupService,
+	_ *idempotency.IdempotencyCoordinator,
+	_ *idempotency.IdempotencyCleanupService,
 ) *Handlers {
 	if gatewayHandler != nil {
 		gatewayHandler.openAIHandler = openaiGatewayHandler

@@ -5,7 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -15,13 +17,13 @@ import (
 
 // ChannelHandler handles admin channel management
 type ChannelHandler struct {
-	channelService *service.ChannelService
-	billingService *service.BillingService
-	pricingService *service.PricingService
+	channelService *approuting.ChannelService
+	billingService *appbilling.BillingService
+	pricingService *appbilling.PricingService
 }
 
 // NewChannelHandler creates a new admin channel handler
-func NewChannelHandler(channelService *service.ChannelService, billingService *service.BillingService, pricingService *service.PricingService) *ChannelHandler {
+func NewChannelHandler(channelService *approuting.ChannelService, billingService *appbilling.BillingService, pricingService *appbilling.PricingService) *ChannelHandler {
 	return &ChannelHandler{channelService: channelService, billingService: billingService, pricingService: pricingService}
 }
 
@@ -57,25 +59,25 @@ type updateChannelRequest struct {
 }
 
 type channelModelPricingRequest struct {
-	Platform                   string                      `json:"platform" binding:"omitempty,max=50"`
-	Models                     []string                    `json:"models" binding:"required,min=1,max=100"`
-	BillingMode                string                      `json:"billing_mode" binding:"omitempty,oneof=token per_request image video"`
-	InputPrice                 *float64                    `json:"input_price" binding:"omitempty,min=0"`
-	OutputPrice                *float64                    `json:"output_price" binding:"omitempty,min=0"`
-	CacheWritePrice            *float64                    `json:"cache_write_price" binding:"omitempty,min=0"`
-	CacheWrite1hPrice          *float64                    `json:"cache_write_1h_price" binding:"omitempty,min=0"`
-	CacheWrite12hPrice         *float64                    `json:"cache_write_12h_price" binding:"omitempty,min=0"`
-	CacheReadPrice             *float64                    `json:"cache_read_price" binding:"omitempty,min=0"`
-	ImageInputPrice            *float64                    `json:"image_input_price" binding:"omitempty,min=0"`
-	ImageOutputPrice           *float64                    `json:"image_output_price" binding:"omitempty,min=0"`
-	PerRequestPrice            *float64                    `json:"per_request_price" binding:"omitempty,min=0"`
-	FastMultiplier             *float64                    `json:"fast_multiplier,omitempty" binding:"omitempty,min=0"`
-	FlexMultiplier             *float64                    `json:"flex_multiplier,omitempty" binding:"omitempty,min=0"`
-	UltrafastMultiplier        *float64                    `json:"ultrafast_multiplier,omitempty" binding:"omitempty,min=0"`
-	InheritCatalogImagePrices  bool                        `json:"inherit_catalog_image_prices,omitempty"`
-	ReasoningEffortMultipliers map[string]float64          `json:"reasoning_effort_multipliers,omitempty"`
-	Intervals                  []pricingIntervalRequest    `json:"intervals"`
-	TimePricing                *service.ChannelTimePricing `json:"time_pricing,omitempty"`
+	Platform                   string                     `json:"platform" binding:"omitempty,max=50"`
+	Models                     []string                   `json:"models" binding:"required,min=1,max=100"`
+	BillingMode                string                     `json:"billing_mode" binding:"omitempty,oneof=token per_request image video"`
+	InputPrice                 *float64                   `json:"input_price" binding:"omitempty,min=0"`
+	OutputPrice                *float64                   `json:"output_price" binding:"omitempty,min=0"`
+	CacheWritePrice            *float64                   `json:"cache_write_price" binding:"omitempty,min=0"`
+	CacheWrite1hPrice          *float64                   `json:"cache_write_1h_price" binding:"omitempty,min=0"`
+	CacheWrite12hPrice         *float64                   `json:"cache_write_12h_price" binding:"omitempty,min=0"`
+	CacheReadPrice             *float64                   `json:"cache_read_price" binding:"omitempty,min=0"`
+	ImageInputPrice            *float64                   `json:"image_input_price" binding:"omitempty,min=0"`
+	ImageOutputPrice           *float64                   `json:"image_output_price" binding:"omitempty,min=0"`
+	PerRequestPrice            *float64                   `json:"per_request_price" binding:"omitempty,min=0"`
+	FastMultiplier             *float64                   `json:"fast_multiplier,omitempty" binding:"omitempty,min=0"`
+	FlexMultiplier             *float64                   `json:"flex_multiplier,omitempty" binding:"omitempty,min=0"`
+	UltrafastMultiplier        *float64                   `json:"ultrafast_multiplier,omitempty" binding:"omitempty,min=0"`
+	InheritCatalogImagePrices  bool                       `json:"inherit_catalog_image_prices,omitempty"`
+	ReasoningEffortMultipliers map[string]float64         `json:"reasoning_effort_multipliers,omitempty"`
+	Intervals                  []pricingIntervalRequest   `json:"intervals"`
+	TimePricing                *domain.ChannelTimePricing `json:"time_pricing,omitempty"`
 }
 
 type pricingIntervalRequest struct {
@@ -118,26 +120,26 @@ type channelResponse struct {
 }
 
 type channelModelPricingResponse struct {
-	ID                         int64                       `json:"id"`
-	Platform                   string                      `json:"platform"`
-	Models                     []string                    `json:"models"`
-	BillingMode                string                      `json:"billing_mode"`
-	InputPrice                 *float64                    `json:"input_price"`
-	OutputPrice                *float64                    `json:"output_price"`
-	CacheWritePrice            *float64                    `json:"cache_write_price"`
-	CacheWrite1hPrice          *float64                    `json:"cache_write_1h_price"`
-	CacheWrite12hPrice         *float64                    `json:"cache_write_12h_price"`
-	CacheReadPrice             *float64                    `json:"cache_read_price"`
-	ImageInputPrice            *float64                    `json:"image_input_price"`
-	ImageOutputPrice           *float64                    `json:"image_output_price"`
-	PerRequestPrice            *float64                    `json:"per_request_price"`
-	FastMultiplier             *float64                    `json:"fast_multiplier,omitempty"`
-	FlexMultiplier             *float64                    `json:"flex_multiplier,omitempty"`
-	UltrafastMultiplier        *float64                    `json:"ultrafast_multiplier,omitempty"`
-	InheritCatalogImagePrices  bool                        `json:"inherit_catalog_image_prices,omitempty"`
-	ReasoningEffortMultipliers map[string]float64          `json:"reasoning_effort_multipliers,omitempty"`
-	Intervals                  []pricingIntervalResponse   `json:"intervals"`
-	TimePricing                *service.ChannelTimePricing `json:"time_pricing,omitempty"`
+	ID                         int64                      `json:"id"`
+	Platform                   string                     `json:"platform"`
+	Models                     []string                   `json:"models"`
+	BillingMode                string                     `json:"billing_mode"`
+	InputPrice                 *float64                   `json:"input_price"`
+	OutputPrice                *float64                   `json:"output_price"`
+	CacheWritePrice            *float64                   `json:"cache_write_price"`
+	CacheWrite1hPrice          *float64                   `json:"cache_write_1h_price"`
+	CacheWrite12hPrice         *float64                   `json:"cache_write_12h_price"`
+	CacheReadPrice             *float64                   `json:"cache_read_price"`
+	ImageInputPrice            *float64                   `json:"image_input_price"`
+	ImageOutputPrice           *float64                   `json:"image_output_price"`
+	PerRequestPrice            *float64                   `json:"per_request_price"`
+	FastMultiplier             *float64                   `json:"fast_multiplier,omitempty"`
+	FlexMultiplier             *float64                   `json:"flex_multiplier,omitempty"`
+	UltrafastMultiplier        *float64                   `json:"ultrafast_multiplier,omitempty"`
+	InheritCatalogImagePrices  bool                       `json:"inherit_catalog_image_prices,omitempty"`
+	ReasoningEffortMultipliers map[string]float64         `json:"reasoning_effort_multipliers,omitempty"`
+	Intervals                  []pricingIntervalResponse  `json:"intervals"`
+	TimePricing                *domain.ChannelTimePricing `json:"time_pricing,omitempty"`
 }
 
 type pricingIntervalResponse struct {
@@ -163,7 +165,7 @@ type accountStatsPricingRuleResponse struct {
 	Pricing    []channelModelPricingResponse `json:"pricing"`
 }
 
-func channelToResponse(ch *service.Channel) *channelResponse {
+func channelToResponse(ch *domain.Channel) *channelResponse {
 	if ch == nil {
 		return nil
 	}
@@ -218,18 +220,18 @@ func channelToResponse(ch *service.Channel) *channelResponse {
 	return resp
 }
 
-func pricingToResponse(p *service.ChannelModelPricing) channelModelPricingResponse {
+func pricingToResponse(p *domain.ChannelModelPricing) channelModelPricingResponse {
 	models := p.Models
 	if models == nil {
 		models = []string{}
 	}
 	billingMode := string(p.BillingMode)
 	if billingMode == "" {
-		billingMode = string(service.BillingModeToken)
+		billingMode = string(domain.BillingModeToken)
 	}
 	platform := p.Platform
 	if platform == "" {
-		platform = service.PlatformAnthropic
+		platform = domain.PlatformAnthropic
 	}
 	intervals := make([]pricingIntervalResponse, 0, len(p.Intervals))
 	for _, iv := range p.Intervals {
@@ -259,7 +261,7 @@ func pricingToResponse(p *service.ChannelModelPricing) channelModelPricingRespon
 	}
 }
 
-func intervalToResponse(iv service.PricingInterval) pricingIntervalResponse {
+func intervalToResponse(iv domain.PricingInterval) pricingIntervalResponse {
 	return pricingIntervalResponse{
 		ID:                 iv.ID,
 		MinTokens:          iv.MinTokens,
@@ -276,17 +278,17 @@ func intervalToResponse(iv service.PricingInterval) pricingIntervalResponse {
 	}
 }
 
-func pricingRequestToService(reqs []channelModelPricingRequest) []service.ChannelModelPricing {
-	result := make([]service.ChannelModelPricing, 0, len(reqs))
+func pricingRequestToService(reqs []channelModelPricingRequest) []domain.ChannelModelPricing {
+	result := make([]domain.ChannelModelPricing, 0, len(reqs))
 	for _, r := range reqs {
-		billingMode := service.BillingMode(r.BillingMode)
+		billingMode := domain.BillingMode(r.BillingMode)
 		if billingMode == "" {
-			billingMode = service.BillingModeToken
+			billingMode = domain.BillingModeToken
 		}
 		platform := r.Platform
-		intervals := make([]service.PricingInterval, 0, len(r.Intervals))
+		intervals := make([]domain.PricingInterval, 0, len(r.Intervals))
 		for _, iv := range r.Intervals {
-			intervals = append(intervals, service.PricingInterval{
+			intervals = append(intervals, domain.PricingInterval{
 				MinTokens:          iv.MinTokens,
 				MaxTokens:          iv.MaxTokens,
 				TierLabel:          iv.TierLabel,
@@ -300,7 +302,7 @@ func pricingRequestToService(reqs []channelModelPricingRequest) []service.Channe
 				SortOrder:          iv.SortOrder,
 			})
 		}
-		result = append(result, service.ChannelModelPricing{
+		result = append(result, domain.ChannelModelPricing{
 			Platform:                   platform,
 			Models:                     r.Models,
 			BillingMode:                billingMode,
@@ -325,8 +327,8 @@ func pricingRequestToService(reqs []channelModelPricingRequest) []service.Channe
 	return result
 }
 
-func accountStatsPricingRuleRequestToService(r accountStatsPricingRuleRequest) service.AccountStatsPricingRule {
-	return service.AccountStatsPricingRule{
+func accountStatsPricingRuleRequestToService(r accountStatsPricingRuleRequest) domain.AccountStatsPricingRule {
+	return domain.AccountStatsPricingRule{
 		Name:       r.Name,
 		GroupIDs:   r.GroupIDs,
 		AccountIDs: r.AccountIDs,
@@ -395,11 +397,11 @@ func (h *ChannelHandler) Create(c *gin.Context) {
 	// Main model_pricing requires a platform; default to anthropic for backward compatibility.
 	for i := range pricing {
 		if pricing[i].Platform == "" {
-			pricing[i].Platform = service.PlatformAnthropic
+			pricing[i].Platform = domain.PlatformAnthropic
 		}
 	}
 
-	var statsRules []service.AccountStatsPricingRule
+	var statsRules []domain.AccountStatsPricingRule
 	for i, r := range req.AccountStatsPricingRules {
 		if len(r.GroupIDs) == 0 && len(r.AccountIDs) == 0 {
 			response.ErrorFrom(c, infraerrors.BadRequest("PRICING_RULE_EMPTY_SCOPE",
@@ -416,7 +418,7 @@ func (h *ChannelHandler) Create(c *gin.Context) {
 		statsRules = append(statsRules, rule)
 	}
 
-	channel, err := h.channelService.Create(c.Request.Context(), &service.CreateChannelInput{
+	channel, err := h.channelService.Create(c.Request.Context(), &approuting.CreateChannelInput{
 		Name:                       req.Name,
 		Description:                req.Description,
 		GroupIDs:                   req.GroupIDs,
@@ -452,7 +454,7 @@ func (h *ChannelHandler) Update(c *gin.Context) {
 		return
 	}
 
-	input := &service.UpdateChannelInput{
+	input := &approuting.UpdateChannelInput{
 		Name:                       req.Name,
 		Description:                req.Description,
 		Status:                     req.Status,
@@ -468,13 +470,13 @@ func (h *ChannelHandler) Update(c *gin.Context) {
 		pricing := pricingRequestToService(*req.ModelPricing)
 		for i := range pricing {
 			if pricing[i].Platform == "" {
-				pricing[i].Platform = service.PlatformAnthropic
+				pricing[i].Platform = domain.PlatformAnthropic
 			}
 		}
 		input.ModelPricing = &pricing
 	}
 	if req.AccountStatsPricingRules != nil {
-		statsRules := make([]service.AccountStatsPricingRule, 0, len(*req.AccountStatsPricingRules))
+		statsRules := make([]domain.AccountStatsPricingRule, 0, len(*req.AccountStatsPricingRules))
 		for i, r := range *req.AccountStatsPricingRules {
 			if len(r.GroupIDs) == 0 && len(r.AccountIDs) == 0 {
 				response.ErrorFrom(c, infraerrors.BadRequest("PRICING_RULE_EMPTY_SCOPE",
@@ -558,17 +560,17 @@ func (h *ChannelHandler) GetModelDefaultPricing(c *gin.Context) {
 // platformToLiteLLMProvider maps a channel platform name to the corresponding
 // LiteLLM provider string used as the key in the pricing catalog.
 var platformToLiteLLMProvider = map[string]string{
-	service.PlatformAnthropic:   "anthropic",
-	service.PlatformOpenAI:      "openai",
-	service.PlatformGemini:      "gemini",
-	service.PlatformAntigravity: "anthropic",
-	service.PlatformGrok:        "xai",
-	service.PlatformKimi:        "moonshot",
-	service.PlatformZhipu:       "zhipu",
-	service.PlatformDeepseek:    "deepseek",
-	service.PlatformMiniMax:     "minimax",
-	service.PlatformOpenCodeGo:  "opencode-go",
-	service.PlatformTypeSafe:    "typesafe",
+	domain.PlatformAnthropic:   "anthropic",
+	domain.PlatformOpenAI:      "openai",
+	domain.PlatformGemini:      "gemini",
+	domain.PlatformAntigravity: "anthropic",
+	domain.PlatformGrok:        "xai",
+	domain.PlatformKimi:        "moonshot",
+	domain.PlatformZhipu:       "zhipu",
+	domain.PlatformDeepseek:    "deepseek",
+	domain.PlatformMiniMax:     "minimax",
+	domain.PlatformOpenCodeGo:  "opencode-go",
+	domain.PlatformTypeSafe:    "typesafe",
 }
 
 // SyncPricingModels 返回 LiteLLM 定价目录中指定平台的最新模型列表
@@ -589,7 +591,7 @@ func (h *ChannelHandler) SyncPricingModels(c *gin.Context) {
 		return
 	}
 
-	if platform == service.PlatformAntigravity {
+	if platform == domain.PlatformAntigravity {
 		response.Success(c, gin.H{"models": h.pricingService.ListAntigravityModelNames(provider)})
 		return
 	}

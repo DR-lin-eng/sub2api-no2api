@@ -3,77 +3,36 @@ package ops
 import (
 	"context"
 	"errors"
-	"fmt"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
-	miniredis "github.com/alicebob/miniredis/v2"
-	redis "github.com/redis/go-redis/v9"
 )
 
-func newRedisSystemLogSinkTest(t *testing.T, repo ports.OpsRepository) (*OpsSystemLogSink, *redis.Client) {
-	t.Helper()
-	server := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { _ = client.Close() })
-	sink := NewOpsSystemLogSink(repo)
-	sink.ConfigureRedisOnlyStore(client, nil)
-	sink.SetRedisOnly(true)
-	return sink, client
+type memoryRecentLogs struct {
+	logs []*domain.OpsSystemLog
 }
 
-func TestRedisSystemLogStoreRetainsLatest500(t *testing.T) {
-	sink, client := newRedisSystemLogSinkTest(t, nil)
-	base := time.Date(2026, 7, 15, 1, 0, 0, 0, time.UTC)
-	inputs := make([]*domain.OpsInsertSystemLogInput, 0, 600)
-	for i := 0; i < 600; i++ {
-		inputs = append(inputs, &domain.OpsInsertSystemLogInput{
-			CreatedAt: base.Add(time.Duration(i) * time.Millisecond),
-			Host:      "api-node-1",
-			Level:     "warn",
-			Component: "app",
-			Message:   fmt.Sprintf("log-%03d", i),
-			RequestID: fmt.Sprintf("req-%03d", i),
-			ExtraJSON: `{"status_code":500}`,
+func (m *memoryRecentLogs) AppendRecentLogs(_ context.Context, inputs []*domain.OpsInsertSystemLogInput) (int, error) {
+	for _, in := range inputs {
+		m.logs = append(m.logs, &domain.OpsSystemLog{
+			Message: in.Message, RequestID: in.RequestID, Platform: in.Platform, CreatedAt: in.CreatedAt,
 		})
 	}
+	return len(inputs), nil
+}
 
-	written, err := sink.writeRedisSystemLogs(context.Background(), inputs)
-	if err != nil {
-		t.Fatalf("writeRedisSystemLogs() error: %v", err)
-	}
-	if written != 600 {
-		t.Fatalf("written = %d, want 600", written)
-	}
-	if length := client.LLen(context.Background(), redisSystemLogKey).Val(); length != redisSystemLogLimit {
-		t.Fatalf("redis list length = %d, want %d", length, redisSystemLogLimit)
-	}
+func (m *memoryRecentLogs) RecentLogs(context.Context) ([]*domain.OpsSystemLog, error) {
+	return m.logs, nil
+}
 
-	result, err := sink.ListRedisSystemLogs(context.Background(), &domain.OpsSystemLogFilter{Page: 1, PageSize: 200})
-	if err != nil {
-		t.Fatalf("ListRedisSystemLogs() error: %v", err)
-	}
-	if result.Total != redisSystemLogLimit || len(result.Logs) != 200 {
-		t.Fatalf("unexpected list result: total=%d len=%d", result.Total, len(result.Logs))
-	}
-	if result.Logs[0].Message != "log-599" {
-		t.Fatalf("newest message = %q, want log-599", result.Logs[0].Message)
-	}
-
-	lastPage, err := sink.ListRedisSystemLogs(context.Background(), &domain.OpsSystemLogFilter{Page: 3, PageSize: 200})
-	if err != nil {
-		t.Fatalf("ListRedisSystemLogs(page 3) error: %v", err)
-	}
-	if len(lastPage.Logs) != 100 {
-		t.Fatalf("last page length = %d, want 100", len(lastPage.Logs))
-	}
-	if lastPage.Logs[99].Message != "log-100" {
-		t.Fatalf("oldest retained log = %q, want log-100", lastPage.Logs[99].Message)
-	}
+func (m *memoryRecentLogs) RemoveRecentLogs(_ context.Context, matches func(*domain.OpsSystemLog) bool) (int64, error) {
+	before := len(m.logs)
+	m.logs = slices.DeleteFunc(m.logs, matches)
+	return int64(before - len(m.logs)), nil
 }
 
 func TestOpsServiceRedisOnlyListAndCleanupNeverUseDatabase(t *testing.T) {
@@ -96,7 +55,10 @@ func TestOpsServiceRedisOnlyListAndCleanupNeverUseDatabase(t *testing.T) {
 			return errors.New("database audit must not be called")
 		},
 	}
-	sink, _ := newRedisSystemLogSinkTest(t, repo)
+	sink := NewOpsSystemLogSink(repo)
+	t.Cleanup(sink.Stop)
+	sink.ConfigureRedisOnlyStore(&memoryRecentLogs{}, nil)
+	sink.SetRedisOnly(true)
 	_, err := sink.flushBatch(context.Background(), []*logger.LogEvent{
 		{
 			Time: time.Now().UTC(), Level: "warn", Component: "app", Message: "timeout on upstream",

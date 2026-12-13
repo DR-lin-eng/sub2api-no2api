@@ -11,3 +11,5 @@
 `user_platform_quota_flusher.go` 拥有脏集批次、失败重入队和刷盘指标。定时器通过 `QuotaFlushScheduler` 绑定同一时间轮，保留 Redis 绝对值快照写入与原开关语义。
 
 跨渠道、网关与定价的组合测试暂留兼容门面包，定价和配额的独立单元测试位于本目录。
+
+统一费用入口保留在 `billing_service.go`。`billing_service_fallback.go` 和 `_pricing.go` 管理回退价卡与查询，`_tokens.go`、`_cache.go`、`_tier.go` 和 `_policy.go` 处理令牌、缓存、档位及长上下文。按次和多媒体计算分别见 `_request.go` 与 `_media.go`。

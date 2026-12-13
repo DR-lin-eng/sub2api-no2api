@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
 
@@ -18,7 +18,7 @@ type geminiOAuthClient struct {
 	cfg      *config.Config
 }
 
-func NewGeminiOAuthClient(cfg *config.Config) service.GeminiOAuthClient {
+func NewGeminiOAuthClient(cfg *config.Config) geminiupstream.GeminiOAuthClient {
 	return &geminiOAuthClient{
 		tokenURL: geminicli.TokenURL,
 		cfg:      cfg,

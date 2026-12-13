@@ -7,7 +7,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/typesafe"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
@@ -23,14 +27,14 @@ const systemOneOnlyPlatformMessage = "TypeSafe models are only available through
 // protocol; letting them reach the Anthropic/OpenAI converters would send
 // foreign payloads (and the account key) to the wrong upstream path and feed
 // the resulting auth failures back into account state.
-func rejectSystemOneOnlyPlatform(c *gin.Context, apiKey *service.APIKey, writeError func(*gin.Context, int, string, string)) bool {
+func rejectSystemOneOnlyPlatform(c *gin.Context, apiKey *domain.APIKey, writeError func(*gin.Context, int, string, string)) bool {
 	if _, forced := middleware2.GetForcePlatformFromContext(c); forced {
 		return false
 	}
-	if effectiveAPIKeyPlatform(c, apiKey) != service.PlatformTypeSafe {
+	if effectiveAPIKeyPlatform(c, apiKey) != domain.PlatformTypeSafe {
 		return false
 	}
-	service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+	ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
 	writeError(c, http.StatusNotFound, "not_found_error", systemOneOnlyPlatformMessage)
 	return true
 }
@@ -73,21 +77,21 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 		return
 	}
 	ensureCompositeTargetPlatform(c, apiKey, model)
-	if apiKey.Group.Platform != service.PlatformTypeSafe &&
-		(apiKey.Group.Platform != service.PlatformComposite || !compositeTargetPlatformAllowed(c, apiKey, model, service.PlatformTypeSafe)) {
+	if apiKey.Group.Platform != domain.PlatformTypeSafe &&
+		(apiKey.Group.Platform != domain.PlatformComposite || !compositeTargetPlatformAllowed(c, apiKey, model, domain.PlatformTypeSafe)) {
 		h.errorResponse(c, http.StatusNotFound, "not_found_error", "System One is only available for TypeSafe and compatible Composite groups")
 		return
 	}
-	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolTypeSafeSystemOne, model, body); decision != nil && !decision.AllowNextStage {
+	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolTypeSafeSystemOne, model, body); decision != nil && !decision.AllowNextStage {
 		h.anthropicSecurityAuditError(c, decision)
 		return
 	}
 	h.concurrencyHelper.SetPriorityAdmissionPendingBytes(c, int64(len(body)))
 
 	setOpsRequestContext(c, model, false)
-	setOpsEndpointContext(c, "", int16(service.RequestTypeSync))
-	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
-	pricingCtx, pricingAt := service.WithGatewayTokenRequestPricing(c.Request.Context())
+	setOpsEndpointContext(c, "", int16(domain.RequestTypeSync))
+	ops.SetOpsLatencyMs(c, ops.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
+	pricingCtx, pricingAt := appscheduler.WithGatewayTokenRequestPricing(c.Request.Context())
 	c.Request = c.Request.WithContext(pricingCtx)
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, model)
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
@@ -104,7 +108,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	if userRelease != nil {
 		defer userRelease()
 	}
-	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+	if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 		reqLog.Info("systemone.billing_eligibility_check_failed", zap.Error(err))
 		status, code, message, retryAfter := billingErrorDetails(err)
 		if retryAfter > 0 {
@@ -121,7 +125,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 		}
 		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, "", model, fs.FailedAccountIDs, "", subject.UserID)
 		if err == nil && (selection == nil || selection.Account == nil) {
-			err = service.ErrNoAvailableAccounts
+			err = domain.ErrNoAvailableAccounts
 		}
 		if err != nil {
 			if failoverClientGone(c) {
@@ -129,7 +133,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 				return
 			}
 			if len(fs.FailedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, model, model, service.PlatformTypeSafe)
+				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, model, model, domain.PlatformTypeSafe)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				}
@@ -145,7 +149,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 				return
 			default:
 				if fs.LastFailoverErr != nil {
-					h.handleFailoverExhausted(c, fs.LastFailoverErr, service.PlatformTypeSafe, false)
+					h.handleFailoverExhausted(c, fs.LastFailoverErr, domain.PlatformTypeSafe, false)
 				} else {
 					h.handleFailoverExhaustedSimple(c, http.StatusBadGateway, false)
 				}
@@ -169,7 +173,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 			}
 		}
 		// 准入终检：与其他网关入口一致，利润控制否决的账号不得承接本次请求。
-		admissionCtx := service.ContextWithSelectionProfitGate(c.Request.Context(), selection)
+		admissionCtx := appscheduler.ContextWithSelectionProfitGate(c.Request.Context(), selection)
 		latest, vetoed, reason := h.gatewayService.GatewayProfitControlVetoLatest(admissionCtx, account)
 		if vetoed {
 			if accountRelease != nil {
@@ -192,10 +196,10 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 		if accountRelease != nil {
 			accountRelease()
 		}
-		service.SetOpsLatencyMs(c, service.OpsResponseLatencyMsKey, time.Since(forwardStart).Milliseconds())
+		ops.SetOpsLatencyMs(c, ops.OpsResponseLatencyMsKey, time.Since(forwardStart).Milliseconds())
 
 		if forwardErr != nil {
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(forwardErr, &failoverErr) {
 				switch fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr) {
 				case FailoverContinue:
@@ -206,7 +210,7 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 					)
 					continue
 				case FailoverExhausted:
-					h.handleFailoverExhausted(c, fs.LastFailoverErr, service.PlatformTypeSafe, false)
+					h.handleFailoverExhausted(c, fs.LastFailoverErr, domain.PlatformTypeSafe, false)
 					return
 				case FailoverCanceled:
 					failoverClientGone(c)
@@ -216,10 +220,10 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 			if failoverClientGone(c) {
 				return
 			}
-			var upstreamErr *service.SystemOneUpstreamError
+			var upstreamErr *gatewaycore.SystemOneUpstreamError
 			if errors.As(forwardErr, &upstreamErr) {
 				status := upstreamErr.StatusCode
-				if !service.IsSystemOneRequestErrorStatus(status) {
+				if !gatewaycore.IsSystemOneRequestErrorStatus(status) {
 					status = http.StatusBadGateway
 				}
 				h.errorResponse(c, status, "upstream_error", "TypeSafe rejected the request")
@@ -240,18 +244,18 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 	}
 }
 
-func (h *GatewayHandler) recordSystemOneUsage(c *gin.Context, apiKey *service.APIKey, account *service.Account, subscription *service.UserSubscription, mapping service.ChannelMappingResult, model string, body []byte, result *service.SystemOneForwardResult, userID int64, pricingAt time.Time) {
+func (h *GatewayHandler) recordSystemOneUsage(c *gin.Context, apiKey *domain.APIKey, account *domain.Account, subscription *domain.UserSubscription, mapping appbilling.ChannelMappingResult, model string, body []byte, result *gatewaycore.SystemOneForwardResult, userID int64, pricingAt time.Time) {
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := ip.GetClientIP(c)
 	inboundEndpoint := GetInboundEndpoint(c)
 	upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
-	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
-	sessionID := service.ExtractClientSessionID(c)
-	requestPayloadHash := service.HashUsageRequestPayload(body)
+	quotaPlatform := gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)
+	sessionID := gatewaycore.ExtractClientSessionID(c)
+	requestPayloadHash := appbilling.HashUsageRequestPayload(body)
 
 	usageFields := clientRequestedUsageFields(c, mapping, model, result.UpstreamModel)
 	h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
-		if err := h.gatewayService.RecordUsage(ctx, &service.RecordUsageInput{
+		if err := h.gatewayService.RecordUsage(ctx, &gatewaycore.RecordUsageInput{
 			Result:             &result.ForwardResult,
 			APIKey:             apiKey,
 			User:               apiKey.User,

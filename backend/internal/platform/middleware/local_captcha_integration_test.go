@@ -9,12 +9,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 func TestLocalCaptchaCapsConcurrentChallengesInRedis(t *testing.T) {
 	ctx := context.Background()
-	rdb := startRedis(t, ctx)
+	rdb := testutil.StartRateLimitRedis(t, ctx)
 	captcha := NewLocalCaptcha(rdb)
 	captcha.maxActive = 64
 

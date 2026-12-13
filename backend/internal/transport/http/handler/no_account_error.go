@@ -10,7 +10,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 // noAccountErrorClassification describes the HTTP response to emit when
@@ -55,14 +57,14 @@ type noAccountErrorClassification struct {
 // the same value for both.
 //
 // platform is the platform the request was routed to (use
-// service.PlatformOpenAI / PlatformAnthropic / PlatformGemini). It is
+// domain.PlatformOpenAI / PlatformAnthropic / PlatformGemini). It is
 // required because Anthropic/Gemini routes additionally surface
 // mixed-scheduled Antigravity accounts; passing the wrong platform would
 // flip a legitimate 503 to a misleading 404 (or vice versa).
 func classifyNoAccountError(
 	ctx context.Context,
-	diag service.ModelAvailabilityDiagnoser,
-	apiKey *service.APIKey,
+	diag gatewaycore.ModelAvailabilityDiagnoser,
+	apiKey *domain.APIKey,
 	routingModel string,
 	displayModel string,
 	platform string,
@@ -114,8 +116,8 @@ func classifyNoAccountError(
 // *gin.Context handy, so this keeps the call sites uncluttered.
 func classifyNoAccountErrorFromGin(
 	c *gin.Context,
-	diag service.ModelAvailabilityDiagnoser,
-	apiKey *service.APIKey,
+	diag gatewaycore.ModelAvailabilityDiagnoser,
+	apiKey *domain.APIKey,
 	routingModel string,
 	displayModel string,
 	platform string,
@@ -133,7 +135,7 @@ func classifyNoAccountErrorFromGin(
 		}
 	}
 	if classification.ModelNotFound {
-		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 		clearLocalModelConfigurationUpstreamContext(c)
 	}
 	return classification
@@ -152,10 +154,10 @@ func clearLocalModelConfigurationUpstreamContext(c *gin.Context) {
 		opsAccountIDKey,
 		opsUpstreamModelKey,
 		ctxKeyActualUpstreamEndpoint,
-		service.OpsUpstreamStatusCodeKey,
-		service.OpsUpstreamErrorMessageKey,
-		service.OpsUpstreamErrorDetailKey,
-		service.OpsUpstreamErrorsKey,
+		ops.OpsUpstreamStatusCodeKey,
+		ops.OpsUpstreamErrorMessageKey,
+		ops.OpsUpstreamErrorDetailKey,
+		ops.OpsUpstreamErrorsKey,
 	} {
 		delete(c.Keys, key)
 	}
@@ -163,8 +165,8 @@ func clearLocalModelConfigurationUpstreamContext(c *gin.Context) {
 
 func classifyOpenAICompatibleNoAccountErrorFromGin(
 	c *gin.Context,
-	diag service.ModelAvailabilityDiagnoser,
-	apiKey *service.APIKey,
+	diag gatewaycore.ModelAvailabilityDiagnoser,
+	apiKey *domain.APIKey,
 	routingModel string,
 	displayModel string,
 ) noAccountErrorClassification {
@@ -183,7 +185,7 @@ func classifyOpenAICompatibleNoAccountErrorFromGin(
 }
 
 func openAICompatibleSelectionErrorForLog(err error, platform string) error {
-	if err == nil || platform != service.PlatformGrok {
+	if err == nil || platform != domain.PlatformGrok {
 		return err
 	}
 	message := strings.ReplaceAll(err.Error(), "OpenAI accounts", "Grok accounts")

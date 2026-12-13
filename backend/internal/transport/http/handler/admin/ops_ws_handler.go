@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	clientip "github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	servermiddleware "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -126,7 +126,7 @@ type opsWSQPSCache struct {
 	lastUpdatedUnixNano atomic.Int64
 	payload             atomic.Value // []byte
 
-	opsService *service.OpsService
+	opsService *ops.OpsService
 	cancel     context.CancelFunc
 	done       chan struct{}
 
@@ -139,7 +139,7 @@ var qpsWSCache = &opsWSQPSCache{
 	requestCountWindow: qpsWSRequestCountWindow,
 }
 
-func (c *opsWSQPSCache) start(opsService *service.OpsService) {
+func (c *opsWSQPSCache) start(opsService *ops.OpsService) {
 	if c == nil || opsService == nil {
 		return
 	}

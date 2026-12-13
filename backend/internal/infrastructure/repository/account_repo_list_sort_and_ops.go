@@ -9,7 +9,10 @@ import (
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbaccountgroup "github.com/DR-lin-eng/sub2api-no2api/ent/accountgroup"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	refreshrunner "github.com/DR-lin-eng/sub2api-no2api/internal/application/tokenrefresh"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 
@@ -22,8 +25,8 @@ import (
 func (r *accountRepository) ListUpstreamBillingRateProjections(
 	ctx context.Context,
 	params pagination.PaginationParams,
-	filters service.UpstreamBillingRateListFilters,
-) ([]service.UpstreamBillingRateProjection, int64, error) {
+	filters appaccounts.UpstreamBillingRateListFilters,
+) ([]appaccounts.UpstreamBillingRateProjection, int64, error) {
 	q, err := r.buildFilteredAccountQuery(ctx, accountListFilterOptions{
 		platform:         filters.Platform,
 		accountType:      filters.AccountType,
@@ -50,16 +53,16 @@ func (r *accountRepository) ListUpstreamBillingRateProjections(
 	if err != nil {
 		return nil, 0, err
 	}
-	items := make([]service.UpstreamBillingRateProjection, 0, len(accounts))
+	items := make([]appaccounts.UpstreamBillingRateProjection, 0, len(accounts))
 	for _, account := range accounts {
-		items = append(items, service.UpstreamBillingRateProjection{AccountID: account.ID, Extra: account.Extra})
+		items = append(items, appaccounts.UpstreamBillingRateProjection{AccountID: account.ID, Extra: account.Extra})
 	}
 	return items, int64(total), nil
 }
 
-func (r *accountRepository) ListOpsAccountsForStats(ctx context.Context, platformFilter string, groupIDFilter *int64) ([]service.Account, error) {
+func (r *accountRepository) ListOpsAccountsForStats(ctx context.Context, platformFilter string, groupIDFilter *int64) ([]domain.Account, error) {
 	if r == nil || r.client == nil {
-		return []service.Account{}, nil
+		return []domain.Account{}, nil
 	}
 
 	q := r.client.Account.Query()
@@ -96,14 +99,14 @@ func (r *accountRepository) ListOpsAccountsForStats(ctx context.Context, platfor
 // OAuth subscription expiry card without hydrating proxies, groups, or other
 // account runtime state. Shadow accounts are excluded because they do not own
 // an independent OAuth subscription.
-func (r *accountRepository) ListOAuthPlanExpiryAccounts(ctx context.Context, platformFilter string, groupIDFilter *int64) ([]service.Account, error) {
+func (r *accountRepository) ListOAuthPlanExpiryAccounts(ctx context.Context, platformFilter string, groupIDFilter *int64) ([]domain.Account, error) {
 	if r == nil || r.client == nil {
-		return []service.Account{}, nil
+		return []domain.Account{}, nil
 	}
 
 	q := r.client.Account.Query().Where(
 		dbaccount.DeletedAtIsNil(),
-		dbaccount.TypeEQ(service.AccountTypeOAuth),
+		dbaccount.TypeEQ(domain.AccountTypeOAuth),
 		dbaccount.ParentAccountIDIsNil(),
 	)
 	if platformFilter = strings.ToLower(strings.TrimSpace(platformFilter)); platformFilter != "" {
@@ -127,7 +130,7 @@ func (r *accountRepository) ListOAuthPlanExpiryAccounts(ctx context.Context, pla
 		return nil, err
 	}
 
-	out := make([]service.Account, 0, len(accounts))
+	out := make([]domain.Account, 0, len(accounts))
 	for _, account := range accounts {
 		mapped := accountEntityToService(account)
 		if mapped != nil {
@@ -230,16 +233,16 @@ func upstreamBillingRateSortExpression(extra string) string {
 	billingScope := dataText("billing_scope")
 	timezoneJSON := dataJSON("timezone")
 	timezoneName := dataText("timezone")
-	startMinuteJSON := dataJSON(service.UpstreamBillingProbePeakStartMinuteKey)
-	startMinute := dataText(service.UpstreamBillingProbePeakStartMinuteKey)
-	endMinuteJSON := dataJSON(service.UpstreamBillingProbePeakEndMinuteKey)
-	endMinute := dataText(service.UpstreamBillingProbePeakEndMinuteKey)
-	sortVersion := dataText(service.UpstreamBillingProbeSortMetadataVersionKey)
+	startMinuteJSON := dataJSON(appsettings.UpstreamBillingProbePeakStartMinuteKey)
+	startMinute := dataText(appsettings.UpstreamBillingProbePeakStartMinuteKey)
+	endMinuteJSON := dataJSON(appsettings.UpstreamBillingProbePeakEndMinuteKey)
+	endMinute := dataText(appsettings.UpstreamBillingProbePeakEndMinuteKey)
+	sortVersion := dataText(appsettings.UpstreamBillingProbeSortMetadataVersionKey)
 	resolvedRate := "(" + resolved + ")::double precision"
 	peakRate := "(" + peakMultiplier + ")::double precision"
 	localMinute := "(EXTRACT(HOUR FROM CURRENT_TIMESTAMP AT TIME ZONE (" + timezoneName + "))::integer * 60 + " +
 		"EXTRACT(MINUTE FROM CURRENT_TIMESTAMP AT TIME ZONE (" + timezoneName + "))::integer)"
-	normalizedSnapshot := sortVersion + " = '" + strconv.Itoa(service.UpstreamBillingProbeSortMetadataVersion) + "' AND " +
+	normalizedSnapshot := sortVersion + " = '" + strconv.Itoa(appsettings.UpstreamBillingProbeSortMetadataVersion) + "' AND " +
 		"jsonb_typeof(" + resolvedJSON + ") = 'number' AND jsonb_typeof(" + peakEnabledJSON + ") = 'boolean' AND " + billingScope + " = 'token'"
 	validPeakMetadata := "jsonb_typeof(" + startMinuteJSON + ") = 'number' AND jsonb_typeof(" + endMinuteJSON + ") = 'number' AND " +
 		"jsonb_typeof(" + peakMultiplierJSON + ") = 'number' AND jsonb_typeof(" + timezoneJSON + ") = 'string'"
@@ -254,7 +257,7 @@ func upstreamBillingRateSortExpression(extra string) string {
 		" WHEN jsonb_typeof(" + effectiveJSON + ") = 'number' THEN (" + effective + ")::double precision END END"
 }
 
-func (r *accountRepository) ListOAuthRefreshCandidatePage(ctx context.Context, options service.OAuthRefreshPageOptions) (*service.OAuthRefreshCandidatePage, error) {
+func (r *accountRepository) ListOAuthRefreshCandidatePage(ctx context.Context, options refreshrunner.OAuthRefreshPageOptions) (*refreshrunner.OAuthRefreshCandidatePage, error) {
 	if r.sql == nil {
 		return nil, errors.New("account repository SQL executor not configured")
 	}
@@ -324,26 +327,26 @@ func (r *accountRepository) ListOAuthRefreshCandidatePage(ctx context.Context, o
 		return nil, err
 	}
 	if len(ids) == 0 {
-		return &service.OAuthRefreshCandidatePage{Accounts: []service.Account{}}, nil
+		return &refreshrunner.OAuthRefreshCandidatePage{Accounts: []domain.Account{}}, nil
 	}
 
 	accounts, err := r.GetByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	accountsByID := make(map[int64]*service.Account, len(accounts))
+	accountsByID := make(map[int64]*domain.Account, len(accounts))
 	for _, account := range accounts {
 		if account != nil {
 			accountsByID[account.ID] = account
 		}
 	}
-	out := make([]service.Account, 0, len(accounts))
+	out := make([]domain.Account, 0, len(accounts))
 	for _, id := range ids {
 		if account := accountsByID[id]; account != nil {
 			out = append(out, *account)
 		}
 	}
-	page := &service.OAuthRefreshCandidatePage{
+	page := &refreshrunner.OAuthRefreshCandidatePage{
 		Accounts: out,
 		HasMore:  len(ids) == options.Limit,
 	}

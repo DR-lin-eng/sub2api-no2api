@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/googleapi"
 
@@ -16,7 +16,7 @@ type geminiCliCodeAssistClient struct {
 	baseURL string
 }
 
-func NewGeminiCliCodeAssistClient() service.GeminiCliCodeAssistClient {
+func NewGeminiCliCodeAssistClient() geminiupstream.GeminiCliCodeAssistClient {
 	return &geminiCliCodeAssistClient{baseURL: geminicli.GeminiCliBaseURL}
 }
 

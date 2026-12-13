@@ -4,12 +4,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/cluster"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
-func ClusterReadiness(releaseService *service.ClusterReleaseService) gin.HandlerFunc {
+func ClusterReadiness(releaseService *cluster.ClusterReleaseService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 		if path == "/health" || path == "/ready" ||

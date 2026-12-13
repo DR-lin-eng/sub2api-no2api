@@ -50,10 +50,13 @@ def parse_exceptions(path: str) -> list[dict]:
 
 def pick_advisory_id(advisory: dict) -> str | None:
     # 优先使用可稳定匹配的标识（GHSA/URL/CVE），避免误匹配到其他同名漏洞。
+    cves = advisory.get("cves") or []
+    if not isinstance(cves, list):
+        raise ValueError("invalid advisory CVEs")
     return (
         advisory.get("github_advisory_id")
         or advisory.get("url")
-        or (advisory.get("cves") or [None])[0]
+        or (cves[0] if cves else None)
         or (str(advisory.get("id")) if advisory.get("id") is not None else None)
         or advisory.get("title")
         or advisory.get("advisory")
@@ -62,53 +65,46 @@ def pick_advisory_id(advisory: dict) -> str | None:
 
 
 def iter_vulns(data: dict):
-    # 兼容 pnpm audit 的不同输出结构（advisories / vulnerabilities），并提取 advisory 标识。
-    advisories = data.get("advisories")
-    if isinstance(advisories, dict):
-        for advisory in advisories.values():
-            name = advisory.get("module_name") or advisory.get("name")
-            severity = advisory.get("severity")
-            advisory_id = pick_advisory_id(advisory)
-            title = (
-                advisory.get("title")
-                or advisory.get("advisory")
-                or advisory.get("overview")
-                or advisory.get("url")
-            )
-            yield name, severity, advisory_id, title
+    # Registry errors can also be JSON. Do not print the raw response.
+    if not isinstance(data, dict) or "error" in data or data.get("errors"):
+        raise ValueError("audit did not return a successful report")
+    if not ({"advisories", "vulnerabilities"} & data.keys()):
+        raise ValueError("missing advisories or vulnerabilities")
+    for field in ("advisories", "vulnerabilities"):
+        entries = data.get(field, {})
+        if not isinstance(entries, dict):
+            raise ValueError(f"invalid {field} collection")
+        for key, item in entries.items():
+            if not isinstance(item, dict):
+                raise ValueError(f"invalid entry in {field}")
+            name = key if field == "vulnerabilities" else item.get("module_name") or item.get("name")
+            severity = item.get("severity")
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("missing package name")
+            if not isinstance(severity, str) or normalize_severity(severity) not in {
+                "info", "low", "moderate", "high", "critical"
+            }:
+                raise ValueError(f"invalid severity for {name}")
+            if field == "advisories":
+                yield name, severity, pick_advisory_id(item), item.get("title")
+                continue
 
-    vulnerabilities = data.get("vulnerabilities")
-    if isinstance(vulnerabilities, dict):
-        for name, vuln in vulnerabilities.items():
-            severity = vuln.get("severity")
-            via = vuln.get("via", [])
-            titles = []
-            advisories = []
-            if isinstance(via, list):
-                for item in via:
-                    if isinstance(item, dict):
-                        advisories.append(
-                            item.get("github_advisory_id")
-                            or item.get("url")
-                            or item.get("source")
-                            or item.get("title")
-                            or item.get("name")
-                        )
-                        titles.append(
-                            item.get("title")
-                            or item.get("url")
-                            or item.get("advisory")
-                            or item.get("source")
-                        )
-                    elif isinstance(item, str):
-                        advisories.append(item)
-                        titles.append(item)
-            elif isinstance(via, str):
-                advisories.append(via)
-                titles.append(via)
-            title = "; ".join([t for t in titles if t])
-            for advisory_id in [a for a in advisories if a]:
-                yield name, severity, advisory_id, title
+            via = item.get("via")
+            if isinstance(via, str):
+                via = [via]
+            if not isinstance(via, list) or not via:
+                raise ValueError(f"missing advisory references for {name}")
+            for ref in via:
+                if isinstance(ref, str) and ref.strip():
+                    yield name, severity, ref, ref
+                elif isinstance(ref, dict):
+                    advisory_id = (
+                        ref.get("github_advisory_id") or ref.get("url")
+                        or ref.get("source") or ref.get("title") or ref.get("name")
+                    )
+                    yield name, severity, advisory_id, ref.get("title")
+                else:
+                    raise ValueError(f"invalid advisory reference for {name}")
 
 
 def normalize_severity(severity: str) -> str:
@@ -143,15 +139,40 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--audit", required=True)
     parser.add_argument("--exceptions", required=True)
+    parser.add_argument("--audit-status", type=int, default=0)
     args = parser.parse_args()
 
-    with open(args.audit, "r", encoding="utf-8") as handle:
-        audit = json.load(handle)
+    try:
+        with open(args.audit, "r", encoding="utf-8") as handle:
+            report = json.load(handle)
+        findings = list(iter_vulns(report))
+        severities = {normalize_severity(finding[1]) for finding in findings}
+        metadata = report.get("metadata", {})
+        counts = metadata.get("vulnerabilities", {}) if isinstance(metadata, dict) else None
+        if not isinstance(counts, dict):
+            raise ValueError("invalid audit metadata")
+        for severity in HIGH_SEVERITIES:
+            count = counts.get(severity, 0)
+            if type(count) is not int or count < 0:
+                raise ValueError(f"invalid {severity} count")
+            if count and severity not in severities:
+                raise ValueError(f"missing {severity} findings listed in metadata")
+        # pnpm exits 1 for findings at --audit-level=high as well as for
+        # operational failures. Only the former can be covered by exceptions.
+        if args.audit_status not in (0, 1) or (
+            args.audit_status == 1
+            and not severities.intersection(HIGH_SEVERITIES)
+        ):
+            raise ValueError(f"unexpected pnpm exit status {args.audit_status}")
+        exceptions = parse_exceptions(args.exceptions)
+    except (OSError, ValueError) as err:
+        sys.stderr.write(f"Invalid or failed pnpm audit report: {err}\n")
+        return 1
 
     # 读取异常清单并建立索引，便于快速匹配包名 + advisory。
-    exceptions = parse_exceptions(args.exceptions)
     exception_index = {}
     errors = []
+    today = date.today()
 
     for exc in exceptions:
         missing = [field for field in REQUIRED_FIELDS if not exc.get(field)]
@@ -178,21 +199,17 @@ def main() -> int:
                 f"Duplicate exception for {exc_package} advisory {exc.get('advisory')}"
             )
             continue
-        exception_index[key] = {
-            "raw": exc,
-            "severity": exc_severity,
-            "expires_on": exc_date,
-        }
+        if exc_date < today:
+            errors.append(f"Exception expired: {exc_package} [{exc_advisory}] on {exc_date}")
+        exception_index[key] = exc_severity
 
-    today = date.today()
     missing_exceptions = []
-    expired_exceptions = []
 
     # 去重处理：同一包名 + advisory 可能在不同字段重复出现。
     seen = set()
-    for name, severity, advisory_id, title in iter_vulns(audit):
+    for name, severity, advisory_id, title in findings:
         sev = normalize_severity(severity)
-        if sev not in HIGH_SEVERITIES or not name:
+        if sev not in HIGH_SEVERITIES:
             continue
         advisory_key = normalize_advisory(advisory_id)
         if not advisory_key:
@@ -201,21 +218,17 @@ def main() -> int:
             )
             continue
         key = (normalize_package(name), advisory_key)
-        if key in seen:
+        if (key, sev) in seen:
             continue
-        seen.add(key)
+        seen.add((key, sev))
         exc = exception_index.get(key)
         if exc is None:
             missing_exceptions.append((name, sev, advisory_id, title))
             continue
-        if exc["severity"] and exc["severity"] != sev:
+        if exc != sev:
             errors.append(
                 "Exception severity mismatch: "
-                f"{name} ({advisory_id}) expected {sev}, got {exc['severity']}"
-            )
-        if exc["expires_on"] and exc["expires_on"] < today:
-            expired_exceptions.append(
-                (name, sev, advisory_id, exc["expires_on"].isoformat())
+                f"{name} ({advisory_id}) expected {sev}, got {exc}"
             )
 
     if missing_exceptions:
@@ -227,13 +240,6 @@ def main() -> int:
             if title:
                 label = f"{label}: {title}"
             errors.append(f"- {label}")
-
-    if expired_exceptions:
-        errors.append("Exceptions expired:")
-        for name, sev, advisory_id, expires_on in expired_exceptions:
-            errors.append(
-                f"- {name} ({sev}) [{advisory_id}] expired on {expires_on}"
-            )
 
     if errors:
         sys.stderr.write("\n".join(errors) + "\n")

@@ -9,7 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
@@ -20,18 +23,18 @@ import (
 const grokSSOImportConcurrency = 3
 
 type GrokOAuthHandler struct {
-	grokOAuthService *service.GrokOAuthService
-	adminService     service.AdminService
-	quotaService     *service.GrokQuotaService
+	grokOAuthService *grokupstream.GrokOAuthService
+	adminService     appadmin.AdminService
+	quotaService     *grokupstream.GrokQuotaService
 	importProber     grokImportProber
-	reconciler       service.GrokOAuthReconciler
+	reconciler       grokupstream.GrokOAuthReconciler
 }
 
 func NewGrokOAuthHandler(
-	grokOAuthService *service.GrokOAuthService,
-	adminService service.AdminService,
-	quotaService *service.GrokQuotaService,
-	reconciler service.GrokOAuthReconciler,
+	grokOAuthService *grokupstream.GrokOAuthService,
+	adminService appadmin.AdminService,
+	quotaService *grokupstream.GrokQuotaService,
+	reconciler grokupstream.GrokOAuthReconciler,
 ) *GrokOAuthHandler {
 	return &GrokOAuthHandler{
 		grokOAuthService: grokOAuthService,
@@ -74,7 +77,7 @@ func (h *GrokOAuthHandler) ExchangeCode(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	tokenInfo, err := h.grokOAuthService.ExchangeCode(c.Request.Context(), &service.GrokExchangeCodeInput{
+	tokenInfo, err := h.grokOAuthService.ExchangeCode(c.Request.Context(), &grokupstream.GrokExchangeCodeInput{
 		SessionID:   req.SessionID,
 		Code:        req.Code,
 		State:       req.State,
@@ -136,7 +139,7 @@ func (h *GrokOAuthHandler) RefreshAccountToken(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if account.Platform != service.PlatformGrok {
+	if account.Platform != domain.PlatformGrok {
 		response.BadRequest(c, "Account platform does not match Grok OAuth endpoint")
 		return
 	}
@@ -150,11 +153,11 @@ func (h *GrokOAuthHandler) RefreshAccountToken(c *gin.Context) {
 		return
 	}
 	newCredentials := h.grokOAuthService.BuildAccountCredentials(tokenInfo)
-	newCredentials = service.MergeCredentials(account.Credentials, newCredentials)
+	newCredentials = domain.MergeCredentials(account.Credentials, newCredentials)
 	if baseURL := strings.TrimSpace(account.GetCredential("base_url")); baseURL != "" {
 		newCredentials["base_url"] = baseURL
 	}
-	updatedAccount, err := h.adminService.UpdateAccount(c.Request.Context(), accountID, &service.UpdateAccountInput{
+	updatedAccount, err := h.adminService.UpdateAccount(c.Request.Context(), accountID, &appadmin.UpdateAccountInput{
 		Credentials: newCredentials,
 	})
 	if err != nil {
@@ -183,18 +186,18 @@ func (h *GrokOAuthHandler) ReconcileOAuthAccounts(c *gin.Context) {
 		dryRun = *req.DryRun
 	}
 	if req.Apply == dryRun {
-		response.ErrorFrom(c, service.ErrGrokOAuthReconcileMode)
+		response.ErrorFrom(c, grokupstream.ErrGrokOAuthReconcileMode)
 		return
 	}
 	if req.RefreshWindowSeconds < 0 || req.RefreshWindowSeconds > int64((24*time.Hour)/time.Second) {
-		response.ErrorFrom(c, service.ErrGrokOAuthReconcileWindow)
+		response.ErrorFrom(c, grokupstream.ErrGrokOAuthReconcileWindow)
 		return
 	}
 	if h.reconciler == nil {
 		response.InternalError(c, "Grok OAuth reconciliation service is unavailable")
 		return
 	}
-	result, err := h.reconciler.ReconcileGrokOAuth(c.Request.Context(), service.GrokOAuthReconcileInput{
+	result, err := h.reconciler.ReconcileGrokOAuth(c.Request.Context(), grokupstream.GrokOAuthReconcileInput{
 		DryRun:        dryRun,
 		Apply:         req.Apply,
 		AfterID:       req.AfterID,
@@ -224,7 +227,7 @@ func (h *GrokOAuthHandler) CreateAccountFromOAuth(c *gin.Context) {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
-	tokenInfo, err := h.grokOAuthService.ExchangeCode(c.Request.Context(), &service.GrokExchangeCodeInput{
+	tokenInfo, err := h.grokOAuthService.ExchangeCode(c.Request.Context(), &grokupstream.GrokExchangeCodeInput{
 		SessionID:   req.SessionID,
 		Code:        req.Code,
 		State:       req.State,
@@ -245,10 +248,10 @@ func (h *GrokOAuthHandler) CreateAccountFromOAuth(c *gin.Context) {
 		name = "Grok OAuth Account"
 	}
 
-	account, err := h.adminService.CreateAccount(c.Request.Context(), &service.CreateAccountInput{
+	account, err := h.adminService.CreateAccount(c.Request.Context(), &appadmin.CreateAccountInput{
 		Name:        name,
-		Platform:    service.PlatformGrok,
-		Type:        service.AccountTypeOAuth,
+		Platform:    domain.PlatformGrok,
+		Type:        domain.AccountTypeOAuth,
 		Credentials: credentials,
 		ProxyID:     req.ProxyID,
 		Concurrency: req.Concurrency,
@@ -376,11 +379,11 @@ func (h *GrokOAuthHandler) createAccountFromSSOToken(ctx context.Context, req Gr
 	credentials := grokSSOImportCredentials(h.grokOAuthService.BuildAccountCredentials(tokenInfo), req.Credentials)
 	name := grokSSOImportAccountName(req.Name, tokenInfo, index, total)
 	expiresAt, autoPauseOnExpired := grokSSOImportExpiry(req.ExpiresAt, req.AutoPauseOnExpired, tokenInfo)
-	account, err := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
+	account, err := h.adminService.CreateAccount(ctx, &appadmin.CreateAccountInput{
 		Name:               name,
 		Notes:              req.Notes,
-		Platform:           service.PlatformGrok,
-		Type:               service.AccountTypeOAuth,
+		Platform:           domain.PlatformGrok,
+		Type:               domain.AccountTypeOAuth,
 		Credentials:        credentials,
 		Extra:              cloneGrokSSOMap(req.Extra),
 		ProxyID:            req.ProxyID,
@@ -412,14 +415,14 @@ func (h *GrokOAuthHandler) createAccountFromSSOToken(ctx context.Context, req Gr
 // 配置且 Build 恒写官方地址，会吞掉导入时指定的自定义转发地址——与
 // RefreshAccountToken 的保留逻辑对齐，请求显式提供时以请求为准。
 func grokSSOImportCredentials(built map[string]any, reqCredentials map[string]any) map[string]any {
-	credentials := service.MergeCredentials(cloneGrokSSOMap(reqCredentials), built)
+	credentials := domain.MergeCredentials(cloneGrokSSOMap(reqCredentials), built)
 	if reqBaseURL, ok := reqCredentials["base_url"].(string); ok && strings.TrimSpace(reqBaseURL) != "" {
 		credentials["base_url"] = strings.TrimSpace(reqBaseURL)
 	}
 	return credentials
 }
 
-func grokSSOImportExpiry(requestExpiresAt *int64, requestAutoPause *bool, tokenInfo *service.GrokTokenInfo) (*int64, *bool) {
+func grokSSOImportExpiry(requestExpiresAt *int64, requestAutoPause *bool, tokenInfo *ports.GrokTokenInfo) (*int64, *bool) {
 	if tokenInfo == nil || strings.TrimSpace(tokenInfo.RefreshToken) != "" || tokenInfo.ExpiresAt <= 0 {
 		return requestExpiresAt, requestAutoPause
 	}
@@ -482,7 +485,7 @@ func normalizeSSOImportTokens(tokens []string, single string) []string {
 	return result
 }
 
-func grokSSOImportAccountName(base string, tokenInfo *service.GrokTokenInfo, index, total int) string {
+func grokSSOImportAccountName(base string, tokenInfo *ports.GrokTokenInfo, index, total int) string {
 	base = strings.TrimSpace(base)
 	if base == "" && tokenInfo != nil {
 		base = strings.TrimSpace(tokenInfo.Email)

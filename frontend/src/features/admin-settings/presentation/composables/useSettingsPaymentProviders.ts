@@ -7,7 +7,6 @@ import {
 } from '@/features/admin-orders/data/datasources/adminPaymentActions'
 import { getProviders } from '@/features/admin-orders/data/datasources/adminPaymentQueries'
 import type { ProviderInstance } from '@/features/billing/paymentContracts'
-import type PaymentProviderDialog from '@/features/billing/paymentProviderDialog'
 import { extractI18nErrorMessage } from '@/core/utils/apiError'
 import { useAppStore } from '@/core/stores/appStore'
 import { normalizeVisibleMethod } from '@/features/billing/paymentMethods'
@@ -77,9 +76,6 @@ export function useSettingsPaymentProviders(
   const showDeleteProviderDialog = ref(false);
   const editingProvider = ref<ProviderInstance | null>(null);
   const deletingProviderId = ref<number | null>(null);
-  const providerDialogRef = ref<InstanceType<
-    typeof PaymentProviderDialog
-  > | null>(null);
 
   const providerKeyOptions = computed(() => [
     { value: "easypay", label: t("admin.settings.payment.providerEasypay") },
@@ -236,15 +232,11 @@ export function useSettingsPaymentProviders(
 
   function openCreateProvider() {
     editingProvider.value = null;
-    providerDialogRef.value?.reset(
-      enabledProviderKeyOptions.value[0]?.value || "easypay",
-    );
     showProviderDialog.value = true;
   }
 
   function openEditProvider(provider: ProviderInstance) {
     editingProvider.value = provider;
-    providerDialogRef.value?.loadProvider(provider);
     showProviderDialog.value = true;
   }
 
@@ -401,7 +393,6 @@ export function useSettingsPaymentProviders(
     loadProviders,
     openCreateProvider,
     openEditProvider,
-    providerDialogRef,
     providerKeyOptions,
     providerSaving,
     providers,

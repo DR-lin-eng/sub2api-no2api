@@ -5,7 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appuserattrs "github.com/DR-lin-eng/sub2api-no2api/internal/application/userattrs"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 
 	"github.com/gin-gonic/gin"
@@ -13,11 +14,11 @@ import (
 
 // UserAttributeHandler handles user attribute management
 type UserAttributeHandler struct {
-	attrService *service.UserAttributeService
+	attrService *appuserattrs.UserAttributeService
 }
 
 // NewUserAttributeHandler creates a new handler
-func NewUserAttributeHandler(attrService *service.UserAttributeService) *UserAttributeHandler {
+func NewUserAttributeHandler(attrService *appuserattrs.UserAttributeService) *UserAttributeHandler {
 	return &UserAttributeHandler{attrService: attrService}
 }
 
@@ -25,27 +26,27 @@ func NewUserAttributeHandler(attrService *service.UserAttributeService) *UserAtt
 
 // CreateAttributeDefinitionRequest represents create attribute definition request
 type CreateAttributeDefinitionRequest struct {
-	Key         string                          `json:"key" binding:"required,min=1,max=100"`
-	Name        string                          `json:"name" binding:"required,min=1,max=255"`
-	Description string                          `json:"description"`
-	Type        string                          `json:"type" binding:"required"`
-	Options     []service.UserAttributeOption   `json:"options"`
-	Required    bool                            `json:"required"`
-	Validation  service.UserAttributeValidation `json:"validation"`
-	Placeholder string                          `json:"placeholder"`
-	Enabled     bool                            `json:"enabled"`
+	Key         string                         `json:"key" binding:"required,min=1,max=100"`
+	Name        string                         `json:"name" binding:"required,min=1,max=255"`
+	Description string                         `json:"description"`
+	Type        string                         `json:"type" binding:"required"`
+	Options     []domain.UserAttributeOption   `json:"options"`
+	Required    bool                           `json:"required"`
+	Validation  domain.UserAttributeValidation `json:"validation"`
+	Placeholder string                         `json:"placeholder"`
+	Enabled     bool                           `json:"enabled"`
 }
 
 // UpdateAttributeDefinitionRequest represents update attribute definition request
 type UpdateAttributeDefinitionRequest struct {
-	Name        *string                          `json:"name"`
-	Description *string                          `json:"description"`
-	Type        *string                          `json:"type"`
-	Options     *[]service.UserAttributeOption   `json:"options"`
-	Required    *bool                            `json:"required"`
-	Validation  *service.UserAttributeValidation `json:"validation"`
-	Placeholder *string                          `json:"placeholder"`
-	Enabled     *bool                            `json:"enabled"`
+	Name        *string                         `json:"name"`
+	Description *string                         `json:"description"`
+	Type        *string                         `json:"type"`
+	Options     *[]domain.UserAttributeOption   `json:"options"`
+	Required    *bool                           `json:"required"`
+	Validation  *domain.UserAttributeValidation `json:"validation"`
+	Placeholder *string                         `json:"placeholder"`
+	Enabled     *bool                           `json:"enabled"`
 }
 
 // ReorderRequest represents reorder attribute definitions request
@@ -73,19 +74,19 @@ var userAttributesBatchCache = newSnapshotCache(30 * time.Second)
 
 // AttributeDefinitionResponse represents attribute definition response
 type AttributeDefinitionResponse struct {
-	ID           int64                           `json:"id"`
-	Key          string                          `json:"key"`
-	Name         string                          `json:"name"`
-	Description  string                          `json:"description"`
-	Type         string                          `json:"type"`
-	Options      []service.UserAttributeOption   `json:"options"`
-	Required     bool                            `json:"required"`
-	Validation   service.UserAttributeValidation `json:"validation"`
-	Placeholder  string                          `json:"placeholder"`
-	DisplayOrder int                             `json:"display_order"`
-	Enabled      bool                            `json:"enabled"`
-	CreatedAt    string                          `json:"created_at"`
-	UpdatedAt    string                          `json:"updated_at"`
+	ID           int64                          `json:"id"`
+	Key          string                         `json:"key"`
+	Name         string                         `json:"name"`
+	Description  string                         `json:"description"`
+	Type         string                         `json:"type"`
+	Options      []domain.UserAttributeOption   `json:"options"`
+	Required     bool                           `json:"required"`
+	Validation   domain.UserAttributeValidation `json:"validation"`
+	Placeholder  string                         `json:"placeholder"`
+	DisplayOrder int                            `json:"display_order"`
+	Enabled      bool                           `json:"enabled"`
+	CreatedAt    string                         `json:"created_at"`
+	UpdatedAt    string                         `json:"updated_at"`
 }
 
 // AttributeValueResponse represents attribute value response
@@ -100,7 +101,7 @@ type AttributeValueResponse struct {
 
 // --- Helpers ---
 
-func defToResponse(def *service.UserAttributeDefinition) *AttributeDefinitionResponse {
+func defToResponse(def *domain.UserAttributeDefinition) *AttributeDefinitionResponse {
 	return &AttributeDefinitionResponse{
 		ID:           def.ID,
 		Key:          def.Key,
@@ -118,7 +119,7 @@ func defToResponse(def *service.UserAttributeDefinition) *AttributeDefinitionRes
 	}
 }
 
-func valueToResponse(val *service.UserAttributeValue) *AttributeValueResponse {
+func valueToResponse(val *domain.UserAttributeValue) *AttributeValueResponse {
 	return &AttributeValueResponse{
 		ID:          val.ID,
 		UserID:      val.UserID,
@@ -159,11 +160,11 @@ func (h *UserAttributeHandler) CreateDefinition(c *gin.Context) {
 		return
 	}
 
-	def, err := h.attrService.CreateDefinition(c.Request.Context(), service.CreateAttributeDefinitionInput{
+	def, err := h.attrService.CreateDefinition(c.Request.Context(), appuserattrs.CreateAttributeDefinitionInput{
 		Key:         req.Key,
 		Name:        req.Name,
 		Description: req.Description,
-		Type:        service.UserAttributeType(req.Type),
+		Type:        domain.UserAttributeType(req.Type),
 		Options:     req.Options,
 		Required:    req.Required,
 		Validation:  req.Validation,
@@ -193,7 +194,7 @@ func (h *UserAttributeHandler) UpdateDefinition(c *gin.Context) {
 		return
 	}
 
-	input := service.UpdateAttributeDefinitionInput{
+	input := appuserattrs.UpdateAttributeDefinitionInput{
 		Name:        req.Name,
 		Description: req.Description,
 		Options:     req.Options,
@@ -203,7 +204,7 @@ func (h *UserAttributeHandler) UpdateDefinition(c *gin.Context) {
 		Enabled:     req.Enabled,
 	}
 	if req.Type != nil {
-		t := service.UserAttributeType(*req.Type)
+		t := domain.UserAttributeType(*req.Type)
 		input.Type = &t
 	}
 
@@ -294,9 +295,9 @@ func (h *UserAttributeHandler) UpdateUserAttributes(c *gin.Context) {
 		return
 	}
 
-	inputs := make([]service.UpdateUserAttributeInput, 0, len(req.Values))
+	inputs := make([]domain.UpdateUserAttributeInput, 0, len(req.Values))
 	for attrID, value := range req.Values {
-		inputs = append(inputs, service.UpdateUserAttributeInput{
+		inputs = append(inputs, domain.UpdateUserAttributeInput{
 			AttributeID: attrID,
 			Value:       value,
 		})

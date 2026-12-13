@@ -5,8 +5,8 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/tlsfingerprintprofile"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/model"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
 type tlsFingerprintProfileRepository struct {
@@ -14,7 +14,7 @@ type tlsFingerprintProfileRepository struct {
 }
 
 // NewTLSFingerprintProfileRepository 创建 TLS 指纹模板仓库
-func NewTLSFingerprintProfileRepository(client *ent.Client) service.TLSFingerprintProfileRepository {
+func NewTLSFingerprintProfileRepository(client *ent.Client) ports.TLSFingerprintProfileRepository {
 	return &tlsFingerprintProfileRepository{client: client}
 }
 

@@ -4,7 +4,9 @@
 
 ## 文件索引
 
-`http_upstream_pool.go` 管理普通与 TLS 客户端的并发构建、出口索引、空闲淘汰和锁外关闭。`http_upstream.go` 保留请求、流和传输协议处理。
+普通与 TLS 客户端共享 `http_upstream_pool.go` 的空闲最小堆。首次借用时移出，最后一次释放时检查缓存身份并放回，失效出口不能重新入堆。请求入口见 `http_upstream.go`，构造、目标校验、传输和响应体生命周期见 `http_upstream_clients.go`、`_destination.go`、`_transport.go` 和 `_body.go`。
+
+`scheduler_cache*.go` 分离快照发布、候选索引、Lua 脚本、账号编解码和分批写入。`ops_runtime_cache.go` 与 `ops_recent_logs.go` 负责运维租约、报表时间、连接统计和最近 500 条日志的读写。
 
 `user_group_rate_repo.go` 在资料更新时使用调用者的 Ent 事务，单独更新时自行提交。迁移 388 把用户倍率变更和主次分组的定价变化写入现有鉴权缓存失效事件表。
 

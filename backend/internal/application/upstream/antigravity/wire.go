@@ -6,12 +6,11 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/google/wire"
-	redis "github.com/redis/go-redis/v9"
 )
 
-func ProvideAntigravityOAuthService(proxyRepo ports.ProxyRepository, redisClient *redis.Client, cfg *config.Config) *AntigravityOAuthService {
+func ProvideAntigravityOAuthService(proxyRepo ports.ProxyRepository, sessionStore *antigravity.SessionStore, cfg *config.Config) *AntigravityOAuthService {
 	return &AntigravityOAuthService{
-		sessionStore: antigravity.NewRedisSessionStore(redisClient),
+		sessionStore: sessionStore,
 		proxyRepo:    proxyRepo,
 		cfg:          cfg,
 	}

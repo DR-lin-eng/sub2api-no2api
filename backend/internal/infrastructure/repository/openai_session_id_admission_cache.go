@@ -4,7 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -44,20 +45,20 @@ end
 return 1
 `)
 
-func (c *gatewayCache) AdmitOpenAISessionID(ctx context.Context, accountID int64, sessionHash string, maxPerMinute int) (service.OpenAISessionIDAdmissionDecision, error) {
+func (c *gatewayCache) AdmitOpenAISessionID(ctx context.Context, accountID int64, sessionHash string, maxPerMinute int) (domain.OpenAISessionIDAdmissionDecision, error) {
 	if c == nil || c.rdb == nil || accountID <= 0 || sessionHash == "" {
-		return service.OpenAISessionIDAdmissionDecision{Allowed: true}, nil
+		return domain.OpenAISessionIDAdmissionDecision{Allowed: true}, nil
 	}
 	seenKey := fmt.Sprintf("openai:session_id:seen:%d", accountID)
 	rateKey := fmt.Sprintf("openai:session_id:rate:%d", accountID)
 	code, err := openAISessionIDAdmissionScript.Run(ctx, c.rdb, []string{seenKey, rateKey}, sessionHash, maxPerMinute).Int()
 	if err != nil {
-		return service.OpenAISessionIDAdmissionDecision{}, err
+		return domain.OpenAISessionIDAdmissionDecision{}, err
 	}
 	if code < 0 {
-		return service.OpenAISessionIDAdmissionDecision{RetryAfterSeconds: -code}, nil
+		return domain.OpenAISessionIDAdmissionDecision{RetryAfterSeconds: -code}, nil
 	}
-	return service.OpenAISessionIDAdmissionDecision{Allowed: true, Existing: code == 2}, nil
+	return domain.OpenAISessionIDAdmissionDecision{Allowed: true, Existing: code == 2}, nil
 }
 
-var _ service.OpenAISessionIDAdmissionCache = (*gatewayCache)(nil)
+var _ ports.OpenAISessionIDAdmissionCache = (*gatewayCache)(nil)

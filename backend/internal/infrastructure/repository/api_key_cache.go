@@ -8,7 +8,9 @@ import (
 	"log"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -48,7 +50,7 @@ type apiKeyCache struct {
 	rdb *redis.Client
 }
 
-func NewAPIKeyCache(rdb *redis.Client) service.APIKeyCache {
+func NewAPIKeyCache(rdb *redis.Client) ports.APIKeyCache {
 	return &apiKeyCache{rdb: rdb}
 }
 
@@ -82,19 +84,19 @@ func (c *apiKeyCache) SetDailyUsageExpiry(ctx context.Context, apiKey string, tt
 	return c.rdb.Expire(ctx, apiKey, ttl).Err()
 }
 
-func (c *apiKeyCache) GetAuthCache(ctx context.Context, key string) (*service.APIKeyAuthCacheEntry, error) {
+func (c *apiKeyCache) GetAuthCache(ctx context.Context, key string) (*domain.APIKeyAuthCacheEntry, error) {
 	val, err := c.rdb.Get(ctx, apiKeyAuthCacheKey(key)).Bytes()
 	if err != nil {
 		return nil, err
 	}
-	var entry service.APIKeyAuthCacheEntry
+	var entry domain.APIKeyAuthCacheEntry
 	if err := json.Unmarshal(val, &entry); err != nil {
 		return nil, err
 	}
 	return &entry, nil
 }
 
-func (c *apiKeyCache) SetAuthCache(ctx context.Context, key string, entry *service.APIKeyAuthCacheEntry, ttl time.Duration) error {
+func (c *apiKeyCache) SetAuthCache(ctx context.Context, key string, entry *domain.APIKeyAuthCacheEntry, ttl time.Duration) error {
 	if entry == nil {
 		return nil
 	}
@@ -130,7 +132,7 @@ func (c *apiKeyCache) SubscribeAuthCacheInvalidation(ctx context.Context, handle
 			log.Printf("Warning: failed to close auth cache invalidation pubsub: %v", err)
 		}
 	}()
-	service.NotifyAuthCacheSubscriptionReady(ctx)
+	identity.NotifyAuthCacheSubscriptionReady(ctx)
 
 	ch := pubsub.Channel()
 	for {

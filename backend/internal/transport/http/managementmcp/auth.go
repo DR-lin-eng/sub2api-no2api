@@ -8,22 +8,24 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appauditlog "github.com/DR-lin-eng/sub2api-no2api/internal/application/auditlog"
+	appidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 )
 
-const AuthMethod = service.AuditAuthMethodMCPOAuth
+const AuthMethod = appauditlog.AuditAuthMethodMCPOAuth
 
 type TokenAuthenticator interface {
-	Authenticate(context.Context, string) (*service.MCPPrincipal, error)
+	Authenticate(context.Context, string) (*appidentity.MCPPrincipal, error)
 }
 
 type requestKey struct{}
 type dispatchKey struct{}
 
 type authenticatedRequest struct {
-	principal *service.MCPPrincipal
+	principal *appidentity.MCPPrincipal
 	request   *http.Request
 }
 
@@ -55,7 +57,7 @@ func Authenticate(tokens TokenAuthenticator, allowedOrigins []string, resourceUR
 		}
 		principal, err := tokens.Authenticate(c.Request.Context(), parts[1])
 		if err != nil || principal == nil || principal.Resource != resource {
-			if err != nil && !errors.Is(err, service.ErrMCPOAuthInvalidToken) {
+			if err != nil && !errors.Is(err, appidentity.ErrMCPOAuthInvalidToken) {
 				middleware.AbortWithError(c, http.StatusServiceUnavailable, "MCP_AUTH_UNAVAILABLE", "MCP authentication is temporarily unavailable")
 				return
 			}
@@ -77,7 +79,7 @@ func DispatchAuth(admin bool) gin.HandlerFunc {
 		identity, _ := c.Request.Context().Value(requestKey{}).(*authenticatedRequest)
 		spec, ok := c.Request.Context().Value(dispatchKey{}).(ToolSpec)
 		if identity == nil || !ok || spec.Method != c.Request.Method || spec.Path != c.FullPath() ||
-			!toolAllowed(identity.principal, spec) || (admin && identity.principal.Scope != service.MCPScopeAdmin) {
+			!toolAllowed(identity.principal, spec) || (admin && identity.principal.Scope != appidentity.MCPScopeAdmin) {
 			middleware.AbortWithError(c, http.StatusForbidden, "MCP_FORBIDDEN", "MCP operation is not allowed")
 			return
 		}
@@ -87,7 +89,7 @@ func DispatchAuth(admin bool) gin.HandlerFunc {
 	}
 }
 
-func setSubject(c *gin.Context, principal *service.MCPPrincipal) {
+func setSubject(c *gin.Context, principal *appidentity.MCPPrincipal) {
 	c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: principal.UserID, Concurrency: principal.Concurrency})
 	c.Set(string(middleware.ContextKeyUserRole), principal.Role)
 	c.Set(middleware.ContextKeyAuthEmail, principal.Email)
@@ -96,10 +98,10 @@ func setSubject(c *gin.Context, principal *service.MCPPrincipal) {
 	c.Set(middleware.ContextKeySessionID, "mcp:"+principal.GrantID)
 }
 
-func toolAllowed(p *service.MCPPrincipal, spec ToolSpec) bool {
+func toolAllowed(p *appidentity.MCPPrincipal, spec ToolSpec) bool {
 	return p != nil && p.UserID > 0 &&
-		(p.Scope == service.MCPScopeUser || p.Scope == service.MCPScopeAdmin) &&
-		(!spec.Admin || (p.Scope == service.MCPScopeAdmin && p.Role == service.RoleAdmin)) &&
+		(p.Scope == appidentity.MCPScopeUser || p.Scope == appidentity.MCPScopeAdmin) &&
+		(!spec.Admin || (p.Scope == appidentity.MCPScopeAdmin && p.Role == domain.RoleAdmin)) &&
 		(!p.ReadOnly || spec.ReadOnly)
 }
 

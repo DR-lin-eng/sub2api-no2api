@@ -7,14 +7,16 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	coderws "github.com/coder/websocket"
 )
 
 type openAIWSTurnChannelMappingSnapshot struct {
 	turn           int
 	requestedModel string
-	mapping        service.ChannelMappingResult
+	mapping        appbilling.ChannelMappingResult
 }
 
 type openAIWSTurnChannelMappingState struct {
@@ -26,7 +28,7 @@ type openAIWSTurnChannelMappingState struct {
 func (s *openAIWSTurnChannelMappingState) Store(
 	turn int,
 	requestedModel string,
-	mapping service.ChannelMappingResult,
+	mapping appbilling.ChannelMappingResult,
 ) {
 	if s == nil {
 		return
@@ -71,7 +73,7 @@ var errOpenAIWSUnsupportedModelSwitch = errors.New("selected account does not su
 
 func newOpenAIWSUnsupportedModelSwitchError(model string) error {
 	cause := fmt.Errorf("%w: model %q", errOpenAIWSUnsupportedModelSwitch, strings.TrimSpace(model))
-	return service.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "model switch requires reconnect", cause)
+	return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "model switch requires reconnect", cause)
 }
 
 func shouldReportOpenAIWSProxyAccountFailure(err error) bool {
@@ -84,7 +86,7 @@ func openAIWSIngressEndedByClient(err error) bool {
 	if err == nil {
 		return true
 	}
-	var closeErr *service.OpenAIWSClientCloseError
+	var closeErr *openaiws.OpenAIWSClientCloseError
 	if errors.As(err, &closeErr) && closeErr.StatusCode() == coderws.StatusNormalClosure {
 		return true
 	}
@@ -95,8 +97,8 @@ func openAIWSIngressEndedByClient(err error) bool {
 }
 
 func openAIWSTurnBillingModel(
-	result *service.OpenAIForwardResult,
-	mapping service.ChannelMappingResult,
+	result *domain.OpenAIForwardResult,
+	mapping appbilling.ChannelMappingResult,
 	requestedModel string,
 	upstreamModel string,
 ) string {
@@ -113,11 +115,11 @@ func openAIWSTurnBillingModel(
 
 	requestedModel = strings.TrimSpace(requestedModel)
 	switch mapping.BillingModelSource {
-	case service.BillingModelSourceRequested:
+	case domain.BillingModelSourceRequested:
 		if requestedModel != "" {
 			billingModel = requestedModel
 		}
-	case service.BillingModelSourceChannelMapped:
+	case domain.BillingModelSourceChannelMapped:
 		mappedModel := strings.TrimSpace(mapping.MappedModel)
 		if mappedModel != "" && mappedModel != requestedModel {
 			billingModel = mappedModel

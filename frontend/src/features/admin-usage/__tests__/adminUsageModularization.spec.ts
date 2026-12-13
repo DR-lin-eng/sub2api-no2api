@@ -49,10 +49,6 @@ const usersPublicSource = readFileSync(
   resolve(frontendDir, 'src/features/admin-users/userBalanceHistoryDialog.ts'),
   'utf8',
 )
-const baselineSource = readFileSync(
-  resolve(frontendDir, 'eslint/architecture-debt-baseline.cjs'),
-  'utf8',
-)
 
 describe('admin usage modularization', () => {
   it('keeps all presentation code off legacy admin API objects and its own facade object', () => {
@@ -115,21 +111,6 @@ describe('admin usage modularization', () => {
     )
     expect(usageStatsCardsPublicSource).toContain(
       "export { default } from './presentation/widgets/UsageStatsCards.vue'",
-    )
-  })
-
-  it('removes the migrated legacy and private-presentation baseline entries', () => {
-    expect(baselineSource).not.toContain(
-      "'src/features/admin-usage/presentation/pages/UsagePage.vue'",
-    )
-    expect(baselineSource).not.toContain(
-      "'src/features/admin-usage/presentation/widgets/UsageFilters.vue'",
-    )
-    expect(baselineSource).not.toContain(
-      "'@/features/admin-usage/presentation/widgets/UsageTable.vue'",
-    )
-    expect(baselineSource).not.toContain(
-      "'@/features/admin-usage/presentation/widgets/UsageStatsCards.vue'",
     )
   })
 })

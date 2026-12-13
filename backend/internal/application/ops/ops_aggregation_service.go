@@ -14,8 +14,8 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/leaderlock"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/google/uuid"
-	redis "github.com/redis/go-redis/v9"
 )
 
 const (
@@ -59,9 +59,9 @@ type OpsAggregationService struct {
 	settingRepo ports.SettingRepository
 	cfg         *config.Config
 
-	db          *sql.DB
-	redisClient *redis.Client
-	instanceID  string
+	db         *sql.DB
+	leases     JobLease
+	instanceID string
 
 	stopCh    chan struct{}
 	startOnce sync.Once
@@ -78,7 +78,7 @@ func NewOpsAggregationService(
 	opsRepo ports.OpsRepository,
 	settingRepo ports.SettingRepository,
 	db *sql.DB,
-	redisClient *redis.Client,
+	leases JobLease,
 	cfg *config.Config,
 ) *OpsAggregationService {
 	return &OpsAggregationService{
@@ -86,7 +86,7 @@ func NewOpsAggregationService(
 		settingRepo: settingRepo,
 		cfg:         cfg,
 		db:          db,
-		redisClient: redisClient,
+		leases:      nilcontract.Normalize(leases),
 		instanceID:  uuid.NewString(),
 	}
 }
@@ -376,13 +376,6 @@ func (s *OpsAggregationService) isMonitoringEnabled(ctx context.Context) bool {
 	}
 }
 
-var opsAggReleaseScript = redis.NewScript(`
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-  return redis.call("DEL", KEYS[1])
-end
-return 0
-`)
-
 func (s *OpsAggregationService) tryAcquireLeaderLock(ctx context.Context, key string, ttl time.Duration, logPrefix string) (func(), bool) {
 	if s == nil {
 		return nil, false
@@ -393,8 +386,8 @@ func (s *OpsAggregationService) tryAcquireLeaderLock(ctx context.Context, key st
 
 	// Prefer Redis leader lock when available (multi-instance), but avoid stampeding
 	// the DB when Redis is flaky by falling back to a DB advisory lock.
-	if s.redisClient != nil {
-		ok, err := s.redisClient.SetNX(ctx, key, s.instanceID, ttl).Result()
+	if s.leases != nil {
+		ok, err := s.leases.TryAcquireLeaderLock(ctx, key, s.instanceID, ttl)
 		if err == nil {
 			if !ok {
 				s.maybeLogSkip(logPrefix)
@@ -403,7 +396,7 @@ func (s *OpsAggregationService) tryAcquireLeaderLock(ctx context.Context, key st
 			release := func() {
 				ctx2, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 				defer cancel()
-				_, _ = opsAggReleaseScript.Run(ctx2, s.redisClient, []string{key}, s.instanceID).Result()
+				_ = s.leases.ReleaseLeaderLock(ctx2, key, s.instanceID)
 			}
 			return release, true
 		}

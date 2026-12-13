@@ -2,15 +2,15 @@ import { createI18n } from 'vue-i18n'
 import { safeLocalStorage } from '@/core/utils/safeStorage'
 import { canonicalizeRoutePath } from '@/core/utils/routePath'
 
-type LocaleCode = 'en' | 'zh'
+export type LocaleCode = 'en' | 'zh'
 
 type LocaleMessages = Record<string, any>
-export type LocaleScope = 'base' | 'user' | 'batchImage' | 'mediaStudio' | 'supportChat' | 'activityCenter' | 'admin'
+export type LocaleScope = 'base' | 'user' | 'batchImage' | 'mediaStudio' | 'supportChat' | 'activityCenter' | 'admin' | 'adminAccounts' | 'adminSettings' | 'adminOps'
 
 const LOCALE_KEY = 'sub2api_locale'
 const DEFAULT_LOCALE: LocaleCode = 'en'
 
-const localeLoaders: Record<LocaleCode, Record<LocaleScope, () => Promise<LocaleMessages>>> = {
+export const localeLoaders: Record<LocaleCode, Record<LocaleScope, () => Promise<LocaleMessages>>> = {
   en: {
     base: async () => {
       const [landing, common] = await Promise.all([
@@ -31,7 +31,10 @@ const localeLoaders: Record<LocaleCode, Record<LocaleScope, () => Promise<Locale
     batchImage: async () => (await import('./locales/en/batchImage')).default,
     mediaStudio: async () => (await import('./locales/en/mediaStudio')).default,
     supportChat: async () => (await import('./locales/en/supportChat')).default,
-    admin: async () => ({ admin: (await import('./locales/en/admin')).default }),
+    admin: async () => ({ admin: (await import('./locales/en/admin/shared')).default }),
+    adminAccounts: async () => ({ admin: (await import('./locales/en/admin/accounts')).default }),
+    adminSettings: async () => ({ admin: (await import('./locales/en/admin/settings')).default }),
+    adminOps: async () => ({ admin: (await import('./locales/en/admin/ops')).default }),
   },
   zh: {
     base: async () => {
@@ -53,9 +56,20 @@ const localeLoaders: Record<LocaleCode, Record<LocaleScope, () => Promise<Locale
     batchImage: async () => (await import('./locales/zh/batchImage')).default,
     mediaStudio: async () => (await import('./locales/zh/mediaStudio')).default,
     supportChat: async () => (await import('./locales/zh/supportChat')).default,
-    admin: async () => ({ admin: (await import('./locales/zh/admin')).default }),
+    admin: async () => ({ admin: (await import('./locales/zh/admin/shared')).default }),
+    adminAccounts: async () => ({ admin: (await import('./locales/zh/admin/accounts')).default }),
+    adminSettings: async () => ({ admin: (await import('./locales/zh/admin/settings')).default }),
+    adminOps: async () => ({ admin: (await import('./locales/zh/admin/ops')).default }),
   },
 }
+
+// Include the routes that embed another domain's UI (model selector,
+// affiliate settings, ops time filters and usage error details).
+const ADMIN_ROUTE_SCOPES = {
+  adminAccounts: ['/admin/accounts', '/admin/risk-control'],
+  adminSettings: ['/admin/settings', '/admin/affiliates/settings'],
+  adminOps: ['/admin/ops', '/admin/usage', '/admin/audit-logs'],
+} as const
 
 const USER_ROUTE_PREFIXES = [
   '/settings/mcp',
@@ -90,6 +104,9 @@ export function getLocaleScopesForRoute(pathname: string): LocaleScope[] {
 
   if (matchesRoutePrefix(path, '/admin')) {
     scopes.push('user', 'admin')
+    for (const scope of Object.keys(ADMIN_ROUTE_SCOPES) as (keyof typeof ADMIN_ROUTE_SCOPES)[]) {
+      if (ADMIN_ROUTE_SCOPES[scope].some(prefix => matchesRoutePrefix(path, prefix))) scopes.push(scope)
+    }
     if (matchesRoutePrefix(path, '/admin/support')) {
       scopes.push('supportChat')
     }

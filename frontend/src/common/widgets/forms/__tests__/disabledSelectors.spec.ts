@@ -5,7 +5,9 @@ import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
 import type { Proxy } from '@/types'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
-vi.mock('@/api/admin', () => ({ adminAPI: { proxies: { testProxy: vi.fn() } } }))
+vi.mock('@/features/admin-proxies/data/datasources/adminProxiesDatasource', () => ({
+  proxiesAPI: { testProxy: vi.fn() },
+}))
 enableAutoUnmount(afterEach)
 
 describe('selectors disabled while open', () => {

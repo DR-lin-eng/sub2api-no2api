@@ -76,13 +76,12 @@ func TestDurableUsageBillingQueueSurvivesRedisLoss(t *testing.T) {
 	cmd.Normalize()
 	payload, err := json.Marshal(&cmd)
 	require.NoError(t, err)
-	input, err := json.Marshal([]usageBillingBatchInput{{
+	input := []usageBillingBatchInput{{
 		RequestID:          cmd.RequestID,
 		APIKeyID:           cmd.APIKeyID,
 		RequestFingerprint: cmd.RequestFingerprint,
 		Payload:            payload,
-	}})
-	require.NoError(t, err)
+	}}
 
 	// Stop before a memory-only request has reached the batcher. Its caller
 	// has received no success, and may reconcile/retry with the original ID.
@@ -154,6 +153,70 @@ func TestDurableUsageBillingQueueSurvivesRedisLoss(t *testing.T) {
 	require.Equal(t, usageBillingEnqueueApplied, statuses[usageBillingRequestKey(cmd.RequestID, cmd.APIKeyID)].status)
 }
 
+func TestDurableUsageBillingBatchUsesPersistedFingerprintForEachRetry(t *testing.T) {
+	resetDurableBillingQueueTables(t)
+	repo := newDurableBillingQueueIntegrationRepo()
+	ctx := t.Context()
+	client := testEntClient(t)
+	user := mustCreateUser(t, client, &service.User{
+		Email: uuid.NewString() + "@billing.invalid", PasswordHash: "hash", Balance: 100,
+	})
+	key := mustCreateApiKey(t, client, &service.APIKey{
+		UserID: user.ID, Key: "sk-billing-" + uuid.NewString(), Name: "retry",
+	})
+	original := service.UsageBillingCommand{
+		RequestID: uuid.NewString(), APIKeyID: key.ID, UserID: user.ID, BalanceCost: 1.25,
+	}
+	changed := original
+	changed.BalanceCost = 2
+	original.Normalize()
+	changed.Normalize()
+	require.NotEqual(t, original.RequestFingerprint, changed.RequestFingerprint)
+	flush := func(cmds ...service.UsageBillingCommand) []usageBillingEnqueueStatus {
+		t.Helper()
+		batch := make([]usageBillingEnqueueRequest, len(cmds))
+		for i, cmd := range cmds {
+			payload, err := json.Marshal(cmd)
+			require.NoError(t, err)
+			batch[i] = usageBillingEnqueueRequest{cmd: cmd, payload: payload, resultCh: make(chan usageBillingEnqueueResult, 1)}
+		}
+		repo.flushEnqueueBatch(batch)
+		statuses := make([]usageBillingEnqueueStatus, len(batch))
+		for i, req := range batch {
+			result := <-req.resultCh
+			require.NoError(t, result.err)
+			statuses[i] = result.status
+		}
+		return statuses
+	}
+	require.Equal(t, []usageBillingEnqueueStatus{usageBillingEnqueueInserted, usageBillingEnqueueConflict, usageBillingEnqueuePending},
+		flush(original, changed, original))
+	// A conflicting retry can arrive first. Its fingerprint must never
+	// override the one committed by a previous producer.
+	require.Equal(t, []usageBillingEnqueueStatus{usageBillingEnqueueConflict, usageBillingEnqueuePending, usageBillingEnqueueConflict},
+		flush(changed, original, changed))
+	count, err := repo.processUsageBillingCycle(ctx, 0, false)
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+	want := []usageBillingEnqueueStatus{usageBillingEnqueueConflict, usageBillingEnqueueApplied}
+	require.Equal(t, want, flush(changed, original))
+	_, err = integrationDB.ExecContext(ctx, `
+		WITH archived AS (
+			DELETE FROM usage_billing_dedup WHERE request_id=$1 AND api_key_id=$2
+			RETURNING request_id, api_key_id, request_fingerprint, created_at
+		)
+		INSERT INTO usage_billing_dedup_archive (request_id, api_key_id, request_fingerprint, created_at)
+		SELECT * FROM archived`, original.RequestID, key.ID)
+	require.NoError(t, err)
+	require.Equal(t, want, flush(changed, original))
+	count, err = repo.processUsageBillingCycle(ctx, 0, false)
+	require.NoError(t, err)
+	require.Zero(t, count)
+	var balance float64
+	require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT balance FROM users WHERE id=$1", user.ID).Scan(&balance))
+	require.Equal(t, 98.75, balance)
+}
+
 func TestDurableUsageBillingQueueRetriesOverlayCompletionAfterPostgresCommit(t *testing.T) {
 	resetDurableBillingQueueTables(t)
 	ctx := context.Background()
@@ -184,13 +247,12 @@ func TestDurableUsageBillingQueueRetriesOverlayCompletionAfterPostgresCommit(t *
 	cmd.Normalize()
 	payload, err := json.Marshal(&cmd)
 	require.NoError(t, err)
-	input, err := json.Marshal([]usageBillingBatchInput{{
+	input := []usageBillingBatchInput{{
 		RequestID:          cmd.RequestID,
 		APIKeyID:           cmd.APIKeyID,
 		RequestFingerprint: cmd.RequestFingerprint,
 		Payload:            payload,
-	}})
-	require.NoError(t, err)
+	}}
 
 	repo := newDurableBillingQueueIntegrationRepo()
 	statuses, err := repo.insertEnqueueBatch(ctx, input)
@@ -274,13 +336,12 @@ func TestDurableUsageBillingPermanentFailureCleansOverlayAndBlocksAutoRequeue(t 
 	require.Zero(t, jobs, "dead-letter cleanup should remove the settled queue row")
 	require.Zero(t, mustRedisFloat(t, integrationRedis, usageBillingPendingBalanceKey(cmd.UserID)))
 
-	input, err := json.Marshal([]usageBillingBatchInput{{
+	input := []usageBillingBatchInput{{
 		RequestID:          cmd.RequestID,
 		APIKeyID:           cmd.APIKeyID,
 		RequestFingerprint: cmd.RequestFingerprint,
 		Payload:            payload,
-	}})
-	require.NoError(t, err)
+	}}
 	statuses, err := repo.insertEnqueueBatch(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, usageBillingEnqueueConflict, statuses[usageBillingRequestKey(cmd.RequestID, cmd.APIKeyID)].status)
@@ -326,10 +387,8 @@ func TestDurableUsageBillingQueueConcurrentConsumersApplyExactlyOnce(t *testing.
 			Payload:            payload,
 		})
 	}
-	batchJSON, err := json.Marshal(inputs)
-	require.NoError(t, err)
 	repoA := newDurableBillingQueueIntegrationRepo()
-	statuses, err := repoA.insertEnqueueBatch(ctx, batchJSON)
+	statuses, err := repoA.insertEnqueueBatch(ctx, inputs)
 	require.NoError(t, err)
 	require.Len(t, statuses, jobCount)
 	repoB := newDurableBillingQueueIntegrationRepo()
@@ -436,6 +495,7 @@ func TestDurableUsageBillingQueueConcurrent50000(t *testing.T) {
 
 	repo := newDurableBillingQueueIntegrationRepo()
 	repo.consumerCount = 4
+	repo.cleanupBatchSize = 128
 	repo.wakeCh = make(chan struct{}, repo.consumerCount)
 	repo.start()
 	defer repo.Stop()
@@ -591,4 +651,78 @@ func BenchmarkDurableUsageBillingQueueEnqueue(b *testing.B) {
 	b.StopTimer()
 	elapsed := time.Since(started)
 	b.ReportMetric(float64(b.N)/elapsed.Minutes(), "rpm")
+}
+
+func TestDurableUsageBillingBalanceBatchRollbackAndPrecision(t *testing.T) {
+	ctx := t.Context()
+	client := testEntClient(t)
+	makeUser := func(balance float64) int64 {
+		return mustCreateUser(t, client, &service.User{Email: uuid.NewString() + "@fixture.invalid", Balance: balance}).ID
+	}
+	first, second := makeUser(1.00000001), makeUser(0.2)
+	tx, err := integrationDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	require.NoError(t, deductQueuedUsageBalances(ctx, tx, map[int64]float64{
+		first: 0.00000001, second: 0.30000001,
+	}))
+	var a, b string
+	readBalances := func() {
+		require.NoError(t, tx.QueryRowContext(ctx, "SELECT a.balance::text, b.balance::text FROM users a, users b WHERE a.id=$1 AND b.id=$2", first, second).Scan(&a, &b))
+	}
+	readBalances()
+	require.Equal(t, "1.00000000", a)
+	require.Equal(t, "-0.10000001", b, "already consumed usage may overdraw a balance")
+	_, err = tx.ExecContext(ctx, "SAVEPOINT before_batch")
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, "UPDATE users SET deleted_at=now() WHERE id=$1", second)
+	require.NoError(t, err)
+	require.ErrorIs(t, deductQueuedUsageBalances(ctx, tx, map[int64]float64{first: 1, second: 1}), service.ErrUserNotFound)
+	_, err = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT before_batch")
+	require.NoError(t, err)
+	readBalances()
+	require.Equal(t, "1.00000000", a)
+	require.Equal(t, "-0.10000001", b)
+}
+
+func TestDurableUsageBillingOverlappingProducers(t *testing.T) {
+	resetDurableBillingQueueTables(t)
+	t.Cleanup(func() { resetDurableBillingQueueTables(t) })
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := service.UsageBillingCommand{RequestID: "overlap-" + uuid.NewString(), APIKeyID: 71, UserID: 1, BalanceCost: 1, Model: "fixture \"test\""}
+	cmd.Normalize()
+	start := make(chan struct{})
+	const producers = 8
+	results := make(chan *service.UsageBillingApplyResult, producers)
+	errs := make(chan error, producers)
+	for range producers {
+		repo := newDurableBillingQueueIntegrationRepo()
+		batchCtx, stop := context.WithCancel(ctx)
+		repo.cancel = stop
+		repo.wg.Add(1)
+		go repo.runEnqueueBatcher(batchCtx)
+		t.Cleanup(repo.Stop)
+		go func() {
+			<-start
+			result, err := repo.Apply(ctx, &cmd)
+			results <- result
+			errs <- err
+		}()
+	}
+	close(start)
+	inserted := 0
+	for range producers {
+		require.NoError(t, <-errs)
+		result := <-results
+		require.True(t, result.Deferred)
+		if result.Applied {
+			inserted++
+		}
+	}
+	require.Equal(t, 1, inserted)
+	require.Equal(t, float64(1), mustRedisFloat(t, integrationRedis, usageBillingPendingBalanceKey(1)))
+	var count int
+	require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT count(*) FROM usage_billing_jobs WHERE request_id=$1 AND payload->>'Model'=$2", cmd.RequestID, cmd.Model).Scan(&count))
+	require.Equal(t, 1, count)
 }

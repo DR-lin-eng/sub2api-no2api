@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -53,7 +53,7 @@ func (h *OpsHandler) ListSystemLogs(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsSystemLogFilter{
+	filter := &domain.OpsSystemLogFilter{
 		Page:            page,
 		PageSize:        pageSize,
 		StartTime:       &start,
@@ -153,7 +153,7 @@ func (h *OpsHandler) CleanupSystemLogs(c *gin.Context) {
 		return
 	}
 
-	filter := &service.OpsSystemLogCleanupFilter{
+	filter := &domain.OpsSystemLogCleanupFilter{
 		ClearAll:        req.ClearAll,
 		StartTime:       start,
 		EndTime:         end,

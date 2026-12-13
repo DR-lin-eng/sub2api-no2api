@@ -6,17 +6,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
 // AccountInspectionHandler exposes the admin account-inspection controls.
 type AccountInspectionHandler struct {
-	inspectionService *service.AccountInspectionService
+	inspectionService *appaccounts.AccountInspectionService
 }
 
-func NewAccountInspectionHandler(inspectionService *service.AccountInspectionService) *AccountInspectionHandler {
+func NewAccountInspectionHandler(inspectionService *appaccounts.AccountInspectionService) *AccountInspectionHandler {
 	return &AccountInspectionHandler{inspectionService: inspectionService}
 }
 
@@ -24,11 +24,11 @@ func NewAccountInspectionHandler(inspectionService *service.AccountInspectionSer
 // GET /api/v1/admin/account-inspection
 func (h *AccountInspectionHandler) AccountInspectionSettings(c *gin.Context) {
 	if h == nil || h.inspectionService == nil {
-		response.ErrorFrom(c, service.ErrAccountInspectionUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrAccountInspectionUnavailable)
 		return
 	}
 	page, pageSize := parseInspectionPagination(c)
-	overview, err := h.inspectionService.GetOverview(c.Request.Context(), service.AccountInspectionListFilter{
+	overview, err := h.inspectionService.GetOverview(c.Request.Context(), appaccounts.AccountInspectionListFilter{
 		Page: page, PageSize: pageSize,
 		Status: strings.TrimSpace(c.Query("status")),
 		Type:   strings.TrimSpace(c.Query("type")),
@@ -45,10 +45,10 @@ func (h *AccountInspectionHandler) AccountInspectionSettings(c *gin.Context) {
 // PUT /api/v1/admin/account-inspection/settings
 func (h *AccountInspectionHandler) UpdateAccountInspectionSettings(c *gin.Context) {
 	if h == nil || h.inspectionService == nil {
-		response.ErrorFrom(c, service.ErrAccountInspectionUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrAccountInspectionUnavailable)
 		return
 	}
-	var req service.AccountInspectionSettings
+	var req appaccounts.AccountInspectionSettings
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
@@ -65,7 +65,7 @@ func (h *AccountInspectionHandler) UpdateAccountInspectionSettings(c *gin.Contex
 // POST /api/v1/admin/account-inspection/run
 func (h *AccountInspectionHandler) RunAccountInspection(c *gin.Context) {
 	if h == nil || h.inspectionService == nil {
-		response.ErrorFrom(c, service.ErrAccountInspectionUnavailable)
+		response.ErrorFrom(c, appaccounts.ErrAccountInspectionUnavailable)
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Minute)
@@ -74,7 +74,7 @@ func (h *AccountInspectionHandler) RunAccountInspection(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	overview, err := h.inspectionService.GetOverview(ctx, service.AccountInspectionListFilter{Page: 1, PageSize: 50})
+	overview, err := h.inspectionService.GetOverview(ctx, appaccounts.AccountInspectionListFilter{Page: 1, PageSize: 50})
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return

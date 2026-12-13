@@ -181,23 +181,25 @@ import { defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TotpStepUpDialog from '@/features/auth/totpStepUpDialog'
 import ConfirmDialog from '@/common/widgets/feedback/ConfirmDialog.vue'
-import { CreateAccountModal, EditAccountModal, BulkEditAccountModal, TempUnschedStatusModal } from '@/features/admin-accounts/presentation/widgets'
-import AccountInspectorDrawer from '@/features/admin-accounts/presentation/widgets/AccountInspectorDrawer.vue'
-import UpstreamModelSyncResultsDialog from '@/features/admin-accounts/presentation/widgets/UpstreamModelSyncResultsDialog.vue'
-import AccountActionMenu from '@/features/admin-accounts/presentation/widgets/AccountActionMenu.vue'
-import ReAuthAccountModal from '@/features/admin-accounts/presentation/widgets/AdminReAuthAccountDialog.vue'
-import AccountTestModal from '@/features/admin-accounts/presentation/widgets/AdminAccountTestDialog.vue'
-import AccountStatsModal from '@/features/admin-accounts/presentation/widgets/AdminAccountStatsDialog.vue'
-import ScheduledTestsPanel from '@/features/admin-accounts/presentation/widgets/ScheduledTestsPanel.vue'
+import AccountActionMenu from './AccountActionMenu.vue'
 import type { Account, AdminGroup, Proxy as AccountProxy } from '@/types'
 import type { AccountTableViewContext } from '@/features/admin-accounts/presentation/accountTableViewContext'
 import type { useAccountsDialogs } from '@/features/admin-accounts/presentation/composables/useAccountsDialogs'
 import type { useAccountsBulkActions } from '@/features/admin-accounts/presentation/composables/useAccountsBulkActions'
 import type { useAccountsRowActions } from '@/features/admin-accounts/presentation/composables/useAccountsRowActions'
 
-// Split heavy low-frequency modals into async chunks.
-const SyncFromCrsModal = defineAsyncComponent(() => import('@/features/admin-accounts/presentation/widgets/SyncFromCrsDialog.vue'))
-const ImportDataModal = defineAsyncComponent(() => import('@/features/admin-accounts/presentation/widgets/ImportDataDialog.vue'))
+const AccountInspectorDrawer = defineAsyncComponent(() => import('./AccountInspectorDrawer.vue'))
+const UpstreamModelSyncResultsDialog = defineAsyncComponent(() => import('./UpstreamModelSyncResultsDialog.vue'))
+const CreateAccountModal = defineAsyncComponent(() => import('./CreateAccountWizard.vue'))
+const EditAccountModal = defineAsyncComponent(() => import('./EditAccountDialog.vue'))
+const ReAuthAccountModal = defineAsyncComponent(() => import('./AdminReAuthAccountDialog.vue'))
+const AccountTestModal = defineAsyncComponent(() => import('./AdminAccountTestDialog.vue'))
+const AccountStatsModal = defineAsyncComponent(() => import('./AdminAccountStatsDialog.vue'))
+const ScheduledTestsPanel = defineAsyncComponent(() => import('./ScheduledTestsPanel.vue'))
+const SyncFromCrsModal = defineAsyncComponent(() => import('./SyncFromCrsDialog.vue'))
+const ImportDataModal = defineAsyncComponent(() => import('./ImportDataDialog.vue'))
+const BulkEditAccountModal = defineAsyncComponent(() => import('./BulkEditAccountDialog.vue'))
+const TempUnschedStatusModal = defineAsyncComponent(() => import('./TempUnschedStatusDialog.vue'))
 
 defineProps<{
   dialogs: ReturnType<typeof useAccountsDialogs>

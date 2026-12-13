@@ -6,10 +6,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
+	appollama "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/ollama"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
-func UserFromServiceShallow(u *service.User) *User {
+func UserFromServiceShallow(u *domain.User) *User {
 	if u == nil {
 		return nil
 	}
@@ -39,7 +45,7 @@ func UserFromServiceShallow(u *service.User) *User {
 	}
 }
 
-func UserFromService(u *service.User) *User {
+func UserFromService(u *domain.User) *User {
 	if u == nil {
 		return nil
 	}
@@ -63,7 +69,7 @@ func UserFromService(u *service.User) *User {
 
 // UserFromServiceAdmin converts a service User to DTO for admin users.
 // It includes notes - user-facing endpoints must not use this.
-func UserFromServiceAdmin(u *service.User) *AdminUser {
+func UserFromServiceAdmin(u *domain.User) *AdminUser {
 	if u == nil {
 		return nil
 	}
@@ -75,18 +81,18 @@ func UserFromServiceAdmin(u *service.User) *AdminUser {
 		User:           *base,
 		Notes:          u.Notes,
 		LastUsedAt:     u.LastUsedAt,
-		SchedulingTier: service.NormalizeRequestSchedulingTier(u.SchedulingTier),
+		SchedulingTier: appscheduler.NormalizeRequestSchedulingTier(u.SchedulingTier),
 		GroupRates:     u.GroupRates,
 
 		RestrictPublicGroups: u.RestrictPublicGroups,
 	}
 }
 
-func APIKeyFromService(k *service.APIKey) *APIKey {
+func APIKeyFromService(k *domain.APIKey) *APIKey {
 	if k == nil {
 		return nil
 	}
-	managed := service.IsMediaStudioAPIKeyName(k.Name)
+	managed := domain.IsMediaStudioAPIKeyName(k.Name)
 	keyValue := k.Key
 	if managed {
 		keyValue = ""
@@ -129,22 +135,22 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 			MaxRateMultiplier: k.GroupBindings[i].MaxRateMultiplier,
 		})
 	}
-	if k.Window5hStart != nil && !service.IsWindowExpired(k.Window5hStart, service.RateLimitWindow5h) {
-		t := k.Window5hStart.Add(service.RateLimitWindow5h)
+	if k.Window5hStart != nil && !domain.IsWindowExpired(k.Window5hStart, domain.RateLimitWindow5h) {
+		t := k.Window5hStart.Add(domain.RateLimitWindow5h)
 		out.Reset5hAt = &t
 	}
-	if k.Window1dStart != nil && !service.IsWindowExpired(k.Window1dStart, service.RateLimitWindow1d) {
-		t := k.Window1dStart.Add(service.RateLimitWindow1d)
+	if k.Window1dStart != nil && !domain.IsWindowExpired(k.Window1dStart, domain.RateLimitWindow1d) {
+		t := k.Window1dStart.Add(domain.RateLimitWindow1d)
 		out.Reset1dAt = &t
 	}
-	if k.Window7dStart != nil && !service.IsWindowExpired(k.Window7dStart, service.RateLimitWindow7d) {
-		t := k.Window7dStart.Add(service.RateLimitWindow7d)
+	if k.Window7dStart != nil && !domain.IsWindowExpired(k.Window7dStart, domain.RateLimitWindow7d) {
+		t := k.Window7dStart.Add(domain.RateLimitWindow7d)
 		out.Reset7dAt = &t
 	}
 	return out
 }
 
-func GroupFromServiceShallow(g *service.Group) *Group {
+func GroupFromServiceShallow(g *domain.Group) *Group {
 	if g == nil {
 		return nil
 	}
@@ -152,7 +158,7 @@ func GroupFromServiceShallow(g *service.Group) *Group {
 	return &out
 }
 
-func GroupFromService(g *service.Group) *Group {
+func GroupFromService(g *domain.Group) *Group {
 	if g == nil {
 		return nil
 	}
@@ -161,7 +167,7 @@ func GroupFromService(g *service.Group) *Group {
 
 // GroupFromServiceAdmin converts a service Group to DTO for admin users.
 // It includes internal fields like model_routing and account_count.
-func GroupFromServiceAdmin(g *service.Group) *AdminGroup {
+func GroupFromServiceAdmin(g *domain.Group) *AdminGroup {
 	if g == nil {
 		return nil
 	}
@@ -194,7 +200,7 @@ func GroupFromServiceAdmin(g *service.Group) *AdminGroup {
 	return out
 }
 
-func groupFromServiceBase(g *service.Group) Group {
+func groupFromServiceBase(g *domain.Group) Group {
 	return Group{
 		ID:                              g.ID,
 		Name:                            g.Name,
@@ -252,14 +258,14 @@ func groupFromServiceBase(g *service.Group) Group {
 	}
 }
 
-func AccountFromServiceShallow(a *service.Account) *Account {
+func AccountFromServiceShallow(a *domain.Account) *Account {
 	if a == nil {
 		return nil
 	}
 	redactedCreds, credsStatus := RedactCredentials(a.Credentials)
 	extra := redactAccountManagedExtra(a.Extra)
-	var ollamaCloudUsage *service.OllamaCloudUsageState
-	if state := service.OllamaCloudUsageStateFromAccount(a); state.Eligible {
+	var ollamaCloudUsage *appollama.OllamaCloudUsageState
+	if state := appollama.OllamaCloudUsageStateFromAccount(a); state.Eligible {
 		ollamaCloudUsage = state
 	}
 	out := &Account{
@@ -440,12 +446,12 @@ func redactAccountManagedExtra(extra map[string]any) map[string]any {
 	redacted := make(map[string]any, len(extra))
 	for key, value := range extra {
 		switch key {
-		case service.OllamaCloudUsageSessionExtraKey,
-			service.OllamaCloudUsageAutoRefreshExtraKey,
-			service.OllamaCloudUsageSnapshotExtraKey,
-			service.AccountSchedulingDisabledReasonExtraKey,
-			service.AccountAutoEnableSourceExtraKey,
-			service.AccountAutoEnableAtExtraKey:
+		case appsettings.OllamaCloudUsageSessionExtraKey,
+			appsettings.OllamaCloudUsageAutoRefreshExtraKey,
+			appsettings.OllamaCloudUsageSnapshotExtraKey,
+			domain.AccountSchedulingDisabledReasonExtraKey,
+			gatewayprotocol.AccountAutoEnableSourceExtraKey,
+			gatewayprotocol.AccountAutoEnableAtExtraKey:
 			continue
 		default:
 			redacted[key] = value
@@ -454,7 +460,7 @@ func redactAccountManagedExtra(extra map[string]any) map[string]any {
 	return redacted
 }
 
-func AccountFromService(a *service.Account) *Account {
+func AccountFromService(a *domain.Account) *Account {
 	if a == nil {
 		return nil
 	}
@@ -484,7 +490,7 @@ func timeToUnixSeconds(value *time.Time) *int64 {
 	return &ts
 }
 
-func AccountGroupFromService(ag *service.AccountGroup) *AccountGroup {
+func AccountGroupFromService(ag *domain.AccountGroup) *AccountGroup {
 	if ag == nil {
 		return nil
 	}
@@ -498,7 +504,7 @@ func AccountGroupFromService(ag *service.AccountGroup) *AccountGroup {
 	}
 }
 
-func ProxyFromService(p *service.Proxy) *Proxy {
+func ProxyFromService(p *domain.Proxy) *Proxy {
 	if p == nil {
 		return nil
 	}
@@ -523,7 +529,7 @@ func ProxyFromService(p *service.Proxy) *Proxy {
 	}
 }
 
-func ProxyWithAccountCountFromService(p *service.ProxyWithAccountCount) *ProxyWithAccountCount {
+func ProxyWithAccountCountFromService(p *domain.ProxyWithAccountCount) *ProxyWithAccountCount {
 	if p == nil {
 		return nil
 	}
@@ -549,7 +555,7 @@ func ProxyWithAccountCountFromService(p *service.ProxyWithAccountCount) *ProxyWi
 
 // ProxyFromServiceAdmin converts a service Proxy to AdminProxy DTO for admin users.
 // It includes the password field - user-facing endpoints must not use this.
-func ProxyFromServiceAdmin(p *service.Proxy) *AdminProxy {
+func ProxyFromServiceAdmin(p *domain.Proxy) *AdminProxy {
 	if p == nil {
 		return nil
 	}
@@ -565,7 +571,7 @@ func ProxyFromServiceAdmin(p *service.Proxy) *AdminProxy {
 
 // ProxyWithAccountCountFromServiceAdmin converts a service ProxyWithAccountCount to AdminProxyWithAccountCount DTO.
 // It includes the password field - user-facing endpoints must not use this.
-func ProxyWithAccountCountFromServiceAdmin(p *service.ProxyWithAccountCount) *AdminProxyWithAccountCount {
+func ProxyWithAccountCountFromServiceAdmin(p *domain.ProxyWithAccountCount) *AdminProxyWithAccountCount {
 	if p == nil {
 		return nil
 	}
@@ -593,7 +599,7 @@ func ProxyWithAccountCountFromServiceAdmin(p *service.ProxyWithAccountCount) *Ad
 	}
 }
 
-func ProxyAccountSummaryFromService(a *service.ProxyAccountSummary) *ProxyAccountSummary {
+func ProxyAccountSummaryFromService(a *domain.ProxyAccountSummary) *ProxyAccountSummary {
 	if a == nil {
 		return nil
 	}
@@ -606,7 +612,7 @@ func ProxyAccountSummaryFromService(a *service.ProxyAccountSummary) *ProxyAccoun
 	}
 }
 
-func RedeemCodeFromService(rc *service.RedeemCode) *RedeemCode {
+func RedeemCodeFromService(rc *domain.RedeemCode) *RedeemCode {
 	if rc == nil {
 		return nil
 	}
@@ -616,7 +622,7 @@ func RedeemCodeFromService(rc *service.RedeemCode) *RedeemCode {
 
 // RedeemCodeFromServiceAdmin converts a service RedeemCode to DTO for admin users.
 // It includes notes - user-facing endpoints must not use this.
-func RedeemCodeFromServiceAdmin(rc *service.RedeemCode) *AdminRedeemCode {
+func RedeemCodeFromServiceAdmin(rc *domain.RedeemCode) *AdminRedeemCode {
 	if rc == nil {
 		return nil
 	}
@@ -626,7 +632,7 @@ func RedeemCodeFromServiceAdmin(rc *service.RedeemCode) *AdminRedeemCode {
 	}
 }
 
-func redeemCodeFromServiceBase(rc *service.RedeemCode) RedeemCode {
+func redeemCodeFromServiceBase(rc *domain.RedeemCode) RedeemCode {
 	out := RedeemCode{
 		ID:             rc.ID,
 		Code:           rc.Code,
@@ -646,9 +652,9 @@ func redeemCodeFromServiceBase(rc *service.RedeemCode) RedeemCode {
 		Group:          GroupFromServiceShallow(rc.Group),
 	}
 	if rc.IsExpired() {
-		out.Status = service.StatusExpired
+		out.Status = domain.StatusExpired
 	} else if rc.MaxUses > 0 && rc.UsedCount >= rc.MaxUses {
-		out.Status = service.StatusUsed
+		out.Status = domain.StatusUsed
 	}
 
 	// For admin_balance/admin_concurrency types, include notes so users can see
@@ -662,7 +668,7 @@ func redeemCodeFromServiceBase(rc *service.RedeemCode) RedeemCode {
 
 // AccountSummaryFromService returns a minimal AccountSummary for usage log display.
 // Only includes ID and Name - no sensitive fields like Credentials, Proxy, etc.
-func AccountSummaryFromService(a *service.Account) *AccountSummary {
+func AccountSummaryFromService(a *domain.Account) *AccountSummary {
 	if a == nil {
 		return nil
 	}
@@ -672,7 +678,7 @@ func AccountSummaryFromService(a *service.Account) *AccountSummary {
 	}
 }
 
-func usageLogFirstTokenProjection(l *service.UsageLog) (*int, string) {
+func usageLogFirstTokenProjection(l *domain.UsageLog) (*int, string) {
 	local := l.FirstTokenMs
 	if l.ImageCount > 0 || l.VideoCount > 0 {
 		return local, "local"
@@ -695,10 +701,10 @@ func usageLogFirstTokenProjection(l *service.UsageLog) (*int, string) {
 	}
 }
 
-func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
+func usageLogFromServiceUser(l *domain.UsageLog) UsageLog {
 	// 普通用户 DTO：严禁包含管理员字段（例如 account_rate_multiplier、account、upstream_model）。
 	requestType := l.EffectiveRequestType()
-	stream, openAIWSMode := service.ApplyLegacyRequestFields(requestType, l.Stream, l.OpenAIWSMode)
+	stream, openAIWSMode := domain.ApplyLegacyRequestFields(requestType, l.Stream, l.OpenAIWSMode)
 	requestedModel := l.RequestedModel
 	if requestedModel == "" {
 		requestedModel = l.Model
@@ -772,7 +778,7 @@ func usageLogFromServiceUser(l *service.UsageLog) UsageLog {
 
 // UsageLogFromService converts a service UsageLog to DTO for regular users.
 // It excludes admin-only account/upstream internals while keeping user billing and request metadata.
-func UsageLogFromService(l *service.UsageLog) *UsageLog {
+func UsageLogFromService(l *domain.UsageLog) *UsageLog {
 	if l == nil {
 		return nil
 	}
@@ -782,7 +788,7 @@ func UsageLogFromService(l *service.UsageLog) *UsageLog {
 
 // ApplyResponseModel populates or clears ResponseModel on a user-facing UsageLog DTO
 // according to whether the associated channel explicitly opted in.
-func (u *UsageLog) ApplyResponseModel(src *service.UsageLog, expose bool) {
+func (u *UsageLog) ApplyResponseModel(src *domain.UsageLog, expose bool) {
 	if u == nil {
 		return
 	}
@@ -799,7 +805,7 @@ func (u *UsageLog) ApplyResponseModel(src *service.UsageLog, expose bool) {
 
 // UsageLogFromServiceAdmin converts a service UsageLog to DTO for admin users.
 // It includes minimal Account info (ID, Name only) and IP address.
-func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
+func UsageLogFromServiceAdmin(l *domain.UsageLog) *AdminUsageLog {
 	if l == nil {
 		return nil
 	}
@@ -833,7 +839,7 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 	}
 }
 
-func UsageCleanupTaskFromService(task *service.UsageCleanupTask) *UsageCleanupTask {
+func UsageCleanupTaskFromService(task *domain.UsageCleanupTask) *UsageCleanupTask {
 	if task == nil {
 		return nil
 	}
@@ -868,11 +874,11 @@ func requestTypeStringPtr(requestType *int16) *string {
 	if requestType == nil {
 		return nil
 	}
-	value := service.RequestTypeFromInt16(*requestType).String()
+	value := appbilling.RequestTypeFromInt16(*requestType).String()
 	return &value
 }
 
-func SettingFromService(s *service.Setting) *Setting {
+func SettingFromService(s *domain.Setting) *Setting {
 	if s == nil {
 		return nil
 	}
@@ -884,7 +890,7 @@ func SettingFromService(s *service.Setting) *Setting {
 	}
 }
 
-func UserSubscriptionFromService(sub *service.UserSubscription) *UserSubscription {
+func UserSubscriptionFromService(sub *domain.UserSubscription) *UserSubscription {
 	if sub == nil {
 		return nil
 	}
@@ -894,7 +900,7 @@ func UserSubscriptionFromService(sub *service.UserSubscription) *UserSubscriptio
 
 // UserSubscriptionFromServiceAdmin converts a service UserSubscription to DTO for admin users.
 // It includes assignment metadata and notes.
-func UserSubscriptionFromServiceAdmin(sub *service.UserSubscription) *AdminUserSubscription {
+func UserSubscriptionFromServiceAdmin(sub *domain.UserSubscription) *AdminUserSubscription {
 	if sub == nil {
 		return nil
 	}
@@ -907,7 +913,7 @@ func UserSubscriptionFromServiceAdmin(sub *service.UserSubscription) *AdminUserS
 	}
 }
 
-func userSubscriptionFromServiceBase(sub *service.UserSubscription) UserSubscription {
+func userSubscriptionFromServiceBase(sub *domain.UserSubscription) UserSubscription {
 	return UserSubscription{
 		ID:                 sub.ID,
 		UserID:             sub.UserID,
@@ -929,7 +935,7 @@ func userSubscriptionFromServiceBase(sub *service.UserSubscription) UserSubscrip
 	}
 }
 
-func BulkAssignResultFromService(r *service.BulkAssignResult) *BulkAssignResult {
+func BulkAssignResultFromService(r *subscription.BulkAssignResult) *BulkAssignResult {
 	if r == nil {
 		return nil
 	}
@@ -952,7 +958,7 @@ func BulkAssignResultFromService(r *service.BulkAssignResult) *BulkAssignResult 
 	}
 }
 
-func PromoCodeFromService(pc *service.PromoCode) *PromoCode {
+func PromoCodeFromService(pc *domain.PromoCode) *PromoCode {
 	if pc == nil {
 		return nil
 	}
@@ -970,7 +976,7 @@ func PromoCodeFromService(pc *service.PromoCode) *PromoCode {
 	}
 }
 
-func PromoCodeUsageFromService(u *service.PromoCodeUsage) *PromoCodeUsage {
+func PromoCodeUsageFromService(u *domain.PromoCodeUsage) *PromoCodeUsage {
 	if u == nil {
 		return nil
 	}
@@ -995,7 +1001,7 @@ func firstNonEmptyStringPtr(values ...*string) *string {
 
 // upstreamReasoningEffort exposes the forwarded effort to admins only when
 // group policy changed the client-requested value.
-func upstreamReasoningEffort(l *service.UsageLog) *string {
+func upstreamReasoningEffort(l *domain.UsageLog) *string {
 	if l.RequestedReasoningEffort == nil || strings.TrimSpace(*l.RequestedReasoningEffort) == "" {
 		return nil
 	}

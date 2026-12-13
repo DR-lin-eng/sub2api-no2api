@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -81,7 +81,7 @@ func (h *AuthHandler) VerifyEmbeddedCapability(c *gin.Context) {
 	}
 	claims, err := h.authService.VerifyEmbeddedCapability(c.Request.Context(), req.Token, req.Audience)
 	if err != nil {
-		if errors.Is(err, service.ErrEmbeddedCapabilityInvalid) {
+		if errors.Is(err, appsettings.ErrEmbeddedCapabilityInvalid) {
 			response.Unauthorized(c, "Invalid embedded capability")
 			return
 		}

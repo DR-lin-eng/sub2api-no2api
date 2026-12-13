@@ -10,7 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -162,14 +166,14 @@ drainEvents:
 	return finalResponse, nil
 }
 
-func openAIForcedImageStateItems(outputs []any) []service.OpenAIResponsesImageOutputItem {
-	items := make([]service.OpenAIResponsesImageOutputItem, 0, len(outputs))
+func openAIForcedImageStateItems(outputs []any) []domain.OpenAIResponsesImageOutputItem {
+	items := make([]domain.OpenAIResponsesImageOutputItem, 0, len(outputs))
 	for _, raw := range outputs {
 		output, _ := raw.(map[string]any)
 		if output == nil {
 			continue
 		}
-		item := service.OpenAIResponsesImageOutputItem{
+		item := domain.OpenAIResponsesImageOutputItem{
 			ID:            openAIForcedImageOutputString(output, "id"),
 			Type:          openAIForcedImageOutputString(output, "type"),
 			Status:        openAIForcedImageOutputString(output, "status"),
@@ -213,12 +217,12 @@ func (e *openAIForcedImageAdmissionError) Unwrap() error {
 
 func newOpenAIForcedImageAdmissionError(err error) error {
 	if err == nil {
-		err = service.ErrNoAvailableAccounts
+		err = domain.ErrNoAvailableAccounts
 	}
 	return &openAIForcedImageAdmissionError{cause: err}
 }
 
-func openAIForcedImageGroupID(apiKey *service.APIKey) int64 {
+func openAIForcedImageGroupID(apiKey *domain.APIKey) int64 {
 	if apiKey == nil || apiKey.GroupID == nil {
 		return 0
 	}
@@ -241,13 +245,13 @@ func (h *OpenAIGatewayHandler) runForcedOpenAIImageChild(
 			fmt.Sprintf("%s:image:%d", input.sessionHash, index),
 			input.plan.ImageModel,
 			failedAccountIDs,
-			service.OpenAIImagesCapabilityForcedAPI,
+			domain.OpenAIImagesCapabilityForcedAPI,
 		)
 		if selectErr != nil || selection == nil || selection.Account == nil {
 			if selectErr == nil {
-				selectErr = service.ErrNoAvailableAccounts
+				selectErr = domain.ErrNoAvailableAccounts
 			}
-			if errors.Is(selectErr, service.ErrPriorityAdmissionUnavailable) {
+			if errors.Is(selectErr, appscheduler.ErrPriorityAdmissionUnavailable) {
 				selectErr = newOpenAIForcedImageAdmissionError(selectErr)
 			}
 			return openAIForcedImageChildResult{index: index, err: selectErr}
@@ -275,7 +279,7 @@ func (h *OpenAIGatewayHandler) runForcedOpenAIImageChild(
 			fmt.Sprintf("%s:image:%d", input.sessionHash, index),
 		)
 		if acquireErr != nil {
-			if errors.Is(acquireErr, service.ErrAccountSchedulingChanged) {
+			if errors.Is(acquireErr, gatewaycore.ErrAccountSchedulingChanged) {
 				addFailedAccountID(&failedAccountIDs, account.ID)
 				continue
 			}
@@ -293,7 +297,7 @@ func (h *OpenAIGatewayHandler) runForcedOpenAIImageChild(
 		}
 		upstreamModel := account.GetMappedModel(input.plan.ImageModel)
 		start := time.Now()
-		result, forwardErr := func() (*service.OpenAIForwardResult, error) {
+		result, forwardErr := func() (*domain.OpenAIForwardResult, error) {
 			if release != nil {
 				defer release()
 			}
@@ -302,7 +306,7 @@ func (h *OpenAIGatewayHandler) runForcedOpenAIImageChild(
 			)
 		}()
 		if forwardErr != nil {
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(forwardErr, &failoverErr) && switchCount < maxSwitches {
 				h.gatewayService.ReportOpenAIAccountScheduleResult(account.ID, upstreamModel, false, nil)
 				h.gatewayService.RecordOpenAIAccountSwitch()
@@ -336,7 +340,7 @@ func (h *OpenAIGatewayHandler) runForcedOpenAIImageChild(
 	}
 }
 
-func openAIForcedImageOutputFromResult(result *service.OpenAIForwardResult) (map[string]any, map[string]any, error) {
+func openAIForcedImageOutputFromResult(result *domain.OpenAIForwardResult) (map[string]any, map[string]any, error) {
 	if result == nil || len(result.ResponsesImageItems) == 0 {
 		return nil, nil, errors.New("image child response did not contain output")
 	}
@@ -368,16 +372,16 @@ func openAIForcedImageOutputFromResult(result *service.OpenAIForwardResult) (map
 
 func (h *OpenAIGatewayHandler) recordForcedOpenAIImageChildUsage(
 	input openAIForcedImageRunInput,
-	account *service.Account,
-	result *service.OpenAIForwardResult,
+	account *domain.Account,
+	result *domain.OpenAIForwardResult,
 ) {
 	if result == nil || account == nil {
 		return
 	}
 	upstreamEndpoint := result.UpstreamEndpoint
-	usageFields := service.ChannelMappingResult{}.ToUsageFields(input.requestModel, result.UpstreamModel)
+	usageFields := appbilling.ChannelMappingResult{}.ToUsageFields(input.requestModel, result.UpstreamModel)
 	h.submitOpenAIUsageRecordTask(input.requestCtx, result, func(taskCtx context.Context) {
-		if err := h.gatewayService.RecordUsage(taskCtx, &service.OpenAIRecordUsageInput{
+		if err := h.gatewayService.RecordUsage(taskCtx, &gatewaycore.OpenAIRecordUsageInput{
 			Result:             result,
 			APIKey:             input.apiKey,
 			User:               input.apiKey.User,
@@ -444,12 +448,12 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponses(
 	requestModel string,
 	stream bool,
 	sessionHash string,
-	apiKey *service.APIKey,
-	subscription *service.UserSubscription,
+	apiKey *domain.APIKey,
+	subscription *domain.UserSubscription,
 	reqLog *zap.Logger,
 	streamStarted *bool,
 ) {
-	plan, err := service.CompileOpenAIResponsesImagePlan(body)
+	plan, err := gatewaycore.CompileOpenAIResponsesImagePlan(body)
 	if err != nil {
 		h.handleStreamingAwareError(c, http.StatusBadRequest, "invalid_request_error", err.Error(), false)
 		return
@@ -469,18 +473,18 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponses(
 		requestModel:  requestModel,
 		stream:        stream,
 		sessionHash:   sessionHash,
-		requestHash:   service.HashUsageRequestPayload(body),
+		requestHash:   appbilling.HashUsageRequestPayload(body),
 		reqLog:        reqLog,
 		requestCtx:    c.Request.Context(),
 		userAgent:     c.GetHeader("User-Agent"),
 		clientIP:      ip.GetClientIP(c),
-		sessionID:     service.ExtractClientSessionID(c),
+		sessionID:     gatewaycore.ExtractClientSessionID(c),
 		inbound:       GetInboundEndpoint(c),
-		quotaPlatform: service.QuotaPlatform(c.Request.Context(), apiKey),
+		quotaPlatform: gatewaycore.QuotaPlatform(c.Request.Context(), apiKey),
 	}
 
 	if !stream {
-		stopKeepalive := service.StartOpenAIImagesJSONKeepalive(c, h.openAIImagesJSONKeepaliveInterval())
+		stopKeepalive := gatewaycore.StartOpenAIImagesJSONKeepalive(c, h.openAIImagesJSONKeepaliveInterval())
 		response, runErr := h.executeForcedOpenAIImageResponses(c.Request.Context(), c, input, plan.N, nil)
 		stopKeepalive()
 		writeOpenAIForcedImageHTTPResult(c, response, runErr)
@@ -499,7 +503,7 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponses(
 		if err := writeOpenAIForcedImageHTTPEvent(c, event); err != nil {
 			return err
 		}
-		stopKeepalive = service.StartOpenAIResponsesImageSSEKeepalive(c, h.openAIImagesStreamKeepaliveInterval())
+		stopKeepalive = gatewaycore.StartOpenAIResponsesImageSSEKeepalive(c, h.openAIImagesStreamKeepaliveInterval())
 		return nil
 	}
 	_, _ = h.executeForcedOpenAIImageResponses(c.Request.Context(), c, input, plan.N, emit)
@@ -512,7 +516,7 @@ func openAIForcedImageAdmissionCause(err error) (error, bool) {
 		return admissionErr.Unwrap(), true
 	}
 	var queueFullErr *WaitQueueFullError
-	if errors.As(err, &queueFullErr) || errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+	if errors.As(err, &queueFullErr) || errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 		return err, true
 	}
 	return nil, false
@@ -532,7 +536,7 @@ func openAIForcedImageErrorRank(err error) int {
 	if err == nil {
 		return 0
 	}
-	if errors.Is(err, service.ErrPriorityAdmissionUnavailable) {
+	if errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 		return 3
 	}
 	if _, ok := openAIForcedImageAdmissionCause(err); ok {
@@ -557,7 +561,7 @@ func openAIForcedImageHTTPErrorStatus(err error) int {
 		status, _, _ := concurrencyErrorResponse(cause, "account")
 		return status
 	}
-	var upstreamErr *service.OpenAIImagesUpstreamError
+	var upstreamErr *domain.OpenAIImagesUpstreamError
 	if errors.As(err, &upstreamErr) && upstreamErr.StatusCode >= 400 && upstreamErr.StatusCode < 500 {
 		return upstreamErr.StatusCode
 	}
@@ -585,9 +589,9 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 	firstMessage []byte,
 	requestModel string,
 	sessionHash string,
-	apiKey *service.APIKey,
+	apiKey *domain.APIKey,
 	subject middleware2.AuthSubject,
-	subscription *service.UserSubscription,
+	subscription *domain.UserSubscription,
 	reqLog *zap.Logger,
 	releaseTurnSlots func(),
 	ensureUserSlotHeld func() bool,
@@ -597,7 +601,7 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 	turn := 1
 	lastResponseID := ""
 	for {
-		if _, snapshotted := service.RequestSchedulingTierFromContextOK(c.Request.Context()); snapshotted {
+		if _, snapshotted := gatewaycore.RequestSchedulingTierFromContextOK(c.Request.Context()); snapshotted {
 			SetPriorityAdmissionPendingBytes(c, int64(len(payload)))
 		} else if h.concurrencyHelper != nil {
 			h.concurrencyHelper.SetPriorityAdmissionPendingBytes(c, int64(len(payload)))
@@ -614,7 +618,7 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 			releaseTurnSlots()
 			return
 		}
-		if routedModel := service.CompositeWSFrameModel(ctx, model); routedModel != model {
+		if routedModel := approuting.CompositeWSFrameModel(ctx, model); routedModel != model {
 			routedPayload, setErr := sjson.SetBytes(payload, "model", routedModel)
 			if setErr != nil {
 				_ = writeOpenAIForcedImageWSError(ctx, wsConn, http.StatusBadRequest, "invalid model")
@@ -629,12 +633,12 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 			return
 		}
 		if turn > 1 {
-			if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIResponses, model, payload, "subsequent_turn"); decision != nil && !decision.AllowNextStage {
+			if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIResponses, model, payload, "subsequent_turn"); decision != nil && !decision.AllowNextStage {
 				writeSecurityAuditWSError(ctx, wsConn, decision)
 				releaseTurnSlots()
 				return
 			}
-			if err := h.billingCacheService.CheckBillingEligibility(ctx, apiKey.User, apiKey, apiKey.Group, subscription, service.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
+			if err := h.billingCacheService.CheckBillingEligibility(ctx, apiKey.User, apiKey, apiKey.Group, subscription, gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)); err != nil {
 				_ = writeOpenAIForcedImageWSError(ctx, wsConn, http.StatusForbidden, "billing check failed")
 				releaseTurnSlots()
 				return
@@ -650,7 +654,7 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 			}
 			payload = payloadWithPrevious
 		}
-		plan, err := service.CompileOpenAIResponsesImagePlan(payload)
+		plan, err := gatewaycore.CompileOpenAIResponsesImagePlan(payload)
 		if err != nil {
 			_ = writeOpenAIForcedImageWSError(ctx, wsConn, http.StatusBadRequest, err.Error())
 			releaseTurnSlots()
@@ -681,14 +685,14 @@ func (h *OpenAIGatewayHandler) handleForcedOpenAIImageResponsesWebSocket(
 			requestModel:  model,
 			stream:        true,
 			sessionHash:   fmt.Sprintf("%s:turn:%d", sessionHash, turn),
-			requestHash:   service.HashUsageRequestPayload(payload),
+			requestHash:   appbilling.HashUsageRequestPayload(payload),
 			reqLog:        reqLog,
 			requestCtx:    c.Request.Context(),
 			userAgent:     c.GetHeader("User-Agent"),
 			clientIP:      ip.GetClientIP(c),
-			sessionID:     service.ExtractClientSessionID(c),
+			sessionID:     gatewaycore.ExtractClientSessionID(c),
 			inbound:       GetInboundEndpoint(c),
-			quotaPlatform: service.QuotaPlatform(c.Request.Context(), apiKey),
+			quotaPlatform: gatewaycore.QuotaPlatform(c.Request.Context(), apiKey),
 		}
 		emit := func(event map[string]any) error {
 			encoded, err := json.Marshal(event)

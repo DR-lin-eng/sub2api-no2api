@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appmedia "github.com/DR-lin-eng/sub2api-no2api/internal/application/media"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -14,12 +14,12 @@ import (
 )
 
 type MediaStudioHandler struct {
-	mediaStudioService *service.MediaStudioService
+	mediaStudioService *appmedia.MediaStudioService
 }
 
 const maxMediaStudioRequestBodyBytes = 256 << 10
 
-func NewMediaStudioHandler(mediaStudioService *service.MediaStudioService) *MediaStudioHandler {
+func NewMediaStudioHandler(mediaStudioService *appmedia.MediaStudioService) *MediaStudioHandler {
 	return &MediaStudioHandler{mediaStudioService: mediaStudioService}
 }
 
@@ -120,7 +120,7 @@ func (h *MediaStudioHandler) EstimateCost(c *gin.Context) {
 		response.Unauthorized(c, "User not authenticated")
 		return
 	}
-	var req service.MediaStudioCostEstimateRequest
+	var req appmedia.MediaStudioCostEstimateRequest
 	if !bindMediaStudioJSON(c, &req, "Invalid media studio estimate request") {
 		return
 	}

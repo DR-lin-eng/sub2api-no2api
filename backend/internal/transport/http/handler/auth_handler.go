@@ -9,7 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/redeem"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	appuserattrs "github.com/DR-lin-eng/sub2api-no2api/internal/application/userattrs"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
@@ -23,20 +27,20 @@ import (
 // AuthHandler handles authentication-related requests
 type AuthHandler struct {
 	cfg                  *config.Config
-	authService          *service.AuthService
-	userService          *service.UserService
-	settingSvc           *service.SettingService
-	promoService         *service.PromoService
-	redeemService        *service.RedeemService
-	totpService          *service.TotpService
-	userAttributeService *service.UserAttributeService
+	authService          *identity.AuthService
+	userService          *identity.UserService
+	settingSvc           *appsettings.SettingService
+	promoService         *identity.PromoService
+	redeemService        *redeem.RedeemService
+	totpService          *identity.TotpService
+	userAttributeService *appuserattrs.UserAttributeService
 
 	dingTalkClientInstance *DingTalkClient
 	dingTalkClientMu       sync.Mutex
 }
 
 // NewAuthHandler creates a new AuthHandler
-func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, promoService *service.PromoService, redeemService *service.RedeemService, totpService *service.TotpService, userAttributeService *service.UserAttributeService) *AuthHandler {
+func NewAuthHandler(cfg *config.Config, authService *identity.AuthService, userService *identity.UserService, settingService *appsettings.SettingService, promoService *identity.PromoService, redeemService *redeem.RedeemService, totpService *identity.TotpService, userAttributeService *appuserattrs.UserAttributeService) *AuthHandler {
 	return &AuthHandler{
 		cfg:                  cfg,
 		authService:          authService,
@@ -103,19 +107,19 @@ type AuthResponse struct {
 	User         *dto.User `json:"user"`
 }
 
-func ensureLoginUserActive(user *service.User) error {
+func ensureLoginUserActive(user *domain.User) error {
 	if user == nil {
 		return infraerrors.Unauthorized("INVALID_USER", "user not found")
 	}
 	if !user.IsActive() {
-		return service.ErrUserNotActive
+		return identity.ErrUserNotActive
 	}
 	return nil
 }
 
 // respondWithTokenPair 生成 Token 对并返回认证响应
 // 如果 Token 对生成失败，回退到只返回 Access Token（向后兼容）
-func (h *AuthHandler) respondWithTokenPair(c *gin.Context, user *service.User) {
+func (h *AuthHandler) respondWithTokenPair(c *gin.Context, user *domain.User) {
 	if err := ensureLoginUserActive(user); err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -150,7 +154,7 @@ func (h *AuthHandler) respondWithTokenPair(c *gin.Context, user *service.User) {
 	})
 }
 
-func (h *AuthHandler) userDTOWithPermissions(ctx context.Context, user *service.User) *dto.User {
+func (h *AuthHandler) userDTOWithPermissions(ctx context.Context, user *domain.User) *dto.User {
 	out := dto.UserFromService(user)
 	if out == nil || h == nil || h.settingSvc == nil {
 		return out
@@ -162,14 +166,14 @@ func (h *AuthHandler) userDTOWithPermissions(ctx context.Context, user *service.
 }
 
 func (h *AuthHandler) refreshTokenCookieTTL() time.Duration {
-	days := service.MinimumRefreshTokenSessionDays
+	days := identity.MinimumRefreshTokenSessionDays
 	if h != nil && h.cfg != nil && h.cfg.JWT.RefreshTokenExpireDays > days {
 		days = h.cfg.JWT.RefreshTokenExpireDays
 	}
 	return time.Duration(days) * 24 * time.Hour
 }
 
-func (h *AuthHandler) ensureBackendModeAllowsUser(ctx context.Context, user *service.User) error {
+func (h *AuthHandler) ensureBackendModeAllowsUser(ctx context.Context, user *domain.User) error {
 	if user == nil {
 		return infraerrors.Unauthorized("INVALID_USER", "user not found")
 	}
@@ -186,7 +190,7 @@ func (h *AuthHandler) ensureBackendModeAllowsNewUserLogin(ctx context.Context) e
 	return infraerrors.Forbidden("BACKEND_MODE_ADMIN_ONLY", "Backend mode is active. Only admin login is allowed.")
 }
 
-func (h *AuthHandler) hasAdminPermissions(ctx context.Context, user *service.User) bool {
+func (h *AuthHandler) hasAdminPermissions(ctx context.Context, user *domain.User) bool {
 	if user == nil {
 		return false
 	}
@@ -306,7 +310,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		response.Success(c, TotpLoginResponse{
 			Requires2FA:     true,
 			TempToken:       tempToken,
-			UserEmailMasked: service.MaskEmail(user.Email),
+			UserEmailMasked: identity.MaskEmail(user.Email),
 		})
 		return
 	}
@@ -531,15 +535,15 @@ func (h *AuthHandler) ValidatePromoCode(c *gin.Context) {
 		// 根据错误类型返回对应的错误码
 		errorCode := "PROMO_CODE_INVALID"
 		switch err {
-		case service.ErrPromoCodeNotFound:
+		case identity.ErrPromoCodeNotFound:
 			errorCode = "PROMO_CODE_NOT_FOUND"
-		case service.ErrPromoCodeExpired:
+		case identity.ErrPromoCodeExpired:
 			errorCode = "PROMO_CODE_EXPIRED"
-		case service.ErrPromoCodeDisabled:
+		case identity.ErrPromoCodeDisabled:
 			errorCode = "PROMO_CODE_DISABLED"
-		case service.ErrPromoCodeMaxUsed:
+		case identity.ErrPromoCodeMaxUsed:
 			errorCode = "PROMO_CODE_MAX_USED"
-		case service.ErrPromoCodeAlreadyUsed:
+		case identity.ErrPromoCodeAlreadyUsed:
 			errorCode = "PROMO_CODE_ALREADY_USED"
 		}
 
@@ -604,7 +608,7 @@ func (h *AuthHandler) ValidateInvitationCode(c *gin.Context) {
 	}
 
 	// 检查类型和状态
-	if redeemCode.Type != service.RedeemTypeInvitation {
+	if redeemCode.Type != domain.RedeemTypeInvitation {
 		response.Success(c, ValidateInvitationCodeResponse{
 			Valid:     false,
 			ErrorCode: "INVITATION_CODE_INVALID",

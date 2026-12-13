@@ -10,26 +10,31 @@ import (
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbbinding "github.com/DR-lin-eng/sub2api-no2api/ent/accountegressbinding"
 	dbaccountgroup "github.com/DR-lin-eng/sub2api-no2api/ent/accountgroup"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 
 	entsql "entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqljson"
 )
 
-func (r *accountRepository) Create(ctx context.Context, account *service.Account) error {
+func (r *accountRepository) Create(ctx context.Context, account *domain.Account) error {
 	if err := createAccountRecord(ctx, r.client, account); err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(account.GroupIDs)); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(account.GroupIDs)); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue account create failed: account=%d err=%v", account.ID, err)
 	}
 	return nil
 }
 
-func createAccountRecord(ctx context.Context, client *dbent.Client, account *service.Account) error {
+func createAccountRecord(ctx context.Context, client *dbent.Client, account *domain.Account) error {
 	if account == nil {
-		return service.ErrAccountNilInput
+		return domain.ErrAccountNilInput
 	}
 	// Full Codex simulation needs one random context window per OAuth account.
 	// Initialize it at the durable account boundary so imports, CRS sync, admin
@@ -97,7 +102,7 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 
 	created, err := builder.Save(ctx)
 	if err != nil {
-		return translatePersistenceError(err, service.ErrAccountNotFound, nil)
+		return translatePersistenceError(err, domain.ErrAccountNotFound, nil)
 	}
 
 	account.ID = created.ID
@@ -108,9 +113,9 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 
 // CreateWithAccountGroups atomically persists an account, its exact per-group priorities,
 // and the scheduler outbox event used to publish the new routing snapshot.
-func (r *accountRepository) CreateWithAccountGroups(ctx context.Context, account *service.Account, groups []service.AccountGroup) error {
+func (r *accountRepository) CreateWithAccountGroups(ctx context.Context, account *domain.Account, groups []domain.AccountGroup) error {
 	if account == nil {
-		return service.ErrAccountNilInput
+		return domain.ErrAccountNilInput
 	}
 	tx, err := r.client.Tx(ctx)
 	if err != nil && !errors.Is(err, dbent.ErrTxStarted) {
@@ -146,8 +151,8 @@ func (r *accountRepository) CreateWithAccountGroups(ctx context.Context, account
 		}
 	}
 	account.GroupIDs = groupIDs
-	account.AccountGroups = append([]service.AccountGroup(nil), groups...)
-	if err := enqueueSchedulerOutbox(ctx, txClient, service.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(groupIDs)); err != nil {
+	account.AccountGroups = append([]domain.AccountGroup(nil), groups...)
+	if err := enqueueSchedulerOutbox(ctx, txClient, domain.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(groupIDs)); err != nil {
 		return err
 	}
 
@@ -159,10 +164,10 @@ func (r *accountRepository) CreateWithAccountGroups(ctx context.Context, account
 	return nil
 }
 
-func (r *accountRepository) GetByID(ctx context.Context, id int64) (*service.Account, error) {
+func (r *accountRepository) GetByID(ctx context.Context, id int64) (*domain.Account, error) {
 	m, err := r.client.Account.Query().Where(dbaccount.IDEQ(id)).Only(ctx)
 	if err != nil {
-		return nil, translatePersistenceError(err, service.ErrAccountNotFound, nil)
+		return nil, translatePersistenceError(err, domain.ErrAccountNotFound, nil)
 	}
 
 	accounts, err := r.accountsToService(ctx, []*dbent.Account{m})
@@ -170,14 +175,14 @@ func (r *accountRepository) GetByID(ctx context.Context, id int64) (*service.Acc
 		return nil, err
 	}
 	if len(accounts) == 0 {
-		return nil, service.ErrAccountNotFound
+		return nil, domain.ErrAccountNotFound
 	}
 	return &accounts[0], nil
 }
 
-func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*service.Account, error) {
+func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*domain.Account, error) {
 	if len(ids) == 0 {
-		return []*service.Account{}, nil
+		return []*domain.Account{}, nil
 	}
 
 	// De-duplicate while preserving order of first occurrence.
@@ -194,7 +199,7 @@ func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*servi
 		uniqueIDs = append(uniqueIDs, id)
 	}
 	if len(uniqueIDs) == 0 {
-		return []*service.Account{}, nil
+		return []*domain.Account{}, nil
 	}
 
 	entAccounts, err := r.client.Account.
@@ -207,7 +212,7 @@ func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*servi
 		return nil, err
 	}
 	if len(entAccounts) == 0 {
-		return []*service.Account{}, nil
+		return []*domain.Account{}, nil
 	}
 
 	accountIDs := make([]int64, 0, len(entAccounts))
@@ -222,7 +227,7 @@ func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*servi
 		return nil, err
 	}
 
-	outByID := make(map[int64]*service.Account, len(entAccounts))
+	outByID := make(map[int64]*domain.Account, len(entAccounts))
 	for _, entAcc := range entAccounts {
 		out := accountEntityToService(entAcc)
 		if out == nil {
@@ -250,7 +255,7 @@ func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*servi
 	}
 
 	// Preserve input order (first occurrence), and ignore missing IDs.
-	out := make([]*service.Account, 0, len(uniqueIDs))
+	out := make([]*domain.Account, 0, len(uniqueIDs))
 	for _, id := range uniqueIDs {
 		if _, ok := entByID[id]; !ok {
 			continue
@@ -276,7 +281,7 @@ func (r *accountRepository) ExistsByID(ctx context.Context, id int64) (bool, err
 	return exists, nil
 }
 
-func (r *accountRepository) GetByCRSAccountID(ctx context.Context, crsAccountID string) (*service.Account, error) {
+func (r *accountRepository) GetByCRSAccountID(ctx context.Context, crsAccountID string) (*domain.Account, error) {
 	if crsAccountID == "" {
 		return nil, nil
 	}
@@ -339,24 +344,24 @@ func (r *accountRepository) ListCRSAccountIDs(ctx context.Context) (map[string]i
 	return result, nil
 }
 
-func (r *accountRepository) Update(ctx context.Context, account *service.Account) error {
-	return r.updateAccount(ctx, account, service.AccountBillingSettingsUpdate{RateMultiplier: account.RateMultiplier})
+func (r *accountRepository) Update(ctx context.Context, account *domain.Account) error {
+	return r.updateAccount(ctx, account, domain.AccountBillingSettingsUpdate{RateMultiplier: account.RateMultiplier})
 }
 
 // UpdateWithAccountBillingSettings preserves a concurrently synchronized rate
 // unless the administrative request explicitly edits the rate itself.
 func (r *accountRepository) UpdateWithAccountBillingSettings(
 	ctx context.Context,
-	account *service.Account,
-	settings service.AccountBillingSettingsUpdate,
+	account *domain.Account,
+	settings domain.AccountBillingSettingsUpdate,
 ) error {
 	return r.updateAccount(ctx, account, settings)
 }
 
 func (r *accountRepository) updateAccount(
 	ctx context.Context,
-	account *service.Account,
-	settings service.AccountBillingSettingsUpdate,
+	account *domain.Account,
+	settings domain.AccountBillingSettingsUpdate,
 ) error {
 	if account == nil {
 		return nil
@@ -388,9 +393,9 @@ func (r *accountRepository) updateAccount(
 		settings,
 	)
 	if err != nil {
-		return translatePersistenceError(err, service.ErrAccountNotFound, nil)
+		return translatePersistenceError(err, domain.ErrAccountNotFound, nil)
 	}
-	if err := enqueueSchedulerOutbox(ctx, client, service.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(account.GroupIDs)); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, client, domain.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(account.GroupIDs)); err != nil {
 		return err
 	}
 	if tx != nil {
@@ -411,8 +416,8 @@ func (r *accountRepository) updateAccount(
 func (r *accountRepository) updateLockedAccount(
 	ctx context.Context,
 	client *dbent.Client,
-	account *service.Account,
-	settings service.AccountBillingSettingsUpdate,
+	account *domain.Account,
+	settings domain.AccountBillingSettingsUpdate,
 ) (*dbent.Account, error) {
 	explicitRateMultiplier := settings.RateMultiplier
 	extra, err := lockAndMergeAccountProbeExtra(ctx, client, account, settings.ProbeEnabled, settings.RateSyncEnabled, settings.GroupSyncEnabled)
@@ -422,7 +427,7 @@ func (r *accountRepository) updateLockedAccount(
 	account.Extra = extra
 
 	schedulable := account.Schedulable
-	if account.Status == service.StatusError {
+	if account.Status == domain.StatusError {
 		schedulable = false
 	}
 
@@ -508,7 +513,7 @@ func (r *accountRepository) updateLockedAccount(
 func lockAndMergeAccountProbeExtra(
 	ctx context.Context,
 	client *dbent.Client,
-	account *service.Account,
+	account *domain.Account,
 	explicitProbeEnabled *bool,
 	explicitRateSyncEnabled *bool,
 	explicitGroupSyncEnabled *bool,
@@ -561,7 +566,7 @@ func lockAndMergeAccountProbeExtra(
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		return nil, service.ErrAccountNotFound
+		return nil, domain.ErrAccountNotFound
 	}
 
 	var (
@@ -605,11 +610,11 @@ func lockAndMergeAccountProbeExtra(
 	extra := copyJSONMap(normalizeJSONMap(account.Extra))
 	// A stale admin form or background update must not reset a location that
 	// another request has already fixed for this account.
-	delete(extra, service.OpenAILocationPersistentOffsetExtraKey)
+	delete(extra, gatewaycore.OpenAILocationPersistentOffsetExtraKey)
 	if value, ok, err := decodeAccountExtraJSON(currentLocationOffset); err != nil {
 		return nil, err
 	} else if ok {
-		extra[service.OpenAILocationPersistentOffsetExtraKey] = value
+		extra[gatewaycore.OpenAILocationPersistentOffsetExtraKey] = value
 	}
 	// This independent runtime state survives stale account forms and token
 	// refreshes. Its own binding/credential CAS decides when a result is current.
@@ -627,26 +632,26 @@ func lockAndMergeAccountProbeExtra(
 			extra["codex_auto_reset_credit_state"] = value
 		}
 	}
-	delete(extra, service.UpstreamModelMetadataExtraKey)
+	delete(extra, modelcatalog.ExtraKey)
 	if identityUnchanged {
 		if value, ok, err := decodeAccountExtraJSON(currentModelMetadata); err != nil {
 			return nil, err
 		} else if ok {
-			extra[service.UpstreamModelMetadataExtraKey] = value
+			extra[modelcatalog.ExtraKey] = value
 		}
 	}
 	for _, key := range []string{
-		service.UpstreamBillingProbeEnabledExtraKey,
-		service.UpstreamBillingRateSyncEnabledExtraKey,
-		service.UpstreamBillingGroupSyncEnabledExtraKey,
-		service.UpstreamBillingProbeExtraKey,
-		service.OllamaCloudUsageSessionExtraKey,
-		service.OllamaCloudUsageAutoRefreshExtraKey,
-		service.OllamaCloudUsageSnapshotExtraKey,
+		appsettings.UpstreamBillingProbeEnabledExtraKey,
+		appsettings.UpstreamBillingRateSyncEnabledExtraKey,
+		appaccounts.UpstreamBillingGroupSyncEnabledExtraKey,
+		appsettings.UpstreamBillingProbeExtraKey,
+		appsettings.OllamaCloudUsageSessionExtraKey,
+		appsettings.OllamaCloudUsageAutoRefreshExtraKey,
+		appsettings.OllamaCloudUsageSnapshotExtraKey,
 	} {
 		delete(extra, key)
 	}
-	probeAccount := service.IsUpstreamBillingProbeIdentity(account.Platform, account.Type)
+	probeAccount := gatewayprotocol.IsUpstreamBillingProbeIdentity(account.Platform, account.Type)
 	probeEnabled := false
 	probeEnabledPresent := false
 	if probeAccount {
@@ -682,10 +687,10 @@ func lockAndMergeAccountProbeExtra(
 			rateSyncEnabled = false
 		}
 		if probeEnabledPresent {
-			extra[service.UpstreamBillingProbeEnabledExtraKey] = probeEnabled
+			extra[appsettings.UpstreamBillingProbeEnabledExtraKey] = probeEnabled
 		}
 		if rateSyncEnabledPresent {
-			extra[service.UpstreamBillingRateSyncEnabledExtraKey] = rateSyncEnabled
+			extra[appsettings.UpstreamBillingRateSyncEnabledExtraKey] = rateSyncEnabled
 		}
 		groupSyncEnabled := false
 		groupSyncEnabledPresent := false
@@ -703,7 +708,7 @@ func lockAndMergeAccountProbeExtra(
 			groupSyncEnabled = false
 		}
 		if groupSyncEnabledPresent {
-			extra[service.UpstreamBillingGroupSyncEnabledExtraKey] = groupSyncEnabled
+			extra[appaccounts.UpstreamBillingGroupSyncEnabledExtraKey] = groupSyncEnabled
 		}
 	}
 	probeExplicitlyDisabled := probeEnabledPresent && !probeEnabled
@@ -711,14 +716,14 @@ func lockAndMergeAccountProbeExtra(
 		if snapshot, ok, err := decodeAccountExtraJSON(currentSnapshot); err != nil {
 			return nil, err
 		} else if ok {
-			extra[service.UpstreamBillingProbeExtraKey] = snapshot
+			extra[appsettings.UpstreamBillingProbeExtraKey] = snapshot
 		}
 	}
 
-	if service.IsOllamaCloudUsageAccount(account) && ollamaGroupIdentityUnchanged {
+	if gatewayprotocol.IsOllamaCloudUsageAccount(account) && ollamaGroupIdentityUnchanged {
 		for key, raw := range map[string][]byte{
-			service.OllamaCloudUsageSessionExtraKey:     currentOllamaSession,
-			service.OllamaCloudUsageAutoRefreshExtraKey: currentOllamaAutoRefresh,
+			appsettings.OllamaCloudUsageSessionExtraKey:     currentOllamaSession,
+			appsettings.OllamaCloudUsageAutoRefreshExtraKey: currentOllamaAutoRefresh,
 		} {
 			if value, ok, err := decodeAccountExtraJSON(raw); err != nil {
 				return nil, err
@@ -730,7 +735,7 @@ func lockAndMergeAccountProbeExtra(
 			if snapshot, ok, err := decodeAccountExtraJSON(currentOllamaSnapshot); err != nil {
 				return nil, err
 			} else if ok {
-				extra[service.OllamaCloudUsageSnapshotExtraKey] = snapshot
+				extra[appsettings.OllamaCloudUsageSnapshotExtraKey] = snapshot
 			}
 		}
 	}
@@ -809,9 +814,9 @@ func (r *accountRepository) UpdateCredentials(ctx context.Context, id int64, cre
 		return err
 	}
 	if affected == 0 {
-		return service.ErrAccountNotFound
+		return domain.ErrAccountNotFound
 	}
-	if err := enqueueSchedulerOutbox(ctx, client, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, client, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		return err
 	}
 	if tx != nil {
@@ -867,7 +872,7 @@ func (r *accountRepository) Delete(ctx context.Context, id int64) error {
 		}
 	}
 	r.deleteSchedulerAccountSnapshot(ctx, id)
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, buildSchedulerGroupPayload(groupIDs)); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, buildSchedulerGroupPayload(groupIDs)); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue account delete failed: account=%d err=%v", id, err)
 	}
 	return nil

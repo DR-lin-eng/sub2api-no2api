@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appgroups "github.com/DR-lin-eng/sub2api-no2api/internal/application/groups"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/usagestats"
 )
 
@@ -35,24 +35,24 @@ func (r *usageLogRepository) readGroupUsageRollupSnapshot(ctx context.Context, t
 		stateTimezone.String != timezoneName || closedBefore.String > todayDate {
 		return invalid, nil
 	}
-	tailStart, err := service.ParseGroupUsageDate(closedBefore.String)
+	tailStart, err := appgroups.ParseGroupUsageDate(closedBefore.String)
 	if err != nil {
 		return invalid, nil
 	}
 	return groupUsageRollupSnapshot{
 		valid:        true,
 		closedBefore: closedBefore.String,
-		retainedDate: service.GroupUsageDate(retainedFrom.Time),
+		retainedDate: appgroups.GroupUsageDate(retainedFrom.Time),
 		tailStart:    tailStart.UTC(),
 	}, nil
 }
 
 func (r *usageLogRepository) getAllGroupUsageSummaryFromRollups(ctx context.Context, todayStart time.Time) (results []usagestats.GroupUsageSummary, err error) {
-	todayStart = service.GroupUsageTodayStart(todayStart)
-	yesterdayStart := service.GroupUsageYesterdayStart(todayStart)
-	timezoneName := service.GroupUsageTimezoneName()
-	todayDate := service.GroupUsageDate(todayStart)
-	yesterdayDate := service.GroupUsageDate(yesterdayStart)
+	todayStart = appgroups.GroupUsageTodayStart(todayStart)
+	yesterdayStart := appgroups.GroupUsageYesterdayStart(todayStart)
+	timezoneName := appgroups.GroupUsageTimezoneName()
+	todayDate := appgroups.GroupUsageDate(todayStart)
+	yesterdayDate := appgroups.GroupUsageDate(yesterdayStart)
 	state, err := r.readGroupUsageRollupSnapshot(ctx, timezoneName, todayDate)
 	if err != nil {
 		return nil, err

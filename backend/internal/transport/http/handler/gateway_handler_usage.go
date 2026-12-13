@@ -5,7 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
@@ -132,10 +133,10 @@ func (h *GatewayHandler) buildAPIKeyDailyUsage(c *gin.Context, userID, apiKeyID 
 }
 
 // usageQuotaLimited 处理 quota_limited 模式的响应
-func (h *GatewayHandler) usageQuotaLimited(c *gin.Context, ctx context.Context, apiKey *service.APIKey, usageData gin.H, dailyUsage any, modelStats any) {
+func (h *GatewayHandler) usageQuotaLimited(c *gin.Context, ctx context.Context, apiKey *domain.APIKey, usageData gin.H, dailyUsage any, modelStats any) {
 	resp := gin.H{
 		"mode":    "quota_limited",
-		"isValid": apiKey.Status == service.StatusAPIKeyActive || apiKey.Status == service.StatusAPIKeyQuotaExhausted || apiKey.Status == service.StatusAPIKeyExpired,
+		"isValid": apiKey.Status == identity.StatusAPIKeyActive || apiKey.Status == identity.StatusAPIKeyQuotaExhausted || apiKey.Status == identity.StatusAPIKeyExpired,
 		"status":  apiKey.Status,
 	}
 
@@ -166,8 +167,8 @@ func (h *GatewayHandler) usageQuotaLimited(c *gin.Context, ctx context.Context, 
 					"remaining":    max(0, apiKey.RateLimit5h-used),
 					"window_start": rateLimitData.Window5hStart,
 				}
-				if rateLimitData.Window5hStart != nil && !service.IsWindowExpired(rateLimitData.Window5hStart, service.RateLimitWindow5h) {
-					entry["reset_at"] = rateLimitData.Window5hStart.Add(service.RateLimitWindow5h)
+				if rateLimitData.Window5hStart != nil && !domain.IsWindowExpired(rateLimitData.Window5hStart, domain.RateLimitWindow5h) {
+					entry["reset_at"] = rateLimitData.Window5hStart.Add(domain.RateLimitWindow5h)
 				}
 				rateLimits = append(rateLimits, entry)
 			}
@@ -180,8 +181,8 @@ func (h *GatewayHandler) usageQuotaLimited(c *gin.Context, ctx context.Context, 
 					"remaining":    max(0, apiKey.RateLimit1d-used),
 					"window_start": rateLimitData.Window1dStart,
 				}
-				if rateLimitData.Window1dStart != nil && !service.IsWindowExpired(rateLimitData.Window1dStart, service.RateLimitWindow1d) {
-					entry["reset_at"] = rateLimitData.Window1dStart.Add(service.RateLimitWindow1d)
+				if rateLimitData.Window1dStart != nil && !domain.IsWindowExpired(rateLimitData.Window1dStart, domain.RateLimitWindow1d) {
+					entry["reset_at"] = rateLimitData.Window1dStart.Add(domain.RateLimitWindow1d)
 				}
 				rateLimits = append(rateLimits, entry)
 			}
@@ -194,8 +195,8 @@ func (h *GatewayHandler) usageQuotaLimited(c *gin.Context, ctx context.Context, 
 					"remaining":    max(0, apiKey.RateLimit7d-used),
 					"window_start": rateLimitData.Window7dStart,
 				}
-				if rateLimitData.Window7dStart != nil && !service.IsWindowExpired(rateLimitData.Window7dStart, service.RateLimitWindow7d) {
-					entry["reset_at"] = rateLimitData.Window7dStart.Add(service.RateLimitWindow7d)
+				if rateLimitData.Window7dStart != nil && !domain.IsWindowExpired(rateLimitData.Window7dStart, domain.RateLimitWindow7d) {
+					entry["reset_at"] = rateLimitData.Window7dStart.Add(domain.RateLimitWindow7d)
 				}
 				rateLimits = append(rateLimits, entry)
 			}
@@ -228,7 +229,7 @@ func (h *GatewayHandler) usageQuotaLimited(c *gin.Context, ctx context.Context, 
 }
 
 // usageUnrestricted 处理 unrestricted 模式的响应（向后兼容）
-func (h *GatewayHandler) usageUnrestricted(c *gin.Context, ctx context.Context, apiKey *service.APIKey, subject middleware2.AuthSubject, usageData gin.H, dailyUsage any, modelStats any) {
+func (h *GatewayHandler) usageUnrestricted(c *gin.Context, ctx context.Context, apiKey *domain.APIKey, subject middleware2.AuthSubject, usageData gin.H, dailyUsage any, modelStats any) {
 	// 订阅模式
 	if apiKey.Group != nil && apiKey.Group.IsSubscriptionType() {
 		resp := gin.H{
@@ -286,7 +287,7 @@ func (h *GatewayHandler) usageUnrestricted(c *gin.Context, ctx context.Context, 
 	c.JSON(http.StatusOK, resp)
 }
 
-func addUsageSubscription(resp gin.H, group *service.Group, subscription *service.UserSubscription) {
+func addUsageSubscription(resp gin.H, group *domain.Group, subscription *domain.UserSubscription) {
 	resp["planName"] = group.Name
 	resp["subscription"] = gin.H{
 		"daily_usage_usd":      subscription.DailyUsageUSD,
@@ -310,7 +311,7 @@ func addUsageSubscription(resp gin.H, group *service.Group, subscription *servic
 // 逻辑：
 // 1. 如果日/周/月任一限额达到100%，返回0
 // 2. 否则返回所有已配置周期中剩余额度的最小值
-func (h *GatewayHandler) calculateSubscriptionRemaining(group *service.Group, sub *service.UserSubscription) float64 {
+func (h *GatewayHandler) calculateSubscriptionRemaining(group *domain.Group, sub *domain.UserSubscription) float64 {
 	var remainingValues []float64
 
 	// 检查日限额

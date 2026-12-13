@@ -19,7 +19,7 @@
 - `data/datasources/opsSettingsQueries.ts`: 通知、运行时、高级设置、统一快照和指标阈值查询。
 - `data/datasources/opsSettingsActions.ts`: 通知、运行时、高级设置和指标阈值保存操作。
 - `data/datasources/opsRealtimeSubscription.ts`: QPS WebSocket 鉴权、状态、陈旧检测与重连生命周期。
-- `data/datasources/adminOpsDatasource.ts`: 旧 `src/api/admin` 使用的纯兼容 facade；不再拥有协议或请求实现。
+- `data/datasources/adminOpsDatasource.ts`: 同域兼容导出。新请求使用对应的查询和操作模块。
 - `presentation/pages/`: 路由级快照加载与卡片编排。
 - `presentation/widgets/`: 工具栏、健康概览、指标网格、OAuth 套餐到期分布和设置面板。
 - `presentation/composables/`: 页面局部实时流量生命周期。

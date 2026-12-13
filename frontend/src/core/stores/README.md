@@ -9,7 +9,7 @@
 | `appStore.ts` | `app` | 公开站点设置、主题/壳层状态、全局 toast 和运行模式 |
 | `onboardingStore.ts` | `onboarding` | 新手引导实例和步骤控制 |
 
-领域 Store 跟随业务 owner：认证、管理设置、公告、支付和订阅分别位于对应 feature 的 `presentation/stores/`。`frontend/src/stores/index.ts` 只提供旧导入兼容，不是 Store owner。
+领域 Store 跟随业务 owner：认证、管理设置、公告、支付和订阅分别位于对应 feature 的 `presentation/stores/`。跨 feature 使用对应的公开 Store 入口。
 
 状态字段和 action 的最终事实以各 store 源码为准。本表只维护 owner，避免复制每个响应字段。
 
@@ -38,7 +38,7 @@ Store 调用所属 feature 的 datasource，但不应绕过 `src/core/networks/c
 1. 先确认状态确实跨页面或需要独立生命周期。
 2. 使用 setup store 风格，与现有实现保持一致。
 3. 明确 state、computed、actions 和 cleanup/invalidate 入口。
-4. 由使用方直接导入 owner 文件；不要扩充 `src/stores/index.ts` 兼容 barrel。
+4. 由使用方直接导入模块或公开入口。
 5. 添加测试，覆盖首次加载、并发加载、失败、刷新、清理和用户切换。
 
 认证或 API 统一行为应优先修改 `src/core/networks/client.ts`、`tokenStore.ts` 或 `sessionRefresh.ts`，不要为其新建平行 store。

@@ -10,7 +10,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appedgeconfig "github.com/DR-lin-eng/sub2api-no2api/internal/application/edgeconfig"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/leaderlock"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
@@ -48,7 +51,7 @@ type cloudflareActiveRule struct {
 }
 
 type cloudflareIngressRuntime struct {
-	settings  service.CloudflareIngressSettings
+	settings  domain.CloudflareIngressSettings
 	client    *cloudflareIngressClient
 	wafClient *cloudflareWAFClient
 	revision  string
@@ -66,12 +69,12 @@ type cloudflareIngressBlocker struct {
 	queueWake chan struct{}
 	updates   chan cloudflareSettingsUpdate
 
-	settingRepo    service.SettingRepository
-	encryptor      service.SecretEncryptor
-	clientBuild    func(service.CloudflareIngressSettings) *cloudflareIngressClient
-	wafClientBuild func(service.CloudflareIngressSettings) *cloudflareWAFClient
+	settingRepo    ports.SettingRepository
+	encryptor      ports.SecretEncryptor
+	clientBuild    func(domain.CloudflareIngressSettings) *cloudflareIngressClient
+	wafClientBuild func(domain.CloudflareIngressSettings) *cloudflareWAFClient
 	wafState       *cloudflareWAFStateStore
-	leaderLock     service.LeaderLockCache
+	leaderLock     leaderlock.LeaderLockCache
 	instanceID     string
 	initial        cloudflareIngressRuntime
 
@@ -103,20 +106,20 @@ type cloudflareIngressBlocker struct {
 	mode          atomic.Value
 
 	wafHealthMu sync.RWMutex
-	wafHealth   service.InvalidAuthWAFHealth
+	wafHealth   domain.InvalidAuthWAFHealth
 }
 
 // ProvideCloudflareIngressBlocker starts an idle runtime backed exclusively by
 // persisted admin settings. No YAML or environment credential fallback exists.
 func ProvideCloudflareIngressBlocker(
-	settingRepo service.SettingRepository,
-	encryptor service.SecretEncryptor,
+	settingRepo ports.SettingRepository,
+	encryptor ports.SecretEncryptor,
 	rdb *redis.Client,
-	leaderLock service.LeaderLockCache,
-) service.InvalidAuthEdgeBlocker {
-	settings := service.DefaultCloudflareIngressSettings()
+	leaderLock leaderlock.LeaderLockCache,
+) ports.InvalidAuthEdgeBlocker {
+	settings := appedgeconfig.DefaultCloudflareIngressSettings()
 	ctx, cancel := context.WithTimeout(context.Background(), cloudflareSettingsSyncTimeout)
-	loaded, err := service.LoadPersistedCloudflareIngressSettings(ctx, settingRepo, encryptor)
+	loaded, err := appedgeconfig.LoadPersistedCloudflareIngressSettings(ctx, settingRepo, encryptor)
 	cancel()
 	if err != nil {
 		slog.Warn("load Cloudflare ingress settings at startup failed; edge blocking stays disabled", "error", err)
@@ -133,7 +136,7 @@ func ProvideCloudflareIngressBlocker(
 }
 
 func newCloudflareIngressBlocker(
-	settings service.CloudflareIngressSettings,
+	settings domain.CloudflareIngressSettings,
 	client *cloudflareIngressClient,
 ) *cloudflareIngressBlocker {
 	settings = normalizeCloudflareRuntimeSettings(settings)
@@ -142,7 +145,7 @@ func newCloudflareIngressBlocker(
 	if client != nil && strings.TrimSpace(client.baseURL) != "" {
 		baseURL = client.baseURL
 	}
-	clientBuild := func(next service.CloudflareIngressSettings) *cloudflareIngressClient {
+	clientBuild := func(next domain.CloudflareIngressSettings) *cloudflareIngressClient {
 		if strings.TrimSpace(next.ZoneID) == "" || strings.TrimSpace(next.APIToken) == "" {
 			return nil
 		}
@@ -153,15 +156,15 @@ func newCloudflareIngressBlocker(
 			time.Duration(next.RequestTimeoutSeconds)*time.Second,
 		)
 	}
-	wafClientBuild := func(next service.CloudflareIngressSettings) *cloudflareWAFClient {
+	wafClientBuild := func(next domain.CloudflareIngressSettings) *cloudflareWAFClient {
 		return newCloudflareWAFClient(baseURL, next)
 	}
-	if client == nil && settings.Mode == service.CloudflareIngressModeZoneAccessRules {
+	if client == nil && settings.Mode == appedgeconfig.CloudflareIngressModeZoneAccessRules {
 		client = clientBuild(settings)
 	}
 	revision := cloudflareSettingsRevision(settings)
 	initial := cloudflareIngressRuntime{settings: settings, revision: revision}
-	if settings.Mode == service.CloudflareIngressModeWAFCustomRules {
+	if settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules {
 		initial.wafClient = wafClientBuild(settings)
 	} else {
 		initial.client = client
@@ -185,7 +188,7 @@ func newCloudflareIngressBlocker(
 	blocker.enabled.Store(settings.Enabled)
 	blocker.configured.Store(cloudflareRuntimeConfigured(initial, blocker.wafState))
 	blocker.queueCapacity.Store(int64(settings.QueueCapacity))
-	blocker.wafHealth = service.InvalidAuthWAFHealth{
+	blocker.wafHealth = domain.InvalidAuthWAFHealth{
 		Hostname:  settings.WAFHostname,
 		Hostnames: append([]string(nil), settings.WAFHostnames...),
 		RuleCount: len(settings.WAFRuleIDs),
@@ -234,11 +237,11 @@ func (b *cloudflareIngressBlocker) EnqueueBlock(clientKey string, expiresAt time
 	return true
 }
 
-func (b *cloudflareIngressBlocker) Health() service.InvalidAuthEdgeHealth {
+func (b *cloudflareIngressBlocker) Health() domain.InvalidAuthEdgeHealth {
 	if b == nil {
-		return service.InvalidAuthEdgeHealth{}
+		return domain.InvalidAuthEdgeHealth{}
 	}
-	health := service.InvalidAuthEdgeHealth{
+	health := domain.InvalidAuthEdgeHealth{
 		Enabled:       b.enabled.Load(),
 		Running:       b.running.Load(),
 		QueueDepth:    int(max(b.queuedBlocks.Load(), 0)),
@@ -260,7 +263,7 @@ func (b *cloudflareIngressBlocker) Health() service.InvalidAuthEdgeHealth {
 		lastSuccess := time.Unix(0, nanos).UTC()
 		health.LastSuccessAt = &lastSuccess
 	}
-	if health.Mode == service.CloudflareIngressModeWAFCustomRules {
+	if health.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules {
 		b.wafHealthMu.RLock()
 		wafHealth := b.wafHealth
 		b.wafHealthMu.RUnlock()
@@ -271,13 +274,13 @@ func (b *cloudflareIngressBlocker) Health() service.InvalidAuthEdgeHealth {
 
 func (b *cloudflareIngressBlocker) ValidateCloudflareIngressSettings(
 	ctx context.Context,
-	settings service.CloudflareIngressSettings,
+	settings domain.CloudflareIngressSettings,
 ) error {
 	if b == nil {
 		return errors.New("cloudflare ingress runtime is unavailable")
 	}
 	settings = normalizeCloudflareRuntimeSettings(settings)
-	if settings.Mode == service.CloudflareIngressModeWAFCustomRules {
+	if settings.Mode == appedgeconfig.CloudflareIngressModeWAFCustomRules {
 		client := b.wafClientBuild(settings)
 		if client == nil || b.wafState == nil {
 			return errors.New("cloudflare WAF runtime is unavailable")
@@ -299,7 +302,7 @@ func (b *cloudflareIngressBlocker) ValidateCloudflareIngressSettings(
 
 func (b *cloudflareIngressBlocker) ApplyCloudflareIngressSettings(
 	ctx context.Context,
-	settings service.CloudflareIngressSettings,
+	settings domain.CloudflareIngressSettings,
 ) error {
 	if b == nil || !b.started.Load() {
 		return errors.New("cloudflare ingress runtime is not running")

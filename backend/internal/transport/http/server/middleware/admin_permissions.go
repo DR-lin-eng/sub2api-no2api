@@ -4,18 +4,19 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/gin-gonic/gin"
 )
 
 // AdminPermissionMiddleware enforces the permission group attached to a JWT user.
 // The legacy admin role keeps full access; custom roles are evaluated per admin route.
-func AdminPermissionMiddleware(_ *service.SettingService) gin.HandlerFunc {
+func AdminPermissionMiddleware(_ *appsettings.SettingService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role, _ := GetUserRoleFromContext(c)
 		path := strings.TrimSuffix(c.Request.URL.Path, "/")
-		if role == service.RoleAdmin || path == "/api/v1/admin/compliance" || path == "/api/v1/admin/compliance/accept" {
+		if role == domain.RoleAdmin || path == "/api/v1/admin/compliance" || path == "/api/v1/admin/compliance/accept" {
 			c.Next()
 			return
 		}
@@ -67,51 +68,51 @@ func requiredAdminPermission(method, path string) string {
 	switch parts[0] {
 	case "chat":
 		if strings.HasSuffix(path, "/balance-transfers") {
-			return service.PermissionSupportTransfer
+			return appsettings.PermissionSupportTransfer
 		}
 		if read {
-			return service.PermissionSupportRead
+			return appsettings.PermissionSupportRead
 		}
-		return service.PermissionSupportWrite
+		return appsettings.PermissionSupportWrite
 	case "users":
 		if path == "users/permission-groups" {
-			return service.PermissionUsersManage
+			return appsettings.PermissionUsersManage
 		}
 		if strings.HasSuffix(path, "/api-keys") || strings.HasSuffix(path, "/auth-identities") {
-			return service.PermissionUsersCredentials
+			return appsettings.PermissionUsersCredentials
 		}
 		if strings.HasSuffix(path, "/basic") {
-			return service.PermissionUsersReadBasic
+			return appsettings.PermissionUsersReadBasic
 		}
 		if strings.Contains(path, "/balance") || strings.Contains(path, "/platform-quotas") || strings.HasSuffix(path, "/rpm-status") || strings.HasSuffix(path, "/batch-limits") || strings.HasSuffix(path, "/batch-concurrency") || strings.HasSuffix(path, "/replace-group") {
-			return service.PermissionUsersBilling
+			return appsettings.PermissionUsersBilling
 		}
-		return service.PermissionUsersManage
+		return appsettings.PermissionUsersManage
 	case "dashboard":
-		return service.PermissionDashboardRead
+		return appsettings.PermissionDashboardRead
 	case "announcements":
-		return service.PermissionAnnouncementsManage
+		return appsettings.PermissionAnnouncementsManage
 	case "settings":
 		// Delegated settings access must not mint global keys or change its own role grants.
 		if strings.HasPrefix(path, "settings/admin-api-key") || path == "settings/permission-groups" {
 			return ""
 		}
-		return service.PermissionSettingsManage
+		return appsettings.PermissionSettingsManage
 	case "oauth2-provider":
 		// Creating trust relationships and rotating client credentials remain
 		// full-administrator operations even for delegated settings staff.
 		return ""
 	case "groups":
-		return service.PermissionGroupsManage
+		return appsettings.PermissionGroupsManage
 	case "accounts", "account-inspection", "account-quality", "state-diagnostics", "proxies", "egress":
-		return service.PermissionAccountsManage
+		return appsettings.PermissionAccountsManage
 	case "openai":
 		if len(parts) == 5 && parts[1] == "accounts" && parts[3] == "usage" && (parts[4] == "ws" && method == http.MethodGet || parts[4] == "query" && method == http.MethodPost) {
-			return service.PermissionAccountsManage
+			return appsettings.PermissionAccountsManage
 		}
 		return ""
 	case "payment":
-		return service.PermissionPaymentManage
+		return appsettings.PermissionPaymentManage
 	default:
 		return ""
 	}

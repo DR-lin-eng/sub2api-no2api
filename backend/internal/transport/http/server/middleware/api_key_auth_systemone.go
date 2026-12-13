@@ -1,16 +1,16 @@
 package middleware
 
-import "github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+import "github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
 // Called only after CloneForRequest: preserve binding order while ensuring
 // native requests cannot authorize, bill, or fail over through a chat-only group.
-func filterSystemOneGroupBindings(apiKey *service.APIKey) {
+func filterSystemOneGroupBindings(apiKey *domain.APIKey) {
 	if apiKey == nil || len(apiKey.GroupBindings) == 0 {
 		return
 	}
-	bindings := make([]service.APIKeyGroupBinding, 0, len(apiKey.GroupBindings))
+	bindings := make([]domain.APIKeyRuntimeGroupBinding, 0, len(apiKey.GroupBindings))
 	for _, binding := range apiKey.GroupBindings {
-		if binding.Group != nil && (binding.Group.Platform == service.PlatformTypeSafe || binding.Group.Platform == service.PlatformComposite) {
+		if binding.Group != nil && (binding.Group.Platform == domain.PlatformTypeSafe || binding.Group.Platform == domain.PlatformComposite) {
 			bindings = append(bindings, binding)
 		}
 	}

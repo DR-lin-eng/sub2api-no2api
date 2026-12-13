@@ -17,8 +17,11 @@ import (
 	dbpredicate "github.com/DR-lin-eng/sub2api-no2api/ent/predicate"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/schema/mixins"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/user"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
@@ -28,12 +31,12 @@ import (
 )
 
 type apiKeyRepository struct {
-	authBloom service.APIKeyAuthBloomCache
+	authBloom ports.APIKeyAuthBloomCache
 	client    *dbent.Client
 	sql       sqlExecutor
 }
 
-func NewAPIKeyRepository(client *dbent.Client, sqlDB *sql.DB) service.APIKeyRepository {
+func NewAPIKeyRepository(client *dbent.Client, sqlDB *sql.DB) ports.APIKeyRepository {
 	return newAPIKeyRepositoryWithSQL(client, sqlDB)
 }
 
@@ -46,7 +49,7 @@ func (r *apiKeyRepository) activeQuery() *dbent.APIKeyQuery {
 	return r.client.APIKey.Query().Where(apikey.DeletedAtIsNil())
 }
 
-func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) error {
+func (r *apiKeyRepository) Create(ctx context.Context, key *domain.APIKey) error {
 	if r.authBloom != nil {
 		return r.createWithAuthBloom(ctx, key)
 	}
@@ -56,7 +59,7 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 // CreateWithinUserLimit counts the owner's non-deleted user keys (the internal
 // Media Studio key is excluded) and inserts under a per-user transaction lock,
 // so concurrent creations cannot exceed maxActive.
-func (r *apiKeyRepository) CreateWithinUserLimit(ctx context.Context, key *service.APIKey, maxActive int, admit func(context.Context) error) error {
+func (r *apiKeyRepository) CreateWithinUserLimit(ctx context.Context, key *domain.APIKey, maxActive int, admit func(context.Context) error) error {
 	if existing := dbent.TxFromContext(ctx); existing != nil {
 		return r.createWithinUserLimitTx(ctx, existing.Client(), key, maxActive, admit)
 	}
@@ -76,20 +79,20 @@ func (r *apiKeyRepository) CreateWithinUserLimit(ctx context.Context, key *servi
 	return tx.Commit()
 }
 
-func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *dbent.Client, key *service.APIKey, maxActive int, admit func(context.Context) error) error {
+func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *dbent.Client, key *domain.APIKey, maxActive int, admit func(context.Context) error) error {
 	if _, err := client.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('sub2api:apikey-create:'||$1::text, 0))", key.UserID); err != nil {
 		return err
 	}
 	count, err := client.APIKey.Query().Where(
 		apikey.DeletedAtIsNil(),
 		apikey.UserIDEQ(key.UserID),
-		apikey.Not(apikey.NameEqualFold(service.MediaStudioAPIKeyName)),
+		apikey.Not(apikey.NameEqualFold(domain.MediaStudioAPIKeyName)),
 	).Count(ctx)
 	if err != nil {
 		return err
 	}
 	if count >= maxActive {
-		return service.ErrAPIKeyCountExceeded
+		return domain.ErrAPIKeyCountExceeded
 	}
 	if admit != nil {
 		if err := admit(ctx); err != nil {
@@ -102,7 +105,7 @@ func (r *apiKeyRepository) createWithinUserLimitTx(ctx context.Context, client *
 	return r.createAPIKey(ctx, client, key)
 }
 
-func (r *apiKeyRepository) createAPIKey(ctx context.Context, client *dbent.Client, key *service.APIKey) error {
+func (r *apiKeyRepository) createAPIKey(ctx context.Context, client *dbent.Client, key *domain.APIKey) error {
 	builder := client.APIKey.Create().
 		SetUserID(key.UserID).
 		SetKey(key.Key).
@@ -133,10 +136,10 @@ func (r *apiKeyRepository) createAPIKey(ctx context.Context, client *dbent.Clien
 		key.CreatedAt = created.CreatedAt
 		key.UpdatedAt = created.UpdatedAt
 	}
-	return translatePersistenceError(err, nil, service.ErrAPIKeyExists)
+	return translatePersistenceError(err, nil, domain.ErrAPIKeyExists)
 }
 
-func (r *apiKeyRepository) GetByID(ctx context.Context, id int64) (*service.APIKey, error) {
+func (r *apiKeyRepository) GetByID(ctx context.Context, id int64) (*domain.APIKey, error) {
 	m, err := r.activeQuery().
 		Where(apikey.IDEQ(id)).
 		WithUser().
@@ -144,7 +147,7 @@ func (r *apiKeyRepository) GetByID(ctx context.Context, id int64) (*service.APIK
 		Only(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return nil, service.ErrAPIKeyNotFound
+			return nil, domain.ErrAPIKeyNotFound
 		}
 		return nil, err
 	}
@@ -163,14 +166,14 @@ func (r *apiKeyRepository) GetKeyAndOwnerID(ctx context.Context, id int64) (stri
 		Only(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return "", 0, service.ErrAPIKeyNotFound
+			return "", 0, domain.ErrAPIKeyNotFound
 		}
 		return "", 0, err
 	}
 	return m.Key, m.UserID, nil
 }
 
-func (r *apiKeyRepository) GetByKey(ctx context.Context, key string) (*service.APIKey, error) {
+func (r *apiKeyRepository) GetByKey(ctx context.Context, key string) (*domain.APIKey, error) {
 	m, err := r.activeQuery().
 		Where(apikey.KeyEQ(key)).
 		WithUser(func(q *dbent.UserQuery) {
@@ -182,14 +185,14 @@ func (r *apiKeyRepository) GetByKey(ctx context.Context, key string) (*service.A
 		Only(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return nil, service.ErrAPIKeyNotFound
+			return nil, domain.ErrAPIKeyNotFound
 		}
 		return nil, err
 	}
 	return apiKeyEntityToService(m), nil
 }
 
-func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*service.APIKey, error) {
+func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*domain.APIKey, error) {
 	m, err := r.activeQuery().
 		Where(apikey.KeyEQ(key)).
 		Select(
@@ -297,14 +300,14 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 		Only(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return nil, service.ErrAPIKeyNotFound
+			return nil, domain.ErrAPIKeyNotFound
 		}
 		return nil, err
 	}
 	return apiKeyEntityToService(m), nil
 }
 
-func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fields service.APIKeyUpdateFields) error {
+func (r *apiKeyRepository) Update(ctx context.Context, key *domain.APIKey, fields domain.APIKeyUpdateFields) error {
 	// 空掩码代表调用方不改任何列，直接返回，避免产生一次无意义的整行写。
 	if fields.IsEmpty() {
 		return nil
@@ -404,7 +407,7 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 	}
 	if affected == 0 {
 		// 更新影响行数为 0，说明记录不存在或已被软删除。
-		return service.ErrAPIKeyNotFound
+		return domain.ErrAPIKeyNotFound
 	}
 
 	// 使用同一时间戳回填，避免并发删除导致二次查询失败。
@@ -423,7 +426,7 @@ func (r *apiKeyRepository) Delete(ctx context.Context, id int64) error {
 		Save(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return service.ErrAPIKeyNotFound
+			return domain.ErrAPIKeyNotFound
 		}
 		return err
 	}
@@ -437,7 +440,7 @@ func (r *apiKeyRepository) Delete(ctx context.Context, id int64) error {
 		if exists {
 			return nil
 		}
-		return service.ErrAPIKeyNotFound
+		return domain.ErrAPIKeyNotFound
 	}
 	return nil
 }
@@ -495,12 +498,12 @@ func (r *apiKeyRepository) deleteWithTombstone(ctx context.Context, exec *dbent.
 		if exists {
 			return nil
 		}
-		return service.ErrAPIKeyNotFound
+		return domain.ErrAPIKeyNotFound
 	}
 	return nil
 }
 
-func (r *apiKeyRepository) apiKeyListByUserIDQuery(userID int64, filters service.APIKeyListFilters) *dbent.APIKeyQuery {
+func (r *apiKeyRepository) apiKeyListByUserIDQuery(userID int64, filters domain.APIKeyListFilters) *dbent.APIKeyQuery {
 	q := r.activeQuery().Where(apikey.UserIDEQ(userID))
 
 	if filters.Search != "" {
@@ -523,7 +526,7 @@ func (r *apiKeyRepository) apiKeyListByUserIDQuery(userID int64, filters service
 	return q
 }
 
-func (r *apiKeyRepository) ListByUserID(ctx context.Context, userID int64, params pagination.PaginationParams, filters service.APIKeyListFilters) ([]service.APIKey, *pagination.PaginationResult, error) {
+func (r *apiKeyRepository) ListByUserID(ctx context.Context, userID int64, params pagination.PaginationParams, filters domain.APIKeyListFilters) ([]domain.APIKey, *pagination.PaginationResult, error) {
 	q := r.apiKeyListByUserIDQuery(userID, filters)
 
 	total, err := q.Count(ctx)
@@ -544,7 +547,7 @@ func (r *apiKeyRepository) ListByUserID(ctx context.Context, userID int64, param
 		return nil, nil, err
 	}
 
-	outKeys := make([]service.APIKey, 0, len(keys))
+	outKeys := make([]domain.APIKey, 0, len(keys))
 	for i := range keys {
 		outKeys = append(outKeys, *apiKeyEntityToService(keys[i]))
 	}
@@ -555,7 +558,7 @@ func (r *apiKeyRepository) ListByUserID(ctx context.Context, userID int64, param
 	return outKeys, paginationResultFromTotal(int64(total), params), nil
 }
 
-func (r *apiKeyRepository) ListAllByUserID(ctx context.Context, userID int64, filters service.APIKeyListFilters) ([]service.APIKey, error) {
+func (r *apiKeyRepository) ListAllByUserID(ctx context.Context, userID int64, filters domain.APIKeyListFilters) ([]domain.APIKey, error) {
 	keys, err := r.apiKeyListByUserIDQuery(userID, filters).
 		WithGroup().
 		Order(dbent.Asc(apikey.FieldID)).
@@ -564,7 +567,7 @@ func (r *apiKeyRepository) ListAllByUserID(ctx context.Context, userID int64, fi
 		return nil, err
 	}
 
-	outKeys := make([]service.APIKey, 0, len(keys))
+	outKeys := make([]domain.APIKey, 0, len(keys))
 	for i := range keys {
 		outKeys = append(outKeys, *apiKeyEntityToService(keys[i]))
 	}
@@ -574,7 +577,7 @@ func (r *apiKeyRepository) ListAllByUserID(ctx context.Context, userID int64, fi
 	return outKeys, nil
 }
 
-func (r *apiKeyRepository) attachLastUsedIPs(ctx context.Context, keys []service.APIKey) error {
+func (r *apiKeyRepository) attachLastUsedIPs(ctx context.Context, keys []domain.APIKey) error {
 	if len(keys) == 0 || r.sql == nil {
 		return nil
 	}
@@ -687,7 +690,7 @@ func (r *apiKeyRepository) ExistsByKey(ctx context.Context, key string) (bool, e
 	return count > 0, err
 }
 
-func (r *apiKeyRepository) ListByGroupID(ctx context.Context, groupID int64, params pagination.PaginationParams) ([]service.APIKey, *pagination.PaginationResult, error) {
+func (r *apiKeyRepository) ListByGroupID(ctx context.Context, groupID int64, params pagination.PaginationParams) ([]domain.APIKey, *pagination.PaginationResult, error) {
 	q := r.activeQuery().Where(apiKeyBoundToGroupPredicate(groupID))
 
 	total, err := q.Count(ctx)
@@ -708,7 +711,7 @@ func (r *apiKeyRepository) ListByGroupID(ctx context.Context, groupID int64, par
 		return nil, nil, err
 	}
 
-	outKeys := make([]service.APIKey, 0, len(keys))
+	outKeys := make([]domain.APIKey, 0, len(keys))
 	for i := range keys {
 		outKeys = append(outKeys, *apiKeyEntityToService(keys[i]))
 	}
@@ -717,7 +720,7 @@ func (r *apiKeyRepository) ListByGroupID(ctx context.Context, groupID int64, par
 }
 
 // SearchAPIKeys searches API keys by user ID and/or keyword (name)
-func (r *apiKeyRepository) SearchAPIKeys(ctx context.Context, userID int64, keyword string, limit int) ([]service.APIKey, error) {
+func (r *apiKeyRepository) SearchAPIKeys(ctx context.Context, userID int64, keyword string, limit int) ([]domain.APIKey, error) {
 	q := r.activeQuery()
 	if userID > 0 {
 		q = q.Where(apikey.UserIDEQ(userID))
@@ -732,7 +735,7 @@ func (r *apiKeyRepository) SearchAPIKeys(ctx context.Context, userID int64, keyw
 		return nil, err
 	}
 
-	outKeys := make([]service.APIKey, 0, len(keys))
+	outKeys := make([]domain.APIKey, 0, len(keys))
 	for i := range keys {
 		outKeys = append(outKeys, *apiKeyEntityToService(keys[i]))
 	}
@@ -892,7 +895,7 @@ func (r *apiKeyRepository) IncrementQuotaUsed(ctx context.Context, id int64, amo
 		Save(ctx)
 	if err != nil {
 		if dbent.IsNotFound(err) {
-			return 0, service.ErrAPIKeyNotFound
+			return 0, domain.ErrAPIKeyNotFound
 		}
 		return 0, err
 	}
@@ -901,7 +904,7 @@ func (r *apiKeyRepository) IncrementQuotaUsed(ctx context.Context, id int64, amo
 
 // IncrementQuotaUsedAndGetState atomically increments quota_used, conditionally marks the key
 // as quota_exhausted, and returns the latest quota state in one round trip.
-func (r *apiKeyRepository) IncrementQuotaUsedAndGetState(ctx context.Context, id int64, amount float64) (*service.APIKeyQuotaUsageState, error) {
+func (r *apiKeyRepository) IncrementQuotaUsedAndGetState(ctx context.Context, id int64, amount float64) (*identity.APIKeyQuotaUsageState, error) {
 	query := `
 		UPDATE api_keys
 		SET
@@ -915,10 +918,10 @@ func (r *apiKeyRepository) IncrementQuotaUsedAndGetState(ctx context.Context, id
 		RETURNING quota_used, quota, key, status
 	`
 
-	state := &service.APIKeyQuotaUsageState{}
-	if err := scanSingleRow(ctx, r.sql, query, []any{amount, service.StatusAPIKeyQuotaExhausted, id}, &state.QuotaUsed, &state.Quota, &state.Key, &state.Status); err != nil {
+	state := &identity.APIKeyQuotaUsageState{}
+	if err := scanSingleRow(ctx, r.sql, query, []any{amount, identity.StatusAPIKeyQuotaExhausted, id}, &state.QuotaUsed, &state.Quota, &state.Key, &state.Status); err != nil {
 		if err == sql.ErrNoRows {
-			return nil, service.ErrAPIKeyNotFound
+			return nil, domain.ErrAPIKeyNotFound
 		}
 		return nil, err
 	}
@@ -935,7 +938,7 @@ func (r *apiKeyRepository) UpdateLastUsed(ctx context.Context, id int64, usedAt 
 		return err
 	}
 	if affected == 0 {
-		return service.ErrAPIKeyNotFound
+		return domain.ErrAPIKeyNotFound
 	}
 	return nil
 }
@@ -1007,7 +1010,7 @@ func (r *apiKeyRepository) ResetRateLimitWindows(ctx context.Context, id int64) 
 }
 
 // GetRateLimitData returns the current rate limit usage and window start times for an API key.
-func (r *apiKeyRepository) GetRateLimitData(ctx context.Context, id int64) (result *service.APIKeyRateLimitData, err error) {
+func (r *apiKeyRepository) GetRateLimitData(ctx context.Context, id int64) (result *domain.APIKeyRateLimitData, err error) {
 	rows, err := r.sql.QueryContext(ctx, `
 		SELECT usage_5h, usage_1d, usage_7d, window_5h_start, window_1d_start, window_7d_start
 		FROM api_keys
@@ -1022,20 +1025,20 @@ func (r *apiKeyRepository) GetRateLimitData(ctx context.Context, id int64) (resu
 		}
 	}()
 	if !rows.Next() {
-		return nil, service.ErrAPIKeyNotFound
+		return nil, domain.ErrAPIKeyNotFound
 	}
-	data := &service.APIKeyRateLimitData{}
+	data := &domain.APIKeyRateLimitData{}
 	if err := rows.Scan(&data.Usage5h, &data.Usage1d, &data.Usage7d, &data.Window5hStart, &data.Window1dStart, &data.Window7dStart); err != nil {
 		return nil, err
 	}
 	return data, rows.Err()
 }
 
-func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
+func apiKeyEntityToService(m *dbent.APIKey) *domain.APIKey {
 	if m == nil {
 		return nil
 	}
-	out := &service.APIKey{
+	out := &domain.APIKey{
 		ID:               m.ID,
 		UserID:           m.UserID,
 		Key:              m.Key,
@@ -1079,7 +1082,7 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 	return out
 }
 
-func apiKeyGroupBindingsToDomain(bindings []service.APIKeyGroupBinding) []domain.APIKeyGroupBinding {
+func apiKeyGroupBindingsToDomain(bindings []domain.APIKeyRuntimeGroupBinding) []domain.APIKeyGroupBinding {
 	if len(bindings) == 0 {
 		return []domain.APIKeyGroupBinding{}
 	}
@@ -1090,25 +1093,25 @@ func apiKeyGroupBindingsToDomain(bindings []service.APIKeyGroupBinding) []domain
 	return out
 }
 
-func apiKeyGroupBindingsFromDomain(bindings []domain.APIKeyGroupBinding, legacyGroupID *int64) []service.APIKeyGroupBinding {
+func apiKeyGroupBindingsFromDomain(bindings []domain.APIKeyGroupBinding, legacyGroupID *int64) []domain.APIKeyRuntimeGroupBinding {
 	if len(bindings) == 0 && legacyGroupID != nil && *legacyGroupID > 0 {
 		bindings = []domain.APIKeyGroupBinding{{GroupID: *legacyGroupID}}
 	}
-	out := make([]service.APIKeyGroupBinding, 0, len(bindings))
+	out := make([]domain.APIKeyRuntimeGroupBinding, 0, len(bindings))
 	for i := range bindings {
 		if bindings[i].GroupID <= 0 {
 			continue
 		}
-		out = append(out, service.APIKeyGroupBinding{APIKeyGroupBinding: bindings[i]})
+		out = append(out, domain.APIKeyRuntimeGroupBinding{APIKeyGroupBinding: bindings[i]})
 	}
 	return out
 }
 
-func userEntityToService(u *dbent.User) *service.User {
+func userEntityToService(u *dbent.User) *domain.User {
 	if u == nil {
 		return nil
 	}
-	out := &service.User{
+	out := &domain.User{
 		ID:                         u.ID,
 		Email:                      u.Email,
 		Username:                   u.Username,
@@ -1118,7 +1121,7 @@ func userEntityToService(u *dbent.User) *service.User {
 		Balance:                    u.Balance,
 		FrozenBalance:              u.FrozenBalance,
 		Concurrency:                u.Concurrency,
-		SchedulingTier:             service.NormalizeRequestSchedulingTier(service.RequestSchedulingTier(u.RequestSchedulingTier)),
+		SchedulingTier:             appscheduler.NormalizeRequestSchedulingTier(domain.RequestSchedulingTier(u.RequestSchedulingTier)),
 		Status:                     u.Status,
 		SignupSource:               u.SignupSource,
 		LastLoginAt:                u.LastLoginAt,
@@ -1138,22 +1141,22 @@ func userEntityToService(u *dbent.User) *service.User {
 	}
 	// Parse extra emails JSON (supports both old []string and new []NotifyEmailEntry format)
 	if u.BalanceNotifyExtraEmails != "" && u.BalanceNotifyExtraEmails != "[]" {
-		out.BalanceNotifyExtraEmails = service.ParseNotifyEmails(u.BalanceNotifyExtraEmails)
+		out.BalanceNotifyExtraEmails = appsettings.ParseNotifyEmails(u.BalanceNotifyExtraEmails)
 	}
 	return out
 }
 
-func groupEntityToService(g *dbent.Group) *service.Group {
+func groupEntityToService(g *dbent.Group) *domain.Group {
 	if g == nil {
 		return nil
 	}
-	var modelPricing []service.ChannelModelPricing
+	var modelPricing []domain.ChannelModelPricing
 	if len(g.ModelPricing) > 0 {
 		if err := json.Unmarshal(g.ModelPricing, &modelPricing); err != nil {
 			slog.Warn("failed to decode group model pricing", "group_id", g.ID, "error", err)
 		}
 	}
-	return &service.Group{
+	return &domain.Group{
 		ID:                              g.ID,
 		Name:                            g.Name,
 		Description:                     derefString(g.Description),
@@ -1206,7 +1209,7 @@ func groupEntityToService(g *dbent.Group) *service.Group {
 		DefaultMappedModel:              g.DefaultMappedModel,
 		MessagesDispatchModelConfig:     g.MessagesDispatchModelConfig,
 		ModelsListConfig:                g.ModelsListConfig,
-		ModelAllowlist:                  service.GroupModelAllowlistFromDomain(g.ModelAllowlist),
+		ModelAllowlist:                  domain.GroupModelAllowlistFromDomain(g.ModelAllowlist),
 		RPMLimit:                        g.RpmLimit,
 		MaxReasoningEffort:              g.MaxReasoningEffort,
 		ReasoningEffortMappings:         g.ReasoningEffortMappings,

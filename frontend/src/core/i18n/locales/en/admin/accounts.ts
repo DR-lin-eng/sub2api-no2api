@@ -1,3 +1,5 @@
+import accountLabels from './accounts.shared'
+import accountTools from './accounts.tools'
 import usageWindow from './accounts.usage-window'
 import grokCatalog from './accounts.grok-catalog'
 import grokMediaEligibility from './accounts.grok-media-eligibility'
@@ -15,7 +17,9 @@ import quotaControl from './accounts.quota-control'
 import crsSyncMessages from './accounts.crs-sync'
 
 export default {
+    ...accountTools,
     accounts: {
+      ...accountLabels,
       providerSetup,
       upstreamUsage,
       grokCatalog,
@@ -131,53 +135,7 @@ export default {
       antigravityProjectIdPlaceholder: 'your-gcp-project-id',
       antigravityProjectIdHint:
         'Antigravity standard-tier accounts that do not receive an automatic project_id need a user-owned GCP project.',
-      status: {
-        active: 'Active',
-        inactive: 'Inactive',
-        error: 'Error',
-        cooldown: 'Cooldown',
-        paused: 'Paused',
-        limited: 'Limited',
-        rateLimited: 'Rate Limited',
-        overloaded: 'Overloaded',
-        tempUnschedulable: 'Temp Unschedulable',
-        quotaExceeded: 'Quota Exceeded',
-        unschedulable: 'Unschedulable',
-        rateLimitedUntil: 'Rate limited and removed from scheduling. Auto resumes at {time}',
-        rateLimitedAutoResume: 'Auto resumes in {time}',
-        modelRateLimitedUntil: '{model} rate limited until {time}',
-        modelCreditOveragesUntil: '{model} using AI Credits until {time}',
-        creditsExhausted: 'Credits Exhausted',
-        creditsExhaustedUntil: 'AI Credits exhausted, expected recovery at {time}',
-        overloadedUntil: 'Overloaded until {time}',
-        viewTempUnschedDetails: 'View temp unschedulable details'
-      },
       ...accountPriority,
-      columns: {
-        name: 'Name',
-        id: 'Account ID',
-        platformType: 'Platform/Type',
-        platform: 'Platform',
-        type: 'Type',
-        capacity: 'Capacity',
-        notes: 'Notes',
-        priority: 'Priority',
-        billingRateMultiplier: 'Billing Rate',
-        upstreamBillingRate: 'Upstream Information',
-        weight: 'Weight',
-        schedulerScore: 'Scheduler Score',
-        status: 'Status',
-        schedulable: 'Schedulable',
-        todayStats: 'Today Stats',
-        hourlyUsage: 'Last Hour Usage',
-        groups: 'Groups',
-        usageWindows: 'Usage Windows',
-        proxy: 'Proxy',
-        lastUsed: 'Last Used',
-        createdAt: 'Created',
-        expiresAt: 'Expires At',
-        actions: 'Actions'
-      },
       schedulerScore: {
         baseShort: 'Base',
         stickyShort: 'Sticky',
@@ -245,14 +203,7 @@ export default {
       upstreamBilling: billingMessages,
       allPrivacyModes: 'All Privacy States',
       privacyUnset: 'Unset',
-      privacyTrainingOff: 'Training data sharing disabled',
-      privacyCfBlocked: 'Blocked by Cloudflare, training may still be on',
-      privacyFailed: 'Failed to disable training',
-      privacyAntigravitySet: 'Telemetry and marketing emails disabled',
-      privacyAntigravityFailed: 'Privacy setting failed',
       setPrivacy: 'Set Privacy',
-      subscriptionAbnormal: 'Abnormal',
-      subscriptionExpires: 'Expires',
       // Capacity status tooltips
       capacity: {
         cpaCapacityCredentials: 'Capacity credentials {count}',
@@ -851,7 +802,6 @@ export default {
       affinityBufferInfinite: 'Unlimited',
       expired: 'Expired',
       proxy: 'Proxy',
-      noProxy: 'No Proxy',
       concurrency: 'Concurrency',
       loadFactor: 'Load Factor',
       loadFactorHint: 'Higher load factor increases scheduling frequency',
@@ -904,7 +854,6 @@ export default {
       bedrockApiKeyRequired: 'Please enter Bedrock API Key',
       bedrockApiKeyLeaveEmpty: 'Leave empty to keep current key',
       apiKeyIsRequired: 'API Key is required',
-      leaveEmptyToKeep: 'Leave empty to keep current key',
       // Upstream type
       upstream: {
         baseUrl: 'Upstream Base URL',

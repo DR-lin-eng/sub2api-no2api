@@ -12,7 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -39,7 +40,7 @@ func (r *queuedUsageBillingRepository) wakeConsumers() {
 	}
 }
 
-func (r *queuedUsageBillingRepository) reconcilePendingOverlay(cmd *service.UsageBillingCommand) {
+func (r *queuedUsageBillingRepository) reconcilePendingOverlay(cmd *domain.UsageBillingCommand) {
 	if r == nil || r.rdb == nil || cmd == nil {
 		return
 	}
@@ -123,7 +124,7 @@ func (r *queuedUsageBillingRepository) recoverPendingOverlays() {
 			slog.Warn("scan durable usage billing overlay failed", "error", err)
 			return
 		}
-		var cmd service.UsageBillingCommand
+		var cmd domain.UsageBillingCommand
 		if err := json.Unmarshal(payload, &cmd); err != nil {
 			continue
 		}
@@ -153,7 +154,7 @@ func (r *queuedUsageBillingRepository) recoverPendingOverlays() {
 	}
 }
 
-func addPendingUsageBillingCosts(pending map[string]float64, cmd *service.UsageBillingCommand) {
+func addPendingUsageBillingCosts(pending map[string]float64, cmd *domain.UsageBillingCommand) {
 	if cmd.BalanceCost > 0 {
 		pending[usageBillingPendingBalanceKey(cmd.UserID)] += cmd.BalanceCost
 	}
@@ -264,7 +265,7 @@ func (r *queuedUsageBillingRepository) scanUsageBillingRedisKeys(ctx context.Con
 	}
 }
 
-func (r *queuedUsageBillingRepository) completePendingOverlay(cmd *service.UsageBillingCommand) error {
+func (r *queuedUsageBillingRepository) completePendingOverlay(cmd *domain.UsageBillingCommand) error {
 	if r == nil || r.rdb == nil || cmd == nil {
 		return nil
 	}
@@ -276,27 +277,63 @@ func (r *queuedUsageBillingRepository) completePendingOverlay(cmd *service.Usage
 // completePendingOverlayContext binds Redis work to the caller's batch
 // deadline. Cleanup batches can contain many jobs; creating a fresh one-second
 // context per item would let the batch outlive its PostgreSQL lease.
-func (r *queuedUsageBillingRepository) completePendingOverlayContext(ctx context.Context, cmd *service.UsageBillingCommand) error {
+func (r *queuedUsageBillingRepository) completePendingOverlayContext(ctx context.Context, cmd *domain.UsageBillingCommand) error {
 	if r == nil || r.rdb == nil || cmd == nil {
 		return nil
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	keys := usageBillingRedisKeys(cmd)
-	if _, err := usageBillingCompleteOverlayScript.Run(ctx, r.rdb, keys,
-		cmd.BalanceCost,
-		cmd.SubscriptionCost,
-		cmd.APIKeyQuotaCost,
-		cmd.APIKeyRateLimitCost,
-		int64(usageBillingMutationTTL/time.Second),
-		cmd.RequestFingerprint,
-		usageBillingPendingActualCost(cmd),
-		int64(usageBillingCompletionTTL/time.Second),
-	).Result(); err != nil {
+	if err := usageBillingCompleteOverlayScript.Run(ctx, r.rdb, usageBillingRedisKeys(cmd), usageBillingCompletionArgs(cmd)...).Err(); err != nil {
 		slog.Warn("durable usage billing Redis overlay completion failed", "request_id", cmd.RequestID, "error", err)
 		return err
 	}
+	return r.invalidateSettledAPIKey(ctx, cmd)
+}
+
+func usageBillingCompletionArgs(cmd *domain.UsageBillingCommand) []any {
+	return []any{
+		cmd.BalanceCost, cmd.SubscriptionCost, cmd.APIKeyQuotaCost, cmd.APIKeyRateLimitCost,
+		int64(usageBillingMutationTTL / time.Second), cmd.RequestFingerprint,
+		usageBillingPendingActualCost(cmd), int64(usageBillingCompletionTTL / time.Second),
+	}
+}
+
+// Pipeline the independent Lua operations after the PostgreSQL lease commits.
+// Each script is still atomic and has its own result. A partial failure must
+// leave precisely the unconfirmed jobs available for the existing retry path.
+func (r *queuedUsageBillingRepository) completePendingOverlays(ctx context.Context, commands []*domain.UsageBillingCommand) []error {
+	failures := make([]error, len(commands))
+	if len(commands) == 0 || r.rdb == nil {
+		return failures
+	}
+	if len(commands) == 1 {
+		failures[0] = r.completePendingOverlayContext(ctx, commands[0])
+		return failures
+	}
+	pipe := r.rdb.Pipeline()
+	results := make([]*redis.Cmd, len(commands))
+	for i, cmd := range commands {
+		results[i] = usageBillingCompleteOverlayScript.EvalSha(ctx, pipe, usageBillingRedisKeys(cmd), usageBillingCompletionArgs(cmd)...)
+	}
+	_, execErr := pipe.Exec(ctx)
+	for i, result := range results {
+		value, err := result.Int64()
+		switch {
+		case redis.HasErrorPrefix(err, "NOSCRIPT"):
+			// The server may have restarted or flushed its script cache.
+			err = r.completePendingOverlayContext(ctx, commands[i])
+		case err == nil && value == 1:
+			err = r.invalidateSettledAPIKey(ctx, commands[i])
+		case err == nil:
+			err = errors.Join(errors.New("unconfirmed billing overlay cleanup"), execErr)
+		}
+		failures[i] = err
+	}
+	return failures
+}
+
+func (r *queuedUsageBillingRepository) invalidateSettledAPIKey(ctx context.Context, cmd *domain.UsageBillingCommand) error {
 	if cmd.APIKeyQuotaCost > 0 && cmd.APIKeyAuthCacheKey != "" {
 		pipe := r.rdb.Pipeline()
 		pipe.Del(ctx, apiKeyAuthCacheKey(cmd.APIKeyAuthCacheKey))
@@ -309,7 +346,7 @@ func (r *queuedUsageBillingRepository) completePendingOverlayContext(ctx context
 	return nil
 }
 
-func usageBillingRedisKeys(cmd *service.UsageBillingCommand) []string {
+func usageBillingRedisKeys(cmd *domain.UsageBillingCommand) []string {
 	userID, groupID, apiKeyID := int64(0), int64(0), int64(0)
 	requestID := "invalid"
 	if cmd != nil {
@@ -335,7 +372,7 @@ func usageBillingRedisKeys(cmd *service.UsageBillingCommand) []string {
 	}
 }
 
-func usageBillingPendingActualCost(cmd *service.UsageBillingCommand) float64 {
+func usageBillingPendingActualCost(cmd *domain.UsageBillingCommand) float64 {
 	if cmd == nil {
 		return 0
 	}
@@ -390,10 +427,10 @@ func usageBillingAPIKeyRateLimitMutationKey(apiKeyID int64) string {
 
 func isPermanentUsageBillingError(err error) bool {
 	return errors.Is(err, errUsageBillingJobPayloadInvalid) ||
-		errors.Is(err, service.ErrUsageBillingRequestConflict) ||
-		errors.Is(err, service.ErrUsageBillingRequestIDRequired) ||
-		errors.Is(err, service.ErrUserNotFound) ||
-		errors.Is(err, service.ErrAPIKeyNotFound) ||
-		errors.Is(err, service.ErrAccountNotFound) ||
-		errors.Is(err, service.ErrSubscriptionNotFound)
+		errors.Is(err, domain.ErrUsageBillingRequestConflict) ||
+		errors.Is(err, appbilling.ErrUsageBillingRequestIDRequired) ||
+		errors.Is(err, domain.ErrUserNotFound) ||
+		errors.Is(err, domain.ErrAPIKeyNotFound) ||
+		errors.Is(err, domain.ErrAccountNotFound) ||
+		errors.Is(err, domain.ErrSubscriptionNotFound)
 }

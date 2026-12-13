@@ -3,13 +3,15 @@ package handler
 import (
 	"context"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/tidwall/gjson"
 )
 
 // inflightReservationEstimator 估算单请求在途预留金额（USD）；false 表示无法定价。
 type inflightReservationEstimator interface {
-	EstimateInflightReservation(ctx context.Context, apiKey *service.APIKey, req service.InflightEstimateRequest) (float64, bool)
+	EstimateInflightReservation(ctx context.Context, apiKey *domain.APIKey, req appbilling.InflightEstimateRequest) (float64, bool)
 }
 
 var inflightMaxOutputTokenPaths = []string{"max_tokens", "max_completion_tokens", "max_output_tokens", "generationConfig.maxOutputTokens", "generation_config.max_output_tokens"}
@@ -31,11 +33,11 @@ func inflightNoop() {}
 // 仍无金额时放行（fail_closed_on_unpriced=true 时拒绝）。估价输入只在 model 模式下求值。
 func reserveInflightBalance(
 	ctx context.Context,
-	billing *service.BillingCacheService,
+	billing *appbilling.BillingCacheService,
 	estimator inflightReservationEstimator,
-	apiKey *service.APIKey,
-	subscription *service.UserSubscription,
-	estimate func() service.InflightEstimateRequest,
+	apiKey *domain.APIKey,
+	subscription *domain.UserSubscription,
+	estimate func() appbilling.InflightEstimateRequest,
 ) (func(), error) {
 	if billing == nil || apiKey == nil || apiKey.User == nil {
 		return inflightNoop, nil
@@ -54,32 +56,32 @@ func reserveInflightBalance(
 	if !priced {
 		amount = cfg.AmountUSD
 		if amount <= 0 && cfg.FailClosedOnUnpriced {
-			return inflightNoop, service.ErrBalanceHoldInsufficientBalance
+			return inflightNoop, appbilling.ErrBalanceHoldInsufficientBalance
 		}
 	}
 	return billing.ReserveInflightAmount(ctx, apiKey.User, apiKey.Group, subscription, amount)
 }
 
 // tokenInflightEstimate 是文本类请求的估价输入。
-func tokenInflightEstimate(model string, body []byte) func() service.InflightEstimateRequest {
-	return func() service.InflightEstimateRequest {
-		return service.InflightEstimateRequest{Model: model, BodyBytes: len(body), MaxTokens: requestMaxOutputTokens(body)}
+func tokenInflightEstimate(model string, body []byte) func() appbilling.InflightEstimateRequest {
+	return func() appbilling.InflightEstimateRequest {
+		return appbilling.InflightEstimateRequest{Model: model, BodyBytes: len(body), MaxTokens: requestMaxOutputTokens(body)}
 	}
 }
 
 // grokMediaInflightEstimate 是媒体生成请求的估价输入；状态/内容查询不预留，
 // 避免余额预留拦截用户取回已付费结果。
-func grokMediaInflightEstimate(endpoint service.GrokMediaEndpoint, model string, info service.GrokMediaRequestInfo, bodyBytes int) func() service.InflightEstimateRequest {
-	return func() service.InflightEstimateRequest {
+func grokMediaInflightEstimate(endpoint grokupstream.GrokMediaEndpoint, model string, info grokupstream.GrokMediaRequestInfo, bodyBytes int) func() appbilling.InflightEstimateRequest {
+	return func() appbilling.InflightEstimateRequest {
 		if !endpoint.IsGenerationRequest() {
-			return service.InflightEstimateRequest{}
+			return appbilling.InflightEstimateRequest{}
 		}
 		if endpoint.IsVideoGenerationRequest() {
-			return service.InflightEstimateRequest{
-				Model: model, BodyBytes: bodyBytes, Kind: service.InflightEstimateVideo, Units: 1,
+			return appbilling.InflightEstimateRequest{
+				Model: model, BodyBytes: bodyBytes, Kind: appbilling.InflightEstimateVideo, Units: 1,
 				VideoResolution: info.Resolution, VideoDurationSeconds: info.DurationSeconds,
 			}
 		}
-		return service.InflightEstimateRequest{Model: model, BodyBytes: bodyBytes, Kind: service.InflightEstimateImage, Units: info.N}
+		return appbilling.InflightEstimateRequest{Model: model, BodyBytes: bodyBytes, Kind: appbilling.InflightEstimateImage, Units: info.N}
 	}
 }

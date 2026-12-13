@@ -21,7 +21,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/leaderlock"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/google/uuid"
-	redis "github.com/redis/go-redis/v9"
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/mem"
 )
@@ -58,9 +57,9 @@ type OpsMetricsCollector struct {
 	accountRepo        ports.AccountRepository
 	concurrencyService OpsConcurrencyReader
 
-	db          *sql.DB
-	redisClient *redis.Client
-	instanceID  string
+	db         *sql.DB
+	cache      MetricsCache
+	instanceID string
 
 	lastCgroupCPUUsageNanos uint64
 	lastCgroupCPUSampleAt   time.Time
@@ -83,7 +82,7 @@ func NewOpsMetricsCollector(
 	accountRepo ports.AccountRepository,
 	concurrencyService OpsConcurrencyReader,
 	db *sql.DB,
-	redisClient *redis.Client,
+	cache MetricsCache,
 	cfg *config.Config,
 ) *OpsMetricsCollector {
 	return &OpsMetricsCollector{
@@ -93,7 +92,7 @@ func NewOpsMetricsCollector(
 		accountRepo:        accountRepo,
 		concurrencyService: nilcontract.Normalize(concurrencyService),
 		db:                 db,
-		redisClient:        redisClient,
+		cache:              nilcontract.Normalize(cache),
 		instanceID:         uuid.NewString(),
 		networkIOReader:    readDefaultRouteNetworkIO,
 	}
@@ -886,7 +885,7 @@ func (c *OpsMetricsCollector) checkDB(ctx context.Context) bool {
 }
 
 func (c *OpsMetricsCollector) checkRedis(ctx context.Context) bool {
-	if c == nil || c.redisClient == nil {
+	if c == nil || c.cache == nil {
 		return false
 	}
 	if ctx == nil {
@@ -894,7 +893,7 @@ func (c *OpsMetricsCollector) checkRedis(ctx context.Context) bool {
 	}
 	for range opsRedisProbeAttempts {
 		probeCtx, cancel := context.WithTimeout(ctx, opsRedisProbeTimeout)
-		err := c.redisClient.Ping(probeCtx).Err()
+		err := c.cache.Ping(probeCtx)
 		cancel()
 		if err == nil {
 			return true
@@ -946,14 +945,14 @@ func normalizeOpsRedisPoolStats(total, idle int) (int, int) {
 }
 
 func (c *OpsMetricsCollector) redisPoolStats() (total int, idle int, ok bool) {
-	if c == nil || c.redisClient == nil {
+	if c == nil || c.cache == nil {
 		return 0, 0, false
 	}
-	stats := c.redisClient.PoolStats()
-	if stats == nil {
+	total, idle, ok = c.cache.PoolStats()
+	if !ok {
 		return 0, 0, false
 	}
-	total, idle = normalizeOpsRedisPoolStats(int(stats.TotalConns), int(stats.IdleConns))
+	total, idle = normalizeOpsRedisPoolStats(total, idle)
 	return total, idle, true
 }
 
@@ -965,22 +964,15 @@ func (c *OpsMetricsCollector) dbPoolStats() (active int, idle int) {
 	return stats.InUse, stats.Idle
 }
 
-var opsMetricsCollectorReleaseScript = redis.NewScript(`
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-  return redis.call("DEL", KEYS[1])
-end
-return 0
-`)
-
 func (c *OpsMetricsCollector) tryAcquireLeaderLock(ctx context.Context) (func(), bool) {
-	if c == nil || c.redisClient == nil {
+	if c == nil || c.cache == nil {
 		return nil, true
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 
-	ok, err := c.redisClient.SetNX(ctx, opsMetricsCollectorLeaderLockKey, c.instanceID, opsMetricsCollectorLeaderLockTTL).Result()
+	ok, err := c.cache.TryAcquireLeaderLock(ctx, opsMetricsCollectorLeaderLockKey, c.instanceID, opsMetricsCollectorLeaderLockTTL)
 	if err != nil {
 		// Prefer fail-closed to avoid stampeding the database when Redis is flaky.
 		// Fallback to a DB advisory lock when Redis is present but unavailable.
@@ -999,7 +991,7 @@ func (c *OpsMetricsCollector) tryAcquireLeaderLock(ctx context.Context) (func(),
 	release := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		_, _ = opsMetricsCollectorReleaseScript.Run(ctx, c.redisClient, []string{opsMetricsCollectorLeaderLockKey}, c.instanceID).Result()
+		_ = c.cache.ReleaseLeaderLock(ctx, opsMetricsCollectorLeaderLockKey, c.instanceID)
 	}
 	return release, true
 }

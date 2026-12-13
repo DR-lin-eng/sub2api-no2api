@@ -8,13 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"golang.org/x/sync/errgroup"
 )
 
 type opsUsageCoreResult struct {
-	points         []*service.OpsThroughputTrendPoint
-	histogram      *service.OpsLatencyHistogramResponse
+	points         []*domain.OpsThroughputTrendPoint
+	histogram      *domain.OpsLatencyHistogramResponse
 	successCount   int64
 	tokenConsumed  int64
 	currentSuccess int64
@@ -22,8 +23,8 @@ type opsUsageCoreResult struct {
 }
 
 type opsErrorCoreResult struct {
-	trend                *service.OpsErrorTrendResponse
-	distribution         *service.OpsErrorDistributionResponse
+	trend                *domain.OpsErrorTrendResponse
+	distribution         *domain.OpsErrorDistributionResponse
 	errorCountTotal      int64
 	businessLimitedCount int64
 	errorCountSLA        int64
@@ -37,12 +38,12 @@ type opsErrorCoreResult struct {
 // query and one error bucket query provide totals, current/peak rates and trends.
 func (r *opsRepository) GetDashboardCoreSnapshot(
 	ctx context.Context,
-	filter *service.OpsDashboardFilter,
+	filter *domain.OpsDashboardFilter,
 	bucketSeconds int,
 	includeThroughputTrend bool,
 	includeLatencyHistogram bool,
 	includeErrorDistribution bool,
-) (*service.OpsDashboardCoreSnapshot, error) {
+) (*ops.OpsDashboardCoreSnapshot, error) {
 	if r == nil || r.db == nil {
 		return nil, fmt.Errorf("nil ops repository")
 	}
@@ -57,10 +58,10 @@ func (r *opsRepository) GetDashboardCoreSnapshot(
 	end := filter.EndTime.UTC()
 	var usage *opsUsageCoreResult
 	var errorsResult *opsErrorCoreResult
-	var duration, ttft service.OpsPercentiles
-	var outputTPS *service.OpsOutputTPS
-	var byPlatform []*service.OpsThroughputPlatformBreakdownItem
-	var topGroups []*service.OpsThroughputGroupBreakdownItem
+	var duration, ttft domain.OpsPercentiles
+	var outputTPS *domain.OpsOutputTPS
+	var byPlatform []*domain.OpsThroughputPlatformBreakdownItem
+	var topGroups []*domain.OpsThroughputGroupBreakdownItem
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
@@ -79,8 +80,8 @@ func (r *opsRepository) GetDashboardCoreSnapshot(
 		var err error
 		duration, ttft, _, outputTPS, err = r.queryUsageLatencyMetrics(latencyCtx, filter, start, end, true)
 		if isQueryTimeoutErr(err) {
-			duration = service.OpsPercentiles{}
-			ttft = service.OpsPercentiles{}
+			duration = domain.OpsPercentiles{}
+			ttft = domain.OpsPercentiles{}
 			return nil
 		}
 		return err
@@ -129,7 +130,7 @@ func (r *opsRepository) GetDashboardCoreSnapshot(
 	}
 	requestCountTotal := usage.successCount + errorsResult.errorCountTotal
 	requestCountSLA := usage.successCount + errorsResult.errorCountSLA
-	overview := &service.OpsDashboardOverview{
+	overview := &domain.OpsDashboardOverview{
 		StartTime:                    start,
 		EndTime:                      end,
 		Platform:                     strings.TrimSpace(filter.Platform),
@@ -147,12 +148,12 @@ func (r *opsRepository) GetDashboardCoreSnapshot(
 		UpstreamErrorCountExcl429529: errorsResult.upstreamExcl429529,
 		Upstream429Count:             errorsResult.upstream429,
 		Upstream529Count:             errorsResult.upstream529,
-		QPS: service.OpsRateSummary{
+		QPS: domain.OpsRateSummary{
 			Current: roundTo1DP(float64(usage.currentSuccess+errorsResult.currentErrors) / 60),
 			Peak:    qpsPeak,
 			Avg:     roundTo1DP(float64(requestCountTotal) / windowSeconds),
 		},
-		TPS: service.OpsRateSummary{
+		TPS: domain.OpsRateSummary{
 			Current: roundTo1DP(float64(usage.currentTokens) / 60),
 			Peak:    tpsPeak,
 			Avg:     roundTo1DP(float64(usage.tokenConsumed) / windowSeconds),
@@ -162,9 +163,9 @@ func (r *opsRepository) GetDashboardCoreSnapshot(
 		TTFT:      ttft,
 	}
 
-	return &service.OpsDashboardCoreSnapshot{
+	return &ops.OpsDashboardCoreSnapshot{
 		Overview: overview,
-		ThroughputTrend: &service.OpsThroughputTrendResponse{
+		ThroughputTrend: &domain.OpsThroughputTrendResponse{
 			Bucket:     opsBucketLabel(bucketSeconds),
 			Points:     usage.points,
 			ByPlatform: byPlatform,
@@ -178,7 +179,7 @@ func (r *opsRepository) GetDashboardCoreSnapshot(
 
 func (r *opsRepository) queryOpsUsageCore(
 	ctx context.Context,
-	filter *service.OpsDashboardFilter,
+	filter *domain.OpsDashboardFilter,
 	start, end time.Time,
 	bucketSeconds int,
 	includeHistogram bool,
@@ -216,7 +217,7 @@ ORDER BY 1`
 	}
 	defer func() { _ = rows.Close() }()
 
-	result := &opsUsageCoreResult{points: make([]*service.OpsThroughputTrendPoint, 0, 128)}
+	result := &opsUsageCoreResult{points: make([]*domain.OpsThroughputTrendPoint, 0, 128)}
 	histogramCounts := make([]int64, len(latencyHistogramOrderedRanges))
 	for rows.Next() {
 		var bucket time.Time
@@ -238,7 +239,7 @@ ORDER BY 1`
 		result.tokenConsumed += tokens
 		result.currentSuccess += currentSuccess
 		result.currentTokens += currentTokens
-		result.points = append(result.points, &service.OpsThroughputTrendPoint{
+		result.points = append(result.points, &domain.OpsThroughputTrendPoint{
 			BucketStart:   bucket.UTC(),
 			RequestCount:  success,
 			TokenConsumed: tokens,
@@ -252,14 +253,14 @@ ORDER BY 1`
 	result.points = fillOpsThroughputBuckets(start, end, bucketSeconds, result.points)
 
 	if includeHistogram {
-		buckets := make([]*service.OpsLatencyHistogramBucket, 0, len(latencyHistogramOrderedRanges))
+		buckets := make([]*domain.OpsLatencyHistogramBucket, 0, len(latencyHistogramOrderedRanges))
 		var total int64
 		for index, label := range latencyHistogramOrderedRanges {
 			count := histogramCounts[index]
 			total += count
-			buckets = append(buckets, &service.OpsLatencyHistogramBucket{Range: label, Count: count})
+			buckets = append(buckets, &domain.OpsLatencyHistogramBucket{Range: label, Count: count})
 		}
-		result.histogram = &service.OpsLatencyHistogramResponse{
+		result.histogram = &domain.OpsLatencyHistogramResponse{
 			StartTime:     start,
 			EndTime:       end,
 			Platform:      strings.TrimSpace(filter.Platform),
@@ -273,7 +274,7 @@ ORDER BY 1`
 
 func (r *opsRepository) queryOpsErrorCore(
 	ctx context.Context,
-	filter *service.OpsDashboardFilter,
+	filter *domain.OpsDashboardFilter,
 	start, end time.Time,
 	bucketSeconds int,
 	includeDistribution bool,
@@ -313,10 +314,10 @@ ORDER BY 1, 2, 3`
 	defer func() { _ = rows.Close() }()
 
 	result := &opsErrorCoreResult{
-		trend: &service.OpsErrorTrendResponse{Bucket: opsBucketLabel(bucketSeconds), Points: make([]*service.OpsErrorTrendPoint, 0, 128)},
+		trend: &domain.OpsErrorTrendResponse{Bucket: opsBucketLabel(bucketSeconds), Points: make([]*domain.OpsErrorTrendPoint, 0, 128)},
 	}
 	if includeDistribution {
-		result.distribution = &service.OpsErrorDistributionResponse{Items: make([]*service.OpsErrorDistributionItem, 0, 16)}
+		result.distribution = &domain.OpsErrorDistributionResponse{Items: make([]*domain.OpsErrorDistributionItem, 0, 16)}
 	}
 	for rows.Next() {
 		var rowKind int
@@ -337,7 +338,7 @@ ORDER BY 1, 2, 3`
 			result.upstream429 += upstream429
 			result.upstream529 += upstream529
 			result.currentErrors += current
-			result.trend.Points = append(result.trend.Points, &service.OpsErrorTrendPoint{
+			result.trend.Points = append(result.trend.Points, &domain.OpsErrorTrendPoint{
 				BucketStart:                  bucket.Time.UTC(),
 				ErrorCountTotal:              total,
 				BusinessLimitedCount:         business,
@@ -349,7 +350,7 @@ ORDER BY 1, 2, 3`
 			continue
 		}
 		if result.distribution != nil && status.Valid && total > 0 {
-			result.distribution.Items = append(result.distribution.Items, &service.OpsErrorDistributionItem{
+			result.distribution.Items = append(result.distribution.Items, &domain.OpsErrorDistributionItem{
 				StatusCode:      int(status.Int64),
 				Total:           total,
 				SLA:             sla,
@@ -365,7 +366,7 @@ ORDER BY 1, 2, 3`
 	return result, nil
 }
 
-func finalizeOpsErrorDistribution(distribution *service.OpsErrorDistributionResponse) {
+func finalizeOpsErrorDistribution(distribution *domain.OpsErrorDistributionResponse) {
 	if distribution == nil {
 		return
 	}
@@ -382,8 +383,8 @@ func finalizeOpsErrorDistribution(distribution *service.OpsErrorDistributionResp
 }
 
 func mergeCoreErrorPoints(
-	throughput []*service.OpsThroughputTrendPoint,
-	errorPoints []*service.OpsErrorTrendPoint,
+	throughput []*domain.OpsThroughputTrendPoint,
+	errorPoints []*domain.OpsErrorTrendPoint,
 	bucketSeconds int,
 ) {
 	errorsByBucket := make(map[int64]int64, len(errorPoints))

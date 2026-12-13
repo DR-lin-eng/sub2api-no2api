@@ -6,14 +6,20 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
 
-func (h *GatewayHandler) forwardMessagesWithGroupFallback(c *gin.Context, req *messagesRequest, session messagesSession, subscription *service.UserSubscription) {
+func (h *GatewayHandler) forwardMessagesWithGroupFallback(c *gin.Context, req *messagesRequest, session messagesSession, subscription *domain.UserSubscription) {
 	group := messagesBillingGroup{key: req.key, subscription: subscription}
 	if req.key.Group != nil {
 		group.fallbackGroupID = req.key.Group.FallbackGroupIDOnInvalidRequest
@@ -23,10 +29,10 @@ func (h *GatewayHandler) forwardMessagesWithGroupFallback(c *gin.Context, req *m
 	c.Request = c.Request.WithContext(h.gatewayService.WithSingleAntigravityAccountGroupProbe(c.Request.Context(), group.key.GroupID))
 
 	// 可选：本请求新建的会话注册在换号/最终失败时按租约释放（默认关闭，保持空闲超时语义）。
-	var sessionLeases *service.SessionSlotLeases
+	var sessionLeases *gatewaycore.SessionSlotLeases
 	if h.gatewayService.SessionLimitReleaseOnFailureEnabled() {
-		sessionLeases = service.NewSessionSlotLeases()
-		c.Request = c.Request.WithContext(service.WithSessionSlotLeases(c.Request.Context(), sessionLeases))
+		sessionLeases = gatewaycore.NewSessionSlotLeases()
+		c.Request = c.Request.WithContext(gatewaycore.WithSessionSlotLeases(c.Request.Context(), sessionLeases))
 		defer h.gatewayService.ReleaseAllSessionSlotLeases(sessionLeases)
 	}
 
@@ -40,7 +46,7 @@ func (h *GatewayHandler) forwardMessagesWithGroupFallback(c *gin.Context, req *m
 }
 
 // forwardMessagesInGroup returns a new key only when fallback-group admission succeeds.
-func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesRequest, session messagesSession, group messagesBillingGroup, sessionLeases *service.SessionSlotLeases) *service.APIKey {
+func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesRequest, session messagesSession, group messagesBillingGroup, sessionLeases *gatewaycore.SessionSlotLeases) *domain.APIKey {
 	poolDenials := newCompositePoolPlatformDenials()
 	if compositePoolAttemptPolicyApplies(c, group.key) && h.rejectCompositePoolCyberSessionBlocked(c, group.key, req.body, req.model, cyberBlockFormatAnthropic) {
 		return nil
@@ -83,11 +89,11 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		if fallbackSelected {
 			schedulingCtx, schedulingGroupID = selectionCtx, schedulingKey.GroupID
 		}
-		if schedulingKey.Group != nil && schedulingKey.Group.Platform == service.PlatformComposite && account.Platform == service.PlatformOpenAI && !schedulingKey.Group.AllowMessagesDispatch {
+		if schedulingKey.Group != nil && schedulingKey.Group.Platform == domain.PlatformComposite && account.Platform == domain.PlatformOpenAI && !schedulingKey.Group.AllowMessagesDispatch {
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()
 			}
-			if service.GenericCompositePoolActive(selectionCtx) {
+			if approuting.GenericCompositePoolActive(selectionCtx) {
 				poolDenials.reject(account, compositePoolAttemptPolicyFailure{MessagesDispatchForbidden: true})
 				fs.ExcludeAccount(account.ID)
 				continue
@@ -119,15 +125,15 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		}
 		account = selection.Account
 		attemptReq := *req
-		attemptReq.poolAttempt = service.GenericCompositePoolActive(selectionCtx) || fallbackSelected
+		attemptReq.poolAttempt = approuting.GenericCompositePoolActive(selectionCtx) || fallbackSelected
 		attemptReq.forwardCtx = selectionCtx
 		if fallbackSelected {
 			attemptReq.billingMapping = &req.mapping
 		}
 		attemptReq.delegatedForward, attemptReq.delegatedOpenAIResult = false, nil
-		if service.GenericCompositePoolActive(selectionCtx) {
+		if approuting.GenericCompositePoolActive(selectionCtx) {
 			policy := evaluateCompositePoolAttemptPolicyForBillingGroup(selectionCtx, h.billingCacheService, h.openAIGatewayService, group.key, schedulingKey, group.subscription, account, req.model, false)
-			if account.Platform == service.PlatformOpenAI && !schedulingKey.Group.AllowMessagesDispatch {
+			if account.Platform == domain.PlatformOpenAI && !schedulingKey.Group.AllowMessagesDispatch {
 				policy.Failure.MessagesDispatchForbidden = true
 			}
 			if policy.Failure.denied() {
@@ -142,9 +148,9 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			}
 			attemptReq.forwardCtx, attemptReq.mapping = policy.AttemptCtx, policy.Mapping
 		}
-		if fallbackSelected && !service.GenericCompositePoolActive(selectionCtx) {
+		if fallbackSelected && !approuting.GenericCompositePoolActive(selectionCtx) {
 			model := req.model
-			if rewritten, ok := service.ResolvedUpstreamModelFromContext(selectionCtx); ok {
+			if rewritten, ok := approuting.ResolvedUpstreamModelFromContext(selectionCtx); ok {
 				model = rewritten
 			}
 			attemptReq.mapping, _ = h.gatewayService.ResolveChannelMappingAndRestrict(selectionCtx, schedulingKey.GroupID, model)
@@ -160,7 +166,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			if accountRelease != nil {
 				accountRelease()
 			}
-			service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+			ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalPolicyDenied)
 			h.handleStreamingAwareError(c, http.StatusForbidden, "permission_error", policyErr.Error(), req.streamStarted)
 			return nil
 		}
@@ -181,18 +187,18 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		}
 		if err != nil {
 			// Beta policy block: return 400 immediately, no failover
-			var betaBlockedErr *service.BetaBlockedError
+			var betaBlockedErr *gatewaycore.BetaBlockedError
 			if errors.As(err, &betaBlockedErr) {
-				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+				ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalPolicyDenied)
 				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", betaBlockedErr.Message)
 				return nil
 			}
 
-			var promptTooLongErr *service.PromptTooLongError
+			var promptTooLongErr *antigravityupstream.PromptTooLongError
 			if errors.As(err, &promptTooLongErr) {
 				return h.resolveMessagesFallbackGroup(c, req, group, account, promptTooLongErr)
 			}
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if h.retryMessagesAccount(c, req, fs, account, account.Platform, writerSizeBeforeForward, failoverErr, sessionLeases) {
 					continue
@@ -215,7 +221,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 	}
 }
 
-func (h *GatewayHandler) resolveMessagesFallbackGroup(c *gin.Context, req *messagesRequest, group messagesBillingGroup, account *service.Account, promptTooLongErr *service.PromptTooLongError) *service.APIKey {
+func (h *GatewayHandler) resolveMessagesFallbackGroup(c *gin.Context, req *messagesRequest, group messagesBillingGroup, account *domain.Account, promptTooLongErr *antigravityupstream.PromptTooLongError) *domain.APIKey {
 	req.log.Warn("gateway.prompt_too_long_from_antigravity",
 		zap.Any("current_group_id", group.key.GroupID),
 		zap.Any("fallback_group_id", group.fallbackGroupID),
@@ -228,8 +234,8 @@ func (h *GatewayHandler) resolveMessagesFallbackGroup(c *gin.Context, req *messa
 			_ = h.antigravityGatewayService.WriteMappedClaudeError(c, account, promptTooLongErr.StatusCode, promptTooLongErr.RequestID, promptTooLongErr.Body)
 			return nil
 		}
-		if fallbackGroup.Platform != service.PlatformAnthropic ||
-			fallbackGroup.SubscriptionType == service.SubscriptionTypeSubscription ||
+		if fallbackGroup.Platform != domain.PlatformAnthropic ||
+			fallbackGroup.SubscriptionType == domain.SubscriptionTypeSubscription ||
 			fallbackGroup.FallbackGroupIDOnInvalidRequest != nil {
 			req.log.Warn("gateway.fallback_group_invalid",
 				zap.Int64("fallback_group_id", fallbackGroup.ID),
@@ -240,7 +246,7 @@ func (h *GatewayHandler) resolveMessagesFallbackGroup(c *gin.Context, req *messa
 			return nil
 		}
 		fallbackAPIKey := cloneAPIKeyWithGroup(req.key, fallbackGroup)
-		if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), fallbackAPIKey.User, fallbackAPIKey, fallbackGroup, nil, service.PlatformFromAPIKey(fallbackAPIKey)); err != nil {
+		if err := h.billingCacheService.CheckBillingEligibility(c.Request.Context(), fallbackAPIKey.User, fallbackAPIKey, fallbackGroup, nil, gatewaycore.PlatformFromAPIKey(fallbackAPIKey)); err != nil {
 			status, code, message, retryAfter := billingErrorDetails(err)
 			if retryAfter > 0 {
 				c.Header("Retry-After", strconv.Itoa(retryAfter))
@@ -249,7 +255,7 @@ func (h *GatewayHandler) resolveMessagesFallbackGroup(c *gin.Context, req *messa
 			return nil
 		}
 		// 兜底重试按"直接请求兜底分组"处理：清除强制平台，允许按分组平台调度
-		ctx := context.WithValue(service.WithoutCompositeRouteContext(c.Request.Context()), ctxkey.ForcePlatform, "")
+		ctx := context.WithValue(approuting.WithoutCompositeRouteContext(c.Request.Context()), ctxkey.ForcePlatform, "")
 		c.Request = c.Request.WithContext(ctx)
 
 		return fallbackAPIKey
@@ -258,7 +264,7 @@ func (h *GatewayHandler) resolveMessagesFallbackGroup(c *gin.Context, req *messa
 	return nil
 }
 
-func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequest, session messagesSession, subscription *service.UserSubscription) {
+func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequest, session messagesSession, subscription *domain.UserSubscription) {
 	fs := NewFailoverState(h.maxAccountSwitchesGemini, session.bound)
 	c.Request = c.Request.WithContext(h.gatewayService.WithSingleAntigravityAccountGroupProbe(c.Request.Context(), req.key.GroupID))
 	group := messagesBillingGroup{key: req.key, subscription: subscription}
@@ -284,17 +290,17 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 		}
 		account := selection.Account
 		// 转发请求 - 根据账号平台分流
-		var result *service.ForwardResult
+		var result *domain.ForwardResult
 		requestCtx := c.Request.Context()
 		if fs.SwitchCount > 0 {
-			requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
+			requestCtx = domain.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
 		}
 		// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
 		if req.mapping.Mapped {
-			requestCtx = service.WithGatewaySchedulingModel(requestCtx, req.model)
+			requestCtx = appscheduler.WithGatewaySchedulingModel(requestCtx, req.model)
 		}
 		writerSizeBeforeForward := c.Writer.Size()
-		if account.Platform == service.PlatformAntigravity {
+		if account.Platform == domain.PlatformAntigravity {
 			result, err = h.antigravityGatewayService.ForwardGemini(
 				requestCtx,
 				c,
@@ -304,7 +310,7 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 				req.stream,
 				req.body,
 				session.bound,
-				service.WithForwardGeminiSession(derefGroupID(req.key.GroupID), session.key),
+				antigravityupstream.WithForwardGeminiSession(derefGroupID(req.key.GroupID), session.key),
 			)
 		} else {
 			result, err = h.geminiCompatService.Forward(requestCtx, c, account, req.body)
@@ -314,9 +320,9 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 		}
 		if err != nil {
 
-			var failoverErr *service.UpstreamFailoverError
+			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
-				if h.retryMessagesAccount(c, req, fs, account, service.PlatformGemini, writerSizeBeforeForward, failoverErr, nil) {
+				if h.retryMessagesAccount(c, req, fs, account, domain.PlatformGemini, writerSizeBeforeForward, failoverErr, nil) {
 					continue
 				}
 				return
@@ -331,7 +337,7 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 	}
 }
 
-func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesRequest, session messagesSession, account *service.Account, attemptParsedReq *service.ParsedRequest, fs *FailoverState, releaseAccount func()) (*service.ForwardResult, int, error, bool) {
+func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesRequest, session messagesSession, account *domain.Account, attemptParsedReq *gatewayprotocol.ParsedRequest, fs *FailoverState, releaseAccount func()) (*domain.ForwardResult, int, error, bool) {
 	if releaseAccount != nil {
 		defer releaseAccount()
 	}
@@ -361,29 +367,29 @@ func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesReques
 
 	// 转发请求 - 根据账号平台分流
 	c.Set("parsed_request", attemptParsedReq)
-	var result *service.ForwardResult
+	var result *domain.ForwardResult
 	var err error
 	requestCtx := req.forwardCtx
 	if requestCtx == nil {
 		requestCtx = c.Request.Context()
 	}
 	if fs.SwitchCount > 0 {
-		requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
+		requestCtx = domain.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
 	}
 	if fs.ForceCacheBilling {
-		requestCtx = service.WithForceCacheBilling(requestCtx)
+		requestCtx = gatewaycore.WithForceCacheBilling(requestCtx)
 	}
 	// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
 	writerSizeBeforeForward := c.Writer.Size()
 	if req.poolAttempt && compositePoolAccountDelegatesToOpenAI(account) {
 		req.delegatedForward = true
 		if h.openAIGatewayService == nil {
-			return nil, writerSizeBeforeForward, service.ErrNoAvailableAccounts, true
+			return nil, writerSizeBeforeForward, domain.ErrNoAvailableAccounts, true
 		}
 		req.delegatedOpenAIResult, err = h.openAIGatewayService.ForwardAsAnthropic(requestCtx, c, account, attemptBody, "", "")
 		result = adaptOpenAIForwardResultToForwardResult(req.delegatedOpenAIResult)
 		h.recordDelegatedCyberPolicyIfMarked(requestCtx, c, req.key, account, nil, req.model, attemptBody, err != nil, req.mapping)
-	} else if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
+	} else if account.Platform == domain.PlatformAntigravity && account.Type != domain.AccountTypeAPIKey {
 		result, err = h.antigravityGatewayService.Forward(requestCtx, c, account, attemptBody, session.bound)
 	} else {
 		result, err = h.gatewayService.Forward(requestCtx, c, account, attemptParsedReq)
@@ -392,7 +398,7 @@ func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesReques
 	return result, writerSizeBeforeForward, err, true
 }
 
-func (h *GatewayHandler) acquireMessagesUserQueue(c *gin.Context, req *messagesRequest, account *service.Account, attemptParsedReq *service.ParsedRequest) func() {
+func (h *GatewayHandler) acquireMessagesUserQueue(c *gin.Context, req *messagesRequest, account *domain.Account, attemptParsedReq *gatewayprotocol.ParsedRequest) func() {
 	var queueRelease func()
 	umqMode := h.getUserMsgQueueMode(account, attemptParsedReq)
 

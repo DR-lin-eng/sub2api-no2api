@@ -234,6 +234,10 @@ func (s *OpenAIGatewayService) runOpenAICodexAutoProbeSweep(ctx context.Context,
 		now = time.Now()
 	}
 
+	if processCodexProbeBudget.coolingDown() {
+		return
+	}
+
 	due := make([]openAICodexAutoProbeTarget, 0, openAICodexAutoProbeMaxConcurrent)
 	s.codexAutoProbeMu.Lock()
 	if ctx.Err() != nil || s.codexAutoProbeStopped.Load() {
@@ -411,13 +415,7 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnState(ctx context.Context, ta
 		attemptsWG.Add(1)
 		go func() {
 			defer attemptsWG.Done()
-			var state string
-			var probeErr error
-			if usesHTTP {
-				state, probeErr = s.probeOpenAICodexTurnStateViaHTTP(probeCtx, account, target.Model)
-			} else {
-				state, probeErr = s.probeOpenAICodexTurnStateViaAccountRoute(probeCtx, account, target.Model)
-			}
+			state, probeErr := s.runCodexProbeAttempt(probeCtx, account, target.Model, usesHTTP, nil)
 			results <- probeResult{attempt: attempt, state: state, err: probeErr}
 		}()
 	}
@@ -522,15 +520,7 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaDedicatedProxy(
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if usesHTTP {
-				state, probeErr := s.probeOpenAICodexTurnStateViaHTTPProxy(probeCtx, account, target.Model, selected)
-				results <- struct {
-					state string
-					err   error
-				}{state: state, err: probeErr}
-				return
-			}
-			state, probeErr := s.probeOpenAICodexTurnStateViaProxy(probeCtx, account, target.Model, selected)
+			state, probeErr := s.runCodexProbeAttempt(probeCtx, account, target.Model, usesHTTP, selected)
 			results <- struct {
 				state string
 				err   error
@@ -598,13 +588,7 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaProxyPool(
 		wg.Add(1)
 		go func(proxy domain.Proxy) {
 			defer wg.Done()
-			var state string
-			var probeErr error
-			if usesHTTP {
-				state, probeErr = s.probeOpenAICodexTurnStateViaHTTPProxy(probeCtx, account, target.Model, &proxy)
-			} else {
-				state, probeErr = s.probeOpenAICodexTurnStateViaProxy(probeCtx, account, target.Model, &proxy)
-			}
+			state, probeErr := s.runCodexProbeAttempt(probeCtx, account, target.Model, usesHTTP, &proxy)
 			results <- result{proxy: proxy, state: state, err: probeErr}
 		}(proxy)
 	}
@@ -637,9 +621,7 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaHTTP(
 	if s == nil || s.httpUpstream == nil {
 		return "", errors.New("http turn state probe transport is unavailable")
 	}
-	attemptCtx, cancel := context.WithTimeout(ctx, openAICodexAutoProbeAttemptTimeout)
-	defer cancel()
-	token, _, err := s.GetAccessToken(attemptCtx, account)
+	token, _, err := s.GetAccessToken(ctx, account)
 	if err != nil {
 		return "", fmt.Errorf("get access token: %w", err)
 	}
@@ -665,7 +647,7 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaHTTP(
 		Body:   http.NoBody,
 	}
 	probeContext := &gin.Context{Request: probeRequest}
-	request, err := s.buildUpstreamRequest(attemptCtx, probeContext, account, payload, token, true, "turn-state-probe-"+uuid.NewString(), true)
+	request, err := s.buildUpstreamRequest(ctx, probeContext, account, payload, token, true, "turn-state-probe-"+uuid.NewString(), true)
 	if err != nil {
 		return "", fmt.Errorf("build http turn state probe: %w", err)
 	}
@@ -681,11 +663,11 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaHTTP(
 		defer func() { _ = response.Body.Close() }()
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return "", fmt.Errorf("http turn state probe status=%d", response.StatusCode)
+		return "", codexProbeStatusError(response.StatusCode, fmt.Errorf("http turn state probe status=%d", response.StatusCode))
 	}
 	state := extractOpenAICodexTurnState(response.Header)
 	characters := openAICodexTurnStateCharacterCount(state)
-	targetLength := s.codexAutoTurnStateTargetLength(attemptCtx)
+	targetLength := s.codexAutoTurnStateTargetLength(ctx)
 	if characters != targetLength || len(state) > appsettings.CodexTurnStateMaxValueBytes || !httpguts.ValidHeaderFieldValue(state) {
 		return "", fmt.Errorf("turn state has %d characters (want %d) or is not a valid bounded header", characters, targetLength)
 	}
@@ -700,9 +682,7 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaHTTPProxy(ctx context
 	if proxy == nil {
 		return "", errors.New("proxy is nil")
 	}
-	attemptCtx, cancel := context.WithTimeout(ctx, openAICodexAutoProbeAttemptTimeout)
-	defer cancel()
-	token, _, err := s.GetAccessToken(attemptCtx, account)
+	token, _, err := s.GetAccessToken(ctx, account)
 	if err != nil {
 		return "", fmt.Errorf("get access token: %w", err)
 	}
@@ -714,7 +694,7 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaHTTPProxy(ctx context
 		return "", err
 	}
 	ginRequest := &http.Request{Method: http.MethodPost, URL: &url.URL{Path: "/v1/responses"}, Header: make(http.Header), Body: http.NoBody}
-	request, err := s.buildUpstreamRequest(attemptCtx, &gin.Context{Request: ginRequest}, account, payload, token, true, "turn-state-probe-"+uuid.NewString(), true)
+	request, err := s.buildUpstreamRequest(ctx, &gin.Context{Request: ginRequest}, account, payload, token, true, "turn-state-probe-"+uuid.NewString(), true)
 	if err != nil {
 		return "", err
 	}
@@ -734,11 +714,11 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaHTTPProxy(ctx context
 		defer func() { _ = response.Body.Close() }()
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", fmt.Errorf("dedicated proxy probe status=%d", response.StatusCode)
+		return "", codexProbeStatusError(response.StatusCode, fmt.Errorf("dedicated proxy probe status=%d", response.StatusCode))
 	}
 	state := extractOpenAICodexTurnState(response.Header)
-	if openAICodexTurnStateCharacterCount(state) != s.codexAutoTurnStateTargetLength(attemptCtx) || len(state) > appsettings.CodexTurnStateMaxValueBytes || !httpguts.ValidHeaderFieldValue(state) {
-		return "", fmt.Errorf("turn state has %d characters (want %d)", openAICodexTurnStateCharacterCount(state), s.codexAutoTurnStateTargetLength(attemptCtx))
+	if openAICodexTurnStateCharacterCount(state) != s.codexAutoTurnStateTargetLength(ctx) || len(state) > appsettings.CodexTurnStateMaxValueBytes || !httpguts.ValidHeaderFieldValue(state) {
+		return "", fmt.Errorf("turn state has %d characters (want %d)", openAICodexTurnStateCharacterCount(state), s.codexAutoTurnStateTargetLength(ctx))
 	}
 	return state, nil
 }
@@ -747,23 +727,21 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaProxy(ctx context.Con
 	if account == nil || proxy == nil {
 		return "", errors.New("account or proxy is nil")
 	}
-	attemptCtx, cancel := context.WithTimeout(ctx, openAICodexAutoProbeAttemptTimeout)
-	defer cancel()
-	token, _, err := s.GetAccessToken(attemptCtx, account)
+	token, _, err := s.GetAccessToken(ctx, account)
 	if err != nil {
 		return "", fmt.Errorf("get access token: %w", err)
 	}
 	decision := domain.OpenAIWSProtocolDecision{Transport: domain.OpenAIUpstreamTransportResponsesWebsocketV2}
-	headers, _, err := s.buildOpenAIWSHeaders(attemptCtx, nil, account, token, decision, true, "", "", "turn-state-probe-"+uuid.NewString(), model, "")
+	headers, _, err := s.buildOpenAIWSHeaders(ctx, nil, account, token, decision, true, "", "", "turn-state-probe-"+uuid.NewString(), model, "")
 	if err != nil {
 		return "", fmt.Errorf("build websocket headers: %w", err)
 	}
 	headers.Del(gatewayprotocol.OpenAICodexTurnStateHeader)
-	headers, err = s.refreshOpenAIAgentIdentityHeaders(attemptCtx, account, headers)
+	headers, err = s.refreshOpenAIAgentIdentityHeaders(ctx, account, headers)
 	if err != nil {
 		return "", fmt.Errorf("refresh authentication headers: %w", err)
 	}
-	wsURL, err := s.buildOpenAIResponsesWSURLWithContext(attemptCtx, account)
+	wsURL, err := s.buildOpenAIResponsesWSURLWithContext(ctx, account)
 	if err != nil {
 		return "", fmt.Errorf("build websocket url: %w", err)
 	}
@@ -771,38 +749,38 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaProxy(ctx context.Con
 	proxyID := proxy.ID
 	routeAccount.ProxyID = &proxyID
 	routeAccount.Proxy = proxy
-	conn, statusCode, responseHeaders, err := openaiws.DialOpenAIWSRouteWithProfile(s.getOpenAIWSPassthroughDialer(), attemptCtx, wsURL, headers, platformegress.ExternalProxyRoute(proxy.URL()), s.resolveTLSProfile(&routeAccount))
+	conn, statusCode, responseHeaders, err := openaiws.DialOpenAIWSRouteWithProfile(s.getOpenAIWSPassthroughDialer(), ctx, wsURL, headers, platformegress.ExternalProxyRoute(proxy.URL()), s.resolveTLSProfile(&routeAccount))
 	if err != nil {
-		return "", fmt.Errorf("dial websocket status=%d: %w", statusCode, err)
+		return "", codexProbeStatusError(statusCode, fmt.Errorf("dial websocket status=%d: %w", statusCode, err))
 	}
 	defer func() { _ = conn.Close() }()
 	state := extractOpenAICodexTurnState(responseHeaders)
 	payload := map[string]any{"type": "response.create", "model": strings.TrimSpace(model), "input": []any{}, "instructions": openai.CodexBaseInstructionsForModel(model), "store": false, "stream": true, "generate": false}
-	if err := conn.WriteJSON(attemptCtx, payload); err != nil {
+	if err := conn.WriteJSON(ctx, payload); err != nil {
 		return "", fmt.Errorf("write zero-output ping: %w", err)
 	}
 	for event := 0; event < openAICodexAutoProbeMaxEvents; event++ {
-		message, readErr := conn.ReadMessage(attemptCtx)
+		message, readErr := conn.ReadMessage(ctx)
 		if readErr != nil {
 			return "", fmt.Errorf("read zero-output ping: %w", readErr)
 		}
-		s.observeCodexEncryptedContentPayload(attemptCtx, nil, account, model, message, "turn_state_probe")
+		s.observeCodexEncryptedContentPayload(ctx, nil, account, model, message, "turn_state_probe")
 		if metadataState := strings.TrimSpace(gjson.GetBytes(message, "headers.x-codex-turn-state").String()); metadataState != "" {
 			state = metadataState
 		}
 		eventType, _, _ := openaiws.ParseOpenAIWSEventEnvelope(message)
 		if eventType == "error" {
-			return "", fmt.Errorf("zero-output ping error: %s", upstreamerror.InternalExtractUpstreamErrorMessage(message))
+			return "", codexProbeEventError(message, fmt.Errorf("zero-output ping error: %s", upstreamerror.InternalExtractUpstreamErrorMessage(message)))
 		}
 		if !openaiws.IsOpenAIWSTerminalEvent(eventType) {
 			continue
 		}
 		terminal := openaiws.NormalizeOpenAIWSTerminalEvent(eventType)
 		if terminal != "response.completed" && terminal != "response.done" {
-			return "", fmt.Errorf("zero-output ping ended with %s", terminal)
+			return "", codexProbeEventError(message, fmt.Errorf("zero-output ping ended with %s", terminal))
 		}
 		characters := openAICodexTurnStateCharacterCount(state)
-		targetLength := s.codexAutoTurnStateTargetLength(attemptCtx)
+		targetLength := s.codexAutoTurnStateTargetLength(ctx)
 		if characters != targetLength || len(state) > appsettings.CodexTurnStateMaxValueBytes || !httpguts.ValidHeaderFieldValue(state) {
 			return "", fmt.Errorf("turn state has %d characters (want %d) or is not a valid bounded header", characters, targetLength)
 		}
@@ -823,15 +801,13 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaAccountRoute(
 	if account == nil {
 		return "", errors.New("account is nil")
 	}
-	attemptCtx, cancel := context.WithTimeout(ctx, openAICodexAutoProbeAttemptTimeout)
-	defer cancel()
-	token, _, err := s.GetAccessToken(attemptCtx, account)
+	token, _, err := s.GetAccessToken(ctx, account)
 	if err != nil {
 		return "", fmt.Errorf("get access token: %w", err)
 	}
 	decision := domain.OpenAIWSProtocolDecision{Transport: domain.OpenAIUpstreamTransportResponsesWebsocketV2}
 	headers, _, err := s.buildOpenAIWSHeaders(
-		attemptCtx,
+		ctx,
 		nil,
 		account,
 		token,
@@ -847,24 +823,24 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaAccountRoute(
 		return "", fmt.Errorf("build websocket headers: %w", err)
 	}
 	headers.Del(openaiws.OpenAIWSTurnStateHeader)
-	headers, err = s.refreshOpenAIAgentIdentityHeaders(attemptCtx, account, headers)
+	headers, err = s.refreshOpenAIAgentIdentityHeaders(ctx, account, headers)
 	if err != nil {
 		return "", fmt.Errorf("refresh authentication headers: %w", err)
 	}
-	wsURL, err := s.buildOpenAIResponsesWSURLWithContext(attemptCtx, account, token)
+	wsURL, err := s.buildOpenAIResponsesWSURLWithContext(ctx, account, token)
 	if err != nil {
 		return "", fmt.Errorf("build websocket url: %w", err)
 	}
 	conn, statusCode, responseHeaders, err := openaiws.DialOpenAIWSRouteWithProfile(
 		s.getOpenAIWSPassthroughDialer(),
-		attemptCtx,
+		ctx,
 		wsURL,
 		headers,
 		account.EgressRoute(),
 		s.resolveTLSProfile(account),
 	)
 	if err != nil {
-		return "", fmt.Errorf("dial websocket status=%d: %w", statusCode, err)
+		return "", codexProbeStatusError(statusCode, fmt.Errorf("dial websocket status=%d: %w", statusCode, err))
 	}
 	defer func() { _ = conn.Close() }()
 
@@ -878,31 +854,31 @@ func (s *OpenAIGatewayService) probeOpenAICodexTurnStateViaAccountRoute(
 		"stream":       true,
 		"generate":     false,
 	}
-	if err := conn.WriteJSON(attemptCtx, payload); err != nil {
+	if err := conn.WriteJSON(ctx, payload); err != nil {
 		return "", fmt.Errorf("write zero-output ping: %w", err)
 	}
 	for event := 0; event < openAICodexAutoProbeMaxEvents; event++ {
-		message, readErr := conn.ReadMessage(attemptCtx)
+		message, readErr := conn.ReadMessage(ctx)
 		if readErr != nil {
 			return "", fmt.Errorf("read zero-output ping: %w", readErr)
 		}
-		s.observeCodexEncryptedContentPayload(attemptCtx, nil, account, model, message, "turn_state_probe")
+		s.observeCodexEncryptedContentPayload(ctx, nil, account, model, message, "turn_state_probe")
 		if metadataState := strings.TrimSpace(gjson.GetBytes(message, "headers.x-codex-turn-state").String()); metadataState != "" {
 			state = metadataState
 		}
 		eventType, _, _ := openaiws.ParseOpenAIWSEventEnvelope(message)
 		if eventType == "error" {
-			return "", fmt.Errorf("zero-output ping error: %s", upstreamerror.InternalExtractUpstreamErrorMessage(message))
+			return "", codexProbeEventError(message, fmt.Errorf("zero-output ping error: %s", upstreamerror.InternalExtractUpstreamErrorMessage(message)))
 		}
 		if !openaiws.IsOpenAIWSTerminalEvent(eventType) {
 			continue
 		}
 		terminal := openaiws.NormalizeOpenAIWSTerminalEvent(eventType)
 		if terminal != "response.completed" && terminal != "response.done" {
-			return "", fmt.Errorf("zero-output ping ended with %s", terminal)
+			return "", codexProbeEventError(message, fmt.Errorf("zero-output ping ended with %s", terminal))
 		}
 		characters := openAICodexTurnStateCharacterCount(state)
-		targetLength := s.codexAutoTurnStateTargetLength(attemptCtx)
+		targetLength := s.codexAutoTurnStateTargetLength(ctx)
 		if characters != targetLength || len(state) > appsettings.CodexTurnStateMaxValueBytes || !httpguts.ValidHeaderFieldValue(state) {
 			return "", fmt.Errorf("turn state has %d characters (want %d) or is not a valid bounded header", characters, targetLength)
 		}

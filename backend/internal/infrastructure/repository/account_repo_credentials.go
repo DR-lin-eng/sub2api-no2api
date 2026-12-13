@@ -8,7 +8,8 @@ import (
 	"time"
 
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
@@ -27,7 +28,7 @@ func (r *accountRepository) UpdateLastUsed(ctx context.Context, id int64) error 
 			strconv.FormatInt(id, 10): now.Unix(),
 		},
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountLastUsed, &id, nil, payload); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountLastUsed, &id, nil, payload); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue last used failed: account=%d err=%v", id, err)
 	}
 	return nil
@@ -62,7 +63,7 @@ func (r *accountRepository) BatchUpdateLastUsed(ctx context.Context, updates map
 		lastUsedPayload[strconv.FormatInt(id, 10)] = ts.Unix()
 	}
 	payload := map[string]any{"last_used": lastUsedPayload}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountLastUsed, nil, nil, payload); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountLastUsed, nil, nil, payload); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue batch last used failed: err=%v", err)
 	}
 	return nil
@@ -71,14 +72,14 @@ func (r *accountRepository) BatchUpdateLastUsed(ctx context.Context, updates map
 func (r *accountRepository) SetError(ctx context.Context, id int64, errorMsg string) error {
 	_, err := r.client.Account.Update().
 		Where(dbaccount.IDEQ(id)).
-		SetStatus(service.StatusError).
+		SetStatus(domain.StatusError).
 		SetErrorMessage(errorMsg).
 		SetSchedulable(false).
 		Save(ctx)
 	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue set error failed: account=%d err=%v", id, err)
 	}
 	r.syncSchedulerAccountSnapshot(ctx, id)
@@ -88,7 +89,7 @@ func (r *accountRepository) SetError(ctx context.Context, id int64, errorMsg str
 func (r *accountRepository) SetGrokCredentialErrorIfMatch(
 	ctx context.Context,
 	id int64,
-	snapshot service.GrokCredentialMutationSnapshot,
+	snapshot ports.GrokCredentialMutationSnapshot,
 	errorMsg string,
 ) (bool, error) {
 	result, err := r.sql.ExecContext(ctx, `
@@ -119,9 +120,9 @@ func (r *accountRepository) SetGrokCredentialErrorIfMatch(
 		)
 		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
 		SELECT $10, updated.id, NULL, NULL FROM updated
-	`, service.StatusError, errorMsg, id, service.StatusActive, service.PlatformGrok, service.AccountTypeOAuth,
-		snapshot.CredentialsJSON, snapshot.ProxyID, string(service.GrokCredentialReasonProxyInvalid),
-		service.SchedulerOutboxEventAccountChanged)
+	`, domain.StatusError, errorMsg, id, domain.StatusActive, domain.PlatformGrok, domain.AccountTypeOAuth,
+		snapshot.CredentialsJSON, snapshot.ProxyID, string(domain.GrokCredentialReasonProxyInvalid),
+		domain.SchedulerOutboxEventAccountChanged)
 	if err != nil {
 		return false, err
 	}
@@ -170,14 +171,14 @@ func (r *accountRepository) SetGrokOAuthErrorIfCredentialsUnchanged(
 		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
 		SELECT $8, updated.id, NULL, NULL FROM updated
 	`,
-		service.StatusError,
+		domain.StatusError,
 		errorMsg,
 		id,
-		service.PlatformGrok,
-		service.AccountTypeOAuth,
-		service.StatusActive,
+		domain.PlatformGrok,
+		domain.AccountTypeOAuth,
+		domain.StatusActive,
 		string(expectedJSON),
-		service.SchedulerOutboxEventAccountChanged,
+		domain.SchedulerOutboxEventAccountChanged,
 	)
 	if err != nil {
 		return false, err
@@ -205,7 +206,7 @@ func (r *accountRepository) UpdateGrokOAuthCredentialsIfUnchanged(
 	expectedProxyID *int64,
 	credentials map[string]any,
 ) (bool, error) {
-	return r.updateOAuthCredentialsIfUnchanged(ctx, id, service.PlatformGrok, expectedCredentials, expectedProxyID, credentials)
+	return r.updateOAuthCredentialsIfUnchanged(ctx, id, domain.PlatformGrok, expectedCredentials, expectedProxyID, credentials)
 }
 
 // UpdateOpenAIOAuthCredentialsIfUnchanged preserves a completed token rotation
@@ -217,7 +218,7 @@ func (r *accountRepository) UpdateOpenAIOAuthCredentialsIfUnchanged(
 	expectedProxyID *int64,
 	credentials map[string]any,
 ) (bool, error) {
-	return r.updateOAuthCredentialsIfUnchanged(ctx, id, service.PlatformOpenAI, expectedCredentials, expectedProxyID, credentials)
+	return r.updateOAuthCredentialsIfUnchanged(ctx, id, domain.PlatformOpenAI, expectedCredentials, expectedProxyID, credentials)
 }
 
 func (r *accountRepository) updateOAuthCredentialsIfUnchanged(
@@ -259,10 +260,10 @@ func (r *accountRepository) updateOAuthCredentialsIfUnchanged(
 		string(credentialsJSON),
 		id,
 		platform,
-		service.AccountTypeOAuth,
+		domain.AccountTypeOAuth,
 		string(expectedJSON),
 		expectedProxyID,
-		service.SchedulerOutboxEventAccountChanged,
+		domain.SchedulerOutboxEventAccountChanged,
 	)
 	if err != nil {
 		return false, err
@@ -315,15 +316,15 @@ func (r *accountRepository) SetGrokOAuthRefreshErrorIfCredentialsUnchanged(
 		INSERT INTO scheduler_outbox (event_type, account_id, group_id, payload)
 		SELECT $9, updated.id, NULL, NULL FROM updated
 	`,
-		service.StatusError,
+		domain.StatusError,
 		errorMsg,
 		id,
-		service.PlatformGrok,
-		service.AccountTypeOAuth,
-		service.StatusActive,
+		domain.PlatformGrok,
+		domain.AccountTypeOAuth,
+		domain.StatusActive,
 		string(expectedJSON),
 		expectedProxyID,
-		service.SchedulerOutboxEventAccountChanged,
+		domain.SchedulerOutboxEventAccountChanged,
 	)
 	if err != nil {
 		return false, err
@@ -379,12 +380,12 @@ func (r *accountRepository) SetGrokOAuthRefreshTempUnschedulableIfCredentialsUnc
 		until,
 		reason,
 		id,
-		service.PlatformGrok,
-		service.AccountTypeOAuth,
-		service.StatusActive,
+		domain.PlatformGrok,
+		domain.AccountTypeOAuth,
+		domain.StatusActive,
 		string(expectedJSON),
 		expectedProxyID,
-		service.SchedulerOutboxEventAccountChanged,
+		domain.SchedulerOutboxEventAccountChanged,
 	)
 	if err != nil {
 		return false, err

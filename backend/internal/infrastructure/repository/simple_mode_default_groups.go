@@ -6,7 +6,8 @@ import (
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/ent/group"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
 const simpleModeDefaultGroupDescription = "Auto-created default group"
@@ -21,11 +22,11 @@ func ensureSimpleModeDefaultGroups(ctx context.Context, client *dbent.Client) er
 	}
 
 	requiredByPlatform := map[string]int{
-		service.PlatformAnthropic:   1,
-		service.PlatformOpenAI:      1,
-		service.PlatformGemini:      1,
-		service.PlatformAntigravity: 2,
-		service.PlatformGrok:        1,
+		domain.PlatformAnthropic:   1,
+		domain.PlatformOpenAI:      1,
+		domain.PlatformGemini:      1,
+		domain.PlatformAntigravity: 2,
+		domain.PlatformGrok:        1,
 	}
 
 	for platform, minCount := range requiredByPlatform {
@@ -36,7 +37,7 @@ func ensureSimpleModeDefaultGroups(ctx context.Context, client *dbent.Client) er
 			return fmt.Errorf("count groups for platform %s: %w", platform, err)
 		}
 
-		if platform == service.PlatformAntigravity {
+		if platform == domain.PlatformAntigravity {
 			if count < minCount {
 				for i := count; i < minCount; i++ {
 					name := fmt.Sprintf("%s-default-%d", platform, i+1)
@@ -73,11 +74,11 @@ func createGroupIfNotExists(ctx context.Context, client *dbent.Client, name, pla
 		SetName(name).
 		SetDescription(simpleModeDefaultGroupDescription).
 		SetPlatform(platform).
-		SetStatus(service.StatusActive).
-		SetSubscriptionType(service.SubscriptionTypeStandard).
+		SetStatus(domain.StatusActive).
+		SetSubscriptionType(domain.SubscriptionTypeStandard).
 		SetRateMultiplier(1.0).
 		SetIsExclusive(false).
-		SetAllowImageGeneration(service.DefaultAllowImageGenerationForPlatform(platform)).
+		SetAllowImageGeneration(appadmin.DefaultAllowImageGenerationForPlatform(platform)).
 		Save(ctx)
 	if err != nil {
 		if dbent.IsConstraintError(err) {
@@ -92,10 +93,10 @@ func createGroupIfNotExists(ctx context.Context, client *dbent.Client, name, pla
 func backfillSimpleModeGrokDefaultImageGeneration(ctx context.Context, client *dbent.Client) error {
 	_, err := client.Group.Update().
 		Where(
-			group.NameEQ(service.PlatformGrok+"-default"),
-			group.PlatformEQ(service.PlatformGrok),
+			group.NameEQ(domain.PlatformGrok+"-default"),
+			group.PlatformEQ(domain.PlatformGrok),
 			group.DescriptionEQ(simpleModeDefaultGroupDescription),
-			group.StatusEQ(service.StatusActive),
+			group.StatusEQ(domain.StatusActive),
 			group.AllowImageGenerationEQ(false),
 			group.DeletedAtIsNil(),
 		).

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,9 +20,9 @@ func (h *OpenAIGatewayHandler) GeneratedImage(c *gin.Context) {
 	resp, err := h.gatewayService.OpenGeneratedImage(c.Request.Context(), c.Param("filename"), c.Request.Header)
 	if err != nil {
 		switch {
-		case errors.Is(err, service.ErrGeneratedImageNotFound):
+		case errors.Is(err, gatewaycore.ErrGeneratedImageNotFound):
 			c.Status(http.StatusNotFound)
-		case errors.Is(err, service.ErrGeneratedImageUnavailable):
+		case errors.Is(err, gatewaycore.ErrGeneratedImageUnavailable):
 			c.Status(http.StatusServiceUnavailable)
 		default:
 			c.Status(http.StatusBadGateway)
@@ -56,5 +56,5 @@ func (h *OpenAIGatewayHandler) GeneratedImage(c *gin.Context) {
 	// Mapped URLs are public short-lived capabilities. Keep chunked or
 	// misleading upstream responses from turning this endpoint into an
 	// unbounded bandwidth and worker proxy.
-	_, _ = io.Copy(c.Writer, io.LimitReader(resp.Body, service.GeneratedImageProxyMaxBytes))
+	_, _ = io.Copy(c.Writer, io.LimitReader(resp.Body, gatewaycore.GeneratedImageProxyMaxBytes))
 }
