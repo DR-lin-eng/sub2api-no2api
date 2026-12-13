@@ -31,28 +31,48 @@ func windowCostFromPrefetchContext(ctx context.Context, accountID int64) (float6
 	return v, exists
 }
 
-func (s *GatewayService) withWindowCostPrefetch(ctx context.Context, accounts []domain.Account) context.Context {
-	if ctx == nil || len(accounts) == 0 || s.sessionLimitCache == nil || s.usageLogRepo == nil {
+func (s *GatewayService) withSchedulingLimitPrefetch(ctx context.Context, accounts []domain.Account) context.Context {
+	return s.prefetchSchedulingLimits(ctx, len(accounts), func(i int) *domain.Account {
+		return &accounts[i]
+	})
+}
+
+// Snapshot pages hold pointers, while the final candidate list holds values.
+// Read either in place, collecting only the IDs that need a cache lookup.
+func (s *GatewayService) prefetchSchedulingLimits(ctx context.Context, count int, accountAt func(int) *domain.Account) context.Context {
+	checkCost := s.sessionLimitCache != nil && s.usageLogRepo != nil
+	if ctx == nil || (!checkCost && s.rpmCache == nil) {
 		return ctx
 	}
-
+	var costIDs, rpmIDs []int64
 	accountByID := make(map[int64]*domain.Account)
-	accountIDs := make([]int64, 0, len(accounts))
-	for i := range accounts {
-		account := &accounts[i]
+	for i := range count {
+		account := accountAt(i)
 		if account == nil || !account.IsAnthropicOAuthOrSetupToken() {
 			continue
 		}
-		if account.GetWindowCostLimit() <= 0 {
+		if s.rpmCache != nil && account.GetBaseRPM() > 0 {
+			rpmIDs = append(rpmIDs, account.ID)
+		}
+		if !checkCost || account.GetWindowCostLimit() <= 0 {
 			continue
 		}
+		if costIDs == nil {
+			costIDs = make([]int64, 0, count)
+		}
 		accountByID[account.ID] = account
-		accountIDs = append(accountIDs, account.ID)
+		costIDs = append(costIDs, account.ID)
 	}
-	if len(accountIDs) == 0 {
-		return ctx
+	if len(costIDs) > 0 {
+		ctx = s.withWindowCostPrefetch(ctx, costIDs, accountByID)
 	}
+	if len(rpmIDs) > 0 {
+		ctx = s.withRPMPrefetch(ctx, rpmIDs)
+	}
+	return ctx
+}
 
+func (s *GatewayService) withWindowCostPrefetch(ctx context.Context, accountIDs []int64, accountByID map[int64]*domain.Account) context.Context {
 	costs := make(map[int64]float64, len(accountIDs))
 	cacheValues, err := s.sessionLimitCache.GetWindowCostBatch(ctx, accountIDs)
 	if err == nil {
@@ -218,21 +238,7 @@ func rpmFromPrefetchContext(ctx context.Context, accountID int64) (int, bool) {
 }
 
 // withRPMPrefetch 批量预取所有候选账号的 RPM 计数
-func (s *GatewayService) withRPMPrefetch(ctx context.Context, accounts []domain.Account) context.Context {
-	if s.rpmCache == nil {
-		return ctx
-	}
-
-	var ids []int64
-	for i := range accounts {
-		if accounts[i].IsAnthropicOAuthOrSetupToken() && accounts[i].GetBaseRPM() > 0 {
-			ids = append(ids, accounts[i].ID)
-		}
-	}
-	if len(ids) == 0 {
-		return ctx
-	}
-
+func (s *GatewayService) withRPMPrefetch(ctx context.Context, ids []int64) context.Context {
 	counts, err := s.rpmCache.GetRPMBatch(ctx, ids)
 	if err != nil {
 		return ctx // 失败开放

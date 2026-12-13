@@ -1,15 +1,30 @@
 package gateway
 
 import (
+	"cmp"
+	"iter"
 	mathrand "math/rand"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
-// Load filters compact a caller-owned scratch slice in place, preserving the
-// order of ties. Never pass the full fallback list to these filters.
+// Move matches to the front of the request-owned slice. The tail must
+// retain every other candidate for subsequent slot attempts.
+func partitionLoadGroup(accounts []AccountWithLoad, match func(AccountWithLoad) bool) []AccountWithLoad {
+	n := 0
+	for i, item := range accounts {
+		if match(item) {
+			if n != i {
+				accounts[n], accounts[i] = item, accounts[n]
+			}
+			n++
+		}
+	}
+	return accounts[:n]
+}
 
 // filterByMinPriority 过滤出优先级最小的账号集合
 func filterByMinPriority(accounts []AccountWithLoad) []AccountWithLoad {
@@ -22,13 +37,9 @@ func filterByMinPriority(accounts []AccountWithLoad) []AccountWithLoad {
 			minPriority = acc.account.Priority
 		}
 	}
-	result := accounts[:0]
-	for _, acc := range accounts {
-		if acc.account.Priority == minPriority {
-			result = append(result, acc)
-		}
-	}
-	return result
+	return partitionLoadGroup(accounts, func(acc AccountWithLoad) bool {
+		return acc.account.Priority == minPriority
+	})
 }
 
 // filterByMinLoadRate 过滤出负载率最低的账号集合
@@ -42,13 +53,9 @@ func filterByMinLoadRate(accounts []AccountWithLoad) []AccountWithLoad {
 			minLoadRate = acc.loadInfo.LoadRate
 		}
 	}
-	result := accounts[:0]
-	for _, acc := range accounts {
-		if acc.loadInfo.LoadRate == minLoadRate {
-			result = append(result, acc)
-		}
-	}
-	return result
+	return partitionLoadGroup(accounts, func(acc AccountWithLoad) bool {
+		return acc.loadInfo.LoadRate == minLoadRate
+	})
 }
 
 // filterBySoonestReset 过滤出「会话窗口最早重置」的账号集合（use-it-or-lose-it）。
@@ -74,74 +81,134 @@ func filterBySoonestReset(accounts []AccountWithLoad) []AccountWithLoad {
 		// 没有任何账号拥有活跃窗口，保持原集合
 		return accounts
 	}
-	result := accounts[:0]
-	for _, acc := range accounts {
+	return partitionLoadGroup(accounts, func(acc AccountWithLoad) bool {
 		end := acc.account.SessionWindowEnd
-		if end != nil && now.Before(*end) && end.Equal(*minEnd) {
-			result = append(result, acc)
-		}
-	}
-	return result
+		return end != nil && now.Before(*end) && end.Equal(*minEnd)
+	})
 }
 
-// selectByLRU 从集合中选择最久未用的账号
-// 如果有多个账号具有相同的最小 LastUsedAt，则随机选择一个
+// A never-used account wins. OAuth breaks only exact time ties, including
+// two nil timestamps. The fallback queue has a separate, second-level policy.
+func compareLoadLRU(a, b *domain.Account, preferOAuth bool) int {
+	switch {
+	case a.LastUsedAt == nil && b.LastUsedAt != nil:
+		return -1
+	case a.LastUsedAt != nil && b.LastUsedAt == nil:
+		return 1
+	case a.LastUsedAt != nil:
+		if order := a.LastUsedAt.Compare(*b.LastUsedAt); order != 0 {
+			return order
+		}
+	}
+	if preferOAuth && a.Type != b.Type {
+		if a.Type == domain.AccountTypeOAuth {
+			return -1
+		}
+		if b.Type == domain.AccountTypeOAuth {
+			return 1
+		}
+	}
+	return 0
+}
+
+// Count ties first, then draw once. No list of tied indices is needed.
 func selectByLRU(accounts []AccountWithLoad, preferOAuth bool) *AccountWithLoad {
 	if len(accounts) == 0 {
 		return nil
 	}
-	if len(accounts) == 1 {
-		return &accounts[0]
-	}
-
-	// 1. 找到最小的 LastUsedAt（nil 被视为最小）
-	var minTime *time.Time
-	hasNil := false
-	for _, acc := range accounts {
-		if acc.account.LastUsedAt == nil {
-			hasNil = true
-			break
-		}
-		if minTime == nil || acc.account.LastUsedAt.Before(*minTime) {
-			minTime = acc.account.LastUsedAt
+	best, count := 0, 1
+	for i := 1; i < len(accounts); i++ {
+		switch compareLoadLRU(accounts[i].account, accounts[best].account, preferOAuth) {
+		case -1:
+			best, count = i, 1
+		case 0:
+			count++
 		}
 	}
-
-	// 2. 收集所有具有最小 LastUsedAt 的账号索引
-	var candidateIdxs []int
-	for i, acc := range accounts {
-		if hasNil {
-			if acc.account.LastUsedAt == nil {
-				candidateIdxs = append(candidateIdxs, i)
+	if count == 1 {
+		return &accounts[best]
+	}
+	pick := mathrand.Intn(count)
+	for i := best; i < len(accounts); i++ {
+		if compareLoadLRU(accounts[i].account, accounts[best].account, preferOAuth) == 0 {
+			if pick == 0 {
+				return &accounts[i]
 			}
-		} else {
-			if acc.account.LastUsedAt != nil && acc.account.LastUsedAt.Equal(*minTime) {
-				candidateIdxs = append(candidateIdxs, i)
+			pick--
+		}
+	}
+	return &accounts[best]
+}
+
+// loadAttempts owns only the available slice. Keep the complete candidates
+// intact for fallback, including accounts reported at or above 100% load.
+func loadAttempts(available []AccountWithLoad, preferOAuth, preferSoonestReset bool) iter.Seq[*domain.Account] {
+	return func(yield func(*domain.Account) bool) {
+		for attempt := 0; len(available) > 0; attempt++ {
+			// Keep the first two attempts linear. After repeated contention,
+			// rank the remaining snapshot just once.
+			// A live reset window can expire between acquisitions, so always
+			// re-evaluate that policy after a failed attempt.
+			if attempt == 2 && !preferSoonestReset && distinctLoadAccounts(available) {
+				yieldLoadRetries(available, preferOAuth, yield)
+				return
+			}
+			pool := filterByMinPriority(available)
+			if preferSoonestReset {
+				pool = filterBySoonestReset(pool)
+			}
+			selected := selectByLRU(filterByMinLoadRate(pool), preferOAuth).account
+			if !yield(selected) {
+				return
+			}
+			available = slices.DeleteFunc(available, func(item AccountWithLoad) bool {
+				return item.account.ID == selected.ID
+			})
+		}
+	}
+}
+
+// Reuse the request-owned slice to check uniqueness without a second ID
+// index. Duplicate snapshots keep the layered path, which removes all copies
+// of the selected ID together and preserves their original tie probabilities.
+func distinctLoadAccounts(available []AccountWithLoad) bool {
+	slices.SortFunc(available, func(a, b AccountWithLoad) int {
+		return cmp.Compare(a.account.ID, b.account.ID)
+	})
+	for i := 1; i < len(available); i++ {
+		if available[i-1].account.ID == available[i].account.ID {
+			return false
+		}
+	}
+	return true
+}
+
+func yieldLoadRetries(available []AccountWithLoad, preferOAuth bool, yield func(*domain.Account) bool) {
+	compare := func(a, b AccountWithLoad) int {
+		if order := cmp.Compare(a.account.Priority, b.account.Priority); order != 0 {
+			return order
+		}
+		if order := cmp.Compare(a.loadInfo.LoadRate, b.loadInfo.LoadRate); order != 0 {
+			return order
+		}
+		return compareLoadLRU(a.account, b.account, preferOAuth)
+	}
+	slices.SortFunc(available, compare)
+	// Randomize exact ties independently of the wait queue's coarser shuffle.
+	for len(available) > 0 {
+		end := 1
+		for end < len(available) && compare(available[0], available[end]) == 0 {
+			end++
+		}
+		group := available[:end]
+		mathrand.Shuffle(len(group), func(i, j int) { group[i], group[j] = group[j], group[i] })
+		for _, item := range group {
+			if !yield(item.account) {
+				return
 			}
 		}
+		available = available[end:]
 	}
-
-	// 3. 如果只有一个候选，直接返回
-	if len(candidateIdxs) == 1 {
-		return &accounts[candidateIdxs[0]]
-	}
-
-	// 4. 如果有多个候选且 preferOAuth，优先选择 OAuth 类型
-	if preferOAuth {
-		var oauthIdxs []int
-		for _, idx := range candidateIdxs {
-			if accounts[idx].account.Type == domain.AccountTypeOAuth {
-				oauthIdxs = append(oauthIdxs, idx)
-			}
-		}
-		if len(oauthIdxs) > 0 {
-			candidateIdxs = oauthIdxs
-		}
-	}
-
-	// 5. 随机选择一个
-	selectedIdx := candidateIdxs[mathrand.Intn(len(candidateIdxs))]
-	return &accounts[selectedIdx]
 }
 
 func SortAccountsByPriorityAndLastUsed(accounts []*domain.Account, preferOAuth bool) {

@@ -178,7 +178,7 @@ func TestAnthropicContentIsOnlyBlankText(t *testing.T) {
 		{`[{"type":"text","text":""},{"type":"image","source":{}}]`, false},
 		{`[]`, false},
 	} {
-		require.Equal(t, tc.want, anthropicContentIsOnlyBlankText(json.RawMessage(tc.raw)), "raw=%q", tc.raw)
+		require.Equal(t, tc.want, anthropicContentIsOnlyBlankText(parseContentBlocks(json.RawMessage(tc.raw))), "raw=%q", tc.raw)
 	}
 }
 

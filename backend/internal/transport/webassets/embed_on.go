@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -210,86 +211,57 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 }
 
 func (s *FrontendServer) injectSettings(settingsJSON []byte) []byte {
-	// Create the script tag to inject with nonce placeholder
-	// The placeholder will be replaced with actual nonce at request time
-	script := []byte(`<script nonce="` + NonceHTMLPlaceholder + `">window.__APP_CONFIG__=` + string(settingsJSON) + `;</script>`)
+	// Apply branding to the small static template first. Public settings can
+	// include large home pages and agreements; copy those bytes just once.
+	html := injectSiteBranding(s.baseHTML, settingsJSON)
 
-	// Inject before </head>
-	headClose := []byte("</head>")
-	result := bytes.Replace(s.baseHTML, headClose, append(script, headClose...), 1)
-
-	// Apply custom branding and SEO metadata before the browser or crawler reads static defaults.
-	result = injectSiteTitle(result, settingsJSON)
-	result = injectSiteFavicon(result, settingsJSON)
-	result = injectSiteLogoPreload(result, settingsJSON)
-	result = injectSiteSEOMeta(result, settingsJSON)
-
-	return result
+	headClose := bytes.Index(html, []byte("</head>"))
+	if headClose < 0 {
+		return html
+	}
+	const openScript = `<script nonce="` + NonceHTMLPlaceholder + `">window.__APP_CONFIG__=`
+	return slices.Concat(html[:headClose], []byte(openScript), settingsJSON, []byte(";</script>"), html[headClose:])
 }
 
-// injectSiteFavicon replaces the static favicon with a configured, browser-safe image URL.
-func injectSiteFavicon(html, settingsJSON []byte) []byte {
+// Decode the public settings once. On a type mismatch keep the original
+// independent fallback for title and logo, and leave SEO defaults in place.
+func injectSiteBranding(html, settingsJSON []byte) []byte {
 	var cfg struct {
-		SiteLogo string `json:"site_logo"`
+		SiteName     string `json:"site_name"`
+		SiteLogo     string `json:"site_logo"`
+		SiteSubtitle string `json:"site_subtitle"`
 	}
 	if err := json.Unmarshal(settingsJSON, &cfg); err != nil {
+		var title struct {
+			SiteName string `json:"site_name"`
+		}
+		var logo struct {
+			SiteLogo string `json:"site_logo"`
+		}
+		if json.Unmarshal(settingsJSON, &title) == nil {
+			html = injectSiteTitle(html, title.SiteName)
+		}
+		if json.Unmarshal(settingsJSON, &logo) == nil {
+			html = injectSiteLogo(html, safeImageURL(logo.SiteLogo))
+		}
 		return html
 	}
 
 	logoURL := safeImageURL(cfg.SiteLogo)
-	if logoURL == "" {
-		return html
-	}
-
-	linkStart := bytes.Index(html, []byte(`<link rel="icon"`))
-	if linkStart == -1 {
-		return html
-	}
-	linkEndOffset := bytes.IndexByte(html[linkStart:], '>')
-	if linkEndOffset == -1 {
-		return html
-	}
-	linkEnd := linkStart + linkEndOffset + 1
-	replacement := []byte(`<link rel="icon" href="` + htmlpkg.EscapeString(logoURL) + `" />`)
-
-	var buf bytes.Buffer
-	buf.Write(html[:linkStart])
-	buf.Write(replacement)
-	buf.Write(html[linkEnd:])
-	return buf.Bytes()
+	html = injectSiteTitle(html, cfg.SiteName)
+	html = injectSiteLogo(html, logoURL)
+	return injectSiteSEOMeta(html, cfg.SiteName, cfg.SiteSubtitle, logoURL)
 }
 
-// injectSiteLogoPreload keeps the high-priority logo request aligned with the
-// configured brand image rendered by the frontend.
-func injectSiteLogoPreload(html, settingsJSON []byte) []byte {
-	var cfg struct {
-		SiteLogo string `json:"site_logo"`
-	}
-	if err := json.Unmarshal(settingsJSON, &cfg); err != nil {
-		return html
-	}
-
-	logoURL := safeImageURL(cfg.SiteLogo)
+func injectSiteLogo(html []byte, logoURL string) []byte {
 	if logoURL == "" {
 		return html
 	}
-
-	linkStart := bytes.Index(html, []byte(`<link id="app-logo-preload"`))
-	if linkStart == -1 {
-		return html
-	}
-	linkEndOffset := bytes.IndexByte(html[linkStart:], '>')
-	if linkEndOffset == -1 {
-		return html
-	}
-	linkEnd := linkStart + linkEndOffset + 1
-	replacement := []byte(`<link id="app-logo-preload" rel="preload" as="image" href="` + htmlpkg.EscapeString(logoURL) + `" fetchpriority="high" />`)
-
-	var buf bytes.Buffer
-	buf.Write(html[:linkStart])
-	buf.Write(replacement)
-	buf.Write(html[linkEnd:])
-	return buf.Bytes()
+	escaped := htmlpkg.EscapeString(logoURL)
+	const icon = `<link rel="icon"`
+	const preload = `<link id="app-logo-preload"`
+	html = replaceHeadTag(html, icon, icon+` href="`+escaped+`" />`)
+	return replaceHeadTag(html, preload, preload+` rel="preload" as="image" href="`+escaped+`" fetchpriority="high" />`)
 }
 
 func safeImageURL(value string) string {
@@ -313,11 +285,8 @@ func safeImageURL(value string) string {
 
 // injectSiteTitle replaces the static <title> in HTML with the configured site name.
 // This ensures the browser tab shows the correct title before JS executes.
-func injectSiteTitle(html, settingsJSON []byte) []byte {
-	var cfg struct {
-		SiteName string `json:"site_name"`
-	}
-	if err := json.Unmarshal(settingsJSON, &cfg); err != nil || cfg.SiteName == "" {
+func injectSiteTitle(html []byte, siteName string) []byte {
+	if siteName == "" {
 		return html
 	}
 
@@ -328,29 +297,15 @@ func injectSiteTitle(html, settingsJSON []byte) []byte {
 		return html
 	}
 
-	newTitle := []byte("<title>" + htmlpkg.EscapeString(cfg.SiteName) + " - AI API Gateway</title>")
-	var buf bytes.Buffer
-	buf.Write(html[:titleStart])
-	buf.Write(newTitle)
-	buf.Write(html[titleEnd+len("</title>"):])
-	return buf.Bytes()
+	newTitle := []byte("<title>" + htmlpkg.EscapeString(siteName) + " - AI API Gateway</title>")
+	return slices.Concat(html[:titleStart], newTitle, html[titleEnd+len("</title>"):])
 }
 
 // injectSiteSEOMeta updates static description, Open Graph, and Twitter Card metadata
 // using the configured site name, subtitle, and safe logo URL.
-func injectSiteSEOMeta(html, settingsJSON []byte) []byte {
-	var cfg struct {
-		SiteName     string `json:"site_name"`
-		SiteSubtitle string `json:"site_subtitle"`
-		SiteLogo     string `json:"site_logo"`
-	}
-	if err := json.Unmarshal(settingsJSON, &cfg); err != nil {
-		return html
-	}
-
-	siteName := strings.TrimSpace(cfg.SiteName)
-	siteSubtitle := strings.TrimSpace(cfg.SiteSubtitle)
-	ogImage := safeOGImageURL(cfg.SiteLogo)
+func injectSiteSEOMeta(html []byte, siteName, siteSubtitle, logoURL string) []byte {
+	siteName = strings.TrimSpace(siteName)
+	siteSubtitle = strings.TrimSpace(siteSubtitle)
 
 	if siteName != "" {
 		html = replaceMetaContent(html, `<meta property="og:site_name"`, siteName)
@@ -383,38 +338,28 @@ func injectSiteSEOMeta(html, settingsJSON []byte) []byte {
 		html = replaceMetaContent(html, `<meta name="twitter:description"`, seoDesc)
 	}
 
-	if ogImage != "" {
-		html = replaceMetaContent(html, `<meta property="og:image"`, ogImage)
+	if logoURL != "" && !strings.HasPrefix(strings.ToLower(logoURL), "data:") {
+		html = replaceMetaContent(html, `<meta property="og:image"`, logoURL)
 	}
 
 	return html
 }
 
-func safeOGImageURL(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" || strings.HasPrefix(strings.ToLower(trimmed), "data:") {
-		return ""
-	}
-	return safeImageURL(trimmed)
+func replaceMetaContent(html []byte, tagPrefix, newContent string) []byte {
+	return replaceHeadTag(html, tagPrefix, tagPrefix+` content="`+htmlpkg.EscapeString(newContent)+`" />`)
 }
 
-func replaceMetaContent(html []byte, tagPrefix, newContent string) []byte {
-	start := bytes.Index(html, []byte(tagPrefix))
-	if start == -1 {
+// Replace only the first complete tag and leave the shared template untouched.
+func replaceHeadTag(html []byte, prefix, replacement string) []byte {
+	start := bytes.Index(html, []byte(prefix))
+	if start < 0 {
 		return html
 	}
-	endOffset := bytes.IndexByte(html[start:], '>')
-	if endOffset == -1 {
+	end := bytes.IndexByte(html[start:], '>')
+	if end < 0 {
 		return html
 	}
-	end := start + endOffset + 1
-	replacement := []byte(tagPrefix + ` content="` + htmlpkg.EscapeString(newContent) + `" />`)
-
-	var buf bytes.Buffer
-	buf.Write(html[:start])
-	buf.Write(replacement)
-	buf.Write(html[end:])
-	return buf.Bytes()
+	return slices.Concat(html[:start], []byte(replacement), html[start+end+1:])
 }
 
 // replaceNoncePlaceholder replaces the nonce placeholder with actual nonce value

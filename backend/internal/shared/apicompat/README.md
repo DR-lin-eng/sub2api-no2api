@@ -2,7 +2,11 @@
 
 Anthropic、Chat Completions 与 Responses 的双向协议转换。`*_to_*` 负责转换，`*_bridge*` 负责兼容桥接，`responses_stream_*` 负责流事件，`codex_bootstrap*` 负责识别 Codex Desktop 的合成首轮输入，`types.go` 定义公共结构。
 
-Chat 兼容桥的 `EffectiveResponsesTools` 同时处理 additional_tools 和完成的 tool_search_output；只把相关发现项交给既有冲突/去重 helper，不再次解码完整历史。heartbeat 与 delegation 均由共享 bootstrap owner 严格验证。
+Chat 兼容桥通过 `responses_chat_input.go` 在请求内复用拆分后的历史。`PrepareResponsesChatInput` 和 `EffectiveResponsesTools` 都解析 additional_tools 和已完成的 tool_search_output。更换输入或工具声明时需要重新准备。直接转换先报告消息错误，网关预检先报告工具错误。heartbeat 与 delegation 均由共享 bootstrap owner 严格验证。
+
+`responses_to_anthropic_turns.go` 在内容块上合并相邻消息、匹配工具结果，最后编码各轮内容。并行结果按调用顺序紧跟在助手消息后，同 ID 的最后一个结果生效。未合并的用户字符串保留字符串形式。
+
+`responses_to_chatcompletions.go` 只对单选项纯文本分片使用快速编码。携带引用、工具、用量或结束原因的分片使用完整 JSON 编码。非流式文本和拒绝信息分别累积，链接位置按正文 Unicode 码点计算。
 
 `codex_page_context.go` 在同一 bootstrap owner 中识别 Desktop `agent` 命名空间，将无真实 `call_id` 的合成结果改为不可信 `user` 文本。已知快照仍验证格式，未知标签名只接受 ASCII 字母、数字及下划线，否则使用固定标签。重复键和真实工具结果继续走原验证路径。`ResponsesOutput` 的 opaque encrypted function args 与 namespace 在 added/done/terminal 补全中保留原始 JSON。
 

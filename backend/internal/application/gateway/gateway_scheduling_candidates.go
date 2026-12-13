@@ -59,13 +59,9 @@ func (s *GatewayService) listSchedulableAccounts(ctx context.Context, groupID *i
 				"error", err)
 			return nil, useMixed, err
 		}
-		filtered := make([]domain.Account, 0, len(accounts))
-		for _, acc := range accounts {
-			if acc.Platform == domain.PlatformAntigravity && !acc.IsMixedSchedulingEnabled() {
-				continue
-			}
-			filtered = append(filtered, acc)
-		}
+		filtered := filterSchedulingAccounts(accounts, func(acc *domain.Account) bool {
+			return acc.Platform != domain.PlatformAntigravity || acc.IsMixedSchedulingEnabled()
+		})
 		slog.Debug("account_scheduling_list_mixed",
 			"group_id", gatewayprotocol.DerefGroupID(groupID),
 			"platform", platform,
@@ -120,6 +116,28 @@ func (s *GatewayService) listSchedulableAccounts(ctx context.Context, groupID *i
 	return gatewayOptionalConcurrencyService(s.concurrencyService).ApplyCPAPoolCapacityBatch(ctx, accounts), useMixed, nil
 }
 
+// Keep a read-only view when every account qualifies. Only copy the surviving
+// prefix when a filter actually drops an account; never overwrite the source.
+func filterSchedulingAccounts(accounts []domain.Account, keep func(*domain.Account) bool) []domain.Account {
+	var filtered []domain.Account
+	for i := range accounts {
+		if !keep(&accounts[i]) {
+			if filtered == nil {
+				filtered = make([]domain.Account, 0, len(accounts)-1)
+				filtered = append(filtered, accounts[:i]...)
+			}
+			continue
+		}
+		if filtered != nil {
+			filtered = append(filtered, accounts[i])
+		}
+	}
+	if filtered == nil {
+		return accounts
+	}
+	return filtered
+}
+
 func (s *GatewayService) withGatewaySchedulerCandidateFilter(ctx context.Context, platform string, useMixed bool, requestedModel string) context.Context {
 	requestCtx := ctx
 	ctx = scheduler.WithSchedulerCandidatePredicate(ctx, func(account *domain.Account) bool {
@@ -136,14 +154,9 @@ func (s *GatewayService) withGatewaySchedulerCandidateFilter(ctx context.Context
 			s.isAccountSchedulableForQuota(account)
 	})
 	return scheduler.WithSchedulerCandidateBatchPredicate(ctx, func(accounts []*domain.Account) []bool {
-		values := make([]domain.Account, len(accounts))
-		for i, account := range accounts {
-			if account != nil {
-				values[i] = *account
-			}
-		}
-		filterCtx := s.withWindowCostPrefetch(requestCtx, values)
-		filterCtx = s.withRPMPrefetch(filterCtx, values)
+		filterCtx := s.prefetchSchedulingLimits(requestCtx, len(accounts), func(i int) *domain.Account {
+			return accounts[i]
+		})
 		matches := make([]bool, len(accounts))
 		for i, account := range accounts {
 			matches[i] = account != nil &&

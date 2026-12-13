@@ -28,7 +28,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head><title>Sub2API - AI API Gateway</title></head><body></body></html>`)
 		settingsJSON := []byte(`{"site_name":"MyCustomSite"}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Contains(t, string(result), "<title>MyCustomSite - AI API Gateway</title>")
 		assert.NotContains(t, string(result), "Sub2API")
@@ -38,7 +38,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head><title>Sub2API - AI API Gateway</title></head><body></body></html>`)
 		settingsJSON := []byte(`{"site_name":""}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Equal(t, string(html), string(result))
 	})
@@ -47,7 +47,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head><title>Sub2API - AI API Gateway</title></head><body></body></html>`)
 		settingsJSON := []byte(`{"other_field":"value"}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Equal(t, string(html), string(result))
 	})
@@ -56,7 +56,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head><title>Sub2API - AI API Gateway</title></head><body></body></html>`)
 		settingsJSON := []byte(`{invalid json}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Equal(t, string(html), string(result))
 	})
@@ -65,7 +65,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head></head><body></body></html>`)
 		settingsJSON := []byte(`{"site_name":"MyCustomSite"}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Equal(t, string(html), string(result))
 	})
@@ -76,7 +76,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head><title lang="en">Sub2API</title></head><body></body></html>`)
 		settingsJSON := []byte(`{"site_name":"NewSite"}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		// Should return unchanged since <title> with attributes is not matched
 		assert.Equal(t, string(html), string(result))
@@ -86,7 +86,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head><title>Sub2API - AI API Gateway</title></head><body></body></html>`)
 		settingsJSON := []byte(`{"site_name":"</title><script>alert(1)</script><title>"}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.NotContains(t, string(result), "<script>")
 		assert.Contains(t, string(result), "&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;title&gt;")
@@ -96,7 +96,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head><title>Sub2API</title></head><body></body></html>`)
 		settingsJSON := []byte(`{"site_name":"A&B"}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Contains(t, string(result), "<title>A&amp;B - AI API Gateway</title>")
 	})
@@ -105,7 +105,7 @@ func TestInjectSiteTitle(t *testing.T) {
 		html := []byte(`<html><head><meta charset="UTF-8"><title>Sub2API</title><script src="app.js"></script></head><body><div id="app"></div></body></html>`)
 		settingsJSON := []byte(`{"site_name":"TestSite"}`)
 
-		result := injectSiteTitle(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Contains(t, string(result), `<meta charset="UTF-8">`)
 		assert.Contains(t, string(result), `<script src="app.js"></script>`)
@@ -119,7 +119,7 @@ func TestInjectSiteFavicon(t *testing.T) {
 		html := []byte(`<html><head><link rel="icon" type="image/png" href="/logo.png" /></head></html>`)
 		settingsJSON := []byte(`{"site_logo":"https://example.com/custom-logo.png"}`)
 
-		result := injectSiteFavicon(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Contains(t, string(result), `<link rel="icon" href="https://example.com/custom-logo.png" />`)
 		assert.NotContains(t, string(result), `/logo.png`)
@@ -128,14 +128,14 @@ func TestInjectSiteFavicon(t *testing.T) {
 	t.Run("supports_relative_and_data_image_urls", func(t *testing.T) {
 		html := []byte(`<link rel="icon" href="/logo.png" />`)
 
-		assert.Contains(t, string(injectSiteFavicon(html, []byte(`{"site_logo":"/uploads/logo.svg"}`))), `/uploads/logo.svg`)
-		assert.Contains(t, string(injectSiteFavicon(html, []byte(`{"site_logo":"data:image/png;base64,abc"}`))), `data:image/png;base64,abc`)
+		assert.Contains(t, string(injectSiteBranding(html, []byte(`{"site_logo":"/uploads/logo.svg"}`))), `/uploads/logo.svg`)
+		assert.Contains(t, string(injectSiteBranding(html, []byte(`{"site_logo":"data:image/png;base64,abc"}`))), `data:image/png;base64,abc`)
 	})
 
 	t.Run("rejects_unsafe_logo_urls", func(t *testing.T) {
 		html := []byte(`<link rel="icon" href="/logo.png" />`)
 
-		result := injectSiteFavicon(html, []byte(`{"site_logo":"javascript:alert(1)"}`))
+		result := injectSiteBranding(html, []byte(`{"site_logo":"javascript:alert(1)"}`))
 
 		assert.Equal(t, string(html), string(result))
 	})
@@ -143,7 +143,7 @@ func TestInjectSiteFavicon(t *testing.T) {
 	t.Run("escapes_logo_url_for_html", func(t *testing.T) {
 		html := []byte(`<link rel="icon" href="/logo.png" />`)
 
-		result := injectSiteFavicon(html, []byte(`{"site_logo":"https://example.com/logo.png?a=1&b=2"}`))
+		result := injectSiteBranding(html, []byte(`{"site_logo":"https://example.com/logo.png?a=1&b=2"}`))
 
 		assert.Contains(t, string(result), `a=1&amp;b=2`)
 	})
@@ -154,7 +154,7 @@ func TestInjectSiteLogoPreload(t *testing.T) {
 		html := []byte(`<html><head><link id="app-logo-preload" rel="preload" as="image" href="/logo.svg" fetchpriority="high" /></head></html>`)
 		settingsJSON := []byte(`{"site_logo":"https://example.com/custom-logo.png"}`)
 
-		result := injectSiteLogoPreload(html, settingsJSON)
+		result := injectSiteBranding(html, settingsJSON)
 
 		assert.Contains(t, string(result), `href="https://example.com/custom-logo.png"`)
 		assert.Contains(t, string(result), `fetchpriority="high"`)
@@ -164,7 +164,7 @@ func TestInjectSiteLogoPreload(t *testing.T) {
 	t.Run("rejects_unsafe_logo_urls", func(t *testing.T) {
 		html := []byte(`<link id="app-logo-preload" rel="preload" as="image" href="/logo.svg" />`)
 
-		result := injectSiteLogoPreload(html, []byte(`{"site_logo":"javascript:alert(1)"}`))
+		result := injectSiteBranding(html, []byte(`{"site_logo":"javascript:alert(1)"}`))
 
 		assert.Equal(t, string(html), string(result))
 	})
@@ -172,7 +172,7 @@ func TestInjectSiteLogoPreload(t *testing.T) {
 	t.Run("escapes_logo_url_for_html", func(t *testing.T) {
 		html := []byte(`<link id="app-logo-preload" rel="preload" as="image" href="/logo.svg" />`)
 
-		result := injectSiteLogoPreload(html, []byte(`{"site_logo":"https://example.com/logo.png?a=1&b=2"}`))
+		result := injectSiteBranding(html, []byte(`{"site_logo":"https://example.com/logo.png?a=1&b=2"}`))
 
 		assert.Contains(t, string(result), `a=1&amp;b=2`)
 	})
@@ -300,6 +300,27 @@ func TestFrontendServer_InjectSettings(t *testing.T) {
 	})
 }
 
+func TestInjectSiteBrandingPartialSettings(t *testing.T) {
+	base := []byte(`<title>Old</title><link rel="icon" href="/old.svg"><meta name="description" content="old">`)
+	title := injectSiteBranding(base, []byte(`{"site_name":"New","site_logo":false}`))
+	require.Equal(t, `<title>New - AI API Gateway</title><link rel="icon" href="/old.svg"><meta name="description" content="old">`, string(title))
+	logo := injectSiteBranding(base, []byte(`{"site_name":false,"site_logo":"/new.svg"}`))
+	require.Equal(t, `<title>Old</title><link rel="icon" href="/new.svg" /><meta name="description" content="old">`, string(logo))
+}
+
+func TestFrontendServer_InjectBrandingKeepsTemplateAndSettings(t *testing.T) {
+	base := []byte(`<html><head><link rel="icon" href="/old.svg"><title>Default</title><meta name="description" content="default"></head></html>`)
+	settings := []byte(`{"site_name":"Site & Co","site_logo":"/new.svg","home_content":"\u003ctitle\u003estory\u003c/title\u003e"}`)
+	server := &FrontendServer{baseHTML: bytes.Clone(base)}
+	got := server.injectSettings(settings)
+	require.Contains(t, string(got), `<title>Site &amp; Co - AI API Gateway</title>`)
+	require.Contains(t, string(got), `<link rel="icon" href="/new.svg" />`)
+	require.Contains(t, string(got), `<meta name="description" content="Site &amp; Co - AI API Gateway" />`)
+	require.Contains(t, string(got), `window.__APP_CONFIG__=`+string(settings)+`;</script></head>`)
+	require.Equal(t, base, server.baseHTML)
+	require.Equal(t, got, server.injectSettings(settings))
+}
+
 func TestFrontendServer_ServeIndexHTML(t *testing.T) {
 	t.Run("serves_html_with_nonce", func(t *testing.T) {
 		provider := &mockSettingsProvider{
@@ -381,38 +402,55 @@ func TestFrontendServer_ServeIndexHTML(t *testing.T) {
 		assert.True(t, strings.HasSuffix(etag, `"`))
 	})
 
-	t.Run("returns_304_for_matching_etag", func(t *testing.T) {
-		provider := &mockSettingsProvider{
-			settings: map[string]string{"test": "value"},
-		}
+	for _, tc := range []struct {
+		name       string
+		firstNonce string
+		nextNonce  string
+		wantStatus int
+	}{
+		{"matching_etag_without_nonce", "", "", http.StatusNotModified},
+		{"matching_etag_with_fresh_nonce", "nonce-first", "nonce-next", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			provider := &mockSettingsProvider{settings: map[string]string{"test": "value"}}
+			server, err := NewFrontendServer(provider)
+			require.NoError(t, err)
 
-		server, err := NewFrontendServer(provider)
-		require.NoError(t, err)
+			router := gin.New()
+			nonce := tc.firstNonce
+			router.Use(func(c *gin.Context) {
+				if nonce != "" {
+					c.Set(middleware.CSPNonceKey, nonce)
+				}
+				c.Next()
+			})
+			router.Use(server.Middleware())
 
-		// Use a real router for proper 304 handling
-		router := gin.New()
-		router.Use(func(c *gin.Context) {
-			c.Set(middleware.CSPNonceKey, "test-nonce")
-			c.Next()
+			first := httptest.NewRecorder()
+			router.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/", nil))
+			require.Equal(t, http.StatusOK, first.Code)
+			etag := first.Header().Get("ETag")
+			require.NotEmpty(t, etag)
+
+			nonce = tc.nextNonce
+			next := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("If-None-Match", etag)
+			router.ServeHTTP(next, req)
+
+			require.Equal(t, tc.wantStatus, next.Code)
+			assert.Equal(t, 1, provider.called)
+			assert.Equal(t, "no-cache, no-store, must-revalidate", next.Header().Get("Cache-Control"))
+			if tc.wantStatus == http.StatusNotModified {
+				assert.Empty(t, next.Body.String())
+				return
+			}
+			assert.Contains(t, first.Body.String(), `nonce="`+tc.firstNonce+`"`)
+			assert.Contains(t, next.Body.String(), `nonce="`+tc.nextNonce+`"`)
+			assert.NotContains(t, next.Body.String(), tc.firstNonce)
+			assert.NotContains(t, next.Body.String(), NonceHTMLPlaceholder)
 		})
-		router.Use(server.Middleware())
-
-		// First request to populate cache and get ETag
-		w1 := httptest.NewRecorder()
-		req1 := httptest.NewRequest(http.MethodGet, "/", nil)
-		router.ServeHTTP(w1, req1)
-		etag := w1.Header().Get("ETag")
-		require.NotEmpty(t, etag)
-
-		// Second request with If-None-Match
-		w2 := httptest.NewRecorder()
-		req2 := httptest.NewRequest(http.MethodGet, "/", nil)
-		req2.Header.Set("If-None-Match", etag)
-		router.ServeHTTP(w2, req2)
-
-		assert.Equal(t, http.StatusNotModified, w2.Code)
-		assert.Empty(t, w2.Body.String())
-	})
+	}
 
 	t.Run("sets_cache_control_header", func(t *testing.T) {
 		provider := &mockSettingsProvider{
@@ -1017,6 +1055,26 @@ func BenchmarkReplaceNoncePlaceholder(b *testing.B) {
 	}
 }
 
+// Measure cache misses separately from serving an already rendered page.
+func BenchmarkFrontendServerInjectSettings(b *testing.B) {
+	server, err := NewFrontendServer(&mockSettingsProvider{})
+	require.NoError(b, err)
+	for _, tc := range []struct {
+		name string
+		size int
+	}{{"branding", 0}, {"home64KiB", 64 << 10}} {
+		b.Run(tc.name, func(b *testing.B) {
+			settings := []byte(`{"site_name":"示例站点","site_subtitle":"Models & usage","site_logo":"/uploads/logo.svg?v=1&size=64","home_content":"` + strings.Repeat("x", tc.size) + `"}`)
+			b.ReportAllocs()
+			for b.Loop() {
+				if len(server.injectSettings(settings)) < len(settings) {
+					b.Fatal("missing settings")
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkFrontendServerServeIndexHTML(b *testing.B) {
 	provider := &mockSettingsProvider{
 		settings: map[string]string{"test": "value"},
@@ -1065,7 +1123,7 @@ func TestInjectSiteSEOMeta(t *testing.T) {
 
 	t.Run("updates_seo_meta_with_branding", func(t *testing.T) {
 		settings := []byte(`{"site_name":"AcmeAI","site_subtitle":"Reliable Claude & GPT Gateway","site_logo":"https://cdn.example.com/logo.png"}`)
-		result := string(injectSiteSEOMeta(base, settings))
+		result := string(injectSiteBranding(base, settings))
 
 		assert.Contains(t, result, `<meta property="og:site_name" content="AcmeAI" />`)
 		assert.Contains(t, result, `<meta property="og:title" content="AcmeAI - Reliable Claude &amp; GPT Gateway" />`)
@@ -1078,19 +1136,19 @@ func TestInjectSiteSEOMeta(t *testing.T) {
 
 	t.Run("escapes_html_and_rejects_unsafe_or_data_og_image", func(t *testing.T) {
 		settings := []byte(`{"site_name":"A&B\"<script>","site_subtitle":"Fast <API>","site_logo":"data:image/png;base64,abc"}`)
-		result := string(injectSiteSEOMeta(base, settings))
+		result := string(injectSiteBranding(base, settings))
 
 		assert.NotContains(t, result, "<script>")
 		assert.Contains(t, result, `&lt;script&gt;`)
 		assert.Contains(t, result, `<meta property="og:image" content="/logo.svg" />`)
 
 		jsLogo := []byte(`{"site_name":"Acme","site_logo":"javascript:alert(1)"}`)
-		jsResult := string(injectSiteSEOMeta(base, jsLogo))
+		jsResult := string(injectSiteBranding(base, jsLogo))
 		assert.Contains(t, jsResult, `<meta property="og:image" content="/logo.svg" />`)
 	})
 
 	t.Run("returns_unchanged_for_invalid_or_empty_json", func(t *testing.T) {
-		assert.Equal(t, string(base), string(injectSiteSEOMeta(base, []byte(`{invalid}`))))
-		assert.Equal(t, string(base), string(injectSiteSEOMeta(base, []byte(`{}`))))
+		assert.Equal(t, string(base), string(injectSiteBranding(base, []byte(`{invalid}`))))
+		assert.Equal(t, string(base), string(injectSiteBranding(base, []byte(`{}`))))
 	})
 }

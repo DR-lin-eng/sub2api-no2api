@@ -1,6 +1,7 @@
 package apicompat
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -197,9 +198,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 		systemParts = append(systemParts, strings.TrimSpace(instructions))
 	}
 
-	// Try as plain string input.
-	var inputStr string
-	if err := jsonx.Unmarshal(inputRaw, &inputStr); err == nil {
+	if inputStr, ok := decodeContentString(inputRaw); ok {
 		content, _ := jsonx.Marshal(inputStr)
 		var system json.RawMessage
 		if len(systemParts) > 0 {
@@ -213,7 +212,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 		return nil, nil, fmt.Errorf("parse responses input: %w", err)
 	}
 
-	var messages []AnthropicMessage
+	var turns anthropicTurns
 
 	for _, item := range items {
 		switch {
@@ -235,11 +234,13 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 				Name:  item.Name,
 				Input: input,
 			}
-			blockJSON, _ := jsonx.Marshal([]AnthropicContentBlock{block})
-			messages = append(messages, AnthropicMessage{
-				Role:    "assistant",
-				Content: blockJSON,
-			})
+			// An invalid argument string previously failed to encode just
+			// this item. Keep its role boundary without losing sibling calls.
+			if !json.Valid(input) {
+				turns.add(anthropicTurn{role: "assistant"})
+				continue
+			}
+			turns.add(anthropicTurn{role: "assistant", blocks: []AnthropicContentBlock{block}})
 
 		case item.Type == "function_call_output":
 			// function_call_output → user message with tool_result block
@@ -249,11 +250,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 				ToolUseID: fromResponsesCallIDToAnthropic(item.CallID),
 				Content:   contentJSON,
 			}
-			blockJSON, _ := jsonx.Marshal([]AnthropicContentBlock{block})
-			messages = append(messages, AnthropicMessage{
-				Role:    "user",
-				Content: blockJSON,
-			})
+			turns.add(anthropicTurn{role: "user", blocks: []AnthropicContentBlock{block}})
 
 		case item.Type == "reasoning":
 			if preserveThinking {
@@ -262,68 +259,24 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 					return nil, nil, err
 				}
 				if matched {
-					content, err := jsonx.Marshal([]AnthropicContentBlock{block})
-					if err != nil {
-						return nil, nil, err
-					}
-					messages = append(messages, AnthropicMessage{Role: "assistant", Content: content})
+					turns.add(anthropicTurn{role: "assistant", blocks: []AnthropicContentBlock{block}})
 				}
 			}
 
-		case item.Role == "user":
-			content, err := convertResponsesUserToAnthropicContent(item.Content)
-			if err != nil {
-				return nil, nil, err
-			}
-			if anthropicContentIsEmpty(content) {
-				continue
-			}
-			messages = append(messages, AnthropicMessage{
-				Role:    "user",
-				Content: content,
-			})
-
-		case item.Role == "assistant":
-			content, err := convertResponsesAssistantToAnthropicContent(item.Content)
-			if err != nil {
-				return nil, nil, err
-			}
-			if anthropicContentIsEmpty(content) || anthropicContentIsOnlyBlankText(content) {
-				continue
-			}
-			messages = append(messages, AnthropicMessage{
-				Role:    "assistant",
-				Content: content,
-			})
-
 		default:
-			// Preserve recognizable user content without forwarding Responses-only
-			// block types that Anthropic rejects.
-			if item.Content == nil {
-				continue
+			// Unknown items keep only recognizable user content.
+			role := "user"
+			if item.Role == "assistant" {
+				role = "assistant"
 			}
-			content, err := convertResponsesUserToAnthropicContent(item.Content)
-			if err != nil {
-				return nil, nil, err
-			}
-			if anthropicContentIsEmpty(content) {
-				continue
-			}
-			messages = append(messages, AnthropicMessage{
-				Role:    "user",
-				Content: content,
-			})
+			turns.addContent(role, item.Content)
 		}
 	}
 
-	// Repair tool_use/tool_result pairing, then merge consecutive same-role
-	// messages (Anthropic requires alternating roles). The first merge groups
-	// parallel calls (and their results) so the pairing pass sees them together;
-	// the pairing pass may re-split a user turn (e.g. when an injected message
-	// sat between a call and its output), so a second merge restores alternation.
-	messages = mergeConsecutiveMessages(messages)
-	messages = normalizeAnthropicToolPairing(messages)
-	messages = mergeConsecutiveMessages(messages)
+	messages, err := turns.pairTools().messages()
+	if err != nil {
+		return nil, nil, err
+	}
 
 	var system json.RawMessage
 	if len(systemParts) > 0 {
@@ -372,131 +325,13 @@ func responsesFunctionOutputToAnthropicContent(item ResponsesInputItem) json.Raw
 	return content
 }
 
-// normalizeAnthropicToolPairing rebuilds the message sequence so it satisfies
-// Anthropic's tool_use/tool_result invariants, which the naive item-by-item
-// conversion violates whenever the Responses history interleaves anything
-// between a function_call and its function_call_output:
-//
-//   - every tool_result block must have a matching tool_use in the immediately
-//     preceding assistant message ("tool_result ... must have a corresponding
-//     tool_use block in the previous message");
-//   - every tool_use block must be answered by a tool_result in the immediately
-//     following user message (Anthropic rejects unanswered tool_use ids);
-//   - user/assistant turns must alternate.
-//
-// codex (Responses, store:false) re-sends the whole history each turn and
-// frequently injects items between a call and its output — a developer/approval
-// notice, or a sibling parallel call whose output never arrived. The unrepaired
-// converter emits each function_call as its own assistant message and each
-// output as its own user message, so any such interleaving breaks
-// tool_use↔tool_result adjacency and yields an upstream 400.
-//
-// The repair indexes every tool_result by its tool_use id, then for each
-// assistant message carrying tool_use blocks keeps only the answered ones
-// (dropping unanswered/dangling calls — and the assistant message entirely if it
-// has no other content) and emits the matching tool_result blocks, in call
-// order, as the very next user message. Standalone tool_result blocks are
-// dropped from their original position (re-emitted adjacent to their call);
-// orphan tool_results with no announcing tool_use are dropped. Non-tool content
-// passes through in place. This mirrors normalizeChatMessages on the
-// Responses→Chat path.
-func normalizeAnthropicToolPairing(messages []AnthropicMessage) []AnthropicMessage {
-	// Index every tool_result block by its tool_use id (last wins on dup).
-	results := make(map[string]AnthropicContentBlock)
-	for _, m := range messages {
-		if m.Role != "user" {
-			continue
-		}
-		for _, b := range parseContentBlocks(m.Content) {
-			if b.Type == "tool_result" && b.ToolUseID != "" {
-				results[b.ToolUseID] = b
-			}
-		}
-	}
-
-	out := make([]AnthropicMessage, 0, len(messages))
-	for _, m := range messages {
-		blocks := parseContentBlocks(m.Content)
-		switch m.Role {
-		case "assistant":
-			var toolUses, others []AnthropicContentBlock
-			for _, b := range blocks {
-				if b.Type == "tool_use" {
-					toolUses = append(toolUses, b)
-				} else {
-					others = append(others, b)
-				}
-			}
-			if len(toolUses) == 0 {
-				out = append(out, m)
-				continue
-			}
-			kept := make([]AnthropicContentBlock, 0, len(toolUses))
-			for _, tu := range toolUses {
-				if _, ok := results[tu.ID]; ok {
-					kept = append(kept, tu)
-				}
-			}
-			if len(kept) == 0 {
-				// No answered calls: keep any non-tool content, else drop.
-				if len(others) > 0 {
-					out = append(out, anthropicMessageFromBlocks("assistant", others))
-				}
-				continue
-			}
-			asstBlocks := make([]AnthropicContentBlock, 0, len(others)+len(kept))
-			asstBlocks = append(asstBlocks, others...)
-			asstBlocks = append(asstBlocks, kept...)
-			out = append(out, anthropicMessageFromBlocks("assistant", asstBlocks))
-
-			resBlocks := make([]AnthropicContentBlock, 0, len(kept))
-			for _, tu := range kept {
-				resBlocks = append(resBlocks, results[tu.ID])
-			}
-			out = append(out, anthropicMessageFromBlocks("user", resBlocks))
-
-		case "user":
-			var nonResult []AnthropicContentBlock
-			hasResult := false
-			for _, b := range blocks {
-				if b.Type == "tool_result" {
-					hasResult = true
-					continue
-				}
-				nonResult = append(nonResult, b)
-			}
-			if !hasResult {
-				out = append(out, m)
-				continue
-			}
-			// The tool_result blocks are re-emitted next to their call; keep any
-			// other content of this user turn in place, drop it if there is none.
-			if len(nonResult) > 0 {
-				out = append(out, anthropicMessageFromBlocks("user", nonResult))
-			}
-
-		default:
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
-// anthropicMessageFromBlocks builds an AnthropicMessage whose content is the
-// marshaled block array.
-func anthropicMessageFromBlocks(role string, blocks []AnthropicContentBlock) AnthropicMessage {
-	content, _ := jsonx.Marshal(blocks)
-	return AnthropicMessage{Role: role, Content: content}
-}
-
 // extractTextFromContent extracts text from a content field that may be a
 // plain string or an array of content parts.
 func extractTextFromContent(raw json.RawMessage) string {
 	if len(raw) == 0 {
 		return ""
 	}
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
+	if s, ok := decodeContentString(raw); ok {
 		return s
 	}
 	var parts []ResponsesContentPart
@@ -513,7 +348,7 @@ func extractTextFromContent(raw json.RawMessage) string {
 }
 
 func anthropicContentIsEmpty(content json.RawMessage) bool {
-	switch strings.TrimSpace(string(content)) {
+	switch string(bytes.TrimSpace(content)) {
 	case "", "null", `""`, "[]":
 		return true
 	default:
@@ -521,8 +356,7 @@ func anthropicContentIsEmpty(content json.RawMessage) bool {
 	}
 }
 
-func anthropicContentIsOnlyBlankText(content json.RawMessage) bool {
-	blocks := parseContentBlocks(content)
+func anthropicContentIsOnlyBlankText(blocks []AnthropicContentBlock) bool {
 	if len(blocks) == 0 {
 		return false
 	}
@@ -534,97 +368,54 @@ func anthropicContentIsOnlyBlankText(content json.RawMessage) bool {
 	return true
 }
 
-// convertResponsesUserToAnthropicContent converts a Responses user message
-// content field into Anthropic content blocks JSON.
-func convertResponsesUserToAnthropicContent(raw json.RawMessage) (json.RawMessage, error) {
-	if len(raw) == 0 {
-		return jsonx.Marshal("") // empty string content
+func (turns *anthropicTurns) addContent(role string, raw json.RawMessage) {
+	if anthropicContentIsEmpty(raw) {
+		return
 	}
-
-	// Try plain string.
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
-		return jsonx.Marshal(s)
-	}
-
-	// Array of content parts → Anthropic content blocks.
-	var parts []ResponsesContentPart
-	if err := jsonx.Unmarshal(raw, &parts); err != nil {
-		// Pass through as-is if we can't parse
-		return raw, nil
-	}
-
-	var blocks []AnthropicContentBlock
-	for _, p := range parts {
-		switch p.Type {
-		case "input_text", "text":
-			if p.Text != "" {
-				blocks = append(blocks, AnthropicContentBlock{
-					Type: "text",
-					Text: p.Text,
-				})
-			}
-		case "input_image":
-			src := dataURIToAnthropicImageSource(p.ImageURL)
-			if src != nil {
-				blocks = append(blocks, AnthropicContentBlock{
-					Type:   "image",
-					Source: src,
-				})
-			}
-		case "input_file":
-			src := dataURIToAnthropicFileSource(p.FileData)
-			if src != nil {
-				blocks = append(blocks, AnthropicContentBlock{
-					Type:   "document",
-					Source: src,
-				})
+	turn := anthropicTurn{role: role}
+	if text, ok := decodeContentString(raw); ok {
+		turn.blocks = []AnthropicContentBlock{{Type: "text", Text: text}}
+		if role == "user" {
+			turn.raw, _ = jsonx.Marshal(text)
+		}
+	} else {
+		var parts []ResponsesContentPart
+		if err := jsonx.Unmarshal(raw, &parts); err != nil {
+			// Preserve the original fallback for unrecognized content shapes.
+			turn.raw = raw
+			turn.blocks = parseContentBlocks(raw)
+		} else {
+			turn.blocks = responsesMessageBlocks(role, parts)
+			if len(turn.blocks) == 0 {
+				return
 			}
 		}
 	}
-
-	if len(blocks) == 0 {
-		return jsonx.Marshal("")
+	if role == "assistant" && anthropicContentIsOnlyBlankText(turn.blocks) {
+		return
 	}
-	return jsonx.Marshal(blocks)
+	turns.add(turn)
 }
 
-// convertResponsesAssistantToAnthropicContent converts a Responses assistant
-// message content field into Anthropic content blocks JSON.
-func convertResponsesAssistantToAnthropicContent(raw json.RawMessage) (json.RawMessage, error) {
-	if len(raw) == 0 {
-		return jsonx.Marshal([]AnthropicContentBlock{{Type: "text", Text: ""}})
-	}
-
-	// Try plain string.
-	var s string
-	if err := jsonx.Unmarshal(raw, &s); err == nil {
-		return jsonx.Marshal([]AnthropicContentBlock{{Type: "text", Text: s}})
-	}
-
-	// Array of content parts → Anthropic content blocks.
-	var parts []ResponsesContentPart
-	if err := jsonx.Unmarshal(raw, &parts); err != nil {
-		return raw, nil
-	}
-
+func responsesMessageBlocks(role string, parts []ResponsesContentPart) []AnthropicContentBlock {
 	var blocks []AnthropicContentBlock
-	for _, p := range parts {
-		switch p.Type {
-		case "output_text", "text":
-			if p.Text != "" {
-				blocks = append(blocks, AnthropicContentBlock{
-					Type: "text",
-					Text: p.Text,
-				})
+	for _, part := range parts {
+		switch {
+		case part.Type == "text", role == "assistant" && part.Type == "output_text", role == "user" && part.Type == "input_text":
+			if part.Text != "" {
+				blocks = append(blocks, AnthropicContentBlock{Type: "text", Text: part.Text})
+			}
+		case role == "user" && part.Type == "input_image":
+			if src := dataURIToAnthropicImageSource(part.ImageURL); src != nil {
+				blocks = append(blocks, AnthropicContentBlock{Type: "image", Source: src})
+			}
+		case role == "user" && part.Type == "input_file":
+			if src := dataURIToAnthropicFileSource(part.FileData); src != nil {
+				blocks = append(blocks, AnthropicContentBlock{Type: "document", Source: src})
 			}
 		}
 	}
-
-	if len(blocks) == 0 {
-		blocks = append(blocks, AnthropicContentBlock{Type: "text", Text: ""})
-	}
-	return jsonx.Marshal(blocks)
+	return blocks
 }
 
 // fromResponsesCallIDToAnthropic converts an OpenAI function call ID back to
@@ -671,30 +462,6 @@ func dataURIToAnthropicImageSource(dataURI string) *AnthropicImageSource {
 // file_id-only parts are not convertible here and stay dropped.
 func dataURIToAnthropicFileSource(fileData string) *AnthropicImageSource {
 	return dataURIToAnthropicImageSource(fileData)
-}
-
-// mergeConsecutiveMessages merges consecutive messages with the same role
-// because Anthropic requires alternating user/assistant turns.
-func mergeConsecutiveMessages(messages []AnthropicMessage) []AnthropicMessage {
-	if len(messages) <= 1 {
-		return messages
-	}
-
-	var merged []AnthropicMessage
-	for _, msg := range messages {
-		if len(merged) == 0 || merged[len(merged)-1].Role != msg.Role {
-			merged = append(merged, msg)
-			continue
-		}
-
-		// Same role — merge content arrays
-		last := &merged[len(merged)-1]
-		lastBlocks := parseContentBlocks(last.Content)
-		newBlocks := parseContentBlocks(msg.Content)
-		combined := append(lastBlocks, newBlocks...)
-		last.Content, _ = jsonx.Marshal(combined)
-	}
-	return merged
 }
 
 // parseContentBlocks attempts to parse content as []AnthropicContentBlock.

@@ -2,7 +2,6 @@ package apicompat
 
 import (
 	"encoding/json"
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -352,7 +351,7 @@ func ResponsesAnthropicEventToSSE(evt AnthropicStreamEvent) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("event: %s\ndata: %s\n\n", evt.Type, data), nil
+	return "event: " + evt.Type + "\ndata: " + string(data) + "\n\n", nil
 }
 
 // --- internal handlers ---

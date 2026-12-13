@@ -65,6 +65,11 @@ func TestChatChunkToSSE_OtherShapesUseEncodingJSON(t *testing.T) {
 		"reasoning content":  func(c *ChatCompletionsChunk) { c.Choices[0].Delta.ReasoningContent = &text },
 		"reasoning":          func(c *ChatCompletionsChunk) { c.Choices[0].Delta.Reasoning = &text },
 		"tool calls":         func(c *ChatCompletionsChunk) { c.Choices[0].Delta.ToolCalls = []ChatToolCall{{}} },
+		"content with citation": func(c *ChatCompletionsChunk) {
+			c.Choices[0].Delta.Annotations = []ChatAnnotation{{
+				Type: "url_citation", URLCitation: &ChatURLCitation{URL: "https://example.org/", EndIndex: 1},
+			}}
+		},
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
