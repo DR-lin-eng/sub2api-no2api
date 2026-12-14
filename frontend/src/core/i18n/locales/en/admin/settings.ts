@@ -6,9 +6,11 @@ import supportChatMessages from './settings.support-chat'
 import codexSimulationMessages from './settings.codex-simulation'
 import ipv6EgressMessages from './settings.ipv6-egress'
 import oauth2ProviderMessages from './settings.oauth2-provider'
+import notifications from './settings.notifications'
 
 export default {
     settings: {
+      notifications,
       title: 'System Settings',
       description: 'Manage registration, email verification, default values, and SMTP settings',
       tabs: {
@@ -21,6 +23,7 @@ export default {
         gateway: 'Gateway',
         performance: 'Performance',
         email: 'Email',
+        notifications: 'Admin notifications',
         backup: 'Backup',
         payment: 'Payment',
       },

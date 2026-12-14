@@ -567,6 +567,7 @@ export default {
 
     // Channel Monitor
     channelMonitor: {
+      notifications: 'Notifications',
       title: 'Channel Monitor',
       description: 'Monitor channel availability, latency and status',
       searchPlaceholder: 'Search monitor name...',

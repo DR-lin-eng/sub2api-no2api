@@ -26,6 +26,7 @@ import (
 
 // RateLimitService 处理限流和过载状态管理
 type RateLimitService struct {
+	balanceAlerts             ports.BalanceAlertSink
 	accountRepo               ports.AccountRepository
 	usageRepo                 ports.UsageLogRepository
 	cfg                       *config.Config
@@ -423,11 +424,21 @@ func (s *RateLimitService) HandleUpstreamInsufficientBalance(ctx context.Context
 	}
 	// Pool mode keeps default upstream failures request-local. An explicitly configured
 	// custom error code is still evaluated by HandleUpstreamError after this helper.
-	if account.IsPoolMode() {
-		return false
-	}
-	if !account.AutoDisableOnUpstreamInsufficientBalanceEnabled() ||
-		!gatewayprotocol.IsUpstreamInsufficientBalanceError(statusCode, responseBody) {
+	autoDisable := !account.IsPoolMode() && account.AutoDisableOnUpstreamInsufficientBalanceEnabled()
+	if s.balanceAlerts != nil && s.balanceAlerts.BalanceAlertsEnabled() {
+		// Only a bounded sample is needed for advisory classification. Preserve
+		// the full original input when the scheduling policy also needs it.
+		if !autoDisable && len(responseBody) > 64<<10 {
+			responseBody = responseBody[:64<<10]
+		}
+		insufficient, alert := gatewayprotocol.ClassifyUpstreamBillingError(statusCode, responseBody)
+		if alert {
+			s.balanceAlerts.NotifyBalance(account.ID)
+		}
+		if !autoDisable || !insufficient {
+			return false
+		}
+	} else if !autoDisable || !gatewayprotocol.IsUpstreamInsufficientBalanceError(statusCode, responseBody) {
 		return false
 	}
 	if !account.Schedulable {

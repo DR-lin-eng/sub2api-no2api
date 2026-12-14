@@ -567,6 +567,7 @@ export default {
 
     // Channel Monitor
     channelMonitor: {
+      notifications: '通知设置',
       title: '渠道监控',
       description: '监测各渠道的可用性、延迟和状态',
       searchPlaceholder: '搜索监控名称...',

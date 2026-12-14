@@ -423,6 +423,7 @@ describe("SettingsPage P0 lazy loading, error retry, admin gating, and section n
     await flushPromises();
 
     expect(wrapper.find("#settings-tab-permission-groups").exists()).toBe(false);
+    expect(wrapper.find("#settings-tab-notifications").exists()).toBe(false);
 
     await wrapper.get("#settings-tab-security").trigger("click");
     await vi.dynamicImportSettled();

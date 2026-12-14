@@ -6,9 +6,11 @@ import supportChatMessages from './settings.support-chat'
 import codexSimulationMessages from './settings.codex-simulation'
 import ipv6EgressMessages from './settings.ipv6-egress'
 import oauth2ProviderMessages from './settings.oauth2-provider'
+import notifications from './settings.notifications'
 
 export default {
     settings: {
+      notifications,
       title: '系统设置',
       description: '管理注册、邮箱验证、默认值和 SMTP 设置',
       tabs: {
@@ -21,6 +23,7 @@ export default {
         gateway: '网关服务',
         performance: '性能设置',
         email: '邮件设置',
+        notifications: '管理员通知',
         backup: '数据备份',
         payment: '支付设置',
       },

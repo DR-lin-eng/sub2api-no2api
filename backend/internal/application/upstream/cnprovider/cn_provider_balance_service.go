@@ -67,11 +67,12 @@ type CNProviderBalanceResult struct {
 
 // CNProviderBalanceService 探测 Kimi / DeepSeek payg 账号的账户余额。
 type CNProviderBalanceService struct {
-	accountRepo  ports.AccountRepository
-	proxyRepo    ports.ProxyRepository
-	httpUpstream ports.HTTPUpstream
-	cfg          *config.Config
-	flight       singleflight.Group
+	balanceAlerts ports.BalanceAlertSink
+	accountRepo   ports.AccountRepository
+	proxyRepo     ports.ProxyRepository
+	httpUpstream  ports.HTTPUpstream
+	cfg           *config.Config
+	flight        singleflight.Group
 }
 
 // NewCNProviderBalanceService 构造余额探测服务。
@@ -191,10 +192,14 @@ func (s *CNProviderBalanceService) queryBalanceForAccount(ctx context.Context, a
 
 	var entries []CNProviderBalanceEntry
 	available := true
+	// An absent or malformed field must not turn into a zero-balance alert.
+	complete := gjson.ValidBytes(bodyBytes)
 	switch provider {
 	case domain.PlatformKimi:
 		// Moonshot：code==0 成功；data.available_balance（number），单币种 CNY。
-		balance, _ := cnParseF64(gjson.GetBytes(bodyBytes, "data.available_balance").Value())
+		balance, ok := cnParseF64(gjson.GetBytes(bodyBytes, "data.available_balance").Value())
+		code := gjson.GetBytes(bodyBytes, "code")
+		complete = complete && ok && (!code.Exists() || code.String() == "0")
 		entries = append(entries, CNProviderBalanceEntry{Currency: "CNY", Balance: balance})
 	case domain.PlatformDeepseek:
 		// is_available 缺省视为 true（健康）；显式存在时取其值。
@@ -213,6 +218,7 @@ func (s *CNProviderBalanceService) queryBalanceForAccount(ctx context.Context, a
 			totalBalance := info.Get("total_balance")
 			balance, ok := cnParseF64(totalBalance.Value())
 			if !totalBalance.Exists() || !ok {
+				complete = false
 				return true
 			}
 			if currency == "" {
@@ -231,6 +237,18 @@ func (s *CNProviderBalanceService) queryBalanceForAccount(ctx context.Context, a
 	result.Currency = entries[0].Currency
 	result.Available = available
 	result.Success = true
+	if complete && s.balanceAlerts != nil && s.balanceAlerts.BalanceAlertsEnabled() {
+		exhausted := len(entries) > 0
+		for _, entry := range entries {
+			if entry.Balance > 0 {
+				exhausted = false
+				break
+			}
+		}
+		if exhausted {
+			s.balanceAlerts.NotifyBalance(account.ID)
+		}
+	}
 
 	balanceUpdates := make([]any, 0, len(entries))
 	for _, entry := range entries {

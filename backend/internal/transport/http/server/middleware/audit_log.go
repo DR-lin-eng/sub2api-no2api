@@ -151,6 +151,8 @@ var auditActionOverrides = map[string]string{
 	"POST /api/v1/admin/settings/admin-api-key/regenerate":    "admin.admin_api_key.regenerate",
 	"DELETE /api/v1/admin/settings/admin-api-key":             "admin.admin_api_key.delete",
 	"POST /api/v1/admin/settings/admin-api-keys":              "admin.admin_api_keys.create",
+	"PUT /api/v1/admin/settings/notifications":                "admin.notifications.update",
+	"POST /api/v1/admin/settings/notifications/test":          "admin.notifications.test",
 	"PUT /api/v1/admin/settings/admin-api-keys/:id":           "admin.admin_api_keys.update",
 	"POST /api/v1/admin/settings/admin-api-keys/:id/rotate":   "admin.admin_api_keys.rotate",
 	"DELETE /api/v1/admin/settings/admin-api-keys/:id":        "admin.admin_api_keys.revoke",
@@ -166,6 +168,8 @@ var auditActionOverrides = map[string]string{
 // binary-upload routes. These bodies either cannot be made safe by key-level
 // redaction or should not be duplicated into the audit store at all.
 var auditBodyOmittedRoutes = map[string]struct{}{
+	"PUT /api/v1/admin/settings/notifications":                    {},
+	"POST /api/v1/admin/settings/notifications/test":              {},
 	"POST /api/v1/admin/migration-console/jobs":                   {},
 	"POST /api/v1/admin/migration-console/jobs/:id/resume":        {},
 	"POST /api/v1/admin/site-migration/:mode/:action":             {},

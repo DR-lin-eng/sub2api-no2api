@@ -16,6 +16,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
+	notifyapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/adminnotify/usecase"
 
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
@@ -144,6 +145,7 @@ func provideCleanup(
 	backupSvc *service.BackupService,
 	paymentOrderExpiry *service.PaymentOrderExpiryService,
 	channelMonitorRunner *service.ChannelMonitorRunner,
+	adminNotifications *notifyapp.Service,
 	modelPlazaHealth *service.ModelPlazaHealthService,
 	quotaFlusher *service.UserPlatformQuotaUsageFlusher,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
@@ -468,6 +470,12 @@ func provideCleanup(
 			{"PaymentOrderExpiryService", func() error {
 				if paymentOrderExpiry != nil {
 					paymentOrderExpiry.Stop()
+				}
+				return nil
+			}},
+			{"AdminNotifications", func() error {
+				if adminNotifications != nil {
+					adminNotifications.Stop()
 				}
 				return nil
 			}},

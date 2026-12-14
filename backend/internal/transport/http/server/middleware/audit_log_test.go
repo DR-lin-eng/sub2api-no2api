@@ -131,6 +131,17 @@ func TestPromptAuditAdminOperationsUseOmittedBodiesAndAllowlistedDetails(t *test
 	require.Equal(t, true, probe.Extra["token_applied"])
 }
 
+func TestAdminNotificationAuditOmitsDestinations(t *testing.T) {
+	for route, action := range map[string]string{
+		"PUT /api/v1/admin/settings/notifications":       "admin.notifications.update",
+		"POST /api/v1/admin/settings/notifications/test": "admin.notifications.test",
+	} {
+		require.Equal(t, action, auditActionOverrides[route])
+		_, omitted := auditBodyOmittedRoutes[route]
+		require.True(t, omitted)
+	}
+}
+
 func TestPromptAuditMutationAuditRoutesHaveStableActionsAndOmitBodies(t *testing.T) {
 	expected := map[string]string{
 		"PUT /api/v1/admin/prompt-audit/config":                   "admin.prompt_audit.config.update",

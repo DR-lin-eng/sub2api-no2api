@@ -13,6 +13,7 @@ export const settingsTabKeys = [
   "performance",
   "payment",
   "email",
+  "notifications",
   "backup",
 ] as const;
 
@@ -46,7 +47,7 @@ export function useSettingsTabsNavigation({
     ) {
       return "general";
     }
-    if (value === "permission-groups" && !isAdmin()) {
+    if ((value === "permission-groups" || value === "notifications") && !isAdmin()) {
       return "general";
     }
     return value as SettingsTab;
@@ -74,6 +75,7 @@ export function useSettingsTabsNavigation({
     { key: "performance" as SettingsTab, icon: "bolt" as const },
     { key: "payment" as SettingsTab, icon: "creditCard" as const },
     { key: "email" as SettingsTab, icon: "mail" as const },
+    ...(isAdmin() ? [{ key: "notifications" as SettingsTab, icon: "bell" as const }] : []),
     { key: "backup" as SettingsTab, icon: "database" as const },
   ];
 

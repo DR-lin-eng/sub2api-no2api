@@ -7,6 +7,7 @@
 
     <SettingsSectionMinimap
       v-if="hasSidebar"
+      :class="{ 'hidden sm:block': activeTab === 'notifications' }"
       v-model:search-query="searchQuery"
       :normalized-query="normalizedQuery"
       :active-section-id="activeSectionId"

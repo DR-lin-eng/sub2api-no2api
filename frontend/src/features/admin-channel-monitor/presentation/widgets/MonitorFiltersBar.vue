@@ -44,6 +44,15 @@
       >
         <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
       </button>
+      <RouterLink
+        v-if="auth.isAdmin"
+        :to="{ name: 'AdminSettings', query: { tab: 'notifications' } }"
+        class="btn btn-secondary"
+        :title="t('admin.channelMonitor.notifications')"
+      >
+        <Icon name="bell" size="md" class="mr-2" />
+        {{ t('admin.channelMonitor.notifications') }}
+      </RouterLink>
       <button
         @click="$emit('manage-templates')"
         class="btn btn-secondary"
@@ -63,6 +72,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/features/auth'
 import type { Provider } from '@/features/admin-channel-monitor/data/datasources/adminChannelMonitorDatasource'
 import Select from '@/common/widgets/forms/Select.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
@@ -94,6 +104,7 @@ const provider = defineModel<Provider | ''>('provider', { required: true })
 const enabled = defineModel<'' | 'true' | 'false'>('enabled', { required: true })
 
 const { t } = useI18n()
+const auth = useAuthStore()
 
 const providerFilterOptions = computed(() => [
   { value: '', label: t('admin.channelMonitor.allProviders') },

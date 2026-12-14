@@ -8,6 +8,21 @@ import (
 
 const upstreamBalanceSignalMaxDepth = 4
 
+// ClassifyUpstreamBillingError keeps the scheduling decision narrower than
+// the advisory signal. Parse the balance envelope only once for both consumers.
+func ClassifyUpstreamBillingError(statusCode int, body []byte) (insufficient, alert bool) {
+	insufficient = IsUpstreamInsufficientBalanceError(statusCode, body)
+	if statusCode == 402 {
+		return insufficient, !IsOpenAIWorkspaceDeactivatedError(statusCode, body)
+	}
+	if insufficient || statusCode < 400 {
+		return insufficient, insufficient
+	}
+	message := string(body)
+	return false, strings.Contains(message, "账户欠费") || strings.Contains(message, "账号欠费") ||
+		strings.Contains(message, "已欠费") || strings.Contains(message, "Arrearage")
+}
+
 type upstreamBalanceSignals struct {
 	markers  []string
 	messages []string

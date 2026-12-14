@@ -2,6 +2,29 @@ import type { SettingsNavGroup } from "./types";
 
 export const OPERATIONS_NAV_GROUPS: readonly SettingsNavGroup[] = [
   {
+    id: "notifications-main",
+    tab: "notifications",
+    labelKey: "admin.settings.tabs.notifications",
+    items: [
+      {
+        id: "notification-rules",
+        tab: "notifications",
+        labelKey: "admin.settings.notifications.rules",
+        keywords: ["hourly", "balance", "alert", "每小时", "定时", "渠道", "欠费", "余额", "恢复"],
+        visible: (ctx) => ctx.isAdmin,
+        saveMode: "independent",
+      },
+      {
+        id: "notification-targets",
+        tab: "notifications",
+        labelKey: "admin.settings.notifications.destinations",
+        keywords: ["bark", "serverchan", "pushplus", "email", "方糖", "Server酱", "邮件", "推送"],
+        visible: (ctx) => ctx.isAdmin,
+        saveMode: "independent",
+      },
+    ],
+  },
+  {
     id: "payment-main",
     tab: "payment",
     labelKey: "admin.settings.sectionNav.groups.payment",

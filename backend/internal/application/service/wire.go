@@ -52,8 +52,10 @@ import (
 	tokenrefresh "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/refresh"
 	appuserattrs "github.com/DR-lin-eng/sub2api-no2api/internal/application/userattrs"
 	activityapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/activitycenter/usecase"
+	notifyapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/adminnotify/usecase"
 	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/google/wire"
@@ -427,6 +429,8 @@ var ProviderSet = wire.NewSet(
 	appauditlog.ProviderSet,
 
 	appnotification.ProviderSet,
+	notifyapp.ProvideService,
+	wire.Bind(new(ports.BalanceAlertSink), new(*notifyapp.Service)),
 
 	subscription.ProviderSet,
 	wire.Bind(new(DefaultSubscriptionAssigner), new(*SubscriptionService)),
