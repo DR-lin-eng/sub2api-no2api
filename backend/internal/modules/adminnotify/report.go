@@ -208,7 +208,7 @@ func (p Policy) Plan(now time.Time, since int64, prev State, snap Snapshot) (Sta
 		title += fmt.Sprintf(" · %d", len(alerts))
 	}
 	var body strings.Builder
-	body.WriteString(now.Format("2006-01-02 15:04 MST"))
+	fmt.Fprint(&body, now.Format("2006-01-02 15:04 MST"))
 	if report {
 		fmt.Fprintf(&body, p.local("\n渠道启用 %d/%d\n模型监控 正常 %d · 降级 %d · 异常 %d · 未知 %d",
 			"\nChannels enabled %d/%d\nModel checks OK %d · degraded %d · failed %d · unknown %d"),
@@ -223,7 +223,7 @@ func (p Policy) Plan(now time.Time, since int64, prev State, snap Snapshot) (Sta
 			fmt.Fprintf(&body, p.local("\n另有 %d 项，请查看管理端。", "\n%d more. See the admin console."), len(lines)-i)
 			break
 		}
-		body.WriteString("\n" + line)
+		fmt.Fprint(&body, "\n", line)
 	}
 	return next, Message{"Sub2API · " + title, body.String()}
 }
