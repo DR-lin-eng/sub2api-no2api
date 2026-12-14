@@ -48,6 +48,13 @@ def check(manifest: dict) -> None:
         if tab.name != "SettingsGeneralTab.vue":
             require_lazy(tab.relative_to(ROOT / "frontend").as_posix())
     require_lazy("src/features/billing/paymentProviderDialog.ts")
+    require_lazy("src/common/pages/CustomHomeContent.vue")
+    home = static_dependencies("src/common/pages/HomePage.vue")
+    for dependency in ("vendor-markdown", "vendor-misc"):
+        if named(dependency) in home:
+            raise ValueError(f"default home eagerly loads {dependency}")
+    if not manifest["index.html"]["file"].startswith("assets/s2a-app-"):
+        raise ValueError("the application entry needs an unambiguous filename for module preloads")
     for name in ("vendor-cap-widget", "vendor-xlsx"):
         require_lazy(named(name))
 

@@ -216,6 +216,16 @@
     "fallback_model_gemini": "gemini-2.5-pro",
     "fallback_model_openai": "gpt-4o",
     "force_email_on_third_party_signup": false,
+    "frontend_asset_origins": [
+      "https://sub2apicdnjs.linzefeng.top",
+      "https://sub2apiword.chatapi.dpdns.org"
+    ],
+    "frontend_assets": {
+      "china_origin": "https://sub2apicdnjs.linzefeng.top",
+      "enabled": false,
+      "global_origin": "https://sub2apiword.chatapi.dpdns.org",
+      "unknown_region": "local"
+    },
     "frontend_url": "",
     "github_oauth_client_id": "",
     "github_oauth_client_secret_configured": false,

@@ -1,19 +1,5 @@
 <template>
-  <!-- Custom Home Content: Full Page Mode -->
-  <div v-if="hasHomeContent" class="min-h-screen">
-    <!-- iframe mode -->
-    <iframe
-      v-if="isHomeContentUrl"
-      data-testid="custom-home-frame"
-      :src="homeContentUrl"
-      :title="t('home.customContentFrameTitle')"
-      class="h-screen w-full border-0"
-      allowfullscreen
-      referrerpolicy="no-referrer"
-      :sandbox="homeContentIframeSandbox"
-    ></iframe>
-    <div v-else data-testid="sanitized-home-content" v-html="sanitizedHomeContent"></div>
-  </div>
+  <CustomHomeContent v-if="hasHomeContent" :content="homeContent" />
 
   <!-- Compact Home Page -->
   <div
@@ -673,7 +659,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, inject, watch } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, inject, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/features/auth'
@@ -686,11 +672,7 @@ import Icon from '@/common/widgets/icons/Icon.vue'
 import type { IconName } from '@/common/widgets/icons/iconPaths'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/core/services/featureFlags'
 import { sanitizeUrl } from '@/core/utils/url'
-import {
-  resolveHomeContentIframeSandbox,
-  resolveHomeContentUrl,
-  sanitizeHomeContentHtml,
-} from '@/core/utils/homeContent'
+import { handleAssetNavigationError } from '@/core/services/frontendAssets'
 import { safeLocalStorage } from '@/core/utils/safeStorage'
 import {
   buildPreservedRouteLocation,
@@ -698,6 +680,13 @@ import {
   readQueryRecord,
 } from '@/core/utils/referralQuery'
 
+const CustomHomeContent = defineAsyncComponent({
+  loader: () => import('./CustomHomeContent.vue'),
+  onError(_error, _retry, fail) {
+    handleAssetNavigationError(undefined, true)
+    fail()
+  },
+})
 const { t } = useI18n()
 
 const authStore = useAuthStore()
@@ -710,8 +699,6 @@ const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_
 const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || 'AI API Gateway Platform')
 const docUrl = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.doc_url || appStore.docUrl || ''))
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
-const homeContentUrl = computed(() => resolveHomeContentUrl(homeContent.value))
-const sanitizedHomeContent = computed(() => sanitizeHomeContentHtml(homeContent.value))
 const hasHomeContent = computed(() => homeContent.value.trim().length > 0)
 const compactHomeEnabled = computed(() => appStore.cachedPublicSettings?.compact_home_enabled === true)
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
@@ -731,11 +718,6 @@ const hasQuickOAuth = computed(() =>
       appStore.cachedPublicSettings?.oidc_oauth_enabled ||
       appStore.cachedPublicSettings?.dingtalk_oauth_enabled,
   ),
-)
-
-const isHomeContentUrl = computed(() => homeContentUrl.value !== '')
-const homeContentIframeSandbox = computed(() =>
-  resolveHomeContentIframeSandbox(homeContentUrl.value),
 )
 
 // Theme & interactive UI state

@@ -47,6 +47,8 @@ pnpm run build
 
 ## 首屏与按需加载
 
+[分区静态加速](../docs/FRONTEND_STATIC_ACCELERATION_PLAN.md)保持路由根路径，JS 预加载和异步 CSS 跟随入口模块所在目录。构建时生成 `frontend-assets.json`，发布时将经过校验的文件与文档站合并。自定义首页内容只在需要时导入 `CustomHomeContent.vue`，仍必须经过原清洗和 iframe 隔离。
+
 - i18n 启动只加载 `base`。管理路由复用 `user` 和 `admin`，账号、设置、运维另有 `adminAccounts`、`adminSettings`、`adminOps`，被其他功能复用的词条也按实际消费路由加载。`src/core/i18n/index.ts` 定义加载映射，`routeLocaleCoverage.spec.ts` 用实际加载器检查每条路由及异步组件的静态文案。
 - 跨用户端和管理端复用的组件必须使用所有消费路由都能加载的词表 owner。`routeLocaleCoverage.spec.ts` 会按每条路由的实际 scope 扫描静态组件依赖，关键共享组件还应使用真实 runtime message 在中英文和用户/管理员权限组合下验证，禁止把 `admin.*` 等未加载 key 原样渲染到界面。
 - 公告、管理员合规等非必现的全局对话框使用 `defineAsyncComponent` 并只在状态需要时挂载。不要把低频弹窗或它们的重依赖静态导入应用壳层。

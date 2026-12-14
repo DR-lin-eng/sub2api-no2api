@@ -14,6 +14,7 @@ import { getSettings } from "@/features/admin-settings/data/datasources/adminSet
 import { updateSettings } from "@/features/admin-settings/data/datasources/adminSettingsActions";
 import { useAdminSettingsStore } from "@/features/admin-settings/presentation/stores/adminSettingsStore";
 import { loginAgreementRoutePath } from "./settingsAgreementResolver";
+import type { FrontendAssetSettings } from "@/features/admin-settings/data/dtos/systemSettingsDtos";
 import { createSettingsForm } from "./settingsForm";
 import { hydrateSettingsFormFromResponse } from "./settingsLoadHydration";
 import { buildSettingsSavePayload } from "./settingsSavePayload";
@@ -73,6 +74,7 @@ export function useSettingsPage() {
   const loadErrorMessage = ref("");
   const saving = ref(false);
   const form = reactive(createSettingsForm(localText));
+  let savedAssets: FrontendAssetSettings | undefined;
 
   const claudePrompt = useSettingsClaudePromptBlocks(form, t);
   const identityAccess = useSettingsIdentityAccess(form, t, localText, copyToClipboard);
@@ -127,6 +129,7 @@ export function useSettingsPage() {
     loadErrorMessage.value = "";
     try {
       const settings = await getSettings();
+      savedAssets = settings.frontend_assets;
       hydrateSettingsFormFromResponse({
         settings,
         form,
@@ -205,6 +208,7 @@ export function useSettingsPage() {
       }
 
       const payload = buildSettingsSavePayload({
+        savedAssets: authStore.isAdmin ? savedAssets : undefined,
         form,
         normalizedDefaultSubscriptions:
           preparation.normalizedDefaultSubscriptions,
@@ -233,6 +237,7 @@ export function useSettingsPage() {
       });
 
       const updated = await settingsStepUp.run(() => updateSettings(payload));
+      savedAssets = updated.frontend_assets ? { ...updated.frontend_assets } : undefined;
       applySettingsSaveResponse({
         form,
         updated,

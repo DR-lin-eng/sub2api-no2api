@@ -28,7 +28,7 @@ const runtimeSources = collectRuntimeSources(srcDir)
 const sourceByPath = new Map(runtimeSources.map(({ path, source }) => [path, source]))
 
 const expectedVHtmlSinks = [
-  'common/pages/HomePage.vue:sanitizedHomeContent',
+  'common/pages/CustomHomeContent.vue:sanitizedHomeContent',
   'common/pages/LegalDocumentPage.vue:renderedHtml',
   'common/widgets/data/AnnouncementBell.vue:renderMarkdown(selectedAnnouncement.content)',
   'common/widgets/data/AnnouncementPopup.vue:renderedContent',
@@ -48,7 +48,7 @@ const expectedVHtmlSinks = [
 ].sort()
 
 const requiredSafetySignals: Record<string, string> = {
-  'common/pages/HomePage.vue': 'sanitizeHomeContentHtml',
+  'common/pages/CustomHomeContent.vue': 'sanitizeHomeContentHtml',
   'common/pages/LegalDocumentPage.vue': 'DOMPurify.sanitize',
   'common/widgets/data/AnnouncementBell.vue': 'DOMPurify.sanitize',
   'common/widgets/data/AnnouncementPopup.vue': 'DOMPurify.sanitize',

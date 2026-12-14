@@ -21,7 +21,7 @@ flowchart LR
     Infrastructure --> Upstream["模型、支付、邮件等上游"]
 ```
 
-前端生产构建输出到 `backend/internal/transport/webassets/dist/`，随后嵌入后端二进制。开发模式下，Vite 和 Go 服务可分别运行。
+前端生产构建输出到 `backend/internal/transport/webassets/dist/`，随后嵌入后端二进制。开发模式下，Vite 和 Go 服务可分别运行。站长可选用[分区静态加速](FRONTEND_STATIC_ACCELERATION_PLAN.md)，两地文档站额外发布与内嵌版本一致的哈希资源。后台开关默认关闭，主站一直负责页面配置、身份和业务数据。
 
 ## 后端层级
 

@@ -9,9 +9,12 @@
 | `html_cache.go` | 注入公开设置后的 HTML 缓存 |
 | `html_cache_headers.go` | 设置注入 HTML 的浏览器/共享缓存禁用策略；nonce 响应不复用 304 |
 | `static_cache.go` | 静态资源缓存策略 |
+| `frontend_assets.go`、`asset_readiness.go` | 校验当前构建、选择地区来源、异步检查静态版本标记 |
+| `asset_recovery.js` | 业务 JS 执行前的单次本地回退与手动重试 |
+| `asset_limit.go` | 可选的本地哈希资源下载预算和并发保护 |
 | `dist/` | 前端构建输出，不手工编辑 |
 
-前端输出目录由 `frontend/vite.config.ts` 指向本目录。
+前端输出目录由 `frontend/vite.config.ts` 指向本目录。参考[静态资源加速部署](../../../../docs/FRONTEND_STATIC_ACCELERATION_PLAN.md)。同一缓存快照保留本地、地区和重试模板，设置更新时统一失效。
 
 缓存未命中时，`injectSiteBranding` 从公开设置中读取站名、副标题和图标，先替换静态模板的标签，再由 `injectSettings` 写入完整设置。缓存保存带占位符的页面。每个请求独立替换 nonce，只有无 nonce 且 ETag 匹配时才返回 304。
 

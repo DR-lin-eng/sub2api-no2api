@@ -239,6 +239,13 @@ export const baseSettingsResponse = {
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
+  frontend_assets: {
+    enabled: false,
+    china_origin: "https://sub2apicdnjs.linzefeng.top",
+    global_origin: "https://sub2apiword.chatapi.dpdns.org",
+    unknown_region: "local",
+  },
+  frontend_asset_origins: ["https://sub2apicdnjs.linzefeng.top", "https://sub2apiword.chatapi.dpdns.org"],
   hide_ccs_import_button: false,
   table_default_page_size: 20,
   table_page_size_options: [10, 20, 50, 100],

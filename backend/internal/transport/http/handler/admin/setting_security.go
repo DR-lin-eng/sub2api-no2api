@@ -44,6 +44,46 @@ func rejectDelegatedSMTPEndpointChange(
 	return false
 }
 
+// Changing a script source is reserved for an interactive full administrator.
+// Preserve the previous document on partial changes and unrelated/stale saves.
+func (h *SettingHandler) prepareFrontendAssetChange(c *gin.Context, previous *appsettings.SystemSettings, req *UpdateSettingsRequest, fields map[string]json.RawMessage, omitted appsettings.OmittedSettingKeys) bool {
+	const key = domain.SettingKeyFrontendAssets
+	raw, present := fields[key]
+	req.FrontendAssets = previous.FrontendAssets
+	if !present || strings.TrimSpace(string(raw)) == "null" {
+		omitted[key] = struct{}{}
+		return true
+	}
+	if err := json.Unmarshal(raw, &req.FrontendAssets); err != nil {
+		response.BadRequest(c, "Invalid frontend asset settings")
+		return false
+	}
+	next, err := h.settingService.NormalizeFrontendAssets(req.FrontendAssets)
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return false
+	}
+	req.FrontendAssets = next
+	if next == previous.FrontendAssets {
+		omitted[key] = struct{}{}
+		return true
+	}
+	role, _ := middleware.GetUserRoleFromContext(c)
+	subject, authenticated := middleware.GetAuthSubjectFromContext(c)
+	if _, machine := middleware.MachineCredentialReason(c); machine || !authenticated || subject.UserID <= 0 || role != domain.RoleAdmin {
+		response.Forbidden(c, "Full administrator session required to change frontend asset delivery")
+		return false
+	}
+	if !previous.StepUpEnabled {
+		return true
+	}
+	if h.totpService == nil || h.userService == nil {
+		middleware.AbortWithError(c, 503, "STEP_UP_UNAVAILABLE", "Step-up verification service unavailable")
+		return false
+	}
+	return middleware.EnforceStepUpAlways(c, h.totpService, h.userService)
+}
+
 func fieldSent(fields map[string]json.RawMessage, name string) bool {
 	_, ok := fields[name]
 	return ok

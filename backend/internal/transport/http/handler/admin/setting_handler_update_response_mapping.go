@@ -151,6 +151,8 @@ func buildSettingsUpdateResponsePayload(
 		ContactInfo:                                            updatedSettings.ContactInfo,
 		DocURL:                                                 updatedSettings.DocURL,
 		HomeContent:                                            updatedSettings.HomeContent,
+		FrontendAssets:                                         updatedSettings.FrontendAssets,
+		FrontendAssetOrigins:                                   updatedSettings.FrontendAssetOrigins,
 		CompactHomeEnabled:                                     updatedSettings.CompactHomeEnabled,
 		HideCcsImportButton:                                    updatedSettings.HideCcsImportButton,
 		PurchaseSubscriptionEnabled:                            updatedSettings.PurchaseSubscriptionEnabled,

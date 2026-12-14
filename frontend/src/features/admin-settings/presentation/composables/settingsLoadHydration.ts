@@ -76,6 +76,8 @@ export function hydrateSettingsFormFromResponse({
     }
   }
 
+  // Keep the response snapshot separate so a save can send only changed asset fields.
+  form.frontend_assets = settings.frontend_assets ? { ...settings.frontend_assets } : undefined;
   normalizeHumanVerificationProvider();
   form.payment_recharge_bonus_enabled = settings.payment_recharge_bonus_enabled === true;
   form.payment_recharge_bonus_tiers = normalizeRechargeBonusTiers(

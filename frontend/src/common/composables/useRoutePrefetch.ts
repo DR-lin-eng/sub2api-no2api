@@ -141,6 +141,8 @@ export function useRoutePrefetch(router?: Router) {
   const triggerPrefetch = (route: RouteLocationNormalized): void => {
     cancelPendingPrefetch()
 
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    if (connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType || '')) return
     const prefetchPaths = getPrefetchPaths(route)
     if (prefetchPaths.length === 0) return
 

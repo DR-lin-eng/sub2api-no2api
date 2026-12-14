@@ -112,6 +112,20 @@ describe('useRoutePrefetch', () => {
   })
 
   describe('triggerPrefetch', () => {
+    it('does not fetch adjacent pages on metered or slow networks', () => {
+      const idle = vi.spyOn(window, 'requestIdleCallback')
+      const original = Object.getOwnPropertyDescriptor(navigator, 'connection')
+      try {
+        for (const connection of [{ saveData: true }, { effectiveType: '2g' }, { effectiveType: 'slow-2g' }]) {
+          Object.defineProperty(navigator, 'connection', { configurable: true, value: connection })
+          useRoutePrefetch(mockRouter).triggerPrefetch(createMockRoute('/dashboard'))
+          expect(idle).not.toHaveBeenCalled()
+        }
+      } finally {
+        if (original) Object.defineProperty(navigator, 'connection', original)
+        else Reflect.deleteProperty(navigator, 'connection')
+      }
+    })
     it('应该在浏览器空闲时触发预加载', async () => {
       const { triggerPrefetch, prefetchedRoutes } = useRoutePrefetch(mockRouter)
       const route = createMockRoute('/admin/dashboard')

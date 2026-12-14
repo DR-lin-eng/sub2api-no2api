@@ -364,6 +364,13 @@ export function deriveWeChatConnectStoredMode(
   return normalizeWeChatConnectMode(legacyMode);
 }
 
+export interface FrontendAssetSettings {
+  enabled: boolean;
+  china_origin: string;
+  global_origin: string;
+  unknown_region: 'local' | 'cn' | 'global';
+}
+
 /**
  * System settings interface
  */
@@ -375,6 +382,8 @@ export interface SystemSettings {
   promo_code_enabled: boolean;
   password_reset_enabled: boolean;
   frontend_url: string;
+  frontend_assets?: FrontendAssetSettings;
+  frontend_asset_origins?: string[];
   invitation_code_enabled: boolean;
   totp_enabled: boolean; // TOTP 双因素认证
   totp_encryption_key_configured: boolean; // TOTP 加密密钥是否已配置
@@ -789,6 +798,7 @@ export interface UpdateSettingsRequest {
   promo_code_enabled?: boolean;
   password_reset_enabled?: boolean;
   frontend_url?: string;
+  frontend_assets?: Partial<FrontendAssetSettings>;
   invitation_code_enabled?: boolean;
   totp_enabled?: boolean; // TOTP 双因素认证
   passkey_enabled?: boolean;

@@ -383,6 +383,20 @@ jobs:
                 disable_web_page_preview: true
               }')"
 
+  publish-docs:
+    if: github.repository == 'DR-lin-eng/sub2api-no2api' || vars.PAGES_ENABLED == 'true'
+    needs: [build-frontend, release]
+    permissions:
+      contents: read
+      packages: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs-site.yml
+    with:
+      frontend_track: release
+    secrets:
+      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+
   sync-version-file:
     needs: [prepare-release, release]
     if: ${{ needs.release.result == 'success' }}

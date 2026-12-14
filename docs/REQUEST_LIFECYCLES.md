@@ -785,11 +785,13 @@ frontend/src
   -> main.ts + core/routes + feature presentation/data
   -> pnpm run build
   -> backend/internal/transport/webassets/dist
-  -> go build ./cmd/server
+  -> go build -tags=embed ./cmd/server
   -> embedded frontend served by transport/webassets
 ```
 
 后端可在 HTML 中注入公开运行设置，前端 `main.ts` 在挂载前读取这些设置，加载 `core/themes/style.css`，随后初始化 `core/i18n` 和 `core/routes`。修改品牌、登录方式或前台能力开关时，要同时检查注入 DTO、setting service、`core/stores/appStore.ts` 和首屏行为。
+
+启用[前端静态资源加速](FRONTEND_STATIC_ACCELERATION_PLAN.md)后，Go 依据同一份设置快照和可信代理的地区码选择静态站。版本标记异步校验成功才改写应用的入口、模块预加载与 CSS，所有业务协议继续走原来的主站。每个版本的公开应用资源追加到文档站 `/s2a/`，网站根路径仍展示 VitePress 文档。
 
 ## 故障定位起点
 

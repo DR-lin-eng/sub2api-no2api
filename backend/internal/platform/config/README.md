@@ -19,6 +19,7 @@
 | `defaults_env.go` | 仅由环境注入的配置键可达性默认值 |
 | `validate.go` | 主配置校验顺序编排 |
 | `validate_runtime.go` | 部署、服务端、鉴权、日志和运行时校验 |
+| `frontend_assets.go` | 规范化前端静态域名白名单，配合本地资源下载预算使用 |
 | `validate_identity.go` | LinuxDo、微信和 OIDC 身份接入校验 |
 | `validate_storage.go` | 计费、存储、批处理、聚合和幂等校验 |
 | `validate_gateway.go` | 网关传输、WebSocket、调度和用量队列校验 |

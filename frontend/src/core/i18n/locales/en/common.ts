@@ -24,6 +24,8 @@ export default {
   },
 
   common: {
+    assetLoadFailure: 'Page resources failed to load. Save your changes before reloading.',
+    retryLocalAssets: 'Reload from this site',
     imageOutput: {
       download: 'Download file',
       format: 'Output file format',

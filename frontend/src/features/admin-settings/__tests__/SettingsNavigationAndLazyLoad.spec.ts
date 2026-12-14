@@ -416,6 +416,22 @@ describe("SettingsPage P0 lazy loading, error retry, admin gating, and section n
     expect(wrapper.find("form").exists()).toBe(true);
   });
 
+  it("hides script delivery controls from staff and omits them on save", async () => {
+    authState.isAdmin = false;
+    getSettings.mockResolvedValue({
+      ...baseSettings,
+      frontend_assets: { enabled: true, china_origin: "https://static.example.org", global_origin: "local", unknown_region: "local" },
+      frontend_asset_origins: ["https://static.example.org"],
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-settings-section="frontend-assets"]').exists()).toBe(false);
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls.at(-1)?.[0]).not.toHaveProperty("frontend_assets");
+    wrapper.unmount();
+  });
+
   it("gates admin API key panels, API requests, and nav items for non-full-admin users", async () => {
     authState.isAdmin = false;
 

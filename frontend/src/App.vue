@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterView, useRouter, useRoute } from 'vue-router'
-import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, onErrorCaptured, watch } from 'vue'
+import { assetRetryURL, handleAssetNavigationError, isAssetLoadError } from '@/core/services/frontendAssets'
 import Toast from '@/common/widgets/feedback/Toast.vue'
 import NavigationProgress from '@/common/widgets/feedback/NavigationProgress.vue'
 import { resolveRouteDocumentTitle } from '@/core/routes/title'
@@ -24,6 +25,11 @@ const AnnouncementPopup = defineAsyncComponent(
 const AdminComplianceDialog = defineAsyncComponent(
   () => import('@/features/admin-settings/presentation/widgets/AdminComplianceDialog.vue'),
 )
+
+// A failed async panel must not discard edits or silently leave an empty tab.
+onErrorCaptured((error) => {
+  if (error instanceof Error && isAssetLoadError(error) && handleAssetNavigationError()) return false
+})
 
 const router = useRouter()
 const route = useRoute()
@@ -203,6 +209,11 @@ onMounted(async () => {
 
 <template>
   <NavigationProgress />
+  <div v-if="assetRetryURL" role="alert" class="fixed inset-x-0 top-0 z-[10000] flex flex-wrap items-center justify-center gap-3 bg-amber-100 px-4 py-3 text-sm text-amber-950">
+    <span>{{ $t('common.assetLoadFailure') }}</span>
+    <a :href="assetRetryURL" class="font-semibold underline">{{ $t('common.retryLocalAssets') }}</a>
+    <button type="button" class="underline" @click="assetRetryURL = ''">{{ $t('common.close') }}</button>
+  </div>
   <RouterView />
   <Toast />
   <AnnouncementPopup v-if="hasAnnouncementPopup" />

@@ -27,6 +27,8 @@ func (s *SettingService) parseCoreSystemSettings(settings map[string]string) *Sy
 		}
 	}
 	result := &SystemSettings{
+		FrontendAssets:                         s.parseFrontendAssets(settings),
+		FrontendAssetOrigins:                   s.frontendAssetOrigins(),
 		RegistrationEnabled:                    settings[domain.SettingKeyRegistrationEnabled] == "true",
 		EmailVerifyEnabled:                     emailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:       ParseRegistrationEmailSuffixWhitelist(settings[domain.SettingKeyRegistrationEmailSuffixWhitelist]),

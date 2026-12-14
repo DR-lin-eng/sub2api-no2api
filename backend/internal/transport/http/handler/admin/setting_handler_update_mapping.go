@@ -167,6 +167,7 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *appsettings.Sy
 		ContactInfo:                                        req.ContactInfo,
 		DocURL:                                             req.DocURL,
 		HomeContent:                                        req.HomeContent,
+		FrontendAssets:                                     req.FrontendAssets,
 		CompactHomeEnabled:                                 req.CompactHomeEnabled,
 		HideCcsImportButton:                                req.HideCcsImportButton,
 		PurchaseSubscriptionEnabled:                        purchaseEnabled,

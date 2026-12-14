@@ -17,6 +17,8 @@ func FirstNonEmpty(values ...string) string {
 }
 
 type SystemSettings struct {
+	FrontendAssets                   domain.FrontendAssets
+	FrontendAssetOrigins             []string
 	RegistrationEnabled              bool
 	EmailVerifyEnabled               bool
 	RegistrationEmailSuffixWhitelist []string
@@ -386,6 +388,7 @@ type SystemSettings struct {
 }
 
 type PublicSettings struct {
+	frontendAssets                   domain.FrontendAssets
 	RegistrationEnabled              bool
 	EmailVerifyEnabled               bool
 	ForceEmailOnThirdPartySignup     bool

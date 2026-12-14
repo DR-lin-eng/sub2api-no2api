@@ -679,6 +679,19 @@ export default {
 		  'iframe 模式默认在沙箱中运行且不发送 referrer；当前站点的 HTTPS 子域名会保留自身 origin，适合可信交互页面。其他网站仍可能通过 X-Frame-Options 或 CSP 禁止嵌入。',
 		compactHome: '简洁首页',
 		compactHomeHint: '未设置自定义首页内容时，展示简洁的站点信息页面。',
+        assets: {
+          title: '前端静态资源加速',
+          description: '按访问地区加载本站版本的 JS 和 CSS。登录、API 和页面地址保持不变。',
+          china: '中国大陆',
+          global: '海外及其他地区',
+          unknown: '无法识别地区时',
+          local: '本站内嵌资源',
+          followChina: '使用中国大陆设置',
+          followGlobal: '使用海外设置',
+          hint: '通过可信代理的 CF-IPCountry 或 X-Country-Code 识别地区。版本校验通过前使用本站资源，加载失败时自动回退。',
+          trust: '仅选择你信任的站点，其脚本将在本站运行。新增域名请配置 SERVER_FRONTEND_ASSET_ORIGINS。',
+          disabled: '当前使用本站内嵌资源。开启并保存后，下次打开页面时生效。'
+        },
         hideCcsImportButton: '隐藏 CCS 导入按钮',
         hideCcsImportButtonHint: '启用后将在 API Keys 页面隐藏"导入 CCS"按钮'
       },

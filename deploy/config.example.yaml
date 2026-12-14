@@ -92,6 +92,12 @@ server:
   # 用于生成邮件中的外部链接（例如：重置密码链接）的前端基础地址
   # Example: "https://example.com"
   frontend_url: ""
+  # Additional approved HTTPS origins for the administrator frontend asset selector.
+  # 附加的静态资源域名，必须为可信 HTTPS 根地址。后台开关默认关闭。
+  frontend_asset_origins: []
+  # 单实例内嵌哈希资源 GET 的可选准入预算。按原始 KiB/s 和并发数分别设定，0 为不限。
+  local_asset_kib_per_second: 0
+  local_asset_max_inflight: 0
   # Maximum time to receive complete request headers. Does not limit response streams.
   # 完整读取请求头的最大时间；不限制响应流持续时间。
   read_header_timeout: 10

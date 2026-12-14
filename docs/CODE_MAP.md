@@ -147,6 +147,7 @@ rg -n '"/api/v1|"/v1|"/responses' backend/internal/transport/http/server/routes
 - 生产升级依赖 `backend/migrations/`；按目录 README 的版本和兼容约定新增迁移。
 - Wire 源图在 `backend/cmd/server/wire.go` 和各层 `wire.go`，生成结果是 `wire_gen.go`。
 - 前端生产资源由 Vite 生成到 `backend/internal/transport/webassets/dist/`，不要直接修改产物。
+- [前端静态加速](FRONTEND_STATIC_ACCELERATION_PLAN.md)入口为 `internal/transport/webassets/frontend_assets.go`、`internal/application/settings/setting_frontend_assets.go`、`frontend/vite.config.ts` 与 `tools/assemble-pages.mjs`。
 
 生成命令：
 

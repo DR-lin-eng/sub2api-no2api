@@ -160,6 +160,7 @@ func (s *SettingService) GetFrontendURL(ctx context.Context) string {
 // GetPublicSettings 获取公开设置（无需登录）
 func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings, error) {
 	keys := []string{
+		domain.SettingKeyFrontendAssets,
 		domain.SettingKeyRegistrationEnabled,
 		domain.SettingKeyEmailVerifyEnabled,
 		domain.SettingKeyForceEmailOnThirdPartySignup,
@@ -316,6 +317,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 	}
 
 	return &PublicSettings{
+		frontendAssets:                   s.parseFrontendAssets(settings),
 		RegistrationEnabled:              settings[domain.SettingKeyRegistrationEnabled] == "true",
 		EmailVerifyEnabled:               emailVerifyEnabled,
 		ForceEmailOnThirdPartySignup:     settings[domain.SettingKeyForceEmailOnThirdPartySignup] == "true",
@@ -656,6 +658,7 @@ func (s *SettingService) IsUserUsageDetailViewAllowed(ctx context.Context) bool 
 // A unit test diffs this struct's JSON keys against dto.PublicSettings to catch
 // drift automatically (see setting_service_injection_test.go).
 type PublicSettingsInjectionPayload struct {
+	frontendAssets                   domain.FrontendAssets
 	RegistrationEnabled              bool                     `json:"registration_enabled"`
 	EmailVerifyEnabled               bool                     `json:"email_verify_enabled"`
 	RegistrationEmailSuffixWhitelist []string                 `json:"registration_email_suffix_whitelist"`
@@ -755,6 +758,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 	}
 
 	return &PublicSettingsInjectionPayload{
+		frontendAssets:                   settings.frontendAssets,
 		RegistrationEnabled:              settings.RegistrationEnabled,
 		EmailVerifyEnabled:               settings.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist: settings.RegistrationEmailSuffixWhitelist,

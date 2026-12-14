@@ -59,6 +59,10 @@ See [APPLE_CONTAINER.md](./APPLE_CONTAINER.md) for configuration, upgrades, pers
 
 ---
 
+## 前端静态资源加速
+
+管理端的前端加速默认关闭。两个文档站均可同时托管应用文件，主站保留内嵌资源。额外静态来源由 `SERVER_FRONTEND_ASSET_ORIGINS` 指定，本地哈希下载可通过 `SERVER_LOCAL_ASSET_KIB_PER_SECOND` 和 `SERVER_LOCAL_ASSET_MAX_INFLIGHT` 设置单实例预算。参见[发布和验收指南](../docs/FRONTEND_STATIC_ACCELERATION_PLAN.md)。
+
 ## Docker Deployment (Recommended)
 
 ### Method 1: One-Click Deployment (Recommended)
