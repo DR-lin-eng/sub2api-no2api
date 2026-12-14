@@ -6,6 +6,7 @@
 - [adminChannelMonitorTemplateDatasource.ts](data/datasources/adminChannelMonitorTemplateDatasource.ts)：模板 CRUD、应用到监控和关联查询。
 - [presentation/widgets](presentation/widgets/)：请求覆盖参数、表单、Key 选择、过滤与执行结果。
 - [ChannelMonitorPage.vue](presentation/pages/ChannelMonitorPage.vue)：列表、选择、请求和弹窗编排。
+- 完整管理员可从筛选栏进入[通知设置](../../../../docs/ADMIN_NOTIFICATIONS.md)，订阅模型异常、恢复及每小时状态报告。
 
 主动监控发起探测，被动监控从实际请求观测中汇总；应区分探测延迟、ping 延迟和可用率。创建配置后再核对手动执行结果与历史状态，不以保存成功代表渠道正常。复制动作保留既有幂等语义。
 

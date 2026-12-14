@@ -47,8 +47,10 @@ func ProvideRateLimitService(
 	openAIFailureCounterCache ports.OpenAIFailureCounterCache,
 	settingService RateLimitSettingsReader,
 	tokenCacheInvalidator ports.TokenCacheInvalidator,
+	balanceAlerts ports.BalanceAlertSink,
 ) *RateLimitService {
 	svc := NewRateLimitService(accountRepo, usageRepo, cfg, geminiQuotaService, tempUnschedCache)
+	svc.balanceAlerts = balanceAlerts
 	svc.SetTimeoutCounterCache(timeoutCounterCache)
 	svc.SetOpenAI403CounterCache(openAI403CounterCache)
 	svc.SetOpenAIFailureCounterCache(openAIFailureCounterCache)

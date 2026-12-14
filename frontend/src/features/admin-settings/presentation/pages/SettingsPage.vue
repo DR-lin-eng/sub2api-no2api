@@ -44,11 +44,12 @@
       </div>
 
       <!-- Settings Form -->
-      <form v-else @submit.prevent="saveSettings" class="space-y-6" novalidate>
+      <form v-else @submit.prevent="activeTab !== 'notifications' && saveSettings()" class="space-y-6" novalidate>
         <!-- Tab Navigation + Always-visible Quick Search -->
         <div class="settings-tabs-shell">
           <div class="flex items-center gap-2">
             <nav
+              ref="tabList"
               class="settings-tabs-scroll min-w-0 flex-1"
               role="tablist"
               :aria-label="t('admin.settings.title')"
@@ -106,11 +107,12 @@
           <SettingsPerformanceTab v-if="mountedTabs.has('performance')" v-show="activeTab === 'performance'" />
           <SettingsPaymentTab v-if="mountedTabs.has('payment')" v-show="activeTab === 'payment'" />
           <SettingsEmailTab v-if="mountedTabs.has('email')" v-show="activeTab === 'email'" />
+          <SettingsNotificationsTab v-if="mountedTabs.has('notifications') && authStore.isAdmin" v-show="activeTab === 'notifications'" />
           <SettingsBackupTab v-if="mountedTabs.has('backup')" v-show="activeTab === 'backup'" />
 
           <template #footer>
             <!-- Save Button -->
-            <div v-show="activeTab !== 'backup' && activeTab !== 'permission-groups'" class="sticky bottom-0 z-20 flex justify-end rounded-xl border border-gray-200 bg-white/95 p-4 shadow-sm backdrop-blur dark:border-dark-700 dark:bg-dark-800/95">
+            <div v-show="activeTab !== 'backup' && activeTab !== 'permission-groups' && activeTab !== 'notifications'" class="sticky bottom-0 z-20 flex justify-end rounded-xl border border-gray-200 bg-white/95 p-4 shadow-sm backdrop-blur dark:border-dark-700 dark:bg-dark-800/95">
               <button
                 type="submit"
                 :disabled="saving || loadFailed"
@@ -184,7 +186,7 @@ import SettingsSearchTrigger from '@/features/admin-settings/presentation/widget
 import SettingsSectionLayout from '@/features/admin-settings/presentation/widgets/SettingsSectionLayout.vue'
 import SettingsGeneralTab from '@/features/admin-settings/presentation/widgets/settings-tabs/SettingsGeneralTab.vue'
 import { useAuthStore } from '@/features/auth'
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, ref, watchPostEffect } from 'vue'
 import { useSettingsPage } from '@/features/admin-settings/presentation/composables/useSettingsPage'
 import { provideSettingsPageContext } from '@/features/admin-settings/presentation/composables/settingsPageContext'
 
@@ -198,6 +200,7 @@ const SettingsGatewayTab = defineAsyncComponent(() => import('../widgets/setting
 const SettingsPerformanceTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsPerformanceTab.vue'))
 const SettingsPaymentTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsPaymentTab.vue'))
 const SettingsEmailTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsEmailTab.vue'))
+const SettingsNotificationsTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsNotificationsTab.vue'))
 const SettingsBackupTab = defineAsyncComponent(() => import('../widgets/settings-tabs/SettingsBackupTab.vue'))
 
 const settingsPage = useSettingsPage()
@@ -210,6 +213,19 @@ const navContext = computed(() => ({
   form,
   isAdmin: authStore.isAdmin,
 }))
+
+// Deep links can open a tab beyond the horizontal viewport, especially on phones.
+const tabList = ref<HTMLElement>()
+watchPostEffect(() => {
+  const nav = tabList.value
+  const tab = nav?.querySelector<HTMLElement>(`#settings-tab-${activeTab.value}`)
+  if (!nav || !tab) return
+  const box = tab.getBoundingClientRect()
+  const bounds = nav.getBoundingClientRect()
+  if (box.left < bounds.left || box.right > bounds.right) {
+    nav.scrollLeft += box.left - bounds.left - (bounds.width - box.width) / 2
+  }
+})
 </script>
 
 <style scoped>

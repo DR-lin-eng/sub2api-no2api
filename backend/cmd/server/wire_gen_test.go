@@ -108,6 +108,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		nil, // backupSvc
 		nil, // paymentOrderExpiry
 		nil, // channelMonitorRunner
+		nil, // adminNotifications
 		nil, // modelPlazaHealth
 		nil, // quotaFlusher
 		nil, // upstreamBillingProbe

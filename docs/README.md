@@ -19,6 +19,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [活动中心](ACTIVITY_CENTER.md) | 抽奖、签到、兑换膨胀、资格与奖励记录 |
+| [管理员渠道通知](ADMIN_NOTIFICATIONS.md) | 每小时状态报告、异常恢复、欠费提醒及邮件、Bark、方糖与 PushPlus 配置 |
 | [在线客服](SUPPORT_CHAT.md) | 会话、图片、已读、转账、保留清理与多实例边界 |
 | [仓库产物归档](REPOSITORY_ARTIFACTS.md) | CI 日志、历史材料与上游同步台账的保存位置 |
 | [自定义模型与媒体工坊](CUSTOM_MODELS_AND_MEDIA.md) | 能力配置、请求模板、媒体生成与分组路由 |

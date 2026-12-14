@@ -57,11 +57,12 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/refresh"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/userattrs"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/infrastructure/repository"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/activitycenter/usecase"
+	usecase2 "github.com/DR-lin-eng/sub2api-no2api/internal/modules/activitycenter/usecase"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/adminnotify/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/chat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment"
-	usecase2 "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
+	usecase3 "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/securityaudit"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/sitemigration"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
@@ -186,7 +187,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	openAIFailureCounterCache := repository.NewOpenAIFailureCounterCache(redisClient)
 	geminiTokenCache := repository.NewGeminiTokenCache(redisClient)
 	compositeTokenCacheInvalidator := accounts.NewCompositeTokenCacheInvalidator(geminiTokenCache)
-	rateLimitService := scheduler.ProvideRateLimitService(accountRepository, usageLogRepository, configConfig, geminiQuotaService, tempUnschedCache, timeoutCounterCache, openAI403CounterCache, openAIFailureCounterCache, v5, compositeTokenCacheInvalidator)
+	store := repository.NewAdminNotificationStore(db, redisClient)
+	pushSender := repository.NewAdminPushClient()
+	usecaseService := usecase.ProvideService(v, secretEncryptor, store, leaderLockCache, emailService, pushSender, configConfig)
+	rateLimitService := scheduler.ProvideRateLimitService(accountRepository, usageLogRepository, configConfig, geminiQuotaService, tempUnschedCache, timeoutCounterCache, openAI403CounterCache, openAIFailureCounterCache, v5, compositeTokenCacheInvalidator, usecaseService)
 	identityCache := repository.NewIdentityCache(redisClient)
 	identityService := clientidentity.NewIdentityService(identityCache)
 	httpUpstream := repository.NewHTTPUpstream(configConfig, v5)
@@ -248,7 +252,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	announcementService := announcement.NewAnnouncementService(announcementRepository, announcementReadRepository, userRepository, userSubscriptionRepository)
 	announcementHandler := handler.NewAnnouncementHandler(announcementService)
 	activitycenterRepository := repository.NewActivityCenterRepository(db, client)
-	activitycenterService := usecase.ProvideActivityCenterService(activitycenterRepository, userRepository, subscriptionService, apiKeyAuthCacheInvalidator, billingCacheService, redeemService, v5)
+	activitycenterService := usecase2.ProvideActivityCenterService(activitycenterRepository, userRepository, subscriptionService, apiKeyAuthCacheInvalidator, billingCacheService, redeemService, v5)
 	activityCenterHandler := handler.ProvideActivityCenterUserHandler(activitycenterService)
 	channelMonitorRepository := repository.NewChannelMonitorRepository(client, db)
 	channelMonitorService := channelmonitor.ProvideChannelMonitorService(channelMonitorRepository, secretEncryptor, channelRepository, v2, v5)
@@ -314,14 +318,15 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	paymentConfigService, err := usecase2.ProvidePaymentConfigService(client, v, encryptionKey)
+	paymentConfigService, err := usecase3.ProvidePaymentConfigService(client, v, encryptionKey)
 	if err != nil {
 		return nil, err
 	}
 	registry := payment.ProvideRegistry()
 	defaultLoadBalancer := payment.ProvideDefaultLoadBalancer(client, encryptionKey)
-	paymentService := usecase2.ProvidePaymentService(client, registry, defaultLoadBalancer, redeemService, subscriptionService, paymentConfigService, userRepository, v2, affiliateService, notificationEmailService, configConfig)
+	paymentService := usecase3.ProvidePaymentService(client, registry, defaultLoadBalancer, redeemService, subscriptionService, paymentConfigService, userRepository, v2, affiliateService, notificationEmailService, configConfig)
 	settingHandler := handler.ProvideAdminSettingHandler(v5, emailService, turnstileService, opsService, paymentConfigService, paymentService, userAttributeService, notificationEmailService, totpService, userService, accountRepository, tempUnschedCache, v13)
+	notificationHandler := admin.NewNotificationHandler(usecaseService)
 	opsHandler := admin.NewOpsHandler(opsService)
 	updateCache := repository.NewUpdateCache(redisClient)
 	gitHubReleaseClient := repository.ProvideGitHubReleaseClient(configConfig)
@@ -372,7 +377,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	clusterHandler := admin.NewClusterHandler(clusterService, clusterReleaseService)
 	ollamaCloudUsageService := ollama.ProvideOllamaCloudUsageService(accountRepository, httpUpstream, v5, secretEncryptor, configConfig, leaderLockCache, db)
 	cnProviderQuotaService := cnprovider.NewCNProviderQuotaService(accountRepository, v3, httpUpstream, configConfig)
-	cnProviderBalanceService := cnprovider.NewCNProviderBalanceService(accountRepository, v3, httpUpstream, configConfig)
+	cnProviderBalanceService := cnprovider.ProvideBalanceService(accountRepository, v3, httpUpstream, configConfig, usecaseService)
 	conversationRepository := repository.NewChatConversationRepository(client)
 	messageRepository := repository.NewChatMessageRepository(client)
 	assetRepository := repository.NewChatAssetRepository(client)
@@ -381,8 +386,8 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	chatService := chat.ProvideService(conversationRepository, messageRepository, assetRepository, quickReplyRepository, hub)
 	supportChatTransferService := supportchat.NewSupportChatTransferService(adminService, chatService, client)
 	chatHandler := handler.ProvideAdminChatHandler(chatService, hub, supportChatTransferService)
-	store := repository.NewEgressStore(client, db, schedulerCache)
-	egressService := egress.NewService(store, configConfig)
+	egressStore := repository.NewEgressStore(client, db, schedulerCache)
+	egressService := egress.NewService(egressStore, configConfig)
 	heTunnelControlStore := repository.NewHETunnelControlStore(configConfig)
 	heTunnelControlService := egress.NewHETunnelControlService(heTunnelControlStore, configConfig)
 	egressHandler := handler.ProvideEgressHandler(egressService, heTunnelControlService, configConfig, v5)
@@ -392,7 +397,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	oAuth2ProviderHandler := admin.NewOAuth2ProviderHandler(oAuth2ProviderService)
 	idempotencyCoordinator := idempotency.ProvideIdempotencyCoordinator(idempotencyRepository, configConfig)
 	claudeResetCreditService := accounts.ProvideClaudeResetCreditService(accountRepository, claudeTokenProvider, v3, idempotencyCoordinator, leaderLockCache, configConfig, usageCache)
-	adminHandlers := handler.ProvideAdminHandlers(dashboardHandler, adminUserHandler, groupHandler, accountHandler, accountInspectionHandler, accountQualityHandler, adminAnnouncementHandler, adminActivityCenterHandler, dataManagementHandler, backupHandler, oAuthHandler, openAIOAuthHandler, geminiOAuthHandler, antigravityOAuthHandler, grokOAuthHandler, proxyHandler, adminRedeemHandler, promoHandler, settingHandler, opsHandler, systemHandler, adminSubscriptionHandler, adminUsageHandler, userAttributeHandler, errorPassthroughHandler, tlsFingerprintProfileHandler, adminAPIKeyHandler, scheduledTestHandler, channelHandler, channelMonitorHandler, channelMonitorRequestTemplateHandler, contentModerationHandler, promptAdminHandler, paymentHandler, affiliateHandler, complianceHandler, auditLogHandler, upstreamBillingProbeService, clusterHandler, ollamaCloudUsageService, cnProviderQuotaService, cnProviderBalanceService, chatHandler, egressHandler, customModelConfigHandler, oAuth2ProviderHandler, claudeResetCreditService)
+	adminHandlers := handler.ProvideAdminHandlers(dashboardHandler, adminUserHandler, groupHandler, accountHandler, accountInspectionHandler, accountQualityHandler, adminAnnouncementHandler, adminActivityCenterHandler, dataManagementHandler, backupHandler, oAuthHandler, openAIOAuthHandler, geminiOAuthHandler, antigravityOAuthHandler, grokOAuthHandler, proxyHandler, adminRedeemHandler, promoHandler, settingHandler, notificationHandler, opsHandler, systemHandler, adminSubscriptionHandler, adminUsageHandler, userAttributeHandler, errorPassthroughHandler, tlsFingerprintProfileHandler, adminAPIKeyHandler, scheduledTestHandler, channelHandler, channelMonitorHandler, channelMonitorRequestTemplateHandler, contentModerationHandler, promptAdminHandler, paymentHandler, affiliateHandler, complianceHandler, auditLogHandler, upstreamBillingProbeService, clusterHandler, ollamaCloudUsageService, cnProviderQuotaService, cnProviderBalanceService, chatHandler, egressHandler, customModelConfigHandler, oAuth2ProviderHandler, claudeResetCreditService)
 	usageRecordWorkerPool := billing.NewUsageRecordWorkerPool(configConfig)
 	userMsgQueueCache := repository.NewUserMsgQueueCache(redisClient)
 	userMessageQueueService := scheduler.ProvideUserMessageQueueService(userMsgQueueCache, v8, configConfig)
@@ -465,10 +470,10 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	v41 := service.ProvideOAuthModelSyncService(accountRepository, accountTestService, leaderLockCache, db, configConfig, v9)
 	v42 := service.ProvideOpenAIUsageSyncService(v26, v13, leaderLockCache, configConfig)
 	openAIQuotaAutoResetService := service.ProvideOpenAIQuotaAutoResetService(accountRepository, v26, rateLimitService, idempotencyCoordinator, auditLogService, v5, leaderLockCache, configConfig)
-	v43 := usecase2.ProvidePaymentOrderExpiryService(paymentService, leaderLockCache, db)
+	v43 := usecase3.ProvidePaymentOrderExpiryService(paymentService, leaderLockCache, db)
 	v44 := channelmonitor.ProvideChannelMonitorRunner(channelMonitorService, v5, leaderLockCache, db, configConfig, clusterService)
 	v45 := billing.ProvideUserPlatformQuotaUsageFlusher(configConfig, billingCache, portsUserPlatformQuotaRepository, timingWheelService)
-	v46 := provideCleanup(channelService, client, redisClient, v27, v28, v29, v30, v31, v19, opsService, v5, v32, apiKeyService, invalidAuthEdgeBlocker, v21, schedulerSnapshotService, tokenRefreshService, v33, v34, v35, v36, v37, usageCleanupService, idempotencyCleanupService, v38, batchImageCleanupService, v39, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, balanceNotifyService, digestSessionStore, usageBillingRepository, usageBillingQueueRuntimeCoordinator, subscriptionService, oAuthService, openAIOAuthService, geminiOAuthService, antigravityOAuthService, grokOAuthService, v13, v40, accountInspectionService, accountQualityMonitoringService, v41, v42, openAIQuotaAutoResetService, backupService, v43, v44, modelPlazaHealthService, v45, upstreamBillingProbeService, ollamaCloudUsageService, auditLogService, promptService, contentModerationService, concurrencyService, userMessageQueueService, dashboardAggregationService, deferredService, timingWheelService, clusterReleaseService, clusterService, resolver, egressService, panel)
+	v46 := provideCleanup(channelService, client, redisClient, v27, v28, v29, v30, v31, v19, opsService, v5, v32, apiKeyService, invalidAuthEdgeBlocker, v21, schedulerSnapshotService, tokenRefreshService, v33, v34, v35, v36, v37, usageCleanupService, idempotencyCleanupService, v38, batchImageCleanupService, v39, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, balanceNotifyService, digestSessionStore, usageBillingRepository, usageBillingQueueRuntimeCoordinator, subscriptionService, oAuthService, openAIOAuthService, geminiOAuthService, antigravityOAuthService, grokOAuthService, v13, v40, accountInspectionService, accountQualityMonitoringService, v41, v42, openAIQuotaAutoResetService, backupService, v43, v44, usecaseService, modelPlazaHealthService, v45, upstreamBillingProbeService, ollamaCloudUsageService, auditLogService, promptService, contentModerationService, concurrencyService, userMessageQueueService, dashboardAggregationService, deferredService, timingWheelService, clusterReleaseService, clusterService, resolver, egressService, panel)
 	application := &Application{
 		Server:      httpServer,
 		PromptAudit: promptService,
@@ -549,6 +554,7 @@ func provideCleanup(
 	backupSvc *service.BackupService,
 	paymentOrderExpiry *service.PaymentOrderExpiryService,
 	channelMonitorRunner *service.ChannelMonitorRunner,
+	adminNotifications *usecase.Service,
 	modelPlazaHealth *service.ModelPlazaHealthService,
 	quotaFlusher *service.UserPlatformQuotaUsageFlusher,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
@@ -873,6 +879,12 @@ func provideCleanup(
 			{"PaymentOrderExpiryService", func() error {
 				if paymentOrderExpiry != nil {
 					paymentOrderExpiry.Stop()
+				}
+				return nil
+			}},
+			{"AdminNotifications", func() error {
+				if adminNotifications != nil {
+					adminNotifications.Stop()
 				}
 				return nil
 			}},

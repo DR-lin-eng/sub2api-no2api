@@ -11,6 +11,7 @@ export type SettingsTabKey =
   | "performance"
   | "payment"
   | "email"
+  | "notifications"
   | "backup";
 
 export interface SettingsNavVisibilityContext {
@@ -62,5 +63,6 @@ export const SETTINGS_TAB_LABEL_KEYS: Record<SettingsTabKey, string> = {
   performance: "admin.settings.tabs.performance",
   payment: "admin.settings.tabs.payment",
   email: "admin.settings.tabs.email",
+  notifications: "admin.settings.tabs.notifications",
   backup: "admin.settings.tabs.backup",
 };

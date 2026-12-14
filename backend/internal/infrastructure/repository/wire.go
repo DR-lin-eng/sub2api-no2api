@@ -120,6 +120,8 @@ var ProviderSet = wire.NewSet(
 	NewChannelRepository,
 	NewChannelCache,
 	NewChannelMonitorRepository,
+	NewAdminNotificationStore,
+	NewAdminPushClient,
 	NewChannelMonitorRequestTemplateRepository,
 	NewModelPlazaHealthRepository,
 	NewModelPlazaHealthCache,

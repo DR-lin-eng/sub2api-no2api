@@ -92,7 +92,8 @@ export function useSettingsSectionScrollSpy({
         setupScrollSpy();
         if (requestedSectionId.value) scrollToSectionById(requestedSectionId.value);
       });
-      tabObserver.observe(root, { childList: true });
+      // Independent panels can render their sections after fetching the saved settings.
+      tabObserver.observe(root, { childList: true, subtree: true });
     }
     if (!hasSidebar.value || items.length === 0) {
       activeSectionId.value = items[0]?.id ?? "";

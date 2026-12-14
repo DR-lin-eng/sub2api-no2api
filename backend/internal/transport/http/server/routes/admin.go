@@ -706,6 +706,10 @@ func registerPromoCodeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 
 func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
 	adminSettings := admin.Group("/settings")
+	notifications := adminSettings.Group("/notifications", middleware.AdminSessionOnly())
+	notifications.GET("", h.Admin.Notifications.Get)
+	notifications.PUT("", gin.HandlerFunc(stepUpAuth), h.Admin.Notifications.Save)
+	notifications.POST("/test", gin.HandlerFunc(stepUpAuth), h.Admin.Notifications.Test)
 	adminSettings.GET("/registration-email-blacklist", h.Admin.Setting.GetRegistrationEmailBlacklist)
 	adminSettings.PUT("/registration-email-blacklist", h.Admin.Setting.UpdateRegistrationEmailBlacklist)
 	{

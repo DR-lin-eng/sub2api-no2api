@@ -28,6 +28,7 @@
 | `gateway_cache_live_billing.go` | Live 终止时长原子冻结、待结算索引和跨实例恢复 |
 | `openai_oauth_gateway_rate_limit_cache.go` | OpenAI OAuth 按账号独立、同账号跨实例共享的请求令牌桶和逻辑请求去重 |
 | `ops*`, `audit_log*`, `channel_monitor*` | 运维、审计和监控查询 |
+| `admin_notification_*` | 管理员渠道及监控快照、Redis 账号信号与发送状态、推送服务客户端 |
 | `model_plaza_health_repo.go` | 按分组和模型聚合网关日志，Redis 保存共享快照 |
 | `migrations_plaza_health_indexes.go` | 普通表和已有分区表的模型广场覆盖索引迁移 |
 | `ops_repo_latency_metrics.go` | TPS 精确分位数与现有 latency/TTFT 查询融合，供 raw/preagg/snapshot 共用，不新增扫描轮次 |
