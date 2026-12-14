@@ -61,7 +61,7 @@ rg -n 'path:|name:|component:' frontend/src/core/routes/index.ts
 
 Vue Router 默认允许大小写变体匹配；规范化必须在加载 route-scoped locale 之前执行，否则例如 `/ADMIN/dashboard` 会只加载 base 文案并显示原始 i18n key。
 
-动态 import 在部署更新后可能失效。`router.onError` 对 chunk load error 做一次受控刷新；修改时必须保留防循环机制。
+动态导入失败时，标准本地页面沿用已有刷新保护。开启分区加速后，首次入口、词典或路由失败由主站脚本统一处理，最多自动回本地一次。挂载后保留当前页面和草稿，通过 `core/services/frontendAssets.ts` 提示手动重载。慢速会话和业务请求不计入静态加载超时。
 
 ## 添加路由
 

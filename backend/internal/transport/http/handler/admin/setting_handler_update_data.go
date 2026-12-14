@@ -7,7 +7,8 @@ import (
 
 // UpdateSettingsRequest 更新设置请求
 type UpdateSettingsRequest struct {
-	PaymentRechargeBonusEnabled *bool `json:"payment_recharge_bonus_enabled"`
+	FrontendAssets              domain.FrontendAssets `json:"frontend_assets"`
+	PaymentRechargeBonusEnabled *bool                 `json:"payment_recharge_bonus_enabled"`
 	// 注册设置
 	RegistrationEnabled              bool                         `json:"registration_enabled"`
 	EmailVerifyEnabled               bool                         `json:"email_verify_enabled"`

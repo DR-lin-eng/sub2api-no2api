@@ -1,27 +1,36 @@
 name: Docs Site
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
-    paths:
-      - 'docs-site/**'
-      - '.github/workflows/docs-site.yml'
+  # Main and release jobs provide the exact frontend already embedded in Go.
+  workflow_call:
+    inputs:
+      frontend_track:
+        required: true
+        type: string
+    secrets:
+      EDGEONE_API_TOKEN:
+        required: false
   pull_request:
     paths:
       - 'docs-site/**'
+      - 'tools/assemble-pages*.mjs'
       - '.github/workflows/docs-site.yml'
+      - '.github/workflows/docker-image.yml'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Serialize assembly as well as publication so a docs-only update cannot drop
+# the release that another job has just added to the shared snapshot.
 concurrency:
-  group: docs-site-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: docs-assets-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: false
 
 jobs:
   build:
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || (inputs.frontend_track == 'release' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -29,8 +38,9 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          # VitePress derives "last updated" from git history.
+          ref: ${{ github.event_name == 'pull_request' && github.sha || github.event.repository.default_branch }}
           fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271
         with:
           version: 11.17.0
@@ -40,40 +50,119 @@ jobs:
           cache: 'pnpm'
           cache-dependency-path: docs-site/pnpm-lock.yaml
       - name: Resolve site base path
-        id: pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - name: Install dependencies
-        working-directory: docs-site
-        run: pnpm install --frozen-lockfile
-      - name: Build
-        working-directory: docs-site
+      - name: Build VitePress and test Pages assembly
         env:
-          # The Pages site is served from its configured custom domain at the origin root.
           DOCS_BASE: /
-        run: pnpm run build
-      - name: Verify custom-domain asset paths
         run: |
+          node --test tools/assemble-pages.test.mjs
+          pnpm --dir docs-site install --frozen-lockfile
+          pnpm --dir docs-site run build
           if grep -Eq '(src|href)="/sub2api-no2api/(assets/|logo\.svg)' docs-site/.vitepress/dist/index.html; then
             echo 'The docs build contains project-site asset paths for the custom-domain deployment.' >&2
             exit 1
           fi
-      - name: Upload Pages artifact
+      - name: Export application for standalone runs
+        if: ${{ !inputs.frontend_track }}
+        run: docker build --target frontend-export --output type=local,dest=frontend-dist .
+      - name: Verify a combined preview without publishing
+        if: github.event_name == 'pull_request'
+        run: node tools/assemble-pages.mjs docs-site/.vitepress/dist frontend-dist preview
+      - name: Save standalone application build
+        if: ${{ !inputs.frontend_track && github.event_name != 'pull_request' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: frontend-dist
+          path: frontend-dist/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Stage documentation
         if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: vitepress-site
+          path: docs-site/.vitepress/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  assemble:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            docs-site/edgeone.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: frontend-dist
+          path: frontend-dist
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: vitepress-site
+          path: vitepress-site
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore and verify recent application builds
+        env:
+          FRONTEND_TRACK: ${{ inputs.frontend_track || 'manual' }}
+        run: |
+          set -euo pipefail
+          history="ghcr.io/${GITHUB_REPOSITORY,,}:pages-history-v1"
+          args=()
+          if docker pull "$history" > pull.log 2>&1; then
+            container=$(docker create "$history" /unused)
+            trap 'docker rm "$container" >/dev/null' EXIT
+            docker cp "$container:/history" previous
+            test -s previous/builds.json
+            args+=(previous)
+          elif ! grep -Eqi 'manifest unknown|manifest_unknown|:pages-history-v1: not found' pull.log; then
+            cat pull.log >&2
+            exit 1
+          fi
+          node tools/assemble-pages.mjs vitepress-site frontend-dist combined "${args[@]}"
+          docker build -t "$history" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -f - combined/history <<'DOCKERFILE'
+          FROM scratch
+          COPY . /history/
+          DOCKERFILE
+          docker push "$history"
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: docs-site/.vitepress/dist
+          path: combined/site
+      - name: Stage the same site for EdgeOne
+        if: vars.EDGEONE_PROJECT != ''
+        run: cp docs-site/edgeone.json combined/site/
+      - name: Save EdgeOne upload folder
+        if: vars.EDGEONE_PROJECT != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: edgeone-site
+          path: combined/site/
+          if-no-files-found: error
+          retention-days: 7
 
   deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
+    needs: assemble
     runs-on: ubuntu-latest
     permissions:
       pages: write
       id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -81,3 +170,33 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  edgeone:
+    if: vars.EDGEONE_PROJECT != ''
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: edgeone-site
+          path: site
+      - name: Install the pinned EdgeOne CLI
+        run: npm install --prefix "$RUNNER_TEMP/edgeone" --no-audit --no-fund --ignore-scripts --save-exact edgeone@1.7.8
+      - name: Publish documentation and versioned assets
+        working-directory: site
+        env:
+          PROJECT: ${{ vars.EDGEONE_PROJECT }}
+          TARGET: ${{ vars.EDGEONE_ENVIRONMENT || 'preview' }}
+          EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EDGEONE_API_TOKEN" || { echo 'Missing EDGEONE_API_TOKEN' >&2; exit 1; }
+          [[ "$TARGET" == preview || "$TARGET" == production ]]
+          [[ "$PROJECT" =~ ^[a-z0-9][a-z0-9-]{0,53}$ ]]
+          "$RUNNER_TEMP/edgeone/node_modules/.bin/edgeone" makers deploy . --name "$PROJECT" \
+            --env "$TARGET" --token "$EDGEONE_API_TOKEN" --skip-ai-gateway-sync

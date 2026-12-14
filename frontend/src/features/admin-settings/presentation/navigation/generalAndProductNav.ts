@@ -25,6 +25,14 @@ export const GENERAL_AND_PRODUCT_NAV_GROUPS: readonly SettingsNavGroup[] = [
         keywords: ["logo", "home", "doc", "contact", "compact", "ccs", "首页", "文档", "联系"],
       },
       {
+        id: "frontend-assets",
+        tab: "general",
+        labelKey: "admin.settings.site.assets.title",
+        keywords: ["cdn", "edgeone", "github pages", "静态", "资源", "加速"],
+        visible: (ctx) => ctx.isAdmin && !!ctx.form.frontend_assets,
+        enabled: (ctx) => !!ctx.form.frontend_assets?.enabled,
+      },
+      {
         id: "custom-menu",
         tab: "general",
         labelKey: "admin.settings.customMenu.title",

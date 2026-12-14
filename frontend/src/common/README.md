@@ -5,6 +5,7 @@
 ## 页面与边界
 
 - [pages/HomePage.vue](pages/HomePage.vue)：读取公开设置，展示默认首页、紧凑首页或受控自定义首页内容，并提供登录/仪表盘与模型广场入口。
+- [pages/CustomHomeContent.vue](pages/CustomHomeContent.vue) 按需加载自定义 HTML 清洗、URL 校验和 iframe 展示。
 - [pages/LegalDocumentPage.vue](pages/LegalDocumentPage.vue)：展示登录协议、管理员合规文档和公开法律文档；Markdown 转 HTML 后经过清洗。
 - [pages/NotFoundPage.vue](pages/NotFoundPage.vue)：统一未知路由反馈，不承载业务状态。
 - [widgets/](widgets/)：跨用户端、管理端或多个 feature 复用的布局、上传、公告和展示组件。

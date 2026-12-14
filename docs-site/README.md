@@ -1,10 +1,6 @@
 # Sub2API 文档站
 
-面向 API 调用方的公开文档站，独立于后端和内嵌前端。站点由 [VitePress](https://vitepress.dev/) 生成，经 GitHub Actions 发布到 GitHub Pages：
-
-<https://sub2apiword.chatapi.dpdns.org/>
-
-它不会被编译进 Sub2API 二进制或 Docker 镜像。
+面向 API 调用方的公开文档站由 [VitePress](https://vitepress.dev/) 生成。[海外文档站](https://sub2apiword.chatapi.dpdns.org/)与国内 EdgeOne Pages 使用相同文档，可在 `/s2a/<buildId>/assets/` 同时提供应用文件。文档不会编入 Sub2API 二进制或业务镜像。
 
 ## 目录
 
@@ -30,13 +26,9 @@ pnpm --dir docs-site run build    # 输出到 docs-site/.vitepress/dist
 
 ## 发布
 
-`.github/workflows/docs-site.yml` 在以下情况构建并发布：
+主线 Docker 镜像和正式版发布成功后，调用 [Docs Site](../.github/workflows/docs-site.yml) 复用各自的 `frontend-dist`。也可在默认分支手动运行。PR 只做验证。文档构建完成后才追加应用静态目录，避免覆盖文档的 `index.html`、`404.html`、`assets/` 和搜索索引。
 
-- 推送到 `main` 且改动了 `docs-site/` 或该 workflow。
-- 发布 `v*` 版本标签。
-- 在 Actions 页面手动运行。
-
-Pull Request 只构建，不发布。
+[合并脚本](../tools/assemble-pages.mjs)接收文档、应用、全新输出目录和可选的上一份历史目录。GitHub 使用 `site/`，腾讯使用相同目录并额外加入 [edgeone.json](edgeone.json)。后者的根路径同样显示文档。令牌仅存于 Actions Secret。完整构建命令、发布配置、预览与回滚见[前端静态资源加速](../docs/FRONTEND_STATIC_ACCELERATION_PLAN.md)。
 
 首次使用前，在仓库的 **Settings → Pages → Build and deployment** 把 **Source** 设为 **GitHub Actions**。
 

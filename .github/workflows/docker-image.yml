@@ -55,12 +55,32 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Export the exact app bundle for both platforms and Pages
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: ./Dockerfile
+          target: frontend-export
+          outputs: type=local,dest=${{ runner.temp }}/frontend-dist
+          cache-from: type=gha,scope=frontend-export
+          cache-to: type=gha,mode=max,scope=frontend-export
+      - name: Stage app bundle for Pages
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: frontend-dist
+          path: ${{ runner.temp }}/frontend-dist/
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Build Docker image
         if: github.event_name == 'pull_request'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
           file: ./Dockerfile
+          build-contexts: |
+            frontend-export=${{ runner.temp }}/frontend-dist
           platforms: linux/amd64
           push: false
           build-args: |
@@ -75,6 +95,8 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
+          build-contexts: |
+            frontend-export=${{ runner.temp }}/frontend-dist
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |
@@ -83,3 +105,17 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=docker-image
           cache-to: type=gha,mode=max,scope=docker-image
+
+  publish-docs:
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.repository == 'DR-lin-eng/sub2api-no2api' || vars.PAGES_ENABLED == 'true')
+    needs: build
+    permissions:
+      contents: read
+      packages: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs-site.yml
+    with:
+      frontend_track: main
+    secrets:
+      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}

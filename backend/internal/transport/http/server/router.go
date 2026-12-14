@@ -110,6 +110,7 @@ func SetupRouter(
 			r.Use(web.ServeEmbeddedFrontend())
 			settingService.SetOnUpdateCallback(refreshCSPOrigins)
 		} else {
+			frontendServer.ConfigureLocalAssetLimits(cfg.Server.LocalAssetKiBPerSecond, cfg.Server.LocalAssetMaxInflight)
 			// Register combined callback: invalidate HTML cache + refresh CSP origins.
 			settingService.SetOnUpdateCallback(func() {
 				frontendServer.InvalidateCache()

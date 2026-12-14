@@ -2,6 +2,8 @@
 
 本文面向把 Sub2API 前端单独构建、改名、放到 CDN，或嵌入其他控制台的维护者。目标是让浏览器只在确实需要时跨源，并且让跨源请求的来源、Cookie、预检、WebSocket 和静态资源行为保持一致。
 
+只想把应用 JS 和 CSS 分发到国内、海外文档站时，直接使用[内置静态资源加速](FRONTEND_STATIC_ACCELERATION_PLAN.md)。它保留主站、API、登录和 WebSocket 地址，不要求放宽 API 跨域白名单。
+
 ## 先记住三条规则
 
 1. **优先同源部署。** 让浏览器从一个 HTTPS 域名同时取得 HTML、`assets/*`、`/api/v1/*`、`/v1/*` 和 `/setup/*`。生产构建默认使用相对 API 地址 `/api/v1`，此时不需要为前端额外打开 CORS。

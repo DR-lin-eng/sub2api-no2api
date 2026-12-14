@@ -48,6 +48,10 @@ ARG NODE_BUILD_OPTIONS=--max-old-space-size=4096
 RUN NODE_OPTIONS="${NODE_BUILD_OPTIONS}" pnpm run build
 
 # -----------------------------------------------------------------------------
+# Export the exact dist tree for the combined documentation / frontend site.
+FROM scratch AS frontend-export
+COPY --from=frontend-builder /app/backend/internal/transport/webassets/dist /
+
 # Stage 2: Backend Builder
 # -----------------------------------------------------------------------------
 # --platform=$BUILDPLATFORM: run the Go toolchain on the native host arch and
@@ -86,7 +90,7 @@ RUN --mount=type=cache,id=sub2api-gomod,target=/go/pkg/mod \
 COPY backend/ ./
 
 # Copy frontend dist from previous stage (must be after backend copy to avoid being overwritten)
-COPY --from=frontend-builder /app/backend/internal/transport/webassets/dist ./internal/transport/webassets/dist
+COPY --from=frontend-export / ./internal/transport/webassets/dist
 
 # Build the binary (BuildType=release for CI builds, embed frontend)
 # Version precedence: build arg VERSION > exact git tag > cmd/server/VERSION

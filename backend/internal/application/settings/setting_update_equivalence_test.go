@@ -98,7 +98,8 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 
 	updates, err := svc.BuildSystemSettingsUpdates(context.Background(), settings)
 	require.NoError(t, err)
-	require.Equal(t, 256, len(updates), "system setting key count")
+	require.Equal(t, 257, len(updates), "system setting key count")
+	require.JSONEq(t, `{"enabled":false,"china_origin":"https://sub2apicdnjs.linzefeng.top","global_origin":"https://sub2apiword.chatapi.dpdns.org","unknown_region":"local"}`, updates[domain.SettingKeyFrontendAssets])
 	require.NotContains(t, updates, SettingPaymentVisibleMethodAlipayEnabled)
 	require.NotContains(t, updates, SettingPaymentVisibleMethodWxpayEnabled)
 	require.Equal(t, "false", updates[domain.SettingKeyOpenAIImagesLegacyEnabled])
@@ -128,6 +129,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 	baselineUpdates[SettingPaymentVisibleMethodAlipayEnabled] = "false"
 	baselineUpdates[SettingPaymentVisibleMethodWxpayEnabled] = "false"
 	for _, key := range []string{
+		domain.SettingKeyFrontendAssets,
 		domain.SettingKeyImageIndependentSchedulingEnabled,
 		domain.SettingKeyOpenAILocationEnabled,
 		domain.SettingKeyOpenAILocationLatitude,

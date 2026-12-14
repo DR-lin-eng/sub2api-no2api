@@ -1,6 +1,13 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{vue,js,ts,jsx,tsx}'],
+  // Docker excludes tests from its context. Do not let test-only class names
+  // change the shared CSS or the build ID of otherwise identical releases.
+  content: [
+    './index.html',
+    './src/**/*.{vue,js,ts,jsx,tsx}',
+    '!./src/**/__tests__/**',
+    '!./src/**/*.{spec,test}.{js,ts,jsx,tsx}'
+  ],
   darkMode: 'class',
   theme: {
     extend: {

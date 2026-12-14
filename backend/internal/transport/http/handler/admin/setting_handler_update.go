@@ -36,6 +36,9 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 	mergeOmittedUpdateSettingsRequest(&req, previousSettings, sentFields)
+	if !h.prepareFrontendAssetChange(c, previousSettings, &req, sentFields, omitted) {
+		return
+	}
 
 	previousAuthSourceDefaults, err := h.settingService.GetAuthSourceDefaultSettings(c.Request.Context())
 	if err != nil {

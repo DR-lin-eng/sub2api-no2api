@@ -24,6 +24,8 @@ export default {
   },
 
   common: {
+    assetLoadFailure: '页面资源加载失败，请先保存编辑内容。',
+    retryLocalAssets: '从本站重新加载',
     imageOutput: {
       download: '下载文件',
       format: '输出文件格式',

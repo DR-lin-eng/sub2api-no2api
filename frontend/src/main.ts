@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from '@/core/routes'
 import i18n, { initI18n } from '@/core/i18n'
+import { isAssetLoadError } from '@/core/services/frontendAssets'
 import { useAppStore } from '@/core/stores/appStore'
 import { updateFavicon } from '@/core/services/branding'
 import { isIOSDevice } from '@/core/utils/device'
@@ -55,7 +56,13 @@ async function bootstrap() {
   }
   updateFavicon(appStore.siteLogo)
 
-  await initI18n()
+  const delivery = window.__S2A_ASSETS__
+  delivery?.loading(true)
+  try {
+    await initI18n()
+  } finally {
+    delivery?.loading(false)
+  }
 
   app.use(router)
   app.use(i18n)
@@ -63,6 +70,10 @@ async function bootstrap() {
   // 等待路由器完成初始导航后再挂载，避免竞态条件导致的空白渲染
   await router.isReady()
   app.mount('#app')
+  window.__S2A_ASSETS__?.mounted()
 }
 
-bootstrap()
+bootstrap().catch((error) => {
+  if (error instanceof Error && isAssetLoadError(error) && window.__S2A_ASSETS__?.recoverStartup()) return
+  throw error
+})

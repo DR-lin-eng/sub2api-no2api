@@ -85,6 +85,9 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	if err := viper.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config error: %w", err)
 	}
+	if origins := strings.TrimSpace(os.Getenv("SERVER_FRONTEND_ASSET_ORIGINS")); origins != "" {
+		cfg.Server.FrontendAssetOrigins = normalizeStringSlice(strings.Split(origins, ","))
+	}
 	if trustedProxiesEnvConfigured {
 		cfg.Server.TrustedProxies = normalizeStringSlice(strings.Split(trustedProxiesEnv, ","))
 	}

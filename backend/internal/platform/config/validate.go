@@ -104,6 +104,9 @@ func (c *Config) Validate() error {
 	if err := validateOAuthModelSync(c); err != nil {
 		return err
 	}
+	if err := validateFrontendAssetOrigins(c); err != nil {
+		return err
+	}
 	if err := validateServerFrontendURL(c); err != nil {
 		return err
 	}

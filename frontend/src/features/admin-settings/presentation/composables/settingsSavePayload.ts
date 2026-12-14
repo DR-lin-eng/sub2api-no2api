@@ -6,6 +6,7 @@ import {
   sanitizePlatformQuotasMap,
   type AuthSourceDefaultsState,
   type DefaultSubscriptionSetting,
+  type FrontendAssetSettings,
   type UpdateSettingsRequest,
   type WeChatConnectMode,
 } from "@/features/admin-settings/data/dtos/systemSettingsDtos";
@@ -14,6 +15,7 @@ import type { SettingsForm } from "./settingsForm";
 
 export interface SettingsSavePayloadContext {
   form: SettingsForm;
+  savedAssets?: FrontendAssetSettings;
   normalizedDefaultSubscriptions: DefaultSubscriptionSetting[];
   registrationEmailSuffixWhitelistTags: readonly string[];
   clientIPTrustedProxies: string[];
@@ -32,8 +34,15 @@ function buildGeneralSettingsPayload({
   form,
   normalizedDefaultSubscriptions,
   registrationEmailSuffixWhitelistTags,
+  savedAssets,
 }: SettingsSavePayloadContext): UpdateSettingsRequest {
+  const changes = form.frontend_assets && savedAssets
+    ? Object.fromEntries(Object.entries(form.frontend_assets).filter(
+        ([key, value]) => savedAssets[key as keyof FrontendAssetSettings] !== value,
+      ))
+    : {};
   return {
+    ...(Object.keys(changes).length ? { frontend_assets: changes } : {}),
     registration_enabled: form.registration_enabled,
     email_verify_enabled: form.email_verify_enabled,
     registration_email_suffix_whitelist:

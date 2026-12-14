@@ -17,6 +17,7 @@ export type SettingsTabKey =
 export interface SettingsNavVisibilityContext {
   form: Pick<
     SettingsForm,
+    | "frontend_assets"
     | "channel_monitor_enabled"
     | "subscriptions_enabled"
     | "activity_center_enabled"

@@ -3,6 +3,9 @@ package admin
 import appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 
 func appendProductSettingChanges(changed []string, before, after *appsettings.SystemSettings) []string {
+	if before.FrontendAssets != after.FrontendAssets {
+		changed = append(changed, "frontend_assets")
+	}
 	if before.SiteName != after.SiteName {
 		changed = append(changed, "site_name")
 	}

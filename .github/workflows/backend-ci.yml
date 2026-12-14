@@ -190,6 +190,17 @@ jobs:
         run: |
           pnpm --dir frontend exec vite build --config vite.config.ts --manifest
           python3 tools/check_frontend_chunks.py
+          node --test tools/assemble-pages.test.mjs
+      - name: Set up Go for embedded frontend tests
+        if: matrix.shard == 2
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Verify embedded HTML and regional asset loading
+        if: matrix.shard == 2
+        working-directory: backend
+        run: go test -tags=embed ./internal/transport/webassets
 
   frontend:
     needs: frontend-shard

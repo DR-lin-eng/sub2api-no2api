@@ -33,6 +33,8 @@ type CustomEndpoint struct {
 
 // SystemSettings represents the admin settings API response payload.
 type SystemSettings struct {
+	FrontendAssets                   domain.FrontendAssets    `json:"frontend_assets"`
+	FrontendAssetOrigins             []string                 `json:"frontend_asset_origins"`
 	PaymentRechargeBonusEnabled      bool                     `json:"payment_recharge_bonus_enabled"`
 	RegistrationEnabled              bool                     `json:"registration_enabled"`
 	EmailVerifyEnabled               bool                     `json:"email_verify_enabled"`

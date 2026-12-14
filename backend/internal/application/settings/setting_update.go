@@ -155,6 +155,9 @@ func (s *SettingService) BuildSystemSettingsUpdates(ctx context.Context, setting
 
 	writeIdentitySystemSettingUpdates(updates, settings)
 
+	if err := s.writeFrontendAssets(updates, settings.FrontendAssets); err != nil {
+		return nil, err
+	}
 	if err := writeProductSystemSettingUpdates(updates, settings); err != nil {
 		return nil, err
 	}

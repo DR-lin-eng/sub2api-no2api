@@ -2,6 +2,30 @@ import { defineConfig, loadEnv, Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import checker from 'vite-plugin-checker'
 import { resolve } from 'path'
+import { createHash } from 'node:crypto'
+import { readFile, writeFile } from 'node:fs/promises'
+
+// Hash the final bytes on disk. Both the Go binary and Pages publisher use
+// SHA-256 of this exact file as the namespace for a single immutable build.
+function frontendAssetManifest(): Plugin {
+  return {
+    name: 'frontend-asset-manifest',
+    apply: 'build',
+    enforce: 'post',
+    async writeBundle(options, bundle) {
+      if (!options.dir) throw new Error('Frontend assets require an output directory')
+      const files: Record<string, string> = {}
+      for (const name of Object.keys(bundle).filter(name => name.startsWith('assets/')).sort()) {
+        if (!/^assets\/[\w.-]+-[\w-]{8}\.(?:js|css|woff2?|png|jpe?g|gif|webp|avif|svg|ico|wasm)$/.test(name)) {
+          throw new Error(`Unexpected asset filename: ${name}`)
+        }
+        const bytes = await readFile(resolve(options.dir, name))
+        files[name] = 'sha384-' + createHash('sha384').update(bytes).digest('base64')
+      }
+      await writeFile(resolve(options.dir, 'frontend-assets.json'), JSON.stringify(files))
+    },
+  }
+}
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -95,7 +119,8 @@ export default defineConfig(({ mode }) => {
         vueTsc: true,
         enableBuild: false
       }),
-      injectPublicSettings(backendUrl)
+      injectPublicSettings(backendUrl),
+      frontendAssetManifest()
     ],
   resolve: {
     alias: {
@@ -105,11 +130,28 @@ export default defineConfig(({ mode }) => {
       'vue-i18n': 'vue-i18n/dist/vue-i18n.runtime.esm-bundler.js'
     }
   },
+  // Keep Vue Router and public/ rooted at the application origin. A chunk's
+  // own imports, CSS and modulepreloads must follow the selected entry URL.
+  experimental: {
+    renderBuiltUrl(_file, { hostType, type }) {
+      if (type === 'asset' && hostType !== 'html') return { relative: true }
+    }
+  },
   build: {
+    modulePreload: {
+      resolveDependencies(_file, deps, { hostType }) {
+        // A nested import can point back to the running entry. Preloading
+        // that entry again duplicates its transfer on WebKit.
+        return hostType === 'js'
+          ? deps.filter(dep => !/^assets\/s2a-app-[\w-]{8}\.js$/.test(dep))
+          : deps
+      }
+    },
     outDir: '../backend/internal/transport/webassets/dist',
     emptyOutDir: true,
     rollupOptions: {
       output: {
+        entryFileNames: 'assets/s2a-app-[hash].js',
         /**
          * 手动分包配置
          * 分离第三方库并按功能合并应用代码，避免循环依赖

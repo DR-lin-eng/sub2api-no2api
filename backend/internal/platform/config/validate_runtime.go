@@ -46,6 +46,12 @@ func validateDeployment(c *Config) error {
 }
 
 func validateServerRuntime(c *Config) error {
+	if n := c.Server.LocalAssetKiBPerSecond; n < 0 || n > 1_048_576 {
+		return fmt.Errorf("server.local_asset_kib_per_second must be between 0 and 1048576")
+	}
+	if n := c.Server.LocalAssetMaxInflight; n < 0 || n > 65536 {
+		return fmt.Errorf("server.local_asset_max_inflight must be between 0 and 65536")
+	}
 	if c.Server.ReadHeaderTimeout < 1 || c.Server.ReadHeaderTimeout > 60 {
 		return fmt.Errorf("server.read_header_timeout must be between 1 and 60 seconds")
 	}

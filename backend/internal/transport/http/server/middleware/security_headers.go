@@ -170,6 +170,24 @@ func SecurityHeaders(cfg config.CSPConfig, getFrameSrcOrigins func() []string, g
 	}
 }
 
+// AllowFrontendAssets is called only for the selected HTML variant. Restrict
+// script/style permissions to that immutable build; API CORS is unrelated.
+func AllowFrontendAssets(c *gin.Context, prefix string) {
+	policy := c.Writer.Header().Get("Content-Security-Policy")
+	if policy == "" {
+		return
+	}
+	for _, name := range []string{"script-src", "style-src", "font-src", "img-src"} {
+		policy = addOriginsToDirective(policy, name, []string{prefix})
+	}
+	for _, name := range []string{"script-src-elem", "style-src-elem"} {
+		if strings.Contains(policy, name+" ") {
+			policy = addOriginsToDirective(policy, name, []string{prefix})
+		}
+	}
+	c.Header("Content-Security-Policy", policy)
+}
+
 // RequestIsHTTPS accepts native TLS or HTTPS asserted by a trusted TCP peer.
 func RequestIsHTTPS(c *gin.Context) bool {
 	if c == nil || c.Request == nil {
