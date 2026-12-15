@@ -180,6 +180,11 @@ func AllowFrontendAssets(c *gin.Context, prefix string) {
 	for _, name := range []string{"script-src", "style-src", "font-src", "img-src"} {
 		policy = addOriginsToDirective(policy, name, []string{prefix})
 	}
+	// Vite's modulepreload polyfill uses fetch(). The default policy already
+	// permits HTTPS. For narrower policies allow only this build's assets.
+	if !directiveHasValue(policy, "connect-src", "https:") {
+		policy = addOriginsToDirective(policy, "connect-src", []string{prefix + "assets/"})
+	}
 	for _, name := range []string{"script-src-elem", "style-src-elem"} {
 		if strings.Contains(policy, name+" ") {
 			policy = addOriginsToDirective(policy, name, []string{prefix})
