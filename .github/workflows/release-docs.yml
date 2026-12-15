@@ -1,0 +1,53 @@
+name: Release documentation
+
+on:
+  # A release published by a person can target an existing tag. Releases
+  # created with our GITHUB_TOKEN do not emit a second Actions run here.
+  release:
+    types: [published]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  refresh-docs:
+    if: github.event_name == 'release' && (github.repository == 'DR-lin-eng/sub2api-no2api' || vars.PAGES_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Rebuild the latest documentation on the Pages deployment branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          gh workflow run docs-site.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" \
+            -f published_release_id="$RELEASE_ID"
+
+  # Manual releases on the default branch already publish in release.yml.
+  # workflow_run uses the default branch even when Release ran on a tag.
+  publish-release:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      (github.repository == 'DR-lin-eng/sub2api-no2api' || vars.PAGES_ENABLED == 'true') &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' ||
+       (github.event.workflow_run.event == 'workflow_dispatch' &&
+        github.event.workflow_run.head_branch != github.event.repository.default_branch))
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs-site.yml
+    with:
+      frontend_track: release
+      frontend_run_id: ${{ github.event.workflow_run.id }}
+    secrets:
+      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
