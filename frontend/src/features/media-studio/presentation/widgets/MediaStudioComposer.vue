@@ -1,12 +1,19 @@
 <template>
   <div class="relative mx-auto w-full max-w-5xl">
     <div class="rounded-[1.6rem] border border-gray-200/90 bg-white/95 p-3 shadow-[0_14px_40px_rgba(15,23,42,0.07)] backdrop-blur transition-colors focus-within:border-primary-300 dark:border-dark-700 dark:bg-dark-900/95 dark:shadow-black/25 dark:focus-within:border-primary-500/50">
-      <!-- Compact horizontal attachment strip (h-14 w-14) -->
       <div
-        v-if="(selectedModeId === 'image' || selectedModeId === 'chat') && imageAttachments.length > 0"
-        class="mb-2 flex items-center gap-2 overflow-x-auto pb-1"
+        v-if="(selectedModeId === 'image' || selectedModeId === 'chat') && (imageAttachments.length || chatDocuments.length)"
+        class="mb-2 flex items-center gap-2 pb-1"
+        :class="chatDocuments.length ? 'max-h-48 flex-wrap overflow-y-auto' : 'overflow-x-auto'"
         data-testid="image-attachment-strip"
       >
+        <MediaStudioDocumentCard
+          v-for="doc in chatDocuments"
+          :key="doc.id"
+          :document="doc"
+          removable
+          @remove="emit('removeChatDocument', $event)"
+        />
         <div
           v-for="attachment in imageAttachments"
           :key="attachment.id"
@@ -95,8 +102,11 @@
         @keydown="handleKeydown"
       />
 
-      <p v-if="attachmentErrorText" class="mb-1.5 px-2 text-xs text-red-600 dark:text-red-300">
+      <p v-if="attachmentErrorText" role="alert" class="mb-1.5 break-words px-2 text-xs text-red-600 dark:text-red-300">
         {{ attachmentErrorText }}
+      </p>
+      <p v-else-if="chatDocuments.some(doc => doc.kind === 'pdf')" class="mb-1.5 px-2 text-xs text-gray-500 dark:text-gray-400">
+        {{ t('mediaStudio.chat.pdfHint') }}
       </p>
 
       <div
@@ -107,7 +117,7 @@
       </div>
 
       <!-- Layered compact toolbar -->
-      <div class="mt-1.5 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-dark-800">
+      <div class="relative mt-1.5 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-dark-800">
         <input
           ref="fileInputRef"
           type="file"
@@ -122,7 +132,7 @@
           <button
             type="button"
             class="ms-icon-btn disabled:cursor-not-allowed disabled:opacity-40"
-            :aria-label="uploadHint"
+            :aria-label="selectedModeId === 'chat' ? t('mediaStudio.chat.addFiles') : uploadHint"
             :title="uploadHint"
             :disabled="!canUpload"
             @click="fileInputRef?.click()"
@@ -363,11 +373,11 @@
               @click="togglePopover('reasoning')"
             >
               <Icon name="brain" size="xs" :class="chatReasoningEffort ? 'text-primary-600 dark:text-primary-400' : 'text-gray-400'" />
-              <span class="ms-chip__key">{{ t('mediaStudio.chat.reasoningEffort') }}</span>
+              <span class="ms-chip__key max-sm:sr-only">{{ t('mediaStudio.chat.reasoningEffort') }}</span>
               <span class="ms-chip__value">{{ reasoningEffortLabel(chatReasoningEffort) }}</span>
               <Icon name="chevronDown" size="xs" class="text-gray-400" />
             </button>
-            <div v-if="openPopover === 'reasoning'" class="ms-popover w-52" data-testid="chat-reasoning-popover">
+            <div v-if="openPopover === 'reasoning'" class="ms-popover w-52 max-sm:!left-auto max-sm:right-0" data-testid="chat-reasoning-popover">
               <p class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
                 {{ t('mediaStudio.chat.reasoningEffort') }}
               </p>
@@ -486,6 +496,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import MediaStudioDocumentCard from './MediaStudioDocumentCard.vue'
+import type { MediaStudioChatDocument } from '../../data/datasources/mediaStudioChatDocuments'
 import MediaStudioAdvancedParamsPopover from '@/features/media-studio/presentation/widgets/MediaStudioAdvancedParamsPopover.vue'
 import type { GPTImageOutputOptions } from '@/core/utils/gptImageOutput'
 import type {
@@ -540,6 +552,7 @@ const props = defineProps<{
   loadingGroups: boolean
   groupLoadError: string
   imageAttachments: MediaStudioImageAttachment[]
+  chatDocuments: MediaStudioChatDocument[]
   imageAttachmentLimits: MediaStudioImageAttachmentLimits
   referenceAttachments: MediaStudioReferenceAttachment[]
   referenceLimits: MediaStudioReferenceLimits
@@ -594,6 +607,7 @@ const emit = defineEmits<{
   openCustomAspectDialog: []
   addFiles: [files: File[]]
   removeImageAttachment: [id: string]
+  removeChatDocument: [id: string]
   removeReferenceAttachment: [id: string]
   retryReferenceUpload: [id: string]
   reloadGroups: []
@@ -704,6 +718,10 @@ function openCustomAspectDialog() {
 function autoResizeTextarea() {
   const el = textareaRef.value
   if (!el) return
+  if (!el.value && props.selectedModeId === 'chat') {
+    el.style.height = el.clientWidth < 480 ? '60px' : '44px'
+    return
+  }
   el.style.height = 'auto'
   el.style.height = `${Math.min(160, Math.max(44, el.scrollHeight))}px`
 }
@@ -744,7 +762,7 @@ function focusInput() {
 
 defineExpose({ focusInput })
 
-watch(() => props.prompt, () => {
+watch([() => props.prompt, () => props.selectedModeId], () => {
   void nextTick(autoResizeTextarea)
 })
 
@@ -761,11 +779,13 @@ function closeOnEscape(event: KeyboardEvent) {
 
 onMounted(() => {
   autoResizeTextarea()
+  window.addEventListener('resize', autoResizeTextarea)
   document.addEventListener('pointerdown', closeOnOutsidePointer)
   document.addEventListener('keydown', closeOnEscape)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', autoResizeTextarea)
   document.removeEventListener('pointerdown', closeOnOutsidePointer)
   document.removeEventListener('keydown', closeOnEscape)
 })

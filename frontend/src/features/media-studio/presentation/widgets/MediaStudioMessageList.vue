@@ -65,13 +65,14 @@
           <p v-if="message.prompt" class="mt-2 whitespace-pre-wrap text-sm leading-6">
             {{ message.prompt }}
           </p>
-          <div v-if="message.inputImages?.length" class="mt-2.5 flex flex-wrap gap-2">
+          <div v-if="message.inputImages?.length || message.inputDocuments?.length" class="mt-2.5 flex flex-wrap gap-2">
+            <MediaStudioDocumentCard v-for="doc in message.inputDocuments" :key="doc.id" :document="doc" />
             <button
               v-for="(image, idx) in message.inputImages"
               :key="image.id"
               type="button"
               class="h-16 w-16 overflow-hidden rounded-xl border border-black/10 transition hover:opacity-90 dark:border-white/15"
-              @click="emit('openLightbox', { images: message.inputImages.map(item => ({ id: item.id, src: item.src, mimeType: item.mimeType })), index: idx })"
+              @click="emit('openLightbox', { images: message.inputImages ?? [], index: idx })"
             >
               <img :src="image.src" :alt="image.name" class="h-full w-full object-cover" loading="lazy" />
             </button>
@@ -363,6 +364,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import MediaStudioDocumentCard from './MediaStudioDocumentCard.vue'
 import type {
   MediaStudioConversation,
   MediaStudioGeneratedImagePreview,

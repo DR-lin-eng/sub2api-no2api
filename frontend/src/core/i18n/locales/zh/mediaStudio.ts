@@ -20,7 +20,7 @@ export default {
       chat: {
         title: '模型对话',
         shortTitle: '对话',
-        short: '多轮流式对话，支持粘贴或上传图片提问'
+        short: '上传、拖入或粘贴图片和文件，围绕内容连续提问'
       },
       disabled: '不可用'
     },
@@ -55,8 +55,8 @@ export default {
       },
       chat: {
         a: {
-          title: '润色生图提示词',
-          prompt: '帮我把「夕阳下的海边灯塔」扩展成一段适合 AI 绘画的高质量中英文提示词，包含构图、光影与镜头语言。'
+          title: '提炼文档要点',
+          prompt: '请概括附件的核心观点，列出关键数据和待确认的问题，并标明对应的文件名。'
         },
         b: {
           title: '图片内容解析',
@@ -70,7 +70,7 @@ export default {
     },
     chat: {
       greeting: '你好，想聊点什么？',
-      placeholder: '输入消息或粘贴图片提问，Enter 发送，Shift + Enter 换行。',
+      placeholder: '输入消息或附加文件，Enter 发送，Shift + Enter 换行',
       send: '发送消息',
       stop: '停止生成',
       thinking: '正在思考…',
@@ -78,12 +78,21 @@ export default {
       copy: '复制',
       copied: '已复制',
       regenerate: '重新生成',
-      uploadImageHint: '上传或粘贴图片以进行视觉问答',
+      addFiles: '添加图片或文件',
+      uploadHint: '支持图片、PDF、DOCX、XLS/XLSX、PPTX、文本和代码。最多 {count} 个，合计 {total} MB，单个 {size} MB（纯文本 1 MB），提取文字合计 10 万字以内。',
+      reading: '读取中…',
+      original: 'PDF 原件',
+      textOnly: '仅发送文字',
+      preview: '预览「{name}」的文字',
+      previewText: '预览文字',
+      previewHint: '将发送下方 {count} 个字符。图片和排版不会随文字发送。',
+      removeFile: '移除文件「{name}」',
+      pdfHint: 'PDF 将以原件发送，请选择支持 PDF 的模型。',
       multiTurn: '多轮上下文',
       multiTurnCount: '多轮 · {count} 轮',
       singleTurn: '单轮问答',
       includeHistory: '携带历史上下文',
-      includeHistoryHint: '开启后自动携带当前会话最近的对话记录',
+      includeHistoryHint: '开启后会向所选模型发送最近的对话和附件，可能增加用量。',
       systemPrompt: '系统提示词（System Prompt）',
       systemPromptPlaceholder: '例如：你是一位资深视觉设计师，回答简洁专业…',
       temperature: '采样温度（Temperature）',
@@ -179,7 +188,13 @@ export default {
           type: '「{name}」的文件类型不被当前模型支持',
           size: '「{name}」超过单文件大小上限（{limit} MB）',
           count: '「{name}」超出数量上限（最多 {limit} 个）',
-          total: '「{name}」导致总大小超过上限（{limit} MB）'
+          total: '「{name}」导致总大小超过上限（{limit} MB）',
+          empty: '「{name}」没有可读取的内容。扫描件或纯图片文档请转为 PDF。',
+          unreadable: '无法读取「{name}」。请检查格式和加密状态，文本可另存为 UTF-8。',
+          characters: '添加「{name}」后文本超过 {limit} 个字符，请拆分文件。',
+          complex: '「{name}」解压后过大或内容过多，请拆分后重试。',
+          missing: '本机找不到「{name}」，请重新添加文件后发送。',
+          history: '历史附件「{name}」已失效或超过上下文限制，本轮未携带。'
         }
       },
       estimate: {

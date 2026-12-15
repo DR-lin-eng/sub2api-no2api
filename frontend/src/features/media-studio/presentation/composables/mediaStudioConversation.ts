@@ -1,5 +1,10 @@
 import { normalizeGPTImageOutput, type GPTImageOutputOptions } from '@/core/utils/gptImageOutput'
 import { safeMediaStudioReferenceSource } from '@/features/media-studio/data/datasources/mediaStudioBrowserMedia'
+import {
+  MAX_CHAT_DOCUMENT_BYTES,
+  MAX_CHAT_DOCUMENT_CHARS,
+  type MediaStudioChatDocument,
+} from '../../data/datasources/mediaStudioChatDocuments'
 import { normalizeMediaStudioOwnerID } from '@/features/media-studio/data/datasources/mediaStudioImageStore'
 import type {
   MediaStudioChatUsage,
@@ -155,6 +160,7 @@ export interface MediaStudioMessage {
   attributeKeys?: string[]
   progress?: number
   inputImages?: MediaStudioInputImagePreview[]
+  inputDocuments?: MediaStudioChatDocument[]
   inputReferences?: MediaStudioInputReferencePreview[]
   images?: MediaStudioGeneratedImagePreview[]
   video?: MediaStudioGeneratedVideoPreview
@@ -241,7 +247,7 @@ export function persistedImageSource(value: unknown): string {
   const remoteURL = safeRemoteImageURL(value)
   if (remoteURL) return remoteURL
 
-  const match = /^data:(image\/(?:png|jpeg|webp|gif|svg\+xml));base64,(.+)$/i.exec(value.trim())
+  const match = /^data:(image\/(?:png|jpeg|webp|gif|avif|svg\+xml));base64,(.+)$/i.exec(value.trim())
   if (!match || !safeBase64Image(match[2])) return ''
   return `data:${match[1].toLowerCase()};base64,${match[2]}`
 }
@@ -414,6 +420,26 @@ export function restorePersistedConversation(value: unknown): MediaStudioConvers
               cacheKey: cacheKey || undefined,
             }]
           })
+      }
+
+      if (candidate.mode === 'chat' && candidate.role === 'user' && Array.isArray(candidate.inputDocuments)) {
+        // Persistence uses this same allowlist. Neither original files nor
+        // extracted text may enter the localStorage conversation snapshot.
+        restored.inputDocuments = candidate.inputDocuments.slice(0, 9).flatMap((doc) => {
+          if (!doc || typeof doc.id !== 'string' || typeof doc.name !== 'string' ||
+            (doc.kind !== 'pdf' && doc.kind !== 'text') ||
+            !Number.isSafeInteger(doc.size) || doc.size <= 0 || doc.size > MAX_CHAT_DOCUMENT_BYTES) return []
+          return [{
+            id: doc.id.slice(0, 512),
+            name: doc.name.slice(0, 255),
+            kind: doc.kind,
+            size: doc.size,
+            chars: typeof doc.chars === 'number' && Number.isSafeInteger(doc.chars) &&
+              doc.chars > 0 && doc.chars <= MAX_CHAT_DOCUMENT_CHARS ? doc.chars : undefined,
+            cacheKey: typeof doc.cacheKey === 'string' && /^chat_document_[a-zA-Z0-9]{1,64}$/.test(doc.cacheKey)
+              ? doc.cacheKey : undefined,
+          }]
+        })
       }
 
       if (candidate.mode === 'video' && Array.isArray(candidate.inputReferences)) {
@@ -627,7 +653,8 @@ export function conversationForPersistence(value: MediaStudioConversation): Medi
 
 // 会话标题取自第一条用户提示词，视图层在为空时回退到本地化的“新对话”。
 export function conversationTitle(messages: MediaStudioMessage[]): string {
-  const prompt = messages.find(message => message.role === 'user' && message.prompt.trim())?.prompt ?? ''
+  const first = messages.find(message => message.role === 'user' && (message.prompt.trim() || message.inputDocuments?.length))
+  const prompt = first?.prompt.trim() || first?.inputDocuments?.[0]?.name || ''
   const normalized = prompt.replace(/\s+/g, ' ').trim()
   return normalized.length > 32 ? `${normalized.slice(0, 32)}…` : normalized
 }
@@ -645,6 +672,7 @@ export function conversationCacheKeys(messages: MediaStudioMessage[]): { imageKe
       if (image.cacheKey) imageKeys.push(image.cacheKey)
     }
     if (message.video?.cacheKey) videoKeys.push(message.video.cacheKey)
+    for (const doc of message.inputDocuments ?? []) if (doc.cacheKey) referenceKeys.push(doc.cacheKey)
     for (const reference of message.inputReferences ?? []) if (reference.cacheKey) referenceKeys.push(reference.cacheKey)
   }
   return { imageKeys, videoKeys, referenceKeys }

@@ -128,7 +128,7 @@ export function useMediaStudioSessions(options: UseMediaStudioSessionsOptions) {
     }
   }
 
-  function patchAssistantMessage(messageId: string, patch: Partial<MediaStudioMessage>): boolean {
+  function patchMessage(messageId: string, patch: Partial<MediaStudioMessage>): boolean {
     if (isDisposed()) return false
     const messages = conversation.value.messages
     const index = messages.findIndex(message => message.id === messageId)
@@ -338,23 +338,15 @@ export function useMediaStudioSessions(options: UseMediaStudioSessionsOptions) {
     const ids = new Set(messageIDs.filter(Boolean))
     if (ids.size === 0) return
 
-    const imageKeys: string[] = []
-    const videoKeys: string[] = []
-    const referenceKeys: string[] = []
-    for (const message of conversation.value.messages) {
-      if (!ids.has(message.id)) continue
+    const removed = conversation.value.messages.filter(message => ids.has(message.id))
+    const { imageKeys, videoKeys, referenceKeys } = conversationCacheKeys(removed)
+    for (const message of removed) {
       if (message.video?.src && videoObjectURLs.has(message.video.src)) {
         revokeObjectURL(message.video.src)
         videoObjectURLs.delete(message.video.src)
       }
-      if (message.video?.cacheKey) videoKeys.push(message.video.cacheKey)
-      imageKeys.push(...(message.images || []).flatMap(image => image.cacheKey ? [image.cacheKey] : []))
-      imageKeys.push(...(message.inputImages || []).flatMap(image => image.cacheKey ? [image.cacheKey] : []))
       revokeInputImageURLs([message])
       onDeleteMessageFiles(message.id)
-      for (const reference of message.inputReferences ?? []) {
-        if (reference.cacheKey) referenceKeys.push(reference.cacheKey)
-      }
     }
 
     conversation.value = {
@@ -377,7 +369,7 @@ export function useMediaStudioSessions(options: UseMediaStudioSessionsOptions) {
     sessionList,
     activeChatTurnCount,
     persist,
-    patchAssistantMessage,
+    patchMessage,
     removeMessageWithPrompt,
     revokeAllVideoURLs,
     revokeInputImageURLs,

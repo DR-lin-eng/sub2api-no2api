@@ -1,4 +1,5 @@
 import { ref, type ComputedRef, type Ref } from 'vue'
+import { readMediaStudioDataURL } from '../../data/datasources/mediaStudioBrowserMedia'
 import {
   mediaStudioErrorMessage,
   mediaStudioFileKind,
@@ -34,15 +35,7 @@ import {
   type MediaStudioMessage,
 } from '@/features/media-studio/presentation/composables/mediaStudioConversation'
 import type { MediaStudioModeId } from '@/features/media-studio/presentation/composables/useMediaStudioPreview'
-
-export function readImageFileAsDataURL(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
-    reader.onerror = () => resolve('')
-    reader.readAsDataURL(file)
-  })
-}
+import { useMediaStudioChatAttachments } from './useMediaStudioChatAttachments'
 
 export async function imagePreviewToFile(image: MediaStudioGeneratedImagePreview): Promise<File> {
   const source = safeRemoteImageURL(image.url) || persistedImageSource(image.src)
@@ -107,6 +100,9 @@ export function useMediaStudioMediaAttachments(options: UseMediaStudioMediaAttac
 
   const referenceAttachments = ref<MediaStudioReferenceAttachment[]>([])
   const attachmentRejection = ref<MediaStudioAttachmentRejection | null>(null)
+  const chat = useMediaStudioChatAttachments({
+    ownerID, selectedModeId, imageAttachments, imageAttachmentLimits, attachmentRejection, isDisposed,
+  })
   const imageInputFiles = new Map<string, File[]>()
 
   function updateImageAttachments(attachments: MediaStudioImageAttachment[]) {
@@ -118,7 +114,8 @@ export function useMediaStudioMediaAttachments(options: UseMediaStudioMediaAttac
 
   async function addImageAttachments(files: File[]) {
     if (files.length === 0) return
-    const result = await addMediaStudioImageAttachments(
+    if (selectedModeId.value === 'chat') return chat.addFiles(files)
+    const result = addMediaStudioImageAttachments(
       imageAttachments.value,
       files,
       imageAttachmentLimits.value,
@@ -212,7 +209,7 @@ export function useMediaStudioMediaAttachments(options: UseMediaStudioMediaAttac
     try {
       const file = await imagePreviewToFile(image)
       const previousCount = imageAttachments.value.length
-      const result = await addMediaStudioImageAttachments(
+      const result = addMediaStudioImageAttachments(
         imageAttachments.value,
         [file],
         imageAttachmentLimits.value,
@@ -239,7 +236,7 @@ export function useMediaStudioMediaAttachments(options: UseMediaStudioMediaAttac
         cached.push(image)
         continue
       }
-      const source = await readImageFileAsDataURL(attachment.file)
+      const source = await readMediaStudioDataURL(attachment.file)
       if (!source) {
         cached.push(image)
         continue
@@ -311,6 +308,7 @@ export function useMediaStudioMediaAttachments(options: UseMediaStudioMediaAttac
   }
 
   function releaseDraftAttachments() {
+    chat.clearDraft()
     const draftKeys = referenceAttachments.value.flatMap(item => item.cacheKey ? [item.cacheKey] : [])
     void deleteMediaStudioReferences(draftKeys, ownerID)
     updateImageAttachments([])
@@ -318,11 +316,8 @@ export function useMediaStudioMediaAttachments(options: UseMediaStudioMediaAttac
     imageInputFiles.clear()
   }
 
-  function revokeAllReferencePreviews() {
-    revokeMediaStudioPreviewURLs(referenceAttachments.value)
-  }
-
   return {
+    chat,
     imageAttachments,
     referenceAttachments,
     attachmentRejection,
@@ -339,6 +334,5 @@ export function useMediaStudioMediaAttachments(options: UseMediaStudioMediaAttac
     restoreReferenceAttachments,
     restoreImageAttachments,
     releaseDraftAttachments,
-    revokeAllReferencePreviews,
   }
 }

@@ -257,7 +257,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
   const jobsModule = useMediaStudioJobs({
     conversation: sessionsModule.conversation,
     ownerID,
-    patchMessage: sessionsModule.patchAssistantMessage,
+    patchMessage: sessionsModule.patchMessage,
     getApiKey: () => routing.mediaStudioApiKey.value,
     getActiveGroupId: () => selectedGroupId.value,
     createObjectURL,
@@ -329,6 +329,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
     attributeRenderMode: routing.attributeRenderMode,
     attributeValues: routing.attributeValues,
     imageAttachments,
+    chatAttachments: attachments.chat,
     referenceAttachments: attachments.referenceAttachments,
     imageInputFiles: attachments.imageInputFiles,
     conversation: sessionsModule.conversation,
@@ -336,7 +337,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
     isDisposed,
     selectMode: routing.selectMode,
     persist: sessionsModule.persist,
-    patchAssistantMessage: sessionsModule.patchAssistantMessage,
+    patchMessage: sessionsModule.patchMessage,
     removeMessageWithPrompt: sessionsModule.removeMessageWithPrompt,
     dropConversationCache: sessionsModule.dropConversationCache,
     updateReferenceAttachments: attachments.updateReferenceAttachments,
@@ -402,7 +403,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
       submission.abortAllPendingRequests()
       sessionsModule.revokeAllVideoURLs()
       sessionsModule.revokeInputImageURLs(sessionsModule.conversation.value.messages)
-      attachments.revokeAllReferencePreviews()
+      attachments.releaseDraftAttachments()
     })
   }
 
@@ -422,7 +423,9 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
     updateImageAttachments: attachments.updateImageAttachments,
     addImageAttachments: attachments.addImageAttachments,
     removeImageAttachment: attachments.removeImageAttachment,
-    attachmentRejection: attachments.attachmentRejection,
+    chatDocuments: attachments.chat.documents,
+    removeChatDocument: attachments.chat.removeDocument,
+    attachmentRejection: computed(() => attachments.chat.limitError.value ?? attachments.attachmentRejection.value),
     referenceAttachments: attachments.referenceAttachments,
     updateReferenceAttachments: attachments.updateReferenceAttachments,
     addReferenceAttachments: attachments.addReferenceAttachments,

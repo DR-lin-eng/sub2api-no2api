@@ -173,7 +173,11 @@ export default defineConfig(({ mode }) => {
               return 'vendor-vueuse'
             }
 
-            // XLSX 仅在导出流程中动态加载，不能与 VueUse 合并后进入页面 preload。
+            // 文档解压和表格读写按需加载，不随页面预加载。
+            if (id.includes('/fflate/')) {
+              return 'vendor-fflate'
+            }
+
             if (id.includes('/xlsx/')) {
               return 'vendor-xlsx'
             }
