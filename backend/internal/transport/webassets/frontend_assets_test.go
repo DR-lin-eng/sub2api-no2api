@@ -37,6 +37,11 @@ func (f *deliveryFixture) FrontendAssetSettings() domain.FrontendAssets { return
 
 func deliveryHarness(t *testing.T) (*FrontendServer, *deliveryFixture, *gin.Engine) {
 	t.Helper()
+	return deliveryHarnessWithPolicy(t, "")
+}
+
+func deliveryHarnessWithPolicy(t *testing.T, policy string) (*FrontendServer, *deliveryFixture, *gin.Engine) {
+	t.Helper()
 	data := &deliveryFixture{SiteName: "Test & <demo>", Content: `/assets/keep.js </script>`, SiteLogo: "/assets/logo-original.svg", assets: domain.FrontendAssets{Enabled: true, ChinaOrigin: "https://cn.example.org", GlobalOrigin: "https://docs.example.org", UnknownRegion: "local"}}
 	s, err := NewFrontendServer(&mockSettingsProvider{settings: data})
 	require.NoError(t, err)
@@ -45,7 +50,7 @@ func deliveryHarness(t *testing.T) (*FrontendServer, *deliveryFixture, *gin.Engi
 	resolver, err := ip.NewResolver([]string{"192.0.2.1/32"})
 	require.NoError(t, err)
 	engine := gin.New()
-	engine.Use(resolver.Middleware(), middleware.SecurityHeaders(config.CSPConfig{Enabled: true}, nil), s.Middleware())
+	engine.Use(resolver.Middleware(), middleware.SecurityHeaders(config.CSPConfig{Enabled: true, Policy: policy}, nil), s.Middleware())
 	return s, data, engine
 }
 
@@ -126,6 +131,46 @@ func TestRegionalFrontendAssets(t *testing.T) {
 	require.NoError(t, os.Mkdir(filepath.Join(server.overrideDir, "assets"), 0755))
 	server.InvalidateCache()
 	require.NotContains(t, assetRequest(engine, "/", "CN", true).Body.String(), "/s2a/")
+}
+
+func TestLoginAssetsWithRestrictedConnectSrc(t *testing.T) {
+	server, fixture, engine := deliveryHarnessWithPolicy(t, "default-src 'self'; connect-src 'self' https://api.example.org; object-src 'none'")
+	manifest := server.manifest()
+	require.NotNil(t, manifest)
+	for _, tc := range []struct{ country, region, origin, other string }{
+		{"CN", "cn", fixture.assets.ChinaOrigin, fixture.assets.GlobalOrigin},
+		{"US", "global", fixture.assets.GlobalOrigin, fixture.assets.ChinaOrigin},
+	} {
+		require.Eventually(t, func() bool {
+			return assetRequest(engine, "/login", tc.country, true).Header().Get("X-Sub2API-Assets") == tc.region
+		}, time.Second, 5*time.Millisecond)
+		res := assetRequest(engine, "/login", tc.country, true)
+		policies := res.Header().Values("Content-Security-Policy")
+		require.Len(t, policies, 1)
+		policy := policies[0]
+		require.NotContains(t, policy, tc.other)
+		require.Contains(t, policy, "object-src 'none'")
+		prefix := tc.origin + "/s2a/" + manifest.id + "/"
+		for _, name := range []string{"script-src", "style-src", "connect-src"} {
+			directive := regexp.MustCompile(`(?:^|;)\s*` + name + `\s+([^;]+)`).FindStringSubmatch(policy)
+			require.Len(t, directive, 2, name)
+			sources := strings.Fields(directive[1])
+			require.Contains(t, sources, "'self'")
+			if name == "connect-src" {
+				require.Contains(t, sources, "https://api.example.org")
+				require.Contains(t, sources, prefix+"assets/")
+				require.NotContains(t, sources, "https:")
+				require.NotContains(t, sources, "*")
+				require.NotContains(t, sources, tc.origin)
+				require.NotContains(t, sources, prefix)
+			} else {
+				require.Contains(t, sources, prefix)
+			}
+		}
+		local := assetRequest(engine, "/login?__asset_try=local", tc.country, true)
+		require.NotContains(t, local.Header().Get("Content-Security-Policy"), "/s2a/")
+		require.Contains(t, local.Header().Get("Content-Security-Policy"), "https://api.example.org")
+	}
 }
 
 func TestBlockedOrDisabledFrontendAssets(t *testing.T) {

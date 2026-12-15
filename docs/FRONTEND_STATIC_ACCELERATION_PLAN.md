@@ -33,6 +33,16 @@ SERVER_FRONTEND_ASSET_ORIGINS=https://sub2apiyulan.linzefeng.top
 4. 浏览器 Network 中确认应用 JS、CSS 来自所选域名的 `/s2a/<buildId>/assets/`。登录、`/api/v1/`、网关、SSE、WebSocket 仍走主站。检查两地正式域名时使用其对应的实际版本目录。
 5. 出现异常时，先打开 `/admin/settings?__asset_try=local`，按地区切回本站或关闭总开关。正常保存会立即清除本实例模板缓存，其他实例在下次缓存过期时更新，缓存期为 60 秒。已经打开的页面在下次重新加载时切换。
 
+### 只有一个站点反复回退时，检查主站 CSP
+
+打开浏览器开发者工具的 Network，勾选保留日志，重新访问不带 `__asset_try=local` 的 `/login`。先检查首次 HTML 响应的 `Content-Security-Policy` 和最早失败的资源。回退页的策略只用于本地加载。在控制台用 `fetch()` 重发脚本请求会检查 `connect-src`，原本的脚本和样式加载则分别受 `script-src`、`style-src` 或对应的 `-elem` 指令约束。
+
+浏览器会[同时执行多条强制 CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy#multiple_content_security_policies)。若应用已按版本放行资源，而反代又追加一条固定策略，仍可能触发回退。看到 `Unrecognized Content-Security-Policy directive 'Content-Security-Policy'` 时，检查响应头的值是否重复包含了头名。
+
+- 保留带每次请求独立 nonce 的应用策略。检查反代、站点面板和边缘的响应头配置。若额外策略没有独立用途，备份后停用该条追加规则，保留仍需执行的站点限制。不要隐藏应用的 CSP。
+- 若必须保留额外策略，响应头值只填策略内容。将两个已批准静态站的 `https://域名/s2a/` 路径分别追加到现有脚本、样式、图片、字体和连接来源列表。已有 `script-src-elem` 或 `style-src-elem` 时也要检查。不要重复声明同名指令。静态资源的跨域读取无需放宽主站 API 的 CORS。
+- 保存并重载代理后，在选中外部来源的请求上复查。确认入口 JS、CSS 和动态分包都来自对应版本目录，没有再次跳转到本地回退地址。
+
 ### 地区识别
 
 [Go 前端服务](../backend/internal/transport/webassets/frontend_assets.go) 只使用[客户端 IP 解析器](../backend/internal/shared/ip/resolver.go)判定可信的直接对端。优先读取 `CF-IPCountry`，缺失时读取 `X-Country-Code`。中国大陆使用 `CN`，其他常规两字母地区码使用海外设置。重复、格式错误、`XX`、`ZZ`、不可信或无地域头时走未知地区设置。未配置地域来源时，默认所有人都使用本地。
