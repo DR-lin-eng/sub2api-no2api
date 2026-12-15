@@ -422,7 +422,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 			if shouldFailover && (turn == 1 || resp.StatusCode == http.StatusTooManyRequests) {
 				return nil, gatewayprotocol.NewOpenAIUpstreamFailoverError(resp.StatusCode, resp.Header, respBody, upstreamMsg, false)
 			}
-		} else if shouldFailover && (turn == 1 || resp.StatusCode == http.StatusTooManyRequests) {
+		} else if shouldFailover && (turn == 1 || resp.StatusCode == http.StatusTooManyRequests || gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(respBody)) {
 			return nil, s.handleFailoverErrorResponsePassthrough(ctx, resp, c, account, body, respBody)
 		}
 		if account.Platform != domain.PlatformGrok && (shouldFailover || gatewayprotocol.ShouldCooldownOpenAITransientUpstreamError(resp.StatusCode, respBody)) {
@@ -436,8 +436,11 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		_ = writeClientMessage(openaiws.BuildOpenAIWSHTTPBridgeErrorEvent(resp.StatusCode, clientMessage))
 		return nil, fmt.Errorf("upstream http bridge error: status=%d message=%s", resp.StatusCode, upstreamMsg)
 	}
-	if account.Platform == domain.PlatformGrok {
+	switch account.Platform {
+	case domain.PlatformGrok:
 		s.updateGrokUsageFromResponse(modelCtx, account, resp.Header, resp.StatusCode)
+	case domain.PlatformOpenAI:
+		s.adaptOpenAIHTTP200JSONError(resp)
 	}
 
 	responseID := ""
@@ -543,6 +546,16 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 			upstreamMessage = normalized
 		}
 		eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
+		if account.Platform == domain.PlatformOpenAI {
+			if eventType == openAIStreamKeepaliveEventType && !wroteDownstream {
+				// WebSocket pings already keep the client alive.
+				continue
+			}
+			if eventType == "" && openAIResponsesCapacityFailure(upstreamMessage) {
+				upstreamMessage, _ = normalizeOpenAIResponsesErrorEvent(upstreamMessage)
+				eventType, eventResponseID, _ = openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
+			}
+		}
 		createdAtStamper.Observe(upstreamMessage, eventType)
 		responseModelObserver.ObserveOpenAI(upstreamMessage, eventType)
 		timingCollector.Observe(upstreamMessage, eventType)
@@ -626,7 +639,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 				canonicalModel := canonicalOpenAIAccountSchedulingModel(account, originalModel)
 				s.handleOpenAIAccountUpstreamError(ctx, account, accountStatus, resp.Header, upstreamMessage, canonicalModel)
 			}
-			if !wroteDownstream && shouldFailover && (turn == 1 || statusCode == http.StatusTooManyRequests) {
+			canRetryTurn := turn == 1 || statusCode == http.StatusTooManyRequests ||
+				(account.Platform == domain.PlatformOpenAI && requestScopedCapacity)
+			if !wroteDownstream && shouldFailover && canRetryTurn {
 				if account.Platform == domain.PlatformGrok {
 					return nil, gatewayprotocol.NewOpenAIUpstreamFailoverError(statusCode, resp.Header, upstreamMessage, errMessage, false)
 				}
@@ -650,12 +665,16 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 			}
 		}
 		if !clientDisconnected {
-			stageBeforeSemanticOutput := turn == 1 && account.Platform == domain.PlatformOpenAI && !wroteDownstream
+			// Each turn has its own replay boundary. Later turns require the
+			// complete current-turn payload reconstructed by relayHTTP.
+			stageBeforeSemanticOutput := account.Platform == domain.PlatformOpenAI && !wroteDownstream
+			stageFull := int64(len(clientMessage)) > openAIFirstOutputStageMaxBytes-pendingClientMessageBytes
 			commitStagedMessages := !stageBeforeSemanticOutput ||
+				(turn > 1 && (stageFull || upstreamEventErr != nil)) ||
 				openAIStreamDataStartsClientOutput(string(clientMessage), eventType) ||
 				openaiws.IsOpenAIWSTerminalEvent(eventType)
 			if stageBeforeSemanticOutput && !commitStagedMessages {
-				if int64(len(clientMessage)) > openAIFirstOutputStageMaxBytes-pendingClientMessageBytes {
+				if stageFull {
 					return nil, s.newOpenAIStreamFailoverError(
 						c,
 						account,

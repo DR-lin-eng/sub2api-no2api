@@ -217,7 +217,7 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 				if retryPayloadErr != nil {
 					return fmt.Errorf("build websocket current-turn failover payload: %w", retryPayloadErr)
 				}
-				if !retrySafe {
+				if !retrySafe || (failoverErr.Reason == domain.OpenAICapacityShedReason && !openaiws.OpenAIWSHTTPReplaySafeBody(retryPayload)) {
 					retryPayload = nil
 				}
 				return openaiws.NewOpenAIWSCurrentTurnFailoverError(bridgeErr, retryPayload)

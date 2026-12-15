@@ -21,6 +21,7 @@ const openAICompactSSEKeepaliveAccountingKey = "openai_compact_sse_keepalive_acc
 type openAICompactSSEKeepaliveAccounting struct {
 	bytes     atomic.Int64
 	committed atomic.Bool
+	lastBeat  atomic.Int64 // Unix nanoseconds, shared with the header/body loops.
 }
 
 func getOrCreateOpenAICompactSSEKeepaliveAccounting(c *gin.Context) *openAICompactSSEKeepaliveAccounting {
@@ -56,7 +57,7 @@ func getOpenAICompactSSEKeepaliveAccounting(c *gin.Context) *openAICompactSSEKee
 // 配额（#3887）。SSE 注释行在 eventsource 解析层被直接忽略，不会进入客户端
 // 事件流。
 //
-// 首拍延迟一个 interval：绝大多数硬错误（鉴权/参数/限流）在此之前返回，仍走
+// 常规首拍延迟一个 interval，确认容量不足并进入恢复时可提前发送。硬错误（鉴权/参数/限流）通常在此之前返回，仍走
 // 原 JSON+状态码链路（Codex 按 HTTP 状态码重试）；首拍之后状态码固化为 200，
 // 后续错误由写回方降级为 response.failed 流内终止事件。
 type openAICompactSSEKeepalive struct {
@@ -90,7 +91,7 @@ func StartOpenAICompactSSEKeepalive(c *gin.Context, interval time.Duration) func
 	if c == nil || c.Writer == nil || interval <= 0 || !openAICompactClientWantsStream(c) {
 		return func() {}
 	}
-	return startOpenAIStartupSSEKeepalive(c, interval)
+	return startOpenAIStartupSSEKeepalive(c, interval, false)
 }
 
 // StartOpenAIResponsesSSEKeepalive protects validated streaming Responses
@@ -102,10 +103,21 @@ func StartOpenAIResponsesSSEKeepalive(c *gin.Context, interval time.Duration) fu
 	if c == nil || c.Writer == nil || interval <= 0 || OpenAICompactKeepaliveAdjustedWrittenSize(c) >= 0 {
 		return func() {}
 	}
-	return startOpenAIStartupSSEKeepalive(c, interval)
+	return startOpenAIStartupSSEKeepalive(c, interval, false)
 }
 
-func startOpenAIStartupSSEKeepalive(c *gin.Context, interval time.Duration) func() {
+// StartOpenAICapacityRetryKeepalive covers backoff and account selection after
+// the previous attempt stopped the startup heartbeat. Commit a comment before
+// retrying an idle stream, then keep the request's existing heartbeat cadence.
+func StartOpenAICapacityRetryKeepalive(c *gin.Context, interval time.Duration) func() {
+	if interval <= 0 || c == nil || c.Writer == nil || c.Request == nil || c.Request.Context().Err() != nil ||
+		OpenAICompactKeepaliveAdjustedWrittenSize(c) >= 0 {
+		return func() {}
+	}
+	return startOpenAIStartupSSEKeepalive(c, interval, true)
+}
+
+func startOpenAIStartupSSEKeepalive(c *gin.Context, interval time.Duration, capacityRetry bool) func() {
 	// A handler and its Forward call share one owner while active. Once a prior
 	// attempt's keepalive is stopped on failover, a new attempt may start another
 	// timer while sharing request-wide byte/commit accounting.
@@ -115,13 +127,13 @@ func startOpenAIStartupSSEKeepalive(c *gin.Context, interval time.Duration) func
 		}
 	}
 	accounting := getOrCreateOpenAICompactSSEKeepaliveAccounting(c)
-	if !accounting.committed.Load() {
+	if !accounting.committed.Load() && !c.Writer.Written() {
 		declareOpenAIStreamResponseMetadataTrailers(c)
 	}
 	originalWriter := c.Writer
 	k := &openAICompactSSEKeepalive{
 		writer:     originalWriter,
-		started:    accounting.committed.Load(),
+		started:    accounting.committed.Load() || (capacityRetry && originalWriter.Written()),
 		accounting: accounting,
 		stop:       make(chan struct{}),
 	}
@@ -129,12 +141,16 @@ func startOpenAIStartupSSEKeepalive(c *gin.Context, interval time.Duration) func
 	wrappedWriter := &openAICompactKeepaliveWriter{ResponseWriter: originalWriter, k: k}
 	c.Writer = wrappedWriter
 
+	if capacityRetry && !originalWriter.Written() {
+		k.beat()
+	}
+	firstDelay := openAIStreamKeepaliveDelay(c, interval)
 	var reqDone <-chan struct{}
 	if c.Request != nil {
 		reqDone = c.Request.Context().Done()
 	}
 	go func() {
-		timer := time.NewTimer(interval)
+		timer := time.NewTimer(firstDelay)
 		defer timer.Stop()
 		for {
 			select {
@@ -185,9 +201,10 @@ func (k *openAICompactSSEKeepalive) beat() bool {
 	if k.accounting != nil && n > 0 {
 		k.accounting.bytes.Add(int64(n))
 		k.accounting.committed.Store(true)
+		k.accounting.lastBeat.Store(time.Now().UnixNano())
 	}
 	if err != nil {
-		k.stopped = true
+		k.markStoppedLocked()
 		return false
 	}
 	k.writer.Flush()

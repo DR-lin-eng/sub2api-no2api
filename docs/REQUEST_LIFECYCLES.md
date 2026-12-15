@@ -55,7 +55,7 @@ OpenAI 原生与兼容转换在终止事件保留上游实际 `service_tier`。�
 GPT-6.2 的请求参数与推理强度在最终账号模型映射后规范化；Ultrafast 优惠按计费时间自动切换，
 并保留动态/渠道基础价及既有长上下文规则。价卡和协议边界见 [GPT-6 模型说明](GPT6_MODELS.md)。
 
-OpenAI 文本 Responses 流式请求在本地校验和安全检查通过后、并发准入和选号之前启动下游 SSE 注释心跳，原生与透传 Forward 的令牌读取/刷新也复用同一个心跳器，避免等待上游 HTTP 请求发出前，下游 Sub2API/New API 已因收不到响应头超时。首拍仍遵循管理员的 `stream_keepalive_interval_seconds`（默认 10 秒，0 为关闭）；快速错误保留原 HTTP 状态，首拍之后的错误使用 `response.failed` 终止事件。心跳不算语义输出，不阻止安全换号；非流式和图片请求保留各自的响应方式。下游先断开时，本站通常只观察到客户端取消，后台启用 `IgnoreContextCanceled` 时会过滤这类记录，不能据此排除下游等待超时。
+OpenAI 文本 Responses 流式请求在本地校验和安全检查通过后、并发准入和选号之前启动下游 SSE 注释心跳，原生与透传 Forward 的令牌读取/刷新也复用同一个心跳器，避免等待上游 HTTP 请求发出前，下游 Sub2API/New API 已因收不到响应头超时。心跳遵循管理员的 `stream_keepalive_interval_seconds`（默认 10 秒，0 为关闭）。启用时，容量不足触发重试可提前发送首拍。快速返回的确定性错误保留原 HTTP 状态，首拍之后的错误使用 `response.failed` 终止事件。心跳不算语义输出，不阻止安全换号。非流式和图片请求保留各自的响应方式。下游先断开时，本站通常只观察到客户端取消，后台启用 `IgnoreContextCanceled` 时会过滤这类记录，不能据此排除下游等待超时。
 
 上游用量中的 reasoning token 作为输出 token 的子集记录在 `usage_logs.reasoning_tokens`：OpenAI Responses/Chat Completions（HTTP、SSE 和 WebSocket）读取对应的 `*_tokens_details.reasoning_tokens`，Gemini 兼容链路读取 `usageMetadata.thoughtsTokenCount`。未报告计数及历史数据保持 NULL，明确返回 0 则保存 0。该字段不加入计费总量，只由管理员 DTO 返回，并在管理端请求明细、详情和导出中独立展示；用户 DTO 和用户 audience 不展示。
 
@@ -265,10 +265,17 @@ HTTP SSE 等待响应头（包括换号后的等待）及响应体期间按
 WSv2 在首语义输出前耗尽内部重连预算时，会把读取/连接类失败转换为统一的
 账号 failover 信号；不会落到通用 `Upstream request failed`，也不会重放已经提交的语义事件。
 
-OpenAI Responses 将 `Selected model is at capacity` 与 `server_is_overloaded`、`slow_down`
-归入同一类请求级容量错误，覆盖 HTTP 400 透传和 HTTP/WS 流内错误。首个语义输出前按现有
-预算退避重试或切换候选账号。已交付语义输出时保留该次输出，并向客户端发送可重试的
-`server_error`。
+OpenAI Responses 将 `Our servers are currently overloaded. Please try again later.`、
+`Selected model is at capacity`、`server_is_overloaded` 和 `slow_down` 归为请求级容量错误。
+HTTP 400/429、HTTP 200 错误信封、原生和透传 SSE、WSv2 预热及正式请求都保留该分类。
+在首个语义输出前，网关按已有预算退避重试或切换候选账号。启用心跳的文本流在进入容量恢复时，
+若尚未写出响应，会先发送一条 SSE 注释，随后按配置间隔覆盖退避、选号和等待上游的时间。
+上游 `keepalive` 和前导事件不妨碍重试，失败尝试的响应 ID 和错误不会进入成功流。
+WebSocket 在较长的退避期间发送 Ping，HTTP 桥接的后续轮次须能安全重建当前轮输入才可重试。
+
+已交付正文或工具调用后不重放。默认情况下，容量错误无法继续恢复时，已开始的 Responses SSE
+只发送一个带 `server_error` 的 `response.failed`，尚未提交响应的 HTTP 请求返回 503。
+普通账号限流、参数错误和策略拒绝仍按各自的规则处理。
 
 `gateway.openai_ws.client_read_limit_bytes` 默认提供 132 MiB 的入站读取空间，
 `gateway.openai_ws.upstream_message_read_limit_bytes` 是旧版兼容读取值。OAuth 账号在实际

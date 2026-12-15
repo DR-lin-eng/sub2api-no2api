@@ -483,6 +483,11 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		if failoverErr.Scope == domain.GatewayFailureScopeRequest && failoverErr.RetryableOnSameAccount && sameAccountRetryCount[account.ID] < account.GetPoolModeRetryCount() {
 			sameAccountRetryCount[account.ID]++
 			delay := sameAccountRetryDelayFor(failoverErr, sameAccountRetryCount[account.ID])
+			if failoverErr.Reason == domain.OpenAICapacityShedReason {
+				if interval := h.openAICompactKeepaliveInterval(c); interval > 0 && interval < delay {
+					defer openaiws.StartOpenAIWSIngressClientPing(ctx, wsConn, interval)()
+				}
+			}
 			reqLog.Warn("openai.websocket_same_account_retry", zap.Int64("account_id", account.ID), zap.Int("retry_count", sameAccountRetryCount[account.ID]), zap.Int("retry_limit", account.GetPoolModeRetryCount()), zap.Duration("upstream_retry_after", failoverErr.UpstreamRetryAfter), zap.Duration("retry_delay", delay))
 			if !sleepWithContext(ctx, delay) {
 				return false

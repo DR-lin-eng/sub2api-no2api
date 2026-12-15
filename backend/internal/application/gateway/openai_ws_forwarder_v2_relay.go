@@ -80,6 +80,9 @@ func (r *openAIWSResponseRelay) run(reqBody map[string]any) (*domain.OpenAIForwa
 		r.c.Header("Cache-Control", "no-cache")
 		r.c.Header("Connection", "keep-alive")
 		r.c.Header("X-Accel-Buffering", "no")
+		// Header construction stops the preparation timer. While the WS relay
+		// stages its preamble, keep the HTTP client alive until the first write.
+		defer r.service.StartOpenAIResponsePreparationKeepalive(r.ctx, r.c, r.account, true)()
 		f, ok := r.c.Writer.(http.Flusher)
 		if !ok {
 			r.lease.MarkBroken()

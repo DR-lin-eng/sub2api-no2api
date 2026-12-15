@@ -319,6 +319,20 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		h.handleStreamingAwareError(c, status, errType, message, streamStarted)
 		return
 	}
+	// A capacity rejection can arrive as 400, 429, or an in-band failure.
+	// Passthrough has already replaced the body, so use the original reason
+	// before copying a credential-specific Retry-After or mapping by status.
+	if failoverErr.Reason == domain.OpenAICapacityShedReason && inboundIsResponses(c) {
+		if !failoverErr.PreserveUpstreamResponse {
+			ops.SetOpsUpstreamError(c, failoverErr.StatusCode, upstreamerror.ExtractUpstreamErrorMessage(failoverErr.ResponseBody), "")
+			if h.applyOpenAIFailoverPassthroughRule(c, failoverErr.StatusCode, failoverErr.ResponseBody, streamStarted) {
+				return
+			}
+		}
+		h.handleStreamingAwareErrorWithCode(c, http.StatusServiceUnavailable, "upstream_error", "server_error",
+			gatewayprotocol.OpenAIGenericUpstreamFailureClientMessage, streamStarted, false)
+		return
+	}
 	copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)
 	if failoverErr.IsCredentialFailure() {
 		status, message := credentialFailoverClientResponse(failoverErr)

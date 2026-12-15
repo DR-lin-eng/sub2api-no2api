@@ -1,6 +1,7 @@
 package domain
 
 const (
+	OpenAICapacityShedReason        = GatewayFailureReason("openai_capacity_shed")
 	OpenAIRequestBodyTooLargeReason = GatewayFailureReason("openai_request_body_too_large")
 	OpenAIInvalidPromptPolicyReason = GatewayFailureReason("openai_invalid_prompt_policy")
 )

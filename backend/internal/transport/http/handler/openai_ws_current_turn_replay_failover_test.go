@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,10 +21,13 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+const wsOverloadedMessage = "Our servers are currently overloaded. Please try again later."
+
 type wsReplayFailoverUpstream struct {
-	mu     sync.Mutex
-	calls  map[int64]int
-	bodies map[int64][][]byte
+	mu       sync.Mutex
+	calls    map[int64]int
+	bodies   map[int64][][]byte
+	overload bool
 }
 
 func (u *wsReplayFailoverUpstream) Do(req *http.Request, proxyURL string, accountID int64, accountConcurrency int) (*http.Response, error) {
@@ -49,6 +53,16 @@ func (u *wsReplayFailoverUpstream) Do(req *http.Request, proxyURL string, accoun
 		case 2:
 			return sse("resp_f1_turn1"), nil
 		default:
+			if u.overload && n == 3 {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": {"text/event-stream"}, "Retry-After-Ms": {"1600"}},
+					Body: io.NopCloser(strings.NewReader(
+						"event: keepalive\ndata: {\"type\":\"keepalive\"}\n\n" +
+							"data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_rejected\"}}\n\n" +
+							"event: error\ndata: {\"error\":{\"message\":\"" + wsOverloadedMessage + "\"}}\n\n")),
+				}, nil
+			}
 			return &http.Response{
 				StatusCode: http.StatusTooManyRequests,
 				Header:     http.Header{"Content-Type": []string{"application/json"}, "Retry-After": []string{"600"}},
@@ -64,8 +78,17 @@ func (u *wsReplayFailoverUpstream) DoWithTLS(req *http.Request, proxyURL string,
 }
 
 func TestOpenAIResponsesWebSocket_CurrentTurnReplayAfterContinuationIsNotRejected(t *testing.T) {
+	runWSCurrentTurnFailover(t, false)
+}
+
+func TestOpenAIResponsesWebSocket_CurrentTurnOverloadRetry(t *testing.T) {
+	runWSCurrentTurnFailover(t, true)
+}
+
+func runWSCurrentTurnFailover(t *testing.T, overload bool) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
-	upstream := &wsReplayFailoverUpstream{calls: map[int64]int{}, bodies: map[int64][][]byte{}}
+	upstream := &wsReplayFailoverUpstream{calls: map[int64]int{}, bodies: map[int64][][]byte{}, overload: overload}
 
 	groupID := int64(4291)
 	accounts := []service.Account{
@@ -103,6 +126,9 @@ func TestOpenAIResponsesWebSocket_CurrentTurnReplayAfterContinuationIsNotRejecte
 	cfg.Gateway.OpenAIWS.ReadTimeoutSeconds = 3
 	cfg.Gateway.OpenAIWS.WriteTimeoutSeconds = 3
 	cfg.Gateway.MaxAccountSwitches = 2
+	if overload {
+		cfg.Gateway.StreamKeepaliveInterval = 1
+	}
 
 	accountRepo := &openAIWSFailoverHandlerAccountRepoStub{accounts: accounts}
 	rateLimitSvc := service.NewRateLimitService(accountRepo, nil, cfg, nil, nil)
@@ -145,10 +171,14 @@ func TestOpenAIResponsesWebSocket_CurrentTurnReplayAfterContinuationIsNotRejecte
 	defer srv.Close()
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/openai/v1/responses"
 
+	var pings atomic.Int32
 	dial := func() *coderws.Conn {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		c, _, err := coderws.Dial(ctx, wsURL, nil)
+		c, _, err := coderws.Dial(ctx, wsURL, &coderws.DialOptions{OnPingReceived: func(context.Context, []byte) bool {
+			pings.Add(1)
+			return true
+		}})
 		require.NoError(t, err)
 		return c
 	}
@@ -165,6 +195,8 @@ func TestOpenAIResponsesWebSocket_CurrentTurnReplayAfterContinuationIsNotRejecte
 			if err != nil {
 				return nil, err
 			}
+			require.NotContains(t, string(msg), "resp_rejected")
+			require.NotContains(t, string(msg), wsOverloadedMessage)
 			switch gjson.GetBytes(msg, "type").String() {
 			case "response.completed", "error", "response.failed":
 				return msg, nil
@@ -189,6 +221,7 @@ func TestOpenAIResponsesWebSocket_CurrentTurnReplayAfterContinuationIsNotRejecte
 	require.Equal(t, "resp_f1_turn1", gjson.GetBytes(msg, "response.id").String(), string(msg))
 
 	// Turn 2 fails on 9921 with 429 -> current-turn failover replay on 9922.
+	pings.Store(0)
 	write(c2, `{"type":"response.create","model":"gpt-5.1","previous_response_id":"resp_f1_turn1","input":[{"type":"message","role":"user","content":"turn2"}]}`)
 	msg, err = readUntilTerminal(c2)
 	require.NoError(t, err, "connection closed instead of replaying on replacement account")
@@ -197,6 +230,11 @@ func TestOpenAIResponsesWebSocket_CurrentTurnReplayAfterContinuationIsNotRejecte
 
 	upstream.mu.Lock()
 	defer upstream.mu.Unlock()
+	if overload {
+		require.Positive(t, pings.Load(), "the client connection needs a ping during capacity backoff")
+		require.Len(t, upstream.bodies[9921], 4)
+		require.Contains(t, string(upstream.bodies[9921][3]), "turn2")
+	}
 	require.Len(t, upstream.bodies[9922], 1)
 	require.False(t, gjson.GetBytes(upstream.bodies[9922][0], "previous_response_id").Exists())
 }

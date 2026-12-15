@@ -255,9 +255,11 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	}
 	// Slow admission and account selection precede Forward's HTTP/header loop.
 	// Start the same serialized, replay-safe heartbeat before those waits.
-	if llmStream && requestPlatform == domain.PlatformOpenAI {
-		stopPreparationKeepalive := gatewaycore.StartOpenAIResponsesSSEKeepalive(c, h.openAICompactKeepaliveInterval(c))
-		defer stopPreparationKeepalive()
+	recoverStreamPool := llmStream && requestPlatform == domain.PlatformOpenAI
+	var stopPreparationKeepalive func()
+	if recoverStreamPool {
+		stopPreparationKeepalive = gatewaycore.StartOpenAIResponsesSSEKeepalive(c, h.openAICompactKeepaliveInterval(c))
+		defer func() { stopPreparationKeepalive() }()
 	}
 
 	// 绑定错误透传服务，允许 service 层在非 failover 错误场景复用规则。
@@ -334,7 +336,6 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	maxAccountSwitches := h.maxAccountSwitches
 	// A connected LLM stream keeps recovering before semantic commitment. Its
 	// finite boundary is the eligible pool, not an arbitrary early switch cap.
-	recoverStreamPool := llmStream && requestPlatform == domain.PlatformOpenAI
 	gatewaycore.ConfigureOpenAIPassthroughAttemptBudget(c, maxAccountSwitches)
 	switchCount := 0
 	firstOutputTimeoutSwitchCount := 0
@@ -615,6 +616,10 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 					if !recoverStreamPool && openAIFirstOutputFailoverExhausted(failoverErr, &firstOutputTimeoutSwitchCount) {
 						h.handleFailoverExhausted(c, failoverErr, streamStarted)
 						return
+					}
+					if recoverStreamPool && failoverErr.Reason == domain.OpenAICapacityShedReason {
+						stopPreparationKeepalive()
+						stopPreparationKeepalive = gatewaycore.StartOpenAICapacityRetryKeepalive(c, h.openAICompactKeepaliveInterval(c))
 					}
 					// 池模式：同账号重试
 					if failoverErr.RetryableOnSameAccount {

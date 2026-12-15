@@ -24,7 +24,10 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 
 	eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(message)
 	if eventType == "" {
-		return false, nil
+		if !openAIResponsesCapacityFailure(message) {
+			return false, nil
+		}
+		eventType = "error"
 	}
 	r.service.observeCodexEncryptedContentPayload(r.ctx, r.c, r.account, r.mappedModel, message, "ws")
 	MarkOpenAIVerificationRecommendation(r.c, message, http.StatusOK)
@@ -46,6 +49,17 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 
 	isTokenEvent := openaiws.IsOpenAIWSTokenEvent(eventType)
 	startsStreamOutput := isTokenEvent || isLegacyOpenAIWSTokenEvent(eventType)
+	isTerminalEvent := openaiws.IsOpenAIWSTerminalEvent(eventType)
+	checkDelivery := !r.streamOutputStarted && (startsStreamOutput || openAIStreamEventIsReplaySafeStructureTrimmed(eventType))
+	if !r.firstOutputComplete || checkDelivery {
+		semantic := openAIStreamDataStartsClientOutput(string(message), eventType)
+		r.firstOutputComplete = r.firstOutputComplete || isTerminalEvent || semantic
+		// Empty deltas can precede an overload. A complete tool call, on
+		// the other hand, can be delivered without any token delta.
+		if checkDelivery {
+			startsStreamOutput = semantic
+		}
+	}
 	isTTFTEvent := isOpenAIWSTTFTEvent(eventType, r.visibleOutputTTFT)
 	if isTokenEvent {
 		r.tokenEventCount++
@@ -53,12 +67,8 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 	if startsStreamOutput {
 		r.streamOutputStarted = true
 	}
-	isTerminalEvent := openaiws.IsOpenAIWSTerminalEvent(eventType)
 	if isTerminalEvent {
 		r.terminalEventCount++
-	}
-	if !r.firstOutputComplete && (isTerminalEvent || openAIStreamDataStartsClientOutput(string(message), eventType)) {
-		r.firstOutputComplete = true
 	}
 	isLocalFirstEventTTFT := isOpenAILocalFirstEventType(eventType)
 	if isTTFTEvent && (r.firstTokenMs == nil || isLocalFirstEventTTFT) {
@@ -202,7 +212,8 @@ func (r *openAIWSResponseRelay) handleErrorEvent(message []byte) error {
 	}
 	// error 事件后连接不再可复用，避免回池后污染下一请求。
 	r.lease.MarkBroken()
-	if !r.wroteDownstream && (openaiws.IsOpenAIWSOverloadError(errCodeRaw, errTypeRaw, errMsgRaw) || openaiws.IsOpenAIWSOverloadPayload(message)) {
+	overload := openaiws.IsOpenAIWSOverloadError(errCodeRaw, errTypeRaw, errMsgRaw) || openaiws.IsOpenAIWSOverloadPayload(message)
+	if !r.wroteDownstream && overload {
 		return openaiws.NewOpenAIWSOverloadFailoverError(
 			r.lease.HandshakeHeaders(), message, errMsg,
 		)
@@ -219,14 +230,20 @@ func (r *openAIWSResponseRelay) handleErrorEvent(message []byte) error {
 		return openaiws.WrapOpenAIWSFallback(fallbackReason, errors.New(errMsg))
 	}
 	statusCode = openaiws.OpenAIWSErrorHTTPStatusFromRaw(errCodeRaw, errTypeRaw)
-	if openaiws.IsOpenAIWSOverloadError(errCodeRaw, errTypeRaw, errMsgRaw) {
+	if overload {
 		statusCode = http.StatusServiceUnavailable
 	}
 	ops.InternalSetOpsUpstreamError(r.c, statusCode, errMsg, "")
 	if r.stream && !r.clientDisconnected {
-		clientMessage, _ := sanitizeOpenAICapacityShedErrorForClient(message)
 		r.flushBufferedStreamEvents("error_event", false)
-		r.emitStreamMessage(clientMessage, true)
+		if overload {
+			// The downstream already received output. End the SSE stream once,
+			// without a raw WS error followed by the handler's generic fallback.
+			ops.MarkResponseCommitted(r.c)
+			writeOpenAICompactSSEFailureMessage(r.c, statusCode, openAICapacityShedRetryableClientCode, openAIReplayUnsafeTransientFailureMessage)
+		} else {
+			r.emitStreamMessage(message, true)
+		}
 	}
 	if !r.stream {
 		ops.MarkResponseCommitted(r.c)

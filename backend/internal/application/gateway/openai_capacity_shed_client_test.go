@@ -54,6 +54,7 @@ func TestSanitizeOpenAICapacityShedErrorForClient(t *testing.T) {
 				require.NotContains(t, string(out), "server_is_overloaded")
 				require.NotContains(t, string(out), "slow_down")
 				require.NotContains(t, string(out), "Selected model is at capacity")
+				require.NotContains(t, string(out), "Our servers are currently overloaded")
 			}
 		})
 	}

@@ -37,6 +37,27 @@ func TestOpenAIMessageOnlyCapacityShedIsRequestScoped(t *testing.T) {
 	(&GatewayService{}).TempUnscheduleRetryableError(context.Background(), 1, failoverErr)
 }
 
+func TestOpenAIPassthroughOverloadRejectionFormats(t *testing.T) {
+	const message = "Our servers are currently overloaded. Please try again later."
+	for _, rejection := range []string{message, `{"detail":"` + message + `"}`} {
+		require.True(t, shouldFailoverOpenAIPassthroughResponse(nil, http.StatusBadRequest, []byte(rejection)))
+	}
+	body := []byte(`{"error":{"type":"invalid_request_error","message":"Invalid input"},"input":"` + message + `"}`)
+	require.False(t, shouldFailoverOpenAIPassthroughResponse(nil, http.StatusBadRequest, body))
+}
+
+func TestOpenAIFlatOverloadPreservesOnlyRetryHintsUntilProjection(t *testing.T) {
+	payload := []byte(`{"type":"error","message":"Our servers are currently overloaded. Please try again later.","headers":{"retry-after":"326","other":"private"}}`)
+	normalized, changed := normalizeOpenAIResponsesErrorEvent(payload)
+	require.True(t, changed)
+	require.NotContains(t, string(normalized), "private")
+	require.Equal(t, 326*time.Second, gatewayprotocol.OpenAIUpstreamRetryAfterDelay(nil, normalized))
+	projected, changed := sanitizeOpenAIResponseFailedEventForClient(normalized, "response.failed", true)
+	require.True(t, changed)
+	require.NotContains(t, string(projected), "retry-after")
+	require.Contains(t, string(projected), `"code":"server_error"`)
+}
+
 func TestOpenAIStreamMetadataAndMessageOnlyCapacityShedFailOverBeforeOutput(t *testing.T) {
 
 	largeMetadata := strings.Repeat("x", appbilling.OpenAIStreamPreOutputBufferLimit+1024)

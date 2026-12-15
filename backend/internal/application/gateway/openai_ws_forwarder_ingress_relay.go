@@ -164,6 +164,10 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*domain.OpenA
 	}
 
 	eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
+	if eventType == "" && openAIResponsesCapacityFailure(upstreamMessage) {
+		upstreamMessage, _ = normalizeOpenAIResponsesErrorEvent(upstreamMessage)
+		eventType, eventResponseID, _ = openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
+	}
 	r.service.observeCodexEncryptedContentPayload(r.ctx, r.c, r.account, r.mappedModel, upstreamMessage, "ws_ingress")
 	MarkOpenAIVerificationRecommendation(r.c, upstreamMessage, http.StatusOK)
 	if eventType == "codex.response.metadata" {
