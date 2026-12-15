@@ -1607,7 +1607,7 @@ func sanitizeOpenAICapacityShedErrorForClient(payload []byte) ([]byte, bool) {
 		codePath := prefix + "code"
 		code := strings.ToLower(strings.TrimSpace(gjson.GetBytes(payload, codePath).String()))
 		if code != "" && code != "server_is_overloaded" && code != "slow_down" && code != openAICapacityShedRetryableClientCode &&
-			!(code == "upstream_error" && gatewayprotocol.IsOpenAICapacityShedMessage(gjson.GetBytes(payload, prefix+"message").Str)) {
+			(code != "upstream_error" || !gatewayprotocol.IsOpenAICapacityShedMessage(gjson.GetBytes(payload, prefix+"message").Str)) {
 			continue
 		}
 		next, err := sjson.SetBytes(updated, codePath, openAICapacityShedRetryableClientCode)

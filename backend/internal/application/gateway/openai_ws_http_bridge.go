@@ -436,9 +436,10 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		_ = writeClientMessage(openaiws.BuildOpenAIWSHTTPBridgeErrorEvent(resp.StatusCode, clientMessage))
 		return nil, fmt.Errorf("upstream http bridge error: status=%d message=%s", resp.StatusCode, upstreamMsg)
 	}
-	if account.Platform == domain.PlatformGrok {
+	switch account.Platform {
+	case domain.PlatformGrok:
 		s.updateGrokUsageFromResponse(modelCtx, account, resp.Header, resp.StatusCode)
-	} else if account.Platform == domain.PlatformOpenAI {
+	case domain.PlatformOpenAI:
 		s.adaptOpenAIHTTP200JSONError(resp)
 	}
 
