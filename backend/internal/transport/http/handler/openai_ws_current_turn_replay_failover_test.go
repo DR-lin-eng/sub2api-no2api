@@ -21,6 +21,8 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+const wsOverloadedMessage = "Our servers are currently overloaded. Please try again later."
+
 type wsReplayFailoverUpstream struct {
 	mu       sync.Mutex
 	calls    map[int64]int
@@ -58,7 +60,7 @@ func (u *wsReplayFailoverUpstream) Do(req *http.Request, proxyURL string, accoun
 					Body: io.NopCloser(strings.NewReader(
 						"event: keepalive\ndata: {\"type\":\"keepalive\"}\n\n" +
 							"data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_rejected\"}}\n\n" +
-							"event: error\ndata: {\"error\":{\"message\":\"" + overloadedMessage + "\"}}\n\n")),
+							"event: error\ndata: {\"error\":{\"message\":\"" + wsOverloadedMessage + "\"}}\n\n")),
 				}, nil
 			}
 			return &http.Response{
@@ -194,7 +196,7 @@ func runWSCurrentTurnFailover(t *testing.T, overload bool) {
 				return nil, err
 			}
 			require.NotContains(t, string(msg), "resp_rejected")
-			require.NotContains(t, string(msg), overloadedMessage)
+			require.NotContains(t, string(msg), wsOverloadedMessage)
 			switch gjson.GetBytes(msg, "type").String() {
 			case "response.completed", "error", "response.failed":
 				return msg, nil
