@@ -31,6 +31,17 @@ func TestForwardOpenAIWSV2OverloadFailsOverBeforeAnyDownstreamOutput(t *testing.
 			events: [][]byte{[]byte(`{"type":"error","error":{"type":"service_unavailable_error","message":"Our servers are currently overloaded. Please try again later."}}`)},
 		},
 		{
+			name: "empty_delta_then_overload",
+			events: [][]byte{
+				[]byte(`{"type":"response.output_text.delta","delta":""}`),
+				[]byte(`{"type":"error","message":"Our servers are currently overloaded. Please try again later."}`),
+			},
+		},
+		{
+			name:   "bare_capacity_error",
+			events: [][]byte{[]byte(`{"error":{"message":"Our servers are currently overloaded. Please try again later."}}`)},
+		},
+		{
 			name:   "message_only_selected_model_at_capacity",
 			events: [][]byte{[]byte(`{"type":"error","error":{"type":"invalid_request_error","message":"Selected model is at capacity. Please try a different model."}}`)},
 		},
@@ -89,6 +100,8 @@ func TestForwardOpenAIWSV2OverloadFailsOverBeforeAnyDownstreamOutput(t *testing.
 			require.Equal(t, tt.events[len(tt.events)-1], failoverErr.ResponseBody)
 			require.Equal(t, "2", failoverErr.ResponseHeaders.Get("Retry-After"))
 			require.Equal(t, domain.GatewayFailureScopeRequest, failoverErr.Scope)
+			require.Equal(t, domain.OpenAICapacityShedReason, failoverErr.Reason)
+			require.True(t, failoverErr.RetryableOnSameAccount)
 			require.Empty(t, recorder.Body.String())
 		})
 	}

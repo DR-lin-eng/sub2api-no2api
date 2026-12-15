@@ -188,6 +188,7 @@ func NewOpenAIUpstreamFailoverError(
 	}
 	if requestScopedCapacity {
 		failoverErr.Scope = domain.GatewayFailureScopeRequest
+		failoverErr.Reason = domain.OpenAICapacityShedReason
 		failoverErr.SameAccountRetryDelay = OpenAIRequestScopedRetryDelay(responseHeaders, responseBody)
 	}
 	if IsOpenAIInvalidPromptPolicyError(upstreamMsg, responseBody) {

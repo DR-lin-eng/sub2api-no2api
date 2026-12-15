@@ -107,8 +107,7 @@ type openAIResponsesStream struct {
 	// A control event can supply local TTFT, but only a successful terminal event promotes it.
 	localFirstEventTTFTMs *int
 
-	upstreamKeepaliveEventLine       bool
-	upstreamKeepaliveData            bool
+	upstreamKeepalive                openAIUpstreamKeepalive
 	pendingErrorEvent                bool
 	seenUpstreamDataEvent            bool
 	sawOutputProgressEvent           bool

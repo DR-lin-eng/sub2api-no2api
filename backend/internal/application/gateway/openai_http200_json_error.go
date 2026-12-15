@@ -9,7 +9,7 @@ import (
 )
 
 // A few compatible relays return a JSON error with HTTP 200 even when SSE was
-// requested. Adapt only a complete, bounded generic failure to an SSE event so
+// requested. Adapt only a complete, bounded generic or capacity failure so
 // it reaches the same pre-output recovery classifier. Initialize inside Read:
 // the existing scanner watchdog/keepalive still owns slow upstream reads.
 func (s *OpenAIGatewayService) adaptOpenAIHTTP200JSONError(resp *http.Response) {
@@ -32,7 +32,8 @@ func (b *openAIHTTP200JSONErrorBody) Read(p []byte) (int, error) {
 		switch {
 		case err != nil:
 			b.reader = io.MultiReader(bytes.NewReader(prefix), &openAIHTTP200PrefixError{err: err})
-		case int64(len(prefix)) <= b.limit && IsOpenAIGenericUpstreamFailureBody(prefix) && !openAIJSONFailureHasSemanticOutput(prefix):
+		case int64(len(prefix)) <= b.limit && (IsOpenAIGenericUpstreamFailureBody(prefix) || openAIResponsesCapacityFailure(prefix)) &&
+			!openAIJSONFailureHasSemanticOutput(prefix):
 			var compact bytes.Buffer
 			if compactErr := json.Compact(&compact, prefix); compactErr == nil {
 				b.reader = io.MultiReader(strings.NewReader("data: "), bytes.NewReader(compact.Bytes()), strings.NewReader("\n\n"))

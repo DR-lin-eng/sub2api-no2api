@@ -14,46 +14,62 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
 
-func (f *openAIResponsesStream) upstreamKeepaliveStageOpen() bool {
-	return f.stagingFirstOutput() && !f.event.inProgress
+// Native and passthrough streams must isolate a failed attempt's preamble.
+// Hold the event name until the data confirms it is really a keepalive.
+type openAIUpstreamKeepalive struct {
+	named bool
+	data  bool
 }
 
-func (f *openAIResponsesStream) finishUpstreamKeepaliveEvent() {
-	forward := f.upstreamKeepaliveData
-	f.upstreamKeepaliveEventLine = false
-	f.upstreamKeepaliveData = false
-	if !forward || f.clientDisconnected || !f.stagingFirstOutput() {
-		return
+func (k *openAIUpstreamKeepalive) consumeLine(line string, staging bool) (skip, emit bool) {
+	if k.named || k.data {
+		if line == "" {
+			emit = k.data
+			*k = openAIUpstreamKeepalive{}
+			return true, emit
+		}
+		return k.data, false
 	}
-	n, err := f.writer.Write(openAIStreamLocalKeepaliveEvent)
-	recordOpenAIStreamKeepaliveBytes(f.c, n)
-	if err != nil {
-		f.clientDisconnected = true
+	if staging && isOpenAISSEKeepaliveEventLine(line) {
+		k.named = true
+		return true, false
+	}
+	return false, false
+}
+
+func (k *openAIUpstreamKeepalive) consumeData(eventType string, staging bool) (skip, restoreName bool) {
+	if eventType == openAIStreamKeepaliveEventType && (k.named || staging) {
+		k.data = true
+		return true, false
+	}
+	restoreName, k.named = k.named, false
+	return false, restoreName
+}
+
+func writeOpenAILocalKeepalive(c *gin.Context) error {
+	n, err := c.Writer.Write(openAIStreamLocalKeepaliveEvent)
+	recordOpenAIStreamKeepaliveBytes(c, n)
+	if err == nil {
+		c.Writer.Flush()
+	} else {
 		logger.LegacyPrintf("service.openai_gateway", "Client disconnected during streaming, continuing to drain upstream for billing")
-		return
 	}
-	f.flusher.Flush()
-	f.lastDownstreamWriteAt = time.Now()
+	return err
 }
 
 func (f *openAIResponsesStream) processLine(line string, queueDrained, dataValid bool) {
 	if f.earlyErr != nil {
 		return
 	}
-	if f.upstreamKeepaliveEventLine || f.upstreamKeepaliveData {
-		if line == "" {
-			f.finishUpstreamKeepaliveEvent()
-			return
+	if skip, emit := f.upstreamKeepalive.consumeLine(line, f.stagingFirstOutput() && !f.event.inProgress); skip {
+		if emit && !f.clientDisconnected && f.stagingFirstOutput() {
+			f.clientDisconnected = writeOpenAILocalKeepalive(f.c) != nil
+			f.lastDownstreamWriteAt = time.Now()
 		}
-		if f.upstreamKeepaliveData {
-			// Extra lines of a swallowed keepalive event carry no output.
-			return
-		}
-	} else if line != "" && isOpenAISSEKeepaliveEventLine(line) && f.upstreamKeepaliveStageOpen() {
-		f.upstreamKeepaliveEventLine = true
 		return
 	}
 	if isOpenAISSEErrorEventLine(line) {
@@ -145,14 +161,11 @@ func (f *openAIResponsesStream) processDataLine(line, data string, queueDrained,
 		captureOpenAICodexTurnStateMetadata(f.upstreamHeaders, dataBytes)
 	}
 	eventType := strings.TrimSpace(eventTypeRaw)
-	if eventType == openAIStreamKeepaliveEventType && (f.upstreamKeepaliveEventLine || f.upstreamKeepaliveStageOpen()) {
-		f.upstreamKeepaliveData = true
+	if skip, restoreName := f.upstreamKeepalive.consumeData(eventType, f.stagingFirstOutput() && !f.event.inProgress); skip {
 		return
-	}
-	if f.upstreamKeepaliveEventLine {
+	} else if restoreName {
 		// The event name said keepalive but the payload did not; restore
 		// the withheld header and process the frame normally.
-		f.upstreamKeepaliveEventLine = false
 		if !f.clientDisconnected {
 			if _, err := f.writePendingString("event: " + openAIStreamKeepaliveEventType + "\n"); err != nil {
 				f.handlePendingWriteError(err)

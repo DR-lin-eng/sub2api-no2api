@@ -176,7 +176,10 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 
 		eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(message)
 		if eventType == "" {
-			continue
+			if !openAIResponsesCapacityFailure(message) {
+				continue
+			}
+			eventType = "error"
 		}
 		prewarmEventCount++
 		if prewarmResponseID == "" && eventResponseID != "" {
@@ -306,6 +309,15 @@ func (s *OpenAIGatewayService) handleOpenAIWSPreOutputFailure(
 	payload []byte,
 	message string,
 ) *domain.UpstreamFailoverError {
+	// Prewarm and its business request reach this path before the general
+	// WS overload classifier. Keep the request's backoff and retry budget.
+	if gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(payload) {
+		failure := openaiws.NewOpenAIWSOverloadFailoverError(headers, payload, message)
+		if s.handleOpenAIAccountUpstreamError(ctx, account, failure.StatusCode, headers, payload, canonicalModel) {
+			failure.RetryableOnSameAccount = false
+		}
+		return failure
+	}
 	if !openaiws.ShouldFailoverOpenAIWSPreOutputFailure(statusCode, payload) {
 		return nil
 	}

@@ -21,6 +21,9 @@ func (s *OpenAIGatewayService) doOpenAIResponsesUpstream(ctx context.Context, c 
 	if interval <= 0 {
 		return s.doAccountHTTPUpstream(req, proxyURL, account)
 	}
+	// The header loop takes over the same heartbeat clock. Do not leave the
+	// preparation timer running alongside it.
+	StopOpenAICompactSSEKeepaliveCommitted(c)
 	if ctx == nil {
 		ctx = context.Background()
 	}
