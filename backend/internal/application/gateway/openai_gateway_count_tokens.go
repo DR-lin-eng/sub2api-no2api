@@ -73,6 +73,9 @@ func (s *OpenAIGatewayService) ForwardResponsesInputTokens(
 
 	token, _, err := s.GetAccessToken(ctx, account)
 	if err != nil {
+		if openAICountTokensDispatchStopped(err) {
+			return err
+		}
 		writeOpenAIResponsesInputTokensError(c, http.StatusBadGateway, "upstream_error", "Failed to get access token")
 		return fmt.Errorf("responses input_tokens: get access token: %w", err)
 	}
@@ -88,6 +91,9 @@ func (s *OpenAIGatewayService) ForwardResponsesInputTokens(
 	}
 	resp, err := s.doAccountHTTPUpstream(upstreamReq, proxyURL, account)
 	if err != nil {
+		if IsOpenAIDispatchStopped(err) {
+			return err
+		}
 		if limited := openAIOAuthGatewayRateLimitFailover(err); limited != nil {
 			return limited
 		}
@@ -103,6 +109,9 @@ func (s *OpenAIGatewayService) ForwardResponsesInputTokens(
 		return fmt.Errorf("responses input_tokens: read response: %w", err)
 	}
 	if resp.StatusCode >= 400 {
+		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, respBody); denied != nil {
+			return denied
+		}
 		if isOpenAIResponsesInputTokensUnsupported(account, resp.StatusCode, respBody) {
 			writeOpenAIResponsesInputTokensFallback(c, account, prepared, resp.StatusCode, "upstream_unsupported")
 			return nil
@@ -296,6 +305,9 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 
 	token, _, err := s.GetAccessToken(ctx, account)
 	if err != nil {
+		if openAICountTokensDispatchStopped(err) {
+			return err
+		}
 		writeAnthropicCountTokensError(c, http.StatusBadGateway, "upstream_error", "Failed to get access token")
 		return fmt.Errorf("get access token: %w", err)
 	}
@@ -316,6 +328,9 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 	}
 	resp, err := s.doAccountHTTPUpstream(upstreamReq, proxyURL, account)
 	if err != nil {
+		if IsOpenAIDispatchStopped(err) {
+			return err
+		}
 		if limited := openAIOAuthGatewayRateLimitFailover(err); limited != nil {
 			return limited
 		}
@@ -333,6 +348,9 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 	}
 
 	if resp.StatusCode >= 400 {
+		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, respBody); denied != nil {
+			return denied
+		}
 		upstreamMsg := upstreamerror.SanitizeUpstreamErrorMessage(strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(respBody)))
 		if gatewayprotocol.IsOpenAIInvalidPromptPolicyError(upstreamMsg, respBody) {
 			ops.InternalSetOpsUpstreamError(c, resp.StatusCode, gatewayprotocol.OpenAIInvalidPromptPolicyClientMessage, "")
@@ -477,6 +495,13 @@ func (s *OpenAIGatewayService) buildInputTokensUpstreamRequest(
 	s.applyOpenAILocationHeader(ctx, req.Header, account)
 
 	return req, nil
+}
+
+// A request-scoped refusal can originate from the token issuer before the
+// count endpoint is contacted. Let the handler write the protocol error once.
+func openAICountTokensDispatchStopped(err error) bool {
+	var failure *domain.UpstreamFailoverError
+	return IsOpenAIDispatchStopped(err) || (errors.As(err, &failure) && !failure.ShouldRetryNextAccount())
 }
 
 func writeAnthropicCountTokensError(c *gin.Context, status int, errType, message string) {

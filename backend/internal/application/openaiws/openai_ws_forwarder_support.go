@@ -11,7 +11,6 @@ import (
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -116,19 +115,16 @@ func HasCodexPrewarmBusinessContinuation(reqBody map[string]any) bool {
 	return false
 }
 
-// applyCodexPrewarmContinuationPayload turns the business request into a
-// continuation from the empty prewarm response. Native agent history keeps its
-// structure; text-only user message roles become developer roles, while image
-// messages remain user because ChatGPT Codex rejects input_image under
-// developer. Top-level instructions stay in place so both WS writes retain the
-// same stable fields.
-func ApplyCodexPrewarmContinuationPayload(payload map[string]any, previousResponseID string) int {
+// ApplyCodexPrewarmContinuationPayload uses the role policy captured before
+// the warmup. Only an explicit legacy setting rewrites text-only messages.
+// Top-level instructions stay in place across the two writes.
+func ApplyCodexPrewarmContinuationPayload(payload map[string]any, previousResponseID string, rewriteRoles bool) int {
 	if len(payload) == 0 || strings.TrimSpace(previousResponseID) == "" {
 		return 0
 	}
 
 	rewrittenUserMessages := 0
-	if codexsimulation.PrewarmRoleRewriteEnabled() {
+	if rewriteRoles {
 		rewrittenUserMessages = rewriteCodexPrewarmContinuationUserRoles(payload)
 	}
 

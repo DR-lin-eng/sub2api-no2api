@@ -281,6 +281,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		if err != nil {
 			return fmt.Errorf("refresh ws authentication headers: %w", err)
 		}
+		if err := checkOpenAIDispatch(proofCtx); err != nil {
+			return err
+		}
 		dialCtx, cancelDial := context.WithTimeout(proofCtx, s.openAIWSDialTimeout())
 		upstreamConn, statusCode, handshakeHeaders, err = openaiws.DialOpenAIWSRouteWithProfile(
 			dialer,
@@ -398,6 +401,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	turnLifecycle := newOpenAIWSPassthroughTurnLifecycle(true)
 	clientFrameConn := &openAIWSClientFrameConn{
 		conn:                 clientConn,
+		account:              account,
 		controlCtx:           ctx,
 		interTurnIdleTimeout: s.openAIWSIngressInterTurnIdleTimeout(),
 		interTurnStarted:     make(chan struct{}, 1),
@@ -789,8 +793,17 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 						responseTurnState.Store(&captured)
 					}
 				}
-				if (eventType == "error" || eventType == "response.failed") && markOpenAIWSV2PassthroughCyberPolicy(c, payload) {
-					return nil
+				if eventType == "error" || eventType == "response.failed" {
+					if isOpenAIWorkspaceIPEvent(account, payload) {
+						if !wroteDownstream {
+							return newOpenAIWorkspaceIPFailure(nil)
+						}
+						// Keep the original terminal usage for the relay's billing hook.
+						return nil
+					}
+					if markOpenAIWSV2PassthroughCyberPolicy(c, payload) {
+						return nil
+					}
 				}
 				if openaiws.IsOpenAIWSTerminalEvent(eventType) {
 					s.handleOpenAIWSTerminalTransientFailure(ctx, account, capturedSessionModel, handshakeHeaders, payload)

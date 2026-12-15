@@ -39,6 +39,9 @@ func (s *OpenAIQuotaService) quotaCredentialAccount(ctx context.Context, account
 			return nil, err
 		}
 	}
+	if err := validateUsageOwner(ctx, account); err != nil {
+		return nil, err
+	}
 	return account, nil
 }
 
@@ -90,6 +93,9 @@ func (s *OpenAIQuotaService) doCodexQuotaHTTP(
 	profile := s.quotaTLSProfile(account)
 	req = req.WithContext(accounttransport.WithHTTPUpstreamProfile(req.Context(), accounttransport.HTTPUpstreamProfileOpenAI))
 	req = req.WithContext(accounttransport.WithHTTPUpstreamTLSProfile(req.Context(), profile))
+	if err := requestCtx.Err(); err != nil {
+		return 0, nil, nil, err
+	}
 	resp, err := accounttransport.DoAccountHTTPUpstreamWithTLS(s.httpUpstream, req, proxyURL, account, profile)
 	if err != nil {
 		return 0, nil, nil, err
@@ -122,7 +128,7 @@ func (s *OpenAIQuotaService) queryUsageWithAccountTransport(ctx context.Context,
 		if headerErr != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_AUTH_FAILED", "failed to build upstream authentication: %v", headerErr)
 		}
-		status, _, body, requestErr := s.doCodexQuotaHTTP(ctx, account, http.MethodGet, chatGPTUsageURL, headers, nil)
+		status, replyHeaders, body, requestErr := s.doCodexQuotaHTTP(ctx, account, http.MethodGet, chatGPTUsageURL, headers, nil)
 		if requestErr != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_REQUEST_FAILED", "upstream request failed: %v", requestErr)
 		}
@@ -134,8 +140,7 @@ func (s *OpenAIQuotaService) queryUsageWithAccountTransport(ctx context.Context,
 				}
 				continue
 			}
-			cleanBody := gatewayprotocol.Truncate(s.redactQuotaErrorBody(ctx, accountID, string(body)), 240)
-			return nil, infraerrors.Newf(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_UPSTREAM_ERROR", "upstream returned %d: %s", status, cleanBody)
+			return nil, gatewayprotocol.OpenAIAuthenticatedError(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_UPSTREAM_ERROR", "quota query failed", status, replyHeaders, body)
 		}
 		if err := json.Unmarshal(body, &payload); err != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_UPSTREAM_ERROR", "invalid quota response: %v", err)
@@ -227,7 +232,7 @@ func (s *OpenAIQuotaService) resetCreditWithAccountTransport(ctx context.Context
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_AUTH_FAILED", "failed to build upstream authentication: %v", headerErr)
 		}
 		headers["content-type"] = "application/json"
-		status, _, body, requestErr := s.doCodexQuotaHTTP(ctx, account, http.MethodPost, chatGPTRateLimitResetURL, headers, requestBody)
+		status, replyHeaders, body, requestErr := s.doCodexQuotaHTTP(ctx, account, http.MethodPost, chatGPTRateLimitResetURL, headers, requestBody)
 		if requestErr != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_RESET_REQUEST_FAILED", "upstream request failed: %v", requestErr)
 		}
@@ -239,11 +244,7 @@ func (s *OpenAIQuotaService) resetCreditWithAccountTransport(ctx context.Context
 				}
 				continue
 			}
-			if creditID != "" {
-				return nil, infraerrors.Newf(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "upstream returned %d", status)
-			}
-			cleanBody := gatewayprotocol.Truncate(s.redactQuotaErrorBody(ctx, accountID, string(body)), 240)
-			return nil, infraerrors.Newf(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "upstream returned %d: %s", status, cleanBody)
+			return nil, gatewayprotocol.OpenAIAuthenticatedError(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "quota reset failed", status, replyHeaders, body)
 		}
 		if err := json.Unmarshal(body, &payload); err != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "invalid reset response: %v", err)

@@ -494,6 +494,12 @@ GPT Image、Grok 图片、Gemini 图片模型的请求可使用 `status=active` 
 
 Chat 转为 Responses 后，只有 auto 且已确认支持 Responses 的 OpenAI API Key 账号收到完整、无歧义的 input-string 类型拒绝，才允许一次原生 Chat 回退；已经输出、取消、原生 Responses、强制协议和无关错误不触发这项新回退。两次尝试共享原始开始时间，可靠计费和客户端断开后 drain 继续使用原 owner。审查和 Docker 证据见 [2026-10-13 同步记录](UPSTREAM_SYNC_20261013.md)。
 
+### OpenAI OAuth 请求有效性
+
+网关在凭据读取和模型发包前复查取消与截止时间，并区分本地过期、账号主体变化、工作区 IP 拒绝和可恢复的认证错误。
+未输出时的 WS 切换 HTTP 与透传重试共用同一凭据持有者的 401 强制刷新次数。
+明确的工作区 IP 拒绝不执行自动清理，不触发换号。判定字段、返回码与验证范围见[桌面对照](codex/desktop-request-alignment.md)。
+
 ### Codex OAuth A/B/C 模拟
 
 管理员面板的“网关服务 -> Codex OAuth A/B/C 模拟”通过
@@ -554,8 +560,8 @@ ML-KEM-768 key share、每连接 TLS 扩展随机化、req/v3 HTTP/2 SETTINGS/WI
 同一面板中的 `codex_prewarm_continuation_force_enabled` 是系统级账号预热开关；开启后所有 OpenAI OAuth
 账号在运行时强制走预热续接，创建、OAuth 导入及更新账号时也会持久化该账号开关，关闭系统开关不会影响
 已显式保存的账号级启用状态。
-`codex_prewarm_role_rewrite_disabled` 控制预热续接是否把纯文本 `user` 消息改写为 `developer`：默认
-`false`（保持改写），设为 `true` 后续接请求保留调用方原始角色。改写只作用于本次 WS 写出的副本，不修改
+`codex_prewarm_role_rewrite_disabled` 控制预热续接是否把纯文本 `user` 消息改写为 `developer`。
+新配置默认 `true`，保留原始角色。旧配置省略字段时沿用 `false`。角色策略随请求快照固定，改写只作用于本次 WS 写出的副本，不修改
 共享请求体。续接请求在产生输出前被上游关闭（`prewarm_continuation_closed`）时，同一请求后续的 WS 重试
 不再预热，直接发送不带 `previous_response_id` 的完整请求，仍失败才进入 HTTP 回退。
 

@@ -14,7 +14,29 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
+
+// An event id, response.created, and failed or partial responses are useful
+// diagnostics, but only the successful terminal response can be a parent.
+// response.done is the existing compatibility spelling.
+func openAIWSCompletedParentID(eventType string, response gjson.Result) string {
+	if eventType != "response.completed" && eventType != "response.done" {
+		return ""
+	}
+	if status := response.Get("status"); status.Exists() && status.String() != "completed" &&
+		(eventType != "response.done" || status.String() != "done") {
+		return ""
+	}
+	if response.Get("error").Type != gjson.Null {
+		return ""
+	}
+	id := response.Get("id")
+	if id.Type != gjson.String {
+		return ""
+	}
+	return strings.Clone(strings.TrimSpace(id.Str))
+}
 
 func (s *OpenAIGatewayService) isOpenAIWSGeneratePrewarmEnabled() bool {
 	return s != nil && s.cfg != nil && s.cfg.Gateway.OpenAIWS.PrewarmGenerateEnabled
@@ -96,6 +118,10 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 		openaiws.LogOpenAIWSModeInfo("prewarm_skip account_id=%d conn_id=%s reason=tool_continuation", account.ID, connID)
 		return nil
 	}
+	rewriteRoles := false
+	if codexContinuationEnabled && firstOutputGuard != nil {
+		rewriteRoles = !s.codexSimulationSettingsSnapshot(ctx, firstOutputGuard.c).CodexPrewarmRoleRewriteDisabled
+	}
 	prewarmStart := time.Now()
 	prewarmModel := strings.TrimSpace(openaiws.OpenAIWSPayloadString(payload, "model"))
 	if mapped := strings.TrimSpace(account.GetMappedModel(prewarmModel)); mapped != "" {
@@ -174,7 +200,7 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 			return openaiws.WrapOpenAIWSFallback("prewarm_"+openaiws.ClassifyOpenAIWSReadFallbackReason(readErr), readErr)
 		}
 
-		eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(message)
+		eventType, eventResponseID, response := openaiws.ParseOpenAIWSEventEnvelope(message)
 		if eventType == "" {
 			if !openAIResponsesCapacityFailure(message) {
 				continue
@@ -182,7 +208,7 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 			eventType = "error"
 		}
 		prewarmEventCount++
-		if prewarmResponseID == "" && eventResponseID != "" {
+		if !account.IsOpenAIOAuth() && prewarmResponseID == "" && eventResponseID != "" {
 			prewarmResponseID = eventResponseID
 		}
 		if prewarmEventCount <= openaiws.OpenAIWSPrewarmEventLogHead || eventType == "error" || openaiws.IsOpenAIWSTerminalEvent(eventType) {
@@ -196,6 +222,12 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 			)
 		}
 
+		if eventType == "error" || eventType == "response.failed" {
+			if denied := openAIEventWorkspaceIPFailure(account, message, nil); denied != nil {
+				lease.MarkBroken()
+				return denied
+			}
+		}
 		if eventType == "error" {
 			errCodeRaw, errTypeRaw, errMsgRaw := openaiws.ParseOpenAIWSErrorEventFields(message)
 			errMsg := strings.TrimSpace(errMsgRaw)
@@ -259,17 +291,20 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 					return failoverErr
 				}
 			}
+			if account.IsOpenAIOAuth() {
+				prewarmResponseID = openAIWSCompletedParentID(eventType, response)
+				if prewarmResponseID == "" || !gjson.ValidBytes(message) {
+					lease.MarkBroken()
+					return openaiws.WrapOpenAIWSFallback("prewarm_invalid_completion", errors.New("OpenAI websocket prewarm did not return a completed response id"))
+				}
+			}
 			prewarmTerminalCount++
 			break
 		}
 	}
 
 	if codexContinuationEnabled {
-		if prewarmResponseID == "" {
-			lease.MarkBroken()
-			return openaiws.WrapOpenAIWSFallback("prewarm_missing_response_id", errors.New("OpenAI websocket prewarm completed without response id"))
-		}
-		rewrittenUserMessages := openaiws.ApplyCodexPrewarmContinuationPayload(payload, prewarmResponseID)
+		rewrittenUserMessages := openaiws.ApplyCodexPrewarmContinuationPayload(payload, prewarmResponseID, rewriteRoles)
 		openaiws.LogOpenAIWSModeInfo(
 			"prewarm_business_prepared account_id=%d conn_id=%s previous_response_id=%s user_roles_rewritten=%d instructions_preserved=%v",
 			account.ID,
@@ -281,7 +316,9 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 	}
 
 	lease.MarkPrewarmed()
-	if prewarmResponseID != "" && stateStore != nil {
+	// OAuth warmups are private to this lease. Only the business response
+	// should publish a reusable account/connection binding.
+	if !account.IsOpenAIOAuth() && prewarmResponseID != "" && stateStore != nil {
 		ttl := s.openAIWSResponseStickyTTL()
 		openaiws.LogOpenAIWSBindResponseAccountWarn(groupID, account.ID, prewarmResponseID, stateStore.BindResponseAccount(ctx, groupID, prewarmResponseID, account.ID, ttl))
 		stateStore.BindResponseConn(prewarmResponseID, lease.ConnID(), ttl)

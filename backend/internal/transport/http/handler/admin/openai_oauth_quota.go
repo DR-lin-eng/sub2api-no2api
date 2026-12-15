@@ -164,7 +164,7 @@ func (h *OpenAIOAuthHandler) QueryQuota(c *gin.Context) {
 	}
 	usage, err := h.queryOpenAIQuotaUsage(c.Request.Context(), accountID)
 	if err != nil {
-		response.ErrorFrom(c, err)
+		writeOpenAIAuthenticatedError(c, err)
 		return
 	}
 	if enabler, ok := h.rateLimitService.(openAIQuotaAccountAutoEnabler); ok {
@@ -193,7 +193,7 @@ func (h *OpenAIOAuthHandler) RefreshQuota(c *gin.Context) {
 			response.Error(c, http.StatusInternalServerError, err.Error())
 			return
 		}
-		response.ErrorFrom(c, err)
+		writeOpenAIAuthenticatedError(c, err)
 		return
 	}
 	response.Success(c, result)
@@ -388,7 +388,7 @@ func (h *OpenAIOAuthHandler) ResetQuota(c *gin.Context) {
 	}
 	resetResponse, err := h.resetOpenAIQuota(c.Request.Context(), accountID)
 	if err != nil {
-		response.ErrorFrom(c, err)
+		writeOpenAIAuthenticatedError(c, err)
 		return
 	}
 	response.Success(c, resetResponse)

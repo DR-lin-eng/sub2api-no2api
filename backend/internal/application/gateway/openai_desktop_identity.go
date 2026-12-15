@@ -6,9 +6,9 @@ import (
 	"runtime"
 )
 
-// This is the Electron App version from the 20261115 desktop report. It is
+// This is the Electron App version from the 20261215 macOS report. It is
 // independent of the Rust engine version used for Codex model requests.
-const openAIChatGPTDesktopVersion = "26.1111.21308"
+const openAIChatGPTDesktopVersion = "26.1212.32238"
 
 func applyOpenAIChatGPTDesktopSurfaceHeaders(headers http.Header) {
 	headers.Set("User-Agent", fmt.Sprintf("Codex Desktop/%s (%s; %s)", openAIChatGPTDesktopVersion, runtime.GOOS, runtime.GOARCH))

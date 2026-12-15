@@ -675,14 +675,14 @@ func TestOpenAIGatewayService_OAuthPassthrough_CompactUsesJSONAndKeepsNonStreami
 	require.Contains(t, rec.Body.String(), `"id":"cmp_123"`)
 }
 
-func TestOpenAIGatewayService_OAuthPassthrough_UpstreamRequestIgnoresClientCancel(t *testing.T) {
+func TestOpenAIGatewayService_OAuthPassthrough_UpstreamRequestDrainsAfterDispatch(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	reqCtx, cancel := context.WithCancel(context.Background())
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(nil)).WithContext(reqCtx)
 	c.Request.Header.Set("User-Agent", "codex_cli_rs/0.1.0")
-	cancel()
+	defer cancel()
 
 	originalBody := []byte(`{"model":"gpt-5.2","stream":true,"store":true,"instructions":"local-test-instructions","input":[{"type":"text","text":"hi"}]}`)
 	upstream := &testutil.HttpUpstreamRecorder{Resp: &http.Response{
@@ -713,9 +713,12 @@ func TestOpenAIGatewayService_OAuthPassthrough_UpstreamRequestIgnoresClientCance
 		RateMultiplier: f64p(1),
 	}
 
+	upstream.OnDo = cancel
 	result, err := svc.Forward(reqCtx, c, account, originalBody)
 	require.NoError(t, err)
 	require.NotNil(t, result)
+	require.ErrorIs(t, reqCtx.Err(), context.Canceled)
+	require.Equal(t, 2, result.Usage.InputTokens)
 	require.NotNil(t, upstream.LastReq)
 	require.NoError(t, upstream.LastReq.Context().Err())
 }
@@ -812,14 +815,14 @@ func TestOpenAIGatewayService_OAuthPassthrough_DisabledUsesLegacyTransform(t *te
 	require.Contains(t, string(upstream.LastBody), `"stream":true`)
 }
 
-func TestOpenAIGatewayService_OAuthLegacy_UpstreamRequestIgnoresClientCancel(t *testing.T) {
+func TestOpenAIGatewayService_OAuthLegacy_UpstreamRequestDrainsAfterDispatch(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	reqCtx, cancel := context.WithCancel(context.Background())
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(nil)).WithContext(reqCtx)
 	c.Request.Header.Set("User-Agent", "codex_cli_rs/0.1.0")
-	cancel()
+	defer cancel()
 
 	originalBody := []byte(`{"model":"gpt-5.2","stream":false,"store":true,"input":[{"type":"text","text":"hi"}]}`)
 	upstream := &testutil.HttpUpstreamRecorder{Resp: &http.Response{
@@ -850,9 +853,12 @@ func TestOpenAIGatewayService_OAuthLegacy_UpstreamRequestIgnoresClientCancel(t *
 		RateMultiplier: f64p(1),
 	}
 
+	upstream.OnDo = cancel
 	result, err := svc.Forward(reqCtx, c, account, originalBody)
 	require.NoError(t, err)
 	require.NotNil(t, result)
+	require.ErrorIs(t, reqCtx.Err(), context.Canceled)
+	require.Equal(t, 1, result.Usage.InputTokens)
 	require.NotNil(t, upstream.LastReq)
 	require.NoError(t, upstream.LastReq.Context().Err())
 }
@@ -1759,7 +1765,8 @@ func TestOpenAIGatewayService_OpenAIPassthrough_ClientCancellationStopsTransport
 	}
 	svc, c, _, account, body := newOpenAIPassthroughTransportRetryFixture(t, upstream)
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	defer cancel()
+	upstream.OnDo = cancel
 
 	_, err := svc.Forward(ctx, c, account, body)
 
@@ -2207,16 +2214,14 @@ func TestOpenAIGatewayService_OpenAIPassthrough_PostHeaderBodyReadErrorReturnsRe
 		{
 			name: "request_canceled",
 			newContext: func() (context.Context, context.CancelFunc) {
-				ctx, cancel := context.WithCancel(context.Background())
-				cancel()
-				return ctx, cancel
+				return context.WithCancel(context.Background())
 			},
 			wantErr: context.Canceled,
 		},
 		{
 			name: "request_deadline_exceeded",
 			newContext: func() (context.Context, context.CancelFunc) {
-				return context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+				return context.WithTimeout(context.Background(), 250*time.Millisecond)
 			},
 			wantErr: context.DeadlineExceeded,
 		},
@@ -2226,7 +2231,7 @@ func TestOpenAIGatewayService_OpenAIPassthrough_PostHeaderBodyReadErrorReturnsRe
 		t.Run(tt.name, func(t *testing.T) {
 			requestCtx, cancel := tt.newContext()
 			defer cancel()
-			require.ErrorIs(t, requestCtx.Err(), tt.wantErr)
+			require.NoError(t, requestCtx.Err())
 
 			readCalls := 0
 			rec := httptest.NewRecorder()
@@ -2240,6 +2245,10 @@ func TestOpenAIGatewayService_OpenAIPassthrough_PostHeaderBodyReadErrorReturnsRe
 					err: io.ErrUnexpectedEOF,
 					onRead: func() {
 						readCalls++
+						if tt.wantErr == context.Canceled {
+							cancel()
+						}
+						<-requestCtx.Done()
 					},
 				},
 			}}

@@ -42,6 +42,9 @@ func (s *OpenAIGatewayService) handleOpenAINonStreamingFailureEnvelope(
 	passthrough bool,
 	canonicalModel ...string,
 ) error {
+	if denied := openAIEventWorkspaceIPFailure(account, failurePayload, resp.Header); denied != nil {
+		return denied
+	}
 	if c != nil && c.Request != nil {
 		s.observeCodexEncryptedContentPayload(c.Request.Context(), c, account, openAICodexTurnStateModel(c), failurePayload, "http_failure")
 	}

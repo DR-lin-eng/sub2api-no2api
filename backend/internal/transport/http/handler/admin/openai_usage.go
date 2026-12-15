@@ -45,7 +45,7 @@ func (h *OpenAIOAuthHandler) QueryUsageDetails(c *gin.Context) {
 	}
 	result, err := querier.QueryUsageDetails(c.Request.Context(), id, query)
 	if err != nil {
-		response.ErrorFrom(c, err)
+		writeOpenAIAuthenticatedError(c, err)
 		return
 	}
 	response.Success(c, result)

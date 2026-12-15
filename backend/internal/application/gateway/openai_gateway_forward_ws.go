@@ -137,6 +137,12 @@ wsRetryLoop:
 		if wsErr == nil || (wsResult != nil && wsResult.ClientDisconnect) {
 			break
 		}
+		if IsOpenAIDispatchStopped(wsErr) {
+			return nil, wsErr, false
+		}
+		if denied := openAIWSDialWorkspaceIPFailure(account, wsErr); denied != nil {
+			return nil, denied, false
+		}
 		var wsAuthRecovered *openaiws.OpenAIWSAuthRecoveredError
 		if errors.As(wsErr, &wsAuthRecovered) {
 			wsAuthRecoveryTried = true
@@ -148,7 +154,7 @@ wsRetryLoop:
 		}
 		if !wsAuthRecoveryTried && s.openAITokenProvider != nil && isOpenAIWSDialAuthRecoveryCandidate(wsErr, account) {
 			wsAuthRecoveryTried = true
-			if refreshedToken, refreshErr := s.tryRefreshOpenAIRequestToken(ctx, account); refreshErr != nil {
+			if refreshedToken, refreshErr := s.tryRefreshOpenAIRequestToken(ctx, c, account, "ws_handshake"); refreshErr != nil {
 				return nil, refreshErr, false
 			} else if refreshedToken != "" {
 				*token = refreshedToken
@@ -156,7 +162,7 @@ wsRetryLoop:
 			}
 		}
 		var wsFailoverErr *domain.UpstreamFailoverError
-		if errors.As(wsErr, &wsFailoverErr) && (wsFailoverErr.SafeToFailoverAfterWrite || isOpenAIOAuthPrincipalChangedError(wsErr)) {
+		if errors.As(wsErr, &wsFailoverErr) && (wsFailoverErr.SafeToFailoverAfterWrite || !wsFailoverErr.ShouldRetryNextAccount() || isOpenAIOAuthPrincipalChangedError(wsErr)) {
 			return nil, wsFailoverErr, false
 		}
 		if c != nil && c.Writer != nil && c.Writer.Written() {

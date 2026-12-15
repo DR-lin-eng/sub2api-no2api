@@ -159,15 +159,16 @@ func TestOpenAIOAuthDesktopExpiryDoesNotExtendStoredDeadline(t *testing.T) {
 }
 
 func TestOpenAIOAuthDesktopNewVersionsRetainEngineIdentity(t *testing.T) {
-	for _, sample := range []struct{ version, platform string }{
-		{"26.1103.41825", "Mac OS 26.1; arm64"},
-		{"26.1103.32239", "Linux 6.8; x86_64"},
+	for _, sample := range []struct{ version, platform, engine string }{
+		{"26.1103.41825", "Mac OS 26.1; arm64", "0.167.0-alpha.3.2"},
+		{"26.1103.32239", "Linux 6.8; x86_64", "0.167.0-alpha.3.2"},
+		{"26.1212.32238", "Mac OS 26.1; arm64", "0.178.0-alpha.5"},
 	} {
-		ua := "codex_app_server_cli/0.167.0-alpha.3.2 (" + sample.platform + ") unknown (codex_app_server_cli; " + sample.version + ")"
+		ua := "codex_app_server_cli/" + sample.engine + " (" + sample.platform + ") unknown (codex_app_server_cli; " + sample.version + ")"
 		identity := clientidentity.ResolveCodexOutboundIdentity(ua)
 		require.Equal(t, ua, identity.UserAgent)
-		require.Equal(t, "0.167.0-alpha.3.2", identity.Version)
-		require.False(t, strings.Contains(identity.Version, "26.1103"))
+		require.Equal(t, sample.engine, identity.Version)
+		require.False(t, strings.Contains(identity.Version, sample.version))
 	}
 }
 

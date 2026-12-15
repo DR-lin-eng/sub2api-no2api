@@ -88,11 +88,14 @@ func (r *openAIWSIngressRelay) sendRequest() error {
 		return mappedErr
 	}
 	r.startedAt = time.Now()
-	r.service.notifyOpenAIUsageActivity(r.account)
 	upstreamPayload, err := openaiws.NormalizeOpenAIWSCodexStringInput(r.account, r.payload.payloadRaw)
 	if err != nil {
 		return openaiws.WrapOpenAIWSIngressTurnError("normalize_input", err, false)
 	}
+	if err := checkOpenAIDispatch(r.ctx); err != nil {
+		return err
+	}
+	r.service.notifyOpenAIUsageActivity(r.account)
 	if err := r.lease.WriteJSONWithContextTimeout(r.ctx, json.RawMessage(upstreamPayload), r.service.openAIWSWriteTimeout()); err != nil {
 		return openaiws.WrapOpenAIWSIngressTurnError(
 			"write_upstream",
@@ -231,6 +234,14 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*domain.OpenA
 		openaiws.ParseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &r.usage)
 	}
 	if eventType == "error" || eventType == "response.failed" {
+		if isOpenAIWorkspaceIPEvent(r.account, upstreamMessage) {
+			if !r.wroteDownstream {
+				r.lease.MarkBroken()
+				return nil, newOpenAIWorkspaceIPFailure(nil)
+			}
+			upstreamMessage = openAIWorkspaceIPClientEvent(upstreamMessage)
+			r.terminateOnRelayedError = eventType == "error"
+		}
 		markOpenAICyberPolicyEvent(r.c, upstreamMessage, http.StatusOK, &r.usage)
 	}
 
@@ -468,6 +479,12 @@ func (r *openAIWSIngressRelay) completeResponse(upstreamMessage []byte) *domain.
 		ResponseHeaders:               r.lease.HandshakeHeaders(),
 		Duration:                      time.Since(r.startedAt),
 		FirstTokenMs:                  r.firstTokenMs,
+	}
+	if r.account.IsOpenAIOAuth() && !r.clientDisconnected {
+		result.ResponseID = openAIWSCompletedParentID(terminalEvent, gjson.GetBytes(upstreamMessage, "response"))
+		if result.ResponseID != "" {
+			result.RequestID = result.ResponseID
+		}
 	}
 	if !r.terminateOnRelayedError {
 		result.WsReplayOutputsComplete = r.replayCollector.ReplayComplete()

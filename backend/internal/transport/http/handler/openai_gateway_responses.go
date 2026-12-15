@@ -566,6 +566,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			ops.SetOpsLatencyMs(c, ops.OpsTimeToFirstTokenMsKey, int64(*result.FirstTokenMs))
 		}
 		if err != nil {
+			if result == nil && h.handleOpenAIDispatchStop(c, err, streamStarted, false) {
+				return
+			}
 			var terminalErr *gatewaycore.CodexContinuationTerminalError
 			if errors.As(err, &terminalErr) {
 				h.handleStreamingAwareError(c, terminalErr.HTTPStatus, terminalErr.ErrorType, terminalErr.Message, streamStarted)

@@ -164,6 +164,9 @@ func (s *OpenAIGatewayService) handleOpenAIResponseFailedBeforeOutput(
 	responseHeaders http.Header,
 	canonicalModel ...string,
 ) (error, bool) {
+	if denied := openAIEventWorkspaceIPFailure(account, payload, responseHeaders); denied != nil {
+		return denied, true
+	}
 	if _, policy := openAIUpstreamPolicyErrorDetails(payload); policy {
 		s.recordOpenAIStreamUpstreamError(c, account, passthrough, upstreamRequestID, "http_error", payload, message)
 		return nil, false // The streaming caller forwards the terminal event.

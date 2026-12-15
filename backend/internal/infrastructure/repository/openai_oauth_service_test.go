@@ -184,16 +184,19 @@ func (s *OpenAIOAuthServiceSuite) TestRefreshToken_UseProvidedClientID() {
 	require.Equal(s.T(), []string{customClientID}, seenClientIDs)
 }
 
-func (s *OpenAIOAuthServiceSuite) TestNonSuccessStatus_IncludesBody() {
+func (s *OpenAIOAuthServiceSuite) TestNonSuccessStatus_IncludesOnlySafeDiagnostics() {
 	s.setupServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "42")
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = io.WriteString(w, "bad")
+		_, _ = io.WriteString(w, `{"error":"invalid_grant","error_description":"private-token-body"}`)
 	}))
 
 	_, err := s.svc.ExchangeCode(s.ctx, "code", "ver", openai.DefaultRedirectURI, "", "")
 	require.Error(s.T(), err)
 	require.ErrorContains(s.T(), err, "status 400")
-	require.ErrorContains(s.T(), err, "bad")
+	require.ErrorContains(s.T(), err, "invalid_grant")
+	require.NotContains(s.T(), err.Error(), "private-token-body")
+	require.Equal(s.T(), map[string]string{"upstream_status": "400", "upstream_error_code": "invalid_grant", "retry_after_seconds": "42"}, infraerrors.FromError(err).Metadata)
 }
 
 func (s *OpenAIOAuthServiceSuite) TestRequestError_ClosedServer() {

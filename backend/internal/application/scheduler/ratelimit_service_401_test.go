@@ -49,6 +49,30 @@ func TestRateLimitService_HandleUpstreamError_OAuth401AutoDeletesWhenEnabled(t *
 	require.Equal(t, domain.StatusError, account.Status)
 }
 
+func TestOpenAIWorkspaceIPDenialNeverDeletesOrDisablesCredentials(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		repo := &testutil.RateLimitAccountRepoStub{DeleteIDs: []int64{900}, DeleteApplied: true}
+		invalidator := &testutil.TokenCacheInvalidatorRecorder{}
+		svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		svc.SetSettingService(oauth401AutoDeleteSettingService(t, enabled))
+		svc.SetTokenCacheInvalidator(invalidator)
+		account := &domain.Account{ID: 900, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth, Status: domain.StatusActive, Schedulable: true}
+		body := []byte(`{"error":{"code":"workspace_ip_not_authorized","message":"access denied"}}`)
+		ctx := WithOAuth401CleanupAttemptState(t.Context())
+		require.False(t, svc.TryAutoDeleteOAuthAccountOnAuthError(ctx, account, 401, body))
+		require.False(t, svc.HandleUpstreamError(ctx, account, 401, nil, body))
+		require.Zero(t, repo.DeleteCalls)
+		require.Zero(t, repo.TempCalls)
+		require.Zero(t, repo.SetErrorCalls)
+		require.Empty(t, invalidator.Accounts)
+		require.True(t, account.Schedulable)
+		if enabled {
+			require.True(t, svc.TryAutoDeleteOAuthAccountOnAuthError(ctx, account, 401, []byte(`{"error":{"code":"token_revoked"}}`)))
+			require.Equal(t, 1, repo.DeleteCalls)
+		}
+	}
+}
+
 func TestRateLimitService_HandleUpstreamError_OAuth401AutoDeleteDefaultsOff(t *testing.T) {
 	repo := &testutil.RateLimitAccountRepoStub{DeleteIDs: []int64{905}, DeleteApplied: true}
 	svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)

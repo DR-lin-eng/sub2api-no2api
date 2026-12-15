@@ -142,6 +142,15 @@ func (p *openAIWSIngressPooledSession) completeTurn(result *domain.OpenAIForward
 		return errors.New("websocket turn result is nil")
 	}
 	responseID := strings.TrimSpace(result.RequestID)
+	if p.account.IsOpenAIOAuth() {
+		responseID = result.ResponseID
+		if responseID == "" || !result.SucceededForScheduling() {
+			// The turn was delivered and accounted for, but cannot serve as
+			// the parent or replay history of a later tool result.
+			p.previous = openAIWSIngressCompletedTurn{finishedAt: p.previous.finishedAt, windowID: windowID}
+			return nil
+		}
+	}
 	if result.SucceededForScheduling() {
 		p.service.completeCodexSimulationSuccess(p.ctx, p.c, p.account, responseID, p.connID)
 	}

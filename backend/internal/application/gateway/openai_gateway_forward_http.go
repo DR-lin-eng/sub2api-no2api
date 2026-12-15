@@ -100,7 +100,7 @@ func (f *openAIResponsesHTTPForward) run() (*domain.OpenAIForwardResult, error) 
 }
 
 func (f *openAIResponsesHTTPForward) send() (resp *http.Response, retry bool, err error) {
-	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(f.ctx)
+	upstreamCtx, releaseUpstreamCtx := detachOpenAIUpstreamContext(f.ctx, f.account)
 	var headerGuard *openAIFirstOutputHeaderGuard
 	if f.firstOutputTimeout > 0 {
 		upstreamCtx, headerGuard = newOpenAIFirstOutputHeaderGuard(
@@ -130,6 +130,12 @@ func (f *openAIResponsesHTTPForward) send() (resp *http.Response, retry bool, er
 	upstreamStart := time.Now()
 	clearOpenCodeInboundBody(f.c)
 	resp, err = f.service.doOpenAIResponsesWithCompressionRecovery(f.ctx, f.c, upstreamReq, proxyURL, f.account, f.stream, f.payload.canonicalTransportBody, nil)
+	if IsOpenAIDispatchStopped(err) || isOpenAIOAuthPrincipalChangedError(err) {
+		if headerGuard != nil {
+			headerGuard.close()
+		}
+		return nil, false, err
+	}
 	ops.SetOpsLatencyMs(f.c, domain.OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 	if headerGuard != nil && headerGuard.stopHeaderWait() {
 		if resp != nil && resp.Body != nil {
@@ -170,13 +176,16 @@ func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response)
 	_ = resp.Body.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
+	if denied := openAIWorkspaceIPFailure(f.account, resp.StatusCode, resp.Header, respBody); denied != nil {
+		return nil, false, denied
+	}
 	upstreamMsg := strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(respBody))
 	upstreamMsg = upstreamerror.SanitizeUpstreamErrorMessage(upstreamMsg)
 	upstreamCode := gatewayprotocol.ExtractUpstreamErrorCode(respBody)
 	if !f.authRecoveryTried && f.service.openAITokenProvider != nil &&
 		shouldRefreshOpenAIOAuth401(f.account, resp.StatusCode, respBody) {
 		f.authRecoveryTried = true
-		if refreshedToken, refreshErr := f.service.tryRefreshOpenAIRequestToken(f.ctx, f.account); refreshErr != nil {
+		if refreshedToken, refreshErr := f.service.tryRefreshOpenAIRequestToken(f.ctx, f.c, f.account, "http"); refreshErr != nil {
 			return nil, false, refreshErr
 		} else if refreshedToken != "" {
 			_ = resp.Body.Close()

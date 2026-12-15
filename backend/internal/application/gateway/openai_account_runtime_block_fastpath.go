@@ -39,6 +39,9 @@ func (s *OpenAIGatewayService) autoDisableOnUpstreamInsufficientBalance(ctx cont
 // handleOpenAIAccountUpstreamError expects canonicalModel to be the model used
 // for scheduling after applying account mapping exactly once.
 func (s *OpenAIGatewayService) handleOpenAIAccountUpstreamError(ctx context.Context, account *domain.Account, statusCode int, headers http.Header, responseBody []byte, canonicalModel ...string) bool {
+	if gatewayprotocol.IsOpenAIWorkspaceIPDenied(account, statusCode, responseBody) {
+		return false
+	}
 	if account != nil && account.Platform == domain.PlatformGrok && grokupstream.IsGrokContentPolicyRejection(statusCode, responseBody) {
 		return false
 	}

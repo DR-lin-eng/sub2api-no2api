@@ -1285,7 +1285,7 @@ func TestOpenAIGatewayService_Forward_WSv2_CodexPrewarmContinuation(t *testing.T
 	require.Equal(t, "none", gjson.Get(business, "reasoning.effort").String())
 	require.Equal(t, "auto", gjson.Get(business, "reasoning.summary").String())
 	require.Equal(t, 9, len(gjson.Get(business, "input").Array()))
-	require.Equal(t, "developer", gjson.Get(business, "input.0.role").String())
+	require.Equal(t, "user", gjson.Get(business, "input.0.role").String())
 	require.Equal(t, "hello", gjson.Get(business, "input.0.content.0.text").String())
 	require.Equal(t, "assistant", gjson.Get(business, "input.1.role").String())
 	require.Equal(t, "function_call", gjson.Get(business, "input.2.type").String())
@@ -1295,7 +1295,7 @@ func TestOpenAIGatewayService_Forward_WSv2_CodexPrewarmContinuation(t *testing.T
 	require.Equal(t, "tool_search_call", gjson.Get(business, "input.5.type").String())
 	require.Equal(t, "tool_search_output", gjson.Get(business, "input.6.type").String())
 	require.Equal(t, gjson.Get(business, "input.5.call_id").String(), gjson.Get(business, "input.6.call_id").String())
-	require.Equal(t, "developer", gjson.Get(business, "input.7.role").String())
+	require.Equal(t, "user", gjson.Get(business, "input.7.role").String())
 	require.Equal(t, "developer", gjson.Get(business, "input.8.role").String())
 }
 

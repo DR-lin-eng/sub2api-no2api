@@ -27,6 +27,7 @@ func discardCodexNonTransferableMetadata(metadata map[string]any) bool {
 		normalized = codexMetadataHeaderKeyNormalizer.Replace(normalized)
 		switch normalized {
 		case "authorization", "proxyauthorization", "cookie", "setcookie",
+			"xauthtoken", "xidtoken", "xsessionid", "xsessiontoken", "oaiclientsession", "dispatchbeforems",
 			"xapikey", "xoaiattestation", "xoaiis", "xoaiisupdate",
 			"xoaiispendingupdates", "xoaiisclientobservation", "xopenaiattachintegritystate",
 			"oaideviceid", "oaidid", "xcodexclientid", "xcodexclientsessiontoken",

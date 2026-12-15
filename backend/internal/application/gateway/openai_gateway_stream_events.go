@@ -183,7 +183,13 @@ func (f *openAIResponsesStream) processDataLine(line, data string, queueDrained,
 	}
 	failureEnvelopeMessage := ""
 	isFailureEnvelope := eventType == "response.failed"
-	if eventType == "error" {
+	if (isFailureEnvelope || eventType == "error") && isOpenAIWorkspaceIPEvent(f.account, dataBytes) {
+		f.service.ParseSSEUsageBytes(dataBytes, f.usage)
+		dataBytes = openAIWorkspaceIPClientEvent(dataBytes)
+		data, trimmedData = string(dataBytes), string(dataBytes)
+		line = "data: " + data
+		failureEnvelopeMessage, isFailureEnvelope = OpenAIWorkspaceIPDeniedMessage, true
+	} else if eventType == "error" {
 		failureEnvelopeMessage = extractOpenAISSEErrorMessage(dataBytes)
 		isFailureEnvelope = openAIStreamFailureIsExplicitlyRetryable(dataBytes, failureEnvelopeMessage)
 	}

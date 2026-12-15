@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -36,6 +37,9 @@ func (s *OpenAIGatewayService) buildOpenAIDeviceCheckHeaders(ctx context.Context
 	if !isOpenAIDeviceCheckEndpoint(method, path) {
 		return nil, errOpenAIDeviceCheckEndpoint
 	}
+	if err := checkOpenAIDispatch(ctx); err != nil {
+		return nil, err
+	}
 	if s == nil {
 		return nil, liveattestation.ErrUnsupportedPlatform
 	}
@@ -48,6 +52,9 @@ func (s *OpenAIGatewayService) buildOpenAIDeviceCheckHeaders(ctx context.Context
 		return nil, liveattestation.ErrUnsupportedPlatform
 	}
 	token, err := provider.GenerateDeviceCheckToken(ctx)
+	if stopped := checkOpenAIDispatch(ctx); stopped != nil {
+		return nil, stopped
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +71,15 @@ func (s *OpenAIGatewayService) attachDesktopDeviceCheck(req *http.Request, accou
 	}
 	headers, err := s.buildOpenAIDeviceCheckHeaders(req.Context(), req.Method, req.URL.Path)
 	if err != nil {
+		if IsOpenAIDispatchStopped(err) {
+			return err
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("native DeviceCheck generation timed out: %w", context.DeadlineExceeded)
+		}
+		if errors.Is(err, context.Canceled) {
+			return context.Canceled
+		}
 		// Provider error text is not exported: native failures can carry device
 		// details. The caller only needs to know no valid proof was produced.
 		return errors.New("native DeviceCheck generation is unavailable")
@@ -96,7 +112,7 @@ func (s *OpenAIGatewayService) attachDesktopDeviceCheck(req *http.Request, accou
 func (s *OpenAIGatewayService) ensureDesktopDeviceCookie(req *http.Request, account, owner *domain.Account, token string) (*cookiejar.Jar, error) {
 	scope := openAIProofScope(req.Context(), account, owner, openAIDesktopProofOrigin(req.URL.String()), req.Header)
 	key := scope.Key
-	value, err, _ := s.openAIDeviceCookieSF.Do(key, func() (any, error) {
+	value, err := shareOpenAIPreparation(req.Context(), &s.openAIDeviceCookieSF, key, func() (any, error) {
 		s.openAIDeviceCookieMu.Lock()
 		binding := s.openAIDeviceCookies[key]
 		s.openAIDeviceCookieMu.Unlock()
@@ -145,6 +161,9 @@ func (s *OpenAIGatewayService) ensureDesktopDeviceCookie(req *http.Request, acco
 		}
 		defer func() { _ = response.Body.Close() }()
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 32*1024))
+		if err := checkOpenAIDispatch(ctx); err != nil {
+			return nil, err
+		}
 		if response.StatusCode < 200 || response.StatusCode >= 300 {
 			return nil, errors.New("DeviceCheck cookie registration was rejected")
 		}
@@ -173,6 +192,9 @@ func (s *OpenAIGatewayService) ensureDesktopDeviceCookie(req *http.Request, acco
 		}
 		s.openAIDeviceCookieMu.Lock()
 		defer s.openAIDeviceCookieMu.Unlock()
+		if err := checkOpenAIDispatch(ctx); err != nil {
+			return nil, err
+		}
 		if s.openAIDeviceCookies == nil {
 			s.openAIDeviceCookies = make(map[string]openAIDeviceCookieBinding)
 		}

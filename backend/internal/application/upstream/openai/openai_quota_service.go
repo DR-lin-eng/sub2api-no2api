@@ -206,9 +206,7 @@ func (s *OpenAIQuotaService) queryUsage(ctx context.Context, accountID int64, in
 				continue
 			}
 			status := resp.StatusCode
-			body := gatewayprotocol.Truncate(s.redactQuotaErrorBody(ctx, accountID, resp.String()), 240)
-			slog.Warn("openai_quota_query_failed", "account_id", accountID, "status", status, "body", body)
-			return nil, infraerrors.Newf(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_UPSTREAM_ERROR", "upstream returned %d: %s", status, body)
+			return nil, gatewayprotocol.OpenAIAuthenticatedError(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_UPSTREAM_ERROR", "quota query failed", status, resp.Header, resp.Bytes())
 		}
 		break
 	}
@@ -423,12 +421,7 @@ func (s *OpenAIQuotaService) resetCredit(ctx context.Context, accountID int64, c
 				continue
 			}
 			status := resp.StatusCode
-			if creditID != "" {
-				return nil, infraerrors.Newf(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "upstream returned %d", status)
-			}
-			body := gatewayprotocol.Truncate(s.redactQuotaErrorBody(callCtx, accountID, resp.String()), 240)
-			slog.Warn("openai_quota_reset_failed", "account_id", accountID, "status", status, "body", body)
-			return nil, infraerrors.Newf(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "upstream returned %d: %s", status, body)
+			return nil, gatewayprotocol.OpenAIAuthenticatedError(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_RESET_UPSTREAM_ERROR", "quota reset failed", status, resp.Header, resp.Bytes())
 		}
 		break
 	}
@@ -474,11 +467,10 @@ func (s *OpenAIQuotaService) prepareUpstreamCall(ctx context.Context, accountID 
 		account = resolved
 	}
 
-	chatGPTAccountID = strings.TrimSpace(account.GetCredential("chatgpt_account_id"))
-	if chatGPTAccountID == "" {
-		// Fall back to organization_id — some legacy accounts only persisted poid.
-		chatGPTAccountID = strings.TrimSpace(account.GetCredential("organization_id"))
+	if err := validateUsageOwner(ctx, account); err != nil {
+		return "", "", "", false, err
 	}
+	chatGPTAccountID = quotaWorkspaceID(account)
 	if chatGPTAccountID == "" {
 		return "", "", "", false, infraerrors.New(http.StatusBadRequest, "OPENAI_QUOTA_MISSING_ACCOUNT_ID", "chatgpt_account_id is missing; please re-authorize this account")
 	}
@@ -489,6 +481,10 @@ func (s *OpenAIQuotaService) prepareUpstreamCall(ctx context.Context, accountID 
 		}
 		accessToken, err = s.tokenProvider.GetAccessToken(ctx, account)
 		if err != nil {
+			if status, _ := gatewayprotocol.OpenAIRefreshRejection(err); status != 0 {
+				return "", "", "", false, infraerrors.New(http.StatusBadGateway, "OPENAI_QUOTA_TOKEN_UNAVAILABLE",
+					"failed to acquire access token").WithMetadata(infraerrors.FromError(err).Metadata)
+			}
 			return "", "", "", false, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_TOKEN_UNAVAILABLE", "failed to acquire access token: %v", err)
 		}
 		if strings.TrimSpace(accessToken) == "" {
@@ -565,19 +561,16 @@ func (s *OpenAIQuotaService) buildCodexQuotaHeaders(ctx context.Context, account
 	if s == nil || s.accountRepo == nil {
 		return headers, "", nil
 	}
-	account, err := s.accountRepo.GetByID(ctx, accountID)
-	if err != nil || account == nil {
-		if strings.TrimSpace(accessToken) == "" {
-			return nil, "", fmt.Errorf("agent identity account credentials are unavailable")
-		}
-		return headers, "", nil
+	account, err := s.quotaCredentialAccount(ctx, accountID)
+	if err != nil {
+		return nil, "", err
 	}
-	if account.IsShadow() {
-		if resolved, resolveErr := gatewayprotocol.ResolveCredentialAccount(ctx, s.accountRepo, account); resolveErr == nil && resolved != nil {
-			account = resolved
-		} else if strings.TrimSpace(accessToken) == "" {
-			return nil, "", fmt.Errorf("agent identity shadow credentials are unavailable")
-		}
+	if !account.IsOpenAIOAuth() || !strings.EqualFold(quotaWorkspaceID(account), chatGPTAccountID) ||
+		account.IsOpenAIAgentIdentity() != (strings.TrimSpace(accessToken) == "") {
+		return nil, "", NewOpenAIOAuthPrincipalChangedError()
+	}
+	if err := ValidateOpenAIOAuthRequestPrincipal(account, accessToken); err != nil {
+		return nil, "", err
 	}
 	if account.IsOpenAISIWC() {
 		// SIWC access tokens are issued for direct OpenAI access. WHAM still
@@ -612,17 +605,6 @@ func (s *OpenAIQuotaService) buildCodexQuotaHeaders(ctx context.Context, account
 	}
 	headers["authorization"] = assertion
 	return headers, key.taskID, nil
-}
-
-func (s *OpenAIQuotaService) redactQuotaErrorBody(ctx context.Context, accountID int64, body string) string {
-	if s == nil || s.accountRepo == nil {
-		return body
-	}
-	account, err := s.accountRepo.GetByID(ctx, accountID)
-	if err != nil || account == nil {
-		return body
-	}
-	return string(RedactAgentIdentitySensitiveBodyForAccount(ctx, s.accountRepo, account, []byte(body)))
 }
 
 // buildCodexCommonHeaders sets the request headers expected by the chatgpt.com

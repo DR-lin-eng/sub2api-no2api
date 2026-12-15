@@ -23,13 +23,16 @@ func checkOpenAIRequestCurrent(ctx context.Context) error {
 }
 
 func (s *chatGPTImageSession) assertCurrent(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
+	if err := checkOpenAIDispatch(ctx); err != nil {
 		return err
 	}
 	current := s.account
 	if s.gateway.accountRepo != nil && !s.account.IsShadow() {
 		var err error
 		current, err = s.gateway.accountRepo.GetByID(ctx, s.account.ID)
+		if stopped := checkOpenAIDispatch(ctx); stopped != nil {
+			return stopped
+		}
 		if err != nil {
 			return err
 		}
@@ -38,6 +41,9 @@ func (s *chatGPTImageSession) assertCurrent(ctx context.Context) error {
 		return openaiupstream.NewOpenAIOAuthPrincipalChangedError()
 	}
 	owner, err := gatewayprotocol.ResolveCredentialAccount(ctx, s.gateway.accountRepo, current)
+	if stopped := checkOpenAIDispatch(ctx); stopped != nil {
+		return stopped
+	}
 	if err != nil {
 		return err
 	}
@@ -50,5 +56,5 @@ func (s *chatGPTImageSession) assertCurrent(ctx context.Context) error {
 	if err := openaiupstream.ValidateOpenAIOAuthRequestPrincipal(owner, s.token); err != nil {
 		return err
 	}
-	return ctx.Err()
+	return checkOpenAIDispatch(ctx)
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -452,6 +453,58 @@ func TestTokenRefreshService_RefreshWithRetry_RefreshFailed(t *testing.T) {
 	require.Equal(t, 0, repo.UpdateCalls)   // 刷新失败不应更新
 	require.Equal(t, 0, invalidator.calls)  // 刷新失败不应触发缓存失效
 	require.Equal(t, 0, repo.SetErrorCalls) // 可重试错误耗尽不标记 error，下个周期继续重试
+}
+
+func TestOpenAIRefreshWorkspaceDenialDoesNotTripProvider(t *testing.T) {
+	for _, reason := range []string{"OPENAI_OAUTH_TOKEN_REFRESH_FAILED", "OPENAI_SIWC_TOKEN_FAILED"} {
+		repo := &testutil.TokenRefreshAccountRepo{}
+		cfg := &config.Config{TokenRefresh: config.TokenRefreshConfig{MaxRetries: 3}}
+		service := NewTokenRefreshService(repo, nil, nil, nil, nil, nil, nil, cfg, nil)
+		account := &domain.Account{ID: 12, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth}
+		denied := gatewayprotocol.OpenAIAuthenticatedError(502, reason, "refresh failed", 401, nil, []byte(`{"error":{"code":"workspace_ip_not_authorized"}}`))
+		refresher := &tokenRefresherStub{err: denied}
+		got := service.RefreshWithRetry(t.Context(), account, refresher, refresher, time.Hour)
+		require.ErrorIs(t, got, denied)
+		require.Equal(t, 1, refresher.calls)
+		require.Zero(t, repo.SetErrorCalls)
+		require.Zero(t, repo.SetTempUnschedCalls)
+		state := &TokenRefreshProviderState{service: service}
+		for range service.providerFailureThreshold() + 1 {
+			state.recordResult(got)
+		}
+		require.False(t, state.isTripped())
+		for _, status := range []int{429, 503} {
+			for _, code := range []string{"invalid_grant", "invalid_client"} {
+				temporary := gatewayprotocol.OpenAIAuthenticatedError(502, reason, "refresh failed", status, nil, []byte(`{"error":"`+code+`"}`))
+				require.False(t, isNonRetryableRefreshError(temporary))
+				require.False(t, isSharedProviderRefreshError(temporary))
+			}
+		}
+	}
+}
+
+func TestOpenAIRefreshRespectsRetryAfterWithoutDisablingAccount(t *testing.T) {
+	for _, hint := range []string{"2", "120"} {
+		t.Run(hint, func(t *testing.T) {
+			repo := &testutil.TokenRefreshAccountRepo{}
+			cfg := &config.Config{TokenRefresh: config.TokenRefreshConfig{MaxRetries: 3}}
+			service := NewTokenRefreshService(repo, nil, nil, nil, nil, nil, nil, cfg, nil)
+			account := &domain.Account{ID: 12, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth}
+			err := gatewayprotocol.OpenAIAuthenticatedError(502, "OPENAI_OAUTH_TOKEN_REFRESH_FAILED", "token refresh failed", 429, http.Header{"Retry-After": {hint}}, nil)
+			refresher := &tokenRefresherStub{err: err}
+			ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+			defer cancel()
+			got := service.RefreshWithRetry(ctx, account, refresher, refresher, time.Hour)
+			if hint == "2" {
+				require.ErrorIs(t, got, context.DeadlineExceeded)
+			} else {
+				require.ErrorIs(t, got, err)
+			}
+			require.Equal(t, 1, refresher.calls)
+			require.Zero(t, repo.SetErrorCalls)
+			require.Zero(t, repo.UpdateCalls)
+		})
+	}
 }
 
 // TestTokenRefreshService_RefreshWithRetry_AntigravityRefreshFailed 测试 Antigravity 刷新失败不设置错误状态

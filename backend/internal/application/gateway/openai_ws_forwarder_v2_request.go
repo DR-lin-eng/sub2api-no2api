@@ -429,6 +429,9 @@ func (a *openAIWSForwardAttempt) observeHandshake(lease *openaiws.OpenAIWSConnLe
 }
 
 func (a *openAIWSForwardAttempt) sendRequest(lease *openaiws.OpenAIWSConnLease, reqBody map[string]any) error {
+	if err := checkOpenAIDispatch(a.ctx); err != nil {
+		return err
+	}
 	if err := a.service.performOpenAIWSGeneratePrewarm(
 		a.ctx,
 		lease,
@@ -456,6 +459,9 @@ func (a *openAIWSForwardAttempt) sendRequest(lease *openaiws.OpenAIWSConnLease, 
 	a.prewarmContinuation = a.prewarmContinuation && a.previousResponseID != "" && a.account.IsCodexPrewarmContinuationEnabled()
 	a.payloadJSON = nil
 
+	if err := checkOpenAIDispatch(a.ctx); err != nil {
+		return err
+	}
 	a.service.scheduleOpenAILenovoAttribution(a.account)
 	if err := lease.WriteJSONWithContextTimeout(a.ctx, a.payload, a.service.openAIWSWriteTimeout()); err != nil {
 		lease.MarkBroken()

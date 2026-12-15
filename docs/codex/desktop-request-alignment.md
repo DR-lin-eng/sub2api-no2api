@@ -1,5 +1,41 @@
 # OpenAI OAuth 与 Codex 桌面请求对照
 
+## 2026-12-15 增量对齐
+
+依据用户提供的 `20261215/逆向分析报告.md` 第 30–32 节及其中引用的工作区 IP 解析代码，样本为
+macOS ARM64 App `26.1212.32238`、build `41890`、内置 CLI `0.178.0-alpha.5`。
+报告 SHA-256 为 `d37c73274e4d5b60605332f159b8e9396261213c3662b684eec98b966ae01fd0`。
+第 1–29 节按原样本日期解读，本次没有 Linux 客户端样本。
+
+| 场景 | 网关行为 |
+| --- | --- |
+| 请求在发送前取消或过期 | 使用服务端调用上下文的取消信号和截止时间。在令牌查询、路由发现、准入和实际发送前检查。共享工作区查询的发起者取消后，其他有效请求可接手。未发出的请求不触发上游故障冷却，过期返回 408 或已开始的 SSE 终止事件。上游已接受的请求继续沿用用量收尾流程。 |
+| 账号切换 | 缓存令牌变化且缺少可比较的账号、用户或已知套餐类别时，向凭据仓储回查。相同令牌和完整的同主体缓存命中无需新增查询。刷新锁内重读的账号也须与请求快照匹配，明确冲突走 `account_changed`。只用 JWT 识别矛盾，授权仍由上游判断。 |
+| 401 恢复 | Responses HTTP、透传、上游 WS 握手和可恢复的 WS 错误事件按请求与凭据持有者共用一次强制刷新机会。Ops 的 `auth_retry` 记录开始尝试的阶段，成功与否以实际结果为准。刷新服务限流或 5xx 不按原模型 401 清理凭据。 |
+| 工作区 IP 授权 | HTTP 401 的 `error.type=ip_not_authorized` 或 `error.code` 为 `ip_not_authorized`、`workspace_ip_not_authorized`、`validate_whitelist_failed` 时，停止刷新、重试和自动清理。模型请求返回脱敏 403，已开始的流先提取用量，再输出对应协议的脱敏错误。后台刷新不会将该拒绝计入服务商连续失败。消息文本本身不触发这一分支。 |
+| 错误信息 | Codex 与 SIWC 兑换、刷新及额度接口保留原管理端错误信封。只写入上游状态、已知错误码和有效退避秒数，省略上游凭据正文。单次请求接受不超过 7 天的正整数秒或未来 HTTP 日期。后台刷新等待遵循原 30 秒上限，提示更长时结束本次重试。 |
+| WebSocket 续接 | OAuth 预热和业务响应只使用成功终态对象内的非空字符串 ID。保留已有 `response.done` 兼容，忽略事件 ID、创建事件和失败、取消、未完成的响应作为父记录。预热 ID 仅在当前连接内使用。普通对话继续按既有 WS 预算处理。 |
+
+### 升级与验证
+
+已有 `codex_simulation_settings` 记录缺少 `codex_prewarm_role_rewrite_disabled` 时沿用旧行为。
+数据库中没有该记录时，新版默认保留原始角色，旧版默认改写纯文本角色。
+这也适用于一直使用默认值、从未保存过设置的已有部署。“强制恢复原版行为”会关闭改写。
+若滚动升级期间需要统一行为，升级前在管理端网关服务中保存一次“预热续接时将 user 消息改为 developer”开关。
+关闭即可保留原角色。新版保存时始终写入布尔值，无需数据库迁移。
+
+桌面专用 UA 更新应用版本。模型和授权的 engine UA 仍服从管理员配置与稳定版本同步。
+报告中的 29 个候选名称分属录音、分页、SDK、日志及其他用途，未整体加入模型头部。
+敏感会话字段从 OAuth 元数据和日志中清理，用户输入和工具参数保持原样。
+辅助活动标签的 96 KiB 限制、网页会话 socket 和原生模型 WS 各自独立。
+DeviceCheck 增加取消复查和超时分类，继续依赖现有原生提供者。
+
+本轮在 Linux ARM64 Docker 内使用合成凭据、本地 HTTP/WS 服务以及隔离的 PostgreSQL 和 Redis。
+验证涉及两种授权流程的 PKCE 和 state、189,000 字节用户文本、流式与非流式响应、刷新锁、跨实例令牌轮换和账号切换。
+在同一 PostgreSQL 测试库上，分别使用基线 `543232ad3` 和新版的设置处理器验证了首次读取、旧版保存、
+升级、回退、再升级及旧版回读。授权链接及回调在处理器层验证，未替管理员确认部署合规承诺。
+未使用真实用户凭据，未验证 Apple 原生证明、线上服务端策略或真实账号的授权成功率。
+
 ## 2026-11-07 增量对齐
 
 本轮来源为用户提供的 `20261107/逆向分析报告.md`，样本分别为 macOS
@@ -111,8 +147,8 @@ CES、Statsig、Sentry 是产品遥测，静态报告没有证明它们是模型
 在 `backend/` 执行：
 
 ```sh
-go test -tags=unit ./internal/application/service -run '^TestOpenAIOAuthDesktopAlignment' -count=1 -v
-go test -tags=unit ./internal/application/service/... ./internal/transport/http/... ./internal/shared/openai/... -count=1
+go test -tags=unit ./internal/application/gateway -run '^Test(OpenAIOAuth|OpenAITokenProviderDesktop)' -count=1 -v
+go test -tags=unit ./internal/application/upstream/openai ./internal/application/openaiws/... ./internal/transport/http/... ./internal/shared/openai/... -count=1
 ```
 
 事务记录包含同一 fixture 的 baseline、modified、rollback 输出与退出状态，原始文件 hash，

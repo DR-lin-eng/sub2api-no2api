@@ -175,6 +175,9 @@ func (s *RateLimitService) CheckErrorPolicy(ctx context.Context, account *domain
 // HandleUpstreamError 处理上游错误响应，标记账号状态
 // 返回是否应该停止该账号的调度
 func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *domain.Account, statusCode int, headers http.Header, responseBody []byte, requestedModel ...string) (shouldDisable bool) {
+	if gatewayprotocol.IsOpenAIWorkspaceIPDenied(account, statusCode, responseBody) {
+		return false
+	}
 	ctx = withTempUnschedulableModel(ctx, requestedModel)
 	s.MaybeHandleOpenAITeamLinkedError(ctx, account, statusCode, responseBody)
 	if s.TryAutoDeleteOAuthAccountOnAuthError(ctx, account, statusCode, responseBody) {

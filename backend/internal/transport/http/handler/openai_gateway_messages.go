@@ -349,6 +349,9 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			ops.SetOpsLatencyMs(c, ops.OpsTimeToFirstTokenMsKey, int64(*result.FirstTokenMs))
 		}
 		if err != nil {
+			if result == nil && h.handleOpenAIDispatchStop(c, err, streamStarted, true) {
+				return
+			}
 			if result != nil && result.ImageCount > 0 {
 				reqLog.Warn("openai_messages.forward_partial_error_with_image_result",
 					zap.Int64("account_id", account.ID),
@@ -563,6 +566,10 @@ func (h *OpenAIGatewayHandler) handleAnthropicFailoverExhausted(c *gin.Context, 
 	if failoverErr != nil {
 		ops.SetOpsUpstreamError(c, failoverErr.StatusCode, upstreamerror.ExtractUpstreamErrorMessage(failoverErr.ResponseBody), "")
 		copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)
+		if failoverErr.Reason == gatewaycore.OpenAIWorkspaceIPDeniedReason {
+			h.anthropicStreamingAwareError(c, http.StatusForbidden, "permission_error", gatewaycore.OpenAIWorkspaceIPDeniedMessage, streamStarted)
+			return
+		}
 		if failoverErr.IsOpenAIOAuthGatewayRateLimit() {
 			status := failoverErr.ClientStatusCode
 			if status == 0 {

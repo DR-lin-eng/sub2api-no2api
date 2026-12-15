@@ -8,6 +8,7 @@ import (
 
 	appadmin "github.com/DR-lin-eng/sub2api-no2api/internal/application/admin"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -28,6 +29,13 @@ type OpenAIOAuthHandler struct {
 
 func oauthPlatformFromPath(c *gin.Context) string {
 	return domain.PlatformOpenAI
+}
+
+func writeOpenAIAuthenticatedError(c *gin.Context, err error) {
+	if delay := gatewayprotocol.OpenAIAuthRetryAfter(err); delay > 0 {
+		c.Header("Retry-After", strconv.Itoa(int(delay/time.Second)))
+	}
+	response.ErrorFrom(c, err)
 }
 
 // NewOpenAIOAuthHandler creates a new OpenAI OAuth handler
@@ -109,7 +117,7 @@ func (h *OpenAIOAuthHandler) ExchangeCode(c *gin.Context) {
 		ClientID:    req.ClientID,
 	})
 	if err != nil {
-		response.ErrorFrom(c, err)
+		writeOpenAIAuthenticatedError(c, err)
 		return
 	}
 
@@ -176,7 +184,7 @@ func (h *OpenAIOAuthHandler) RefreshToken(c *gin.Context) {
 
 	tokenInfo, err := h.openaiOAuthService.RefreshTokenWithClientID(c.Request.Context(), refreshToken, proxyURL, clientID)
 	if err != nil {
-		response.ErrorFrom(c, err)
+		writeOpenAIAuthenticatedError(c, err)
 		return
 	}
 
@@ -221,7 +229,7 @@ func (h *OpenAIOAuthHandler) RefreshAccountToken(c *gin.Context) {
 	// Use OpenAI OAuth service to refresh token
 	tokenInfo, err := h.openaiOAuthService.RefreshAccountToken(c.Request.Context(), account)
 	if err != nil {
-		response.ErrorFrom(c, err)
+		writeOpenAIAuthenticatedError(c, err)
 		return
 	}
 
@@ -277,7 +285,7 @@ func (h *OpenAIOAuthHandler) CreateAccountFromOAuth(c *gin.Context) {
 		ClientID:    req.ClientID,
 	})
 	if err != nil {
-		response.ErrorFrom(c, err)
+		writeOpenAIAuthenticatedError(c, err)
 		return
 	}
 

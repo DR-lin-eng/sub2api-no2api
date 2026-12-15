@@ -30,7 +30,7 @@ type CodexSimulationSettings struct {
 	ExperimentalTransportEnabled         bool `json:"experimental_transport_enabled,omitempty"`
 	CodexPrewarmContinuationForceEnabled bool `json:"codex_prewarm_continuation_force_enabled"`
 	// Inverted so settings saved before this switch existed keep the rewrite on.
-	CodexPrewarmRoleRewriteDisabled bool               `json:"codex_prewarm_role_rewrite_disabled,omitempty"`
+	CodexPrewarmRoleRewriteDisabled bool               `json:"codex_prewarm_role_rewrite_disabled"`
 	TurnStateReplayEnabled          bool               `json:"turn_state_replay_enabled"`
 	TurnStateAutoReplayEnabled      bool               `json:"turn_state_auto_replay_enabled"`
 	TurnStateProxyProbeEnabled      bool               `json:"turn_state_proxy_probe_enabled"`
@@ -84,9 +84,10 @@ func CLevelTransportSimulationEnabled(settingService *SettingService) bool {
 
 func (s *SettingService) defaultCodexSimulationSettings() CodexSimulationSettings {
 	settings := CodexSimulationSettings{
-		ContinuationMode:      CodexContinuationOff.String(),
-		StateTTLSeconds:       CodexSimulationDefaultStateTTLSeconds,
-		TurnStateTargetLength: OpenAICodexDefaultTurnStateCharacters,
+		CodexPrewarmRoleRewriteDisabled: true,
+		ContinuationMode:                CodexContinuationOff.String(),
+		StateTTLSeconds:                 CodexSimulationDefaultStateTTLSeconds,
+		TurnStateTargetLength:           OpenAICodexDefaultTurnStateCharacters,
 	}
 	if s == nil || s.cfg == nil {
 		return settings
@@ -188,6 +189,8 @@ func (s *SettingService) readCodexSimulationSettings(ctx context.Context) (Codex
 		return CodexSimulationSettings{}, fmt.Errorf("get Codex simulation settings: %w", err)
 	}
 
+	// Existing rows omitted false (rewrite enabled). Decode them with the
+	// legacy zero value, independent of the default for an absent row.
 	var settings CodexSimulationSettings
 	if err := json.Unmarshal([]byte(raw), &settings); err != nil {
 		return CodexSimulationSettings{}, fmt.Errorf("decode Codex simulation settings: %w", err)
@@ -219,7 +222,6 @@ func (s *SettingService) LoadCodexSimulationSettings(ctx context.Context) error 
 	codexsimulation.SetCLevelEnabled(settings.CLevelSimulationEnabled)
 	codexsimulation.SetExperimentalTransportEnabled(settings.ExperimentalTransportEnabled)
 	codexsimulation.SetPrewarmContinuationEnabled(settings.CodexPrewarmContinuationForceEnabled)
-	codexsimulation.SetPrewarmRoleRewriteDisabled(settings.CodexPrewarmRoleRewriteDisabled)
 	return nil
 }
 
@@ -228,11 +230,7 @@ func (s *SettingService) LoadCodexSimulationSettings(ctx context.Context) error 
 // are handled by StartCodexSimulationSettingsSync.
 func (s *SettingService) CodexSimulationSettingsSnapshot(_ context.Context) CodexSimulationSettings {
 	if s == nil {
-		return CodexSimulationSettings{
-			ContinuationMode:      string(CodexContinuationOff),
-			StateTTLSeconds:       CodexSimulationDefaultStateTTLSeconds,
-			TurnStateTargetLength: OpenAICodexDefaultTurnStateCharacters,
-		}
+		return s.defaultCodexSimulationSettings()
 	}
 
 	if cached := s.codexSimulationSettings.Load(); cached != nil {
@@ -372,6 +370,7 @@ func (s *SettingService) ForceDisableCodexSimulationSettings(ctx context.Context
 	settings.CLevelSimulationEnabled = false
 	settings.ExperimentalTransportEnabled = false
 	settings.CodexPrewarmContinuationForceEnabled = false
+	settings.CodexPrewarmRoleRewriteDisabled = true
 	settings.TurnStateReplayEnabled = false
 	settings.TurnStateAutoReplayEnabled = false
 	settings.ContinuationMode = string(CodexContinuationOff)
@@ -400,7 +399,6 @@ func (s *SettingService) persistCodexSimulationSettings(ctx context.Context, set
 	codexsimulation.SetCLevelEnabled(settings.CLevelSimulationEnabled)
 	codexsimulation.SetExperimentalTransportEnabled(settings.ExperimentalTransportEnabled)
 	codexsimulation.SetPrewarmContinuationEnabled(settings.CodexPrewarmContinuationForceEnabled)
-	codexsimulation.SetPrewarmRoleRewriteDisabled(settings.CodexPrewarmRoleRewriteDisabled)
 	return &settings, nil
 }
 

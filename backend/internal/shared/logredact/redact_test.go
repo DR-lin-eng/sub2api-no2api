@@ -27,6 +27,16 @@ func TestRedactText_QueryLike(t *testing.T) {
 	}
 }
 
+func TestRedactDesktopAuthHeaders(t *testing.T) {
+	for _, name := range []string{"X-Auth-Token", "X-ID-Token", "x-session-id", "X-Session-Token"} {
+		for _, input := range []string{name + ": private-value", name + "=private-value", `{"headers":{"` + name + `":["private-value"]}}`} {
+			if got := RedactText(input); strings.Contains(got, "private-value") || !strings.Contains(got, "***") {
+				t.Errorf("sensitive value for %s not masked", name)
+			}
+		}
+	}
+}
+
 func TestRedactText_GOCSPX(t *testing.T) {
 	in := "client_secret=GOCSPX-your-client-secret"
 	out := RedactText(in)

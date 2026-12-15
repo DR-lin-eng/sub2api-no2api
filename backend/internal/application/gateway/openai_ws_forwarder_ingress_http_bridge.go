@@ -227,10 +227,14 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 		if result == nil {
 			return errors.New("websocket http bridge turn result is nil")
 		}
-		if result.SucceededForScheduling() {
-			u.service.completeCodexSimulationSuccess(u.ctx, u.c, u.account, strings.TrimSpace(result.RequestID), "")
+		responseID := strings.TrimSpace(result.RequestID)
+		if u.account.IsOpenAIOAuth() {
+			responseID = result.ResponseID
 		}
-		if replayCollector.toolOverflow {
+		if result.SucceededForScheduling() && responseID != "" {
+			u.service.completeCodexSimulationSuccess(u.ctx, u.c, u.account, responseID, "")
+		}
+		if replayCollector.toolOverflow || (u.account.IsOpenAIOAuth() && responseID == "") {
 			historyUnavailable = true
 			bridgeReplayInput, bridgeAccountFailoverInput = nil, nil
 			bridgeReplayInputExists, bridgeAccountFailoverInputExists = false, false
@@ -253,7 +257,6 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 		if boundary.WindowID != "" {
 			lastBridgeWindowID = boundary.WindowID
 		}
-		responseID := strings.TrimSpace(result.RequestID)
 		bridgeLastResponseID = ""
 		if result.UpstreamTerminalEvent == "response.completed" || result.UpstreamTerminalEvent == "response.done" {
 			bridgeLastResponseID = responseID

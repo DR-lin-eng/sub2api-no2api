@@ -22,7 +22,7 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 		message = normalized
 	}
 
-	eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(message)
+	eventType, eventResponseID, response := openaiws.ParseOpenAIWSEventEnvelope(message)
 	if eventType == "" {
 		if !openAIResponsesCapacityFailure(message) {
 			return false, nil
@@ -68,6 +68,12 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 		r.streamOutputStarted = true
 	}
 	if isTerminalEvent {
+		if r.account.IsOpenAIOAuth() {
+			r.completedResponseID = openAIWSCompletedParentID(eventType, response)
+			if r.completedResponseID != "" {
+				r.responseID = r.completedResponseID
+			}
+		}
 		r.terminalEventCount++
 	}
 	isLocalFirstEventTTFT := isOpenAILocalFirstEventType(eventType)
@@ -108,6 +114,13 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 	if openaiws.OpenAIWSEventShouldParseUsage(eventType) {
 		openaiws.ParseOpenAIWSResponseUsageFromCompletedEvent(message, r.usage)
 	}
+	if (eventType == "error" || eventType == "response.failed") && isOpenAIWorkspaceIPEvent(r.account, message) {
+		if !r.wroteDownstream && !r.streamOutputStarted {
+			r.lease.MarkBroken()
+			return false, newOpenAIWorkspaceIPFailure(nil)
+		}
+		message = openAIWorkspaceIPClientEvent(message)
+	}
 	r.imageCounter.AddSSEData(message)
 	if err := r.nonStreamResponse.Observe(message, eventType); err != nil {
 		r.lease.MarkBroken()
@@ -138,12 +151,12 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 
 func (r *openAIWSResponseRelay) handleErrorEvent(message []byte) error {
 	errCodeRaw, errTypeRaw, errMsgRaw := openaiws.ParseOpenAIWSErrorEventFields(message)
-	if r.allowAuthRecovery && !r.wroteDownstream && r.service.openAITokenProvider != nil &&
+	if r.allowAuthRecovery && !r.wroteDownstream && !r.streamOutputStarted && r.service.openAITokenProvider != nil &&
 		isOpenAIWSTokenAuthRecoveryCandidate(message, r.account) {
-		if refreshErr := gatewayOptionalOpenAITokenProvider(r.service.openAITokenProvider).RefreshAfterUnauthorized(r.ctx, r.account); refreshErr == nil {
+		if refreshed, refreshErr := r.service.refreshOpenAIAfter401(r.ctx, r.c, r.account, "ws_event"); refreshed {
 			r.lease.MarkBroken()
 			return &openaiws.OpenAIWSAuthRecoveredError{}
-		} else if isOpenAIOAuthPrincipalChangedError(refreshErr) {
+		} else if refreshErr != nil {
 			r.lease.MarkBroken()
 			return refreshErr
 		}

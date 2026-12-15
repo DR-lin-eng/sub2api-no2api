@@ -285,6 +285,9 @@ func (p *openAIWSIngressPooledSession) resetLease(markBroken bool) {
 }
 
 func (p *openAIWSIngressPooledSession) handleAcquireFailure(firstClientMessage []byte, forcePreferredConn bool, acquireErr error) error {
+	if denied := openAIWSDialWorkspaceIPFailure(p.account, acquireErr); denied != nil {
+		return denied
+	}
 	fallbackReason, canFallback := classifyOpenAIWSDialHTTPFallback(acquireErr)
 	if p.turn == 1 && !codexContinuationRecoveryForbidden(p.c) && canFallback {
 		p.service.markOpenAIWSFallbackCooling(p.account.ID, fallbackReason)

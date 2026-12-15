@@ -389,6 +389,10 @@ func (p *TokenRefreshProviderState) recordResult(err error) {
 		p.consecutiveFailures = 0
 		return
 	}
+	if gatewayprotocol.IsOpenAIRefreshWorkspaceIPDenied(err) {
+		// A workspace policy says nothing about the shared issuer's health.
+		return
+	}
 	if errors.Is(err, ErrRefreshSkipped) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		var attemptTimeoutErr *refreshAttemptTimeoutError
 		if !errors.As(err, &attemptTimeoutErr) {
@@ -929,6 +933,10 @@ func (s *TokenRefreshService) RefreshWithRetryWithRateGate(
 		if isProviderScopedTerminalRefreshError(err) {
 			return err
 		}
+		if account.IsOpenAIOAuth() && gatewayprotocol.IsOpenAIRefreshWorkspaceIPDenied(err) {
+			// A retry cannot resolve the workspace's network policy.
+			return err
+		}
 		var stateUnavailableErr *tokenrefresh.OauthRefreshStateUnavailableError
 		if errors.As(err, &stateUnavailableErr) {
 			return &tokenrefresh.ProviderCycleContainmentRefreshError{Err: err}
@@ -1024,6 +1032,15 @@ func (s *TokenRefreshService) RefreshWithRetryWithRateGate(
 		// 如果还有重试机会，等待后重试
 		if attempt < maxRetries {
 			backoff := s.retryBackoff(account.ID, attempt)
+			if account.IsOpenAIOAuth() {
+				hint := gatewayprotocol.OpenAIAuthRetryAfter(err)
+				if hint > gatewayprotocol.MaxTokenRefreshRetryBackoff {
+					// Do not hold a refresh worker for a long upstream pause or
+					// immediately retry a request ahead of that deadline.
+					return err
+				}
+				backoff = max(backoff, hint)
+			}
 			if backoff > 0 {
 				timer := time.NewTimer(backoff)
 				select {
@@ -1321,7 +1338,7 @@ func isAmbiguousGrokEntitlementRefreshError(account *domain.Account, err error) 
 }
 
 func isSharedProviderRefreshError(err error) bool {
-	if err == nil {
+	if err == nil || gatewayprotocol.IsOpenAIRefreshTemporary(err) {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
@@ -1342,7 +1359,7 @@ func isSharedProviderRefreshError(err error) bool {
 // 这些错误通常表示凭证已失效或配置确实缺失，需要用户重新授权
 // 注意：missing_project_id 错误只在真正缺失（从未获取过）时返回，临时获取失败不会返回此错误
 func isNonRetryableRefreshError(err error) bool {
-	if err == nil {
+	if err == nil || gatewayprotocol.IsOpenAIRefreshTemporary(err) {
 		return false
 	}
 	msg := strings.ToLower(err.Error())

@@ -159,6 +159,9 @@ func (u *openAIWSIngressSession) selectRoute(firstClientMessage []byte) (handled
 				u.hooks,
 				wsDecision,
 			)
+			if denied := openAIWSDialWorkspaceIPFailure(u.account, passthroughErr); denied != nil {
+				return true, denied
+			}
 			fallbackReason, canFallback := classifyOpenAIWSDialHTTPFallback(passthroughErr)
 			if !canFallback {
 				return true, passthroughErr
