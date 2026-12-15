@@ -384,9 +384,12 @@ jobs:
               }')"
 
   publish-docs:
-    if: github.repository == 'DR-lin-eng/sub2api-no2api' || vars.PAGES_ENABLED == 'true'
+    # GitHub Pages accepts only the default branch. For tag runs the
+    # Release documentation workflow picks up this run's bundle on main.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.repository == 'DR-lin-eng/sub2api-no2api' || vars.PAGES_ENABLED == 'true')
     needs: [build-frontend, release]
     permissions:
+      actions: read
       contents: read
       packages: write
       pages: write

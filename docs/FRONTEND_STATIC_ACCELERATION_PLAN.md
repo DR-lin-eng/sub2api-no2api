@@ -60,15 +60,33 @@ SERVER_FRONTEND_ASSET_ORIGINS=https://sub2apiyulan.linzefeng.top
 ### GitHub Actions
 
 - [主线镜像](../.github/workflows/docker-image.yml) 先导出 [Dockerfile](../Dockerfile) 的 `frontend-export` 阶段，再将导出的同一目录作为编译镜像的 [BuildKit 命名上下文](https://docs.docker.com/build/ci/github-actions/named-contexts/) 和 Pages 输入。两种架构共用这份产物。
-- [正式版工作流](../.github/workflows/release.yml) 复用各平台二进制已经使用的 `frontend-dist`。两条流程成功后调用 [Docs Site](../.github/workflows/docs-site.yml)，使用默认分支文档。也可在默认分支手动运行 Docs Site 重新构建。PR 只校验，不发布。其他仓库如需启用自动调用，需显式设置仓库变量 `PAGES_ENABLED=true`。
+- [正式版工作流](../.github/workflows/release.yml) 复用各平台二进制已经使用的 `frontend-dist`。两个站点的文档都从默认分支编译，腾讯生产站只随发版更新。其他仓库如需启用自动调用，需显式设置仓库变量 `PAGES_ENABLED=true`。
 - GitHub Pages 沿用当前仓库，Source 选择 GitHub Actions，根路径 `DOCS_BASE=/`。合并时从同仓库 GHCR 的 `pages-history-v1` 标签恢复静态资源历史。首次不存在时初始化，拉取或校验错误会停止，防止直接发布缺失旧文件的快照。该标签只存前端文件及清单，不能作为业务镜像运行。需授予该仓库工作流关联包的读写权限。
-- 将两个站点当成独立发布目标。GitHub Pages 部署和 EdgeOne 上传共用同一份合并快照，各自执行。EdgeOne 未配置时不会发起腾讯部署。设置以下变量前先确认目标是预期的直接上传项目，并核对域名所绑定的环境。
+- [Docs Site](../.github/workflows/docs-site.yml) 将站点组装与发布串行排队，避免新提交取消排队中的正式版站点更新。腾讯和 GitHub Pages 使用同一份合并快照，各自执行部署。
+
+| 入口 | GitHub Pages | EdgeOne 直传项目 |
+| --- | --- | --- |
+| PR | 验证构建 | 跳过 |
+| 推送 `main` 或手动构建主线镜像 | 镜像成功后更新 | 跳过 |
+| 单独运行 Docs Site，留空发布编号 | 从默认分支重建 | 跳过 |
+| 在 `main` 手动运行 Release | 发版成功后更新 | 复用该次发版的前端文件 |
+| 推送 `v*` 标签触发 Release | Release 成功后从默认分支接续 | 按原工作流运行编号下载对应前端文件 |
+| 在 GitHub Releases 页面直接发布 | 收到 `release.published` 后从默认分支重建 | 复核发布编号后更新，保留历史正式版文件 |
+
+默认入口是 **Actions → Release → Run workflow → main**。签名、发布步骤与自动生成版本号的方式不变。在该次运行里查看 `publish-docs / build`、`assemble`、`deploy` 和 `edgeone`。通过 [Release documentation](../.github/workflows/release-docs.yml) 接续的标签或网页发布，请另查对应运行。网页发布不会重签二进制，也无法为旧标签追补从未生成过的资源清单。GitHub 使用 [GITHUB_TOKEN 发布时不会再次触发普通发布事件](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)，因此正式版工作流保留直接调用。
+
+### 配置腾讯官方直传
+
+使用[腾讯 GitHub Actions 指南](https://makers.edgeone.link/document/using-github-actions)中的 `edgeone makers deploy`，选择**直接上传**项目。绑定 Git 的项目会自行监听推送，解除仓库关联后仍可能保留 Git 项目类型。不要再给直传项目配置 Git 自动构建或部署钩子。无需另建 `release` 分支。
 
 | GitHub 配置项 | 类型 | 用途 |
 | --- | --- | --- |
-| `EDGEONE_PROJECT` | Actions 变量 | EdgeOne Makers 的项目名称。留空跳过腾讯发布 |
-| `EDGEONE_ENVIRONMENT` | Actions 变量 | 默认 `preview`，只有明确设置为 `production` 才部署到生产环境 |
-| `EDGEONE_API_TOKEN` | Actions Secret | 仅腾讯上传步骤使用，按[官方说明](https://makers.edgeone.link/document/api-token)签发限期令牌。不得写入前端或仓库 |
+| `EDGEONE_PROJECT` | 仓库 Actions 变量 | 已创建的直传项目名。留空跳过腾讯发布 |
+| `EDGEONE_ENVIRONMENT` | 仓库 Actions 变量 | 默认 `preview`，只有明确设置为 `production` 才部署到生产环境 |
+| `EDGEONE_PROJECT_ID` | 部署环境变量 | 预期项目 ID。上传前必须与官方 CLI 返回的项目名及 ID 同时匹配 |
+| `EDGEONE_API_TOKEN` | 部署环境 Secret | 仅腾讯上传步骤使用，按[官方说明](https://makers.edgeone.link/document/api-token)签发限期令牌。不得写入前端或仓库 |
+
+在仓库 **Settings → Environments** 中将 `edgeone-production` 的可部署分支限制为 `main`，预览使用独立的 `edgeone-preview`。将对应的项目 ID 和令牌放到目标环境。[上传脚本](../tools/deploy-edgeone.mjs)在临时目录核对已有项目，禁止同步远端环境变量，只记录目标项目、环境和部署编号。令牌过期时，在目标环境更新同名 Secret，重跑发版中失败的站点作业。不要为重试站点而重新创建版本。
 
 正式国内域名应绑定对应环境并完成平台要求的备案。默认项目域及部署域在中国大陆网络下依赖会过期的签名预览链接，跨域模块需要匿名读取，建议用[自定义域名](https://makers.edgeone.link/document/custom-domain)。参见[域名管理](https://makers.edgeone.link/document/domain-overview)、[套餐限制](https://makers.edgeone.link/document/billing-plan-comparison)和[用途说明](https://makers.edgeone.link/document/faqs)。文档和应用共用 [GitHub Pages 的站点与带宽配额](https://docs.github.com/zh/pages/getting-started-with-github-pages/github-pages-limits)，还应核对商业用途限制。拆分子目录不改变平台条款。
 
@@ -134,4 +152,4 @@ printf 'GitHub Pages %s\nEdgeOne Pages %s\n' "$work/combined/site" "$work/edgeon
 - 两种打包路径排除测试目录后输出的清单完全相同。Go 完整单测、嵌入资源和相关中间件竞态检查、前端 lint、类型检查、两片 Vitest 共 2,982 项及打包检查通过。
 - Chromium 验证了首次开启、保存和读取、登录与刷新、桌面及手机布局、15 项加载故障、6 条特殊路由和关闭回退。单独将登录态刷新延迟 7.3 秒，未触发静态切换。地区分支使用测试配置和模拟可信代理，未测真实运营商分布。
 - 本机 Docker 默认 DNS 返回保留网段。为验证生产校验逻辑，仅在临时应用容器中使用预览域的实际公网 DNS 解析结果，保留 TLS 和公网地址验证。正式部署不应长期固定 CDN IP。
-- 仅更新了 EdgeOne 预览环境。未修改正式域名、生产服务或 GitHub Pages，未远程运行 Actions。GitHub 发布权限、真实生产缓存策略、跨区域延迟及生产业务流量仍需在各自环境验收。
+- 首轮联调使用 EdgeOne 预览环境。PR #288 合并后，[主线运行](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/49420796654)向 GitHub Pages 发布了 93 个文档文件、322 个应用文件和 1 个标记。相同快照加入腾讯配置后，已用官方 CLI 验证直传项目的生产部署。尚未为测试创建正式软件版本，真实生产流量和跨区域延迟未测。

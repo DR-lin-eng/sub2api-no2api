@@ -7,6 +7,10 @@ on:
       frontend_track:
         required: true
         type: string
+      frontend_run_id:
+        description: Successful Release run providing frontend-dist for a tag
+        required: false
+        type: number
     secrets:
       EDGEONE_API_TOKEN:
         required: false
@@ -14,10 +18,17 @@ on:
     paths:
       - 'docs-site/**'
       - 'tools/assemble-pages*.mjs'
+      - 'tools/deploy-edgeone*.mjs'
       - '.github/workflows/docs-site.yml'
       - '.github/workflows/docker-image.yml'
       - '.github/workflows/release.yml'
+      - '.github/workflows/release-docs.yml'
   workflow_dispatch:
+    inputs:
+      published_release_id:
+        description: Set by the Releases page callback only. Leave empty for a GitHub Pages rebuild.
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -27,15 +38,37 @@ permissions:
 concurrency:
   group: docs-assets-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   build:
-    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || (inputs.frontend_track == 'release' && startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: read
+    outputs:
+      publish_edgeone: ${{ steps.targets.outputs.edgeone }}
     steps:
+      - name: Select the release-only EdgeOne target
+        id: targets
+        if: github.event_name != 'pull_request' && vars.EDGEONE_PROJECT != ''
+        env:
+          TRACK: ${{ inputs.frontend_track }}
+          RELEASE_ID: ${{ inputs.published_release_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$TRACK" == release ]]; then
+            echo 'edgeone=true' >> "$GITHUB_OUTPUT"
+          elif [[ -n "$RELEASE_ID" ]]; then
+            # A plain Docs Site dispatch must never deploy to Tencent.
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_ACTOR" == 'github-actions[bot]' ]]
+            [[ "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+              | jq -e --arg id "$RELEASE_ID" '(.id|tostring) == $id and .draft == false and .published_at != null' >/dev/null
+            echo 'edgeone=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ github.event_name == 'pull_request' && github.sha || github.event.repository.default_branch }}
@@ -56,7 +89,7 @@ jobs:
         env:
           DOCS_BASE: /
         run: |
-          node --test tools/assemble-pages.test.mjs
+          node --test tools/assemble-pages.test.mjs tools/deploy-edgeone.test.mjs
           pnpm --dir docs-site install --frozen-lockfile
           pnpm --dir docs-site run build
           if grep -Eq '(src|href)="/sub2api-no2api/(assets/|logo\.svg)' docs-site/.vitepress/dist/index.html; then
@@ -91,6 +124,7 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       packages: write
     steps:
@@ -109,6 +143,8 @@ jobs:
         with:
           name: frontend-dist
           path: frontend-dist
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.frontend_run_id || github.run_id }}
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: vitepress-site
@@ -146,10 +182,10 @@ jobs:
         with:
           path: combined/site
       - name: Stage the same site for EdgeOne
-        if: vars.EDGEONE_PROJECT != ''
+        if: needs.build.outputs.publish_edgeone == 'true'
         run: cp docs-site/edgeone.json combined/site/
       - name: Save EdgeOne upload folder
-        if: vars.EDGEONE_PROJECT != ''
+        if: needs.build.outputs.publish_edgeone == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: edgeone-site
@@ -172,12 +208,19 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   edgeone:
-    if: vars.EDGEONE_PROJECT != ''
-    needs: assemble
+    if: needs.build.outputs.publish_edgeone == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: [build, assemble]
     runs-on: ubuntu-latest
+    environment: ${{ vars.EDGEONE_ENVIRONMENT == 'production' && 'edgeone-production' || 'edgeone-preview' }}
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: tools/deploy-edgeone.mjs
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
@@ -188,15 +231,9 @@ jobs:
       - name: Install the pinned EdgeOne CLI
         run: npm install --prefix "$RUNNER_TEMP/edgeone" --no-audit --no-fund --ignore-scripts --save-exact edgeone@1.7.8
       - name: Publish documentation and versioned assets
-        working-directory: site
         env:
           PROJECT: ${{ vars.EDGEONE_PROJECT }}
+          PROJECT_ID: ${{ vars.EDGEONE_PROJECT_ID }}
           TARGET: ${{ vars.EDGEONE_ENVIRONMENT || 'preview' }}
           EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          test -n "$EDGEONE_API_TOKEN" || { echo 'Missing EDGEONE_API_TOKEN' >&2; exit 1; }
-          [[ "$TARGET" == preview || "$TARGET" == production ]]
-          [[ "$PROJECT" =~ ^[a-z0-9][a-z0-9-]{0,53}$ ]]
-          "$RUNNER_TEMP/edgeone/node_modules/.bin/edgeone" makers deploy . --name "$PROJECT" \
-            --env "$TARGET" --token "$EDGEONE_API_TOKEN" --skip-ai-gateway-sync
+        run: node tools/deploy-edgeone.mjs "$RUNNER_TEMP/edgeone/node_modules/.bin/edgeone" site
