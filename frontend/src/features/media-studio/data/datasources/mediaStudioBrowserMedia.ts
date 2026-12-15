@@ -6,6 +6,15 @@ export function mediaStudioReferenceTypeAllowed(mimeType: string): boolean {
   return MEDIA_TYPES.test(mimeType)
 }
 
+export function readMediaStudioDataURL(file: Blob): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onerror = reader.onabort = () => resolve('')
+    reader.readAsDataURL(file)
+  })
+}
+
 // Conversion happens only in the browser; references are sent with the generation request.
 export function mediaStudioBlobDataURL(blob: Blob): Promise<string> {
   if (!blob.size || blob.size > MAX_MEDIA_STUDIO_REFERENCE_BYTES || !mediaStudioReferenceTypeAllowed(blob.type)) {

@@ -13,7 +13,7 @@
     >
       <div class="rounded-2xl border border-primary-300 bg-white/95 px-5 py-4 text-sm font-medium text-primary-700 shadow-xl dark:border-primary-500/40 dark:bg-dark-900/95 dark:text-primary-200">
         <Icon name="upload" size="sm" class="mr-2 inline-block" />
-        {{ t('mediaStudio.composer.upload.dropHint') }}
+        {{ selectedModeId === 'chat' ? uploadHint : t('mediaStudio.composer.upload.dropHint') }}
       </div>
     </div>
 
@@ -78,7 +78,8 @@
           </p>
 
           <div
-            class="mx-auto mt-5 grid max-w-4xl grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+            class="mx-auto mt-5 grid max-w-4xl gap-2.5"
+            :class="selectedModeId === 'chat' ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'"
             data-testid="starter-prompt-cards"
           >
             <button
@@ -86,13 +87,15 @@
               :key="starter.id"
               type="button"
               class="group flex flex-col gap-1 rounded-2xl border border-gray-200/90 bg-white/80 p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary-300 hover:bg-primary-50/40 hover:shadow-md dark:border-dark-700 dark:bg-dark-900/80 dark:hover:border-primary-500/40 dark:hover:bg-primary-500/10"
+              :class="{ 'max-sm:items-center max-sm:px-1 max-sm:text-center': selectedModeId === 'chat' }"
+              :title="starter.prompt"
               @click="applyStarterPrompt(starter.prompt)"
             >
               <span class="flex items-center gap-1.5 text-xs font-semibold text-gray-800 group-hover:text-primary-700 dark:text-gray-100 dark:group-hover:text-primary-300">
-                <Icon :name="selectedMode.iconName" size="xs" class="text-primary-500" />
+                <Icon :name="selectedMode.iconName" size="xs" class="text-primary-500" :class="{ 'max-sm:hidden': selectedModeId === 'chat' }" />
                 <span>{{ starter.title }}</span>
               </span>
-              <span class="line-clamp-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
+              <span class="line-clamp-2 text-xs leading-5 text-gray-500 dark:text-gray-400" :class="{ 'max-sm:hidden': selectedModeId === 'chat' }">
                 {{ starter.prompt }}
               </span>
             </button>
@@ -151,6 +154,7 @@
           :loading-groups="loadingGroups"
           :group-load-error="groupLoadError"
           :image-attachments="imageAttachments"
+          :chat-documents="chatDocuments"
           :image-attachment-limits="imageAttachmentLimits"
           :reference-attachments="referenceAttachments"
           :reference-limits="referenceLimits"
@@ -202,6 +206,7 @@
           @open-custom-aspect-dialog="customAspectRatioDialogOpen = true"
           @add-files="addFiles"
           @remove-image-attachment="emit('removeImageAttachment', $event)"
+          @remove-chat-document="emit('removeChatDocument', $event)"
           @remove-reference-attachment="emit('removeReferenceAttachment', $event)"
           @retry-reference-upload="emit('retryReferenceUpload', $event)"
           @reload-groups="emit('reloadGroups')"
@@ -211,7 +216,7 @@
         />
 
         <p v-if="!hasMessages" class="mx-auto mt-3.5 max-w-2xl text-center text-xs leading-5 text-gray-400 dark:text-gray-500">
-          {{ t('mediaStudio.composer.shortHint') }}
+          {{ selectedModeId === 'chat' && canUpload ? uploadHint : t('mediaStudio.composer.shortHint') }}
         </p>
       </div>
     </div>
@@ -239,6 +244,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import { CHAT_UPLOAD_ACCEPT, type MediaStudioChatDocument } from '../../data/datasources/mediaStudioChatDocuments'
 import MediaStudioComposer from '@/features/media-studio/presentation/widgets/MediaStudioComposer.vue'
 import MediaStudioCustomResolutionDialog from '@/features/media-studio/presentation/widgets/MediaStudioCustomResolutionDialog.vue'
 import MediaStudioJobBar from '@/features/media-studio/presentation/widgets/MediaStudioJobBar.vue'
@@ -302,6 +308,7 @@ const props = withDefaults(defineProps<{
   loadingGroups: boolean
   groupLoadError: string
   imageAttachments: MediaStudioImageAttachment[]
+  chatDocuments: MediaStudioChatDocument[]
   imageAttachmentLimits: MediaStudioImageAttachmentLimits
   referenceAttachments: MediaStudioReferenceAttachment[]
   referenceLimits: MediaStudioReferenceLimits
@@ -369,6 +376,7 @@ const emit = defineEmits<{
   reloadGroups: []
   addImageAttachments: [files: File[]]
   removeImageAttachment: [id: string]
+  removeChatDocument: [id: string]
   addReferenceAttachments: [files: File[]]
   removeReferenceAttachment: [id: string]
   retryReferenceUpload: [id: string]
@@ -416,13 +424,13 @@ const starterCards = computed(() => {
   }))
 })
 
-const uploadAccept = computed(() => (
-  props.selectedModeId === 'video' ? mediaStudioUploadAccept(props.modelLimits) : 'image/*'
-))
+const uploadAccept = computed(() => {
+  if (props.selectedModeId === 'chat') return CHAT_UPLOAD_ACCEPT
+  return props.selectedModeId === 'video' ? mediaStudioUploadAccept(props.modelLimits) : 'image/*'
+})
 
 const modeUploadEnabled = computed(() => {
-  if (props.selectedModeId === 'chat') return true
-  if (props.selectedModeId === 'image') return mediaStudioKindEnabled(props.modelLimits, 'image')
+  if (props.selectedModeId !== 'video') return mediaStudioKindEnabled(props.modelLimits, 'image')
   return props.referenceLimits.enabled.length > 0
 })
 
@@ -430,18 +438,21 @@ const canUpload = computed(() => props.storageAvailable && modeUploadEnabled.val
 
 const uploadHint = computed(() => {
   if (!props.storageAvailable) return t('mediaStudio.composer.upload.storageUnavailable')
-  if (props.selectedModeId === 'chat') return t('mediaStudio.chat.uploadImageHint')
   if (!props.modelLimits.allowUpload) return t('mediaStudio.composer.upload.disabled')
   if (!modeUploadEnabled.value) return t('mediaStudio.composer.upload.noTypes')
+  if (props.selectedModeId === 'chat') return t('mediaStudio.chat.uploadHint', {
+    count: props.imageAttachmentLimits.maxFiles,
+    size: props.imageAttachmentLimits.maxFileSizeBytes / (1024 * 1024),
+    total: props.imageAttachmentLimits.maxTotalBytes / (1024 * 1024),
+  })
   return t('mediaStudio.composer.upload.addHint')
 })
 
 const uploadBadge = computed(() => {
   if (!canUpload.value) return ''
   if (props.selectedModeId === 'image' || props.selectedModeId === 'chat') {
-    return props.imageAttachments.length > 0
-      ? `${props.imageAttachments.length}/${props.imageAttachmentLimits.maxFiles}`
-      : ''
+    const count = props.imageAttachments.length + props.chatDocuments.length
+    return count ? `${count}/${props.imageAttachmentLimits.maxFiles}` : ''
   }
   const capacity = props.referenceLimits.enabled
     .reduce((total, kind) => total + props.referenceLimits.maxFiles[kind], 0)
@@ -511,12 +522,16 @@ function handlePageDrop(event: DragEvent) {
 
 function handlePaste(event: ClipboardEvent) {
   if (!canUpload.value) return
-  const allowsImagePaste = props.selectedModeId === 'chat' || mediaStudioKindEnabled(props.modelLimits, 'image')
-  if (!allowsImagePaste) return
-  const files = Array.from(event.clipboardData?.items || [])
-    .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
-    .map(item => item.getAsFile())
-    .filter((file): file is File => Boolean(file))
+  const chat = props.selectedModeId === 'chat'
+  if (!chat && !mediaStudioKindEnabled(props.modelLimits, 'image')) return
+  const clipboard = event.clipboardData
+  const pasted = clipboard?.files?.length
+    ? Array.from(clipboard.files)
+    : Array.from(clipboard?.items || [])
+      .filter(item => item.kind === 'file')
+      .map(item => item.getAsFile())
+      .filter((file): file is File => Boolean(file))
+  const files = pasted.filter(file => chat || file.type.startsWith('image/'))
   if (files.length === 0) return
   event.preventDefault()
   addFiles(files)

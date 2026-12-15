@@ -60,6 +60,7 @@
         :loading-groups="loadingGroups"
         :group-load-error="groupLoadError"
         :image-attachments="imageAttachments"
+        :chat-documents="chatDocuments"
         :image-attachment-limits="imageAttachmentLimits"
         :reference-attachments="referenceAttachments"
         :reference-limits="referenceLimits"
@@ -88,6 +89,7 @@
         @reload-groups="loadMediaGroups"
         @add-image-attachments="addImageAttachments"
         @remove-image-attachment="removeImageAttachment"
+        @remove-chat-document="removeChatDocument"
         @add-reference-attachments="addReferenceAttachments"
         @remove-reference-attachment="removeReferenceAttachment"
         @retry-reference-upload="retryReferenceUpload"
@@ -168,6 +170,8 @@ const {
   loadingGroups,
   groupLoadError,
   imageAttachments,
+  chatDocuments,
+  removeChatDocument,
   imageAttachmentLimits,
   addImageAttachments,
   removeImageAttachment,

@@ -30,7 +30,8 @@ export interface MediaStudioReferenceAttachment {
   error: string
 }
 
-export type MediaStudioAttachmentRejectionReason = 'type' | 'size' | 'count' | 'total'
+export type MediaStudioAttachmentRejectionReason =
+  | 'type' | 'size' | 'count' | 'total' | 'empty' | 'unreadable' | 'complex' | 'characters' | 'missing' | 'history'
 
 // 拒绝原因交给调用方翻译，避免在数据层硬编码用户可见文案。
 export interface MediaStudioAttachmentRejection {
@@ -61,7 +62,7 @@ export interface MediaStudioReferenceLimits {
   maxFileSizeMB: Record<MediaStudioMediaType, number>
 }
 
-function attachmentID(file: File): string {
+export function attachmentID(file: File): string {
   return `${file.name}:${file.size}:${file.lastModified}:${file.type}`
 }
 
@@ -70,35 +71,40 @@ function attachmentPreviewURL(file: File): string {
   return typeof createObjectURL === 'function' ? createObjectURL.call(globalThis.URL, file) : ''
 }
 
-export async function addMediaStudioImageAttachments(
+export function checkAttachmentLimits(
+  file: Pick<File, 'name' | 'size'>,
+  current: Array<{ size: number }>,
+  limits: MediaStudioImageAttachmentLimits,
+): MediaStudioAttachmentRejection | null {
+  if (limits.maxFiles === 0) return { name: file.name, reason: 'type', limit: 0 }
+  const maxSize = Math.min(limits.maxFileSizeBytes, MEDIA_STUDIO_MAX_IMAGE_FILE_BYTES)
+  if (file.size > maxSize) return { name: file.name, reason: 'size', limit: Math.round(maxSize / (1024 * 1024)) }
+  const maxFiles = Math.min(limits.maxFiles, MEDIA_STUDIO_MAX_IMAGE_ATTACHMENTS)
+  if (current.length >= maxFiles) return { name: file.name, reason: 'count', limit: maxFiles }
+  const maxTotal = Math.min(limits.maxTotalBytes, MEDIA_STUDIO_MAX_IMAGE_TOTAL_BYTES)
+  const totalBytes = current.reduce((total, attachment) => total + attachment.size, 0)
+  if (totalBytes + file.size > maxTotal) return { name: file.name, reason: 'total', limit: Math.round(maxTotal / (1024 * 1024)) }
+  return null
+}
+
+export function addMediaStudioImageAttachments(
   current: MediaStudioImageAttachment[],
   files: File[],
   limits: MediaStudioImageAttachmentLimits = MEDIA_STUDIO_DEFAULT_IMAGE_ATTACHMENT_LIMITS,
-): Promise<{ attachments: MediaStudioImageAttachment[]; rejected: MediaStudioAttachmentRejection[] }> {
+  documents: Array<{ id: string; size: number }> = [],
+): { attachments: MediaStudioImageAttachment[]; rejected: MediaStudioAttachmentRejection[] } {
   const next = [...current]
   const rejected: MediaStudioAttachmentRejection[] = []
-  const seen = new Set(next.map(attachment => attachment.id))
-  let totalBytes = next.reduce((total, attachment) => total + attachment.size, 0)
+  const seen = new Set([...next, ...documents].map(attachment => attachment.id))
   for (const file of files) {
     const id = attachmentID(file)
     if (seen.has(id)) continue
     if (!file.type.startsWith('image/') || !mediaStudioReferenceTypeAllowed(file.type)) {
       rejected.push({ name: file.name, reason: 'type', limit: 0 }); continue
     }
-    const maxSize = Math.min(limits.maxFileSizeBytes, MEDIA_STUDIO_MAX_IMAGE_FILE_BYTES)
-    if (file.size > maxSize) {
-      rejected.push({ name: file.name, reason: 'size', limit: Math.round(maxSize / (1024 * 1024)) }); continue
-    }
-    const maxFiles = Math.min(limits.maxFiles, MEDIA_STUDIO_MAX_IMAGE_ATTACHMENTS)
-    if (next.length >= maxFiles) {
-      rejected.push({ name: file.name, reason: 'count', limit: maxFiles }); continue
-    }
-    const maxTotal = Math.min(limits.maxTotalBytes, MEDIA_STUDIO_MAX_IMAGE_TOTAL_BYTES)
-    if (totalBytes + file.size > maxTotal) {
-      rejected.push({ name: file.name, reason: 'total', limit: Math.round(maxTotal / (1024 * 1024)) }); continue
-    }
+    const rejection = checkAttachmentLimits(file, [...next, ...documents], limits)
+    if (rejection) { rejected.push(rejection); continue }
     seen.add(id)
-    totalBytes += file.size
     next.push({ id, file, name: file.name || 'pasted-image', mimeType: file.type, size: file.size, previewUrl: attachmentPreviewURL(file) })
   }
   return { attachments: next, rejected }

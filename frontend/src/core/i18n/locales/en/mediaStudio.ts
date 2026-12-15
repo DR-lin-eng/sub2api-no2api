@@ -20,7 +20,7 @@ export default {
       chat: {
         title: 'Model Chat',
         shortTitle: 'Chat',
-        short: 'Multi-turn streaming chat with image attachments'
+        short: 'Upload, drop or paste images and files, then ask follow-up questions'
       },
       disabled: 'Unavailable'
     },
@@ -55,8 +55,8 @@ export default {
       },
       chat: {
         a: {
-          title: 'Polish Image Prompt',
-          prompt: 'Expand "a coastal lighthouse at sunset" into a richly detailed prompt for AI image generation, including lighting, camera angle, and mood.'
+          title: 'Summarize Documents',
+          prompt: 'Summarize the main points, key figures and open questions in the attachments. Name the source file for each finding.'
         },
         b: {
           title: 'Analyze Attached Image',
@@ -70,7 +70,7 @@ export default {
     },
     chat: {
       greeting: 'Hi, what shall we talk about?',
-      placeholder: 'Type a message or paste images to ask. Enter to send, Shift + Enter for new line.',
+      placeholder: 'Type a message or attach files. Enter to send, Shift + Enter for a new line.',
       send: 'Send message',
       stop: 'Stop generating',
       thinking: 'Thinking…',
@@ -78,12 +78,21 @@ export default {
       copy: 'Copy',
       copied: 'Copied',
       regenerate: 'Regenerate',
-      uploadImageHint: 'Attach or paste images for visual Q&A',
+      addFiles: 'Attach images or files',
+      uploadHint: 'Images, PDF, DOCX, XLS/XLSX, PPTX, text and code. Up to {count} files, {total} MB total, {size} MB each (1 MB for plain text). Up to 100,000 characters of extracted text.',
+      reading: 'Reading…',
+      original: 'Original PDF',
+      textOnly: 'Text only',
+      preview: 'Preview text from "{name}"',
+      previewText: 'Preview text',
+      previewHint: 'The {count} characters below will be sent without images or layout.',
+      removeFile: 'Remove "{name}"',
+      pdfHint: 'PDFs are sent as original files. Choose a model that supports PDF input.',
       multiTurn: 'Multi-turn',
       multiTurnCount: 'Multi-turn · {count}',
       singleTurn: 'Single-turn',
       includeHistory: 'Include conversation history',
-      includeHistoryHint: 'Automatically send recent chat messages as context',
+      includeHistoryHint: 'Send recent messages and attachments to the selected model. This may increase usage.',
       systemPrompt: 'System Prompt',
       systemPromptPlaceholder: 'e.g. You are a concise senior designer and engineer…',
       temperature: 'Temperature',
@@ -179,7 +188,13 @@ export default {
           type: '"{name}" is not a supported file type for this model',
           size: '"{name}" exceeds the per-file size limit ({limit} MB)',
           count: '"{name}" exceeds the file count limit ({limit} files)',
-          total: '"{name}" would exceed the total size limit ({limit} MB)'
+          total: '"{name}" would exceed the total size limit ({limit} MB)',
+          empty: 'No readable content in "{name}". For scans or image-only documents, try PDF.',
+          unreadable: 'Cannot read "{name}". Check the file format and encryption, or save text as UTF-8.',
+          characters: 'Adding "{name}" exceeds {limit} text characters. Split the file and try again.',
+          complex: '"{name}" expands to too much data. Split the file and try again.',
+          missing: 'This browser no longer has "{name}". Attach the file again to send it.',
+          history: 'Previous attachment "{name}" was unavailable or too large for this turn and was skipped.'
         }
       },
       estimate: {

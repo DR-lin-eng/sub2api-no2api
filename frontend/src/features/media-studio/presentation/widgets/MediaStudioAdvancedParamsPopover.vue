@@ -1,5 +1,5 @@
 <template>
-  <div v-if="hasAnyControls" class="relative">
+  <div v-if="hasAnyControls" :class="selectedModeId === 'chat' ? 'sm:relative' : 'relative'">
     <button
       ref="triggerRef"
       type="button"
@@ -12,7 +12,7 @@
       @click="open = !open"
     >
       <Icon name="sliders" size="xs" />
-      <span>{{ t('mediaStudio.composer.advancedParams') }}</span>
+      <span :class="{ 'max-sm:sr-only': selectedModeId === 'chat' }">{{ t('mediaStudio.composer.advancedParams') }}</span>
       <span
         v-if="activeCount > 0"
         class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-500 px-1 text-[10px] font-semibold text-white"
@@ -24,6 +24,7 @@
     <div
       v-if="open"
       ref="panelRef"
+      :class="{ 'max-sm:max-w-full': selectedModeId === 'chat' }"
       class="absolute bottom-12 left-0 z-30 w-[min(21rem,calc(100vw-2rem))] max-h-[26rem] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-3.5 shadow-xl shadow-gray-900/15 dark:border-dark-700 dark:bg-dark-900 dark:shadow-black/40"
       data-testid="advanced-params-popover"
     >

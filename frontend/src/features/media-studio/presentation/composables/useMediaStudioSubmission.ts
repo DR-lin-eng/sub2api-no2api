@@ -3,8 +3,6 @@ import { normalizeGPTImageOutput, supportsGPTImage26Output, type GPTImageOutputO
 import {
   MEDIA_STUDIO_PARAMETER_BINDINGS,
   mediaStudioErrorMessage,
-  type MediaStudioChatContentPart,
-  type MediaStudioChatRequestMessage,
   type MediaStudioChatSubmitRequest,
   type MediaStudioGroupOption,
   type MediaStudioImageSubmitRequest,
@@ -23,7 +21,9 @@ import {
   type submitImageEdit,
   type submitVideoGeneration,
 } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
-import { loadMediaStudioImage } from '@/features/media-studio/data/datasources/mediaStudioImageStore'
+import type { MediaStudioChatDocument } from '../../data/datasources/mediaStudioChatDocuments'
+import { buildChatRequestMessages, ChatFileReadError } from './mediaStudioChatRequest'
+import type { MediaStudioChatAttachments } from './useMediaStudioChatAttachments'
 import type {
   MediaStudioImageAttachment,
   MediaStudioReferenceAttachment,
@@ -44,7 +44,6 @@ import {
   normalizeResolution,
   normalizeVideoAspectRatio,
   now,
-  persistedImageSource,
   supportsImageComplexity,
   videoTaskErrorMessage,
   type MediaStudioConversation,
@@ -54,10 +53,7 @@ import {
   type MediaStudioMessage,
 } from '@/features/media-studio/presentation/composables/mediaStudioConversation'
 import type { MediaStudioModeId } from '@/features/media-studio/presentation/composables/useMediaStudioPreview'
-import {
-  cacheGeneratedImages,
-  readImageFileAsDataURL,
-} from '@/features/media-studio/presentation/composables/useMediaStudioMediaAttachments'
+import { cacheGeneratedImages } from '@/features/media-studio/presentation/composables/useMediaStudioMediaAttachments'
 import {
   DEFAULT_CHAT_MODEL,
   DEFAULT_IMAGE_MODEL,
@@ -67,7 +63,6 @@ import {
 
 const DEFAULT_VIDEO_RESOLUTION: MediaStudioVideoResolution = '720p'
 const DEFAULT_VIDEO_DURATION = 6
-const MAX_CHAT_HISTORY_MESSAGES = 20
 
 export interface UseMediaStudioSubmissionOptions {
   ownerID: number
@@ -102,6 +97,7 @@ export interface UseMediaStudioSubmissionOptions {
   attributeRenderMode: ComputedRef<'hardcoded' | ModelAttributeRenderMode>
   attributeValues: Ref<ModelAttributeValues>
   imageAttachments: Ref<MediaStudioImageAttachment[]>
+  chatAttachments: MediaStudioChatAttachments
   referenceAttachments: Ref<MediaStudioReferenceAttachment[]>
   imageInputFiles: Map<string, File[]>
   conversation: Ref<MediaStudioConversation>
@@ -109,7 +105,7 @@ export interface UseMediaStudioSubmissionOptions {
   isDisposed: () => boolean
   selectMode: (id: MediaStudioModeId) => Promise<void>
   persist: () => void
-  patchAssistantMessage: (messageId: string, patch: Partial<MediaStudioMessage>) => boolean
+  patchMessage: (messageId: string, patch: Partial<MediaStudioMessage>) => boolean
   removeMessageWithPrompt: (messageId: string) => void
   dropConversationCache: (messages: MediaStudioMessage[]) => void
   updateReferenceAttachments: (attachments: MediaStudioReferenceAttachment[]) => void
@@ -161,6 +157,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     attributeRenderMode,
     attributeValues,
     imageAttachments,
+    chatAttachments,
     referenceAttachments,
     imageInputFiles,
     conversation,
@@ -168,7 +165,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     isDisposed,
     selectMode,
     persist,
-    patchAssistantMessage,
+    patchMessage,
     removeMessageWithPrompt,
     dropConversationCache,
     updateReferenceAttachments,
@@ -188,12 +185,15 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
   const pendingRequests = new Set<AbortController>()
   const activeRequestCount = ref(0)
 
+  const hasChatFiles = computed(() => selectedModeId.value === 'chat' &&
+    (imageAttachments.value.length > 0 || chatAttachments.documents.value.length > 0))
   const canSubmit = computed(() => (
     !!ownerID &&
     !!selectedGroup.value &&
     !!mediaStudioApiKey.value &&
     activeSessionGroupID.value === selectedGroupId.value &&
-    (!!prompt.value.trim() || (selectedModeId.value === 'chat' && imageAttachments.value.length > 0)) &&
+    (!!prompt.value.trim() || hasChatFiles.value) &&
+    !chatAttachments.preparing.value && !chatAttachments.limitError.value &&
     !submitting.value && !isChatStreaming.value && activeRequestCount.value < 4 &&
     (selectedModeId.value !== 'video' || referenceAttachments.value.every(item => item.status === 'ready'))
   ))
@@ -215,6 +215,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     mode: 'image' | 'video' | 'chat',
     inputAttachments: MediaStudioImageAttachment[] = [],
     inputReferences: MediaStudioReferenceAttachment[] = [],
+    documents: MediaStudioChatDocument[] = [],
   ): MediaStudioMessage {
     const referencePreviews = inputReferences
       .filter((reference): reference is MediaStudioReferenceAttachment & { kind: 'image' | 'video' | 'audio' } => (
@@ -244,6 +245,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
         mimeType: attachment.mimeType,
       })),
       inputReferences: referencePreviews.length > 0 ? referencePreviews : undefined,
+      inputDocuments: documents.length ? documents : undefined,
       createdAt: now(),
     }
     const renderMode = attributeRenderMode.value
@@ -286,83 +288,18 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     return assistantMessage
   }
 
-  async function buildChatRequestMessages(
-    latestText: string,
-    attachments: MediaStudioImageAttachment[],
-    excludeMessageIDs: Set<string>,
-  ): Promise<MediaStudioChatRequestMessage[]> {
-    const requestMessages: MediaStudioChatRequestMessage[] = []
-    if (chatSystemPrompt.value.trim()) {
-      requestMessages.push({ role: 'system', content: chatSystemPrompt.value.trim() })
-    }
-    if (chatIncludeHistory.value) {
-      const history = conversation.value.messages
-        .filter(msg => (
-          msg.mode === 'chat' &&
-          !excludeMessageIDs.has(msg.id) &&
-          (msg.role === 'user' || (msg.role === 'assistant' && msg.status === 'completed' && !!(msg.content || '').trim()))
-        ))
-        .slice(-MAX_CHAT_HISTORY_MESSAGES)
-
-      for (const msg of history) {
-        if (msg.role === 'assistant') {
-          requestMessages.push({ role: 'assistant', content: msg.content || '' })
-          continue
-        }
-        const parts: MediaStudioChatContentPart[] = []
-        if (msg.prompt.trim()) parts.push({ type: 'text', text: msg.prompt })
-        for (const image of msg.inputImages ?? []) {
-          const source = image.cacheKey ? await loadMediaStudioImage(image.cacheKey, ownerID) : persistedImageSource(image.src)
-          if (source) parts.push({ type: 'image_url', image_url: { url: source } })
-        }
-        if (parts.length > 1 || (parts.length === 1 && parts[0].type === 'image_url')) {
-          requestMessages.push({ role: 'user', content: parts })
-        } else if (msg.prompt.trim()) {
-          requestMessages.push({ role: 'user', content: msg.prompt })
-        }
-      }
-    }
-
-    const latestParts: MediaStudioChatContentPart[] = []
-    if (latestText) latestParts.push({ type: 'text', text: latestText })
-    for (const attachment of attachments) {
-      const dataURL = await readImageFileAsDataURL(attachment.file)
-      if (dataURL) latestParts.push({ type: 'image_url', image_url: { url: dataURL } })
-    }
-    if (attachments.length > 0 && latestParts.some(part => part.type === 'image_url')) {
-      requestMessages.push({ role: 'user', content: latestParts })
-    } else {
-      requestMessages.push({ role: 'user', content: latestText })
-    }
-    return requestMessages
-  }
-
   async function executeChatSubmission(
     apiKey: string,
     text: string,
     submittedAttachments: MediaStudioImageAttachment[],
+    documents: MediaStudioChatDocument[],
     assistantMessage: MediaStudioMessage,
     justAddedUserID: string | undefined,
     requestController: AbortController,
   ) {
     activeChatController.value = requestController
-    const excludeIDs = new Set<string>([assistantMessage.id])
-    if (justAddedUserID) excludeIDs.add(justAddedUserID)
-    const messages = await buildChatRequestMessages(text, submittedAttachments, excludeIDs)
-    const chatPayload: MediaStudioChatSubmitRequest = {
-      model: assistantMessage.model || DEFAULT_CHAT_MODEL,
-      messages,
-    }
-    if (chatTemperature.value !== null && Number.isFinite(chatTemperature.value)) {
-      chatPayload.temperature = chatTemperature.value
-    }
-    if (chatMaxTokens.value !== null && Number.isFinite(chatMaxTokens.value) && chatMaxTokens.value > 0) {
-      chatPayload.max_tokens = chatMaxTokens.value
-    }
-    if (chatReasoningEffort.value) {
-      chatPayload.reasoning_effort = chatReasoningEffort.value
-    }
-
+    const history = chatIncludeHistory.value ? conversation.value.messages.slice(0, -2) : []
+    const system = chatSystemPrompt.value
     let accumulatedContent = ''
     let accumulatedReasoning = ''
     let latestUsage: MediaStudioMessage['usage']
@@ -372,7 +309,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
         clearTimeout(flushTimer)
         flushTimer = null
       }
-      patchAssistantMessage(assistantMessage.id, {
+      patchMessage(assistantMessage.id, {
         content: accumulatedContent,
         reasoning: accumulatedReasoning || undefined,
         ...(latestUsage ? { usage: latestUsage } : {}),
@@ -380,6 +317,31 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
       })
     }
     try {
+      if (documents.length && justAddedUserID) {
+        await chatAttachments.cacheSubmitted(documents, inputDocuments => patchMessage(justAddedUserID, { inputDocuments }))
+        persist()
+      }
+      requestController.signal.throwIfAborted()
+      const messages = await buildChatRequestMessages({
+        ownerID, text, documents, images: submittedAttachments, history, system,
+        signal: requestController.signal,
+        onHistorySkipped: name => {
+          chatAttachments.attachmentRejection.value ??= { name, reason: 'history', limit: 0 }
+        },
+      })
+      requestController.signal.throwIfAborted()
+      const chatPayload: MediaStudioChatSubmitRequest = {
+        model: assistantMessage.model || DEFAULT_CHAT_MODEL,
+        messages,
+      }
+      if (chatTemperature.value !== null && Number.isFinite(chatTemperature.value)) {
+        chatPayload.temperature = chatTemperature.value
+      }
+      if (chatMaxTokens.value !== null && Number.isFinite(chatMaxTokens.value) && chatMaxTokens.value > 0) {
+        chatPayload.max_tokens = chatMaxTokens.value
+      }
+      if (chatReasoningEffort.value) chatPayload.reasoning_effort = chatReasoningEffort.value
+
       const result = await data.streamChat(apiKey, chatPayload, {
         signal: requestController.signal,
         onDelta: (delta) => {
@@ -393,7 +355,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
         clearTimeout(flushTimer)
         flushTimer = null
       }
-      patchAssistantMessage(assistantMessage.id, {
+      patchMessage(assistantMessage.id, {
         content: result.content || accumulatedContent,
         reasoning: (result.reasoning || accumulatedReasoning) || undefined,
         ...((result.usage || latestUsage) ? { usage: result.usage || latestUsage } : {}),
@@ -409,7 +371,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
       const aborted = requestController.signal.aborted ||
         (chatError instanceof Error && chatError.name === 'AbortError')
       if (aborted) {
-        patchAssistantMessage(assistantMessage.id, {
+        patchMessage(assistantMessage.id, {
           content: accumulatedContent,
           reasoning: accumulatedReasoning || undefined,
           ...(latestUsage ? { usage: latestUsage } : {}),
@@ -478,7 +440,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
         : data.submitImage(apiKey, requestPayload, makeId('media_idem'))
     )
 
-    patchAssistantMessage(assistantMessage.id, { status: 'processing', images: [] })
+    patchMessage(assistantMessage.id, { status: 'processing', images: [] })
     interface ImageRequestResult {
       taskID: string
       images: MediaStudioGeneratedImagePreview[]
@@ -502,7 +464,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     await Promise.all(Array.from({ length: requestedCount }, async (_, index) => {
       requestResults[index] = await submitAndResolveImage()
       const completed = requestResults.flatMap(result => result?.images ?? []).slice(0, requestedCount)
-      patchAssistantMessage(assistantMessage.id, {
+      patchMessage(assistantMessage.id, {
         taskId: requestResults.find(result => result?.taskID)?.taskID,
         images: completed,
         status: 'processing',
@@ -511,7 +473,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
 
     const completedImages = requestResults.flatMap(result => result?.images ?? [])
     const errors = requestResults.map(result => result?.error ?? '').filter(Boolean)
-    patchAssistantMessage(assistantMessage.id, {
+    patchMessage(assistantMessage.id, {
       status: completedImages.length > 0 ? 'completed' : 'failed',
       error: completedImages.length > 0 ? '' : (errors[errors.length - 1] ?? ''),
       completedAt: now(),
@@ -568,12 +530,12 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     }
     if (task.cost !== undefined) submitPatch.cost = task.cost
     if (task.currency) submitPatch.currency = task.currency
-    patchAssistantMessage(assistantMessage.id, submitPatch)
+    patchMessage(assistantMessage.id, submitPatch)
     persist()
 
     if (task.status === 'failed') {
       const failure = videoTaskErrorMessage(task)
-      patchAssistantMessage(assistantMessage.id, {
+      patchMessage(assistantMessage.id, {
         error: failure,
         errorCode: classifyMediaStudioError(failure),
         completedAt: now(),
@@ -586,18 +548,17 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     }
   }
 
-  async function submitPrompt() {
-    const text = prompt.value.trim().slice(0, 10_000)
+  async function submitPrompt(retry?: { message: MediaStudioMessage; images: MediaStudioImageAttachment[]; documents: MediaStudioChatDocument[] }) {
+    const text = (retry ? retry.message.prompt : prompt.value).trim().slice(0, 10_000)
     const mode = selectedModeId.value
     submitError.value = ''
-    const hasChatImages = mode === 'chat' && imageAttachments.value.length > 0
     if (
       !ownerID || isDisposed() || activeRequestCount.value >= 4 || isChatStreaming.value ||
       !mediaStudioApiKey.value ||
       !selectedGroup.value ||
       (mode === 'video' && referenceAttachments.value.some(item => item.status !== 'ready')) ||
       activeSessionGroupID.value !== selectedGroupId.value ||
-      (!text && !hasChatImages) ||
+      chatAttachments.preparing.value || (!retry && (chatAttachments.limitError.value || (!text && !hasChatFiles.value))) ||
       (mode !== 'image' && mode !== 'video' && mode !== 'chat')
     ) return
 
@@ -605,16 +566,22 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     const requestController = new AbortController()
     if (mode === 'video' || mode === 'chat') pendingRequests.add(requestController)
     activeRequestCount.value = pendingRequests.size
-    const submittedAttachments = (mode === 'image' || mode === 'chat') ? [...imageAttachments.value] : []
+    const submittedAttachments = retry ? retry.images : (mode === 'image' || mode === 'chat') ? [...imageAttachments.value] : []
     const submittedReferences = mode === 'video' ? [...referenceAttachments.value] : []
-    const assistantMessage = appendPromptMessages(text, mode, submittedAttachments, submittedReferences)
+    const submittedDocuments = retry ? retry.documents : mode === 'chat' ? chatAttachments.documents.value : []
+    if (retry) {
+      removeMessageWithPrompt(retry.message.id)
+    } else {
+      chatAttachments.clearDraft()
+      prompt.value = ''
+      imageAttachments.value = []
+    }
+    const assistantMessage = appendPromptMessages(text, mode, submittedAttachments, submittedReferences, submittedDocuments)
     const justAddedUserID = conversation.value.messages[conversation.value.messages.length - 2]?.id
     if (submittedAttachments.length > 0) {
       imageInputFiles.set(assistantMessage.id, submittedAttachments.map(attachment => attachment.file))
       void cacheInputImages(assistantMessage.id, submittedAttachments)
     }
-    prompt.value = ''
-    imageAttachments.value = []
     if (mode === 'video') updateReferenceAttachments([])
     pendingSubmits.value += 1
     let submitLockReleased = false
@@ -626,7 +593,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
 
     try {
       if (mode === 'chat') {
-        await executeChatSubmission(apiKey, text, submittedAttachments, assistantMessage, justAddedUserID, requestController)
+        await executeChatSubmission(apiKey, text, submittedAttachments, submittedDocuments, assistantMessage, justAddedUserID, requestController)
       } else if (mode === 'image') {
         await executeImageSubmission(apiKey, text, submittedAttachments, assistantMessage)
       } else {
@@ -639,10 +606,13 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
         : mode === 'chat'
           ? 'chat completion failed'
           : 'image generation failed'
+      if (error instanceof ChatFileReadError) {
+        chatAttachments.attachmentRejection.value = { name: error.message, reason: 'unreadable', limit: 0 }
+      }
       const errorCode = classifyMediaStudioError(error)
-      const message = errorCode === 'network' ? '' : mediaStudioErrorMessage(error, fallback)
+      const message = errorCode === 'network' || error instanceof ChatFileReadError ? '' : mediaStudioErrorMessage(error, fallback)
       submitError.value = message
-      patchAssistantMessage(assistantMessage.id, {
+      patchMessage(assistantMessage.id, {
         status: 'failed',
         error: message,
         errorCode,
@@ -680,7 +650,10 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
   async function retryMessage(message: MediaStudioMessage) {
     const hasPrompt = Boolean(message.prompt.trim())
     if (!hasPrompt && message.mode !== 'chat') return
+    if (message.mode === 'chat' && (isChatStreaming.value || chatAttachments.preparing.value)) return
+    const sessionID = conversation.value.id
     await selectMode(message.mode)
+    if (isDisposed() || selectedModeId.value !== message.mode || conversation.value.id !== sessionID) return
     model.value = message.model || defaultModelForMode(message.mode)
     if (message.attributes) attributeValues.value = { ...message.attributes }
     if (message.mode === 'image') {
@@ -693,8 +666,18 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
       imageAttachments.value = await restoreImageAttachments(message)
     } else if (message.mode === 'chat') {
       if (message.reasoningEffort) chatReasoningEffort.value = message.reasoningEffort
-      imageAttachments.value = await restoreImageAttachments(message)
-      if (!hasPrompt && imageAttachments.value.length === 0) return
+      const index = conversation.value.messages.findIndex(item => item.id === message.id)
+      const user = conversation.value.messages[index - 1]
+      if (user?.role !== 'user' || user.mode !== 'chat' || user.prompt !== message.prompt) return
+      const documents = await chatAttachments.restoreDocuments(user.inputDocuments ?? [])
+      if (!documents) return
+      const images = await restoreImageAttachments(message)
+      if (!hasPrompt && !images.length && !documents.length) return
+      if (conversation.value.id !== sessionID || selectedModeId.value !== 'chat' ||
+        conversation.value.messages[index - 1]?.id !== user.id || conversation.value.messages[index]?.id !== message.id) return
+      chatAttachments.attachmentRejection.value = chatAttachments.validate(images, documents)
+      if (chatAttachments.attachmentRejection.value) return
+      return submitPrompt({ message, documents, images })
     } else {
       resolution.value = normalizeResolution(message.resolution)
       videoAspectRatio.value = normalizeVideoAspectRatio(message.aspectRatio)

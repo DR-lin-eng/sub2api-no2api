@@ -776,6 +776,7 @@ export function mediaStudioErrorStatus(error: unknown): number | undefined {
 export type MediaStudioChatContentPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string } }
+  | { type: 'file'; file: { filename: string; file_data: string } }
 
 export interface MediaStudioChatRequestMessage {
   role: 'system' | 'user' | 'assistant'

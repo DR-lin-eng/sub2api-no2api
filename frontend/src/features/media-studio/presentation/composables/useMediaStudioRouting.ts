@@ -20,10 +20,13 @@ import {
   type ModelAttributeRenderMode,
   type ModelAttributeValues,
 } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
-import type {
-  MediaStudioImageAttachment,
-  MediaStudioImageAttachmentLimits,
-  MediaStudioReferenceLimits,
+import {
+  MEDIA_STUDIO_MAX_IMAGE_ATTACHMENTS,
+  MEDIA_STUDIO_MAX_IMAGE_FILE_BYTES,
+  MEDIA_STUDIO_MAX_IMAGE_TOTAL_BYTES,
+  type MediaStudioImageAttachment,
+  type MediaStudioImageAttachmentLimits,
+  type MediaStudioReferenceLimits,
 } from '@/features/media-studio/presentation/composables/useMediaStudioAttachments'
 import {
   useMediaStudioPreview,
@@ -204,9 +207,10 @@ export function useMediaStudioRouting(options: UseMediaStudioRoutingOptions) {
 
   const imageAttachmentLimits = computed<MediaStudioImageAttachmentLimits>(() => {
     const limits = activeModelLimits.value
-    const maxFiles = limits.maxFiles.image
-    const maxFileSizeBytes = limits.maxFileSizeMB.image * 1024 * 1024
-    return { maxFiles, maxFileSizeBytes, maxTotalBytes: maxFiles * maxFileSizeBytes }
+    const maxFiles = selectedModeId.value === 'chat' && !mediaStudioKindEnabled(limits, 'image')
+      ? 0 : Math.min(limits.maxFiles.image, MEDIA_STUDIO_MAX_IMAGE_ATTACHMENTS)
+    const maxFileSizeBytes = Math.min(limits.maxFileSizeMB.image * 1024 * 1024, MEDIA_STUDIO_MAX_IMAGE_FILE_BYTES)
+    return { maxFiles, maxFileSizeBytes, maxTotalBytes: Math.min(maxFiles * maxFileSizeBytes, MEDIA_STUDIO_MAX_IMAGE_TOTAL_BYTES) }
   })
 
   const referenceLimits = computed<MediaStudioReferenceLimits>(() => ({
