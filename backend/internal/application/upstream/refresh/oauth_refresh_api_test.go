@@ -849,6 +849,10 @@ func TestNewOAuthRefreshAPI_ZeroTTLUsesDefault(t *testing.T) {
 }
 
 func TestIsInvalidGrantError(t *testing.T) {
+	for _, status := range []int{400, 429, 503} {
+		err := gatewayprotocol.OpenAIAuthenticatedError(502, "OPENAI_OAUTH_TOKEN_REFRESH_FAILED", "refresh failed", status, nil, []byte(`{"error":"invalid_grant"}`))
+		require.Equal(t, status == 400, isInvalidGrantError(err))
+	}
 	require.True(t, isInvalidGrantError(errors.New("invalid_grant: token revoked")))
 	require.True(t, isInvalidGrantError(errors.New("INVALID_GRANT")))
 	require.False(t, isInvalidGrantError(errors.New("invalid_client")))

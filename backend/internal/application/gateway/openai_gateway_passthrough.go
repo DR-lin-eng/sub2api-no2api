@@ -96,6 +96,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			budget,
 			replaySafe,
 		)
+		if IsOpenAIDispatchStopped(err) {
+			return result, err
+		}
 		err = normalizeOpenAIPassthroughRetrySafety(err, replaySafe)
 		if err != nil && replaySafe {
 			if retry, retryErr := s.retryOpenAIHTTP200Failure(ctx, c, account, body, canonicalImageIntentBody, nil, err); retryErr != nil {
@@ -367,7 +370,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	}
 	openAIAuthRecoveryTried := false
 	for {
-		upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
+		upstreamCtx, releaseUpstreamCtx := detachOpenAIUpstreamContext(ctx, account)
 		var headerGuard *openAIFirstOutputHeaderGuard
 		if firstOutputTimeout > 0 {
 			upstreamCtx, headerGuard = newOpenAIFirstOutputHeaderGuard(
@@ -412,6 +415,12 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 
 		upstreamStart := time.Now()
 		resp, err = s.doOpenAIResponsesWithCompressionRecovery(ctx, c, upstreamReq, proxyURL, account, reqStream, canonicalImageIntentBody, budget)
+		if IsOpenAIDispatchStopped(err) || isOpenAIOAuthPrincipalChangedError(err) {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			return nil, err
+		}
 		ops.SetOpsLatencyMs(c, domain.OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		if headerGuard != nil && headerGuard.stopHeaderWait() {
 			if resp != nil && resp.Body != nil {
@@ -462,6 +471,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 		// passthrough error handling sees the same response after recovery fails.
 		probeBody := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
+		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, probeBody); denied != nil {
+			return nil, denied
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(probeBody))
 		if agentTaskRecoveryTried != nil && !*agentTaskRecoveryTried && s.isAgentIdentityAccount(ctx, account) && openaiupstream.IsAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, probeBody) {
 			*agentTaskRecoveryTried = true
@@ -474,7 +486,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 		if !openAIAuthRecoveryTried && s.openAITokenProvider != nil &&
 			shouldRefreshOpenAIOAuth401(account, resp.StatusCode, probeBody) {
 			openAIAuthRecoveryTried = true
-			if refreshedToken, refreshErr := s.tryRefreshOpenAIRequestToken(ctx, account); refreshErr != nil {
+			if refreshedToken, refreshErr := s.tryRefreshOpenAIRequestToken(ctx, c, account, "http_passthrough"); refreshErr != nil {
 				return nil, refreshErr
 			} else if refreshedToken != "" {
 				_ = resp.Body.Close()
@@ -2220,7 +2232,13 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			}
 			failureEnvelopeMessage := ""
 			isFailureEnvelope := eventType == "response.failed"
-			if eventType == "error" {
+			if (isFailureEnvelope || eventType == "error") && isOpenAIWorkspaceIPEvent(account, dataBytes) {
+				s.ParseSSEUsageBytes(dataBytes, usage)
+				dataBytes = openAIWorkspaceIPClientEvent(dataBytes)
+				trimmedData = string(dataBytes)
+				line = "data: " + trimmedData
+				failureEnvelopeMessage, isFailureEnvelope = OpenAIWorkspaceIPDeniedMessage, true
+			} else if eventType == "error" {
 				failureEnvelopeMessage = extractOpenAISSEErrorMessage(dataBytes)
 				isFailureEnvelope = openAIStreamFailureIsExplicitlyRetryable(dataBytes, failureEnvelopeMessage)
 			}
@@ -2655,6 +2673,9 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSONWithAccount(
 	bodyText := string(body)
 	captureOpenAICodexTurnStateFromSSE(resp.Header, bodyText)
 	if failurePayload, failure := extractOpenAISSEFailureEvent(bodyText); failure {
+		if denied := openAIEventWorkspaceIPFailure(account, failurePayload, resp.Header); denied != nil {
+			return nil, denied
+		}
 		if policyErr, handled := writeOpenAIUpstreamPolicyError(c, resp.StatusCode, failurePayload); handled {
 			return nil, policyErr
 		}

@@ -6,9 +6,9 @@ import (
 	"net/url"
 	"strings"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
-	"github.com/tidwall/gjson"
 )
 
 func (s *openaiOAuthService) ExchangeSIWCCode(ctx context.Context, code, codeVerifier, redirectURI, proxyURL, clientID string) (*openai.TokenResponse, error) {
@@ -29,13 +29,16 @@ func (s *openaiOAuthService) RefreshSIWCToken(ctx context.Context, refreshToken,
 }
 
 func (s *openaiOAuthService) requestSIWCToken(ctx context.Context, form url.Values, proxyURL string, requireIDToken bool) (*openai.TokenResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	clientID := strings.TrimSpace(form.Get("client_id"))
 	if clientID == "" || clientID == openai.SIWCDynamicClientID {
 		return nil, infraerrors.BadRequest("OPENAI_SIWC_CLIENT_ID_REQUIRED", "SIWC requires the issued client_id")
 	}
 	client, err := createOpenAIReqClientForContext(ctx, proxyURL)
 	if err != nil {
-		return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_OAUTH_CLIENT_INIT_FAILED", "create HTTP client: %v", err)
+		return nil, infraerrors.New(http.StatusBadGateway, "OPENAI_OAUTH_CLIENT_INIT_FAILED", "create OpenAI OAuth HTTP client failed")
 	}
 	endpoint := s.siwcTokenURL
 	if endpoint == "" {
@@ -47,24 +50,16 @@ func (s *openaiOAuthService) requestSIWCToken(ctx context.Context, form url.Valu
 		SetHeader("Accept", "application/json").
 		SetFormDataFromValues(form).SetSuccessResult(&token).Post(endpoint)
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		if shouldReturnOpenAINoProxyHint(ctx, proxyURL, err) {
 			return nil, newOpenAINoProxyHintError(err)
 		}
-		return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_OAUTH_REQUEST_FAILED", "SIWC token request failed: %v", err)
+		return nil, infraerrors.New(http.StatusBadGateway, "OPENAI_OAUTH_REQUEST_FAILED", "SIWC token request failed")
 	}
 	if !resp.IsSuccessState() {
-		// Preserve known OAuth codes for the existing permanent-failure and
-		// refresh-race recovery policies without including token-bearing bodies.
-		code := gjson.Get(resp.String(), "error.code").String()
-		if code == "" {
-			code = gjson.Get(resp.String(), "error").String()
-		}
-		switch code {
-		case "invalid_grant", "invalid_client", "unauthorized_client", "invalid_refresh_token", "token_expired", "refresh_token_reused", "refresh_token_invalidated", "app_session_terminated", "access_denied", "invalid_scope":
-		default:
-			code = "oauth_error"
-		}
-		return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_SIWC_TOKEN_FAILED", "SIWC token request failed: status %d, code %s", resp.StatusCode, code)
+		return nil, gatewayprotocol.OpenAIAuthenticatedError(http.StatusBadGateway, "OPENAI_SIWC_TOKEN_FAILED", "SIWC token request failed", resp.StatusCode, resp.Header, resp.Bytes())
 	}
 	if err := openai.ValidateSIWCTokenResponse(&token, requireIDToken); err != nil {
 		return nil, infraerrors.New(http.StatusBadGateway, "OPENAI_SIWC_GRANT_INVALID", err.Error())

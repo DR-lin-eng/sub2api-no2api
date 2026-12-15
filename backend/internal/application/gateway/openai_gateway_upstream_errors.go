@@ -463,6 +463,9 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	requestedModel ...string,
 ) (*domain.OpenAIForwardResult, error) {
 	body := s.readUpstreamErrorBody(resp)
+	if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, body); denied != nil {
+		return nil, denied
+	}
 	body = s.redactAgentIdentitySensitiveBody(context.Background(), account, body)
 	MarkOpenAIVerificationRecommendation(c, body, resp.StatusCode)
 	requestCtx := context.Background()

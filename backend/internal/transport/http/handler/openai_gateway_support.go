@@ -247,6 +247,13 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		h.handleFailoverExhaustedSimple(c, http.StatusBadGateway, streamStarted)
 		return
 	}
+	if failoverErr.Reason == gatewaycore.OpenAIWorkspaceIPDeniedReason {
+		ops.SetOpsUpstreamError(c, failoverErr.StatusCode, gatewaycore.OpenAIWorkspaceIPDeniedMessage, "")
+		copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)
+		h.handleStreamingAwareErrorWithCode(c, http.StatusForbidden, "permission_error",
+			string(gatewaycore.OpenAIWorkspaceIPDeniedReason), gatewaycore.OpenAIWorkspaceIPDeniedMessage, streamStarted, false)
+		return
+	}
 	if failoverErr.Reason == gatewaycore.OpenAIResponsesToolsUnsupportedReason {
 		h.handleStreamingAwareError(c, failoverErr.ClientStatusCode, "invalid_request_error", failoverErr.ClientMessage, streamStarted)
 		return
@@ -487,6 +494,25 @@ func (h *OpenAIGatewayHandler) mapUpstreamError(statusCode int) (int, string, st
 	default:
 		return http.StatusBadGateway, "upstream_error", "Upstream request failed"
 	}
+}
+
+// A canceled or expired request that never reached the transport is not a
+// failed upstream attempt. Leave account health and retry accounting alone.
+func (h *OpenAIGatewayHandler) handleOpenAIDispatchStop(c *gin.Context, err error, streamStarted, anthropic bool) bool {
+	if !gatewaycore.IsOpenAIDispatchStopped(err) {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || c.Request.Context().Err() == context.Canceled {
+		return true
+	}
+	const message = "Request expired before dispatch"
+	streamStarted = streamStarted || c.Writer.Written()
+	if anthropic {
+		h.anthropicStreamingAwareError(c, http.StatusRequestTimeout, "timeout_error", message, streamStarted)
+	} else {
+		h.handleStreamingAwareErrorWithCode(c, http.StatusRequestTimeout, "timeout_error", "request_expired_before_dispatch", message, streamStarted, false)
+	}
+	return true
 }
 
 // handleStreamingAwareError handles errors that may occur after streaming has started
@@ -821,6 +847,10 @@ func openAIWSNextAttemptMessage(current, retryPayload []byte, retryCurrentTurn b
 func closeOpenAIWSFailoverExhausted(conn *coderws.Conn, failoverErr *domain.UpstreamFailoverError) {
 	if failoverErr == nil {
 		closeOpenAIClientWS(conn, coderws.StatusInternalError, "upstream websocket proxy failed")
+		return
+	}
+	if failoverErr.Reason == gatewaycore.OpenAIWorkspaceIPDeniedReason {
+		closeOpenAIClientWS(conn, coderws.StatusPolicyViolation, gatewaycore.OpenAIWorkspaceIPDeniedMessage)
 		return
 	}
 	if failoverErr.Stage == domain.GatewayFailureStageAccountAuth {

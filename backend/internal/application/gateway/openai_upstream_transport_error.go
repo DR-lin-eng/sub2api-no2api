@@ -99,6 +99,9 @@ func waitOpenAITransportRetry(ctx context.Context, delay time.Duration) error {
 }
 
 func (s *OpenAIGatewayService) handleOpenAIUpstreamTransportError(ctx context.Context, c *gin.Context, account *domain.Account, err error, passthrough bool) error {
+	if IsOpenAIDispatchStopped(err) || isOpenAIOAuthPrincipalChangedError(err) {
+		return err
+	}
 	if limited := openAIOAuthGatewayRateLimitFailover(err); limited != nil {
 		return limited
 	}

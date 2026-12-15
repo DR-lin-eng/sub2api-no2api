@@ -37,13 +37,17 @@
 
 只有选择工作区范围才调用工作区模型查询，不依据未知套餐名猜测权限。上游 401/403/404/503 显示资源不可用，不能解释为零用量。其他错误和分页中断显示查询失败，保留已有结果。
 
+同一次查询的分页、并行批次与写缓存前都核对凭据所属账号和用户。查询途中更换身份会中止旧查询。
+线程查询收到带有效 `Retry-After` 的 503 时暂停拆批，保留资源不可用状态，并把刷新间隔提高至上游要求的等待时间。
+单次额度查询、重置和用量查询的错误信封保留已校验的上游状态、错误码与退避提示。
+
 缓存按账号、凭据和出口隔离，最多 512 项，相同并发查询合并。Token、点数、美元和额度百分比保持独立；micros 金额展示时除以一百万，basis points 展示百分数时除以一百。`data_as_of`、`data_freshness_ts` 与查询时间分别显示。完整明细可展开，包含未知新字段与会话分组。
 
 余额曲线最多采样 64 点，在观测之间沿用上次余额，仅在能推断重置时估计恢复满额，明确标为近似曲线。Top Chats 需要提供真实会话 ID：网关没有 Codex 客户端的本地 root chat/子代理目录，不会把本站 request ID 当成 thread ID。每行可提供主会话与逗号分隔的 descendant ID；界面可按 5h、周额度或余额消耗排序。
 
 ## 实现与验证
 
-- 后端协议、连接和资源查询：`backend/internal/application/service/openai_usage*`。
+- 后端协议、连接和资源查询：`backend/internal/application/upstream/openai/openai_usage*`。
 - 管理入口：`backend/internal/transport/http/handler/admin/openai_usage.go` 与 admin routes，复用管理员认证和 Origin 检查。
 - 前端：`frontend/src/features/admin-accounts/` 中的 usage datasource、composables、额度卡和详情组件。
 

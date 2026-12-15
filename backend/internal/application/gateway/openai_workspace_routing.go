@@ -82,6 +82,9 @@ func (s *OpenAIGatewayService) resolveOpenAIWorkspaceRouting(
 	}
 
 	credentialAccount, err := gatewayprotocol.ResolveCredentialAccount(ctx, s.accountRepo, account)
+	if stopped := checkOpenAIDispatch(ctx); stopped != nil {
+		return nil, stopped
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: resolve credential account", errOpenAIWorkspaceRoutingUnavailable)
 	}
@@ -93,7 +96,7 @@ func (s *OpenAIGatewayService) resolveOpenAIWorkspaceRouting(
 	// so a rotated token cannot keep a durable connection or workspace route
 	// attached to the previous principal.
 	if err := openaiupstream.ValidateOpenAIOAuthRequestPrincipal(credentialAccount, accessToken); err != nil {
-		return nil, fmt.Errorf("%w: token principal changed", errOpenAIWorkspaceRoutingUnavailable)
+		return nil, err
 	}
 	chatGPTAccountID, accountChanged := openaiupstream.OpenAIWorkspaceRoutingAccountID(credentialAccount, accessToken)
 	if accountChanged {
@@ -113,7 +116,7 @@ func (s *OpenAIGatewayService) resolveOpenAIWorkspaceRouting(
 	}
 
 	flightKey := fmt.Sprintf("%d:%x:%s", credentialAccount.ID, tokenDigest, chatGPTAccountID)
-	value, err, _ := s.openAIWorkspaceRoutingSF.Do(flightKey, func() (any, error) {
+	value, err := shareOpenAIPreparation(ctx, &s.openAIWorkspaceRoutingSF, flightKey, func() (any, error) {
 		if cached, ok := s.loadOpenAIWorkspaceRouting(credentialAccount.ID, tokenDigest, chatGPTAccountID); ok {
 			return cached, nil
 		}
@@ -124,6 +127,9 @@ func (s *OpenAIGatewayService) resolveOpenAIWorkspaceRouting(
 			accessToken,
 			chatGPTAccountID,
 		)
+		if stopped := checkOpenAIDispatch(ctx); stopped != nil {
+			return nil, stopped
+		}
 		var expiresAt time.Time
 		if errors.Is(discoverErr, errOpenAIWorkspaceRoutingDiscoveryDenied) {
 			// A Codex bearer can be accepted by Responses while WHAM discovery
@@ -153,6 +159,9 @@ func (s *OpenAIGatewayService) resolveOpenAIWorkspaceRouting(
 		})
 		return routing, nil
 	})
+	if IsOpenAIDispatchStopped(err) {
+		return nil, err
+	}
 	if err != nil {
 		slog.Warn("openai workspace routing discovery failed",
 			"account_id", account.ID,
@@ -219,6 +228,9 @@ func (s *OpenAIGatewayService) discoverOpenAIWorkspaceRouting(
 	}
 	resp, err := s.doAccountHTTPUpstream(req, proxyURL, routeAccount)
 	if err != nil {
+		if IsOpenAIDispatchStopped(err) || isOpenAIOAuthPrincipalChangedError(err) {
+			return openAIWorkspaceRouting{}, err
+		}
 		return openAIWorkspaceRouting{}, fmt.Errorf("%w: discovery request failed", errOpenAIWorkspaceRoutingUnavailable)
 	}
 	if resp == nil {
@@ -231,6 +243,9 @@ func (s *OpenAIGatewayService) discoverOpenAIWorkspaceRouting(
 	}
 	if len(body) > gatewayprotocol.OpenAIWorkspaceRoutingBodyLimit {
 		return openAIWorkspaceRouting{}, fmt.Errorf("%w: discovery response is too large", errOpenAIWorkspaceRoutingUnavailable)
+	}
+	if denied := openAIWorkspaceIPFailure(credentialAccount, resp.StatusCode, resp.Header, body); denied != nil {
+		return openAIWorkspaceRouting{}, denied
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return openAIWorkspaceRouting{}, fmt.Errorf("%w: %w (HTTP %d)", errOpenAIWorkspaceRoutingUnavailable, errOpenAIWorkspaceRoutingDiscoveryDenied, resp.StatusCode)
@@ -393,8 +408,14 @@ func withOpenAIWorkspaceRoutingRedirectPolicy(ctx context.Context, routing *open
 	return accounttransport.WithHTTPUpstreamRedirectsDisabled(ctx)
 }
 
-func newOpenAIWorkspaceRoutingFailoverError(err error) *domain.UpstreamFailoverError {
-	_ = err
+func newOpenAIWorkspaceRoutingFailoverError(err error) error {
+	if IsOpenAIDispatchStopped(err) || isOpenAIOAuthPrincipalChangedError(err) {
+		return err
+	}
+	var failure *domain.UpstreamFailoverError
+	if errors.As(err, &failure) && failure.Reason == OpenAIWorkspaceIPDeniedReason {
+		return failure
+	}
 	return &domain.UpstreamFailoverError{
 		StatusCode:        http.StatusBadGateway,
 		Scope:             domain.GatewayFailureScopeAccount,

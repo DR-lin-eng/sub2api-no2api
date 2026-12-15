@@ -149,12 +149,12 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 			}
 			return h.gatewayService.ForwardResponsesInputTokens(attemptCtx, c, account, attemptBody)
 		}()
-		if forwardErr == nil {
+		if forwardErr == nil || h.handleOpenAIDispatchStop(c, forwardErr, false, false) {
 			return
 		}
 
 		var failoverErr *domain.UpstreamFailoverError
-		if !errors.As(forwardErr, &failoverErr) || !failoverErr.IsOpenAIOAuthGatewayRateLimit() {
+		if !errors.As(forwardErr, &failoverErr) || (failoverErr.ShouldRetryNextAccount() && !failoverErr.IsOpenAIOAuthGatewayRateLimit()) {
 			reqLog.Error("openai_input_tokens.forward_failed", zap.Int64("account_id", account.ID), zap.Error(forwardErr))
 			return
 		}
@@ -458,7 +458,7 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 			}
 			return h.gatewayService.ForwardCountTokensAsAnthropic(attemptCtx, c, account, attemptBody, defaultMappedModel)
 		}()
-		if forwardErr == nil {
+		if forwardErr == nil || h.handleOpenAIDispatchStop(c, forwardErr, false, true) {
 			return
 		}
 

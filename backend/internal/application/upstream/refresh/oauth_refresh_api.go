@@ -520,7 +520,8 @@ func (api *OAuthRefreshAPI) loadGrokDurableAccountAfterPersist(parent context.Co
 
 // isInvalidGrantError 检查错误是否为 invalid_grant
 func isInvalidGrantError(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "invalid_grant")
+	return err != nil && !gatewayprotocol.IsOpenAIRefreshTemporary(err) &&
+		strings.Contains(strings.ToLower(err.Error()), "invalid_grant")
 }
 
 // tryRecoverFromRefreshRace 在 invalid_grant 错误后尝试竞争恢复

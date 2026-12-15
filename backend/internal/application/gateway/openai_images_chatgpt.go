@@ -62,7 +62,7 @@ func (s *OpenAIGatewayService) forwardChatGPTAppImagesAttempt(ctx context.Contex
 			return nil, &domain.OpenAIImagesUpstreamError{StatusCode: 400, ErrorType: "invalid_request_error", Message: "ChatGPT App images require image-count pricing because the App does not guarantee image token usage. Use legacy images for token pricing."}
 		}
 	}
-	upstreamCtx, release := detachUpstreamContext(ctx)
+	upstreamCtx, release := detachOpenAIUpstreamContext(ctx, account)
 	defer release()
 	upstreamCtx, cancel := context.WithTimeout(upstreamCtx, 15*time.Minute)
 	defer cancel()
@@ -96,6 +96,10 @@ func (s *OpenAIGatewayService) forwardChatGPTAppImagesAttempt(ctx context.Contex
 	prompt = chatGPTAppImagePrompt(parsed, prompt)
 	for i := 0; i < count; i++ {
 		if len(results) >= count {
+			break
+		}
+		if err := checkOpenAIDispatch(ctx); err != nil {
+			generationErr = err
 			break
 		}
 		timezone := "UTC"
@@ -217,6 +221,9 @@ func validateChatGPTAppImageOptions(parsed *OpenAIImagesRequest) error {
 }
 
 func chatGPTAppImageFailure(err error) error {
+	if IsOpenAIDispatchStopped(err) {
+		return err
+	}
 	if err == nil {
 		err = fmt.Errorf("ChatGPT returned no image output")
 	}

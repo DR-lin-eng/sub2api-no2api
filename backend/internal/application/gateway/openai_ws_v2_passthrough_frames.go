@@ -19,6 +19,7 @@ import (
 
 type openAIWSClientFrameConn struct {
 	conn                 *coderws.Conn
+	account              *domain.Account
 	controlCtx           context.Context
 	interTurnIdleTimeout time.Duration
 	interTurnStarted     chan struct{}
@@ -176,7 +177,11 @@ func (c *openAIWSClientFrameConn) WriteFrame(ctx context.Context, msgType coderw
 	if msgType == coderws.MessageText {
 		eventType := gjson.GetBytes(payload, "type").Str
 		if eventType == "error" || eventType == "response.failed" {
-			payload, _ = sanitizeOpenAICapacityShedErrorForClient(payload)
+			if isOpenAIWorkspaceIPEvent(c.account, payload) {
+				payload = openAIWorkspaceIPClientEvent(payload)
+			} else {
+				payload, _ = sanitizeOpenAICapacityShedErrorForClient(payload)
+			}
 		}
 		payload = StripOpenAISafetyReviewDetails(payload, eventType)
 		if normalized, changed := normalizeCompletedImageGenerationStatus(payload); changed {

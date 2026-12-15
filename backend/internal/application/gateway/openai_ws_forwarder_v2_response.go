@@ -134,6 +134,7 @@ func (r *openAIWSResponseRelay) sendStreamEvent(message []byte, eventType string
 func (r *openAIWSResponseRelay) buildResult(reqBody map[string]any) *domain.OpenAIForwardResult {
 	return &domain.OpenAIForwardResult{
 		RequestID:                     r.responseID,
+		ResponseID:                    r.completedResponseID,
 		Usage:                         *r.usage,
 		Model:                         r.originalModel,
 		UpstreamModel:                 r.mappedModel,
@@ -195,19 +196,20 @@ func (r *openAIWSResponseRelay) finish(reqBody map[string]any) (*domain.OpenAIFo
 		r.flushStreamWriter(true)
 	}
 
-	if r.responseID != "" && r.stateStore != nil {
+	publish := !r.account.IsOpenAIOAuth() || (r.completedResponseID != "" && !r.clientDisconnected && r.cleanExit)
+	if publish && r.responseID != "" && r.stateStore != nil {
 		ttl := r.service.openAIWSResponseStickyTTL()
 		openaiws.LogOpenAIWSBindResponseAccountWarn(r.groupID, r.account.ID, r.responseID, r.stateStore.BindResponseAccount(r.ctx, r.groupID, r.responseID, r.account.ID, ttl))
 		r.stateStore.BindResponseConn(r.responseID, r.lease.ConnID(), ttl)
 	}
-	if r.stateStore != nil && r.storeDisabled && r.sessionHash != "" {
+	if publish && r.stateStore != nil && r.storeDisabled && r.sessionHash != "" {
 		r.stateStore.BindSessionConn(r.groupID, r.sessionHash, r.lease.ConnID(), r.service.OpenAIWSSessionStickyTTL())
 	}
 	if r.localFirstEventTTFTMs != nil &&
 		(r.upstreamTerminalEvent == "response.completed" || r.upstreamTerminalEvent == "response.done") {
 		r.firstTokenMs = r.localFirstEventTTFTMs
 	}
-	if r.upstreamTerminalEvent == "response.completed" || r.upstreamTerminalEvent == "response.done" {
+	if publish && (r.upstreamTerminalEvent == "response.completed" || r.upstreamTerminalEvent == "response.done") {
 		r.service.observeOpenAICodexTurnState(r.ctx, r.c, r.account, r.mappedModel, r.responseTurnState)
 	}
 	firstTokenMsValue := -1
@@ -234,7 +236,7 @@ func (r *openAIWSResponseRelay) finish(reqBody map[string]any) (*domain.OpenAIFo
 	)
 
 	result := r.buildResult(reqBody)
-	if result.SucceededForScheduling() {
+	if publish && result.SucceededForScheduling() {
 		r.service.completeCodexSimulationSuccess(r.ctx, r.c, r.account, r.responseID, r.lease.ConnID())
 	}
 	return result, nil

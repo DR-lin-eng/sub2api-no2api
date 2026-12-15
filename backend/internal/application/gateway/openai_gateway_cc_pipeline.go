@@ -97,6 +97,9 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 	upstreamMsg string,
 	upstreamModel string,
 ) *domain.UpstreamFailoverError {
+	if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, respBody); denied != nil {
+		return denied
+	}
 	// A context-window 400 cannot recover on another account. Stop before
 	// custom temporary-unschedulable rules can turn it into account failover.
 	if resp.StatusCode == http.StatusBadRequest && gatewayprotocol.IsOpenAIContextWindowError(upstreamMsg, respBody) {

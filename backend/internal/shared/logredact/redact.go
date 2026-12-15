@@ -18,6 +18,10 @@ var defaultSensitiveKeys = map[string]struct{}{
 	"access_token":       {},
 	"refresh_token":      {},
 	"id_token":           {},
+	"x-auth-token":       {},
+	"x-id-token":         {},
+	"x-session-id":       {},
+	"x-session-token":    {},
 	"client_secret":      {},
 	"password":           {},
 }
@@ -29,6 +33,10 @@ var defaultSensitiveKeyList = []string{
 	"access_token",
 	"refresh_token",
 	"id_token",
+	"x-auth-token",
+	"x-id-token",
+	"x-session-id",
+	"x-session-token",
 	"client_secret",
 	"password",
 }

@@ -10,7 +10,7 @@ export default {
   forceAccountPrewarm: 'Force Codex account prewarm',
   forceAccountPrewarmHint: 'When enabled, every OpenAI OAuth account uses Codex prewarm continuation, and newly imported or created accounts are saved with it enabled.',
   prewarmRoleRewrite: 'Send user messages as developer in prewarm continuation',
-  prewarmRoleRewriteHint: 'On by default to improve cache hits. When off, continuation requests keep the caller\'s original roles, which helps diagnose an upstream that closes the WebSocket early.',
+  prewarmRoleRewriteHint: 'New configurations keep the original roles by default. Enabling this sends text-only user messages with the higher-priority developer role. Check your saved setting after upgrading.',
   turnStateAutoReplay: 'Automatically monitor and replay Turn State',
   turnStateAutoReplayHint: 'Only watched models are monitored. States matching the target length are stored per account and upstream model. After 45 minutes without a fresh state, probes use the account route by default. Enable proxy racing separately when needed. Expiry is estimated as issuance plus one hour, or capture plus one hour if parsing fails.',
   turnStateProxyProbe: 'Enable proxy probe racing',

@@ -112,6 +112,9 @@ func (p *OpenAITokenProvider) SetAccountRuntimeBlocker(blocker scheduler.Account
 // expires_at may still be in the future when OpenAI revokes a token early, so
 // the ordinary RefreshIfNeeded expiry gate cannot be used for this path.
 func (p *OpenAITokenProvider) RefreshAfterUnauthorized(ctx context.Context, account *domain.Account) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if p == nil || account == nil {
 		return errors.New("openai token provider is not configured")
 	}
@@ -139,7 +142,13 @@ func (p *OpenAITokenProvider) RefreshAfterUnauthorized(ctx context.Context, acco
 		}
 	}
 
-	result, err := p.refreshAPI.RefreshNow(ctx, account, p.executor)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	result, err := p.refreshAPI.RefreshNow(ctx, account, openAIRequestRefreshExecutor{p.executor, expectedAccount})
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
 	if err != nil {
 		p.metrics.refreshFailure.Add(1)
 		p.metrics.touchNow()
@@ -161,7 +170,7 @@ func (p *OpenAITokenProvider) RefreshAfterUnauthorized(ctx context.Context, acco
 		if strings.TrimSpace(token) == "" {
 			return errors.New("openai token refresh lock released without a cached token")
 		}
-		return validateOpenAIOAuthAccessToken(expectedAccount, token)
+		return p.validateWaitedToken(ctx, expectedAccount, token)
 	}
 
 	refreshedAccount := result.Account
@@ -212,6 +221,9 @@ func (p *OpenAITokenProvider) ensureMetrics() {
 
 // GetAccessToken returns a valid access_token.
 func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domain.Account) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	p.ensureMetrics()
 	if account == nil {
 		return "", errors.New("account is nil")
@@ -224,17 +236,23 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 
 	// 1) Try cache first.
 	if p.tokenCache != nil {
-		if token, err := p.tokenCache.GetAccessToken(ctx, cacheKey); err == nil && strings.TrimSpace(token) != "" {
-			if err := ValidateOpenAIOAuthRequestPrincipal(account, token); err != nil {
+		token, err := p.tokenCache.GetAccessToken(ctx, cacheKey)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
+		if err == nil && strings.TrimSpace(token) != "" {
+			owner, err := p.cachedTokenOwner(ctx, account, token)
+			if err != nil {
 				return "", err
 			}
 			// A cache entry from an older process can outlive the JWT's exp.
 			// Re-enter the locked refresh path inside the desktop's 5m window.
-			expiresAt := gatewayprotocol.OpenAIOAuthAccessTokenExpiresAt(account, token)
+			expiresAt := gatewayprotocol.OpenAIOAuthAccessTokenExpiresAt(owner, token)
 			if expiresAt == nil || time.Until(*expiresAt) > openAITokenRefreshSkew || account.IsOpenAIPersonalAccessToken() {
 				slog.Debug("openai_token_cache_hit", "account_id", account.ID)
 				return token, nil
 			}
+			account = owner
 		} else if err != nil {
 			slog.Warn("openai_token_cache_get_failed", "account_id", account.ID, "error", err)
 		}
@@ -262,14 +280,23 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 		p.metrics.refreshRequests.Add(1)
 		p.metrics.touchNow()
 
-		result, err := p.refreshAPI.RefreshIfNeeded(ctx, account, p.executor, openAITokenRefreshSkew)
+		executor := openAIRequestRefreshExecutor{p.executor, expectedAccount}
+		result, err := p.refreshAPI.RefreshIfNeeded(ctx, account, executor, openAITokenRefreshSkew)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
 		if err != nil {
-			if p.refreshPolicy.OnRefreshError == domain.ProviderRefreshErrorReturn {
+			var failure *domain.UpstreamFailoverError
+			if errors.As(err, &failure) || p.refreshPolicy.OnRefreshError == domain.ProviderRefreshErrorReturn ||
+				gatewayprotocol.IsOpenAIRefreshWorkspaceIPDenied(err) ||
+				(gatewayprotocol.IsOpenAIRefreshTemporary(err) && expiresAt != nil && !time.Now().Before(*expiresAt)) {
 				return "", err
 			}
 			slog.Warn("openai_token_refresh_failed", "account_id", account.ID, "error", err)
 			p.metrics.refreshFailure.Add(1)
 			refreshFailed = true
+		} else if result == nil {
+			return "", errors.New("openai token refresh returned no result")
 		} else if result.LockHeld {
 			if p.refreshPolicy.OnLockHeld == domain.ProviderLockHeldWaitForCache {
 				p.metrics.lockContention.Add(1)
@@ -280,22 +307,18 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 				}
 				if strings.TrimSpace(token) != "" {
 					slog.Debug("openai_token_cache_hit_after_wait", "account_id", account.ID)
-					if err := validateOpenAIOAuthAccessToken(expectedAccount, token); err != nil {
+					if err := p.validateWaitedToken(ctx, expectedAccount, token); err != nil {
 						return "", err
 					}
 					return token, nil
 				}
 			}
-		} else if result.Refreshed {
-			if err := ValidateOpenAIOAuthRefreshPrincipal(expectedAccount, result.Account); err != nil {
-				return "", err
-			}
-			p.metrics.refreshSuccess.Add(1)
-			account = result.Account
-			expiresAt = gatewayprotocol.OpenAIOAuthAccessTokenExpiresAt(account, account.GetOpenAIAccessToken())
 		} else {
 			if err := ValidateOpenAIOAuthRefreshPrincipal(expectedAccount, result.Account); err != nil {
 				return "", err
+			}
+			if result.Refreshed {
+				p.metrics.refreshSuccess.Add(1)
 			}
 			account = result.Account
 			expiresAt = gatewayprotocol.OpenAIOAuthAccessTokenExpiresAt(account, account.GetOpenAIAccessToken())
@@ -320,7 +343,7 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 			}
 			if strings.TrimSpace(token) != "" {
 				slog.Debug("openai_token_cache_hit_after_wait", "account_id", account.ID)
-				if err := validateOpenAIOAuthAccessToken(expectedAccount, token); err != nil {
+				if err := p.validateWaitedToken(ctx, expectedAccount, token); err != nil {
 					return "", err
 				}
 				return token, nil
@@ -342,10 +365,16 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 	// 3) Populate cache with TTL.
 	if p.tokenCache != nil {
 		latestAccount, isStale := tokenrefresh.CheckTokenVersion(ctx, account, p.accountRepo)
-		if isStale && latestAccount != nil {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		// A manual reauthorization need not advance _token_version.
+		if latestAccount != nil {
 			if err := ValidateOpenAIOAuthRefreshPrincipal(expectedAccount, latestAccount); err != nil {
 				return "", err
 			}
+		}
+		if isStale && latestAccount != nil {
 			if err := validateOpenAIOAuthAccessToken(latestAccount, latestAccount.GetOpenAIAccessToken()); err != nil {
 				return "", err
 			}
@@ -380,6 +409,9 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	return accessToken, nil
 }
 
@@ -447,6 +479,9 @@ func (p *OpenAITokenProvider) waitForTokenAfterLockRace(ctx context.Context, cac
 		p.metrics.touchNow()
 
 		token, err := p.tokenCache.GetAccessToken(ctx, cacheKey)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
 		if err == nil && strings.TrimSpace(token) != "" {
 			p.metrics.lockWaitHit.Add(1)
 			if totalWaitMs >= openAILockWarnThresholdMs {

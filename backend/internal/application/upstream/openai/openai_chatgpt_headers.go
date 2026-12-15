@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"cmp"
 	"net/http"
 	"strings"
 
@@ -9,6 +10,51 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 )
 
+type openAIOAuthPrincipal struct {
+	workspace, user, planClass string
+}
+
+func openAITokenPrincipal(token string) openAIOAuthPrincipal {
+	claims, err := openai.DecodeIDToken(strings.TrimSpace(token))
+	if err != nil || claims.OpenAIAuth == nil {
+		return openAIOAuthPrincipal{}
+	}
+	auth := claims.OpenAIAuth
+	return openAIOAuthPrincipal{
+		workspace: strings.TrimSpace(auth.ChatGPTAccountID),
+		// Use the same claim precedence as fillMissingOpenAITokenInfoFromAccessToken.
+		user:      cmp.Or(strings.TrimSpace(auth.ChatGPTUserID), strings.TrimSpace(auth.UserID)),
+		planClass: gatewayprotocol.OpenAIOAuthPlanClass(auth.ChatGPTPlanType),
+	}
+}
+
+func openAIStoredPrincipal(account *domain.Account) openAIOAuthPrincipal {
+	return openAIOAuthPrincipal{
+		workspace: strings.TrimSpace(account.GetChatGPTAccountID()),
+		user:      strings.TrimSpace(account.GetChatGPTUserID()),
+		planClass: gatewayprotocol.OpenAIOAuthPlanClass(account.GetCredential("plan_type")),
+	}
+}
+
+// Legacy imports can lack explicit account/user fields. The original token
+// can still identify a contradiction when a replacement bearer arrives.
+func openAIExpectedPrincipal(account *domain.Account) openAIOAuthPrincipal {
+	p := openAIStoredPrincipal(account)
+	if p.workspace == "" || p.user == "" || p.planClass == "" {
+		token := openAITokenPrincipal(account.GetOpenAIAccessToken())
+		p.workspace = cmp.Or(p.workspace, token.workspace)
+		p.user = cmp.Or(p.user, token.user)
+		p.planClass = cmp.Or(p.planClass, token.planClass)
+	}
+	return p
+}
+
+func (p openAIOAuthPrincipal) conflicts(other openAIOAuthPrincipal) bool {
+	return (p.workspace != "" && other.workspace != "" && !strings.EqualFold(p.workspace, other.workspace)) ||
+		(p.user != "" && other.user != "" && p.user != other.user) ||
+		openAIOAuthPlanClassesChanged(p.planClass, other.planClass)
+}
+
 // JWT claims are used only to reject a known contradictory account binding,
 // never to authenticate or grant access. Opaque tokens and tokens without an
 // account claim retain the existing upstream validation path.
@@ -16,38 +62,30 @@ func ValidateOpenAIOAuthRequestPrincipal(account *domain.Account, accessToken st
 	if account == nil || !account.IsOpenAIOAuth() || account.IsOpenAIPersonalAccessToken() || account.IsOpenAIAgentIdentity() {
 		return nil
 	}
-	_, accountChanged := OpenAIWorkspaceRoutingAccountID(account, accessToken)
-	userChanged := false
-	planChanged := false
-	if claims, err := openai.DecodeIDToken(strings.TrimSpace(accessToken)); err == nil && claims.OpenAIAuth != nil {
-		storedUser := strings.TrimSpace(account.GetCredential("chatgpt_user_id"))
-		tokenUser := strings.TrimSpace(claims.OpenAIAuth.UserID)
-		if tokenUser == "" {
-			tokenUser = strings.TrimSpace(claims.OpenAIAuth.ChatGPTUserID)
-		}
-		userChanged = storedUser != "" && tokenUser != "" && storedUser != tokenUser
-		planChanged = openAIOAuthPlanClassesChanged(gatewayprotocol.OpenAIOAuthAccountPlanClass(account), gatewayprotocol.OpenAIOAuthPlanClass(claims.OpenAIAuth.ChatGPTPlanType))
+	expected := openAIStoredPrincipal(account)
+	if accessToken != account.GetOpenAIAccessToken() {
+		expected = openAIExpectedPrincipal(account)
 	}
-	if !accountChanged && !userChanged && !planChanged {
-		return nil
+	if expected.conflicts(openAITokenPrincipal(accessToken)) {
+		return NewOpenAIOAuthPrincipalChangedError()
 	}
-	return NewOpenAIOAuthPrincipalChangedError()
+	return nil
 }
 
 // A refresh may persist a newly selected workspace for subsequent requests,
 // but it must not replay an existing turn under a different known principal.
 func ValidateOpenAIOAuthRefreshPrincipal(expected, refreshed *domain.Account) error {
-	if expected == nil || refreshed == nil || expected.ID != refreshed.ID {
+	if expected == nil || refreshed == nil || expected.ID != refreshed.ID ||
+		!refreshed.IsOpenAIOAuth() || refreshed.IsShadow() ||
+		expected.IsOpenAIAgentIdentity() != refreshed.IsOpenAIAgentIdentity() ||
+		expected.IsOpenAIPersonalAccessToken() != refreshed.IsOpenAIPersonalAccessToken() ||
+		expected.IsOpenAISIWC() != refreshed.IsOpenAISIWC() {
 		return NewOpenAIOAuthPrincipalChangedError()
 	}
-	expectedAccount, currentAccount := strings.TrimSpace(expected.GetChatGPTAccountID()), strings.TrimSpace(refreshed.GetChatGPTAccountID())
-	expectedUser, currentUser := strings.TrimSpace(expected.GetChatGPTUserID()), strings.TrimSpace(refreshed.GetChatGPTUserID())
-	if (expectedAccount != "" && currentAccount != "" && !strings.EqualFold(expectedAccount, currentAccount)) ||
-		(expectedUser != "" && currentUser != "" && expectedUser != currentUser) ||
-		openAIOAuthPlanClassesChanged(gatewayprotocol.OpenAIOAuthAccountPlanClass(expected), gatewayprotocol.OpenAIOAuthAccountPlanClass(refreshed)) {
+	if openAIExpectedPrincipal(expected).conflicts(openAIExpectedPrincipal(refreshed)) {
 		return NewOpenAIOAuthPrincipalChangedError()
 	}
-	return ValidateOpenAIOAuthRequestPrincipal(expected, refreshed.GetOpenAIAccessToken())
+	return ValidateOpenAIOAuthRequestPrincipal(refreshed, refreshed.GetOpenAIAccessToken())
 }
 
 func NewOpenAIOAuthPrincipalChangedError() *domain.UpstreamFailoverError {

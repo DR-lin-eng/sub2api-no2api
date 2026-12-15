@@ -10,10 +10,38 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 )
 
 const openAIUsageBaseURL = "https://chatgpt.com/backend-api"
+
+type usageExpectedOwnerKey struct{}
+
+func validateUsageOwner(ctx context.Context, current *domain.Account) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	expected, _ := ctx.Value(usageExpectedOwnerKey{}).(*domain.Account)
+	if expected == nil {
+		return nil
+	}
+	if ValidateOpenAIOAuthRefreshPrincipal(expected, current) != nil ||
+		!strings.EqualFold(quotaWorkspaceID(expected), quotaWorkspaceID(current)) ||
+		strings.TrimSpace(expected.GetChatGPTUserID()) != strings.TrimSpace(current.GetChatGPTUserID()) {
+		return infraerrors.Conflict("OPENAI_USAGE_ACCOUNT_CHANGED", "OpenAI usage account changed during the query")
+	}
+	return nil
+}
+
+func quotaWorkspaceID(account *domain.Account) string {
+	if id := strings.TrimSpace(account.GetChatGPTAccountID()); id != "" {
+		return id
+	}
+	// Legacy quota-only imports persisted the organization id.
+	return strings.TrimSpace(account.GetOpenAIOrganizationID())
+}
 
 // These read-only usage resources use the same credentials, proxy, IPv6 route
 // and TLS policy as quota queries. Never accept an upstream URL from the UI.
@@ -63,6 +91,9 @@ func (s *OpenAIQuotaService) usageHTTP(ctx context.Context, accountID int64, met
 	request := client.R().SetContext(callCtx).SetHeaders(headers)
 	if body != nil {
 		request.SetBodyJsonBytes(payload)
+	}
+	if err := callCtx.Err(); err != nil {
+		return 0, nil, nil, err
 	}
 	resp, err := request.Send(method, target)
 	if err != nil {

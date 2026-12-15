@@ -91,7 +91,7 @@ export function useSettingsGatewayPolicies() {
     c_level_simulation_enabled: false,
     experimental_transport_enabled: false,
     codex_prewarm_continuation_force_enabled: false,
-    codex_prewarm_role_rewrite_disabled: false,
+    codex_prewarm_role_rewrite_disabled: true,
     turn_state_replay_enabled: false,
     turn_state_auto_replay_enabled: false,
     turn_state_proxy_probe_enabled: false,

@@ -49,6 +49,7 @@ type openAIWSResponseRelay struct {
 	needModelReplace      bool
 	mappedModelBytes      []byte
 	responseID            string
+	completedResponseID   string
 	responseTurnState     string
 	firstTokenMs          *int
 	localFirstEventTTFTMs *int

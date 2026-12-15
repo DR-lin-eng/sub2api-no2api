@@ -449,7 +449,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 		// 既有 body/session/conversation 行为。身份头在 post-build 阶段统一恢复。
 		setOpenAICompatMessagesBridgeContext(c, true)
 	}
-	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(modelCtx)
+	upstreamCtx, releaseUpstreamCtx := detachOpenAIUpstreamContext(modelCtx, account)
 	var upstreamReq *http.Request
 	if account.Platform == domain.PlatformGrok {
 		upstreamReq, err = buildGrokResponsesRequest(upstreamCtx, c, account, responsesBody, token, grokCacheIdentity, s.cfg)
@@ -1376,7 +1376,7 @@ func (s *OpenAIGatewayService) runOpenAIAnthropicCompactFallbackResponsesRequest
 		body = patchedBody
 	}
 
-	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
+	upstreamCtx, releaseUpstreamCtx := detachOpenAIUpstreamContext(ctx, account)
 	var req *http.Request
 	if account.Platform == domain.PlatformGrok {
 		req, err = buildGrokResponsesRequest(upstreamCtx, c, account, body, token, "", s.cfg)

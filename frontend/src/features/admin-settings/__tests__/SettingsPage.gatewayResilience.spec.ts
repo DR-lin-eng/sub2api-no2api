@@ -147,6 +147,26 @@ describe("admin SettingsView gateway resilience, probes, and scheduler controls"
     expect(confirm).not.toHaveBeenCalled();
     confirm.mockRestore();
   });
+  it("keeps the caller roles when the server disables prewarm role rewriting", async () => {
+    getCodexSimulationSettings.mockResolvedValueOnce({
+      full_simulation_enabled: false,
+      c_level_simulation_enabled: false,
+      codex_prewarm_role_rewrite_disabled: true,
+      continuation_mode: "off",
+      state_ttl_seconds: 604800,
+      identity_secret_configured: false,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const toggle = wrapper.get('[data-testid="codex-prewarm-role-rewrite-toggle"]');
+    expect((toggle.element as HTMLInputElement).checked).toBe(false);
+    await wrapper.get('[data-testid="codex-simulation-save"]').trigger("click");
+    await flushPromises();
+    expect(updateCodexSimulationSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ codex_prewarm_role_rewrite_disabled: true }),
+    );
+  });
   it("saves Codex A/B controls and restores original behavior", async () => {
     getCodexSimulationSettings.mockResolvedValueOnce({
       full_simulation_enabled: true,

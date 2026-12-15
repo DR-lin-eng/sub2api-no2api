@@ -499,10 +499,19 @@ func TestCodexSimulationSettingsSnapshotNeverReadsDatabase(t *testing.T) {
 }
 
 func TestCodexPrewarmRoleRewriteGateFollowsAdminSettings(t *testing.T) {
-	codexsimulation.SetPrewarmRoleRewriteDisabled(false)
-	t.Cleanup(func() { codexsimulation.SetPrewarmRoleRewriteDisabled(false) })
 	repo := newCodexSimulationSettingRepo()
 	svc := NewSettingService(repo, &config.Config{})
+	fresh, err := svc.GetCodexSimulationSettings(t.Context())
+	require.NoError(t, err)
+	require.True(t, fresh.CodexPrewarmRoleRewriteDisabled)
+	require.True(t, svc.CodexSimulationSettingsSnapshot(t.Context()).CodexPrewarmRoleRewriteDisabled)
+	require.Empty(t, repo.raw(domain.SettingKeyCodexSimulationSettings))
+
+	require.NoError(t, repo.Set(t.Context(), domain.SettingKeyCodexSimulationSettings, `{"continuation_mode":"off","state_ttl_seconds":60}`))
+	legacy, err := svc.GetCodexSimulationSettings(t.Context())
+	require.NoError(t, err)
+	require.False(t, legacy.CodexPrewarmRoleRewriteDisabled)
+	require.False(t, svc.CodexSimulationSettingsSnapshot(t.Context()).CodexPrewarmRoleRewriteDisabled, "legacy rows omitted false")
 
 	enabled, err := svc.SetCodexSimulationSettings(context.Background(), &CodexSimulationSettings{
 		ContinuationMode: "off",
@@ -510,8 +519,12 @@ func TestCodexPrewarmRoleRewriteGateFollowsAdminSettings(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.False(t, enabled.CodexPrewarmRoleRewriteDisabled)
-	require.True(t, codexsimulation.PrewarmRoleRewriteEnabled(), "settings saved without the switch keep the rewrite on")
-	require.NotContains(t, repo.raw(domain.SettingKeyCodexSimulationSettings), "codex_prewarm_role_rewrite_disabled")
+	require.False(t, svc.CodexSimulationSettingsSnapshot(t.Context()).CodexPrewarmRoleRewriteDisabled)
+	require.Contains(t, repo.raw(domain.SettingKeyCodexSimulationSettings), `"codex_prewarm_role_rewrite_disabled":false`)
+	reset, err := svc.ForceDisableCodexSimulationSettings(t.Context())
+	require.NoError(t, err)
+	require.True(t, reset.CodexPrewarmRoleRewriteDisabled)
+	require.True(t, svc.CodexSimulationSettingsSnapshot(t.Context()).CodexPrewarmRoleRewriteDisabled)
 
 	disabled, err := svc.SetCodexSimulationSettings(context.Background(), &CodexSimulationSettings{
 		CodexPrewarmRoleRewriteDisabled: true,
@@ -520,7 +533,7 @@ func TestCodexPrewarmRoleRewriteGateFollowsAdminSettings(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.True(t, disabled.CodexPrewarmRoleRewriteDisabled)
-	require.False(t, codexsimulation.PrewarmRoleRewriteEnabled())
+	require.True(t, svc.CodexSimulationSettingsSnapshot(t.Context()).CodexPrewarmRoleRewriteDisabled)
 
 	loaded, err := svc.GetCodexSimulationSettings(context.Background())
 	require.NoError(t, err)

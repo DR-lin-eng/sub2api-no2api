@@ -349,7 +349,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 	if account.Platform == domain.PlatformGrok {
 		modelCtx = withGrokTeamRateLimitModel(ctx, openaiws.ResolveGrokWSUpstreamModel(account, body, originalModel))
 	}
-	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(modelCtx)
+	upstreamCtx, releaseUpstreamCtx := detachOpenAIUpstreamContext(modelCtx, account)
 	var upstreamReq *http.Request
 	if account.Platform == domain.PlatformGrok {
 		upstreamModel := openaiws.ResolveGrokWSUpstreamModel(account, body, originalModel)
@@ -410,6 +410,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 
 	if resp.StatusCode >= 400 {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, openaiws.OpenAIWSHTTPBridgeErrorBodyLimitBytes))
+		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, respBody); denied != nil {
+			return nil, denied
+		}
 		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
 		upstreamMsg := upstreamerror.SanitizeUpstreamErrorMessage(strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(respBody)))
 		if upstreamMsg == "" {
@@ -545,7 +548,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		if normalized, changed := normalizeCompletedImageGenerationStatus(upstreamMessage); changed {
 			upstreamMessage = normalized
 		}
-		eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
+		eventType, eventResponseID, response := openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
 		if account.Platform == domain.PlatformOpenAI {
 			if eventType == openAIStreamKeepaliveEventType && !wroteDownstream {
 				// WebSocket pings already keep the client alive.
@@ -553,7 +556,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 			}
 			if eventType == "" && openAIResponsesCapacityFailure(upstreamMessage) {
 				upstreamMessage, _ = normalizeOpenAIResponsesErrorEvent(upstreamMessage)
-				eventType, eventResponseID, _ = openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
+				eventType, eventResponseID, response = openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
 			}
 		}
 		createdAtStamper.Observe(upstreamMessage, eventType)
@@ -589,6 +592,12 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 			openaiws.ParseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &usage)
 		}
 		if eventType == "error" || eventType == "response.failed" {
+			if isOpenAIWorkspaceIPEvent(account, upstreamMessage) {
+				if !wroteDownstream {
+					return nil, newOpenAIWorkspaceIPFailure(resp.Header)
+				}
+				upstreamMessage = openAIWorkspaceIPClientEvent(upstreamMessage)
+			}
 			markOpenAICyberPolicyEvent(c, upstreamMessage, http.StatusOK, &usage)
 		}
 		imageCounter.AddSSEData(upstreamMessage)
@@ -741,7 +750,14 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 				firstTokenMsValue,
 				clientDisconnected,
 			)
-			return resultWithUsage(), nil
+			result := resultWithUsage()
+			if account.IsOpenAIOAuth() && !clientDisconnected {
+				result.ResponseID = openAIWSCompletedParentID(upstreamTerminalEvent, response)
+				if result.ResponseID != "" {
+					result.RequestID = result.ResponseID
+				}
+			}
+			return result, nil
 		}
 	}
 	if err := scanner.Err(); err != nil {

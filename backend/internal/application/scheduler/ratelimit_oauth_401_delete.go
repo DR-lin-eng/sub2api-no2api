@@ -48,7 +48,8 @@ func markOAuth401CleanupAttempted(ctx context.Context) bool {
 // credential CAS miss means a concurrent reauthorization won; the stale request
 // still fails over without mutating the newly authorized account.
 func (s *RateLimitService) TryAutoDeleteOAuthAccountOnAuthError(ctx context.Context, account *domain.Account, statusCode int, responseBody []byte) bool {
-	if s == nil || account == nil || account.Type != domain.AccountTypeOAuth || account.IsCredentialShadow() {
+	if s == nil || account == nil || account.Type != domain.AccountTypeOAuth || account.IsCredentialShadow() ||
+		gatewayprotocol.IsOpenAIWorkspaceIPDenied(account, statusCode, responseBody) {
 		return false
 	}
 	if statusCode != http.StatusUnauthorized &&

@@ -169,6 +169,9 @@ func (s *OpenAIGatewayService) handleSSEToJSONWithAccount(
 	markOpenAIVerificationRecommendationFromBody(c, body, resp.StatusCode)
 	captureOpenAICodexTurnStateFromSSE(resp.Header, bodyText)
 	if failurePayload, failure := extractOpenAISSEFailureEvent(bodyText); failure {
+		if denied := openAIEventWorkspaceIPFailure(account, failurePayload, resp.Header); denied != nil {
+			return nil, denied
+		}
 		if policyErr, handled := writeOpenAIUpstreamPolicyError(c, resp.StatusCode, failurePayload); handled {
 			return nil, policyErr
 		}

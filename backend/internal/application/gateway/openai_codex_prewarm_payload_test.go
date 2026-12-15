@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -85,7 +85,7 @@ func TestApplyCodexPrewarmContinuationPayloadPreservesStructuredHistory(t *testi
 		"generate":     false,
 	}
 
-	rewritten := openaiws.ApplyCodexPrewarmContinuationPayload(payload, " resp_native ")
+	rewritten := openaiws.ApplyCodexPrewarmContinuationPayload(payload, " resp_native ", true)
 
 	require.Equal(t, 2, rewritten)
 	require.Equal(t, "resp_native", payload["previous_response_id"])
@@ -121,8 +121,6 @@ func TestApplyCodexPrewarmContinuationPayloadPreservesStructuredHistory(t *testi
 }
 
 func TestApplyCodexPrewarmContinuationPayloadKeepsRolesWhenRewriteDisabled(t *testing.T) {
-	codexsimulation.SetPrewarmRoleRewriteDisabled(true)
-	t.Cleanup(func() { codexsimulation.SetPrewarmRoleRewriteDisabled(false) })
 	payload := map[string]any{
 		"input": []any{
 			map[string]any{"type": "message", "role": "user", "content": "first"},
@@ -131,7 +129,7 @@ func TestApplyCodexPrewarmContinuationPayloadKeepsRolesWhenRewriteDisabled(t *te
 		"generate": false,
 	}
 
-	rewritten := openaiws.ApplyCodexPrewarmContinuationPayload(payload, "resp_prewarm")
+	rewritten := openaiws.ApplyCodexPrewarmContinuationPayload(payload, "resp_prewarm", false)
 
 	require.Zero(t, rewritten)
 	require.Equal(t, "resp_prewarm", payload["previous_response_id"])
@@ -160,7 +158,7 @@ func TestApplyCodexPrewarmContinuationPayloadKeepsImageMessagesAsUser(t *testing
 	}
 	payload := map[string]any{"input": input, "generate": false}
 
-	rewritten := openaiws.ApplyCodexPrewarmContinuationPayload(payload, "resp_prewarm")
+	rewritten := openaiws.ApplyCodexPrewarmContinuationPayload(payload, "resp_prewarm", true)
 
 	require.Equal(t, 1, rewritten)
 	rewrittenInput, ok := payload["input"].([]any)
@@ -264,7 +262,7 @@ func TestOpenAIGatewayServiceForwardWSv2CodexPrewarmContinuationStream(t *testin
 	require.Equal(t, "input_image", gjson.Get(business, "input.1.content.0.type").String())
 	require.Equal(t, "https://example.com/reference.png", gjson.Get(business, "input.1.content.0.image_url").String())
 	require.Equal(t, "assistant", gjson.Get(business, "input.2.role").String())
-	require.Equal(t, "developer", gjson.Get(business, "input.3.role").String())
+	require.Equal(t, "user", gjson.Get(business, "input.3.role").String())
 	require.Contains(t, rec.Header().Get("Content-Type"), "text/event-stream")
 	require.Contains(t, rec.Body.String(), "response.completed")
 }
@@ -275,6 +273,7 @@ func TestOpenAIGatewayServiceForwardWSv2CodexPrewarmContinuationClosedResendsFul
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
 	c.Request.Header.Set("User-Agent", "codex_cli_rs/0.98.0")
+	c.Set(codexSimulationSettingsContextKey, appsettings.CodexSimulationSettings{CodexPrewarmRoleRewriteDisabled: false})
 	SetOpenAIClientTransport(c, OpenAIClientTransportHTTP)
 
 	cfg := &config.Config{}
@@ -373,6 +372,6 @@ func BenchmarkApplyCodexPrewarmContinuationPayload211Items(b *testing.B) {
 	for range b.N {
 		payload["input"] = input
 		payload["generate"] = false
-		benchmarkCodexPrewarmRolesRewritten = openaiws.ApplyCodexPrewarmContinuationPayload(payload, "resp_benchmark")
+		benchmarkCodexPrewarmRolesRewritten = openaiws.ApplyCodexPrewarmContinuationPayload(payload, "resp_benchmark", true)
 	}
 }
