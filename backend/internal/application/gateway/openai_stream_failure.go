@@ -171,6 +171,9 @@ func (s *OpenAIGatewayService) handleOpenAIResponseFailedBeforeOutput(
 		s.recordOpenAIStreamUpstreamError(c, account, passthrough, upstreamRequestID, "http_error", payload, message)
 		return nil, false // The streaming caller forwards the terminal event.
 	}
+	if openAIHTTPToolResultRetry(c, account, payload) {
+		return s.toolResultFailover(c.Request.Context(), c, account, responseHeaders, payload, appscheduler.FirstRequestedModel(canonicalModel)), true
+	}
 	if account != nil && openAIResponseFailureShouldFailover(payload, message) {
 		failover := s.newOpenAIStreamFailoverError(
 			c, account, passthrough, upstreamRequestID, payload, message, responseHeaders,

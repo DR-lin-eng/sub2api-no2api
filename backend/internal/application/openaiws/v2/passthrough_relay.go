@@ -650,7 +650,7 @@ func runUpstreamToClient(
 			markActivity()
 			continue
 		}
-		if !wroteDownstream && bufferBeforeFirstSemanticOutput != nil &&
+		if !state.turnWroteDownstream.Load() && bufferBeforeFirstSemanticOutput != nil &&
 			bufferBeforeFirstSemanticOutput(msgType, payload) &&
 			preOutputBytes+len(payload) <= preOutputBufferLimit {
 			preOutputFrames = append(preOutputFrames, bufferedFrame{

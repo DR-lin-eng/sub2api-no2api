@@ -307,6 +307,12 @@ func TestOpenAIResponsesWSOverloadAfterOutput(t *testing.T) {
 
 func runOpenAIResponsesWSOverload(t *testing.T, beforeOutput bool) (int32, string) {
 	t.Helper()
+	const overload = `{"type":"error","error":{"type":"service_unavailable_error","code":"server_is_overloaded","message":"` + overloadedMessage + `"}}`
+	return runOpenAIResponsesWSFailure(t, beforeOutput, `"hello"`, overload)
+}
+
+func runOpenAIResponsesWSFailure(t *testing.T, beforeOutput bool, input, failure string) (int32, string) {
+	t.Helper()
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		attempt := calls.Add(1)
@@ -329,10 +335,9 @@ func runOpenAIResponsesWSOverload(t *testing.T, beforeOutput bool) (int32, strin
 			t.Errorf("read business request: %v", err)
 			return
 		}
-		const overload = `{"type":"error","error":{"type":"service_unavailable_error","code":"server_is_overloaded","message":"` + overloadedMessage + `"}}`
-		events := []string{`{"type":"response.output_text.delta","response_id":"resp_started","delta":"partial answer"}`, overload}
+		events := []string{`{"type":"response.output_text.delta","response_id":"resp_started","delta":"partial answer"}`, failure}
 		if beforeOutput {
-			events = []string{`{"type":"response.created","response":{"id":"resp_rejected"}}`, overload}
+			events = []string{`{"type":"response.created","response":{"id":"resp_rejected"}}`, failure}
 			if attempt > 1 {
 				events = []string{`{"type":"response.output_text.delta","delta":"recovered"}`,
 					`{"type":"response.completed","response":{"id":"resp_healthy","output":[],"usage":{"input_tokens":1,"output_tokens":1}}}`}
@@ -360,7 +365,7 @@ func runOpenAIResponsesWSOverload(t *testing.T, beforeOutput bool) (int32, strin
 		}
 	})
 	c, rec := newOpenAIResponsesFailoverTestContext(t, nil)
-	c.Request.Body = io.NopCloser(strings.NewReader(`{"model":"gpt-5.6-sol","stream":true,"store":false,"input":"hello","instructions":"fixture"}`))
+	c.Request.Body = io.NopCloser(strings.NewReader(`{"model":"gpt-5.6-sol","stream":true,"store":false,"input":` + input + `,"instructions":"fixture"}`))
 	h.Responses(c)
 	return calls.Load(), rec.Body.String()
 }

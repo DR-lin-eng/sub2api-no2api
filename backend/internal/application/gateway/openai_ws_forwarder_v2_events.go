@@ -23,6 +23,12 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 	}
 
 	eventType, eventResponseID, response := openaiws.ParseOpenAIWSEventEnvelope(message)
+	if !r.wroteDownstream && !r.streamOutputStarted && !r.clientDisconnected &&
+		(eventType == "error" || eventType == "response.failed" || eventType == "") &&
+		openAIHTTPToolResultRetry(r.c, r.account, message) {
+		r.lease.MarkBroken()
+		return false, r.service.toolResultFailover(r.ctx, r.c, r.account, r.lease.HandshakeHeaders(), message, r.mappedModel)
+	}
 	if eventType == "" {
 		if !openAIResponsesCapacityFailure(message) {
 			return false, nil

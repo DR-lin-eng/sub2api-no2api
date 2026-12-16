@@ -25,6 +25,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if err != nil {
 		return nil, err
 	}
+	if c != nil && account != nil && account.IsOpenAI() {
+		defer c.Set(openAIToolResultRetryKey, nil)
+	}
 	if route.passthrough {
 		return s.forwardOpenAIResponsesPassthrough(ctx, c, account, &route, protocol)
 	}
@@ -49,6 +52,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		route.wsDecision = openaiws.OpenAIWSHTTPDecision("ws_request_size_http")
 	}
 	if route.wsDecision.Transport == domain.OpenAIUpstreamTransportResponsesWebsocketV2 {
+		setOpenAIHTTPToolResultRetry(c, account, payload.body)
 		result, err, retryHTTP := s.forwardOpenAIResponsesWS(ctx, c, account, &route, protocol, &payload, &token)
 		if !retryHTTP {
 			return result, err

@@ -33,6 +33,7 @@ type openAIWSIngressPooledSession struct {
 	replayInput                   []json.RawMessage
 	replayInputExists             bool
 	replayInputComplete           bool
+	toolHistory                   openAIWSToolHistory
 }
 
 type openAIWSIngressCompletedTurn struct {
@@ -56,10 +57,19 @@ type openAIWSIngressTurnContinuation struct {
 
 func (p *openAIWSIngressPooledSession) run(firstClientMessage []byte) (returnErr error) {
 	defer p.releaseLease()
+	defer p.toolHistory.stop()
+	if p.account.IsOpenAI() {
+		p.toolHistory.begin(firstClientMessage, p.current.originalModel)
+	}
 	defer func() {
 		var failoverErr *domain.UpstreamFailoverError
 		if p.turn > 1 && errors.As(returnErr, &failoverErr) {
-			returnErr = openaiws.NewOpenAIWSCurrentTurnFailoverError(returnErr, nil)
+			var retryPayload []byte
+			if failoverErr.Reason == domain.OpenAICapacityShedReason && openAIToolResultRetryAllowed(p.c, p.account) &&
+				openAIToolResultTransientFailure(failoverErr.ResponseBody) {
+				retryPayload = p.toolHistory.retryPayload()
+			}
+			returnErr = openaiws.NewOpenAIWSCurrentTurnFailoverError(returnErr, retryPayload)
 		}
 	}()
 
@@ -299,6 +309,9 @@ func (p *openAIWSIngressPooledSession) readNextTurn() (bool, error) {
 
 	// The affinity hash is fixed by the first frame. The raw original is unused after parsing.
 	nextPayload.rawForHash = nil
+	if p.account.IsOpenAI() {
+		p.toolHistory.begin(nextClientMessage, nextPayload.originalModel)
+	}
 	p.current = nextPayload
 	p.storeDisabled = p.service.isOpenAIWSStoreDisabledInRequestRaw(p.current.payloadRaw, p.account)
 	if !p.storeDisabled {

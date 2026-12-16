@@ -161,6 +161,11 @@ func (f *openAIResponsesStream) processDataLine(line, data string, queueDrained,
 		captureOpenAICodexTurnStateMetadata(f.upstreamHeaders, dataBytes)
 	}
 	eventType := strings.TrimSpace(eventTypeRaw)
+	if !f.clientOutputStarted && (eventType == "error" || eventType == "") &&
+		!openAIStreamClientOutputStarted(f.c, false) && openAIHTTPToolResultRetry(f.c, f.account, dataBytes) {
+		f.earlyErr = f.service.toolResultFailover(f.ctx, f.c, f.account, f.upstreamHeaders, dataBytes, f.mappedModel)
+		return
+	}
 	if skip, restoreName := f.upstreamKeepalive.consumeData(eventType, f.stagingFirstOutput() && !f.event.inProgress); skip {
 		return
 	} else if restoreName {

@@ -40,6 +40,7 @@ type openAIWSIngressRelay struct {
 	usage                 domain.OpenAIUsage
 	imageCounter          *gatewayprotocol.OpenAIImageOutputCounter
 	replayCollector       openAIWSToolCallReplayCollector
+	toolHistory           *openAIWSToolHistory
 	modelObserver         gatewayprotocol.UpstreamResponseModelObserver
 	timing                openaitiming.Collector
 	firstTokenMs          *int
@@ -66,6 +67,9 @@ type openAIWSIngressRelay struct {
 
 func (p *openAIWSIngressPooledSession) sendAndRelay() (*domain.OpenAIForwardResult, error) {
 	relay := openAIWSIngressRelay{openAIWSIngressSession: p.openAIWSIngressSession, turn: p.turn, lease: p.lease, payload: p.current}
+	if p.account.IsOpenAI() {
+		relay.toolHistory = &p.toolHistory
+	}
 	relay.allowPrevResponseRecovery = !p.previousResponseRecoveryTried &&
 		p.replayInputComplete &&
 		!p.hasCurrentOrReplayFunctionCallOutput(p.current.payloadRaw)
@@ -128,7 +132,7 @@ func (r *openAIWSIngressRelay) prepareResponse() {
 	r.rateLimitsPreambleOpen = r.account.BypassesLocalOpenAI429SchedulingBlocks()
 	r.rateLimitsPreamble = make([][]byte, 0, 2)
 	// The attempt keeps Codex control frames private until the first semantic output or terminal event.
-	r.bufferSemanticPreamble = r.account.IsOpenAIOAuth()
+	r.bufferSemanticPreamble = r.account.IsOpenAIOAuth() || (r.hasFunctionCallOutput && r.account.IsOpenAI() && openAIToolResultTurn(r.payload.payloadRaw))
 	r.semanticPreamble = make([][]byte, 0, 4)
 	if r.payload.originalModel != "" {
 		r.mappedModel = strings.TrimSpace(gjson.GetBytes(r.payload.payloadRaw, "model").String())
@@ -167,6 +171,14 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*domain.OpenA
 	}
 
 	eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
+	if !r.wroteDownstream && !r.clientDisconnected && r.hasFunctionCallOutput &&
+		(eventType == "error" || eventType == "response.failed" || eventType == "") &&
+		!isOpenAIWorkspaceIPEvent(r.account, upstreamMessage) && openAIToolResultRetryAllowed(r.c, r.account) && openAIToolResultTransientFailure(upstreamMessage) &&
+		r.toolHistory != nil && r.toolHistory.isToolTurn() &&
+		(r.turn > 1 || (openAIOriginalRequestReplaySafe(r.c) && openAICompleteToolResultRequest(r.payload.payloadRaw))) {
+		r.lease.MarkBroken()
+		return nil, r.service.toolResultFailover(r.ctx, r.c, r.account, r.lease.HandshakeHeaders(), upstreamMessage, r.mappedModel)
+	}
 	if eventType == "" && openAIResponsesCapacityFailure(upstreamMessage) {
 		upstreamMessage, _ = normalizeOpenAIResponsesErrorEvent(upstreamMessage)
 		eventType, eventResponseID, _ = openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
@@ -287,6 +299,9 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*domain.OpenA
 			}
 		}
 		r.replayCollector.AddEvent(eventType, upstreamMessage)
+		if r.toolHistory != nil {
+			r.toolHistory.observe(eventType, upstreamMessage)
+		}
 		// Only rewrite the downstream copy. Account health and retry
 		// classification below must continue to inspect the original code.
 		clientMessage := upstreamMessage

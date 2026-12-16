@@ -19,8 +19,8 @@ const (
 
 var openAIWSBridgeProcessHistoryBytes atomic.Int64
 
-// Only the connection's bridge loop and its synchronous streaming callback
-// access a reservation. The process budget is shared by all bridge sessions.
+// Reservations belong to one connection. The bridge serializes callbacks
+// and the duplex relay holds its history lock. Both use the same process cap.
 type openAIWSBridgeHistoryBudget struct {
 	bytes int64
 }
@@ -42,9 +42,13 @@ func (b *openAIWSBridgeHistoryBudget) reserve(size int64) bool {
 }
 
 func (b *openAIWSBridgeHistoryBudget) reset() {
-	if b.bytes != 0 {
-		openAIWSBridgeProcessHistoryBytes.Add(-b.bytes)
-		b.bytes = 0
+	b.release(b.bytes)
+}
+
+func (b *openAIWSBridgeHistoryBudget) release(size int64) {
+	if size != 0 {
+		openAIWSBridgeProcessHistoryBytes.Add(-size)
+		b.bytes -= size
 	}
 }
 
