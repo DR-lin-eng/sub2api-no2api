@@ -22,6 +22,7 @@ func stripMessageCacheControl(body []byte) []byte {
 	if !messages.IsArray() {
 		return body
 	}
+	targets := make(map[string]struct{})
 	msgIdx := -1
 	messages.ForEach(func(_, msg gjson.Result) bool {
 		msgIdx++
@@ -35,14 +36,14 @@ func stripMessageCacheControl(body []byte) []byte {
 			if !block.Get("cache_control").Exists() {
 				return true
 			}
-			path := fmt.Sprintf("messages.%d.content.%d.cache_control", msgIdx, blockIdx)
-			if next, err := sjson.DeleteBytes(body, path); err == nil {
-				body = next
-			}
+			targets[fmt.Sprintf("messages.%d.content.%d.cache_control", msgIdx, blockIdx)] = struct{}{}
 			return true
 		})
 		return true
 	})
+	if next, changed := removeJSONFields(body, targets); changed {
+		return next
+	}
 	return body
 }
 

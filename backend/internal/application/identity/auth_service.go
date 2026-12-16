@@ -80,6 +80,15 @@ type MCPGrantRevoker interface {
 	RevokeAllGrants(context.Context, int64) error
 }
 
+// accessTokenRevocationStore is optional so existing custom refresh-token
+// adapters remain source-compatible. The Redis implementation stores a short
+// lived per-user revocation timestamp, which lets middleware reject already
+// issued stateless JWTs after "revoke all sessions".
+type accessTokenRevocationStore interface {
+	RevokeAllAccessTokens(context.Context, int64, time.Duration) error
+	IsAccessTokenRevokedAfter(context.Context, int64, time.Time) (bool, error)
+}
+
 func (s *AuthService) SetMCPGrantRevoker(r MCPGrantRevoker) { s.mcpGrantRevoker = r }
 
 type DefaultSubscriptionAssigner interface {
@@ -1713,7 +1722,12 @@ func (s *AuthService) RevokeAllUserTokens(ctx context.Context, userID int64) err
 	}
 
 	if err := s.RevokeAllUserSessions(ctx, userID); err != nil {
-		logger.LegacyPrintf("service.auth", "[Auth] Failed to revoke refresh sessions after token invalidation for user %d: %v", userID, err)
+		return fmt.Errorf("revoke refresh sessions: %w", err)
+	}
+	if store, ok := s.refreshTokenCache.(accessTokenRevocationStore); ok {
+		if err := store.RevokeAllAccessTokens(ctx, userID, s.accessTokenRevocationTTL()); err != nil {
+			return fmt.Errorf("revoke access tokens: %w", err)
+		}
 	}
 	// A browser JWT can mint a long-lived MCP grant, so revoking every session
 	// must also revoke those grants. Fail loudly: the caller can retry.
@@ -1723,6 +1737,34 @@ func (s *AuthService) RevokeAllUserTokens(ctx context.Context, userID int64) err
 		}
 	}
 	return nil
+}
+
+// IsAccessTokenRevoked reports whether a stateless access token was issued
+// before the user's last all-session revocation marker.
+func (s *AuthService) IsAccessTokenRevoked(ctx context.Context, userID int64, issuedAt *jwt.NumericDate) (bool, error) {
+	store, ok := s.refreshTokenCache.(accessTokenRevocationStore)
+	if !ok {
+		return false, nil
+	}
+	if issuedAt == nil {
+		return true, nil
+	}
+	return store.IsAccessTokenRevokedAfter(ctx, userID, issuedAt.Time)
+}
+
+func (s *AuthService) accessTokenRevocationTTL() time.Duration {
+	ttl := time.Duration(0)
+	if s != nil && s.cfg != nil {
+		if s.cfg.JWT.AccessTokenExpireMinutes > 0 {
+			ttl = time.Duration(s.cfg.JWT.AccessTokenExpireMinutes) * time.Minute
+		} else if s.cfg.JWT.ExpireHour > 0 {
+			ttl = time.Duration(s.cfg.JWT.ExpireHour) * time.Hour
+		}
+	}
+	if ttl <= 0 {
+		ttl = time.Hour
+	}
+	return ttl + 5*time.Minute
 }
 
 // hashToken 计算Token的SHA256哈希

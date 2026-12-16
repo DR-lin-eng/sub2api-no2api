@@ -6,7 +6,6 @@ internal/application/billing/billing_cache_service.go
 internal/application/billing/billing_service_test.go
 internal/application/content/content_moderation_test.go
 internal/application/gateway/gateway_anthropic_apikey_passthrough_test.go
-internal/application/gateway/gateway_claude_oauth_body.go
 internal/application/gateway/gateway_multiplatform_test.go
 internal/application/gateway/gateway_request_test.go
 internal/application/gateway/gateway_upstream_response.go

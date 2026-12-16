@@ -124,6 +124,16 @@ func validateJWTForUser(
 		return false
 	}
 
+	revoked, revokeErr := authService.IsAccessTokenRevoked(c.Request.Context(), claims.UserID, claims.IssuedAt)
+	if revokeErr != nil {
+		AbortWithError(c, 500, "INTERNAL_ERROR", "Failed to validate session")
+		return false
+	}
+	if revoked {
+		AbortWithError(c, 401, "TOKEN_REVOKED", "Token has been revoked")
+		return false
+	}
+
 	// Security: Validate TokenVersion to ensure token hasn't been invalidated
 	// This check ensures tokens issued before a password change are rejected
 	if claims.TokenVersion != user.TokenVersion {

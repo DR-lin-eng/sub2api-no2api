@@ -415,7 +415,8 @@ type userHandlerEmailCacheStub struct {
 }
 
 type userHandlerRefreshTokenCacheStub struct {
-	revokedUserIDs []int64
+	revokedUserIDs       []int64
+	revokedAccessUserIDs []int64
 }
 
 func (s *userHandlerRefreshTokenCacheStub) StoreRefreshToken(context.Context, string, *service.RefreshTokenData, time.Duration) error {
@@ -437,6 +438,15 @@ func (s *userHandlerRefreshTokenCacheStub) DeleteRefreshToken(context.Context, s
 func (s *userHandlerRefreshTokenCacheStub) DeleteUserRefreshTokens(_ context.Context, userID int64) error {
 	s.revokedUserIDs = append(s.revokedUserIDs, userID)
 	return nil
+}
+
+func (s *userHandlerRefreshTokenCacheStub) RevokeAllAccessTokens(_ context.Context, userID int64, _ time.Duration) error {
+	s.revokedAccessUserIDs = append(s.revokedAccessUserIDs, userID)
+	return nil
+}
+
+func (s *userHandlerRefreshTokenCacheStub) IsAccessTokenRevokedAfter(context.Context, int64, time.Time) (bool, error) {
+	return false, nil
 }
 
 func (s *userHandlerRefreshTokenCacheStub) DeleteTokenFamily(context.Context, string) error {

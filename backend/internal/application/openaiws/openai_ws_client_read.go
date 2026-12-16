@@ -15,6 +15,7 @@ type openAIWSClientReadResult struct {
 	messageType coderws.MessageType
 	payload     []byte
 	err         error
+	release     func()
 }
 
 type openAIWSClientReaderKey struct{}
@@ -45,9 +46,19 @@ func WatchOpenAIWSClient(ctx context.Context, conn *coderws.Conn) (context.Conte
 				end(err)
 				return
 			}
+			payloadBytes := int64(len(payload))
+			if payloadBytes == 0 {
+				payloadBytes = 1
+			}
+			release, ok := AcquireOpenAIWSMessageBudget(payloadBytes)
+			if !ok {
+				end(errors.New("openai websocket process memory budget exceeded"))
+				return
+			}
 			select {
-			case reader.results <- openAIWSClientReadResult{messageType: messageType, payload: payload}:
+			case reader.results <- openAIWSClientReadResult{messageType: messageType, payload: payload, release: release}:
 			case <-readCtx.Done():
+				release()
 				return
 			}
 		}
@@ -128,7 +139,20 @@ func ReadOpenAIWSClientMessageWithTimeoutStart(
 		readDone = result
 		go func() {
 			messageType, payload, err := conn.Read(context.Background())
-			result <- openAIWSClientReadResult{messageType: messageType, payload: payload, err: err}
+			if err != nil {
+				result <- openAIWSClientReadResult{messageType: messageType, payload: payload, err: err}
+				return
+			}
+			payloadBytes := int64(len(payload))
+			if payloadBytes == 0 {
+				payloadBytes = 1
+			}
+			release, ok := AcquireOpenAIWSMessageBudget(payloadBytes)
+			if !ok {
+				result <- openAIWSClientReadResult{messageType: messageType, err: errors.New("openai websocket process memory budget exceeded")}
+				return
+			}
+			result <- openAIWSClientReadResult{messageType: messageType, payload: payload, release: release}
 		}()
 	}
 
@@ -177,6 +201,9 @@ func ReadOpenAIWSClientMessageWithTimeoutStart(
 	for {
 		select {
 		case result := <-readDone:
+			if result.release != nil {
+				defer result.release()
+			}
 			if result.err == nil {
 				if err := requestmodel.ValidateJSONModelFields(result.payload); err != nil {
 					_ = conn.Close(coderws.StatusPolicyViolation, err.Error())

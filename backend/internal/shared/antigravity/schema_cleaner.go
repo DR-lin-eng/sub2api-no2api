@@ -46,6 +46,16 @@ func extractDefs(schema map[string]any) map[string]any {
 
 // flattenRefs 递归展开 $ref
 func flattenRefs(schema map[string]any, defs map[string]any) {
+	flattenRefsWithStack(schema, defs, make(map[string]bool))
+}
+
+// flattenRefsWithStack expands references along the current path only. A
+// recursive JSON Schema is valid input, but expanding a self or mutually
+// recursive definition forever would turn a request into an unbounded
+// allocation/stack-growth operation. The recursive edge is left as an empty
+// schema, which is the safest representation supported by the downstream
+// Gemini schema dialect.
+func flattenRefsWithStack(schema map[string]any, defs map[string]any, resolving map[string]bool) {
 	if len(defs) == 0 {
 		return // 无需展开
 	}
@@ -59,6 +69,10 @@ func flattenRefs(schema map[string]any, defs map[string]any) {
 
 		if defSchema, exists := defs[refName]; exists {
 			if defMap, ok := defSchema.(map[string]any); ok {
+				if resolving[refName] {
+					return
+				}
+				resolving[refName] = true
 				// 合并定义内容 (不覆盖现有 key)
 				for k, v := range defMap {
 					if _, has := schema[k]; !has {
@@ -66,7 +80,8 @@ func flattenRefs(schema map[string]any, defs map[string]any) {
 					}
 				}
 				// 递归处理刚刚合并进来的内容
-				flattenRefs(schema, defs)
+				flattenRefsWithStack(schema, defs, resolving)
+				delete(resolving, refName)
 			}
 		}
 	}
@@ -74,11 +89,11 @@ func flattenRefs(schema map[string]any, defs map[string]any) {
 	// 遍历子节点
 	for _, v := range schema {
 		if subMap, ok := v.(map[string]any); ok {
-			flattenRefs(subMap, defs)
+			flattenRefsWithStack(subMap, defs, resolving)
 		} else if subArr, ok := v.([]any); ok {
 			for _, item := range subArr {
 				if itemMap, ok := item.(map[string]any); ok {
-					flattenRefs(itemMap, defs)
+					flattenRefsWithStack(itemMap, defs, resolving)
 				}
 			}
 		}
