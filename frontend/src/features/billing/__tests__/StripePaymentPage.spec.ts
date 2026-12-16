@@ -176,8 +176,12 @@ describe('StripePaymentView', () => {
   })
 
   it('shows the missing snapshot state when browser storage is unavailable', async () => {
-    const storageRead = vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
-      throw new DOMException('Storage unavailable', 'SecurityError')
+    const storageDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Storage unavailable', 'SecurityError')
+      },
     })
     try {
       const wrapper = mountView()
@@ -185,7 +189,9 @@ describe('StripePaymentView', () => {
       expect(loadStripe).not.toHaveBeenCalled()
       expect(wrapper.text()).toContain('payment.stripeMissingParams')
     } finally {
-      storageRead.mockRestore()
+      if (storageDescriptor) {
+        Object.defineProperty(window, 'localStorage', storageDescriptor)
+      }
     }
   })
 
