@@ -40,7 +40,7 @@ The hot-path review found no additional database/network calls, unbounded queues
 
 ## Project mainline catch-up
 
-While this synchronization was underway, `origin/main` advanced to `c266fd7565c6e0e4974dfcb05101902753d7882e` with project PR #295 (`72312f72628e9bdf9f1b04e6619969eef8d34f80`). The PR retries complete OpenAI tool-result turns only for eligible transient failures before client-visible output, reuses bounded history, failover and retry controls, and leaves policy failures, partial output, and unsafe replays untouched. It is integrated at the gateway's split passthrough, stream, HTTP, WebSocket and handler owners. The merged gateway and handler unit suites passed in Docker. PR #295's GitHub CI, frontend, backend, security and Docker image checks all succeeded.
+While this synchronization was underway, `origin/main` advanced to `c266fd7565c6e0e4974dfcb05101902753d7882e` with project PR #295 (`72312f72628e9bdf9f1b04e6619969eef8d34f80`). The PR retries complete OpenAI tool-result turns only for eligible transient failures before client-visible output, reuses bounded history, failover and retry controls, and leaves policy failures, partial output, and unsafe replays untouched. It is integrated at the gateway's split passthrough, stream, HTTP, WebSocket and handler owners in local merge commit `28e730fb4`. The merged gateway, handler and full backend unit suites passed in Docker. PR #295's GitHub CI, frontend, backend, security and Docker image checks all succeeded.
 
 ## Validation and publication
 

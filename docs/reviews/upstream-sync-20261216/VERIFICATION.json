@@ -29,7 +29,9 @@
   "baseline_image_id": "sha256:b921d8e7a38142dd9943ff82f58a56a28711be2f8faa8455bd1a21668cbb0b83",
   "candidate_image_pre_mainline_id": "sha256:ef768ac965244b6154ccf85d05e12847491812a75ced8a4e680478dd7c0324c7",
   "same_database_baseline_mixed_candidate_rollback": "passed in isolated PostgreSQL 18 and Redis 7. Baseline and candidate were healthy together, candidate-only stayed healthy, and baseline rollback was healthy; schema_migrations had 346 rows after candidate startup and after rollback, with one test administrator after rollback.",
-  "origin_main_integration": "integrated from origin/main c266fd7565c6e0e4974dfcb05101902753d7882e, including project PR #295 at 72312f72628e9bdf9f1b04e6619969eef8d34f80. Gateway, handler and full backend unit suites passed after integration.",
+  "origin_main_integration": "integrated from origin/main c266fd7565c6e0e4974dfcb05101902753d7882e, including project PR #295 at 72312f72628e9bdf9f1b04e6619969eef8d34f80. Local merge commit 28e730fb4; gateway, handler, and full backend unit suites passed after integration.",
+  "integrated_candidate_same_database_smoke": "pending final Docker image build and baseline/candidate/rollback checks",
   "project_pr295_checks": "merged; GitHub status checks completed with no failures. CI, backend, frontend, security, and Docker checks succeeded; publish-docs was skipped.",
+  "integrated_candidate_image_id": "pending",
   "final_candidate_push_ci": "pending"
 }
