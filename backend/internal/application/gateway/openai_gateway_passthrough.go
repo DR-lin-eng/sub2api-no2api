@@ -357,6 +357,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 
 	if c != nil {
 		c.Set("openai_passthrough", true)
+		setOpenAIHTTPToolResultRetry(c, account, body)
 	}
 
 	var resp *http.Response
@@ -473,6 +474,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 		_ = resp.Body.Close()
 		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, probeBody); denied != nil {
 			return nil, denied
+		}
+		if resp.StatusCode >= 500 && openAIHTTPToolResultRetry(c, account, probeBody) {
+			return nil, s.toolResultFailover(ctx, c, account, resp.Header, probeBody, reqModel)
 		}
 		resp.Body = io.NopCloser(bytes.NewReader(probeBody))
 		if agentTaskRecoveryTried != nil && !*agentTaskRecoveryTried && s.isAgentIdentityAccount(ctx, account) && openaiupstream.IsAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, probeBody) {
@@ -1873,7 +1877,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	mappedModel string,
 	reasoningEfforts ...string,
 ) (*openaiStreamingResultPassthrough, error) {
-	s.adaptOpenAIHTTP200JSONError(resp)
+	s.adaptOpenAIHTTP200JSONError(resp, !isEventStreamResponse(resp.Header) && openAIHTTPToolResultRequest(c))
 	beginOpenAITimingObservation(c)
 	visibleOutputTTFT := s.useOpenAIVisibleOutputTTFT(ctx)
 	observer := gatewayprotocol.UpstreamResponseModelObserverFromContext(c)
@@ -2189,6 +2193,10 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			trimmedData := strings.TrimSpace(data)
 			MarkOpenAIVerificationRecommendation(c, dataBytes, http.StatusOK)
 			rawEventType := strings.TrimSpace(gjson.GetBytes(dataBytes, "type").String())
+			if !clientOutputStarted && (rawEventType == "error" || rawEventType == "") &&
+				!openAIStreamClientOutputStarted(c, false) && openAIHTTPToolResultRetry(c, account, dataBytes) {
+				return resultWithUsage(), s.toolResultFailover(ctx, c, account, resp.Header, dataBytes, mappedModel)
+			}
 			skip, restoreKeepaliveName := upstreamKeepalive.consumeData(rawEventType, staging)
 			if skip {
 				continue

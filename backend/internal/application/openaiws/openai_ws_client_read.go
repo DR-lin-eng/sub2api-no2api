@@ -120,6 +120,16 @@ func ReadOpenAIWSClientMessageWithTimeoutStart(
 	timeoutStart <-chan struct{},
 	timeoutActive func() bool,
 ) (coderws.MessageType, []byte, error) {
+	return ReadOpenAIWSClientMessageForAttempt(controlCtx, nil, conn, timeout, timeoutStatus, timeoutReason, timeoutStart, timeoutActive)
+}
+
+// ReadOpenAIWSClientMessageForAttempt lets a rejected upstream detach its
+// consumer without closing the shared client reader needed by the next attempt.
+func ReadOpenAIWSClientMessageForAttempt(
+	controlCtx context.Context, attemptDone <-chan struct{}, conn *coderws.Conn,
+	timeout time.Duration, timeoutStatus coderws.StatusCode, timeoutReason string,
+	timeoutStart <-chan struct{}, timeoutActive func() bool,
+) (coderws.MessageType, []byte, error) {
 	if conn == nil {
 		return 0, nil, errors.New("openai websocket client connection is nil")
 	}
@@ -135,6 +145,7 @@ func ReadOpenAIWSClientMessageWithTimeoutStart(
 		readerEnded = reader.ended.Done()
 	} else {
 		reader = nil
+		attemptDone = nil // A standalone socket read must be joined on close.
 		result := make(chan openAIWSClientReadResult, 1)
 		readDone = result
 		go func() {
@@ -213,6 +224,11 @@ func ReadOpenAIWSClientMessageWithTimeoutStart(
 			return result.messageType, result.payload, result.err
 		case <-readerEnded:
 			return 0, nil, context.Cause(reader.ended)
+		case <-attemptDone:
+			if controlCtx.Err() == nil {
+				return 0, nil, context.Canceled
+			}
+			attemptDone = nil
 		case <-timeoutStart:
 			startTimeout()
 		case <-timeoutCh:

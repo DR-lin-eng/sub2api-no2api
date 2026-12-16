@@ -52,6 +52,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	if c != nil && account.IsOpenAI() {
 		c.Set(openAIOriginalRequestReplaySafeKey, openaiws.OpenAIWSHTTPReplaySafeBody(firstClientMessage))
 	}
+	originalFirstMessage := firstClientMessage
 	var integrityOriginalFirstMessage []byte
 	if len(firstClientMessage) <= openAIRequestIntegrityMaxObservedBytes {
 		integrityOriginalFirstMessage = append([]byte(nil), firstClientMessage...)
@@ -374,6 +375,11 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	}
 
 	completedTurns := atomic.Int32{}
+	var toolHistory openAIWSToolHistory
+	if account.IsOpenAI() {
+		toolHistory.begin(originalFirstMessage, initialRequestModel)
+		defer toolHistory.stop()
+	}
 	var responseTurnState atomic.Pointer[string]
 	// activeHookTurn: -1 means relay closed, 0 means idle, and positive values
 	// identify the admitted turn whose AfterTurn callback is still pending.
@@ -420,6 +426,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		// capturedSessionModel 的读写都发生在该 goroutine 内，因此无需
 		// 加锁/原子化。
 		filter: func(msgType coderws.MessageType, payload []byte) (out []byte, blocked *OpenAIFastBlockedError, filterErr error) {
+			clientPayload := payload
 			if msgType != coderws.MessageText {
 				return payload, nil, nil
 			}
@@ -622,6 +629,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				}
 				responseTurnState.Store(nil)
 				usageMeta.updateFromResponseCreate(out, model, requestModelForThisFrame, frameRequestedReasoningEffort)
+				if account.IsOpenAI() {
+					toolHistory.begin(clientPayload, requestModelForThisFrame)
+				}
 				acceptedTurn = true
 				s.observeOpenAIRequestIntegrity(ctx, c, account, integrityOriginalPayload, out, "websocket_passthrough")
 			}
@@ -785,6 +795,18 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					return nil
 				}
 				eventType, _, _ := openaiws.ParseOpenAIWSEventEnvelope(payload)
+				if !wroteDownstream && (eventType == "" || eventType == "error" || eventType == "response.failed") &&
+					!isOpenAIWorkspaceIPEvent(account, payload) &&
+					toolHistory.isToolTurn() && openAIToolResultRetryAllowed(c, account) && openAIToolResultTransientFailure(payload) {
+					if retry := toolHistory.retryPayload(); retry != nil {
+						_, mapped := usageMeta.turnModels("")
+						failure := s.toolResultFailover(ctx, c, account, handshakeHeaders, payload, mapped)
+						return openaiws.NewOpenAIWSCurrentTurnFailoverError(failure, retry)
+					}
+				}
+				if account.IsOpenAI() {
+					toolHistory.observe(eventType, payload)
+				}
 				s.observeCodexEncryptedContentPayload(ctx, c, account, capturedSessionModel, payload, "ws_passthrough")
 				if eventType == "codex.response.metadata" {
 					metadataHeaders := make(http.Header)
@@ -852,10 +874,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				}
 			},
 			BufferBeforeFirstSemanticOutput: func(msgType coderws.MessageType, payload []byte) bool {
-				// The internal ChatGPT/Codex OAuth lane is the path whose
-				// 200+preamble+overload envelope must remain replayable. Keep
-				// legacy API-key passthrough timing unchanged.
-				if account == nil || !account.IsOpenAIOAuth() {
+				// Keep API-key passthrough timing unchanged outside a tool
+				// continuation. Prior successful turns do not commit this turn.
+				if (!account.IsOpenAIOAuth() || completedTurns.Load() > 0) && !toolHistory.isToolTurn() {
 					return false
 				}
 				if msgType != coderws.MessageText {

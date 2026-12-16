@@ -73,6 +73,7 @@ func (f *openAIResponsesHTTPForward) run() (*domain.OpenAIForwardResult, error) 
 		if retry {
 			continue
 		}
+		setOpenAIHTTPToolResultRetry(f.c, f.account, f.payload.body)
 		if resp.StatusCode >= http.StatusBadRequest {
 			result, retry, err := f.handleRejectedResponse(resp)
 			if retry {
@@ -178,6 +179,9 @@ func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response)
 
 	if denied := openAIWorkspaceIPFailure(f.account, resp.StatusCode, resp.Header, respBody); denied != nil {
 		return nil, false, denied
+	}
+	if resp.StatusCode >= 500 && openAIHTTPToolResultRetry(f.c, f.account, respBody) {
+		return nil, false, f.service.toolResultFailover(f.ctx, f.c, f.account, resp.Header, respBody, f.payload.upstreamModel)
 	}
 	upstreamMsg := strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(respBody))
 	upstreamMsg = upstreamerror.SanitizeUpstreamErrorMessage(upstreamMsg)

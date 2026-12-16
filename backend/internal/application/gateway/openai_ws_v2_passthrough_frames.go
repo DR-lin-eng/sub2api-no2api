@@ -134,12 +134,16 @@ func (c *openAIWSClientFrameConn) ReadFrame(ctx context.Context) (coderws.Messag
 	if c == nil || c.conn == nil {
 		return coderws.MessageText, nil, openaiws.ErrOpenAIWSConnClosed
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	controlCtx := ctx
 	if c.controlCtx != nil {
 		controlCtx = c.controlCtx
 	}
-	msgType, payload, err := openaiws.ReadOpenAIWSClientMessageWithTimeoutStart(
+	msgType, payload, err := openaiws.ReadOpenAIWSClientMessageForAttempt(
 		controlCtx,
+		ctx.Done(),
 		c.conn,
 		c.interTurnIdleTimeout,
 		coderws.StatusNormalClosure,
