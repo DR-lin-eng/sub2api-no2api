@@ -51,6 +51,10 @@ const (
 	totpIssuer      = "Sub2API"
 )
 
+type totpAttemptConsumer interface {
+	ConsumeVerifyAttempt(context.Context, int64) (int, error)
+}
+
 // TotpService handles TOTP operations
 type TotpService struct {
 	userRepo          ports.UserRepository
@@ -289,12 +293,6 @@ func (s *TotpService) VerifyCode(ctx context.Context, userID int64, code string)
 		"user_id", userID,
 		"code_len", len(code))
 
-	// Check rate limiting
-	attempts, err := s.cache.GetVerifyAttempts(ctx, userID)
-	if err == nil && attempts >= maxTotpAttempts {
-		return ErrTotpTooManyAttempts
-	}
-
 	// Get user
 	user, err := s.userRepo.GetByID(ctx, userID)
 	if err != nil {
@@ -334,6 +332,25 @@ func (s *TotpService) VerifyCode(ctx context.Context, userID int64, code string)
 		"secret_len", len(secret),
 		"secret_prefix", secretPrefix)
 
+	// Reserve the attempt atomically after confirming that this is a configured
+	// TOTP account. The fallback keeps compatibility with older custom caches.
+	attemptReserved := false
+	if consumer, ok := s.cache.(totpAttemptConsumer); ok {
+		attempts, consumeErr := consumer.ConsumeVerifyAttempt(ctx, userID)
+		if consumeErr != nil {
+			return infraerrors.InternalServer("TOTP_VERIFY_ERROR", "failed to verify totp code")
+		}
+		if attempts > maxTotpAttempts {
+			return ErrTotpTooManyAttempts
+		}
+		attemptReserved = true
+	} else {
+		attempts, getErr := s.cache.GetVerifyAttempts(ctx, userID)
+		if getErr == nil && attempts >= maxTotpAttempts {
+			return ErrTotpTooManyAttempts
+		}
+	}
+
 	// Verify the code
 	valid := totp.Validate(code, secret)
 	slog.Debug("totp_verify_result",
@@ -344,8 +361,11 @@ func (s *TotpService) VerifyCode(ctx context.Context, userID int64, code string)
 		"server_time", time.Now().UTC().Format(time.RFC3339))
 
 	if !valid {
-		// Increment failed attempts
-		_, _ = s.cache.IncrementVerifyAttempts(ctx, userID)
+		// Older cache adapters increment after a failed verification. The Redis
+		// implementation already reserved this attempt atomically above.
+		if !attemptReserved {
+			_, _ = s.cache.IncrementVerifyAttempts(ctx, userID)
+		}
 		return ErrTotpInvalidCode
 	}
 

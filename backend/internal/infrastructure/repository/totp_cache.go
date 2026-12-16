@@ -20,6 +20,14 @@ const (
 	totpAttemptsTTL       = 15 * time.Minute
 )
 
+var consumeTotpVerifyAttemptScript = redis.NewScript(`
+local count = redis.call("INCR", KEYS[1])
+if count == 1 then
+  redis.call("EXPIRE", KEYS[1], ARGV[1])
+end
+return count
+`)
+
 // TotpCache implements ports.TotpCache using Redis
 type TotpCache struct {
 	rdb *redis.Client
@@ -129,6 +137,18 @@ func (c *TotpCache) IncrementVerifyAttempts(ctx context.Context, userID int64) (
 	}
 
 	return int(count), nil
+}
+
+// ConsumeVerifyAttempt atomically reserves one verification attempt and
+// returns the resulting count. This closes the check-then-increment race
+// between concurrent TOTP requests from different IPs.
+func (c *TotpCache) ConsumeVerifyAttempt(ctx context.Context, userID int64) (int, error) {
+	key := fmt.Sprintf("%s%d", totpAttemptsKeyPrefix, userID)
+	count, err := consumeTotpVerifyAttemptScript.Run(ctx, c.rdb, []string{key}, int(totpAttemptsTTL.Seconds())).Int()
+	if err != nil {
+		return 0, fmt.Errorf("consume verify attempt: %w", err)
+	}
+	return count, nil
 }
 
 // GetVerifyAttempts gets the current verify attempt count

@@ -25,9 +25,10 @@ var consumeRefreshTokenScript = redis.NewScript(`
 `)
 
 const (
-	refreshTokenKeyPrefix   = "refresh_token:"
-	userRefreshTokensPrefix = "user_refresh_tokens:"
-	tokenFamilyPrefix       = "token_family:"
+	refreshTokenKeyPrefix    = "refresh_token:"
+	userRefreshTokensPrefix  = "user_refresh_tokens:"
+	tokenFamilyPrefix        = "token_family:"
+	accessTokenRevokedPrefix = "access_token_revoked:"
 )
 
 // refreshTokenKey generates the Redis key for a refresh token.
@@ -38,6 +39,10 @@ func refreshTokenKey(tokenHash string) string {
 // userRefreshTokensKey generates the Redis key for user's token set.
 func userRefreshTokensKey(userID int64) string {
 	return fmt.Sprintf("%s%d", userRefreshTokensPrefix, userID)
+}
+
+func accessTokenRevokedKey(userID int64) string {
+	return fmt.Sprintf("%s%d", accessTokenRevokedPrefix, userID)
 }
 
 // tokenFamilyKey generates the Redis key for token family set.
@@ -124,6 +129,24 @@ func (c *refreshTokenCache) DeleteUserRefreshTokens(ctx context.Context, userID 
 	}
 	_, err = pipe.Exec(ctx)
 	return err
+}
+
+func (c *refreshTokenCache) RevokeAllAccessTokens(ctx context.Context, userID int64, ttl time.Duration) error {
+	if ttl <= 0 {
+		ttl = time.Hour
+	}
+	return c.rdb.Set(ctx, accessTokenRevokedKey(userID), time.Now().UnixNano(), ttl).Err()
+}
+
+func (c *refreshTokenCache) IsAccessTokenRevokedAfter(ctx context.Context, userID int64, issuedAt time.Time) (bool, error) {
+	value, err := c.rdb.Get(ctx, accessTokenRevokedKey(userID)).Int64()
+	if err != nil {
+		if err == redis.Nil {
+			return false, nil
+		}
+		return false, err
+	}
+	return issuedAt.UnixNano() <= value, nil
 }
 
 func (c *refreshTokenCache) DeleteTokenFamily(ctx context.Context, familyID string) error {
