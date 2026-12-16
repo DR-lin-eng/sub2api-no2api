@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"math"
+	"regexp"
 	"strings"
 	"time"
 
@@ -23,4 +24,28 @@ func GeminiRetryInfoResetTime(body []byte) *int64 {
 		return false
 	})
 	return reset
+}
+
+var geminiSubsecondRetryRE = regexp.MustCompile(`Please retry in ([0-9.]+(?:ms|us|µs|μs|ns))[.,]?(?:[[:space:]]|$)`)
+
+func ParseGeminiSubsecondRetryResetTime(body []byte) *int64 {
+	return parseGeminiSubsecondRetryResetTimeAt(body, time.Now())
+}
+
+func parseGeminiSubsecondRetryResetTimeAt(body []byte, now time.Time) *int64 {
+	msg := gjson.GetBytes(body, "error.message")
+	match := geminiSubsecondRetryRE.FindStringSubmatch(msg.Str)
+	if match == nil {
+		return nil
+	}
+	dur, err := time.ParseDuration(match[1])
+	if err != nil || dur <= 0 {
+		return nil
+	}
+	deadline := now.Add(min(dur, 24*time.Hour))
+	ts := deadline.Unix()
+	if deadline.Nanosecond() != 0 {
+		ts++
+	}
+	return &ts
 }

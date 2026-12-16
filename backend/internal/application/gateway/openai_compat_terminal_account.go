@@ -14,6 +14,9 @@ func (s *OpenAIGatewayService) applyCompatStreamTerminalAccountError(c *gin.Cont
 	if s == nil || account == nil || gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(payload) {
 		return
 	}
+	if s.applyOpenAIStreamFailureTempUnschedRules(c, account, payload, model) {
+		return
+	}
 	status := OpenAIStreamFailedEventSemanticStatus(payload, message)
 	if status != http.StatusUnauthorized && status != http.StatusForbidden && status != http.StatusTooManyRequests {
 		return

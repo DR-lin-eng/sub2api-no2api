@@ -32,12 +32,14 @@ func TestSelectAccountForAIStudioEndpointsWithExclusions(t *testing.T) {
 	accounts := []domain.Account{
 		{
 			ID:          1,
+			Platform:    domain.PlatformGemini,
 			Type:        domain.AccountTypeAPIKey,
 			Priority:    0,
 			Credentials: map[string]any{"api_key": "first"},
 		},
 		{
 			ID:          2,
+			Platform:    domain.PlatformGemini,
 			Type:        domain.AccountTypeAPIKey,
 			Priority:    1,
 			Credentials: map[string]any{"api_key": "second"},

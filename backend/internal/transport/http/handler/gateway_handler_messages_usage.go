@@ -25,6 +25,7 @@ func (h *GatewayHandler) incrementMessagesRPM(c *gin.Context, reqLog *zap.Logger
 }
 
 func (h *GatewayHandler) submitMessagesUsage(c *gin.Context, req *messagesRequest, group messagesBillingGroup, account *domain.Account, attemptParsedReq *gatewayprotocol.ParsedRequest, forceCacheBilling bool, usageResult *domain.ForwardResult) {
+	logNonStreamDisconnectBilling(c, req.log, req.drain, account, usageResult)
 	billingMapping := req.mapping
 	if req.billingMapping != nil {
 		billingMapping = *req.billingMapping

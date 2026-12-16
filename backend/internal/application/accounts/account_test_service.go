@@ -222,7 +222,7 @@ func createTestPayload(modelID string) (map[string]any, error) {
 }
 
 // TestAccountConnection tests an account's connection by sending a test request
-// All account types use full Claude Code client characteristics, only auth header differs
+// Official Anthropic API keys use standard probes. OAuth and relays keep Claude Code probes.
 // modelID is optional - if empty, defaults to claude.DefaultTestModel
 // mode is optional. OpenAI tests can follow account routing or explicitly probe
 // /responses, /chat/completions, or /responses/compact.
@@ -342,7 +342,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	c.Writer.Flush()
 
 	// Create Claude Code style payload (same for all account types)
-	payload, err := createTestPayload(testModelID)
+	payload, err := createClaudeAccountTestPayload(account, testModelID)
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Failed to create test payload")
 	}
@@ -356,26 +356,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 		return s.sendErrorAndEnd(c, "Failed to create request")
 	}
 
-	// Set common headers
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("anthropic-version", "2023-06-01")
-
-	// Apply Claude Code client headers
-	for key, value := range claude.DefaultHeaders {
-		req.Header.Set(key, value)
-	}
-
-	// Set authentication header
-	if account.IsOAuth() {
-		req.Header.Set("anthropic-beta", claude.DefaultBetaHeader)
-		req.Header.Set("Authorization", "Bearer "+authToken)
-	} else {
-		req.Header.Set("anthropic-beta", claude.APIKeyBetaHeader)
-		gatewaycore.SetAnthropicAPIKeyAuthHeader(req.Header, account, authToken)
-	}
-
-	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	account.ApplyHeaderOverrides(req.Header)
+	applyClaudeAccountTestHeaders(req, account, authToken)
 
 	// Get proxy URL
 	proxyURL := ""

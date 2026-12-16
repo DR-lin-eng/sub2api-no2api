@@ -412,6 +412,9 @@ func (f *openAIResponsesStream) handleFailureEnvelope(dataBytes []byte, eventTyp
 		})
 	}
 	clientHadSemanticOutput := openAIStreamClientOutputStarted(f.c, f.clientOutputStarted)
+	if clientHadSemanticOutput {
+		f.service.applyOpenAIStreamFailureTempUnschedRules(f.c, f.account, dataBytes, f.mappedModel)
+	}
 	if !clientHadSemanticOutput {
 		if handledErr, handled := f.service.handleOpenAIResponseFailedBeforeOutput(
 			f.c, f.account, false, f.upstreamRequestID, dataBytes, f.failedMessage, f.upstreamHeaders, f.mappedModel,

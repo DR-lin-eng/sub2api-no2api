@@ -1992,6 +1992,21 @@ func TestValidateConfigErrors(t *testing.T) {
 			wantErr: "gateway.stream_data_interval_timeout must be non-negative",
 		},
 		{
+			name:    "gateway non-stream disconnect timeout negative",
+			mutate:  func(c *Config) { c.Gateway.NonStreamClientDisconnectTimeout = -1 },
+			wantErr: "gateway.non_stream_client_disconnect_timeout must be 0 or between 30-3600 seconds",
+		},
+		{
+			name:    "gateway non-stream disconnect timeout below minimum",
+			mutate:  func(c *Config) { c.Gateway.NonStreamClientDisconnectTimeout = 29 },
+			wantErr: "gateway.non_stream_client_disconnect_timeout must be 0 or between 30-3600 seconds",
+		},
+		{
+			name:    "gateway non-stream disconnect timeout above maximum",
+			mutate:  func(c *Config) { c.Gateway.NonStreamClientDisconnectTimeout = 3601 },
+			wantErr: "gateway.non_stream_client_disconnect_timeout must be 0 or between 30-3600 seconds",
+		},
+		{
 			name:    "gateway image stream keepalive range",
 			mutate:  func(c *Config) { c.Gateway.ImageStreamKeepaliveInterval = 4 },
 			wantErr: "gateway.image_stream_keepalive_interval",
@@ -2220,6 +2235,13 @@ func TestValidateConfigErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadDefaultNonStreamClientDisconnectTimeout(t *testing.T) {
+	resetViperWithJWTSecret(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 1800, cfg.Gateway.NonStreamClientDisconnectTimeout)
 }
 
 func TestValidateConfig_OpenAIWSRules(t *testing.T) {

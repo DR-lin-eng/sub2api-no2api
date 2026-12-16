@@ -68,3 +68,12 @@ type responsesToolInputDoneWire struct {
 	SequenceNumber int    `json:"sequence_number"`
 	Type           string `json:"type"`
 }
+
+type responsesRefusalDoneWire struct {
+	ContentIndex   int    `json:"content_index"`
+	ItemID         string `json:"item_id,omitempty"`
+	OutputIndex    int    `json:"output_index"`
+	Refusal        string `json:"refusal"`
+	SequenceNumber int    `json:"sequence_number"`
+	Type           string `json:"type"`
+}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
@@ -749,6 +750,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 
 		maxReasoningEffort, reasoningEffortMappings, maxReasoningEffortOverLimit, _ := openAIWSReasoningEffortPolicyForAccount(c, apiKey, account)
 		var requestPayloadHash string
+		var nativeCompactionV2 atomic.Bool
 		var turnChannelMapping openAIWSTurnChannelMappingState
 		turnChannelMapping.Store(1, attemptModel, attemptMapping)
 		var turnPricing openAIWSTurnPricing
@@ -761,6 +763,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			ReasoningEffortMappings:     reasoningEffortMappings,
 			MaxReasoningEffortOverLimit: maxReasoningEffortOverLimit,
 			BeforeRequest: func(turn int, payload []byte, originalModel string) error {
+				nativeCompactionV2.Store(gatewaycore.HasCompactionTriggerInInput(payload))
 				c.Set(securityAuditWSTurnContextKey, turn)
 				if turn > 1 {
 					h.concurrencyHelper.RefreshPriorityAdmissionRequestSnapshot(c)
@@ -992,6 +995,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				turnRecordPricingAt := turnPricing.current()
 				turnBillingAPIKey := turnBillingAPIKeys.forTurn(turn, apiKey)
 				cyberBlocked := gatewaycore.GetOpsCyberPolicy(c) != nil
+				nativeV2 := nativeCompactionV2.Load()
 				h.submitOpenAIUsageRecordTask(usageCtx, result, func(taskCtx context.Context) {
 					if err := h.gatewayService.RecordUsage(taskCtx, &gatewaycore.OpenAIRecordUsageInput{
 						Result:             result,
@@ -1010,6 +1014,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 						PricingAt:          turnRecordPricingAt,
 						ChannelUsageFields: turnUsageFields,
 						CyberBlocked:       cyberBlocked,
+						NativeCompactionV2: nativeV2,
 					}); err != nil {
 						reqLog.Error("openai.websocket_record_usage_failed",
 							zap.Int64("account_id", account.ID),
@@ -1042,6 +1047,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 
 		// WebSocket 首包可能很大，hash 必须在 hooks 外算成字符串，避免 AfterTurn 闭包保活请求体。
 		requestPayloadHash = appbilling.HashUsageRequestPayload(wsFirstMessage)
+		nativeCompactionV2.Store(gatewaycore.HasCompactionTriggerInInput(wsFirstMessage))
 
 		if err := h.gatewayService.ProxyResponsesWebSocketFromClient(wsAttemptCtx, c, wsConn, account, token, wsFirstMessage, hooks); err != nil {
 			var failoverErr *domain.UpstreamFailoverError

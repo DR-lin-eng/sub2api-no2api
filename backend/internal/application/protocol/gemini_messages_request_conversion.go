@@ -84,6 +84,11 @@ func ConvertClaudeMessagesToGeminiGenerateContentForTarget(body []byte, model st
 }
 
 func ConvertClaudeMessagesToGeminiMessagesRequest(body []byte, model string, vertex, markedThinkingSignatures bool) ([]byte, error) {
+	return BuildGeminiGenerateContent(body, model, vertex, markedThinkingSignatures, stripClaudeBillingHeaderLine)
+}
+
+// BuildGeminiGenerateContent applies the caller-selected system text filter.
+func BuildGeminiGenerateContent(body []byte, model string, vertex, markedThinkingSignatures bool, filterSystemText func(string) string) ([]byte, error) {
 	var req map[string]any
 	if err := jsonx.Unmarshal(body, &req); err != nil {
 		return nil, err
@@ -91,7 +96,7 @@ func ConvertClaudeMessagesToGeminiMessagesRequest(body []byte, model string, ver
 
 	toolUseIDToName := make(map[string]string)
 
-	systemText := extractClaudeSystemText(req["system"])
+	systemText := extractClaudeSystemText(req["system"], filterSystemText)
 	contents, err := ConvertClaudeMessagesToGeminiContents(req["messages"], toolUseIDToName, gemini.SupportsMultimodalFunctionResponses(model), markedThinkingSignatures)
 	if err != nil {
 		return nil, err
@@ -148,9 +153,12 @@ func stripGeminiFunctionIDs(req map[string]any) {
 	}
 }
 
-func extractClaudeSystemText(system any) string {
+func extractClaudeSystemText(system any, filter func(string) string) string {
 	switch v := system.(type) {
 	case string:
+		if filter != nil {
+			v = filter(v)
+		}
 		return strings.TrimSpace(v)
 	case []any:
 		var parts []string
@@ -162,7 +170,11 @@ func extractClaudeSystemText(system any) string {
 			if t, _ := pm["type"].(string); t != "text" {
 				continue
 			}
-			if text, ok := pm["text"].(string); ok && strings.TrimSpace(text) != "" {
+			text, _ := pm["text"].(string)
+			if filter != nil {
+				text = filter(text)
+			}
+			if strings.TrimSpace(text) != "" {
 				parts = append(parts, text)
 			}
 		}
@@ -744,4 +756,18 @@ func convertClaudeGenerationConfig(req map[string]any) map[string]any {
 		return nil
 	}
 	return out
+}
+
+func stripClaudeBillingHeaderLine(text string) string {
+	if !strings.HasPrefix(text, "x-anthropic-billing-header"+": ") {
+		return text
+	}
+	end := strings.IndexAny(text, "\r\n")
+	if end < 0 {
+		return ""
+	}
+	if strings.HasPrefix(text[end:], "\r\n") {
+		end++
+	}
+	return text[end+1:]
 }

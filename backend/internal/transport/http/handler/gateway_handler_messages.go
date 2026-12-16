@@ -19,6 +19,8 @@ import (
 )
 
 type messagesRequest struct {
+	slotCtx               context.Context
+	drain                 *nonStreamDrainTracker
 	poolAttempt           bool
 	billingMapping        *appbilling.ChannelMappingResult
 	forwardCtx            context.Context
@@ -90,6 +92,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 	// 获取订阅信息（可能为nil）- 提前获取用于后续检查
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
+	var cleanupDrain func()
+	req.slotCtx, req.drain, cleanupDrain = h.prepareNonStreamDisconnectDrain(c, req.log, req.stream)
+	defer cleanupDrain()
 	userRelease, err := h.concurrencyHelper.AcquireUserSlotWithWait(c, subject.UserID, subject.Concurrency, req.stream, &req.streamStarted)
 	if err != nil {
 		if shouldLogConcurrencyAcquireError(err) {
@@ -98,7 +103,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		h.handleConcurrencyError(c, err, "user", req.streamStarted)
 		return
 	}
-	if userRelease := wrapReleaseOnDone(c.Request.Context(), userRelease); userRelease != nil {
+	if userRelease := wrapReleaseOnDone(req.slotCtx, userRelease); userRelease != nil {
 		defer userRelease()
 	}
 	inflightRelease, ok := h.reserveMessagesBilling(c, &req, subscription)

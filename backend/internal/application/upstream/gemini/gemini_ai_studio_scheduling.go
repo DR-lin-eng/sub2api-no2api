@@ -53,6 +53,9 @@ func (s *GeminiMessagesCompatService) selectAccountForAIStudioEndpointsWithExclu
 	var selected *domain.Account
 	for i := range accounts {
 		account := &accounts[i]
+		if account.Platform != domain.PlatformGemini || len(account.GetModelMapping()) != 0 {
+			continue
+		}
 		if _, excluded := excludedAccountIDs[account.ID]; excluded {
 			continue
 		}

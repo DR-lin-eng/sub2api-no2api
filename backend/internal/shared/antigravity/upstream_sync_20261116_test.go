@@ -6,6 +6,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestAllOfRequiredKeysUseStableOrder(t *testing.T) {
+	schema := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"alpha":  map[string]any{"type": "string"},
+			"beta":   map[string]any{"type": "string"},
+			"reason": map[string]any{"type": "string"},
+			"zeta":   map[string]any{"type": "string"},
+		},
+		"required": []any{"reason"},
+		"allOf": []any{
+			map[string]any{"type": "object", "required": []any{"zeta", "beta"}},
+			map[string]any{"type": "object", "required": []any{"alpha", "beta"}},
+		},
+	}
+	cleaned := CleanJSONSchema(schema)
+	require.Equal(t, []any{"reason", "alpha", "beta", "zeta"}, cleaned["required"])
+}
+
 func TestSyncSchemaItemsFollowsFinalSelectedType(t *testing.T) {
 	for _, typ := range []any{"object", "string", []any{"string", "array"}} {
 		schema := map[string]any{"type": typ, "items": map[string]any{"type": "string"}}

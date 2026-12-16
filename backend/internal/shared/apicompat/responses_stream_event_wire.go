@@ -29,6 +29,11 @@ func (e ResponsesStreamEvent) MarshalJSON() ([]byte, error) {
 		}
 		return jsonx.Marshal(responsesTextDeltaWire{e.ContentIndex, e.Delta, e.ItemID, e.OutputIndex, e.SequenceNumber, e.Type})
 
+	case "response.refusal.delta":
+		return jsonx.Marshal(responsesTextDeltaWire{e.ContentIndex, e.Delta, e.ItemID, e.OutputIndex, e.SequenceNumber, e.Type})
+	case "response.refusal.done":
+		return jsonx.Marshal(responsesRefusalDoneWire{e.ContentIndex, e.ItemID, e.OutputIndex, e.Refusal, e.SequenceNumber, e.Type})
+
 	case "response.output_text.annotation.added":
 		m := e.wireBase()
 		e.putItemID(m)
@@ -51,7 +56,11 @@ func (e ResponsesStreamEvent) MarshalJSON() ([]byte, error) {
 		e.putItemID(m)
 		m["output_index"] = e.OutputIndex
 		m["content_index"] = e.ContentIndex
-		m["part"] = outputTextPartWire(e.Part)
+		if e.Part != nil && e.Part.Type == "refusal" {
+			m["part"] = map[string]any{"type": "refusal", "refusal": e.Part.Refusal}
+		} else {
+			m["part"] = outputTextPartWire(e.Part)
+		}
 		return jsonx.Marshal(m)
 
 	case "response.reasoning_summary_text.delta", "response.reasoning_summary_text.done":

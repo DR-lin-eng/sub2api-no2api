@@ -278,7 +278,7 @@ func (s *AntigravityGatewayService) buildAntigravityCompatGeminiBody(
 	mappedModel string,
 ) ([]byte, error) {
 	if strings.HasPrefix(strings.ToLower(mappedModel), "gemini-") {
-		body, err := gatewayprotocol.ConvertClaudeMessagesToGeminiGenerateContent(claudeBody, mappedModel)
+		body, err := gatewayprotocol.BuildGeminiGenerateContent(claudeBody, mappedModel, false, false, nil)
 		if err != nil {
 			return nil, err
 		}

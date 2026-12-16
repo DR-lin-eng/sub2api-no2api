@@ -9,10 +9,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
+	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 // StartRateLimitRedis uses a dedicated, empty test instance when provisioned
@@ -37,7 +40,10 @@ func startRateLimitRedisContainer(t *testing.T, ctx context.Context) string {
 		}
 		t.Skip("Redis and Docker are unavailable")
 	}
-	redisContainer, err := tcredis.Run(ctx, "redis:8.4-alpine")
+	redisContainer, err := tcredis.Run(ctx, "redis:8.4-alpine", testcontainers.WithWaitStrategy(
+		wait.ForLog("* Ready to accept connections"),
+		wait.ForListeningPort("6379/tcp").WithStartupTimeout(10*time.Second).SkipExternalCheck(),
+	))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_ = redisContainer.Terminate(ctx)

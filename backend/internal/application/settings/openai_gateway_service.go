@@ -31,7 +31,7 @@ const (
 	OpenAIUpstreamEndpointContextKey   = "openai_actual_upstream_endpoint"
 	// Compile-time fallback. Runtime identity normally follows the latest stable
 	// official Codex release through OpenAICodexVersionSyncService.
-	CodexCLIVersion = "0.146.0"
+	CodexCLIVersion = "0.177.3"
 	// Codex 限额快照仅用于后台展示/诊断，不需要每个成功请求都立即落库。
 	OpenAICodexSnapshotPersistMinInterval = 30 * time.Second
 	// 配额自动暂停时，超过该时长仍未刷新的 used% 快照视为陈旧，不再据此暂停账号。

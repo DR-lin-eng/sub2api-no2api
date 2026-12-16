@@ -21,23 +21,24 @@ func TestOpenAIGatewayService_CodexOAuthPreservesDeveloperPrefix(t *testing.T) {
 	const tools = `{"type":"additional_tools","role":"developer","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`
 	const user = `{"type":"message","role":"user","content":[{"type":"input_text","text":"Hello"}]}`
 	for _, tc := range []struct {
-		name         string
-		input        string
-		instructions string
-		model        string
-		mappedModel  string
-		codex        bool
-		lite         bool
-		wantFallback bool
+		name          string
+		input         string
+		instructions  string
+		model         string
+		mappedModel   string
+		codex         bool
+		lite          bool
+		wantFallback  bool
+		wantCacheable bool
 	}{
-		{name: "6.2 plain Codex", input: developer + "," + user, model: "gpt-6.2-sol", codex: true},
+		{name: "6.2 plain Codex", input: developer + "," + user, model: "gpt-6.2-sol", codex: true, wantCacheable: true},
 		{name: "6.1 plain Codex", input: developer + "," + user, model: "gpt-6.1-sol", codex: true},
-		{name: "Lite prefix and model mapping", input: tools + "," + developer + "," + user, model: "gpt-6.2-astra", mappedModel: "gpt-6.2-sol", codex: true, lite: true, instructions: `,"instructions":" "`},
+		{name: "Lite prefix and model mapping", input: tools + "," + developer + "," + user, model: "gpt-6.2-astra", mappedModel: "gpt-6.2-sol", codex: true, lite: true, instructions: `,"instructions":" "`, wantCacheable: true},
 		{name: "caller explicit instructions", input: developer + "," + user, model: "gpt-6.2-sol", codex: true, instructions: `,"instructions":"Only this turn."`},
-		{name: "non-Codex retains fallback", input: developer + "," + user, model: "gpt-6.2-sol", wantFallback: true},
-		{name: "Codex without developer prefix retains fallback", input: user, model: "gpt-6.2-sol", codex: true, wantFallback: true},
-		{name: "Codex later developer is not a prefix", input: user + "," + developer, model: "gpt-6.2-sol", codex: true, wantFallback: true},
-		{name: "Codex blank developer retains fallback", input: `{"type":"message","role":"developer","content":[{"type":"input_text","text":" "}]}` + "," + user, model: "gpt-6.2-sol", codex: true, wantFallback: true},
+		{name: "non-Codex leaves supplied developer guidance cacheable", input: developer + "," + user, model: "gpt-6.2-sol", wantCacheable: true},
+		{name: "Codex without developer prefix adds cacheable default", input: user, model: "gpt-6.2-sol", codex: true, wantCacheable: true},
+		{name: "Codex later developer gets leading cacheable default", input: user + "," + developer, model: "gpt-6.2-sol", codex: true, wantCacheable: true},
+		{name: "blank developer stays in input without a top-level fallback", input: `{"type":"message","role":"developer","content":[{"type":"input_text","text":" "}]}` + "," + user, model: "gpt-6.2-sol", codex: true, wantCacheable: true},
 		{name: "invalid instructions retain existing handling", input: developer + "," + user, model: "gpt-6.2-sol", codex: true, instructions: `,"instructions":{}`, wantFallback: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -69,6 +70,22 @@ func TestOpenAIGatewayService_CodexOAuthPreservesDeveloperPrefix(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code)
 			require.Equal(t, wantModel, gjson.GetBytes(upstream.LastBody, "model").String())
 			outgoing := gjson.GetBytes(upstream.LastBody, "instructions")
+			if tc.wantCacheable {
+				require.Equal(t, "", outgoing.String())
+				outputInput := gjson.GetBytes(upstream.LastBody, "input")
+				require.True(t, outputInput.IsArray())
+				inputItems := outputInput.Array()
+				incomingItems := gjson.Get(body, "input").Array()
+				if len(incomingItems) > 0 && gjson.Get(incomingItems[0].Raw, "role").String() == "user" {
+					require.Len(t, inputItems, len(incomingItems)+1)
+					require.Equal(t, "developer", gjson.Get(inputItems[0].Raw, "role").String())
+					require.Equal(t, DefaultCodexSynthInstructions(wantModel), gjson.Get(inputItems[0].Raw, "content.0.text").String())
+					require.JSONEq(t, incomingItems[0].Raw, inputItems[1].Raw)
+				} else {
+					require.JSONEq(t, gjson.Get(body, "input").Raw, outputInput.Raw)
+				}
+				return
+			}
 			if tc.wantFallback {
 				require.Equal(t, DefaultCodexSynthInstructions(wantModel), outgoing.String())
 				return

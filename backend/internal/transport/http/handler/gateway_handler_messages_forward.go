@@ -55,6 +55,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 	schedulingCtx := c.Request.Context()
 	schedulingGroupID := group.key.GroupID
 	fs := NewFailoverState(h.maxAccountSwitches, session.bound)
+	fs.SetBoundAccountID(session.boundAccountID)
 	var attemptedAccountIDs []int64
 	for {
 		attemptParsedReq, err := req.parsed.CloneForBody(req.body)
@@ -182,6 +183,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		attemptedAccountIDs = append(attemptedAccountIDs, account.ID)
 		result, writerSizeBeforeForward, err, sent := h.sendMessagesAttempt(c, &attemptReq, session, account, attemptParsedReq, fs, accountRelease)
 		req.streamStarted = attemptReq.streamStarted
+		req.drain.noteForward(account, result, err)
 		if !sent {
 			return nil
 		}
@@ -208,7 +210,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			h.logMessagesForwardError(c, &attemptReq, account, writerSizeBeforeForward, err)
 			if result != nil {
 				sessionLeases.Forget()
-				h.submitMessagesUsage(c, &attemptReq, group, account, attemptParsedReq, fs.ForceCacheBilling, result)
+				h.submitMessagesUsage(c, &attemptReq, group, account, attemptParsedReq, fs.ForceCacheBillingFor(account.ID), result)
 			}
 			return nil
 		}
@@ -216,7 +218,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		h.incrementMessagesRPM(c, req.log, account)
 		h.commitMessagesStickySession(c, req, session, schedulingKey.GroupID, account, attemptedAccountIDs)
 		sessionLeases.Forget()
-		h.submitMessagesUsage(c, &attemptReq, group, account, attemptParsedReq, fs.ForceCacheBilling, result)
+		h.submitMessagesUsage(c, &attemptReq, group, account, attemptParsedReq, fs.ForceCacheBillingFor(account.ID), result)
 		return nil
 	}
 }
@@ -266,6 +268,7 @@ func (h *GatewayHandler) resolveMessagesFallbackGroup(c *gin.Context, req *messa
 
 func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequest, session messagesSession, subscription *domain.UserSubscription) {
 	fs := NewFailoverState(h.maxAccountSwitchesGemini, session.bound)
+	fs.SetBoundAccountID(session.boundAccountID)
 	c.Request = c.Request.WithContext(h.gatewayService.WithSingleAntigravityAccountGroupProbe(c.Request.Context(), req.key.GroupID))
 	group := messagesBillingGroup{key: req.key, subscription: subscription}
 	for {
@@ -332,7 +335,7 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 		}
 
 		h.incrementMessagesRPM(c, req.log, account)
-		h.submitMessagesUsage(c, req, group, account, req.parsed, fs.ForceCacheBilling, result)
+		h.submitMessagesUsage(c, req, group, account, req.parsed, fs.ForceCacheBillingFor(account.ID), result)
 		return
 	}
 }
@@ -376,7 +379,7 @@ func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesReques
 	if fs.SwitchCount > 0 {
 		requestCtx = domain.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
 	}
-	if fs.ForceCacheBilling {
+	if fs.ForceCacheBillingFor(account.ID) {
 		requestCtx = gatewaycore.WithForceCacheBilling(requestCtx)
 	}
 	// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
@@ -444,5 +447,5 @@ func (h *GatewayHandler) acquireMessagesUserQueue(c *gin.Context, req *messagesR
 		}
 	}
 
-	return wrapReleaseOnDone(c.Request.Context(), queueRelease)
+	return wrapReleaseOnDone(req.slotCtx, queueRelease)
 }

@@ -75,6 +75,11 @@ func (s *BalanceNotifyService) CheckBalanceAfterDeduction(ctx context.Context, u
 // CheckBalanceAfterDeductionWithKey deduplicates a committed crossing by its
 // billing identity, allowing another crossing after a same-day recharge.
 func (s *BalanceNotifyService) CheckBalanceAfterDeductionWithKey(ctx context.Context, user *domain.User, oldBalance, cost float64, deductionKey string) {
+	s.CheckBalanceTransitionWithKey(ctx, user, oldBalance, oldBalance-cost, deductionKey)
+}
+
+// CheckBalanceTransitionWithKey uses the committed pre- and post-deduction values.
+func (s *BalanceNotifyService) CheckBalanceTransitionWithKey(ctx context.Context, user *domain.User, oldBalance, newBalance float64, deductionKey string) {
 	if !s.canNotifyBalance(user) {
 		return
 	}
@@ -82,7 +87,6 @@ func (s *BalanceNotifyService) CheckBalanceAfterDeductionWithKey(ctx context.Con
 	if !ok {
 		return
 	}
-	newBalance := oldBalance - cost
 	if !crossedDownward(oldBalance, newBalance, effectiveThreshold) {
 		return
 	}
