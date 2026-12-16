@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"github.com/shopspring/decimal"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -155,7 +156,7 @@ func notifyBalanceLow(ctx context.Context, p *PostUsageBillingParams, deps *Bill
 		return
 	}
 
-	oldBalance := resolveOldBalance(p, result)
+	oldBalance, newBalance := resolveBalanceTransition(p, result)
 	slog.Debug("notifyBalanceLow: calling CheckBalanceAfterDeduction",
 		"user_id", p.User.ID,
 		"old_balance", oldBalance,
@@ -164,17 +165,14 @@ func notifyBalanceLow(ctx context.Context, p *PostUsageBillingParams, deps *Bill
 		"threshold", p.User.BalanceNotifyThreshold,
 		"result_has_new_balance", result != nil && result.NewBalance != nil,
 	)
-	checkBalanceAfterDeduction(ctx, deps.BalanceNotifyService, p, oldBalance)
+	checkBalanceTransition(ctx, deps.BalanceNotifyService, p, oldBalance, newBalance)
 }
 
 // resolveOldBalance returns the pre-deduction balance.
 // Prefers the DB transaction result (newBalance + cost) over snapshot.
 func resolveOldBalance(p *PostUsageBillingParams, result *domain.UsageBillingApplyResult) float64 {
-	if result != nil && result.NewBalance != nil {
-		return *result.NewBalance + p.Cost.ActualCost
-	}
-	// Legacy fallback: snapshot balance from request context
-	return p.User.Balance
+	oldBalance, _ := resolveBalanceTransition(p, result)
+	return oldBalance
 }
 
 // notifyAccountQuota sends account quota threshold notification after increment.
@@ -242,4 +240,25 @@ type UsageBillingNotifier interface {
 	SubmitUsageNotifications(*PostUsageBillingParams, *BillingDeps, *domain.UsageBillingApplyResult)
 	CheckBalanceAfterDeduction(context.Context, *domain.User, float64, float64)
 	CheckAccountQuotaAfterIncrement(context.Context, *domain.Account, float64, *domain.AccountQuotaState)
+}
+
+func resolveBalanceTransition(p *PostUsageBillingParams, result *domain.UsageBillingApplyResult) (oldBalance, newBalance float64) {
+	if result != nil && result.NewBalance != nil {
+		newBalance = *result.NewBalance
+		deducted := decimal.NewFromFloat(domain.QuantizeUsageBillingAmount(p.Cost.ActualCost))
+		oldBalance, _ = decimal.NewFromFloat(newBalance).Add(deducted).Round(domain.UsageBillingMonetaryScale).Float64()
+		return oldBalance, newBalance
+	}
+	// Legacy fallback: snapshot balance from request context
+	return p.User.Balance, p.User.Balance - p.Cost.ActualCost
+}
+
+func checkBalanceTransition(ctx context.Context, notifier UsageBillingNotifier, p *PostUsageBillingParams, oldBalance, newBalance float64) {
+	if committed, ok := notifier.(interface {
+		CheckBalanceTransitionWithKey(context.Context, *domain.User, float64, float64, string)
+	}); ok {
+		committed.CheckBalanceTransitionWithKey(ctx, p.User, oldBalance, newBalance, p.DeductionKey)
+		return
+	}
+	checkBalanceAfterDeduction(ctx, notifier, p, oldBalance)
 }

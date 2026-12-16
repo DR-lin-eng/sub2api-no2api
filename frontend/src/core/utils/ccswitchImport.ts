@@ -60,6 +60,12 @@ export function resolveCcSwitchImportConfig(
         endpoint: baseUrl.replace(/\/+$/, ''),
         model: OPENAI_CC_SWITCH_CODEX_MODEL
       }
+    case 'composite':
+      if (clientType === 'gemini') return { app: 'gemini', endpoint: baseUrl }
+      if (clientType === 'codex-http' || clientType === 'codex-websocket') {
+        return { app: 'codex', endpoint: baseUrl.replace(/\/+$/, ''), model: OPENAI_CC_SWITCH_CODEX_MODEL }
+      }
+      return { app: 'claude', endpoint: baseUrl }
     case 'gemini':
       return {
         app: 'gemini',

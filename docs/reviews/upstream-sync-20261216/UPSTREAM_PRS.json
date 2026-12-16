@@ -1,0 +1,556 @@
+{
+  "schema_version": 1,
+  "project_baseline": "532b5b9a7a394cd0c18c1d1397b6d2f5c38de3db",
+  "upstream_base": "b0d97176144fddc6e860a011bb43e10397650165",
+  "upstream_head": "3e3708377f131b084439f51fdeb435138b076a9d",
+  "upstream_commit_count": 58,
+  "upstream_first_parent_count": 26,
+  "upstream_range_diff_sha256": "af4cf66c05e400d060aab51cdd90b8b8c0877a1ff0bb9e16cc3c627a530bd498",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261212-followup/UPSTREAM_PRS.json",
+      "sha256": "c894a181e14ce6cc2afa6cd9e009e6dd97096722ef5076e78a8d3452bd838a75"
+    }
+  ],
+  "prerequisite_reopenings": [],
+  "entries": [
+    {
+      "pr": 9385,
+      "merge_sha": "8ada83d2f1b5cfd98a772f27df0f9be885d2e474",
+      "title": "Merge pull request #9385 from pigzwy/fix/anthropic-nonstream-disconnect-billing",
+      "diff_sha256": "091a20f708897cee147802f111ee903df1a8c5ca9d3a30ef1d06f4cfe8f7d548",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/config/nonstream_client_disconnect_config_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/gateway_nonstream_drain.go",
+        "backend/internal/handler/gateway_nonstream_drain_messages_test.go",
+        "backend/internal/handler/gateway_nonstream_drain_test.go",
+        "backend/internal/service/gateway_usage_billing.go",
+        "backend/internal/service/nonstream_client_disconnect.go",
+        "backend/internal/service/nonstream_client_disconnect_test.go",
+        "deploy/config.example.yaml"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/protocol/nonstream_client_disconnect.go",
+        "backend/internal/application/gateway/gateway_usage_billing.go",
+        "backend/internal/transport/http/handler/gateway_nonstream_drain.go",
+        "backend/internal/platform/config/config_gateway_types.go"
+      ],
+      "decision": "Added bounded opt-in post-disconnect draining for non-stream requests. The default timeout is zero for rollout compatibility. On enable, upstream work remains bounded, concurrency slots stay held and usage follows the existing billing path.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 8527,
+      "merge_sha": "1579f708e87983dfb33cd12550cf3cac48c45cb3",
+      "title": "Merge pull request #8527 from baicy0716/fix/anthropic-apikey-standard-probe-pr",
+      "diff_sha256": "962a87e2fdeea641151f92e6aa42017cf02d246e18d40a7921a47ca84f5b3752",
+      "files": [
+        "backend/internal/service/account_test_service.go",
+        "backend/internal/service/account_test_service_anthropic_standard_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/accounts/account_test_anthropic_probe.go"
+      ],
+      "decision": "Official api.anthropic.com API-key account probes use standard Messages request and x-api-key authentication. OAuth and third-party relay probes retain their Claude Code headers and beta behavior.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9435,
+      "merge_sha": "68498f506682ce7226972748bdda1d8d1545820d",
+      "title": "Merge pull request #9435 from Anankke/fix/antigravity-allof-required-order",
+      "diff_sha256": "9aa695c0c4dfe5270e651695b2269e52f9c078fb41b93d7d509ea225c8b1697a",
+      "files": [
+        "backend/internal/pkg/antigravity/schema_cleaner.go",
+        "backend/internal/pkg/antigravity/schema_cleaner_test.go"
+      ],
+      "status": "adapted-refactored",
+      "current_owners": [
+        "backend/internal/shared/antigravity/schema_cleaner.go"
+      ],
+      "decision": "Sort merged allOf required-field additions for deterministic schema output without changing request semantics.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9429,
+      "merge_sha": "5c95bb61093f966548232e70c39c7d74102a083c",
+      "title": "Merge pull request #9429 from Henglie/fix/9424-payment-result-title",
+      "diff_sha256": "d896791bb2b164f9ed490a77f75eb4b0ce5f590431bc10426c4993b7d0a85907",
+      "files": [
+        "frontend/src/i18n/locales/en/misc.ts",
+        "frontend/src/i18n/locales/zh/misc.ts",
+        "frontend/src/router/__tests__/payment-result-title.spec.ts",
+        "frontend/src/router/index.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/core/routes/index.ts",
+        "frontend/src/core/i18n/locales/en/misc.ts",
+        "frontend/src/core/i18n/locales/zh/misc.ts"
+      ],
+      "decision": "Use a neutral localized payment-result route title for success, pending and failure outcomes.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9442,
+      "merge_sha": "bc198430d9ab51c911517dc3f4172f7f488202ec",
+      "title": "Merge pull request #9442 from Anankke/test/redis-fixture-readiness",
+      "diff_sha256": "94443533b37938bda78a64358b050a6856c97308fb489ec9ddd9be3b9da5ec82",
+      "files": [
+        "backend/internal/middleware/rate_limiter_integration_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/testutil/rate_limit_redis.go"
+      ],
+      "decision": "Wait for Redis readiness in the integration fixture. Production request handling is unchanged.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9469,
+      "merge_sha": "971dc486530c8e8a4e55340607e6b1657d8a85ed",
+      "title": "Merge pull request #9469 from fengshao1227/fix/codex-fallback-version-floor",
+      "diff_sha256": "85eb88ff1d2b2f5e569f5461f4c7b773101dd7be00e57d7a7194b322462786c7",
+      "files": [
+        "backend/internal/service/openai_codex_version_floor_test.go",
+        "backend/internal/service/openai_codex_version_sync_service_test.go",
+        "backend/internal/service/openai_gateway_service.go",
+        "backend/internal/service/setting_gateway_runtime.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/settings/openai_gateway_service.go",
+        "backend/internal/application/settings/setting_gateway_runtime.go"
+      ],
+      "decision": "Raise the bundled Codex identity version and bound an older auto-synchronized version by the bundled fallback. Explicit administrator overrides remain authoritative.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9419,
+      "merge_sha": "0bb5823143cc5a773aaccd79289806bac53aa8b5",
+      "title": "Merge pull request #9419 from imxiaoxian/codex/gemini-model-discovery",
+      "diff_sha256": "ad50d0eaf493ed84ab540e41793ce5fa531471e74a45726e54ec51d7f40cb85e",
+      "files": [
+        "backend/internal/handler/gemini_mixed_models_test.go",
+        "backend/internal/service/gemini_models_endpoints.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/gemini/gemini_ai_studio_scheduling.go"
+      ],
+      "decision": "Use only unrestricted Gemini accounts as an AI Studio upstream model-list source. Explicit mappings continue through the local declared-model catalog.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9420,
+      "merge_sha": "f99dd2e2aa5cddce73a589ec0850fe0861ad2e98",
+      "title": "Merge pull request #9420 from lane-cv/fix/antigravity-gemini-tier-model-audit",
+      "diff_sha256": "a0ba0e1e642033253c040433944a3158e274442e02346d925250202ea5bd4986",
+      "files": [
+        "backend/internal/service/antigravity_gemini_thinking_variant.go",
+        "backend/internal/service/antigravity_gemini_thinking_variant_test.go",
+        "backend/internal/service/gemini_compat_thinking.go",
+        "backend/internal/service/upstream_response_model.go",
+        "backend/internal/service/upstream_response_model_test.go",
+        "frontend/src/components/admin/usage/UsageTable.vue",
+        "frontend/src/components/admin/usage/__tests__/UsageTable.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/protocol/gemini_thinking_tier.go",
+        "backend/internal/application/upstream/antigravity/antigravity_gemini_thinking_variant.go",
+        "backend/internal/application/gateway/upstream_response_model.go",
+        "frontend/src/features/admin-usage/presentation/widgets/UsageTable.vue"
+      ],
+      "decision": "Recognize Gemini thinking-tier suffixes through a shared protocol helper and normalize exact tier-to-base response audit pairs while retaining raw model values.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9439,
+      "merge_sha": "8337919ff1a2e80e61de85767f14a0c347268d59",
+      "title": "Merge pull request #9439 from Anankke/fix/gemini-billing-header",
+      "diff_sha256": "297bd347d32f81b6554bc885cb241177c6017a79c4819862cd9c02bed6fa0420",
+      "files": [
+        "backend/internal/service/antigravity_gateway_compat.go",
+        "backend/internal/service/antigravity_gateway_compat_test.go",
+        "backend/internal/service/gemini_messages_compat_service.go",
+        "backend/internal/service/gemini_messages_compat_service_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/protocol/gemini_messages_request_conversion.go",
+        "backend/internal/application/upstream/antigravity/antigravity_gateway_compat.go"
+      ],
+      "decision": "Strip the Claude billing attribution system line only on direct Gemini-compatible conversion. Antigravity keeps its existing system context.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9440,
+      "merge_sha": "d4584ad584a7cd89957428b0c069c521adee8bfb",
+      "title": "Merge pull request #9440 from Anankke/fix/messages-stream-interruption",
+      "diff_sha256": "44c4b47b9c10e9aded90663ff910ca504a7d16a3944e4ffce8c48efabfd3e192",
+      "files": [
+        "backend/internal/handler/composite_generic_pool_messages_test.go",
+        "backend/internal/service/openai_gateway_messages.go",
+        "backend/internal/service/openai_gateway_messages_pre_content_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_messages.go"
+      ],
+      "decision": "Write a terminal Anthropic api_error when an OpenAI-to-Messages stream read fails or ends before a terminal event, retaining observed usage.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9466,
+      "merge_sha": "b191c49550f9a6bcf584cd90b4a9a06e58ed2219",
+      "title": "Merge pull request #9466 from Criogaid/fix/openai-ws-native-compaction-v2-usage",
+      "diff_sha256": "fccfaac2a2926c425a7fdbeeeb7620a75b885011d7e9856e88974d199b968dd5",
+      "files": [
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_gateway_handler_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go"
+      ],
+      "decision": "Track native compaction-v2 billing per WebSocket turn with a scalar marker and reset it on each proxy attempt.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9406,
+      "merge_sha": "4c39220238a58a8c551a1b9296df0639e95aa7ca",
+      "title": "Merge pull request #9406 from Anankke/fix/usage-cleanup-filters",
+      "diff_sha256": "9b020460e45e651e4508c21ccb6a0939e6631908cd15e59d89bd4685bacf49c7",
+      "files": [
+        "frontend/src/components/admin/usage/UsageCleanupDialog.vue",
+        "frontend/src/components/admin/usage/UsageFilters.vue",
+        "frontend/src/components/admin/usage/__tests__/UsageCleanupDialog.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-usage/presentation/widgets/UsageFilters.vue",
+        "frontend/src/features/admin-usage/presentation/widgets/UsageCleanupDialog.vue"
+      ],
+      "decision": "Limit the cleanup filter UI to supported cleanup-task fields.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9432,
+      "merge_sha": "81d86dcfcf17c1bcee4bb9fa8ff9cae003aacd0f",
+      "title": "Merge pull request #9432 from Anankke/fix/usage-cleanup-preview",
+      "diff_sha256": "7243c42fae323f017c2e919f5c95f0a27de0c16e22b3ffc0094c98017b58e09f",
+      "files": [
+        "frontend/src/components/admin/usage/UsageCleanupDialog.vue",
+        "frontend/src/components/admin/usage/__tests__/UsageCleanupPreview.spec.ts",
+        "frontend/src/views/admin/UsageView.vue"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-usage/presentation/widgets/UsageCleanupDialog.vue",
+        "frontend/src/features/admin-usage/presentation/pages/UsagePage.vue"
+      ],
+      "decision": "Display the exact cleanup date/timezone and supported filter scope before confirmation and submission.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9411,
+      "merge_sha": "7f23b98780a06d2c2cfa8cf24a0ab99ba49f0778",
+      "title": "Merge pull request #9411 from LagrangeQ/fix/chat-to-responses-refusals",
+      "diff_sha256": "33c21acb2c356967871967a22eeecd0df568fb1639f3d703bd79b398cea06acd",
+      "files": [
+        "backend/internal/pkg/apicompat/chatcompletions_responses_bridge.go",
+        "backend/internal/pkg/apicompat/chatcompletions_responses_bridge_test.go",
+        "backend/internal/pkg/apicompat/responses_stream_event_wire.go",
+        "backend/internal/pkg/apicompat/types.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/apicompat/chatcompletions_responses_bridge.go",
+        "backend/internal/shared/apicompat/responses_stream_event_wire.go"
+      ],
+      "decision": "Preserve refusal content and content_filter status in buffered and streamed Chat Completions-to-Responses conversions.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9437,
+      "merge_sha": "57fbe124452d900d164d8615d2990cbc8a7657fb",
+      "title": "Merge pull request #9437 from Anankke/fix/gemini-subsecond-retry-hints",
+      "diff_sha256": "25fdbb356a6a6fbbdd27a79a9775f4fd2a332da92cf6f302db2651efd801399e",
+      "files": [
+        "backend/internal/service/gemini_error_policy_test.go",
+        "backend/internal/service/gemini_messages_compat_service.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/protocol/gemini_retry_info.go",
+        "backend/internal/application/upstream/gemini/gemini_upstream_error_policy.go"
+      ],
+      "decision": "Honor subsecond Gemini API-key retry hints, rounding up to a whole-second reset.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9468,
+      "merge_sha": "7b71f1c3c1e5265487007e7fef1cf93c66410f24",
+      "title": "Merge pull request #9468 from fengshao1227/fix/balance-notify-quantized-crossing",
+      "diff_sha256": "474a8bb5549dfef309d3955233250401c8df4b28f3561164e582248ec9f1c881",
+      "files": [
+        "backend/internal/service/balance_notify_service.go",
+        "backend/internal/service/balance_notify_transition_test.go",
+        "backend/internal/service/gateway_usage_billing.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/billing/balance_notify_service.go",
+        "backend/internal/application/billing/gateway_usage_billing.go"
+      ],
+      "decision": "Use the committed, quantized balance transition for balance-low notifications.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9472,
+      "merge_sha": "72b6666af0b0409ba71578c2b779f9620c605552",
+      "title": "Merge pull request #9472 from fengshao1227/fix/zhipu-quota-reset-time",
+      "diff_sha256": "2d18813b53b4319275bebfb953f1b832f84103040cb7b9f92f6de802d0fb5464",
+      "files": [
+        "backend/internal/service/ratelimit_cn_providers.go",
+        "backend/internal/service/ratelimit_cn_quota_reset_429_test.go",
+        "backend/internal/service/ratelimit_cn_zhipu_quota_reset.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/scheduler/ratelimit_cn_zhipu_quota_reset.go",
+        "backend/internal/application/scheduler/ratelimit_429.go"
+      ],
+      "decision": "Parse and validate Zhipu Coding Plan reset timestamps from 429 text, with existing snapshot/default fallback on invalid or failed writes.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9470,
+      "merge_sha": "99a919c379da9171d936d2bac061527727ead14c",
+      "title": "Merge pull request #9470 from fengshao1227/fix/chat-stream-idle-timeout",
+      "diff_sha256": "38aad9d84d61b95ceaf0c2bafabbb6a262a13704eab4e3e747a821beee46f135",
+      "files": [
+        "backend/internal/service/openai_gateway_cc_pipeline.go",
+        "backend/internal/service/openai_gateway_cc_pipeline_idle_timeout_test.go",
+        "backend/internal/service/openai_gateway_chat_completions_raw.go",
+        "backend/internal/service/openai_gateway_chat_completions_raw_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_cc_pipeline.go",
+        "backend/internal/application/gateway/openai_gateway_chat_completions_raw.go"
+      ],
+      "decision": "Apply configured read-idle bounds to Chat Completions stream readers with synchronous scanning and the existing watchdog.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9471,
+      "merge_sha": "4696d009e769250f3bc832125e0a2bfa77a9d6cb",
+      "title": "Merge pull request #9471 from fengshao1227/fix/openai-stream-failed-temp-unsched",
+      "diff_sha256": "fccb45af18165869603ed00611ffb66dbf368b2bc771b26edc8f3fbafd6ca2b2",
+      "files": [
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_stream_failed_temp_unsched_rule_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_stream_rule.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough.go",
+        "backend/internal/application/gateway/openai_gateway_stream_events.go"
+      ],
+      "decision": "Apply administrator temporary-unschedulable rules to in-band stream errors using only error fields, preserving capacity-shed and credential behavior.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9465,
+      "merge_sha": "75f779612529cd0e22b856d5a92e6edfcfbe93c8",
+      "title": "Merge pull request #9465 from feeeei/fix/openai-gpt62-codex-system-as-developer",
+      "diff_sha256": "066dfd600abff9b697f987e4d437eae0bfe77ea8354df6b69c3cec50e57ce135",
+      "files": [
+        "backend/internal/service/openai_codex_transform.go",
+        "backend/internal/service/openai_codex_transform_test.go",
+        "backend/internal/service/openai_gateway_chat_completions_test.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_oauth_passthrough_test.go"
+      ],
+      "status": "adapted-refactored",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_codex_transform.go",
+        "backend/internal/application/gateway/openai_gateway_forward_payload.go"
+      ],
+      "decision": "Keep GPT-6.2/6.3 system and default guidance in developer input for prompt-cache eligibility while preserving caller instructions and continuation behavior.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9475,
+      "merge_sha": "62f20f53552c896df311cb62b5cce60388f2a062",
+      "title": "Merge pull request #9475 from fengshao1227/fix/kimi-overloaded-short-cooldown",
+      "diff_sha256": "00d7b31b0043fcaf4136ec86ec358cd42ab7bf3038900a633609ae6e952c1885",
+      "files": [
+        "backend/internal/service/ratelimit_cn_frequency_429_test.go",
+        "backend/internal/service/ratelimit_cn_providers.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/scheduler/ratelimit_cn_frequency.go",
+        "backend/internal/application/scheduler/ratelimit_429.go"
+      ],
+      "decision": "Treat Kimi/Coding Plan overload-frequency 429s as short cooldowns only with a present, non-near-exhausted quota snapshot.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9476,
+      "merge_sha": "b580ae5201548714e4795f9e91e6afa3e6039c6b",
+      "title": "Merge pull request #9476 from fengshao1227/fix/composite-ccs-import-client",
+      "diff_sha256": "77ac60e4fae3eb3cb05faa83bb7631a8d56a29e5243ca97916e5d634cbad034d",
+      "files": [
+        "frontend/src/utils/__tests__/ccswitchImport.spec.ts",
+        "frontend/src/utils/ccswitchImport.ts",
+        "frontend/src/views/user/KeysView.vue",
+        "frontend/src/views/user/__tests__/KeysView.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/core/utils/ccswitchImport.ts",
+        "frontend/src/features/keys/presentation/pages/KeysPage.vue"
+      ],
+      "decision": "Offer composite-key CC Switch client selection and generate Claude, Gemini or Codex imports for the selected client.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9331,
+      "merge_sha": "95e3a27ed50aa099ec21487c8eb25c41e1f3e7ad",
+      "title": "Merge pull request #9331 from JRBaggins/fix/zhipu-team-quota-id-prefixes",
+      "diff_sha256": "a799ecac07a63eead8be5821a342b19897ccf14a9d69d1ffcf1ec9c5b4c90929",
+      "files": [
+        "backend/internal/service/cn_provider_quota_service.go",
+        "backend/internal/service/cn_provider_zhipu_team_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/cnprovider/cn_provider_quota_service.go"
+      ],
+      "decision": "Normalize Zhipu team organization/project prefixes in quota probe headers without modifying stored credentials.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9474,
+      "merge_sha": "85ba65b01a93b89f17ae7f5d44bac5d1d162c16c",
+      "title": "Merge pull request #9474 from fengshao1227/fix/cline-pass-model-sync",
+      "diff_sha256": "36a5fc570d2c01456c688c0f1aea7e6f86a24ca55c4a2a7b4604ce2e55190a89",
+      "files": [
+        "backend/internal/service/cline.go",
+        "backend/internal/service/upstream_models.go",
+        "backend/internal/service/upstream_models_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/accounts/upstream_models_cline.go",
+        "backend/internal/application/accounts/upstream_models.go"
+      ],
+      "decision": "Supplement official Cline model sync from its recommended-model endpoint using the existing credential, proxy and size limits; relays and failed secondary lookups retain the primary model list.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9139,
+      "merge_sha": "11f7e8d033b09975b775a01c890cc012ec581c10",
+      "title": "Merge pull request #9139 from fengshao1227/fix/compact-fallback-skip-foreign-platforms",
+      "diff_sha256": "9c9942c6aa0259ef87e81f43064265967dbf1e11d0cc4ba2ca8103bd18c2e40e",
+      "files": [
+        "backend/internal/service/openai_compact_fallback.go",
+        "backend/internal/service/openai_compact_fallback_platform_test.go",
+        "backend/internal/service/openai_compact_fallback_test.go"
+      ],
+      "status": "adapted-refactored",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_compact_fallback.go",
+        "backend/internal/application/gateway/openai_gateway_forward_http.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough.go"
+      ],
+      "decision": "Restrict the global compact fallback to accounts that serve the OpenAI model and retry once for explicit compact requests when a model is unavailable.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9473,
+      "merge_sha": "3e3708377f131b084439f51fdeb435138b076a9d",
+      "title": "Merge pull request #9473 from fengshao1227/fix/no-forced-cache-billing-on-bound-account",
+      "diff_sha256": "e6ff7b9ba3ccf4669f49fb4d9012d1ad40596f50cbb83f86c2ccc9f2604cf950",
+      "files": [
+        "backend/internal/handler/failover_loop.go",
+        "backend/internal/handler/failover_loop_test.go",
+        "backend/internal/handler/gateway_bound_cache_billing_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gemini_v1beta_handler.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/transport/http/handler/failover_loop.go",
+        "backend/internal/transport/http/handler/gateway_handler_messages_forward.go",
+        "backend/internal/transport/http/handler/gemini_v1beta_handler.go"
+      ],
+      "decision": "Remember the sticky-session original account and avoid forced cache billing if failover ultimately returns to that same account.",
+      "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
+      "diff_review_closed": true,
+      "capability_complete": true
+    }
+  ],
+  "counts": {
+    "adapted": 23,
+    "adapted-refactored": 3
+  }
+}

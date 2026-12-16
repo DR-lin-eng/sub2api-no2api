@@ -390,6 +390,9 @@ func (s *GeminiMessagesCompatService) handleGeminiUpstreamError(ctx context.Cont
 	isCodeAssist := account.IsGeminiCodeAssist()
 
 	resetAt := gatewayprotocol.ParseGeminiRateLimitResetTime(body)
+	if resetAt == nil && account.IsGemini() && account.Type == domain.AccountTypeAPIKey {
+		resetAt = gatewayprotocol.ParseGeminiSubsecondRetryResetTime(body)
+	}
 	if resetAt == nil {
 		// 根据账号类型使用不同的默认重置时间
 		var ra time.Time

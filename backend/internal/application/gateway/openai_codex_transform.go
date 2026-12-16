@@ -201,18 +201,28 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 		}
 	}
 
-	// ChatGPT internal Codex endpoint does not accept role:"system".
-	// Mirror its text into instructions because Codex OAuth requires it. Some
-	// callers must also keep the guidance in input as developer (notably
-	// Responses JSON object mode), while Chat Completions compatibility can
-	// omit text-only messages after promoting them losslessly.
-	if extractSystemMessagesFromInput(reqBody, opts.OmitPromotedSystemMessagesFromInput) {
+	// GPT-6.2/6.3 cache reusable developer input. Keep system guidance in the
+	// input prefix and avoid placing those instructions in each turn.
+	cacheableDeveloperPrefix := !opts.IsCompact && usesCacheableCodexDeveloperPrefix(normalizedModel)
+	if cacheableDeveloperPrefix {
+		if extractSystemMessagesFromInputWithOptions(reqBody, false, true) {
+			result.Modified = true
+		}
+	} else if extractSystemMessagesFromInput(reqBody, opts.OmitPromotedSystemMessagesFromInput) {
 		result.Modified = true
 	}
 
-	// instructions 处理逻辑：根据是否是 Codex CLI 分别调用不同方法
-	if !opts.SkipDefaultInstructions && !opts.PreserveCallerInstructions && applyInstructions(reqBody, opts.IsCodexCLI) {
-		result.Modified = true
+	if !opts.SkipDefaultInstructions && !opts.PreserveCallerInstructions {
+		if cacheableDeveloperPrefix {
+			existing, _ := reqBody["instructions"].(string)
+			if isInstructionsEmpty(reqBody) || strings.TrimSpace(existing) == strings.TrimSpace(openai.DefaultInstructions) {
+				if applyCacheableCodexDefault(reqBody, normalizedModel) {
+					result.Modified = true
+				}
+			}
+		} else if applyInstructions(reqBody, opts.IsCodexCLI) {
+			result.Modified = true
+		}
 	}
 	if isCodexSparkModel(normalizedModel) && applyCodexSparkImageUnsupportedInstructions(reqBody) {
 		result.Modified = true
@@ -275,6 +285,57 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 	}
 
 	return result
+}
+
+func usesCacheableCodexDeveloperPrefix(model string) bool {
+	return domain.IsOpenAIGPT62Model(model) || domain.IsOpenAIGPT63Model(model)
+}
+
+func applyCacheableCodexDefault(body map[string]any, model string) bool {
+	if body == nil {
+		return false
+	}
+	modified := false
+	if current, ok := body["instructions"].(string); !ok || current != "" {
+		body["instructions"] = ""
+		modified = true
+	}
+	if strings.TrimSpace(gatewayprotocol.FirstNonEmptyString(body["previous_response_id"])) != "" {
+		return modified
+	}
+	var input []any
+	switch value := body["input"].(type) {
+	case string:
+		if strings.TrimSpace(value) == "" {
+			return modified
+		}
+		input = []any{map[string]any{"type": "message", "role": "user", "content": value}}
+	case []any:
+		input = value
+	default:
+		return modified
+	}
+	position := 0
+	for ; position < len(input); position++ {
+		item, _ := input[position].(map[string]any)
+		if item["type"] != "additional_tools" && item["type"] != "configuration_update" {
+			break
+		}
+	}
+	if position == len(input) {
+		return modified
+	}
+	first, _ := input[position].(map[string]any)
+	if first["role"] != "user" {
+		return modified
+	}
+	prefix := map[string]any{"type": "message", "role": "developer", "content": []any{map[string]any{"type": "input_text", "text": DefaultCodexSynthInstructions(model)}}}
+	updated := make([]any, 0, len(input)+1)
+	updated = append(updated, input[:position]...)
+	updated = append(updated, prefix)
+	updated = append(updated, input[position:]...)
+	body["input"] = updated
+	return true
 }
 
 func normalizeCodexToolChoice(reqBody map[string]any) bool {
@@ -996,6 +1057,10 @@ func extractTextFromContent(content any) string {
 // message because the ChatGPT Codex endpoint only accepts input_text in
 // system/developer message content.
 func extractSystemMessagesFromInput(reqBody map[string]any, omitPromoted bool) bool {
+	return extractSystemMessagesFromInputWithOptions(reqBody, omitPromoted, false)
+}
+
+func extractSystemMessagesFromInputWithOptions(reqBody map[string]any, omitPromoted, keepSystemInInput bool) bool {
 	input, ok := reqBody["input"].([]any)
 	if !ok || len(input) == 0 {
 		return false
@@ -1014,6 +1079,12 @@ func extractSystemMessagesFromInput(reqBody map[string]any, omitPromoted bool) b
 		role = strings.TrimSpace(role)
 		if role != "system" && role != "developer" {
 			filteredInput = append(filteredInput, item)
+			continue
+		}
+		if role == "system" && keepSystemInInput {
+			m["role"] = "developer"
+			filteredInput = append(filteredInput, item)
+			modified = true
 			continue
 		}
 

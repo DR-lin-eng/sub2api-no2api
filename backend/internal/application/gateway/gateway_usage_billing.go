@@ -8,6 +8,7 @@ import (
 	"time"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
@@ -401,7 +402,7 @@ func detachStreamUpstreamContext(ctx context.Context, stream bool) (context.Cont
 		return context.Background(), func() {}
 	}
 	if !stream {
-		return ctx, func() {}
+		return gatewayprotocol.DetachNonStreamUpstreamContext(ctx), func() {}
 	}
 	return context.WithoutCancel(ctx), func() {}
 }

@@ -1,0 +1,23 @@
+{
+  "project_baseline": "532b5b9a7a394cd0c18c1d1397b6d2f5c38de3db",
+  "upstream_boundary": "3e3708377f131b084439f51fdeb435138b076a9d",
+  "origin_main_observed": "c266fd7565c6e0e4974dfcb05101902753d7882e",
+  "upstream_range_diff_sha256": "af4cf66c05e400d060aab51cdd90b8b8c0877a1ff0bb9e16cc3c627a530bd498",
+  "ledger_verifier": "python3 tools/verify-upstream-ledger.py --ledger docs/reviews/upstream-sync-20261216/UPSTREAM_PRS.json",
+  "ledger_verifier_result": "passed for 26 first-parent patches, file lists, hashes and owner paths",
+  "baseline_image": "sub2api-sync-20261216:baseline",
+  "baseline_image_id": "4253494221e1",
+  "baseline_build_log_sha256": "648b6a8c8bb27bc0302215fbe23a5ff121d3a2d3e469926c3c044f385bd0e1e4",
+  "docker_gateway_compile": "passed after passthrough module split",
+  "docker_gateway_focused_tests": "passed for compact fallback and stream terminal regressions",
+  "docker_gateway_full_unit": "running at record time; see artifacts/upstream-sync-20261216/gateway-unit-after-fixes.log",
+  "docker_affected_packages_before_last_followups": "passed 13 package suites; see artifacts/upstream-sync-20261216/unit-targeted4.log",
+  "frontend_targeted_tests": "passed, 49 tests",
+  "frontend_typecheck": "passed",
+  "frontend_lint": "passed",
+  "docs_check": "passed",
+  "source_layout": "passed in Docker",
+  "repository_hygiene": "passed",
+  "origin_main_merge": "pending: origin/main c266fd7565c6e0e4974dfcb05101902753d7882e is two commits ahead of project baseline",
+  "candidate_image_upgrade_rollback_push_ci": "pending"
+}

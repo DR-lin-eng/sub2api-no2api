@@ -157,7 +157,7 @@ func (h *GatewayHandler) acquireMessagesAccount(c *gin.Context, req *messagesReq
 		}
 	}
 
-	return wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc), messagesAccountReady
+	return wrapReleaseOnDone(req.slotCtx, accountReleaseFunc), messagesAccountReady
 }
 
 func (h *GatewayHandler) retryMessagesSelection(c *gin.Context, req *messagesRequest, session messagesSession, group messagesBillingGroup, fs *FailoverState, err error) bool {

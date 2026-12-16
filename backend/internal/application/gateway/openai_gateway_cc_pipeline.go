@@ -296,11 +296,17 @@ func (s *OpenAIGatewayService) scanCCStream(
 	logPrefix string,
 	requestID string,
 	startTime time.Time,
+	account *domain.Account,
+	model string,
 	emit func(*apicompat.ChatCompletionsChunk),
 ) ccStreamScanState {
 	var st ccStreamScanState
 
-	scanner, scanLease := s.newUpstreamSSEScanner(resp.Body)
+	streamReader, watchdog := guardChatStreamReads(resp.Body, resp.Body, s.cfg)
+	if watchdog != nil {
+		defer watchdog.stop()
+	}
+	scanner, scanLease := s.newUpstreamSSEScanner(streamReader)
 	defer scanLease.release()
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -341,6 +347,13 @@ func (s *OpenAIGatewayService) scanCCStream(
 		emit(&chunk)
 	}
 
+	if watchdog != nil && watchdog.didTimeout() {
+		st.Err = errAnthropicNativeStreamIdle
+		_ = resp.Body.Close()
+		if s.rateLimitService != nil && account != nil {
+			s.rateLimitService.HandleStreamTimeout(context.Background(), account, model)
+		}
+	}
 	if err := scanner.Err(); err != nil {
 		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			logger.L().Warn(logPrefix+": stream read error",
@@ -348,7 +361,9 @@ func (s *OpenAIGatewayService) scanCCStream(
 				zap.String("request_id", requestID),
 			)
 		}
-		st.Err = err
+		if st.Err == nil {
+			st.Err = err
+		}
 	}
 	return st
 }

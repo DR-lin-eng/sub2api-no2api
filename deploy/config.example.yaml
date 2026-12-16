@@ -639,6 +639,10 @@ gateway:
   # Stream data interval timeout (seconds), 0=disable
   # 流数据间隔超时（秒），0=禁用
   stream_data_interval_timeout: 180
+  # Anthropic gateway non-stream requests can drain accepted upstream work after disconnect.
+  # Drain accepted Anthropic gateway non-stream work after client disconnect (30-3600 seconds).
+  # 非流式断连后继续等待已发出的上游结果并结算，设为 0 时保持即时取消。
+  non_stream_client_disconnect_timeout: 1800
   # Stream keepalive interval (seconds), 0=disable
   # 流式 keepalive 间隔（秒），0=禁用
   stream_keepalive_interval: 10

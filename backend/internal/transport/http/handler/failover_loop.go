@@ -77,6 +77,7 @@ type FailoverState struct {
 	LastFailoverErr        *domain.UpstreamFailoverError
 	ForceCacheBilling      bool
 	hasBoundSession        bool
+	boundAccountID         int64
 	profitVetoedAccountIDs map[int64]struct{}
 	profitVetoCount        int
 }
@@ -315,4 +316,17 @@ func sleepWithContext(ctx context.Context, d time.Duration) bool {
 	case <-time.After(d):
 		return true
 	}
+}
+
+func (s *FailoverState) SetBoundAccountID(accountID int64) {
+	if s.hasBoundSession && accountID > 0 {
+		s.boundAccountID = accountID
+	}
+}
+
+func (s *FailoverState) ForceCacheBillingFor(accountID int64) bool {
+	if !s.ForceCacheBilling {
+		return false
+	}
+	return s.boundAccountID == 0 || accountID != s.boundAccountID
 }

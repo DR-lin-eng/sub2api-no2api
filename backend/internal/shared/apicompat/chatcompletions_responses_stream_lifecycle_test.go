@@ -87,6 +87,35 @@ func TestStream_ReasoningOnlySynthesizesVisibleText(t *testing.T) {
 	require.True(t, sawMessageDone, "reasoning-only stream must close synthesized message item")
 }
 
+func TestStream_RefusalHasResponsesLifecycleAndFilterReason(t *testing.T) {
+	state := NewChatCompletionsToResponsesStreamState("model")
+	refusal := "Cannot help with that request."
+	finish := "content_filter"
+	chunk := &ChatCompletionsChunk{Choices: []ChatChunkChoice{{Delta: ChatDelta{Refusal: &refusal}, FinishReason: &finish}}}
+	events := ChatCompletionsChunkToResponsesEvents(chunk, state)
+	events = append(events, FinalizeChatCompletionsResponsesStream(state)...)
+	var sawDelta, sawDone, sawIncomplete bool
+	for _, event := range events {
+		switch event.Type {
+		case "response.refusal.delta":
+			sawDelta = true
+			require.Equal(t, refusal, event.Delta)
+		case "response.refusal.done":
+			sawDone = true
+			require.Equal(t, refusal, event.Refusal)
+		case "response.incomplete":
+			sawIncomplete = true
+			require.NotNil(t, event.Response.IncompleteDetails)
+			require.Equal(t, "content_filter", event.Response.IncompleteDetails.Reason)
+			require.Len(t, event.Response.Output, 1)
+			require.Equal(t, "refusal", event.Response.Output[0].Content[0].Type)
+		}
+	}
+	require.True(t, sawDelta)
+	require.True(t, sawDone)
+	require.True(t, sawIncomplete)
+}
+
 func TestStream_InvalidToolArgumentsAreRejectedBeforeFinalize(t *testing.T) {
 	idx := 0
 	state := NewChatCompletionsToResponsesStreamState("deepseek-v4-flash")

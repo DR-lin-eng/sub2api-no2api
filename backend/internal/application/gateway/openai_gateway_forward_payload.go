@@ -36,7 +36,7 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 	billingModel := account.GetMappedModel(route.clientModel)
 	upstreamModel := billingModel
 	if route.compact {
-		if target := domain.ResolveOpenAICompactForwardModel(account, billingModel); target != "" {
+		if target := s.resolveOpenAICompactFallbackModel(account, route.clientModel); target != "" {
 			upstreamModel = target
 		}
 	}
@@ -121,9 +121,11 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 		// Codex sends its base instructions as the leading developer message
 		// and omits the top-level field; synthesizing one would duplicate it.
 		preserveCodexPrefix = trimmed == "" && isCodexCLI && !isCompactRequest &&
+			!usesCacheableCodexDeveloperPrefix(upstreamModel) &&
 			GetOpenAIClientTransport(c) == OpenAIClientTransportHTTP &&
 			codexInstructionsFieldAbsentOrString(decoded) && hasCodexDeveloperPrefix(decoded["input"])
-		if !preserveCodexPrefix && (trimmed == "" || trimmed == strings.TrimSpace(openai.DefaultInstructions)) {
+		cacheableDeveloperPrefix := !isCompactRequest && codexInstructionsFieldAbsentOrString(decoded) && usesCacheableCodexDeveloperPrefix(upstreamModel)
+		if !preserveCodexPrefix && !cacheableDeveloperPrefix && (trimmed == "" || trimmed == strings.TrimSpace(openai.DefaultInstructions)) {
 			decoded["instructions"] = DefaultCodexSynthInstructions(upstreamModel)
 			p.markDecodedModified()
 		}

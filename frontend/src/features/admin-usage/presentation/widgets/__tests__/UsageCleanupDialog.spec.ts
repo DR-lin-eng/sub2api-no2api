@@ -24,6 +24,37 @@ async function openDialog() {
 }
 
 describe('cleanup task pagination', () => {
+  it('shows the exact cleanup scope without carrying unsupported filters', async () => {
+    listCleanupTasks.mockResolvedValueOnce(page(1))
+    const wrapper = mount(UsageCleanupDialog, {
+      props: {
+        show: false,
+        filters: {
+          user_id: 12,
+          group_id: 4,
+          model: 'gpt-5.4',
+          billing_mode: 'flex',
+          upstream_model_mismatch: true,
+          native_compaction_v2: true
+        },
+        modelOptions: ['gpt-5.4', 'gpt-5.5'],
+        startDate: '2026-09-01',
+        endDate: '2026-09-02'
+      },
+      global: { stubs: { BaseDialog: { template: '<div><slot/><slot name="footer"/></div>' }, UsageFilters: true, ConfirmDialog: true, Pagination: true } }
+    })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    const scope = wrapper.get('[data-test="cleanup-scope"]').text()
+    expect(scope).toContain('2026-09-01')
+    expect(scope).toContain('2026-09-02')
+    expect(scope).toContain('gpt-5.4')
+    expect(scope).toContain('#12')
+    expect(scope).toContain('#4')
+    expect(scope).not.toContain('compaction')
+    expect(scope).not.toContain('upstreamModelAudit')
+  })
+
   it.each(['success', 'failure'])('ignores an older page request that completes with %s', async (outcome) => {
     const wrapper = await openDialog()
     let resolve!: (value: object) => void

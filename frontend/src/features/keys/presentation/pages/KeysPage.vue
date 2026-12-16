@@ -540,15 +540,14 @@ const useKeyJustCreated = ref(false)
 const showColumnDropdown = ref(false)
 const pendingCcsRow = ref<ApiKey | null>(null)
 const selectingCodexTransport = computed(() => pendingCcsRow.value?.group?.platform === 'openai')
-const ccsClientOptions = computed(() => selectingCodexTransport.value
-  ? [
-      { clientType: 'codex-http', icon: 'terminal', label: t('keys.ccsClientSelect.codexHttp'), description: t('keys.ccsClientSelect.codexHttpDesc') },
-      { clientType: 'codex-websocket', icon: 'terminal', label: t('keys.ccsClientSelect.codexWebSocket'), description: t('keys.ccsClientSelect.codexWebSocketDesc') }
-    ] as const
-  : [
-      { clientType: 'claude', icon: 'terminal', label: t('keys.ccsClientSelect.claudeCode'), description: t('keys.ccsClientSelect.claudeCodeDesc') },
-      { clientType: 'gemini', icon: 'sparkles', label: t('keys.ccsClientSelect.geminiCli'), description: t('keys.ccsClientSelect.geminiCliDesc') }
-    ] as const)
+const ccsClientOptions = computed(() => {
+  const claude = { clientType: 'claude', icon: 'terminal', label: t('keys.ccsClientSelect.claudeCode'), description: t('keys.ccsClientSelect.claudeCodeDesc') } as const
+  const gemini = { clientType: 'gemini', icon: 'sparkles', label: t('keys.ccsClientSelect.geminiCli'), description: t('keys.ccsClientSelect.geminiCliDesc') } as const
+  const http = { clientType: 'codex-http', icon: 'terminal', label: t('keys.ccsClientSelect.codexHttp'), description: t('keys.ccsClientSelect.codexHttpDesc') } as const
+  if (selectingCodexTransport.value) return [http, { clientType: 'codex-websocket', icon: 'terminal', label: t('keys.ccsClientSelect.codexWebSocket'), description: t('keys.ccsClientSelect.codexWebSocketDesc') } as const]
+  if (pendingCcsRow.value?.group?.platform === 'composite') return [claude, http, gemini]
+  return [claude, gemini]
+})
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const showGroupEditor = ref(false)
@@ -1354,7 +1353,7 @@ const importToCcswitch = (row: ApiKey) => {
   const platform = row.group?.platform || 'anthropic'
 
   // For antigravity platform, show client selection dialog
-  if (platform === 'antigravity' || platform === 'openai') {
+  if (platform === 'antigravity' || platform === 'openai' || platform === 'composite') {
     pendingCcsRow.value = row
     return
   }

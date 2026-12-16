@@ -58,13 +58,8 @@ func geminiThinkingParamForModel(model string) geminiThinkingParam {
 }
 
 func geminiModelNameCarriesThinkingTier(model string) bool {
-	name := strings.ToLower(strings.TrimSpace(model))
-	for _, suffix := range []string{"-minimal", "-low", "-medium", "-high", "-xhigh", "-max", "-tiered"} {
-		if strings.HasSuffix(name, suffix) {
-			return true
-		}
-	}
-	return false
+	_, ok := TrimGeminiThinkingTierSuffix(strings.TrimSpace(model))
+	return ok
 }
 
 type claudeThinkingIntent struct {

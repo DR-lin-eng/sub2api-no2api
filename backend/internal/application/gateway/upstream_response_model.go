@@ -36,6 +36,9 @@ func upstreamModelsMatchForAudit(sentModel, responseModel string) bool {
 	if strings.EqualFold(sentModel, responseModel) {
 		return true
 	}
+	if isGeminiThinkingTierBaseResponse(sentModel, responseModel) {
+		return true
+	}
 	return canonicalGrokBuildRuntimeModel(sentModel) != "" &&
 		canonicalGrokBuildRuntimeModel(sentModel) == canonicalGrokBuildRuntimeModel(responseModel)
 }
@@ -64,4 +67,17 @@ func beginAccountUpstreamResponseModelObservation(c *gin.Context, account *domai
 		c.Set("grok_buffered_model_audit", account != nil && account.IsGrok())
 	}
 	return observer
+}
+
+func isGeminiThinkingTierBaseResponse(sentModel, responseModel string) bool {
+	sent := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(sentModel)), "models/")
+	if !strings.HasPrefix(sent, "gemini-") {
+		return false
+	}
+	base, ok := gatewayprotocol.TrimGeminiThinkingTierSuffix(sent)
+	if !ok || base == "gemini" {
+		return false
+	}
+	response := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(responseModel)), "models/")
+	return response == base
 }

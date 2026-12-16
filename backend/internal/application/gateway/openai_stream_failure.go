@@ -167,9 +167,15 @@ func (s *OpenAIGatewayService) handleOpenAIResponseFailedBeforeOutput(
 	if denied := openAIEventWorkspaceIPFailure(account, payload, responseHeaders); denied != nil {
 		return denied, true
 	}
+	if compactErr := s.newOpenAICompactFallbackSignal(c, payload, message); compactErr != nil {
+		return compactErr, true
+	}
 	if _, policy := openAIUpstreamPolicyErrorDetails(payload); policy {
 		s.recordOpenAIStreamUpstreamError(c, account, passthrough, upstreamRequestID, "http_error", payload, message)
 		return nil, false // The streaming caller forwards the terminal event.
+	}
+	if account != nil {
+		s.applyOpenAIStreamFailureTempUnschedRules(c, account, payload, appscheduler.FirstRequestedModel(canonicalModel))
 	}
 	if account != nil && openAIResponseFailureShouldFailover(payload, message) {
 		failover := s.newOpenAIStreamFailoverError(

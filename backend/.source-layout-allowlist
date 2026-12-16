@@ -17,7 +17,6 @@ internal/application/gateway/openai_codex_transform_test.go
 internal/application/gateway/openai_compat_model_test.go
 internal/application/gateway/openai_gateway_grok_test.go
 internal/application/gateway/openai_gateway_messages.go
-internal/application/gateway/openai_gateway_passthrough.go
 internal/application/gateway/openai_gateway_record_usage_test.go
 internal/application/gateway/openai_gateway_request_body.go
 internal/application/gateway/openai_gateway_scheduling.go
