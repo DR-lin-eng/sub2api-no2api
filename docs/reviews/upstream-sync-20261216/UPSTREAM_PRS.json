@@ -40,7 +40,7 @@
         "backend/internal/transport/http/handler/gateway_nonstream_drain.go",
         "backend/internal/platform/config/config_gateway_types.go"
       ],
-      "decision": "Added bounded opt-in post-disconnect draining for non-stream requests. The default timeout is zero for rollout compatibility. On enable, upstream work remains bounded, concurrency slots stay held and usage follows the existing billing path.",
+      "decision": "Added bounded post-disconnect draining for non-stream requests with a 1800-second default. Setting the timeout to zero preserves immediate cancellation during mixed-version rollout or rollback. Concurrency slots stay held and usage follows the existing billing path.",
       "reopen_when": "Reopen only if the frozen patch changes, upstream adds behavior, its current owner regresses, or the documented capability or rollout boundary changes.",
       "diff_review_closed": true,
       "capability_complete": true

@@ -54,8 +54,8 @@ type nonStreamUpstreamContext struct {
 }
 
 func (c nonStreamUpstreamContext) Deadline() (time.Time, bool) { return c.lifecycle.Deadline() }
-func (c nonStreamUpstreamContext) Done() <-chan struct{}      { return c.lifecycle.Done() }
-func (c nonStreamUpstreamContext) Err() error                 { return c.lifecycle.Err() }
+func (c nonStreamUpstreamContext) Done() <-chan struct{}       { return c.lifecycle.Done() }
+func (c nonStreamUpstreamContext) Err() error                  { return c.lifecycle.Err() }
 
 // DetachNonStreamUpstreamContext keeps attempt values and the request-wide drain bound.
 // Already-canceled admission and retries continue to observe their cancellation.

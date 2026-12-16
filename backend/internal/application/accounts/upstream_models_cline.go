@@ -35,7 +35,7 @@ func (s *AccountTestService) appendClineRecommendedModels(listReq *http.Request,
 		slog.Warn("cline recommended models request failed", "account_id", account.ID, "error", err)
 		return models
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	limit := min(int64(remainingBytes), protocol.ResolveModelsListReadLimit(s.cfg))
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 || int64(len(body)) > limit {

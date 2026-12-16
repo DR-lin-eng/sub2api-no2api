@@ -2,6 +2,8 @@
 
 The frozen upstream boundary is `b0d97176144fddc6e860a011bb43e10397650165..3e3708377f131b084439f51fdeb435138b076a9d`. It contains 58 commits, including 26 first-parent pull requests. The machine ledger records each merge SHA, full file list, first-parent patch digest, current implementation owner, decision, capability status, and reopen condition in [UPSTREAM_PRS.json](UPSTREAM_PRS.json). The prior 2026-12-12 closure ledger is inherited by digest and remains unchanged.
 
+This is a patch-level adaptation into the current fork, not a source-level tracking merge. The shared upstream base is an ancestor of the project baseline, while the fork has 1,657 commits after that base and uses different current owners and paths. The verifier confirms the frozen upstream patches, file lists, hashes, and owner paths without requiring the upstream head itself to be an ancestor of the adapted branch.
+
 ## Reviewed changes
 
 Adapted the requested upstream behaviors at this repository's current owners. The reviewed PR set is #9385, #8527, #9435, #9429, #9442, #9469, #9419, #9420, #9439, #9440, #9466, #9406, #9432, #9411, #9437, #9468, #9472, #9470, #9471, #9465, #9475, #9476, #9331, #9474, #9139, and #9473.
@@ -36,8 +38,12 @@ There are no schema or durable state changes, so old and new binaries use the sa
 
 The hot-path review found no additional database/network calls, unbounded queues, goroutine-per-request work, or history-dependent repeated body rewrites. The Chat idle bound reuses the synchronous scanner and existing closeable-body watchdog. The Cline supplemental request is confined to manual/scheduled model synchronization, not inference. No isolated microbenchmark was justified for these bounded control-path changes.
 
+## Project mainline catch-up
+
+While this synchronization was underway, `origin/main` advanced to `c266fd7565c6e0e4974dfcb05101902753d7882e` with project PR #295 (`72312f72628e9bdf9f1b04e6619969eef8d34f80`). The PR retries complete OpenAI tool-result turns only for eligible transient failures before client-visible output, reuses existing failover and retry bounds, and leaves policy failures, partial output, and unsafe replays untouched. Its GitHub CI, frontend, backend, security, and Docker image checks all succeeded. Several gateway files overlap this synchronization's local owner changes. The local candidate is still based on the pre-#295 project baseline and must integrate and retest that merge before publication.
+
 ## Validation and publication
 
-Docker Go 1.26.12 compilation and the affected unit packages passed during integration. Gateway unit tests passed after the stream-failure and compact-fallback fixes. Focused frontend Vitest tests passed (48 tests), frontend typecheck and ESLint passed, docs checks passed, and the Docker source-layout gate passed after removing the stale allowlist entry. The repository-hygiene command is recorded separately in the run log.
+Docker Go 1.26.12 compilation, all 13 affected package suites, the full gateway unit suite, and the full backend `go test -tags=unit ./...` suite passed. Focused frontend Vitest tests passed (49 tests), frontend typecheck and ESLint passed. The full frontend suite passed 3013 of 3014 tests. Its single failure is `StripePaymentPage.spec.ts` storage-unavailable behavior, reproduced in isolation. The billing test and implementation files are unchanged in this synchronization. Docs, source-layout and repository-hygiene checks passed. See [verification receipts](VERIFICATION.json).
 
-The baseline image was built from the frozen project baseline. Final candidate image, same-database baseline/mixed/candidate/rollback smoke, push, and GitHub CI remain release gates until recorded with exact candidate SHAs. See [verification receipts](VERIFICATION.json) when available.
+The baseline image and a candidate image were built. Against one isolated PostgreSQL 18/Redis 7 database, baseline and candidate were healthy together, candidate-only remained healthy, and rollback to baseline was healthy. The observed migration count was 346 after candidate startup and after rollback, with one test administrator row after rollback. The candidate image predates integration of project PR #295, which arrived on `origin/main` while this synchronization was underway. PR #295's bounded pre-output tool-result retry path and its interaction with the gateway changes still need final branch integration and validation. Push and CI remain pending. See [verification receipts](VERIFICATION.json) for image IDs and commands.

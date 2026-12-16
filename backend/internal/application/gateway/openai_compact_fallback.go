@@ -1,9 +1,7 @@
 package gateway
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -135,27 +133,4 @@ func (s *OpenAIGatewayService) prepareOpenAICompactFallbackRetry(
 		return body, "", false
 	}
 	return retryBody, fallback, true
-}
-
-func normalizeOpenAICompactFallbackError(signal *openAICompactFallbackSignal) []byte {
-	if signal == nil {
-		return nil
-	}
-	var envelope struct {
-		Error    json.RawMessage `json:"error"`
-		Response struct {
-			Error json.RawMessage `json:"error"`
-		} `json:"response"`
-	}
-	payload := append([]byte(nil), signal.payload...)
-	if json.Unmarshal(payload, &envelope) != nil || len(bytes.TrimSpace(envelope.Response.Error)) == 0 || bytes.Equal(bytes.TrimSpace(envelope.Response.Error), []byte("null")) {
-		return payload
-	}
-	normalized, err := json.Marshal(struct {
-		Error json.RawMessage `json:"error"`
-	}{Error: envelope.Response.Error})
-	if err != nil {
-		return payload
-	}
-	return normalized
 }

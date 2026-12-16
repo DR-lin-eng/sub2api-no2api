@@ -168,13 +168,6 @@ func notifyBalanceLow(ctx context.Context, p *PostUsageBillingParams, deps *Bill
 	checkBalanceTransition(ctx, deps.BalanceNotifyService, p, oldBalance, newBalance)
 }
 
-// resolveOldBalance returns the pre-deduction balance.
-// Prefers the DB transaction result (newBalance + cost) over snapshot.
-func resolveOldBalance(p *PostUsageBillingParams, result *domain.UsageBillingApplyResult) float64 {
-	oldBalance, _ := resolveBalanceTransition(p, result)
-	return oldBalance
-}
-
 // notifyAccountQuota sends account quota threshold notification after increment.
 // When result.QuotaState is available (from DB transaction RETURNING), it is passed directly
 // to avoid a separate DB read that may see stale or concurrently-modified data.
