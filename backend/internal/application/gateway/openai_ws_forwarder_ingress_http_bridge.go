@@ -135,9 +135,14 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 				bridgeReplayInput, bridgeReplayInputExists, items, exists, needsBridgeReplay,
 			)
 			if !failoverHistoryUnavailable {
-				turnAccountFailoverInput, turnAccountFailoverInputExists = openaiws.MergeOpenAIWSReplayInput(
-					bridgeAccountFailoverInput, bridgeAccountFailoverInputExists, items, exists, needsBridgeReplay,
-				)
+				if u.account.IsOpenAI() && needsBridgeReplay && toolOutputCoverage.HasFunctionCallOutput {
+					turnAccountFailoverInput = openaiws.MergeOpenAIWSFailoverInput(bridgeAccountFailoverInput, items)
+					turnAccountFailoverInputExists = bridgeAccountFailoverInputExists || exists
+				} else {
+					turnAccountFailoverInput, turnAccountFailoverInputExists = openaiws.MergeOpenAIWSReplayInput(
+						bridgeAccountFailoverInput, bridgeAccountFailoverInputExists, items, exists, needsBridgeReplay,
+					)
+				}
 			}
 		}
 		if needsBridgeReplay && turnReplayInputExists {
@@ -218,6 +223,11 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 					return fmt.Errorf("build websocket current-turn failover payload: %w", retryPayloadErr)
 				}
 				if !retrySafe || (failoverErr.Reason == domain.OpenAICapacityShedReason && !openaiws.OpenAIWSHTTPReplaySafeBody(retryPayload)) {
+					retryPayload = nil
+				}
+				if failoverErr.Reason == domain.OpenAICapacityShedReason && toolOutputCoverage.HasFunctionCallOutput &&
+					(!openAIToolResultRetryAllowed(u.c, u.account) || !openAIToolResultTransientFailure(failoverErr.ResponseBody) ||
+						!openAICompleteToolResultRequest(retryPayload)) {
 					retryPayload = nil
 				}
 				return openaiws.NewOpenAIWSCurrentTurnFailoverError(bridgeErr, retryPayload)

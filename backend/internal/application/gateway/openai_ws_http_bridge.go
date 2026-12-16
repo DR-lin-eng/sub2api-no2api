@@ -156,9 +156,10 @@ type openAIWSToolCallReplayCollector struct {
 	items        []json.RawMessage
 	seen         map[string]struct{}
 	allItems     []json.RawMessage
-	allSeen      map[string]struct{}
+	allSeen      map[string]int
 	allBytes     int
 	allTruncated bool
+	allOnly      bool // A full-history retry does not need a second copy of tool calls.
 	budget       *openAIWSBridgeHistoryBudget
 	disabled     bool
 	toolOverflow bool
@@ -179,11 +180,34 @@ func (c *openAIWSToolCallReplayCollector) AddEvent(eventType string, message []b
 		if !output.IsArray() {
 			return
 		}
+		hadItems := len(c.allItems) != 0
 		output.ForEach(func(_, item gjson.Result) bool {
 			c.addAllItem(item)
 			c.addItem(item)
 			return !c.toolOverflow
 		})
+		// Restore the terminal snapshot order only when it covers every
+		// collected item. Keep item.done data missing from sparse terminals.
+		if hadItems && !c.allTruncated && len(c.allItems) > 1 && output.Get("#").Int() == int64(len(c.allItems)) {
+			ordered := make([]json.RawMessage, 0, len(c.allItems))
+			used := make([]bool, len(c.allItems))
+			output.ForEach(func(_, item gjson.Result) bool {
+				key := openAIWSReplayItemKey(item)
+				index, ok := c.allSeen[key]
+				if !ok || used[index] {
+					return false
+				}
+				used[index] = true
+				ordered = append(ordered, c.allItems[index])
+				return true
+			})
+			if len(ordered) == len(c.allItems) {
+				c.allItems = ordered
+				for i, item := range ordered {
+					c.allSeen[openAIWSReplayItemKey(gjson.ParseBytes(item))] = i
+				}
+			}
+		}
 	}
 }
 
@@ -204,6 +228,16 @@ func (c *openAIWSToolCallReplayCollector) AllItems() []json.RawMessage {
 	return slices.Clone(c.allItems)
 }
 
+func openAIWSReplayItemKey(item gjson.Result) string {
+	if id := strings.TrimSpace(item.Get("id").Str); id != "" {
+		return id
+	}
+	if call := strings.TrimSpace(item.Get("call_id").Str); call != "" {
+		return call
+	}
+	return strings.TrimSpace(item.Raw)
+}
+
 func (c *openAIWSToolCallReplayCollector) addAllItem(item gjson.Result) {
 	if !item.Exists() || item.Type != gjson.JSON {
 		return
@@ -215,13 +249,7 @@ func (c *openAIWSToolCallReplayCollector) addAllItem(item gjson.Result) {
 	if c.allTruncated {
 		return
 	}
-	key := strings.TrimSpace(item.Get("id").String())
-	if key == "" {
-		key = strings.TrimSpace(item.Get("call_id").String())
-	}
-	if key == "" {
-		key = raw
-	}
+	key := openAIWSReplayItemKey(item)
 	if _, ok := c.allSeen[key]; ok {
 		return
 	}
@@ -232,15 +260,15 @@ func (c *openAIWSToolCallReplayCollector) addAllItem(item gjson.Result) {
 		return
 	}
 	if c.allSeen == nil {
-		c.allSeen = make(map[string]struct{})
+		c.allSeen = make(map[string]int)
 	}
-	c.allSeen[strings.Clone(key)] = struct{}{}
+	c.allSeen[strings.Clone(key)] = len(c.allItems)
 	c.allItems = append(c.allItems, json.RawMessage(raw))
 	c.allBytes += len(raw)
 }
 
 func (c *openAIWSToolCallReplayCollector) addItem(item gjson.Result) {
-	if !item.Exists() || item.Type != gjson.JSON {
+	if c.allOnly || !item.Exists() || item.Type != gjson.JSON {
 		return
 	}
 	raw := strings.TrimSpace(item.Raw)
@@ -414,6 +442,10 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 			return nil, denied
 		}
 		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
+		if resp.StatusCode >= 500 && openAIToolResultRetryAllowed(c, account) && openAIToolResultTransientFailure(respBody) &&
+			openAICompleteToolResultRequest(body) {
+			return nil, s.toolResultFailover(ctx, c, account, resp.Header, respBody, originalModel)
+		}
 		upstreamMsg := upstreamerror.SanitizeUpstreamErrorMessage(strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(respBody)))
 		if upstreamMsg == "" {
 			upstreamMsg = http.StatusText(resp.StatusCode)
@@ -443,7 +475,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 	case domain.PlatformGrok:
 		s.updateGrokUsageFromResponse(modelCtx, account, resp.Header, resp.StatusCode)
 	case domain.PlatformOpenAI:
-		s.adaptOpenAIHTTP200JSONError(resp)
+		s.adaptOpenAIHTTP200JSONError(resp, !isEventStreamResponse(resp.Header) && openAIToolResultTurn(body))
 	}
 
 	responseID := ""
@@ -550,6 +582,11 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		}
 		eventType, eventResponseID, response := openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
 		if account.Platform == domain.PlatformOpenAI {
+			if !wroteDownstream && !clientDisconnected && (eventType == "" || eventType == "error" || eventType == "response.failed") &&
+				!isOpenAIWorkspaceIPEvent(account, upstreamMessage) && openAIToolResultRetryAllowed(c, account) && openAIToolResultTransientFailure(upstreamMessage) &&
+				openAICompleteToolResultRequest(body) {
+				return nil, s.toolResultFailover(ctx, c, account, resp.Header, upstreamMessage, originalModel)
+			}
 			if eventType == openAIStreamKeepaliveEventType && !wroteDownstream {
 				// WebSocket pings already keep the client alive.
 				continue

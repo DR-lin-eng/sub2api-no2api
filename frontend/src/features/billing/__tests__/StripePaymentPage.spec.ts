@@ -176,7 +176,7 @@ describe('StripePaymentView', () => {
   })
 
   it('shows the missing snapshot state when browser storage is unavailable', async () => {
-    const storageRead = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    const storageRead = vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
       throw new DOMException('Storage unavailable', 'SecurityError')
     })
     try {

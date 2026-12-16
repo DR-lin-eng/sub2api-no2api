@@ -362,6 +362,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 
 	if c != nil {
 		c.Set("openai_passthrough", true)
+		setOpenAIHTTPToolResultRetry(c, account, body)
 	}
 
 	var resp *http.Response
@@ -478,6 +479,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 		_ = resp.Body.Close()
 		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, probeBody); denied != nil {
 			return nil, denied
+		}
+		if resp.StatusCode >= 500 && openAIHTTPToolResultRetry(c, account, probeBody) {
+			return nil, s.toolResultFailover(ctx, c, account, resp.Header, probeBody, reqModel)
 		}
 		resp.Body = io.NopCloser(bytes.NewReader(probeBody))
 		if retryBody, fallbackModel, retry := s.prepareOpenAICompactFallbackRetry(

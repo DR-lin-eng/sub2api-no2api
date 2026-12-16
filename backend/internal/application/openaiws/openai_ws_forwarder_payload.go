@@ -494,16 +494,26 @@ func MergeOpenAIWSReplayInput(previousFullInput []json.RawMessage, previousFullI
 		return slices.Clone(currentItems), currentExists
 	}
 	previousFullInput = sanitizeOpenAIWSHistoricalReplayToolCalls(previousFullInput, currentItems)
-	if !currentExists || len(currentItems) == 0 {
-		return slices.Clone(previousFullInput), true
+	if !currentExists {
+		currentItems = nil
+	}
+	return MergeOpenAIWSFailoverInput(previousFullInput, currentItems), true
+}
+
+// MergeOpenAIWSFailoverInput retains every historical call. Unlike a repair
+// on the existing connection, replay on a new connection must reject a
+// missing result, even when other parallel calls have matching results.
+func MergeOpenAIWSFailoverInput(previousFullInput, currentItems []json.RawMessage) []json.RawMessage {
+	if len(currentItems) == 0 {
+		return slices.Clone(previousFullInput)
 	}
 	if openAIWSRawItemsHasPrefix(currentItems, previousFullInput) {
-		return slices.Clone(currentItems), true
+		return slices.Clone(currentItems)
 	}
 	merged := make([]json.RawMessage, 0, len(previousFullInput)+len(currentItems))
 	merged = append(merged, previousFullInput...)
 	merged = append(merged, currentItems...)
-	return merged, true
+	return merged
 }
 
 func SetOpenAIWSPayloadInputSequence(

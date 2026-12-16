@@ -471,6 +471,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	var lastFailoverErr *domain.UpstreamFailoverError
 	var oauth429FailoverState gatewaycore.OpenAIOAuth429FailoverState
 	wsAttemptMessage := append([]byte(nil), firstMessage...)
+	attemptModel, attemptMapping := reqModel, channelMappingWS
 	sameAccountRetryCount := make(map[int64]int)
 	poolDenials := newCompositePoolPlatformDenials()
 	handleWSFailover := func(account *domain.Account, failoverErr *domain.UpstreamFailoverError) bool {
@@ -478,7 +479,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			return false
 		}
 		if failoverErr.ShouldReportAccountScheduleFailure() {
-			h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(reqModel), false, nil, true)
+			h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(attemptModel), false, nil, true)
 		}
 		releaseAccountSlot()
 		if failoverErr.Scope == domain.GatewayFailureScopeRequest && failoverErr.RetryableOnSameAccount && sameAccountRetryCount[account.ID] < account.GetPoolModeRetryCount() {
@@ -556,7 +557,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			apiKey.GroupID,
 			previousResponseID,
 			sessionHash,
-			reqModel,
+			attemptModel,
 			failedAccountIDs,
 			requiredTransport,
 			requiredCapability,
@@ -703,7 +704,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		ctx = admissionCtx
 		wsAttemptCtx := compositePoolAttemptContext(ctx, account)
 		if routing.CompositePoolActive(ctx) {
-			policy := evaluateCompositePoolAttemptPolicy(ctx, h.billingCacheService, h.gatewayService, apiKey, subscription, account, reqModel, false)
+			policy := evaluateCompositePoolAttemptPolicy(ctx, h.billingCacheService, h.gatewayService, apiKey, subscription, account, attemptModel, false)
 			if policy.Failure.denied() {
 				if accountReleaseFunc != nil {
 					accountReleaseFunc()
@@ -751,13 +752,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		var requestPayloadHash string
 		var nativeCompactionV2 atomic.Bool
 		var turnChannelMapping openAIWSTurnChannelMappingState
-		turnChannelMapping.Store(1, reqModel, channelMappingWS)
+		turnChannelMapping.Store(1, attemptModel, attemptMapping)
 		var turnPricing openAIWSTurnPricing
 		var turnBillingAPIKeys openAIWSTurnBillingAPIKeys
 		attemptUsageCtx := openAIWSAttemptUsageContext(wsAttemptCtx)
 		hooks := &openaiws.OpenAIWSIngressHooks{
 			ClientLifecycleContext:      clientLifecycleCtx,
-			InitialRequestModel:         reqModel,
+			InitialRequestModel:         attemptModel,
 			MaxReasoningEffort:          maxReasoningEffort,
 			ReasoningEffortMappings:     reasoningEffortMappings,
 			MaxReasoningEffortOverLimit: maxReasoningEffortOverLimit,
@@ -1060,6 +1061,12 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				wsAttemptMessage = nextAttemptMessage
 				if retryCurrentTurn {
 					previousResponseID = ""
+					// A tool result can switch models mid-connection. Schedule
+					// its replay with the mapping already admitted for this turn.
+					if current, ok := turnChannelMapping.Latest(); ok && current.turn > 1 &&
+						current.requestedModel != "" && current.requestedModel == gjson.GetBytes(retryPayload, "model").Str {
+						attemptModel, attemptMapping = current.requestedModel, current.mapping
+					}
 					reqLog.Warn("openai.websocket_current_turn_failover_retry",
 						zap.Int64("account_id", account.ID),
 						zap.Int("upstream_status", failoverErr.StatusCode),
@@ -1097,7 +1104,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			}
 
 			if shouldReportOpenAIWSProxyAccountFailure(err) {
-				h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(reqModel), false, nil, true)
+				h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(attemptModel), false, nil, true)
 			}
 			closeStatus, closeReason := summarizeWSCloseErrorForLog(err)
 			proxyFailedFields := []zap.Field{
