@@ -3,7 +3,7 @@ package usecase
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
+	"encoding/base32"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -265,7 +265,7 @@ func generateRechargeCode() (string, error) {
 	if _, err := rand.Read(buf); err != nil {
 		return "", err
 	}
-	return "PAY-" + hex.EncodeToString(buf), nil
+	return "PAY-" + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(buf), nil
 }
 
 func (s *PaymentService) allocateOutTradeNo(ctx context.Context, tx *dbent.Tx) (string, error) {
