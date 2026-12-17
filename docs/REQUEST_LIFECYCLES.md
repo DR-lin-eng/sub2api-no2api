@@ -915,3 +915,9 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 ## OpenAI 自动重置卡
 
 账号级 `auto_reset_credit_enabled` 缺省关闭。启用后，当前 scheduler 只按快照判断独立 5h/7d 触发窗口并通知 upstream/openai worker；quota 显式查询成功也发送轻量信号。worker 以有界队列和已启用账号 ID 游标补偿扫描，账号租约与现有 PostgreSQL 幂等记录保护定向兑换。兑换后复用账号状态恢复及本地额度快照。真实卡 ID 只留在调用内，公开 DTO 与持久运行态只保留脱敏投影。启用前全节点升级、回退前关闭并排空；详见[冻结审查与升级边界](reviews/upstream-sync-20261212/README.md)。
+
+## 视频理解
+
+[客户端读取](VIDEO_UNDERSTANDING.md)在 HTTP Responses 上只选择支持原生 Responses 的 OpenAI API Key，调用方负责处理模型请求的帧和音频。每个请求各自审核和计费。可选的服务端读取从 `POST /v1/files` 或 `POST /files` 建立调用方专属的短期文件，经 Responses 验证归属、模型权限、余额和并发后才执行上传。已上传时禁止换号重放，最后一次性提交分轮计价后的用量。删除路径为 `DELETE /v1/files/:file_id` 或根路径别名，余额不足时仍需认证和验证归属。
+
+分组启用固定目录后，普通和 Codex 列表复用相同来源顺序。先按当前账号绑定筛选，再映射每个来源、合并去重并执行分组白名单。默认仍使用原有目录。详见[同步与升级](reviews/upstream-sync-20261217-followup/README.md)。

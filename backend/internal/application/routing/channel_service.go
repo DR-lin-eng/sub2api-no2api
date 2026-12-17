@@ -67,8 +67,9 @@ type ChannelCache struct {
 	groupPlatform           map[int64]string                                    // groupID → platform
 
 	// 冷路径（CRUD 操作）
-	byID     map[int64]*domain.Channel
-	loadedAt time.Time
+	byID            map[int64]*domain.Channel
+	loadedAt        time.Time
+	isErrorFallback bool
 }
 
 const (
@@ -224,6 +225,7 @@ func (s *ChannelService) buildCache(ctx context.Context) (*ChannelCache, error) 
 	var cache *ChannelCache
 	if err != nil {
 		cache = NewEmptyChannelCache()
+		cache.isErrorFallback = true
 		cache.loadedAt = time.Now().Add(-(channelCacheTTL - channelErrorTTL))
 	} else {
 		cache = populateChannelCache(channels, groupPlatforms)
@@ -1114,4 +1116,21 @@ func (s *ChannelService) GetGroupByIDLite(ctx context.Context, id int64) (*domai
 		return nil, nil
 	}
 	return s.groupRepo.GetByIDLite(ctx, id)
+}
+
+// VideoReadOverride reads the immutable cache without cloning the full pricing table.
+// A failed refresh must not silently enable the global default.
+func (s *ChannelService) VideoReadOverride(ctx context.Context, groupID int64) (*bool, error) {
+	cache, err := s.LoadCache(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if cache.isErrorFallback {
+		return nil, fmt.Errorf("channel cache is in error backoff")
+	}
+	ch := cache.channelByGroupID[groupID]
+	if ch == nil || !ch.IsActive() {
+		return nil, nil
+	}
+	return ch.CodexVideoReadBridgeOverride(domain.PlatformOpenAI), nil
 }

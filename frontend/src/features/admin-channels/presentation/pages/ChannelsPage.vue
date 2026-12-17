@@ -580,6 +580,7 @@ function addPlatformSection(platform: ChannelPlatform) {
     model_mapping: {},
     model_pricing: [],
     web_search_emulation: false,
+    codex_video_read_bridge: 'inherit',
     codex_image_generation_bridge: false,
     bedrock_cc_compat: false,
     account_stats_pricing_rules: [],

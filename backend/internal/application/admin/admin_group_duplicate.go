@@ -140,8 +140,8 @@ func CloneGroupForDuplicate(source *domain.Group, operationID string) *domain.Gr
 		DefaultMappedModel:              source.DefaultMappedModel,
 		MessagesDispatchModelConfig:     cloneGroupMessagesDispatchModelConfig(source.MessagesDispatchModelConfig),
 		ModelsListConfig: domain.GroupModelsListConfig{
-			Enabled: source.ModelsListConfig.Enabled,
-			Models:  append([]string(nil), source.ModelsListConfig.Models...),
+			Manifest: source.ModelsListConfig.Manifest.Clone(), Enabled: source.ModelsListConfig.Enabled,
+			Models: append([]string(nil), source.ModelsListConfig.Models...),
 		},
 		ModelAllowlist: domain.GroupRuntimeModelAllowlist{
 			Enabled: source.ModelAllowlist.Enabled,

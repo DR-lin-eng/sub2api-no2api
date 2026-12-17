@@ -18,7 +18,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
-
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	refreshrunner "github.com/DR-lin-eng/sub2api-no2api/internal/application/tokenrefresh"
@@ -565,6 +564,7 @@ func (s *adminServiceImpl) DuplicateAccount(ctx context.Context, id int64, actor
 	}
 	duplicate.AccountGroups = groups
 	duplicate.GroupIDs = groupIDs
+	s.invalidateVideoOptIn()
 	return duplicate, nil
 }
 
@@ -881,6 +881,7 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	}
 
 	s.invalidatePlazaCache()
+	s.invalidateVideoOptIn()
 	return account, nil
 }
 
@@ -1311,6 +1312,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		return nil, err
 	}
 	s.invalidatePlazaCache()
+	s.invalidateVideoOptIn()
 	return updated, nil
 }
 
@@ -1399,7 +1401,11 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 			updates[domain.CodexPrewarmContinuationExtraKey] = true
 		}
 	}
-	return s.accountRepo.UpdateExtra(ctx, id, updates)
+	if err := s.accountRepo.UpdateExtra(ctx, id, updates); err != nil {
+		return err
+	}
+	s.invalidateVideoOptIn()
+	return nil
 }
 
 // BulkUpdateAccounts updates multiple accounts in one request.
@@ -1650,6 +1656,7 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *gatewa
 	if input.Schedulable != nil {
 		repoUpdates.Schedulable = input.Schedulable
 	}
+	defer s.invalidateVideoOptIn()
 	_, updatesCPAMode := input.Credentials[appscheduler.CPAModeCredentialKey]
 	_, updatesCPAAbnormalPolicy := input.Credentials[appscheduler.CPAExcludeAbnormalCredentialsCredentialKey]
 	if updatesCPAMode || updatesCPAAbnormalPolicy {
@@ -1977,6 +1984,7 @@ func (s *adminServiceImpl) deleteAccount(ctx context.Context, id int64, skipAuto
 		}
 	}
 	s.invalidatePlazaCache()
+	s.invalidateVideoOptIn()
 	return nil
 }
 
@@ -2007,12 +2015,17 @@ func (s *adminServiceImpl) ClearAccountError(ctx context.Context, id int64) (*do
 	}
 	if s.runtimeBlocker != nil {
 		s.runtimeBlocker.ClearAccountSchedulingBlock(id)
+		s.invalidateVideoOptIn()
 	}
 	return s.accountRepo.GetByID(ctx, id)
 }
 
 func (s *adminServiceImpl) SetAccountError(ctx context.Context, id int64, errorMsg string) error {
-	return s.accountRepo.SetError(ctx, id, errorMsg)
+	if err := s.accountRepo.SetError(ctx, id, errorMsg); err != nil {
+		return err
+	}
+	s.invalidateVideoOptIn()
+	return nil
 }
 
 func (s *adminServiceImpl) SetAccountSchedulable(ctx context.Context, id int64, schedulable bool) (*domain.Account, error) {
@@ -2027,6 +2040,7 @@ func (s *adminServiceImpl) SetAccountSchedulable(ctx context.Context, id int64, 
 		return nil, err
 	}
 	s.invalidatePlazaCache()
+	s.invalidateVideoOptIn()
 	return updated, nil
 }
 

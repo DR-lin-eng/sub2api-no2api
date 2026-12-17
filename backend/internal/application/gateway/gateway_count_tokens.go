@@ -39,6 +39,12 @@ func (s *GatewayService) ForwardCountTokens(ctx context.Context, c *gin.Context,
 			return err
 		}
 	}
+	// Vertex credentials are valid only for the Vertex Messages builder.
+	// Do not forward a Google token to the standard token-counting endpoint.
+	if account != nil && (account.Platform == domain.PlatformAnthropic || account.Platform == domain.PlatformGemini) && account.IsVertexServiceAccount() {
+		s.countTokensError(c, http.StatusNotFound, "not_found_error", "count_tokens endpoint is not supported for this platform")
+		return nil
+	}
 	if account != nil && account.IsAnthropicAPIKeyPassthroughEnabled() {
 		passthroughBody := parsed.Body.Bytes()
 		passthroughModel := parsed.Model

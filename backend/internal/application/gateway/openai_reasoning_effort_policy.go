@@ -457,15 +457,26 @@ func activeEffortUpdate(body []byte, astra bool) (int, string) {
 
 func latestInputEffort(input gjson.Result, astra bool) (int, gjson.Result) {
 	last, effort := -1, gjson.Result{}
-	if input.IsArray() && (strings.Contains(input.Raw, "configuration_update") || strings.Contains(input.Raw, "\\u00")) {
+	if input.IsArray() {
+		// Skip field lookups for history before the first possible update.
+		// Escaped names still take the full JSON path.
+		first := strings.Index(input.Raw, "_update")
+		if strings.Contains(input.Raw, "\\u00") {
+			first = 0
+		}
+		if first < 0 {
+			return last, effort
+		}
 		i := -1
 		input.ForEach(func(_, item gjson.Result) bool {
 			i++
+			if item.Index-input.Index+len(item.Raw) <= first {
+				return true
+			}
 			if item.Get("type").Str == "configuration_update" {
 				field := item.Get("reasoning.effort")
 				value := strings.TrimSpace(field.Str)
-				if field.Type == gjson.String && (domain.NormalizeMaxReasoningEffort(value) != "" ||
-					strings.EqualFold(value, "none") || (astra && strings.EqualFold(value, "disabled"))) {
+				if field.Type == gjson.String && recognizedTurnEffort(value, astra) {
 					last, effort = i, field
 				}
 			}
@@ -579,4 +590,8 @@ func requestedReasoningEffortForUsage(requested, effective *string) *string {
 		return nil
 	}
 	return &value
+}
+
+func recognizedTurnEffort(value string, astra bool) bool {
+	return domain.NormalizeMaxReasoningEffort(value) != "" || strings.EqualFold(value, "none") || (astra && strings.EqualFold(value, "disabled"))
 }

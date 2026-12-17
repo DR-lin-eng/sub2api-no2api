@@ -51,6 +51,7 @@
         <CreateOpenAISettings :context="createAccountAdvancedContext">
           <template #models-tools>
             <OpenAIImageToolPolicy v-model="codexImageToolMode" />
+            <VideoReadPolicy v-if="form.type === 'oauth'" v-model="videoReadMode" />
             <OpenAIImageSizeTiersField v-model="openAIImageSizeTiers" />
           </template>
           <template #quota-pause>
@@ -232,6 +233,7 @@ import CreateAccountPlatformFields from './create/CreateAccountPlatformFields.vu
 import CreateAccountCredentialFields from './create/CreateAccountCredentialFields.vue'
 import CreateAccountScheduleCard from './create/CreateAccountScheduleCard.vue'
 import CreateAccountPolicyFields from './create/CreateAccountPolicyFields.vue'
+import VideoReadPolicy from './VideoReadPolicy.vue'
 import OpenAIImageToolPolicy from './OpenAIImageToolPolicy.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import OpenAIQuotaPauseFields from './OpenAIQuotaPauseFields.vue'
@@ -945,6 +947,8 @@ const handleClose = () => {
   emit('close')
 }
 
+const videoReadMode = ref<import('../videoReadPolicy').VideoReadMode>('inherit')
+watch([() => props.show, () => form.platform, () => form.type], () => { videoReadMode.value = 'inherit' })
 const codexImageToolMode = ref<CodexImageToolMode>('inherit')
 const autoPause5hDisabled = ref(false)
 const autoPause7dDisabled = ref(false)
@@ -956,7 +960,7 @@ const planTypeOptions = computed(() => buildPlanTypeOptions(planType.value, t('a
 
 const buildOpenAIExtra = (base?: Record<string, unknown>): Record<string, unknown> | undefined =>
   buildCreateOpenAIExtra({
-    form, codexImageToolMode, tlsFingerprintEnabled, tlsFingerprintProfileId, autoPause5hDisabled, autoPause7dDisabled, autoPause5hThreshold, autoPause7dThreshold, excelBpsEnabled,
+    form, videoReadMode, codexImageToolMode, tlsFingerprintEnabled, tlsFingerprintProfileId, autoPause5hDisabled, autoPause7dDisabled, autoPause5hThreshold, autoPause7dThreshold, excelBpsEnabled,
     openAIImageSizeTiers, accountCategory, openaiOAuthResponsesWebSocketV2Mode,
     openaiAPIKeyResponsesWebSocketV2Mode, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled, openaiFlattenNamespacesEnabled,
     codexPrewarmContinuationEnabled, codexFingerprintMode, customBaseUrlEnabled, apiKeyBaseUrl, openAIIgnoreDefaultServiceTierDowngradeEnabled,

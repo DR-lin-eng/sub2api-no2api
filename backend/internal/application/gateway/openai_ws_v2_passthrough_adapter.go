@@ -491,7 +491,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				}
 				if account.IsOpenAIOAuth() {
 					responsesLite := isOpenAIResponsesLiteHeader(c.GetHeader(gatewayprotocol.ResponsesLiteHeader)) || isOpenAIResponsesLiteWebSocketPayload(payload)
-					replayPayload, _, replayErr := normalizeOpenAIOAuthReplayHistoryForAccount(payload, account, false, responsesLite)
+					replayPayload, _, replayErr := normalizeOAuthReplay(payload, account, false, responsesLite, true)
 					if replayErr != nil {
 						return payload, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", replayErr)
 					}

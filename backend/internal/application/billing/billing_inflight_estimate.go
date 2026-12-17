@@ -11,6 +11,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 )
 
@@ -46,6 +47,10 @@ type InflightEstimateRequest struct {
 	SearchCalls          int
 	VideoResolution      string
 	VideoDurationSeconds int
+	Turns                int
+	ExtraTurnBodyBytes   int
+	ServiceTier          string
+	ReasoningEffort      string
 }
 
 // inflightEstimateDeps 是两种网关 service 共用的估价依赖；全部读内存缓存，不直接查库。
@@ -91,7 +96,7 @@ func inflightBillingModelCandidates(ctx context.Context, deps InflightEstimateDe
 	return primary, fallbacks
 }
 
-func (d InflightEstimateDeps) rates(ctx context.Context, apiKey *domain.APIKey) (text, image float64) {
+func (d InflightEstimateDeps) rates(ctx context.Context, apiKey *domain.APIKey, pricingAt time.Time) (text, image float64) {
 	rate := 1.0
 	if d.Cfg != nil && d.Cfg.Default.RateMultiplier > 0 {
 		rate = d.Cfg.Default.RateMultiplier
@@ -102,7 +107,7 @@ func (d InflightEstimateDeps) rates(ctx context.Context, apiKey *domain.APIKey) 
 			rate = RateForKey(ctx, apiKey, apiKey.User.ID, *apiKey.GroupID, rate, d.UserGroupRate)
 		}
 	}
-	return domain.ComputePeakAwareMultipliers(apiKey, rate, timezone.Now())
+	return domain.ComputePeakAwareMultipliers(apiKey, rate, pricingAt)
 }
 
 func inflightTokenCounts(cfg config.InflightReservationConfig, bodyBytes, maxTokens int) (input, output int) {
@@ -140,7 +145,7 @@ func inflightMaxPerRequestPrice(resolved *domain.ResolvedPricing) float64 {
 
 func inflightValidCost(v float64) bool { return v > 0 && !math.IsNaN(v) && !math.IsInf(v, 0) }
 
-func (d InflightEstimateDeps) estimateOne(ctx context.Context, apiKey *domain.APIKey, model string, req InflightEstimateRequest, textRate, imageRate float64) float64 {
+func (d InflightEstimateDeps) estimateOne(ctx context.Context, apiKey *domain.APIKey, model string, req InflightEstimateRequest, textRate, imageRate float64, pricingAt time.Time) float64 {
 	units := req.Units
 	if units <= 0 {
 		units = 1
@@ -161,6 +166,9 @@ func (d InflightEstimateDeps) estimateOne(ctx context.Context, apiKey *domain.AP
 			cfg = d.Cfg.Billing.InflightReservation
 		}
 		inputTokens, outputTokens := inflightTokenCounts(cfg, req.BodyBytes, req.MaxTokens)
+		if req.Turns > 1 || req.ExtraTurnBodyBytes > 0 {
+			return d.estimateTurns(ctx, apiKey, model, req, resolved, inputTokens, outputTokens, textRate, pricingAt)
+		}
 		var pricing *domain.ModelPricing
 		if resolved != nil && (resolved.Mode == domain.BillingModeToken || resolved.Mode == "") {
 			pricing = d.Resolver.GetIntervalPricing(resolved, inputTokens)
@@ -171,7 +179,7 @@ func (d InflightEstimateDeps) estimateOne(ctx context.Context, apiKey *domain.AP
 		if pricing == nil {
 			return 0
 		}
-		return (float64(inputTokens)*pricing.InputPricePerToken + float64(outputTokens)*pricing.OutputPricePerToken) * textRate
+		return (float64(inputTokens)*pricing.InputPricePerToken + float64(outputTokens)*pricing.OutputPricePerToken) * textRate * resolvedChannelTimeMultiplier(resolved, pricingAt)
 	}
 
 	var cost float64
@@ -235,21 +243,25 @@ func (d InflightEstimateDeps) Estimate(ctx context.Context, apiKey *domain.APIKe
 	if req.Model == "" {
 		return 0, true
 	}
-	textRate, imageRate := d.rates(ctx, apiKey)
+	pricingAt, _ := ctx.Value(domain.TokenRequestPricingAtCtxKey{}).(time.Time)
+	if pricingAt.IsZero() {
+		pricingAt = timezone.Now()
+	}
+	textRate, imageRate := d.rates(ctx, apiKey, pricingAt)
 	if textRate <= 0 && imageRate <= 0 {
 		return 0, true
 	}
 	primary, fallbacks := inflightBillingModelCandidates(ctx, d, apiKey, req.Model)
 	best := 0.0
 	for _, m := range primary {
-		if c := d.estimateOne(ctx, apiKey, m, req, textRate, imageRate); c > best {
+		if c := d.estimateOne(ctx, apiKey, m, req, textRate, imageRate, pricingAt); c > best {
 			best = c
 		}
 	}
 	// composite 分组的别名可能命中家族模糊价，与渠道映射后的具体模型一起取最高。
 	if best <= 0 || (apiKey.Group != nil && apiKey.Group.Platform == domain.PlatformComposite) {
 		for _, m := range fallbacks {
-			if c := d.estimateOne(ctx, apiKey, m, req, textRate, imageRate); c > best {
+			if c := d.estimateOne(ctx, apiKey, m, req, textRate, imageRate, pricingAt); c > best {
 				best = c
 			}
 		}
@@ -259,4 +271,110 @@ func (d InflightEstimateDeps) Estimate(ctx context.Context, apiKey *domain.APIKe
 		return 0, false
 	}
 	return best, true
+}
+
+func satAddInt(a, b int) int {
+	if a <= 0 {
+		return b
+	}
+	if b <= 0 {
+		return a
+	}
+	if a > math.MaxInt-b {
+		return math.MaxInt
+	}
+	return a + b
+}
+func satMulInt(a, b int) int {
+	if a <= 0 || b <= 0 {
+		return 0
+	}
+	if a > math.MaxInt/b {
+		return math.MaxInt
+	}
+	return a * b
+}
+
+// estimateTurns prices each replay separately, using one frozen pricing instant
+// and one resolved price card for all rounds.
+func (d InflightEstimateDeps) estimateTurns(ctx context.Context, apiKey *domain.APIKey, model string, req InflightEstimateRequest, resolved *domain.ResolvedPricing, inputTokens, outputTokens int, textRate float64, pricingAt time.Time) float64 {
+	const defaultInflightMultiTurnMaxInputTokens = 200000
+	engine, _ := d.Billing.(AccountStatsBillingEngine)
+	resolver, _ := d.Resolver.(CostPricingResolver)
+	effectiveTier := ""
+	switch NormalizeBillingServiceTier(req.ServiceTier) {
+	case "ultrafast":
+		effectiveTier = "ultrafast"
+	case "priority", "fast":
+		if apiKey == nil || apiKey.Group == nil || !apiKey.Group.FreeOpenAIFast {
+			effectiveTier = "priority"
+		}
+	}
+	if (req.Turns > 1 || req.ExtraTurnBodyBytes > 0) && apiKey != nil && apiKey.Group != nil {
+		if apiKey.Group.ForceOpenAIUltrafast && (domain.IsOpenAIGPT6AstraModel(model) || domain.IsOpenAIGPT61SolModel(model) || domain.IsOpenAIGPT62Model(model)) {
+			effectiveTier = "ultrafast"
+		} else if effectiveTier == "" && apiKey.Group.ForceOpenAIFast && !apiKey.Group.FreeOpenAIFast {
+			effectiveTier = "priority"
+		}
+	}
+	tokenCostForTurn := func(inTok, outTok int) float64 {
+		var baseCost float64
+		var pricing *domain.ModelPricing
+		if resolved != nil && (resolved.Mode == domain.BillingModeToken || resolved.Mode == "") && d.Resolver != nil {
+			pricing = d.Resolver.GetIntervalPricing(resolved, inTok)
+		}
+		if pricing == nil && d.Billing != nil {
+			pricing, _ = d.Billing.GetModelPricing(model)
+		}
+		if pricing != nil {
+			baseCost = (float64(inTok)*pricing.InputPricePerToken + float64(outTok)*pricing.OutputPricePerToken) * textRate * resolvedChannelTimeMultiplier(resolved, pricingAt)
+		}
+		if engine != nil && (resolved != nil || resolver == nil) {
+			best := baseCost
+			evalEffort := func(effort string) {
+				costInput := CostInput{
+					Ctx:             ctx,
+					Model:           model,
+					Tokens:          domain.UsageTokens{InputTokens: inTok, OutputTokens: outTok},
+					RequestCount:    1,
+					RateMultiplier:  textRate,
+					PricingAt:       pricingAt,
+					ServiceTier:     effectiveTier,
+					ReasoningEffort: effort,
+					Resolver:        resolver,
+					Resolved:        resolved,
+				}
+				if apiKey != nil && apiKey.Group != nil {
+					costInput.GroupID = &apiKey.Group.ID
+					costInput.Group = apiKey.Group
+				}
+				if b, err := engine.CalculateCostUnified(costInput); err == nil && b != nil && inflightValidCost(b.ActualCost) && b.ActualCost > best {
+					best = b.ActualCost
+				}
+			}
+			evalEffort(req.ReasoningEffort)
+			if strings.EqualFold(req.ReasoningEffort, "max") {
+				evalEffort("xhigh")
+			}
+			return best
+		}
+		return baseCost
+	}
+	turns := min(max(req.Turns, 1), openaivideo.MaxInferenceTurns)
+	extra := req.ExtraTurnBodyBytes
+	if extra < 0 {
+		extra = 0
+	}
+	extraTokens := min(extra/inflightInputBytesPerTokenEstimate, defaultInflightMultiTurnMaxInputTokens)
+	var sum float64
+	for turn := 0; turn < turns; turn++ {
+		if turn > 0 {
+			replayTokens := satMulInt(turn, outputTokens)
+			tIn := satAddInt(inputTokens, satAddInt(extraTokens, replayTokens))
+			sum += tokenCostForTurn(tIn, outputTokens)
+			continue
+		}
+		sum += tokenCostForTurn(inputTokens, outputTokens)
+	}
+	return sum
 }

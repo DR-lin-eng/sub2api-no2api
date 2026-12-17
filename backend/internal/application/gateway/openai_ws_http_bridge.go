@@ -373,6 +373,12 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		}
 	}
 
+	if account.IsOpenAIOAuth() && !account.IsOpenAISIWC() {
+		body, _, err = normalizeCodexAdditionalToolsIDsBody(body)
+		if err != nil {
+			return nil, fmt.Errorf("normalize HTTP bridge additional_tools IDs: %w", err)
+		}
+	}
 	modelCtx := withOpenAIOAuthGatewayTurnKey(ctx, turn)
 	if account.Platform == domain.PlatformGrok {
 		modelCtx = withGrokTeamRateLimitModel(ctx, openaiws.ResolveGrokWSUpstreamModel(account, body, originalModel))

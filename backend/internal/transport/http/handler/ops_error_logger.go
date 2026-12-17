@@ -1904,3 +1904,18 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *appops.OpsService, message,
 func shouldSkipOpsErrorLogForCyber(c *gin.Context) bool {
 	return gatewaycore.GetOpsCyberPolicy(c) != nil
 }
+
+// Let the upload timeout interrupt blocked network reads. Upload waits for
+// the deadline worker before the capture writer can return to its pool.
+func (w *opsCaptureWriter) SetReadDeadline(deadline time.Time) error {
+	if w == nil || w.ResponseWriter == nil {
+		return http.ErrNotSupported
+	}
+	return http.NewResponseController(w.ResponseWriter).SetReadDeadline(deadline)
+}
+func (w *opsCaptureWriter) SetWriteDeadline(deadline time.Time) error {
+	if w == nil || w.ResponseWriter == nil {
+		return http.ErrNotSupported
+	}
+	return http.NewResponseController(w.ResponseWriter).SetWriteDeadline(deadline)
+}

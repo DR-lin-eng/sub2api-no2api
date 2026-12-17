@@ -10,6 +10,7 @@ import (
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -407,40 +408,36 @@ func injectAnthropicCacheControlTTL1h(body []byte) []byte {
 // its full, partial-from and partial-up-to variants, and no other prompt it sends.
 const claudeCodeCompactPreamble = "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\n"
 
-// isClaudeCodeCompactionRequest reports whether the last user message is a compact
-// prompt. When auto-compaction fires during a tool loop the prompt arrives as a text
-// block merged into the user message that carries the tool_result.
+// Check only the last user and subsequent system prompts. Reset on each
+// user instead of allocating a slice for every trailing system message.
 func isClaudeCodeCompactionRequest(body []byte) bool {
-	return claudeLastUserTextHasPrefix(body, claudeCodeCompactPreamble)
-}
-
-// claudeLastUserTextHasPrefix reports whether a text block (or the string content) of
-// the last user message starts with any of prefixes.
-func claudeLastUserTextHasPrefix(body []byte, prefixes ...string) bool {
-	hasPrefix := func(s string) bool {
-		for _, p := range prefixes {
-			if strings.HasPrefix(s, p) {
+	var user, matched bool
+	jsonview.ParseRaw(body).Get("messages").ForEach(func(_, msg gjson.Result) bool {
+		switch msg.Get("role").Str {
+		case "user":
+			user, matched = true, false
+		case "system":
+			if !user || matched {
 				return true
 			}
+		default:
+			return true
 		}
-		return false
-	}
-	var last gjson.Result
-	gjson.GetBytes(body, "messages").ForEach(func(_, msg gjson.Result) bool {
-		if msg.Get("role").String() == "user" {
-			last = msg.Get("content")
+		if !strings.Contains(msg.Raw, "CRITICAL:") && !strings.Contains(msg.Raw, "\\u") {
+			return true
+		}
+		content := msg.Get("content")
+		if content.Type == gjson.String {
+			matched = strings.HasPrefix(content.Str, claudeCodeCompactPreamble)
+		} else if content.IsArray() {
+			content.ForEach(func(_, block gjson.Result) bool {
+				matched = block.Get("type").Str == "text" && strings.HasPrefix(block.Get("text").Str, claudeCodeCompactPreamble)
+				return !matched
+			})
 		}
 		return true
 	})
-	if last.Type == gjson.String {
-		return hasPrefix(last.Str)
-	}
-	found := false
-	last.ForEach(func(_, block gjson.Result) bool {
-		found = block.Get("type").String() == "text" && hasPrefix(block.Get("text").String())
-		return !found
-	})
-	return found
+	return matched
 }
 
 func forceEphemeralCacheControlTTL(body []byte, ttl string) []byte {

@@ -27,3 +27,5 @@ handler 负责协议边界：校验请求、提取调用上下文、调用 appli
 `openai_gateway_handler.go` 只保存 handler 状态、构造器和共享映射辅助；Responses、Messages、WebSocket、调度、错误处理及网络安全策略分别位于同名前缀的 `responses`, `messages`, `websocket`, `responses_scheduling`, `support` 和 `cyber_policy` 文件。
 
 本包不得导入 repository、Ent、GORM 或 Redis。长 handler 应把协议写入器、失败映射和子流程拆到同名前缀文件。
+
+`openai_video_files.go` 是进程内视频暂存、删除、身份绑定和帧审核入口。`openai_gateway_responses.go` 区分原生客户端读取和显式启用的服务端读取。

@@ -10,6 +10,12 @@ import type {
   SubscriptionType,
 } from '@/types/group'
 
+export interface ManifestConfig {
+  enabled: boolean
+  account_ids?: number[]
+  fallback_to_scheduler?: boolean
+}
+
 export interface AdminGroup extends Group {
   i18n?: GroupI18n
   model_pricing?: ChannelModelPricing[]
@@ -25,6 +31,7 @@ export interface AdminGroup extends Group {
   rate_limited_account_count?: number
   default_mapped_model?: string
   messages_dispatch_model_config?: OpenAIMessagesDispatchModelConfig
+  codex_models_manifest_config?: ManifestConfig
   models_list_config?: ModelsListConfig
   model_allowlist?: ModelAllowlist
   sort_order: number
@@ -134,6 +141,7 @@ export interface CreateGroupRequest {
   fallback_group_id_on_invalid_request?: number | null
   mcp_xml_inject?: boolean
   supported_model_scopes?: string[]
+  codex_models_manifest_config?: ManifestConfig
   models_list_config?: ModelsListConfig
   model_allowlist?: ModelAllowlist
   allow_messages_dispatch?: boolean

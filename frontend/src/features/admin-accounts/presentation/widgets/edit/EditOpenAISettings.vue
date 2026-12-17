@@ -220,6 +220,10 @@
 
     <OpenAIImageToolPolicy v-model="codexImageToolMode" />
 
+    <VideoReadPolicy
+      v-if="account?.type === 'oauth' && !isSparkShadow && !isOpenAIPersonalAccessTokenAccount && account.credentials?.auth_mode !== 'agentIdentity' && account.credentials?.auth_mode !== 'siwc'"
+      v-model="videoReadMode"
+    />
     <slot name="models-tools-extra" />
 
     <!-- Compact Mode & Compact Model Mapping -->
@@ -406,6 +410,7 @@
 
 <script setup lang="ts">
 import OpenAIAutoResetCreditFields from './OpenAIAutoResetCreditFields.vue'
+import VideoReadPolicy from '../VideoReadPolicy.vue'
 import OpenAIImageToolPolicy from '../OpenAIImageToolPolicy.vue'
 import OpenAIPassthroughModelFilterField from '@/features/admin-accounts/presentation/widgets/OpenAIPassthroughModelFilterField.vue'
 import OpenAIQuotaPauseFields from '../OpenAIQuotaPauseFields.vue'
@@ -427,7 +432,7 @@ const props = defineProps<{
 const {
   account, editBaseUrl, openAIIgnoreDefaultServiceTierDowngradeEnabled, codexFingerprintMode, codexFingerprintModeOptions, codexPrewarmContinuationEnabled,
   codexThinkingTagNormalizationEnabled, codexCLIOnlyAppServerEnabled, codexCLIOnlyEnabled, codexRequestCompressionEnabled,
-  codexImageToolMode, codexWebSearchEnabled, isOpenAIPersonalAccessTokenAccount, isSparkShadow,
+  videoReadMode, codexImageToolMode, codexWebSearchEnabled, isOpenAIPersonalAccessTokenAccount, isSparkShadow,
   openAIForceImageAPIEnabled, openAILongContextBillingEnabled, openAIWSModeConcurrencyHintKey,
   openAIWSModeOptions, openaiPassthroughEnabled, openaiPassthroughModelFilterEnabled,
   openaiFlattenNamespacesEnabled, openaiResponsesWebSocketV2Mode, t,

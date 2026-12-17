@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
@@ -115,6 +116,19 @@ func buildSchedulerMetadataAccount(account domain.Account) domain.Account {
 		}
 	}
 	if account.IsOpenAIOAuth() {
+		// The slim snapshot needs eligibility, never a copy of the principal.
+		if strings.TrimSpace(account.GetChatGPTAccountID()) != "" {
+			if extra == nil {
+				extra = make(map[string]any)
+			}
+			extra[domain.VideoReadPrincipalPresentKey] = true
+		}
+		if override := account.CodexVideoReadBridgeOverride(); override != nil {
+			if extra == nil {
+				extra = make(map[string]any)
+			}
+			extra[domain.CodexVideoReadBridgeExtraKey] = *override
+		}
 		if virtualClientKey := account.CodexVirtualClientKey(); virtualClientKey != "" {
 			if extra == nil {
 				extra = make(map[string]any, 1)

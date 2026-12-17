@@ -1,3 +1,4 @@
+import { readVideoReadMode } from '../videoReadPolicy'
 import { isCustomOpenAIBaseUrl } from '../openAIServiceTierBilling'
 import { readAutoResetCredit } from '../accountAutoResetCredit'
 import type { Account, OpenAICompactMode, OpenAIResponsesMode } from '@/types'
@@ -88,6 +89,7 @@ function syncOpenAIFields(
   state.codexRequestCompressionEnabled.value = true
   state.codexCLIOnlyAppServerEnabled.value = false
   state.codexThinkingTagNormalizationEnabled.value = false
+  state.videoReadMode.value = readVideoReadMode(extra)
   state.codexImageToolMode.value = 'inherit'
 
   if (

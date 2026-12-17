@@ -27,24 +27,15 @@ func NormalizeOpenAIServiceTier(raw string) *string {
 }
 
 func normalizeOpenAIReasoningEffort(raw string) string {
-	value := strings.ToLower(strings.TrimSpace(raw))
-	if value == "" {
+	// Share the domain normalizer. In particular do not rebuild a string
+	// replacer or retain a slice of the entire body in an asynchronous log.
+	switch value := domain.NormalizeMaxReasoningEffort(raw); value {
+	case "minimal":
 		return ""
-	}
-
-	// Normalize separators for "x-high"/"x_high" variants.
-	value = strings.NewReplacer("-", "", "_", "", " ", "").Replace(value)
-
-	switch value {
-	case "none", "minimal":
-		return ""
-	case "low", "medium", "high":
-		return value
-	case "xhigh", "extrahigh", "max":
+	case "max":
 		return "xhigh"
 	default:
-		// Only store known effort levels for now to keep UI consistent.
-		return ""
+		return value
 	}
 }
 

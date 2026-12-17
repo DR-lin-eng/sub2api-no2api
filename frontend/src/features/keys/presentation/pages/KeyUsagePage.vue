@@ -525,6 +525,16 @@ const RING_GRADIENTS = [
   { from: '#F59E0B', to: '#FCD34D' },
 ]
 
+let disposed = false
+let ringFrame: number | undefined
+let ringDelay: ReturnType<typeof setTimeout> | undefined
+let animationVersion = 0
+function stopRingAnimation() {
+  animationVersion++
+  if (ringFrame !== undefined && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(ringFrame)
+  if (ringDelay !== undefined) clearTimeout(ringDelay)
+  ringFrame = ringDelay = undefined
+}
 const ringAnimated = ref(false)
 const displayPcts = ref<number[]>([])
 
@@ -546,12 +556,18 @@ function getRingOffset(ring: RingItem): number {
 }
 
 function triggerRingAnimation(items: RingItem[]) {
+  if (disposed) return
+  stopRingAnimation()
+  const version = animationVersion
   ringAnimated.value = false
   displayPcts.value = items.map(() => 0)
 
   nextTick(() => {
-    requestAnimationFrame(() => {
-      setTimeout(() => {
+    if (version !== animationVersion) return
+    ringFrame = requestAnimationFrame(() => {
+      if (version !== animationVersion) return
+      ringDelay = setTimeout(() => {
+        if (version !== animationVersion) return
         ringAnimated.value = true
 
         // Animate percentage numbers
@@ -560,13 +576,14 @@ function triggerRingAnimation(items: RingItem[]) {
         const targets = items.map(item => item.isBalance ? 0 : item.pct)
 
         function tick() {
+          if (version !== animationVersion) return
           const elapsed = performance.now() - startTime
           const p = Math.min(elapsed / duration, 1)
           const ease = 1 - Math.pow(1 - p, 3)
           displayPcts.value = targets.map(target => Math.round(ease * target))
-          if (p < 1) requestAnimationFrame(tick)
+          if (p < 1) ringFrame = requestAnimationFrame(tick)
         }
-        requestAnimationFrame(tick)
+        ringFrame = requestAnimationFrame(tick)
       }, 50)
     })
   })
@@ -927,6 +944,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  disposed = true
+  stopRingAnimation()
   if (resetTimer) clearInterval(resetTimer)
 })
 </script>

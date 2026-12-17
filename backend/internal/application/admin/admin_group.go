@@ -12,7 +12,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/batchimage"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	appgroups "github.com/DR-lin-eng/sub2api-no2api/internal/application/groups"
-
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
@@ -456,6 +455,10 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		return nil, err
 	}
 
+	manifest, err := s.normalizePinnedManifest(ctx, platform, 0, input.CodexModelsManifestConfig, accountIDsToCopy)
+	if err != nil {
+		return nil, err
+	}
 	group := &domain.Group{
 		Name:                            input.Name,
 		Description:                     input.Description,
@@ -525,6 +528,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		group.AllowLive = false
 	}
 	gatewaycore.SanitizeGroupReasoningEffortPolicy(group)
+	group.ModelsListConfig.Manifest = manifest
 	if err := s.groupRepo.Create(ctx, group); err != nil {
 		return nil, err
 	}
@@ -902,9 +906,19 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	if input.MessagesDispatchModelConfig != nil {
 		group.MessagesDispatchModelConfig = domain.NormalizeOpenAIMessagesDispatchModelConfig(*input.MessagesDispatchModelConfig)
 	}
+	manifest := group.ModelsListConfig.Manifest
 	if input.ModelsListConfig != nil {
 		group.ModelsListConfig = domain.NormalizeGroupModelsListConfig(*input.ModelsListConfig)
 	}
+	if group.Platform != domain.PlatformOpenAI {
+		manifest = nil
+	} else if input.CodexModelsManifestConfig != nil {
+		manifest, err = s.normalizePinnedManifest(ctx, group.Platform, id, input.CodexModelsManifestConfig, nil)
+		if err != nil {
+			return nil, err
+		}
+	}
+	group.ModelsListConfig.Manifest = manifest
 	if input.ModelAllowlist != nil {
 		modelAllowlist, normalizeErr := domain.NormalizeGroupModelAllowlist(*input.ModelAllowlist)
 		if normalizeErr != nil {

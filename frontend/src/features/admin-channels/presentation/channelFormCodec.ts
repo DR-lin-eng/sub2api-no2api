@@ -28,6 +28,7 @@ export interface PlatformSection {
   model_mapping: Record<string, string>
   model_pricing: PricingFormEntry[]
   web_search_emulation: boolean
+  codex_video_read_bridge?: 'inherit' | 'enabled' | 'disabled'
   codex_image_generation_bridge: boolean
   bedrock_cc_compat: boolean
   account_stats_pricing_rules: FormPricingRule[]
@@ -203,6 +204,13 @@ export function buildChannelAPIFields(
   } else {
     delete featuresConfig.codex_image_generation_bridge
   }
+  const video = sections.find(section => section.enabled && section.platform === 'openai')?.codex_video_read_bridge
+  const previous = featuresConfig.codex_video_read_bridge
+  const overrides = previous && typeof previous === 'object' ? { ...previous } as Record<string, unknown> : {}
+  if (video === 'enabled' || video === 'disabled') overrides.openai = video === 'enabled'
+  else delete overrides.openai
+  if (Object.keys(overrides).length) featuresConfig.codex_video_read_bridge = overrides
+  else delete featuresConfig.codex_video_read_bridge
   featuresConfig.bedrock_cc_compat = sections.some(
     section => section.enabled && supportsChannelOption(section.platform, 'bedrock_cc_compat') && section.bedrock_cc_compat
   )
@@ -261,6 +269,8 @@ export function channelToPlatformSections(
     const webSearchEmulation = featuresConfig?.web_search_emulation as
       | Record<string, boolean>
       | undefined
+    const video = featuresConfig?.codex_video_read_bridge
+    const override = typeof video === 'boolean' ? video : (video as Record<string, unknown> | undefined)?.[platform]
     const codexImageGenerationBridge = featuresConfig?.codex_image_generation_bridge as
       | Record<string, boolean>
       | undefined
@@ -273,6 +283,7 @@ export function channelToPlatformSections(
       model_mapping: { ...(channel.model_mapping || {})[platform] },
       model_pricing: pricing,
       web_search_emulation: webSearchEmulation?.[platform] === true,
+      codex_video_read_bridge: override === true ? 'enabled' : override === false ? 'disabled' : 'inherit',
       codex_image_generation_bridge: codexImageGenerationBridge?.[platform] === true,
       bedrock_cc_compat: featuresConfig?.bedrock_cc_compat === true,
       account_stats_pricing_rules: [],

@@ -247,6 +247,7 @@ const ollamaCloudAccountMode = ref<'ollama_legacy' | 'ollama_credits'>('ollama_l
   const codexCLIOnlyEnabled = ref(false)
 const codexRequestCompressionEnabled = ref(true)
   const codexCLIOnlyAppServerEnabled = ref(false)
+  const videoReadMode = ref<import('../videoReadPolicy').VideoReadMode>('inherit')
   const codexImageToolMode = ref<CodexImageToolMode>('inherit')
   const anthropicPassthroughEnabled = ref(false)
   const anthropicAPIKeyAuthScheme = ref<AnthropicAPIKeyAuthScheme>('x_api_key')
@@ -495,6 +496,7 @@ const codexRequestCompressionEnabled = ref(true)
     codexCLIOnlyEnabled, codexRequestCompressionEnabled,
     codexFingerprintMode,
     codexFingerprintModeOptions,
+    videoReadMode,
     codexImageToolMode,
     codexPrewarmContinuationEnabled,
     codexThinkingTagNormalizationEnabled,

@@ -229,6 +229,7 @@ func buildLocalCodexModelsManifestBody(ids []string, accounts []domain.Account) 
 		return nil, nil
 	}
 	candidates := localAstraCapabilities(ids, accounts)
+	claudeImages := claudeImageCapabilities(ids, accounts)
 	models := make([]modelcatalog.Descriptor, 0, len(ids))
 	for _, id := range ids {
 		if !modelcatalog.ValidID(id) {
@@ -250,6 +251,13 @@ func buildLocalCodexModelsManifestBody(ids []string, accounts []domain.Account) 
 			entry = modelcatalog.Descriptor{}
 		} else {
 			entry = CodexKnownModelFallback(id)
+		}
+		if image, ok := claudeImages[id]; ok {
+			if image {
+				entry["input_modalities"] = codexTextAndImageModalitiesJSON
+			} else {
+				entry["input_modalities"] = json.RawMessage(`["text"]`)
+			}
 		}
 		delete(entry, "id")
 		entry["slug"], _ = json.Marshal(id)

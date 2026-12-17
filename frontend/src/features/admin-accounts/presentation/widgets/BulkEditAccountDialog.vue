@@ -84,6 +84,7 @@
       <BulkEditOpenAIImageSizeOption v-if="allOpenAIPassthroughCapable" v-model="openAIImageSizeTiersUpdate" />
 
       <BulkEditServiceTierOption v-if="allOpenAIAPIKey" v-model="serviceTierOverride" :base-url="enableBaseUrl ? baseUrl : undefined" />
+      <VideoReadPolicy v-if="allOpenAIOAuthOnly" v-model="videoReadMode" bulk />
       <BulkEditExcelBPSOption v-if="allOpenAIOAuthOnly" v-model="excelBpsMode" />
 
       <BulkEditOpenAICustomRelayOption
@@ -680,6 +681,7 @@ import BulkEditCodexOptions from './BulkEditCodexOptions.vue'
 import BulkEditCodexThinkingTagOption from './BulkEditCodexThinkingTagOption.vue'
 import BulkEditServiceTierOption from './BulkEditServiceTierOption.vue'
 import BulkEditExcelBPSOption from './BulkEditExcelBPSOption.vue'
+import VideoReadPolicy from './VideoReadPolicy.vue'
 import BulkEditOpenAIImageSizeOption from './BulkEditOpenAIImageSizeOption.vue'
 import BulkEditOpenAICustomRelayOption from './BulkEditOpenAICustomRelayOption.vue'
 import BulkEditTLSFingerprintOption from './BulkEditTLSFingerprintOption.vue'
@@ -824,6 +826,7 @@ const editPassthroughModelFilter = ref(false)
 const enableOpenAIPassthrough = ref(false)
 const openAIImageSizeTiersUpdate = ref<string[] | null>(null)
 const enableOpenAIFlattenNamespaces = ref(false)
+const videoReadMode = ref<import('../videoReadPolicy').VideoReadUpdate>('unchanged')
 const excelBpsMode = ref<'unchanged' | 'enabled' | 'disabled'>('unchanged')
 const enableOpenAICustomRelay = ref(false)
 const enableOpenAILongContextBilling = ref(false)
@@ -1086,6 +1089,7 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     editPassthroughModelFilter: editPassthroughModelFilter.value && allOpenAIPassthroughCapable.value,
     openaiPassthroughModelFilterEnabled: openaiPassthroughModelFilterEnabled.value,
     enableOpenAIFlattenNamespaces: enableOpenAIFlattenNamespaces.value,
+    videoReadMode: allOpenAIOAuthOnly.value ? videoReadMode.value : 'unchanged',
     excelBpsMode: allOpenAIOAuthOnly.value ? excelBpsMode.value : 'unchanged',
     openaiFlattenNamespacesEligible: allOpenAIOAuthOnly.value,
     openaiFlattenNamespacesEnabled: openaiFlattenNamespacesEnabled.value,
@@ -1204,7 +1208,7 @@ const handleSubmit = async () => {
     (editPassthroughModelFilter.value && allOpenAIPassthroughCapable.value) ||
     enableOpenAIPassthrough.value ||
     enableOpenAIFlattenNamespaces.value ||
-    (allOpenAIOAuthOnly.value && excelBpsMode.value !== 'unchanged') ||
+    (allOpenAIOAuthOnly.value && (videoReadMode.value !== 'unchanged' || excelBpsMode.value !== 'unchanged')) ||
     enableOpenAICustomRelay.value ||
     (allOpenAIAPIKey.value && serviceTierOverride.value !== null) ||
     enableOpenAILongContextBilling.value ||
@@ -1392,6 +1396,7 @@ watch(
       enableOpenAIPassthrough.value = false
       openAIImageSizeTiersUpdate.value = null
       enableOpenAIFlattenNamespaces.value = false
+      videoReadMode.value = 'unchanged'
       excelBpsMode.value = 'unchanged'
       enableOpenAICustomRelay.value = false
       serviceTierOverride.value = null

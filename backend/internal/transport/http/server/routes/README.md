@@ -15,3 +15,5 @@
 新增路由必须放入所属域文件；不要在路由闭包中实现业务逻辑。
 
 `mcp.go` registers explicit-opt-in management MCP and path-based OAuth discovery; the existing root OAuth2 issuer remains separate.
+
+`gateway.go` 中的文件上传、删除与根路径别名使用原 API Key 和分组准入。上传没有模型，multipart 输入由暂存器流式校验。模型权限、审核和费用在 Responses 引用时检查。

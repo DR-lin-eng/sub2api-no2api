@@ -107,3 +107,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-16 的上游主线增量 `b0d971761..3e3708377` 共 58 个提交、26 个 PR。见[审查与升级记录](reviews/upstream-sync-20261216/README.md)和[冻结台账](reviews/upstream-sync-20261216/UPSTREAM_PRS.json)。按首父净补丁、当前 owner 和能力边界逐项适配；复用已有实现或保留本地契约的差异一并记录，后续仅在补丁摘要或能力边界变化时重开。
 
 2026-12-17 按 #295 合入点重新核对 #296 和 #297。上游仍为 `3e3708377`，沿用 26 份冻结补丁。以[本次复审](reviews/upstream-sync-20261217/README.md)和[逐项台账](reviews/upstream-sync-20261217/UPSTREAM_PRS.json)作为该区间当前决定。修正 #9139、#9465、#9470、#9471、#9472、#9474、#9475 的缺口，优化 #9385，另外 18 项复用。原始补丁和历史台账摘要不变，后续从该冻结点继续。
+
+2026-12-17 后续同步冻结 `3e3708377..bbdd6de93`，含 14 个 PR 和一个上游版本提交。见[审查记录](reviews/upstream-sync-20261217-followup/README.md)和[机器台账](reviews/upstream-sync-20261217-followup/UPSTREAM_PRS.json)。#9448 依赖的 #6602 固定账号来源已按现有 JSONB 和鉴权快照补齐，范围以本次 `prerequisite_reopenings` 为准。继承旧台账时保留原摘要，不重复处理相同净补丁和未变化的本地契约。

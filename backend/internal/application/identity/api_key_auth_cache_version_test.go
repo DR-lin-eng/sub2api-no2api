@@ -208,3 +208,21 @@ func TestAPIKeyService_RoundTripsGroupModelAllowlistInAuthSnapshot(t *testing.T)
 	roundTripped := svc.SnapshotToAPIKey("sk-test", snapshot)
 	require.Equal(t, key.Group.ModelAllowlist, roundTripped.Group.ModelAllowlist)
 }
+
+func TestPinnedManifestAuthSnapshotRoundTrip(t *testing.T) {
+	group := &domain.Group{ID: 31, Platform: domain.PlatformOpenAI, Status: domain.StatusActive}
+	svc := &APIKeyService{}
+	key := &domain.APIKey{ID: 1, UserID: 2, User: &domain.User{ID: 2, Status: domain.StatusActive}, Group: group, GroupID: &group.ID}
+	for _, enabled := range []bool{false, true} {
+		if enabled {
+			group.ModelsListConfig.Manifest = &domain.GroupCodexModelsManifestConfig{Enabled: true, AccountIDs: []int64{3, 2}}
+		}
+		raw, err := json.Marshal(svc.SnapshotFromAPIKey(t.Context(), key))
+		require.NoError(t, err)
+		var snap domain.APIKeyAuthSnapshot
+		require.NoError(t, json.Unmarshal(raw, &snap))
+		decoded := svc.SnapshotToAPIKey("sk-test", &snap)
+		require.Equal(t, enabled, decoded.Group.HasPinnedManifest())
+		require.Equal(t, group.ModelsListConfig, decoded.Group.ModelsListConfig)
+	}
+}

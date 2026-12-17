@@ -1,3 +1,4 @@
+import { videoReadPatch, type VideoReadUpdate } from './videoReadPolicy'
 import { openAIImageSizeTiersPayload } from './openaiImageSizeTiers'
 import {
   buildHeaderOverridesObject,
@@ -35,6 +36,7 @@ export interface BulkAccountUpdatePayloadState {
   enableOpenAIFlattenNamespaces: boolean
   openaiFlattenNamespacesEligible: boolean
   openaiFlattenNamespacesEnabled: boolean
+  videoReadMode?: VideoReadUpdate
   excelBpsMode: 'unchanged' | 'enabled' | 'disabled'
   enableOpenAICustomRelay: boolean
   openAICustomRelayEnabled: boolean
@@ -139,6 +141,9 @@ export function buildBulkAccountUpdatePayload(
     ensureExtra().openai_passthrough_model_filter = state.openaiPassthroughModelFilterEnabled === true
   }
 
+  if (state.videoReadMode && state.videoReadMode !== 'unchanged') {
+    Object.assign(ensureExtra(), videoReadPatch(state.videoReadMode))
+  }
   if (state.excelBpsMode !== 'unchanged') {
     updates.excel_bps_enabled = state.excelBpsMode === 'enabled'
   }

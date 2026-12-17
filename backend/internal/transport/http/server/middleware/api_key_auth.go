@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
-	"go.uber.org/zap"
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
@@ -17,8 +14,9 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
-
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 const statusClientClosedRequest = 499
@@ -232,7 +230,8 @@ func apiKeyAuthWithSubscription(apiKeyService *identity.APIKeyService, subscript
 			(isMultimodalVideoTaskRead(c.Request.Method, c.Request.URL.Path) ||
 				isArkVideoTaskOwnerRequest(c.Request.Method, c.Request.URL.Path)))
 		skipBilling := c.Request.URL.Path == "/v1/usage" || authMetadataRequest ||
-			isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path) || videoTaskRead
+			isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path) || videoTaskRead ||
+			(c.Request.Method == http.MethodDelete && (c.FullPath() == "/files/:file_id" || c.FullPath() == "/v1/files/:file_id"))
 
 		// ── 4. SimpleMode → early return ─────────────────────────────
 
@@ -383,7 +382,7 @@ func isOpenAICompatibleAPIKeyRequest(c *gin.Context) bool {
 
 	path := strings.TrimRight(c.Request.URL.Path, "/")
 	for _, root := range []string{
-		"/v1/responses",
+		"/files", "/v1/files", "/v1/responses",
 		"/openai/v1/responses",
 		"/responses",
 		"/backend-api/codex/responses",

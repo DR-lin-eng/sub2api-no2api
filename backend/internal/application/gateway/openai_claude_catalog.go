@@ -1,0 +1,170 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+	"github.com/tidwall/gjson"
+)
+
+// ClaudeGroupCatalog supplies the Codex shape without probing Anthropic.
+// Pure OpenAI composite groups retain normal remote discovery.
+func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *domain.Group, defaults []string, etag string) (*CodexModelsManifest, error) {
+	if s == nil || s.accountRepo == nil {
+		return nil, ErrPinnedModelsUnavailable
+	}
+	accounts, err := s.accountRepo.ListSchedulableByGroupID(ctx, group.ID)
+	if err != nil {
+		return nil, err
+	}
+	if group.Platform == domain.PlatformComposite && !slices.ContainsFunc(accounts, func(a domain.Account) bool { return a.Platform == domain.PlatformAnthropic }) {
+		return nil, nil
+	}
+	var candidates []string
+	seen := make(map[string]bool)
+	add := func(id string) {
+		if !seen[id] && (modelcatalog.ValidID(id) || group.ModelAllowlistEnabled() && strings.Contains(id, "*")) && !domain.IsGPTImageGenerationModel(id) {
+			seen[id] = true
+			candidates = append(candidates, id)
+		}
+	}
+	for i := range accounts {
+		a := &accounts[i]
+		if a.Platform != domain.PlatformAnthropic && (group.Platform != domain.PlatformComposite || a.Platform == domain.PlatformMultimodal) {
+			continue
+		}
+		if mapping := a.GetModelMapping(); len(mapping) > 0 {
+			for id := range mapping {
+				add(id)
+			}
+		} else if supported, ok := a.OAuthSupportedModels(); ok {
+			for _, id := range supported {
+				add(id)
+			}
+		} else if a.Platform == domain.PlatformAnthropic {
+			for _, id := range defaults {
+				add(id)
+			}
+		} else if a.IsOpenAI() {
+			for _, id := range openai.DefaultModelIDs() {
+				add(id)
+			}
+		}
+		if len(candidates) > modelcatalog.MaxModels {
+			return nil, errors.New("group model catalog exceeds limit")
+		}
+	}
+	sort.Strings(candidates)
+	if group.ModelAllowlistEnabled() {
+		candidates = group.ModelAllowlist.FilterForListing(candidates)
+	} else if group.CustomModelsListEnabled() {
+		candidates = (domain.GroupRuntimeModelAllowlist{Enabled: true, Models: group.ModelsListConfig.Models}).FilterForListing(candidates)
+	}
+	body, err := buildLocalCodexModelsManifestBody(candidates, accounts)
+	if err != nil {
+		return nil, err
+	}
+	if body == nil {
+		body = []byte(`{"models":[]}`)
+	}
+	if len(body) > modelcatalog.MaxBodyBytes {
+		return nil, errors.New("group catalog exceeds byte limit")
+	}
+	return catalogForClient(body, etag), nil
+}
+
+// Compute the intersection for each public model, decoding each account
+// snapshot at most once. A text-only pool member vetoes image capability.
+func claudeImageCapabilities(ids []string, accounts []domain.Account) map[string]bool {
+	var result map[string]bool
+	for i := range accounts {
+		a := &accounts[i]
+		if a.Platform != domain.PlatformAnthropic {
+			continue
+		}
+		if result == nil {
+			result = make(map[string]bool)
+		}
+		var snapshot *modelcatalog.Snapshot
+		if a.Extra[modelcatalog.ExtraKey] != nil {
+			snapshot = modelcatalog.ReadSnapshot(a.Extra)
+		}
+		var overrides map[string]modelcatalog.Descriptor
+		if a.Extra["model_metadata_overrides"] != nil {
+			overrides = codexMetadataOverrides(a)
+		}
+		mapping := a.GetModelMapping()
+		var supported map[string]struct{}
+		if len(mapping) == 0 && a.IsOAuth() {
+			if ids, ok := a.OAuthSupportedModels(); ok {
+				supported = make(map[string]struct{}, len(ids))
+				for _, id := range ids {
+					supported[id] = struct{}{}
+				}
+			}
+		}
+		for _, id := range ids {
+			if allowed, seen := result[id]; seen && !allowed {
+				continue
+			}
+			target := id
+			if len(mapping) != 0 {
+				var ok bool
+				target, ok = domain.ResolveRequestedModelInMapping(mapping, id)
+				if !ok {
+					continue
+				}
+			} else if supported != nil {
+				if _, ok := supported[id]; !ok {
+					continue
+				}
+			}
+			if AccountDeclaresImageInputModel(a, target) || AccountDeclaresImageInputModel(a, id) {
+				result[id] = true
+				continue
+			}
+			modes := overrides[id]["input_modalities"]
+			if len(modes) == 0 {
+				modes = overrides[target]["input_modalities"]
+			}
+			if len(modes) == 0 && snapshot != nil {
+				modes = snapshot.Models[target]["input_modalities"]
+			}
+			if values := gjson.ParseBytes(modes).Array(); len(values) > 0 {
+				result[id] = slices.ContainsFunc(values, func(v gjson.Result) bool { return strings.EqualFold(v.Str, "image") })
+			} else {
+				result[id] = isClaudeCodexImageInputFallbackModel(target)
+			}
+		}
+	}
+	return result
+}
+
+func isClaudeCodexImageInputFallbackModel(modelID string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(modelID))
+	for {
+		previous := normalized
+		for _, prefix := range []string{"models/", "anthropic/", "claude/", "anthropic."} {
+			if strings.HasPrefix(normalized, prefix) {
+				normalized = normalized[len(prefix):]
+				break
+			}
+		}
+		for _, prefix := range bedrockCrossRegionPrefixes {
+			if strings.HasPrefix(normalized, prefix) {
+				normalized = normalized[len(prefix):]
+				break
+			}
+		}
+		if normalized == previous {
+			break
+		}
+	}
+	return strings.HasPrefix(normalized, "claude-")
+}

@@ -404,6 +404,9 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 	previousResponseCanMove bool,
 	useUpstreamTokenCost bool,
 ) (*appscheduler.AccountSelectionResult, domain.OpenAIAccountScheduleDecision, error) {
+	if requiredCapability == domain.OpenAIEndpointCapabilityCodexVideoRead {
+		ctx = s.withOpenAIVideoSchedulingChannelContext(ctx, groupID)
+	}
 	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
 	platform = appscheduler.NormalizeOpenAICompatiblePlatform(platform)
 	contentSessionConcurrent := openAIContentSessionRequestConcurrent(ctx)
@@ -438,36 +441,10 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerOnce(
 				return selection, decision, nil
 			}
 		}
-		if requiredTransport == domain.OpenAIUpstreamTransportAny || requiredTransport == domain.OpenAIUpstreamTransportHTTPSSE {
-			effectiveExcludedIDs := appscheduler.CloneExcludedAccountIDs(excludedIDs)
-			for {
-				selection, err := s.selectAccountWithLoadAwareness(ctx, groupID, platform, sessionHash, requestedModel, effectiveExcludedIDs, requireCompact, requiredCapability, useUpstreamTokenCost, contentSessionBurst)
-				if err != nil {
-					return nil, decision, err
-				}
-				if selection == nil || selection.Account == nil {
-					return selection, decision, nil
-				}
-				if appscheduler.AccountSupportsOpenAICapabilities(selection.Account, requiredCapability, requiredImageCapability) {
-					appscheduler.ApplyLegacySelectionDecision(&decision, selection)
-					return selection, decision, nil
-				}
-				if selection.ReleaseFunc != nil {
-					selection.ReleaseFunc()
-				}
-				if effectiveExcludedIDs == nil {
-					effectiveExcludedIDs = make(map[int64]struct{})
-				}
-				if _, exists := effectiveExcludedIDs[selection.Account.ID]; exists {
-					return nil, decision, domain.ErrNoAvailableAccounts
-				}
-				effectiveExcludedIDs[selection.Account.ID] = struct{}{}
-			}
-		}
 
 		effectiveExcludedIDs := appscheduler.CloneExcludedAccountIDs(excludedIDs)
 		for {
-			selection, err := s.selectAccountWithLoadAwareness(ctx, groupID, platform, sessionHash, requestedModel, effectiveExcludedIDs, requireCompact, requiredCapability, useUpstreamTokenCost, contentSessionBurst)
+			selection, err := s.selectAccountWithLoadAwareness(ctx, groupID, platform, sessionHash, requestedModel, effectiveExcludedIDs, requireCompact, requiredCapability, useUpstreamTokenCost, contentSessionBurst, requiredTransport, requiredImageCapability)
 			if err != nil {
 				return nil, decision, err
 			}

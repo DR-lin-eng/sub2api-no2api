@@ -28,8 +28,16 @@ type OpenAIUsage struct {
 	CacheCreationInputTokensPresent bool    `json:"-" yaml:"-"`
 }
 
+// OpenAITurnUsage retains the requested and observed tiers independently.
+// Keep the extra metadata off ordinary streaming usage values.
+type OpenAITurnUsage struct {
+	OpenAIUsage
+	RequestedTier *string
+}
+
 // OpenAIForwardResult represents the result of forwarding
 type OpenAIForwardResult struct {
+	TurnUsages []OpenAITurnUsage `json:"turn_usages,omitempty"`
 	RequestID  string
 	ResponseID string
 	Usage      OpenAIUsage

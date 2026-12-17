@@ -15,7 +15,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -48,6 +47,25 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		platform = forcedPlatform
 	}
 
+	if platform == domain.PlatformOpenAI && apiKey != nil && apiKey.Group.HasPinnedManifest() {
+		if metadataPriorityAdmissionEnabled(c, h.concurrencyHelper) {
+			subject, ok := middleware2.GetAuthSubjectFromContext(c)
+			if !ok {
+				c.AbortWithStatus(http.StatusUnauthorized)
+				return
+			}
+			release, err := acquireMetadataUserSlot(c, h.concurrencyHelper, subject)
+			if err != nil {
+				c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": gin.H{"type": "rate_limit_error", "message": "Model discovery concurrency limit exceeded"}})
+				return
+			}
+			if release != nil {
+				defer release()
+			}
+		}
+		servePinnedCatalog(c, h.openAIGatewayService, apiKey.Group, false, h.maxAccountSwitches)
+		return
+	}
 	if platform == domain.PlatformComposite {
 		availableModels := h.compositeAvailableModels(c.Request.Context(), groupID, true)
 		if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {

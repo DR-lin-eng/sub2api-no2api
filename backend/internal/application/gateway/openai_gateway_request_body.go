@@ -18,6 +18,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/urlvalidator"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -675,6 +676,20 @@ func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel 
 		return "", false
 	}
 
+	if items, ok := reqBody["input"].([]any); ok {
+		astra := openai.IsGPT63AstraModelSpelling(requestedModel)
+		for i := len(items) - 1; i >= 0; i-- {
+			item, _ := items[i].(map[string]any)
+			if item["type"] != "configuration_update" {
+				continue
+			}
+			reasoning, _ := item["reasoning"].(map[string]any)
+			effort, _ := reasoning["effort"].(string)
+			if recognizedTurnEffort(strings.TrimSpace(effort), astra) {
+				return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
+			}
+		}
+	}
 	// Primary: reasoning.effort
 	if reasoning, ok := reqBody["reasoning"].(map[string]any); ok {
 		if effort, ok := reasoning["effort"].(string); ok {
@@ -1089,12 +1104,28 @@ func extractOpenAIReasoningEffortFromBody(body []byte, modelCandidates ...string
 }
 
 func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, modelCandidates ...string) *string {
-	reasoningEffort := strings.TrimSpace(gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning.effort").String())
+	model := appsettings.FirstNonEmpty(modelCandidates...)
+	var reasoningEffort string
+	// Check for the short ASCII suffix before touching a potentially huge
+	// input array. Escaped JSON is always parsed. The index is request-local.
+	if bytes.Contains(body, []byte("_update")) || bytes.Contains(body, []byte("\\u00")) {
+		var input gjson.Result
+		if c != nil {
+			input = gatewayprotocol.OpenAIRequestBodyIndexFor(c, body).Lookup("input")
+		} else {
+			input = jsonview.ParseRaw(body).Get("input")
+		}
+		_, effort := latestInputEffort(input, openai.IsGPT63AstraModelSpelling(model))
+		reasoningEffort = strings.TrimSpace(effort.Str)
+	}
+	if reasoningEffort == "" {
+		reasoningEffort = strings.TrimSpace(gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning.effort").String())
+	}
 	if reasoningEffort == "" {
 		reasoningEffort = strings.TrimSpace(gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning_effort").String())
 	}
 	if reasoningEffort != "" {
-		normalized := gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(reasoningEffort, appsettings.FirstNonEmpty(modelCandidates...))
+		normalized := gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(reasoningEffort, model)
 		if normalized == "" {
 			return nil
 		}
