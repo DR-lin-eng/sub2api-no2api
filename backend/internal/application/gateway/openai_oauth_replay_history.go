@@ -13,6 +13,10 @@ import (
 // for the ChatGPT Codex input schema. HTTP, compact and every native WS turn
 // share the same policy; public API-key and non-OpenAI accounts are untouched.
 func normalizeOpenAIOAuthReplayHistoryForAccount(body []byte, account *domain.Account, compact, lite bool) ([]byte, bool, error) {
+	return normalizeOAuthReplay(body, account, compact, lite, false)
+}
+
+func normalizeOAuthReplay(body []byte, account *domain.Account, compact, lite, websocket bool) ([]byte, bool, error) {
 	if account == nil || !account.IsOpenAIOAuth() {
 		return body, false, nil
 	}
@@ -20,9 +24,13 @@ func normalizeOpenAIOAuthReplayHistoryForAccount(body []byte, account *domain.Ac
 		normalized, err := normalizeOpenAISIWCBody(body, compact, gjson.GetBytes(body, "type").String() == "response.create")
 		return normalized, string(normalized) != string(body), err
 	}
-	normalized, idsChanged, err := normalizeCodexAdditionalToolsIDsBody(body)
-	if err != nil {
-		return body, false, err
+	normalized, idsChanged := body, false
+	if !websocket {
+		var err error
+		normalized, idsChanged, err = normalizeCodexAdditionalToolsIDsBody(body)
+		if err != nil {
+			return body, false, err
+		}
 	}
 	normalized, contentChanged, err := stripOpenAIOAuthReasoningContent(normalized)
 	if err != nil {

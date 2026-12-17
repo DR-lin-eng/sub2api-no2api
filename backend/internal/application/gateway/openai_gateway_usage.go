@@ -217,6 +217,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		}
 	}
 	billingServiceTier := s.openAISettlementTier(billingAccount, result)
+	if turns := result.TurnUsages; len(turns) > 0 {
+		billingServiceTier = turns[len(turns)-1].ServiceTier
+	}
 	serviceTier := ""
 	if billingServiceTier != nil {
 		serviceTier = strings.TrimSpace(*billingServiceTier)
@@ -271,8 +274,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		); responseModel != "" && !strings.EqualFold(responseModel, strings.TrimSpace(costResolution.BillingModel)) {
 			responsePricing := s.resolveOpenAIBillingPricing(ctx, responseModel, apiKey)
 			if responseModelPricingIdentified(responsePricing, s.billingService, responseModel) {
-				responseCost, usedResponsePricing, responseErr := s.calculateOpenAIRecordUsageTokenCost(
-					ctx,
+				responseCost, usedResponsePricing, responseErr := s.calculateResultTokenCost(
+					ctx, result,
 					apiKey,
 					responseModel,
 					multiplier,
@@ -305,18 +308,18 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	// Free Fast only changes the customer charge: TotalCost and service_tier
 	// keep the upstream tier for accounting, ActualCost uses the Standard tier
 	// of the same billing model and resolved pricing.
-	if cost != nil && groupBillsOpenAIFastAtStandard(apiKey, billingAccount, serviceTier) {
+	if standardResult, free := standardFastTurns(result, apiKey, billingAccount, serviceTier); cost != nil && free {
 		var standardCost *appbilling.CostBreakdown
 		var standardErr error
 		if adoptedResponseModel != "" {
-			standardCost, _, standardErr = s.calculateOpenAIRecordUsageTokenCost(
-				ctx, apiKey, adoptedResponseModel, multiplier, nil, tokens, "", openAIBillingReasoningEffort(result),
+			standardCost, _, standardErr = s.calculateResultTokenCost(
+				ctx, standardResult, apiKey, adoptedResponseModel, multiplier, nil, tokens, "", openAIBillingReasoningEffort(result),
 				longContextBillingEnabled, modelLongContextExempt, adoptedResponsePricing,
 			)
 		} else {
 			var standard openAIRecordUsageCostResolution
 			standard, standardErr = s.CalculateOpenAIRecordUsageCostWithResolution(
-				ctx, result, apiKey, billingModels, multiplier, imageMultiplier, videoMultiplier,
+				ctx, standardResult, apiKey, billingModels, multiplier, imageMultiplier, videoMultiplier,
 				baseMultiplier, tokens, "", longContextBillingEnabled, modelLongContextExempt,
 			)
 			standardCost = standard.Cost
@@ -483,7 +486,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）
 	if apiKey.GroupID != nil {
-		appbilling.ApplyAccountStatsCost(ctx, usageLog, s.channelService, s.billingService,
+		appbilling.ApplyAccountStatsCostWithTurns(ctx, result.TurnUsages, usageLog, s.channelService, s.billingService,
 			account.ID, *apiKey.GroupID, result.UpstreamModel, result.Model,
 			tokens, cost.TotalCost, openAIUsagePricingAt(input), longContextBillingEnabled && !modelLongContextExempt,
 		)
@@ -602,8 +605,8 @@ func (s *OpenAIGatewayService) CalculateOpenAIRecordUsageCostWithResolution(
 		if candidate == "" {
 			continue
 		}
-		cost, resolved, err := s.calculateOpenAIRecordUsageTokenCost(
-			ctx,
+		cost, resolved, err := s.calculateResultTokenCost(
+			ctx, result,
 			apiKey,
 			candidate,
 			multiplier,

@@ -9,6 +9,8 @@ import (
 type OpenAIEndpointCapability string
 
 const (
+	OpenAIEndpointCapabilityClientVideo     OpenAIEndpointCapability = "client_video_read"
+	OpenAIEndpointCapabilityCodexVideoRead  OpenAIEndpointCapability = "codex_video_read"
 	OpenAIEndpointCapabilityChatCompletions OpenAIEndpointCapability = "chat_completions"
 	OpenAIEndpointCapabilityEmbeddings      OpenAIEndpointCapability = "embeddings"
 	OpenAIEndpointCapabilityDecisions       OpenAIEndpointCapability = "decisions"
@@ -81,6 +83,18 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 			return true
 		}
 		return a.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityResponses)
+	case OpenAIEndpointCapabilityClientVideo:
+		return a.IsOpenAIApiKey() && !ShouldForwardOpenAIResponsesViaRawChatCompletions(a) && a.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityResponses)
+	case OpenAIEndpointCapabilityCodexVideoRead:
+		hasPrincipal, _ := a.Extra[VideoReadPrincipalPresentKey].(bool)
+		if !a.IsOpenAIOAuth() || a.IsOpenAIPersonalAccessToken() || a.IsOpenAIAgentIdentity() || a.IsOpenAISIWC() ||
+			a.IsOpenAIPassthroughEnabled() || a.IsShadow() || (!hasPrincipal && strings.TrimSpace(a.GetChatGPTAccountID()) == "") {
+			return false
+		}
+		if override := a.CodexVideoReadBridgeOverride(); override != nil && !*override {
+			return false
+		}
+		capability = OpenAIEndpointCapabilityChatCompletions
 	case OpenAIEndpointCapabilityLive:
 		return a.Platform == PlatformOpenAI &&
 			a.Type == AccountTypeOAuth &&

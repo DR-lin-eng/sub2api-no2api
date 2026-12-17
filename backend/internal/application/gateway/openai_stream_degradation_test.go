@@ -11,11 +11,8 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
-
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
-
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
-
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
@@ -187,7 +184,7 @@ func TestOpenAIStreamLegacySelectionRechecksAfterProbeClaimRace(t *testing.T) {
 		false,
 		"",
 		true,
-		false,
+		false, "", "",
 	)
 	require.NoError(t, err)
 	require.True(t, claimed)

@@ -2434,3 +2434,21 @@ func (s *AccountRepoSuite) TestClearModelRateLimitIfUnchanged_ComparesObservedEn
 	s.Require().NoError(err)
 	s.Require().False(cleared, "second clear is a no-op")
 }
+
+func (s *AccountRepoSuite) TestBulkUpdate_VideoReadClearPreservesSiblings() {
+	a := mustCreateAccount(s.T(), s.client, &service.Account{Name: "video-clear", Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth, Extra: map[string]any{"codex_video_read_bridge_enabled": true, "openai": map[string]any{"codex_video_read_bridge": true, "keep": "ok"}}})
+	for _, override := range []any{false, true, nil} {
+		_, err := s.repo.BulkUpdate(s.ctx, []int64{a.ID}, service.AccountBulkUpdate{Extra: map[string]any{"codex_video_read_bridge": override, "codex_video_read_bridge_enabled": nil}})
+		s.Require().NoError(err)
+		got, err := s.repo.GetByID(s.ctx, a.ID)
+		s.Require().NoError(err)
+		s.Require().Equal(map[string]any{"keep": "ok"}, got.Extra["openai"])
+		s.Require().NotContains(got.Extra, "codex_video_read_bridge_enabled")
+		if override == nil {
+			s.Require().NotContains(got.Extra, "codex_video_read_bridge")
+			s.Require().Nil(got.CodexVideoReadBridgeOverride())
+		} else {
+			s.Require().Equal(override, *got.CodexVideoReadBridgeOverride())
+		}
+	}
+}

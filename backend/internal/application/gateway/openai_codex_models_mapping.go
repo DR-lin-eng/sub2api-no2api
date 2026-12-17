@@ -42,8 +42,18 @@ func projectCodexAccountModelsBody(body []byte, account *domain.Account, group *
 	if !CodexManifestMappingEnabled(account) {
 		return body, nil
 	}
-	field, idField := "models", "slug"
-	envelope, entries, err := codexMappingCatalogEntries(body)
+	return projectAccountCatalog(body, account, group, "models", "slug")
+}
+
+func projectStandardAliases(body []byte, account *domain.Account, group *domain.Group) ([]byte, error) {
+	if !CodexManifestMappingEnabled(account) {
+		return body, nil
+	}
+	return projectAccountCatalog(body, account, group, "data", "id")
+}
+
+func projectAccountCatalog(body []byte, account *domain.Account, group *domain.Group, field, idField string) ([]byte, error) {
+	envelope, entries, err := modelCatalogEntries(body, field)
 	if err != nil {
 		return nil, err
 	}
@@ -104,8 +114,10 @@ func projectCodexAccountModelsBody(body []byte, account *domain.Account, group *
 		if err := json.Unmarshal(raw, &entry); err != nil {
 			return nil, err
 		}
-		entry = applyCodexMetadataOverride(entry, overrides[id])
-		normalizeCodexReasoningLevels(entry)
+		if field == "models" {
+			entry = applyCodexMetadataOverride(entry, overrides[id])
+			normalizeCodexReasoningLevels(entry)
+		}
 		entry[idField], _ = json.Marshal(id)
 		if id != target {
 			entry["display_name"], _ = json.Marshal(id)

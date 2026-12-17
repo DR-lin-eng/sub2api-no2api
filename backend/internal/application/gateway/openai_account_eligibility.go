@@ -2,9 +2,9 @@ package gateway
 
 import (
 	"context"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"log/slog"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
@@ -69,6 +69,12 @@ func IsOpenAICompatibleAccountEligibleForRequest(ctx context.Context, account *d
 		}
 	} else if !account.SupportsOpenAIEndpointCapability(requiredCapability) {
 		return false
+	}
+	if requiredCapability == domain.OpenAIEndpointCapabilityCodexVideoRead {
+		scope, _ := openAIVideoSchedulingChannelFromContext(ctx)
+		if scope.service.OpenAIVideoCandidateVeto(ctx, scope.groupID, account, appscheduler.OpenAIRequestModelForSupport(ctx, requestedModel)) != "" {
+			return false
+		}
 	}
 	if requireCompact && appscheduler.OpenAICompactSupportTier(account) == 0 {
 		return false

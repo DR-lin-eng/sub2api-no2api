@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -107,4 +108,20 @@ func TestSchedulerMetadataAccountDropsInvalidUpstreamBillingProbe(t *testing.T) 
 
 		require.NotContains(t, metadata.Extra, service.UpstreamBillingProbeExtraKey)
 	}
+}
+
+func TestSchedulerMetadataVideoReadEligibility(t *testing.T) {
+	a := domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth, Credentials: map[string]any{"access_token": "secret", "chatgpt_account_id": "account"}, Extra: map[string]any{"openai": map[string]any{"codex_video_read_bridge_enabled": true}}}
+	projected := buildSchedulerMetadataAccount(a)
+	require.NotContains(t, projected.Credentials, "chatgpt_account_id")
+	require.NotContains(t, projected.Credentials, "access_token")
+	require.True(t, projected.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead))
+	require.True(t, *projected.CodexVideoReadBridgeOverride())
+	a.Extra[domain.CodexVideoReadBridgeExtraKey] = false
+	projected = buildSchedulerMetadataAccount(a)
+	require.False(t, projected.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead))
+	delete(a.Credentials, "chatgpt_account_id")
+	delete(a.Extra, domain.CodexVideoReadBridgeExtraKey)
+	projected = buildSchedulerMetadataAccount(a)
+	require.False(t, projected.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead))
 }

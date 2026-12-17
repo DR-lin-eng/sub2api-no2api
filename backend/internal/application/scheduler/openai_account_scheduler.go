@@ -298,6 +298,14 @@ func (s *DefaultOpenAIAccountScheduler) IsAccountRequestCompatibleReason(ctx con
 	if !AccountSupportsOpenAICapabilities(account, req.RequiredCapability, req.RequiredImageCapability) {
 		return false, "capability_mismatch"
 	}
+	if req.RequiredCapability == domain.OpenAIEndpointCapabilityCodexVideoRead {
+		if s == nil || s.service == nil {
+			return false, "video_read_policy_unavailable"
+		}
+		if reason := s.service.OpenAIVideoCandidateVeto(ctx, req.GroupID, account, OpenAIRequestModelForSupport(ctx, req.RequestedModel)); reason != "" {
+			return false, reason
+		}
+	}
 	if vetoed, reason := OpenAIImageSizeVetoReason(ctx, account); vetoed {
 		return false, reason
 	}
@@ -371,6 +379,7 @@ type OpenAIAccountSlotAcquirer interface {
 }
 
 type OpenAIAccountCandidateReader interface {
+	OpenAIVideoCandidateVeto(context.Context, *int64, *domain.Account, string) string
 	CodexContinuationCandidateMatches(ctx context.Context, account *domain.Account) bool
 	GetSchedulableAccount(ctx context.Context, accountID int64) (*domain.Account, error)
 	IsOpenAIAccountRequestRuntimeBlocked(account *domain.Account, requestedModel string) bool

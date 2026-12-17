@@ -25,6 +25,7 @@ const editorContext = context;
 const {
   copyAccountsOptions,
   form,
+  manifest,
   modelsListLoading,
   modelsListSelectedCount,
   modelsListState,
@@ -207,6 +208,23 @@ const {
       />
       <p class="input-hint">{{ t("admin.groups.form.rpmLimitHint") }}</p>
     </div>
+    <fieldset v-if="isEdit && form.platform === 'openai' && manifest" class="space-y-2 border-t border-gray-200 pt-4 dark:border-dark-600">
+      <label class="flex items-center gap-2 text-sm font-medium">
+        <input v-model="manifest.enabled" type="checkbox" data-testid="pin-model-catalog" class="rounded border-gray-300 text-primary-600" />
+        {{ t("admin.groups.form.pinCatalog") }}
+      </label>
+      <template v-if="manifest.enabled">
+        <label class="block text-sm">
+          {{ t("admin.groups.form.manifestAccounts") }}
+          <input v-model="manifest.ids" class="input mt-1" type="text" placeholder="12, 35, 78" required />
+        </label>
+        <p class="input-hint">{{ t("admin.groups.form.manifestHint") }}</p>
+        <label class="flex items-center gap-2 text-sm">
+          <input v-model="manifest.fallback" type="checkbox" class="rounded border-gray-300 text-primary-600" />
+          {{ t("admin.groups.form.manifestFallback") }}
+        </label>
+      </template>
+    </fieldset>
     <ReasoningEffortPolicyFields
       v-if="supportsReasoningEffortPolicyPlatform(form.platform)"
       ref="reasoningEffortPolicyRef"

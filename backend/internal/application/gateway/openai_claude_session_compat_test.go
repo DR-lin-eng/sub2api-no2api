@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
-
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
@@ -151,7 +150,7 @@ func TestOpenAIRequestScopedFailoverKeepsOriginalStickyOwner(t *testing.T) {
 			ctx := svc.PreserveOpenAIStickyBindingForFailover(context.Background(), &groupID, "claude-session", 901)
 			selection, err := svc.selectAccountWithLoadAwareness(
 				ctx, &groupID, domain.PlatformOpenAI, "claude-session", "gpt-5.6-luna",
-				map[int64]struct{}{901: {}}, false, "", true, false,
+				map[int64]struct{}{901: {}}, false, "", true, false, "", "",
 			)
 			require.NoError(t, err)
 			require.NotNil(t, selection)

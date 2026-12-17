@@ -152,6 +152,7 @@ func isRetryableCodexModelsManifestTransportError(err error) bool {
 }
 
 type codexModelsManifestRequest struct {
+	standard            bool
 	url                 string
 	headers             http.Header
 	proxyURL            string
@@ -570,6 +571,13 @@ func (s *OpenAIGatewayService) fetchCodexModelsManifestUpstream(ctx context.Cont
 			retryable: true,
 		}
 	}
+	if request.standard {
+		standard, err := standardOpenAIModelsBody(body, false)
+		if err != nil {
+			return nil, &codexModelsManifestUpstreamError{err: err, retryable: true}
+		}
+		return &CodexModelsManifest{Body: standard, ETag: codexModelsManifestBodyETag(standard), upstreamETag: resp.Header.Get("ETag")}, nil
+	}
 	upstreamBody := body
 	if request.useAPIKeyUpstream || request.credentialAccount.IsOpenAISIWC() {
 		body = convertOpenAIModelListToCodexManifestRaw(body)
@@ -851,6 +859,9 @@ func codexModelUsesSearchToolBridge(account *domain.Account, slug string) bool {
 
 func buildCodexModelsManifestCacheKey(request codexModelsManifestRequest) string {
 	hasher := sha256.New()
+	if request.standard {
+		_, _ = fmt.Fprint(hasher, "standard-model-list\n")
+	}
 	routeKey := ""
 	if request.account != nil {
 		routeKey = accounttransport.AccountEgressRoute(request.account, request.proxyURL).CacheKey()

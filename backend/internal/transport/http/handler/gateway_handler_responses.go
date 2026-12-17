@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"errors"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,10 +13,12 @@ import (
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai_compat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -80,6 +81,19 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		logRequestBodyParseFailure(reqLog, body, nil)
 		h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 		return
+	}
+
+	if h.openAIGatewayService != nil && openaivideo.MayContainVideoReference(body) {
+		if _, matched, _ := openaivideo.Reference(body); matched &&
+			(openaivideo.ClientRead(body) || h.openAIGatewayService.IsCodexVideoReadBridgeEnabled(c.Request.Context(), nil, apiKey) ||
+				h.openAIGatewayService.IsCodexVideoReadBridgeEnabledForAPIKey(c.Request.Context(), apiKey)) {
+			msg := "video_read requires an OpenAI OAuth group"
+			if openaivideo.ClientRead(body) {
+				msg = "client video_read requires a native OpenAI Responses account"
+			}
+			h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", msg)
+			return
+		}
 	}
 
 	// Extract model and stream using gjson (like OpenAI handler)

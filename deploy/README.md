@@ -871,3 +871,7 @@ Compose 用户修改 `.env` 后，在部署目录执行 `docker compose up -d su
 `GATEWAY_COMPOSITE_ACCOUNT_POOLS_ENABLED` 与 `PAYMENT_LATE_SUCCESS_RECOVERY_ENABLED` 默认 `false`；全部网关、支付 worker 升级后再启用。`GATEWAY_UPSTREAM_GZIP_REQUEST_HOSTS` 默认空值，仅填写确认接受 gzip JSON 的主机名（支持 `*.example.com`）；账号级 `extra.codex_request_compression_enabled` 复用本站默认开启的 Codex zstd 与原有编码恢复规则。当前四份应用 Compose 示例转发这三个启动变量，修改 `.env` 后需重建应用容器。
 
 新增迁移仅放宽平台约束并并发增加索引；创建 Ollama Cloud 数据前先升级所有读写节点。回退先关闭新开关并停用新平台数据，保留向前迁移；详细范围和混合版本限制见[本次审查](../docs/reviews/upstream-sync-20261207/README.md)。
+
+## 视频理解
+
+原片保留在调用方时，使用原生 Responses 的客户端模式。若实例不允许暂存 MP4，在配置文件中设 `gateway.codex_video_read_staging_disabled: true`。服务端兼容模式默认关闭，多实例启用前请先配置会话亲和。参见[视频理解](../docs/VIDEO_UNDERSTANDING.md)。

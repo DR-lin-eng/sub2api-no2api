@@ -207,6 +207,7 @@ type AdminGroup struct {
 	// OpenAI Messages 调度配置（仅 openai 平台使用）
 	DefaultMappedModel          string                                   `json:"default_mapped_model"`
 	MessagesDispatchModelConfig domain.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
+	CodexModelsManifestConfig   *domain.GroupCodexModelsManifestConfig   `json:"codex_models_manifest_config,omitempty"`
 	ModelsListConfig            domain.GroupModelsListConfig             `json:"models_list_config"`
 	ModelAllowlist              domain.GroupRuntimeModelAllowlist        `json:"model_allowlist"`
 

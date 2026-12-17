@@ -42,6 +42,7 @@
 | [降智账号 API](ACCOUNT_QUALITY_DEGRADED_ACCOUNTS_API.md) | 读取降智 OAuth 账号邮箱、account ID 及 401 认证错误 |
 | [Cloudflare 接口分类与边缘规则建议](CLOUDFLARE_EDGE_RULES.md) | 按浏览器页、自动化 API、纯 API 和强人机验证入口分类，方便编写 CF/WAF 规则 |
 | [管理端支付集成 API](ADMIN_PAYMENT_INTEGRATION_API.md) | 外部支付页面与余额/兑换集成 |
+| [视频理解](VIDEO_UNDERSTANDING.md) | 原生客户端读取、服务端兼容、禁用本机暂存、计费和升级 |
 | [异步图片任务](ASYNC_IMAGE_TASKS.md) | 异步 Images API 的启用、提交和轮询 |
 | [GPT Image 2.6](GPT_IMAGE26.md) | Flare/Sunburst 模型目录、原生参数、GIF/SVG 与作者计费 |
 | [ChatGPT App 生图与旧版回退](CHATGPT_APP_IMAGES.md) | 新版 App Images 默认通道、旧版开关、参考图、结果恢复、图片计价与验证边界 |
@@ -55,6 +56,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [GPT-6.3 计费补充](reviews/gpt63-billing-20261212.md) | Astra/Healthcare 官方价、长上下文、缓存写入、Fast 与升级边界 |
+| [上游主线增量（2026-12-17）](reviews/upstream-sync-20261217-followup/README.md) | 14 个 PR，视频理解、模型目录、WS 调度和升级验证 |
 | [上游同步复审（2026-12-17）](reviews/upstream-sync-20261217/README.md) | #296、#297 的 26 项核对，限流、断连与压缩回退修复，同库回滚及性能对照 |
 | [上游主线审查（2026-12-16）](reviews/upstream-sync-20261216/README.md) | 26 个冻结 PR 的分层适配、网关性能审查、Docker 验证与差异台账 |
 | [上游主线追加审查（2026-12-12）](reviews/upstream-sync-20261212-followup/README.md) | 自定义中转计费、Astra 模型目录与持久推理、性能对照和同库回退 |

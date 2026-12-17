@@ -214,7 +214,7 @@ func (u *openAIWSIngressSession) parseClientPayload(turn int, raw []byte) (openA
 		normalized = litePayload
 	}
 	responsesLite := isOpenAIResponsesLiteHeader(u.c.GetHeader(gatewayprotocol.ResponsesLiteHeader)) || isOpenAIResponsesLiteWebSocketPayload(normalized)
-	replayPayload, _, replayErr := normalizeOpenAIOAuthReplayHistoryForAccount(normalized, u.account, false, responsesLite)
+	replayPayload, _, replayErr := normalizeOAuthReplay(normalized, u.account, false, responsesLite, true)
 	if replayErr != nil {
 		return openAIWSClientPayload{}, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", replayErr)
 	}

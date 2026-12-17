@@ -86,6 +86,9 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	}
 	if !account.IsOAuth() {
 		anthropicBody = withChatCompletionsMetadataUserID(body, anthropicBody)
+		if account.Platform == domain.PlatformAnthropic && account.Type == domain.AccountTypeAPIKey && isClaudeAnthropicModel(mappedModel) {
+			anthropicBody = withClaudeChatSessionFallback(c, anthropicBody)
+		}
 	}
 
 	if err := validateClaude55Request(anthropicBody, mappedModel); err != nil {

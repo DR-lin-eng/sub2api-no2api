@@ -1,7 +1,12 @@
 package gateway
 
 import (
+	"crypto/sha256"
+	"fmt"
+
 	clientidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -28,6 +33,28 @@ func withChatCompletionsMetadataUserID(chatBody, anthropicBody []byte) []byte {
 	out, err := sjson.SetRawBytes(anthropicBody, "metadata", []byte(`{"user_id":`+userID.Raw+`}`))
 	if err != nil {
 		return anthropicBody
+	}
+	return out
+}
+
+func withClaudeChatSessionFallback(c *gin.Context, body []byte) []byte {
+	session := gatewayprotocol.ExplicitOpenAIHeaderSessionID(c)
+	if session == "" || c.GetHeader("X-Claude-Code-Session-Id") != "" {
+		return body
+	}
+	keyID := gatewayprotocol.GetAPIKeyIDFromContext(c)
+	if keyID <= 0 || gjson.GetBytes(body, "metadata.user_id").Exists() {
+		return body
+	}
+
+	// Keep the device stable per API key and scope each conversation to that key.
+	scope := fmt.Sprintf("claude-chat:%d", keyID)
+	deviceID := fmt.Sprintf("%x", sha256.Sum256([]byte(scope)))
+	sessionID := GenerateSessionUUID(scope + ":" + session)
+	userID := clientidentity.FormatMetadataUserID(deviceID, "", sessionID, clientidentity.NewMetadataFormatMinVersion)
+	out, err := sjson.SetBytes(body, "metadata.user_id", userID)
+	if err != nil {
+		return body
 	}
 	return out
 }

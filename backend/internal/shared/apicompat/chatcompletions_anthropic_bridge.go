@@ -294,12 +294,19 @@ func anthropicAssistantToChatMessages(raw json.RawMessage) ([]ChatMessage, error
 }
 
 // anthropicToolsToChatTools maps Anthropic tool definitions to Chat Completions
-// function tools. Server-side tools (web_search_*) are dropped — they have no
+// function tools. Server tools are filtered by exact type. They have no
 // Chat Completions equivalent.
 func anthropicToolsToChatTools(tools []AnthropicTool) []ChatTool {
 	var out []ChatTool
 	for _, t := range tools {
 		if strings.HasPrefix(t.Type, "web_search") {
+			continue
+		}
+		switch t.Type {
+		case "code_execution_20250522", "code_execution_20250825", "code_execution_20260120", "code_execution_20260521",
+			"web_fetch_20250910", "web_fetch_20260209", "web_fetch_20260309", "web_fetch_20260318",
+			"advisor_20260301",
+			"tool_search_tool_regex_20251119", "tool_search_tool_bm25_20251119":
 			continue
 		}
 		out = append(out, ChatTool{

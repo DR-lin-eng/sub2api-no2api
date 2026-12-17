@@ -4,8 +4,10 @@ import (
 	"context"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	"github.com/tidwall/gjson"
 )
 
@@ -83,5 +85,15 @@ func grokMediaInflightEstimate(endpoint grokupstream.GrokMediaEndpoint, model st
 			}
 		}
 		return appbilling.InflightEstimateRequest{Model: model, BodyBytes: bodyBytes, Kind: appbilling.InflightEstimateImage, Units: info.N}
+	}
+}
+
+func videoReadInflightEstimate(model string, body []byte) func() appbilling.InflightEstimateRequest {
+	return func() appbilling.InflightEstimateRequest {
+		req := appbilling.InflightEstimateRequest{Model: model, BodyBytes: len(body), Turns: openaivideo.MaxInferenceTurns, ExtraTurnBodyBytes: openaivideo.DefaultMaxTurnFrameBytes, ServiceTier: gjson.GetBytes(body, "service_tier").String()}
+		if effort := gatewaycore.RequestedReasoningEffortFromBody(body); effort != nil {
+			req.ReasoningEffort = *effort
+		}
+		return req
 	}
 }

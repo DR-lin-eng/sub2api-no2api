@@ -19,6 +19,7 @@ type codexTransformResult struct {
 }
 
 type codexOAuthTransformOptions struct {
+	KeepAdditionalToolsIDs  bool
 	IsCodexCLI              bool
 	IsCompact               bool
 	SkipDefaultInstructions bool
@@ -245,7 +246,7 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 		}
 		input = filterCodexInputWithOptions(input, codexInputFilterOptions{
 			PreserveReferences: needsToolContinuation,
-			PreserveCallIDs:    opts.PreserveToolCallIDs,
+			PreserveCallIDs:    opts.PreserveToolCallIDs, KeepAdditionalToolsIDs: opts.KeepAdditionalToolsIDs,
 		})
 		reqBody["input"] = input
 		result.Modified = true
@@ -255,7 +256,7 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 		// reuse the same ID/context policy as array input.
 		reqBody["input"] = filterCodexInputWithOptions([]any{inputItem}, codexInputFilterOptions{
 			PreserveReferences: needsToolContinuation,
-			PreserveCallIDs:    opts.PreserveToolCallIDs,
+			PreserveCallIDs:    opts.PreserveToolCallIDs, KeepAdditionalToolsIDs: opts.KeepAdditionalToolsIDs,
 		})
 		result.Modified = true
 	} else if inputStr, ok := reqBody["input"].(string); ok {
@@ -1389,8 +1390,9 @@ func isInstructionsEmpty(reqBody map[string]any) bool {
 }
 
 type codexInputFilterOptions struct {
-	PreserveReferences bool
-	PreserveCallIDs    bool
+	KeepAdditionalToolsIDs bool
+	PreserveReferences     bool
+	PreserveCallIDs        bool
 }
 
 // filterCodexInput 按需过滤 item_reference 与 id。
@@ -1403,7 +1405,10 @@ func filterCodexInput(input []any, preserveReferences bool) []any {
 
 func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []any {
 	filtered := make([]any, 0, len(input))
-	additionalToolsIDMappings := codexAdditionalToolsIDMappings(input)
+	var additionalToolsIDMappings map[string]string
+	if !opts.KeepAdditionalToolsIDs {
+		additionalToolsIDMappings = codexAdditionalToolsIDMappings(input)
+	}
 	for _, item := range input {
 		m, ok := item.(map[string]any)
 		if !ok {

@@ -1,3 +1,4 @@
+import { manifestDraft, parseManifestDraft } from "../manifestSettings";
 import { computed, reactive, ref, watch, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useAppStore } from "@/core/stores/appStore";
@@ -71,6 +72,7 @@ export function useEditGroupController({
   const appStore = useAppStore();
   const showEditModal = ref(false);
   const editingGroup = ref<AdminGroup | null>(null);
+  const manifest = reactive(manifestDraft());
   const editForm = reactive(createEditGroupFormState());
   const modelsListState = reactive(createModelsListState());
   const modelsListLoading = ref(false);
@@ -223,6 +225,7 @@ export function useEditGroupController({
 
   const handleEdit = async (group: AdminGroup) => {
     editingGroup.value = group;
+    Object.assign(manifest, manifestDraft(group.codex_models_manifest_config));
     editForm.name = group.name;
     editForm.description = group.description || "";
     editForm.i18n = Object.fromEntries(Object.entries(group.i18n ?? {}).map(([locale, text]) => [locale, { ...text }]));
@@ -365,6 +368,11 @@ export function useEditGroupController({
       appStore.showError(t("admin.groups.nameRequired"));
       return;
     }
+    const pins = parseManifestDraft(manifest);
+    if (editForm.platform === "openai" && !pins) {
+      appStore.showError(t("admin.groups.form.manifestInvalid"));
+      return;
+    }
     const profitControlError = validateProfitControlFormState(editForm);
     if (profitControlError) {
       appStore.showError(
@@ -414,6 +422,9 @@ export function useEditGroupController({
             ? 0
             : editForm.fallback_group_id_on_invalid_request,
         model_routing: convertRoutingRulesToApiFormat(modelRoutingRules.value),
+        ...(editForm.platform === "openai" && pins &&
+          (pins.enabled || pins.account_ids?.length || editingGroup.value.codex_models_manifest_config)
+          ? { codex_models_manifest_config: pins } : {}),
         models_list_config: buildModelsListConfig(modelsListState),
         model_allowlist: buildModelsListConfig(modelsListState),
         supported_model_scopes: normalizeSupportedModelScopesForPlatform(
@@ -583,6 +594,7 @@ export function useEditGroupController({
   const dialogContext: EditGroupDialogContext = {
     show: showEditModal,
     form: editForm,
+    manifest,
     close: closeEditModal,
     submit: handleUpdateGroup,
     submitting: runtime.submitting,

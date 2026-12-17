@@ -13,6 +13,7 @@ import (
 	log "log"
 	http "net/http"
 	httptest "net/http/httptest"
+	"net/url"
 	regexp "regexp"
 	"sort"
 	strings "strings"
@@ -686,6 +687,11 @@ func (s *AccountTestService) TestOpenAIAccountConnection(c *gin.Context, account
 		upstreamTestModelID = domain.NormalizeOpenAIModelForUpstream(credentialAccount, testModelID)
 	}
 	payload := createOpenAITestPayload(upstreamTestModelID, isOAuth, prompt)
+	target, parseErr := url.Parse(apiURL)
+	officialKey := credentialAccount.IsOpenAIApiKey() && parseErr == nil && strings.EqualFold(strings.TrimSuffix(target.Hostname(), "."), "api.openai.com")
+	if officialKey {
+		delete(payload, "instructions")
+	}
 	if effort := accountTestEffort(ctx); effort != "" {
 		if isOAuth || mode != gatewaycore.AccountTestModeChatCompletions {
 			payload["reasoning"] = map[string]any{"effort": effort}
@@ -710,7 +716,7 @@ func (s *AccountTestService) TestOpenAIAccountConnection(c *gin.Context, account
 
 	// Set common headers
 	req.Header.Set("Content-Type", "application/json")
-	if !isOAuth {
+	if !isOAuth && !officialKey {
 		clientidentity.ApplyOpenAICodexProbeHeaders(req.Header)
 	}
 	if credentialAccount.IsOpenAIAgentIdentity() {

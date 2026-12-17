@@ -1,0 +1,418 @@
+{
+  "schema_version": 1,
+  "project_baseline": "323da4376c3ef1c4949baeb4d9e1edb7daeb5bc3",
+  "upstream_base": "3e3708377f131b084439f51fdeb435138b076a9d",
+  "upstream_head": "bbdd6de93857a7c3c1a678488f9a963ba4406896",
+  "upstream_commit_count": 41,
+  "upstream_first_parent_count": 15,
+  "upstream_range_diff_sha256": "3e3ede53fdc4a7d2e382bb5a98bd6223fae2ea23d6de65fa4a31502735b7d14d",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261217/UPSTREAM_PRS.json",
+      "sha256": "12068d8d3a91f522bd57f5fb704da51131ec09a592976d2dab34109c99a222da"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "sha256": "5bc0d5cfa87f43457a8bedb7ce02d3f65cc9b6d127e5e99586000ce13b2ecb57"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 6602,
+      "required_by": 9448,
+      "previous_diff_sha256": "769ddc151910ea32a6d126a2e1f81bfc9d6288ba7934967224502294836d3944",
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_pinned_models.go",
+        "backend/internal/application/gateway/openai_codex_models_mapping.go",
+        "backend/internal/application/admin/admin_group_manifest.go",
+        "backend/internal/transport/http/handler/gateway_handler_models.go",
+        "backend/internal/transport/http/handler/admin/account_models.go",
+        "frontend/src/features/admin-groups/presentation/manifestSettings.ts"
+      ],
+      "decision": "#9448 依赖分组固定目录。在模型列表 JSONB 上保存有序来源并复用已有鉴权快照。只重开固定来源、授权复核、合并及失败回退，历史台账不改写。",
+      "evidence": "TestPinnedOpenAIModelsSources, TestPinnedManifestValidation, TestPinnedManifestAuthSnapshotRoundTrip, manifestSettings.spec.ts",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或目录来源、窗口字段、分组权限、缓存或映射变化时重开。"
+    }
+  ],
+  "entries": [
+    {
+      "pr": 9496,
+      "merge_sha": "80d11780167933b173dab182a9ec741ff7f44e9f",
+      "title": "Merge pull request #9496 from Wei-Shaw/feat/openai-video-read-bridge",
+      "diff_sha256": "7df21a9317c59ff004e4dc4d65b59a300d3ceb97c99dd40666b691b05c02aaae",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/handler/endpoint.go",
+        "backend/internal/handler/endpoint_test.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/gateway_inflight_reservation.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_video_files.go",
+        "backend/internal/handler/ops_capture_writer_nil_test.go",
+        "backend/internal/handler/ops_error_logger.go",
+        "backend/internal/pkg/openaivideo/errors.go",
+        "backend/internal/pkg/openaivideo/errors_test.go",
+        "backend/internal/pkg/openaivideo/files.go",
+        "backend/internal/pkg/openaivideo/files_test.go",
+        "backend/internal/pkg/openaivideo/remote.go",
+        "backend/internal/pkg/openaivideo/remote_test.go",
+        "backend/internal/pkg/openaivideo/turn.go",
+        "backend/internal/pkg/openaivideo/turn_test.go",
+        "backend/internal/server/middleware/api_key_auth.go",
+        "backend/internal/server/middleware/group_model_allowlist.go",
+        "backend/internal/server/middleware/request_field_conflict.go",
+        "backend/internal/server/routes/gateway.go",
+        "backend/internal/server/routes/gateway_video_read_test.go",
+        "backend/internal/server/routes/prompt_audit_route_coverage_test.go",
+        "backend/internal/service/account.go",
+        "backend/internal/service/account_stats_pricing.go",
+        "backend/internal/service/billing_inflight_reservation.go",
+        "backend/internal/service/channel_service.go",
+        "backend/internal/service/codex_video_read_bridge.go",
+        "backend/internal/service/codex_video_read_bridge_test.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_gateway_service.go",
+        "backend/internal/service/openai_gateway_usage.go",
+        "deploy/config.example.yaml"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/shared/openaivideo",
+        "backend/internal/application/gateway/codex_video_read_bridge.go",
+        "backend/internal/application/gateway/openai_turn_billing.go",
+        "backend/internal/application/billing/billing_inflight_estimate.go",
+        "backend/internal/transport/http/handler/openai_video_files.go",
+        "backend/internal/transport/http/server/routes/gateway.go",
+        "backend/internal/platform/config/defaults_gateway.go"
+      ],
+      "decision": "保留默认关闭的内存 MP4 暂存和直连 OAuth 服务端读取。支持显式禁用暂存。额外提供原生 Responses API Key 的客户端读取，不占暂存或抽帧名额。按轮合并回放、限制额度与工作内存，已上传的请求不换号，失败和断连也结算已发生用量。",
+      "evidence": "TestGatewayVideoRead*, TestClientVideoReadNativeResponses, TestCodexVideoReadBridge*, TestSharedWorkingLeaseBoundsConcurrentFrameAndReplayMemory, BenchmarkVideoReadAdmission",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或文件所有权、上游传输、帧审核、轮次定价或内存预算发生变化时重开。"
+    },
+    {
+      "pr": 9504,
+      "merge_sha": "70660d610493c1a3ab060277b9397a4a3b267c4e",
+      "title": "Merge pull request #9504 from debug-zhang/fix/9497-vertex-count-tokens-unsupported",
+      "diff_sha256": "5e59aa3616ebf9ee7986d1ae465238ce4c137a805526d15695c965221deea2f4",
+      "files": [
+        "backend/internal/handler/gateway_count_tokens_vertex_service_account_test.go",
+        "backend/internal/service/gateway_count_tokens.go",
+        "backend/internal/service/gateway_count_tokens_vertex_service_account_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_count_tokens.go",
+        "backend/internal/transport/http/handler/gateway_count_tokens_vertex_service_account_test.go"
+      ],
+      "decision": "保留 Claude 5.5 非法参数 400，Vertex 服务账号在发起计数请求前返回 404。覆盖组合池和 Gemini。",
+      "evidence": "TestForwardCountTokensVertexServiceAccount*, TestCompositePoolCountTokensVertexServiceAccountReturnsNotFoundWithoutUpstream",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或Vertex 新增原生计数支持或前置校验变化时重开。"
+    },
+    {
+      "pr": 9493,
+      "merge_sha": "1f3b19e8cd147d4451134d97c8625af095681865",
+      "title": "Merge pull request #9493 from Anankke/fix/chat-server-tools",
+      "diff_sha256": "2c994fb22e2ca7efe14ba64ed54584053f19f863eaa47a4284c659e82ddbe53b",
+      "files": [
+        "backend/internal/pkg/apicompat/chatcompletions_anthropic_bridge.go",
+        "backend/internal/pkg/apicompat/chatcompletions_anthropic_bridge_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/apicompat/chatcompletions_anthropic_bridge.go"
+      ],
+      "decision": "按实际 type 过滤服务端工具和悬空 tool_choice，保留没有 schema 的客户端工具。",
+      "evidence": "TestAnthropicToChatCompletionsRequest_ServerToolChoice, TestAnthropicToChatCompletionsRequest_SchemalessClientTools",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或新工具版本加入或 Chat 工具选择规则变化时重开。"
+    },
+    {
+      "pr": 9485,
+      "merge_sha": "344257608b4a1d1538615a75f145f6d07cf67006",
+      "title": "Merge pull request #9485 from Anankke/fix/compact-trailing-system",
+      "diff_sha256": "6679d77ef0a4dc3b4410de7f6974213860cfa62b6127116d07fb8fc8167a59c8",
+      "files": [
+        "backend/internal/service/gateway_claude_oauth_body.go",
+        "backend/internal/service/gateway_compaction_cache_ttl_test.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_cache_control_json.go"
+      ],
+      "decision": "跟踪最后一个 user 与其后的 system 字符串和文本块，压缩用 5m。只读遍历，不收集尾部数组。",
+      "evidence": "TestInjectAnthropicCacheControlTTL1h_TrailingSystem, BenchmarkUpstreamSync/compact",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或压缩前导语、缓存策略或消息布局变化时重开。"
+    },
+    {
+      "pr": 9491,
+      "merge_sha": "3faa023cd08d70ed351ddc1afd94bd44033aef50",
+      "title": "Merge pull request #9491 from Anankke/fix/key-usage-animation-stop",
+      "diff_sha256": "9d532f1acae75df541c8d45ac31bb1aeb5652ab63a9bb3ce27b7c9c8bb270cce",
+      "files": [
+        "frontend/src/views/KeyUsageView.vue",
+        "frontend/src/views/__tests__/KeyUsageView.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/keys/presentation/pages/KeyUsagePage.vue"
+      ],
+      "decision": "组件卸载和再次查询时停止旧动画，延时与动画帧均有取消和版本校验。",
+      "evidence": "KeyUsagePage.spec.ts",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或动画调度或页面卸载行为变化时重开。"
+    },
+    {
+      "pr": 9462,
+      "merge_sha": "9c7e40d94520ec4b668adbf487a18cfa81490987",
+      "title": "Merge pull request #9462 from newbzhen/codex/claude-chat-session",
+      "diff_sha256": "fa12add71be74acc07639d14fc4b04f1c8f7f2566ff3371a7052196d07ebfa47",
+      "files": [
+        "backend/internal/service/chat_completions_metadata.go",
+        "backend/internal/service/chat_completions_metadata_test.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/chat_completions_metadata.go",
+        "backend/internal/application/gateway/gateway_forward_as_chat_completions.go"
+      ],
+      "decision": "复用稳定会话头解析和现有 metadata 格式化，仅给 Anthropic Claude API Key 的 Chat 路径补缺。按密钥隔离，不覆盖显式标识。",
+      "evidence": "TestForwardAsChatCompletions_SessionHeaderFallback",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或上游新增会话头或凭据范围变化时重开。"
+    },
+    {
+      "pr": 9503,
+      "merge_sha": "bbcf01e84401e014bde985e4f0f38c5c588512d8",
+      "title": "Merge pull request #9503 from carbers/fix/openai-ws-keep-additional-tools-ids",
+      "diff_sha256": "8af8349a68a15c42026c747dc9691917c5e5d42c20834123105788b0ff273076",
+      "files": [
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_ws_additional_tools_ids_test.go",
+        "backend/internal/service/openai_ws_http_bridge.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_oauth_replay_history.go",
+        "backend/internal/application/gateway/openai_ws_http_bridge.go",
+        "backend/internal/application/gateway/openai_codex_transform.go"
+      ],
+      "decision": "原生 WS 声明与引用保持原值。OAuth 桥接到 HTTP 时再压缩 UUID，API Key 不受影响。",
+      "evidence": "TestOpenAIWSCompatibilityKeepsAdditionalToolsIDs, TestOpenAIWSHTTPBridgeCompactsAdditionalToolsIDsForOAuth",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或预热、续链、HTTP 回退或工具 ID 规则变化时重开。"
+    },
+    {
+      "pr": 9448,
+      "merge_sha": "9035368a147e901d5e4140aa900a668cb43167fc",
+      "title": "Merge pull request #9448 from hapeman0314/feat/pinned-openai-models-oauth-images-and-context",
+      "diff_sha256": "300fdfb1bd1303c47e27d3600bfd537b42354474ab2223a68a886e4ae72b62c7",
+      "files": [
+        "backend/internal/service/account_test_service.go",
+        "backend/internal/service/openai_models_list.go",
+        "backend/internal/service/openai_models_list_test.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_pinned_models.go",
+        "backend/internal/application/gateway/openai_codex_models_mapping.go",
+        "backend/internal/application/admin/admin_group_manifest.go",
+        "backend/internal/transport/http/handler/gateway_handler_models.go",
+        "backend/internal/transport/http/handler/admin/account_models.go",
+        "frontend/src/features/admin-groups/presentation/manifestSettings.ts"
+      ],
+      "decision": "重开 #6602 必需路径，复用现有 JSONB、鉴权快照、模型缓存和映射。固定目录按账号顺序去重，最多 10 个来源、3 并发。普通列表保留正整数窗口，补充允许的 OAuth 生图模型和别名，白名单最后过滤。",
+      "evidence": "TestPinnedOpenAIModelsSources, TestPinnedManifestValidation, TestPinnedManifestAuthSnapshotRoundTrip, manifestSettings.spec.ts",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或目录来源、窗口字段、分组权限、缓存或映射变化时重开。"
+    },
+    {
+      "pr": 9371,
+      "merge_sha": "6142eb44da402e68911a89fdb56e2ca4b1a0fa23",
+      "title": "Merge pull request #9371 from debug-zhang/fix/9364-anthropic-codex-image-input",
+      "diff_sha256": "82ecc7ec8c59cdb0c3dd1a18e3dcbfcbb26e148ba6f5683b9c5357feccb310ca",
+      "files": [
+        "backend/internal/handler/gateway_models_test.go",
+        "backend/internal/service/openai_codex_models_service.go",
+        "backend/internal/service/openai_codex_models_service_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_claude_catalog.go",
+        "backend/internal/application/gateway/openai_codex_models_fallback.go",
+        "backend/internal/transport/http/handler/openai_codex_models_handler.go"
+      ],
+      "decision": "复用受限模型目录，按映射目标、显式图像声明、快照和 Claude/Bedrock 名称生成 Anthropic 和组合组 Codex 图像能力。混合文本账号取交集。",
+      "evidence": "TestBuildCodexModelsManifestForGroupUsesAnthropicClaudeImageCapabilities",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或上游支持新模态、Bedrock 前缀或复合映射变化时重开。"
+    },
+    {
+      "pr": 9477,
+      "merge_sha": "9459026debd31a87025cfa352c7bc05753959c6c",
+      "title": "Merge pull request #9477 from isnl/fix/openai-standard-responses-account-test",
+      "diff_sha256": "fb4d8459d645f1e3754379ad43fba6d9a35b556cf3e59d98cb2601752257ac94",
+      "files": [
+        "backend/internal/service/account_test_service.go",
+        "backend/internal/service/account_test_service_openai_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/accounts/account_test_service.go"
+      ],
+      "decision": "官方 OpenAI API Key 连接测试使用标准 Responses 请求。保留自定义兼容上游与 OAuth 原有探测请求。",
+      "evidence": "TestAccountTestService_OfficialOpenAIAPIKeyResponsesUsesStandardRequest, TestAccountTestService_OpenAIAPIKeyResponsesUsesCodexProbeHeaders",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或官方主机或连接探测协议变化时重开。"
+    },
+    {
+      "pr": 9445,
+      "merge_sha": "962b949e699ef4f12981b1658a9a46d6be499ad6",
+      "title": "Merge pull request #9445 from FUNFUN412/fix/responses-turn-effort",
+      "diff_sha256": "4aea270648036a484372493f7f628bf06af36b50fb63cc07a6b73b3c6f620263",
+      "files": [
+        "backend/internal/handler/gateway_compat_effort_policy_test.go",
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback_test.go",
+        "backend/internal/service/openai_gpt63_test.go",
+        "backend/internal/service/openai_reasoning_effort_policy.go",
+        "backend/internal/service/openai_reasoning_effort_policy_test.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_reasoning_effort_policy.go",
+        "backend/internal/application/gateway/openai_gateway_request_body.go",
+        "backend/internal/application/protocol/openai_gateway_request_body.go",
+        "backend/internal/application/gateway/openai_gateway_responses_chat_fallback.go"
+      ],
+      "decision": "沿用已有策略改写的最后有效配置，原生用量按本轮实际值计算，Chat 回退按最后序列化请求记录；复用域层归一化并跳过无关历史字段。",
+      "evidence": "TestForwardedReasoningEffortFromConfigurationUpdates, TestForwardResponses_ChatFallbackRecordsSerializedReasoningEffort, BenchmarkUpstreamSync",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或推理档位、策略或兼容转换变化时重开。"
+    },
+    {
+      "pr": 9430,
+      "merge_sha": "f31a7e9c5e1384a7ed84aea80b52899c756af90d",
+      "title": "Merge pull request #9430 from SivonZn/main",
+      "diff_sha256": "edd9f9f655142191a9bef2e95f8eb4100f02755138a9f4d863e2355194dbdb51",
+      "files": [
+        "frontend/index.html",
+        "frontend/public/manifest.webmanifest"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/index.html",
+        "frontend/public/manifest.webmanifest"
+      ],
+      "decision": "主站增加根作用域 standalone 清单，沿用本站图标和资源发布策略。",
+      "evidence": "Docker embedded /manifest.webmanifest, frontend build",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或主站路径、资源域或 Web App 清单变化时重开。"
+    },
+    {
+      "pr": 9516,
+      "merge_sha": "f8eebb07a09a23e2369623671d9fd8899193cb57",
+      "title": "Merge pull request #9516 from Wei-Shaw/feat/openai-video-read-bridge-ui-and-scheduler-fix",
+      "diff_sha256": "5b9aa9d0a0ef72c55677057386747128b2137a2e856c6d776f488d59ecf985b3",
+      "files": [
+        "backend/internal/repository/account_repo.go",
+        "backend/internal/repository/scheduler_cache.go",
+        "backend/internal/repository/scheduler_cache_test.go",
+        "backend/internal/service/admin_account.go",
+        "backend/internal/service/admin_service.go",
+        "backend/internal/service/codex_video_read_bridge.go",
+        "backend/internal/service/codex_video_read_bridge_test.go",
+        "frontend/src/components/account/BulkEditAccountModal.vue",
+        "frontend/src/components/account/CreateAccountModal.vue",
+        "frontend/src/components/account/EditAccountModal.vue",
+        "frontend/src/components/account/__tests__/BulkEditAccountModal.spec.ts",
+        "frontend/src/components/account/__tests__/CreateAccountModal.spec.ts",
+        "frontend/src/components/account/__tests__/EditAccountModal.spec.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/en/admin/channels.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/channels.ts",
+        "frontend/src/views/admin/ChannelsView.vue",
+        "frontend/src/views/admin/__tests__/ChannelsView.videoReadBridge.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-accounts/presentation/videoReadPolicy.ts",
+        "frontend/src/features/admin-channels/presentation/channelFormCodec.ts",
+        "backend/internal/application/admin/admin_account.go",
+        "backend/internal/infrastructure/repository/account_repo_extra.go",
+        "backend/internal/infrastructure/repository/scheduler_cache_codec.go"
+      ],
+      "decision": "创建、编辑、批量和渠道提供三态设置，支持旧键回读与清除。账号写入后失效本机缓存。调度投影仅新增身份存在标志，发送前重新要求真实身份。",
+      "evidence": "videoReadPolicy.spec.ts, videoReadBridge.spec.ts, TestBulkUpdate_VideoReadClearPreservesSiblings, TestSchedulerMetadataVideoReadEligibility",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或覆盖优先级、JSONB 更新或缓存投影变化时重开。"
+    },
+    {
+      "pr": 9499,
+      "merge_sha": "65656dd7e58faffe9d01ff32128964f700f6ddac",
+      "title": "Merge pull request #9499 from Fisherman6a/pr/ws-sticky-session-rebinding",
+      "diff_sha256": "de4767738282a7a1cded58f5c02bf961c32f95993c6389074349e0489adb96a7",
+      "files": [
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_legacy_scheduler_decision_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_scheduling.go",
+        "backend/internal/application/gateway/openai_account_scheduler.go"
+      ],
+      "decision": "旧调度仅在最终快照的传输、能力和利润准入通过后建立新绑定，保留 HTTP 回退和溢出粘性规则。",
+      "evidence": "TestLegacySchedulerDecision_WebSocketProbePreservesHTTPBinding, TestLegacySchedulerDecision_WebSocketDisabledDuringSlotAcquisition",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变更，或取槽后回填、传输选择或等待路径变化时重开。"
+    },
+    {
+      "pr": null,
+      "merge_sha": "bbdd6de93857a7c3c1a678488f9a963ba4406896",
+      "title": "chore: release v0.2.30",
+      "diff_sha256": "b7c4db8d21f531c41c4d69326843dfa5d64cd6e8bf9c68a599dcf64d38585e88",
+      "files": [
+        "backend/cmd/server/VERSION"
+      ],
+      "status": "local-version",
+      "current_owners": [
+        "backend/cmd/server/VERSION"
+      ],
+      "decision": "上游发布号 v0.2.30 仅作审查边界，本项目独立版本策略不变。",
+      "evidence": "git diff 323da4376 -- backend/cmd/server/VERSION",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "reopen_when": "首父净补丁变更，或本项目改用上游发布号时重开。"
+    }
+  ],
+  "counts": {
+    "optimized": 4,
+    "adapted": 10,
+    "local-version": 1
+  }
+}

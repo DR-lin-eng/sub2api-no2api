@@ -232,7 +232,7 @@ func preparePassthroughFirstFrame(c *gin.Context, account *domain.Account, first
 	}
 	if account.IsOpenAIOAuth() {
 		responsesLite := isOpenAIResponsesLiteHeader(c.GetHeader(gatewayprotocol.ResponsesLiteHeader)) || isOpenAIResponsesLiteWebSocketPayload(firstClientMessage)
-		replayMessage, _, replayErr := normalizeOpenAIOAuthReplayHistoryForAccount(firstClientMessage, account, false, responsesLite)
+		replayMessage, _, replayErr := normalizeOAuthReplay(firstClientMessage, account, false, responsesLite, true)
 		if replayErr != nil {
 			return nil, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", replayErr)
 		}

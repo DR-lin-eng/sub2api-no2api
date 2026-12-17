@@ -31,6 +31,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	xxhash "github.com/cespare/xxhash/v2"
 	"github.com/gin-gonic/gin"
@@ -220,6 +221,9 @@ var defaultOpenAICodexSnapshotPersistThrottle = NewAccountWriteThrottle(appsetti
 
 // OpenAIGatewayService handles OpenAI API gateway operations
 type OpenAIGatewayService struct {
+	openaiVideoStoreOnce       sync.Once
+	openaiVideoStore           *openaivideo.Store
+	openaiVideoOptInCache      openAIVideoGroupOptInCache
 	modelAvailabilityDiagCache modelAvailabilityDiagnosisCache
 	accountRepo                ports.AccountRepository
 	usageLogRepo               ports.UsageLogRepository
@@ -588,6 +592,7 @@ func (s *OpenAIGatewayService) CloseOpenAIWSPool() {
 	if s == nil {
 		return
 	}
+	s.VideoStore().Stop()
 	if s.liveBillingCancel != nil {
 		s.liveBillingCancel()
 	}

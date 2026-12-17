@@ -35,6 +35,16 @@
         </div>
         <Toggle v-model="section[option]" :aria-label="t(optionText[option].label)" />
       </div>
+      <label v-if="section.platform === 'openai'" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3 dark:border-dark-700">
+        <span class="min-w-48 flex-1 text-sm font-medium">{{ t('admin.channels.form.codexVideoReadBridge') }}
+          <span class="mt-1 block text-xs font-normal text-gray-500 dark:text-gray-400">{{ t('admin.channels.form.codexVideoReadBridgeHint') }}</span>
+        </span>
+        <select v-model="section.codex_video_read_bridge" data-testid="channel-codex-video-read-bridge-select" class="input max-w-44 text-sm">
+          <option value="inherit">{{ t('admin.channels.form.codexVideoReadBridgeInherit') }}</option>
+          <option value="enabled">{{ t('admin.channels.form.codexVideoReadBridgeEnabled') }}</option>
+          <option value="disabled">{{ t('admin.channels.form.codexVideoReadBridgeDisabled') }}</option>
+        </select>
+      </label>
     </section>
   </div>
 </template>

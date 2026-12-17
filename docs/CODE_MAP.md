@@ -203,3 +203,8 @@ TypeSafe 原生协议入口为 [独立模块](../backend/internal/modules/typesa
 模型发现元数据的纯规则见 [modelcatalog](../backend/internal/modules/modelcatalog/README.md)，刷新与持久化由 `upstream_model_catalog.go` 和 `oauth_model_sync_service.go` 编排，Codex 客户端投影由 `openai_codex_models_metadata.go` 负责。
 
 迁移入口为 `/admin/site-migration` 和 `backend/cmd/server/migrate.go`，站间协议、数据投影及合并归属见 [sitemigration](../backend/internal/modules/sitemigration/README.md)。
+
+## 视频理解和模型发现
+
+- [视频理解](VIDEO_UNDERSTANDING.md) 从 `transport/http/handler/openai_gateway_responses.go` 与 `openai_video_files.go` 进入。原生客户端读取走标准 Responses，服务端兼容由 `application/gateway/codex_video_read_*.go`、`shared/openaivideo/`、`application/billing/billing_inflight_estimate.go` 协作。
+- [模型来源与能力](reviews/upstream-sync-20261217-followup/README.md) 从管理员分组的 `codex_models_manifest_config` 进入，经过 `application/admin/admin_group_manifest.go`，保存于分组现有模型列表 JSONB，普通目录和 Codex 目录由 `application/gateway/openai_pinned_models.go` 与 `openai_claude_catalog.go` 生成。

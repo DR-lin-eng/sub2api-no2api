@@ -49,6 +49,7 @@ func (r *accountRepository) UpdateExtra(ctx context.Context, id int64, updates m
 		}
 	}
 	extraExpression := "COALESCE(extra, '{}'::jsonb) || $1::jsonb"
+	extraExpression = applyVideoOverrideClear(extraExpression, updates)
 	if clearProbeSnapshot {
 		extraExpression = "(" + extraExpression + ") - 'upstream_billing_probe'"
 	}
@@ -467,6 +468,7 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 			if upstreamBillingProbeExplicitlyDisabled(updates.Extra) || upstreamBillingProbeSnapshotClearRequested(updates.Extra) {
 				extraExpression = "(" + extraExpression + ") - 'upstream_billing_probe'"
 			}
+			extraExpression = applyVideoOverrideClear(extraExpression, updates.Extra)
 			if ollamaCloudUsageSnapshotClearRequested(updates.Extra) {
 				extraExpression = "(" + extraExpression + ") - 'ollama_cloud_usage_snapshot'"
 			}
@@ -604,4 +606,20 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 		}
 	}
 	return rows, nil
+}
+
+// Clearing the canonical value must not resurrect an old nested override.
+// JSONB path deletion leaves unrelated OpenAI settings untouched.
+func applyVideoOverrideClear(expr string, changes map[string]any) string {
+	v, ok := changes[domain.CodexVideoReadBridgeExtraKey]
+	legacy, hasLegacy := changes[domain.CodexVideoReadBridgeLegacyExtraKey]
+	clearCanonical := ok && v == nil
+	if !clearCanonical && (!hasLegacy || legacy != nil) {
+		return expr
+	}
+	expr = "(" + expr + ")"
+	if clearCanonical {
+		expr += " - 'codex_video_read_bridge'"
+	}
+	return expr + " - 'codex_video_read_bridge_enabled' #- '{openai,codex_video_read_bridge}' #- '{openai,codex_video_read_bridge_enabled}'"
 }

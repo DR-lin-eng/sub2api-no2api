@@ -6,14 +6,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
-
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // CodexModels serves the Codex models manifest for Codex clients.
@@ -33,8 +32,8 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		h.errorResponse(c, http.StatusUnauthorized, "invalid_request_error", "API key group is required")
 		return
 	}
-	if apiKey.Group.Platform != domain.PlatformOpenAI && apiKey.Group.Platform != domain.PlatformComposite {
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Codex models manifest is only available for OpenAI and Composite groups")
+	if apiKey.Group.Platform != domain.PlatformAnthropic && apiKey.Group.Platform != domain.PlatformOpenAI && apiKey.Group.Platform != domain.PlatformComposite {
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Codex models manifest is only available for Anthropic, OpenAI and Composite groups")
 		return
 	}
 	if apiKey.Group.Platform == domain.PlatformComposite {
@@ -58,6 +57,15 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		}
 	}
 
+	if apiKey.Group.HasPinnedManifest() {
+		servePinnedCatalog(c, h.gatewayService, apiKey.Group, true, h.maxAccountSwitches)
+		return
+	}
+	if apiKey.Group.Platform == domain.PlatformComposite || apiKey.Group.Platform == domain.PlatformAnthropic {
+		if h.generatedClaudeCatalog(c, apiKey.Group) {
+			return
+		}
+	}
 	maxAccountSwitches := h.maxAccountSwitches
 	if maxAccountSwitches <= 0 {
 		maxAccountSwitches = 3
@@ -237,4 +245,55 @@ func filterCodexManifestByAllowlist(body []byte, allowlist domain.GroupRuntimeMo
 	}
 	envelope["models"], _ = json.Marshal(filtered)
 	return json.Marshal(envelope)
+}
+
+func servePinnedCatalog(c *gin.Context, svc *gatewaycore.OpenAIGatewayService, group *domain.Group, codex bool, switches int) {
+	etag := c.GetHeader("If-None-Match")
+	if c.Param("model") != "" {
+		etag = ""
+	}
+	m, id, err := svc.FetchPinnedModels(c.Request.Context(), group, codex, c.Query("client_version"), etag, switches)
+	if err != nil {
+		code := http.StatusBadGateway
+		if errors.Is(err, gatewaycore.ErrPinnedModelsUnavailable) {
+			code = http.StatusServiceUnavailable
+		}
+		c.AbortWithStatusJSON(code, gin.H{"error": gin.H{"type": "upstream_error", "message": "Pinned model catalog unavailable"}})
+		return
+	}
+	setOpsSelectedAccount(c, id, domain.PlatformOpenAI)
+	if !codex && c.Param("model") != "" {
+		var data struct {
+			Data []json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(m.Body, &data); err != nil {
+			c.AbortWithStatus(http.StatusBadGateway)
+			return
+		}
+		writeModelsListResponse(c, data.Data)
+		return
+	}
+	writeCatalogManifest(c, m)
+}
+
+func writeCatalogManifest(c *gin.Context, m *gatewaycore.CodexModelsManifest) {
+	c.Header("ETag", m.ETag)
+	if m.NotModified {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	c.Data(http.StatusOK, "application/json", m.Body)
+}
+
+func (h *OpenAIGatewayHandler) generatedClaudeCatalog(c *gin.Context, group *domain.Group) bool {
+	m, err := h.gatewayService.ClaudeGroupCatalog(c.Request.Context(), group, defaultModelIDsForPlatform(domain.PlatformAnthropic), c.GetHeader("If-None-Match"))
+	if err != nil {
+		h.errorResponse(c, http.StatusBadGateway, "upstream_error", "Unable to build group model catalog")
+		return true
+	}
+	if m == nil {
+		return false
+	}
+	writeCatalogManifest(c, m)
+	return true
 }

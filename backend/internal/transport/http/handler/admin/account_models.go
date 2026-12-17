@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
@@ -59,7 +60,7 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 	// Handle OpenAI accounts
 	if account.IsOpenAI() {
 		// OpenAI 自动透传会绕过常规模型改写，测试/模型列表也应回落到默认模型集。
-		if account.IsOpenAIPassthroughEnabled() {
+		if account.IsOpenAIPassthroughEnabled() && !account.IsOpenAIPassthroughModelFilterEnabled() {
 			response.Success(c, openai.DefaultModels)
 			return
 		}
@@ -73,6 +74,9 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 		// Return mapped models
 		var models []openai.Model
 		for requestedModel := range mapping {
+			if account.IsOpenAIOAuth() && (strings.Contains(requestedModel, "*") || domain.IsGPTImageGenerationModel(requestedModel) || domain.IsGPTImageGenerationModel(account.GetMappedModel(requestedModel))) {
+				continue
+			}
 			var found bool
 			for _, dm := range openai.DefaultModels {
 				if dm.ID == requestedModel {
@@ -89,6 +93,13 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 					DisplayName: requestedModel,
 				})
 			}
+		}
+		if account.IsOpenAIOAuth() {
+			seen := make(map[string]struct{}, len(models))
+			for _, model := range models {
+				seen[model.ID] = struct{}{}
+			}
+			models = append(models, gatewaycore.OAuthImageModels(account, seen)...)
 		}
 		response.Success(c, models)
 		return

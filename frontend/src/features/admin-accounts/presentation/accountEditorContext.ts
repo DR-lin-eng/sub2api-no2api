@@ -404,6 +404,7 @@ export interface EditAccountAdvancedContext
   codexCLIOnlyEnabled: Ref<boolean>
   codexRequestCompressionEnabled: Ref<boolean>
   codexThinkingTagNormalizationEnabled: Ref<boolean>
+  videoReadMode: Ref<import('./videoReadPolicy').VideoReadMode>
   codexImageToolMode: Ref<CodexImageToolMode>
   codexWebSearchEnabled: Ref<boolean>
   editDailyResetHour: Ref<number | null>

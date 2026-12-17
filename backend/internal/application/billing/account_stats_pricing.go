@@ -305,3 +305,68 @@ func accountStatsCacheWriteCost(tokens domain.UsageTokens, p *domain.ChannelMode
 	}
 	return float64(tokens.CacheCreationTokens) * base
 }
+
+// ApplyAccountStatsCostWithTurns evaluates token intervals per model turn.
+// A fixed price and the option to reuse customer total both apply only once.
+func ApplyAccountStatsCostWithTurns(ctx context.Context, turns []domain.OpenAITurnUsage, log *domain.UsageLog, cs AccountStatsChannelReader, bs AccountStatsBillingEngine, accountID, groupID int64, model, requested string, tokens domain.UsageTokens, total float64, at time.Time, longEnabled bool) {
+	if len(turns) == 0 {
+		ApplyAccountStatsCost(ctx, log, cs, bs, accountID, groupID, model, requested, tokens, total, at, longEnabled)
+		return
+	}
+	if model == "" {
+		model = requested
+	}
+	if nilcontract.Normalize(cs) == nil || model == "" || log == nil {
+		return
+	}
+	ch, err := cs.GetChannelForGroup(ctx, groupID)
+	if err != nil || ch == nil {
+		return
+	}
+	platform := cs.GetGroupPlatform(ctx, groupID)
+	var sum float64
+	for _, rule := range ch.AccountStatsPricingRules {
+		if !matchAccountStatsRule(&rule, accountID, groupID) {
+			continue
+		}
+		price := findPricingForModel(rule.Pricing, platform, strings.ToLower(model))
+		if price == nil {
+			continue
+		}
+		if price.BillingMode == domain.BillingModePerRequest || price.BillingMode == domain.BillingModeVideo || price.BillingMode == domain.BillingModeImage {
+			if cost := calculatePerRequestStatsCost(price, 1); cost != nil {
+				sum = *cost
+			}
+		} else {
+			for _, turn := range turns {
+				if cost := calculateTokenStatsCost(price, turn.BillingUsageTokens()); cost != nil {
+					sum += *cost
+				}
+			}
+		}
+		if sum > 0 {
+			if log.ReasoningEffort != nil {
+				sum *= domain.ReasoningEffortBillingMultiplier(*log.ReasoningEffort, price.ReasoningEffortMultipliers)
+			}
+			log.AccountStatsCost = &sum
+			return
+		}
+		break
+	}
+	if ch.ApplyPricingToAccountStats {
+		sum = total
+	} else if nilcontract.Normalize(bs) != nil {
+		for _, turn := range turns {
+			tier := ""
+			if turn.ServiceTier != nil {
+				tier = *turn.ServiceTier
+			}
+			if cost := tryModelFilePricing(bs, model, turn.BillingUsageTokens(), tier, at, longEnabled); cost != nil {
+				sum += *cost
+			}
+		}
+	}
+	if sum > 0 {
+		log.AccountStatsCost = &sum
+	}
+}

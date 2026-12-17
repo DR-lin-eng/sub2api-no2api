@@ -149,6 +149,7 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 		}
 		opts := codexForwardOAuthOptions(isCodexCLI, isCompactRequest, responsesLite, compatMessagesBridge)
 		opts.PreserveCallerInstructions = preserveCodexPrefix
+		opts.KeepAdditionalToolsIDs = wsDecision.Transport == domain.OpenAIUpstreamTransportResponsesWebsocketV2
 		codexResult, preparedIDs, prepareErr := s.prepareOpenAIForwardOAuthRequest(c, account, decoded, opts)
 		if prepareErr != nil {
 			return openAIResponsesForwardPayload{}, prepareErr

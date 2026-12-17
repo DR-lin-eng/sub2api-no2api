@@ -85,3 +85,33 @@ func TestIsClaudeCodeCompactionRequest_OnlyLastUserMessageCounts(t *testing.T) {
 	require.False(t, isClaudeCodeCompactionRequest([]byte(`{"messages":[]}`)))
 	require.False(t, isClaudeCodeCompactionRequest([]byte(`{}`)))
 }
+
+func TestInjectAnthropicCacheControlTTL1h_TrailingSystem(t *testing.T) {
+	prompt := compactionTestJSONString(t, testCompactPrompt)
+	user := `{"role":"user","content":"question"}`
+	toolUse := `{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{}}]}`
+	toolResult := `{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}`
+	toolLoop := user + "," + toolUse + "," + toolResult
+	system := `{"role":"system","content":` + prompt + `}`
+	blocks := `{"role":"system","content":[{"type":"text","text":"reminder"},{"type":"text","text":` + prompt + `}]}`
+	reminder := `{"role":"system","content":"reminder"}`
+	for _, tc := range []struct {
+		name     string
+		messages string
+		wantTTL  string
+	}{
+		{"string", user + "," + system, "5m"},
+		{"after_tool_result", toolLoop + "," + blocks, "5m"},
+		{"multiple_system_messages", toolLoop + "," + system + "," + reminder, "5m"},
+		{"before_last_user", user + "," + system + "," + toolUse + "," + toolResult, "1h"},
+		{"no_user", blocks, "1h"},
+		{"object_content", user + `,{"role":"system","content":{"item":{"type":"text","text":` + prompt + `}}}`, "1h"},
+		{"ordinary_request", toolLoop + "," + reminder, "1h"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"messages":[` + tc.messages + `],"system":[{"type":"text","text":"instructions","cache_control":{"type":"ephemeral"}}]}`)
+			out := injectAnthropicCacheControlTTL1h(body)
+			require.Equal(t, tc.wantTTL, gjson.GetBytes(out, "system.0.cache_control.ttl").String())
+		})
+	}
+}

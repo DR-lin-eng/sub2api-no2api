@@ -105,6 +105,7 @@ export interface GroupEditorFormState {
 }
 
 export interface GroupEditorDialogContext {
+  manifest?: ReturnType<typeof import("./manifestSettings").manifestDraft>;
   show: Ref<boolean>;
   form: GroupEditorFormState;
   close: () => void;

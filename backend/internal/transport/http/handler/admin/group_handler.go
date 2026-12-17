@@ -20,7 +20,6 @@ import (
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/dto"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -157,6 +156,7 @@ type CreateGroupRequest struct {
 	RequirePrivacySet           bool                                     `json:"require_privacy_set"`
 	DefaultMappedModel          string                                   `json:"default_mapped_model"`
 	MessagesDispatchModelConfig domain.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
+	CodexModelsManifestConfig   *domain.GroupCodexModelsManifestConfig   `json:"codex_models_manifest_config,omitempty"`
 	ModelsListConfig            domain.GroupModelsListConfig             `json:"models_list_config"`
 	ModelAllowlist              domain.GroupRuntimeModelAllowlist        `json:"model_allowlist"`
 	// 分组 RPM 上限（0 = 不限制）
@@ -232,6 +232,7 @@ type UpdateGroupRequest struct {
 	RequirePrivacySet           *bool                                     `json:"require_privacy_set"`
 	DefaultMappedModel          *string                                   `json:"default_mapped_model"`
 	MessagesDispatchModelConfig *domain.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
+	CodexModelsManifestConfig   *domain.GroupCodexModelsManifestConfig    `json:"codex_models_manifest_config,omitempty"`
 	ModelsListConfig            *domain.GroupModelsListConfig             `json:"models_list_config"`
 	ModelAllowlist              *domain.GroupRuntimeModelAllowlist        `json:"model_allowlist"`
 	// 分组 RPM 上限（0 = 不限制）；nil 表示未提供不改动
@@ -574,6 +575,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		RequirePrivacySet:               req.RequirePrivacySet,
 		DefaultMappedModel:              req.DefaultMappedModel,
 		MessagesDispatchModelConfig:     req.MessagesDispatchModelConfig,
+		CodexModelsManifestConfig:       req.CodexModelsManifestConfig,
 		ModelsListConfig:                req.ModelsListConfig,
 		ModelAllowlist:                  req.ModelAllowlist,
 		RPMLimit:                        req.RPMLimit,
@@ -709,6 +711,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		RequirePrivacySet:               req.RequirePrivacySet,
 		DefaultMappedModel:              req.DefaultMappedModel,
 		MessagesDispatchModelConfig:     req.MessagesDispatchModelConfig,
+		CodexModelsManifestConfig:       req.CodexModelsManifestConfig,
 		ModelsListConfig:                req.ModelsListConfig,
 		ModelAllowlist:                  req.ModelAllowlist,
 		RPMLimit:                        req.RPMLimit,

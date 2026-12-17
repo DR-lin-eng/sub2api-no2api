@@ -1,3 +1,4 @@
+import { writeVideoReadMode } from './videoReadPolicy'
 import { applyAutoResetCredit, autoResetCreditError } from './accountAutoResetCredit'
 import { applyCodexImageToolExtra, applyOpenAIAutoPauseExtra } from './openAIAccountPolicies'
 import { applyOpenAIImageSizeTiersToExtra, type OpenAIImageSizeTier } from './openaiImageSizeTiers'
@@ -97,6 +98,7 @@ type EditorFields =
     | 'codexCLIOnlyAppServerEnabled'
     | 'codexCLIOnlyEnabled'
     | 'codexRequestCompressionEnabled'
+    | 'videoReadMode'
     | 'codexImageToolMode'
     | 'editDailyResetHour'
     | 'editDailyResetMode'
@@ -1011,6 +1013,10 @@ function applyOpenAIExtra(
 
   applyOpenAIAutoPauseExtra(extra, context)
   applyCodexImageToolExtra(extra, context)
+  if (account.type === 'oauth' && !context.isSparkShadow.value && !context.isOpenAIPersonalAccessTokenAccount.value &&
+    account.credentials?.auth_mode !== 'agentIdentity' && account.credentials?.auth_mode !== 'siwc' && context.videoReadMode) {
+    writeVideoReadMode(extra, context.videoReadMode.value)
+  }
 
   if (account.type === 'oauth' || account.type === 'setup-token') {
     extra.codex_request_compression_enabled = context.codexRequestCompressionEnabled.value

@@ -294,6 +294,7 @@ type CreateGroupInput struct {
 	RequireOAuthOnly            bool
 	RequirePrivacySet           bool
 	MessagesDispatchModelConfig domain.OpenAIMessagesDispatchModelConfig
+	CodexModelsManifestConfig   *domain.GroupCodexModelsManifestConfig
 	ModelsListConfig            domain.GroupModelsListConfig
 	ModelAllowlist              domain.GroupRuntimeModelAllowlist
 	// RPMLimit 分组 RPM 上限（0 = 不限制）
@@ -371,6 +372,7 @@ type UpdateGroupInput struct {
 	RequireOAuthOnly            *bool
 	RequirePrivacySet           *bool
 	MessagesDispatchModelConfig *domain.OpenAIMessagesDispatchModelConfig
+	CodexModelsManifestConfig   *domain.GroupCodexModelsManifestConfig
 	ModelsListConfig            *domain.GroupModelsListConfig
 	ModelAllowlist              *domain.GroupRuntimeModelAllowlist
 	// RPMLimit 分组 RPM 上限（0 = 不限制），nil 表示未提供不改动。
@@ -781,4 +783,10 @@ type AdminSettings interface {
 	GetProxyAutoAssignmentSettings(ctx context.Context) (*appsettings.ProxyAutoAssignmentSettings, error)
 	IsAffiliateAdminRechargeEnabled(ctx context.Context) bool
 	SetProxyAutoAssignmentSettings(ctx context.Context, settings *appsettings.ProxyAutoAssignmentSettings) error
+}
+
+func (s *adminServiceImpl) invalidateVideoOptIn() {
+	if cache, ok := s.runtimeBlocker.(interface{ InvalidateVideoOptInCache() }); ok {
+		cache.InvalidateVideoOptInCache()
+	}
 }
