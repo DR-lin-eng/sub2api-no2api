@@ -58,11 +58,12 @@ func (s *OpenAIGatewayService) handleOpenAINonStreamingFailureEnvelope(
 	requestID := strings.TrimSpace(resp.Header.Get("x-request-id"))
 	if !openAIJSONFailureHasSemanticOutput(body) {
 		if handledErr, handled := s.handleOpenAIResponseFailedBeforeOutput(
-			c, account, passthrough, requestID, failurePayload, message, resp.Header, appscheduler.FirstRequestedModel(canonicalModel),
+			c, account, passthrough, requestID, failurePayload, message, resp.Header, appscheduler.FirstRequestedModel(canonicalModel), nil,
 		); handled {
 			return handledErr
 		}
 	} else {
+		s.applyCompatStreamTerminalAccountError(c, account, failurePayload, appscheduler.FirstRequestedModel(canonicalModel))
 		s.applyOpenAICapacityModelCooldownForRequest(c, account, failurePayload, appscheduler.FirstRequestedModel(canonicalModel))
 		s.recordOpenAIStreamUpstreamError(c, account, passthrough, requestID, "http_error", failurePayload, message)
 		logger.LegacyPrintf("service.openai_gateway", "OpenAI HTTP 200 failure envelope after semantic output; failover skipped: response already produced output")

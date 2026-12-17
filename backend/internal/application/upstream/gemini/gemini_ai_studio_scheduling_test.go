@@ -92,3 +92,16 @@ func TestSelectAccountForAIStudioEndpointsFallsBackAcrossAPIKeyGroups(t *testing
 	require.Equal(t, secondID, *apiKey.GroupID)
 	require.Same(t, second, apiKey.Group)
 }
+
+func TestGeminiMixedModelCatalogUsesUnrestrictedSource(t *testing.T) {
+	accounts := []domain.Account{
+		{ID: 1, Platform: domain.PlatformGemini, Type: domain.AccountTypeAPIKey, Priority: 1, Credentials: map[string]any{"api_key": "a", "model_mapping": map[string]any{"gemini-4-carbon": "gemini-4-carbon"}}},
+		{ID: 2, Platform: domain.PlatformGemini, Type: domain.AccountTypeAPIKey, Priority: 2, Credentials: map[string]any{"api_key": "b"}},
+	}
+	svc := &GeminiMessagesCompatService{accountRepo: aiStudioSchedulingAccountRepo{accounts: accounts}, cfg: &config.Config{RunMode: config.RunModeSimple}}
+	selected, err := svc.SelectAccountForAIStudioEndpoints(t.Context(), nil)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, selected.ID)
+	_, err = svc.SelectAccountForAIStudioEndpointsWithExclusions(t.Context(), nil, map[int64]struct{}{2: {}})
+	require.ErrorIs(t, err, domain.ErrNoAvailableAccounts)
+}

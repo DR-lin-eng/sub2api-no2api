@@ -114,6 +114,7 @@ type openAIResponsesStream struct {
 	semanticOutputSeen               bool
 	sawTerminalEvent                 bool
 	sawFailedEvent                   bool
+	failureRules                     openAIStreamRuleState
 	sawResponseFailedEvent           bool
 	successfulTerminalEvent          bool
 	capacityFailoverSuppressedLogged bool

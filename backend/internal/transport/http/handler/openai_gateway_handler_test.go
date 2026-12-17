@@ -2198,6 +2198,12 @@ func TestOpenAIResponses_APIKeyPassthroughPool429RetriesThenExhaustsMaxSwitches(
 }
 
 func TestOpenAIResponsesWebSocket_FailoverOnUpstreamUsageLimitEvent(t *testing.T) {
+	t.Run("regular", func(t *testing.T) { runOpenAIWSUsageLimitFailover(t, false) })
+	t.Run("compaction", func(t *testing.T) { runOpenAIWSUsageLimitFailover(t, true) })
+}
+
+func runOpenAIWSUsageLimitFailover(t *testing.T, compact bool) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 
 	firstHitCh := make(chan []byte, 1)
@@ -2301,9 +2307,11 @@ func TestOpenAIResponsesWebSocket_FailoverOnUpstreamUsageLimitEvent(t *testing.T
 	accountRepo := &openAIWSFailoverHandlerAccountRepoStub{accounts: accounts}
 	rateLimitSvc := service.NewRateLimitService(accountRepo, nil, cfg, nil, nil)
 	billingCacheSvc := service.NewBillingCacheService(nil, nil, nil, nil, nil, nil, cfg, nil)
+	t.Cleanup(billingCacheSvc.Stop)
+	usageRepo := &openAIWSUsageHandlerUsageLogRepoStub{created: make(chan *service.UsageLog, 2)}
 	gatewaySvc := service.NewOpenAIGatewayService(
 		accountRepo,
-		nil,
+		usageRepo,
 		nil,
 		nil,
 		nil,
@@ -2369,7 +2377,11 @@ func TestOpenAIResponsesWebSocket_FailoverOnUpstreamUsageLimitEvent(t *testing.T
 	defer func() { _ = clientConn.CloseNow() }()
 
 	writeCtx, cancelWrite := context.WithTimeout(context.Background(), 3*time.Second)
-	err = clientConn.Write(writeCtx, coderws.MessageText, []byte(`{"type":"response.create","model":"gpt-5.1","stream":false}`))
+	frame := `{"type":"response.create","model":"gpt-5.1","stream":false}`
+	if compact {
+		frame = `{"type":"response.create","model":"gpt-5.1","input":[{"type":"compaction_trigger"}]}`
+	}
+	err = clientConn.Write(writeCtx, coderws.MessageText, []byte(frame))
 	cancelWrite()
 	require.NoError(t, err)
 
@@ -2391,6 +2403,13 @@ func TestOpenAIResponsesWebSocket_FailoverOnUpstreamUsageLimitEvent(t *testing.T
 		t.Fatal("等待第二个上游收到重放首帧超时")
 	}
 	require.Equal(t, []int64{int64(9902)}, accountRepo.rateLimitedIDs)
+	select {
+	case usage := <-usageRepo.created:
+		require.Equal(t, compact, usage.NativeCompactionV2)
+		require.EqualValues(t, 9903, usage.AccountID)
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing usage after WebSocket failover")
+	}
 }
 
 func TestOpenAIResponsesWebSocket_FirstOutputTimeoutWithoutDownstreamReusesClientForOneFailover(t *testing.T) {
@@ -2944,4 +2963,22 @@ data: {"type":"response.failed","error":{"message":"This content was flagged"}}
 
 		require.False(t, openAIForwardErrorAlreadyCommunicated(c, c.Writer.Size(), errors.New("openai cyber_policy: blocked")))
 	})
+}
+
+func TestOpenAIWSNativeCompactionPerTurn(t *testing.T) {
+	const chat = `{"type":"response.create","model":"gpt-5.4","input":[{"role":"user","content":"hello"}]}`
+	const compact = `{"type":"response.create","model":"gpt-5.4","input":[{"type":"compaction_trigger"}]}`
+	for _, mode := range []string{service.OpenAIWSIngressModePassthrough, service.OpenAIWSIngressModeCtxPool} {
+		t.Run(mode, func(t *testing.T) {
+			for _, pair := range [][2]string{{chat, compact}, {compact, chat}} {
+				got := runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
+					ingressMode: mode, firstPayload: pair[0], secondPayload: pair[1],
+				})
+				require.Len(t, got.logs, 2)
+				for turn, payload := range pair {
+					require.Equal(t, payload == compact, got.logs[turn].NativeCompactionV2, "turn %d", turn+1)
+				}
+			}
+		})
+	}
 }

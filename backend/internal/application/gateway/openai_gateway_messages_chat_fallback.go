@@ -261,7 +261,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 		}
 	}
 
-	scan := s.scanCCStream(resp, "openai messages chat fallback", requestID, startTime, account, upstreamModel, emitChunk)
+	scan := s.scanCCStream(c.Request.Context(), resp, "openai messages chat fallback", requestID, startTime, account, upstreamModel, emitChunk)
 	usage := scan.Usage
 
 	if scan.PolicyPayload != nil {

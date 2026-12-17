@@ -130,7 +130,9 @@ func (s *AccountTestService) fetchUpstreamSupportedModels(ctx context.Context, a
 			if len(models) == 0 {
 				return nil, newUpstreamModelSyncUpstreamError("Upstream returned no supported models", nil)
 			}
-			models = s.appendClineRecommendedModels(req, account, models, modelcatalog.MaxBodyBytes-totalBytes)
+			if account.Platform == domain.PlatformCline {
+				return s.appendClineRecommendedModels(req, account, models, modelcatalog.MaxBodyBytes-totalBytes), nil
+			}
 			return gatewayprotocol.DedupeAndSortModelIDs(models), nil
 		}
 		if seenCursors[key+cursor] {

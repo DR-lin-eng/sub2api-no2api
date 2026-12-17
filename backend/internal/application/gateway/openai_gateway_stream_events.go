@@ -197,6 +197,9 @@ func (f *openAIResponsesStream) processDataLine(line, data string, queueDrained,
 	} else if eventType == "error" {
 		failureEnvelopeMessage = extractOpenAISSEErrorMessage(dataBytes)
 		isFailureEnvelope = openAIStreamFailureIsExplicitlyRetryable(dataBytes, failureEnvelopeMessage)
+		if !isFailureEnvelope {
+			f.failureRules.apply(f.service, f.c, f.account, dataBytes, f.mappedModel)
+		}
 	}
 	// 初始上游 data 的 type 只解析一次：原始值保持终止事件的精确匹配，规范化值供后续分支复用。
 	if openAIStreamEventIsTerminalWithType(data, eventTypeRaw) {
@@ -413,11 +416,11 @@ func (f *openAIResponsesStream) handleFailureEnvelope(dataBytes []byte, eventTyp
 	}
 	clientHadSemanticOutput := openAIStreamClientOutputStarted(f.c, f.clientOutputStarted)
 	if clientHadSemanticOutput {
-		f.service.applyOpenAIStreamFailureTempUnschedRules(f.c, f.account, dataBytes, f.mappedModel)
+		f.failureRules.apply(f.service, f.c, f.account, dataBytes, f.mappedModel)
 	}
 	if !clientHadSemanticOutput {
 		if handledErr, handled := f.service.handleOpenAIResponseFailedBeforeOutput(
-			f.c, f.account, false, f.upstreamRequestID, dataBytes, f.failedMessage, f.upstreamHeaders, f.mappedModel,
+			f.c, f.account, false, f.upstreamRequestID, dataBytes, f.failedMessage, f.upstreamHeaders, f.mappedModel, &f.failureRules,
 		); handled {
 			f.sawFailedEvent = true
 			// A type:error envelope is terminal in practice even though it is

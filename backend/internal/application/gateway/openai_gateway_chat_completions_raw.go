@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -347,11 +346,11 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		}
 		flushPending = false
 	}
-	var streamReader io.Reader = resp.Body
+	// A slow client flush must not consume the upstream read timeout.
+	streamReader, watchdog := guardChatStreamReads(resp.Body, s.cfg)
 	if coalesceFlushes {
-		streamReader = &flushBeforeUpstreamRead{r: resp.Body, flush: flushToClient}
+		streamReader = &flushBeforeUpstreamRead{r: streamReader, flush: flushToClient}
 	}
-	streamReader, watchdog := guardChatStreamReads(resp.Body, streamReader, s.cfg)
 	if watchdog != nil {
 		defer watchdog.stop()
 	}
@@ -492,7 +491,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			scanErr = nil
 		} else {
 			scanErr = errAnthropicNativeStreamIdle
-			if s.rateLimitService != nil {
+			if !clientDisconnected && streamCtx.Err() == nil && s.rateLimitService != nil {
 				s.rateLimitService.HandleStreamTimeout(streamCtx, account, upstreamModel)
 			}
 		}

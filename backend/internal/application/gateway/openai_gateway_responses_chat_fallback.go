@@ -163,19 +163,34 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.sendCCUpstreamRequest(ctx, c, account, targetURL, chatBody, clientStream, apiKey, account.GetOpenAIUserAgent(), "")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
+	var resp *http.Response
+	for attempt := 0; ; attempt++ {
+		resp, err = s.sendCCUpstreamRequest(ctx, c, account, targetURL, chatBody, clientStream, apiKey, account.GetOpenAIUserAgent(), "")
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode < http.StatusBadRequest {
+			break
+		}
 
-	if resp.StatusCode >= 400 {
-		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
+		respBody, upstreamMsg, complete := s.readOpenAIUpstreamErrorWithCompleteness(resp)
+		// DeepSeek compact requests go through Chat. Keep the converted
+		// summary prompt and retry at most once on this same account.
+		if deepSeekCompact && complete && attempt == 0 {
+			if retryBody, fallback, retry := s.prepareOpenAICompactFallbackRetry(
+				ctx, c, account, originalModel, chatBody, resp.StatusCode, upstreamMsg, respBody, false,
+			); retry {
+				chatBody, upstreamModel = retryBody, fallback
+				serviceTier = extractOpenAIServiceTierFromBody(chatBody)
+				continue
+			}
+		}
 		if foErr := s.failoverOpenAIUpstreamHTTPError(ctx, c, account, resp, respBody, upstreamMsg, upstreamModel); foErr != nil {
 			return nil, foErr
 		}
 		return s.HandleErrorResponse(ctx, resp, c, account, chatBody, billingModel)
 	}
+	defer func() { _ = resp.Body.Close() }()
 
 	if compactRequest {
 		return s.bufferCompatCompactAsResponses(c, resp, originalModel, compactClientStream, billingModel, upstreamModel, reasoningEffort, serviceTier, startTime, deepSeekCompact)
@@ -361,7 +376,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 		c.Writer.Flush()
 	}
 
-	scan := s.scanCCStream(resp, "openai responses chat fallback", requestID, startTime, account, upstreamModel, func(chunk *apicompat.ChatCompletionsChunk) {
+	scan := s.scanCCStream(c.Request.Context(), resp, "openai responses chat fallback", requestID, startTime, account, upstreamModel, func(chunk *apicompat.ChatCompletionsChunk) {
 		writeEvents(apicompat.ChatCompletionsChunkToResponsesEvents(chunk, state))
 	})
 

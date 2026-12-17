@@ -79,6 +79,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	clientDisconnected := false
 	sawDone := false
 	sawTerminalEvent := false
+	var failureRules openAIStreamRuleState
 	sawFailedEvent := false
 	successfulTerminalEvent := false
 	sawResponseFailedEvent := false
@@ -403,6 +404,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			} else if eventType == "error" {
 				failureEnvelopeMessage = extractOpenAISSEErrorMessage(dataBytes)
 				isFailureEnvelope = openAIStreamFailureIsExplicitlyRetryable(dataBytes, failureEnvelopeMessage)
+				if !isFailureEnvelope {
+					failureRules.apply(s, c, account, dataBytes, mappedModel)
+				}
 			}
 			if isFailureEnvelope {
 				sawResponseFailedEvent = eventType == "response.failed"
@@ -427,11 +431,8 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				}
 				clientHadSemanticOutput := openAIStreamClientOutputStarted(c, clientOutputStarted)
 				if !clientHadSemanticOutput {
-					if compactErr := s.newOpenAICompactFallbackSignal(c, dataBytes, failedMessage); compactErr != nil {
-						return resultWithUsage(), compactErr
-					}
 					if handledErr, handled := s.handleOpenAIResponseFailedBeforeOutput(
-						c, account, true, upstreamRequestID, dataBytes, failedMessage, resp.Header, mappedModel,
+						c, account, true, upstreamRequestID, dataBytes, failedMessage, resp.Header, mappedModel, &failureRules,
 					); handled {
 						if handledErr != nil {
 							return resultWithUsage(), handledErr
@@ -439,7 +440,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 						return resultWithUsage(), fmt.Errorf("upstream response failed")
 					}
 				} else {
-					s.applyOpenAIStreamFailureTempUnschedRules(c, account, dataBytes, mappedModel)
+					failureRules.apply(s, c, account, dataBytes, mappedModel)
 					if openAIStreamFailureIsExplicitlyRetryable(dataBytes, failedMessage) {
 						s.applyOpenAICapacityModelCooldownForRequest(c, account, dataBytes, mappedModel)
 						s.recordOpenAIStreamUpstreamError(c, account, true, upstreamRequestID, openAIStreamFailedAfterOutputKind, dataBytes, failedMessage)

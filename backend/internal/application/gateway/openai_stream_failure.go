@@ -10,7 +10,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
-	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -162,38 +161,39 @@ func (s *OpenAIGatewayService) handleOpenAIResponseFailedBeforeOutput(
 	payload []byte,
 	message string,
 	responseHeaders http.Header,
-	canonicalModel ...string,
+	canonicalModel string,
+	rules *openAIStreamRuleState,
 ) (error, bool) {
 	if denied := openAIEventWorkspaceIPFailure(account, payload, responseHeaders); denied != nil {
 		return denied, true
 	}
-	if compactErr := s.newOpenAICompactFallbackSignal(c, payload, message); compactErr != nil {
-		return compactErr, true
-	}
 	if _, policy := openAIUpstreamPolicyErrorDetails(payload); policy {
 		s.recordOpenAIStreamUpstreamError(c, account, passthrough, upstreamRequestID, "http_error", payload, message)
 		return nil, false // The streaming caller forwards the terminal event.
+	}
+	if compactErr := s.newOpenAICompactFallbackSignal(c, payload, message); compactErr != nil {
+		return compactErr, true
 	}
 	if openAIHTTPToolResultRetry(c, account, payload) {
 		ctx := context.Background()
 		if c != nil && c.Request != nil {
 			ctx = c.Request.Context()
 		}
-		return s.toolResultFailover(ctx, c, account, responseHeaders, payload, appscheduler.FirstRequestedModel(canonicalModel)), true
+		return s.toolResultFailover(ctx, c, account, responseHeaders, payload, canonicalModel), true
 	}
-	if account != nil {
-		s.applyOpenAIStreamFailureTempUnschedRules(c, account, payload, appscheduler.FirstRequestedModel(canonicalModel))
-	}
+	ruleMatched := rules.apply(s, c, account, payload, canonicalModel)
 	if account != nil && openAIResponseFailureShouldFailover(payload, message) {
 		failover := s.newOpenAIStreamFailoverError(
 			c, account, passthrough, upstreamRequestID, payload, message, responseHeaders,
 		)
-		if gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(payload) {
+		if ruleMatched {
+			failover.RetryableOnSameAccount = false
+		} else if gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(payload) {
 			ctx := context.Background()
 			if c != nil && c.Request != nil {
 				ctx = c.Request.Context()
 			}
-			if s.applyOpenAICapacityModelCooldown(ctx, account, http.StatusServiceUnavailable, payload, appscheduler.FirstRequestedModel(canonicalModel)) {
+			if s.applyOpenAICapacityModelCooldown(ctx, account, http.StatusServiceUnavailable, payload, canonicalModel) {
 				failover.RetryableOnSameAccount = false
 			}
 		}

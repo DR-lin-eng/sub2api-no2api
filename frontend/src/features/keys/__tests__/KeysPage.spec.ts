@@ -379,6 +379,33 @@ describe('user KeysView column settings', () => {
     vi.useRealTimers()
   })
 
+  it.each([
+    ['claudeCode', 'claude'], ['geminiCli', 'gemini'], ['codexHttp', 'codex']
+  ])('offers %s on composite keys with the selected transport', async (label, app) => {
+    const row = { ...createApiKey(), group_id: 3, group: { id: 3, name: 'Mixed', platform: 'composite' } }
+    listKeys.mockResolvedValueOnce({ items: [row], total: 1, page: 1, page_size: 20, pages: 1 })
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const wrapper = await mountView()
+    try {
+      await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
+      expect(open).not.toHaveBeenCalled()
+      expect(wrapper.text()).not.toContain('keys.ccsClientSelect.codexWebSocket')
+      await getButtonByText(wrapper, `keys.ccsClientSelect.${label}`).trigger('click')
+      expect(open).toHaveBeenCalledTimes(1)
+      const query = new URL(String(open.mock.calls[0][0])).searchParams
+      expect(query.get('app')).toBe(app)
+      expect(query.get('apiKey')).toBe(row.key)
+      if (app === 'codex') {
+        expect(JSON.parse(atob(query.get('config')!)).config).toContain('supports_websockets = false')
+      } else {
+        expect(query.has('config')).toBe(false)
+      }
+    } finally {
+      wrapper.unmount()
+      open.mockRestore()
+    }
+  })
+
   it('uses the default API key columns with low-frequency columns hidden', async () => {
     const wrapper = await mountView()
 

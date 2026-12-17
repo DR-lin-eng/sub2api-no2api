@@ -1,18 +1,28 @@
 package accounts
 
 import (
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 )
 
 func (s *AccountTestService) appendClineRecommendedModels(listReq *http.Request, account *domain.Account, models []string, remainingBytes int) []string {
+	combined := s.clineModelIDs(listReq, account, models, remainingBytes)
+	merged := protocol.DedupeAndSortModelIDs(combined)
+	if len(merged) > modelcatalog.MaxModels {
+		return protocol.DedupeAndSortModelIDs(models)
+	}
+	return merged
+}
+
+func (s *AccountTestService) clineModelIDs(listReq *http.Request, account *domain.Account, models []string, remainingBytes int) []string {
 	if account == nil || account.Platform != domain.PlatformCline || listReq == nil || listReq.URL == nil ||
 		!strings.EqualFold(strings.TrimSuffix(listReq.URL.Hostname(), "."), "api.cline.bot") || remainingBytes <= 0 {
 		return models
@@ -26,7 +36,10 @@ func (s *AccountTestService) appendClineRecommendedModels(listReq *http.Request,
 		if err != nil {
 			return models
 		}
-		target, _ = url.Parse(validated)
+		target, err = url.Parse(validated)
+		if err != nil {
+			return models
+		}
 	}
 	req := listReq.Clone(listReq.Context())
 	req.URL, req.Host = target, target.Host
@@ -41,24 +54,26 @@ func (s *AccountTestService) appendClineRecommendedModels(listReq *http.Request,
 	if err != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 || int64(len(body)) > limit {
 		return models
 	}
-	var payload struct {
-		ClinePass []struct {
-			ID string `json:"id"`
-		} `json:"clinePass"`
-		Free []struct {
-			ID string `json:"id"`
-		} `json:"free"`
+	type clineRecommendedModel struct {
+		ID string `json:"id"`
 	}
-	if jsonx.Unmarshal(body, &payload) != nil || len(models)+len(payload.ClinePass)+len(payload.Free) > modelcatalog.MaxModels {
+	var payload struct {
+		ClinePass []clineRecommendedModel `json:"clinePass"`
+		Free      []clineRecommendedModel `json:"free"`
+	}
+	if jsonx.Unmarshal(body, &payload) != nil {
 		return models
 	}
-	merged := make([]string, 0, len(models)+len(payload.ClinePass)+len(payload.Free))
-	merged = append(merged, models...)
-	for _, entry := range payload.ClinePass {
-		merged = append(merged, entry.ID)
+	if len(payload.ClinePass)+len(payload.Free) > modelcatalog.MaxModels {
+		return models
 	}
-	for _, entry := range payload.Free {
-		merged = append(merged, entry.ID)
+	// Never let a malformed optional ID invalidate the primary snapshot.
+	for _, group := range [][]clineRecommendedModel{payload.ClinePass, payload.Free} {
+		for _, entry := range group {
+			if id := strings.TrimSpace(entry.ID); modelcatalog.ValidID(id) {
+				models = append(models, id)
+			}
+		}
 	}
-	return protocol.DedupeAndSortModelIDs(merged)
+	return models
 }

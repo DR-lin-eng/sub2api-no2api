@@ -1,31 +1,18 @@
 package gateway
 
 import (
-	"context"
 	"net/http"
-	"time"
 
-	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/gin-gonic/gin"
 )
 
-func (s *OpenAIGatewayService) applyCompatStreamTerminalAccountError(c *gin.Context, account *domain.Account, payload []byte, message string, headers http.Header, model string) {
-	if s == nil || account == nil || gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(payload) {
-		return
+// Keep protocol conversion separate from account policy. A model or account
+// already cooled by the terminal frame may not be retried on this attempt.
+func (s *OpenAIGatewayService) compatStreamFailover(c *gin.Context, account *domain.Account, requestID string, payload []byte, message string, headers http.Header, blocked bool) *domain.UpstreamFailoverError {
+	failure := s.newOpenAIStreamFailoverError(c, account, false, requestID, payload, message, headers)
+	if blocked {
+		failure.RetryableOnSameAccount = false
 	}
-	if s.applyOpenAIStreamFailureTempUnschedRules(c, account, payload, model) {
-		return
-	}
-	status := OpenAIStreamFailedEventSemanticStatus(payload, message)
-	if status != http.StatusUnauthorized && status != http.StatusForbidden && status != http.StatusTooManyRequests {
-		return
-	}
-	ctx := context.Background()
-	if c != nil && c.Request != nil {
-		ctx = context.WithoutCancel(c.Request.Context())
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	s.handleOpenAIAccountUpstreamError(ctx, account, status, headers, openAIStreamFailedEventPassthroughBody(payload, message), model)
+	return failure
 }
