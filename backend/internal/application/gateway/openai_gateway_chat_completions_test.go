@@ -397,6 +397,11 @@ func TestForwardAsChatCompletions_OAuthDoesNotInjectDefaultInstructions(t *testi
 
 func forwardOAuthChatCompletionsForUpstreamBody(t *testing.T, body []byte) []byte {
 	t.Helper()
+	return forwardOAuthChatCompletionsForMappedModel(t, body, "gpt-5.4")
+}
+
+func forwardOAuthChatCompletionsForMappedModel(t *testing.T, body []byte, model string) []byte {
+	t.Helper()
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -421,7 +426,7 @@ func forwardOAuthChatCompletionsForUpstreamBody(t *testing.T, body []byte) []byt
 		},
 	}
 
-	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, body, "", "gpt-5.4")
+	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, body, "", model)
 	require.Error(t, err)
 	require.Nil(t, result)
 	require.NotEmpty(t, upstream.LastBody)

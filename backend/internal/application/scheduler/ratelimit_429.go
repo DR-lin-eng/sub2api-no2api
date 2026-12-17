@@ -33,19 +33,21 @@ func (s *RateLimitService) Handle429(ctx context.Context, account *domain.Accoun
 	if account.IsShadow() {
 		return
 	}
-	if s.cooldownZhipuQuotaToStatedReset(ctx, account, responseBody) {
-		return
-	}
 	if s.handleOllamaCloudUsage429(ctx, account, headers) {
 		return
 	}
-	if account.GetCodingPlanProvider() != "" &&
-		cnProviderResponseIndicatesFrequencyLimit(responseBody) &&
-		!cnProviderQuotaSnapshotNearExhausted(account, cnFrequencyLimitQuotaGuardPercent) {
-		// This is burst throttling, not exhausted rolling quota. Reuse the
-		// existing configurable short 429 cooldown and account state owner.
-		s.apply429FallbackRateLimit(ctx, account, "cn_frequency_limit", requestedModel)
-		return
+	if provider := account.GetCodingPlanProvider(); provider != "" {
+		if provider == domain.PlatformZhipu && s.cooldownZhipuQuotaToStatedReset(ctx, account, responseBody) {
+			return
+		}
+		if cnProviderResponseIndicatesFrequencyLimit(responseBody) &&
+			!cnProviderQuotaSnapshotNearExhausted(account, cnFrequencyLimitQuotaGuardPercent) {
+			s.apply429FallbackRateLimit(ctx, account, "cn_frequency_limit", requestedModel)
+			return
+		}
+		if s.cooldownCodingPlan429ToSnapshot(ctx, account, provider) {
+			return
+		}
 	}
 	// 1. OpenAI 平台：优先尝试解析 x-codex-* 响应头（用于 rate_limit_exceeded）
 	if account.Platform == domain.PlatformOpenAI {

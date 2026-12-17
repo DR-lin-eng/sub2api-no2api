@@ -27,7 +27,7 @@ func WithNonStreamDisconnectDrain(ctx context.Context, timeout time.Duration) (c
 		return ctx, nil
 	}
 	d := &NonStreamDisconnectDrain{Timeout: timeout}
-	d.upstream, d.cancel = context.WithCancel(context.WithoutCancel(ctx))
+	d.upstream, d.cancel = context.WithCancel(context.Background())
 	d.stop = context.AfterFunc(ctx, func() {
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -48,14 +48,19 @@ func NonStreamDisconnectDrainFromContext(ctx context.Context) *NonStreamDisconne
 	return d
 }
 
+// Embed the request-wide cancellation lifecycle so transport children can
+// register with it directly. Only the per-attempt context supplies user values.
 type nonStreamUpstreamContext struct {
 	context.Context
-	lifecycle context.Context
+	values context.Context
 }
 
-func (c nonStreamUpstreamContext) Deadline() (time.Time, bool) { return c.lifecycle.Deadline() }
-func (c nonStreamUpstreamContext) Done() <-chan struct{}       { return c.lifecycle.Done() }
-func (c nonStreamUpstreamContext) Err() error                  { return c.lifecycle.Err() }
+func (c nonStreamUpstreamContext) Value(key any) any {
+	if v := c.Context.Value(key); v != nil {
+		return v
+	}
+	return c.values.Value(key)
+}
 
 // DetachNonStreamUpstreamContext keeps attempt values and the request-wide drain bound.
 // Already-canceled admission and retries continue to observe their cancellation.
@@ -64,7 +69,7 @@ func DetachNonStreamUpstreamContext(ctx context.Context) context.Context {
 	if d == nil || ctx.Err() != nil {
 		return ctx
 	}
-	return nonStreamUpstreamContext{Context: context.WithoutCancel(ctx), lifecycle: d.upstream}
+	return nonStreamUpstreamContext{Context: d.upstream, values: context.WithoutCancel(ctx)}
 }
 
 func (d *NonStreamDisconnectDrain) DisconnectedAt() (time.Time, bool) {

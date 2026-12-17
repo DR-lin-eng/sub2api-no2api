@@ -1082,10 +1082,11 @@ func extractSystemMessagesFromInputWithOptions(reqBody map[string]any, omitPromo
 			continue
 		}
 		if role == "system" && keepSystemInInput {
-			m["role"] = "developer"
-			filteredInput = append(filteredInput, item)
+			// The role changes, but mixed text/image content still needs the
+			// same split as a caller-provided developer message.
+			role = "developer"
+			m["role"] = role
 			modified = true
-			continue
 		}
 
 		instructionContent, imageContent, hasInstruction, hasImage := splitCodexInstructionContent(m["content"])

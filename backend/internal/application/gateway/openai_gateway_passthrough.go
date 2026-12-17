@@ -1,11 +1,9 @@
 package gateway
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -16,7 +14,6 @@ import (
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -92,12 +89,16 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		if IsOpenAIDispatchStopped(err) {
 			return result, err
 		}
-		if signal, ok := asOpenAICompactFallbackSignal(err); ok {
+		if signal, ok := asOpenAICompactFallbackSignal(err); ok && !gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
+			// Legacy /compact already selected its compact model inside the
+			// attempt. Comparing the original client body would resend it.
 			retryBody, fallbackModel, retry := s.prepareOpenAICompactFallbackRetry(
 				ctx, c, account, reqModel, body, http.StatusBadRequest, signal.message, signal.payload, compactModelFallbackRetried,
 			)
 			if retry {
 				body = retryBody
+				attemptImageIntentInvalidated = true
+				reasoningEffort = extractOpenAIReasoningEffortFromBody(body, fallbackModel, reqModel)
 				compactModelFallbackRetried = true
 				logger.LegacyPrintf("service.openai_gateway", "[OpenAI passthrough] retrying compact request with fallback model: %s", fallbackModel)
 				continue
@@ -176,7 +177,10 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	replaySafe bool,
 ) (*domain.OpenAIForwardResult, error) {
 	upstreamPassthroughModel := ""
-	if gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
+	if *compactModelFallbackRetried {
+		// A streamed retry re-enters this function with the rewritten body.
+		upstreamPassthroughModel = strings.TrimSpace(gjson.GetBytes(body, "model").String())
+	} else if gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
 		compactMappedModel := s.resolveOpenAICompactFallbackModel(account, reqModel)
 		if compactMappedModel != "" && compactMappedModel != reqModel {
 			nextBody, setErr := sjson.SetBytes(body, "model", compactMappedModel)
@@ -473,24 +477,24 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 			return nil, ctxErr
 		}
 
-		// Peek only to identify an invalid task. Restore the body so the existing
-		// passthrough error handling sees the same response after recovery fails.
-		probeBody := s.readUpstreamErrorBody(resp)
-		_ = resp.Body.Close()
+		// Keep a bounded replayable error body for the ordinary handler.
+		probeBody, upstreamMsg, complete := s.readOpenAIUpstreamErrorWithCompleteness(resp)
 		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, probeBody); denied != nil {
 			return nil, denied
 		}
 		if resp.StatusCode >= 500 && openAIHTTPToolResultRetry(c, account, probeBody) {
 			return nil, s.toolResultFailover(ctx, c, account, resp.Header, probeBody, reqModel)
 		}
-		resp.Body = io.NopCloser(bytes.NewReader(probeBody))
 		if retryBody, fallbackModel, retry := s.prepareOpenAICompactFallbackRetry(
-			ctx, c, account, reqModel, body, resp.StatusCode,
-			strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(probeBody)),
-			probeBody, *compactModelFallbackRetried,
+			ctx, c, account, reqModel, body, resp.StatusCode, upstreamMsg, probeBody, *compactModelFallbackRetried || !complete,
 		); retry {
 			body = retryBody
 			upstreamPassthroughModel = fallbackModel
+			reasoningEffort = extractOpenAIReasoningEffortFromBody(body, fallbackModel, reqModel)
+			reasoningEffortValue = ""
+			if reasoningEffort != nil {
+				reasoningEffortValue = *reasoningEffort
+			}
 			*compactModelFallbackRetried = true
 			continue
 		}
@@ -541,6 +545,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 		)
 		if err != nil {
 			if result != nil && openAIResponseHasReportedUsage(result.usage) {
+				if _, compact := asOpenAICompactFallbackSignal(err); compact {
+					return nil, fmt.Errorf("compact stream reported usage before failure: %s", err)
+				}
 				var failover *domain.UpstreamFailoverError
 				if errors.As(err, &failover) && failover.Reason == openAIHTTP200GenericFailureReason {
 					failover.Reason = ""

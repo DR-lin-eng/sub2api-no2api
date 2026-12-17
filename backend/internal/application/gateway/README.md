@@ -12,6 +12,7 @@
 | 转发阶段 | `openai_gateway_forward*.go`、`gateway_forward*.go` |
 | OpenAI Responses 自动透传 | `openai_gateway_passthrough.go` 持有请求编排；`openai_gateway_passthrough_request.go` 构建上游请求；`openai_gateway_passthrough_stream.go`、`_stream_support.go`、`_stream_errors.go` 分别处理流转发、事件状态与失败映射；`_nonstream.go`、`_errors.go`、`_headers.go` 处理聚合响应、错误响应和头部策略 |
 | HTTP/SSE 单次尝试 | `openai_gateway_forward_http.go`、`openai_gateway_stream*.go` |
+| Chat Completions 回程 | `openai_gateway_chat_completions.go` 处理流式事件，`openai_gateway_chat_completions_buffered.go` 聚合非流式 JSON，`openai_stream_rule.go` 按本次尝试的原始错误帧执行停调策略 |
 | WS 入口与逐轮编排 | `openai_ws_forwarder_ingress*.go`、`openai_ws_forwarder_v2*.go` |
 | App / 原生 Images | `openai_images*.go` |
 | Astra 请求与推理上限 | `openai_gpt63_request.go`、`openai_reasoning_effort_policy.go` |

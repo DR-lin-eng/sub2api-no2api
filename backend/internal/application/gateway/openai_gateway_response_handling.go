@@ -180,18 +180,14 @@ func (s *OpenAIGatewayService) handleSSEToJSONWithAccount(
 			failedMessage = "Upstream response failed"
 		}
 		if !openAIResponseFailureHasSemanticOutput(bodyText, failurePayload) {
-			if compactErr := s.newOpenAICompactFallbackSignal(c, failurePayload, failedMessage); compactErr != nil {
-				return nil, compactErr
-			}
-		}
-		if !openAIResponseFailureHasSemanticOutput(bodyText, failurePayload) {
 			if handledErr, handled := s.handleOpenAIResponseFailedBeforeOutput(
 				c, account, passthrough, strings.TrimSpace(resp.Header.Get("x-request-id")),
-				failurePayload, failedMessage, resp.Header, mappedModel,
+				failurePayload, failedMessage, resp.Header, mappedModel, nil,
 			); handled {
 				return nil, handledErr
 			}
 		} else {
+			s.applyCompatStreamTerminalAccountError(c, account, failurePayload, mappedModel)
 			s.applyOpenAICapacityModelCooldownForRequest(c, account, failurePayload, mappedModel)
 			// The body is buffered for stream=false, but an earlier semantic delta
 			// still means the request cannot be replayed safely.  Keep the normal

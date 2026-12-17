@@ -15,6 +15,7 @@ var cnFrequencyLimitMarkers = []string{
 	"访问频率",
 	"请求过于频繁",
 	"请求太频繁",
+	"请求过多",
 	"too many requests",
 	"rate limit exceeded",
 	"rate_limit_exceeded",

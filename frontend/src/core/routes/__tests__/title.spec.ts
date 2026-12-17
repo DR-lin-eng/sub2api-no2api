@@ -47,3 +47,17 @@ describe('resolveRouteDocumentTitle', () => {
     ])).toBe('账号调度器 - EzouAPI')
   })
 })
+
+it('uses a neutral payment result title for every outcome', async () => {
+  const { default: router } = await import('@/core/routes')
+  const route = router.getRoutes().find(record => record.name === 'PaymentResult')
+  expect(route?.meta.titleKey).toBe('payment.result.title')
+  const locales = await Promise.all([
+    import('@/core/i18n/locales/en/misc'), import('@/core/i18n/locales/zh/misc')
+  ])
+  for (const locale of locales) {
+    const result = locale.default.payment.result
+    expect(result.title.trim().length).toBeGreaterThan(0)
+    expect([result.success, result.subscriptionSuccess, result.failed, result.processing]).not.toContain(result.title)
+  }
+})

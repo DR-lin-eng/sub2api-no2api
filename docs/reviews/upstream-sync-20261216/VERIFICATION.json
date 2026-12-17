@@ -31,7 +31,7 @@
   "integrated_candidate_same_database_smoke": "passed on one PostgreSQL 18/Redis 7 database. Baseline and integrated candidate healthy together, candidate-only healthy, baseline rollback healthy. schema_migrations remained at 346 rows and users at 1. The first readiness probe immediately after restart received connection refused, then the next /ready check returned HTTP 200 and Docker health was healthy.",
   "project_pr295_checks": "merged; GitHub status checks completed with no failures. CI, backend, frontend, security, and Docker checks succeeded; publish-docs was skipped.",
   "integrated_candidate_image_id": "sha256:0ebc90900dfcf57e4532e7aba94310ce5f4b38cb9dc377e01dd2ed6548848916",
-  "pr296_head": "50f09d22d3b225a31ba5ad345bac198c2fb19147",
+  "pr296_head": "aa86c89c38899f0b4b3b7d0a7e2c96cc3813d60f",
   "pr296_checks": "passed on PR-triggered run 49875095036 and push-triggered run 49875079266 for final head aa86c89c38899f0b4b3b7d0a7e2c96cc3813d60f: backend unit, integration and race, frontend shards, frontend lint/typecheck, golangci-lint, shell, security scans, and Docker image build.",
   "pr296_initial_ci_failures": "run 49867492486 initially exposed the testutil missing time import and a storage-unavailable Vitest stub that was unstable under CI workers. Both were fixed in 50f09d22d and the latest checks passed.",
   "final_candidate_push_ci": "passed on PR head aa86c89c38899f0b4b3b7d0a7e2c96cc3813d60f and merge commit b99f3c4fbae0865ad451a9e4b753b1fb0ef8405b",

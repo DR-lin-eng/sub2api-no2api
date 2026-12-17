@@ -43,3 +43,38 @@ func TestNonStreamDisconnectDrainStopsWhenHandlerFinishes(t *testing.T) {
 		t.Fatal("handler cleanup did not cancel detached upstream work")
 	}
 }
+
+func BenchmarkNonStreamDisconnectDrainTransport(b *testing.B) {
+	parent, cancel := context.WithCancel(b.Context())
+	defer cancel()
+	b.ReportAllocs()
+	for b.Loop() {
+		ctx, drain := WithNonStreamDisconnectDrain(parent, 30*time.Minute)
+		upstream := DetachNonStreamUpstreamContext(ctx)
+		// Transports derive a child context for the actual exchange.
+		_, stop := context.WithCancelCause(upstream)
+		stop(nil)
+		drain.Stop()
+	}
+}
+
+func TestNonStreamDisconnectDrainTransportChild(t *testing.T) {
+	parent, cancel := context.WithCancel(t.Context())
+	ctx, drain := WithNonStreamDisconnectDrain(parent, time.Minute)
+	defer drain.Stop()
+	type key struct{}
+	upstream := DetachNonStreamUpstreamContext(context.WithValue(ctx, key{}, "attempt"))
+	child, stop := context.WithCancel(upstream)
+	require.Equal(t, "attempt", child.Value(key{}))
+	defer stop()
+	cancel()
+	require.NoError(t, child.Err())
+	require.ErrorIs(t, DetachNonStreamUpstreamContext(ctx).Err(), context.Canceled, "admission stays canceled")
+	drain.Stop()
+	select {
+	case <-child.Done():
+		require.ErrorIs(t, context.Cause(child), context.Canceled)
+	case <-time.After(time.Second):
+		t.Fatal("transport child outlived cleanup")
+	}
+}

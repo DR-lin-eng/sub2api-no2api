@@ -180,3 +180,33 @@ func TestForwardAsAnthropic_BufferedResponseFailed_Failover(t *testing.T) {
 	var failoverErr *domain.UpstreamFailoverError
 	require.True(t, errors.As(err, &failoverErr), "rate_limit_error should trigger UpstreamFailoverError for failover, got: %T: %v", err, err)
 }
+
+func TestAnthropicBridgeInterruptionAfterContent(t *testing.T) {
+	const partial = "data: " + `{"type":"response.created","response":{"id":"resp_interrupted","model":"gpt-5.4","status":"in_progress","output":[]}}` + "\n\ndata: " + `{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"partial"}` + "\n\n"
+	for _, tc := range []struct {
+		name, tail string
+		err        error
+		keepalive  int
+	}{
+		{"EOF", "", io.EOF, 0}, {"DONE", "data: [DONE]\n\n", io.EOF, 15}, {"read error", "", io.ErrUnexpectedEOF, 0}, {"async read error", "", io.ErrUnexpectedEOF, 15},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"model":"gpt-5.4","max_tokens":32,"messages":[{"role":"user","content":"hello"}],"stream":true}`)
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
+			cfg := rawChatCompletionsTestConfig()
+			cfg.Gateway.StreamKeepaliveInterval = tc.keepalive
+			svc := &OpenAIGatewayService{cfg: cfg, httpUpstream: &testutil.HttpUpstreamRecorder{Resp: &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: &openAIChatStreamReadErrorCloser{payload: []byte(partial + tc.tail), err: tc.err}}}}
+			_, err := svc.ForwardAsAnthropic(t.Context(), c, rawChatCompletionsTestAccount(), body, "", "")
+			require.Error(t, err)
+			var failover *domain.UpstreamFailoverError
+			require.NotErrorAs(t, err, &failover)
+			out := rec.Body.String()
+			require.Contains(t, out, `"text":"partial"`)
+			require.NotContains(t, out, "event: message_stop")
+			require.Equal(t, 1, strings.Count(out, "event: error"))
+			require.Contains(t, out, `"type":"api_error"`)
+		})
+	}
+}

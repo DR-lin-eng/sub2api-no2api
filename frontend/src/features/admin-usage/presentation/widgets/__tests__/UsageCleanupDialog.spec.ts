@@ -3,10 +3,12 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import UsageCleanupDialog from '@/features/admin-usage/presentation/widgets/UsageCleanupDialog.vue'
 import Pagination from '@/common/widgets/data/Pagination.vue'
 
-const { listCleanupTasks, showError } = vi.hoisted(() => ({ listCleanupTasks: vi.fn(), showError: vi.fn() }))
+const { listCleanupTasks, createCleanupTask, showError } = vi.hoisted(() => ({
+  listCleanupTasks: vi.fn(), createCleanupTask: vi.fn(), showError: vi.fn()
+}))
 vi.mock('@/features/admin-usage/presentation/widgets/UsageFilters.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('@/features/admin-usage/data/datasources/adminUsageDatasource', () => ({ listCleanupTasks }))
-vi.mock('@/core/stores/appStore', () => ({ useAppStore: () => ({ showError }) }))
+vi.mock('@/features/admin-usage/data/datasources/adminUsageDatasource', () => ({ listCleanupTasks, createCleanupTask }))
+vi.mock('@/core/stores/appStore', () => ({ useAppStore: () => ({ showError, showSuccess: vi.fn() }) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 enableAutoUnmount(afterEach)
 beforeEach(() => { vi.clearAllMocks(); vi.spyOn(console, 'error').mockImplementation(() => {}) })
@@ -53,6 +55,47 @@ describe('cleanup task pagination', () => {
     expect(scope).toContain('#4')
     expect(scope).not.toContain('compaction')
     expect(scope).not.toContain('upstreamModelAudit')
+  })
+
+  it('submits exactly the edited scope shown in the confirmation', async () => {
+    listCleanupTasks.mockResolvedValue(page(1))
+    const wrapper = mount(UsageCleanupDialog, {
+      props: {
+        show: false, startDate: '2026-09-01', endDate: '2026-09-02',
+        filters: { model: 'private', request_type: 'sync', native_compaction_v2: true, billing_mode: 'token' }
+      },
+      global: { stubs: {
+        BaseDialog: { template: '<div><slot/><slot name="footer"/></div>' },
+        UsageFilters: {
+          props: ['mode', 'modelValue', 'modelOptions'],
+          template: `<button class="edit" @click="$emit('update:modelValue', { ...modelValue, model: 'edited', request_type: 'ws_v2', billing_type: 0 })">{{ mode }} {{ modelOptions }}</button>`
+        },
+        ConfirmDialog: {
+          props: ['show'],
+          template: `<button v-if="show" class="confirm" @click="$emit('confirm')"><slot /></button>`
+        },
+        Pagination: true
+      } }
+    })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(wrapper.get('.edit').text()).toContain('cleanup')
+    expect(wrapper.get('.edit').text()).toContain('private')
+    await wrapper.get('.edit').trigger('click')
+    await wrapper.get('.btn-danger').trigger('click')
+    const scope = wrapper.get('[data-test="cleanup-scope"]').text()
+    expect(wrapper.get('.confirm').text()).toBe(scope)
+    expect(scope).toContain('edited')
+    expect(scope).toContain('usage.ws')
+    expect(scope).toContain('admin.usage.billingTypeBalance')
+    await wrapper.get('.confirm').trigger('click')
+    expect(createCleanupTask).toHaveBeenCalledTimes(1)
+    const payload = createCleanupTask.mock.calls[0][0]
+    expect(payload).toEqual({
+      start_date: '2026-09-01', end_date: '2026-09-02', timezone: expect.any(String),
+      model: 'edited', request_type: 'ws_v2', stream: true, billing_type: 0
+    })
+    expect(scope).toContain(payload.timezone)
   })
 
   it.each(['success', 'failure'])('ignores an older page request that completes with %s', async (outcome) => {

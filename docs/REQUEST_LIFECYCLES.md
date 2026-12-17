@@ -12,6 +12,8 @@ OpenAI OAuth 模型请求在发送时通知后台额度同步服务：active 账
 
 网关实现入口在 `application/gateway`；`scheduler` 提供相同的账号快照、并发槽位和限流对象，`openaiws` 管理连接池与租约。入口转发和逐轮编排通过这些消费接口协作；用量继续交给 `billing` 的持久、幂等结算。OAuth 同步与定时刷新分别由 `upstream` 和 `tokenrefresh` 拥有；依赖装配保留原启动顺序。
 
+Anthropic 非流式转发在 `gateway.non_stream_client_disconnect_timeout` 大于零时保留已发出的上游请求和并发名额，断开后继续等待用量，直到转发结束或超时。取消后的新尝试仍受原请求取消约束。Chat SSE 的空闲超时只计算读取上游的等待时间。Responses、Chat 和 Messages 的流内错误用原始错误字段判断临时停调，已输出内容后不拼接其他账号的响应。压缩请求的模型回退同时检查当前账号的映射、错误状态、用量和输出边界。参见[复审与升级说明](reviews/upstream-sync-20261217/README.md)。
+
 ## API Key 模型请求
 
 典型入口包括 TypeSafe 原生非流式 `/v1/systemone`、`/v1/messages`、`/v1/responses`、`/v1/decisions`、`/v1/chat/completions`、`/v1beta/...` 以及无 `/v1` 的兼容别名。所有绑定在 `backend/internal/transport/http/server/routes/gateway.go`。

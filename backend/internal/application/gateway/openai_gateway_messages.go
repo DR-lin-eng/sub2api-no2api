@@ -732,7 +732,7 @@ func (s *OpenAIGatewayService) handleAnthropicCompactStreamingResponse(
 ) (*domain.OpenAIForwardResult, error) {
 	requestID := resp.Header.Get("x-request-id")
 
-	finalResponse, usage, acc, err := s.readOpenAICompatBufferedTerminalForAccount(account, resp, "openai messages compact buffered", requestID, c)
+	finalResponse, usage, acc, err := s.readOpenAICompatBufferedTerminalForAccount(account, resp, "openai messages compact buffered", requestID, nil, c)
 	if err != nil {
 		return nil, err
 	}
@@ -816,7 +816,9 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 ) (*domain.OpenAIForwardResult, error) {
 	requestID := resp.Header.Get("x-request-id")
 
-	finalResponse, usage, acc, err := s.readOpenAICompatBufferedTerminalForAccount(account, resp, "openai messages buffered", requestID, c)
+	// The typed compatibility response omits the upstream error status.
+	var failedFrame string
+	finalResponse, usage, acc, err := s.readOpenAICompatBufferedTerminalForAccount(account, resp, "openai messages buffered", requestID, &failedFrame, c)
 	if err != nil {
 		var readErr *openAICompatBufferedReadError
 		if errors.As(err, &readErr) && readErr != nil {
@@ -831,7 +833,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 	}
 
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
-		payload, _ := jsonx.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
+		payload := []byte(failedFrame)
 		if hit, code, msg := detectOpenAICyberPolicy(payload); hit {
 			MarkOpsCyberPolicy(c, CyberPolicyMark{
 				Code:            code,
@@ -850,8 +852,9 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 			return nil, fmt.Errorf("openai cyber_policy: %s", msg)
 		}
 		message := openAICompatFailedResponseMessage(finalResponse)
+		accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payload, upstreamModel)
 		if openAIStreamFailedEventShouldFailover(payload, message) {
-			return nil, s.newOpenAIStreamFailoverError(c, account, false, requestID, payload, message, resp.Header)
+			return nil, s.compatStreamFailover(c, account, requestID, payload, message, resp.Header, accountBlocked)
 		}
 		message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payload, message)
 		// 统一走语义状态推断 + body 归一化（与 /v1/responses 路径一致），
@@ -1428,7 +1431,7 @@ func (s *OpenAIGatewayService) runOpenAIAnthropicCompactFallbackResponsesRequest
 		return nil, domain.OpenAIUsage{}, requestID, fmt.Errorf("compact fallback upstream status %d: %s", resp.StatusCode, upstreamerror.SanitizeUpstreamErrorMessage(upstreamMsg))
 	}
 
-	finalResponse, usage, acc, err := s.readOpenAICompatBufferedTerminalForAccount(account, resp, "openai messages compact fallback", requestID)
+	finalResponse, usage, acc, err := s.readOpenAICompatBufferedTerminalForAccount(account, resp, "openai messages compact fallback", requestID, nil)
 	if err != nil {
 		return nil, usage, requestID, err
 	}
@@ -2062,7 +2065,7 @@ func (s *OpenAIGatewayService) ReadOpenAICompatBufferedTerminal(
 	requestID string,
 	contexts ...*gin.Context,
 ) (*apicompat.ResponsesResponse, domain.OpenAIUsage, *apicompat.BufferedResponseAccumulator, error) {
-	return s.readOpenAICompatBufferedTerminalForAccount(nil, resp, logPrefix, requestID, contexts...)
+	return s.readOpenAICompatBufferedTerminalForAccount(nil, resp, logPrefix, requestID, nil, contexts...)
 }
 
 func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
@@ -2070,6 +2073,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 	resp *http.Response,
 	logPrefix string,
 	requestID string,
+	failedFrame *string,
 	contexts ...*gin.Context,
 ) (*apicompat.ResponsesResponse, domain.OpenAIUsage, *apicompat.BufferedResponseAccumulator, error) {
 	var timingContext *gin.Context
@@ -2157,6 +2161,9 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 								usage = CopyOpenAIUsageFromResponsesUsage(event.Response.Usage)
 							}
 							captureOpenAIResponseServiceTier([]byte(payload), &usage)
+							if failedFrame != nil && strings.TrimSpace(event.Response.Status) == "failed" {
+								*failedFrame = payload
+							}
 							return event.Response, usage, acc, nil
 						}
 					}
@@ -2210,6 +2217,9 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 					usage = CopyOpenAIUsageFromResponsesUsage(event.Response.Usage)
 				}
 				captureOpenAIResponseServiceTier([]byte(payload), &usage)
+				if failedFrame != nil && strings.TrimSpace(event.Response.Status) == "failed" {
+					*failedFrame = payload
+				}
 				return event.Response, usage, acc, nil
 			}
 
@@ -2437,11 +2447,11 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				// Once Anthropic output has started, switching accounts would splice
 				// two model streams together. Surface a proper Anthropic error event
 				// instead of returning a failover error that the handler cannot retry.
+				accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payloadBytes, upstreamModel)
 				if !clientOutputStarted && openAIStreamFailedEventShouldFailover(payloadBytes, message) {
-					streamFailoverErr = s.newOpenAIStreamFailoverError(c, account, false, requestID, payloadBytes, message, resp.Header)
+					streamFailoverErr = s.compatStreamFailover(c, account, requestID, payloadBytes, message, resp.Header, accountBlocked)
 					return true
 				}
-				s.applyCompatStreamTerminalAccountError(c, account, payloadBytes, message, resp.Header, upstreamModel)
 				message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payloadBytes, message)
 				errStatus, errType, errMsg := http.StatusBadGateway, "api_error", message
 				// 统一走语义状态推断 + body 归一化（与 /v1/responses 路径一致），
@@ -2592,12 +2602,8 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		if readErr != nil {
 			s.recordOpenAIMessagesStreamUpstreamError(c, account, requestID, "stream_read_error", "OpenAI messages stream read error")
 		}
-		if clientOutputStarted {
-			_, _ = fmt.Fprint(c.Writer, buildAnthropicStreamErrorSSE("api_error", "Upstream stream interrupted"))
-			c.Writer.Flush()
-			return
-		}
-		writeAnthropicError(c, http.StatusBadGateway, "api_error", "Upstream stream interrupted")
+		_, _ = fmt.Fprint(c.Writer, buildAnthropicStreamErrorSSE("api_error", "Upstream stream interrupted"))
+		c.Writer.Flush()
 	}
 
 	// handleScanErr logs scanner errors if meaningful.

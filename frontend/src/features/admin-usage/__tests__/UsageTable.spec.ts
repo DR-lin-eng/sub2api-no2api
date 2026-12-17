@@ -546,6 +546,18 @@ describe('admin UsageTable tooltip', () => {
 
   it.each([
     {
+      name: 'Gemini thinking tier reported as base',
+      sent: 'gemini-4-neon-xhigh',
+      responseModel: 'models/gemini-4-neon',
+      expectedBadge: 'Possible version variant',
+    },
+    {
+      name: 'Gemini tier changed',
+      sent: 'gemini-4-neon-xhigh',
+      responseModel: 'gemini-4-neon-low',
+      expectedBadge: 'Different model',
+    },
+    {
       name: 'possible version variant',
       responseModel: 'gpt-5.5-2026-08-01',
       expectedBadge: 'Possible version variant',
@@ -555,14 +567,14 @@ describe('admin UsageTable tooltip', () => {
       responseModel: 'gpt-5.4',
       expectedBadge: 'Different model',
     },
-  ])('shows a compact upstream response audit marker for $name', ({ responseModel, expectedBadge }) => {
+  ])('shows a compact upstream response audit marker for $name', ({ sent = 'gpt-5.5', responseModel, expectedBadge }) => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [{
           request_id: `req-${responseModel}`,
           model: 'gpt-5.6-sol',
-          upstream_model: 'gpt-5.5',
-          model_mapping_chain: 'gpt-5.6-sol→gpt-5.5',
+          upstream_model: sent,
+          model_mapping_chain: `gpt-5.6-sol→${sent}`,
           upstream_response_model: responseModel,
           upstream_model_mismatch: true,
         }],
@@ -581,7 +593,7 @@ describe('admin UsageTable tooltip', () => {
 
     const text = wrapper.text()
     expect(text).toContain('gpt-5.6-sol')
-    expect(text).toContain('gpt-5.5')
+    expect(text).toContain(sent)
     expect(text).toContain(responseModel)
     expect(text).toContain(expectedBadge)
   })

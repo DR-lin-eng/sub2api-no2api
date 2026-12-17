@@ -148,18 +148,14 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSONWithAccount(
 			failedMessage = "Upstream response failed"
 		}
 		if !openAIResponseFailureHasSemanticOutput(bodyText, failurePayload) {
-			if compactErr := s.newOpenAICompactFallbackSignal(c, failurePayload, failedMessage); compactErr != nil {
-				return nil, compactErr
-			}
-		}
-		if !openAIResponseFailureHasSemanticOutput(bodyText, failurePayload) {
 			if handledErr, handled := s.handleOpenAIResponseFailedBeforeOutput(
 				c, account, true, strings.TrimSpace(resp.Header.Get("x-request-id")),
-				failurePayload, failedMessage, resp.Header, mappedModel,
+				failurePayload, failedMessage, resp.Header, mappedModel, nil,
 			); handled {
 				return nil, handledErr
 			}
 		} else {
+			s.applyCompatStreamTerminalAccountError(c, account, failurePayload, mappedModel)
 			s.applyOpenAICapacityModelCooldownForRequest(c, account, failurePayload, mappedModel)
 			s.recordOpenAIStreamUpstreamError(c, account, true, strings.TrimSpace(resp.Header.Get("x-request-id")), "http_error", failurePayload, failedMessage)
 			logger.LegacyPrintf("service.openai_gateway", "OpenAI passthrough non-streaming response.failed after semantic output; failover skipped: response already produced output")

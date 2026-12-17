@@ -37,3 +37,29 @@ func TestAppendClineRecommendedModelsOnlyForOfficialCline(t *testing.T) {
 	require.Equal(t, []string{"base-model"}, service.appendClineRecommendedModels(relay, account, []string{"base-model"}, 1<<20))
 	require.Len(t, upstream.Requests, 1)
 }
+
+func TestClineRecommendedModelCatalogFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra string
+		want        []string
+	}{
+		{"recommended", `{"clinePass":[{"id":"cline-pass/a"}],"free":[{"id":"free/b"},{"id":"base"}]}`, []string{"base", "cline-pass/a", "free/b"}},
+		{"malformed", `<html>bad gateway</html>`, []string{"base"}},
+		{"invalid supplemental ID", `{"free":[{"id":"invalid *"}]}`, []string{"base"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := func(raw string) *http.Response {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(raw))}
+			}
+			upstream := &testutil.HttpUpstreamRecorder{Responses: []*http.Response{response(`{"data":[{"id":"base"}]}`), response(tc.extra)}}
+			svc := &AccountTestService{cfg: upstreamModelSyncTestConfig(), httpUpstream: upstream}
+			account := &domain.Account{ID: 9, Platform: domain.PlatformCline, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"api_key": "fixture", "api_protocol": domain.APIProtocolAdaptive}}
+			models, err := svc.FetchUpstreamSupportedModels(t.Context(), account)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, models)
+			require.Len(t, upstream.Requests, 2)
+			require.Equal(t, "https://api.cline.bot/api/v1/models", upstream.Requests[0].URL.String())
+			require.Equal(t, "Bearer fixture", upstream.Requests[1].Header.Get("Authorization"))
+		})
+	}
+}

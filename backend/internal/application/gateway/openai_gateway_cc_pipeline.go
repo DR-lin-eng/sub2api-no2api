@@ -292,6 +292,7 @@ type ccStreamScanState struct {
 // emit 回调做各自的协议转换与写出。读错误按既有约定过滤 context 取消类噪声后
 // 记入 Warn 日志。
 func (s *OpenAIGatewayService) scanCCStream(
+	ctx context.Context,
 	resp *http.Response,
 	logPrefix string,
 	requestID string,
@@ -302,7 +303,7 @@ func (s *OpenAIGatewayService) scanCCStream(
 ) ccStreamScanState {
 	var st ccStreamScanState
 
-	streamReader, watchdog := guardChatStreamReads(resp.Body, resp.Body, s.cfg)
+	streamReader, watchdog := guardChatStreamReads(resp.Body, s.cfg)
 	if watchdog != nil {
 		defer watchdog.stop()
 	}
@@ -349,9 +350,8 @@ func (s *OpenAIGatewayService) scanCCStream(
 
 	if watchdog != nil && watchdog.didTimeout() {
 		st.Err = errAnthropicNativeStreamIdle
-		_ = resp.Body.Close()
-		if s.rateLimitService != nil && account != nil {
-			s.rateLimitService.HandleStreamTimeout(context.Background(), account, model)
+		if s.rateLimitService != nil && account != nil && ctx.Err() == nil {
+			s.rateLimitService.HandleStreamTimeout(ctx, account, model)
 		}
 	}
 	if err := scanner.Err(); err != nil {

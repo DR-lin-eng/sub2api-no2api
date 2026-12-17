@@ -603,3 +603,15 @@ func newAntigravityCompatService(cfg config.GatewayConfig, upstream ports.HTTPUp
 		nil,
 	)
 }
+
+func TestGeminiBillingHeaderScopedToDirectConversion(t *testing.T) {
+	body := []byte(`{"system":[{"type":"text","text":"x-anthropic-billing-header: fixture\r\nkeep this"},{"type":"text","text":"later\nx-anthropic-billing-header: normal text"}],"messages":[{"role":"user","content":"x-anthropic-billing-header: user text"}]}`)
+	const model = "gemini-2.5-flash"
+	direct, err := gatewayprotocol.ConvertClaudeMessagesToGeminiGenerateContent(body, model)
+	require.NoError(t, err)
+	require.Equal(t, "keep this\nlater\nx-anthropic-billing-header: normal text", gjson.GetBytes(direct, "systemInstruction.parts.0.text").String())
+	require.Equal(t, "x-anthropic-billing-header: user text", gjson.GetBytes(direct, "contents.0.parts.0.text").String())
+	unfiltered, err := gatewayprotocol.BuildGeminiGenerateContent(body, model, false, false, nil)
+	require.NoError(t, err)
+	require.Contains(t, gjson.GetBytes(unfiltered, "systemInstruction.parts.0.text").String(), "x-anthropic-billing-header: fixture")
+}

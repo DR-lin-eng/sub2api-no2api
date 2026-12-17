@@ -8,6 +8,7 @@ import (
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -27,7 +28,8 @@ func (e *openAICompactFallbackSignal) Error() string {
 
 func asOpenAICompactFallbackSignal(err error) (*openAICompactFallbackSignal, bool) {
 	var signal *openAICompactFallbackSignal
-	return signal, errors.As(err, &signal) && signal != nil
+	ok := errors.As(err, &signal)
+	return signal, ok && signal != nil
 }
 
 func isExplicitOpenAICompactRequest(c *gin.Context, body []byte) bool {
@@ -37,7 +39,15 @@ func isExplicitOpenAICompactRequest(c *gin.Context, body []byte) bool {
 }
 
 func (s *OpenAIGatewayService) newOpenAICompactFallbackSignal(c *gin.Context, payload []byte, message string) error {
-	if !isExplicitOpenAICompactRequest(c, payload) || !isOpenAICompactModelFailure(http.StatusBadRequest, message, payload) {
+	// An upstream error may echo input. Only the request can opt into a model switch.
+	if !gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) && !IsOpenAINativeCompactionV2(c) {
+		return nil
+	}
+	status := openAIStreamUpstreamErrorStatus(payload)
+	if status == 0 {
+		status = http.StatusBadRequest
+	}
+	if !isOpenAICompactModelFailure(status, message, payload) || openAIResponseFailureReportsUsage(payload) || openAIJSONFailureHasSemanticOutput(payload) {
 		return nil
 	}
 	return &openAICompactFallbackSignal{payload: append([]byte(nil), payload...), message: strings.TrimSpace(message)}
@@ -77,10 +87,16 @@ func accountServesGlobalOpenAICompactModel(account *domain.Account, model string
 }
 
 func isOpenAICompactModelFailure(statusCode int, message string, body []byte) bool {
+	if statusCode != http.StatusBadRequest && statusCode != http.StatusNotFound && statusCode != http.StatusRequestEntityTooLarge {
+		return false
+	}
+	if _, policy := openAIUpstreamPolicyErrorDetails(body); policy {
+		return false
+	}
 	if gatewayprotocol.IsOpenAIContextWindowError(message, body) {
 		return true
 	}
-	if statusCode != http.StatusBadRequest && statusCode != http.StatusNotFound {
+	if statusCode == http.StatusRequestEntityTooLarge {
 		return false
 	}
 	for _, value := range []string{
@@ -92,11 +108,18 @@ func isOpenAICompactModelFailure(statusCode int, message string, body []byte) bo
 	} {
 		value = strings.ToLower(strings.TrimSpace(value))
 		switch value {
-		case "model_not_found", "model_not_available", "unsupported_model", "invalid_model":
+		case "model_not_found", "model_not_available", "model_not_supported", "unsupported_model", "invalid_model":
 			return true
 		}
+		for _, phrase := range [...]string{"model not found", "model does not exist", "model is unavailable", "model is not available", "model is unsupported", "model is not supported", "unsupported model"} {
+			if strings.Contains(value, phrase) {
+				return true
+			}
+		}
+		// A named model may appear between subject and predicate. Do not
+		// misclassify feature errors such as "model output is not supported".
 		if (strings.HasPrefix(value, "the model ") || strings.HasPrefix(value, "model ")) &&
-			(strings.Contains(value, " does not exist") || strings.Contains(value, " was not found") || strings.Contains(value, " is unavailable") || strings.Contains(value, " is not available") || strings.Contains(value, " is unsupported") || strings.Contains(value, " is not supported")) {
+			(strings.Contains(value, " does not exist") || strings.Contains(value, " was not found") || strings.Contains(value, " is unavailable") || strings.Contains(value, " is not available")) {
 			return true
 		}
 	}
@@ -116,7 +139,10 @@ func (s *OpenAIGatewayService) prepareOpenAICompactFallbackRetry(
 	ctx context.Context, c *gin.Context, account *domain.Account, requestedModel string, body []byte,
 	statusCode int, message string, upstreamBody []byte, alreadyRetried bool,
 ) ([]byte, string, bool) {
-	if alreadyRetried || !isExplicitOpenAICompactRequest(c, body) || !isOpenAICompactModelFailure(statusCode, message, upstreamBody) {
+	if alreadyRetried || (ctx != nil && ctx.Err() != nil) || (c != nil && c.Request != nil && c.Request.Context().Err() != nil) ||
+		!isOpenAICompactModelFailure(statusCode, message, upstreamBody) ||
+		!isExplicitOpenAICompactRequest(c, body) || openAIStreamClientOutputStarted(c, false) ||
+		openAIResponseFailureReportsUsage(upstreamBody) || openAIJSONFailureHasSemanticOutput(upstreamBody) {
 		return body, "", false
 	}
 	fallback := s.resolveOpenAICompactFallbackModel(account, requestedModel)
@@ -128,7 +154,16 @@ func (s *OpenAIGatewayService) prepareOpenAICompactFallbackRetry(
 	if err != nil {
 		return body, "", false
 	}
-	retryBody, err = s.prepareGPT63HTTP(ctx, c, account, retryBody, fallback, false, nil)
+	// Preparation is speculative. A denied fallback must not write a second
+	// response over the original failure or bypass the target model's tier rules.
+	if account != nil && account.IsOpenAI() && openai.IsGPT63AstraModelSpelling(fallback) {
+		ceiling, overLimit := resolvedGPT63Ceiling(ctx, c)
+		retryBody, err = s.prepareGPT63(retryBody, fallback, ceiling, overLimit, true)
+		if err != nil {
+			return body, "", false
+		}
+	}
+	retryBody, err = s.ApplyOpenAIFastPolicyToBody(ctx, account, fallback, retryBody)
 	if err != nil || strings.EqualFold(strings.TrimSpace(gjson.GetBytes(retryBody, "model").String()), current) {
 		return body, "", false
 	}

@@ -14,7 +14,6 @@ import (
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	"github.com/gin-gonic/gin"
 )
 
@@ -82,23 +81,20 @@ func (f *openAIResponsesHTTPForward) run() (*domain.OpenAIForwardResult, error) 
 			}
 			return result, err
 		}
-		defer func() { _ = resp.Body.Close() }()
 		serviceTier := extractOpenAIServiceTierFromRequestBody(f.c, f.payload.body)
 		// Once accepted, keep the raw request for replay checks and release the decoded map.
 		f.payload.decoded = nil
 
 		response, err := f.collectResponse(resp)
+		_ = resp.Body.Close()
 		if err != nil {
-			if retry, retryErr := f.retryCompactModelFallback(resp, err); retryErr != nil {
-				return nil, retryErr
-			} else if retry {
-				_ = resp.Body.Close()
+			if signal, ok := asOpenAICompactFallbackSignal(err); ok && !openAIResponseHasReportedUsage(response.usage) &&
+				f.retryCompactModelFallback(http.StatusBadRequest, signal.message, signal.payload) {
 				continue
 			}
 			if retry, retryErr := f.service.retryOpenAIHTTP200Failure(f.ctx, f.c, f.account, f.payload.body, f.payload.canonicalTransportBody, response.usage, err); retryErr != nil {
 				return nil, retryErr
 			} else if retry {
-				_ = resp.Body.Close()
 				continue
 			}
 			return nil, err
@@ -180,9 +176,7 @@ func (f *openAIResponsesHTTPForward) send() (resp *http.Response, retry bool, er
 }
 
 func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response) (result *domain.OpenAIForwardResult, retry bool, err error) {
-	respBody := f.service.readUpstreamErrorBody(resp)
-	_ = resp.Body.Close()
-	resp.Body = io.NopCloser(bytes.NewReader(respBody))
+	respBody, upstreamMsg, complete := f.service.readOpenAIUpstreamErrorWithCompleteness(resp)
 
 	if denied := openAIWorkspaceIPFailure(f.account, resp.StatusCode, resp.Header, respBody); denied != nil {
 		return nil, false, denied
@@ -190,8 +184,6 @@ func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response)
 	if resp.StatusCode >= 500 && openAIHTTPToolResultRetry(f.c, f.account, respBody) {
 		return nil, false, f.service.toolResultFailover(f.ctx, f.c, f.account, resp.Header, respBody, f.payload.upstreamModel)
 	}
-	upstreamMsg := strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(respBody))
-	upstreamMsg = upstreamerror.SanitizeUpstreamErrorMessage(upstreamMsg)
 	upstreamCode := gatewayprotocol.ExtractUpstreamErrorCode(respBody)
 	if !f.authRecoveryTried && f.service.openAITokenProvider != nil &&
 		shouldRefreshOpenAIOAuth401(f.account, resp.StatusCode, respBody) {
@@ -205,12 +197,7 @@ func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response)
 			return nil, true, nil
 		}
 	}
-	if retry, retryErr := f.retryCompactModelFallback(resp, &openAICompactFallbackSignal{
-		payload: respBody,
-		message: upstreamMsg,
-	}); retryErr != nil {
-		return nil, false, retryErr
-	} else if retry {
+	if complete && f.retryCompactModelFallback(resp.StatusCode, upstreamMsg, respBody) {
 		return nil, true, nil
 	}
 	if f.distillation {
@@ -325,31 +312,25 @@ func (f *openAIResponsesHTTPForward) collectResponse(resp *http.Response) (opena
 	}, err
 }
 
-func (f *openAIResponsesHTTPForward) retryCompactModelFallback(resp *http.Response, err error) (bool, error) {
-	if f == nil || f.service == nil || err == nil {
-		return false, nil
-	}
-	signal, isSignal := asOpenAICompactFallbackSignal(err)
-	if !isSignal {
-		return false, nil
-	}
+func (f *openAIResponsesHTTPForward) retryCompactModelFallback(status int, message string, payload []byte) bool {
 	retryBody, fallbackModel, retry := f.service.prepareOpenAICompactFallbackRetry(
-		f.ctx, f.c, f.account, f.clientModel, f.payload.body, http.StatusBadRequest,
-		signal.message, signal.payload, f.compactModelFallbackTried,
+		f.ctx, f.c, f.account, f.clientModel, f.payload.body, status, message, payload, f.compactModelFallbackTried,
 	)
 	if !retry {
-		return false, nil
-	}
-	if resp != nil && resp.Body != nil {
-		_ = resp.Body.Close()
+		return false
 	}
 	f.payload.body = retryBody
 	f.payload.view = NewOpenAIRequestView(retryBody)
 	f.payload.decoded = nil
 	f.payload.upstreamModel = fallbackModel
 	f.payload.requestModel = fallbackModel
+	f.reasoningEffort = extractOpenAIReasoningEffortFromBody(retryBody, fallbackModel, f.payload.billingModel, f.clientModel)
+	f.reasoningEffortValue = ""
+	if f.reasoningEffort != nil {
+		f.reasoningEffortValue = *f.reasoningEffort
+	}
 	f.compactModelFallbackTried = true
-	return true, nil
+	return true
 }
 
 func (f *openAIResponsesHTTPForward) completeResponse(resp *http.Response, response openaiStreamingResult, serviceTier *string) *domain.OpenAIForwardResult {
