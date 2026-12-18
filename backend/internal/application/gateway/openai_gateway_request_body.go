@@ -671,40 +671,6 @@ func (s *OpenAIGatewayService) replaceModelInResponseBody(body []byte, fromModel
 	return body
 }
 
-func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel string) (value string, present bool) {
-	if reqBody == nil {
-		return "", false
-	}
-
-	if items, ok := reqBody["input"].([]any); ok {
-		astra := openai.IsGPT63AstraModelSpelling(requestedModel)
-		for i := len(items) - 1; i >= 0; i-- {
-			item, _ := items[i].(map[string]any)
-			if item["type"] != "configuration_update" {
-				continue
-			}
-			reasoning, _ := item["reasoning"].(map[string]any)
-			effort, _ := reasoning["effort"].(string)
-			if recognizedTurnEffort(strings.TrimSpace(effort), astra) {
-				return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
-			}
-		}
-	}
-	// Primary: reasoning.effort
-	if reasoning, ok := reqBody["reasoning"].(map[string]any); ok {
-		if effort, ok := reasoning["effort"].(string); ok {
-			return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
-		}
-	}
-
-	// Fallback: some clients may use a flat field.
-	if effort, ok := reqBody["reasoning_effort"].(string); ok {
-		return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
-	}
-
-	return "", false
-}
-
 func deriveOpenAIReasoningEffortFromModel(model string) string {
 	if strings.TrimSpace(model) == "" {
 		return ""
@@ -1115,8 +1081,14 @@ func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, mo
 		} else {
 			input = jsonview.ParseRaw(body).Get("input")
 		}
-		_, effort := latestInputEffort(input, openai.IsGPT63AstraModelSpelling(model))
-		reasoningEffort = strings.TrimSpace(effort.Str)
+		idx, settings := latestInputReasoning(input, openai.IsGPT63AstraModelSpelling(model))
+		if idx >= 0 {
+			reasoningEffort = strings.TrimSpace(settings.Get("effort").Str)
+			if reasoningEffort == "" {
+				// A persistent configuration update supersedes an earlier fixed effort.
+				return nil
+			}
+		}
 	}
 	if reasoningEffort == "" {
 		reasoningEffort = strings.TrimSpace(gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning.effort").String())
@@ -1132,6 +1104,9 @@ func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, mo
 		return &normalized
 	}
 
+	if openai.IsGPT63AstraModelSpelling(model) && gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning.experimental.persistent").IsObject() {
+		return nil
+	}
 	value := deriveOpenAIReasoningEffortFromModelCandidates(modelCandidates)
 	if value == "" {
 		return nil

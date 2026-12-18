@@ -52,10 +52,10 @@ func TestGPT63PublicPersistentReasoning(t *testing.T) {
 
 	frame := []byte(`{"type":"response.create","reasoning":{"experimental":{"persistent":{"deadline":"24h"},"other":true}}}`)
 	hooks := &openaiws.OpenAIWSIngressHooks{MaxReasoningEffort: "high", MaxReasoningEffortOverLimit: ReasoningEffortOverLimitDowngrade}
-	got, err := strictAstraTestGateway().prepareGPT63WS(frame, model, hooks)
+	got, err := strictAstraTestGateway().prepareGPT63WS(nil, frame, model, hooks)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"type":"response.create","reasoning":{"effort":"high","experimental":{"other":true}}}`, string(got))
-	unchanged, err := strictAstraTestGateway().prepareGPT63WS(frame, "gpt-6.2-astra", hooks)
+	unchanged, err := strictAstraTestGateway().prepareGPT63WS(nil, frame, "gpt-6.2-astra", hooks)
 	require.NoError(t, err)
 	require.Equal(t, frame, unchanged)
 }
@@ -99,12 +99,12 @@ func TestGPT63StrictReasoningPreservesLegacyDefaultAndCanBeEnabled(t *testing.T)
 	body := []byte(`{"model":"gpt-6.3-astra","reasoning":{"effort":"minimal"},"input":"hi"}`)
 	account := rawChatCompletionsTestAccount()
 	legacy := &OpenAIGatewayService{cfg: &config.Config{}}
-	got, err := legacy.prepareGPT63HTTP(context.Background(), nil, account, body, "gpt-6.3-astra", false, nil)
+	got, err := legacy.prepareGPT63HTTP(context.Background(), nil, account, body, "gpt-6.3-astra", gpt63Responses, nil)
 	require.NoError(t, err)
 	require.Equal(t, body, got)
 
 	strict := strictAstraTestGateway()
-	_, err = strict.prepareGPT63HTTP(context.Background(), nil, account, body, "gpt-6.3-astra", false, nil)
+	_, err = strict.prepareGPT63HTTP(context.Background(), nil, account, body, "gpt-6.3-astra", gpt63Responses, nil)
 	require.ErrorContains(t, err, "does not support reasoning effort")
 }
 
@@ -112,14 +112,14 @@ func TestGPT63WebSocketResolvedModel(t *testing.T) {
 	const dated = "gpt-6.3-astra-2026-12-11"
 	for _, effort := range []string{"none", "minimal"} {
 		body := []byte(fmt.Sprintf(`{"type":"response.create","reasoning":{"effort":%q}}`, effort))
-		_, err := strictAstraTestGateway().prepareGPT63WS(body, dated, nil)
+		_, err := strictAstraTestGateway().prepareGPT63WS(nil, body, dated, nil)
 		require.ErrorContains(t, err, "does not support reasoning effort")
 	}
 	body := []byte(`{"type":"response.create","temperature":0.4,"reasoning":{"effort":"disabled"}}`)
-	normalized, err := strictAstraTestGateway().prepareGPT63WS(body, dated, nil)
+	normalized, err := strictAstraTestGateway().prepareGPT63WS(nil, body, dated, nil)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"type":"response.create","reasoning":{"effort":"disabled"}}`, string(normalized))
-	unchanged, err := strictAstraTestGateway().prepareGPT63WS(body, "gpt-4o", nil)
+	unchanged, err := strictAstraTestGateway().prepareGPT63WS(nil, body, "gpt-4o", nil)
 	require.NoError(t, err)
 	require.Equal(t, body, unchanged)
 }
@@ -156,7 +156,13 @@ func TestGPT63NativeResponsesOutbound(t *testing.T) {
 				var outbound map[string]any
 				require.NoError(t, json.Unmarshal(capture.LastBody, &outbound))
 				require.Equal(t, dated, outbound["model"])
-				require.Equal(t, effort, outbound["reasoning"].(map[string]any)["effort"])
+				if effort == "disabled" {
+					require.NotContains(t, outbound["reasoning"], "effort")
+					require.Equal(t, "24h", gjson.GetBytes(capture.LastBody, "reasoning.experimental.persistent.deadline").Str)
+					require.Equal(t, "clock", gjson.GetBytes(capture.LastBody, "tools.0.type").Str)
+				} else {
+					require.Equal(t, effort, outbound["reasoning"].(map[string]any)["effort"])
+				}
 				require.Equal(t, []any{"reasoning.encrypted_content"}, outbound["include"])
 				for _, key := range []string{"temperature", "top_p", "logprobs", "top_logprobs"} {
 					require.NotContains(t, outbound, key)

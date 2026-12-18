@@ -86,7 +86,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(ctx cont
 	// 2. Resolve model mapping (same as ForwardAsChatCompletions)
 	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
-	body, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, writeChatCompletionsError)
+	body, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, gpt63ChatOnly, writeChatCompletionsError)
 	if effortErr != nil {
 		return nil, effortErr
 	}

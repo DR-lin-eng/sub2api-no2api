@@ -159,7 +159,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 			anthropicCompactFallbackUpstreamModels = resolveOpenAICompactFallbackForwardModels(account, anthropicCompactRequestedModel, billingModel)
 		}
 	}
-	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, writeAnthropicError)
+	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, gpt63Compat, writeAnthropicError)
 	if effortErr != nil {
 		return nil, effortErr
 	}

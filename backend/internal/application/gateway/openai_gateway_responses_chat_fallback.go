@@ -87,7 +87,7 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	effectiveTools := chatInput.Tools
 	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, "")
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
-	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, nil)
+	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, gpt63Responses, nil)
 	if effortErr != nil {
 		return nil, effortErr
 	}
@@ -103,8 +103,13 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		responsesReq.TopP = nil
 	}
 
-	if requiresResponsesForToolCalls(upstreamModel) && len(effectiveTools) > 0 {
-		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", domain.NormalizeKnownOpenAICodexModel(upstreamModel))
+	persistent := account.IsOpenAIApiKey() && usesGPT63PersistentReasoning(body, upstreamModel)
+	if persistent || (requiresResponsesForToolCalls(upstreamModel) && len(effectiveTools) > 0) {
+		feature := "tool calls"
+		if persistent {
+			feature = "persistent reasoning"
+		}
+		err := fmt.Errorf("%s requires Responses for %s; this account only supports Chat Completions", domain.NormalizeKnownOpenAICodexModel(upstreamModel), feature)
 		if s.accountRepo != nil {
 			return nil, &domain.UpstreamFailoverError{
 				StatusCode: http.StatusBadRequest, Scope: domain.GatewayFailureScopeRequest,

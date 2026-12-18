@@ -17,6 +17,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai_compat"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -193,7 +194,11 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	// derive a stable seed from the final upstream model family.
 	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
-	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, writeChatCompletionsError)
+	mode := gpt63Compat
+	if isResponsesShape {
+		mode = gpt63Responses
+	}
+	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, mode, writeChatCompletionsError)
 	if effortErr != nil {
 		return nil, effortErr
 	}
@@ -296,6 +301,14 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		responsesBody, err = jsonx.Marshal(responsesReq)
 		if err != nil {
 			return nil, fmt.Errorf("marshal responses request: %w", err)
+		}
+		if account.IsOpenAIApiKey() && isGPT63PersistentEffort(chatReq.ReasoningEffort) && openai.IsGPT63AstraModelSpelling(upstreamModel) {
+			responsesBody, err = normalizeGPT63PersistentResponses(responsesBody, false)
+			if err != nil {
+				writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+				return nil, err
+			}
+			responsesReq.Reasoning = nil
 		}
 		// responsesReq lives until billing after the stream; only its scalar
 		// fields are read from here on, so drop the body-sized input.

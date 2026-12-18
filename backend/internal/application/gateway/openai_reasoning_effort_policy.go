@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
@@ -374,7 +375,7 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 		if !persistentOnly {
 			effective, _ = mapReasoningEffort(effective, mappings, model)
 		}
-		exceeds := astra && hasMax && strings.EqualFold(effective, "disabled")
+		exceeds := astra && hasMax && isGPT63PersistentEffort(effective)
 		if !persistentOnly {
 			if rank, ok := reasoningEffortRank(effective); ok {
 				effective = domain.NormalizeMaxReasoningEffort(effective)
@@ -404,7 +405,34 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 		result, changed = next, true
 		return nil
 	}
-	if err := rewrite("reasoning.effort", reasoning.Get("effort")); err != nil {
+	rewriteReasoning := func(path string, settings gjson.Result) error {
+		if !astra || !hasMax || !settings.Get("experimental.persistent").IsObject() {
+			return rewrite(path+".effort", settings.Get("effort"))
+		}
+		if deny {
+			return &ReasoningEffortOverLimitError{Requested: "persistent", Max: ceiling}
+		}
+		var siblings bool
+		settings.Get("experimental").ForEach(func(k, _ gjson.Result) bool {
+			siblings = k.Str != "persistent"
+			return !siblings
+		})
+		remove := path + ".experimental"
+		if siblings {
+			remove += ".persistent"
+		}
+		next, err := sjson.DeleteBytes(result, remove)
+		if err != nil {
+			return err
+		}
+		result, err = sjson.SetBytes(next, path+".effort", ceiling)
+		if err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	}
+	if err := rewriteReasoning("reasoning", reasoning); err != nil {
 		return body, false, err
 	}
 	if err := rewrite("reasoning_effort", topEffort); err != nil {
@@ -413,34 +441,10 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 	if err := rewrite("output_config.effort", outputEffort); err != nil {
 		return body, false, err
 	}
-	const persistentPath = "reasoning.experimental.persistent"
-	if astra && hasMax && reasoning.Get("experimental.persistent").IsObject() {
-		if deny {
-			return body, false, &ReasoningEffortOverLimitError{Requested: "persistent", Max: ceiling}
-		}
-		var siblings bool
-		reasoning.Get("experimental").ForEach(func(k, _ gjson.Result) bool {
-			siblings = k.Str != "persistent"
-			return !siblings
-		})
-		path := persistentPath
-		if !siblings {
-			path = "reasoning.experimental"
-		}
-		next, err := sjson.DeleteBytes(result, path)
-		if err != nil {
-			return body, false, err
-		}
-		result, err = sjson.SetBytes(next, "reasoning.effort", ceiling)
-		if err != nil {
-			return body, false, err
-		}
-		changed = true
-	}
 	// Preserve historical configuration updates exactly, including the cache
 	// prefix. Empty or unknown trailing entries do not supersede an active one.
-	if idx, effort := latestInputEffort(input, astra); idx >= 0 {
-		if err := rewrite(fmt.Sprintf("input.%d.reasoning.effort", idx), effort); err != nil {
+	if idx, settings := latestInputReasoning(input, astra); idx >= 0 {
+		if err := rewriteReasoning(fmt.Sprintf("input.%d.reasoning", idx), settings); err != nil {
 			return body, false, err
 		}
 	}
@@ -451,12 +455,12 @@ func activeEffortUpdate(body []byte, astra bool) (int, string) {
 	if !bytes.Contains(body, []byte("configuration_update")) && !bytes.Contains(body, []byte("\\u00")) {
 		return -1, ""
 	}
-	idx, field := latestInputEffort(jsonview.ParseRaw(body).Get("input"), astra)
-	return idx, strings.TrimSpace(field.Str)
+	idx, settings := latestInputReasoning(jsonview.ParseRaw(body).Get("input"), astra)
+	return idx, strings.TrimSpace(settings.Get("effort").Str)
 }
 
-func latestInputEffort(input gjson.Result, astra bool) (int, gjson.Result) {
-	last, effort := -1, gjson.Result{}
+func latestInputReasoning(input gjson.Result, astra bool) (int, gjson.Result) {
+	last, settings := -1, gjson.Result{}
 	if input.IsArray() {
 		// Skip field lookups for history before the first possible update.
 		// Escaped names still take the full JSON path.
@@ -465,7 +469,7 @@ func latestInputEffort(input gjson.Result, astra bool) (int, gjson.Result) {
 			first = 0
 		}
 		if first < 0 {
-			return last, effort
+			return last, settings
 		}
 		i := -1
 		input.ForEach(func(_, item gjson.Result) bool {
@@ -474,16 +478,16 @@ func latestInputEffort(input gjson.Result, astra bool) (int, gjson.Result) {
 				return true
 			}
 			if item.Get("type").Str == "configuration_update" {
-				field := item.Get("reasoning.effort")
-				value := strings.TrimSpace(field.Str)
-				if field.Type == gjson.String && recognizedTurnEffort(value, astra) {
-					last, effort = i, field
+				reasoning := item.Get("reasoning")
+				value := strings.TrimSpace(reasoning.Get("effort").Str)
+				if recognizedTurnEffort(value, astra) || (astra && reasoning.Get("experimental.persistent").IsObject()) {
+					last, settings = i, reasoning
 				}
 			}
 			return true
 		})
 	}
-	return last, effort
+	return last, settings
 }
 
 // applyOpenAIWSReasoningEffortPolicy also returns the client effort when the
@@ -593,5 +597,45 @@ func requestedReasoningEffortForUsage(requested, effective *string) *string {
 }
 
 func recognizedTurnEffort(value string, astra bool) bool {
-	return domain.NormalizeMaxReasoningEffort(value) != "" || strings.EqualFold(value, "none") || (astra && strings.EqualFold(value, "disabled"))
+	return domain.NormalizeMaxReasoningEffort(value) != "" || strings.EqualFold(value, "none") || (astra && isGPT63PersistentEffort(value))
+}
+
+func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel string) (value string, present bool) {
+	if reqBody == nil {
+		return "", false
+	}
+
+	if items, ok := reqBody["input"].([]any); ok {
+		astra := openai.IsGPT63AstraModelSpelling(requestedModel)
+		for i := len(items) - 1; i >= 0; i-- {
+			item, _ := items[i].(map[string]any)
+			if item["type"] != "configuration_update" {
+				continue
+			}
+			reasoning, _ := item["reasoning"].(map[string]any)
+			if astra && hasGPT63PublicPersistentReasoning(reasoning) {
+				return "", true
+			}
+			effort, _ := reasoning["effort"].(string)
+			if recognizedTurnEffort(strings.TrimSpace(effort), astra) {
+				return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
+			}
+		}
+	}
+	// Primary: reasoning.effort
+	if reasoning, ok := reqBody["reasoning"].(map[string]any); ok {
+		if hasGPT63PublicPersistentReasoning(reasoning) && openai.IsGPT63AstraModelSpelling(requestedModel) {
+			return "", true
+		}
+		if effort, ok := reasoning["effort"].(string); ok {
+			return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
+		}
+	}
+
+	// Fallback: some clients may use a flat field.
+	if effort, ok := reqBody["reasoning_effort"].(string); ok {
+		return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
+	}
+
+	return "", false
 }

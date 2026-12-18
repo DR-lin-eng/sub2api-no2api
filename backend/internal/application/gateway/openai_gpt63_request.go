@@ -89,14 +89,33 @@ func resolvedGPT63Ceiling(ctx context.Context, c *gin.Context) (string, string) 
 
 type effortErrorWriter func(*gin.Context, int, string, string)
 
+type gpt63HTTPMode uint8
+
+const (
+	gpt63Compat gpt63HTTPMode = iota
+	gpt63Responses
+	gpt63Passthrough
+	gpt63ChatOnly
+)
+
 // The resolved-model check must run before building a typed request. Do not
 // reapply group mappings that were already evaluated against the public name.
-func (s *OpenAIGatewayService) prepareGPT63HTTP(ctx context.Context, c *gin.Context, account *domain.Account, body []byte, model string, sampling bool, writeError effortErrorWriter) ([]byte, error) {
+func (s *OpenAIGatewayService) prepareGPT63HTTP(ctx context.Context, c *gin.Context, account *domain.Account, body []byte, model string, mode gpt63HTTPMode, writeError effortErrorWriter) ([]byte, error) {
 	if account == nil || !account.IsOpenAI() || !openai.IsGPT63AstraModelSpelling(model) {
 		return body, nil
 	}
 	ceiling, overLimit := resolvedGPT63Ceiling(ctx, c)
-	out, err := s.prepareGPT63(body, model, ceiling, overLimit, sampling)
+	out, err := s.prepareGPT63(body, model, ceiling, overLimit, mode == gpt63Passthrough)
+	if err == nil && account.IsOpenAIApiKey() && !gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
+		switch mode {
+		case gpt63Responses, gpt63Passthrough:
+			out, err = normalizeGPT63PersistentResponses(out, false)
+		case gpt63ChatOnly:
+			if usesGPT63PersistentReasoning(out, model) {
+				err = fmt.Errorf("GPT-6.3 persistent reasoning requires Responses, this account only supports Chat Completions")
+			}
+		}
+	}
 	if err == nil || c == nil || c.Writer == nil {
 		return out, err
 	}
@@ -117,7 +136,7 @@ func (s *OpenAIGatewayService) prepareGPT63HTTP(ctx context.Context, c *gin.Cont
 	return body, err
 }
 
-func (s *OpenAIGatewayService) prepareGPT63WS(payload []byte, model string, hooks *openaiws.OpenAIWSIngressHooks) ([]byte, error) {
+func (s *OpenAIGatewayService) prepareGPT63WS(account *domain.Account, payload []byte, model string, hooks *openaiws.OpenAIWSIngressHooks) ([]byte, error) {
 	if !openai.IsGPT63AstraModelSpelling(model) {
 		return payload, nil
 	}
@@ -125,5 +144,9 @@ func (s *OpenAIGatewayService) prepareGPT63WS(payload []byte, model string, hook
 	if hooks != nil {
 		ceiling, overLimit = hooks.MaxReasoningEffort, hooks.MaxReasoningEffortOverLimit
 	}
-	return s.prepareGPT63(payload, model, ceiling, overLimit, true)
+	out, err := s.prepareGPT63(payload, model, ceiling, overLimit, true)
+	if err != nil || account == nil || !account.IsOpenAIApiKey() {
+		return out, err
+	}
+	return normalizeGPT63PersistentResponses(out, true)
 }
