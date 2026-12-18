@@ -87,24 +87,29 @@ SERVER_FRONTEND_ASSET_ORIGINS=https://sub2apiyulan.linzefeng.top
 
 ### 配置腾讯官方直传
 
-使用[腾讯 GitHub Actions 指南](https://makers.edgeone.link/document/using-github-actions)中的 `edgeone makers deploy`，选择**直接上传**项目。绑定 Git 的项目会自行监听推送，解除仓库关联后仍可能保留 Git 项目类型。不要再给直传项目配置 Git 自动构建或部署钩子。无需另建 `release` 分支。
+在[腾讯云中国站](https://console.cloud.tencent.com/edgeone/makers)选择**直接上传**项目。[上传脚本](../tools/deploy-edgeone.mjs)使用[官方 Makers SDK](https://www.npmjs.com/package/@edgeone/makers-sdk)，显式指定 `region: 'china'`。项目查询、上传授权、创建部署和状态查询都使用 `https://pages-api.cloud.tencent.com/v1`，失败时不会探测国际站。站点选择与项目加速区域是两个设置，脚本不新建项目，也不修改加速区域、域名或远端环境变量。绑定 Git 的项目会自行监听推送，解除仓库关联后仍可能保留 Git 项目类型。不要给直传项目配置 Git 自动构建或部署钩子。
 
 | GitHub 配置项 | 类型 | 用途 |
 | --- | --- | --- |
 | `EDGEONE_PROJECT` | 仓库 Actions 变量 | 已创建的直传项目名。留空跳过腾讯发布 |
 | `EDGEONE_ENVIRONMENT` | 仓库 Actions 变量 | 默认 `preview`，只有明确设置为 `production` 才部署到生产环境 |
-| `EDGEONE_PROJECT_ID` | 部署环境变量 | 预期项目 ID。上传前必须与官方 CLI 返回的项目名及 ID 同时匹配 |
-| `EDGEONE_API_TOKEN` | 部署环境 Secret | 仅腾讯上传步骤使用，按[官方说明](https://makers.edgeone.link/document/api-token)签发限期令牌。不得写入前端或仓库 |
+| `EDGEONE_PROJECT_ID` | 部署环境变量 | 按 ID 查询已有项目，同时核对 ID、名称和 `Upload` 类型 |
+| `EDGEONE_API_TOKEN` | 部署环境 Secret | 仅腾讯上传步骤使用，按[中国站说明](https://cloud.tencent.com/document/product/1552/127422)签发限期令牌。不得写入前端或仓库 |
 
-在仓库 **Settings → Environments** 中将 `edgeone-production` 的可部署分支限制为 `main`，预览使用独立的 `edgeone-preview`。将对应的项目 ID 和令牌放到目标环境。[上传脚本](../tools/deploy-edgeone.mjs)在临时目录核对已有项目，禁止同步远端环境变量。脚本通过子进程的 `EDGEONE_PAGES_API_TOKEN` 和 `EDGEONE_PAGES_API_REGION=china` 传入凭据和区域，避免 CLI 1.7.8 的 `--token` 自动探测覆盖国内区域。GitHub Secret 仍叫 `EDGEONE_API_TOKEN`。
+在仓库 **Settings → Environments** 中将 `edgeone-production` 的可部署分支限制为 `main`，预览使用独立的 `edgeone-preview`。将对应的项目 ID 和令牌放到目标环境。无需设置 CLI 区域变量。可在仓库根目录运行以下测试，使用模拟接口，无需令牌。
 
-发布成功时只记录项目、环境和部署编号。失败时按日志中的错误类别排查。
+```sh
+npm ci --prefix tools --ignore-scripts --no-audit --no-fund
+node --test tools/assemble-pages.test.mjs tools/deploy-edgeone.test.mjs
+```
 
-- `TOKEN_CHECK_FAILED`、`AUTHENTICATION_FAILED` 或 `ACCESS_DENIED` 时，检查目标环境令牌的有效期和工作区权限。令牌过期后更新同名 Secret。
-- `PROJECT_NOT_FOUND` 时，核对国内直传项目的名称和令牌所属工作区。项目名称或 ID 不匹配时停止上传。
-- `TRANSIENT_REQUEST_FAILURE`、`TIMEOUT` 或 `PROJECT_LOOKUP_FAILED` 时，脚本最多尝试三次关联已有项目。上传只执行一次。若在上传阶段失败，先到控制台核对部署状态，避免重复发布。
+脚本只在目标项目、环境和部署编号均匹配且状态为 `Success` 后报告成功。失败时日志保留阶段、错误类别和可用的 HTTP 状态码，不输出原始错误、凭据或签名链接。
 
-排除故障后，在原 Release 运行中仅重跑失败的 `publish-docs / edgeone` 作业，复用该次的 `edgeone-site` 产物（保留 7 天）。无需重新创建版本。
+- `project lookup` 阶段出现 `NOT_FOUND`、`AUTHENTICATION_FAILED` 或 `ACCESS_DENIED` 时，检查中国站项目 ID、令牌有效期和所属工作区。
+- `upload` 阶段检查直传授权和 COS 上传结果。SDK 对可重试的查询最多尝试三次，脚本不会重放整个上传或创建部署请求。
+- `create deployment` 或 `status` 阶段失败时，先在中国站控制台核对该次部署，避免重复发布。相邻版本可能复用相同的前端构建，除了 `ready.txt`，还应比对站点首页与本次产物的 `index.html`。
+
+确认尚未发布且没有更新的发版后，在原 Release 运行中仅重跑失败的 `publish-docs / edgeone` 作业，复用该次的 `edgeone-site` 产物（保留 7 天）。旧运行沿用原工作流，即使安装了旧 CLI，脚本也会从同一检出补齐 SDK 锁文件，使用中国站 SDK 完成部署。无需重新创建版本。
 
 正式国内域名应绑定对应环境并完成平台要求的备案。默认项目域及部署域在中国大陆网络下依赖会过期的签名预览链接，跨域模块需要匿名读取，建议用[自定义域名](https://makers.edgeone.link/document/custom-domain)。参见[域名管理](https://makers.edgeone.link/document/domain-overview)、[套餐限制](https://makers.edgeone.link/document/billing-plan-comparison)和[用途说明](https://makers.edgeone.link/document/faqs)。文档和应用共用 [GitHub Pages 的站点与带宽配额](https://docs.github.com/zh/pages/getting-started-with-github-pages/github-pages-limits)，还应核对商业用途限制。拆分子目录不改变平台条款。
 
