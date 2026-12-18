@@ -150,8 +150,10 @@ export function buildCreateOpenAIExtra(state: CreateOpenAIExtraState, base?: Rec
 
   applyCodexImageToolExtra(extra, state)
   applyOpenAIAutoPauseExtra(extra, state)
+  if (state.videoReadMode && (form.type === 'oauth' || form.type === 'apikey')) {
+    writeVideoReadMode(extra, state.videoReadMode.value, form.type === 'apikey')
+  }
   if (form.type === 'oauth') {
-    if (state.videoReadMode) writeVideoReadMode(extra, state.videoReadMode.value)
     if (state.excelBpsEnabled.value) extra.excel_bps_enabled = true
     if (state.tlsFingerprintEnabled.value) {
       extra.enable_tls_fingerprint = true

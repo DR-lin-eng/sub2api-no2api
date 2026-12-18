@@ -125,3 +125,41 @@ func TestSchedulerMetadataVideoReadEligibility(t *testing.T) {
 	projected = buildSchedulerMetadataAccount(a)
 	require.False(t, projected.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead))
 }
+
+func TestSchedulerMetadataVideoReadAPIKey(t *testing.T) {
+	a := domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey,
+		Credentials: map[string]any{"api_key": "private", "openai_capabilities": []string{"chat_completions"}}}
+	for _, tc := range []struct {
+		name  string
+		extra map[string]any
+		want  bool
+	}{
+		{"absent", nil, false},
+		{"off", map[string]any{"codex_video_read_bridge": false}, false},
+		{"opt in", map[string]any{"codex_video_read_bridge": true}, true},
+		{"legacy", map[string]any{"openai": map[string]any{"codex_video_read_bridge_enabled": true}}, true},
+		{"clear", map[string]any{"codex_video_read_bridge": nil, "codex_video_read_bridge_enabled": true}, false},
+		{"forced chat", map[string]any{"codex_video_read_bridge": true, "openai_responses_mode": "force_chat_completions"}, false},
+		{"probe", map[string]any{"codex_video_read_bridge": true, "openai_responses_supported": false}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a.Extra = tc.extra
+			full, metadata, err := marshalSchedulerCacheAccount(a)
+			require.NoError(t, err)
+			snapshot, err := decodeCachedAccount(metadata)
+			require.NoError(t, err)
+			hydrated, err := decodeCachedAccount(full)
+			require.NoError(t, err)
+			require.Equal(t, "private", hydrated.GetOpenAIApiKey())
+			require.NotContains(t, snapshot.Extra, "api_key")
+			require.NotContains(t, snapshot.Extra, domain.VideoReadPrincipalPresentKey)
+			for _, acc := range []*domain.Account{&a, snapshot, hydrated} {
+				require.Equal(t, tc.want, acc.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead))
+			}
+		})
+	}
+	a.Extra = map[string]any{"codex_video_read_bridge": true}
+	a.Credentials["openai_capabilities"] = []string{"embeddings"}
+	snapshot := buildSchedulerMetadataAccount(a)
+	require.False(t, snapshot.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead))
+}

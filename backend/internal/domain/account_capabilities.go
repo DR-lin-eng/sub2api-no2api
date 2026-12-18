@@ -87,11 +87,27 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 		return a.IsOpenAIApiKey() && !ShouldForwardOpenAIResponsesViaRawChatCompletions(a) && a.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityResponses)
 	case OpenAIEndpointCapabilityCodexVideoRead:
 		hasPrincipal, _ := a.Extra[VideoReadPrincipalPresentKey].(bool)
-		if !a.IsOpenAIOAuth() || a.IsOpenAIPersonalAccessToken() || a.IsOpenAIAgentIdentity() || a.IsOpenAISIWC() ||
-			a.IsOpenAIPassthroughEnabled() || a.IsShadow() || (!hasPrincipal && strings.TrimSpace(a.GetChatGPTAccountID()) == "") {
+		if a.IsShadow() || a.Platform != PlatformOpenAI {
 			return false
 		}
-		if override := a.CodexVideoReadBridgeOverride(); override != nil && !*override {
+		switch a.Type {
+		case AccountTypeOAuth:
+			if a.IsOpenAIPersonalAccessToken() || a.IsOpenAIAgentIdentity() || a.IsOpenAISIWC() ||
+				a.IsOpenAIPassthroughEnabled() || (!hasPrincipal && strings.TrimSpace(a.GetChatGPTAccountID()) == "") {
+				return false
+			}
+			if override := a.CodexVideoReadBridgeOverride(); override != nil && !*override {
+				return false
+			}
+		case AccountTypeAPIKey:
+			// API Key accounts may relay video_read through their configured
+			// Responses-compatible upstream, but only after an explicit account
+			// opt-in. Channel/global bridge settings must never widen this path.
+			override := a.CodexVideoReadBridgeOverride()
+			if override == nil || !*override || !openai_compat.ShouldUseResponsesAPI(a.Extra) {
+				return false
+			}
+		default:
 			return false
 		}
 		capability = OpenAIEndpointCapabilityChatCompletions

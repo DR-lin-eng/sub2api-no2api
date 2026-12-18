@@ -224,6 +224,20 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     expect(importCodexSessionMock.mock.calls[0]?.[0]?.extra).not.toHaveProperty('enable_tls_fingerprint')
   })
 
+  it.each([false, true])('creates API key video relay only on opt-in (%s)', async enabled => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')
+    await wrapper.get('#create-account-name').setValue('video relay')
+    await wrapper.get('#create-account-api-key').setValue('test-api-key')
+    await wrapper.get('[data-tour="account-tab-openai"]').trigger('click')
+    expect(wrapper.find('[data-testid="codex-video-read-bridge-inherit"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="codex-video-read-bridge-disabled"]').attributes('aria-pressed')).toBe('true')
+    if (enabled) await wrapper.get('[data-testid="codex-video-read-bridge-enabled"]').trigger('click')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    expect(createAccountMock.mock.calls[0][0].extra.codex_video_read_bridge).toBe(enabled ? true : undefined)
+  })
+
   it('submits OpenAI account policies selected in the provider tab', async () => {
     const wrapper = mountModal()
     await wrapper.get('[data-testid="account-platform-openai"]').trigger('click')

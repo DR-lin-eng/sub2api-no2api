@@ -1212,6 +1212,22 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.openai_oauth_responses_websockets_v2_enabled).toBe(true)
   })
 
+  it('clears a legacy API key video relay without changing sibling settings', async () => {
+    const account = buildAccount()
+    account.extra = { openai: { codex_video_read_bridge_enabled: true, sibling: 7 } }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+    const wrapper = mountModal(account)
+    expect(wrapper.find('[data-testid="codex-video-read-bridge-inherit"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="codex-video-read-bridge-enabled"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-testid="codex-video-read-bridge-disabled"]').trigger('click')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    const extra = updateAccountMock.mock.calls[0][1].extra
+    expect(extra.openai).toEqual({ sibling: 7 })
+    expect(extra).not.toHaveProperty('codex_video_read_bridge')
+    expect(extra).not.toHaveProperty('codex_video_read_bridge_enabled')
+  })
+
   it('allows saving apikey account when backend redacted api_key but credentials_status reports it exists', async () => {
     // 新前端 + 新后端：响应已脱敏，credentials 里没有 api_key，credentials_status.has_api_key=true
     const account = buildAccount()

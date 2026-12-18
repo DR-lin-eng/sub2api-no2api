@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -9,8 +10,14 @@ import (
 // turns. The encrypted blob originated as Grok reasoning and must be replayed
 // under that type. The visible summary is added as conversation context.
 func convertOpenAICompactInputsForGrok(body []byte) ([]byte, error) {
+	// The caller already validated JSON. Avoid decoding normal histories.
+	if !bytes.Contains(body, []byte("compaction")) && !bytes.Contains(body, []byte("\\u00")) {
+		return body, nil
+	}
 	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+	if err := decoder.Decode(&payload); err != nil {
 		return nil, err
 	}
 	items, ok := payload["input"].([]any)

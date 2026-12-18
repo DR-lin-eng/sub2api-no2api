@@ -221,7 +221,8 @@
     <OpenAIImageToolPolicy v-model="codexImageToolMode" />
 
     <VideoReadPolicy
-      v-if="account?.type === 'oauth' && !isSparkShadow && !isOpenAIPersonalAccessTokenAccount && account.credentials?.auth_mode !== 'agentIdentity' && account.credentials?.auth_mode !== 'siwc'"
+      v-if="!isSparkShadow && (account?.type === 'apikey' || (account?.type === 'oauth' && !isOpenAIPersonalAccessTokenAccount && account.credentials?.auth_mode !== 'agentIdentity' && account.credentials?.auth_mode !== 'siwc'))"
+      :api-key="account?.type === 'apikey'"
       v-model="videoReadMode"
     />
     <slot name="models-tools-extra" />

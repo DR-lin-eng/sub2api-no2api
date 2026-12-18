@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -180,4 +181,28 @@ func TestSchedulerCacheGroupLifecycleLeaseOwnerAndTTLIntegration(t *testing.T) {
 	require.True(t, acquired)
 	require.True(t, third.ValidFor(groupID))
 	require.NoError(t, cache.ReleaseGroupLifecycleLease(ctx, third))
+}
+
+func TestSchedulerVideoReadRelaySnapshotRefresh(t *testing.T) {
+	ctx := t.Context()
+	cache := NewSchedulerCache(testRedis(t))
+	bucket := service.SchedulerBucket{GroupID: 9529, Platform: domain.PlatformOpenAI, Mode: service.SchedulerModeSingle}
+	a := domain.Account{ID: 9529, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Status: domain.StatusActive, Schedulable: true,
+		GroupIDs: []int64{bucket.GroupID}, Credentials: map[string]any{"api_key": "fixture", "base_url": "https://relay.example/v1"}}
+	token, err := cache.CaptureBucketWriteToken(ctx, bucket)
+	require.NoError(t, err)
+	require.NoError(t, cache.SetSnapshot(ctx, bucket, token, []domain.Account{a}))
+	for _, enabled := range []bool{false, true, false} {
+		a.Extra = map[string]any{domain.CodexVideoReadBridgeExtraKey: enabled}
+		require.NoError(t, cache.SetAccount(ctx, &a))
+		snapshot, hit, err := cache.GetSnapshot(ctx, bucket)
+		require.NoError(t, err)
+		require.True(t, hit)
+		require.Len(t, snapshot, 1)
+		require.Equal(t, enabled, snapshot[0].SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead))
+		full, err := cache.GetAccount(ctx, a.ID)
+		require.NoError(t, err)
+		require.Equal(t, "https://relay.example/v1", full.GetOpenAIBaseURL())
+		require.Equal(t, enabled, full.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead))
+	}
 }

@@ -239,7 +239,7 @@ func TestSupportsOpenAIEndpointCapabilityCodexVideoRead(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "apikey account is unsupported",
+			name: "apikey without opt-in is unsupported",
 			mutate: func(a *domain.Account) *domain.Account {
 				a.Type = domain.AccountTypeAPIKey
 				return a
@@ -416,7 +416,7 @@ func TestCodexVideoReadBridgeFeatureGatePrecedence(t *testing.T) {
 		require.False(t, svcGlobalOn.IsCodexVideoReadBridgeEnabled(ctx, &optOutAcc, openAIKey))
 	})
 
-	t.Run("apikey account opt-in does not enable staging", func(t *testing.T) {
+	t.Run("apikey account opt-in enables staging without global policy", func(t *testing.T) {
 		apiKeyAcc := domain.Account{
 			ID:          202,
 			Platform:    domain.PlatformOpenAI,
@@ -425,10 +425,22 @@ func TestCodexVideoReadBridgeFeatureGatePrecedence(t *testing.T) {
 			Schedulable: true,
 			GroupIDs:    []int64{groupID},
 			Credentials: map[string]any{"api_key": "sk-test"},
-			Extra:       map[string]any{"codex_video_read_bridge": true},
+			Extra:       map[string]any{"codex_video_read_bridge": true, "openai_responses_supported": true},
 		}
-		svc := makeService(false, nil, []domain.Account{apiKeyAcc})
+		svc := makeService(false, boolPtr(false), []domain.Account{apiKeyAcc})
+		require.True(t, svc.IsCodexVideoReadBridgeEnabledForAPIKey(ctx, openAIKey))
+		require.False(t, svc.IsCodexVideoReadBridgeEnabledForAPIKey(ctx, anthropicKey))
+		require.True(t, svc.IsCodexVideoReadBridgeEnabled(ctx, &apiKeyAcc, openAIKey))
+		require.Empty(t, svc.OpenAIVideoCandidateVeto(ctx, &groupID, &apiKeyAcc, "gpt-5.4"))
+		svc.cfg.Gateway.CodexVideoReadStagingDisabled = true
 		require.False(t, svc.IsCodexVideoReadBridgeEnabledForAPIKey(ctx, openAIKey))
+		require.False(t, svc.IsCodexVideoReadBridgeEnabled(ctx, &apiKeyAcc, openAIKey))
+		apiKeyAcc.Extra = map[string]any{"codex_video_read_bridge": true, "openai_responses_supported": false}
+		require.False(t, makeService(false, nil, []domain.Account{apiKeyAcc}).IsCodexVideoReadBridgeEnabledForAPIKey(ctx, openAIKey))
+		apiKeyAcc.Extra = nil
+		svc = makeService(true, boolPtr(true), []domain.Account{apiKeyAcc})
+		require.False(t, svc.IsCodexVideoReadBridgeEnabled(ctx, &apiKeyAcc, openAIKey))
+		require.Equal(t, "video_read_bridge_disabled", svc.OpenAIVideoCandidateVeto(ctx, &groupID, &apiKeyAcc, "gpt-5.4"))
 	})
 }
 

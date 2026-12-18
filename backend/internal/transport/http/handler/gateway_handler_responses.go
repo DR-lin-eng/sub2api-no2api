@@ -87,7 +87,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		if _, matched, _ := openaivideo.Reference(body); matched &&
 			(openaivideo.ClientRead(body) || h.openAIGatewayService.IsCodexVideoReadBridgeEnabled(c.Request.Context(), nil, apiKey) ||
 				h.openAIGatewayService.IsCodexVideoReadBridgeEnabledForAPIKey(c.Request.Context(), apiKey)) {
-			msg := "video_read requires an OpenAI OAuth group"
+			msg := "video_read requires an OpenAI OAuth or video_read-enabled API key group"
 			if openaivideo.ClientRead(body) {
 				msg = "client video_read requires a native OpenAI Responses account"
 			}

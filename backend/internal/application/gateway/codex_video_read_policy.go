@@ -211,8 +211,9 @@ func (s *OpenAIGatewayService) isCodexVideoReadBridgeEnabledForGroupID(ctx conte
 }
 
 // IsCodexVideoReadBridgeEnabled evaluates account -> channel -> global precedence
-// for OpenAI OAuth server-side video_read bridging. When account is nil, only
-// channel and global settings are consulted.
+// for OpenAI server-side video_read bridging. OAuth accounts inherit channel
+// and global settings when unset. API Key accounts require an explicit account
+// opt-in and never inherit channel/global enablement.
 func (s *OpenAIGatewayService) IsCodexVideoReadBridgeEnabled(ctx context.Context, account *domain.Account, apiKey *domain.APIKey) bool {
 	if s != nil && s.cfg != nil && s.cfg.Gateway.CodexVideoReadStagingDisabled {
 		return false
@@ -223,6 +224,9 @@ func (s *OpenAIGatewayService) IsCodexVideoReadBridgeEnabled(ctx context.Context
 		}
 		if override := account.CodexVideoReadBridgeOverride(); override != nil {
 			return *override
+		}
+		if account.Type == domain.AccountTypeAPIKey {
+			return false
 		}
 	}
 	var groupID *int64
@@ -355,6 +359,9 @@ func openAIVideoReadAccountBridgeVetoReason(
 		}
 		return ""
 	}
+	if account.Type == domain.AccountTypeAPIKey {
+		return "video_read_bridge_disabled"
+	}
 	if svc == nil {
 		return ""
 	}
@@ -384,13 +391,13 @@ func isOpenAIVideoReadModelUnsupportedForAccount(
 	if account == nil || effectiveModel == "" {
 		return false
 	}
-	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, account.GetMappedModel(effectiveModel))
+	upstreamModel := domain.ResolveOpenAIAccountUpstreamModelForRequest(account, effectiveModel, false)
 	return isCodexSparkModel(upstreamModel)
 }
 
 // OpenAIVideoReadLacksCompatibleCredential reports whether the caller's group
 // has persistently configured OpenAI accounts, none of which is an enabled
-// direct OAuth credential capable of executing video_read.
+// direct OAuth or opted-in API key credential capable of executing video_read.
 func (s *OpenAIGatewayService) OpenAIVideoReadLacksCompatibleCredential(ctx context.Context, apiKey *domain.APIKey) bool {
 	if s == nil || apiKey == nil {
 		return false
@@ -414,7 +421,7 @@ func (s *OpenAIGatewayService) OpenAIVideoReadLacksCompatibleCredential(ctx cont
 
 // OpenAIVideoReadSparkModelUnsupported reports whether requestedModel failed
 // video_read account selection solely because every persistently eligible
-// video_read OAuth account in the group maps it to a Spark model (or the
+// video_read account in the group maps it to a Spark model (or the
 // request explicitly targets a Spark model with no non-Spark video candidate).
 func (s *OpenAIGatewayService) OpenAIVideoReadSparkModelUnsupported(ctx context.Context, apiKey *domain.APIKey, requestedModel string) (string, bool) {
 	requestedModel = strings.TrimSpace(requestedModel)
@@ -440,7 +447,7 @@ func (s *OpenAIGatewayService) OpenAIVideoReadSparkModelUnsupported(ctx context.
 		if !acc.IsModelSupported(effectiveModel) && !acc.IsModelSupported(requestedModel) {
 			continue
 		}
-		upstreamModel := domain.NormalizeOpenAIModelForUpstream(acc, acc.GetMappedModel(effectiveModel))
+		upstreamModel := domain.ResolveOpenAIAccountUpstreamModelForRequest(acc, effectiveModel, false)
 		if !isCodexSparkModel(upstreamModel) {
 			return "", false
 		}

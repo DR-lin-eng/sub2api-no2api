@@ -51,7 +51,7 @@
         <CreateOpenAISettings :context="createAccountAdvancedContext">
           <template #models-tools>
             <OpenAIImageToolPolicy v-model="codexImageToolMode" />
-            <VideoReadPolicy v-if="form.type === 'oauth'" v-model="videoReadMode" />
+            <VideoReadPolicy v-if="form.type === 'oauth' || form.type === 'apikey'" :api-key="form.type === 'apikey'" v-model="videoReadMode" />
             <OpenAIImageSizeTiersField v-model="openAIImageSizeTiers" />
           </template>
           <template #quota-pause>
@@ -948,7 +948,9 @@ const handleClose = () => {
 }
 
 const videoReadMode = ref<import('../videoReadPolicy').VideoReadMode>('inherit')
-watch([() => props.show, () => form.platform, () => form.type], () => { videoReadMode.value = 'inherit' })
+watch([() => props.show, () => form.platform, () => form.type], () => {
+  videoReadMode.value = form.type === 'apikey' ? 'disabled' : 'inherit'
+}, { immediate: true })
 const codexImageToolMode = ref<CodexImageToolMode>('inherit')
 const autoPause5hDisabled = ref(false)
 const autoPause7dDisabled = ref(false)

@@ -217,7 +217,7 @@ export default {
         webSearchEmulationHint: '⚠️ When enabled, supported API-key accounts of this platform in the channel will intercept web_search requests. Use with caution.',
         webSearchEmulationGlobalDisabled: 'Please enable the global switch first in Settings → Gateway → Web Search Emulation',
         codexVideoReadBridge: 'Codex video_read Bridge',
-        codexVideoReadBridgeHint: 'Controls /v1/files in-memory MP4 staging and server-side video_read bridging for non-streaming /v1/responses requests in OpenAI groups (direct OpenAI OAuth only and account-level overrides take precedence). "Follow global" leaves no channel override.',
+        codexVideoReadBridgeHint: 'Controls /v1/files in-memory MP4 staging and server-side video_read bridging for non-streaming /v1/responses requests in OpenAI groups. OAuth accounts follow this policy, while API Key accounts require an explicit account opt-in. "Follow global" leaves no channel override.',
         codexVideoReadBridgeInherit: 'Follow global',
         codexVideoReadBridgeEnabled: 'Enable',
         codexVideoReadBridgeDisabled: 'Disable',

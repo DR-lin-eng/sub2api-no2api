@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -165,19 +166,19 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 		// xAI can reject encrypted reasoning copied from a response produced under
 		// another account or cache identity. Retry once with the same routing and
 		// credential after removing only the rejected encrypted reasoning payload.
-		if attempt > 0 || resp.StatusCode != http.StatusBadRequest {
+		if attempt > 0 || (resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusUnprocessableEntity) {
 			break
 		}
 		respBody := s.readUpstreamErrorBody(resp)
 		if resp.Body != nil {
 			_ = resp.Body.Close()
 		}
-		if !isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody) {
+		replay, decode := grokReplayFailure(resp.StatusCode, respBody)
+		if !replay || modelCtx.Err() != nil {
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 			break
 		}
-
-		retryBody, changed, trimErr := trimGrokInvalidEncryptedContentRetryBody(patchedBody)
+		retryBody, changed, trimErr := prepareGrokReplayRetry(patchedBody, decode)
 		if trimErr != nil {
 			return nil, fmt.Errorf("prepare Grok invalid encrypted_content retry: %w", trimErr)
 		}
@@ -187,7 +188,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 		}
 
 		patchedBody = retryBody
-		slog.Info("grok_invalid_encrypted_content_retry", "account_id", account.ID, "cache_identity_present", cacheIdentity != "")
+		slog.Info("grok_replay_decode_retry", "account_id", account.ID, "cache_identity_present", cacheIdentity != "")
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -278,47 +279,38 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 	}, nil
 }
 
-func isGrokInvalidEncryptedContentResponse(statusCode int, body []byte) bool {
-	if statusCode != http.StatusBadRequest {
-		return false
-	}
+func isGrokInvalidEncryptedContentResponse(status int, body []byte) bool {
+	retry, _ := grokReplayFailure(status, body)
+	return retry
+}
 
-	// xAI has used both flat and nested error envelopes:
-	//   {"code":"invalid-argument","error":"Could not decrypt the provided encrypted_content."}
-	//   {"error":{"message":"Could not decrypt the provided encrypted_content."}}
-	code := strings.TrimSpace(gjson.GetBytes(body, "code").String())
-	message := ""
-	errNode := gjson.GetBytes(body, "error")
-	switch {
-	case errNode.Type == gjson.String:
-		message = errNode.String()
-	case errNode.IsObject():
-		message = appsettings.FirstNonEmpty(errNode.Get("message").String(), errNode.Get("error").String())
-		if code == "" {
-			code = strings.TrimSpace(errNode.Get("code").String())
+// Keep the one existing attempt budget. An explicit history decoder error
+// may also require removing empty reasoning items without an encrypted field.
+func grokReplayFailure(status int, body []byte) (retry, decode bool) {
+	if status != http.StatusBadRequest && status != http.StatusUnprocessableEntity {
+		return false, false
+	}
+	if usage, ok := gatewayprotocol.ExtractOpenAIUsageFromJSONBytes(body); ok && openAIResponseHasReportedUsage(&usage) {
+		return false, false
+	}
+	code := strings.ToLower(strings.TrimSpace(appsettings.FirstNonEmpty(gjson.GetBytes(body, "code").Str, gjson.GetBytes(body, "error.code").Str)))
+	switch code {
+	case "invalid_encrypted_content", "invalid_compaction", "compaction_decode_error":
+		return true, false
+	}
+	for _, path := range []string{"error.message", "error.error", "error", "message", "detail"} {
+		text := strings.ToLower(gjson.GetBytes(body, path).Str)
+		if text == "" {
+			continue
 		}
-	default:
-		message = gjson.GetBytes(body, "message").String()
+		if (code == "" || code == "invalid-argument") && strings.Contains(text, "encrypted_content") && (strings.Contains(text, "decrypt") || (code != "" && strings.Contains(text, "unmodified"))) {
+			return true, false
+		}
+		if (strings.Contains(text, "decode") || strings.Contains(text, "deserialize")) && (strings.Contains(text, "compaction") || strings.Contains(text, "summary") || strings.Contains(text, "encrypted_content") || strings.Contains(text, "response history")) {
+			return true, true
+		}
 	}
-	normalizedMessage := strings.ToLower(strings.TrimSpace(message))
-	if normalizedMessage == "" {
-		return false
-	}
-
-	if strings.EqualFold(code, "invalid_encrypted_content") {
-		return true
-	}
-	// Keep the official xAI flat-code gate so unrelated 400s are not retried.
-	if !strings.EqualFold(code, "invalid-argument") && code != "" {
-		return false
-	}
-	// Nested OpenAI-style envelopes may omit top-level code; require decrypt text.
-	if code == "" && !strings.Contains(normalizedMessage, "decrypt") {
-		return false
-	}
-	return strings.Contains(normalizedMessage, "encrypted_content") &&
-		(strings.Contains(normalizedMessage, "decrypt") ||
-			strings.Contains(normalizedMessage, "unmodified"))
+	return false, false
 }
 
 // requestHasGrokEncryptedReasoning reports whether the outbound Responses body
@@ -404,31 +396,32 @@ func stripAnthropicThinkingSignatures(body []byte) ([]byte, bool) {
 	return out, true
 }
 
-func trimGrokInvalidEncryptedContentRetryBody(body []byte) ([]byte, bool, error) {
-	input := gjson.GetBytes(body, "input")
-	items := input.Array()
-	if input.IsObject() {
-		items = []gjson.Result{input}
-	}
-
-	hasEncryptedReasoning := false
-	for _, item := range items {
-		if strings.TrimSpace(item.Get("type").String()) == "reasoning" && item.Get("encrypted_content").Exists() {
-			hasEncryptedReasoning = true
-			break
-		}
-	}
-	if !hasEncryptedReasoning {
-		return body, false, nil
-	}
-
+func prepareGrokReplayRetry(body []byte, decodeFailure bool) ([]byte, bool, error) {
 	var requestBody map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	if err := decoder.Decode(&requestBody); err != nil {
 		return nil, false, err
 	}
-	if !trimOpenAIEncryptedReasoningItems(requestBody) {
+	// A non-decoder error can only retry if opaque replay data exists.
+	if !decodeFailure {
+		encrypted := func(v any) bool {
+			item, _ := v.(map[string]any)
+			typ := strings.TrimSpace(gatewayprotocol.StringValue(item["type"]))
+			_, has := item["encrypted_content"]
+			return has && (typ == "reasoning" || gatewayprotocol.IsOpenAICompactionType(typ))
+		}
+		input := requestBody["input"]
+		items, _ := input.([]any)
+		if !encrypted(input) && !slices.ContainsFunc(items, encrypted) {
+			return body, false, nil
+		}
+	}
+	changed := trimOpenAIEncryptedReasoningItems(requestBody)
+	if dropEmptyGrokReplayReasoning(requestBody) {
+		changed = true
+	}
+	if !changed {
 		return body, false, nil
 	}
 
@@ -437,6 +430,60 @@ func trimGrokInvalidEncryptedContentRetryBody(body []byte) ([]byte, bool, error)
 		return nil, false, err
 	}
 	return retryBody, true, nil
+}
+
+func dropEmptyGrokReplayReasoning(requestBody map[string]any) bool {
+	if requestBody == nil {
+		return false
+	}
+	remove := func(raw any) bool {
+		item, ok := raw.(map[string]any)
+		if !ok || !strings.EqualFold(strings.TrimSpace(gatewayprotocol.StringValue(item["type"])), "reasoning") {
+			return false
+		}
+		summary, _ := item["summary"].([]any)
+		_, hasEncrypted := item["encrypted_content"]
+		return !hasEncrypted && len(summary) == 0 && !grokReasoningItemHasContent(item["content"])
+	}
+	switch input := requestBody["input"].(type) {
+	case []any:
+		filtered := input[:0]
+		changed := false
+		for _, item := range input {
+			if remove(item) {
+				changed = true
+				continue
+			}
+			filtered = append(filtered, item)
+		}
+		if changed {
+			if len(filtered) == 0 {
+				delete(requestBody, "input")
+			} else {
+				requestBody["input"] = filtered
+			}
+		}
+		return changed
+	case map[string]any:
+		if remove(input) {
+			delete(requestBody, "input")
+			return true
+		}
+	}
+	return false
+}
+
+func grokReasoningItemHasContent(content any) bool {
+	switch value := content.(type) {
+	case nil:
+		return false
+	case string:
+		return strings.TrimSpace(value) != ""
+	case []any:
+		return len(value) > 0
+	default:
+		return true
+	}
 }
 
 func patchGrokResponsesBodyWithClientTools(body []byte, upstreamModel string) ([]byte, apicompat.ResponsesClientToolMapping, error) {

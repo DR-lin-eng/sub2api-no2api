@@ -1013,9 +1013,12 @@ function applyOpenAIExtra(
 
   applyOpenAIAutoPauseExtra(extra, context)
   applyCodexImageToolExtra(extra, context)
-  if (account.type === 'oauth' && !context.isSparkShadow.value && !context.isOpenAIPersonalAccessTokenAccount.value &&
-    account.credentials?.auth_mode !== 'agentIdentity' && account.credentials?.auth_mode !== 'siwc' && context.videoReadMode) {
-    writeVideoReadMode(extra, context.videoReadMode.value)
+  if (context.videoReadMode && !context.isSparkShadow.value && (
+    account.type === 'apikey' ||
+    (account.type === 'oauth' && !context.isOpenAIPersonalAccessTokenAccount.value &&
+      account.credentials?.auth_mode !== 'agentIdentity' && account.credentials?.auth_mode !== 'siwc')
+  )) {
+    writeVideoReadMode(extra, context.videoReadMode.value, account.type === 'apikey')
   }
 
   if (account.type === 'oauth' || account.type === 'setup-token') {

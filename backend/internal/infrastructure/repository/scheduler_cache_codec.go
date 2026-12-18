@@ -115,6 +115,15 @@ func buildSchedulerMetadataAccount(account domain.Account) domain.Account {
 			credentials["subscription_tier"] = tier
 		}
 	}
+	// Canonicalize legacy account settings before the scheduler drops credentials.
+	if account.IsOpenAIOAuth() || account.IsOpenAIApiKey() {
+		if override := account.CodexVideoReadBridgeOverride(); override != nil {
+			if extra == nil {
+				extra = make(map[string]any)
+			}
+			extra[domain.CodexVideoReadBridgeExtraKey] = *override
+		}
+	}
 	if account.IsOpenAIOAuth() {
 		// The slim snapshot needs eligibility, never a copy of the principal.
 		if strings.TrimSpace(account.GetChatGPTAccountID()) != "" {
@@ -122,12 +131,6 @@ func buildSchedulerMetadataAccount(account domain.Account) domain.Account {
 				extra = make(map[string]any)
 			}
 			extra[domain.VideoReadPrincipalPresentKey] = true
-		}
-		if override := account.CodexVideoReadBridgeOverride(); override != nil {
-			if extra == nil {
-				extra = make(map[string]any)
-			}
-			extra[domain.CodexVideoReadBridgeExtraKey] = *override
 		}
 		if virtualClientKey := account.CodexVirtualClientKey(); virtualClientKey != "" {
 			if extra == nil {
