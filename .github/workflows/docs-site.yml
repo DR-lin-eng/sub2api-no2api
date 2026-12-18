@@ -19,6 +19,8 @@ on:
       - 'docs-site/**'
       - 'tools/assemble-pages*.mjs'
       - 'tools/deploy-edgeone*.mjs'
+      - 'tools/package.json'
+      - 'tools/package-lock.json'
       - '.github/workflows/docs-site.yml'
       - '.github/workflows/docker-image.yml'
       - '.github/workflows/release.yml'
@@ -85,11 +87,16 @@ jobs:
       - name: Resolve site base path
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Test the EdgeOne China deployment without publishing
+        if: github.event_name == 'pull_request' || steps.targets.outputs.edgeone == 'true'
+        run: |
+          npm ci --prefix tools --ignore-scripts --no-audit --no-fund
+          node --test tools/deploy-edgeone.test.mjs
       - name: Build VitePress and test Pages assembly
         env:
           DOCS_BASE: /
         run: |
-          node --test tools/assemble-pages.test.mjs tools/deploy-edgeone.test.mjs
+          node --test tools/assemble-pages.test.mjs
           pnpm --dir docs-site install --frozen-lockfile
           pnpm --dir docs-site run build
           if grep -Eq '(src|href)="/sub2api-no2api/(assets/|logo\.svg)' docs-site/.vitepress/dist/index.html; then
@@ -211,6 +218,7 @@ jobs:
     if: needs.build.outputs.publish_edgeone == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     needs: [build, assemble]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: ${{ vars.EDGEONE_ENVIRONMENT == 'production' && 'edgeone-production' || 'edgeone-preview' }}
     permissions:
       contents: read
@@ -219,7 +227,10 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-          sparse-checkout: tools/deploy-edgeone.mjs
+          sparse-checkout: |
+            tools/deploy-edgeone.mjs
+            tools/package.json
+            tools/package-lock.json
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
@@ -228,12 +239,12 @@ jobs:
         with:
           name: edgeone-site
           path: site
-      - name: Install the pinned EdgeOne CLI
-        run: npm install --prefix "$RUNNER_TEMP/edgeone" --no-audit --no-fund --ignore-scripts --save-exact edgeone@1.7.8
-      - name: Publish documentation and versioned assets
+      - name: Install the locked EdgeOne Makers SDK
+        run: npm ci --prefix tools --ignore-scripts --no-audit --no-fund
+      - name: Publish documentation and versioned assets to EdgeOne China
         env:
           PROJECT: ${{ vars.EDGEONE_PROJECT }}
           PROJECT_ID: ${{ vars.EDGEONE_PROJECT_ID }}
           TARGET: ${{ vars.EDGEONE_ENVIRONMENT || 'preview' }}
           EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
-        run: node tools/deploy-edgeone.mjs "$RUNNER_TEMP/edgeone/node_modules/.bin/edgeone" site
+        run: node tools/deploy-edgeone.mjs site

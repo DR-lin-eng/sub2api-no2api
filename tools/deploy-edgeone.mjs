@@ -1,61 +1,66 @@
-// The official CLI can create a project when the name does not exist. Link
-// outside the upload directory first and require the selected project ID.
-import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+// The CLI's deploy command can probe the international endpoint even after
+// linking in China. The official SDK accepts an explicit region for all calls.
+import { execFileSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
-// CLI 1.7.8 can exit during authentication before it writes JSON. Only
-// report known categories, never CLI messages, credentials or signed URLs.
-function failureCode(result, payload) {
-  if (result.error?.code === 'ETIMEDOUT') return 'TIMEOUT'
-  if (result.error || result.signal) return 'CLI_PROCESS_FAILED'
-  const stderr = result.stderr || ''
-  if (/Your token is not valid|Invalid EDGEONE_PAGES_API_TOKEN|status code 401/i.test(stderr)) return 'TOKEN_CHECK_FAILED'
-  if (/status code 403/i.test(stderr)) return 'ACCESS_DENIED'
-  if (/ECONNRESET|ETIMEDOUT|EAI_AGAIN|timeout of \d+ms exceeded|status code (?:429|5\d\d)/i.test(stderr)) return 'TRANSIENT_REQUEST_FAILURE'
-  const known = ['AUTHENTICATION_FAILED', 'PROJECT_NOT_FOUND', 'PROJECT_LOOKUP_FAILED', 'PROJECT_LINK_FAILED', 'WORKSPACE_CONFIRMATION_REQUIRED']
-  if (known.includes(payload?.errorCode)) return payload.errorCode
-  return payload?.status === 'error' ? 'CLI_ERROR' : 'INVALID_CLI_RESPONSE'
+const region = 'china'
+const deploymentIdPattern = /^[a-zA-Z0-9-]{4,64}$/
+
+// Do not print raw SDK errors, project records, COS credentials or signed URLs.
+function failureCode(error) {
+  if (error?.name === 'UploadError') return 'COS_UPLOAD_FAILED'
+  if (error?.httpStatus === 403) return 'ACCESS_DENIED'
+  if (error?.name === 'AuthError' || error?.httpStatus === 401) return 'AUTHENTICATION_FAILED'
+  if (error?.name === 'NotFoundError') return 'NOT_FOUND'
+  if (error?.name === 'RateLimitError') return 'RATE_LIMITED'
+  if (error?.name === 'TimeoutError') return 'TIMEOUT'
+  if (error?.name === 'ConflictError') return 'CONFLICT'
+  if (error?.name === 'ValidationError') return 'VALIDATION_FAILED'
+  if (error?.cause?.type === 'network-error') return 'NETWORK_ERROR'
+  return 'REQUEST_FAILED'
 }
 
-async function runCLI(binary, args, cwd, token) {
-  const linking = args[0] === 'link'
-  for (let attempt = 1; ; attempt++) {
-    // --token triggers cross-region discovery even with a region configured.
-    // Use the CLI's native environment variables for both commands.
-    const result = spawnSync(binary, ['makers', ...args, '--json'], {
-      cwd,
-      env: {
-        PATH: process.env.PATH, HOME: cwd, CI: '1', NO_COLOR: '1',
-        EDGEONE_PAGES_API_REGION: 'china', EDGEONE_PAGES_API_TOKEN: token,
-      },
-      encoding: 'utf8',
-      timeout: linking ? 60_000 : 600_000,
-      maxBuffer: 4 * 1024 * 1024,
-    })
-    let payload
+function requestError(stage, error, deploymentId) {
+  const { httpStatus, requestId } = error ?? {}
+  const details = [failureCode(error)]
+  if (Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus < 600) details.push(`HTTP ${httpStatus}`)
+  if (/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)) details.push(`request=${requestId}`)
+  if (deploymentId) details.push(`deployment=${deploymentId}`)
+  return new Error(`EdgeOne ${region} ${stage} failed (${details.join(', ')})`)
+}
+
+async function confirmDeployment(client, projectId, deploymentId, env) {
+  // get() avoids requesting a signed preview URL. A newly created deployment
+  // may not be visible immediately. Only poll the ID returned by this upload.
+  const deadline = Date.now() + 600_000
+  while (Date.now() < deadline) {
+    let record
     try {
-      payload = JSON.parse(result.stdout?.trim().split(/\r?\n/).at(-1))
-    } catch {
-      // Never echo malformed CLI output.
+      record = await client.deployments.get({ projectId, deploymentId })
+    } catch (error) {
+      if (error?.name !== 'NotFoundError') throw requestError('status', error, deploymentId)
     }
-    if (result.status === 0 && payload?.status === 'success') return payload
-    const code = failureCode(result, payload)
-    // Only repeat read-only lookups. A failed upload may already be live.
-    if (!linking || attempt >= 3 || !['TRANSIENT_REQUEST_FAILURE', 'TIMEOUT', 'PROJECT_LOOKUP_FAILED'].includes(code)) {
-      throw new Error(`EdgeOne ${args[0]} failed (${code})`)
+    if (record) {
+      if (record.projectId !== projectId || record.deploymentId !== deploymentId || record.env !== env) {
+        throw new Error('EdgeOne returned an unexpected deployment target')
+      }
+      if (record.status === 'Success') return
+      if (!['Pending', 'Process'].includes(record.status)) {
+        const status = ['Failed', 'Fail', 'Timeout', 'Cancelled', 'Invalid'].includes(record.status) ? record.status : 'Unknown'
+        throw new Error(`EdgeOne ${region} deployment ${deploymentId} ended with status ${status}`)
+      }
     }
-    console.warn(`EdgeOne link retry after ${code} (attempt ${attempt}/3)`)
-    await delay(attempt * 1000)
+    await delay(5000)
   }
+  throw new Error(`EdgeOne ${region} deployment ${deploymentId} status timed out`)
 }
 
-export async function deploy(binary, site, env, run = runCLI) {
+export async function deploy(site, env) {
   const { PROJECT: name, PROJECT_ID: id, TARGET: target, EDGEONE_API_TOKEN: token } = env
-  if (!token || !/^[a-z0-9][a-z0-9-]{0,53}$/.test(name || '') ||
+  if (!token?.trim() || !/^[a-z0-9][a-z0-9-]{0,53}$/.test(name || '') ||
       !/^(?:makers|pages)-[a-z0-9]+$/.test(id || '') || !['production', 'preview'].includes(target)) {
     throw new Error('Invalid EdgeOne project name, ID, environment or token')
   }
@@ -64,22 +69,50 @@ export async function deploy(binary, site, env, run = runCLI) {
   if (!config.headers?.length || !(await readFile(join(root, 'index.html'))).length) {
     throw new Error('Missing documentation or EdgeOne response headers')
   }
-  const temp = await mkdtemp(join(tmpdir(), 'edgeone-docs-'))
+
+  const { Makers } = await import('@edgeone/makers-sdk')
+  // SDK retries apply to queries only. Never replay an ambiguous deployment.
+  const client = new Makers({ token, region, retries: 2, timeout: 60 })
+  const environment = target === 'production' ? 'Production' : 'Preview'
+  let project
   try {
-    const linked = await run(binary, ['link', '--name', name, '--mode', 'link_existing', '--skip-env-sync'], temp, token)
-    if (linked.projectId !== id || linked.name !== name) throw new Error('EdgeOne project does not match the intended target')
-    const uploaded = await run(binary, ['deploy', root, '--name', name, '--env', target, '--skip-ai-gateway-sync'], temp, token)
-    if (uploaded.projectId !== id || !/^[a-zA-Z0-9-]{4,64}$/.test(uploaded.deploymentId || '')) {
-      throw new Error('EdgeOne did not confirm the expected deployment')
-    }
-    return { project: name, environment: target, deploymentId: uploaded.deploymentId }
-  } finally {
-    await rm(temp, { recursive: true, force: true })
+    project = await client.projects.get({ projectId: id })
+  } catch (error) {
+    throw requestError('project lookup', error)
   }
+  if (project.projectId !== id || project.name !== name || project.provider !== 'Upload') {
+    throw new Error('EdgeOne project does not match the intended direct-upload target')
+  }
+
+  let stage = 'upload'
+  let created
+  try {
+    created = await client.deployments.deploy({
+      projectId: id, env: environment, artifact: { directory: root }, wait: false,
+      onUploadProgress: () => { stage = 'create deployment' },
+    })
+  } catch (error) {
+    throw requestError(stage, error)
+  }
+  const { deploymentId } = created
+  if (created.projectId !== id || created.env !== environment || !deploymentIdPattern.test(deploymentId || '')) {
+    throw new Error('EdgeOne did not confirm the expected deployment')
+  }
+  await confirmDeployment(client, id, deploymentId, environment)
+  return { region, project: name, environment: target, deploymentId }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [, , binary, site] = process.argv
-  if (!binary || !site) throw new Error('Usage: node tools/deploy-edgeone.mjs <cli> <site>')
-  console.log(JSON.stringify(await deploy(resolve(binary), site, process.env)))
+  const args = process.argv.slice(2)
+  // A rerun keeps the original job YAML, which checked out only this file
+  // from main. Restore the lock from the same checkout and never run the CLI.
+  if (args.length === 2 && process.env.GITHUB_ACTIONS === 'true' &&
+      args[0] === `${process.env.RUNNER_TEMP}/edgeone/node_modules/.bin/edgeone`) {
+    const env = { PATH: process.env.PATH, HOME: process.env.HOME, CI: '1', GIT_TERMINAL_PROMPT: '0' }
+    execFileSync('git', ['sparse-checkout', 'add', '/tools/package.json', '/tools/package-lock.json'], { env })
+    execFileSync('npm', ['ci', '--prefix', 'tools', '--ignore-scripts', '--no-audit', '--no-fund'], { env })
+    args.shift()
+  }
+  if (args.length !== 1) throw new Error('Usage: node tools/deploy-edgeone.mjs <site>')
+  console.log(JSON.stringify(await deploy(args[0], process.env)))
 }

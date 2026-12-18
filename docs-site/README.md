@@ -30,7 +30,7 @@ pnpm --dir docs-site run build    # 输出到 docs-site/.vitepress/dist
 
 通过版本标签发版时，[Release documentation](../.github/workflows/release-docs.yml) 在 Release 成功后从默认分支接续。通过 Releases 页面手动发布时，发布事件会请求重建当前文档。普通 Docs Site 手动运行请将发布编号留空，只更新 GitHub Pages。PR 只校验构建。
 
-[合并脚本](../tools/assemble-pages.mjs)接收文档、应用、全新输出目录和可选的上一份历史目录。GitHub 使用 `site/`，腾讯使用相同目录并额外加入 [edgeone.json](edgeone.json)。[腾讯上传脚本](../tools/deploy-edgeone.mjs)使用官方 CLI 和独立直传项目。不要给该项目绑定 Git 自动构建。完整构建命令、发布配置、预览与回滚见[前端静态资源加速](../docs/FRONTEND_STATIC_ACCELERATION_PLAN.md)。
+[合并脚本](../tools/assemble-pages.mjs)接收文档、应用、全新输出目录和可选的上一份历史目录。GitHub 使用 `site/`，腾讯使用相同目录并额外加入 [edgeone.json](edgeone.json)。[腾讯上传脚本](../tools/deploy-edgeone.mjs)使用官方 Makers SDK，只访问腾讯云中国站的现有直传项目。不要给该项目绑定 Git 自动构建。完整构建命令、发布配置、预览与回滚见[前端静态资源加速](../docs/FRONTEND_STATIC_ACCELERATION_PLAN.md)。
 
 首次使用前，在仓库的 **Settings → Pages → Build and deployment** 把 **Source** 设为 **GitHub Actions**。
 
