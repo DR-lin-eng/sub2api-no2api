@@ -70,7 +70,7 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 
 	billingModel := domain.ResolveOpenAIForwardModel(account, anthropicReq.Model, defaultMappedModel)
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
-	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, false, writeAnthropicError)
+	checked, effortErr := s.prepareGPT63HTTP(ctx, c, account, body, upstreamModel, gpt63Compat, writeAnthropicError)
 	if effortErr != nil {
 		return nil, effortErr
 	}

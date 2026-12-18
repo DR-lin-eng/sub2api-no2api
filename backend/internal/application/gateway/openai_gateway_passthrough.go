@@ -268,7 +268,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	if policyModel == "" {
 		policyModel = reqModel
 	}
-	checked, policyErr := s.prepareGPT63HTTP(ctx, c, account, body, policyModel, true, nil)
+	checked, policyErr := s.prepareGPT63HTTP(ctx, c, account, body, policyModel, gpt63Passthrough, nil)
 	if policyErr != nil {
 		return nil, policyErr
 	}

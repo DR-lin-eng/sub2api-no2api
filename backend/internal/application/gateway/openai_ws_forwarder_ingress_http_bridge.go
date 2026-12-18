@@ -185,6 +185,9 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 		)
 		replayCollector := &openAIWSToolCallReplayCollector{
 			budget: &historyBudget, disabled: historyUnavailable, allTruncated: failoverHistoryUnavailable,
+			// Stateless persistent continuations need the original deadline,
+			// clock events and encrypted reasoning, in output order.
+			allOnly: u.account.IsOpenAIApiKey() && usesGPT63PersistentReasoning(bridgePayloadRaw, ""),
 		}
 		result, bridgeErr := u.service.proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 			u.ctx,
@@ -244,14 +247,18 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 		if result.SucceededForScheduling() && responseID != "" {
 			u.service.completeCodexSimulationSuccess(u.ctx, u.c, u.account, responseID, "")
 		}
-		if replayCollector.toolOverflow || (u.account.IsOpenAIOAuth() && responseID == "") {
+		if replayCollector.toolOverflow || (replayCollector.allOnly && replayCollector.allTruncated) || (u.account.IsOpenAIOAuth() && responseID == "") {
 			historyUnavailable = true
 			bridgeReplayInput, bridgeAccountFailoverInput = nil, nil
 			bridgeReplayInputExists, bridgeAccountFailoverInputExists = false, false
 			historyBudget.reset()
 		} else if !historyUnavailable {
-			bridgeReplayInput = append(turnReplayInput, result.WsReplayInput...)
-			bridgeReplayInputExists = turnReplayInputExists || result.WsReplayInputExists
+			output := result.WsReplayInput
+			if replayCollector.allOnly {
+				output = result.WsAccountFailoverReplayInput
+			}
+			bridgeReplayInput = append(turnReplayInput, output...)
+			bridgeReplayInputExists = turnReplayInputExists || result.WsReplayInputExists || len(output) > 0
 			failoverHistoryUnavailable = failoverHistoryUnavailable || replayCollector.allTruncated
 			if failoverHistoryUnavailable {
 				bridgeAccountFailoverInput, bridgeAccountFailoverInputExists = nil, false

@@ -40,7 +40,7 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 			upstreamModel = target
 		}
 	}
-	checked, err := s.prepareGPT63HTTP(ctx, c, account, route.body, upstreamModel, false, nil)
+	checked, err := s.prepareGPT63HTTP(ctx, c, account, route.body, upstreamModel, gpt63Responses, nil)
 	if err != nil {
 		return openAIResponsesForwardPayload{}, err
 	}

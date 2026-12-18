@@ -95,3 +95,24 @@ Batch 价卡为模型元数据，不代表本次新增 Batch 提交、异步轮�
 ## GPT-6.3 补充
 
 `gpt-6.3-astra` 与已公布同价的 `gpt-6.3-astra-healthcare` 支持现有 Standard/Fast、长上下文和 30m/12h 独立写入桶计费；Healthcare 只登记价卡并保留出站 ID，不加入通用默认目录。6.3 不支持 Ultrafast/Flex，不继承 6.2 的促销倍率。12h 用量桶复用后续已补齐的计费能力。完整来源、验收和升级边界见[补充记录](reviews/gpt63-billing-20261212.md)。
+
+### 持续模式
+
+GPT-6.3 Astra 的 API Key 账号需要上游支持 [Responses 持续推理](https://developers.openai.com/api/docs/guides/persistent-reasoning)。直接调用 `POST /v1/responses` 时可使用以下请求。
+
+```json
+{
+  "model": "gpt-6.3-astra",
+  "input": "检查这份计划的时间冲突。",
+  "reasoning": {"experimental": {"persistent": {"deadline": "24h"}}},
+  "tools": [{"type": "clock"}],
+  "store": false,
+  "include": ["reasoning.encrypted_content"]
+}
+```
+
+- 网关将 Astra 的 Codex `effort: "disabled"` 和兼容值 `"persistent"` 转成上面的公开参数。已有的 `clock.sleep` 命名空间保留。托管工具按 `type: "clock"` 识别。OAuth 账号保留 Codex 格式。
+- 固定推理档位与持续推理互斥。分组配置了推理上限时，持续模式按策略拒绝或降到上限。策略检查顶层设置和最后一条有效的 `configuration_update`，也适用于模型映射后才确定为 Astra 的请求。
+- 工具回传时重复发送原有推理设置和工具。无状态 HTTP 续接须依次带上此前的输入、完整输出和新结果。使用 WS 续接可在同一连接引用前一响应。网关不会为了工具回传自动续期。
+- [WS 的 `response.create`](https://developers.openai.com/api/reference/resources/responses/websocket-events#response.create) 默认流式传输。持续模式下 API Key 出站帧省略 `stream`，保留预热字段 `generate: false`，拒绝 `background: true`。WS 转 HTTP 时，桥接层会给上游 POST 设置 `stream: true`。
+- 只支持 Chat Completions 的上游无法执行持续模式。自定义中转还需确认其 Responses 实现支持该功能。24 小时是模型的推理期限，客户端和代理的超时仍然生效。
