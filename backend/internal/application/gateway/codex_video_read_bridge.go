@@ -44,7 +44,6 @@ func (s *OpenAIGatewayService) forwardOpenAICodexVideoRead(
 	apiKey := gatewayprotocol.GetAPIKeyFromContext(c)
 	if account == nil ||
 		!account.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead) ||
-
 		!s.IsCodexVideoReadBridgeEnabled(ctx, account, apiKey) {
 		return nil, s.writeOpenAIVideoLocalError(c, http.StatusUnprocessableEntity, "invalid_request_error", openaivideo.ErrUnsupported.Error(), openaivideo.ErrUnsupported)
 	}
@@ -66,6 +65,10 @@ func (s *OpenAIGatewayService) forwardOpenAICodexVideoRead(
 			CodexClientRestrictionMessage(restrictionResult),
 			errors.New("codex_cli_only restriction: only codex official clients are allowed"),
 		)
+	}
+
+	if account.IsOpenAIApiKey() {
+		return s.forwardOpenAIAPIKeyVideoRead(ctx, c, account, body, startTime)
 	}
 
 	forwardInputModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
@@ -520,11 +523,17 @@ func (s *OpenAIGatewayService) doOpenAIVideoDirectHTTP(req *http.Request, proxyU
 		resp, err = accounttransport.DoAccountHTTPUpstream(s.httpUpstream, req.WithContext(ctx), proxyURL, account)
 	}
 	if err != nil {
+		if resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
 		return nil, err
+	}
+	if resp == nil || resp.Body == nil {
+		return nil, errors.New("empty video upstream response")
 	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("unexpected redirect status %d", resp.StatusCode)
+		return nil, fmt.Errorf("%w %d", errVideoUpstreamRedirect, resp.StatusCode)
 	}
 	return resp, nil
 }

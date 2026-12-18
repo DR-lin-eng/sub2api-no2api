@@ -89,7 +89,8 @@ function syncOpenAIFields(
   state.codexRequestCompressionEnabled.value = true
   state.codexCLIOnlyAppServerEnabled.value = false
   state.codexThinkingTagNormalizationEnabled.value = false
-  state.videoReadMode.value = readVideoReadMode(extra)
+  const videoReadMode = readVideoReadMode(extra)
+  state.videoReadMode.value = newAccount.type === 'apikey' && videoReadMode === 'inherit' ? 'disabled' : videoReadMode
   state.codexImageToolMode.value = 'inherit'
 
   if (

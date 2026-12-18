@@ -40,6 +40,6 @@
 
 `openai_ws_v2_passthrough_*.go` 把帧策略、逐轮元数据、生命周期、超时与错误映射分开。自动监测的目标调度在 `openai_codex_turn_state_probe.go`，进程级并发和 429 退避在 `openai_codex_probe_budget.go`。普通用户的转发不占用后台探测额度。
 
-`codex_video_read_*.go` 负责直连 OAuth 服务端视频桥接、候选筛选和轮次响应。`openai_turn_billing.go` 按轮次定价，仍只提交一次结算。原生客户端视频工具走标准 Responses API Key 路径。参见[视频理解](../../../../docs/VIDEO_UNDERSTANDING.md)。
+`codex_video_read_*.go` 负责直连 OAuth 服务端视频桥接、候选筛选和轮次响应。API Key 视频中继由 `codex_video_read_apikey_files.go` 管理上游文件生命周期，`codex_video_read_apikey_relay.go` 负责策略、单次推理和用量交接。`openai_turn_billing.go` 按轮次定价，仍只提交一次结算。原生客户端视频工具走标准 Responses API Key 路径。参见[视频理解](../../../../docs/VIDEO_UNDERSTANDING.md)。
 
 `openai_pinned_models.go` 在显式分组配置下按序合并目录，`openai_claude_catalog.go` 在 Anthropic 及组合目录中按可路由模型交集声明图像能力。

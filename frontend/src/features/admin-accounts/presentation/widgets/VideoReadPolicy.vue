@@ -7,8 +7,11 @@
         {{ labels[mode].badge }}
       </span>
     </div>
-    <p class="input-hint">{{ t('admin.accounts.openai.codexVideoReadBridgeDesc') }}</p>
-    <div class="grid gap-2" :class="bulk ? 'sm:grid-cols-2' : 'sm:grid-cols-3'">
+    <p class="input-hint">
+      {{ apiKey ? t('admin.accounts.openai.codexVideoReadBridgeApiKeyDesc') : t('admin.accounts.openai.codexVideoReadBridgeDesc') }}
+    </p>
+    <p v-if="mixed" class="input-hint">{{ t('admin.accounts.openai.codexVideoReadBridgeMixedDesc') }}</p>
+    <div class="grid gap-2" :class="options.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
       <button v-for="value in options" :key="value" type="button"
         class="rounded-lg border p-3 text-left text-sm transition-colors"
         :class="mode === value ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20' : 'border-gray-200 hover:border-primary-400 dark:border-dark-600'"
@@ -28,7 +31,7 @@ import { useI18n } from 'vue-i18n'
 import type { VideoReadUpdate } from '../videoReadPolicy'
 
 const { t } = useI18n()
-const props = defineProps<{ bulk?: boolean }>()
+const props = defineProps<{ bulk?: boolean; apiKey?: boolean; mixed?: boolean }>()
 const mode = defineModel<VideoReadUpdate>({ required: true })
 const labels = computed(() => ({
   unchanged: { title: t('admin.accounts.openai.codexVideoReadBridgeUnchanged') },
@@ -39,16 +42,21 @@ const labels = computed(() => ({
   },
   enabled: {
     title: t('admin.accounts.openai.codexVideoReadBridgeEnabled'),
-    hint: t('admin.accounts.openai.codexVideoReadBridgeEnabledDesc'),
+    hint: props.apiKey
+      ? t('admin.accounts.openai.codexVideoReadBridgeApiKeyEnabledDesc')
+      : t('admin.accounts.openai.codexVideoReadBridgeEnabledDesc'),
     badge: t('admin.accounts.openai.codexVideoReadBridgeBadgeEnabled'),
   },
   disabled: {
     title: t('admin.accounts.openai.codexVideoReadBridgeDisabled'),
-    hint: t('admin.accounts.openai.codexVideoReadBridgeDisabledDesc'),
+    hint: props.apiKey
+      ? t('admin.accounts.openai.codexVideoReadBridgeApiKeyDisabledDesc')
+      : t('admin.accounts.openai.codexVideoReadBridgeDisabledDesc'),
     badge: t('admin.accounts.openai.codexVideoReadBridgeBadgeDisabled'),
   },
 }))
-const options = computed<VideoReadUpdate[]>(() => props.bulk
-  ? ['unchanged', 'inherit', 'enabled', 'disabled']
-  : ['inherit', 'enabled', 'disabled'])
+const options = computed<VideoReadUpdate[]>(() => {
+  if (props.apiKey) return props.bulk ? ['unchanged', 'disabled', 'enabled'] : ['disabled', 'enabled']
+  return props.bulk ? ['unchanged', 'inherit', 'enabled', 'disabled'] : ['inherit', 'enabled', 'disabled']
+})
 </script>

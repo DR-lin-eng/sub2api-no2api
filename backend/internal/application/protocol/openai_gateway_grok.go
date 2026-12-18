@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -144,10 +145,7 @@ func PatchGrokResponsesBodyBase(body []byte, upstreamModel string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	out, err = sanitizeGrokReasoningNullContent(out)
-	if err != nil {
-		return nil, err
-	}
+	out = normalizeGrokReasoningInput(out)
 	out, err = SanitizeGrokResponsesTools(out)
 	if err != nil {
 		return nil, err
@@ -375,33 +373,62 @@ func grokResponsesToolDedupKey(tool gjson.Result) string {
 	return "json:" + NormalizeCompatSeedJSON(json.RawMessage(tool.Raw))
 }
 
-// sanitizeGrokReasoningNullContent 删除 reasoning 项中的 "content": null。
-// xAI 的 untagged enum 反序列化器拒收该字段，返回 422。
-func sanitizeGrokReasoningNullContent(body []byte) ([]byte, error) {
-	input := gjson.GetBytes(body, "input")
-	if !input.Exists() || !input.IsArray() {
-		return body, nil
+// xAI requires an array summary and rejects null content. Splice only the
+// affected input objects into one output buffer, including escaped field names.
+// The input has already passed JSON validation in PatchGrokResponsesBodyBase.
+func normalizeGrokReasoningInput(body []byte) []byte {
+	if !bytes.Contains(body, []byte("reasoning")) && !bytes.Contains(body, []byte("\\u00")) {
+		return body
 	}
-
-	items := input.Array()
-	changed := false
-	for i := len(items) - 1; i >= 0; i-- {
-		item := items[i]
-		if strings.TrimSpace(item.Get("type").String()) != "reasoning" {
-			continue
+	input := jsonview.ParseRaw(body).Get("input")
+	var out []byte
+	cursor := 0
+	visit := func(_, item gjson.Result) bool {
+		if !item.IsObject() || !strings.EqualFold(strings.TrimSpace(item.Get("type").Str), "reasoning") {
+			return true
 		}
-		contentResult := item.Get("content")
-		if contentResult.Exists() && contentResult.Type == gjson.Null {
-			var err error
-			body, err = sjson.DeleteBytes(body, fmt.Sprintf("input.%d.content", i))
-			if err != nil {
-				return nil, err
+		content := item.Get("content")
+		if item.Get("summary").IsArray() && (!content.Exists() || content.Type != gjson.Null) {
+			return true
+		}
+		if out == nil {
+			out = make([]byte, 0, len(body)+128)
+		}
+		out = append(out, body[cursor:item.Index]...)
+		cursor = item.Index + len(item.Raw)
+		out = append(out, '{')
+		hasSummary := false
+		item.ForEach(func(k, v gjson.Result) bool {
+			if k.Str == "content" && v.Type == gjson.Null {
+				return true
 			}
-			changed = true
+			if k.Str == "summary" {
+				if !v.IsArray() {
+					return true
+				}
+				hasSummary = true
+			}
+			out = append(out, k.Raw...)
+			out = append(out, ':')
+			out = append(out, v.Raw...)
+			out = append(out, ',')
+			return true
+		})
+		if !hasSummary {
+			out = append(out, `"summary":[],`...)
 		}
+		out[len(out)-1] = '}'
+		return true
 	}
-	_ = changed
-	return body, nil
+	if input.IsArray() {
+		input.ForEach(visit)
+	} else if input.IsObject() {
+		visit(gjson.Result{}, input)
+	}
+	if out == nil {
+		return body
+	}
+	return append(out, body[cursor:]...)
 }
 
 var GrokResponsesSupportedToolTypes = map[string]struct{}{

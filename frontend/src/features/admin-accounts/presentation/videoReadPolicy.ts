@@ -13,9 +13,9 @@ export function readVideoReadMode(extra?: Record<string, unknown> | null): Video
   return 'inherit'
 }
 
-export function writeVideoReadMode(extra: Record<string, unknown>, mode: VideoReadMode) {
+export function writeVideoReadMode(extra: Record<string, unknown>, mode: VideoReadMode, apiKey = false) {
   delete extra[legacy]
-  if (mode === 'inherit') delete extra[canonical]
+  if (mode === 'inherit' || (apiKey && mode !== 'enabled')) delete extra[canonical]
   else extra[canonical] = mode === 'enabled'
   if (extra.openai && typeof extra.openai === 'object' && !Array.isArray(extra.openai)) {
     const nested = { ...extra.openai } as Record<string, unknown>

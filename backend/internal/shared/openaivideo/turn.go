@@ -26,14 +26,25 @@ type (
 type FrameModeratorFunc func(ctx context.Context, frames []string) error
 
 type stagedFile struct {
-	id   string
-	data []byte
+	id       string
+	filename string
+	data     []byte
 }
 
 // WithFile attaches a caller-verified staged video file to ctx without placing
 // raw media bytes in JSON payloads, headers, or logs.
 func WithFile(ctx context.Context, id string, data []byte) context.Context {
-	return context.WithValue(ctx, fileKey{}, stagedFile{id: id, data: data})
+	return WithFileWithName(ctx, id, "", data)
+}
+
+// WithFileWithName behaves like WithFile and records the sanitized upload
+// filename for upstream API-key relay uploads.
+func WithFileWithName(ctx context.Context, id, filename string, data []byte) context.Context {
+	return context.WithValue(ctx, fileKey{}, stagedFile{
+		id:       id,
+		filename: sanitizeFilename(filename),
+		data:     data,
+	})
 }
 
 // WithClientModel records the client-requested model name before channel or
@@ -90,6 +101,14 @@ func FileID(ctx context.Context) string {
 	return fileFromContext(ctx).id
 }
 
+// FileName returns the sanitized staged filename, defaulting to video.mp4.
+func FileName(ctx context.Context) string {
+	if name := strings.TrimSpace(fileFromContext(ctx).filename); name != "" {
+		return name
+	}
+	return defaultFilename
+}
+
 var (
 	videoReadMarkerBytes           = []byte("video_read")
 	inputVideoReferenceMarkerBytes = []byte("input_video_reference")
@@ -115,42 +134,59 @@ const maxVideoRequestBodyBytes = 4 << 20
 // Unrelated Responses requests (including user-defined function tools named
 // "video_read") return matched == false so existing routing is unaffected.
 func Reference(body []byte) (string, bool, error) {
+	id, matched, err := hostedReference(body)
+	return id.Str, matched, err
+}
+
+// Keep the offset of the verified value. Path-based updates can introduce a
+// second field when a client escapes the file_id key in JSON.
+func hostedReference(body []byte) (gjson.Result, bool, error) {
 	if !MayContainVideoReference(body) {
-		return "", false, nil
+		return gjson.Result{}, false, nil
 	}
 	root := jsonview.ParseRaw(body)
-	var matched bool
-	toolsVal := root.Get("tools")
-	tools := toolsVal.Array()
-	for _, t := range tools {
-		if t.IsObject() && t.Get("type").String() == "video_read" {
+	tools, input := root.Get("tools"), root.Get("input")
+	invalid := !root.IsObject() || !tools.IsArray() || !input.IsArray()
+	matched := false
+	count := 0
+	tools.ForEach(func(_, tool gjson.Result) bool {
+		count++
+		if tool.Get("type").Str == "video_read" {
 			matched = true
-		}
-	}
-	var id string
-	unsupported := errors.New("expected one server video_read tool and one uploaded video in a non-streaming user message with text")
-	invalid := !root.IsObject() || !toolsVal.IsArray() || !root.Get("input").IsArray()
-	for _, m := range root.Get("input").Array() {
-		if !m.IsObject() {
-			invalid = true
-			continue
-		}
-		kind := m.Get("type").String()
-		if (kind != "" && kind != "message") || m.Get("role").String() != "user" || !m.Get("content").IsArray() {
-			invalid = true
-		}
-		for _, part := range m.Get("content").Array() {
-			if !part.IsObject() {
+			if tool.Get("execution").Str != "server" {
 				invalid = true
-				continue
 			}
-			switch part.Get("type").String() {
+		} else {
+			invalid = true
+		}
+		return true
+	})
+	var id gjson.Result
+	input.ForEach(func(_, m gjson.Result) bool {
+		content := m.Get("content")
+		kind := m.Get("type").String()
+		if !m.IsObject() || (kind != "" && kind != "message") || m.Get("role").Str != "user" || !content.IsArray() {
+			invalid = true
+		}
+		content.ForEach(func(_, part gjson.Result) bool {
+			switch part.Get("type").Str {
 			case "input_video_reference":
 				matched = true
-				if id != "" || part.Get("execution").String() != "server" || part.Get("file_id").String() == "" {
+				if id.Exists() || part.Get("execution").Str != "server" {
 					invalid = true
 				}
-				id = part.Get("file_id").String()
+				part.ForEach(func(key, value gjson.Result) bool {
+					if key.Str == "file_id" {
+						if id.Exists() {
+							invalid = true
+						}
+						id = value
+					}
+					return true
+				})
+				if id.Type != gjson.String || id.Str == "" {
+					invalid = true
+				}
 			case "input_text":
 				if part.Get("text").Type != gjson.String {
 					invalid = true
@@ -158,10 +194,12 @@ func Reference(body []byte) (string, bool, error) {
 			default:
 				invalid = true
 			}
-		}
-	}
+			return true
+		})
+		return true
+	})
 	if !matched {
-		return "", false, nil
+		return gjson.Result{}, false, nil
 	}
 	if streamVal := root.Get("stream"); streamVal.Exists() && streamVal.Type != gjson.Null && (!streamVal.IsBool() || streamVal.Bool()) {
 		invalid = true
@@ -172,14 +210,38 @@ func Reference(body []byte) (string, bool, error) {
 	if incVal := root.Get("include"); incVal.Exists() && incVal.Type != gjson.Null && !incVal.IsArray() {
 		invalid = true
 	}
-	if len(body) > maxVideoRequestBodyBytes || invalid || id == "" || len(tools) != 1 ||
-		tools[0].Get("type").String() != "video_read" || tools[0].Get("execution").String() != "server" ||
+	if len(body) > maxVideoRequestBodyBytes || invalid || id.Str == "" || count != 1 ||
 		root.Get("previous_response_id").String() != "" || root.Get("conversation").Exists() ||
 		root.Get("tool_choice").Exists() || root.Get("functions").Exists() || root.Get("function_call").Exists() ||
 		!gjson.ValidBytes(body) {
-		return "", true, unsupported
+		return gjson.Result{}, true, errors.New("expected one server video_read tool and one uploaded video in a non-streaming user message with text")
 	}
 	return id, true, nil
+}
+
+// RewriteReferenceFileID replaces the validated input_video_reference file_id
+// while preserving all other request fields.
+func RewriteReferenceFileID(body []byte, expectedFileID, upstreamFileID string) ([]byte, error) {
+	upstreamFileID = strings.TrimSpace(upstreamFileID)
+	if upstreamFileID == "" {
+		return nil, TurnError{reason: "missing upstream video file_id"}
+	}
+	id, matched, refErr := hostedReference(body)
+	if !matched || refErr != nil || (expectedFileID != "" && id.Str != expectedFileID) {
+		return nil, TurnError{reason: "invalid hosted video request"}
+	}
+	encoded, err := json.Marshal(upstreamFileID)
+	if err != nil {
+		return nil, err
+	}
+	size := len(body) - len(id.Raw) + len(encoded)
+	if size > maxVideoRequestBodyBytes || id.Index <= 0 || id.Index+len(id.Raw) > len(body) {
+		return nil, TurnError{reason: "invalid rewritten video request"}
+	}
+	out := make([]byte, 0, size)
+	out = append(out, body[:id.Index]...)
+	out = append(out, encoded...)
+	return append(out, body[id.Index+len(id.Raw):]...), nil
 }
 
 // Viewer uploads a staged video and extracts sampled frames for a single request.

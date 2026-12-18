@@ -217,7 +217,7 @@ export default {
         webSearchEmulationHint: '⚠️ 开启后，该渠道下对应平台中支持此功能的 API Key 账号将拦截 web_search 请求，请谨慎操作',
         webSearchEmulationGlobalDisabled: '请先在系统设置 → 网关 → Web Search 模拟中启用全局开关',
         codexVideoReadBridge: 'Codex 视频读取桥接（video_read）',
-        codexVideoReadBridgeHint: '控制本渠道下 OpenAI 分组的 /v1/files 内存 MP4 暂存与非流式 /v1/responses 服务端 video_read 桥接（仅对直连 OpenAI OAuth 生效。账号级设置优先级更高）。选择「跟随全局」不写入渠道覆盖。',
+        codexVideoReadBridgeHint: '控制本渠道下 OpenAI 分组的 /v1/files 内存 MP4 暂存与非流式 /v1/responses 服务端 video_read 桥接。OAuth 账号遵循此策略，API Key 账号仍需账号级显式开启。账号级设置优先级更高。选择「跟随全局」不写入渠道覆盖。',
         codexVideoReadBridgeInherit: '跟随全局',
         codexVideoReadBridgeEnabled: '启用',
         codexVideoReadBridgeDisabled: '禁用',

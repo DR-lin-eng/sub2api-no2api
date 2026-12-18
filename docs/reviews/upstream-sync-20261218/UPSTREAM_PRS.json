@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "project_baseline": "ca4f03111f743d195f04befce47e8d982439e0e3",
+  "upstream_base": "bbdd6de93857a7c3c1a678488f9a963ba4406896",
+  "upstream_head": "e1f344e18251c1632bb4805570a6ace8e8dd9499",
+  "upstream_commit_count": 8,
+  "upstream_first_parent_count": 4,
+  "upstream_range_diff_sha256": "7c09a3b7e74fbf365cd962d0177efa46c7f7e32edc4fb52d2cb6f5a12c63f93e",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261217-followup/UPSTREAM_PRS.json",
+      "sha256": "04f0b8e628f38b783ee09b48ffd7db0d7cf1b40895c1ac246df85b2504e71bc9"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261217/UPSTREAM_PRS.json",
+      "sha256": "12068d8d3a91f522bd57f5fb704da51131ec09a592976d2dab34109c99a222da"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "sha256": "5bc0d5cfa87f43457a8bedb7ce02d3f65cc9b6d127e5e99586000ce13b2ecb57"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 5888,
+      "required_by": 9523,
+      "merge_sha": "9d5171c5d1d345f7e0cdacf0e3bc0aa360a15015",
+      "previous_diff_sha256": "51ed52de2f649efe2fbe3c8789e41bcd0cbfa8e5837d3f0104e8ca3c651d5de7",
+      "previous_decision": "docs/UPSTREAM_SYNC_20260822.md",
+      "scope": "仅 Grok 推理项在 400/422 历史解码失败后的清理。沿用本地压缩转换和单次重试，原 PR 的其他职责保持原决定。",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "scope_complete": true
+    }
+  ],
+  "counts": {
+    "excluded-sponsors": 2,
+    "adapted": 1,
+    "optimized": 1
+  },
+  "entries": [
+    {
+      "pr": null,
+      "merge_sha": "4728c4f8a8165089ee07e8892a9fc6964cd1269b",
+      "title": "chore: update sponsors",
+      "diff_sha256": "b9df44a884670abfdce7f6b02226d27024e6cae690c15b3f3ed5a0217553d63f",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "assets/partners/logos/flewip.jpg"
+      ],
+      "status": "excluded-sponsors",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "仅含赞助宣传和标识文件。维持本项目三语首页无广告的决定，不引入相应素材。",
+      "evidence": "git diff --exit-code ca4f03111 HEAD -- README.md README_CN.md README_JA.md assets/partners",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "reopen_when": "首父净补丁变化，或净补丁包含功能、非推广文档或根目录宣传规范变化时重开。"
+    },
+    {
+      "pr": 9529,
+      "merge_sha": "cf58a7d9ebffd9637e5f35bac571ed4c94bacb14",
+      "title": "Merge pull request #9529 from Wei-Shaw/feat/openai-apikey-video-read-relay",
+      "diff_sha256": "3bc89d25267a98035ee5f9fd6d7cb7d899921279a5a94ff16cfe6e9ac6dbce94",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/openai_video_files.go",
+        "backend/internal/pkg/openaivideo/errors.go",
+        "backend/internal/pkg/openaivideo/files.go",
+        "backend/internal/pkg/openaivideo/turn.go",
+        "backend/internal/pkg/openaivideo/turn_test.go",
+        "backend/internal/repository/scheduler_cache.go",
+        "backend/internal/repository/scheduler_cache_test.go",
+        "backend/internal/server/routes/gateway_video_read_test.go",
+        "backend/internal/service/account.go",
+        "backend/internal/service/codex_video_read_apikey_relay.go",
+        "backend/internal/service/codex_video_read_apikey_relay_test.go",
+        "backend/internal/service/codex_video_read_bridge.go",
+        "backend/internal/service/codex_video_read_bridge_test.go",
+        "backend/internal/service/openai_endpoint_url.go",
+        "deploy/config.example.yaml",
+        "frontend/src/components/account/BulkEditAccountModal.vue",
+        "frontend/src/components/account/CreateAccountModal.vue",
+        "frontend/src/components/account/EditAccountModal.vue",
+        "frontend/src/components/account/__tests__/BulkEditAccountModal.spec.ts",
+        "frontend/src/components/account/__tests__/CreateAccountModal.spec.ts",
+        "frontend/src/components/account/__tests__/EditAccountModal.spec.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/en/admin/channels.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/channels.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/codex_video_read_apikey_files.go",
+        "backend/internal/application/gateway/codex_video_read_apikey_relay.go",
+        "backend/internal/application/gateway/codex_video_read_policy.go",
+        "backend/internal/application/gateway/codex_video_read_bridge.go",
+        "backend/internal/application/gateway/openai_endpoint_url.go",
+        "backend/internal/shared/openaivideo/turn.go",
+        "backend/internal/shared/openaivideo/storage.go",
+        "backend/internal/domain/account_capabilities.go",
+        "backend/internal/infrastructure/repository/scheduler_cache_codec.go",
+        "backend/internal/transport/http/handler/openai_video_files.go",
+        "frontend/src/features/admin-accounts/presentation/widgets/VideoReadPolicy.vue",
+        "frontend/src/features/admin-accounts/presentation/videoReadPolicy.ts",
+        "frontend/src/features/admin-accounts/presentation/widgets/BulkEditAccountDialog.vue",
+        "frontend/src/features/admin-accounts/presentation/accountCreateOpenAIExtra.ts",
+        "frontend/src/features/admin-accounts/presentation/accountEditUpdatePayload.ts"
+      ],
+      "decision": "复用 #9496、#9516 的内存租约、配额、鉴权、调度、缓存失效和管理入口。仅显式启用的 OpenAI API Key 账号参与中继。按实际地址、映射或透传、推理策略和档位上传与转发，禁止重定向。验证后的引用按位置替换，取得上游 ID 后不换号重播，清理和断连结算有时限。复用 #301 的持续推理规范化。",
+      "evidence": "TestGatewayVideoReadAPIKeyCascadingAndFailover, TestForwardOpenAIAPIKeyVideoReadPreUploadAndPostUploadBoundaries, TestVideoReadRelayTerminalUsageAndCleanup, TestSchedulerVideoReadRelaySnapshotRefresh, BenchmarkVideoReferenceRewrite, BenchmarkVideoRelayMultipart, CreateAccountModal.spec.ts, EditAccountModal.spec.ts, BulkEditAccountModal.spec.ts",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或暂存许可、账号快照、上游 Files 或 Responses 契约、计费和重试边界变化时重开。"
+    },
+    {
+      "pr": 9523,
+      "merge_sha": "772147f5283b57fa611abc807b2b4ffa72ffd0df",
+      "title": "Merge pull request #9523 from 0xArepo/fix/grok-reasoning-summary",
+      "diff_sha256": "15c942cafc9de88132f398fb200827e9d697d6db455d1fc3ada3212747cd83fd",
+      "files": [
+        "backend/internal/service/openai_gateway_grok.go",
+        "backend/internal/service/openai_gateway_grok_model_input.go",
+        "backend/internal/service/openai_gateway_grok_model_input_test.go",
+        "backend/internal/service/openai_gateway_grok_test.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/protocol/openai_gateway_grok.go",
+        "backend/internal/application/protocol/openai_gateway_grok_compact.go",
+        "backend/internal/application/gateway/openai_gateway_grok.go",
+        "backend/internal/application/gateway/openai_gateway_messages.go"
+      ],
+      "decision": "在现有协议转换中一次拼接修复缺失或非数组的 summary 和空 content，跳过普通历史的压缩解码。解密及历史解码重试仅移除空推理项和不可用密文，保留有效摘要、正文与数字精度。复用单次重试和当前账号。",
+      "evidence": "TestSanitizeGrokResponsesModelInputEnsuresReasoningSummary, TestForwardGrokMessagesReplayedThinkingSignatureRetryDropsEmptyReasoning, TestTrimGrokInvalidEncryptedContentRetryBodyDropsEmptySummaryReasoning, TestGrokCompactionReplay422PreservesVisibleSummary, BenchmarkGrokResponsesHistory",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或Grok 输入解码、签名、压缩回放、重试预算或协议转换变化时重开。"
+    },
+    {
+      "pr": null,
+      "merge_sha": "e1f344e18251c1632bb4805570a6ace8e8dd9499",
+      "title": "chore: update sponsors",
+      "diff_sha256": "f914405cb9e29e64cf43e6a7717b0449ce249dd9ec19b0a9aba49d12a0a7cec1",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "assets/partners/logos/modelflare.png"
+      ],
+      "status": "excluded-sponsors",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "仅含赞助宣传和标识文件。维持本项目三语首页无广告的决定，不引入相应素材。",
+      "evidence": "git diff --exit-code ca4f03111 HEAD -- README.md README_CN.md README_JA.md assets/partners",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "reopen_when": "首父净补丁变化，或净补丁包含功能、非推广文档或根目录宣传规范变化时重开。"
+    }
+  ]
+}

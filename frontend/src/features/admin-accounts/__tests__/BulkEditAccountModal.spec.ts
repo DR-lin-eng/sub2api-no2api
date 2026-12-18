@@ -624,6 +624,27 @@ describe('BulkEditAccountModal', () => {
     expect(bulkUpdate).not.toHaveBeenCalled()
   })
 
+  it('only allows explicit relay settings on an API key selection', async () => {
+    const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['apikey'] })
+    expect(wrapper.find('[data-testid="codex-video-read-bridge-inherit"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="codex-video-read-bridge-unchanged"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-testid="codex-video-read-bridge-enabled"]').trigger('click')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      extra: { codex_video_read_bridge: true, codex_video_read_bridge_enabled: null }
+    })
+  })
+
+  it('resets a mixed video selection when targets change', async () => {
+    const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['oauth', 'apikey'] })
+    await wrapper.get('[data-testid="codex-video-read-bridge-inherit"]').trigger('click')
+    await wrapper.setProps({ selectedTypes: ['apikey'] })
+    expect(wrapper.get('[data-testid="codex-video-read-bridge-unchanged"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.setProps({ selectedTypes: ['setup-token'] })
+    expect(wrapper.find('[data-testid="codex-video-read-bridge-enabled"]').exists()).toBe(false)
+  })
+
   it('OpenAI API Key 批量编辑应提交 API Key 专属 WS mode 字段', async () => {
     const wrapper = mountModal({
       selectedPlatforms: ['openai'],

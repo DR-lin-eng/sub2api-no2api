@@ -515,7 +515,8 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 		if err != nil {
 			return nil, s.handleOpenAIUpstreamTransportError(modelCtx, c, account, err, false)
 		}
-		if account.Platform != domain.PlatformGrok || attempt > 0 || resp.StatusCode != http.StatusBadRequest {
+		if account.Platform != domain.PlatformGrok || attempt > 0 || grokEncryptedContentStripRetried(ctx) ||
+			(resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusUnprocessableEntity) {
 			break
 		}
 		respBody := s.readUpstreamErrorBody(resp)
@@ -525,13 +526,16 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 		// Prefer explicit decrypt errors; also strip once on any 400 when the
 		// outbound body still carries reasoning.encrypted_content (account
 		// switch often returns opaque "Upstream error: 400").
-		shouldStrip := isGrokInvalidEncryptedContentResponse(resp.StatusCode, respBody) ||
-			requestHasGrokEncryptedReasoning(responsesBody)
-		if !shouldStrip {
+		shouldStrip, decodeFailure := grokReplayFailure(resp.StatusCode, respBody)
+		if !shouldStrip && resp.StatusCode == http.StatusBadRequest && requestHasGrokEncryptedReasoning(responsesBody) {
+			usage, _ := gatewayprotocol.ExtractOpenAIUsageFromJSONBytes(respBody)
+			shouldStrip = !openAIResponseHasReportedUsage(&usage)
+		}
+		if !shouldStrip || modelCtx.Err() != nil {
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 			break
 		}
-		retryBody, changed, trimErr := trimGrokInvalidEncryptedContentRetryBody(responsesBody)
+		retryBody, changed, trimErr := prepareGrokReplayRetry(responsesBody, decodeFailure)
 		if trimErr != nil {
 			return nil, fmt.Errorf("prepare Grok invalid encrypted_content retry: %w", trimErr)
 		}
@@ -540,6 +544,7 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 			break
 		}
 		responsesBody = retryBody
+		ctx = markGrokEncryptedContentStripRetried(ctx)
 		logger.L().Info("openai messages: retrying after stripping invalid Grok encrypted_content",
 			zap.Int64("account_id", account.ID),
 			zap.Bool("cache_identity_present", strings.TrimSpace(grokCacheIdentity) != ""),
