@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert'
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -53,13 +53,63 @@ test('missing or mismatched targets stop before upload', async t => {
   await assert.rejects(deploy('cli', site, env, () => linked), /did not confirm/)
 })
 
-test('an unsuccessful CLI cannot expose its diagnostic output or the token', async t => {
-  const site = await fixture(t)
+async function fakeCLI(site, script) {
   const cli = join(site, 'test-cli')
-  await writeFile(cli, '#!/bin/sh\necho "$@" >&2\necho "private-url"\nexit 1\n', { mode: 0o700 })
-  await assert.rejects(deploy(cli, site, env), err => {
-    assert.match(err.message, /EdgeOne link failed/)
-    assert.ok(!err.message.includes(env.EDGEONE_API_TOKEN) && !err.message.includes('private-url'))
-    return true
+  await writeFile(cli, `#!/bin/sh
+set -eu
+echo "$2" >> "$0.calls"
+${script}
+`, { mode: 0o700 })
+  return cli
+}
+
+test('passes the token and China region to both CLI commands without triggering --token discovery', async t => {
+  const site = await fixture(t)
+  const cli = await fakeCLI(site, `
+    test "$EDGEONE_PAGES_API_REGION" = china
+    test "$EDGEONE_PAGES_API_TOKEN" = "${env.EDGEONE_API_TOKEN}"
+    for arg do
+      case "$arg" in --token*|-t|*"$EDGEONE_PAGES_API_TOKEN"*) exit 1 ;; esac
+    done
+    if [ "$2" = link ]; then
+      echo '{"status":"success","name":"release-docs","projectId":"makers-abc123"}'
+    else
+      echo '{"status":"success","projectId":"makers-abc123","deploymentId":"dp012345","url":"private-url"}'
+    fi
+  `)
+  assert.deepEqual(await deploy(cli, site, env), {
+    project: env.PROJECT, environment: 'production', deploymentId: 'dp012345',
   })
+  assert.equal(await readFile(cli + '.calls', 'utf8'), 'link\ndeploy\n')
+})
+
+test('reports only known failures and stops before upload on auth, missing project or invalid output', async t => {
+  for (const [output, reason] of [
+    ['echo "Your token is not valid." >&2', 'TOKEN_CHECK_FAILED'],
+    ['echo "Request failed with status code 403" >&2', 'ACCESS_DENIED'],
+    [`echo '{"status":"error","errorCode":"PROJECT_NOT_FOUND","message":"private-url"}'`, 'PROJECT_NOT_FOUND'],
+    [`echo '{"status":"error","errorCode":"PRIVATE_CODE","message":"private-url"}'`, 'CLI_ERROR'],
+    ['echo "private-url"', 'INVALID_CLI_RESPONSE'],
+    [`echo '{"status":"success","name":"release-docs","projectId":"makers-abc123"}'`, 'INVALID_CLI_RESPONSE'],
+  ]) {
+    const site = await fixture(t)
+    const cli = await fakeCLI(site, `echo "$EDGEONE_PAGES_API_TOKEN private-url" >&2\n${output}\nexit 1`)
+    await assert.rejects(deploy(cli, site, env), { message: `EdgeOne link failed (${reason})` })
+    assert.equal(await readFile(cli + '.calls', 'utf8'), 'link\n')
+  }
+})
+
+test('retries a transient lookup but never replays an ambiguous upload', async t => {
+  const site = await fixture(t)
+  const cli = await fakeCLI(site, `
+    if [ "$2" = link ] && [ -e attempted ]; then
+      echo '{"status":"success","name":"release-docs","projectId":"makers-abc123"}'
+      exit 0
+    fi
+    touch attempted
+    echo "Request failed with status code 503" >&2
+    exit 1
+  `)
+  await assert.rejects(deploy(cli, site, env), { message: 'EdgeOne deploy failed (TRANSIENT_REQUEST_FAILURE)' })
+  assert.equal(await readFile(cli + '.calls', 'utf8'), 'link\nlink\ndeploy\n')
 })
