@@ -20,6 +20,10 @@ Anthropic 非流式转发在 `gateway.non_stream_client_disconnect_timeout` 大�
 
 [媒体工坊对话附件](CUSTOM_MODELS_AND_MEDIA.md#对话附件)由浏览器组装为 `/v1/chat/completions` 的用户消息。文字、图片和 PDF 分别使用 `text`、`image_url` 和 `file` 内容块。会话沿用托管 Cookie 和网关的鉴权及计费流程。
 
+[视频理解](VIDEO_UNDERSTANDING.md)先区分客户端读取和服务器暂存。服务器模式在准入后选择直连 OAuth 或显式启用的 API Key 账号。中继先上传至该账号的 Files 接口，再改写文件引用并提交一次 Responses。取得上游文件 ID 后禁止换号重放，失败或断连仍交接已报告用量，并尝试删除上游文件。
+
+Grok Responses 和 Messages 转换在发送前修正推理项的摘要。遇到符合条件的加密内容或压缩历史解码错误，复用同一账号的一次重试，去掉不可用的密文和空推理项，保留可见摘要、正文和工具结果。见[本次审查](reviews/upstream-sync-20261218/README.md)。
+
 OpenAI Decisions 使用独立的 JSON 转发链路：`POST /v1/decisions`（并提供 `/decisions` 别名）只从 OpenAI API-key 账号中调度，原样保留 `input`、`questions` 和 typed `answers`。上游地址固定按账号 `base_url` 拼接 `/v1/decisions`；上游返回的 `usage.input_tokens`（若存在）进入统一 OpenAI 用量结算，Responses 转换器不会改写该请求。
 
 ```mermaid

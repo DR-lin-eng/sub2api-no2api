@@ -109,3 +109,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-17 按 #295 合入点重新核对 #296 和 #297。上游仍为 `3e3708377`，沿用 26 份冻结补丁。以[本次复审](reviews/upstream-sync-20261217/README.md)和[逐项台账](reviews/upstream-sync-20261217/UPSTREAM_PRS.json)作为该区间当前决定。修正 #9139、#9465、#9470、#9471、#9472、#9474、#9475 的缺口，优化 #9385，另外 18 项复用。原始补丁和历史台账摘要不变，后续从该冻结点继续。
 
 2026-12-17 后续同步冻结 `3e3708377..bbdd6de93`，含 14 个 PR 和一个上游版本提交。见[审查记录](reviews/upstream-sync-20261217-followup/README.md)和[机器台账](reviews/upstream-sync-20261217-followup/UPSTREAM_PRS.json)。#9448 依赖的 #6602 固定账号来源已按现有 JSONB 和鉴权快照补齐，范围以本次 `prerequisite_reopenings` 为准。继承旧台账时保留原摘要，不重复处理相同净补丁和未变化的本地契约。
+
+2026-12-18 冻结 `bbdd6de93..e1f344e18`，共 8 个提交。#9529 补齐 API Key 视频中继，#9523 修复 Grok 推理摘要和重试。只重开 #5888 中与推理记录解码有关的部分，保留既有协议和调度分层。两次赞助内容更新沿用本项目排除决定。见[审查记录](reviews/upstream-sync-20261218/README.md)和[机器台账](reviews/upstream-sync-20261218/UPSTREAM_PRS.json)。下次从 `e1f344e18` 继续，仅在净补丁、代码职责或兼容范围变化时重开。
