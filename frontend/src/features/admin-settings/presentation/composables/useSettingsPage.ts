@@ -123,6 +123,13 @@ export function useSettingsPage() {
     }
   };
 
+  // Keep this baseline local to the loaded page. A save from another tab can
+  // change any of these values while this form remains open.
+  const securityKeys = [
+    "totp_enabled", "passkey_enabled", "session_binding_enabled", "step_up_enabled",
+  ] as const;
+  const savedSecurity = new Map<(typeof securityKeys)[number], boolean>();
+
   async function loadSettings() {
     loading.value = true;
     loadFailed.value = false;
@@ -158,6 +165,7 @@ export function useSettingsPage() {
         openaiFastPolicyForm: gatewayPolicies.openaiFastPolicyForm,
         openaiFastPolicyLoaded: gatewayPolicies.openaiFastPolicyLoaded,
       });
+      for (const key of securityKeys) savedSecurity.set(key, form[key]);
     } catch (error: unknown) {
       loadFailed.value = true;
       const message = extractApiErrorMessage(
@@ -236,7 +244,13 @@ export function useSettingsPage() {
         authSourceDefaults: registrationDefaults.authSourceDefaults,
       });
 
+      const submitted = securityKeys.map(key => [key, form[key]] as const);
+      for (const [key, value] of submitted) {
+        if (!savedSecurity.has(key) || savedSecurity.get(key) === value) delete payload[key];
+      }
       const updated = await settingsStepUp.run(() => updateSettings(payload));
+      const pending = submitted.filter(([key, value]) => form[key] !== value)
+        .map(([key]) => [key, form[key]] as const);
       savedAssets = updated.frontend_assets ? { ...updated.frontend_assets } : undefined;
       applySettingsSaveResponse({
         form,
@@ -255,6 +269,11 @@ export function useSettingsPage() {
         openaiFastPolicyForm: gatewayPolicies.openaiFastPolicyForm,
         openaiFastPolicyLoaded: gatewayPolicies.openaiFastPolicyLoaded,
       });
+
+      for (const [key, value] of submitted) {
+        savedSecurity.set(key, updated[key] ?? value);
+      }
+      for (const [key, value] of pending) form[key] = value;
 
       const wsOk = webSearch.webSearchConfigLoaded.value
         ? await webSearch.saveWebSearchConfig()

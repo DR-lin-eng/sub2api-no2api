@@ -135,36 +135,11 @@ func (a *Account) GetModelMapping() map[string]string {
 			return map[string]string{typesafe.JevLatestModel: typesafe.JevLatestModel}
 		}
 	}
-	credentialsPtr := mapPtr(a.Credentials)
-	rawMapping, _ := a.Credentials["model_mapping"].(map[string]any)
-	rawPtr := mapPtr(rawMapping)
-	rawLen := len(rawMapping)
-	rawSig := uint64(0)
-	rawSigReady := false
-
-	if a.modelMappingCacheReady &&
-		a.modelMappingCacheCredentialsPtr == credentialsPtr &&
-		a.modelMappingCacheRawPtr == rawPtr &&
-		a.modelMappingCacheRawLen == rawLen {
-		rawSig = ModelMappingSignature(rawMapping)
-		rawSigReady = true
-		if a.modelMappingCacheRawSig == rawSig {
-			return a.modelMappingCache
-		}
+	raw, _ := a.Credentials["model_mapping"].(map[string]any)
+	if c := a.modelMappingCache; c.matches(a, raw) {
+		return c.values
 	}
-
-	mapping := a.resolveModelMapping(rawMapping)
-	if !rawSigReady {
-		rawSig = ModelMappingSignature(rawMapping)
-	}
-
-	a.modelMappingCache = mapping
-	a.modelMappingCacheReady = true
-	a.modelMappingCacheCredentialsPtr = credentialsPtr
-	a.modelMappingCacheRawPtr = rawPtr
-	a.modelMappingCacheRawLen = rawLen
-	a.modelMappingCacheRawSig = rawSig
-	return mapping
+	return a.resolveModelMapping(raw)
 }
 
 func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]string {
@@ -668,4 +643,29 @@ func CompactModelFallbackCandidates(candidates []string, primaryModel string) []
 		result = append(result, trimmed)
 	}
 	return result
+}
+
+// Readers never mutate the account, including when an account is copied
+// concurrently or a copy has had its credentials replaced. A signature check
+// also catches in-place edits made before the account is shared again.
+type accountMappingSnapshot struct {
+	platform  string
+	raw       uintptr
+	signature uint64
+	values    map[string]string
+}
+
+func (c *accountMappingSnapshot) matches(a *Account, raw map[string]any) bool {
+	return c != nil && c.platform == a.Platform && c.raw == mapPtr(raw) && c.signature == ModelMappingSignature(raw)
+}
+
+// PrepareMappingSnapshot must run before publishing an account to readers.
+func (a *Account) PrepareMappingSnapshot() {
+	a.modelMappingCache, a.headerOverrideCache = nil, nil
+	if raw, _ := a.Credentials["model_mapping"].(map[string]any); len(raw) > 0 || a.Platform == PlatformGrok {
+		a.modelMappingCache = &accountMappingSnapshot{a.Platform, mapPtr(raw), ModelMappingSignature(raw), a.resolveModelMapping(raw)}
+	}
+	if raw, _ := a.Credentials[CredKeyHeaderOverrides].(map[string]any); len(raw) > 0 && a.IsHeaderOverrideEnabled() {
+		a.headerOverrideCache = &accountMappingSnapshot{a.Platform, mapPtr(raw), ModelMappingSignature(raw), a.GetHeaderOverrides()}
+	}
 }

@@ -1,0 +1,474 @@
+{
+  "schema_version": 1,
+  "project_baseline": "6165e365a9c1040a09fb2756ab1d5ee8c1ab985e",
+  "upstream_base": "e1f344e18251c1632bb4805570a6ace8e8dd9499",
+  "upstream_head": "27119a9dbf9f4e4599e3908fba59a938aa7ad092",
+  "upstream_commit_count": 29,
+  "upstream_first_parent_count": 14,
+  "upstream_range_diff_sha256": "93b6aeaa09f4d9e8f7fab8db2496fc1cccd8fd2edcb2f357484c98599fc3f878",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261218/UPSTREAM_PRS.json",
+      "sha256": "8f6a3c260fe3f46cecdd0df64b3642ba9302563a076386819a706476ad3555d0"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261217-followup/UPSTREAM_PRS.json",
+      "sha256": "04f0b8e628f38b783ee09b48ffd7db0d7cf1b40895c1ac246df85b2504e71bc9"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "sha256": "5bc0d5cfa87f43457a8bedb7ce02d3f65cc9b6d127e5e99586000ce13b2ecb57"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-20261115/UPSTREAM_PRS.json",
+      "sha256": "bff83d0d7a14827b826185391fcf69116338ae9197a680686df7ee3c1fe5dd04"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 5925,
+      "required_by": 9555,
+      "merge_sha": "4033387fd49b15b676d2e5c9fd3833f156050f57",
+      "previous_diff_sha256": "6443efd49cfd19a94525a33b8f25d7cd5bd7679091782d10e01f760d2ffe767d",
+      "previous_decision": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "scope": "仅普通 Responses 输入对象的显式 null 清理。此前有关超时、重试、计费的独立决定不变。",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "scope_complete": true
+    },
+    {
+      "pr": 7683,
+      "required_by": 9558,
+      "merge_sha": "dd6cb410e6db51b5c5662f4edce562b3b68c271b",
+      "previous_diff_sha256": "dea1f6ac4b79326d16702ca46aad192d6a2a7d15551f894f56f463a4dda7a7f3",
+      "previous_decision": "docs/reviews/upstream-deferred-20261115/UPSTREAM_PRS.json",
+      "scope": "补齐 Bedrock 新版 output_config.format 的内联与优先级，其余 Sonnet 能力沿用既有实现。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "scope_complete": true
+    }
+  ],
+  "counts": {
+    "optimized": 4,
+    "adapted": 10
+  },
+  "entries": [
+    {
+      "pr": 9558,
+      "merge_sha": "08c10aecaa093b8f46091eaac6742971f48bffc7",
+      "title": "Merge pull request #9558 from Wei-Shaw/perf/gateway-json-span-rewrites",
+      "diff_sha256": "87250ebc2b47ce5fcbfac27357983e82858b57e2ccd7c864dd8c3563128813d9",
+      "files": [
+        "backend/internal/pkg/anthropicfp/dateline.go",
+        "backend/internal/pkg/anthropicfp/dateline_test.go",
+        "backend/internal/service/antigravity_gateway_compat.go",
+        "backend/internal/service/bedrock_request.go",
+        "backend/internal/service/bedrock_request_equivalence_test.go",
+        "backend/internal/service/gateway_billing_header.go",
+        "backend/internal/service/gateway_claude_oauth_body.go",
+        "backend/internal/service/gateway_messages_cache.go",
+        "backend/internal/service/gateway_request_span_edit_test.go",
+        "backend/internal/service/gateway_tool_rewrite.go",
+        "backend/internal/service/grok_media.go",
+        "backend/internal/service/hot_path_zero_copy_test.go",
+        "backend/internal/service/json_span_edit.go",
+        "backend/internal/service/openai_gateway_cc_tool_call_identity.go",
+        "backend/internal/service/openai_gateway_deepseek_anthropic_thinking.go",
+        "backend/internal/service/openai_gateway_gemini_thought_signature.go",
+        "backend/internal/service/openai_gateway_messages_chat_fallback.go",
+        "backend/internal/service/openai_gateway_messages_chat_fallback_test.go",
+        "backend/internal/service/openai_gateway_ollama_cloud_cc_reasoning.go",
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback.go",
+        "backend/internal/service/openai_images_responses.go",
+        "backend/internal/service/openai_responses_rejected_field_retry.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/shared/jsonview/edit.go",
+        "backend/internal/shared/anthropicfp/dateline.go",
+        "backend/internal/application/gateway/bedrock_request.go",
+        "backend/internal/application/gateway/gateway_billing_header.go",
+        "backend/internal/application/gateway/gateway_claude_oauth_body.go",
+        "backend/internal/application/gateway/gateway_cache_control_json.go",
+        "backend/internal/application/gateway/gateway_messages_cache.go",
+        "backend/internal/application/gateway/gateway_tool_rewrite.go",
+        "backend/internal/application/upstream/grok/grok_media_request_adapter.go",
+        "backend/internal/application/gateway/openai_gateway_cc_tool_call_identity.go",
+        "backend/internal/application/gateway/openai_gateway_deepseek_anthropic_thinking.go",
+        "backend/internal/application/gateway/openai_gateway_gemini_chat_history.go",
+        "backend/internal/application/gateway/openai_gateway_messages_chat_fallback.go",
+        "backend/internal/application/gateway/openai_service_tier_billing.go",
+        "backend/internal/application/accounttransport/ollama_reasoning.go",
+        "backend/internal/application/gateway/ollama_reasoning_response.go",
+        "backend/internal/application/gateway/openai_gpt62_request.go",
+        "backend/internal/application/gateway/openai_gateway_response_output.go",
+        "backend/internal/application/gateway/openai_deepseek_compat.go",
+        "backend/internal/application/gateway/openai_images_responses.go",
+        "backend/internal/application/gateway/openai_responses_rejected_field_retry.go",
+        "backend/internal/application/upstream/antigravity/antigravity_system_identity.go"
+      ],
+      "decision": "将多次整包改写收敛到只读视图、局部修改和单次拼接。复用已有的 Antigravity、DeepSeek、Gemini、Ollama 入站历史及 GPT include 处理。保留 Claude 缓存顺序、工具配对、用量和 #9367 中转配置。Messages 转 Chat 以策略后出站档位为准，保留早于用量的流式上游回显。",
+      "evidence": "TestBedrockArrayRewritesMatchLegacyRandomized, TestBedrockOutputConfigFormatPrecedesLegacy, TestGatewayRequestArrayRewritesLargePayloadAllocation, TestForwardAsAnthropic_ForceChatCompletionsServiceTierReconciliation, BenchmarkGatewayHistoryRewrites",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或JSON 原文位置、兼容转换或档位结算规则变化时重开。"
+    },
+    {
+      "pr": 9553,
+      "merge_sha": "23fb8c7739c689305f04aa05e0a9570fd50d984f",
+      "title": "Merge pull request #9553 from zriyox/fix/account-cache-race",
+      "diff_sha256": "3cc6902ff2a3ed08f0af711b49c1417eb6c2022633cab454fdef74730e75c20f",
+      "files": [
+        "backend/internal/service/account.go",
+        "backend/internal/service/account_header_override.go",
+        "backend/internal/service/account_mapping_concurrent_test.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/domain/account.go",
+        "backend/internal/domain/account_model_mapping.go",
+        "backend/internal/domain/account_header_override.go",
+        "backend/internal/infrastructure/repository/account_repo_mapping.go",
+        "backend/internal/infrastructure/repository/scheduler_cache_codec.go"
+      ],
+      "decision": "实体加载和调度快照解码时准备不可变的映射与覆写。读取和按值复制不写账号，缓存未命中使用局部解析。沿用现有签名检查同一映射的原地变更。",
+      "evidence": "TestConcurrentAccountMappingReaders, TestAccountGetModelMapping_CacheInvalidatesOnInPlaceValueChange, TestSchedulerCacheAccountOmitsExpandedGroups",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或凭据装载、默认模型或快照共享方式变化时重开。"
+    },
+    {
+      "pr": 9541,
+      "merge_sha": "36bc1f4a5aca8af466dca36f268906d52147bfbb",
+      "title": "Merge pull request #9541 from Richyyyyyyyyy/codex/responses-session-cache-upstream",
+      "diff_sha256": "42ca71cc9457d5962714f20d41f76db827429c43b475a53dfbb9ac83745934d6",
+      "files": [
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_responses_header_cache_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_forward_payload.go",
+        "backend/internal/application/protocol/openai_gateway_scheduling.go",
+        "backend/internal/domain/account_openai.go"
+      ],
+      "decision": "仅普通 HTTP OAuth Responses 且缺少 prompt_cache_key 时，根据显式会话头、API Key 与凭据主体派生缓存键。保留显式空值、已有 Claude 元数据键、透传、compact、Messages 桥接与 WS 边界。",
+      "evidence": "TestResponsesHeaderPromptCacheKey, TestResponsesHeaderPromptCacheKeyScope",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或会话头选择、传输或主体隔离变化时重开。"
+    },
+    {
+      "pr": 9336,
+      "merge_sha": "8abef0630ca13d014522ac0601439b4936b2a9d1",
+      "title": "Merge pull request #9336 from Muzry/fix/anthropic-compat-midturn-system",
+      "diff_sha256": "d94464d926c1fe1eb88ad114b4d182062abba9fb1bc5c4e65a9636b91edf4445",
+      "files": [
+        "backend/internal/pkg/apicompat/responses_to_anthropic_midturn_system_test.go",
+        "backend/internal/pkg/apicompat/responses_to_anthropic_request.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/apicompat/responses_to_anthropic_request.go",
+        "backend/internal/shared/apicompat/responses_to_anthropic_turns.go"
+      ],
+      "decision": "保留开头系统提示，首次模型输出后的 system 和 developer 作为原位置提醒交由现有轮次合并与工具配对处理。",
+      "evidence": "TestConvertResponsesInputToAnthropic_MidConversationSystem",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或模型输出分类、提醒结构或工具配对变化时重开。"
+    },
+    {
+      "pr": 9513,
+      "merge_sha": "f614a88ee927dfbc27d800f03d63364bba79747c",
+      "title": "Merge pull request #9513 from fengshao1227/fix/admin-clear-description",
+      "diff_sha256": "ac43832c927114099a1abd033069f57777e5b6183bed329367e1f9229a1004b1",
+      "files": [
+        "frontend/src/components/admin/ErrorPassthroughRulesModal.vue",
+        "frontend/src/components/admin/TLSFingerprintProfilesModal.vue",
+        "frontend/src/components/admin/__tests__/ErrorPassthroughRulesModal.description.spec.ts",
+        "frontend/src/components/admin/__tests__/TLSFingerprintProfilesModal.description.spec.ts",
+        "frontend/src/views/admin/ChannelsView.vue",
+        "frontend/src/views/admin/__tests__/ChannelsView.clearDescription.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-channels/presentation/pages/ChannelsPage.vue",
+        "frontend/src/features/admin-settings/presentation/widgets/ErrorPassthroughRulesDialog.vue",
+        "frontend/src/features/admin-settings/presentation/widgets/TLSFingerprintProfilesDialog.vue"
+      ],
+      "decision": "编辑渠道、错误透传规则和 TLS 指纹时发送去空格后的说明，空字符串清除旧值。创建沿用原有缺省值。",
+      "evidence": "ChannelsPage.clearDescription.spec.ts, ErrorPassthroughRulesDialog.description.spec.ts, TLSFingerprintProfilesDialog.description.spec.ts",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或更新和创建对空值的解释变化时重开。"
+    },
+    {
+      "pr": 9556,
+      "merge_sha": "9326e924b85d5dbc3625aac15e3e58f2faaad73c",
+      "title": "Merge pull request #9556 from 58cdn/fix/settings-stale-form",
+      "diff_sha256": "565bdb8ef5365b7eefce4e35b346d81d9be401e9b86624a52ae65f2e104ffd7c",
+      "files": [
+        "backend/internal/handler/admin/setting_handler_stepup_switch_test.go",
+        "backend/internal/handler/admin/setting_handler_update.go",
+        "frontend/src/views/admin/SettingsView.vue",
+        "frontend/src/views/admin/__tests__/SettingsView.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-settings/presentation/composables/useSettingsPage.ts",
+        "backend/internal/transport/http/handler/admin/setting_handler_partial_payload.go",
+        "backend/internal/transport/http/handler/admin/setting_handler_audit_access.go"
+      ],
+      "decision": "仅发送用户修改的 TOTP、Passkey、会话绑定与二次验证开关。加载或保存成功后更新页面基线，保留请求期间编辑。后端已有省略合并和数据库前后状态审计，测试确认不重复添加补丁。",
+      "evidence": "SettingsPage.securityAndIdentity.spec.ts, TestUpdateSettingsAuditsOnlyExplicitTotpChanges",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或设置保存响应、权限或省略语义变化时重开。"
+    },
+    {
+      "pr": 9555,
+      "merge_sha": "78de140e8ede224a508d0987fdce831657e255f9",
+      "title": "Merge pull request #9555 from zriyox/perf/openai-ws-large-request",
+      "diff_sha256": "b9e8ccca639694139bc8a384dd37ccee4503c47a0cafe40140806d1706f5ee0a",
+      "files": [
+        "backend/internal/service/openai_gateway_grok.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_forwarder_payload.go",
+        "backend/internal/service/openai_ws_http_bridge.go",
+        "backend/internal/service/openai_ws_large_request_benchmark_test.go",
+        "backend/internal/service/openai_ws_large_request_fastpath_test.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/openaiws/openai_ws_forwarder_payload.go",
+        "backend/internal/application/openaiws/openai_ws_http_bridge.go",
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_http_bridge.go",
+        "backend/internal/application/gateway/openai_ws_http_bridge.go",
+        "backend/internal/application/protocol/openai_gateway_grok_chat_image_tools.go",
+        "backend/internal/application/protocol/openai_gateway_grok_null.go",
+        "backend/internal/application/protocol/openai_gateway_grok.go"
+      ],
+      "decision": "按 JSON 类型跳过无效前缀比较。Grok 的首帧摘要只在本连接同一上游模型复用，缺少租户或 compact 时跳过。先检查工具，复用 #9523 的摘要修复，补齐 #5925 的输入空字段清理。现有桥接无二次解码完整字段表读取 tools 的路径。",
+      "evidence": "TestOpenAIWSRawItemsHasPrefixRejectsDifferentJSONKinds, TestGrokInputNullFields, BenchmarkOpenAIWSLargeRequestRawItemsPrefixReject, BenchmarkGrokResponsesHistory",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或WS 桥接、模型切换、工具或 Grok 解码要求变化时重开。"
+    },
+    {
+      "pr": 9522,
+      "merge_sha": "0010c05b0081e3c5b4073d7bf872c21d4b5aff9f",
+      "title": "Merge pull request #9522 from feeeei/fix/anthropic-passthrough-sse-error-failover",
+      "diff_sha256": "fa910e642bb78494ca162e8324e91086adf5e6fac609be254c29a8761e0ce477",
+      "files": [
+        "backend/internal/service/gateway_anthropic_passthrough.go",
+        "backend/internal/service/gateway_anthropic_passthrough_stream_error_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_anthropic_passthrough.go",
+        "backend/internal/application/gateway/gateway_anthropic_passthrough_event.go",
+        "backend/internal/application/scheduler/ratelimit_service.go"
+      ],
+      "decision": "使用现有行泵按事件处理 Anthropic API Key 透传。首内容前忽略注释与心跳，允许可重试带内错误和空流切号。已提交时保留原始错误与部分用量，按模型和账号策略处理，不重放。",
+      "evidence": "TestAnthropicPassthroughStreamErrorStatus, TestAnthropicAPIKeyPassthrough_ForwardEntryPointPreservesFailoverNilResult, TestGatewayService_AnthropicAPIKeyPassthrough_StreamingTimeoutAfterClientDisconnect, Docker HTTP SSE",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或事件边界、首字提交、账号错误策略或部分用量变化时重开。"
+    },
+    {
+      "pr": 9537,
+      "merge_sha": "ef8fbb9829bf09742035c5508d7da6c43ad26ba9",
+      "title": "Merge pull request #9537 from feeeei/fix/sticky-session-rollback-on-failure",
+      "diff_sha256": "0b5706e88e54bbc82f76b3fe4be4f8b036715f830e478483d392b150bc75f0a5",
+      "files": [
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/gateway_sticky_rollback_test.go",
+        "backend/internal/handler/gemini_v1beta_handler.go",
+        "backend/internal/handler/sticky_session_guard.go",
+        "backend/internal/repository/gateway_cache.go",
+        "backend/internal/repository/gateway_cache_sticky_cas_test.go",
+        "backend/internal/service/gateway_scheduling.go",
+        "backend/internal/service/gateway_service.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_forward_sticky.go",
+        "backend/internal/application/gateway/gateway_scheduling_load.go",
+        "backend/internal/application/gateway/gateway_scheduling_sticky.go",
+        "backend/internal/application/gateway/gateway_scheduling_platform.go",
+        "backend/internal/application/gateway/profit_control.go",
+        "backend/internal/application/gateway/account_wait_revalidation.go",
+        "backend/internal/ports/gateway_service.go",
+        "backend/internal/infrastructure/repository/gateway_cache.go",
+        "backend/internal/transport/http/handler/gateway_handler_messages_admission.go",
+        "backend/internal/transport/http/handler/gateway_handler_messages_forward.go",
+        "backend/internal/transport/http/handler/gateway_handler_chat_completions.go",
+        "backend/internal/transport/http/handler/gateway_handler_responses.go",
+        "backend/internal/transport/http/handler/gemini_v1beta_handler.go"
+      ],
+      "decision": "按实际调度组记录转发。已绑定账号在备用尝试期间保持原 TTL，成功后条件续期或替换。新会话准入后用 SET NX 预留，失败只删除仍匹配的临时绑定。拒绝、取消与回退保持槽位租约和计费归属。Gemini 显式缓存仍固定持有者。",
+      "evidence": "TestGatewayMessagesStickyRollbackOnFailure, TestGatewayStickyReservationRollback, TestGatewayMessagesForceCacheBillingFollowsServingAccount, TestGatewayLoadSelectionRetriesWithoutReusingExcludedStickyOrBusySlots",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或调度分组、粘性 TTL、利润准入、槽位或切号约束变化时重开。"
+    },
+    {
+      "pr": 9554,
+      "merge_sha": "06f16516da6ffed69f9907b4c3470e753bf28579",
+      "title": "Merge pull request #9554 from zriyox/fix/async-image-task-terminal-state",
+      "diff_sha256": "f7c5aeec78b60cdfb948ead416bccecc8cfc255d26d25af7aabbb130a03223cc",
+      "files": [
+        "backend/internal/handler/image_task_handler_test.go",
+        "backend/internal/repository/image_task_store.go",
+        "backend/internal/repository/image_task_terminal_test.go",
+        "backend/internal/service/image_storage_settings_test.go",
+        "backend/internal/service/image_task.go",
+        "backend/internal/service/image_task_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/domain/image_task.go",
+        "backend/internal/ports/image_task.go",
+        "backend/internal/application/media/image_task.go",
+        "backend/internal/infrastructure/repository/image_task_store.go"
+      ],
+      "decision": "按 Redis 原始 JSON 对比，上传前取得唯一声明，过期后不重建，终态不覆盖也不续期。归属检查先于超时处理，保留本地并发、缓存与大小上限。存储被禁用或结果无 URL 时拒绝持久化原图。",
+      "evidence": "TestImageTerminalIsolation, TestImageTaskOffloadDisabledBetweenAcceptanceAndCompletion, TestImageTaskShortTTLAndLegacyRecords",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或私有记录、上传方式、缓存或时限变化时重开。"
+    },
+    {
+      "pr": 9547,
+      "merge_sha": "0edd83f325f3fc9dec27322c0d3c79be7bf12470",
+      "title": "Merge pull request #9547 from wucm667/feat/issue-9544-image-task-ttl",
+      "diff_sha256": "c3628f7e6d66ee99b8ede861bb653f457c520da4f82991d0cfbc016a3710b39d",
+      "files": [
+        "backend/cmd/server/wire_gen.go",
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/service/image_task.go",
+        "backend/internal/service/image_task_test.go",
+        "backend/internal/service/wire.go",
+        "deploy/config.example.yaml",
+        "docs/ASYNC_IMAGE_TASKS.md"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/platform/config/config.go",
+        "backend/internal/platform/config/defaults_storage.go",
+        "backend/internal/application/media/wire.go",
+        "backend/internal/application/media/image_task.go",
+        "backend/internal/infrastructure/repository/image_task_store.go",
+        "deploy/config.example.yaml",
+        "deploy/.env.example",
+        "deploy/docker-compose.yml",
+        "docs/ASYNC_IMAGE_TASKS.md"
+      ],
+      "decision": "终态保留秒数默认 86400，非正值或超出时长表示范围回退。Redis 和 expires_at 共用该时长，不修改执行超时和运行中保留期。复用已注入 Config 的 provider，四套 Compose 转发同名环境变量。",
+      "evidence": "TestLoadImageTaskResultTTLSupportsDefaultAndEnvironmentOverride, TestImageTaskServiceConfiguredResultTTLIsUsedForTerminalRetention, Docker 5s TTL",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或环境覆盖、执行期限或缓存有效期变化时重开。"
+    },
+    {
+      "pr": 9557,
+      "merge_sha": "fa05a348199099da9d6485486b9e5c7b9be693f0",
+      "title": "Merge pull request #9557 from 315944211/fix/openai-quota-revoked-account-status",
+      "diff_sha256": "540f603228c1193b3459abf252413d8ec06eaa6f0c5143544fb7a5712b784cf8",
+      "files": [
+        "backend/internal/handler/admin/openai_oauth_handler.go",
+        "backend/internal/handler/admin/openai_oauth_handler_reset_quota_test.go",
+        "backend/internal/repository/account_repo.go",
+        "backend/internal/repository/account_repo_temp_unsched_test.go",
+        "backend/internal/service/openai_quota_auth_test.go",
+        "backend/internal/service/openai_quota_service.go",
+        "backend/internal/service/openai_token_provider.go",
+        "frontend/src/api/__tests__/client.spec.ts",
+        "frontend/src/api/client.ts",
+        "frontend/src/components/account/AccountStatusIndicator.vue",
+        "frontend/src/components/account/AccountUsageCell.vue",
+        "frontend/src/components/account/OpenAIQuotaResetCell.vue",
+        "frontend/src/components/account/__tests__/OpenAIQuotaResetCell.spark_shadow.spec.ts",
+        "frontend/src/views/admin/AccountsView.vue",
+        "frontend/src/views/admin/__tests__/AccountsView.lite.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/openai/openai_quota_service.go",
+        "backend/internal/application/upstream/openai/openai_quota_revoked.go",
+        "backend/internal/application/upstream/openai/openai_token_provider.go",
+        "backend/internal/infrastructure/repository/account_repo_credentials.go",
+        "backend/internal/transport/http/handler/admin/openai_oauth_quota.go",
+        "frontend/src/core/networks/client.ts",
+        "frontend/src/features/admin-accounts/presentation/widgets/OpenAIQuotaResetCell.vue",
+        "frontend/src/features/admin-accounts/presentation/widgets/AccountUsageCell.vue",
+        "frontend/src/features/admin-accounts/presentation/widgets/AccountStatusIndicator.vue",
+        "frontend/src/features/admin-accounts/presentation/widgets/AccountsTableView.vue",
+        "frontend/src/features/admin-accounts/presentation/composables/useAccountsRowActions.ts"
+      ],
+      "decision": "非资源受限管理员显式刷新碰到明确撤销的 401 才条件更新真实凭据账号。保留原主体校验、查询、重置及 Agent Identity 恢复。状态与调度事件同 SQL，确认写入才阻断调度、清 token 和通知列表。额度 401 不刷新浏览器会话。",
+      "evidence": "TestOpenAIQuotaRefreshRevokedToken, TestAccountRepository_SetOpenAIOAuthErrorIfCredentialsUnchanged, TestRefreshQuotaReportsOnlyConfirmedCredentialOwner, OpenAIQuotaResetCell.spark_shadow.spec.ts, client.spec.ts, PostgreSQL CAS",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或授权范围、凭据主体、撤销分类或会话刷新变化时重开。"
+    },
+    {
+      "pr": 9543,
+      "merge_sha": "5f11c15b55bcfbb8aac3a3d10de2d929dde37313",
+      "title": "Merge pull request #9543 from gabsferreira/feat/searchapi-websearch",
+      "diff_sha256": "98487574ff2cd3ccf4169a1b6cceae8c0a1e51ac77cfbd396251cf7986a1dcf2",
+      "files": [
+        "backend/internal/pkg/websearch/manager.go",
+        "backend/internal/pkg/websearch/provider.go",
+        "backend/internal/pkg/websearch/searchapi.go",
+        "backend/internal/pkg/websearch/searchapi_test.go",
+        "backend/internal/pkg/websearch/types.go",
+        "backend/internal/service/websearch_config.go",
+        "backend/internal/service/websearch_config_searchapi_test.go",
+        "frontend/src/api/admin/settings.ts",
+        "frontend/src/views/admin/SettingsView.vue"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/websearch/searchapi.go",
+        "backend/internal/shared/websearch/manager.go",
+        "backend/internal/shared/websearch/types.go",
+        "backend/internal/application/settings/websearch_config.go",
+        "frontend/src/features/admin-settings/data/dtos/adminSettingsDtos.ts",
+        "frontend/src/features/admin-settings/presentation/widgets/settings-tabs/gateway-forwarding/SettingsWebSearchEmulationCard.vue"
+      ],
+      "decision": "新增可选 SearchApi Google 搜索提供商。使用固定端点与 Bearer 头，复用代理、限额、脱敏及响应上限。显式无结果视为空列表，其他错误保留失败语义。",
+      "evidence": "TestManagerBuildsSearchAPIProvider, TestSearchAPIProvider_Search, TestValidateWebSearchConfig_Valid, Playwright",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或供应商契约、代理、配额或启用方式变化时重开。"
+    },
+    {
+      "pr": 9539,
+      "merge_sha": "27119a9dbf9f4e4599e3908fba59a938aa7ad092",
+      "title": "Merge pull request #9539 from nimrc/fix/deepseek-temperature-clamp",
+      "diff_sha256": "da35995d385390497ad5d57e28295bfa3c3d6299e0f4132c89269986ce04a9a3",
+      "files": [
+        "backend/internal/service/openai_gateway_cc_pipeline.go",
+        "backend/internal/service/openai_gateway_deepseek_temperature_test.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_deepseek_compat.go",
+        "backend/internal/application/gateway/openai_gateway_cc_pipeline.go"
+      ],
+      "decision": "在现有 DeepSeek 语义判定命中时，只将负数改为 0、达到 2 的数值改为 1.99。缺省、非数值、区间内值和其他上游保留。",
+      "evidence": "TestClampDeepSeekChatTemperature",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化，或上游采样范围或目标识别变化时重开。"
+    }
+  ]
+}

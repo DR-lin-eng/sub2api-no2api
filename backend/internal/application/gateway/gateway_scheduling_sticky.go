@@ -31,7 +31,7 @@ func (s *GatewayService) tryRoutedStickySelection(ctx context.Context, sel *grou
 	}
 	if !found {
 		if s.cache != nil {
-			_ = s.cache.DeleteSessionAccountID(ctx, gatewayprotocol.DerefGroupID(groupID), sessionHash)
+			s.clearGatewayStickyIfBound(ctx, groupID, sessionHash, stickyAccountID)
 		}
 		logger.LegacyPrintf("service.gateway", "[StickyCacheMiss] reason=account_cleared account_id=%d session=%s current_rpm=0 base_rpm=0",
 			stickyAccountID, gatewayprotocol.ShortSessionHash(sessionHash))
@@ -158,7 +158,7 @@ func (s *GatewayService) tryStickySelection(ctx context.Context, sel *groupLoadS
 			"session", gatewayprotocol.ShortSessionHash(sessionHash),
 		)
 		if s.cache != nil {
-			_ = s.cache.DeleteSessionAccountID(ctx, gatewayprotocol.DerefGroupID(groupID), sessionHash)
+			s.clearGatewayStickyIfBound(ctx, groupID, sessionHash, accountID)
 		}
 	}
 
@@ -213,7 +213,7 @@ func (s *GatewayService) tryStickySelection(ctx context.Context, sel *groupLoadS
 				"session", gatewayprotocol.ShortSessionHash(sessionHash),
 				"result", "slot_acquired",
 			)
-			if s.cache != nil {
+			if s.cache != nil && forwardSticky(ctx) == nil {
 				_ = s.cache.RefreshSessionTTL(ctx, gatewayprotocol.DerefGroupID(groupID), sessionHash, appbilling.StickySessionTTL)
 			}
 			return s.newSelectionResult(ctx, groupID, account, true, result.ReleaseFunc, nil)

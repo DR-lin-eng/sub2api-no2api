@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -12,12 +13,16 @@ import (
 // tool in the same turn can make Grok announce a tool call without executing it,
 // so remove only that redundant automatic choice.
 func StripRedundantGrokViewImageTool(body []byte) ([]byte, error) {
-	input := gjson.GetBytes(body, "input")
-	if !input.IsArray() || len(input.Array()) == 0 {
+	tools := gjson.GetBytes(body, "tools")
+	if !tools.IsArray() {
 		return body, nil
 	}
-	items := input.Array()
-	current := items[len(items)-1]
+	var current gjson.Result
+	input := jsonview.ParseRaw(body).Get("input")
+	if !input.IsArray() {
+		return body, nil
+	}
+	input.ForEach(func(_, item gjson.Result) bool { current = item; return true })
 	if strings.TrimSpace(current.Get("role").String()) != "user" || !OpenAIJSONValueMayContainImageInput(current) {
 		return body, nil
 	}
@@ -33,10 +38,6 @@ func StripRedundantGrokViewImageTool(body []byte) ([]byte, error) {
 		}
 	}
 
-	tools := gjson.GetBytes(body, "tools")
-	if !tools.IsArray() {
-		return body, nil
-	}
 	filtered := make([]json.RawMessage, 0, len(tools.Array()))
 	changed := false
 	for _, tool := range tools.Array() {

@@ -2698,3 +2698,28 @@ func TestLoad_DefaultGatewayImageStreamConfig(t *testing.T) {
 		t.Fatalf("image stream timeout = %d, want greater than ordinary stream timeout %d", cfg.Gateway.ImageStreamDataIntervalTimeout, cfg.Gateway.StreamDataIntervalTimeout)
 	}
 }
+
+func TestLoadImageTaskResultTTLSupportsDefaultAndEnvironmentOverride(t *testing.T) {
+	t.Run("default", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Equal(t, 24*60*60, cfg.ImageTaskResultTTLSeconds)
+	})
+
+	t.Run("configured", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("IMAGE_TASK_RESULT_TTL_SECONDS", "3600")
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Equal(t, 3600, cfg.ImageTaskResultTTLSeconds)
+	})
+
+	t.Run("non-positive is accepted for service fallback", func(t *testing.T) {
+		resetViperWithJWTSecret(t)
+		t.Setenv("IMAGE_TASK_RESULT_TTL_SECONDS", "0")
+		cfg, err := Load()
+		require.NoError(t, err)
+		require.Zero(t, cfg.ImageTaskResultTTLSeconds)
+	})
+}

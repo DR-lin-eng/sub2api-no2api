@@ -37,6 +37,7 @@ The admin setting takes precedence. When nothing has ever been saved there, the 
 Configure an S3-compatible object store (AWS S3, Cloudflare R2, Aliyun OSS, MinIO, …) in `config.yaml` (all keys also accept the `IMAGE_STORAGE_*` environment overrides):
 
 ```yaml
+image_task_result_ttl_seconds: 86400
 image_storage:
   enabled: true
   endpoint: "https://<account_id>.r2.cloudflarestorage.com"  # AWS 官方可留空
@@ -62,10 +63,13 @@ Redis persistence is guarded independently of the uploader: compact results are
 limited to 256 KiB, error details to 16 KiB, and the final serialized task to
 512 KiB. Non-standard responses without a non-empty `data` array are rejected
 instead of being stored verbatim. A bounded 32 MiB local cache absorbs polling
-bursts; `processing` entries live for only 2 seconds so completion on another
-instance is not hidden, while terminal entries live for 5 minutes.
+bursts. Unclaimed processing entries live for up to 2 seconds, capped by the execution deadline. Upload claims and tasks with result retention of 2 seconds or less bypass this cache while processing. Terminal entries live for at most 5 minutes and never past their reported expiration.
 
 To support a different vendor beyond the S3-compatible client, implement the `service.ImageStorage` interface (`Save(ctx, key, contentType, data) (url, error)`) and provide it in place of the S3 implementation.
+
+Set `image_task_result_ttl_seconds` or `IMAGE_TASK_RESULT_TTL_SECONDS` for completed and failed results. Non-positive values use 24 hours. The TTL starts at the first terminal write and sets both Redis expiry and the public `expires_at`. It does not extend object URLs or change processing retention and execution deadlines.
+
+New tasks claim the upload before touching object storage. Polling by the owning key resolves abandoned executions and uploads as a timeout. A late worker cannot recreate an expired record or overwrite a result. A disabled or unavailable storage resolver fails the task without storing raw image data. Legacy records without deadlines remain readable. Drain old workers before enabling new submissions during rollout or rollback. Older writers do not enforce the new conditional update.
 
 ### Troubleshooting: the endpoints return 404 after enabling
 
@@ -173,6 +177,6 @@ For URL responses, `image_url` mirrors the first `data[].url` for simple clients
 }
 ```
 
-All submit and poll responses include `Cache-Control: no-store`, preventing a CDN from caching the `processing` state. Tasks and results expire 24 hours after their latest state update. A task executes for at most 30 minutes.
+All submit and poll responses include `Cache-Control: no-store`, preventing a CDN from caching the `processing` state. Processing records expire after 24 hours. Execution is limited to 30 minutes. Terminal results have the independent retention configured above.
 
 Task ownership is scoped to both user and API key. Unknown task IDs and IDs owned by another key both return `404`, avoiding task-existence disclosure. Polling remains available when the completed generation used the key's remaining balance; normal authentication, disabled-key, user, IP, and group checks still apply.

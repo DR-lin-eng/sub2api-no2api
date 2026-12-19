@@ -179,6 +179,12 @@ OpenAI OAuth 质量探测会读取上游响应头 `X-Codex-Turn-State`。只有�
 5. 对应 `gateway*_forward*` / `openai*_forward*`：确认上游请求与响应转换。
 6. `gateway_usage_billing.go` 或 `openai_gateway_usage.go`：确认用量解析和计费提交。
 
+### 通用网关的粘性会话与流内错误
+
+Messages、Chat Completions、Responses 和 Gemini 原生请求由 `gateway_forward_sticky.go` 按实际调度分组跟踪转发。现有绑定在尝试备用账号期间保持原有效期。新会话通过并发槽位和利润检查后才尝试占用空键。成功后用 Redis 条件写入续期或替换本次失败的账号。失败、取消和跨组回退仅撤销匹配的临时绑定。临时键保留 30 分钟，成功绑定保留 1 小时。Gemini 显式缓存仍只使用持有账号。会话数量槽的释放规则独立执行。
+
+Anthropic API Key 透传按完整 SSE 事件判断错误，首个业务事件前忽略上游心跳和注释。语义状态决定账号策略和切号资格。流已提交时透传错误并结算部分用量。Messages 转 Chat 以转换和 Fast 策略后的请求确定出站档位，沿用本项目实际档位结算规则。详见[主线审查](reviews/upstream-sync-20261219/README.md)。
+
 ### Anthropic 会话数量槽失败释放
 
 `gateway.session_limit_release_on_failure` 默认 `false`，会话注册保持空闲超时窗口。开启后
@@ -624,6 +630,8 @@ principal；若 `previous_response_id -> account_id` 或当前节点的原始连
 [Codex OAuth 模拟的有意差异](codex/intentional-divergences.md)。
 
 ## 浏览器管理请求
+
+设置页保存时只提交已修改的四个安全开关。显式刷新 OpenAI 额度时，只有无资源范围限制的管理请求收到明确的 OAuth 撤销信号才会尝试修改账号。后端在同一条 SQL 中核实凭据、代理和账号状态，并写入调度事件。前端只根据返回的 `account_error_id` 更新对应凭据账号，额度查询和重置的上游 401 不触发站内会话刷新。
 
 ### OAuth 设备证明与完整性状态
 

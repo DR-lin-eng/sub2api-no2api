@@ -104,7 +104,6 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 	convertedEffort := chatReq.ReasoningEffort
 	reasoningEffort := &convertedEffort
 	reasoningEffort = gatewayprotocol.ApplyThinkingEnabledFallback(reasoningEffort, body, billingModel)
-	serviceTier := extractOpenAIServiceTierFromBody(body)
 
 	chatBody, err := jsonx.Marshal(chatReq)
 	if err != nil {
@@ -141,9 +140,8 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 		return nil, fastErr
 	}
 	chatBody = updatedChatBody
-	if serviceTier == nil || s.usesCodexTierBilling(account) {
-		serviceTier = extractOpenAIServiceTierFromBody(chatBody)
-	}
+	// Only the converted, policy-adjusted request determines the outbound tier.
+	serviceTier := extractOpenAIServiceTierFromBody(chatBody)
 
 	logger.L().Debug("openai messages: forwarding via raw chat completions",
 		zap.Int64("account_id", account.ID),
@@ -234,12 +232,17 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 	requestID := resp.Header.Get("x-request-id")
 	writeStreamHeaders := s.newStreamHeaderWriter(c, resp.Header)
 
+	var observedTier *string
 	anthropicState := apicompat.NewChatCompletionsToAnthropicStreamState(approuting.CompositeClientModel(c.Request.Context(), originalModel))
 	clientDisconnected := false
 
 	// 与 responses 兄弟不同：客户端断开后仍继续做事件转换（喂 anthropicState），
 	// 仅跳过写出，保证 finalize 阶段的 usage 汇总不受断开影响。
 	emitChunk := func(chunk *apicompat.ChatCompletionsChunk) {
+		// The tier can arrive before the usage-only chunk.
+		if tier := gatewayprotocol.NormalizeOpenAIServiceTier(chunk.ServiceTier); tier != nil {
+			observedTier = tier
+		}
 		// CC chunk → Anthropic events (direct, single state machine)
 		anthropicEvents := apicompat.ChatCompletionsChunkToAnthropicEvents(chunk, anthropicState)
 		if clientDisconnected {
@@ -262,6 +265,9 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 	}
 
 	scan := s.scanCCStream(c.Request.Context(), resp, "openai messages chat fallback", requestID, startTime, account, upstreamModel, emitChunk)
+	if scan.Usage.ServiceTier == nil {
+		scan.Usage.ServiceTier = observedTier
+	}
 	usage := scan.Usage
 
 	if scan.PolicyPayload != nil {

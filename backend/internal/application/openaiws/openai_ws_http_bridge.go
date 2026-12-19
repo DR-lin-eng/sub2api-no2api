@@ -164,6 +164,9 @@ func BuildOpenAIWSHTTPBridgeErrorEvent(statusCode int, message string) []byte {
 }
 
 func ResolveGrokWSCacheIdentity(c *gin.Context, account *domain.Account, seedPayload, currentPayload []byte, originalModel string) (string, error) {
+	if gatewayprotocol.GetAPIKeyIDFromContext(c) <= 0 || gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
+		return "", nil
+	}
 	body, err := PrepareOpenAIWSHTTPBridgeBody(seedPayload)
 	if err != nil {
 		return "", err

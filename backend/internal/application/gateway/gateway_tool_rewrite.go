@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -312,17 +313,26 @@ func isDeferredLoadingTool(tool gjson.Result) bool {
 // stripDeferredToolCacheControl removes the cache marker Anthropic rejects on
 // deferred tools. Only the literal JSON boolean true enables deferred loading.
 func stripDeferredToolCacheControl(body []byte) []byte {
-	tools := gjson.GetBytes(body, "tools")
+	if len(body) == 0 {
+		return body
+	}
+	tools := jsonview.ParseRaw(body).Get("tools")
 	if !tools.IsArray() {
 		return body
 	}
-	for idx, tool := range tools.Array() {
-		if !isDeferredLoadingTool(tool) || !tool.Get("cache_control").Exists() {
-			continue
+	var edits []jsonview.Edit
+	tools.ForEach(func(_, tool gjson.Result) bool {
+		if tool.IsObject() && isDeferredLoadingTool(tool) && tool.Get("cache_control").Exists() {
+			if cleaned, err := sjson.Delete(tool.Raw, "cache_control"); err == nil && cleaned != tool.Raw {
+				if edit, ok := jsonview.NewEdit(tool, cleaned); ok {
+					edits = append(edits, edit)
+				}
+			}
 		}
-		if next, err := sjson.DeleteBytes(body, fmt.Sprintf("tools.%d.cache_control", idx)); err == nil {
-			body = next
-		}
+		return true
+	})
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
 	}
 	return body
 }

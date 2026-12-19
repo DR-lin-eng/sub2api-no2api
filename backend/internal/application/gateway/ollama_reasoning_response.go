@@ -1,12 +1,13 @@
 package gateway
 
 import (
+	"net/url"
+	"strings"
+
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
-	"net/url"
-	"strconv"
-	"strings"
 )
 
 func normalizeOllamaReasoningResponse(account *domain.Account, model string, body []byte) []byte {
@@ -20,24 +21,34 @@ func normalizeOllamaReasoningResponse(account *domain.Account, model string, bod
 	if !gjson.ValidBytes(body) {
 		return body
 	}
-	updated := body
-	for i, choice := range gjson.GetBytes(body, "choices").Array() {
+	choices := jsonview.ParseRaw(body).Get("choices")
+	if !choices.IsArray() {
+		return body
+	}
+	var edits []jsonview.Edit
+	choices.ForEach(func(_, choice gjson.Result) bool {
 		for _, container := range []string{"message", "delta"} {
-			object := choice.Get(container)
-			if object.Get("reasoning_content").Exists() {
+			obj := choice.Get(container)
+			if !obj.IsObject() || obj.Get("reasoning_content").Exists() {
 				continue
 			}
-			reasoning := object.Get("reasoning").String()
-			if reasoning == "" {
-				reasoning = object.Get("thinking").String()
+			value := obj.Get("reasoning").Str
+			if value == "" {
+				value = obj.Get("thinking").Str
 			}
-			if reasoning == "" {
+			if value == "" {
 				continue
 			}
-			if next, err := sjson.SetBytes(updated, "choices."+strconv.Itoa(i)+"."+container+".reasoning_content", reasoning); err == nil {
-				updated = next
+			if raw, err := sjson.Set(obj.Raw, "reasoning_content", value); err == nil {
+				if edit, ok := jsonview.NewEdit(obj, raw); ok {
+					edits = append(edits, edit)
+				}
 			}
 		}
+		return true
+	})
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
 	}
-	return updated
+	return body
 }

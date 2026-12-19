@@ -11,6 +11,7 @@ import (
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
@@ -116,7 +117,10 @@ func ensureDeepSeekChatReasoningPlaceholders(account *domain.Account, body []byt
 	if !isDeepSeekSemanticsChatUpstream(account, gjson.GetBytes(body, "model").String()) {
 		return body
 	}
-	messages := gjson.GetBytes(body, "messages")
+	if !gjson.ValidBytes(body) {
+		return body
+	}
+	messages := jsonview.ParseRaw(body).Get("messages")
 	if !messages.IsArray() {
 		return body
 	}
@@ -480,4 +484,32 @@ func buildDeepSeekCompactResponse(resp *apicompat.ResponsesResponse, summary str
 		Summary:          []apicompat.ResponsesSummary{{Type: "summary_text", Text: strings.TrimSpace(summary)}},
 	}}
 	return &out
+}
+
+// Values below zero and values at or above 2 are rejected by some
+// DeepSeek-compatible providers. Keep every other value byte-identical.
+const deepSeekChatTemperatureMax = 1.99
+
+func clampDeepSeekChatTemperature(account *domain.Account, body []byte) []byte {
+	if !isDeepSeekSemanticsChatUpstream(account, gjson.GetBytes(body, "model").String()) {
+		return body
+	}
+	temperature := gjson.GetBytes(body, "temperature")
+	if temperature.Type != gjson.Number {
+		return body
+	}
+	value := temperature.Float()
+	clamped := value
+	if value < 0 {
+		clamped = 0
+	} else if value >= 2 {
+		clamped = deepSeekChatTemperatureMax
+	}
+	if clamped == value {
+		return body
+	}
+	if updated, err := sjson.SetBytes(body, "temperature", clamped); err == nil {
+		return updated
+	}
+	return body
 }

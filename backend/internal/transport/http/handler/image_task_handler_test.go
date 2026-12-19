@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -199,4 +200,17 @@ func TestAsyncImageHandlerRejectsOverloadBeforeCreatingTask(t *testing.T) {
 		}
 		return false
 	}, time.Second, 10*time.Millisecond)
+}
+
+func (s *asyncImageMemoryStore) CompareAndSwap(_ context.Context, before, after *service.ImageTaskRecord, _ time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !reflect.DeepEqual(s.tasks[before.ID], before) {
+		return false, nil
+	}
+	next := *after
+	next.Result = append(json.RawMessage(nil), after.Result...)
+	next.Error = append(json.RawMessage(nil), after.Error...)
+	s.tasks[before.ID] = &next
+	return true, nil
 }

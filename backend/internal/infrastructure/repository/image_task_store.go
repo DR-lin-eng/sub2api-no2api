@@ -60,11 +60,59 @@ func (s *imageTaskStore) Save(ctx context.Context, task *domain.ImageTaskRecord,
 	return nil
 }
 
+// Compare the exact Go JSON bytes, not Lua numbers: user and key IDs are
+// int64. Never let an expired key or a stale upload owner publish a result.
+var imageTaskCAS = redis.NewScript(`
+local current=redis.call('GET',KEYS[1])
+if not current then return -1 end
+if current~=ARGV[1] then return 0 end
+if ARGV[3]=='0' then
+    redis.call('SET',KEYS[1],ARGV[2],'KEEPTTL')
+else
+    redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3])
+end
+return 1`)
+
+func (s *imageTaskStore) CompareAndSwap(ctx context.Context, before, after *domain.ImageTaskRecord, ttl time.Duration) (bool, error) {
+	if before.ID != after.ID || before.UserID != after.UserID || before.APIKeyID != after.APIKeyID || before.Status != appmedia.ImageTaskStatusProcessing {
+		return false, appmedia.ErrImageTaskUnavailable
+	}
+	old, err := json.Marshal(before)
+	if err != nil {
+		return false, err
+	}
+	next, err := json.Marshal(after)
+	if err != nil {
+		return false, err
+	}
+	if len(next) > appmedia.MaxImageTaskRecordBytes || ttl < 0 {
+		return false, appmedia.ErrImageTaskUnavailable
+	}
+	ms := ttl.Milliseconds()
+	if ttl > 0 && ms == 0 {
+		ms = 1
+	}
+	changed, err := imageTaskCAS.Run(ctx, s.rdb, []string{imageTaskKey(before.ID)}, old, next, ms).Int()
+	if err != nil {
+		return false, err
+	}
+	if s.l1 != nil {
+		s.l1.Del(before.ID)
+	}
+	if changed == 1 {
+		s.cache(after, len(next))
+	}
+	if changed < 0 {
+		return false, appmedia.ErrImageTaskNotFound
+	}
+	return changed == 1, nil
+}
+
 func (s *imageTaskStore) Get(ctx context.Context, id string) (*domain.ImageTaskRecord, error) {
 	id = strings.TrimSpace(id)
 	if s.l1 != nil {
 		if value, ok := s.l1.Get(id); ok {
-			if task, ok := value.(*domain.ImageTaskRecord); ok {
+			if task, ok := value.(*domain.ImageTaskRecord); ok && (task.ExpiresAt == 0 || time.Now().Unix() < task.ExpiresAt) {
 				return cloneImageTaskRecord(task), nil
 			}
 		}
@@ -110,6 +158,11 @@ func (s *imageTaskStore) cache(task *domain.ImageTaskRecord, cost int) {
 	if s == nil || s.l1 == nil || task == nil || cost <= 0 {
 		return
 	}
+	// A claimed upload can finish on another node at any time. Keep
+	// the short processing cache for unclaimed records only.
+	if task.UploadClaim != "" || task.ShortResultRetention {
+		return
+	}
 	ttl := s.processingCacheTTL
 	if ttl <= 0 {
 		ttl = imageTaskProcessingCacheTTL
@@ -118,6 +171,18 @@ func (s *imageTaskStore) cache(task *domain.ImageTaskRecord, cost int) {
 		ttl = s.terminalCacheTTL
 		if ttl <= 0 {
 			ttl = imageTaskTerminalCacheTTL
+		}
+	}
+	if task.ExecutionUntil > 0 {
+		ttl = min(ttl, time.Until(time.UnixMilli(task.ExecutionUntil)))
+		if ttl <= 0 {
+			return
+		}
+	}
+	if task.ExpiresAt > 0 {
+		ttl = min(ttl, time.Until(time.Unix(task.ExpiresAt, 0)))
+		if ttl <= 0 {
+			return
 		}
 	}
 	s.l1.SetWithTTL(task.ID, cloneImageTaskRecord(task), int64(cost), ttl)

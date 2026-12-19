@@ -2,285 +2,15 @@ package gateway
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
-	"slices"
-	"strconv"
 	"strings"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
-	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
-
-type jsonFieldRemovalRange struct{ start, end int }
-
-// removeJSONFields performs all selected object-field removals in one lexical
-// pass. Repeated sjson.DeleteBytes calls copy the complete request for every
-// removed breakpoint, which makes an attacker-controlled cache_control list
-// quadratic in both CPU and allocation volume.
-func removeJSONFields(body []byte, targets map[string]struct{}) ([]byte, bool) {
-	if len(body) == 0 || len(targets) == 0 {
-		return body, false
-	}
-	scanner := jsonFieldRemovalScanner{body: body, targets: targets, seen: make(map[string]struct{}, len(targets))}
-	if !scanner.scanValue("", 0) {
-		return body, false
-	}
-	ranges := make([]jsonFieldRemovalRange, 0, len(scanner.ranges))
-	for _, r := range scanner.ranges {
-		start, end := r.start, r.end
-		left := start - 1
-		for left >= 0 && isJSONWhitespace(body[left]) {
-			left--
-		}
-		right := end
-		for right < len(body) && isJSONWhitespace(body[right]) {
-			right++
-		}
-		switch {
-		case right < len(body) && body[right] == ',':
-			end = right + 1
-		case left >= 0 && body[left] == ',':
-			start = left
-		}
-		ranges = append(ranges, jsonFieldRemovalRange{start: start, end: end})
-	}
-	if len(ranges) == 0 {
-		return body, false
-	}
-	slices.SortFunc(ranges, func(a, b jsonFieldRemovalRange) int { return a.start - b.start })
-	merged := ranges[:0]
-	for _, r := range ranges {
-		if len(merged) > 0 && r.start <= merged[len(merged)-1].end {
-			if r.end > merged[len(merged)-1].end {
-				merged[len(merged)-1].end = r.end
-			}
-			continue
-		}
-		merged = append(merged, r)
-	}
-	out := make([]byte, 0, len(body))
-	last := 0
-	for _, r := range merged {
-		out = append(out, body[last:r.start]...)
-		last = r.end
-	}
-	out = append(out, body[last:]...)
-	return out, true
-}
-
-type jsonFieldRemovalScanner struct {
-	body    []byte
-	pos     int
-	targets map[string]struct{}
-	seen    map[string]struct{}
-	ranges  []jsonFieldRemovalRange
-}
-
-func isJSONWhitespace(b byte) bool { return b == ' ' || b == '\t' || b == '\r' || b == '\n' }
-
-func (s *jsonFieldRemovalScanner) skipWhitespace() {
-	for s.pos < len(s.body) && isJSONWhitespace(s.body[s.pos]) {
-		s.pos++
-	}
-}
-
-func (s *jsonFieldRemovalScanner) scanString() (int, bool) {
-	if s.pos >= len(s.body) || s.body[s.pos] != '"' {
-		return s.pos, false
-	}
-	start := s.pos
-	s.pos++
-	for s.pos < len(s.body) {
-		switch s.body[s.pos] {
-		case '\\':
-			s.pos += 2
-		case '"':
-			s.pos++
-			return start, s.pos <= len(s.body)
-		default:
-			s.pos++
-		}
-	}
-	return start, false
-}
-
-func joinJSONPath(parent, key string) string {
-	if parent == "" {
-		return key
-	}
-	return parent + "." + key
-}
-
-func (s *jsonFieldRemovalScanner) scanValue(path string, depth int) bool {
-	if depth > 256 {
-		return false
-	}
-	s.skipWhitespace()
-	if s.pos >= len(s.body) {
-		return false
-	}
-	switch s.body[s.pos] {
-	case '"':
-		_, ok := s.scanString()
-		return ok
-	case '{':
-		s.pos++
-		for {
-			s.skipWhitespace()
-			if s.pos >= len(s.body) {
-				return false
-			}
-			if s.body[s.pos] == '}' {
-				s.pos++
-				return true
-			}
-			keyStart, ok := s.scanString()
-			if !ok {
-				return false
-			}
-			var key string
-			if err := json.Unmarshal(s.body[keyStart:s.pos], &key); err != nil {
-				return false
-			}
-			s.skipWhitespace()
-			if s.pos >= len(s.body) || s.body[s.pos] != ':' {
-				return false
-			}
-			s.pos++
-			fieldPath := joinJSONPath(path, key)
-			s.skipWhitespace()
-			if !s.scanValue(fieldPath, depth+1) {
-				return false
-			}
-			if _, wanted := s.targets[fieldPath]; wanted {
-				if _, already := s.seen[fieldPath]; !already {
-					s.seen[fieldPath] = struct{}{}
-					s.ranges = append(s.ranges, jsonFieldRemovalRange{start: keyStart, end: s.pos})
-				}
-			}
-			s.skipWhitespace()
-			if s.pos >= len(s.body) {
-				return false
-			}
-			if s.body[s.pos] == ',' {
-				s.pos++
-				continue
-			}
-			if s.body[s.pos] == '}' {
-				s.pos++
-				return true
-			}
-			return false
-		}
-	case '[':
-		s.pos++
-		index := 0
-		for {
-			s.skipWhitespace()
-			if s.pos >= len(s.body) {
-				return false
-			}
-			if s.body[s.pos] == ']' {
-				s.pos++
-				return true
-			}
-			if !s.scanValue(path+"."+strconv.Itoa(index), depth+1) {
-				return false
-			}
-			index++
-			s.skipWhitespace()
-			if s.pos >= len(s.body) {
-				return false
-			}
-			if s.body[s.pos] == ',' {
-				s.pos++
-				continue
-			}
-			if s.body[s.pos] == ']' {
-				s.pos++
-				return true
-			}
-			return false
-		}
-	default:
-		start := s.pos
-		for s.pos < len(s.body) && !strings.ContainsRune(" \t\r\n,]}", rune(s.body[s.pos])) {
-			s.pos++
-		}
-		return s.pos > start
-	}
-}
-func collectCacheControlPaths(body []byte) (invalidThinking []cacheControlPath, messagePaths []string, toolPaths []string, systemPaths []string) {
-	// Borrow only during this synchronous scan. Returned paths/logs own their
-	// strings; no result may retain the request body after this function returns.
-	view := gatewayprotocol.RequestJSONReadOnlyString(body)
-	system := gjson.Get(view, "system")
-	if system.IsArray() {
-		sysIndex := 0
-		system.ForEach(func(_, item gjson.Result) bool {
-			if item.Get("cache_control").Exists() {
-				path := fmt.Sprintf("system.%d.cache_control", sysIndex)
-				if item.Get("type").String() == "thinking" {
-					invalidThinking = append(invalidThinking, cacheControlPath{
-						path: path,
-						log:  "[Warning] Removed illegal cache_control from thinking block in system",
-					})
-				} else {
-					systemPaths = append(systemPaths, path)
-				}
-			}
-			sysIndex++
-			return true
-		})
-	}
-
-	messages := gjson.Get(view, "messages")
-	if messages.IsArray() {
-		msgIndex := 0
-		messages.ForEach(func(_, msg gjson.Result) bool {
-			content := msg.Get("content")
-			if content.IsArray() {
-				contentIndex := 0
-				content.ForEach(func(_, item gjson.Result) bool {
-					if item.Get("cache_control").Exists() {
-						path := fmt.Sprintf("messages.%d.content.%d.cache_control", msgIndex, contentIndex)
-						if item.Get("type").String() == "thinking" {
-							invalidThinking = append(invalidThinking, cacheControlPath{
-								path: path,
-								log:  fmt.Sprintf("[Warning] Removed illegal cache_control from thinking block in messages[%d].content[%d]", msgIndex, contentIndex),
-							})
-						} else {
-							messagePaths = append(messagePaths, path)
-						}
-					}
-					contentIndex++
-					return true
-				})
-			}
-			msgIndex++
-			return true
-		})
-	}
-
-	tools := gjson.Get(view, "tools")
-	if tools.IsArray() {
-		toolIndex := 0
-		tools.ForEach(func(_, tool gjson.Result) bool {
-			if tool.Get("cache_control").Exists() {
-				toolPaths = append(toolPaths, fmt.Sprintf("tools.%d.cache_control", toolIndex))
-			}
-			toolIndex++
-			return true
-		})
-	}
-
-	return invalidThinking, messagePaths, toolPaths, systemPaths
-}
 
 // enforceCacheControlLimit 让出站 cache_control 满足上游约束：
 // 先执行块数量限制，再修正 TTL 顺序。
@@ -305,6 +35,72 @@ func enforceCacheControlLimit(body []byte) []byte {
 	return normalizeCacheControlTTLOrder(enforceCacheControlBlockLimit(body))
 }
 
+type cacheControlTarget struct {
+	parent gjson.Result
+	cc     gjson.Result
+	log    string
+}
+
+func collectCacheControlTargets(root gjson.Result) (invalidThinking, messageTargets, toolTargets, systemTargets []cacheControlTarget) {
+	system := root.Get("system")
+	if system.IsArray() {
+		system.ForEach(func(_, item gjson.Result) bool {
+			if cc := item.Get("cache_control"); cc.Exists() {
+				if item.Get("type").String() == "thinking" {
+					invalidThinking = append(invalidThinking, cacheControlTarget{
+						parent: item,
+						cc:     cc,
+						log:    "[Warning] Removed illegal cache_control from thinking block in system",
+					})
+				} else {
+					systemTargets = append(systemTargets, cacheControlTarget{parent: item, cc: cc})
+				}
+			}
+			return true
+		})
+	}
+
+	messages := root.Get("messages")
+	if messages.IsArray() {
+		msgIndex := 0
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			content := msg.Get("content")
+			if content.IsArray() {
+				contentIndex := 0
+				content.ForEach(func(_, item gjson.Result) bool {
+					if cc := item.Get("cache_control"); cc.Exists() {
+						if item.Get("type").String() == "thinking" {
+							invalidThinking = append(invalidThinking, cacheControlTarget{
+								parent: item,
+								cc:     cc,
+								log:    fmt.Sprintf("[Warning] Removed illegal cache_control from thinking block in messages[%d].content[%d]", msgIndex, contentIndex),
+							})
+						} else {
+							messageTargets = append(messageTargets, cacheControlTarget{parent: item, cc: cc})
+						}
+					}
+					contentIndex++
+					return true
+				})
+			}
+			msgIndex++
+			return true
+		})
+	}
+
+	tools := root.Get("tools")
+	if tools.IsArray() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
+			if cc := tool.Get("cache_control"); cc.Exists() {
+				toolTargets = append(toolTargets, cacheControlTarget{parent: tool, cc: cc})
+			}
+			return true
+		})
+	}
+
+	return invalidThinking, messageTargets, toolTargets, systemTargets
+}
+
 // enforceCacheControlBlockLimit 强制执行 cache_control 块数量限制（最多 4 个）。
 // 顶层 cache_control 对象计入该上限且始终保留；超限时优先移除工具断点，
 // 再移除 messages 断点，最后才移除 system 断点。
@@ -313,39 +109,66 @@ func enforceCacheControlBlockLimit(body []byte) []byte {
 		return body
 	}
 
-	invalidThinking, messagePaths, toolPaths, systemPaths := collectCacheControlPaths(body)
-	deleteTargets := make(map[string]struct{}, len(invalidThinking))
+	root := jsonview.ParseRaw(body)
+	invalidThinking, messageTargets, toolTargets, systemTargets := collectCacheControlTargets(root)
+	var edits []jsonview.Edit
+
+	deleteParentCacheControl := func(parent gjson.Result) bool {
+		if !parent.IsObject() {
+			return false
+		}
+		cleaned, err := sjson.Delete(parent.Raw, "cache_control")
+		if err != nil || cleaned == parent.Raw {
+			return false
+		}
+		edit, ok := jsonview.NewEdit(parent, cleaned)
+		if !ok {
+			return false
+		}
+		edits = append(edits, edit)
+		return true
+	}
+
+	// 先清理 thinking 块中的非法 cache_control（thinking 块不支持该字段）
 	for _, item := range invalidThinking {
-		deleteTargets[item.path] = struct{}{}
-		logger.LegacyPrintf("service.gateway", "%s", item.log)
+		if deleteParentCacheControl(item.parent) {
+			logger.LegacyPrintf("service.gateway", "%s", item.log)
+		}
 	}
 
 	topLevelCount := 0
-	if gjson.GetBytes(body, "cache_control").IsObject() {
+	if root.Get("cache_control").IsObject() {
 		topLevelCount = 1
 	}
 
-	count := len(messagePaths) + len(toolPaths) + len(systemPaths) + topLevelCount
+	count := len(messageTargets) + len(toolTargets) + len(systemTargets) + topLevelCount
 	if count > appbilling.MaxCacheControlBlocks {
-		// 超限：优先从 tools 中移除，再从 messages 中移除，最后才移除 system。
+		// 超限：优先从 tools 中移除，再从 messages 中移除，最后才从 system 中移除。
 		remaining := count - appbilling.MaxCacheControlBlocks
-		for i := len(toolPaths) - 1; i >= 0 && remaining > 0; i-- {
-			deleteTargets[toolPaths[i]] = struct{}{}
-			remaining--
+		for i := len(toolTargets) - 1; i >= 0 && remaining > 0; i-- {
+			if deleteParentCacheControl(toolTargets[i].parent) {
+				remaining--
+			}
 		}
-		for _, path := range messagePaths {
+		for _, item := range messageTargets {
 			if remaining <= 0 {
 				break
 			}
-			deleteTargets[path] = struct{}{}
-			remaining--
+			if deleteParentCacheControl(item.parent) {
+				remaining--
+			}
 		}
-		for i := len(systemPaths) - 1; i >= 0 && remaining > 0; i-- {
-			deleteTargets[systemPaths[i]] = struct{}{}
-			remaining--
+		for i := len(systemTargets) - 1; i >= 0 && remaining > 0; i-- {
+			if deleteParentCacheControl(systemTargets[i].parent) {
+				remaining--
+			}
 		}
 	}
-	if out, modified := removeJSONFields(body, deleteTargets); modified {
+
+	if len(edits) == 0 {
+		return body
+	}
+	if out, ok := jsonview.Apply(body, edits); ok {
 		return out
 	}
 	return body
@@ -361,34 +184,46 @@ func enforceCacheControlBlockLimit(body []byte) []byte {
 // written at the 1h rate, so the earlier breakpoints add no cache write cost.
 // Requests with a valid order are returned unchanged.
 func normalizeCacheControlTTLOrder(body []byte) []byte {
-	_, messagePaths, toolPaths, systemPaths := collectCacheControlPaths(body)
-	paths := make([]string, 0, len(toolPaths)+len(systemPaths)+len(messagePaths)+1)
-	paths = append(paths, toolPaths...)
-	paths = append(paths, systemPaths...)
-	paths = append(paths, messagePaths...)
-	// A top-level cache_control applies to the last cacheable block.
-	if gjson.GetBytes(body, "cache_control").Exists() {
-		paths = append(paths, "cache_control")
+	if len(body) == 0 {
+		return body
+	}
+	root := jsonview.ParseRaw(body)
+	_, messageTargets, toolTargets, systemTargets := collectCacheControlTargets(root)
+	targets := make([]gjson.Result, 0, len(toolTargets)+len(systemTargets)+len(messageTargets)+1)
+	for _, group := range [][]cacheControlTarget{toolTargets, systemTargets, messageTargets} {
+		for _, target := range group {
+			targets = append(targets, target.cc)
+		}
+	}
+	if cc := root.Get("cache_control"); cc.Exists() {
+		targets = append(targets, cc)
 	}
 
 	last1h := -1
-	for i, path := range paths {
-		if gjson.GetBytes(body, path+".ttl").String() == cacheTTLTarget1h {
+	for i, target := range targets {
+		if target.Get("ttl").String() == cacheTTLTarget1h {
 			last1h = i
 		}
 	}
+	if last1h < 0 {
+		return body
+	}
 
-	out := body
-	for _, path := range paths[:last1h+1] {
-		cc := gjson.GetBytes(out, path)
+	var edits []jsonview.Edit
+	for _, cc := range targets[:last1h] {
 		if cc.Get("type").String() != "ephemeral" || cc.Get("ttl").String() == cacheTTLTarget1h {
 			continue
 		}
-		if next, err := sjson.SetBytes(out, path+".ttl", cacheTTLTarget1h); err == nil {
-			out = next
+		if rewritten, err := sjson.Set(cc.Raw, "ttl", cacheTTLTarget1h); err == nil && rewritten != cc.Raw {
+			if edit, ok := jsonview.NewEdit(cc, rewritten); ok {
+				edits = append(edits, edit)
+			}
 		}
 	}
-	return out
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
+	}
+	return body
 }
 
 // injectAnthropicCacheControlTTL1h 将已有 ephemeral cache_control 块的 ttl 强制写为 1h。
@@ -444,66 +279,51 @@ func forceEphemeralCacheControlTTL(body []byte, ttl string) []byte {
 	if len(body) == 0 || ttl == "" {
 		return body
 	}
-	out := body
-	var paths []string
-	addPath := func(path string, value gjson.Result) {
-		cc := value.Get("cache_control")
-		if !cc.Exists() || cc.Get("type").String() != "ephemeral" {
+	root := jsonview.ParseRaw(body)
+	var edits []jsonview.Edit
+	collectCC := func(cc gjson.Result) {
+		if !cc.Exists() || cc.Get("type").String() != "ephemeral" || cc.Get("ttl").String() == ttl {
 			return
 		}
-		if cc.Get("ttl").String() == ttl {
-			return
+		if rewritten, err := sjson.Set(cc.Raw, "ttl", ttl); err == nil && rewritten != cc.Raw {
+			if edit, ok := jsonview.NewEdit(cc, rewritten); ok {
+				edits = append(edits, edit)
+			}
 		}
-		paths = append(paths, path+".cache_control.ttl")
 	}
 
-	if topCC := gjson.GetBytes(body, "cache_control"); topCC.Exists() && topCC.Get("type").String() == "ephemeral" && topCC.Get("ttl").String() != ttl {
-		paths = append(paths, "cache_control.ttl")
-	}
+	collectCC(root.Get("cache_control"))
 
-	system := gjson.GetBytes(body, "system")
-	if system.IsArray() {
-		idx := -1
+	if system := root.Get("system"); system.IsArray() {
 		system.ForEach(func(_, block gjson.Result) bool {
-			idx++
-			addPath(fmt.Sprintf("system.%d", idx), block)
+			collectCC(block.Get("cache_control"))
 			return true
 		})
 	}
 
-	messages := gjson.GetBytes(body, "messages")
-	if messages.IsArray() {
-		msgIdx := -1
+	if messages := root.Get("messages"); messages.IsArray() {
 		messages.ForEach(func(_, msg gjson.Result) bool {
-			msgIdx++
 			content := msg.Get("content")
 			if !content.IsArray() {
 				return true
 			}
-			contentIdx := -1
 			content.ForEach(func(_, block gjson.Result) bool {
-				contentIdx++
-				addPath(fmt.Sprintf("messages.%d.content.%d", msgIdx, contentIdx), block)
+				collectCC(block.Get("cache_control"))
 				return true
 			})
 			return true
 		})
 	}
 
-	tools := gjson.GetBytes(body, "tools")
-	if tools.IsArray() {
-		idx := -1
+	if tools := root.Get("tools"); tools.IsArray() {
 		tools.ForEach(func(_, tool gjson.Result) bool {
-			idx++
-			addPath(fmt.Sprintf("tools.%d", idx), tool)
+			collectCC(tool.Get("cache_control"))
 			return true
 		})
 	}
 
-	for _, path := range paths {
-		if next, err := sjson.SetBytes(out, path, ttl); err == nil {
-			out = next
-		}
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
 	}
-	return out
+	return body
 }

@@ -174,6 +174,26 @@ describe("admin SettingsView security and human verification controls", () => {
     ]);
     expect(payload).not.toHaveProperty("api_key_acl_trust_forwarded_ip");
   });
+  it("omits unchanged security switches and refreshes the baseline only on success", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openSecurityTab(wrapper);
+    const save = async () => {
+      await wrapper.get("form").trigger("submit.prevent");
+      await flushPromises();
+      return updateSettings.mock.calls.at(-1)?.[0];
+    };
+    const first = await save();
+    for (const key of ["totp_enabled", "passkey_enabled", "session_binding_enabled", "step_up_enabled"]) {
+      expect(first).not.toHaveProperty(key);
+    }
+    await wrapper.get('[data-testid="passkey-toggle"]').setValue(false);
+    updateSettings.mockRejectedValueOnce(new Error("temporary failure"));
+    expect(await save()).toHaveProperty("passkey_enabled", false);
+    updateSettings.mockResolvedValueOnce({ ...baseSettingsResponse, passkey_enabled: false });
+    expect(await save()).toHaveProperty("passkey_enabled", false);
+    expect(await save()).not.toHaveProperty("passkey_enabled");
+  });
   it("shows valid passkey RP configuration and persists the sign-in toggle", async () => {
     const wrapper = mountView();
 

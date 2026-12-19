@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	appgemini "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -21,6 +20,7 @@ import (
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	antigravityupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/antigravity"
+	appgemini "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/gemini"
@@ -30,9 +30,8 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
-	"github.com/google/uuid"
-
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
@@ -510,7 +509,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 					if sessionKey == "" {
 						sessionKey = appgemini.GenerateGeminiDigestSessionKey(geminiPrefixHash, foundUUID)
 					}
-					_ = h.gatewayService.BindStickySession(c.Request.Context(), apiKey.GroupID, sessionKey, foundAccountID)
+					c.Request = c.Request.WithContext(domain.WithPrefetchedStickySession(c.Request.Context(), foundAccountID, derefGroupID(apiKey.GroupID), h.metadataBridgeEnabled()))
 				} else {
 					// 生成新的会话 UUID
 					geminiSessionUUID = uuid.New().String()
@@ -529,6 +528,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 
 	fs := NewFailoverState(h.maxAccountSwitchesGemini, hasBoundSession)
 	fs.SetBoundAccountID(sessionBoundAccountID)
+	sticky := h.gatewayService.NewForwardStickySession(sessionKey)
+	defer sticky.Rollback(c.Request.Context())
 
 	// 单账号分组提前设置 SingleAccountRetry 标记，让 Service 层首次 503 就不设模型限流标记。
 	// 避免单账号分组收到 503 (MODEL_CAPACITY_EXHAUSTED) 时设 29s 限流，导致后续请求连续快速失败。
@@ -551,7 +552,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		if cacheBinding != nil {
 			selection = h.geminiBoundCacheSelection(c.Request.Context(), cacheBinding.Account)
 		} else {
-			selection, err = h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), apiKey.GroupID, sessionKey, modelName, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
+			selection, err = h.gatewayService.SelectAccountWithLoadAwareness(sticky.SelectionContext(c.Request.Context()), apiKey.GroupID, sessionKey, modelName, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
 		}
 		if err != nil {
 			if failoverClientGone(c) {
@@ -717,14 +718,12 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		}
 		account = latest
 		selection.Account = latest
-		if selection.ProfitGateActive() || !selection.Acquired {
-			if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, apiKey.GroupID, sessionKey, account.ID); err != nil {
-				reqLog.Warn("gemini.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-			}
-		}
 		// 账号槽位/等待计数需要在超时或断开时安全回收
 		accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
 
+		if cacheBinding == nil {
+			sticky.Admit(c.Request.Context(), selection)
+		}
 		// 5) forward (根据平台分流)
 		var result *domain.ForwardResult
 		requestCtx := c.Request.Context()
@@ -753,6 +752,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		if err != nil {
 			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
+				if cacheBinding == nil {
+					sticky.Failed(c.Request.Context(), account, modelName)
+				}
 				failoverAction := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 				switch failoverAction {
 				case FailoverContinue:
@@ -775,6 +777,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		userAgent := c.GetHeader("User-Agent")
 		clientIP := ip.GetClientIP(c)
 
+		if cacheBinding == nil {
+			sticky.Commit(c.Request.Context(), account.ID)
+		}
 		// 保存 Gemini 内容摘要会话（用于 Fallback 匹配）
 		if useDigestFallback && geminiDigestChain != "" && geminiPrefixHash != "" {
 			if err := h.gatewayService.SaveGeminiSession(

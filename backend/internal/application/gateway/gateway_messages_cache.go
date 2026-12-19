@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -18,31 +19,34 @@ import (
 // 变成中间某条，cache_control 还挂着就导致"前缀签名变化"，破坏缓存命中。
 // 统一由代理重新打断点（addMessageCacheBreakpoints）才能在多轮间稳定。
 func stripMessageCacheControl(body []byte) []byte {
-	messages := gjson.GetBytes(body, "messages")
+	if len(body) == 0 {
+		return body
+	}
+	messages := jsonview.ParseRaw(body).Get("messages")
 	if !messages.IsArray() {
 		return body
 	}
-	targets := make(map[string]struct{})
-	msgIdx := -1
+	var edits []jsonview.Edit
 	messages.ForEach(func(_, msg gjson.Result) bool {
-		msgIdx++
 		content := msg.Get("content")
 		if !content.IsArray() {
 			return true
 		}
-		blockIdx := -1
 		content.ForEach(func(_, block gjson.Result) bool {
-			blockIdx++
-			if !block.Get("cache_control").Exists() {
+			if !block.IsObject() || !block.Get("cache_control").Exists() {
 				return true
 			}
-			targets[fmt.Sprintf("messages.%d.content.%d.cache_control", msgIdx, blockIdx)] = struct{}{}
+			if cleaned, err := sjson.Delete(block.Raw, "cache_control"); err == nil && cleaned != block.Raw {
+				if edit, ok := jsonview.NewEdit(block, cleaned); ok {
+					edits = append(edits, edit)
+				}
+			}
 			return true
 		})
 		return true
 	})
-	if next, changed := removeJSONFields(body, targets); changed {
-		return next
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
 	}
 	return body
 }

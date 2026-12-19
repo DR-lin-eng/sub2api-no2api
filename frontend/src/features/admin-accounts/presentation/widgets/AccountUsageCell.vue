@@ -97,6 +97,7 @@
           :live-enabled="!liveManaged && (!shouldLazyLoadOnMobile || hasEnteredViewport)"
           class="mt-1"
           @account-updated="handleQuotaResetAccountUpdated"
+          @account-error="emit('account-error', $event)"
           @quota-updated="handleQuotaUsageUpdated"
         >
           <template #pre-actions>
@@ -604,6 +605,7 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   'account-updated': [account: Account]
+  'account-error': [failure: { id: number; message: string }]
 }>()
 const { t } = useI18n()
 const desktopViewportQuery = '(min-width: 768px)'

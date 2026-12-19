@@ -116,6 +116,11 @@ export function useAccountsRowActions(options: UseAccountsRowActionsOptions) {
     options.onStatusSummaryInvalidated?.()
   }
 
+  const handleAccountError = ({ id, message }: { id: number; message: string }) => {
+    const owner = options.accounts.value.find(item => item.id === id)
+    if (owner) handleAccountUpdated({ ...owner, status: 'error', schedulable: false, error_message: message })
+  }
+
   const handleEdit = async (account: Account) => {
     const reqSeq = ++editRequestSeq
     try {
@@ -374,6 +379,7 @@ export function useAccountsRowActions(options: UseAccountsRowActionsOptions) {
     deletingAccount,
     patchAccountInList,
     handleAccountUpdated,
+    handleAccountError,
     handleEdit,
     openMenu,
     handleTest,

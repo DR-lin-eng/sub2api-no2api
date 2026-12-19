@@ -7,6 +7,13 @@ import (
 // ImageTaskRecord is the private Redis representation of an asynchronous image
 // request. Ownership fields are intentionally omitted from the public view.
 type ImageTaskRecord struct {
+	// Skip the poll cache when its normal lifetime could hide an entire result.
+	ShortResultRetention bool  `json:"short_result_retention,omitempty"`
+	ExecutionUntil       int64 `json:"execution_until,omitempty"`
+	// An upload claim is private. A reader sees processing until its owner
+	// publishes a terminal record. Never re-upload after a lost response.
+	UploadClaim string          `json:"upload_claim,omitempty"`
+	UploadUntil int64           `json:"upload_until,omitempty"`
 	ID          string          `json:"id"`
 	UserID      int64           `json:"user_id"`
 	APIKeyID    int64           `json:"api_key_id"`
@@ -37,4 +44,12 @@ type ImageTask struct {
 type ImageTaskOwner struct {
 	UserID   int64
 	APIKeyID int64
+}
+
+func (task *ImageTaskRecord) Expired(nowMillis int64) bool {
+	until := task.ExecutionUntil
+	if task.UploadClaim != "" {
+		until = task.UploadUntil
+	}
+	return task.Status == "processing" && until > 0 && nowMillis >= until
 }

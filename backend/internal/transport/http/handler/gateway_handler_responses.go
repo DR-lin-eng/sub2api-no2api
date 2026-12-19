@@ -242,6 +242,8 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 
 	schedulingCtx := requestCtx
 	schedulingGroupID := apiKey.GroupID
+	sticky := h.gatewayService.NewForwardStickySession(sessionHash)
+	defer sticky.Rollback(c.Request.Context())
 	poolDenials := newCompositePoolPlatformDenials()
 	if compositePoolAttemptPolicyApplies(c, apiKey) && h.rejectCompositePoolCyberSessionBlocked(c, apiKey, body, reqModel, cyberBlockFormatResponses) {
 		return
@@ -251,7 +253,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		if failoverClientGone(c) {
 			return
 		}
-		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(poolDenials.context(schedulingCtx), schedulingGroupID, sessionHash, reqModel, fs.FailedAccountIDs, "", int64(0))
+		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(sticky.SelectionContext(poolDenials.context(schedulingCtx)), schedulingGroupID, sessionHash, reqModel, fs.FailedAccountIDs, "", int64(0))
 		if err != nil {
 			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
 				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, h.responsesErrorResponse)
@@ -371,11 +373,6 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		}
 		account = latest
 		selection.Account = latest
-		if selection.ProfitGateActive() {
-			if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, routingGroupID, sessionHash, account.ID); err != nil {
-				reqLog.Warn("gateway.responses.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-			}
-		}
 		accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
 
 		attemptCtx := selectionCtx
@@ -418,6 +415,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			billingChannelMapping = attemptChannelMapping
 		}
 		// 5. Forward request
+		sticky.Admit(c.Request.Context(), selection)
 		writerSizeBeforeForward := c.Writer.Size()
 		forwardBody := body
 		if attemptChannelMapping.Mapped {
@@ -526,6 +524,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		if err != nil {
 			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
+				sticky.Failed(c.Request.Context(), account, reqModel)
 				if h.gatewayService.IsDistillationGroupRequest(c, account) {
 					h.handleResponsesFailoverExhausted(c, failoverErr, streamStarted)
 					return
@@ -560,13 +559,14 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			)
 			// The committed response cannot fail over; route the client's retry
 			// through scheduling instead of back to this sticky account.
-			h.gatewayService.ReleaseStickySessionAfterCommittedNoContent(context.WithoutCancel(requestCtx), apiKey.GroupID, sessionHash, account.ID, err)
+			h.gatewayService.ReleaseStickySessionAfterCommittedNoContent(context.WithoutCancel(requestCtx), schedulingKey.GroupID, sessionHash, account.ID, err)
 			if result != nil {
 				submitForwardUsage(result)
 			}
 			return
 		}
 
+		sticky.Commit(c.Request.Context(), account.ID)
 		// 6. Record usage
 		submitForwardUsage(result)
 		return

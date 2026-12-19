@@ -111,3 +111,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-17 后续同步冻结 `3e3708377..bbdd6de93`，含 14 个 PR 和一个上游版本提交。见[审查记录](reviews/upstream-sync-20261217-followup/README.md)和[机器台账](reviews/upstream-sync-20261217-followup/UPSTREAM_PRS.json)。#9448 依赖的 #6602 固定账号来源已按现有 JSONB 和鉴权快照补齐，范围以本次 `prerequisite_reopenings` 为准。继承旧台账时保留原摘要，不重复处理相同净补丁和未变化的本地契约。
 
 2026-12-18 冻结 `bbdd6de93..e1f344e18`，共 8 个提交。#9529 补齐 API Key 视频中继，#9523 修复 Grok 推理摘要和重试。只重开 #5888 中与推理记录解码有关的部分，保留既有协议和调度分层。两次赞助内容更新沿用本项目排除决定。见[审查记录](reviews/upstream-sync-20261218/README.md)和[机器台账](reviews/upstream-sync-20261218/UPSTREAM_PRS.json)。下次从 `e1f344e18` 继续，仅在净补丁、代码职责或兼容范围变化时重开。
+
+2026-12-19 冻结 `e1f344e18..27119a9db`，共 29 个提交，14 个首父 PR。见[审查与升级记录](reviews/upstream-sync-20261219/README.md)和[机器台账](reviews/upstream-sync-20261219/UPSTREAM_PRS.json)。10 项适配、4 项优化。仅重开 #5925 的 Grok 输入空字段处理和 #7683 的 Bedrock 结构化输出内联，沿用 #9367 的计费规则及 #9523 的推理摘要处理。下次从 `27119a9db` 继续，按 PR、净补丁摘要及各项重开条件复用决定。

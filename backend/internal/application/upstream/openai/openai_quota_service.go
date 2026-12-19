@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"log/slog"
 	"net/http"
 	"runtime"
@@ -17,6 +16,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
@@ -126,7 +126,7 @@ func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, accountID int64) (u
 	if s != nil && appsettings.CLevelTransportSimulationEnabledForPresence(s.settingsAvailable) && s.httpUpstream != nil {
 		return s.queryUsageWithAccountTransport(ctx, accountID, true)
 	}
-	return s.queryUsage(ctx, accountID, false, true)
+	return s.queryUsage(ctx, accountID, false, true, false)
 }
 
 // IsQuotaLimitReached performs the narrow live check used before an optional
@@ -150,7 +150,7 @@ func (s *OpenAIQuotaService) QueryQuotaStatus(ctx context.Context, accountID int
 	if s != nil && appsettings.CLevelTransportSimulationEnabledForPresence(s.settingsAvailable) && s.httpUpstream != nil {
 		usage, err = s.queryUsageWithAccountTransport(ctx, accountID, false)
 	} else {
-		usage, err = s.queryUsage(ctx, accountID, false, false)
+		usage, err = s.queryUsage(ctx, accountID, false, false, false)
 	}
 	if err != nil {
 		return false, nil, err
@@ -163,10 +163,10 @@ func (s *OpenAIQuotaService) QueryQuotaStatus(ctx context.Context, accountID int
 // from QueryUsage so background Spark/shadow refreshes do not incur an extra
 // profile request unless an administrator explicitly queries the quota card.
 func (s *OpenAIQuotaService) QueryUsageWithServerUsage(ctx context.Context, accountID int64) (*gatewayprotocol.OpenAIQuotaUsage, error) {
-	return s.queryUsage(ctx, accountID, true, true)
+	return s.queryUsage(ctx, accountID, true, true, false)
 }
 
-func (s *OpenAIQuotaService) queryUsage(ctx context.Context, accountID int64, includeServerUsage, includeResetCredits bool) (*gatewayprotocol.OpenAIQuotaUsage, error) {
+func (s *OpenAIQuotaService) queryUsage(ctx context.Context, accountID int64, includeServerUsage, includeResetCredits, refresh bool) (*gatewayprotocol.OpenAIQuotaUsage, error) {
 	var route platformegress.Route
 	accessToken, chatGPTAccountID, proxyURL, fedRAMP, err := s.prepareUpstreamCall(ctx, accountID, &route)
 	if err != nil {
@@ -181,7 +181,8 @@ func (s *OpenAIQuotaService) queryUsage(ctx context.Context, accountID int64, in
 
 	callCtx, cancel := context.WithTimeout(ctx, openaiQuotaUpstreamTimeout)
 	defer cancel()
-	agentIdentity := s.isAgentIdentityAccount(ctx, accountID)
+	owner, _ := s.quotaCredentialAccount(ctx, accountID)
+	agentIdentity := owner.IsOpenAIAgentIdentity()
 
 	var payload gatewayprotocol.OpenAIQuotaUsage
 	for recovered := false; ; {
@@ -206,7 +207,7 @@ func (s *OpenAIQuotaService) queryUsage(ctx context.Context, accountID int64, in
 				continue
 			}
 			status := resp.StatusCode
-			return nil, gatewayprotocol.OpenAIAuthenticatedError(gatewayprotocol.MapUpstreamStatus(status), "OPENAI_QUOTA_UPSTREAM_ERROR", "quota query failed", status, resp.Header, resp.Bytes())
+			return nil, s.quotaQueryError(ctx, refresh, owner, accessToken, status, resp.Header, resp.Bytes())
 		}
 		break
 	}
@@ -337,12 +338,14 @@ func (s *OpenAIQuotaService) queryResetCreditDetails(ctx context.Context, client
 func (s *OpenAIQuotaService) ResetCredit(ctx context.Context, accountID int64) (*domain.OpenAIQuotaResetResult, error) {
 	return s.resetCredit(ctx, accountID, "", "")
 }
+
 func (s *OpenAIQuotaService) ResetCreditTargeted(ctx context.Context, accountID int64, creditID, redeemRequestID string) (*domain.OpenAIQuotaResetResult, error) {
 	if strings.TrimSpace(creditID) == "" || strings.TrimSpace(redeemRequestID) == "" {
 		return nil, infraerrors.BadRequest("OPENAI_QUOTA_TARGETED_RESET_INVALID", "credit_id and redeem_request_id are required")
 	}
 	return s.resetCredit(ctx, accountID, creditID, redeemRequestID)
 }
+
 func (s *OpenAIQuotaService) resetCredit(ctx context.Context, accountID int64, creditID, redeemRequestID string) (*domain.OpenAIQuotaResetResult, error) {
 	// Shadow guard: resetting credits via a shadow account would silently
 	// operate on the parent's quota; that is surprising and unwanted. Callers

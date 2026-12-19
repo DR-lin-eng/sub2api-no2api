@@ -875,3 +875,7 @@ Compose 用户修改 `.env` 后，在部署目录执行 `docker compose up -d su
 ## 视频理解
 
 原片保留在调用方时，使用原生 Responses 的客户端模式。若实例不允许暂存 MP4，在配置文件中设 `gateway.codex_video_read_staging_disabled: true`。服务端兼容模式默认关闭，多实例启用前请先配置会话亲和。参见[视频理解](../docs/VIDEO_UNDERSTANDING.md)。
+
+### 异步图片任务结果保留
+
+配置文件顶层的 `image_task_result_ttl_seconds` 或环境变量 `IMAGE_TASK_RESULT_TTL_SECONDS` 控制成功和失败结果的保留时间，默认 86400 秒。该值独立于对象存储链接有效期。滚动升级和回退前先停止新建异步任务，等待旧节点的执行和上传结束。详见[异步图片任务](../docs/ASYNC_IMAGE_TASKS.md)。

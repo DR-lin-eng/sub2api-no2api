@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
@@ -29,7 +28,7 @@ func (s *GatewayService) EnsureAccountSchedulableAfterWait(ctx context.Context, 
 		return nil
 	}
 	if sessionHash != "" && s.cache != nil {
-		_ = s.cache.DeleteSessionAccountID(ctx, gatewayprotocol.DerefGroupID(groupID), sessionHash)
+		s.clearGatewayStickyIfBound(ctx, groupID, sessionHash, accountID)
 	}
 	return fmt.Errorf("%w: account %d", ErrAccountSchedulingChanged, accountID)
 }

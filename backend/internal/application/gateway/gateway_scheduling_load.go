@@ -90,6 +90,9 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 	}
 
 	stickyAccountID, stickySource := s.schedulingStickyAccount(ctx, groupID, sessionHash)
+	if f := forwardSticky(ctx); f != nil {
+		f.observe(ctx, groupID, stickyAccountID)
+	}
 
 	// [DEBUG-STICKY] 调度器入口日志
 	slog.Info("sticky.scheduler_entry",

@@ -40,3 +40,14 @@ func TestGrokReasoningInputSingleAndEscaped(t *testing.T) {
 	require.Contains(t, string(got), "9007199254740993")
 	require.Equal(t, got, normalizeGrokReasoningInput(got))
 }
+
+func TestGrokInputNullFields(t *testing.T) {
+	body := []byte(`{"outside":null,"input":[{"role":"user","content":null,"id":9007199254740993,"extra":[null,{"x":null}]},{"type":"compaction","opaque":null}]}`)
+	out := stripGrokInputNullFields(body)
+	require.JSONEq(t, `{"outside":null,"input":[{"role":"user","id":9007199254740993,"extra":[null,{}]},{"type":"compaction","opaque":null}]}`, string(out))
+	require.Contains(t, string(out), "9007199254740993")
+	require.Equal(t, out, stripGrokInputNullFields(out))
+	single, err := PatchGrokResponsesBodyBase([]byte(`{"input":{"role":"user","content":null}}`), "grok-4.7")
+	require.NoError(t, err)
+	require.False(t, gjson.GetBytes(single, "input.content").Exists())
+}

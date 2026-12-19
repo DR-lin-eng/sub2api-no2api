@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -115,33 +116,60 @@ func openAIResponsesRejectedStatusIndex(param string) (int, bool) {
 // but replayed turns commonly contain many siblings; clearing one per retry
 // would exhaust the bounded retry budget and add avoidable upstream round trips.
 func removeOpenAIResponsesRejectedStatusAtIndex(body []byte, index int) ([]byte, string, bool, error) {
+	root := jsonview.ParseRaw(body)
 	itemPath := fmt.Sprintf("input.%d", index)
-	rejected := gjson.GetBytes(body, itemPath)
-	if !rejected.IsObject() || !gjson.GetBytes(body, itemPath+".status").Exists() {
+	rejected := root.Get(itemPath)
+	if !rejected.IsObject() {
+		return nil, "", false, nil
+	}
+	if !rejected.Get("status").Exists() {
 		return nil, "", false, nil
 	}
 
-	rejectedType := strings.TrimSpace(rejected.Get("type").String())
 	retryBody := body
 	cleared := 0
-	if rejectedType != "" {
-		for itemIndex, item := range gjson.GetBytes(body, "input").Array() {
+	rejectedType := strings.TrimSpace(rejected.Get("type").String())
+	if input := root.Get("input"); rejectedType != "" && input.IsArray() {
+		var edits []jsonview.Edit
+		var editErr error
+		itemIndex := 0
+		input.ForEach(func(_, item gjson.Result) bool {
+			idx := itemIndex
+			itemIndex++
 			if !item.IsObject() || strings.TrimSpace(item.Get("type").String()) != rejectedType {
-				continue
+				return true
 			}
-			statusPath := fmt.Sprintf("input.%d.status", itemIndex)
-			if !gjson.GetBytes(retryBody, statusPath).Exists() {
-				continue
+			if !item.Get("status").Exists() {
+				return true
 			}
-			next, err := sjson.DeleteBytes(retryBody, statusPath)
+			cleaned, err := sjson.Delete(item.Raw, "status")
 			if err != nil {
-				return nil, "", false, fmt.Errorf("delete rejected status at input[%d]: %w", itemIndex, err)
+				editErr = fmt.Errorf("delete rejected status at input[%d]: %w", idx, err)
+				return false
+			}
+			edit, ok := jsonview.NewEdit(item, cleaned)
+			if !ok {
+				editErr = fmt.Errorf("locate rejected status at input[%d]", idx)
+				return false
+			}
+			edits = append(edits, edit)
+			cleared++
+			return true
+		})
+		if editErr != nil {
+			return nil, "", false, editErr
+		}
+		if len(edits) > 0 {
+			next, ok := jsonview.Apply(body, edits)
+			if !ok {
+				return nil, "", false, fmt.Errorf("apply rejected status edits on input")
 			}
 			retryBody = next
-			cleared++
 		}
 	}
 	if cleared == 0 {
+		// The rejected item carries no type to match on; fall back to clearing
+		// just the index the upstream named.
 		next, err := sjson.DeleteBytes(retryBody, itemPath+".status")
 		if err != nil {
 			return nil, "", false, fmt.Errorf("delete rejected status at input[%d]: %w", index, err)
