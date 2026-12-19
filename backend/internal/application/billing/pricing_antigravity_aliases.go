@@ -50,6 +50,9 @@ func normalizeModelNameForPricing(model string) string {
 	}
 
 	model = strings.TrimLeft(model, "/")
+	if model == "gemini-4-helium" {
+		return "gemini-helium"
+	}
 	if canonical := domain.CanonicalizeOpenAIModelAliasSpelling(model); canonical != "" {
 		if canonical == "gpt-5.6" {
 			return "gpt-5.6-sol"

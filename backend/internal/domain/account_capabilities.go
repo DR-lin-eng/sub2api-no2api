@@ -9,13 +9,14 @@ import (
 type OpenAIEndpointCapability string
 
 const (
-	OpenAIEndpointCapabilityClientVideo     OpenAIEndpointCapability = "client_video_read"
-	OpenAIEndpointCapabilityCodexVideoRead  OpenAIEndpointCapability = "codex_video_read"
-	OpenAIEndpointCapabilityChatCompletions OpenAIEndpointCapability = "chat_completions"
-	OpenAIEndpointCapabilityEmbeddings      OpenAIEndpointCapability = "embeddings"
-	OpenAIEndpointCapabilityDecisions       OpenAIEndpointCapability = "decisions"
-	OpenAIEndpointCapabilityAlphaSearch     OpenAIEndpointCapability = "alpha_search"
-	OpenAIEndpointCapabilityLive            OpenAIEndpointCapability = "live"
+	OpenAIEndpointCapabilityClientVideoAPIKey OpenAIEndpointCapability = "client_video_read_api_key"
+	OpenAIEndpointCapabilityClientVideo       OpenAIEndpointCapability = "client_video_read"
+	OpenAIEndpointCapabilityCodexVideoRead    OpenAIEndpointCapability = "codex_video_read"
+	OpenAIEndpointCapabilityChatCompletions   OpenAIEndpointCapability = "chat_completions"
+	OpenAIEndpointCapabilityEmbeddings        OpenAIEndpointCapability = "embeddings"
+	OpenAIEndpointCapabilityDecisions         OpenAIEndpointCapability = "decisions"
+	OpenAIEndpointCapabilityAlphaSearch       OpenAIEndpointCapability = "alpha_search"
+	OpenAIEndpointCapabilityLive              OpenAIEndpointCapability = "live"
 	// OpenAIEndpointCapabilityGrokMediaGeneration keeps image/video generation
 	// away from Grok accounts that are explicitly disabled or whose billing
 	// entitlement probe was forbidden. Video status lookups intentionally do not
@@ -84,6 +85,12 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 		}
 		return a.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityResponses)
 	case OpenAIEndpointCapabilityClientVideo:
+		if a.IsOpenAIOAuth() {
+			return !a.IsOpenAIPersonalAccessToken() && !a.IsOpenAIAgentIdentity() && !a.IsOpenAISIWC() &&
+				!a.IsShadow() && !a.IsExcelBPSEnabled() && a.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityResponses)
+		}
+		fallthrough
+	case OpenAIEndpointCapabilityClientVideoAPIKey:
 		return a.IsOpenAIApiKey() && !ShouldForwardOpenAIResponsesViaRawChatCompletions(a) && a.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityResponses)
 	case OpenAIEndpointCapabilityCodexVideoRead:
 		hasPrincipal, _ := a.Extra[VideoReadPrincipalPresentKey].(bool)

@@ -110,17 +110,15 @@ func FileName(ctx context.Context) string {
 }
 
 var (
-	videoReadMarkerBytes           = []byte("video_read")
-	inputVideoReferenceMarkerBytes = []byte("input_video_reference")
-	unicodeASCIIEscapeMarkerBytes  = []byte(`\u00`)
+	videoMarkerBytes              = []byte("video_")
+	unicodeASCIIEscapeMarkerBytes = []byte(`\u00`)
 )
 
 // MayContainVideoReference is a fast pre-filter that avoids parsing JSON on
-// ordinary Responses payloads that mention neither video_read nor
+// ordinary Responses payloads that mention neither video tools nor
 // input_video_reference, while also accounting for JSON \u00XX ASCII escapes.
 func MayContainVideoReference(body []byte) bool {
-	return bytes.Contains(body, videoReadMarkerBytes) ||
-		bytes.Contains(body, inputVideoReferenceMarkerBytes) ||
+	return bytes.Contains(body, videoMarkerBytes) ||
 		bytes.Contains(body, unicodeASCIIEscapeMarkerBytes)
 }
 

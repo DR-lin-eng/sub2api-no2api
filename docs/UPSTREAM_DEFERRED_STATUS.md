@@ -115,3 +115,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-19 冻结 `e1f344e18..27119a9db`，共 29 个提交，14 个首父 PR。见[审查与升级记录](reviews/upstream-sync-20261219/README.md)和[机器台账](reviews/upstream-sync-20261219/UPSTREAM_PRS.json)。10 项适配、4 项优化。仅重开 #5925 的 Grok 输入空字段处理和 #7683 的 Bedrock 结构化输出内联，沿用 #9367 的计费规则及 #9523 的推理摘要处理。下次从 `27119a9db` 继续，按 PR、净补丁摘要及各项重开条件复用决定。
 
 2026-12-19 第二批冻结 `27119a9db..fd2cd2e02`，共 7 个提交，首父链有 #9562 和 #9561 两个 PR。见[审查与升级记录](reviews/upstream-sync-20261219-followup/README.md)和[机器台账](reviews/upstream-sync-20261219-followup/UPSTREAM_PRS.json)。两个增量均完成适配和性能优化。复用 #8549 已关闭的显式会话边界，以及现有固定目录、调度快照和结算流程。下一批从 `fd2cd2e02` 继续，只在补丁、依赖契约或对应测试变化时重开。
+
+2026-12-19 指定 PR #9464 和 #9386 单独审查，未顺带吸收上游主线。两个 PR 在审查时仍为 open，旧路径补丁已按当前 application、protocol、shared 和 transport owner 适配。#9464 的 GPT-6.3 Persistent 用量标签与 #9386 的 Astra 视频调用回放均已实现，详情和净 diff SHA-256 见指定 PR 审查文档及机器台账 docs/reviews/upstream-named-prs-20261219/。后续仅在上游补丁、协议依赖或已记录重开条件变化时重审。

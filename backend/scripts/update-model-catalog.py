@@ -36,6 +36,9 @@ for model, price in prices.items():
             levels.append('max')
         descriptor['supported_reasoning_levels'] = levels
         descriptor['default_reasoning_level'] = 'medium'
+    if model == 'gemini-helium':
+        descriptor['supported_reasoning_levels'].insert(0, 'minimal')
+        descriptor['default_reasoning_level'] = 'high'
     if model == 'gpt-6.1-sol':
         # Codex's conservative working window is distinct from provider max.
         descriptor['context_window'] = 500000

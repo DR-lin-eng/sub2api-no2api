@@ -159,6 +159,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "client video_read requires a native OpenAI Responses account")
 				return
 			}
+			body = gatewaycore.CleanVideoReplayInput(body)
 			var moderator openaivideo.FrameModeratorFunc
 			if h.securityAuditCoordinator != nil || h.contentModerationService != nil {
 				moderator = h.buildVideoFrameModerator(c, reqLog, apiKey, subject, reqModel)
@@ -405,7 +406,11 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	requiredTransport := domain.OpenAIUpstreamTransportAny
 	videoSkippedIncompatible := false
 	if clientVideo {
+		// Keep the existing native key preference for unbound requests.
 		requiredCapability = domain.OpenAIEndpointCapabilityClientVideo
+		if previousResponseID == "" {
+			requiredCapability = domain.OpenAIEndpointCapabilityClientVideoAPIKey
+		}
 		requiredTransport = domain.OpenAIUpstreamTransportHTTPSSE
 	}
 	if videoRead {
@@ -449,6 +454,12 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				reqLog.Info("openai.account_select_aborted_client_disconnected", zap.Error(err))
 				return
 			}
+			if requiredCapability == domain.OpenAIEndpointCapabilityClientVideoAPIKey && errors.Is(err, domain.ErrNoAvailableAccounts) {
+				// No slot was acquired. Retry selection once with Codex OAuth
+				// eligible and the same group, sticky key and exclusions.
+				requiredCapability = domain.OpenAIEndpointCapabilityClientVideo
+				continue
+			}
 			reqLog.Warn("openai.account_select_failed",
 				zap.Error(openAICompatibleSelectionErrorForLog(err, requestPlatform)),
 				zap.Int("excluded_account_count", len(failedAccountIDs)),
@@ -463,7 +474,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			}
 			if len(failedAccountIDs) == 0 {
 				if clientVideo && errors.Is(err, domain.ErrNoAvailableAccounts) {
-					h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "No native OpenAI Responses API key available for client video_read", streamStarted)
+					h.handleStreamingAwareError(c, http.StatusBadRequest, "invalid_request_error", "video input requires an OpenAI Responses account", streamStarted)
 					return
 				}
 				if videoRead {

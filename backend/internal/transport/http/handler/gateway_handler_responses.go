@@ -85,11 +85,12 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	}
 
 	if h.openAIGatewayService != nil && openaivideo.MayContainVideoReference(body) {
-		if _, matched, _ := openaivideo.Reference(body); matched &&
-			(openaivideo.ClientRead(body) || h.openAIGatewayService.IsCodexVideoReadBridgeEnabled(c.Request.Context(), nil, apiKey) ||
+		clientRead := openaivideo.ClientRead(body)
+		if _, matched, _ := openaivideo.Reference(body); clientRead || matched &&
+			(h.openAIGatewayService.IsCodexVideoReadBridgeEnabled(c.Request.Context(), nil, apiKey) ||
 				h.openAIGatewayService.IsCodexVideoReadBridgeEnabledForAPIKey(c.Request.Context(), apiKey)) {
 			msg := "video_read requires an OpenAI OAuth or video_read-enabled API key group"
-			if openaivideo.ClientRead(body) {
+			if clientRead {
 				msg = "client video_read requires a native OpenAI Responses account"
 			}
 			h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", msg)

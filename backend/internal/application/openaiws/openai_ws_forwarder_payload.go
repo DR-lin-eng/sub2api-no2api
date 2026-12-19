@@ -395,14 +395,15 @@ func sanitizeOpenAIWSHistoricalReplayToolCalls(
 		}
 	}
 
-	outputCallIDs := make(map[string]struct{})
+	outputCallIDs := make(map[gatewayprotocol.ToolPairKey]struct{})
 	collectOutputCallIDs := func(items []json.RawMessage) {
 		for _, item := range items {
-			if !gatewayprotocol.IsCodexToolCallOutputItemType(gjson.GetBytes(item, "type").String()) {
+			kind := gjson.GetBytes(item, "type").Str
+			if !gatewayprotocol.IsCodexToolCallOutputItemType(kind) {
 				continue
 			}
 			if callID := strings.TrimSpace(gjson.GetBytes(item, "call_id").String()); callID != "" {
-				outputCallIDs[callID] = struct{}{}
+				outputCallIDs[gatewayprotocol.ToolPair(kind, callID)] = struct{}{}
 			}
 		}
 	}
@@ -411,9 +412,10 @@ func sanitizeOpenAIWSHistoricalReplayToolCalls(
 
 	sanitized := make([]json.RawMessage, 0, len(previousItems))
 	for _, item := range previousItems {
-		if gatewayprotocol.IsCodexToolCallContextItemType(gjson.GetBytes(item, "type").String()) {
+		kind := gjson.GetBytes(item, "type").Str
+		if gatewayprotocol.IsCodexToolCallContextItemType(kind) {
 			callID := strings.TrimSpace(gjson.GetBytes(item, "call_id").String())
-			if _, paired := outputCallIDs[callID]; !paired {
+			if _, paired := outputCallIDs[gatewayprotocol.ToolPair(kind, callID)]; !paired {
 				continue
 			}
 		}
@@ -426,15 +428,15 @@ func OpenAIWSRawItemsHaveToolCallContextForOutputs(items []json.RawMessage) bool
 	if len(items) == 0 {
 		return false
 	}
-	contextCallIDs := make(map[string]struct{})
-	outputCallIDs := make(map[string]struct{})
+	contextCallIDs := make(map[gatewayprotocol.ToolPairKey]struct{})
+	outputCallIDs := make(map[gatewayprotocol.ToolPairKey]struct{})
 	for _, item := range items {
 		itemType := gjson.GetBytes(item, "type").String()
 		callID := strings.TrimSpace(gjson.GetBytes(item, "call_id").String())
 		switch {
 		case gatewayprotocol.IsCodexToolCallContextItemType(itemType):
 			if callID != "" {
-				contextCallIDs[callID] = struct{}{}
+				contextCallIDs[gatewayprotocol.ToolPair(itemType, callID)] = struct{}{}
 			}
 		case gatewayprotocol.IsCodexToolCallOutputItemType(itemType):
 			if gatewayprotocol.IsStandaloneNamedFunctionCallOutput(itemType, callID, gjson.GetBytes(item, "name").String()) {
@@ -443,7 +445,7 @@ func OpenAIWSRawItemsHaveToolCallContextForOutputs(items []json.RawMessage) bool
 			if callID == "" {
 				return false
 			}
-			outputCallIDs[callID] = struct{}{}
+			outputCallIDs[gatewayprotocol.ToolPair(itemType, callID)] = struct{}{}
 		}
 	}
 	if len(outputCallIDs) == 0 || len(contextCallIDs) == 0 {

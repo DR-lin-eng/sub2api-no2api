@@ -161,6 +161,11 @@ func (h *OpenAIGatewayHandler) buildVideoFrameModerator(
 	subject middleware2.AuthSubject,
 	reqModel string,
 ) openaivideo.FrameModeratorFunc {
+	return h.videoFrameModerator(c, reqLog, apiKey, subject, reqModel, true)
+}
+
+// Upgraded connections report moderation failures with a WS close frame.
+func (h *OpenAIGatewayHandler) videoFrameModerator(c *gin.Context, reqLog *zap.Logger, apiKey *domain.APIKey, subject middleware2.AuthSubject, reqModel string, writeHTTP bool) openaivideo.FrameModeratorFunc {
 	return func(ctx context.Context, frames []string) error {
 		if len(frames) == 0 {
 			return nil
@@ -199,8 +204,10 @@ func (h *OpenAIGatewayHandler) buildVideoFrameModerator(
 				if err := ctx.Err(); err != nil {
 					return err
 				}
-				h.openAISecurityAuditError(c, decision)
-				ops.MarkResponseCommitted(c)
+				if writeHTTP {
+					h.openAISecurityAuditError(c, decision)
+					ops.MarkResponseCommitted(c)
+				}
 				return openaivideo.NewModerationError(securityAuditStatus(decision), securityAuditMessage(decision))
 			}
 		}

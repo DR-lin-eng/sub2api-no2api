@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "scope": "named-pr-review",
+  "project_baseline": "8b528d1b5c41fb4e73bc13890321bad704604485",
+  "upstream_base": "b0d97176144fddc6e860a011bb43e10397650165",
+  "entries": [
+    {
+      "pr": 9464,
+      "head_sha": "11e765b65ec65e2da8b2a4ff7c221f279c3769e7",
+      "title": "fix(usage): record GPT-6.3 Persistent mode as persistent reasoning effort",
+      "state_at_review": "open",
+      "diff_sha256": "7f18d0ae84881d99702df0f5ed96ec1bbbc4c0c1ab8fe4cfc70880882b5f795b",
+      "upstream_files": [
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_gpt63_persistent_usage_effort_test.go"
+      ],
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_request_body.go",
+        "backend/internal/application/gateway/openai_reasoning_effort_policy.go",
+        "backend/internal/application/gateway/openai_gpt63_persistent.go",
+        "backend/internal/application/gateway/openai_gpt63_persistent_test.go",
+        "backend/internal/application/gateway/openai_gateway_usage.go"
+      ],
+      "decision": "adapted-current-owner",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "performance": "record-only normalization, no provider I/O, no request-body rewrite, two allocations only when the persistent label is materialized",
+      "reopen_when": "upstream changes the wire spelling, Persistent deadline contract, model alias set, or billing/timeout semantics"
+    },
+    {
+      "pr": 9386,
+      "head_sha": "a7cb0e86fe9a807ac7a32b5a60892445e91c3871",
+      "title": "fix(openai): preserve Astra video metadata and read calls across Responses replay",
+      "state_at_review": "open",
+      "diff_sha256": "5d8b2e10d2cef6d44c34866e875877640c9c2a7572467ee35d79c24995ec6255",
+      "upstream_files": [
+        "backend/internal/handler/openai_responses_video_test.go",
+        "backend/internal/service/openai_codex_function_call_id_test.go",
+        "backend/internal/service/openai_codex_transform.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback.go",
+        "backend/internal/service/openai_responses_input_compat.go",
+        "backend/internal/service/openai_responses_input_compat_test.go",
+        "backend/internal/service/openai_responses_orphan_precheck.go",
+        "backend/internal/service/openai_responses_tools_failover_test.go",
+        "backend/internal/service/openai_tool_continuation.go",
+        "backend/internal/service/openai_ws_http_bridge.go",
+        "backend/internal/service/openai_ws_video_test.go"
+      ],
+      "current_owners": [
+        "backend/internal/application/protocol/openai_tool_continuation.go",
+        "backend/internal/application/protocol/openai_codex_continuation.go",
+        "backend/internal/application/gateway/openai_codex_transform.go",
+        "backend/internal/application/gateway/openai_gateway_responses_chat_fallback.go",
+        "backend/internal/application/gateway/openai_video_replay.go",
+        "backend/internal/application/gateway/openai_ws_http_bridge.go",
+        "backend/internal/application/openaiws/openai_ws_forwarder_payload.go",
+        "backend/internal/shared/openaivideo/client.go",
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go"
+      ],
+      "decision": "adapted-current-owner",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "performance": "video replay reuses existing bounded history budget and avoids whole-body decode on ordinary requests; video filter is 80 B and 2 allocs in the fixed microbenchmark",
+      "reopen_when": "OpenAI changes video item IDs, execution semantics, Responses continuation rules, or the existing bridge history budget contract"
+    }
+  ]
+}

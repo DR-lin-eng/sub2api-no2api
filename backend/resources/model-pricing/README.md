@@ -34,7 +34,7 @@ The file contains JSON data with model pricing information including:
 - Context window sizes
 - Model capabilities
 
-Last reviewed: 2026-11-23 for Gemini 4 Neon against Google's model and pricing pages.
+Last reviewed: 2026-12-19 for Gemini Helium and the current Gemini model and pricing pages.
 OpenAI pricing cards were last reviewed on 2026-11-18.
 The bundled cards include GPT-6.2 Astra/Sol with Standard, 30-minute cache
 write, cache read, long-context, Batch and Fast rates. Their Ultrafast promotion
@@ -68,6 +68,13 @@ local settlement records token usage and does not include those add-on charges.
 Gemini 3.7 and 3.8 Flash use $1.50/$7.50/$0.15 per million input/output/cache-read
 tokens. Recognized promo cards in the default feed are corrected before
 publication, and static fallback cards carry the same standard rates.
+
+Gemini Helium (gemini-helium) uses $1.50/$7.50/$0.075 per million input,
+output, and cached-read tokens on Standard. Priority is $2.70/$13.50/$0.135.
+Batch and Flex are $0.75/$3.75/$0.0375. The local fallback and default remote
+feed correction retain these rates. Gemini Live 1, Live Duplex 1, Decision 2,
+Transcribe 1, Transcribe Live 1, Live Translate, Nano Banana 3, and Omni 1.2
+Flash are also present in the reviewed local price resource.
 
 GPT-6.3 Astra and its Healthcare configuration were reviewed on 2026-12-12
 against [OpenAI pricing](https://developers.openai.com/api/docs/pricing).

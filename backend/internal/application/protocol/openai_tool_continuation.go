@@ -19,7 +19,7 @@ type ToolContinuationSignals struct {
 
 func IsCodexToolCallContextItemType(typ string) bool {
 	switch strings.TrimSpace(typ) {
-	case "tool_call",
+	case "video_read_call", "video_metadata_call", "tool_call",
 		"function_call",
 		"local_shell_call",
 		"tool_search_call",
@@ -33,7 +33,7 @@ func IsCodexToolCallContextItemType(typ string) bool {
 
 func IsCodexToolCallOutputItemType(typ string) bool {
 	switch strings.TrimSpace(typ) {
-	case "function_call_output",
+	case "video_read_call_output", "video_metadata_call_output", "function_call_output",
 		"tool_search_output",
 		"custom_tool_call_output",
 		"mcp_tool_call_output":
@@ -54,6 +54,24 @@ type ToolCallOutputContextCoverage struct {
 	ContextCoversAllCallIDs bool
 }
 
+// ToolPairKey separates opaque video IDs from ordinary tool IDs and from
+// each other. Item references intentionally match the original unmodified ID.
+type ToolPairKey struct {
+	ID        string
+	videoKind string
+}
+
+func ToolPair(typ, id string) ToolPairKey {
+	key := ToolPairKey{ID: strings.TrimSpace(id)}
+	switch strings.TrimSpace(typ) {
+	case "video_read_call", "video_read_call_output":
+		key.videoKind = "read"
+	case "video_metadata_call", "video_metadata_call_output":
+		key.videoKind = "metadata"
+	}
+	return key
+}
+
 // AnalyzeToolCallOutputContextCoverageBytes 全量扫描 input，按 call_id 精确匹配工具输出
 // 与可重建上下文。不能复用 ValidateFunctionCallOutputContextBytes 的 HasToolCallContext：
 // 该标志只代表"存在某一个上下文项"，部分覆盖的续链仍会被上游拒绝。
@@ -68,8 +86,9 @@ func AnalyzeToolCallOutputContextCoverageBytes(body []byte) ToolCallOutputContex
 	}
 
 	missingCallID := false
-	var outputCallIDs map[string]struct{}
-	var contextIDs map[string]struct{}
+	var outputCallIDs map[ToolPairKey]struct{}
+	var contextIDs map[ToolPairKey]struct{}
+	var refs map[string]struct{}
 	input.ForEach(func(_, item gjson.Result) bool {
 		if !item.IsObject() {
 			return true
@@ -87,27 +106,27 @@ func AnalyzeToolCallOutputContextCoverageBytes(body []byte) ToolCallOutputContex
 				return true
 			}
 			if outputCallIDs == nil {
-				outputCallIDs = make(map[string]struct{})
+				outputCallIDs = make(map[ToolPairKey]struct{})
 			}
-			outputCallIDs[callID] = struct{}{}
+			outputCallIDs[ToolPair(itemType, callID)] = struct{}{}
 		case IsCodexToolCallContextItemType(itemType):
 			callID := strings.TrimSpace(item.Get("call_id").String())
 			if callID == "" {
 				return true
 			}
 			if contextIDs == nil {
-				contextIDs = make(map[string]struct{})
+				contextIDs = make(map[ToolPairKey]struct{})
 			}
-			contextIDs[callID] = struct{}{}
+			contextIDs[ToolPair(itemType, callID)] = struct{}{}
 		case itemType == "item_reference":
 			idValue := strings.TrimSpace(item.Get("id").String())
 			if idValue == "" {
 				return true
 			}
-			if contextIDs == nil {
-				contextIDs = make(map[string]struct{})
+			if refs == nil {
+				refs = make(map[string]struct{})
 			}
-			contextIDs[idValue] = struct{}{}
+			refs[idValue] = struct{}{}
 		}
 		return true
 	})
@@ -117,7 +136,9 @@ func AnalyzeToolCallOutputContextCoverageBytes(body []byte) ToolCallOutputContex
 	}
 	for callID := range outputCallIDs {
 		if _, ok := contextIDs[callID]; !ok {
-			return coverage
+			if _, ref := refs[callID.ID]; !ref {
+				return coverage
+			}
 		}
 	}
 	coverage.ContextCoversAllCallIDs = true

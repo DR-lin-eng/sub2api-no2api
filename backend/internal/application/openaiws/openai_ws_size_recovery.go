@@ -60,6 +60,10 @@ func openAIWSHTTPReplaySafeToolsAtDepth(tools gjson.Result, depth int) bool {
 			return false
 		}
 		switch tool.Get("type").String() {
+		case "video_read":
+			if !openAIWSHTTPUnambiguousFields(tool, "execution") || tool.Get("execution").Str != "client" {
+				return false
+			}
 		case "function", "custom":
 			// Client-executed tool declarations cannot run before their call
 			// has been delivered. Paired historical calls/results stay intact.

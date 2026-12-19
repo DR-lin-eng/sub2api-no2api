@@ -68,7 +68,7 @@ func ClassifyCodexContinuationBody(body []byte) CodexContinuationClassification 
 
 	items := CodexContinuationInputItems(decoded["input"])
 	fullItemIDs := make(map[string]struct{}, len(items))
-	callIDs := make(map[string]struct{})
+	callIDs := make(map[ToolPairKey]struct{})
 	for _, item := range items {
 		itemMap, ok := item.(map[string]any)
 		if !ok {
@@ -82,7 +82,7 @@ func ClassifyCodexContinuationBody(body []byte) CodexContinuationClassification 
 		}
 		if IsCodexToolCallContextItemType(itemType) {
 			if callID := strings.TrimSpace(FirstNonEmptyString(itemMap["call_id"])); callID != "" {
-				callIDs[callID] = struct{}{}
+				callIDs[ToolPair(itemType, callID)] = struct{}{}
 			}
 		}
 	}
@@ -101,7 +101,7 @@ func ClassifyCodexContinuationBody(body []byte) CodexContinuationClassification 
 			}
 		case IsCodexToolCallOutputItemType(itemType):
 			callID := strings.TrimSpace(FirstNonEmptyString(itemMap["call_id"]))
-			if _, found := callIDs[callID]; callID == "" || !found {
+			if _, found := callIDs[ToolPair(itemType, callID)]; callID == "" || !found {
 				result.Kind = CodexContinuationIncremental
 				result.Reasons = append(result.Reasons, "orphan_tool_output")
 			}

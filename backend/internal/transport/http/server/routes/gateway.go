@@ -833,7 +833,7 @@ func isCompositePoolResponsesVideoRead(c *gin.Context, decision routing.Composit
 		return false
 	}
 	_, matched, _ := openaivideo.Reference(body)
-	return matched
+	return matched || openaivideo.ClientRead(body)
 }
 
 func openAIOnlyCandidatePlatforms(candidates []string) []string {

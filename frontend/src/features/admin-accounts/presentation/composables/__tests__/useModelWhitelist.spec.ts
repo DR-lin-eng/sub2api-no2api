@@ -20,7 +20,12 @@ describe('useModelWhitelist', () => {
     expect(getModelsByPlatform('antigravity')).not.toContain('gemini-4-hydrogen')
   })
 
-  it('exposes the latest Gemini 4 model in the Gemini selector', () => {
+  it('exposes Helium only in the Gemini selector and preserves the Neon preset', () => {
+    expect(getModelsByPlatform('gemini')).toContain('gemini-helium')
+    expect(getModelsByPlatform('antigravity')).not.toContain('gemini-helium')
+    expect(getPresetMappingsByPlatform('gemini')).toContainEqual(
+      expect.objectContaining({ from: 'gemini-helium', to: 'gemini-helium' })
+    )
     expect(getModelsByPlatform('gemini')).toContain('gemini-4-neon')
     expect(getPresetMappingsByPlatform('gemini')).toEqual(expect.arrayContaining([
       expect.objectContaining({ from: 'gemini-4-neon', to: 'gemini-4-neon' })

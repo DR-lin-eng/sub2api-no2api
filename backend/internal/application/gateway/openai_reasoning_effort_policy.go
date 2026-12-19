@@ -509,21 +509,59 @@ func applyOpenAIWSReasoningEffortPolicy(payload []byte, hooks *openaiws.OpenAIWS
 // RequestedReasoningEffortFromBody returns the explicit client effort in
 // canonical form ("max" is kept), or nil when absent or unrecognized.
 func RequestedReasoningEffortFromBody(body []byte) *string {
-	if idx, effort := activeEffortUpdate(body, true); idx >= 0 {
-		if canonical := domain.NormalizeMaxReasoningEffort(effort); canonical != "" {
-			return &canonical
-		}
-		return nil
+	return requestedReasoningEffort(body, "")
+}
+
+// Keep recording separate from wire normalization and effort limits. A public
+// alias can resolve to Astra only after the account has been selected.
+const persistentUsageEffort = "persistent"
+
+func usageReasoningEffort(raw, model string) string {
+	if isGPT63PersistentEffort(raw) && openai.IsGPT63AstraModelSpelling(model) {
+		return persistentUsageEffort
 	}
-	for _, field := range gjson.GetManyBytes(body, "reasoning.effort", "reasoning_effort", "output_config.effort") {
-		if field.Type != gjson.String {
-			continue
+	return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(raw, model)
+}
+
+func requestedReasoningEffort(body []byte, mappedModel string) *string {
+	root := jsonview.ParseRaw(body)
+	astra := openai.IsGPT63AstraModelSpelling(mappedModel) || openai.IsGPT63AstraModelSpelling(root.Get("model").Str)
+	if idx, settings := latestInputReasoning(root.Get("input"), astra); idx >= 0 {
+		return requestedUsageValue(settings, astra)
+	}
+	reasoning := root.Get("reasoning")
+	if value := requestedUsageValue(reasoning, astra); value != nil {
+		return value
+	}
+	for _, field := range []string{"reasoning_effort", "output_config.effort"} {
+		raw := root.Get(field).Str
+		if astra && isGPT63PersistentEffort(raw) {
+			return new(persistentUsageEffort)
 		}
-		if canonical := domain.NormalizeMaxReasoningEffort(field.String()); canonical != "" {
+		if canonical := domain.NormalizeMaxReasoningEffort(raw); canonical != "" {
 			return &canonical
 		}
 	}
 	return nil
+}
+
+func requestedUsageValue(settings gjson.Result, astra bool) *string {
+	raw := settings.Get("effort").Str
+	if astra && (isGPT63PersistentEffort(raw) || settings.Get("experimental.persistent").IsObject()) {
+		return new(persistentUsageEffort)
+	}
+	if canonical := domain.NormalizeMaxReasoningEffort(raw); canonical != "" {
+		return &canonical
+	}
+	return nil
+}
+
+// A late cap can rewrite a mapped alias after the ingress policy already ran.
+func resolvedWSRequestedEffort(previous *string, body []byte, model string, hooks *openaiws.OpenAIWSIngressHooks) *string {
+	if previous == nil && hooks != nil && hooks.MaxReasoningEffort != "" && openai.IsGPT63AstraModelSpelling(model) && usesGPT63PersistentReasoning(body, model) {
+		return new(persistentUsageEffort)
+	}
+	return previous
 }
 
 // WithRequestedReasoningEffort binds the client effort of a request whose
@@ -614,27 +652,27 @@ func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel 
 			}
 			reasoning, _ := item["reasoning"].(map[string]any)
 			if astra && hasGPT63PublicPersistentReasoning(reasoning) {
-				return "", true
+				return persistentUsageEffort, true
 			}
 			effort, _ := reasoning["effort"].(string)
 			if recognizedTurnEffort(strings.TrimSpace(effort), astra) {
-				return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
+				return usageReasoningEffort(effort, requestedModel), true
 			}
 		}
 	}
 	// Primary: reasoning.effort
 	if reasoning, ok := reqBody["reasoning"].(map[string]any); ok {
 		if hasGPT63PublicPersistentReasoning(reasoning) && openai.IsGPT63AstraModelSpelling(requestedModel) {
-			return "", true
+			return persistentUsageEffort, true
 		}
 		if effort, ok := reasoning["effort"].(string); ok {
-			return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
+			return usageReasoningEffort(effort, requestedModel), true
 		}
 	}
 
 	// Fallback: some clients may use a flat field.
 	if effort, ok := reqBody["reasoning_effort"].(string); ok {
-		return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
+		return usageReasoningEffort(effort, requestedModel), true
 	}
 
 	return "", false

@@ -13,6 +13,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 
 	"github.com/gin-gonic/gin"
@@ -105,9 +106,12 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	}
 
 	persistent := account.IsOpenAIApiKey() && usesGPT63PersistentReasoning(body, upstreamModel)
-	if persistent || (requiresResponsesForToolCalls(upstreamModel) && len(effectiveTools) > 0) {
+	videoInput := hasResponsesVideoInput(effectiveTools, responsesReq.Input)
+	if videoInput || persistent || (requiresResponsesForToolCalls(upstreamModel) && len(effectiveTools) > 0) {
 		feature := "tool calls"
-		if persistent {
+		if videoInput {
+			feature = "video input"
+		} else if persistent {
 			feature = "persistent reasoning"
 		}
 		err := fmt.Errorf("%s requires Responses for %s; this account only supports Chat Completions", domain.NormalizeKnownOpenAICodexModel(upstreamModel), feature)
@@ -482,4 +486,13 @@ func chatChunkStartsResponsesOutput(chunk *apicompat.ChatCompletionsChunk) bool 
 		}
 	}
 	return false
+}
+
+func hasResponsesVideoInput(tools []apicompat.ResponsesTool, input []byte) bool {
+	for _, tool := range tools {
+		if tool.Type == "video_read" {
+			return true
+		}
+	}
+	return openaivideo.HasVideoInput(input)
 }

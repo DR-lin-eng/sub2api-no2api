@@ -845,7 +845,7 @@ func (s *PricingService) buildModelLookupCandidates(modelLower string) []string 
 	// one later. Today Antigravity's Gemini 3.6 Flash tiers share the base rate,
 	// so the normalized base remains the fallback after the exact aliases.
 	candidates := rawCandidates
-	if isAntigravityThinkingTierAlias(LastSegment(modelLower)) {
+	if id := LastSegment(modelLower); id == "gemini-4-helium" || isAntigravityThinkingTierAlias(id) {
 		candidates = append(candidates, normalized)
 	} else {
 		// Prefer canonical model names for all other aliases (including models/xxx).

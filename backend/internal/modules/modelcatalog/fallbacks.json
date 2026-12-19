@@ -1188,6 +1188,11 @@
     ],
     "supports_reasoning": true
   },
+  "gemini-3.8-flash-lite-tts": {
+    "context_window": 8192,
+    "max_context_window": 8192,
+    "max_output_tokens": 16384
+  },
   "gemini-3.8-flash-live": {
     "context_window": 131072,
     "input_modalities": [
@@ -1273,6 +1278,11 @@
     "supports_reasoning": true,
     "supports_web_search": true
   },
+  "gemini-4-live-translate": {
+    "context_window": 16384,
+    "max_context_window": 16384,
+    "max_output_tokens": 32768
+  },
   "gemini-4-neon": {
     "context_window": 1048576,
     "default_reasoning_level": "medium",
@@ -1291,6 +1301,10 @@
     "supports_computer_use": true,
     "supports_reasoning": true,
     "supports_web_search": true
+  },
+  "gemini-decision-2": {
+    "context_window": 262144,
+    "max_context_window": 262144
   },
   "gemini-embedding-001": {
     "context_window": 2048,
@@ -1363,6 +1377,29 @@
     "supports_reasoning": true,
     "supports_web_search": true
   },
+  "gemini-helium": {
+    "context_window": 1048576,
+    "default_reasoning_level": "high",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1048576,
+    "max_output_tokens": 1048576,
+    "supported_reasoning_levels": [
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+    ],
+    "supports_reasoning": true
+  },
+  "gemini-live-1": {
+    "context_window": 131072,
+    "max_context_window": 131072,
+    "max_output_tokens": 65536
+  },
   "gemini-live-2.5-flash-preview-native-audio-09-2025": {
     "context_window": 1048576,
     "input_modalities": [
@@ -1382,6 +1419,16 @@
     ],
     "max_context_window": 32768,
     "max_output_tokens": 32768
+  },
+  "gemini-nano-banana-3": {
+    "context_window": 131072,
+    "max_context_window": 131072,
+    "max_output_tokens": 65536
+  },
+  "gemini-omni-1.2-flash": {
+    "context_window": 131072,
+    "max_context_window": 131072,
+    "max_output_tokens": 65536
   },
   "gemini-pro-latest": {
     "context_window": 1048576,
@@ -1416,6 +1463,16 @@
     ],
     "supports_parallel_tool_calls": true,
     "supports_reasoning": true
+  },
+  "gemini-transcribe-1": {
+    "context_window": 1048576,
+    "max_context_window": 1048576,
+    "max_output_tokens": 262144
+  },
+  "gemini-transcribe-live-1": {
+    "context_window": 32768,
+    "max_context_window": 32768,
+    "max_output_tokens": 8192
   },
   "gpt-3.5-turbo": {
     "context_window": 16385,

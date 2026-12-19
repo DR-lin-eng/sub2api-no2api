@@ -10,7 +10,7 @@ import (
 )
 
 // Forward forwards request to OpenAI API
-func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *domain.Account, body []byte) (*domain.OpenAIForwardResult, error) {
+func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *domain.Account, body []byte) (result *domain.OpenAIForwardResult, err error) {
 	if openaivideo.File(ctx) != nil {
 		return s.forwardOpenAICodexVideoRead(ctx, c, account, body)
 	}
@@ -21,6 +21,13 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	ctx, route, err := s.prepareOpenAIResponsesRoute(ctx, c, account, body)
 	if err != nil {
 		return nil, err
+	}
+	if route.requestedPersistent {
+		defer func() {
+			if result != nil && result.RequestedReasoningEffort == nil {
+				result.RequestedReasoningEffort = new(persistentUsageEffort)
+			}
+		}()
 	}
 	if result, err, handled := s.forwardOpenAIResponsesAlternative(ctx, c, account, &route); handled {
 		return result, err

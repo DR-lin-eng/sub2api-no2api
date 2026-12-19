@@ -10,6 +10,7 @@ import (
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 )
 
 type codexTransformResult struct {
@@ -1409,6 +1410,7 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 	if !opts.KeepAdditionalToolsIDs {
 		additionalToolsIDMappings = codexAdditionalToolsIDMappings(input)
 	}
+	var videoIDs map[string]struct{}
 	for _, item := range input {
 		m, ok := item.(map[string]any)
 		if !ok {
@@ -1483,6 +1485,17 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 				newItem[key] = value
 			}
 			if id, ok := newItem["id"].(string); ok {
+				// References can precede the call. Index only when the normal
+				// reference policy would otherwise change an opaque video ID.
+				if len(id) > openAIResponsesIDMaxLength || strings.HasPrefix(id, "call_") {
+					if videoIDs == nil {
+						videoIDs = codexVideoIDs(input)
+					}
+					if _, ok := videoIDs[id]; ok {
+						filtered = append(filtered, item)
+						continue
+					}
+				}
 				if normalized, exists := additionalToolsIDMappings[id]; exists {
 					newItem["id"] = normalized
 					id = normalized
@@ -1513,7 +1526,7 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 		}
 
 		if isCodexToolCallItemType(typ) {
-			if !isCodexExternalMessageOutputMap(m, typ) {
+			if !openaivideo.IsCallItem(typ) && !isCodexExternalMessageOutputMap(m, typ) {
 				callID, ok := m["call_id"].(string)
 				if gatewayprotocol.IsCodexToolCallContextItemType(typ) && (!ok || strings.TrimSpace(callID) == "") {
 					if id, ok := m["id"].(string); ok && strings.TrimSpace(id) != "" {
@@ -1531,9 +1544,7 @@ func filterCodexInputWithOptions(input []any, opts codexInputFilterOptions) []an
 					}
 				}
 			}
-		}
-
-		if !isCodexToolCallItemType(typ) {
+		} else if _, exists := m["call_id"]; exists {
 			ensureCopy()
 			delete(newItem, "call_id")
 		}
@@ -1599,21 +1610,24 @@ func isCodexExternalMessageOutputMap(item map[string]any, typ string) bool {
 }
 
 func isCodexToolCallItemType(typ string) bool {
-	switch typ {
-	case "function_call",
-		"tool_call",
-		"local_shell_call",
-		"tool_search_call",
-		"custom_tool_call",
-		"mcp_tool_call",
-		"function_call_output",
-		"mcp_tool_call_output",
-		"custom_tool_call_output",
-		"tool_search_output":
-		return true
-	default:
-		return false
+	return gatewayprotocol.IsCodexToolCallContextItemType(typ) || gatewayprotocol.IsCodexToolCallOutputItemType(typ)
+}
+
+func codexVideoIDs(input []any) map[string]struct{} {
+	ids := make(map[string]struct{})
+	for _, raw := range input {
+		item, _ := raw.(map[string]any)
+		typ, _ := item["type"].(string)
+		if openaivideo.IsCallItem(typ) {
+			if id, _ := item["call_id"].(string); id != "" {
+				ids[id] = struct{}{}
+			}
+			if id, _ := item["id"].(string); id != "" {
+				ids[id] = struct{}{}
+			}
+		}
 	}
+	return ids
 }
 
 func codexInputItemRequiresName(typ string) bool {

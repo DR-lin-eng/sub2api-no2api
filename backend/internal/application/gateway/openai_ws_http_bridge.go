@@ -18,10 +18,12 @@ import (
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaitiming"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 func (s *OpenAIGatewayService) openAIWSHTTPBridgeEnabled() bool {
@@ -160,7 +162,7 @@ type openAIWSToolCallReplayCollector struct {
 	allSeen      map[string]int
 	allBytes     int
 	allTruncated bool
-	allOnly      bool // A full-history retry does not need a second copy of tool calls.
+	allOnly      bool // Reuse ordered history for video, persistent turns and full retries.
 	budget       *openAIWSBridgeHistoryBudget
 	disabled     bool
 	toolOverflow bool
@@ -213,13 +215,16 @@ func (c *openAIWSToolCallReplayCollector) AddEvent(eventType string, message []b
 }
 
 func (c *openAIWSToolCallReplayCollector) Items() []json.RawMessage {
+	if c.allOnly {
+		return c.AllItems()
+	}
 	return slices.Clone(c.items)
 }
 
 // ReplayComplete reports whether Items holds every output item of the turn,
 // i.e. nothing was filtered out, truncated, or skipped.
 func (c *openAIWSToolCallReplayCollector) ReplayComplete() bool {
-	return c != nil && !c.disabled && !c.toolOverflow && !c.allTruncated && len(c.allItems) == len(c.items)
+	return c != nil && !c.disabled && !c.toolOverflow && !c.allTruncated && (c.allOnly || len(c.allItems) == len(c.items))
 }
 
 func (c *openAIWSToolCallReplayCollector) AllItems() []json.RawMessage {
@@ -234,6 +239,10 @@ func openAIWSReplayItemKey(item gjson.Result) string {
 		return id
 	}
 	if call := strings.TrimSpace(item.Get("call_id").Str); call != "" {
+		// A hosted video call and its result can share a call_id and omit id.
+		if kind := item.Get("type").Str; openaivideo.IsCallItem(kind) {
+			return kind + ":" + call
+		}
 		return call
 	}
 	return strings.TrimSpace(item.Raw)
@@ -244,8 +253,14 @@ func (c *openAIWSToolCallReplayCollector) addAllItem(item gjson.Result) {
 		return
 	}
 	raw := strings.TrimSpace(item.Raw)
-	if raw == "" || !strings.HasPrefix(raw, "{") || strings.TrimSpace(item.Get("type").String()) == "" {
+	kind := strings.TrimSpace(item.Get("type").Str)
+	if raw == "" || !strings.HasPrefix(raw, "{") || kind == "" {
 		return
+	}
+	if openaivideo.IsCallItem(kind) {
+		// The response may carry encrypted reasoning before the call. Switch
+		// to the already bounded, ordered snapshot instead of copying it.
+		c.allOnly = true
 	}
 	if c.allTruncated {
 		return
@@ -253,6 +268,13 @@ func (c *openAIWSToolCallReplayCollector) addAllItem(item gjson.Result) {
 	key := openAIWSReplayItemKey(item)
 	if _, ok := c.allSeen[key]; ok {
 		return
+	}
+	if kind == "video_read_call" && item.Get("execution").Type == gjson.Null &&
+		item.Get("video_id").Str != "" && item.Get("file_id").Str == "" && len(raw) <= openaiws.OpenAIWSAccountFailoverReplayMaxBytes-c.allBytes {
+		// Only the replay input needs execution. Leave downstream bytes intact.
+		if updated, err := sjson.Set(raw, "execution", "client"); err == nil {
+			raw = updated
+		}
 	}
 	if len(c.allItems) >= openaiws.OpenAIWSAccountFailoverReplayMaxItems || c.allBytes+len(raw) > openaiws.OpenAIWSAccountFailoverReplayMaxBytes ||
 		(c.budget != nil && !c.budget.reserve(int64(len(raw)+len(key)+openAIWSBridgeHistoryItemOverhead))) {
@@ -363,6 +385,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 	body, err := openaiws.PrepareOpenAIWSHTTPBridgeBody(payload)
 	if err != nil {
 		return nil, fmt.Errorf("prepare http bridge body: %w", err)
+	}
+	if account.IsOpenAI() {
+		body = CleanVideoReplayInput(body)
 	}
 	if account.Platform != domain.PlatformGrok && isOpenAIResponsesLiteWebSocketPayload(payload) {
 		liteBody, liteChanged, liteErr := normalizeOpenAIResponsesLitePayloadForAccount(body, account)

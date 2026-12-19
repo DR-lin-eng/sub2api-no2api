@@ -19,6 +19,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/urlvalidator"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -200,7 +201,33 @@ func rawOpenAIResponsesInputItemIDShouldBeStripped(item gjson.Result, itemType s
 	)
 }
 
-func rawOpenAIResponsesItemReferenceAction(item gjson.Result, itemType string) (replacement string, replace, drop bool) {
+// On the uncommon path with an overlong reference, index the opaque
+// video IDs once. Ordinary inputs need no extra pass or allocation.
+type videoReplayIDs struct {
+	input gjson.Result
+	long  map[string]struct{}
+}
+
+func (ids *videoReplayIDs) contains(id string) bool {
+	if len(id) <= openAIResponsesIDMaxLength || ids == nil {
+		return false
+	}
+	if ids.long == nil {
+		ids.long = make(map[string]struct{})
+		ids.input.ForEach(func(_, v gjson.Result) bool {
+			if openaivideo.IsCallItem(v.Get("type").Str) {
+				if callID := v.Get("call_id").Str; len(callID) > openAIResponsesIDMaxLength {
+					ids.long[callID] = struct{}{}
+				}
+			}
+			return true
+		})
+	}
+	_, ok := ids.long[id]
+	return ok
+}
+
+func rawOpenAIResponsesItemReferenceAction(item gjson.Result, itemType string, ids *videoReplayIDs) (replacement string, replace, drop bool) {
 	if !item.IsObject() || itemType != "item_reference" {
 		return "", false, false
 	}
@@ -208,34 +235,37 @@ func rawOpenAIResponsesItemReferenceAction(item gjson.Result, itemType string) (
 	if id.Type != gjson.String {
 		return "", false, false
 	}
+	if ids.contains(id.Str) {
+		return "", false, false
+	}
 	return sanitizeOpenAIResponsesItemReferenceID(id.String())
 }
 
-func rawOpenAIResponsesInputItemCallID(item gjson.Result) (string, bool) {
+func rawOpenAIResponsesInputItemCallID(item gjson.Result, kind string) (string, bool) {
 	if !item.IsObject() {
 		return "", false
 	}
 	callID := item.Get("call_id")
-	if callID.Type != gjson.String {
+	if callID.Type != gjson.String || openaivideo.IsCallItem(kind) {
 		return "", false
 	}
 	sanitized := sanitizeOpenAIResponsesCallID(callID.String())
 	return sanitized, sanitized != callID.String()
 }
 
-func rawOpenAIResponsesInputItemNeedsSanitization(item gjson.Result, stripAllReasoningIDs bool) bool {
+func rawOpenAIResponsesInputItemNeedsSanitization(item gjson.Result, stripAllReasoningIDs bool, ids *videoReplayIDs) bool {
 	itemType := strings.TrimSpace(item.Get("type").String())
-	if _, replace, drop := rawOpenAIResponsesItemReferenceAction(item, itemType); replace || drop {
+	if _, replace, drop := rawOpenAIResponsesItemReferenceAction(item, itemType, ids); replace || drop {
 		return true
 	}
 	if rawOpenAIResponsesInputItemIDShouldBeStripped(item, itemType, stripAllReasoningIDs) {
 		return true
 	}
-	_, compactCallID := rawOpenAIResponsesInputItemCallID(item)
+	_, compactCallID := rawOpenAIResponsesInputItemCallID(item, itemType)
 	return compactCallID
 }
 
-func sanitizeRawOpenAIResponsesInputItem(item gjson.Result, stripAllReasoningIDs bool) (string, bool, bool, error) {
+func sanitizeRawOpenAIResponsesInputItem(item gjson.Result, stripAllReasoningIDs bool, ids *videoReplayIDs) (string, bool, bool, error) {
 	if !item.IsObject() {
 		return item.Raw, false, true, nil
 	}
@@ -243,7 +273,7 @@ func sanitizeRawOpenAIResponsesInputItem(item gjson.Result, stripAllReasoningIDs
 	itemRaw := item.Raw
 	changed := false
 	itemType := strings.TrimSpace(item.Get("type").String())
-	if replacement, replace, drop := rawOpenAIResponsesItemReferenceAction(item, itemType); drop {
+	if replacement, replace, drop := rawOpenAIResponsesItemReferenceAction(item, itemType, ids); drop {
 		return "", true, false, nil
 	} else if replace {
 		var err error
@@ -261,7 +291,7 @@ func sanitizeRawOpenAIResponsesInputItem(item gjson.Result, stripAllReasoningIDs
 		}
 		changed = true
 	}
-	if compactedCallID, compact := rawOpenAIResponsesInputItemCallID(item); compact {
+	if compactedCallID, compact := rawOpenAIResponsesInputItemCallID(item, itemType); compact {
 		var err error
 		itemRaw, err = sjson.Set(itemRaw, "call_id", compactedCallID)
 		if err != nil {
@@ -278,8 +308,8 @@ func sanitizeRawOpenAIResponsesInputItem(item gjson.Result, stripAllReasoningIDs
 // strip every reasoning ID. Overlong ordinary item IDs are removed because a
 // rewritten upstream object reference would not be resolvable; tool-call style
 // item_reference IDs are compacted consistently with call_id, while other
-// unresolvable overlong references are dropped. Overlong call_id values are
-// compacted for every account/transport. The input array is rebuilt at most
+// unresolvable overlong references are dropped. Video call IDs remain opaque on every
+// transport. Other overlong call IDs are compacted. The input array is rebuilt at most
 // once, preserving raw JSON so large integers and extension fields do not lose
 // precision.
 func sanitizeOpenAIResponsesInputIDs(body []byte, stripAllReasoningIDs bool) ([]byte, bool, error) {
@@ -294,9 +324,10 @@ func sanitizeOpenAIResponsesInputIDs(body []byte, stripAllReasoningIDs bool) ([]
 	}
 
 	if input.IsArray() {
+		var ids = videoReplayIDs{input: input}
 		changed := false
 		input.ForEach(func(_, item gjson.Result) bool {
-			changed = rawOpenAIResponsesInputItemNeedsSanitization(item, stripAllReasoningIDs)
+			changed = rawOpenAIResponsesInputItemNeedsSanitization(item, stripAllReasoningIDs, &ids)
 			return !changed
 		})
 		if !changed {
@@ -314,11 +345,11 @@ func sanitizeOpenAIResponsesInputIDs(body []byte, stripAllReasoningIDs bool) ([]
 		fallback := false
 		var rebuildErr error
 		input.ForEach(func(_, item gjson.Result) bool {
-			if item.IsObject() && rawOpenAIResponsesInputItemNeedsSanitization(item, stripAllReasoningIDs) && hasDuplicateJSONObjectKeys(item) {
+			if item.IsObject() && rawOpenAIResponsesInputItemNeedsSanitization(item, stripAllReasoningIDs, &ids) && hasDuplicateJSONObjectKeys(item) {
 				fallback = true
 				return false
 			}
-			itemRaw, _, keep, sanitizeErr := sanitizeRawOpenAIResponsesInputItem(item, stripAllReasoningIDs)
+			itemRaw, _, keep, sanitizeErr := sanitizeRawOpenAIResponsesInputItem(item, stripAllReasoningIDs, &ids)
 			if sanitizeErr != nil {
 				rebuildErr = sanitizeErr
 				return false
@@ -338,7 +369,7 @@ func sanitizeOpenAIResponsesInputIDs(body []byte, stripAllReasoningIDs bool) ([]
 		return replaceOpenAIRawInput(body, input, items), true, nil
 	}
 
-	itemRaw, changed, keep, err := sanitizeRawOpenAIResponsesInputItem(input, stripAllReasoningIDs)
+	itemRaw, changed, keep, err := sanitizeRawOpenAIResponsesInputItem(input, stripAllReasoningIDs, nil)
 	if err != nil {
 		return body, false, fmt.Errorf("sanitize Responses input item: %w", err)
 	}
@@ -363,9 +394,10 @@ func sanitizeOpenAIResponsesInputIDsDecoded(body []byte, stripAllReasoningIDs bo
 		return body, false, nil
 	}
 	if input.IsArray() {
+		var ids = videoReplayIDs{input: input}
 		changed := false
 		input.ForEach(func(_, item gjson.Result) bool {
-			changed = rawOpenAIResponsesInputItemNeedsSanitization(item, stripAllReasoningIDs)
+			changed = rawOpenAIResponsesInputItemNeedsSanitization(item, stripAllReasoningIDs, &ids)
 			return !changed
 		})
 		if !changed {
@@ -377,7 +409,7 @@ func sanitizeOpenAIResponsesInputIDsDecoded(body []byte, stripAllReasoningIDs bo
 		first := true
 		var rebuildErr error
 		input.ForEach(func(_, item gjson.Result) bool {
-			itemRaw, _, keep, sanitizeErr := sanitizeRawOpenAIResponsesInputItem(item, stripAllReasoningIDs)
+			itemRaw, _, keep, sanitizeErr := sanitizeRawOpenAIResponsesInputItem(item, stripAllReasoningIDs, &ids)
 			if sanitizeErr != nil {
 				rebuildErr = sanitizeErr
 				return false
@@ -402,7 +434,7 @@ func sanitizeOpenAIResponsesInputIDsDecoded(body []byte, stripAllReasoningIDs bo
 		}
 		return sanitized, true, nil
 	}
-	itemRaw, changed, keep, err := sanitizeRawOpenAIResponsesInputItem(input, stripAllReasoningIDs)
+	itemRaw, changed, keep, err := sanitizeRawOpenAIResponsesInputItem(input, stripAllReasoningIDs, nil)
 	if err != nil {
 		return body, false, fmt.Errorf("sanitize Responses input item: %w", err)
 	}
@@ -1085,8 +1117,8 @@ func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, mo
 		if idx >= 0 {
 			reasoningEffort = strings.TrimSpace(settings.Get("effort").Str)
 			if reasoningEffort == "" {
-				// A persistent configuration update supersedes an earlier fixed effort.
-				return nil
+				// The recognized update carries the public persistent object.
+				return new(persistentUsageEffort)
 			}
 		}
 	}
@@ -1097,7 +1129,7 @@ func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, mo
 		reasoningEffort = strings.TrimSpace(gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning_effort").String())
 	}
 	if reasoningEffort != "" {
-		normalized := gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(reasoningEffort, model)
+		normalized := usageReasoningEffort(reasoningEffort, model)
 		if normalized == "" {
 			return nil
 		}
@@ -1105,7 +1137,7 @@ func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, mo
 	}
 
 	if openai.IsGPT63AstraModelSpelling(model) && gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning.experimental.persistent").IsObject() {
-		return nil
+		return new(persistentUsageEffort)
 	}
 	value := deriveOpenAIReasoningEffortFromModelCandidates(modelCandidates)
 	if value == "" {

@@ -4,6 +4,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	coderws "github.com/coder/websocket"
@@ -62,7 +64,7 @@ func TestGPT63PersistentAPIKeyOutbound(t *testing.T) {
 				require.Equal(t, "/v1/responses", capture.LastReq.URL.Path)
 				require.NoError(t, err, "outbound reasoning=%s tools=%s", gjson.GetBytes(capture.LastBody, "reasoning"), gjson.GetBytes(capture.LastBody, "tools"))
 				require.Equal(t, http.StatusOK, c.Writer.Status())
-				require.Nil(t, result.ReasoningEffort)
+				require.Equal(t, stringPtrForTest("persistent"), result.ReasoningEffort)
 				got := gjson.ParseBytes(capture.LastBody)
 				require.Equal(t, astraPersistentModel, got.Get("model").Str)
 				require.Equal(t, "all_turns", got.Get("reasoning.context").Str)
@@ -84,7 +86,7 @@ func TestGPT63PersistentUpdateCeiling(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, changed)
 	require.JSONEq(t, `{"effort":"high"}`, gjson.GetBytes(capped, "input.0.reasoning").Raw)
-	require.Nil(t, extractOpenAIReasoningEffortFromBody(body, astraPersistentModel))
+	require.Equal(t, stringPtrForTest("persistent"), extractOpenAIReasoningEffortFromBody(body, astraPersistentModel))
 }
 
 func TestGPT63PersistentAPIKeyWS(t *testing.T) {
@@ -272,7 +274,7 @@ func TestGPT63PersistentChatBridge(t *testing.T) {
 			continue
 		}
 		require.NoError(t, err)
-		require.Nil(t, result.ReasoningEffort)
+		require.Equal(t, stringPtrForTest("persistent"), result.ReasoningEffort)
 		require.Equal(t, "/v1/responses", capture.LastReq.URL.Path)
 		require.JSONEq(t, `{"summary":"auto","experimental":{"persistent":{"deadline":"24h"}}}`, gjson.GetBytes(capture.LastBody, "reasoning").Raw)
 		require.JSONEq(t, `[{"type":"clock"}]`, gjson.GetBytes(capture.LastBody, "tools").Raw)
@@ -298,4 +300,54 @@ func TestGPT63PersistentWarmupAndBackground(t *testing.T) {
 	httpBody, err := svc.prepareGPT63HTTP(context.Background(), nil, account, background, astraPersistentModel, gpt63Responses, nil)
 	require.NoError(t, err)
 	require.True(t, gjson.GetBytes(httpBody, "background").Bool())
+}
+
+func TestPersistentUsageEffortForms(t *testing.T) {
+	for _, tc := range []struct{ model, fields, want string }{
+		{astraPersistentModel, `"reasoning":{"effort":" Disabled "}`, "persistent"},
+		{"gpt-6.3-astra-2026-12-11", `"reasoning_effort":"disabled"`, "persistent"},
+		{astraPersistentModel, `"reasoning":{"experimental":{"persistent":{"deadline":"24h"}}}`, "persistent"},
+		{astraPersistentModel, `"reasoning":{"effort":"low"},"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]`, "persistent"},
+		{astraPersistentModel, `"reasoning":{"effort":"disabled"},"input":[{"type":"configuration_update","reasoning":{"effort":"high"}}]`, "high"},
+		{astraPersistentModel, `"reasoning_effort":"bogus"`, ""},
+		{"gpt-6.2-astra", `"reasoning_effort":"disabled"`, ""},
+		{"gpt-6.2-astra", `"reasoning":{"effort":"low"},"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]`, "low"},
+	} {
+		body := []byte(fmt.Sprintf(`{"model":%q,%s}`, tc.model, tc.fields))
+		var parsed map[string]any
+		require.NoError(t, json.Unmarshal(body, &parsed))
+		for _, got := range []*string{RequestedReasoningEffortFromBody(body), extractOpenAIReasoningEffort(parsed, tc.model), extractOpenAIReasoningEffortFromBody(body, tc.model)} {
+			if tc.want == "" {
+				require.Nil(t, got, string(body))
+			} else {
+				require.Equal(t, &tc.want, got, string(body))
+			}
+		}
+	}
+	svc := strictAstraTestGateway()
+	svc.cfg.Gateway.OpenAIFirstOutputTimeoutSeconds = 30
+	svc.cfg.Gateway.OpenAIHighEffortFirstOutputTimeoutSeconds = 300
+	require.Equal(t, 30*time.Second, svc.openAIFirstOutputTimeout("persistent"))
+	require.Equal(t, svc.openAIFirstOutputTimeout(""), svc.openAIFirstOutputTimeout("persistent"))
+	require.Equal(t, 1.0, domain.ReasoningEffortBillingMultiplier("persistent", map[string]float64{"high": 3, "max": 4}))
+}
+
+func TestPersistentAliasUsageAfterCeiling(t *testing.T) {
+	body := []byte(`{"model":"public","reasoning":{"effort":"disabled"},"input":"hello"}`)
+	require.Nil(t, RequestedReasoningEffortFromBody(body))
+	require.Equal(t, stringPtrForTest("persistent"), requestedReasoningEffort(body, astraPersistentModel))
+	account := rawChatCompletionsTestAccount()
+	account.Credentials["model_mapping"] = map[string]any{"public": astraPersistentModel}
+	ctx := WithOpenAIReasoningEffortPolicy(t.Context(), "high", nil, "downgrade")
+	capture := &testutil.HttpUpstreamRecorder{Resp: &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"id":"resp_cap","model":"gpt-6.3-astra","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1}}`))}}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: capture}
+	got, err := svc.Forward(ctx, astraTestContext("/v1/responses", body), account, body)
+	require.NoError(t, err)
+	require.Equal(t, stringPtrForTest("high"), got.ReasoningEffort)
+	require.Equal(t, stringPtrForTest("persistent"), got.RequestedReasoningEffort)
+	session := &openAIWSIngressSession{ctx: ctx, c: astraTestContext("/v1/responses", nil), account: account, service: svc, originalModel: "public", hooks: &openaiws.OpenAIWSIngressHooks{MaxReasoningEffort: "high"}}
+	frame, err := session.parseClientPayload(2, []byte(`{"type":"response.create","reasoning_effort":"disabled","input":"hi"}`))
+	require.NoError(t, err)
+	require.Equal(t, stringPtrForTest("persistent"), frame.requestedReasoningEffort)
+	require.Equal(t, stringPtrForTest("high"), extractOpenAIReasoningEffortFromBody(frame.payloadRaw, astraPersistentModel))
 }

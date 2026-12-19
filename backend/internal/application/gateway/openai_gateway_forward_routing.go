@@ -18,6 +18,7 @@ import (
 )
 
 type openAIResponsesRoute struct {
+	requestedPersistent      bool
 	body                     []byte
 	canonicalImageIntentBody []byte
 	integrityOriginalBody    []byte
@@ -180,7 +181,17 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesRoute(ctx context.Context, 
 	}
 	stageOpenAICompatTurnStateKey(c, account, body)
 
+	// Ingress could not apply the Astra ceiling to a public alias. Keep only
+	// the requested label across forwarding, never the original input.
+	requestedPersistent := false
+	if openai.IsGPT63AstraModelSpelling(cacheKeyModel) {
+		if ceiling, _ := resolvedGPT63Ceiling(ctx, c); ceiling != "" && RequestedReasoningEffortFromContext(ctx) == nil {
+			requestedPersistent = usesGPT63PersistentReasoning(body, cacheKeyModel)
+		}
+	}
+
 	return ctx, openAIResponsesRoute{
+		requestedPersistent:      requestedPersistent,
 		body:                     body,
 		canonicalImageIntentBody: canonicalImageIntentBody,
 		integrityOriginalBody:    integrityOriginalBody,

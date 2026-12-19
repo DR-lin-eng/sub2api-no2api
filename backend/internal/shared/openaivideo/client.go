@@ -16,7 +16,8 @@ func ClientRead(body []byte) bool {
 	if !MayContainVideoReference(body) {
 		return false
 	}
-	tools := jsonview.ParseRaw(body).Get("tools")
+	root := jsonview.ParseRaw(body)
+	tools := root.Get("tools")
 	client := false
 	if tools.IsArray() {
 		tools.ForEach(func(_, tool gjson.Result) bool {
@@ -24,7 +25,50 @@ func ClientRead(body []byte) bool {
 			return !client
 		})
 	}
-	return client
+	return client || hasVideoInput(root.Get("input"), true)
+}
+
+// IsCallItem covers both halves of the two Responses video operations.
+func IsCallItem(typ string) bool {
+	switch strings.TrimSpace(typ) {
+	case "video_read_call", "video_read_call_output", "video_metadata_call", "video_metadata_call_output":
+		return true
+	}
+	return false
+}
+
+// HasVideoInput checks a Responses input array before a lossy Chat conversion.
+// A quoted marker in text or a custom function name is not a video.
+func HasVideoInput(input []byte) bool {
+	return MayContainVideoReference(input) && hasVideoInput(jsonview.ParseRaw(input), false)
+}
+
+func hasVideoInput(input gjson.Result, clientOnly bool) bool {
+	if !input.IsArray() {
+		return false
+	}
+	found := false
+	matches := func(part gjson.Result) bool {
+		if !clientOnly {
+			return true
+		}
+		return part.Get("execution").Str == "client" || (part.Get("execution").Type == gjson.Null && !part.Get("file_id").Exists() && (part.Get("video_id").Str != "" || strings.HasSuffix(part.Get("type").Str, "_call_output")))
+	}
+	input.ForEach(func(_, item gjson.Result) bool {
+		typ := item.Get("type").Str
+		if IsCallItem(typ) || typ == "input_video_reference" {
+			found = matches(item)
+		} else if typ == "" || typ == "message" {
+			if parts := item.Get("content"); parts.IsArray() {
+				parts.ForEach(func(_, part gjson.Result) bool {
+					found = part.Get("type").Str == "input_video_reference" && matches(part)
+					return !found
+				})
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 // CheckClientInput accepts only inline frames and audio. The API body limit
@@ -45,6 +89,12 @@ func CheckClientInput(ctx context.Context, body []byte, moderate FrameModeratorF
 	}
 	root.Get("input").ForEach(func(_, item gjson.Result) bool {
 		switch item.Get("type").Str {
+		case "input_video_reference":
+			err = checkClientReference(item)
+		case "video_read_call", "video_metadata_call":
+			if item.Get("file_id").Exists() || (item.Get("execution").Type != gjson.Null && item.Get("execution").Str != "client") {
+				err = errors.New("client video calls cannot reference server files")
+			}
 		case "video_read_call_output", "video_metadata_call_output":
 			if item.Get("execution").Str != "client" || strings.TrimSpace(item.Get("call_id").Str) == "" {
 				err = errors.New("client video results require execution=client and call_id")
@@ -67,8 +117,8 @@ func CheckClientInput(ctx context.Context, body []byte, moderate FrameModeratorF
 			}
 		case "message", "":
 			item.Get("content").ForEach(func(_, part gjson.Result) bool {
-				if part.Get("type").Str == "input_video_reference" && (part.Get("execution").Str != "client" || strings.TrimSpace(part.Get("video_id").Str) == "" || part.Get("file_id").Exists()) {
-					err = errors.New("client video references require execution=client and video_id without file_id")
+				if part.Get("type").Str == "input_video_reference" {
+					err = checkClientReference(part)
 				}
 				return err == nil
 			})
@@ -79,4 +129,11 @@ func CheckClientInput(ctx context.Context, body []byte, moderate FrameModeratorF
 		err = moderate(ctx, frames)
 	}
 	return err
+}
+
+func checkClientReference(part gjson.Result) error {
+	if part.Get("execution").Str != "client" || strings.TrimSpace(part.Get("video_id").Str) == "" || part.Get("file_id").Exists() {
+		return errors.New("client video references require execution=client and video_id without file_id")
+	}
+	return nil
 }

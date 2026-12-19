@@ -89,27 +89,19 @@ func (s *BillingService) initFallbackPricing() {
 		SupportsCacheBreakdown:     false,
 	}
 
-	// Gemini 3.6 Flash (Google AI pricing: $1.50 input / $7.50 output /
-	// $0.15 cached input per MTok). Antigravity's -high/-low/-medium/-tiered
-	// aliases are matched below so unavailable remote pricing never records
-	// token-bearing requests at $0.
-	s.fallbackPrices["gemini-3.6-flash"] = &domain.ModelPricing{
-		InputPricePerToken:     1.5e-6,
-		OutputPricePerToken:    7.5e-6,
-		CacheReadPricePerToken: 0.15e-6,
-		SupportsCacheBreakdown: false,
+	// Non-promotional Flash rates. TTS uses audio output prices and must
+	// be matched before the more general Flash family.
+	for _, id := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash"} {
+		s.fallbackPrices[id] = &domain.ModelPricing{
+			InputPricePerToken: 1.5e-6, OutputPricePerToken: 7.5e-6, CacheReadPricePerToken: 0.15e-6,
+			InputPricePerTokenPriority: 2.7e-6, OutputPricePerTokenPriority: 13.5e-6, CacheReadPricePerTokenPriority: 0.27e-6,
+		}
 	}
-
-	// Gemini 3.7 Flash non-promotional rates ($1.50/$7.50/$0.15 per MTok).
-	s.fallbackPrices["gemini-3.7-flash"] = &domain.ModelPricing{
-		InputPricePerToken: 1.5e-6, OutputPricePerToken: 7.5e-6,
-		CacheReadPricePerToken: 0.15e-6, SupportsCacheBreakdown: false,
+	s.fallbackPrices["gemini-3.8-flash-tts"] = &domain.ModelPricing{
+		InputPricePerToken: 1e-6, OutputPricePerToken: 9e-6, InputPricePerTokenPriority: 1.8e-6, OutputPricePerTokenPriority: 16.2e-6,
 	}
-
-	// Gemini 3.8 Flash non-promotional rates ($1.50/$7.50/$0.15 per MTok).
-	s.fallbackPrices["gemini-3.8-flash"] = &domain.ModelPricing{
-		InputPricePerToken: 1.5e-6, OutputPricePerToken: 7.5e-6,
-		CacheReadPricePerToken: 0.15e-6, SupportsCacheBreakdown: false,
+	s.fallbackPrices["gemini-3.8-flash-lite-tts"] = &domain.ModelPricing{
+		InputPricePerToken: 1e-6, OutputPricePerToken: 6e-6, InputPricePerTokenPriority: 1.8e-6, OutputPricePerTokenPriority: 10.8e-6,
 	}
 
 	// OpenAI GPT-5.4（业务指定价格）

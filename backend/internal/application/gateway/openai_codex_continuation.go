@@ -457,8 +457,8 @@ func SanitizeCodexCrossPrincipalBody(body []byte) ([]byte, bool, error) {
 	inputValue, hasInput := decoded["input"]
 	items := gatewayprotocol.CodexContinuationInputItems(inputValue)
 	if hasInput && len(items) > 0 {
-		callIDs := make(map[string]struct{})
-		outputIDs := make(map[string]struct{})
+		callIDs := make(map[gatewayprotocol.ToolPairKey]struct{})
+		outputIDs := make(map[gatewayprotocol.ToolPairKey]struct{})
 		for _, item := range items {
 			itemMap, ok := item.(map[string]any)
 			if !ok || shouldDropCodexAccountBoundItem(itemMap) {
@@ -468,13 +468,13 @@ func SanitizeCodexCrossPrincipalBody(body []byte) ([]byte, bool, error) {
 			callID := strings.TrimSpace(gatewayprotocol.FirstNonEmptyString(itemMap["call_id"]))
 			switch {
 			case gatewayprotocol.IsCodexToolCallContextItemType(itemType) && callID != "":
-				callIDs[callID] = struct{}{}
+				callIDs[gatewayprotocol.ToolPair(itemType, callID)] = struct{}{}
 			case gatewayprotocol.IsCodexToolCallOutputItemType(itemType) && callID != "":
-				outputIDs[callID] = struct{}{}
+				outputIDs[gatewayprotocol.ToolPair(itemType, callID)] = struct{}{}
 			}
 		}
 
-		completeCalls := make(map[string]struct{})
+		completeCalls := make(map[gatewayprotocol.ToolPairKey]struct{})
 		for callID := range callIDs {
 			if _, ok := outputIDs[callID]; ok {
 				completeCalls[callID] = struct{}{}
@@ -555,13 +555,13 @@ func shouldDropCodexAccountBoundItem(item map[string]any) bool {
 	}
 }
 
-func codexMigrationItemHasCompletePair(item map[string]any, completeCalls map[string]struct{}) bool {
+func codexMigrationItemHasCompletePair(item map[string]any, completeCalls map[gatewayprotocol.ToolPairKey]struct{}) bool {
 	itemType := strings.TrimSpace(gatewayprotocol.FirstNonEmptyString(item["type"]))
 	if !gatewayprotocol.IsCodexToolCallContextItemType(itemType) && !gatewayprotocol.IsCodexToolCallOutputItemType(itemType) {
 		return true
 	}
 	callID := strings.TrimSpace(gatewayprotocol.FirstNonEmptyString(item["call_id"]))
-	_, ok := completeCalls[callID]
+	_, ok := completeCalls[gatewayprotocol.ToolPair(itemType, callID)]
 	return callID != "" && ok
 }
 

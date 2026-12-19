@@ -302,7 +302,14 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		return
 	}
 
-	forceImageTool := groupForcesOpenAIImageTool(c, apiKey)
+	clientVideo := isClientVideoReadPayload(firstMessage)
+	if clientVideo {
+		if err := h.validateClientVideoWS(c, reqLog, apiKey, subject, reqModel, firstMessage); err != nil {
+			closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, err.Error())
+			return
+		}
+	}
+	forceImageTool := !clientVideo && groupForcesOpenAIImageTool(c, apiKey)
 	imageIntent := forceImageTool || gatewaycore.IsExplicitImageGenerationIntent("/v1/responses", reqModel, firstMessage)
 	if imageIntent && !gatewayprotocol.GroupAllowsImageGeneration(apiKey.Group) {
 		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, gatewayprotocol.ImageGenerationPermissionMessage())
@@ -532,7 +539,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 	// WSv2 传输本身已隐含 Responses 支持，此处为防御性对齐。
 	// 使用 IsExplicitImageGenerationIntent 排除被动 namespace 声明（#4476）。
 	requiredCapability := domain.OpenAIEndpointCapabilityChatCompletions
-	if imageIntent && requestPlatform == domain.PlatformOpenAI {
+	if clientVideo {
+		requiredCapability = domain.OpenAIEndpointCapabilityClientVideo
+	} else if imageIntent && requestPlatform == domain.PlatformOpenAI {
 		requiredCapability = domain.OpenAIEndpointCapabilityResponses
 	}
 	if !routing.CompositePoolActive(ctx) {
@@ -792,6 +801,14 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 					ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 					middleware2.MarkIngressRejected(c, middleware2.IngressRejectModelNotAllowed)
 					return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, fmt.Sprintf("Model %q is not available for this group", model), nil)
+				}
+				if isClientVideoReadPayload(payload) {
+					if !account.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityClientVideo) {
+						return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "video input requires an OpenAI Responses account", nil)
+					}
+					if err := h.validateClientVideoWS(c, reqLog, apiKey, subject, model, payload); err != nil {
+						return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, err.Error(), err)
+					}
 				}
 				if decision := h.checkSecurityAuditStage(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIResponses, model, payload, "subsequent_turn"); decision != nil && !decision.AllowNextStage {
 					writeSecurityAuditWSError(ctx, wsConn, decision)

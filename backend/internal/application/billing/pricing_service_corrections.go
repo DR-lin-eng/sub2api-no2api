@@ -65,12 +65,24 @@ func correctGeminiNonPromotionalPricing(data map[string]*LiteLLMModelPricing) {
 		p.InputCostPerToken = 1.5e-6
 		p.OutputCostPerToken = 7.5e-6
 		p.CacheReadInputTokenCost = 0.15e-6
+		if p.InputCostPerTokenPriority == 1.35e-6 && p.OutputCostPerTokenPriority == 6.75e-6 && p.CacheReadInputTokenCostPriority == 0.135e-6 {
+			p.InputCostPerTokenPriority, p.OutputCostPerTokenPriority, p.CacheReadInputTokenCostPriority = 2.7e-6, 13.5e-6, 0.27e-6
+		}
 		corrected = true
 	}
 
-	if p := data["gemini-3.8-flash-tts"]; p != nil && p.LiteLLMProvider == "gemini" &&
-		p.InputCostPerToken == 0.5e-6 && p.OutputCostPerToken == 9e-6 {
-		p.InputCostPerToken = 1e-6
+	for _, tts := range []struct {
+		name             string
+		output, priority float64
+	}{{"gemini-3.8-flash-tts", 9e-6, 16.2e-6}, {"gemini-3.8-flash-lite-tts", 6e-6, 10.8e-6}} {
+		p := data[tts.name]
+		if p == nil || p.LiteLLMProvider != "gemini" || p.InputCostPerToken != 0.5e-6 || p.OutputCostPerToken != tts.output {
+			continue
+		}
+		p.InputCostPerToken, p.OutputCostPerToken = 1e-6, 2*tts.output
+		if p.InputCostPerTokenPriority == 0.9e-6 && p.OutputCostPerTokenPriority == tts.priority {
+			p.InputCostPerTokenPriority, p.OutputCostPerTokenPriority = 1.8e-6, 2*tts.priority
+		}
 		corrected = true
 	}
 

@@ -106,6 +106,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		}
 	}
 	capturedSessionModel := openAIWSPassthroughPolicyModelForFrame(account, firstClientMessage)
+	firstRequestedReasoningEffort = resolvedWSRequestedEffort(firstRequestedReasoningEffort, firstClientMessage, capturedSessionModel, hooks)
 	firstClientMessage, frameErr = s.prepareGPT63WS(account, firstClientMessage, capturedSessionModel, hooks)
 	if frameErr != nil {
 		return openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, frameErr.Error(), frameErr)
@@ -568,6 +569,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				model = capturedSessionModel
 			}
 			if isResponseCreate {
+				frameRequestedReasoningEffort = resolvedWSRequestedEffort(frameRequestedReasoningEffort, payload, model, hooks)
 				checked, effortErr := s.prepareGPT63WS(account, payload, model, hooks)
 				if effortErr != nil {
 					return payload, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, effortErr.Error(), effortErr)
