@@ -19,6 +19,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaitiming"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -633,6 +634,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		}
 		if openaiws.OpenAIWSEventShouldParseUsage(eventType) {
 			openaiws.ParseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &usage)
+		}
+		if eventType == "response.incomplete" {
+			gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, upstreamMessage, "")
 		}
 		if eventType == "error" || eventType == "response.failed" {
 			if isOpenAIWorkspaceIPEvent(account, upstreamMessage) {

@@ -16,7 +16,9 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 // ForwardUpstream 使用 base_url + /v1/messages + 双 header 认证透传上游 Claude 请求
@@ -91,6 +93,7 @@ func (s *AntigravityGatewayService) ForwardUpstream(ctx context.Context, c *gin.
 	// 处理错误响应
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		gatewayprotocol.MarkClaudeSafeguardErrorForAccount(c, account, resp.StatusCode, respBody, nil, originalModel)
 
 		// 429 错误时标记账号限流
 		if resp.StatusCode == http.StatusTooManyRequests {
@@ -134,6 +137,7 @@ func (s *AntigravityGatewayService) ForwardUpstream(ctx context.Context, c *gin.
 		// 提取 usage
 		gatewayprotocol.UpstreamResponseModelObserverFromContext(c).ObserveAnthropic(respBody)
 		usage = s.ExtractClaudeUsage(respBody)
+		gatewayprotocol.MarkNativeAnthropicRefusalOrSafety(c, account.Platform, respBody, usage, originalModel)
 
 		c.Header("Content-Type", resp.Header.Get("Content-Type"))
 		c.Status(http.StatusOK)
@@ -233,6 +237,13 @@ func (s *AntigravityGatewayService) streamUpstreamResponse(c *gin.Context, resp 
 
 			// 尝试从 message_delta 或 message_stop 事件提取 usage
 			s.ExtractSSEUsage(line, usage)
+			if data, ok := gatewayprotocol.ExtractAnthropicSSEDataLine(line); ok {
+				if gjson.Get(data, "type").Str == "error" {
+					gatewayprotocol.MarkClaudeSafeguardError(c, domain.PlatformAntigravity, 200, []byte(data), usage)
+				} else if strings.Contains(data, "refusal") {
+					gatewayprotocol.MarkClaudeRefusalPayload(c, domain.PlatformAntigravity, []byte(data), usage)
+				}
+			}
 
 			// 透传行
 			cw.Fprintf("%s\n", line)

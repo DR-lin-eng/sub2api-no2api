@@ -23,6 +23,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
@@ -170,11 +171,12 @@ func (s *GatewayService) ForwardAsResponses(
 			}
 		}
 
+		safeguard := gatewayprotocol.MarkClaudeSafeguardErrorForAccount(c, account, resp.StatusCode, respBody, nil, originalModel, mappedModel)
 		shouldDisable := false
-		if s.rateLimitService != nil {
+		if !safeguard && s.rateLimitService != nil {
 			shouldDisable = s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, mappedModel)
 		}
-		if shouldDisable || s.shouldFailoverUpstreamError(resp.StatusCode) {
+		if !safeguard && (shouldDisable || s.shouldFailoverUpstreamError(resp.StatusCode)) {
 			ops.AppendOpsUpstreamError(c, domain.OpsUpstreamErrorEvent{
 				Platform:           account.Platform,
 				AccountID:          account.ID,
@@ -212,6 +214,10 @@ func (s *GatewayService) ForwardAsResponses(
 			return nil, fmt.Errorf("upstream error: %d (passthrough rule matched)", resp.StatusCode)
 		}
 
+		if safeguard {
+			writeResponsesError(c, GetOpsCyberPolicy(c).UpstreamStatus, "invalid_request_error", upstreamMsg)
+			return nil, fmt.Errorf("upstream safeguard rejection")
+		}
 		statusCode, message := MapCompatClientError(resp.StatusCode, upstreamMsg)
 		writeResponsesError(c, statusCode, "server_error", message)
 		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
@@ -230,6 +236,15 @@ func (s *GatewayService) ForwardAsResponses(
 		var sseErr *sseStreamErrorEventError
 		switch {
 		case errors.As(handleErr, &sseErr):
+			if gatewayprotocol.MarkClaudeSafeguardErrorForAccount(c, account, http.StatusOK, []byte(sseErr.RawData), sseErr.ObservedUsage, originalModel, mappedModel) {
+				if c.Writer.Size() == writerSizeBeforeStream {
+					writeResponsesError(c, 400, "invalid_request_error", GetOpsCyberPolicy(c).Message)
+				}
+				if sseErr.ObservedUsage != nil {
+					result = &domain.ForwardResult{Model: originalModel, UpstreamModel: mappedModel, Stream: true, Usage: *sseErr.ObservedUsage, RequestID: resp.Header.Get("x-request-id")}
+				}
+				return result, fmt.Errorf("upstream safeguard rejection")
+			}
 			return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, mappedModel, c.Writer.Size() != writerSizeBeforeStream)
 		case errors.Is(handleErr, errAnthropicNativeStreamIdle) && s.rateLimitService != nil:
 			s.rateLimitService.HandleStreamTimeout(ctx, account, originalModel)
@@ -393,6 +408,11 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 		}
 
 		observeAnthropicCompatibilityPayload(c, []byte(payload))
+		if event.Type == "error" && gatewayprotocol.MarkClaudeSafeguardError(c, "", http.StatusOK, []byte(payload), &usage) {
+			writeResponsesError(c, 400, "invalid_request_error", GetOpsCyberPolicy(c).Message)
+			return nil, fmt.Errorf("upstream safeguard rejection")
+		}
+		gatewayprotocol.MarkClaudeRefusalPayload(c, "", []byte(payload), &usage)
 
 		// message_start carries the initial response structure
 		if event.Type == "message_start" && event.Message != nil {
@@ -718,6 +738,7 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 		}
 
 		observeAnthropicCompatibilityPayload(c, []byte(payload))
+		gatewayprotocol.MarkClaudeRefusalPayload(c, "", []byte(payload), &usage)
 		stream.observe(&event, payload)
 		if stream.upstreamErrType != "" {
 			break
@@ -757,6 +778,10 @@ func isEmptyJSONObjectPlaceholder(existing json.RawMessage) bool {
 // writeResponsesError writes an error response in OpenAI Responses API format.
 func writeResponsesError(c *gin.Context, statusCode int, code, message string) {
 	ops.MarkResponseCommitted(c)
+	if gatewaySSEStarted(c) {
+		writePreOutputResponsesFailedSSE(c, statusCode, code, message)
+		return
+	}
 	c.JSON(statusCode, gin.H{
 		"error": gin.H{
 			"code":    code,

@@ -19,6 +19,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
@@ -232,7 +233,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	sticky := h.gatewayService.NewForwardStickySession(selectionSessionHash)
 	defer sticky.Rollback(c.Request.Context())
 	poolDenials := newCompositePoolPlatformDenials()
-	if compositePoolAttemptPolicyApplies(c, apiKey) && h.rejectCompositePoolCyberSessionBlocked(c, apiKey, body, reqModel, cyberBlockFormatChat) {
+	if h.rejectCompositePoolCyberSessionBlocked(c, apiKey, body, reqModel, cyberBlockFormatChat) {
 		return
 	}
 
@@ -435,7 +436,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			}
 			delegatedResult, err = h.openAIGatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, "", "")
 			result = adaptOpenAIForwardResultToForwardResult(delegatedResult)
-			h.recordDelegatedCyberPolicyIfMarked(attemptCtx, c, apiKey, account, subscription, reqModel, forwardBody, err != nil, attemptChannelMapping)
+			h.recordDelegatedCyberPolicyIfMarked(attemptCtx, c, apiKey, account, subscription, reqModel, body, err != nil && delegatedResult == nil, billingChannelMapping)
 		} else if account.Platform == domain.PlatformGemini {
 			if h.geminiCompatService == nil {
 				h.chatCompletionsErrorResponse(c, http.StatusBadGateway, "upstream_error", "Gemini compatibility service is not configured")
@@ -459,6 +460,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			result, err = h.gatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, parsedReq)
 		}
 
+		if !delegatedForward {
+			result = h.recordGatewaySafety(c, apiKey, account, subscription, reqModel, body, billingChannelMapping, result, err, reqStream)
+		}
 		nonStreamDrain.noteForward(account, result, err)
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
@@ -482,8 +486,10 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			quotaPlatform := gatewaycore.QuotaPlatform(attemptCtx, apiKey)
 			sessionID := gatewaycore.ExtractClientSessionID(c)
 			channelUsageFields := clientRequestedUsageFields(c, billingChannelMapping, reqModel, result.UpstreamModel)
+			cyber := gatewaycore.GetOpsCyberPolicy(c) != nil
 			h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
 				if err := h.gatewayService.RecordUsage(ctx, &gatewaycore.RecordUsageInput{
+					CyberBlocked:       cyber,
 					Result:             result,
 					QuotaPlatform:      quotaPlatform,
 					APIKey:             apiKey,

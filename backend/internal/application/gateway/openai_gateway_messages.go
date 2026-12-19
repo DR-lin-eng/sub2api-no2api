@@ -29,6 +29,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai_compat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
@@ -781,6 +782,7 @@ func (s *OpenAIGatewayService) handleAnthropicCompactStreamingResponse(
 
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
 		payload, _ := jsonx.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
+		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, payload, requestID)
 		if hit, code, msg := detectOpenAICyberPolicy(payload); hit {
 			MarkOpsCyberPolicy(c, CyberPolicyMark{
 				Code:            code,
@@ -839,6 +841,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
 		payload := []byte(failedFrame)
+		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, payload, requestID)
 		if hit, code, msg := detectOpenAICyberPolicy(payload); hit {
 			MarkOpsCyberPolicy(c, CyberPolicyMark{
 				Code:            code,
@@ -2149,6 +2152,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 					payload := openAICompatPayloadWithEventType(frame.Data, frame.EventType)
 					captureOpenAICodexTurnStateMetadata(resp.Header, []byte(payload))
 					observeOpenAITiming(timingContext, []byte(payload), gjson.Get(payload, "type").String())
+					markOpenAITerminalSafety(timingContext, gjson.Get(payload, "type").Str, []byte(payload), requestID)
 					var event apicompat.ResponsesStreamEvent
 					if err := jsonx.Unmarshal([]byte(payload), &event); err == nil {
 						acc.ProcessEvent(&event)
@@ -2196,6 +2200,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 			payload := openAICompatPayloadWithEventType(frame.Data, frame.EventType)
 			captureOpenAICodexTurnStateMetadata(resp.Header, []byte(payload))
 			observeOpenAITiming(timingContext, []byte(payload), gjson.Get(payload, "type").String())
+			markOpenAITerminalSafety(timingContext, gjson.Get(payload, "type").Str, []byte(payload), requestID)
 
 			var event apicompat.ResponsesStreamEvent
 			if err := jsonx.Unmarshal([]byte(payload), &event); err != nil {
@@ -2409,6 +2414,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				}
 			}
 
+			markOpenAITerminalSafety(c, eventType, []byte(payload), requestID)
 			captureOpenAIResponseServiceTier([]byte(payload), &usage)
 			// cyber_policy 致命不可重试：标记供 handler 事后记录；以 Anthropic SSE error 事件
 			// 回写让客户端感知并停止重试（F4），丢弃后续转换输出。

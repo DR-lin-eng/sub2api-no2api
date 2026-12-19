@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/content"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
@@ -20,6 +22,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const cyberSessionOpsRecordedKey = "ops_cyber_session_block_recorded"
+const openAISafetyRecordedKey = "ops_openai_safety_recorded"
 const cyberPolicyRecordedKey = "ops_cyber_recorded"
 
 // cyberPolicyOpsErrorMeta carries request-scoped fields captured outside the
@@ -60,16 +64,15 @@ func buildCyberPolicyOpsErrorEntry(meta cyberPolicyOpsErrorMeta, mark *gatewayco
 		UserAgent:         meta.UserAgent,
 		APIKeyPrefix:      meta.APIKeyPrefix,
 		ErrorPhase:        "request",
-		ErrorType:         "cyber_policy",
+		ErrorType:         mark.EffectiveOpsErrorType(),
 		Severity:          "P3",
 		StatusCode:        mark.UpstreamStatus,
 		IsBusinessLimited: true,
-		ErrorMessage:      "cyber_policy: " + mark.Message,
-		// 原始 body 直接入队；ops service 落库前统一走 sanitizeErrorBodyForStorage 脱敏与截断。
-		ErrorBody:   mark.Body,
-		ErrorSource: "upstream_http",
-		ErrorOwner:  "provider",
-		CreatedAt:   meta.CreatedAt,
+		ErrorMessage:      mark.EffectiveOpsErrorType() + ": " + content.RedactUpstreamPolicyEvidence(mark.Message),
+		ErrorBody:         content.RedactUpstreamPolicyEvidence(mark.Body),
+		ErrorSource:       "upstream_http",
+		ErrorOwner:        "provider",
+		CreatedAt:         meta.CreatedAt,
 	}
 	if meta.UserID > 0 {
 		entry.UserID = &meta.UserID
@@ -167,15 +170,26 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 	if !h.gatewayService.IsCyberSessionBlocked(c.Request.Context(), key) {
 		return false
 	}
-	// body-signal compact 心跳可能已把响应头提交为 200（cyber 检查在用户槽位
-	// 长等待之后执行）：以 response.failed 终止事件回传；未提交时停拍后照常
-	// 写 JSON（#3887）。
-	if gatewaycore.StopOpenAICompactSSEKeepaliveCommitted(c) {
+	writeCyberSessionBlockedResponse(c, format)
+	h.enqueueCyberSessionBlockedOpsEntry(c, apiKey, model, key)
+	return true
+}
+
+func writeCyberSessionBlockedResponse(c *gin.Context, format cyberSessionBlockFormat) {
+	ops.MarkResponseCommitted(c)
+	if gatewaycore.StopOpenAICompactSSEKeepaliveCommitted(c) || (c.Writer.Written() && strings.HasPrefix(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream")) {
 		ops.MarkOpsStreamError(c, "permission_error", cyberSessionBlockedClientMsg, http.StatusForbidden)
-		if writeResponsesFailedSSE(c, "permission_error", cyberSessionBlockedClientMsg) {
-			h.enqueueCyberSessionBlockedOpsEntry(c, apiKey, model, key)
-			return true
+		if format == cyberBlockFormatResponses || inboundIsResponses(c) {
+			writeResponsesFailedSSEWithCode(c, "permission_error", "session_blocked_by_cyber_policy", cyberSessionBlockedClientMsg)
+		} else if format == cyberBlockFormatAnthropic {
+			c.SSEvent("error", gin.H{"type": "error", "error": gin.H{"type": "permission_error", "message": cyberSessionBlockedClientMsg}})
+			c.Writer.Flush()
+		} else {
+			payload, _ := json.Marshal(gin.H{"error": gin.H{"type": "permission_error", "code": "session_blocked_by_cyber_policy", "message": cyberSessionBlockedClientMsg}})
+			_, _ = fmt.Fprintf(c.Writer, "data: %s\n\n", payload)
+			c.Writer.Flush()
 		}
+		return
 	}
 	switch format {
 	case cyberBlockFormatAnthropic:
@@ -190,8 +204,6 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 			"message": cyberSessionBlockedClientMsg,
 		}})
 	}
-	h.enqueueCyberSessionBlockedOpsEntry(c, apiKey, model, key)
-	return true
 }
 
 // enqueueCyberSessionBlockedOpsEntry captures request meta and enqueues the
@@ -227,10 +239,11 @@ func (h *OpenAIGatewayHandler) enqueueCyberSessionBlockedOpsEntry(c *gin.Context
 		meta.UserID = apiKey.User.ID
 	}
 	enqueueOpsErrorLog(h.opsService, buildCyberSessionBlockedOpsEntry(meta))
+	c.Set(cyberSessionOpsRecordedKey, true)
 }
 
 // recordCyberPolicyIfMarked 在 gateway forward 返回后检查 cyber 标记，异步写风控日志/邮件，
-// 并在 forward 返回错误时写一条 tokens=0 用量行。标记由 gateway 服务层在透传 cyber 后设置；
+// 仅在 forward 出错且无结果时按已观测用量补写一条记录。标记由 gateway 设置。
 // 当前请求已发给用户，本方法只做事后记录，不影响响应。forwardErrored 为 true 时才写用量行，
 // 避免与正常 RecordUsage(forward 成功路径)重复。每请求至多记录一次。
 func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey *domain.APIKey, account *domain.Account, subscription *domain.UserSubscription, model string, forwardErrored bool, cyberBlockKey string, channelFields appbilling.ChannelUsageFields, requestPayloadHash string) {
@@ -241,9 +254,14 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 	h.recordCyberPolicyIfMarkedWithUsageContext(usageCtx, c, apiKey, account, subscription, model, forwardErrored, cyberBlockKey, channelFields, requestPayloadHash)
 }
 
-func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCtx context.Context, c *gin.Context, apiKey *domain.APIKey, account *domain.Account, subscription *domain.UserSubscription, model string, forwardErrored bool, cyberBlockKey string, channelFields appbilling.ChannelUsageFields, requestPayloadHash string) {
+func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCtx context.Context, c *gin.Context, apiKey *domain.APIKey, account *domain.Account, subscription *domain.UserSubscription, model string, forwardErrored bool, cyberBlockKey string, channelFields appbilling.ChannelUsageFields, requestPayloadHash string, requestBodies ...[]byte) {
+	var body []byte
+	if len(requestBodies) > 0 {
+		body = requestBodies[0]
+	}
 	mark := gatewaycore.GetOpsCyberPolicy(c)
 	if mark == nil {
+		h.recordOpenAISafetyIfMarked(c, apiKey, account, model, body)
 		return
 	}
 	if c.GetBool(cyberPolicyRecordedKey) {
@@ -325,30 +343,21 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 		ClientIP:        clientIPStr,
 		CreatedAt:       time.Now(),
 	}
-	usageCtx = usageRecordContext(usageCtx, context.Background())
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		ctx = usageRecordContext(usageCtx, ctx)
-		if cmSvc != nil {
-			cmSvc.RecordCyberPolicyEvent(ctx, content.CyberPolicyRecordInput{
-				RequestID:       requestID,
-				UserID:          userID,
-				UserEmail:       userEmail,
-				APIKeyID:        apiKeyID,
-				APIKeyName:      apiKeyName,
-				GroupID:         groupID,
-				GroupName:       groupName,
-				Endpoint:        inboundEndpoint,
-				Model:           model,
-				UpstreamMessage: mark.Message,
-				UpstreamBody:    mark.Body,
-				UpstreamStatus:  mark.UpstreamStatus,
-				UpstreamInTok:   mark.UpstreamInTok,
-				UpstreamOutTok:  mark.UpstreamOutTok,
-				LogOnly:         logOnly,
-			})
-		}
+	if gwSvc != nil && cyberBlockKey != "" && !logOnly {
+		blockCtx, cancel := context.WithTimeout(context.WithoutCancel(requestCtx), 500*time.Millisecond)
+		gwSvc.MarkCyberSessionBlocked(blockCtx, cyberBlockKey)
+		cancel()
+	}
+	prompt := ""
+	if cmSvc != nil {
+		prompt = content.ExtractPostModerationAuditText(content.InferContentModerationProtocol(inboundEndpoint, body), body)
+	}
+	accountPlatform := ""
+	if account != nil {
+		accountPlatform = account.Platform
+	}
+	provider := mark.EffectiveProvider(accountPlatform)
+	h.submitUsageRecordTask(usageCtx, func(ctx context.Context) {
 		if forwardErrored && gwSvc != nil {
 			gwSvc.RecordCyberPolicyUsageLog(ctx, gatewaycore.CyberPolicyUsageInput{
 				APIKey:             apiKey,
@@ -371,13 +380,31 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithUsageContext(usageCt
 				ChannelUsageFields: channelFields,
 			})
 		}
-		if gwSvc != nil && cyberBlockKey != "" && !logOnly {
-			gwSvc.MarkCyberSessionBlocked(ctx, cyberBlockKey)
+
+		if cmSvc != nil {
+			cmSvc.RecordCyberPolicyEvent(ctx, content.CyberPolicyRecordInput{
+				Provider: provider, Action: mark.EffectiveAction(), Category: mark.EffectiveCategory(), Prompt: prompt,
+				RequestID:       requestID,
+				UserID:          userID,
+				UserEmail:       userEmail,
+				APIKeyID:        apiKeyID,
+				APIKeyName:      apiKeyName,
+				GroupID:         groupID,
+				GroupName:       groupName,
+				Endpoint:        inboundEndpoint,
+				Model:           model,
+				UpstreamMessage: mark.Message,
+				UpstreamBody:    mark.Body,
+				UpstreamStatus:  mark.UpstreamStatus,
+				UpstreamInTok:   mark.UpstreamInTok,
+				UpstreamOutTok:  mark.UpstreamOutTok,
+				LogOnly:         logOnly,
+			})
 		}
 		if opsSvc != nil {
 			enqueueOpsErrorLog(opsSvc, buildCyberPolicyOpsErrorEntry(opsMeta, mark))
 		}
-	}()
+	})
 }
 
 // clearCyberPolicyTurnState resets the cyber mark and the per-request recorded
@@ -392,9 +419,11 @@ func clearCyberPolicyAttemptState(c *gin.Context, resetRecorded bool) {
 		return
 	}
 	gatewaycore.ClearOpsCyberPolicy(c)
+	gatewayprotocol.ClearOpsOpenAISafety(c)
 	gatewaycore.ClearOpenAIVerificationRecommendation(c)
 	if resetRecorded {
 		c.Set(cyberPolicyRecordedKey, false)
+		c.Set(openAISafetyRecordedKey, false)
 	}
 }
 
@@ -416,4 +445,58 @@ func summarizeWSCloseErrorForLog(err error) (string, string) {
 		}
 	}
 	return closeStatus, closeReason
+}
+
+func (h *OpenAIGatewayHandler) recordOpenAISafetyIfMarked(c *gin.Context, apiKey *domain.APIKey, account *domain.Account, model string, requestBody []byte) {
+	if h == nil || c == nil || gatewaycore.GetOpsCyberPolicy(c) != nil {
+		return
+	}
+	mark := gatewayprotocol.GetOpsOpenAISafety(c)
+	if mark == nil {
+		return
+	}
+	if c.GetBool(openAISafetyRecordedKey) {
+		return
+	}
+	c.Set(openAISafetyRecordedKey, true)
+	cmSvc := h.contentModerationService
+	if cmSvc == nil {
+		return
+	}
+	model = clientRequestedModel(c, model)
+	requestID := c.Writer.Header().Get("X-Request-Id")
+	inboundEndpoint := GetInboundEndpoint(c)
+	promptExcerpt := content.ExtractPostModerationAuditText(
+		content.InferContentModerationProtocol(inboundEndpoint, requestBody),
+		requestBody,
+	)
+	in := content.OpenAISafetyRecordInput{
+		RequestID:         requestID,
+		Endpoint:          inboundEndpoint,
+		Model:             model,
+		Prompt:            promptExcerpt,
+		Category:          mark.Category,
+		UpstreamStatus:    mark.UpstreamStatus,
+		UpstreamType:      mark.ErrorType,
+		UpstreamCode:      mark.Code,
+		UpstreamMessage:   mark.Message,
+		UpstreamBody:      mark.Body,
+		UpstreamRequestID: mark.UpstreamRequestID,
+	}
+	if apiKey != nil {
+		in.APIKeyID = apiKey.ID
+		in.APIKeyName = apiKey.Name
+		in.GroupID = apiKey.GroupID
+		if apiKey.User != nil {
+			in.UserID = apiKey.User.ID
+			in.UserEmail = apiKey.User.Email
+		}
+		if apiKey.Group != nil {
+			in.GroupName = apiKey.Group.Name
+		}
+	}
+	if account != nil {
+		in.Provider = account.Platform
+	}
+	cmSvc.RecordOpenAISafetyEvent(c.Request.Context(), in)
 }

@@ -14,10 +14,12 @@ import (
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	clientidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -115,7 +117,7 @@ func (s *OpenAIGatewayService) forwardAnthropicViaNativeAnthropicEndpoint(
 		}
 		// 非 failover 错误：经共享 compat handler 以 Anthropic 格式回写
 		// （透传规则、ops 记录、cyber_policy 与 CC 回退路径一致）。
-		return s.handleAnthropicErrorResponse(resp, c, account, billingModel)
+		return s.handleAnthropicErrorResponse(resp, c, account, originalModel, billingModel, upstreamModel)
 	}
 
 	if clientStream {
@@ -249,6 +251,7 @@ func (s *OpenAIGatewayService) handleNativeAnthropicBufferedResponse(
 	}
 
 	usage := parseClaudeUsageFromResponseBody(body)
+	gatewayprotocol.MarkNativeAnthropicRefusalOrSafety(c, account.Platform, body, usage, originalModel, billingModel, upstreamModel)
 	if IsForceCacheBilling(ctx) && usage.InputTokens > 0 {
 		body, err = classifyAnthropicResponseInputAsCacheRead(body, usage)
 		if err != nil {
@@ -429,6 +432,12 @@ func (s *OpenAIGatewayService) handleNativeAnthropicStreamingResponse(
 					firstTokenMs = &ms
 				}
 				(&GatewayService{}).parseSSEUsagePassthrough(data, usage)
+				if gjson.Get(trimmed, "type").Str == "error" {
+					markUpstreamSafety(c, account, 200, []byte(trimmed), resp.Header.Get("x-request-id"), originalModel, billingModel, upstreamModel)
+					ops.MarkResponseCommitted(c)
+				} else if strings.Contains(trimmed, "refusal") {
+					gatewayprotocol.MarkNativeAnthropicRefusalOrSafety(c, account.Platform, []byte(trimmed), usage, originalModel, billingModel, upstreamModel)
+				}
 			} else {
 				trimmed := strings.TrimSpace(line)
 				if strings.HasPrefix(trimmed, "event:") && anthropicStreamEventIsTerminal(strings.TrimSpace(strings.TrimPrefix(trimmed, "event:")), "") {

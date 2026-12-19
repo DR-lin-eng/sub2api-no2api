@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"net/http"
 	"strings"
 	"sync"
@@ -18,8 +16,10 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
@@ -309,9 +309,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		return
 	}
 
-	// F5a: 握手层会话屏蔽检查。WS 握手无 body，显式标识仅来自握手 header
-	// （session_id / conversation_id）；无标识则放行，连接内仍有本地 flag 兜底。
-	cyberBlockKey := gatewaycore.CyberSessionBlockKey(apiKey.ID, c, nil)
+	cyberBlockKey := gatewaycore.CyberSessionBlockKey(apiKey.ID, c, firstMessage)
 	if cyberBlockKey != "" && !h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey) && h.gatewayService.IsCyberSessionBlocked(c.Request.Context(), cyberBlockKey) {
 		writeCyberSessionBlockedWSError(c.Request.Context(), wsConn)
 		closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "session blocked by cyber-security policy")
@@ -750,6 +748,8 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 
 		maxReasoningEffort, reasoningEffortMappings, maxReasoningEffortOverLimit, _ := openAIWSReasoningEffortPolicyForAccount(c, apiKey, account)
 		var requestPayloadHash string
+		var auditPayload atomic.Pointer[[]byte]
+		auditPayload.Store(&wsAttemptMessage)
 		var nativeCompactionV2 atomic.Bool
 		var turnChannelMapping openAIWSTurnChannelMappingState
 		turnChannelMapping.Store(1, attemptModel, attemptMapping)
@@ -763,6 +763,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			ReasoningEffortMappings:     reasoningEffortMappings,
 			MaxReasoningEffortOverLimit: maxReasoningEffortOverLimit,
 			BeforeRequest: func(turn int, payload []byte, originalModel string) error {
+				auditPayload.Store(&payload)
 				nativeCompactionV2.Store(gatewaycore.HasCompactionTriggerInInput(payload))
 				c.Set(securityAuditWSTurnContextKey, turn)
 				if turn > 1 {
@@ -954,17 +955,20 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				turnUsageFields := turnMapping.ToUsageFields(turnRequestedModel, turnUpstreamModel)
 				// 可信用户命中 cyber 仍记录审计，但不触发连接内后续 turn 屏蔽。
 				cyberMarked := gatewaycore.GetOpsCyberPolicy(c) != nil && !h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey)
-				h.recordCyberPolicyIfMarkedWithUsageContext(usageCtx, c, apiKey, account, subscription, turnRequestedModel, turnErr != nil, cyberBlockKey, turnUsageFields, requestPayloadHash)
+				if frame := auditPayload.Swap(nil); frame != nil && (gatewaycore.GetOpsCyberPolicy(c) != nil || gatewayprotocol.GetOpsOpenAISafety(c) != nil) {
+					updateMarkedOpenAIUsage(c, result)
+					turnBody := *frame
+					blockKey := gatewaycore.CyberSessionBlockKey(apiKey.ID, c, turnBody)
+					if blockKey == "" {
+						blockKey = cyberBlockKey
+					}
+					h.recordCyberPolicyIfMarkedWithUsageContext(usageCtx, c, apiKey, account, subscription, turnRequestedModel, turnErr != nil && result == nil, blockKey, turnUsageFields, appbilling.HashUsageRequestPayload(turnBody), turnBody)
+				}
 				cyberBlockedThisConn, cyberBlockPendingAfterFailover = advanceOpenAIWSCyberBlockState(
 					cyberBlockedThisConn, cyberBlockPendingAfterFailover, cyberMarked, turnErr,
 				)
-				if turnErr != nil {
+				if turnErr != nil && !settleMarkedOpenAIResult(c, result) {
 					if result == nil || result.ImageCount <= 0 {
-						return
-					}
-					// cyber 命中时该 turn 的用量已由 recordCyberPolicyIfMarked(forwardErrored=true)
-					// 按真实 token 记录，这里不再走下方 RecordUsage，避免对同一 turn 双写/双扣费。
-					if gatewaycore.GetOpsCyberPolicy(c) != nil {
 						return
 					}
 					reqLog.Warn("openai.websocket_partial_error_with_image_result",

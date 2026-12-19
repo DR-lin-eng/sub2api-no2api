@@ -27,6 +27,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -323,6 +324,17 @@ func (s *GatewayService) HandleErrorResponse(ctx context.Context, resp *http.Res
 			account.ID, account.Name, resp.StatusCode, readErr)
 	}
 
+	if readErr == nil && gatewayprotocol.MarkClaudeSafeguardErrorForAccount(c, account, resp.StatusCode, body, nil, requestedModel...) {
+		status := gatewayprotocol.GetOpsCyberPolicy(c).UpstreamStatus
+		msg := gatewayprotocol.GetOpsCyberPolicy(c).Message
+		if msg == "" {
+			msg = "Request blocked by upstream safeguards"
+		}
+		ops.InternalSetOpsUpstreamError(c, status, msg, "")
+		ops.MarkResponseCommitted(c)
+		writeGatewayErrorResponse(c, status, "invalid_request_error", msg)
+		return nil, fmt.Errorf("upstream safeguard rejection: %d", status)
+	}
 	// 调试日志：打印上游错误响应
 	logger.LegacyPrintf("service.gateway", "[Forward] Upstream error (non-retryable): Account=%d(%s) Status=%d RequestID=%s Body=%s",
 		account.ID, account.Name, resp.StatusCode, resp.Header.Get("x-request-id"), ops.TruncateString(string(body), 1000))
@@ -848,7 +860,7 @@ func (s *GatewayService) HandleStreamingResponse(ctx context.Context, resp *http
 		}
 
 		if eventName == "error" {
-			return nil, dataLine, nil, &sseStreamErrorEventError{RawData: dataLine}
+			return nil, dataLine, nil, &sseStreamErrorEventError{RawData: dataLine, ObservedUsage: usage}
 		}
 
 		if dataLine == "" {
@@ -866,6 +878,7 @@ func (s *GatewayService) HandleStreamingResponse(ctx context.Context, resp *http
 		}
 
 		dataLineBytes := []byte(dataLine)
+		gatewayprotocol.MarkNativeAnthropicRefusalOrSafety(c, account.Platform, dataLineBytes, usage, originalModel, mappedModel)
 		if !SseEventNeedsJSONParse(eventName, dataLineBytes, useNoopDeltaKeepalive, needModelReplace) {
 			// Fast path: the event is forwarded verbatim. Skip the map decode and
 			// only do the cheap observations that still need the raw payload.
@@ -1493,6 +1506,7 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 		return nil, fmt.Errorf("parse response: %w", err)
 	}
 
+	gatewayprotocol.MarkNativeAnthropicRefusalOrSafety(c, account.Platform, body, &response.Usage, originalModel, mappedModel)
 	mergeRawAnthropicCacheCreationUsage(gjson.GetBytes(body, "usage"), &response.Usage)
 	normalizeAnthropicCompatiblePromptUsage(gjson.GetBytes(body, "usage"), &response.Usage)
 

@@ -7,15 +7,17 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+
 	"github.com/tidwall/gjson"
 )
 
 // ClaudeGroupCatalog supplies the Codex shape without probing Anthropic.
 // Pure OpenAI composite groups retain normal remote discovery.
-func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *domain.Group, defaults []string, etag string) (*CodexModelsManifest, error) {
+func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *domain.Group, defaults []string, etag string, resolvers ...*routing.CompositeRouteResolver) (*CodexModelsManifest, error) {
 	if s == nil || s.accountRepo == nil {
 		return nil, ErrPinnedModelsUnavailable
 	}
@@ -23,7 +25,17 @@ func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *do
 	if err != nil {
 		return nil, err
 	}
-	if group.Platform == domain.PlatformComposite && !slices.ContainsFunc(accounts, func(a domain.Account) bool { return a.Platform == domain.PlatformAnthropic }) {
+	var resolver *routing.CompositeRouteResolver
+	if len(resolvers) > 0 {
+		resolver = resolvers[0]
+	}
+	var routes []string
+	if group.Platform == domain.PlatformComposite && resolver != nil {
+		routes, _ = resolver.ListExactPublicModels(ctx, group.ID, routing.CompositeRouteEndpointResponses, false)
+	}
+	if group.Platform == domain.PlatformComposite && len(routes) == 0 && !slices.ContainsFunc(accounts, func(a domain.Account) bool {
+		return a.Platform != domain.PlatformOpenAI && a.Platform != domain.PlatformMultimodal
+	}) {
 		return nil, nil
 	}
 	var candidates []string
@@ -60,12 +72,16 @@ func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *do
 			return nil, errors.New("group model catalog exceeds limit")
 		}
 	}
+	for _, id := range routes {
+		add(id)
+	}
 	sort.Strings(candidates)
 	if group.ModelAllowlistEnabled() {
 		candidates = group.ModelAllowlist.FilterForListing(candidates)
 	} else if group.CustomModelsListEnabled() {
 		candidates = (domain.GroupRuntimeModelAllowlist{Enabled: true, Models: group.ModelsListConfig.Models}).FilterForListing(candidates)
 	}
+	candidates = s.CodexChannelModelFilter(ctx, group, resolver).FilterIDs(candidates)
 	body, err := buildLocalCodexModelsManifestBody(candidates, accounts)
 	if err != nil {
 		return nil, err

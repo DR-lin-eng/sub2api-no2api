@@ -15,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+
 	"github.com/tidwall/gjson"
 	"golang.org/x/sync/errgroup"
 )
@@ -99,7 +100,7 @@ func (s *OpenAIGatewayService) FetchPinnedModels(ctx context.Context, group *dom
 	if len(successful) == 0 {
 		return nil, 0, ErrPinnedModelsUnavailable
 	}
-	body, err := mergePinnedModels(successful, group, codex)
+	body, err := mergePinnedModels(successful, group, codex, s.CodexChannelModelFilter(ctx, group, nil))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -192,7 +193,7 @@ func (s *OpenAIGatewayService) fetchStandardKeyModels(ctx context.Context, a *do
 	return s.fetchCachedAPIKeyCodexModelsManifest(ctx, req, "")
 }
 
-func mergePinnedModels(sources []pinnedSource, group *domain.Group, codex bool) ([]byte, error) {
+func mergePinnedModels(sources []pinnedSource, group *domain.Group, codex bool, filters ...ChannelModelFilter) ([]byte, error) {
 	field, idField := "data", "id"
 	if codex {
 		field, idField = "models", "slug"
@@ -255,6 +256,9 @@ func mergePinnedModels(sources []pinnedSource, group *domain.Group, codex bool) 
 		ids = group.ModelAllowlist.FilterForListing(ids)
 	} else if group.CustomModelsListEnabled() {
 		ids = (domain.GroupRuntimeModelAllowlist{Enabled: true, Models: group.ModelsListConfig.Models}).FilterForListing(ids)
+	}
+	if len(filters) > 0 {
+		ids = filters[0].FilterIDs(ids)
 	}
 	entries := make([]json.RawMessage, 0, len(ids))
 	for _, id := range ids {

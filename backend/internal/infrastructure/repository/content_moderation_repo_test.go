@@ -7,8 +7,9 @@ import (
 	"testing"
 	"time"
 
-	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+
+	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +18,7 @@ func TestBuildContentModerationLogWhere_BlockedIncludesAllBlockActions(t *testin
 
 	require.Empty(t, args)
 	sql := strings.Join(where, " AND ")
-	require.Contains(t, sql, "l.action IN ('block', 'keyword_block', 'hash_block', 'image_safety')")
+	require.Contains(t, sql, "l.action IN ('block', 'keyword_block', 'hash_block', 'image_safety', 'openai_safety', 'cyber_policy', 'claude_safeguard')")
 	require.NotContains(t, sql, "l.action = 'block'")
 }
 
@@ -46,7 +47,7 @@ func TestContentModerationRepositoryCountFlaggedByUserSince_ExcludesCyberPolicyW
 
 	repo := NewContentModerationRepository(db)
 	since := time.Now().Add(-time.Hour)
-	mock.ExpectQuery(regexp.QuoteMeta("AND ($3::bool IS FALSE OR action <> 'cyber_policy')")).
+	mock.ExpectQuery(regexp.QuoteMeta("AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard'))")).
 		WithArgs(int64(1001), since, true).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
 

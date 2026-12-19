@@ -14,6 +14,7 @@ import (
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -248,7 +249,7 @@ func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response)
 		logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Retrying non-WSv2 request after %s (account: %s)", reason, f.account.Name)
 		return nil, true, nil
 	}
-	if f.service.shouldFailoverOpenAIUpstreamResponse(resp.StatusCode, upstreamMsg, respBody) {
+	if !markUpstreamSafety(f.c, f.account, resp.StatusCode, respBody, resp.Header.Get("x-request-id"), f.payload.billingModel, f.payload.upstreamModel) && gatewayprotocol.GetOpsOpenAISafety(f.c) == nil && f.service.shouldFailoverOpenAIUpstreamResponse(resp.StatusCode, upstreamMsg, respBody) {
 		upstreamDetail := ""
 		if f.service.cfg != nil && f.service.cfg.Gateway.LogUpstreamErrorBody {
 			maxBytes := f.service.cfg.Gateway.LogUpstreamErrorBodyMaxBytes

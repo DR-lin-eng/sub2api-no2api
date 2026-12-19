@@ -10,9 +10,12 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
+
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -25,9 +28,11 @@ type pinRepo struct {
 func (r pinRepo) GetByIDs(context.Context, []int64) ([]*domain.Account, error) {
 	return r.accounts, nil
 }
+
 func (r pinRepo) ListSchedulableByGroupIDAndPlatform(context.Context, int64, string) ([]domain.Account, error) {
 	return []domain.Account{*r.accounts[0]}, nil
 }
+
 func (r pinRepo) GetByID(_ context.Context, id int64) (*domain.Account, error) {
 	for _, a := range r.accounts {
 		if a.ID == id {
@@ -246,4 +251,33 @@ func TestBuildCodexModelsManifestForGroupUsesAnthropicClaudeImageCapabilities(t 
 			require.Equal(t, tt.model, gjson.GetBytes(manifest.Body, "models.0.slug").Str)
 		})
 	}
+}
+
+func TestChannelModelFilterPinnedAndCodexETag(t *testing.T) {
+	ctx := context.Background()
+	a := newCodexModelsAPIKeyTestAccount("https://models.example/v1")
+	a.Status, a.Schedulable, a.GroupIDs = domain.StatusActive, true, []int64{10}
+	svc := newCodexModelsAPIKeyTestService(&codexModelsHTTPUpstreamStub{do: func(*http.Request, string, int64, int) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"public","extra":true},{"id":"other"}]}`))}, nil
+	}})
+	svc.accountRepo = pinRepo{accounts: []*domain.Account{a}}
+	g := &domain.Group{ID: 10, Platform: domain.PlatformOpenAI, ModelsListConfig: domain.GroupModelsListConfig{Manifest: &domain.GroupCodexModelsManifestConfig{Enabled: true, AccountIDs: []int64{a.ID}}}}
+	initial, _, err := svc.FetchPinnedModels(ctx, g, false, "", "", 1)
+	require.NoError(t, err)
+	require.Contains(t, string(initial.Body), "other")
+	fixture := testutil.NewChannelFixture()
+	fixture.GroupPlatform[10] = g.Platform
+	fixture.ChannelByGroupID[10] = &domain.Channel{ID: 1, Status: domain.StatusActive, GroupIDs: []int64{10}, RestrictModels: true, ModelPricing: []domain.ChannelModelPricing{{Platform: g.Platform, Models: []string{"public"}}}}
+	svc.channelService = routing.NewChannelService(fixture.Repository(), nil, nil, nil)
+	filtered, _, err := svc.FetchPinnedModels(ctx, g, false, "", initial.ETag, 1)
+	require.NoError(t, err)
+	require.False(t, filtered.NotModified)
+	require.NotEqual(t, initial.ETag, filtered.ETag)
+	require.JSONEq(t, `["public"]`, gjson.GetBytes(filtered.Body, "data.#.id").Raw)
+	again, _, err := svc.FetchPinnedModels(ctx, g, false, "", filtered.ETag, 1)
+	require.NoError(t, err)
+	require.True(t, again.NotModified)
+	manifest, err := FilterCodexCatalog([]byte(`{"models":[{"slug":"public","extra":true},{"slug":"other"}],"metadata":{"version":1}}`), svc.CodexChannelModelFilter(ctx, g, nil), "")
+	require.NoError(t, err)
+	require.JSONEq(t, `{"models":[{"slug":"public","extra":true}],"metadata":{"version":1}}`, string(manifest.Body))
 }

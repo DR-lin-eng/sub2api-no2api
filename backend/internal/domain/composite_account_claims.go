@@ -36,14 +36,25 @@ const (
 // CompositeAccountClaimStrength 返回 account 在「配置态」对 model 的声明强度。
 // 只依赖持久化配置（mapping / 平台 / 目录），不读取限流等瞬态运行状态。
 func CompositeAccountClaimStrength(account *Account, model string) CompositeClaimStrength {
-	if account == nil {
+	if account == nil || strings.TrimSpace(model) == "" {
 		return CompositeClaimNone
 	}
-	model = strings.TrimSpace(model)
-	if model == "" {
-		return CompositeClaimNone
-	}
+	return PrepareCompositeClaims(account).Strength(model)
+}
 
+// CompositeClaims holds the read-only mapping for one candidate. It has the
+// same lifetime as the account snapshot and must not be cached across updates.
+type CompositeClaims struct {
+	account *Account
+	mapping map[string]string
+}
+
+// PrepareCompositeClaims resolves platform defaults once per catalog, not once
+// per account and public model pair. The scheduler uses the same precedence.
+func PrepareCompositeClaims(account *Account) CompositeClaims {
+	if account == nil {
+		return CompositeClaims{}
+	}
 	mapping := account.GetModelMapping()
 	if account.IsOpenAIPassthroughEnabled() && !account.IsOpenAIPassthroughModelFilterEnabled() {
 		// 未开启按模型筛选的 OpenAI 透传账号忽略残留旧 model_mapping（#4936）：
@@ -69,6 +80,16 @@ func CompositeAccountClaimStrength(account *Account, model string) CompositeClai
 		} else {
 			mapping = grokNativeDefaultModelMapping()
 		}
+	}
+
+	return CompositeClaims{account: account, mapping: mapping}
+}
+
+func (claims CompositeClaims) Strength(model string) CompositeClaimStrength {
+	account, mapping := claims.account, claims.mapping
+	model = strings.TrimSpace(model)
+	if account == nil || model == "" {
+		return CompositeClaimNone
 	}
 	if len(mapping) == 0 {
 		if account.IsOllamaCloud() {

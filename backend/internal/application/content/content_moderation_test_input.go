@@ -393,11 +393,13 @@ func trimRunes(text string, max int) string {
 	if max <= 0 {
 		return ""
 	}
-	runes := []rune(text)
-	if len(runes) <= max {
-		return text
+	for i := range text {
+		if max == 0 {
+			return text[:i]
+		}
+		max--
 	}
-	return string(runes[:max])
+	return text
 }
 
 func maskSecretTail(secret string) string {

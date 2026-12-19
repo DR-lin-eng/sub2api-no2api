@@ -7,3 +7,5 @@
 `ProviderSet` 负责构建服务，启动与停止仍由原生命周期接续。旧入口由 `application/service/content_alias.go` 兼容。
 
 验证：`go test -race -tags=unit ./internal/application/content/...`。
+
+上游安全拒绝的事后摘录在 `content_moderation_post_audit.go`，只在命中时读取本轮消息。普通安全拒绝由 `content_moderation_openai_safety.go` 仅记日志，Claude Safeguard 沿用 `content_moderation_cyber_policy.go` 的可信名单与处置规则。

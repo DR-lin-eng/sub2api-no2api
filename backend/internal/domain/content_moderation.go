@@ -19,13 +19,17 @@ const (
 	ContentModerationAPIKeysModeAppend  = "append"
 	ContentModerationAPIKeysModeReplace = "replace"
 
-	ContentModerationActionAllow        = "allow"
-	ContentModerationActionBlock        = "block"
-	ContentModerationActionHashBlock    = "hash_block"
-	ContentModerationActionKeywordBlock = "keyword_block"
-	ContentModerationActionError        = "error"
-	ContentModerationActionImageSafety  = "image_safety"
-	ContentModerationActionCyberPolicy  = "cyber_policy" // cyber_policy 硬阻断的风控日志 action（封号计数排除按此值过滤）
+	ContentModerationActionOpenAISafety    = "openai_safety"
+	ContentModerationActionClaudeSafeguard = "claude_safeguard"
+	MaxFlaggedModerationExcerptRunes       = 4000
+	MaxModerationCategoryRunes             = 64
+	ContentModerationActionAllow           = "allow"
+	ContentModerationActionBlock           = "block"
+	ContentModerationActionHashBlock       = "hash_block"
+	ContentModerationActionKeywordBlock    = "keyword_block"
+	ContentModerationActionError           = "error"
+	ContentModerationActionImageSafety     = "image_safety"
+	ContentModerationActionCyberPolicy     = "cyber_policy" // cyber_policy 硬阻断的风控日志 action（封号计数排除按此值过滤）
 
 	ContentModerationKeywordCategory = "keyword"
 

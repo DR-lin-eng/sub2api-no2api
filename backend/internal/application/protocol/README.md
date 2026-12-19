@@ -5,3 +5,5 @@
 `upstream_response_limit.go` 用 `shared/httpbody` 限制解压后的非流式读取，计数接口保留各自的错误信封。SSE 行读取和流式文件下载使用专用限制。
 
 不反向依赖 service、渠道实现或有状态调度服务。
+
+`claude_safeguard.go`、`openai_safety.go` 与 `upstream_policy_mark.go` 识别上游拒绝并保留单次请求或 WS 轮次的标记。记录、会话屏蔽与结算分别由内容审核、网关和原计费路径处理。

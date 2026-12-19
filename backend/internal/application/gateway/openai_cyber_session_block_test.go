@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
+
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -196,4 +198,32 @@ func TestCyberSessionBlock_RoundTrip(t *testing.T) {
 
 	// Different key: still not blocked.
 	require.False(t, svc.IsCyberSessionBlocked(ctx, "other-key"))
+}
+
+func TestCyberSessionBlockKey_ClaudeCodeSignals(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	t.Run("x_claude_code_session_id_header", func(t *testing.T) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+		c.Request.Header.Set("X-Claude-Code-Session-Id", "550e8400-e29b-41d4-a716-446655440000")
+		key := CyberSessionBlockKey(7, c, []byte(`{"messages":[{"role":"user","content":"hi"}]}`))
+		require.NotEmpty(t, key)
+	})
+
+	t.Run("structured_json_metadata_user_id", func(t *testing.T) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+		body := []byte(`{"metadata":{"user_id":"{\"device_id\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"session_id\":\"550e8400-e29b-41d4-a716-446655440000\"}"},"messages":[]}`)
+		key := CyberSessionBlockKey(7, c, body)
+		require.NotEmpty(t, key)
+	})
+
+	t.Run("bare_static_metadata_user_id_is_not_treated_as_session", func(t *testing.T) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+		body := []byte(`{"metadata":{"user_id":"customer-42"},"messages":[]}`)
+		key := CyberSessionBlockKey(7, c, body)
+		require.Empty(t, key, "bare user_id must not block across unrelated sessions")
+	})
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -416,6 +417,9 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	for scanner.Scan() {
 		line := scanner.Text()
 		if payload, ok := gatewayprotocol.ExtractOpenAISSEDataLine(line); ok && strings.TrimSpace(payload) != "[DONE]" {
+			if strings.Contains(payload, "content_filter") || strings.Contains(payload, `"error"`) {
+				gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, []byte(payload), resp.Header.Get("x-request-id"))
+			}
 			normalized := normalizeOllamaReasoningResponse(account, upstreamModel, []byte(payload))
 			if string(normalized) != payload {
 				line = line[:len(line)-len(payload)] + string(normalized)
@@ -600,6 +604,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		}
 		return nil, fmt.Errorf("read upstream body: %w", err)
 	}
+	gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, respBody, resp.Header.Get("x-request-id"))
 	respBody = normalizeOllamaReasoningResponse(account, upstreamModel, respBody)
 	if policyErr, handled := writeOpenAIUpstreamPolicyErrorForEndpoint(c, resp.StatusCode, respBody); handled {
 		return nil, policyErr

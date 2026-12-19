@@ -20,6 +20,7 @@ import (
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -814,6 +815,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 						captured := state
 						responseTurnState.Store(&captured)
 					}
+				}
+				if eventType == "response.incomplete" {
+					gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, payload, "")
 				}
 				if eventType == "error" || eventType == "response.failed" {
 					if isOpenAIWorkspaceIPEvent(account, payload) {
