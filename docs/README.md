@@ -56,6 +56,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [GPT-6.3 计费补充](reviews/gpt63-billing-20261212.md) | Astra/Healthcare 官方价、长上下文、缓存写入、Fast 与升级边界 |
+| [上游主线第二批（2026-12-19）](reviews/upstream-sync-20261219-followup/README.md) | 上游安全拒绝、风控摘录与计费、渠道模型列表、同库升级和回退 |
 | [上游主线增量（2026-12-19）](reviews/upstream-sync-20261219/README.md) | 网关改写、流内错误与粘性会话、异步图片任务终态、额度刷新、搜索及升级验证 |
 | [上游主线增量（2026-12-18）](reviews/upstream-sync-20261218/README.md) | API Key 视频中继、Grok 推理历史与重试、性能及同库回退 |
 | [上游主线增量（2026-12-17）](reviews/upstream-sync-20261217-followup/README.md) | 14 个 PR，视频理解、模型目录、WS 调度和升级验证 |

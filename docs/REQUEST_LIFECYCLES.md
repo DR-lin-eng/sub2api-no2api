@@ -358,6 +358,8 @@ Responses、Chat Completions 直转及其协议转换路径都识别没有顶层
 流内策略错误，终止当前请求并保留可用的错误码和消息；不合成成功终态、追加通用断流错误
 或向其他账号重放。错误体重建后不沿用上游的压缩和长度头，避免多层转发导致解码失败。
 
+Claude、Bedrock 和兼容转发识别明确的 Safeguard 错误与 `stop_reason=refusal`。拒答保留原响应，并入现有 cyber 处置和可信名单规则。会话屏蔽默认关闭，开启后只按 API Key 隔离的显式会话 ID 生效，包括 Claude Code 会话头和结构化 `metadata.user_id` 中的会话。普通 OpenAI 内容拒绝及未携带 Claude 特征的兼容模型拒绝使用 `openai_safety`，仅在风控范围内记录，不封禁、不计次、不通知。上游命中后才从本轮请求提取最近用户输入和工具输出，存储前脱敏。已返回部分用量时由原链路结算一次，硬拒绝且没有返回结果时才补记用量。细节见[上游安全拒绝审查](reviews/upstream-sync-20261219-followup/README.md)。
+
 普通透传请求的传输重试使用请求级总 attempt budget；上述流式号池恢复则按每个已尝试
 账号累计预算，两者都不因重选同账号而补充预算。显式
 `store:true`、图片生成、`previous_response_id` 或工具输出请求不做无法证明幂等的重放。
@@ -935,4 +937,8 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 
 [客户端读取](VIDEO_UNDERSTANDING.md)在 HTTP Responses 上只选择支持原生 Responses 的 OpenAI API Key，调用方负责处理模型请求的帧和音频。每个请求各自审核和计费。可选的服务端读取从 `POST /v1/files` 或 `POST /files` 建立调用方专属的短期文件，经 Responses 验证归属、模型权限、余额和并发后才执行上传。已上传时禁止换号重放，最后一次性提交分轮计价后的用量。删除路径为 `DELETE /v1/files/:file_id` 或根路径别名，余额不足时仍需认证和验证归属。
 
+## 模型发现与渠道限制
+
 分组启用固定目录后，普通和 Codex 列表复用相同来源顺序。先按当前账号绑定筛选，再映射每个来源、合并去重并执行分组白名单。默认仍使用原有目录。详见[同步与升级](reviews/upstream-sync-20261217-followup/README.md)。
+
+启用渠道模型限制后，`GET /v1/models`、单模型查询和 Codex 目录复用调度前的计费模型和渠道价格检查。先确定分组可见范围，再按渠道过滤，空交集不恢复默认目录。组合分组按路由和候选平台判断，Codex 使用 Responses 端点。按上游模型计费时，保留选号后才能确定的映射。共享目录不随分组修改，条件请求以过滤后的内容为准。
