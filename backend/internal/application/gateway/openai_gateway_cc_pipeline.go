@@ -216,6 +216,7 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	// reasoning_content. Fill only missing fields at the shared Chat endpoint;
 	// non-DeepSeek requests remain byte-identical.
 	body = ensureDeepSeekChatReasoningPlaceholders(account, body)
+	body = clampDeepSeekChatTemperature(account, body)
 	if account != nil && account.Type == domain.AccountTypeAPIKey {
 		body = prepareGeminiStudioChatHistory(targetURL, body)
 	}

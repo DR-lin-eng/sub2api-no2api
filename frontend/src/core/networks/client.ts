@@ -208,7 +208,9 @@ apiClient.interceptors.response.use(
 
       // 401: Try to refresh via the HttpOnly cookie
       // This handles TOKEN_EXPIRED, INVALID_TOKEN, TOKEN_REVOKED, etc.
-      if (status === 401 && !originalRequest._retry && !originalRequest.gatewayCredential) {
+      const quotaAuthFailure = apiData.reason === 'OPENAI_QUOTA_UPSTREAM_ERROR' ||
+        apiData.reason === 'OPENAI_QUOTA_RESET_UPSTREAM_ERROR'
+      if (status === 401 && !quotaAuthFailure && !originalRequest._retry && !originalRequest.gatewayCredential) {
         const isAuthEndpoint =
           url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh')
 

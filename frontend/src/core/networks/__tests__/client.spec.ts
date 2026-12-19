@@ -325,6 +325,25 @@ describe('API Client', () => {
   // --- 401 Token 刷新 ---
 
   describe('401 Token 刷新', () => {
+    it.each(['OPENAI_QUOTA_UPSTREAM_ERROR', 'OPENAI_QUOTA_RESET_UPSTREAM_ERROR'])(
+      '上游额度 401 (%s) 不刷新管理员会话，也不重试请求',
+      async (reason) => {
+        tokenStore.setAccessToken('admin-token')
+        const refresh = vi.spyOn(axios, 'post').mockRejectedValue(new Error('unexpected refresh'))
+        const url = '/admin/openai/accounts/42/quota/refresh'
+        const data = { code: 401, reason, message: 'Token revoked', metadata: { account_error_id: '42' } }
+        const adapter = vi.fn().mockRejectedValue({
+          response: { status: 401, data, headers: {} },
+          config: { url, headers: {} }
+        })
+        apiClient.defaults.adapter = adapter
+
+        await expect(apiClient.post(url)).rejects.toMatchObject({ status: 401, ...data })
+        expect(adapter).toHaveBeenCalledTimes(1)
+        expect(refresh).not.toHaveBeenCalled()
+        expect(tokenStore.getAccessToken()).toBe('admin-token')
+      }
+    )
     it('刷新服务临时不可用时 401 保留内存 token 以便重试', async () => {
       tokenStore.setAccessToken('expired-token')
       // 不设置 refresh_token

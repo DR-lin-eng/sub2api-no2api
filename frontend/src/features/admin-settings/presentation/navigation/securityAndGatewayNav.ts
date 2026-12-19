@@ -258,7 +258,7 @@ export const SECURITY_AND_GATEWAY_NAV_GROUPS: readonly SettingsNavGroup[] = [
         id: "gateway-web-search",
         tab: "gateway",
         labelKey: "admin.settings.webSearchEmulation.title",
-        keywords: ["web search", "brave", "tavily", "联网", "搜索模拟"],
+        keywords: ["web search", "brave", "tavily", "exa", "searchapi", "联网", "搜索模拟"],
       },
       {
         id: "gateway-usage-records",

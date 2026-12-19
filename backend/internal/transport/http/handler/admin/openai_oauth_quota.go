@@ -116,7 +116,13 @@ func (h *OpenAIOAuthHandler) queryOpenAIQuotaUsage(ctx context.Context, accountI
 }
 
 func (h *OpenAIOAuthHandler) refreshOpenAIQuota(ctx context.Context, accountID int64) (*openAIQuotaRefreshResponse, error) {
-	usage, err := h.queryOpenAIQuotaUsage(ctx, accountID)
+	query := h.queryOpenAIQuotaUsage
+	if refresher, ok := h.quotaService.(interface {
+		RefreshUsage(context.Context, int64) (*gatewayprotocol.OpenAIQuotaUsage, error)
+	}); ok {
+		query = refresher.RefreshUsage
+	}
+	usage, err := query(ctx, accountID)
 	if err != nil {
 		return nil, err
 	}

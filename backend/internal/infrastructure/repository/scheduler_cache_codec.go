@@ -81,6 +81,7 @@ func decodeCachedAccount(val any) (*domain.Account, error) {
 	if err := json.Unmarshal(payload, &account); err != nil {
 		return nil, err
 	}
+	account.PrepareMappingSnapshot()
 	return &account, nil
 }
 

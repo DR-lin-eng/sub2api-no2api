@@ -1,15 +1,14 @@
 package gateway
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 
 	clientidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 )
 
 // ccVersionInBillingRe matches the semver part of cc_version.
@@ -34,35 +33,39 @@ func effectiveBillingUserAgent(tokenType string, mimicClaudeCode bool, fingerpri
 // Only touches system array blocks whose text starts with "x-anthropic-billing-header".
 func syncBillingHeaderVersion(body []byte, userAgent string) []byte {
 	version := clientidentity.ExtractCLIVersion(userAgent)
-	if version == "" {
+	if version == "" || len(body) == 0 {
 		return body
 	}
 
-	systemResult := gjson.GetBytes(body, "system")
-	if !systemResult.Exists() || !systemResult.IsArray() {
+	systemResult := jsonview.ParseRaw(body).Get("system")
+	if !systemResult.IsArray() {
 		return body
 	}
 
 	replacement := "cc_version=" + version
-	idx := 0
+	// The fingerprint depends only on the original messages and version, so it
+	// is the same for every billing block. Compute it lazily, at most once.
+	fingerprintedReplacement := ""
+	var edits []jsonview.Edit
 	systemResult.ForEach(func(_, item gjson.Result) bool {
 		text := item.Get("text")
 		if text.Exists() && text.Type == gjson.String &&
 			strings.HasPrefix(text.String(), "x-anthropic-billing-header") {
-			newText := text.String()
-			if ccVersionWithFingerprintInBillingRe.MatchString(newText) {
-				newText = ccVersionWithFingerprintInBillingRe.ReplaceAllString(newText, replacement+"."+computeClaudeCodeFingerprint(body, version))
+			if fingerprintedReplacement == "" && ccVersionWithFingerprintInBillingRe.MatchString(text.Str) {
+				fingerprintedReplacement = replacement + "." + computeClaudeCodeFingerprint(body, version)
 			}
+			newText := ccVersionWithFingerprintInBillingRe.ReplaceAllString(text.String(), fingerprintedReplacement)
 			newText = ccVersionInBillingRe.ReplaceAllString(newText, replacement)
 			if newText != text.String() {
-				if updated, err := sjson.SetBytes(body, fmt.Sprintf("system.%d.text", idx), newText); err == nil {
-					body = updated
+				if edit, ok := jsonview.NewEdit(text, mustJSONString(newText)); ok {
+					edits = append(edits, edit)
 				}
 			}
 		}
-		idx++
 		return true
 	})
-
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
+	}
 	return body
 }

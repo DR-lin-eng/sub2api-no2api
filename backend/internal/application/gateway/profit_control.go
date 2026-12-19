@@ -87,7 +87,7 @@ func (s *GatewayService) isGatewayAccountProfitEligible(ctx context.Context, acc
 }
 
 func (s *GatewayService) bindGatewayStickySessionDuringSelection(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
-	if appscheduler.GatewayProfitControlGateActive(ctx) {
+	if forwardSticky(ctx) != nil || appscheduler.GatewayProfitControlGateActive(ctx) {
 		return nil
 	}
 	return s.BindStickySession(ctx, groupID, sessionHash, accountID)

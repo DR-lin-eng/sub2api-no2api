@@ -72,6 +72,8 @@ const DefaultUpstreamResponseReadMaxBytes int64 = 128 * 1024 * 1024
 const DefaultModelsListReadMaxBytes int64 = 8 * 1024 * 1024
 
 type Config struct {
+	ImageTaskResultTTLSeconds int `mapstructure:"image_task_result_ttl_seconds"`
+
 	PaymentLateSuccessRecoveryEnabled bool `mapstructure:"payment_late_success_recovery_enabled"`
 	// MigrationHTTPRoot is provisioned by PostgreSQL at bootstrap and is never a config or API field.
 	MigrationHTTPRoot       []byte                        `mapstructure:"-" yaml:"-" json:"-"`

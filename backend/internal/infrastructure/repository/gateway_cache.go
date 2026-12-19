@@ -489,3 +489,21 @@ func (c *gatewayCache) MarkLiveCallClosed(ctx context.Context, callHash string, 
 	result, err := markLiveCallClosedScript.Run(ctx, c.rdb, []string{liveCallKey(callHash)}, int64(ttl.Seconds())).Int()
 	return result == 1, err
 }
+
+var _ ports.StickySessionReservationCache = (*gatewayCache)(nil)
+
+func (c *gatewayCache) ReserveSessionAccountID(ctx context.Context, groupID int64, sessionHash string, accountID int64, ttl time.Duration) (bool, error) {
+	return c.rdb.SetNX(ctx, buildSessionKey(groupID, sessionHash), accountID, ttl).Result()
+}
+
+// A successful parallel request renews the same account to the full TTL.
+// Preserve both that renewal and a different account's binding.
+var releaseReservedSession = redis.NewScript(`
+if redis.call("GET", KEYS[1]) ~= ARGV[1] then return 0 end
+local left = redis.call("PTTL", KEYS[1])
+if left >= 0 and left <= tonumber(ARGV[2]) then return redis.call("DEL", KEYS[1]) end
+return 0`)
+
+func (c *gatewayCache) ReleaseReservedSessionAccountID(ctx context.Context, groupID int64, sessionHash string, accountID int64, ttl time.Duration) error {
+	return releaseReservedSession.Run(ctx, c.rdb, []string{buildSessionKey(groupID, sessionHash)}, accountID, ttl.Milliseconds()).Err()
+}

@@ -19,6 +19,7 @@ func TestValidateWebSearchConfig_Valid(t *testing.T) {
 		Providers: []WebSearchProviderConfig{
 			{Type: "brave", QuotaLimit: testutil.Int64Ptr(1000)},
 			{Type: "tavily", QuotaLimit: testutil.Int64Ptr(500)},
+			{Type: "searchapi", QuotaLimit: testutil.Int64Ptr(1000)},
 		},
 	}
 	require.NoError(t, ValidateWebSearchConfig(cfg))

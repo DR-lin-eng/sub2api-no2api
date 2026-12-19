@@ -59,10 +59,10 @@
           >
             <!-- Collapsible header -->
             <div
-              class="flex cursor-pointer items-center justify-between px-4 py-3"
+              class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3"
               @click="toggleProviderExpand(pIdx)"
             >
-              <div class="flex items-center gap-3">
+              <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                 <svg
                   class="h-4 w-4 text-gray-400 transition-transform"
                   :class="{ 'rotate-90': expandedProviders[pIdx] }"
@@ -83,12 +83,13 @@
                     { value: 'brave', label: 'Brave Search' },
                     { value: 'tavily', label: 'Tavily' },
                     { value: 'exa', label: 'Exa' },
+                    { value: 'searchapi', label: 'SearchApi' },
                   ]"
-                  class="w-36"
+                  class="w-36 max-w-full"
                   @click.stop
                 />
                 <!-- Quota summary (always visible) -->
-                <span class="text-xs text-gray-400">
+                <span class="whitespace-nowrap text-xs text-gray-400">
                   {{ provider.quota_used ?? 0 }} /
                   {{
                     provider.quota_limit != null &&
@@ -113,7 +114,7 @@
               </div>
               <button
                 type="button"
-                class="text-red-500 hover:text-red-700 text-xs"
+                class="shrink-0 text-red-500 hover:text-red-700 text-xs"
                 @click.stop="removeWebSearchProvider(pIdx)"
               >
                 {{

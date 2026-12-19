@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -272,13 +274,21 @@ func ResolveBedrockBetaTokens(betaHeader string, body []byte, modelID string) []
 // Bedrock Invoke 不支持 output_format 参数，litellm 的做法是将 schema 追加到用户消息中
 // 参考: litellm AmazonAnthropicClaudeMessagesConfig._convert_output_format_to_inline_schema()
 func convertOutputFormatToInlineSchema(body []byte) []byte {
-	outputFormat := gjson.GetBytes(body, "output_format")
+	view := jsonview.ParseRaw(body)
+	if !view.Get("output_config.format").IsObject() && !view.Get("output_format").IsObject() {
+		return body
+	}
+	outputFormat := view.Get("output_config.format")
+	if !outputFormat.Exists() {
+		outputFormat = view.Get("output_format")
+	}
 	if !outputFormat.Exists() || !outputFormat.IsObject() {
 		return body
 	}
 
-	// 先从请求体中移除 output_format
+	// 先从请求体中移除两个版本的结构化输出字段。
 	body, _ = sjson.DeleteBytes(body, "output_format")
+	body, _ = sjson.DeleteBytes(body, "output_config.format")
 
 	schema := outputFormat.Get("schema")
 	if !schema.Exists() {
@@ -330,17 +340,32 @@ func convertOutputFormatToInlineSchema(body []byte) []byte {
 
 // removeCustomFieldFromTools 移除 tools 数组中每个工具定义的 custom 字段
 func removeCustomFieldFromTools(body []byte) []byte {
-	tools := gjson.GetBytes(body, "tools")
-	if !tools.Exists() || !tools.IsArray() {
+	if len(body) == 0 {
 		return body
 	}
-	var err error
-	for i := range tools.Array() {
-		body, err = sjson.DeleteBytes(body, fmt.Sprintf("tools.%d.custom", i))
-		if err != nil {
-			// 删除失败不影响整体流程，跳过
-			continue
+	if !bytes.Contains(body, []byte(`"custom"`)) && !bytes.Contains(body, []byte(`\u`)) {
+		return body
+	}
+	tools := jsonview.ParseRaw(body).Get("tools")
+	if !tools.IsArray() {
+		return body
+	}
+	var edits []jsonview.Edit
+	tools.ForEach(func(_, tool gjson.Result) bool {
+		if !tool.IsObject() || !tool.Get("custom").Exists() {
+			return true
 		}
+		cleaned, err := sjson.Delete(tool.Raw, "custom")
+		if err != nil || cleaned == tool.Raw {
+			return true
+		}
+		if edit, ok := jsonview.NewEdit(tool, cleaned); ok {
+			edits = append(edits, edit)
+		}
+		return true
+	})
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
 	}
 	return body
 }
@@ -375,73 +400,56 @@ func IsBedrockClaude45OrNewer(modelID string) bool {
 //   - scope：Bedrock 不支持（如 "global" 跨请求缓存）
 //   - ttl：仅 Claude 4.5+ 支持 "5m" 和 "1h"，旧模型需要移除
 func sanitizeBedrockCacheControl(body []byte, modelID string) []byte {
+	if len(body) == 0 {
+		return body
+	}
+	if !bytes.Contains(body, []byte(`"cache_control"`)) && !bytes.Contains(body, []byte(`\u`)) {
+		return body
+	}
 	isClaude45 := IsBedrockClaude45OrNewer(modelID)
+	root := jsonview.ParseRaw(body)
+	var edits []jsonview.Edit
+
+	collect := func(cc gjson.Result) {
+		if rewritten, changed := rewriteBedrockCacheControl(cc, isClaude45); changed {
+			if edit, ok := jsonview.NewEdit(cc, rewritten); ok {
+				edits = append(edits, edit)
+			}
+		}
+	}
 
 	// 清理 system 数组中的 cache_control
-	systemArr := gjson.GetBytes(body, "system")
-	if systemArr.Exists() && systemArr.IsArray() {
-		for i, item := range systemArr.Array() {
-			if !item.IsObject() {
-				continue
+	systemArr := root.Get("system")
+	if systemArr.IsArray() {
+		systemArr.ForEach(func(_, item gjson.Result) bool {
+			if cc := item.Get("cache_control"); item.IsObject() && cc.IsObject() {
+				collect(cc)
 			}
-			cc := item.Get("cache_control")
-			if !cc.Exists() || !cc.IsObject() {
-				continue
-			}
-			body = deleteCacheControlUnsupportedFields(body, fmt.Sprintf("system.%d.cache_control", i), cc, isClaude45)
-		}
+			return true
+		})
 	}
 
 	// 清理 messages 中的 cache_control
-	messages := gjson.GetBytes(body, "messages")
-	if !messages.Exists() || !messages.IsArray() {
-		return body
-	}
-	for mi, msg := range messages.Array() {
-		if !msg.IsObject() {
-			continue
-		}
-		content := msg.Get("content")
-		if !content.Exists() || !content.IsArray() {
-			continue
-		}
-		for ci, block := range content.Array() {
-			if !block.IsObject() {
-				continue
+	messages := root.Get("messages")
+	if messages.IsArray() {
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			content := msg.Get("content")
+			if !msg.IsObject() || !content.IsArray() {
+				return true
 			}
-			cc := block.Get("cache_control")
-			if !cc.Exists() || !cc.IsObject() {
-				continue
-			}
-			body = deleteCacheControlUnsupportedFields(body, fmt.Sprintf("messages.%d.content.%d.cache_control", mi, ci), cc, isClaude45)
-		}
+			content.ForEach(func(_, block gjson.Result) bool {
+				if cc := block.Get("cache_control"); block.IsObject() && cc.IsObject() {
+					collect(cc)
+				}
+				return true
+			})
+			return true
+		})
 	}
 
-	return body
-}
-
-// deleteCacheControlUnsupportedFields 删除给定 cache_control 路径下 Bedrock 不支持的字段
-func deleteCacheControlUnsupportedFields(body []byte, basePath string, cc gjson.Result, isClaude45 bool) []byte {
-	// Bedrock 不支持 scope（如 "global"）
-	if cc.Get("scope").Exists() {
-		body, _ = sjson.DeleteBytes(body, basePath+".scope")
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
 	}
-
-	// ttl：仅 Claude 4.5+ 支持 "5m" 和 "1h"，其余情况移除
-	ttl := cc.Get("ttl")
-	if ttl.Exists() {
-		shouldRemove := true
-		if isClaude45 {
-			v := ttl.String()
-			if v == "5m" || v == "1h" {
-				shouldRemove = false
-			}
-		}
-		if shouldRemove {
-			body, _ = sjson.DeleteBytes(body, basePath+".ttl")
-		}
-	}
-
 	return body
 }
 
@@ -521,12 +529,12 @@ func autoInjectBedrockBetaTokens(tokens []string, body []byte, modelID string) [
 
 	// 检测 computer_use 工具
 	// tools 中有 type="computer_20xxxxxx" 的工具 → 需要 computer-use beta
-	tools := gjson.GetBytes(body, "tools")
-	if tools.Exists() && tools.IsArray() {
+	tools := jsonview.ParseRaw(body).Get("tools")
+	if tools.IsArray() {
 		toolSearchUsed := false
 		programmaticToolCallingUsed := false
 		inputExamplesUsed := false
-		for _, tool := range tools.Array() {
+		tools.ForEach(func(_, tool gjson.Result) bool {
 			toolType := tool.Get("type").String()
 			if strings.HasPrefix(toolType, "computer_20") {
 				inject("computer-use-2025-11-24")
@@ -540,7 +548,8 @@ func autoInjectBedrockBetaTokens(tokens []string, body []byte, modelID string) [
 			if hasInputExamples(tool) {
 				inputExamplesUsed = true
 			}
-		}
+			return true
+		})
 		if programmaticToolCallingUsed || inputExamplesUsed {
 			// programmatic tool calling 和 input examples 需要 advanced-tool-use，
 			// 后续 filterBedrockBetaTokens 会将其转换为 Bedrock 特定的 tool-search-tool
@@ -573,23 +582,25 @@ func hasCodeExecutionAllowedCallers(tool gjson.Result) bool {
 }
 
 func hasInputExamples(tool gjson.Result) bool {
-	if arr := tool.Get("input_examples"); arr.Exists() && arr.IsArray() && len(arr.Array()) > 0 {
+	if jsonArrayHasElements(tool.Get("input_examples")) {
 		return true
 	}
-	arr := tool.Get("function.input_examples")
-	return arr.Exists() && arr.IsArray() && len(arr.Array()) > 0
+	return jsonArrayHasElements(tool.Get("function.input_examples"))
 }
 
 func containsStringInJSONArray(result gjson.Result, target string) bool {
-	if !result.Exists() || !result.IsArray() {
+	if !result.IsArray() {
 		return false
 	}
-	for _, item := range result.Array() {
+	found := false
+	result.ForEach(func(_, item gjson.Result) bool {
 		if item.String() == target {
-			return true
+			found = true
+			return false
 		}
-	}
-	return false
+		return true
+	})
+	return found
 }
 
 // bedrockModelSupportsToolSearch 判断 Bedrock 模型是否支持 tool search
@@ -638,14 +649,14 @@ func filterBedrockBetaTokens(tokens []string) []string {
 }
 
 func sanitizeBedrockFieldsForBetaTokens(body []byte, betaTokens []string) []byte {
-	if !containsBedrockBetaToken(betaTokens, bedrockContextManagementBetaToken) && gjson.GetBytes(body, "context_management").Exists() {
+	if !containsBedrockBetaToken(betaTokens, bedrockContextManagementBetaToken) && jsonview.ParseRaw(body).Get("context_management").Exists() {
 		body, _ = sjson.DeleteBytes(body, "context_management")
 	}
-	if !containsBedrockBetaToken(betaTokens, claude.BetaServerSideFallback) && gjson.GetBytes(body, "fallbacks").Exists() {
+	if !containsBedrockBetaToken(betaTokens, claude.BetaServerSideFallback) && jsonview.ParseRaw(body).Get("fallbacks").Exists() {
 		body, _ = sjson.DeleteBytes(body, "fallbacks")
 	}
 	if !containsAnyBedrockBetaToken(betaTokens, claude.BetaServerSideFallback, claude.BetaFallbackCredit, claude.BetaFallbackCreditLegacy) &&
-		gjson.GetBytes(body, "fallback_credit_token").Exists() {
+		jsonview.ParseRaw(body).Get("fallback_credit_token").Exists() {
 		body, _ = sjson.DeleteBytes(body, "fallback_credit_token")
 	}
 	return body
@@ -668,9 +679,6 @@ func containsAnyBedrockBetaToken(tokens []string, targets ...string) bool {
 	}
 	return false
 }
-
-// bedrockToolUseIDRe 匹配 Bedrock 允许的 tool_use ID 字符（字母、数字、下划线、连字符）
-var bedrockToolUseIDRe = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
 
 // isBedrockOpus47OrNewer 判断 Bedrock 模型 ID 是否为 Claude Opus 4.7 或更新版本
 // Opus 4.7 仅支持 thinking.type: "adaptive"，不支持 "enabled"
@@ -699,7 +707,7 @@ const defaultThinkingBudgetTokens = 10000
 //   - Opus 4.7+: 仅支持 "adaptive"，将 "enabled" 转换为 "adaptive" 并移除 budget_tokens
 //   - 其他模型: "enabled" 必须带 budget_tokens，缺失时补充默认值
 func SanitizeBedrockThinking(body []byte, modelID string) []byte {
-	thinking := gjson.GetBytes(body, "thinking")
+	thinking := jsonview.ParseRaw(body).Get("thinking")
 	if !thinking.Exists() || !thinking.IsObject() {
 		return body
 	}
@@ -740,34 +748,47 @@ func SanitizeBedrockThinking(body []byte, modelID string) []byte {
 // sanitizeBedrockToolUseIDs 清理 messages 中 tool_use.id 和 tool_result.tool_use_id
 // 的非法字符。Bedrock 要求 ID 匹配 '^[a-zA-Z0-9_-]+$'。
 func sanitizeBedrockToolUseIDs(body []byte) []byte {
-	messages := gjson.GetBytes(body, "messages")
-	if !messages.Exists() || !messages.IsArray() {
+	if len(body) == 0 {
 		return body
 	}
-	for mi, msg := range messages.Array() {
+	messages := jsonview.ParseRaw(body).Get("messages")
+	if !messages.IsArray() {
+		return body
+	}
+	var edits []jsonview.Edit
+	messages.ForEach(func(_, msg gjson.Result) bool {
 		content := msg.Get("content")
-		if !content.Exists() || !content.IsArray() {
-			continue
+		if !content.IsArray() {
+			return true
 		}
-		for ci, block := range content.Array() {
+		content.ForEach(func(_, block gjson.Result) bool {
+			var field string
 			switch block.Get("type").String() {
 			case "tool_use":
-				body = sanitizeIDField(body, block.Get("id").String(), fmt.Sprintf("messages.%d.content.%d.id", mi, ci))
+				field = "id"
 			case "tool_result":
-				body = sanitizeIDField(body, block.Get("tool_use_id").String(), fmt.Sprintf("messages.%d.content.%d.tool_use_id", mi, ci))
+				field = "tool_use_id"
+			default:
+				return true
 			}
-		}
-	}
-	return body
-}
-
-func sanitizeIDField(body []byte, id, path string) []byte {
-	if id == "" {
-		return body
-	}
-	sanitized := bedrockToolUseIDRe.ReplaceAllString(id, "_")
-	if sanitized != id {
-		body, _ = sjson.SetBytes(body, path, sanitized)
+			idVal := block.Get(field)
+			id := idVal.String()
+			if id == "" || isCleanBedrockToolUseID(id) {
+				return true
+			}
+			sanitized := sanitizeBedrockToolUseID(id)
+			if sanitized == id {
+				return true
+			}
+			if edit, ok := jsonview.NewEdit(idVal, `"`+sanitized+`"`); ok {
+				edits = append(edits, edit)
+			}
+			return true
+		})
+		return true
+	})
+	if out, ok := jsonview.Apply(body, edits); ok {
+		return out
 	}
 	return body
 }
@@ -781,25 +802,25 @@ const defaultCCMaxTokens = 81920
 //   - 注入 max_tokens 默认值 81920（CC 可能省略，Bedrock 要求必须提供）
 //   - 注入 anthropic_version（CC 通过 HTTP 头发送，Bedrock 需要放在请求体中）
 func sanitizeBedrockCCFields(body []byte) []byte {
-	if gjson.GetBytes(body, "service_tier").Exists() {
+	if jsonview.ParseRaw(body).Get("service_tier").Exists() {
 		body, _ = sjson.DeleteBytes(body, "service_tier")
 	}
-	if gjson.GetBytes(body, "interface_geo").Exists() {
+	if jsonview.ParseRaw(body).Get("interface_geo").Exists() {
 		body, _ = sjson.DeleteBytes(body, "interface_geo")
 	}
-	if gjson.GetBytes(body, "context_management").Exists() {
+	if jsonview.ParseRaw(body).Get("context_management").Exists() {
 		body, _ = sjson.DeleteBytes(body, "context_management")
 	}
-	if gjson.GetBytes(body, "fallbacks").Exists() {
+	if jsonview.ParseRaw(body).Get("fallbacks").Exists() {
 		body, _ = sjson.DeleteBytes(body, "fallbacks")
 	}
-	if gjson.GetBytes(body, "fallback_credit_token").Exists() {
+	if jsonview.ParseRaw(body).Get("fallback_credit_token").Exists() {
 		body, _ = sjson.DeleteBytes(body, "fallback_credit_token")
 	}
-	if !gjson.GetBytes(body, "max_tokens").Exists() {
+	if !jsonview.ParseRaw(body).Get("max_tokens").Exists() {
 		body, _ = sjson.SetBytes(body, "max_tokens", defaultCCMaxTokens)
 	}
-	if !gjson.GetBytes(body, "anthropic_version").Exists() {
+	if !jsonview.ParseRaw(body).Get("anthropic_version").Exists() {
 		body, _ = sjson.SetBytes(body, "anthropic_version", "bedrock-2023-05-31")
 	}
 	return body
@@ -808,18 +829,19 @@ func sanitizeBedrockCCFields(body []byte) []byte {
 // sanitizeBedrockCCBetaTokens 清理请求体中的 anthropic_beta 字段，只保留 Bedrock 支持的 beta token
 // CC 可能在请求体中注入了 Bedrock 不支持的 beta token（如 prompt-caching 等），导致 ValidationException
 func sanitizeBedrockCCBetaTokens(body []byte, modelID string) []byte {
-	betaField := gjson.GetBytes(body, "anthropic_beta")
+	betaField := jsonview.ParseRaw(body).Get("anthropic_beta")
 	if !betaField.Exists() {
 		return body
 	}
 
 	var tokens []string
 	if betaField.IsArray() {
-		for _, t := range betaField.Array() {
+		betaField.ForEach(func(_, t gjson.Result) bool {
 			if t.Type == gjson.String {
-				tokens = append(tokens, t.String())
+				tokens = append(tokens, strings.Clone(t.String()))
 			}
-		}
+			return true
+		})
 	}
 
 	originalTokens := append([]string(nil), tokens...) // 保存原始 tokens 用于日志
@@ -844,4 +866,73 @@ func sanitizeBedrockCCBetaTokens(body []byte, modelID string) []byte {
 	}
 
 	return body
+}
+
+func isCleanBedrockToolUseID(id string) bool {
+	for i := 0; i < len(id); i++ {
+		if !isBedrockToolUseIDASCIIByte(id[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isBedrockToolUseIDASCIIByte(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+		(c >= '0' && c <= '9') || c == '_' || c == '-'
+}
+
+func sanitizeBedrockToolUseID(id string) string {
+	out := make([]byte, 0, len(id))
+	for _, r := range id {
+		if r < 0x80 && isBedrockToolUseIDASCIIByte(byte(r)) {
+			out = append(out, byte(r))
+		} else {
+			out = append(out, '_')
+		}
+	}
+	return string(out)
+}
+
+func rewriteBedrockCacheControl(cc gjson.Result, isClaude45 bool) (string, bool) {
+	removeScope := cc.Get("scope").Exists()
+	removeTTL := false
+	if ttl := cc.Get("ttl"); ttl.Exists() {
+		removeTTL = true
+		if isClaude45 {
+			if v := ttl.String(); v == "5m" || v == "1h" {
+				removeTTL = false
+			}
+		}
+	}
+	if !removeScope && !removeTTL {
+		return "", false
+	}
+	updated := cc.Raw
+	if removeScope {
+		if next, err := sjson.Delete(updated, "scope"); err == nil {
+			updated = next
+		}
+	}
+	if removeTTL {
+		if next, err := sjson.Delete(updated, "ttl"); err == nil {
+			updated = next
+		}
+	}
+	if updated == cc.Raw {
+		return "", false
+	}
+	return updated, true
+}
+
+func jsonArrayHasElements(result gjson.Result) bool {
+	if !result.IsArray() {
+		return false
+	}
+	nonEmpty := false
+	result.ForEach(func(_, _ gjson.Result) bool {
+		nonEmpty = true
+		return false
+	})
+	return nonEmpty
 }

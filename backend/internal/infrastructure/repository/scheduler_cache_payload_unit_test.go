@@ -82,7 +82,13 @@ func TestSchedulerCacheAccountOmitsExpandedGroups(t *testing.T) {
 					for _, membership := range full.AccountGroups {
 						require.True(t, membership.Group == nil && membership.Account == nil, "full cache must omit relationship objects")
 					}
-					require.Equal(t, &expected, full, "hydration must retain account configuration and membership")
+					// The immutable mapping snapshot is private and carries process-local identity.
+					want, err := json.Marshal(expected)
+					require.NoError(t, err)
+					got, err := json.Marshal(full)
+					require.NoError(t, err)
+					require.Equal(t, want, got, "hydration must retain account configuration and membership")
+					require.Equal(t, "upstream-model", full.GetMappedModel("public-model"))
 					payload, err := cache.rdb.Get(ctx, schedulerAccountKey(strconv.FormatInt(account.ID, 10))).Bytes()
 					require.NoError(t, err)
 					require.NotContains(t, string(payload), "unused group configuration")

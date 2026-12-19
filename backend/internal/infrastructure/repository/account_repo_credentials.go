@@ -290,6 +290,20 @@ func (r *accountRepository) SetGrokOAuthRefreshErrorIfCredentialsUnchanged(
 	expectedProxyID *int64,
 	errorMsg string,
 ) (bool, error) {
+	return r.setOAuthErrorIfCredentialsUnchanged(ctx, id, domain.PlatformGrok, expectedCredentials, expectedProxyID, errorMsg)
+}
+
+func (r *accountRepository) SetOpenAIOAuthErrorIfCredentialsUnchanged(ctx context.Context, id int64, expectedCredentials map[string]any, expectedProxyID *int64, errorMsg string) (bool, error) {
+	return r.setOAuthErrorIfCredentialsUnchanged(ctx, id, domain.PlatformOpenAI, expectedCredentials, expectedProxyID, errorMsg)
+}
+
+func (r *accountRepository) setOAuthErrorIfCredentialsUnchanged(
+	ctx context.Context,
+	id int64, platform string,
+	expectedCredentials map[string]any,
+	expectedProxyID *int64,
+	errorMsg string,
+) (bool, error) {
 	if r == nil || r.sql == nil {
 		return false, errors.New("account repository SQL executor is not configured")
 	}
@@ -319,7 +333,7 @@ func (r *accountRepository) SetGrokOAuthRefreshErrorIfCredentialsUnchanged(
 		domain.StatusError,
 		errorMsg,
 		id,
-		domain.PlatformGrok,
+		platform,
 		domain.AccountTypeOAuth,
 		domain.StatusActive,
 		string(expectedJSON),

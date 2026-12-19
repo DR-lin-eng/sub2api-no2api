@@ -1,11 +1,12 @@
 package media
 
-import "github.com/google/wire"
-
 import (
+	"time"
+
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/google/wire"
 	"go.uber.org/zap"
 )
 
@@ -40,6 +41,9 @@ func ProvideImageStorageSettingService(
 // 启用状态由 settings 服务在运行时解析，因此后台改开关后无需重启即可生效。
 func ProvideImageTaskService(store ports.ImageTaskStore, settings *ImageStorageSettingService, cfg *config.Config) *ImageTaskService {
 	svc := NewImageTaskServiceWithResolver(store, settings.Resolver(), defaultImageTaskTTL, defaultImageTaskExecutionTimeout)
+	if seconds := cfg.ImageTaskResultTTLSeconds; seconds > 0 && int64(seconds) <= int64((1<<63-1)/time.Second) {
+		svc.resultTTL = time.Duration(seconds) * time.Second
+	}
 	svc.setMaxInFlight(cfg.ImageStorage.MaxInFlight)
 	return svc
 }

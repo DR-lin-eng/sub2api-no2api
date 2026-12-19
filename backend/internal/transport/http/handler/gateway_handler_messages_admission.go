@@ -1,10 +1,8 @@
 package handler
 
 import (
-	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
@@ -151,11 +149,6 @@ func (h *GatewayHandler) acquireMessagesAccount(c *gin.Context, req *messagesReq
 	}
 	account = latest
 	selection.Account = latest
-	if selection.ProfitGateActive() || !selection.Acquired {
-		if err := h.gatewayService.BindStickySessionAfterProfitAdmission(admissionCtx, groupID, session.key, account.ID); err != nil {
-			req.log.Warn("gateway.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-		}
-	}
 
 	return wrapReleaseOnDone(req.slotCtx, accountReleaseFunc), messagesAccountReady
 }
@@ -314,26 +307,4 @@ func (h *GatewayHandler) resolveMessagesSession(c *gin.Context, req *messagesReq
 	hasBoundSession := sessionKey != "" && sessionBoundAccountID > 0
 
 	return messagesSession{platform: platform, key: sessionKey, boundAccountID: sessionBoundAccountID, bound: hasBoundSession}
-}
-
-func (h *GatewayHandler) commitMessagesStickySession(c *gin.Context, req *messagesRequest, session messagesSession, groupID *int64, account *domain.Account, attemptedAccountIDs []int64) {
-	// 绑定粘性会话（成功转发后原子 CAS 绑定/刷新，不覆盖并发请求的新绑定）
-	// - 无现有绑定（首次请求）：若未被并发请求改绑则创建绑定
-	// - 选中账号与原粘性账号一致：仅当仍指向该账号时刷新 TTL
-	// - 本次请求经历了故障转移（len(attemptedAccountIDs) > 1）：若仍指向空或本轮已失败账号则改绑到当前成功账号
-	// - 粘性账号仅因负载/RPM 被临时跳过（首跳即选其他账号）：不覆盖原绑定，
-	//   下次请求粘性账号恢复后仍可命中
-	shouldWriteBackSticky := session.boundAccountID == 0 || session.boundAccountID == account.ID || len(attemptedAccountIDs) > 1
-	if session.key != "" && shouldWriteBackSticky {
-		var failedOverAccountIDs []int64
-		if len(attemptedAccountIDs) > 1 {
-			failedOverAccountIDs = attemptedAccountIDs[:len(attemptedAccountIDs)-1]
-		}
-		bindCtx, cancelBind := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 5*time.Second)
-		bindErr := h.gatewayService.BindStickySessionUnlessRebound(bindCtx, groupID, session.key, account.ID, failedOverAccountIDs)
-		cancelBind()
-		if err := bindErr; err != nil {
-			req.log.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-		}
-	}
 }

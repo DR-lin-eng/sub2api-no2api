@@ -15,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/anthropicfp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -146,25 +147,24 @@ func deleteJSONPathBytes(body []byte, path string) ([]byte, bool) {
 // intent or a stable anchor introduced by the configured prompt owner. The
 // shared four-breakpoint cap is enforced at the final outbound boundary.
 func normalizeClaudeOAuthSystemBody(body []byte) ([]byte, bool) {
-	sys := gjson.GetBytes(body, "system")
+	if len(body) == 0 {
+		return body, false
+	}
+	sys := jsonview.ParseRaw(body).Get("system")
 	if !sys.Exists() {
 		return body, false
 	}
-
-	out := body
-	modified := false
 
 	switch {
 	case sys.Type == gjson.String:
 		sanitized := sanitizeSystemText(sys.String())
 		if sanitized != sys.String() {
-			if next, ok := setJSONValueBytes(out, "system", sanitized); ok {
-				out = next
-				modified = true
+			if next, ok := setJSONValueBytes(body, "system", sanitized); ok {
+				return next, true
 			}
 		}
 	case sys.IsArray():
-		index := 0
+		var edits []jsonview.Edit
 		sys.ForEach(func(_, item gjson.Result) bool {
 			if item.Get("type").String() == "text" {
 				textResult := item.Get("text")
@@ -172,20 +172,22 @@ func normalizeClaudeOAuthSystemBody(body []byte) ([]byte, bool) {
 					text := textResult.String()
 					sanitized := sanitizeSystemText(text)
 					if sanitized != text {
-						if next, ok := setJSONValueBytes(out, fmt.Sprintf("system.%d.text", index), sanitized); ok {
-							out = next
-							modified = true
+						if edit, ok := jsonview.NewEdit(textResult, mustJSONString(sanitized)); ok {
+							edits = append(edits, edit)
 						}
 					}
 				}
 			}
-
-			index++
 			return true
 		})
+		if len(edits) > 0 {
+			if next, ok := jsonview.Apply(body, edits); ok {
+				return next, true
+			}
+		}
 	}
 
-	return out, modified
+	return body, false
 }
 
 func ensureClaudeOAuthMetadataUserID(body []byte, userID string) ([]byte, bool) {
@@ -879,11 +881,6 @@ func rewriteSystemForNonClaudeCodeWithPromptBlocks(body []byte, system any, expa
 	}
 
 	return out
-}
-
-type cacheControlPath struct {
-	path string
-	log  string
 }
 
 func (s *GatewayService) shouldInjectAnthropicCacheTTL1h(ctx context.Context, account *domain.Account) bool {

@@ -23,3 +23,10 @@ type GatewayBillingCache interface {
 	QueueUpdateAPIKeyRateLimitUsage(int64, float64)
 	QueueUpdateSubscriptionUsage(int64, int64, float64)
 }
+
+// StickySessionReservationCache only claims absent keys. An active binding
+// stays untouched until its replacement has actually served a request.
+type StickySessionReservationCache interface {
+	ReserveSessionAccountID(ctx context.Context, groupID int64, sessionHash string, accountID int64, ttl time.Duration) (bool, error)
+	ReleaseReservedSessionAccountID(ctx context.Context, groupID int64, sessionHash string, accountID int64, ttl time.Duration) error
+}

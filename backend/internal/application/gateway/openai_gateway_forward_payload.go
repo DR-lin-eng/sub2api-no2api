@@ -116,6 +116,12 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 		if decodeErr != nil {
 			return openAIResponsesForwardPayload{}, decodeErr
 		}
+		if _, provided := decoded["prompt_cache_key"]; !provided {
+			if key := responsesHeaderPromptCacheKey(c, account, gatewayprotocol.GetAPIKeyIDFromContext(c)); key != "" {
+				decoded["prompt_cache_key"] = key
+				p.markDecodedModified()
+			}
+		}
 		existing, _ := decoded["instructions"].(string)
 		trimmed := strings.TrimSpace(existing)
 		// Codex sends its base instructions as the leading developer message
@@ -498,4 +504,18 @@ func (p *openAIResponsesPayload) deletePatch(path string) {
 func (p *openAIResponsesPayload) markDecodedModified() {
 	p.modified = true
 	p.view.DisablePatches()
+}
+
+// Only explicit conversation headers can seed an absent key. Use the
+// credential owner's namespace as well as the inbound API key.
+func responsesHeaderPromptCacheKey(c *gin.Context, account *domain.Account, apiKeyID int64) string {
+	if apiKeyID <= 0 || c == nil || GetOpenAIClientTransport(c) != OpenAIClientTransportHTTP || c.Request == nil || c.Request.URL == nil ||
+		!strings.HasSuffix(strings.TrimRight(c.Request.URL.Path, "/"), "/responses") {
+		return ""
+	}
+	session := SanitizeSessionID(gatewayprotocol.ExplicitOpenAIHeaderSessionID(c))
+	if session == "" {
+		return ""
+	}
+	return deriveCodexStableUUID(fmt.Sprintf("sub2api:responses-cache:v1:%d:%q:%s", apiKeyID, account.CodexVirtualClientKey(), session))
 }

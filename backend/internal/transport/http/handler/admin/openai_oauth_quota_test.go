@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -539,4 +540,24 @@ func TestNewOpenAIOAuthHandlerKeepsNilQuotaCapabilitiesGuarded(t *testing.T) {
 	handler := NewOpenAIOAuthHandler(nil, newStubAdminService(), nil, nil)
 	require.Nil(t, handler.quotaService)
 	require.Nil(t, handler.rateLimitService)
+}
+
+type revokedQuotaWorkflow struct{ openAIQuotaWorkflowStub }
+
+func (s *revokedQuotaWorkflow) RefreshUsage(context.Context, int64) (*service.OpenAIQuotaUsage, error) {
+	return nil, infraerrors.New(401, "OPENAI_QUOTA_UPSTREAM_ERROR", "Reauthorize account").WithMetadata(map[string]string{"account_error_id": "42"})
+}
+
+func TestRefreshQuotaReportsOnlyConfirmedCredentialOwner(t *testing.T) {
+	q := &revokedQuotaWorkflow{}
+	h := &OpenAIOAuthHandler{quotaService: q}
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("POST", "/api/v1/admin/openai/accounts/43/quota/refresh", nil)
+	c.Params = gin.Params{{Key: "id", Value: "43"}}
+	h.RefreshQuota(c)
+	require.Equal(t, 401, rec.Code)
+	require.Contains(t, rec.Body.String(), `"account_error_id":"42"`)
+	require.Zero(t, q.cacheCalls)
+	require.Zero(t, q.queryCalls)
 }

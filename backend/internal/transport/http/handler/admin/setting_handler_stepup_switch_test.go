@@ -3,6 +3,7 @@ package admin
 import (
 	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,7 +12,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	clientip "github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
-
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -224,4 +224,26 @@ func TestUpdateSettingsPersistsSingleHumanVerificationProvider(t *testing.T) {
 	require.Equal(t, "true", repo.values[service.SettingKeyRecaptchaEnabled])
 	require.Equal(t, "false", repo.values[service.SettingKeyCapEnabled])
 	require.Equal(t, "false", repo.values[service.SettingKeyLocalCaptchaEnabled])
+}
+
+func TestUpdateSettingsAuditsOnlyExplicitTotpChanges(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{
+		service.SettingKeyTotpEnabled: "true",
+	})
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	rec := doUpdateSettings(t, h, map[string]any{"site_name": "Example"}, nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "true", repo.values[service.SettingKeyTotpEnabled])
+	require.Contains(t, logs.String(), `"site_name"`)
+	require.NotContains(t, logs.String(), `"totp_enabled"`)
+
+	logs.Reset()
+	rec = doUpdateSettings(t, h, map[string]any{"totp_enabled": false}, nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "false", repo.values[service.SettingKeyTotpEnabled])
+	require.Contains(t, logs.String(), `"totp_enabled"`)
 }

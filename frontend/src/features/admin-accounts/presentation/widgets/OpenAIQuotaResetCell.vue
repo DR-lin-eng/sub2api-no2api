@@ -267,6 +267,7 @@
 import OpenAIAutoResetCreditStatus from './OpenAIAutoResetCreditStatus.vue'
 import { ref, computed, watch, useSlots, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { extractApiErrorCode, extractApiErrorMetadata } from '@/core/utils/apiError'
 import type { Account, WindowStats } from '@/types'
 import {
   refreshOpenAIQuota,
@@ -307,6 +308,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'account-updated': [account: Account]
+  'account-error': [failure: { id: number; message: string }]
   'quota-updated': [usage: OpenAIQuotaUsage]
 }>()
 
@@ -895,6 +897,12 @@ const handleQuery = async () => {
     if (request === quotaQueryVersion && props.account.id === accountID) {
       quotaRefreshFailed.value = true
       error.value = extractErrorMessage(e)
+      const ownerID = props.account.parent_account_id ?? accountID
+      if (extractApiErrorCode(e) === 'OPENAI_QUOTA_UPSTREAM_ERROR' &&
+          extractApiErrorMetadata(e)?.account_error_id === String(ownerID)) {
+        emit('account-error', { id: ownerID, message: error.value })
+        error.value = t('admin.accounts.needsReauth')
+      }
     }
   } finally {
     if (request === quotaQueryVersion) loading.value = false

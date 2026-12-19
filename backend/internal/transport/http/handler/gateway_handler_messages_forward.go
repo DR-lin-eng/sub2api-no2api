@@ -56,7 +56,8 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 	schedulingGroupID := group.key.GroupID
 	fs := NewFailoverState(h.maxAccountSwitches, session.bound)
 	fs.SetBoundAccountID(session.boundAccountID)
-	var attemptedAccountIDs []int64
+	sticky := h.gatewayService.NewForwardStickySession(session.key)
+	defer sticky.Rollback(c.Request.Context())
 	for {
 		attemptParsedReq, err := req.parsed.CloneForBody(req.body)
 		if err != nil {
@@ -71,7 +72,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			zap.Bool("has_bound_session", session.bound),
 			zap.Int("failed_account_count", len(fs.FailedAccountIDs)),
 		)
-		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(poolDenials.context(schedulingCtx), schedulingGroupID, session.key, req.model, fs.FailedAccountIDs, req.parsed.MetadataUserID, req.subject.UserID)
+		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(sticky.SelectionContext(poolDenials.context(schedulingCtx)), schedulingGroupID, session.key, req.model, fs.FailedAccountIDs, req.parsed.MetadataUserID, req.subject.UserID)
 		if err != nil {
 			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
 				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, func(c *gin.Context, status int, code, message string) {
@@ -180,7 +181,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 				return nil
 			}
 		}
-		attemptedAccountIDs = append(attemptedAccountIDs, account.ID)
+		sticky.Admit(c.Request.Context(), selection)
 		result, writerSizeBeforeForward, err, sent := h.sendMessagesAttempt(c, &attemptReq, session, account, attemptParsedReq, fs, accountRelease)
 		req.streamStarted = attemptReq.streamStarted
 		req.drain.noteForward(account, result, err)
@@ -202,6 +203,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			}
 			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
+				sticky.Failed(c.Request.Context(), account, req.model)
 				if h.retryMessagesAccount(c, req, fs, account, account.Platform, writerSizeBeforeForward, failoverErr, sessionLeases) {
 					continue
 				}
@@ -216,7 +218,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		}
 
 		h.incrementMessagesRPM(c, req.log, account)
-		h.commitMessagesStickySession(c, req, session, schedulingKey.GroupID, account, attemptedAccountIDs)
+		sticky.Commit(c.Request.Context(), account.ID)
 		sessionLeases.Forget()
 		h.submitMessagesUsage(c, &attemptReq, group, account, attemptParsedReq, fs.ForceCacheBillingFor(account.ID), result)
 		return nil
@@ -271,8 +273,10 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 	fs.SetBoundAccountID(session.boundAccountID)
 	c.Request = c.Request.WithContext(h.gatewayService.WithSingleAntigravityAccountGroupProbe(c.Request.Context(), req.key.GroupID))
 	group := messagesBillingGroup{key: req.key, subscription: subscription}
+	sticky := h.gatewayService.NewForwardStickySession(session.key)
+	defer sticky.Rollback(c.Request.Context())
 	for {
-		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(c.Request.Context(), req.key.GroupID, session.key, req.model, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
+		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(sticky.SelectionContext(c.Request.Context()), req.key.GroupID, session.key, req.model, fs.FailedAccountIDs, "", int64(0)) // Gemini 不使用会话限制
 		if err != nil {
 
 			if h.retryMessagesSelection(c, req, session, group, fs, err) {
@@ -292,6 +296,7 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 			return
 		}
 		account := selection.Account
+		sticky.Admit(c.Request.Context(), selection)
 		// 转发请求 - 根据账号平台分流
 		var result *domain.ForwardResult
 		requestCtx := c.Request.Context()
@@ -325,6 +330,7 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 
 			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
+				sticky.Failed(c.Request.Context(), account, req.model)
 				if h.retryMessagesAccount(c, req, fs, account, domain.PlatformGemini, writerSizeBeforeForward, failoverErr, nil) {
 					continue
 				}
@@ -334,6 +340,7 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 			return
 		}
 
+		sticky.Commit(c.Request.Context(), account.ID)
 		h.incrementMessagesRPM(c, req.log, account)
 		h.submitMessagesUsage(c, req, group, account, req.parsed, fs.ForceCacheBillingFor(account.ID), result)
 		return

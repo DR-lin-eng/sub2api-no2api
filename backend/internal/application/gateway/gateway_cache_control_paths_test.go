@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 type cacheControlPathsSnapshot struct {
@@ -75,6 +78,13 @@ func TestCollectCacheControlPaths_BorrowedViewPreservesSelectionAndOwnership(t *
 		t.Run(tt.name, func(t *testing.T) {
 			body := []byte(tt.body)
 			got := snapshotCacheControlPaths(body)
+			if !strings.HasPrefix(tt.body, "junk") {
+				invalid, messages, tools, system := collectCacheControlTargets(jsonview.ParseRaw(body))
+				require.Len(t, invalid, len(tt.want.invalidThinking))
+				require.Len(t, messages, len(tt.want.messages))
+				require.Len(t, tools, len(tt.want.tools))
+				require.Len(t, system, len(tt.want.system))
+			}
 			require.Equal(t, tt.body, string(body), "collection must not mutate borrowed input")
 			// The caller can reuse the source after collection. Returned metadata must
 			// not retain strings borrowed from the body.
@@ -117,7 +127,7 @@ func cacheControlPathsBenchmarkBody(payloadBytes int) []byte {
 	return []byte(`{"system":[{"type":"text","text":"s","cache_control":{"type":"ephemeral","ttl":"5m"}}],"messages":[{"role":"user","content":[{"type":"text","text":"` + strings.Repeat("x", payloadBytes) + `","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"tools":[{"name":"probe","cache_control":{"type":"ephemeral","ttl":"5m"}}]}`)
 }
 
-var benchmarkCacheControlPathsSnapshotSink cacheControlPathsSnapshot
+var benchmarkCacheControlPathsCount int
 
 var benchmarkCacheControlPathsBodySink []byte
 
@@ -138,7 +148,8 @@ func BenchmarkCacheControlPathsLargeContent(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				benchmarkCacheControlPathsSnapshotSink = snapshotCacheControlPaths(body)
+				invalid, messages, tools, system := collectCacheControlTargets(jsonview.ParseRaw(body))
+				benchmarkCacheControlPathsCount = len(invalid) + len(messages) + len(tools) + len(system)
 			}
 		})
 		b.Run(size.name+"/EnforceUnchanged", func(b *testing.B) {
@@ -153,4 +164,76 @@ func BenchmarkCacheControlPathsLargeContent(b *testing.B) {
 			}
 		})
 	}
+}
+
+type cacheControlPath struct {
+	path string
+	log  string
+}
+
+func collectCacheControlPaths(body []byte) (invalidThinking []cacheControlPath, messagePaths []string, toolPaths []string, systemPaths []string) {
+	// Borrow only during this synchronous scan. Returned paths/logs own their
+	// strings; no result may retain the request body after this function returns.
+	view := gatewayprotocol.RequestJSONReadOnlyString(body)
+	system := gjson.Get(view, "system")
+	if system.IsArray() {
+		sysIndex := 0
+		system.ForEach(func(_, item gjson.Result) bool {
+			if item.Get("cache_control").Exists() {
+				path := fmt.Sprintf("system.%d.cache_control", sysIndex)
+				if item.Get("type").String() == "thinking" {
+					invalidThinking = append(invalidThinking, cacheControlPath{
+						path: path,
+						log:  "[Warning] Removed illegal cache_control from thinking block in system",
+					})
+				} else {
+					systemPaths = append(systemPaths, path)
+				}
+			}
+			sysIndex++
+			return true
+		})
+	}
+
+	messages := gjson.Get(view, "messages")
+	if messages.IsArray() {
+		msgIndex := 0
+		messages.ForEach(func(_, msg gjson.Result) bool {
+			content := msg.Get("content")
+			if content.IsArray() {
+				contentIndex := 0
+				content.ForEach(func(_, item gjson.Result) bool {
+					if item.Get("cache_control").Exists() {
+						path := fmt.Sprintf("messages.%d.content.%d.cache_control", msgIndex, contentIndex)
+						if item.Get("type").String() == "thinking" {
+							invalidThinking = append(invalidThinking, cacheControlPath{
+								path: path,
+								log:  fmt.Sprintf("[Warning] Removed illegal cache_control from thinking block in messages[%d].content[%d]", msgIndex, contentIndex),
+							})
+						} else {
+							messagePaths = append(messagePaths, path)
+						}
+					}
+					contentIndex++
+					return true
+				})
+			}
+			msgIndex++
+			return true
+		})
+	}
+
+	tools := gjson.Get(view, "tools")
+	if tools.IsArray() {
+		toolIndex := 0
+		tools.ForEach(func(_, tool gjson.Result) bool {
+			if tool.Get("cache_control").Exists() {
+				toolPaths = append(toolPaths, fmt.Sprintf("tools.%d.cache_control", toolIndex))
+			}
+			toolIndex++
+			return true
+		})
+	}
+
+	return invalidThinking, messagePaths, toolPaths, systemPaths
 }

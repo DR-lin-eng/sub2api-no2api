@@ -1,6 +1,6 @@
 # Media
 
-媒体工作区配置、图片/视频费用预估、API Key 协调、异步图片任务及结果对象存储。`media_studio*`、`image_task*`、`image_storage*` 分别持有各自状态。API Key、网关计价与备份 S3 设置通过消费接口接入同一实例；任务所有者校验、过期、超时、上传与轮询格式保持不变。
+媒体工作区配置、图片/视频费用预估、API Key 协调、异步图片任务及结果对象存储。`media_studio*`、`image_task*`、`image_storage*` 分别持有各自状态。API Key、网关计价与备份 S3 设置通过消费接口接入同一实例；异步任务先验证所有者，上传前取得独占声明，使用 Redis 条件写入保存首个终态。执行超时与结果保留期分别配置，公开轮询格式保持兼容。
 
 `wire.go` 提供本域 ProviderSet，组合装配绑定既有运行实例。外部旧调用经 `application/service` 兼容别名继续使用相同公共 API。
 

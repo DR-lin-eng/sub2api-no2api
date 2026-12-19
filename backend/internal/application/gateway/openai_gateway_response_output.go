@@ -8,6 +8,7 @@ import (
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -163,24 +164,25 @@ func normalizeCompletedImageGenerationStatus(data []byte) ([]byte, bool) {
 		}
 		return updated, true
 	case "response.completed", "response.done":
-		output := gjson.GetBytes(data, "response.output")
-		if !output.Exists() || !output.IsArray() {
+		output := jsonview.ParseRaw(data).Get("response.output")
+		if !output.IsArray() {
 			return data, false
 		}
-		updated := data
-		changed := false
-		for i, item := range output.Array() {
-			if !shouldNormalize(item) {
-				continue
+		var edits []jsonview.Edit
+		output.ForEach(func(_, item gjson.Result) bool {
+			if shouldNormalize(item) {
+				if edit, ok := jsonview.NewEdit(item.Get("status"), `"completed"`); ok {
+					edits = append(edits, edit)
+				}
 			}
-			next, err := sjson.SetBytes(updated, "response.output."+strconv.Itoa(i)+".status", "completed")
-			if err != nil {
-				return data, false
+			return true
+		})
+		if len(edits) > 0 {
+			if out, ok := jsonview.Apply(data, edits); ok {
+				return out, true
 			}
-			updated = next
-			changed = true
 		}
-		return updated, changed
+		return data, false
 	default:
 		return data, false
 	}

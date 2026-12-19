@@ -146,6 +146,7 @@ func PatchGrokResponsesBodyBase(body []byte, upstreamModel string) ([]byte, erro
 		return nil, err
 	}
 	out = normalizeGrokReasoningInput(out)
+	out = stripGrokInputNullFields(out)
 	out, err = SanitizeGrokResponsesTools(out)
 	if err != nil {
 		return nil, err

@@ -81,6 +81,7 @@ func setStorageDefaults() {
 	viper.SetDefault("batch_image.vertex_gcs_base_url", "")
 
 	// Image storage (async image task result offload to S3-compatible object storage)
+	viper.SetDefault("image_task_result_ttl_seconds", 86400)
 	viper.SetDefault("image_storage.enabled", false)
 	viper.SetDefault("image_storage.region", "auto")
 	viper.SetDefault("image_storage.prefix", "images/")

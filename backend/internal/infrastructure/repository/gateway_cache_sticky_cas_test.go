@@ -79,3 +79,34 @@ func TestGatewayCache_DeleteSessionAccountIDIfBound(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, deleted)
 }
+
+func TestGatewayStickyReservationRollback(t *testing.T) {
+	a, b := taskRedisClients(t)
+	c, d := &gatewayCache{rdb: a}, &gatewayCache{rdb: b}
+	ctx := t.Context()
+	session := "sync-reservation-" + time.Now().UTC().Format(time.RFC3339Nano)
+	const id int64 = 9007199254740993
+	const group int64 = 7
+	const ttl = 30 * time.Minute
+	held, err := c.ReserveSessionAccountID(ctx, group, session, id, ttl)
+	require.NoError(t, err)
+	require.True(t, held)
+	held, err = d.ReserveSessionAccountID(ctx, group, session, id+1, ttl)
+	require.NoError(t, err)
+	require.False(t, held)
+	require.NoError(t, c.ReleaseReservedSessionAccountID(ctx, group, session, id, ttl))
+	require.False(t, a.Exists(ctx, buildSessionKey(group, session)).Val() > 0)
+	for _, other := range []int64{id, id + 1} {
+		held, err = c.ReserveSessionAccountID(ctx, group, session, id, ttl)
+		require.NoError(t, err)
+		require.True(t, held)
+		ok, err := d.CompareAndSetSessionAccountID(ctx, group, session, other, []int64{id}, time.Hour)
+		require.NoError(t, err)
+		require.True(t, ok)
+		require.NoError(t, c.ReleaseReservedSessionAccountID(ctx, group, session, id, ttl))
+		got, err := c.GetSessionAccountID(ctx, group, session)
+		require.NoError(t, err)
+		require.Equal(t, other, got)
+		require.NoError(t, c.DeleteSessionAccountID(ctx, group, session))
+	}
+}

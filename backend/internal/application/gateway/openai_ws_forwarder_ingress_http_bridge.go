@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	coderws "github.com/coder/websocket"
 	"strings"
 	"time"
 
 	openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	coderws "github.com/coder/websocket"
 )
 
 func (s *OpenAIGatewayService) openAIWSHTTPBridgeKeepaliveInterval(imageIntent bool) time.Duration {
@@ -44,6 +44,8 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 	// is resolved again for each turn below so an in-connection model switch
 	// cannot reuse another model's upstream cache identity.
 	var grokCacheSeedPayload []byte
+	var cachedModel, cachedIdentity string
+	var seedReady bool
 	if u.account.Platform == domain.PlatformGrok {
 		grokCacheSeedPayload = firstPayload.payloadRaw
 	}
@@ -167,16 +169,21 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 		}
 		grokCacheIdentity := ""
 		if u.account.Platform == domain.PlatformGrok {
-			grokCacheIdentity, err = openaiws.ResolveGrokWSCacheIdentity(
-				u.c,
-				u.account,
-				grokCacheSeedPayload,
-				currentBridgePayload.payloadRaw,
-				currentBridgePayload.originalModel,
-			)
-			if err != nil {
-				return fmt.Errorf("resolve Grok websocket cache identity: %w", err)
+			model := openaiws.ResolveGrokWSUpstreamModel(u.account, currentBridgePayload.payloadRaw, currentBridgePayload.originalModel)
+			if !seedReady || model != cachedModel {
+				cachedIdentity, err = openaiws.ResolveGrokWSCacheIdentity(
+					u.c,
+					u.account,
+					grokCacheSeedPayload,
+					currentBridgePayload.payloadRaw,
+					currentBridgePayload.originalModel,
+				)
+				if err != nil {
+					return fmt.Errorf("resolve Grok websocket cache identity: %w", err)
+				}
+				cachedModel, seedReady = model, true
 			}
+			grokCacheIdentity = cachedIdentity
 		}
 		stopBridgeKeepalive := openaiws.StartOpenAIWSIngressClientPing(
 			u.ctx,

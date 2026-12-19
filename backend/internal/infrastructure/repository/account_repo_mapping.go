@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	dbaccount "github.com/DR-lin-eng/sub2api-no2api/ent/account"
 	dbbinding "github.com/DR-lin-eng/sub2api-no2api/ent/accountegressbinding"
@@ -15,8 +16,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	moduleegress "github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
-
-	entsql "entgo.io/ent/dialect/sql"
 )
 
 type accountGroupQueryOptions struct {
@@ -372,7 +371,7 @@ func accountEntityToService(m *dbent.Account) *domain.Account {
 
 	rateMultiplier := m.RateMultiplier
 
-	return &domain.Account{
+	account := &domain.Account{
 		ID:                      m.ID,
 		Name:                    m.Name,
 		Notes:                   m.Notes,
@@ -406,6 +405,8 @@ func accountEntityToService(m *dbent.Account) *domain.Account {
 		ParentAccountID:         m.ParentAccountID,
 		QuotaDimension:          string(m.QuotaDimension),
 	}
+	account.PrepareMappingSnapshot()
+	return account
 }
 
 func normalizeAccountEgressMode(mode platformegress.Mode) string {

@@ -117,35 +117,10 @@ func (a *Account) GetHeaderOverrides() map[string]string {
 		return resolveHeaderOverrides(stringMappingFromRaw(a.Credentials[CredKeyHeaderOverrides]))
 	}
 
-	credentialsPtr := mapPtr(a.Credentials)
-	rawPtr := mapPtr(rawMapping)
-	rawLen := len(rawMapping)
-	rawSig := uint64(0)
-	rawSigReady := false
-
-	if a.headerOverrideCacheReady &&
-		a.headerOverrideCacheCredentialsPtr == credentialsPtr &&
-		a.headerOverrideCacheRawPtr == rawPtr &&
-		a.headerOverrideCacheRawLen == rawLen {
-		rawSig = ModelMappingSignature(rawMapping)
-		rawSigReady = true
-		if a.headerOverrideCacheRawSig == rawSig {
-			return a.headerOverrideCache
-		}
+	if c := a.headerOverrideCache; c.matches(a, rawMapping) {
+		return c.values
 	}
-
-	overrides := resolveHeaderOverrides(stringMappingFromRaw(rawMapping))
-	if !rawSigReady {
-		rawSig = ModelMappingSignature(rawMapping)
-	}
-
-	a.headerOverrideCache = overrides
-	a.headerOverrideCacheReady = true
-	a.headerOverrideCacheCredentialsPtr = credentialsPtr
-	a.headerOverrideCacheRawPtr = rawPtr
-	a.headerOverrideCacheRawLen = rawLen
-	a.headerOverrideCacheRawSig = rawSig
-	return overrides
+	return resolveHeaderOverrides(stringMappingFromRaw(rawMapping))
 }
 
 // resolveHeaderOverrides 解析并防御性过滤原始覆写表：保存路径已做校验，

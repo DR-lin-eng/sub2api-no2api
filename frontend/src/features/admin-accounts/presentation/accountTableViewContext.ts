@@ -176,6 +176,7 @@ export interface AccountTableViewContext {
     handleShowTempUnsched: (account: Account) => void
     togglingSchedulable: Ref<number | null>
     handleToggleSchedulable: (account: Account) => Promise<void>
+    handleAccountError: (failure: { id: number; message: string }) => void
     handleAccountUpdated: (account: Account) => void
     onRevertFallback: (account: Account) => Promise<void>
     handleEdit: (account: Account) => void
