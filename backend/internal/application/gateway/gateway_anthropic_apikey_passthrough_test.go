@@ -1540,6 +1540,10 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_StreamingTimeoutAfterClientDi
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		// Place the last read between timer ticks. A fixed one-second ticker
+		// would wait until 2s, after the pipe has already closed at 1.7s.
+		_, _ = pw.Write([]byte(": ping\n\n"))
+		time.Sleep(200 * time.Millisecond)
 		_, _ = pw.Write([]byte(`data: {"type":"message_start","message":{"usage":{"input_tokens":9}}}` + "\n"))
 		// 保持上游连接静默，触发数据间隔超时分支。
 		time.Sleep(1500 * time.Millisecond)
