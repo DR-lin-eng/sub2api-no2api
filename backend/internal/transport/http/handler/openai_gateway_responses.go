@@ -23,6 +23,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
@@ -634,10 +635,11 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		}()
 		cyberBlockKeyHTTP, cyberPayloadHash := "", ""
 		if gatewaycore.GetOpsCyberPolicy(c) != nil {
+			updateMarkedOpenAIUsage(c, result)
 			cyberBlockKeyHTTP = gatewaycore.CyberSessionBlockKey(apiKey.ID, c, sessionHashBody)
 			cyberPayloadHash = usagePayloadHash()
 		}
-		h.recordCyberPolicyIfMarkedWithUsageContext(attemptCtx, c, apiKey, account, subscription, reqModel, err != nil && (!videoRead || result == nil), cyberBlockKeyHTTP, clientRequestedUsageFields(c, attemptChannelMapping, reqModel, ""), cyberPayloadHash)
+		h.recordCyberPolicyIfMarkedWithUsageContext(attemptCtx, c, apiKey, account, subscription, reqModel, err != nil && result == nil, cyberBlockKeyHTTP, clientRequestedUsageFields(c, attemptChannelMapping, reqModel, ""), cyberPayloadHash, sessionHashBody)
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, ops.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
@@ -660,7 +662,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				h.handleStreamingAwareError(c, terminalErr.HTTPStatus, terminalErr.ErrorType, terminalErr.Message, streamStarted)
 				return
 			}
-			if result != nil && result.ClientDisconnect {
+			if settleMarkedOpenAIResult(c, result) {
+				// The marked upstream result owns settlement, including partial usage.
+			} else if result != nil && result.ClientDisconnect {
 				// The client left mid-stream; usage drained from upstream is still settled below.
 				reqLog.Info("openai.client_disconnected",
 					zap.Int64("account_id", account.ID),

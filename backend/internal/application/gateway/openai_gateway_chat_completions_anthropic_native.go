@@ -17,6 +17,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -130,6 +131,14 @@ func (s *OpenAIGatewayService) forwardChatCompletionsViaNativeAnthropic(
 
 	if resp.StatusCode >= 400 {
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
+		if markUpstreamSafety(c, account, resp.StatusCode, respBody, resp.Header.Get("x-request-id"), originalModel, billingModel, upstreamModel) {
+			writeGatewayCCError(c, GetOpsCyberPolicy(c).UpstreamStatus, "invalid_request_error", upstreamMsg)
+			return nil, fmt.Errorf("upstream safeguard rejection")
+		}
+		if gatewayprotocol.GetOpsOpenAISafety(c) != nil {
+			writeGatewayCCError(c, openAIPolicyClientStatus(resp.StatusCode), "invalid_request_error", upstreamMsg)
+			return nil, fmt.Errorf("upstream safety rejection: %d", resp.StatusCode)
+		}
 		if foErr := s.failoverOpenAIUpstreamHTTPError(ctx, c, account, resp, respBody, upstreamMsg, upstreamModel); foErr != nil {
 			return nil, foErr
 		}
@@ -226,6 +235,9 @@ func (s *OpenAIGatewayService) handleCCBufferedFromNativeAnthropic(
 			continue
 		}
 		observeAnthropicCompatibilityPayload(c, []byte(payload))
+		if rejected := observeNativeAnthropicSafety(c, event.Type, payload, requestID, &usage, originalModel, billingModel, upstreamModel, writeGatewayCCError); rejected != nil {
+			return rejected, fmt.Errorf("upstream policy rejection")
+		}
 
 		if event.Type == "message_start" && event.Message != nil {
 			finalResp = event.Message
@@ -489,6 +501,9 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 			continue
 		}
 		observeAnthropicCompatibilityPayload(c, []byte(payload))
+		if rejected := observeNativeAnthropicSafety(c, event.Type, payload, requestID, &usage, originalModel, billingModel, upstreamModel, writeGatewayCCError); rejected != nil {
+			return rejected, fmt.Errorf("upstream policy rejection")
+		}
 
 		// Forward received usage regardless of the client stream_options.
 		ccState.IncludeUsage = ccState.IncludeUsage || anthropicChatStreamHasUsage(&event, []byte(payload))

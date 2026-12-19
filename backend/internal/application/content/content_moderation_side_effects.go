@@ -20,6 +20,10 @@ func (s *ContentModerationService) BuildLog(input ContentModerationCheckInput, c
 	if input.APIKeyID > 0 {
 		apiKeyID = &input.APIKeyID
 	}
+	limit := domain.MaxModerationExcerptRunes
+	if flagged {
+		limit = domain.MaxFlaggedModerationExcerptRunes
+	}
 	return &domain.ContentModerationLog{
 		RequestID:         input.RequestID,
 		UserID:            userID,
@@ -38,7 +42,7 @@ func (s *ContentModerationService) BuildLog(input ContentModerationCheckInput, c
 		HighestScore:      highestScore,
 		CategoryScores:    cloneFloatMap(scores),
 		ThresholdSnapshot: cloneFloatMap(cfg.Thresholds),
-		InputExcerpt:      trimRunes(redactContentModerationSecrets(text), domain.MaxModerationExcerptRunes),
+		InputExcerpt:      trimRunes(redactContentModerationSecrets(text), limit),
 		UpstreamLatencyMS: latency,
 		QueueDelayMS:      queueDelay,
 		Error:             errText,

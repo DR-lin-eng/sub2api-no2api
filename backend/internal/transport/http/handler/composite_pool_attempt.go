@@ -2,6 +2,11 @@ package handler
 
 import (
 	"context"
+	"net/http"
+	"sort"
+	"strconv"
+	"time"
+
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
@@ -9,12 +14,9 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
-	"net/http"
-	"sort"
-	"strconv"
-	"time"
 )
 
 type compositePoolAttemptPolicyFailure struct {
@@ -27,6 +29,7 @@ type compositePoolAttemptPolicyFailure struct {
 func (f compositePoolAttemptPolicyFailure) denied() bool {
 	return f.QuotaErr != nil || f.ChannelRestricted || f.MessagesDispatchForbidden
 }
+
 func (f compositePoolAttemptPolicyFailure) deniesPlatform() bool {
 	return f.QuotaErr != nil || f.MessagesDispatchForbidden || (f.ChannelRestricted && !f.AccountChannelRestricted)
 }
@@ -39,6 +42,7 @@ type compositePoolPlatformDenials struct {
 func newCompositePoolPlatformDenials() *compositePoolPlatformDenials {
 	return &compositePoolPlatformDenials{denied: make(map[string]struct{})}
 }
+
 func (d *compositePoolPlatformDenials) context(ctx context.Context) context.Context {
 	if len(d.denied) == 0 {
 		return ctx
@@ -50,15 +54,18 @@ func (d *compositePoolPlatformDenials) context(ctx context.Context) context.Cont
 	sort.Strings(platforms)
 	return routing.WithCompositePoolDeniedPlatforms(ctx, platforms)
 }
+
 func (d *compositePoolPlatformDenials) reject(account *domain.Account, failure compositePoolAttemptPolicyFailure) {
 	d.last = failure
 	if account != nil && failure.deniesPlatform() {
 		d.denied[account.Platform] = struct{}{}
 	}
 }
+
 func compositePoolAttemptPolicyApplies(c *gin.Context, key *domain.APIKey) bool {
 	return c != nil && c.Request != nil && key != nil && key.Group != nil && key.Group.Platform == domain.PlatformComposite && routing.CompositePoolActive(c.Request.Context())
 }
+
 func compositePoolAttemptContext(base context.Context, account *domain.Account) context.Context {
 	if routing.CompositePoolActive(base) && account != nil {
 		return routing.WithResolvedTargetPlatform(base, account.Platform)
@@ -91,6 +98,7 @@ func evaluateCompositePoolAttemptPolicyForBillingGroup(base context.Context, bil
 	}
 	return result
 }
+
 func respondCompositePoolAttemptPolicyFailure(c *gin.Context, failure compositePoolAttemptPolicyFailure, write func(*gin.Context, int, string, string)) {
 	if failure.QuotaErr != nil {
 		status, code, message, retryAfter := billingErrorDetails(failure.QuotaErr)
@@ -104,6 +112,7 @@ func respondCompositePoolAttemptPolicyFailure(c *gin.Context, failure compositeP
 		write(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable")
 	}
 }
+
 func compositePoolAccountDelegatesToOpenAI(account *domain.Account) bool {
 	if account == nil {
 		return false
@@ -114,12 +123,15 @@ func compositePoolAccountDelegatesToOpenAI(account *domain.Account) bool {
 	}
 	return account.RequiresOpenAIProtocolChain() || (!account.IsAnthropicProtocol() && !account.IsAdaptiveAPIProtocol())
 }
+
 func compositePoolAccountDelegatesResponsesToOpenAI(account *domain.Account) bool {
 	return account != nil && (compositePoolAccountDelegatesToOpenAI(account) || account.UsesNativeCNResponses())
 }
+
 func compositePoolAccountDelegatesChatCompletionsToOpenAI(account *domain.Account) bool {
 	return account != nil && account.IsOpenAICompatible() && !account.IsAnthropicProtocol()
 }
+
 func adaptOpenAIForwardResultToForwardResult(src *domain.OpenAIForwardResult) *domain.ForwardResult {
 	if src == nil {
 		return nil
@@ -167,15 +179,21 @@ func compositePoolDelegatedForwardErrorAlreadyCommunicated(c *gin.Context, deleg
 	}
 	return gatewayForwardErrorAlreadyCommunicated(c, size, err)
 }
+
 func (h *GatewayHandler) rejectCompositePoolCyberSessionBlocked(c *gin.Context, key *domain.APIKey, body []byte, model string, format cyberSessionBlockFormat) bool {
 	return h.openAIHandler != nil && h.openAIHandler.rejectIfCyberSessionBlocked(c, key, body, model, format)
 }
+
 func (h *GatewayHandler) recordDelegatedCyberPolicyIfMarked(ctx context.Context, c *gin.Context, key *domain.APIKey, account *domain.Account, subscription *domain.UserSubscription, model string, body []byte, forwardErrored bool, mapping appbilling.ChannelMappingResult) {
-	if h.openAIHandler == nil || gatewaycore.GetOpsCyberPolicy(c) == nil {
+	if h.openAIHandler == nil {
+		return
+	}
+	if gatewaycore.GetOpsCyberPolicy(c) == nil {
+		h.openAIHandler.recordOpenAISafetyIfMarked(c, key, account, model, body)
 		return
 	}
 	blockKey := gatewaycore.CyberSessionBlockKey(key.ID, c, body)
-	h.openAIHandler.recordCyberPolicyIfMarkedWithUsageContext(ctx, c, key, account, subscription, model, forwardErrored, blockKey, clientRequestedUsageFields(c, mapping, model, ""), appbilling.HashUsageRequestPayload(body))
+	h.openAIHandler.recordCyberPolicyIfMarkedWithUsageContext(ctx, c, key, account, subscription, model, forwardErrored, blockKey, clientRequestedUsageFields(c, mapping, model, ""), appbilling.HashUsageRequestPayload(body), body)
 }
 
 func compositeSelectionScope(base context.Context, key *domain.APIKey, selection *appscheduler.AccountSelectionResult) (context.Context, *domain.APIKey, bool) {

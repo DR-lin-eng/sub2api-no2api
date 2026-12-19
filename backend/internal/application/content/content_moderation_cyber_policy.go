@@ -13,20 +13,21 @@ import (
 
 // CyberPolicyRecordInput 是一次 cyber_policy 硬阻断的风控记录入参。
 type CyberPolicyRecordInput struct {
-	RequestID       string
-	UserID          int64
-	UserEmail       string
-	APIKeyID        int64
-	APIKeyName      string
-	GroupID         *int64
-	GroupName       string
-	Endpoint        string
-	Model           string
-	UpstreamMessage string
-	UpstreamBody    string
-	UpstreamStatus  int
-	UpstreamInTok   int
-	UpstreamOutTok  int
+	Provider, Action, Category, Prompt string
+	RequestID                          string
+	UserID                             int64
+	UserEmail                          string
+	APIKeyID                           int64
+	APIKeyName                         string
+	GroupID                            *int64
+	GroupName                          string
+	Endpoint                           string
+	Model                              string
+	UpstreamMessage                    string
+	UpstreamBody                       string
+	UpstreamStatus                     int
+	UpstreamInTok                      int
+	UpstreamOutTok                     int
 	// LogOnly is captured by the gateway at request time for trusted users.
 	LogOnly bool
 }
@@ -75,7 +76,20 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 	if in.UpstreamInTok > 0 || in.UpstreamOutTok > 0 {
 		errBody = fmt.Sprintf("%s\nupstream_usage=in:%d,out:%d", errBody, in.UpstreamInTok, in.UpstreamOutTok)
 	}
+	provider := strings.TrimSpace(in.Provider)
+	if provider == "" {
+		provider = domain.PlatformOpenAI
+	}
+	action := in.Action
+	if action == "" {
+		action = domain.ContentModerationActionCyberPolicy
+	}
+	category := trimRunes(strings.TrimSpace(in.Category), domain.MaxModerationCategoryRunes)
+	if category == "" {
+		category = action
+	}
 	log := &domain.ContentModerationLog{
+		InputExcerpt:    trimRunes(redactContentModerationSecrets(in.Prompt), domain.MaxFlaggedModerationExcerptRunes),
 		RequestID:       in.RequestID,
 		UserID:          userID,
 		UserEmail:       in.UserEmail,
@@ -84,14 +98,14 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 		GroupID:         cloneInt64Ptr(in.GroupID),
 		GroupName:       in.GroupName,
 		Endpoint:        in.Endpoint,
-		Provider:        "openai",
+		Provider:        provider,
 		Model:           in.Model,
 		Mode:            mode,
-		Action:          domain.ContentModerationActionCyberPolicy,
+		Action:          action,
 		Flagged:         true,
-		HighestCategory: "cyber_policy",
+		HighestCategory: category,
 		HighestScore:    1.0,
-		Error:           trimRunes(redactContentModerationSecrets(errBody), domain.MaxModerationExcerptRunes*4),
+		Error:           trimRunes(redactContentModerationSecrets(errBody), domain.MaxFlaggedModerationExcerptRunes),
 		CreatedAt:       time.Now(),
 	}
 	// 开关开时 cyber_policy 不参与封号计数：当次不判定（此处跳过），

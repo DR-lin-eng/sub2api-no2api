@@ -235,6 +235,7 @@ type ContentModerationModelFilter struct {
 }
 
 type ContentModerationCheckInput struct {
+	Prompt             string
 	riskControlLogOnly bool // captured at admission so async tasks keep the decision
 	RequestID          string
 	UserID             int64

@@ -334,10 +334,11 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 		}()
 		cyberBlockKeyMsg, cyberPayloadHash := "", ""
 		if gatewaycore.GetOpsCyberPolicy(c) != nil {
+			updateMarkedOpenAIUsage(c, result)
 			cyberBlockKeyMsg = gatewaycore.CyberSessionBlockKey(apiKey.ID, c, body)
 			cyberPayloadHash = usagePayloadHash()
 		}
-		h.recordCyberPolicyIfMarkedWithUsageContext(attemptCtx, c, apiKey, account, subscription, reqModel, err != nil, cyberBlockKeyMsg, clientRequestedUsageFields(c, attemptChannelMapping, reqModel, ""), cyberPayloadHash)
+		h.recordCyberPolicyIfMarkedWithUsageContext(attemptCtx, c, apiKey, account, subscription, reqModel, err != nil && result == nil, cyberBlockKeyMsg, clientRequestedUsageFields(c, attemptChannelMapping, reqModel, ""), cyberPayloadHash, body)
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, ops.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
@@ -352,7 +353,9 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			if result == nil && h.handleOpenAIDispatchStop(c, err, streamStarted, true) {
 				return
 			}
-			if result != nil && result.ImageCount > 0 {
+			if settleMarkedOpenAIResult(c, result) {
+				// The marked upstream result owns settlement, including partial usage.
+			} else if result != nil && result.ImageCount > 0 {
 				reqLog.Warn("openai_messages.forward_partial_error_with_image_result",
 					zap.Int64("account_id", account.ID),
 					zap.Int("image_count", result.ImageCount),

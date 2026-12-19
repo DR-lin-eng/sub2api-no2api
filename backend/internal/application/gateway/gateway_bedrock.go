@@ -17,6 +17,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -228,6 +229,9 @@ func (s *GatewayService) executeBedrockUpstream(
 			return nil, fmt.Errorf("upstream request failed: %s", safeErr)
 		}
 
+		if s.claudePolicyResponse(resp, account, modelID) {
+			return resp, nil
+		}
 		if resp.StatusCode >= 400 && resp.StatusCode != 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 			if attempt < maxRetryAttempts {
 				elapsed := time.Since(retryStart)
@@ -289,6 +293,9 @@ func (s *GatewayService) handleBedrockUpstreamErrors(
 	modelKey string,
 ) (*domain.ForwardResult, error) {
 	// 内容过滤由请求内容决定，换号结果相同：不换号，按普通错误返回客户端。
+	if resp.StatusCode == http.StatusForbidden && s.claudePolicyResponse(resp, account, modelKey) {
+		return s.HandleErrorResponse(ctx, resp, c, account, modelKey)
+	}
 	if resp.StatusCode >= http.StatusInternalServerError {
 		respBody, _ := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
@@ -420,6 +427,7 @@ func (s *GatewayService) handleBedrockNonStreamingResponse(
 	body = transformBedrockInvocationMetrics(body)
 
 	usage := parseClaudeUsageFromResponseBody(body)
+	gatewayprotocol.MarkClaudeRefusalPayload(c, account.Platform, body, usage)
 
 	c.Header("Content-Type", "application/json")
 	if v := resp.Header.Get("x-amzn-requestid"); v != "" {

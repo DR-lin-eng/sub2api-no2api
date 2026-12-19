@@ -14,6 +14,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -161,6 +162,7 @@ func (f *openAIResponsesStream) processDataLine(line, data string, queueDrained,
 		captureOpenAICodexTurnStateMetadata(f.upstreamHeaders, dataBytes)
 	}
 	eventType := strings.TrimSpace(eventTypeRaw)
+	markOpenAITerminalSafety(f.c, eventType, dataBytes, f.upstreamHeaders.Get("x-request-id"))
 	if !f.clientOutputStarted && (eventType == "error" || eventType == "") &&
 		!openAIStreamClientOutputStarted(f.c, false) && openAIHTTPToolResultRetry(f.c, f.account, dataBytes) {
 		f.earlyErr = f.service.toolResultFailover(f.ctx, f.c, f.account, f.upstreamHeaders, dataBytes, f.mappedModel)

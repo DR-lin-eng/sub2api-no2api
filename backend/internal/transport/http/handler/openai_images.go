@@ -22,6 +22,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -327,7 +328,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 						RequestID: c.Writer.Header().Get("X-Request-ID"),
 						UserID:    subject.UserID, APIKeyID: apiKey.ID, APIKeyName: apiKey.Name,
 						GroupID: apiKey.GroupID, Endpoint: c.Request.URL.Path,
-						Provider: account.Platform, Model: clientRequestModel,
+						Provider: account.Platform, Model: clientRequestModel, Prompt: parsed.Prompt,
 					}, imageUpstreamErr)
 					retryableServerError := gatewaycore.IsOpenAIImagesRetryableUpstreamError(imageUpstreamErr)
 					h.gatewayService.ReportOpenAIAccountScheduleResult(account.ID, account.GetMappedModel(requestModel), !retryableServerError, nil)

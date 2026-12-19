@@ -10,6 +10,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+
 	"github.com/tidwall/gjson"
 )
 
@@ -38,7 +39,7 @@ func (s *OpenAIGatewayService) BuildLocalCodexModelsFallbackManifest(ctx context
 	if len(openAIAccounts) == 0 {
 		return nil, false, nil
 	}
-	modelIDs := localCodexFallbackModelIDs(group, openAIAccounts)
+	modelIDs := s.CodexChannelModelFilter(ctx, group, nil).FilterIDs(localCodexFallbackModelIDs(group, openAIAccounts))
 	if len(modelIDs) == 0 {
 		return nil, false, nil
 	}

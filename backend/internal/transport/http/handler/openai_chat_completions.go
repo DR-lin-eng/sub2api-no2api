@@ -21,6 +21,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai_compat"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
@@ -322,10 +323,11 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		}()
 		cyberBlockKeyChat, cyberPayloadHash := "", ""
 		if gatewaycore.GetOpsCyberPolicy(c) != nil {
+			updateMarkedOpenAIUsage(c, result)
 			cyberBlockKeyChat = gatewaycore.CyberSessionBlockKey(apiKey.ID, c, body)
 			cyberPayloadHash = usagePayloadHash()
 		}
-		h.recordCyberPolicyIfMarkedWithUsageContext(attemptCtx, c, apiKey, account, subscription, reqModel, err != nil, cyberBlockKeyChat, clientRequestedUsageFields(c, attemptChannelMapping, reqModel, ""), cyberPayloadHash)
+		h.recordCyberPolicyIfMarkedWithUsageContext(attemptCtx, c, apiKey, account, subscription, reqModel, err != nil && result == nil, cyberBlockKeyChat, clientRequestedUsageFields(c, attemptChannelMapping, reqModel, ""), cyberPayloadHash, body)
 
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, ops.OpsUpstreamLatencyMsKey)
@@ -341,7 +343,9 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			if result == nil && h.handleOpenAIDispatchStop(c, err, streamStarted, false) {
 				return
 			}
-			if result != nil && result.ImageCount > 0 {
+			if settleMarkedOpenAIResult(c, result) {
+				// The marked upstream result owns settlement, including partial usage.
+			} else if result != nil && result.ImageCount > 0 {
 				reqLog.Warn("openai_chat_completions.forward_partial_error_with_image_result",
 					zap.Int64("account_id", account.ID),
 					zap.Int("image_count", result.ImageCount),

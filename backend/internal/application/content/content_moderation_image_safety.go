@@ -67,7 +67,7 @@ func imageSafetyRefusalMessageCode(err *domain.OpenAIImagesUpstreamError) string
 }
 
 // RecordImageSafetyEvent records structured upstream refusals on the existing
-// bounded audit queue. Only request metadata and the recognized code are kept.
+// bounded audit queue. Keep the redacted prompt and rejection separate from raw image data.
 func (s *ContentModerationService) RecordImageSafetyEvent(ctx context.Context, input ContentModerationCheckInput, upstreamErr *domain.OpenAIImagesUpstreamError) {
 	if s == nil || s.repo == nil {
 		return
@@ -88,5 +88,12 @@ func (s *ContentModerationService) RecordImageSafetyEvent(ctx context.Context, i
 	log := s.BuildLog(input, cfg, domain.ContentModerationActionImageSafety, false,
 		code, 0, nil, "", nil, nil, "")
 	log.Mode = "post_upstream"
+	log.InputExcerpt = trimRunes(redactContentModerationSecrets(input.Prompt), domain.MaxFlaggedModerationExcerptRunes)
+	log.Error = trimRunes(redactContentModerationSecrets(formatOpenAISafetyUpstreamDetail(OpenAISafetyRecordInput{
+		UpstreamStatus: upstreamErr.StatusCode, UpstreamType: upstreamErr.ErrorType, UpstreamCode: upstreamErr.Code,
+		UpstreamMessage: upstreamErr.Message, UpstreamRequestID: upstreamErr.UpstreamRequestID,
+	})), domain.MaxFlaggedModerationExcerptRunes)
+	input.Body = nil
+	input.Prompt = ""
 	s.enqueueRecord(input, cfg, log, "", false, false)
 }

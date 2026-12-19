@@ -1,7 +1,9 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -214,4 +217,14 @@ func (s *GatewayService) recordAnthropicPassthroughStreamErrorOps(
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
 	})
+}
+
+func (s *GatewayService) claudePolicyResponse(resp *http.Response, account *domain.Account, model string) bool {
+	if resp == nil || resp.Body == nil || (resp.StatusCode != 400 && resp.StatusCode != 403 && resp.StatusCode < 500) {
+		return false
+	}
+	body, err := s.readUpstreamErrorBody(resp)
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	return err == nil && gatewayprotocol.IsClaudeSafeguardForAccount(account, resp.StatusCode, body, model)
 }

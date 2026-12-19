@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,8 +10,10 @@ import (
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -35,6 +38,9 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 	if apiKey.Group.Platform != domain.PlatformAnthropic && apiKey.Group.Platform != domain.PlatformOpenAI && apiKey.Group.Platform != domain.PlatformComposite {
 		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Codex models manifest is only available for Anthropic, OpenAI and Composite groups")
 		return
+	}
+	if forced, ok := middleware2.GetForcePlatformFromContext(c); ok && strings.TrimSpace(forced) != "" {
+		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), ctxkey.ForcePlatform, strings.TrimSpace(forced)))
 	}
 	if apiKey.Group.Platform == domain.PlatformComposite {
 		c.Request = c.Request.WithContext(approuting.WithResolvedTargetPlatform(c.Request.Context(), domain.PlatformOpenAI))
@@ -66,6 +72,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			return
 		}
 	}
+	filter := h.gatewayService.CodexChannelModelFilter(c.Request.Context(), apiKey.Group, h.compositeResolver)
 	maxAccountSwitches := h.maxAccountSwitches
 	if maxAccountSwitches <= 0 {
 		maxAccountSwitches = 3
@@ -110,7 +117,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			if accountRelease != nil {
 				defer accountRelease()
 			}
-			if apiKey.Group.ModelAllowlistEnabled() || gatewaycore.CodexManifestProjectionEnabled(account) {
+			if filter != nil || apiKey.Group.ModelAllowlistEnabled() || gatewaycore.CodexManifestProjectionEnabled(account) {
 				return h.gatewayService.FetchCodexModelsManifest(c.Request.Context(), account, c.Query("client_version"), "")
 			}
 			return h.gatewayService.FetchCodexModelsManifest(c.Request.Context(), account, c.Query("client_version"), c.GetHeader("If-None-Match"))
@@ -142,7 +149,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		}
 		if gatewaycore.CodexManifestProjectionEnabled(account) {
 			ifNoneMatch := c.GetHeader("If-None-Match")
-			if apiKey.Group.ModelAllowlistEnabled() {
+			if filter != nil || apiKey.Group.ModelAllowlistEnabled() {
 				ifNoneMatch = ""
 			}
 			manifest, err = gatewaycore.ProjectCodexModelsManifestForAccount(manifest, account, apiKey.Group, ifNoneMatch)
@@ -169,6 +176,15 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 			}
 			manifest.Body = filtered
 			manifest.ETag = ""
+		}
+		if filter != nil {
+			projected, filterErr := gatewaycore.FilterCodexCatalog(manifest.Body, filter, c.GetHeader("If-None-Match"))
+			if filterErr != nil {
+				h.errorResponse(c, http.StatusBadGateway, "upstream_error", "invalid Codex models manifest")
+				return
+			}
+			writeCatalogManifest(c, projected)
+			return
 		}
 
 		if manifest.ETag != "" {
@@ -286,7 +302,7 @@ func writeCatalogManifest(c *gin.Context, m *gatewaycore.CodexModelsManifest) {
 }
 
 func (h *OpenAIGatewayHandler) generatedClaudeCatalog(c *gin.Context, group *domain.Group) bool {
-	m, err := h.gatewayService.ClaudeGroupCatalog(c.Request.Context(), group, defaultModelIDsForPlatform(domain.PlatformAnthropic), c.GetHeader("If-None-Match"))
+	m, err := h.gatewayService.ClaudeGroupCatalog(c.Request.Context(), group, defaultModelIDsForPlatform(domain.PlatformAnthropic), c.GetHeader("If-None-Match"), h.compositeResolver)
 	if err != nil {
 		h.errorResponse(c, http.StatusBadGateway, "upstream_error", "Unable to build group model catalog")
 		return true

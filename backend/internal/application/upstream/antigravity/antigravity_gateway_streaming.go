@@ -18,6 +18,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -508,6 +509,7 @@ func (s *AntigravityGatewayService) WriteMappedClaudeError(c *gin.Context, accou
 }
 
 func (s *AntigravityGatewayService) writeMappedClaudeError(c *gin.Context, account *domain.Account, upstreamStatus int, upstreamRequestID string, body []byte) error {
+	gatewayprotocol.MarkClaudeSafeguardError(c, gatewayprotocol.ClaudeAccountPlatform(account), upstreamStatus, body, nil)
 	ops.MarkResponseCommitted(c)
 	upstreamMsg := strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(body))
 	upstreamMsg = upstreamerror.SanitizeUpstreamErrorMessage(upstreamMsg)

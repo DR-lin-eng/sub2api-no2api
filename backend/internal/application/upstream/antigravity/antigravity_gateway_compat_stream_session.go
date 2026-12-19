@@ -11,9 +11,13 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+
+	"github.com/gin-gonic/gin"
 )
 
 type antigravityCompatStreamSession struct {
+	c              *gin.Context
+	model          string
 	processor      *antigravity.StreamingProcessor
 	adapter        antigravityCompatStreamAdapter
 	writer         *gatewayprotocol.AntigravityClientWriter
@@ -52,7 +56,7 @@ func newAntigravityCompatStreamSessionWithLimits(
 	limits antigravityStreamLimits,
 ) *antigravityCompatStreamSession {
 	return &antigravityCompatStreamSession{
-		processor: antigravity.NewStreamingProcessor(model),
+		model: model, processor: antigravity.NewStreamingProcessor(model),
 		adapter:   adapter,
 		writer:    writer,
 		usage:     &domain.ClaudeUsage{},
@@ -115,6 +119,10 @@ func (s *antigravityCompatStreamSession) ConsumeClaudeStreamEvent(event antigrav
 	}
 	if event.Message != nil {
 		mergeAntigravityCompatUsage(s.usage, &event.Message.Usage)
+	}
+	if s.c != nil && gatewayprotocol.IsClaudeModelName(s.model) && converted.Delta != nil && converted.Delta.StopReason == "refusal" {
+		raw, _ := json.Marshal(converted)
+		gatewayprotocol.MarkClaudeRefusalPayload(s.c, domain.PlatformAntigravity, raw, s.usage)
 	}
 	s.emitOrBuffer(converted)
 	return nil
@@ -231,6 +239,9 @@ func (s *antigravityCompatStreamSession) consumeClaudeEvents(data []byte) error 
 }
 
 func (s *antigravityCompatStreamSession) consumeClaudeData(eventType, payload []byte) error {
+	if s.c != nil && gatewayprotocol.IsClaudeModelName(s.model) {
+		gatewayprotocol.MarkClaudeRefusalPayload(s.c, domain.PlatformAntigravity, payload, s.usage)
+	}
 	var event apicompat.AnthropicStreamEvent
 	if json.Unmarshal(payload, &event) != nil {
 		return nil

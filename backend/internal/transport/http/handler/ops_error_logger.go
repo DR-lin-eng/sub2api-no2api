@@ -27,6 +27,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -1899,10 +1900,10 @@ func shouldSkipOpsErrorLog(ctx context.Context, ops *appops.OpsService, message,
 	return false
 }
 
-// shouldSkipOpsErrorLogForCyber：cyber_policy 命中的请求由 recordCyberPolicyIfMarked
-// 统一落一条 status=403 的错误请求，故中间件跳过自身落库，避免双写。
+// Upstream hits and locally blocked sessions have dedicated ops entries.
+// Only suppress a local rejection after its dedicated writer has run.
 func shouldSkipOpsErrorLogForCyber(c *gin.Context) bool {
-	return gatewaycore.GetOpsCyberPolicy(c) != nil
+	return c != nil && (gatewaycore.GetOpsCyberPolicy(c) != nil || c.GetBool(cyberSessionOpsRecordedKey))
 }
 
 // Let the upload timeout interrupt blocked network reads. Upload waits for
@@ -1913,6 +1914,7 @@ func (w *opsCaptureWriter) SetReadDeadline(deadline time.Time) error {
 	}
 	return http.NewResponseController(w.ResponseWriter).SetReadDeadline(deadline)
 }
+
 func (w *opsCaptureWriter) SetWriteDeadline(deadline time.Time) error {
 	if w == nil || w.ResponseWriter == nil {
 		return http.ErrNotSupported

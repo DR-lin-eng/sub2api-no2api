@@ -12,6 +12,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -34,6 +35,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 		return nil, err
 	}
 	markOpenAIVerificationRecommendationFromBody(c, body, resp.StatusCode)
+	markBufferedSafety(c, body, resp.Header.Get("x-request-id"))
 	observer := gatewayprotocol.UpstreamResponseModelObserverFromContext(c)
 	if observer == nil {
 		observer = gatewayprotocol.BeginUpstreamResponseModelObservation(c)
@@ -172,6 +174,7 @@ func (s *OpenAIGatewayService) handleSSEToJSONWithAccount(
 		if denied := openAIEventWorkspaceIPFailure(account, failurePayload, resp.Header); denied != nil {
 			return nil, denied
 		}
+		markOpenAICyberPolicyEvent(c, failurePayload, http.StatusOK, s.parseSSEUsageFromBody(bodyText))
 		if policyErr, handled := writeOpenAIUpstreamPolicyError(c, resp.StatusCode, failurePayload); handled {
 			return nil, policyErr
 		}

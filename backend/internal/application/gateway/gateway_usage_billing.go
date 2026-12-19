@@ -47,6 +47,7 @@ func (s *GatewayService) ResolveUserGroupRateMultiplier(ctx context.Context, use
 // RecordUsageInput 记录使用量的输入参数。
 // 异步 worker 只接收计费所需快照，不能持有 ParsedRequest/RequestBodyRef 这类大请求体引用。
 type RecordUsageInput struct {
+	CyberBlocked       bool
 	Result             *domain.ForwardResult
 	APIKey             *domain.APIKey
 	User               *domain.User
@@ -450,6 +451,7 @@ func (s *GatewayService) RecordUsage(ctx context.Context, input *RecordUsageInpu
 		SessionID:          input.SessionID,
 		RequestPayloadHash: input.RequestPayloadHash,
 		ForceCacheBilling:  input.ForceCacheBilling,
+		CyberBlocked:       input.CyberBlocked,
 		APIKeyService:      input.APIKeyService,
 		QuotaPlatform:      input.QuotaPlatform,
 		ChannelUsageFields: input.ChannelUsageFields,
@@ -503,6 +505,7 @@ func (s *GatewayService) RecordUsageWithLongContext(ctx context.Context, input *
 
 // recordUsageCoreInput 是 recordUsageCore 的公共输入字段，从两种输入结构体中提取。
 type RecordUsageCoreInput struct {
+	CyberBlocked       bool
 	Result             *domain.ForwardResult
 	APIKey             *domain.APIKey
 	User               *domain.User
@@ -996,6 +999,9 @@ func (s *GatewayService) BuildRecordUsageLog(
 		GroupID:                  apiKey.GroupID,
 		SubscriptionID:           optionalSubscriptionID(subscription),
 		CreatedAt:                time.Now(),
+	}
+	if input.CyberBlocked {
+		usageLog.RequestType = domain.RequestTypeCyberBlocked
 	}
 	if result.ImageCount > 0 && (cost == nil || cost.BillingMode != string(domain.BillingModeToken)) {
 		usageLog.RateMultiplier = imageMultiplier

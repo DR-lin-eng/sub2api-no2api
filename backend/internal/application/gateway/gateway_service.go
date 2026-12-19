@@ -33,6 +33,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
+
 	xxhash "github.com/cespare/xxhash/v2"
 	gocache "github.com/patrickmn/go-cache"
 	"github.com/tidwall/gjson"
@@ -400,7 +401,8 @@ func prefetchedStickyAccountIDFromContext(ctx context.Context, groupID *int64) i
 // Error() 保持原字符串以兼容现有日志/检索；调用方应通过 errors.As
 // 提取 RawData 并构造 UpstreamFailoverError.ResponseBody。
 type sseStreamErrorEventError struct {
-	RawData string
+	ObservedUsage *domain.ClaudeUsage
+	RawData       string
 }
 
 func (e *sseStreamErrorEventError) Error() string { return "have error in stream" }

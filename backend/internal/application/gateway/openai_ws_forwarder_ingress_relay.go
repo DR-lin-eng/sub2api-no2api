@@ -14,6 +14,7 @@ import (
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaitiming"
+
 	"github.com/tidwall/gjson"
 )
 
@@ -244,6 +245,9 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*domain.OpenA
 	}
 	if openaiws.OpenAIWSEventShouldParseUsage(eventType) {
 		openaiws.ParseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &r.usage)
+	}
+	if eventType == "response.incomplete" {
+		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(r.c, 200, upstreamMessage, "")
 	}
 	if eventType == "error" || eventType == "response.failed" {
 		if isOpenAIWorkspaceIPEvent(r.account, upstreamMessage) {

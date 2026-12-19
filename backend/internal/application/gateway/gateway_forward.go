@@ -23,6 +23,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -438,6 +439,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 			return nil, fmt.Errorf("upstream request failed: %s", safeErr)
 		}
 
+		if s.claudePolicyResponse(resp, account, reqModel) {
+			return s.HandleErrorResponse(ctx, resp, c, account, reqModel)
+		}
 		// 优先检测thinking block签名错误（400）并重试一次
 		if resp.StatusCode == 400 && !distillation {
 			respBody, readErr := s.readUpstreamErrorBody(resp)
@@ -779,7 +783,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 			_ = resp.Body.Close()
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
-			if s.shouldFailoverOn400(respBody) {
+			if !gatewayprotocol.IsClaudeSafeguardForAccount(account, resp.StatusCode, respBody, reqModel) && s.shouldFailoverOn400(respBody) {
 				upstreamMsg := strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(respBody))
 				upstreamMsg = upstreamerror.SanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
@@ -844,6 +848,17 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 				// overloaded_error 且尚未向客户端写出内容，按 529 走标准
 				// failover；已经写出内容时保持 403 语义，避免破坏流协议。
 				body := []byte(sseErr.RawData)
+				if gatewayprotocol.MarkClaudeSafeguardErrorForAccount(c, account, http.StatusOK, body, sseErr.ObservedUsage, originalModel, mappedModel) {
+					msg := GetOpsCyberPolicy(c).Message
+					if msg == "" {
+						msg = "Request blocked by upstream safeguards"
+					}
+					ops.InternalSetOpsUpstreamError(c, http.StatusBadRequest, msg, "")
+					ops.MarkResponseCommitted(c)
+					writeGatewayErrorResponse(c, http.StatusBadRequest, "invalid_request_error", msg)
+					observed := &streamingResult{usage: sseErr.ObservedUsage}
+					return partialStreamUsageResult(c, resp, observed, originalModel, mappedModel, startTime, err), fmt.Errorf("upstream safeguard rejection")
+				}
 				semanticStatus := http.StatusForbidden
 				if c.Writer.Size() == writerSizeBeforeStream && gjson.GetBytes(body, "error.type").String() == "overloaded_error" {
 					semanticStatus = 529

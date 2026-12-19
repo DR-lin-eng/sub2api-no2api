@@ -19,6 +19,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai_compat"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -740,6 +741,7 @@ func (s *OpenAIGatewayService) HandleChatStreamingResponse(
 			}
 			captureOpenAIResponseServiceTier([]byte(payload), &usage)
 		}
+		markOpenAITerminalSafety(c, strings.TrimSpace(event.Type), []byte(payload), requestID)
 		if strings.TrimSpace(event.Type) == "response.failed" {
 			payloadBytes := []byte(payload)
 			message := extractOpenAISSEErrorMessage(payloadBytes)

@@ -18,6 +18,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
@@ -137,6 +138,9 @@ func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(statusCode i
 		// with a request-scoped 400 instead of retrying this prompt on other accounts.
 		return true
 	}
+	if gatewayprotocol.IsClaudeSafeguardForAccount(nil, statusCode, upstreamBody) {
+		return false
+	}
 	if _, policy := openAIUpstreamPolicyErrorDetails(upstreamBody); policy {
 		return false
 	}
@@ -205,6 +209,20 @@ func (s *OpenAIGatewayService) HandleErrorResponse(
 		writeOpenAIUpstreamClientError(c, resp.StatusCode, body, upstreamMsg)
 		return nil, fmt.Errorf("upstream context window error: %d %s", resp.StatusCode, upstreamMsg)
 	}
+	models := requestedModel
+	if model, _, _ := extractOpenAIRequestMetaFromBody(requestBody); model != "" {
+		models = append(append([]string(nil), models...), model)
+	}
+	if markUpstreamSafety(c, account, resp.StatusCode, body, resp.Header.Get("x-request-id"), models...) {
+		status := GetOpsCyberPolicy(c).UpstreamStatus
+		ops.MarkResponseCommitted(c)
+		ops.InternalSetOpsUpstreamError(c, status, upstreamMsg, "")
+		writeOpenAIUpstreamClientError(c, status, body, upstreamMsg)
+		return nil, fmt.Errorf("upstream safeguard rejection: %d", status)
+	}
+	if err := writeMarkedSafetyRule(c, account, resp.StatusCode, body, nil); err != nil {
+		return nil, err
+	}
 	if gatewayprotocol.IsOpenAIInvalidPromptPolicyError(upstreamMsg, body) {
 		return nil, gatewayprotocol.NewOpenAIUpstreamFailoverError(
 			resp.StatusCode,
@@ -241,6 +259,7 @@ func (s *OpenAIGatewayService) HandleErrorResponse(
 	}
 	if account != nil && account.Platform == domain.PlatformGrok && grokupstream.IsGrokContentPolicyRejection(resp.StatusCode, body) {
 		clientMsg := grokupstream.GrokContentPolicyClientMessage(body)
+		gatewayprotocol.MarkOpsOpenAISafety(c, gatewayprotocol.OpenAISafetyMark{UpstreamStatus: resp.StatusCode, Code: "content_policy_violation", Category: "openai_safety:content_policy", Message: clientMsg, UpstreamRequestID: resp.Header.Get("x-request-id")})
 		ops.InternalSetOpsUpstreamError(c, resp.StatusCode, clientMsg, ops.TruncateString(string(body), 2048))
 		gatewayprotocol.WriteOpenAIPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 		ops.MarkResponseCommitted(c)
@@ -479,6 +498,16 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		writeError(c, resp.StatusCode, "invalid_request_error", upstreamMsg)
 		return nil, fmt.Errorf("upstream context window error: %d %s", resp.StatusCode, upstreamMsg)
 	}
+	if markUpstreamSafety(c, account, resp.StatusCode, body, resp.Header.Get("x-request-id"), requestedModel...) {
+		status := GetOpsCyberPolicy(c).UpstreamStatus
+		ops.MarkResponseCommitted(c)
+		ops.InternalSetOpsUpstreamError(c, status, upstreamMsg, "")
+		writeError(c, status, "invalid_request_error", upstreamMsg)
+		return nil, fmt.Errorf("upstream safeguard rejection: %d", status)
+	}
+	if err := writeMarkedSafetyRule(c, account, resp.StatusCode, body, writeError); err != nil {
+		return nil, err
+	}
 	if gatewayprotocol.IsOpenAIInvalidPromptPolicyError(upstreamMsg, body) {
 		return nil, gatewayprotocol.NewOpenAIUpstreamFailoverError(resp.StatusCode, resp.Header, body, upstreamMsg, false)
 	}
@@ -526,6 +555,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	}
 	if account != nil && account.Platform == domain.PlatformGrok && grokupstream.IsGrokContentPolicyRejection(resp.StatusCode, body) {
 		clientMsg := grokupstream.GrokContentPolicyClientMessage(body)
+		gatewayprotocol.MarkOpsOpenAISafety(c, gatewayprotocol.OpenAISafetyMark{UpstreamStatus: resp.StatusCode, Code: "content_policy_violation", Category: "openai_safety:content_policy", Message: clientMsg, UpstreamRequestID: resp.Header.Get("x-request-id")})
 		ops.InternalSetOpsUpstreamError(c, resp.StatusCode, clientMsg, ops.TruncateString(string(body), 2048))
 		ops.MarkResponseCommitted(c)
 		writeError(c, http.StatusForbidden, "invalid_request_error", clientMsg)
@@ -627,4 +657,27 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 
 	writeError(c, resp.StatusCode, errType, upstreamMsg)
 	return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
+}
+
+// A configured client-facing rewrite may change the response, but not the
+// audit category. Hard cyber and Claude blocks keep their own protocol writer.
+func writeMarkedSafetyRule(c *gin.Context, account *domain.Account, statusCode int, body []byte, writeError compatErrorWriter) error {
+	if gatewayprotocol.GetOpsOpenAISafety(c) == nil || GetOpsCyberPolicy(c) != nil {
+		return nil
+	}
+	platform, fallback := domain.PlatformOpenAI, "upstream_error"
+	if writeError != nil && account != nil {
+		platform, fallback = account.Platform, "api_error"
+	}
+	status, typ, msg, ok := errorpolicy.ApplyErrorPassthroughRule(c, platform, statusCode, body, http.StatusBadGateway, fallback, "Upstream request failed")
+	if !ok {
+		return nil
+	}
+	ops.MarkResponseCommitted(c)
+	if writeError != nil {
+		writeError(c, status, typ, msg)
+	} else if !writeOpenAIResponsesErrorAfterKeepalive(c, status, typ, msg) {
+		c.JSON(status, gin.H{"error": gin.H{"type": typ, "message": msg}})
+	}
+	return fmt.Errorf("upstream error: %d (passthrough rule matched)", statusCode)
 }

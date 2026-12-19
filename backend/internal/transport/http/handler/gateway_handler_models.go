@@ -7,14 +7,17 @@ import (
 	"net/http"
 	"strings"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -24,12 +27,17 @@ import (
 // Falls back to default models if no whitelist is configured
 func (h *GatewayHandler) Models(c *gin.Context) {
 	apiKey, _ := middleware2.GetAPIKeyFromContext(c)
+	ctx := c.Request.Context()
+	if forced, ok := middleware2.GetForcePlatformFromContext(c); ok && strings.TrimSpace(forced) != "" {
+		ctx = context.WithValue(ctx, ctxkey.ForcePlatform, strings.TrimSpace(forced))
+		c.Request = c.Request.WithContext(ctx)
+	}
 	if apiKey != nil && len(apiKey.GroupBindings) > 0 {
 		bindings := domain.EligibleAPIKeyGroupBindings(apiKey)
 		if len(bindings) != 1 || len(apiKey.GroupBindings) > 1 {
 			models, platform := h.apiKeyBindingsAvailableModels(c.Request.Context(), bindings)
 			if forcedPlatform, ok := middleware2.GetForcePlatformFromContext(c); ok && strings.TrimSpace(forcedPlatform) != "" {
-				platform = forcedPlatform
+				platform = strings.TrimSpace(forcedPlatform)
 			}
 			writeModelsList(c, platform, models)
 			return
@@ -44,7 +52,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		platform = apiKey.Group.Platform
 	}
 	if forcedPlatform, ok := middleware2.GetForcePlatformFromContext(c); ok && strings.TrimSpace(forcedPlatform) != "" {
-		platform = forcedPlatform
+		platform = strings.TrimSpace(forcedPlatform)
 	}
 
 	if platform == domain.PlatformOpenAI && apiKey != nil && apiKey.Group.HasPinnedManifest() {
@@ -66,6 +74,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		servePinnedCatalog(c, h.openAIGatewayService, apiKey.Group, false, h.maxAccountSwitches)
 		return
 	}
+	filter := h.gatewayService.ChannelModelFilter(ctx, groupID)
 	if platform == domain.PlatformComposite {
 		availableModels := h.compositeAvailableModels(c.Request.Context(), groupID, true)
 		if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
@@ -73,19 +82,19 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 			if len(source) == 0 {
 				source = defaultModelIDsForPlatform(domain.PlatformComposite)
 			}
-			writeAllowlistedModelsList(c, domain.PlatformComposite, apiKey.Group.ModelAllowlist.FilterForListing(source))
+			writeAllowlistedModelsList(c, domain.PlatformComposite, filter.FilterIDs(apiKey.Group.ModelAllowlist.FilterForListing(source)))
 			return
 		}
 		if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
 			availableModels = filterModelsByCustomList(availableModels, defaultModelIDsForPlatform(domain.PlatformComposite), apiKey.Group.ModelsListConfig.Models)
-			writeCustomModelsList(c, domain.PlatformComposite, availableModels)
+			writeCustomModelsList(c, domain.PlatformComposite, filter.FilterIDs(availableModels))
 			return
 		}
 		if len(availableModels) > 0 {
-			writeModelsList(c, domain.PlatformComposite, availableModels)
+			writeModelsList(c, domain.PlatformComposite, filter.FilterIDs(availableModels))
 			return
 		}
-		writeModelsList(c, domain.PlatformComposite, defaultModelIDsForPlatform(domain.PlatformComposite))
+		writeModelsList(c, domain.PlatformComposite, filter.FilterIDs(defaultModelIDsForPlatform(domain.PlatformComposite)))
 		return
 	}
 
@@ -93,7 +102,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 	availableModels := h.gatewayService.GetAvailableModels(c.Request.Context(), groupID, platform)
 	if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
 		source := modelListingSource(platform, availableModels, defaultModelIDsForPlatform(platform))
-		writeAllowlistedModelsList(c, platform, apiKey.Group.ModelAllowlist.FilterForListing(source))
+		writeAllowlistedModelsList(c, platform, filter.FilterIDs(apiKey.Group.ModelAllowlist.FilterForListing(source)))
 		return
 	}
 	if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
@@ -102,43 +111,43 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 			fallbackModels = nil
 		}
 		availableModels = filterModelsByCustomList(customModelsListSource(platform, availableModels, fallbackModels), fallbackModels, apiKey.Group.ModelsListConfig.Models)
-		writeCustomModelsList(c, platform, availableModels)
+		writeCustomModelsList(c, platform, filter.FilterIDs(availableModels))
 		return
 	}
 
 	if len(availableModels) > 0 || (platform == domain.PlatformOpenAI && availableModels != nil) {
-		writeModelsList(c, platform, availableModels)
+		writeModelsList(c, platform, filter.FilterIDs(availableModels))
 		return
 	}
 
 	// Fallback to default models
 	if platform == domain.PlatformOpenAI {
-		writeModelsListResponse(c, openai.DefaultModels)
+		writeModelsListResponse(c, filterDefaultModels(openai.DefaultModels, filter, func(m openai.Model) string { return m.ID }))
 		return
 	}
 
 	if platform == domain.PlatformGemini {
-		writeModelsListResponse(c, geminicli.DefaultModels)
+		writeModelsListResponse(c, filterDefaultModels(geminicli.DefaultModels, filter, func(m geminicli.Model) string { return m.ID }))
 		return
 	}
 	if platform == domain.PlatformTypeSafe {
-		writeModelsList(c, platform, []string{"jev-latest"})
+		writeModelsList(c, platform, filter.FilterIDs([]string{"jev-latest"}))
 		return
 	}
 	if platform == domain.PlatformGrok {
-		writeGrokModelsList(c, xai.DefaultModelIDs())
+		writeGrokModelsList(c, filter.FilterIDs(xai.DefaultModelIDs()))
 		return
 	}
 	if platform == domain.PlatformMultimodal {
-		writeModelsList(c, platform, defaultModelIDsForPlatform(platform))
+		writeModelsList(c, platform, filter.FilterIDs(defaultModelIDsForPlatform(platform)))
 		return
 	}
 	if domain.IsCNProvider(platform) || platform == domain.PlatformOllamaCloud {
-		writeModelsList(c, platform, defaultModelIDsForPlatform(platform))
+		writeModelsList(c, platform, filter.FilterIDs(defaultModelIDsForPlatform(platform)))
 		return
 	}
 
-	writeModelsListResponse(c, claude.DefaultModels)
+	writeModelsListResponse(c, filterDefaultModels(claude.DefaultModels, filter, func(m claude.Model) string { return m.ID }))
 }
 
 func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bindings []domain.APIKeyRuntimeGroupBinding) ([]string, string) {
@@ -178,7 +187,7 @@ func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bind
 			fallback := defaultModelIDsForPlatform(group.Platform)
 			groupModels = group.ModelAllowlist.FilterForListing(modelListingSource(group.Platform, groupModels, fallback))
 		}
-		for _, model := range groupModels {
+		for _, model := range h.gatewayService.ChannelModelFilter(ctx, &groupID).FilterIDs(groupModels) {
 			model = strings.TrimSpace(model)
 			if model == "" {
 				continue
@@ -585,10 +594,11 @@ func mergeModelIDs(primary, secondary []string) []string {
 // GET /antigravity/models
 func (h *GatewayHandler) AntigravityModels(c *gin.Context) {
 	models := antigravity.DefaultModels()
-	if apiKey, ok := middleware2.GetAPIKeyFromContext(c); ok && apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
+	if apiKey, ok := middleware2.GetAPIKeyFromContext(c); ok && apiKey != nil && apiKey.Group != nil {
+		filter := h.gatewayService.ChannelModelFilter(context.WithValue(c.Request.Context(), ctxkey.ForcePlatform, domain.PlatformAntigravity), &apiKey.Group.ID)
 		filtered := make([]antigravity.ClaudeModel, 0, len(models))
 		for _, model := range models {
-			if apiKey.Group.ModelAllowlist.Allows(model.ID) {
+			if (!apiKey.Group.ModelAllowlistEnabled() || apiKey.Group.ModelAllowlist.Allows(model.ID)) && (filter == nil || filter(model.ID)) {
 				filtered = append(filtered, model)
 			}
 		}
@@ -609,4 +619,17 @@ func cloneAPIKeyWithGroup(apiKey *domain.APIKey, group *domain.Group) *domain.AP
 	cloned.GroupID = &groupID
 	cloned.Group = group
 	return &cloned
+}
+
+func filterDefaultModels[T any](models []T, filter gatewaycore.ChannelModelFilter, id func(T) string) []T {
+	if filter == nil {
+		return models
+	}
+	out := make([]T, 0, len(models))
+	for _, model := range models {
+		if filter(id(model)) {
+			out = append(out, model)
+		}
+	}
+	return out
 }

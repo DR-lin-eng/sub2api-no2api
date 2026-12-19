@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -194,6 +196,11 @@ func StreamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 			if !ok {
 				// 上游完成，发送结束事件
 				finalEvents, agUsage := processor.Finish()
+				if IsClaudeModelName(originalModel) && bytes.Contains(finalEvents, []byte("refusal")) {
+					ForEachOpenAISSEDataPayload(string(finalEvents), func(payload []byte) {
+						MarkClaudeRefusalPayload(c, domain.PlatformAntigravity, payload, convertUsage(agUsage))
+					})
+				}
 				if len(finalEvents) > 0 {
 					cw.Write(finalEvents)
 				} else if !processor.MessageStartSent() && !cw.Disconnected() {

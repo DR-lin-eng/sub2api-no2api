@@ -15,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -48,10 +49,6 @@ func (h *GatewayHandler) forwardMessagesWithGroupFallback(c *gin.Context, req *m
 // forwardMessagesInGroup returns a new key only when fallback-group admission succeeds.
 func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesRequest, session messagesSession, group messagesBillingGroup, sessionLeases *gatewaycore.SessionSlotLeases) *domain.APIKey {
 	poolDenials := newCompositePoolPlatformDenials()
-	if compositePoolAttemptPolicyApplies(c, group.key) && h.rejectCompositePoolCyberSessionBlocked(c, group.key, req.body, req.model, cyberBlockFormatAnthropic) {
-		return nil
-	}
-
 	schedulingCtx := c.Request.Context()
 	schedulingGroupID := group.key.GroupID
 	fs := NewFailoverState(h.maxAccountSwitches, session.bound)
@@ -184,6 +181,11 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		sticky.Admit(c.Request.Context(), selection)
 		result, writerSizeBeforeForward, err, sent := h.sendMessagesAttempt(c, &attemptReq, session, account, attemptParsedReq, fs, accountRelease)
 		req.streamStarted = attemptReq.streamStarted
+		if attemptReq.delegatedForward {
+			h.recordDelegatedCyberPolicyIfMarked(attemptReq.forwardCtx, c, group.key, account, group.subscription, req.model, req.body, err != nil && attemptReq.delegatedOpenAIResult == nil, attemptReq.mapping)
+		} else {
+			result = h.recordGatewaySafety(c, group.key, account, group.subscription, req.model, req.body, attemptReq.mapping, result, err, req.stream)
+		}
 		req.drain.noteForward(account, result, err)
 		if !sent {
 			return nil
@@ -398,7 +400,7 @@ func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesReques
 		}
 		req.delegatedOpenAIResult, err = h.openAIGatewayService.ForwardAsAnthropic(requestCtx, c, account, attemptBody, "", "")
 		result = adaptOpenAIForwardResultToForwardResult(req.delegatedOpenAIResult)
-		h.recordDelegatedCyberPolicyIfMarked(requestCtx, c, req.key, account, nil, req.model, attemptBody, err != nil, req.mapping)
+
 	} else if account.Platform == domain.PlatformAntigravity && account.Type != domain.AccountTypeAPIKey {
 		result, err = h.antigravityGatewayService.Forward(requestCtx, c, account, attemptBody, session.bound)
 	} else {

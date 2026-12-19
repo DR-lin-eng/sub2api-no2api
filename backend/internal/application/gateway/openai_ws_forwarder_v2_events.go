@@ -13,6 +13,7 @@ import (
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -136,6 +137,9 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 		return false, err
 	}
 
+	if eventType == "response.incomplete" {
+		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(r.c, 200, message, "")
+	}
 	if eventType == "error" || eventType == "response.failed" {
 		markOpenAICyberPolicyEvent(r.c, message, http.StatusOK, r.usage)
 	}

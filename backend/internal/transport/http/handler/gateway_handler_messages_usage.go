@@ -9,6 +9,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -67,9 +68,11 @@ func (h *GatewayHandler) submitMessagesUsage(c *gin.Context, req *messagesReques
 	quotaPlatform := gatewaycore.QuotaPlatform(quotaCtx, apiKey)
 	sessionID := gatewaycore.ExtractClientSessionID(c)
 	channelUsageFields := clientRequestedUsageFields(c, channelMapping, reqModel, usageResult.UpstreamModel)
+	cyber := gatewaycore.GetOpsCyberPolicy(c) != nil
 	h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
 		if err := h.gatewayService.RecordUsage(ctx, &gatewaycore.RecordUsageInput{
 			Result:             usageResult,
+			CyberBlocked:       cyber,
 			QuotaPlatform:      quotaPlatform,
 			APIKey:             apiKey,
 			User:               apiKey.User,

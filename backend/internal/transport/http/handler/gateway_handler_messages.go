@@ -14,6 +14,7 @@ import (
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -83,6 +84,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	}
 	if decision := h.checkSecurityAudit(c, req.log, apiKey, subject, domain.ContentModerationProtocolAnthropicMessages, req.model, req.body); decision != nil && !decision.AllowNextStage {
 		h.anthropicSecurityAuditError(c, decision)
+		return
+	}
+	if h.rejectCompositePoolCyberSessionBlocked(c, apiKey, req.body, req.model, cyberBlockFormatAnthropic) {
 		return
 	}
 	// 绑定错误透传服务，允许 service 层在非 failover 错误场景复用规则。

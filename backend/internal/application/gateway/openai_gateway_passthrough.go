@@ -14,6 +14,7 @@ import (
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -520,7 +521,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 
 		// Retry account failures before committing downstream output. Deterministic
 		// request errors are returned directly without exhausting the account pool.
-		if shouldFailoverOpenAIPassthroughResponse(account, resp.StatusCode, probeBody) {
+		if !markUpstreamSafety(c, account, resp.StatusCode, probeBody, resp.Header.Get("x-request-id"), reqModel) && gatewayprotocol.GetOpsOpenAISafety(c) == nil && shouldFailoverOpenAIPassthroughResponse(account, resp.StatusCode, probeBody) {
 			return nil, s.handleFailoverErrorResponsePassthrough(ctx, resp, c, account, body, probeBody)
 		}
 		return nil, s.handleErrorResponsePassthrough(ctx, resp, c, account, body, probeBody)

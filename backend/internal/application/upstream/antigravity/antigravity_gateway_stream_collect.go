@@ -14,6 +14,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -25,7 +26,11 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponse(
 	startTime time.Time,
 	originalModel string,
 ) ([]byte, *gatewayprotocol.AntigravityStreamResult, error) {
-	return s.collectClaudeStreamResponseWithLimitsAndObserver(c, resp, startTime, originalModel, defaultAntigravityStreamLimits())
+	body, result, err := s.collectClaudeStreamResponseWithLimitsAndObserver(c, resp, startTime, originalModel, defaultAntigravityStreamLimits())
+	if err == nil && result != nil && gatewayprotocol.IsClaudeModelName(originalModel) {
+		gatewayprotocol.MarkClaudeRefusalPayload(c, domain.PlatformAntigravity, body, result.Usage)
+	}
+	return body, result, err
 }
 
 func (s *AntigravityGatewayService) collectClaudeStreamResponseWithLimits(
@@ -190,5 +195,6 @@ func (s *AntigravityGatewayService) finishCollectedClaudeStream(
 		CacheReadInputTokens:     antigravityUsage.CacheReadInputTokens,
 		ImageOutputTokens:        antigravityUsage.ImageOutputTokens,
 	}
+
 	return claudeResp, &gatewayprotocol.AntigravityStreamResult{Usage: usage, FirstTokenMs: firstTokenMs}, nil
 }

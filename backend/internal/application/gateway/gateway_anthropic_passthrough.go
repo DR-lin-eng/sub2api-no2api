@@ -22,6 +22,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -141,6 +142,9 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 			return nil, fmt.Errorf("upstream request failed: %s", safeErr)
 		}
 
+		if s.claudePolicyResponse(resp, account, input.RequestModel) {
+			return s.HandleErrorResponse(ctx, resp, c, account, input.RequestModel)
+		}
 		// 透传分支禁止 400 请求体降级重试（该重试会改写请求体）
 		if resp.StatusCode >= 400 && resp.StatusCode != 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 			if attempt < maxRetryAttempts {
@@ -493,6 +497,10 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 	// expose headers, comments or pings from a rejected upstream attempt.
 	var event anthropicPassthroughEvent
 	fail := func(payload []byte, empty bool) error {
+		if !empty && gatewayprotocol.MarkClaudeSafeguardErrorForAccount(c, account, http.StatusOK, payload, usage, model) {
+			ops.InternalSetOpsUpstreamError(c, http.StatusBadRequest, gatewayprotocol.GetOpsCyberPolicy(c).Message, "")
+			return nil
+		}
 		status := anthropicPassthroughStreamErrorStatus(payload)
 		canFailover := s.shouldFailoverUpstreamError(status)
 		policy := canFailover || status == http.StatusPaymentRequired
@@ -532,6 +540,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 					firstTokenMs = &ms
 				}
 				s.parseSSEUsagePassthrough(data, usage)
+				gatewayprotocol.MarkNativeAnthropicRefusalOrSafety(c, account.Platform, []byte(data), usage, model)
 			}
 		}
 		for _, line := range event.lines {
@@ -749,6 +758,7 @@ func (s *GatewayService) handleNonStreamingResponseAnthropicAPIKeyPassthrough(
 	}
 
 	usage := parseClaudeUsageFromResponseBody(body)
+	gatewayprotocol.MarkNativeAnthropicRefusalOrSafety(c, account.Platform, body, usage)
 	if IsForceCacheBilling(ctx) && usage.InputTokens > 0 {
 		body, err = classifyAnthropicResponseInputAsCacheRead(body, usage)
 		if err != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -216,7 +217,8 @@ func TestRedactContentModerationSecrets_LongHexAndTokens(t *testing.T) {
 	require.NotContains(t, out, "cf5bbdc4cd508f3aaf0d2070d529d4a4ac29099f8ecc357f696df28e1df91554")
 	require.NotContains(t, out, "abc123456789xyz")
 	require.NotContains(t, out, "eyJhbGciOiJIUzI1NiJ9")
-	require.NotContains(t, out, "https://example.com/private/path")
+	require.Contains(t, out, "https://example.com/private/path?token=[已脱敏]")
+	require.NotContains(t, out, "abc123")
 	require.Contains(t, out, "[已脱敏]")
 }
 

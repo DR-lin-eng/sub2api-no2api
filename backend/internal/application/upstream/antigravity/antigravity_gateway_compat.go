@@ -16,6 +16,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -437,6 +438,9 @@ func (s *AntigravityGatewayService) handleAntigravityCompatHTTPError(
 	resp *http.Response,
 ) error {
 	body := s.readUpstreamErrorBody(resp)
+	if gatewayprotocol.MarkClaudeSafeguardErrorForAccount(c, account, resp.StatusCode, body, nil, call.request.originalModel) {
+		return s.writeMappedAntigravityCompatError(c, account, resp.StatusCode, resp.Header.Get("x-request-id"), body)
+	}
 	s.handleUpstreamErrorAfterRetryLoop(
 		ctx,
 		c,

@@ -14,6 +14,7 @@ import (
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -50,6 +51,9 @@ func stripOpenAILegacyResponsesBeta(headers http.Header) {
 }
 
 func shouldFailoverOpenAIPassthroughResponse(account *domain.Account, statusCode int, responseBody []byte) bool {
+	if gatewayprotocol.IsClaudeSafeguardForAccount(account, statusCode, responseBody) {
+		return false
+	}
 	if statusCode < http.StatusBadRequest {
 		return false
 	}
@@ -274,6 +278,11 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 	body := s.redactAgentIdentitySensitiveBody(ctx, account, responseBody)
 	MarkOpenAIVerificationRecommendation(c, body, resp.StatusCode)
 
+	if markUpstreamSafety(c, account, resp.StatusCode, body, resp.Header.Get("x-request-id"), model) {
+		status := GetOpsCyberPolicy(c).UpstreamStatus
+		writeOpenAIPassthroughErrorEnvelope(c, status, resp.Header, GetOpsCyberPolicy(c).Message)
+		return fmt.Errorf("upstream safeguard rejection: %d", status)
+	}
 	if policyErr, handled := writeOpenAIUpstreamPolicyError(c, resp.StatusCode, body); handled {
 		return policyErr
 	}
@@ -292,7 +301,7 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 	logOpenAIInstructionsRequiredDebug(ctx, c, account, resp.StatusCode, upstreamMsg, requestBody, body)
 	// Policy rejections and context overflow do not affect account health.
 	contextWindowClientError := resp.StatusCode == http.StatusBadRequest && gatewayprotocol.IsOpenAIContextWindowError(upstreamMsg, body)
-	if !contextWindowClientError {
+	if !contextWindowClientError && gatewayprotocol.GetOpsOpenAISafety(c) == nil {
 		reqModel, _, _ := extractOpenAIRequestMetaFromBody(requestBody)
 		canonicalModel := strings.TrimSpace(reqModel)
 		_ = s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, canonicalModel)
