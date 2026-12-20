@@ -15,7 +15,7 @@
           <div class="flex items-center gap-2">
             <span :class="['inline-block h-3 w-3 rounded-full', colorMap[method.type] || 'bg-gray-400']"></span>
             <span class="text-sm text-gray-700 dark:text-gray-300">
-              {{ t('payment.methods.' + method.type, method.type) }}
+              {{ paymentMethodLabel(t, method.type) }}
             </span>
           </div>
           <div class="space-y-1 text-right">
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { paymentMethodLabel } from '@/features/billing/paymentLocale'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CurrencyAmounts, CurrencyAwarePaymentMethodStats } from '@/features/billing/paymentContracts'

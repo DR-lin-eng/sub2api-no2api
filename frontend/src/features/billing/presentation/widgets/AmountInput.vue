@@ -55,14 +55,15 @@
       </label>
       <div class="relative">
         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-dark-500">
-          $
+          {{ currencySymbol(currency) }}
         </span>
         <input
           type="text"
           inputmode="decimal"
           :value="customText"
           :placeholder="placeholderText"
-          class="input w-full py-3 pl-8 pr-4"
+          class="input w-full py-3 pr-4"
+          :class="currencySymbol(currency).length > 1 ? 'pl-14' : 'pl-8'"
           @input="handleInput"
         />
       </div>
@@ -75,7 +76,7 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { RechargeBonusTier } from '@/features/billing/paymentContracts'
 import { formatRechargeBonusNumber, quoteRechargeBonus, type RechargeBonusMode } from '@/features/billing/rechargeBonus'
-import { formatPaymentAmount } from '@/features/billing/paymentDisplay'
+import { currencySymbol, formatPaymentAmount } from '@/features/billing/paymentDisplay'
 
 const props = withDefaults(defineProps<{
   amounts?: number[]

@@ -99,6 +99,7 @@ import Icon from '@/common/widgets/icons/Icon.vue'
 import ProviderCard from './ProviderCard.vue'
 import type { ProviderInstance } from '@/features/billing/paymentContracts'
 import type { TypeOption } from '../providerConfigSignals'
+import { isCryptoProvider } from '@/features/billing/cryptoPayments'
 import { getAvailableTypes } from '../providerConfigSignals'
 
 const props = defineProps<{
@@ -141,6 +142,7 @@ function isEnabled(providerKey: string): boolean {
 }
 
 function getTypes(providerKey: string): TypeOption[] {
+  if (isCryptoProvider(providerKey)) return []
   return getAvailableTypes(providerKey, props.allPaymentTypes, props.redirectLabel)
     .map(opt => opt.label === opt.value
       ? { ...opt, label: t(`payment.methods.${opt.value}`, opt.value) }

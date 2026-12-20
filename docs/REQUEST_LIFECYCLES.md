@@ -685,6 +685,10 @@ sequenceDiagram
 
 跨功能 UI 位于 `frontend/src/common/`，Router、网络、i18n 和共享 Store 位于 `frontend/src/core/`。管理端路由按需加载 `adminAccounts`、`adminSettings`、`adminOps`。账号弹窗和非默认设置标签在首次挂载时下载，切换回已访问的标签时保留输入。
 
+### 虚拟货币充值与订阅
+
+`payment_crypto_config.go` 根据实例确定支付方式、法币和手续费。下单在事务外核对交易所账号并取得 CoinLore 或固定汇率。用户与商户限额锁定后，`payment_crypto_reservation.go` 对同一收款目标串行分配精确币量，订单快照单独保存十进制币量和汇率。自有钱包和交易所账号按原订单时窗只读查账，BEpusdt 和 Binance Pay 商户通知走原实例验签、查单。只有与快照一致的收款才能通过 `payment_confirmation.go` 和数据库唯一索引进入原有履约流程。配置和升级见[虚拟货币收款](PAYMENT_CN.md#虚拟货币收款)。
+
 ### 易支付异步支付
 
 EasyPay 的 `async` 选项通过服务端 `mapi.php` 创建订单，前端接收返回的扫码串或收银台地址。原有 `popup` 继续使用 `submit.php`，`qrcode` 和历史 API 模式也保持原行为，管理员可手动切换。各模式的异步通知均由 `payment_webhook_handler.go` 验签后交给 `payment_confirmation.go`，在本地金额和实例校验后查上游确认，再由 `payment_fulfillment.go` 幂等充值；同步跳转页不决定到账。首次收款同时受 `expires_at + 30 分钟` 限制，包含未收款的创建失败订单。超过窗口的支付先持久化审计再 ACK；存储或原商户配置异常保留可重试响应。查单与迟到创建响应不会改写已收款订单的流水或履约锁。详见 [支付配置](PAYMENT_CN.md)。

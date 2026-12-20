@@ -30,12 +30,20 @@ func (s *PaymentService) GetWebhookProvider(ctx context.Context, providerKey, ou
 // Official WeChat Pay may require multiple candidates because the callback body
 // cannot be bound to a merchant before decryption.
 func (s *PaymentService) GetWebhookProviders(ctx context.Context, providerKey, outTradeNo string) ([]payment.Provider, error) {
+	if payment.IsCryptoProvider(providerKey) && outTradeNo == "" {
+		return nil, payment.ErrProviderNotFound
+	}
 	if outTradeNo != "" {
 		order, err := s.entClient.PaymentOrder.Query().Where(paymentorder.OutTradeNo(outTradeNo)).Only(ctx)
 		if err != nil && !dbent.IsNotFound(err) {
 			return nil, fmt.Errorf("look up webhook order provider: %w", err)
 		}
 		if err == nil {
+			if payment.IsCryptoProvider(providerKey) || payment.IsCryptoProvider(psStringValue(order.ProviderKey)) {
+				if psStringValue(order.ProviderKey) != providerKey || !psHasPinnedProviderInstance(order) {
+					return nil, payment.ErrProviderNotFound
+				}
+			}
 			if psHasPinnedProviderInstance(order) {
 				prov, err := s.getPinnedOrderProvider(ctx, order)
 				if err != nil {
@@ -69,6 +77,9 @@ func (s *PaymentService) GetWebhookProviders(ctx context.Context, providerKey, o
 		}
 	}
 
+	if payment.IsCryptoProvider(providerKey) {
+		return nil, payment.ErrProviderNotFound
+	}
 	if strings.TrimSpace(providerKey) == payment.TypeWxpay {
 		return s.getEnabledWebhookProvidersByKey(ctx, providerKey)
 	}

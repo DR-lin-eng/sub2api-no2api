@@ -6,10 +6,11 @@
 | --- | --- |
 | `types.go`, `currency.go`, `amount.go`, `fee.go` | 支付值对象与金额规则 |
 | `recharge_bonus.go` | 默认关闭的充值优惠、最多 20 档阶梯校验、币种精度和实付/赠送报价 |
-| `crypto.go` | 支付配置敏感字段保护 |
+| `crypto.go`, `crypto_credentials.go` | 商户配置加密与新渠道的旧版读取保护 |
+| `crypto_payment.go` | 加密货币的计价、币种、网络、商户和订单报价 |
 | `registry.go`, `load_balancer.go` | provider 注册和实例选择 |
 | `budget.go` | 商户报价预留、UTC 日占用与硬性单笔/日限额规则 |
-| `provider/` | Stripe、支付宝、微信、Airwallex、易支付适配器 |
+| `provider/` | Stripe、支付宝、微信、Airwallex、易支付、钱包、交易所和币安商户适配器 |
 | `usecase/` | 订单、确认、履约、退款、恢复与到期清理 |
 | `wire.go` | 模块 provider 集合 |
 

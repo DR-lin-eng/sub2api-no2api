@@ -40,7 +40,7 @@
         <div>
           <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.paymentMethod') }}</p>
           <p class="text-sm text-gray-700 dark:text-gray-300">
-            {{ t('payment.methods.' + order.payment_type, order.payment_type) }}
+            {{ paymentMethodLabel(t, order.payment_type) }}
           </p>
         </div>
         <div>
@@ -118,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import { paymentMethodLabel } from '@/features/billing/paymentLocale'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
@@ -165,7 +166,7 @@ const emit = defineEmits<{
 }>()
 
 function canRefund(order: PaymentOrder): boolean {
-  return canRefundStatus(order.status)
+  return !order.crypto_quote && canRefundStatus(order.status)
 }
 
 function formatDateTime(dateStr: string): string {

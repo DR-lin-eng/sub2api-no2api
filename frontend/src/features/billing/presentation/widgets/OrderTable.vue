@@ -16,6 +16,7 @@
         </template>
         <template #cell-pay_amount="{ value, row }">
           <div class="text-sm">
+            <p v-if="row.crypto_quote" class="font-semibold tabular-nums">{{ row.crypto_quote.amount }} {{ row.crypto_quote.asset }}</p>
             <span class="font-medium text-gray-900 dark:text-white">{{ paymentAmountSymbol(row) }}{{ value.toFixed(2) }}</span>
             <span v-if="row.fee_rate > 0" class="ml-1 text-xs text-gray-400" :title="t('payment.orders.fee') + ': ' + row.fee_rate + '%'">
               ({{ t('payment.orders.fee') }} {{ row.fee_rate }}%)
@@ -29,7 +30,7 @@
           </div>
         </template>
         <template #cell-payment_type="{ value }">
-          <span class="text-sm text-gray-700 dark:text-gray-300">{{ t('payment.methods.' + value, value) }}</span>
+          <span class="text-sm text-gray-700 dark:text-gray-300">{{ paymentMethodLabel(t, value) }}</span>
         </template>
         <template #cell-status="{ value }">
           <OrderStatusBadge :status="value" />
@@ -52,6 +53,7 @@
 </template>
 
 <script setup lang="ts">
+import { paymentMethodLabel } from '@/features/billing/paymentLocale'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PaymentOrder } from '@/features/billing/paymentContracts'

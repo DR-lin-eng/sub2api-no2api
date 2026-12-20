@@ -35,6 +35,9 @@ func (s *PaymentConfigService) GetAvailableMethodLimits(ctx context.Context) (*M
 		ml := pcAggregateMethodLimits(pt, insts)
 		ml.DisplayName = s.pcAggregateMethodDisplayName(pt, insts)
 		ml.Currency = currency
+		if !s.decorateCryptoMethod(&ml, insts) {
+			continue
+		}
 		resp.Methods[ml.PaymentType] = ml
 	}
 	resp.GlobalMin, resp.GlobalMax = pcComputeGlobalRange(resp.Methods)
@@ -87,6 +90,9 @@ func (s *PaymentConfigService) GetMethodLimits(ctx context.Context, types []stri
 	for _, pt := range types {
 		var matching []*dbent.PaymentProviderInstance
 		for _, inst := range instances {
+			if payment.IsCryptoMethod(pt) && !payment.IsCryptoProvider(inst.ProviderKey) {
+				continue
+			}
 			if payment.InstanceSupportsType(inst.SupportedTypes, pt) {
 				matching = append(matching, inst)
 			}
@@ -98,6 +104,9 @@ func (s *PaymentConfigService) GetMethodLimits(ctx context.Context, types []stri
 		ml := pcAggregateMethodLimits(pt, matching)
 		ml.DisplayName = s.pcAggregateMethodDisplayName(pt, matching)
 		ml.Currency = currency
+		if !s.decorateCryptoMethod(&ml, matching) {
+			continue
+		}
 		result = append(result, ml)
 	}
 	return result, nil
@@ -159,7 +168,7 @@ func (s *PaymentConfigService) pcInstancePaymentCurrency(inst *dbent.PaymentProv
 	}
 	cfg := map[string]string{}
 	if s != nil {
-		decrypted, err := s.decryptConfig(inst.Config)
+		decrypted, err := s.decryptInstanceConfig(inst)
 		if err == nil && decrypted != nil {
 			cfg = decrypted
 		}
@@ -192,7 +201,7 @@ func (s *PaymentConfigService) pcInstanceEasyPayCustomMethodDisplayName(inst *db
 	}
 	cfg := map[string]string{}
 	if s != nil {
-		decrypted, err := s.decryptConfig(inst.Config)
+		decrypted, err := s.decryptInstanceConfig(inst)
 		if err == nil && decrypted != nil {
 			cfg = decrypted
 		}

@@ -237,6 +237,21 @@ async function mountSubscriptionConfirm(options: Parameters<typeof checkoutInfoW
 }
 
 describe('PaymentView subscription confirmation amounts', () => {
+  it('applies a crypto fee override after subscription fiat conversion, including explicit zero', async () => {
+    const checkout = { subscription_usd_to_cny_rate: 7, recharge_fee_rate: 9 }
+    const crypto = { asset: 'USDT', network: 'TRC20', fee_rate: 2.5 }
+    const paid = await mountSubscriptionConfirm({ checkout, plan: { price: 10 }, method: { currency: 'CNY', crypto } })
+    expect(paid.text()).toContain(formatPaymentAmount(71.75, 'CNY'))
+    expect(paid.text()).not.toContain(formatPaymentAmount(76.3, 'CNY'))
+    paid.unmount()
+    const waived = await mountSubscriptionConfirm({
+      checkout, plan: { price: 10 }, method: { currency: 'CNY', crypto: { ...crypto, fee_rate: 0 } },
+    })
+    expect(waived.text()).toContain(formatPaymentAmount(70, 'CNY'))
+    expect(waived.text()).not.toContain('payment.fee')
+    waived.unmount()
+  })
+
   it('shows converted CNY pay amount using the subscription rate, not the balance multiplier', async () => {
     const wrapper = await mountSubscriptionConfirm({
       checkout: {

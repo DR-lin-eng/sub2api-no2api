@@ -7,7 +7,7 @@
   >
     <form id="provider-form" @submit.prevent="handleSave" class="space-y-4">
       <!-- Name + Key -->
-      <div class="grid grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label class="input-label">
             {{ t('admin.settings.payment.providerName') }}
@@ -32,8 +32,8 @@
       <!-- Toggles + Payment mode + Supported types (single row) -->
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
         <ToggleSwitch :label="t('common.enabled')" :checked="form.enabled" @toggle="form.enabled = !form.enabled" />
-        <ToggleSwitch :label="t('admin.settings.payment.refundEnabled')" :checked="form.refund_enabled" @toggle="form.refund_enabled = !form.refund_enabled; if (!form.refund_enabled) form.allow_user_refund = false" />
-        <ToggleSwitch v-if="form.refund_enabled" :label="t('admin.settings.payment.allowUserRefund')" :checked="form.allow_user_refund" @toggle="form.allow_user_refund = !form.allow_user_refund" />
+        <ToggleSwitch v-if="!cryptoProvider" :label="t('admin.settings.payment.refundEnabled')" :checked="form.refund_enabled" @toggle="form.refund_enabled = !form.refund_enabled; if (!form.refund_enabled) form.allow_user_refund = false" />
+        <ToggleSwitch v-if="!cryptoProvider && form.refund_enabled" :label="t('admin.settings.payment.allowUserRefund')" :checked="form.allow_user_refund" @toggle="form.allow_user_refund = !form.allow_user_refund" />
         <div v-if="supportsPaymentMode" class="flex items-center gap-2">
           <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.settings.payment.paymentMode') }}</span>
           <div class="flex gap-1.5">
@@ -156,16 +156,25 @@
         <p v-if="paymentGuide" class="mb-3 text-xs text-gray-500 dark:text-gray-400">
           {{ paymentGuide.summary }}
         </p>
-        <div class="space-y-3">
-          <div v-for="field in resolvedFields" :key="field.key">
-            <label class="input-label">
+        <p v-if="cryptoProvider" class="mb-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600 dark:bg-dark-800 dark:text-slate-300">
+          {{ t('admin.settings.payment.cryptoCollectionHint') }}
+        </p>
+        <div :class="cryptoProvider ? 'grid gap-3 sm:grid-cols-2' : 'space-y-3'">
+          <div
+            v-for="field in resolvedFields"
+            :key="field.key"
+            :data-field="field.key"
+            :class="{ 'sm:col-span-2': cryptoProvider && field.key === 'currency' }"
+          >
+            <label class="input-label" :for="'payment-config-' + field.key">
               {{ field.label }}
               <span v-if="field.optional" class="text-xs text-gray-400">({{ t('common.optional') }})</span>
               <span v-else class="text-red-500"> *</span>
             </label>
             <textarea
-              v-if="field.sensitive && field.key.toLowerCase().includes('key') && field.key !== 'pkey'"
+              v-if="!cryptoProvider && field.sensitive && field.key.toLowerCase().includes('key') && field.key !== 'pkey'"
               v-model="config[field.key]"
+              :id="'payment-config-' + field.key"
               rows="3"
               class="input font-mono text-xs"
               autocomplete="new-password"
@@ -177,6 +186,7 @@
             />
             <div v-else-if="field.sensitive" class="relative">
               <input
+                :id="'payment-config-' + field.key"
                 :type="visibleFields[field.key] ? 'text' : 'password'"
                 v-model="config[field.key]"
                 class="input pr-10"
@@ -189,6 +199,8 @@
               />
               <button
                 type="button"
+                :aria-label="t('admin.settings.payment.toggleSecret', { field: field.label })"
+                :aria-pressed="!!visibleFields[field.key]"
                 @click="visibleFields[field.key] = !visibleFields[field.key]"
                 class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
               >
@@ -200,11 +212,14 @@
               v-else-if="field.options?.length"
               v-model="config[field.key]"
               :options="field.options"
+              :aria-label="field.label"
               :searchable="field.options.length > 5"
             />
             <input
               v-else
               type="text"
+              :id="'payment-config-' + field.key"
+              :inputmode="field.key === 'uid' ? 'numeric' : ['fixedRate', 'feeRate'].includes(field.key) ? 'decimal' : 'text'"
               v-model="config[field.key]"
               class="input"
               :placeholder="field.defaultValue || ''"
@@ -219,16 +234,16 @@
         <div v-if="callbackPaths" class="mt-4 space-y-3">
           <div v-if="callbackPaths.notifyUrl">
             <label class="input-label">{{ t('admin.settings.payment.field_notifyUrl') }} <span class="text-red-500">*</span></label>
-            <div class="flex">
-              <input v-model="notifyBaseUrl" type="text" class="input min-w-0 flex-1 !rounded-r-none !border-r-0" :placeholder="defaultBaseUrl" />
-              <span class="inline-flex items-center whitespace-nowrap rounded-r-lg border border-gray-300 bg-gray-50 px-3 text-xs text-gray-500 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400">{{ callbackPaths.notifyUrl }}</span>
+            <div class="flex flex-col sm:flex-row">
+              <input v-model="notifyBaseUrl" type="text" class="input min-w-0 flex-1 sm:!rounded-r-none sm:!border-r-0" :placeholder="defaultBaseUrl" />
+              <span class="inline-flex items-center break-all rounded-lg sm:whitespace-nowrap sm:rounded-l-none border border-gray-300 bg-gray-50 px-3 text-xs text-gray-500 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400">{{ callbackPaths.notifyUrl }}</span>
             </div>
           </div>
           <div v-if="callbackPaths.returnUrl">
             <label class="input-label">{{ t('admin.settings.payment.field_returnUrl') }} <span class="text-red-500">*</span></label>
-            <div class="flex">
-              <input v-model="returnBaseUrl" type="text" class="input min-w-0 flex-1 !rounded-r-none !border-r-0" :placeholder="defaultBaseUrl" />
-              <span class="inline-flex items-center whitespace-nowrap rounded-r-lg border border-gray-300 bg-gray-50 px-3 text-xs text-gray-500 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400">{{ callbackPaths.returnUrl }}</span>
+            <div class="flex flex-col sm:flex-row">
+              <input v-model="returnBaseUrl" type="text" class="input min-w-0 flex-1 sm:!rounded-r-none sm:!border-r-0" :placeholder="defaultBaseUrl" />
+              <span class="inline-flex items-center break-all rounded-lg sm:whitespace-nowrap sm:rounded-l-none border border-gray-300 bg-gray-50 px-3 text-xs text-gray-500 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400">{{ callbackPaths.returnUrl }}</span>
             </div>
           </div>
         </div>
@@ -309,7 +324,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, computed, ref } from 'vue'
+import { cryptoConfigError, cryptoMethodLabel, cryptoProviderMethod, isCryptoProvider } from '@/features/billing/cryptoPayments'
+import { reactive, computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
@@ -437,6 +453,17 @@ const providerWebhookHint = computed(() =>
 
 const callbackPaths = computed(() => PROVIDER_CALLBACK_PATHS[form.provider_key] || null)
 
+const cryptoProvider = computed(() => isCryptoProvider(form.provider_key))
+const cryptoMethod = computed(() => cryptoProviderMethod(form.provider_key, config.tradeType, config.asset))
+
+// Keep a provider's limits when switching its asset/network in the dialog.
+watch(cryptoMethod, (next, previous) => {
+  if (previous && next && limits[previous]) {
+    limits[next] = limits[previous]
+    delete limits[previous]
+  }
+})
+
 const supportsPaymentMode = computed(() => providerSupportsPaymentMode(form.provider_key))
 
 // Historical api/redirect/empty modes all used mapi.php. Show the QR option
@@ -469,6 +496,7 @@ const paymentModeOptions = computed(() => {
 })
 
 const availableTypes = computed(() => {
+  if (cryptoProvider.value) return []
   const base = getAvailableTypes(form.provider_key, props.allPaymentTypes, props.redirectLabel)
   if (form.provider_key === 'easypay') {
     for (const method of normalizedEasyPayCustomMethods()) {
@@ -562,6 +590,9 @@ const paymentGuide = computed<PaymentGuide | null>(() => {
 })
 
 const limitableTypes = computed(() => {
+  if (cryptoMethod.value) {
+    return [{ value: cryptoMethod.value, label: cryptoMethodLabel(cryptoMethod.value) }]
+  }
   // Stripe: single "stripe" entry (one set of shared limits)
   if (form.provider_key === 'stripe') {
     return [{ value: 'stripe', label: 'Stripe' }]
@@ -609,6 +640,10 @@ function removeEasyPayCustomMethod(index: number) {
 }
 
 function onKeyChange() {
+  if (cryptoProvider.value) {
+    form.refund_enabled = false
+    form.allow_user_refund = false
+  }
   form.supported_types = [...(PROVIDER_SUPPORTED_TYPES[form.provider_key] || [])]
   form.payment_mode = defaultPaymentMode(form.provider_key)
   clearConfig()
@@ -688,6 +723,14 @@ function handleSave() {
     }
     syncEasyPayCustomMethods()
   }
+  if (cryptoProvider.value) {
+    const errorKey = cryptoConfigError(config)
+    if (errorKey) {
+      emitValidationError(t(errorKey))
+      return
+    }
+    form.supported_types = [cryptoMethod.value]
+  }
   // Validate required config fields — all non-optional fields must be filled.
   // In edit mode, sensitive fields may be left blank to preserve the stored
   // value (backend merges blanks by preserving the existing secret).
@@ -717,6 +760,11 @@ function handleSave() {
     }
     filteredConfig[k] = v
   }
+  if (cryptoProvider.value) {
+    // Clear overrides explicitly when switching back to live or inherited pricing.
+    filteredConfig.fixedRate = config.fixedRate?.trim() || ''
+    filteredConfig.feeRate = config.feeRate?.trim() || ''
+  }
   if (form.provider_key === 'easypay') {
     filteredConfig.customMethods = serializeEasyPayCustomMethods(normalizedEasyPayCustomMethods())
   }
@@ -739,8 +787,8 @@ function handleSave() {
     supported_types: form.supported_types,
     enabled: form.enabled,
     payment_mode: supportsPaymentMode.value ? form.payment_mode : '',
-    refund_enabled: form.refund_enabled,
-    allow_user_refund: form.refund_enabled ? form.allow_user_refund : false,
+    refund_enabled: !cryptoProvider.value && form.refund_enabled,
+    allow_user_refund: !cryptoProvider.value && form.refund_enabled ? form.allow_user_refund : false,
     config: filteredConfig,
     limits: serializeLimits(),
   })
@@ -782,7 +830,7 @@ function validateEasyPayCustomMethods(): string | null {
     if (!/^[a-z0-9_.-]+$/.test(method.upstreamType)) {
       return t('admin.settings.payment.validationEasyPayCustomMethodUpstreamTypeInvalid')
     }
-    if ((PROVIDER_SUPPORTED_TYPES.easypay || []).includes(method.type)) {
+    if (cryptoMethodLabel(method.type) || (PROVIDER_SUPPORTED_TYPES.easypay || []).includes(method.type)) {
       return t('admin.settings.payment.validationEasyPayCustomMethodReserved')
     }
     if (method.type.startsWith('alipay') || method.type.startsWith('wxpay')) {

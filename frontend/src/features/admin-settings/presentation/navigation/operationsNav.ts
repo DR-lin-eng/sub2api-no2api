@@ -39,7 +39,7 @@ export const OPERATIONS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         id: "payment-methods",
         tab: "payment",
         labelKey: "admin.settings.sectionNav.items.paymentMethods",
-        keywords: ["alipay", "wxpay", "stripe", "easypay", "airwallex", "help", "支付方式", "支付宝", "微信"],
+        keywords: ["alipay", "wxpay", "stripe", "easypay", "airwallex", "crypto", "USDT", "BEpusdt", "Binance Pay", "币安", "OKX", "欧易", "欧意", "虚拟货币", "help", "支付方式", "支付宝", "微信"],
         visible: (ctx) => Boolean(ctx.form.payment_enabled),
       },
       {

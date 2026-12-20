@@ -172,7 +172,17 @@ func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.Paym
 		return ""
 	}
 	finishProviderCall := servertiming.ObserveDependency(ctx, "payment")
-	resp, err := prov.QueryOrder(ctx, queryRef)
+	var resp *payment.QueryOrderResponse
+	if wallet, ok := prov.(payment.WalletOrderQuerier); ok {
+		q := PaymentOrderCryptoQuote(o)
+		if q == nil {
+			finishProviderCall()
+			return checkPaidResultQueryFailed
+		}
+		resp, err = wallet.QueryWalletOrder(ctx, o.OutTradeNo, *q, o.CreatedAt, o.ExpiresAt)
+	} else {
+		resp, err = prov.QueryOrder(ctx, queryRef)
+	}
 	finishProviderCall()
 	if err != nil {
 		slog.Warn("query upstream failed", "orderID", o.ID, "error", err)
@@ -183,7 +193,7 @@ func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.Paym
 		return checkPaidResultQueryFailed
 	}
 	if resp.Status == payment.ProviderStatusPaid {
-		if !isValidProviderAmount(resp.Amount) {
+		if !payment.IsCryptoProvider(prov.ProviderKey()) && !isValidProviderAmount(resp.Amount) {
 			s.writeAuditLog(ctx, o.ID, "PAYMENT_INVALID_AMOUNT", prov.ProviderKey(), map[string]any{
 				"expected": o.PayAmount,
 				"paid":     resp.Amount,
@@ -205,11 +215,26 @@ func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.Paym
 		}
 		notificationMetadata := clonePaymentNotificationMetadata(resp.Metadata)
 		notificationMetadata["notification_source"] = "upstream_query"
-		if err := s.HandlePaymentNotification(ctx, &payment.PaymentNotification{TradeNo: notificationTradeNo, OrderID: o.OutTradeNo, Amount: resp.Amount, Status: payment.ProviderStatusSuccess, Metadata: notificationMetadata}, prov.ProviderKey()); err != nil {
+		notification := &payment.PaymentNotification{TradeNo: notificationTradeNo, OrderID: o.OutTradeNo, Amount: resp.Amount, Status: payment.ProviderStatusSuccess, Metadata: notificationMetadata}
+		if payment.IsCryptoProvider(prov.ProviderKey()) {
+			// Bind the upstream response to the local order that was just queried.
+			// A missing trade number must not fall back to the original prepay ID.
+			notification.TradeNo = resp.TradeNo
+			err = s.confirmPaymentWithProvider(ctx, o.ID, notification, prov.ProviderKey(), nil)
+		} else {
+			err = s.HandlePaymentNotification(ctx, notification, prov.ProviderKey())
+		}
+		if err != nil {
 			if errors.Is(err, ErrPaymentAfterRecoveryWindow) {
 				return checkPaidResultRecoveryWindowClosed
 			}
 			slog.Error("fulfillment failed during checkPaid", "orderID", o.ID, "error", err)
+			if payment.IsCryptoProvider(prov.ProviderKey()) {
+				current, loadErr := s.entClient.PaymentOrder.Get(ctx, o.ID)
+				if loadErr != nil || current.PaidAt == nil {
+					return checkPaidResultQueryFailed
+				}
+			}
 			// Still return already_paid — order was paid, fulfillment can be retried
 		}
 		return checkPaidResultAlreadyPaid
@@ -264,6 +289,10 @@ func paymentOrderQueryReference(order *dbent.PaymentOrder, prov payment.Provider
 	}
 
 	switch payment.GetBasePaymentType(providerKey) {
+	case payment.TypeBinancePay, payment.TypeBEpusdt:
+		return strings.TrimSpace(order.PaymentTradeNo)
+	case payment.TypeCrypto, payment.TypeBinance, payment.TypeOKX:
+		return strings.TrimSpace(order.OutTradeNo)
 	case payment.TypeAlipay, payment.TypeEasyPay, payment.TypeWxpay:
 		return strings.TrimSpace(order.OutTradeNo)
 	default:

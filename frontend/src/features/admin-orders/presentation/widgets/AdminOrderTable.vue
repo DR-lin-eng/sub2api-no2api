@@ -68,7 +68,7 @@
 
       <template #cell-payment_type="{ value }">
         <span class="text-sm text-gray-700 dark:text-gray-300">
-          {{ t('payment.methods.' + value, value) }}
+          {{ paymentMethodLabel(t, value) }}
         </span>
       </template>
 
@@ -137,6 +137,8 @@
 </template>
 
 <script setup lang="ts">
+import { cryptoMethods } from '@/features/billing/cryptoPayments'
+import { paymentMethodLabel } from '@/features/billing/paymentLocale'
 import { ref, reactive, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PaymentOrder } from '@/features/billing/paymentContracts'
@@ -228,6 +230,7 @@ const paymentTypeFilterOptions = computed(() => [
   { value: 'wxpay', label: t('payment.methods.wxpay') },
   { value: 'stripe', label: t('payment.methods.stripe') },
   { value: 'airwallex', label: t('payment.methods.airwallex') },
+  ...cryptoMethods,
 ])
 
 const orderTypeFilterOptions = computed(() => [
@@ -237,7 +240,7 @@ const orderTypeFilterOptions = computed(() => [
 ])
 
 function canRefundRow(order: PaymentOrder): boolean {
-  return canRefund(order.status)
+  return !order.crypto_quote && canRefund(order.status)
 }
 
 function formatDateTime(dateStr: string): string {

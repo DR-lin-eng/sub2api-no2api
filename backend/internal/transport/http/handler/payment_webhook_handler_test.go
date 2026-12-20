@@ -253,3 +253,20 @@ func (p webhookHandlerProviderStub) VerifyNotification(context.Context, string, 
 func (p webhookHandlerProviderStub) Refund(context.Context, payment.RefundRequest) (*payment.RefundResponse, error) {
 	panic("unexpected call")
 }
+
+func TestCryptoWebhookOrderHintsAndACK(t *testing.T) {
+	require.Equal(t, "sub2_1", extractOutTradeNo(`{"order_id":"sub2_1","trade_id":"other"}`, payment.TypeBEpusdt))
+	require.Equal(t, "sub2123", extractOutTradeNo(`{"data":"{\"merchantTradeNo\":\"sub2123\"}"}`, payment.TypeBinancePay))
+	require.Empty(t, extractOutTradeNo(`{"data":"unparseable"}`, payment.TypeBinancePay))
+	for _, key := range []string{payment.TypeBEpusdt, payment.TypeBinancePay} {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		writeSuccessResponse(c, key)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		if key == payment.TypeBinancePay {
+			require.JSONEq(t, `{"returnCode":"SUCCESS","returnMessage":null}`, recorder.Body.String())
+		} else {
+			require.Equal(t, "success", recorder.Body.String())
+		}
+	}
+}

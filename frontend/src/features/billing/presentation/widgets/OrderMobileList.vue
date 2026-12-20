@@ -163,6 +163,7 @@ async function copyOrderNo(order: PaymentOrder) {
       <!-- Amount Highlight Box -->
       <div class="mt-2.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5 rounded-lg bg-gray-50 px-3 py-2.5 dark:bg-dark-900/60">
         <div class="min-w-0">
+          <p v-if="row.crypto_quote" class="break-all text-sm font-semibold tabular-nums">{{ row.crypto_quote.amount }} {{ row.crypto_quote.asset }}</p>
           <div class="flex flex-wrap items-baseline gap-1.5">
             <span class="font-mono text-lg font-bold tabular-nums text-gray-900 dark:text-white">
               {{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}

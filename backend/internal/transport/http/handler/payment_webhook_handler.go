@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/provider"
 	paymentapp "github.com/DR-lin-eng/sub2api-no2api/internal/modules/payment/usecase"
 
 	"github.com/gin-gonic/gin"
@@ -67,6 +68,11 @@ func (h *PaymentWebhookHandler) AirwallexWebhook(c *gin.Context) {
 	h.handleNotify(c, payment.TypeAirwallex)
 }
 
+func (h *PaymentWebhookHandler) BEpusdtNotify(c *gin.Context) { h.handleNotify(c, payment.TypeBEpusdt) }
+func (h *PaymentWebhookHandler) BinancePayNotify(c *gin.Context) {
+	h.handleNotify(c, payment.TypeBinancePay)
+}
+
 // handleNotify is the shared logic for all provider webhook handlers.
 func (h *PaymentWebhookHandler) handleNotify(c *gin.Context, providerKey string) {
 	var rawBody string
@@ -74,8 +80,8 @@ func (h *PaymentWebhookHandler) handleNotify(c *gin.Context, providerKey string)
 		// GET callbacks (e.g. EasyPay) pass params as URL query string
 		rawBody = c.Request.URL.RawQuery
 	} else {
-		body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxWebhookBodySize))
-		if err != nil {
+		body, err := io.ReadAll(io.LimitReader(c.Request.Body, maxWebhookBodySize+1))
+		if err != nil || len(body) > maxWebhookBodySize {
 			slog.Error("[Payment Webhook] failed to read body", "provider", providerKey, "error", err)
 			c.String(http.StatusBadRequest, "failed to read body")
 			return
@@ -96,7 +102,7 @@ func (h *PaymentWebhookHandler) handleNotify(c *gin.Context, providerKey string)
 			c.String(http.StatusServiceUnavailable, "provider unavailable")
 			return
 		}
-		if providerKey == payment.TypeWxpay {
+		if providerKey == payment.TypeWxpay || payment.IsCryptoProvider(providerKey) {
 			c.String(http.StatusBadRequest, "verify failed")
 			return
 		}
@@ -116,7 +122,9 @@ func (h *PaymentWebhookHandler) handleNotify(c *gin.Context, providerKey string)
 			truncatedBody = truncatedBody[:webhookLogTruncateLen] + "...(truncated)"
 		}
 		slog.Error("[Payment Webhook] verify failed", "provider", providerKey, "error", err, "method", c.Request.Method, "bodyLen", len(rawBody))
-		slog.Debug("[Payment Webhook] verify failed body", "provider", providerKey, "rawBody", truncatedBody)
+		if !payment.IsCryptoProvider(providerKey) {
+			slog.Debug("[Payment Webhook] verify failed body", "provider", providerKey, "rawBody", truncatedBody)
+		}
 		c.String(http.StatusBadRequest, "verify failed")
 		return
 	}
@@ -170,6 +178,15 @@ func (h *PaymentWebhookHandler) handleNotify(c *gin.Context, providerKey string)
 // This allows looking up the correct provider instance before verification.
 func extractOutTradeNo(rawBody, providerKey string) string {
 	switch providerKey {
+	case payment.TypeBEpusdt:
+		var payload struct {
+			OrderID string `json:"order_id"`
+		}
+		if json.Unmarshal([]byte(rawBody), &payload) == nil && len(payload.OrderID) <= 64 {
+			return payload.OrderID
+		}
+	case payment.TypeBinancePay:
+		return provider.BinanceOrderHint(rawBody)
 	case payment.TypeEasyPay, payment.TypeAlipay:
 		values, err := url.ParseQuery(rawBody)
 		if err == nil {
@@ -243,6 +260,8 @@ const (
 // Stripe 和空中云汇接受空 200，其它服务商接受纯文本 "success"。
 func writeSuccessResponse(c *gin.Context, providerKey string) {
 	switch providerKey {
+	case payment.TypeBinancePay:
+		c.JSON(http.StatusOK, gin.H{"returnCode": "SUCCESS", "returnMessage": nil})
 	case payment.TypeWxpay:
 		c.JSON(http.StatusOK, wxpaySuccessResponse{Code: wxpaySuccessCode, Message: wxpaySuccessMessage})
 	case payment.TypeStripe, payment.TypeAirwallex:

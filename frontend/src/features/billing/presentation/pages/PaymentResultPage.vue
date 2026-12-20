@@ -65,7 +65,7 @@
             </div>
             <div v-if="hasPaymentType(order)" class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.paymentMethod') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ t(paymentMethodI18nKey(order.payment_type), normalizedOrderPaymentType(order.payment_type)) }}</span>
+              <span class="font-medium text-gray-900 dark:text-white">{{ cryptoMethodLabel(order.payment_type) || t(paymentMethodI18nKey(order.payment_type), normalizedOrderPaymentType(order.payment_type)) }}</span>
             </div>
             <div class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.status') }}</span>
@@ -116,6 +116,7 @@ import { paymentAPI } from '@/features/billing/data/datasources/paymentDatasourc
 import type { PublicOrderVerifyResult } from '@/features/billing/data/datasources/paymentDatasource'
 import type { OrderStatus, PaymentOrder } from '@/features/billing/paymentContracts'
 import { formatPaymentAmount, normalizePaymentCurrency } from '@/features/billing/paymentDisplay'
+import { cryptoMethodLabel } from '../../cryptoPayments'
 import { normalizePaymentMethodForDisplay, paymentMethodI18nKey } from '../paymentUxSignals'
 
 const i18n = useI18n()

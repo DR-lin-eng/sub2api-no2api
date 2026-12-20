@@ -15,6 +15,12 @@ function mountInput(value: number | null = null) {
 }
 
 describe('recharge amount input', () => {
+  it('uses the selected settlement currency next to the custom amount', async () => {
+    const wrapper = mount(AmountInput, { props: { modelValue: 10, currency: 'CNY' } })
+    expect(wrapper.get('input').element.parentElement?.textContent).toContain('¥')
+    await wrapper.setProps({ currency: 'USD' })
+    expect(wrapper.get('input').element.parentElement?.textContent).toContain('$')
+  })
   it.each(['10abc', '10.555', '-10', '1e2'])('restores the accepted amount after rejecting %s', async (value) => {
     const wrapper = mountInput(10)
     const input = wrapper.get('input')

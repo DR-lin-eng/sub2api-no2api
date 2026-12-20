@@ -19,7 +19,7 @@ export type OrderStatus =
   | 'REFUNDED'
   | 'REFUND_FAILED'
 
-export type PaymentType = 'alipay' | 'wxpay' | 'alipay_direct' | 'wxpay_direct' | 'stripe' | 'easypay' | 'airwallex'
+export type PaymentType = 'alipay' | 'wxpay' | 'alipay_direct' | 'wxpay_direct' | 'stripe' | 'easypay' | 'airwallex' | 'crypto' | 'bepusdt' | 'binancepay' | 'binance' | 'okx' | `crypto_${string}`
 
 export type OrderType = 'balance' | 'subscription'
 
@@ -48,7 +48,24 @@ export interface PaymentConfig {
   stripe_publishable_key: string
 }
 
+export interface CryptoQuote {
+  asset: string
+  network: string
+  amount: string
+  rate: string
+  rate_source: 'coinlore' | 'fixed'
+  rate_time: string
+  address?: string
+  receiver_id?: string
+}
+
 export interface MethodLimit {
+  crypto?: {
+    asset: string
+    network: string
+    fixed_rate?: string
+    fee_rate?: number
+  }
   currency?: string
   display_name?: string
   daily_limit: number
@@ -98,6 +115,10 @@ export interface CheckoutInfoResponse {
 // ==================== Orders ====================
 
 export interface PaymentOrder {
+  crypto_quote?: CryptoQuote
+  pay_url?: string
+  qr_code?: string
+  payment_trade_no?: string
   id: number
   user_id: number
   amount: number
@@ -216,6 +237,7 @@ export interface WechatJSAPIPayload {
 }
 
 export interface CreateOrderResult {
+  crypto_quote?: CryptoQuote
   order_id: number
   amount: number
   pay_url?: string
