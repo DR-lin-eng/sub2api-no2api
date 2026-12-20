@@ -88,7 +88,13 @@ export interface OpsAdvancedSettings {
   auto_refresh_interval_seconds: number
 }
 
+export interface OpsRaspSnapshot {
+  mode: string
+  rules: Array<{ rule: string; hits: number; last_unix?: number }>
+}
+
 export interface OpsSettingsSnapshot {
+  rasp?: OpsRaspSnapshot
   runtime: OpsAlertRuntimeSettings
   email: EmailNotificationConfig
   advanced: OpsAdvancedSettings

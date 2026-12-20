@@ -11,6 +11,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
 	req "github.com/imroc/req/v3"
@@ -44,6 +45,13 @@ func buildCodexExperimentalHTTP2Client(profile *tlsfingerprint.Profile, route pl
 			return nil
 		}
 		client.SetProxyURL(parsedProxy.String())
+	}
+	if g := rasp.Current(); g != nil {
+		protectReqDialer(client)
+		proxy := client.GetTransport().Proxy
+		client.GetTransport().WrapRoundTripFunc(func(rt http.RoundTripper) req.HttpRoundTripFunc {
+			return g.WrapProxyTransport(rt, proxy).RoundTrip
+		})
 	}
 	return client
 }

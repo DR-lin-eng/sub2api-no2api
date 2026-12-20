@@ -13,12 +13,13 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	"github.com/DR-lin-eng/sub2api-no2api/migrations"
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pgsql"
 )
 
 const (
@@ -114,20 +115,15 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 
 	// 使用 Ent 的 SQL 驱动打开 PostgreSQL 连接。
 	// dialect.Postgres 指定使用 PostgreSQL 方言进行 SQL 生成。
-	var drv *entsql.Driver
-	if cfg.Server.EnableServerTiming {
-		connector, err := pgsql.NewConnector(dsn)
-		if err != nil {
-			return nil, nil, err
-		}
-		drv = entsql.OpenDB(dialect.Postgres, sql.OpenDB(newServerTimingConnector(connector)))
-	} else {
-		db, err := pgsql.Open(dsn)
-		if err != nil {
-			return nil, nil, err
-		}
-		drv = entsql.OpenDB(dialect.Postgres, db)
+	connector, err := pgsql.NewConnector(dsn)
+	if err != nil {
+		return nil, nil, err
 	}
+	connector, activateRASP := pgsql.ProtectRuntime(connector, rasp.Current())
+	if cfg.Server.EnableServerTiming {
+		connector = newServerTimingConnector(connector)
+	}
+	drv := entsql.OpenDB(dialect.Postgres, sql.OpenDB(connector))
 	applyDBPoolSettings(drv.DB(), cfg)
 
 	// 确保数据库 schema 已准备就绪。
@@ -142,6 +138,7 @@ func InitEnt(cfg *config.Config) (*ent.Client, *sql.DB, error) {
 		return nil, nil, err
 	}
 
+	activateRASP()
 	// 创建 Ent 客户端，绑定到已配置的数据库驱动。
 	client := ent.NewClient(ent.Driver(drv))
 

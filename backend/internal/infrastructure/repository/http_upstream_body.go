@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/servertiming"
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
@@ -26,6 +27,10 @@ func doUpstreamRequest(client *http.Client, req *http.Request) (*http.Response, 
 	resp, err := servertiming.Do(client, req.WithContext(ctx))
 	if err != nil {
 		cancel()
+		if errors.Is(err, rasp.ErrBlocked) {
+			// Strip net/url and net.OpError wrappers before gateway logging.
+			return resp, rasp.ErrBlocked
+		}
 		return resp, err
 	}
 	decompressResponseBody(resp)

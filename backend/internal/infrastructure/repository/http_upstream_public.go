@@ -14,6 +14,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/servertiming"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/urlvalidator"
@@ -77,6 +78,10 @@ func (s *httpUpstreamService) doPublicDestination(req *http.Request, route platf
 		},
 	}
 	resp, err := servertiming.Do(client, req)
+	if errors.Is(err, rasp.ErrBlocked) {
+		// The outer url.Error can contain an upstream-issued signed URL.
+		return nil, rasp.ErrBlocked
+	}
 	if err == nil {
 		decompressResponseBody(resp)
 	}
@@ -111,6 +116,9 @@ func validatePublicDestinationMethod(req *http.Request) error {
 func (t *publicDestinationTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL == nil {
 		return nil, fmt.Errorf("public image URL is required")
+	}
+	if err := rasp.Current().CheckRequest(req); err != nil {
+		return nil, err
 	}
 	if _, err := urlvalidator.ValidatePublicHTTPURL(req.URL.String(), t.allowHTTP); err != nil {
 		return nil, err

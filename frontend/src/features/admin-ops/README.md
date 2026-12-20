@@ -24,6 +24,8 @@
 - `presentation/widgets/`: 工具栏、健康概览、指标网格、OAuth 套餐到期分布和设置面板。
 - `presentation/composables/`: 页面局部实时流量生命周期。
 
+`OpsRaspStatus.vue` 在设置弹窗内读取快照的可选 `rasp` 字段，只展示模式、单实例累计次数和最近命中时间。旧后端无此字段时隐藏，不参与设置写入。部署切换见 [RASP](../../../../docs/RASP.md)。
+
 页面、指标、错误、日志、告警和设置组件直接调用明确 Query/Action owner，并继续通过静态 import 归入原运维路由 chunk。`admin-usage` 的错误页签直接读取公开的错误 Query/DTO owner，仍使用 legacy unified endpoint 保持筛选与详情行为；告警规则跨 feature 读取分组时直接使用 `admin-groups` datasource。新增指标优先扩展现有 snapshot 与对应 widget，保留混合版本部署所需的兼容回退，避免重新引入逐卡请求。旧 `opsAPI` 仅作为兼容出口，不得继续承载实现或新增调用。
 
 验证入口：

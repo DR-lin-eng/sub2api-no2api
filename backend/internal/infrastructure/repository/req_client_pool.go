@@ -3,12 +3,14 @@ package repository
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/chatgptcookies"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/proxyurl"
@@ -235,11 +237,24 @@ func instrumentReqClient(client *req.Client) *req.Client {
 	if client == nil {
 		return nil
 	}
+	protectReqDialer(client)
+	guard := rasp.Current()
+	proxy := client.GetTransport().Proxy
 	client.GetTransport().WrapRoundTripFunc(func(rt http.RoundTripper) req.HttpRoundTripFunc {
-		timed := servertiming.WrapRoundTripper(rt)
+		timed := servertiming.WrapRoundTripper(guard.WrapProxyTransport(rt, proxy))
 		return timed.RoundTrip
 	})
 	return client
+}
+
+func protectReqDialer(client *req.Client) {
+	// Preserve an existing account-bound dialer. req uses a zero-value
+	// net.Dialer when it has no explicit DialContext.
+	if g := rasp.Current(); g != nil && client.GetTransport().DialContext == nil {
+		dialer := &net.Dialer{}
+		g.ProtectDialer(dialer)
+		client.SetDial(dialer.DialContext)
+	}
 }
 
 func buildReqClientKey(opts reqClientOptions) string {

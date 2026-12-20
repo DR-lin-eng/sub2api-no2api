@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,6 +19,7 @@ import (
 	_ "github.com/DR-lin-eng/sub2api-no2api/ent/runtime"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/bootstrap/setup"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
@@ -146,6 +148,8 @@ func runMainServer() {
 	if err := logger.Init(logger.OptionsFromConfig(cfg.Log)); err != nil {
 		log.Fatalf("Failed to initialize logger: %v", err)
 	}
+	rasp.Install(rasp.New(cfg.Security.RASP.Mode, cfg.Security.URLAllowlist.AllowPrivateHosts))
+	slog.Info("rasp_started", "component", "rasp", "mode", string(cfg.Security.RASP.Mode))
 	if cfg.RunMode == config.RunModeSimple {
 		log.Println("⚠️  WARNING: Running in SIMPLE mode - billing and quota checks are DISABLED")
 	}

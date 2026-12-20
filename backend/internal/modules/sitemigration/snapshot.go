@@ -238,8 +238,10 @@ func stage(ctx context.Context, tx *sql.Tx, j *session, input io.Reader, c catal
 	if err != nil {
 		return "", err
 	}
-	if _, err = tx.ExecContext(ctx, `CREATE TEMP TABLE migration_rows(n bigint GENERATED ALWAYS AS IDENTITY, t text NOT NULL, data jsonb NOT NULL) ON COMMIT DROP;
-        CREATE TEMP TABLE migration_map(t text,k text,src text,dst text, PRIMARY KEY(t,k,src)) ON COMMIT DROP`); err != nil {
+	if _, err = tx.ExecContext(ctx, `CREATE TEMP TABLE migration_rows(n bigint GENERATED ALWAYS AS IDENTITY, t text NOT NULL, data jsonb NOT NULL) ON COMMIT DROP`); err != nil {
+		return "", err
+	}
+	if _, err = tx.ExecContext(ctx, `CREATE TEMP TABLE migration_map(t text,k text,src text,dst text, PRIMARY KEY(t,k,src)) ON COMMIT DROP`); err != nil {
 		return "", err
 	}
 	// Block reads use this transaction, so a COPY stream cannot share the connection.
@@ -301,6 +303,15 @@ func stage(ctx context.Context, tx *sql.Tx, j *session, input io.Reader, c catal
 	if err = flush(); err != nil {
 		return "", err
 	}
-	_, err = tx.ExecContext(ctx, `CREATE INDEX ON migration_rows(t,n); CREATE INDEX ON migration_rows(t,(data->>'user_id')); CREATE INDEX ON migration_rows(t,(data->>'identity_id')); ANALYZE migration_rows`)
-	return h.Site, err
+	for _, statement := range []string{
+		`CREATE INDEX ON migration_rows(t,n)`,
+		`CREATE INDEX ON migration_rows(t,(data->>'user_id'))`,
+		`CREATE INDEX ON migration_rows(t,(data->>'identity_id'))`,
+		`ANALYZE migration_rows`,
+	} {
+		if _, err = tx.ExecContext(ctx, statement); err != nil {
+			return "", err
+		}
+	}
+	return h.Site, nil
 }

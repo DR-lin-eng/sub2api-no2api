@@ -16,6 +16,8 @@ Anthropic 非流式转发在 `gateway.non_stream_client_disconnect_timeout` 大�
 
 ## API Key 模型请求
 
+主服务启动时加载 [RASP](RASP.md)，默认只观察。主数据库连接池在内置迁移完成后开始检查语句。HTTP 上游在借用连接前检查目标，重定向逐跳复查，受保护的直连拨号器在连接前检查数值地址。WebSocket 只检查握手。模型消息、SQL 绑定参数、SSE 流和 WS 帧不进入检查器。阻断沿用各调用点的错误与资源释放路径。运维设置快照只读返回当前进程的模式和命中计数。
+
 典型入口包括 TypeSafe 原生非流式 `/v1/systemone`、`/v1/messages`、`/v1/responses`、`/v1/decisions`、`/v1/chat/completions`、`/v1beta/...` 以及无 `/v1` 的兼容别名。所有绑定在 `backend/internal/transport/http/server/routes/gateway.go`。
 
 [媒体工坊对话附件](CUSTOM_MODELS_AND_MEDIA.md#对话附件)由浏览器组装为 `/v1/chat/completions` 的用户消息。文字、图片和 PDF 分别使用 `text`、`image_url` 和 `file` 内容块。会话沿用托管 Cookie 和网关的鉴权及计费流程。

@@ -5,6 +5,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -12,6 +13,7 @@ import (
 )
 
 type opsSettingsSnapshotResponse struct {
+	RASP             rasp.Snapshot                   `json:"rasp"`
 	Runtime          *ops.OpsAlertRuntimeSettings    `json:"runtime"`
 	Email            *ops.OpsEmailNotificationConfig `json:"email"`
 	Advanced         *domain.OpsAdvancedSettings     `json:"advanced"`
@@ -29,7 +31,7 @@ func (h *OpsHandler) GetSettingsSnapshot(c *gin.Context) {
 		return
 	}
 
-	result := &opsSettingsSnapshotResponse{}
+	result := &opsSettingsSnapshotResponse{RASP: rasp.Current().Snapshot()}
 	g, ctx := errgroup.WithContext(c.Request.Context())
 	g.Go(func() error {
 		var err error

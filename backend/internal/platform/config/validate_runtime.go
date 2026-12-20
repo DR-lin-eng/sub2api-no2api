@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 )
 
 func validateDeployment(c *Config) error {
@@ -247,6 +249,11 @@ func validateJWTLifetimes(c *Config) error {
 }
 
 func validateSecurity(c *Config) error {
+	mode, err := rasp.ParseMode(string(c.Security.RASP.Mode))
+	if err != nil {
+		return err
+	}
+	c.Security.RASP.Mode = mode
 	if c.Security.CSP.Enabled && strings.TrimSpace(c.Security.CSP.Policy) == "" {
 		return fmt.Errorf("security.csp.policy is required when CSP is enabled")
 	}

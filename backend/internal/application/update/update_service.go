@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 )
 
@@ -272,7 +273,7 @@ func (s *UpdateService) applyReleaseAssets(ctx context.Context, releaseAssets []
 
 	// Extract binary from archive
 	newBinaryPath := filepath.Join(tempDir, "sub2api")
-	if err := s.extractBinary(archivePath, newBinaryPath); err != nil {
+	if err := s.extractBinary(ctx, archivePath, newBinaryPath); err != nil {
 		return fmt.Errorf("extraction failed: %w", err)
 	}
 
@@ -541,7 +542,7 @@ func verifySignedChecksumManifestWithPublicKey(checksumData, signatureData []byt
 	return nil
 }
 
-func (s *UpdateService) extractBinary(archivePath, destPath string) error {
+func (s *UpdateService) extractBinary(ctx context.Context, archivePath, destPath string) error {
 	f, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -572,6 +573,9 @@ func (s *UpdateService) extractBinary(archivePath, destPath string) error {
 				return err
 			}
 
+			if err := rasp.Current().CheckArchiveEntry(ctx, hdr.Name, hdr.Typeflag == tar.TypeLink || hdr.Typeflag == tar.TypeSymlink); err != nil {
+				return err
+			}
 			// SECURITY: Prevent Zip Slip / Path Traversal attack
 			// Only allow files with safe base names, no directory traversal
 			baseName := filepath.Base(hdr.Name)

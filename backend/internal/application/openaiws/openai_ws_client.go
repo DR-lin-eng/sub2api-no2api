@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/chatgptcookies"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
@@ -213,10 +215,10 @@ func (d *coderOpenAIWSClientDialer) DialRouteWithProfile(
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	// C-level transport simulation opts direct/profile-less handshakes into the
-	// routed client so the Cloudflare-only jar and protocol policy match HTTP.
-	// With the switch off, preserve the legacy coder/websocket default client.
-	if codexsimulation.CLevelEnabled() || effective.Mode != platformegress.ModeDirect || profile != nil {
+	// With RASP enabled the handshake needs a guarded dialer even on the
+	// profile-less route. Only wrap the handshake, never WS data frames.
+	guard := rasp.Current()
+	if guard != nil || codexsimulation.CLevelEnabled() || effective.Mode != platformegress.ModeDirect || profile != nil {
 		proxyClient, err := d.routeHTTPClientWithProfile(effective, profile)
 		if err != nil {
 			return nil, 0, nil, err
@@ -236,6 +238,9 @@ func (d *coderOpenAIWSClientDialer) DialRouteWithProfile(
 		if resp != nil && resp.Body != nil {
 			body, _ = io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 			_ = resp.Body.Close()
+		}
+		if errors.Is(err, rasp.ErrBlocked) {
+			return nil, 0, nil, rasp.ErrBlocked
 		}
 		return nil, status, respHeaders, &OpenAIWSHandshakeError{Body: body, Err: err}
 	}
@@ -292,6 +297,11 @@ func (d *coderOpenAIWSClientDialer) routeHTTPClientWithProfile(route platformegr
 		return nil, err
 	}
 	cacheKey := effective.CacheKey()
+	guard := rasp.Current()
+	useEnvProxy := guard != nil && effective.Mode == platformegress.ModeDirect && profile == nil && !codexsimulation.CLevelEnabled()
+	if useEnvProxy {
+		cacheKey += "|env-proxy"
+	}
 	var parsedProxyURL *url.URL
 	if effective.Mode == platformegress.ModeExternalProxy {
 		cacheKey = strings.TrimSpace(effective.ProxyURL)
@@ -353,14 +363,27 @@ func (d *coderOpenAIWSClientDialer) routeHTTPClientWithProfile(route platformegr
 			transport.DialTLSContext = tlsfingerprint.NewDialer(profile, dialContext).DialTLSContext
 		}
 	case platformegress.ModeDirect:
+		if guard != nil {
+			dialer := &net.Dialer{}
+			if profile != nil {
+				dialer.Timeout = platformegress.DefaultDialTimeout
+				dialer.KeepAlive = platformegress.DefaultDialKeepAlive
+			} else if useEnvProxy {
+				// Keep the default client's proxy and connection settings.
+				transport.Proxy = http.ProxyFromEnvironment
+				dialer.Timeout, dialer.KeepAlive = 30*time.Second, 30*time.Second
+			}
+			guard.ProtectDialer(dialer)
+			transport.DialContext = dialer.DialContext
+		}
 		if profile != nil {
-			transport.DialTLSContext = tlsfingerprint.NewDialer(profile, nil).DialTLSContext
+			transport.DialTLSContext = tlsfingerprint.NewDialer(profile, transport.DialContext).DialTLSContext
 		}
 	default:
 		return nil, fmt.Errorf("unsupported websocket egress mode %q", effective.Mode)
 	}
-	client := &http.Client{Transport: transport}
-	if codexsimulation.CLevelEnabled() {
+	client := &http.Client{Transport: guard.WrapProxyTransport(transport, transport.Proxy)}
+	if !useEnvProxy && codexsimulation.CLevelEnabled() {
 		client.Jar = chatgptcookies.NewJar()
 	}
 	d.proxyClients[cacheKey] = &openAIWSProxyClientEntry{
@@ -428,11 +451,8 @@ func (d *coderOpenAIWSClientDialer) ensureProxyClientCapacityLocked() {
 }
 
 func closeOpenAIWSProxyClient(client *http.Client) {
-	if client == nil || client.Transport == nil {
-		return
-	}
-	if transport, ok := client.Transport.(*http.Transport); ok && transport != nil {
-		transport.CloseIdleConnections()
+	if client != nil && client.Transport != nil {
+		client.CloseIdleConnections()
 	}
 }
 

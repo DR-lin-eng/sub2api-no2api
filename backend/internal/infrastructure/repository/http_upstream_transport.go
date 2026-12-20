@@ -13,6 +13,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/proxyutil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
 	"golang.org/x/net/http2"
@@ -85,7 +86,11 @@ func buildUpstreamTransport(settings poolSettings, proxyURL *url.URL, protocolMo
 }
 
 func buildUpstreamTransportForRoute(settings poolSettings, proxyURL *url.URL, protocolMode string, route platformegress.Route, policy platformegress.Policy) (*http.Transport, error) {
-	dialContext := newUpstreamDialer().DialContext
+	dialer := newUpstreamDialer()
+	if proxyURL == nil {
+		rasp.Current().ProtectDialer(dialer)
+	}
+	dialContext := dialer.DialContext
 	if route.Mode == platformegress.ModeIPv6Pool {
 		var err error
 		dialContext, err = platformegress.NewDialContext(route, policy, upstreamEgressDialerOptions())
@@ -198,8 +203,10 @@ func buildUpstreamTransportWithTLSFingerprintForRoute(settings poolSettings, pro
 				return nil, err
 			}
 		}
-		if baseDialer == nil && currentUpstreamDeadPeer().Enabled() {
-			baseDialer = newUpstreamDialer().DialContext
+		if baseDialer == nil && (currentUpstreamDeadPeer().Enabled() || rasp.Current() != nil) {
+			direct := newUpstreamDialer()
+			rasp.Current().ProtectDialer(direct)
+			baseDialer = direct.DialContext
 		}
 		if validateResolvedIP {
 			baseDialer = validatedUpstreamDialContext(baseDialer, route.Mode == platformegress.ModeIPv6Pool)

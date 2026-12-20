@@ -197,9 +197,14 @@ cors:
 # 安全配置
 # =============================================================================
 security:
+  # Runtime application self-protection. Observe by default, enforce only on opt-in.
+  # 运行时应用自保护。audit 仅观察，block 阻断，off 关闭。重启后生效。
+  # See docs/RASP.md for coverage, exceptions and rollback.
+  rasp:
+    mode: "audit"
   url_allowlist:
-    # Enable URL allowlist validation (disable to skip all URL checks)
-    # 启用 URL 白名单验证（禁用则跳过所有 URL 检查）
+    # Enable the URL allowlist. Independent destination checks still apply.
+    # 启用 URL 白名单验证。独立的目标地址检查仍然生效。
     enabled: false
     # Allowed upstream hosts for API proxying
     # 允许代理的上游 API 主机列表

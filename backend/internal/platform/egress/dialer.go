@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 )
 
 const (
@@ -49,6 +51,7 @@ func NewDialContext(route Route, policy Policy, opts DialerOptions) (func(contex
 	base := &net.Dialer{Timeout: timeout, KeepAlive: keepAlive}
 	if effective.Mode == ModeDirect {
 		opts.DeadPeer.Apply(base)
+		rasp.Current().ProtectDialer(base)
 		return base.DialContext, nil
 	}
 	if runtime.GOOS != "linux" {
@@ -66,6 +69,7 @@ func NewDialContext(route Route, policy Policy, opts DialerOptions) (func(contex
 		}
 	}
 	opts.DeadPeer.Apply(base)
+	rasp.Current().ProtectDialer(base)
 	resolver := opts.Resolver
 	if resolver == nil {
 		resolver = net.DefaultResolver

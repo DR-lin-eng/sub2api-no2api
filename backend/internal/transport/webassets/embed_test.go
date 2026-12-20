@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -543,6 +544,24 @@ func TestFrontendServer_InvalidateCache(t *testing.T) {
 			server.InvalidateCache()
 		})
 	})
+}
+
+func TestRASPRejectsLinkedOverrideBeforeWritingHeaders(t *testing.T) {
+	before := rasp.Current()
+	t.Cleanup(func() { rasp.Install(before) })
+	rasp.Install(rasp.New(rasp.Block, false))
+	base := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside.js")
+	require.NoError(t, os.WriteFile(outside, []byte("fixture"), 0600))
+	require.NoError(t, os.Symlink(outside, filepath.Join(base, "app.js")))
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/app.js", nil)
+	server := &FrontendServer{overrideDir: base}
+	require.False(t, server.tryServeOverride(c, "app.js"))
+	require.False(t, c.Writer.Written())
+	require.False(t, c.IsAborted())
+	require.Empty(t, w.Body.Bytes())
 }
 
 func TestOverrideFilesNeverReceiveImmutableCacheHeaders(t *testing.T) {

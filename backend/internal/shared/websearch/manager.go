@@ -16,6 +16,7 @@ import (
 	"time"
 
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/proxyutil"
 	"github.com/redis/go-redis/v9"
 )
@@ -468,8 +469,10 @@ func newHTTPClient(proxyURL string) (*http.Client, error) {
 }
 
 func newHTTPClientForContext(ctx context.Context, proxyURL string) (*http.Client, error) {
-	dialContext := (&net.Dialer{Timeout: proxyDialTimeout}).DialContext
+	dialer := &net.Dialer{Timeout: proxyDialTimeout}
+	dialContext := dialer.DialContext
 	if strings.TrimSpace(proxyURL) == "" {
+		rasp.Current().ProtectDialer(dialer)
 		if routed, ok := platformegress.FromContext(ctx); ok {
 			effective, err := platformegress.ApplyPolicy(routed.Route, routed.Policy)
 			if err != nil {
@@ -498,7 +501,7 @@ func newHTTPClientForContext(ctx context.Context, proxyURL string) (*http.Client
 			return nil, fmt.Errorf("configure proxy: %w", err)
 		}
 	}
-	return &http.Client{Transport: transport, Timeout: searchRequestTimeout}, nil
+	return &http.Client{Transport: rasp.Current().WrapTransport(transport), Timeout: searchRequestTimeout}, nil
 }
 
 // GetUsage returns the current usage count for the given provider.

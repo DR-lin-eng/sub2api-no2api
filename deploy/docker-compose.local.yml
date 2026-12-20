@@ -187,8 +187,9 @@ services:
       - GATEWAY_ANTIGRAVITY_FALLBACK_COOLDOWN_SECONDS=${GATEWAY_ANTIGRAVITY_FALLBACK_COOLDOWN_SECONDS:-}
 
       # =======================================================================
-      # Security Configuration (URL Allowlist)
+      # Security Configuration
       # =======================================================================
+      - SECURITY_RASP_MODE=${SECURITY_RASP_MODE:-}
       # Enable URL allowlist validation (false to skip allowlist checks)
       - SECURITY_URL_ALLOWLIST_ENABLED=${SECURITY_URL_ALLOWLIST_ENABLED:-false}
       # Allow public image HTTP URLs and HTTPS-to-HTTP redirects (default: false)

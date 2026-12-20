@@ -3,6 +3,8 @@ package config
 import (
 	"strings"
 	"sync/atomic"
+
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 )
 
 // IPv6EgressConfig holds deployment prerequisites for account-scoped source
@@ -143,6 +145,7 @@ type CORSConfig struct {
 }
 
 type SecurityConfig struct {
+	RASP                             RASPConfig           `mapstructure:"rasp"`
 	URLAllowlist                     URLAllowlistConfig   `mapstructure:"url_allowlist"`
 	ResponseHeaders                  ResponseHeaderConfig `mapstructure:"response_headers"`
 	CSP                              CSPConfig            `mapstructure:"csp"`
@@ -150,6 +153,10 @@ type SecurityConfig struct {
 	ProxyProbe                       ProxyProbeConfig     `mapstructure:"proxy_probe"`
 	TrustForwardedIPForAPIKeyACL     bool                 `mapstructure:"trust_forwarded_ip_for_api_key_acl"`
 	trustForwardedIPForAPIKeyACLLive *atomic.Bool         `mapstructure:"-"`
+}
+
+type RASPConfig struct {
+	Mode rasp.Mode `mapstructure:"mode"`
 }
 
 func (c *Config) TrustForwardedIPForAPIKeyACL() bool {

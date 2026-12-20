@@ -12,13 +12,13 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
 )
@@ -155,17 +155,7 @@ func (s *FrontendServer) fileExists(path string) bool {
 // tryServeOverride checks if a local override file exists and serves it.
 // Files in overrideDir take precedence over embedded files.
 func (s *FrontendServer) tryServeOverride(c *gin.Context, cleanPath string) bool {
-	if s.overrideDir == "" {
-		return false
-	}
-	filePath := filepath.Join(s.overrideDir, filepath.Clean("/"+cleanPath))
-	info, err := os.Stat(filePath)
-	if err != nil || info.IsDir() {
-		return false
-	}
-	c.File(filePath)
-	c.Abort()
-	return true
+	return tryServeOverrideFile(c, s.overrideDir, cleanPath)
 }
 
 func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
@@ -424,17 +414,22 @@ func ServeEmbeddedFrontend() gin.HandlerFunc {
 	}
 }
 
-// tryServeOverrideFile is a standalone version of tryServeOverride for legacy usage.
+// Invalid or denied local overrides fall back to the embedded asset.
 func tryServeOverrideFile(c *gin.Context, overrideDir, cleanPath string) bool {
 	if overrideDir == "" {
 		return false
 	}
 	filePath := filepath.Join(overrideDir, filepath.Clean("/"+cleanPath))
-	info, err := os.Stat(filePath)
+	file, err := rasp.Current().OpenRegular(c.Request.Context(), overrideDir, filePath)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
 	if err != nil || info.IsDir() {
 		return false
 	}
-	c.File(filePath)
+	http.ServeContent(c.Writer, c.Request, info.Name(), info.ModTime(), file)
 	c.Abort()
 	return true
 }

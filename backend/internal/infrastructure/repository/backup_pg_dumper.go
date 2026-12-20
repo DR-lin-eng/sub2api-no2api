@@ -14,6 +14,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/backup"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 )
 
 // PgDumper implements backup.DBDumper using pg_dump/psql
@@ -67,6 +68,9 @@ func (d *PgDumper) Dump(ctx context.Context) (io.ReadCloser, error) {
 		commandContext = exec.CommandContext
 	}
 	cmd := commandContext(ctx, "pg_dump", args...)
+	if err := rasp.Current().CheckPostgresCommand(ctx, cmd, false); err != nil {
+		return nil, errors.Join(err, releaseLock())
+	}
 	if d.cfg.Password != "" {
 		cmd.Env = append(cmd.Environ(), "PGPASSWORD="+d.cfg.Password)
 	}
@@ -137,6 +141,9 @@ func (d *PgDumper) Restore(ctx context.Context, data io.Reader) error {
 		commandContext = exec.CommandContext
 	}
 	cmd := commandContext(ctx, "psql", args...)
+	if err := rasp.Current().CheckPostgresCommand(ctx, cmd, true); err != nil {
+		return err
+	}
 	if d.cfg.Password != "" {
 		cmd.Env = append(cmd.Environ(), "PGPASSWORD="+d.cfg.Password)
 	}

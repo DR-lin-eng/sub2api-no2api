@@ -18,6 +18,8 @@ import {
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
+import type { OpsRaspSnapshot, OpsSettingsSnapshot } from '@/features/admin-ops/data/dtos/opsSettingsDtos'
+import OpsRaspStatus from './OpsRaspStatus.vue'
 import type { OpsAlertRuntimeSettings, EmailNotificationConfig, AlertSeverity, OpsAdvancedSettings, OpsMetricThresholds } from '../opsTypeSignals'
 
 const { t } = useI18n()
@@ -35,6 +37,7 @@ const emit = defineEmits<{
 const loading = ref(false)
 const settingsLoaded = ref(false)
 const saving = ref(false)
+const rasp = ref<OpsRaspSnapshot>()
 
 // 运行时设置
 const runtimeSettings = ref<OpsAlertRuntimeSettings | null>(null)
@@ -53,9 +56,10 @@ const metricThresholds = ref<OpsMetricThresholds>({
 // 加载所有配置
 async function loadAllSettings() {
   settingsLoaded.value = false
+  rasp.value = undefined
   loading.value = true
   try {
-    const settings = await getSettingsSnapshot().catch(async () => {
+    const settings: OpsSettingsSnapshot = await getSettingsSnapshot().catch(async () => {
       const [runtime, email, advanced, metricThresholds] = await Promise.all([
         getAlertRuntimeSettings(),
         getEmailNotificationConfig(),
@@ -64,6 +68,7 @@ async function loadAllSettings() {
       ])
       return { runtime, email, advanced, metric_thresholds: metricThresholds }
     })
+    rasp.value = settings.rasp
     runtimeSettings.value = settings.runtime
     emailConfig.value = settings.email
     advancedSettings.value = settings.advanced
@@ -284,6 +289,8 @@ async function saveAllSettings() {
           <li v-for="msg in validation.errors" :key="msg">{{ msg }}</li>
         </ul>
       </div>
+
+      <OpsRaspStatus v-if="rasp" :snapshot="rasp" />
 
       <!-- 数据采集频率 -->
       <div class="rounded-2xl bg-gray-50 p-4 dark:bg-dark-700/50">

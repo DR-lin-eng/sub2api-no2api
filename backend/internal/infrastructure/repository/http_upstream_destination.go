@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/proxyurl"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/urlvalidator"
 )
@@ -24,6 +25,9 @@ func (s *httpUpstreamService) shouldValidateResolvedIP() bool {
 func (s *httpUpstreamService) validateRequestHost(req *http.Request) error {
 	if req == nil || req.URL == nil {
 		return errors.New("request url is nil")
+	}
+	if err := rasp.Current().CheckRequest(req); err != nil {
+		return err
 	}
 	allowHTTP := s.cfg != nil && s.cfg.Security.URLAllowlist.AllowInsecureHTTP
 	if _, err := urlvalidator.ValidateURLFormat(req.URL.String(), allowHTTP); err != nil {

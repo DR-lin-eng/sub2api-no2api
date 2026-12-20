@@ -46,6 +46,7 @@
 | 修改活动中心/抽奖 | `internal/modules/activitycenter/campaign.go`, `transport/http/server/routes/user.go`, `admin.go` | `repository/activity_center_repo.go`, `modules/activitycenter/usecase/activity_center_rewards.go`, 前端 `features/activity-center/` | activitycenter + DTO/handler 编译 + activity-center Vitest/typecheck |
 | 修改数据库表 | `backend/ent/schema/` | `backend/migrations/`, repository, DTO | generate + migration/integration tests |
 | 修改运行配置 | `platform/config/` | `deploy/config.example.yaml`, setting service/admin UI | config tests + 相关 service/前端测试 |
+| 修改 [RASP](RASP.md) | `platform/rasp/`、`cmd/server/main.go` | `shared/pgsql/rasp.go`、`repository/http_upstream*`、`application/openaiws/`、`handler/page_handler.go`、`admin-ops/` | 三模式、PostgreSQL、出站、进程与文件边界、运维快照、Docker |
 | 修改多实例节点或集群发布 | `application/cluster/` | `repository/cluster*`, admin cluster handler, `features/admin-cluster/` | cluster service/repository + handler + 页面测试 |
 | 修改 Ops/审计 | `handler/admin/ops*`, `application/ops/` | `repository/ops*`, 前端 `features/admin-ops/`, `features/admin-audit/` | query/service + 前端 feature 测试 |
 | 修改入口风控或 Cloudflare 封禁联动 | `application/identity/invalid_auth_abuse_limiter.go`, `application/edgeconfig/cloudflare_ingress_settings.go`, `server/middleware/ingress_reject.go` | `repository/cloudflare_ingress*`, `repository/cloudflare_waf*`, admin ops handler, `features/admin-risk-control/` | limiter + 持久密文 + Access Rule/WAF mock + Redis 状态 + 入口页测试 |

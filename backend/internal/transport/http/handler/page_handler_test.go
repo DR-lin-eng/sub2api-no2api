@@ -54,7 +54,7 @@ func TestResolvePageImagePath(t *testing.T) {
 		t.Fatalf("create image: %v", err)
 	}
 
-	got, ok := resolvePageImagePath(pagesDir, base, "logo.png")
+	_, got, ok := resolvePageImagePath(t.Context(), pagesDir, base, "logo.png")
 	if !ok {
 		t.Fatal("expected direct image path to be accepted")
 	}
@@ -63,7 +63,7 @@ func TestResolvePageImagePath(t *testing.T) {
 		t.Fatalf("path = %q, want %q", got, want)
 	}
 
-	got, ok = resolvePageImagePath(pagesDir, base, "images/logo.png")
+	_, got, ok = resolvePageImagePath(t.Context(), pagesDir, base, "images/logo.png")
 	if !ok {
 		t.Fatal("expected nested image path to be accepted")
 	}
@@ -72,7 +72,7 @@ func TestResolvePageImagePath(t *testing.T) {
 		t.Fatalf("path = %q, want %q", got, want)
 	}
 
-	if got, ok := resolvePageImagePath(pagesDir, base, "../guide.md"); ok {
+	if _, got, ok := resolvePageImagePath(t.Context(), pagesDir, base, "../guide.md"); ok {
 		t.Fatalf("expected traversal to be rejected, got %q", got)
 	}
 }
@@ -96,7 +96,7 @@ func TestResolvePageImagePathRejectsSymlinkEscape(t *testing.T) {
 		t.Skipf("symlink not supported: %v", err)
 	}
 
-	if got, ok := resolvePageImagePath(pagesDir, base, "images/secret.png"); ok {
+	if _, got, ok := resolvePageImagePath(t.Context(), pagesDir, base, "images/secret.png"); ok {
 		t.Fatalf("expected symlink escape to be rejected, got %q", got)
 	}
 }

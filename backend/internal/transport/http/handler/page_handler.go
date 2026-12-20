@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -10,6 +12,7 @@ import (
 	"strings"
 
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
@@ -53,7 +56,13 @@ func (h *PageHandler) GetPageContent(c *gin.Context) {
 		return
 	}
 
-	info, err := os.Stat(cleaned)
+	file, err := rasp.Current().OpenRegular(c.Request.Context(), h.pagesDir, cleaned)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "page not found"})
+		return
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
 	if err != nil || info.IsDir() {
 		c.JSON(http.StatusNotFound, gin.H{"error": "page not found"})
 		return
@@ -63,12 +72,16 @@ func (h *PageHandler) GetPageContent(c *gin.Context) {
 		return
 	}
 
-	content, err := os.ReadFile(cleaned)
+	content, err := io.ReadAll(io.LimitReader(file, maxPageFileSize+1))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read page"})
 		return
 	}
 
+	if len(content) > maxPageFileSize {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "page too large"})
+		return
+	}
 	c.Data(http.StatusOK, "text/markdown; charset=utf-8", content)
 }
 
@@ -113,47 +126,63 @@ func (h *PageHandler) ServePageImage(c *gin.Context) {
 	}
 
 	imagesDir := filepath.Join(h.pagesDir, slug)
-	cleaned, ok := resolvePageImagePath(h.pagesDir, imagesDir, filename)
+	ctx := c.Request.Context()
+	base, cleaned, ok := resolvePageImagePath(ctx, h.pagesDir, imagesDir, filename)
 	if !ok {
 		c.Status(http.StatusNotFound)
 		return
 	}
-
-	info, err := os.Stat(cleaned)
+	file, err := rasp.Current().OpenPageImage(ctx, base, slug, cleaned)
+	if err != nil {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
 	if err != nil || info.IsDir() {
 		c.Status(http.StatusNotFound)
 		return
 	}
 
-	c.File(cleaned)
+	http.ServeContent(c.Writer, c.Request, info.Name(), info.ModTime(), file)
 }
 
-func resolvePageImagePath(pagesDir, imagesDir, filename string) (string, bool) {
+func resolvePageImagePath(ctx context.Context, pagesDir, imagesDir, filename string) (string, string, bool) {
+	reject := func() (string, string, bool) {
+		rasp.Current().RejectedPath(ctx)
+		return "", "", false
+	}
 	relPath, ok := cleanPageImageRelativePath(filename)
 	if !ok {
-		return "", false
+		return reject()
 	}
 
 	cleanedPagesDir := filepath.Clean(pagesDir)
 	cleanedImagesDir := filepath.Clean(imagesDir)
 	cleanedTarget := filepath.Clean(filepath.Join(cleanedImagesDir, relPath))
 	if !isPathWithinBase(cleanedTarget, cleanedImagesDir) {
-		return "", false
+		return reject()
 	}
 
 	realPagesDir, err := filepath.EvalSymlinks(cleanedPagesDir)
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	realImagesDir, err := filepath.EvalSymlinks(cleanedImagesDir)
-	if err != nil || !isPathWithinBase(realImagesDir, realPagesDir) {
-		return "", false
+	if err != nil {
+		return "", "", false
+	}
+	if !isPathWithinBase(realImagesDir, realPagesDir) {
+		return reject()
 	}
 	realTarget, err := filepath.EvalSymlinks(cleanedTarget)
-	if err != nil || !isPathWithinBase(realTarget, realImagesDir) {
-		return "", false
+	if err != nil {
+		return "", "", false
 	}
-	return realTarget, true
+	if !isPathWithinBase(realTarget, realImagesDir) {
+		return reject()
+	}
+	return realPagesDir, realTarget, true
 }
 
 func cleanPageImageRelativePath(filename string) (string, bool) {

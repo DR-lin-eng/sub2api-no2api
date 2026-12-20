@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/remotecontrol"
 )
 
@@ -124,6 +125,9 @@ func (p *Provider) call(ctx context.Context, input map[string]string, output any
 		return err
 	}
 	command := exec.CommandContext(runCtx, p.NodePath, "-e", nativeScript, p.ModulePath)
+	if err := rasp.Current().CheckNode(runCtx, command, nativeScript, true); err != nil {
+		return err
+	}
 	command.Stdin = bytes.NewReader(payload)
 	var stdout boundedOutput
 	command.Stdout = &stdout

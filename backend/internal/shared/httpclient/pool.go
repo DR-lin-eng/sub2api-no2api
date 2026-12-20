@@ -28,6 +28,7 @@ import (
 	"time"
 
 	platformegress "github.com/DR-lin-eng/sub2api-no2api/internal/platform/egress"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/chatgptcookies"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/codexsimulation"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/proxyurl"
@@ -222,7 +223,7 @@ func buildClient(opts Options) (*http.Client, error) {
 	if opts.ValidateResolvedIP && !opts.AllowPrivateHosts {
 		rt = newValidatedTransport(transport)
 	}
-	rt = servertiming.WrapRoundTripper(rt)
+	rt = servertiming.WrapRoundTripper(rasp.Current().WrapTransport(rt))
 	client := &http.Client{
 		Transport: rt,
 		Timeout:   opts.Timeout,
@@ -244,7 +245,11 @@ func buildTransport(opts Options) (*http.Transport, error) {
 		maxIdleConnsPerHost = defaultMaxIdleConnsPerHost
 	}
 
-	dialContext := (&net.Dialer{Timeout: defaultDialTimeout}).DialContext
+	dialer := &net.Dialer{Timeout: defaultDialTimeout}
+	if strings.TrimSpace(opts.ProxyURL) == "" {
+		rasp.Current().ProtectDialer(dialer)
+	}
+	dialContext := dialer.DialContext
 	if strings.TrimSpace(opts.ProxyURL) == "" && opts.EgressRoute.Mode != "" {
 		effective, err := platformegress.ApplyPolicy(opts.EgressRoute, opts.EgressPolicy)
 		if err != nil {

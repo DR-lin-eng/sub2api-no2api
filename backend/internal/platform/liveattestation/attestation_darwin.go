@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/rasp"
 	"github.com/google/uuid"
 )
 
@@ -164,6 +165,9 @@ func (p *darwinProvider) generate(ctx context.Context, codexMode bool) (string, 
 	}
 
 	command := exec.CommandContext(runCtx, nodePath, "-e", deviceCheckScript)
+	if err := rasp.Current().CheckNode(runCtx, command, deviceCheckScript, false); err != nil {
+		return "", err
+	}
 	command.Env = []string{
 		"PATH=/usr/bin:/bin",
 		"SUB2API_DEVICECHECK_MODULE=" + modulePath,
@@ -220,6 +224,9 @@ func (p *darwinProvider) GenerateDeviceCheckToken(ctx context.Context) (string, 
 		return "", fmt.Errorf("encode DeviceCheck signals: %w", err)
 	}
 	command := exec.CommandContext(runCtx, nodePath, "-e", deviceCheckScript)
+	if err := rasp.Current().CheckNode(runCtx, command, deviceCheckScript, false); err != nil {
+		return "", err
+	}
 	command.Env = []string{
 		"PATH=/usr/bin:/bin",
 		"SUB2API_DEVICECHECK_MODULE=" + modulePath,

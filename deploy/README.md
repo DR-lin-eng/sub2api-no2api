@@ -63,6 +63,10 @@ See [APPLE_CONTAINER.md](./APPLE_CONTAINER.md) for configuration, upgrades, pers
 
 管理端的前端加速默认关闭。两个文档站均可同时托管应用文件，主站保留内嵌资源。额外静态来源由 `SERVER_FRONTEND_ASSET_ORIGINS` 指定，本地哈希下载可通过 `SERVER_LOCAL_ASSET_KIB_PER_SECOND` 和 `SERVER_LOCAL_ASSET_MAX_INFLIGHT` 设置单实例预算。参见[发布和验收指南](../docs/FRONTEND_STATIC_ACCELERATION_PLAN.md)。
 
+## 应用运行时防护
+
+[RASP](../docs/RASP.md) 默认仅观察。通过 `SECURITY_RASP_MODE` 或 `security.rasp.mode` 选择 `audit`、`block` 或 `off`，重启应用生效。Compose 更改环境变量后需重建应用容器。运维监控设置显示当前实例模式和规则计数。
+
 ## Docker Deployment (Recommended)
 
 ### Method 1: One-Click Deployment (Recommended)
@@ -279,6 +283,7 @@ docker compose down -v
 | `JWT_SECRET` | **Recommended** | *(auto-generated)* | JWT secret (fixed for persistent sessions) |
 | `TOTP_ENCRYPTION_KEY` | **Recommended** | *(auto-generated)* | TOTP encryption key (fixed for persistent 2FA) |
 | `SERVER_PORT` | No | `8080` | Server port |
+| `SECURITY_RASP_MODE` | No | `audit` | Runtime protection mode. Use `audit` to observe, `block` to enforce or `off` to disable RASP. |
 | `GATEWAY_CODEX_SIMULATION_PROBE_CONCURRENCY` | No | `64` | Maximum concurrent automatic probe attempts per process across HTTP and WebSocket. Accepts 1–128. Zero restores the default. Restart to apply. |
 | `GATEWAY_OPENAI_CODEX_SUBSCRIPTION_BILLING` | No | `false` | Ignore default tier echoes and waive Astra model long-context surcharges for OpenAI OAuth and setup-token accounts. Enable after all nodes upgrade. |
 | `GATEWAY_OPENAI_GPT63_STRICT_REASONING` | No | `false` | Reject GPT-6.3 Astra requests with none or minimal reasoning. Check older clients before enabling. |

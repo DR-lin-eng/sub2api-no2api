@@ -2,6 +2,8 @@
 
 本包实现 application 层定义的数据库、Redis、缓存和上游数据端口。package 名保持为 `repository`。
 
+[RASP](../../../../docs/RASP.md) 在 `ent.go` 的内置迁移完成后激活主连接池检查。`http_upstream*`、`req_client_pool.go` 和 `backup_pg_dumper.go` 分别在出站和命令执行前使用进程策略。拒绝创建备份时同样释放迁移锁。
+
 ## 文件索引
 
 普通与 TLS 客户端共享 `http_upstream_pool.go` 的空闲最小堆。首次借用时移出，最后一次释放时检查缓存身份并放回，失效出口不能重新入堆。请求入口见 `http_upstream.go`，构造、目标校验、传输和响应体生命周期见 `http_upstream_clients.go`、`_destination.go`、`_transport.go` 和 `_body.go`。
