@@ -4,6 +4,8 @@
 
 Grok 和多模态分组可用。其他分组返回 `404 Videos API is not supported for this platform`，除非管理员为所请求的模型单独配置了视频通道。
 
+管理员可查看 [Grok 媒体资格](/admin/providers/grok#文本成功-媒体仍失败)和[多模态视频价格配置](/admin/providers/media)。
+
 ## 提交任务
 
 <Endpoint method="POST" path="/v1/videos/generations" />

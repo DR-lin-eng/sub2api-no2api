@@ -4,7 +4,7 @@
 
 OpenAI Responses 兼容接口，也是 Codex CLI 使用的接口。OpenAI 类分组直接转发，其他分组由网关转换协议。
 
-多模态分组不支持此端点，返回 404。
+多模态和 TypeSafe 分组不支持此端点，返回 404。接入兼容中转时，管理员请核对[文本端点能力](/admin/providers/openai)。
 
 ## 请求
 

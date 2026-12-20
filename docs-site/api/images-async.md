@@ -3,7 +3,7 @@
 提交后立即拿到任务号，之后轮询结果。适合生成时间长、容易被 CDN 或代理超时断开的场景。
 
 ::: warning 需要管理员启用
-此功能默认关闭，依赖站点配置的对象存储，且只支持 OpenAI 和 Grok 分组。未启用时返回 `404 async image tasks are not enabled`。
+此功能默认关闭，依赖站点配置的[异步生图对象存储](/admin/providers/media#async)，且只支持 OpenAI 和 Grok 分组。未启用时返回 `404 async image tasks are not enabled`。
 :::
 
 ## 提交任务

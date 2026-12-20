@@ -2,6 +2,10 @@
 
 各厂商的官方 SDK 都可以直接使用，只需要改 API 地址和 Key。不同 SDK 对地址的拼接方式不同，请注意是否带版本前缀。
 
+<DocShot name="sdk" width="1299" height="1098" caption="使用密钥 → Python / Node SDK。按分组查看代码模板，保存到项目时改为读取环境变量。" />
+
+下面的代码使用[快速开始](/guide/quickstart#_2-设置环境变量)中的 `SUB2API_API_KEY`。截图展示的是控制台示例，实际调用请替换为分组可用的模型。
+
 | SDK | 地址参数 | 填写的值 |
 | --- | --- | --- |
 | OpenAI（Python、Node.js） | `base_url` / `baseURL` | `https://api.example.com/v1` |

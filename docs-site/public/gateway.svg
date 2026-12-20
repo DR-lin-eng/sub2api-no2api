@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 300" fill="none">
+  <defs>
+    <pattern id="grid" width="46" height="26" patternUnits="userSpaceOnUse">
+      <path d="m0 0 46 26m0-26L0 26" stroke="#74a7b3" opacity=".33" stroke-width=".7"/>
+    </pattern>
+    <radialGradient id="fade"><stop offset=".25" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <mask id="edges"><ellipse cx="245" cy="164" rx="260" ry="136" fill="url(#fade)"/></mask>
+    <linearGradient id="rack"><stop stop-color="#315674"/><stop offset=".5" stop-color="#203658"/><stop offset=".5" stop-color="#152b46"/><stop offset="1" stop-color="#16324c"/></linearGradient>
+    <linearGradient id="top" x2=".7" y2="1"><stop stop-color="#284866"/><stop offset="1" stop-color="#0d203b"/></linearGradient>
+    <linearGradient id="light"><stop stop-color="#a9ffe3"/><stop offset="1" stop-color="#17cbd4"/></linearGradient>
+    <linearGradient id="mark" x2="1" y2=".4"><stop stop-color="#93ffcc"/><stop offset=".55" stop-color="#3be0e3"/><stop offset="1" stop-color="#588cff"/></linearGradient>
+    <filter id="shadow" x="-50%" y="-50%" width="200%" height="220%">
+      <feDropShadow dy="10" stdDeviation="8" flood-color="#194553" flood-opacity=".19"/>
+    </filter>
+    <path id="lid" d="M-90-5-10-49Q0-55 10-49L90-5Q100 1 90 7L10 51Q0 57-10 51L-90 7Q-100 1-90-5Z"/>
+    <path id="band" d="M-95 1v17q0 4 6 7l79 43q10 6 20 0l79-43q6-3 6-7V1L0 39Z"/>
+    <g id="rack-unit">
+      <use href="#band" fill="url(#rack)"/>
+      <use href="#lid" fill="url(#top)" stroke="#4b7186"/>
+      <path d="M-80 20l29 16" stroke="#6692a9" stroke-width="3" stroke-linecap="round"/>
+      <path d="M80 20 67 27" stroke="#5ce7c7" stroke-width="3" stroke-linecap="round"/>
+      <path d="M60 31h.1m-7 4h.1m-7 4h.1" stroke="#76b7cd" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="tile" filter="url(#shadow)">
+      <use href="#band" fill="#b4d2dc" transform="scale(.48)"/>
+      <use href="#lid" transform="scale(.48)" fill="#f8fdff" stroke="#b1cdd6" stroke-width="2"/>
+    </g>
+    <g id="pin" fill="#ecfffd" stroke="#1ab2a7" stroke-width="1.6"><ellipse rx="5" ry="3"/></g>
+  </defs>
+  <path d="M0 0h500v300H0z" fill="url(#grid)" mask="url(#edges)"/>
+  <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M72 117l58 32q10 6 20 0l34-19m142 35 35-19q10-6 20 0l51 28m-98-49 71-40m-215 95-68 38" stroke="#53bdb3"/>
+    <path d="m151 244 74-41m70-100 70-39M56 176l70 39m240-9 69-38" stroke="#7b9ed0" stroke-dasharray="4 6"/>
+    <path d="M252 199v47m-59-90-75 41m166 12 54 30" stroke="#4b98bf"/>
+  </g>
+  <use href="#pin" x="252" y="246"/><use href="#pin" x="338" y="239"/><use href="#pin" x="365" y="64"/><use href="#pin" x="118" y="197"/>
+  <use href="#tile" x="80" y="103"/><use href="#tile" x="410" y="74"/>
+  <use href="#tile" x="121" y="214"/><use href="#tile" x="411" y="181"/>
+  <g stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#148b81" d="m68 96-10 7 10 7m24-14 10 7-10 7m-8-17-8 20"/>
+    <path fill="#4782da" d="M410 60Q412 72 429 74Q412 76 410 88Q408 76 391 74Q408 72 410 60"/>
+    <path stroke="#11978a" d="m394 177 15-9 19 11-15 9-19-11Zm0 8 19 11 15-9"/>
+    <path stroke="#4773c7" d="m117 214 18 10m-5-3 5-3m-13 0 4-3"/>
+    <ellipse cx="109" cy="210" rx="10" ry="6" stroke="#4773c7"/>
+  </g>
+  <g transform="translate(252 102)" filter="url(#shadow)">
+    <use href="#rack-unit" y="50"/>
+    <use href="#lid" y="47" fill="url(#light)"/>
+    <use href="#rack-unit" y="25"/>
+    <use href="#lid" y="22" fill="url(#light)"/>
+    <use href="#rack-unit"/>
+    <use href="#lid" transform="scale(.88)" stroke="#44617a" stroke-width="1"/>
+    <g transform="scale(1 .71) translate(-52 -51) scale(4.4)" fill="none" stroke="url(#mark)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7">
+      <path d="m19.25 7.65-2.55-3.2a1.33 1.33 0 0 0-1.03-.5H8.58c-.34 0-.67.13-.91.37L4.15 7.65c-.93.88-.6 1.52.65 2.3l9.55 5.97"/>
+      <path d="m4.75 16.35 2.55 3.2c.25.31.63.5 1.03.5h7.09c.34 0 .67-.13.91-.37l3.52-3.33c.93-.88.6-1.52-.65-2.3L9.65 8.08"/>
+    </g>
+  </g>
+</svg>

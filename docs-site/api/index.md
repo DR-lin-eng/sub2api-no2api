@@ -14,6 +14,8 @@
 | POST | `/v1beta/models/{model}:streamGenerateContent` | [Gemini 原生流式接口](/api/gemini#流式生成) |
 | POST | `/v1beta/models/{model}:countTokens` | [Gemini 原生 token 计数](/api/gemini#计算-token-数) |
 | POST | `/v1/embeddings` | [Embeddings](/api/embeddings) |
+| POST | `/v1/decisions` | [OpenAI Decisions](/api/decisions) |
+| POST | `/v1/systemone` | [TypeSafe SystemOne](/api/decisions#systemone) |
 
 ## 模型
 
@@ -60,7 +62,7 @@
 
 下列端点同时提供不带 `/v1` 的别名，行为完全相同：
 
-`/chat/completions`、`/responses`、`/messages/count_tokens`、`/embeddings`、`/models`、`/images/generations`、`/images/edits`、`/images/generations/async`、`/images/edits/async`、`/images/tasks/{task_id}`、`/videos/...`
+`/chat/completions`、`/responses`、`/messages/count_tokens`、`/embeddings`、`/decisions`、`/models`、`/images/generations`、`/images/edits`、`/images/generations/async`、`/images/edits/async`、`/images/tasks/{task_id}`、`/videos/...`
 
 Antigravity 分组另有只调度 Antigravity 账号的专用前缀：`/antigravity/v1/messages`、`/antigravity/v1/models` 和 `/antigravity/v1beta/models/...`。
 

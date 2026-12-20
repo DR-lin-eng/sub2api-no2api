@@ -1,28 +1,102 @@
 :root {
-  --vp-c-brand-1: #0d9488;
-  --vp-c-brand-2: #0f766e;
-  --vp-c-brand-3: #14b8a6;
+  --vp-c-brand-1: #04786e;
+  --vp-c-brand-2: #04635d;
+  --vp-c-brand-3: #087c72;
   --vp-c-brand-soft: rgba(20, 184, 166, 0.14);
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(120deg, #0d9488 30%, #2563eb);
+  --vp-c-text-1: #192e42;
+  --vp-c-text-2: #4a6073;
   --vp-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
 }
 
 .dark {
+  --vp-c-text-1: #e4ebf4;
+  --vp-c-text-2: #b6c2d4;
   --vp-c-brand-1: #2dd4bf;
-  --vp-c-brand-2: #14b8a6;
-  --vp-c-brand-3: #0d9488;
+  --vp-c-brand-2: #11635d;
+  --vp-c-brand-3: #087c72;
+}
+
+.VPHome {
+  margin-bottom: 0 !important;
+}
+
+.vp-doc h1 + p {
+  color: var(--vp-c-text-2);
+  font-size: 17px;
+}
+
+.vp-doc :is(p, li, td) {
+  overflow-wrap: anywhere;
 }
 
 .vp-doc table {
-  display: table;
-  width: 100%;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.vp-doc :is(th, td) {
+  min-width: 7.5em;
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.7;
 }
 
 .vp-doc td code,
 .vp-doc th code {
-  white-space: nowrap;
+  white-space: normal;
+}
+
+.vp-doc :is(th, td):last-child {
+  min-width: 12em;
+}
+
+@media (max-width: 600px) {
+  .vp-doc :is(th, td),
+  .vp-doc :is(th, td):last-child {
+    min-width: 5.5em;
+    padding: 8px;
+    font-size: 13px;
+    overflow-wrap: break-word;
+  }
+
+  .vp-doc :is(th, td):last-child {
+    min-width: 8em;
+  }
+
+  .vp-doc td code {
+    overflow-wrap: anywhere;
+  }
+}
+
+.vp-doc .steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+  counter-reset: steps;
+}
+
+.vp-doc .steps li {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.vp-doc .steps li::before {
+  counter-increment: steps;
+  content: counter(steps, decimal-leading-zero);
+  display: block;
+  margin-bottom: 4px;
+  color: var(--vp-c-brand-1);
+  font: 600 13px var(--vp-font-family-mono);
 }
 
 .endpoint {
