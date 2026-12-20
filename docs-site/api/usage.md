@@ -135,7 +135,7 @@ curl -sS "https://api.example.com/v1/sub2api/billing" \
 
 <Endpoint method="GET" path="/v1/api-key-groups" />
 
-返回这把 Key 的所属用户可以使用的分组，以及每个分组对该用户生效的倍率。`bound` 为 `true` 的一项是这把 Key 当前绑定的分组。
+返回这把 Key 的所属用户可以使用的分组，以及每个分组对该用户生效的倍率。`bound` 为 `true` 时表示当前分组 ID 匹配。此接口不返回完整的备用顺序，需在[密钥编辑器](/guide/keys)中核对。核算某次调用时，以使用记录中的实际分组为准。
 
 ```bash
 curl -sS "https://api.example.com/v1/api-key-groups" \

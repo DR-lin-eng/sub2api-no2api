@@ -2,6 +2,8 @@
 
 Sub2API 是一个 AI API 网关。你在站点控制台创建 API Key 并选择分组，之后用这把 Key 按上游厂商的原生协议发请求，网关负责鉴权、选择上游账号、转发和计费。
 
+第一次使用可先看[创建与管理密钥](/guide/keys)，再按[快速开始](/guide/quickstart)发送请求。负责站点配置的管理员请看[管理员手册](/admin/start)和[厂商接入图解](/admin/providers/)。
+
 ## 网关地址
 
 本文档的示例统一使用占位地址 `https://api.example.com`。在左侧栏的「示例中的网关地址」填入你的站点地址后，全站示例会自动替换。站点运营者也可以在分享链接后追加 `?base_url=https://你的域名`，读者打开时即已替换。
@@ -19,17 +21,21 @@ Sub2API 是一个 AI API 网关。你在站点控制台创建 API Key 并选择�
 
 ## 分组决定可用端点
 
-每把 Key 绑定一个分组，分组的平台类型决定这把 Key 能调用哪些端点和模型。
+分组平台、模型权限和实际账号能力共同决定可用端点。同平台的标准计费分组可按顺序设为[主分组与备用分组](/guide/keys)。需要跨平台按模型选路时，使用[组合分组](/admin/composite)。
 
 | 分组平台 | 文本端点 | 媒体端点 |
 | --- | --- | --- |
 | Anthropic、Antigravity | Messages、Chat Completions、Responses | 无 |
 | OpenAI | Messages、Chat Completions、Responses、Embeddings | 图片、异步图片（需管理员启用） |
 | Grok | Messages、Chat Completions、Responses | 图片、异步图片（需管理员启用）、视频 |
-| Kimi、智谱、DeepSeek、MiniMax、OpenCode Go | Messages、Chat Completions、Responses | 无 |
+| Kimi、智谱、DeepSeek、MiniMax | Messages、Chat Completions、Responses，按账号能力转换 | 无 |
+| OpenCode、Command Code、Cline、Ollama Cloud | Messages、Chat Completions、Responses，实际出站协议按账号和模型选择 | 无 |
 | Gemini | Gemini 原生接口、Messages、Chat Completions、Responses | 批量图片（需管理员启用） |
 | 多模态 | 无（返回 404） | 图片、视频 |
-| 复合分组 | 按请求的模型名路由到上面的具体平台 | 同目标平台 |
+| TypeSafe / Jev | [SystemOne](/api/decisions#systemone) | 无 |
+| 组合分组（Composite） | 按请求模型和端点解析到具体平台 | 取决于解析结果及该端点支持范围 |
+
+具备对应能力的 OpenAI API Key 账号还可以使用 [Decisions](/api/decisions)。
 
 不确定自己的 Key 属于哪种分组时，调用 [`GET /v1/models`](/api/models) 查看可用模型，或调用 [`GET /v1/api-key-groups`](/api/usage#查询可用分组) 查看分组的平台类型。
 

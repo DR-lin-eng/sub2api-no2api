@@ -4,7 +4,7 @@
 
 OpenAI Chat Completions 兼容接口。请求体和响应体遵循 OpenAI 的格式，网关按 Key 所属分组把请求转给对应的上游，并在需要时转换协议。因此 Anthropic、Gemini 等分组的模型也可以用这个端点调用。
 
-多模态分组不支持此端点，返回 404。
+多模态和 TypeSafe 分组不支持此端点，返回 404。请分别使用[媒体接口](/api/images)或 [SystemOne](/api/decisions#systemone)。
 
 ## 请求
 

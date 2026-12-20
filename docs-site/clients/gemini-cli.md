@@ -2,6 +2,8 @@
 
 Gemini CLI 通过 Gemini 原生接口工作，需要 Gemini 或 Antigravity 分组的 Key。
 
+<DocShot name="gemini-cli" width="1299" height="760" caption="API 密钥 → 使用密钥 → Gemini CLI。对照本站根地址、网关密钥和模型名三个变量。" />
+
 ## 配置
 
 `GOOGLE_GEMINI_BASE_URL` 填站点根地址，CLI 会自己追加 `/v1beta`。

@@ -2,9 +2,13 @@
 
 Codex CLI 通过 OpenAI Responses 接口工作。在它的配置文件里添加一个指向 Sub2API 的模型提供方即可。
 
+<DocShot name="codex" width="1299" height="731" caption="API 密钥 → 使用密钥 → Codex CLI。下文使用 API Key Mode 和 HTTP 传输。" />
+
+先从控制台选认证模式和当前系统。兼容模式与 API Key Mode 的凭证来源不同，请按一种模式配置。普通 HTTP 调用成功后，确实需要 WebSocket 时再切换相应页签并检查代理。
+
 ## 配置
 
-编辑 `~/.codex/config.toml`（Windows 为 `%USERPROFILE%\.codex\config.toml`）：
+编辑 `~/.codex/config.toml`（Windows 为 `%USERPROFILE%\.codex\config.toml`）。先备份原文件。下面的 `model_provider` 和 `model` 位于根层，放在第一个 TOML 表之前。同名设置请更新已有值。
 
 ```toml
 model_provider = "sub2api"

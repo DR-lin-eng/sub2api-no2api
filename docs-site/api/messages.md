@@ -4,7 +4,7 @@
 
 Anthropic Messages 兼容接口，也是 Claude Code 使用的接口。Anthropic 类分组直接转发，其他分组由网关转换协议。
 
-多模态分组不支持此端点，返回 404。
+多模态和 TypeSafe 分组不支持此端点，返回 404。OpenAI 分组需要管理员[允许 Messages 调度](/admin/providers/openai)，否则可能返回 403。
 
 ## 请求
 

@@ -2,6 +2,10 @@
 
 Claude Code 通过 Anthropic Messages 接口工作。把它的 API 地址指向你的 Sub2API 站点即可。
 
+<DocShot name="claude" width="1299" height="1160" caption="API 密钥 → 使用密钥 → Claude Code。按操作系统选择终端，或查看持久配置示例。" />
+
+先在当前终端试用，确认能收到回复后再写持久配置。OpenAI 分组返回 403 且提示 Messages 调度未开放时，请管理员检查[分组转发设置](/admin/providers/openai)。
+
 ## 配置
 
 `ANTHROPIC_BASE_URL` 填站点根地址，不带 `/v1`。

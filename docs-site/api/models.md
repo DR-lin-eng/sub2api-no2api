@@ -54,4 +54,6 @@ curl -sS "https://api.example.com/v1beta/models" \
 
 ## 模型别名
 
-管理员可以为分组配置对外的模型别名。请求时使用列表返回的 ID，网关会在转发时改写为上游的真实模型名。复合分组还会根据模型名决定把请求路由到哪个平台，说明见仓库的[复合分组文档](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/COMPOSITE_GROUPS.md)。
+管理员可以通过[渠道映射](/admin/channels)配置对外别名。[组合分组](/admin/composite)还会根据模型名和端点选择平台。配置映射不会自动创建完整的模型目录条目。
+
+列表表示当前可见范围。分组允许清单和渠道模型限制都可能裁剪目录，实际请求还要检查账号能力、额度和调度状态。如果列表为空或显示了模型却不能使用，请按[网关排查步骤](/admin/troubleshooting)核对。
