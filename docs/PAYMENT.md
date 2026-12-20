@@ -46,9 +46,9 @@ Sub2API supports self-service top-ups and subscriptions. Direct wallets and exch
 
 1. Go to Admin Dashboard → **Settings** → **Payment Settings** tab
 2. Enable **Payment**
-3. Configure basic parameters (amount range, timeout, etc.)
-4. Add at least one provider instance in **Provider Management**
-5. Users can now top up from the frontend
+3. Set the amount range and timeout, select the provider types you plan to use, and save the settings.
+4. In **Provider Management**, add an instance, enter its credentials, enable it, and save.
+5. Check the available methods, fees, and total on the user checkout page.
 
 ---
 
@@ -115,6 +115,8 @@ Each provider type requires different credentials. Select the type when adding a
 > **Callback URLs are auto-generated**: When adding a provider, the Notify URL and Return URL are automatically constructed from your site domain. You only need to confirm the domain is correct.
 
 ### Cryptocurrency Payments
+
+The [illustrated setup guide in Chinese](crypto-payment/README.md) shows the provider forms, callback domains, fee calculation, and checkout screens. For transfers to a personal Binance ID, select **Binance internal transfer**. Use **Binance Pay** for a merchant checkout with a QR code.
 
 In **Settings → Payment Settings**, enable payment, select the desired provider and add an instance. These channels start unconfigured. Each instance represents one asset on one network for both top-ups and subscriptions. All active instances of the same method must agree on the fiat currency, rate and fee policy.
 
@@ -209,8 +211,8 @@ You can create **multiple instances** of the same provider type for load balanci
 - **Multi-instance load balancing** — Distribute orders via round-robin or least-amount strategy
 - **Independent limits** — Each instance can have its own min/max amount and daily limit
 - **Independent toggle** — Enable/disable individual instances without affecting others
-- **Refund control** — Enable or disable refunds per instance
-- **Payment methods** — Each instance can support a subset of payment methods
+- **Refund control** — Configure refunds per instance where supported. Cryptocurrency providers do not support automatic refunds.
+- **Payment methods** — Each cryptocurrency instance uses one asset and network. Other providers can offer a subset of their supported methods.
 - **Ordering** — Drag to reorder instances
 
 ### Instance Limit Configuration
