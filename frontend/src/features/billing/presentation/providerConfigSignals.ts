@@ -2,6 +2,8 @@
  * Shared constants and types for payment provider management.
  */
 
+import { bepTradeTypes } from '../cryptoPayments'
+
 // --- Types ---
 
 export interface ConfigFieldDef {
@@ -42,13 +44,18 @@ export const PROVIDER_SUPPORTED_TYPES: Record<string, string[]> = {
   wxpay: ['wxpay'],
   stripe: ['card', 'alipay', 'wxpay', 'link'],
   airwallex: ['airwallex'],
+  crypto: ['crypto_usdt_trc20'],
+  bepusdt: ['crypto_usdt_trc20'],
+  binancepay: ['binancepay'],
+  binance: ['crypto_binance_usdt'],
+  okx: ['crypto_okx_usdt'],
 }
 
 /** Available payment modes for EasyPay providers. */
 export const EASYPAY_PAYMENT_MODES = ['qrcode', 'popup', 'async'] as const
 
 /** Fixed display order for user-facing payment methods */
-export const METHOD_ORDER = ['alipay', 'alipay_direct', 'wxpay', 'wxpay_direct', 'stripe', 'airwallex'] as const
+export const METHOD_ORDER = ['alipay', 'alipay_direct', 'wxpay', 'wxpay_direct', 'stripe', 'airwallex', 'binancepay', 'crypto_binance_usdt', 'crypto_binance_usdc', 'crypto_okx_usdt', 'crypto_okx_usdc', 'crypto_usdt_trc20'] as const
 
 export function isBuiltInAlipayMethod(type: string): boolean {
   return type === 'alipay' || type === 'alipay_direct'
@@ -111,6 +118,8 @@ export const WEBHOOK_PATHS: Record<string, string> = {
   wxpay: '/api/v1/payment/webhook/wxpay',
   stripe: '/api/v1/payment/webhook/stripe',
   airwallex: '/api/v1/payment/webhook/airwallex',
+  bepusdt: '/api/v1/payment/webhook/bepusdt',
+  binancepay: '/api/v1/payment/webhook/binancepay',
 }
 
 export const RETURN_PATH = '/payment/result'
@@ -120,12 +129,55 @@ export const PROVIDER_CALLBACK_PATHS: Record<string, CallbackPaths> = {
   easypay: { notifyUrl: WEBHOOK_PATHS.easypay, returnUrl: RETURN_PATH },
   alipay: { notifyUrl: WEBHOOK_PATHS.alipay, returnUrl: RETURN_PATH },
   wxpay: { notifyUrl: WEBHOOK_PATHS.wxpay },
+  bepusdt: { notifyUrl: WEBHOOK_PATHS.bepusdt, returnUrl: RETURN_PATH },
+  binancepay: { notifyUrl: WEBHOOK_PATHS.binancepay, returnUrl: RETURN_PATH },
   // stripe: 不需要回调 URL 配置，Webhook 单独配置。
   // airwallex: 不需要回调 URL 配置，Webhook 在空中云汇后台配置。
 }
 
+const cryptoPricingFields: ConfigFieldDef[] = [
+  { key: 'currency', label: '', sensitive: false, defaultValue: 'CNY', options: PAYMENT_CURRENCY_OPTIONS.filter(item => ['CNY', 'USD'].includes(item.value)) },
+  { key: 'fixedRate', label: '', sensitive: false, optional: true, clearable: true, hintKey: 'admin.settings.payment.fixedRateHint' },
+  { key: 'feeRate', label: '', sensitive: false, optional: true, clearable: true, hintKey: 'admin.settings.payment.cryptoFeeHint' },
+]
+
+const exchangeFields: ConfigFieldDef[] = [
+  { key: 'uid', label: '', sensitive: false, hintKey: 'admin.settings.payment.exchangeUIDHint' },
+  { key: 'apiKey', label: 'API Key', sensitive: true, hintKey: 'admin.settings.payment.exchangeKeyHint' },
+  { key: 'secretKey', label: 'Secret Key', sensitive: true },
+  { key: 'asset', label: '', sensitive: false, defaultValue: 'USDT', options: [
+    { value: 'USDT', label: 'USDT' }, { value: 'USDC', label: 'USDC' },
+  ] },
+]
+
 /** Per-provider config fields (excludes notifyUrl/returnUrl which are handled separately). */
 export const PROVIDER_CONFIG_FIELDS: Record<string, ConfigFieldDef[]> = {
+  crypto: [
+    { key: 'address', label: '', sensitive: false, hintKey: 'admin.settings.payment.tronAddressHint' },
+    { key: 'tronGridKey', label: 'TronGrid API Key', sensitive: true, optional: true },
+    ...cryptoPricingFields,
+  ],
+  bepusdt: [
+    { key: 'apiBase', label: '', sensitive: false, hintKey: 'admin.settings.payment.bepusdtApiHint' },
+    { key: 'apiToken', label: 'API Token', sensitive: true },
+    { key: 'tradeType', label: '', sensitive: false, defaultValue: 'usdt.trc20', options: bepTradeTypes },
+    { key: 'address', label: '', sensitive: false, optional: true, clearable: true, hintKey: 'admin.settings.payment.bepusdtAddressHint' },
+    ...cryptoPricingFields,
+  ],
+  binance: [...exchangeFields, ...cryptoPricingFields],
+  okx: [
+    ...exchangeFields,
+    { key: 'passphrase', label: 'API Passphrase', sensitive: true, hintKey: 'admin.settings.payment.okxPassphraseHint' },
+    { key: 'region', label: '', sensitive: false, defaultValue: 'global', options: [
+      { value: 'global', label: 'www.okx.com' }, { value: 'us', label: 'us.okx.com' }, { value: 'eea', label: 'eea.okx.com' },
+    ] },
+    ...cryptoPricingFields,
+  ],
+  binancepay: [
+    { key: 'apiKey', label: 'Binance Pay API Key', sensitive: true, hintKey: 'admin.settings.payment.binancePayHint' },
+    { key: 'secretKey', label: 'Binance Pay Secret Key', sensitive: true },
+    ...cryptoPricingFields,
+  ],
   easypay: [
     { key: 'pid', label: 'PID', sensitive: false },
     { key: 'pkey', label: 'PKey', sensitive: true },

@@ -551,6 +551,7 @@
 </template>
 
 <script setup lang="ts">
+import { paymentMethodLabel } from '@/features/billing/paymentLocale'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
@@ -666,16 +667,7 @@ function orderTypeLabel(orderType: string): string {
 }
 
 function methodLabel(type: string): string {
-  const map: Record<string, string> = {
-    alipay: t('payment.methods.alipay'),
-    alipay_direct: t('payment.methods.alipay_direct'),
-    wxpay: t('payment.methods.wxpay'),
-    wxpay_direct: t('payment.methods.wxpay_direct'),
-    stripe: t('payment.methods.stripe'),
-    easypay: t('payment.methods.easypay'),
-    airwallex: t('payment.methods.airwallex'),
-  }
-  return map[type] || type
+  return paymentMethodLabel(t, type)
 }
 
 function methodColor(type: string): string {

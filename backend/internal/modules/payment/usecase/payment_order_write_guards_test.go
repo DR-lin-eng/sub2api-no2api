@@ -53,7 +53,7 @@ func TestPaymentCreationWritesCannotOverwriteAcceptedPayment(t *testing.T) {
 			client := newPaymentConfigServiceTestClient(t)
 			order := createPaymentFulfillmentSubscriptionOrder(t, ctx, client, status, time.Now().UTC().Truncate(time.Microsecond))
 			svc := &PaymentService{entClient: client}
-			require.NoError(t, svc.savePaymentCreationDetails(ctx, order.ID, &payment.CreatePaymentResponse{TradeNo: order.OutTradeNo, PayURL: "https://fixture.invalid/pay"}))
+			require.NoError(t, svc.savePaymentCreationDetails(ctx, order, &payment.CreatePaymentResponse{TradeNo: order.OutTradeNo, PayURL: "https://fixture.invalid/pay"}))
 			svc.markPaymentCreationFailed(ctx, order.ID)
 			stored, err := client.PaymentOrder.Get(ctx, order.ID)
 			require.NoError(t, err)

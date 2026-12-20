@@ -158,7 +158,7 @@ func portableSecrets(table string, r row, key []byte, export bool) error {
 			return nil
 		}
 		if export {
-			m, err := payment.DecodeProviderConfig(conf, key)
+			m, err := payment.DecodeInstanceConfig(r.str("provider_key"), conf, key)
 			if err != nil {
 				return errors.New("unreadable payment configuration")
 			}
@@ -168,7 +168,7 @@ func portableSecrets(table string, r row, key []byte, export bool) error {
 			}
 			r.set("config", string(b))
 		} else {
-			c, err := payment.Encrypt(conf, key)
+			c, err := payment.EncodeInstanceConfig(r.str("provider_key"), conf, key)
 			if err != nil {
 				return err
 			}

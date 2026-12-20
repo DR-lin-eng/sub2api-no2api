@@ -1,3 +1,4 @@
+import { cryptoMethodLabel } from './cryptoPayments'
 import { enumLocaleLabel, type LocaleTranslate } from '@/core/i18n/enumLocale'
 
 const orderStatusKeys = {
@@ -36,6 +37,11 @@ const paymentMethodKeys = {
   wxpay: 'payment.methods.wxpay',
   stripe: 'payment.methods.stripe',
   airwallex: 'payment.methods.airwallex',
+  crypto: 'payment.methods.crypto',
+  bepusdt: 'payment.methods.bepusdt',
+  binancepay: 'payment.methods.binancepay',
+  binance: 'payment.methods.binance',
+  okx: 'payment.methods.okx',
   card: 'payment.methods.card',
   link: 'payment.methods.link',
   alipay_direct: 'payment.methods.alipay_direct',
@@ -63,6 +69,8 @@ export function paymentMethodLabel(t: LocaleTranslate, value: unknown): string {
   if (Object.prototype.hasOwnProperty.call(paymentMethodKeys, normalized)) {
     return t(paymentMethodKeys[normalized as keyof typeof paymentMethodKeys])
   }
+  const crypto = cryptoMethodLabel(normalized)
+  if (crypto) return crypto
   const raw = typeof value === 'string' ? value.trim() : ''
   return raw || t('common.unknown')
 }

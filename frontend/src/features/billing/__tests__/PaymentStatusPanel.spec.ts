@@ -73,6 +73,43 @@ describe('PaymentStatusPanel', () => {
     vi.useRealTimers()
   })
 
+  it('displays the exact transfer amount and recovers a missed wallet confirmation', async () => {
+    pollOrderStatus.mockResolvedValue(orderFactory('PENDING'))
+    verifyOrder.mockResolvedValue({ data: orderFactory('COMPLETED') })
+    const address = 'TVqTEPUPiTxhzaSnD9xXEvarUQooLibkXM'
+    const wrapper = mount(PaymentStatusPanel, {
+      props: {
+        orderId: 42, paymentType: 'crypto_usdt_trc20', qrCode: address, expiresAt: '2099-01-01T12:30:00Z',
+        cryptoQuote: { address, asset: 'USDT', network: 'TRC20', amount: '10.000001', rate: '7.02', rate_time: '2026-12-20T00:00:00Z', rate_source: 'coinlore' },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('10.000001 USDT')
+    expect(wrapper.text()).toContain('TRC20')
+    expect(wrapper.text()).toContain(address)
+    expect(toCanvas).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), address, expect.any(Object))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(verifyOrder).toHaveBeenCalledWith('sub2_20260420abcd1234')
+    expect(wrapper.emitted('success')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it.each(['Binance', 'OKX'])('distinguishes %s transfers from on-chain QR payments', async network => {
+    const wrapper = mount(PaymentStatusPanel, {
+      props: {
+        orderId: 42, paymentType: 'crypto_' + network.toLowerCase() + '_usdc', qrCode: '', expiresAt: '2099-01-01T12:30:00Z',
+        cryptoQuote: { receiver_id: '987654321987654321', asset: 'USDC', network, amount: '12.450002', rate: '7.2', rate_time: '2026-12-20T00:00:00Z', rate_source: 'fixed' },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('987654321987654321')
+    expect(wrapper.text()).toContain('12.450002 USDC')
+    expect(wrapper.text()).toContain('payment.crypto.exchangeWarning')
+    expect(wrapper.find('canvas').exists()).toBe(false)
+    expect(wrapper.find('a').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('treats RECHARGING as a successful terminal state', async () => {
     pollOrderStatus.mockResolvedValue(orderFactory('RECHARGING'))
 

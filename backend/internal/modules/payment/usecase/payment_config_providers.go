@@ -25,6 +25,9 @@ import (
 // draft the admin will complete later.
 func (s *PaymentConfigService) validateProviderConfig(providerKey string, config map[string]string) error {
 	_, err := provider.CreateProvider(providerKey, "_validate_", config)
+	if err != nil && payment.IsCryptoProvider(providerKey) {
+		return infraerrors.BadRequest("INVALID_CRYPTO_CONFIG", err.Error())
+	}
 	return err
 }
 
@@ -76,7 +79,7 @@ func (s *PaymentConfigService) ListProviderInstancesWithConfig(ctx context.Conte
 // the server. Callers that need the full config (e.g. payment runtime) must
 // use decryptConfig directly.
 func (s *PaymentConfigService) decryptAndMaskConfig(providerKey, encrypted string) (map[string]string, error) {
-	cfg, err := s.decryptConfig(encrypted)
+	cfg, err := payment.DecodeInstanceConfig(providerKey, encrypted, s.encryptionKey)
 	if err != nil {
 		return nil, err
 	}
@@ -106,17 +109,22 @@ var pendingOrderStatuses = []string{
 
 // providerSensitiveConfigFields is the authoritative list of config keys that
 // are treated as secrets per provider. Must stay in sync with the frontend
-// definition at frontend/src/components/payment/providerConfig.ts
+// definition at frontend/src/features/billing/presentation/providerConfigSignals.ts
 // (PROVIDER_CONFIG_FIELDS, fields with sensitive: true).
 //
 // Key matching is case-insensitive. Non-listed keys (e.g. appId, notifyUrl,
 // stripe publishableKey) are returned in plaintext by the admin GET API.
 var ProviderSensitiveConfigFields = map[string]map[string]struct{}{
-	payment.TypeEasyPay:   {"pkey": {}},
-	payment.TypeAlipay:    {"privatekey": {}, "publickey": {}, "alipaypublickey": {}},
-	payment.TypeWxpay:     {"privatekey": {}, "apiv3key": {}, "publickey": {}},
-	payment.TypeStripe:    {"secretkey": {}, "webhooksecret": {}},
-	payment.TypeAirwallex: {"apikey": {}, "webhooksecret": {}},
+	payment.TypeBinance:    {"apikey": {}, "secretkey": {}},
+	payment.TypeOKX:        {"apikey": {}, "secretkey": {}, "passphrase": {}},
+	payment.TypeCrypto:     {"trongridkey": {}},
+	payment.TypeBEpusdt:    {"apitoken": {}},
+	payment.TypeBinancePay: {"apikey": {}, "secretkey": {}},
+	payment.TypeEasyPay:    {"pkey": {}},
+	payment.TypeAlipay:     {"privatekey": {}, "publickey": {}, "alipaypublickey": {}},
+	payment.TypeWxpay:      {"privatekey": {}, "apiv3key": {}, "publickey": {}},
+	payment.TypeStripe:     {"secretkey": {}, "webhooksecret": {}},
+	payment.TypeAirwallex:  {"apikey": {}, "webhooksecret": {}},
 }
 
 // providerPendingOrderProtectedConfigFields lists config keys that cannot be
@@ -124,11 +132,16 @@ var ProviderSensitiveConfigFields = map[string]map[string]struct{}{
 // all provider identity fields that are snapshotted into orders or used by
 // webhook/refund verification.
 var providerPendingOrderProtectedConfigFields = map[string]map[string]struct{}{
-	payment.TypeEasyPay:   {"pkey": {}, "pid": {}},
-	payment.TypeAlipay:    {"privatekey": {}, "publickey": {}, "alipaypublickey": {}, "appid": {}},
-	payment.TypeWxpay:     {"privatekey": {}, "apiv3key": {}, "publickey": {}, "appid": {}, "mpappid": {}, "mchid": {}, "publickeyid": {}, "certserial": {}},
-	payment.TypeStripe:    {"secretkey": {}, "webhooksecret": {}, "currency": {}},
-	payment.TypeAirwallex: {"clientid": {}, "apikey": {}, "webhooksecret": {}, "apibase": {}, "accountid": {}, "currency": {}},
+	payment.TypeBinance:    {"apikey": {}, "secretkey": {}, "uid": {}, "asset": {}, "currency": {}},
+	payment.TypeOKX:        {"apikey": {}, "secretkey": {}, "passphrase": {}, "region": {}, "uid": {}, "asset": {}, "currency": {}},
+	payment.TypeCrypto:     {"trongridkey": {}, "currency": {}, "address": {}},
+	payment.TypeBEpusdt:    {"apitoken": {}, "apibase": {}, "currency": {}, "tradetype": {}, "address": {}, "notifyurl": {}, "returnurl": {}},
+	payment.TypeBinancePay: {"apikey": {}, "secretkey": {}, "currency": {}, "notifyurl": {}, "returnurl": {}},
+	payment.TypeEasyPay:    {"pkey": {}, "pid": {}},
+	payment.TypeAlipay:     {"privatekey": {}, "publickey": {}, "alipaypublickey": {}, "appid": {}},
+	payment.TypeWxpay:      {"privatekey": {}, "apiv3key": {}, "publickey": {}, "appid": {}, "mpappid": {}, "mchid": {}, "publickeyid": {}, "certserial": {}},
+	payment.TypeStripe:     {"secretkey": {}, "webhooksecret": {}, "currency": {}},
+	payment.TypeAirwallex:  {"clientid": {}, "apikey": {}, "webhooksecret": {}, "apibase": {}, "accountid": {}, "currency": {}},
 }
 
 func isSensitiveProviderConfigField(providerKey, fieldName string) bool {
@@ -179,10 +192,22 @@ func (s *PaymentConfigService) countPendingOrdersByPlan(ctx context.Context, pla
 }
 
 var validProviderKeys = map[string]bool{
+	payment.TypeBinance: true, payment.TypeOKX: true,
+	payment.TypeBEpusdt: true, payment.TypeBinancePay: true, payment.TypeCrypto: true,
 	payment.TypeEasyPay: true, payment.TypeAlipay: true, payment.TypeWxpay: true, payment.TypeStripe: true, payment.TypeAirwallex: true,
 }
 
 func (s *PaymentConfigService) CreateProviderInstance(ctx context.Context, req CreateProviderInstanceRequest) (*dbent.PaymentProviderInstance, error) {
+	if payment.IsCryptoProvider(req.ProviderKey) {
+		types, err := s.cryptoProviderTypes(ctx, 0, req.ProviderKey, req.Config, req.SupportedTypes, req.Enabled, req.RefundEnabled || req.AllowUserRefund)
+		if err != nil {
+			return nil, err
+		}
+		req.SupportedTypes = types
+		if err := validateCryptoLimits(req.Limits, types[0]); err != nil {
+			return nil, err
+		}
+	}
 	typesStr := joinTypes(req.SupportedTypes)
 	if err := validateProviderRequest(req.ProviderKey, req.Name, typesStr); err != nil {
 		return nil, err
@@ -200,7 +225,7 @@ func (s *PaymentConfigService) CreateProviderInstance(ctx context.Context, req C
 			return nil, err
 		}
 	}
-	enc, err := s.encryptConfig(req.Config)
+	enc, err := s.encryptConfig(req.ProviderKey, req.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +285,7 @@ func validateEasyPayCustomMethods(config map[string]string, supportedTypes strin
 			return infraerrors.BadRequest("VALIDATION_ERROR", "customMethods upstreamType may only contain lowercase letters, digits, periods, underscores, and hyphens")
 		}
 		if easyPayCustomMethodTypeConflictsWithBuiltin(method.Type) {
-			return infraerrors.BadRequest("VALIDATION_ERROR", "customMethods type cannot start with alipay or wxpay")
+			return infraerrors.BadRequest("VALIDATION_ERROR", "customMethods type cannot start with alipay or wxpay or match a cryptocurrency method")
 		}
 		if _, exists := customTypes[method.Type]; exists {
 			return infraerrors.BadRequest("VALIDATION_ERROR", "duplicate customMethods type")
@@ -284,7 +309,7 @@ func validateEasyPayCustomMethods(config map[string]string, supportedTypes strin
 }
 
 func easyPayCustomMethodTypeConflictsWithBuiltin(methodType string) bool {
-	return strings.HasPrefix(methodType, payment.TypeAlipay) || strings.HasPrefix(methodType, payment.TypeWxpay)
+	return payment.IsCryptoMethod(methodType) || strings.HasPrefix(methodType, payment.TypeAlipay) || strings.HasPrefix(methodType, payment.TypeWxpay)
 }
 
 // UpdateProviderInstance updates a provider instance by ID (patch semantics).
@@ -320,7 +345,7 @@ func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id in
 	}
 	var mergedConfig map[string]string
 	if req.Config != nil {
-		currentConfig, err := s.decryptConfig(current.Config)
+		currentConfig, err := s.decryptInstanceConfig(current)
 		if err != nil {
 			return nil, fmt.Errorf("decrypt existing config: %w", err)
 		}
@@ -351,9 +376,26 @@ func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id in
 	}
 	configToValidate := mergedConfig
 	if configToValidate == nil {
-		configToValidate, err = s.decryptConfig(current.Config)
+		configToValidate, err = s.decryptInstanceConfig(current)
 		if err != nil {
 			return nil, fmt.Errorf("decrypt existing config: %w", err)
+		}
+	}
+	if payment.IsCryptoProvider(current.ProviderKey) {
+		wantsRefund := (req.RefundEnabled != nil && *req.RefundEnabled) || (req.AllowUserRefund != nil && *req.AllowUserRefund)
+		types, err := s.cryptoProviderTypes(ctx, id, current.ProviderKey, configToValidate, req.SupportedTypes, nextEnabled, wantsRefund)
+		if err != nil {
+			return nil, err
+		}
+		if current.SupportedTypes != joinTypes(types) {
+			req.SupportedTypes = types
+		}
+		nextLimits := current.Limits
+		if req.Limits != nil {
+			nextLimits = *req.Limits
+		}
+		if err := validateCryptoLimits(nextLimits, types[0]); err != nil {
+			return nil, err
 		}
 	}
 	if current.ProviderKey == payment.TypeEasyPay {
@@ -378,7 +420,7 @@ func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id in
 		u.SetName(*req.Name)
 	}
 	if configToValidate != nil {
-		enc, err := s.encryptConfig(configToValidate)
+		enc, err := s.encryptConfig(current.ProviderKey, configToValidate)
 		if err != nil {
 			return nil, err
 		}
@@ -474,7 +516,7 @@ func (s *PaymentConfigService) mergeConfig(ctx context.Context, id int64, newCon
 	if err != nil {
 		return nil, fmt.Errorf("load existing provider: %w", err)
 	}
-	existing, err := s.decryptConfig(inst.Config)
+	existing, err := s.decryptInstanceConfig(inst)
 	if err != nil {
 		return nil, fmt.Errorf("decrypt existing config for instance %d: %w", id, err)
 	}
@@ -497,6 +539,10 @@ func (s *PaymentConfigService) decryptConfig(stored string) (map[string]string, 
 	return payment.DecodeProviderConfig(stored, s.encryptionKey)
 }
 
+func (s *PaymentConfigService) decryptInstanceConfig(inst *dbent.PaymentProviderInstance) (map[string]string, error) {
+	return payment.DecodeInstanceConfig(inst.ProviderKey, inst.Config, s.encryptionKey)
+}
+
 func (s *PaymentConfigService) DeleteProviderInstance(ctx context.Context, id int64) error {
 	count, err := s.countPendingOrders(ctx, id)
 	if err != nil {
@@ -512,7 +558,7 @@ func (s *PaymentConfigService) DeleteProviderInstance(ctx context.Context, id in
 // encryptConfig serialises and encrypts a provider config for storage. A
 // missing stable key is an operational error; silently writing plaintext would
 // reintroduce the credential-at-rest exposure this boundary protects.
-func (s *PaymentConfigService) encryptConfig(cfg map[string]string) (string, error) {
+func (s *PaymentConfigService) encryptConfig(providerKey string, cfg map[string]string) (string, error) {
 	data, err := json.Marshal(cfg)
 	if err != nil {
 		return "", fmt.Errorf("marshal config: %w", err)
@@ -520,7 +566,7 @@ func (s *PaymentConfigService) encryptConfig(cfg map[string]string) (string, err
 	if len(s.encryptionKey) != payment.AES256KeySize {
 		return "", fmt.Errorf("payment config encryption key must be %d bytes", payment.AES256KeySize)
 	}
-	enc, err := payment.Encrypt(string(data), s.encryptionKey)
+	enc, err := payment.EncodeInstanceConfig(providerKey, string(data), s.encryptionKey)
 	if err != nil {
 		return "", fmt.Errorf("encrypt config: %w", err)
 	}
@@ -544,7 +590,7 @@ func (s *PaymentConfigService) EncryptLegacyProviderConfigs(ctx context.Context)
 			if strings.TrimSpace(instance.Config) == "" || json.Unmarshal([]byte(instance.Config), &cfg) != nil {
 				continue
 			}
-			encrypted, err := s.encryptConfig(cfg)
+			encrypted, err := s.encryptConfig(instance.ProviderKey, cfg)
 			if err != nil {
 				return fmt.Errorf("encrypt legacy payment instance %d: %w", instance.ID, err)
 			}

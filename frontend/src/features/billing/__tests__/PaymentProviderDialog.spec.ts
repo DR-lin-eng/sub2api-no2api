@@ -187,6 +187,62 @@ describe('PaymentProviderDialog payment guide', () => {
     expect(wrapper.text()).toContain('/api/v1/payment/webhook/stripe')
   })
 
+  it('keeps OKX credentials on edit and emits the configured asset without a webhook', async () => {
+    const wrapper = mountDialog({ editing: providerFactory({
+      provider_key: 'okx', config: { uid: '987654321234567891', asset: 'USDC', currency: 'USD', region: 'global' },
+      supported_types: ['crypto_okx_usdc'],
+    }) })
+    expect(wrapper.findAll('input[type="password"]')).toHaveLength(3)
+    await wrapper.get('form').trigger('submit.prevent')
+    const saved = wrapper.emitted('save')?.[0]?.[0] as ProviderInstance
+    expect(saved.supported_types).toEqual(['crypto_okx_usdc'])
+    expect(saved.config.uid).toBe('987654321234567891')
+    expect(saved.config).not.toHaveProperty('passphrase')
+    expect(saved.config).not.toHaveProperty('notifyUrl')
+  })
+
+  it('restores live pricing without clearing stored Binance credentials', async () => {
+    const wrapper = mountDialog({
+      editing: providerFactory({
+        provider_key: 'binancepay',
+        supported_types: ['binancepay'],
+        config: {
+          currency: 'USD', fixedRate: '1.05', feeRate: '2',
+          notifyUrl: 'https://pay.example.com/api/v1/payment/webhook/binancepay',
+          returnUrl: 'https://pay.example.com/payment/result',
+        },
+      }),
+    })
+    expect(wrapper.findAll('input[type="password"]')).toHaveLength(2)
+    await wrapper.get('[data-field="fixedRate"] input').setValue('')
+    await wrapper.get('[data-field="feeRate"] input').setValue('0')
+    await wrapper.find('form').trigger('submit.prevent')
+    const saved = wrapper.emitted('save')?.[0]?.[0] as ProviderInstance
+    expect(saved.config).toEqual({
+      currency: 'USD', fixedRate: '', feeRate: '0',
+      notifyUrl: 'https://pay.example.com/api/v1/payment/webhook/binancepay',
+      returnUrl: 'https://pay.example.com/payment/result',
+    })
+    expect(saved.refund_enabled).toBe(false)
+    expect(saved.supported_types).toEqual(['binancepay'])
+  })
+
+  it('saves the BEpusdt network as a distinct method and rejects invalid prices', async () => {
+    const wrapper = mountDialog({
+      editing: providerFactory({
+        provider_key: 'bepusdt', config: { apiBase: 'https://pay.example.com', tradeType: 'usdc.polygon' },
+      }),
+    })
+    await wrapper.get('[data-field="fixedRate"] input').setValue('-1')
+    await wrapper.find('form').trigger('submit.prevent')
+    expect(wrapper.emitted('save')).toBeUndefined()
+    await wrapper.get('[data-field="fixedRate"] input').setValue('7.05')
+    await wrapper.find('form').trigger('submit.prevent')
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
+      supported_types: ['crypto_usdc_polygon'], config: { fixedRate: '7.05', feeRate: '' },
+    })
+  })
+
   it('emits an empty Airwallex accountId when the admin clears it', async () => {
     const provider = providerFactory({
       config: {

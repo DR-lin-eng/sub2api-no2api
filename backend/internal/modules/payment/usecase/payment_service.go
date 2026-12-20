@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
@@ -92,6 +93,7 @@ type CreateOrderRequest struct {
 }
 
 type CreateOrderResponse struct {
+	CryptoQuote                   *payment.CryptoQuote            `json:"crypto_quote,omitempty"`
 	OrderID                       int64                           `json:"order_id"`
 	Amount                        float64                         `json:"amount"`
 	PayAmount                     float64                         `json:"pay_amount"`
@@ -233,6 +235,7 @@ type PaymentNotifications interface {
 }
 
 type PaymentService struct {
+	cryptoReconcileCursor    atomic.Int64
 	allowLateSuccessRecovery bool
 	providerMu               sync.Mutex
 	providersLoaded          bool

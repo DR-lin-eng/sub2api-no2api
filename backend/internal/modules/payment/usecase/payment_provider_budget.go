@@ -33,6 +33,12 @@ func (s *PaymentService) reserveProviderBudget(ctx context.Context, tx *dbent.Tx
 	if !instance.Enabled || instance.ProviderKey != selection.ProviderKey {
 		return infraerrors.ServiceUnavailable("NO_AVAILABLE_INSTANCE", "checkout provider is no longer available")
 	}
+	if payment.IsCryptoProvider(instance.ProviderKey) {
+		cfg, err := s.configService.decryptInstanceConfig(instance)
+		if err != nil || instance.SupportedTypes != paymentType || !sameCryptoSelection(cfg, selection) {
+			return infraerrors.Conflict("CRYPTO_METHOD_CONFLICT", "checkout configuration changed, please retry")
+		}
+	}
 	limits, err := payment.GetInstanceChannelLimits(instance, paymentType)
 	if err != nil {
 		return fmt.Errorf("read checkout provider limits: %w", err)

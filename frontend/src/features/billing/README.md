@@ -6,6 +6,7 @@
 
 - `paymentContracts.ts`: payment, order, plan, provider, checkout, and dashboard protocol types shared with administrator and subscription features.
 - `paymentDisplay.ts`: currency normalization/formatting, order status display, refund eligibility, date display, and plan-validity wording.
+- `cryptoPayments.ts` owns the BEpusdt network list, direct wallet, Binance/OKX transfer and Binance Pay method labels, fee overrides and validated checkout references. Rehydrate pending orders through the authenticated order endpoint. Never trust receiving instructions from storage. [Configuration](../../../../docs/PAYMENT.md#cryptocurrency-payments).
 - `paymentMethods.ts`: canonical visible-method normalization shared with administrator payment settings.
 - `rechargeBonus.ts`: bounded tier validation and currency-aware bonus/discount previews shared with administrator settings. Checkout applies tiers only when the server explicitly enables the feature; the server order snapshot is authoritative.
 - Recharge multipliers retain up to six decimal places independently of currency settlement precision. EasyPay refund success codes are per provider instance and default to 1; changing this setting requires all refund workers to support it. See the [upgrade boundaries](../../../../docs/UPSTREAM_SYNC_20261112.md).

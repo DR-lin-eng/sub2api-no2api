@@ -63,7 +63,7 @@
             </div>
           </template>
           <template #cell-payment_type="{ row }">
-            {{ t('payment.methods.' + row.payment_type, row.payment_type || '-') }}
+            {{ row.payment_type ? paymentMethodLabel(t, row.payment_type) : '-' }}
           </template>
           <template #cell-order_status="{ row }">
             <OrderStatusBadge :status="row.order_status" />
@@ -128,6 +128,7 @@
 </template>
 
 <script setup lang="ts">
+import { paymentMethodLabel } from '@/features/billing/paymentLocale'
 import { computed, defineComponent, h, onMounted, reactive, ref, type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/common/widgets/layout/AppLayout.vue'

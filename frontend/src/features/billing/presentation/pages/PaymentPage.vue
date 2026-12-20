@@ -16,6 +16,7 @@
         <template v-if="paymentPhase === 'paying'">
           <PaymentStatusPanel
             :order-id="paymentState.orderId"
+            :crypto-quote="paymentState.cryptoQuote"
             :amount="paymentState.amount"
             :pay-amount="paymentState.payAmount"
             :qr-code="paymentState.qrCode"
@@ -71,6 +72,8 @@
             <div v-if="enabledMethods.length >= 1" class="card p-6">
               <PaymentMethodSelector
                 :methods="methodOptions"
+                :crypto="selectedLimit?.crypto"
+                :currency="selectedCurrency"
                 :selected="selectedMethod"
                 @select="selectedMethod = $event"
               />
@@ -174,6 +177,8 @@
               <div v-if="enabledMethods.length >= 1" class="card p-6">
                 <PaymentMethodSelector
                   :methods="subMethodOptions"
+                  :crypto="selectedLimit?.crypto"
+                  :currency="selectedCurrency"
                   :selected="selectedMethod"
                   @select="selectedMethod = $event"
                 />
@@ -284,6 +289,7 @@ import { renderPaymentHelp } from '../paymentHelpHtml'
 import '@/core/themes/announcement-markdown.css'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
+import { checkoutFeeRate, cryptoMethodLabel } from '../../cryptoPayments'
 import { usePaymentStore } from '@/features/billing/presentation/stores/paymentStore'
 import { useSubscriptionStore } from '@/features/subscriptions/subscriptionStore'
 import { useAppStore } from '@/core/stores/appStore'
@@ -305,6 +311,8 @@ import {
   getVisibleMethods,
   normalizeVisibleMethod,
   readPaymentRecoverySnapshot,
+  restoreCryptoCheckout,
+  cryptoRecoveryReference,
   type PaymentRecoverySnapshot,
   writePaymentRecoverySnapshot,
 } from '@/features/billing/presentation/paymentFlowResolver'
@@ -666,16 +674,31 @@ const methodOptions = computed<PaymentMethodOption[]>(() =>
     return {
       type,
       display_name: ml?.display_name,
-      fee_rate: ml?.fee_rate ?? 0,
-      available: ml?.available !== false && amountFitsMethod(payBaseAmount.value, type),
+      crypto: ml?.crypto,
+      fee_rate: ml?.crypto ? checkoutFeeRate(ml, checkout.value.recharge_fee_rate) : ml?.fee_rate ?? 0,
+      available: ml?.available !== false && amountFitsMethod(rechargeForLimits(payBaseAmount.value, type), type),
     }
   })
 )
 
-const feeRate = computed(() => checkout.value?.recharge_fee_rate ?? 0)
+// The two supported fiat currencies settle in cents. Calculate percentage
+// fees in basis points so a binary floating-point residue cannot add a cent.
+function cryptoFee(base: number, rate: number): number {
+  return Math.ceil(Math.round(base * 100) * Math.round(rate * 100) / 10000) / 100
+}
+
+function rechargeForLimits(base: number, method: string): number {
+  const ml = visibleMethods.value[method]
+  if (!ml?.crypto) return base
+  return roundPaymentAmount(base + cryptoFee(base, checkoutFeeRate(ml, checkout.value.recharge_fee_rate)), ml.currency || 'CNY')
+}
+
+const feeRate = computed(() => checkoutFeeRate(selectedLimit.value, checkout.value.recharge_fee_rate ?? 0))
 const feeAmount = computed(() =>
   feeRate.value > 0 && payBaseAmount.value > 0
-    ? Math.ceil(((payBaseAmount.value * feeRate.value) / 100) * 100) / 100
+    ? selectedLimit.value?.crypto
+      ? cryptoFee(payBaseAmount.value, feeRate.value)
+      : Math.ceil(((payBaseAmount.value * feeRate.value) / 100) * 100) / 100
     : 0
 )
 const totalAmount = computed(() =>
@@ -688,21 +711,22 @@ const showActualPay = computed(() => feeRate.value > 0 || discountAmount.value >
 const amountError = computed(() => {
   if (validAmount.value <= 0) return ''
   // No method can handle this amount
-  if (!enabledMethods.value.some((m) => amountFitsMethod(payBaseAmount.value, m))) {
+  if (!enabledMethods.value.some((m) => amountFitsMethod(rechargeForLimits(payBaseAmount.value, m), m))) {
     return t('payment.amountNoMethod')
   }
   // Selected method can't handle this amount (but others can)
   const ml = selectedLimit.value
   if (ml) {
-    if (ml.single_min > 0 && payBaseAmount.value < ml.single_min) return t('payment.amountTooLow', { min: formatSelectedPaymentAmount(ml.single_min) })
-    if (ml.single_max > 0 && payBaseAmount.value > ml.single_max) return t('payment.amountTooHigh', { max: formatSelectedPaymentAmount(ml.single_max) })
+    const forLimits = rechargeForLimits(payBaseAmount.value, selectedMethod.value)
+    if (ml.single_min > 0 && forLimits < ml.single_min) return t('payment.amountTooLow', { min: formatSelectedPaymentAmount(ml.single_min) })
+    if (ml.single_max > 0 && forLimits > ml.single_max) return t('payment.amountTooHigh', { max: formatSelectedPaymentAmount(ml.single_max) })
   }
   return ''
 })
 
 const canSubmit = computed(() =>
   validAmount.value > 0
-    && amountFitsMethod(payBaseAmount.value, selectedMethod.value)
+    && amountFitsMethod(rechargeForLimits(payBaseAmount.value, selectedMethod.value), selectedMethod.value)
     && selectedLimit.value?.available !== false
 )
 
@@ -713,6 +737,7 @@ const subPaymentAmount = computed(() => {
 
 const subFeeAmount = computed(() => {
   if (feeRate.value <= 0 || subPaymentAmount.value <= 0) return 0
+  if (selectedLimit.value?.crypto) return cryptoFee(subPaymentAmount.value, feeRate.value)
   return ceilPaymentAmount((subPaymentAmount.value * feeRate.value) / 100, selectedCurrency.value)
 })
 
@@ -721,10 +746,13 @@ const subTotalAmount = computed(() => {
   return roundPaymentAmount(subPaymentAmount.value + subFeeAmount.value, selectedCurrency.value)
 })
 
-function subscriptionTotalAmountForCurrency(value: number, currency: string): number {
+function subscriptionTotalForMethod(value: number, type: string): number {
+  const method = visibleMethods.value[type]
+  const feeRateForMethod = checkoutFeeRate(method, checkout.value.recharge_fee_rate)
+  const currency = normalizePaymentCurrency(method?.currency)
   const paymentAmount = subscriptionPaymentAmountForCurrency(value, currency)
-  if (feeRate.value <= 0 || paymentAmount <= 0) return paymentAmount
-  const fee = ceilPaymentAmount((paymentAmount * feeRate.value) / 100, currency)
+  if (feeRateForMethod <= 0 || paymentAmount <= 0) return paymentAmount
+  const fee = method?.crypto ? cryptoFee(paymentAmount, feeRateForMethod) : ceilPaymentAmount((paymentAmount * feeRateForMethod) / 100, currency)
   return roundPaymentAmount(paymentAmount + fee, currency)
 }
 
@@ -733,12 +761,12 @@ const subMethodOptions = computed<PaymentMethodOption[]>(() => {
   const price = selectedPlan.value?.price ?? 0
   return enabledMethods.value.map((type) => {
     const ml = visibleMethods.value[type]
-    const currency = normalizePaymentCurrency(ml?.currency)
     return {
       type,
       display_name: ml?.display_name,
-      fee_rate: ml?.fee_rate ?? 0,
-      available: ml?.available !== false && amountFitsMethod(subscriptionTotalAmountForCurrency(price, currency), type),
+      crypto: ml?.crypto,
+      fee_rate: ml?.crypto ? checkoutFeeRate(ml, checkout.value.recharge_fee_rate) : ml?.fee_rate ?? 0,
+      available: ml?.available !== false && amountFitsMethod(subscriptionTotalForMethod(price, type), type),
     }
   })
 })
@@ -751,8 +779,8 @@ const canSubmitSubscription = computed(() =>
 
 // Auto-switch to first available method when current selection can't handle the amount
 watch(() => [payBaseAmount.value, selectedMethod.value] as const, ([amt, method]) => {
-  if (amt <= 0 || amountFitsMethod(amt, method)) return
-  const available = enabledMethods.value.find((m) => amountFitsMethod(amt, m))
+  if (amt <= 0 || amountFitsMethod(rechargeForLimits(amt, method), method)) return
+  const available = enabledMethods.value.find((m) => amountFitsMethod(rechargeForLimits(amt, m), m))
   if (available) selectedMethod.value = available
 })
 
@@ -1171,10 +1199,24 @@ onMounted(async () => {
         : typeof route.query.wechat_resume_token === 'string'
           ? route.query.wechat_resume_token
           : undefined
-      const restored = readPaymentRecoverySnapshot(
+      let restored = readPaymentRecoverySnapshot(
         window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY),
         { resumeToken: routeResumeToken },
       )
+      const resumeId = Number(route.query.crypto_order)
+      const cryptoOrderId = Number.isSafeInteger(resumeId) && resumeId > 0
+        ? resumeId
+        : restored && cryptoMethodLabel(restored.paymentType) ? restored.orderId : 0
+      if (cryptoOrderId) {
+        const { data } = await paymentAPI.getOrder(cryptoOrderId)
+        restored = restoreCryptoCheckout(data, cryptoOrderId)
+        if (restored) persistRecoverySnapshot(cryptoRecoveryReference(restored))
+        if (resumeId > 0) {
+          const query = { ...route.query }
+          delete query.crypto_order
+          await router.replace({ query })
+        }
+      }
       if (restored) {
         paymentState.value = restored
         paymentPhase.value = 'paying'

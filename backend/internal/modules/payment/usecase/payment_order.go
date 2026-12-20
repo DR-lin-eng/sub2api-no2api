@@ -61,7 +61,14 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	}
 	feeRate := cfg.RechargeFeeRate
 	methodCurrency := payment.DefaultPaymentCurrency
-	if s.configService != nil {
+	var crypto payment.CryptoSettlement
+	if payment.IsCryptoMethod(req.PaymentType) {
+		crypto, feeRate, err = s.configService.cryptoCheckout(ctx, req.PaymentType, cfg.RechargeFeeRate)
+		if err != nil {
+			return nil, err
+		}
+		methodCurrency = crypto.Currency
+	} else if s.configService != nil {
 		methodCurrency, err = s.configService.ValidateMethodCurrencyConsistency(ctx, req.PaymentType)
 		if err != nil {
 			return nil, err
@@ -98,6 +105,11 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if selectedCurrency != methodCurrency {
 		payAmountStr, payAmount, err = calculateCreateOrderPayAmountForOrderType(limitAmount, feeRate, selectedCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate)
 		if err != nil {
+			return nil, err
+		}
+	}
+	if payment.IsCryptoProvider(sel.ProviderKey) || crypto.Method != "" {
+		if err := prepareCryptoQuote(ctx, sel, crypto, payAmountStr, cfg.OrderTimeoutMin); err != nil {
 			return nil, err
 		}
 	}
@@ -192,7 +204,12 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 		tm = defaultOrderTimeoutMin
 	}
 	exp := time.Now().Add(time.Duration(tm) * time.Minute)
-	outTradeNo, err := s.allocateOutTradeNo(ctx, tx)
+	if sel != nil && payment.IsDirectTransfer(sel.ProviderKey) {
+		if err := reserveTransferAmount(ctx, tx.Client(), sel); err != nil {
+			return nil, err
+		}
+	}
+	outTradeNo, err := s.allocateOutTradeNo(ctx, tx, req.PaymentType)
 	if err != nil {
 		return nil, err
 	}
@@ -233,6 +250,9 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 	if selectedProviderKey != "" {
 		b.SetProviderKey(selectedProviderKey)
 	}
+	if sel != nil && sel.ProviderKey == payment.TypeCrypto {
+		b.SetQrCode(sel.CryptoQuote.Address)
+	}
 	if providerSnapshot != nil {
 		b.SetProviderSnapshot(providerSnapshot)
 	}
@@ -268,10 +288,14 @@ func generateRechargeCode() (string, error) {
 	return "PAY-" + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(buf), nil
 }
 
-func (s *PaymentService) allocateOutTradeNo(ctx context.Context, tx *dbent.Tx) (string, error) {
+func (s *PaymentService) allocateOutTradeNo(ctx context.Context, tx *dbent.Tx, method string) (string, error) {
 	const maxAttempts = 5
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		candidate := generateOutTradeNo()
+		// Binance Pay accepts only letters and digits in merchantTradeNo.
+		if method == payment.TypeBinancePay {
+			candidate = strings.ReplaceAll(candidate, "_", "")
+		}
 		exists, err := tx.PaymentOrder.Query().Where(paymentorder.OutTradeNo(candidate)).Exist(ctx)
 		if err != nil {
 			return "", fmt.Errorf("check out_trade_no uniqueness: %w", err)
@@ -339,6 +363,11 @@ func buildPaymentOrderProviderSnapshot(sel *payment.InstanceSelection, req Creat
 		if merchantID := strings.TrimSpace(sel.Config["pid"]); merchantID != "" {
 			snapshot["merchant_id"] = merchantID
 		}
+	}
+	if payment.IsCryptoProvider(providerKey) && sel.CryptoQuote != nil {
+		snapshot["merchant_id"] = payment.CryptoMerchantIdentity(providerKey, sel.Config)
+		snapshot["currency"] = paymentProviderConfigCurrency(providerKey, sel.Config)
+		snapshot["crypto_quote"] = *sel.CryptoQuote
 	}
 	if providerKey == payment.TypeStripe {
 		snapshot["currency"] = paymentProviderConfigCurrency(providerKey, sel.Config)
@@ -497,6 +526,8 @@ func (s *PaymentService) invokeProvider(ctx context.Context, order *dbent.Paymen
 		IsMobile:    req.IsMobile,
 		ReturnURL:   providerReturnURL,
 	}, sel, outTradeNo, payAmountStr, subject)
+	providerReq.ExpiresAt = order.ExpiresAt
+	providerReq.CryptoQuote = sel.CryptoQuote
 	providerReq.AlipayMobilePrecreate = shouldUseAlipayMobilePrecreate(req, cfg, sel)
 	finishProviderCall := servertiming.ObserveDependency(ctx, "payment")
 	pr, err := prov.CreatePayment(ctx, providerReq)
@@ -512,7 +543,7 @@ func (s *PaymentService) invokeProvider(ctx context.Context, order *dbent.Paymen
 		return nil, errors.New("payment provider returned an empty create response")
 	}
 	sanitizeCreatePaymentResponseDetails(pr)
-	if err := s.savePaymentCreationDetails(ctx, order.ID, pr); err != nil {
+	if err := s.savePaymentCreationDetails(ctx, order, pr); err != nil {
 		return nil, err
 	}
 	s.writeAuditLog(ctx, order.ID, "ORDER_CREATED", fmt.Sprintf("user:%d", req.UserID), map[string]any{
@@ -780,6 +811,7 @@ func classifyCreatePaymentError(req CreateOrderRequest, providerKey string, err 
 func buildCreateOrderResponse(order *dbent.PaymentOrder, req CreateOrderRequest, payAmount float64, sel *payment.InstanceSelection, pr *payment.CreatePaymentResponse, resultType payment.CreatePaymentResultType) *CreateOrderResponse {
 	return &CreateOrderResponse{
 		OrderID:      order.ID,
+		CryptoQuote:  pr.CryptoQuote,
 		Amount:       order.Amount,
 		PayAmount:    payAmount,
 		FeeRate:      order.FeeRate,

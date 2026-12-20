@@ -1,11 +1,14 @@
 import type {
   CreateOrderRequest,
+  CryptoQuote,
+  PaymentOrder,
   CreateOrderResult,
   MethodLimit,
   OrderType,
   WechatJSAPIPayload,
   WechatOAuthInfo,
 } from '@/features/billing/paymentContracts'
+import { cryptoMethodLabel, validCryptoCheckout } from '../cryptoPayments'
 import { normalizeVisibleMethod } from '../paymentMethods'
 
 export { normalizeVisibleMethod } from '../paymentMethods'
@@ -16,6 +19,7 @@ export const PAYMENT_RECOVERY_STORAGE_KEY = 'payment.recovery.current'
 export type StripeVisibleMethod = 'alipay' | 'wechat_pay'
 export type PaymentLaunchKind =
   | 'qr_waiting'
+  | 'transfer_waiting'
   | 'alipay_deep_link'
   | 'redirect_waiting'
   | 'stripe_popup'
@@ -26,6 +30,7 @@ export type PaymentLaunchKind =
   | 'unhandled'
 
 export interface PaymentRecoverySnapshot {
+  cryptoQuote?: CryptoQuote
   orderId: number
   amount: number
   qrCode: string
@@ -141,6 +146,7 @@ export function decidePaymentLaunch(
 ): PaymentLaunchDecision {
   const visibleMethod = normalizeVisibleMethod(context.visibleMethod) || context.visibleMethod
   const baseState = createPaymentRecoverySnapshot({
+    cryptoQuote: result.crypto_quote,
     orderId: result.order_id,
     amount: result.amount,
     qrCode: result.qr_code || '',
@@ -159,6 +165,16 @@ export function decidePaymentLaunch(
     resumeToken: result.resume_token || '',
     alipayMobilePrecreateDeepLink: result.alipay_mobile_precreate_deep_link === true,
   }, context.now)
+
+  if (cryptoMethodLabel(visibleMethod)) {
+    if (!validCryptoCheckout(visibleMethod, baseState.cryptoQuote, baseState.qrCode, baseState.payUrl)) {
+      return { kind: 'unhandled', paymentState: baseState, recovery: baseState }
+    }
+    // Restored payment instructions must be fetched from the authenticated
+    // order endpoint. Never trust a wallet address or link from storage.
+    const recovery = cryptoRecoveryReference(baseState)
+    return { kind: baseState.cryptoQuote?.receiver_id ? 'transfer_waiting' : 'qr_waiting', paymentState: baseState, recovery }
+  }
 
   if (visibleMethod === 'airwallex' && baseState.clientSecret && baseState.intentId) {
     if (!context.airwallexRouteUrl) {
@@ -233,6 +249,22 @@ export function decidePaymentLaunch(
   }
 
   return { kind: 'unhandled', paymentState: baseState, recovery: baseState }
+}
+
+export function cryptoRecoveryReference(state: PaymentRecoverySnapshot): PaymentRecoverySnapshot {
+  return { ...state, cryptoQuote: undefined, qrCode: '', payUrl: '' }
+}
+
+export function restoreCryptoCheckout(order: PaymentOrder, requestedId: number, now = Date.now()): PaymentRecoverySnapshot | null {
+  const deadline = Date.parse(order.expires_at)
+  if (order.id !== requestedId || order.status !== 'PENDING' || !Number.isFinite(deadline) || deadline <= now) return null
+  if (!validCryptoCheckout(order.payment_type, order.crypto_quote, order.qr_code || '', order.pay_url || '')) return null
+  return createPaymentRecoverySnapshot({
+    orderId: order.id, outTradeNo: order.out_trade_no, orderType: order.order_type, paymentType: order.payment_type,
+    amount: order.amount, payAmount: order.pay_amount, currency: order.currency || '', cryptoQuote: order.crypto_quote,
+    qrCode: order.qr_code || '', payUrl: order.pay_url || '', expiresAt: order.expires_at,
+    clientSecret: '', intentId: '', countryCode: '', paymentEnv: '', paymentMode: '', resumeToken: '',
+  }, now)
 }
 
 export function createPaymentRecoverySnapshot(

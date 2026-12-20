@@ -28,6 +28,12 @@ var ErrOrderNotFound = errors.New("payment order not found")
 var ErrPaymentUpstreamUnconfirmed = errors.New("payment upstream confirmation failed")
 
 func (s *PaymentService) HandlePaymentNotification(ctx context.Context, n *payment.PaymentNotification, pk string) error {
+	// Crypto confirmations must originate from a verified gateway callback
+	// or the service's own pinned upstream lookup. Caller-supplied metadata
+	// cannot turn this legacy entry point into a wallet settlement.
+	if payment.IsCryptoProvider(pk) {
+		return errors.New("cryptocurrency payment requires provider verification")
+	}
 	return s.handlePaymentNotification(ctx, n, pk, nil)
 }
 
@@ -37,6 +43,11 @@ func (s *PaymentService) HandlePaymentNotification(ctx context.Context, n *payme
 func (s *PaymentService) HandleVerifiedPaymentNotification(ctx context.Context, n *payment.PaymentNotification, prov payment.Provider) error {
 	if prov == nil {
 		return errors.New("verified payment provider is missing")
+	}
+	if payment.IsCryptoProvider(prov.ProviderKey()) {
+		if _, ok := prov.(payment.NotificationConfirmer); !ok {
+			return errors.New("cryptocurrency webhook lacks upstream confirmation")
+		}
 	}
 	return s.handlePaymentNotification(ctx, n, prov.ProviderKey(), prov)
 }
@@ -151,6 +162,14 @@ func (s *PaymentService) confirmPaymentWithProvider(ctx context.Context, oid int
 			"tradeNo":          tradeNo,
 		})
 		return fmt.Errorf("provider mismatch: expected %s, got %s", expectedProviderKey, pk)
+	}
+	if payment.IsCryptoProvider(expectedProviderKey) || payment.IsCryptoProvider(pk) {
+		if err := validateCryptoReceipt(o, n, pk, prov != nil); err != nil {
+			s.writeAuditLog(ctx, o.ID, "PAYMENT_CRYPTO_MISMATCH", pk, map[string]any{"detail": err.Error()})
+			return err
+		}
+		// Binance Pay and direct wallets settle in crypto only.
+		paid = o.PayAmount
 	}
 	if psOrderProviderSnapshot(o) != nil && len(metadata) == 0 {
 		return errors.New("payment notification is missing merchant metadata")

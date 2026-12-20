@@ -137,7 +137,16 @@ func (lb *DefaultLoadBalancer) queryEnabledInstances(
 
 	var matched []*dbent.PaymentProviderInstance
 	expectedWxpayJSAPIAppID := wxpayJSAPIAppIDFromContext(ctx)
+	cryptoMethod := IsCryptoMethod(paymentType)
 	for _, inst := range instances {
+		// Empty supported_types is a legacy wildcard. It can never select a
+		// wallet for a fiat order or route a blockchain transfer to a fiat gateway.
+		if IsCryptoProvider(inst.ProviderKey) || cryptoMethod {
+			if IsCryptoProvider(inst.ProviderKey) && cryptoMethod && inst.SupportedTypes == paymentType {
+				matched = append(matched, inst)
+			}
+			continue
+		}
 		// Stripe: match by provider_key because supported_types lists sub-types (card,link,alipay,wxpay),
 		// not "stripe" itself. The checkout page aggregates all sub-types under "stripe".
 		if paymentType == TypeStripe {
@@ -248,7 +257,7 @@ func pickLeastAmount(candidates []instanceCandidate) instanceCandidate {
 }
 
 func (lb *DefaultLoadBalancer) buildSelection(selected *dbent.PaymentProviderInstance) (*InstanceSelection, error) {
-	config, err := lb.decryptConfig(selected.Config)
+	config, err := DecodeInstanceConfig(selected.ProviderKey, selected.Config, lb.encryptionKey)
 	if err != nil {
 		return nil, fmt.Errorf("decrypt instance %d config: %w", selected.ID, err)
 	}
@@ -353,5 +362,5 @@ func (lb *DefaultLoadBalancer) GetInstanceConfig(ctx context.Context, instanceID
 	if err != nil {
 		return nil, fmt.Errorf("get instance %d: %w", instanceID, err)
 	}
-	return lb.decryptConfig(inst.Config)
+	return DecodeInstanceConfig(inst.ProviderKey, inst.Config, lb.encryptionKey)
 }

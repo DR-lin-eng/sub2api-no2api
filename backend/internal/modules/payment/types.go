@@ -21,6 +21,11 @@ const (
 	TypeLink         PaymentType = "link"
 	TypeEasyPay      PaymentType = "easypay"
 	TypeAirwallex    PaymentType = "airwallex"
+	TypeCrypto       PaymentType = "crypto"
+	TypeBEpusdt      PaymentType = "bepusdt"
+	TypeBinancePay   PaymentType = "binancepay"
+	TypeBinance      PaymentType = "binance"
+	TypeOKX          PaymentType = "okx"
 )
 
 // Order status constants shared across payment and service layers.
@@ -103,6 +108,8 @@ func GetBasePaymentType(t string) string {
 // CreatePaymentRequest holds the parameters for creating a new payment.
 type CreatePaymentRequest struct {
 	OrderID     string // Internal order ID
+	ExpiresAt   time.Time
+	CryptoQuote *CryptoQuote
 	Amount      string // 支付金额，按服务商实例配置的币种解释
 	PaymentType string // e.g. "alipay", "wxpay", "stripe"
 	Subject     string // Product description
@@ -148,6 +155,7 @@ type WechatJSAPIPayload struct {
 
 // CreatePaymentResponse is returned after successfully initiating a payment.
 type CreatePaymentResponse struct {
+	CryptoQuote  *CryptoQuote
 	TradeNo      string                  // Third-party transaction ID
 	PayURL       string                  // H5 payment URL (alipay/wxpay)
 	QRCode       string                  // QR code content for scanning
@@ -207,6 +215,7 @@ type RefundResponse struct {
 
 // InstanceSelection holds the selected provider instance and its decrypted config.
 type InstanceSelection struct {
+	CryptoQuote    *CryptoQuote
 	InstanceID     string
 	ProviderKey    string // Provider key of the selected instance (e.g. "alipay", "easypay")
 	Config         map[string]string

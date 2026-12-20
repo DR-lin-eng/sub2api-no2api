@@ -171,8 +171,18 @@
     </template>
 
     <!-- QR Code Mode -->
-    <template v-else-if="showQRCode">
-      <div class="card p-6">
+    <template v-else-if="cryptoQuote || showQRCode">
+      <CryptoPaymentDetails
+        v-if="cryptoQuote"
+        :quote="cryptoQuote"
+        :fiat="displayPaymentAmount"
+        :currency="paymentCurrency"
+        :pay-url="payUrl"
+        :order-no="displayOrderNumber"
+      >
+        <canvas v-if="qrCode" ref="qrCanvas" class="mx-auto max-w-full"></canvas>
+      </CryptoPaymentDetails>
+      <div v-else class="card p-6">
         <div class="flex flex-col items-center space-y-4">
           <p class="text-lg font-semibold text-gray-900 dark:text-white">{{ scanTitle }}</p>
           <div :class="['relative rounded-lg border-2 p-4', qrBorderClass]">
@@ -231,7 +241,8 @@ import { paymentAPI } from '@/features/billing/data/datasources/paymentDatasourc
 import { extractI18nErrorMessage } from '@/core/utils/apiError'
 import { getPaymentPopupFeatures, isBuiltInAlipayMethod, isBuiltInWxpayMethod } from '@/features/billing/presentation/providerConfigSignals'
 import { currencySymbol, formatPaymentAmount, normalizePaymentCurrency } from '@/features/billing/paymentDisplay'
-import type { PaymentOrder } from '@/features/billing/paymentContracts'
+import CryptoPaymentDetails from './CryptoPaymentDetails.vue'
+import type { CryptoQuote, PaymentOrder } from '@/features/billing/paymentContracts'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import QRCode from 'qrcode'
 import alipayIcon from '@/assets/icons/alipay.svg'
@@ -245,6 +256,7 @@ import {
 
 const props = defineProps<{
   orderId: number
+  cryptoQuote?: CryptoQuote
   amount?: number
   payAmount?: number
   qrCode: string
@@ -398,13 +410,13 @@ function saveQRCode() {
 }
 
 async function tryRecoverPendingOrder(order: PaymentOrder): Promise<PaymentOrder> {
-  if (!isWxpay.value && !isMobileAlipayDeepLink.value) return order
+  if (!props.cryptoQuote && !isWxpay.value && !isMobileAlipayDeepLink.value) return order
   const outTradeNo = String(order.out_trade_no || '').trim()
   if (!outTradeNo) return order
   const normalizedStatus = String(order.status || '').trim().toUpperCase()
   if (normalizedStatus !== 'PENDING') return order
   const now = Date.now()
-  if (verifyAttempts >= VERIFY_RETRY_MAX_ATTEMPTS || now - lastVerifyAt < VERIFY_RETRY_INTERVAL_MS) {
+  if ((!props.cryptoQuote && verifyAttempts >= VERIFY_RETRY_MAX_ATTEMPTS) || now - lastVerifyAt < VERIFY_RETRY_INTERVAL_MS) {
     return order
   }
 
@@ -462,7 +474,11 @@ async function handleCancel() {
   if (!props.orderId || cancelling.value) return
   cancelling.value = true
   try {
-    await paymentAPI.cancelOrder(props.orderId)
+    const result = await paymentAPI.cancelOrder(props.orderId)
+    if (result?.data?.message === 'already_paid') {
+      await pollStatus()
+      return
+    }
     cleanup()
     setOutcome('cancelled')
   } catch (err: unknown) {

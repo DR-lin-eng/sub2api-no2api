@@ -18,6 +18,11 @@
       <OrderTable :orders="orders" :loading="loading">
         <template #actions="{ row }">
           <div class="flex items-center gap-2">
+            <button
+              v-if="row.status === 'PENDING' && row.crypto_quote && Date.parse(row.expires_at) > Date.now()"
+              class="btn btn-primary btn-sm"
+              @click="router.push({ path: '/purchase', query: { crypto_order: String(row.id) } })"
+            >{{ t('payment.crypto.resume') }}</button>
             <button v-if="row.status === 'PENDING'" @click="handleCancel(row.id)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-900/20">
               <Icon name="x" size="sm" />
               <span>{{ t('payment.orders.cancel') }}</span>

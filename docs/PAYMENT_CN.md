@@ -1,6 +1,6 @@
 # 支付系统配置指南
 
-Sub2API 内置支付系统，支持用户自助充值，无需部署独立的支付服务。
+Sub2API 内置支付系统，支持用户自助充值和购买订阅。钱包直收和交易所站内转账使用内置服务。选择 BEpusdt 时需另行部署网关。
 
 ---
 
@@ -10,6 +10,7 @@ Sub2API 内置支付系统，支持用户自助充值，无需部署独立的支
 - [快速开始](#快速开始)
 - [系统设置](#系统设置)
 - [服务商配置](#服务商配置)
+- [虚拟货币收款](#虚拟货币收款)
 - [服务商实例管理](#服务商实例管理)
 - [Webhook 配置](#webhook-配置)
 - [支付流程](#支付流程)
@@ -25,6 +26,10 @@ Sub2API 内置支付系统，支持用户自助充值，无需部署独立的支
 | **支付宝官方** | 桌面二维码扫码、移动端支付宝跳转或当面付唤起 | 直接对接支付宝开放平台；移动端默认 WAP，也可选择当面付二维码唤起支付宝 |
 | **微信官方** | Native 扫码、H5、公众号/JSAPI 支付 | 直接对接微信支付 APIv3，按终端环境自动分流 |
 | **Stripe** | 银行卡、支付宝、微信支付、Link 等 | 国际支付，支持多币种 |
+| **USDT 钱包** | TRON 主网 TRC20 | 专用地址直收，通过 TronGrid 核对到账 |
+| **BEpusdt** | USDT、USDC、TRX、ETH、BNB | 接入自建的多链收款网关 |
+| **币安站内转账 / 欧易站内转账** | USDT、USDC | 通过币安 ID 或 OKX UID 收款，只读查账 |
+| **币安支付（Binance Pay）** | USDT 商户订单 | 可扫码或打开币安收银台 |
 
 > 支付宝官方 / 微信官方与易支付可以同时作为后台服务商实例存在，前台统一展示 `支付宝`、`微信支付`，具体收款来源由已启用实例及其支持的支付方式决定。官方渠道直接对接 API，资金直达商户账户，手续费更低；易支付通过第三方平台聚合，接入门槛更低。
 
@@ -116,6 +121,37 @@ Sub2API 内置支付系统，支持用户自助充值，无需部署独立的支
 每种服务商需要不同的凭证和参数。在 **服务商管理 → 添加服务商** 中选择类型后填写。
 
 > **回调地址自动生成**：添加服务商时，异步回调地址（Notify URL）和同步跳转地址（Return URL）由系统根据你的站点域名自动拼接，无需手动填写。管理员只需确认域名正确即可。
+
+### 虚拟货币收款
+
+在 **设置 → 支付设置** 开启支付，勾选所需服务商，然后在 **服务商管理 → 添加服务商** 创建实例。新渠道默认没有实例。每个实例配置一个币种和网络，充值和订阅均可使用。选择多个网络时分别创建实例。相同币种、相同网络的启用实例须使用一致的计价币种、固定汇率和手续费配置。
+
+| 收款方式 | 必填配置 | 到账判断 |
+|---|---|---|
+| USDT 钱包 | 专用 TRON 主网收款地址。建议填写 TronGrid API Key，匿名请求可能限流 | 查[已确认的转账](https://developers.tron.network/reference/get-trc20-transaction-info-by-account-address)，复核[固化交易回执](https://developers.tron.network/reference/gettransactioninfobyid-1)、[USDT 合约](https://tether.to/en/supported-protocols/)、收款地址、时间和精确数量 |
+| BEpusdt | 已部署网关的公网 HTTPS 根地址、API Token、[交易类型](https://github.com/v03413/BEpusdt/blob/main/docs/trade-type.md)、通知与返回域名 | 通过[指定交易下单接口](https://github.com/v03413/BEpusdt/blob/main/docs/api/api.md)传入锁定汇率。成功通知须验签并向同一实例查单，状态为 2 才能入账 |
+| 币安站内转账 | 币安数字 ID、币安账户 HMAC API Key 和 Secret Key | 核实账户 UID，查询[币安支付流水](https://github.com/binance/binance-connector-python/blob/master/clients/pay/src/binance_sdk_pay/rest_api/api/default_api.py)，只匹配收款人正确的个人正向入账。付款人应在币安内按 ID 转账 |
+| 欧易站内转账 | OKX UID、只读 API Key、Secret Key、API Passphrase 和账号对应的 API 域名 | 读取[资金账单](https://www.okx.com/docs-v5/en/#funding-account-rest-api-asset-bills-details)的收币记录和[内部转入记录](https://www.okx.com/docs-v5/en/#funding-account-rest-api-get-deposit-history)。普通链上充值、提现和未完成转入不匹配 |
+| 币安支付（商户） | Binance Pay 商户 API Key、Secret Key、通知与返回域名 | 用 USDT 创建商户订单，按[币安平台公钥](https://github.com/binance/binance-pay-signature-examples/blob/master/python/webhook.py)验证原始报文，再查单核对预支付 ID、商户订单号、币种和数量 |
+
+**账号与网络**
+
+- 站内转账参考 [HashPay](https://github.com/TGDash/HashPay)。在交易所创建独立的只读 HMAC 凭据，关闭交易、提现、转出权限，建议限制服务器出口 IP。启用实例时会读取账号配置核实 UID。OKX 的 Passphrase 是创建 API Key 时设置的口令。请勿输入账号登录密码、助记词或私钥。
+- 币安站内转账与 Binance Pay 商户订单使用不同凭据。UID 收款页显示平台、UID 和币量，付款人须选择站内转账。商户收银台才提供 Binance Pay 二维码。OKX 默认使用 `www.okx.com`，美国、澳洲和欧洲经济区账号请按[注册区域](https://www.okx.com/docs-v5/en/)选择对应域名。
+- 专用钱包和交易所收款账号不得与其他收款系统、无关转账共用。金额和时间匹配无法识别转账人的站内用户身份。直收与 BEpusdt 不得复用同一个 TRC20 收款地址。BEpusdt 如不指定地址，由网关分配。将其订单超时设在 3 至 60 分钟内，使用精确匹配，关闭模糊容差。网关须已同步所需币对。
+- 所有节点需要稳定且一致的支付加密密钥（例如同一份 `TOTP_ENCRYPTION_KEY`），并校准系统时间。自定义网关只请求可解析到公网的 HTTPS 域名，不跟随重定向。使用 Clash Fake-IP 时，可对自建 BEpusdt 域名启用真实 DNS 解析。固定的 CoinLore、TronGrid、币安与 OKX 接口仍验证 HTTPS 证书。
+
+**汇率、手续费与订单**
+
+- 计价币种可选 CNY（默认）或 USD。固定汇率留空时，后端向 [CoinLore v2](https://www.coinlore.com/cryptocurrency-data-api#playground) 获取每枚币的法币价格，按进程缓存 60 秒。行情缺失、非正数或同步时间超过 5 分钟时暂停实时下单。填入正数即使用固定汇率，最多 12 位小数，清空后恢复实时取价。
+- 收款手续费率留空沿用全局手续费，填写 `0` 免手续费，填写 `2.5` 表示收取 2.5%，范围为 0 至 100，最多两位小数。先按原规则计算折扣或订阅计价，再加手续费，最后除以汇率。例如，充值 70 CNY，手续费率为 2.5%，每 USDT 固定按 7 CNY 计价，含费共 71.75 CNY，基础应付 10.25 USDT。余额到账仍按原充值倍率与赠送规则计算。
+- 直收和站内转账向上取到 6 位小数，商户 Binance Pay 取到 8 位。同一收款目标的直收或站内订单若金额冲突，会增加不超过 0.000999 枚且不超过 1% 的尾数。已取消、已支付和已过期的报价保留至原到期时间后 24 小时。BEpusdt 使用网关实际分配的币量，和计算值偏差超过 1% 时拒绝展示。
+- 请按付款页最终币量一次付清，保留全部小数位，另计转账网络费用。订单创建后锁定汇率、手续费和收款信息。刷新或从 **我的订单 → 继续付款** 恢复时，后端重新核对订单归属。公开查单不返回钱包或 UID。
+- 定时任务和已认证的主动查单均可补查。直收和站内转账只认订单有效期内的到账记录，确认可晚于到账。少付、错链、拆单、超时转入或服务商查询长期失败应人工对账。新渠道均不执行自动退款，取消订单不能撤销已发送的转账。
+
+**升级与回退**
+
+迁移 389、390 在现有订单表并发创建索引，升级后不会自动开启收款。所有服务和后台任务升级完毕后再配置新实例，避免旧节点接单。回退前停止新单，完成未结订单和恢复窗口内的核对，禁用新渠道，再切回旧版。索引和历史订单可以保留。旧版无法处理这些订单或编辑新凭据。升级后再启用所需实例。不要在旧版创建新的虚拟货币实例。
 
 ### EasyPay（易支付）
 
@@ -214,6 +250,10 @@ Sub2API 内置支付系统，支持用户自助充值，无需部署独立的支
 | **支付宝官方** | `https://your-domain.com/api/v1/payment/webhook/alipay` |
 | **微信官方** | `https://your-domain.com/api/v1/payment/webhook/wxpay` |
 | **Stripe** | `https://your-domain.com/api/v1/payment/webhook/stripe` |
+| **BEpusdt** | `https://your-domain.com/api/v1/payment/webhook/bepusdt` |
+| **Binance Pay 商户** | `https://your-domain.com/api/v1/payment/webhook/binancepay` |
+
+钱包直收、币安 ID 和 OKX UID 只读查询到账，无需开放回调。
 
 > 将 `your-domain.com` 替换为你的实际域名。EasyPay / 支付宝 / 微信的回调地址在添加服务商时自动填入，无需手动配置。
 
