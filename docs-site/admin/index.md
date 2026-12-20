@@ -78,5 +78,6 @@ curl -sS -X POST "https://api.example.com/api/v1/admin/users/123/balance" \
 
 - [Admin API 调用文档](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/ADMIN_API.md)
 - [支付集成 API](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/ADMIN_PAYMENT_INTEGRATION_API.md)
+- [虚拟货币收款配置图解](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/crypto-payment/README.md)
 - [Management MCP](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/MANAGEMENT_MCP.md)
 - [OAuth2 Provider](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/OAUTH2_PROVIDER.md)

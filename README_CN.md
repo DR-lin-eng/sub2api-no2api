@@ -39,7 +39,7 @@ Sub2API 是一个 AI API 网关平台，用于分发和管理 AI 产品订阅的
 - **智能调度** - 智能账号选择，支持粘性会话和 [CPA 多号池动态负载分配](docs/CPA_POOL_DYNAMIC_LOAD_BALANCING_CN.md)
 - **并发控制** - 用户级和账号级并发限制
 - **速率限制** - 可配置的请求和 Token 速率限制
-- **内置支付系统** - 支持 EasyPay 易支付、支付宝官方、微信官方、Stripe，用户自助充值，无需独立部署支付服务（[配置指南](docs/PAYMENT_CN.md)）
+- **内置支付系统** - 支持易支付、支付宝、微信支付、Stripe、TRC20 钱包、币安和欧易收款。可选接入自建 BEpusdt 多链网关（[支付配置](docs/PAYMENT_CN.md) · [虚拟货币收款图解](docs/crypto-payment/README.md)）
 - **管理后台** - Web 界面进行监控和管理
 - **管理员 API 集成** - 支持细粒度 scoped Admin API Key、有效期、轮换和撤销（[调用文档](docs/ADMIN_API.md)）
 - **外部系统集成** - 支持通过 iframe 嵌入外部系统（如工单等），扩展管理后台功能
