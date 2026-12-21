@@ -1703,6 +1703,12 @@ func (s *AccountUsageService) fetchOAuthUsageRaw(ctx context.Context, account *d
 	// 尝试获取缓存的 Fingerprint（包含 User-Agent 等信息）
 	if s.identityCache != nil {
 		if fp, err := s.identityCache.GetFingerprint(ctx, account.ID); err == nil && fp != nil {
+			if clientidentity.IsClaudeThirdPartyClient(fp.UserAgent) {
+				// This is a server-initiated query, never forward a previous user's client identity.
+				clean := *fp
+				clean.UserAgent = clientidentity.GatewayUserAgent
+				fp = &clean
+			}
 			opts.Fingerprint = fp
 		}
 	}

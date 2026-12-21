@@ -138,6 +138,8 @@ func (s *OpenAIGatewayService) performOpenAIWSGeneratePrewarm(
 		// while omitting all business input from the warmup request.
 		prewarmPayload["input"] = []any{}
 	}
+	// The probe does not generate output. Budget only the business turn.
+	delete(prewarmPayload, "max_output_tokens")
 	prewarmPayload["generate"] = false
 	prewarmPayloadJSON := openaiws.PayloadAsJSONBytes(prewarmPayload)
 

@@ -1982,3 +1982,32 @@ func TestExtractProjectIDFromOnboardResponse(t *testing.T) {
 		})
 	}
 }
+
+func TestIsPaidPlanType(t *testing.T) {
+	tests := []struct {
+		planType string
+		want     bool
+	}{
+		{"Plus", true},
+		{" plus ", true},
+		{"Pro", true},
+		{"Ultra", true},
+		{"g1-plus-tier", true},
+		{"g1-plus-lite-tier", true},
+		{"g1-pro-tier", true},
+		{"g1-pro-plus-tier", true},
+		{"g1-ultra-tier", true},
+		{"g1-ultra-lite-tier", true},
+		{"Free", false},
+		{"free-tier", false},
+		{"Abnormal", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.planType, func(t *testing.T) {
+			if got := IsPaidPlanType(tt.planType); got != tt.want {
+				t.Errorf("IsPaidPlanType(%q) = %v, want %v", tt.planType, got, tt.want)
+			}
+		})
+	}
+}

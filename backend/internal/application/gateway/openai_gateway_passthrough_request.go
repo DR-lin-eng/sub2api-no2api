@@ -52,7 +52,10 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthroughWithFingerpr
 	var workspaceRouting *openAIWorkspaceRouting
 	useOfficialCodexEndpoint := false
 	switch account.Type {
-	case domain.AccountTypeOAuth:
+	case domain.AccountTypeOAuth, domain.AccountTypeSetupToken:
+		if account.Type == domain.AccountTypeSetupToken && !account.IsOpenAI() {
+			return nil, fmt.Errorf("unsupported setup-token inference platform")
+		}
 		var err error
 		targetURL, useOfficialCodexEndpoint, err = s.openAIOAuthCodexTargetURLWithContext(ctx, account)
 		if err != nil {
@@ -161,7 +164,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthroughWithFingerpr
 	}
 
 	// OAuth 透传到 ChatGPT internal API 时补齐必要头。
-	if account.Type == domain.AccountTypeOAuth {
+	if account.Type == domain.AccountTypeOAuth || account.UsesOpenAICodexProtocol() {
 		// Current Codex OAuth HTTP no longer negotiates the legacy Responses
 		// experiment. Passthrough may receive it from an older client, so remove
 		// only that token while preserving any independent beta negotiation.

@@ -433,7 +433,9 @@ func (m *Manager) getOrCreateHTTPClient(ctx context.Context, proxyURL string) (*
 	}
 	if len(m.clientCache) >= maxCachedClients {
 		for _, client := range m.clientCache {
-			client.CloseIdleConnections()
+			if client != nil {
+				client.CloseIdleConnections()
+			}
 		}
 		m.clientCache = make(map[string]*http.Client)
 	}

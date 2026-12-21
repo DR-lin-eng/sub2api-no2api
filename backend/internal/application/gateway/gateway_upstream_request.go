@@ -64,6 +64,12 @@ func (s *GatewayService) BuildUpstreamRequest(ctx context.Context, c *gin.Contex
 	if c != nil && c.Request != nil {
 		clientHeaders = c.Request.Header
 	}
+	// Preserve a third-party caller's attribution on this request only.
+	callerUA := clientHeaders.Get("User-Agent")
+	thirdParty := tokenType == "oauth" && clientidentity.IsClaudeThirdPartyClient(callerUA)
+	if thirdParty {
+		mimicClaudeCode = false
+	}
 
 	// OAuth账号：应用统一指纹和metadata重写（受设置开关控制）
 	var fingerprint *domain.Fingerprint
@@ -104,7 +110,7 @@ func (s *GatewayService) BuildUpstreamRequest(ctx context.Context, c *gin.Contex
 	}
 
 	// Mimicry may override the cached User-Agent later, even without a fingerprint.
-	if billingUA := effectiveBillingUserAgent(tokenType, mimicClaudeCode, fingerprint); billingUA != "" {
+	if billingUA := effectiveBillingUserAgent(tokenType, mimicClaudeCode, fingerprint); billingUA != "" && !thirdParty {
 		body = syncBillingHeaderVersion(body, billingUA)
 	}
 
@@ -185,6 +191,10 @@ func (s *GatewayService) BuildUpstreamRequest(ctx context.Context, c *gin.Contex
 	// （user-agent/x-stainless-*/x-app/Accept/x-stainless-helper-method/x-client-request-id）
 	if tokenType == "oauth" && mimicClaudeCode {
 		applyClaudeCodeMimicHeaders(req, reqStream)
+	}
+	if thirdParty {
+		deleteHeaderAllForms(req.Header, "User-Agent")
+		req.Header.Set("User-Agent", callerUA)
 	}
 
 	// 写入最终 anthropic-beta header

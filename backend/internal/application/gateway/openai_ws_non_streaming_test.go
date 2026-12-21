@@ -108,7 +108,7 @@ func TestForwardCodexPrewarmNonStreamReconstructsOutput(t *testing.T) {
 	}
 }
 
-func TestForwardCodexPrewarmNonStreamDoesNotReintroduceTokenLimits(t *testing.T) {
+func TestForwardCodexPrewarmNonStreamOnlyBusinessTurnUsesOutputLimit(t *testing.T) {
 	for _, fields := range []string{`"max_tokens":64`, `"max_output_tokens":64`, `"max_completion_tokens":64`, `"max_tokens":64,"max_output_tokens":128`} {
 		t.Run(fields, func(t *testing.T) {
 			svc, account, c, _, conn := newCodexPrewarmNonStreamFixture(t,
@@ -119,10 +119,18 @@ func TestForwardCodexPrewarmNonStreamDoesNotReintroduceTokenLimits(t *testing.T)
 			require.NoError(t, err)
 			require.Len(t, conn.writes, 2)
 			for _, write := range conn.writes {
-				for _, field := range []string{"max_tokens", "max_output_tokens", "max_completion_tokens"} {
-					_, exists := write[field]
-					require.False(t, exists, "Codex rejects %s on both prewarm and business requests", field)
-				}
+				require.NotContains(t, write, "max_tokens")
+				require.NotContains(t, write, "max_completion_tokens")
+			}
+			require.NotContains(t, conn.writes[0], "max_output_tokens")
+			limit := gjson.GetBytes(openaiws.PayloadAsJSONBytes(conn.writes[1]), "max_output_tokens")
+			switch fields {
+			case `"max_completion_tokens":64`:
+				require.NotContains(t, conn.writes[1], "max_output_tokens")
+			case `"max_tokens":64,"max_output_tokens":128`:
+				require.EqualValues(t, 128, limit.Int())
+			default:
+				require.EqualValues(t, 64, limit.Int())
 			}
 		})
 	}

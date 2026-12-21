@@ -46,7 +46,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	route.integrityOriginalBody = nil
 
 	defer s.StartOpenAIResponsePreparationKeepalive(ctx, c, account, route.stream)()
-	token, _, err := s.GetAccessToken(ctx, account)
+	token, _, err := s.openAIInferenceCredential(ctx, account)
 	if err != nil {
 		return nil, err
 	}

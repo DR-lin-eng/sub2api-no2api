@@ -148,7 +148,7 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 	if err != nil {
 		return openAIResponsesForwardPayload{}, err
 	}
-	if account.Type == domain.AccountTypeOAuth {
+	if account.Type == domain.AccountTypeOAuth || account.UsesOpenAICodexProtocol() {
 		decoded, decodeErr := p.decode(c)
 		if decodeErr != nil {
 			return openAIResponsesForwardPayload{}, decodeErr
@@ -334,7 +334,7 @@ func (s *OpenAIGatewayService) normalizeOpenAIResponsesTransportFields(ctx conte
 					return decodeErr
 				}
 				delete(decoded, "max_output_tokens")
-				if _, hasMaxTokens := decoded["max_tokens"]; !hasMaxTokens {
+				if _, hasMaxTokens := decoded["max_tokens"]; !hasMaxTokens && maxOutputTokens.Type != gjson.Null {
 					decoded["max_tokens"] = maxOutputTokens.Value()
 				}
 				p.markDecodedModified()
@@ -350,8 +350,7 @@ func (s *OpenAIGatewayService) normalizeOpenAIResponsesTransportFields(ctx conte
 		// 反向转换已在上方 switch 中处理。
 		if account.Platform == domain.PlatformOpenAI {
 			if maxTokens := gatewayprotocol.OpenAIRequestBodyField(c, p.body, "max_tokens"); maxTokens.Exists() {
-				// OAuth preparation has already removed unsupported output limits.
-				if account.Type != domain.AccountTypeOAuth && !gatewayprotocol.OpenAIRequestBodyField(c, p.body, "max_output_tokens").Exists() {
+				if (!maxOutputTokens.Exists() || maxOutputTokens.Type == gjson.Null) && maxTokens.Type != gjson.Null && !gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
 					p.setPatch("max_output_tokens", maxTokens.Value())
 				}
 				p.deletePatch("max_tokens")

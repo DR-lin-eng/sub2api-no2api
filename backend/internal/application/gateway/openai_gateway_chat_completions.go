@@ -332,7 +332,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	}
 	logger.L().Debug("openai chat_completions: model mapping applied", logFields...)
 
-	if account.Type == domain.AccountTypeOAuth {
+	if account.Type == domain.AccountTypeOAuth || account.UsesOpenAICodexProtocol() {
 		var reqBody map[string]any
 		if err := jsonx.Unmarshal(responsesBody, &reqBody); err != nil {
 			return nil, fmt.Errorf("unmarshal for codex transform: %w", err)
@@ -388,50 +388,74 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	responsesBody = updatedBody
 
 	// 5. Get access token
-	token, _, err := s.GetAccessToken(ctx, account)
+	token, _, err := s.openAIInferenceCredential(ctx, account)
 	if err != nil {
 		return nil, fmt.Errorf("get access token: %w", err)
 	}
 
-	// 6. Build upstream request
+	// 6-7. Rebuild the request on a confirmed field rejection so each
+	// attempt gets a fresh body and the same per-client session boundary.
 	upstreamCtx, releaseUpstreamCtx := detachOpenAIUpstreamContext(ctx, account)
+	defer releaseUpstreamCtx()
 	cancelUpstream := func() {}
 	if clientStream {
 		upstreamCtx, cancelUpstream = context.WithCancel(upstreamCtx)
 	}
 	defer cancelUpstream()
-	upstreamReq, err := s.buildUpstreamRequest(upstreamCtx, c, account, responsesBody, token, true, promptCacheKey, false)
-	releaseUpstreamCtx()
-	if err != nil {
-		return nil, fmt.Errorf("build upstream request: %w", err)
-	}
-
-	if promptCacheKey != "" {
-		apiKeyID := gatewayprotocol.GetAPIKeyIDFromContext(c)
-		sessionKey := promptCacheKey
-		if !compatPromptCacheTenantIsolated {
-			sessionKey = isolateOpenAISessionID(apiKeyID, promptCacheKey)
-		}
-		upstreamReq.Header.Set("session_id", gatewayprotocol.InternalGenerateSessionUUID(sessionKey))
-	}
-
-	// 7. Send request
 	proxyURL := ""
 	if account.Proxy != nil {
 		proxyURL = account.Proxy.URL()
 	}
-	resp, err := s.doAccountHTTPUpstream(upstreamReq, proxyURL, account)
-	if err != nil {
-		return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, false)
+	var resp *http.Response
+	var respBody []byte
+	var upstreamMsg string
+	var completeErrorBody bool
+	var rejectedFields *openAIResponsesRejectedFieldRetryState
+	for {
+		upstreamReq, err := s.buildUpstreamRequest(upstreamCtx, c, account, responsesBody, token, true, promptCacheKey, false)
+
+		if err != nil {
+			return nil, fmt.Errorf("build upstream request: %w", err)
+		}
+
+		if promptCacheKey != "" {
+			apiKeyID := gatewayprotocol.GetAPIKeyIDFromContext(c)
+			sessionKey := promptCacheKey
+			if !compatPromptCacheTenantIsolated {
+				sessionKey = isolateOpenAISessionID(apiKeyID, promptCacheKey)
+			}
+			upstreamReq.Header.Set("session_id", gatewayprotocol.InternalGenerateSessionUUID(sessionKey))
+		}
+
+		resp, err = s.doAccountHTTPUpstream(upstreamReq, proxyURL, account)
+		if err != nil {
+			if resp != nil && resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, false)
+		}
+		if resp.StatusCode < 400 {
+			break
+		}
+		respBody, upstreamMsg, completeErrorBody = s.readOpenAIUpstreamErrorWithCompleteness(resp)
+		if distillation || account.Platform != domain.PlatformOpenAI || resp.StatusCode != http.StatusBadRequest {
+			break
+		}
+		next, retry, retryErr := retryCompatResponsesField(ctx, c, responsesBody, respBody, completeErrorBody, &rejectedFields)
+		if retryErr != nil {
+			return nil, fmt.Errorf("prepare Chat Responses field retry: %w", retryErr)
+		}
+		if !retry {
+			break
+		}
+		responsesBody = next
 	}
-	defer func() {
-		cancelUpstream()
-		_ = resp.Body.Close()
-	}()
+	// The final streaming reader may be waiting on the upstream context.
+	// Cancel first, otherwise Close can wait indefinitely for it to return.
+	defer func() { cancelUpstream(); _ = resp.Body.Close() }()
 
 	// 8. Handle error response with failover
 	if resp.StatusCode >= 400 {
-		respBody, upstreamMsg, completeErrorBody := s.readOpenAIUpstreamErrorWithCompleteness(resp)
 		if distillation {
 			return s.handleChatCompletionsErrorResponse(resp, c, account, billingModel)
 		}

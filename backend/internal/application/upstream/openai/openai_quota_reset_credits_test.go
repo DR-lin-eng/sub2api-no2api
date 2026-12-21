@@ -235,7 +235,7 @@ func TestIsQuotaLimitReachedSkipsResetCreditQuery(t *testing.T) {
 
 func TestAutoResetCreditCandidatesStayPrivateAndTargeted(t *testing.T) {
 	now := time.Now().UTC()
-	account := &domain.Account{ID: 100, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth, Status: domain.StatusActive, Credentials: map[string]any{"chatgpt_account_id": "fixture-parent"}}
+	account := &domain.Account{ID: 100, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth, Status: domain.StatusActive, Schedulable: true, Extra: map[string]any{domain.OpenAIAutoResetCreditEnabledExtraKey: true}, Credentials: map[string]any{"chatgpt_account_id": "fixture-parent"}}
 	repo := &stubQuotaAccountRepo{accounts: map[int64]*domain.Account{100: account}}
 	tokens := &stubQuotaTokenCache{tokens: map[string]string{domain.OpenAITokenCacheKey(account): "fixture-token"}}
 	var requests []map[string]string

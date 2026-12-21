@@ -130,7 +130,10 @@ func (u *openAIWSIngressSession) parseClientPayload(turn int, raw []byte) (openA
 		if sanitizeErr != nil {
 			return openAIWSClientPayload{}, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", sanitizeErr)
 		}
-		normalized = sanitized
+		normalized, _, sanitizeErr = normalizeOpenAIWSInputHints(sanitized, u.account)
+		if sanitizeErr != nil {
+			return openAIWSClientPayload{}, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", sanitizeErr)
+		}
 	}
 	clientModel := strings.TrimSpace(values[1].String())
 	originalModel := approuting.CompositeWSFrameModel(u.ctx, clientModel)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -82,4 +83,23 @@ func shareOpenAIPreparation(ctx context.Context, group *singleflight.Group, key 
 			return value, err
 		}
 	}
+}
+
+// openAIInferenceCredential keeps setup tokens confined to OpenAI inference.
+// Never send them to token refresh, quota management or a shadow's parent.
+func (s *OpenAIGatewayService) openAIInferenceCredential(ctx context.Context, account *domain.Account) (string, string, error) {
+	if account != nil && account.Type == domain.AccountTypeSetupToken {
+		if !account.IsOpenAI() || account.IsShadow() {
+			return "", "", errors.New("unsupported setup-token inference account")
+		}
+		if err := checkOpenAIDispatch(ctx); err != nil {
+			return "", "", err
+		}
+		token := account.GetOpenAIAccessToken()
+		if strings.TrimSpace(token) == "" {
+			return "", "", errors.New("access_token not found in credentials")
+		}
+		return token, "setup-token", nil
+	}
+	return s.GetAccessToken(ctx, account)
 }

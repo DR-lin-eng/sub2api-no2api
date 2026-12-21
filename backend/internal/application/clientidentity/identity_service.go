@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -112,9 +113,19 @@ func parseFingerprintVersionComponent(value string, start int) (int, int, bool) 
 	return parsed, end, err == nil
 }
 
+// A third-party product identifies this request, not the account owner.
+// Do not let a single client set a shared identity for other clients.
+var thirdPartyProduct = regexp.MustCompile(`(?i)\bclaude-[a-z0-9_-]+-3p\b`)
+
+const GatewayUserAgent = "Sub2API/1.0.0 (gateway)"
+
+func IsClaudeThirdPartyClient(ua string) bool {
+	return (strings.Contains(ua, "3p") || strings.Contains(ua, "3P")) && thirdPartyProduct.MatchString(ua)
+}
+
 func acceptableFingerprintUserAgent(raw string) (string, fingerprintUserAgentVersion, bool) {
 	ua, version, ok := parseFingerprintUserAgentShape(raw)
-	if !ok {
+	if !ok || IsClaudeThirdPartyClient(ua) {
 		return ua, version, false
 	}
 	if strings.EqualFold(version.product, claudeCLIUserAgentProduct) && claudeCLICurrentMajor > 0 &&
@@ -197,9 +208,14 @@ func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID 
 
 		if !cachedUAAcceptable {
 			poisoned := cached.UserAgent
+			// A cache implementation may retain a shared pointer. Repair a private copy.
+			repaired := *cached
+			cached = &repaired
 			if clientUAAcceptable {
 				mergeHeadersIntoFingerprint(cached, headers)
 				cached.UserAgent = clientUA
+			} else if IsClaudeThirdPartyClient(poisoned) || IsClaudeThirdPartyClient(clientUA) {
+				cached.UserAgent = GatewayUserAgent
 			} else {
 				cached.UserAgent = DefaultFingerprint.UserAgent
 			}
@@ -211,7 +227,7 @@ func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID 
 				fingerprintUserAgentForLog(poisoned),
 				cached.UserAgent,
 			)
-		} else if clientUAAcceptable && isNewerFingerprintUserAgentVersion(clientVersion, cachedVersion) {
+		} else if clientUAAcceptable && (cached.UserAgent == GatewayUserAgent || isNewerFingerprintUserAgentVersion(clientVersion, cachedVersion)) {
 			// 版本升级：merge 语义 — 仅更新请求中实际携带的字段，保留缓存值
 			// 避免缺失的头被硬编码默认值覆盖（如新 CLI 版本 + 旧 SDK 默认值的不一致）
 			mergeHeadersIntoFingerprint(cached, headers)
@@ -264,6 +280,8 @@ func (s *IdentityService) createFingerprintFromHeaders(headers http.Header) *dom
 	// 获取User-Agent
 	if ua, _, ok := acceptableFingerprintUserAgent(headers.Get("User-Agent")); ok {
 		fp.UserAgent = ua
+	} else if IsClaudeThirdPartyClient(ua) {
+		fp.UserAgent = GatewayUserAgent
 	} else {
 		fp.UserAgent = DefaultFingerprint.UserAgent
 	}

@@ -34,7 +34,8 @@ func (r *ownedProgressSubscriptionRepo) GetByIDAndUserID(_ context.Context, id, 
 
 func TestGetSubscriptionProgressForUserUsesOwnedLookup(t *testing.T) {
 	dailyLimit := 10.0
-	windowStart := time.Now().Add(-time.Hour)
+	now := time.Date(2026, time.June, 12, 12, 0, 0, 0, time.UTC)
+	windowStart := now.Add(-time.Hour)
 	repo := &ownedProgressSubscriptionRepo{
 		wantID:     17,
 		wantUserID: 42,
@@ -42,7 +43,7 @@ func TestGetSubscriptionProgressForUserUsesOwnedLookup(t *testing.T) {
 			ID:               17,
 			UserID:           42,
 			GroupID:          9,
-			ExpiresAt:        time.Now().Add(24 * time.Hour),
+			ExpiresAt:        now.Add(24 * time.Hour),
 			DailyWindowStart: &windowStart,
 			DailyUsageUSD:    2,
 			Group: &domain.Group{
@@ -53,7 +54,7 @@ func TestGetSubscriptionProgressForUserUsesOwnedLookup(t *testing.T) {
 			},
 		},
 	}
-	svc := NewSubscriptionService(nil, repo, nil, nil, nil)
+	svc := NewSubscriptionServiceWithClock(nil, repo, nil, nil, nil, func() time.Time { return now })
 
 	progress, err := svc.GetSubscriptionProgressForUser(context.Background(), 17, 42)
 	require.NoError(t, err)

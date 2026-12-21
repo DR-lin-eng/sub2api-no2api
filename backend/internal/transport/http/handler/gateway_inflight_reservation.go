@@ -88,6 +88,8 @@ func grokMediaInflightEstimate(endpoint grokupstream.GrokMediaEndpoint, model st
 	}
 }
 
+// A video can require several turns and a legacy upstream may reject the
+// output limit. Reserve the configured per-turn allowance even for small limits.
 func videoReadInflightEstimate(model string, body []byte) func() appbilling.InflightEstimateRequest {
 	return func() appbilling.InflightEstimateRequest {
 		req := appbilling.InflightEstimateRequest{Model: model, BodyBytes: len(body), Turns: openaivideo.MaxInferenceTurns, ExtraTurnBodyBytes: openaivideo.DefaultMaxTurnFrameBytes, ServiceTier: gjson.GetBytes(body, "service_tier").String()}

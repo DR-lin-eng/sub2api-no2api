@@ -59,7 +59,7 @@ func (p openAIOAuthPrincipal) conflicts(other openAIOAuthPrincipal) bool {
 // never to authenticate or grant access. Opaque tokens and tokens without an
 // account claim retain the existing upstream validation path.
 func ValidateOpenAIOAuthRequestPrincipal(account *domain.Account, accessToken string) error {
-	if account == nil || !account.IsOpenAIOAuth() || account.IsOpenAIPersonalAccessToken() || account.IsOpenAIAgentIdentity() {
+	if account == nil || !account.UsesOpenAICodexProtocol() || account.IsOpenAIPersonalAccessToken() || account.IsOpenAIAgentIdentity() {
 		return nil
 	}
 	expected := openAIStoredPrincipal(account)

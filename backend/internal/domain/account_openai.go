@@ -103,6 +103,12 @@ func (a *Account) IgnoresOpenAIDefaultServiceTierDowngrade() bool {
 		a.IsOpenAIIgnoreDefaultServiceTierDowngradeEnabled()
 }
 
+// UsesOpenAICodexProtocol is limited to inference. Setup tokens have no
+// refresh, management, image or automatic credit redemption authority.
+func (a *Account) UsesOpenAICodexProtocol() bool {
+	return a != nil && a.IsOpenAI() && a.IsOAuth()
+}
+
 func (a *Account) IsOpenAIOAuth() bool {
 	return a.IsOpenAI() && a.Type == AccountTypeOAuth
 }
@@ -283,7 +289,7 @@ func (a *Account) GetOpenAIUserAgent() string {
 }
 
 func (a *Account) GetChatGPTAccountID() string {
-	if !a.IsOpenAIOAuth() {
+	if !a.UsesOpenAICodexProtocol() {
 		return ""
 	}
 	return a.GetCredential("chatgpt_account_id")
@@ -313,7 +319,7 @@ func (a *Account) CodexVirtualClientKey() string {
 }
 
 func (a *Account) IsChatGPTAccountFedRAMP() bool {
-	if !a.IsOpenAIOAuth() || a.Credentials == nil {
+	if !a.UsesOpenAICodexProtocol() || a.Credentials == nil {
 		return false
 	}
 	v, ok := a.Credentials["chatgpt_account_is_fedramp"]
@@ -391,7 +397,7 @@ func (a *Account) EnsureCodexContextWindowID() string {
 }
 
 func (a *Account) GetChatGPTUserID() string {
-	if !a.IsOpenAIOAuth() {
+	if !a.UsesOpenAICodexProtocol() {
 		return ""
 	}
 	return a.GetCredential("chatgpt_user_id")

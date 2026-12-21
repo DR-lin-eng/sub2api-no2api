@@ -13,7 +13,7 @@ import (
 )
 
 func SetOpenAIChatGPTAccountHeaders(headers http.Header, account *domain.Account) {
-	if headers == nil || account == nil || !account.IsOpenAIOAuth() {
+	if headers == nil || account == nil || !account.UsesOpenAICodexProtocol() {
 		return
 	}
 	deleteOpenAIHeaderEqualFold(headers, "chatgpt-account-id")

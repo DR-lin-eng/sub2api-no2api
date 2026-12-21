@@ -231,6 +231,11 @@ func (s *OpenAIQuotaService) resetCreditWithAccountTransport(ctx context.Context
 		if headerErr != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_AUTH_FAILED", "failed to build upstream authentication: %v", headerErr)
 		}
+		if creditID != "" {
+			if err := s.checkAutoResetConsent(ctx, accountID); err != nil {
+				return nil, err
+			}
+		}
 		headers["content-type"] = "application/json"
 		status, replyHeaders, body, requestErr := s.doCodexQuotaHTTP(ctx, account, http.MethodPost, chatGPTRateLimitResetURL, headers, requestBody)
 		if requestErr != nil {
