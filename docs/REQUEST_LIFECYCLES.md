@@ -18,7 +18,7 @@ Anthropic 非流式转发在 `gateway.non_stream_client_disconnect_timeout` 大�
 
 主服务启动时加载 [RASP](RASP.md)，默认只观察。主数据库连接池在内置迁移完成后开始检查语句。HTTP 上游在借用连接前检查目标，重定向逐跳复查，受保护的直连拨号器在连接前检查数值地址。WebSocket 只检查握手。模型消息、SQL 绑定参数、SSE 流和 WS 帧不进入检查器。阻断沿用各调用点的错误与资源释放路径。运维设置快照只读返回当前进程的模式和命中计数。
 
-典型入口包括 TypeSafe 原生非流式 `/v1/systemone`、`/v1/messages`、`/v1/responses`、`/v1/decisions`、`/v1/chat/completions`、`/v1beta/...` 以及无 `/v1` 的兼容别名。所有绑定在 `backend/internal/transport/http/server/routes/gateway.go`。
+典型入口包括 TypeSafe 和 Ollama Cloud 原生非流式 `/v1/systemone`、`/v1/messages`、`/v1/responses`、`/v1/decisions`、`/v1/chat/completions`、`/v1beta/...` 以及无 `/v1` 的兼容别名。所有绑定在 `backend/internal/transport/http/server/routes/gateway.go`。
 
 [媒体工坊对话附件](CUSTOM_MODELS_AND_MEDIA.md#对话附件)由浏览器组装为 `/v1/chat/completions` 的用户消息。文字、图片和 PDF 分别使用 `text`、`image_url` 和 `file` 内容块。会话沿用托管 Cookie 和网关的鉴权及计费流程。
 
@@ -939,9 +939,15 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 
 账号级 `auto_reset_credit_enabled` 缺省关闭。启用后，当前 scheduler 只按快照判断独立 5h/7d 触发窗口并通知 upstream/openai worker；quota 显式查询成功也发送轻量信号。worker 以有界队列和已启用账号 ID 游标补偿扫描，账号租约与现有 PostgreSQL 幂等记录保护定向兑换。兑换后复用账号状态恢复及本地额度快照。真实卡 ID 只留在调用内，公开 DTO 与持久运行态只保留脱敏投影。启用前全节点升级、回退前关闭并排空；详见[冻结审查与升级边界](reviews/upstream-sync-20261212/README.md)。
 
+## System One 结构化判断
+
+`POST /v1/systemone` 只接受非流式 JSON。按原顺序保留 TypeSafe、Ollama Cloud 和组合分组的 Key 绑定。组合路由可用 `any` 指向支持的平台。开启自动归属后，两个支持平台同时声明的模型按候选池选择，按当次平台检查额度和渠道。TypeSafe 仅支持此协议，其他文本入口仍返回 404。
+
+模型由账号公开映射键决定。没有映射时使用 `extra.allowed_models`，仍为空时 TypeSafe 只允许 `jev-latest`，Ollama Cloud 拒绝。请求通过模型与权限检查后，在发往上游前解析分组、渠道或基础价格。无价返回 400。沿用原生 JSON 用量解码和可靠结算，记录公开名、实际出站名和上游响应名。详见[升级与回退审查](reviews/upstream-sync-20261221/README.md)。
+
 ## 视频理解
 
-[客户端读取](VIDEO_UNDERSTANDING.md)在 HTTP Responses 上只选择支持原生 Responses 的 OpenAI API Key，调用方负责处理模型请求的帧和音频。每个请求各自审核和计费。可选的服务端读取从 `POST /v1/files` 或 `POST /files` 建立调用方专属的短期文件，经 Responses 验证归属、模型权限、余额和并发后才执行上传。已上传时禁止换号重放，最后一次性提交分轮计价后的用量。删除路径为 `DELETE /v1/files/:file_id` 或根路径别名，余额不足时仍需认证和验证归属。
+[客户端读取](VIDEO_UNDERSTANDING.md)在 HTTP Responses 上只选择支持原生 Responses 的 OpenAI API Key，调用方负责处理模型请求的帧和音频。每个请求各自审核和计费。可选的服务端读取从 `POST /v1/files` 或 `POST /files` 建立调用方专属的短期文件，经 Responses 验证归属、模型权限、余额和并发后才执行上传。启用 OAuth 桥接的工作区等账号先检查工具目录，明确缺少工具时只跳过本次视频候选。已上传时禁止换号重放，最后一次性提交分轮计价后的用量。删除路径为 `DELETE /v1/files/:file_id` 或根路径别名，余额不足时仍需认证和验证归属。
 
 ## 模型发现与渠道限制
 

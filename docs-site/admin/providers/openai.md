@@ -40,3 +40,7 @@
 - [Chat Completions](/api/chat-completions) 检查 `choices`。[Responses](/api/responses) 检查 `output` 或成功终态。两条路径分别测一次。
 - [Codex CLI](/clients/codex) 使用网关 Key 和公开模型名。将客户端配置中的域名与当前站点核对。
 - 如需图片工具或视频读取，先核对[渠道专属选项](/admin/channels)和账号能力。需要排查 OAuth 额度显示时，参见[账号额度同步说明](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/OPENAI_USAGE.md)。
+
+## 服务端视频读取
+
+开启视频读取桥接后，网关会在向 Team、Business、Free 等 OAuth 账号上传原片之前检查工具目录。明确缺少视频工具的账号仍可处理文本请求。若本组没有支持该工具的可用方案，请核对工作区是否已开通视频读取。返回 422 时无需重复上传。上传后失败的推理不会换号重放，已报告的用量仍会结算。
