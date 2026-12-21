@@ -193,3 +193,23 @@ func TestAdminService_CompositeModelsListCandidatesIncludeConcreteAccountMapping
 	require.Contains(t, candidates, "gemini-3.8-flash")
 	require.NotContains(t, candidates, "gemini-2.5-flash")
 }
+
+func TestSystemOneModelCandidates(t *testing.T) {
+	for _, platform := range []string{domain.PlatformTypeSafe, domain.PlatformOllamaCloud} {
+		svc := &adminServiceImpl{
+			groupRepo: &groupRepoStubForAdmin{getByIDByID: map[int64]*domain.Group{99: {ID: 99, Platform: platform}}},
+			accountRepo: &accountRepoStubForCompositeModelsList{accounts: []domain.Account{
+				{Platform: platform, Type: domain.AccountTypeAPIKey, Extra: map[string]any{"allowed_models": []any{" decision ", "decision"}}},
+				{Platform: platform, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"alias": "private-target"}}, Extra: map[string]any{"allowed_models": []string{"stale"}}},
+			}},
+		}
+		for _, group := range []string{platform, domain.PlatformComposite} {
+			names, err := svc.GetGroupModelsListCandidates(t.Context(), 99, group)
+			require.NoError(t, err)
+			require.Contains(t, names, "decision")
+			require.Contains(t, names, "alias")
+			require.NotContains(t, names, "private-target")
+			require.NotContains(t, names, "stale")
+		}
+	}
+}

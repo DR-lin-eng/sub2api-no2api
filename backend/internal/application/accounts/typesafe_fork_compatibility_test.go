@@ -11,6 +11,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	moduleegress "github.com/DR-lin-eng/sub2api-no2api/internal/modules/egress"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 
@@ -59,9 +60,9 @@ func TestTypeSafeNativeAndAccountTestUseForkEgressAndHeaders(t *testing.T) {
 			c := newSystemOneTestContext()
 			if probe {
 				svc := &AccountTestService{httpUpstream: upstream, cfg: &config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{AllowInsecureHTTP: true}}}}
-				require.NoError(t, svc.testTypeSafeAccountConnection(c, account, "fixture"))
+				require.NoError(t, svc.testSystemOneAccountConnection(c, account, "jev-latest", "fixture"))
 			} else {
-				_, err := newSystemOneTestService(upstream).ForwardSystemOne(context.Background(), c, account, []byte(`{}`))
+				_, err := newSystemOneTestService(upstream).ForwardSystemOne(context.Background(), c, account, []byte(`{}`), gatewaycore.SystemOneRequest{Model: "jev-latest"})
 				require.NoError(t, err)
 			}
 			require.Equal(t, 1, upstream.calls)

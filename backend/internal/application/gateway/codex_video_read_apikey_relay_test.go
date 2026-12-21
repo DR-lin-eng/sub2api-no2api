@@ -590,6 +590,7 @@ func TestVideoReadRelayTerminalUsageAndCleanup(t *testing.T) {
 		{"sse failure", 200, "data: " + `{"type":"response.failed","response":{"status":"failed","error":{"message":"failed"},` + usage + `}}` + "\n\n", 502, false},
 		{"incomplete", 200, `{"status":"incomplete",` + usage + `}`, 200, false},
 		{"policy", 200, `{"status":"failed","error":{"code":"cyber_policy","message":"policy"},` + usage + `}`, 400, true},
+		{"unsupported plan", 422, `{"error":{"message":"video tool unavailable"},` + usage + `}`, 422, false},
 		{"bad gateway", 502, `{"error":{"message":"failed"},` + usage + `}`, 502, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -632,6 +633,10 @@ func TestVideoReadRelayTerminalUsageAndCleanup(t *testing.T) {
 				require.False(t, errors.As(err, &retry))
 			}
 			require.Equal(t, tc.want, rec.Code)
+			if tc.want == 422 {
+				require.Contains(t, rec.Body.String(), "video tool unavailable")
+				require.True(t, openaivideo.IsAccountNeutralError(err))
+			}
 			require.Equal(t, tc.cyber, GetOpsCyberPolicy(c) != nil)
 			require.Len(t, u.snapshot(), 3)
 			require.NotNil(t, res)

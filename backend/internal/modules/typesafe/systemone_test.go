@@ -42,8 +42,8 @@ func TestValidateSystemOneRequestRejectsInvalidRequests(t *testing.T) {
 	}{
 		{"invalid json", `{`, "invalid JSON"},
 		{"missing model", `{"state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "model"},
-		{"illegal model", `{"model":"jev-old","state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "jev-latest"},
-		{"model with whitespace", `{"model":" jev-latest ","state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "jev-latest"},
+		{"blank model", `{"model":" ","state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "model"},
+		{"model with whitespace", `{"model":" jev-latest ","state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "whitespace"},
 		{"missing state", `{"model":"jev-latest","questions":{"q":{"type":"noul","instructions":"x"}}}`, "state"},
 		{"scalar state", `{"model":"jev-latest","state":42,"questions":{"q":{"type":"noul","instructions":"x"}}}`, "state"},
 		{"empty questions", `{"model":"jev-latest","state":"x","questions":{}}`, "questions"},

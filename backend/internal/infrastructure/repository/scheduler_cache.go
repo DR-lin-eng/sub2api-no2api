@@ -106,7 +106,7 @@ func (c *schedulerCache) GetSnapshot(ctx context.Context, bucket domain.Schedule
 	if err != nil {
 		return nil, false, err
 	}
-	accounts, ok, err := c.decodeSchedulerAccounts(ids, values, lastUsedValues)
+	accounts, ok, err := c.decodeSchedulerAccounts(ctx, ids, values, lastUsedValues)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -153,7 +153,7 @@ func (c *schedulerCache) mgetMetaAndLastUsed(ctx context.Context, ids []string) 
 // decodeSchedulerAccounts converts metadata payloads into request-private
 // accounts. A missing payload makes the read incomplete (ok=false) so callers
 // rebuild instead of silently skipping an account.
-func (c *schedulerCache) decodeSchedulerAccounts(ids []string, values, lastUsedValues []any) ([]*domain.Account, bool, error) {
+func (c *schedulerCache) decodeSchedulerAccounts(ctx context.Context, ids []string, values, lastUsedValues []any) ([]*domain.Account, bool, error) {
 	payloads := make([]string, len(values))
 	accountIDs := make([]int64, len(values))
 	for i, value := range values {
@@ -169,6 +169,9 @@ func (c *schedulerCache) decodeSchedulerAccounts(ids []string, values, lastUsedV
 	}
 	decoded := make([]domain.Account, len(payloads))
 	if err := c.decodeMemo.decodeInto(decoded, payloads, accountIDs); err != nil {
+		return nil, false, err
+	}
+	if complete, err := c.restoreLegacySystemOneMetadata(ctx, ids, decoded); !complete || err != nil {
 		return nil, false, err
 	}
 	accounts := make([]*domain.Account, len(decoded))

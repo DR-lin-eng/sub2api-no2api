@@ -261,6 +261,12 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 				modelID = models[0]
 			}
 		}
+		if account.IsOllamaCloud() {
+			base, _, _ := strings.Cut(strings.ToLower(account.GetMappedModel(modelID)), ":")
+			if base == "clef" || base == "clef-2" {
+				return s.testSystemOneAccountConnection(c, account, modelID, prompt)
+			}
+		}
 		return s.TestOpenAIAccountConnection(c, account, modelID, prompt, gatewaycore.NormalizeAccountTestMode(mode))
 	}
 
@@ -277,7 +283,7 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 	}
 
 	if account.IsTypeSafe() {
-		return s.testTypeSafeAccountConnection(c, account, prompt)
+		return s.testSystemOneAccountConnection(c, account, modelID, prompt)
 	}
 
 	return s.testClaudeAccountConnection(c, account, modelID)

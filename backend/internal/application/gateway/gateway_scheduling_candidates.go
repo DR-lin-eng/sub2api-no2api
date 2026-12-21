@@ -180,7 +180,7 @@ func (s *GatewayService) IsSingleAntigravityAccountGroup(ctx context.Context, gr
 
 func (s *GatewayService) isAccountAllowedForPlatform(ctx context.Context, account *domain.Account, platform string, useMixed bool) bool {
 	if routing.CompositePoolActive(ctx) {
-		return routing.GenericCompositePoolAccountServable(account) && routing.CompositeSchedulingPlatformMatchesAccount(ctx, account, platform)
+		return compositeAccountServable(ctx, account) && routing.CompositeSchedulingPlatformMatchesAccount(ctx, account, platform)
 	}
 	if account == nil {
 		return false

@@ -520,6 +520,11 @@ func (s *OpenAIGatewayService) writeOpenAIVideoLocalError(
 }
 
 func (s *OpenAIGatewayService) writeOpenAIVideoPostUploadFailure(c *gin.Context, err error) error {
+	if errors.Is(err, openaivideo.ErrVideoToolUnsupported) {
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		ops.SetOpsUpstreamError(c, http.StatusUnprocessableEntity, OpenAIVideoReadToolUnsupportedMessage, "")
+		return s.writeOpenAIVideoLocalError(c, http.StatusUnprocessableEntity, "invalid_request_error", OpenAIVideoReadToolUnsupportedMessage, err)
+	}
 	if modErr, ok := errors.AsType[openaivideo.ModerationError](err); ok {
 		return s.writeOpenAIVideoLocalError(c, modErr.StatusCode(), "content_policy_violation", modErr.Error(), modErr)
 	}

@@ -37,6 +37,8 @@ func DefaultModelsListCandidateIDs(platform string) []string {
 		return []string{"deepseek-flash", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"}
 	case domain.PlatformMiniMax:
 		return []string{"MiniMax-M3", "MiniMax-M3.1-Flash", "MiniMax-M2.7", "MiniMax-M2.5"}
+	case domain.PlatformOllamaCloud:
+		return domain.DefaultOllamaCloudModelIDs()
 	case domain.PlatformTypeSafe:
 		return []string{typesafe.JevLatestModel}
 	case domain.PlatformOpenCodeGo:

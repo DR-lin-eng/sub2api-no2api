@@ -631,9 +631,8 @@ func (u *videoRouteUpstream) defaultVideoOrResponsesReply(accountID int64, req *
 		if isHostedVideo {
 			u.mu.Lock()
 			u.codexTurns[accountID]++
-			turnNum := u.codexTurns[accountID]
 			u.mu.Unlock()
-			if turnNum == 1 {
+			if !bytes.Contains(body, []byte("function_call_output")) {
 				sse := "event: response.completed\n" +
 					`data: {"type":"response.completed","response":{"id":"resp_1","object":"response","status":"completed","model":"gpt-5.4","output":[{"id":"fc_1","type":"function_call","call_id":"call_1","name":"video_read","arguments":"{\"start\":0,\"end\":1,\"fps\":1}"}],"usage":{"input_tokens":50,"output_tokens":10,"total_tokens":60}}}` + "\n\n"
 				return &http.Response{

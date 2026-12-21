@@ -212,3 +212,11 @@ func TestSchedulerBulkAccountEventUnknownPlatformFallsBackToAllPlatforms(t *test
 	platforms := schedulerSnapshotPlatforms()
 	require.ElementsMatch(t, schedulerBucketsForTest([]int64{41, 42}, platforms[:]...), cache.capturedBuckets())
 }
+
+func TestSchedulerBulkAccountEventOllamaOnlyRebuildsOwnBuckets(t *testing.T) {
+	cache := newBulkEventSnapshotCache()
+	repo := newBulkEventAccountRepo(&domain.Account{ID: 73, Platform: domain.PlatformOllamaCloud, GroupIDs: []int64{32}})
+	svc := newBulkEventTestService(cache, repo)
+	require.NoError(t, svc.handleBulkAccountEvent(t.Context(), bulkEventPayload([]int64{73}, []int64{31}), make(map[batchSeenKey]struct{})))
+	require.ElementsMatch(t, schedulerBucketsForTest([]int64{31, 32}, domain.PlatformOllamaCloud), cache.capturedBuckets())
+}

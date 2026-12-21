@@ -253,6 +253,10 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 			string(gatewaycore.OpenAIWorkspaceIPDeniedReason), gatewaycore.OpenAIWorkspaceIPDeniedMessage, streamStarted, false)
 		return
 	}
+	if failoverErr.Reason == gatewaycore.OpenAIVideoReadToolUnsupportedReason {
+		h.videoToolUnsupported(c, streamStarted)
+		return
+	}
 	if failoverErr.Reason == gatewaycore.OpenAIResponsesToolsUnsupportedReason {
 		h.handleStreamingAwareError(c, failoverErr.ClientStatusCode, "invalid_request_error", failoverErr.ClientMessage, streamStarted)
 		return

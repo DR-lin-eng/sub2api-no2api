@@ -107,3 +107,21 @@ func TestTypeSafeGroupsRejectNonSystemOneProtocolsBeforeScheduling(t *testing.T)
 		})
 	}
 }
+
+func TestSystemOneGroupAllowed(t *testing.T) {
+	require.False(t, systemOneGroupAllowed(nil, nil, "x"))
+	for _, tt := range []struct {
+		platform string
+		allowed  bool
+	}{
+		{service.PlatformTypeSafe, true}, {service.PlatformOllamaCloud, true}, {service.PlatformAnthropic, false}, {service.PlatformOpenAI, false},
+	} {
+		for _, p := range []string{tt.platform, service.PlatformComposite} {
+			c, _ := newTypeSafeGroupContext(t, "/v1/systemone", validSystemOneHandlerBody, p)
+			if p == service.PlatformComposite {
+				c.Request = c.Request.WithContext(service.WithResolvedTargetPlatform(c.Request.Context(), tt.platform))
+			}
+			require.Equal(t, tt.allowed, systemOneGroupAllowed(c, mustAPIKey(t, c), "alias"))
+		}
+	}
+}

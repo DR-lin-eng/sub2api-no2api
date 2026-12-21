@@ -1196,6 +1196,12 @@ export function buildEditAccountUpdatePayload(
   applyQuotaExtra(payload, account, context)
   applyAPIKeyBalanceExtra(payload, account, context)
   if (!applyUpstreamRequestIDHeaderExtra(payload, account, context)) return null
+  if (account.type === 'apikey' && (account.platform === 'typesafe' || account.platform === 'ollama_cloud') &&
+      account.extra && 'allowed_models' in account.extra) {
+    const extra = { ...((payload.extra as UpdatePayload | undefined) || account.extra) }
+    delete extra.allowed_models
+    payload.extra = extra
+  }
   const draft = context.autoResetCredit?.value
   if (account.platform === 'openai' && account.type === 'oauth' && !context.isSparkShadow.value && draft) {
     const error = autoResetCreditError(draft)

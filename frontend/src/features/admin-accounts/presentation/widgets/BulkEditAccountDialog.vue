@@ -1124,6 +1124,7 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     openAIEndpointCapabilities: openAIEndpointCapabilities.value,
     enableOpenAIResponsesMode: enableOpenAIResponsesMode.value,
     openAIResponsesMode: openAIResponsesMode.value,
+    selectedPlatforms: targetSelectedPlatforms.value,
     enableModelRestriction: enableModelRestriction.value,
     isOpenAIModelRestrictionDisabled: isOpenAIModelRestrictionDisabled.value,
     modelRestrictionMode: modelRestrictionMode.value,

@@ -40,7 +40,7 @@ func newTypeSafeAccountTestFixture(t *testing.T, status int, responseBody string
 func TestTypeSafeAccountTestSendsNativeSystemOneRequest(t *testing.T) {
 	svc, repo, requests, c, rec := newTypeSafeAccountTestFixture(t, http.StatusOK, `{"model":"jev-1.13.0","answers":{"connection_test":{"type":"noul"}},"usage":{"input_tokens":9}}`)
 
-	// The Claude default model must be ignored: TypeSafe only serves jev-latest.
+	// Legacy clients may still supply a Claude default on an unconfigured account.
 	require.NoError(t, svc.TestAccountConnection(c, 31, "claude-sonnet-4-5", "", gatewaycore.AccountTestModeDefault))
 
 	require.Len(t, *requests, 1)
@@ -103,4 +103,21 @@ func TestTypeSafeAccountTestUsesPromptAsState(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(body, &payload))
 	require.Equal(t, "custom state", payload.State)
+}
+
+func TestSystemOneAccountTestHonorsDecisionAlias(t *testing.T) {
+	for _, pair := range []struct{ platform, model string }{{"typesafe", "jev-1.16.0"}, {"ollama_cloud", "clef-2"}} {
+		svc, repo, requests, c, _ := newTypeSafeAccountTestFixture(t, http.StatusOK, `{"answers":{}}`)
+		repo.account.Platform = pair.platform
+		repo.account.Credentials["model_mapping"] = map[string]any{"alias": pair.model}
+		require.NoError(t, svc.TestAccountConnection(c, 31, "alias", "", gatewaycore.AccountTestModeDefault))
+		require.Len(t, *requests, 1)
+		req := (*requests)[0]
+		require.Equal(t, "/v1/systemone", req.URL.Path)
+		body, err := io.ReadAll(req.Body)
+		require.NoError(t, err)
+		model, err := typesafe.ValidateSystemOneRequest(body)
+		require.NoError(t, err)
+		require.Equal(t, pair.model, model)
+	}
 }

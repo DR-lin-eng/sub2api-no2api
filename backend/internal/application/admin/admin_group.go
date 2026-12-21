@@ -86,16 +86,21 @@ func (s *adminServiceImpl) GetGroupModelsListCandidates(ctx context.Context, id 
 		} else if acc.Platform != platform {
 			continue
 		}
-		for model := range acc.GetModelMapping() {
+		add := func(model string) {
 			model = strings.TrimSpace(model)
-			if model == "" {
-				continue
+			if _, ok := seen[model]; !ok && model != "" {
+				seen[model] = struct{}{}
+				candidates = append(candidates, model)
 			}
-			if _, ok := seen[model]; ok {
-				continue
+		}
+		mapping := acc.GetModelMapping()
+		for model := range mapping {
+			add(model)
+		}
+		if len(mapping) == 0 && acc.IsSystemOneCapable() {
+			for _, model := range acc.GetConfiguredAllowedModels() {
+				add(model)
 			}
-			seen[model] = struct{}{}
-			candidates = append(candidates, model)
 		}
 	}
 	return candidates, nil

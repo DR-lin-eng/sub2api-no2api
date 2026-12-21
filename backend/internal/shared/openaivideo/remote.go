@@ -91,6 +91,7 @@ type Remote struct {
 	Do                     HTTPDoFunc
 	Token                  string
 	AccountID              string
+	UserAgent              string
 	FedRAMP                bool
 	HeaderTimeout          time.Duration
 	IdleReadTimeout        time.Duration
@@ -313,6 +314,9 @@ func (r Remote) setAuthHeaders(req *http.Request) {
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(r.Token))
 	if accountID := strings.TrimSpace(r.AccountID); accountID != "" {
 		req.Header.Set("ChatGPT-Account-ID", accountID)
+	}
+	if ua := strings.TrimSpace(r.UserAgent); ua != "" {
+		req.Header.Set("User-Agent", ua)
 	}
 	if r.FedRAMP {
 		req.Header.Set("X-OpenAI-FedRAMP", "true")

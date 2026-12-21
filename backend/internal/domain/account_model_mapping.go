@@ -130,12 +130,15 @@ func stringSliceMappingFromRaw(raw any) map[string][]string {
 }
 
 func (a *Account) GetModelMapping() map[string]string {
-	if a.Platform == PlatformTypeSafe {
-		if raw, ok := a.Credentials["model_mapping"]; !ok || raw == nil {
+	raw, _ := a.Credentials["model_mapping"].(map[string]any)
+	if a.Platform == PlatformTypeSafe || a.Platform == PlatformOllamaCloud {
+		if typed, ok := a.Credentials["model_mapping"].(map[string]string); ok && len(typed) > 0 {
+			return stringMappingFromRaw(typed)
+		}
+		if a.IsTypeSafe() && len(raw) == 0 && !a.visitAllowedModels(nil) {
 			return map[string]string{typesafe.JevLatestModel: typesafe.JevLatestModel}
 		}
 	}
-	raw, _ := a.Credentials["model_mapping"].(map[string]any)
 	if c := a.modelMappingCache; c.matches(a, raw) {
 		return c.values
 	}
@@ -390,13 +393,8 @@ func (a *Account) isModelMappingSupportedForRequest(requestedModel, routedModel 
 		if a.Platform == PlatformDeepseek {
 			return isDeepseekServableModel(firstNonEmptyModel(routedModel, requestedModel))
 		}
-		if a.IsOllamaCloud() {
-			for _, allowed := range a.GetOllamaCloudOutboundModels() {
-				if allowed == strings.TrimSpace(firstNonEmptyModel(routedModel, requestedModel)) {
-					return true
-				}
-			}
-			return false
+		if a.IsOllamaCloud() || a.IsTypeSafe() {
+			return a.IsSystemOneCapable() && a.allowsSystemOneModel(firstNonEmptyModel(routedModel, requestedModel))
 		}
 		return true // 无映射 = 允许所有
 	}

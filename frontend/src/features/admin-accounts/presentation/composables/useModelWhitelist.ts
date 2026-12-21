@@ -538,7 +538,8 @@ export function getModelsByPlatform(platform: string): string[] {
     case 'doubao': return doubaoModels
     case 'minimax': return minimaxModels
     case 'multimodal': return multimodalModels
-    case 'ollama_cloud': return ['nemotron-3-super', 'glm-5.3', 'gpt-oss:120b', 'glm-5.3-flash', 'kimi-k2.6', 'kimi-k3', 'deepseek-v4.1-flash', 'minimax-m2.7', 'mistral-large-3:675b', 'glm-5.1', 'glm-5.2', 'gpt-oss:20b', 'qwen3.5:397b', 'kimi-k2.7-code', 'nemotron-3-nano:30b', 'minimax-m3', 'gemma4:31b', 'nemotron-3-ultra', 'deepseek-v4-flash:0731', 'deepseek-v4-pro:0813']
+    case 'typesafe': return ['jev-latest', 'jev-preview', 'jev-1.16.0', 'jev-1.14.0', 'jev-1.13.0']
+    case 'ollama_cloud': return [ 'nemotron-3-super', 'glm-5.3', 'gpt-oss:120b', 'glm-5.3-flash', 'kimi-k2.6', 'kimi-k3', 'deepseek-v4.1-flash', 'minimax-m2.7', 'mistral-large-3:675b', 'glm-5.1', 'glm-5.2', 'gpt-oss:20b', 'qwen3.5:397b', 'kimi-k2.7-code', 'nemotron-3-nano:30b', 'minimax-m3', 'gemma4:31b', 'nemotron-3-ultra', 'deepseek-v4-flash:0731', 'deepseek-v4-pro:0813']
     case 'opencode_go': return [
       'grok-4.6', 'gpt-5.6-luna',
       'glm-5.3-flash', 'glm-5.3', 'glm-5.2', 'glm-5.1',
@@ -566,7 +567,7 @@ export function getPresetMappingsByPlatform(platform: string) {
   if (platform === 'grok' || platform === 'xai') return grokPresetMappings
     if (platform === 'antigravity') return antigravityPresetMappings
     if (platform === 'bedrock') return bedrockPresetMappings
-    if (['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline', 'ollama_cloud', 'multimodal'].includes(platform)) return []
+    if (['kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'command_code', 'cline', 'typesafe', 'ollama_cloud', 'multimodal'].includes(platform)) return []
     return anthropicPresetMappings
 }
 

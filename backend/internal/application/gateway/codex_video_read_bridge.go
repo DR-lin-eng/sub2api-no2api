@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
@@ -115,6 +116,7 @@ func (s *OpenAIGatewayService) forwardOpenAICodexVideoRead(
 	remote := openaivideo.Remote{
 		Token:                  token,
 		AccountID:              accountID,
+		UserAgent:              clientidentity.CodexCanonicalUserAgent(),
 		FedRAMP:                account.IsChatGPTAccountFedRAMP(),
 		HeaderTimeout:          idleTimeout,
 		IdleReadTimeout:        idleTimeout,
@@ -134,6 +136,8 @@ func (s *OpenAIGatewayService) forwardOpenAICodexVideoRead(
 		turnUsages          []domain.OpenAITurnUsage
 		fastBlockedErr      *OpenAIFastBlockedError
 		validationInputErr  error
+		preUploadFailover   *domain.UpstreamFailoverError
+		toolGeneration      uint64
 	)
 
 	resultModel := forwardInputModel
@@ -188,6 +192,7 @@ func (s *OpenAIGatewayService) forwardOpenAICodexVideoRead(
 		turnUsages = append(turnUsages, domain.OpenAITurnUsage{OpenAIUsage: tu, RequestedTier: requestedTier})
 	}
 
+	toolKey, hasToolKey := videoToolIdentity(account)
 	finalPayload, runErr := openaivideo.Run(ctx, body, remote, func(turnBody []byte, videoTurn *openaivideo.Turn) ([]byte, error) {
 		if workingLease != nil {
 			_ = workingLease.SetInferResponseBytes(0)
@@ -245,6 +250,29 @@ func (s *OpenAIGatewayService) forwardOpenAICodexVideoRead(
 			return nil, openaivideo.ErrUnsupported
 		}
 
+		if !videoTurn.Uploaded() && hasToolKey {
+			supported, gen, probeErr := s.probeVideoTool(ctx, toolKey, remote)
+			toolGeneration = gen
+			managed := s.accountRepo != nil || s.schedulerSnapshot != nil
+			if probeErr != nil {
+				if _, status := errors.AsType[openaivideo.UpstreamStatusError](probeErr); status || ctx.Err() != nil || openaivideo.IsAccountNeutralError(probeErr) {
+					return nil, probeErr
+				}
+				if managed {
+					const msg = "Video MCP preflight check failed"
+					preUploadFailover = gatewayprotocol.NewOpenAIUpstreamFailoverError(http.StatusBadGateway, nil, nil, msg, false)
+					ops.AppendOpsUpstreamError(c, domain.OpsUpstreamErrorEvent{Platform: account.Platform, AccountID: account.ID, AccountName: account.Name, UpstreamStatusCode: http.StatusBadGateway, Kind: "failover", Message: msg})
+				}
+				return nil, probeErr
+			}
+			if !supported {
+				if managed {
+					preUploadFailover = videoToolUnsupportedFailover()
+					ops.AppendOpsUpstreamError(c, domain.OpsUpstreamErrorEvent{Platform: account.Platform, AccountID: account.ID, AccountName: account.Name, UpstreamStatusCode: http.StatusUnprocessableEntity, Kind: "failover", Message: OpenAIVideoReadToolUnsupportedMessage})
+				}
+				return nil, openaivideo.ErrVideoToolUnsupported
+			}
+		}
 		if prepareErr := videoTurn.Prepare(ctx, preparedBody); prepareErr != nil {
 			return nil, prepareErr
 		}
@@ -427,6 +455,12 @@ func (s *OpenAIGatewayService) forwardOpenAICodexVideoRead(
 				return partialResultOrNil(false), validationInputErr
 			}
 			return partialResultOrNil(false), s.writeOpenAIVideoLocalError(c, http.StatusBadRequest, "invalid_request_error", validationInputErr.Error(), openaivideo.NewTurnError(validationInputErr.Error()))
+		}
+		if preUploadFailover != nil {
+			return nil, preUploadFailover
+		}
+		if hasToolKey && errors.Is(runErr, openaivideo.ErrVideoToolUnsupported) {
+			s.videoTools.store(toolKey, toolGeneration, false, time.Now())
 		}
 		if statusErr, ok := errors.AsType[openaivideo.UpstreamStatusError](runErr); ok && statusErr.BeforeUpload() {
 			respHeaders := statusErr.ResponseHeaders()

@@ -51,6 +51,7 @@ export interface BulkAccountUpdatePayloadState {
   openAIEndpointCapabilities: OpenAIEndpointCapability[]
   enableOpenAIResponsesMode: boolean
   openAIResponsesMode: OpenAIResponsesMode
+  selectedPlatforms: string[]
   enableModelRestriction: boolean
   isOpenAIModelRestrictionDisabled: boolean
   modelRestrictionMode: 'whitelist' | 'mapping'
@@ -190,6 +191,9 @@ export function buildBulkAccountUpdatePayload(
     credentials.model_mapping = state.modelRestrictionMode === 'whitelist'
       ? Object.fromEntries(state.allowedModels.map((model) => [model, model]))
       : buildModelMappingObject('mapping', [], state.modelMappings) ?? {}
+    if (state.selectedPlatforms.some(platform => platform === 'typesafe' || platform === 'ollama_cloud')) {
+      ensureExtra().allowed_models = null
+    }
     credentialsChanged = true
   }
 

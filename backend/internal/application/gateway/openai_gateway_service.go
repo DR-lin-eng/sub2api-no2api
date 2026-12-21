@@ -224,6 +224,7 @@ type OpenAIGatewayService struct {
 	openaiVideoStoreOnce       sync.Once
 	openaiVideoStore           *openaivideo.Store
 	openaiVideoOptInCache      openAIVideoGroupOptInCache
+	videoTools                 videoToolCache
 	modelAvailabilityDiagCache modelAvailabilityDiagnosisCache
 	accountRepo                ports.AccountRepository
 	usageLogRepo               ports.UsageLogRepository
