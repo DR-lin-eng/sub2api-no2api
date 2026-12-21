@@ -45,7 +45,7 @@ func TestForwardSystemOneForwardsNativeProtocolAndUsage(t *testing.T) {
 
 	svc := newSystemOneTestService(&systemOneHTTPUpstream{do: server.Client().Do})
 	account := &domain.Account{ID: 7, Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": server.URL, "api_key": "ts-secret"}}
-	result, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, requestBody)
+	result, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, requestBody, SystemOneRequest{Model: typesafe.JevLatestModel})
 	require.NoError(t, err)
 	require.Equal(t, responseBody, result.Body)
 	require.Equal(t, http.StatusOK, result.StatusCode)
@@ -77,7 +77,7 @@ func TestForwardSystemOneAppliesAccountModelMapping(t *testing.T) {
 	}}
 	c := newSystemOneTestContext()
 	body := []byte(requestBody)
-	result, err := svc.ForwardSystemOne(context.Background(), c, account, body)
+	result, err := svc.ForwardSystemOne(context.Background(), c, account, body, SystemOneRequest{Model: typesafe.JevLatestModel})
 	require.NoError(t, err)
 	require.JSONEq(t, mappedBody, string(sentBody))
 	require.Equal(t, requestBody, string(body))
@@ -97,7 +97,7 @@ func TestForwardSystemOneAllowsSuccessfulResponseWithoutModel(t *testing.T) {
 	svc := newSystemOneTestService(upstream)
 	account := &domain.Account{ID: 11, Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "http://typesafe.test", "api_key": "ts-secret"}}
 
-	result, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`))
+	result, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 	require.NoError(t, err)
 	require.Equal(t, responseBody, result.Body)
 	require.Empty(t, result.UpstreamResponseModel)
@@ -140,7 +140,7 @@ func TestForwardSystemOneSchemaConformancePassthrough(t *testing.T) {
 
 			svc := newSystemOneTestService(&systemOneHTTPUpstream{do: server.Client().Do})
 			account := &domain.Account{ID: 12, Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": server.URL, "api_key": "ts-mock-key"}}
-			result, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, requestBody)
+			result, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, requestBody, SystemOneRequest{Model: typesafe.JevLatestModel})
 			require.NoError(t, err)
 			require.Equal(t, responseBody, result.Body)
 			require.Equal(t, 12, result.Usage.InputTokens)
@@ -156,7 +156,7 @@ func TestForwardSystemOneErrorPolicy(t *testing.T) {
 			}}
 			svc := newSystemOneTestService(upstream)
 			account := &domain.Account{ID: 8, Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "http://typesafe.test", "api_key": "ts-secret"}}
-			result, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{"private":"request"}`))
+			result, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{"private":"request"}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 			require.Nil(t, result)
 			require.Error(t, err)
 			require.NotContains(t, err.Error(), "private")
@@ -173,7 +173,7 @@ func TestForwardSystemOneErrorPolicy(t *testing.T) {
 			if status == http.StatusUnauthorized {
 				require.Equal(t, domain.GatewayFailureStageAccountAuth, failoverErr.Stage)
 				require.Equal(t, domain.GatewayFailureScopeAccount, failoverErr.Scope)
-				require.Equal(t, TypeSafeCredentialRejectedReason, failoverErr.Reason)
+				require.Equal(t, SystemOneCredentialRejectedReason, failoverErr.Reason)
 			}
 		})
 	}
@@ -200,7 +200,7 @@ func TestForwardSystemOneAppliesExistingAccountStatePolicy(t *testing.T) {
 			svc := newSystemOneTestService(upstream)
 			svc.rateLimitService = nilcontract.Normalize[GatewayRateLimitPolicy](appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil))
 
-			_, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`))
+			_, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 			require.Error(t, err)
 			require.Equal(t, tc.wantRateLimited, repo.rateLimitedCalls)
 			require.Equal(t, tc.wantOverloaded, repo.overloadedCalls)
@@ -214,7 +214,7 @@ func TestForwardSystemOneTransportAndTimeoutFailOver(t *testing.T) {
 		upstream := &systemOneHTTPUpstream{do: func(*http.Request) (*http.Response, error) { return nil, transportErr }}
 		svc := newSystemOneTestService(upstream)
 		account := &domain.Account{ID: 9, Name: "jev", Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "http://typesafe.test", "api_key": "ts-secret"}}
-		_, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`))
+		_, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 		var failoverErr *domain.UpstreamFailoverError
 		require.ErrorAs(t, err, &failoverErr)
 	}
@@ -248,7 +248,7 @@ func TestForwardSystemOneRequestErrorsNeverTouchAccountState(t *testing.T) {
 			svc.rateLimitService = nilcontract.Normalize[GatewayRateLimitPolicy](appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil))
 			c := newSystemOneTestContext()
 
-			_, err := svc.ForwardSystemOne(context.Background(), c, account, []byte(`{}`))
+			_, err := svc.ForwardSystemOne(context.Background(), c, account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 			var upstreamErr *SystemOneUpstreamError
 			require.ErrorAs(t, err, &upstreamErr)
 			require.Equal(t, status, upstreamErr.StatusCode)
@@ -278,7 +278,7 @@ func TestForwardSystemOneAccountLevelFailuresFailOver(t *testing.T) {
 			svc.rateLimitService = nilcontract.Normalize[GatewayRateLimitPolicy](appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil))
 			c := newSystemOneTestContext()
 
-			_, err := svc.ForwardSystemOne(context.Background(), c, account, []byte(`{}`))
+			_, err := svc.ForwardSystemOne(context.Background(), c, account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 			var failoverErr *domain.UpstreamFailoverError
 			require.ErrorAs(t, err, &failoverErr)
 			require.True(t, failoverErr.ShouldRetryNextAccount())
@@ -298,7 +298,7 @@ func TestForwardSystemOneHonorsCustomErrorCodes(t *testing.T) {
 	svc := newSystemOneTestService(newSystemOneStatusUpstream(http.StatusNotFound, `{"detail":"missing"}`))
 	svc.rateLimitService = nilcontract.Normalize[GatewayRateLimitPolicy](appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil))
 
-	_, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`))
+	_, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 	var failoverErr *domain.UpstreamFailoverError
 	require.ErrorAs(t, err, &failoverErr)
 	require.Equal(t, 1, repo.errorCalls)
@@ -310,7 +310,7 @@ func TestForwardSystemOneUnhandledStatusDoesNotFailOver(t *testing.T) {
 	svc := newSystemOneTestService(newSystemOneStatusUpstream(http.StatusConflict, `{"detail":"conflict"}`))
 	svc.rateLimitService = nilcontract.Normalize[GatewayRateLimitPolicy](appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil))
 
-	_, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`))
+	_, err := svc.ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 	var upstreamErr *SystemOneUpstreamError
 	require.ErrorAs(t, err, &upstreamErr)
 	require.Equal(t, http.StatusConflict, upstreamErr.StatusCode)
@@ -333,7 +333,7 @@ func TestForwardSystemOneNormalizesResponseContentType(t *testing.T) {
 			return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(`{"answers":{}}`))}, nil
 		}}
 		account := &domain.Account{ID: 25, Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "http://typesafe.test", "api_key": "ts-secret"}}
-		result, err := newSystemOneTestService(upstream).ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`))
+		result, err := newSystemOneTestService(upstream).ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 		require.NoError(t, err)
 		require.Equal(t, tc.want, result.ContentType, tc.upstream)
 	}
@@ -346,7 +346,7 @@ func TestForwardSystemOneRejectsOversizedResponse(t *testing.T) {
 	}}
 	account := &domain.Account{ID: 26, Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "http://typesafe.test", "api_key": "ts-secret"}}
 	c := newSystemOneTestContext()
-	_, err := newSystemOneTestService(upstream).ForwardSystemOne(context.Background(), c, account, []byte(`{}`))
+	_, err := newSystemOneTestService(upstream).ForwardSystemOne(context.Background(), c, account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 	require.ErrorIs(t, err, typesafe.ErrSystemOneResponseTooLarge)
 	events := systemOneOpsEvents(t, c)
 	require.Len(t, events, 1)
@@ -359,7 +359,7 @@ func TestForwardSystemOneBillsLenientUsageShapes(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"answers":{},"usage":{"input_tokens":"21","output_tokens":1.0}}`))}, nil
 	}}
 	account := &domain.Account{ID: 27, Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"base_url": "http://typesafe.test", "api_key": "ts-secret"}}
-	result, err := newSystemOneTestService(upstream).ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`))
+	result, err := newSystemOneTestService(upstream).ForwardSystemOne(context.Background(), newSystemOneTestContext(), account, []byte(`{}`), SystemOneRequest{Model: typesafe.JevLatestModel})
 	require.NoError(t, err)
 	require.Equal(t, 21, result.Usage.InputTokens)
 	require.Equal(t, 1, result.Usage.OutputTokens)
@@ -403,8 +403,9 @@ func (u *systemOneHTTPUpstream) Do(req *http.Request, _ string, _ int64, _ int) 
 
 func newSystemOneTestService(upstream ports.HTTPUpstream) *GatewayService {
 	return &GatewayService{
-		cfg:          &config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{AllowInsecureHTTP: true}}},
-		httpUpstream: upstream,
+		billingService: appbilling.NewBillingService(&config.Config{}, nil),
+		cfg:            &config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{AllowInsecureHTTP: true}}},
+		httpUpstream:   upstream,
 	}
 }
 
@@ -440,4 +441,77 @@ func (r *systemOnePolicyAccountRepo) SetError(context.Context, int64, string) er
 
 func (r *systemOnePolicyAccountRepo) GetByID(context.Context, int64) (*domain.Account, error) {
 	return r.account, nil
+}
+
+func TestForwardSystemOnePricingAndMapping(t *testing.T) {
+	for _, tc := range []struct {
+		platform, public, outbound, billed string
+		price                              float64
+	}{
+		{"typesafe", "jev-1.16.0", "internal", "jev-1.16.0", 0.042e-6},
+		{"typesafe", "alias", "jev-preview", "jev-preview", 0.042e-6},
+		{"ollama_cloud", "jev-latest", "clef-2", "clef-2", 0.24e-6},
+		{"ollama_cloud", "clef:27b", "clef:27b", "clef:27b", 0.24e-6},
+		{"typesafe", "local", "no-price", "local", 0.37e-6},
+		{"typesafe", "unpriced", "unknown", "", 0},
+		{"typesafe", "unknown-opus", "unknown", "", 0},
+		{"typesafe", "factor", "unknown", "", 0},
+	} {
+		t.Run(tc.public, func(t *testing.T) {
+			calls := 0
+			svc := newSystemOneTestService(&systemOneHTTPUpstream{do: func(r *http.Request) (*http.Response, error) {
+				calls++
+				require.Equal(t, "http://fixture.test/v1/systemone", r.URL.String())
+				require.Equal(t, "Bearer decision-test", r.Header.Get("Authorization"))
+				raw, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				require.Contains(t, string(raw), `"model":"`+tc.outbound+`"`)
+				require.Contains(t, string(raw), `"state":{"model":"original","n":9007199254740993}`)
+				return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"model":"answered","answers":{},"usage":{"input_tokens":11,"output_tokens":2}}`))}, nil
+			}})
+			engine, ok := svc.billingService.(*appbilling.BillingService)
+			require.True(t, ok)
+			svc.resolver = appbilling.NewModelPricingResolver(nil, engine)
+			rate := 0.37e-6
+			group := &domain.Group{ID: 12, Platform: tc.platform, ModelPricing: []domain.ChannelModelPricing{{Models: []string{"local"}, InputPrice: &rate}, {Models: []string{"factor"}}}}
+			group.CompileModelPricingIndex()
+			account := &domain.Account{ID: 1, Platform: tc.platform, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"api_key": "decision-test", "base_url": "http://fixture.test/v1/", "model_mapping": map[string]any{tc.public: tc.outbound}}}
+			raw := `{"model":"` + tc.public + `","state":{"model":"original","n":9007199254740993},"questions":{"q":{"type":"noul"}}}`
+			body := []byte(raw)
+			model, err := typesafe.ValidateSystemOneRequest(body)
+			require.NoError(t, err)
+			res, err := svc.ForwardSystemOne(t.Context(), newSystemOneTestContext(), account, body, SystemOneRequest{Model: model, APIKey: &domain.APIKey{Group: group}})
+			require.Equal(t, raw, string(body))
+			if tc.billed == "" {
+				var pricingErr *SystemOnePricingError
+				require.ErrorAs(t, err, &pricingErr)
+				require.Nil(t, res)
+				require.Zero(t, calls)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, 1, calls)
+			require.Equal(t, tc.public, res.Model)
+			require.Equal(t, tc.outbound, res.UpstreamModel)
+			require.Equal(t, "answered", res.UpstreamResponseModel)
+			require.Equal(t, tc.billed, res.Pricing.model)
+			require.InDelta(t, tc.price, res.Pricing.resolved.BasePricing.InputPricePerToken, 1e-15)
+		})
+	}
+}
+
+func TestSystemOnePoolKeepsProtocolBoundaries(t *testing.T) {
+	svc := new(GatewayService)
+	pool := approuting.WithCompositeCandidatePlatforms(t.Context(), []string{domain.PlatformTypeSafe, domain.PlatformOllamaCloud})
+	native := WithSystemOnePool(pool)
+	for _, platform := range []string{domain.PlatformTypeSafe, domain.PlatformOllamaCloud} {
+		acc := &domain.Account{Platform: platform, Type: domain.AccountTypeAPIKey}
+		require.True(t, svc.isAccountAllowedForPlatform(native, acc, "", false))
+		denied := approuting.WithCompositePoolDeniedPlatforms(native, []string{platform})
+		require.False(t, svc.isAccountAllowedForPlatform(denied, acc, "", false))
+	}
+	acc := &domain.Account{Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey}
+	require.False(t, svc.isAccountAllowedForPlatform(pool, acc, "", false))
+	acc.Type = domain.AccountTypeOAuth
+	require.False(t, svc.isAccountAllowedForPlatform(native, acc, "", false))
 }

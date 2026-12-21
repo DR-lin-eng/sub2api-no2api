@@ -234,12 +234,5 @@ func DetectModelPlatform(model string) (string, bool) {
 }
 
 func IsConcreteRequestPlatform(platform string) bool {
-	switch platform {
-	case domain.PlatformAnthropic, domain.PlatformOpenAI, domain.PlatformGemini, domain.PlatformAntigravity, domain.PlatformGrok,
-		domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax, domain.PlatformOpenCodeGo, domain.PlatformCommandCode, domain.PlatformCline, domain.PlatformTypeSafe,
-		domain.PlatformMultimodal:
-		return true
-	default:
-		return false
-	}
+	return domain.IsConcretePlatform(platform)
 }

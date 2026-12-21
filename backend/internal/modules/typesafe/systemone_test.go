@@ -41,9 +41,11 @@ func TestValidateSystemOneRequestRejectsInvalidRequests(t *testing.T) {
 		want string
 	}{
 		{"invalid json", `{`, "invalid JSON"},
+		{"bad state escape", `{"model":"clef-2","state":"\q","questions":{"q":{"type":"noul"}}}`, "invalid JSON"},
+		{"trailing value", `{"model":"jev-1.16.0","state":"ok","questions":{"q":{"type":"noul"}}} "extra"`, "invalid JSON"},
 		{"missing model", `{"state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "model"},
-		{"illegal model", `{"model":"jev-old","state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "jev-latest"},
-		{"model with whitespace", `{"model":" jev-latest ","state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "jev-latest"},
+		{"blank model", `{"model":" ","state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "model"},
+		{"model with whitespace", `{"model":" jev-latest ","state":"x","questions":{"q":{"type":"noul","instructions":"x"}}}`, "whitespace"},
 		{"missing state", `{"model":"jev-latest","questions":{"q":{"type":"noul","instructions":"x"}}}`, "state"},
 		{"scalar state", `{"model":"jev-latest","state":42,"questions":{"q":{"type":"noul","instructions":"x"}}}`, "state"},
 		{"empty questions", `{"model":"jev-latest","state":"x","questions":{}}`, "questions"},

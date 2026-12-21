@@ -125,8 +125,9 @@ func (s *GatewayService) deriveAvailableModels(accounts []domain.Account, platfo
 			}
 			hasUnobservedOAuth = true
 		}
-		if acc.IsOllamaCloud() && len(acc.GetModelMapping()) == 0 {
-			if allowed := acc.GetOllamaCloudOutboundModels(); len(allowed) > 0 {
+		mapping := acc.GetModelMapping()
+		if acc.IsSystemOneCapable() && len(mapping) == 0 {
+			if allowed := acc.GetConfiguredAllowedModels(); len(allowed) > 0 {
 				hasExplicitMapping = true
 				for _, model := range allowed {
 					modelSet[model] = struct{}{}
@@ -134,7 +135,6 @@ func (s *GatewayService) deriveAvailableModels(accounts []domain.Account, platfo
 			}
 			continue
 		}
-		mapping := acc.GetModelMapping()
 		if len(mapping) > 0 {
 			hasExplicitMapping = true
 			for model := range mapping {

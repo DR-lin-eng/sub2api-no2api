@@ -104,6 +104,14 @@ func marshalSchedulerCacheAccount(account domain.Account) ([]byte, []byte, error
 func buildSchedulerMetadataAccount(account domain.Account) domain.Account {
 	extra := filterSchedulerExtra(account.Extra)
 	credentials := filterSchedulerCredentials(account.Credentials)
+	if account.IsSystemOneCapable() && !account.HasExplicitModelMapping() {
+		// Presence distinguishes an intentionally empty list from metadata
+		// emitted by an older node which did not project allowed_models.
+		if extra == nil {
+			extra = make(map[string]any, 1)
+		}
+		extra[domain.OllamaCloudAllowedModelsExtraKey] = account.GetConfiguredAllowedModels()
+	}
 	if account.IsGrokOAuth() {
 		tier := xai.SubscriptionTierFromJWT(account.GetCredential("access_token"))
 		if tier == "" {

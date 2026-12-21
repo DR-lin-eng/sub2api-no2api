@@ -461,3 +461,29 @@ func TestAccountHandlerGetAvailableModels_Antigravity(t *testing.T) {
 		})
 	}
 }
+
+func TestTypeSafeAdminListsOnlyPublicNames(t *testing.T) {
+	for _, tc := range []struct {
+		mapping map[string]any
+		allowed any
+		want    []string
+	}{
+		{nil, nil, []string{"jev-latest"}},
+		{map[string]any{}, []any{"z", "a", "z"}, []string{"a", "z"}},
+		{map[string]any{"public": "private"}, []string{"stale"}, []string{"public"}},
+	} {
+		svc := &availableModelsAdminService{stubAdminService: newStubAdminService(), account: service.Account{
+			ID: 44, Platform: service.PlatformTypeSafe, Type: service.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": tc.mapping}, Extra: map[string]any{"allowed_models": tc.allowed},
+		}}
+		rec := httptest.NewRecorder()
+		setupAvailableModelsRouter(svc).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/accounts/44/models", nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		var resp struct{ Data []struct{ ID string } }
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		names := []string{}
+		for _, m := range resp.Data {
+			names = append(names, m.ID)
+		}
+		require.Equal(t, tc.want, names)
+	}
+}

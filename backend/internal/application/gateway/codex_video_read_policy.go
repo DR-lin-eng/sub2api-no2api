@@ -129,6 +129,7 @@ func (s *OpenAIGatewayService) InvalidateVideoOptInCache() {
 		return
 	}
 	s.openaiVideoOptInCache.clear()
+	s.videoTools.clear()
 }
 
 type openAIVideoSchedulingChannelCtxKey struct{}
@@ -352,6 +353,9 @@ func openAIVideoReadAccountBridgeVetoReason(
 	if groupID == nil && hasScope {
 		groupID = scope.groupID
 	}
+	if svc != nil && svc.videoToolUnavailable(account) {
+		return "video_read_tool_unsupported"
+	}
 
 	if override := account.CodexVideoReadBridgeOverride(); override != nil {
 		if !*override {
@@ -395,75 +399,67 @@ func isOpenAIVideoReadModelUnsupportedForAccount(
 	return isCodexSparkModel(upstreamModel)
 }
 
-// OpenAIVideoReadLacksCompatibleCredential reports whether the caller's group
-// has persistently configured OpenAI accounts, none of which is an enabled
-// direct OAuth or opted-in API key credential capable of executing video_read.
-func (s *OpenAIGatewayService) OpenAIVideoReadLacksCompatibleCredential(ctx context.Context, apiKey *domain.APIKey) bool {
-	if s == nil || apiKey == nil {
-		return false
+// VideoReadSelectionFailure diagnoses only persistent incompatibility. A
+// temporary lack of slots or a transient probe error stays with the scheduler.
+type VideoReadSelectionFailure struct {
+	SparkModel      string
+	ToolUnsupported bool
+	NoCredential    bool
+}
+
+func (s *OpenAIGatewayService) DiagnoseVideoReadSelection(ctx context.Context, apiKey *domain.APIKey, requestedModel string) VideoReadSelectionFailure {
+	requestedModel = strings.TrimSpace(requestedModel)
+	if s == nil || apiKey == nil || requestedModel == "" {
+		return VideoReadSelectionFailure{}
 	}
 	accounts, err := s.listPersistentOpenAIVideoCandidates(ctx, apiKey.GroupID)
 	if err != nil || len(accounts) == 0 {
-		return false
+		return VideoReadSelectionFailure{}
 	}
+	// One candidate scan for Spark, plan and credential errors combined.
+	checkChannel := s.NeedsUpstreamChannelRestrictionCheck(ctx, apiKey.GroupID)
+	failure := VideoReadSelectionFailure{NoCredential: true}
 	for i := range accounts {
 		acc := &accounts[i]
-		if !acc.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead) {
+		if !acc.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead) || !s.IsCodexVideoReadBridgeEnabled(ctx, acc, apiKey) {
 			continue
 		}
-		if !s.IsCodexVideoReadBridgeEnabled(ctx, acc, apiKey) {
+		failure.NoCredential = false
+		effective := resolveOpenAIVideoReadSchedulingModel(ctx, s.channelService, apiKey.GroupID, acc, requestedModel)
+		if !acc.IsModelSupported(effective) && !acc.IsModelSupported(requestedModel) {
 			continue
 		}
-		return false
+		if checkChannel && apiKey.GroupID != nil && s.IsUpstreamModelRestrictedByChannel(ctx, *apiKey.GroupID, acc, requestedModel, false) {
+			continue
+		}
+		upstream := domain.ResolveOpenAIAccountUpstreamModelForRequest(acc, effective, false)
+		if isCodexSparkModel(upstream) {
+			if failure.SparkModel == "" {
+				failure.SparkModel = upstream
+			}
+			continue
+		}
+		if s.videoToolUnavailable(acc) {
+			failure.ToolUnsupported = true
+			continue
+		}
+		return VideoReadSelectionFailure{}
 	}
-	return true
+	if failure.ToolUnsupported {
+		failure.SparkModel = ""
+	} else if !failure.NoCredential && failure.SparkModel == "" {
+		probe := &domain.Account{Platform: domain.PlatformOpenAI}
+		effective := resolveOpenAIVideoReadSchedulingModel(ctx, s.channelService, apiKey.GroupID, probe, requestedModel)
+		if isCodexSparkModel(effective) {
+			failure.SparkModel = effective
+		}
+	}
+	return failure
 }
 
-// OpenAIVideoReadSparkModelUnsupported reports whether requestedModel failed
-// video_read account selection solely because every persistently eligible
-// video_read account in the group maps it to a Spark model (or the
-// request explicitly targets a Spark model with no non-Spark video candidate).
 func (s *OpenAIGatewayService) OpenAIVideoReadSparkModelUnsupported(ctx context.Context, apiKey *domain.APIKey, requestedModel string) (string, bool) {
-	requestedModel = strings.TrimSpace(requestedModel)
-	if s == nil || apiKey == nil || requestedModel == "" {
-		return "", false
-	}
-	accounts, err := s.listPersistentOpenAIVideoCandidates(ctx, apiKey.GroupID)
-	if err != nil {
-		return "", false
-	}
-	hasVideoAccount := false
-	sparkModel := ""
-	for i := range accounts {
-		acc := &accounts[i]
-		if !acc.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityCodexVideoRead) {
-			continue
-		}
-		if !s.IsCodexVideoReadBridgeEnabled(ctx, acc, apiKey) {
-			continue
-		}
-		hasVideoAccount = true
-		effectiveModel := resolveOpenAIVideoReadSchedulingModel(ctx, s.channelService, apiKey.GroupID, acc, requestedModel)
-		if !acc.IsModelSupported(effectiveModel) && !acc.IsModelSupported(requestedModel) {
-			continue
-		}
-		upstreamModel := domain.ResolveOpenAIAccountUpstreamModelForRequest(acc, effectiveModel, false)
-		if !isCodexSparkModel(upstreamModel) {
-			return "", false
-		}
-		if sparkModel == "" {
-			sparkModel = upstreamModel
-		}
-	}
-	if sparkModel != "" {
-		return sparkModel, true
-	}
-	probeAcc := &domain.Account{Platform: domain.PlatformOpenAI}
-	effectiveReqModel := resolveOpenAIVideoReadSchedulingModel(ctx, s.channelService, apiKey.GroupID, probeAcc, requestedModel)
-	if hasVideoAccount && isCodexSparkModel(effectiveReqModel) {
-		return effectiveReqModel, true
-	}
-	return "", false
+	spark := s.DiagnoseVideoReadSelection(ctx, apiKey, requestedModel).SparkModel
+	return spark, spark != ""
 }
 
 func resolveOpenAIVideoClientModel(ctx context.Context, forwardInputModel string) string {

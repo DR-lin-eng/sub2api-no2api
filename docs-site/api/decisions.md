@@ -30,11 +30,11 @@ curl -sS "https://api.example.com/v1/decisions" \
 {"answers":[{"type":"choice","name":"department","choice":"billing"}],"usage":{"input_tokens":17}}
 ```
 
-## TypeSafe SystemOne {#systemone}
+## System One {#systemone}
 
 <Endpoint method="POST" path="/v1/systemone" />
 
-使用 [TypeSafe / Jev](/admin/providers/typesafe) 分组或兼容的组合分组。本版要求 `model` 为 `jev-latest`。`state` 可以是字符串、对象或数组，`questions` 必须是非空对象。请求不支持流式。
+使用 [TypeSafe / Jev](/admin/providers/typesafe)、[Ollama Cloud](/admin/providers/grok#ollama) 或已解析到这两个平台的组合分组。请填写分组公开的模型名。TypeSafe 默认使用 `jev-latest`，Ollama Cloud 可按账号声明使用 `clef-2`。`state` 可以是字符串、对象或数组，`questions` 必须是非空对象。请求不支持流式。
 
 ```bash
 curl -sS "https://api.example.com/v1/systemone" \
@@ -48,4 +48,4 @@ curl -sS "https://api.example.com/v1/systemone" \
   }'
 ```
 
-返回的是该协议的原生 JSON。不要按 Chat 的 `choices` 读取。若返回 400，优先检查固定模型名、字段大小写、问题对象和 `stream`。若返回 404，先确认分组平台。
+返回的是该协议的原生 JSON。不要按 Chat 的 `choices` 读取。问题类型支持 `noul`、`choice` 和 `score`。若返回 400，请检查模型名两端的空白、字段大小写、问题对象和 `stream`。提示未配置价格时，请管理员检查模型定价，网关会在转发前拒绝这类请求。若返回 404，请确认分组平台和组合路由。

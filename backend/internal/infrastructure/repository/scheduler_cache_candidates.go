@@ -147,7 +147,7 @@ func (c *schedulerCache) GetCandidatePage(ctx context.Context, bucket domain.Sch
 	if len(values) != len(ids)*2 {
 		return domain.SchedulerCandidatePage{}, false, nil
 	}
-	accounts, ok, err := c.decodeSchedulerAccounts(ids, values[:len(ids)], values[len(ids):])
+	accounts, ok, err := c.decodeSchedulerAccounts(ctx, ids, values[:len(ids)], values[len(ids):])
 	if err != nil {
 		return domain.SchedulerCandidatePage{}, false, err
 	}

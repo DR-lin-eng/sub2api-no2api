@@ -186,6 +186,17 @@ describe('BulkEditAccountModal', () => {
     expect(wrapper.text()).not.toContain('GPT-5.3 Codex Spark')
   })
 
+  it.each(['typesafe', 'ollama_cloud'] as const)('clears legacy %s models when replacing restrictions', async platform => {
+    const wrapper = mountModal({ selectedPlatforms: [platform], selectedTypes: ['apikey'] })
+    await wrapper.get('#bulk-edit-model-restriction-enabled').setValue(true)
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      credentials: { model_mapping: {} },
+      extra: { allowed_models: null }
+    })
+  })
+
   it('仅勾选模型限制且白名单留空时，应提交空 model_mapping 以支持所有模型', async () => {
     const wrapper = mountModal({
       selectedPlatforms: ['anthropic'],

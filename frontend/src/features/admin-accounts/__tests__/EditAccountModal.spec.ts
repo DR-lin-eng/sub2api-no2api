@@ -441,6 +441,23 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).not.toHaveProperty('zhipu_project')
   })
 
+  it.each(['typesafe', 'ollama_cloud'] as const)('migrates the legacy %s allowlist without restoring stale entries', async platform => {
+    const account = {
+      ...buildAccount(), platform, type: 'apikey',
+      credentials: { api_key: 'fixture', model_mapping: {} },
+      extra: { allowed_models: [' clef-2 ', 'clef-2', ''], custom_key: 'keep' }
+    } as ReturnType<typeof buildAccount>
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+    const wrapper = mountModal(account)
+    expect(wrapper.get('[data-testid="model-whitelist-value"]').text()).toBe('clef-2')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    const payload = updateAccountMock.mock.calls[0]?.[1]
+    expect(payload?.credentials?.model_mapping).toEqual({ 'clef-2': 'clef-2' })
+    expect(payload?.extra).not.toHaveProperty('allowed_models')
+    expect(payload?.extra?.custom_key).toBe('keep')
+  })
+
   it('reopening the same account rehydrates the OpenAI whitelist from props', async () => {
     const account = buildAccount()
     updateAccountMock.mockReset()

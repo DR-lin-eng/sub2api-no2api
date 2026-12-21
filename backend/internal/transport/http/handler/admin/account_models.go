@@ -15,7 +15,6 @@ import (
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/typesafe"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/geminicli"
@@ -41,13 +40,7 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 	}
 
 	if account.IsOllamaCloud() {
-		ids := make([]string, 0)
-		for model := range account.GetModelMapping() {
-			ids = append(ids, model)
-		}
-		if len(ids) == 0 {
-			ids = account.GetOllamaCloudOutboundModels()
-		}
+		ids := account.SystemOnePublicModels()
 		sort.Strings(ids)
 		models := make([]openai.Model, 0, len(ids))
 		for _, id := range ids {
@@ -199,9 +192,15 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 		return
 	}
 
-	// TypeSafe accounts serve only the native System One model.
+	// Publish the same request-side names used by System One scheduling.
 	if account.IsTypeSafe() {
-		response.Success(c, []claude.Model{{ID: typesafe.JevLatestModel, Type: "model", DisplayName: typesafe.JevLatestModel}})
+		ids := account.SystemOnePublicModels()
+		sort.Strings(ids)
+		models := make([]claude.Model, 0, len(ids))
+		for _, id := range ids {
+			models = append(models, claude.Model{ID: id, Type: "model", DisplayName: id})
+		}
+		response.Success(c, models)
 		return
 	}
 

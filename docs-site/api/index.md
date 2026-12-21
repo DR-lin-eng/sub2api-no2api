@@ -15,7 +15,7 @@
 | POST | `/v1beta/models/{model}:countTokens` | [Gemini 原生 token 计数](/api/gemini#计算-token-数) |
 | POST | `/v1/embeddings` | [Embeddings](/api/embeddings) |
 | POST | `/v1/decisions` | [OpenAI Decisions](/api/decisions) |
-| POST | `/v1/systemone` | [TypeSafe SystemOne](/api/decisions#systemone) |
+| POST | `/v1/systemone` | [System One 结构化判断](/api/decisions#systemone) |
 
 ## 模型
 

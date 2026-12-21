@@ -244,6 +244,16 @@ func (s *OpenAIGatewayService) videoRelayHTTPError(ctx context.Context, c *gin.C
 			return s.writeOpenAIVideoLocalError(c, status, "invalid_request_error", openaivideo.ErrUnsupported.Error(), openaivideo.ErrUnsupported)
 		}
 	}
+	if !upload && status == http.StatusUnprocessableEntity {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if msg == "" {
+			msg = openaivideo.ErrUnsupported.Error()
+		}
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		return s.writeOpenAIVideoLocalError(c, status, "invalid_request_error", msg, openaivideo.NewTurnError(msg))
+	}
 	kind := "error"
 	if upload {
 		kind = "failover"

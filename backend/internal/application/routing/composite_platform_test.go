@@ -46,12 +46,5 @@ func TestCompositeGroupSchedulerHasAllCanonicalPlatformBuckets(t *testing.T) {
 	for platform := range seen {
 		platforms = append(platforms, platform)
 	}
-	require.ElementsMatch(t,
-		[]string{
-			domain.PlatformAnthropic, domain.PlatformGemini, domain.PlatformOpenAI, domain.PlatformAntigravity, domain.PlatformGrok,
-			domain.PlatformKimi, domain.PlatformZhipu, domain.PlatformDeepseek, domain.PlatformMiniMax, domain.PlatformOpenCodeGo, domain.PlatformTypeSafe,
-			domain.PlatformMultimodal, domain.PlatformCommandCode, domain.PlatformCline,
-		},
-		platforms,
-	)
+	require.ElementsMatch(t, domain.ConcretePlatformIDs(), platforms)
 }

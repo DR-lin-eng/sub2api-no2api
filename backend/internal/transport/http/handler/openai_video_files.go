@@ -212,3 +212,9 @@ func skipVideoAccountReport(c *gin.Context, err error) bool {
 	var fast *gatewaycore.OpenAIFastBlockedError
 	return err != nil && (ops.HasOpsClientBusinessLimited(c) || openaivideo.IsAccountNeutralError(err) || gatewaycore.IsReasoningEffortPolicyDenied(err) || errors.As(err, &fast))
 }
+
+func (h *OpenAIGatewayHandler) videoToolUnsupported(c *gin.Context, streamStarted bool) {
+	ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+	ops.SetOpsUpstreamError(c, http.StatusUnprocessableEntity, gatewaycore.OpenAIVideoReadToolUnsupportedMessage, "")
+	h.handleStreamingAwareError(c, http.StatusUnprocessableEntity, "invalid_request_error", gatewaycore.OpenAIVideoReadToolUnsupportedMessage, streamStarted)
+}

@@ -20,6 +20,7 @@ type mcpSession struct {
 	remote         Remote
 	sessionID      string
 	protocol       string
+	isToolsList    bool
 	toolReadLimit  int64
 	workingLease   *WorkingLease
 	headerTimeout  time.Duration
@@ -57,7 +58,11 @@ func (s *mcpSession) request(ctx context.Context, body []byte, id string) ([]byt
 		return nil, errors.New("openaivideo: MCP server accepted a request without a response")
 	}
 	if rpcErr := jsonview.ParseRaw(message).Get("error"); rpcErr.Exists() {
-		return nil, fmt.Errorf("openaivideo: MCP error %d: %s", rpcErr.Get("code").Int(), truncate(rpcErr.Get("message").String()))
+		code, msg := rpcErr.Get("code").Int(), rpcErr.Get("message").String()
+		if (id == "1" || (s.isToolsList && id != "0")) && isUnknownVideoToolRPCError(code, msg, rpcErr.Get("data")) {
+			return nil, ErrVideoToolUnsupported
+		}
+		return nil, mcpRPCError{code: code, msg: truncate(msg)}
 	}
 	result := jsonview.ParseRaw(message).Get("result")
 	if !result.Exists() {
@@ -112,13 +117,17 @@ func (s *mcpSession) post(ctx context.Context, body []byte, id string) ([]byte, 
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode > 299 {
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusTooManyRequests {
+			if s.isToolsList {
+				body, _ := readLimited(idleBody, maxErrorBodyBytes)
+				return nil, NewPreUploadStatusError(resp.StatusCode, resp.Header, body)
+			}
 			return nil, NewPostUploadStatusError(resp.StatusCode)
 		}
 		payload, _ := readLimited(idleBody, maxErrorBodyBytes)
-		if resp.StatusCode == http.StatusNotFound && s.sessionID != "" {
+		if resp.StatusCode == http.StatusNotFound && s.sessionID != "" && !s.isToolsList {
 			return nil, errors.New("openaivideo: MCP session expired with 404 Not Found")
 		}
-		return nil, fmt.Errorf("openaivideo: MCP request failed with status %d: %s", resp.StatusCode, errorBody(payload))
+		return nil, mcpHTTPStatusError{code: resp.StatusCode, body: errorBody(payload)}
 	}
 	if id == "" {
 		_, _ = io.Copy(io.Discard, io.LimitReader(idleBody, maxErrorBodyBytes))
@@ -127,7 +136,12 @@ func (s *mcpSession) post(ctx context.Context, body []byte, id string) ([]byte, 
 	readLimit := int64(maxJSONResponseBytes)
 	var limitExceededErr error
 	var lease *WorkingLease
-	if id == "1" {
+	if s.isToolsList {
+		lease = s.workingLease
+		if id != "0" {
+			readLimit = maxToolsListResponseBytes
+		}
+	} else if id == "1" {
 		readLimit = s.toolReadLimit
 		if readLimit <= 0 || readLimit > maxMCPResponseBytes {
 			readLimit = DefaultMaxTurnFrameBytes + mcpEnvelopeOverheadBytes

@@ -79,3 +79,27 @@ func TestSelectBillableModelPricingKeepsExplicitCompositeChannelAlias(t *testing
 	require.NotNil(t, resolved)
 	require.Equal(t, appbilling.PricingSourceChannel, resolved.Source)
 }
+
+func TestSystemOnePriceExplicitChannelAndGroup(t *testing.T) {
+	price := 0.19
+	cache := testutil.NewChannelFixture()
+	cache.PricingByGroupModel[testutil.ChannelModelKey{GroupID: 33, Platform: domain.PlatformTypeSafe, Model: "alias"}] = &domain.ChannelModelPricing{BillingMode: domain.BillingModePerRequest, PerRequestPrice: &price}
+	cache.ChannelByGroupID[33] = &domain.Channel{ID: 1, Status: domain.StatusActive}
+	cache.GroupPlatform[33] = domain.PlatformComposite
+	cache.LoadedAt = time.Now()
+	channel := newTestChannelServiceFromFixture(cache)
+	billing := appbilling.NewBillingService(&config.Config{}, nil)
+	svc := &GatewayService{billingService: billing, resolver: appbilling.NewModelPricingResolver(channel, billing)}
+	req := SystemOneRequest{Model: "jev-latest", APIKey: &domain.APIKey{Group: &domain.Group{ID: 33, Platform: domain.PlatformComposite}}, UsageFields: appbilling.ChannelUsageFields{BillingModelSource: domain.BillingModelSourceRequested, OriginalModel: "alias"}}
+	acc := &domain.Account{Platform: domain.PlatformTypeSafe, Type: domain.AccountTypeAPIKey}
+	ctx := routing.WithResolvedTargetPlatform(t.Context(), domain.PlatformTypeSafe)
+	selected, err := svc.systemOnePrice(ctx, req, acc, "jev-1.16.0")
+	require.NoError(t, err)
+	require.Equal(t, "alias", selected.model)
+	require.Equal(t, appbilling.PricingSourceChannel, selected.resolved.Source)
+	req.APIKey.Group.ModelPricing = []domain.ChannelModelPricing{{Models: []string{"alias"}, InputPrice: &price}}
+	req.APIKey.Group.CompileModelPricingIndex()
+	selected, err = svc.systemOnePrice(ctx, req, acc, "jev-1.16.0")
+	require.NoError(t, err)
+	require.Equal(t, appbilling.PricingSourceGroup, selected.resolved.Source)
+}

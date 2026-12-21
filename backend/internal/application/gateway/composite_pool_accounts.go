@@ -49,6 +49,20 @@ func (s *OpenAIGatewayService) listCompositePoolAccounts(ctx context.Context, gr
 	return accounts, nil
 }
 
+type systemOnePoolKey struct{}
+
+// WithSystemOnePool keeps native decision accounts out of other protocol
+// pools, even when two platforms explicitly publish the same name.
+func WithSystemOnePool(ctx context.Context) context.Context {
+	return context.WithValue(ctx, systemOnePoolKey{}, true)
+}
+func compositeAccountServable(ctx context.Context, account *domain.Account) bool {
+	if native, _ := ctx.Value(systemOnePoolKey{}).(bool); native {
+		return account.IsSystemOneCapable()
+	}
+	return routing.GenericCompositePoolAccountServable(account)
+}
+
 func (s *GatewayService) listGenericCompositePoolAccounts(ctx context.Context, groupID *int64) ([]domain.Account, bool, error) {
 	platforms := routing.CompositeCandidatePlatformsFromContext(ctx)
 	accounts := make([]domain.Account, 0, len(platforms)*4)
@@ -64,7 +78,7 @@ func (s *GatewayService) listGenericCompositePoolAccounts(ctx context.Context, g
 			return nil, false, err
 		}
 		for _, account := range bucket {
-			if _, ok := seen[account.ID]; !ok && routing.GenericCompositePoolAccountServable(&account) {
+			if _, ok := seen[account.ID]; !ok && compositeAccountServable(ctx, &account) {
 				accounts = append(accounts, account)
 				seen[account.ID] = struct{}{}
 			}

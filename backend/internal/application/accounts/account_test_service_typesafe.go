@@ -9,11 +9,11 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
-	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/typesafe"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	"github.com/gin-gonic/gin"
+	"sort"
 )
 
 const (
@@ -22,20 +22,20 @@ const (
 	typeSafeTestMaxPreviewBytes = 2000
 )
 
-// testTypeSafeAccountConnection probes a TypeSafe account with a minimal native
+// testSystemOneAccountConnection probes a decision model with a minimal native
 // System One request. TypeSafe accounts never speak the Claude protocol, so
 // they must not fall through to testClaudeAccountConnection (which would send
 // the key to /v1/messages and could misclassify the account).
-func (s *AccountTestService) testTypeSafeAccountConnection(c *gin.Context, account *domain.Account, prompt string) error {
+func (s *AccountTestService) testSystemOneAccountConnection(c *gin.Context, account *domain.Account, requested, prompt string) error {
 	ctx := c.Request.Context()
 	if account.Type != domain.AccountTypeAPIKey {
 		return s.sendErrorAndEnd(c, fmt.Sprintf("Unsupported account type: %s", account.Type))
 	}
-	apiKey := account.GetTypeSafeAPIKey()
+	apiKey := account.GetSystemOneAPIKey()
 	if apiKey == "" {
 		return s.sendErrorAndEnd(c, "No API key available")
 	}
-	baseURL, err := s.validateUpstreamBaseURL(account.GetTypeSafeBaseURL())
+	baseURL, err := s.validateUpstreamBaseURL(account.GetSystemOneBaseURL())
 	if err != nil {
 		return s.sendErrorAndEnd(c, fmt.Sprintf("Invalid base URL: %s", err.Error()))
 	}
@@ -44,7 +44,18 @@ func (s *AccountTestService) testTypeSafeAccountConnection(c *gin.Context, accou
 	if state == "" {
 		state = typeSafeTestDefaultState
 	}
-	model := appsettings.FirstNonEmpty(account.GetMappedModel(typesafe.JevLatestModel), typesafe.JevLatestModel)
+	if requested == "" || !account.IsModelSupported(requested) {
+		requested = typesafe.JevLatestModel
+		if !account.IsModelSupported(requested) {
+			names := account.SystemOnePublicModels()
+			sort.Strings(names)
+			if len(names) == 0 {
+				return s.sendErrorAndEnd(c, "No System One model available")
+			}
+			requested = names[0]
+		}
+	}
+	model := account.GetMappedModel(requested)
 	payload, err := json.Marshal(map[string]any{
 		"model": model,
 		"state": state,

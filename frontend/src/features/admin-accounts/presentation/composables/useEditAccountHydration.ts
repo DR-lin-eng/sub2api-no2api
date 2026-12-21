@@ -329,6 +329,14 @@ function syncProviderCredentials(
     }
 
     loadModelRestrictionFromMapping(state, credentials.model_mapping as Record<string, unknown> | undefined)
+    const legacy = newAccount.extra?.allowed_models
+    if (
+      (newAccount.platform === 'typesafe' || newAccount.platform === 'ollama_cloud') &&
+      !state.allowedModels.value.length && !state.modelMappings.value.length &&
+      Array.isArray(legacy) && legacy.every((id): id is string => typeof id === 'string')
+    ) {
+      state.allowedModels.value = [...new Set(legacy.map(id => id.trim()).filter(Boolean))]
+    }
 
     state.poolModeEnabled.value = credentials.pool_mode === true
     state.poolModeRetryCount.value = normalizePoolModeRetryCount(

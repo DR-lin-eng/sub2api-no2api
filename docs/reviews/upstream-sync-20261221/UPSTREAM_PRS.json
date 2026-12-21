@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "project_baseline": "946b9a277a49cd87ee69e96d11bf6692d18348f3",
+  "upstream_base": "fd2cd2e02eb9d99059b4f32a175a044f060eb21f",
+  "upstream_head": "3b2c6b041da8a925236338d472e05a9817d6b8fe",
+  "upstream_commit_count": 6,
+  "upstream_first_parent_count": 2,
+  "upstream_range_diff_sha256": "91fa8abb828ffd1f36ec647c75e613265f8c55d7c2682f56c56daf0b8c6a1608",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261219-followup/UPSTREAM_PRS.json",
+      "sha256": "0cec2f18b27c5566d8a4ea2afa27a1dfe5411b33a76077530caa8120eeb065d6"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261218/UPSTREAM_PRS.json",
+      "sha256": "8f6a3c260fe3f46cecdd0df64b3642ba9302563a076386819a706476ad3555d0"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261217-followup/UPSTREAM_PRS.json",
+      "sha256": "04f0b8e628f38b783ee09b48ffd7db0d7cf1b40895c1ac246df85b2504e71bc9"
+    },
+    {
+      "path": "docs/reviews/typesafe-recharge-20261006/UPSTREAM_PRS.json",
+      "sha256": "b189a49d11cff2afa6c4f73008c5272a7e746f04d122d4abefa1446875aded6a"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261207/UPSTREAM_PRS.json",
+      "sha256": "7f709a01d556087ceb999da71fb67ebf5e77adcdce75557735de6a3643d75145"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 7425,
+      "required_by": 9575,
+      "merge_sha": "34fe845f5ab1ae29d541061c175c2a397f2028e3",
+      "previous_diff_sha256": "3c3bc662212b54a45eb2568fb1a0dc584f2f81242c23b52ac54273a486da8fdf",
+      "previous_decision": "docs/reviews/typesafe-recharge-20261006/UPSTREAM_PRS.json",
+      "scope": "只解除 System One 仅限 TypeSafe 和固定 jev-latest 的旧边界。复用已有原生解析、审计、账号出口和结算。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "scope_complete": true
+    },
+    {
+      "pr": 7114,
+      "required_by": 9575,
+      "merge_sha": "b8de02a482449412a4cc56827464da896d47952f",
+      "previous_diff_sha256": "5c123326e7e3aebb8be9b3ecbfff2fb88d86e1b02877b24b8308e2cdb0117341",
+      "previous_decision": "docs/reviews/upstream-sync-20261207/UPSTREAM_PRS.json",
+      "scope": "Ollama Cloud 账号清单的旧快照兼容、组合路由平台识别和调度桶完整性。保留原有定价准入和默认关闭的自动归属开关。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "scope_complete": true
+    }
+  ],
+  "counts": {
+    "optimized": 2
+  },
+  "entries": [
+    {
+      "pr": 9564,
+      "merge_sha": "c38d4846e9db42570fe12ae959cb71f7f081b13f",
+      "title": "Merge pull request #9564 from Wei-Shaw/fix/openai-video-read-dynamic-plan-probe",
+      "diff_sha256": "e4ba8291cbd9a161196281464890e202258a7826afaeeac00e0336d110311c3b",
+      "files": [
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/pkg/openaivideo/errors.go",
+        "backend/internal/pkg/openaivideo/remote.go",
+        "backend/internal/pkg/openaivideo/remote_test.go",
+        "backend/internal/server/routes/gateway_video_read_test.go",
+        "backend/internal/service/codex_video_read_apikey_relay.go",
+        "backend/internal/service/codex_video_read_bridge.go",
+        "backend/internal/service/openai_gateway_service.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/shared/openaivideo/errors.go",
+        "backend/internal/shared/openaivideo/mcp.go",
+        "backend/internal/shared/openaivideo/mcp_probe.go",
+        "backend/internal/shared/openaivideo/remote.go",
+        "backend/internal/application/gateway/codex_video_read_probe.go",
+        "backend/internal/application/gateway/codex_video_read_policy.go",
+        "backend/internal/application/gateway/codex_video_read_bridge.go",
+        "backend/internal/application/gateway/codex_video_read_response.go",
+        "backend/internal/application/gateway/codex_video_read_apikey_files.go",
+        "backend/internal/application/gateway/openai_gateway_service.go",
+        "backend/internal/transport/http/handler/openai_gateway_responses.go",
+        "backend/internal/transport/http/handler/openai_gateway_support.go",
+        "backend/internal/transport/http/handler/openai_video_files.go"
+      ],
+      "decision": "复用 #9496、#9516 和 #9529 的暂存、租约、上传和计费。OAuth 在需要时先查 MCP 工具，分页使用有界内存，按账号、身份、套餐合并探测。仅确定缺失时缓存并跳过视频候选。保留先前上游错误，上传后停止跨号重放，结算已报告用量。API Key 推理 422 保留清理后的错误。",
+      "evidence": "TestProbeVideoToolAndUnknownToolClassification, TestProbeVideoToolIncompletePagesNotNegative, TestVideoToolCacheScopeExpiryAndCapacity, TestVideoToolProbeSharedRequestCancellationAndInvalidation, TestVideoToolProbeErrorsDoNotPoisonCache, TestGatewayVideoReadDynamicPlanProbeFailoverAndFutureSupport, TestVideoReadRelayTerminalUsageAndCleanup, BenchmarkVideoReadSelection, BenchmarkVideoToolList, BenchmarkVideoToolCacheHit",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父补丁、套餐或上游身份、MCP 协议、内存租约、缓存失效、换号和已上传用量处理变化，或相应测试回归时重开。"
+    },
+    {
+      "pr": 9575,
+      "merge_sha": "3b2c6b041da8a925236338d472e05a9817d6b8fe",
+      "title": "Merge pull request #9575 from alfadb/feature/systemone-protocol",
+      "diff_sha256": "457bae762c88d18d172c5ff1b6d8b7da909ef3d2201bc09b6a6d4e4906096121",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "backend/internal/handler/admin/account_handler.go",
+        "backend/internal/handler/admin/account_handler_available_models_test.go",
+        "backend/internal/handler/gateway_handler_ollama_cloud_models_test.go",
+        "backend/internal/handler/gateway_systemone.go",
+        "backend/internal/handler/gateway_systemone_test.go",
+        "backend/internal/pkg/typesafe/systemone.go",
+        "backend/internal/pkg/typesafe/systemone_test.go",
+        "backend/internal/repository/scheduler_cache_ollama_cloud_test.go",
+        "backend/internal/service/account.go",
+        "backend/internal/service/account_ollama_cloud_pricing_gate.go",
+        "backend/internal/service/account_ollama_cloud_whitelist_test.go",
+        "backend/internal/service/account_systemone.go",
+        "backend/internal/service/account_systemone_test.go",
+        "backend/internal/service/admin_group.go",
+        "backend/internal/service/admin_service_composite_group_test.go",
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/billing_service_test.go",
+        "backend/internal/service/composite_account_claims.go",
+        "backend/internal/service/composite_account_claims_test.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/gateway_systemone.go",
+        "backend/internal/service/gateway_systemone_test.go",
+        "backend/internal/service/systemone_platform.go",
+        "frontend/src/components/account/BulkEditAccountModal.vue",
+        "frontend/src/components/account/EditAccountModal.vue",
+        "frontend/src/components/account/__tests__/EditAccountModal.spec.ts"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/domain/account_systemone.go",
+        "backend/internal/domain/account_model_mapping.go",
+        "backend/internal/domain/account_ollama_cloud.go",
+        "backend/internal/domain/composite_account_claims.go",
+        "backend/internal/modules/typesafe/systemone.go",
+        "backend/internal/transport/http/server/middleware/api_key_auth_systemone.go",
+        "backend/internal/transport/http/handler/gateway_systemone.go",
+        "backend/internal/transport/http/handler/admin/account_models.go",
+        "backend/internal/application/accounts/account_test_service_typesafe.go",
+        "backend/internal/application/accounts/account_test_service.go",
+        "backend/internal/application/admin/admin_group.go",
+        "backend/internal/application/routing/admin_group.go",
+        "backend/internal/application/routing/composite_platform.go",
+        "backend/internal/application/scheduler/scheduler_snapshot_service.go",
+        "backend/internal/application/gateway/composite_pool_accounts.go",
+        "backend/internal/application/gateway/gateway_scheduling_candidates.go",
+        "backend/internal/application/gateway/gateway_model_catalog.go",
+        "backend/internal/application/gateway/gateway_systemone.go",
+        "backend/internal/application/gateway/gateway_usage_billing.go",
+        "backend/internal/application/billing/billing_service_fallback.go",
+        "backend/internal/application/billing/billing_service_pricing.go",
+        "backend/internal/application/billing/ollama_model_pricing.go",
+        "backend/internal/infrastructure/repository/scheduler_cache.go",
+        "backend/internal/infrastructure/repository/scheduler_cache_codec.go",
+        "backend/internal/infrastructure/repository/scheduler_cache_candidates.go",
+        "backend/internal/infrastructure/repository/scheduler_cache_systemone.go",
+        "frontend/src/features/admin-accounts/presentation/accountBulkUpdatePayload.ts",
+        "frontend/src/features/admin-accounts/presentation/accountEditUpdatePayload.ts",
+        "frontend/src/features/admin-accounts/presentation/composables/useEditAccountHydration.ts",
+        "frontend/src/features/admin-accounts/presentation/composables/useModelWhitelist.ts",
+        "frontend/src/features/admin-accounts/presentation/widgets/BulkEditAccountDialog.vue",
+        "docs-site/api/decisions.md"
+      ],
+      "decision": "按公开映射、精确清单、平台默认值决定 API Key 账号可用模型。扩展 System One 到 Ollama Cloud、组合路由、管理端测试和模型发现。分组、渠道与可识别基础价格在转发前检查，Jev 和 Clef 使用标准回退价。无价不出站，结算复用准入价。旧调度写入缺少清单时分批恢复投影，保留 #9274 的实际平台约束。",
+      "evidence": "TestForwardSystemOnePricingAndMapping, TestSystemOnePriceExplicitChannelAndGroup, TestSystemOnePoolKeepsProtocolBoundaries, TestSystemOneGroupAllowed, TestSystemOneAuthSelectsEligibleNativeBindingsInOriginalOrder, TestGetModelPricing_JevAndClefFallback, TestSystemOneLegacySchedulerMetadataRollingUpgrade, TestTypeSafeAdminListsOnlyPublicNames, TestSystemOneModelCandidates, TestSystemOneAccountTestHonorsDecisionAlias, TestSchedulerBulkAccountEventOllamaOnlyRebuildsOwnBuckets, EditAccountModal.spec.ts, BulkEditAccountModal.spec.ts, BenchmarkSystemOneAllowlist, BenchmarkSystemOneValidation",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父补丁、原生协议、账户映射优先级、平台和分组准入、组合路由、快照读写、厂商定价或结算契约变化，或管理端及回退测试回归时重开。"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import (
 	http "net/http"
 	httptest "net/http/httptest"
 
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	config "github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	ports "github.com/DR-lin-eng/sub2api-no2api/internal/ports"
@@ -13,7 +14,7 @@ import (
 )
 
 func newSystemOneTestService(upstream ports.HTTPUpstream) *gatewaycore.GatewayService {
-	return newGatewayForComposition(GatewayCompositionFixture{cfg: &config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{AllowInsecureHTTP: true}}}, httpUpstream: upstream})
+	return newGatewayForComposition(GatewayCompositionFixture{billingService: appbilling.NewBillingService(&config.Config{}, nil), cfg: &config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{AllowInsecureHTTP: true}}}, httpUpstream: upstream})
 }
 
 func newSystemOneTestContext() *gin.Context {

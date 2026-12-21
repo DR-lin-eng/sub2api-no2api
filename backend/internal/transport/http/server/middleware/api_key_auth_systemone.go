@@ -10,7 +10,7 @@ func filterSystemOneGroupBindings(apiKey *domain.APIKey) {
 	}
 	bindings := make([]domain.APIKeyRuntimeGroupBinding, 0, len(apiKey.GroupBindings))
 	for _, binding := range apiKey.GroupBindings {
-		if binding.Group != nil && (binding.Group.Platform == domain.PlatformTypeSafe || binding.Group.Platform == domain.PlatformComposite) {
+		if binding.Group != nil && (domain.PlatformSupportsSystemOne(binding.Group.Platform) || binding.Group.Platform == domain.PlatformComposite) {
 			bindings = append(bindings, binding)
 		}
 	}

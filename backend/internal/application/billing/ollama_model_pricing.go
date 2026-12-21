@@ -115,7 +115,9 @@ func (s *BillingService) identifiedPositivePricing(model string) (*domain.ModelP
 		}
 	}
 	key := model
-	if known := ollamaModelPricingKey(model); known != "" {
+	if known := systemOnePriceKey(model); known != "" {
+		key = known
+	} else if known := ollamaModelPricingKey(model); known != "" {
 		key = known
 	}
 	p := s.fallbackPrices[key]

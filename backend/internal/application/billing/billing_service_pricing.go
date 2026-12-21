@@ -25,8 +25,8 @@ func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
 	if id := grok47FastPricingID(modelLower); id != "" {
 		return s.fallbackPrices[id]
 	}
-	if modelLower == "jev-latest" {
-		return s.fallbackPrices["jev-latest"]
+	if key := systemOnePriceKey(modelLower); key != "" {
+		return s.fallbackPrices[key]
 	}
 
 	if id := claude55PricingID(modelLower); id != "" {
@@ -369,6 +369,9 @@ func (s *BillingService) HasIdentifiedTokenPricing(model string) bool {
 	if model == "" {
 		return false
 	}
+	if key := systemOnePriceKey(model); key != "" && s.fallbackPrices[key] != nil {
+		return true
+	}
 	if s.pricingService != nil {
 		pricing := s.pricingService.GetIdentifiedModelPricing(model)
 		if pricing != nil && !pricing.TokenPricingAbsent {
@@ -458,6 +461,9 @@ func (s *BillingService) getModelPricingAtOnce(model string, pricingAt time.Time
 		}
 	}
 
+	if key := systemOnePriceKey(model); key != "" {
+		return s.fallbackPrices[key], nil
+	}
 	if key := ollamaModelPricingKey(model); key != "" {
 		return s.fallbackPrices[key], nil
 	}
@@ -516,4 +522,19 @@ func (s *BillingService) GetModelPricingWithChannel(model string, channelPricing
 	}
 	ApplyChannelImagePriceOverrides(channelPricing, pricing)
 	return pricing, nil
+}
+
+// systemOnePriceKey accepts only the Jev namespace and the two Clef names
+// with optional Ollama tags. Callers normalize case before resolving a key.
+func systemOnePriceKey(model string) string {
+	if strings.HasPrefix(model, "jev-") && len(model) > 4 {
+		return "jev-latest"
+	}
+	if strings.HasPrefix(model, "clef") {
+		base, _, _ := strings.Cut(model, ":")
+		if base == "clef" || base == "clef-2" {
+			return base
+		}
+	}
+	return ""
 }
