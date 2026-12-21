@@ -878,7 +878,10 @@ func (s *GatewayService) calculateTokenCostWithPricing(
 	resolved *domain.ResolvedPricing,
 ) *appbilling.CostBreakdown {
 	tokens := result.Usage.BillingUsageTokens()
-
+	var imageRate *float64
+	if result.ImageCount > 0 && apiKey != nil && apiKey.Group != nil && apiKey.Group.ImageRateIndependent {
+		imageRate = tokenImageRateMultiplier(apiKey, domain.ResolveImageRateMultiplier(apiKey, multiplier))
+	}
 	var cost *appbilling.CostBreakdown
 	var err error
 
@@ -896,18 +899,19 @@ func (s *GatewayService) calculateTokenCostWithPricing(
 			group = apiKey.Group
 		}
 		cost, err = s.billingService.CalculateCostUnified(appbilling.CostInput{
-			Ctx:             ctx,
-			Model:           billingModel,
-			GroupID:         groupID,
-			Group:           group,
-			Tokens:          tokens,
-			RequestCount:    1,
-			RateMultiplier:  multiplier,
-			ReasoningEffort: paymentapp.DerefStr(result.ReasoningEffort),
-			ServiceTier:     paymentapp.DerefStr(result.ServiceTier),
-			PricingAt:       pricingAt,
-			Resolver:        s.resolver,
-			Resolved:        resolved,
+			Ctx:                 ctx,
+			Model:               billingModel,
+			GroupID:             groupID,
+			Group:               group,
+			Tokens:              tokens,
+			RequestCount:        1,
+			RateMultiplier:      multiplier,
+			ImageRateMultiplier: imageRate,
+			ReasoningEffort:     paymentapp.DerefStr(result.ReasoningEffort),
+			ServiceTier:         paymentapp.DerefStr(result.ServiceTier),
+			PricingAt:           pricingAt,
+			Resolver:            s.resolver,
+			Resolved:            resolved,
 		})
 	} else if opts != nil && opts.LongContextThreshold > 0 &&
 		(apiKey == nil || apiKey.Group == nil || apiKey.Group.LongContextPricingEnabled) {
@@ -944,6 +948,9 @@ func (s *GatewayService) BuildRecordUsageLog(
 	durationMs := int(result.Duration.Milliseconds())
 	requestID := ResolveUsageBillingRequestID(ctx, result.RequestID)
 	sentModel := upstreamSentModel(result.Model, result.UpstreamModel)
+	if result.GeminiImageOutputObserved && result.ImageCount > 0 && result.Usage.ImageOutputTokens <= 0 && cost != nil && cost.BillingMode == string(domain.BillingModeToken) {
+		slog.Warn("gemini_image_output_tokens_missing", "account_id", account.ID, "request_id", requestID, "sent_model", sentModel, "image_count", result.ImageCount, "output_tokens", result.Usage.OutputTokens)
+	}
 	if result.UpstreamResponseModelConflict {
 		slog.Warn("upstream_response_model_conflict",
 			"platform", account.Platform,
@@ -1003,7 +1010,7 @@ func (s *GatewayService) BuildRecordUsageLog(
 	if input.CyberBlocked {
 		usageLog.RequestType = domain.RequestTypeCyberBlocked
 	}
-	if result.ImageCount > 0 && (cost == nil || cost.BillingMode != string(domain.BillingModeToken)) {
+	if result.ImageCount > 0 && imageUsageHasIndependentRate(apiKey, cost) {
 		usageLog.RateMultiplier = imageMultiplier
 	}
 	if cost != nil {

@@ -87,6 +87,9 @@ func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
 	if strings.Contains(modelLower, "gemini-3.7-flash") || strings.Contains(modelLower, "gemini-3-7-flash") {
 		return s.fallbackPrices["gemini-3.7-flash"]
 	}
+	if isGeminiNanoBanana3Model(LastSegment(modelLower)) {
+		return s.fallbackPrices["gemini-nano-banana-3"]
+	}
 	if strings.Contains(modelLower, "gemini-3.8-flash") || strings.Contains(modelLower, "gemini-3-8-flash") {
 		return s.fallbackPrices["gemini-3.8-flash"]
 	}

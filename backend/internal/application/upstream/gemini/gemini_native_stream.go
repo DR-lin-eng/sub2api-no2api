@@ -12,6 +12,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -57,6 +58,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponseObserved(c *g
 		observer = gatewayprotocol.BeginUpstreamResponseModelObservation(c)
 	}
 	var firstTokenMs *int
+	var counters gatewayprotocol.GeminiUsageCounters
 	var best geminiResponseSignal
 	sawDataEvent := false
 	fallback := &geminiSSEFallbackBody{}
@@ -93,7 +95,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponseObserved(c *g
 						best = sig
 					}
 
-					if u := gatewayprotocol.ExtractGeminiUsage(rawBytes); u != nil {
+					if u := counters.Observe(rawBytes); u != nil {
 						usage = u
 					}
 					observer.ObserveGemini(rawBytes)

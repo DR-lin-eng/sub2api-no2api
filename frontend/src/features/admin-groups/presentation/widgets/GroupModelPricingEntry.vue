@@ -149,7 +149,7 @@ const addTier = () => {
       : props.entry.billing_mode === "image"
         ? props.platform === "multimodal"
           ? ["1K", "2K", "4K"]
-          : ["1K", "2K", "4K", "HD"]
+          : ["1K", "2K", "4K", "8K", "HD"]
         : ["realtime", "tts", "stt"];
   intervals.push({
     min_tokens: 0,

@@ -192,7 +192,12 @@ func (d InflightEstimateDeps) estimateOne(ctx context.Context, apiKey *domain.AP
 		}
 		if d.Billing != nil {
 			groupPrices := ImagePriceConfigFromAPIKey(apiKey)
-			for _, tier := range []string{domain.ImageBillingSize1K, domain.ImageBillingSize2K, domain.ImageBillingSize4K} {
+			tiers := [...]string{domain.ImageBillingSize1K, domain.ImageBillingSize2K, domain.ImageBillingSize4K, domain.ImageBillingSize8K}
+			n := 3
+			if (groupPrices != nil && groupPrices.Price8K != nil) || isGeminiNanoBanana3Model(model) {
+				n++
+			}
+			for _, tier := range tiers[:n] {
 				if b := d.Billing.CalculateImageCost(model, tier, units, groupPrices, imageRate); b != nil && b.ActualCost > cost {
 					cost = b.ActualCost
 				}

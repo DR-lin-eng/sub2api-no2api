@@ -5,6 +5,7 @@ import (
 
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -35,6 +36,7 @@ const (
 	EndpointVideos               = "/v1/videos"
 	EndpointFiles                = "/v1/files"
 	EndpointArkVideoTasks        = "/api/v3/contents/generations/tasks"
+	EndpointGeminiInteractions   = "/v1beta/interactions"
 	EndpointGeminiModels         = "/v1beta/models"
 )
 
@@ -126,6 +128,8 @@ func NormalizeInboundEndpoint(path string) string {
 		return EndpointResponsesCompact
 	case strings.Contains(path, EndpointResponses) || isResponsesRootAliasPath(path):
 		return EndpointResponses
+	case path == EndpointGeminiInteractions:
+		return EndpointGeminiInteractions
 	case strings.Contains(path, EndpointGeminiModels):
 		return EndpointGeminiModels
 	default:
@@ -242,6 +246,9 @@ func DeriveUpstreamEndpoint(inbound, rawRequestPath, platform string) string {
 		return EndpointSystemOne
 
 	case domain.PlatformGemini:
+		if inbound == EndpointGeminiInteractions {
+			return inbound
+		}
 		return EndpointGeminiModels
 
 	case domain.PlatformAntigravity:

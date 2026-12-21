@@ -91,6 +91,7 @@ describe("groups image pricing platform support", () => {
     expect(getImagePricePlaceholder("multimodal", "image_price_1k")).toBe("");
     expect(getImagePricePlaceholder("multimodal", "image_price_2k")).toBe("");
     expect(getImagePricePlaceholder("multimodal", "image_price_4k")).toBe("");
+    expect(getImagePricePlaceholder("multimodal", "image_price_8k")).toBe("");
     expect(getDefaultImagePreviewPrice("multimodal", "image_price_2k")).toBeNull();
   });
 });

@@ -4,10 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
+	geminiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/gemini"
 	vertexupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/vertex"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
@@ -178,7 +180,22 @@ func (s *GatewayService) IsSingleAntigravityAccountGroup(ctx context.Context, gr
 	return len(accounts) == 1
 }
 
+// Filter before load checks and slot acquisition. Keep the incompatibility
+// signal request-local, including when the candidate index filters the pool.
+type interactionSelectionKey struct{}
+
+func WithGeminiInteractionSelection(ctx context.Context) (context.Context, *atomic.Bool) {
+	skipped := new(atomic.Bool)
+	return context.WithValue(ctx, interactionSelectionKey{}, skipped), skipped
+}
+
 func (s *GatewayService) isAccountAllowedForPlatform(ctx context.Context, account *domain.Account, platform string, useMixed bool) bool {
+	if platform == domain.PlatformGemini && ctx != nil {
+		if skipped, ok := ctx.Value(interactionSelectionKey{}).(*atomic.Bool); ok && !geminiupstream.IsGeminiInteractionsSupportedAccount(account) {
+			skipped.Store(true)
+			return false
+		}
+	}
 	if routing.CompositePoolActive(ctx) {
 		return compositeAccountServable(ctx, account) && routing.CompositeSchedulingPlatformMatchesAccount(ctx, account, platform)
 	}

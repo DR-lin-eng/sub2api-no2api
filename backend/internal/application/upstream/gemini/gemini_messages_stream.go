@@ -11,6 +11,7 @@ import (
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -67,6 +68,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 	var toolBoundary geminiToolCallBoundary
 	var seenToolJSON geminiTextDelta
 	var grounding geminiGroundingAccumulator
+	var counters gatewayprotocol.GeminiUsageCounters
 
 	reader := newBoundedSSELineReader(resp.Body, s.cfg)
 	for {
@@ -113,7 +115,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 			finishReason = fr
 		}
 
-		if u := gatewayprotocol.ExtractGeminiUsage(unwrappedBytes); u != nil {
+		if u := counters.Observe(unwrappedBytes); u != nil {
 			usage = *u
 		}
 

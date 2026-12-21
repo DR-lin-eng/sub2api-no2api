@@ -7,6 +7,7 @@ import (
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,7 +125,7 @@ func TestExtractImageSize_InvalidSize(t *testing.T) {
 	require.Equal(t, "2K", domain.NormalizeImageBillingTierOrDefault(svc.extractImageInputSize(body)))
 
 	body = []byte(`{"generationConfig":{"imageConfig":{"imageSize":"8K"}}}`)
-	require.Equal(t, "2K", domain.NormalizeImageBillingTierOrDefault(svc.extractImageInputSize(body)))
+	require.Equal(t, "8K", domain.NormalizeImageBillingTierOrDefault(svc.extractImageInputSize(body)))
 
 	body = []byte(`{"generationConfig":{"imageConfig":{"imageSize":"invalid"}}}`)
 	require.Equal(t, "2K", domain.NormalizeImageBillingTierOrDefault(svc.extractImageInputSize(body)))

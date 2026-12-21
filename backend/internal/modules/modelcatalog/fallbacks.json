@@ -1383,6 +1383,16 @@
     "max_context_window": 32768,
     "max_output_tokens": 32768
   },
+  "gemini-nano-banana-3": {
+    "context_window": 65536,
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 65536,
+    "max_output_tokens": 32768,
+    "supports_web_search": true
+  },
   "gemini-pro-latest": {
     "context_window": 1048576,
     "default_reasoning_level": "medium",

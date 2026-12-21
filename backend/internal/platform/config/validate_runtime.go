@@ -48,6 +48,15 @@ func validateDeployment(c *Config) error {
 }
 
 func validateServerRuntime(c *Config) error {
+	if c.Server.ShutdownDrainSeconds < 0 || c.Server.ShutdownDrainSeconds > 86400 {
+		return fmt.Errorf("server.shutdown_drain_seconds must be between 0 and 86400")
+	}
+	if c.Server.ShutdownTimeoutSeconds < 1 || c.Server.ShutdownTimeoutSeconds > 86400 {
+		return fmt.Errorf("server.shutdown_timeout_seconds must be between 1 and 86400")
+	}
+	if c.Server.GracefulReloadTimeoutSeconds < 1 || c.Server.GracefulReloadTimeoutSeconds > 86400 {
+		return fmt.Errorf("server.graceful_reload_timeout_seconds must be between 1 and 86400")
+	}
 	if n := c.Server.LocalAssetKiBPerSecond; n < 0 || n > 1_048_576 {
 		return fmt.Errorf("server.local_asset_kib_per_second must be between 0 and 1048576")
 	}

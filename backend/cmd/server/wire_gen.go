@@ -473,12 +473,12 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	v43 := usecase3.ProvidePaymentOrderExpiryService(paymentService, leaderLockCache, db)
 	v44 := channelmonitor.ProvideChannelMonitorRunner(channelMonitorService, v5, leaderLockCache, db, configConfig, clusterService)
 	v45 := billing.ProvideUserPlatformQuotaUsageFlusher(configConfig, billingCache, portsUserPlatformQuotaRepository, timingWheelService)
-	v46 := provideCleanup(channelService, client, redisClient, v27, v28, v29, v30, v31, v19, opsService, v5, v32, apiKeyService, invalidAuthEdgeBlocker, v21, schedulerSnapshotService, tokenRefreshService, v33, v34, v35, v36, v37, usageCleanupService, idempotencyCleanupService, v38, batchImageCleanupService, v39, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, balanceNotifyService, digestSessionStore, usageBillingRepository, usageBillingQueueRuntimeCoordinator, subscriptionService, oAuthService, openAIOAuthService, geminiOAuthService, antigravityOAuthService, grokOAuthService, v13, v40, accountInspectionService, accountQualityMonitoringService, v41, v42, openAIQuotaAutoResetService, backupService, v43, v44, usecaseService, modelPlazaHealthService, v45, upstreamBillingProbeService, ollamaCloudUsageService, auditLogService, promptService, contentModerationService, concurrencyService, userMessageQueueService, dashboardAggregationService, deferredService, timingWheelService, clusterReleaseService, clusterService, resolver, egressService, panel)
+	mainAppLifecycle := provideCleanup(channelService, client, redisClient, v27, v28, v29, v30, v31, v19, opsService, v5, v32, apiKeyService, invalidAuthEdgeBlocker, v21, schedulerSnapshotService, tokenRefreshService, v33, v34, v35, v36, v37, usageCleanupService, idempotencyCleanupService, v38, batchImageCleanupService, v39, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, balanceNotifyService, digestSessionStore, usageBillingRepository, usageBillingQueueRuntimeCoordinator, subscriptionService, oAuthService, openAIOAuthService, geminiOAuthService, antigravityOAuthService, grokOAuthService, v13, v40, accountInspectionService, accountQualityMonitoringService, v41, v42, openAIQuotaAutoResetService, backupService, v43, v44, usecaseService, modelPlazaHealthService, v45, upstreamBillingProbeService, ollamaCloudUsageService, auditLogService, promptService, contentModerationService, concurrencyService, userMessageQueueService, dashboardAggregationService, deferredService, timingWheelService, clusterReleaseService, clusterService, resolver, egressService, panel)
 	application := &Application{
 		Server:      httpServer,
 		PromptAudit: promptService,
 		Egress:      egressService,
-		Cleanup:     v46,
+		Lifecycle:   mainAppLifecycle,
 	}
 	return application, nil
 }
@@ -489,7 +489,7 @@ type Application struct {
 	Server      *http.Server
 	PromptAudit *securityaudit.PromptService
 	Egress      *egress.Service
-	Cleanup     func()
+	Lifecycle   *appLifecycle
 }
 
 func providePrivacyClientFactory() service.PrivacyClientFactory {
@@ -571,8 +571,8 @@ func provideCleanup(
 	clientIPResolver *ip.Resolver,
 	egressService *egress.Service,
 	migrationPanel *sitemigration.Panel,
-) func() {
-	return func() {
+) *appLifecycle {
+	stopBackground := sync.OnceFunc(func() {
 		if migrationPanel != nil {
 			migrationPanel.Stop()
 		}
@@ -582,6 +582,85 @@ func provideCleanup(
 		if openAIUsageSync != nil {
 			openAIUsageSync.Stop()
 		}
+		if dashboardAggregation != nil {
+			dashboardAggregation.Stop()
+		}
+		if opsScheduledReport != nil {
+			opsScheduledReport.Stop()
+		}
+		if opsCleanup != nil {
+			opsCleanup.Stop()
+		}
+		if opsAlertEvaluator != nil {
+			opsAlertEvaluator.Stop()
+		}
+		if opsAggregation != nil {
+			opsAggregation.Stop()
+		}
+		if opsMetricsCollector != nil {
+			opsMetricsCollector.Stop()
+		}
+		if codexVersionSync != nil {
+			codexVersionSync.Stop()
+		}
+		if usageCleanup != nil {
+			usageCleanup.Stop()
+		}
+		if idempotencyCleanup != nil {
+			idempotencyCleanup.Stop()
+		}
+		if supportChatRetention != nil {
+			supportChatRetention.Stop()
+		}
+		if batchImageCleanup != nil {
+			batchImageCleanup.Stop()
+		}
+		if batchImageWorker != nil {
+			batchImageWorker.Stop()
+		}
+		tokenRefresh.Stop()
+		accountExpiry.Stop()
+		proxyExpiry.Stop()
+		if proxyHealth != nil {
+			proxyHealth.Stop()
+		}
+		subscriptionExpiry.Stop()
+		if scheduledTestRunner != nil {
+			scheduledTestRunner.Stop()
+		}
+		if accountInspection != nil {
+			accountInspection.Stop()
+		}
+		if accountQuality != nil {
+			accountQuality.Stop()
+		}
+		if oauthModelSync != nil {
+			oauthModelSync.Stop()
+		}
+		if backupSvc != nil {
+			backupSvc.Stop()
+		}
+		if paymentOrderExpiry != nil {
+			paymentOrderExpiry.Stop()
+		}
+		if adminNotifications != nil {
+			adminNotifications.Stop()
+		}
+		if channelMonitorRunner != nil {
+			channelMonitorRunner.Stop()
+		}
+		if modelPlazaHealth != nil {
+			modelPlazaHealth.Stop()
+		}
+		if upstreamBillingProbe != nil {
+			upstreamBillingProbe.Stop()
+		}
+		if ollamaCloudUsage != nil {
+			ollamaCloudUsage.Stop()
+		}
+	})
+	return &appLifecycle{StopBackground: stopBackground, Cleanup: sync.OnceFunc(func() {
+		stopBackground()
 		if channelService != nil {
 			channelService.Stop()
 		}
@@ -691,24 +770,6 @@ func provideCleanup(
 				}
 				return nil
 			}},
-			{"DashboardAggregationService", func() error {
-				if dashboardAggregation != nil {
-					dashboardAggregation.Stop()
-				}
-				return nil
-			}},
-			{"OpsScheduledReportService", func() error {
-				if opsScheduledReport != nil {
-					opsScheduledReport.Stop()
-				}
-				return nil
-			}},
-			{"OpsCleanupService", func() error {
-				if opsCleanup != nil {
-					opsCleanup.Stop()
-				}
-				return nil
-			}},
 			{"OpsSystemLogSink", func() error {
 				if opsSystemLogSink != nil {
 					opsSystemLogSink.Stop()
@@ -721,86 +782,10 @@ func provideCleanup(
 				}
 				return nil
 			}},
-			{"OpsAlertEvaluatorService", func() error {
-				if opsAlertEvaluator != nil {
-					opsAlertEvaluator.Stop()
-				}
-				return nil
-			}},
-			{"OpsAggregationService", func() error {
-				if opsAggregation != nil {
-					opsAggregation.Stop()
-				}
-				return nil
-			}},
-			{"OpsMetricsCollector", func() error {
-				if opsMetricsCollector != nil {
-					opsMetricsCollector.Stop()
-				}
-				return nil
-			}},
 			{"SchedulerSnapshotService", func() error {
 				if schedulerSnapshot != nil {
 					schedulerSnapshot.Stop()
 				}
-				return nil
-			}},
-			{"OpenAICodexVersionSyncService", func() error {
-				if codexVersionSync != nil {
-					codexVersionSync.Stop()
-				}
-				return nil
-			}},
-			{"UsageCleanupService", func() error {
-				if usageCleanup != nil {
-					usageCleanup.Stop()
-				}
-				return nil
-			}},
-			{"IdempotencyCleanupService", func() error {
-				if idempotencyCleanup != nil {
-					idempotencyCleanup.Stop()
-				}
-				return nil
-			}},
-			{"SupportChatRetentionService", func() error {
-				if supportChatRetention != nil {
-					supportChatRetention.Stop()
-				}
-				return nil
-			}},
-			{"BatchImageCleanupService", func() error {
-				if batchImageCleanup != nil {
-					batchImageCleanup.Stop()
-				}
-				return nil
-			}},
-			{"BatchImageWorkerRuntime", func() error {
-				if batchImageWorker != nil {
-					batchImageWorker.Stop()
-				}
-				return nil
-			}},
-			{"TokenRefreshService", func() error {
-				tokenRefresh.Stop()
-				return nil
-			}},
-			{"AccountExpiryService", func() error {
-				accountExpiry.Stop()
-				return nil
-			}},
-			{"ProxyExpiryService", func() error {
-				proxyExpiry.Stop()
-				return nil
-			}},
-			{"ProxyHealthService", func() error {
-				if proxyHealth != nil {
-					proxyHealth.Stop()
-				}
-				return nil
-			}},
-			{"SubscriptionExpiryService", func() error {
-				subscriptionExpiry.Stop()
 				return nil
 			}},
 			{"SubscriptionService", func() error {
@@ -846,75 +831,9 @@ func provideCleanup(
 				}
 				return nil
 			}},
-			{"ScheduledTestRunnerService", func() error {
-				if scheduledTestRunner != nil {
-					scheduledTestRunner.Stop()
-				}
-				return nil
-			}},
-			{"AccountInspectionService", func() error {
-				if accountInspection != nil {
-					accountInspection.Stop()
-				}
-				return nil
-			}},
-			{"AccountQualityMonitoringService", func() error {
-				if accountQuality != nil {
-					accountQuality.Stop()
-				}
-				return nil
-			}},
-			{"OAuthModelSyncService", func() error {
-				if oauthModelSync != nil {
-					oauthModelSync.Stop()
-				}
-				return nil
-			}},
-			{"BackupService", func() error {
-				if backupSvc != nil {
-					backupSvc.Stop()
-				}
-				return nil
-			}},
-			{"PaymentOrderExpiryService", func() error {
-				if paymentOrderExpiry != nil {
-					paymentOrderExpiry.Stop()
-				}
-				return nil
-			}},
-			{"AdminNotifications", func() error {
-				if adminNotifications != nil {
-					adminNotifications.Stop()
-				}
-				return nil
-			}},
-			{"ChannelMonitorRunner", func() error {
-				if channelMonitorRunner != nil {
-					channelMonitorRunner.Stop()
-				}
-				return nil
-			}},
-			{"ModelPlazaHealthService", func() error {
-				if modelPlazaHealth != nil {
-					modelPlazaHealth.Stop()
-				}
-				return nil
-			}},
 			{"UserPlatformQuotaUsageFlusher", func() error {
 				if quotaFlusher != nil {
 					quotaFlusher.Stop()
-				}
-				return nil
-			}},
-			{"UpstreamBillingProbeService", func() error {
-				if upstreamBillingProbe != nil {
-					upstreamBillingProbe.Stop()
-				}
-				return nil
-			}},
-			{"OllamaCloudUsageService", func() error {
-				if ollamaCloudUsage != nil {
-					ollamaCloudUsage.Stop()
 				}
 				return nil
 			}},
@@ -1008,5 +927,5 @@ func provideCleanup(
 		default:
 			log.Printf("[Cleanup] All cleanup steps completed")
 		}
-	}
+	})}
 }

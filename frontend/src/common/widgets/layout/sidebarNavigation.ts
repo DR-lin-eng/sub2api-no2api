@@ -324,7 +324,6 @@ export function buildAdminNavigationSections(ctx: BuildNavigationContext): NavSe
               label: t('nav.channelMonitor'),
               keywords: ['channel', 'monitor', 'uptime'],
               icon: 'signal',
-              hideInSimpleMode: true,
               featureFlag: flags.flagChannelMonitor,
             },
             {
@@ -583,6 +582,22 @@ export function buildAdminNavigationSections(ctx: BuildNavigationContext): NavSe
         ...(isSimpleMode
           ? [
               {
+                id: 'simple-mode-available-channels',
+                path: '/available-channels',
+                label: t('nav.availableChannels'),
+                keywords: ['channels', 'models', 'available'],
+                icon: 'layers' as IconName,
+                featureFlag: flags.flagAvailableChannels,
+              },
+              {
+                id: 'simple-mode-channel-monitor',
+                path: '/monitor',
+                label: t('nav.channelStatus'),
+                keywords: ['monitor', 'status', 'uptime'],
+                icon: 'signal' as IconName,
+                featureFlag: flags.flagChannelMonitor,
+              },
+              {
                 id: 'simple-mode-keys',
                 path: '/keys',
                 label: t('nav.apiKeys'),
@@ -661,7 +676,6 @@ function buildPersonalFlatItems(
       label: t('nav.availableChannels'),
       keywords: ['channels', 'models', 'available'],
       icon: 'layers',
-      hideInSimpleMode: true,
       featureFlag: flags.flagAvailableChannels,
     },
     {
@@ -824,7 +838,6 @@ export function buildUserNavigationSections(ctx: BuildNavigationContext): NavSec
               label: t('nav.availableChannels'),
               keywords: ['available', 'channels'],
               icon: 'layers',
-              hideInSimpleMode: true,
               featureFlag: flags.flagAvailableChannels,
             },
             {

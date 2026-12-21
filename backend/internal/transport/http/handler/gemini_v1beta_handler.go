@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
@@ -30,8 +32,10 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
 
@@ -305,14 +309,35 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		}
 	}
 
-	modelName, action, err := parseGeminiModelAction(strings.TrimPrefix(c.Param("modelAction"), "/"))
-	if err != nil {
-		googleError(c, http.StatusNotFound, err.Error())
-		return
-	}
-	if !appgemini.IsSafeGeminiModelPathSegment(modelName) {
-		googleError(c, http.StatusBadRequest, "Invalid model in URL")
-		return
+	interaction := c.FullPath() == EndpointGeminiInteractions || c.Request.URL.Path == EndpointGeminiInteractions
+	var modelName, action string
+	var body []byte
+	var err error
+	if interaction {
+		if effectivePlatform != domain.PlatformGemini || middleware.HasForcePlatform(c) {
+			googleError(c, 400, "Interactions API is only supported for Gemini")
+			return
+		}
+		body, err = pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
+		if err == nil {
+			modelName, err = parseGeminiInteraction(body)
+			if err != nil {
+				googleError(c, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		action = "interactions"
+	} else {
+		modelName, action, err = parseGeminiModelAction(strings.TrimPrefix(c.Param("modelAction"), "/"))
+		if err != nil {
+			googleError(c, http.StatusNotFound, err.Error())
+			return
+		}
+		if !appgemini.IsSafeGeminiModelPathSegment(modelName) {
+			googleError(c, http.StatusBadRequest, "Invalid model in URL")
+			return
+		}
+		body, err = pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
 	}
 	urlModel := modelName
 	if resolvedModel, ok := approuting.ResolvedUpstreamModelFromContext(c.Request.Context()); ok && strings.TrimSpace(resolvedModel) != "" {
@@ -323,10 +348,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		return
 	}
 
-	stream := action == "streamGenerateContent"
+	stream := action == "streamGenerateContent" || (interaction && gjson.GetBytes(body, "stream").Bool())
 	reqLog = reqLog.With(zap.String("model", modelName), zap.String("action", action), zap.Bool("stream", stream))
 
-	body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
 	if err != nil {
 		if maxErr, ok := extractMaxBytesError(err); ok {
 			googleError(c, http.StatusRequestEntityTooLarge, buildBodyTooLargeMessage(maxErr.Limit))
@@ -417,7 +441,10 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 
 	// 3) select account (sticky session based on request body)
 	// 优先使用 Gemini CLI 的会话标识（privileged-user-id + tmp 目录哈希）
-	cacheBinding, ok := h.resolveGeminiCachedContentBinding(c, apiKey, body)
+	var cacheBinding *appgemini.GeminiCachedContentBinding
+	if !interaction {
+		cacheBinding, ok = h.resolveGeminiCachedContentBinding(c, apiKey, body)
+	}
 	if !ok {
 		return
 	}
@@ -429,13 +456,18 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		body = cacheBinding.Body
 	}
 
-	sessionHash := extractGeminiCLISessionHash(c, body)
-	if sessionHash == "" {
-		sessionHash = appgemini.GenerateGeminiContentSessionHash(apiKey.ID, reqModel, body)
-	}
-	sessionKey := sessionHash
-	if sessionHash != "" {
-		sessionKey = "gemini:" + sessionHash
+	var sessionKey, sessionHash string
+	if interaction {
+		sessionKey = buildGeminiInteractionSessionKey(apiKey.ID, reqModel, body)
+	} else {
+		sessionHash = extractGeminiCLISessionHash(c, body)
+		if sessionHash == "" {
+			sessionHash = appgemini.GenerateGeminiContentSessionHash(apiKey.ID, reqModel, body)
+		}
+		sessionKey = sessionHash
+		if sessionHash != "" {
+			sessionKey = "gemini:" + sessionHash
+		}
 	}
 	if cacheBinding != nil {
 		// A cache-bound request must reach the cache holder; session stickiness does not apply.
@@ -462,7 +494,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	var geminiPrefixHash string
 	var geminiSessionUUID string
 	var matchedDigestChain string
-	useDigestFallback := sessionBoundAccountID == 0 && cacheBinding == nil
+	useDigestFallback := !interaction && sessionBoundAccountID == 0 && cacheBinding == nil
 
 	if useDigestFallback {
 		// 解析 Gemini 请求体
@@ -533,7 +565,15 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 
 	// 单账号分组提前设置 SingleAccountRetry 标记，让 Service 层首次 503 就不设模型限流标记。
 	// 避免单账号分组收到 503 (MODEL_CAPACITY_EXHAUSTED) 时设 29s 限流，导致后续请求连续快速失败。
-	c.Request = c.Request.WithContext(h.gatewayService.WithSingleAntigravityAccountGroupProbe(c.Request.Context(), apiKey.GroupID))
+	if !interaction {
+		c.Request = c.Request.WithContext(h.gatewayService.WithSingleAntigravityAccountGroupProbe(c.Request.Context(), apiKey.GroupID))
+	}
+	var skippedIncompatible *atomic.Bool
+	if interaction {
+		ctx, skipped := gatewaycore.WithGeminiInteractionSelection(c.Request.Context())
+		skippedIncompatible = skipped
+		c.Request = c.Request.WithContext(ctx)
+	}
 
 	for {
 		c.Request = c.Request.WithContext(h.gatewayService.WithImageScheduling(c.Request.Context(), modelName))
@@ -561,6 +601,10 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			}
 			if errors.Is(err, appscheduler.ErrPriorityAdmissionUnavailable) {
 				googleError(c, http.StatusServiceUnavailable, "Service temporarily unavailable, please retry later")
+				return
+			}
+			if interaction && skippedIncompatible.Load() && fs.LastFailoverErr == nil && errors.Is(err, domain.ErrNoAvailableAccounts) {
+				googleError(c, http.StatusBadRequest, "No compatible Gemini accounts available for Interactions API")
 				return
 			}
 			if len(fs.FailedAccountIDs) == 0 {
@@ -594,11 +638,24 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			}
 		}
 		account := selection.Account
+		if interaction && !appgemini.IsGeminiInteractionsSupportedAccount(account) {
+			if selection.Acquired && selection.ReleaseFunc != nil {
+				selection.ReleaseFunc()
+			}
+			sticky.Failed(c.Request.Context(), account, modelName)
+			if _, seen := fs.FailedAccountIDs[account.ID]; seen {
+				googleError(c, 503, "No compatible Gemini accounts available for Interactions API")
+				return
+			}
+			fs.ExcludeAccount(account.ID)
+			skippedIncompatible.Store(true)
+			continue
+		}
 		setOpsSelectedAccount(c, account.ID, account.Platform)
 
 		// 检测账号切换：如果粘性会话绑定的账号与当前选择的账号不同，清除 thoughtSignature
 		// 注意：Gemini 原生 API 的 thoughtSignature 与具体上游账号强相关；跨账号透传会导致 400。
-		if sessionBoundAccountID > 0 && sessionBoundAccountID != account.ID {
+		if !interaction && sessionBoundAccountID > 0 && sessionBoundAccountID != account.ID {
 			reqLog.Info("gemini.sticky_session_account_switched",
 				zap.Int64("from_account_id", sessionBoundAccountID),
 				zap.Int64("to_account_id", account.ID),
@@ -606,7 +663,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			)
 			body = gatewayprotocol.CleanGeminiNativeThoughtSignatures(body)
 			sessionBoundAccountID = account.ID
-		} else if sessionKey != "" && sessionBoundAccountID == 0 && !cleanedForUnknownBinding && bytes.Contains(body, []byte(`"thoughtSignature"`)) {
+		} else if !interaction && sessionKey != "" && sessionBoundAccountID == 0 && !cleanedForUnknownBinding && bytes.Contains(body, []byte(`"thoughtSignature"`)) {
 			// 无缓存绑定但请求里已有 thoughtSignature：常见于缓存丢失/TTL 过期后，客户端继续携带旧签名。
 			// 为避免第一次转发就 400，这里做一次确定性清理，让新账号重新生成签名链路。
 			reqLog.Info("gemini.sticky_session_binding_missing",
@@ -716,6 +773,14 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			}
 			continue
 		}
+		if interaction && !appgemini.IsGeminiInteractionsSupportedAccount(latest) {
+			if accountReleaseFunc != nil {
+				accountReleaseFunc()
+			}
+			skippedIncompatible.Store(true)
+			fs.ExcludeAccount(account.ID)
+			continue
+		}
 		account = latest
 		selection.Account = latest
 		// 账号槽位/等待计数需要在超时或断开时安全回收
@@ -731,7 +796,10 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			requestCtx = domain.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
 		}
 		sessionGroupID := derefGroupID(apiKey.GroupID)
-		if account.Platform == domain.PlatformAntigravity && account.Type != domain.AccountTypeAPIKey {
+		var nextInteractionID string
+		if interaction {
+			result, nextInteractionID, err = h.geminiCompatService.ForwardInteractions(requestCtx, c, account, modelName, stream, body)
+		} else if account.Platform == domain.PlatformAntigravity && account.Type != domain.AccountTypeAPIKey {
 			result, err = h.antigravityGatewayService.ForwardGemini(
 				requestCtx,
 				c,
@@ -777,8 +845,14 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		userAgent := c.GetHeader("User-Agent")
 		clientIP := ip.GetClientIP(c)
 
-		if cacheBinding == nil {
+		_, inBandFailure := ops.GetOpsStreamError(c)
+		if cacheBinding == nil && (!interaction || (!inBandFailure && !result.ClientDisconnect)) {
 			sticky.Commit(c.Request.Context(), account.ID)
+			if nextInteractionID != "" {
+				bindCtx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 5*time.Second)
+				_ = h.gatewayService.BindStickySessionUnlessRebound(bindCtx, apiKey.GroupID, geminiInteractionStickyKey(apiKey.ID, nextInteractionID), account.ID, nil)
+				cancel()
+			}
 		}
 		// 保存 Gemini 内容摘要会话（用于 Fallback 匹配）
 		if useDigestFallback && geminiDigestChain != "" && geminiPrefixHash != "" {
@@ -804,6 +878,10 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		quotaPlatform := gatewaycore.QuotaPlatform(c.Request.Context(), apiKey)
 		sessionID := gatewaycore.ExtractClientSessionID(c)
 		channelUsageFields := clientRequestedUsageFields(c, channelMapping, reqModel, result.UpstreamModel)
+		threshold := 200000
+		if interaction {
+			threshold = 0
+		}
 		h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
 			if err := h.gatewayService.RecordUsageWithLongContext(ctx, &gatewaycore.RecordUsageLongContextInput{
 				Result:                result,
@@ -818,8 +896,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				UserAgent:             userAgent,
 				IPAddress:             clientIP,
 				RequestPayloadHash:    requestPayloadHash,
-				LongContextThreshold:  200000, // Gemini 200K 阈值
-				LongContextMultiplier: 2.0,    // 超出部分双倍计费
+				LongContextThreshold:  threshold, // Gemini 200K 阈值
+				LongContextMultiplier: 2.0,       // 超出部分双倍计费
 				ForceCacheBilling:     forceCacheBilling,
 				APIKeyService:         h.apiKeyService,
 				SessionID:             sessionID,

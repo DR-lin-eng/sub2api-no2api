@@ -7,7 +7,7 @@ import { isAssetLoadError } from '@/core/services/frontendAssets'
 import { useAppStore } from '@/core/stores/appStore'
 import { updateFavicon } from '@/core/services/branding'
 import { isIOSDevice } from '@/core/utils/device'
-import { installSafeStorageGuards, safeLocalStorage } from '@/core/utils/safeStorage'
+import { installSafeStorageGuards, safeLocalStorage, safeSessionStorage } from '@/core/utils/safeStorage'
 import '@/core/themes/style.css'
 
 function initIOSViewportZoomFix() {
@@ -30,6 +30,17 @@ function initThemeClass() {
     savedTheme === 'dark' ||
     (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.classList.toggle('dark', shouldUseDark)
+}
+
+// After startup, a lazy chunk can belong to the previous worker. Share the
+// router cooldown and leave the regional fallback in charge during bootstrap.
+function recoverStalePreload(event: Event) {
+  const key = 'chunk_reload_attempted'
+  const now = Date.now()
+  if (event.defaultPrevented || now - Number(safeSessionStorage.getItem(key)) < 10000) return
+  safeSessionStorage.setItem(key, String(now))
+  event.preventDefault()
+  window.location.reload()
 }
 
 async function bootstrap() {
@@ -70,6 +81,7 @@ async function bootstrap() {
   // 等待路由器完成初始导航后再挂载，避免竞态条件导致的空白渲染
   await router.isReady()
   app.mount('#app')
+  window.addEventListener('vite:preloadError', recoverStalePreload)
   window.__S2A_ASSETS__?.mounted()
 }
 

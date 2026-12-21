@@ -39,6 +39,7 @@ const baseGroupFormState = () => {
     image_price_1k: null as number | null,
     image_price_2k: null as number | null,
     image_price_4k: null as number | null,
+    image_price_8k: null as number | null,
     video_rate_independent: false,
     video_rate_multiplier: 1,
     video_price_480p: null as number | null,
@@ -152,6 +153,7 @@ type ImagePricingFormState = {
   image_price_1k: number | string | null;
   image_price_2k: number | string | null;
   image_price_4k: number | string | null;
+  image_price_8k: number | string | null;
 };
 
 type VideoPricingFormState = {
@@ -168,6 +170,7 @@ const imagePricingTiers = [
   { key: "image_price_1k", label: "1K" },
   { key: "image_price_2k", label: "2K" },
   { key: "image_price_4k", label: "4K" },
+  { key: "image_price_8k", label: "8K" },
 ] as const;
 
 const videoPricingTiers = [

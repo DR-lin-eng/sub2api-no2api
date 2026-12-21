@@ -367,7 +367,7 @@ function addInterval() {
 
 function addResolutionTier() {
   const intervals = [...(props.entry.intervals || [])]
-  const labels = props.entry.billing_mode === 'video' ? videoResolutionTiers : ['1K', '2K', '4K', 'HD']
+  const labels = props.entry.billing_mode === 'video' ? videoResolutionTiers : ['1K', '2K', '4K', '8K', 'HD']
   intervals.push({
     min_tokens: 0, max_tokens: null, tier_label: labels.find(label => !intervals.some(iv => iv.tier_label === label)) || '',
     input_price: null, output_price: null, cache_write_price: null, cache_write_1h_price: null, cache_write_12h_price: null,

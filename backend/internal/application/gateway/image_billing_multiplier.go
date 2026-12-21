@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
@@ -19,4 +20,9 @@ func resolveVideoRateMultiplier(apiKey *domain.APIKey, effectiveGroupMultiplier 
 		return apiKey.Group.VideoRateMultiplier
 	}
 	return effectiveGroupMultiplier
+}
+
+// Keep text-only token bills at the text multiplier even for an image model.
+func imageUsageHasIndependentRate(key *domain.APIKey, cost *appbilling.CostBreakdown) bool {
+	return cost == nil || cost.BillingMode != string(domain.BillingModeToken) || (key != nil && key.Group != nil && key.Group.ImageRateIndependent && (cost.ImageInputCost > 0 || cost.ImageOutputCost > 0))
 }

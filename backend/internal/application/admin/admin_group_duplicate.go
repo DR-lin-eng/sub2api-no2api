@@ -115,6 +115,7 @@ func CloneGroupForDuplicate(source *domain.Group, operationID string) *domain.Gr
 		ImagePrice1K:                    cloneGroupValuePointer(source.ImagePrice1K),
 		ImagePrice2K:                    cloneGroupValuePointer(source.ImagePrice2K),
 		ImagePrice4K:                    cloneGroupValuePointer(source.ImagePrice4K),
+		ImagePrice8K:                    cloneGroupValuePointer(source.ImagePrice8K),
 		BatchImageDiscountMultiplier:    source.BatchImageDiscountMultiplier,
 		BatchImageHoldMultiplier:        source.BatchImageHoldMultiplier,
 		VideoRateIndependent:            source.VideoRateIndependent,

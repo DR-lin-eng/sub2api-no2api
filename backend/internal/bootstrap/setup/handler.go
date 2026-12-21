@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/response"
@@ -15,6 +16,7 @@ import (
 
 // installMutex prevents concurrent installation attempts (TOCTOU protection)
 var installMutex sync.Mutex
+var setupRestartPending atomic.Bool
 
 // RegisterRoutes registers setup wizard routes
 func RegisterRoutes(r *gin.Engine) {
@@ -42,6 +44,10 @@ type SetupStatus struct {
 
 // getStatus returns the current setup status
 func getStatus(c *gin.Context) {
+	if setupRestartPending.Load() {
+		response.Success(c, SetupStatus{NeedsSetup: true, Step: "restarting"})
+		return
+	}
 	response.Success(c, SetupStatus{
 		NeedsSetup: NeedsSetup(),
 		Step:       "welcome",
@@ -333,11 +339,16 @@ func install(c *gin.Context) {
 		return
 	}
 
+	setupRestartPending.Store(true)
 	// Schedule service restart in background after sending response
 	// This ensures the client receives the success response before the service restarts
 	go func() {
 		// Wait a moment to ensure the response is sent
-		time.Sleep(500 * time.Millisecond)
+		if sysutil.HasSupervisorReload() {
+			time.Sleep(100 * time.Millisecond)
+		} else {
+			time.Sleep(500 * time.Millisecond)
+		}
 		sysutil.RestartServiceAsync()
 	}()
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -69,21 +70,41 @@ func countGeminiImageOutputs(payload []byte) int {
 	if len(payload) == 0 || !gjson.ValidBytes(payload) {
 		return 0
 	}
+	return countGeminiCandidates(gjson.Get(gatewayprotocol.RequestJSONReadOnlyString(payload), "candidates"))
+}
+func countGeminiCandidates(candidates gjson.Result) int {
 	count := 0
-	gjson.GetBytes(payload, "candidates").ForEach(func(_, candidate gjson.Result) bool {
+	candidates.ForEach(func(_, candidate gjson.Result) bool {
+		rasterCount := 0
+		svgCount := 0
 		candidate.Get("content.parts").ForEach(func(_, part gjson.Result) bool {
-			if geminiPartIsImage(part) {
-				count++
+			if part.Get("thought").Bool() {
+				return true
+			}
+			switch geminiPartImageKind(part) {
+			case geminiImagePartRaster:
+				rasterCount++
+			case geminiImagePartSVG:
+				svgCount++
 			}
 			return true
 		})
+		count += max(rasterCount, svgCount)
 		return true
 	})
 	return count
 }
 
-func geminiPartIsImage(part gjson.Result) bool {
-	found := false
+type geminiImagePartKind uint8
+
+const (
+	geminiImagePartNone geminiImagePartKind = iota
+	geminiImagePartRaster
+	geminiImagePartSVG
+)
+
+func geminiPartImageKind(part gjson.Result) geminiImagePartKind {
+	found := geminiImagePartNone
 	// Scan the part once so ordinary text does not need four key lookups.
 	part.ForEach(func(key, image gjson.Result) bool {
 		var dataKey string
@@ -99,15 +120,28 @@ func geminiPartIsImage(part gjson.Result) bool {
 		if !mimeType.Exists() {
 			mimeType = image.Get("mime_type")
 		}
-		if !isGeminiInlineImageMIMEType(strings.ToLower(strings.TrimSpace(mimeType.String()))) {
+		kind := geminiImageKindForMIME(strings.ToLower(strings.TrimSpace(mimeType.String())))
+		if kind == geminiImagePartNone {
 			return true
 		}
 		data := image.Get(dataKey)
 		if dataKey == "fileUri" && !data.Exists() {
 			data = image.Get("file_uri")
 		}
-		found = data.Type == gjson.String && strings.TrimSpace(data.String()) != ""
-		return !found // One part contributes at most one image; never fetch its URI.
+		if data.Type == gjson.String && strings.TrimSpace(data.Str) != "" {
+			found = kind
+		}
+		return found == geminiImagePartNone // One part contributes at most one image; never fetch its URI.
 	})
 	return found
+}
+
+func geminiImageKindForMIME(mimeType string) geminiImagePartKind {
+	if isGeminiInlineImageMIMEType(mimeType) {
+		return geminiImagePartRaster
+	}
+	if mimeType == "image/svg+xml" {
+		return geminiImagePartSVG
+	}
+	return geminiImagePartNone
 }

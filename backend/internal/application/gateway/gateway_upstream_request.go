@@ -18,6 +18,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/urlvalidator"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
@@ -659,10 +660,14 @@ type betaPolicyResult struct {
 
 // evaluateBetaPolicy loads settings once and evaluates all rules against the given request.
 func (s *GatewayService) evaluateBetaPolicy(ctx context.Context, betaHeader string, account *domain.Account, model string) betaPolicyResult {
-	if s.settingService == nil {
+	return evaluateAnthropicBetaPolicy(ctx, s.settingService, betaHeader, account, model)
+}
+
+func evaluateAnthropicBetaPolicy(ctx context.Context, reader GatewaySettingsReader, betaHeader string, account *domain.Account, model string) betaPolicyResult {
+	if reader == nil {
 		return betaPolicyResult{}
 	}
-	settings, err := gatewaySettings(s.settingService).GetBetaPolicyRuntimeSettings(ctx)
+	settings, err := gatewaySettings(reader).GetBetaPolicyRuntimeSettings(ctx)
 	if err != nil || settings == nil {
 		return betaPolicyResult{}
 	}

@@ -76,6 +76,11 @@ ipv6_egress:
 # 服务器配置
 # =============================================================================
 server:
+  # Standalone Unix only. Keep off until Redis and memory can support two workers.
+  graceful_reload_enabled: false
+  shutdown_drain_seconds: 0
+  shutdown_timeout_seconds: 5
+  graceful_reload_timeout_seconds: 600
   # Bind address (0.0.0.0 for all interfaces)
   # 绑定地址（0.0.0.0 表示监听所有网络接口）
   host: "0.0.0.0"
@@ -732,6 +737,7 @@ gateway:
   # Scheduling configuration
   # 调度配置
   scheduling:
+    skip_startup_slot_cleanup: false
     # Sticky session max waiting queue size
     # 粘性会话最大排队长度
     sticky_session_max_waiting: 3

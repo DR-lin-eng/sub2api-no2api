@@ -664,6 +664,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { useAppStore } from '@/core/stores/appStore'
+import { probeGatewayHealth } from '@/core/networks/client'
 import {
   performUpdate,
   restartService,
@@ -892,7 +893,7 @@ async function handleRollback() {
   }
 }
 
-let countdownInterval: ReturnType<typeof setInterval> | null = null
+let stopRestartPolling: (() => void) | undefined
 
 async function handleRestart() {
   if (restarting.value) return
@@ -901,54 +902,63 @@ async function handleRestart() {
   restarting.value = true
   restartCountdown.value = 8
 
+  let previousBootId = ''
   try {
-    await restartService()
-    // Service will restart, page will reload automatically or show disconnected
+    previousBootId = (await restartService()).boot_id || ''
   } catch {
-    // Expected - connection will be lost during restart
+    // Legacy installations may close the connection before acknowledging restart.
   }
 
-  // Start countdown
-  if (countdownInterval) clearInterval(countdownInterval)
-  countdownInterval = setInterval(() => {
-    restartCountdown.value--
-    if (restartCountdown.value <= 0) {
-      if (countdownInterval) {
-        clearInterval(countdownInterval)
-        countdownInterval = null
-      }
-      // Try to check if service is back before reload
-      checkServiceAndReload()
-    }
+  if (!restarting.value) return
+
+  const initialDelay = previousBootId ? 600 : 8000
+  const interval = previousBootId ? 500 : 1000
+  const countdown = setInterval(() => {
+    restartCountdown.value = Math.max(previousBootId ? 1 : 0, restartCountdown.value - 1)
   }, 1000)
-}
+  let nextProbe: ReturnType<typeof setTimeout> | undefined
+  let probe: AbortController | undefined
 
-async function checkServiceAndReload() {
-  const maxRetries = 5
-  const retryDelay = 1000
+  const reload = () => {
+    if (!restarting.value) return
+    stopRestartPolling?.()
+    restartCountdown.value = 0
+    window.location.reload()
+  }
+  const deadline = setTimeout(reload, initialDelay + (previousBootId ? 30000 : 10000))
+  stopRestartPolling = () => {
+    restarting.value = false
+    clearInterval(countdown)
+    if (nextProbe) clearTimeout(nextProbe)
+    clearTimeout(deadline)
+    probe?.abort()
+    stopRestartPolling = undefined
+  }
 
-  for (let i = 0; i < maxRetries; i++) {
+  const poll = async () => {
+    const controller = new AbortController()
+    probe = controller
+    const timeout = setTimeout(() => controller.abort(), 2500)
     try {
-      const response = await fetch('/health', {
-        method: 'GET',
-        cache: 'no-cache'
-      })
-      if (response.ok) {
-        // Service is back, reload page
-        window.location.reload()
+      const response = await probeGatewayHealth(controller.signal)
+      const bootId = response.headers.get('x-sub2api-boot-id') || ''
+      if (
+        response.ok &&
+        (!previousBootId || bootId !== previousBootId) &&
+        (await response.json())?.status === 'ok'
+      ) {
+        reload()
         return
       }
     } catch {
-      // Service not ready yet
+      // A disconnect, timeout or proxy HTML response is transient during restart.
+    } finally {
+      clearTimeout(timeout)
     }
-
-    if (i < maxRetries - 1) {
-      await new Promise((resolve) => setTimeout(resolve, retryDelay))
-    }
+    if (restarting.value) nextProbe = setTimeout(poll, interval)
   }
 
-  // After retries, reload anyway
-  window.location.reload()
+  nextProbe = setTimeout(poll, initialDelay)
 }
 
 function handleClickOutside(event: MouseEvent) {
@@ -968,10 +978,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (countdownInterval) {
-    clearInterval(countdownInterval)
-    countdownInterval = null
-  }
+  restarting.value = false
+  stopRestartPolling?.()
   document.removeEventListener('click', handleClickOutside)
 })
 </script>

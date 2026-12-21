@@ -12,6 +12,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/leaderlock"
+
 	"github.com/alitto/pond/v2"
 	"github.com/google/uuid"
 )
@@ -81,11 +82,12 @@ type ChannelMonitorRunner struct {
 
 // scheduledMonitor 单个监控的运行时上下文。
 type scheduledMonitor struct {
-	id       int64
-	name     string
-	interval time.Duration
-	jitter   time.Duration // 每轮 ± [0, jitter] 的均匀随机偏移；0 = 固定间隔
-	cancel   context.CancelFunc
+	id         int64
+	name       string
+	interval   time.Duration
+	jitter     time.Duration // 每轮 ± [0, jitter] 的均匀随机偏移；0 = 固定间隔
+	cancel     context.CancelFunc
+	forceFirst bool
 }
 
 // nextDelay 计算下一次触发的等待时长：interval ± [0, jitter] 的均匀随机偏移。
@@ -164,7 +166,7 @@ func (r *ChannelMonitorRunner) Start() {
 		return
 	}
 	for _, m := range enabled {
-		r.Schedule(m)
+		r.schedule(m, false)
 	}
 	slog.Info("channel_monitor: runner started", "scheduled_tasks", len(enabled))
 }
@@ -173,7 +175,9 @@ func (r *ChannelMonitorRunner) Start() {
 //   - m.Enabled=false 或 APIKeyDecryptFailed=true → 等同于 Unschedule(m.ID)
 //   - 已存在的任务会先被取消再重建（适用于 IntervalSeconds 变更场景）
 //   - 新任务立即触发首次检测，之后按 IntervalSeconds 周期触发
-func (r *ChannelMonitorRunner) Schedule(m *ChannelMonitor) {
+func (r *ChannelMonitorRunner) Schedule(m *ChannelMonitor) { r.schedule(m, true) }
+
+func (r *ChannelMonitorRunner) schedule(m *ChannelMonitor, forceFirst bool) {
 	if r == nil || m == nil {
 		return
 	}
@@ -214,11 +218,12 @@ func (r *ChannelMonitorRunner) Schedule(m *ChannelMonitor) {
 	}
 	ctx, cancel := context.WithCancel(r.parentCtx)
 	task := &scheduledMonitor{
-		id:       m.ID,
-		name:     m.Name,
-		interval: interval,
-		jitter:   jitter,
-		cancel:   cancel,
+		id:         m.ID,
+		forceFirst: forceFirst,
+		name:       m.Name,
+		interval:   interval,
+		jitter:     jitter,
+		cancel:     cancel,
 	}
 	r.tasks[m.ID] = task
 	r.wg.Add(1)
@@ -269,7 +274,7 @@ func (r *ChannelMonitorRunner) Stop() {
 func (r *ChannelMonitorRunner) runScheduled(ctx context.Context, task *scheduledMonitor) {
 	defer r.wg.Done()
 
-	r.fire(ctx, task)
+	r.fire(ctx, task, task.forceFirst)
 
 	timer := time.NewTimer(task.nextDelay())
 	defer timer.Stop()
@@ -278,7 +283,7 @@ func (r *ChannelMonitorRunner) runScheduled(ctx context.Context, task *scheduled
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			r.fire(ctx, task)
+			r.fire(ctx, task, false)
 			timer.Reset(task.nextDelay())
 		}
 	}
@@ -286,7 +291,7 @@ func (r *ChannelMonitorRunner) runScheduled(ctx context.Context, task *scheduled
 
 // fire 提交一次检测到 worker 池。功能开关关闭时跳过本次（不取消任务，
 // 重新启用时立即恢复）；池满或重复在飞时也跳过。
-func (r *ChannelMonitorRunner) fire(ctx context.Context, task *scheduledMonitor) {
+func (r *ChannelMonitorRunner) fire(ctx context.Context, task *scheduledMonitor, force bool) {
 	if r.settingService != nil && !r.settingService.GetChannelMonitorRuntime(ctx).Enabled {
 		return
 	}
@@ -296,6 +301,12 @@ func (r *ChannelMonitorRunner) fire(ctx context.Context, task *scheduledMonitor)
 		return
 	}
 	if _, ok := r.pool.TrySubmit(func() {
+		// Claim the interval only after local admission. The existing execution
+		// lock still protects slow checks and forced checks after an admin edit.
+		if ctx.Err() != nil || (!r.claimCheck(ctx, task) && !force) {
+			r.releaseInFlight(task.id)
+			return
+		}
 		r.runOne(task.id, task.name)
 	}); !ok {
 		// 池满：丢弃本次检测，但必须释放已占用的 inFlight 槽，否则该 monitor 会被永久卡住。
@@ -376,4 +387,32 @@ func (r *ChannelMonitorRunner) runOne(id int64, name string) {
 		slog.Warn("channel_monitor: run check failed",
 			"monitor_id", id, "name", name, "error", err)
 	}
+}
+
+// The interval lease outlives a quick probe so a newly started worker
+// skips the same cycle. The execution lock is released on completion.
+const channelMonitorCheckLockKeyPrefix = "channel-monitor:interval:"
+
+func (t *scheduledMonitor) claimTTL() time.Duration {
+	minDelay := t.interval - t.jitter
+	if floor := monitorMinIntervalSeconds * time.Second; minDelay < floor {
+		minDelay = floor
+	}
+	return minDelay * 9 / 10
+}
+
+func (r *ChannelMonitorRunner) claimCheck(ctx context.Context, task *scheduledMonitor) bool {
+	if r.lockCache == nil {
+		return true
+	}
+	lockCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	key := channelMonitorCheckLockKeyPrefix + fmt.Sprint(task.id)
+	ok, err := r.lockCache.TryAcquireLeaderLock(lockCtx, key, r.instanceID, task.claimTTL())
+	if err != nil {
+		slog.Debug("channel_monitor: claim failed, checking anyway",
+			"monitor_id", task.id, "error", err)
+		return true
+	}
+	return ok
 }

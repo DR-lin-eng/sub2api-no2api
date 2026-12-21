@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
@@ -10,6 +11,8 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/sysutil"
+
 	"github.com/google/wire"
 )
 
@@ -17,10 +20,13 @@ import (
 func ProvideConcurrencyService(cache ports.ConcurrencyCache, accountRepo ports.AccountRepository, cfg *config.Config) *ConcurrencyService {
 	svc := NewConcurrencyService(cache)
 	if cfg != nil {
-		svc.SetStandaloneRequestSlots(!cfg.Deployment.IsMultiInstance())
+		// Overlapping workers must share user and API key limits from the first generation.
+		svc.SetStandaloneRequestSlots(!cfg.Deployment.IsMultiInstance() && !sysutil.HasSupervisorReload())
 	}
-	if err := svc.CleanupStaleProcessSlots(context.Background()); err != nil {
-		logger.LegacyPrintf("service.concurrency", "Warning: startup cleanup stale process slots failed: %v", err)
+	if (cfg == nil || (!cfg.Gateway.Scheduling.SkipStartupSlotCleanup && !cfg.Deployment.IsMultiInstance())) && os.Getenv(sysutil.SkipStartupSlotCleanupEnv) != "1" {
+		if err := svc.CleanupStaleProcessSlots(context.Background()); err != nil {
+			logger.LegacyPrintf("service.concurrency", "Warning: startup cleanup stale process slots failed: %v", err)
+		}
 	}
 	if cfg != nil {
 		svc.SetAccountLoadBatchCacheTTL(time.Duration(cfg.Gateway.Scheduling.LoadBatchCacheTTLMS) * time.Millisecond)

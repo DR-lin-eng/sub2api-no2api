@@ -495,6 +495,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	if resp.StatusCode == http.StatusBadRequest && gatewayprotocol.IsOpenAIContextWindowError(upstreamMsg, body) {
 		ops.InternalSetOpsUpstreamError(c, resp.StatusCode, upstreamMsg, "")
 		ops.MarkResponseCommitted(c)
+		ops.MarkClientRequestError(c)
 		writeError(c, resp.StatusCode, "invalid_request_error", upstreamMsg)
 		return nil, fmt.Errorf("upstream context window error: %d %s", resp.StatusCode, upstreamMsg)
 	}
@@ -646,6 +647,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	errType := "api_error"
 	switch {
 	case resp.StatusCode == 400:
+		ops.MarkClientRequestError(c)
 		errType = "invalid_request_error"
 	case resp.StatusCode == 404:
 		errType = "not_found_error"

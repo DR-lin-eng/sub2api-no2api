@@ -1,6 +1,8 @@
 package config
 
 import (
+	"time"
+
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -61,6 +63,11 @@ func generateJWTSecret(byteLength int) (string, error) {
 // such as during setup wizard startup.
 // Priority: environment variables > explicit config file > searched config file > defaults.
 func GetServerAddress() string {
+	v := serverBootstrapConfig()
+	return fmt.Sprintf("%s:%d", v.GetString("server.host"), v.GetInt("server.port"))
+}
+
+func serverBootstrapConfig() *viper.Viper {
 	v := viper.New()
 	v.SetConfigName("config")
 	v.SetConfigType("yaml")
@@ -75,9 +82,20 @@ func GetServerAddress() string {
 	// Try to read config file (ignore errors if not found)
 	_ = v.ReadInConfig()
 
-	host := v.GetString("server.host")
-	port := v.GetInt("server.port")
-	return fmt.Sprintf("%s:%d", host, port)
+	return v
+}
+
+// Use the existing cluster coordinator for multi-instance deployments.
+func GracefulReloadEnabled() bool {
+	v := serverBootstrapConfig()
+	return v.GetBool("server.graceful_reload_enabled") && !strings.EqualFold(strings.TrimSpace(v.GetString("deployment.mode")), DeploymentModeMultiInstance)
+}
+
+func GetServerShutdownHardTimeout() time.Duration {
+	v := serverBootstrapConfig()
+	drain := min(86400, max(0, v.GetInt("server.shutdown_drain_seconds")))
+	wait := min(86400, max(5, v.GetInt("server.shutdown_timeout_seconds")))
+	return time.Duration(max(30, drain+wait+15)) * time.Second
 }
 
 // ValidateAbsoluteHTTPURL 验证是否为有效的绝对 HTTP(S) URL

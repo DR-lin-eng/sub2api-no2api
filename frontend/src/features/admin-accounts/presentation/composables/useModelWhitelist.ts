@@ -64,6 +64,7 @@ const geminiModels = [
   // Keep in sync with backend curated Gemini lists.
   // This list is intentionally conservative (models commonly available across OAuth/API key).
   'gemini-3.1-flash-image',
+  'gemini-nano-banana-3',
   'gemini-3.1-flash-lite-image',
   'gemini-2.5-flash-image',
   'gemini-2.0-flash',

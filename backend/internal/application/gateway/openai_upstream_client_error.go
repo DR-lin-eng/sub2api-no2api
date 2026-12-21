@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -61,6 +63,9 @@ func isOpenAIDeterministicClientError(statusCode int) bool {
 }
 
 func writeOpenAIUpstreamClientError(c *gin.Context, statusCode int, body []byte, upstreamMsg string) {
+	if statusCode == 400 {
+		ops.MarkClientRequestError(c)
+	}
 	errorPayload := gin.H{"type": gatewayprotocol.OpenAIUpstreamClientErrorFallbackType}
 	if errType := strings.TrimSpace(gjson.GetBytes(body, "error.type").String()); errType != "" {
 		errorPayload["type"] = errType

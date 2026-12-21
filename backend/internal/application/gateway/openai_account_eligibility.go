@@ -58,7 +58,7 @@ func IsOpenAICompatibleAccountEligibleForRequest(ctx context.Context, account *d
 	if !routing.CompositeSchedulingModelClaimAllowed(ctx, account, requestedModel) {
 		return false
 	}
-	if requestedModel != "" && !domain.SupportsOpenAIRequestModel(account, requestedModel, appscheduler.OpenAIRequestModelForSupport(ctx, requestedModel), requireCompact) {
+	if requestedModel != "" && !appscheduler.SupportsOpenAIRequestModel(ctx, account, requestedModel, requireCompact) {
 		return false
 	}
 	if account.IsGrok() && requiredCapability == domain.OpenAIEndpointCapabilityGrokMediaGeneration {

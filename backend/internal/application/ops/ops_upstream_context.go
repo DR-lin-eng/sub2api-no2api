@@ -8,6 +8,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -299,4 +300,20 @@ func SafeUpstreamURL(rawURL string) string {
 		rawURL = rawURL[:idx]
 	}
 	return rawURL
+}
+
+// A rejected input is scoped to the current attempt. Earlier upstream failures
+// retain their own events but cannot turn the final request into a provider SLA failure.
+const clientRequestErrorKey = "ops.client_request_error"
+
+func MarkClientRequestError(c *gin.Context) {
+	if c != nil {
+		c.Set(clientRequestErrorKey, true)
+	}
+}
+func IsClientRequestError(c *gin.Context) bool { return c != nil && c.GetBool(clientRequestErrorKey) }
+func ClearClientRequestError(c *gin.Context) {
+	if IsClientRequestError(c) {
+		c.Set(clientRequestErrorKey, false)
+	}
 }

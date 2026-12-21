@@ -63,6 +63,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 	}
 	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(resp.Body, maxLineSize)
 	usage := &domain.ClaudeUsage{}
+	var counters gatewayprotocol.GeminiUsageCounters
 	var firstTokenMs *int
 
 	// 上游数据间隔超时保护（防止上游挂起长期占用连接）
@@ -158,7 +159,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamingResponse(c *gin.Context
 				}
 
 				// 解析 usage
-				if u := gatewayprotocol.ExtractGeminiUsage(inner); u != nil {
+				if u := counters.Observe(inner); u != nil {
 					usage = u
 				}
 				var parsed map[string]any
@@ -246,6 +247,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(resp.Body, maxLineSize)
 
 	usage := &domain.ClaudeUsage{}
+	var counters gatewayprotocol.GeminiUsageCounters
 	var firstTokenMs *int
 	var last map[string]any
 	var lastWithParts map[string]any
@@ -317,7 +319,7 @@ func (s *AntigravityGatewayService) handleGeminiStreamToNonStreaming(c *gin.Cont
 			last = parsed
 
 			// 提取 usage
-			if u := gatewayprotocol.ExtractGeminiUsage(inner); u != nil {
+			if u := counters.Observe(inner); u != nil {
 				usage = u
 			}
 
@@ -653,14 +655,5 @@ func (s *AntigravityGatewayService) HandleClaudeStreamingResponse(c *gin.Context
 }
 
 func (s *AntigravityGatewayService) extractImageInputSize(body []byte) string {
-	var req antigravity.GeminiRequest
-	if err := jsonx.Unmarshal(body, &req); err != nil {
-		return ""
-	}
-
-	if req.GenerationConfig != nil && req.GenerationConfig.ImageConfig != nil {
-		return strings.TrimSpace(req.GenerationConfig.ImageConfig.ImageSize)
-	}
-
-	return ""
+	return gatewayprotocol.ExtractGeminiImageInputSize(body)
 }

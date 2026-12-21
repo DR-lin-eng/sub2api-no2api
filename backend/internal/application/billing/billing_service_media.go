@@ -12,6 +12,7 @@ type ImagePriceConfig struct {
 	Price1K *float64 // 1K 尺寸价格（nil 表示使用默认值）
 	Price2K *float64 // 2K 尺寸价格（nil 表示使用默认值）
 	Price4K *float64 // 4K 尺寸价格（nil 表示使用默认值）
+	Price8K *float64 // 8K 尺寸价格（nil 表示使用默认值）
 }
 
 // VideoPriceConfig 视频生成计费配置。所有价格均为**每秒**单价（USD/s），与 xAI 官方计费口径一致。
@@ -125,6 +126,10 @@ func (s *BillingService) getImageUnitPrice(model string, imageSize string, group
 			if groupConfig.Price4K != nil {
 				return *groupConfig.Price4K
 			}
+		case "8K":
+			if groupConfig.Price8K != nil {
+				return *groupConfig.Price8K
+			}
 		}
 	}
 
@@ -164,6 +169,9 @@ func (s *BillingService) getDefaultImagePrice(model string, imageSize string) fl
 		return price
 	}
 
+	if price, ok := getDefaultGeminiNanoBanana3ImagePrice(model, imageSize); ok {
+		return price
+	}
 	basePrice := 0.0
 
 	// 从 PricingService 获取 output_cost_per_image
@@ -183,11 +191,37 @@ func (s *BillingService) getDefaultImagePrice(model string, imageSize string) fl
 	if imageSize == "2K" {
 		return basePrice * 1.5
 	}
+	if imageSize == "8K" {
+		return basePrice * 4
+	}
 	if imageSize == "4K" {
 		return basePrice * 2
 	}
 
 	return basePrice
+}
+
+func isGeminiNanoBanana3Model(model string) bool {
+	normalized := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(model)), "models/")
+	return normalized == "gemini-nano-banana-3" || strings.HasPrefix(normalized, "gemini-nano-banana-3-")
+}
+
+func getDefaultGeminiNanoBanana3ImagePrice(model string, imageSize string) (float64, bool) {
+	if !isGeminiNanoBanana3Model(model) {
+		return 0, false
+	}
+	switch domain.NormalizeImageBillingTierOrDefault(imageSize) {
+	case domain.ImageBillingSize1K:
+		return 0.0336, true
+	case domain.ImageBillingSize2K:
+		return 0.0504, true
+	case domain.ImageBillingSize4K:
+		return 0.1130, true
+	case domain.ImageBillingSize8K:
+		return 0.3402, true
+	default:
+		return 0.0504, true
+	}
 }
 
 func getDefaultGrokImagineImagePrice(model string, imageSize string) (float64, bool) {
@@ -214,7 +248,7 @@ func getGrokImagineImageTierPrice(imageSize string, price1K float64, price2K flo
 	switch domain.NormalizeImageBillingTierOrDefault(imageSize) {
 	case domain.ImageBillingSize1K:
 		return price1K
-	case domain.ImageBillingSize2K, domain.ImageBillingSize4K:
+	case domain.ImageBillingSize2K, domain.ImageBillingSize4K, domain.ImageBillingSize8K:
 		return price2K
 	default:
 		return price2K

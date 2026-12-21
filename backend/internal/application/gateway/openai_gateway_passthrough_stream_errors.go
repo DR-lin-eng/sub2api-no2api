@@ -12,6 +12,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -152,7 +153,8 @@ func (s *OpenAIGatewayService) newOpenAIStreamClientError(
 	if statusCode < 400 || statusCode >= 500 {
 		statusCode = http.StatusBadRequest
 	}
-	message = s.recordOpenAIStreamUpstreamError(c, account, false, upstreamRequestID, "client_error", nil, message)
+	ops.MarkClientRequestError(c)
+	message = s.cleanTerminalField(c, account, message)
 	fields := []zap.Field{
 		zap.String("upstream_request_id", strings.TrimSpace(upstreamRequestID)),
 		zap.Int("status_code", statusCode),
@@ -182,9 +184,7 @@ func (s *OpenAIGatewayService) newOpenAIStreamClientError(
 		},
 	})
 	return &domain.UpstreamFailoverError{
-		StatusCode:             statusCode,
-		ResponseBody:           body,
-		RetryableOnSameAccount: false,
+		StatusCode: statusCode, ResponseBody: body, Scope: domain.GatewayFailureScopeRequest, NextAccountAction: domain.NextAccountStop,
 	}
 }
 

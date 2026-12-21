@@ -1,12 +1,13 @@
 package accounts
 
 import (
-	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"net/http"
 	"net/url"
 	"strings"
+
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 )
 
 func isOfficialAnthropicAPIBaseURL(baseURL string) bool {
@@ -41,9 +42,9 @@ func createClaudeAccountTestPayload(account *domain.Account, modelID string) (ma
 	return createTestPayload(modelID)
 }
 
-func applyClaudeAccountTestHeaders(req *http.Request, account *domain.Account, authToken string) {
+func (s *AccountTestService) applyClaudeAccountTestHeaders(req *http.Request, account *domain.Account, authToken, requestModel string) error {
 	if req == nil || account == nil {
-		return
+		return nil
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("anthropic-version", "2023-06-01")
@@ -69,6 +70,17 @@ func applyClaudeAccountTestHeaders(req *http.Request, account *domain.Account, a
 		gatewaycore.SetAnthropicAPIKeyAuthHeader(req.Header, account, authToken)
 	}
 
-	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
-	account.ApplyHeaderOverrides(req.Header)
+	if header := req.Header.Get("anthropic-beta"); header != "" {
+		filtered, err := gatewaycore.EvaluateAnthropicBetaHeader(req.Context(), s.settingService, header, account, requestModel)
+		if err != nil {
+			return err
+		}
+		if filtered == "" {
+			req.Header.Del("anthropic-beta")
+		} else if filtered != header {
+			req.Header.Set("anthropic-beta", filtered)
+		}
+	}
+	account.ApplyHeaderOverridesWithContext(req.Context(), req.Header)
+	return nil
 }
