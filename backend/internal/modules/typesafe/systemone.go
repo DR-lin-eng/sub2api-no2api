@@ -149,20 +149,13 @@ func validateStringObjectOrArray(raw json.RawMessage, name string) error {
 	if len(raw) == 0 || string(raw) == "null" {
 		return fmt.Errorf("%s is required", name)
 	}
+	// Every caller receives a RawMessage from a successful JSON decode.
+	// Inspect its type without materializing a second copy of a large state.
 	switch raw[0] {
-	case '{', '[':
+	case '{', '[', '"':
 		return nil
-	case '"':
-		if rawString(raw) {
-			return nil
-		}
 	}
 	return fmt.Errorf("%s must be a string, object, or array", name)
-}
-
-func rawString(raw json.RawMessage) bool {
-	var value string
-	return json.Unmarshal(raw, &value) == nil
 }
 
 // checkSystemOneObjectKeys rejects duplicate keys and non-canonical spellings
