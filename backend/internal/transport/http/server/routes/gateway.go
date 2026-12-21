@@ -24,6 +24,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -457,6 +458,7 @@ func RegisterGatewayRoutes(
 		gemini.GET("/models/:model", h.Gateway.GeminiV1BetaGetModel)
 		// Gin treats ":" as a param marker, but Gemini uses "{model}:{action}" in the same segment.
 		gemini.POST("/models/*modelAction", h.Gateway.GeminiV1BetaModels)
+		gemini.POST("/interactions", h.Gateway.GeminiV1BetaModels)
 		gemini.POST("/cachedContents", h.Gateway.GeminiCachedContentsCreate)
 		gemini.GET("/cachedContents", h.Gateway.GeminiCachedContentsList)
 		gemini.GET("/cachedContents/:cacheID", h.Gateway.GeminiCachedContentsGet)
@@ -747,6 +749,15 @@ func compositeGeminiTargetPlatformMiddleware(resolver *routing.CompositeRouteRes
 		apiKey, ok := middleware.GetAPIKeyFromContext(c)
 		if ok && apiKey != nil && apiKey.Group != nil && apiKey.Group.Platform == domain.PlatformComposite {
 			model := compositeGeminiModelFromParams(c)
+			if c.Request.Method == http.MethodPost && c.FullPath() == handler.EndpointGeminiInteractions {
+				data, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
+				if err != nil {
+					middleware.AbortWithRequestBodyReadFailure(c, "middleware.composite_gemini_route", err)
+					return
+				}
+				resetRequestBody(c, data)
+				model = strings.TrimPrefix(strings.TrimSpace(gjson.GetBytes(data, "model").Str), "models/")
+			}
 			if model != "" {
 				decision, err := resolver.Resolve(c.Request.Context(), apiKey.Group.ID, model, routing.CompositeRouteEndpointGemini)
 				if err != nil {

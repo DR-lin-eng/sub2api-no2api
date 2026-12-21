@@ -14,6 +14,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
+
 	"go.uber.org/zap"
 )
 
@@ -424,14 +425,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 	if isVideoUsage && (cost == nil || cost.BillingMode != string(domain.BillingModeToken)) {
 		usageLog.RateMultiplier = videoMultiplier
-	} else if result.ImageCount > 0 && (cost == nil || cost.BillingMode != string(domain.BillingModeToken)) {
+	} else if !isVideoUsage && result.ImageCount > 0 && imageUsageHasIndependentRate(apiKey, cost) {
 		usageLog.RateMultiplier = imageMultiplier
-	} else if !isVideoUsage && result.ImageCount > 0 && cost != nil && cost.BillingMode == string(domain.BillingModeToken) {
-		if tokenImageMultiplier := tokenImageRateMultiplier(apiKey, imageMultiplier); tokenImageMultiplier != nil {
-			usageLog.RateMultiplier = *tokenImageMultiplier
-		} else {
-			usageLog.RateMultiplier = multiplier
-		}
 	} else {
 		usageLog.RateMultiplier = multiplier
 	}
@@ -975,7 +970,7 @@ func groupMediaPricingLooksIncomplete(group *domain.Group) bool {
 	if len(group.ModelPricing) > 0 || group.LongContextPricingEnabled {
 		return false
 	}
-	return group.ImagePrice1K == nil && group.ImagePrice2K == nil && group.ImagePrice4K == nil &&
+	return group.ImagePrice1K == nil && group.ImagePrice2K == nil && group.ImagePrice4K == nil && group.ImagePrice8K == nil &&
 		group.VideoPrice480P == nil && group.VideoPrice720P == nil && group.VideoPrice1080P == nil
 }
 

@@ -149,6 +149,27 @@ describe('sidebarNavigation model & filtering', () => {
     expect(allPaths).not.toContain('/admin/security-audit')
   })
 
+  it('keeps public channel links visible in simple mode and applies each flag independently', () => {
+    const sections = buildAdminNavigationSections(createContext({ isSimpleMode: true }))
+    const simplePaths = sections.flatMap((section) => section.items.map((item) => item.path))
+    expect(simplePaths).toContain('/available-channels')
+    expect(simplePaths).toContain('/monitor')
+
+    const availableOff = buildAdminNavigationSections(
+      createContext({ isSimpleMode: true, flags: createFlags({ flagAvailableChannels: false }) }),
+    )
+    const availableOffPaths = availableOff.flatMap((section) => section.items.map((item) => item.path))
+    expect(availableOffPaths).not.toContain('/available-channels')
+    expect(availableOffPaths).toContain('/monitor')
+
+    const monitorOff = buildAdminNavigationSections(
+      createContext({ isSimpleMode: true, flags: createFlags({ flagChannelMonitor: false }) }),
+    )
+    const monitorOffPaths = monitorOff.flatMap((section) => section.items.map((item) => item.path))
+    expect(monitorOffPaths).toContain('/available-channels')
+    expect(monitorOffPaths).not.toContain('/monitor')
+  })
+
   it('smart-flattens single-child groups (e.g. Network & Egress when IPv6 is off)', () => {
     const sections = buildAdminNavigationSections(
       createContext({ flags: createFlags({ flagIPv6Egress: false }) }),

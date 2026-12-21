@@ -149,6 +149,8 @@ func ImageTierRank(tier string) int {
 		return 1
 	case domain.ImageBillingSize2K:
 		return 2
+	case domain.ImageBillingSize8K:
+		return 4
 	case domain.ImageBillingSize4K:
 		return 3
 	default:
@@ -161,7 +163,7 @@ func normalizeImageSizeBreakdown(in map[string]int) map[string]int {
 		return nil
 	}
 	out := make(map[string]int, len(in))
-	for _, tier := range []string{domain.ImageBillingSize1K, domain.ImageBillingSize2K, domain.ImageBillingSize4K} {
+	for _, tier := range []string{domain.ImageBillingSize1K, domain.ImageBillingSize2K, domain.ImageBillingSize4K, domain.ImageBillingSize8K} {
 		if count := in[tier]; count > 0 {
 			out[tier] = count
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -59,15 +60,15 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 
 		message := openAICompatFailedResponseMessage(finalResponse)
 		accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payload, upstreamModel)
-		if openAIStreamFailedEventShouldFailover(payload, message) {
+		if openAIResponseFailureShouldFailover(payload, message) {
 			return nil, s.compatStreamFailover(c, account, requestID, payload, message, resp.Header, accountBlocked)
 		}
-		message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payload, message)
 		// response.failed 到达在 HTTP 200 SSE 流上，无真实 HTTP 错误码；统一走语义
 		// 状态推断 + body 归一化（与 /v1/responses 路径一致），使按错误码配置的规则可命中。
 		if status, errType, errMsg, matched := applyOpenAIStreamFailedErrorPassthroughRule(
 			c, account.Platform, payload, message,
 		); matched {
+			message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payload, message)
 			if errMsg == "" {
 				errMsg = message
 			}
@@ -75,6 +76,13 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 			writeChatCompletionsError(c, status, errType, errMsg)
 			return nil, fmt.Errorf("upstream response failed (passthrough): %s", errMsg)
 		}
+		if isOpenAIStreamDeterministicClientError(payload, message) {
+			_, _, msg := s.markClientTerminal(c, account, payload, message)
+			ops.MarkResponseCommitted(c)
+			writeChatCompletionsError(c, http.StatusBadRequest, gatewayprotocol.OpenAIUpstreamClientErrorFallbackType, msg)
+			return nil, fmt.Errorf("upstream response failed: %s", msg)
+		}
+		message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payload, message)
 		writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", message)
 		return nil, fmt.Errorf("upstream response failed: %s", message)
 	}

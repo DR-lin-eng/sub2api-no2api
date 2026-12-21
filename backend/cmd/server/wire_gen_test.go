@@ -7,6 +7,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -129,6 +130,6 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 	)
 
 	require.NotPanics(t, func() {
-		cleanup()
+		cleanup.Cleanup()
 	})
 }

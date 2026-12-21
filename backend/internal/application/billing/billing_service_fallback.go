@@ -80,6 +80,7 @@ func (s *BillingService) initFallbackPricing() {
 	s.initClaude55FallbackPricing()
 	s.initClaude52FallbackPricing()
 
+	s.fallbackPrices["gemini-nano-banana-3"] = &domain.ModelPricing{InputPricePerToken: 1.5e-6, OutputPricePerToken: 7.5e-6, ImageOutputPricePerToken: 30e-6}
 	// Gemini 3.1 Pro
 	s.fallbackPrices["gemini-3.1-pro"] = &domain.ModelPricing{
 		InputPricePerToken:         2e-6,   // $2 per MTok

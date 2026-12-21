@@ -272,12 +272,17 @@ func (h *SystemHandler) RestartService(c *gin.Context) {
 		// This ensures the client receives the success response before the service restarts
 		go func() {
 			// Wait a moment to ensure the response is sent
-			time.Sleep(500 * time.Millisecond)
+			if sysutil.HasSupervisorReload() {
+				time.Sleep(100 * time.Millisecond)
+			} else {
+				time.Sleep(500 * time.Millisecond)
+			}
 			sysutil.RestartServiceAsync()
 		}()
 		succeeded = true
 		return gin.H{
 			"message":      "Service restart initiated",
+			"boot_id":      sysutil.BootID(),
 			"operation_id": lock.OperationID(),
 		}, nil
 	})

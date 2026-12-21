@@ -11,6 +11,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -133,6 +134,9 @@ func applyOpenAIStreamFailedErrorPassthroughRule(
 	}
 	ruleBody := openAIStreamFailedEventPassthroughBody(payload, failedMessage)
 	upstreamStatus := OpenAIStreamFailedEventSemanticStatus(payload, failedMessage)
+	if upstreamStatus == 502 && isOpenAIStreamDeterministicClientError(payload, failedMessage) {
+		upstreamStatus = 400
+	}
 	return errorpolicy.ApplyErrorPassthroughRule(
 		c,
 		platform,
@@ -241,6 +245,9 @@ func openAIStreamFailedEventShouldFailover(payload []byte, message string) bool 
 	if gatewayprotocol.IsOpenAITransientProcessingError(http.StatusBadRequest, message, payload) {
 		return true
 	}
+	if isOpenAIStreamDeterministicClientError(payload, message) {
+		return false
+	}
 	code := strings.ToLower(strings.TrimSpace(gjson.GetBytes(payload, "response.error.code").String()))
 	if code == "" {
 		code = strings.ToLower(strings.TrimSpace(gjson.GetBytes(payload, "error.code").String()))
@@ -294,7 +301,7 @@ func openAIResponseFailureShouldFailover(payload []byte, message string) bool {
 		// A generic type:error event is used by several compatible upstreams as
 		// ordinary stream data. Only explicit transient/capacity signals in this
 		// envelope are safe to reinterpret as an account failover.
-		return openAIStreamFailureIsExplicitlyRetryable(payload, message)
+		return openAIStreamErrorEventShouldFailover(payload, message)
 	}
 	return openAIStreamFailedEventShouldFailover(payload, message)
 }
@@ -313,4 +320,20 @@ func openAIStreamFailedEventRetryableOnSameAccountWithHeaders(account *domain.Ac
 	semanticStatus := OpenAIStreamFailedEventSemanticStatus(payload, message)
 	return account.IsPoolModeRetryableStatus(semanticStatus) ||
 		gatewayprotocol.IsOpenAITransientProcessingError(http.StatusBadRequest, message, payload)
+}
+
+func openAIStreamErrorEventShouldFailover(payload []byte, message string) bool {
+	if _, policy := openAIUpstreamPolicyErrorDetails(payload); policy || gatewayprotocol.IsOpenAIContextWindowError(message, payload) {
+		return false
+	}
+	if hasAlphaSearchAccountStateCode(payload) {
+		return true
+	}
+	switch OpenAIStreamFailedEventSemanticStatus(payload, message) {
+	case 401, 429, 529:
+		return true
+	case 403:
+		return false
+	}
+	return openAIStreamFailureIsExplicitlyRetryable(payload, message) || hasOpenAIStreamTransientRetryMarker(strings.ToLower(message))
 }

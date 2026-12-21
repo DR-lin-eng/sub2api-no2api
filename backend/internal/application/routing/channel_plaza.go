@@ -400,7 +400,7 @@ func plazaImageDisplayPricing(p *domain.ChannelModelPricing, g *domain.Group) *d
 	if p == nil || g == nil || p.BillingMode != domain.BillingModeImage {
 		return p
 	}
-	if g.ImagePrice1K == nil && g.ImagePrice2K == nil && g.ImagePrice4K == nil {
+	if g.ImagePrice1K == nil && g.ImagePrice2K == nil && g.ImagePrice4K == nil && g.ImagePrice8K == nil {
 		return p
 	}
 
@@ -411,6 +411,9 @@ func plazaImageDisplayPricing(p *domain.ChannelModelPricing, g *domain.Group) *d
 				return interval.PerRequestPrice
 			}
 		}
+		if label == "8K" {
+			return nil
+		}
 		return p.PerRequestPrice
 	}
 	tiers := []struct {
@@ -420,6 +423,7 @@ func plazaImageDisplayPricing(p *domain.ChannelModelPricing, g *domain.Group) *d
 		{label: "1K", groupPrice: g.ImagePrice1K},
 		{label: "2K", groupPrice: g.ImagePrice2K},
 		{label: "4K", groupPrice: g.ImagePrice4K},
+		{label: "8K", groupPrice: g.ImagePrice8K},
 	}
 
 	clone := *p

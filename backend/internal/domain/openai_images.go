@@ -10,6 +10,7 @@ import (
 type OpenAIImagesCapability string
 
 const (
+	OpenAIImagesCapabilityAPIKey    OpenAIImagesCapability = "images-apikey"
 	OpenAIImagesCapabilityBasic     OpenAIImagesCapability = "images-basic"
 	OpenAIImagesCapabilityNative    OpenAIImagesCapability = "images-native"
 	OpenAIImagesCapabilityForcedAPI OpenAIImagesCapability = "images-forced-api"

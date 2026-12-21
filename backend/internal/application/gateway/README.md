@@ -43,3 +43,5 @@
 `codex_video_read_*.go` 负责直连 OAuth 服务端视频桥接、候选筛选和轮次响应。API Key 视频中继由 `codex_video_read_apikey_files.go` 管理上游文件生命周期，`codex_video_read_apikey_relay.go` 负责策略、单次推理和用量交接。`openai_turn_billing.go` 按轮次定价，仍只提交一次结算。原生客户端视频工具走标准 Responses API Key 路径。参见[视频理解](../../../../docs/VIDEO_UNDERSTANDING.md)。
 
 `openai_pinned_models.go` 在显式分组配置下按序合并目录，`openai_claude_catalog.go` 在 Anthropic 及组合目录中按可路由模型交集声明图像能力。
+
+`openai_terminal_client_error.go` 判断 HTTP 200 流中的确定性请求错误，并按响应提交状态处理。Gemini 图片模型走 `openai_images.go` 的 API Key 中继，调度时和转发前分别检查最终映射。

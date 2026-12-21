@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/securityaudit"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 
 	"github.com/gin-gonic/gin"
 )
@@ -273,4 +275,9 @@ func NewOpenAIGatewayHandler(
 		opsService.SetImageConcurrencySnapshotProvider(h.imageLimiter.Snapshot)
 	}
 	return h
+}
+
+func skipOpenAIHTTPAccountReport(c *gin.Context, err error) bool {
+	var fast *gatewaycore.OpenAIFastBlockedError
+	return err != nil && (ops.IsClientRequestError(c) || ops.HasOpsClientBusinessLimited(c) || openaivideo.IsAccountNeutralError(err) || gatewaycore.IsReasoningEffortPolicyDenied(err) || errors.As(err, &fast))
 }

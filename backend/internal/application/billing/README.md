@@ -13,3 +13,5 @@
 跨渠道、网关与定价的组合测试暂留兼容门面包，定价和配额的独立单元测试位于本目录。
 
 统一费用入口保留在 `billing_service.go`。`billing_service_fallback.go` 和 `_pricing.go` 管理回退价卡与查询，`_tokens.go`、`_cache.go`、`_tier.go` 和 `_policy.go` 处理令牌、缓存、档位及长上下文。按次和多媒体计算分别见 `_request.go` 与 `_media.go`。
+
+Nano Banana 3 的分辨率单价在 `billing_service_media.go`，离线 token 价格在 `billing_service_fallback.go`。显式 8K 组价可以为零，未设置时回退到模型单价。

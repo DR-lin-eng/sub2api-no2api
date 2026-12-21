@@ -861,15 +861,15 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 		}
 		message := openAICompatFailedResponseMessage(finalResponse)
 		accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payload, upstreamModel)
-		if openAIStreamFailedEventShouldFailover(payload, message) {
+		if openAIResponseFailureShouldFailover(payload, message) {
 			return nil, s.compatStreamFailover(c, account, requestID, payload, message, resp.Header, accountBlocked)
 		}
-		message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payload, message)
 		// 统一走语义状态推断 + body 归一化（与 /v1/responses 路径一致），
 		// 使按错误码配置的透传规则可命中。
 		if status, errType, errMsg, matched := applyOpenAIStreamFailedErrorPassthroughRule(
 			c, account.Platform, payload, message,
 		); matched {
+			message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payload, message)
 			if errMsg == "" {
 				errMsg = message
 			}
@@ -877,6 +877,13 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 			writeAnthropicError(c, status, errType, errMsg)
 			return nil, fmt.Errorf("upstream response failed (passthrough): %s", errMsg)
 		}
+		if isOpenAIStreamDeterministicClientError(payload, message) {
+			_, _, msg := s.markClientTerminal(c, account, payload, message)
+			ops.MarkResponseCommitted(c)
+			writeAnthropicError(c, http.StatusBadRequest, gatewayprotocol.OpenAIUpstreamClientErrorFallbackType, msg)
+			return nil, fmt.Errorf("upstream response failed: %s", msg)
+		}
+		message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payload, message)
 		writeAnthropicError(c, http.StatusBadGateway, "api_error", message)
 		return nil, fmt.Errorf("upstream response failed: %s", message)
 	}
@@ -2155,6 +2162,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 					markOpenAITerminalSafety(timingContext, gjson.Get(payload, "type").Str, []byte(payload), requestID)
 					var event apicompat.ResponsesStreamEvent
 					if err := jsonx.Unmarshal([]byte(payload), &event); err == nil {
+						normalizeCompatTerminal(&event, payload)
 						acc.ProcessEvent(&event)
 						if observer != nil && event.Response != nil {
 							observer.Observe(event.Response.Model, isOpenAICompatResponsesTerminalEvent(event.Type))
@@ -2211,6 +2219,7 @@ func (s *OpenAIGatewayService) readOpenAICompatBufferedTerminalForAccount(
 				continue
 			}
 
+			normalizeCompatTerminal(&event, payload)
 			acc.ProcessEvent(&event)
 			if observer != nil && event.Response != nil {
 				observer.Observe(event.Response.Model, isOpenAICompatResponsesTerminalEvent(event.Type))
@@ -2459,23 +2468,31 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				// two model streams together. Surface a proper Anthropic error event
 				// instead of returning a failover error that the handler cannot retry.
 				accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payloadBytes, upstreamModel)
-				if !clientOutputStarted && openAIStreamFailedEventShouldFailover(payloadBytes, message) {
+				if !clientOutputStarted && openAIResponseFailureShouldFailover(payloadBytes, message) {
 					streamFailoverErr = s.compatStreamFailover(c, account, requestID, payloadBytes, message, resp.Header, accountBlocked)
 					return true
 				}
-				message = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payloadBytes, message)
-				errStatus, errType, errMsg := http.StatusBadGateway, "api_error", message
+				errStatus, errType := http.StatusBadGateway, "api_error"
+				var errMsg string
 				// 统一走语义状态推断 + body 归一化（与 /v1/responses 路径一致），
 				// 使按错误码配置的透传规则可命中。
 				if status, et, em, matched := applyOpenAIStreamFailedErrorPassthroughRule(
 					c, account.Platform, payloadBytes, message,
 				); matched {
+					errMsg = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payloadBytes, message)
 					if em == "" {
 						em = errMsg
 					}
 					errStatus, errType, errMsg = status, et, em
 					ops.MarkResponseCommitted(c)
+				} else if isOpenAIStreamDeterministicClientError(payloadBytes, message) {
+					_, _, msg := s.markClientTerminal(c, account, payloadBytes, message)
+					errStatus, errType, errMsg = http.StatusBadRequest, gatewayprotocol.OpenAIUpstreamClientErrorFallbackType, msg
+					ops.MarkResponseCommitted(c)
+				} else {
+					errMsg = s.recordOpenAIStreamUpstreamError(c, account, false, requestID, "http_error", payloadBytes, message)
 				}
+
 				if !clientDisconnected {
 					if !clientOutputStarted {
 						writeAnthropicError(c, errStatus, errType, errMsg)

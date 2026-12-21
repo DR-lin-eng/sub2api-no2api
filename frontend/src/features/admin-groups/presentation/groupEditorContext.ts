@@ -64,6 +64,7 @@ export interface GroupEditorFormState {
   image_price_1k: number | string | null;
   image_price_2k: number | string | null;
   image_price_4k: number | string | null;
+  image_price_8k: number | string | null;
   video_rate_independent: boolean;
   video_rate_multiplier: number | string;
   video_price_480p: number | string | null;

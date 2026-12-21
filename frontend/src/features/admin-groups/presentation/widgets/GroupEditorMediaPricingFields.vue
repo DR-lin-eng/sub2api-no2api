@@ -87,13 +87,13 @@ const { form, imageFinalPricePreview, videoFinalPricePreview } = props.context;
       />
     </div>
     <template v-if="supportsGroupImagePricingPlatform(form.platform)">
-      <div class="grid grid-cols-3 gap-3">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div>
           <label class="input-label">1K ($)</label>
           <input
             v-model.number="form.image_price_1k"
             type="number"
-            step="0.001"
+            step="0.0001"
             min="0"
             class="input"
             :placeholder="getImagePricePlaceholder(form.platform, 'image_price_1k')"
@@ -104,7 +104,7 @@ const { form, imageFinalPricePreview, videoFinalPricePreview } = props.context;
           <input
             v-model.number="form.image_price_2k"
             type="number"
-            step="0.001"
+            step="0.0001"
             min="0"
             class="input"
             :placeholder="getImagePricePlaceholder(form.platform, 'image_price_2k')"
@@ -115,10 +115,21 @@ const { form, imageFinalPricePreview, videoFinalPricePreview } = props.context;
           <input
             v-model.number="form.image_price_4k"
             type="number"
-            step="0.001"
+            step="0.0001"
             min="0"
             class="input"
             :placeholder="getImagePricePlaceholder(form.platform, 'image_price_4k')"
+          />
+        </div>
+        <div>
+          <label class="input-label">8K ($)</label>
+          <input
+            v-model.number="form.image_price_8k"
+            type="number"
+            step="0.0001"
+            min="0"
+            class="input"
+            :placeholder="getImagePricePlaceholder(form.platform, 'image_price_8k')"
           />
         </div>
       </div>
@@ -129,7 +140,7 @@ const { form, imageFinalPricePreview, videoFinalPricePreview } = props.context;
         <div class="mb-1 font-medium">
           {{ t(imagePricingI18nKey(form.platform, "finalPricePreview")) }}
         </div>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div v-for="item in imageFinalPricePreview" :key="item.label">
             {{ item.label }}: {{ item.value }}
           </div>

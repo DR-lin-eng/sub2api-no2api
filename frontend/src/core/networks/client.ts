@@ -12,7 +12,7 @@ import {
   shouldMarkAdminUIRequest,
   shouldMarkUserUIRequest,
 } from './adminUIRequest'
-import { getAPIBaseURL } from './url'
+import { buildGatewayUrl, getAPIBaseURL } from './url'
 import {
   getAccessToken,
   clearTokenMemory
@@ -24,6 +24,11 @@ export { buildApiUrl, buildGatewayUrl } from './url'
 // Explicit gateway downloads use the supplied Key, without browser session auth.
 declare module 'axios' {
   interface AxiosRequestConfig { gatewayCredential?: boolean }
+}
+
+// Health probes use the configured gateway origin without session headers or retries.
+export function probeGatewayHealth(signal: AbortSignal): Promise<Response> {
+  return fetch(buildGatewayUrl('/health'), { cache: 'no-store', credentials: 'omit', signal })
 }
 
 // ==================== Axios Instance Configuration ====================

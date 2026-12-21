@@ -626,3 +626,59 @@ func TestGatewayServiceRecordUsage_ReasoningEffortNil(t *testing.T) {
 	require.NotNil(t, usageRepo.lastLog)
 	require.Nil(t, usageRepo.lastLog.ReasoningEffort)
 }
+
+func TestGatewayServiceRecordUsage_IndependentImageRateExcludesPeak(t *testing.T) {
+	groupID := int64(902)
+	usageRepo := &testutil.OpenAIRecordUsageLogRepoStub{Inserted: true}
+	userRepo := &openAIRecordUsageUserRepoStub{}
+	svc := newGatewayRecordUsageServiceForTest(usageRepo, userRepo, &openAIRecordUsageSubRepoStub{})
+	svc.resolver = nilcontract.Normalize[GatewayModelPricingResolver](newOpenAITokenImageChannelPricingResolverForTest(t, groupID, "gemini-image"))
+
+	err := svc.RecordUsage(context.Background(), &RecordUsageInput{
+		Result: &domain.ForwardResult{
+			RequestID:  "gateway_peak_image_tokens",
+			Model:      "gemini-image",
+			ImageCount: 1,
+			Usage: domain.ClaudeUsage{
+				InputTokens:       1000,
+				OutputTokens:      600,
+				ImageOutputTokens: 100,
+			},
+			Duration: time.Second,
+		},
+		APIKey: &domain.APIKey{
+			ID:      802,
+			GroupID: i64p(groupID),
+			Group: &domain.Group{
+				ID:                   groupID,
+				RateMultiplier:       1.0,
+				SubscriptionType:     domain.SubscriptionTypeSubscription,
+				ImageRateIndependent: true, ImageRateMultiplier: 0.25,
+				PeakRateEnabled:    true,
+				PeakStart:          "00:00",
+				PeakEnd:            "23:59",
+				PeakRateMultiplier: 3.0,
+			},
+		},
+		User:    &domain.User{ID: 602},
+		Account: &domain.Account{ID: 702},
+		// The peak window excludes 23:59, so do not depend on the wall clock.
+		PricingAt: time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC),
+	})
+
+	require.NoError(t, err)
+	require.NotNil(t, usageRepo.LastLog)
+	require.NotNil(t, usageRepo.LastLog.BillingMode)
+	require.Equal(t, string(domain.BillingModeToken), *usageRepo.LastLog.BillingMode)
+	require.Equal(t, 0.25, usageRepo.LastLog.RateMultiplier)
+
+	textInput := 1000 * 3e-6
+	textOutput := 500 * 15e-6
+	imageOutput := 100 * 15e-6
+	expectedActual := (textInput+textOutput)*3.0 + imageOutput*0.25
+
+	require.InDelta(t, textInput+textOutput+imageOutput, usageRepo.LastLog.TotalCost, 1e-12)
+	require.InDelta(t, imageOutput, usageRepo.LastLog.ImageOutputCost, 1e-12)
+	require.InDelta(t, expectedActual, usageRepo.LastLog.ActualCost, 1e-12)
+	require.InDelta(t, expectedActual, userRepo.lastAmount, 1e-12)
+}

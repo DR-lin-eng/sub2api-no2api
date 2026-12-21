@@ -14,6 +14,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -71,7 +72,7 @@ func (s *OpenAIGatewayService) handleOpenAINonStreamingFailureEnvelope(
 			message = openAIReplayUnsafeTransientFailureMessage
 		}
 	}
-	return s.writeOpenAINonStreamingProtocolError(resp, c, message)
+	return s.writeOpenAINonStreamingProtocolError(resp, c, account, failurePayload, message)
 }
 
 func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string, clientOutputStarted bool) ([]byte, bool) {
@@ -190,7 +191,11 @@ func StripOpenAISafetyReviewDetails(payload []byte, eventType string) []byte {
 	return cleaned
 }
 
-func (s *OpenAIGatewayService) writeOpenAINonStreamingProtocolError(resp *http.Response, c *gin.Context, message string) error {
+func (s *OpenAIGatewayService) writeOpenAINonStreamingProtocolError(resp *http.Response, c *gin.Context, account *domain.Account, payload []byte, message string) error {
+	if isOpenAIStreamDeterministicClientError(payload, message) {
+		return s.writeTerminalClientError(resp, c, account, payload, message)
+	}
+	message = s.cleanTerminalField(c, account, message)
 	message = upstreamerror.SanitizeUpstreamErrorMessage(strings.TrimSpace(message))
 	if message == "" {
 		message = "Upstream returned an invalid non-streaming response"

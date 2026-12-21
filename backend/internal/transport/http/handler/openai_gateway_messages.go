@@ -450,7 +450,11 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 					)
 					return
 				}
-				h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(currentRoutingModel), false, nil, reqStream)
+
+				if !skipOpenAIHTTPAccountReport(c, err) {
+					h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(currentRoutingModel), false, nil, reqStream)
+				}
+
 				wroteFallback := h.ensureAnthropicErrorResponse(c, streamStarted)
 				reqLog.Warn("openai_messages.forward_failed",
 					zap.Int64("account_id", account.ID),
@@ -460,10 +464,12 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 				return
 			}
 		}
-		if result != nil {
-			h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(currentRoutingModel), true, openAIFirstTokenForTTFT(result, false), reqStream)
-		} else {
-			h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(currentRoutingModel), true, nil, reqStream)
+		if !ops.IsClientRequestError(c) {
+			if result != nil {
+				h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(currentRoutingModel), true, openAIFirstTokenForTTFT(result, false), reqStream)
+			} else {
+				h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(currentRoutingModel), true, nil, reqStream)
+			}
 		}
 
 		userAgent := c.GetHeader("User-Agent")

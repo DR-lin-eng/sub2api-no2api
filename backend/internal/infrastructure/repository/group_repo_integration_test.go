@@ -13,6 +13,7 @@ import (
 	dbent "github.com/DR-lin-eng/sub2api-no2api/ent"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
+
 	"github.com/stretchr/testify/suite"
 )
 
@@ -1090,4 +1091,18 @@ func (s *GroupRepoSuite) TestDelete_SoftDeletedGroup_lockForUpdate() {
 	_, err = s.repo.GetByID(s.ctx, group.ID)
 	s.Require().Error(err, "should fail to get soft-deleted group")
 	s.Require().ErrorIs(err, service.ErrGroupNotFound)
+}
+
+func (s *GroupRepoSuite) TestImage8KPriceRoundtrip() {
+	value := 0.1234
+	group := &service.Group{Name: "test-image-8k", Platform: service.PlatformGemini, RateMultiplier: 1, Status: service.StatusActive, SubscriptionType: service.SubscriptionTypeStandard, ImagePrice8K: &value}
+	s.Require().NoError(s.repo.Create(s.ctx, group))
+	for _, price := range []*float64{&value, new(float64), nil} {
+		group.ImagePrice8K = price
+		s.Require().NoError(s.repo.Update(s.ctx, group))
+		got, err := s.repo.GetByID(s.ctx, group.ID)
+		s.Require().NoError(err)
+		s.Require().Equal(price, got.ImagePrice8K)
+		s.Require().Nil(got.ImagePrice4K)
+	}
 }

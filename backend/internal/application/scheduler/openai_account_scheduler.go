@@ -287,7 +287,7 @@ func (s *DefaultOpenAIAccountScheduler) IsAccountRequestCompatibleReason(ctx con
 	}) {
 		return false, "shadow_parent_unhealthy"
 	}
-	if req.RequestedModel != "" && !domain.SupportsOpenAIRequestModel(account, req.RequestedModel, OpenAIRequestModelForSupport(ctx, req.RequestedModel), req.RequireCompact) {
+	if req.RequestedModel != "" && !SupportsOpenAIRequestModel(ctx, account, req.RequestedModel, req.RequireCompact) {
 		return false, "model_not_supported"
 	}
 	if req.GroupID != nil && s != nil && s.service != nil &&
@@ -428,4 +428,17 @@ type OpenAIAccountConcurrencyReader interface {
 	GetAccountWaitingCount(context.Context, int64) (int, error)
 	GetAccountsLoadBatch(context.Context, []domain.AccountWithConcurrency) (map[int64]*domain.AccountLoadInfo, error)
 	GetAccountsLoadBatchFresh(context.Context, []domain.AccountWithConcurrency) (map[int64]*domain.AccountLoadInfo, error)
+}
+
+// SupportsOpenAIRequestModel checks the effective account mapping before a sticky
+// or load-balanced selection can occupy a slot. Only /images has this relay rule.
+func SupportsOpenAIRequestModel(ctx context.Context, account *domain.Account, requested string, compact bool) bool {
+	routed := OpenAIRequestModelForSupport(ctx, requested)
+	if !domain.SupportsOpenAIRequestModel(account, requested, routed, compact) {
+		return false
+	}
+	if account.Type == domain.AccountTypeAPIKey || !gatewayprotocol.OpenAIImagesEndpointFromContext(ctx) {
+		return true
+	}
+	return !gatewayprotocol.IsGeminiImageOutputModel(requested) && !gatewayprotocol.IsGeminiImageOutputModel(routed) && !gatewayprotocol.IsGeminiImageOutputModel(account.GetMappedModel(routed))
 }

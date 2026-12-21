@@ -256,6 +256,7 @@ export function useEditGroupController({
     editForm.image_price_1k = group.image_price_1k;
     editForm.image_price_2k = group.image_price_2k;
     editForm.image_price_4k = group.image_price_4k;
+    editForm.image_price_8k = group.image_price_8k ?? null;
     editForm.video_rate_independent = group.video_rate_independent ?? false;
     editForm.video_rate_multiplier = group.video_rate_multiplier ?? 1;
     editForm.video_price_480p = group.video_price_480p;
@@ -464,10 +465,12 @@ export function useEditGroupController({
         payload.image_price_1k = emptyPriceToClear(payload.image_price_1k);
         payload.image_price_2k = emptyPriceToClear(payload.image_price_2k);
         payload.image_price_4k = emptyPriceToClear(payload.image_price_4k);
+        payload.image_price_8k = emptyPriceToClear(payload.image_price_8k);
       } else {
         payload.image_price_1k = -1;
         payload.image_price_2k = -1;
         payload.image_price_4k = -1;
+        payload.image_price_8k = -1;
       }
       // 只有 Grok 使用分组级视频价；multimodal 等分组必须逐个模型定义价格，
       // 因此保存时清空分组级视频价，避免历史值被当作兜底价留在库里。

@@ -34,6 +34,11 @@ func setRuntimeDefaults() {
 	viper.SetDefault("deployment.rollout_verify_heartbeats", 2)
 
 	// Server
+	viper.SetDefault("server.graceful_reload_enabled", false)
+	viper.SetDefault("server.shutdown_drain_seconds", 0)
+	viper.SetDefault("server.shutdown_timeout_seconds", 5)
+	viper.SetDefault("server.graceful_reload_timeout_seconds", 600)
+	viper.SetDefault("gateway.scheduling.skip_startup_slot_cleanup", false)
 	viper.SetDefault("server.host", "0.0.0.0")
 	viper.SetDefault("server.port", 8080)
 	viper.SetDefault("server.mode", "release")

@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
-
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
+
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -926,6 +926,23 @@ func TestExtractGeminiUsage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGeminiUsageCountersKeepPartialCumulativeFrames(t *testing.T) {
+	var counters gatewayprotocol.GeminiUsageCounters
+	first := counters.Observe([]byte(`{"usageMetadata":{"promptTokenCount":13,"cachedContentTokenCount":3,"candidatesTokenCount":4,"thoughtsTokenCount":1,"candidatesTokensDetails":[{"modality":"IMAGE","tokenCount":3}]}}`))
+	require.NotNil(t, first)
+	second := counters.Observe([]byte(`{"usage_metadata":{"candidates_token_count":9,"prompt_token_count":null}}`))
+	require.NotNil(t, second)
+	require.Equal(t, 10, second.InputTokens)
+	require.Equal(t, 10, second.OutputTokens)
+	require.Equal(t, 3, second.CacheReadInputTokens)
+	require.Equal(t, 3, second.ImageOutputTokens)
+	corrected := counters.Observe([]byte(`{"usageMetadata":{"cachedContentTokenCount":0,"thoughtsTokenCount":0}}`))
+	require.NotNil(t, corrected)
+	require.Equal(t, 13, corrected.InputTokens)
+	require.Equal(t, 9, corrected.OutputTokens)
+	require.Zero(t, corrected.CacheReadInputTokens)
 }
 
 func TestEstimateGeminiCountTokens(t *testing.T) {

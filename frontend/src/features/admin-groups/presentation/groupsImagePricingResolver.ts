@@ -29,7 +29,7 @@ export const videoPricingI18nKey = (key: string): string =>
 export const supportsDefaultVideoPriceFallback = (platform: string): boolean =>
   platform === "grok";
 
-type ImagePricingTierKey = "image_price_1k" | "image_price_2k" | "image_price_4k";
+type ImagePricingTierKey = "image_price_1k" | "image_price_2k" | "image_price_4k" | "image_price_8k";
 type VideoPricingTierKey =
   | "video_price_480p"
   | "video_price_720p"
@@ -42,11 +42,13 @@ const defaultImagePricePlaceholders: Record<
   default: {
     image_price_1k: "0.134",
     image_price_2k: "0.201",
+    image_price_8k: "",
     image_price_4k: "0.268",
   },
   grok: {
     image_price_1k: "0.02",
     image_price_2k: "0.02",
+    image_price_8k: "",
     image_price_4k: "0.02",
   },
 };

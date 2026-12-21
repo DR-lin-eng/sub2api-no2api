@@ -24,6 +24,7 @@ import (
 	appcatalog "github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
@@ -212,11 +213,18 @@ func (s *OpenAIGatewayService) ParseOpenAIImagesRequest(c *gin.Context, body []b
 	}
 
 	applyOpenAIImagesDefaults(req)
+	if platform, _ := routing.ResolvedTargetPlatformFromContext(c.Request.Context()); platform == domain.PlatformOpenAI {
+		if mapped, ok := routing.ResolvedUpstreamModelFromContext(c.Request.Context()); ok && gatewayprotocol.IsGeminiImageOutputModel(mapped) {
+			req.Model = mapped
+		}
+	}
 	if err := parseAndValidateOpenAIImages26Options(req); err != nil {
 		return nil, err
 	}
-	if err := s.validateOpenAIImagesModel(c.Request.Context(), req.Model); err != nil {
-		return nil, err
+	if !gatewayprotocol.IsGeminiImageOutputModel(req.Model) {
+		if err := s.validateOpenAIImagesModel(c.Request.Context(), req.Model); err != nil {
+			return nil, err
+		}
 	}
 	if err := validateOpenAIImagesResponseFormat(req.ResponseFormat); err != nil {
 		return nil, err
@@ -677,7 +685,17 @@ func normalizeOpenAIImagesEndpointPath(path string) string {
 	}
 }
 
+func (req *OpenAIImagesRequest) RequiredCapabilityForModel(model string) domain.OpenAIImagesCapability {
+	if gatewayprotocol.IsGeminiImageOutputModel(model) {
+		return domain.OpenAIImagesCapabilityAPIKey
+	}
+	return req.RequiredCapability
+}
+
 func classifyOpenAIImagesCapability(req *OpenAIImagesRequest) domain.OpenAIImagesCapability {
+	if req != nil && gatewayprotocol.IsGeminiImageOutputModel(req.Model) {
+		return domain.OpenAIImagesCapabilityAPIKey
+	}
 	if req == nil {
 		return domain.OpenAIImagesCapabilityNative
 	}
@@ -746,6 +764,12 @@ func (s *OpenAIGatewayService) ForwardImages(
 	if parsed == nil {
 		return nil, fmt.Errorf("parsed images request is required")
 	}
+	if account.Type != domain.AccountTypeAPIKey {
+		model := gatewayprotocol.FirstNonEmptyString(channelMappedModel, parsed.Model)
+		if gatewayprotocol.IsGeminiImageOutputModel(parsed.Model) || gatewayprotocol.IsGeminiImageOutputModel(model) || gatewayprotocol.IsGeminiImageOutputModel(account.GetMappedModel(model)) {
+			return nil, fmt.Errorf("images endpoint requires an image model compatible with this account")
+		}
+	}
 	switch account.Type {
 	case domain.AccountTypeAPIKey:
 		return s.forwardOpenAIImagesAPIKey(ctx, c, account, body, parsed, channelMappedModel)
@@ -780,12 +804,16 @@ func (s *OpenAIGatewayService) forwardOpenAIImagesAPIKey(
 	if mapped := strings.TrimSpace(channelMappedModel); mapped != "" {
 		requestModel = mapped
 	}
-	if err := s.validateOpenAIImagesModel(ctx, clientModel); err != nil {
-		return nil, err
+	if !gatewayprotocol.IsGeminiImageOutputModel(clientModel) {
+		if err := s.validateOpenAIImagesModel(ctx, clientModel); err != nil {
+			return nil, err
+		}
 	}
 	upstreamModel := account.GetMappedModel(requestModel)
-	if err := s.validateOpenAIImagesMappedModel(ctx, upstreamModel, clientModel, requestModel); err != nil {
-		return nil, err
+	if !gatewayprotocol.IsGeminiImageOutputModel(upstreamModel) {
+		if err := s.validateOpenAIImagesMappedModel(ctx, upstreamModel, clientModel, requestModel); err != nil {
+			return nil, err
+		}
 	}
 	if err := validateOpenAIImages26Options(parsed, upstreamModel); err != nil {
 		return nil, err

@@ -22,11 +22,18 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
 
 func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.Context, account *domain.Account, originalModel string, action string, stream bool, body []byte) (*domain.ForwardResult, error) {
+	return s.forwardGemini(ctx, c, account, originalModel, action, stream, body, nil)
+}
+
+// A non-nil interaction ID destination selects the Interactions wire contract.
+// Both endpoints share transport, egress, retry budgets and account error policy.
+func (s *GeminiMessagesCompatService) forwardGemini(ctx context.Context, c *gin.Context, account *domain.Account, originalModel string, action string, stream bool, body []byte, interactionID *string) (*domain.ForwardResult, error) {
 	gatewayprotocol.BeginUpstreamResponseModelObservation(c)
 	beginGeminiImageOutputObservation(c)
 	startTime := time.Now()
@@ -41,24 +48,26 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, s.writeGoogleError(c, http.StatusBadRequest, "Request body is empty")
 	}
 
-	// 过滤掉 parts 为空的消息（Gemini API 不接受空 parts）
-	if filteredBody, err := gatewayprotocol.FilterEmptyPartsFromGeminiRequest(body); err == nil {
-		body = filteredBody
-	}
+	if interactionID == nil {
+		// 过滤掉 parts 为空的消息（Gemini API 不接受空 parts）
+		if filteredBody, err := gatewayprotocol.FilterEmptyPartsFromGeminiRequest(body); err == nil {
+			body = filteredBody
+		}
 
-	switch action {
-	case "generateContent", "streamGenerateContent", "countTokens":
-		// ok
-	default:
-		return nil, s.writeGoogleError(c, http.StatusNotFound, "Unsupported action: "+action)
-	}
+		switch action {
+		case "generateContent", "streamGenerateContent", "countTokens":
+			// ok
+		default:
+			return nil, s.writeGoogleError(c, http.StatusNotFound, "Unsupported action: "+action)
+		}
 
-	// Some Gemini upstreams validate tool call parts strictly; ensure any `functionCall` part includes a
-	// `thoughtSignature` to avoid frequent INVALID_ARGUMENT 400s.
-	body = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(body)
+		// Some Gemini upstreams validate tool call parts strictly; ensure any `functionCall` part includes a
+		// `thoughtSignature` to avoid frequent INVALID_ARGUMENT 400s.
+		body = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(body)
+	}
 
 	mappedModel := originalModel
-	if account.Type == domain.AccountTypeAPIKey || account.Type == domain.AccountTypeServiceAccount {
+	if interactionID != nil || account.Type == domain.AccountTypeAPIKey || account.Type == domain.AccountTypeServiceAccount {
 		mappedModel = account.GetMappedModel(originalModel)
 	}
 
@@ -80,88 +89,26 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	}
 	forceAIStudio := action == "countTokens"
 
-	var requestIDHeader string
 	var buildReq func(ctx context.Context) (*http.Request, string, error)
 
 	// cachedContentLocation is the location of the Vertex explicit cache the request references, if any.
 	var cachedContentLocation string
 
-	switch account.Type {
-	case domain.AccountTypeAPIKey:
-		buildReq = func(ctx context.Context) (*http.Request, string, error) {
-			apiKey := account.GetCredential("api_key")
-			if strings.TrimSpace(apiKey) == "" {
-				return nil, "", errors.New("gemini api_key not configured")
-			}
-
-			baseURL := account.GetGeminiBaseURL(geminicli.AIStudioBaseURL)
-			normalizedBaseURL, err := s.ValidateUpstreamBaseURL(baseURL)
-			if err != nil {
-				return nil, "", err
-			}
-
-			fullURL, err := BuildGeminiAIStudioModelActionURL(normalizedBaseURL, mappedModel, upstreamAction, useUpstreamStream)
-			if err != nil {
-				return nil, "", err
-			}
-
-			upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(body))
-			if err != nil {
-				return nil, "", err
-			}
-			upstreamReq.Header.Set("Content-Type", "application/json")
-			upstreamReq.Header.Set("x-goog-api-key", apiKey)
-			return upstreamReq, "x-request-id", nil
+	if interactionID != nil {
+		var err error
+		buildReq, err = s.interactionRequestBuilder(account, mappedModel, body)
+		if err != nil {
+			return nil, s.writeGoogleError(c, http.StatusBadRequest, err.Error())
 		}
-		requestIDHeader = "x-request-id"
-
-	case domain.AccountTypeOAuth:
-		buildReq = func(ctx context.Context) (*http.Request, string, error) {
-			if s.tokenProvider == nil {
-				return nil, "", errors.New("gemini token provider not configured")
-			}
-			accessToken, err := s.tokenProvider.GetAccessToken(ctx, account)
-			if err != nil {
-				return nil, "", err
-			}
-
-			projectID := strings.TrimSpace(account.GetCredential("project_id"))
-
-			// Two modes for OAuth:
-			// 1. With project_id -> Code Assist API (wrapped request)
-			// 2. Without project_id -> AI Studio API (direct OAuth, like API key but with Bearer token)
-			if projectID != "" && !forceAIStudio {
-				// Mode 1: Code Assist API
-				baseURL, err := s.ValidateUpstreamBaseURL(geminicli.GeminiCliBaseURL)
-				if err != nil {
-					return nil, "", err
-				}
-				fullURL := fmt.Sprintf("%s/v1internal:%s", strings.TrimRight(baseURL, "/"), upstreamAction)
-				if useUpstreamStream {
-					fullURL += "?alt=sse"
+	} else {
+		switch account.Type {
+		case domain.AccountTypeAPIKey:
+			buildReq = func(ctx context.Context) (*http.Request, string, error) {
+				apiKey := account.GetCredential("api_key")
+				if strings.TrimSpace(apiKey) == "" {
+					return nil, "", errors.New("gemini api_key not configured")
 				}
 
-				wrapped := map[string]any{
-					"model":   mappedModel,
-					"project": projectID,
-				}
-				var inner any
-				if err := json.Unmarshal(body, &inner); err != nil {
-					return nil, "", fmt.Errorf("failed to parse gemini request: %w", err)
-				}
-				wrapped["request"] = inner
-				wrappedBytes, _ := json.Marshal(wrapped)
-
-				upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(wrappedBytes))
-				if err != nil {
-					return nil, "", err
-				}
-				upstreamReq.Header.Set("Content-Type", "application/json")
-				upstreamReq.Header.Set("Authorization", "Bearer "+accessToken)
-				upstreamReq.Header.Set("User-Agent", geminicli.GeminiCLIUserAgent)
-				return upstreamReq, "x-request-id", nil
-			} else {
-				// Mode 2: AI Studio API with OAuth (like API key mode, but using Bearer token)
 				baseURL := account.GetGeminiBaseURL(geminicli.AIStudioBaseURL)
 				normalizedBaseURL, err := s.ValidateUpstreamBaseURL(baseURL)
 				if err != nil {
@@ -178,42 +125,109 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					return nil, "", err
 				}
 				upstreamReq.Header.Set("Content-Type", "application/json")
+				upstreamReq.Header.Set("x-goog-api-key", apiKey)
+				return upstreamReq, "x-request-id", nil
+			}
+
+		case domain.AccountTypeOAuth:
+			buildReq = func(ctx context.Context) (*http.Request, string, error) {
+				if s.tokenProvider == nil {
+					return nil, "", errors.New("gemini token provider not configured")
+				}
+				accessToken, err := s.tokenProvider.GetAccessToken(ctx, account)
+				if err != nil {
+					return nil, "", err
+				}
+
+				projectID := strings.TrimSpace(account.GetCredential("project_id"))
+
+				// Two modes for OAuth:
+				// 1. With project_id -> Code Assist API (wrapped request)
+				// 2. Without project_id -> AI Studio API (direct OAuth, like API key but with Bearer token)
+				if projectID != "" && !forceAIStudio {
+					// Mode 1: Code Assist API
+					baseURL, err := s.ValidateUpstreamBaseURL(geminicli.GeminiCliBaseURL)
+					if err != nil {
+						return nil, "", err
+					}
+					fullURL := fmt.Sprintf("%s/v1internal:%s", strings.TrimRight(baseURL, "/"), upstreamAction)
+					if useUpstreamStream {
+						fullURL += "?alt=sse"
+					}
+
+					wrapped := map[string]any{
+						"model":   mappedModel,
+						"project": projectID,
+					}
+					var inner any
+					if err := json.Unmarshal(body, &inner); err != nil {
+						return nil, "", fmt.Errorf("failed to parse gemini request: %w", err)
+					}
+					wrapped["request"] = inner
+					wrappedBytes, _ := json.Marshal(wrapped)
+
+					upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(wrappedBytes))
+					if err != nil {
+						return nil, "", err
+					}
+					upstreamReq.Header.Set("Content-Type", "application/json")
+					upstreamReq.Header.Set("Authorization", "Bearer "+accessToken)
+					upstreamReq.Header.Set("User-Agent", geminicli.GeminiCLIUserAgent)
+					return upstreamReq, "x-request-id", nil
+				} else {
+					// Mode 2: AI Studio API with OAuth (like API key mode, but using Bearer token)
+					baseURL := account.GetGeminiBaseURL(geminicli.AIStudioBaseURL)
+					normalizedBaseURL, err := s.ValidateUpstreamBaseURL(baseURL)
+					if err != nil {
+						return nil, "", err
+					}
+
+					fullURL, err := BuildGeminiAIStudioModelActionURL(normalizedBaseURL, mappedModel, upstreamAction, useUpstreamStream)
+					if err != nil {
+						return nil, "", err
+					}
+
+					upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(body))
+					if err != nil {
+						return nil, "", err
+					}
+					upstreamReq.Header.Set("Content-Type", "application/json")
+					upstreamReq.Header.Set("Authorization", "Bearer "+accessToken)
+					return upstreamReq, "x-request-id", nil
+				}
+			}
+
+		case domain.AccountTypeServiceAccount:
+			cachedContentLocation = gatewayprotocol.VertexCachedContentLocationInBody(body)
+			buildReq = func(ctx context.Context) (*http.Request, string, error) {
+				if s.tokenProvider == nil {
+					return nil, "", errors.New("gemini token provider not configured")
+				}
+				accessToken, err := s.tokenProvider.GetAccessToken(ctx, account)
+				if err != nil {
+					return nil, "", err
+				}
+
+				fullURL, err := vertexupstream.BuildVertexGeminiURL(account.VertexProjectID(), gatewayprotocol.VertexGeminiRequestLocation(account, mappedModel, cachedContentLocation), mappedModel, upstreamAction, useUpstreamStream)
+				if err != nil {
+					return nil, "", err
+				}
+
+				upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(body))
+				if err != nil {
+					return nil, "", err
+				}
+				upstreamReq.Header.Set("Content-Type", "application/json")
 				upstreamReq.Header.Set("Authorization", "Bearer "+accessToken)
 				return upstreamReq, "x-request-id", nil
 			}
+
+		default:
+			return nil, s.writeGoogleError(c, http.StatusBadGateway, "Unsupported account type: "+account.Type)
 		}
-		requestIDHeader = "x-request-id"
 
-	case domain.AccountTypeServiceAccount:
-		cachedContentLocation = gatewayprotocol.VertexCachedContentLocationInBody(body)
-		buildReq = func(ctx context.Context) (*http.Request, string, error) {
-			if s.tokenProvider == nil {
-				return nil, "", errors.New("gemini token provider not configured")
-			}
-			accessToken, err := s.tokenProvider.GetAccessToken(ctx, account)
-			if err != nil {
-				return nil, "", err
-			}
-
-			fullURL, err := vertexupstream.BuildVertexGeminiURL(account.VertexProjectID(), gatewayprotocol.VertexGeminiRequestLocation(account, mappedModel, cachedContentLocation), mappedModel, upstreamAction, useUpstreamStream)
-			if err != nil {
-				return nil, "", err
-			}
-
-			upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(body))
-			if err != nil {
-				return nil, "", err
-			}
-			upstreamReq.Header.Set("Content-Type", "application/json")
-			upstreamReq.Header.Set("Authorization", "Bearer "+accessToken)
-			return upstreamReq, "x-request-id", nil
-		}
-		requestIDHeader = "x-request-id"
-
-	default:
-		return nil, s.writeGoogleError(c, http.StatusBadGateway, "Unsupported account type: "+account.Type)
 	}
-
+	var requestIDHeader string
 	var resp *http.Response
 	// checkedPolicy 是循环内对当前 resp 的错误策略检查结果，未检查时为 nil。
 	var checkedPolicy *domain.ErrorPolicyResult
@@ -279,7 +293,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 				}
 				break
 			}
-			if resp.StatusCode == 429 {
+			if resp.StatusCode == 429 && attempt < maxAttempts {
 				s.handleGeminiUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody)
 			}
 			if attempt < maxAttempts {
@@ -520,6 +534,9 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, fmt.Errorf("gemini upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
 	}
 
+	if interactionID != nil {
+		return s.readInteraction(c, resp, account, requestID, originalModel, mappedModel, stream, body, startTime, interactionID)
+	}
 	var usage *domain.ClaudeUsage
 	var firstTokenMs *int
 	clientDisconnect, streamFinished := false, false
@@ -581,6 +598,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		Duration:                      time.Since(startTime),
 		FirstTokenMs:                  firstTokenMs,
 		ClientDisconnect:              clientDisconnect,
+		GeminiImageOutputObserved:     observedGeminiImageOutputs(c) > 0,
 		ImageCount:                    imageCount,
 		ImageSize:                     imageSize,
 		ImageInputSize:                imageInputSize,
@@ -726,20 +744,5 @@ func (s *GeminiMessagesCompatService) forwardAIStudioGETWithQuery(ctx context.Co
 }
 
 func (s *GeminiMessagesCompatService) extractImageInputSize(body []byte) string {
-	var req struct {
-		GenerationConfig *struct {
-			ImageConfig *struct {
-				ImageSize string `json:"imageSize"`
-			} `json:"imageConfig"`
-		} `json:"generationConfig"`
-	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		return ""
-	}
-
-	if req.GenerationConfig != nil && req.GenerationConfig.ImageConfig != nil {
-		return strings.TrimSpace(req.GenerationConfig.ImageConfig.ImageSize)
-	}
-
-	return ""
+	return gatewayprotocol.ExtractGeminiImageInputSize(body)
 }

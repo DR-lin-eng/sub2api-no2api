@@ -42,6 +42,7 @@ import (
 	tlsfingerprint "github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
 	upstreamerror "github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
 	urlvalidator "github.com/DR-lin-eng/sub2api-no2api/internal/shared/urlvalidator"
+
 	gin "github.com/gin-gonic/gin"
 	uuid "github.com/google/uuid"
 )
@@ -299,6 +300,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 		testModelID = claude.DefaultTestModel
 	}
 
+	requestModel := testModelID
 	// API Key 账号测试连接时也需要应用通配符模型映射。
 	if account.Type == "apikey" {
 		testModelID = account.GetMappedModel(testModelID)
@@ -363,7 +365,9 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 		return s.sendErrorAndEnd(c, "Failed to create request")
 	}
 
-	applyClaudeAccountTestHeaders(req, account, authToken)
+	if err := s.applyClaudeAccountTestHeaders(req, account, authToken, requestModel); err != nil {
+		return s.sendErrorAndEnd(c, err.Error())
+	}
 
 	// Get proxy URL
 	proxyURL := ""

@@ -8,6 +8,7 @@ import (
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -27,7 +28,7 @@ func (r *openAIStreamRuleState) apply(s *OpenAIGatewayService, c *gin.Context, a
 		gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(payload) || isOpenAIWorkspaceIPEvent(account, payload) {
 		return false
 	}
-	if _, policy := openAIUpstreamPolicyErrorDetails(payload); policy {
+	if _, policy := openAIUpstreamPolicyErrorDetails(payload); policy || isOpenAIStreamDeterministicClientError(payload, extractOpenAISSEErrorMessage(payload)) {
 		return false
 	}
 	status := openAIStreamUpstreamErrorStatus(payload)

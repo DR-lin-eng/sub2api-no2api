@@ -13,10 +13,11 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 29
+const apiKeyAuthSnapshotVersion = 30 // group image_price_8k, including secondary bindings
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -610,6 +611,7 @@ func (s *APIKeyService) SnapshotFromAPIKey(ctx context.Context, apiKey *domain.A
 			ImagePrice1K:                    apiKey.Group.ImagePrice1K,
 			ImagePrice2K:                    apiKey.Group.ImagePrice2K,
 			ImagePrice4K:                    apiKey.Group.ImagePrice4K,
+			ImagePrice8K:                    apiKey.Group.ImagePrice8K,
 			VideoRateIndependent:            apiKey.Group.VideoRateIndependent,
 			VideoRateMultiplier:             apiKey.Group.VideoRateMultiplier,
 			VideoPrice480P:                  apiKey.Group.VideoPrice480P,
@@ -729,6 +731,7 @@ func (s *APIKeyService) SnapshotToAPIKey(key string, snapshot *domain.APIKeyAuth
 			ImagePrice1K:                    snapshot.Group.ImagePrice1K,
 			ImagePrice2K:                    snapshot.Group.ImagePrice2K,
 			ImagePrice4K:                    snapshot.Group.ImagePrice4K,
+			ImagePrice8K:                    snapshot.Group.ImagePrice8K,
 			VideoRateIndependent:            snapshot.Group.VideoRateIndependent,
 			VideoRateMultiplier:             snapshot.Group.VideoRateMultiplier,
 			VideoPrice480P:                  snapshot.Group.VideoPrice480P,
@@ -811,6 +814,7 @@ func apiKeyAuthGroupSnapshotFromGroup(group *domain.Group) *domain.APIKeyAuthGro
 		ImagePrice1K:                    group.ImagePrice1K,
 		ImagePrice2K:                    group.ImagePrice2K,
 		ImagePrice4K:                    group.ImagePrice4K,
+		ImagePrice8K:                    group.ImagePrice8K,
 		VideoRateIndependent:            group.VideoRateIndependent,
 		VideoRateMultiplier:             group.VideoRateMultiplier,
 		VideoPrice480P:                  group.VideoPrice480P,
@@ -878,6 +882,7 @@ func apiKeyGroupFromAuthSnapshot(snapshot *domain.APIKeyAuthGroupSnapshot) *doma
 		ImagePrice1K:                    snapshot.ImagePrice1K,
 		ImagePrice2K:                    snapshot.ImagePrice2K,
 		ImagePrice4K:                    snapshot.ImagePrice4K,
+		ImagePrice8K:                    snapshot.ImagePrice8K,
 		VideoRateIndependent:            snapshot.VideoRateIndependent,
 		VideoRateMultiplier:             snapshot.VideoRateMultiplier,
 		VideoPrice480P:                  snapshot.VideoPrice480P,

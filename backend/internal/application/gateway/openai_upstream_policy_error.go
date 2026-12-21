@@ -10,6 +10,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
@@ -110,6 +111,10 @@ func writeOpenAIUpstreamPolicyError(c *gin.Context, upstreamStatus int, payload 
 	detail, policy := openAIUpstreamPolicyErrorDetails(payload)
 	if !policy {
 		return nil, false
+	}
+	// Normalize the client-facing type only for in-band request errors.
+	if upstreamStatus == http.StatusOK && detail.Type == "content_policy_violation" {
+		detail.Type = "invalid_request_error"
 	}
 	markOpenAICyberPolicyEvent(c, payload, upstreamStatus, nil)
 	ops.InternalSetOpsUpstreamError(c, upstreamStatus, detail.Message, "")

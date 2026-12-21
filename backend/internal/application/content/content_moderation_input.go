@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+
 	"github.com/tidwall/gjson"
 )
 
@@ -39,6 +40,8 @@ func extractContentModerationInput(protocol string, body []byte, filterReminders
 	case domain.ContentModerationProtocolOpenAIResponses:
 		collector.collectLastResponsesInput(gjson.GetBytes(body, "input"), &parts, &images)
 	case domain.ContentModerationProtocolGemini:
+		collector.collectGeminiInteractionInput(gjson.GetBytes(body, "input"), &parts, &images)
+		collector.addModerationText(&parts, gjson.GetBytes(body, "prompt").String())
 		collector.collectLastGeminiContent(gjson.GetBytes(body, "contents"), &parts, &images)
 	case domain.ContentModerationProtocolTypeSafeSystemOne:
 		collectSystemOneInput(body, &parts)
@@ -239,6 +242,11 @@ func (collector moderationTextCollector) collectContentValue(value gjson.Result,
 		addModerationImage(images, value.Get("image_url.url").String())
 		addModerationImage(images, value.Get("image_url").String())
 		addModerationImage(images, value.Get("url").String())
+		if typ == "image" {
+			for _, field := range [...]string{"uri", "file_uri", "fileUri"} {
+				addModerationImage(images, value.Get(field).Str)
+			}
+		}
 		if typ == "image" && value.Get("source.type").Str == "url" {
 			addModerationImage(images, value.Get("source.url").Str)
 		}
@@ -409,4 +417,69 @@ func addSystemOneModerationText(parts *[]string, text string) {
 	if text = strings.TrimSpace(text); text != "" {
 		*parts = append(*parts, text)
 	}
+}
+
+func (collector moderationTextCollector) collectGeminiInteractionInput(input gjson.Result, parts *[]string, images *[]string) {
+	switch {
+	case !input.Exists():
+		return
+	case input.Type == gjson.String:
+		collector.addModerationText(parts, input.String())
+	case input.IsObject():
+		role := strings.ToLower(strings.TrimSpace(input.Get("role").String()))
+		if role != "" && role != "user" {
+			return
+		}
+		if input.Get("parts").IsArray() {
+			collector.collectGeminiInteractionParts(input.Get("parts"), parts, images)
+			return
+		}
+		collector.collectContentValue(input, parts, images)
+	case input.IsArray():
+		hasRoleTurn := false
+		input.ForEach(func(_, item gjson.Result) bool {
+			if item.IsObject() && strings.TrimSpace(item.Get("role").String()) != "" {
+				hasRoleTurn = true
+				return false
+			}
+			return true
+		})
+		if hasRoleTurn {
+			var last gjson.Result
+			input.ForEach(func(_, v gjson.Result) bool { last = v; return true })
+			role := strings.ToLower(strings.TrimSpace(last.Get("role").String()))
+			if role != "" && role != "user" {
+				return
+			}
+			if last.Get("parts").IsArray() {
+				collector.collectGeminiInteractionParts(last.Get("parts"), parts, images)
+				return
+			}
+			collector.collectContentValue(last.Get("content"), parts, images)
+			if last.Get("text").Exists() {
+				collector.addModerationText(parts, last.Get("text").String())
+			}
+			return
+		}
+		input.ForEach(func(_, item gjson.Result) bool {
+			if item.IsObject() && (item.Get("inline_data").IsObject() || item.Get("inlineData").IsObject() || item.Get("file_data").IsObject() || item.Get("fileData").IsObject()) {
+				collector.addModerationText(parts, item.Get("text").String())
+				if images != nil {
+					addGeminiModerationImage(images, item)
+				}
+				return true
+			}
+			collector.collectContentValue(item, parts, images)
+			return true
+		})
+	}
+}
+func (collector moderationTextCollector) collectGeminiInteractionParts(arr gjson.Result, parts *[]string, images *[]string) {
+	arr.ForEach(func(_, part gjson.Result) bool {
+		collector.addModerationText(parts, part.Get("text").String())
+		if images != nil {
+			addGeminiModerationImage(images, part)
+		}
+		return true
+	})
 }

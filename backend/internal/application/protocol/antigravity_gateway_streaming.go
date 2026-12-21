@@ -279,7 +279,7 @@ func IsImageGenerationModel(model string) bool {
 	modelLower = strings.TrimPrefix(modelLower, "models/")
 
 	// 精确匹配或前缀匹配
-	return modelLower == "gemini-3.1-flash-image" ||
+	return modelLower == "gemini-nano-banana-3" || strings.HasPrefix(modelLower, "gemini-nano-banana-3-") || modelLower == "gemini-3.1-flash-image" ||
 		modelLower == "gemini-3.1-flash-image-preview" ||
 		strings.HasPrefix(modelLower, "gemini-3.1-flash-image-") ||
 		modelLower == "gemini-3.1-flash-lite-image" ||

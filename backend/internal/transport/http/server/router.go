@@ -19,6 +19,7 @@ import (
 	clientip "github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
 	adminhandler "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler/admin"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/drain"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/routes"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/webassets"
@@ -100,6 +101,7 @@ func SetupRouter(
 		return nil
 	}))
 	r.Use(middleware2.ServerTiming(cfg.Server.EnableServerTiming))
+	r.Use(drain.TrackWebSocketSessions())
 	r.Use(middleware2.ClusterReadiness(clusterReleaseService))
 
 	// Serve embedded frontend with settings injection if available

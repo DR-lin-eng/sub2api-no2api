@@ -7,3 +7,5 @@
 `wire.go` 导出完整 `ProviderSet`；启动前先连接调度回调，退出由启动层停止 runner。旧调用由 `application/service/channelmonitor_alias.go` 兼容。
 
 验证：`go test -race -tags=unit ./internal/application/channelmonitor/...`。
+
+`channel_monitor_runner.go` 在本机任务池接纳检测后申请 Redis 周期租约，避免新进程在同一周期重复探测。管理员改动后的首次强制检测仍受执行锁约束。

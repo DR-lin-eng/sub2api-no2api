@@ -71,6 +71,9 @@ func GroupModelAllowlist() gin.HandlerFunc {
 
 		blocked := ""
 		for _, candidate := range models {
+			if c.FullPath() == "/v1beta/interactions" {
+				candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "models/")
+			}
 			if !allowlist.Allows(candidate) {
 				blocked = candidate
 				break

@@ -24,6 +24,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -312,18 +313,19 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsOpenAI(ctx context.Cont
 	}
 
 	return &domain.ForwardResult{
-		RequestID:        requestID,
-		Usage:            *usage,
-		Model:            originalModel,
-		UpstreamModel:    mappedModel,
-		Stream:           clientStream,
-		Duration:         time.Since(startTime),
-		FirstTokenMs:     firstTokenMs,
-		ReasoningEffort:  reasoningEffort,
-		ImageCount:       imageCount,
-		ImageSize:        imageSize,
-		ImageInputSize:   imageInputSize,
-		ClientDisconnect: clientDisconnect,
+		RequestID:                 requestID,
+		Usage:                     *usage,
+		Model:                     originalModel,
+		UpstreamModel:             mappedModel,
+		Stream:                    clientStream,
+		Duration:                  time.Since(startTime),
+		FirstTokenMs:              firstTokenMs,
+		ReasoningEffort:           reasoningEffort,
+		GeminiImageOutputObserved: observedGeminiImageOutputs(c) > 0,
+		ImageCount:                imageCount,
+		ImageSize:                 imageSize,
+		ImageInputSize:            imageInputSize,
+		ClientDisconnect:          clientDisconnect,
 
 		UpstreamPriceMultiplier: gatewayprotocol.VertexUpstreamPriceMultiplier(s.cfg, account, mappedModel, ""),
 	}, nil
@@ -695,6 +697,7 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 	var toolBoundary geminiToolCallBoundary
 	var seenToolJSON geminiTextDelta
 	var grounding geminiGroundingAccumulator
+	var counters gatewayprotocol.GeminiUsageCounters
 
 	closeOpenBlock := func() bool {
 		if openBlockIndex < 0 {
@@ -777,7 +780,7 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 							finishReason = fr
 						}
 						grounding.Observe(geminiResp)
-						if u := gatewayprotocol.ExtractGeminiUsage(rawBytes); u != nil {
+						if u := counters.Observe(rawBytes); u != nil {
 							usage = *u
 						}
 

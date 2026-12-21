@@ -113,20 +113,24 @@ type PricingConfig struct {
 }
 
 type ServerConfig struct {
-	Host                   string    `mapstructure:"host"`
-	Port                   int       `mapstructure:"port"`
-	Mode                   string    `mapstructure:"mode"`                 // debug/release
-	EnableServerTiming     bool      `mapstructure:"enable_server_timing"` // Admin UI Server-Timing response header
-	LocalAssetKiBPerSecond int       `mapstructure:"local_asset_kib_per_second"`
-	LocalAssetMaxInflight  int       `mapstructure:"local_asset_max_inflight"`
-	FrontendAssetOrigins   []string  `mapstructure:"frontend_asset_origins"` // Additional deployment-approved static sites
-	FrontendURL            string    `mapstructure:"frontend_url"`           // 前端基础 URL，用于生成邮件中的外部链接
-	ReadHeaderTimeout      int       `mapstructure:"read_header_timeout"`    // 读取请求头超时（秒）
-	MaxHeaderBytes         int       `mapstructure:"max_header_bytes"`       // 请求头最大字节数（HTTP/2 映射为 header-list 上限）
-	IdleTimeout            int       `mapstructure:"idle_timeout"`           // 空闲连接超时（秒）
-	TrustedProxies         []string  `mapstructure:"trusted_proxies"`        // 可信代理列表（CIDR/IP）
-	MaxRequestBodySize     int64     `mapstructure:"max_request_body_size"`  // 全局最大请求体限制
-	H2C                    H2CConfig `mapstructure:"h2c"`                    // HTTP/2 Cleartext 配置
+	GracefulReloadEnabled        bool      `mapstructure:"graceful_reload_enabled"`
+	ShutdownDrainSeconds         int       `mapstructure:"shutdown_drain_seconds"`
+	ShutdownTimeoutSeconds       int       `mapstructure:"shutdown_timeout_seconds"`
+	GracefulReloadTimeoutSeconds int       `mapstructure:"graceful_reload_timeout_seconds"`
+	Host                         string    `mapstructure:"host"`
+	Port                         int       `mapstructure:"port"`
+	Mode                         string    `mapstructure:"mode"`                 // debug/release
+	EnableServerTiming           bool      `mapstructure:"enable_server_timing"` // Admin UI Server-Timing response header
+	LocalAssetKiBPerSecond       int       `mapstructure:"local_asset_kib_per_second"`
+	LocalAssetMaxInflight        int       `mapstructure:"local_asset_max_inflight"`
+	FrontendAssetOrigins         []string  `mapstructure:"frontend_asset_origins"` // Additional deployment-approved static sites
+	FrontendURL                  string    `mapstructure:"frontend_url"`           // 前端基础 URL，用于生成邮件中的外部链接
+	ReadHeaderTimeout            int       `mapstructure:"read_header_timeout"`    // 读取请求头超时（秒）
+	MaxHeaderBytes               int       `mapstructure:"max_header_bytes"`       // 请求头最大字节数（HTTP/2 映射为 header-list 上限）
+	IdleTimeout                  int       `mapstructure:"idle_timeout"`           // 空闲连接超时（秒）
+	TrustedProxies               []string  `mapstructure:"trusted_proxies"`        // 可信代理列表（CIDR/IP）
+	MaxRequestBodySize           int64     `mapstructure:"max_request_body_size"`  // 全局最大请求体限制
+	H2C                          H2CConfig `mapstructure:"h2c"`                    // HTTP/2 Cleartext 配置
 }
 
 // H2CConfig HTTP/2 Cleartext 配置

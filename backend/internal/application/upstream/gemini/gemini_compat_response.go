@@ -18,6 +18,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
+
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -85,6 +86,7 @@ var geminiVertexResponseOptions = antigravity.ResponseTransformOptions{
 // 计费所需的用量（含图片输出 token）、图片张数与结束标记，按 handleStreamingResponse 的口径逐行取自上游。
 func (s *GeminiMessagesCompatService) handleStreamingResponseWithAntigravity(c *gin.Context, resp *http.Response, startTime time.Time, originalModel string) (*geminiStreamResult, error) {
 	var usage *domain.ClaudeUsage
+	var counters gatewayprotocol.GeminiUsageCounters
 	finished := false
 	observeLine := func(line string) {
 		payload := strings.TrimSpace(line)
@@ -105,7 +107,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponseWithAntigravity(c *
 		}
 		observer.ObserveGemini(unwrappedBytes)
 		observeGeminiImageOutputs(c, unwrappedBytes)
-		if u := gatewayprotocol.ExtractGeminiUsage(unwrappedBytes); u != nil {
+		if u := counters.Observe(unwrappedBytes); u != nil {
 			usage = u
 		}
 		if gjson.GetBytes(unwrappedBytes, "candidates.0.finishReason").String() != "" {
@@ -196,6 +198,7 @@ func collectGeminiSSEObserved(body io.Reader, isOAuth bool, observe func([]byte)
 	var lastWithParts map[string]any
 	var collectedTextParts []string // Collect all text parts for aggregation
 	var grounding geminiGroundingAccumulator
+	var counters gatewayprotocol.GeminiUsageCounters
 	usage := &domain.ClaudeUsage{}
 	stats := geminiSSECollectStats{fallback: &geminiSSEFallbackBody{}}
 
@@ -239,7 +242,7 @@ func collectGeminiSSEObserved(body io.Reader, isOAuth bool, observe func([]byte)
 					if parsed != nil {
 						last = parsed
 						grounding.Observe(parsed)
-						if u := gatewayprotocol.ExtractGeminiUsage(rawBytes); u != nil {
+						if u := counters.Observe(rawBytes); u != nil {
 							usage = u
 						}
 						if parts := gatewayprotocol.ExtractGeminiParts(parsed); len(parts) > 0 {

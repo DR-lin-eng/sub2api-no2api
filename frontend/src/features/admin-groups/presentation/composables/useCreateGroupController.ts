@@ -250,6 +250,7 @@ export function useCreateGroupController({
     createForm.image_price_1k = null;
     createForm.image_price_2k = null;
     createForm.image_price_4k = null;
+    createForm.image_price_8k = null;
     createForm.video_rate_independent = false;
     createForm.video_rate_multiplier = 1;
     createForm.video_price_480p = null;
@@ -373,10 +374,12 @@ export function useCreateGroupController({
         requestData.image_price_1k = emptyToNull(requestData.image_price_1k);
         requestData.image_price_2k = emptyToNull(requestData.image_price_2k);
         requestData.image_price_4k = emptyToNull(requestData.image_price_4k);
+        requestData.image_price_8k = emptyToNull(requestData.image_price_8k);
       } else {
         requestData.image_price_1k = null;
         requestData.image_price_2k = null;
         requestData.image_price_4k = null;
+        requestData.image_price_8k = null;
       }
       // 只有 Grok 使用分组级视频价；multimodal 等分组必须逐个模型定义价格，
       // 因此创建时不写入任何分组级视频价。
