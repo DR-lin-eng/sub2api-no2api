@@ -29,7 +29,10 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithFingerprint(ctx context.C
 	var workspaceRouting *openAIWorkspaceRouting
 	useOfficialCodexEndpoint := false
 	switch account.Type {
-	case domain.AccountTypeOAuth:
+	case domain.AccountTypeOAuth, domain.AccountTypeSetupToken:
+		if account.Type == domain.AccountTypeSetupToken && !account.IsOpenAI() {
+			return nil, fmt.Errorf("unsupported setup-token inference platform")
+		}
 		// OAuth accounts use ChatGPT internal API
 		var err error
 		targetURL, useOfficialCodexEndpoint, err = s.openAIOAuthCodexTargetURLWithContext(ctx, account)
@@ -137,7 +140,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithFingerprint(ctx context.C
 	}
 
 	// Set headers specific to OAuth accounts (ChatGPT internal API)
-	if account.Type == domain.AccountTypeOAuth {
+	if account.Type == domain.AccountTypeOAuth || account.UsesOpenAICodexProtocol() {
 		// Required: set Host for ChatGPT API (must use req.Host, not Header.Set)
 		if useOfficialCodexEndpoint && isOfficialChatGPTCodexURL(targetURL) {
 			req.Host = "chatgpt.com"
@@ -166,7 +169,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithFingerprint(ctx context.C
 	s.guardOpenAICodexTurnStateEcho(c, account, req.Header)
 	stageOpenAICodexTurnStateModel(c, outboundModel)
 	s.applyConfiguredCodexTurnStateReplay(c, account, req.Header)
-	if account.Type == domain.AccountTypeOAuth {
+	if account.Type == domain.AccountTypeOAuth || account.UsesOpenAICodexProtocol() {
 		compatMessagesBridge := isOpenAICompatMessagesBridgeContext(c) || isOpenAICompatMessagesBridgeBodyForRequest(c, body)
 		// 清除客户端透传的 session 头，后续用隔离后的值重新设置，防止跨用户会话碰撞。
 		clientConversationID := strings.TrimSpace(req.Header.Get("conversation_id"))

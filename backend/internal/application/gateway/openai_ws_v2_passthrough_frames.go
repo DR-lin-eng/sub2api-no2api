@@ -249,6 +249,11 @@ func preparePassthroughFirstFrame(c *gin.Context, account *domain.Account, first
 		} else if changed {
 			firstClientMessage = sanitized
 		}
+		normalized, _, err := normalizeOpenAIWSInputHints(firstClientMessage, account)
+		if err != nil {
+			return nil, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", err)
+		}
+		firstClientMessage = normalized
 	}
 	return firstClientMessage, firstRequestedReasoningEffort, nil
 }

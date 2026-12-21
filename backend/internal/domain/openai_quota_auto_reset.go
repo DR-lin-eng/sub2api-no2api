@@ -40,7 +40,8 @@ func ResolveOpenAIAutoResetCreditConfig(account *Account) OpenAIAutoResetCreditC
 	if !IsOpenAIAutoResetCreditAccount(account) || account.Extra == nil {
 		return config
 	}
-	config.Enabled = resolveAutoResetBool(account.Extra, OpenAIAutoResetCreditEnabledExtraKey)
+	// Historical strings and numbers do not grant consent to spend credits.
+	config.Enabled, _ = account.Extra[OpenAIAutoResetCreditEnabledExtraKey].(bool)
 	config.Disabled5h = resolveAutoResetBool(account.Extra, OpenAIAutoResetCredit5hDisabledExtraKey)
 	config.Disabled7d = resolveAutoResetBool(account.Extra, OpenAIAutoResetCredit7dDisabledExtraKey)
 	if value, ok := resolveAutoResetNumber(account.Extra, OpenAIAutoResetCredit5hThresholdExtraKey); ok && isValidOpenAIAutoResetThreshold(value) {

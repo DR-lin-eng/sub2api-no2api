@@ -775,7 +775,7 @@ func (s *SubscriptionService) ListActiveUserSubscriptions(ctx context.Context, u
 	if err != nil {
 		return nil, err
 	}
-	normalizeExpiredWindows(subs)
+	normalizeExpiredWindowsAt(subs, s.currentTime())
 	return subs, nil
 }
 
@@ -811,22 +811,25 @@ func normalizeExpiredWindows(subs []domain.UserSubscription) {
 
 func normalizeExpiredWindowsAt(subs []domain.UserSubscription, now time.Time) {
 	for i := range subs {
-		sub := &subs[i]
-		// 日窗口过期：清零展示数据
-		if sub.CanAutomaticallyResetDailyAt(now) {
-			sub.DailyWindowStart = nil
-			sub.DailyUsageUSD = 0
-		}
-		// 周窗口过期：清零展示数据
-		if sub.CanAutomaticallyResetWeeklyAt(now) {
-			sub.WeeklyWindowStart = nil
-			sub.WeeklyUsageUSD = 0
-		}
-		// 月窗口过期：清零展示数据
-		if sub.CanAutomaticallyResetMonthlyAt(now) {
-			sub.MonthlyWindowStart = nil
-			sub.MonthlyUsageUSD = 0
-		}
+		normalizeSubscriptionWindowsAt(&subs[i], now)
+	}
+}
+
+func normalizeSubscriptionWindowsAt(sub *domain.UserSubscription, now time.Time) {
+	// 日窗口过期：清零展示数据
+	if sub.CanAutomaticallyResetDailyAt(now) {
+		sub.DailyWindowStart = nil
+		sub.DailyUsageUSD = 0
+	}
+	// 周窗口过期：清零展示数据
+	if sub.CanAutomaticallyResetWeeklyAt(now) {
+		sub.WeeklyWindowStart = nil
+		sub.WeeklyUsageUSD = 0
+	}
+	// 月窗口过期：清零展示数据
+	if sub.CanAutomaticallyResetMonthlyAt(now) {
+		sub.MonthlyWindowStart = nil
+		sub.MonthlyUsageUSD = 0
 	}
 }
 
@@ -1066,19 +1069,10 @@ func (s *SubscriptionService) RecordUsage(ctx context.Context, subscriptionID in
 // GetSubscriptionProgress 获取订阅使用进度
 func (s *SubscriptionService) GetSubscriptionProgress(ctx context.Context, subscriptionID int64) (*SubscriptionProgress, error) {
 	sub, err := s.userSubRepo.GetByID(ctx, subscriptionID)
-	if err != nil {
+	if err != nil || sub == nil {
 		return nil, domain.ErrSubscriptionNotFound
 	}
-
-	group := sub.Group
-	if group == nil {
-		group, err = s.groupRepo.GetByID(ctx, sub.GroupID)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return s.calculateProgress(sub, group), nil
+	return s.progressForStoredSubscription(ctx, sub)
 }
 
 // GetSubscriptionProgressForUser returns progress only when the addressed
@@ -1104,11 +1098,34 @@ func (s *SubscriptionService) GetSubscriptionProgressForUser(ctx context.Context
 		return nil, domain.ErrSubscriptionNotFound
 	}
 
+	return s.progressForStoredSubscription(ctx, sub)
+}
+
+// Keep a cached or repository-owned value intact when normalizing the detail view.
+func (s *SubscriptionService) progressForStoredSubscription(ctx context.Context, sub *domain.UserSubscription) (*SubscriptionProgress, error) {
+	snapshot := *sub
+	normalizeSubscriptionWindowsAt(&snapshot, s.currentTime())
+	return s.ProgressForSubscription(ctx, &snapshot)
+}
+
+// ProgressForSubscription uses the caller's already normalized, user-scoped
+// snapshot. Only a missing relation requires a separate group lookup.
+func (s *SubscriptionService) ProgressForSubscription(ctx context.Context, sub *domain.UserSubscription) (*SubscriptionProgress, error) {
+	if sub == nil {
+		return nil, domain.ErrSubscriptionNotFound
+	}
 	group := sub.Group
 	if group == nil {
+		if s.groupRepo == nil {
+			return nil, domain.ErrGroupNotFound
+		}
+		var err error
 		group, err = s.groupRepo.GetByID(ctx, sub.GroupID)
 		if err != nil {
 			return nil, err
+		}
+		if group == nil {
+			return nil, domain.ErrGroupNotFound
 		}
 	}
 	return s.calculateProgress(sub, group), nil
@@ -1116,12 +1133,13 @@ func (s *SubscriptionService) GetSubscriptionProgressForUser(ctx context.Context
 
 // calculateProgress 根据已加载的订阅和分组数据计算使用进度（纯内存计算，无 DB 查询）
 func (s *SubscriptionService) calculateProgress(sub *domain.UserSubscription, group *domain.Group) *SubscriptionProgress {
+	now := s.currentTime()
 	progress := &SubscriptionProgress{
 		ID:            sub.ID,
 		GroupName:     group.Name,
 		GroupI18n:     group.I18n,
 		ExpiresAt:     sub.ExpiresAt,
-		ExpiresInDays: sub.DaysRemaining(),
+		ExpiresInDays: sub.DaysRemainingAt(now),
 	}
 
 	// 日进度
@@ -1138,7 +1156,7 @@ func (s *SubscriptionService) calculateProgress(sub *domain.UserSubscription, gr
 			Percentage:      (sub.DailyUsageUSD / limit) * 100,
 			WindowStart:     *sub.DailyWindowStart,
 			ResetsAt:        resetsAt,
-			ResetsInSeconds: int64(time.Until(resetsAt).Seconds()),
+			ResetsInSeconds: int64(resetsAt.Sub(now).Seconds()),
 		}
 		if progress.Daily.RemainingUSD < 0 {
 			progress.Daily.RemainingUSD = 0
@@ -1162,7 +1180,7 @@ func (s *SubscriptionService) calculateProgress(sub *domain.UserSubscription, gr
 			Percentage:      (sub.WeeklyUsageUSD / limit) * 100,
 			WindowStart:     *sub.WeeklyWindowStart,
 			ResetsAt:        resetsAt,
-			ResetsInSeconds: int64(time.Until(resetsAt).Seconds()),
+			ResetsInSeconds: int64(resetsAt.Sub(now).Seconds()),
 		}
 		if progress.Weekly.RemainingUSD < 0 {
 			progress.Weekly.RemainingUSD = 0
@@ -1186,7 +1204,7 @@ func (s *SubscriptionService) calculateProgress(sub *domain.UserSubscription, gr
 			Percentage:      (sub.MonthlyUsageUSD / limit) * 100,
 			WindowStart:     *sub.MonthlyWindowStart,
 			ResetsAt:        resetsAt,
-			ResetsInSeconds: int64(time.Until(resetsAt).Seconds()),
+			ResetsInSeconds: int64(resetsAt.Sub(now).Seconds()),
 		}
 		if progress.Monthly.RemainingUSD < 0 {
 			progress.Monthly.RemainingUSD = 0
@@ -1204,8 +1222,8 @@ func (s *SubscriptionService) calculateProgress(sub *domain.UserSubscription, gr
 
 // GetUserSubscriptionsWithProgress 获取用户所有订阅及进度
 func (s *SubscriptionService) GetUserSubscriptionsWithProgress(ctx context.Context, userID int64) ([]SubscriptionProgress, error) {
-	// ListActiveByUserID 已使用 .WithGroup() eager-load Group 关联，1 次查询获取所有数据
-	subs, err := s.userSubRepo.ListActiveByUserID(ctx, userID)
+	// ListActiveUserSubscriptions normalizes expired windows on the preloaded rows.
+	subs, err := s.ListActiveUserSubscriptions(ctx, userID)
 	if err != nil {
 		return nil, err
 	}

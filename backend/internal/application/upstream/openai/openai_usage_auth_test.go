@@ -54,7 +54,7 @@ func TestOpenAIUsageAuthenticatedErrors(t *testing.T) {
 	for _, resource := range []string{"query", "reset", "daily", "threads", "balance_history"} {
 		t.Run(resource, func(t *testing.T) {
 			var calls atomic.Int32
-			svc, _ := newUsageTestService(t, func(w http.ResponseWriter, r *http.Request) {
+			svc, repo := newUsageTestService(t, func(w http.ResponseWriter, r *http.Request) {
 				if calls.Add(1) == 1 && resource == "balance_history" {
 					_, _ = fmt.Fprint(w, `{"points":[],"next_cursor":"next"}`)
 					return
@@ -68,6 +68,8 @@ func TestOpenAIUsageAuthenticatedErrors(t *testing.T) {
 			case "query":
 				_, err = svc.QueryUsage(t.Context(), 41)
 			case "reset":
+				repo.accounts[41].Schedulable = true
+				repo.accounts[41].Extra = map[string]any{domain.OpenAIAutoResetCreditEnabledExtraKey: true}
 				_, err = svc.ResetCreditTargeted(t.Context(), 41, "fixture-credit", "fixture-redeem")
 			default:
 				_, err = svc.QueryUsageDetails(t.Context(), 41, OpenAIUsageDetailsRequest{

@@ -78,7 +78,6 @@ var openAIChatGPTInternalUnsupportedFields = []string{
 }
 
 var openAICodexOAuthUnsupportedFields = append([]string{
-	"max_output_tokens",
 	"max_completion_tokens",
 	"temperature",
 	"top_p",
@@ -115,15 +114,17 @@ func applyCodexOAuthTransformWithOptions(reqBody map[string]any, opts codexOAuth
 	}
 
 	if opts.IsCompact {
-		if _, ok := reqBody["store"]; ok {
-			delete(reqBody, "store")
-			result.Modified = true
-		}
-		if _, ok := reqBody["stream"]; ok {
-			delete(reqBody, "stream")
-			result.Modified = true
+		for _, key := range []string{"store", "stream", "max_output_tokens", "max_tokens"} {
+			if _, exists := reqBody[key]; exists {
+				delete(reqBody, key)
+				result.Modified = true
+			}
 		}
 	} else {
+		if value, exists := reqBody["max_output_tokens"]; exists && value == nil {
+			delete(reqBody, "max_output_tokens")
+			result.Modified = true
+		}
 		// OAuth 走 ChatGPT internal API 时，store 必须为 false；显式 true 也会强制覆盖。
 		// 避免上游返回 "Store must be set to false"。
 		if v, ok := reqBody["store"].(bool); !ok || v {

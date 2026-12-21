@@ -26,3 +26,5 @@ Responses 缓冲工具调用的 `encrypted_content` 在 added/done 和 terminal 
 
 `responses_server_side_search.go` 统一识别 xAI 的 xs_/as_ 服务端 custom 调用；只有调用方已确认 xAI 时，
 流式转换和空终态缓冲才抑制客户端工具调用。其它平台同名前缀保持原语义，计费继续由 application owner 决定。
+
+Anthropic 转 Chat 和 Responses 时共用服务器工具过滤。未映射的服务器工具不能变成客户端函数。删除对应的显式选择，保留普通用户函数、合法的网页搜索映射与已有的客户端工具历史。

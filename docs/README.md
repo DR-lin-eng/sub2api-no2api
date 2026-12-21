@@ -57,6 +57,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [GPT-6.3 计费补充](reviews/gpt63-billing-20261212.md) | Astra/Healthcare 官方价、长上下文、缓存写入、Fast 与升级边界 |
+| [上游主线增量（2026-12-21 第三批）](reviews/upstream-sync-20261221-followup2/README.md) | Codex 输出上限、订阅进度、视频结算、额度只读和客户端归因 |
 | [上游主线增量（2026-12-21 第二批）](reviews/upstream-sync-20261221-followup/README.md) | 进程蓝绿切换、Gemini Interactions、8K 计费与流错误归因 |
 | [上游主线增量（2026-12-21）](reviews/upstream-sync-20261221/README.md) | 视频工具预检、System One 多模型和旧调度缓存兼容 |
 | [上游主线第二批（2026-12-19）](reviews/upstream-sync-20261219-followup/README.md) | 上游安全拒绝、风控摘录与计费、渠道模型列表、同库升级和回退 |

@@ -449,7 +449,11 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				turnNo = 2
 			}
 			if isResponseCreate {
-				payload = normalizeCodexBootstrapForOpenAIWS(account.ID, turnNo, payload)
+				normalized, _, err := normalizeOpenAIWSInputHints(payload, account)
+				if err != nil {
+					return payload, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "invalid websocket request payload", err)
+				}
+				payload = normalizeCodexBootstrapForOpenAIWS(account.ID, turnNo, normalized)
 				payload = s.normalizeOpenAIRequestTimezone(ctx, nil, account, payload, "ws")
 			}
 			acceptedTurn := false

@@ -12,3 +12,5 @@
 `GET /api/v1/subscriptions` 为生效订阅的已有额度窗口返回可选的 `daily_resets_at`、`weekly_resets_at` 和 `monthly_resets_at`。列表与倒计时共用这次请求。
 
 从 `frontend/` 执行 `pnpm exec vitest run src/features/subscriptions src/features/billing`。变更缓存、共享卡片或状态时覆盖失效响应、未知值、币种与用户/管理员词表。
+
+`getSubscriptionsProgress` 的每个元素包含同一份 `subscription` 与 `progress`。过期或未激活的窗口会省略，单条进度与列表共用 `SubscriptionProgress` 字段定义。

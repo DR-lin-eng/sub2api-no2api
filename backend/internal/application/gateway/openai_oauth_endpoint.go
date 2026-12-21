@@ -24,7 +24,7 @@ func ResolveOpenAIOAuthCodexBaseURL(
 	account *domain.Account,
 ) (string, bool, error) {
 	settingService = nilcontract.Normalize(settingService)
-	if account == nil || !account.IsOpenAIOAuth() {
+	if account == nil || !account.UsesOpenAICodexProtocol() {
 		return "https://chatgpt.com/backend-api/codex", true, nil
 	}
 	// SIWC direct grants target the public API. The global Codex relay only

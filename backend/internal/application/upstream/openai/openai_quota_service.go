@@ -16,7 +16,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
@@ -117,12 +116,7 @@ func NewOpenAIQuotaService(
 // QueryUsage fetches the latest rate-limit/usage snapshot for the given OpenAI
 // OAuth account. Returns infraerrors so the handler layer can map them to
 // stable error codes / HTTP statuses.
-func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, accountID int64) (usage *gatewayprotocol.OpenAIQuotaUsage, err error) {
-	defer func() {
-		if err == nil && usage != nil && !isOpenAIAutoResetContext(ctx) {
-			scheduler.NotifyOpenAIAutoReset(accountID)
-		}
-	}()
+func (s *OpenAIQuotaService) QueryUsage(ctx context.Context, accountID int64) (*gatewayprotocol.OpenAIQuotaUsage, error) {
 	if s != nil && appsettings.CLevelTransportSimulationEnabledForPresence(s.settingsAvailable) && s.httpUpstream != nil {
 		return s.queryUsageWithAccountTransport(ctx, accountID, true)
 	}
@@ -346,6 +340,19 @@ func (s *OpenAIQuotaService) ResetCreditTargeted(ctx context.Context, accountID 
 	return s.resetCredit(ctx, accountID, creditID, redeemRequestID)
 }
 
+// A targeted redemption belongs to the automatic worker. Check current
+// consent after preparing credentials, including after any task recovery.
+func (s *OpenAIQuotaService) checkAutoResetConsent(ctx context.Context, accountID int64) error {
+	account, err := s.accountRepo.GetByID(ctx, accountID)
+	if err != nil {
+		return fmt.Errorf("recheck automatic reset configuration: %w", err)
+	}
+	if account == nil || account.ID != accountID || !domain.ResolveOpenAIAutoResetCreditConfig(account).Enabled || !account.IsActive() || !account.Schedulable {
+		return infraerrors.Conflict("OPENAI_AUTO_RESET_DISABLED", "automatic credit reset is no longer enabled for this account")
+	}
+	return nil
+}
+
 func (s *OpenAIQuotaService) resetCredit(ctx context.Context, accountID int64, creditID, redeemRequestID string) (*domain.OpenAIQuotaResetResult, error) {
 	// Shadow guard: resetting credits via a shadow account would silently
 	// operate on the parent's quota; that is surprising and unwanted. Callers
@@ -359,6 +366,9 @@ func (s *OpenAIQuotaService) resetCredit(ctx context.Context, accountID int64, c
 		acc, loadErr := s.accountRepo.GetByID(ctx, accountID)
 		if loadErr != nil {
 			return nil, infraerrors.Newf(http.StatusNotFound, "OPENAI_QUOTA_ACCOUNT_NOT_FOUND", "account not found: %v", loadErr)
+		}
+		if acc == nil {
+			return nil, infraerrors.New(http.StatusNotFound, "OPENAI_QUOTA_ACCOUNT_NOT_FOUND", "account not found")
 		}
 		if acc.IsShadow() {
 			return nil, ErrSparkShadowResetNotSupported
@@ -404,6 +414,11 @@ func (s *OpenAIQuotaService) resetCredit(ctx context.Context, accountID int64, c
 		headers, expectedTaskID, headerErr := s.buildCodexQuotaHeaders(callCtx, accountID, accessToken, chatGPTAccountID, fedRAMP)
 		if headerErr != nil {
 			return nil, infraerrors.Newf(http.StatusBadGateway, "OPENAI_QUOTA_AUTH_FAILED", "failed to build upstream authentication: %v", headerErr)
+		}
+		if creditID != "" {
+			if err := s.checkAutoResetConsent(callCtx, accountID); err != nil {
+				return nil, err
+			}
 		}
 		headers["content-type"] = "application/json"
 		resp, err := client.R().

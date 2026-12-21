@@ -506,6 +506,12 @@ func (s *GatewayService) buildCountTokensRequest(ctx context.Context, c *gin.Con
 	if c != nil && c.Request != nil {
 		clientHeaders = c.Request.Header
 	}
+	// Preserve a third-party caller's attribution on this request only.
+	callerUA := clientHeaders.Get("User-Agent")
+	thirdParty := tokenType == "oauth" && clientidentity.IsClaudeThirdPartyClient(callerUA)
+	if thirdParty {
+		mimicClaudeCode = false
+	}
 
 	// OAuth 账号：应用统一指纹和重写 userID（受设置开关控制）
 	// 如果启用了会话ID伪装，会在重写后替换 session 部分为固定值
@@ -541,7 +547,7 @@ func (s *GatewayService) buildCountTokensRequest(ctx context.Context, c *gin.Con
 	if ctEnableFP {
 		billingFingerprint = ctFingerprint
 	}
-	if billingUA := effectiveBillingUserAgent(tokenType, mimicClaudeCode, billingFingerprint); billingUA != "" {
+	if billingUA := effectiveBillingUserAgent(tokenType, mimicClaudeCode, billingFingerprint); billingUA != "" && !thirdParty {
 		body = syncBillingHeaderVersion(body, billingUA)
 	}
 
@@ -606,6 +612,10 @@ func (s *GatewayService) buildCountTokensRequest(ctx context.Context, c *gin.Con
 	// OAuth + mimic Claude Code：强制注入 CLI 指纹 header
 	if tokenType == "oauth" && mimicClaudeCode {
 		applyClaudeCodeMimicHeaders(req, false)
+	}
+	if thirdParty {
+		deleteHeaderAllForms(req.Header, "User-Agent")
+		req.Header.Set("User-Agent", callerUA)
 	}
 
 	// 写入最终 anthropic-beta header（Del 一次避免白名单透传值残留）

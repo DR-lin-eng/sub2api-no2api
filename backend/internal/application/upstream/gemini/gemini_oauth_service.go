@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/refresh"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
@@ -690,7 +691,9 @@ func (s *GeminiOAuthService) RefreshToken(ctx context.Context, oauthType, refres
 			if backoff > 30*time.Second {
 				backoff = 30 * time.Second
 			}
-			time.Sleep(backoff)
+			if err := refresh.WaitOAuthRetry(ctx, backoff); err != nil {
+				return nil, fmt.Errorf("wait before token refresh retry: %w", err)
+			}
 		}
 
 		tokenResp, err := s.oauthClient.RefreshToken(ctx, oauthType, refreshToken, proxyURL)
@@ -1017,7 +1020,9 @@ func (s *GeminiOAuthService) fetchProjectID(ctx context.Context, accessToken, pr
 			}
 			return "", tierID, errors.New("onboardUser completed but no project_id returned")
 		}
-		time.Sleep(2 * time.Second)
+		if err := refresh.WaitOAuthRetry(ctx, 2*time.Second); err != nil {
+			return "", tierID, fmt.Errorf("wait before onboarding retry: %w", err)
+		}
 	}
 
 	fallback, fbErr := fetchProjectIDFromResourceManager(ctx, accessToken, proxyURL)

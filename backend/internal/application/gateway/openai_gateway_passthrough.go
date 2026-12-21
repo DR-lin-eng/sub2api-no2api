@@ -202,7 +202,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	}
 	promptCacheKey := openAIPassthroughTurnStateKey(c, account, body)
 
-	if account != nil && account.Type == domain.AccountTypeOAuth {
+	if account != nil && (account.Type == domain.AccountTypeOAuth || account.UsesOpenAICodexProtocol()) {
 
 		if isOpenAICodexModel(reqModel) && !gjson.GetBytes(body, "instructions").Exists() {
 			resolvedModel := domain.NormalizeOpenAIModelForUpstream(account, reqModel)
@@ -355,7 +355,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 
 	// Protect the credential lookup as well as the later upstream header wait.
 	defer s.StartOpenAIResponsePreparationKeepalive(ctx, c, account, reqStream)()
-	token, _, err := s.GetAccessToken(ctx, account)
+	token, _, err := s.openAIInferenceCredential(ctx, account)
 	if err != nil {
 		return nil, err
 	}

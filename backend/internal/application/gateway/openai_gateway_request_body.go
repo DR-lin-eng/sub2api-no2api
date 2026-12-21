@@ -918,16 +918,24 @@ func extractOpenAIRequestMetaFromBody(body []byte) (model string, stream bool, p
 }
 
 func stripOpenAIInternalInputMetadataDecoded(reqBody map[string]any) bool {
+	_, changed := reqBody[responseBreakpoint]
+	delete(reqBody, responseBreakpoint)
 	input, _ := reqBody["input"].([]any)
-	changed := false
-	for _, value := range input {
-		item, ok := value.(map[string]any)
-		if !ok {
-			continue
+	for _, v := range input {
+		item, _ := v.(map[string]any)
+		for _, key := range []string{responseInternalMetadata, responseBreakpoint} {
+			if _, exists := item[key]; exists {
+				delete(item, key)
+				changed = true
+			}
 		}
-		if _, exists := item["internal_chat_message_metadata_passthrough"]; exists {
-			delete(item, "internal_chat_message_metadata_passthrough")
-			changed = true
+		content, _ := item["content"].([]any)
+		for _, part := range content {
+			fields, _ := part.(map[string]any)
+			if _, present := fields[responseBreakpoint]; present {
+				delete(fields, responseBreakpoint)
+				changed = true
+			}
 		}
 	}
 	return changed
@@ -956,7 +964,7 @@ func normalizeOpenAIPassthroughOAuthBody(body []byte, compact bool) ([]byte, boo
 		changed = true
 	}
 
-	if inputResult := gjson.GetBytes(normalized, "input"); inputResult.Exists() {
+	if inputResult := jsonview.ParseRaw(normalized).Get("input"); inputResult.Exists() {
 		switch {
 		case inputResult.Type == gjson.String:
 			text := inputResult.String()
@@ -984,38 +992,18 @@ func normalizeOpenAIPassthroughOAuthBody(body []byte, compact bool) ([]byte, boo
 		}
 	}
 
-	// Remove only the provider-internal field on input items. User content and
-	// same-named top-level fields remain byte-exact.
-	input := jsonview.ParseRaw(normalized).Get("input")
-	hasMetadata := false
-	if input.IsArray() {
-		input.ForEach(func(_, item gjson.Result) bool {
-			hasMetadata = item.IsObject() && item.Get("internal_chat_message_metadata_passthrough").Exists()
-			return !hasMetadata
-		})
+	next, stripped, err := stripResponseHints(normalized, oauthResponseHints)
+	if err != nil {
+		return body, false, err
 	}
-	if hasMetadata {
-		const field = "internal_chat_message_metadata_passthrough"
-		var items []string
-		var cleanErr error
-		input.ForEach(func(_, item gjson.Result) bool {
-			raw := item.Raw
-			if item.IsObject() && item.Get(field).Exists() {
-				raw, cleanErr = sjson.Delete(raw, field)
-				if cleanErr != nil {
-					return false
-				}
-				changed = true
-			}
-			items = append(items, raw)
-			return true
-		})
-		if cleanErr != nil {
-			return body, false, fmt.Errorf("normalize oauth input metadata: %w", cleanErr)
+	normalized = next
+	changed = changed || stripped
+	if limit := jsonview.ParseRaw(normalized).Get("max_output_tokens"); limit.Exists() && (compact || limit.Type == gjson.Null) {
+		normalized, err = sjson.DeleteBytes(normalized, "max_output_tokens")
+		if err != nil {
+			return body, false, err
 		}
-		if changed {
-			normalized = replaceOpenAIRawInput(normalized, input, items)
-		}
+		changed = true
 	}
 
 	if compact {

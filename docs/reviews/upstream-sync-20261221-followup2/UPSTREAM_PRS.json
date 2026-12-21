@@ -1,0 +1,407 @@
+{
+  "schema_version": 1,
+  "project_baseline": "69ba858ac87f657447366655b19faf02383fd63c",
+  "upstream_base": "675aeaaa41fbb0872e18e83c61e1a3e4df319630",
+  "upstream_head": "eb78a3370021d777dba47b3c5774e8165c49eea3",
+  "upstream_commit_count": 31,
+  "upstream_first_parent_count": 14,
+  "upstream_range_diff_sha256": "93d2717d4a29add7a007088ed2700fa55e46d9e9bc8b13fc6371beff790cf998",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261221-followup/UPSTREAM_PRS.json",
+      "sha256": "4938c50de95d60d23f954c553c5a193682305b4ecd4a33daebe38dc52af39e8a"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261218/UPSTREAM_PRS.json",
+      "sha256": "8f6a3c260fe3f46cecdd0df64b3642ba9302563a076386819a706476ad3555d0"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "sha256": "5bc0d5cfa87f43457a8bedb7ce02d3f65cc9b6d127e5e99586000ce13b2ecb57"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261212/UPSTREAM_PRS.json",
+      "sha256": "bb33dd777f0861a949f80c594e49523e0bbbf5fed0472fccc7e1ecc687bf110d"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261217-followup/UPSTREAM_PRS.json",
+      "sha256": "04f0b8e628f38b783ee09b48ffd7db0d7cf1b40895c1ac246df85b2504e71bc9"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 5888,
+      "required_by": 9604,
+      "merge_sha": "9d5171c5d1d345f7e0cdacf0e3bc0aa360a15015",
+      "previous_diff_sha256": "51ed52de2f649efe2fbe3c8789e41bcd0cbfa8e5837d3f0104e8ca3c651d5de7",
+      "previous_decision": "docs/UPSTREAM_SYNC_20260822.md",
+      "scope": "仅补齐 OpenAI setup-token 在 Responses 推理中的静态凭据、目标 URL、账号头和输出上限。保持刷新、管理端权限和图片准入独立。保留上次 #9523 的 Grok 相关决定，其余 #5888 议题维持原边界。",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "scope_complete": true,
+      "current_owners": [
+        "backend/internal/application/gateway/openai_oauth_dispatch.go",
+        "backend/internal/application/gateway/openai_gateway_request_build.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough_request.go",
+        "backend/internal/application/gateway/openai_codex_max_output_tokens_test.go"
+      ],
+      "reopen_when": "setup-token 推理目标或凭据边界变化，或回归测试失败时重开。"
+    }
+  ],
+  "counts": {
+    "covered-current": 2,
+    "adapted": 7,
+    "optimized": 3,
+    "retain-local-contract": 1,
+    "local-version": 1
+  },
+  "entries": [
+    {
+      "pr": 9581,
+      "merge_sha": "c9b68e7e58c13e7073aba2485cccaedf867b9eab",
+      "title": "Merge pull request #9581 from debug-zhang/fix/websearch-client-cache-idle-cleanup",
+      "diff_sha256": "260f446d81951997309fea90131d4ac0eb9a9bd3a3e4994c3fd4a22ae08d23f2",
+      "files": [
+        "backend/internal/pkg/websearch/manager.go",
+        "backend/internal/pkg/websearch/manager_client_cache_test.go"
+      ],
+      "status": "covered-current",
+      "current_owners": [
+        "backend/internal/shared/websearch/manager.go",
+        "backend/internal/shared/websearch/manager_client_cache_test.go"
+      ],
+      "decision": "复用按代理或有效出口分桶的有界客户端缓存。满容量替换前已有 CloseIdleConnections，本轮仅防御空项并补齐淘汰及未满行为测试。",
+      "evidence": "TestGetOrCreateHTTPClientClosesIdleConnectionsOnCacheEviction, TestGetOrCreateHTTPClientKeepsIdleConnectionsBelowCapacity",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "客户端复用键、容量或淘汰方式改变，或关闭了活跃传输时重开。"
+    },
+    {
+      "pr": 9580,
+      "merge_sha": "81c00bd608c4f8480acdf3f1a8525346677dfde3",
+      "title": "Merge pull request #9580 from debug-zhang/fix/openai-input-tokens-response-limit",
+      "diff_sha256": "6c7f4fff1a559270ce122e98caa8427fe20d3b7cfb50a0ccce7c7ec771830cbe",
+      "files": [
+        "backend/internal/service/openai_gateway_count_tokens.go",
+        "backend/internal/service/openai_gateway_count_tokens_limit_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_count_tokens.go",
+        "backend/internal/application/protocol/upstream_response_limit.go",
+        "backend/internal/application/gateway/openai_gateway_count_tokens_test.go"
+      ],
+      "decision": "保留原有上限加一字节的有界读取，复用协议层超限记录与错误写入。OpenAI 和 Anthropic 分别返回各自的 502 信封，普通读取失败保留原处理，禁止重复写入或把超限误判为上游不支持。",
+      "evidence": "TestTokenCountersLimitUnknownLength",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "读取上限、未知长度、错误信封或本地估算回退发生变化时重开。"
+    },
+    {
+      "pr": 9583,
+      "merge_sha": "bc4b0432e80600d75b7309d1ab0767d9c23487eb",
+      "title": "Merge pull request #9583 from debug-zhang/fix/oauth-retry-context-cancel",
+      "diff_sha256": "5faf1081b7eb70c7dae6efde0c280930ef22e627d251456944d533d0a485fbe8",
+      "files": [
+        "backend/internal/service/antigravity_oauth_service.go",
+        "backend/internal/service/gemini_oauth_service.go",
+        "backend/internal/service/oauth_retry_cancel_test.go",
+        "backend/internal/service/oauth_retry_wait.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/refresh/oauth_retry_wait.go",
+        "backend/internal/application/upstream/gemini/gemini_oauth_service.go",
+        "backend/internal/application/upstream/antigravity/antigravity_oauth_service.go"
+      ],
+      "decision": "Gemini 和 Antigravity 共享可取消的定时等待，覆盖刷新、项目查找和 onboarding。保留原退避间隔及已成功轮换凭据的独立落库边界。",
+      "evidence": "TestWaitOAuthRetry, TestGeminiOAuthService_RefreshToken_PreservesRetryBackoff, TestGeminiOAuthService_FetchProjectID_StopsOnboardingOnContextCancellation, TestAntigravityOAuth_LoadProjectIDWithRetry_ContextCanceled",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "增加新的 OAuth 等待、调整退避策略或取消后仍有出站请求时重开。"
+    },
+    {
+      "pr": 9586,
+      "merge_sha": "d1d42f694971433e414d4a8110ec2675ff353cbb",
+      "title": "Merge pull request #9586 from ParaN3xus/fix/antigravity-g1-plus-tier",
+      "diff_sha256": "386d2a6ba0684ff0ca6bbc25e4c385ba426b7c27d9595aa729f646f52045587c",
+      "files": [
+        "backend/internal/pkg/antigravity/client.go",
+        "backend/internal/pkg/antigravity/client_test.go",
+        "backend/internal/service/antigravity_quota_fetcher.go",
+        "backend/internal/service/antigravity_quota_fetcher_test.go",
+        "backend/internal/service/antigravity_rate_limit_test.go",
+        "backend/internal/service/antigravity_subscription_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/antigravity/client.go",
+        "backend/internal/application/upstream/antigravity/antigravity_quota_fetcher.go",
+        "backend/internal/application/upstream/antigravity/antigravity_gateway_retry.go",
+        "backend/internal/application/upstream/antigravity/plus_tier_test.go"
+      ],
+      "decision": "Plus 和 g1-plus-*-tier 识别为付费套餐并复用默认付费出口。Pro / Ultra 先匹配，g1-pro-plus-tier 仍属 Pro，显式出口优先。",
+      "evidence": "TestIsPaidPlanType, TestAntigravityPlusTier, TestNormalizeTier",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "上游套餐标识、配额展示或默认出口规则变化时重开。"
+    },
+    {
+      "pr": 9601,
+      "merge_sha": "1f6631350247fc6deee940a4a0caa4744047ac49",
+      "title": "Merge pull request #9601 from superman2003/fix/responses-empty-data-events",
+      "diff_sha256": "a6ea1281df6495facbd902512e72ad6c958f9d908a613cbb5609a2716d57ca59",
+      "files": [
+        "backend/internal/service/openai_sse_empty_data_test.go",
+        "backend/internal/service/openai_sse_json_documents.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_sse_json_documents.go",
+        "backend/internal/application/gateway/openai_sse_empty_data_test.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough_stream.go",
+        "backend/internal/application/gateway/openai_gateway_stream.go"
+      ],
+      "decision": "在现有 JSON 文档拆分器入口仅对疑似空心跳做有界前瞻。最多 16 行、8 KiB，保留多行数据、显式失败、畸形非空事件、超限前缀和终止事件。同步、异步及透传复用同一实现。",
+      "evidence": "TestOpenAIResponsesEmptyDataFrames, TestOpenAISSEScannerPreservesNonemptyEvents, BenchmarkResponsesSync/SSE",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "SSE framing、拼接文档修复或上游心跳格式变化，或终止事件和用量丢失时重开。"
+    },
+    {
+      "pr": 9574,
+      "merge_sha": "a4aac3680b2b19453ab8f65b0aa4b71a798cb0e4",
+      "title": "Merge pull request #9574 from Anankke/fix/responses-server-tools",
+      "diff_sha256": "594699964580b68ae6cd87ee7190b09c33a1400cbe24ab64ffa1b667a8fdefce",
+      "files": [
+        "backend/internal/pkg/apicompat/anthropic_responses_test.go",
+        "backend/internal/pkg/apicompat/anthropic_to_responses.go",
+        "backend/internal/pkg/apicompat/anthropic_tool_search.go",
+        "backend/internal/pkg/apicompat/anthropic_tool_search_test.go",
+        "backend/internal/pkg/apicompat/chatcompletions_anthropic_bridge.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/apicompat/anthropic_to_responses.go",
+        "backend/internal/shared/apicompat/chatcompletions_anthropic_bridge.go",
+        "backend/internal/shared/apicompat/anthropic_server_tools_test.go",
+        "backend/internal/shared/apicompat/chatcompletions_responses_bridge.go"
+      ],
+      "decision": "两种桥共享服务器工具类型判定。Responses 去掉不支持的声明与悬空选择，普通函数、computer 和 web_search 保持原语义。沿用 #8804 的客户端 ToolSearch，本站不按单账号目录改写跨账号历史，因此没有上游原生搜索的按下标还原步骤。",
+      "evidence": "TestAnthropicToResponses_ServerTools, TestAnthropicToResponses_ServerToolChoice",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "服务器工具清单变化、客户端搜索桥改变，或重新启用 #8804 原生搜索时重开并覆盖工具召回历史。"
+    },
+    {
+      "pr": 9602,
+      "merge_sha": "495e15a92efdb905316d9d11a077f86de7d8177d",
+      "title": "Merge pull request #9602 from superman2003/fix/subscription-progress-snapshot",
+      "diff_sha256": "9098afd0332e8048d01a0ac4b0f6648b41a09ea9c51c4b5cde1f23c77b3c44b7",
+      "files": [
+        "backend/internal/handler/subscription_handler.go",
+        "backend/internal/handler/subscription_progress_test.go",
+        "backend/internal/service/subscription_service.go",
+        "frontend/src/api/subscriptions.ts",
+        "frontend/src/types/index.ts"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/transport/http/handler/subscription_handler.go",
+        "backend/internal/application/subscription/subscription_service.go",
+        "backend/internal/application/subscription/subscription_progress.go",
+        "backend/internal/infrastructure/repository/user_subscription_repo.go",
+        "frontend/src/features/subscriptions/data/datasources/subscriptionsDatasource.ts",
+        "frontend/src/types/usage.ts"
+      ],
+      "decision": "列表按预加载订阅快照计算，移除每行回表。单条与按用户读取先检查所有权，再在私有副本上清理过期窗口。复用日历日和短期卡规则，保留翻译和汇总响应。前端类型与实际 JSON 对齐。",
+      "evidence": "TestSubscriptionProgressUsesCurrentWindows, TestGetSubscriptionProgressForUserUsesOwnedLookup, BenchmarkSubscriptionProgressList",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "窗口计算或预加载、归属过滤、前端响应结构变化，或再次出现逐条查询时重开。"
+    },
+    {
+      "pr": 9600,
+      "merge_sha": "fe92dca551fb9ef965c1f7a3ad0fcd633daf7468",
+      "title": "Merge pull request #9600 from superman2003/fix/async-video-billing-delivery",
+      "diff_sha256": "e087f085aa52d1057c7421d4b81f4d11d866c4f438ffc7ca823700173283d259",
+      "files": [
+        "backend/internal/handler/async_video_billing_test.go",
+        "backend/internal/handler/grok_media.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/transport/http/handler/grok_media.go",
+        "backend/internal/transport/http/handler/multimodal_media.go",
+        "backend/internal/transport/http/handler/openai_gateway_support.go",
+        "backend/internal/application/gateway/video_balance_hold.go",
+        "backend/internal/application/gateway/multimodal_video_token_billing.go",
+        "backend/internal/infrastructure/repository/usage_billing_video.go"
+      ],
+      "decision": "直扣媒体任务明确走强制结算提交，溢出同步兜底。#7247 的方舟视频保留按任务号冻结、结算和事务流水，脱离客户端取消，失败可重试。未绑定冻结由独立 5 秒上下文释放，不引入第二套已领取标志。Grok 沿用原请求扣费时点。",
+      "evidence": "TestOpenAIGatewayHandlerSubmitMandatoryUsageRecordTask_DroppedTaskSyncFallback, TestReproP0_1_VideoContentSettlesBeforeDelivery, TestReproP1_6_SettlementStatusFailureConvergesOnRetry, TestVideoBalanceCaptureAtomicLogQuotaRecoveryAndReplay, TestVideoBalanceCaptureReleaseRacePreservesOtherHold",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "媒体扣费时点、任务所有权、事务或队列兜底变化，出现漏扣、重复结算或无法重试时重开。"
+    },
+    {
+      "pr": 9322,
+      "merge_sha": "71f4fbb2705baabc37bf2c490225cd7f9b4af7c9",
+      "title": "Merge pull request #9322 from alfadb/fix/glm-54-fallback-pricing",
+      "diff_sha256": "6b5f9bdd9285eeab1466e559617c6eb64aaf1c3298ceb85ac309878c1023d56c",
+      "files": [
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/billing_service_test.go"
+      ],
+      "status": "covered-current",
+      "current_owners": [
+        "backend/internal/application/billing/billing_service_fallback.go",
+        "backend/internal/application/billing/billing_service_pricing.go",
+        "backend/internal/application/billing/billing_cny_pricing.go",
+        "backend/internal/application/billing/billing_cn_official_pricing_test.go",
+        "frontend/src/features/admin-accounts/presentation/composables/useModelWhitelist.ts"
+      ],
+      "decision": "46e6c44ddf 已有 GLM-5.4 与 GLM-5.3-FlashX 独立美元价格、缓存读取价格及优先匹配。核对官方美元标准价一致，保留人民币选项、用户显式覆盖与现有模型清单。",
+      "evidence": "TestCNOfficialFallbackPricing, TestCNYOfficialPricingToggle",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "官方价格、型号匹配顺序或定价覆盖优先级变化时重开。"
+    },
+    {
+      "pr": 9572,
+      "merge_sha": "513d7422ef2cbbadcdd3ab1ec5e19aa20f3b8c04",
+      "title": "Merge pull request #9572 from erywim/fix/openai-prompt-cache-breakpoint",
+      "diff_sha256": "7250dd50a2754c9393bfbefec74b1f9c6b85ca69f0d46bfd4972fbad4460bb20",
+      "files": [
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_oauth_input_metadata_test.go",
+        "backend/internal/service/openai_responses_rejected_field_retry.go",
+        "backend/internal/service/openai_responses_rejected_field_retry_test.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_response_hints.go",
+        "backend/internal/application/gateway/openai_gateway_request_body.go",
+        "backend/internal/application/gateway/openai_responses_rejected_field_retry.go",
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_frame.go",
+        "backend/internal/application/gateway/openai_ws_v2_passthrough_frames.go",
+        "backend/internal/application/gateway/openai_ws_v2_passthrough_adapter.go"
+      ],
+      "decision": "OAuth 的 HTTP、透传、compact 和 WS 首帧与后续轮清理协议定义的缓存断点。API Key 保留原值，明确拒绝后才按路径重试，索引不合法或报错矛盾时停止。批量删除不重编码用户区。",
+      "evidence": "TestOAuthPromptCacheBreakpoint, TestResponseHintEditsPreserveUserData, TestOpenAIGatewayService_APIKeyRetriesRejectedNestedPromptCacheBreakpoints, TestNormalizeOpenAIResponsesRejectedFieldRetryBodyRejectsAmbiguousPromptCacheBreakpointErrors, BenchmarkResponsesSync",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "断点允许位置、WS 轮次、索引错误格式或请求重放规则改变时重开。"
+    },
+    {
+      "pr": 9573,
+      "merge_sha": "e5222ce3e08c702106df53a6a601194707bebb05",
+      "title": "Merge pull request #9573 from erywim/fix/anthropic-oauth-3p-user-agent",
+      "diff_sha256": "60174b1b1600bacfa3d6204dfcf1383d1d502cc211aa06c24cbac6f33650dd55",
+      "files": [
+        "backend/internal/service/account_usage_service.go",
+        "backend/internal/service/account_usage_service_test.go",
+        "backend/internal/service/gateway_billing_header.go",
+        "backend/internal/service/gateway_billing_header_test.go",
+        "backend/internal/service/gateway_count_tokens.go",
+        "backend/internal/service/gateway_upstream_request.go",
+        "backend/internal/service/identity_service.go",
+        "backend/internal/service/identity_service_user_agent_validation_test.go",
+        "backend/internal/service/identity_service_version_floor_test.go"
+      ],
+      "status": "retain-local-contract",
+      "current_owners": [
+        "backend/internal/application/clientidentity/identity_service.go",
+        "backend/internal/application/accounts/account_usage_service.go",
+        "backend/internal/application/gateway/gateway_upstream_request.go",
+        "backend/internal/application/gateway/gateway_count_tokens.go",
+        "backend/internal/application/gateway/anthropic_client_attribution_test.go"
+      ],
+      "decision": "隔离第三方客户端标识，修复被污染的共享指纹，用量探测不复用上一客户端的来源。Messages 与 count_tokens 保留当前第三方调用者及计费入口的真实来源，不把第三方请求改写成官方 CLI。该身份替换未采用。",
+      "evidence": "TestThirdPartyClientIsNotAnAccountFingerprint, TestUsageQueryDoesNotBorrowClientIdentity, TestAnthropicThirdPartyAttribution",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "reopen_when": "供应商提供可标明真实客户端身份的兼容入口，或缓存、转发及用量查询的归因隔离出现回归时重开。"
+    },
+    {
+      "pr": 9604,
+      "merge_sha": "7e96c10f05b08937c185bf42d1a627619c33bb77",
+      "title": "Merge pull request #9604 from Wei-Shaw/fix/codex-oauth-preserve-max-output-tokens",
+      "diff_sha256": "7ca4555ecd7e98aae92c53bdc99c14ee0cbd6b25d08dbcb393589da4cb5eb698",
+      "files": [
+        "backend/internal/handler/gateway_inflight_reservation.go",
+        "backend/internal/service/openai_codex_max_output_tokens_test.go",
+        "backend/internal/service/openai_codex_transform.go",
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_gateway_messages.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/domain/account_openai.go",
+        "backend/internal/application/gateway/openai_oauth_dispatch.go",
+        "backend/internal/application/gateway/openai_codex_transform.go",
+        "backend/internal/application/gateway/openai_gateway_forward_payload.go",
+        "backend/internal/application/gateway/openai_gateway_forward_http.go",
+        "backend/internal/application/gateway/openai_gateway_chat_completions.go",
+        "backend/internal/application/gateway/openai_gateway_messages.go",
+        "backend/internal/application/gateway/openai_ws_forwarder_support.go",
+        "backend/internal/application/gateway/openai_responses_rejected_field_retry.go",
+        "backend/internal/transport/http/handler/gateway_inflight_reservation.go"
+      ],
+      "decision": "保留普通请求 max_output_tokens，null 与 compact 不携带，非 CLI 的 max_tokens 兼容规范化。Chat 和 Messages 按原最小输出限制转换。预热不携带生成上限，实际 WS 生成轮保留。拒绝字段重试按同一请求共享上限，已报告用量、响应不完整或参数冲突时避免重放。视频仍按多轮保守预留。补齐 #5888 的 OpenAI setup-token 推理路径。",
+      "evidence": "TestApplyCodexOAuthTransform_PreservesMaxOutputTokensAndStripsCompactOrNull, TestForwardCodexPrewarmNonStreamOnlyBusinessTurnUsesOutputLimit, TestForwardAsChatCompletions_CancelsUpstreamBeforeClosingBody, TestForwardAsAnthropic_CodexOAuthPreservesMaxOutputTokensAndRetriesRejection, TestSetupTokenPassthroughStaysOnCodexInference, TestResponsesRejectionRetriesDoNotReplayUsageOrRefillOnAccountSwitch",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "上游输出上限、compact、WS、兼容桥、额度预留或推理凭据隔离变化时重开。"
+    },
+    {
+      "pr": 9605,
+      "merge_sha": "25aca54d6df42607d17ae60f62d10361fa243b00",
+      "title": "Merge pull request #9605 from superman2003/fix/keep-quota-queries-read-only",
+      "diff_sha256": "3d6d27676104e37b5bb84cd7608df1b87c99b7369e3fac6f4b1ffb008c1569a5",
+      "files": [
+        "backend/internal/handler/admin/openai_oauth_handler.go",
+        "backend/internal/handler/admin/openai_oauth_handler_reset_quota_test.go",
+        "backend/internal/service/openai_quota_auto_reset.go",
+        "backend/internal/service/openai_quota_auto_reset_config.go",
+        "backend/internal/service/openai_quota_auto_reset_test.go",
+        "backend/internal/service/openai_quota_service.go",
+        "backend/internal/service/openai_quota_spark_window_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/openai/openai_quota_service.go",
+        "backend/internal/application/upstream/openai/openai_quota_account_transport.go",
+        "backend/internal/application/upstream/openai/openai_quota_auto_reset.go",
+        "backend/internal/domain/openai_quota_auto_reset.go",
+        "backend/internal/application/scheduler/openai_quota_auto_reset.go",
+        "backend/internal/application/upstream/openai/quota_read_only_test.go"
+      ],
+      "decision": "查询与刷新不发起兑换通知。仅接受布尔 true，后台定向消费每次出站前重读母账号授权、状态和可调度性，两种传输都检查。保留调度信号、补偿扫描、幂等键和管理员主动兑换。",
+      "evidence": "TestQuotaReadsDoNotScheduleAutoRedemption, TestAutoResetCreditRequiresExplicitBooleanOptIn, TestAutoResetRechecksOptInBeforeConsumption, TestAutoResetCreditCandidatesStayPrivateAndTargeted",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "新查询或消费入口、授权字段类型、后台触发源及传输重试路径变化时重开。"
+    },
+    {
+      "pr": null,
+      "merge_sha": "eb78a3370021d777dba47b3c5774e8165c49eea3",
+      "title": "chore: release v0.2.31",
+      "diff_sha256": "80cbba978cb06de4f103e542151fc579386fcd8989948ffce74e22a8bb6ffe95",
+      "files": [
+        "backend/cmd/server/VERSION"
+      ],
+      "status": "local-version",
+      "current_owners": [
+        "backend/cmd/server/VERSION",
+        "backend/scripts/resolve-version.sh"
+      ],
+      "decision": "上游版本元数据 v0.2.31 仅用于确认范围。本站独立管理 0.1.263，不改发布编号。",
+      "evidence": "git diff eb78a3370^1 eb78a3370 -- backend/cmd/server/VERSION",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "reopen_when": "上游版本提交包含运行功能、迁移或最低兼容要求时重开。"
+    }
+  ]
+}

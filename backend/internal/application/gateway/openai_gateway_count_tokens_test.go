@@ -527,6 +527,8 @@ func TestTokenCountersLimitUnknownLength(t *testing.T) {
 				require.ErrorIs(t, err, gatewayprotocol.ErrUpstreamResponseBodyTooLarge)
 				require.Equal(t, 502, rec.Code)
 				require.Equal(t, -delta-1, resp.Len())
+				require.True(t, gjson.ValidBytes(rec.Body.Bytes()))
+				require.Equal(t, "Upstream response too large", gjson.GetBytes(rec.Body.Bytes(), "error.message").String())
 				require.Equal(t, "upstream_error", gjson.GetBytes(rec.Body.Bytes(), "error.type").String())
 				require.Equal(t, anthropic, gjson.GetBytes(rec.Body.Bytes(), "type").String() == "error")
 			})

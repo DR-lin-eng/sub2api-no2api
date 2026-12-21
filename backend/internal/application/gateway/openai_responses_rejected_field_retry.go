@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/upstreamerror"
+	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -18,10 +20,47 @@ import (
 const maxOpenAIResponsesRejectedFieldRetries = 6
 
 var (
-	openAIResponsesRejectedNamespaceParamPattern = regexp.MustCompile(`(?i)^input\[(\d+)\]\.namespace$`)
-	openAIResponsesRejectedStatusParamPattern    = regexp.MustCompile(`(?i)^input\[(\d+)\]\.status$`)
-	openAIResponsesRejectedMessageParamPattern   = regexp.MustCompile(`(?i)(?:unknown|unsupported)[ _-]+parameter\s*(?::|=|is)?\s*["']?(max_output_tokens|input\[\d+\]\.(?:namespace|status))(?:["']|\b)`)
+	openAIResponsesRejectedNamespaceParamPattern    = regexp.MustCompile(`(?i)^input\[(\d+)\]\.namespace$`)
+	openAIResponsesRejectedStatusParamPattern       = regexp.MustCompile(`(?i)^input\[(\d+)\]\.status$`)
+	openAIResponsesRejectedCacheParamPattern        = regexp.MustCompile(`(?i)^input\[(\d+)\]\.prompt_cache_breakpoint$`)
+	openAIResponsesRejectedContentCacheParamPattern = regexp.MustCompile(`(?i)^input\[(\d+)\]\.content\[(\d+)\]\.prompt_cache_breakpoint$`)
+	openAIResponsesRejectedMessageParamPattern      = regexp.MustCompile(`(?i)(?:unknown|unsupported)[ _-]+parameter\s*(?::|=|is)?\s*["']?(max_output_tokens|prompt_cache_breakpoint|input\[\d+\]\.(?:namespace|status|prompt_cache_breakpoint|content\[\d+\]\.prompt_cache_breakpoint))(?:["']|\b)`)
+	openAIResponsesCacheModelRejectionPattern       = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_.\[\]"'])["']?(input\[\d+\]\.content\[\d+\]\.prompt_cache_breakpoint|input\[\d+\]\.prompt_cache_breakpoint|prompt_cache_breakpoint)["']?\s+is\s+not\s+supported\s+on\s+this\s+model\b`)
 )
+
+// All account attempts for one client request share the same field-retry
+// ceiling, but each keeps its own sent-body history. Charge only changed bodies.
+func (s *openAIResponsesRejectedFieldRetryState) allowForRequest(c *gin.Context, next []byte) bool {
+	const key = "gateway.openai.rejected_field_retries"
+	if c == nil {
+		return s.Allow(next)
+	}
+	count := c.GetInt(key)
+	if count >= maxOpenAIResponsesRejectedFieldRetries || !s.Allow(next) {
+		return false
+	}
+	c.Set(key, count+1)
+	return true
+}
+
+// Chat and Messages use Responses on the wire. Only retry an uncommitted,
+// complete 400 which reports no usage. The original error is otherwise retained.
+func retryCompatResponsesField(ctx context.Context, c *gin.Context, body, reply []byte, complete bool, state **openAIResponsesRejectedFieldRetryState) ([]byte, bool, error) {
+	if !complete || ctx.Err() != nil {
+		return nil, false, nil
+	}
+	next, _, ok, err := normalizeOpenAIResponsesRejectedFieldRetryBody(http.StatusBadRequest, body, reply)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if *state == nil {
+		*state = newOpenAIResponsesRejectedFieldRetryState(body)
+	}
+	if !(*state).allowForRequest(c, next) {
+		return nil, false, nil
+	}
+	return next, true, nil
+}
 
 type openAIResponsesRejectedFieldRetryState struct {
 	attempts int
@@ -72,19 +111,35 @@ func (s *openAIResponsesRejectedFieldRetryState) hashPendingBodies() {
 }
 
 func normalizeOpenAIResponsesRejectedFieldRetryBody(statusCode int, body, responseBody []byte) ([]byte, string, bool, error) {
-	if statusCode != http.StatusBadRequest || len(body) == 0 || len(responseBody) == 0 {
+	if statusCode != http.StatusBadRequest || len(body) == 0 || !gjson.ValidBytes(responseBody) {
 		return nil, "", false, nil
 	}
 
+	if usage, ok := gatewayprotocol.ExtractOpenAIUsageFromJSONBytes(responseBody); ok && openAIResponseHasReportedUsage(&usage) {
+		return nil, "", false, nil
+	}
 	code := strings.ToLower(strings.TrimSpace(gatewayprotocol.ExtractUpstreamErrorCode(responseBody)))
 	message := strings.ToLower(strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(responseBody)))
-	if !isExplicitOpenAIResponsesFieldRejection(code, message) {
+	param := strings.ToLower(strings.TrimSpace(gjson.GetBytes(responseBody, "error.param").String()))
+	explicit := isExplicitOpenAIResponsesFieldRejection(code, message)
+	cacheMessage := openAIResponsesCacheModelRejectionParamFromMessage(message)
+	if !explicit && code != "invalid_parameter" && cacheMessage == "" {
 		return nil, "", false, nil
 	}
-
-	param := strings.ToLower(strings.TrimSpace(gjson.GetBytes(responseBody, "error.param").String()))
-	if param == "" {
-		param = openAIResponsesRejectedParamFromMessage(message)
+	for _, hint := range []string{cacheMessage, openAIResponsesRejectedParamFromMessage(message)} {
+		if hint == "" {
+			continue
+		}
+		if param != "" && param != hint {
+			return nil, "", false, nil
+		}
+		param = hint
+	}
+	if strings.HasSuffix(param, responseBreakpoint) {
+		return removeOpenAIResponsesRejectedCacheParam(body, param)
+	}
+	if !explicit {
+		return nil, "", false, nil
 	}
 	if index, ok := openAIResponsesRejectedNamespaceIndex(param); ok {
 		return removeOpenAIResponsesRejectedNamespaceAtIndex(body, index)
@@ -231,4 +286,95 @@ func removeOpenAIResponsesRejectedNamespaceAtIndex(body []byte, index int) ([]by
 		return nil, "", false, fmt.Errorf("delete rejected namespace at input[%d]: %w", index, err)
 	}
 	return retryBody, "indexed namespace parameter rejection", true, nil
+}
+
+func openAIResponsesCacheModelRejectionParamFromMessage(message string) string {
+	match := openAIResponsesCacheModelRejectionPattern.FindStringSubmatch(strings.TrimSpace(message))
+	if len(match) != 2 {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(match[1]))
+}
+
+func openAIResponsesRejectedInputIndex(pattern *regexp.Regexp, param string) (int, bool) {
+	match := pattern.FindStringSubmatch(strings.TrimSpace(param))
+	if len(match) != 2 {
+		return 0, false
+	}
+	index, err := strconv.Atoi(match[1])
+	if err == nil && index >= 0 {
+		return index, true
+	}
+	return 0, false
+}
+
+func openAIResponsesRejectedCacheIndex(param string) (int, bool) {
+	return openAIResponsesRejectedInputIndex(openAIResponsesRejectedCacheParamPattern, param)
+}
+
+func openAIResponsesRejectedContentCacheIndex(param string) (int, int, bool) {
+	match := openAIResponsesRejectedContentCacheParamPattern.FindStringSubmatch(strings.TrimSpace(param))
+	if len(match) != 3 {
+		return 0, 0, false
+	}
+	itemIndex, err := strconv.Atoi(match[1])
+	if err != nil || itemIndex < 0 {
+		return 0, 0, false
+	}
+	contentIndex, err := strconv.Atoi(match[2])
+	if err != nil || contentIndex < 0 {
+		return 0, 0, false
+	}
+	return itemIndex, contentIndex, true
+}
+
+func removeOpenAIResponsesRejectedCacheParam(body []byte, cacheParam string) ([]byte, string, bool, error) {
+	if cacheParam == "prompt_cache_breakpoint" {
+		retryBody, changed, err := stripResponseHints(body, allResponseBreakpoints)
+		if err != nil {
+			return nil, "", false, err
+		}
+		if changed {
+			return retryBody, "prompt_cache_breakpoint parameter rejection", true, nil
+		}
+		return nil, "", false, nil
+	}
+	if itemIndex, contentIndex, ok := openAIResponsesRejectedContentCacheIndex(cacheParam); ok {
+		return removeOpenAIResponsesRejectedContentCaches(body, itemIndex, contentIndex)
+	}
+	if index, ok := openAIResponsesRejectedCacheIndex(cacheParam); ok {
+		return removeOpenAIResponsesRejectedCacheAtIndex(body, index)
+	}
+	return nil, "", false, nil
+}
+
+func removeOpenAIResponsesRejectedContentCaches(body []byte, itemIndex, contentIndex int) ([]byte, string, bool, error) {
+	rejectedPart := jsonview.ParseRaw(body).Get(fmt.Sprintf("input.%d.content.%d", itemIndex, contentIndex))
+	if !rejectedPart.IsObject() || !rejectedPart.Get("prompt_cache_breakpoint").Exists() {
+		return nil, "", false, nil
+	}
+	retryBody, changed, err := stripResponseHints(body, contentBreakpoints)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("delete rejected content prompt_cache_breakpoint: %w", err)
+	}
+	if !changed {
+		return nil, "", false, nil
+	}
+	return retryBody, "indexed content prompt_cache_breakpoint parameter rejection", true, nil
+}
+
+func removeOpenAIResponsesRejectedCacheAtIndex(body []byte, index int) ([]byte, string, bool, error) {
+	itemPath := fmt.Sprintf("input.%d", index)
+	if !gjson.GetBytes(body, itemPath).IsObject() {
+		return nil, "", false, nil
+	}
+	cachePath := itemPath + ".prompt_cache_breakpoint"
+	if !gjson.GetBytes(body, cachePath).Exists() {
+		return nil, "", false, nil
+	}
+	retryBody, err := sjson.DeleteBytes(body, cachePath)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("delete rejected prompt_cache_breakpoint at input[%d]: %w", index, err)
+	}
+	return retryBody, "indexed prompt_cache_breakpoint parameter rejection", true, nil
 }
