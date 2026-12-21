@@ -105,8 +105,9 @@ node --test tools/assemble-pages.test.mjs tools/deploy-edgeone.test.mjs
 
 脚本只在目标项目、环境和部署编号均匹配且状态为 `Success` 后报告成功。失败时日志保留阶段、错误类别和可用的 HTTP 状态码，不输出原始错误、凭据或签名链接。
 
-- `project lookup` 阶段出现 `NOT_FOUND`、`AUTHENTICATION_FAILED` 或 `ACCESS_DENIED` 时，检查中国站项目 ID、令牌有效期和所属工作区。
-- `upload` 阶段检查直传授权和 COS 上传结果。SDK 对可重试的查询最多尝试三次，脚本不会重放整个上传或创建部署请求。
+- `project lookup` 和 `status` 的只读查询遇到 HTTP 522 等 5xx、408、429、网络中断或超时，分别等待 5、10、20、40 秒后重试。每轮最多请求 5 次，单次超时 30 秒，不叠加 SDK 重试。日志只记录脱敏后的错误与等待时间。状态轮询只查本次返回的部署 ID，最长 10 分钟，并在脚本运行 18 分钟后停止发起查询。
+- `project lookup` 阶段失败说明尚未提交部署。出现 `NOT_FOUND`、`AUTHENTICATION_FAILED` 或 `ACCESS_DENIED` 时，检查中国站项目 ID、令牌有效期和所属工作区。项目名、ID 或直传类型不匹配会终止发布。
+- `upload` 阶段依次涉及 SDK 内部的项目复核、直传授权和 COS 上传。只有项目复核使用 SDK 的查询重试，最多请求 5 次。脚本只调用一次部署方法，不重放上传授权、整包上传或创建请求。
 - `create deployment` 或 `status` 阶段失败时，先在中国站控制台核对该次部署，避免重复发布。相邻版本可能复用相同的前端构建，除了 `ready.txt`，还应比对站点首页与本次产物的 `index.html`。
 
 确认尚未发布且没有更新的发版后，在原 Release 运行中仅重跑失败的 `publish-docs / edgeone` 作业，复用该次的 `edgeone-site` 产物（保留 7 天）。旧运行沿用原工作流，即使安装了旧 CLI，脚本也会从同一检出补齐 SDK 锁文件，使用中国站 SDK 完成部署。无需重新创建版本。

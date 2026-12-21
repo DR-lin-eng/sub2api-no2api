@@ -3,11 +3,12 @@
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
+import timers from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
 const region = 'china'
 const deploymentIdPattern = /^[a-zA-Z0-9-]{4,64}$/
+const readBackoffMs = [5000, 10_000, 20_000, 40_000]
 
 // Do not print raw SDK errors, project records, COS credentials or signed URLs.
 function failureCode(error) {
@@ -32,17 +33,42 @@ function requestError(stage, error, deploymentId) {
   return new Error(`EdgeOne ${region} ${stage} failed (${details.join(', ')})`)
 }
 
-async function confirmDeployment(client, projectId, deploymentId, env) {
+function transientReadError(error) {
+  const status = error?.httpStatus
+  if (['AuthError', 'NotFoundError', 'ConflictError', 'ValidationError', 'UploadError'].includes(error?.name)) return false
+  if (status >= 400 && status < 500) return status === 408 || status === 429
+  return (status >= 500 && status < 600) || error?.name === 'RateLimitError' ||
+    error?.name === 'TimeoutError' || error?.cause?.type === 'network-error'
+}
+
+// Limit retries to these two lookups. Never re-enter deploy() on a timeout:
+// COS or CreatePagesDeployment may already have accepted the request.
+async function readWithBackoff(client, { projectId, deploymentId }, deadline) {
+  const stage = deploymentId ? 'status' : 'project lookup'
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return deploymentId
+        ? await client.deployments.get({ projectId, deploymentId })
+        : await client.projects.get({ projectId })
+    } catch (error) {
+      if (deploymentId && error?.name === 'NotFoundError') return null
+      const failure = requestError(stage, error, deploymentId)
+      if (!transientReadError(error) || attempt >= readBackoffMs.length) throw failure
+      const wait = readBackoffMs[attempt]
+      if (Date.now() + wait >= deadline) throw failure
+      console.warn(`${failure.message}. Retrying read ${attempt + 1}/${readBackoffMs.length} in ${wait / 1000}s`)
+      await timers.setTimeout(wait)
+      if (Date.now() >= deadline) throw failure
+    }
+  }
+}
+
+async function confirmDeployment(client, projectId, deploymentId, env, jobDeadline) {
   // get() avoids requesting a signed preview URL. A newly created deployment
   // may not be visible immediately. Only poll the ID returned by this upload.
-  const deadline = Date.now() + 600_000
+  const deadline = Math.min(Date.now() + 600_000, jobDeadline)
   while (Date.now() < deadline) {
-    let record
-    try {
-      record = await client.deployments.get({ projectId, deploymentId })
-    } catch (error) {
-      if (error?.name !== 'NotFoundError') throw requestError('status', error, deploymentId)
-    }
+    const record = await readWithBackoff(client, { projectId, deploymentId }, deadline)
     if (record) {
       if (record.projectId !== projectId || record.deploymentId !== deploymentId || record.env !== env) {
         throw new Error('EdgeOne returned an unexpected deployment target')
@@ -53,7 +79,7 @@ async function confirmDeployment(client, projectId, deploymentId, env) {
         throw new Error(`EdgeOne ${region} deployment ${deploymentId} ended with status ${status}`)
       }
     }
-    await delay(5000)
+    await timers.setTimeout(Math.max(0, Math.min(5000, deadline - Date.now())))
   }
   throw new Error(`EdgeOne ${region} deployment ${deploymentId} status timed out`)
 }
@@ -71,19 +97,19 @@ export async function deploy(site, env) {
   }
 
   const { Makers } = await import('@edgeone/makers-sdk')
-  // SDK retries apply to queries only. Never replay an ambiguous deployment.
-  const client = new Makers({ token, region, retries: 2, timeout: 60 })
+  // Leave headroom for checkout and artifact download in the 20-minute job.
+  // The explicit reads use one retry budget, without nested SDK retries.
+  const jobDeadline = Date.now() + 18 * 60_000
+  const reader = new Makers({ token, region, retries: 0, timeout: 30 })
   const environment = target === 'production' ? 'Production' : 'Preview'
-  let project
-  try {
-    project = await client.projects.get({ projectId: id })
-  } catch (error) {
-    throw requestError('project lookup', error)
-  }
+  const project = await readWithBackoff(reader, { projectId: id }, jobDeadline)
   if (project.projectId !== id || project.name !== name || project.provider !== 'Upload') {
     throw new Error('EdgeOne project does not match the intended direct-upload target')
   }
 
+  // The SDK also checks the provider inside deploy(). Its retry option only
+  // applies to that query, not to upload authorization or creation.
+  const client = new Makers({ token, region, retries: 4, timeout: 60 })
   let stage = 'upload'
   let created
   try {
@@ -98,7 +124,7 @@ export async function deploy(site, env) {
   if (created.projectId !== id || created.env !== environment || !deploymentIdPattern.test(deploymentId || '')) {
     throw new Error('EdgeOne did not confirm the expected deployment')
   }
-  await confirmDeployment(client, id, deploymentId, environment)
+  await confirmDeployment(reader, id, deploymentId, environment, jobDeadline)
   return { region, project: name, environment: target, deploymentId }
 }
 
