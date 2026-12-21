@@ -9,3 +9,5 @@
 `ProviderSet` 提供主服务和到期 worker。`subscription_expiry_service.go` 保留原锁、提醒和 SMTP 判定，通知通过 `SubscriptionExpiryNotifier` 接入同一邮件服务。
 
 验证：`go test -race -tags=unit ./internal/application/subscription/...`。
+
+`ProgressForSubscription` 消费已按用户筛选和窗口归一化的订阅快照。预加载的分组可直接用于进度和译名，单条详情仍通过用户归属查询。窗口重置和账务写入保持独立。

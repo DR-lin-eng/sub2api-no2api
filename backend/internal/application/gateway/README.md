@@ -45,3 +45,5 @@
 `openai_pinned_models.go` 在显式分组配置下按序合并目录，`openai_claude_catalog.go` 在 Anthropic 及组合目录中按可路由模型交集声明图像能力。
 
 `openai_terminal_client_error.go` 判断 HTTP 200 流中的确定性请求错误，并按响应提交状态处理。Gemini 图片模型走 `openai_images.go` 的 API Key 中继，调度时和转发前分别检查最终映射。
+
+`openai_response_hints.go` 仅处理 Responses 协议允许清理的字段，同一请求的删除操作合并执行。`openai_responses_rejected_field_retry.go` 在 HTTP、Chat 与 Messages 转换路径共用响应判定及重试上限。空 SSE 心跳的有界前瞻位于 `openai_sse_json_documents.go`。

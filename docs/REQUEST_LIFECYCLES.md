@@ -937,7 +937,7 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 
 ## OpenAI 自动重置卡
 
-账号级 `auto_reset_credit_enabled` 缺省关闭。启用后，当前 scheduler 只按快照判断独立 5h/7d 触发窗口并通知 upstream/openai worker；quota 显式查询成功也发送轻量信号。worker 以有界队列和已启用账号 ID 游标补偿扫描，账号租约与现有 PostgreSQL 幂等记录保护定向兑换。兑换后复用账号状态恢复及本地额度快照。真实卡 ID 只留在调用内，公开 DTO 与持久运行态只保留脱敏投影。启用前全节点升级、回退前关闭并排空；详见[冻结审查与升级边界](reviews/upstream-sync-20261212/README.md)。
+账号级 `auto_reset_credit_enabled` 缺省关闭，仅布尔值 `true` 授权自动兑换。配额查询和刷新不会发送自动兑换信号。调度器按快照判断独立的 5h/7d 触发窗口并通知后台任务。后台定向消费在凭据准备完成后、每次发送前重读母账号，核对授权、活动状态和可调度性。管理员手动兑换沿用独立入口。worker 以有界队列和已启用账号 ID 游标补偿扫描，账号租约与现有 PostgreSQL 幂等记录保护定向兑换。兑换后复用账号状态恢复及本地额度快照。真实卡 ID 只留在调用内，公开 DTO 与持久运行态只保留脱敏投影。启用前全节点升级、回退前关闭并排空；详见[冻结审查与升级边界](reviews/upstream-sync-20261212/README.md)。
 
 ## System One 结构化判断
 
@@ -966,3 +966,15 @@ JSON 和 SSE 共用输出统计。排除思考步骤，合并最终快照和分�
 ## OpenAI 流内请求错误
 
 当上游 HTTP 200 流返回确定的请求参数错误时，未提交的响应按入口协议返回 400。已提交的流保留 HTTP 状态并给出终止帧。错误字段脱敏后按请求归因，不换号或计入账号故障。每次尝试独立记录，容量、鉴权、策略及其他上游错误继续按原分类处理。
+
+## Responses 的输出限制和兼容字段
+
+OpenAI 普通推理保留 `max_output_tokens`。非 CLI 请求兼容 `max_tokens`，已有的非空原生值优先。Chat 和 Messages 继续使用各自转换及最小输出配置。compact 和 `generate=false` 的预热不需要输出上限，WS 业务轮保留上限。视频理解始终按配置估算多轮预留。OpenAI setup-token 仅在推理时读取静态凭据，保持普通 OAuth 刷新、自动用卡和图片账号限制。
+
+OAuth 的 HTTP、透传和 WS 只在协议限定位置清理 `prompt_cache_breakpoint` 与内部消息元数据。API Key 请求保留支持方可用的提示。普通 Responses 转发及使用 Responses 的 Chat、Messages 桥收到完整且未报告用量的 400 参数拒绝时，才允许按错误路径移除对应字段。每次重建请求沿用隔离会话，单个请求最多重试六次被拒字段。传输、授权恢复和 Grok 的错误重试沿用各自边界。
+
+空 SSE 心跳在 JSON 文档拆分前识别。前缀最多缓冲 16 行、8 KiB，保留带内容的多行事件和明确的错误事件。
+
+## 订阅进度快照
+
+订阅列表进度和日周月用量来自同一份已加载快照。读取单条进度时先约束查询主体，再在副本上应用相同的过期规则，查询不重置持久化窗口。

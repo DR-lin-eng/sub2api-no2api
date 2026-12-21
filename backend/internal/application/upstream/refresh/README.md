@@ -7,3 +7,5 @@
 ProviderSet 创建共享协调器。各提供者通过小接口消费它；后台扫描、节流和恢复队列属于 application/tokenrefresh。
 
 验证：在 backend 执行 `go test -race -tags=unit ./internal/application/upstream/refresh/...`。
+
+`WaitOAuthRetry` 为 Gemini 和 Antigravity 的刷新与项目查询提供可取消的退避等待。已成功轮换的凭据继续沿用原有持久化上下文。
