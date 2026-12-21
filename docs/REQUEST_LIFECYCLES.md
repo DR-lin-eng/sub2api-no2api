@@ -954,3 +954,15 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 分组启用固定目录后，普通和 Codex 列表复用相同来源顺序。先按当前账号绑定筛选，再映射每个来源、合并去重并执行分组白名单。默认仍使用原有目录。详见[同步与升级](reviews/upstream-sync-20261217-followup/README.md)。
 
 启用渠道模型限制后，`GET /v1/models`、单模型查询和 Codex 目录复用调度前的计费模型和渠道价格检查。先确定分组可见范围，再按渠道过滤，空交集不恢复默认目录。组合分组按路由和候选平台判断，Codex 使用 Responses 端点。按上游模型计费时，保留选号后才能确定的映射。共享目录不随分组修改，条件请求以过滤后的内容为准。
+
+## Gemini Interactions 和图像结算
+
+`POST /v1beta/interactions` 复用 Gemini 原生网关，先读正文中的模型和布尔型 `stream`。模型白名单、渠道映射、图片权限、内容审核、余额预留和用户并发仍在各自的入口执行。只用 Gemini AI Studio 或 Vertex 候选，排除 Code Assist 项目 OAuth 及混入的其他平台。成功后按 API Key 隔离绑定响应 ID，后续请求可通过 `previous_interaction_id` 续接。流内失败不更新续接绑定。
+
+JSON 和 SSE 共用输出统计。排除思考步骤，合并最终快照和分层增量，避免 SVG 与同一输出的栅格预览重复计费。Gemini 与 Antigravity 的累计用量按字段更新，缺失字段保留前值。按 token 计费且已观察到输出图片但缺少图像 token 时记录 `gemini_image_output_tokens_missing`。独立倍率只作用于图像分项。按张计费支持 8K、显式零价与分组覆盖。
+
+`/v1/images/generations` 和 `/v1/images/edits` 的 Gemini 图片模型由 OpenAI 兼容 API Key 账号中继。渠道和账号映射也要检查该限制，OAuth 不参与。保留 multipart 文件和扩展参数，原生 Responses 模型判定保持独立。
+
+## OpenAI 流内请求错误
+
+当上游 HTTP 200 流返回确定的请求参数错误时，未提交的响应按入口协议返回 400。已提交的流保留 HTTP 状态并给出终止帧。错误字段脱敏后按请求归因，不换号或计入账号故障。每次尝试独立记录，容量、鉴权、策略及其他上游错误继续按原分类处理。

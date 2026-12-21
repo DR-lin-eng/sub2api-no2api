@@ -11,3 +11,5 @@
 | `api_contract_test.go` | 跨路由 API 契约回归 |
 
 中间件顺序是行为契约；修改 `router.go` 时必须运行 server、routes 和 handler 测试。
+
+`drain/` 管理就绪状态和升级连接的排空。启动与停止信号由 `cmd/server` 传入，HTTP 和网关 WebSocket 共用排空期限。

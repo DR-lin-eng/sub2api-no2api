@@ -5,6 +5,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | `main.go` | 参数、日志、启动和优雅退出 |
+| `lifecycle.go` | 在排空开始时停止后台任务，待在途处理结束再清理共享依赖 |
 | `wire.go` | Wire provider 声明 |
 | `wire_gen.go` | Wire 生成结果，不手工编辑 |
 | `VERSION` | 默认版本 |

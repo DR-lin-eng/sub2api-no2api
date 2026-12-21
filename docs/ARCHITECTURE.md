@@ -60,11 +60,11 @@ infrastructure implements application ports
 
 ## 启动链路
 
-1. `backend/cmd/server/main.go` 判断首次安装、CLI setup 或正常服务模式。
+1. `backend/cmd/server/main.go` 先分离 CLI、迁移和能力检查。Unix 单实例显式启用进程蓝绿切换时由 `internal/platform/graceful` 持有监听套接字并启动工作进程。工作进程或普通单进程再判断首次安装和正常服务模式。
 2. `config.LoadForBootstrap` 读取运行配置，初始化日志。
 3. `initializeApplication` 使用 Wire provider set 构造 repository、service、handler 和 HTTP server。
 4. `backend/internal/transport/http/server/router.go` 安装全局中间件、嵌入式前端和各路由域。
-5. 后台 worker 与缓存同步器由 provider/cleanup 生命周期管理；退出时先停止应用任务，再关闭 Redis、数据库等基础设施。
+5. Wire 将后台停调和最终清理分开。退出时先让就绪探测失败并停止后台调度，排空 HTTP 和网关 WebSocket，再完成结算和基础设施清理。启用蓝绿切换时，新进程就绪后才排空旧进程。两代共享 Redis 并发槽位，详见[部署说明](../deploy/README.md#进程蓝绿切换)。
 
 查启动失败时按 `main.go -> wire.go/wire_gen.go -> provider set -> 具体构造器` 追踪。
 
