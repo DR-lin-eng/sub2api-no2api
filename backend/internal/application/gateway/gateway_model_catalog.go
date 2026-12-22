@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,12 +41,33 @@ func (s *GatewayService) ListGroupModelCatalogAccounts(ctx context.Context, grou
 // GetAvailableModels returns the list of models available for a group
 // It aggregates model_mapping keys from all schedulable accounts in the group
 func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) []string {
+	ids, _ := s.availableModelCatalog(ctx, groupID, platform)
+	return ids
+}
+
+type mediaModelCatalog struct {
+	ids      []string
+	seedance map[string]string
+}
+
+// AvailableMediaModels shares the normal model-list cache and invalidation.
+// Only a model identity is cached, never credentials or private endpoint IDs.
+func (s *GatewayService) AvailableMediaModels(ctx context.Context, groupID int64) ([]string, map[string]string) {
+	ids, native := s.availableModelCatalog(ctx, &groupID, domain.PlatformMultimodal)
+	return ids, maps.Clone(native)
+}
+
+func (s *GatewayService) availableModelCatalog(ctx context.Context, groupID *int64, platform string) ([]string, map[string]string) {
 	cacheKey := modelsListCacheKey(groupID, platform)
 	if s.modelsListCache != nil {
 		if cached, found := s.modelsListCache.Get(cacheKey); found {
-			if models, ok := cached.([]string); ok {
+			switch models := cached.(type) {
+			case []string:
 				appbilling.ModelsListCacheHitTotal.Add(1)
-				return cloneStringSlice(models)
+				return cloneStringSlice(models), nil
+			case mediaModelCatalog:
+				appbilling.ModelsListCacheHitTotal.Add(1)
+				return cloneStringSlice(models.ids), models.seedance
 			}
 		}
 	}
@@ -54,7 +76,7 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 	accounts, err := s.listModelCatalogAccounts(ctx, groupID)
 
 	if err != nil || len(accounts) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	// Filter by platform if specified
@@ -69,11 +91,20 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 	}
 
 	models := s.deriveAvailableModels(accounts, platform)
+	var native map[string]string
+	if platform == domain.PlatformMultimodal {
+		native = seedanceCatalog(accounts, models)
+	}
 	if s.modelsListCache != nil {
-		s.storeModelsListCache(cacheKey, cloneStringSlice(models))
+		ids := cloneStringSlice(models)
+		if len(native) != 0 {
+			s.storeModelsListCache(cacheKey, mediaModelCatalog{ids: ids, seedance: native})
+		} else {
+			s.storeModelsListCache(cacheKey, ids)
+		}
 		appbilling.ModelsListCacheStoreTotal.Add(1)
 	}
-	return models
+	return models, native
 }
 
 // GroupModelCatalog loads one request-local snapshot. An absent key means no
@@ -157,6 +188,20 @@ func (s *GatewayService) deriveAvailableModels(accounts []domain.Account, platfo
 	// expose even while another unrestricted account is waiting for its first
 	// probe.
 	if !hasExplicitMapping && (!hasSnapshot || hasUnobservedOAuth) {
+		// Prefer regional Seedance IDs only when the entire group uses
+		// official Ark endpoints. Keep mixed and relay catalogs unchanged.
+		if platform == domain.PlatformMultimodal && len(accounts) > 0 {
+			for i := range accounts {
+				models := accounts[i].SeedanceModelDefaults()
+				if len(models) == 0 {
+					return nil
+				}
+				for _, model := range models {
+					modelSet[model] = struct{}{}
+				}
+			}
+			return sortedModelIDs(modelSet)
+		}
 		if platform == domain.PlatformOpenAI {
 			defaults := openai.DefaultModelIDs()
 			filtered := filterRetiredOpenAIModelIDs(accounts, defaults)
@@ -167,16 +212,19 @@ func (s *GatewayService) deriveAvailableModels(accounts []domain.Account, platfo
 		return nil
 	}
 
-	// Convert to slice
+	models := sortedModelIDs(modelSet)
+	if platform == domain.PlatformOpenAI {
+		models = filterRetiredOpenAIModelIDs(accounts, models)
+	}
+	return models
+}
+
+func sortedModelIDs(modelSet map[string]struct{}) []string {
 	models := make([]string, 0, len(modelSet))
 	for model := range modelSet {
 		models = append(models, model)
 	}
 	sort.Strings(models)
-	if platform == domain.PlatformOpenAI {
-		models = filterRetiredOpenAIModelIDs(accounts, models)
-	}
-
 	return models
 }
 

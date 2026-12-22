@@ -4,6 +4,7 @@ import type { AccountType } from '@/types'
 import type { OpenAIWSMode } from '@/core/utils/openaiWsMode'
 import { OPENAI_WS_MODE_OFF } from '@/core/utils/openaiWsMode'
 import { defaultAPIKeyBaseURL, isCNAccountPlatform } from '@/core/constants/account'
+import { SEEDANCE_VOLCENGINE_URL, seedanceModels } from '../seedance'
 import {
   addEmptyModelMapping,
   addPresetModelMapping,
@@ -36,6 +37,7 @@ type EditorFields =
     | 'addMethod'
     | 'allowedModels'
     | 'apiKeyBaseUrl'
+    | 'mediaProtocol'
     | 'bedrockAccessKeyId'
     | 'bedrockApiKeyValue'
     | 'bedrockAuthMode'
@@ -209,11 +211,12 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
         allowedModels.value = getModelsByPlatform('ollama_cloud')
       }
       if (newPlatform === 'typesafe') { accountCategory.value = 'apikey'; form.type = 'apikey'; modelRestrictionMode.value = 'mapping'; modelMappings.value = [{ from: 'jev-latest', to: 'jev-latest' }] }
-        if (newPlatform === 'multimodal') {
-          accountCategory.value = 'apikey'
-          form.type = 'apikey'
-          modelRestrictionMode.value = 'whitelist'
-        }
+      if (newPlatform === 'multimodal') {
+        accountCategory.value = 'apikey'
+        form.type = 'apikey'
+        modelRestrictionMode.value = 'whitelist'
+        if (context.mediaProtocol.value === 'ark') apiKeyBaseUrl.value = SEEDANCE_VOLCENGINE_URL
+      }
       if (newPlatform !== 'gemini' && newPlatform !== 'anthropic' && accountCategory.value === 'service_account') {
         accountCategory.value = 'oauth-based'
       }
@@ -327,7 +330,9 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
     [modelRestrictionMode, () => form.platform],
     ([newMode]) => {
       if (newMode === 'whitelist') {
-        allowedModels.value = [...getModelsByPlatform(form.platform)]
+        allowedModels.value = form.platform === 'multimodal' && context.mediaProtocol.value === 'ark'
+          ? [...seedanceModels(apiKeyBaseUrl.value)]
+          : [...getModelsByPlatform(form.platform)]
       }
     },
     { immediate: true }

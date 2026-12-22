@@ -34,6 +34,8 @@ type CostBreakdown struct {
 	ActualCost                float64 // 应用倍率后的实际费用
 	BillingMode               string  // 计费模式（"token"/"per_request"/"image"），由 CalculateCostUnified 填充
 	LongContextBillingApplied bool
+	Currency                  string
+	ReservedOutputTokens      int // Denominator for a video hold settled from completion_tokens.
 }
 
 func ApplyCostBreakdownMultiplier(cost *CostBreakdown, multiplier float64) {

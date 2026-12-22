@@ -1,4 +1,5 @@
 import { readAutoResetCredit } from '../accountAutoResetCredit'
+import type { MediaProtocol } from '../seedance'
 import { computed, reactive, ref, watch } from 'vue'
 import type { useI18n } from 'vue-i18n'
 import type {
@@ -87,6 +88,7 @@ export function useEditAccountFormState(options: UseEditAccountFormStateOptions)
   // Core & credential state
   const submitting = ref(false)
   const editBaseUrl = ref('https://api.anthropic.com')
+  const mediaProtocol = ref<MediaProtocol>('relay')
   const editApiKey = ref('')
   const editCNAccountMode = ref<'payg' | 'coding'>('payg')
 const ollamaCloudAccountMode = ref<'ollama_legacy' | 'ollama_credits'>('ollama_legacy')
@@ -514,6 +516,7 @@ const codexRequestCompressionEnabled = ref(true)
     defaultBaseUrl,
     editApiKey,
     editBaseUrl,
+    mediaProtocol,
     editBedrockAccessKeyId,
     editBedrockApiKeyValue,
     editBedrockForceGlobal,

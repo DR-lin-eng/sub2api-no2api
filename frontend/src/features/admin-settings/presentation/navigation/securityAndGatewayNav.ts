@@ -270,7 +270,7 @@ export const SECURITY_AND_GATEWAY_NAV_GROUPS: readonly SettingsNavGroup[] = [
         id: "gateway-cny-pricing",
         tab: "gateway",
         labelKey: "admin.settings.cnyPricing.title",
-        keywords: ["cny", "rmb", "pricing", "chinese", "人民币", "定价", "国产模型"],
+        keywords: ["cny", "rmb", "pricing", "chinese", "人民币", "定价", "国产模型", "Seedance", "BytePlus", "火山方舟"],
       },
     ],
   },

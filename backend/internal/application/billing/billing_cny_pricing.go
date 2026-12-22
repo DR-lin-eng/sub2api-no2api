@@ -110,9 +110,12 @@ func (s *BillingService) cnyOfficialPricing(modelLower string) *domain.ModelPric
 	return card
 }
 
-// CNYOfficialPricing returns the RMB list price billed for model, or nil when
-// the model bills in USD (setting off, no RMB price, or an override file entry).
+// CNYOfficialPricing returns the RMB display card, or nil for USD.
+// Seedance's reference card is for 720p without input video.
 func (s *BillingService) CNYOfficialPricing(model string) *domain.ModelPricing {
+	if price, currency := s.SeedanceVideoPricing(model, "720p", false); currency == "CNY" {
+		return price
+	}
 	return s.cnyOfficialPricing(strings.ToLower(strings.TrimSpace(model)))
 }
 

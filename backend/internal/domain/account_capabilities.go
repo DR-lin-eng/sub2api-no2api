@@ -26,6 +26,9 @@ const (
 	// endpoints request this capability, so chat/responses/embeddings never
 	// resolve to a multimodal account.
 	OpenAIEndpointCapabilityMultimodalMediaGeneration OpenAIEndpointCapability = "multimodal_media_generation"
+	// Native task creation must skip relay accounts before sticky selection
+	// or slot acquisition. Existing tasks are pinned to their original owner.
+	OpenAIEndpointCapabilityArkVideoGeneration OpenAIEndpointCapability = "ark_video_generation"
 	// OpenAIEndpointCapabilityResponses 表示上游确实提供 /v1/responses 端点。
 	// 与其他能力不同：支持状态来自 accounts.extra 的自动探测标记
 	// （openai_responses_supported / openai_responses_mode），而非
@@ -72,6 +75,9 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 		}
 	}
 	if a.IsMultimodal() {
+		if capability == OpenAIEndpointCapabilityArkVideoGeneration {
+			return a.IsArkMediaAccount()
+		}
 		// Multimodal accounts only serve media endpoints. Text endpoints are
 		// gated at the route layer and must never resolve here.
 		return capability == OpenAIEndpointCapabilityMultimodalMediaGeneration

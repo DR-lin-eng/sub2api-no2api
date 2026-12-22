@@ -268,6 +268,7 @@ type BalanceHoldRecord struct {
 	BaseAmount             float64 // Creation-time cost before the user rate multiplier.
 	RateMultiplier         float64
 	SettledDurationSeconds int
+	ReservedOutputTokens   int // Zero on older holds, which used a fixed estimate formula.
 	Currency               string
 	Status                 string
 	ExpiresAt              time.Time

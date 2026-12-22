@@ -57,6 +57,7 @@ export const MEDIA_STUDIO_DEFAULT_IMAGE_ATTACHMENT_LIMITS: MediaStudioImageAttac
 }
 
 export interface MediaStudioReferenceLimits {
+  arkAudio?: boolean
   enabled: MediaStudioMediaType[]
   maxFiles: Record<MediaStudioMediaType, number>
   maxFileSizeMB: Record<MediaStudioMediaType, number>
@@ -124,7 +125,8 @@ export async function addMediaStudioReferenceAttachments(
     const id = attachmentID(file)
     if (seen.has(id)) continue
     const kind = kindOf(file)
-    if (!kind || !limits.enabled.includes(kind) || !mediaStudioReferenceTypeAllowed(file.type)) {
+    if (!kind || !limits.enabled.includes(kind) || !mediaStudioReferenceTypeAllowed(file.type) ||
+      (kind === 'audio' && limits.arkAudio && !/^audio\/(?:mpeg|mp3|wav|x-wav)$/i.test(file.type))) {
       rejected.push({ name: file.name, reason: 'type', limit: 0 }); continue
     }
     const maxSize = Math.min(limits.maxFileSizeMB[kind] * 1024 * 1024, MAX_MEDIA_STUDIO_REFERENCE_BYTES)

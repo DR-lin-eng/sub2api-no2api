@@ -12,6 +12,36 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSeedancePlazaFollowsCurrencyAndKeepsOverrides(t *testing.T) {
+	const model = "doubao-seedance-2-6-261215"
+	enabled := true
+	billing := appbilling.NewBillingService(&config.Config{}, nil)
+	billing.SetCNYPricingSource(func() bool { return enabled })
+	svc := newPlazaChannelService(nil, nil, nil)
+	svc.cnyDisplayPricing = billing.CNYOfficialPricing
+	svc.seedancePricing = billing.SeedanceVideoPricing
+	explicit := 0.000017
+	for _, tc := range []struct {
+		cny      bool
+		currency string
+		rate     float64
+	}{{true, "CNY", 70e-6}, {false, "USD", 11.7e-6}} {
+		enabled = tc.cny
+		models := []domain.SupportedModel{
+			{Name: model, Platform: domain.PlatformMultimodal},
+			{Name: model, Platform: domain.PlatformMultimodal, Pricing: &domain.ChannelModelPricing{BillingMode: domain.BillingModeToken, OutputPrice: &explicit}},
+		}
+		svc.fillGlobalPricingFallback(models)
+		require.Equal(t, tc.currency, models[0].Currency)
+		require.InDelta(t, tc.rate, *models[0].Pricing.OutputPrice, 1e-12)
+		official := svc.lookupOfficialPricing(model, map[string]*PlazaOfficialPricing{})
+		require.Equal(t, tc.currency, official.Currency)
+		require.InDelta(t, tc.rate, *official.OutputPrice, 1e-12)
+		require.Empty(t, models[1].Currency)
+		require.Equal(t, explicit, *models[1].Pricing.OutputPrice)
+	}
+}
+
 func TestListPlazaGroups_ShowsCNYPricesForCatalogPricedChineseModels(t *testing.T) {
 	enabled := true
 	billing := appbilling.NewBillingService(&config.Config{}, nil)

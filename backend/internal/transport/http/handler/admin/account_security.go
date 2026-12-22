@@ -15,6 +15,7 @@ import (
 var delegatedAccountEndpointCredentialKeys = []string{
 	"base_url",
 	"api_base_urls",
+	"media_protocol",
 	appscheduler.CPAManagementURLCredentialKey,
 }
 

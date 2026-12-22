@@ -186,8 +186,9 @@ export default {
         removeTimePeriod: '删除时段',
         perRequestPrice: '单次价格',
         perSecondPrice: '每秒价格',
+        seedanceTokenHint: '原生 Seedance 按型号、分辨率和视频输入自动选价。留空沿用默认价格及币种设置，填写输出单价将统一覆盖所有档位。',
         multimodalVideoPriceHint:
-          'multimodal 分组必须逐个模型配置每秒单价：没有内置价，也不使用分组级视频价。当前模型缺少该分辨率的每秒单价时，视频请求会直接返回 503（video_price_not_configured）。',
+          '按秒计价时，请为每个开放的分辨率填写单价。缺少档位时请求会返回 503。原生 Seedance 使用官方价格时无需填写此规则。',
         perRequestPriceRequired: '按次、图片或视频计费需要填写默认价格，或设置至少一个价格档位',
         tierLabel: '层级',
         resolution: '分辨率',

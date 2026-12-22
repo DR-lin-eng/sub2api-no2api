@@ -50,13 +50,46 @@
 
 调用方可以从列出分组模型开始，依次验证生图、参考图编辑、视频轮询和下载。[媒体 API 调用示例](MEDIA_API.md)
 
-在管理 API 创建或更新 `platform=multimodal`、`type=apikey` 账号时，可在 `credentials` 中设置 `media_protocol: "ark"`、方舟的 `api_key` 和 `base_url`（例如 `https://ark.cn-beijing.volces.com/api/v3`）。在现有 `model_mapping` 中把公开模型别名映射到有权调用的模型或推理接入点，给分组配置相应价格。旧账号默认使用 `relay`。方舟驱动负责原生请求体和路径，模型属性校验、账号请求头覆盖、分组准入和原有计费继续生效；自定义 `request_adapter` 用于兼容中转通道。
+在「账号管理 → 添加账号」搜索 **Seedance**，选择火山方舟（北京）或 BytePlus ModelArk（新加坡）。填写对应地区的推理 API Key，只保留已开通的型号，绑定已开启媒体生成的多模态分组。也可以在多模态账号的「媒体供应商」切换协议或使用自定义 Ark 地址。编辑时保留同一服务的原密钥，切换域名后需要在表单重新输入。建议新建账号完成迁移，原账号保留到任务结束。
+
+| 供应商 | Base URL | 模型 ID 示例 |
+| --- | --- | --- |
+| [火山方舟](https://www.volcengine.com/docs/ark/model-list?lang=zh) | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-seedance-2-6-261215` |
+| [BytePlus ModelArk](https://docs.byteplus.com/en/docs/ModelArk/1330310) | `https://ark.ap-southeast.bytepluses.com/api/v3` | `dreamina-seedance-2-6-261215` |
+
+管理 API 使用 `platform=multimodal`、`type=apikey`，在 `credentials` 中写入 `media_protocol: "ark"`、`api_key`、`base_url`。地址可省略末尾的 `/api/v3`。启用了上游主机白名单时，在 `security.url_allowlist.upstream_hosts` 添加实际使用的主机名。默认中转和存量账号仍用 `relay`。模型属性校验、账号请求头覆盖和分组准入继续生效。自定义 `request_adapter` 只作用于兼容中转。
+
+用 `model_mapping` 配置公开名，例如 `{"my-video":"doubao-seedance-2-6-261215"}`。也可将已知完整型号映射至 `ep-` 推理接入点。管理端「测试」仅以 `GET` 读取一条排队任务的列表结构，隐藏任务明细。测试成功只确认接口可读，不清除生成限流和错误状态。模型预设来自两地公开目录，实际权限以账号开通情况为准。推理 Key 不用于需要 Access Key 的[管理面模型列表](https://www.volcengine.com/docs/ark/list-foundation-models-api?lang=zh)。
+
+### Seedance 价格和币种
+
+原生账号识别出官方型号后即可使用内置价格。**系统设置 → 网关服务 → 中国模型计价币种 → 使用官网人民币价格** 对所有已接入的国产模型生效。默认开启，按人民币单价的数值直接扣减站内余额。关闭后采用 BytePlus 美元价。这个开关沿用 `cn_model_cny_pricing_enabled`，不进行汇率换算，也不改写历史账单。两地模型都遵循该设置。
+
+下表是 2026-12-22 的在线推理单价，每一格按「无参考视频 / 有参考视频」列出每百万输出 token 的价格。仅有文字、图片或音频时取前一个数值。来源为[火山方舟官方价格](https://www.volcengine.com/docs/ark/model-pricing?lang=zh)与 [BytePlus 官方价格](https://docs.byteplus.com/en/docs/modelark/model-pricing)。运行时以[内置价格表](../backend/internal/application/billing/billing_seedance.go)和实际覆盖配置为准。
+
+| 型号后缀 | 分辨率 | 人民币 | 美元 |
+| --- | --- | ---: | ---: |
+| `2-6-261215` | 720p | 70 / 42 | 11.70 / 7 |
+| 同上 | 1080p | 77 / 46 | 12.80 / 7.70 |
+| 同上 | 4K | 31 / 19 | 5.20 / 3.20 |
+| `2-5-260628` | 480p、720p | 70 / 42 | 10.70 / 6.40 |
+| 同上 | 1080p | 77 / 46 | 11.70 / 7 |
+| 同上 | 4K | 31 / 19 | 4.70 / 2.90 |
+| `2-5-flash-261115`、`2-0-260128` | 480p、720p | 46 / 28 | 7 / 4.30 |
+| `2-0-260128` | 1080p | 51 / 31 | 7.70 / 4.70 |
+| 同上 | 4K | 26 / 16 | 4 / 2.40 |
+| `2-0-fast-260128` | 480p、720p | 37 / 22 | 5.60 / 3.30 |
+| `2-0-mini-260615` | 480p、720p | 23 / 14 | 3.50 / 2.10 |
+
+分组、渠道对公开名的显式定价优先。按次或按秒价格必须命中分辨率，不能自动补缺档。按 token 手工填写输出单价会覆盖整张分辨率价表，留空可沿用官方价格。`pricing.override_file` 对实际型号的 `output_cost_per_token` 覆盖内置输出价。型号未知、只有自定义名映射到不透明接入点、非原生中转等场景仍需配置价格。模型广场和默认价格接口显示 720p 无视频输入的参考价，媒体工坊按实际请求参数预估预留金额。分组和账号倍率仍按原配置执行。
+
+余额模式先冻结，成功后按 `usage.completion_tokens` 和提交时的费率结算，差额解冻。冻结按分辨率档位的最大像素数 × 24 帧/秒 × 计价时长 ÷ 1024 加 10% 余量。输入参考视频时额外计入该系列允许的输入视频总时长上限。自动时长按型号输出上限预留。实际扣款不超过冻结额，上游未返回有效用量时沿用冻结额。失败、取消和过期释放冻结。订阅模式沿用提交时的预估计费，简单模式只记录用量。
 
 | 客户端操作 | 方舟通道的首批能力 |
 | --- | --- |
 | `POST /v1/images/generations`、`/v1/images/edits` | 文生图与参考图编辑。支持 JSON、multipart 参考图、`size`、单张和 `url` / `b64_json`。可选 `stream:true` 获取 SSE 结果。遮罩和多张返回字段错误。 |
-| `POST /v1/videos/generations` | 文生视频、单张首帧图生视频。映射 `prompt`、`images`、`aspect_ratio`、`duration`、`resolution`。可选 `stream:true` 通过 SSE 获取同一个任务回执，随后按 ID 查询。时长和分辨率按已计价的值发送，使用现有 1–15 秒计费范围和分辨率档位，具体可用组合以模型为准。 |
-| `GET /v1/videos/{id}`、`/content` | 用提交时的原账号读取状态。客户端始终使用网关任务号，状态返回受保护的内容路径。内容端点在完成结算后返回 302，处理中或失败返回 409。 |
+| `POST /v1/videos/generations` | 文字、首尾帧和多模态参考。映射 `prompt`、`images`、`reference_images`、`videos`、`audios`、`aspect_ratio`、`duration`、`resolution`。可用 `stream:true` 通过 SSE 获取同一个任务回执，随后按 ID 查询。 |
+| `GET /v1/videos/{id}`、`/content` | 用提交时的原账号读取状态。客户端始终使用网关任务号，状态返回受保护的内容路径。内容端点在完成结算后默认返回 302，指定 `?response_format=url` 则以 JSON 返回签名地址。处理中或失败返回 409。 |
 
 多模态生成和已核验归属的视频状态查询沿用 Images 的保活设置。非流式响应默认每 15 秒刷新一个换行，客户端最终解析一个 JSON 对象。流式生成在准入等待前先发送 `data: {}`，默认每 10 秒刷新心跳；同步上游的最终 JSON 作为一条 SSE 数据发送，随后发送 `[DONE]`。首个心跳会提交 HTTP 200，之后的错误写入对应的 JSON 或 SSE 内容。两项间隔分别由 `gateway.image_nonstream_keepalive_interval` 和 `gateway.image_stream_keepalive_interval` 控制，设为 0 关闭对应心跳。携带 `X-Codex-Image-Turn-Id` 的请求沿用 Images 客户端约定，跳过非流式填充。取片端点直接返回跳转或视频字节。
 
@@ -66,15 +99,14 @@
 
 多模态分组还提供方舟原生的视频任务入口，供火山 Ark SDK 或已按 Ark 协议编写的客户端直接调用：`POST /api/v3/contents/generations/tasks` 创建，`GET /api/v3/contents/generations/tasks/{id}` 查询，`DELETE /api/v3/contents/generations/tasks/{id}` 取消或删除；`/v1/contents/generations/tasks` 是同一入口的别名。Ark SDK 的 Base URL 改为 `$SUB2API_BASE_URL/api/v3` 即可。其它分组平台返回 404；组合分组暂不提供此入口。
 
-- 请求体保持方舟格式：`model`、`content[]`（`text`、`image_url` 的 `first_frame` / `last_frame` / `reference_image`、HTTPS `video_url` 的 `reference_video` 与 `audio_url` 的 `reference_audio`），以及 `duration`、`resolution`、`ratio`、`seed`、`camera_fixed`、`watermark`、`generate_audio`、`return_last_frame`。网关按账号 `model_mapping` 改写模型名，并按已计价的时长与分辨率发送 `duration`、`resolution`，规则与 `/v1/videos/generations` 相同。
+- 请求体保持方舟格式。支持 `model`、`content[]`（`text`、`image_url` 的 `first_frame` / `last_frame` / `reference_image`、HTTPS `video_url` 的 `reference_video` 与 `audio_url` 的 `reference_audio`），以及 `duration`、`resolution`、`ratio`、`seed`、`camera_fixed`、`watermark`、`generate_audio`、`return_last_frame`、`output_format`。音频支持 HTTPS 或 WAV、MP3 的 data URL。需要文字提示词，不接受账号级 `asset://` 素材和草稿任务号。参数组合还须符合[方舟](https://www.volcengine.com/docs/82379/1520757)或 [ModelArk](https://docs.byteplus.com/en/docs/ModelArk/1520757) 的具体型号限制。
 - 会改变计价或任务交付的字段一律拒绝：`frames`、文本中的 `--dur` / `--rs` 等参数指令、`callback_url`、`service_tier`、`execution_expires_after`，以及未列出的字段。回调会在不经网关查询的情况下交付结果，离线档可能超过冻结有效期。
 - 调度、准入、媒体生成权限、内容审核（审核所有 `text` 内容）、余额冻结、归属绑定和结算完全复用多模态视频路径。只调度 `media_protocol: "ark"` 的账号；中转账号在本地被跳过，不会发出上游请求。
 - 创建响应只返回网关任务号 `{"id": "s2m1.ark..."}`。查询返回上游原生任务体，`id` 替换为网关任务号。首次查询到 `succeeded` 时先完成结算，成功后才返回带签名 `content.video_url` 的原生响应；结算失败时不返回该地址。重复查询不重复扣费，`failed` / `expired` / `cancelled` 释放冻结。
 - `DELETE` 只对任务归属者开放，网关先查询上游状态并走与查询相同的结算路径：`succeeded` 先结算、`failed` / `expired` / `cancelled` 先释放冻结，结算失败则不删除；`running` 由网关直接返回 409（方舟不支持取消运行中任务）；`queued` 在方舟确认取消后释放冻结，释放失败时由过期冻结清扫兜底退款。任务已删除后重复 `DELETE`，冻结记录已结算或已释放即返回 200，不会重复删除或重复退款。
 - 不开放上游任务列表：共享账号的列表会泄露其他用户任务。
-- 按 token 计价（可选）：在渠道定价中为多模态视频模型配置 `token` 计费模式并填写输出价，即按方舟回报的 `usage.completion_tokens` 结算。此前该组合不可计费，因此不影响已有账单。冻结按分辨率档最大像素 × 24fps × 时长 / 1024 再加 10% 预估 token；结算按「实际 token / 预估 token」缩放冻结额，上限为冻结额，上游未回报用量时按冻结额结算。订阅和简单模式没有结算阶段，创建时按预估 token 计费。
 
-所有处理媒体流量的节点升级后再为账号启用 `ark`。已提交任务的 ID 记录了提交时的协议，旧任务继续按原协议查询。余额模式能从已持久化的冻结记录恢复任务归属，订阅和简单模式沿用现有 Redis 归属绑定及有效期。保留原账号及其上游服务地址至任务结束。回退旧二进制前先排空方舟任务。
+迁移 392 给 SQL 管理的 `video_balance_holds` 追加 `reserved_output_tokens`，旧记录为 0 时沿用旧算法。所有媒体节点升级并刷新调度快照后再启用新账号或新计价。已提交任务的 ID 记录了提交时的协议。余额模式能从冻结记录恢复任务归属，订阅和简单模式沿用现有 Redis 归属绑定及有效期。保留原账号及上游地址至任务结束。回退旧二进制前先排空方舟任务，保留新增列。
 
 ## 失败与安全边界
 

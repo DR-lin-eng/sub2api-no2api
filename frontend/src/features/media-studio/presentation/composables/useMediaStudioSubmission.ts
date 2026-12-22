@@ -104,6 +104,7 @@ export interface UseMediaStudioSubmissionOptions {
   submitError: Ref<string>
   isDisposed: () => boolean
   selectMode: (id: MediaStudioModeId) => Promise<void>
+  selectModelTarget: (target: { groupId: number; mediaType: MediaStudioModeId; modelId: string }) => Promise<void>
   persist: () => void
   patchMessage: (messageId: string, patch: Partial<MediaStudioMessage>) => boolean
   removeMessageWithPrompt: (messageId: string) => void
@@ -648,6 +649,26 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
   }
 
   async function retryMessage(message: MediaStudioMessage) {
+    if (message.mode === 'video' && (message.status === 'completed' || message.videoPollInterrupted)) {
+      // An accepted request may already have been billed. Only resume the
+      // original task with the group/session that submitted it.
+      const { taskId, groupId } = message
+      if (!taskId || !groupId || !message.model || message.loadingVideo || isDisposed()) return
+      const sessionID = conversation.value.id
+      if (activeSessionGroupID.value !== groupId || selectedModeId.value !== 'video') {
+        await options.selectModelTarget({ groupId, mediaType: 'video', modelId: message.model })
+      }
+      if (isDisposed() || sessionID !== conversation.value.id || activeSessionGroupID.value !== groupId ||
+        selectedGroupId.value !== groupId || !mediaStudioApiKey.value) return
+      if (message.status === 'completed') {
+        await completeVideoTask(mediaStudioApiKey.value, taskId, message.id, message.cost, message.currency)
+      } else {
+        patchMessage(message.id, { status: 'processing', error: '', errorCode: undefined, completedAt: undefined })
+        persist()
+        await pollVideoTask(mediaStudioApiKey.value, taskId, message.id)
+      }
+      return
+    }
     const hasPrompt = Boolean(message.prompt.trim())
     if (!hasPrompt && message.mode !== 'chat') return
     if (message.mode === 'chat' && (isChatStreaming.value || chatAttachments.preparing.value)) return

@@ -531,6 +531,15 @@ func (h *ChannelHandler) GetModelDefaultPricing(c *gin.Context) {
 		return
 	}
 
+	if price, currency := h.billingService.SeedanceVideoPricing(model, "720p", false); price != nil {
+		// A flat channel override would freeze the preview rate across all
+		// resolutions, input types and later currency changes.
+		response.Success(c, gin.H{
+			"found": true, "currency": currency, "output_price": price.OutputPricePerToken,
+			"video_reference_resolution": "720p",
+		})
+		return
+	}
 	pricing, err := h.billingService.GetModelPricing(model)
 	if err != nil {
 		// 模型不在定价列表中

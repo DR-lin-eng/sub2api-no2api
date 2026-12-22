@@ -3,6 +3,16 @@ import { enumLocaleLabel, type LocaleTranslate } from '@/core/i18n/enumLocale'
 
 export type ProviderCategory = 'vendors' | 'platforms'
 
+// A preset configures an existing platform without introducing a new
+// platform identifier into account, channel or group APIs.
+export interface ModelProviderPreset {
+  id: string
+  platform: AccountPlatform
+  label: string
+  description: string
+  category: ProviderCategory
+}
+
 export const providerCategories: Record<AccountPlatform, ProviderCategory> = {
   anthropic: 'vendors',
   openai: 'vendors',

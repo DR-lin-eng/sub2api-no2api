@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { formatMediaStudioCost } from '../presentation/utils/mediaStudioFormatters'
+import { VideoPreviewUnavailable } from '../data/datasources/mediaStudioDatasource'
 import { useMediaStudioController as createMediaStudioController, type MediaStudioControllerOptions } from '@/features/media-studio/presentation/composables/useMediaStudioController'
 import type {
   MediaStudioConfig,
@@ -329,6 +331,90 @@ describe('media studio controller', () => {
     await nextTick()
     const restoredController = useMediaStudioController({ storage: localStorage })
     expect(restoredController.conversation.value.messages.at(-1)?.images).toHaveLength(3)
+  })
+
+  it('uses Seedance limits and the backend reservation currency, including 4K and 30 seconds', async () => {
+    const model = 'video-alias'
+    const submitVideo = vi.fn().mockResolvedValue({ id: 'ark-task', status: 'processing', raw: {} })
+    const controller = useMediaStudioController({
+      storage: localStorage,
+      getConfig: vi.fn().mockResolvedValue({ groups: [{ group_id: 2, group_name: 'Ark', platform: 'multimodal', media_type: 'video', models: [model] }] }),
+      createSession: vi.fn().mockResolvedValue(session()),
+      listModels: vi.fn().mockResolvedValue({ data: [{ id: model, video_resolutions: ['720p', '1080p', '4k'], max_video_seconds: 30 }] }),
+      submitVideo,
+      getVideoTask: vi.fn().mockResolvedValue({ id: 'ark-task', status: 'completed', currency: 'CNY', cost: 0.75, raw: {} }),
+      getVideoContent: vi.fn().mockResolvedValue(new Blob(['video'], { type: 'video/mp4' })),
+      createObjectURL: vi.fn().mockReturnValue('blob:video-preview'),
+      pollDelayMs: 0,
+    })
+    await controller.loadMediaGroups()
+    await controller.selectMode('video')
+    await settle()
+    expect(controller.activeModelLimits.value.duration).toEqual({ min: 4, max: 30 })
+    expect(controller.activeModelLimits.value.fileTypes).toEqual(['image', 'audio'])
+    controller.resolution.value = '480p'
+    await nextTick()
+    expect(controller.resolution.value).toBe('720p')
+    controller.duration.value = 30
+    controller.resolution.value = '4k'
+    await nextTick()
+    estimateMediaStudioCostMock.mockResolvedValueOnce({ amount: 9.5, currency: 'CNY', billing_mode: 'token', model })
+    await controller.refreshCostEstimate()
+    expect(estimateMediaStudioCostMock).toHaveBeenLastCalledWith({ media_type: 'video', model, group_id: 2, resolution: '4k', duration: 30 })
+    expect(formatMediaStudioCost(controller.estimatedCost.value!, controller.estimatedCurrency.value)).toBe('¥9.5')
+    controller.prompt.value = 'clouds'
+    await controller.submitPrompt()
+    await settle()
+    expect(submitVideo.mock.calls[0][1]).toMatchObject({ model, resolution: '4k', duration: 30 })
+    expect(controller.conversation.value.messages.at(-1)).toMatchObject({ currency: 'CNY', cost: 0.75, status: 'completed' })
+  })
+
+  it('resumes Seedance status and content independently without repeating a paid generation', async () => {
+    const id = 's2m1.ark.a12b3456789cdef0.cgt-123'
+    const model = 'doubao-seedance-2-6-261215'
+    const url = 'https://cdn.example/result.mp4?signature=local'
+    const submitVideo = vi.fn().mockResolvedValue({ id, status: 'processing', currency: 'CNY', cost: 12, raw: {} })
+    const getVideoTask = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ id, status: 'completed', currency: 'CNY', cost: 0.75, raw: {} })
+    const getVideoContent = vi.fn()
+      .mockRejectedValueOnce(new VideoPreviewUnavailable(url))
+      .mockResolvedValue(new Blob(['video'], { type: 'video/mp4' }))
+    const options = {
+      storage: localStorage, getConfig: vi.fn().mockResolvedValue({
+        groups: [{ group_id: 2, group_name: 'Ark', platform: 'multimodal', media_type: 'video', models: [model] }],
+      }),
+      createSession: vi.fn().mockResolvedValue(session()),
+      listModels: vi.fn().mockResolvedValue({ data: [{ id: model, video_resolutions: ['720p'], max_video_seconds: 30 }] }),
+      submitVideo, getVideoTask, getVideoContent,
+      createObjectURL: vi.fn().mockReturnValue('blob:video-preview'), pollDelayMs: 0,
+    }
+    const controller = useMediaStudioController(options)
+    await controller.loadMediaGroups()
+    await controller.selectMode('video')
+    await settle()
+    controller.prompt.value = 'waves'
+    await controller.submitPrompt()
+    await settle()
+    const interrupted = controller.conversation.value.messages.at(-1)!
+    expect(interrupted).toMatchObject({ status: 'failed', videoPollInterrupted: true, taskId: id })
+    await controller.retryMessage(interrupted)
+    const settled = controller.conversation.value.messages.at(-1)!
+    expect(settled).toMatchObject({ status: 'completed', cost: 0.75, currency: 'CNY', videoDownloadURL: url })
+    expect(JSON.stringify(localStorage)).not.toContain('signature=local')
+    const restored = useMediaStudioController(options)
+    await restored.loadMediaGroups()
+    await settle()
+    const previous = restored.conversation.value.messages.at(-1)!
+    expect(previous.videoDownloadURL).toBeUndefined()
+    expect(previous).toMatchObject({ status: 'completed', cost: 0.75, currency: 'CNY', taskId: id })
+    await restored.retryMessage(previous)
+    expect(restored.conversation.value.messages.at(-1)?.video?.src).toBe('blob:video-preview')
+    expect(restored.conversation.value.messages.at(-1)?.completedAt).toBe(previous.completedAt)
+    expect(submitVideo).toHaveBeenCalledOnce()
+    expect(getVideoTask).toHaveBeenCalledTimes(2)
+    expect(getVideoContent).toHaveBeenCalledTimes(2)
+    expect(getVideoContent).toHaveBeenLastCalledWith('sk-demo', id)
   })
 
   it('runs video submit, polling, authenticated content loading, and URL cleanup', async () => {

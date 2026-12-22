@@ -254,6 +254,10 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 	}
 
 	// Route to platform-specific test method
+	if account.IsMultimodal() {
+		return s.testMultimodalConnection(c, account)
+	}
+
 	if account.IsOpenAI() || account.IsCNProvider() || account.IsOllamaCloud() {
 		if modelID == "" && account.IsOllamaCloud() {
 			models := account.GetOllamaCloudOutboundModels()

@@ -21,8 +21,13 @@ func (s *OpenAIGatewayService) MultimodalVideoCapture(ctx context.Context, c *gi
 	if seconds <= 0 {
 		seconds = record.DurationSeconds
 	}
-	seconds = domain.NormalizeVideoBillingDurationSecondsOrDefault(seconds)
+	// The hold is the creation-time duration authority. Seedance 2.5/2.6
+	// permits up to 30 seconds, legacy media holds remain capped at 15.
 	requestedSeconds := domain.NormalizeVideoBillingDurationSecondsOrDefault(record.DurationSeconds)
+	if record.DurationSeconds > domain.VideoBillingMaxDurationSeconds {
+		requestedSeconds = min(record.DurationSeconds, 30)
+	}
+	seconds = min(max(seconds, 1), max(requestedSeconds, domain.VideoBillingMaxDurationSeconds))
 	// Per-request video prices are independent of generated duration. Older
 	// holds have an empty BillingMode and retain the original capped ratio.
 	ratio := 1.0
@@ -82,7 +87,7 @@ func (s *OpenAIGatewayService) MultimodalVideoCapture(ctx context.Context, c *gi
 	if account != nil && groupID > 0 {
 		appbilling.ApplyAccountStatsCost(ctx, log, s.channelService, s.billingService,
 			account.ID, groupID, account.GetMappedModel(record.Model), record.Model,
-			domain.UsageTokens{}, total, log.CreatedAt)
+			domain.UsageTokens{OutputTokens: log.OutputTokens}, total, log.CreatedAt)
 	}
 	cmd := &domain.UsageBillingCommand{
 		RequestID: appbilling.BalanceCaptureRequestID(record.HoldKey), APIKeyID: record.APIKeyID,

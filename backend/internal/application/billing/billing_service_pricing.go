@@ -458,6 +458,9 @@ func (s *BillingService) getModelPricingAtOnce(model string, pricingAt time.Time
 	// 标准化模型名称（转小写）
 	model = strings.ToLower(model)
 
+	if price, _ := s.SeedanceVideoPricing(model, "720p", false); price != nil {
+		return price, nil
+	}
 	if cny := s.cnyOfficialPricing(model); cny != nil {
 		return s.applyModelSpecificPricingPolicyEx(model, cny, false, pricingAt), nil
 	}

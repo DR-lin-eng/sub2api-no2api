@@ -35,6 +35,8 @@ export interface MediaStudioParameterOption {
 
 export interface MediaStudioModelOption {
   id: string
+  videoResolutions?: MediaStudioVideoResolution[]
+  maxVideoSeconds?: number
   fields: ModelAttributeField[]
   renderMode: ModelAttributeRenderMode
   hide: string[]
@@ -164,6 +166,10 @@ export interface MediaStudioMessage {
   inputReferences?: MediaStudioInputReferencePreview[]
   images?: MediaStudioGeneratedImagePreview[]
   video?: MediaStudioGeneratedVideoPreview
+  // A signed link is for the current view only. Never persist or restore it.
+  videoDownloadURL?: string
+  loadingVideo?: boolean
+  videoPollInterrupted?: boolean
   // 视频扣费金额与币种：生成中为冻结金额，完成后为实际结算金额。
   cost?: number
   currency?: string
@@ -362,13 +368,13 @@ export function restorePersistedConversation(value: unknown): MediaStudioConvers
         complexity: normalizeImageComplexity(candidate.complexity),
         imageOutput: normalizeGPTImageOutput(candidate.imageOutput),
         count: typeof candidate.count === 'number' ? normalizeCount(candidate.count) : undefined,
-        resolution: candidate.resolution === '480p' || candidate.resolution === '720p' || candidate.resolution === '1080p'
+        resolution: candidate.resolution === '480p' || candidate.resolution === '720p' || candidate.resolution === '1080p' || candidate.resolution === '4k'
           ? candidate.resolution
           : undefined,
         aspectRatio: candidate.aspectRatio
           ? normalizeVideoAspectRatio(candidate.aspectRatio)
           : undefined,
-        duration: typeof candidate.duration === 'number' ? normalizeDuration(candidate.duration) : undefined,
+        duration: typeof candidate.duration === 'number' ? normalizeDuration(candidate.duration, { min: 1, max: 30 }) : undefined,
         attributes: restoreModelAttributeValues(candidate.attributes),
         progress: typeof candidate.progress === 'number' && Number.isFinite(candidate.progress)
           ? candidate.progress
@@ -387,6 +393,11 @@ export function restorePersistedConversation(value: unknown): MediaStudioConvers
           : typeof candidate.completedAt === 'number' ? candidate.completedAt : undefined,
       }
 
+      if (taskIDs.length && status === 'failed') {
+        // Older clients marked interrupted downloads as failed network jobs.
+        restored.videoPollInterrupted = candidate.videoPollInterrupted === true ||
+          (candidate.videoPollInterrupted === undefined && candidate.errorCode === 'network')
+      }
       if (candidate.mode === 'video' && candidate.video && typeof candidate.video === 'object') {
         const video = candidate.video as Partial<MediaStudioGeneratedVideoPreview>
         const cacheKey = typeof video.cacheKey === 'string' && video.cacheKey.length <= 512
@@ -599,6 +610,8 @@ export function conversationForPersistence(value: MediaStudioConversation): Medi
     ...value,
     messages: value.messages.map(message => ({
       ...message,
+      videoDownloadURL: undefined,
+      loadingVideo: undefined,
       inputReferences: message.inputReferences?.flatMap(reference => {
         if (reference.cacheKey) return [{ ...reference, src: '', url: '' }]
         const remoteURL = safeRemoteImageURL(reference.url)
@@ -806,7 +819,7 @@ export function normalizeDuration(
 }
 
 export function normalizeResolution(value: unknown): MediaStudioVideoResolution {
-  return value === '480p' || value === '1080p' ? value : DEFAULT_VIDEO_RESOLUTION
+  return value === '480p' || value === '1080p' || value === '4k' ? value : DEFAULT_VIDEO_RESOLUTION
 }
 
 export function normalizeVideoAspectRatio(value: unknown): MediaStudioVideoAspectRatio {

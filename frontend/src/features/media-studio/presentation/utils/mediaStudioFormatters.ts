@@ -57,7 +57,7 @@ export function formatMediaStudioImageTierBreakdown(pricing?: MediaStudioImagePr
 export function formatMediaStudioCost(amount: number, currency?: string): string {
   const value = Number.isFinite(amount) ? amount : 0
   const code = (currency || 'USD').toUpperCase()
-  const symbol = code === 'USD' ? '$' : `${code} `
+  const symbol = code === 'USD' ? '$' : code === 'CNY' ? '¥' : `${code} `
   return `${symbol}${value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}`
 }
 

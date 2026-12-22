@@ -241,6 +241,25 @@ func TestRateLimitService_RecoverAccountAfterSuccessfulTest_ClearsErrorAndRateLi
 	require.Equal(t, []int64{42}, blocker.ClearedIDs)
 }
 
+func TestSeedanceReadOnlyProbeDoesNotClearGenerationCooldown(t *testing.T) {
+	now := time.Now()
+	repo := &rateLimitClearRepoStub{getByIDAccount: &domain.Account{
+		ID: 7, Status: domain.StatusError, Platform: domain.PlatformMultimodal,
+		Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"media_protocol": "ark"},
+		RateLimitedAt: &now,
+	}}
+	svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+	result, err := svc.RecoverAccountAfterSuccessfulTest(context.Background(), 7)
+	require.NoError(t, err)
+	require.Equal(t, &SuccessfulTestRecoveryResult{}, result)
+	require.Zero(t, repo.clearErrorCalls)
+	require.Zero(t, repo.clearRateLimitCalls)
+	result, err = svc.RecoverAccountState(context.Background(), 7, AccountRecoveryOptions{})
+	require.NoError(t, err)
+	require.True(t, result.ClearedError)
+	require.True(t, result.ClearedRateLimit)
+}
+
 func TestRateLimitService_RecoverAccountAfterSuccessfulTest_NoRecoverableStateIsNoop(t *testing.T) {
 	repo := &rateLimitClearRepoStub{
 		getByIDAccount: &domain.Account{

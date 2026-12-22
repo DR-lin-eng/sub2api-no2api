@@ -1,4 +1,5 @@
 import { CLINE_MODELS, COMMAND_CODE_MODELS } from '../modelRoutedProviderCatalog'
+import { SEEDANCE_MODELS } from '../seedance'
 // =====================
 // 模型列表（硬编码，与 new-api 一致）
 // =====================
@@ -310,8 +311,7 @@ const multimodalModels = [
   'grok-imagine-image-quality', 'grok-imagine-image-edit',
   'seedance', 'seedance2.0', 'seedance2.0-fast', 'seedance2.0-mini', 'seedance2.5',
   'dreamina-seedance-2-0', 'dreamina-seedance-2-5',
-  'dreamina-seedance-2-0-mini-260615', 'dreamina-seedance-2-0-fast-260128',
-  'dreamina-seedance-2-0-260128', 'dreamina-seedance-2-5-260628',
+  ...SEEDANCE_MODELS,
   'dreamina-seedance-2-0-hc', 'dreamina-seedance-2-5-hc',
   'grok-imagine-video', 'grok-imagine-video-1.5'
 ]

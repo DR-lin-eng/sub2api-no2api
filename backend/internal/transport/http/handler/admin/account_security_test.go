@@ -38,3 +38,13 @@ func TestRejectDelegatedAccountCustomRelayChange(t *testing.T) {
 	}))
 	require.Equal(t, 403, recorder.Code)
 }
+
+func TestSeedanceDelegatedUpdateKeepsOriginalProtocol(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Set(string(middleware.ContextKeyUserRole), "accounts_staff")
+	account := &service.Account{Platform: service.PlatformMultimodal, Credentials: map[string]any{"media_protocol": "ark"}}
+	require.False(t, rejectDelegatedAccountEndpointChange(c, account, map[string]any{"media_protocol": "ark"}, nil))
+	require.True(t, rejectDelegatedAccountEndpointChange(c, account, map[string]any{"media_protocol": "relay"}, nil))
+	require.Equal(t, 403, recorder.Code)
+}

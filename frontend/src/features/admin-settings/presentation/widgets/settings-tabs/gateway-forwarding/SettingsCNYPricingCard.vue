@@ -20,6 +20,7 @@
         </div>
         <Toggle
           v-model="form.cn_model_cny_pricing_enabled"
+          :aria-label="t('admin.settings.cnyPricing.label')"
           data-testid="cn-model-cny-pricing"
         />
       </div>

@@ -71,6 +71,10 @@ func (h *MediaStudioHandler) ListModels(c *gin.Context) {
 		if len(model.Limits) > 0 {
 			entry["limits"] = model.Limits
 		}
+		if len(model.VideoResolutions) > 0 {
+			entry["video_resolutions"] = model.VideoResolutions
+			entry["max_video_seconds"] = model.MaxVideoSeconds
+		}
 		data = append(data, entry)
 	}
 	response.Success(c, gin.H{"object": "list", "data": data})

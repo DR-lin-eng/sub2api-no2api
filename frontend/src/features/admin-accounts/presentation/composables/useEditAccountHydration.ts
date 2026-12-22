@@ -30,6 +30,7 @@ import {
 } from '../credentialsBuilder'
 import { supportsAccountQuota } from '../accountQuota'
 import { hydrateCNAccountEditor } from '../hydrateCNAccountEditor'
+import { mediaProtocolFromCredentials } from '../seedance'
 import { readOpenAIImageSizeTiers } from '../openaiImageSizeTiers'
 import { splitModelMappingObject } from './useModelWhitelist'
 import {
@@ -310,6 +311,7 @@ function syncProviderCredentials(
   newAccount: Account,
   credentials: Record<string, unknown> | undefined,
 ) {
+  state.mediaProtocol.value = newAccount.platform === 'multimodal' ? mediaProtocolFromCredentials(credentials) : 'relay'
   if (newAccount.type === 'apikey' && credentials) {
     const platformDefaultUrl = defaultAPIKeyBaseURL(newAccount.platform)
     const cnState = hydrateCNAccountEditor(newAccount.platform, credentials)

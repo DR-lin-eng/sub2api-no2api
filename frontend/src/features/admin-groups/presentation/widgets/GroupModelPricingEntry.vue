@@ -51,8 +51,7 @@ const billingModeLabel = computed(
       (option) => option.value === props.entry.billing_mode,
     )?.label || props.entry.billing_mode,
 );
-// multimodal 分组没有内置每秒价，也不使用分组级视频价：每个视频模型都必须在这里
-// 配好对应分辨率的每秒价格，缺价时请求直接 503。
+// 按秒配置必须覆盖所有开放档位，原生 Seedance 也可直接使用内置 token 定价。
 const showMultimodalVideoPriceHint = computed(
   () => props.platform === "multimodal" && props.entry.billing_mode === "video",
 );
@@ -68,7 +67,7 @@ const tierLabelIsResolution = computed(
     props.entry.billing_mode === "video" ||
     isMultimodalVideoRequestTier.value,
 );
-const videoResolutionTiers = ["480p", "720p", "1080p"];
+const videoResolutionTiers = ["480p", "720p", "1080p", "4k"];
 const tokenPriceFields: Array<{
   key: GroupPricingPriceField;
   label: string;
@@ -251,6 +250,9 @@ const removeTier = (index: number) => {
       </div>
 
       <div v-if="entry.billing_mode === 'token'" class="space-y-3">
+        <p v-if="platform === 'multimodal' && entry.models.some(id => id.toLowerCase().includes('seedance'))" class="input-hint">
+          {{ $t("admin.channels.form.seedanceTokenHint") }}
+        </p>
         <div>
           <div class="mb-1 flex items-center gap-2">
             <span class="text-xs font-medium text-gray-500 dark:text-gray-400">

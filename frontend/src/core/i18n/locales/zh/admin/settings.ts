@@ -1429,9 +1429,9 @@ export default {
       },
       cnyPricing: {
         title: '中国模型计价币种',
-        description: 'DeepSeek、Kimi、智谱 GLM、MiniMax 模型的内置价格。',
+        description: '适用于 DeepSeek、Kimi、智谱 GLM、MiniMax 和 Seedance。Seedance 按模型版本、输出分辨率和是否传入参考视频选择单价。',
         label: '使用官网人民币价格',
-        hint: '开启：直接按官网人民币价的数字计费，不做汇率换算。关闭：使用官网美元价。渠道价格和 pricing.override_file 仍然优先；官网没有人民币价的模型仍按美元价计。',
+        hint: '默认直接使用官网人民币价格，不做汇率换算。关闭后使用官网美元价格，Seedance 使用 BytePlus 价表。分组、渠道和 pricing.override_file 的显式定价优先。已冻结的视频任务保留提交时的价格。没有人民币价格的模型仍按美元计价。',
       },
       usageRecords: {
         title: '使用记录',

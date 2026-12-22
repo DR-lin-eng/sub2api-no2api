@@ -21,6 +21,14 @@
 
   <!-- API Key fields (only for apikey type) -->
   <div v-if="account.type === 'apikey'" class="space-y-4">
+    <MultimodalProviderFields
+      v-if="account.platform === 'multimodal'"
+      v-model:protocol="mediaProtocol"
+      v-model:base="editBaseUrl"
+      v-model:api-key="editApiKey"
+      v-model:models="allowedModels"
+      :has-mappings="modelMappings.length > 0"
+    />
     <div v-if="isCNAccountPlatform(account.platform)" class="grid gap-3 sm:grid-cols-2">
       <div>
         <label class="input-label" for="edit-cn-account-mode">{{ t('admin.accounts.cnProvider.accountMode') }}</label>
@@ -70,7 +78,8 @@
         class="input"
         :placeholder="isCNAccountPlatform(account.platform) ? defaultCNBaseURL(account.platform, editCNAccountMode, editCNAPIProtocol) : defaultAPIKeyBaseURL(account.platform)"
       />
-      <p v-if="baseUrlHint" class="input-hint">{{ baseUrlHint }}</p>
+      <p v-if="mediaProtocol === 'ark'" class="input-hint">{{ t('admin.accounts.multimodal.arkBaseUrlHint') }}</p>
+      <p v-else-if="baseUrlHint" class="input-hint">{{ baseUrlHint }}</p>
       <GrokBaseUrlPresets
         v-if="account.platform === 'grok'"
         class="mt-2"
@@ -123,7 +132,7 @@
           <Icon :name="showEditApiKey ? 'eyeOff' : 'eye'" size="sm" />
         </button>
       </div>
-      <p class="input-hint">{{ t('admin.accounts.leaveEmptyToKeep') }}</p>
+      <p class="input-hint">{{ requiresMediaKey ? t('admin.accounts.multimodal.replaceKey') : t('admin.accounts.leaveEmptyToKeep') }}</p>
     </div>
   </div>
 
@@ -427,7 +436,8 @@
             :model-mappings="modelMappings"
             v-model="allowedModels"
             :platform="account.type === 'bedrock' ? 'anthropic' : (account?.platform || 'anthropic')"
-            :account-id="account.type === 'bedrock' ? undefined : account?.id"
+            :account-id="account.type === 'bedrock' || mediaProtocol === 'ark' ? undefined : account?.id"
+            :suggested-models="suggestedModels"
           />
           <p class="text-xs text-gray-500 dark:text-gray-400">
             {{ t('admin.accounts.selectedModels', { count: allowedModels.length }) }}
@@ -612,6 +622,8 @@ import GrokBaseUrlPresets from '../GrokBaseUrlPresets.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import ModelWhitelistSelector from '../ModelWhitelistSelector.vue'
 import OpenCodeProtocolRulesEditor from '../OpenCodeProtocolRulesEditor.vue'
+import MultimodalProviderFields from '../MultimodalProviderFields.vue'
+import { changedMediaOrigin, mediaProtocolFromCredentials, seedanceModels } from '../../seedance'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import ModelRoutedProviderSetup from '../ModelRoutedProviderSetup.vue'
 import { isModelRoutedProviderPlatform } from '../../modelRoutedProviderCatalog'
@@ -641,9 +653,17 @@ const {
   getAntigravityModelMappingKey, getModelMappingKey, grokClientToolCacheEnabled,
   grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, isBedrockAPIKeyMode,
   isOpenAIModelRestrictionDisabled, isSyncingAntigravityUpstream, isValidWildcardPattern,
-  modelMappings, modelRestrictionMode, presetMappings, removeAntigravityModelMapping,
+  mediaProtocol, modelMappings, modelRestrictionMode, presetMappings, removeAntigravityModelMapping,
   removeModelMapping, syncAntigravityUpstreamModels, t,
 } = props.context
+
+const suggestedModels = computed(() =>
+  mediaProtocol.value === 'ark' ? seedanceModels(editBaseUrl.value) : undefined
+)
+const requiresMediaKey = computed(() => account.value.platform === 'multimodal' &&
+  (mediaProtocol.value === 'ark' || mediaProtocolFromCredentials(account.value.credentials) === 'ark') &&
+  changedMediaOrigin(account.value.credentials?.base_url, editBaseUrl.value)
+)
 
 const geminiExplicitCacheMaxTTLValid = computed(
   () => parseGeminiExplicitCacheMaxTTL(geminiExplicitCacheUpstreamMaxTTL.value).valid

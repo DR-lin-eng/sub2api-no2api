@@ -115,6 +115,24 @@ describe('AccountTestModal', () => {
     vi.restoreAllMocks()
   })
 
+  it('tests Seedance access without a paid model request', async () => {
+    getAvailableModels.mockClear()
+    const wrapper = mountModal({ id: 42, name: 'Ark', platform: 'multimodal', type: 'apikey', credentials: { media_protocol: 'ark' } })
+    await wrapper.setProps({ show: true })
+    expect(wrapper.get('[data-testid="media-probe-hint"]').text()).toContain('admin.accounts.multimodal.probeArk')
+    expect(getAvailableModels).not.toHaveBeenCalled()
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    global.fetch = vi.fn().mockResolvedValue(createStreamResponse([
+      'data: {"type":"test_start"}\n',
+      'data: {"type":"content","text":"connected"}\n',
+      'data: {"type":"test_complete","success":true}\n',
+    ])) as any
+    await (wrapper.vm as any).startTest()
+    const request = (global.fetch as any).mock.calls[0][1]
+    expect(JSON.parse(request.body)).toMatchObject({ model_id: '', prompt: '' })
+    expect(wrapper.text()).toContain('admin.accounts.multimodal.probeSuccess')
+  })
+
   it.each(['gif', 'svg'])('tests 2.6 %s files through the account page dialog', async (format) => {
     getAvailableModels.mockResolvedValue([{ id: 'gpt-image-2.6-sunburst', display_name: 'Sunburst 2.6' }])
     const wrapper = mountModal({ id: 42, name: 'Native Images', platform: 'openai', type: 'apikey', status: 'active' })

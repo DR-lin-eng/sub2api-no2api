@@ -10,7 +10,7 @@
           ]"
         >
           <PlatformIcon :platform="selected" size="xs" />
-          <span>{{ modelProviderLabel(t, selected) }}</span>
+          <span>{{ editor?.mediaProtocol === 'ark' ? 'Seedance' : modelProviderLabel(t, selected) }}</span>
         </span>
         <button
           v-if="editor?.step === 1"
@@ -33,9 +33,10 @@
     </template>
     <ModelProviderPicker v-if="picking" grid-tour="account-form-platform"
       :hint="selected ? t('admin.accounts.providerSetup.switchHint') : t('admin.accounts.providerSetup.chooseHint')"
-      :current="selected" @select="choose" />
+      :current="selected" :presets="presets" :current-preset="preset" @select="choose" />
     <div v-if="show && selected" v-show="!picking" :inert="picking">
-      <CreateAccountDialog ref="editor" :key="selected" :show="!picking" :platform="selected" :groups="groups" :proxies="proxies"
+      <CreateAccountDialog ref="editor" :key="preset?.id ?? selected" :show="!picking" :platform="selected"
+        :seedance="preset?.id === 'seedance'" :groups="groups" :proxies="proxies"
         @created="emit('created')" @close="emit('close')" />
     </div>
     <template #footer>
@@ -50,9 +51,9 @@
 </template>
 
 <script setup lang="ts">
-import { modelProviderLabel } from '@/core/constants/modelProviders'
+import { modelProviderLabel, type ModelProviderPreset } from '@/core/constants/modelProviders'
 import { platformBadgeClass } from '@/core/utils/platformColors'
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import ModelProviderPicker from '@/common/widgets/forms/ModelProviderPicker.vue'
@@ -66,24 +67,31 @@ const props = defineProps<{ show: boolean; proxies: Proxy[]; groups: AdminGroup[
 const emit = defineEmits<{ close: []; created: [] }>()
 const { t } = useI18n()
 const selected = ref<AccountPlatform | null>(null)
+const preset = ref<ModelProviderPreset>()
+const presets = computed<ModelProviderPreset[]>(() => [{
+  id: 'seedance', platform: 'multimodal', label: 'Seedance', category: 'vendors',
+  description: t('admin.accounts.multimodal.seedanceDescription'),
+}])
 const picking = ref(true)
 const editor = ref<InstanceType<typeof CreateAccountDialog> | null>(null)
 
 watch(() => props.show, show => {
   if (!show) {
     selected.value = null
+    preset.value = undefined
     picking.value = true
   }
 })
 
-function choose(platform: AccountPlatform) {
+function choose(platform: AccountPlatform, selectedPreset?: ModelProviderPreset) {
   selected.value = platform
+  preset.value = selectedPreset
   picking.value = false
   nextTick(() => document.getElementById('create-account-name')?.focus({ preventScroll: true }))
 }
 
 function close() {
-  if (picking.value && selected.value) choose(selected.value)
+  if (picking.value && selected.value) choose(selected.value, preset.value)
   else if (editor.value) editor.value.close()
   else emit('close')
 }

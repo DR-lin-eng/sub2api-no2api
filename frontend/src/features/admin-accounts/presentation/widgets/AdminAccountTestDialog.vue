@@ -41,7 +41,10 @@
         </span>
       </div>
 
-      <div class="space-y-1.5">
+      <p v-if="mediaProbe" class="input-hint" data-testid="media-probe-hint">
+        {{ mediaProtocolFromCredentials(account?.credentials) === 'ark' ? t('admin.accounts.multimodal.probeArk') : t('admin.accounts.multimodal.probeRelay') }}
+      </p>
+      <div v-else class="space-y-1.5">
         <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
           {{ t('admin.accounts.selectTestModel') }}
         </label>
@@ -188,7 +191,7 @@
       </Teleport>
 
       <!-- Test Info -->
-      <div class="flex items-center justify-between px-1 text-xs text-gray-500 dark:text-gray-400">
+      <div v-if="!mediaProbe" class="flex items-center justify-between px-1 text-xs text-gray-500 dark:text-gray-400">
         <div class="flex items-center gap-3">
           <span class="flex items-center gap-1">
             <Icon name="grid" size="sm" :stroke-width="2" />
@@ -217,10 +220,10 @@
         <button
           v-if="!supportsVideoTest"
           @click="startTest"
-          :disabled="status === 'connecting' || !selectedModelId"
+          :disabled="testDisabled"
           :class="[
             'flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all',
-            status === 'connecting' || !selectedModelId
+            testDisabled
               ? 'cursor-not-allowed bg-primary-400 text-white'
               : status === 'success'
                 ? 'bg-green-500 text-white hover:bg-green-600'
@@ -256,6 +259,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { mediaProtocolFromCredentials } from '../seedance'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import TextArea from '@/common/widgets/forms/TextArea.vue'
@@ -347,7 +351,9 @@ const supportsOpenAIImageTest = computed(() => {
 })
 
 const supportsImageTest = computed(() => supportsGeminiImageTest.value || supportsOpenAIImageTest.value)
-const supportsVideoTest = computed(() => isMediaStudioVideoModel(selectedModelId.value))
+const mediaProbe = computed(() => props.account?.platform === 'multimodal')
+const supportsVideoTest = computed(() => !mediaProbe.value && isMediaStudioVideoModel(selectedModelId.value))
+const testDisabled = computed(() => status.value === 'connecting' || (!mediaProbe.value && !selectedModelId.value))
 const showTextPrompt = computed(() => isOpenAIAccount.value && testMode.value !== 'compact')
 const effectiveTestPrompt = computed(() => testPrompt.value.trim() || 'hi')
 
@@ -364,6 +370,11 @@ const sortTestModels = (models: ClaudeModel[]) => {
 
 const loadAvailableModels = async () => {
   if (!props.account) return
+  if (mediaProbe.value) {
+    selectedModelId.value = ''
+    availableModels.value = []
+    return
+  }
 
   loadingModels.value = true
   selectedModelId.value = '' // Reset selection before loading
@@ -448,7 +459,7 @@ const scrollToBottom = async () => {
 }
 
 const startTest = async () => {
-  if (supportsVideoTest.value || !props.account || !selectedModelId.value) return
+  if (supportsVideoTest.value || !props.account || testDisabled.value) return
 
   resetState()
   status.value = 'connecting'
@@ -550,6 +561,10 @@ const handleEvent = (event: {
 }) => {
   switch (event.type) {
     case 'test_start':
+      if (mediaProbe.value) {
+        addLine(t('admin.accounts.multimodal.probeRunning'), 'text-gray-400')
+        break
+      }
       addLine(t('admin.accounts.connectedToApi'), 'text-green-400')
       if (event.model) {
         addLine(t('admin.accounts.usingModel', { model: event.model }), 'text-cyan-400')
@@ -566,7 +581,7 @@ const handleEvent = (event: {
 
     case 'content':
       if (event.text) {
-        streamingContent.value += event.text
+        streamingContent.value += mediaProbe.value ? t('admin.accounts.multimodal.probeSuccess') : event.text
         scrollToBottom()
       }
       break

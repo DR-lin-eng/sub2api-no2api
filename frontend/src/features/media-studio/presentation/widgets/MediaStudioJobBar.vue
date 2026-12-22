@@ -63,7 +63,7 @@
             class="job-action"
             @click="emit('retry', job.messageId)"
           >
-            {{ t('mediaStudio.jobs.retry') }}
+            {{ job.videoPollInterrupted ? t('mediaStudio.session.resumePolling') : t('mediaStudio.jobs.retry') }}
           </button>
           <button
             v-if="job.status === 'failed'"

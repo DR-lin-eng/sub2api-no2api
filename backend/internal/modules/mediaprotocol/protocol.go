@@ -72,7 +72,7 @@ func Select(name string) (Driver, error) {
 	if IsRelay(name) {
 		return nil, nil
 	}
-	if strings.TrimSpace(name) == "ark" {
+	if strings.TrimSpace(name) == ArkProtocol {
 		return ark{}, nil
 	}
 	return nil, fmt.Errorf("unknown media protocol %q", name)

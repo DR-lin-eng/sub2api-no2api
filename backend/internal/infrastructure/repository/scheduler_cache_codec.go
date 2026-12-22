@@ -246,6 +246,7 @@ func filterSchedulerCredentials(credentials map[string]any) map[string]any {
 	}
 	keys := []string{
 		"model_mapping",
+		"media_protocol",
 		"compact_model_mapping",
 		"compact_model_fallbacks",
 		"openai_capabilities",

@@ -14,14 +14,20 @@ import (
 // video lives at the signed HTTPS URL returned by the task status call.
 type ark struct{}
 
-func (ark) Name() string { return "ark" }
+func (ark) Name() string { return ArkProtocol }
 
 func (ark) URL(base string, op Operation, id string) (string, error) {
 	u, err := url.Parse(base)
-	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return "", errors.New("invalid Ark base URL")
 	}
 	basePath := strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/api/v3")
+	switch strings.ToLower(u.Hostname()) {
+	case volcengineArkHost, bytePlusArkHost:
+		if u.Scheme != "https" || basePath != "" {
+			return "", errors.New("official Ark base URL must use HTTPS with the root path or /api/v3")
+		}
+	}
 	switch {
 	case op.IsImageRequest():
 		u.Path = basePath + "/api/v3/images/generations"
@@ -45,8 +51,17 @@ func unsupported(field string) error {
 func (ark) Encode(op Operation, fields map[string]any) ([]byte, error) {
 	prompt, _ := fields["prompt"].(string)
 	model, _ := fields["model"].(string)
-	if _, native := fields["content"]; native && op == VideoGenerate {
-		return encodeNativeVideo(fields)
+	if op == VideoGenerate {
+		if err := validateSeedanceSettings(model, fields); err != nil {
+			return nil, err
+		}
+		if _, native := fields["content"]; native {
+			return encodeNativeVideo(fields)
+		}
+		return encodeSeedanceVideo(fields)
+	}
+	if !op.IsImageRequest() {
+		return nil, unsupported(string(op))
 	}
 	if strings.TrimSpace(prompt) == "" || strings.TrimSpace(model) == "" {
 		return nil, unsupported("prompt and model are required")
@@ -63,32 +78,17 @@ func (ark) Encode(op Operation, fields map[string]any) ([]byte, error) {
 			return nil, err
 		}
 	}
-	out := map[string]any{"model": model}
-	switch {
-	case op.IsImageRequest():
-		out["prompt"] = prompt
-		// Ask stream-capable Seedream generations for SSE even for a JSON
-		// client. Opaque endpoint IDs can return ordinary Images JSON.
-		if strings.HasPrefix(model, "doubao-seedream-4-") || strings.HasPrefix(model, "doubao-seedream-5-0-lite-") {
-			out["stream"] = true
-		}
-		if op == ImageEdit && len(refs) == 0 {
-			return nil, unsupported("image is required for edits")
-		}
-		if len(refs) != 0 {
-			out["image"] = refs
-		}
-	case op == VideoGenerate:
-		content := []map[string]any{{"type": "text", "text": prompt}}
-		if len(refs) > 1 {
-			return nil, unsupported("this video adapter accepts one first-frame image")
-		}
-		for _, ref := range refs {
-			content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": ref}, "role": "first_frame"})
-		}
-		out["content"] = content
-	default:
-		return nil, unsupported(string(op))
+	out := map[string]any{"model": model, "prompt": prompt}
+	// Ask stream-capable Seedream generations for SSE even for a JSON
+	// client. Opaque endpoint IDs can return ordinary Images JSON.
+	if strings.HasPrefix(model, "doubao-seedream-4-") || strings.HasPrefix(model, "doubao-seedream-5-0-lite-") {
+		out["stream"] = true
+	}
+	if op == ImageEdit && len(refs) == 0 {
+		return nil, unsupported("image is required for edits")
+	}
+	if len(refs) != 0 {
+		out["image"] = refs
 	}
 	for field, value := range fields {
 		switch field {
@@ -99,31 +99,20 @@ func (ark) Encode(op Operation, fields map[string]any) ([]byte, error) {
 				return nil, unsupported("stream must be a boolean")
 			}
 		case "n":
-			if !op.IsImageRequest() || (value != 1 && value != float64(1)) {
+			if value != 1 && value != float64(1) {
 				return nil, unsupported("n must be 1 for image generation")
 			}
 		case "response_format":
-			if !op.IsImageRequest() || (value != "url" && value != "b64_json") {
+			if value != "url" && value != "b64_json" {
 				return nil, unsupported("response_format")
 			}
 			out[field] = value
 		case "size", "watermark":
-			if !op.IsImageRequest() {
-				return nil, unsupported(field)
-			}
 			out[field] = value
 		case "quality":
-			if !op.IsImageRequest() || value != "auto" {
+			if value != "auto" {
 				return nil, unsupported("quality")
 			}
-		case "duration", "resolution", "aspect_ratio":
-			if op != VideoGenerate {
-				return nil, unsupported(field)
-			}
-			if field == "aspect_ratio" {
-				field = "ratio"
-			}
-			out[field] = value
 		default:
 			return nil, unsupported(field)
 		}

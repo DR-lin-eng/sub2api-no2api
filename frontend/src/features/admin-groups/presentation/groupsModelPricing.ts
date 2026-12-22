@@ -274,6 +274,7 @@ export const updateGroupPricingModels = async (
     const latest = pricing[index];
     if (
       !defaults.found ||
+      defaults.video_reference_resolution ||
       !latest ||
       latest.billing_mode !== "token" ||
       !latest.models.includes(addedModel) ||

@@ -34,7 +34,7 @@
 | [Admin API](ADMIN_API.md) | Admin API Key、权限范围和管理接口调用方式 |
 | [应用运行时防护 RASP](RASP.md) | 默认仅观察、阻断边界、运维计数、Docker 验证与回退 |
 | [公开文档站](../docs-site/README.md) | [管理员入门](../docs-site/admin/start.md)、[厂商接入](../docs-site/admin/providers/index.md)、渠道定价、日常运维与调用方指南，发布到[文档中心](https://sub2apiword.chatapi.dpdns.org/) |
-| [生图与视频 API 调用指南](MEDIA_API.md) | 用网关 Key 生成或编辑图片、处理 SSE、提交视频、轮询与下载 |
+| [生图与视频 API 调用指南](MEDIA_API.md) | 用网关 Key 生成或编辑图片、处理 SSE、提交视频、轮询与下载，含 [Seedance 账号与人民币/美元定价](CUSTOM_MODELS_AND_MEDIA.md#seedance-价格和币种) |
 | [批量同步账号上游模型](ACCOUNT_UPSTREAM_MODELS_SYNC.md) | OAuth/API Key 账号的一键模型同步、保留规则、逐账号结果与验证 |
 | [OpenAI SIWC 账号授权](OPENAI_SIWC.md) | 管理端 Sign in with ChatGPT 入口、完整回调、动态客户端、token 刷新与模型请求 |
 | [OpenAI 实时额度与用量详情](OPENAI_USAGE.md) | WS 推送、原刷新回退、账号级模型/会话/余额/额度历史查询与缓存边界 |

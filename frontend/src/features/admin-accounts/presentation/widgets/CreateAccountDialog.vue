@@ -268,6 +268,7 @@ import type {
 import { isUpstreamBillingProbeEligible } from '@/features/admin-accounts/presentation/upstreamBillingProbeEligibility'
 import { applyCreateCNProviderCredentials } from '@/features/admin-accounts/presentation/createCNProviderCredentials'
 import { useCNAccountEditorState } from '@/features/admin-accounts/presentation/composables/useCNAccountEditorState'
+import type { MediaProtocol } from '../seedance'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -287,6 +288,7 @@ const apiKeyHint = computed(() => accountAPIKeyFieldHint(t, form.platform, 'apiK
 
 interface Props {
   platform: AccountPlatform
+  seedance?: boolean
   show: boolean
   proxies: Proxy[]
   groups: AdminGroup[]
@@ -358,6 +360,7 @@ const submitting = ref(false)
 const accountCategory = ref<'oauth-based' | 'apikey' | 'bedrock' | 'service_account'>('apikey') // UI selection for account category
 const addMethod = ref<AddMethod>('oauth') // For oauth-based: 'oauth' or 'setup-token'
 const apiKeyBaseUrl = ref(defaultAPIKeyBaseURL(props.platform))
+const mediaProtocol = ref<MediaProtocol>(props.platform === 'multimodal' && props.seedance ? 'ark' : 'relay')
 const openAIIgnoreDefaultServiceTierDowngradeEnabled = ref(false)
 watch([apiKeyBaseUrl, accountCategory, () => props.show], () => {
   openAIIgnoreDefaultServiceTierDowngradeEnabled.value = false
@@ -367,7 +370,7 @@ const upstreamBillingAutoProbeEnabled = ref(true)
 const autoDisableOnUpstreamInsufficientBalance = ref(false)
 
 const syncPreviewCredentials = computed(() => {
-  if (!apiKeyValue.value) return undefined
+  if (!apiKeyValue.value || mediaProtocol.value === 'ark') return undefined
   return {
     platform: form.platform,
     type: form.type,
@@ -475,9 +478,11 @@ const {
 } = useQuotaNotifyState()
 
 // Load global feature states once
-getWebSearchEmulationConfig().then(cfg => {
-  webSearchGlobalEnabled.value = cfg?.enabled === true && (cfg?.providers?.length ?? 0) > 0
-}).catch(() => { webSearchGlobalEnabled.value = false })
+if (props.platform !== 'multimodal') {
+  getWebSearchEmulationConfig().then(cfg => {
+    webSearchGlobalEnabled.value = cfg?.enabled === true && (cfg?.providers?.length ?? 0) > 0
+  }).catch(() => { webSearchGlobalEnabled.value = false })
+}
 
 loadQuotaNotifyGlobal()
 const mixedScheduling = ref(false) // For antigravity accounts: enable mixed scheduling
@@ -809,6 +814,7 @@ const {
   removeTempUnschedRule,
   toggleErrorCode,
 } = useCreateAccountEditorPolicy({
+  mediaProtocol,
   cnAPIProtocol,
   accountCategory, addMethod, allowOverages, allowedModels, anthropicAPIKeyAuthScheme,
   anthropicPassthroughEnabled, antigravityAccountType, antigravityModelMappings,
@@ -1239,7 +1245,7 @@ const handleSubmit = async () => {
     appStore.showError(t('admin.accounts.pleaseEnterApiKey'))
     return
   }
-  // 多模态平台没有内置上游端点，Base URL 必须由管理员填写
+  // Multimodal credentials always store an explicit endpoint.
   if (form.platform === 'multimodal' && !apiKeyBaseUrl.value.trim()) {
     appStore.showError(t('admin.accounts.pleaseEnterBaseUrl'))
     return
@@ -1253,6 +1259,9 @@ const handleSubmit = async () => {
     base_url: apiKeyBaseUrl.value.trim() || defaultBaseUrl,
     api_key: apiKeyValue.value.trim()
     }
+  if (form.platform === 'multimodal' && mediaProtocol.value === 'ark') {
+    credentials.media_protocol = 'ark'
+  }
   applyCreateCNProviderCredentials(credentials, {
     platform: form.platform, ollamaCloudAccountMode: ollamaCloudAccountMode.value, cnAccountMode: cnAccountMode.value, cnAPIProtocol: cnAPIProtocol.value,
     adaptiveBaseURLs: cnAdaptiveBaseURLs.value, openCodeAccountMode: openCodeAccountMode.value,
@@ -1381,6 +1390,7 @@ const createAccountPlatformContext = {
 } satisfies CreateAccountPlatformContext
 
 const createAccountCredentialContext = {
+  mediaProtocol,
   DEFAULT_POOL_MODE_RETRY_COUNT, DEFAULT_POOL_MODE_RETRY_STATUS_CODES, MAX_POOL_MODE_RETRY_COUNT,
   accountCategory, addCustomErrorCode, addMethod, addModelMapping, addPresetMapping, allowedModels,
   apiKeyBaseUrl, apiKeyHint, apiKeyValue, autoDisableOnUpstreamInsufficientBalance, baseUrlHint,
@@ -1470,5 +1480,5 @@ const createAccountStepIndicatorContext = {
 const geminiAccountHelpContext = {
   geminiHelpLinks, geminiQuotaDocs, showGeminiHelpDialog, t,
 } satisfies GeminiAccountHelpContext
-defineExpose({ step, submitting, footer: createAccountFooterContext, close: handleClose })
+defineExpose({ step, submitting, mediaProtocol, footer: createAccountFooterContext, close: handleClose })
 </script>

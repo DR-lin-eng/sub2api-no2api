@@ -52,6 +52,8 @@ export interface MediaStudioSession {
 
 export interface MediaStudioModel {
   id: string
+  video_resolutions?: MediaStudioVideoResolution[]
+  max_video_seconds?: number
   object?: string
   display_name?: string
   displayName?: string
@@ -73,6 +75,7 @@ export interface MediaStudioModelLimits {
 
 // 归一化后的限制：所有字段都有值，便于渲染与校验直接使用。
 export interface MediaStudioResolvedLimits {
+  videoResolutions?: MediaStudioVideoResolution[]
   configured: boolean
   allowUpload: boolean
   fileTypes: MediaStudioMediaType[]
@@ -155,7 +158,7 @@ export function mediaStudioKindEnabled(
 export function mediaStudioUploadAccept(limits: MediaStudioResolvedLimits): string {
   return MEDIA_STUDIO_MEDIA_KINDS
     .filter(kind => mediaStudioKindEnabled(limits, kind))
-    .map(kind => `${kind}/*`)
+    .map(kind => kind === 'audio' && limits.videoResolutions ? 'audio/mpeg,audio/mp3,audio/wav,audio/x-wav' : `${kind}/*`)
     .join(',')
 }
 
@@ -253,6 +256,7 @@ export async function createMediaStudioSession(
 
 // 提交前预估消耗：金额由后端 sub2api 本地计价链路算出，前端不自行推算价格。
 export interface MediaStudioCostEstimateRequest {
+  has_video_input?: boolean
   output_format?: GPTImageOutputOptions['output_format']
   frame_count?: number
   media_type: MediaStudioMediaType
@@ -295,7 +299,7 @@ export interface MediaStudioImageResult {
   [key: string]: unknown
 }
 
-export type MediaStudioVideoResolution = '480p' | '720p' | '1080p'
+export type MediaStudioVideoResolution = '480p' | '720p' | '1080p' | '4k'
 export type MediaStudioVideoAspectRatio = '16:9' | '9:16' | '1:1' | '4:3' | '3:4'
 
 export interface MediaStudioVideoSubmitRequest {
@@ -725,32 +729,67 @@ async function readBoundedVideoBlob(response: Response, mimeType: string): Promi
   return new Blob(chunks, { type: mimeType })
 }
 
-// Video content is protected by the same API key as the task. Fetch it into a
-// bounded, incrementally-read Blob instead of putting the key in a query string
-// or trusting an upstream-provided URL in a <video> element.
+// The signed URL is short lived. Only the current workspace can use it as a
+// manual download fallback if the CDN prevents a cross-origin preview.
+export class VideoPreviewUnavailable extends Error {
+  constructor(readonly downloadURL: string) {
+    super('video preview unavailable')
+  }
+}
+
+async function readArkVideoLocation(response: Response): Promise<string> {
+  const { url } = await response.json()
+  if (typeof url !== 'string' || !url.startsWith('https://') || /[\s\\#]/.test(url)) {
+    throw new Error('invalid signed video URL')
+  }
+  const parsed = new URL(url)
+  if (!parsed.hostname || parsed.username || parsed.password) throw new Error('invalid signed video URL')
+  return url
+}
+
+// Resolve Ark content on the authenticated gateway first. A separate request
+// to the CDN avoids carrying the session header or cookies across a 302.
 export async function getVideoGenerationContent(apiKey: string, taskId: string): Promise<Blob> {
   const normalizedID = normalizeVideoRequestID(taskId)
-  const response = await fetch(buildGatewayUrl(`/v1/videos/${encodeURIComponent(normalizedID)}/content`), {
+  const ark = /^s2m1\.ark\.[a-f0-9]{16}\.[A-Za-z0-9_-]+$/.test(normalizedID)
+  const path = `/v1/videos/${encodeURIComponent(normalizedID)}/content`
+  let response = await fetch(buildGatewayUrl(ark ? path + '?response_format=url' : path), {
     credentials: 'include',
     headers: authHeaders(apiKey),
+    ...(ark ? { redirect: 'error' as const, cache: 'no-store' as const } : {}),
   })
   if (!response.ok) throw await parseMediaStudioError(response)
-
-  const declaredSize = Number(response.headers.get('Content-Length') || 0)
-  if (Number.isFinite(declaredSize) && declaredSize > MAX_VIDEO_BYTES) {
-    await cancelVideoResponse(response)
-    throw new Error('generated video is too large to preview safely')
+  let location = ''
+  if (ark) {
+    location = await readArkVideoLocation(response)
+    try {
+      response = await fetch(location, {
+        credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'error',
+      })
+    } catch {
+      throw new VideoPreviewUnavailable(location)
+    }
+    if (!response.ok) {
+      await cancelVideoResponse(response)
+      throw new Error('video download failed')
+    }
   }
   const mimeType = (response.headers.get('Content-Type') || '').split(';', 1)[0].trim().toLowerCase()
   if (mimeType && !mimeType.startsWith('video/') && mimeType !== 'application/octet-stream') {
     await cancelVideoResponse(response)
     throw new Error('generated video returned an unsafe content type')
   }
-  const blob = await readBoundedVideoBlob(response, mimeType)
-  if (blob.type && !blob.type.toLowerCase().startsWith('video/') && blob.type !== 'application/octet-stream') {
-    throw new Error('generated video returned an unsafe content type')
+  try {
+    const declaredSize = Number(response.headers.get('Content-Length') || 0)
+    if (Number.isFinite(declaredSize) && declaredSize > MAX_VIDEO_BYTES) {
+      await cancelVideoResponse(response)
+      throw new Error('generated video is too large to preview safely')
+    }
+    return await readBoundedVideoBlob(response, mimeType)
+  } catch (error) {
+    if (location) throw new VideoPreviewUnavailable(location)
+    throw error
   }
-  return blob
 }
 
 export function mediaStudioErrorMessage(error: unknown, fallback: string): string {

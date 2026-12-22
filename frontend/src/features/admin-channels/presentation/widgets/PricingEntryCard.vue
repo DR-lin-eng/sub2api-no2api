@@ -96,6 +96,9 @@
 
         <!-- Token mode -->
         <div v-if="entry.billing_mode === 'token'">
+          <p v-if="platform === 'multimodal' && entry.models.some(id => id.toLowerCase().includes('seedance'))" class="input-hint mt-3">
+            {{ t('admin.channels.form.seedanceTokenHint') }}
+          </p>
           <!-- Default prices (fallback when no interval matches) -->
           <label class="mt-3 block text-xs font-medium text-gray-500 dark:text-gray-400">
             {{ t('admin.channels.form.defaultPrices') }}
@@ -377,7 +380,7 @@ function addResolutionTier() {
   emit('update', { ...props.entry, intervals })
 }
 
-const videoResolutionTiers = ['480p', '720p', '1080p']
+const videoResolutionTiers = ['480p', '720p', '1080p', '4k']
 
 function addTierWithLabel(label: string) {
   const intervals = [...(props.entry.intervals || [])]
@@ -424,7 +427,7 @@ async function onModelsUpdate(newModels: string[]) {
   try {
     const result = await channelsAPI.getModelDefaultPricing(newModels[0])
     // The parent replaces the entry on every edit. Apply only to the draft that requested these prices.
-    if (!result.found || toRaw(props.entry) !== draft) return
+    if (!result.found || result.video_reference_resolution || toRaw(props.entry) !== draft) return
     emit('update', {
       ...draft,
       input_price: perTokenToMTok(result.input_price ?? null),
