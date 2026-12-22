@@ -15,6 +15,7 @@ const ThirdPartyVideoSource = "第三方视频供应商"
 type VideoSources struct {
 	seedance     map[string]string
 	models       map[string]mediaprotocol.ThirdPartyVideoRules
+	shared       map[string]bool
 	unrestricted bool
 }
 
@@ -26,11 +27,23 @@ type multimodalCatalog struct {
 }
 
 func (s VideoSources) Rules(model string) (mediaprotocol.ThirdPartyVideoRules, bool) {
+	if s.shared[model] {
+		return mediaprotocol.ThirdPartyVideoRules{}, false
+	}
 	rules, ok := s.models[model]
 	if !ok && s.unrestricted {
 		return mediaprotocol.ParseThirdPartyVideoRules(model), true
 	}
 	return rules, ok
+}
+
+// StudioRules keeps link-based references usable on a shared release. The
+// provider is unknown until scheduling, even when both routes agree on price.
+func (s VideoSources) StudioRules(model string) (mediaprotocol.ThirdPartyVideoRules, bool) {
+	if s.shared[model] && s.seedance[model] != "" {
+		return s.models[model], true
+	}
+	return s.Rules(model)
 }
 
 func multimodalVideoSources(accounts []domain.Account) VideoSources {
@@ -57,7 +70,7 @@ func multimodalVideoSources(accounts []domain.Account) VideoSources {
 			if sources.models == nil {
 				sources.models = make(map[string]mediaprotocol.ThirdPartyVideoRules)
 			}
-			rules := mediaprotocol.ParseThirdPartyVideoRules(target)
+			rules := mediaprotocol.ThirdPartyVideoModelRules(name, target)
 			if previous, ok := sources.models[name]; ok && previous != rules {
 				// The exact profile is unknown until the account is scheduled.
 				rules = mediaprotocol.ParseThirdPartyVideoRules("")
@@ -66,16 +79,26 @@ func multimodalVideoSources(accounts []domain.Account) VideoSources {
 		}
 	}
 	sources.unrestricted = sources.unrestricted && allVideo
+	markShared := func(name string) {
+		if _, ok := sources.models[name]; ok {
+			if sources.shared == nil {
+				sources.shared = make(map[string]bool)
+			}
+			sources.shared[name] = true
+		}
+	}
 	for name := range shared {
 		// An alias matched by a relay or Ark wildcard is just as ambiguous
 		// as one explicitly declared by both providers.
 		if strings.HasSuffix(name, "*") {
-			maps.DeleteFunc(sources.models, func(id string, _ mediaprotocol.ThirdPartyVideoRules) bool {
-				return domain.MatchWildcard(name, id)
-			})
+			for id := range sources.models {
+				if domain.MatchWildcard(name, id) {
+					markShared(id)
+				}
+			}
 			continue
 		}
-		delete(sources.models, name)
+		markShared(name)
 	}
 	return sources
 }

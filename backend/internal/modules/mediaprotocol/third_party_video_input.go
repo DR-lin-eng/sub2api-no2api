@@ -88,6 +88,9 @@ func (rules ThirdPartyVideoRules) Settings(seconds int, tier string) (int, strin
 	}
 	if tier == "" {
 		tier = rules.Resolution
+		if tier == "" && rules.SeedanceModel != "" {
+			tier = "720p"
+		}
 		if tier == "" {
 			tier = "480p"
 		}
@@ -110,7 +113,7 @@ func PricedVideoInput(body []byte, model string) ([]byte, error) {
 	if raw.Exists() && strings.TrimSpace(raw.String()) == "" {
 		return nil, unsupported("invalid video resolution")
 	}
-	duration, resolution, err := ParseThirdPartyVideoRules(model).Settings(int(root.Get("duration").Int()), raw.String())
+	duration, resolution, err := ThirdPartyVideoModelRules(root.Get("model").Str, model).Settings(int(root.Get("duration").Int()), raw.String())
 	if err != nil {
 		return nil, err
 	}

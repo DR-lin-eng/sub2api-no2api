@@ -849,7 +849,7 @@ func (s *OpenAIGatewayService) CalculateOpenAIVideoCost(
 	if multimodal || PlatformFromAPIKey(apiKey) == domain.PlatformComposite {
 		durationSeconds = domain.NormalizeMultimodalVideoDuration(result.VideoDurationSeconds)
 	}
-	if multimodal && result.SeedanceModel != "" {
+	if multimodal && result.SeedanceModel != "" && !result.ThirdPartyVideo {
 		if err := mediaprotocol.ValidateSeedanceSettings(result.SeedanceModel, result.VideoDurationSeconds, result.VideoResolution); err != nil {
 			return nil, err
 		}

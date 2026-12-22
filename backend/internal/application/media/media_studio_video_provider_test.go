@@ -22,6 +22,7 @@ func (studioVideoAccounts) ListSchedulableByGroupID(context.Context, int64) ([]d
 		{ID: 1, Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
 			"media_protocol": "third_party_video", "model_mapping": map[string]any{
 				"movie": "provider/movie-24s-gz-2img-720p", "variable": "provider/movie", "hidden": "provider/private",
+				"via-provider": "doubao-seedance-2-6-261215", "dreamina-seedance-2-5-260628": "vendor/opaque-12s-gz-1080p",
 			},
 		}},
 		{ID: 2, Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
@@ -33,6 +34,7 @@ func (studioVideoAccounts) ListSchedulableByGroupID(context.Context, int64) ([]d
 func TestThirdPartyVideoStudioMixedCatalogAndEstimates(t *testing.T) {
 	cfg := &config.Config{}
 	engine := appbilling.NewBillingService(cfg, nil)
+	engine.SetCNYPricingSource(func() bool { return true })
 	gateway := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{
 		cfg: cfg, billingService: engine, resolver: appbilling.NewModelPricingResolver(nil, engine),
 	})
@@ -43,7 +45,7 @@ func TestThirdPartyVideoStudioMixedCatalogAndEstimates(t *testing.T) {
 	perSecond, perTask := .10, .35
 	groups := &mediaStudioGroupRepoStub{groups: []domain.Group{{
 		ID: 3, Platform: domain.PlatformMultimodal, Status: domain.StatusActive, RateMultiplier: 1,
-		ModelAllowlist: domain.GroupRuntimeModelAllowlist{Enabled: true, Models: []string{"movie", "variable", "native"}},
+		ModelAllowlist: domain.GroupRuntimeModelAllowlist{Enabled: true, Models: []string{"movie", "variable", "native", "via-provider", "dreamina-seedance-2-5-260628"}},
 		ModelPricing: []domain.ChannelModelPricing{
 			{Models: []string{"movie"}, BillingMode: domain.BillingModeVideo, Intervals: []domain.PricingInterval{{TierLabel: "720p", PerRequestPrice: &perSecond}}},
 			{Models: []string{"variable"}, BillingMode: domain.BillingModePerRequest, Intervals: []domain.PricingInterval{{TierLabel: "480p", PerRequestPrice: &perTask}}},
@@ -57,7 +59,7 @@ func TestThirdPartyVideoStudioMixedCatalogAndEstimates(t *testing.T) {
 	for _, model := range models {
 		byID[model.ID] = model
 	}
-	require.Len(t, byID, 3)
+	require.Len(t, byID, 5)
 	require.NotContains(t, byID, "hidden")
 	require.Equal(t, "第三方视频供应商", byID["movie"].OwnedBy)
 	require.Empty(t, byID["movie"].VideoResolutions)
@@ -68,6 +70,9 @@ func TestThirdPartyVideoStudioMixedCatalogAndEstimates(t *testing.T) {
 	require.Empty(t, byID["native"].OwnedBy)
 	require.Empty(t, byID["native"].Limits)
 	require.Contains(t, byID["native"].VideoResolutions, "4k")
+	require.Equal(t, "第三方视频供应商", byID["via-provider"].OwnedBy)
+	require.Empty(t, byID["via-provider"].VideoResolutions)
+	require.Contains(t, byID["via-provider"].Limits, "video_provider")
 	req := MediaStudioCostEstimateRequest{GroupID: 3, MediaType: "video", Model: "movie", Duration: 8}
 	quote, err := svc.EstimateCost(t.Context(), 1, req)
 	require.NoError(t, err)
@@ -84,4 +89,23 @@ func TestThirdPartyVideoStudioMixedCatalogAndEstimates(t *testing.T) {
 	quote, err = svc.EstimateCost(t.Context(), 1, req)
 	require.NoError(t, err)
 	require.InDelta(t, .35, quote.Amount, 1e-8)
+	for _, hasVideo := range []bool{false, true} {
+		req = MediaStudioCostEstimateRequest{GroupID: 3, MediaType: "video", Model: "via-provider", Duration: 20, HasVideoInput: hasVideo}
+		thirdParty, err := svc.EstimateCost(t.Context(), 1, req)
+		require.NoError(t, err)
+		require.Equal(t, "CNY", thirdParty.Currency)
+		require.Equal(t, "720p", thirdParty.Resolution)
+		require.Equal(t, "token", thirdParty.BillingMode)
+		req.Model = "native"
+		native, err := svc.EstimateCost(t.Context(), 1, req)
+		require.NoError(t, err)
+		require.Equal(t, native.Amount, thirdParty.Amount)
+	}
+	req = MediaStudioCostEstimateRequest{GroupID: 3, MediaType: "video", Model: "dreamina-seedance-2-5-260628", Duration: 5}
+	quote, err = svc.EstimateCost(t.Context(), 1, req)
+	require.NoError(t, err)
+	require.Equal(t, "CNY", quote.Currency)
+	require.Equal(t, "token", quote.BillingMode)
+	require.Equal(t, "1080p", quote.Resolution)
+	require.Equal(t, 12, quote.DurationSeconds)
 }

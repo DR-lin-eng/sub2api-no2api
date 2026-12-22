@@ -44,6 +44,7 @@ type VideoBalanceHoldRequest struct {
 	DurationSeconds int
 	SeedanceModel   string
 	VideoHasInput   bool
+	ThirdPartyVideo bool
 	// TierBilling is the handler's resolved per-request pricing decision.
 	// Passing it through avoids another pricing lookup during reservation.
 	TierBilling bool
@@ -516,7 +517,7 @@ func (s *OpenAIGatewayService) ValidateMultimodalVideoPricing(ctx context.Contex
 }
 
 func (s *OpenAIGatewayService) quoteMultimodalVideo(ctx context.Context, req *VideoBalanceHoldRequest) (*appbilling.CostBreakdown, float64, error) {
-	if req.SeedanceModel == "" {
+	if req.SeedanceModel == "" || req.ThirdPartyVideo {
 		if s.videoHoldTierBilling(ctx, *req) {
 			req.Resolution = VideoBillingResolutionTier(req.Resolution)
 		} else {
@@ -658,7 +659,7 @@ func multimodalVideoStatusFailed(status string) bool {
 	}
 }
 
-// multimodalVideoResponseCompletionTokens reads Ark-reported output usage.
+// multimodalVideoResponseCompletionTokens reads provider-reported output usage.
 func multimodalVideoResponseCompletionTokens(responseBody []byte) int {
 	if !gjson.ValidBytes(responseBody) {
 		return 0

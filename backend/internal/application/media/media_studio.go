@@ -369,7 +369,8 @@ func (s *MediaStudioService) ListModels(
 	models := make([]MediaStudioModel, 0, len(selected.Models))
 	for _, model := range selected.Models {
 		item := MediaStudioModel{ID: model}
-		if target := selected.seedanceModels[model]; target != "" {
+		videoRules, thirdParty := selected.videoSources.StudioRules(model)
+		if target := selected.seedanceModels[model]; target != "" && !thirdParty {
 			item.VideoResolutions = mediaprotocol.SeedanceResolutions(target)
 			item.MaxVideoSeconds = mediaprotocol.SeedanceMaxSeconds(target)
 		}
@@ -391,9 +392,11 @@ func (s *MediaStudioService) ListModels(
 				item.Limits = limits
 			}
 		}
-		if rules, ok := selected.videoSources.Rules(model); ok && mediaType == "video" {
-			item.OwnedBy = gatewaycore.ThirdPartyVideoSource
-			item.Limits = thirdPartyVideoLimits(item.Limits, rules)
+		if thirdParty && mediaType == "video" {
+			if _, exclusive := selected.videoSources.Rules(model); exclusive {
+				item.OwnedBy = gatewaycore.ThirdPartyVideoSource
+			}
+			item.Limits = thirdPartyVideoLimits(item.Limits, videoRules)
 		}
 		models = append(models, item)
 	}
@@ -447,7 +450,10 @@ func (s *MediaStudioService) EstimateCost(
 	// Seedance has a deterministic reservation estimate. Other token prices
 	// still require a completed response.
 	seedance := selected.seedanceModels[model]
-	videoRules, thirdPartyVideo := selected.videoSources.Rules(model)
+	videoRules, thirdPartyVideo := selected.videoSources.StudioRules(model)
+	if thirdPartyVideo && seedance == "" {
+		seedance = videoRules.SeedanceModel
+	}
 	if (seedance != "" || thirdPartyVideo) && !slices.Contains(selected.Models, model) {
 		return nil, ErrMediaStudioGroupUnavailable
 	}
@@ -472,7 +478,7 @@ func (s *MediaStudioService) EstimateCost(
 			resolution = gatewaycore.VideoBillingResolutionTier(req.Resolution)
 		}
 		durationSeconds := domain.NormalizeVideoBillingDurationSecondsOrDefault(req.Duration)
-		if seedance != "" {
+		if seedance != "" && !thirdPartyVideo {
 			seconds := req.Duration
 			if seconds == 0 {
 				seconds = domain.VideoBillingDefaultDurationSeconds
@@ -491,7 +497,7 @@ func (s *MediaStudioService) EstimateCost(
 			}
 		}
 		cost, err := s.gatewayService.CalculateOpenAIVideoCost(ctx, model, apiKey, &domain.OpenAIForwardResult{
-			SeedanceModel: seedance, VideoHasInput: req.HasVideoInput,
+			SeedanceModel: seedance, VideoHasInput: req.HasVideoInput, ThirdPartyVideo: thirdPartyVideo,
 			VideoCount:           1,
 			VideoResolution:      resolution,
 			VideoDurationSeconds: durationSeconds,

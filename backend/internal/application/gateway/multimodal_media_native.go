@@ -64,14 +64,15 @@ func encodeNativeMediaRequest(driver mediaprotocol.Driver, op mediaprotocol.Oper
 	if op.IsVideoGenerationRequest() {
 		duration := info.DurationSeconds
 		maxDuration := domain.VideoBillingMaxDurationSeconds
-		if videoReq.SeedanceModel != "" {
+		nativeSeedance := driver.Name() == mediaprotocol.ArkProtocol && videoReq.SeedanceModel != ""
+		if nativeSeedance {
 			maxDuration = mediaprotocol.SeedanceMaxSeconds(videoReq.SeedanceModel)
 		} else if driver.Name() == mediaprotocol.ThirdPartyVideo {
 			maxDuration = mediaprotocol.ThirdPartyVideoMaxSeconds
 		}
 		if value, ok := fields["duration"]; ok {
 			seconds, parseErr := strconv.Atoi(fmt.Sprint(value))
-			if seconds == -1 && videoReq.SeedanceModel != "" {
+			if seconds == -1 && nativeSeedance {
 				// A template cannot enable automatic duration after a fixed hold.
 				requested := gjson.GetBytes(originalBody, "duration")
 				if requested.Type != gjson.Number || requested.Float() != -1 || duration != maxDuration || !gjson.ValidBytes(originalBody) {
@@ -85,7 +86,7 @@ func encodeNativeMediaRequest(driver mediaprotocol.Driver, op mediaprotocol.Oper
 		if raw, ok := fields["resolution"]; ok {
 			value := strings.TrimSpace(fmt.Sprint(raw))
 			tier, valid := domain.ClassifyVideoBillingResolution(value)
-			if videoReq.SeedanceModel != "" && strings.EqualFold(value, mediaprotocol.Seedance4K) {
+			if nativeSeedance && strings.EqualFold(value, mediaprotocol.Seedance4K) {
 				tier, valid = mediaprotocol.Seedance4K, true
 			}
 			if !valid || tier != info.Resolution {

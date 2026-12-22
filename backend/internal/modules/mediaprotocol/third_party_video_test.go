@@ -152,3 +152,23 @@ func TestThirdPartyVideoDecodeTask(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+func TestThirdPartyVideoSeedancePriceIdentityAndUsage(t *testing.T) {
+	const release = "doubao-seedance-2-6-261215"
+	const other = "dreamina-seedance-2-0-fast-260128"
+	require.Equal(t, release, ThirdPartySeedancePriceModel(release, "vendor/opaque-8s"))
+	require.Equal(t, other, ThirdPartySeedancePriceModel(release, other))
+	require.Equal(t, other, ThirdPartySeedancePriceModel("alias", other))
+	require.Empty(t, ThirdPartySeedancePriceModel("seedance-like", "vendor/seedance-15s"))
+	require.Empty(t, ThirdPartySeedancePriceModel(release+"-unlisted", ""))
+	body, err := PricedVideoInput([]byte(`{"model":"clip","duration":24}`), release)
+	require.NoError(t, err)
+	require.Equal(t, "720p", gjson.GetBytes(body, "resolution").Str)
+	_, err = PricedVideoInput([]byte(`{"model":"clip","resolution":"4k"}`), release)
+	require.ErrorIs(t, err, ErrUnsupported)
+	for raw, want := range map[string]int{"12345": 12345, "-1": 0, "0": 0, "1.25": 0, "null": 0, "true": 0, "999999999999999999999": 0} {
+		task, err := (thirdPartyVideo{}).DecodeTask(VideoStatus, []byte(`{"status":"completed","url":"https://example.org/clip.mp4","usage":{"completion_tokens":`+raw+`}}`), "job")
+		require.NoError(t, err)
+		require.Equal(t, want, task.CompletionTokens, raw)
+	}
+}

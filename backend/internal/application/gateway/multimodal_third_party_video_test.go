@@ -226,22 +226,28 @@ func TestThirdPartyVideoSourceCatalog(t *testing.T) {
 	require.False(t, acc.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityChatCompletions))
 }
 
-func TestThirdPartyVideoAndSeedanceShareCatalogWithoutSharingPriceOrLimits(t *testing.T) {
+func TestThirdPartyVideoAndSeedanceSharePricesWithoutChangingProtocol(t *testing.T) {
 	const release = "doubao-seedance-2-6-261215"
 	video := fixtureVideoProvider()
 	video.Credentials["model_mapping"] = map[string]any{
 		"movie": "vendor/movie-24s-gz-720p", "common-name": "vendor/movie-12s-gz", "ambiguous": "vendor/other-8s",
+		release: release, "alias": release,
 	}
 	ark := domain.Account{ID: 100, Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey,
 		Credentials: map[string]any{"media_protocol": "ark", "model_mapping": map[string]any{
-			"native": release, "common-*": release, "ambiguous": release,
+			"native": release, "common-*": release, "ambiguous": release, release: release,
 		}}}
 	group := &domain.Group{ID: 3, RateMultiplier: 1, Platform: domain.PlatformMultimodal}
 	repo := &modelsListAccountRepoStub{byGroup: map[int64][]domain.Account{group.ID: {ark, *video}}}
 	catalog := &GatewayService{accountRepo: repo, modelsListCache: gocache.New(time.Minute, time.Minute), modelsListCacheTTL: time.Minute}
 	for range 2 {
 		_, sources := catalog.GetAvailableModelsWithVideoSources(t.Context(), &group.ID, group.Platform)
-		require.Equal(t, map[string]string{"native": release}, sources.SeedanceModels())
+		require.Equal(t, map[string]string{"native": release, release: release, "alias": release}, sources.SeedanceModels())
+		_, exclusive := sources.Rules(release)
+		require.False(t, exclusive)
+		sharedRules, shared := sources.StudioRules(release)
+		require.True(t, shared)
+		require.Equal(t, release, sharedRules.SeedanceModel)
 		rules, ok := sources.Rules("movie")
 		require.True(t, ok)
 		require.True(t, rules.Fixed)
@@ -253,24 +259,113 @@ func TestThirdPartyVideoAndSeedanceShareCatalogWithoutSharingPriceOrLimits(t *te
 	}
 	require.Equal(t, int64(1), repo.listByGroupCalls.Load())
 
-	// Even a model named like an official release cannot inherit Ark's
-	// built-in token tariff when the selected account uses /v1/videos.
 	price := appbilling.NewBillingService(&config.Config{}, nil)
+	price.SetCNYPricingSource(func() bool { return true })
 	service := &OpenAIGatewayService{billingService: price, resolver: appbilling.NewModelPricingResolver(nil, price)}
 	key := &domain.APIKey{ID: 7, UserID: 42, GroupID: &group.ID, Group: group}
 	body := []byte(`{"model":"doubao-seedance-2-6-261215","prompt":"clouds","duration":8,"resolution":"720p"}`)
 	info := grokupstream.ParseGrokMediaRequest("application/json", body)
 	req, err := NewVideoBalanceHoldRequest(key, video, info, body)
 	require.NoError(t, err)
-	require.Empty(t, req.SeedanceModel)
-	_, err = service.QuoteMultimodalVideoPricing(t.Context(), req)
-	require.Error(t, err)
+	require.Equal(t, release, req.SeedanceModel)
+	require.True(t, req.ThirdPartyVideo)
+	thirdPartyQuote, err := service.QuoteMultimodalVideoPricing(t.Context(), req)
+	require.NoError(t, err)
+	require.Equal(t, "CNY", thirdPartyQuote.Currency)
+	require.Positive(t, thirdPartyQuote.ReservedOutputTokens)
 	req, err = NewVideoBalanceHoldRequest(key, &ark, info, body)
 	require.NoError(t, err)
 	require.Equal(t, release, req.SeedanceModel)
 	quote, err := service.QuoteMultimodalVideoPricing(t.Context(), req)
 	require.NoError(t, err)
-	require.Positive(t, quote.ReservedOutputTokens)
+	require.Equal(t, quote, thirdPartyQuote)
+	require.Equal(t, release, SeedanceModelForAccount(video, "alias"))
+	require.Empty(t, SeedanceModelForAccount(video, "movie"))
+	require.Empty(t, SeedanceModelForAccount(video, "doubao-seedance-2-6-unknown"))
+	relay := &domain.Account{Type: domain.AccountTypeAPIKey, Platform: domain.PlatformMultimodal}
+	require.Empty(t, SeedanceModelForAccount(relay, release))
+
+	// An explicit price on the public model still takes precedence. A
+	// missing tier in that price must not silently switch to the default.
+	perSecond := .2
+	group.ModelPricing = []domain.ChannelModelPricing{{Models: []string{release}, BillingMode: domain.BillingModeVideo,
+		Intervals: []domain.PricingInterval{{TierLabel: "720p", PerRequestPrice: &perSecond}}}}
+	group.CompileModelPricingIndex()
+	req, err = NewVideoBalanceHoldRequest(key, video, info, body)
+	require.NoError(t, err)
+	explicit, err := service.QuoteMultimodalVideoPricing(t.Context(), req)
+	require.NoError(t, err)
+	require.InDelta(t, 1.60, explicit.ActualCost, 1e-8)
+	require.Zero(t, explicit.ReservedOutputTokens)
+	req.Resolution = "1080p"
+	_, err = service.QuoteMultimodalVideoPricing(t.Context(), req)
+	require.Error(t, err)
+}
+
+func TestThirdPartyVideoSeedanceReservationAndCapture(t *testing.T) {
+	const model = "dreamina-seedance-2-5-260628"
+	account := fixtureVideoProvider()
+	account.Credentials["model_mapping"] = map[string]any{"movie": model}
+	group := &domain.Group{ID: 3, RateMultiplier: 1, Platform: domain.PlatformMultimodal}
+	key := &domain.APIKey{ID: 7, UserID: 42, GroupID: &group.ID, Group: group}
+	repo := newReproVideoBillingRepo()
+	engine := appbilling.NewBillingService(&config.Config{}, nil)
+	cny := false
+	engine.SetCNYPricingSource(func() bool { return cny })
+	svc := &OpenAIGatewayService{
+		cfg: &config.Config{}, cache: &reproGatewayCache{}, billingService: engine,
+		resolver: appbilling.NewModelPricingResolver(nil, engine), usageBillingRepo: repo,
+		httpUpstream: videoProviderHTTP{serve: func(r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodPost {
+				require.Equal(t, "/prefix/v1/videos", r.URL.Path)
+				raw, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				require.Equal(t, model, gjson.GetBytes(raw, "model").String())
+				require.Equal(t, "24", gjson.GetBytes(raw, "seconds").Str)
+				require.Equal(t, "https://cdn.example/ref.mp4", gjson.GetBytes(raw, "reference_videos.0").Str)
+				require.False(t, gjson.GetBytes(raw, "content").Exists())
+				return videoHTTPResponse(200, "application/json", `{"id":"v_123"}`), nil
+			}
+			require.Equal(t, "/prefix/v1/videos/v_123", r.URL.Path)
+			return videoHTTPResponse(200, "application/json", `{"status":"completed","video_url":"https://cdn.example/secret.mp4","usage":{"completion_tokens":12345}}`), nil
+		}},
+	}
+	body, err := mediaprotocol.NormalizeVideoInput([]byte(`{"model":"movie","prompt":"sea","seconds":24,"resolution":"1080p","reference_videos":["https://cdn.example/ref.mp4"]}`))
+	require.NoError(t, err)
+	body, err = mediaprotocol.PricedVideoInput(body, model)
+	require.NoError(t, err)
+	input, err := NewVideoBalanceHoldRequest(key, account, grokupstream.ParseGrokMediaRequest("application/json", body), body)
+	require.NoError(t, err)
+	require.True(t, input.VideoHasInput)
+	hold, err := svc.ReserveMultimodalVideoBalance(t.Context(), input)
+	require.NoError(t, err)
+	require.Equal(t, "USD", hold.Currency)
+	require.Equal(t, 24, hold.DurationSeconds)
+	require.Positive(t, hold.ReservedOutputTokens)
+	require.InDelta(t, 7e-6*float64(hold.ReservedOutputTokens), hold.HoldAmount, 1e-8)
+	c := reproGinContext()
+	c.Set("api_key", key)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos", bytes.NewReader(body))
+	result, err := svc.ForwardMultimodalMedia(t.Context(), c, account, mediaprotocol.VideoGenerate, "", body, "application/json", hold)
+	require.NoError(t, err)
+	require.Equal(t, model, result.SeedanceModel)
+	require.True(t, result.ThirdPartyVideo)
+	require.True(t, result.VideoHasInput)
+	require.Contains(t, result.ResponseID, "s2m1.third_party_video.")
+	cny = true
+	for range 2 {
+		w := httptest.NewRecorder()
+		c, _ = gin.CreateTestContext(w)
+		c.Set("api_key", key)
+		c.Request = httptest.NewRequest(http.MethodGet, "/v1/videos/"+result.ResponseID, nil)
+		_, err = svc.ForwardMultimodalMedia(t.Context(), c, account, mediaprotocol.VideoStatus, result.ResponseID, nil, "", nil)
+		require.NoError(t, err)
+		require.Equal(t, "USD", gjson.Get(w.Body.String(), "currency").Str)
+		require.InDelta(t, 7e-6*12345, gjson.Get(w.Body.String(), "cost").Float(), 1e-8)
+		require.Equal(t, "/v1/videos/"+result.ResponseID+"/content", gjson.Get(w.Body.String(), "url").Str)
+		require.NotContains(t, w.Body.String(), "secret.mp4")
+	}
+	require.Len(t, repo.captureCalls, 1)
 }
 
 func TestThirdPartyVideoReservationChangesWithMappedDuration(t *testing.T) {

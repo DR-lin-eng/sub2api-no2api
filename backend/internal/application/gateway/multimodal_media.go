@@ -588,7 +588,9 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	} else {
 		writeMultimodalMediaResponse(c, resp.StatusCode, responseContentType, respBody, resp.Header, s.responseHeaderFilter)
 	}
-	return multimodalMediaForwardResult(requestIDHeader, upstreamModel, requestInfo, usage, resp.Header, startTime, clientWantsStream, firstTokenMs), nil
+	result := multimodalMediaForwardResult(requestIDHeader, upstreamModel, requestInfo, usage, resp.Header, startTime, clientWantsStream, firstTokenMs)
+	result.ThirdPartyVideo = thirdPartyVideo
+	return result, nil
 }
 
 func multimodalMediaForwardResult(requestID, upstreamModel string, requestInfo grokupstream.GrokMediaRequestInfo, usage multimodalMediaUsageMetadata, header http.Header, startTime time.Time, stream bool, firstTokenMs *int) *domain.OpenAIForwardResult {

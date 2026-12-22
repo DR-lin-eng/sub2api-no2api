@@ -10,7 +10,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-// Only advertise a native price and limits when every account claiming a
+// Only advertise a default price when every account claiming a
 // public name agrees on the release. Walk declarations once for large pools.
 func seedanceCatalog(accounts []domain.Account, models []string) map[string]string {
 	if len(models) == 0 {
@@ -28,7 +28,7 @@ func seedanceCatalog(accounts []domain.Account, models []string) map[string]stri
 		account := &accounts[i]
 		mapping := account.GetModelMapping()
 		if len(mapping) == 0 {
-			if !account.IsArkMediaAccount() {
+			if !account.IsArkMediaAccount() && !account.IsThirdPartyVideoProvider() {
 				return nil
 			}
 			for _, id := range models {
@@ -58,17 +58,19 @@ func seedanceCatalog(accounts []domain.Account, models []string) map[string]stri
 	return native
 }
 
-// SeedanceModelForAccount resolves only the selected native account. Pricing
-// the public alias when it maps to a more expensive release is unsafe. An
-// explicit public release mapped to an opaque ep- endpoint declares its tier.
+// SeedanceModelForAccount resolves a price identity for the selected account.
+// The transport and task ID remain specific to the selected protocol.
 func SeedanceModelForAccount(account *domain.Account, public string) string {
-	if !account.IsArkMediaAccount() {
+	if !account.IsArkMediaAccount() && !account.IsThirdPartyVideoProvider() {
 		return ""
 	}
 	return seedanceTarget(account, public, account.GetMappedModel(public))
 }
 
 func seedanceTarget(account *domain.Account, public, mapped string) string {
+	if account.IsThirdPartyVideoProvider() {
+		return mediaprotocol.ThirdPartySeedancePriceModel(public, mapped)
+	}
 	if !account.IsArkMediaAccount() {
 		return ""
 	}
@@ -112,7 +114,7 @@ func seedanceHasVideoInput(body []byte) bool {
 	if (refs.IsArray() && refs.Get("0").Exists()) || (refs.Type == gjson.String && refs.Str != "") {
 		return true
 	}
-	return gjson.GetBytes(body, `content.#(type=="video_url")`).Exists()
+	return gjson.GetBytes(body, `content.#(type=="video_url")`).Exists() || gjson.GetBytes(body, "reference_videos.0").Exists()
 }
 
 // NewVideoBalanceHoldRequest is shared between admission and forwarding. The
@@ -129,8 +131,10 @@ func NewVideoBalanceHoldRequest(key *domain.APIKey, account *domain.Account, inf
 		}
 	}
 	req.SeedanceModel = SeedanceModelForAccount(account, info.Model)
-	if req.SeedanceModel == "" {
-		if account.IsThirdPartyVideoProvider() {
+	req.ThirdPartyVideo = account.IsThirdPartyVideoProvider()
+	if req.SeedanceModel == "" || req.ThirdPartyVideo {
+		if req.ThirdPartyVideo {
+			req.VideoHasInput = seedanceHasVideoInput(body)
 			// Both entry points now have the canonical, priced duration. The
 			// shared Grok parser caps it at 15 seconds for legacy accounts.
 			if seconds := gjson.GetBytes(body, "duration").Int(); seconds > 0 && seconds <= mediaprotocol.ThirdPartyVideoMaxSeconds {
@@ -159,6 +163,7 @@ func NewVideoBalanceHoldRequest(key *domain.APIKey, account *domain.Account, inf
 // Reuse the pending reservation only if the price inputs are identical.
 func (req VideoBalanceHoldRequest) SamePriceInputs(other VideoBalanceHoldRequest) bool {
 	return req.Model == other.Model && req.SeedanceModel == other.SeedanceModel &&
+		req.ThirdPartyVideo == other.ThirdPartyVideo &&
 		req.Resolution == other.Resolution && req.DurationSeconds == other.DurationSeconds &&
 		req.VideoHasInput == other.VideoHasInput && req.TierBilling == other.TierBilling
 }
@@ -166,6 +171,6 @@ func (req VideoBalanceHoldRequest) SamePriceInputs(other VideoBalanceHoldRequest
 func (req VideoBalanceHoldRequest) billingResult() *domain.OpenAIForwardResult {
 	return &domain.OpenAIForwardResult{
 		VideoCount: 1, VideoResolution: req.Resolution, VideoDurationSeconds: req.DurationSeconds,
-		SeedanceModel: req.SeedanceModel, VideoHasInput: req.VideoHasInput,
+		SeedanceModel: req.SeedanceModel, VideoHasInput: req.VideoHasInput, ThirdPartyVideo: req.ThirdPartyVideo,
 	}
 }

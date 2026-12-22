@@ -55,6 +55,8 @@ func (thirdPartyVideo) DecodeImages([]byte, string) ([]byte, error) {
 // ThirdPartyVideoRules are constraints encoded in the mapped upstream model.
 // A channel prefix or a word containing "gz"/"15s" must not change pricing.
 type ThirdPartyVideoRules struct {
+	// SeedanceModel names a built-in price table. It never selects a driver.
+	SeedanceModel    string
 	HasDurationToken bool
 	MinSeconds       int
 	MaxSeconds       int
@@ -65,7 +67,13 @@ type ThirdPartyVideoRules struct {
 }
 
 func ParseThirdPartyVideoRules(model string) ThirdPartyVideoRules {
-	var rules ThirdPartyVideoRules
+	return ThirdPartyVideoModelRules(model, model)
+}
+
+// ThirdPartyVideoModelRules keeps the provider's wire constraints on the
+// mapped ID. A recognized target takes precedence over the public price name.
+func ThirdPartyVideoModelRules(public, model string) ThirdPartyVideoRules {
+	rules := ThirdPartyVideoRules{SeedanceModel: ThirdPartySeedancePriceModel(public, model)}
 	lower := strings.ToLower(model)
 	if last := strings.LastIndexByte(lower, '/'); last != -1 {
 		lower = lower[last+1:]
@@ -93,6 +101,8 @@ func ParseThirdPartyVideoRules(model string) ThirdPartyVideoRules {
 	rules.MinSeconds = 1
 	limit := ThirdPartyVideoMaxSeconds
 	switch {
+	case SeedanceVersion(strings.TrimSpace(model)) != "":
+		rules.MinSeconds, limit = 4, SeedanceMaxSeconds(strings.TrimSpace(model))
 	case strings.Contains(lower, "seedance"):
 		rules.MinSeconds = 4
 		if !strings.Contains(lower, "seedance2.5") && !strings.Contains(lower, "seedance-2.5") && !strings.Contains(lower, "seedance-2-5") {
@@ -109,6 +119,18 @@ func ParseThirdPartyVideoRules(model string) ThirdPartyVideoRules {
 		rules.MinSeconds = rules.MaxSeconds
 	}
 	return rules
+}
+
+// Only an exact known release may supply a default rate. A channel name or
+// free-form provider suffix containing "seedance" is not a price identifier.
+func ThirdPartySeedancePriceModel(public, mapped string) string {
+	for _, id := range []string{mapped, public} {
+		id = strings.TrimSpace(id)
+		if SeedanceVersion(id) != "" {
+			return id
+		}
+	}
+	return ""
 }
 
 func positiveToken(token, suffix string) (int, bool) {
@@ -304,6 +326,11 @@ func (thirdPartyVideo) DecodeTask(op Operation, body []byte, expectedID string) 
 		for _, path := range []string{"video_url", "url", "result_url", "metadata.url"} {
 			if raw := strings.TrimSpace(root.Get(path).Str); raw != "" {
 				task.Artifact, task.Status, task.Progress = raw, "completed", 100
+				if usage := root.Get("usage.completion_tokens"); usage.Type == gjson.Number {
+					if tokens, err := strconv.ParseInt(usage.Raw, 10, 32); err == nil && tokens > 0 {
+						task.CompletionTokens = int(tokens)
+					}
+				}
 				break
 			}
 		}
