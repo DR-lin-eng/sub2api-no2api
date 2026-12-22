@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -155,6 +156,7 @@ func (r *usageBillingRepository) CaptureVideoBalance(ctx context.Context, input 
 			return nil, err
 		}
 	}
+	fitVideoUsageLog(&log)
 	if err := execUsageLogInsertNoResult(ctx, tx, prepareUsageLogInsert(&log)); err != nil {
 		return nil, err
 	}
@@ -172,6 +174,20 @@ func (r *usageBillingRepository) CaptureVideoBalance(ctx context.Context, input 
 	}
 	record.Status, record.ActualAmount, record.SettledDurationSeconds = appbilling.BalanceHoldStatusSettled, &amount, seconds
 	return result, nil
+}
+
+// The hold keeps the full public task ID (up to 255 characters). The usage
+// table predates provider-scoped IDs and has a 64-character idempotency key.
+// Hash the entire ID when necessary, never a shared prefix. Only the local
+// log copy changes, so ownership lookups and capture retries keep the same ID.
+func fitVideoUsageLog(log *domain.UsageLog) {
+	if log.InboundEndpoint != nil && utf8.RuneCountInString(*log.InboundEndpoint) > 128 && log.RequestID != "" {
+		path := strings.Replace(*log.InboundEndpoint, log.RequestID, "{task_id}", 1)
+		log.InboundEndpoint = &path
+	}
+	if utf8.RuneCountInString(log.RequestID) > 64 {
+		log.RequestID = appbilling.HashUsageRequestPayload([]byte(log.RequestID))
+	}
 }
 
 func (r *usageBillingRepository) ReleaseVideoBalance(ctx context.Context, snapshot *domain.BalanceHoldRecord) (*domain.BalanceHoldRecord, error) {
