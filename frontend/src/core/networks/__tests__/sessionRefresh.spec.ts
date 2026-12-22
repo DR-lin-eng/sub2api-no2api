@@ -38,6 +38,18 @@ describe('browser session refresh coordination', () => {
     await expect(Promise.all([first, second])).resolves.toEqual([refreshPayload, refreshPayload])
   })
 
+  it('does not overwrite a replacement login during cookie rotation', async () => {
+    let finish!: (value: unknown) => void
+    vi.spyOn(axios, 'post').mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const tokens = await import('@/core/networks/tokenStore')
+    const { refreshBrowserSession } = await import('@/core/networks/sessionRefresh')
+    const pending = refreshBrowserSession()
+    tokens.setAccessToken('new-session')
+    finish({ data: { code: 0, data: refreshPayload } })
+    await expect(pending).rejects.toMatchObject({ code: 'AUTH_SESSION_CHANGED' })
+    expect(tokens.getAccessToken()).toBe('new-session')
+  })
+
   it('uses a same-origin Web Lock before rotating the refresh cookie', async () => {
     const request = vi.fn(async (_name, _options, callback: () => Promise<unknown>) => callback())
     Object.defineProperty(navigator, 'locks', {

@@ -98,7 +98,7 @@ func RegisterGatewayRoutes(
 	codexModelsFormat := func(c *gin.Context) {
 		// Keep the local list default for existing OpenAI clients.
 		key, _ := middleware.GetAPIKeyFromContext(c)
-		if c.Query("format") == "codex" || (c.Query("client_version") != "" && key != nil && key.Group != nil && (key.Group.HasPinnedManifest() || key.Group.Platform == domain.PlatformAnthropic || key.Group.Platform == domain.PlatformComposite)) {
+		if c.Query("format") == "codex" || (c.Query("client_version") != "" && key != nil && key.Group != nil && (key.Group.HasPinnedManifest() || key.Group.Platform == domain.PlatformAnthropic || key.Group.Platform == domain.PlatformMiniMax || key.Group.Platform == domain.PlatformComposite)) {
 			h.OpenAIGateway.CodexModels(c)
 			c.Abort()
 			return

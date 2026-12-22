@@ -13,7 +13,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/model"
 )
 
 type fakeDiagnoser struct {
@@ -243,4 +247,55 @@ func TestClassifyNoAccountError_FromGin_NilContextStillSafe(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, cls.Status, "even with a nil gin context the classifier must still run and yield a coherent response")
 	require.True(t, cls.ModelNotFound)
+}
+
+func TestCompositeNoAccountRuleBoundaries(t *testing.T) {
+	key := &domain.APIKey{Group: &domain.Group{Platform: domain.PlatformComposite}}
+	status, message := 400, "local capacity"
+	other := "wrong target"
+	upstream := &model.ErrorPassthroughRule{Enabled: true, Priority: 1, ErrorCodes: []int{503}}
+	rule := &model.ErrorPassthroughRule{Enabled: true, Priority: 2, Keywords: []string{"COMPOSITE_NO_AVAILABLE_ACCOUNTS"}, MatchMode: model.MatchModeAll, ErrorCodes: []int{503}, Platforms: []string{domain.PlatformZhipu}, ResponseCode: &status, CustomMessage: &message, SkipMonitoring: true}
+	otherRule := &model.ErrorPassthroughRule{Enabled: true, Priority: 3, Keywords: []string{"composite_no_available_accounts"}, Platforms: []string{domain.PlatformDeepseek}, CustomMessage: &other, PassthroughCode: true}
+	svc := &errorpolicy.ErrorPassthroughService{}
+	svc.SetLocalCache([]*model.ErrorPassthroughRule{otherRule, rule, upstream})
+	require.Same(t, upstream, svc.MatchRule(domain.PlatformZhipu, 503, []byte("upstream error")))
+	for _, tc := range []struct {
+		name      string
+		code      int
+		selection error
+		resolved  string
+		want      string
+	}{
+		{"pool priority", 503, fmt.Errorf("wrapped: %w", domain.ErrNoAvailableAccounts), "", message},
+		{"empty selection", 503, nil, "", message},
+		{"resolved target wins", 503, nil, domain.PlatformDeepseek, other},
+		{"unmatched target", 503, nil, domain.PlatformOpenAI, "default"},
+		{"scheduler failure", 503, fmt.Errorf("database unavailable"), "", "default"},
+		{"not found", 404, domain.ErrNoAvailableAccounts, "", "default"},
+		{"rate limited", 429, domain.ErrNoAvailableAccounts, "", "default"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newTestGinContextWithRequest()
+			ctx := routing.WithCompositeCandidatePlatforms(c.Request.Context(), []string{domain.PlatformDeepseek, domain.PlatformZhipu})
+			c.Request = c.Request.WithContext(routing.WithResolvedTargetPlatform(ctx, tc.resolved))
+			errorpolicy.BindErrorPassthroughService(c, svc)
+			cls := noAccountErrorClassification{Status: tc.code, Message: "default", ErrType: "api_error", retryAt: time.Now().Add(time.Minute)}
+			c.Header("Retry-After", "60")
+			ordinary := &domain.APIKey{Group: &domain.Group{Platform: domain.PlatformZhipu}}
+			require.Equal(t, cls, customizeCompositeNoAccountResponse(c, ordinary, tc.selection, cls))
+			got := customizeCompositeNoAccountResponse(c, key, tc.selection, cls)
+			require.Equal(t, tc.want, got.Message)
+			require.Equal(t, cls.ErrType, got.ErrType)
+			require.Equal(t, tc.want == message, c.GetBool(domain.OpsSkipPassthroughKey))
+			if tc.want == message {
+				require.Equal(t, status, got.Status)
+				require.Empty(t, c.Writer.Header().Get("Retry-After"))
+			} else {
+				require.Equal(t, tc.code, got.Status)
+				require.Equal(t, "60", c.Writer.Header().Get("Retry-After"))
+			}
+		})
+	}
+	svc.SetLocalCache([]*model.ErrorPassthroughRule{rule})
+	require.Nil(t, svc.MatchRule(domain.PlatformZhipu, 503, []byte("composite_no_available_accounts")))
 }

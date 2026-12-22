@@ -344,6 +344,44 @@ describe('API Client', () => {
         expect(tokenStore.getAccessToken()).toBe('admin-token')
       }
     )
+    it('separates a new session from an older in-flight refresh', async () => {
+      tokenStore.setAccessToken('first')
+      let finish!: (value: unknown) => void
+      const post = vi.spyOn(axios, 'post')
+        .mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+        .mockResolvedValueOnce({ data: { code: 0, data: { access_token: 'rotated', expires_in: 300 } } })
+      apiClient.defaults.adapter = async config => {
+        if (config.headers.Authorization === 'Bearer rotated') {
+          return { data: { code: 0, data: 'ok' }, config, status: 200, statusText: 'OK', headers: {} }
+        }
+        throw { response: { status: 401, data: {}, headers: {} }, config }
+      }
+      const previous = apiClient.get('/auth/me').catch(error => error)
+      await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+      tokenStore.setAccessToken('second')
+      const current = apiClient.get('/auth/me')
+      const check = current.catch(error => error)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      finish({ data: { code: 0, data: { access_token: 'stale', expires_in: 300 } } })
+      expect(await previous).toMatchObject({ code: 'AUTH_SESSION_CHANGED' })
+      expect(await check).toMatchObject({ data: 'ok' })
+      expect(post).toHaveBeenCalledTimes(2)
+      expect(tokenStore.getAccessToken()).toBe('rotated')
+    })
+
+    it.each(['login', 'newer-profile'])('ignores a stale profile 401 after %s', async (cause) => {
+      tokenStore.setAccessToken('old')
+      const refresh = vi.spyOn(axios, 'post').mockRejectedValue(new Error('unexpected refresh'))
+      apiClient.defaults.adapter = async config => {
+        if (cause === 'login') tokenStore.setAccessToken('replacement')
+        throw { response: { status: 401, data: {}, headers: {} }, config }
+      }
+      await expect(apiClient.get('/auth/me', { canRefreshSession: () => cause !== 'newer-profile' }))
+        .rejects.toMatchObject({ code: 'AUTH_SESSION_CHANGED' })
+      expect(refresh).not.toHaveBeenCalled()
+      expect(tokenStore.getAccessToken()).toBe(cause === 'login' ? 'replacement' : 'old')
+    })
+
     it('刷新服务临时不可用时 401 保留内存 token 以便重试', async () => {
       tokenStore.setAccessToken('expired-token')
       // 不设置 refresh_token

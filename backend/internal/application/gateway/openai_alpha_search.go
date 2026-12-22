@@ -632,7 +632,7 @@ func parseOpenAIResponsesSSEForAlphaSearch(body []byte) (string, []any, error) {
 
 	out := output.String()
 	if strings.TrimSpace(out) == "" && completedResponse != nil {
-		out = extractOpenAIResponsesCompletedText(completedResponse)
+		out = ExtractOpenAIResponsesCompletedText(completedResponse)
 		collectOpenAIAlphaSearchURLCitations(completedResponse, &results, seenURLs)
 	}
 	return out, results, nil
@@ -650,7 +650,8 @@ func openAIAlphaSearchSSEData(block string) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
-func extractOpenAIResponsesCompletedText(response any) string {
+// ExtractOpenAIResponsesCompletedText collects visible message text in output order.
+func ExtractOpenAIResponsesCompletedText(response any) string {
 	resp, ok := response.(map[string]any)
 	if !ok {
 		return ""

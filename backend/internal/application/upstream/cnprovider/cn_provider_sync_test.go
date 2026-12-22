@@ -34,6 +34,7 @@ func (r *cnProbeAccountRepo) UpdateExtra(_ context.Context, _ int64, updates map
 }
 
 type cnProbeRoutedUpstream struct {
+	lastReq     *http.Request
 	body        string
 	route       platformegress.Route
 	routedCalls int
@@ -97,8 +98,9 @@ func (u *cnProbeRoutedUpstream) DoWithTLS(_ *http.Request, _ string, _ int64, _ 
 	return nil, fmt.Errorf("legacy DoWithTLS must not be used")
 }
 
-func (u *cnProbeRoutedUpstream) DoRoute(_ *http.Request, route platformegress.Route, _ int64, _ int) (*http.Response, error) {
+func (u *cnProbeRoutedUpstream) DoRoute(req *http.Request, route platformegress.Route, _ int64, _ int) (*http.Response, error) {
 	u.routedCalls++
+	u.lastReq = req
 	u.route = route
 	return u.response(), nil
 }
@@ -348,4 +350,76 @@ func TestCNProviderProbeSingleflightCollapsesConcurrentCalls(t *testing.T) {
 			require.EqualValues(t, 1, upstream.calls.Load())
 		})
 	}
+}
+
+func TestMiniMaxMainlandQuotaProbe(t *testing.T) {
+	for _, base := range []string{"https://api.minimax.cn/v1", "https://api.minimax.cn/anthropic/", "https://API.MINIMAX.CN:443/v1"} {
+		t.Run(base, func(t *testing.T) {
+			account := &domain.Account{ID: 12, Platform: domain.PlatformMiniMax, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
+				"account_mode": domain.AccountModeCoding, "api_key": "test-plan-key", "base_url": base,
+			}}
+			repo := &cnProbeAccountRepo{}
+			upstream := &cnProbeRoutedUpstream{body: `{
+				"base_resp":{"status_code":0},
+				"model_remains":[{
+					"model_name":"general",
+					"current_interval_status":1,
+					"current_interval_used_percent":"12.5%",
+					"end_time":1810000000000,
+					"current_weekly_status":1,
+					"current_weekly_used_percent":"67%",
+					"weekly_end_time":1810500000000
+				}]
+			}`}
+			probe := NewCNProviderQuotaService(repo, nil, upstream, nil)
+			result, err := probe.QueryUsageForAccount(t.Context(), account)
+			require.NoError(t, err)
+			require.True(t, result.Success)
+			require.True(t, result.Persisted)
+			require.NotNil(t, upstream.lastReq)
+			require.Equal(t, http.MethodGet, upstream.lastReq.Method)
+			require.Equal(t, "https://api.minimax.cn/backend/account/token_plan/remains_percent", upstream.lastReq.URL.String())
+			require.Equal(t, "Bearer test-plan-key", upstream.lastReq.Header.Get("Authorization"))
+			require.Len(t, result.Tiers, 2)
+			require.Equal(t, "5h", result.Tiers[0].Window)
+			require.Equal(t, 12.5, result.Tiers[0].UsedPercent)
+			require.Equal(t, time.UnixMilli(1810000000000).UTC().Format(time.RFC3339), result.Tiers[0].ResetAt)
+			require.Equal(t, "weekly", result.Tiers[1].Window)
+			require.Equal(t, 67.0, result.Tiers[1].UsedPercent)
+			require.Equal(t, time.UnixMilli(1810500000000).UTC().Format(time.RFC3339), result.Tiers[1].ResetAt)
+			require.NotEmpty(t, repo.updates)
+		})
+	}
+}
+
+func TestMiniMaxMainlandPlanHostRequiresOfficialAddress(t *testing.T) {
+	for _, base := range []string{"https://custom.example/api.minimax.cn", "https://api.minimax.cn.example/v1", "http://api.minimax.cn/v1", "https://relay.example/?target=api.minimax.cn"} {
+		account := &domain.Account{Platform: domain.PlatformMiniMax, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"account_mode": domain.AccountModeCoding, "base_url": base}}
+		require.Empty(t, account.GetCodingPlanProvider(), base)
+	}
+}
+
+func TestParseMiniMaxUsageTiersWindowStatus(t *testing.T) {
+	weekly := parseMiniMaxUsageTiers([]byte(`{"model_remains":[{
+		"model_name":"general",
+		"current_interval_status":3,"current_interval_used_percent":"0%",
+		"current_weekly_status":2,"current_weekly_used_percent":"100%"
+	}]}`))
+	require.Len(t, weekly, 1)
+	require.Equal(t, "weekly", weekly[0].Window)
+	require.Equal(t, 100.0, weekly[0].UsedPercent)
+	five := parseMiniMaxUsageTiers([]byte(`{"model_remains":[{
+		"model_name":"general",
+		"current_interval_status":2,
+		"current_weekly_status":3,"current_weekly_used_percent":"15%"
+	}]}`))
+	require.Len(t, five, 1)
+	require.Equal(t, "5h", five[0].Window)
+	require.Equal(t, 100.0, five[0].UsedPercent)
+	invalid := parseMiniMaxUsageTiers([]byte(`{"model_remains":[{
+		"model_name":"general",
+		"current_interval_status":1,"current_interval_used_percent":"NaN%",
+		"current_weekly_status":1,"current_weekly_used_percent":"N/A"
+	}]}`))
+	require.Empty(t, invalid)
 }

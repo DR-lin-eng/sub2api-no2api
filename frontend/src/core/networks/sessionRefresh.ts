@@ -2,7 +2,9 @@ import axios from 'axios'
 import type { ApiResponse } from '@/types'
 import { getAPIBaseURL } from './url'
 import {
-  setAccessToken,
+  getSessionVersion,
+  sessionChangedError,
+  rotateAccessToken,
   setTokenExpiresAtMemory,
 } from './tokenStore'
 import { safeLocalStorage } from '@/core/utils/safeStorage'
@@ -17,9 +19,10 @@ export interface SessionRefreshResult {
 const AUTH_REFRESH_LOCK = 'sub2api-auth-refresh'
 const AUTH_REFRESH_LEASE_KEY = 'sub2api_auth_refresh_lease'
 const AUTH_REFRESH_LEASE_MS = 35000
-let refreshInFlight: Promise<SessionRefreshResult> | null = null
+let refreshInFlight: { version: number; promise: Promise<SessionRefreshResult> } | null = null
 
-async function requestSessionRefresh(): Promise<SessionRefreshResult> {
+async function requestSessionRefresh(version: number): Promise<SessionRefreshResult> {
+  if (version !== getSessionVersion()) throw sessionChangedError()
   const response = await axios.post<ApiResponse<SessionRefreshResult>>(
     `${getAPIBaseURL()}/auth/refresh`,
     undefined,
@@ -35,23 +38,24 @@ async function requestSessionRefresh(): Promise<SessionRefreshResult> {
   }
 
   const result = envelope.data
-  setAccessToken(result.access_token)
+  if (version !== getSessionVersion()) throw sessionChangedError()
+  rotateAccessToken(result.access_token)
   setTokenExpiresAtMemory(Date.now() + result.expires_in * 1000)
   return result
 }
 
-async function requestWithCrossTabLock(): Promise<SessionRefreshResult> {
+async function requestWithCrossTabLock(version: number): Promise<SessionRefreshResult> {
   if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-    return navigator.locks.request(AUTH_REFRESH_LOCK, { mode: 'exclusive' }, requestSessionRefresh)
+    return navigator.locks.request(AUTH_REFRESH_LOCK, { mode: 'exclusive' }, () => requestSessionRefresh(version))
   }
-  return requestWithStorageLease()
+  return requestWithStorageLease(version)
 }
 
 function waitForLease(delayMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, delayMs))
 }
 
-async function requestWithStorageLease(): Promise<SessionRefreshResult> {
+async function requestWithStorageLease(version: number): Promise<SessionRefreshResult> {
   const owner = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random()}`
@@ -61,7 +65,7 @@ async function requestWithStorageLease(): Promise<SessionRefreshResult> {
     safeLocalStorage.getItem(AUTH_REFRESH_LEASE_KEY)
   } catch {
     // Storage can be disabled by browser policy; fall back to the request.
-    return requestSessionRefresh()
+    return requestSessionRefresh(version)
   }
 
   while (Date.now() < deadline) {
@@ -83,11 +87,11 @@ async function requestWithStorageLease(): Promise<SessionRefreshResult> {
         const confirmed = JSON.parse(safeLocalStorage.getItem(AUTH_REFRESH_LEASE_KEY) || 'null') as { owner?: string } | null
         acquired = confirmed?.owner === owner
       } catch {
-        return requestSessionRefresh()
+        return requestSessionRefresh(version)
       }
       if (acquired) {
         try {
-          return await requestSessionRefresh()
+          return await requestSessionRefresh(version)
         } finally {
           try {
             const latest = JSON.parse(safeLocalStorage.getItem(AUTH_REFRESH_LEASE_KEY) || 'null') as { owner?: string } | null
@@ -111,11 +115,11 @@ async function requestWithStorageLease(): Promise<SessionRefreshResult> {
 // same-origin tabs; older browsers use a short-lived non-secret storage lease.
 // The RT itself remains HttpOnly and is never persisted by JavaScript.
 export function refreshBrowserSession(): Promise<SessionRefreshResult> {
-  if (refreshInFlight) {
-    return refreshInFlight
-  }
-  refreshInFlight = requestWithCrossTabLock().finally(() => {
-    refreshInFlight = null
+  const version = getSessionVersion()
+  if (refreshInFlight?.version === version) return refreshInFlight.promise
+  const promise = requestWithCrossTabLock(version).finally(() => {
+    if (refreshInFlight?.promise === promise) refreshInFlight = null
   })
-  return refreshInFlight
+  refreshInFlight = { version, promise }
+  return promise
 }

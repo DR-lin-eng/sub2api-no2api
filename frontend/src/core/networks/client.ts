@@ -15,6 +15,8 @@ import {
 import { buildGatewayUrl, getAPIBaseURL } from './url'
 import {
   getAccessToken,
+  getSessionVersion,
+  sessionChangedError,
   clearTokenMemory
 } from './tokenStore'
 import { refreshBrowserSession } from './sessionRefresh'
@@ -23,7 +25,11 @@ export { buildApiUrl, buildGatewayUrl } from './url'
 
 // Explicit gateway downloads use the supplied Key, without browser session auth.
 declare module 'axios' {
-  interface AxiosRequestConfig { gatewayCredential?: boolean }
+  interface AxiosRequestConfig {
+    gatewayCredential?: boolean
+    sessionVersion?: number
+    canRefreshSession?: () => boolean
+  }
 }
 
 // Health probes use the configured gateway origin without session headers or retries.
@@ -42,28 +48,6 @@ export const apiClient: AxiosInstance = axios.create({
   }
 })
 
-// ==================== Token Refresh State ====================
-
-// Track if a token refresh is in progress to prevent multiple simultaneous refresh requests
-let isRefreshing = false
-// Queue of requests waiting for token refresh
-let refreshSubscribers: Array<(token: string) => void> = []
-
-/**
- * Subscribe to token refresh completion
- */
-function subscribeTokenRefresh(callback: (token: string) => void): void {
-  refreshSubscribers.push(callback)
-}
-
-/**
- * Notify all subscribers that token has been refreshed
- */
-function onTokenRefreshed(token: string): void {
-  refreshSubscribers.forEach((callback) => callback(token))
-  refreshSubscribers = []
-}
-
 // ==================== Request Interceptor ====================
 
 // Get user's timezone
@@ -77,9 +61,14 @@ const getUserTimezone = (): string => {
 
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-	// Attach the short-lived access token from memory. Refresh credentials stay
-	// in the backend's HttpOnly cookie and are never read here.
-	const token = getAccessToken()
+    // Refresh credentials stay in the backend's HttpOnly cookie.
+    const token = getAccessToken()
+    if (!config.gatewayCredential) {
+      if (config.sessionVersion !== undefined && config.sessionVersion !== getSessionVersion()) {
+        return Promise.reject(sessionChangedError())
+      }
+      config.sessionVersion = getSessionVersion()
+    }
     if (token && config.headers && !config.gatewayCredential) {
       config.headers.Authorization = `Bearer ${token}`
     }
@@ -147,6 +136,7 @@ apiClient.interceptors.response.use(
     return response
   },
   async (error: AxiosError<ApiResponse<unknown>>) => {
+    if (error.code === 'AUTH_SESSION_CHANGED') return Promise.reject(error)
     // Request cancellation: keep the original axios cancellation error so callers can ignore it.
     // Otherwise we'd misclassify it as a generic "network error".
     if (error.code === 'ERR_CANCELED' || axios.isCancel(error)) {
@@ -216,61 +206,34 @@ apiClient.interceptors.response.use(
       const quotaAuthFailure = apiData.reason === 'OPENAI_QUOTA_UPSTREAM_ERROR' ||
         apiData.reason === 'OPENAI_QUOTA_RESET_UPSTREAM_ERROR'
       if (status === 401 && !quotaAuthFailure && !originalRequest._retry && !originalRequest.gatewayCredential) {
+        const session = originalRequest.sessionVersion ?? getSessionVersion()
+        if (session !== getSessionVersion() || originalRequest.canRefreshSession?.() === false) {
+          return Promise.reject(sessionChangedError())
+        }
         const isAuthEndpoint =
           url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh')
 
         // If this is not an auth endpoint, try to refresh via the cookie.
         if (!isAuthEndpoint) {
-          if (isRefreshing) {
-            // Wait for the ongoing refresh to complete
-            return new Promise((resolve, reject) => {
-              subscribeTokenRefresh((newToken: string) => {
-                if (newToken) {
-                  // Mark as retried to prevent infinite loop if retry also returns 401
-                  originalRequest._retry = true
-                  if (originalRequest.headers) {
-                    originalRequest.headers.Authorization = `Bearer ${newToken}`
-                  }
-                  resolve(apiClient(originalRequest))
-                } else {
-                  // Refresh failed, reject with original error
-                  reject({
-                    status,
-                    code: apiData.code,
-                    message: apiData.message || apiData.detail || error.message
-                  })
-                }
-              })
-            })
-          }
-
+          // sessionRefresh owns deduplication per session and cross-tab cookie rotation.
           originalRequest._retry = true
-          isRefreshing = true
-
           try {
             const refreshData = await refreshBrowserSession()
 
+            if (session !== getSessionVersion() || originalRequest.canRefreshSession?.() === false) {
+              return Promise.reject(sessionChangedError())
+            }
             if (refreshData.access_token) {
-              const { access_token } = refreshData
-
-              // Notify subscribers with new token
-              onTokenRefreshed(access_token)
-
-              // Retry the original request with new token
-              if (originalRequest.headers) {
-                originalRequest.headers.Authorization = `Bearer ${access_token}`
-              }
-
-              isRefreshing = false
+              // The request interceptor reads the rotated token from memory.
               return apiClient(originalRequest)
             }
 
             // Refresh response was not successful, fall through to clear auth
             throw new Error('Token refresh failed')
           } catch (refreshError) {
-            // Refresh failed - notify subscribers with empty token
-            onTokenRefreshed('')
-            isRefreshing = false
+            if (session !== getSessionVersion() || originalRequest.canRefreshSession?.() === false) {
+              return Promise.reject(sessionChangedError())
+            }
 
             // A temporary refresh transport failure must not destroy a valid
             // browser session. Keep the in-memory token and let the caller
@@ -306,6 +269,7 @@ apiClient.interceptors.response.use(
             return Promise.reject({
               status: 401,
               code: 'TOKEN_REFRESH_FAILED',
+              expiredSession: session,
               message: 'Session expired. Please log in again.'
             })
           }

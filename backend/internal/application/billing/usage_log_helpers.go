@@ -12,6 +12,15 @@ func OptionalTrimmedStringPtr(raw string) *string {
 	return &trimmed
 }
 
+// UsageSentModel keeps explicit wire provenance for HTTP passthrough, where
+// an identity mapping is still evidence that the upstream model was observed.
+func UsageSentModel(sent, model, requested string, passthrough bool) *string {
+	if passthrough {
+		return OptionalTrimmedStringPtr(sent)
+	}
+	return OptionalUsageUpstreamModel(sent, model, requested)
+}
+
 // optionalUsageUpstreamModel keeps the column sparse for ordinary requests
 // while preserving every mapping shape that cannot be reconstructed from model
 // alone. In particular, channel mappings can leave upstreamModel == model while

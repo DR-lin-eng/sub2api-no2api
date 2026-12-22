@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -273,6 +274,76 @@ func TestBuildLocalCodexModelsFallbackManifestGPT63Capabilities(t *testing.T) {
 				require.Equal(t, `["text","image"]`, gjson.GetBytes(manifest.Body, "models.0.input_modalities").Raw)
 			}
 			require.Contains(t, gjson.GetBytes(manifest.Body, "models.0.supported_reasoning_levels").Raw, "persistent")
+		})
+	}
+}
+
+func TestCodexMiniMaxImageModalities(t *testing.T) {
+	const alias = "vision-alias"
+	apiKey := func(id int64, model, base string) domain.Account {
+		return domain.Account{ID: id, Platform: domain.PlatformMiniMax, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
+			"api_protocol": domain.APIProtocolResponses, "base_url": base,
+			"model_mapping": map[string]any{alias: model},
+		}}
+	}
+	official := apiKey(1, "MiniMax-M4", "")
+	compatible := apiKey(2, "MiniMax-M4", "https://relay.example/v1")
+	declared := apiKey(3, "local-model", "https://relay.example/v1")
+	declared.Extra = map[string]any{ImageInputModelsExtraKey: []any{"LOCAL-MODEL"}}
+	synced := apiKey(4, "local-model", "https://relay.example/v1")
+	synced.Extra = map[string]any{modelcatalog.ExtraKey: modelcatalog.Snapshot{Version: 1, Models: map[string]modelcatalog.Descriptor{"local-model": {"input_modalities": json.RawMessage(`["text", "image"]`)}}}}
+	textOnly := apiKey(5, "MiniMax-M4", "")
+	textOnly.Extra = map[string]any{modelcatalog.ExtraKey: modelcatalog.Snapshot{Version: 1, Models: map[string]modelcatalog.Descriptor{"MiniMax-M4": {"input_modalities": json.RawMessage(`["text"]`)}}}}
+	adaptive := apiKey(6, "MiniMax-M4", "")
+	adaptive.Credentials["api_protocol"] = domain.APIProtocolAdaptive
+	adaptive.Credentials["api_base_urls"] = map[string]any{domain.APIProtocolResponses: "https://relay.example/v1"}
+	openAI := apiKey(7, "MiniMax-M4", "https://api.minimax.io/v1")
+	openAI.Platform = domain.PlatformOpenAI
+	for _, tc := range []struct {
+		name     string
+		accounts []domain.Account
+		image    bool
+	}{
+		{"default mainland M4", []domain.Account{official}, true},
+		{"mainland M3", []domain.Account{apiKey(1, "MiniMax-M3", "https://api.minimax.cn/v1/")}, true},
+		{"international Flash", []domain.Account{apiKey(1, "MiniMax-M3.1-Flash", "https://api.minimax.io/v1")}, true},
+		{"US highspeed", []domain.Account{apiKey(1, "MiniMax-M4-Highspeed", "https://api-us.minimax.io/v1")}, true},
+		{"official URL via OpenAI-compatible group", []domain.Account{openAI}, true},
+		{"older text model", []domain.Account{apiKey(1, "MiniMax-M2.7", "")}, false},
+		{"unknown variant", []domain.Account{apiKey(1, "MiniMax-M4-custom", "")}, false},
+		{"custom endpoint", []domain.Account{compatible}, false},
+		{"unrelated lookalike host", []domain.Account{apiKey(1, "MiniMax-M4", "https://api.minimax.io.example/v1")}, false},
+		{"custom adaptive Responses endpoint", []domain.Account{adaptive}, false},
+		{"synced text only", []domain.Account{textOnly}, false},
+		{"synced image", []domain.Account{synced}, true},
+		{"explicit account override", []domain.Account{declared}, true},
+		{"mixed capabilities", []domain.Account{official, compatible}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newCodexFallbackTestService(tc.accounts)
+			platforms := []string{tc.accounts[0].Platform}
+			if !tc.accounts[0].IsOpenAI() {
+				platforms = append(platforms, domain.PlatformComposite)
+			}
+			for _, platform := range platforms {
+				group := &domain.Group{ID: 122, Platform: platform}
+				var manifest *CodexModelsManifest
+				var err error
+				if tc.accounts[0].IsOpenAI() {
+					manifest, _, err = svc.BuildLocalCodexModelsFallbackManifest(t.Context(), group, "")
+				} else {
+					manifest, err = svc.ClaudeGroupCatalog(t.Context(), group, nil, "")
+				}
+				require.NoError(t, err)
+				require.NotNil(t, manifest)
+				raw := manifest.Body
+				require.Equal(t, alias, gjson.GetBytes(raw, "models.0.slug").Str)
+				expected := `["text"]`
+				if tc.image {
+					expected = `["text","image"]`
+				}
+				require.JSONEq(t, expected, gjson.GetBytes(raw, "models.0.input_modalities").Raw)
+			}
 		})
 	}
 }

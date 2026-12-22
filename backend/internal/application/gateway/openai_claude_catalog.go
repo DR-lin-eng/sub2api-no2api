@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -11,11 +12,10 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
-
 	"github.com/tidwall/gjson"
 )
 
-// ClaudeGroupCatalog supplies the Codex shape without probing Anthropic.
+// ClaudeGroupCatalog supplies the Codex shape without probing Anthropic or MiniMax.
 // Pure OpenAI composite groups retain normal remote discovery.
 func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *domain.Group, defaults []string, etag string, resolvers ...*routing.CompositeRouteResolver) (*CodexModelsManifest, error) {
 	if s == nil || s.accountRepo == nil {
@@ -48,7 +48,7 @@ func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *do
 	}
 	for i := range accounts {
 		a := &accounts[i]
-		if a.Platform != domain.PlatformAnthropic && (group.Platform != domain.PlatformComposite || a.Platform == domain.PlatformMultimodal) {
+		if a.Platform == domain.PlatformMultimodal || (group.Platform != domain.PlatformComposite && a.Platform != group.Platform) {
 			continue
 		}
 		if mapping := a.GetModelMapping(); len(mapping) > 0 {
@@ -61,6 +61,10 @@ func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *do
 			}
 		} else if a.Platform == domain.PlatformAnthropic {
 			for _, id := range defaults {
+				add(id)
+			}
+		} else if a.IsMiniMax() {
+			for _, id := range DefaultMiniMaxModelIDs() {
 				add(id)
 			}
 		} else if a.IsOpenAI() {
@@ -95,15 +99,71 @@ func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *do
 	return catalogForClient(body, etag), nil
 }
 
+func DefaultMiniMaxModelIDs() []string {
+	return []string{"MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3", "MiniMax-M3.1-Flash", "MiniMax-M2.7", "MiniMax-M2.5"}
+}
+
+func miniMaxImageModel(id string) bool {
+	switch strings.ToLower(strings.TrimSpace(id)) {
+	case "minimax-m3", "minimax-m3.1-flash", "minimax-m4", "minimax-m4-highspeed":
+		return true
+	}
+	return false
+}
+
+// Resolve the actual Responses origin once per account, outside the model loop.
+func officialMiniMaxOrigin(a *domain.Account) bool {
+	if a == nil || a.Type != domain.AccountTypeAPIKey || (!a.IsMiniMax() && !a.IsOpenAI()) {
+		return false
+	}
+	base := a.GetOpenAIBaseURL()
+	if a.IsMiniMax() && a.IsAdaptiveAPIProtocol() {
+		base = a.GetCNProtocolBaseURL(domain.APIProtocolResponses)
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") {
+		return false
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "api.minimaxi.com", "api.minimax.cn", "api.minimax.io", "api-us.minimax.io":
+		return true
+	}
+	return false
+}
+
 // Compute the intersection for each public model, decoding each account
 // snapshot at most once. A text-only pool member vetoes image capability.
 func claudeImageCapabilities(ids []string, accounts []domain.Account) map[string]bool {
 	var result map[string]bool
+	hasMiniMaxID := slices.ContainsFunc(ids, miniMaxImageModel)
 	for i := range accounts {
 		a := &accounts[i]
-		if a.Platform != domain.PlatformAnthropic {
+		if a.Platform != domain.PlatformAnthropic && !a.IsMiniMax() && !a.IsOpenAI() {
 			continue
 		}
+		mapping := a.GetModelMapping()
+		if a.IsOpenAI() {
+			// Unrelated OpenAI models keep their own catalog and Astra policies.
+			if a.Type != domain.AccountTypeAPIKey {
+				continue
+			}
+			if a.IsOpenAIPassthroughEnabled() && !a.IsOpenAIPassthroughModelFilterEnabled() {
+				mapping = nil
+			}
+			if !hasMiniMaxID {
+				relevant := false
+				for _, target := range mapping {
+					if miniMaxImageModel(target) {
+						relevant = true
+						break
+					}
+				}
+				if !relevant {
+					continue
+				}
+			}
+		}
+		official := officialMiniMaxOrigin(a)
 		if result == nil {
 			result = make(map[string]bool)
 		}
@@ -115,7 +175,6 @@ func claudeImageCapabilities(ids []string, accounts []domain.Account) map[string
 		if a.Extra["model_metadata_overrides"] != nil {
 			overrides = codexMetadataOverrides(a)
 		}
-		mapping := a.GetModelMapping()
 		var supported map[string]struct{}
 		if len(mapping) == 0 && a.IsOAuth() {
 			if ids, ok := a.OAuthSupportedModels(); ok {
@@ -141,21 +200,33 @@ func claudeImageCapabilities(ids []string, accounts []domain.Account) map[string
 					continue
 				}
 			}
-			if AccountDeclaresImageInputModel(a, target) || AccountDeclaresImageInputModel(a, id) {
-				result[id] = true
+			if a.IsOpenAI() {
+				if a.IsOpenAIPassthroughEnabled() {
+					target = id
+				}
+				if !miniMaxImageModel(target) {
+					continue
+				}
+			}
+			if a.IsMiniMax() && len(mapping) == 0 && !strings.HasPrefix(strings.ToLower(id), "minimax-") {
 				continue
 			}
+
 			modes := overrides[id]["input_modalities"]
 			if len(modes) == 0 {
 				modes = overrides[target]["input_modalities"]
 			}
+			if (a.Platform == domain.PlatformAnthropic || len(modes) == 0) && (AccountDeclaresImageInputModel(a, target) || AccountDeclaresImageInputModel(a, id)) {
+				result[id] = true
+				continue
+			}
 			if len(modes) == 0 && snapshot != nil {
 				modes = snapshot.Models[target]["input_modalities"]
 			}
-			if values := gjson.ParseBytes(modes).Array(); len(values) > 0 {
+			if values := gjson.ParseBytes(modes).Array(); len(values) > 0 || (a.Platform != domain.PlatformAnthropic && len(modes) > 0) {
 				result[id] = slices.ContainsFunc(values, func(v gjson.Result) bool { return strings.EqualFold(v.Str, "image") })
 			} else {
-				result[id] = isClaudeCodexImageInputFallbackModel(target)
+				result[id] = (a.Platform == domain.PlatformAnthropic && isClaudeCodexImageInputFallbackModel(target)) || (official && miniMaxImageModel(target))
 			}
 		}
 	}

@@ -58,7 +58,7 @@ var openAIOAuthForeignModelPrefixes = []string{
 
 func IsKimiK31Model(model string) bool {
 	switch strings.ToLower(LastOpenAIModelSegment(model)) {
-	case "k3.1-pro", "k3.1-pro-highspeed", "kimi-k3.1-pro":
+	case "k3.1-pro", "k3.1-pro-highspeed", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed":
 		return true
 	default:
 		return false

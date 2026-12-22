@@ -172,11 +172,11 @@ func (h *GatewayHandler) retryMessagesSelection(c *gin.Context, req *messagesReq
 			fields = append(fields, zap.Bool("fallback_used", group.fallbackUsed))
 		}
 		req.log.Warn("gateway.select_account_no_available", append(fields, zap.Bool("model_not_found", cls.ModelNotFound), zap.Error(err))...)
-		message := cls.Message
 		if !cls.ModelNotFound {
-			message = "No available accounts: " + err.Error()
+			cls.Message = "No available accounts: " + err.Error()
 		}
-		h.handleStreamingAwareError(c, cls.Status, cls.ErrType, message, req.streamStarted)
+		cls = customizeCompositeNoAccountResponse(c, group.key, err, cls)
+		h.handleStreamingAwareError(c, cls.Status, cls.ErrType, cls.Message, req.streamStarted)
 		return false
 	}
 	action := fs.HandleSelectionExhausted(c.Request.Context())

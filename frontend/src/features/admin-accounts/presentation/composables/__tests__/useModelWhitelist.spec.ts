@@ -20,6 +20,16 @@ describe('useModelWhitelist', () => {
     )
   })
 
+  it.each([
+    ['zhipu', ['glm-4.5v', 'glm-4.6v', 'glm-4.6v-flash', 'glm-4.6v-flashx', 'glm-5.3-flashx-legal', 'glm-5.4']],
+    ['kimi', ['kimi-k3.1-pro-highspeed', 'kimi-for-coding-highspeed', 'kimi-k2.7-code', 'kimi-k2.6']],
+    ['minimax', ['MiniMax-M4', 'MiniMax-M4-Highspeed', 'MiniMax-M3.1-Flash']]
+  ])('keeps provider models selectable for %s', (platform, ids) => {
+    const models = getModelsByPlatform(platform)
+    expect(models).toEqual(expect.arrayContaining(ids))
+    expect(new Set(models).size).toBe(models.length)
+  })
+
   it('exposes Carbon with its declared model ID and identity preset', () => {
     expect(getModelsByPlatform('gemini')).toContain('gemini-4-carbon')
     expect(getModelsByPlatform('antigravity')).toContain('gemini-4-carbon')

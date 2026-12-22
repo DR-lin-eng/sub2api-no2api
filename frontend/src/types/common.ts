@@ -707,6 +707,7 @@ export interface ApiError {
 }
 
 export interface PaginatedResponse<T> {
+  total_is_lower_bound?: boolean
   items: T[]
   total: number
   page: number

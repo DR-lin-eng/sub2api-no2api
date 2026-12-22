@@ -52,15 +52,8 @@ type AntigravityRetryLoopResult struct {
 	resp *http.Response
 }
 
-// resolveAntigravityForwardBaseURL 解析转发用 base URL。
-//
-// 显式环境变量优先。未配置时，带 Pro/Ultra 订阅的账号使用官方 daily
-// 端点，其他账号继续使用生产端点，避免把免费账号 token 发到不兼容端点。
-//
-// 历史上这里改用 ForwardBaseURLs()（把 daily/sandbox 排到首位）并默认取首个地址，
-// 导致网关把带生产 OAuth token 的请求发到 daily-cloudcode-pa.sandbox.googleapis.com，
-// 上游拒绝 → 账号被 401「Invalid bearer token」/502 打入临时不可调度且无法恢复
-// （见 #3611 / #2962）。后台「测试连接」用的是生产端点，所以「测试成功但网关 401」。
+// Explicit endpoint selection wins. Known consumer plans use the official
+// daily host, while missing and unknown plan metadata retain production.
 func ResolveAntigravityForwardBaseURL(account *domain.Account) string {
 	baseURLs := antigravity.BaseURLs
 	if len(baseURLs) == 0 {
@@ -70,17 +63,18 @@ func ResolveAntigravityForwardBaseURL(account *domain.Account) string {
 	if (mode == "daily" || mode == "sandbox") && len(baseURLs) > 1 {
 		return baseURLs[1]
 	}
-	if mode == "" && accountHasAntigravityPaidTier(account) && len(baseURLs) > 1 {
+	if mode == "" && accountUsesAntigravityDailyEndpoint(account) && len(baseURLs) > 1 {
 		return baseURLs[1]
 	}
 	return baseURLs[0]
 }
 
-func accountHasAntigravityPaidTier(account *domain.Account) bool {
+func accountUsesAntigravityDailyEndpoint(account *domain.Account) bool {
 	if account == nil {
 		return false
 	}
-	return antigravity.IsPaidPlanType(account.GetCredential("plan_type"))
+	plan := strings.TrimSpace(account.GetCredential("plan_type"))
+	return strings.EqualFold(plan, "free") || strings.EqualFold(plan, "free-tier") || antigravity.IsPaidPlanType(plan)
 }
 
 // smartRetryAction 智能重试的处理结果

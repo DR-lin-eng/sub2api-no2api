@@ -2843,3 +2843,29 @@ func TestRecordUsageDefaultsDoNotLeakBetweenRequests(t *testing.T) {
 		require.Equal(t, 1, rates.calls)
 	}
 }
+
+func TestHTTPPassthroughRecordsSentModelWithoutInventingMapping(t *testing.T) {
+	const sent = "gpt-6.3-astra"
+	for _, public := range []string{sent, "gpt-6.2-astra"} {
+		usage := &testutil.OpenAIRecordUsageLogRepoStub{Inserted: true}
+		svc := newOpenAIRecordUsageServiceForTest(usage, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, nil)
+		err := svc.RecordUsage(t.Context(), &OpenAIRecordUsageInput{
+			Result: &domain.OpenAIForwardResult{RequestID: "passthrough-" + public, Model: sent, UpstreamModel: sent, HTTPPassthrough: true, UpstreamResponseModel: sent, Usage: domain.OpenAIUsage{InputTokens: 20, OutputTokens: 10}},
+			APIKey: &domain.APIKey{ID: 10}, User: &domain.User{ID: 20}, Account: &domain.Account{ID: 30},
+			ChannelUsageFields: (appbilling.ChannelMappingResult{}).ToUsageFields(public, sent),
+		})
+		require.NoError(t, err)
+		row := usage.LastLog
+		require.NotNil(t, row)
+		require.Equal(t, public, row.RequestedModel)
+		require.Equal(t, sent, row.Model)
+		require.Equal(t, sent, *row.UpstreamModel)
+		require.Equal(t, sent, *row.UpstreamResponseModel)
+		require.False(t, *row.UpstreamModelMismatch)
+		if public == sent {
+			require.Nil(t, row.ModelMappingChain)
+		} else {
+			require.Equal(t, public+"→"+sent, *row.ModelMappingChain)
+		}
+	}
+}

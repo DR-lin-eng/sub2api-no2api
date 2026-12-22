@@ -177,11 +177,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	compactModelFallbackRetried *bool,
 	replaySafe bool,
 ) (*domain.OpenAIForwardResult, error) {
-	upstreamPassthroughModel := ""
-	if *compactModelFallbackRetried {
-		// A streamed retry re-enters this function with the rewritten body.
-		upstreamPassthroughModel = strings.TrimSpace(gjson.GetBytes(body, "model").String())
-	} else if gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
+	if !*compactModelFallbackRetried && gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
 		compactMappedModel := s.resolveOpenAICompactFallbackModel(account, reqModel)
 		if compactMappedModel != "" && compactMappedModel != reqModel {
 			nextBody, setErr := sjson.SetBytes(body, "model", compactMappedModel)
@@ -189,7 +185,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 				return nil, fmt.Errorf("set compact passthrough model: %w", setErr)
 			}
 			body = nextBody
-			upstreamPassthroughModel = compactMappedModel
 			attemptImageIntentInvalidated = true
 		}
 	}
@@ -379,6 +374,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	if reqStream && account != nil && account.Platform == domain.PlatformOpenAI {
 		firstOutputTimeout = s.openAIFirstOutputTimeoutWithContext(ctx, reasoningEffortValue)
 	}
+	var actualModel string
 	openAIAuthRecoveryTried := false
 	for {
 		upstreamCtx, releaseUpstreamCtx := detachOpenAIUpstreamContext(ctx, account)
@@ -424,6 +420,17 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 			return nil, budget.exhaustedError()
 		}
 
+		actualModel = strings.TrimSpace(gjson.GetBytes(body, "model").String())
+		if actualModel == "" {
+			actualModel = strings.TrimSpace(reqModel)
+		}
+		if c != nil {
+			c.Set(ops.OpsUpstreamModelKey, actualModel)
+		}
+		// Route preparation already installed a fresh observer for attempt 1.
+		if attempt > 1 || gatewayprotocol.UpstreamResponseModelObserverFromContext(c) == nil {
+			beginAccountUpstreamResponseModelObservation(c, account)
+		}
 		upstreamStart := time.Now()
 		resp, err = s.doOpenAIResponsesWithCompressionRecovery(ctx, c, upstreamReq, proxyURL, account, reqStream, canonicalImageIntentBody, budget)
 		if IsOpenAIDispatchStopped(err) || isOpenAIOAuthPrincipalChangedError(err) {
@@ -490,7 +497,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 			ctx, c, account, reqModel, body, resp.StatusCode, upstreamMsg, probeBody, *compactModelFallbackRetried || !complete,
 		); retry {
 			body = retryBody
-			upstreamPassthroughModel = fallbackModel
 			reasoningEffort = extractOpenAIReasoningEffortFromBody(body, fallbackModel, reqModel)
 			reasoningEffortValue = ""
 			if reasoningEffort != nil {
@@ -534,7 +540,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	}
 
 	// Error cooldowns must use the exact body model, including passthrough.
-	actualModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
 	var usage *domain.OpenAIUsage
 	var firstTokenMs *int
 	responseID := ""
@@ -596,7 +601,8 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 		ResponseID:                    responseID,
 		Usage:                         *usage,
 		Model:                         reqModel,
-		UpstreamModel:                 upstreamPassthroughModel,
+		HTTPPassthrough:               true,
+		UpstreamModel:                 actualModel,
 		UpstreamResponseModel:         gatewayprotocol.ObservedUpstreamResponseModel(c),
 		UpstreamResponseModelConflict: gatewayprotocol.ObservedUpstreamResponseModelConflict(c),
 		ServiceTier:                   serviceTier,

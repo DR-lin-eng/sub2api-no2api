@@ -1630,22 +1630,36 @@ func (s *AccountTestService) processClaudeStream(c *gin.Context, body io.Reader)
 	}
 }
 
+// Bound unterminated SSE lines and terminal-only text retained by diagnostic requests.
+const maxTextProbeBytes = 8 << 20
+
 // processOpenAIChatCompletionsStream processes SSE chunks from the
 // OpenAI-compatible Chat Completions API.
 func (s *AccountTestService) processOpenAIChatCompletionsStream(c *gin.Context, body io.Reader) error {
-	reader := bufio.NewReader(body)
+	limited := &io.LimitedReader{R: body, N: maxTextProbeBytes + 1}
+	reader := bufio.NewReader(limited)
 	seenJSON := false
 	seenFinish := false
+	seenText := false
 	var reasoningTokens *int64
+	complete := func() error {
+		if !seenText {
+			return s.sendErrorAndEnd(c, "Chat Completions test finished without text output")
+		}
+		s.sendEvent(c, domain.TestEvent{Type: "status", Text: "已通过 /v1/chat/completions 验证"})
+		s.sendEvent(c, domain.TestEvent{Type: "test_complete", Success: true, ReasoningTokens: reasoningTokens})
+		return nil
+	}
 
 	for {
 		line, err := reader.ReadString('\n')
-		if err != nil {
+		if limited.N == 0 && reader.Buffered() == 0 {
+			return s.sendErrorAndEnd(c, "Text probe response exceeds 8 MiB")
+		}
+		if err != nil && (err != io.EOF || len(line) == 0) {
 			if err == io.EOF {
 				if seenFinish {
-					s.sendEvent(c, domain.TestEvent{Type: "status", Text: "已通过 /v1/chat/completions 验证"})
-					s.sendEvent(c, domain.TestEvent{Type: "test_complete", Success: true, ReasoningTokens: reasoningTokens})
-					return nil
+					return complete()
 				}
 				if seenJSON {
 					return s.sendErrorAndEnd(c, "Chat Completions stream from /v1/chat/completions ended before [DONE]")
@@ -1662,9 +1676,7 @@ func (s *AccountTestService) processOpenAIChatCompletionsStream(c *gin.Context, 
 
 		jsonStr := sseDataPrefix.ReplaceAllString(line, "")
 		if jsonStr == "[DONE]" {
-			s.sendEvent(c, domain.TestEvent{Type: "status", Text: "已通过 /v1/chat/completions 验证"})
-			s.sendEvent(c, domain.TestEvent{Type: "test_complete", Success: true, ReasoningTokens: reasoningTokens})
-			return nil
+			return complete()
 		}
 
 		var data map[string]any
@@ -1704,12 +1716,14 @@ func (s *AccountTestService) processOpenAIChatCompletionsStream(c *gin.Context, 
 					}
 				}
 				if text, ok := delta["content"].(string); ok && text != "" {
+					seenText = seenText || strings.TrimSpace(text) != ""
 					s.sendEvent(c, domain.TestEvent{Type: "content", Text: text})
 				}
 			}
-			if message, ok := choice["message"].(map[string]any); ok {
+			if message, ok := choice["message"].(map[string]any); ok && !seenText {
 				if text, ok := message["content"].(string); ok && text != "" {
 					markQualityProbeOutputForContext(c)
+					seenText = seenText || strings.TrimSpace(text) != ""
 					s.sendEvent(c, domain.TestEvent{Type: "content", Text: text})
 				}
 			}
@@ -1722,18 +1736,19 @@ func (s *AccountTestService) processOpenAIChatCompletionsStream(c *gin.Context, 
 
 // processOpenAIStream processes the SSE stream from OpenAI Responses API
 func (s *AccountTestService) processOpenAIStream(c *gin.Context, body io.Reader) error {
-	reader := bufio.NewReader(body)
-	seenCompleted := false
+	limited := &io.LimitedReader{R: body, N: maxTextProbeBytes + 1}
+	reader := bufio.NewReader(limited)
+	seenText := false
+	var doneText, itemText strings.Builder
 	var reasoningTokens *int64
 
 	for {
 		line, err := reader.ReadString('\n')
-		if err != nil {
+		if limited.N == 0 && reader.Buffered() == 0 {
+			return s.sendErrorAndEnd(c, "Text probe response exceeds 8 MiB")
+		}
+		if err != nil && (err != io.EOF || len(line) == 0) {
 			if err == io.EOF {
-				if seenCompleted {
-					s.sendEvent(c, domain.TestEvent{Type: "test_complete", Success: true, ReasoningTokens: reasoningTokens})
-					return nil
-				}
 				return s.sendErrorAndEnd(c, "Stream ended before response.completed")
 			}
 			return s.sendErrorAndEnd(c, fmt.Sprintf("Stream read error: %s", err.Error()))
@@ -1746,10 +1761,6 @@ func (s *AccountTestService) processOpenAIStream(c *gin.Context, body io.Reader)
 
 		jsonStr := sseDataPrefix.ReplaceAllString(line, "")
 		if jsonStr == "[DONE]" {
-			if seenCompleted {
-				s.sendEvent(c, domain.TestEvent{Type: "test_complete", Success: true, ReasoningTokens: reasoningTokens})
-				return nil
-			}
 			return s.sendErrorAndEnd(c, "Stream ended before response.completed")
 		}
 
@@ -1771,12 +1782,42 @@ func (s *AccountTestService) processOpenAIStream(c *gin.Context, body io.Reader)
 		case "response.output_text.delta":
 			// OpenAI Responses API uses "delta" field for text content
 			if delta, ok := data["delta"].(string); ok && delta != "" {
+				seenText = seenText || strings.TrimSpace(delta) != ""
 				s.sendEvent(c, domain.TestEvent{Type: "content", Text: delta})
 			}
+		case "response.output_text.done":
+			if text, ok := data["text"].(string); ok && !seenText {
+				_, _ = doneText.WriteString(text)
+			}
+		case "response.output_item.done":
+			if !seenText {
+				_, _ = itemText.WriteString(gatewaycore.ExtractOpenAIResponsesCompletedText(map[string]any{"output": []any{data["item"]}}))
+			}
 		case "response.completed", "response.done":
+			response, _ := data["response"].(map[string]any)
+			switch response["status"] {
+			case "failed", "cancelled", "incomplete":
+				return s.sendErrorAndEnd(c, "Responses test ended without a successful completion")
+			}
+			if !seenText {
+				text, _ := response["output_text"].(string)
+				if strings.TrimSpace(text) == "" {
+					text = gatewaycore.ExtractOpenAIResponsesCompletedText(response)
+				}
+				if strings.TrimSpace(text) == "" {
+					text = doneText.String()
+				}
+				if strings.TrimSpace(text) == "" {
+					text = itemText.String()
+				}
+				if strings.TrimSpace(text) == "" {
+					return s.sendErrorAndEnd(c, "Responses test finished without text output")
+				}
+				s.sendEvent(c, domain.TestEvent{Type: "content", Text: text})
+			}
 			s.sendEvent(c, domain.TestEvent{Type: "test_complete", Success: true, ReasoningTokens: reasoningTokens})
 			return nil
-		case "response.failed":
+		case "response.failed", "response.incomplete", "response.cancelled":
 			errorMsg := "OpenAI response failed"
 			if responseData, ok := data["response"].(map[string]any); ok {
 				if errData, ok := responseData["error"].(map[string]any); ok {

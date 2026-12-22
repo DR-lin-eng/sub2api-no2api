@@ -128,7 +128,7 @@ func TestAccountTestService_OpenAISuccessPersistsSnapshotFromHeaders(t *testing.
 	ctx, recorder := newTestContext()
 
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed"}
+	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed","response":{"output_text":"pong"}}
 
 `))
 	resp.Header.Set("x-codex-primary-used-percent", "88")
@@ -196,7 +196,7 @@ func TestAccountTestService_OpenAIOAuthTestNormalizesGPT56Alias(t *testing.T) {
 	ctx, _ := newTestContext()
 
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed"}
+	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed","response":{"output_text":"pong"}}
 
 `))
 
@@ -224,7 +224,7 @@ func TestAccountTestService_OpenAIShadowUsesParentCredentialsAndShadowModel(t *t
 	ctx, recorder := newTestContext()
 
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed"}
+	resp.Body = io.NopCloser(strings.NewReader(`data: {"type":"response.completed","response":{"output_text":"pong"}}
 
 `))
 
@@ -483,7 +483,7 @@ func TestAccountTestService_OpenAIAPIKeyResponsesUsesCodexProbeHeaders(t *testin
 	ctx, _ := newTestContext()
 
 	resp := newJSONResponse(http.StatusOK, "")
-	resp.Body = io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\"}\n\n"))
+	resp.Body = io.NopCloser(strings.NewReader("data: {\"type\":\"response.completed\",\"response\":{\"output_text\":\"pong\"}}\n\n"))
 	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
 	svc := &AccountTestService{
 		httpUpstream: upstream,
@@ -739,7 +739,7 @@ func TestAccountTestService_OfficialOpenAIAPIKeyResponsesUsesStandardRequest(t *
 	for _, baseURL := range []string{"", "https://api.openai.com/v1"} {
 		t.Run(baseURL, func(t *testing.T) {
 			ctx, _ := newTestContext()
-			resp := newJSONResponse(http.StatusOK, "data: {\"type\":\"response.completed\"}\n\n")
+			resp := newJSONResponse(http.StatusOK, "data: {\"type\":\"response.completed\",\"response\":{\"output_text\":\"pong\"}}\n\n")
 			upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
 			svc := &AccountTestService{httpUpstream: upstream, cfg: &config.Config{}}
 			account := &domain.Account{
@@ -763,6 +763,57 @@ func TestAccountTestService_OfficialOpenAIAPIKeyResponsesUsesStandardRequest(t *
 			require.Equal(t, "gpt-5.4", gjson.GetBytes(body, "model").String())
 			require.True(t, gjson.GetBytes(body, "stream").Bool())
 			require.False(t, gjson.GetBytes(body, "instructions").Exists())
+		})
+	}
+}
+
+func TestAccountTestService_OpenAITextProbeRequiresVisibleOutput(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const completed = `data: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"pong"}]}]}}`
+	const delta = `data: {"type":"response.output_text.delta","delta":"pong"}` + "\n\n"
+	const finalText = `data: {"type":"response.output_text.done","text":"pong"}` + "\n\n"
+	const empty = `data: {"type":"response.completed","response":{"output":[]}}` + "\n\n"
+	for _, tc := range []struct {
+		name      string
+		responses bool
+		body      string
+		success   bool
+	}{
+		{"empty completion", true, empty, false},
+		{"empty done", true, `data: {"type":"response.done"}` + "\n\n", false},
+		{"only whitespace", true, `data: {"type":"response.output_text.delta","delta":" "}` + "\n\n" + empty, false},
+		{"terminal output", true, completed + "\n\n", true},
+		{"terminal without newline", true, completed, true},
+		{"output text done", true, finalText + empty, true},
+		{"output item done", true, `data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"pong"}]}}` + "\n\n" + empty, true},
+		{"blank done followed by visible item", true, `data: {"type":"response.output_text.done","text":" "}` + "\n\n" + `data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"pong"}]}}` + "\n\n" + empty, true},
+		{"incomplete after content", true, delta + `data: {"type":"response.incomplete"}`, false},
+		{"failed done after content", true, delta + `data: {"type":"response.done","response":{"status":"failed"}}` + "\n\n", false},
+		{"stream and terminal", true, delta + finalText + completed + "\n\n", true},
+		{"failure after content", true, delta + `data: {"type":"response.failed","response":{"error":{"message":"failed"}}}` + "\n\n", false},
+		{"chat bare done", false, "data: [DONE]\n\n", false},
+		{"chat role only", false, `data: {"choices":[{"delta":{"role":"assistant"},"finish_reason":"stop"}]}` + "\n\n", false},
+		{"chat terminal message", false, `data: {"choices":[{"message":{"content":"pong"},"finish_reason":"stop"}]}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, rec := newTestContext()
+			upstream := &queuedHTTPUpstream{responses: []*http.Response{newJSONResponse(http.StatusOK, tc.body)}}
+			svc := &AccountTestService{httpUpstream: upstream, cfg: &config.Config{}}
+			account := &domain.Account{ID: 95, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Concurrency: 1,
+				Credentials: map[string]any{"api_key": "test-key", "base_url": "https://compat-upstream.example/v1"},
+				Extra:       map[string]any{openai_compat.ExtraKeyResponsesSupported: tc.responses},
+			}
+			err := svc.TestOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
+			require.Len(t, upstream.requests, 1)
+			if tc.success {
+				require.NoError(t, err)
+				require.Equal(t, 1, strings.Count(rec.Body.String(), `"text":"pong"`), rec.Body.String())
+				require.Contains(t, rec.Body.String(), `"success":true`)
+			} else {
+				require.Error(t, err)
+				require.Contains(t, rec.Body.String(), `"type":"error"`)
+				require.NotContains(t, rec.Body.String(), `"success":true`)
+			}
 		})
 	}
 }

@@ -21,10 +21,11 @@ type PaginationParams struct {
 
 // PaginationResult 分页结果
 type PaginationResult struct {
-	Total    int64
-	Page     int
-	PageSize int
-	Pages    int
+	TotalIsLowerBound bool `json:"-"`
+	Total             int64
+	Page              int
+	PageSize          int
+	Pages             int
 }
 
 // DefaultPagination 默认分页参数
