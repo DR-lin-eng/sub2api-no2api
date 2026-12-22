@@ -39,6 +39,8 @@ for model, price in prices.items():
     if model == 'gpt-6.1-sol':
         # Codex's conservative working window is distinct from provider max.
         descriptor['context_window'] = 500000
+    if model in ('claude-opus-5-6', 'claude-sonnet-5-6'):
+        descriptor['display_name'] = 'Claude ' + model.split('-')[1].title() + ' 5.6'
     if model == 'claude-sonnet-5-5':
         descriptor['default_reasoning_level'] = 'high'
     catalog[model.lower()] = descriptor

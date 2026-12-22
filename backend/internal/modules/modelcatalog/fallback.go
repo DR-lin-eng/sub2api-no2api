@@ -36,13 +36,9 @@ func KnownFallback(id string) Descriptor {
 		name = name[i+1:]
 	}
 	if _, exists := fallbackCatalog[name]; !exists {
-		switch {
-		case claude.IsOpus55(name):
-			name = "claude-opus-5-5"
-		case claude.IsSonnet55(name):
-			name = "claude-sonnet-5-5"
-		case claude.IsHaiku55(name):
-			name = "claude-haiku-5-5"
+		switch id := claude.SignedThinkingModelID(name); id {
+		case claude.Opus56, claude.Sonnet56, "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5":
+			name = id
 		default:
 			if len(name) > 11 && name[len(name)-11] == '-' {
 				suffix := name[len(name)-10:]

@@ -9,7 +9,7 @@ import (
 )
 
 func TestClaude55BufferedSignedReplayOrder(t *testing.T) {
-	for _, model := range []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-mythos-5-2"} {
+	for _, model := range []string{"claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-mythos-5-2"} {
 		t.Run(model, func(t *testing.T) {
 			content := []AnthropicContentBlock{{Type: "thinking", Thinking: "check", Signature: "provider-signature"}, {Type: "text", Text: "before"}, {Type: "tool_use", ID: "toolu_1", Name: "read", Input: json.RawMessage(`{"path":"x"}`)}, {Type: "redacted_thinking", Data: "opaque-redaction"}, {Type: "text", Text: "after"}}
 			response := AnthropicToResponsesResponse(&AnthropicResponse{ID: "msg_signed", Model: model, Content: content})
@@ -30,12 +30,18 @@ func TestClaude55BufferedSignedReplayOrder(t *testing.T) {
 	require.Empty(t, old.Output[0].EncryptedContent)
 }
 
-func TestClaude55StreamSignedReplayAndTerminalConsistency(t *testing.T) {
+func TestClaudeStreamSignedReplayAndTerminalConsistency(t *testing.T) {
+	for _, model := range []string{"claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6"} {
+		t.Run(model, func(t *testing.T) { testStreamSignedReplay(t, model) })
+	}
+}
+
+func testStreamSignedReplay(t *testing.T, model string) {
 	state := NewAnthropicEventToResponsesState()
 	feed := func(event *AnthropicStreamEvent) []ResponsesStreamEvent {
 		return AnthropicEventToResponsesEvents(event, state)
 	}
-	feed(&AnthropicStreamEvent{Type: "message_start", Message: &AnthropicResponse{Model: "claude-sonnet-5-5", ID: "msg_1"}})
+	feed(&AnthropicStreamEvent{Type: "message_start", Message: &AnthropicResponse{Model: model, ID: "msg_1"}})
 	blocks := []AnthropicContentBlock{{Type: "thinking"}, {Type: "text"}, {Type: "redacted_thinking", Data: "redacted"}, {Type: "thinking"}}
 	var done []ResponsesOutput
 	for _, block := range blocks {

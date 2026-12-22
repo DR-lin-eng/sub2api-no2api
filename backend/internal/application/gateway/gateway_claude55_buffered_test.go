@@ -15,7 +15,13 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-func TestClaude55BufferedBridgesRetainFragmentedSignaturesAndUsage(t *testing.T) {
+func TestClaudeBufferedBridgesRetainFragmentedSignaturesAndUsage(t *testing.T) {
+	for _, model := range []string{"claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6"} {
+		t.Run(model, func(t *testing.T) { testBufferedSignedBridge(t, model) })
+	}
+}
+
+func testBufferedSignedBridge(t *testing.T, model string) {
 	events := []apicompat.AnthropicStreamEvent{
 		{Type: "message_start", Message: &apicompat.AnthropicResponse{ID: "msg_signed", Model: "alias", Usage: apicompat.AnthropicUsage{InputTokens: 7}}},
 		{Type: "content_block_start", ContentBlock: &apicompat.AnthropicContentBlock{Type: "thinking"}},
@@ -39,19 +45,19 @@ func TestClaude55BufferedBridgesRetainFragmentedSignaturesAndUsage(t *testing.T)
 		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 		resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(wire.String()))}
 		if native {
-			result, err := (&OpenAIGatewayService{}).handleResponsesBufferedFromNativeAnthropic(resp, c, "alias", "claude-opus-5-5", "claude-opus-5-5", nil, time.Now(), apicompat.ResponsesClientToolMapping{})
+			result, err := (&OpenAIGatewayService{}).handleResponsesBufferedFromNativeAnthropic(resp, c, "alias", model, model, nil, time.Now(), apicompat.ResponsesClientToolMapping{})
 			require.NoError(t, err)
 			require.Equal(t, 7, result.Usage.InputTokens)
 			require.Equal(t, 11, result.Usage.OutputTokens)
 		} else {
-			result, err := (&GatewayService{}).handleResponsesBufferedStreamingResponse(resp, c, "alias", "claude-opus-5-5", nil, time.Now(), apicompat.ResponsesClientToolMapping{})
+			result, err := (&GatewayService{}).handleResponsesBufferedStreamingResponse(resp, c, "alias", model, nil, time.Now(), apicompat.ResponsesClientToolMapping{})
 			require.NoError(t, err)
 			require.Equal(t, 7, result.Usage.InputTokens)
 			require.Equal(t, 11, result.Usage.OutputTokens)
 		}
 		require.Equal(t, "alias", gjson.Get(recorder.Body.String(), "model").String())
 		input := json.RawMessage(gjson.Get(recorder.Body.String(), "output").Raw)
-		replay, err := apicompat.ResponsesToAnthropicRequest(&apicompat.ResponsesRequest{Model: "claude-opus-5-5", Input: input})
+		replay, err := apicompat.ResponsesToAnthropicRequest(&apicompat.ResponsesRequest{Model: model, Input: input})
 		require.NoError(t, err)
 		require.Equal(t, "provider-signature", gjson.GetBytes(replay.Messages[0].Content, "0.signature").String())
 	}

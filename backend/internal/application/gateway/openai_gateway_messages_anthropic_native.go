@@ -17,6 +17,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 
@@ -54,6 +55,13 @@ func (s *OpenAIGatewayService) forwardAnthropicViaNativeAnthropicEndpoint(
 			return nil, fmt.Errorf("rewrite model: %w", err)
 		}
 		body = rewritten
+	}
+
+	if id := claude.SignedThinkingModelID(upstreamModel); id == claude.Opus56 || id == claude.Sonnet56 {
+		if err := validateClaude55Request(body, upstreamModel); err != nil {
+			writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+			return nil, err
+		}
 	}
 
 	// 记录客户端请求的推理强度：优先 Claude 协议的 output_config.effort；
@@ -212,6 +220,7 @@ func (s *OpenAIGatewayService) buildNativeAnthropicUpstreamRequest(
 
 	// 账号级请求头覆写（最终生效，覆盖上面所有来源的同名头）
 	account.ApplyHeaderOverridesWithContext(ctx, req.Header)
+	filterClaudeToolsetBeta(req.Header, body, "")
 	payloads := append([][]byte{body}, sessionBodies...)
 	applyOpenCodeSessionHeader(c, account, targetURL, req.Header, payloads...)
 

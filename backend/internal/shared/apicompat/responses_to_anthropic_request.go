@@ -15,11 +15,14 @@ import (
 // enables Anthropic platform groups to accept OpenAI Responses API requests
 // by converting them to the native /v1/messages format before forwarding upstream.
 func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, error) {
-	isOpus55 := claude.IsOpus55(req.Model)
-	isSonnet55 := claude.IsSonnet55(req.Model)
-	isHaiku55 := claude.IsHaiku55(req.Model)
-	isFableOrMythos52 := claude.IsFable52(req.Model) || claude.IsMythos52(req.Model)
-	isAdaptiveModel := isOpus55 || isSonnet55 || isHaiku55 || isFableOrMythos52
+	id := claude.SignedThinkingModelID(req.Model)
+	if (id == claude.Opus56 || id == claude.Sonnet56) && (req.Temperature != nil || req.TopP != nil) {
+		return nil, fmt.Errorf("%s does not support temperature or top_p; omit both", req.Model)
+	}
+	isSonnet55 := id == "claude-sonnet-5-5"
+	isHaiku55 := id == "claude-haiku-5-5"
+	isFableOrMythos52 := id == "claude-fable-5-2" || id == "claude-mythos-5-2"
+	isAdaptiveModel := id != ""
 	system, messages, err := convertResponsesInputToAnthropic(req.Instructions, req.Input, isAdaptiveModel)
 	if err != nil {
 		return nil, err
@@ -60,7 +63,7 @@ func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, erro
 		out.ToolChoice = tc
 	}
 
-	// The 5.5 models reject manual thinking. Opus/Sonnet 5.5 additionally reject
+	// These models reject manual thinking. Opus/Sonnet 5.5 and 5.6 also reject
 	// forced tool use; Haiku 5.5 accepts it (starts with the tool call, no thinking
 	// block). Sonnet 5.5 supports between_tools to disable up-front thinking;
 	// Haiku 5.5 uses disabled (at high effort or below) instead.

@@ -50,6 +50,6 @@
 
 新垂直模块优先进入 `internal/modules`；新的应用子域应建立独立子包；`service` 根目录只允许新增迁移别名文件。共享模型和端口分别进入 `internal/domain` 与 `internal/ports`。
 
-Claude 5.5 参数策略由 `gateway/gateway_claude55_policy.go` 负责。模型目录刷新由 `accounts/upstream_model_catalog.go` 编排并复用现有账号传输，纯描述规则见 [modelcatalog](../modules/modelcatalog/README.md)。
+Claude 5.5、5.6 参数策略由 `gateway/gateway_claude55_policy.go` 负责。模型目录刷新由 `accounts/upstream_model_catalog.go` 编排并复用现有账号传输，纯描述规则见 [modelcatalog](../modules/modelcatalog/README.md)。
 
 完整迁移边界与验证证据见 [拆包审查记录](../../../docs/reviews/application-service-modularization/README.md)。

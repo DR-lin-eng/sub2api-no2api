@@ -16,6 +16,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/urlvalidator"
@@ -778,7 +779,13 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 
 	// 标准化模型名称（同时兼容 "models/xxx"、VertexAI 资源名等前缀）
 	modelLower := strings.ToLower(strings.TrimSpace(modelName))
-	lookupCandidates := append(s.buildModelLookupCandidates(modelLower), claude55PricingID(modelLower), claude52PricingID(modelLower), claude5PricingID(modelLower))
+	signedID := claude.SignedThinkingModelID(LastSegment(modelLower))
+	lookupCandidates := s.buildModelLookupCandidates(modelLower)
+	if signedID != "" {
+		lookupCandidates = append(lookupCandidates, signedID)
+	} else if id := claude5PricingID(modelLower); id != "" {
+		lookupCandidates = append(lookupCandidates, id)
+	}
 
 	// 1. 精确匹配
 	for _, candidate := range lookupCandidates {
@@ -790,14 +797,8 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 		}
 	}
 
-	if claude55PricingID(modelLower) != "" {
-		return nil // Never price a missing 5.5 entry as an older Claude family.
-	}
-	if id := claude52PricingID(modelLower); id != "" {
-		if pricing, ok := s.pricingData[id]; ok {
-			return pricing
-		}
-		return claude52FallbackPricing
+	if signedID != "" {
+		return signedClaudeFallback(signedID)
 	}
 
 	// 2. 处理常见的模型名称变体

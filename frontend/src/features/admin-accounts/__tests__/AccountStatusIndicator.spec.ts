@@ -73,6 +73,19 @@ describe('AccountStatusIndicator', () => {
     expect(wrapper.find('.badge-gray').attributes('title')).toBe(reason)
   })
 
+  it.each([
+    ['claude-opus-5-6', 'COpus56'],
+    ['claude-sonnet-5-6', 'CSon56']
+  ])('shows the short badge for %s', (model, label) => {
+    const limit = { rate_limited_at: '2026-12-21T00:00:00Z', rate_limit_reset_at: '2099-12-21T00:00:00Z' }
+    const wrapper = mount(AccountStatusIndicator, {
+      props: { account: makeAccount({ extra: { model_rate_limits: { [model]: limit } } }) },
+      global: { stubs: { Icon: true } }
+    })
+    expect(wrapper.text()).toContain(label)
+    wrapper.unmount()
+  })
+
   it('Claude 5 模型限流时显示 Opus 和 Sonnet 的短别名', () => {
     const wrapper = mount(AccountStatusIndicator, {
       props: {

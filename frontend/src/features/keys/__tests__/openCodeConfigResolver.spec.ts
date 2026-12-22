@@ -71,6 +71,12 @@ describe('OpenCode config resolver', () => {
     expect(result.hint).toBe('keys.useKeyModal.opencode.hint')
     // Adding a reviewed model must preserve every existing field and default.
     let baselineContent = result.content
+    if (platform === 'anthropic') {
+      for (const id of ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5']) {
+        delete parsed.provider.anthropic.models[id]
+      }
+      baselineContent = JSON.stringify(parsed, null, 2)
+    }
     if (platform === 'openai') {
       expect(parsed.provider.openai.models['gpt-6.3-astra']).toMatchObject({ name: 'GPT-6.3 Astra', limit: { context: 1050000, output: 128000 } })
       delete parsed.provider.openai.models['gpt-6.3-astra']
@@ -97,14 +103,21 @@ describe('OpenCode config resolver', () => {
     expect(result.hint).toBe('translated hint')
   })
 
-  it('exposes Claude 5.2 adaptive effort variants only on its supported native provider', () => {
+  it('exposes native Claude adaptive effort variants only on its supported native provider', () => {
     const config = (platform: OpenCodeProviderId) => JSON.parse(generateOpenCodeConfig({
       platform, baseUrl: 'https://example.com/v1', apiKey: 'sk-test', hint: 'hint'
     }).content).provider[platform]
 
     const native = config('anthropic')
     const antigravity = config('antigravity-claude')
-    for (const model of ['claude-fable-5-2', 'claude-mythos-5-2']) {
+    for (const model of ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5']) {
+      expect(native.models[model].limit).toEqual({ context: 1000000, output: 128000 })
+      expect(native.models[model].options).toEqual({ thinking: { type: 'adaptive' }, effort: 'medium' })
+      expect(Object.keys(native.models[model].variants)).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+      expect(native.models[model].modalities.input).toEqual(['text', 'image', 'pdf'])
+      expect(antigravity.models[model]).toBeUndefined()
+    }
+    for (const model of ['claude-fable-5-2', 'claude-mythos-5-2', 'claude-sonnet-5-5']) {
       expect(native.models[model].limit).toEqual({ context: 1000000, output: 128000 })
       expect(native.models[model].options).toEqual({ thinking: { type: 'adaptive' }, effort: 'high' })
       expect(native.models[model].variants.xhigh).toEqual({ effort: 'xhigh' })

@@ -1,8 +1,10 @@
 package claude
 
-import (
-	"strings"
-	"unicode"
+import "strings"
+
+const (
+	Opus56   = "claude-opus-5-6"
+	Sonnet56 = "claude-sonnet-5-6"
 )
 
 var (
@@ -19,12 +21,14 @@ var effortFamilies = []struct {
 	{family: "claude-mythos-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-fable-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-sonnet-4-6", levels: effortLowMediumHighMax},
+	{family: Sonnet56, levels: effortLowMediumHighXHighMax},
 	{family: "claude-sonnet-5-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-sonnet-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-4-8", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-4-7", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-4-6", levels: effortLowMediumHighMax},
 	{family: "claude-opus-4-5", levels: effortLowMediumHigh},
+	{family: Opus56, levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-5-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-opus-5", levels: effortLowMediumHighXHighMax},
 	{family: "claude-haiku-5-5", levels: effortLowMediumHighXHighMax},
@@ -40,6 +44,18 @@ func EffortLevelsForModel(model string) []string {
 		}
 	}
 	return nil
+}
+
+// SignedThinkingModelID returns the exact ID for models that require signed
+// thinking history. Callers that enforce several policies only normalize once.
+func SignedThinkingModelID(model string) string {
+	id := normalizeEffortModelID(model)
+	switch id {
+	case Opus56, Sonnet56, "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+		"claude-fable-5-2", "claude-mythos-5-2":
+		return id
+	}
+	return ""
 }
 
 // IsOpus55 identifies the fixed Opus 5.5 ID after provider/local suffix normalization.
@@ -83,7 +99,7 @@ func normalizeEffortModelID(model string) string {
 		for _, suffix := range []string{"-thinking", "-high", "-medium", "-low", "-v1:0", "-v1"} {
 			id = strings.TrimSuffix(id, suffix)
 		}
-		if len(id) >= 9 && id[len(id)-9] == '-' {
+		if len(id) >= 9 && (id[len(id)-9] == '-' || id[len(id)-9] == '@') {
 			digits := true
 			for _, c := range id[len(id)-8:] {
 				if c < '0' || c > '9' {
@@ -101,32 +117,20 @@ func normalizeEffortModelID(model string) string {
 	}
 	// OpenRouter uses dotted minor versions for some models. Normalize them
 	// before effort, thinking, and billing family lookups.
-	if id == "claude-opus-5.5" {
-		id = "claude-opus-5-5"
-	}
-	if id == "claude-sonnet-5.5" {
-		id = "claude-sonnet-5-5"
-	}
-	if id == "claude-haiku-5.5" {
-		id = "claude-haiku-5-5"
+	switch id {
+	case "claude-opus-5.6":
+		return Opus56
+	case "claude-sonnet-5.6":
+		return Sonnet56
+	case "claude-opus-5.5":
+		return "claude-opus-5-5"
+	case "claude-sonnet-5.5":
+		return "claude-sonnet-5-5"
+	case "claude-haiku-5.5":
+		return "claude-haiku-5-5"
 	}
 	if mapped, ok := ModelIDReverseOverrides[id]; ok {
-		id = mapped
-	}
-	if len(id) >= 9 {
-		suffix := id[len(id)-9:]
-		if suffix[0] == '-' {
-			digits := true
-			for _, r := range suffix[1:] {
-				if !unicode.IsDigit(r) {
-					digits = false
-					break
-				}
-			}
-			if digits {
-				id = id[:len(id)-9]
-			}
-		}
+		return mapped
 	}
 	return id
 }

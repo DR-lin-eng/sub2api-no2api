@@ -605,21 +605,29 @@ export const antigravityGeminiModelCatalog = {
   }
 } satisfies OpenCodeModelCatalog
 
-export const claude52ModelCatalog = {
-  'claude-fable-5-2': {
-    name: 'Claude Fable 5.2',
+function adaptiveClaude(name: string, effort: OpenCodeEffort): OpenCodeModelDefinition {
+  return {
+    name,
     limit: { context: 1000000, output: 128000 },
     modalities: { input: ['text', 'image', 'pdf'], output: ['text'] },
-    options: { thinking: { type: 'adaptive' }, effort: 'high' },
-    variants: { low: { effort: 'low' }, medium: { effort: 'medium' }, high: { effort: 'high' }, xhigh: { effort: 'xhigh' }, max: { effort: 'max' } }
-  },
-  'claude-mythos-5-2': {
-    name: 'Claude Mythos 5.2',
-    limit: { context: 1000000, output: 128000 },
-    modalities: { input: ['text', 'image', 'pdf'], output: ['text'] },
-    options: { thinking: { type: 'adaptive' }, effort: 'high' },
-    variants: { low: { effort: 'low' }, medium: { effort: 'medium' }, high: { effort: 'high' }, xhigh: { effort: 'xhigh' }, max: { effort: 'max' } }
+    options: { thinking: { type: 'adaptive' }, effort },
+    variants: {
+      low: { effort: 'low' },
+      medium: { effort: 'medium' },
+      high: { effort: 'high' },
+      xhigh: { effort: 'xhigh' },
+      max: { effort: 'max' }
+    }
   }
+}
+
+export const nativeClaudeModelCatalog = {
+  'claude-fable-5-2': adaptiveClaude('Claude Fable 5.2', 'high'),
+  'claude-mythos-5-2': adaptiveClaude('Claude Mythos 5.2', 'high'),
+  'claude-opus-5-6': adaptiveClaude('Claude Opus 5.6', 'medium'),
+  'claude-sonnet-5-6': adaptiveClaude('Claude Sonnet 5.6', 'medium'),
+  'claude-opus-5-5': adaptiveClaude('Claude Opus 5.5', 'medium'),
+  'claude-sonnet-5-5': adaptiveClaude('Claude Sonnet 5.5', 'high')
 } satisfies OpenCodeModelCatalog
 
 export const claudeModelCatalog = {

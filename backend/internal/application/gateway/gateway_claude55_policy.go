@@ -2,24 +2,25 @@ package gateway
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
-	"unsafe"
 
-	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	vertexupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/vertex"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/tidwall/gjson"
 )
 
 func validateClaude55Request(body []byte, model string) error {
-	if !approuting.IsClaude55SignedThinkingModel(model) {
+	id := claude.SignedThinkingModelID(model)
+	if id == "" {
 		return nil
 	}
 	fields := make(map[string]gjson.Result, 6)
 	// The read-only view is local to validation. No result escapes or mutates
 	// body; avoid copying MiB histories just to inspect six small fields.
-	gjson.Parse(unsafe.String(unsafe.SliceData(body), len(body))).ForEach(func(key, value gjson.Result) bool {
+	jsonview.ParseRaw(body).ForEach(func(key, value gjson.Result) bool {
 		switch key.String() {
 		case "thinking", "output_config", "tool_choice", "temperature", "top_p", "top_k":
 			fields[key.String()] = value
@@ -33,6 +34,14 @@ func validateClaude55Request(body []byte, model string) error {
 			return v.Get(rest)
 		}
 		return v
+	}
+	is56 := id == claude.Opus56 || id == claude.Sonnet56
+	if is56 {
+		for _, field := range []string{"temperature", "top_p", "top_k", "thinking.budget_tokens"} {
+			if value := get(field); value.Exists() && value.Type != gjson.Null {
+				return fmt.Errorf("%s does not support %s; omit it", model, field)
+			}
+		}
 	}
 	if effort := get("output_config.effort"); effort.Exists() {
 		switch effort.String() {
@@ -48,9 +57,9 @@ func validateClaude55Request(body []byte, model string) error {
 			return fmt.Errorf("%s has unsupported thinking.type", model)
 		}
 	}
-	isSonnet55 := claude.IsSonnet55(model)
-	isHaiku55 := claude.IsHaiku55(model)
-	isFableOrMythos52 := claude.IsFable52(model) || claude.IsMythos52(model)
+	isSonnet55 := id == "claude-sonnet-5-5"
+	isHaiku55 := id == "claude-haiku-5-5"
+	isFableOrMythos52 := id == "claude-fable-5-2" || id == "claude-mythos-5-2"
 	thinkingType := get("thinking.type").String()
 	switch thinkingType {
 	case "disabled", "enabled":
@@ -69,7 +78,7 @@ func validateClaude55Request(body []byte, model string) error {
 		if isSonnet55 {
 			return fmt.Errorf("claude-sonnet-5-5 requires adaptive thinking or thinking.type=between_tools; omit thinking or use one of those modes")
 		}
-		if isFableOrMythos52 {
+		if isFableOrMythos52 || is56 {
 			return fmt.Errorf("%s requires adaptive thinking; omit thinking or use thinking.type=adaptive and output_config.effort", model)
 		}
 		return fmt.Errorf("claude-opus-5-5 requires adaptive thinking; omit thinking or use thinking.type=adaptive and output_config.effort")
@@ -90,14 +99,8 @@ func validateClaude55Request(body []byte, model string) error {
 			}
 		}
 	}
-	modelName := "claude-opus-5-5"
-	if isSonnet55 {
-		modelName = "claude-sonnet-5-5"
-	}
-	if isHaiku55 {
-		modelName = "claude-haiku-5-5"
-	}
-	if isFableOrMythos52 {
+	modelName := id
+	if isFableOrMythos52 || is56 {
 		modelName = model
 	}
 	// haiku-5-5 接受强制 tool_choice（响应以 tool call 开头、无 thinking 块），
@@ -128,6 +131,71 @@ func validateClaude55Request(body []byte, model string) error {
 		}
 	}
 	return nil
+}
+
+// Only the final outgoing headers matter, including account overrides. The
+// legacy streaming beta gates no body fields. Inspect tools once, without
+// copying the schema or changing per-tool eager_input_streaming.
+func filterClaudeToolsetBeta(headers http.Header, body []byte, model string) {
+	for key, values := range headers {
+		if !strings.EqualFold(key, "anthropic-beta") {
+			continue
+		}
+		for _, value := range values {
+			if !strings.Contains(value, claude.BetaFineGrainedToolStreaming) {
+				continue
+			}
+			if hasStableClaudeToolset(body, model) {
+				stripLegacyStreamingBeta(headers)
+			}
+			return
+		}
+	}
+}
+
+func hasStableClaudeToolset(body []byte, model string) bool {
+	view := jsonview.ParseRaw(body)
+	if model == "" {
+		model = view.Get("model").String()
+	}
+	switch claude.SignedThinkingModelID(model) {
+	case claude.Opus56, claude.Sonnet56, "claude-sonnet-5-5", "claude-haiku-5-5":
+	default:
+		return false
+	}
+	tools := view.Get("tools")
+	if !tools.IsArray() {
+		return false
+	}
+	matched := false
+	tools.ForEach(func(_, tool gjson.Result) bool {
+		switch tool.Get("type").String() {
+		case "computer_toolset_20260801", "browser_toolset_20260801":
+			matched = true
+			return false
+		}
+		return true
+	})
+	return matched
+}
+
+func stripLegacyStreamingBeta(headers http.Header) {
+	for key, values := range headers {
+		if !strings.EqualFold(key, "anthropic-beta") {
+			continue
+		}
+		kept := values[:0]
+		for _, value := range values {
+			if filtered := stripBetaTokensWithSet(value, map[string]struct{}{claude.BetaFineGrainedToolStreaming: {}}); filtered != "" {
+				kept = append(kept, filtered)
+			}
+		}
+		if len(kept) == 0 {
+			delete(headers, key)
+		} else {
+			headers[key] = kept
+		}
+	}
 }
 
 // Resolve before conversion: aliases do not identify the upstream thinking policy.

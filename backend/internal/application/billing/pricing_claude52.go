@@ -2,7 +2,6 @@ package billing
 
 import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 )
 
 var claude52FallbackPricing = &LiteLLMModelPricing{
@@ -14,17 +13,6 @@ var claude52FallbackPricing = &LiteLLMModelPricing{
 	LiteLLMProvider:                     "anthropic",
 	Mode:                                "chat",
 	SupportsPromptCaching:               true,
-}
-
-func claude52PricingID(model string) string {
-	switch {
-	case claude.IsFable52(model):
-		return "claude-fable-5-2"
-	case claude.IsMythos52(model):
-		return "claude-mythos-5-2"
-	default:
-		return ""
-	}
 }
 
 func (s *BillingService) initClaude52FallbackPricing() {

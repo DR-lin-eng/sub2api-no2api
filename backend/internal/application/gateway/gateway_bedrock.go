@@ -28,6 +28,7 @@ func (s *GatewayService) ApplyBedrockCCCompat(c *gin.Context, body []byte, model
 	if !s.isBedrockCCCompatEnabled(c.Request.Context(), account, groupID) {
 		return body
 	}
+	model = resolveClaudeForwardModel(account, model)
 	body = sanitizeBedrockCCFields(body)
 	body = SanitizeBedrockThinking(body, model)
 	body = sanitizeBedrockToolUseIDs(body)
