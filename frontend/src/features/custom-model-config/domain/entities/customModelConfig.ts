@@ -1,7 +1,7 @@
 /** 自定义模型配置实体 */
 
 export type ModelCapability = "image" | "video" | "audio";
-export type VideoApiType = "grok" | "agnes";
+export type VideoApiType = "grok" | "agnes" | "multimodal" | "third_party_video";
 
 /** 媒体工坊参考素材类型 */
 export type MediaFileKind = "image" | "video" | "audio";

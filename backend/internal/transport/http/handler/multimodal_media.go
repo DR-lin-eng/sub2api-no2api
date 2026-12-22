@@ -41,6 +41,13 @@ func (h *OpenAIGatewayHandler) MultimodalVideoGeneration(c *gin.Context) {
 	h.handleMultimodalMedia(c, mediaprotocol.VideoGenerate, "")
 }
 
+// ThirdPartyVideoGeneration accepts the JSON /v1/videos contract. Only
+// accounts explicitly configured for that protocol may handle this route.
+func (h *OpenAIGatewayHandler) ThirdPartyVideoGeneration(c *gin.Context) {
+	c.Set(thirdPartyVideoGenerationKey, true)
+	h.handleMultimodalMedia(c, mediaprotocol.VideoGenerate, "")
+}
+
 // MultimodalVideoEdit handles asynchronous video edits through multimodal groups.
 func (h *OpenAIGatewayHandler) MultimodalVideoEdit(c *gin.Context) {
 	h.handleMultimodalMedia(c, mediaprotocol.VideoEdit, "")
@@ -113,6 +120,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		return
 	}
 
+	thirdPartyOnly := c.GetBool(thirdPartyVideoGenerationKey)
 	var body []byte
 	var err error
 	if endpoint.RequiresRequestBody() {
@@ -135,6 +143,13 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		if len(body) == 0 {
 			writeError(http.StatusBadRequest, "invalid_request_error", "Request body is empty")
 			return
+		}
+		if thirdPartyOnly {
+			body, err = mediaprotocol.NormalizeVideoInput(body)
+			if err != nil {
+				writeError(http.StatusBadRequest, "invalid_request_error", err.Error())
+				return
+			}
 		}
 		if gatewaycore.IsMultimodalArkNativeTask(c) {
 			if body, err = gatewaycore.NormalizeArkNativeVideoTaskRequest(body); err != nil {
@@ -163,6 +178,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 	setOpsRequestContext(c, requestModel, wantsStream)
 	setOpsEndpointContext(c, "", int16(domain.RequestTypeFromLegacy(wantsStream, false)))
 
+	moderationInfo := requestInfo
 	if endpoint.IsGenerationRequest() {
 		mediaType := "video"
 		if endpoint.IsImageRequest() {
@@ -172,7 +188,10 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 			writeError(http.StatusForbidden, "permission_error", gatewayprotocol.ImageGenerationPermissionMessage())
 			return
 		}
-		if moderationBody := requestInfo.ModerationBody(); len(moderationBody) > 0 {
+		if endpoint == mediaprotocol.VideoGenerate && !thirdPartyOnly {
+			moderationInfo = multimodalVideoModerationInfo(body, requestInfo)
+		}
+		if moderationBody := moderationInfo.ModerationBody(); len(moderationBody) > 0 {
 			decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, domain.ContentModerationProtocolOpenAIImages, requestModel, moderationBody)
 			if decision != nil && !decision.AllowNextStage {
 				h.openAISecurityAuditError(c, decision)
@@ -296,6 +315,8 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 	requiredCapability := multimodalMediaRequiredCapability(endpoint)
 	if endpoint == mediaprotocol.VideoGenerate && gatewaycore.IsMultimodalArkNativeTask(c) {
 		requiredCapability = domain.OpenAIEndpointCapabilityArkVideoGeneration
+	} else if thirdPartyOnly {
+		requiredCapability = domain.OpenAIEndpointCapabilityThirdPartyVideo
 	}
 	var accountReleaseFunc func()
 	releaseAccount := func() {
@@ -497,8 +518,27 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		}
 
 		ops.SetOpsLatencyMs(c, ops.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
+		attemptBody := body
 		if endpoint.IsVideoGenerationRequest() {
-			req, pricingErr := gatewaycore.NewVideoBalanceHoldRequest(apiKey, account, requestInfo, body)
+			if thirdPartyOnly && !account.IsThirdPartyVideoProvider() {
+				writeError(http.StatusServiceUnavailable, "api_error", "No eligible third-party video account")
+				return
+			}
+			attemptInfo := requestInfo
+			if endpoint == mediaprotocol.VideoGenerate && account.IsThirdPartyVideoProvider() && !gatewaycore.IsMultimodalArkNativeTask(c) {
+				attemptBody, err = h.prepareThirdPartyVideo(c, account, moderationInfo, body, thirdPartyOnly)
+				if err != nil {
+					writeError(http.StatusBadRequest, "invalid_request_error", err.Error())
+					return
+				}
+				attemptInfo = grokupstream.ParseGrokMediaRequest("application/json", attemptBody)
+				attemptInfo.ResolutionTierLocked = requestInfo.ResolutionTierLocked
+				if requestInfo.ResolutionTierLocked && requestInfo.ResolutionRaw == "" && requestInfo.Size == "" &&
+					mediaprotocol.ParseThirdPartyVideoRules(account.GetMappedModel(requestModel)).Resolution == "" {
+					attemptInfo.ResolutionRaw = ""
+				}
+			}
+			req, pricingErr := gatewaycore.NewVideoBalanceHoldRequest(apiKey, account, attemptInfo, attemptBody)
 			if errors.Is(pricingErr, mediaprotocol.ErrUnsupported) {
 				if switchCount < maxAccountSwitches {
 					lastCapabilityErr = pricingErr
@@ -540,7 +580,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		writerSizeBeforeForward := gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c)
 		result, err := func() (*domain.OpenAIForwardResult, error) {
 			defer releaseAccount()
-			return h.gatewayService.ForwardMultimodalMediaWithResolutionTierBilling(requestCtx, c, account, endpoint, requestID, body, contentType, videoHold, requestInfo.ResolutionTierLocked)
+			return h.gatewayService.ForwardMultimodalMediaWithResolutionTierBilling(requestCtx, c, account, endpoint, requestID, attemptBody, contentType, videoHold, requestInfo.ResolutionTierLocked)
 		}()
 
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
@@ -685,6 +725,9 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 }
 
 func multimodalMediaRequiredCapability(endpoint mediaprotocol.Operation) domain.OpenAIEndpointCapability {
+	if endpoint.IsImageRequest() {
+		return domain.OpenAIEndpointCapabilityMultimodalImages
+	}
 	if endpoint.IsGenerationRequest() {
 		return domain.OpenAIEndpointCapabilityMultimodalMediaGeneration
 	}

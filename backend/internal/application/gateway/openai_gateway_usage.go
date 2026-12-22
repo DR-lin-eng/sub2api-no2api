@@ -417,6 +417,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.VideoCount = result.VideoCount
 		resolution := domain.NormalizeVideoBillingResolutionOrDefault(result.VideoResolution)
 		videoDurationSeconds := domain.NormalizeVideoBillingDurationSecondsOrDefault(result.VideoDurationSeconds)
+		if account.IsMultimodal() {
+			videoDurationSeconds = domain.NormalizeMultimodalVideoDuration(result.VideoDurationSeconds)
+		}
 		if result.SeedanceModel != "" {
 			resolution, videoDurationSeconds = result.VideoResolution, result.VideoDurationSeconds
 		}
@@ -843,6 +846,9 @@ func (s *OpenAIGatewayService) CalculateOpenAIVideoCost(
 	durationSeconds := domain.NormalizeVideoBillingDurationSecondsOrDefault(result.VideoDurationSeconds)
 	resolved := s.ResolveOpenAIChannelPricing(ctx, billingModel, apiKey)
 	multimodal := domain.IsMultimodal(PlatformFromAPIKey(apiKey))
+	if multimodal || PlatformFromAPIKey(apiKey) == domain.PlatformComposite {
+		durationSeconds = domain.NormalizeMultimodalVideoDuration(result.VideoDurationSeconds)
+	}
 	if multimodal && result.SeedanceModel != "" {
 		if err := mediaprotocol.ValidateSeedanceSettings(result.SeedanceModel, result.VideoDurationSeconds, result.VideoResolution); err != nil {
 			return nil, err

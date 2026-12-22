@@ -188,6 +188,18 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
 
   const hasChatFiles = computed(() => selectedModeId.value === 'chat' &&
     (imageAttachments.value.length > 0 || chatAttachments.documents.value.length > 0))
+  const videoReferencesReady = computed(() => {
+    const limits = activeModelLimits.value
+    const refs = referenceAttachments.value
+    if (limits.invalidDuration || refs.some(item => item.status !== 'ready')) return false
+    if (!limits.referenceURLsOnly) return true
+    if (refs.some(item => item.mimeType !== 'text/uri-list' || !limits.allowUpload || !limits.fileTypes.includes(item.kind))) return false
+    for (const kind of ['image', 'video', 'audio'] as const) {
+      const count = refs.filter(item => item.kind === kind).length
+      if (count > limits.maxFiles[kind] || (kind === 'image' && count < (limits.minImages ?? 0))) return false
+    }
+    return true
+  })
   const canSubmit = computed(() => (
     !!ownerID &&
     !!selectedGroup.value &&
@@ -196,7 +208,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     (!!prompt.value.trim() || hasChatFiles.value) &&
     !chatAttachments.preparing.value && !chatAttachments.limitError.value &&
     !submitting.value && !isChatStreaming.value && activeRequestCount.value < 4 &&
-    (selectedModeId.value !== 'video' || referenceAttachments.value.every(item => item.status === 'ready'))
+    (selectedModeId.value !== 'video' || videoReferencesReady.value)
   ))
 
   function stopChatStream() {
@@ -557,7 +569,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
       !ownerID || isDisposed() || activeRequestCount.value >= 4 || isChatStreaming.value ||
       !mediaStudioApiKey.value ||
       !selectedGroup.value ||
-      (mode === 'video' && referenceAttachments.value.some(item => item.status !== 'ready')) ||
+      (mode === 'video' && !videoReferencesReady.value) ||
       activeSessionGroupID.value !== selectedGroupId.value ||
       chatAttachments.preparing.value || (!retry && (chatAttachments.limitError.value || (!text && !hasChatFiles.value))) ||
       (mode !== 'image' && mode !== 'video' && mode !== 'chat')

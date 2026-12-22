@@ -1,0 +1,35 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import MediaStudioReferenceLink from '../presentation/widgets/MediaStudioReferenceLink.vue'
+import type { MediaStudioReferenceLimits } from '../presentation/composables/useMediaStudioAttachments'
+
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+
+const limits: MediaStudioReferenceLimits = {
+  enabled: ['image', 'audio'],
+  maxFiles: { image: 1, video: 0, audio: 1, chat: 0 },
+  maxFileSizeMB: { image: 20, video: 20, audio: 20, chat: 0 },
+}
+
+describe('video provider reference link', () => {
+  it('adds an allowed link without loading an external preview', async () => {
+    const wrapper = mount(MediaStudioReferenceLink, { props: { limits, attachments: [] } })
+    expect(wrapper.findAll('option')).toHaveLength(2)
+    await wrapper.get('select').setValue('audio')
+    await wrapper.get('input').setValue('https://cdn.example/sound.mp3?sig=123')
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('add')?.[0][0]).toMatchObject({
+      kind: 'audio', mimeType: 'text/uri-list', name: 'cdn.example', url: 'https://cdn.example/sound.mp3?sig=123', previewUrl: '',
+    })
+    expect(wrapper.find('img,video,audio').exists()).toBe(false)
+    expect(wrapper.get('input').element.value).toBe('')
+  })
+
+  it.each(['data:text/plain,hi', 'http://localhost/clip', 'https://user:pass@example.org/file', '/private'])('rejects %s', async link => {
+    const wrapper = mount(MediaStudioReferenceLink, { props: { limits, attachments: [] } })
+    await wrapper.get('input').setValue(link)
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('add')).toBeUndefined()
+    expect(wrapper.get('[role="alert"]').text()).toContain('link.invalid')
+  })
+})

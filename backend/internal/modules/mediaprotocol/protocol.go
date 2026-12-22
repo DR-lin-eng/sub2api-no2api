@@ -53,6 +53,7 @@ var ErrUnsupported = errors.New("unsupported media request")
 type Task struct {
 	ID         string
 	Status     string
+	Progress   int
 	Seconds    int
 	Resolution string
 	CreatedAt  int64
@@ -72,8 +73,11 @@ func Select(name string) (Driver, error) {
 	if IsRelay(name) {
 		return nil, nil
 	}
-	if strings.TrimSpace(name) == ArkProtocol {
+	switch strings.TrimSpace(name) {
+	case ArkProtocol:
 		return ark{}, nil
+	case ThirdPartyVideo:
+		return thirdPartyVideo{}, nil
 	}
 	return nil, fmt.Errorf("unknown media protocol %q", name)
 }

@@ -1,6 +1,6 @@
 # 生图与视频 API 调用指南
 
-本文使用 Sub2API 的多模态分组，适用于火山方舟和 BytePlus ModelArk。客户端只需网关地址、网关 API Key 和分组公开的模型名。图片结果可以返回 URL 或 Base64，视频生成先返回任务号，再按任务号查询和下载。
+本文使用 Sub2API 的多模态分组，适用于火山方舟和 BytePlus ModelArk。客户端只需网关地址、网关 API Key 和分组公开的模型名。图片结果可以返回 URL 或 Base64，视频生成先返回任务号，再按任务号查询和下载。第三方视频供应商的直连格式与代理下载见[下方示例](#第三方视频供应商)。
 
 **准备环境。** 示例使用 Bash、curl 7.82+ 和 jq。将下列值替换为你的站点、Key 和公开模型名。网关地址写到站点根路径，后面的命令已包含 `/v1`。管理员需为分组开通媒体生成权限并绑定账号。已识别的原生 Seedance 型号默认使用人民币价，支持切换为美元。其他模型需单独配置价格。[账号与价格配置说明](CUSTOM_MODELS_AND_MEDIA.md#多模态账号与火山方舟)
 
@@ -127,7 +127,39 @@ MEDIA_DOWNLOAD_URL=$(curl -fsS -o /dev/null -w '%{redirect_url}' \
 
 浏览器客户端可以使用 `GET /v1/videos/{id}/content?response_format=url`，方舟任务成功并结算后返回 `200` 和 `{"url":"https://…"}`，未完成时仍返回 `409`。下载时不带本站 Cookie、授权头或媒体工坊会话头。签名地址会过期，下载中断时使用原任务号再次取片即可，无需重新生成。
 
-**使用方舟原生任务协议。** 已按火山 Ark 协议编写的客户端可以直接调用网关的 `/api/v3/contents/generations/tasks`，请求和响应保持方舟格式，计费与上面的视频任务相同。字段范围见[方舟原生任务协议](CUSTOM_MODELS_AND_MEDIA.md#方舟原生任务协议)。
+## 第三方视频供应商
+
+管理员按[账号配置](CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)启用新来源后，可以继续用上面的 `POST /v1/videos/generations`。也可用 `POST /v1/videos` 明确选择此来源，后者只调度使用该协议的多模态账号。以下命令在同一 Bash 会话中运行。
+
+```bash
+MEDIA_TASK_ID=$(
+  jq -n --arg model "$MEDIA_VIDEO_MODEL" \
+    '{model:$model,prompt:"海浪轻拍灯塔下的岩石",aspect_ratio:"16:9",seconds:"8",resolution:"720p"}' |
+  curl --fail-with-body -sS -H "Authorization: Bearer $SUB2API_API_KEY" \
+    --json @- "$SUB2API_BASE_URL/v1/videos" |
+  jq -er 'if .error then error(.error.message) else .id end'
+)
+
+curl -fsS -H "Authorization: Bearer $SUB2API_API_KEY" \
+  "$SUB2API_BASE_URL/v1/videos/$MEDIA_TASK_ID" | jq '{id,status,progress,url,cost,currency,error}'
+```
+
+可用整数 `duration` 代替 `seconds`。还可传 `reference_image_urls`、`reference_videos`、`reference_audios` 或对应的 `images`、`videos`、`audios` 公网链接数组。使用 `stream:true` 时从 SSE 结果事件获取任务号。供应商创建响应的 `id` 优先，缺失时取 `task_id`，网关对外只返回绑定后的任务号。
+
+查询返回 `queued` 或 `in_progress` 时继续轮询。上游暂时查不到任务、响应为空或完成但尚无成片地址时仍按处理中返回。只有查询确认失败或取消后才释放未结算的冻结。查询失败时保留原任务号，重新创建可能再次收费。可选的 `client_request_id` 最多 191 个字符，网关按用户、Key、分组和账号隔离后传给上游。创建超时、5xx 或缺少回执时网关在同账号按业务编号查询一次，结果无法确认时不会自动重发创建请求。
+
+上游提示业务编号重复时，网关返回 HTTP 409 并释放本次新冻结。若上游按编号找到的任务已经绑定当前用户、Key、分组和账号，非流式响应可从 `Location` 取得原任务的本站查询路径。业务编号用于同一上游账号内的查重，不能保证跨账号去重。
+
+收到 `completed` 后，用同一把网关 Key 直接下载。完成状态中的 `video_url`、`url`、`result_url`、`metadata.url` 都指向该内容端点。这里直接返回视频字节，支持单段 `Range`，无需跟随外站重定向。
+
+```bash
+curl -fsS -H "Authorization: Bearer $SUB2API_API_KEY" \
+  "$SUB2API_BASE_URL/v1/videos/$MEDIA_TASK_ID/content" -o video.mp4
+```
+
+## 方舟原生任务协议
+
+已按火山 Ark 协议编写的客户端可以直接调用网关的 `/api/v3/contents/generations/tasks`，请求和响应保持方舟格式，计费与上面的视频任务相同。字段范围见[方舟原生任务协议](CUSTOM_MODELS_AND_MEDIA.md#方舟原生任务协议)。
 
 ```bash
 ARK_TASK_ID=$(

@@ -261,6 +261,15 @@ func (s *OpenAIGatewayService) applyMultimodalVideoBilling(
 		if strings.TrimSpace(record.Currency) != "" {
 			currency = record.Currency
 		}
+		if strings.HasPrefix(requestID, "s2m1."+mediaprotocol.ThirdPartyVideo+".") && multimodalVideoResponseSeconds(responseBody) == 0 {
+			seconds := record.DurationSeconds
+			if record.SettledDurationSeconds > 0 {
+				seconds = record.SettledDurationSeconds
+			}
+			if updated, err := sjson.SetBytes(responseBody, "seconds", seconds); err == nil {
+				responseBody = updated
+			}
+		}
 		found = true
 		switch record.Status {
 		case appbilling.BalanceHoldStatusSettled:
@@ -513,7 +522,7 @@ func (s *OpenAIGatewayService) quoteMultimodalVideo(ctx context.Context, req *Vi
 		} else {
 			req.Resolution = domain.NormalizeVideoBillingResolutionOrDefault(req.Resolution)
 		}
-		req.DurationSeconds = domain.NormalizeVideoBillingDurationSecondsOrDefault(req.DurationSeconds)
+		req.DurationSeconds = domain.NormalizeMultimodalVideoDuration(req.DurationSeconds)
 	}
 	multiplier := s.MultimodalVideoRateMultiplier(ctx, req.APIKey, req.UserID, req.GroupID)
 	cost, err := s.CalculateOpenAIVideoCost(ctx, strings.TrimSpace(req.Model), req.APIKey, req.billingResult(), multiplier)

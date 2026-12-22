@@ -124,6 +124,7 @@ export interface SyncUpstreamModelsResult {
 }
 
 export interface SyncUpstreamPreviewParams {
+  media_protocol?: string
   platform: string
   type: string
   base_url?: string

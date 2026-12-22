@@ -130,6 +130,13 @@ func NewVideoBalanceHoldRequest(key *domain.APIKey, account *domain.Account, inf
 	}
 	req.SeedanceModel = SeedanceModelForAccount(account, info.Model)
 	if req.SeedanceModel == "" {
+		if account.IsThirdPartyVideoProvider() {
+			// Both entry points now have the canonical, priced duration. The
+			// shared Grok parser caps it at 15 seconds for legacy accounts.
+			if seconds := gjson.GetBytes(body, "duration").Int(); seconds > 0 && seconds <= mediaprotocol.ThirdPartyVideoMaxSeconds {
+				req.DurationSeconds = int(seconds)
+			}
+		}
 		if req.TierBilling {
 			req.Resolution = info.ResolutionRaw
 		}

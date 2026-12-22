@@ -177,6 +177,18 @@ export default {
         audio: '音频',
         chat: '图片'
       },
+      link: {
+        kind: '参考素材类型',
+        placeholder: '粘贴公网素材链接',
+        add: '添加链接',
+        remove: '移除参考素材',
+        hint: '第三方视频供应商只接受公开的图片、视频或音频链接。添加后随提示词一起发送。',
+        invalid: '请使用不含账号密码的公网 HTTP 或 HTTPS 链接。',
+        duplicate: '已添加该链接。',
+        minImages: '该模型至少需要 {count} 张参考图片。',
+        incompatible: '请移除本地文件或超出模型限制的素材，再添加公网链接。',
+        invalidDuration: '模型时长与分组限制不兼容，请切换模型。'
+      },
       upload: {
         addHint: '添加参考素材（图片 / 视频 / 音频）',
         arkHint: '添加图片或 WAV、MP3 音频。参考视频请通过 API 传入 HTTPS 地址。',

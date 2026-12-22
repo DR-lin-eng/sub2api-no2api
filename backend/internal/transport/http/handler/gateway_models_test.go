@@ -63,6 +63,37 @@ func newGatewayModelsHandlerForTest(repo service.AccountRepository) *GatewayHand
 	}
 }
 
+func TestThirdPartyVideoListingPreservesAliasSourceAndAllowlist(t *testing.T) {
+	const groupID int64 = 714
+	group := &service.Group{ID: groupID, Platform: service.PlatformMultimodal,
+		ModelAllowlist: service.GroupModelAllowlist{Enabled: true, Models: []string{"movie", "image"}}}
+	repo := &gatewayModelsAccountRepoStub{byGroup: map[int64][]service.Account{groupID: {
+		{ID: 1, Platform: group.Platform, Type: service.AccountTypeAPIKey, Credentials: map[string]any{
+			"media_protocol": "third_party_video", "model_mapping": map[string]any{"movie": "private/model-8s", "hidden": "private/other"},
+		}},
+		{ID: 2, Platform: group.Platform, Type: service.AccountTypeAPIKey, Credentials: map[string]any{
+			"model_mapping": map[string]any{"image": "private-image"},
+		}},
+	}}}
+	h := newGatewayModelsHandlerForTest(repo)
+	for range 2 {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{Group: group})
+		h.Models(c)
+		var list gatewayModelsResponseForTest
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+		owners := map[string]string{}
+		for _, model := range list.Data {
+			owners[model.ID] = model.OwnedBy
+		}
+		require.Equal(t, map[string]string{"movie": "第三方视频供应商", "image": "multimodal"}, owners)
+		require.NotContains(t, rec.Body.String(), "private")
+	}
+	require.Equal(t, 1, repo.queries)
+}
+
 func TestDefaultModelIDsForCompositeIncludesAntigravityDefaults(t *testing.T) {
 	antigravityIDs := defaultModelIDsForPlatform(service.PlatformAntigravity)
 	require.NotEmpty(t, antigravityIDs)

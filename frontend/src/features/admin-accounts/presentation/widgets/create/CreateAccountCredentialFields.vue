@@ -48,6 +48,7 @@
       v-model:api-key="apiKeyValue"
       v-model:models="allowedModels"
       :has-mappings="modelMappings.length > 0"
+      @update:protocol="value => { if (value === 'third_party_video') modelRestrictionExpanded = true }"
     />
     <div v-if="isCNAccountPlatform(form.platform)" class="grid gap-3 sm:grid-cols-2">
       <div>
@@ -432,6 +433,7 @@
             :platform="form.platform === 'anthropic' && accountCategory === 'bedrock' ? 'anthropic' : form.platform"
             :sync-credentials="syncPreviewCredentials"
             :suggested-models="suggestedModels"
+            :video-provider="form.platform === 'multimodal' && mediaProtocol === 'third_party_video'"
           />
           <p class="text-xs text-gray-500 dark:text-gray-400">
             {{ t('admin.accounts.selectedModels', { count: allowedModels.length }) }}

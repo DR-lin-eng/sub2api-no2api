@@ -208,6 +208,19 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 	// mappings win; otherwise fall back to the built-in media model list.
 	if account.IsMultimodal() {
 		mapping := account.GetModelMapping()
+		if account.IsThirdPartyVideoProvider() && len(mapping) == 0 {
+			if h.accountTestService == nil {
+				response.InternalError(c, "Account test service is not configured")
+				return
+			}
+			ids, fetchErr := h.accountTestService.FetchUpstreamSupportedModels(c.Request.Context(), account)
+			if fetchErr != nil {
+				response.Error(c, http.StatusBadGateway, "Failed to load video provider models")
+				return
+			}
+			response.Success(c, multimodalAccountTestModels(ids))
+			return
+		}
 		if len(mapping) == 0 {
 			models := account.SeedanceModelDefaults()
 			if len(models) == 0 {

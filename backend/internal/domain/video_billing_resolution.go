@@ -1,7 +1,7 @@
 package domain
 
 import (
-	"strings"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 )
 
 const (
@@ -14,16 +14,7 @@ const (
 // ok=false 表示该值无法映射到已配置的计费档位（例如 1440p、4k），
 // 调用方必须拒绝请求或明确报错，不能静默按 480p 计费。
 func ClassifyVideoBillingResolution(resolution string) (string, bool) {
-	switch strings.ToLower(strings.TrimSpace(resolution)) {
-	case "480", "480p", "sd":
-		return VideoBillingResolution480P, true
-	case "720", "720p", "hd":
-		return VideoBillingResolution720P, true
-	case "1080", "1080p", "full_hd", "full-hd", "fhd":
-		return VideoBillingResolution1080P, true
-	default:
-		return "", false
-	}
+	return mediaprotocol.ClassifyVideoResolution(resolution)
 }
 
 func NormalizeVideoBillingResolutionOrDefault(resolution string) string {
@@ -39,7 +30,18 @@ const (
 	VideoBillingMinDurationSeconds     = 1
 	VideoBillingMaxDurationSeconds     = 15
 	VideoBillingDefaultDurationSeconds = 8
+	ThirdPartyVideoMaxDurationSeconds  = mediaprotocol.ThirdPartyVideoMaxSeconds
 )
+
+// NormalizeMultimodalVideoDuration keeps validated longer third-party requests
+// intact through estimation, reservation, usage and capture. Legacy drivers
+// still enforce their own 15-second limit before reaching this boundary.
+func NormalizeMultimodalVideoDuration(seconds int) int {
+	if seconds > VideoBillingMaxDurationSeconds && seconds <= ThirdPartyVideoMaxDurationSeconds {
+		return seconds
+	}
+	return NormalizeVideoBillingDurationSecondsOrDefault(seconds)
+}
 
 // NormalizeVideoBillingDurationSecondsOrDefault 归一化计费用视频时长：
 // 未指定（<=0）按上游默认 8 秒计，超出上游允许区间按边界收敛。

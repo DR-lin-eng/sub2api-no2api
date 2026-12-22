@@ -120,7 +120,7 @@ func NormalizeInboundEndpoint(path string) string {
 		return EndpointVideosEdits
 	case strings.Contains(path, EndpointVideosExtensions) || strings.Contains(path, "/videos/extensions"):
 		return EndpointVideosExtensions
-	case strings.Contains(path, EndpointVideos) || strings.Contains(path, "/videos/"):
+	case strings.Contains(path, EndpointVideos) || strings.Contains(path, "/videos/") || path == "/videos":
 		return EndpointVideos
 	case isFilesEndpointPath(path):
 		return EndpointFiles

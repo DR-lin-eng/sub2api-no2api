@@ -209,6 +209,7 @@ export interface CreateAccountCredentialContext extends SharedMappingActions {
         platform: AccountPlatform
         type: AccountType
         base_url: string | undefined
+        media_protocol?: string
         api_key: string
       }
     | undefined

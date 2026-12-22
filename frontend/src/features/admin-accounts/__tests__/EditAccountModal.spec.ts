@@ -358,6 +358,25 @@ describe('EditAccountModal', () => {
     })
   })
 
+  it.each(['third_party_video', 'ark'])('loads %s and can switch back to the relay without changing model mappings', async protocol => {
+    const account = {
+      ...buildAccount(), platform: 'multimodal', type: 'apikey',
+      credentials: { base_url: 'https://provider.example', media_protocol: protocol, model_mapping: { movie: 'vendor-15s' } },
+      credentials_status: { has_api_key: true },
+    }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+    const wrapper = mountModal(account)
+    const source = wrapper.get<HTMLSelectElement>('[data-testid="media-provider"]')
+    expect(source.element.value).toBe(protocol === 'ark' ? 'custom' : protocol)
+    await source.setValue('relay')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalled())
+    const credentials = updateAccountMock.mock.calls[0][1].credentials
+    expect(credentials).toMatchObject({ base_url: 'https://provider.example', media_protocol: 'relay', model_mapping: { movie: 'vendor-15s' } })
+    expect(credentials).not.toHaveProperty('api_key')
+  })
+
   it('saves the Gemini explicit cache upstream switch for API key accounts', async () => {
     const account = {
       ...buildAccount(), platform: 'gemini',

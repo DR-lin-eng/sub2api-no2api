@@ -163,7 +163,9 @@ export default {
       label: '视频 API 类型',
       autoDetect: '自动检测',
       grok: 'Grok Video',
-      agnes: 'Agnes Video'
+      agnes: 'Agnes Video',
+      multimodal: '多模态账号',
+      thirdPartyVideo: '第三方视频供应商'
     },
     videoApiTypeHint: '选择该视频模型使用的 API 接口类型',
     mediaLimits: {

@@ -38,6 +38,29 @@ curl -sS "https://api.example.com/v1/videos/generations" \
 网络中断后用已保存的任务号继续查询。重新 POST 会创建并计费另一个任务。
 :::
 
+## 第三方视频供应商
+
+<Endpoint method="POST" path="/v1/videos" />
+
+这个 JSON 入口只选择来源为 **第三方视频供应商** 的多模态账号。也可继续使用前面的 `/v1/videos/generations`。两个入口共用任务查询和下载地址。
+
+```bash
+curl -sS "https://api.example.com/v1/videos" \
+  -H "Authorization: Bearer $SUB2API_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "your-video-model",
+    "prompt": "镜头从海面向上移动",
+    "aspect_ratio": "16:9",
+    "seconds": "8",
+    "resolution": "720p"
+  }'
+```
+
+时长选用 `seconds` 或 `duration` 其中之一，按模型要求填写，最多 30 秒。可传 `images`、`videos`、`audios` 公网链接数组。也支持 `reference_image_urls`、`reference_videos`、`reference_audios`。本地文件和 Base64 请先自行转换成上游可访问的公网链接。可选 `stream:true` 从 SSE 事件中读取同一个任务号。
+
+如果上游查询暂时没有结果或尚未返回成片地址，网关会继续显示 `in_progress`。完成后请向网关请求 `/content`，用创建时的 Key 直接读取视频字节。支持单段 `Range` 和最多 256 MiB 的视频，网关不会把上游签名地址发给调用方。
+
 ## 查询任务
 
 <Endpoint method="GET" path="/v1/videos/{request_id}" />

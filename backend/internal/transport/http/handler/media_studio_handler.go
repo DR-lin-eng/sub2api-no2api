@@ -65,6 +65,9 @@ func (h *MediaStudioHandler) ListModels(c *gin.Context) {
 			"object":   "model",
 			"owned_by": "media-studio",
 		}
+		if model.OwnedBy != "" {
+			entry["owned_by"] = model.OwnedBy
+		}
 		if len(model.Attributes) > 0 {
 			entry["attributes"] = model.Attributes
 		}

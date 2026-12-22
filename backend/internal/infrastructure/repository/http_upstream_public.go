@@ -63,9 +63,13 @@ func (s *httpUpstreamService) doPublicDestination(req *http.Request, route platf
 		proxyURL:  proxyURL,
 		settings:  s.resolvePoolSettings(s.getIsolationMode(), concurrency),
 	}
+	timeout := publicImageDownloadTimeout
+	if accounttransport.IsPublicVideoDownload(req.Context()) {
+		timeout = accounttransport.PublicVideoDownloadTimeout
+	}
 	client := &http.Client{
 		Transport: transport,
-		Timeout:   publicImageDownloadTimeout,
+		Timeout:   timeout,
 		CheckRedirect: func(next *http.Request, via []*http.Request) error {
 			if accounttransport.HTTPUpstreamRedirectsDisabled(req.Context()) {
 				return http.ErrUseLastResponse
@@ -89,6 +93,19 @@ func (s *httpUpstreamService) doPublicDestination(req *http.Request, route platf
 }
 
 func validatePublicDestinationMethod(req *http.Request) error {
+	if accounttransport.IsPublicVideoDownload(req.Context()) {
+		if req.Method != http.MethodGet || !accounttransport.HTTPUpstreamRedirectsDisabled(req.Context()) {
+			return errors.New("public video download requires GET without automatic redirects")
+		}
+		for name := range req.Header {
+			switch strings.ToLower(name) {
+			case "accept", "accept-encoding", "range":
+			default:
+				return errors.New("unexpected header on public video download")
+			}
+		}
+		return nil
+	}
 	if !accounttransport.HTTPUpstreamPublicUpload(req.Context()) {
 		if req.Method != http.MethodGet && req.Method != http.MethodHead {
 			return fmt.Errorf("public image download requires GET or HEAD")

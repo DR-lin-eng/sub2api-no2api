@@ -320,6 +320,12 @@ func (a *Account) GetMultimodalBaseURL() string {
 	return strings.TrimSpace(a.GetCredential("base_url"))
 }
 
+const ThirdPartyVideoProtocol = mediaprotocol.ThirdPartyVideo
+
+func (a *Account) IsThirdPartyVideoProvider() bool {
+	return a.IsMultimodal() && a.Type == AccountTypeAPIKey && strings.TrimSpace(a.GetCredential("media_protocol")) == ThirdPartyVideoProtocol
+}
+
 func (a *Account) IsArkMediaAccount() bool {
 	return a.IsMultimodal() && a.Type == AccountTypeAPIKey &&
 		strings.TrimSpace(a.GetCredential("media_protocol")) == mediaprotocol.ArkProtocol

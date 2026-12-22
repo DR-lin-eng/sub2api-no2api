@@ -105,6 +105,7 @@
     <div class="mb-4 flex flex-wrap gap-2">
       <button
         type="button"
+        v-if="!videoProvider"
         @click="fillRelated"
         class="rounded-lg border border-blue-200 px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/30"
       >
@@ -186,12 +187,8 @@ const props = defineProps<{
   platforms?: string[]
   suggestedModels?: string[]
   accountId?: number
-  syncCredentials?: {
-    platform: string
-    type: string
-    base_url?: string
-    api_key: string
-  }
+  videoProvider?: boolean
+  syncCredentials?: SyncUpstreamPreviewParams
 }>()
 
 const emit = defineEmits<{
@@ -253,7 +250,7 @@ const canSyncUpstream = computed(() => {
 const observedModels = ref<string[]>([])
 let syncGeneration = 0
 onBeforeUnmount(() => { syncGeneration += 1 })
-watch(() => [props.accountId, props.platform, props.platforms, props.syncCredentials], () => {
+watch(() => [props.accountId, props.platform, props.platforms, props.syncCredentials, props.videoProvider], () => {
   observedModels.value = []
   syncGeneration += 1
   isSyncingUpstream.value = false
@@ -261,6 +258,9 @@ watch(() => [props.accountId, props.platform, props.platforms, props.syncCredent
 const isGrok = computed(() => normalizedPlatforms.value.length === 1 && normalizedPlatforms.value[0] === 'grok')
 
 const availableOptions = computed(() => {
+  if (props.videoProvider) {
+    return Array.from(new Set([...observedModels.value, ...props.modelValue]), id => ({ value: id, label: id }))
+  }
   if (props.suggestedModels) {
     return props.suggestedModels.map(model => ({ value: model, label: model }))
   }
@@ -368,7 +368,7 @@ const syncUpstreamModels = async () => {
     if (props.accountId) {
       result = await syncSavedAccountUpstreamModels(props.accountId)
     } else if (props.syncCredentials) {
-      result = await syncUpstreamModelsPreview(props.syncCredentials as SyncUpstreamPreviewParams)
+      result = await syncUpstreamModelsPreview(props.syncCredentials)
     } else {
       return
     }
@@ -380,6 +380,7 @@ const syncUpstreamModels = async () => {
       return
     }
 
+    if (props.videoProvider) observedModels.value = upstreamModels
     if (isGrok.value) {
       observedModels.value = upstreamModels
       appStore.showInfo(t('admin.accounts.grokCatalog.available', { count: upstreamModels.length }))

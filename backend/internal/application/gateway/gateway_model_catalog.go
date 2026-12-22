@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,33 +40,28 @@ func (s *GatewayService) ListGroupModelCatalogAccounts(ctx context.Context, grou
 // GetAvailableModels returns the list of models available for a group
 // It aggregates model_mapping keys from all schedulable accounts in the group
 func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) []string {
-	ids, _ := s.availableModelCatalog(ctx, groupID, platform)
+	ids, _ := s.GetAvailableModelsWithVideoSources(ctx, groupID, platform)
 	return ids
-}
-
-type mediaModelCatalog struct {
-	ids      []string
-	seedance map[string]string
 }
 
 // AvailableMediaModels shares the normal model-list cache and invalidation.
 // Only a model identity is cached, never credentials or private endpoint IDs.
 func (s *GatewayService) AvailableMediaModels(ctx context.Context, groupID int64) ([]string, map[string]string) {
-	ids, native := s.availableModelCatalog(ctx, &groupID, domain.PlatformMultimodal)
-	return ids, maps.Clone(native)
+	ids, native := s.GetAvailableModelsWithVideoSources(ctx, &groupID, domain.PlatformMultimodal)
+	return ids, native.SeedanceModels()
 }
 
-func (s *GatewayService) availableModelCatalog(ctx context.Context, groupID *int64, platform string) ([]string, map[string]string) {
+func (s *GatewayService) GetAvailableModelsWithVideoSources(ctx context.Context, groupID *int64, platform string) ([]string, VideoSources) {
 	cacheKey := modelsListCacheKey(groupID, platform)
 	if s.modelsListCache != nil {
 		if cached, found := s.modelsListCache.Get(cacheKey); found {
 			switch models := cached.(type) {
 			case []string:
 				appbilling.ModelsListCacheHitTotal.Add(1)
-				return cloneStringSlice(models), nil
-			case mediaModelCatalog:
+				return cloneStringSlice(models), VideoSources{}
+			case multimodalCatalog:
 				appbilling.ModelsListCacheHitTotal.Add(1)
-				return cloneStringSlice(models.ids), models.seedance
+				return cloneStringSlice(models.ids), models.sources
 			}
 		}
 	}
@@ -76,7 +70,7 @@ func (s *GatewayService) availableModelCatalog(ctx context.Context, groupID *int
 	accounts, err := s.listModelCatalogAccounts(ctx, groupID)
 
 	if err != nil || len(accounts) == 0 {
-		return nil, nil
+		return nil, VideoSources{}
 	}
 
 	// Filter by platform if specified
@@ -91,25 +85,25 @@ func (s *GatewayService) availableModelCatalog(ctx context.Context, groupID *int
 	}
 
 	models := s.deriveAvailableModels(accounts, platform)
-	var native map[string]string
+	var sources VideoSources
 	if platform == domain.PlatformMultimodal {
-		native = seedanceCatalog(accounts, models)
+		sources = multimodalVideoSources(accounts)
+		sources.seedance = seedanceCatalog(accounts, models)
 	}
 	if s.modelsListCache != nil {
-		ids := cloneStringSlice(models)
-		if len(native) != 0 {
-			s.storeModelsListCache(cacheKey, mediaModelCatalog{ids: ids, seedance: native})
+		if platform == domain.PlatformMultimodal {
+			s.storeModelsListCache(cacheKey, multimodalCatalog{ids: cloneStringSlice(models), sources: sources})
 		} else {
-			s.storeModelsListCache(cacheKey, ids)
+			s.storeModelsListCache(cacheKey, cloneStringSlice(models))
 		}
 		appbilling.ModelsListCacheStoreTotal.Add(1)
 	}
-	return models, native
+	return models, sources
 }
 
 // GroupModelCatalog loads one request-local snapshot. An absent key means no
 // schedulable account. A present nil value means use that platform's defaults,
-// and a non-nil empty OpenAI list suppresses the default catalog.
+// and a non-nil empty list suppresses the default catalog.
 func (s *GatewayService) GroupModelCatalog(ctx context.Context, groupID *int64) (map[string][]string, error) {
 	if s == nil || s.accountRepo == nil {
 		return nil, nil
@@ -139,7 +133,9 @@ func (s *GatewayService) deriveAvailableModels(accounts []domain.Account, platfo
 	hasSnapshot := false
 	hasUnobservedOAuth := false
 
+	onlyVideoProviders := platform == domain.PlatformMultimodal && len(accounts) > 0
 	for _, acc := range accounts {
+		onlyVideoProviders = onlyVideoProviders && acc.IsThirdPartyVideoProvider()
 		if acc.IsOpenAIPassthroughEnabled() && !acc.IsOpenAIPassthroughModelFilterEnabled() {
 			for _, model := range openai.DefaultModelIDs() {
 				modelSet[model] = struct{}{}
@@ -188,6 +184,10 @@ func (s *GatewayService) deriveAvailableModels(accounts []domain.Account, platfo
 	// expose even while another unrestricted account is waiting for its first
 	// probe.
 	if !hasExplicitMapping && (!hasSnapshot || hasUnobservedOAuth) {
+		if onlyVideoProviders {
+			// The relay's built-in images and videos are not a provider catalog.
+			return []string{}
+		}
 		// Prefer regional Seedance IDs only when the entire group uses
 		// official Ark endpoints. Keep mixed and relay catalogs unchanged.
 		if platform == domain.PlatformMultimodal && len(accounts) > 0 {

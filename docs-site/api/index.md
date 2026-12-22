@@ -45,6 +45,7 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/v1/videos/generations` | [提交视频生成任务](/api/videos#提交任务) |
+| POST | `/v1/videos` | [第三方视频供应商](/api/videos#第三方视频供应商) |
 | POST | `/v1/videos/edits` | [提交视频编辑任务](/api/videos#编辑与延长) |
 | POST | `/v1/videos/extensions` | [提交视频延长任务](/api/videos#编辑与延长) |
 | GET | `/v1/videos/{request_id}` | [查询视频任务](/api/videos#查询任务) |

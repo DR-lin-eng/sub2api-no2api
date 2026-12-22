@@ -205,6 +205,7 @@
           @select-mode="emit('selectMode', $event)"
           @open-custom-aspect-dialog="customAspectRatioDialogOpen = true"
           @add-files="addFiles"
+          @add-reference-link="emit('addReferenceLink', $event)"
           @remove-image-attachment="emit('removeImageAttachment', $event)"
           @remove-chat-document="emit('removeChatDocument', $event)"
           @remove-reference-attachment="emit('removeReferenceAttachment', $event)"
@@ -378,6 +379,7 @@ const emit = defineEmits<{
   removeImageAttachment: [id: string]
   removeChatDocument: [id: string]
   addReferenceAttachments: [files: File[]]
+  addReferenceLink: [attachment: MediaStudioReferenceAttachment]
   removeReferenceAttachment: [id: string]
   retryReferenceUpload: [id: string]
   reloadModels: []
@@ -435,7 +437,8 @@ const modeUploadEnabled = computed(() => {
   return props.referenceLimits.enabled.length > 0
 })
 
-const canUpload = computed(() => props.storageAvailable && modeUploadEnabled.value)
+const canUpload = computed(() => props.storageAvailable && modeUploadEnabled.value &&
+  !(props.selectedModeId === 'video' && props.modelLimits.referenceURLsOnly))
 
 const uploadHint = computed(() => {
   if (!props.storageAvailable) return t('mediaStudio.composer.upload.storageUnavailable')

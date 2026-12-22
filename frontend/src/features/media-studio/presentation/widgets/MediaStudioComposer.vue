@@ -31,18 +31,43 @@
         </div>
       </div>
 
+      <template v-if="linkMode">
+        <MediaStudioReferenceLink
+          v-if="referenceLimits.enabled.length > 0"
+          :key="model"
+          :limits="referenceLimits"
+          :attachments="referenceAttachments"
+          @add="emit('addReferenceLink', $event)"
+        />
+        <p v-if="modelLimits.invalidDuration" class="mb-2 px-2 text-xs text-amber-600 dark:text-amber-400">
+          {{ t('mediaStudio.composer.link.invalidDuration') }}
+        </p>
+        <p v-if="incompatibleReference" class="mb-2 px-2 text-xs text-amber-600 dark:text-amber-400">
+          {{ t('mediaStudio.composer.link.incompatible') }}
+        </p>
+        <p v-else-if="modelLimits.minImages" class="mb-2 px-2 text-xs text-gray-500 dark:text-gray-400">
+          {{ t('mediaStudio.composer.link.minImages', { count: modelLimits.minImages }) }}
+        </p>
+      </template>
       <div
         v-if="selectedModeId === 'video' && referenceAttachments.length > 0"
         class="mb-2 flex items-center gap-2 overflow-x-auto pb-1"
+        :class="{ 'max-h-24 flex-wrap overflow-y-auto': linkMode }"
         data-testid="reference-attachment-strip"
       >
         <div
           v-for="attachment in referenceAttachments"
           :key="attachment.id"
-          class="group relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-50 dark:border-dark-700 dark:bg-dark-800"
+          class="group relative shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-50 dark:border-dark-700 dark:bg-dark-800"
+          :class="attachment.mimeType === 'text/uri-list' ? 'flex h-9 max-w-[13rem] items-center gap-1.5 pl-2.5 pr-8 text-xs' : 'h-14 w-14'"
         >
+          <template v-if="attachment.mimeType === 'text/uri-list'">
+            <Icon name="link" size="xs" class="shrink-0 text-primary-500" />
+            <span class="shrink-0 text-gray-500">{{ attachmentTypeLabel(attachment.kind) }}</span>
+            <span class="truncate" :title="attachment.name">{{ attachment.name }}</span>
+          </template>
           <img
-            v-if="attachment.kind === 'image'"
+            v-else-if="attachment.kind === 'image'"
             :src="attachment.previewUrl"
             :alt="attachment.name"
             class="h-full w-full object-cover"
@@ -78,13 +103,14 @@
 
           <button
             type="button"
-            class="absolute right-0.5 top-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/65 text-white transition hover:bg-black/85"
-            :title="t('mediaStudio.composer.imageEdit.remove')"
+            class="absolute inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/65 text-white transition hover:bg-black/85"
+            :class="attachment.mimeType === 'text/uri-list' ? 'right-1.5 top-1/2 -translate-y-1/2' : 'right-0.5 top-0.5'"
+            :title="t('mediaStudio.composer.link.remove')"
             @click="emit('removeReferenceAttachment', attachment.id)"
           >
             <Icon name="x" size="xs" />
           </button>
-          <span class="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-black/60 px-1 py-0.5 text-[9px] leading-none text-white">
+          <span v-if="attachment.mimeType !== 'text/uri-list'" class="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-black/60 px-1 py-0.5 text-[9px] leading-none text-white">
             {{ attachmentTypeLabel(attachment.kind) }}
           </span>
         </div>
@@ -128,7 +154,7 @@
         />
 
         <!-- Upload trigger -->
-        <div class="relative">
+        <div v-if="!linkMode" class="relative">
           <button
             type="button"
             class="ms-icon-btn disabled:cursor-not-allowed disabled:opacity-40"
@@ -295,11 +321,12 @@
               type="button"
               class="ms-chip"
               :aria-expanded="openPopover === 'video-res'"
+              :disabled="!!modelLimits.fixedResolution"
               @click="togglePopover('video-res')"
             >
               <span class="ms-chip__key">{{ t('mediaStudio.composer.resolution') }}</span>
               <span class="ms-chip__value">{{ resolution === '4k' ? '4K' : resolution }}</span>
-              <Icon name="chevronDown" size="xs" class="text-gray-400" />
+              <Icon v-if="!modelLimits.fixedResolution" name="chevronDown" size="xs" class="text-gray-400" />
             </button>
             <div v-if="openPopover === 'video-res'" class="ms-popover w-44">
               <div class="grid grid-cols-3 gap-1">
@@ -322,11 +349,12 @@
               type="button"
               class="ms-chip"
               :aria-expanded="openPopover === 'duration'"
+              :disabled="modelLimits.duration.min === modelLimits.duration.max"
               @click="togglePopover('duration')"
             >
               <span class="ms-chip__key">{{ t('mediaStudio.composer.duration') }}</span>
               <span class="ms-chip__value">{{ duration }}s</span>
-              <Icon name="chevronDown" size="xs" class="text-gray-400" />
+              <Icon v-if="modelLimits.duration.min !== modelLimits.duration.max" name="chevronDown" size="xs" class="text-gray-400" />
             </button>
             <div v-if="openPopover === 'duration'" class="ms-popover w-56">
               <div class="grid grid-cols-5 gap-1">
@@ -499,6 +527,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import MediaStudioDocumentCard from './MediaStudioDocumentCard.vue'
+import MediaStudioReferenceLink from './MediaStudioReferenceLink.vue'
 import type { MediaStudioChatDocument } from '../../data/datasources/mediaStudioChatDocuments'
 import MediaStudioAdvancedParamsPopover from '@/features/media-studio/presentation/widgets/MediaStudioAdvancedParamsPopover.vue'
 import type { GPTImageOutputOptions } from '@/core/utils/gptImageOutput'
@@ -608,6 +637,7 @@ const emit = defineEmits<{
   selectMode: [id: MediaStudioModeId]
   openCustomAspectDialog: []
   addFiles: [files: File[]]
+  addReferenceLink: [attachment: MediaStudioReferenceAttachment]
   removeImageAttachment: [id: string]
   removeChatDocument: [id: string]
   removeReferenceAttachment: [id: string]
@@ -619,6 +649,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const linkMode = computed(() => props.selectedModeId === 'video' && props.modelLimits.referenceURLsOnly)
+const incompatibleReference = computed(() => props.referenceAttachments.some(item =>
+  item.mimeType !== 'text/uri-list' || !props.referenceLimits.enabled.includes(item.kind) ||
+  props.referenceAttachments.filter(other => other.kind === item.kind).length > props.referenceLimits.maxFiles[item.kind],
+))
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const openPopover = ref<'' | 'aspect' | 'resolution' | 'count' | 'video-aspect' | 'video-res' | 'duration' | 'reasoning'>('')

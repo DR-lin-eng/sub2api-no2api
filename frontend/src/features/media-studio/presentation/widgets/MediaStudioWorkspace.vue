@@ -91,6 +91,7 @@
         @remove-image-attachment="removeImageAttachment"
         @remove-chat-document="removeChatDocument"
         @add-reference-attachments="addReferenceAttachments"
+        @add-reference-link="updateReferenceAttachments([...referenceAttachments, $event])"
         @remove-reference-attachment="removeReferenceAttachment"
         @retry-reference-upload="retryReferenceUpload"
         @add-custom-image-aspect-ratio="addCustomImageAspectRatio"
@@ -179,6 +180,7 @@ const {
   referenceAttachments,
   referenceLimits,
   addReferenceAttachments,
+  updateReferenceAttachments,
   removeReferenceAttachment,
   retryReferenceUpload,
   activeModelLimits,

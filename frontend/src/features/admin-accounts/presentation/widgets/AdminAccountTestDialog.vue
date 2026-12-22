@@ -42,7 +42,7 @@
       </div>
 
       <p v-if="mediaProbe" class="input-hint" data-testid="media-probe-hint">
-        {{ mediaProtocolFromCredentials(account?.credentials) === 'ark' ? t('admin.accounts.multimodal.probeArk') : t('admin.accounts.multimodal.probeRelay') }}
+        {{ mediaProtocolFromCredentials(account?.credentials) === 'ark' ? t('admin.accounts.multimodal.probeArk') : mediaProtocolFromCredentials(account?.credentials) === 'third_party_video' ? t('admin.accounts.multimodal.videoTestHint') : t('admin.accounts.multimodal.probeRelay') }}
       </p>
       <div v-else class="space-y-1.5">
         <label class="text-sm font-medium text-gray-700 dark:text-gray-300">

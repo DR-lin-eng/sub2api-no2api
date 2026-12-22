@@ -33,7 +33,7 @@
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <div class="flex min-w-0 items-center gap-2" :class="{ 'max-sm:contents': message.mode === 'video' }">
             <span
-              class="inline-flex items-center gap-1 text-xs font-semibold"
+              class="inline-flex shrink-0 items-center gap-1 text-xs font-semibold"
               :class="message.role === 'user' ? 'text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-200'"
             >
               <Icon
@@ -82,11 +82,16 @@
             <div
               v-for="reference in message.inputReferences"
               :key="reference.id"
-              class="h-16 w-16 overflow-hidden rounded-xl border border-black/10 bg-gray-50 dark:border-white/15 dark:bg-dark-800"
+              class="overflow-hidden rounded-xl border border-black/10 bg-gray-50 dark:border-white/15 dark:bg-dark-800"
+              :class="reference.mimeType === 'text/uri-list' ? 'flex h-8 max-w-[13rem] items-center gap-1.5 px-2.5' : 'h-16 w-16'"
               :title="reference.name"
             >
+              <template v-if="reference.mimeType === 'text/uri-list'">
+                <Icon name="link" size="xs" class="shrink-0 text-primary-500" />
+                <span class="truncate text-xs text-gray-700 dark:text-gray-200">{{ reference.name }}</span>
+              </template>
               <img
-                v-if="reference.kind === 'image'"
+                v-else-if="reference.kind === 'image'"
                 :src="reference.src"
                 :alt="reference.name"
                 class="h-full w-full object-cover"

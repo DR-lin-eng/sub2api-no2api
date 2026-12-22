@@ -89,6 +89,8 @@
           <option :value="null">{{ t('admin.customModelConfig.modal.videoApiType.autoDetect') }}</option>
           <option value="grok">{{ t('admin.customModelConfig.modal.videoApiType.grok') }}</option>
           <option value="agnes">{{ t('admin.customModelConfig.modal.videoApiType.agnes') }}</option>
+          <option value="multimodal">{{ t('admin.customModelConfig.modal.videoApiType.multimodal') }}</option>
+          <option value="third_party_video">{{ t('admin.customModelConfig.modal.videoApiType.thirdPartyVideo') }}</option>
         </select>
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
           {{ t('admin.customModelConfig.modal.videoApiTypeHint') }}

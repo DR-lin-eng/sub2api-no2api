@@ -1,4 +1,4 @@
-export type MediaProtocol = 'relay' | 'ark'
+export type MediaProtocol = 'relay' | 'ark' | 'third_party_video'
 
 export const SEEDANCE_VOLCENGINE_URL = 'https://ark.cn-beijing.volces.com/api/v3'
 export const SEEDANCE_BYTEPLUS_URL = 'https://ark.ap-southeast.bytepluses.com/api/v3'
@@ -29,8 +29,8 @@ export function seedanceModels(baseURL: string): string[] {
 }
 
 export function mediaProtocolFromCredentials(credentials?: Record<string, unknown>): MediaProtocol {
-  return typeof credentials?.media_protocol === 'string' && credentials.media_protocol.trim() === 'ark'
-    ? 'ark' : 'relay'
+  const value = typeof credentials?.media_protocol === 'string' ? credentials.media_protocol.trim() : ''
+  return value === 'ark' || value === 'third_party_video' ? value : 'relay'
 }
 
 export function changedMediaOrigin(previous: unknown, next: string): boolean {
