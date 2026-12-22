@@ -121,3 +121,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-21 第二批冻结 `3b2c6b041..675aeaaa4`，22 个提交、9 个首父 PR。见[审查和升级记录](reviews/upstream-sync-20261221-followup/README.md)及[机器台账](reviews/upstream-sync-20261221-followup/UPSTREAM_PRS.json)。5 项适配、3 项优化，#9593 复用现有测试。#9590 仅重开 #7060 的 Gemini 图片兼容入口，修复 API Key 中继在解析阶段被拒绝的问题。下次从 `675aeaaa4` 继续，仅在净补丁、依赖契约或回归证据变化时重开。
 
 2026-12-21 第三批冻结 `675aeaaa4..eb78a3370`，31 个提交，首父链含 13 个 PR 和一次上游版本更新。见[审查与同库验证](reviews/upstream-sync-20261221-followup2/README.md)及[机器台账](reviews/upstream-sync-20261221-followup2/UPSTREAM_PRS.json)。#9604 只重开 #5888 的 OpenAI setup-token 推理路径。#7247 保留本地冻结与事务结算，#8804 保留客户端工具处理。#9573 隔离跨用户缓存，保留真实来源，不采纳第三方身份替换。本项目版本独立发布。下次从 `eb78a3370` 继续，按净补丁摘要与各项重开条件复用本批决定。
+
+2026-12-22 冻结 `eb78a3370..22a447a4b`，共 4 个提交，首父链为 #9624。见[审查与同库验证](reviews/upstream-sync-20261222/README.md)及[机器台账](reviews/upstream-sync-20261222/UPSTREAM_PRS.json)。补齐 Claude Opus/Sonnet 5.6 的目录、参数、签名历史、Bedrock、计费与客户端导出，并锁定 parse5 修复版本。仅在新版所需的 OpenCode 模板、全局配置、effort 与工具集范围复核 #7509 和 #7683。复用 #9558 的结构化输出和 #8381 的旧型号缓存价。下一批从 `22a447a4b` 继续，按 PR、首父净补丁摘要和重开条件复用本次决定。

@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "project_baseline": "e7a75ea696d57660a9178c4cc55f88635e4e08ac",
+  "upstream_base": "eb78a3370021d777dba47b3c5774e8165c49eea3",
+  "upstream_head": "22a447a4b238a3bddcb7966554796707e962bed0",
+  "upstream_commit_count": 4,
+  "upstream_first_parent_count": 1,
+  "upstream_range_diff_sha256": "9f004d4ad156f2438223c00d8db9c07fdc5ed8e5a112458e8dd33ddf8e2983fe",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261221-followup2/UPSTREAM_PRS.json",
+      "sha256": "f98c3ff3e31ea2242fb0d81c61055dad4d2f2b502e4c53b6d22176801fa0653d"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261219/UPSTREAM_PRS.json",
+      "sha256": "6077beb60e011b3adebd5bdff4db21fe5ff092c497a0e5366bbcf8a3490bbe8b"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-20261115/UPSTREAM_PRS.json",
+      "sha256": "bff83d0d7a14827b826185391fcf69116338ae9197a680686df7ee3c1fe5dd04"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261112/UPSTREAM_PRS.json",
+      "sha256": "1597dea10b1d9361a8d49f59bfafee7a981968100d579ad8f7fddf9386386efa"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 7509,
+      "required_by": 9624,
+      "merge_sha": "4318a63bd886b1a64c49015979c61bf34eca19ff",
+      "previous_diff_sha256": "a2e32e08bb8af3c2d0ffb016ed81d9015e7210e08023e3cb3d5d68e3e44bff84",
+      "previous_decision": "docs/reviews/upstream-deferred-20261115/UPSTREAM_PRS.json",
+      "scope": "补齐本批 OpenCode 复用的 Opus 5.5 模板。沿用已交付的定价、签名和 Codex 元数据，不重做 GPT 目录。",
+      "scope_complete": true,
+      "capability_complete": true,
+      "diff_review_closed": true,
+      "current_owners": [
+        "frontend/src/features/keys/presentation/resolvers/openCodeModelCatalogs.ts",
+        "frontend/src/features/keys/__tests__/openCodeConfigResolver.spec.ts"
+      ],
+      "reopen_when": "对应导出模板或 Bedrock 与工具集契约变化，或出现具体回归。"
+    },
+    {
+      "pr": 7683,
+      "required_by": 9624,
+      "merge_sha": "dd6cb410e6db51b5c5662f4edce562b3b68c271b",
+      "previous_diff_sha256": "dea1f6ac4b79326d16702ca46aad192d6a2a7d15551f894f56f463a4dda7a7f3",
+      "previous_decision": "docs/reviews/upstream-deferred-20261115/UPSTREAM_PRS.json",
+      "scope": "仅补齐本批共用的 Sonnet 5.5 全局配置、InvokeModel effort、稳定工具集过滤及原生 OpenCode 模板。沿用 #9558 的 schema 内联、#8381 的缓存价和原 between_tools 行为。",
+      "scope_complete": true,
+      "capability_complete": true,
+      "diff_review_closed": true,
+      "current_owners": [
+        "backend/internal/application/gateway/bedrock_request.go",
+        "backend/internal/application/gateway/gateway_claude55_policy.go",
+        "backend/internal/application/gateway/gateway_claude56_test.go",
+        "frontend/src/features/keys/presentation/resolvers/openCodeModelCatalogs.ts"
+      ],
+      "reopen_when": "对应导出模板或 Bedrock 与工具集契约变化，或出现具体回归。"
+    }
+  ],
+  "counts": {
+    "optimized": 1
+  },
+  "entries": [
+    {
+      "pr": 9624,
+      "merge_sha": "22a447a4b238a3bddcb7966554796707e962bed0",
+      "title": "Merge pull request #9624 from AAirLin/codex/claude-5-6-models-pricing",
+      "diff_sha256": "9f004d4ad156f2438223c00d8db9c07fdc5ed8e5a112458e8dd33ddf8e2983fe",
+      "files": [
+        "backend/internal/domain/constants.go",
+        "backend/internal/domain/constants_test.go",
+        "backend/internal/pkg/apicompat/anthropic_responses_test.go",
+        "backend/internal/pkg/apicompat/anthropic_to_responses_response.go",
+        "backend/internal/pkg/apicompat/responses_to_anthropic_request.go",
+        "backend/internal/pkg/claude/constants.go",
+        "backend/internal/pkg/claude/constants_model_test.go",
+        "backend/internal/pkg/claude/effort_catalog.go",
+        "backend/internal/pkg/claude/effort_catalog_test.go",
+        "backend/internal/pkg/claude/sampling.go",
+        "backend/internal/pkg/claude/sampling_test.go",
+        "backend/internal/service/account_test_service_payload_test.go",
+        "backend/internal/service/bedrock_request.go",
+        "backend/internal/service/bedrock_request_test.go",
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/billing_service_test.go",
+        "backend/internal/service/gateway_anthropic_apikey_passthrough_test.go",
+        "backend/internal/service/gateway_claude_oauth_body.go",
+        "backend/internal/service/gateway_request.go",
+        "backend/internal/service/gateway_request_json_equivalence_test.go",
+        "backend/internal/service/gateway_request_json_legacy_test.go",
+        "backend/internal/service/gateway_request_test.go",
+        "backend/internal/service/gateway_sonnet55_toolset_beta_test.go",
+        "backend/internal/service/gateway_upstream_request.go",
+        "backend/internal/service/openai_codex_models_service.go",
+        "backend/internal/service/openai_codex_models_service_test.go",
+        "backend/internal/service/pricing_service.go",
+        "backend/internal/service/pricing_service_test.go",
+        "backend/resources/model-pricing/model_prices_and_context_window.json",
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml",
+        "frontend/src/components/account/AccountStatusIndicator.vue",
+        "frontend/src/components/account/__tests__/AccountStatusIndicator.spec.ts",
+        "frontend/src/components/keys/UseKeyModal.vue",
+        "frontend/src/components/keys/__tests__/UseKeyModal.spec.ts",
+        "frontend/src/composables/__tests__/useModelWhitelist.spec.ts",
+        "frontend/src/composables/useModelWhitelist.ts"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/shared/claude/constants.go",
+        "backend/internal/shared/claude/effort_catalog.go",
+        "backend/internal/shared/claude/sampling.go",
+        "backend/internal/shared/apicompat/responses_to_anthropic_request.go",
+        "backend/internal/shared/apicompat/anthropic_to_responses_response.go",
+        "backend/internal/application/routing/gateway_claude55_policy.go",
+        "backend/internal/application/gateway/gateway_claude55_policy.go",
+        "backend/internal/application/gateway/gateway_claude_oauth_body.go",
+        "backend/internal/application/gateway/gateway_upstream_request.go",
+        "backend/internal/application/gateway/gateway_count_tokens.go",
+        "backend/internal/application/gateway/gateway_anthropic_passthrough.go",
+        "backend/internal/application/gateway/openai_gateway_messages_anthropic_native.go",
+        "backend/internal/application/gateway/gateway_bedrock.go",
+        "backend/internal/application/gateway/bedrock_request.go",
+        "backend/internal/domain/constants.go",
+        "backend/internal/modules/modelcatalog/fallback.go",
+        "backend/scripts/update-model-catalog.py",
+        "backend/resources/model-pricing/model_prices_and_context_window.json",
+        "backend/internal/application/billing/pricing_service.go",
+        "backend/internal/application/billing/pricing_model_family.go",
+        "backend/internal/application/billing/pricing_claude55.go",
+        "backend/internal/application/billing/pricing_antigravity_aliases.go",
+        "backend/internal/application/billing/billing_service_pricing.go",
+        "frontend/src/features/admin-accounts/presentation/composables/useModelWhitelist.ts",
+        "frontend/src/features/admin-accounts/presentation/widgets/AccountStatusIndicator.vue",
+        "frontend/src/features/keys/presentation/resolvers/openCodeModelCatalogs.ts",
+        "frontend/pnpm-workspace.yaml",
+        "frontend/pnpm-lock.yaml"
+      ],
+      "decision": "接入 Opus/Sonnet 5.6 的模型发现、别名、五档 effort、签名历史、采样与工具限制、Bedrock 配置、价卡与两级回退、前端导出和 parse5 8.1.1。复用单次只读校验、签名回放、渠道优先级和可靠结算。只在最终出站边界过滤冲突 beta，保留显式配置和旧模型边界。",
+      "evidence": "TestClaude56CatalogAndPolicyBoundaries, TestClaude56NativeAndResponses, TestClaudeAliasesValidateBeforeCredentialsAcrossEntrypoints, TestClaudeBufferedBridgesRetainFragmentedSignaturesAndUsage, TestClaudeStreamSignedReplayAndTerminalConsistency, TestClaude56CodexMetadata, TestClaude56BedrockProfileAndCompat, TestClaude56ToolsetBetaAcrossBuilders, TestClaude56PriceSourcesAndFast, TestClaude56CatalogIsolationAndSpecificPrices, BenchmarkClaude56ValidationLargeHistory, openCodeConfigResolver.spec.ts, useModelWhitelist.spec.ts, AccountStatusIndicator.spec.ts, README.md",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "净补丁、官方型号或价格、采样与签名、Bedrock 配置、计费优先级、依赖修复范围变化，或同库升级与协议测试出现回归时重开。"
+    }
+  ]
+}
