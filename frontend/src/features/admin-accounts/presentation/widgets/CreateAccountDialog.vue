@@ -375,6 +375,7 @@ const syncPreviewCredentials = computed(() => {
     platform: form.platform,
     type: form.type,
     base_url: apiKeyBaseUrl.value || undefined,
+    ...(form.platform === 'multimodal' && { media_protocol: mediaProtocol.value }),
     api_key: apiKeyValue.value
   }
 })
@@ -1259,8 +1260,8 @@ const handleSubmit = async () => {
     base_url: apiKeyBaseUrl.value.trim() || defaultBaseUrl,
     api_key: apiKeyValue.value.trim()
     }
-  if (form.platform === 'multimodal' && mediaProtocol.value === 'ark') {
-    credentials.media_protocol = 'ark'
+  if (form.platform === 'multimodal' && mediaProtocol.value !== 'relay') {
+    credentials.media_protocol = mediaProtocol.value
   }
   applyCreateCNProviderCredentials(credentials, {
     platform: form.platform, ollamaCloudAccountMode: ollamaCloudAccountMode.value, cnAccountMode: cnAccountMode.value, cnAPIProtocol: cnAPIProtocol.value,

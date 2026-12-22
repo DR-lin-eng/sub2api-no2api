@@ -592,7 +592,7 @@ func normalizeCustomModelConfig(modelName string, capabilities []string, videoAP
 	videoAPIType = strings.ToLower(strings.TrimSpace(videoAPIType))
 	if _, hasVideo := seen["video"]; !hasVideo {
 		videoAPIType = ""
-	} else if videoAPIType != "" && videoAPIType != "grok" && videoAPIType != "agnes" && videoAPIType != "multimodal" {
+	} else if videoAPIType != "" && videoAPIType != "grok" && videoAPIType != "agnes" && videoAPIType != "multimodal" && videoAPIType != domain.ThirdPartyVideoProtocol {
 		return "", nil, "", domain.ErrCustomModelConfigInvalid
 	}
 	return modelName, normalized, videoAPIType, nil

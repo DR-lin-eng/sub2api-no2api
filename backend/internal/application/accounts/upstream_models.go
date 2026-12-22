@@ -459,6 +459,9 @@ func (s *AccountTestService) buildMultimodalUpstreamModelsRequest(ctx context.Co
 		return nil, newUpstreamModelSyncConfigError("Invalid multimodal base URL", err)
 	}
 
+	if account.IsThirdPartyVideoProvider() {
+		ctx = accounttransport.WithHTTPUpstreamRedirectsDisabled(ctx)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, gatewayprotocol.BuildOpenAIModelsURL(normalizedBaseURL), nil)
 	if err != nil {
 		return nil, newUpstreamModelSyncConfigError("Invalid multimodal model list URL", err)

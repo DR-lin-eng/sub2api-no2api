@@ -243,6 +243,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 		return nil, err
 	}
 	arkNative := IsMultimodalArkNativeTask(c)
+	thirdPartyVideo := route.driver != nil && route.driver.Name() == mediaprotocol.ThirdPartyVideo
 	if arkNative {
 		if err := requireArkNativeDriver(route.driver); err != nil {
 			return nil, err
@@ -275,7 +276,10 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 		if err != nil {
 			return nil, err
 		}
-		if videoReq.SeedanceModel != "" {
+		if thirdPartyVideo && videoHold != nil && (videoHold.DurationSeconds != videoReq.DurationSeconds || videoHold.Resolution != videoReq.Resolution) {
+			return nil, fmt.Errorf("video request does not match the reserved price")
+		}
+		if videoReq.SeedanceModel != "" || thirdPartyVideo {
 			requestInfo.Resolution = videoReq.Resolution
 			requestInfo.DurationSeconds = videoReq.DurationSeconds
 		}
@@ -360,6 +364,12 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 		if err != nil {
 			return nil, err
 		}
+		if thirdPartyVideo {
+			body, err = scopeVideoRequestID(c, account.ID, body)
+			if err != nil {
+				return nil, err
+			}
+		}
 		contentType = "application/json"
 	}
 	token, _, err := s.InternalGetRequestCredential(ctx, c, account)
@@ -407,14 +417,13 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	}
 	account.ApplyHeaderOverridesWithContext(ctx, upstreamReq.Header)
 
-	proxyURL := ""
-	if account.ProxyID != nil && account.Proxy != nil {
-		proxyURL = account.Proxy.URL()
-	}
 	upstreamStart := time.Now()
-	resp, err := accounttransport.DoAccountHTTPUpstream(s.httpUpstream, upstreamReq, proxyURL, account)
+	resp, task, err := s.doMultimodalRequest(c, upstreamReq, account, route, endpoint, body)
 	ops.SetOpsLatencyMs(c, domain.OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 	if err != nil {
+		if thirdPartyVideo {
+			return nil, err
+		}
 		if route.driver != nil && endpoint.IsGenerationRequest() {
 			// A native task may already have been accepted. Its outcome is
 			// unknown and the submission has no upstream idempotency key.
@@ -472,7 +481,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 			imageSSEUsage = &usage
 			responseContentType = "application/json"
 		}
-	} else {
+	} else if !thirdPartyVideo {
 		respBody, err = gatewayprotocol.ReadUpstreamResponseBody(resp.Body, s.cfg, c, func(c *gin.Context) {
 			writeMultimodalMediaErrorResponse(c, http.StatusBadGateway, "upstream_error", "Upstream response too large")
 		})
@@ -490,11 +499,12 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 			}
 			responseContentType = "application/json"
 		} else {
-			var task mediaprotocol.Task
-			arkNativeUpstream = respBody
-			task, err = route.driver.DecodeTask(endpoint, respBody, route.rawID)
-			if err != nil {
-				return nil, err
+			if !thirdPartyVideo {
+				arkNativeUpstream = respBody
+				task, err = route.driver.DecodeTask(endpoint, respBody, route.rawID)
+				if err != nil {
+					return nil, err
+				}
 			}
 			respBody, err = nativeVideoResponse(route.driver, account.ID, task, c)
 			if err != nil {
@@ -502,7 +512,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 			}
 			responseContentType = "application/json"
 			if endpoint == mediaprotocol.VideoContent {
-				return s.deliverNativeVideo(ctx, c, account, requestID, task, respBody, startTime)
+				return s.deliverNativeVideo(ctx, c, account, route.driver, requestID, task, respBody, startTime)
 			}
 		}
 		body = originalBody
@@ -510,7 +520,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	if endpoint.IsVideoGenerationRequest() || endpoint == mediaprotocol.VideoStatus {
 		respBody = RenderMultimodalVideoResponse(endpoint, requestInfo, body, respBody)
 	}
-	if endpoint == mediaprotocol.VideoStatus {
+	if endpoint == mediaprotocol.VideoStatus && route.driver == nil {
 		respBody = rewriteMultimodalVideoContentURLs(respBody, requestID, multimodalMediaContentProxyURL(c, requestID))
 	}
 	// 视频两段式计费必须在写回响应前完成：创建阶段绑定冻结记录并回显冻结金额，
@@ -578,7 +588,9 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	} else {
 		writeMultimodalMediaResponse(c, resp.StatusCode, responseContentType, respBody, resp.Header, s.responseHeaderFilter)
 	}
-	return multimodalMediaForwardResult(requestIDHeader, upstreamModel, requestInfo, usage, resp.Header, startTime, clientWantsStream, firstTokenMs), nil
+	result := multimodalMediaForwardResult(requestIDHeader, upstreamModel, requestInfo, usage, resp.Header, startTime, clientWantsStream, firstTokenMs)
+	result.ThirdPartyVideo = thirdPartyVideo
+	return result, nil
 }
 
 func multimodalMediaForwardResult(requestID, upstreamModel string, requestInfo grokupstream.GrokMediaRequestInfo, usage multimodalMediaUsageMetadata, header http.Header, startTime time.Time, stream bool, firstTokenMs *int) *domain.OpenAIForwardResult {

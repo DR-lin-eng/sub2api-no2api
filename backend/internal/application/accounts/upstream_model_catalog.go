@@ -2,8 +2,11 @@ package accounts
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
@@ -58,6 +61,24 @@ func (s *AccountTestService) FetchUpstreamModelCatalog(ctx context.Context, acco
 	ids, err := s.fetchUpstreamSupportedModels(context.WithValue(ctx, modelCatalogCaptureKey{}, capture), account)
 	if err != nil {
 		return nil, err
+	}
+	if account.IsThirdPartyVideoProvider() {
+		// Mixed catalogs may explicitly advertise text or image outputs. Keep
+		// unannotated IDs (including opaque aliases) for operator selection.
+		ids = slices.DeleteFunc(ids, func(id string) bool {
+			var outputs []string
+			if raw := capture.metadata[id]["output_modalities"]; len(raw) == 0 || json.Unmarshal(raw, &outputs) != nil || len(outputs) == 0 {
+				return false
+			}
+			if slices.ContainsFunc(outputs, func(v string) bool { return strings.EqualFold(strings.TrimSpace(v), "video") }) {
+				return false
+			}
+			delete(capture.metadata, id)
+			return true
+		})
+		if len(ids) == 0 {
+			return nil, newUpstreamModelSyncUpstreamError("Video provider returned no video models", nil)
+		}
 	}
 	catalog := &modelcatalog.Catalog{Models: ids, Metadata: capture.metadata, DiscoveryScope: capture.scope}
 	if _, err := catalog.Snapshot("upstream", time.Now()); err != nil {

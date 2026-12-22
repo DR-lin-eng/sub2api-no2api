@@ -25,7 +25,7 @@ export default {
           command_code: 'Access Claude, GPT and open models through the Command Code Provider API.',
           cline: 'Access multiple model families through the Cline API (Chat Completions).',
           typesafe: 'Use the Jev decision model through TypeSafe.',
-          multimodal: 'Connect custom image and video generation models.',
+          multimodal: 'Connect image models and third-party video providers.',
         },
     },
     // Dashboard

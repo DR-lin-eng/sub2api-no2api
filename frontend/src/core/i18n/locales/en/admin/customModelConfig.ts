@@ -164,7 +164,9 @@ export default {
       label: 'Video API Type',
       autoDetect: 'Auto Detect',
       grok: 'Grok Video',
-      agnes: 'Agnes Video'
+      agnes: 'Agnes Video',
+      multimodal: 'Multimodal account',
+      thirdPartyVideo: 'Third-party video provider'
     },
     videoApiTypeHint: 'Select the API interface type for this video model',
     mediaLimits: {

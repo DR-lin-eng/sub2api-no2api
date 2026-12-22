@@ -1,5 +1,5 @@
 <template>
-  <div class="command-bar">
+  <div class="command-bar" :class="{ 'command-bar--video': selectedModeId === 'video' }">
     <!-- Left: Studio / Gallery & Session history menu -->
     <div class="relative inline-block shrink-0">
       <button
@@ -79,7 +79,7 @@
     </div>
 
     <!-- Right: Unified Model Switcher (auto-switches mode when selecting an image/video/chat model) -->
-    <div v-if="modelValue === 'studio'" class="ml-auto shrink-0">
+    <div v-if="modelValue === 'studio'" class="command-bar__model ml-auto shrink-0">
       <MediaStudioModelMenu
         :selected-mode-id="selectedModeId"
         :selected-group-id="selectedGroupId"
@@ -274,5 +274,31 @@ onBeforeUnmount(() => {
 .command-bar__badge {
   @apply inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-gray-100 px-1.5 text-[11px] font-medium text-gray-500;
   @apply dark:bg-dark-800 dark:text-gray-400;
+}
+
+@media (max-width: 639px) {
+  .command-bar--video {
+    @apply z-20 flex-nowrap gap-1.5 rounded-xl bg-gray-50/95 py-1 backdrop-blur dark:bg-dark-950/95;
+  }
+
+  .command-bar--video .command-bar__trigger {
+    @apply gap-1 px-2;
+  }
+
+  .command-bar--video .command-bar__trigger span {
+    @apply sr-only;
+  }
+
+  .command-bar--video .command-bar__mode-tab {
+    @apply gap-1 px-2;
+  }
+
+  .command-bar--video .command-bar__model {
+    @apply min-w-0 shrink;
+  }
+
+  .command-bar--video :deep(.ms-model-trigger) {
+    @apply max-w-full px-2;
+  }
 }
 </style>

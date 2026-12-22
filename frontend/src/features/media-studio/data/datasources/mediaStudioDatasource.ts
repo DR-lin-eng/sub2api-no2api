@@ -66,6 +66,14 @@ export interface MediaStudioModel {
 
 // 模型配置里的媒体限制原始结构；缺省字段表示「未配置」，由前端回退默认值。
 export interface MediaStudioModelLimits {
+  video_provider?: {
+    reference_urls_only: boolean
+    min_images: number
+    no_video_reference: boolean
+    min_duration: number
+    max_duration: number
+    resolution: string
+  }
   allow_upload?: boolean
   file_types?: MediaStudioMediaType[]
   max_files?: Partial<Record<MediaStudioMediaType, number>>
@@ -76,6 +84,10 @@ export interface MediaStudioModelLimits {
 // 归一化后的限制：所有字段都有值，便于渲染与校验直接使用。
 export interface MediaStudioResolvedLimits {
   videoResolutions?: MediaStudioVideoResolution[]
+  referenceURLsOnly?: boolean
+  minImages?: number
+  fixedResolution?: MediaStudioVideoResolution
+  invalidDuration?: boolean
   configured: boolean
   allowUpload: boolean
   fileTypes: MediaStudioMediaType[]
@@ -144,6 +156,19 @@ export function resolveMediaStudioModelLimits(
   const max = Number(limits.duration?.max)
   if (Number.isFinite(min) && Number.isFinite(max) && min >= 1 && max >= min) {
     resolved.duration = { min: Math.trunc(min), max: Math.trunc(max) }
+  }
+  const provider = limits.video_provider
+  if (provider?.reference_urls_only) {
+    resolved.referenceURLsOnly = true
+    resolved.minImages = positiveInteger(provider.min_images, 0)
+    if (provider.no_video_reference) resolved.maxFiles.video = 0
+    if (provider.resolution === '480p' || provider.resolution === '720p' || provider.resolution === '1080p') {
+      resolved.fixedResolution = provider.resolution
+    }
+    const lower = Math.max(resolved.duration.min, positiveInteger(provider.min_duration, 1))
+    const upper = Math.min(30, positiveInteger(provider.max_duration, 15), limits.duration ? resolved.duration.max : 30)
+    if (lower > upper) resolved.invalidDuration = true
+    else resolved.duration = { min: lower, max: upper }
   }
   return resolved
 }

@@ -88,6 +88,7 @@ func TestGatewayRoutesRejectDuplicateModelsBeforeHandlers(t *testing.T) {
 		"/v1/chat/completions", "/chat/completions", "/v1/messages", "/v1/messages/count_tokens",
 		"/v1/embeddings", "/embeddings", "/v1/decisions", "/decisions", "/v1/images/generations", "/images/edits", "/v1/live",
 		"/live", "/v1/realtime/calls", "/realtime/calls", "/backend-api/codex/realtime/calls",
+		"/v1/videos", "/videos",
 	} {
 		for _, body := range []string{
 			`{"model":"gpt-5.6-luna","model":"gpt-6-astra"}`,
@@ -264,6 +265,24 @@ func TestGatewayRoutesDecisionsRejectNonOpenAIGroup(t *testing.T) {
 
 		require.Equal(t, http.StatusNotFound, w.Code, "path=%s", path)
 		require.Contains(t, w.Body.String(), "Decisions API is not supported for this platform")
+	}
+}
+
+func TestThirdPartyVideoPathsOnlyReachMultimodalGroups(t *testing.T) {
+	for _, path := range []string{"/videos", "/v1/videos"} {
+		require.Equal(t, compositeRouteEndpointForPath("/v1/videos/generations"), compositeRouteEndpointForPath(path))
+		for _, platform := range []string{service.PlatformMultimodal, service.PlatformGrok, service.PlatformOpenAI} {
+			router := newGatewayRoutesTestRouter(platform)
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"model":"movie","prompt":"waves"}`))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if platform == service.PlatformMultimodal {
+				require.NotEqual(t, http.StatusNotFound, w.Code)
+			} else {
+				require.Equal(t, http.StatusNotFound, w.Code)
+			}
+		}
 	}
 }
 

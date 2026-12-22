@@ -177,6 +177,18 @@ export default {
         audio: 'Audio',
         chat: 'Image'
       },
+      link: {
+        kind: 'Reference type',
+        placeholder: 'Paste a public media URL',
+        add: 'Add link',
+        remove: 'Remove reference',
+        hint: 'This third-party video provider accepts public media URLs only. Added links are sent with your prompt.',
+        invalid: 'Enter a public HTTP or HTTPS URL without a username or password.',
+        duplicate: 'This link has already been added.',
+        minImages: 'This model requires at least {count} reference images.',
+        incompatible: 'Remove local files or references that exceed the model limits, then add public URLs.',
+        invalidDuration: 'The model duration conflicts with the group limits. Choose another model.'
+      },
       upload: {
         addHint: 'Add reference files (image / video / audio)',
         arkHint: 'Add an image or WAV/MP3 audio. For video references, send an HTTPS URL through the API.',

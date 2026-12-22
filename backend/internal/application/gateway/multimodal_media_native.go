@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
@@ -22,6 +23,14 @@ type multimodalUpstream struct {
 	driver mediaprotocol.Driver
 	url    string
 	rawID  string
+}
+
+func (s *OpenAIGatewayService) doMultimodalRequest(c *gin.Context, req *http.Request, account *domain.Account, route multimodalUpstream, op mediaprotocol.Operation, body []byte) (*http.Response, mediaprotocol.Task, error) {
+	if route.driver != nil && route.driver.Name() == mediaprotocol.ThirdPartyVideo {
+		return s.doThirdPartyVideo(c, req, account, route, op, body)
+	}
+	resp, err := accounttransport.DoAccountHTTPUpstream(s.httpUpstream, req, "", account)
+	return resp, mediaprotocol.Task{}, err
 }
 
 func resolveMultimodalUpstream(account *domain.Account, op mediaprotocol.Operation, id string) (multimodalUpstream, error) {
@@ -55,12 +64,15 @@ func encodeNativeMediaRequest(driver mediaprotocol.Driver, op mediaprotocol.Oper
 	if op.IsVideoGenerationRequest() {
 		duration := info.DurationSeconds
 		maxDuration := domain.VideoBillingMaxDurationSeconds
-		if videoReq.SeedanceModel != "" {
+		nativeSeedance := driver.Name() == mediaprotocol.ArkProtocol && videoReq.SeedanceModel != ""
+		if nativeSeedance {
 			maxDuration = mediaprotocol.SeedanceMaxSeconds(videoReq.SeedanceModel)
+		} else if driver.Name() == mediaprotocol.ThirdPartyVideo {
+			maxDuration = mediaprotocol.ThirdPartyVideoMaxSeconds
 		}
 		if value, ok := fields["duration"]; ok {
 			seconds, parseErr := strconv.Atoi(fmt.Sprint(value))
-			if seconds == -1 && videoReq.SeedanceModel != "" {
+			if seconds == -1 && nativeSeedance {
 				// A template cannot enable automatic duration after a fixed hold.
 				requested := gjson.GetBytes(originalBody, "duration")
 				if requested.Type != gjson.Number || requested.Float() != -1 || duration != maxDuration || !gjson.ValidBytes(originalBody) {
@@ -74,7 +86,7 @@ func encodeNativeMediaRequest(driver mediaprotocol.Driver, op mediaprotocol.Oper
 		if raw, ok := fields["resolution"]; ok {
 			value := strings.TrimSpace(fmt.Sprint(raw))
 			tier, valid := domain.ClassifyVideoBillingResolution(value)
-			if videoReq.SeedanceModel != "" && strings.EqualFold(value, mediaprotocol.Seedance4K) {
+			if nativeSeedance && strings.EqualFold(value, mediaprotocol.Seedance4K) {
 				tier, valid = mediaprotocol.Seedance4K, true
 			}
 			if !valid || tier != info.Resolution {
@@ -97,6 +109,9 @@ func nativeVideoResponse(driver mediaprotocol.Driver, accountID int64, task medi
 		return nil, err
 	}
 	payload := map[string]any{"id": id, "status": task.Status}
+	if task.Progress > 0 {
+		payload["progress"] = task.Progress
+	}
 	if task.Seconds > 0 {
 		payload["seconds"] = task.Seconds
 	}
@@ -114,19 +129,27 @@ func nativeVideoResponse(driver mediaprotocol.Driver, accountID int64, task medi
 	}
 	if task.Artifact != "" {
 		payload["url"] = multimodalMediaContentProxyURL(c, id)
+		if driver.Name() == mediaprotocol.ThirdPartyVideo {
+			payload["video_url"] = payload["url"]
+			payload["result_url"] = payload["url"]
+			payload["metadata"] = map[string]any{"url": payload["url"]}
+		}
 	}
 	return json.Marshal(payload)
 }
 
-// For providers returning a signed artifact on the status resource, authorize
-// and settle the status before revealing that URL. Never send the account key
-// to the artifact host.
-func (s *OpenAIGatewayService) deliverNativeVideo(ctx context.Context, c *gin.Context, account *domain.Account, id string, task mediaprotocol.Task, body []byte, start time.Time) (*domain.OpenAIForwardResult, error) {
+// Settle before delivery. The original task protocol, not the account's
+// current configuration, determines whether a signed URL may be disclosed.
+func (s *OpenAIGatewayService) deliverNativeVideo(ctx context.Context, c *gin.Context, account *domain.Account, driver mediaprotocol.Driver, id string, task mediaprotocol.Task, body []byte, start time.Time) (*domain.OpenAIForwardResult, error) {
 	if _, err := s.applyMultimodalVideoBilling(ctx, c, account, mediaprotocol.VideoStatus, id, nil, body); err != nil {
 		return nil, err
 	}
 	if task.Status != "completed" {
 		writeMultimodalMediaErrorResponse(c, http.StatusConflict, "video_not_ready", "Video content is unavailable for a "+task.Status+" task")
+	} else if driver.Name() == mediaprotocol.ThirdPartyVideo {
+		if err := s.proxyGeneratedVideo(ctx, c, account, task.Artifact); err != nil {
+			return nil, err
+		}
 	} else {
 		c.Header("Cache-Control", "private, no-store")
 		// Browser clients can fetch the signed file in a second, credential-free

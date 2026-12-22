@@ -254,6 +254,10 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
   })
 
   // 3. 异步任务轮询与刷新恢复
+  watch([routing.activeModelLimits, resolution], ([limits]) => {
+    if (selectedModeId.value === 'video' && limits.fixedResolution) resolution.value = limits.fixedResolution
+  })
+
   const jobsModule = useMediaStudioJobs({
     conversation: sessionsModule.conversation,
     ownerID,

@@ -237,7 +237,7 @@ function buildAPIKeyCredentials(
   if (account.platform === 'multimodal') {
     const previousProtocol = mediaProtocolFromCredentials(currentCredentials)
     const nextProtocol = context.mediaProtocol.value
-    if (previousProtocol === 'ark' || nextProtocol === 'ark') {
+    if (previousProtocol !== 'relay' || nextProtocol !== 'relay') {
       if (!context.editApiKey.value.trim() && changedMediaOrigin(currentCredentials.base_url, context.editBaseUrl.value)) {
         context.notifications.showError(context.t('admin.accounts.multimodal.replaceKey'))
         return null

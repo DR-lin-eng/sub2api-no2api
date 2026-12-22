@@ -1,0 +1,111 @@
+//go:build unit
+
+package media
+
+import (
+	"context"
+	"testing"
+
+	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/stretchr/testify/require"
+)
+
+type studioVideoAccounts struct{ ports.AccountRepository }
+
+func (studioVideoAccounts) ListSchedulableByGroupID(context.Context, int64) ([]domain.Account, error) {
+	return []domain.Account{
+		{ID: 1, Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
+			"media_protocol": "third_party_video", "model_mapping": map[string]any{
+				"movie": "provider/movie-24s-gz-2img-720p", "variable": "provider/movie", "hidden": "provider/private",
+				"via-provider": "doubao-seedance-2-6-261215", "dreamina-seedance-2-5-260628": "vendor/opaque-12s-gz-1080p",
+			},
+		}},
+		{ID: 2, Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
+			"media_protocol": "ark", "model_mapping": map[string]any{"native": "doubao-seedance-2-6-261215"},
+		}},
+	}, nil
+}
+
+func TestThirdPartyVideoStudioMixedCatalogAndEstimates(t *testing.T) {
+	cfg := &config.Config{}
+	engine := appbilling.NewBillingService(cfg, nil)
+	engine.SetCNYPricingSource(func() bool { return true })
+	gateway := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{
+		cfg: cfg, billingService: engine, resolver: appbilling.NewModelPricingResolver(nil, engine),
+	})
+	catalog := gatewaycore.NewGatewayService(studioVideoAccounts{},
+		nil, nil, nil, nil, nil, nil, nil, cfg, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+	)
+	perSecond, perTask := .10, .35
+	groups := &mediaStudioGroupRepoStub{groups: []domain.Group{{
+		ID: 3, Platform: domain.PlatformMultimodal, Status: domain.StatusActive, RateMultiplier: 1,
+		ModelAllowlist: domain.GroupRuntimeModelAllowlist{Enabled: true, Models: []string{"movie", "variable", "native", "via-provider", "dreamina-seedance-2-5-260628"}},
+		ModelPricing: []domain.ChannelModelPricing{
+			{Models: []string{"movie"}, BillingMode: domain.BillingModeVideo, Intervals: []domain.PricingInterval{{TierLabel: "720p", PerRequestPrice: &perSecond}}},
+			{Models: []string{"variable"}, BillingMode: domain.BillingModePerRequest, Intervals: []domain.PricingInterval{{TierLabel: "480p", PerRequestPrice: &perTask}}},
+		},
+	}}}
+	keys := identity.NewAPIKeyService(nil, &mediaStudioUserRepoStub{}, groups, &mediaStudioSubRepoStub{}, nil, nil, nil)
+	svc := NewMediaStudioService(&mediaStudioSettingRepoStub{}, groups, keys, nil, gateway, catalog)
+	models, err := svc.ListModels(t.Context(), 1, 3, "video")
+	require.NoError(t, err)
+	byID := map[string]MediaStudioModel{}
+	for _, model := range models {
+		byID[model.ID] = model
+	}
+	require.Len(t, byID, 5)
+	require.NotContains(t, byID, "hidden")
+	require.Equal(t, "第三方视频供应商", byID["movie"].OwnedBy)
+	require.Empty(t, byID["movie"].VideoResolutions)
+	require.Equal(t, map[string]any{
+		"reference_urls_only": true, "min_images": 2, "no_video_reference": false,
+		"min_duration": 24, "max_duration": 24, "resolution": "720p",
+	}, byID["movie"].Limits["video_provider"])
+	require.Empty(t, byID["native"].OwnedBy)
+	require.Empty(t, byID["native"].Limits)
+	require.Contains(t, byID["native"].VideoResolutions, "4k")
+	require.Equal(t, "第三方视频供应商", byID["via-provider"].OwnedBy)
+	require.Empty(t, byID["via-provider"].VideoResolutions)
+	require.Contains(t, byID["via-provider"].Limits, "video_provider")
+	req := MediaStudioCostEstimateRequest{GroupID: 3, MediaType: "video", Model: "movie", Duration: 8}
+	quote, err := svc.EstimateCost(t.Context(), 1, req)
+	require.NoError(t, err)
+	require.InDelta(t, 2.4, quote.Amount, 1e-8)
+	require.Equal(t, 24, quote.DurationSeconds)
+	require.Equal(t, "720p", quote.Resolution)
+	req.Model = "hidden"
+	_, err = svc.EstimateCost(t.Context(), 1, req)
+	require.ErrorIs(t, err, ErrMediaStudioGroupUnavailable)
+	req.Model = "variable"
+	_, err = svc.EstimateCost(t.Context(), 1, req)
+	require.ErrorIs(t, err, ErrMediaStudioGroupRouteInvalid)
+	req.Resolution = "480p"
+	quote, err = svc.EstimateCost(t.Context(), 1, req)
+	require.NoError(t, err)
+	require.InDelta(t, .35, quote.Amount, 1e-8)
+	for _, hasVideo := range []bool{false, true} {
+		req = MediaStudioCostEstimateRequest{GroupID: 3, MediaType: "video", Model: "via-provider", Duration: 20, HasVideoInput: hasVideo}
+		thirdParty, err := svc.EstimateCost(t.Context(), 1, req)
+		require.NoError(t, err)
+		require.Equal(t, "CNY", thirdParty.Currency)
+		require.Equal(t, "720p", thirdParty.Resolution)
+		require.Equal(t, "token", thirdParty.BillingMode)
+		req.Model = "native"
+		native, err := svc.EstimateCost(t.Context(), 1, req)
+		require.NoError(t, err)
+		require.Equal(t, native.Amount, thirdParty.Amount)
+	}
+	req = MediaStudioCostEstimateRequest{GroupID: 3, MediaType: "video", Model: "dreamina-seedance-2-5-260628", Duration: 5}
+	quote, err = svc.EstimateCost(t.Context(), 1, req)
+	require.NoError(t, err)
+	require.Equal(t, "CNY", quote.Currency)
+	require.Equal(t, "token", quote.BillingMode)
+	require.Equal(t, "1080p", quote.Resolution)
+	require.Equal(t, 12, quote.DurationSeconds)
+}

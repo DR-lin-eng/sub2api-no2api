@@ -234,6 +234,42 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     expect(createAccountMock.mock.calls[0][0].credentials).not.toHaveProperty('media_protocol')
   })
 
+  it('creates a video provider without the default relay image and video whitelist', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-multimodal"]').trigger('click')
+    const source = wrapper.get<HTMLSelectElement>('[data-testid="media-provider"]')
+    expect(source.element.value).toBe('relay')
+    await source.setValue('third_party_video')
+    expect(wrapper.get('model-whitelist-selector-stub').isVisible()).toBe(true)
+    await wrapper.get('#create-account-name').setValue('video')
+    await wrapper.get('#create-account-base-url').setValue('https://provider.example/v1')
+    await wrapper.get('#create-account-api-key').setValue('video-key')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock.mock.calls[0][0]).toMatchObject({
+      platform: 'multimodal', type: 'apikey',
+      credentials: { media_protocol: 'third_party_video', base_url: 'https://provider.example/v1', api_key: 'video-key' },
+    })
+    expect(createAccountMock.mock.calls[0][0].credentials.model_mapping).toBeUndefined()
+  })
+
+  it('clears the previous provider key and presets when switching from Seedance to third-party video', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-seedance"]').trigger('click')
+    await wrapper.get('#create-account-api-key').setValue('ark-fixture')
+    await wrapper.get('[data-testid="media-provider"]').setValue('third_party_video')
+    expect(wrapper.get<HTMLInputElement>('#create-account-api-key').element.value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('#create-account-base-url').element.value).toBe('')
+    await wrapper.get('#create-account-name').setValue('movie')
+    await wrapper.get('#create-account-base-url').setValue('https://video.example')
+    await wrapper.get('#create-account-api-key').setValue('video-fixture')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    const credentials = createAccountMock.mock.calls[0][0].credentials
+    expect(credentials).toMatchObject({ media_protocol: 'third_party_video', api_key: 'video-fixture' })
+    expect(credentials.model_mapping).toBeUndefined()
+  })
+
   it('selects Gemini first inside the same open dialog and exposes its own URL and key', async () => {
     const wrapper = mountModal()
     const dialog = wrapper.get('[role="dialog"]').element

@@ -6,6 +6,8 @@
 
 ## 同步规则
 
+多模态账号选择[第三方视频供应商](CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)后，创建预览、单账号同步、批量同步和账号连接测试均使用 `GET /v1/models`。保留完整模型 ID，过滤明确声明不输出视频的条目。没有模态声明时由管理员核对并筛选。连接测试不创建收费任务。
+
 - 复用 `upstream_models.go` 的真实模型查询：OpenAI OAuth 使用 Codex manifest；OpenAI 兼容 API Key 使用 `/models`；Anthropic OAuth、setup-token、API Key、Gemini API Key/受支持 OAuth、Antigravity OAuth/兼容 API Key、Grok OAuth/API Key 及兼容国产渠道使用各自现有适配器。
 - 只将未配置的上游模型新增为 `credentials.model_mapping` 的同名映射。保留已有白名单、别名、自定义映射及其它凭据，不删除上游已移除的旧模型。与单账号白名单编辑器的“同步上游”一致。
 - 保存使用账号行锁和 JSONB 键级合并，保留同步过程中新增的自定义映射。账号凭据、平台、类型或代理在查询后变化时拒绝保存并提示重试，避免把旧上游结果写入新账号配置。
@@ -18,6 +20,6 @@
 
 ## 代码入口与验证
 
-后端用例为 `internal/application/service/upstream_models_batch.go`，持久化为 `internal/infrastructure/repository/account_repo_models.go`，HTTP 入口为 `internal/transport/http/handler/admin/account_models_batch.go`。前端流程归属 `admin-accounts` 的 `useAccountUpstreamModelSync.ts` 和 `UpstreamModelSyncResultsDialog.vue`。
+后端用例为 `internal/application/accounts/upstream_models_batch.go`，持久化为 `internal/infrastructure/repository/account_repo_models.go`，HTTP 入口为 `internal/transport/http/handler/admin/account_models_batch.go`。前端流程归属 `admin-accounts` 的 `useAccountUpstreamModelSync.ts` 和 `UpstreamModelSyncResultsDialog.vue`。
 
 从后端目录运行相关 service、handler/routes 与 repository 测试；从前端目录运行账号 feature 的 Vitest、typecheck、lint 和生产构建。真实 PostgreSQL 测试验证 JSONB 合并、并发凭据变更及 outbox 原子性；Docker 回放对比基线、修改版本及回滚版本的同一批量请求。

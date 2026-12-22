@@ -28,6 +28,7 @@
       v-model:api-key="editApiKey"
       v-model:models="allowedModels"
       :has-mappings="modelMappings.length > 0"
+      @update:protocol="value => { if (value === 'third_party_video') modelRestrictionExpanded = true }"
     />
     <div v-if="isCNAccountPlatform(account.platform)" class="grid gap-3 sm:grid-cols-2">
       <div>
@@ -438,6 +439,7 @@
             :platform="account.type === 'bedrock' ? 'anthropic' : (account?.platform || 'anthropic')"
             :account-id="account.type === 'bedrock' || mediaProtocol === 'ark' ? undefined : account?.id"
             :suggested-models="suggestedModels"
+            :video-provider="account.platform === 'multimodal' && mediaProtocol === 'third_party_video'"
           />
           <p class="text-xs text-gray-500 dark:text-gray-400">
             {{ t('admin.accounts.selectedModels', { count: allowedModels.length }) }}
@@ -661,7 +663,7 @@ const suggestedModels = computed(() =>
   mediaProtocol.value === 'ark' ? seedanceModels(editBaseUrl.value) : undefined
 )
 const requiresMediaKey = computed(() => account.value.platform === 'multimodal' &&
-  (mediaProtocol.value === 'ark' || mediaProtocolFromCredentials(account.value.credentials) === 'ark') &&
+  (mediaProtocol.value !== 'relay' || mediaProtocolFromCredentials(account.value.credentials) !== 'relay') &&
   changedMediaOrigin(account.value.credentials?.base_url, editBaseUrl.value)
 )
 
@@ -681,7 +683,8 @@ watch(
     showEditApiKey.value = false
     showBedrockSecret.value = false
     showBedrockApiKey.value = false
-    modelRestrictionExpanded.value = allowedModels.value.length > 0 || modelMappings.value.length > 0
+    modelRestrictionExpanded.value = mediaProtocol.value === 'third_party_video' ||
+      allowedModels.value.length > 0 || modelMappings.value.length > 0
     antigravityModelsExpanded.value = antigravityModelMappings.value.length > 0
   },
   { immediate: true }

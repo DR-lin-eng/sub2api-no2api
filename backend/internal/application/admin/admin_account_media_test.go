@@ -42,6 +42,25 @@ func TestSeedanceAccountCreateEditAndBulk(t *testing.T) {
 	require.Equal(t, "relay-fixture", updated.GetCredential("api_key"))
 }
 
+func TestThirdPartyVideoAccountCreateEditAndBulk(t *testing.T) {
+	repo := &upstreamBillingProbeAccountRepo{}
+	svc := &adminServiceImpl{accountRepo: repo}
+	const base = "https://video.example/v1"
+	acc, err := svc.CreateAccount(t.Context(), &CreateAccountInput{
+		Name: "Video", Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, SkipDefaultGroupBind: true,
+		Credentials: map[string]any{"media_protocol": "third_party_video", "base_url": base, "api_key": "fixture"},
+	})
+	require.NoError(t, err)
+	updated, err := svc.UpdateAccount(t.Context(), acc.ID, &UpdateAccountInput{Credentials: map[string]any{"base_url": base}})
+	require.NoError(t, err)
+	require.True(t, updated.IsThirdPartyVideoProvider())
+	require.False(t, updated.IsArkMediaAccount())
+	require.Equal(t, "fixture", updated.GetCredential("api_key"))
+	_, err = svc.BulkUpdateAccounts(t.Context(), &gatewaycore.BulkUpdateAccountsInput{AccountIDs: []int64{acc.ID}, Credentials: map[string]any{"base_url": "https://user:pwd@video.example"}})
+	require.Error(t, err)
+	require.Empty(t, repo.bulkUpdates)
+}
+
 func TestSeedanceAccountRejectsInvalidSettings(t *testing.T) {
 	for _, credentials := range []map[string]any{
 		{"media_protocol": "unknown"},

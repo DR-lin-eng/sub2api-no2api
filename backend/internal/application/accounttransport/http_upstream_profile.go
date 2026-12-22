@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
@@ -25,6 +26,7 @@ type httpUpstreamDisableRedirectsContextKey struct{}
 type httpUpstreamPublicDestinationContextKey struct{}
 
 type httpUpstreamPublicUploadContextKey struct{}
+type httpUpstreamPublicVideoContextKey struct{}
 
 type openAIStreamSchedulingContextKey struct{}
 
@@ -81,6 +83,19 @@ func WithHTTPUpstreamPublicDestination(ctx context.Context) context.Context {
 
 func HTTPUpstreamPublicDestination(ctx context.Context) bool {
 	return ctx != nil && ctx.Value(httpUpstreamPublicDestinationContextKey{}) == true
+}
+
+// PublicVideoDownloadTimeout bounds the complete video transfer, including
+// redirects. Keep the shorter image download budget for other callers.
+const PublicVideoDownloadTimeout = 2 * time.Minute
+
+func WithPublicVideoDownload(ctx context.Context) context.Context {
+	ctx = WithHTTPUpstreamPublicDestination(WithHTTPUpstreamRedirectsDisabled(ctx))
+	return context.WithValue(ctx, httpUpstreamPublicVideoContextKey{}, true)
+}
+
+func IsPublicVideoDownload(ctx context.Context) bool {
+	return ctx != nil && ctx.Value(httpUpstreamPublicVideoContextKey{}) == true
 }
 
 // WithHTTPUpstreamPublicUpload marks a bounded PUT to an upstream-issued HTTPS

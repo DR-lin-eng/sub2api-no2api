@@ -10,6 +10,8 @@
 
 `scheduler_cache*.go` 分离快照发布、候选索引、Lua 脚本、账号编解码和分批写入。`ops_runtime_cache.go` 与 `ops_recent_logs.go` 负责运维租约、报表时间、连接统计和最近 500 条日志的读写。
 
+`usage_billing_video.go` 在冻结记录里保留完整的网关视频任务号。核对 `usage_logs.request_id` 时，64 字符以内直接使用任务号，更长的任务号使用其完整 UTF-8 字节的 SHA-256 小写十六进制值。超长请求路径中的任务号按 `{task_id}` 记录。查询归属、结算和重试始终按冻结记录处理。
+
 `user_group_rate_repo.go` 在资料更新时使用调用者的 Ent 事务，单独更新时自行提交。迁移 388 把用户倍率变更和主次分组的定价变化写入现有鉴权缓存失效事件表。
 
 `gateway_cache_integrity.go` 保存第一方 OAuth integrity 状态的共享读取与 Lua 原子 expected-state CAS。

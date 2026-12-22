@@ -25,7 +25,7 @@ export default {
           command_code: '通过 Command Code Provider API 接入 Claude、GPT 与开源模型。',
           cline: '通过 Cline API（Chat Completions）接入多个模型系列。',
           typesafe: '通过 TypeSafe 接入 Jev 决策模型。',
-          multimodal: '接入自定义图像和视频生成模型。',
+          multimodal: '接入图像和视频模型，支持第三方视频供应商。',
         },
     },
     // Dashboard

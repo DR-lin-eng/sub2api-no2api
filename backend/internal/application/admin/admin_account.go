@@ -952,7 +952,10 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 	}
 	previousTierEndpoint := account.GetCredential("base_url")
-	wasArk := account.IsArkMediaAccount()
+	var previousMediaProtocol string
+	if account.IsArkMediaAccount() || account.IsThirdPartyVideoProvider() {
+		previousMediaProtocol = account.GetCredential("media_protocol")
+	}
 	previousProbeIdentity := UpstreamBillingProbeIdentity(account)
 	previousOllamaUsageIdentity := OllamaCloudUsageIdentity(account)
 	// 安全/身份不变量(影子账号):通用更新路径被 edit/re-auth/refresh/batch 共用,
@@ -999,8 +1002,8 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		// 敏感子键采用"incoming 没提供就保留"的合并语义：前端响应已脱敏，
 		// 全对象 PUT 编辑时不会再带回 token，避免覆盖时清空已有凭证。
 		account.Credentials = appaccounts.MergePreservingSensitiveCreds(account.Credentials, input.Credentials)
-		if _, specified := account.Credentials["media_protocol"]; wasArk && !specified {
-			account.Credentials["media_protocol"] = "ark"
+		if _, specified := account.Credentials["media_protocol"]; previousMediaProtocol != "" && !specified {
+			account.Credentials["media_protocol"] = previousMediaProtocol
 		}
 		// 校验并规范化请求头覆写配置（header 名小写化、格式检查）
 		if err := appaccounts.NormalizeHeaderOverrideCredentials(account.Credentials); err != nil {

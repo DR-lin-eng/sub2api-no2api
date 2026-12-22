@@ -99,7 +99,16 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 	}
 
 	// Get available models from account configurations for the selected group platform.
-	availableModels := h.gatewayService.GetAvailableModels(c.Request.Context(), groupID, platform)
+	availableModels, videoSources := h.gatewayService.GetAvailableModelsWithVideoSources(c.Request.Context(), groupID, platform)
+	if platform == domain.PlatformMultimodal && availableModels != nil {
+		if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
+			availableModels = apiKey.Group.ModelAllowlist.FilterForListing(availableModels)
+		} else if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
+			availableModels = filterModelsByCustomList(availableModels, nil, apiKey.Group.ModelsListConfig.Models)
+		}
+		writeModelsWithVideoSources(c, filter.FilterIDs(availableModels), platform, true, videoSources)
+		return
+	}
 	if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
 		source := modelListingSource(platform, availableModels, defaultModelIDsForPlatform(platform))
 		writeAllowlistedModelsList(c, platform, filter.FilterIDs(apiKey.Group.ModelAllowlist.FilterForListing(source)))
@@ -170,7 +179,7 @@ func (h *GatewayHandler) apiKeyBindingsAvailableModels(ctx context.Context, bind
 				catalog, _ := h.gatewayService.GroupModelCatalog(ctx, &groupID)
 				var linked bool
 				groupModels, linked = catalog[group.Platform]
-				if linked && len(groupModels) == 0 && (group.Platform != domain.PlatformOpenAI || groupModels == nil) {
+				if linked && groupModels == nil {
 					groupModels = defaultModelIDsForPlatform(group.Platform)
 				}
 			}
@@ -218,7 +227,7 @@ func (h *GatewayHandler) compositeAvailableModels(ctx context.Context, groupID *
 			continue
 		}
 		platformModels, linked := catalog[platform]
-		if len(platformModels) == 0 && (platform != domain.PlatformOpenAI || platformModels == nil) {
+		if platformModels == nil {
 			if linked {
 				platformModels = defaultModelIDsForPlatform(platform)
 			}
@@ -392,6 +401,10 @@ func writeOpenAIModelsList(c *gin.Context, modelIDs []string, legacyCreatedAt ..
 // not part of the OpenAI default catalogue, so they must not be reported as
 // owned by "openai".
 func writeOpenAIModelsListOwnedBy(c *gin.Context, modelIDs []string, ownedBy string, legacyCreatedAt bool) {
+	writeModelsWithVideoSources(c, modelIDs, ownedBy, legacyCreatedAt, gatewaycore.VideoSources{})
+}
+
+func writeModelsWithVideoSources(c *gin.Context, modelIDs []string, ownedBy string, legacyCreatedAt bool, videoSources gatewaycore.VideoSources) {
 	defaultsByID := make(map[string]openai.Model, len(openai.DefaultModels))
 	for _, model := range openai.DefaultModels {
 		defaultsByID[model.ID] = model
@@ -407,7 +420,10 @@ func writeOpenAIModelsListOwnedBy(c *gin.Context, modelIDs []string, ownedBy str
 	}
 	models := make([]listedModel, 0, len(modelIDs))
 	for _, modelID := range modelIDs {
-		if model, ok := defaultsByID[modelID]; ok {
+		source := ownedBy
+		if _, ok := videoSources.Rules(modelID); ok {
+			source = gatewaycore.ThirdPartyVideoSource
+		} else if model, ok := defaultsByID[modelID]; ok {
 			models = append(models, listedModel{Model: model, CreatedAt: createdAt})
 			continue
 		}
@@ -415,7 +431,7 @@ func writeOpenAIModelsListOwnedBy(c *gin.Context, modelIDs []string, ownedBy str
 			ID:          modelID,
 			Object:      "model",
 			Created:     1704067200,
-			OwnedBy:     ownedBy,
+			OwnedBy:     source,
 			Type:        "model",
 			DisplayName: modelID,
 		}, CreatedAt: createdAt})

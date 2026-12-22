@@ -29,7 +29,7 @@ const (
 // for a token-priced video hold before Ark reports actual usage.
 func EstimateMultimodalVideoCompletionTokens(resolution string, durationSeconds int) int {
 	area := arkVideoTierPixelArea[domain.NormalizeVideoBillingResolutionOrDefault(resolution)]
-	seconds := domain.NormalizeVideoBillingDurationSecondsOrDefault(durationSeconds)
+	seconds := domain.NormalizeMultimodalVideoDuration(durationSeconds)
 	return int(math.Ceil(float64(area*arkVideoTokenEstimateFPS*seconds) / 1024 * arkVideoTokenEstimateMargin))
 }
 

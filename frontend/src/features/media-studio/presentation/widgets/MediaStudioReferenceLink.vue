@@ -1,0 +1,85 @@
+<template>
+  <div class="mb-2 space-y-1.5 rounded-xl bg-gray-50 p-2 dark:bg-dark-800">
+    <div class="flex items-center gap-2">
+      <select v-model="kind" class="input w-auto shrink-0 text-sm" :aria-label="t('mediaStudio.composer.link.kind')">
+        <option v-for="item in limits.enabled" :key="item" :value="item">{{ labels[item] }}</option>
+      </select>
+      <input
+        v-model="link"
+        type="url"
+        maxlength="16384"
+        inputmode="url"
+        autocomplete="off"
+        :placeholder="t('mediaStudio.composer.link.placeholder')"
+        :aria-label="t('mediaStudio.composer.link.placeholder')"
+        class="input min-w-0 flex-1 text-sm"
+        data-testid="video-reference-url"
+        @keydown.enter.prevent="add"
+        @input="error = ''"
+      />
+      <button type="button" class="btn btn-secondary shrink-0 text-xs" :disabled="!link.trim()" @click="add">
+        {{ t('mediaStudio.composer.link.add') }}
+      </button>
+    </div>
+    <p v-if="error" role="alert" class="px-1 text-xs text-red-600 dark:text-red-300">{{ error }}</p>
+    <p v-else class="px-1 text-xs text-gray-500 dark:text-gray-400">{{ t('mediaStudio.composer.link.hint') }}</p>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { MediaStudioMediaType } from '../../data/datasources/mediaStudioDatasource'
+import { makeId } from '../composables/mediaStudioConversation'
+import type { MediaStudioReferenceAttachment, MediaStudioReferenceLimits } from '../composables/useMediaStudioAttachments'
+
+const props = defineProps<{
+  limits: MediaStudioReferenceLimits
+  attachments: MediaStudioReferenceAttachment[]
+}>()
+const emit = defineEmits<{ add: [attachment: MediaStudioReferenceAttachment] }>()
+const { t } = useI18n()
+const labels = computed(() => ({
+  image: t('mediaStudio.composer.attachmentType.image'),
+  video: t('mediaStudio.composer.attachmentType.video'),
+  audio: t('mediaStudio.composer.attachmentType.audio'),
+  chat: t('mediaStudio.composer.attachmentType.chat'),
+}))
+const kind = ref<MediaStudioMediaType>('image')
+const link = ref('')
+const error = ref('')
+watch(() => props.limits.enabled, types => {
+  if (!types.includes(kind.value) && types.length) kind.value = types[0]
+}, { immediate: true })
+
+function add() {
+  const value = link.value.trim()
+  if (!value || !props.limits.enabled.includes(kind.value)) return
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+    if (!/^https?:\/\//i.test(value) || parsed.username || parsed.password || /[#\\\r\n]/.test(value) ||
+      ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) throw new Error()
+  } catch {
+    error.value = t('mediaStudio.composer.link.invalid')
+    return
+  }
+  const existing = props.attachments.filter(item => item.kind === kind.value)
+  if (existing.some(item => item.url === value)) {
+    error.value = t('mediaStudio.composer.link.duplicate')
+    return
+  }
+  const limit = Math.min(9, props.limits.maxFiles[kind.value])
+  if (existing.length >= limit) {
+    error.value = t('mediaStudio.composer.upload.rejections.count', { name: parsed.hostname, limit })
+    return
+  }
+  // Do not load an arbitrary external source in the browser for a preview.
+  emit('add', {
+    id: makeId('media_link'), name: parsed.hostname, kind: kind.value, mimeType: 'text/uri-list',
+    url: value, previewUrl: '', size: 0, status: 'ready', error: '',
+  })
+  link.value = ''
+  error.value = ''
+}
+</script>

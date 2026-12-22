@@ -8,10 +8,32 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPublicVideoDownloadRequiresIsolatedCredentialFreeGET(t *testing.T) {
+	ctx := accounttransport.WithPublicVideoDownload(t.Context())
+	require.True(t, accounttransport.HTTPUpstreamPublicDestination(ctx))
+	require.True(t, accounttransport.HTTPUpstreamRedirectsDisabled(ctx))
+	require.False(t, accounttransport.HTTPUpstreamPublicUpload(ctx))
+	require.False(t, accounttransport.IsPublicVideoDownload(accounttransport.WithHTTPUpstreamPublicDestination(t.Context())))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://media.example/movie.mp4", nil)
+	require.NoError(t, err)
+	req.Header.Set("Range", "bytes=0-120")
+	req.Header.Set("Accept", "video/*")
+	req.Header.Set("Accept-Encoding", "identity")
+	require.NoError(t, validatePublicDestinationMethod(req))
+	for _, header := range []string{"Authorization", "Cookie", "X-API-Key", "Referer", "X-Account-Override"} {
+		req.Header.Set(header, "must not leave gateway")
+		require.Error(t, validatePublicDestinationMethod(req))
+		req.Header.Del(header)
+	}
+	req.Method = http.MethodPost
+	require.Error(t, validatePublicDestinationMethod(req))
+}
 
 func TestPublicImageUploadOnlyAllowsBoundedCredentialFreeHTTPSPut(t *testing.T) {
 	for _, tc := range []struct {

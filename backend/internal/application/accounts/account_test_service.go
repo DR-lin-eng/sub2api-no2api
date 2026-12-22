@@ -253,6 +253,9 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 		return nil
 	}
 
+	if account.IsThirdPartyVideoProvider() {
+		return s.testVideoProviderCatalog(c, account, modelID)
+	}
 	// Route to platform-specific test method
 	if account.IsMultimodal() {
 		return s.testMultimodalConnection(c, account)

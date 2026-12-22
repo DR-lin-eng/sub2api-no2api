@@ -9,6 +9,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSchedulerMetadataThirdPartyVideoProtocol(t *testing.T) {
+	account := domain.Account{Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey,
+		Credentials: map[string]any{"media_protocol": "third_party_video", "base_url": "https://video.example"}}
+	slim := buildSchedulerMetadataAccount(account)
+	require.True(t, slim.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityThirdPartyVideo))
+	require.False(t, slim.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityMultimodalImages))
+	require.Empty(t, slim.GetMultimodalBaseURL())
+	delete(account.Credentials, "media_protocol")
+	legacy := buildSchedulerMetadataAccount(account)
+	require.False(t, legacy.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityThirdPartyVideo))
+	require.True(t, legacy.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityMultimodalImages))
+}
+
 func TestFilterSchedulerCredentialsKeepsSubscriptionPlanType(t *testing.T) {
 	filtered := filterSchedulerCredentials(map[string]any{
 		"plan_type":     "plus",
