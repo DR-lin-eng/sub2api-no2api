@@ -375,6 +375,7 @@ func (s *GatewayService) BuildUpstreamRequestAnthropicAPIKeyPassthrough(
 
 	// 账号级请求头覆写（最终生效，覆盖上面所有来源的同名头）
 	account.ApplyHeaderOverridesWithContext(ctx, req.Header)
+	filterClaudeToolsetBeta(req.Header, body, "")
 
 	return req, body, nil
 }

@@ -72,7 +72,7 @@ pnpm run typecheck
 
 临时不可调度规则的 scope 归一化、旧值解析和可选字段序列化由 `presentation/accountFormPolicy.ts` 维护，创建/编辑 advanced widget 共用该协议；自动范围省略 scope。显式范围须在所有节点升级后启用，详见 [同步与回退边界](../../../../docs/UPSTREAM_SYNC_20261013.md)。
 
-Claude 5.5 的原生白名单、Antigravity 分档模型和映射预设由 `presentation/composables/useModelWhitelist.ts` 维护。同步结果在原 `models` 列表之外可附带 `metadata`；已有列表调用保持兼容。
+Claude 5.5 和 5.6 的原生白名单、Bedrock 映射预设以及 Antigravity 自有分档模型由 `presentation/composables/useModelWhitelist.ts` 维护。同步结果在原 `models` 列表之外可附带 `metadata`；已有列表调用保持兼容。
 
 OpenAI 渠道的默认模型选项由同文件的 `openaiChannelModels` 独立维护，供创建表单、模型下拉和“填充相关模型”共用。平台下拉直接按平台清单生成选项及顺序；未指定平台时继续使用完整的 `allModels` 总目录。调整渠道清单不裁剪总目录，也不自动清理已保存或手动添加的模型。
 

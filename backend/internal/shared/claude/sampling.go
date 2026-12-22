@@ -8,10 +8,11 @@ var temperatureRejectingFamilies = []string{
 }
 
 func RejectsTemperature(model string) bool {
-	if IsOpus55(model) || IsFable52(model) || IsMythos52(model) {
+	id := normalizeEffortModelID(model)
+	switch id {
+	case Opus56, Sonnet56, "claude-opus-5-5", "claude-fable-5-2", "claude-mythos-5-2":
 		return true
 	}
-	id := normalizeEffortModelID(model)
 	for _, family := range temperatureRejectingFamilies {
 		if id == family || strings.HasPrefix(id, family+"-") {
 			return true

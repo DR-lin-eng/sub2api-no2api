@@ -23,4 +23,4 @@ pnpm run typecheck
 
 接入弹窗在首次打开时加载，包含原 PR 的全平台 Codex 和媒体组文本模板。所选密钥、分组模型和网关协议决定实际请求权限。CC Switch 的 provider 配置由 `core/utils/codexAuthConfig.ts` 序列化。见 [PR #273 兼容性与验证](../../../../docs/reviews/key-editor-20261204/README.md)。
 
-OpenCode 原生 Anthropic 导出包含 Fable/Mythos 5.2 的 adaptive 与 effort variants，Antigravity 使用独立的已验证目录。新模型开放时序见 [升级边界](../../../../docs/UPSTREAM_SYNC_20261112.md)。
+OpenCode 原生 Anthropic 导出包含 Fable/Mythos 5.2 和 Opus/Sonnet 5.5、5.6 的自适应思考与五档 effort。5.6 默认 medium，Antigravity 继续使用独立目录。开放时序见 [升级与回退](../../../../docs/reviews/upstream-sync-20261222/README.md)。

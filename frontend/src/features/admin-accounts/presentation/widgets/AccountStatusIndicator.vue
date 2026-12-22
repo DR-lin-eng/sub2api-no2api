@@ -252,6 +252,8 @@ const formatScopeName = (scope: string): string => {
     'claude-opus-4-6': 'COpus46',
     'claude-opus-4-6-thinking': 'COpus46T',
     'claude-opus-4-7': 'COpus47',
+    'claude-opus-5-6': 'COpus56',
+    'claude-sonnet-5-6': 'CSon56',
     'claude-opus-4-8': 'COpus48',
     'claude-opus-5': 'COpus5',
     'claude-sonnet-4-6': 'CSon46',

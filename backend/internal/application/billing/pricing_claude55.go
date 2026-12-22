@@ -5,19 +5,38 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 )
 
-func claude55PricingID(model string) string {
-	switch {
-	case claude.IsOpus55(model):
-		return "claude-opus-5-5"
-	case claude.IsSonnet55(model):
-		return "claude-sonnet-5-5"
-	case claude.IsHaiku55(model):
-		return "claude-haiku-5-5"
+// Keep a missing minor version out of the broad family matcher. A stale
+// remote snapshot may contain only a custom rate for an older version.
+func signedClaudeFallback(id string) *LiteLLMModelPricing {
+	switch id {
+	case "claude-fable-5-2", "claude-mythos-5-2":
+		return claude52FallbackPricing
+	case claude.Opus56:
+		return claudeOpus56Fallback
+	case claude.Sonnet56:
+		return claudeSonnet56Fallback
 	}
-	return ""
+	return nil // 5.5 uses the existing BillingService fallback.
+}
+
+// https://platform.claude.com/docs/en/about-claude/pricing
+var claudeOpus56Fallback = &LiteLLMModelPricing{
+	InputCostPerToken: 4e-6, OutputCostPerToken: 20e-6,
+	CacheCreationInputTokenCost: 5e-6, CacheCreationInputTokenCostAbove1hr: 8e-6, CacheReadInputTokenCost: .2e-6,
+	InputCostPerTokenPriority: 8e-6, OutputCostPerTokenPriority: 40e-6,
+	CacheCreationInputTokenCostPriority: 10e-6, CacheReadInputTokenCostPriority: .4e-6,
+	LiteLLMProvider: "anthropic", Mode: "chat", SupportsPromptCaching: true,
+}
+
+var claudeSonnet56Fallback = &LiteLLMModelPricing{
+	InputCostPerToken: 2e-6, OutputCostPerToken: 10e-6,
+	CacheCreationInputTokenCost: 2.5e-6, CacheCreationInputTokenCostAbove1hr: 4e-6, CacheReadInputTokenCost: .1e-6,
+	LiteLLMProvider: "anthropic", Mode: "chat", SupportsPromptCaching: true,
 }
 
 func (s *BillingService) initClaude55FallbackPricing() {
+	s.fallbackPrices[claude.Opus56] = tokenPricingFromCatalog(claude.Opus56, claudeOpus56Fallback)
+	s.fallbackPrices[claude.Sonnet56] = tokenPricingFromCatalog(claude.Sonnet56, claudeSonnet56Fallback)
 	s.fallbackPrices["claude-opus-5-5"] = &domain.ModelPricing{
 		InputPricePerToken: 4e-6, OutputPricePerToken: 20e-6,
 		CacheCreationPricePerToken: 5e-6, CacheReadPricePerToken: .2e-6,

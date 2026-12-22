@@ -451,6 +451,26 @@
     "supports_computer_use": true,
     "supports_reasoning": true
   },
+  "claude-opus-5-6": {
+    "context_window": 1000000,
+    "default_reasoning_level": "medium",
+    "display_name": "Claude Opus 5.6",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1000000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "supports_computer_use": true,
+    "supports_reasoning": true
+  },
   "claude-sonnet-4-20250514": {
     "context_window": 1000000,
     "default_reasoning_level": "medium",
@@ -560,6 +580,26 @@
   "claude-sonnet-5-5": {
     "context_window": 1000000,
     "default_reasoning_level": "high",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "max_context_window": 1000000,
+    "max_output_tokens": 128000,
+    "supported_reasoning_levels": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "supports_computer_use": true,
+    "supports_reasoning": true
+  },
+  "claude-sonnet-5-6": {
+    "context_window": 1000000,
+    "default_reasoning_level": "medium",
+    "display_name": "Claude Sonnet 5.6",
     "input_modalities": [
       "text",
       "image"

@@ -24,3 +24,4 @@ overrides:
   tldts-core: 7.4.13
   rollup: 4.59.0
   ws@>=8.0.0 <8.21.0: 8.21.1
+  parse5@<8.1.1: 8.1.1

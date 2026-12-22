@@ -260,11 +260,12 @@ func normalizeClaudeOAuthRequestBody(body []byte, modelID string, opts claudeOAu
 		}
 	}
 
-	// temperature：真实 Claude Code CLI 总是发送 temperature（默认 1，客户端可覆盖）。
-	// 之前的实现直接 delete 会导致 payload 缺字段，与真实 CLI 字节级不一致。
-	// 策略：客户端传了什么就透传；没传则补默认 1。
-	samplingLocked := claude.IsSonnet55(modelID) || claude.IsHaiku55(modelID) || claude.IsFable52(modelID) || claude.IsMythos52(modelID)
-	if !gjson.GetBytes(out, "temperature").Exists() && !claude.IsOpus55(modelID) && (!samplingLocked || !gjson.GetBytes(out, "top_p").Exists()) {
+	// Preserve explicit sampling fields. Never add a default on Opus 5.5 or
+	// always-on 5.6, or alongside top_p on a sampling-locked model.
+	signedID := claude.SignedThinkingModelID(modelID)
+	samplingLocked := signedID == "claude-sonnet-5-5" || signedID == "claude-haiku-5-5" || signedID == "claude-fable-5-2" || signedID == "claude-mythos-5-2"
+	if signedID != claude.Opus56 && signedID != claude.Sonnet56 && signedID != "claude-opus-5-5" &&
+		!gjson.GetBytes(out, "temperature").Exists() && (!samplingLocked || !gjson.GetBytes(out, "top_p").Exists()) {
 		if next, ok := setJSONValueBytes(out, "temperature", 1); ok {
 			out = next
 			modified = true

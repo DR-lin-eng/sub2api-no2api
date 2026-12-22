@@ -18,10 +18,13 @@ func NormalizeGeminiThinkingTierAlias(model string) string {
 }
 
 func normalizeAntigravityClaudeTierAlias(model string) string {
-	for _, baseModel := range []string{"claude-opus-5-5", "claude-sonnet-5-5"} {
-		for _, tier := range []string{"-high", "-low", "-medium"} {
-			if model == baseModel+tier {
-				return baseModel
+	// Avoid building every model/tier combination on each catalog lookup.
+	if i := strings.LastIndexByte(model, '-'); i > 0 {
+		switch model[i+1:] {
+		case "high", "medium", "low":
+			switch model[:i] {
+			case "claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6":
+				return model[:i]
 			}
 		}
 	}

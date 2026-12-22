@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 )
@@ -29,10 +30,7 @@ func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
 		return s.fallbackPrices[key]
 	}
 
-	if id := claude55PricingID(modelLower); id != "" {
-		return s.fallbackPrices[id]
-	}
-	if id := claude52PricingID(modelLower); id != "" {
+	if id := claude.SignedThinkingModelID(LastSegment(modelLower)); id != "" {
 		return s.fallbackPrices[id]
 	}
 	if id := claude5PricingID(modelLower); id != "" {
@@ -410,6 +408,47 @@ func (s *BillingService) GetModelPricingAt(model string, pricingAt time.Time) (*
 	return s.getModelPricingAtOnce(model, pricingAt, false)
 }
 
+func tokenPricingFromCatalog(model string, litellmPricing *LiteLLMModelPricing) *domain.ModelPricing {
+	// 启用 5m/1h 分类计费的条件：
+	// 1. 存在 1h 价格
+	// 2. 1h 价格 > 5m 价格（防止 LiteLLM 数据错误导致少收费）
+	price5m := litellmPricing.CacheCreationInputTokenCost
+	price1h := litellmPricing.CacheCreationInputTokenCostAbove1hr
+	enableBreakdown := price1h > 0 && price1h > price5m
+	pricing := &domain.ModelPricing{
+		PriceOverrides:                     litellmPricing.priceOverrides,
+		InputPricePerToken:                 litellmPricing.InputCostPerToken,
+		InputPricePerTokenPriority:         litellmPricing.InputCostPerTokenPriority,
+		OutputPricePerToken:                litellmPricing.OutputCostPerToken,
+		OutputPricePerTokenPriority:        litellmPricing.OutputCostPerTokenPriority,
+		CacheCreationPricePerToken:         litellmPricing.CacheCreationInputTokenCost,
+		CacheCreationPricePerTokenPriority: litellmPricing.CacheCreationInputTokenCostPriority,
+		CacheReadPricePerToken:             litellmPricing.CacheReadInputTokenCost,
+		CacheReadPricePerTokenPriority:     litellmPricing.CacheReadInputTokenCostPriority,
+		CacheCreation5mPrice:               price5m,
+		CacheCreation1hPrice:               price1h,
+		SupportsCacheBreakdown:             enableBreakdown,
+		LongContextInputThreshold:          litellmPricing.LongContextInputTokenThreshold,
+		LongContextThresholdInclusive:      grok47FastPricingID(model) != "" && litellmPricing.LongContextInputTokenThreshold == 200000,
+		LongContextInputMultiplier:         litellmPricing.LongContextInputCostMultiplier,
+		LongContextOutputMultiplier:        litellmPricing.LongContextOutputCostMultiplier,
+		ImageInputPricePerToken:            litellmPricing.InputCostPerImageToken,
+		ImageCacheReadPricePerToken:        litellmPricing.CacheReadInputImageTokenCost,
+		ImageOutputPricePerToken:           litellmPricing.OutputCostPerImageToken,
+	}
+	// The provider Fast card doubles all tokens, including both write TTLs.
+	// A flat priority write price alone would leave the split buckets unscaled.
+	if enableBreakdown && pricing.InputPricePerTokenPriority > 0 &&
+		pricing.InputPricePerTokenPriority == 2*pricing.InputPricePerToken &&
+		pricing.OutputPricePerTokenPriority == 2*pricing.OutputPricePerToken &&
+		pricing.CacheCreationPricePerTokenPriority == 2*pricing.CacheCreationPricePerToken &&
+		pricing.CacheReadPricePerTokenPriority == 2*pricing.CacheReadPricePerToken &&
+		claude.SignedThinkingModelID(LastSegment(model)) == claude.Opus56 {
+		pricing.ApplyServiceTierMultiplier = true
+	}
+	return pricing
+}
+
 func (s *BillingService) getModelPricingAtOnce(model string, pricingAt time.Time, identifiedOnly bool) (*domain.ModelPricing, error) {
 
 	// 标准化模型名称（转小写）
@@ -434,33 +473,7 @@ func (s *BillingService) getModelPricingAtOnce(model string, pricingAt time.Time
 			litellmPricing = nil
 		}
 		if litellmPricing != nil {
-			// 启用 5m/1h 分类计费的条件：
-			// 1. 存在 1h 价格
-			// 2. 1h 价格 > 5m 价格（防止 LiteLLM 数据错误导致少收费）
-			price5m := litellmPricing.CacheCreationInputTokenCost
-			price1h := litellmPricing.CacheCreationInputTokenCostAbove1hr
-			enableBreakdown := price1h > 0 && price1h > price5m
-			return s.applyModelSpecificPricingPolicyEx(model, &domain.ModelPricing{
-				PriceOverrides:                     litellmPricing.priceOverrides,
-				InputPricePerToken:                 litellmPricing.InputCostPerToken,
-				InputPricePerTokenPriority:         litellmPricing.InputCostPerTokenPriority,
-				OutputPricePerToken:                litellmPricing.OutputCostPerToken,
-				OutputPricePerTokenPriority:        litellmPricing.OutputCostPerTokenPriority,
-				CacheCreationPricePerToken:         litellmPricing.CacheCreationInputTokenCost,
-				CacheCreationPricePerTokenPriority: litellmPricing.CacheCreationInputTokenCostPriority,
-				CacheReadPricePerToken:             litellmPricing.CacheReadInputTokenCost,
-				CacheReadPricePerTokenPriority:     litellmPricing.CacheReadInputTokenCostPriority,
-				CacheCreation5mPrice:               price5m,
-				CacheCreation1hPrice:               price1h,
-				SupportsCacheBreakdown:             enableBreakdown,
-				LongContextInputThreshold:          litellmPricing.LongContextInputTokenThreshold,
-				LongContextThresholdInclusive:      grok47FastPricingID(model) != "" && litellmPricing.LongContextInputTokenThreshold == 200000,
-				LongContextInputMultiplier:         litellmPricing.LongContextInputCostMultiplier,
-				LongContextOutputMultiplier:        litellmPricing.LongContextOutputCostMultiplier,
-				ImageInputPricePerToken:            litellmPricing.InputCostPerImageToken,
-				ImageCacheReadPricePerToken:        litellmPricing.CacheReadInputImageTokenCost,
-				ImageOutputPricePerToken:           litellmPricing.OutputCostPerImageToken,
-			}, true, pricingAt), nil
+			return s.applyModelSpecificPricingPolicyEx(model, tokenPricingFromCatalog(model, litellmPricing), true, pricingAt), nil
 		}
 	}
 

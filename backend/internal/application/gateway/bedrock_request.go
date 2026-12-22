@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -127,7 +128,12 @@ func normalizeBedrockModelID(modelID string) (normalized string, shouldAdjustReg
 		return "", false, false
 	}
 	if mapped, exists := domain.DefaultBedrockModelMapping[modelID]; exists {
-		return mapped, true, true
+		modelID = mapped
+	}
+	// Endpoint region and the global inference profile are independent.
+	switch modelID {
+	case "global.anthropic.claude-sonnet-5-5", "global.anthropic.claude-opus-5-6", "global.anthropic.claude-sonnet-5-6":
+		return modelID, false, true
 	}
 	if isRegionalBedrockModelID(modelID) {
 		return modelID, true, true
@@ -181,7 +187,7 @@ func BuildBedrockURL(region, modelID string, stream bool) string {
 // PrepareBedrockRequestBody 处理请求体以适配 Bedrock API
 //  1. 注入 anthropic_version
 //  2. 注入 anthropic_beta（从客户端 anthropic-beta 头解析）
-//  3. 移除 Bedrock 不支持的字段（model, stream, output_format, output_config）
+//  3. 移除 Bedrock 不支持的字段（model, stream, output_format 及不支持的 output_config 字段）
 //  4. 移除工具定义中的 custom 字段（Claude Code 会发送 custom: {defer_loading: true}）
 //  5. 清理 cache_control 中 Bedrock 不支持的字段（scope, ttl）
 //  6. 修复 thinking 字段兼容性（Opus 4.7 仅支持 adaptive，enabled 需要 budget_tokens）
@@ -198,6 +204,10 @@ func PrepareBedrockRequestBodyWithTokens(body []byte, modelID string, betaTokens
 	var err error
 
 	betaTokens = filterBedrockBetaTokens(betaTokens)
+	// Bedrock carries the beta list in the signed request body, not a header.
+	if slices.Contains(betaTokens, claude.BetaFineGrainedToolStreaming) && hasStableClaudeToolset(body, modelID) {
+		betaTokens = slices.DeleteFunc(betaTokens, func(token string) bool { return token == claude.BetaFineGrainedToolStreaming })
+	}
 	body = sanitizeBedrockFieldsForBetaTokens(body, betaTokens)
 
 	// 注入 anthropic_version（Bedrock 要求）
@@ -240,10 +250,21 @@ func PrepareBedrockRequestBodyWithTokens(body []byte, modelID string, betaTokens
 	// 参考 litellm: _convert_output_format_to_inline_schema()
 	body = convertOutputFormatToInlineSchema(body)
 
-	// 移除 output_config 字段（Bedrock Invoke 不支持）
-	body, err = sjson.DeleteBytes(body, "output_config")
-	if err != nil {
-		return nil, fmt.Errorf("remove output_config field: %w", err)
+	// Inline the schema above, then retain only supported InvokeModel effort.
+	if output := jsonview.ParseRaw(body).Get("output_config"); output.Exists() {
+		var effort gjson.Result
+		switch claude.SignedThinkingModelID(modelID) {
+		case "claude-sonnet-5-5", claude.Opus56, claude.Sonnet56:
+			effort = output.Get("effort")
+		}
+		if effort.Exists() && effort.Type != gjson.Null {
+			body, err = sjson.SetRawBytes(body, "output_config", []byte(`{"effort":`+effort.Raw+`}`))
+		} else {
+			body, err = sjson.DeleteBytes(body, "output_config")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("prepare output_config field: %w", err)
+		}
 	}
 
 	// 移除工具定义中的 custom 字段
@@ -727,7 +748,18 @@ func SanitizeBedrockThinking(body []byte, modelID string) []byte {
 		return body
 	}
 
-	if approuting.IsClaude55SignedThinkingModel(modelID) {
+	if id := claude.SignedThinkingModelID(modelID); id != "" {
+		if id == claude.Opus56 || id == claude.Sonnet56 {
+			// CC may send the old budget even with an adaptive mode. Never
+			// substitute between_tools for disabled on always-on models.
+			if thinkingType == "enabled" {
+				body, _ = sjson.SetBytes(body, "thinking.type", "adaptive")
+			}
+			if thinking.Get("budget_tokens").Exists() {
+				body, _ = sjson.DeleteBytes(body, "thinking.budget_tokens")
+			}
+			return body
+		}
 		return approuting.AdaptThinkingToClaude55(body, modelID)
 	}
 	if IsBedrockOpus47OrNewer(modelID) {

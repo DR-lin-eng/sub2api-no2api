@@ -7,6 +7,19 @@ vi.mock('@/features/admin-accounts/data/datasources/adminAccountQueries', () => 
 import { allModels, buildModelMappingObject, getModelsByPlatform, getPresetMappingsByPlatform, splitModelMappingObject } from '../useModelWhitelist'
 
 describe('useModelWhitelist', () => {
+  it.each([
+    ['claude-opus-5-6', 'Opus 5.6'],
+    ['claude-sonnet-5-6', 'Sonnet 5.6'],
+    ['claude-sonnet-5-5', 'Sonnet 5.5']
+  ])('keeps %s in native whitelists and maps the Bedrock global profile', (model, label) => {
+    const models = getModelsByPlatform('anthropic')
+    expect(buildModelMappingObject('whitelist', models, [])?.[model]).toBe(model)
+    expect(getPresetMappingsByPlatform('anthropic')).toContainEqual(expect.objectContaining({ label, from: model, to: model }))
+    expect(getPresetMappingsByPlatform('bedrock')).toContainEqual(
+      expect.objectContaining({ label, from: model, to: 'global.anthropic.' + model })
+    )
+  })
+
   it('exposes Carbon with its declared model ID and identity preset', () => {
     expect(getModelsByPlatform('gemini')).toContain('gemini-4-carbon')
     expect(getModelsByPlatform('antigravity')).toContain('gemini-4-carbon')

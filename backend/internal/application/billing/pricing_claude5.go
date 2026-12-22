@@ -79,7 +79,7 @@ func normalizeClaude5ModelID(model string) string {
 }
 
 // claude5PricingID returns the canonical pricing key for Claude 5.0 / 5.1 models
-// (evaluated after claude55PricingID and claude52PricingID so 5.5 and 5.2 take precedence).
+// (evaluated after the exact signed-thinking models).
 func claude5PricingID(model string) string {
 	switch normalizeClaude5ModelID(model) {
 	case "claude-fable-5-1", "claude-fable-5.1":

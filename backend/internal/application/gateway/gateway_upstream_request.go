@@ -215,8 +215,9 @@ func (s *GatewayService) BuildUpstreamRequest(ctx context.Context, c *gin.Contex
 	}
 
 	// 账号级请求头覆写（仅 anthropic/openai api_key 账号启用时生效；OAuth 路径 no-op）。
-	// 放在所有 header 逻辑之后，确保配置值对同名头拥有最终决定权。
+	// 最后仅过滤与所选模型的稳定工具集冲突的旧 beta。
 	account.ApplyHeaderOverridesWithContext(ctx, req.Header)
+	filterClaudeToolsetBeta(req.Header, body, modelID)
 
 	// === DEBUG: 打印上游转发请求（headers + body 摘要），与 CLIENT_ORIGINAL 对比 ===
 	s.debugLogGatewaySnapshot("UPSTREAM_FORWARD", req.Header, body, map[string]string{
@@ -365,6 +366,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicVertex(
 		clientidentity.SetHeaderRaw(req.Header, "anthropic-beta", finalBeta)
 	}
 
+	filterClaudeToolsetBeta(req.Header, vertexBody, modelID)
 	s.debugLogGatewaySnapshot("UPSTREAM_FORWARD_VERTEX_ANTHROPIC", req.Header, vertexBody, map[string]string{
 		"url":        req.URL.String(),
 		"token_type": "service_account",

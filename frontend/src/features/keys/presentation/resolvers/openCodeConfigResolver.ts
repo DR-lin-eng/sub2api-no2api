@@ -1,7 +1,7 @@
 import {
   antigravityGeminiModelCatalog,
   claudeModelCatalog,
-  claude52ModelCatalog,
+  nativeClaudeModelCatalog,
   geminiModelCatalog,
   grokModelCatalog,
   openAIModelCatalog,
@@ -59,7 +59,7 @@ function resolveProviderConfig(
       break
     case 'anthropic':
       provider.npm = '@ai-sdk/anthropic'
-      provider.models = claude52ModelCatalog
+      provider.models = nativeClaudeModelCatalog
       break
     case 'antigravity-claude':
       provider.npm = '@ai-sdk/anthropic'

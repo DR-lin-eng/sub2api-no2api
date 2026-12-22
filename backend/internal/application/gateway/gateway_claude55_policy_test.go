@@ -47,8 +47,14 @@ func TestClaude55NativePolicyMatrix(t *testing.T) {
 	require.NoError(t, validateClaude55Request([]byte(`{"thinking":{"type":"enabled"}}`), "claude-sonnet-4-6"))
 }
 
-func TestClaude55AliasesValidateBeforeCredentialsAcrossEntrypoints(t *testing.T) {
-	account := &domain.Account{Platform: domain.PlatformAnthropic, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"alias": "claude-opus-5-5"}}}
+func TestClaudeAliasesValidateBeforeCredentialsAcrossEntrypoints(t *testing.T) {
+	for _, model := range []string{"claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6"} {
+		t.Run(model, func(t *testing.T) { testClaudeAliasValidation(t, model) })
+	}
+}
+
+func testClaudeAliasValidation(t *testing.T, model string) {
+	account := &domain.Account{Platform: domain.PlatformAnthropic, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"alias": model}}}
 	for _, route := range []string{"messages", "count", "responses", "chat", "native-responses", "native-chat"} {
 		t.Run(route, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -86,7 +92,7 @@ func TestClaude55AliasesValidateBeforeCredentialsAcrossEntrypoints(t *testing.T)
 			}
 			require.Error(t, err)
 			require.Equal(t, 400, rec.Code)
-			require.Contains(t, err.Error(), "claude-opus-5-5")
+			require.Contains(t, err.Error(), model)
 		})
 	}
 }

@@ -3,6 +3,7 @@ package billing
 import (
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 )
 
@@ -28,20 +29,18 @@ func ContainsModelFamily(model, family string) bool {
 
 // matchByModelFamily 基于模型系列匹配
 func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
-	if id := claude52PricingID(model); id != "" {
+	if id := claude.SignedThinkingModelID(LastSegment(model)); id != "" {
 		if pricing, ok := s.pricingData[id]; ok {
 			return pricing
 		}
-		return claude52FallbackPricing
+		return signedClaudeFallback(id)
 	}
-	if claude55PricingID(model) == "" {
-		if id := claude5PricingID(model); id != "" {
-			if pricing, ok := s.pricingData[id]; ok {
-				return pricing
-			}
-			if card := claude5FallbackCard(id); card != nil {
-				return card
-			}
+	if id := claude5PricingID(model); id != "" {
+		if pricing, ok := s.pricingData[id]; ok {
+			return pricing
+		}
+		if card := claude5FallbackCard(id); card != nil {
+			return card
 		}
 	}
 	// modelFamily 定义一个模型系列的匹配和定价查找规则。
@@ -145,6 +144,9 @@ func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
 		for key, pricing := range s.pricingData {
 			keyLower := strings.ToLower(key)
 			if ContainsModelFamily(keyLower, pattern) {
+				if matched.name == "opus-5" && claude.SignedThinkingModelID(LastSegment(keyLower)) != "" {
+					continue
+				}
 				logger.LegacyPrintf("service.pricing", "[Pricing] Fuzzy matched %s -> %s", model, key)
 				return pricing
 			}
