@@ -144,10 +144,8 @@ func cnyOfficialPricingKey(modelLower string) string {
 		return "glm-5.1"
 	case contains("kimi-for-coding"):
 		return ""
-	case contains("k3.1-pro-highspeed", "k3-1-pro-highspeed"):
-		return "kimi-k3.1-pro-highspeed"
-	case contains("k3.1-pro", "k3-1-pro"):
-		return "kimi-k3.1-pro"
+	case kimiK31PriceID(modelLower) != "":
+		return kimiK31PriceID(modelLower)
 	case modelLower == "kimi-k3" || strings.HasSuffix(modelLower, "/kimi-k3") ||
 		modelLower == "k3" || modelLower == "k3-256k" ||
 		strings.HasSuffix(modelLower, "/k3") || strings.HasSuffix(modelLower, "/k3-256k"):

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
@@ -319,7 +320,7 @@ func responsesFunctionOutputToAnthropicContent(item ResponsesInputItem) json.Raw
 					blocks = append(blocks, AnthropicContentBlock{Type: "text", Text: part.Text})
 				}
 			case "input_image":
-				if source := dataURIToAnthropicImageSource(part.ImageURL); source != nil {
+				if source := responsesImageSource(part.ImageURL); source != nil {
 					blocks = append(blocks, AnthropicContentBlock{Type: "image", Source: source})
 				}
 			}
@@ -419,7 +420,7 @@ func responsesMessageBlocks(role string, parts []ResponsesContentPart) []Anthrop
 				blocks = append(blocks, AnthropicContentBlock{Type: "text", Text: part.Text})
 			}
 		case role == "user" && part.Type == "input_image":
-			if src := dataURIToAnthropicImageSource(part.ImageURL); src != nil {
+			if src := responsesImageSource(part.ImageURL); src != nil {
 				blocks = append(blocks, AnthropicContentBlock{Type: "image", Source: src})
 			}
 		case role == "user" && part.Type == "input_file":
@@ -445,6 +446,19 @@ func fromResponsesCallIDToAnthropic(id string) string {
 		return "toolu_" + id
 	}
 	return id
+}
+
+// Keep HTTP(S) references on the wire. Document conversion remains data-only.
+func responsesImageSource(raw string) *AnthropicImageSource {
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "data:") {
+		return dataURIToAnthropicImageSource(raw)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil {
+		return nil
+	}
+	return &AnthropicImageSource{Type: "url", URL: raw}
 }
 
 // dataURIToAnthropicImageSource parses a data URI into an AnthropicImageSource.

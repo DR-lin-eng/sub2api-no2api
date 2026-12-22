@@ -1368,6 +1368,8 @@ export default {
     of: '共',
     results: '条结果',
     page: '页',
+    pageOfAtLeast: '第 {page} 页，至少 {total} 页',
+    ofAtLeast: '至少',
     pageOf: '第 {page} / {total} 页',
     previous: '上一页',
     next: '下一页',

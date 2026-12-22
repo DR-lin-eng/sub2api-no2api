@@ -91,3 +91,15 @@ func TestAntigravityForwardUpstream_MarksClaudeSafeguardOn400AndSSEError(t *test
 		require.Equal(t, 25, mark.UpstreamInTok)
 	})
 }
+
+func TestAntigravityPassthroughRecordsSentModel(t *testing.T) {
+	svc := newAntigravityTestService(&config.Config{})
+	svc.httpUpstream = &testutil.HttpUpstreamRecorder{Resp: &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"type":"message","model":"claude-sonnet-4","content":[],"usage":{"input_tokens":5}}`))}}
+	account := &domain.Account{ID: 82, Platform: domain.PlatformAntigravity, Type: domain.AccountTypeUpstream, Credentials: map[string]any{"api_key": "fixture", "base_url": "https://example.test"}}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	result, err := svc.ForwardUpstream(t.Context(), c, account, []byte(`{"model":"claude-sonnet-4","messages":[{"role":"user","content":"hi"}]}`))
+	require.NoError(t, err)
+	require.True(t, result.HTTPPassthrough)
+	require.Equal(t, "claude-sonnet-4", result.UpstreamModel)
+}

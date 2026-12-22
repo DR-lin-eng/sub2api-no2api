@@ -45,8 +45,10 @@ type ForwardResult struct {
 	RequestID       string
 	Usage           ClaudeUsage
 	Model           string
+	// HTTP passthrough records the actual outgoing ID even on identity mappings.
+	HTTPPassthrough bool `json:"-"`
 	// UpstreamModel is the actual upstream model after mapping.
-	// Prefer empty when it is identical to Model; persistence normalizes equal values away as no-op mappings.
+	// Ordinary unmapped paths may leave this empty.
 	UpstreamModel                 string
 	UpstreamResponseModel         string
 	UpstreamResponseModelConflict bool

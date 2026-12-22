@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
@@ -169,7 +170,9 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 				h.handleConcurrencyError(c, err, "account", false)
 				return
 			}
+			errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
 			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, domain.PlatformAnthropic)
+			cls = customizeCompositeNoAccountResponse(c, apiKey, err, cls)
 			if !cls.ModelNotFound {
 				markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 			}
@@ -178,7 +181,9 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 		}
 		if account == nil {
 			markOpsRoutingCapacityLimited(c)
-			h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "No available accounts")
+			errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
+			cls := customizeCompositeNoAccountResponse(c, apiKey, nil, noAccountErrorClassification{Status: http.StatusServiceUnavailable, ErrType: "api_error", Message: "No available accounts"})
+			h.errorResponse(c, cls.Status, cls.ErrType, cls.Message)
 			return
 		}
 		if !routing.GenericCompositePoolCountableAccount(account) {

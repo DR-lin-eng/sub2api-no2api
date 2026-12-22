@@ -24,7 +24,7 @@ var (
 	openAIResponsesRejectedStatusParamPattern       = regexp.MustCompile(`(?i)^input\[(\d+)\]\.status$`)
 	openAIResponsesRejectedCacheParamPattern        = regexp.MustCompile(`(?i)^input\[(\d+)\]\.prompt_cache_breakpoint$`)
 	openAIResponsesRejectedContentCacheParamPattern = regexp.MustCompile(`(?i)^input\[(\d+)\]\.content\[(\d+)\]\.prompt_cache_breakpoint$`)
-	openAIResponsesRejectedMessageParamPattern      = regexp.MustCompile(`(?i)(?:unknown|unsupported)[ _-]+parameter\s*(?::|=|is)?\s*["']?(max_output_tokens|prompt_cache_breakpoint|input\[\d+\]\.(?:namespace|status|prompt_cache_breakpoint|content\[\d+\]\.prompt_cache_breakpoint))(?:["']|\b)`)
+	openAIResponsesRejectedMessageParamPattern      = regexp.MustCompile(`(?i)(?:unknown|unsupported)[ _-]+parameter\s*(?::|=|is)?\s*["']?(max_output_tokens|max_tool_calls|truncation|prompt_cache_breakpoint|input\[\d+\]\.(?:namespace|status|prompt_cache_breakpoint|content\[\d+\]\.prompt_cache_breakpoint))(?:["']|\b)`)
 	openAIResponsesCacheModelRejectionPattern       = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_.\[\]"'])["']?(input\[\d+\]\.content\[\d+\]\.prompt_cache_breakpoint|input\[\d+\]\.prompt_cache_breakpoint|prompt_cache_breakpoint)["']?\s+is\s+not\s+supported\s+on\s+this\s+model\b`)
 )
 
@@ -147,12 +147,15 @@ func normalizeOpenAIResponsesRejectedFieldRetryBody(statusCode int, body, respon
 	if index, ok := openAIResponsesRejectedStatusIndex(param); ok {
 		return removeOpenAIResponsesRejectedStatusAtIndex(body, index)
 	}
-	if param == "max_output_tokens" && gjson.GetBytes(body, "max_output_tokens").Exists() {
-		retryBody, err := sjson.DeleteBytes(body, "max_output_tokens")
-		if err != nil {
-			return nil, "", false, fmt.Errorf("delete rejected max_output_tokens: %w", err)
+	switch param {
+	case "max_output_tokens", "max_tool_calls", "truncation":
+		if jsonview.ParseRaw(body).Get(param).Exists() {
+			retryBody, err := sjson.DeleteBytes(body, param)
+			if err != nil {
+				return nil, "", false, fmt.Errorf("delete rejected %s: %w", param, err)
+			}
+			return retryBody, param + " parameter rejection", true, nil
 		}
-		return retryBody, "max_output_tokens parameter rejection", true, nil
 	}
 	return nil, "", false, nil
 }

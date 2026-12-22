@@ -23,6 +23,8 @@
 - 计时来源、本地/上游原值和差值仅管理员可见。用户首字与耗时由后端 DTO 投影，界面保持原样；规则见 [OpenAI 请求计时](../../../../docs/OPENAI_TIMING.md)。
 - 管理员请求明细、详情弹窗和导出展示独立 `reasoning_tokens`；用户 audience 过滤该列，用户 DTO 不返回此字段。上游未返回计数及历史记录显示 `-`，明确返回 0 时显示 0。推理 token 已包含在输出 token 中，不另行计费。
 
+快速列表返回 `total_is_lower_bound` 时，分页组件把记录数和页数标成下限。缺省或 false 时恢复精确值文案。导出请求继续使用 `exact_total=true`。
+
 ## 验证
 
 ```sh

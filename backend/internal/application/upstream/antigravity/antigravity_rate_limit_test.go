@@ -990,7 +990,7 @@ func TestIsAntigravityAccountSwitchError(t *testing.T) {
 	}
 }
 
-func TestResolveAntigravityForwardBaseURL_SelectsPaidDailyOnly(t *testing.T) {
+func TestResolveAntigravityForwardBaseURL_SelectsKnownPlans(t *testing.T) {
 	t.Setenv(AntigravityForwardBaseURLEnv, "")
 
 	oldBaseURLs := append([]string(nil), antigravity.BaseURLs...)
@@ -1004,7 +1004,15 @@ func TestResolveAntigravityForwardBaseURL_SelectsPaidDailyOnly(t *testing.T) {
 
 	resolved := ResolveAntigravityForwardBaseURL(&domain.Account{Credentials: map[string]any{"plan_type": "Pro"}})
 	require.Equal(t, dailyURL, resolved)
+	for _, plan := range []string{"Free", " FREE-tier ", "Plus", "Ultra"} {
+		require.Equal(t, dailyURL, ResolveAntigravityForwardBaseURL(&domain.Account{Credentials: map[string]any{"plan_type": plan}}))
+	}
+	for _, plan := range []string{"", "Abnormal", "enterprise"} {
+		require.Equal(t, prodURL, ResolveAntigravityForwardBaseURL(&domain.Account{Credentials: map[string]any{"plan_type": plan}}))
+	}
+	t.Setenv(AntigravityForwardBaseURLEnv, "prod")
 	require.Equal(t, prodURL, ResolveAntigravityForwardBaseURL(&domain.Account{Credentials: map[string]any{"plan_type": "Free"}}))
+	t.Setenv(AntigravityForwardBaseURLEnv, "")
 	require.Equal(t, prodURL, ResolveAntigravityForwardBaseURL(nil))
 }
 

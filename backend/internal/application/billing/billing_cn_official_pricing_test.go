@@ -18,6 +18,14 @@ func TestCNOfficialFallbackPricing(t *testing.T) {
 		input, output float64
 		cacheRead     float64
 	}{
+		{"glm-4.5v", 0.60e-6, 1.80e-6, 0.11e-6},
+		{"glm-4.6v", 0.30e-6, 0.90e-6, 0.05e-6},
+		{"glm-4.6v-flash", 0, 0, 0},
+		{"zhipu/GLM-4.6V-FlashX", 0.04e-6, 0.40e-6, 0.004e-6},
+		{"glm-5.3-flashx-legal", 0.37e-6, 1.25e-6, 0.075e-6},
+		{"kimi-for-coding-highspeed", 1.90e-6, 8e-6, 0.38e-6},
+		{"MiniMax-M4", 0.80e-6, 3.10e-6, 0.05e-6},
+		{"minimax/MiniMax-M4-Highspeed", 1.60e-6, 6.20e-6, 0.10e-6},
 		{"glm-5.4", 1.4e-6, 4.4e-6, 0.26e-6},
 		{"glm-5.3-flashx", 0.37e-6, 1.25e-6, 0.075e-6},
 		{"glm-5.3-flash", 0.15e-6, 0.5e-6, 0.03e-6},
@@ -80,4 +88,13 @@ func TestLegacyMarginalLongContextDoesNotStackCatalogLadder(t *testing.T) {
 	cost, err := svc.CalculateCostWithLongContext("grok-4.5", domain.UsageTokens{InputTokens: 500_000}, 1, 200_000, 2)
 	require.NoError(t, err)
 	require.InDelta(t, 200_000*2e-6+300_000*2e-6*2, cost.ActualCost, 1e-9)
+}
+
+func TestKimiK31PreviewHasNoImplicitFallback(t *testing.T) {
+	svc := NewBillingService(&config.Config{}, nil)
+	_, err := svc.GetModelPricing("kimi-k3.1-pro-preview")
+	require.ErrorIs(t, err, ErrModelPricingUnavailable)
+	require.Empty(t, cnyOfficialPricingKey("kimi-k3.1-pro-preview"))
+	require.True(t, domain.IsKimiK31Model("kimi/kimi-k3.1-pro-highspeed"))
+	require.False(t, domain.IsKimiK31Model("kimi-k3.1-pro-preview"))
 }

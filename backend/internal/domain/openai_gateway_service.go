@@ -47,8 +47,10 @@ type OpenAIForwardResult struct {
 	// This is set by the Anthropic Messages conversion path where
 	// the mapped upstream model differs from the client-facing model.
 	BillingModel string
+	// HTTP passthrough records the actual outgoing ID even on identity mappings.
+	HTTPPassthrough bool `json:"-"`
 	// UpstreamModel is the actual model sent to the upstream provider after mapping.
-	// Empty when no mapping was applied (requested model was used as-is).
+	// Ordinary unmapped paths may leave this empty.
 	UpstreamModel string
 	// UpstreamResponseModel is the raw model declared by the upstream response.
 	UpstreamResponseModel string

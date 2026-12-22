@@ -160,6 +160,13 @@ func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
 	if strings.Contains(modelLower, "glm-4.7") {
 		return s.fallbackPrices["glm-4.7"]
 	}
+	modelID := domain.LastOpenAIModelSegment(modelLower)
+	switch modelID {
+	case "glm-4.5v", "glm-4.6v", "glm-4.6v-flash", "glm-4.6v-flashx", "minimax-m4-highspeed":
+		return s.fallbackPrices[modelID]
+	case "kimi-for-coding-highspeed":
+		return s.fallbackPrices["kimi-k2.7-code-highspeed"]
+	}
 	if strings.Contains(modelLower, "glm-4.6") {
 		return s.fallbackPrices["glm-4.6"]
 	}
@@ -190,11 +197,8 @@ func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
 	if strings.Contains(modelLower, "kimi-for-coding") {
 		return s.fallbackPrices["kimi-for-coding"]
 	}
-	if strings.Contains(modelLower, "k3.1-pro-highspeed") || strings.Contains(modelLower, "k3-1-pro-highspeed") {
-		return s.fallbackPrices["kimi-k3.1-pro-highspeed"]
-	}
-	if strings.Contains(modelLower, "k3.1-pro") || strings.Contains(modelLower, "k3-1-pro") {
-		return s.fallbackPrices["kimi-k3.1-pro"]
+	if id := kimiK31PriceID(modelLower); id != "" {
+		return s.fallbackPrices[id]
 	}
 	if modelLower == "kimi-k3" || strings.HasSuffix(modelLower, "/kimi-k3") ||
 		modelLower == "k3" || modelLower == "k3-256k" ||
@@ -551,6 +555,17 @@ func systemOnePriceKey(model string) string {
 		if base == "clef" || base == "clef-2" {
 			return base
 		}
+	}
+	return ""
+}
+
+// Preserve the established hyphenated spellings without matching unknown preview variants.
+func kimiK31PriceID(model string) string {
+	switch strings.TrimPrefix(domain.LastOpenAIModelSegment(model), "kimi-") {
+	case "k3.1-pro", "k3-1-pro":
+		return "kimi-k3.1-pro"
+	case "k3.1-pro-highspeed", "k3-1-pro-highspeed":
+		return "kimi-k3.1-pro-highspeed"
 	}
 	return ""
 }

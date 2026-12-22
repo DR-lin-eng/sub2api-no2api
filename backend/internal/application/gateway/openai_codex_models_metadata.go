@@ -114,6 +114,7 @@ func EnrichCodexModelsManifest(body []byte, account *domain.Account) ([]byte, er
 		local := *account
 		mapping = local.GetModelMapping()
 	}
+	var miniMaxOrigin, checkedOrigin bool
 	changed := false
 	for i, raw := range entries {
 		var entry modelcatalog.Descriptor
@@ -138,6 +139,15 @@ func EnrichCodexModelsManifest(body []byte, account *domain.Account) ([]byte, er
 		delete(merged, "id")
 		if openai.IsGPT63AstraModelSpelling(metadataID) {
 			applyGPT63CodexModelCompatibility(merged, entry, storedMetadata, account, metadataID)
+		}
+		if miniMaxImageModel(metadataID) && len(entry["input_modalities"]) == 0 && len(storedMetadata["input_modalities"]) == 0 {
+			if !checkedOrigin {
+				miniMaxOrigin = officialMiniMaxOrigin(account)
+				checkedOrigin = true
+			}
+			if miniMaxOrigin {
+				merged["input_modalities"] = codexTextAndImageModalitiesJSON
+			}
 		}
 		if AccountDeclaresImageInputModel(account, id) {
 			merged["input_modalities"] = codexTextAndImageModalitiesJSON

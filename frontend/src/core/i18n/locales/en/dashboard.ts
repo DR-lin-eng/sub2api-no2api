@@ -1363,6 +1363,8 @@ export default {
     of: 'of',
     results: 'results',
     page: 'Page',
+    pageOfAtLeast: 'Page {page} of at least {total}',
+    ofAtLeast: 'of at least',
     pageOf: 'Page {page} of {total}',
     previous: 'Previous',
     next: 'Next',

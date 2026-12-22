@@ -75,8 +75,9 @@ async function fetchPublicSettingsWithoutXHR(): Promise<PublicSettings> {
   return payload.data as PublicSettings
 }
 
-export function getCurrentUser() {
-  return apiClient.get<CurrentUserResponse>('/auth/me')
+export function getCurrentUser(canRefreshSession?: () => boolean) {
+  if (!canRefreshSession) return apiClient.get<CurrentUserResponse>('/auth/me')
+  return apiClient.get<CurrentUserResponse>('/auth/me', { canRefreshSession })
 }
 
 export async function getPublicSettings(): Promise<PublicSettings> {

@@ -150,6 +150,8 @@ func (s *AntigravityGatewayService) ForwardUpstream(ctx context.Context, c *gin.
 
 	return &domain.ForwardResult{
 		Model:                         originalModel,
+		HTTPPassthrough:               true,
+		UpstreamModel:                 originalModel,
 		UpstreamResponseModel:         gatewayprotocol.ObservedUpstreamResponseModel(c),
 		UpstreamResponseModelConflict: gatewayprotocol.ObservedUpstreamResponseModelConflict(c),
 		Stream:                        claudeReq.Stream,

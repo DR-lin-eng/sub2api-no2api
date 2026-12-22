@@ -968,7 +968,7 @@ func (s *GatewayService) BuildRecordUsageLog(
 		RequestID:                requestID,
 		Model:                    result.Model,
 		RequestedModel:           requestedModel,
-		UpstreamModel:            appbilling.OptionalUsageUpstreamModel(result.UpstreamModel, result.Model, requestedModel),
+		UpstreamModel:            appbilling.UsageSentModel(result.UpstreamModel, result.Model, requestedModel, result.HTTPPassthrough),
 		UpstreamResponseModel:    appbilling.OptionalTrimmedStringPtr(result.UpstreamResponseModel),
 		UpstreamModelMismatch:    UpstreamModelMismatch(sentModel, result.UpstreamResponseModel),
 		ReasoningEffort:          result.ReasoningEffort,

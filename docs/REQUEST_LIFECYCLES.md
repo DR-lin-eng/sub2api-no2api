@@ -135,6 +135,8 @@ TokenVersion 和会话绑定，再通过 `RefreshTokenCache.ConsumeRefreshToken`
 Redis repository 用 Lua 将 GET 与 DEL 合为一次操作；只有一个并发调用可签发后继令牌，消费失败则拒绝签发。
 原 key、JSON、TTL、家族与绑定格式继续兼容；混合版本部署边界见 [同步与升级说明](UPSTREAM_SYNC_20261112.md)。
 
+浏览器按登录会话复用一次刷新请求。登录、接管令牌、退出会替换会话，常规令牌轮换维持会话。多个资料查询乱序完成时，以已成功返回的最新请求更新余额、运行模式和权限。旧会话或已被后续请求替代的 401 不触发当前会话退出。跨标签页只用缓存用户的变化识别过期结果，不从缓存授予权限。
+
 2026-11-16 兼容同步中，Gemini Chat 结构化输出在转换后进入 `gemini_compat_response_format.go`；
 原生 Gemini 无显式 CLI 会话时由 `gemini_content_session.go` 按租户与稳定前缀派生粘性 hash。
 冷却账号保留在配置成员快照，`scheduler_snapshot_membership.go` 每次读取复查临时状态。
@@ -975,7 +977,13 @@ OpenAI 普通推理保留 `max_output_tokens`。非 CLI 请求兼容 `max_tokens
 
 OAuth 的 HTTP、透传和 WS 只在协议限定位置清理 `prompt_cache_breakpoint` 与内部消息元数据。API Key 请求保留支持方可用的提示。普通 Responses 转发及使用 Responses 的 Chat、Messages 桥收到完整且未报告用量的 400 参数拒绝时，才允许按错误路径移除对应字段。每次重建请求沿用隔离会话，单个请求最多重试六次被拒字段。传输、授权恢复和 Grok 的错误重试沿用各自边界。
 
+Codex OAuth 的 HTTP、透传和 WS 请求会移除顶层 `max_tool_calls`。普通 OpenAI API Key 首次请求保留此字段，按上述 400 规则处理明确拒绝。OpenAI 只删除顶层工具数组中的空占位声明，保留 `tool_choice: "none"`、合法工具、嵌套参数和工具历史。HTTP 透传按每次实际出站模型重新观测响应，保留原始请求模型和真实映射链，直接透传也记录出站 ID。组合分组的本地 503 规则见[组合分组](COMPOSITE_GROUPS.md#account-selection-errors)。
+
 空 SSE 心跳在 JSON 文档拆分前识别。前缀最多缓冲 16 行、8 KiB，保留带内容的多行事件和明确的错误事件。
+
+## 管理端快速分页与文本测试
+
+管理端用量列表沿用多读一行的快速查询。只有读到额外一行才附加 `total_is_lower_bound=true`，此时条数和页数均显示为下限。末页和精确查询省略此字段，导出仍请求精确值。文本连接测试需收到可见正文和成功终止信号，只有末帧返回的正文也会展示。模型列表、计费和升级边界见[本批审查](reviews/upstream-sync-20261222-followup/README.md)。
 
 ## 订阅进度快照
 

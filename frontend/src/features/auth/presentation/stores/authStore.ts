@@ -17,6 +17,10 @@ import { getCurrentUser } from '@/features/auth/data/datasources/authQueries'
 import {
   clearTokenMemory,
   getTokenExpiresAtMemory,
+  getAccessToken,
+  getSessionVersion,
+  sessionChangedError,
+  rotateAccessToken,
   setAccessToken,
   setRefreshTokenMemory,
   setTokenExpiresAtMemory,
@@ -112,6 +116,9 @@ export const useAuthStore = defineStore('auth', () => {
   let tokenRefreshTimeoutId: ReturnType<typeof setTimeout> | null = null
   let authCheckPromise: Promise<void> | null = null
 
+  let profileRequest = 0
+  let appliedProfileRequest = 0
+
   // ==================== Computed ====================
 
   const isAuthenticated = computed(() => {
@@ -162,14 +169,16 @@ export const useAuthStore = defineStore('auth', () => {
         }
       }
 
+      const session = getSessionVersion()
       let response: RefreshTokenResponse
       try {
         response = await refreshToken()
       } catch {
-        clearAuth({ preservePendingAuthSession: true })
+        if (session === getSessionVersion()) clearAuth({ preservePendingAuthSession: true })
         return
       }
 
+      if (session !== getSessionVersion()) return
       setAuthFromResponse(response)
       try {
         await refreshUser()
@@ -253,11 +262,13 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function performTokenRefresh(): Promise<void> {
     try {
+      const session = getSessionVersion()
       const response = await refreshToken()
+      if (session !== getSessionVersion()) return
 
       // Update state
       token.value = response.access_token
-      setAuthToken(response.access_token)
+      rotateAccessToken(response.access_token)
       if (response.refresh_token) {
         setRefreshToken(response.refresh_token)
       }
@@ -409,12 +420,14 @@ export const useAuthStore = defineStore('auth', () => {
     roleVerified.value = false
 
     setAuthToken(newToken)
+    const session = getSessionVersion()
     token.value = newToken
     const savedExpiresAt = getTokenExpiresAt()
     tokenExpiresAt.value = savedExpiresAt
 
     try {
       const userData = await refreshUser()
+      if (session !== getSessionVersion()) throw sessionChangedError()
       startAutoRefresh()
 
       // Start proactive token refresh if we have refresh token and expiry info
@@ -426,7 +439,9 @@ export const useAuthStore = defineStore('auth', () => {
       clearPendingAuthSession()
       return userData
     } catch (error) {
-      clearAuth({ preservePendingAuthSession: pendingAuthSession.value !== null })
+      if (session === getSessionVersion() && (error as { code?: string } | null)?.code !== 'AUTH_SESSION_CHANGED') {
+        clearAuth({ preservePendingAuthSession: pendingAuthSession.value !== null })
+      }
       throw error
     }
   }
@@ -475,8 +490,28 @@ export const useAuthStore = defineStore('auth', () => {
       throw new Error('Not authenticated')
     }
 
+    const session = getSessionVersion()
+    const request = ++profileRequest
+    const cached = safeLocalStorage.getItem(AUTH_USER_KEY)
+    const replaced = () => {
+      if (session !== getSessionVersion()) return true
+      const current = safeLocalStorage.getItem(AUTH_USER_KEY)
+      if (cached === current) return false
+      // A different tab may have logged out or switched users. Cached data
+      // only invalidates stale reads and never grants permissions.
+      try {
+        return !current || JSON.parse(current)?.id !== user.value?.id
+      } catch {
+        return true
+      }
+    }
     try {
-      const response = await getCurrentUser()
+      const response = await getCurrentUser(() => request === profileRequest && !replaced())
+      if (replaced() || (roleVerified.value && user.value && response.data.id !== user.value.id)) {
+        throw sessionChangedError()
+      }
+      if (request < appliedProfileRequest && user.value) return user.value
+      appliedProfileRequest = request
       if (response.data.run_mode) {
         runMode.value = response.data.run_mode
       }
@@ -489,8 +524,11 @@ export const useAuthStore = defineStore('auth', () => {
 
       return userData
     } catch (error) {
-      // If refresh fails with 401, clear auth state
-      if ((error as { status?: number }).status === 401) {
+      const failure = error as { status?: number; code?: string; expiredSession?: number } | null
+      const expired = failure?.code === 'TOKEN_REFRESH_FAILED' &&
+        failure.expiredSession === session && !getAccessToken() && !safeLocalStorage.getItem(AUTH_USER_KEY)
+      if (failure?.status === 401 && failure.code !== 'AUTH_SESSION_CHANGED' &&
+          request === profileRequest && (expired || !replaced())) {
         clearAuth({ preservePendingAuthSession: pendingAuthSession.value !== null })
       }
       throw error

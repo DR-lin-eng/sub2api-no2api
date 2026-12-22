@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -10,8 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
@@ -193,4 +196,23 @@ func openAICompatibleSelectionErrorForLog(err error, platform string) error {
 		return err
 	}
 	return fmt.Errorf("%s", message)
+}
+
+func customizeCompositeNoAccountResponse(c *gin.Context, key *domain.APIKey, selectionErr error, cls noAccountErrorClassification) noAccountErrorClassification {
+	if c == nil || c.Request == nil || key == nil || key.Group == nil || key.Group.Platform != domain.PlatformComposite ||
+		cls.Status != http.StatusServiceUnavailable || (selectionErr != nil && !errors.Is(selectionErr, domain.ErrNoAvailableAccounts)) {
+		return cls
+	}
+	ctx := c.Request.Context()
+	var platforms []string
+	if target, ok := routing.ResolvedTargetPlatformFromContext(ctx); ok {
+		platforms = []string{target}
+	} else {
+		platforms = routing.CompositeCandidatePlatformsFromContext(ctx)
+	}
+	cls.Status, cls.Message = errorpolicy.ApplyCompositeAccountSelectionErrorRule(c, platforms, cls.Status, cls.Message)
+	if !cls.retryAt.IsZero() && c.Writer != nil && !c.Writer.Written() && cls.Status != http.StatusServiceUnavailable && cls.Status != http.StatusTooManyRequests && cls.Status != 529 {
+		c.Writer.Header().Del("Retry-After")
+	}
+	return cls
 }

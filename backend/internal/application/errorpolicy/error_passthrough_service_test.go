@@ -989,3 +989,11 @@ func newPassthroughRuleForWritePathTest(id int64, keyword, customMsg string) *mo
 func testIntPtr(i int) *int { return &i }
 
 func testStrPtr(s string) *string { return &s }
+
+func TestCompositeSelectionRulesDoNotInterceptUpstream(t *testing.T) {
+	dedicated := &model.ErrorPassthroughRule{ID: 1, Enabled: true, Priority: 1, MatchMode: model.MatchModeAny, ErrorCodes: []int{503}, Keywords: []string{"composite_no_available_accounts"}}
+	ordinary := &model.ErrorPassthroughRule{ID: 2, Enabled: true, Priority: 2, MatchMode: model.MatchModeAny, ErrorCodes: []int{503}}
+	svc := newTestService([]*model.ErrorPassthroughRule{dedicated, ordinary})
+	require.Same(t, ordinary, svc.MatchRule("zhipu", 503, []byte("composite_no_available_accounts")))
+	require.Same(t, dedicated, svc.matchRule(nil, 503, []byte(compositeNoAvailableAccountsKeyword), true))
+}

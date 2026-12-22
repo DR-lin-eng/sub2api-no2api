@@ -57,6 +57,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [GPT-6.3 计费补充](reviews/gpt63-billing-20261212.md) | Astra/Healthcare 官方价、长上下文、缓存写入、Fast 与升级边界 |
+| [上游主线增量（2026-12-22 第二批）](reviews/upstream-sync-20261222-followup/README.md) | 组合分组选号失败、Responses 兼容、国产模型和计费、会话刷新及分页 |
 | [上游主线增量（2026-12-22）](reviews/upstream-sync-20261222/README.md) | Claude 5.6、Bedrock 配置、缓存与 Fast 计费、性能及同库回退 |
 | [上游主线增量（2026-12-21 第三批）](reviews/upstream-sync-20261221-followup2/README.md) | Codex 输出上限、订阅进度、视频结算、额度只读和客户端归因 |
 | [上游主线增量（2026-12-21 第二批）](reviews/upstream-sync-20261221-followup/README.md) | 进程蓝绿切换、Gemini Interactions、8K 计费与流错误归因 |

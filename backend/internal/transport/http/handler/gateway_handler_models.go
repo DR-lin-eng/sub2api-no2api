@@ -534,7 +534,7 @@ func defaultModelIDsForPlatform(platform string) []string {
 	case domain.PlatformDeepseek:
 		return []string{"deepseek-flash", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"}
 	case domain.PlatformMiniMax:
-		return []string{"MiniMax-M3", "MiniMax-M3.1-Flash", "MiniMax-M2.7", "MiniMax-M2.5"}
+		return gatewaycore.DefaultMiniMaxModelIDs()
 	case domain.PlatformTypeSafe:
 		return []string{"jev-latest"}
 	case domain.PlatformOpenCodeGo:

@@ -25,10 +25,14 @@ type ErrorPassthroughService struct {
 // cachedPassthroughRule 预计算的规则缓存，避免运行时重复 ToLower
 type CachedPassthroughRule struct {
 	*model.ErrorPassthroughRule
+	localComposite bool
 	lowerKeywords  []string         // 预计算的小写关键词
 	lowerPlatforms []string         // 预计算的小写平台
 	errorCodeSet   map[int]struct{} // 预计算的 error code set
 }
+
+// This exact keyword reserves a rule for local account-selection failures.
+const compositeNoAvailableAccountsKeyword = "composite_no_available_accounts"
 
 const maxBodyMatchLen = 8 << 10
 
@@ -128,20 +132,24 @@ func (s *ErrorPassthroughService) Delete(ctx context.Context, id int64) error {
 // MatchRule 匹配透传规则
 // 返回第一个匹配的规则，如果没有匹配则返回 nil
 func (s *ErrorPassthroughService) MatchRule(platform string, statusCode int, body []byte) *model.ErrorPassthroughRule {
+	return s.matchRule([]string{strings.ToLower(platform)}, statusCode, body, false)
+}
+
+// Iterate in rule order, not platform order, for cross-platform pools.
+func (s *ErrorPassthroughService) matchRule(platforms []string, statusCode int, body []byte, local bool) *model.ErrorPassthroughRule {
 	rules := s.getCachedRules()
 	if len(rules) == 0 {
 		return nil
 	}
 
-	lowerPlatform := strings.ToLower(platform)
 	var bodyLower string // 延迟初始化，只在需要关键词匹配时计算
 	var bodyLowerDone bool
 
 	for _, rule := range rules {
-		if !rule.Enabled {
+		if !rule.Enabled || rule.localComposite != local {
 			continue
 		}
-		if !s.platformMatchesCached(rule, lowerPlatform) {
+		if !s.anyPlatformMatches(rule, platforms) {
 			continue
 		}
 		if s.ruleMatchesOptimized(rule, statusCode, body, &bodyLower, &bodyLowerDone) {
@@ -217,6 +225,10 @@ func (s *ErrorPassthroughService) SetLocalCache(rules []*model.ErrorPassthroughR
 			cr.lowerKeywords = make([]string, len(r.Keywords))
 			for j, kw := range r.Keywords {
 				cr.lowerKeywords[j] = strings.ToLower(kw)
+				if strings.TrimSpace(cr.lowerKeywords[j]) == compositeNoAvailableAccountsKeyword {
+					cr.lowerKeywords[j] = compositeNoAvailableAccountsKeyword
+					cr.localComposite = true
+				}
 			}
 		}
 		if len(r.Platforms) > 0 {
@@ -292,6 +304,18 @@ func ensureBodyLower(body []byte, bodyLower *string, done *bool) string {
 	*bodyLower = strings.ToLower(string(b))
 	*done = true
 	return *bodyLower
+}
+
+func (s *ErrorPassthroughService) anyPlatformMatches(rule *CachedPassthroughRule, platforms []string) bool {
+	if len(rule.lowerPlatforms) == 0 {
+		return true
+	}
+	for _, platform := range platforms {
+		if s.platformMatchesCached(rule, platform) {
+			return true
+		}
+	}
+	return false
 }
 
 // platformMatchesCached 使用预计算的小写平台检查是否匹配

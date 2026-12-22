@@ -8,6 +8,7 @@ import (
 	"time"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
@@ -122,7 +123,9 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 			if selectErr != nil {
 				reqLog.Warn("openai_input_tokens.account_select_failed", zap.Error(openAICompatibleSelectionErrorForLog(selectErr, requestPlatform)))
 			}
+			errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
 			cls := classifyOpenAICompatibleNoAccountErrorFromGin(c, h.gatewayService, apiKey, routingModel, reqModel)
+			cls = customizeCompositeNoAccountResponse(c, apiKey, selectErr, cls)
 			if !cls.ModelNotFound {
 				if selectErr != nil {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, selectErr)
@@ -407,7 +410,9 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 			if selectErr != nil {
 				reqLog.Warn("openai_count_tokens.account_select_failed", zap.Error(openAICompatibleSelectionErrorForLog(selectErr, requestPlatform)))
 			}
+			errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
 			cls := classifyOpenAICompatibleNoAccountErrorFromGin(c, h.gatewayService, apiKey, currentRoutingModel, reqModel)
+			cls = customizeCompositeNoAccountResponse(c, apiKey, selectErr, cls)
 			if !cls.ModelNotFound {
 				if selectErr != nil {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, selectErr)

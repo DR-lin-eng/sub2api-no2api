@@ -149,6 +149,24 @@ names such as `gpt-*`, `claude-*`, `gemini-*`, and `grok-*`. Explicit routes are
 recommended for bundled plan aliases because they make endpoint, provider, and
 upstream model attribution reviewable in the admin UI.
 
+## Account selection errors
+
+To customize a local 503 when a Composite group cannot select an account, add
+an enabled error passthrough rule on the Accounts page. Enter
+`composite_no_available_accounts` as a standalone keyword. Choose the routed
+provider or leave the platform list empty. In a pool, the highest-priority
+matching rule across candidate providers wins. A resolved target takes precedence.
+
+To return a 429 with your own message, disable status and message passthrough
+and set the response code and message. The rule also supports the existing
+monitoring option. It covers Messages, token counting, Chat Completions,
+Responses, and Gemini generation. Unsupported models, classified rate limits,
+storage errors, and real provider errors keep their own handling.
+
+Wait until all nodes have upgraded before enabling this keyword. Disable the
+rule before rolling back. Older nodes treat its keywords and status codes as
+ordinary provider error conditions.
+
 ## Limits
 
 Composite routes choose a concrete provider and upstream model; they do not

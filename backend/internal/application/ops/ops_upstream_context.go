@@ -14,6 +14,7 @@ import (
 
 // Gin context keys used by Ops error logger for capturing upstream error details.
 // These keys are set by gateway services and consumed by handler/ops_error_logger.go.
+const OpsUpstreamModelKey = "ops_upstream_model"
 const OpsUpstreamStatusCodeKey = domain.OpsUpstreamStatusCodeKey
 const OpsUpstreamErrorMessageKey = domain.OpsUpstreamErrorMessageKey
 const OpsUpstreamErrorDetailKey = domain.OpsUpstreamErrorDetailKey

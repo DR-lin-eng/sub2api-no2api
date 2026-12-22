@@ -85,7 +85,7 @@ func TestCompactFallbackNeverInferredFromResponseInput(t *testing.T) {
 func TestCompactFallbackNativeAndPassthrough(t *testing.T) {
 	const request = `{"model":"gpt-5.3","stream":true,"input":[{"type":"message","role":"user","content":"hello"},{"type":"compaction_trigger"}]}`
 	const modelError = `{"error":{"code":"model_not_found","message":"Model not found"}}`
-	const failed = "data: " + `{"type":"response.failed","response":{"status":"failed","error":{"code":"model_not_found","message":"Model not found"}}}` + "\n\n"
+	const failed = "data: " + `{"type":"response.failed","response":{"model":"gpt-5.3","status":"failed","error":{"code":"model_not_found","message":"Model not found"}}}` + "\n\n"
 	const complete = "data: " + `{"type":"response.completed","response":{"id":"resp_compact","status":"completed","model":"gpt-5.4","output":[{"type":"compaction","encrypted_content":"summary"}],"usage":{"input_tokens":8,"output_tokens":2}}}` + "\n\n"
 	for _, mode := range []string{"standard", "passthrough"} {
 		for _, tc := range []struct {
@@ -129,6 +129,11 @@ func TestCompactFallbackNativeAndPassthrough(t *testing.T) {
 				require.Equal(t, "gpt-5.4", gjson.GetBytes(upstream.Bodies[1], "model").String())
 				require.True(t, HasCompactionTriggerInInput(upstream.Bodies[1]))
 				require.Equal(t, "gpt-5.4", result.UpstreamModel)
+				if mode == "passthrough" {
+					require.Equal(t, "gpt-5.4", result.UpstreamResponseModel)
+					require.False(t, result.UpstreamResponseModelConflict)
+					require.Equal(t, "gpt-5.4", c.GetString("ops_upstream_model"))
+				}
 				require.Equal(t, 2, result.Usage.OutputTokens)
 				require.NotContains(t, rec.Body.String(), "model_not_found")
 			})

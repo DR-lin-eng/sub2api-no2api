@@ -16,8 +16,15 @@ func sanitizeOpenAIResponsesToolSchemasForPlatform(body []byte, platform string)
 	if err != nil || platform != domain.PlatformOpenAI {
 		return next, changed, err
 	}
+	dropped := false
+	if mayNeedResponseEdits(next) {
+		next, dropped, err = dropOpenAIPlaceholderTools(next)
+		if err != nil {
+			return body, false, err
+		}
+	}
 	next, patternsChanged, err := sanitizeOpenAIResponsesToolSchemaPatterns(next)
-	return next, changed || patternsChanged, err
+	return next, changed || dropped || patternsChanged, err
 }
 
 // Collect byte spans only along schema edges, then copy the request once.

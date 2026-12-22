@@ -92,3 +92,26 @@ func ApplyErrorPassthroughRuleWithMessage(
 	errType = "upstream_error"
 	return status, errType, errMsg, true
 }
+
+// ApplyCompositeAccountSelectionErrorRule matches a synthetic, fixed signal.
+// No scheduler errors or caller-controlled message text enter the matcher.
+func ApplyCompositeAccountSelectionErrorRule(c *gin.Context, platforms []string, status int, message string) (int, string) {
+	svc, ok := GetBoundErrorPassthroughService(c).(*ErrorPassthroughService)
+	if !ok || svc == nil || status != 503 {
+		return status, message
+	}
+	rule := svc.matchRule(platforms, status, []byte(compositeNoAvailableAccountsKeyword), true)
+	if rule == nil {
+		return status, message
+	}
+	if !rule.PassthroughCode && rule.ResponseCode != nil {
+		status = *rule.ResponseCode
+	}
+	if !rule.PassthroughBody && rule.CustomMessage != nil {
+		message = *rule.CustomMessage
+	}
+	if rule.SkipMonitoring {
+		c.Set(domain.OpsSkipPassthroughKey, true)
+	}
+	return status, message
+}

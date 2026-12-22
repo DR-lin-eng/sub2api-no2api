@@ -39,6 +39,9 @@ func TestNormalizeOpenAIResponsesRejectedFieldRetryBodyRejectsAmbiguousErrors(t 
 		body         []byte
 		responseBody []byte
 	}{
+		{name: "tool limit validation", body: []byte(`{"max_tool_calls":0}`), responseBody: []byte(`{"error":{"param":"max_tool_calls","message":"max_tool_calls must be at least 1"}}`)},
+		{name: "tool limit conflict", body: []byte(`{"max_tool_calls":1}`), responseBody: []byte(`{"error":{"param":"max_tool_calls","message":"Unsupported parameter: truncation"}}`)},
+		{name: "tool limit with usage", body: []byte(`{"max_tool_calls":1}`), responseBody: []byte(`{"error":{"param":"max_tool_calls","code":"unsupported_parameter"},"usage":{"input_tokens":3,"output_tokens":1}}`)},
 		{
 			name:         "namespace belongs to message",
 			body:         []byte(`{"input":[{"type":"message","namespace":"keep"}]}`),
@@ -556,5 +559,105 @@ func TestResponsesRejectionRetriesDoNotReplayUsageOrRefillOnAccountSwitch(t *tes
 		_, ok, err := retryCompatResponsesField(t.Context(), c, body, reply, true, &state)
 		require.NoError(t, err)
 		require.Equal(t, i < maxOpenAIResponsesRejectedFieldRetries, ok)
+	}
+}
+
+func TestNormalizeOpenAIResponsesRejectedFieldRetryBodyRemovesExplicitlyRejectedTopLevelMaxToolCalls(t *testing.T) {
+	body := []byte(`{"model":"gpt-5.4","max_tool_calls":1,"tools":[{"type":"web_search"}],"input":"keep"}`)
+	responses := [][]byte{
+		[]byte(`{"error":{"code":"unsupported_parameter","message":"Unsupported parameter: max_tool_calls","param":"max_tool_calls"}}`),
+		[]byte(`{"error":{"type":"invalid_request_error","message":"Unsupported parameter: max_tool_calls"}}`),
+		[]byte(`{"detail":"Unsupported parameter: max_tool_calls"}`),
+		[]byte(`{"error":{"code":"unknown_parameter","message":"Unknown parameter: 'max_tool_calls'."}}`),
+	}
+	for _, responseBody := range responses {
+		retryBody, reason, changed, err := normalizeOpenAIResponsesRejectedFieldRetryBody(http.StatusBadRequest, body, responseBody)
+		require.NoError(t, err)
+		require.True(t, changed)
+		require.Equal(t, "max_tool_calls parameter rejection", reason)
+		require.False(t, gjson.GetBytes(retryBody, "max_tool_calls").Exists())
+		require.Equal(t, "web_search", gjson.GetBytes(retryBody, "tools.0.type").String())
+		require.Equal(t, "keep", gjson.GetBytes(retryBody, "input").String())
+	}
+}
+
+func TestOpenAIGatewayService_APIKeyRetriesExplicitlyRejectedTopLevelMaxToolCalls(t *testing.T) {
+	body := []byte(`{"model":"gpt-5.4","stream":false,"max_tool_calls":1,"tools":[{"type":"web_search"}],"input":"keep"}`)
+	upstream := &testutil.HttpUpstreamRecorder{Responses: []*http.Response{
+		newOpenAIRejectedFieldTestResponse(http.StatusBadRequest, `{"error":{"type":"invalid_request_error","message":"Unsupported parameter: max_tool_calls"}}`),
+		newOpenAIRejectedFieldTestResponse(http.StatusOK, `{"output":[],"usage":{"input_tokens":1,"output_tokens":1,"input_tokens_details":{"cached_tokens":0}}}`),
+	}}
+
+	result, err := newOpenAIRejectedFieldTestService(upstream).Forward(
+		context.Background(), newOpenAIRejectedFieldTestContext(body), newOpenAIRejectedFieldTestAccount(), body,
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Len(t, upstream.Bodies, 2)
+	require.Equal(t, int64(1), gjson.GetBytes(upstream.Bodies[0], "max_tool_calls").Int())
+	require.False(t, gjson.GetBytes(upstream.Bodies[1], "max_tool_calls").Exists())
+	require.Equal(t, "web_search", gjson.GetBytes(upstream.Bodies[1], "tools.0.type").String())
+	require.Equal(t, "keep", gjson.GetBytes(upstream.Bodies[1], "input").String())
+}
+
+func TestOpenAIGatewayService_OAuthPassthrough_PopulatesUpstreamModel(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for _, stream := range []bool{true, false} {
+		name := "stream"
+		if !stream {
+			name = "non-stream"
+		}
+		t.Run(name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(nil))
+			c.Request.Header.Set("User-Agent", "codex_cli_rs/0.177.3")
+			c.Request.Header.Set("Content-Type", "application/json")
+
+			sse := strings.Join([]string{
+				`event: response.completed`,
+				`data: {"type":"response.completed","response":{"id":"resp_pass_model","model":"gpt-6.3-astra","status":"completed","output":[],"usage":{"input_tokens":12,"output_tokens":5}}}`,
+				``,
+				``,
+			}, "\n")
+			upstream := &testutil.HttpUpstreamRecorder{Resp: &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}, "x-request-id": []string{"rid_pass_model"}},
+				Body:       io.NopCloser(strings.NewReader(sse)),
+			}}
+
+			svc := &OpenAIGatewayService{
+				cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+				httpUpstream: upstream,
+			}
+			account := &domain.Account{
+				ID:          42,
+				Name:        "openai-oauth-passthrough",
+				Platform:    domain.PlatformOpenAI,
+				Type:        domain.AccountTypeOAuth,
+				Concurrency: 1,
+				Credentials: map[string]any{
+					"access_token":       "oauth-token",
+					"chatgpt_account_id": "chatgpt-acc",
+				},
+				Extra:       map[string]any{"openai_passthrough": true},
+				Status:      domain.StatusActive,
+				Schedulable: true,
+			}
+
+			body := []byte(fmt.Sprintf(`{"model":"gpt-6.3-astra","stream":%t,"instructions":"test","input":[{"type":"text","text":"hi"}]}`, stream))
+			result, err := svc.Forward(context.Background(), c, account, body)
+			require.NoError(t, err)
+			require.NotNil(t, result)
+			require.Equal(t, "gpt-6.3-astra", result.Model)
+			require.True(t, result.HTTPPassthrough)
+			require.Equal(t, "gpt-6.3-astra", result.UpstreamModel)
+			require.Equal(t, "gpt-6.3-astra", result.UpstreamResponseModel)
+			opsModel, exists := c.Get("ops_upstream_model")
+			require.True(t, exists)
+			require.Equal(t, "gpt-6.3-astra", opsModel)
+		})
 	}
 }

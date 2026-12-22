@@ -35,8 +35,8 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		h.errorResponse(c, http.StatusUnauthorized, "invalid_request_error", "API key group is required")
 		return
 	}
-	if apiKey.Group.Platform != domain.PlatformAnthropic && apiKey.Group.Platform != domain.PlatformOpenAI && apiKey.Group.Platform != domain.PlatformComposite {
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Codex models manifest is only available for Anthropic, OpenAI and Composite groups")
+	if apiKey.Group.Platform != domain.PlatformAnthropic && apiKey.Group.Platform != domain.PlatformMiniMax && apiKey.Group.Platform != domain.PlatformOpenAI && apiKey.Group.Platform != domain.PlatformComposite {
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", "Codex models manifest is only available for Anthropic, MiniMax, OpenAI and Composite groups")
 		return
 	}
 	if forced, ok := middleware2.GetForcePlatformFromContext(c); ok && strings.TrimSpace(forced) != "" {
@@ -67,7 +67,7 @@ func (h *OpenAIGatewayHandler) CodexModels(c *gin.Context) {
 		servePinnedCatalog(c, h.gatewayService, apiKey.Group, true, h.maxAccountSwitches)
 		return
 	}
-	if apiKey.Group.Platform == domain.PlatformComposite || apiKey.Group.Platform == domain.PlatformAnthropic {
+	if apiKey.Group.Platform == domain.PlatformComposite || apiKey.Group.Platform == domain.PlatformMiniMax || apiKey.Group.Platform == domain.PlatformAnthropic {
 		if h.generatedClaudeCatalog(c, apiKey.Group) {
 			return
 		}
