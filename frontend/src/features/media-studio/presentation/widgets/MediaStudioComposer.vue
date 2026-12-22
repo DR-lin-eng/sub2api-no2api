@@ -298,7 +298,7 @@
               @click="togglePopover('video-res')"
             >
               <span class="ms-chip__key">{{ t('mediaStudio.composer.resolution') }}</span>
-              <span class="ms-chip__value">{{ resolution }}</span>
+              <span class="ms-chip__value">{{ resolution === '4k' ? '4K' : resolution }}</span>
               <Icon name="chevronDown" size="xs" class="text-gray-400" />
             </button>
             <div v-if="openPopover === 'video-res'" class="ms-popover w-44">
@@ -311,7 +311,7 @@
                   :class="resolution === option ? 'seg-option--active' : ''"
                   @click="selectVideoResolution(option)"
                 >
-                  {{ option }}
+                  {{ option === '4k' ? '4K' : option }}
                 </button>
               </div>
             </div>
@@ -442,7 +442,9 @@
               v-else-if="estimatedCost !== null"
               class="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-500/15 dark:text-primary-300"
             >
-              {{ t('mediaStudio.composer.estimate.value', { amount: formatMediaStudioCost(estimatedCost, estimatedCurrency) }) }}
+              {{ modelLimits.videoResolutions?.length && selectedModeId === 'video'
+                ? t('mediaStudio.composer.estimate.reservation', { amount: formatMediaStudioCost(estimatedCost, estimatedCurrency) })
+                : t('mediaStudio.composer.estimate.value', { amount: formatMediaStudioCost(estimatedCost, estimatedCurrency) }) }}
             </span>
           </template>
 
@@ -625,7 +627,9 @@ const countOptions = [1, 2, 3, 4]
 const reasoningEffortOptions: MediaStudioReasoningEffort[] = ['', 'low', 'medium', 'high', 'xhigh', 'max']
 const imageResolutionOptions: MediaStudioImageResolution[] = ['1K', '2K', '4K']
 const imageAspectRatioOptions: MediaStudioImageAspectRatio[] = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16']
-const resolutionOptions: MediaStudioVideoResolution[] = ['480p', '720p', '1080p']
+const resolutionOptions = computed<MediaStudioVideoResolution[]>(() =>
+  props.modelLimits.videoResolutions ?? ['480p', '720p', '1080p']
+)
 const videoAspectRatioOptions: MediaStudioVideoAspectRatio[] = ['16:9', '9:16', '1:1', '4:3', '3:4']
 
 const durationOptions = computed(() => {

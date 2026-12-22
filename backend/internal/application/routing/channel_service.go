@@ -85,6 +85,7 @@ type ChannelService struct {
 	authCacheInvalidator ports.APIKeyAuthCacheInvalidator
 	pricingService       ChannelFallbackPricingReader // 用于「可用渠道」展示时回落到全局定价；可为 nil（测试场景）
 	cnyDisplayPricing    func(model string) *domain.ModelPricing
+	seedancePricing      func(model, resolution string, withVideo bool) (*domain.ModelPricing, string)
 
 	cache            atomic.Value // *channelCache
 	cacheSF          singleflight.Group

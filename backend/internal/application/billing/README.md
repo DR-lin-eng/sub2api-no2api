@@ -15,3 +15,5 @@
 统一费用入口保留在 `billing_service.go`。`billing_service_fallback.go` 和 `_pricing.go` 管理回退价卡与查询，`_tokens.go`、`_cache.go`、`_tier.go` 和 `_policy.go` 处理令牌、缓存、档位及长上下文。按次和多媒体计算分别见 `_request.go` 与 `_media.go`。
 
 Nano Banana 3 的分辨率单价在 `billing_service_media.go`，离线 token 价格在 `billing_service_fallback.go`。显式 8K 组价可以为零，未设置时回退到模型单价。
+
+`billing_seedance.go` 保存两地官方在线推理价格。与 `billing_cny_pricing.go` 共享国产模型币种设置，参考价按 720p 无视频输入展示。网关按已选账号映射后的型号、实际分辨率和输入类型定价。币种和预估 token 数随冻结记录持久化，详见[计价说明](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#seedance-价格和币种)。

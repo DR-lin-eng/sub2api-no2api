@@ -1,4 +1,5 @@
 import { writeVideoReadMode } from './videoReadPolicy'
+import { changedMediaOrigin, mediaProtocolFromCredentials } from './seedance'
 import { applyAutoResetCredit, autoResetCreditError } from './accountAutoResetCredit'
 import { applyCodexImageToolExtra, applyOpenAIAutoPauseExtra } from './openAIAccountPolicies'
 import { applyOpenAIImageSizeTiersToExtra, type OpenAIImageSizeTier } from './openaiImageSizeTiers'
@@ -58,6 +59,7 @@ type EditorFields =
     | 'customErrorCodesEnabled'
     | 'editApiKey'
     | 'editBaseUrl'
+    | 'mediaProtocol'
     | 'editCNAccountMode'
     | 'ollamaCloudAccountMode'
     | 'editCNAPIProtocol'
@@ -221,7 +223,7 @@ function buildAPIKeyCredentials(
   account: Account,
   context: EditAccountUpdatePayloadContext,
 ): UpdatePayload | null {
-  // 多模态平台没有内置上游端点，Base URL 必须由管理员填写
+  // Multimodal credentials always store an explicit endpoint.
   if (account.platform === 'multimodal' && !context.editBaseUrl.value.trim()) {
     context.notifications.showError(context.t('admin.accounts.pleaseEnterBaseUrl'))
     return null
@@ -231,6 +233,17 @@ function buildAPIKeyCredentials(
   const credentials: UpdatePayload = {
     ...currentCredentials,
     base_url: context.editBaseUrl.value.trim() || context.defaultBaseUrl.value,
+  }
+  if (account.platform === 'multimodal') {
+    const previousProtocol = mediaProtocolFromCredentials(currentCredentials)
+    const nextProtocol = context.mediaProtocol.value
+    if (previousProtocol === 'ark' || nextProtocol === 'ark') {
+      if (!context.editApiKey.value.trim() && changedMediaOrigin(currentCredentials.base_url, context.editBaseUrl.value)) {
+        context.notifications.showError(context.t('admin.accounts.multimodal.replaceKey'))
+        return null
+      }
+      credentials.media_protocol = nextProtocol
+    }
   }
   if (account.platform === 'gemini') {
     if (context.geminiExplicitCacheUpstream.value) {

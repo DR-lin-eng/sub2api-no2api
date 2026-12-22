@@ -247,7 +247,9 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 			return
 		}
 		group := groupByID[pg.ID]
-		if fixed := group.ModelPricingFor(model.Name); fixed != nil && fixed.BillingMode != "" && fixed.BillingMode != domain.BillingModeToken {
+		if fixed := group.ModelPricingFor(model.Name); fixed != nil &&
+			((fixed.BillingMode != "" && fixed.BillingMode != domain.BillingModeToken) ||
+				(model.Platform == domain.PlatformMultimodal && fixed.OutputPrice != nil)) {
 			// Match the billing resolver: a model's fixed card wins over image fallbacks.
 			model.Pricing = fixed
 			model.Currency = ""
@@ -459,14 +461,16 @@ func (s *ChannelService) plazaFallbackPricing(modelName string) *domain.ChannelM
 // lookupOfficialPricing 查询模型的 LiteLLM 官方参考价，带 memo 避免同名模型重复转换。
 // pricingService 为 nil（测试场景）或查不到时返回 nil。
 func (s *ChannelService) lookupOfficialPricing(modelName string, memo map[string]*PlazaOfficialPricing) *PlazaOfficialPricing {
-	if s.pricingService == nil && s.cnyDisplayPricing == nil {
+	if s.pricingService == nil && s.cnyDisplayPricing == nil && s.seedancePricing == nil {
 		return nil
 	}
 	if cached, ok := memo[modelName]; ok {
 		return cached
 	}
 	var result *PlazaOfficialPricing
-	if cny := s.plazaCNYPricing(modelName); cny != nil {
+	if card, currency := s.seedanceDisplayPrice(modelName); card != nil {
+		result = &PlazaOfficialPricing{OutputPrice: card.OutputPrice, Currency: currency}
+	} else if cny := s.plazaCNYPricing(modelName); cny != nil {
 		display := cnyChannelDisplayPricing(cny)
 		result = &PlazaOfficialPricing{
 			InputPrice:        display.InputPrice,
@@ -500,11 +504,25 @@ func (s *ChannelService) plazaCNYPricing(modelName string) *domain.ModelPricing 
 	return s.cnyDisplayPricing(modelName)
 }
 
+func (s *ChannelService) seedanceDisplayPrice(modelName string) (*domain.ChannelModelPricing, string) {
+	if s == nil || s.seedancePricing == nil {
+		return nil, ""
+	}
+	price, currency := s.seedancePricing(modelName, "720p", false)
+	if price == nil {
+		return nil, ""
+	}
+	return cnyChannelDisplayPricing(price), currency
+}
+
 // plazaCNYOrPricing shows the RMB list price billed for catalog-priced token
 // models when the CNY setting is on; other rows keep their USD display price.
 func (s *ChannelService) plazaCNYOrPricing(modelName string, fallback *domain.ChannelModelPricing) (*domain.ChannelModelPricing, string) {
 	if fallback != nil && fallback.BillingMode != "" && fallback.BillingMode != domain.BillingModeToken {
 		return fallback, ""
+	}
+	if card, currency := s.seedanceDisplayPrice(modelName); card != nil {
+		return card, currency
 	}
 	if cny := s.plazaCNYPricing(modelName); cny != nil {
 		return cnyChannelDisplayPricing(cny), PlazaCurrencyCNY

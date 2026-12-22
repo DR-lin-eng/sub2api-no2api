@@ -1,20 +1,20 @@
 # 生图与视频 API 调用指南
 
-本文使用 Sub2API 的多模态分组和火山方舟上游。客户端只需网关地址、网关 API Key 和分组公开的模型名。图片结果可以返回 URL 或 Base64，视频生成先返回任务号，再按任务号查询和下载。
+本文使用 Sub2API 的多模态分组，适用于火山方舟和 BytePlus ModelArk。客户端只需网关地址、网关 API Key 和分组公开的模型名。图片结果可以返回 URL 或 Base64，视频生成先返回任务号，再按任务号查询和下载。
 
-**准备环境。** 示例使用 Bash、curl 7.82+ 和 jq。将下列值替换为你的站点、Key 和公开模型名。网关地址写到站点根路径，后面的命令已包含 `/v1`。管理员需为分组开通媒体生成权限、绑定账号并配置对应模型的价格。[账号与价格配置说明](CUSTOM_MODELS_AND_MEDIA.md#多模态账号与火山方舟)
+**准备环境。** 示例使用 Bash、curl 7.82+ 和 jq。将下列值替换为你的站点、Key 和公开模型名。网关地址写到站点根路径，后面的命令已包含 `/v1`。管理员需为分组开通媒体生成权限并绑定账号。已识别的原生 Seedance 型号默认使用人民币价，支持切换为美元。其他模型需单独配置价格。[账号与价格配置说明](CUSTOM_MODELS_AND_MEDIA.md#多模态账号与火山方舟)
 
 ```bash
 export SUB2API_BASE_URL='https://gateway.example.com'
 export SUB2API_API_KEY='your-gateway-api-key'
 export MEDIA_IMAGE_MODEL='my-image'
-export MEDIA_VIDEO_MODEL='my-video'
+export MEDIA_VIDEO_MODEL='doubao-seedance-2-6-261215'
 
 curl -fsS -H "Authorization: Bearer $SUB2API_API_KEY" \
   "$SUB2API_BASE_URL/v1/models" | jq -er '.data[].id'
 ```
 
-`my-image` 和 `my-video` 是示例别名。从返回的模型中选择分组已启用的图片模型和视频模型。下文所有请求都使用同一把 Key。
+从返回的模型中选择分组已启用的图片和视频模型。示例使用火山方舟的 Seedance 2.6，BytePlus 用户可以改用 `dreamina-seedance-2-6-261215` 或管理员配置的公开别名。提交、查询、取消和下载都使用同一把网关 Key。
 
 **生成图片。** 调用 `POST /v1/images/generations`，从 `data[0].url` 读取图片地址。方舟通道单次请求支持 `n=1`，`size` 需符合目标模型规格。示例使用 2048 × 2048。
 
@@ -71,7 +71,7 @@ data: [DONE]
 
 SSE 客户端以空行分隔事件，忽略 `data: {}` 心跳，从结果事件取图，遇到 `[DONE]` 结束。兼容中转也可能逐帧返回上游图片事件。方舟在完整结果及用量到齐后发送图片。非流式默认每 15 秒刷新一个换行，读取完整响应后按一个 JSON 对象解析。流式默认立即发送首拍，随后每 10 秒保活。**首拍会提交 HTTP 200**，所以还要检查 JSON 的 `error`，或 SSE 的 `upstream_error`、`proxy_error`、`error` 事件及其数据。连接在收到结果前中断时，结果仍未确认。
 
-**提交视频。** 使用 `POST /v1/videos/generations`。下例生成 8 秒、720p 的视频，并保存网关返回的任务号。图生视频可在同一个 JSON 对象中加入 `"images":["https://你的素材域名/first-frame.jpg"]`，方舟通道支持一张首帧图。若设置 `stream:true`，从 SSE 数据事件读取同一份任务回执；此处的 `[DONE]` 表示提交响应结束，成片状态仍需查询。
+**提交视频。** 使用 `POST /v1/videos/generations`。下例生成 8 秒、720p 的视频，并保存网关返回的任务号。若设置 `stream:true`，从 SSE 数据事件读取同一份任务回执。`[DONE]` 表示提交响应结束，成片状态仍需查询。
 
 ```bash
 MEDIA_TASK_ID=$(
@@ -83,7 +83,23 @@ MEDIA_TASK_ID=$(
 )
 ```
 
-将 `MEDIA_TASK_ID` 原样保存。方舟通道接受 1–15 秒的整数时长和 `480p`、`720p`、`1080p` 分辨率，可用组合取决于模型。按次计费的分组需要显式填写已定价的分辨率。余额模式下，任务回执中的 `cost` 表示冻结金额，完成后的 `cost` 表示实际结算金额，单位见 `currency`。
+将 `MEDIA_TASK_ID` 原样保存。已识别的 Seedance 2.0 系列支持 4–15 秒，2.5 和 2.6 支持 4–30 秒。省略时长时网关发送 8 秒，`duration:-1` 由模型决定时长。分辨率默认 `720p`，按次计费需显式提供档位。可选档位与[价格表](CUSTOM_MODELS_AND_MEDIA.md#seedance-价格和币种)一致，4K 使用 `"resolution":"4k"`。余额模式下兼容接口回执中的 `cost` 表示冻结金额，完成后的 `cost` 表示实际结算金额，单位见 `currency`。自动时长、参考视频会提高预留，完成后退还差额。
+
+**参考素材。** 向上面的请求加入 `images` 数组，一张图片作为首帧，两张依次作为首帧和尾帧。2.5、2.6 的首尾帧模式使用 `adaptive` 比例。多于两张或与视频、音频组合时，图片作为参考图。可用 `reference_images` 明确指定单张或多张参考图。图片支持 URL 或图片 data URL。参考视频使用 HTTPS 地址，音频支持 HTTPS 或 WAV、MP3 的 data URL。使用有权提供给该供应商的素材。下例展示完整的多模态请求体。
+
+```json
+{
+  "model": "dreamina-seedance-2-0-260128",
+  "prompt": "沿参考视频的运镜方式拍摄灯塔，使用参考图片的色调",
+  "reference_images": ["https://media.example.com/palette.jpg"],
+  "videos": ["https://media.example.com/motion.mp4"],
+  "audios": ["https://media.example.com/waves.wav"],
+  "duration": 6,
+  "resolution": "720p",
+  "generate_audio": true,
+  "watermark": false
+}
+```
 
 **查询任务。** 按下面的命令查询一次。状态为 `queued` 或 `in_progress` 时，稍后用相同的任务号和 Key 再查。收到 `completed` 后即可下载；`failed` 是终态，可从返回体读取错误详情。方舟取消或过期的任务也映射为 `failed`。网络中断后可用已保存的任务号续查，重新 POST 会创建另一份任务。
 
@@ -109,6 +125,8 @@ MEDIA_DOWNLOAD_URL=$(curl -fsS -o /dev/null -w '%{redirect_url}' \
   curl -fsS --proto '=https' "$MEDIA_DOWNLOAD_URL" -o video.mp4
 ```
 
+浏览器客户端可以使用 `GET /v1/videos/{id}/content?response_format=url`，方舟任务成功并结算后返回 `200` 和 `{"url":"https://…"}`，未完成时仍返回 `409`。下载时不带本站 Cookie、授权头或媒体工坊会话头。签名地址会过期，下载中断时使用原任务号再次取片即可，无需重新生成。
+
 **使用方舟原生任务协议。** 已按火山 Ark 协议编写的客户端可以直接调用网关的 `/api/v3/contents/generations/tasks`，请求和响应保持方舟格式，计费与上面的视频任务相同。字段范围见[方舟原生任务协议](CUSTOM_MODELS_AND_MEDIA.md#方舟原生任务协议)。
 
 ```bash
@@ -124,7 +142,7 @@ curl --fail-with-body -sS -H "Authorization: Bearer $SUB2API_API_KEY" \
   jq '{id,status,video_url:.content.video_url}'
 ```
 
-状态为 `succeeded` 时 `content.video_url` 是上游签名地址，可直接下载。
+状态为 `succeeded` 时 `content.video_url` 是上游签名地址，可直接下载。可向同一任务路径发送 `DELETE` 取消排队任务。运行中任务会返回 409。网关不开放共享账号的任务列表。
 
 | 调用时遇到的情况 | 客户端处理 |
 | --- | --- |

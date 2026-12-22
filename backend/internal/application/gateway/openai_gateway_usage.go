@@ -11,6 +11,7 @@ import (
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
@@ -21,6 +22,7 @@ import (
 // OpenAIRecordUsageInput input for recording usage
 type OpenAIRecordUsageInput struct {
 	Result             *domain.OpenAIForwardResult
+	VideoQuote         *appbilling.CostBreakdown // Submission-time quote for non-hold media billing.
 	APIKey             *domain.APIKey
 	User               *domain.User
 	Account            *domain.Account
@@ -227,20 +229,25 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 	longContextBillingEnabled := accountLongContextBillingEnabled(billingAccount)
 	modelLongContextExempt := s.subscriptionLongContextExempt(billingAccount, result)
-	costResolution, err = s.CalculateOpenAIRecordUsageCostWithResolution(
-		ctx,
-		result,
-		apiKey,
-		billingModels,
-		multiplier,
-		imageMultiplier,
-		videoMultiplier,
-		baseMultiplier,
-		tokens,
-		serviceTier,
-		longContextBillingEnabled,
-		modelLongContextExempt,
-	)
+	if isVideoUsage && input.VideoQuote != nil && account.IsMultimodal() {
+		snapshot := *input.VideoQuote
+		costResolution = openAIRecordUsageCostResolution{Cost: &snapshot, BillingModel: billingModel}
+	} else {
+		costResolution, err = s.CalculateOpenAIRecordUsageCostWithResolution(
+			ctx,
+			result,
+			apiKey,
+			billingModels,
+			multiplier,
+			imageMultiplier,
+			videoMultiplier,
+			baseMultiplier,
+			tokens,
+			serviceTier,
+			longContextBillingEnabled,
+			modelLongContextExempt,
+		)
+	}
 	tokenPricingResolved := err == nil
 	if costResolution.Cost != nil {
 		cost = costResolution.Cost
@@ -408,8 +415,12 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	addOpenAIImagesSVGUsageToLog(usageLog, result)
 	if isVideoUsage {
 		usageLog.VideoCount = result.VideoCount
-		usageLog.VideoResolution = appbilling.OptionalTrimmedStringPtr(domain.NormalizeVideoBillingResolutionOrDefault(result.VideoResolution))
+		resolution := domain.NormalizeVideoBillingResolutionOrDefault(result.VideoResolution)
 		videoDurationSeconds := domain.NormalizeVideoBillingDurationSecondsOrDefault(result.VideoDurationSeconds)
+		if result.SeedanceModel != "" {
+			resolution, videoDurationSeconds = result.VideoResolution, result.VideoDurationSeconds
+		}
+		usageLog.VideoResolution = appbilling.OptionalTrimmedStringPtr(resolution)
 		usageLog.VideoDurationSeconds = &videoDurationSeconds
 	}
 	if cost != nil {
@@ -423,7 +434,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.ActualCost = cost.ActualCost
 		usageLog.LongContextBillingApplied = cost.LongContextBillingApplied
 	}
-	if isVideoUsage && (cost == nil || cost.BillingMode != string(domain.BillingModeToken)) {
+	if isVideoUsage && (result.SeedanceModel != "" || cost == nil || cost.BillingMode != string(domain.BillingModeToken)) {
 		usageLog.RateMultiplier = videoMultiplier
 	} else if !isVideoUsage && result.ImageCount > 0 && imageUsageHasIndependentRate(apiKey, cost) {
 		usageLog.RateMultiplier = imageMultiplier
@@ -563,7 +574,7 @@ func (s *OpenAIGatewayService) CalculateOpenAIRecordUsageCostWithResolution(
 		}, nil
 	}
 	if IsVideoUsageResult(result) {
-		if resolved := s.ResolveOpenAIChannelPricing(ctx, billingModel, apiKey); resolved == nil || resolved.Mode != domain.BillingModeToken {
+		if resolved := s.ResolveOpenAIChannelPricing(ctx, billingModel, apiKey); domain.IsMultimodal(PlatformFromAPIKey(apiKey)) || resolved == nil || resolved.Mode != domain.BillingModeToken {
 			cost, err := s.CalculateOpenAIVideoCost(ctx, billingModel, apiKey, result, videoMultiplier)
 			if err != nil {
 				return openAIRecordUsageCostResolution{}, fmt.Errorf("calculate video cost for model %s: %w", billingModel, err)
@@ -831,16 +842,23 @@ func (s *OpenAIGatewayService) CalculateOpenAIVideoCost(
 	}
 	durationSeconds := domain.NormalizeVideoBillingDurationSecondsOrDefault(result.VideoDurationSeconds)
 	resolved := s.ResolveOpenAIChannelPricing(ctx, billingModel, apiKey)
-	// multimodal 是逐模型定价分组：视频每秒价必须写在模型/渠道定价条目里，
-	// 分组级视频价不参与计费。条目缺价时不能静默按 0 元放行，最终仍无价则返回 503。
 	multimodal := domain.IsMultimodal(PlatformFromAPIKey(apiKey))
-	if multimodalVideoTokenPricing(resolved, multimodal) {
+	if multimodal && result.SeedanceModel != "" {
+		if err := mediaprotocol.ValidateSeedanceSettings(result.SeedanceModel, result.VideoDurationSeconds, result.VideoResolution); err != nil {
+			return nil, err
+		}
+		resolution, durationSeconds = result.VideoResolution, result.VideoDurationSeconds
+	}
+	if multimodalVideoTokenPricing(resolved, multimodal) || (multimodal && resolved == nil && result.SeedanceModel != "") {
 		return s.calculateMultimodalVideoTokenCost(ctx, billingModel, apiKey, result, resolved, multiplier)
 	}
 	// A multimodal model may explicitly use per-request video pricing. In that
 	// mode duration is irrelevant and the request tier must match exactly.
 	if resolved != nil && resolved.Mode == domain.BillingModePerRequest && isExplicitAdminPricing(resolved) {
 		sizeTier := VideoBillingResolutionTier(result.VideoResolution)
+		if result.SeedanceModel != "" && resolution == mediaprotocol.Seedance4K {
+			sizeTier = resolution
+		}
 		if sizeTier == "" {
 			return nil, fmt.Errorf("video price is not configured: model=%q resolution=%q: per-request video billing requires a supported resolution",
 				billingModel, strings.TrimSpace(result.VideoResolution))
@@ -927,7 +945,8 @@ func videoUnitPriceConfigured(resolved *domain.ResolvedPricing, resolution strin
 		return false
 	}
 	for _, tier := range resolved.RequestTiers {
-		if tier.PerRequestPrice != nil && VideoResolutionTierMatches(tier.TierLabel, resolution) {
+		if tier.PerRequestPrice != nil && (VideoResolutionTierMatches(tier.TierLabel, resolution) ||
+			(resolution == mediaprotocol.Seedance4K && strings.EqualFold(strings.TrimSpace(tier.TierLabel), resolution))) {
 			return true
 		}
 	}

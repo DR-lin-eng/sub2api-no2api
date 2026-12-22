@@ -79,7 +79,7 @@
 
           <div
             class="mx-auto mt-5 grid max-w-4xl gap-2.5"
-            :class="selectedModeId === 'chat' ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'"
+            :class="compactStarters ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'"
             data-testid="starter-prompt-cards"
           >
             <button
@@ -87,15 +87,15 @@
               :key="starter.id"
               type="button"
               class="group flex flex-col gap-1 rounded-2xl border border-gray-200/90 bg-white/80 p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary-300 hover:bg-primary-50/40 hover:shadow-md dark:border-dark-700 dark:bg-dark-900/80 dark:hover:border-primary-500/40 dark:hover:bg-primary-500/10"
-              :class="{ 'max-sm:items-center max-sm:px-1 max-sm:text-center': selectedModeId === 'chat' }"
+              :class="{ 'max-sm:items-center max-sm:px-1 max-sm:text-center': compactStarters }"
               :title="starter.prompt"
               @click="applyStarterPrompt(starter.prompt)"
             >
               <span class="flex items-center gap-1.5 text-xs font-semibold text-gray-800 group-hover:text-primary-700 dark:text-gray-100 dark:group-hover:text-primary-300">
-                <Icon :name="selectedMode.iconName" size="xs" class="text-primary-500" :class="{ 'max-sm:hidden': selectedModeId === 'chat' }" />
+                <Icon :name="selectedMode.iconName" size="xs" class="text-primary-500" :class="{ 'max-sm:hidden': compactStarters }" />
                 <span>{{ starter.title }}</span>
               </span>
-              <span class="line-clamp-2 text-xs leading-5 text-gray-500 dark:text-gray-400" :class="{ 'max-sm:hidden': selectedModeId === 'chat' }">
+              <span class="line-clamp-2 text-xs leading-5 text-gray-500 dark:text-gray-400" :class="{ 'max-sm:hidden': compactStarters }">
                 {{ starter.prompt }}
               </span>
             </button>
@@ -409,6 +409,7 @@ const allMessagesSelected = computed(() => (
   props.conversation.messages.every(message => selectedMessageIDs.value.includes(message.id))
 ))
 
+const compactStarters = computed(() => props.selectedModeId === 'chat' || props.selectedModeId === 'video')
 const emptyGreeting = computed(() => (
   props.selectedModeId === 'chat'
     ? t('mediaStudio.chat.greeting')
@@ -440,6 +441,9 @@ const uploadHint = computed(() => {
   if (!props.storageAvailable) return t('mediaStudio.composer.upload.storageUnavailable')
   if (!props.modelLimits.allowUpload) return t('mediaStudio.composer.upload.disabled')
   if (!modeUploadEnabled.value) return t('mediaStudio.composer.upload.noTypes')
+  if (props.selectedModeId === 'video' && props.modelLimits.videoResolutions?.length) {
+    return t('mediaStudio.composer.upload.arkHint')
+  }
   if (props.selectedModeId === 'chat') return t('mediaStudio.chat.uploadHint', {
     count: props.imageAttachmentLimits.maxFiles,
     size: props.imageAttachmentLimits.maxFileSizeBytes / (1024 * 1024),

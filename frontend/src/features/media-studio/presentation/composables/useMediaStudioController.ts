@@ -179,7 +179,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
   const count = ref(normalizeCount(persisted.count || 1))
   const resolution = ref<MediaStudioVideoResolution>(normalizeResolution(persisted.resolution))
   const videoAspectRatio = ref<MediaStudioVideoAspectRatio>(normalizeVideoAspectRatio(persisted.videoAspectRatio))
-  const duration = ref(normalizeDuration(persisted.duration || DEFAULT_VIDEO_DURATION))
+  const duration = ref(normalizeDuration(persisted.duration || DEFAULT_VIDEO_DURATION, { min: 1, max: 30 }))
   const imageAttachments = ref<MediaStudioImageAttachment[]>([])
 
   const videoObjectURLs = new Set<string>()
@@ -336,6 +336,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
     submitError,
     isDisposed,
     selectMode: routing.selectMode,
+    selectModelTarget: routing.selectModelTarget,
     persist: sessionsModule.persist,
     patchMessage: sessionsModule.patchMessage,
     removeMessageWithPrompt: sessionsModule.removeMessageWithPrompt,
@@ -359,6 +360,13 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
     attachments.releaseDraftAttachments()
   }
 
+  watch([routing.activeModelOption, resolution, selectedModeId], ([option, tier, mode]) => {
+    if (mode !== 'video' || !option) return
+    if (option.videoResolutions?.length ? !option.videoResolutions.includes(tier) : tier === '4k') {
+      resolution.value = '720p'
+    }
+  })
+
   // 6. 费用预估（图片 / 视频）
   const { estimatedCost, estimatedCurrency, estimateLoading, estimateError, refreshCostEstimate } = useMediaStudioCostEstimate(() => {
     const mode = selectedModeId.value
@@ -367,6 +375,9 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
     if (mode === 'video') {
       request.resolution = resolution.value
       request.duration = duration.value
+      if (attachments.referenceAttachments.value.some(item => item.kind === 'video' && item.status === 'ready')) {
+        request.has_video_input = true
+      }
     } else {
       request.size = size.value
       request.count = routing.imageOutputSupported.value && imageOutput.value.output_format === 'svg'

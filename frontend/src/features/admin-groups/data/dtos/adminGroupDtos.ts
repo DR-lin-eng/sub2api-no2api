@@ -174,6 +174,8 @@ export interface LiveCapability {
 }
 
 export interface ModelDefaultPricing {
+  currency?: string
+  video_reference_resolution?: string
   found: boolean
   input_price?: number
   output_price?: number

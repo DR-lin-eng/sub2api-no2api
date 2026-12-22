@@ -16,6 +16,7 @@ func ProvideChannelService(repo ports.ChannelRepository, groupRepo ports.GroupRe
 	billing = nilcontract.Normalize(billing)
 	if billing != nil {
 		s.cnyDisplayPricing = billing.CNYOfficialPricing
+		s.seedancePricing = billing.SeedanceVideoPricing
 	}
 	s.cachePubSub = bus
 	if bus != nil {
@@ -58,4 +59,5 @@ func (s *ChannelService) Stop() {
 
 type ChannelCNYDisplayPricingReader interface {
 	CNYOfficialPricing(string) *domain.ModelPricing
+	SeedanceVideoPricing(string, string, bool) (*domain.ModelPricing, string)
 }

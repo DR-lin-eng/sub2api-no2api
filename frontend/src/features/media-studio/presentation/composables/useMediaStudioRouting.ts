@@ -201,9 +201,20 @@ export function useMediaStudioRouting(options: UseMediaStudioRoutingOptions) {
     ))
   })
 
-  const activeModelLimits: ComputedRef<MediaStudioResolvedLimits> = computed(
-    () => resolveMediaStudioModelLimits(activeModelOption.value?.limits),
-  )
+  const activeModelLimits: ComputedRef<MediaStudioResolvedLimits> = computed(() => {
+    const option = activeModelOption.value
+    const limits = resolveMediaStudioModelLimits(option?.limits)
+    if (selectedModeId.value === 'video' && option?.videoResolutions?.length && option.maxVideoSeconds) {
+      limits.videoResolutions = option.videoResolutions
+      const max = Math.min(option.maxVideoSeconds, option.limits?.duration?.max ?? 30, 30)
+      limits.duration = { min: Math.max(4, limits.duration.min), max }
+      // Ark requires an HTTPS video reference. Browser files are sent as
+      // data URLs, which it accepts only for images and WAV/MP3 audio.
+      limits.fileTypes = limits.fileTypes.filter(kind => kind !== 'video')
+      limits.maxFileSizeMB.audio = Math.min(15, limits.maxFileSizeMB.audio)
+    }
+    return limits
+  })
 
   const imageAttachmentLimits = computed<MediaStudioImageAttachmentLimits>(() => {
     const limits = activeModelLimits.value
@@ -214,6 +225,7 @@ export function useMediaStudioRouting(options: UseMediaStudioRoutingOptions) {
   })
 
   const referenceLimits = computed<MediaStudioReferenceLimits>(() => ({
+    arkAudio: !!activeModelLimits.value.videoResolutions,
     enabled: MEDIA_STUDIO_MEDIA_KINDS.filter(kind => mediaStudioKindEnabled(activeModelLimits.value, kind)),
     maxFiles: { ...activeModelLimits.value.maxFiles },
     maxFileSizeMB: { ...activeModelLimits.value.maxFileSizeMB },
@@ -240,10 +252,12 @@ export function useMediaStudioRouting(options: UseMediaStudioRoutingOptions) {
   }, { immediate: true, flush: 'sync' })
 
   watch(activeModelLimits, (limits) => {
+    if (selectedModeId.value !== 'video' || !activeModelOption.value) return
     duration.value = normalizeDuration(duration.value, limits.duration)
   })
 
   watch(duration, (value) => {
+    if (selectedModeId.value !== 'video' || !activeModelOption.value) return
     const next = normalizeDuration(value, activeModelLimits.value.duration)
     if (next !== value) duration.value = next
   })
@@ -294,6 +308,8 @@ export function useMediaStudioRouting(options: UseMediaStudioRoutingOptions) {
       modelOptions.value = response.data
         .map(item => ({
           id: modelId(item),
+          videoResolutions: item.video_resolutions,
+          maxVideoSeconds: item.max_video_seconds,
           fields: item.attributes?.fields ?? [],
           renderMode: item.attributes?.mode === 'replace' ? 'replace' as const : 'overlay' as const,
           hide: item.attributes?.hide ?? [],

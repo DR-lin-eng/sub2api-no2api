@@ -186,6 +186,54 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     createOpenAICodexPATMock.mockReset().mockResolvedValue({})
   })
 
+  it.each([
+    ['volcengine', 'https://ark.cn-beijing.volces.com/api/v3', 'doubao-'],
+    ['byteplus', 'https://ark.ap-southeast.bytepluses.com/api/v3', 'dreamina-'],
+  ])('creates a Seedance %s account using only the selected region models', async (provider, base, prefix) => {
+    const wrapper = mountModal()
+    await wrapper.get('input[type="search"]').setValue('Seedance')
+    await wrapper.get('[data-testid="account-platform-seedance"]').trigger('click')
+    const media = wrapper.get<HTMLSelectElement>('[data-testid="media-provider"]')
+    expect(media.element.value).toBe('volcengine')
+    if (provider !== 'volcengine') {
+      await wrapper.get('#create-account-api-key').setValue('old-secret')
+      await media.setValue(provider)
+      expect(wrapper.get<HTMLInputElement>('#create-account-api-key').element.value).toBe('')
+    }
+    expect(wrapper.get<HTMLInputElement>('#create-account-base-url').element.value).toBe(base)
+    await wrapper.get('#create-account-name').setValue('Seedance')
+    await wrapper.get('#create-account-api-key').setValue('fixture')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    const request = createAccountMock.mock.calls[0][0]
+    expect(request).toMatchObject({
+      platform: 'multimodal', type: 'apikey',
+      credentials: { media_protocol: 'ark', base_url: base, api_key: 'fixture' },
+    })
+    const models = Object.keys(request.credentials.model_mapping)
+    expect(models).toHaveLength(6)
+    expect(models).toContain(prefix + 'seedance-2-6-261215')
+    expect(models.every(id => id.startsWith(prefix) && request.credentials.model_mapping[id] === id)).toBe(true)
+  })
+
+  it('keeps Seedance separate from a relay draft sharing the same platform', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-seedance"]').trigger('click')
+    await wrapper.get('#create-account-api-key').setValue('seedance-secret')
+    await wrapper.get('[data-tour="account-change-provider"]').trigger('click')
+    await wrapper.get('[data-testid="account-platform-multimodal"]').trigger('click')
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="media-provider"]').element.value).toBe('relay')
+    expect(wrapper.get<HTMLInputElement>('#create-account-api-key').element.value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('#create-account-base-url').element.value).toBe('')
+    await wrapper.get('#create-account-name').setValue('Relay')
+    await wrapper.get('#create-account-base-url').setValue('https://media.example/v1')
+    await wrapper.get('#create-account-api-key').setValue('relay-secret')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock.mock.calls[0][0].credentials).not.toHaveProperty('media_protocol')
+  })
+
   it('selects Gemini first inside the same open dialog and exposes its own URL and key', async () => {
     const wrapper = mountModal()
     const dialog = wrapper.get('[role="dialog"]').element

@@ -62,10 +62,14 @@ func TestNativeMediaThroughGateway(t *testing.T) {
 		httpUpstream: mediaProtocolHTTP{client: up.Client()}}
 	group := domain.Group{ID: 3, Platform: domain.PlatformMultimodal}
 	key := &domain.APIKey{ID: 7, UserID: 42, GroupID: &group.ID, Group: &group}
+	var contentQuery string
 	call := func(op mediaprotocol.Operation, id string, body []byte, typ string, hold *domain.BalanceHoldRecord) (*httptest.ResponseRecorder, *domain.OpenAIForwardResult, error) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos/"+id, bytes.NewReader(body))
+		if op == mediaprotocol.VideoContent {
+			c.Request = httptest.NewRequest(http.MethodGet, "/v1/videos/"+id+"/content"+contentQuery, nil)
+		}
 		c.Set("api_key", key)
 		result, err := svc.ForwardMultimodalMedia(context.Background(), c, account, op, id, body, typ, hold)
 		select {
@@ -139,11 +143,20 @@ func TestNativeMediaThroughGateway(t *testing.T) {
 	owner, err = svc.ResolveMultimodalVideoTaskOwner(context.Background(), &other, id)
 	require.NoError(t, err)
 	require.Zero(t, owner)
+	contentQuery = "?response_format=url"
 	w, _, err = call(mediaprotocol.VideoContent, id, nil, "", nil)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusConflict, w.Code)
+	require.NotContains(t, w.Body.String(), "cdn.example")
 	require.Empty(t, repo.captureCalls)
 	status.Store("succeeded")
+	w, _, err = call(mediaprotocol.VideoContent, id, nil, "", nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Empty(t, w.Header().Get("Location"))
+	require.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
+	require.JSONEq(t, `{"url":"https://cdn.example/result.mp4"}`, w.Body.String())
+	contentQuery = ""
 	w, _, err = call(mediaprotocol.VideoContent, id, nil, "", nil)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusFound, w.Code)

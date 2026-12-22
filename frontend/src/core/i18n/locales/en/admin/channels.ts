@@ -186,8 +186,9 @@ export default {
         removeTimePeriod: 'Remove time period',
         perRequestPrice: 'Price per Request',
         perSecondPrice: 'Price per Second',
+        seedanceTokenHint: 'Native Seedance rates vary by model, resolution and video input. Leave the output price empty to follow the default rates and currency. Entering a price overrides all tiers.',
         multimodalVideoPriceHint:
-          'The multimodal platform requires a per-second price on every model: there are no built-in rates and group-level video prices do not apply. If this model has no per-second price for the requested resolution, the request is rejected with 503 (video_price_not_configured).',
+          'For per-second billing, set a price for each enabled resolution. A missing tier returns 503. Omit this rule to use the official rates for native Seedance models.',
         perRequestPriceRequired: 'Enter a default price or a pricing tier for per-request, image or video billing',
         tierLabel: 'Tier',
         resolution: 'Resolution',

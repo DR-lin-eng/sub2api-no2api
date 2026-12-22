@@ -294,6 +294,9 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 	}
 	routingStart := time.Now()
 	requiredCapability := multimodalMediaRequiredCapability(endpoint)
+	if endpoint == mediaprotocol.VideoGenerate && gatewaycore.IsMultimodalArkNativeTask(c) {
+		requiredCapability = domain.OpenAIEndpointCapabilityArkVideoGeneration
+	}
 	var accountReleaseFunc func()
 	releaseAccount := func() {
 		if accountReleaseFunc != nil {
@@ -321,61 +324,12 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		}
 	}()
 
-	// Per-request video pricing must lock a supported resolution tier before
-	// submission. Per-second pricing keeps provider-supported resolutions intact.
+	// A public video alias can map to different releases in the same group.
+	// Resolve dimensions and the price only after selecting the account.
+	var heldRequest gatewaycore.VideoBalanceHoldRequest
+	var videoQuote *appbilling.CostBreakdown
 	if endpoint.IsVideoGenerationRequest() {
-		requestInfo.ResolutionTierLocked = h.gatewayService.MultimodalVideoRequestTierBilling(c.Request.Context(), apiKey, requestModel)
-		if requestInfo.ResolutionTierLocked {
-			if resolutionErr := gatewaycore.ValidateMultimodalVideoResolution(requestInfo.ResolutionRaw, true); resolutionErr != nil {
-				reqLog.Warn("multimodal_media.video_resolution_unsupported",
-					zap.String("model", requestModel),
-					zap.String("resolution", requestInfo.ResolutionRaw),
-					zap.Error(resolutionErr),
-				)
-				status, code, message, retryAfter := billingErrorDetails(resolutionErr)
-				if retryAfter > 0 {
-					c.Header("Retry-After", strconv.Itoa(retryAfter))
-				}
-				writeError(status, code, message)
-				return
-			}
-		}
-	}
-
-	videoBillingResolution := requestInfo.Resolution
-	if requestInfo.ResolutionTierLocked {
-		// The parser normalizes unknown values to 480p. Per-request pricing must
-		// use the original client value so missing tiers cannot be hidden.
-		videoBillingResolution = requestInfo.ResolutionRaw
-	}
-
-	// 未启用两段式冻结（订阅制分组、简单模式）时创建期不会直扣，必须在提交上游前
-	// 校验视频单价可解析；缺失时直接拒绝，避免生成完成后无法计费。
-	if endpoint.IsVideoGenerationRequest() && !videoHoldEnabled {
-		var pricingGroupID int64
-		if apiKey.GroupID != nil {
-			pricingGroupID = *apiKey.GroupID
-		}
-		if pricingErr := h.gatewayService.ValidateMultimodalVideoPricing(requestCtx, gatewaycore.VideoBalanceHoldRequest{
-			APIKey:          apiKey,
-			UserID:          subject.UserID,
-			GroupID:         pricingGroupID,
-			Model:           requestModel,
-			Resolution:      videoBillingResolution,
-			DurationSeconds: gatewaycore.MultimodalVideoBillingDurationSeconds(requestInfo, body),
-			TierBilling:     requestInfo.ResolutionTierLocked,
-		}); pricingErr != nil {
-			reqLog.Warn("multimodal_media.video_pricing_unavailable",
-				zap.String("model", requestModel),
-				zap.Error(pricingErr),
-			)
-			status, code, message, retryAfter := billingErrorDetails(pricingErr)
-			if retryAfter > 0 {
-				c.Header("Retry-After", strconv.Itoa(retryAfter))
-			}
-			writeError(status, code, message)
-			return
-		}
+		requestInfo.ResolutionTierLocked = h.gatewayService.MultimodalVideoRequestTierBilling(requestCtx, apiKey, requestModel)
 	}
 
 	// 图片用量由异步任务记录，缺价只会写日志而不会让请求失败；这里在提交上游前
@@ -543,36 +497,44 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		}
 
 		ops.SetOpsLatencyMs(c, ops.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
-		if videoHoldEnabled && videoHold == nil {
-			var groupID int64
-			if apiKey.GroupID != nil {
-				groupID = *apiKey.GroupID
+		if endpoint.IsVideoGenerationRequest() {
+			req, pricingErr := gatewaycore.NewVideoBalanceHoldRequest(apiKey, account, requestInfo, body)
+			if errors.Is(pricingErr, mediaprotocol.ErrUnsupported) {
+				if switchCount < maxAccountSwitches {
+					lastCapabilityErr = pricingErr
+					addFailedAccountID(&failedAccountIDs, account.ID)
+					switchCount++
+					continue
+				}
+				writeError(http.StatusBadRequest, "invalid_request_error", pricingErr.Error())
+				return
 			}
-			hold, holdErr := h.gatewayService.ReserveMultimodalVideoBalance(requestCtx, gatewaycore.VideoBalanceHoldRequest{
-				APIKey:     apiKey,
-				UserID:     subject.UserID,
-				GroupID:    groupID,
-				AccountID:  account.ID,
-				Model:      requestModel,
-				Resolution: videoBillingResolution,
-				// 与结算阶段使用同一口径的时长（duration=-1 按上限），否则冻结额偏小，
-				// 结算时会被封顶导致少扣费。
-				DurationSeconds: gatewaycore.MultimodalVideoBillingDurationSeconds(requestInfo, body),
-				TierBilling:     requestInfo.ResolutionTierLocked,
-			})
-			if holdErr != nil {
-				reqLog.Warn("multimodal_media.reserve_video_balance_failed",
-					zap.Int64("account_id", account.ID),
-					zap.Error(holdErr),
-				)
-				status, code, message, retryAfter := billingErrorDetails(holdErr)
+			if pricingErr == nil && videoHold != nil && !heldRequest.SamePriceInputs(req) {
+				// Only unaccepted attempts can reach another selection. Never
+				// transfer a cheaper quote to an incompatible mapped release.
+				pricingErr = h.gatewayService.ReleaseMultimodalVideoBalance(requestCtx, videoHold)
+				if pricingErr == nil {
+					videoHold = nil
+				}
+			}
+			if pricingErr == nil && videoHold == nil {
+				if videoHoldEnabled {
+					videoHold, pricingErr = h.gatewayService.ReserveMultimodalVideoBalance(requestCtx, req)
+					heldRequest = req
+				} else {
+					videoQuote, pricingErr = h.gatewayService.QuoteMultimodalVideoPricing(requestCtx, req)
+				}
+			}
+			if pricingErr != nil {
+				reqLog.Warn("multimodal_media.video_pricing_unavailable",
+					zap.Int64("account_id", account.ID), zap.String("model", requestModel), zap.Error(pricingErr))
+				status, code, message, retryAfter := billingErrorDetails(pricingErr)
 				if retryAfter > 0 {
 					c.Header("Retry-After", strconv.Itoa(retryAfter))
 				}
 				writeError(status, code, message)
 				return
 			}
-			videoHold = hold
 		}
 		forwardStart := time.Now()
 		writerSizeBeforeForward := gatewaycore.OpenAIImagesJSONKeepaliveAdjustedWrittenSize(c)
@@ -605,7 +567,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 			if endpoint.IsImageRequest() && result != nil && result.ImageCount > 0 && ops.IsResponseCommitted(c) {
 				// A later stream read can fail after images were delivered. Keep
 				// their usage and never retry accepted work on another account.
-				recordMultimodalMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID)
+				recordMultimodalMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID, videoQuote)
 				h.gatewayService.ReportOpenAIAccountScheduleResult(account.ID, multimodalMediaScheduleModel(account, routingModel, result), false, nil)
 				return
 			}
@@ -712,7 +674,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		// 视频生成走两段式计费：创建阶段只冻结、不写用量，结算在轮询完成时按
 		// 实际秒数落唯一一条 usage_log，避免同一请求被计费两次、失败仍然扣费。
 		if shouldRecordMultimodalMediaUsage(endpoint, requestModel) && !videoHoldEnabled {
-			recordMultimodalMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID)
+			recordMultimodalMediaUsage(c, h, reqLog, apiKey, subject, subscription, account, result, requestModel, body, requestID, videoQuote)
 		}
 		reqLog.Debug("multimodal_media.request_completed",
 			zap.Int64("account_id", account.ID),
@@ -755,6 +717,7 @@ func recordMultimodalMediaUsage(
 	requestModel string,
 	body []byte,
 	requestID string,
+	videoQuote *appbilling.CostBreakdown,
 ) {
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := ip.GetClientIP(c)
@@ -774,6 +737,7 @@ func recordMultimodalMediaUsage(
 	h.submitMandatoryUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
 		if err := h.gatewayService.RecordUsage(ctx, &gatewaycore.OpenAIRecordUsageInput{
 			Result:             result,
+			VideoQuote:         videoQuote,
 			APIKey:             apiKey,
 			User:               apiKey.User,
 			Account:            account,

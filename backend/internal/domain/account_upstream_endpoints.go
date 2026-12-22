@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/typesafe"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/xai"
 )
@@ -310,15 +311,26 @@ func (a *Account) GetGrokMediaBaseURL() string {
 	return baseURL
 }
 
-// GetMultimodalBaseURL returns the upstream root of the multimodal relay.
-// The relay exposes OpenAI-style paths under /v1, so callers append the
-// endpoint path directly (see multimodalMediaURL). The base URL is always
-// account-configured; there is no built-in default endpoint.
+// GetMultimodalBaseURL never infers a provider from a key or model name.
+// The editor saves the explicitly selected official or custom endpoint.
 func (a *Account) GetMultimodalBaseURL() string {
 	if a == nil || !a.IsMultimodal() {
 		return ""
 	}
 	return strings.TrimSpace(a.GetCredential("base_url"))
+}
+
+func (a *Account) IsArkMediaAccount() bool {
+	return a.IsMultimodal() && a.Type == AccountTypeAPIKey &&
+		strings.TrimSpace(a.GetCredential("media_protocol")) == mediaprotocol.ArkProtocol
+}
+
+// SeedanceModelDefaults is a display fallback, never a routing restriction.
+func (a *Account) SeedanceModelDefaults() []string {
+	if !a.IsArkMediaAccount() || a.HasExplicitModelMapping() {
+		return nil
+	}
+	return mediaprotocol.SeedanceModels(a.GetMultimodalBaseURL())
 }
 
 func (a *Account) GetGrokAccessToken() string {

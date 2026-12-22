@@ -101,6 +101,32 @@ func TestVideoBalanceReserveRollbackLeavesNoOrphan(t *testing.T) {
 	require.Zero(t, frozen)
 }
 
+func TestVideoBalanceSeedanceSnapshotSurvivesReadAndReplay(t *testing.T) {
+	repo, hold := newVideoBillingFixture(t, 50)
+	hold.Model, hold.Resolution, hold.DurationSeconds = "seedance-example", "4k", 30
+	hold.Currency, hold.BillingMode, hold.ReservedOutputTokens = "CNY", "token", 12345678
+	created := reserveBoundVideo(t, repo, hold)
+	got, err := repo.GetBalanceHoldByUpstreamRequestID(t.Context(), created.UpstreamRequestID)
+	require.NoError(t, err)
+	require.Equal(t, hold.ReservedOutputTokens, got.ReservedOutputTokens)
+	require.Equal(t, hold.Currency, got.Currency)
+	require.Equal(t, hold.Resolution, got.Resolution)
+	require.Equal(t, hold.DurationSeconds, got.DurationSeconds)
+	capture := videoCaptureForTest(got, .5)
+	capture.UsageLog.BillingMode = &hold.BillingMode
+	capture.UsageLog.OutputTokens = 12345
+	for _, applied := range []bool{true, false} {
+		result, err := repo.CaptureVideoBalance(t.Context(), capture)
+		require.NoError(t, err)
+		require.Equal(t, applied, result.Billing.Applied)
+		require.Equal(t, hold.ReservedOutputTokens, result.Record.ReservedOutputTokens)
+		require.Equal(t, "CNY", result.Record.Currency)
+	}
+	balance, frozen := videoBalanceForTest(t, hold)
+	require.Equal(t, 49.5, balance)
+	require.Zero(t, frozen)
+}
+
 func TestVideoBalanceCaptureAtomicLogQuotaRecoveryAndReplay(t *testing.T) {
 	ctx := context.Background()
 	repo, record := newVideoBillingFixture(t, 100)

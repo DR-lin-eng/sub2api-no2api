@@ -36,6 +36,14 @@ describe('PricingEntryCard default price auto-fill', () => {
     getModelDefaultPricing.mockResolvedValue({ found: true, input_price: 3e-6, output_price: 15e-6 })
   })
 
+  it('does not turn a Seedance preview rate into a flat manual override', async () => {
+    getModelDefaultPricing.mockResolvedValue({ found: true, output_price: 70e-6, currency: 'CNY', video_reference_resolution: '720p' })
+    const wrapper = addModels(createEntry(), ['doubao-seedance-2-6-261215'])
+    await flushPromises()
+    expect(emittedEntries(wrapper)).toHaveLength(1)
+    expect(emittedEntries(wrapper)[0].output_price).toBeNull()
+  })
+
   it('auto-fills the default price when a model is added to an empty entry', async () => {
     const wrapper = addModels(createEntry(), ['claude-opus-4-8'])
     await flushPromises()

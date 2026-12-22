@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
@@ -14,6 +15,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 type multimodalUpstream struct {
@@ -41,7 +43,7 @@ func resolveMultimodalUpstream(account *domain.Account, op mediaprotocol.Operati
 	return route, err
 }
 
-func encodeNativeMediaRequest(driver mediaprotocol.Driver, op mediaprotocol.Operation, model string, body []byte, contentType string, info grokupstream.GrokMediaRequestInfo) ([]byte, error) {
+func encodeNativeMediaRequest(driver mediaprotocol.Driver, op mediaprotocol.Operation, model string, body, originalBody []byte, contentType string, info grokupstream.GrokMediaRequestInfo, videoReq VideoBalanceHoldRequest) ([]byte, error) {
 	fields, err := gatewayprotocol.CustomModelJSONAdapterBase(body, contentType)
 	if err != nil || fields == nil {
 		return nil, fmt.Errorf("%w: expected JSON object or multipart form", mediaprotocol.ErrUnsupported)
@@ -51,23 +53,42 @@ func encodeNativeMediaRequest(driver mediaprotocol.Driver, op mediaprotocol.Oper
 	// the exact duration and tier already priced by admission, including when
 	// the client omitted them. Reject values outside the priceable range.
 	if op.IsVideoGenerationRequest() {
+		duration := info.DurationSeconds
+		maxDuration := domain.VideoBillingMaxDurationSeconds
+		if videoReq.SeedanceModel != "" {
+			maxDuration = mediaprotocol.SeedanceMaxSeconds(videoReq.SeedanceModel)
+		}
 		if value, ok := fields["duration"]; ok {
-			raw := fmt.Sprint(value)
-			seconds, err := strconv.Atoi(raw)
-			if err != nil || seconds != info.DurationSeconds || seconds < domain.VideoBillingMinDurationSeconds || seconds > domain.VideoBillingMaxDurationSeconds {
-				return nil, fmt.Errorf("%w: duration must be an integer between %d and %d seconds", mediaprotocol.ErrUnsupported, domain.VideoBillingMinDurationSeconds, domain.VideoBillingMaxDurationSeconds)
+			seconds, parseErr := strconv.Atoi(fmt.Sprint(value))
+			if seconds == -1 && videoReq.SeedanceModel != "" {
+				// A template cannot enable automatic duration after a fixed hold.
+				requested := gjson.GetBytes(originalBody, "duration")
+				if requested.Type != gjson.Number || requested.Float() != -1 || duration != maxDuration || !gjson.ValidBytes(originalBody) {
+					return nil, fmt.Errorf("%w: automatic duration was not reserved", mediaprotocol.ErrUnsupported)
+				}
+				duration = -1
+			} else if parseErr != nil || seconds != duration || seconds < domain.VideoBillingMinDurationSeconds || seconds > maxDuration {
+				return nil, fmt.Errorf("%w: duration must match the priced video duration", mediaprotocol.ErrUnsupported)
 			}
 		}
 		if raw, ok := fields["resolution"]; ok {
-			tier, valid := domain.ClassifyVideoBillingResolution(fmt.Sprint(raw))
+			value := strings.TrimSpace(fmt.Sprint(raw))
+			tier, valid := domain.ClassifyVideoBillingResolution(value)
+			if videoReq.SeedanceModel != "" && strings.EqualFold(value, mediaprotocol.Seedance4K) {
+				tier, valid = mediaprotocol.Seedance4K, true
+			}
 			if !valid || tier != info.Resolution {
 				return nil, fmt.Errorf("%w: resolution must match a supported video billing tier", mediaprotocol.ErrUnsupported)
 			}
 		}
-		fields["duration"] = info.DurationSeconds
+		fields["duration"] = duration
 		fields["resolution"] = info.Resolution
 	}
-	return driver.Encode(op, fields)
+	encoded, err := driver.Encode(op, fields)
+	if err == nil && videoReq.SeedanceModel != "" && seedanceHasVideoInput(encoded) != videoReq.VideoHasInput {
+		return nil, fmt.Errorf("%w: video input changed after pricing", mediaprotocol.ErrUnsupported)
+	}
+	return encoded, err
 }
 
 func nativeVideoResponse(driver mediaprotocol.Driver, accountID int64, task mediaprotocol.Task, c *gin.Context) ([]byte, error) {
@@ -108,9 +129,15 @@ func (s *OpenAIGatewayService) deliverNativeVideo(ctx context.Context, c *gin.Co
 		writeMultimodalMediaErrorResponse(c, http.StatusConflict, "video_not_ready", "Video content is unavailable for a "+task.Status+" task")
 	} else {
 		c.Header("Cache-Control", "private, no-store")
-		c.Header("Location", task.Artifact)
-		c.Status(http.StatusFound)
-		c.Writer.WriteHeaderNow()
+		// Browser clients can fetch the signed file in a second, credential-free
+		// request. Keep the original 302 contract for all other callers.
+		if c.Query("response_format") == "url" {
+			c.JSON(http.StatusOK, gin.H{"url": task.Artifact})
+		} else {
+			c.Header("Location", task.Artifact)
+			c.Status(http.StatusFound)
+			c.Writer.WriteHeaderNow()
+		}
 		ops.MarkResponseCommitted(c)
 	}
 	return &domain.OpenAIForwardResult{Duration: time.Since(start)}, nil

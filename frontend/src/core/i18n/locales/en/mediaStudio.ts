@@ -179,6 +179,7 @@ export default {
       },
       upload: {
         addHint: 'Add reference files (image / video / audio)',
+        arkHint: 'Add an image or WAV/MP3 audio. For video references, send an HTTPS URL through the API.',
         dropHint: 'Drop reference files here (20 MB per file, 32 MB total)',
         disabled: 'The current model does not allow file uploads',
         noTypes: 'The current model has no enabled file types',
@@ -198,6 +199,7 @@ export default {
         }
       },
       estimate: {
+        reservation: 'Estimated hold {amount}',
         loading: 'Estimating cost…',
         value: 'Est. {amount}',
         failed: 'Cost estimate unavailable: {message}'
@@ -232,6 +234,11 @@ export default {
       costHeld: 'Reserved {amount}',
       editImage: 'Edit this image',
       noImageResult: 'Task completed, but no preview image was returned.',
+      resumePolling: 'Resume polling',
+      loadingVideo: 'Video ready. Loading the preview…',
+      previewUnavailable: 'Your video is ready, but the preview is unavailable. Fetching it again won’t create another video or charge you again.',
+      reloadVideo: 'Fetch video again',
+      openVideo: 'Open video on provider site',
       noVideoResult: 'Task completed, but no preview video was returned.'
     },
     jobs: {

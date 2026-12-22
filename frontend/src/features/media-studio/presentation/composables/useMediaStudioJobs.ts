@@ -11,6 +11,7 @@ import {
 } from './mediaStudioConversation'
 import {
   mediaStudioErrorMessage,
+  VideoPreviewUnavailable,
   type MediaStudioImageTask,
   type MediaStudioVideoTask,
 } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
@@ -26,6 +27,7 @@ export interface MediaStudioJobView {
   progress?: number
   cost?: number
   currency?: string
+  videoPollInterrupted?: boolean
   error?: string
   errorCode?: MediaStudioJobErrorCode
   completedAt?: number
@@ -80,6 +82,7 @@ function jobFromMessage(message: MediaStudioMessage): MediaStudioJobView | null 
   if (message.progress !== undefined) view.progress = message.progress
   if (message.cost !== undefined) view.cost = message.cost
   if (message.currency) view.currency = message.currency
+  if (message.videoPollInterrupted) view.videoPollInterrupted = true
   if (message.error) view.error = message.error
   if (message.errorCode) view.errorCode = message.errorCode
   if (message.completedAt !== undefined) view.completedAt = message.completedAt
@@ -118,10 +121,12 @@ export function useMediaStudioJobs(options: MediaStudioJobsOptions) {
     })
   }
 
-  function failVideoTask(messageId: string, error: unknown) {
+  function failVideoTask(messageId: string, error: unknown, interrupted = false) {
     const errorCode = classifyMediaStudioError(error)
     options.patchMessage(messageId, {
       status: 'failed',
+      videoPollInterrupted: interrupted,
+      ...(interrupted ? {} : { cost: undefined, currency: undefined }),
       error: errorCode === 'network' ? '' : mediaStudioErrorMessage(error, 'video generation failed'),
       errorCode,
       completedAt: now(),
@@ -139,6 +144,15 @@ export function useMediaStudioJobs(options: MediaStudioJobsOptions) {
     const running = inFlightVideoCompletions.get(taskId)
     if (running) return running
     const completion = (async () => {
+      // The task is settled before the gateway returns a completed status.
+      // Fetching its preview may fail independently (CORS, expiry, size).
+      const previous = options.conversation.value.messages.find(message => message.id === messageId)
+      if (!options.patchMessage(messageId, {
+        status: 'completed', progress: 100, cost, currency, completedAt: previous?.completedAt ?? now(),
+        error: '', errorCode: undefined, videoPollInterrupted: false,
+        loadingVideo: true, videoDownloadURL: undefined,
+      })) return
+      options.persist()
       try {
         const blob = await options.data.getVideoContent(apiKey, taskId)
         if (options.isDisposed()) return
@@ -146,24 +160,22 @@ export function useMediaStudioJobs(options: MediaStudioJobsOptions) {
         const cached = await storeMediaStudioVideo(cacheKey, blob, options.ownerID)
         if (options.isDisposed()) return
         const src = options.createObjectURL(blob)
-        const patch: Partial<MediaStudioMessage> = {
-          status: 'completed',
-          progress: 100,
-          error: '',
-          errorCode: undefined,
-          completedAt: now(),
-        }
+        const patch: Partial<MediaStudioMessage> = { loadingVideo: false }
         if (src) {
           options.videoObjectURLs.add(src)
           patch.video = { src, mimeType: blob.type || 'video/mp4', cacheKey: cached ? cacheKey : undefined }
         }
-        if (cost !== undefined) patch.cost = cost
-        if (currency) patch.currency = currency
-        options.patchMessage(messageId, patch)
+        if (!options.patchMessage(messageId, patch) && src) {
+          options.videoObjectURLs.delete(src)
+          options.revokeObjectURL(src)
+        }
         options.persist()
       } catch (error) {
         if (options.isDisposed()) return
-        failVideoTask(messageId, error)
+        options.patchMessage(messageId, {
+          loadingVideo: false,
+          videoDownloadURL: error instanceof VideoPreviewUnavailable ? error.downloadURL : undefined,
+        })
       }
     })()
     inFlightVideoCompletions.set(taskId, completion)
@@ -208,7 +220,7 @@ export function useMediaStudioJobs(options: MediaStudioJobsOptions) {
             if (notFoundStreak < VIDEO_NOT_FOUND_RETRIES) continue
           }
           if (options.isDisposed()) return
-          failVideoTask(messageId, error)
+          failVideoTask(messageId, error, true)
           return
         }
 
@@ -228,7 +240,7 @@ export function useMediaStudioJobs(options: MediaStudioJobsOptions) {
         if (task.currency) patch.currency = task.currency
         options.patchMessage(messageId, patch)
       }
-      failVideoTask(messageId, new Error('video generation timed out'))
+      failVideoTask(messageId, new Error('video generation timed out'), true)
     } finally {
       unmarkPolling(taskId)
       inFlightVideoPolls.delete(taskId)

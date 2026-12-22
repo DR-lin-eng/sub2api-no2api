@@ -268,9 +268,16 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	// fields. Response format and billing must use the original request intent.
 	requestInfo := grokupstream.ParseGrokMediaRequest(contentType, body)
 	clientWantsStream := endpoint.IsGenerationRequest() && requestInfo.Stream
+	var videoReq VideoBalanceHoldRequest
 	if endpoint.IsVideoGenerationRequest() {
-		if err := ValidateMultimodalVideoResolution(requestInfo.ResolutionRaw, resolutionTierBilling); err != nil {
+		requestInfo.ResolutionTierLocked = resolutionTierBilling
+		videoReq, err = NewVideoBalanceHoldRequest(nil, account, requestInfo, body)
+		if err != nil {
 			return nil, err
+		}
+		if videoReq.SeedanceModel != "" {
+			requestInfo.Resolution = videoReq.Resolution
+			requestInfo.DurationSeconds = videoReq.DurationSeconds
 		}
 	}
 	if route.driver == nil {
@@ -349,7 +356,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	}
 
 	if route.driver != nil && endpoint.RequiresRequestBody() {
-		body, err = encodeNativeMediaRequest(route.driver, endpoint, upstreamModel, body, contentType, requestInfo)
+		body, err = encodeNativeMediaRequest(route.driver, endpoint, upstreamModel, body, originalBody, contentType, requestInfo, videoReq)
 		if err != nil {
 			return nil, err
 		}
@@ -535,6 +542,10 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 		}
 	}
 	usage := MultimodalMediaUsageFromResponse(endpoint, requestInfo, body, respBody)
+	if videoReq.SeedanceModel != "" {
+		usage.VideoDurationSeconds = videoReq.DurationSeconds
+		usage.SeedanceModel, usage.VideoHasInput = videoReq.SeedanceModel, videoReq.VideoHasInput
+	}
 	if imageSSEUsage != nil {
 		usage = *imageSSEUsage
 	}
@@ -590,6 +601,8 @@ func multimodalMediaForwardResult(requestID, upstreamModel string, requestInfo g
 		VideoCount:             usage.VideoCount,
 		VideoResolution:        usage.VideoResolution,
 		VideoDurationSeconds:   usage.VideoDurationSeconds,
+		SeedanceModel:          usage.SeedanceModel,
+		VideoHasInput:          usage.VideoHasInput,
 	}
 }
 
@@ -813,6 +826,8 @@ type multimodalMediaUsageMetadata struct {
 	VideoCount             int
 	VideoResolution        string
 	VideoDurationSeconds   int
+	SeedanceModel          string
+	VideoHasInput          bool
 }
 
 func MultimodalMediaUsageFromResponse(
@@ -847,7 +862,7 @@ func MultimodalMediaUsageFromResponse(
 }
 
 // MultimodalVideoBillingDurationSeconds 处理 duration=-1（仅 Seedance 可用）。
-// 该值表示按模型最长时长生成，冻结时按 15 秒上限计算，完成后再按实际秒数结算。
+// 兼容中转保持 15 秒预留。原生方舟在选号后按实际版本确定上限。
 func MultimodalVideoBillingDurationSeconds(requestInfo grokupstream.GrokMediaRequestInfo, requestBody []byte) int {
 	if gjson.ValidBytes(requestBody) {
 		if raw := gjson.GetBytes(requestBody, "duration"); raw.Exists() && raw.Int() < 0 {

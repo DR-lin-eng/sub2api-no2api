@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-	getVideoGenerationContent,
-	getVideoGenerationTask,
-	normalizeMediaStudioVideoTask,
+  VideoPreviewUnavailable,
+  getVideoGenerationContent,
+  getVideoGenerationTask,
+  normalizeMediaStudioVideoTask,
   submitImageGeneration,
   submitImageEdit,
   submitVideoGeneration,
@@ -123,6 +124,45 @@ describe('media studio datasource', () => {
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/v1\/videos\/video-task_1\/content$/)
 
     await expect(getVideoGenerationContent('sk-demo', 'video-task_1')).rejects.toThrow(/unsafe content type/)
+  })
+
+  it('requests a settled Ark URL from the gateway then reads the CDN without session headers', async () => {
+    const id = 's2m1.ark.a12b3456789cdef0.cgt-123'
+    const url = 'https://cdn.example/result.mp4?signature=local'
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ url }))
+      .mockResolvedValueOnce(new Response('video', { headers: { 'Content-Type': 'video/mp4' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const blob = await getVideoGenerationContent('sk-demo', id)
+    expect(blob.type).toBe('video/mp4')
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/content\?response_format=url$/)
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({
+      credentials: 'include', redirect: 'error', headers: { Authorization: 'Bearer sk-demo', 'X-Media-Studio-Session': '1' },
+    })
+    expect(fetchMock.mock.calls[1]).toEqual([url, {
+      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'error',
+    }])
+  })
+
+  it('offers the original HTTPS file only for unavailable previews, never unsafe responses', async () => {
+    const id = 's2m1.ark.a12b3456789cdef0.cgt-123'
+    const url = 'https://cdn.example/result.mp4?signature=local'
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ url }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(jsonResponse({ url }))
+      .mockResolvedValueOnce(new Response('html', { headers: { 'Content-Type': 'text/html' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const error = await getVideoGenerationContent('sk-demo', id).catch(error => error)
+    expect(error).toBeInstanceOf(VideoPreviewUnavailable)
+    expect(error.downloadURL).toBe(url)
+    expect(error.message).not.toContain(url)
+    await expect(getVideoGenerationContent('sk-demo', id)).rejects.toThrow(/unsafe content type/)
+    for (const invalid of ['http://cdn.example/path', 'https://user@cdn.example/file', 'https://cdn.example/file#part', 'data:text/html,x']) {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ url: invalid }))
+      await expect(getVideoGenerationContent('sk-demo', id)).rejects.toThrow(/invalid signed video URL/)
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(8)
   })
 
   it('cancels unknown-length video streams as soon as they exceed the preview limit', async () => {

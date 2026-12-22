@@ -1434,9 +1434,9 @@ export default {
       },
       cnyPricing: {
         title: 'Chinese model pricing currency',
-        description: 'Built-in prices for DeepSeek, Kimi, Zhipu GLM and MiniMax models.',
+        description: 'Applies to DeepSeek, Kimi, Zhipu GLM, MiniMax and Seedance. Seedance rates depend on the model version, output resolution and video input.',
         label: 'Use official RMB prices',
-        hint: 'On: bill with the official RMB list prices as-is, without currency conversion. Off: use the official USD prices. Channel prices and pricing.override_file still take precedence; models without an RMB list price keep USD.',
+        hint: 'Use official RMB prices directly by default, without conversion. Turn off to use USD list prices, including BytePlus rates for Seedance. Explicit group, channel and pricing.override_file rates take precedence. Pending video holds retain their original prices. Models without an RMB list price use USD.',
       },
       usageRecords: {
         title: 'Usage Records',

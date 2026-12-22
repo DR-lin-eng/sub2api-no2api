@@ -7,6 +7,13 @@ import {
 } from "../presentation/groupsModelPricing";
 
 describe("group model pricing codec", () => {
+  it("keeps variable Seedance prices live until an output rate is set explicitly", async () => {
+    const entries = [createGroupPricingEntry()];
+    await updateGroupPricingModels(entries, 0, ["doubao-seedance-2-6-261215"], async () => ({
+      found: true, currency: "CNY", output_price: 70e-6, video_reference_resolution: "720p",
+    }));
+    expect(entries[0].output_price).toBeNull();
+  });
   it("keeps token cards on the base tier and converts MTok prices", () => {
     const entry = createGroupPricingEntry();
     entry.models = [" grok-4.6 "];

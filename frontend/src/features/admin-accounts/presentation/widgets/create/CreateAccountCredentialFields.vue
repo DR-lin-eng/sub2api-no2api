@@ -41,6 +41,14 @@
 
   <!-- API Key input (only for apikey type, excluding Antigravity which has its own fields) -->
   <div v-if="form.type === 'apikey' && form.platform !== 'antigravity'" class="space-y-4">
+    <MultimodalProviderFields
+      v-if="form.platform === 'multimodal'"
+      v-model:protocol="mediaProtocol"
+      v-model:base="apiKeyBaseUrl"
+      v-model:api-key="apiKeyValue"
+      v-model:models="allowedModels"
+      :has-mappings="modelMappings.length > 0"
+    />
     <div v-if="isCNAccountPlatform(form.platform)" class="grid gap-3 sm:grid-cols-2">
       <div>
         <label class="input-label" for="cn-account-mode">{{ t('admin.accounts.cnProvider.accountMode') }}</label>
@@ -90,7 +98,8 @@
         class="input"
         :placeholder="isCNAccountPlatform(form.platform) ? defaultCNBaseURL(form.platform, cnAccountMode, cnAPIProtocol) : defaultAPIKeyBaseURL(form.platform)"
       />
-      <p v-if="baseUrlHint" class="input-hint">{{ baseUrlHint }}</p>
+      <p v-if="mediaProtocol === 'ark'" class="input-hint">{{ t('admin.accounts.multimodal.arkBaseUrlHint') }}</p>
+      <p v-else-if="baseUrlHint" class="input-hint">{{ baseUrlHint }}</p>
       <GrokBaseUrlPresets
         v-if="form.platform === 'grok'"
         class="mt-2"
@@ -143,7 +152,8 @@
           <Icon :name="showApiKey ? 'eyeOff' : 'eye'" size="sm" />
         </button>
       </div>
-      <p v-if="apiKeyHint" class="input-hint">{{ apiKeyHint }}</p>
+      <p v-if="mediaProtocol === 'ark'" class="input-hint">{{ t('admin.accounts.multimodal.arkKeyHint') }}</p>
+      <p v-else-if="apiKeyHint" class="input-hint">{{ apiKeyHint }}</p>
     </div>
 
     <!-- Gemini API Key tier selection -->
@@ -421,6 +431,7 @@
             v-model="allowedModels"
             :platform="form.platform === 'anthropic' && accountCategory === 'bedrock' ? 'anthropic' : form.platform"
             :sync-credentials="syncPreviewCredentials"
+            :suggested-models="suggestedModels"
           />
           <p class="text-xs text-gray-500 dark:text-gray-400">
             {{ t('admin.accounts.selectedModels', { count: allowedModels.length }) }}
@@ -492,6 +503,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import GrokBaseUrlPresets from '../GrokBaseUrlPresets.vue'
+import MultimodalProviderFields from '../MultimodalProviderFields.vue'
+import { seedanceModels } from '../../seedance'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import ModelWhitelistSelector from '../ModelWhitelistSelector.vue'
 import OpenCodeProtocolRulesEditor from '../OpenCodeProtocolRulesEditor.vue'
@@ -522,8 +535,12 @@ const {
   grokOAuthBaseUrl, grokOAuthCustomBaseUrlEnabled, isOAuthFlow,
   isOpenAIModelRestrictionDisabled, modelMappings, modelRestrictionMode,
   openCodeAccountMode, openCodeProtocolRules, presetMappings, removeModelMapping,
-  syncPreviewCredentials, t, zhipuOrganization, zhipuProject,
+  mediaProtocol, syncPreviewCredentials, t, zhipuOrganization, zhipuProject,
 } = props.context
+
+const suggestedModels = computed(() =>
+  mediaProtocol.value === 'ark' ? seedanceModels(apiKeyBaseUrl.value) : undefined
+)
 
 const geminiExplicitCacheMaxTTLValid = computed(
   () => parseGeminiExplicitCacheMaxTTL(geminiExplicitCacheUpstreamMaxTTL.value).valid
@@ -532,7 +549,7 @@ const geminiExplicitCacheMaxTTLValid = computed(
 const showApiKey = ref(false)
 const showBedrockSecret = ref(false)
 const showBedrockApiKey = ref(false)
-const modelRestrictionExpanded = ref(false)
+const modelRestrictionExpanded = ref(mediaProtocol.value === 'ark')
 
 const showModelRestriction = computed(() =>
   (form.type === 'apikey' && form.platform !== 'antigravity') ||

@@ -157,13 +157,15 @@ const state = useEditAccountFormState({
 const { openAIImageSizeTiers } = state
 
 // Load global feature states once
-getWebSearchEmulationConfig()
-  .then((cfg) => {
-    state.webSearchGlobalEnabled.value = cfg?.enabled === true && (cfg?.providers?.length ?? 0) > 0
-  })
-  .catch(() => {
-    state.webSearchGlobalEnabled.value = false
-  })
+if (props.account?.platform !== 'multimodal') {
+  getWebSearchEmulationConfig()
+    .then((cfg) => {
+      state.webSearchGlobalEnabled.value = cfg?.enabled === true && (cfg?.providers?.length ?? 0) > 0
+    })
+    .catch(() => {
+      state.webSearchGlobalEnabled.value = false
+    })
+}
 
 state.loadQuotaNotifyGlobal()
 

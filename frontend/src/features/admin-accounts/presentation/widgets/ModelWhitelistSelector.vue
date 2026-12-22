@@ -184,6 +184,7 @@ const props = defineProps<{
   modelMappings?: { from: string; to: string }[]
   platform?: string
   platforms?: string[]
+  suggestedModels?: string[]
   accountId?: number
   syncCredentials?: {
     platform: string
@@ -260,6 +261,9 @@ watch(() => [props.accountId, props.platform, props.platforms, props.syncCredent
 const isGrok = computed(() => normalizedPlatforms.value.length === 1 && normalizedPlatforms.value[0] === 'grok')
 
 const availableOptions = computed(() => {
+  if (props.suggestedModels) {
+    return props.suggestedModels.map(model => ({ value: model, label: model }))
+  }
   if (normalizedPlatforms.value.length === 0) {
     return allModels
   }
@@ -338,6 +342,10 @@ const handleEnter = () => {
 }
 
 const fillRelated = () => {
+  if (props.suggestedModels) {
+    emit('update:modelValue', [...new Set([...props.modelValue, ...props.suggestedModels])])
+    return
+  }
   const newModels = [...props.modelValue]
   for (const platform of normalizedPlatforms.value) {
     for (const model of getModelsByPlatform(platform)) {

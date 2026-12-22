@@ -1,4 +1,5 @@
 import type { AutoResetCreditDraft } from './accountAutoResetCredit'
+import type { MediaProtocol } from './seedance'
 import type { ComputedRef, Ref, WritableComputedRef } from 'vue'
 import type { useI18n } from 'vue-i18n'
 import type {
@@ -140,6 +141,7 @@ export interface CreateAccountPlatformContext {
 }
 
 export interface CreateAccountCredentialContext extends SharedMappingActions {
+  mediaProtocol: Ref<MediaProtocol>
   DEFAULT_POOL_MODE_RETRY_COUNT: number
   DEFAULT_POOL_MODE_RETRY_STATUS_CODES: readonly number[]
   MAX_POOL_MODE_RETRY_COUNT: number
@@ -309,6 +311,7 @@ export interface EditAccountFormState {
 }
 
 export interface EditAccountCredentialContext extends SharedMappingActions {
+  mediaProtocol: Ref<MediaProtocol>
   CPA_SNAPSHOT_INTERVAL_SECONDS: number
   DEFAULT_POOL_MODE_RETRY_COUNT: number
   DEFAULT_POOL_MODE_RETRY_STATUS_CODES: readonly number[]

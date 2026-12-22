@@ -31,7 +31,7 @@
 
         <!-- Header -->
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <div class="flex min-w-0 items-center gap-2">
+          <div class="flex min-w-0 items-center gap-2" :class="{ 'max-sm:contents': message.mode === 'video' }">
             <span
               class="inline-flex items-center gap-1 text-xs font-semibold"
               :class="message.role === 'user' ? 'text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-200'"
@@ -45,10 +45,11 @@
               {{ message.role === 'user' ? t('mediaStudio.session.you') : t('mediaStudio.session.studio') }}
             </span>
 
-            <!-- Assistant single-line compact meta bar -->
+            <!-- Long model names should not hide the settled amount on mobile. -->
             <span
               v-if="message.role === 'assistant'"
-              class="truncate text-[11px] text-gray-500 dark:text-gray-400"
+              class="text-[11px] text-gray-500 dark:text-gray-400"
+              :class="message.mode === 'video' ? 'max-sm:order-last max-sm:basis-full max-sm:[overflow-wrap:anywhere] sm:truncate' : 'truncate'"
               :title="metaLine(message)"
               data-testid="assistant-meta-line"
             >
@@ -342,7 +343,7 @@
               <Icon name="exclamationCircle" size="sm" class="mt-0.5 flex-shrink-0" />
               <p class="min-w-0 flex-1">{{ errorText(message) }}</p>
               <button type="button" class="text-xs font-semibold underline underline-offset-4" @click="emit('retry', message)">
-                {{ t('mediaStudio.session.retry') }}
+                {{ message.videoPollInterrupted ? t('mediaStudio.session.resumePolling') : t('mediaStudio.session.retry') }}
               </button>
             </div>
           </div>
@@ -352,7 +353,29 @@
             v-else-if="message.status === 'completed'"
             class="rounded-2xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-300"
           >
-            {{ message.mode === 'video' ? t('mediaStudio.session.noVideoResult') : t('mediaStudio.session.noImageResult') }}
+            <template v-if="message.mode === 'video' && message.taskId && message.groupId && message.model">
+              <p v-if="message.loadingVideo" role="status">{{ t('mediaStudio.session.loadingVideo') }}</p>
+              <template v-else>
+                <p>{{ t('mediaStudio.session.previewUnavailable') }}</p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  <button type="button" class="chat-footer-btn" @click="emit('retry', message)">
+                    <Icon name="refresh" size="xs" />
+                    {{ t('mediaStudio.session.reloadVideo') }}
+                  </button>
+                  <a
+                    v-if="message.videoDownloadURL"
+                    :href="message.videoDownloadURL"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="chat-footer-btn"
+                  >
+                    <Icon name="download" size="xs" />
+                    {{ t('mediaStudio.session.openVideo') }}
+                  </a>
+                </div>
+              </template>
+            </template>
+            <template v-else>{{ message.mode === 'video' ? t('mediaStudio.session.noVideoResult') : t('mediaStudio.session.noImageResult') }}</template>
           </div>
         </div>
       </div>

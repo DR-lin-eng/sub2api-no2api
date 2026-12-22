@@ -42,6 +42,7 @@ type GatewayConcurrency interface {
 }
 
 type GatewayBillingEngine interface {
+	SeedanceVideoPricing(model, resolution string, hasVideoInput bool) (*domain.ModelPricing, string)
 	HasIdentifiedTokenPricing(string) bool
 	CalculateCostInternalWithPolicy(model string, tokens domain.UsageTokens, rateMultiplier float64, imageRateMultiplier *float64, serviceTier string, channelPricing *domain.ChannelModelPricing, longContextBillingEnabled bool) (*appbilling.CostBreakdown, error)
 	CalculateCostUnified(input appbilling.CostInput) (*appbilling.CostBreakdown, error)

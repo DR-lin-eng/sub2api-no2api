@@ -8,6 +8,7 @@ import (
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 )
 
 // Ark Seedance bills completion tokens of roughly width*height*fps*seconds/1024.
@@ -32,11 +33,30 @@ func EstimateMultimodalVideoCompletionTokens(resolution string, durationSeconds 
 	return int(math.Ceil(float64(area*arkVideoTokenEstimateFPS*seconds) / 1024 * arkVideoTokenEstimateMargin))
 }
 
-// multimodalVideoTokenPricing reports whether a multimodal video model is
-// explicitly priced per output token by an admin channel entry. This is the
-// opt-in: token mode was not billable for multimodal video before.
+// New Seedance holds remember this denominator in PostgreSQL. Earlier
+// channel-token holds must keep the estimator above byte-for-byte stable.
+func seedanceReservedTokens(result *domain.OpenAIForwardResult) int {
+	if result.SeedanceModel == "" {
+		return EstimateMultimodalVideoCompletionTokens(result.VideoResolution, result.VideoDurationSeconds)
+	}
+	seconds := result.VideoDurationSeconds
+	if result.VideoHasInput {
+		// No reliable input duration is available before Ark processes an
+		// external reference. Budget its maximum total input duration once.
+		seconds += mediaprotocol.SeedanceMaxSeconds(result.SeedanceModel)
+	}
+	area := arkVideoTierPixelArea[result.VideoResolution]
+	switch result.VideoResolution {
+	case "720p":
+		area = 1112 * 834
+	case mediaprotocol.Seedance4K:
+		area = 3326 * 2494
+	}
+	return int(math.Ceil(float64(area*arkVideoTokenEstimateFPS*seconds) / 1024 * arkVideoTokenEstimateMargin))
+}
+
 func multimodalVideoTokenPricing(resolved *domain.ResolvedPricing, multimodal bool) bool {
-	return multimodal && resolved != nil && resolved.Source == appbilling.PricingSourceChannel && resolved.Mode == domain.BillingModeToken
+	return multimodal && isExplicitAdminPricing(resolved) && resolved.Mode == domain.BillingModeToken
 }
 
 func (s *OpenAIGatewayService) calculateMultimodalVideoTokenCost(
@@ -49,7 +69,31 @@ func (s *OpenAIGatewayService) calculateMultimodalVideoTokenCost(
 ) (*appbilling.CostBreakdown, error) {
 	tokens := result.VideoCompletionTokens
 	if tokens <= 0 {
-		tokens = EstimateMultimodalVideoCompletionTokens(result.VideoResolution, result.VideoDurationSeconds)
+		tokens = seedanceReservedTokens(result)
+	}
+	if tokens <= 0 {
+		return nil, fmt.Errorf("video price is not configured: invalid token estimate for %q", billingModel)
+	}
+	// A token entry with no output rate inherits the provider matrix, not
+	// the generic 720p catalog preview. Explicit zero remains an invalid
+	// token price, as on the existing video path.
+	if resolved == nil || (result.SeedanceModel != "" && resolved.ChannelPricing != nil &&
+		resolved.ChannelPricing.OutputPrice == nil && len(resolved.ChannelPricing.Intervals) == 0) {
+		price, currency := s.billingService.SeedanceVideoPricing(result.SeedanceModel, result.VideoResolution, result.VideoHasInput)
+		if price == nil || price.OutputPricePerToken <= 0 {
+			return nil, fmt.Errorf("video price is not configured: model=%q has no Seedance output price", billingModel)
+		}
+		total := float64(tokens) * price.OutputPricePerToken
+		if resolved != nil && resolved.Source == appbilling.PricingSourceChannel {
+			total *= resolved.ChannelPricing.TimePricing.MultiplierAt(openAIUsagePricingAt(nil))
+		}
+		return &appbilling.CostBreakdown{
+			TotalCost: total, OutputCost: total, ActualCost: total * math.Max(0, multiplier),
+			Currency: currency, BillingMode: string(domain.BillingModeToken), ReservedOutputTokens: tokens,
+		}, nil
+	}
+	if resolved.ChannelPricing != nil && resolved.ChannelPricing.OutputPrice == nil && len(resolved.ChannelPricing.Intervals) == 0 {
+		return nil, fmt.Errorf("video price is not configured: model=%q token pricing requires an output price", billingModel)
 	}
 	gid := apiKey.Group.ID
 	cost, err := s.billingService.CalculateCostUnified(appbilling.CostInput{
@@ -64,15 +108,19 @@ func (s *OpenAIGatewayService) calculateMultimodalVideoTokenCost(
 		return nil, fmt.Errorf("video price is not configured: model=%q token pricing has no output price", strings.TrimSpace(billingModel))
 	}
 	cost.BillingMode = string(domain.BillingModeToken)
+	cost.ReservedOutputTokens = tokens
 	return cost, nil
 }
 
 // multimodalVideoTokenSettlementRatio scales a token-priced hold to the tokens
-// Ark reported. Prices are linear in tokens and the reservation is recomputed
-// from the hold's own resolution and duration, so replay stays deterministic.
+// Ark reported. Use the creation-time estimate, even after a restart,
+// price change or currency switch. Zero identifies legacy holds.
 // Missing usage keeps the full reservation; usage above it is capped.
 func MultimodalVideoTokenSettlementRatio(record *domain.BalanceHoldRecord, actualTokens int) float64 {
-	estimate := EstimateMultimodalVideoCompletionTokens(record.Resolution, record.DurationSeconds)
+	estimate := record.ReservedOutputTokens
+	if estimate <= 0 {
+		estimate = EstimateMultimodalVideoCompletionTokens(record.Resolution, record.DurationSeconds)
+	}
 	if actualTokens <= 0 || estimate <= 0 {
 		return 1
 	}

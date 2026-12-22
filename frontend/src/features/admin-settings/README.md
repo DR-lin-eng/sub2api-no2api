@@ -16,6 +16,7 @@
 - `presentation/widgets/settings-tabs/SettingsOpenAILocationFields.vue`: 网关服务 → 请求转发行为中的 OpenAI 大概坐标、账号持久化偏移和缓存精度策略设置。
 - `presentation/widgets/settings-tabs/SettingsImageSchedulingFields.vue`: 网关服务调度面板中的画图模型独立调度开关，允许健康但关闭调度的账号参与画图，复用主设置的加载与统一保存。
 - `presentation/widgets/settings-tabs/SettingsGatewayForwardingPanel.vue`: 独立 OAuth attestation 与 Lenovo 归因开关；统一持久化保存和回填，运行时刷新，旧客户端省略时保留现值。
+- `presentation/widgets/settings-tabs/gateway-forwarding/SettingsCNYPricingCard.vue` 控制国产模型的内置价格币种。Seedance 和其他国产模型共用默认开启的人民币开关，关闭后采用独立美元价表。见[计价说明](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#seedance-价格和币种)。
 - `presentation/widgets/settings-tabs/SettingsOpenAIImagesModeFields.vue`: 网关生图旧版回退开关；关闭时默认使用新版 App 流程，复用主设置的读取、部分保存与回填。
 - `presentation/widgets/settings-tabs/gateway-resilience/SettingsOAuth401CleanupCard.vue`: 网关 OAuth 失效账号处理；自动删除与同工作区联动停用独立保存，联动默认关闭，覆盖所有分组中的同工作区 OAuth owner 和影子账号。
 - `presentation/widgets/settings-tabs/SettingsOAuth2ProviderPanel.vue`: 完整管理员专用的 OAuth2 provider 总开关、issuer、token TTL、客户端、回调、scope 与密钥轮换面板。

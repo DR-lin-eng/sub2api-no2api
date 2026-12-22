@@ -179,6 +179,7 @@ export default {
       },
       upload: {
         addHint: '添加参考素材（图片 / 视频 / 音频）',
+        arkHint: '添加图片或 WAV、MP3 音频。参考视频请通过 API 传入 HTTPS 地址。',
         dropHint: '拖入参考素材（单个 20 MB，合计 32 MB）',
         disabled: '当前模型不允许上传文件',
         noTypes: '当前模型未开放任何可上传的文件类型',
@@ -198,6 +199,7 @@ export default {
         }
       },
       estimate: {
+        reservation: '预计预留 {amount}',
         loading: '正在预估消耗…',
         value: '预估 {amount}',
         failed: '预估不可用：{message}'
@@ -232,6 +234,11 @@ export default {
       costHeld: '预冻结 {amount}',
       editImage: '基于此图继续修改',
       noImageResult: '任务已完成，但没有返回可预览图片。',
+      resumePolling: '继续查询',
+      loadingVideo: '视频已生成，正在加载预览…',
+      previewUnavailable: '视频已生成，暂时无法预览。重新取片不会重复生成或扣费。',
+      reloadVideo: '重新取片',
+      openVideo: '打开供应商原片',
       noVideoResult: '任务已完成，但没有返回可预览视频。'
     },
     jobs: {

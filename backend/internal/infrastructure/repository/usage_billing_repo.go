@@ -651,6 +651,7 @@ func scanBalanceHoldRecord(scanner balanceHoldScanner) (*domain.BalanceHoldRecor
 		&record.RateMultiplier,
 		&record.SettledDurationSeconds,
 		&record.BillingMode,
+		&record.ReservedOutputTokens,
 	); err != nil {
 		return nil, err
 	}
