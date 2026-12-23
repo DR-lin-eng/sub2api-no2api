@@ -4,76 +4,148 @@ package gateway
 
 import (
 	"context"
+	"io"
 	"net/http"
-	"strconv"
+	"net/http/httptest"
 	"testing"
 	"time"
 
-	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
-
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
-
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"github.com/tidwall/gjson"
 )
 
-func TestUpstreamSyncAllowedToolsPreserved(t *testing.T) {
-	body := map[string]any{"tool_choice": map[string]any{"type": "allowed_tools", "mode": "required", "tools": []any{map[string]any{"type": "function", "name": "lookup"}}}}
-	require.False(t, normalizeCodexToolChoice(body))
-	require.Equal(t, "allowed_tools", body["tool_choice"].(map[string]any)["type"])
-}
-
-func TestUpstreamSyncThinkingBindingBeta(t *testing.T) {
-	body := []byte(`{"thinking":{"type":"adaptive","block_binding":"none"},"messages":[]}`)
-	for _, header := range []string{"", claude.BetaThinkingBindingControls} {
-		got, changed := gatewayprotocol.SanitizeAnthropicBodyForBetaTokens(body, header)
-		require.Equal(t, header == "", changed)
-		require.Equal(t, header != "", gjson.GetBytes(got, "thinking.block_binding").Exists())
-		require.Equal(t, "adaptive", gjson.GetBytes(got, "thinking.type").String())
+func TestStreamUsageLimitUses429AndRegularSwitchBudget(t *testing.T) {
+	svc := &OpenAIGatewayService{}
+	account := &domain.Account{ID: 1, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth}
+	for range gatewayprotocol.OpenAIOAuth429StormThreshold {
+		svc.recordOpenAIOAuth429()
 	}
-}
-
-func TestUpstreamSyncGeminiProbeRole(t *testing.T) {
-	body, err := channelmonitor.ProviderAdapters[domain.PlatformGemini].BuildBody("gemini-3.7-flash", "hello")
-	require.NoError(t, err)
-	require.Equal(t, "user", gjson.GetBytes(body, "contents.0.role").String())
-}
-
-func TestUpstreamSyncGeminiPriceAliases(t *testing.T) {
-	for _, base := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash"} {
-		for _, tier := range []string{"high", "low", "medium", "tiered"} {
-			require.Equal(t, base, appbilling.NormalizeGeminiThinkingTierAlias(base+"-"+tier))
-		}
+	for _, frame := range []string{
+		`{"type":"response.failed","response":{"error":{"code":"usage_limit_reached"}}}`,
+		`{"type":"error","error":{"type":"usage_limit_reached"}}`,
+	} {
+		require.Equal(t, 429, OpenAIStreamFailedEventSemanticStatus([]byte(frame), ""))
+		failover := svc.newOpenAIStreamFailoverError(nil, account, false, "", []byte(frame), "exhausted")
+		require.Equal(t, 429, failover.StatusCode)
+		require.True(t, failover.StreamUsageLimitReached)
+		require.False(t, failover.RetryableOnSameAccount)
+		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, failover, 4, &OpenAIOAuth429FailoverState{}))
 	}
-	require.Equal(t, "gemini-9-flash-high", appbilling.NormalizeGeminiThinkingTierAlias("gemini-9-flash-high"))
+	require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: 429}, 4, &OpenAIOAuth429FailoverState{}))
+	require.Equal(t, 401, OpenAIStreamFailedEventSemanticStatus([]byte(`{"status":401,"error":{"code":"usage_limit_reached"}}`), ""))
+	require.Equal(t, 502, OpenAIStreamFailedEventSemanticStatus([]byte(`{"error":{"message":"usage_limit_reached"}}`), ""))
 }
 
-func TestUpstreamSyncFableCreditsRemainModelScoped(t *testing.T) {
-	for _, sharedWindow := range []bool{false, true} {
-		repo := &testutil.AnthropicWindowLimitRepo{}
-		service := appscheduler.NewRateLimitService(repo, nil, nil, nil, nil)
-		reset := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)
-		headers := http.Header{}
-		headers.Set("anthropic-ratelimit-unified-reset", reset)
-		if sharedWindow {
-			headers.Set("anthropic-ratelimit-unified-5h-status", "rejected")
-			headers.Set("anthropic-ratelimit-unified-5h-utilization", "1")
-			headers.Set("anthropic-ratelimit-unified-5h-reset", reset)
+func TestStreamUsageLimitTypeCoolsWithoutDisabling(t *testing.T) {
+	for index, customCodes := range []any{nil, []any{float64(429)}, []any{float64(401)}} {
+		repo := &testutil.RateLimitAccountRepoStub{}
+		policy := appscheduler.NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+		svc := &OpenAIGatewayService{rateLimitService: nilcontract.Normalize[GatewayRateLimitPolicy](policy)}
+		credentials := map[string]any{}
+		if customCodes != nil {
+			credentials["custom_error_codes_enabled"] = true
+			credentials["custom_error_codes"] = customCodes
 		}
-		service.HandleUpstreamError(context.Background(), &domain.Account{ID: 42, Platform: domain.PlatformAnthropic, Type: domain.AccountTypeOAuth},
-			429, headers, []byte(`{"error":{"details":{"error_code":"credits_required","model":"claude-fable-5-1"}}}`))
-		require.Equal(t, 1, repo.ModelRateLimitCalls)
-		require.Equal(t, domain.AnthropicFableRateLimitKey, repo.LastModelRateLimitScope)
-		if sharedWindow {
-			require.Equal(t, 1, repo.RateLimitCalls)
+		account := &domain.Account{ID: 1, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Credentials: credentials}
+		var state openAIStreamRuleState
+		state.apply(svc, nil, account, []byte(`{"type":"error","error":{"type":"usage_limit_reached"}}`), "")
+		require.Zero(t, repo.SetErrorCalls)
+		if index < 2 {
+			require.Equal(t, 1, repo.RateLimitedCalls)
 		} else {
-			require.Zero(t, repo.RateLimitCalls)
+			require.Zero(t, repo.RateLimitedCalls)
 		}
-		require.Zero(t, repo.TempUnschedCalls)
 	}
+}
+
+func TestChatErrorAfterKeepaliveKeepsSSEEnvelope(t *testing.T) {
+	c, rec := newNonStreamingFailoverContext(t)
+	c.Header("Content-Type", "text/event-stream")
+	n, _ := io.WriteString(c.Writer, ":\n\n")
+	recordOpenAIStreamKeepaliveBytes(c, n)
+	writeChatCompletionsError(c, 400, "invalid_request_error", "bad request")
+	require.Equal(t, 200, rec.Code)
+	require.Equal(t, ":\n\ndata: {\"error\":{\"message\":\"bad request\",\"type\":\"invalid_request_error\"}}\n\n", rec.Body.String())
+	require.True(t, ops.IsResponseCommitted(c))
+}
+
+func TestAnthropicPingDoesNotSetFirstToken(t *testing.T) {
+	const model = "claude-sonnet-4"
+	gw := newStreamingResponseTestGatewayService()
+	oa := &OpenAIGatewayService{cfg: &config.Config{}}
+	account := &domain.Account{ID: 1}
+	for name, run := range map[string]func(*gin.Context, *http.Response, time.Time) (*int, error){
+		"messages": func(c *gin.Context, r *http.Response, start time.Time) (*int, error) {
+			result, err := gw.HandleStreamingResponse(context.Background(), r, c, account, start, model, model, false)
+			if result == nil {
+				return nil, err
+			}
+			return result.firstTokenMs, err
+		},
+		"responses": func(c *gin.Context, r *http.Response, start time.Time) (*int, error) {
+			result, err := gw.handleResponsesStreamingResponse(r, c, model, model, nil, start, apicompat.ResponsesClientToolMapping{})
+			if result == nil {
+				return nil, err
+			}
+			return result.FirstTokenMs, err
+		},
+		"native-chat": func(c *gin.Context, r *http.Response, start time.Time) (*int, error) {
+			result, err := oa.handleCCStreamingFromNativeAnthropic(r, c, model, model, model, nil, start, false)
+			if result == nil {
+				return nil, err
+			}
+			return result.FirstTokenMs, err
+		},
+		"native-responses": func(c *gin.Context, r *http.Response, start time.Time) (*int, error) {
+			result, err := oa.handleResponsesStreamingFromNativeAnthropic(r, c, model, model, model, nil, start, apicompat.ResponsesClientToolMapping{})
+			if result == nil {
+				return nil, err
+			}
+			return result.FirstTokenMs, err
+		},
+		"native-messages": func(c *gin.Context, r *http.Response, start time.Time) (*int, error) {
+			result, err := oa.handleNativeAnthropicStreamingResponse(context.Background(), r, c, account, model, model, model, nil, start)
+			if result == nil {
+				return nil, err
+			}
+			return result.FirstTokenMs, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+			pr, pw := io.Pipe()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				defer pw.Close()
+				_, _ = io.WriteString(pw, "event: ping\ndata: {\"type\":\"ping\"}\n\n")
+				time.Sleep(50 * time.Millisecond)
+				_, _ = io.WriteString(pw, "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"model\":\"claude-sonnet-4\",\"usage\":{\"input_tokens\":3}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"hello\"}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":7}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
+			}()
+			first, err := run(c, &http.Response{StatusCode: 200, Header: http.Header{}, Body: pr}, time.Now())
+			_ = pr.Close()
+			<-done
+			require.NoError(t, err)
+			require.NotNil(t, first)
+			require.GreaterOrEqual(t, *first, 40)
+			require.Contains(t, rec.Body.String(), "hello")
+		})
+	}
+}
+
+func TestUsageLimitRecognitionDoesNotMatchText(t *testing.T) {
+	for _, body := range []string{`{"error":{"message":"usage_limit_reached"}}`, `usage_limit_reached`, `{"input":"usage_limit_reached"}`} {
+		require.False(t, gatewayprotocol.IsOpenAIUsageLimitReachedError([]byte(body)))
+	}
+	require.True(t, gatewayprotocol.IsOpenAIUsageLimitReachedError([]byte(`{"error":{"type":" USAGE_LIMIT_REACHED "}}`)))
 }

@@ -37,6 +37,9 @@ func (r *openAIStreamRuleState) apply(s *OpenAIGatewayService, c *gin.Context, a
 		code = strings.ToLower(strings.TrimSpace(gjson.GetBytes(payload, "code").Str))
 	}
 	if status == 0 {
+		if gatewayprotocol.IsOpenAIUsageLimitReachedError(payload) {
+			status = http.StatusTooManyRequests
+		}
 		switch code {
 		case "invalid_api_key", "token_invalidated", "token_revoked", "invalid_token", "authentication_error":
 			status = http.StatusUnauthorized

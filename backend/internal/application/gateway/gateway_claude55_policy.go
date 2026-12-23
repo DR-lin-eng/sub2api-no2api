@@ -37,10 +37,22 @@ func validateClaude55Request(body []byte, model string) error {
 	}
 	is56 := id == claude.Opus56 || id == claude.Sonnet56
 	if is56 {
-		for _, field := range []string{"temperature", "top_p", "top_k", "thinking.budget_tokens"} {
+		for _, field := range []string{"top_k", "thinking.budget_tokens"} {
 			if value := get(field); value.Exists() && value.Type != gjson.Null {
 				return fmt.Errorf("%s does not support %s; omit it", model, field)
 			}
+		}
+		temperature, topP := get("temperature"), get("top_p")
+		hasTemperature := temperature.Exists() && temperature.Type != gjson.Null
+		hasTopP := topP.Exists() && topP.Type != gjson.Null
+		if hasTemperature && (temperature.Type != gjson.Number || temperature.Float() != 1) {
+			return fmt.Errorf("%s does not support non-default temperature", model)
+		}
+		if hasTopP && (topP.Type != gjson.Number || topP.Float() != 0.99) {
+			return fmt.Errorf("%s does not support non-default top_p", model)
+		}
+		if hasTemperature && hasTopP {
+			return fmt.Errorf("%s does not allow temperature and top_p together; omit both", model)
 		}
 	}
 	if effort := get("output_config.effort"); effort.Exists() {

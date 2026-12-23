@@ -23,7 +23,7 @@ func TestClaude56NativeAndResponses(t *testing.T) {
 			require.False(t, gjson.GetBytes(out, "temperature").Exists())
 			require.NoError(t, validateClaude55Request(out, model))
 			require.NoError(t, validateClaude55Request([]byte(`{"temperature":null,"top_p":null,"top_k":null,"thinking":{"type":"adaptive","budget_tokens":null},"tool_choice":{"type":"auto"}}`), model))
-			for _, bad := range []string{`"temperature":1`, `"temperature":0`, `"top_p":0.99`, `"top_k":0`, `"thinking":{"type":"adaptive","budget_tokens":1}`, `"thinking":{"type":"disabled"}`, `"thinking":{"type":"between_tools"}`, `"tool_choice":{"type":"any"}`, `"output_config":{"effort":"none"}`} {
+			for _, bad := range []string{`"temperature":0`, `"temperature":"1"`, `"top_p":1`, `"temperature":1,"top_p":0.99`, `"top_k":0`, `"thinking":{"type":"adaptive","budget_tokens":1}`, `"thinking":{"type":"disabled"}`, `"thinking":{"type":"between_tools"}`, `"tool_choice":{"type":"any"}`, `"output_config":{"effort":"none"}`} {
 				require.ErrorContains(t, validateClaude55Request([]byte("{"+bad+"}"), model), model, bad)
 			}
 			for _, effort := range []string{"", "low", "medium", "high", "xhigh", "max", "none"} {
@@ -43,10 +43,16 @@ func TestClaude56NativeAndResponses(t *testing.T) {
 				val := 1.0
 				req.Temperature = &val
 				_, err = apicompat.ResponsesToAnthropicRequest(req)
+				require.NoError(t, err)
+				val = 0.5
+				_, err = apicompat.ResponsesToAnthropicRequest(req)
 				require.ErrorContains(t, err, "temperature")
 				req.Temperature, req.TopP = nil, &val
 				_, err = apicompat.ResponsesToAnthropicRequest(req)
 				require.ErrorContains(t, err, "top_p")
+				val = 0.99
+				_, err = apicompat.ResponsesToAnthropicRequest(req)
+				require.NoError(t, err)
 			}
 		})
 	}
@@ -198,7 +204,7 @@ func TestClaude56NativeMessagesValidateAfterMapping(t *testing.T) {
 	for _, model := range []string{claude.Opus56, claude.Sonnet56} {
 		account := &domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"alias": model}}}
 		c := newVertexBetaTestContext(t, "")
-		_, err := (&OpenAIGatewayService{}).forwardAnthropicViaNativeAnthropicEndpoint(context.Background(), c, account, []byte(`{"model":"alias","temperature":1,"messages":[]}`), "")
+		_, err := (&OpenAIGatewayService{}).forwardAnthropicViaNativeAnthropicEndpoint(context.Background(), c, account, []byte(`{"model":"alias","temperature":0.5,"messages":[]}`), "")
 		require.ErrorContains(t, err, model)
 		require.Equal(t, 400, c.Writer.Status())
 	}

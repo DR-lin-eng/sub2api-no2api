@@ -53,14 +53,18 @@ func (s *OpenAIGatewayService) forwardChatCompletionsViaNativeAnthropic(
 	clientStream := ccReq.Stream
 	includeUsage := ccReq.StreamOptions != nil && ccReq.StreamOptions.IncludeUsage
 
+	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
+	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
+	if gatewayprotocol.ResolveThinkingProtocol(upstreamModel) == gatewayprotocol.ThinkingProtocolAnthropicStrict || isClaudeAnthropicModel(upstreamModel) {
+		gatewayprotocol.DropChatHistoryReasoning(ccReq.Messages)
+	}
+
 	// 2. Convert CC → Responses → Anthropic (chained conversion)
 	responsesReq, err := gatewayprotocol.ChatCompletionsToResponses(s.cfg, &ccReq)
 	if err != nil {
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to convert request")
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
 	}
-	billingModel := domain.ResolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
-	upstreamModel := domain.NormalizeOpenAIModelForUpstream(account, billingModel)
 	responsesReq.Model = upstreamModel
 
 	anthropicReq, err := apicompat.ResponsesToAnthropicRequest(responsesReq)
@@ -432,7 +436,7 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 	}
 
 	processAnthropicEvent := func(event *apicompat.AnthropicStreamEvent) bool {
-		if firstChunk {
+		if firstChunk && event.Type != "ping" {
 			firstChunk = false
 			ms := int(time.Since(startTime).Milliseconds())
 			firstTokenMs = &ms

@@ -563,3 +563,31 @@ func structuredInputRetryTestAccount() *domain.Account {
 		Extra:       map[string]any{openai_compat.ExtraKeyResponsesSupported: true},
 	}
 }
+
+func TestStructuredInputFallbackStillRunsAfterKeepalive(t *testing.T) {
+	body := []byte(`{"model":"gpt-5.4","messages":[{"role":"user","content":"hello"}],"stream":true}`)
+	c, rec := newNonStreamingFailoverContext(t)
+	c.Header("Content-Type", "text/event-stream")
+	n, _ := io.WriteString(c.Writer, ":\n\n")
+	recordOpenAIStreamKeepaliveBytes(c, n)
+	upstream := &testutil.HttpUpstreamRecorder{Responses: []*http.Response{
+		{
+			StatusCode: http.StatusBadRequest,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"error":{"type":"invalid_request_error","code":"invalid_type","param":"input","message":"Invalid type for 'input': expected a string, but got an array instead."}}`)),
+		},
+		{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+			Body: io.NopCloser(strings.NewReader(`data: {"id":"c1","object":"chat.completion.chunk","model":"gpt-5.4","choices":[{"index":0,"delta":{"content":"fallback ok"},"finish_reason":"stop"}]}` +
+				"\n\ndata: [DONE]\n\n")),
+		},
+	}}
+	svc := &OpenAIGatewayService{cfg: structuredInputRetryTestConfig(), httpUpstream: upstream}
+
+	_, err := svc.ForwardAsChatCompletions(context.Background(), c, structuredInputRetryTestAccount(), body, "", "")
+	require.NoError(t, err)
+	require.Len(t, upstream.Requests, 2)
+	require.Equal(t, "/v1/chat/completions", upstream.Requests[1].URL.Path)
+	require.Contains(t, rec.Body.String(), "fallback ok")
+}

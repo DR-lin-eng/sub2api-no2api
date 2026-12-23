@@ -117,6 +117,7 @@
 | [账号级 IPv6 出口](IPV6_EGRESS.md) | 稳定账号源地址、失败关闭、HE 6in4 和 Linux/Docker 路由边界 |
 | [支付系统（中文）](PAYMENT_CN.md) / [English](PAYMENT.md) | 支付服务商、订单、回调、升级与回退 |
 | [虚拟货币收款配置图解](crypto-payment/README.md) | 币安 ID、欧易 UID、TRC20 钱包、BEpusdt 和 Binance Pay 的凭据、填表示例、费率与到账核对 |
+| [上游主线审查（2026-12-23）](reviews/upstream-sync-20261223/README.md) | 三个增量 PR、心跳与额度换号、原子冷却、性能与同库升级回退 |
 | [上游同步审查记录（2026-08-19）](UPSTREAM_SYNC_20260819.md) | 冻结上游 SHA、语义移植、复用和迁移冲突决策 |
 | [上游同步审查记录（2026-08-21）](UPSTREAM_SYNC_20260821.md) | 最新上游 PR 的选择性移植、性能边界、Docker 与发布验证 |
 | [上游同步审查记录（2026-08-22）](UPSTREAM_SYNC_20260822.md) | 增量 PR 的兼容性筛选、性能边界、Docker 与精确 SHA 发布验证 |

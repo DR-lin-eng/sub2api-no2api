@@ -50,3 +50,5 @@
 `openai_terminal_client_error.go` 判断 HTTP 200 流中的确定性请求错误，并按响应提交状态处理。Gemini 图片模型走 `openai_images.go` 的 API Key 中继，调度时和转发前分别检查最终映射。
 
 `openai_response_hints.go` 仅处理 Responses 协议允许清理的字段，同一请求的删除操作合并执行。`openai_responses_rejected_field_retry.go` 在 HTTP、Chat 与 Messages 转换路径共用响应判定及重试上限。空 SSE 心跳的有界前瞻位于 `openai_sse_json_documents.go`。
+
+`gateway_upstream_transport_error.go` 将 Anthropic/Bedrock 的无响应传输错误交给原 handler 换号，并复用共享的可达性/代理认证冷却。客户端取消保留原取消路径。流内额度耗尽、心跳和升级范围见[本次审查](../../../../docs/reviews/upstream-sync-20261223/README.md)。

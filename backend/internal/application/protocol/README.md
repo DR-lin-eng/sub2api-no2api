@@ -7,3 +7,5 @@
 不反向依赖 service、渠道实现或有状态调度服务。
 
 `claude_safeguard.go`、`openai_safety.go` 与 `upstream_policy_mark.go` 识别上游拒绝并保留单次请求或 WS 轮次的标记。记录、会话屏蔽与结算分别由内容审核、网关和原计费路径处理。
+
+`chat_history.go` 共享按目标协议清理可见历史推理的规则；`chat_stream_error.go` 为已提交的 Chat SSE 保持错误信封。`gemini_function_ids.go` 用现有 JSON 区间编辑器补齐工具 ID，按最新模型回合、工具名和显式 ID 对应结果，不重新编码媒体或工具参数。

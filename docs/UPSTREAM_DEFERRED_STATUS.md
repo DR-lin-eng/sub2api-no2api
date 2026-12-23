@@ -125,3 +125,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-22 冻结 `eb78a3370..22a447a4b`，共 4 个提交，首父链为 #9624。见[审查与同库验证](reviews/upstream-sync-20261222/README.md)及[机器台账](reviews/upstream-sync-20261222/UPSTREAM_PRS.json)。补齐 Claude Opus/Sonnet 5.6 的目录、参数、签名历史、Bedrock、计费与客户端导出，并锁定 parse5 修复版本。仅在新版所需的 OpenCode 模板、全局配置、effort 与工具集范围复核 #7509 和 #7683。复用 #9558 的结构化输出和 #8381 的旧型号缓存价。下一批从 `22a447a4b` 继续，按 PR、首父净补丁摘要和重开条件复用本次决定。
 
 2026-12-22 第二批冻结 `22a447a4b..998890b2d`，共 29 个提交、12 个首父 PR 和一次版本更新。见[审查与升级验证](reviews/upstream-sync-20261222-followup/README.md)及[机器台账](reviews/upstream-sync-20261222-followup/UPSTREAM_PRS.json)。复用 #8355 计价、#9604 字段重试预算、#9586 付费套餐识别和现有 OAuth 状态存储。新增工具与模型处理、额度解析、诊断文本检查、组合分组错误规则、资料刷新与分页。保留项目版本。下一批从 `998890b2d` 继续，相同 PR 和净补丁按各项重开条件复用。
+
+2026-12-23 冻结 `998890b2d..54ca3c4359`，31 个提交、三个首父 PR 和一次赞助更新。见[审查与升级记录](reviews/upstream-sync-20261223/README.md)及[机器台账](reviews/upstream-sync-20261223/UPSTREAM_PRS.json)。逐项核对 #9656 的批内 PR 与审计后续，仅补齐新版冷却依赖的 #6260 传输失败转移；复用现有分类、JSON 编辑、监控和结算。账号及模型兜底冷却采用原子延长。下一批从 `54ca3c4359` 继续，按冻结净补丁和具体重开条件复用本次决定。

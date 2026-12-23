@@ -7,6 +7,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestModerationResponsesLooksPastConfigurationButNotToolTurns(t *testing.T) {
+	for _, tc := range []struct{ suffix, want string }{
+		{`{"type":"configuration_update"}`, "latest"},
+		{`{"role":"developer","content":"instruction"},{"role":"system","content":"system"},{"type":"configuration_update"}`, "latest"},
+		{`{"role":"assistant","content":"answer"},{"type":"configuration_update"}`, ""},
+		{`{"type":"function_call_output","call_id":"1","output":"tool result"},{"type":"configuration_update"}`, ""},
+	} {
+		body := []byte(`{"input":[{"role":"user","content":"latest"},` + tc.suffix + `]}`)
+		require.Equal(t, tc.want, ExtractContentModerationText(domain.ContentModerationProtocolOpenAIResponses, body))
+	}
+}
+
 func TestModerationKeywordsInspectReminderTextWithoutChangingSemanticInput(t *testing.T) {
 	for _, tc := range []struct{ protocol, body string }{
 		{domain.ContentModerationProtocolAnthropicMessages, `{"messages":[{"role":"user","content":"<system-reminder>blocked-word</system-reminder>"}]}`},

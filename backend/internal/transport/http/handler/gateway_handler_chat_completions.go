@@ -402,7 +402,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		}
 		// 5. Forward request
 		sticky.Admit(c.Request.Context(), selection)
-		writerSizeBeforeForward := c.Writer.Size()
+		writerSizeBeforeForward := gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c)
 		forwardBody := body
 		if attemptChannelMapping.Mapped {
 			forwardBody = h.gatewayService.ReplaceModelInBody(body, attemptChannelMapping.MappedModel)
@@ -516,9 +516,12 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			var failoverErr *domain.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				sticky.Failed(c.Request.Context(), account, reqModel)
-				if c.Writer.Size() != writerSizeBeforeForward {
+				if gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c) != writerSizeBeforeForward {
 					// The forwarder already wrote output and its own terminal event.
 					return
+				}
+				if c.Writer.Written() {
+					streamStarted = true
 				}
 				if h.gatewayService.IsDistillationGroupRequest(c, account) {
 					h.handleCCFailoverExhausted(c, failoverErr, streamStarted)

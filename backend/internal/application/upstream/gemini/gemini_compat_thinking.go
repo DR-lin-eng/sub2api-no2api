@@ -1,8 +1,6 @@
 package gemini
 
 import (
-	"bytes"
-	"encoding/json"
 	"strings"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
@@ -103,32 +101,6 @@ func dropClaudeHistoryThinkingBlocks(claudeBody []byte) []byte {
 	out, err := jsonx.Marshal(req)
 	if err != nil {
 		return claudeBody
-	}
-	return out
-}
-
-func dropChatReasoningContentParts(content json.RawMessage) json.RawMessage {
-	if !bytes.HasPrefix(bytes.TrimSpace(content), []byte("[")) {
-		return content
-	}
-	var parts []json.RawMessage
-	if err := jsonx.Unmarshal(content, &parts); err != nil {
-		return content
-	}
-	kept := make([]json.RawMessage, 0, len(parts))
-	for _, part := range parts {
-		kind := gjson.GetBytes(part, "type").String()
-		if kind == "thinking" || kind == "reasoning" {
-			continue
-		}
-		kept = append(kept, part)
-	}
-	if len(kept) == len(parts) {
-		return content
-	}
-	out, err := jsonx.Marshal(kept)
-	if err != nil {
-		return content
 	}
 	return out
 }

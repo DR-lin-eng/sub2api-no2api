@@ -56,6 +56,9 @@ func Normalize(raw Descriptor, id string) Descriptor {
 		if !present || len(value) > 8192 {
 			continue
 		}
+		if key == "input_modalities" {
+			value = normalizeInputModalities(value)
+		}
 		if validField(key, value) {
 			out[key] = append(json.RawMessage(nil), value...)
 		}
@@ -72,6 +75,31 @@ func Normalize(raw Descriptor, id string) Descriptor {
 		}
 	}
 	out["id"], _ = json.Marshal(id)
+	return out
+}
+
+func normalizeInputModalities(raw json.RawMessage) json.RawMessage {
+	var modes []string
+	if json.Unmarshal(raw, &modes) != nil || modes == nil || len(modes) > 16 {
+		return raw
+	}
+	normalized := make([]string, 0, len(modes))
+	for _, mode := range modes {
+		mode = strings.ToLower(strings.TrimSpace(mode))
+		family, _, _ := strings.Cut(mode, "/")
+		if family != "text" && family != "image" && family != "audio" {
+			// Retain locally supported and future explicit capability names.
+			family = mode
+		}
+		duplicate := false
+		for _, existing := range normalized {
+			duplicate = duplicate || existing == family
+		}
+		if !duplicate {
+			normalized = append(normalized, family)
+		}
+	}
+	out, _ := json.Marshal(normalized)
 	return out
 }
 

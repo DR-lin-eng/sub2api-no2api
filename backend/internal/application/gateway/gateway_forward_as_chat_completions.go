@@ -51,13 +51,18 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	clientStream := ccReq.Stream
 	includeUsage := ccReq.StreamOptions != nil && ccReq.StreamOptions.IncludeUsage
 
+	// Resolve aliases before deciding whether visible reasoning may be replayed.
+	mappedModel := resolveClaudeForwardModel(account, originalModel)
+	if gatewayprotocol.ResolveThinkingProtocol(mappedModel) == gatewayprotocol.ThinkingProtocolAnthropicStrict || isClaudeAnthropicModel(mappedModel) {
+		gatewayprotocol.DropChatHistoryReasoning(ccReq.Messages)
+	}
+
 	// 2. Convert CC → Responses → Anthropic (chained conversion)
 	responsesReq, err := gatewayprotocol.ChatCompletionsToResponses(s.cfg, &ccReq)
 	if err != nil {
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
 	}
 
-	mappedModel := resolveClaudeForwardModel(account, originalModel)
 	responsesReq.Model = mappedModel
 
 	anthropicReq, err := apicompat.ResponsesToAnthropicRequest(responsesReq)
@@ -142,18 +147,9 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		if resp != nil && resp.Body != nil {
 			_ = resp.Body.Close()
 		}
-		safeErr := upstreamerror.SanitizeUpstreamErrorMessage(err.Error())
-		ops.InternalSetOpsUpstreamError(c, 0, safeErr, "")
-		ops.AppendOpsUpstreamError(c, domain.OpsUpstreamErrorEvent{
-			Platform:           account.Platform,
-			AccountID:          account.ID,
-			AccountName:        account.Name,
-			UpstreamStatusCode: 0,
-			Kind:               "request_error",
-			Message:            safeErr,
+		return nil, s.handleUpstreamTransportError(ctx, c, account, err, domain.OpsUpstreamErrorEvent{
+			UpstreamURL: ops.SafeUpstreamURL(upstreamReq.URL.String()),
 		})
-		writeGatewayCCError(c, http.StatusBadGateway, "server_error", "Upstream request failed")
-		return nil, fmt.Errorf("upstream request failed: %s", safeErr)
 	}
 	defer func() { _ = resp.Body.Close() }()
 

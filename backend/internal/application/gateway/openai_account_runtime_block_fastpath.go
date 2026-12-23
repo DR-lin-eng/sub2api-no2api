@@ -511,10 +511,11 @@ func (s *OpenAIGatewayService) isOpenAIOAuth429Storm() bool {
 	return s.openaiOAuth429WindowCount.Load() >= gatewayprotocol.OpenAIOAuth429StormThreshold
 }
 
-func (s *OpenAIGatewayService) ShouldStopOpenAIOAuth429Failover(account *domain.Account, statusCode int, failedSwitches int, state *OpenAIOAuth429FailoverState) bool {
-	if failedSwitches < gatewayprotocol.OpenAIOAuth429StormMaxAccountSwitches {
+func (s *OpenAIGatewayService) ShouldStopOpenAIOAuth429Failover(account *domain.Account, failoverErr *domain.UpstreamFailoverError, failedSwitches int, state *OpenAIOAuth429FailoverState) bool {
+	if failoverErr == nil || failedSwitches < gatewayprotocol.OpenAIOAuth429StormMaxAccountSwitches {
 		return false
 	}
+	statusCode := failoverErr.StatusCode
 	if state != nil && state.grokOAuth429FollowupPending {
 		// The follow-up budget was armed by a Grok OAuth 429. Consume it on
 		// any failing follow-up account, even if a mixed pool selected an API-key
@@ -536,6 +537,9 @@ func (s *OpenAIGatewayService) ShouldStopOpenAIOAuth429Failover(account *domain.
 		return false
 	}
 	if account.BypassesLocalOpenAI429SchedulingBlocks() {
+		return false
+	}
+	if failoverErr.StreamUsageLimitReached {
 		return false
 	}
 	return s.isOpenAIOAuth429Storm()

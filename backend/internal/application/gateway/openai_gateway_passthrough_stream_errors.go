@@ -99,10 +99,11 @@ func (s *OpenAIGatewayService) newOpenAIStreamFailoverError(
 		},
 	})
 	failoverErr := &domain.UpstreamFailoverError{
-		StatusCode:             statusCode,
-		ResponseBody:           body,
-		ResponseHeaders:        headers,
-		RetryableOnSameAccount: openAIStreamFailedEventRetryableOnSameAccountWithHeaders(account, headers, payload, message),
+		StatusCode:              statusCode,
+		ResponseBody:            body,
+		ResponseHeaders:         headers,
+		RetryableOnSameAccount:  openAIStreamFailedEventRetryableOnSameAccountWithHeaders(account, headers, payload, message),
+		StreamUsageLimitReached: gatewayprotocol.IsOpenAIUsageLimitReachedError(payload),
 	}
 	if IsOpenAIGenericUpstreamFailureBody(payload) && !openAIResponseFailureReportsUsage(payload) {
 		failoverErr.Reason = openAIHTTP200GenericFailureReason
