@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+if [[ $1 == -f ]]; then
+  format=$2
+  target=$3
+  if [[ $(uname -s) == Darwin ]]; then
+    exec /usr/bin/stat -f $format $target
+  fi
+  case $format in
+    %Lp) exec /usr/bin/stat -c %a $target ;;
+    %u) exec /usr/bin/stat -c %u $target ;;
+  esac
+fi
+exec /usr/bin/stat $@
