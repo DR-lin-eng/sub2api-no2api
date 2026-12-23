@@ -9,9 +9,9 @@ permissions:
 
 jobs:
   shell:
-    # Shell lifecycle tests mock the runtime and do not require a specific CPU.
-    # Use the supported arm64 image; the Intel pool repeatedly remained queued without a runner.
-    runs-on: macos-15
+    # Shell lifecycle tests mock the Apple container runtime, so they do not
+    # require macOS hardware. Keep them on the generally available Linux pool.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Check project documentation and repository hygiene
