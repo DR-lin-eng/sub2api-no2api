@@ -507,8 +507,13 @@ func applyOpenAIWSReasoningEffortPolicy(payload []byte, hooks *openaiws.OpenAIWS
 }
 
 // RequestedReasoningEffortFromBody returns the explicit client effort in
-// canonical form ("max" is kept), or nil when absent or unrecognized.
+// canonical form ("max" is kept), including GPT-6.3's persistent mode, or
+// nil when absent or unrecognized.
 func RequestedReasoningEffortFromBody(body []byte) *string {
+	if usesGPT63PersistentReasoning(body, jsonview.ParseRaw(body).Get("model").Str) {
+		persistent := "persistent"
+		return &persistent
+	}
 	if idx, effort := activeEffortUpdate(body, true); idx >= 0 {
 		if canonical := domain.NormalizeMaxReasoningEffort(effort); canonical != "" {
 			return &canonical
@@ -614,10 +619,13 @@ func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel 
 			}
 			reasoning, _ := item["reasoning"].(map[string]any)
 			if astra && hasGPT63PublicPersistentReasoning(reasoning) {
-				return "", true
+				return "persistent", true
 			}
 			effort, _ := reasoning["effort"].(string)
 			if recognizedTurnEffort(strings.TrimSpace(effort), astra) {
+				if astra && isGPT63PersistentEffort(effort) {
+					return "persistent", true
+				}
 				return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
 			}
 		}
@@ -625,15 +633,21 @@ func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel 
 	// Primary: reasoning.effort
 	if reasoning, ok := reqBody["reasoning"].(map[string]any); ok {
 		if hasGPT63PublicPersistentReasoning(reasoning) && openai.IsGPT63AstraModelSpelling(requestedModel) {
-			return "", true
+			return "persistent", true
 		}
 		if effort, ok := reasoning["effort"].(string); ok {
+			if openai.IsGPT63AstraModelSpelling(requestedModel) && isGPT63PersistentEffort(effort) {
+				return "persistent", true
+			}
 			return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
 		}
 	}
 
 	// Fallback: some clients may use a flat field.
 	if effort, ok := reqBody["reasoning_effort"].(string); ok {
+		if openai.IsGPT63AstraModelSpelling(requestedModel) && isGPT63PersistentEffort(effort) {
+			return "persistent", true
+		}
 		return gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
 	}
 
