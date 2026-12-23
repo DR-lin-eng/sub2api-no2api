@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
@@ -14,7 +16,10 @@ import (
 // The native Ark task API (POST/GET /api/v3/contents/generations/tasks) reuses
 // the multimodal video owner: scheduling, holds, owner binding and settlement
 // are unchanged. Only the request/response envelopes stay in Ark's format.
-const MultimodalArkNativeTaskKey = "multimodal_ark_native_task"
+const (
+	MultimodalArkNativeTaskKey = "multimodal_ark_native_task"
+	MultimodalVideosClientKey  = "multimodal_videos_client"
+)
 
 func IsMultimodalArkNativeTask(c *gin.Context) bool {
 	if c == nil {
@@ -47,11 +52,82 @@ func renderArkNativeTaskResponse(endpoint mediaprotocol.Operation, publicID stri
 	return sjson.SetBytes(upstream, "id", publicID)
 }
 
-func requireArkNativeDriver(driver mediaprotocol.Driver) error {
-	if driver == nil || driver.Name() != mediaprotocol.ArkProtocol {
-		return fmt.Errorf("%w: native Ark task API requires an Ark media account", mediaprotocol.ErrUnsupported)
+// applyVideoClient never replaces the driver recovered from a task ID. Only
+// new /videos submissions to Ark need a distinct delivery contract.
+func (route *multimodalUpstream) applyVideoClient(c *gin.Context, op mediaprotocol.Operation) error {
+	videos := c != nil && c.GetBool(MultimodalVideosClientKey)
+	if !IsMultimodalArkNativeTask(c) && !videos {
+		return nil
+	}
+	if route.driver == nil || (route.driver.Name() != mediaprotocol.ArkProtocol && route.driver.Name() != mediaprotocol.ThirdPartyVideo) {
+		return fmt.Errorf("%w: this video API requires an Ark or third-party video account", mediaprotocol.ErrUnsupported)
+	}
+	if videos && op == mediaprotocol.VideoGenerate && route.driver.Name() == mediaprotocol.ArkProtocol {
+		route.driver = mediaprotocol.ArkForVideos()
 	}
 	return nil
+}
+
+// Reuse the creation snapshot already loaded by billing. A Videos provider
+// can omit these fields or report a private alias in place of the public ID.
+func arkVideoSnapshotFields(body []byte, record *domain.BalanceHoldRecord) ([]byte, error) {
+	var err error
+	if record.Model != "" {
+		if body, err = sjson.SetBytes(body, "model", record.Model); err != nil {
+			return nil, err
+		}
+	}
+	if record.Resolution != "" {
+		if body, err = sjson.SetBytes(body, "size", record.Resolution); err != nil {
+			return nil, err
+		}
+	}
+	if !record.CreatedAt.IsZero() {
+		return sjson.SetBytes(body, "created_at", record.CreatedAt.Unix())
+	}
+	return body, nil
+}
+
+// Render only after the original ID has been bound or the task settled.
+// Proxied jobs never return an upstream body, even on the Ark status route.
+func renderArkVideoResponse(driver mediaprotocol.Driver, op mediaprotocol.Operation, id string, billed, upstream []byte) ([]byte, error) {
+	if op.IsVideoGenerationRequest() {
+		id = grokupstream.ExtractGrokMediaVideoRequestID(billed)
+	}
+	if op != mediaprotocol.VideoStatus || !mediaprotocol.ProxiesVideo(driver) {
+		return renderArkNativeTaskResponse(op, id, upstream)
+	}
+	task := gjson.ParseBytes(billed)
+	if id == "" || task.Get("id").Str != id {
+		return nil, fmt.Errorf("invalid video task identity")
+	}
+	out := map[string]any{"id": id}
+	switch task.Get("status").Str {
+	case "queued":
+		out["status"] = "queued"
+	case "in_progress":
+		out["status"] = "running"
+	case "completed":
+		if task.Get("url").Str == "" {
+			return nil, fmt.Errorf("completed video task has no content path")
+		}
+		out["status"] = "succeeded"
+		out["content"] = map[string]string{"video_url": task.Get("url").Str}
+		if tokens := task.Get("usage.completion_tokens").Int(); tokens > 0 {
+			out["usage"] = map[string]int64{"completion_tokens": tokens}
+		}
+	case "failed":
+		out["status"] = "failed"
+		out["error"] = map[string]string{"code": "VideoGenerationFailed", "message": "Video generation failed"}
+	default:
+		return nil, fmt.Errorf("unrecognized video task status")
+	}
+	for _, pair := range [][2]string{{"model", "model"}, {"size", "resolution"}, {"seconds", "duration"}, {"created_at", "created_at"}} {
+		if value := task.Get(pair[0]); value.Exists() {
+			out[pair[1]] = value.Value()
+		}
+	}
+	return json.Marshal(out)
 }
 
 // MarkMultimodalArkNativeTask is set by the native Ark routes only.

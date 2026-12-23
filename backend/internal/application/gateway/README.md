@@ -16,6 +16,7 @@
 | WS 入口与逐轮编排 | `openai_ws_forwarder_ingress*.go`、`openai_ws_forwarder_v2*.go` |
 | App / 原生 Images | `openai_images*.go` |
 | Seedance 视频任务、计价与归属 | `multimodal_media*.go`、`multimodal_seedance.go`、`multimodal_ark*.go`、`multimodal_video_token_billing.go`、`video_balance_hold*.go` |
+| 方舟与第三方视频互转 | `multimodal_ark_native.go` 按客户端协议生成回执，`multimodal_media_native.go` 按任务原协议读取并交付成片。双向转换复用归属校验和结算，见[互转规则](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#方舟与第三方视频互转)。 |
 | 第三方视频供应商 | `multimodal_third_party_video.go` 处理任务请求和回执找回，`multimodal_video_proxy.go` 代理成片，`multimodal_video_catalog.go` 解析模型来源。计费复用 `video_balance_hold*.go`。 |
 | Astra 请求、API Key 持续模式与推理上限 | `openai_gpt63_request.go`、`openai_gpt63_persistent.go`、`openai_reasoning_effort_policy.go` |
 | OpenAI 响应档位与订阅计费 | `openai_service_tier_billing.go` |

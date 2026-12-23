@@ -26,8 +26,8 @@ type multimodalUpstream struct {
 }
 
 func (s *OpenAIGatewayService) doMultimodalRequest(c *gin.Context, req *http.Request, account *domain.Account, route multimodalUpstream, op mediaprotocol.Operation, body []byte) (*http.Response, mediaprotocol.Task, error) {
-	if route.driver != nil && route.driver.Name() == mediaprotocol.ThirdPartyVideo {
-		return s.doThirdPartyVideo(c, req, account, route, op, body)
+	if mediaprotocol.ProxiesVideo(route.driver) {
+		return s.doProxiedVideo(c, req, account, route, op, body)
 	}
 	resp, err := accounttransport.DoAccountHTTPUpstream(s.httpUpstream, req, "", account)
 	return resp, mediaprotocol.Task{}, err
@@ -129,7 +129,10 @@ func nativeVideoResponse(driver mediaprotocol.Driver, accountID int64, task medi
 	}
 	if task.Artifact != "" {
 		payload["url"] = multimodalMediaContentProxyURL(c, id)
-		if driver.Name() == mediaprotocol.ThirdPartyVideo {
+		if mediaprotocol.ProxiesVideo(driver) {
+			if IsMultimodalArkNativeTask(c) {
+				payload["url"] = "/v1/videos/" + id + "/content"
+			}
 			payload["video_url"] = payload["url"]
 			payload["result_url"] = payload["url"]
 			payload["metadata"] = map[string]any{"url": payload["url"]}
@@ -146,7 +149,7 @@ func (s *OpenAIGatewayService) deliverNativeVideo(ctx context.Context, c *gin.Co
 	}
 	if task.Status != "completed" {
 		writeMultimodalMediaErrorResponse(c, http.StatusConflict, "video_not_ready", "Video content is unavailable for a "+task.Status+" task")
-	} else if driver.Name() == mediaprotocol.ThirdPartyVideo {
+	} else if mediaprotocol.ProxiesVideo(driver) {
 		if err := s.proxyGeneratedVideo(ctx, c, account, task.Artifact); err != nil {
 			return nil, err
 		}

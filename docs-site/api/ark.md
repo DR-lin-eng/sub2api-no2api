@@ -11,7 +11,7 @@
 
 ## 先确认通道
 
-需要直接绑定多模态分组，并有 `media_protocol=ark` 的可调度账号、相应模型权限与计费配置。此原生入口不支持组合组，也不会转给普通兼容中转或第三方视频供应商。管理员见[配置方舟与 ModelArk](/admin/providers/media#ark)。
+需要直接绑定多模态分组，具备相应模型权限与计费配置。网关优先选择方舟账号。首次找不到能处理该模型的方舟账号时，可转给[第三方视频供应商](/api/videos#第三方视频供应商)。调用方仍发送 `content`，用同一入口查询。组合组和普通兼容中转不参与此入口。管理员见[配置方舟与 ModelArk](/admin/providers/media#ark)。
 
 ## 创建任务
 
@@ -47,6 +47,8 @@ curl -sS "$SUB2API_BASE_URL/api/v3/contents/generations/tasks" \
 
 只传当前模型支持的组合。`duration` 为数字。不要将 `--dur`、`--rs` 写进提示词，或附加 `frames`、`callback_url`、`service_tier`、`execution_expires_after`、上游草稿号和 `asset://`。成功响应中的 `id` 是**网关任务号**，请完整保存。
 
+**要兼容第三方上游**，请用正整数秒数和数字画幅比，例如将上例的 `adaptive` 改成 `16:9`。支持文字和公网素材，单张首帧按第一张参考图传递。第三方无法表达指定尾帧、内联文件、自动时长、种子、水印、固定镜头、生成音频、返回末帧和指定输出格式。使用这些参数时需要可调度的方舟账号。
+
 ## 查询并下载
 
 <Endpoint method="GET" path="/api/v3/contents/generations/tasks/{request_id}" />
@@ -60,7 +62,7 @@ curl -sS "$SUB2API_BASE_URL/api/v3/contents/generations/tasks/$ARK_TASK_ID" \
 ```
 
 - `queued`、`running`　等待后继续 GET。返回体遵循方舟原生状态命名。
-- `succeeded`　结算完成后从 `content.video_url` 取得临时签名地址，另开一个**不带本站认证信息**的 HTTPS 请求下载。地址过期时用原任务号再查。
+- `succeeded`　结算后读取 `content.video_url`。方舟返回 HTTPS 签名地址，用**不带本站认证信息**的请求下载。第三方返回 `/v1/videos/{id}/content`，拼接到本站根地址并带原 Key 下载。过期或中断时用原任务号再查。
 - `failed`、`expired`、`cancelled`　保存错误与 ID，对照余额冻结释放情况。不要用通用接口的 `completed` 判断这个结果。
 
 ## 取消与删除
@@ -68,5 +70,7 @@ curl -sS "$SUB2API_BASE_URL/api/v3/contents/generations/tasks/$ARK_TASK_ID" \
 <Endpoint method="DELETE" path="/api/v3/contents/generations/tasks/{request_id}" />
 
 只在确认要取消或删除自己任务时调用。先 GET 查状态。排队任务收到上游取消确认后释放冻结。运行中返回 409，继续查原任务。成功任务会先结算再删除，删除不能撤销已结算费用。原生协议不开放共享账号下的任务列表。
+
+第三方执行的任务没有对应的取消能力，`DELETE` 返回 400。任务仍归原账号处理，继续轮询原任务号。
 
 三种操作也支持 `/v1/contents/generations/tasks` 前缀。保持同一个 Key 和同一套协议。使用通用接口时成片通过 `/v1/videos/{id}/content` 获取，见[两种取片方式](/api/videos#下载成片)。

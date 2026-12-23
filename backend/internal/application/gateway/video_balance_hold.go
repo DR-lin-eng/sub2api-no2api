@@ -262,7 +262,8 @@ func (s *OpenAIGatewayService) applyMultimodalVideoBilling(
 		if strings.TrimSpace(record.Currency) != "" {
 			currency = record.Currency
 		}
-		if strings.HasPrefix(requestID, "s2m1."+mediaprotocol.ThirdPartyVideo+".") && multimodalVideoResponseSeconds(responseBody) == 0 {
+		proxied := mediaprotocol.ProxiedTaskID(requestID)
+		if proxied && multimodalVideoResponseSeconds(responseBody) == 0 {
 			seconds := record.DurationSeconds
 			if record.SettledDurationSeconds > 0 {
 				seconds = record.SettledDurationSeconds
@@ -316,6 +317,9 @@ func (s *OpenAIGatewayService) applyMultimodalVideoBilling(
 			default:
 				cost = record.HoldAmount
 			}
+		}
+		if proxied && IsMultimodalArkNativeTask(c) {
+			return arkVideoSnapshotFields(responseBody, record)
 		}
 	}
 	if !found || !gjson.ValidBytes(responseBody) {

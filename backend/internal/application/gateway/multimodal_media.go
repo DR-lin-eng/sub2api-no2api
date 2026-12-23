@@ -243,12 +243,11 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 		return nil, err
 	}
 	arkNative := IsMultimodalArkNativeTask(c)
-	thirdPartyVideo := route.driver != nil && route.driver.Name() == mediaprotocol.ThirdPartyVideo
-	if arkNative {
-		if err := requireArkNativeDriver(route.driver); err != nil {
-			return nil, err
-		}
+	if err := route.applyVideoClient(c, endpoint); err != nil {
+		return nil, err
 	}
+	thirdPartyVideo := route.driver != nil && route.driver.Name() == mediaprotocol.ThirdPartyVideo
+	proxiedVideo := mediaprotocol.ProxiesVideo(route.driver)
 	if endpoint == mediaprotocol.VideoCancel {
 		if !arkNative {
 			return nil, fmt.Errorf("%w: task cancellation requires the native Ark task API", mediaprotocol.ErrUnsupported)
@@ -276,7 +275,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 		if err != nil {
 			return nil, err
 		}
-		if thirdPartyVideo && videoHold != nil && (videoHold.DurationSeconds != videoReq.DurationSeconds || videoHold.Resolution != videoReq.Resolution) {
+		if proxiedVideo && videoHold != nil && (videoHold.DurationSeconds != videoReq.DurationSeconds || videoHold.Resolution != videoReq.Resolution) {
 			return nil, fmt.Errorf("video request does not match the reserved price")
 		}
 		if videoReq.SeedanceModel != "" || thirdPartyVideo {
@@ -421,7 +420,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 	resp, task, err := s.doMultimodalRequest(c, upstreamReq, account, route, endpoint, body)
 	ops.SetOpsLatencyMs(c, domain.OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 	if err != nil {
-		if thirdPartyVideo {
+		if proxiedVideo {
 			return nil, err
 		}
 		if route.driver != nil && endpoint.IsGenerationRequest() {
@@ -481,7 +480,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 			imageSSEUsage = &usage
 			responseContentType = "application/json"
 		}
-	} else if !thirdPartyVideo {
+	} else if !proxiedVideo {
 		respBody, err = gatewayprotocol.ReadUpstreamResponseBody(resp.Body, s.cfg, c, func(c *gin.Context) {
 			writeMultimodalMediaErrorResponse(c, http.StatusBadGateway, "upstream_error", "Upstream response too large")
 		})
@@ -499,7 +498,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 			}
 			responseContentType = "application/json"
 		} else {
-			if !thirdPartyVideo {
+			if !proxiedVideo {
 				arkNativeUpstream = respBody
 				task, err = route.driver.DecodeTask(endpoint, respBody, route.rawID)
 				if err != nil {
@@ -567,11 +566,7 @@ func (s *OpenAIGatewayService) forwardMultimodalMedia(
 		}
 	}
 	if arkNative {
-		publicID := requestID
-		if endpoint.IsVideoGenerationRequest() {
-			publicID = grokupstream.ExtractGrokMediaVideoRequestID(respBody)
-		}
-		respBody, err = renderArkNativeTaskResponse(endpoint, publicID, arkNativeUpstream)
+		respBody, err = renderArkVideoResponse(route.driver, endpoint, requestID, respBody, arkNativeUpstream)
 		if err != nil {
 			return nil, err
 		}

@@ -42,7 +42,7 @@ func scopeVideoRequestID(c *gin.Context, accountID int64, body []byte) ([]byte, 
 // A failed read of an accepted task is not a failed generation. Preserve the
 // original ID and pending hold until the provider explicitly reports a terminal
 // state. Never expose provider error pages or redirect headers to the client.
-func (s *OpenAIGatewayService) doThirdPartyVideo(
+func (s *OpenAIGatewayService) doProxiedVideo(
 	c *gin.Context, req *http.Request, account *domain.Account, route multimodalUpstream,
 	op mediaprotocol.Operation, body []byte,
 ) (*http.Response, mediaprotocol.Task, error) {
@@ -55,10 +55,10 @@ func (s *OpenAIGatewayService) doThirdPartyVideo(
 	ctx, cancel := context.WithTimeout(req.Context(), 45*time.Second)
 	defer cancel()
 	resp, err := accounttransport.DoAccountHTTPUpstream(s.httpUpstream, req.WithContext(ctx), "", account)
-	if err == nil && op == mediaprotocol.VideoGenerate && resp.StatusCode >= 400 && resp.StatusCode < 500 &&
+	if err == nil && resp != nil && op == mediaprotocol.VideoGenerate && resp.StatusCode >= 400 && resp.StatusCode < 500 &&
 		resp.StatusCode != http.StatusRequestTimeout {
 		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusConflict {
+		if resp.StatusCode == http.StatusConflict && route.driver.Name() == mediaprotocol.ThirdPartyVideo {
 			s.locateDuplicateVideo(c, req, account, route, body)
 		}
 		// An upstream detail can contain a signed URL or account credentials.
@@ -66,15 +66,17 @@ func (s *OpenAIGatewayService) doThirdPartyVideo(
 		resp.Body = io.NopCloser(strings.NewReader("{}"))
 		return resp, mediaprotocol.Task{}, nil
 	}
-	task, readErr := s.readThirdPartyVideoTask(resp, err, route, op)
+	task, readErr := s.readProxiedVideoTask(resp, err, route, op)
 	if readErr != nil {
 		if op.IsVideoLookupRequest() {
 			ops.InternalSetOpsUpstreamError(c, http.StatusBadGateway, "video provider status temporarily unavailable", "")
 			task = mediaprotocol.Task{ID: route.rawID, Status: "in_progress"}
 		} else {
-			// A timeout, 5xx or missing receipt can follow successful creation.
-			// Recover once on the same account; never repeat the POST.
-			task, readErr = s.recoverThirdPartyVideo(req, account, route, body)
+			// Only third-party accounts support lookup by client_request_id.
+			// A timeout, 5xx or missing receipt must never replay a POST.
+			if route.driver.Name() == mediaprotocol.ThirdPartyVideo {
+				task, readErr = s.recoverThirdPartyVideo(req, account, route, body)
+			}
 			if readErr != nil {
 				return nil, mediaprotocol.Task{}, errors.New("video submission outcome unknown")
 			}
@@ -108,11 +110,15 @@ func (s *OpenAIGatewayService) locateDuplicateVideo(c *gin.Context, req *http.Re
 	}
 	owner, err := s.ResolveMultimodalVideoTaskOwner(req.Context(), gatewayprotocol.GetAPIKeyFromContext(c), id)
 	if err == nil && owner == account.ID && !c.Writer.Written() {
-		c.Header("Location", strings.TrimSuffix(multimodalMediaContentProxyURL(c, id), "/content"))
+		location := strings.TrimSuffix(multimodalMediaContentProxyURL(c, id), "/content")
+		if IsMultimodalArkNativeTask(c) {
+			location = strings.TrimRight(c.Request.URL.Path, "/") + "/" + id
+		}
+		c.Header("Location", location)
 	}
 }
 
-func (s *OpenAIGatewayService) readThirdPartyVideoTask(resp *http.Response, requestErr error, route multimodalUpstream, op mediaprotocol.Operation) (mediaprotocol.Task, error) {
+func (s *OpenAIGatewayService) readProxiedVideoTask(resp *http.Response, requestErr error, route multimodalUpstream, op mediaprotocol.Operation) (mediaprotocol.Task, error) {
 	if requestErr != nil || resp == nil {
 		return mediaprotocol.Task{}, errors.New("video task request failed")
 	}
@@ -146,5 +152,5 @@ func (s *OpenAIGatewayService) recoverThirdPartyVideo(req *http.Request, account
 	lookup.Header = req.Header.Clone()
 	lookup.Header.Del("Content-Type")
 	resp, err := accounttransport.DoAccountHTTPUpstream(s.httpUpstream, lookup, "", account)
-	return s.readThirdPartyVideoTask(resp, err, route, mediaprotocol.VideoGenerate)
+	return s.readProxiedVideoTask(resp, err, route, mediaprotocol.VideoGenerate)
 }
