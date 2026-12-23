@@ -229,7 +229,7 @@ func TestForwardedReasoningEffortFromConfigurationUpdates(t *testing.T) {
 		{"latest known effort", astra, `[{"type":"configuration_update","reasoning":{"effort":"high"}},{"type":"configuration_update","reasoning":{"effort":"max"}},{"type":"configuration_update","reasoning":{"effort":"unknown"}}]`, "max"},
 		{"back to xhigh", astra, `[{"type":"configuration_update","reasoning":{"effort":"max"}},{"type":"configuration\u005fupdate","reasoning":{"effort":"xhigh"}},{"type":"configuration_update","text":{"verbosity":"low"}}]`, "xhigh"},
 		{"legacy max", "gpt-5.5", `[{"type":"configuration_update","reasoning":{"effort":"max"}}]`, "xhigh"},
-		{"persistent has no fixed effort", astra, `[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]`, ""},
+		{"persistent is recorded explicitly", astra, `[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]`, "persistent"},
 		{"ignore nested update", astra, `[{"role":"user","content":[{"type":"configuration_update","reasoning":{"effort":"max"}}]}]`, "low"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

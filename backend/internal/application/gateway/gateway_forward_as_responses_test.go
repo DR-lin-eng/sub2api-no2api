@@ -240,6 +240,10 @@ func TestExtractResponsesReasoningEffortFromBody(t *testing.T) {
 	require.NotNil(t, modelCandidateGot)
 	require.Equal(t, "max", *modelCandidateGot)
 
+	persistentGot := gatewayprotocol.ExtractResponsesReasoningEffortFromBody([]byte(`{"model":"gpt-6.3-astra","reasoning":{"experimental":{"persistent":{"deadline":"24h"}}}}`))
+	require.NotNil(t, persistentGot)
+	require.Equal(t, "persistent", *persistentGot)
+
 	require.Nil(t, gatewayprotocol.ExtractResponsesReasoningEffortFromBody([]byte(`{"model":"claude-sonnet-4.5"}`)))
 }
 

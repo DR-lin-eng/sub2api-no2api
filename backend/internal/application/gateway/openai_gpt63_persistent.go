@@ -11,7 +11,7 @@ import (
 )
 
 // The Codex model picker calls this level persistent. Its Responses client
-// serializes it as disabled (no fixed effort), which is not a public effort.
+// serializes it as disabled, while usage records retain the persistent label.
 func isGPT63PersistentEffort(value string) bool {
 	value = strings.TrimSpace(value)
 	return strings.EqualFold(value, "disabled") || strings.EqualFold(value, "persistent")

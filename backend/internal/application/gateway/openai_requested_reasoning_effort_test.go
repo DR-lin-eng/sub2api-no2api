@@ -12,11 +12,12 @@ import (
 
 func TestRequestedReasoningEffortFromBody(t *testing.T) {
 	cases := map[string]*string{
-		`{"reasoning":{"effort":"X-High"}}`:   stringPtrForTest("xhigh"),
-		`{"reasoning_effort":"max"}`:          stringPtrForTest("max"),
-		`{"output_config":{"effort":"high"}}`: stringPtrForTest("high"),
-		`{"reasoning":{"effort":"bogus"}}`:    nil,
-		`{"model":"gpt-5"}`:                   nil,
+		`{"reasoning":{"effort":"X-High"}}`:                           stringPtrForTest("xhigh"),
+		`{"reasoning_effort":"max"}`:                                  stringPtrForTest("max"),
+		`{"output_config":{"effort":"high"}}`:                         stringPtrForTest("high"),
+		`{"reasoning":{"effort":"bogus"}}`:                            nil,
+		`{"model":"gpt-5"}`:                                           nil,
+		`{"model":"gpt-6.3-astra","reasoning":{"effort":"disabled"}}`: stringPtrForTest("persistent"),
 	}
 	for body, want := range cases {
 		require.Equal(t, want, RequestedReasoningEffortFromBody([]byte(body)), body)

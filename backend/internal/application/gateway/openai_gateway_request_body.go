@@ -1059,6 +1059,10 @@ func extractOpenAIReasoningEffortFromBody(body []byte, modelCandidates ...string
 
 func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, modelCandidates ...string) *string {
 	model := appsettings.FirstNonEmpty(modelCandidates...)
+	if openai.IsGPT63AstraModelSpelling(model) && usesGPT63PersistentReasoning(body, model) {
+		persistent := "persistent"
+		return &persistent
+	}
 	var reasoningEffort string
 	// Check for the short ASCII suffix before touching a potentially huge
 	// input array. Escaped JSON is always parsed. The index is request-local.
@@ -1092,9 +1096,6 @@ func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, mo
 		return &normalized
 	}
 
-	if openai.IsGPT63AstraModelSpelling(model) && gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning.experimental.persistent").IsObject() {
-		return nil
-	}
 	value := deriveOpenAIReasoningEffortFromModelCandidates(modelCandidates)
 	if value == "" {
 		return nil

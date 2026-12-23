@@ -62,7 +62,8 @@ func TestGPT63PersistentAPIKeyOutbound(t *testing.T) {
 				require.Equal(t, "/v1/responses", capture.LastReq.URL.Path)
 				require.NoError(t, err, "outbound reasoning=%s tools=%s", gjson.GetBytes(capture.LastBody, "reasoning"), gjson.GetBytes(capture.LastBody, "tools"))
 				require.Equal(t, http.StatusOK, c.Writer.Status())
-				require.Nil(t, result.ReasoningEffort)
+				require.NotNil(t, result.ReasoningEffort)
+				require.Equal(t, "persistent", *result.ReasoningEffort)
 				got := gjson.ParseBytes(capture.LastBody)
 				require.Equal(t, astraPersistentModel, got.Get("model").Str)
 				require.Equal(t, "all_turns", got.Get("reasoning.context").Str)
@@ -84,7 +85,7 @@ func TestGPT63PersistentUpdateCeiling(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, changed)
 	require.JSONEq(t, `{"effort":"high"}`, gjson.GetBytes(capped, "input.0.reasoning").Raw)
-	require.Nil(t, extractOpenAIReasoningEffortFromBody(body, astraPersistentModel))
+	require.Equal(t, "persistent", *extractOpenAIReasoningEffortFromBody(body, astraPersistentModel))
 }
 
 func TestGPT63PersistentAPIKeyWS(t *testing.T) {
