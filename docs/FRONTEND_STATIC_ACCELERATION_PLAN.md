@@ -54,7 +54,7 @@ SERVER_FRONTEND_ASSET_ORIGINS=https://sub2apiyulan.linzefeng.top
 ```text
 站点根目录
 ├── index.html、404.html、hashmap.json、logo.svg  文档原文件
-├── guide/、api/、clients/、admin/               文档页面
+├── guide/、api/、clients/、admin/、develop/               文档页面
 ├── assets/                                     VitePress 资源和搜索索引
 └── s2a/
     ├── <当前 buildId>/

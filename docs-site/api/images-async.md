@@ -6,6 +6,13 @@
 此功能默认关闭，依赖站点配置的[异步生图对象存储](/admin/providers/media#async)，且只支持 OpenAI 和 Grok 分组。未启用时返回 `404 async image tasks are not enabled`。
 :::
 
+<ol class="steps">
+  <li><strong>受理 202</strong><br>保存 task_id 与轮询地址</li>
+  <li><strong>processing</strong><br>按 Retry-After 等待</li>
+  <li><strong>完成或失败</strong><br>取 result 或 error</li>
+  <li><strong>及时保存</strong><br>结果和链接各有有效期</li>
+</ol>
+
 ## 提交任务
 
 <Endpoint method="POST" path="/v1/images/generations/async" />
@@ -99,7 +106,7 @@ curl -sS "https://api.example.com/v1/images/tasks/imgtask_0123456789abcdef" \
 
 ## 行为说明
 
-- 任务和结果在最后一次状态更新后保留 24 小时。
+- 处理中记录保留 24 小时。成功或失败结果从首次写入终态起默认保留 24 小时，可由 `image_task_result_ttl_seconds` 调整。按实际 `expires_at` 保存结果，对象存储链接的有效期另计。
 - 单个任务最多执行 30 分钟。
 - 用其他 Key 查询，或任务号不存在，都返回 404。
 - 生成用完了余额后，仍然可以查询已提交的任务。

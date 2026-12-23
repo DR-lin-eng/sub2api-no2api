@@ -1,6 +1,6 @@
 # 在线客服
 
-在线客服提供用户与管理员之间的单一长期会话。用户入口为 `/support`，管理员收件箱为 `/admin/support`；`support_chat_enabled` 关闭时两侧路由都由后端功能守卫拒绝。当前实现没有独立客服角色，管理员即客服处理方。
+在线客服提供用户与管理员之间的单一长期会话。用户入口为 `/support`，管理员收件箱为 `/admin/support`；`support_chat_enabled` 关闭时两侧路由都由后端功能守卫拒绝。完整管理员及获授权的[客服或自定义员工组](PERMISSION_GROUPS.md)可以处理会话。收件箱、回复、用户基本资料和余额转账分别授权，详见[客服收件箱图解](../docs-site/admin/support.md)。
 
 ## 会话与消息
 

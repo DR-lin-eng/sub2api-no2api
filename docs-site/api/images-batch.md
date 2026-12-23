@@ -6,6 +6,10 @@
 只支持 Gemini 分组，管理员需要[开启站点的批量图片功能](/admin/providers/media#batch)，并在分组上允许批量生图。
 :::
 
+<DocShot name="batch" width="1455" height="255" caption="控制台的批量任务列表可按提交密钥、状态和下载状态筛选。网页创建任务见批量生图图解。" />
+
+只在网页操作请看[创建与下载图解](/guide/batch)。程序端建议给每个条目设置唯一 ID，下载时使用条目查询实际返回的 `custom_id`。同一条配置多张时，展开后的标识可能带顺序后缀。
+
 ## 提交任务
 
 <Endpoint method="POST" path="/v1/images/batches" />

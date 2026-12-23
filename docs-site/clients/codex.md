@@ -43,6 +43,10 @@ $env:OPENAI_API_KEY="sk-your-api-key"
 - `env_key` 让 Codex 从环境变量读取 Key，Key 不会写进配置文件。
 - `model` 填[模型列表](/api/models)返回的模型 ID。
 
+## 语音与独立搜索
+
+有语音需求时，另设 Sideband 地址并核对分组的 Live 权限，见[实时语音](/api/voice)。Codex 的独立检索请求使用[Alpha Search](/api/search)。若找不到模型，先对照[Codex 模型目录](/api/models#codex)。
+
 ## 排查
 
 | 现象 | 处理 |

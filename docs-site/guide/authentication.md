@@ -1,6 +1,13 @@
 # 认证
 
-所有网关端点都用站点签发的 API Key 认证。Key 只通过请求头传递。
+本页的模型请求使用站点签发的网关 API Key，优先通过请求头传递。管理自动化、用户登录、OAuth2 和 MCP 分别使用[对应的身份凭据](/develop/)。
+
+<ol class="steps">
+  <li><strong>用户控制台</strong><br>创建密钥并绑定组</li>
+  <li><strong>客户端</strong><br>随请求发送一个认证头</li>
+  <li><strong>网关</strong><br>校验状态、范围和额度</li>
+  <li><strong>上游</strong><br>由站点账号完成转发</li>
+</ol>
 
 ## 传递 Key 的方式
 
@@ -46,9 +53,10 @@
 - [`GET /v1/usage`](/api/usage)
 - [`GET /v1/sub2api/billing`](/api/usage#查询当前计费倍率)
 - [`GET /v1/api-key-groups`](/api/usage#查询可用分组)
+- [`GET /v1/announcements`](/api/announcements)
 - [`GET /v1/images/tasks/{task_id}`](/api/images-async)
 
-多模态分组的视频任务查询与下载同样不检查余额，已受理的任务在余额用完后仍可取回结果。
+多模态分组的视频任务查询与下载同样不检查余额，已受理的任务在余额用完后仍可取回结果。删除自己暂存的[视频理解文件](/api/video-input)也保留身份与归属验证。
 
 ## 安全建议
 

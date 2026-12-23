@@ -4,6 +4,8 @@
 
 还没有控制台？先[用 Docker 启动站点](/admin/deploy)。已经拿到站点密钥的调用方可直接去[快速开始](/guide/quickstart)。
 
+要从现有站点的菜单找说明，可以用[按功能查找](/guide/directory)。站点已上线时，也可以直接进入[用量核对](/admin/usage)、[服务监控](/admin/ops)或[运营设置](/admin/features)。
+
 ## 四个入口各管什么
 
 <ol class="steps">

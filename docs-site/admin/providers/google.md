@@ -11,7 +11,7 @@ Gemini 原生请求把模型写在路径里。配置时同时核对分组平台�
 3. 若使用 Google OAuth，改选 **OAuth**，填写基础信息后按授权页提示操作。某些授权类型无法通过列表接口同步模型，届时应核对已有模型名并直接测试。
 4. 在 Gemini 渠道配置价格和别名。用 [Gemini 原生接口](/api/gemini) 的 `generateContent` 先测一次，再测 `streamGenerateContent?alt=sse`。普通用户使用本站签发的 Key。
 
-**显式缓存**需要站点启用 `gateway.gemini_cached_content.enabled` 且账号支持相应能力。缓存绑定创建它的账号。该账号不可用时，引用原缓存的请求不能任意切换账号重试。开启存储计费前另核对 TTL 和价格。
+**显式缓存**需要站点启用 `gateway.gemini_cached_content.enabled` 且账号支持相应能力。缓存绑定创建它的账号。该账号不可用时，引用原缓存的请求不能任意切换账号重试。开启存储计费前另核对 TTL 和价格。创建、引用、续接与删除示例见 [Interactions 和显式缓存](/api/gemini-context)。
 
 ## Vertex 服务账号 {#vertex}
 

@@ -6,6 +6,13 @@ Anthropic Messages 兼容接口，也是 Claude Code 使用的接口。Anthropic
 
 多模态和 TypeSafe 分组不支持此端点，返回 404。OpenAI 分组需要管理员[允许 Messages 调度](/admin/providers/openai)，否则可能返回 403。
 
+<ol class="steps">
+  <li><strong>客户端</strong><br>站点根地址和 x-api-key</li>
+  <li><strong>组织消息</strong><br>模型、messages 与上限</li>
+  <li><strong>读取内容块</strong><br>区分 text 和 tool_use</li>
+  <li><strong>检查停止</strong><br>stop_reason 或错误</li>
+</ol>
+
 ## 请求
 
 Anthropic SDK 会自己追加 `/v1/messages`，所以 `base_url` 填站点根地址，不带 `/v1`。
@@ -84,6 +91,12 @@ console.log(message.content[0].text)
   "usage": {"input_tokens": 8, "output_tokens": 12}
 }
 ```
+
+## 多轮对话与工具结果
+
+系统指令使用顶层 `system`。把上一轮回复的内容块按原顺序保留，下一条使用 `role=user`。当 `stop_reason` 为 `tool_use`，提取工具块的 `id`、`name` 和 `input`，完成应用授权检查后，把对应的 `tool_result` 块及 `tool_use_id` 放入下一条用户消息。文本以外的块可能排在开头，生产代码应遍历所有块并按类型处理。
+
+使用 `stream:true` 时按内容块索引合并增量，等工具参数结束再执行。遇到流内错误记下最后事件，成功结束标志是 `message_stop`，见[流式响应](/guide/streaming)。
 
 ## 计算 token 数
 

@@ -9,6 +9,8 @@
   <li><strong>站内服务</strong><br>PostgreSQL 与 Redis</li>
 </ol>
 
+使用二进制、Web 安装向导或 Apple container 时先看[安装方式选择](/admin/install)。生产站点可按[反代配置](/admin/proxy)、[资源预算](/admin/capacity)和[多节点要求](/admin/cluster)安排上线。
+
 ## 准备全新目录
 
 在已安装 Docker 和 Compose 插件的服务器上，进入准备存放项目的父目录。以下命令只用于首次部署。若已有项目副本，直接进入它的 `deploy/`。

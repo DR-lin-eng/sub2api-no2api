@@ -183,6 +183,8 @@ export default {
         add: '添加链接',
         remove: '移除参考素材',
         hint: '第三方视频供应商只接受公开的图片、视频或音频链接。添加后随提示词一起发送。',
+        hosting: '推荐图床 · file.sang.pub',
+        hostingHint: '仅上传可公开的图片或视频，再将文件直链粘贴到上方。',
         invalid: '请使用不含账号密码的公网 HTTP 或 HTTPS 链接。',
         duplicate: '已添加该链接。',
         minImages: '该模型至少需要 {count} 张参考图片。',

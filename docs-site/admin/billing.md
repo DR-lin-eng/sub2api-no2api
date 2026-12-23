@@ -26,6 +26,8 @@ import PriceExample from '../.vitepress/theme/components/PriceExample.vue'
 
 <PriceExample />
 
+<DocShot name="calculation" width="1120" height="456" caption="与上方默认值相同的一笔演示用量。点击使用记录里的详情，可以分别核对输入、输出、分项合计与最终扣费。" />
+
 这份试算只包含普通输入、输出和一个倍率，不读站点数据。实际请求如包含缓存、媒体、搜索、长上下文、推理强度和特殊服务档位，需要按记录拆开核算。
 
 ## 选择计费方式

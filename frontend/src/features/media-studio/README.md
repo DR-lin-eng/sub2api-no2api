@@ -2,7 +2,7 @@
 
 媒体工坊 feature 提供图片、视频与模型对话（含视觉问答和文档分析）能力的用户端工作台。
 
-[第三方视频供应商](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)通过模型限制 `video_provider` 提供固定分辨率、时长范围和参考素材要求。`MediaStudioReferenceLink.vue` 接受公网素材链接，浏览器不向外站发起预览请求。取片失败或轮询超时时保留任务号，继续查询原任务。
+[第三方视频供应商](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)通过模型限制 `video_provider` 提供固定分辨率、时长范围和参考素材要求。`MediaStudioReferenceLink.vue` 接受公网素材链接，浏览器不向外站发起预览请求。图片和视频类型提供可选的[外部图床入口与直链教程](../../../../docs-site/guide/studio.md#links)，只打开固定网址，不传递草稿或自动上传。取片失败或轮询超时时保留任务号，继续查询原任务。
 
 - `presentation/pages/MediaStudioPage.vue`: 按已登录用户 ID 挂载独立工作区，切换账号或登出时卸载旧工作区并中止进行中的流式对话与视频生成请求。
 - `presentation/widgets/`: `MediaStudioWorkspace` 组合创作面板、会话与作品库；`MediaStudioCanvas` 拆分为 `MediaStudioMessageList`、`MediaStudioComposer`、`MediaStudioModelMenu`、`MediaStudioAdvancedParamsPopover`、`MediaStudioLightbox`；`MediaStudioGallery` 每页最多 12 个作品，仅加载当前页的素材，仅归档图片/视频结果。

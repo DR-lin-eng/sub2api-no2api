@@ -17,6 +17,7 @@
 | [modelcatalog](modelcatalog/README.md) | 有界模型描述、能力字段归一化、版本化快照与元数据优先级 |
 | [payment](payment/README.md) | 支付金额、币种、渠道注册与提供商适配 |
 | [securityaudit](securityaudit/README.md) | Prompt 审计、同步防护、队列和审计策略 |
+| [managementmcp](managementmcp/README.md) | 管理 MCP 工具目录、参数定义和读写范围，见[接入教程](../../../docs-site/develop/mcp.md) |
 | [geminicache](geminicache/README.md) | Gemini 显式上下文缓存 ID、引用改写与请求校验 |
 | [typesafe](typesafe/README.md) | Jev 原生 System One 请求校验、响应与用量解析 |
 

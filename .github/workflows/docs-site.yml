@@ -17,6 +17,9 @@ on:
   pull_request:
     paths:
       - 'docs-site/**'
+      # Check new browser and gateway routes even when a PR omits the handbook.
+      - 'frontend/src/core/routes/index.ts'
+      - 'backend/internal/transport/http/server/routes/gateway.go'
       - 'tools/assemble-pages*.mjs'
       - 'tools/deploy-edgeone*.mjs'
       - 'tools/package.json'
@@ -99,6 +102,7 @@ jobs:
           node --test tools/assemble-pages.test.mjs
           pnpm --dir docs-site install --frozen-lockfile
           pnpm --dir docs-site run build
+          python3 docs-site/.vitepress/check_site.py --project .
           if grep -Eq '(src|href)="/sub2api-no2api/(assets/|logo\.svg)' docs-site/.vitepress/dist/index.html; then
             echo 'The docs build contains project-site asset paths for the custom-domain deployment.' >&2
             exit 1

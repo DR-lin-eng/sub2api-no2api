@@ -2,6 +2,8 @@
 
 这组只读端点用 API Key 本身认证，不需要登录控制台。它们不检查余额，余额用完后仍可调用。
 
+<DocShot name="usage-chart" width="1455" height="870" caption="在控制台查看相同时间范围内的模型、分组和端点分布。与某把 Key 比较前，先限定该密钥和时区。" />
+
 ## 查询额度和用量
 
 <Endpoint method="GET" path="/v1/usage" />
