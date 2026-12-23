@@ -503,6 +503,10 @@ func (s *AntigravityGatewayService) writeAntigravityCompatError(
 	errType string,
 	message string,
 ) error {
+	if gatewayprotocol.SSEStarted(c) {
+		gatewayprotocol.WriteChatCompletionsStreamError(c, status, errType, message)
+		return errors.New(message)
+	}
 	ops.MarkResponseCommitted(c)
 	c.JSON(status, gin.H{
 		"error": gin.H{
@@ -534,6 +538,10 @@ func (s *AntigravityGatewayService) writeMappedAntigravityCompatError(
 		Kind:               "http_error",
 		Message:            message,
 	})
+	if gatewayprotocol.SSEStarted(c) {
+		gatewayprotocol.WriteChatCompletionsStreamError(c, gatewayprotocol.MapUpstreamStatusCode(upstreamStatus), "upstream_error", getPassthroughOrDefault(message, "Upstream request failed"))
+		return fmt.Errorf("upstream error: %d %s", upstreamStatus, message)
+	}
 	c.JSON(gatewayprotocol.MapUpstreamStatusCode(upstreamStatus), gin.H{
 		"error": gin.H{
 			"message": getPassthroughOrDefault(message, "Upstream request failed"),

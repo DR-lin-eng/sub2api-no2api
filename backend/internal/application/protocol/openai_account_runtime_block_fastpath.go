@@ -3,10 +3,24 @@ package protocol
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/tidwall/gjson"
 )
+
+// IsOpenAIUsageLimitReachedError accepts only provider-owned structured fields.
+// A message quoting an error code is not evidence that an account is exhausted.
+func IsOpenAIUsageLimitReachedError(payload []byte) bool {
+	for _, path := range [...]string{"response.error.code", "response.error.type", "error.code", "error.type"} {
+		value := gjson.GetBytes(payload, path)
+		if value.Type == gjson.String && strings.EqualFold(strings.TrimSpace(value.Str), "usage_limit_reached") {
+			return true
+		}
+	}
+	return false
+}
 
 const (
 	OpenAIAccountStateUpdateTimeout       = 5 * time.Second

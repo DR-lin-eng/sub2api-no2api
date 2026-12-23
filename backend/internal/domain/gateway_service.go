@@ -120,6 +120,7 @@ type UpstreamFailoverError struct {
 	RetryableOnSameAccount   bool          // 临时性错误（如 Google 间歇性 400、空响应），应在同一账号上重试 N 次再切换
 	PreserveUpstreamResponse bool          // 切号耗尽后返回最终状态码、已净化正文及安全响应头；仅由明确的 passthrough 路径设置
 	SafeToFailoverAfterWrite bool          // 仅写出 SSE 注释等非语义字节时，仍可在同一客户端流中切换账号
+	StreamUsageLimitReached  bool          // 流内额度耗尽使用常规换号预算，不消耗 OAuth 瞬时 429 风暴预算
 	Stage                    GatewayFailureStage
 	Scope                    GatewayFailureScope
 	Reason                   GatewayFailureReason

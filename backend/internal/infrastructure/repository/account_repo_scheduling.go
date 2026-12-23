@@ -386,6 +386,16 @@ func (r *accountRepository) ClearRateLimitIfObserved(ctx context.Context, id int
 }
 
 func (r *accountRepository) SetModelRateLimit(ctx context.Context, id int64, scope string, resetAt time.Time, reason ...string) error {
+	return r.setModelRateLimit(ctx, id, scope, resetAt, false, reason...)
+}
+
+// SetModelRateLimitIfLater extends a model cooldown in the same SQL statement.
+// Explicit resets and recovery continue to use SetModelRateLimit.
+func (r *accountRepository) SetModelRateLimitIfLater(ctx context.Context, id int64, scope string, resetAt time.Time, reason ...string) error {
+	return r.setModelRateLimit(ctx, id, scope, resetAt, true, reason...)
+}
+
+func (r *accountRepository) setModelRateLimit(ctx context.Context, id int64, scope string, resetAt time.Time, onlyExtend bool, reason ...string) error {
 	if scope == "" {
 		return nil
 	}
@@ -405,9 +415,7 @@ func (r *accountRepository) SetModelRateLimit(ctx context.Context, id int64, sco
 	}
 
 	client := clientFromContext(ctx, r.client)
-	result, err := client.ExecContext(
-		ctx,
-		`UPDATE accounts SET 
+	query := `UPDATE accounts SET
 			extra = jsonb_set(
 				jsonb_set(COALESCE(extra, '{}'::jsonb), '{model_rate_limits}'::text[], COALESCE(extra->'model_rate_limits', '{}'::jsonb), true),
 				ARRAY['model_rate_limits', $1]::text[],
@@ -415,11 +423,16 @@ func (r *accountRepository) SetModelRateLimit(ctx context.Context, id int64, sco
 				true
 			),
 			updated_at = NOW()
-		WHERE id = $3 AND deleted_at IS NULL`,
-		scope,
-		raw,
-		id,
-	)
+		WHERE id = $3 AND deleted_at IS NULL`
+	args := []any{scope, raw, id}
+	if onlyExtend {
+		query += ` AND (
+			NULLIF(extra #>> ARRAY['model_rate_limits', $1, 'rate_limit_reset_at']::text[], '') IS NULL
+			OR (extra #>> ARRAY['model_rate_limits', $1, 'rate_limit_reset_at']::text[])::timestamptz < $4
+		)`
+		args = append(args, resetAt)
+	}
+	result, err := client.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -429,6 +442,10 @@ func (r *accountRepository) SetModelRateLimit(ctx context.Context, id int64, sco
 		return err
 	}
 	if affected == 0 {
+		if onlyExtend {
+			r.syncSchedulerAccountSnapshot(ctx, id)
+			return nil
+		}
 		return domain.ErrAccountNotFound
 	}
 	if err := enqueueSchedulerOutbox(ctx, r.sql, domain.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {

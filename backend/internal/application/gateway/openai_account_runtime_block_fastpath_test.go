@@ -582,16 +582,16 @@ func TestShouldStopOpenAIOAuth429Failover_OnlyDuringStorm(t *testing.T) {
 	apiKeyAccount := &domain.Account{ID: 43, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey}
 	var state OpenAIOAuth429FailoverState
 
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 1, &state))
+	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 1, &state))
 
 	for i := 0; i < gatewayprotocol.OpenAIOAuth429StormThreshold; i++ {
 		svc.recordOpenAIOAuth429()
 	}
 
-	require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 1, &state))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(apiKeyAccount, http.StatusTooManyRequests, 1, &state))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusInternalServerError, 1, &state))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 0, &state))
+	require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 1, &state))
+	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(apiKeyAccount, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 1, &state))
+	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusInternalServerError}, 1, &state))
+	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 0, &state))
 }
 
 func TestShouldStopOpenAIOAuth429Failover_CodexPrewarmIgnoresStormButKeepsCallerBudget(t *testing.T) {
@@ -607,8 +607,8 @@ func TestShouldStopOpenAIOAuth429Failover_CodexPrewarmIgnoresStormButKeepsCaller
 	}
 
 	var state OpenAIOAuth429FailoverState
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 1, &state))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 50, &state),
+	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 1, &state))
+	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 50, &state),
 		"the handler maxAccountSwitches remains the independent hard retry bound")
 }
 
@@ -619,26 +619,26 @@ func TestShouldStopOpenAIOAuth429Failover_TracksOneGrokFollowupAttempt(t *testin
 
 	t.Run("429 then 500 stops after one followup", func(t *testing.T) {
 		var state OpenAIOAuth429FailoverState
-		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 1, &state))
-		require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusInternalServerError, 2, &state))
+		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 1, &state))
+		require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusInternalServerError}, 2, &state))
 	})
 
 	t.Run("500 then 429 still allows one followup", func(t *testing.T) {
 		var state OpenAIOAuth429FailoverState
-		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusInternalServerError, 1, &state))
-		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 2, &state))
-		require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusBadGateway, 3, &state))
+		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusInternalServerError}, 1, &state))
+		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 2, &state))
+		require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusBadGateway}, 3, &state))
 	})
 
 	t.Run("OAuth 429 then API-key failure consumes the same followup", func(t *testing.T) {
 		var state OpenAIOAuth429FailoverState
-		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 1, &state))
-		require.True(t, svc.ShouldStopOpenAIOAuth429Failover(apiKeyAccount, http.StatusInternalServerError, 2, &state))
+		require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 1, &state))
+		require.True(t, svc.ShouldStopOpenAIOAuth429Failover(apiKeyAccount, &domain.UpstreamFailoverError{StatusCode: http.StatusInternalServerError}, 2, &state))
 	})
 
 	var state OpenAIOAuth429FailoverState
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 0, &state))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(apiKeyAccount, http.StatusTooManyRequests, 2, &state))
+	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 0, &state))
+	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(apiKeyAccount, &domain.UpstreamFailoverError{StatusCode: http.StatusTooManyRequests}, 2, &state))
 }
 
 func TestOpenAIOAuth429FallbackDisabledKeepsUnexhaustedAccountEligible(t *testing.T) {

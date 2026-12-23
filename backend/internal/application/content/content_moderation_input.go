@@ -154,11 +154,10 @@ func (collector moderationTextCollector) collectLastResponsesInput(input gjson.R
 	case input.Type == gjson.String:
 		collector.addModerationText(parts, input.String())
 	case input.IsArray():
-		array := input.Array()
-		if len(array) == 0 {
+		last, ok := lastResponsesTurnItem(input)
+		if !ok {
 			return
 		}
-		last := array[len(array)-1]
 		if !collector.isResponsesUserTextItem(last) {
 			return
 		}
@@ -174,6 +173,25 @@ func (collector moderationTextCollector) collectLastResponsesInput(input gjson.R
 			}
 		}
 	}
+}
+
+// Configuration and instruction updates do not hide the last conversation turn.
+// Assistant/tool turns still stop the search, preserving the audit boundary.
+func lastResponsesTurnItem(input gjson.Result) (gjson.Result, bool) {
+	var last gjson.Result
+	found := false
+	input.ForEach(func(_, item gjson.Result) bool {
+		if strings.EqualFold(strings.TrimSpace(item.Get("type").String()), "configuration_update") {
+			return true
+		}
+		switch strings.ToLower(strings.TrimSpace(item.Get("role").String())) {
+		case "system", "developer":
+			return true
+		}
+		last, found = item, true
+		return true
+	})
+	return last, found
 }
 
 func (collector moderationTextCollector) isResponsesUserTextItem(item gjson.Result) bool {

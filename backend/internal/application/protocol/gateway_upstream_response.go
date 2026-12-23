@@ -6,6 +6,10 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+func AnthropicStreamDataIsPing(data string) bool {
+	return gjson.Get(data, "type").String() == "ping"
+}
+
 func ExtractUpstreamErrorCode(body []byte) string {
 	if code := strings.TrimSpace(gjson.GetBytes(body, "error.code").String()); code != "" {
 		return code

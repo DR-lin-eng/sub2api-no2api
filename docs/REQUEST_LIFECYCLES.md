@@ -996,3 +996,9 @@ Codex OAuth 的 HTTP、透传和 WS 请求会移除顶层 `max_tool_calls`。普
 ## 订阅进度快照
 
 订阅列表进度和日周月用量来自同一份已加载快照。读取单条进度时先约束查询主体，再在副本上应用相同的过期规则，查询不重置持久化窗口。
+
+## 2026-12-23 网关兼容修复
+
+Chat 首内容前的 SSE 心跳计入非语义字节，仍允许有界换号和结构化 input 拒绝后的原生 Chat 回退；响应头提交后，Gemini/Antigravity 委派错误也以 Chat SSE 返回。Anthropic ping 不计首 token。按最终映射选择 Claude 历史推理清理，Gemini 原生工具历史仅补齐缺失 ID。
+
+OpenAI 流内结构化 `usage_limit_reached` 按 429 进入既有冷却与错误规则，并使用常规换号预算。猜测性的账号及模型兜底冷却只延长已有重置时间。Anthropic/Bedrock 无响应传输错误复用原 handler 换号，瞬时错误不写持久冷却，可达性 30 秒、代理认证 10 分钟。混跑和回退边界见[本批审查](reviews/upstream-sync-20261223/README.md)。

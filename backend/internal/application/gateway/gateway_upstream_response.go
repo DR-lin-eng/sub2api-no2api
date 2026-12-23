@@ -1160,7 +1160,7 @@ func (s *GatewayService) HandleStreamingResponse(ctx context.Context, resp *http
 						_ = writeRestoredParts(toolRestorer.RestoreAnthropicSSEBlock(block), moreBuffered)
 					}
 					if data != "" {
-						if firstTokenMs == nil && data != "[DONE]" {
+						if firstTokenMs == nil && data != "[DONE]" && !gatewayprotocol.AnthropicStreamDataIsPing(data) {
 							ms := int(time.Since(startTime).Milliseconds())
 							firstTokenMs = &ms
 						}

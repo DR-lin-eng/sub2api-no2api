@@ -1,0 +1,316 @@
+{
+  "schema_version": 1,
+  "project_baseline": "c0e9a1deea20bc9310aa67f4bf90e98dac9340da",
+  "upstream_base": "998890b2d8841464191cea06a297b27d39adb2f6",
+  "upstream_head": "54ca3c435980eafc2c1e26ef4753a512b2262b79",
+  "upstream_commit_count": 31,
+  "upstream_first_parent_count": 4,
+  "upstream_range_diff_sha256": "a310a566a71bf404345eb1f2404e3371385ac7ad591abba819b006245d1621a2",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261222-followup/UPSTREAM_PRS.json",
+      "sha256": "247ef2e7d8f9b5f8a1f4c02886dadf6835e56e81abae0d9c1a663f92df6f843f"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-20261115/UPSTREAM_PRS.json",
+      "sha256": "bff83d0d7a14827b826185391fcf69116338ae9197a680686df7ee3c1fe5dd04"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "sha256": "5bc0d5cfa87f43457a8bedb7ce02d3f65cc9b6d127e5e99586000ce13b2ecb57"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 6260,
+      "merge_sha": "dc332d141c635da33175f717a4e20640ee072c9f",
+      "diff_sha256": "1b3e7e26de5202565fb754252af2825b2d6aec50897a491f76d1edf5e3ade7a8",
+      "scope": "仅 Anthropic/Bedrock 主转发、透传和 Chat/Responses 转换路径的传输失败转移与持久故障摘除。",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_upstream_transport_error.go"
+      ],
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "取消、代理归因、错误信封、冷却策略或调用点变化时重开。"
+    }
+  ],
+  "counts": {
+    "retained-policy": 1,
+    "adapted": 1,
+    "optimized": 2
+  },
+  "entries": [
+    {
+      "pr": null,
+      "merge_sha": "488613f97be447fab9150bfa13de2a1a9d5dcaae",
+      "title": "chore: update sponsors",
+      "diff_sha256": "9150f32f86b2b196c9dd447f08dfd017cc19d86ceacfcbc3c3c45e476a9fab2c",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "assets/partners/logos/modelgo-dark.svg",
+        "assets/partners/logos/modelgo.svg"
+      ],
+      "status": "retained-policy",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "沿用排除赞助广告与宣传资产的现有决定，原始净补丁冻结。",
+      "evidence": "见同目录 README 的逐项验证、性能和同库升级记录。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "赞助内容策略或冻结补丁变化时重开。"
+    },
+    {
+      "pr": 9642,
+      "merge_sha": "f6ad4e66c45eda17c223dca35ce3250b7e927eae",
+      "title": "Merge pull request #9642 from Richyyyyyyyyy/codex/frontend-audit-9640",
+      "diff_sha256": "6976531c72fddc497cb513b1d86d3fe67b9a02e756cfdd2e0e273b80fdcacbca",
+      "files": [
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/package.json",
+        "frontend/pnpm-lock.yaml",
+        "frontend/pnpm-workspace.yaml"
+      ],
+      "decision": "使用本项目 pnpm 11 同步 Axios 1.23.0 与 es-toolkit 范围覆盖。锁定精确修复版本，仅对 axios@1.23.0 记录新发布等待期例外。本站没有 es-toolkit 的传递依赖，不引入上游独有 UI 依赖。",
+      "evidence": "见同目录 README 的逐项验证、性能和同库升级记录。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "依赖安全公告、锁定版本、请求客户端或包管理器契约变化时重开。"
+    },
+    {
+      "pr": 9656,
+      "merge_sha": "64bd743242b66eceffbc072f5d07a4a76fbb090a",
+      "title": "Merge pull request #9656 from Wei-Shaw/fix/bugfix-batch-20261223",
+      "diff_sha256": "8037cd2c1d90aaec9077f392d4d3d4063fb41dca10348bec060ae9e4d54f07ba",
+      "files": [
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/openai_chat_completions.go",
+        "backend/internal/handler/openai_chat_keepalive_failover_test.go",
+        "backend/internal/handler/openai_gateway_messages_pre_content_failover_test.go",
+        "backend/internal/pkg/apicompat/anthropic_responses_test.go",
+        "backend/internal/pkg/apicompat/responses_to_anthropic_request.go",
+        "backend/internal/repository/channel_monitor_v2_aggregation.go",
+        "backend/internal/repository/channel_monitor_v2_repo_test.go",
+        "backend/internal/service/anthropic_ping_first_token_test.go",
+        "backend/internal/service/antigravity_gateway_compat.go",
+        "backend/internal/service/antigravity_gateway_gemini.go",
+        "backend/internal/service/antigravity_gateway_gemini_function_call_id_test.go",
+        "backend/internal/service/antigravity_gateway_upstream.go",
+        "backend/internal/service/channel_monitor_v2_error_taxonomy.go",
+        "backend/internal/service/channel_monitor_v2_test.go",
+        "backend/internal/service/chat_completions_history_reasoning_test.go",
+        "backend/internal/service/chat_completions_keepalive_errors_test.go",
+        "backend/internal/service/content_moderation_input.go",
+        "backend/internal/service/content_moderation_input_test.go",
+        "backend/internal/service/gateway_anthropic_passthrough.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gateway_forward_as_responses.go",
+        "backend/internal/service/gateway_request.go",
+        "backend/internal/service/gateway_request_test.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/gateway_upstream_response.go",
+        "backend/internal/service/gateway_upstream_transport_error.go",
+        "backend/internal/service/gateway_upstream_transport_error_test.go",
+        "backend/internal/service/gemini_chat_completions_compat_service.go",
+        "backend/internal/service/gemini_compat_thinking.go",
+        "backend/internal/service/gemini_upstream_transport_error.go",
+        "backend/internal/service/gemini_upstream_transport_error_test.go",
+        "backend/internal/service/openai_apikey_responses_probe.go",
+        "backend/internal/service/openai_apikey_responses_probe_test.go",
+        "backend/internal/service/openai_codex_identity_test.go",
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_gateway_chat_completions_anthropic_native.go",
+        "backend/internal/service/openai_gateway_chat_completions_raw_test.go",
+        "backend/internal/service/openai_gateway_messages_anthropic_native.go",
+        "backend/internal/service/openai_gateway_responses_anthropic_native.go",
+        "backend/internal/service/openai_upstream_transport_error.go",
+        "backend/internal/service/openai_upstream_transport_error_handle_test.go",
+        "backend/internal/service/upstream_models.go",
+        "backend/internal/service/upstream_models_test.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway",
+        "backend/internal/application/content/content_moderation_input.go",
+        "backend/internal/application/protocol",
+        "backend/internal/application/accounts/openai_apikey_responses_probe.go",
+        "backend/internal/application/upstream/antigravity",
+        "backend/internal/application/upstream/gemini",
+        "backend/internal/modules/modelcatalog"
+      ],
+      "decision": "逐项适配批内九个 PR 及审计后续。复用传输分类与只读 JSON 编辑器，补齐 Anthropic/Bedrock 传输前置、心跳后换号与 SSE 错误；保留本项目监控契约，详见子项和审查说明。",
+      "evidence": "见同目录 README 的逐项验证、性能和同库升级记录。",
+      "diff_review_closed": true,
+      "capability_complete": false,
+      "reopen_when": "首父净补丁或对应 owner、协议、监控运行面和回归证据变化时重开。",
+      "capability_boundaries": {
+        "existing_monitor": "本站主动/被动监控保留状态码与原始错误，不提供上游 V2 的 quota_or_balance 分类面；沿用历史 V2 排除决定。",
+        "upstream_monitor_v2_capability_complete": false
+      },
+      "subreviews": [
+        {
+          "pr": 9635,
+          "source_sha": "ca0a0e7b85908e3d1bced3840790cbecc86fd48d",
+          "source_diff_sha256": "6a266d0242a9ffd2f67539e542008c41b5c891cdcfbdf9a27f747f95487f2cd9",
+          "decision": "ping 不计入首 token 时间",
+          "current_owner": "gateway / upstream/antigravity",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "pr": 9631,
+          "source_sha": "1343e47eaffa8ce4621f74552082508648e65d86",
+          "source_diff_sha256": "3b66864d60b5483a18a1347337bf88b7775cfccb2123d18a579a9a677eeb3edb",
+          "decision": "Claude 5.6 接受单独默认采样值",
+          "current_owner": "gateway / shared/apicompat",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "pr": 9650,
+          "source_sha": "4c51d56414eb02843a6277a6e57fd3d75daa7b5b",
+          "source_diff_sha256": "dd7064f0aa4b379ffe002d9c3c234b87a233fa31d88530d54baf050945449794",
+          "decision": "最终 Claude 模型清除可见历史推理",
+          "current_owner": "gateway / protocol",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "pr": 9641,
+          "source_sha": "93f7136123c38de3a965df0ebbda697665f083e1",
+          "source_diff_sha256": "f41de27c8d40ae41ab90074d26a05904ac67cf04a25a10faaa83226345a2f685",
+          "decision": "可达性 30 秒、代理凭据 10 分钟；复用已有分类",
+          "current_owner": "protocol / gateway",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "pr": 9508,
+          "source_sha": "8397b29453a0efee6e6878bd3e326472b693cad4",
+          "source_diff_sha256": "65d803795c181ab69993ab0649590101ae185085d23b2157cd379fcfe1381753",
+          "decision": "仅官方 Responses API Key 探测去掉 Codex 身份",
+          "current_owner": "accounts",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "pr": 9487,
+          "source_sha": "fbe9b7575f639a0c6b458b97a3a91a376e44f4c3",
+          "source_diff_sha256": "4b669e9c2938a97f31f9a9d9fd5614c9b933e865bca09ed8f36ed49e203a4a1e",
+          "decision": "Gemini ID 补齐、FIFO 对应及一次字节编辑",
+          "current_owner": "protocol / upstream/antigravity",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "pr": 9458,
+          "source_sha": "bd38f4f08a85ae7751d3c57b5599e370954b51ad",
+          "source_diff_sha256": "ce4e79fb797e0473fdb1c0e279d8b43fc25649df469da9901ae0673baff06cf2",
+          "decision": "审核跳过配置和指令项但不跨越工具回合",
+          "current_owner": "content",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "pr": 9647,
+          "source_sha": "02d7e55b6267ef54febfd03149d4bf8919295152",
+          "source_diff_sha256": "508f0091b22e54c2532028526f52d7b819d4340fa79ca455241e13d756dbad76",
+          "decision": "MIME 模态规范化，保留显式未来类型",
+          "current_owner": "modules/modelcatalog",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "pr": 9549,
+          "source_sha": "810ba8cc1345a90ba6f462df8592e72470dde088",
+          "source_diff_sha256": "09a7e77ba654da474614ed30a5b4934c204dfc2b033a8478d0214090cd69df14",
+          "decision": "Chat 首内容前心跳、仅心跳仍可换号、原生 Chat 回退和错误格式",
+          "current_owner": "gateway / handler",
+          "diff_review_closed": true,
+          "capability_complete": true
+        },
+        {
+          "issue": 9486,
+          "source_sha": "ac208dec96e8f798bafd95f1d07c8598f254af8b",
+          "source_diff_sha256": "ed182749bddc40efc8c0494145cabe45db4fecd343ec61ab7db8ca4f74b19544",
+          "decision": "V2 分类补丁依赖本站已排除的独立 V2 运行面；继承历史监控边界，不创建平行统计系统。",
+          "diff_review_closed": true,
+          "capability_complete": false
+        }
+      ],
+      "capability_boundary_reason": "所有本批适用网关和目录修复已适配；上游独立 V2 分类运行面继续沿用历史排除决定，不宣称完整 V2 能力。"
+    },
+    {
+      "pr": 9661,
+      "merge_sha": "54ca3c435980eafc2c1e26ef4753a512b2262b79",
+      "title": "Merge pull request #9661 from Wei-Shaw/fix/openai-stream-usage-limit",
+      "diff_sha256": "9e60a42ead4cf1e3b5a635616c30486de520473de1c6e4b897e2c53dc4e86c01",
+      "files": [
+        "backend/internal/handler/grok_media.go",
+        "backend/internal/handler/openai_alpha_search.go",
+        "backend/internal/handler/openai_chat_completions.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_gateway_messages_pre_content_failover_test.go",
+        "backend/internal/handler/openai_images.go",
+        "backend/internal/handler/openai_stream_usage_limit_failover_test.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/openai_account_runtime_block_fastpath.go",
+        "backend/internal/service/openai_account_runtime_block_fastpath_test.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_stream_usage_limit_test.go",
+        "backend/internal/service/ratelimit_service.go"
+      ],
+      "status": "optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_stream_failure.go",
+        "backend/internal/application/gateway/openai_stream_rule.go",
+        "backend/internal/application/gateway/openai_account_runtime_block_fastpath.go",
+        "backend/internal/application/scheduler/ratelimit_429.go",
+        "backend/internal/infrastructure/repository/account_repo_scheduling.go",
+        "backend/internal/transport/http/handler"
+      ],
+      "decision": "结构化额度耗尽按 429 处理；流内额度耗尽沿用常规换号预算，保留本地 HTTP/WS 有界换号与影子账号边界。账号兜底复用原子延长，模型兜底新增原子 UPDATE，不采用先读后写的并发窗口或额外查询。",
+      "evidence": "见同目录 README 的逐项验证、性能和同库升级记录。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "结构化错误、HTTP/WS/流式换号预算、影子账号、冷却与调度仓储契约变化时重开。"
+    }
+  ],
+  "validation": {
+    "backend_unit_packages": 147,
+    "frontend_test_files": 503,
+    "frontend_tests": 3131,
+    "race_packages": 6,
+    "lint_issues": 0,
+    "migration_count": 350,
+    "migration_digest_md5": "8c4dce4db64a6e56389fc578dfdfc3aa",
+    "settled_usage_rows": 37,
+    "dedup_rows": 37,
+    "pending_jobs": 0,
+    "dead_letters": 0,
+    "remaining_concurrency_slots": 0,
+    "total_cost": 0.146,
+    "ending_balance": 9.854,
+    "candidate_source_patch_sha256": "52a39ffac741da38f921cf424163895a53686d8c6f3c8e553416d445db6dd045",
+    "source_hash_recipe": "git diff --no-ext-diff --no-color --abbrev=9 --binary <project_baseline> <candidate> -- backend frontend Dockerfile",
+    "runtime_scope": "isolated PostgreSQL18, Redis8.4, mock providers; baseline/mixed/candidate/rollback/reapply",
+    "runtime_candidate_git_sha": "a036c3ec05d85eff663a9ffeb3bd486386c79a1f",
+    "final_source_patch_sha256": "1f4cdf3c09a6bbb51492c06a76fd992f95687dac98c759d7453ab1d4e7665f3e",
+    "ci_followup": {
+      "failed_job": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51318086299/job/158533964071",
+      "cause": "新增并发测试的已提交账号夹具未清理 scheduler_outbox，影响同包后续全表零事件断言。",
+      "fix": "按该账号 ID 删除夹具 outbox，并检查事件与账号清理错误；不改应用逻辑或后续断言。",
+      "docker_full_repository_integration": "passed",
+      "repeated_interference_regressions": 2,
+      "production_source_unchanged_since": "a036c3ec05d85eff663a9ffeb3bd486386c79a1f"
+    }
+  }
+}

@@ -72,3 +72,5 @@ API Key 列表排序由 `api_key_repo_sort.go` 定义，在 SQL 分页前按第�
 不会因 account 筛选改写含义。混合版本边界见 [2026-11-16 同步](../../../../docs/UPSTREAM_SYNC_20261116.md)。
 
 `account_repo_auto_reset.go` 按部分索引与 ID 游标查询已启用自动重置的母账号，不加载凭据或 COUNT。普通账号编辑在现有行锁内保留当前自动状态；迁移 387 仅并发新增索引。
+
+`account_repo_scheduling.go` 的 `SetModelRateLimitIfLater` 用单条条件 UPDATE 延长模型冷却，供猜测性的 429 兜底使用；显式重置和恢复继续使用原写入方法。无需先读取账号，也不新增迁移。

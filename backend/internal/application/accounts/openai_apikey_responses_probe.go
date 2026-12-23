@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	clientidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
@@ -79,7 +80,10 @@ func (s *AccountTestService) ProbeOpenAIAPIKeyResponsesSupport(ctx context.Conte
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Accept", "application/json")
-	clientidentity.ApplyOpenAICodexProbeHeaders(req.Header)
+	// Official API-credit keys reject synthetic Codex identity; relays may require it.
+	if !strings.EqualFold(strings.TrimSuffix(req.URL.Hostname(), "."), "api.openai.com") {
+		clientidentity.ApplyOpenAICodexProbeHeaders(req.Header)
+	}
 
 	// 账号级请求头覆写：能力探测与真实转发保持一致的最终头
 	account.ApplyHeaderOverrides(req.Header)

@@ -17,9 +17,6 @@ import (
 // by converting them to the native /v1/messages format before forwarding upstream.
 func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, error) {
 	id := claude.SignedThinkingModelID(req.Model)
-	if (id == claude.Opus56 || id == claude.Sonnet56) && (req.Temperature != nil || req.TopP != nil) {
-		return nil, fmt.Errorf("%s does not support temperature or top_p; omit both", req.Model)
-	}
 	isSonnet55 := id == "claude-sonnet-5-5"
 	isHaiku55 := id == "claude-haiku-5-5"
 	isFableOrMythos52 := id == "claude-fable-5-2" || id == "claude-mythos-5-2"
@@ -94,7 +91,7 @@ func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, erro
 				return nil, fmt.Errorf("claude-sonnet-5-5 does not support non-default top_p")
 			}
 		}
-		if isHaiku55 || isFableOrMythos52 {
+		if isHaiku55 || isFableOrMythos52 || id == claude.Opus56 || id == claude.Sonnet56 {
 			if req.Temperature != nil && *req.Temperature != 1 {
 				return nil, fmt.Errorf("%s does not support non-default temperature", req.Model)
 			}
