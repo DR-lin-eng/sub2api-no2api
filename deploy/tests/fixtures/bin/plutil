@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+path=$2
+format=$3
+case $path in
+  0.configuration.labels) jq -c .[0].configuration.labels ;;
+  0.status.networks.0.ipv4Address) jq -r .[0].status.networks[0].ipv4Address ;;
+  *) echo unsupported plutil path >&2; exit 1 ;;
+esac
