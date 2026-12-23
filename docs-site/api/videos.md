@@ -1,8 +1,14 @@
 # 视频生成
 
-视频生成是异步的：先提交任务拿到任务号，再轮询状态，完成后下载成片。
+视频生成分三步。先提交任务，再按原任务号查询，最后下载。需要上传素材时请看[参考图片和视频直链](#references)。要分析已有视频请用[视频理解](/api/video-input)。
 
-Grok 和多模态分组可用。其他分组返回 `404 Videos API is not supported for this platform`，除非管理员为所请求的模型单独配置了视频通道。
+<ol class="steps">
+  <li><strong>POST 提交</strong><br>保存返回的 id</li>
+  <li><strong>GET 查询</strong><br>queued / in_progress</li>
+  <li><strong>完成后下载</strong><br>completed → content</li>
+</ol>
+
+常见来源为 Grok 或多模态分组。组合组能否使用取决于实际路由和任务归属。平台或来源不支持时会返回 404。方舟原生客户端另见 [Seedance 任务协议](/api/ark)。
 
 管理员可查看 [Grok 媒体资格](/admin/providers/grok#文本成功-媒体仍失败)和[多模态视频价格配置](/admin/providers/media)。
 
@@ -61,9 +67,37 @@ curl -sS "https://api.example.com/v1/videos" \
 
 如果上游查询暂时没有结果或尚未返回成片地址，网关会继续显示 `in_progress`。完成后请向网关请求 `/content`，用创建时的 Key 直接读取视频字节。支持单段 `Range` 和最多 256 MiB 的视频，网关不会把上游签名地址发给调用方。
 
+## 图生视频与参考素材 {#references}
+
+如果素材只有本地文件，推荐使用 [file.sang.pub 图片和视频图床](https://file.sang.pub/)。仅上传允许公开的素材，复制能在无痕窗口直接访问原文件的 HTTPS 地址。文件大小、分辨率和时长还须符合模型要求。详细步骤见[图床使用与直链检查](/guide/studio#links)。
+
+<DocShot name="add-link" width="1270" height="162" caption="工坊使用的「图片」直链对应 API 的 images 数组。不要直接填写图床首页、Markdown 语法或带登录验证的分享页。" />
+
+在本地终端[设置环境变量](/guide/quickstart)，把示例的模型和图片地址换成自己的，提交以下请求会创建一笔任务。
+
+```bash
+curl -sS "$SUB2API_BASE_URL/v1/videos" \
+  -H "Authorization: Bearer $SUB2API_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model":"your-video-model",
+    "prompt":"保持原图构图，镜头慢慢向前，海浪拍打礁石。",
+    "images":["https://media.example.com/lighthouse.png"],
+    "aspect_ratio":"16:9",
+    "duration":6,
+    "resolution":"720p"
+  }'
+```
+
+- 参考视频用 `videos`，例如 `["https://media.example.com/clip.mp4"]`。音频用 `audios`。按所选型号添加。同一类素材只用一套字段名，避免发送重复内容。带 `nv` 的型号不允许参考视频，`2img` 要求至少两张图。
+- 如果上游提供独立的业务编号，可按通道约定设置 `client_request_id`（最多 191 字符）。重复时可能返回 409。若响应提供本站原任务的 `Location`，核对归属后继续查询。业务编号不能保证跨账号去重。
+- 通用 `/v1/videos/generations` 转到方舟时，一张 `images` 可作首帧，两张按首尾帧处理。只作风格参考可明确用 `reference_images`。这些规则不能套给所有第三方供应商。
+
 ## 查询任务
 
 <Endpoint method="GET" path="/v1/videos/{request_id}" />
+
+先把 `TASK_ID` 设为创建响应中的完整 `id`，查询和下载都用这个值。
 
 ```bash
 curl -sS "https://api.example.com/v1/videos/$TASK_ID" \
@@ -105,7 +139,7 @@ curl -sS -L "https://api.example.com/v1/videos/$TASK_ID/content" \
 `curl -L` 在跳转到其他域名时默认不会转发 `Authorization` 请求头。自己实现下载时请保持同样的行为：先取跳转地址，再用不带 Key 的请求下载。
 :::
 
-任务未完成时返回 `409 video_not_ready`，此时继续轮询状态。
+取片返回 `409 video_not_ready` 时先 GET 查看状态，只有排队中或处理中才继续轮询。方舟兼容任务也可用 `?response_format=url` 获取临时签名地址，下载时不带本站认证信息。
 
 ## 编辑与延长
 

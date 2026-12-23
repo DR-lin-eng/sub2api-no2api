@@ -4,9 +4,13 @@
 
 OpenAI Embeddings 兼容接口，把文本转换为向量。
 
-::: warning 仅 OpenAI 分组可用
-其他平台的分组调用此端点会返回 `404 Embeddings API is not supported for this platform`。
-:::
+需要 OpenAI 分组或目标为 OpenAI 的组合路由，并有开放向量能力的上游 API Key 账号。其他平台可返回 404。核对[账号端点能力](/admin/providers/openai)。
+
+<ol class="steps">
+  <li><strong>准备文本</strong><br>为每条输入保留序号</li>
+  <li><strong>向量化</strong><br>使用固定的模型和版本</li>
+  <li><strong>保存结果</strong><br>按 index 与原文对应</li>
+</ol>
 
 ## 请求
 
@@ -55,3 +59,7 @@ print(len(result.data[0].embedding))
   "usage": {"prompt_tokens": 9, "total_tokens": 9}
 }
 ```
+
+## 批量输入与结果校验
+
+把 `input` 换成 `["第一段","第二段"]` 即可一次提交两条文本。逐项检查 `data[].index`，按索引还原输入顺序，再记录实际向量长度。上面的两维数组仅展示结构。索引和查询要用相同模型与维度。更换映射目标前，先用少量语料检查维度和检索结果，再决定是否重建向量库。

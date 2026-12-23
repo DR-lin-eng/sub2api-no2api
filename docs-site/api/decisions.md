@@ -2,6 +2,12 @@
 
 这两个端点都接收 JSON，但参数结构不同。选择与分组匹配的一个示例，用[网关 API Key](/guide/keys)调用。
 
+<ol class="steps">
+  <li><strong>根据分组选协议</strong><br>OpenAI 或 System One</li>
+  <li><strong>组织问题</strong><br>数组或按名称组织的对象</li>
+  <li><strong>读取原生结果</strong><br>按问题名匹配答案与类型</li>
+</ol>
+
 ## OpenAI Decisions
 
 <Endpoint method="POST" path="/v1/decisions" />

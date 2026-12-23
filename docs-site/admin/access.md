@@ -8,7 +8,7 @@
 
 <DocShot name="user" width="742" height="1328" narrow caption="创建用户时设置角色、余额、并发与 RPM。角色和调度等级是两个独立选项。" />
 
-**调度等级**影响容量不足时的等待顺序。优先请求先获得空闲容量，低调度请求在容量不足时不会排队。用户 RPM 是未设置分组 RPM 时的兜底，Key 还可有更低的并发或额度限制。
+启用[用户请求分级准入](/admin/scheduling)时，**调度等级**影响容量不足时的等待顺序。优先请求先获得空闲容量，低调度请求在容量不足时不会排队。用户 RPM 是未设置分组 RPM 时的兜底，Key 还可有更低的并发或额度限制。
 
 ## 给用户开放专属分组
 
@@ -27,6 +27,8 @@
 3. 从列表核对生效状态、分组、期限和已用额度。用户应选择该订阅组创建密钥。如果需要线上销售，在[支付与套餐](/admin/payments)中绑定同一分组。
 4. 用测试 Key 做一笔请求，核对订阅用量。只有余额却没有有效订阅时，订阅型请求仍可能返回 `SUBSCRIPTION_NOT_FOUND`。
 
+需要批量延期、恢复或单独重置某个周期时，见[额度和订阅变更](/admin/quotas)。请用户在[我的订阅](/guide/subscriptions)查看剩余期限和各周期的进度。
+
 ## 配置客服或员工 {#staff}
 
 <DocShot name="roles" width="1652" height="734" caption="系统设置 → 权限组。图中客服组只勾选查看、处理会话和用户基本信息。" />
@@ -37,3 +39,15 @@
 4. 用普通用户发送一条测试咨询，用员工账号查看并回复，确认用户可收到。再验证员工无法查看上游凭证、调整余额或分配权限。
 
 默认客服权限是 `support.read`、`support.write` 和 `users.read_basic`。转账需单独授权。调整角色后，复查未授权操作确实被拒绝，不能只看侧栏是否隐藏。详见[权限组操作与回退](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/PERMISSION_GROUPS.md)。
+
+## 如何拆分员工职责
+
+| 工作 | 权限示例 | 还要检查 |
+| --- | --- | --- |
+| [客服收件箱](/admin/support) | `support.read`、`support.write`、`users.read_basic` | 只读岗位去掉写权限，转账单独授权 |
+| 经营和公告 | `payment.manage` 或 `announcements.manage` | 按实际岗位分别配置。公告权限不开放用户账务 |
+| 普通用户维护 | `users.manage` | 修改凭据或账务还需相应的 `users.credentials` 或 `users.billing` |
+| 上游接入 | `accounts.manage` | 核对用户能访问的账号、代理、巡检和诊断入口 |
+| 只看管理首页 | `dashboard.read` | 不自动获得运维监控权限 |
+
+内置客服组可调整名称和权限，不能删除。自定义组改名时角色 ID 保持稳定。即使有 `settings.manage`，也不能自行分配员工角色、编辑权限组和管理员密钥。移除权限后刷新会话复核可见菜单和后端拒绝结果。

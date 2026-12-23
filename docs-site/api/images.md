@@ -95,6 +95,22 @@ data: [DONE]
 - 从带有 `data` 数组的事件取图，收到 `[DONE]` 结束。
 - 心跳发出时 HTTP 状态已是 200，之后的失败会以 `error`、`upstream_error` 或 `proxy_error` 事件到达，需要一并处理。
 
+## 原生格式、GIF 和 SVG {#formats}
+
+<DocShot name="studio" width="1393" height="746" caption="在支持的原生通道中，可先用媒体工坊的模型和高级参数确认格式。不同账户的可选项可能不同。" />
+
+项目对 `gpt-image-2.6-flare` 和 `gpt-image-2.6-sunburst` 有专门的选项。先用实际账号确认模型资格，区分返回形式 `response_format`（URL 或 Base64）和文件格式 `output_format`。
+
+| 需要 | 请求设置 | 注意事项 |
+| --- | --- | --- |
+| 静态图 | 按模型选 PNG、JPEG 或 WebP 等 | 实际文件以响应类型和字节为准，改扩展名不会转码 |
+| GIF | `output_format="gif"`、`frame_count` 2–16、`frame_duration_ms` | 生成或编辑可用，不能同时使用流式、部分图片、遮罩和输出压缩。工坊提供每帧 20–2000 毫秒的选项 |
+| SVG | `output_format="svg"`、`n=1` | 只用于单图生成，不带编辑参考图、流式、部分图片或输出压缩。可选 `svg.model` 和 `svg.reasoning` |
+
+`complexity` 和 `quality` 是独立选项。启用按实际生图张数计费后，两份各 4 帧的 GIF 按 8 张计费，SVG 按一个文件计。Token 计价下，SVG 作者和图片用量可能分项计价后合并结算。普通 ChatGPT App 通道的公开模型名用于路由与计价，不能据此判断内部实际模型或支持全部原生参数。详见[项目格式限制](https://github.com/DR-lin-eng/sub2api-no2api/blob/main/docs/GPT_IMAGE26.md)。
+
+需要将一张生成图继续用作[图生视频](/guide/studio#links)的参考图时，先保存原图。支持公网直链的模型可以使用 [file.sang.pub](https://file.sang.pub/) 托管允许公开的图片，避免任务排队时原临时地址失效。
+
 ## 耗时较长时
 
 生图可能持续数十秒到数分钟。部分通道在非流式请求期间会定期发送空白字符保活，客户端读完整个响应体后再按 JSON 解析即可。

@@ -2,6 +2,8 @@
 
 本文面向部署管理员、功能使用者和维护者，按当前实现登记功能入口。页面路径来自 [前端路由](../frontend/src/core/routes/index.ts)，接口以 [后端路由](../backend/internal/transport/http/server/routes/) 为准；目录 README 解释代码归属，专题文档解释配置和操作流程。发布记录和 `openspec` 提案不替代当前功能说明。
 
+面向使用者的[图文教程目录](../docs-site/guide/directory.md)支持按页面路径定位功能。新增控制台路由、别名或网关端点时同步维护对应页面和[端点总览](../docs-site/api/index.md)，从根目录按[站点构建与校验说明](../docs-site/README.md)检查导航、锚点、配图与源码覆盖。
+
 ## 使用边界
 
 - 浏览器用户 API 使用 `/api/v1` 和登录会话；模型请求使用网关 API Key。两类凭据不能互换，管理自动化另见 [Admin API](ADMIN_API.md)。

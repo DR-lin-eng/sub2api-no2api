@@ -6,6 +6,13 @@ OpenAI Chat Completions 兼容接口。请求体和响应体遵循 OpenAI 的格
 
 多模态和 TypeSafe 分组不支持此端点，返回 404。请分别使用[媒体接口](/api/images)或 [SystemOne](/api/decisions#systemone)。
 
+<ol class="steps">
+  <li><strong>组织上下文</strong><br>messages 按轮次排列</li>
+  <li><strong>发送</strong><br>model 与 stream</li>
+  <li><strong>取内容</strong><br>message 或 delta</li>
+  <li><strong>核对结束</strong><br>finish_reason 与用量</li>
+</ol>
+
 ## 请求
 
 ::: code-group
@@ -94,4 +101,8 @@ console.log(completion.choices[0].message.content)
 }
 ```
 
-计费以响应中的 `usage` 为依据，并乘以分组的[计费倍率](/api/usage#查询当前计费倍率)。
+普通文本核对 `usage` 的输入与输出，再查[适用价格和倍率](/admin/billing)。存在缓存、工具费用或不同服务档位时要分开计算。用量字段可能只在流末出现。
+
+## 第二轮与工具调用
+
+第二轮保留必要的前文和助手回复，追加新的用户消息。`finish_reason=tool_calls` 时先核对工具名称和参数，按应用权限执行获准操作，再用匹配的 `tool_call_id` 返回工具结果。若是长度限制结束，检查输出上限。流式客户端要读取 `delta`，不能对每个片段都读取完整 `message`。见[逐段解析示例](/guide/streaming)。

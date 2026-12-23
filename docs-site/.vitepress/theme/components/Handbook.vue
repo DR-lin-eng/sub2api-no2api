@@ -1,23 +1,22 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
-import Providers from './Providers.vue'
 
-const topics = [
+const shortcuts = [
   {
-    title: '搭建与管理', icon: 'M4 5h16v5H4zM4 14h16v5H4zM7 7.5h1m-1 9h1',
-    links: [['Docker 部署', '/admin/deploy'], ['配置第一条渠道', '/admin/channels'], ['用户与订阅', '/admin/access']]
+    title: '创建密钥', hint: '设置分组与限额', link: '/guide/keys',
+    icon: 'M14 12a5.5 5.5 0 1 0-2-2L3 19v3h4v-3h3v-3zM17 7h.01'
   },
   {
-    title: '模型与计费', icon: 'm12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5',
-    links: [['分组与访问范围', '/admin/groups'], ['组合分组路由', '/admin/composite'], ['价格与倍率', '/admin/billing']]
+    title: '图生视频', hint: '获取素材直链', link: '/guide/studio#links',
+    icon: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM10 8.5l5.5 3.5-5.5 3.5z'
   },
   {
-    title: '开发与调用', icon: 'm7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
-    links: [['API 端点总览', '/api/'], ['客户端与 SDK', '/clients/sdks'], ['图片与视频', '/api/images']]
+    title: 'Docker 部署', hint: '安装与升级网关', link: '/admin/deploy',
+    icon: 'M4 4h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 14h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM7 7h1M7 17h1'
   },
   {
-    title: '运维与排障', icon: 'M2 12h5l3-8 4 16 3-8h5',
-    links: [['监控与通知', '/admin/monitor'], ['网关故障排查', '/admin/troubleshooting'], ['备份与恢复', '/admin/maintenance']]
+    title: '厂商接入', hint: '配置上游账号', link: '/admin/providers/',
+    icon: 'm12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5'
   }
 ]
 </script>
@@ -27,102 +26,117 @@ const topics = [
     <div class="intro">
       <div>
         <h1>Sub2API <span>文档中心</span></h1>
-        <p>从部署站点到配置渠道，搭建自己的模型网关。已有密钥的开发者可以直接接入客户端，发送第一条 API 请求。</p>
+        <p>调用 AI 模型，或搭建自己的 API 网关。</p>
         <div class="start">
-          <a :href="withBase('/admin/start')">管理员入门 <span aria-hidden="true">→</span></a>
-          <a :href="withBase('/guide/quickstart')">快速调用 API <span aria-hidden="true">→</span></a>
+          <a :href="withBase('/guide/quickstart')">
+            快速开始
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+          </a>
+          <a :href="withBase('/guide/directory')">按功能查找</a>
         </div>
       </div>
       <img :src="withBase('/gateway.svg')" alt="" width="500" height="300" />
     </div>
 
-    <nav class="topics" aria-label="按任务阅读">
-      <section v-for="topic in topics" :key="topic.title">
-        <h2>
-          <svg viewBox="0 0 24 24" aria-hidden="true" width="21" height="21" fill="none" stroke="currentColor"
-               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path :d="topic.icon" /></svg>
-          {{ topic.title }}
-        </h2>
-        <a v-for="[label, link] in topic.links" :key="link" :href="withBase(link)">{{ label }}</a>
-      </section>
+    <nav class="shortcuts" aria-label="常用教程">
+      <a v-for="item in shortcuts" :key="item.link" :href="withBase(item.link)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg>
+        <span>{{ item.title }}<small>{{ item.hint }}</small></span>
+      </a>
     </nav>
-
-    <div class="browse">
-      <h2>按厂商配置</h2>
-      <a :href="withBase('/admin/providers/')">接入指南 <span aria-hidden="true">→</span></a>
-    </div>
-    <Providers />
   </main>
 </template>
 
 <style scoped>
 .handbook {
   width: min(1120px, 100% - 96px);
-  margin: 0 auto 64px;
+  margin: 0 auto 48px;
   color: var(--vp-c-text-1);
 }
 .intro {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
   align-items: center;
-  padding: 26px 0;
+  padding-block: clamp(32px, 8vh, 96px);
 }
-.intro h1 {
+h1 {
   font-weight: 750;
-  font-size: clamp(34px, 4.3vw, 56px);
-  line-height: 1.22;
-  letter-spacing: -.04em;
+  font-size: clamp(34px, 4.4vw, 56px);
+  line-height: 1.2;
+  letter-spacing: -.025em;
 }
-.intro h1 span { color: var(--vp-c-brand-1); letter-spacing: -.025em }
-.intro p {
-  max-width: 27em;
-  color: var(--vp-c-text-2);
-  margin: 18px 0 26px;
-  line-height: 1.8;
-  font-size: 17px;
-}
+h1 span { color: var(--vp-c-brand-1) }
+.intro p { margin: 18px 0 28px; font-size: 18px; line-height: 1.6; color: var(--vp-c-text-2) }
 .intro img { width: 100%; height: auto }
-.start { display: flex; gap: 12px; flex-wrap: wrap }
+svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+.start { display: flex; gap: 12px }
+a { display: flex; align-items: center; border-radius: 10px; font-weight: 600 }
+a:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 4px }
 .start a {
+  justify-content: center;
+  gap: 12px;
+  padding: 11px 22px;
   font-size: 15px;
-  font-weight: 600;
-  border-radius: 9px;
-  padding: 10px 18px;
   box-shadow: inset 0 0 0 1px var(--vp-c-divider);
-  background: var(--vp-c-bg);
 }
-.start a:first-child { background: var(--vp-c-brand-3); color: white; box-shadow: none }
-.start span { margin-left: 10px }
+.start svg { width: 18px; height: 18px }
 .start a:hover { box-shadow: inset 0 0 0 1px var(--vp-c-brand-1) }
+.start a:first-child { background: var(--vp-c-brand-3); color: white; box-shadow: none }
 .start a:first-child:hover { background: var(--vp-c-brand-2) }
-.topics {
+.shortcuts {
   display: grid;
-  grid-template-columns: repeat(4,1fr);
-  border-block: 1px solid var(--vp-c-divider);
-  padding: 28px 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 32px;
+  border-top: 1px solid var(--vp-c-divider);
 }
-.topics section { padding-left: clamp(18px,3vw,48px); border-left: 1px solid var(--vp-c-divider) }
-.topics section:first-child { border: 0; padding-left: 0 }
-.topics h2 { display: flex; gap: 10px; align-items: center; font-size: 18px; font-weight: 650; margin-bottom: 9px }
-.topics svg, .browse a { color: var(--vp-c-brand-1) }
-.topics a { display: block; width: fit-content; font-size: 15px; line-height: 2.1; color: var(--vp-c-text-2) }
-.topics a:hover, .browse a:hover { color: var(--vp-c-brand-1); text-decoration: underline; text-underline-offset: 4px }
-.browse { margin: 36px 0 18px; display: flex; align-items: center; justify-content: space-between }
-.browse h2 { font-weight: 650; font-size: 23px }
-.browse a { font-size: 15px; font-weight: 550 }
-@media (max-width: 850px) {
-  .handbook { width: calc(100% - 48px) }
-  .intro { padding: 40px 0; grid-template-columns: 1.3fr 1fr }
-  .intro p { font-size: 15px }
-  .topics { grid-template-columns: repeat(2,1fr); gap: 24px 16px }
-  .topics section { padding-left: 0; border: 0 }
+.shortcuts a { gap: 16px; padding: 16px; font-size: 17px }
+.shortcuts svg {
+  width: 46px;
+  height: 46px;
+  padding: 11px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  border-radius: 12px;
 }
-@media (max-width: 660px) {
-  .intro { display: flex; flex-direction: column; padding: 38px 0 8px }
-  .intro img { width: min(86%, 290px); margin-top: 12px }
-  .start a { font-size: 14px; padding: 9px 12px }
-  .start span { margin-left: 3px }
-  .topics h2 { font-size: 16px; gap: 6px }
-  .topics a { font-size: 14px }
+.shortcuts small {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--vp-c-text-2);
+  line-height: 1.5;
+}
+.shortcuts a:hover, .shortcuts a:focus-visible { color: var(--vp-c-brand-1); background: var(--vp-c-bg-soft) }
+@media (max-width: 960px) {
+  .handbook { width: calc(100% - 64px) }
+  .intro p { font-size: 16px }
+  .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
+}
+@media (max-width: 680px) {
+  .handbook { width: calc(100% - 40px); margin-bottom: 28px }
+  .intro { display: flex; flex-direction: column; padding: 18px 0 32px; text-align: center }
+  .intro img { order: -1; width: min(72vw, 265px); margin-bottom: 12px }
+  h1 { font-size: clamp(31px, 9vw, 40px) }
+  .intro p { margin: 12px 0 22px; font-size: 15px }
+  .start { justify-content: center }
+  .start a { padding: 10px 18px; font-size: 14px }
+  .shortcuts { padding-top: 18px }
+  .shortcuts a { flex-direction: column; gap: 8px; padding: 12px 4px; text-align: center; font-size: 16px }
+  .shortcuts svg { width: 38px; height: 38px; padding: 8px; border-radius: 10px }
+  .shortcuts small { margin-top: 2px; font-size: 13px }
+}
+@media (max-width: 680px) and (max-height: 720px) {
+  .intro { padding-block: 8px 24px }
+  .intro img { width: min(68vw, 30vh); margin-bottom: 6px }
+  .shortcuts { padding-top: 10px }
+  .shortcuts a { gap: 4px; padding-block: 6px }
 }
 </style>

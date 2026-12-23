@@ -1,20 +1,22 @@
 # Sub2API 文档站
 
-公开文档站由 [VitePress](https://vitepress.dev/) 生成。站点管理员从[搭建与验收](admin/start.md)或[接入厂商](admin/providers/index.md)开始。调用方从[快速开始](guide/quickstart.md)或[端点参考](api/index.md)开始。[海外文档站](https://sub2apiword.chatapi.dpdns.org/)与国内 EdgeOne Pages 使用相同文档，可在 `/s2a/<buildId>/assets/` 同时提供应用文件。文档不会编入 Sub2API 二进制或业务镜像。
+公开文档站由 [VitePress](https://vitepress.dev/) 生成。按菜单名、路径或任务找教程，请从[功能索引](guide/directory.md)进入。用户可从[控制台使用](guide/account.md)或[媒体工坊图解](guide/studio.md)开始。集成开发请先[选择接口与凭据](develop/index.md)。站点管理员从[搭建与验收](admin/start.md)或[接入厂商](admin/providers/index.md)开始。调用方从[快速开始](guide/quickstart.md)或[端点参考](api/index.md)开始。[海外文档站](https://sub2apiword.chatapi.dpdns.org/)与国内 EdgeOne Pages 使用相同文档，可在 `/s2a/<buildId>/assets/` 同时提供应用文件。文档不会编入 Sub2API 二进制或业务镜像。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `index.md` | 按角色、任务和厂商导航的首页 |
-| `guide/` | 概览、密钥管理、快速开始、认证、流式响应、错误处理 |
-| `api/` | 网关端点参考 |
+| `index.md` | 快速开始、按功能查找和常用教程。完整厂商列表见[厂商接入](admin/providers/index.md) |
+| `guide/` | 功能与路径索引、账号、模型广场、密钥、使用明细、订阅、订单、媒体、活动、客服和请求入门 |
+| `api/` | 网关端点、文本协议对照、搜索、Gemini 缓存、图片、视频、文件、实时语音和 Key 查询 |
 | `clients/` | CLI、桌面客户端、IDE 与 SDK 图解 |
 | `admin/` | 部署升级、站点与人员设置、账号和分组、渠道定价、监控、支付、备份与故障定位。原 `/admin/` 继续提供 Admin API |
 | `admin/providers/` | 各上游平台的账号、协议和验证步骤 |
-| `public/manual/` | 中文控制台演示图，WebP 格式 |
+| `develop/` | OAuth2、管理 MCP、支付集成、嵌入页、架构、开发、迁移和构建发布 |
+| `public/manual/` | 控制台与直链教程示例图，WebP 格式。收款示例沿用[仓库内演示图](../docs/crypto-payment/README.md)，不含可用凭据 |
+| `.vitepress/check_site.py` | Python 3 标准库校验已构建页面、资源、锚点与截图尺寸，可选对照当前项目路由 |
 | `.vitepress/config.ts` | 导航、侧边栏、搜索和站点路径 |
-| `.vitepress/theme/` | 主题、厂商索引、配图查看器、文本费用试算和网关地址替换 |
+| `.vitepress/theme/` | 主题、路径查找、厂商索引、协议对照、请求链路图、配图查看器、费用试算和网关地址替换 |
 
 ## 本地预览与构建
 
@@ -24,8 +26,11 @@
 pnpm --dir docs-site install --frozen-lockfile
 pnpm --dir docs-site run dev      # 本地预览
 pnpm --dir docs-site run build    # 输出到 docs-site/.vitepress/dist
+python3 docs-site/.vitepress/check_site.py --project .
 pnpm --dir docs-site run preview  # 预览生产产物，重新构建后重启预览
 ```
+
+校验默认读取 `docs-site/.vitepress/dist`。若以 `DOCS_BASE=/handbook/` 构建，校验时传相同环境变量或 `--base /handbook/`。`--project .` 额外核对 Vue Router 的页面与别名、网关主要方法与路径是否出现在手册中。它按当前路由声明格式解析，跳过 404、重复的兼容别名，并对通配分发路径检查代表性操作。该检查不验证权限、字段、外部链接或实际供应商能力。新增页面请同时维护[导航](.vitepress/config.ts)、[功能索引](guide/directory.md)和相关章节。新增端点同步[总览](api/index.md)或[批处理表](api/images-batch.md)。
 
 也可以从仓库根目录执行 `make build-docs-site`。在 Docker 中可用以下命令做隔离构建。只挂载文档源码，Git 历史用于生成已有页面的更新时间，容器退出后自动清理。
 
@@ -33,17 +38,22 @@ pnpm --dir docs-site run preview  # 预览生产产物，重新构建后重启�
 git fast-export HEAD -- docs-site | docker run --rm -i --cpus 2 --memory 2g \
   -v "$PWD/docs-site:/source:ro" -w /check node:24-alpine sh -ec '
     cat > /tmp/docs.history
-    apk add --no-cache git
+    apk add --no-cache git python3
     npm install --global pnpm@11.17.0
     git init -q
     git fast-import --quiet < /tmp/docs.history
+    git symbolic-ref HEAD "$(git for-each-ref --count=1 --format="%(refname)" refs/heads)"
+    git read-tree HEAD
     mkdir -p docs-site/.vitepress
-    cp -R /source/*.md /source/*.json /source/*.yaml /source/admin /source/api /source/clients /source/guide /source/public docs-site/
-    cp -R /source/.vitepress/config.ts /source/.vitepress/theme docs-site/.vitepress/
+    cp -R /source/*.md /source/*.json /source/*.yaml /source/admin /source/api /source/clients /source/guide /source/develop /source/public docs-site/
+    cp -R /source/.vitepress/config.ts /source/.vitepress/check_site.py /source/.vitepress/theme docs-site/.vitepress/
     pnpm --dir docs-site install --frozen-lockfile
     DOCS_BASE=/ pnpm --dir docs-site run build
+    python3 docs-site/.vitepress/check_site.py --base /
   '
 ```
+
+该 Docker 示例仅挂载文档站，因此只验证生成物。完整检出和 Docs Site 工作流加 `--project .` 验证源码覆盖。对控制台取图时使用独立演示库。使用 [file.sang.pub](https://file.sang.pub/) 的直链教程只需要上传首页和本地演示表单截图，不要向外站上传用户素材。
 
 ## 发布
 
@@ -65,4 +75,4 @@ git fast-export HEAD -- docs-site | docker run --rm -i --cpus 2 --memory 2g \
 - 管理手册写明菜单、前置条件、字段、保存后的结果、验证方法和常见误配。厂商与账号类型对照 `frontend/src/core/constants/`、对应 feature 的表单和 `backend/internal/domain/platforms.go`。价格、权限与路由以实现为准。设计与内部运维细节继续在 `docs/` 维护。
 - 配图在隔离的中文界面中使用演示账号和占位数据。裁剪到相关表单并检查域名、令牌、回调和用户信息。把处理后的 WebP 存入 `public/manual/`，正文使用 `<DocShot name="group" width="1299" height="1058" caption="创建分组时的名称、平台与倍率" />`。宽高使用成品图的实际像素，避免懒加载时目录定位偏移。竖图可加 `narrow`。原始截图留在本地。
 - 新页面登记到 `.vitepress/config.ts` 的对应侧栏。新增厂商还需更新 `Providers.vue` 的入口和 `public/providers.svg` 的图标。图片与链接使用站点 base，不占用 `/s2a/`。
-- 验收时从首页打开角色与厂商入口，检查桌面和移动端的导航、锚点、搜索、图片放大、试算、网关地址替换与重置。确认 `DOCS_BASE=/` 和子路径构建的资源地址正确。
+- 首页只保留常用入口，新增教程优先加入功能索引和对应侧栏。验收时从首页打开功能索引、图生视频和厂商接入，检查桌面和移动端的导航、锚点、搜索、图片放大、试算、网关地址替换与重置。确认 `DOCS_BASE=/` 和子路径构建的资源地址正确。

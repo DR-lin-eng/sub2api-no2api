@@ -6,6 +6,14 @@ Gemini API 原生格式的接口，供 Google GenAI SDK 和 Gemini CLI 直连。
 
 Key 推荐放在 `x-goog-api-key` 请求头。这组路径也接受 `?key=` 查询参数。
 
+要在多轮之间续接或复用长材料，请看 [Interactions 与上下文缓存](/api/gemini-context)。两种操作都使用 `/v1beta` 下的独立路径。
+
+<ol class="steps">
+  <li><strong>模型在路径</strong><br>选择 generateContent 动作</li>
+  <li><strong>用户输入</strong><br>contents → parts</li>
+  <li><strong>读取响应</strong><br>candidates 与 usageMetadata</li>
+</ol>
+
 ## 生成内容
 
 ::: code-group

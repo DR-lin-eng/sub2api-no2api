@@ -12,6 +12,24 @@ const limits: MediaStudioReferenceLimits = {
 }
 
 describe('video provider reference link', () => {
+  it('offers a fixed external file host only for images and videos and never sends the draft', async () => {
+    const wrapper = mount(MediaStudioReferenceLink, {
+      props: { limits: { ...limits, enabled: ['image', 'video', 'audio'] }, attachments: [] },
+    })
+    await wrapper.get('input').setValue('https://media.example.com/clip?draft=private')
+    for (const type of ['image', 'video']) {
+      await wrapper.get('select').setValue(type)
+      expect(wrapper.get('a').attributes()).toMatchObject({
+        href: 'https://file.sang.pub/',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      })
+    }
+    await wrapper.get('select').setValue('audio')
+    expect(wrapper.find('a').exists()).toBe(false)
+    expect(wrapper.emitted('add')).toBeUndefined()
+  })
+
   it('adds an allowed link without loading an external preview', async () => {
     const wrapper = mount(MediaStudioReferenceLink, { props: { limits, attachments: [] } })
     expect(wrapper.findAll('option')).toHaveLength(2)

@@ -1,7 +1,7 @@
 <template>
   <div class="mb-2 space-y-1.5 rounded-xl bg-gray-50 p-2 dark:bg-dark-800">
-    <div class="flex items-center gap-2">
-      <select v-model="kind" class="input w-auto shrink-0 text-sm" :aria-label="t('mediaStudio.composer.link.kind')">
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex">
+      <select v-model="kind" class="input col-span-2 w-full shrink-0 text-sm sm:w-auto" :aria-label="t('mediaStudio.composer.link.kind')">
         <option v-for="item in limits.enabled" :key="item" :value="item">{{ labels[item] }}</option>
       </select>
       <input
@@ -23,6 +23,15 @@
     </div>
     <p v-if="error" role="alert" class="px-1 text-xs text-red-600 dark:text-red-300">{{ error }}</p>
     <p v-else class="px-1 text-xs text-gray-500 dark:text-gray-400">{{ t('mediaStudio.composer.link.hint') }}</p>
+    <p v-if="kind === 'image' || kind === 'video'" class="flex flex-wrap gap-x-2 gap-y-1 px-1 text-xs text-gray-600 dark:text-gray-300">
+      <a
+        href="https://file.sang.pub/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800 dark:text-primary-300"
+      >{{ t('mediaStudio.composer.link.hosting') }} <span aria-hidden="true">↗</span></a>
+      <span>{{ t('mediaStudio.composer.link.hostingHint') }}</span>
+    </p>
   </div>
 </template>
 

@@ -183,6 +183,8 @@ export default {
         add: 'Add link',
         remove: 'Remove reference',
         hint: 'This third-party video provider accepts public media URLs only. Added links are sent with your prompt.',
+        hosting: 'Suggested host · file.sang.pub',
+        hostingHint: 'Upload only public images or videos. Paste the direct URL above.',
         invalid: 'Enter a public HTTP or HTTPS URL without a username or password.',
         duplicate: 'This link has already been added.',
         minImages: 'This model requires at least {count} reference images.',

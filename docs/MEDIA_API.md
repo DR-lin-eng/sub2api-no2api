@@ -129,6 +129,8 @@ MEDIA_DOWNLOAD_URL=$(curl -fsS -o /dev/null -w '%{redirect_url}' \
 
 ## 第三方视频供应商
 
+第三方视频的参考图片、视频需要公网直链。推荐图床 [file.sang.pub](https://file.sang.pub/)，仅上传允许公开的素材。复制文件本身的 HTTPS 地址，确认无需登录即可访问，再填入 `images` 或 `videos` 数组。见[图片上传、验链和工坊操作图解](../docs-site/guide/studio.md#links)。
+
 管理员按[账号配置](CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)启用新来源后，可以继续用上面的 `POST /v1/videos/generations`。也可用 `POST /v1/videos` 明确选择此来源，后者只调度使用该协议的多模态账号。以下命令在同一 Bash 会话中运行。
 
 ```bash
