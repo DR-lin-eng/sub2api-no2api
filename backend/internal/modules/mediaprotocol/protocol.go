@@ -82,14 +82,38 @@ func Select(name string) (Driver, error) {
 	return nil, fmt.Errorf("unknown media protocol %q", name)
 }
 
+// Ark reached through /v1/videos uses the same upstream driver but the
+// Videos client's authenticated byte delivery contract. Only the gateway
+// can select this task tag. It is not a configurable account protocol.
+const arkVideosTag = "ark_videos"
+
+type arkVideos struct{ ark }
+
+func ArkForVideos() Driver { return arkVideos{} }
+
+func ProxiesVideo(d Driver) bool {
+	_, viaVideos := d.(arkVideos)
+	return viaVideos || (d != nil && d.Name() == ThirdPartyVideo)
+}
+
+// ProxiedTaskID identifies the delivery contract of an already owned task.
+// Lookup must validate the tag and account before any upstream access.
+func ProxiedTaskID(id string) bool {
+	return strings.HasPrefix(id, "s2m1."+ThirdPartyVideo+".") || strings.HasPrefix(id, "s2m1."+arkVideosTag+".")
+}
+
 // The key/hold binding is the authority. The tag distinguishes equal upstream
 // IDs on different accounts and preserves the submit protocol across edits.
 func PublicTaskID(d Driver, accountID int64, raw string) (string, error) {
 	if accountID <= 0 || !validTaskID(raw) {
 		return "", errors.New("invalid upstream video task ID")
 	}
-	scope := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%s", d.Name(), accountID, raw)))
-	return fmt.Sprintf("s2m1.%s.%x.%s", d.Name(), scope[:8], raw), nil
+	tag := d.Name()
+	if _, viaVideos := d.(arkVideos); viaVideos {
+		tag = arkVideosTag
+	}
+	scope := sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%s", tag, accountID, raw)))
+	return fmt.Sprintf("s2m1.%s.%x.%s", tag, scope[:8], raw), nil
 }
 
 // Lookup is called only after resolving the original account. Untagged IDs
@@ -100,7 +124,13 @@ func Lookup(accountID int64, id string) (Driver, string) {
 	}
 	parts := strings.SplitN(id, ".", 4)
 	if len(parts) == 4 && parts[0] == "s2m1" {
-		if driver, err := Select(parts[1]); err == nil && driver != nil {
+		var driver Driver
+		if parts[1] == arkVideosTag {
+			driver = ArkForVideos()
+		} else {
+			driver, _ = Select(parts[1])
+		}
+		if driver != nil {
 			if encoded, err := PublicTaskID(driver, accountID, parts[3]); err == nil && encoded == id {
 				return driver, parts[3]
 			}

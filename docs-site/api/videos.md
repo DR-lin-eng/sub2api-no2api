@@ -48,7 +48,7 @@ curl -sS "https://api.example.com/v1/videos/generations" \
 
 <Endpoint method="POST" path="/v1/videos" />
 
-这个 JSON 入口只选择来源为 **第三方视频供应商** 的多模态账号。也可继续使用前面的 `/v1/videos/generations`。两个入口共用任务查询和下载地址。
+这个 JSON 入口优先选择 **第三方视频供应商**。首次没有可调度的第三方账号时，可把相同请求转给[方舟 Seedance](/api/ark)。两个方向都沿用 Videos 的任务号、状态和下载方式。`/v1/videos/generations` 继续按原分组和模型配置选账号。
 
 ```bash
 curl -sS "https://api.example.com/v1/videos" \
@@ -64,6 +64,8 @@ curl -sS "https://api.example.com/v1/videos" \
 ```
 
 时长选用 `seconds` 或 `duration` 其中之一，按模型要求填写，最多 30 秒。可传 `images`、`videos`、`audios` 公网链接数组。也支持 `reference_image_urls`、`reference_videos`、`reference_audios`。本地文件和 Base64 请先自行转换成上游可访问的公网链接。可选 `stream:true` 从 SSE 事件中读取同一个任务号。
+
+转给方舟时，`size` 会拆成分辨率和画幅，例如 `1280x720` 对应 `720p`、`16:9`。`images` 和 `reference_image_urls` 作为参考图。指定单张首帧用 `first_frame`，不要同时传其他素材。参考视频和音频用 HTTPS。方舟不支持此入口的 `quality`、`client_request_id` 和 `Idempotency-Key`，提供这些参数时会返回字段错误。
 
 如果上游查询暂时没有结果或尚未返回成片地址，网关会继续显示 `in_progress`。完成后请向网关请求 `/content`，用创建时的 Key 直接读取视频字节。支持单段 `Range` 和最多 256 MiB 的视频，网关不会把上游签名地址发给调用方。
 
@@ -139,7 +141,7 @@ curl -sS -L "https://api.example.com/v1/videos/$TASK_ID/content" \
 `curl -L` 在跳转到其他域名时默认不会转发 `Authorization` 请求头。自己实现下载时请保持同样的行为：先取跳转地址，再用不带 Key 的请求下载。
 :::
 
-取片返回 `409 video_not_ready` 时先 GET 查看状态，只有排队中或处理中才继续轮询。方舟兼容任务也可用 `?response_format=url` 获取临时签名地址，下载时不带本站认证信息。
+取片返回 `409 video_not_ready` 时先 GET 查看状态，只有排队中或处理中才继续轮询。用 `/v1/videos/generations` 提交给方舟的任务可用 `?response_format=url` 获取临时签名地址，下载时不带本站认证信息。用 `/v1/videos` 提交的任务始终通过本站认证端点读取视频字节。
 
 ## 编辑与延长
 

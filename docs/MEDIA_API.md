@@ -131,7 +131,7 @@ MEDIA_DOWNLOAD_URL=$(curl -fsS -o /dev/null -w '%{redirect_url}' \
 
 第三方视频的参考图片、视频需要公网直链。推荐图床 [file.sang.pub](https://file.sang.pub/)，仅上传允许公开的素材。复制文件本身的 HTTPS 地址，确认无需登录即可访问，再填入 `images` 或 `videos` 数组。见[图片上传、验链和工坊操作图解](../docs-site/guide/studio.md#links)。
 
-管理员按[账号配置](CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)启用新来源后，可以继续用上面的 `POST /v1/videos/generations`。也可用 `POST /v1/videos` 明确选择此来源，后者只调度使用该协议的多模态账号。以下命令在同一 Bash 会话中运行。
+`POST /v1/videos` 优先使用第三方视频供应商。分组内只有方舟账号能调度该模型时，客户端可用同一格式提交、查询和下载。通用入口 `POST /v1/videos/generations` 保持原有调度方式。详见[供应商优先级与升级说明](CUSTOM_MODELS_AND_MEDIA.md#方舟与第三方视频互转)。
 
 ```bash
 MEDIA_TASK_ID=$(
@@ -147,6 +147,8 @@ curl -fsS -H "Authorization: Bearer $SUB2API_API_KEY" \
 ```
 
 可用整数 `duration` 代替 `seconds`。还可传 `reference_image_urls`、`reference_videos`、`reference_audios` 或对应的 `images`、`videos`、`audios` 公网链接数组。使用 `stream:true` 时从 SSE 结果事件获取任务号。供应商创建响应的 `id` 优先，缺失时取 `task_id`，网关对外只返回绑定后的任务号。
+
+转给方舟时，`seconds` 或 `seconds:"1"` 配合 `mySeconds` 转为整数 `duration`。`size:"1280x720"` 对应 `720p` 和 `16:9`，显式提供的分辨率和画幅必须一致。`images` 和 `reference_image_urls` 都作为参考图，首帧请单独用 `first_frame`。参考视频、音频需要 HTTPS。`quality`、`client_request_id` 和 `Idempotency-Key` 无法转给方舟，提交前会返回参数错误。按业务编号找回回执的行为只适用于实际第三方账号。
 
 查询返回 `queued` 或 `in_progress` 时继续轮询。上游暂时查不到任务、响应为空或完成但尚无成片地址时仍按处理中返回。只有查询确认失败或取消后才释放未结算的冻结。查询失败时保留原任务号，重新创建可能再次收费。可选的 `client_request_id` 最多 191 个字符，网关按用户、Key、分组和账号隔离后传给上游。创建超时、5xx 或缺少回执时网关在同账号按业务编号查询一次，结果无法确认时不会自动重发创建请求。
 
@@ -176,7 +178,23 @@ curl --fail-with-body -sS -H "Authorization: Bearer $SUB2API_API_KEY" \
   jq '{id,status,video_url:.content.video_url}'
 ```
 
-状态为 `succeeded` 时 `content.video_url` 是上游签名地址，可直接下载。可向同一任务路径发送 `DELETE` 取消排队任务。运行中任务会返回 409。网关不开放共享账号的任务列表。
+方舟账号优先。只有第三方账号能调度该模型时，仍使用上面的 `content` 请求和 `id` 回执。网关依次拼接文字，把 `ratio` 转为 `aspect_ratio`，将公网素材按类型传给第三方。请用数字比例和正整数秒数。自动时长、`adaptive`、尾帧、内联文件、`seed`、`camera_fixed`、`watermark`、`generate_audio`、`return_last_frame` 和 `output_format` 不能转给第三方。跳过这些参数即可使用两端共同支持的格式。
+
+状态为 `succeeded` 后按 `content.video_url` 取片。方舟的 HTTPS 签名地址直接下载，不带站点 Key。第三方返回站内相对路径，使用原 Key 下载。下面的命令仅在确认完成后执行。
+
+```bash
+VIDEO_URL=$(curl -fsS -H "Authorization: Bearer $SUB2API_API_KEY" \
+  "$SUB2API_BASE_URL/api/v3/contents/generations/tasks/$ARK_TASK_ID" |
+  jq -er 'select(.status == "succeeded") | .content.video_url') &&
+case "$VIDEO_URL" in
+  "/v1/videos/$ARK_TASK_ID/content")
+    curl -fsS -H "Authorization: Bearer $SUB2API_API_KEY" "$SUB2API_BASE_URL$VIDEO_URL" -o video.mp4 ;;
+  https://*) curl -fsS --proto '=https' "$VIDEO_URL" -o video.mp4 ;;
+  *) echo "未识别的下载地址" >&2 ;;
+esac
+```
+
+实际由方舟执行的排队任务可用 `DELETE` 取消，运行中返回 409。第三方没有对应的取消接口，`DELETE` 返回 400，任务和冻结不受影响。网关不开放共享账号的任务列表。
 
 | 调用时遇到的情况 | 客户端处理 |
 | --- | --- |

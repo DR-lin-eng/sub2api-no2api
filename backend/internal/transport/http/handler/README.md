@@ -15,6 +15,7 @@ handler 负责协议边界：校验请求、提取调用上下文、调用 appli
 | `composite_platform.go`、`composite_pool*` | 组合池入口能力、每次尝试的平台策略与委派计费交接；不覆盖原请求的候选池 |
 | `gateway_systemone.go` | TypeSafe 和 Ollama Cloud 原生 System One：审计、槽位、失败转移和请求结束后的结算 |
 | `openai*`, `codex_bootstrap*` | OpenAI/Codex/Responses/Images/WS 入口及合成首轮输入适配 |
+| `multimodal_media*`、`multimodal_third_party_video.go` | 多模态媒体请求、方舟和 Videos 客户端的供应商优先级、转换前审核及计价输入 |
 | `payment*`, `batch_image*`, `image_task*` | 支付和图片任务接口 |
 | `chat*`, `admin/chat*` | 用户在线客服与管理员客服收件箱接口 |
 | `ops*`, `usage*`, `channel_monitor*` | 运维、用量和监控接口 |

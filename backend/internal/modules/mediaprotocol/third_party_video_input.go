@@ -14,13 +14,29 @@ import (
 // gateway checks reference counts, moderation and the price of the request.
 // Only a selected account can resolve constraints in a private model name.
 func NormalizeVideoInput(body []byte) ([]byte, error) {
+	normalized, _, err := NormalizeVideosClientInput(body)
+	return normalized, err
+}
+
+// NormalizeVideosClientInput keeps first-frame intent alongside the canonical
+// image array. Read both from the same decoded object before collapsing aliases.
+func NormalizeVideosClientInput(body []byte) ([]byte, bool, error) {
 	if len(body) > 2<<20 {
-		return nil, unsupported("video JSON exceeds 2 MiB, supply public media URLs")
+		return nil, false, unsupported("video JSON exceeds 2 MiB, supply public media URLs")
 	}
 	var fields map[string]any
 	if err := json.Unmarshal(body, &fields); err != nil || fields == nil {
-		return nil, unsupported("expected a JSON video request")
+		return nil, false, unsupported("expected a JSON video request")
 	}
+	if model, ok := fields["model"]; ok && gjson.GetBytes(body, "model").Str != model {
+		return nil, false, unsupported("conflicting video model identifiers")
+	}
+	firstFrame := fields["first_frame"] != nil
+	normalized, err := normalizeVideoFields(fields)
+	return normalized, firstFrame, err
+}
+
+func normalizeVideoFields(fields map[string]any) ([]byte, error) {
 	for _, aliases := range videoReferenceFields {
 		refs, err := thirdPartyVideoReferences(fields, aliases)
 		if err != nil {

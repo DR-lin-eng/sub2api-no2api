@@ -41,8 +41,14 @@ func (h *OpenAIGatewayHandler) MultimodalVideoGeneration(c *gin.Context) {
 	h.handleMultimodalMedia(c, mediaprotocol.VideoGenerate, "")
 }
 
-// ThirdPartyVideoGeneration accepts the JSON /v1/videos contract. Only
-// accounts explicitly configured for that protocol may handle this route.
+// MultimodalVideos prefers a native Videos account before bridging to Ark.
+func (h *OpenAIGatewayHandler) MultimodalVideos(c *gin.Context) {
+	c.Set(gatewaycore.MultimodalVideosClientKey, true)
+	h.handleMultimodalMedia(c, mediaprotocol.VideoGenerate, "")
+}
+
+// ThirdPartyVideoGeneration keeps a custom model's explicit provider binding
+// on the generic /videos/generations route.
 func (h *OpenAIGatewayHandler) ThirdPartyVideoGeneration(c *gin.Context) {
 	c.Set(thirdPartyVideoGenerationKey, true)
 	h.handleMultimodalMedia(c, mediaprotocol.VideoGenerate, "")
@@ -120,7 +126,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		return
 	}
 
-	thirdPartyOnly := c.GetBool(thirdPartyVideoGenerationKey)
+	video := videoClientForRequest(c)
 	var body []byte
 	var err error
 	if endpoint.RequiresRequestBody() {
@@ -144,14 +150,14 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 			writeError(http.StatusBadRequest, "invalid_request_error", "Request body is empty")
 			return
 		}
-		if thirdPartyOnly {
-			body, err = mediaprotocol.NormalizeVideoInput(body)
+		if video.videos || video.thirdPartyOnly {
+			body, video.firstFrame, err = mediaprotocol.NormalizeVideosClientInput(body)
 			if err != nil {
 				writeError(http.StatusBadRequest, "invalid_request_error", err.Error())
 				return
 			}
 		}
-		if gatewaycore.IsMultimodalArkNativeTask(c) {
+		if video.ark {
 			if body, err = gatewaycore.NormalizeArkNativeVideoTaskRequest(body); err != nil {
 				writeError(http.StatusBadRequest, "invalid_request_error", err.Error())
 				return
@@ -188,7 +194,9 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 			writeError(http.StatusForbidden, "permission_error", gatewayprotocol.ImageGenerationPermissionMessage())
 			return
 		}
-		if endpoint == mediaprotocol.VideoGenerate && !thirdPartyOnly {
+		if endpoint == mediaprotocol.VideoGenerate && video.ark {
+			moderationInfo.InputImageURLs = arkTaskImageURLs(body)
+		} else if endpoint == mediaprotocol.VideoGenerate && !video.videos && !video.thirdPartyOnly {
 			moderationInfo = multimodalVideoModerationInfo(body, requestInfo)
 		}
 		if moderationBody := moderationInfo.ModerationBody(); len(moderationBody) > 0 {
@@ -312,12 +320,7 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		maxAccountSwitches = 3
 	}
 	routingStart := time.Now()
-	requiredCapability := multimodalMediaRequiredCapability(endpoint)
-	if endpoint == mediaprotocol.VideoGenerate && gatewaycore.IsMultimodalArkNativeTask(c) {
-		requiredCapability = domain.OpenAIEndpointCapabilityArkVideoGeneration
-	} else if thirdPartyOnly {
-		requiredCapability = domain.OpenAIEndpointCapabilityThirdPartyVideo
-	}
+	requiredCapability, fallbackCapability := video.capabilities(endpoint)
 	var accountReleaseFunc func()
 	releaseAccount := func() {
 		if accountReleaseFunc != nil {
@@ -414,6 +417,21 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		if selection != nil && selection.Acquired && selection.ReleaseFunc != nil {
 			accountReleaseFunc = selection.ReleaseFunc
 		}
+		// Only the first empty scheduling pass may change protocols. A wait
+		// plan, admission failure or upstream attempt must stay in its pool.
+		if fallbackCapability != "" && selection == nil &&
+			(err == nil || errors.Is(err, domain.ErrNoAvailableAccounts)) && requestCtx.Err() == nil {
+			source, configured, resolveErr := h.ResolveCustomModelVideoAPIType(requestCtx, requestModel)
+			if resolveErr != nil {
+				writeError(http.StatusInternalServerError, "api_error", "Failed to resolve video model configuration")
+				return
+			}
+			if !configured || video.allowsFallback(source) {
+				requiredCapability, fallbackCapability = fallbackCapability, ""
+				continue
+			}
+		}
+		fallbackCapability = ""
 		if err != nil {
 			if failoverClientGone(c) {
 				reqLog.Info("multimodal_media.account_select_aborted_client_disconnected", zap.Error(err))
@@ -499,7 +517,6 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 		}
 		sessionHash = ensureOpenAIPoolModeSessionHash(sessionHash, account)
 		setOpsSelectedAccount(c, account.ID, account.Platform)
-		c.Request = c.Request.WithContext(accounttransport.WithAccountEgressContext(c.Request.Context(), account, h.cfg))
 
 		admissionSessionHash := sessionHash
 		if boundLookupAccountID > 0 {
@@ -517,23 +534,27 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 			return
 		}
 
+		// A wait may have refreshed the account. Use that same snapshot for
+		// protocol checks, model mapping, reservation and forwarding.
+		account = selection.Account
+		c.Request = c.Request.WithContext(accounttransport.WithAccountEgressContext(c.Request.Context(), account, h.cfg))
 		ops.SetOpsLatencyMs(c, ops.OpsRoutingLatencyMsKey, time.Since(routingStart).Milliseconds())
 		attemptBody := body
 		if endpoint.IsVideoGenerationRequest() {
-			if thirdPartyOnly && !account.IsThirdPartyVideoProvider() {
-				writeError(http.StatusServiceUnavailable, "api_error", "No eligible third-party video account")
+			if !account.SupportsOpenAIEndpointCapability(requiredCapability) {
+				writeError(http.StatusServiceUnavailable, "multimodal_media_no_eligible_account", "No eligible multimodal media accounts")
 				return
 			}
 			attemptInfo := requestInfo
-			if endpoint == mediaprotocol.VideoGenerate && account.IsThirdPartyVideoProvider() && !gatewaycore.IsMultimodalArkNativeTask(c) {
-				attemptBody, err = h.prepareThirdPartyVideo(c, account, moderationInfo, body, thirdPartyOnly)
+			if endpoint == mediaprotocol.VideoGenerate && (account.IsThirdPartyVideoProvider() || video.videos) {
+				attemptBody, err = h.prepareVideoSubmission(c, account, video, moderationInfo, body)
 				if err != nil {
 					writeError(http.StatusBadRequest, "invalid_request_error", err.Error())
 					return
 				}
 				attemptInfo = grokupstream.ParseGrokMediaRequest("application/json", attemptBody)
 				attemptInfo.ResolutionTierLocked = requestInfo.ResolutionTierLocked
-				if requestInfo.ResolutionTierLocked && requestInfo.ResolutionRaw == "" && requestInfo.Size == "" &&
+				if account.IsThirdPartyVideoProvider() && requestInfo.ResolutionTierLocked && requestInfo.ResolutionRaw == "" && requestInfo.Size == "" &&
 					mediaprotocol.ParseThirdPartyVideoRules(account.GetMappedModel(requestModel)).Resolution == "" {
 					attemptInfo.ResolutionRaw = ""
 				}
