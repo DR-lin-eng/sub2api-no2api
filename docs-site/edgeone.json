@@ -21,6 +21,10 @@
       "headers": [{ "key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate" }]
     },
     {
+      "source": "/develop/*",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate" }]
+    },
+    {
       "source": "/s2a/:version/assets/*",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },

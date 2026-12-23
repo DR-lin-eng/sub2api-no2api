@@ -42,6 +42,7 @@ git fast-export HEAD -- docs-site | docker run --rm -i --cpus 2 --memory 2g \
     npm install --global pnpm@11.17.0
     git init -q
     git fast-import --quiet < /tmp/docs.history
+    git symbolic-ref HEAD "$(git for-each-ref --count=1 --format="%(refname)" refs/heads)"
     git read-tree HEAD
     mkdir -p docs-site/.vitepress
     cp -R /source/*.md /source/*.json /source/*.yaml /source/admin /source/api /source/clients /source/guide /source/develop /source/public docs-site/
