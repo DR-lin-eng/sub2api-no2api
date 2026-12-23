@@ -16,7 +16,14 @@ func TestConcurrentRateLimitFallbackNeverShortensReset(t *testing.T) {
 	ctx := context.Background()
 	client := testEntClient(t)
 	account := mustCreateAccount(t, client, &domain.Account{Name: "concurrent-cooldown", Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth})
-	t.Cleanup(func() { _ = client.Account.DeleteOneID(account.ID).Exec(ctx) })
+	t.Cleanup(func() {
+		// This committed fixture also publishes scheduler events. Keep the
+		// shared integration database clean for later repository suites.
+		_, eventErr := integrationDB.ExecContext(ctx, "DELETE FROM scheduler_outbox WHERE account_id = $1", account.ID)
+		accountErr := client.Account.DeleteOneID(account.ID).Exec(ctx)
+		require.NoError(t, eventErr)
+		require.NoError(t, accountErr)
+	})
 	repo := newAccountRepositoryWithSQL(client, integrationDB, nil)
 	reset := time.Now().UTC().Add(7 * 24 * time.Hour).Truncate(time.Second)
 	const model = "gpt-5.4"

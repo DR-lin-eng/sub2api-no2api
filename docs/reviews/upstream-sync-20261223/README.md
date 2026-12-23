@@ -57,4 +57,6 @@ Docker linux/arm64、Go 1.26.12、2 CPU，以同一份 1 MiB 媒体历史分别�
 夹具初轮修正了合法心跳间隔、能力探测工具响应、Anthropic 带查询串路径和账号顺序假设。最终矩阵从专用数据库及 Redis 的干净状态开始，各版本切换间保留同库同缓存；原始失败日志没有覆盖。
 原始日志、临时比较基准和隔离运行脚本遵循[产物归档规则](../../REPOSITORY_ARTIFACTS.md)，存于本次本地 artifacts/upstream-sync-20261223。
 
-候选 backend/frontend/Dockerfile 相对基线的规范化净差异 SHA-256 为 `52a39ffac741da38f921cf424163895a53686d8c6f3c8e553416d445db6dd045`，包含新增文件；提交后再核对源码未变。发布与 CI 结果以本批 PR 和最终 main 提交为准。
+CI 首次全量集成测试发现新增并发夹具遗留一条 scheduler_outbox 事件，影响后续零事件断言。补齐按账号 ID 定向清理并检查清理错误后，Docker 完整仓储集成测试通过，两个用例连续衔接两轮也通过；原有断言保持。
+
+本地镜像对应提交 `a036c3ec05d85eff663a9ffeb3bd486386c79a1f` 的候选源码，backend/frontend/Dockerfile 规范化净差异 SHA-256 为 `52a39ffac741da38f921cf424163895a53686d8c6f3c8e553416d445db6dd045`。后续 CI 补丁只修改集成测试清理，生产构建输入没有变化；包含测试修正的最终源码摘要单列于机器台账。发布与 CI 以本批 PR 和最终 main 提交为准。

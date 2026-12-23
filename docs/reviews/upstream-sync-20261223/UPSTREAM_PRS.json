@@ -301,6 +301,16 @@
     "ending_balance": 9.854,
     "candidate_source_patch_sha256": "52a39ffac741da38f921cf424163895a53686d8c6f3c8e553416d445db6dd045",
     "source_hash_recipe": "git diff --no-ext-diff --no-color --abbrev=9 --binary <project_baseline> <candidate> -- backend frontend Dockerfile",
-    "runtime_scope": "isolated PostgreSQL18, Redis8.4, mock providers; baseline/mixed/candidate/rollback/reapply"
+    "runtime_scope": "isolated PostgreSQL18, Redis8.4, mock providers; baseline/mixed/candidate/rollback/reapply",
+    "runtime_candidate_git_sha": "a036c3ec05d85eff663a9ffeb3bd486386c79a1f",
+    "final_source_patch_sha256": "1f4cdf3c09a6bbb51492c06a76fd992f95687dac98c759d7453ab1d4e7665f3e",
+    "ci_followup": {
+      "failed_job": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51318086299/job/158533964071",
+      "cause": "新增并发测试的已提交账号夹具未清理 scheduler_outbox，影响同包后续全表零事件断言。",
+      "fix": "按该账号 ID 删除夹具 outbox，并检查事件与账号清理错误；不改应用逻辑或后续断言。",
+      "docker_full_repository_integration": "passed",
+      "repeated_interference_regressions": 2,
+      "production_source_unchanged_since": "a036c3ec05d85eff663a9ffeb3bd486386c79a1f"
+    }
   }
 }
