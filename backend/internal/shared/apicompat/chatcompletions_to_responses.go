@@ -117,12 +117,6 @@ func chatCompletionsToResponsesBase(req *ChatCompletionsRequest, minOutputTokens
 	return out, nil
 }
 
-// convertChatMessagesToResponsesInput converts the Chat Completions messages
-// array into a Responses API input items array.
-func convertChatMessagesToResponsesInput(msgs []ChatMessage) ([]ResponsesInputItem, error) {
-	return convertChatMessagesToResponsesInputObserved(msgs, nil, nil)
-}
-
 func convertChatMessagesToResponsesInputObserved(msgs []ChatMessage, audioMessages, audioInput map[int]map[int]string) ([]ResponsesInputItem, error) {
 	out := make([]ResponsesInputItem, 0, len(msgs))
 	legacyIDs := legacyFunctionCallIDs{msgs: msgs}

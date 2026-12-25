@@ -148,18 +148,6 @@ func anthropicReasoningDetails(thinking, total int) *ResponsesOutputTokensDetail
 	return nil
 }
 
-// anthropicStopReasonToResponsesStatus maps Anthropic stop_reason to Responses status.
-func anthropicStopReasonToResponsesStatus(stopReason string, blocks []AnthropicContentBlock) string {
-	switch stopReason {
-	case "max_tokens":
-		return "incomplete"
-	case "end_turn", "tool_use", "stop_sequence":
-		return "completed"
-	default:
-		return "completed"
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Streaming: AnthropicStreamEvent → []ResponsesStreamEvent (stateful converter)
 // ---------------------------------------------------------------------------

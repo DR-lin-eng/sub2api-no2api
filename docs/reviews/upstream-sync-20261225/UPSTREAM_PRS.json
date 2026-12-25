@@ -937,7 +937,51 @@
   ],
   "validation": {
     "state": "in_progress",
-    "artifacts": "artifacts/upstream-sync-20261225-fe81"
+    "artifacts": "artifacts/upstream-sync-20261225-fe81",
+    "backend_unit": {
+      "status": "passed",
+      "unique_packages": 147,
+      "service_tests": 619,
+      "handler_tests": 912,
+      "shards": 2,
+      "log": "logs/backend-unit-serial.log"
+    },
+    "frontend": {
+      "status": "passed",
+      "files": 504,
+      "tests": 3132,
+      "additional_payment_tests": 5,
+      "focused_latest_tests": 21
+    },
+    "repository_integration": {
+      "status": "passed",
+      "log": "logs/repository-integration.log"
+    },
+    "rollout": {
+      "status": "passed",
+      "phases": [
+        4,
+        13,
+        21,
+        26,
+        30,
+        39
+      ],
+      "final_usage_and_dedup": 46,
+      "final_cost": 0.192,
+      "final_balance": 9.808,
+      "unsettled": 0,
+      "dead_letters": 0,
+      "migration_count": 350,
+      "migration_digest": "8c4dce4db64a6e56389fc578dfdfc3aa"
+    },
+    "dependency_audit": {
+      "status": "passed",
+      "low": 2,
+      "moderate": 3,
+      "high": 0,
+      "critical": 0
+    }
   },
   "secondary_worktree_review": {
     "source": "/Users/lin/.codex/worktrees/fa20/sub2api-no2api",

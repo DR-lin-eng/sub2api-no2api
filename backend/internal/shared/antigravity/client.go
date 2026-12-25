@@ -46,7 +46,10 @@ func NewAPIRequestWithURL(ctx context.Context, baseURL, action, accessToken stri
 	if isStream {
 		apiURL += "?alt=sse"
 		var compressed bytes.Buffer
-		writer := streamRequestGzipWriters.Get().(*gzip.Writer)
+		writer, ok := streamRequestGzipWriters.Get().(*gzip.Writer)
+		if !ok || writer == nil {
+			return nil, fmt.Errorf("invalid Antigravity gzip writer")
+		}
 		writer.Reset(&compressed)
 		_, writeErr := writer.Write(body)
 		closeErr := writer.Close()

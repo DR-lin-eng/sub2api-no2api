@@ -569,9 +569,9 @@ func TestValidateProviderNotificationMetadataRejectsStripeCurrencyMismatch(t *te
 func TestPaymentAmountToleranceForThreeDecimalCurrency(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, amountToleranceCNY, paymentAmountToleranceForCurrency("CNY"))
-	assert.Equal(t, amountToleranceCNY, paymentAmountToleranceForCurrency("JPY"))
-	assert.InDelta(t, 0.0005, paymentAmountToleranceForCurrency("KWD"), 1e-12)
+	assert.Equal(t, amountToleranceCNY, paymentAmountToleranceDecimal("CNY").InexactFloat64())
+	assert.Equal(t, amountToleranceCNY, paymentAmountToleranceDecimal("JPY").InexactFloat64())
+	assert.InDelta(t, 0.0005, paymentAmountToleranceDecimal("KWD").InexactFloat64(), 1e-12)
 }
 
 func TestRetryFulfillmentRejectsFreshRechargingLease(t *testing.T) {
