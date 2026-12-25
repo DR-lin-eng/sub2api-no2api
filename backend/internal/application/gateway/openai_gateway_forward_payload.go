@@ -26,6 +26,7 @@ type openAIResponsesForwardPayload struct {
 	promptCacheKey         string
 	fingerprintIDs         *codexFingerprintIDs
 	canonicalTransportBody []byte
+	lineageOriginalBody    []byte
 	imageBillingModel      string
 	imageSizeTier          string
 	imageInputSize         string
@@ -230,6 +231,7 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 		promptCacheKey:         promptCacheKey,
 		fingerprintIDs:         fingerprintIDs,
 		canonicalTransportBody: canonicalTransportBody,
+		lineageOriginalBody:    route.canonicalImageIntentBody,
 		imageBillingModel:      imageBillingModel,
 		imageSizeTier:          imageSizeTier,
 		imageInputSize:         imageInputSize,

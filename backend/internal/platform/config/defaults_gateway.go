@@ -16,6 +16,7 @@ func setGatewayDefaults() {
 	viper.SetDefault("gateway.openai_request_timezone", DefaultOpenAIRequestTimezone)
 	viper.SetDefault("gateway.openai_first_output_timeout_seconds", 90)
 	viper.SetDefault("gateway.openai_high_effort_first_output_timeout_seconds", 180)
+	viper.SetDefault("gateway.openai_first_output_timeout_max_switches", 1)
 	viper.SetDefault("gateway.log_upstream_error_body", true)
 	viper.SetDefault("gateway.log_upstream_error_body_max_bytes", 2048)
 	viper.SetDefault("gateway.inject_beta_for_apikey", false)
@@ -41,6 +42,8 @@ func setGatewayDefaults() {
 	viper.SetDefault("gateway.codex_simulation.state_ttl_seconds", 7*24*60*60)
 	viper.SetDefault("gateway.codex_simulation.probe_concurrency", DefaultCodexProbeConcurrency)
 	viper.SetDefault("gateway.live.max_session_duration_seconds", 3600)
+	viper.SetDefault("gateway.alpha_search.max_concurrent_per_user", 3)
+	viper.SetDefault("gateway.alpha_search.wait_timeout_seconds", 15)
 	// OpenAI Responses WebSocket（默认开启；可通过 force_http 紧急回滚）
 	viper.SetDefault("gateway.openai_ws.enabled", true)
 	viper.SetDefault("gateway.openai_ws.mode_router_v2_enabled", false)

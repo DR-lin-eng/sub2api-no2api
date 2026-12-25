@@ -346,6 +346,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	// recorded at zero cost and is not charged for search either.
 	if tokenPricingResolved {
 		cost = s.addGrokSearchSurcharge(cost, result, apiKey, baseMultiplier)
+		cost = s.addGeminiGroundingSurcharge(cost, result, apiKey, baseMultiplier)
 	}
 
 	// Determine billing type
@@ -653,6 +654,19 @@ func (s *OpenAIGatewayService) addGrokSearchSurcharge(cost *appbilling.CostBreak
 	if search.TotalCost == 0 && search.ActualCost == 0 {
 		return cost
 	}
+	if cost == nil {
+		return search
+	}
+	cost.TotalCost += search.TotalCost
+	cost.ActualCost += search.ActualCost
+	return cost
+}
+
+func (s *OpenAIGatewayService) addGeminiGroundingSurcharge(cost *appbilling.CostBreakdown, result *domain.OpenAIForwardResult, apiKey *domain.APIKey, multiplier float64) *appbilling.CostBreakdown {
+	if result == nil || result.GeminiGroundingQueryCount <= 0 || apiKey == nil || apiKey.Group == nil || apiKey.Group.Platform != domain.PlatformGemini || apiKey.Group.SearchPricePer1k == nil {
+		return cost
+	}
+	search := s.billingService.CalculateSearchCost(result.GeminiGroundingQueryCount, apiKey.Group.SearchPricePer1k, multiplier)
 	if cost == nil {
 		return search
 	}

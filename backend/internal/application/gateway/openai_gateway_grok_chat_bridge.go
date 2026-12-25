@@ -603,7 +603,7 @@ func (s *OpenAIGatewayService) forwardGrokChatCompletionsViaResponses(
 	startTime := time.Now()
 
 	var chatReq apicompat.ChatCompletionsRequest
-	if err := json.Unmarshal(body, &chatReq); err != nil {
+	if err := apicompat.DecodeChatCompletionsRequest(body, &chatReq); err != nil {
 		return nil, fmt.Errorf("parse grok chat completions request: %w", err)
 	}
 	originalModel := chatReq.Model
@@ -623,6 +623,7 @@ func (s *OpenAIGatewayService) forwardGrokChatCompletionsViaResponses(
 
 	responsesReq, err := gatewayprotocol.ChatCompletionsToResponses(s.cfg, &chatReq)
 	if err != nil {
+		gatewayprotocol.WriteChatInputAudioValidationError(c, err)
 		return nil, fmt.Errorf("convert grok chat completions to responses: %w", err)
 	}
 	responsesReq.Model = upstreamModel

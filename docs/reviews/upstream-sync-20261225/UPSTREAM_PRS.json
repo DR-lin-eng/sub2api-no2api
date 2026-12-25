@@ -1,0 +1,1037 @@
+{
+  "schema_version": 1,
+  "project_baseline": "05ac300483c88e6bba7d8758a5c73f4236ec7ab1",
+  "upstream_base": "54ca3c435980eafc2c1e26ef4753a512b2262b79",
+  "upstream_head": "5669c0e67ce0f38dbc25af166f516fc5519e3e2c",
+  "upstream_commit_count": 95,
+  "upstream_first_parent_count": 40,
+  "upstream_range_diff_sha256": "237badc6271713f31821d6ca30ea0d94350efa7507749a5ee73471e77cd4ebbc",
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261223/UPSTREAM_PRS.json",
+      "sha256": "0fccdfcd342d4f3ea0aafa09de9b3dfb08b418ba1ddabc6ecb96fc22fa11054a"
+    }
+  ],
+  "counts": {
+    "adapted-optimized": 3,
+    "adapted": 24,
+    "reused": 2,
+    "adapted-corrected": 9,
+    "adapted-reused": 2
+  },
+  "entries": [
+    {
+      "pr": 9592,
+      "merge_sha": "7c874acaf2f58dda0652ede6d23d3a707f2a5554",
+      "title": "Merge pull request #9592 from liuyingduo/codex/align-antigravity-linux-transport",
+      "diff_sha256": "a85e1382e995850b75472f1349db8894396ec7253366687917fe53c273fad76f",
+      "files": [
+        "backend/internal/pkg/antigravity/client.go",
+        "backend/internal/pkg/antigravity/client_test.go",
+        "backend/internal/pkg/antigravity/oauth.go",
+        "backend/internal/pkg/antigravity/oauth_test.go",
+        "backend/internal/service/antigravity_gateway_compat_test.go",
+        "backend/internal/service/antigravity_gateway_service_test.go",
+        "backend/internal/service/antigravity_smart_retry_test.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/shared/antigravity/client.go",
+        "backend/internal/shared/antigravity/oauth.go"
+      ],
+      "decision": "流式请求启用 gzip BestSpeed，压缩器池归还前脱离正文。UA 的版本及 CL 跟随冻结补丁，平台由 runtime 提供，管理员与环境覆盖保持优先。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9703,
+      "merge_sha": "77e4d8af1151512102df1108e6943a3d934aa8d3",
+      "title": "Merge pull request #9703 from feeeei/fix/usage-xlsx-export-buffer-compression",
+      "diff_sha256": "65e498e832c5d19600f88f60cf798c532185931bac445818ff2e5af015e08b17",
+      "files": [
+        "frontend/src/views/admin/UsageView.vue",
+        "frontend/src/views/admin/__tests__/UsageView.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-usage/presentation/pages/UsagePage.vue"
+      ],
+      "decision": "XLSX 使用 buffer 和 ZIP 压缩，保留分页、取消、按需加载及文件名。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9674,
+      "merge_sha": "158913ae64045c0887a258d0d91e6c936321037c",
+      "title": "Merge pull request #9674 from wucm667/fix/issue-9671-responses-stream-error-classification",
+      "diff_sha256": "adec7eb85b088f1bea6a6441d850fdc3f213bbb7eb133cc3b753a41c4a8c2fa9",
+      "files": [
+        "backend/internal/handler/ops_error_logger.go",
+        "backend/internal/handler/ops_error_logger_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/transport/http/handler/ops_error_logger.go",
+        "backend/internal/application/gateway/openai_stream_read_error.go"
+      ],
+      "decision": "三类上游断流码统一归类 upstream_error，复用运维归因、脱敏和既有错误协议，排除客户端取消及本地大小上限。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9678,
+      "merge_sha": "0ec28d130062975b836d44a15431dd0d34da21cc",
+      "title": "Merge pull request #9678 from Anankke/fix/anthropic-body-large-integers",
+      "diff_sha256": "b6de85e48bb44182d303ad7a9405b512d0f28201861dcaf2ef1dae56bbb55913",
+      "files": [
+        "backend/internal/service/gateway_large_integer_test.go",
+        "backend/internal/service/gateway_request.go",
+        "backend/internal/service/gateway_websearch_block_filter.go",
+        "backend/internal/service/vertex_service_account.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_request.go",
+        "backend/internal/application/protocol/gateway_request.go",
+        "backend/internal/application/upstream/vertex/vertex_service_account.go"
+      ],
+      "decision": "必须解码的请求过滤与 Vertex 构造使用 UseNumber，保留大整数与指数文本。已有原始 JSON 区间编辑直接复用。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9667,
+      "merge_sha": "7738f567289216cd9ca30993291d72b51f7f0400",
+      "title": "Merge pull request #9667 from wucm667/fix/issue-9664-setup-token-rotation-recovery",
+      "diff_sha256": "c5cf7a8d0a4b8c22b972ca3eef6294abefc6a8eade2f7197cd6dd537ed0decd0",
+      "files": [
+        "backend/internal/service/gateway_count_tokens.go",
+        "backend/internal/service/gateway_forward.go",
+        "backend/internal/service/gateway_rotated_token_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_forward.go",
+        "backend/internal/application/gateway/gateway_count_tokens.go",
+        "backend/internal/application/upstream/claude/claude_token_provider.go"
+      ],
+      "decision": "OAuth 与 setup-token 的 401 只读取已持久化的新凭据，沿用总重试预算最多重试一次。预算已耗尽时保护已轮换账号，不在转发链路刷新或写回凭据。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9704,
+      "merge_sha": "eb7d2ce2ccc09df5cda409c93680c591283a58e9",
+      "title": "Merge pull request #9704 from xcrong/fix/openai-auto-pause-disable-threshold",
+      "diff_sha256": "cfc8f327086cf55a78194166b7218f0a6b0c312594918e87d8f6b4837a326d04",
+      "files": [
+        "backend/internal/service/account_scheduling_threshold_eval.go",
+        "backend/internal/service/account_scheduling_threshold_eval_test.go",
+        "backend/internal/service/ratelimit_service_scheduling_threshold_test.go",
+        "frontend/src/components/account/EditAccountModal.vue",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts"
+      ],
+      "status": "reused",
+      "current_owners": [
+        "backend/internal/application/scheduler/openai_gateway_scheduling.go",
+        "frontend/src/features/admin-accounts/presentation/widgets/OpenAIQuotaPauseFields.vue"
+      ],
+      "decision": "本项目没有第二套平台阈值 evaluator，现有唯一 OpenAI 配额门已按窗口尊重 disabled 标志。复用实现并澄清双语提示，其他错误与限流门保持有效。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 8951,
+      "merge_sha": "75937fb3fa3c92c133182aab7b4c85eac8a6936f",
+      "title": "Merge pull request #8951 from wucm667/fix/issue-8949-zero-image-charge",
+      "diff_sha256": "cc85a4160dd18e5732a7cdbe819ddac376cfc6061ce10c6bb482084f3723e704",
+      "files": [
+        "backend/internal/service/openai_gateway_usage.go",
+        "backend/internal/service/openai_gateway_zero_image_billing_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_turn_billing.go",
+        "backend/internal/application/gateway/openai_gateway_usage.go"
+      ],
+      "decision": "实际零图且解析价卡为 image 时图片成本归零。显式 per_request、token、正常出图、搜索附加费与可靠结算保持，不修改通用缺省次数。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9700,
+      "merge_sha": "fadb5dc8fa0d8e31e79c11795b92ff2b59b6c1f7",
+      "title": "Merge pull request #9700 from r266-tech/feat/openai-first-output-switch-limit",
+      "diff_sha256": "b4fc034c8bc2135feece5afa17c59111614da22e0886de50d78573ee057b39d2",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/handler/openai_gateway_first_output_switch_limit_test.go",
+        "backend/internal/handler/openai_gateway_first_output_timeout_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "deploy/config.example.yaml"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/platform/config/config_gateway_types.go",
+        "backend/internal/transport/http/handler/openai_gateway_support.go"
+      ],
+      "decision": "新增 HTTP Responses 首输出前安全换号预算，默认 1、范围 1 至 3，零值配置回退 1。不扩大内容输出后的重放权限。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9693,
+      "merge_sha": "33914040ccd5b3b7fee3d19bb4b98d0f935c8d5c",
+      "title": "Merge pull request #9693 from DNAlec/fix/frontend-8k-image-usage",
+      "diff_sha256": "d4ba6e1ca0aefda1bb3161cd10f43e85f866db09f52dfc0f0e76ffed54d0a880",
+      "files": [
+        "frontend/src/utils/__tests__/imageUsage.spec.ts",
+        "frontend/src/utils/imageUsage.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/core/utils/imageUsage.ts"
+      ],
+      "decision": "补齐 8K 尺寸识别与分辨率分项，保留 mixed、尺寸来源与历史回退。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9688,
+      "merge_sha": "826e46bd02ad5dd15af856a0d44be3d386916256",
+      "title": "Merge pull request #9688 from songminger/fix/monitor-version-suffix-base-url",
+      "diff_sha256": "4bde776552c8bc90bd6d173ebec78af72d11e766506ca6eaa04cd9fd9d2c1095",
+      "files": [
+        "backend/internal/service/channel_monitor_checker.go",
+        "backend/internal/service/channel_monitor_endpoint_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/channelmonitor/channel_monitor_checker.go"
+      ],
+      "decision": "OpenAI 监控在版本后缀 base 下去掉重复 /v1，Anthropic messages 保留原路径语义与探测鉴权。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9680,
+      "merge_sha": "e98629523b1782225bb1a0d000599a28ea4034f9",
+      "title": "Merge pull request #9680 from tianxingyang/fix/commandcode-session-id",
+      "diff_sha256": "9e5225f0b47b45f7e34c47a05e97e4c4ed09adabfa6355a7c6c71b7d0dfb426e",
+      "files": [
+        "backend/internal/service/openai_opencode_session.go",
+        "backend/internal/service/openai_opencode_session_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_opencode_session.go"
+      ],
+      "decision": "仅官方 HTTPS Command Code 的 API-key 请求补齐可打印 ASCII 会话头。有效账号覆盖优先，其次客户端和现有会话信号，最后请求级 UUID；自定义中转保持。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9668,
+      "merge_sha": "3426644b7a6deee640868de87d5ce8c5bde98641",
+      "title": "Merge pull request #9668 from Memorial-coder/fix/9628-gemini-array-items",
+      "diff_sha256": "6603773d6b5a02ff60e2273cb2f683c85601dc6ee93a0a18a634e798b8c958b7",
+      "files": [
+        "backend/internal/service/gemini_messages_compat_service.go",
+        "backend/internal/service/gemini_messages_tool_schema_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/protocol/gemini_tool_schema.go"
+      ],
+      "decision": "在 schema 节点为 ARRAY 缺失或非法 items 补齐 STRING 项，数据值、默认值和同名用户属性保持原义。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9684,
+      "merge_sha": "3ee2ffa1da2013c04a007e53a9b713aadf93b51e",
+      "title": "Merge pull request #9684 from r266-tech/codex/responses-legacy-claude-reasoning",
+      "diff_sha256": "87f09ad0a6d0ff575e2abcd0b73e753777ec674614a65fed982c3e28e04d9336",
+      "files": [
+        "backend/internal/service/chat_completions_history_reasoning_test.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gateway_forward_as_responses.go",
+        "backend/internal/service/gemini_compat_thinking.go",
+        "backend/internal/service/openai_responses_ingress_compat.go"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/application/protocol/openai_legacy_responses.go",
+        "backend/internal/application/gateway/gateway_forward_as_responses.go"
+      ],
+      "decision": "按最终映射 Claude 模型清理 legacy messages 的可见历史推理。补齐继承候选遗漏的工具、tool_choice、reasoning、档位、上限和 prompt/commands；原生 input 优先并保留原始数字与字节。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9625,
+      "merge_sha": "dcecc079743cef742eb017407429bde13293f5d7",
+      "title": "Merge pull request #9625 from wucm667/fix/issue-9623-anthropic-rate-limit-recovery",
+      "diff_sha256": "17c0998b2b61a2cc445cd956f1a7aec7c069d20bf0dece51ba529311868926f1",
+      "files": [
+        "backend/internal/repository/account_repo.go",
+        "backend/internal/service/account_usage_service.go",
+        "backend/internal/service/ratelimit_fable_recovery_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/accounts/account_usage_recovery.go",
+        "backend/internal/application/accounts/account_usage_service.go",
+        "backend/internal/infrastructure/repository/account_repo_scheduling.go"
+      ],
+      "decision": "仅新鲜 OAuth usage 明确报告两个窗口均有效且未耗尽时恢复账号限流。SQL 比较观察到的 limited/reset 时间，防止旧读清除新代次，复用 outbox 与快照更新。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 8977,
+      "merge_sha": "89971aa628b380118985ddf9748d11fa4dd8e5ea",
+      "title": "Merge pull request #8977 from r266-tech/codex/gemini-grounding-query-billing",
+      "diff_sha256": "ebfe69f54e056330df0e308f796af7646d4c3de44a3954d201ec7d6fcceb8db4",
+      "files": [
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/gateway_usage_billing.go",
+        "backend/internal/service/gemini_image_output_accounting_test.go",
+        "backend/internal/service/gemini_messages_compat_service.go",
+        "backend/internal/service/gemini_messages_compat_service_test.go",
+        "backend/internal/service/gemini_native_grounding.go",
+        "backend/internal/service/gemini_native_grounding_billing_test.go",
+        "backend/internal/service/gemini_sse_line_limit_test.go",
+        "frontend/src/i18n/locales/en/admin/overview.ts",
+        "frontend/src/i18n/locales/zh/admin/overview.ts",
+        "frontend/src/views/admin/GroupsView.vue"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/application/upstream/gemini/gemini_native_grounding.go",
+        "backend/internal/application/upstream/gemini/gemini_native_forward.go",
+        "backend/internal/application/gateway/gateway_usage_billing.go",
+        "frontend/src/features/admin-groups/presentation/widgets/GroupEditorProviderFields.vue"
+      ],
+      "decision": "原生 Gemini 3 及以上文本响应按去重查询计搜索费，仅 Gemini 组显式正数单价启用。图像、冲突模型、countTokens、未配置及零价保持原计费。补齐表单、双语文案和严格数组类型检查，沿用原结算。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 7861,
+      "merge_sha": "b21fc9a1e15cc5be4a5bd7f3c6432e6ec42a68ba",
+      "title": "Merge pull request #7861 from wucm667/fix/issue-7858-chat-audio-input",
+      "diff_sha256": "584a1f482847c0c2407ccb9bc60b5fa68e565ce712b2cf36373740efebddd154",
+      "files": [
+        "backend/internal/handler/openai_chat_audio_validation_test.go",
+        "backend/internal/pkg/apicompat/chat_input_audio.go",
+        "backend/internal/pkg/apicompat/chat_input_audio_test.go",
+        "backend/internal/pkg/apicompat/chatcompletions_to_responses.go",
+        "backend/internal/pkg/apicompat/responses_to_anthropic_request.go",
+        "backend/internal/pkg/apicompat/types.go",
+        "backend/internal/service/antigravity_compat_model_mapping_boundary_test.go",
+        "backend/internal/service/antigravity_gateway_compat.go",
+        "backend/internal/service/chat_input_audio.go",
+        "backend/internal/service/chat_input_audio_test.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gemini_chat_completions_compat_service.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_gateway_chat_completions_anthropic_native.go",
+        "backend/internal/service/openai_gateway_grok_chat_bridge.go",
+        "backend/internal/service/token_refresh_pool_health_test.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/shared/apicompat/chat_input_audio.go",
+        "backend/internal/shared/apicompat/chat_input_audio_conversion.go",
+        "backend/internal/application/upstream/gemini/gemini_chat_completions_compat_service.go",
+        "backend/internal/application/upstream/antigravity/antigravity_gateway_compat.go"
+      ],
+      "decision": "支持的 Gemini 转换保留 MIME 与原 base64，歧义、非法或不支持的转换返回 400，原生 Chat 透传保持。Kimi 消息级 tools 解析避免自定义 Unmarshal 提升，普通无音频请求跳过重复扫描。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9655,
+      "merge_sha": "1964a377719a8f524a4801f548f63b1e6ffcd3b4",
+      "title": "Merge pull request #9655 from hansnow/fix/cache-ttl-override-badge",
+      "diff_sha256": "b078ac5b5a2f37f8cff280ac40d7bbcf722f2a1e2da5b417c018f55ed0d42fe8",
+      "files": [
+        "frontend/src/components/admin/usage/UsageTable.vue",
+        "frontend/src/components/admin/usage/__tests__/UsageTable.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-usage/presentation/widgets/UsageTable.vue"
+      ],
+      "decision": "R-1H/R-5m 标记按实际替换后的缓存写入档位显示，与 tooltip 数值一致。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9480,
+      "merge_sha": "0bd8c12ec586490e249d9b1614d5148e6023de07",
+      "title": "Merge pull request #9480 from Anankke/test/accounts-filter-teardown",
+      "diff_sha256": "3633fa4cbb81c6e9eb355e1f4476ed6e632cf32254a7cc67e6c2b269e68d9d4b",
+      "files": [
+        "frontend/src/views/admin/__tests__/AccountsView.selectAllResults.spec.ts"
+      ],
+      "status": "reused",
+      "current_owners": [
+        "frontend/src/features/admin-accounts/presentation/composables/accountSelection.ts",
+        "frontend/src/features/admin-accounts/__tests__/accountSelection.spec.ts"
+      ],
+      "decision": "上游旧页面测试树在本项目不存在。复用独立 selection owner、请求生命周期及现有定时器清理测试，不恢复旧页面架构。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9483,
+      "merge_sha": "f2cee3a5e829b93b3924595b789fe41c8a145238",
+      "title": "Merge pull request #9483 from Anankke/test/redis-fixture-pair",
+      "diff_sha256": "1c893bcb231fbc3181b003aa59e0cdd63acb5c18575e82eb90b3287325bef72e",
+      "files": [
+        "backend/internal/repository/integration_harness_test.go",
+        "backend/internal/server/routes/auth_rate_limit_integration_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/infrastructure/repository/integration_harness_test.go",
+        "backend/internal/testutil/rate_limit_redis.go"
+      ],
+      "decision": "仓储 Redis 先等 ready log 再检查内部监听，跳过早期外部 TCP 检查。认证已共用相同策略的 StartRateLimitRedis，仍要求最终 PING 成功。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9659,
+      "merge_sha": "a84b446b4fc713b3415cf7509d28ef8adcdf1713",
+      "title": "Merge pull request #9659 from Henglie/fix/multipart-quoted-filename-9412",
+      "diff_sha256": "976656f24463d453e2b0f89d478791758dec5bea236331a749707ca6659b0661",
+      "files": [
+        "backend/internal/pkg/requestmodel/conflict.go",
+        "backend/internal/pkg/requestmodel/conflict_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/requestmodel/conflict.go"
+      ],
+      "decision": "multipart 扫描忽略引号和转义文件名中的 name*，仍拒绝真实扩展字段参数，保留 filename* 和重复 model 校验。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9409,
+      "merge_sha": "bc353eb132507949033e7e3e227c47059e818133",
+      "title": "Merge pull request #9409 from LagrangeQ/fix/request-metadata-key-case",
+      "diff_sha256": "399dabc5a417d8278c8f65e7d4abcca96f603d0de86dd4d2ffde0e955d67b28b",
+      "files": [
+        "backend/internal/pkg/requestmodel/conflict.go",
+        "backend/internal/pkg/requestmodel/conflict_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/requestmodel/conflict.go"
+      ],
+      "decision": "顶层 metadata 自定义键精确比较大小写，user_id 继续折叠；受控协议字段、重复 model 和自由 schema 原规则保持。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9358,
+      "merge_sha": "c051573bdcdec3442b425425e28502434fbddd7d",
+      "title": "Merge pull request #9358 from debug-zhang/fix/9357-service-tier-intersection",
+      "diff_sha256": "20982a9a091c75921c8194098c6560bddd54fb3abad095f673d49898695191b3",
+      "files": [
+        "backend/internal/service/openai_codex_model_metadata.go",
+        "backend/internal/service/openai_codex_model_metadata_test.go"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/modules/modelcatalog/service_tiers.go",
+        "backend/internal/modules/modelcatalog/descriptor.go",
+        "backend/internal/application/gateway/openai_codex_service_tiers.go",
+        "backend/internal/application/gateway/openai_pinned_models.go"
+      ],
+      "decision": "补齐 service_tiers 有界验证与按 id 交集。保留首个候选的对象顺序，同质声明保留原字节，缺失或非法声明不扩权。本地与固定目录复用映射、显式路由和缓存，不新增逐请求 I/O。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9328,
+      "merge_sha": "16c405f78a146a35f2aa0a7c148cb75fceea3443",
+      "title": "Merge pull request #9328 from debug-zhang/fix/9325-tool-reference-rewrite",
+      "diff_sha256": "5427ba9012f121d7911f8cef1565871a28d8925059291ade93c4720f4e40b9b4",
+      "files": [
+        "backend/internal/service/gateway_tool_rewrite.go",
+        "backend/internal/service/gateway_tool_rewrite_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_tool_rewrite.go"
+      ],
+      "decision": "工具名改写同步处理 tool_result.content 数组中的 tool_reference.tool_name，保留普通正文、schema、非数组结果和未知工具。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9707,
+      "merge_sha": "9d8d3bb168bd39299ec57ebe7a5a23856c17f7c2",
+      "title": "Merge pull request #9707 from Anankke/fix/count-tokens-upstream-error",
+      "diff_sha256": "48c358710615b7e94458849c9c41333fb737891e2e26091f5c1a7d485804a3b1",
+      "files": [
+        "backend/internal/service/gateway_count_tokens.go",
+        "backend/internal/service/gateway_count_tokens_upstream_error_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_count_tokens.go"
+      ],
+      "decision": "count_tokens 请求相关 400 在无账号禁用、重试或规则拦截时保留结构化响应。管理员规则优先，账号和传输错误保留脱敏默认信息。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9644,
+      "merge_sha": "c12d3addb2580ba06e78b8827698282c77c77bae",
+      "title": "Merge pull request #9644 from Richyyyyyyyyy/codex/price-alias-resolution",
+      "diff_sha256": "da244464ec2c1ca5b0b4468d6dd99fdc5c17802f4cac9514193a981a2cea02ea",
+      "files": [
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/pricing_catalog_alias_test.go",
+        "backend/internal/service/pricing_service.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/billing/pricing_catalog_alias.go",
+        "backend/internal/application/billing/billing_service_pricing.go",
+        "backend/internal/application/billing/billing_service_policy.go"
+      ],
+      "decision": "加载时线性展开 alias_of，先目标覆盖再别名覆盖，保留独立价卡及显式零价，拒绝无价循环或缺失目标。最终价格身份只用于模型政策，不参与路由，组价和渠道价优先。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9646,
+      "merge_sha": "f0d71cd3b50f379bb092353261cf2e803c30123c",
+      "title": "Merge pull request #9646 from Richyyyyyyyyy/codex/gemini-offline-prices",
+      "diff_sha256": "1392f92678bc0aa637763d429bb02ad4f3856588f49b2fa7b819485876238ad8",
+      "files": [
+        "backend/internal/service/billing_service.go",
+        "backend/internal/service/gemini_offline_pricing_test.go",
+        "backend/internal/service/pricing_service.go",
+        "backend/resources/model-pricing/model_prices_and_context_window.json"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/application/billing/pricing_antigravity_aliases.go",
+        "backend/internal/application/billing/billing_service_fallback.go",
+        "backend/resources/model-pricing/model_prices_and_context_window.json"
+      ],
+      "decision": "复用已有 Neon/Flash-Lite 标准目录，补齐 Helium 卡、Flash-Lite priority 和精确 Antigravity 路由及 high/xhigh 档位查价。按官方页核对标准价，独立精确卡优先，不扩大未知前缀。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9403,
+      "merge_sha": "113a0d74985cc98c2bfd6866bfcbaa1dce833ac0",
+      "title": "Merge pull request #9403 from debug-zhang/fix/9396-stream-failed-error-message-passthrough",
+      "diff_sha256": "74f83d89fb7d1949c180e60ebd5d6d99566f687dace767a1721dc419eeb58b2d",
+      "files": [
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_gateway_stream_failed_message_test.go"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_stream_error_message.go",
+        "backend/internal/application/gateway/openai_gateway_stream_events.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough_stream.go"
+      ],
+      "decision": "已提交输出后按原始失败帧匹配规则，只改客户端消息副本。本站 SSE 事件及安全码保持，cyber/policy 和 passthrough_body 沿用原策略，运维保留原始脱敏诊断。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9673,
+      "merge_sha": "b7319d665736241b126d9da6f387d07c253f85e0",
+      "title": "Merge pull request #9673 from erywim/fix/gateway-openai-queue-sse-ping",
+      "diff_sha256": "be81c78f3b4f80aeb68937d8e71a46b565e3b7b0092d541ecc892ce0ea58c685",
+      "files": [
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_helper.go",
+        "backend/internal/handler/gateway_openai_queue_ping_test.go",
+        "backend/internal/handler/stream_error_event.go",
+        "backend/internal/handler/user_msg_queue_helper.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/transport/http/handler/gateway_helper.go",
+        "backend/internal/transport/http/handler/user_msg_queue_helper.go",
+        "backend/internal/transport/http/handler/stream_error_event.go"
+      ],
+      "decision": "OpenAI 兼容路由的并发和消息等待使用 SSE 注释心跳，Anthropic 保留 Claude ping。扣除心跳后维持安全换号和原协议错误结束。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9691,
+      "merge_sha": "6abfade191263e8822d1bd266237db8ea64233cc",
+      "title": "Merge pull request #9691 from r266-tech/fix/openai-stream-read-failover",
+      "diff_sha256": "f1dc02b8ba3c7f483f54dcd988ca092a089cf43e815ea0db38c73e73a6ee4440",
+      "files": [
+        "backend/internal/handler/openai_chat_stream_read_failover_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_stream_read_error.go",
+        "backend/internal/service/openai_stream_read_failover_test.go"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_stream_read_error.go",
+        "backend/internal/application/gateway/openai_gateway_chat_completions.go",
+        "backend/internal/application/gateway/openai_gateway_stream_downstream.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough_stream.go"
+      ],
+      "decision": "Chat 在内容前断流使用原有有界换号，只有心跳不算输出，耗尽保留稳定错误码。内容后仅记录脱敏故障并交接用量，不拼接另一账号内容，排除取消和本地行限额。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9675,
+      "merge_sha": "bd33ca7fe0fcdcd9920f3fe76255a334a7f7bf2d",
+      "title": "Merge pull request #9675 from huangcb01/fix/openai-usage-auto-refresh-loop",
+      "diff_sha256": "eacca1dae9c77885da1865a6386864185545e37b46db98bc1a8f3c2aa04c04d4",
+      "files": [
+        "backend/internal/service/account_usage_service.go",
+        "backend/internal/service/account_usage_service_test.go",
+        "frontend/src/components/account/AccountUsageCell.vue",
+        "frontend/src/components/account/__tests__/AccountUsageCell.spec.ts",
+        "frontend/src/views/admin/AccountsView.vue",
+        "frontend/src/views/admin/__tests__/AccountsView.lite.spec.ts"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/accounts/account_usage_service.go",
+        "frontend/src/features/admin-accounts/presentation/widgets/AccountUsageCell.vue"
+      ],
+      "decision": "前端已使用被动快照刷新，后台元数据变更不强制 probe，手动请求保持独立。服务端补齐 30 秒原子强制冷却和失败代次释放，维持普通 TTL 与缓存容量。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9694,
+      "merge_sha": "3d4639b92040aecc51b4357d215309e9692be180",
+      "title": "Merge pull request #9694 from DNAlec/fix/antigravity-stream-cumulative-usage",
+      "diff_sha256": "f126d89fd9923e05bc8fd783d30f4117f7f11e8b9a2cbacb82ac9e23a3c5618a",
+      "files": [
+        "backend/internal/pkg/antigravity/stream_transformer.go",
+        "backend/internal/service/antigravity_gateway_compat_stream.go",
+        "backend/internal/service/antigravity_gateway_streaming.go",
+        "backend/internal/service/antigravity_stream_usage_regression_test.go",
+        "backend/internal/service/gemini_messages_compat_service.go"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/application/protocol/gemini_compat_response.go",
+        "backend/internal/application/protocol/antigravity_gateway_streaming.go",
+        "backend/internal/application/upstream/antigravity/antigravity_gateway_compat_stream_session.go",
+        "backend/internal/application/upstream/antigravity/antigravity_gateway_stream_collect.go"
+      ],
+      "decision": "累计用量逐字段更新，缺失/null 保留，显式零可纠正。修复 response envelope 和 typed sink/终态 message_delta 覆盖，返回与结算使用一致计数。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9686,
+      "merge_sha": "3a5280e66f12175b5777bc5d3867d0d338eb2013",
+      "title": "Merge pull request #9686 from tzrj0/fix/shared-pool-opencode-model-discovery",
+      "diff_sha256": "a15fee83a1dadc3867f03fd7dc015b5a7057d14583dedf9c8aee55bc78cb88b3",
+      "files": [
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_models_test.go",
+        "backend/internal/service/gateway_service.go"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/application/gateway/gateway_model_catalog.go",
+        "backend/internal/transport/http/handler/gateway_handler_models.go"
+      ],
+      "decision": "共享简易模式目录与平台调度池一致，OpenCode 缺映射使用自身默认目录。组合目录保留单次分组快照与归属，缓存验证 shared 范围并保留失效、空集、媒体来源和白名单。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": null,
+      "merge_sha": "f7517abbe8d97c14fd3eb9aaef849963b304437a",
+      "title": "fix(apicompat): 将 Anthropic refusal 终止原因映射为 incomplete/content_filter (#9649, #6375)",
+      "diff_sha256": "a39d1b83feaf364aaa076b867b3542cc83ca56ba6822738c8eb06abcff54c8d6",
+      "files": [
+        "backend/internal/pkg/apicompat/anthropic_to_responses_response.go",
+        "backend/internal/pkg/apicompat/streaming_stop_reason_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/apicompat/anthropic_to_responses_response.go"
+      ],
+      "decision": "Anthropic refusal 的 JSON/SSE 终态统一为 incomplete/content_filter，空拒绝输出保留空数组，正文和用量保持。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。",
+      "referenced_issue_numbers": [
+        9649,
+        6375
+      ]
+    },
+    {
+      "pr": null,
+      "merge_sha": "1828347bb8a033f4275097049784b10efe92af6b",
+      "title": "fix(payment): 使用精确十进制比较 1 分钱容差并避免未履约订单计入对账恢复数 (#9521)",
+      "diff_sha256": "1464863ca460238df283f573841e35242b91e0f56113751cf69839a4f6a2b153",
+      "files": [
+        "backend/internal/service/payment_amounts.go",
+        "backend/internal/service/payment_fulfillment.go",
+        "backend/internal/service/payment_fulfillment_test.go",
+        "backend/internal/service/payment_order_lifecycle.go",
+        "backend/internal/service/payment_order_lifecycle_test.go",
+        "backend/internal/service/payment_refund.go",
+        "backend/internal/service/payment_resume_lookup.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/modules/payment/usecase/payment_amounts.go",
+        "backend/internal/modules/payment/usecase/payment_order_lifecycle.go",
+        "backend/internal/modules/payment/usecase/payment_resume_lookup.go"
+      ],
+      "decision": "法币与多小数币种容差使用精确 decimal 比较，拒绝 NaN/Inf。已收款未履约不计入恢复成功数，保留履约重试和退款事务。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。",
+      "referenced_issue_numbers": [
+        9521
+      ]
+    },
+    {
+      "pr": null,
+      "merge_sha": "fc7f69b0763a9d743dd5ddf2a9dfbec18cf3b238",
+      "title": "fix(antigravity): 支持裸 Gemini 4 模型按 XHIGH 思考档位解析到 -xhigh 变体 (#9170)",
+      "diff_sha256": "8190de25e73e85242bdd89c2f17322cf37ba20262494b4ae049f0ddb52ce4c56",
+      "files": [
+        "backend/internal/service/antigravity_gemini_thinking_variant.go",
+        "backend/internal/service/antigravity_gemini_thinking_variant_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/upstream/antigravity/antigravity_gemini_thinking_variant.go"
+      ],
+      "decision": "裸 Gemini 的显式 xhigh/max 选择 xhigh 变体，思考关闭和用户显式映射保持优先，复用原有降档顺序。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。",
+      "referenced_issue_numbers": [
+        9170
+      ]
+    },
+    {
+      "pr": null,
+      "merge_sha": "7ba395d95f34c389a747f75754d8dc82c132f537",
+      "title": "fix(admin): 新建分组拉取模型候选列表时合并已配置的可调度账号模型 (#9100)",
+      "diff_sha256": "2a2a74a218230b68cfa52b85cb472c5cd22a3fe5f6d7f468acf7500a8053df6f",
+      "files": [
+        "backend/internal/service/admin_group.go",
+        "backend/internal/service/admin_service_composite_group_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/admin/admin_group.go"
+      ],
+      "decision": "新建分组候选合并相同平台的可调度账号模型，组合平台读取候选合集；受限管理员不能从创建接口枚举越权账号。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。",
+      "referenced_issue_numbers": [
+        9100
+      ]
+    },
+    {
+      "pr": 9609,
+      "merge_sha": "f8da4d44ac6affa0d0c1166a91c9c64f35e3c9a3",
+      "title": "Merge pull request #9609 from superman2003/fix/payment-result-fulfillment",
+      "diff_sha256": "a5cb87340784c513a305462230d1207b053e348342939271575f5e6110ffdf74",
+      "files": [
+        "backend/internal/handler/payment_handler.go",
+        "backend/internal/handler/payment_handler_resume_test.go",
+        "frontend/src/views/user/PaymentResultView.vue",
+        "frontend/src/views/user/__tests__/PaymentResultView.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/transport/http/handler/payment_handler.go",
+        "frontend/src/features/billing/presentation/pages/PaymentResultPage.vue"
+      ],
+      "decision": "PAID/RECHARGING 继续有界轮询到账状态，只清理匹配订单恢复记录，卸载与迟到响应不重启任务，公开验证识别 RECHARGING 已收款。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9662,
+      "merge_sha": "58a2b013794e87ac8a8c47e78dc17212ec92ba0e",
+      "title": "Merge pull request #9662 from qitanda/fix/alpha-search-concurrency",
+      "diff_sha256": "19acfe7ccd2c6ff0e48cb41ed3693a1b042ab5fd7593b7e81716bf0da28a61e1",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/handler/alpha_search_limiter.go",
+        "backend/internal/handler/alpha_search_limiter_test.go",
+        "backend/internal/handler/openai_alpha_search.go",
+        "backend/internal/handler/openai_alpha_search_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "deploy/config.example.yaml"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/transport/http/handler/alpha_search_limiter.go",
+        "backend/internal/transport/http/handler/openai_alpha_search.go",
+        "backend/internal/platform/config/config_runtime_types.go"
+      ],
+      "decision": "Alpha Search 按用户每进程默认 3 活跃、6 排队、15 秒等待，0 可关闭。等待前不占通用槽位与余额，队满或超时 429，取消和重复释放正确清理，不新增上游重试。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9672,
+      "merge_sha": "e94571549e6d50e710b3f76741b0c858f7eeae2b",
+      "title": "Merge pull request #9672 from erywim/fix/openai-sticky-unsupported-side-model",
+      "diff_sha256": "2eb8af306ded8542fe6bd38dbc5a59a75ceaca4890803320390b9e2e0551f30e",
+      "files": [
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_sticky_preserve_test.go",
+        "backend/internal/service/composite_pool_attempt_policy_test.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_sticky_unsupported_model_test.go"
+      ],
+      "status": "adapted-corrected",
+      "current_owners": [
+        "backend/internal/application/scheduler/openai_account_scheduler.go",
+        "backend/internal/application/scheduler/openai_account_scheduler_sticky.go",
+        "backend/internal/application/gateway/openai_gateway_scheduling.go",
+        "backend/internal/transport/http/handler/openai_gateway_responses_scheduling.go"
+      ],
+      "decision": "健康粘性账号只因旁路模型不支持而溢出时保留原绑定，已抢槽与等待路径均向 handler 传递保留标记。原有故障排除、平台、能力、隐私及并发门保持。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    },
+    {
+      "pr": 9618,
+      "merge_sha": "5669c0e67ce0f38dbc25af166f516fc5519e3e2c",
+      "title": "Merge pull request #9618 from erywim/fix/openai-ws-invalid-encrypted-lineage-scope",
+      "diff_sha256": "9403017f1fdebc1569432afddb344b023e3164a52c76e53e8e8ed6bf69247610",
+      "files": [
+        "backend/internal/service/openai_encrypted_content_lineage.go",
+        "backend/internal/service/openai_encrypted_content_lineage_test.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_gateway_service_hotpath_test.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_forwarder_ingress_execution_scope_test.go",
+        "backend/internal/service/openai_ws_http_bridge.go",
+        "backend/internal/service/openai_ws_http_bridge_test.go",
+        "backend/internal/service/openai_ws_state_store.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_encrypted_content_lineage.go",
+        "backend/internal/application/openaiws/invalid_encrypted_lineage.go",
+        "backend/internal/application/gateway/openai_gateway_forward_http.go",
+        "backend/internal/application/gateway/openai_gateway_forward_ws.go",
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_relay.go",
+        "backend/internal/application/gateway/openai_ws_http_bridge.go"
+      ],
+      "decision": "明确条目仅标记匹配摘要，同组/API Key/目标账号共享；泛化错误按账号和显式会话线程隔离，无身份不跨请求记忆。error 暂存至 terminal，HTTP/WS 先精准剥离再至多一次全量恢复。逐摘要 TTL、范围/全局容量与 continuation 禁止恢复门保持，媒体和工具字节不重解码。",
+      "evidence": "README.md 记录验证矩阵；原始日志位于 artifacts/upstream-sync-20261225-fe81/logs，首次失败与最终结果分别保存。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "冻结净补丁、上述代码职责、协议/计费/调度边界或对应回归结果变化时重开。相同补丁与相同契约复用本决定。"
+    }
+  ],
+  "validation": {
+    "state": "passed",
+    "artifacts": "artifacts/upstream-sync-20261225-fe81",
+    "backend_unit": {
+      "status": "passed",
+      "unique_packages": 147,
+      "service_tests": 619,
+      "handler_tests": 912,
+      "shards": 2,
+      "log": "logs/backend-unit-serial.log"
+    },
+    "frontend": {
+      "status": "passed",
+      "files": 504,
+      "tests": 3132,
+      "additional_payment_tests": 5,
+      "focused_latest_tests": 21
+    },
+    "repository_integration": {
+      "status": "passed",
+      "log": "logs/repository-integration.log"
+    },
+    "rollout": {
+      "status": "passed",
+      "phases": [
+        4,
+        13,
+        21,
+        26,
+        30,
+        39
+      ],
+      "final_usage_and_dedup": 46,
+      "final_cost": 0.192,
+      "final_balance": 9.808,
+      "unsettled": 0,
+      "dead_letters": 0,
+      "migration_count": 350,
+      "migration_digest": "8c4dce4db64a6e56389fc578dfdfc3aa",
+      "source_git_sha": "6714b28126d7414c8b416d3eac3b79a1d1622a53",
+      "image_id": "sha256:4e042f9eb7a7e58c1c03f5de599b9892656fdc40ca3da2f376e628d2a33ce15a",
+      "matrix_log": "logs/rollout-final.log",
+      "capability_log": "logs/new-capabilities-final.log",
+      "remaining_concurrency_slots": 0
+    },
+    "dependency_audit": {
+      "status": "passed",
+      "low": 2,
+      "moderate": 3,
+      "high": 0,
+      "critical": 0
+    },
+    "validated_source_git_sha": "6714b28126d7414c8b416d3eac3b79a1d1622a53",
+    "production_inputs": {
+      "count": 4816,
+      "sha256": "b3c894e663405cb3039913a86d6ea6933c05ad816baf9794a340a93781c1feb2",
+      "recipe": "SHA-256 of sorted tracked backend, frontend, deploy and Dockerfile path/NUL/file-SHA256 rows, excluding Markdown and tests"
+    },
+    "backend_lint": {
+      "status": "passed",
+      "issues": 0,
+      "concurrency": 1,
+      "log": "logs/backend-lint-final-serial.log"
+    },
+    "backend_race": {
+      "status": "passed",
+      "packages": 6,
+      "log": "logs/backend-race-final-serial.log"
+    },
+    "docker_image": {
+      "status": "passed",
+      "platform": "linux/arm64",
+      "image_id": "sha256:4e042f9eb7a7e58c1c03f5de599b9892656fdc40ca3da2f376e628d2a33ce15a",
+      "source_git_sha": "6714b28126d7414c8b416d3eac3b79a1d1622a53",
+      "log": "logs/build-candidate-final.log"
+    },
+    "repository_checks": {
+      "status": "passed",
+      "docs": true,
+      "hygiene": true,
+      "frozen_patches": 40,
+      "upstream_ancestry": true
+    },
+    "ci_code_snapshot": {
+      "head_sha": "6714b28126d7414c8b416d3eac3b79a1d1622a53",
+      "ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414945",
+      "security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414932",
+      "docker_build": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414967",
+      "status": "passed"
+    },
+    "upstream_remote_last_checked": "5669c0e67ce0f38dbc25af166f516fc5519e3e2c"
+  },
+  "secondary_worktree_review": {
+    "source": "/Users/lin/.codex/worktrees/fa20/sub2api-no2api",
+    "baseline": "05ac300483c88e6bba7d8758a5c73f4236ec7ab1",
+    "snapshot_patch_sha256": "a856a2390e033cfc4cd629e51419f8a226781a916a7d90b0a383361494f01045",
+    "source_modified_by_this_task": false,
+    "conclusion": "Reused a stable snapshot, corrected missing capabilities and added independent validation before publication."
+  }
+}

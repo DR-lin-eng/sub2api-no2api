@@ -33,7 +33,7 @@ func StripEmptyTextBlocks(body []byte) []byte {
 	}
 
 	var messages []any
-	if err := json.Unmarshal(gatewayprotocol.SliceRawFromBody(body, msgsRes), &messages); err != nil {
+	if err := decodeOpenAIJSONUseNumber(gatewayprotocol.SliceRawFromBody(body, msgsRes), &messages); err != nil {
 		return body
 	}
 
@@ -112,7 +112,7 @@ func FilterThinkingBlocksInternal(body []byte, alwaysThinking bool) []byte {
 
 func FilterThinkingBlocksDecoded(body []byte, alwaysThinking bool) []byte {
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := decodeOpenAIJSONUseNumber(body, &req); err != nil {
 		return body
 	}
 

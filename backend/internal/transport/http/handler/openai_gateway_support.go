@@ -392,6 +392,10 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 	}
 
 	// 使用默认的错误映射
+	if failoverErr.StreamReadErrorCode != "" {
+		h.handleStreamingAwareErrorWithCode(c, http.StatusBadGateway, "upstream_error", failoverErr.StreamReadErrorCode, failoverErr.ClientMessage, streamStarted, true)
+		return
+	}
 	status, errType, errMsg := h.mapUpstreamError(statusCode)
 	h.handleStreamingAwareError(c, status, errType, errMsg, streamStarted)
 }
@@ -745,11 +749,15 @@ func openAIRequestAllowsFailoverReplay(c *gin.Context) bool {
 	return !failoverClientGone(c)
 }
 
-func openAIFirstOutputFailoverExhausted(failoverErr *domain.UpstreamFailoverError, switchCount *int) bool {
+func openAIFirstOutputFailoverExhausted(cfg *config.Config, failoverErr *domain.UpstreamFailoverError, switchCount *int) bool {
 	if failoverErr == nil || !failoverErr.SafeToFailoverAfterWrite || switchCount == nil {
 		return false
 	}
-	if *switchCount >= maxOpenAIFirstOutputTimeoutSwitches {
+	maxSwitches := maxOpenAIFirstOutputTimeoutSwitches
+	if cfg != nil && cfg.Gateway.OpenAIFirstOutputTimeoutMaxSwitches > 0 {
+		maxSwitches = cfg.Gateway.OpenAIFirstOutputTimeoutMaxSwitches
+	}
+	if *switchCount >= maxSwitches {
 		return true
 	}
 	*switchCount = *switchCount + 1

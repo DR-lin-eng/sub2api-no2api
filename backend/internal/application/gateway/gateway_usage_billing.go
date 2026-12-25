@@ -701,6 +701,15 @@ func (s *GatewayService) calculateRecordUsageCostWithPricing(
 		cost = s.calculateRecordUsageBaseCost(ctx, result, apiKey, billingModel, multiplier, imageMultiplier, pricingAt, opts, resolved)
 	}
 	cost = geminiupstream.AddGeminiCacheStorageCost(cost, result, billingModel, multiplier)
+	if result != nil && result.GeminiGroundingQueryCount > 0 && apiKey != nil && apiKey.Group != nil && apiKey.Group.Platform == domain.PlatformGemini && apiKey.Group.SearchPricePer1k != nil && *apiKey.Group.SearchPricePer1k > 0 {
+		search := s.billingService.CalculateSearchCost(result.GeminiGroundingQueryCount, apiKey.Group.SearchPricePer1k, multiplier)
+		if cost == nil {
+			cost = search
+		} else {
+			cost.TotalCost += search.TotalCost
+			cost.ActualCost += search.ActualCost
+		}
+	}
 	if cost == nil {
 		cost = &appbilling.CostBreakdown{}
 	}

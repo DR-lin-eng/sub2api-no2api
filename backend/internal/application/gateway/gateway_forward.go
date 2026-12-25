@@ -62,6 +62,34 @@ func (s *GatewayService) shouldFailoverUpstreamError(statusCode int) bool {
 	}
 }
 
+func (s *GatewayService) rotatedClaudeAccessToken(ctx context.Context, account *domain.Account, rejectedToken string) string {
+	if account == nil || account.Platform != domain.PlatformAnthropic || !account.IsOAuth() ||
+		s.accountRepo == nil || rejectedToken == "" || ctx.Err() != nil {
+		return ""
+	}
+	latest, err := s.accountRepo.GetByID(ctx, account.ID)
+	if err != nil {
+		slog.Warn("claude_oauth_401_reload_failed", "account_id", account.ID, "error", err)
+		return ""
+	}
+	if latest == nil || latest.Platform != domain.PlatformAnthropic || !latest.IsOAuth() ||
+		latest.Status != domain.StatusActive || !latest.Schedulable {
+		return ""
+	}
+	token := strings.TrimSpace(latest.GetCredential("access_token"))
+	if token == "" || token == rejectedToken {
+		return ""
+	}
+	if invalidator, ok := s.claudeTokenProvider.(interface {
+		InvalidateAccessToken(context.Context, *domain.Account) error
+	}); ok {
+		if err := invalidator.InvalidateAccessToken(ctx, latest); err != nil {
+			slog.Warn("claude_oauth_401_invalidate_cache_failed", "account_id", account.ID, "error", err)
+		}
+	}
+	return token
+}
+
 func retryBackoffDelay(attempt int) time.Duration {
 	// attempt 从 1 开始，表示第 attempt 次请求刚失败，需要等待后进行第 attempt+1 次请求。
 	if attempt <= 0 {
@@ -396,6 +424,8 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 	var resp *http.Response
 	lastWireBody := body
 	retryStart := time.Now()
+	retriedRotatedToken := false
+	checkedRotatedToken := false
 	for attempt := 1; attempt <= maxRetryAttempts; attempt++ {
 		// 构建上游请求（每次重试需要重新构建，因为请求体需要重新读取）
 		upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, reqStream)
@@ -416,6 +446,17 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 			return nil, s.handleUpstreamTransportError(ctx, c, account, err, domain.OpsUpstreamErrorEvent{
 				UpstreamURL: ops.SafeUpstreamURL(upstreamReq.URL.String()),
 			})
+		}
+
+		if resp.StatusCode == http.StatusUnauthorized && !retriedRotatedToken &&
+			attempt < maxRetryAttempts && time.Since(retryStart) < maxRetryElapsed {
+			checkedRotatedToken = true
+			if rotatedToken := s.rotatedClaudeAccessToken(ctx, account, token); rotatedToken != "" {
+				_ = resp.Body.Close()
+				token = rotatedToken
+				retriedRotatedToken = true
+				continue
+			}
 		}
 
 		if s.claudePolicyResponse(resp, account, reqModel) {
@@ -730,7 +771,12 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 		logger.LegacyPrintf("service.gateway", "[Forward] Upstream error (failover): Account=%d(%s) Status=%d RequestID=%s Body=%s",
 			account.ID, account.Name, resp.StatusCode, resp.Header.Get("x-request-id"), ops.TruncateString(string(respBody), 1000))
 
-		s.handleFailoverSideEffects(ctx, resp, account, reqModel)
+		skipFailoverSideEffects := resp.StatusCode == http.StatusUnauthorized &&
+			!retriedRotatedToken && !checkedRotatedToken &&
+			s.rotatedClaudeAccessToken(ctx, account, token) != ""
+		if !skipFailoverSideEffects {
+			s.handleFailoverSideEffects(ctx, resp, account, reqModel)
+		}
 		ops.AppendOpsUpstreamError(c, domain.OpsUpstreamErrorEvent{
 			Platform:           account.Platform,
 			AccountID:          account.ID,

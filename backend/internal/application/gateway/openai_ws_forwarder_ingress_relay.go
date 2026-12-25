@@ -64,10 +64,12 @@ type openAIWSIngressRelay struct {
 	bufferSemanticPreamble  bool
 	semanticPreamble        [][]byte
 	semanticPreambleBytes   int
+	lineage                 openAIInvalidEncryptedTurnTracker
 }
 
 func (p *openAIWSIngressPooledSession) sendAndRelay() (*domain.OpenAIForwardResult, error) {
 	relay := openAIWSIngressRelay{openAIWSIngressSession: p.openAIWSIngressSession, turn: p.turn, lease: p.lease, payload: p.current}
+	relay.lineage = openAIInvalidEncryptedTurnTracker{service: p.service, c: p.c, account: p.account, session: p.sessionHash}
 	if p.account.IsOpenAI() {
 		relay.toolHistory = &p.toolHistory
 	}
@@ -97,6 +99,12 @@ func (r *openAIWSIngressRelay) sendRequest() error {
 	if err != nil {
 		return openaiws.WrapOpenAIWSIngressTurnError("normalize_input", err, false)
 	}
+	if r.account.IsOpenAI() && r.service.invalidEncryptedLineage.Load() != nil {
+		scope := invalidEncryptedScopeForSession(r.c, r.account, r.sessionHash, upstreamPayload)
+		upstreamPayload = r.service.stripKnownInvalidEncrypted(r.c, r.account, upstreamPayload, scope)
+		r.lineage.scope = scope
+	}
+	r.lineage.payload = upstreamPayload
 	if err := checkOpenAIDispatch(r.ctx); err != nil {
 		return err
 	}
@@ -148,6 +156,7 @@ func (r *openAIWSIngressRelay) prepareResponse() {
 }
 
 func (r *openAIWSIngressRelay) readResponse() (*domain.OpenAIForwardResult, error) {
+	defer r.lineage.flush()
 	for {
 		upstreamMessage, readErr := r.lease.ReadMessageWithContextTimeout(r.ctx, r.service.openAIWSReadTimeout())
 		if readErr != nil {
@@ -172,6 +181,9 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*domain.OpenA
 	}
 
 	eventType, eventResponseID, _ := openaiws.ParseOpenAIWSEventEnvelope(upstreamMessage)
+	if r.account.IsOpenAI() && (eventType == "error" || eventType == "response.failed") {
+		r.lineage.observe(upstreamMessage)
+	}
 	if !r.wroteDownstream && !r.clientDisconnected && r.hasFunctionCallOutput &&
 		(eventType == "error" || eventType == "response.failed" || eventType == "") &&
 		!isOpenAIWorkspaceIPEvent(r.account, upstreamMessage) && openAIToolResultRetryAllowed(r.c, r.account) && openAIToolResultTransientFailure(upstreamMessage) &&

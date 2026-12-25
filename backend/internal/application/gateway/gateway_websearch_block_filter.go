@@ -59,7 +59,7 @@ func FilterWebSearchHistoryBlocks(body []byte, mappedModel string) []byte {
 	}
 
 	var messages []any
-	if err := json.Unmarshal(gatewayprotocol.SliceRawFromBody(body, msgsRes), &messages); err != nil {
+	if err := decodeOpenAIJSONUseNumber(gatewayprotocol.SliceRawFromBody(body, msgsRes), &messages); err != nil {
 		return body
 	}
 

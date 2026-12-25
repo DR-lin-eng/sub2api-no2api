@@ -72,15 +72,18 @@ func (s *AntigravityGatewayService) ForwardAsChatCompletions(
 	}
 
 	var request apicompat.ChatCompletionsRequest
-	if jsonx.Unmarshal(body, &request) != nil {
+	if apicompat.DecodeChatCompletionsRequest(body, &request) != nil {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 	}
 	if strings.TrimSpace(request.Model) == "" {
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
 	}
 
-	responsesRequest, err := gatewayprotocol.ChatCompletionsToResponses(gatewayprotocol.SettingServiceConfig(s.settingService), &request)
+	responsesRequest, err := apicompat.ChatCompletionsToResponsesForGeminiWithMinOutputTokens(&request, gatewayprotocol.ConfiguredMinOutputTokens(gatewayprotocol.SettingServiceConfig(s.settingService)))
 	if err != nil {
+		if gatewayprotocol.WriteChatInputAudioValidationError(c, err) {
+			return nil, err
+		}
 		return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 	}
 	claudeRequest, err := ConvertAntigravityCompatResponsesToAnthropic(responsesRequest)
@@ -92,6 +95,15 @@ func (s *AntigravityGatewayService) ForwardAsChatCompletions(
 	claudeBody, err := jsonx.Marshal(claudeRequest)
 	if err != nil {
 		return nil, fmt.Errorf("marshal anthropic request: %w", err)
+	}
+	mappedModel := s.getMappedModelForThinkingLevel(account, request.Model, geminiThinkingLevelFromClaudeBody(claudeBody, (*antigravity.ThinkingConfig)(claudeRequest.Thinking)))
+	if !strings.HasPrefix(strings.ToLower(mappedModel), "gemini-") {
+		if _, err := apicompat.ChatCompletionsToResponses(&request); err != nil {
+			if gatewayprotocol.WriteChatInputAudioValidationError(c, err) {
+				return nil, err
+			}
+			return nil, s.writeAntigravityCompatError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		}
 	}
 
 	return s.forwardAntigravityCompat(ctx, c, account, antigravityCompatRequest{

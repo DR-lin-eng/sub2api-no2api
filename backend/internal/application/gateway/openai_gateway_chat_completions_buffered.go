@@ -162,5 +162,7 @@ func (s *OpenAIGatewayService) newOpenAICompatBufferedReadFailoverError(
 	// Keep the stable code in the replay envelope so exhausted failover and
 	// error-passthrough rules can still distinguish transport interruptions.
 	failoverErr.ResponseBody = payload
+	failoverErr.StreamReadErrorCode = code
+	failoverErr.ClientMessage = message
 	return failoverErr
 }

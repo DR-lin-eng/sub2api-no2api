@@ -801,7 +801,7 @@ export default {
 	  autoPauseThresholdHint: 'Leave empty or set 0 to use the global default threshold (configured in Ops settings); set a value to override the global default. Reaching the threshold only skips the account during scheduling and does not modify schedulable.',
 	  autoPause5hDisabled: 'Disable 5h auto-pause',
 	  autoPause7dDisabled: 'Disable 7d auto-pause',
-	  autoPauseDisabledHint: 'When enabled, this account is never auto-paused (even if a global default threshold is configured).',
+	  autoPauseDisabledHint: 'When enabled, this account is exempt from automatic pausing for the corresponding 5h or 7d usage window. Other rate limits and account errors remain effective.',
       // Quota control (Anthropic OAuth/SetupToken only)
       quotaControl,
       affinityNoClients: 'No affinity clients',

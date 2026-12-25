@@ -7,6 +7,28 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+func paymentAmountDiffExceedsTolerance(actual, expected float64, currency string) bool {
+	if math.IsNaN(actual) || math.IsInf(actual, 0) || math.IsNaN(expected) || math.IsInf(expected, 0) {
+		return true
+	}
+	return decimal.NewFromFloat(actual).Sub(decimal.NewFromFloat(expected)).Abs().GreaterThan(paymentAmountToleranceDecimal(currency))
+}
+
+func paymentAmountExceedsByMoreThanTolerance(amount, limit float64, currency string) bool {
+	if math.IsNaN(amount) || math.IsInf(amount, 0) || math.IsNaN(limit) || math.IsInf(limit, 0) {
+		return true
+	}
+	return decimal.NewFromFloat(amount).Sub(decimal.NewFromFloat(limit)).GreaterThan(paymentAmountToleranceDecimal(currency))
+}
+
+func paymentAmountToleranceDecimal(currency string) decimal.Decimal {
+	minorUnit := payment.CurrencyMinorUnit(currency)
+	if minorUnit <= 2 {
+		return decimal.NewFromFloat(amountToleranceCNY)
+	}
+	return decimal.New(5, -int32(minorUnit+1))
+}
+
 const defaultBalanceRechargeMultiplier = 1.0
 
 func normalizeBalanceRechargeMultiplier(multiplier float64) float64 {
@@ -37,7 +59,7 @@ func calculateGatewayRefundAmount(orderAmount, payAmount, refundAmount float64, 
 		return 0
 	}
 	fractionDigits := int32(payment.CurrencyMaxFractionDigits(currency))
-	if math.Abs(refundAmount-orderAmount) <= paymentAmountToleranceForCurrency(currency) {
+	if !paymentAmountDiffExceedsTolerance(refundAmount, orderAmount, currency) {
 		return decimal.NewFromFloat(payAmount).Round(fractionDigits).InexactFloat64()
 	}
 	return decimal.NewFromFloat(payAmount).

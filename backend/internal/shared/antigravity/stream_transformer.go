@@ -49,6 +49,7 @@ type StreamingProcessor struct {
 	reasoningTokens   *int
 	cacheReadTokens   int
 	imageOutputTokens int
+	overrideUsage     *ClaudeUsage
 
 	promptBlocked bool
 	// visibleContent 表示已开始过 text 或 tool_use 块（思考块不算）。
@@ -75,6 +76,15 @@ func (p *StreamingProcessor) SetThinkingSignaturePrefix(prefix string) {
 // block is emitted to carry them. Thinking and tool_use signatures are kept.
 func (p *StreamingProcessor) SetDropTextSignatures(drop bool) {
 	p.dropTextSignatures = drop
+}
+
+func (p *StreamingProcessor) OverrideUsage(u ClaudeUsage) {
+	copyUsage := u
+	p.overrideUsage = &copyUsage
+	p.inputTokens = u.InputTokens
+	p.outputTokens = u.OutputTokens
+	p.cacheReadTokens = u.CacheReadInputTokens
+	p.imageOutputTokens = u.ImageOutputTokens
 }
 
 // SetUsageMapHook sets an optional hook that modifies usage maps before they are emitted.
@@ -225,6 +235,10 @@ func (p *StreamingProcessor) Finish() ([]byte, *ClaudeUsage) {
 		ReasoningTokens:      p.reasoningTokens,
 		CacheReadInputTokens: p.cacheReadTokens,
 		ImageOutputTokens:    p.imageOutputTokens,
+	}
+	if p.overrideUsage != nil {
+		copyUsage := *p.overrideUsage
+		usage = &copyUsage
 	}
 
 	if !p.messageStartSent {
@@ -616,6 +630,9 @@ func (p *StreamingProcessor) emitFinish(finishReason string) []byte {
 		ReasoningTokens:      p.reasoningTokens,
 		CacheReadInputTokens: p.cacheReadTokens,
 		ImageOutputTokens:    p.imageOutputTokens,
+	}
+	if p.overrideUsage != nil {
+		usage = *p.overrideUsage
 	}
 
 	var usageValue any = usage

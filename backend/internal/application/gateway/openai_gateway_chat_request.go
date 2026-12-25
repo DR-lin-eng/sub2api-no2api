@@ -11,17 +11,18 @@ import (
 )
 
 func parseChatRequestForBridge(body []byte, platform string, req *apicompat.ChatCompletionsRequest) error {
+	if err := apicompat.DecodeChatCompletionsRequest(body, req); err != nil {
+		return err
+	}
 	if platform != domain.PlatformKimi {
-		return jsonx.Unmarshal(body, req)
+		return nil
 	}
 	var wire struct {
-		*apicompat.ChatCompletionsRequest
 		Messages []struct {
 			apicompat.ChatMessage
 			Tools json.RawMessage `json:"tools"`
 		} `json:"messages"`
 	}
-	wire.ChatCompletionsRequest = req
 	if err := jsonx.Unmarshal(body, &wire); err != nil {
 		return err
 	}

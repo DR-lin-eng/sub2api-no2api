@@ -348,6 +348,9 @@ func (f *openAIResponsesStream) handleScanErr(scanErr error) (*openaiStreamingRe
 		return f.resultWithUsage(), fmt.Errorf("stream usage incomplete after disconnect: %w", scanErr), true
 	}
 	f.service.recordOpenAIProxyStreamDisconnect(f.account, scanErr, f.upstreamRequestID, f.startTime)
+	if !f.sawFailedEvent {
+		f.service.recordOpenAIStreamReadErrorAfterOutput(f.c, f.account, false, f.upstreamRequestID, scanErr)
+	}
 	if f.stageFirstOutput && f.event.inProgress {
 		f.completeGuardedEvent(true)
 	} else {

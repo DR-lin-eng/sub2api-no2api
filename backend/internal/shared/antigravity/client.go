@@ -3,15 +3,18 @@ package antigravity
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httpbody"
@@ -19,6 +22,11 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/proxyutil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/servertiming"
 )
+
+var streamRequestGzipWriters = sync.Pool{New: func() any {
+	writer, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+	return writer
+}}
 
 // ForbiddenError 表示上游返回 403 Forbidden
 type ForbiddenError struct {
@@ -37,6 +45,23 @@ func NewAPIRequestWithURL(ctx context.Context, baseURL, action, accessToken stri
 	isStream := action == "streamGenerateContent"
 	if isStream {
 		apiURL += "?alt=sse"
+		var compressed bytes.Buffer
+		writer, ok := streamRequestGzipWriters.Get().(*gzip.Writer)
+		if !ok || writer == nil {
+			return nil, fmt.Errorf("invalid Antigravity gzip writer")
+		}
+		writer.Reset(&compressed)
+		_, writeErr := writer.Write(body)
+		closeErr := writer.Close()
+		writer.Reset(io.Discard)
+		streamRequestGzipWriters.Put(writer)
+		if writeErr != nil {
+			return nil, fmt.Errorf("compress antigravity stream request: %w", writeErr)
+		}
+		if closeErr != nil {
+			return nil, fmt.Errorf("close antigravity stream request: %w", closeErr)
+		}
+		body = compressed.Bytes()
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(body))
@@ -48,6 +73,9 @@ func NewAPIRequestWithURL(ctx context.Context, baseURL, action, accessToken stri
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("User-Agent", GetUserAgentForContext(ctx))
+	if isStream {
+		req.Header.Set("Content-Encoding", "gzip")
+	}
 
 	return req, nil
 }

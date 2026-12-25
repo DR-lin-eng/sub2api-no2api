@@ -28,12 +28,14 @@ func geminiThinkingLevelFromBody(body []byte) string {
 	}
 	tc := gjson.GetBytes(body, "generationConfig.thinkingConfig")
 	switch strings.ToLower(strings.TrimSpace(tc.Get("thinkingLevel").String())) {
-	case "low":
+	case "minimal", "low":
 		return "low"
 	case "medium":
 		return "medium"
 	case "high":
 		return "high"
+	case "xhigh", "max":
+		return "xhigh"
 	}
 	rawBudget := tc.Get("thinkingBudget")
 	if rawBudget.Type != gjson.Number {
@@ -56,7 +58,14 @@ func geminiThinkingLevelFromBody(body []byte) string {
 // OpenAI Responses / Chat Completions 在 effort=low/minimal/none 时可能只写 output_config.effort 而不写 thinking，
 // 优先读取显式 effort 可避免裸 Gemini 模型被默认归入 high 变体。
 func geminiThinkingLevelFromClaudeBody(claudeBody []byte, thinking *antigravity.ThinkingConfig) string {
-	switch gatewayprotocol.ParseClaudeThinkingIntent(claudeBody).Tier {
+	intent := gatewayprotocol.ParseClaudeThinkingIntent(claudeBody)
+	if intent.ThinkingType != "disabled" {
+		switch strings.ToLower(strings.TrimSpace(gjson.GetBytes(claudeBody, "output_config.effort").String())) {
+		case "xhigh", "max":
+			return "xhigh"
+		}
+	}
+	switch intent.Tier {
 	case "minimal", "low":
 		return "low"
 	case "medium":

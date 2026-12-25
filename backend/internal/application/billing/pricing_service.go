@@ -177,6 +177,7 @@ var (
 // LiteLLMModelPricing LiteLLM价格数据结构
 // 只保留我们需要的字段，使用指针来处理可能缺失的值
 type LiteLLMModelPricing struct {
+	aliasTarget                         string
 	CacheReadInputImageTokenCost        float64 `json:"cache_read_input_image_token_cost"`
 	InputCostPerToken                   float64 `json:"input_cost_per_token"`
 	InputCostPerTokenPriority           float64 `json:"input_cost_per_token_priority"`
@@ -216,6 +217,7 @@ type PricingRemoteClient interface {
 
 // LiteLLMRawEntry 用于解析原始JSON数据
 type LiteLLMRawEntry struct {
+	AliasOf                             string   `json:"alias_of,omitempty"`
 	CacheReadInputImageTokenCost        *float64 `json:"cache_read_input_image_token_cost"`
 	InputCostPerToken                   *float64 `json:"input_cost_per_token"`
 	InputCostPerTokenPriority           *float64 `json:"input_cost_per_token_priority"`
@@ -529,7 +531,7 @@ func (s *PricingService) parsePricingDataWithOverrides(body []byte, overrides ma
 	if precorrect {
 		s.precorrectOverriddenCatalogEntries(rawData, overrides)
 	}
-	rawData, priceOverrides := applyPricingOverrides(rawData, overrides)
+	priceOverrides, aliasTargets := resolvePricingAliases(rawData, overrides)
 	deriveLongContext := s != nil && s.cfg != nil && s.cfg.Pricing.DeriveLongContextFromCatalog
 
 	result := make(map[string]*LiteLLMModelPricing)
@@ -555,6 +557,7 @@ func (s *PricingService) parsePricingDataWithOverrides(body []byte, overrides ma
 		}
 
 		pricing := &LiteLLMModelPricing{
+			aliasTarget:           aliasTargets[modelName],
 			priceOverrides:        priceOverrides[modelName],
 			LiteLLMProvider:       entry.LiteLLMProvider,
 			Mode:                  entry.Mode,
@@ -853,6 +856,9 @@ func (s *PricingService) buildModelLookupCandidates(modelLower string) []string 
 		candidates = append([]string{normalized}, candidates...)
 	}
 
+	if base := geminiRoutePriceModel(normalized); base != "" {
+		candidates = append(candidates, base)
+	}
 	seen := make(map[string]struct{}, len(candidates))
 	out := make([]string, 0, len(candidates))
 	for _, c := range candidates {

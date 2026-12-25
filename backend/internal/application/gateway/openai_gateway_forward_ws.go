@@ -7,6 +7,7 @@ import (
 	"time"
 
 	openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/gin-gonic/gin"
@@ -41,6 +42,8 @@ func (s *OpenAIGatewayService) forwardOpenAIResponsesWS(ctx context.Context, c *
 	agentTaskRecoveryTried := false
 	wsPrevResponseRecoveryTried := false
 	wsInvalidEncryptedContentRecoveryTried := false
+	wsInvalidEncryptedTargetedRetried := false
+	lineageAttemptBody := p.body
 	wsAuthRecoveryTried := false
 	recoverPrevResponseNotFound := func(attempt int) bool {
 		if codexContinuationRecoveryForbidden(c) {
@@ -77,14 +80,23 @@ func (s *OpenAIGatewayService) forwardOpenAIResponsesWS(ctx context.Context, c *
 		)
 		return true
 	}
-	recoverInvalidEncryptedContent := func(attempt int) bool {
+	recoverInvalidEncryptedContent := func(attempt int, errMessage string) bool {
 		if codexContinuationRecoveryForbidden(c) {
 			return false
 		}
 		if wsInvalidEncryptedContentRecoveryTried {
 			return false
 		}
-		removedReasoningItems := trimOpenAIEncryptedReasoningItems(wsReqBody)
+		invalidDigests, targeted := collectOpenAIEncryptedContentDigestsForErrorRaw(lineageAttemptBody, errMessage)
+		s.markInvalidEncrypted(invalidEncryptedScope(c, account, p.lineageOriginalBody), invalidDigests, targeted)
+		removedReasoningItems, usedTargetedStrip := false, false
+		if targeted && !wsInvalidEncryptedTargetedRetried {
+			removedReasoningItems = stripOpenAIInvalidEncryptedContentItems(wsReqBody, openAIEncryptedDigestSet(invalidDigests)) > 0
+			usedTargetedStrip = removedReasoningItems
+		}
+		if !removedReasoningItems {
+			removedReasoningItems = trimOpenAIEncryptedReasoningItems(wsReqBody)
+		}
 		if !removedReasoningItems {
 			openaiws.LogOpenAIWSModeInfo(
 				"reconnect_invalid_encrypted_content_recovery_skip account_id=%d attempt=%d reason=missing_encrypted_reasoning_items",
@@ -98,7 +110,14 @@ func (s *OpenAIGatewayService) forwardOpenAIResponsesWS(ctx context.Context, c *
 		if previousResponseID != "" && !hasFunctionCallOutput {
 			delete(wsReqBody, "previous_response_id")
 		}
-		wsInvalidEncryptedContentRecoveryTried = true
+		if usedTargetedStrip {
+			wsInvalidEncryptedTargetedRetried = true
+			if next, marshalErr := gatewayprotocol.MarshalOpenAIUpstreamJSON(wsReqBody); marshalErr == nil {
+				lineageAttemptBody = next
+			}
+		} else {
+			wsInvalidEncryptedContentRecoveryTried = true
+		}
 		openaiws.LogOpenAIWSModeInfo(
 			"reconnect_invalid_encrypted_content_recovery account_id=%d attempt=%d action=drop_encrypted_reasoning_items retry=1 previous_response_id_present=%v previous_response_id=%s previous_response_id_kind=%s has_function_call_output=%v dropped_previous_response_id=%v",
 			account.ID,
@@ -200,7 +219,7 @@ wsRetryLoop:
 		if reason == "previous_response_not_found" && recoverPrevResponseNotFound(attempt) {
 			continue
 		}
-		if reason == "invalid_encrypted_content" && recoverInvalidEncryptedContent(attempt) {
+		if reason == "invalid_encrypted_content" && recoverInvalidEncryptedContent(attempt, wsErr.Error()) {
 			continue
 		}
 		if retryable && attempt < maxAttempts {

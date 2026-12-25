@@ -31,11 +31,14 @@ func standardFastTurns(result *domain.OpenAIForwardResult, key *domain.APIKey, a
 func (s *OpenAIGatewayService) calculateResultTokenCost(
 	ctx context.Context, result *domain.OpenAIForwardResult, key *domain.APIKey, model string, multiplier float64, image *float64, tokens domain.UsageTokens, tier, effort string, longEnabled, exempt bool, resolved *domain.ResolvedPricing,
 ) (*appbilling.CostBreakdown, *domain.ResolvedPricing, error) {
-	if result == nil || len(result.TurnUsages) == 0 {
-		return s.calculateOpenAIRecordUsageTokenCost(ctx, key, model, multiplier, image, tokens, tier, effort, longEnabled, exempt, resolved)
-	}
 	if resolved == nil && s.resolver != nil && key.Group != nil {
 		resolved = s.resolver.Resolve(ctx, domain.PricingInput{Model: model, GroupID: &key.Group.ID, Group: key.Group})
+	}
+	if result != nil && result.ImageCount == 0 && resolved != nil && resolved.Mode == domain.BillingModeImage {
+		return &appbilling.CostBreakdown{BillingMode: string(domain.BillingModeImage)}, resolved, nil
+	}
+	if result == nil || len(result.TurnUsages) == 0 {
+		return s.calculateOpenAIRecordUsageTokenCost(ctx, key, model, multiplier, image, tokens, tier, effort, longEnabled, exempt, resolved)
 	}
 	// Per-request prices are applied once using the largest input window.
 	once := resolved != nil && resolved.Mode != "" && resolved.Mode != domain.BillingModeToken

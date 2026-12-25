@@ -11,6 +11,11 @@ const verifyOrder = vi.hoisted(() => vi.fn())
 const verifyOrderPublic = vi.hoisted(() => vi.fn())
 const resolveOrderPublicByResumeToken = vi.hoisted(() => vi.fn())
 const refreshUserMock = vi.hoisted(() => vi.fn())
+const fetchActiveSubscriptions = vi.hoisted(() => vi.fn())
+
+vi.mock('@/features/subscriptions/subscriptionStore', () => ({
+  useSubscriptionStore: () => ({ fetchActiveSubscriptions }),
+}))
 
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
@@ -40,6 +45,7 @@ vi.mock('@/features/billing/presentation/stores/paymentStore', () => ({
 vi.mock('@/features/auth', () => ({
   useAuthStore: () => ({
     refreshUser: refreshUserMock,
+    isAuthenticated: true,
   }),
 }))
 
@@ -99,6 +105,7 @@ describe('PaymentResultView', () => {
     verifyOrderPublic.mockReset()
     resolveOrderPublicByResumeToken.mockReset()
     refreshUserMock.mockReset().mockResolvedValue(undefined)
+    fetchActiveSubscriptions.mockReset().mockResolvedValue(undefined)
     window.localStorage.clear()
   })
 
@@ -540,5 +547,64 @@ describe('PaymentResultView', () => {
 
     expect(wrapper.text()).toContain('payment.methods.alipay')
     expect(wrapper.text()).not.toContain('payment.methods.alipay_direct')
+  })
+
+  it.each(['PAID', 'RECHARGING'])('keeps checking %s until balance fulfillment completes', async (status) => {
+    vi.useFakeTimers()
+    routeState.query = { resume_token: 'fulfillment' }
+    resolveOrderPublicByResumeToken
+      .mockResolvedValueOnce({ data: orderFactory(status) })
+      .mockResolvedValueOnce({ data: orderFactory('COMPLETED') })
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    expect(refreshUserMock).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(refreshUserMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(resolveOrderPublicByResumeToken).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('refreshes subscriptions once fulfillment completes', async () => {
+    vi.useFakeTimers()
+    routeState.query = { resume_token: 'subscription-fulfillment' }
+    resolveOrderPublicByResumeToken
+      .mockResolvedValueOnce({ data: { ...orderFactory('PAID'), order_type: 'subscription' } })
+      .mockResolvedValueOnce({ data: { ...orderFactory('COMPLETED'), order_type: 'subscription' } })
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(fetchActiveSubscriptions).toHaveBeenCalledExactlyOnceWith(true)
+    expect(refreshUserMock).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('preserves a newer recovery record when an older result finishes', async () => {
+    vi.useFakeTimers()
+    routeState.query = { resume_token: 'old-order' }
+    window.localStorage.setItem(PAYMENT_RECOVERY_STORAGE_KEY, JSON.stringify(recoverySnapshotFactory('old-order')))
+    let resolveResult!: (value: unknown) => void
+    resolveOrderPublicByResumeToken.mockImplementationOnce(() => new Promise((resolve) => { resolveResult = resolve }))
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    const newer = { ...recoverySnapshotFactory('new-order'), orderId: 99 }
+    window.localStorage.setItem(PAYMENT_RECOVERY_STORAGE_KEY, JSON.stringify(newer))
+    resolveResult({ data: orderFactory('COMPLETED') })
+    await flushPromises()
+    expect(JSON.parse(window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY)!)).toEqual(newer)
+    wrapper.unmount()
+  })
+
+  it('does not schedule another status request after unmount', async () => {
+    vi.useFakeTimers()
+    routeState.query = { resume_token: 'unmounted-order' }
+    resolveOrderPublicByResumeToken.mockResolvedValue({ data: orderFactory('PAID') })
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(resolveOrderPublicByResumeToken).toHaveBeenCalledTimes(1)
   })
 })

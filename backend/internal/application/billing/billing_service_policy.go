@@ -60,6 +60,9 @@ func deepseekPeakMultiplierAt(now time.Time) float64 {
 
 // DeepSeek Pro retains its Pro card at every date; peak pricing is applied separately.
 func (s *BillingService) applyModelSpecificPricingPolicyEx(model string, pricing *domain.ModelPricing, forceDeepSeekRates bool, pricingAt time.Time) *domain.ModelPricing {
+	if forceDeepSeekRates && pricing != nil && pricing.CatalogAliasTarget != "" {
+		model = pricing.CatalogAliasTarget
+	}
 	if pricing == nil {
 		return nil
 	}

@@ -66,6 +66,9 @@ func (s *DefaultOpenAIAccountScheduler) SelectBySessionHash(
 		}
 		return nil, 0, nil
 	}
+	if s.shouldPreserveUnsupportedSticky(ctx, account, req) {
+		return nil, accountID, nil
+	}
 	if !s.IsAccountRequestCompatible(ctx, account, req) ||
 		!AccountSupportsOpenAICapabilities(account, req.RequiredCapability, req.RequiredImageCapability) {
 		return nil, 0, nil
@@ -76,7 +79,14 @@ func (s *DefaultOpenAIAccountScheduler) SelectBySessionHash(
 		}
 		return nil, 0, nil
 	}
+	original := account
 	account = s.service.RecheckSelectedOpenAIAccountFromDB(ctx, account, req.GroupID, req.Platform, req.RequestedModel, req.RequireCompact, req.RequiredCapability)
+	if account == nil && req.RequestedModel != "" {
+		latest := s.service.RecheckSelectedOpenAIAccountFromDB(ctx, original, req.GroupID, req.Platform, "", req.RequireCompact, req.RequiredCapability)
+		if s.shouldPreserveUnsupportedSticky(ctx, latest, req) {
+			return nil, accountID, nil
+		}
+	}
 	if account == nil || !s.service.OpenAIAccountMatchesSchedulingGroup(account, req.GroupID) {
 		if req.EphemeralStickyAccount {
 			s.sticky.DropOpenAIContentSessionCandidate(ctx, req.GroupID, sessionHash, accountID)
@@ -164,6 +174,27 @@ func (s *DefaultOpenAIAccountScheduler) SelectBySessionHash(
 		}, 0, nil
 	}
 	return nil, 0, nil
+}
+
+func (s *DefaultOpenAIAccountScheduler) shouldPreserveUnsupportedSticky(ctx context.Context, account *domain.Account, req domain.OpenAIAccountScheduleRequest) bool {
+	if account == nil || req.RequestedModel == "" || domain.CompositePoolActive(ctx) || !account.IsSchedulableWithContext(ctx) ||
+		!domain.CompositeSchedulingPlatformMatchesAccount(ctx, account, NormalizeOpenAICompatiblePlatform(req.Platform)) ||
+		!s.service.OpenAIAccountMatchesSchedulingGroup(account, req.GroupID) ||
+		!AccountSupportsOpenAICapabilities(account, req.RequiredCapability, req.RequiredImageCapability) ||
+		!s.IsAccountTransportCompatible(account, req.RequiredTransport) {
+		return false
+	}
+	if compatible, reason := s.IsAccountRequestCompatibleReason(ctx, account, req); compatible || reason != "model_not_supported" {
+		return false
+	}
+	account = s.service.RecheckSelectedOpenAIAccountFromDB(ctx, account, req.GroupID, req.Platform, "", req.RequireCompact, req.RequiredCapability)
+	if account == nil || SupportsOpenAIRequestModel(ctx, account, req.RequestedModel, req.RequireCompact) {
+		return false
+	}
+	check := req
+	check.RequestedModel = ""
+	check.RequireCompact = false
+	return s.IsAccountRequestCompatible(ctx, account, check)
 }
 
 // selectByContentSessionBurstCandidates keeps overflow scheduling on a bounded

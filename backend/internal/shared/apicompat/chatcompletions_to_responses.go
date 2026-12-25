@@ -23,7 +23,15 @@ func ChatCompletionsToResponses(req *ChatCompletionsRequest) (*ResponsesRequest,
 
 // ChatCompletionsToResponsesWithMinOutputTokens applies a configured compatibility floor.
 func ChatCompletionsToResponsesWithMinOutputTokens(req *ChatCompletionsRequest, minOutputTokens int) (*ResponsesRequest, error) {
-	input, err := convertChatMessagesToResponsesInput(req.Messages)
+	return chatCompletionsToResponsesWithAudio(req, false, minOutputTokens)
+}
+
+func chatCompletionsToResponsesBase(req *ChatCompletionsRequest, minOutputTokens int, audioMessages map[int]map[int]string) (*ResponsesRequest, error) {
+	var audioInput map[int]map[int]string
+	if len(audioMessages) > 0 {
+		audioInput = make(map[int]map[int]string, len(audioMessages))
+	}
+	input, err := convertChatMessagesToResponsesInputObserved(req.Messages, audioMessages, audioInput)
 	if err != nil {
 		return nil, err
 	}
@@ -34,6 +42,7 @@ func ChatCompletionsToResponsesWithMinOutputTokens(req *ChatCompletionsRequest, 
 	}
 
 	out := &ResponsesRequest{
+		chatInputAudio:    audioInput,
 		Model:             req.Model,
 		Instructions:      req.Instructions,
 		Input:             inputJSON,
@@ -108,12 +117,13 @@ func ChatCompletionsToResponsesWithMinOutputTokens(req *ChatCompletionsRequest, 
 	return out, nil
 }
 
-// convertChatMessagesToResponsesInput converts the Chat Completions messages
-// array into a Responses API input items array.
-func convertChatMessagesToResponsesInput(msgs []ChatMessage) ([]ResponsesInputItem, error) {
+func convertChatMessagesToResponsesInputObserved(msgs []ChatMessage, audioMessages, audioInput map[int]map[int]string) ([]ResponsesInputItem, error) {
 	out := make([]ResponsesInputItem, 0, len(msgs))
 	legacyIDs := legacyFunctionCallIDs{msgs: msgs}
-	for _, m := range msgs {
+	for index, m := range msgs {
+		if parts := audioMessages[index]; len(parts) > 0 {
+			audioInput[len(out)] = parts
+		}
 		switch {
 		case m.Role == "assistant" && m.FunctionCall != nil && len(m.ToolCalls) == 0:
 			m.ToolCalls = []ChatToolCall{{

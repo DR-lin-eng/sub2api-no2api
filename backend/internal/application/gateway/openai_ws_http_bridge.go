@@ -357,6 +357,12 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		return nil, errors.New("client websocket writer is nil")
 	}
 	visibleOutputTTFT := s.useOpenAIVisibleOutputTTFT(ctx)
+	var lineage *openAIInvalidEncryptedTurnTracker
+	if account.IsOpenAI() {
+		lineage = &openAIInvalidEncryptedTurnTracker{service: s, c: c, account: account, scopeBody: payload}
+		payload = s.stripKnownInvalidEncrypted(c, account, payload, openaiws.InvalidEncryptedScope{})
+		defer lineage.flush()
+	}
 	responseModelObserver := &gatewayprotocol.UpstreamResponseModelObserver{}
 	timingCollector := &openaitiming.Collector{}
 
@@ -429,6 +435,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 	}
 
 	turnStart := time.Now()
+	if lineage != nil {
+		lineage.payload = body
+	}
 	resp, err := s.doAccountHTTPUpstream(upstreamReq, proxyURL, account)
 	if err != nil {
 		if limited := openAIOAuthGatewayRateLimitFailover(err); limited != nil {
@@ -445,6 +454,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 
 	if resp.StatusCode >= 400 {
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, openaiws.OpenAIWSHTTPBridgeErrorBodyLimitBytes))
+		lineage.observe(respBody)
 		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, respBody); denied != nil {
 			return nil, denied
 		}
@@ -639,6 +649,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 			gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, upstreamMessage, "")
 		}
 		if eventType == "error" || eventType == "response.failed" {
+			lineage.observe(upstreamMessage)
 			if isOpenAIWorkspaceIPEvent(account, upstreamMessage) {
 				if !wroteDownstream {
 					return nil, newOpenAIWorkspaceIPFailure(resp.Header)
@@ -773,6 +784,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		}
 
 		if upstreamEventErr != nil {
+			observeInvalidEncryptedTerminal(scanner, resp.Body, lineage)
 			return resultWithUsage(), upstreamEventErr
 		}
 		if openaiws.IsOpenAIWSTerminalEvent(eventType) {

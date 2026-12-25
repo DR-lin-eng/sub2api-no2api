@@ -196,7 +196,7 @@ func (s *PaymentService) confirmPaymentWithProvider(ctx context.Context, oid int
 		})
 		return fmt.Errorf("invalid paid amount from provider: %v", paid)
 	}
-	if math.Abs(paid-o.PayAmount) > paymentAmountToleranceForCurrency(PaymentOrderCurrency(o)) {
+	if paymentAmountDiffExceedsTolerance(paid, o.PayAmount, PaymentOrderCurrency(o)) {
 		s.writeAuditLog(ctx, o.ID, "PAYMENT_AMOUNT_MISMATCH", pk, map[string]any{"expected": o.PayAmount, "paid": paid, "tradeNo": tradeNo})
 		return fmt.Errorf("amount mismatch: expected %s, got %s", strconv.FormatFloat(o.PayAmount, 'f', -1, 64), strconv.FormatFloat(paid, 'f', -1, 64))
 	}
@@ -213,14 +213,6 @@ func (s *PaymentService) confirmPaymentWithProvider(ctx context.Context, oid int
 		tradeNo = n.TradeNo
 	}
 	return s.toPaid(ctx, o, tradeNo, paid, pk)
-}
-
-func paymentAmountToleranceForCurrency(currency string) float64 {
-	minorUnit := payment.CurrencyMinorUnit(currency)
-	if minorUnit <= 2 {
-		return amountToleranceCNY
-	}
-	return math.Pow10(-minorUnit) / 2
 }
 
 func isValidProviderAmount(amount float64) bool {

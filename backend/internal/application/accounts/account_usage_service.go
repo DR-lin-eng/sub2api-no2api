@@ -161,27 +161,30 @@ func (c *boundedAccountCache) Len() int {
 
 // UsageCache 封装账户使用量相关的缓存
 type UsageCache struct {
-	apiCache           boundedAccountCache // accountID -> *apiUsageCache
-	windowStatsCache   boundedAccountCache // accountID -> *windowStatsCache
-	sevenDayStatsCache boundedAccountCache // accountID -> *windowStatsCache (7d window)
-	antigravityCache   boundedAccountCache // accountID -> *antigravityUsageCache
-	apiFlight          singleflight.Group  // 防止同一账号的并发请求击穿缓存（Anthropic）
-	antigravityFlight  singleflight.Group  // 防止同一 Antigravity 账号的并发请求击穿缓存
-	openAIProbeCache   boundedAccountCache // accountID -> time.Time
-	grokProbeCache     boundedAccountCache // accountID -> last billing probe attempt
-	cleanupMu          sync.Mutex
-	lastCleanup        time.Time
+	apiCache              boundedAccountCache // accountID -> *apiUsageCache
+	windowStatsCache      boundedAccountCache // accountID -> *windowStatsCache
+	sevenDayStatsCache    boundedAccountCache // accountID -> *windowStatsCache (7d window)
+	antigravityCache      boundedAccountCache // accountID -> *antigravityUsageCache
+	apiFlight             singleflight.Group  // 防止同一账号的并发请求击穿缓存（Anthropic）
+	antigravityFlight     singleflight.Group  // 防止同一 Antigravity 账号的并发请求击穿缓存
+	openAIProbeCache      boundedAccountCache // accountID -> time.Time
+	openAIForceProbeCache boundedAccountCache
+	openAIProbeMu         sync.Mutex
+	grokProbeCache        boundedAccountCache // accountID -> last billing probe attempt
+	cleanupMu             sync.Mutex
+	lastCleanup           time.Time
 }
 
 // NewUsageCache 创建 UsageCache 实例
 func NewUsageCache() *UsageCache {
 	return &UsageCache{
-		apiCache:           NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
-		windowStatsCache:   NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
-		sevenDayStatsCache: NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
-		antigravityCache:   NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
-		openAIProbeCache:   NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
-		grokProbeCache:     NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
+		apiCache:              NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
+		windowStatsCache:      NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
+		sevenDayStatsCache:    NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
+		antigravityCache:      NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
+		openAIProbeCache:      NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
+		openAIForceProbeCache: NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
+		grokProbeCache:        NewBoundedAccountCache(gatewayprotocol.UsageCacheMaxEntries),
 	}
 }
 
@@ -194,6 +197,7 @@ func (c *UsageCache) DeleteAccount(accountID int64) {
 	c.sevenDayStatsCache.Delete(accountID)
 	c.antigravityCache.Delete(accountID)
 	c.openAIProbeCache.Delete(accountID)
+	c.openAIForceProbeCache.Delete(accountID)
 	c.grokProbeCache.Delete(accountID)
 	c.apiFlight.Forget(fmt.Sprintf("usage:%d", accountID))
 	c.antigravityFlight.Forget(fmt.Sprintf("ag-usage:%d", accountID))
@@ -295,6 +299,38 @@ type ClaudeUsageResponse struct {
 			Surface json.RawMessage `json:"surface"`
 		} `json:"scope"`
 	} `json:"limits"`
+	fiveHourPresent            bool
+	sevenDayPresent            bool
+	fiveHourUtilizationPresent bool
+	sevenDayUtilizationPresent bool
+}
+
+func (r *ClaudeUsageResponse) UnmarshalJSON(data []byte) error {
+	type responseAlias ClaudeUsageResponse
+	if err := json.Unmarshal(data, (*responseAlias)(r)); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	r.fiveHourPresent = len(fields["five_hour"]) > 0 && !bytes.Equal(bytes.TrimSpace(fields["five_hour"]), []byte("null"))
+	r.sevenDayPresent = len(fields["seven_day"]) > 0 && !bytes.Equal(bytes.TrimSpace(fields["seven_day"]), []byte("null"))
+	r.fiveHourUtilizationPresent = jsonObjectFieldPresent(fields["five_hour"], "utilization")
+	r.sevenDayUtilizationPresent = jsonObjectFieldPresent(fields["seven_day"], "utilization")
+	return nil
+}
+
+func jsonObjectFieldPresent(raw json.RawMessage, field string) bool {
+	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return false
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return false
+	}
+	value, ok := object[field]
+	return ok && !bytes.Equal(bytes.TrimSpace(value), []byte("null"))
 }
 
 // ClaudeUsageFetchOptions 包含获取 Claude 用量数据所需的所有选项
@@ -474,6 +510,7 @@ func (s *AccountUsageService) getUsageForAccount(ctx context.Context, account *d
 	// 只有oauth类型账号可以通过API获取usage（有profile scope）
 	if account.CanGetUsage() {
 		var apiResp *ClaudeUsageResponse
+		freshResponse := false
 
 		// 1. 检查缓存（成功响应 3 分钟 / 错误响应 1 分钟）
 		if cached, ok := s.cache.apiCache.Load(accountID); ok {
@@ -513,7 +550,7 @@ func (s *AccountUsageService) getUsageForAccount(ctx context.Context, account *d
 							return nil, cache.err
 						}
 						if cache.response != nil && age < gatewayprotocol.ApiCacheTTL {
-							return cache.response, nil
+							return apiUsageFetchResult{response: cache.response}, nil
 						}
 					}
 					s.cache.apiCache.Delete(accountID)
@@ -532,12 +569,17 @@ func (s *AccountUsageService) getUsageForAccount(ctx context.Context, account *d
 					response:  resp,
 					timestamp: time.Now(),
 				})
-				return resp, nil
+				return apiUsageFetchResult{response: resp, fresh: true}, nil
 			})
 			if flightErr != nil {
 				return nil, flightErr
 			}
-			apiResp, _ = result.(*ClaudeUsageResponse)
+			fetchResult, ok := result.(apiUsageFetchResult)
+			if !ok {
+				return nil, fmt.Errorf("unexpected usage fetch result type %T", result)
+			}
+			apiResp = fetchResult.response
+			freshResponse = fetchResult.fresh
 		}
 
 		// 3. 构建 UsageInfo（每次都重新计算 RemainingSeconds）
@@ -549,6 +591,9 @@ func (s *AccountUsageService) getUsageForAccount(ctx context.Context, account *d
 
 		// 5. 将主动查询结果同步到被动缓存，下次 passive 加载即为最新值
 		s.syncActiveToPassive(ctx, account.ID, usage)
+		if freshResponse {
+			recoverAnthropicOAuthAccountRateLimit(ctx, s.accountRepo, account, apiResp)
+		}
 		// An active usage query is the direct observation that a reset card
 		// restored the Fable window; only the API value (not the passive
 		// backfill below) may lift the exhausted-window limit.
@@ -745,6 +790,9 @@ func (s *AccountUsageService) getOpenAIUsage(ctx context.Context, account *domai
 			}
 		}
 		if usage.Source != "active" {
+			if force {
+				s.releaseOpenAIForceProbeCooldown(account.ID, now)
+			}
 			usage.ErrorCode = errorCodeQuotaRefreshFailed
 			usage.Error = "Unable to refresh OpenAI quota; displayed values may be from an earlier observation"
 		}
@@ -835,7 +883,16 @@ func (s *AccountUsageService) shouldProbeOpenAICodexSnapshot(accountID int64, no
 		return true
 	}
 	forceProbe := len(force) > 0 && force[0]
-	if !forceProbe {
+	s.cache.openAIProbeMu.Lock()
+	defer s.cache.openAIProbeMu.Unlock()
+	if forceProbe {
+		if cached, ok := s.cache.openAIForceProbeCache.Load(accountID); ok {
+			if ts, ok := cached.(time.Time); ok && now.Sub(ts) < 30*time.Second {
+				return false
+			}
+		}
+		s.cache.openAIForceProbeCache.Store(accountID, now)
+	} else {
 		if cached, ok := s.cache.openAIProbeCache.Load(accountID); ok {
 			if ts, ok := cached.(time.Time); ok && now.Sub(ts) < gatewayprotocol.OpenAIProbeCacheTTL {
 				return false
@@ -845,6 +902,19 @@ func (s *AccountUsageService) shouldProbeOpenAICodexSnapshot(accountID int64, no
 	}
 	s.cache.openAIProbeCache.Store(accountID, now)
 	return true
+}
+
+func (s *AccountUsageService) releaseOpenAIForceProbeCooldown(accountID int64, probedAt time.Time) {
+	if s == nil || s.cache == nil || accountID <= 0 {
+		return
+	}
+	s.cache.openAIProbeMu.Lock()
+	defer s.cache.openAIProbeMu.Unlock()
+	if cached, ok := s.cache.openAIForceProbeCache.Load(accountID); ok {
+		if ts, ok := cached.(time.Time); ok && ts.Equal(probedAt) {
+			s.cache.openAIForceProbeCache.Delete(accountID)
+		}
+	}
 }
 
 func (s *AccountUsageService) probeOpenAICodexSnapshot(ctx context.Context, account *domain.Account) (map[string]any, error) {

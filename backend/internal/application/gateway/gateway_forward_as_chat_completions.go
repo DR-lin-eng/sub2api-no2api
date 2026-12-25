@@ -44,7 +44,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 
 	// 1. Parse Chat Completions request
 	var ccReq apicompat.ChatCompletionsRequest
-	if err := jsonx.Unmarshal(body, &ccReq); err != nil {
+	if err := apicompat.DecodeChatCompletionsRequest(body, &ccReq); err != nil {
 		return nil, fmt.Errorf("parse chat completions request: %w", err)
 	}
 	originalModel := ccReq.Model
@@ -60,6 +60,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	// 2. Convert CC → Responses → Anthropic (chained conversion)
 	responsesReq, err := gatewayprotocol.ChatCompletionsToResponses(s.cfg, &ccReq)
 	if err != nil {
+		gatewayprotocol.WriteChatInputAudioValidationError(c, err)
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
 	}
 

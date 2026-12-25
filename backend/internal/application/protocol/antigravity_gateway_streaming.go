@@ -115,6 +115,8 @@ func StreamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 	processor := antigravity.NewStreamingProcessor(originalModel)
 	processor.SetThinkingSignaturePrefix(opts.ThinkingSignaturePrefix)
 	processor.SetDropTextSignatures(opts.DropTextSignatures)
+	var usageCounters GeminiUsageCounters
+	var cumulativeUsage *domain.ClaudeUsage
 	var firstTokenMs *int
 	// 使用 Scanner 并限制单行大小，避免 ReadString 无上限导致 OOM
 	maxLineSize := appbilling.DefaultMaxLineSize
@@ -187,7 +189,18 @@ func StreamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 	// finishUsage 是获取 processor 最终 usage 的辅助函数
 	finishUsage := func() *domain.ClaudeUsage {
 		_, agUsage := processor.Finish()
+		if cumulativeUsage != nil {
+			return cumulativeUsage
+		}
 		return convertUsage(agUsage)
+	}
+	overrideUsage := func() {
+		if cumulativeUsage != nil {
+			processor.OverrideUsage(antigravity.ClaudeUsage{
+				InputTokens: cumulativeUsage.InputTokens, OutputTokens: cumulativeUsage.OutputTokens,
+				CacheReadInputTokens: cumulativeUsage.CacheReadInputTokens, ImageOutputTokens: cumulativeUsage.ImageOutputTokens,
+			})
+		}
 	}
 
 	for {
@@ -195,6 +208,7 @@ func StreamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 		case ev, ok := <-events:
 			if !ok {
 				// 上游完成，发送结束事件
+				overrideUsage()
 				finalEvents, agUsage := processor.Finish()
 				if IsClaudeModelName(originalModel) && bytes.Contains(finalEvents, []byte("refusal")) {
 					ForEachOpenAISSEDataPayload(string(finalEvents), func(payload []byte) {
@@ -230,8 +244,14 @@ func StreamGeminiSSEAsClaude(c *gin.Context, resp *http.Response, startTime time
 
 			lastDataAt = time.Now()
 			observeLine(ev.Line)
+			if payload, ok := ExtractOpenAISSEDataLine(ev.Line); ok {
+				if observed := usageCounters.ObserveEnvelope([]byte(payload)); observed != nil {
+					cumulativeUsage = observed
+				}
+			}
 
 			// 处理 SSE 行，转换为 Claude 格式
+			overrideUsage()
 			claudeEvents := processor.ProcessLine(strings.TrimRight(ev.Line, "\r\n"))
 			if len(claudeEvents) > 0 {
 				if firstTokenMs == nil {

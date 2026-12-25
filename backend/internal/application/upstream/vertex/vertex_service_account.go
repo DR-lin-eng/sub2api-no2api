@@ -263,8 +263,13 @@ func NormalizeVertexAnthropicModelID(model string) string {
 
 func BuildVertexAnthropicRequestBody(body []byte) ([]byte, error) {
 	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+	if err := decoder.Decode(&payload); err != nil {
 		return nil, fmt.Errorf("parse anthropic vertex request body: %w", err)
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return nil, fmt.Errorf("parse anthropic vertex request body: expected one JSON document")
 	}
 	delete(payload, "model")
 	payload["anthropic_version"] = domain.VertexAnthropicVersion

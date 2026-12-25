@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"encoding/json"
 	"strings"
 )
 
@@ -137,6 +138,17 @@ func CleanToolSchemaNodeForTarget(schema any, schemaNode, vertex bool) any {
 			value, _ := format.(string)
 			if hasFormat && !vertexToolSchemaFormats[kind][value] {
 				delete(cleaned, "format")
+			}
+		}
+		if cleaned["type"] == "ARRAY" {
+			if items, ok := cleaned["items"].(map[string]any); !ok || len(items) == 0 {
+				if tuple, ok := v["items"].([]any); ok {
+					if encoded, err := json.Marshal(tuple); err == nil {
+						description, _ := cleaned["description"].(string)
+						cleaned["description"] = strings.TrimSpace(description + "\nTuple items: " + string(encoded))
+					}
+				}
+				cleaned["items"] = map[string]any{"type": "STRING"}
 			}
 		}
 		return cleaned

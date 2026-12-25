@@ -21,7 +21,7 @@ func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, erro
 	isHaiku55 := id == "claude-haiku-5-5"
 	isFableOrMythos52 := id == "claude-fable-5-2" || id == "claude-mythos-5-2"
 	isAdaptiveModel := id != ""
-	system, messages, err := convertResponsesInputToAnthropic(req.Instructions, req.Input, isAdaptiveModel)
+	system, messages, err := convertResponsesInputToAnthropicWithAudio(req.Instructions, req.Input, isAdaptiveModel, req.chatInputAudio)
 	if err != nil {
 		return nil, err
 	}
@@ -194,6 +194,10 @@ func mapResponsesEffortToAnthropic(effort string) string {
 // (for Anthropic's polymorphic system field) and a list of Anthropic messages.
 func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMessage, preserveModes ...bool) (json.RawMessage, []AnthropicMessage, error) {
 	preserveThinking := len(preserveModes) > 0 && preserveModes[0]
+	return convertResponsesInputToAnthropicWithAudio(instructions, inputRaw, preserveThinking, nil)
+}
+
+func convertResponsesInputToAnthropicWithAudio(instructions string, inputRaw json.RawMessage, preserveThinking bool, audioInputs map[int]map[int]string) (json.RawMessage, []AnthropicMessage, error) {
 	var systemParts []string
 	if strings.TrimSpace(instructions) != "" {
 		systemParts = append(systemParts, strings.TrimSpace(instructions))
@@ -215,7 +219,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 
 	var turns anthropicTurns
 	seenModelOutput := false
-	for _, item := range items {
+	for itemIndex, item := range items {
 		if item.Role == "assistant" || item.Type == "function_call" || item.Type == "reasoning" {
 			seenModelOutput = true
 		}
@@ -280,7 +284,7 @@ func convertResponsesInputToAnthropic(instructions string, inputRaw json.RawMess
 			if item.Role == "assistant" {
 				role = "assistant"
 			}
-			turns.addContent(role, item.Content)
+			turns.addContent(role, item.Content, audioInputs[itemIndex])
 		}
 	}
 
@@ -379,7 +383,7 @@ func anthropicContentIsOnlyBlankText(blocks []AnthropicContentBlock) bool {
 	return true
 }
 
-func (turns *anthropicTurns) addContent(role string, raw json.RawMessage) {
+func (turns *anthropicTurns) addContent(role string, raw json.RawMessage, audioParts ...map[int]string) {
 	if anthropicContentIsEmpty(raw) {
 		return
 	}
@@ -396,7 +400,7 @@ func (turns *anthropicTurns) addContent(role string, raw json.RawMessage) {
 			turn.raw = raw
 			turn.blocks = parseContentBlocks(raw)
 		} else {
-			turn.blocks = responsesMessageBlocks(role, parts)
+			turn.blocks = responsesMessageBlocks(role, parts, audioParts...)
 			if len(turn.blocks) == 0 {
 				return
 			}
@@ -408,9 +412,9 @@ func (turns *anthropicTurns) addContent(role string, raw json.RawMessage) {
 	turns.add(turn)
 }
 
-func responsesMessageBlocks(role string, parts []ResponsesContentPart) []AnthropicContentBlock {
+func responsesMessageBlocks(role string, parts []ResponsesContentPart, audioParts ...map[int]string) []AnthropicContentBlock {
 	var blocks []AnthropicContentBlock
-	for _, part := range parts {
+	for partIndex, part := range parts {
 		switch {
 		case part.Type == "text", role == "assistant" && part.Type == "output_text", role == "user" && part.Type == "input_text":
 			if part.Text != "" {
@@ -422,7 +426,11 @@ func responsesMessageBlocks(role string, parts []ResponsesContentPart) []Anthrop
 			}
 		case role == "user" && part.Type == "input_file":
 			if src := dataURIToAnthropicFileSource(part.FileData); src != nil {
-				blocks = append(blocks, AnthropicContentBlock{Type: "document", Source: src})
+				kind := "document"
+				if len(audioParts) > 0 && audioParts[0][partIndex] == part.FileData {
+					kind = "image"
+				}
+				blocks = append(blocks, AnthropicContentBlock{Type: kind, Source: src})
 			}
 		}
 	}

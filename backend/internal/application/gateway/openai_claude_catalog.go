@@ -86,7 +86,7 @@ func (s *OpenAIGatewayService) ClaudeGroupCatalog(ctx context.Context, group *do
 		candidates = (domain.GroupRuntimeModelAllowlist{Enabled: true, Models: group.ModelsListConfig.Models}).FilterForListing(candidates)
 	}
 	candidates = s.CodexChannelModelFilter(ctx, group, resolver).FilterIDs(candidates)
-	body, err := buildLocalCodexModelsManifestBody(candidates, accounts)
+	body, err := buildLocalCodexModelsManifestBody(candidates, accounts, group)
 	if err != nil {
 		return nil, err
 	}

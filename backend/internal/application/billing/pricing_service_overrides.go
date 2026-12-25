@@ -169,29 +169,6 @@ func (s *PricingService) loadPricingOverrideEntries() map[string]json.RawMessage
 	return entries
 }
 
-// applyPricingOverrides 把 override 条目逐字段修补进已存在的原始条目。目录/回退都没有的
-// 模型由 mergeOverrideOnlyModels 在两层合并后并入，避免挡住回退文件中的完整条目。
-func applyPricingOverrides(rawData map[string]json.RawMessage, overrides map[string]json.RawMessage) (map[string]json.RawMessage, map[string]domain.TokenPriceOverrides) {
-	if len(overrides) == 0 {
-		return rawData, nil
-	}
-	priceOverrides := make(map[string]domain.TokenPriceOverrides, len(overrides))
-	for name, patch := range overrides {
-		base, ok := rawData[name]
-		if !ok {
-			continue
-		}
-		merged, valid := mergePricingOverrideEntry(base, patch)
-		if !valid {
-			logger.LegacyPrintf("service.pricing", "[Pricing] Warning: override entry %q skipped: not a JSON object", name)
-			continue
-		}
-		rawData[name] = merged
-		priceOverrides[name] = tokenPriceOverridesFromPatch(patch)
-	}
-	return rawData, priceOverrides
-}
-
 func tokenPriceOverridesFromPatch(patch json.RawMessage) domain.TokenPriceOverrides {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(patch, &fields) != nil {

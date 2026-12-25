@@ -540,9 +540,14 @@ func (s *GeminiMessagesCompatService) forwardGemini(ctx context.Context, c *gin.
 	var usage *domain.ClaudeUsage
 	var firstTokenMs *int
 	clientDisconnect, streamFinished := false, false
+	var groundingQueries geminiGroundingQueries
+	var observeGrounding func([]byte)
+	if action != "countTokens" && account.Platform == domain.PlatformGemini && configuredGeminiGroundingPrice(gatewayprotocol.GetAPIKeyFromContext(c)) != nil {
+		observeGrounding = groundingQueries.observe
+	}
 
 	if stream {
-		streamRes, err := s.handleNativeStreamingResponseObserved(c, resp, startTime, isOAuth, account, requestID)
+		streamRes, err := s.handleNativeStreamingResponseObserved(c, resp, startTime, isOAuth, account, requestID, observeGrounding)
 		if err != nil {
 			return nil, err
 		}
@@ -553,6 +558,9 @@ func (s *GeminiMessagesCompatService) forwardGemini(ctx context.Context, c *gin.
 		if useUpstreamStream {
 			var best geminiResponseSignal
 			collected, usageObj, stats, err := collectGeminiSSEObserved(resp.Body, isOAuth, func(rawBytes []byte) {
+				if observeGrounding != nil {
+					observeGrounding(rawBytes)
+				}
 				if sig, ok := detectGeminiResponseSignal(rawBytes); ok && sig.Kind > best.Kind {
 					best = sig
 				}
@@ -567,7 +575,7 @@ func (s *GeminiMessagesCompatService) forwardGemini(ctx context.Context, c *gin.
 			c.Data(http.StatusOK, "application/json", b)
 			usage = usageObj
 		} else {
-			usageResp, err := s.handleNativeNonStreamingResponseObserved(c, resp, isOAuth, account, requestID)
+			usageResp, err := s.handleNativeNonStreamingResponseObserved(c, resp, isOAuth, account, requestID, observeGrounding)
 			if err != nil {
 				return nil, err
 			}
@@ -587,7 +595,16 @@ func (s *GeminiMessagesCompatService) forwardGemini(ctx context.Context, c *gin.
 		imageCount = observedGeminiImageOutputs(c)
 	}
 
+	queryCount := len(groundingQueries)
+	responseModel := gatewayprotocol.ObservedUpstreamResponseModel(c)
+	if responseModel == "" {
+		responseModel = mappedModel
+	}
+	if imageCount > 0 || gatewayprotocol.ObservedUpstreamResponseModelConflict(c) || !geminiPerQueryGrounding(responseModel) {
+		queryCount = 0
+	}
 	return &domain.ForwardResult{
+		GeminiGroundingQueryCount:     queryCount,
 		RequestID:                     requestID,
 		Usage:                         *usage,
 		Model:                         originalModel,

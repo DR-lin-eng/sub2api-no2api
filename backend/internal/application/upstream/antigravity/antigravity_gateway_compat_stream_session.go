@@ -16,17 +16,19 @@ import (
 )
 
 type antigravityCompatStreamSession struct {
-	c              *gin.Context
-	model          string
-	processor      *antigravity.StreamingProcessor
-	adapter        antigravityCompatStreamAdapter
-	writer         *gatewayprotocol.AntigravityClientWriter
-	usage          *domain.ClaudeUsage
-	budget         *antigravityStreamBudget
-	pendingEvents  []apicompat.AnthropicStreamEvent
-	firstTokenMs   *int
-	startTime      time.Time
-	meaningfulData bool
+	c               *gin.Context
+	model           string
+	processor       *antigravity.StreamingProcessor
+	adapter         antigravityCompatStreamAdapter
+	writer          *gatewayprotocol.AntigravityClientWriter
+	counters        gatewayprotocol.GeminiUsageCounters
+	cumulativeUsage *domain.ClaudeUsage
+	usage           *domain.ClaudeUsage
+	budget          *antigravityStreamBudget
+	pendingEvents   []apicompat.AnthropicStreamEvent
+	firstTokenMs    *int
+	startTime       time.Time
+	meaningfulData  bool
 	// preContentKeepaliveSent means HTTP 200 is committed before any content,
 	// so later failures must be reported as SSE errors instead of failover.
 	preContentKeepaliveSent     bool
@@ -66,7 +68,22 @@ func newAntigravityCompatStreamSessionWithLimits(
 }
 
 func (s *antigravityCompatStreamSession) consume(line string) error {
+	if payload, ok := gatewayprotocol.ExtractOpenAISSEDataLine(line); ok {
+		if observed := s.counters.ObserveEnvelope([]byte(payload)); observed != nil {
+			s.cumulativeUsage = observed
+		}
+	}
+	s.overrideCumulativeUsage()
 	return s.processor.ProcessLineEvents(strings.TrimRight(line, "\r\n"), s)
+}
+
+func (s *antigravityCompatStreamSession) overrideCumulativeUsage() {
+	if s.cumulativeUsage == nil {
+		return
+	}
+	u := s.cumulativeUsage
+	s.processor.OverrideUsage(antigravity.ClaudeUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+		CacheReadInputTokens: u.CacheReadInputTokens, ImageOutputTokens: u.ImageOutputTokens})
 }
 
 func (s *antigravityCompatStreamSession) hasMeaningfulData() bool {
@@ -84,8 +101,12 @@ func (s *antigravityCompatStreamSession) writePreContentKeepalive(now time.Time)
 }
 
 func (s *antigravityCompatStreamSession) finish() (*gatewayprotocol.AntigravityStreamResult, error) {
+	s.overrideCumulativeUsage()
 	usage, err := s.processor.FinishEvents(s)
 	mergeAntigravityCompatUsage(s.usage, usage)
+	if s.cumulativeUsage != nil {
+		*s.usage = *s.cumulativeUsage
+	}
 	if err != nil {
 		return nil, err
 	}

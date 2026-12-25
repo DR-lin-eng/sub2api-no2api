@@ -151,7 +151,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		writeModelsList(c, platform, filter.FilterIDs(defaultModelIDsForPlatform(platform)))
 		return
 	}
-	if domain.IsCNProvider(platform) || platform == domain.PlatformOllamaCloud {
+	if domain.IsCNProvider(platform) || platform == domain.PlatformOllamaCloud || platform == domain.PlatformOpenCodeGo {
 		writeModelsList(c, platform, filter.FilterIDs(defaultModelIDsForPlatform(platform)))
 		return
 	}
