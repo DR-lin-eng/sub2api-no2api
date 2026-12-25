@@ -31,3 +31,5 @@ pnpm run typecheck
 ```
 
 `image_count_billing` 位于共享媒体定价 widget，仅在 OpenAI/composite 分组允许生图时展示。旧响应缺失值回退 false；关闭生图或切换为不支持的平台时清理开关。它只作用于专用图片端点，必须在所有服务实例升级后启用，混合文本与图片请求继续原 token 计费。
+
+Gemini 分组在 `GroupEditorProviderFields.vue` 通过已有 `search_price_per_1k` 编辑原生 Google Search 附加费，留空或 0 关闭，正数按去重查询计费。Grok 和组合分组保留各自搜索规则，升级范围见[同步复审](../../../../docs/reviews/upstream-sync-20261225/README.md)。

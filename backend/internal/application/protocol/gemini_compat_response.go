@@ -28,6 +28,17 @@ type GeminiUsageCounters struct {
 	reasoning                                    *int
 }
 
+func (c *GeminiUsageCounters) ObserveEnvelope(data []byte) *domain.ClaudeUsage {
+	if len(data) < 4096 && !bytes.Contains(data, []byte("usage")) && !bytes.Contains(data, []byte(`\u`)) {
+		return nil
+	}
+	root := gjson.Parse(RequestJSONReadOnlyString(data))
+	if inner := root.Get("response"); inner.IsObject() {
+		root = inner
+	}
+	return c.ObserveResponse(root)
+}
+
 func (c *GeminiUsageCounters) Observe(data []byte) *domain.ClaudeUsage {
 	if len(data) < 4096 && !bytes.Contains(data, []byte("usage")) && !bytes.Contains(data, []byte(`\u`)) {
 		return nil

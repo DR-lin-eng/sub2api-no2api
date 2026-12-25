@@ -13,6 +13,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,9 +49,11 @@ func (m *mockSmartRetryUpstream) Do(req *http.Request, proxyURL string, accountI
 	idx := m.callIdx
 	m.calls = append(m.calls, req.URL.String())
 	if req != nil && req.Body != nil {
-		body, _ := io.ReadAll(req.Body)
+		body, err := testutil.ReadUpstreamRequestBody(req)
+		if err != nil {
+			return nil, err
+		}
 		m.requestBodies = append(m.requestBodies, body)
-		req.Body = io.NopCloser(bytes.NewReader(body))
 	} else {
 		m.requestBodies = append(m.requestBodies, nil)
 	}

@@ -14,6 +14,11 @@ import (
 
 const modelsListCacheMaxEntries = 4096
 
+type modelsListCacheEntry struct {
+	models []string
+	shared bool
+}
+
 func (s *GatewayService) storeModelsListCache(key string, value any) {
 	s.catalogAdmission.Set(s.modelsListCache, modelsListCacheMaxEntries, key, value, s.modelsListCacheTTL)
 }
@@ -52,13 +57,21 @@ func (s *GatewayService) AvailableMediaModels(ctx context.Context, groupID int64
 }
 
 func (s *GatewayService) GetAvailableModelsWithVideoSources(ctx context.Context, groupID *int64, platform string) ([]string, VideoSources) {
+	shared := s.cfg.UsesSharedSimpleModePool() && domain.UsesOpenAIGateway(platform)
 	cacheKey := modelsListCacheKey(groupID, platform)
 	if s.modelsListCache != nil {
 		if cached, found := s.modelsListCache.Get(cacheKey); found {
 			switch models := cached.(type) {
+			case modelsListCacheEntry:
+				if models.shared == shared {
+					appbilling.ModelsListCacheHitTotal.Add(1)
+					return cloneStringSlice(models.models), VideoSources{}
+				}
 			case []string:
-				appbilling.ModelsListCacheHitTotal.Add(1)
-				return cloneStringSlice(models), VideoSources{}
+				if !shared {
+					appbilling.ModelsListCacheHitTotal.Add(1)
+					return cloneStringSlice(models), VideoSources{}
+				}
 			case multimodalCatalog:
 				appbilling.ModelsListCacheHitTotal.Add(1)
 				return cloneStringSlice(models.ids), models.sources
@@ -67,7 +80,13 @@ func (s *GatewayService) GetAvailableModelsWithVideoSources(ctx context.Context,
 	}
 	appbilling.ModelsListCacheMissTotal.Add(1)
 
-	accounts, err := s.listModelCatalogAccounts(ctx, groupID)
+	var accounts []domain.Account
+	var err error
+	if shared {
+		accounts, err = s.accountRepo.ListSchedulableByPlatform(ctx, platform)
+	} else {
+		accounts, err = s.listModelCatalogAccounts(ctx, groupID)
+	}
 
 	if err != nil || len(accounts) == 0 {
 		return nil, VideoSources{}
@@ -94,7 +113,7 @@ func (s *GatewayService) GetAvailableModelsWithVideoSources(ctx context.Context,
 		if platform == domain.PlatformMultimodal {
 			s.storeModelsListCache(cacheKey, multimodalCatalog{ids: cloneStringSlice(models), sources: sources})
 		} else {
-			s.storeModelsListCache(cacheKey, cloneStringSlice(models))
+			s.storeModelsListCache(cacheKey, modelsListCacheEntry{models: cloneStringSlice(models), shared: shared})
 		}
 		appbilling.ModelsListCacheStoreTotal.Add(1)
 	}

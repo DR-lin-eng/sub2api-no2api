@@ -367,7 +367,7 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 	return s.handleNativeNonStreamingResponseObserved(c, resp, isOAuth, nil, "")
 }
 
-func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponseObserved(c *gin.Context, resp *http.Response, isOAuth bool, account *domain.Account, upstreamRequestID string) (*domain.ClaudeUsage, error) {
+func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponseObserved(c *gin.Context, resp *http.Response, isOAuth bool, account *domain.Account, upstreamRequestID string, groundingObservers ...func([]byte)) (*domain.ClaudeUsage, error) {
 	if s.cfg != nil && s.cfg.Gateway.GeminiDebugResponseHeaders {
 		logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] ========== Response Headers ==========")
 		for key, values := range resp.Header {
@@ -394,6 +394,9 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponseObserved(c
 		observer = gatewayprotocol.BeginUpstreamResponseModelObservation(c)
 	}
 	observer.ObserveGemini(respBody)
+	if len(groundingObservers) > 0 && groundingObservers[0] != nil {
+		groundingObservers[0](respBody)
+	}
 	observeGeminiImageOutputs(c, respBody)
 	if sig, ok := detectGeminiResponseSignalInBody(respBody); ok {
 		s.markGeminiResponseSignal(c, account, sig, false, upstreamRequestID)

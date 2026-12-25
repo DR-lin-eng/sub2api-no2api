@@ -41,6 +41,7 @@ func Normalize(raw Descriptor, id string) Descriptor {
 		"supports_verbosity": {}, "default_verbosity": {}, "apply_patch_tool_type": {},
 		"shell_type": {}, "supports_search_tool": {}, "supports_computer_use": {},
 		"supports_image_generation": {}, "supports_web_search": {},
+		"service_tiers": {},
 	}
 	for key, names := range aliases {
 		value, present := raw[key]
@@ -105,6 +106,8 @@ func normalizeInputModalities(raw json.RawMessage) json.RawMessage {
 
 func validField(key string, raw json.RawMessage) bool {
 	switch key {
+	case "service_tiers":
+		return validServiceTiers(raw)
 	case "context_window", "max_context_window", "max_output_tokens":
 		var n int64
 		return json.Unmarshal(raw, &n) == nil && n > 0 && n <= 1<<31

@@ -7,6 +7,10 @@ import (
 // initFallbackPricing 初始化硬编码回退价格（当动态价格不可用时使用）
 // 价格单位：USD per token（与LiteLLM格式一致）
 func (s *BillingService) initFallbackPricing() {
+	s.fallbackPrices["gemini-helium"] = &domain.ModelPricing{
+		InputPricePerToken: 1.5e-6, OutputPricePerToken: 7.5e-6, CacheReadPricePerToken: 0.075e-6,
+		InputPricePerTokenPriority: 2.7e-6, OutputPricePerTokenPriority: 13.5e-6, CacheReadPricePerTokenPriority: 0.135e-6,
+	}
 	s.initOllamaFallbackPricing()
 	s.initGeminiArgonFallbackPricing()
 	s.initGrok47FastFallbackPricing()
@@ -232,10 +236,13 @@ func (s *BillingService) initFallbackPricing() {
 
 	// Gemini 3.5 Flash-Lite ($0.30 / $2.50 / $0.03 per MTok)
 	s.fallbackPrices["gemini-3.5-flash-lite"] = &domain.ModelPricing{
-		InputPricePerToken:     0.3e-6,
-		OutputPricePerToken:    2.5e-6,
-		CacheReadPricePerToken: 0.03e-6,
-		SupportsCacheBreakdown: false,
+		InputPricePerToken:             0.3e-6,
+		InputPricePerTokenPriority:     0.54e-6,
+		OutputPricePerToken:            2.5e-6,
+		OutputPricePerTokenPriority:    4.5e-6,
+		CacheReadPricePerToken:         0.03e-6,
+		CacheReadPricePerTokenPriority: 0.054e-6,
+		SupportsCacheBreakdown:         false,
 	}
 	// OpenAI GPT-6 Cyber & Rosalind ($20/$100 and $10/$50 per MTok, standard rates)
 	s.fallbackPrices["gpt-6-cyber"] = &domain.ModelPricing{

@@ -20,6 +20,14 @@ func (s *BillingService) GetFallbackPricing(model string) *domain.ModelPricing {
 	}
 
 	modelLower := normalizeAntigravityClaudeTierAlias(strings.ToLower(model))
+	geminiModel := NormalizeGeminiThinkingTierAlias(LastSegment(strings.TrimSpace(modelLower)))
+	if base := geminiRoutePriceModel(geminiModel); base != "" {
+		geminiModel = base
+	}
+	switch geminiModel {
+	case "gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite":
+		return s.fallbackPrices[geminiModel]
+	}
 	if id := qwen3InputPricingID(modelLower); id != "" {
 		return s.fallbackPrices[id]
 	}
@@ -413,6 +421,9 @@ func (s *BillingService) GetModelPricingAt(model string, pricingAt time.Time) (*
 }
 
 func tokenPricingFromCatalog(model string, litellmPricing *LiteLLMModelPricing) *domain.ModelPricing {
+	if litellmPricing.aliasTarget != "" {
+		model = litellmPricing.aliasTarget
+	}
 	// 启用 5m/1h 分类计费的条件：
 	// 1. 存在 1h 价格
 	// 2. 1h 价格 > 5m 价格（防止 LiteLLM 数据错误导致少收费）
@@ -420,6 +431,7 @@ func tokenPricingFromCatalog(model string, litellmPricing *LiteLLMModelPricing) 
 	price1h := litellmPricing.CacheCreationInputTokenCostAbove1hr
 	enableBreakdown := price1h > 0 && price1h > price5m
 	pricing := &domain.ModelPricing{
+		CatalogAliasTarget:                 litellmPricing.aliasTarget,
 		PriceOverrides:                     litellmPricing.priceOverrides,
 		InputPricePerToken:                 litellmPricing.InputCostPerToken,
 		InputPricePerTokenPriority:         litellmPricing.InputCostPerTokenPriority,

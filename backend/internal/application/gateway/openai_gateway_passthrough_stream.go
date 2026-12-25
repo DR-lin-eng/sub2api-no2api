@@ -443,6 +443,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 					}
 				} else {
 					failureRules.apply(s, c, account, dataBytes, mappedModel)
+					if !openAIStreamFailureIsExplicitlyRetryable(dataBytes, failedMessage) {
+						s.recordOpenAIStreamUpstreamError(c, account, true, upstreamRequestID, openAIStreamFailedAfterOutputKind, dataBytes, failedMessage)
+					}
 					if openAIStreamFailureIsExplicitlyRetryable(dataBytes, failedMessage) {
 						s.applyOpenAICapacityModelCooldownForRequest(c, account, dataBytes, mappedModel)
 						s.recordOpenAIStreamUpstreamError(c, account, true, upstreamRequestID, openAIStreamFailedAfterOutputKind, dataBytes, failedMessage)
@@ -480,6 +483,10 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				responseID = extractOpenAIResponseIDFromJSONBytes(dataBytes)
 			}
 			imageCounter.AddSSEData(dataBytes)
+			ruleMatchPayload := dataBytes
+			if eventType != "error" && eventType != "response.failed" {
+				ruleMatchPayload = nil
+			}
 			if sanitizedData, sanitized := sanitizeOpenAIResponseFailedEventForClient(
 				dataBytes,
 				eventType,
@@ -488,6 +495,15 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				dataBytes = sanitizedData
 				trimmedData = strings.TrimSpace(string(sanitizedData))
 				line = "data: " + string(sanitizedData)
+			}
+			if account != nil && ruleMatchPayload != nil && openAIStreamClientOutputStarted(c, clientOutputStarted) {
+				if message, ok := openAIStreamFailedErrorPassthroughMessage(c, account.Platform, ruleMatchPayload, eventType); ok {
+					if rewritten, changed := rewriteOpenAIStreamFailedErrorMessage(dataBytes, message); changed {
+						dataBytes = rewritten
+						trimmedData = strings.TrimSpace(string(rewritten))
+						line = "data: " + string(rewritten)
+					}
+				}
 			}
 			line = openAIPolicySSEEventHeader(line, pendingErrorEvent, normalizedPolicyEvent)
 			if restoreKeepaliveName {
@@ -690,6 +706,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			return resultWithUsage(), fmt.Errorf("stream usage incomplete after disconnect: %w", err)
 		}
 		s.recordOpenAIProxyStreamDisconnect(account, err, upstreamRequestID, startTime)
+		if !sawFailedEvent {
+			s.recordOpenAIStreamReadErrorAfterOutput(c, account, true, upstreamRequestID, err)
+		}
 		logger.LegacyPrintf("service.openai_gateway",
 			"[OpenAI passthrough] 流读取异常中断: account=%d request_id=%s err=%v",
 			account.ID,

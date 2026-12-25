@@ -24,12 +24,19 @@ type AccountSelectionResult struct {
 	PriorityAdmissionTerminal bool             // low tier failed its only account probe
 	profitGate                *ProfitControlGate
 	// stickySessionHit marks a legacy-scheduler selection served by the session sticky binding.
-	stickySessionHit bool
+	stickySessionHit      bool
+	preserveStickyBinding bool
 }
 
 func (r *AccountSelectionResult) ProfitGateActive() bool {
 	return r != nil && r.profitGate != nil
 }
+
+func (r *AccountSelectionResult) PreserveStickyBinding() bool {
+	return r != nil && r.preserveStickyBinding
+}
+
+func (r *AccountSelectionResult) MarkPreserveStickyBinding() { r.preserveStickyBinding = true }
 
 func PriorityAdmissionTerminalSelection(account *domain.Account, timeout time.Duration, maxWaiting int) *AccountSelectionResult {
 	if account == nil {

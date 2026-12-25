@@ -61,6 +61,14 @@ func (p *ClaudeTokenProvider) SetRefreshPolicy(policy domain.ProviderRefreshPoli
 	p.refreshPolicy = policy
 }
 
+// InvalidateAccessToken discards a stale cache entry after a persisted token rotation.
+func (p *ClaudeTokenProvider) InvalidateAccessToken(ctx context.Context, account *domain.Account) error {
+	if p.tokenCache == nil {
+		return nil
+	}
+	return p.tokenCache.DeleteAccessToken(ctx, domain.ClaudeTokenCacheKey(account))
+}
+
 // GetAccessToken returns a valid access_token.
 func (p *ClaudeTokenProvider) GetAccessToken(ctx context.Context, account *domain.Account) (string, error) {
 	if account == nil {

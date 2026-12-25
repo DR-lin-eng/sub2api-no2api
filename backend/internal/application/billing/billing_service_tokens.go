@@ -22,8 +22,12 @@ func (s *BillingService) calculateTokenCost(resolved *domain.ResolvedPricing, in
 		pricingAt = timezone.Now()
 	}
 	forceDefaultRates := resolved.Source == PricingSourceLiteLLM || resolved.Source == PricingSourceFallback
-	pricing = s.applyModelSpecificPricingPolicyEx(input.Model, pricing, forceDefaultRates, pricingAt)
-	if forceDefaultRates && IsDeepSeekModel(input.Model) && !resolved.DeepSeekPeakPricingDisabled {
+	policyModel := input.Model
+	if forceDefaultRates && pricing.CatalogAliasTarget != "" {
+		policyModel = pricing.CatalogAliasTarget
+	}
+	pricing = s.applyModelSpecificPricingPolicyEx(policyModel, pricing, forceDefaultRates, pricingAt)
+	if forceDefaultRates && IsDeepSeekModel(policyModel) && !resolved.DeepSeekPeakPricingDisabled {
 		if multiplier := s.deepseekPeakMultiplier(pricingAt); multiplier > 1 {
 			cloned := *pricing
 			if !cloned.PriceOverrides.Input {

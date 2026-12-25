@@ -180,16 +180,18 @@ func setSSEPingFormatOverride(c *gin.Context, format SSEPingFormat) {
 }
 
 func resolveSSEPingFormat(c *gin.Context, fallback SSEPingFormat) SSEPingFormat {
+	format := fallback
 	if c == nil {
-		return fallback
+		return format
 	}
 	value, ok := c.Get(ssePingFormatOverrideKey)
-	if !ok {
-		return fallback
+	if ok {
+		if override, valid := value.(SSEPingFormat); valid {
+			format = override
+		}
 	}
-	format, ok := value.(SSEPingFormat)
-	if !ok {
-		return fallback
+	if format == SSEPingFormatClaude && inboundIsOpenAICompatible(c) {
+		return SSEPingFormatComment
 	}
 	return format
 }

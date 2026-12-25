@@ -16,3 +16,5 @@ go test -tags=integration ./internal/infrastructure/repository -run TestModelCat
 ```
 
 Grok catalog diagnostics reuse this snapshot with optional `discovery_scope`; legacy snapshots remain unknown until refreshed. `grok.go` owns pure trust/mapping evaluation. Diagnostics never alter routing, pricing or model mappings. String-ID catalogs retain empty capability descriptors.
+
+`service_tiers.go` validates bounded service-tier arrays and intersects them by tier ID while keeping the first candidate's order and labels. Missing or malformed declarations contribute an empty set. Identical valid lists retain their raw representation. The optional descriptor field remains compatible with version 1 snapshots and does not grant scheduling or billing permissions.

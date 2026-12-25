@@ -42,7 +42,7 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	startTime := time.Now()
 
 	var ccReq apicompat.ChatCompletionsRequest
-	if err := jsonx.Unmarshal(body, &ccReq); err != nil {
+	if err := apicompat.DecodeChatCompletionsRequest(body, &ccReq); err != nil {
 		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 	}
 	if strings.TrimSpace(ccReq.Model) == "" {
@@ -54,8 +54,11 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	includeUsage := ccReq.StreamOptions != nil && ccReq.StreamOptions.IncludeUsage
 	gatewayprotocol.DropChatHistoryReasoning(ccReq.Messages)
 
-	responsesReq, err := gatewayprotocol.ChatCompletionsToResponses(s.cfg, &ccReq)
+	responsesReq, err := apicompat.ChatCompletionsToResponsesForGeminiWithMinOutputTokens(&ccReq, gatewayprotocol.ConfiguredMinOutputTokens(s.cfg))
 	if err != nil {
+		if gatewayprotocol.WriteChatInputAudioValidationError(c, err) {
+			return nil, err
+		}
 		return nil, s.writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 	}
 

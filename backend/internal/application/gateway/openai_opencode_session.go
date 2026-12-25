@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
@@ -14,9 +15,12 @@ import (
 )
 
 const (
+	commandCodeSessionHeader      = "CommandCode-Session-Id"
 	openCodeSessionHeader         = "X-OpenCode-Session"
 	openCodeInboundBodyContextKey = "opencode_inbound_body"
 )
+
+var commandCodeSessionPattern = regexp.MustCompile(`^[ -~]{1,256}$`)
 
 func rememberOpenCodeAccountSession(c *gin.Context, account *domain.Account, body []byte) {
 	if account != nil && account.Type == domain.AccountTypeAPIKey &&
@@ -72,6 +76,24 @@ func applyOpenCodeSessionHeader(c *gin.Context, account *domain.Account, targetU
 	if account == nil || account.Type != domain.AccountTypeAPIKey || headers == nil {
 		return
 	}
+	if isOfficialCommandCodeHost(targetURL) {
+		if override := existingSessionHeader(headers, commandCodeSessionHeader); commandCodeSessionPattern.MatchString(strings.TrimSpace(override)) {
+			return
+		}
+		id := ""
+		if c != nil && c.Request != nil {
+			id = strings.TrimSpace(c.GetHeader(commandCodeSessionHeader))
+		}
+		if !commandCodeSessionPattern.MatchString(id) {
+			id = resolveOpenCodeSessionID(c, nil, false, bodies...)
+		}
+		if !commandCodeSessionPattern.MatchString(id) {
+			id = uuid.NewString()
+		}
+		deleteOpenAIHeaderEqualFold(headers, commandCodeSessionHeader)
+		headers.Set(commandCodeSessionHeader, id)
+		return
+	}
 	if !shouldSendOpenCodeSessionHeader(account, targetURL) {
 		return
 	}
@@ -114,6 +136,14 @@ func isOfficialOpenCodeHost(targetURL string) bool {
 		return false
 	}
 	return strings.EqualFold(parsed.Scheme, "https") && strings.EqualFold(parsed.Hostname(), "opencode.ai")
+}
+
+func isOfficialCommandCodeHost(targetURL string) bool {
+	parsed, err := url.Parse(targetURL)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(parsed.Scheme, "https") && strings.EqualFold(parsed.Hostname(), "api.commandcode.ai")
 }
 
 func resolveOpenCodeSessionID(c *gin.Context, headers http.Header, generate bool, bodies ...[]byte) string {
@@ -188,6 +218,18 @@ func existingOpenCodeSessionHeader(headers http.Header) string {
 	}
 	for key, values := range headers {
 		if strings.EqualFold(key, openCodeSessionHeader) && len(values) > 0 {
+			return values[0]
+		}
+	}
+	return ""
+}
+
+func existingSessionHeader(headers http.Header, name string) string {
+	if headers == nil {
+		return ""
+	}
+	for key, values := range headers {
+		if strings.EqualFold(key, name) && len(values) > 0 {
 			return values[0]
 		}
 	}

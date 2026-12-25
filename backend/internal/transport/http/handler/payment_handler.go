@@ -580,6 +580,7 @@ func buildPublicOrderVerifyResult(order *dbent.PaymentOrder) PublicOrderVerifyRe
 func publicOrderStatusPaid(status string) bool {
 	switch status {
 	case payment.OrderStatusPaid,
+		payment.OrderStatusRecharging,
 		payment.OrderStatusCompleted,
 		payment.OrderStatusRefundRequested,
 		payment.OrderStatusRefunding,

@@ -9,3 +9,5 @@
 账号准入、身份投影、跨协议回退、逐轮重试和可靠计费属于网关请求编排。HTTP/WS 共享的无状态消息转换由相邻 `protocol/` 持有。这里不导入兼容门面或网关具体实现。连接池继续由网关按原时机惰性创建和关闭，不增加 Wire 单例或后台任务。
 
 测试：在 backend 目录运行 `go test -race -tags=unit ./internal/application/openaiws/...`；真实网关的多轮、断流、重试与结算组合回归由网关测试覆盖。
+
+`invalid_encrypted_lineage.go` 保存网关恢复使用的进程内拒绝摘要，按分组、API Key、目标账号与可选会话隔离，逐摘要过期并限制作用域和总量。它不保存正文、不解密，也不改变既有 WS 状态存储或 Redis key。是否记录、剥离与重试仍由 gateway 决定。

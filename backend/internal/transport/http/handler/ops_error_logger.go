@@ -1564,6 +1564,10 @@ func normalizeOpsErrorType(errType string, code string) string {
 		return "billing_error"
 	case opsCodeUsageLimitExceeded, opsCodeSubscriptionNotFound, opsCodeSubscriptionInvalid:
 		return "subscription_error"
+	case gatewaycore.OpenAIUpstreamStreamReadErrorCode,
+		gatewaycore.OpenAIUpstreamHTTP2StreamErrorCode,
+		gatewaycore.OpenAIUpstreamStreamTruncatedCode:
+		return "upstream_error"
 	default:
 		return "api_error"
 	}

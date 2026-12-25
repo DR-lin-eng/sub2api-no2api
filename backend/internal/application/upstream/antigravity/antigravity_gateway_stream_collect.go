@@ -67,6 +67,8 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponseWithLimitsAndObse
 	var lastWithParts map[string]any
 	var collectedParts []map[string]any
 	var meaningfulResponse bool
+	var usageCounters gatewayprotocol.GeminiUsageCounters
+	var cumulativeUsage *domain.ClaudeUsage
 	budget := newAntigravityStreamBudget(limits)
 
 	streamInterval := time.Duration(0)
@@ -91,7 +93,7 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponseWithLimitsAndObse
 		select {
 		case event, open := <-events:
 			if !open {
-				return s.finishCollectedClaudeStream(last, lastWithParts, collectedParts, meaningfulResponse, firstTokenMs, originalModel)
+				return s.finishCollectedClaudeStream(last, lastWithParts, collectedParts, meaningfulResponse, firstTokenMs, originalModel, cumulativeUsage)
 			}
 			if event.Err != nil {
 				if errors.Is(event.Err, bufio.ErrTooLong) {
@@ -113,6 +115,9 @@ func (s *AntigravityGatewayService) collectClaudeStreamResponseWithLimitsAndObse
 				continue
 			}
 			observer.ObserveGemini(inner)
+			if observed := usageCounters.Observe(inner); observed != nil {
+				cumulativeUsage = observed
+			}
 
 			var parsed map[string]any
 			if err := jsonx.Unmarshal(inner, &parsed); err != nil {
@@ -164,6 +169,7 @@ func (s *AntigravityGatewayService) finishCollectedClaudeStream(
 	meaningfulResponse bool,
 	firstTokenMs *int,
 	originalModel string,
+	cumulativeUsage *domain.ClaudeUsage,
 ) ([]byte, *gatewayprotocol.AntigravityStreamResult, error) {
 	if !meaningfulResponse {
 		logger.LegacyPrintf("service.antigravity_gateway", "[antigravity-Forward] warning: empty stream response (claude non-stream), triggering failover")
@@ -194,6 +200,9 @@ func (s *AntigravityGatewayService) finishCollectedClaudeStream(
 		CacheCreationInputTokens: antigravityUsage.CacheCreationInputTokens,
 		CacheReadInputTokens:     antigravityUsage.CacheReadInputTokens,
 		ImageOutputTokens:        antigravityUsage.ImageOutputTokens,
+	}
+	if cumulativeUsage != nil {
+		usage = cumulativeUsage
 	}
 
 	return claudeResp, &gatewayprotocol.AntigravityStreamResult{Usage: usage, FirstTokenMs: firstTokenMs}, nil

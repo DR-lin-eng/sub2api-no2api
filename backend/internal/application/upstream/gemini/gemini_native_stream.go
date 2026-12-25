@@ -22,7 +22,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 	return s.handleNativeStreamingResponseObserved(c, resp, startTime, isOAuth, nil, "")
 }
 
-func (s *GeminiMessagesCompatService) handleNativeStreamingResponseObserved(c *gin.Context, resp *http.Response, startTime time.Time, isOAuth bool, account *domain.Account, upstreamRequestID string) (*geminiNativeStreamResult, error) {
+func (s *GeminiMessagesCompatService) handleNativeStreamingResponseObserved(c *gin.Context, resp *http.Response, startTime time.Time, isOAuth bool, account *domain.Account, upstreamRequestID string, groundingObservers ...func([]byte)) (*geminiNativeStreamResult, error) {
 	if s.cfg != nil && s.cfg.Gateway.GeminiDebugResponseHeaders {
 		logger.LegacyPrintf("service.gemini_messages_compat", "[GeminiAPI] ========== Streaming Response Headers ==========")
 		for key, values := range resp.Header {
@@ -99,6 +99,9 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponseObserved(c *g
 						usage = u
 					}
 					observer.ObserveGemini(rawBytes)
+					if len(groundingObservers) > 0 && groundingObservers[0] != nil {
+						groundingObservers[0](rawBytes)
+					}
 
 					if firstTokenMs == nil {
 						ms := int(time.Since(startTime).Milliseconds())

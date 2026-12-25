@@ -33,6 +33,7 @@ func (r *ForwardResult) UpstreamPriceFactor() float64 {
 
 // ForwardResult 转发结果
 type ForwardResult struct {
+	GeminiGroundingQueryCount int `json:"-" yaml:"-"`
 	// CacheStorageTokenHours is prepaid Gemini explicit cache storage.
 	CacheStorageTokenHours float64
 	// UpstreamPriceMultiplier is the upstream price of the endpoint actually
@@ -111,6 +112,7 @@ type GatewayFailureReason string
 // trigger account failover. Additive metadata keeps existing composite literals
 // source-compatible and preserves their legacy retry-next-account behavior.
 type UpstreamFailoverError struct {
+	StreamReadErrorCode      string
 	StatusCode               int
 	ResponseBody             []byte        // 上游响应体，用于错误透传规则匹配
 	ResponseHeaders          http.Header   // 上游响应头，用于透传 cf-ray/cf-mitigated/content-type 等诊断信息

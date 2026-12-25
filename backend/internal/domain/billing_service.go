@@ -22,6 +22,7 @@ type UsageTokens struct {
 
 // ModelPricing 模型价格配置（per-token价格，与LiteLLM格式一致）
 type ModelPricing struct {
+	CatalogAliasTarget string `json:"-" yaml:"-"`
 	// priceOverrides 标记 pricing.override_file 显式写入的 token 单价；DeepSeek 默认价与峰谷倍率不改写。
 	PriceOverrides                     TokenPriceOverrides `json:"-" yaml:"-"`
 	ImageCacheReadPricePerToken        float64

@@ -203,6 +203,24 @@ func mergePinnedModels(sources []pinnedSource, group *domain.Group, codex bool, 
 	size := 0
 	var envelope map[string]json.RawMessage
 	add := func(id string, entry json.RawMessage) error {
+		if previous, exists := models[id]; exists && codex {
+			var first, next modelcatalog.Descriptor
+			if json.Unmarshal(previous, &first) == nil && json.Unmarshal(entry, &next) == nil {
+				if tiers, declared := modelcatalog.IntersectServiceTiers([]json.RawMessage{first["service_tiers"], next["service_tiers"]}); declared {
+					first["service_tiers"] = tiers
+					merged, err := json.Marshal(first)
+					if err != nil {
+						return err
+					}
+					size += len(merged) - len(previous)
+					if size > modelcatalog.MaxBodyBytes {
+						return errors.New("merged model catalog exceeds limit")
+					}
+					models[id] = merged
+				}
+			}
+			return nil
+		}
 		if _, exists := models[id]; exists || !modelcatalog.ValidID(id) {
 			return nil
 		}

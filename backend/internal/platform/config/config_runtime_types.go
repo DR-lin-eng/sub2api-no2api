@@ -354,6 +354,11 @@ type ConcurrencyConfig struct {
 	PingInterval int `mapstructure:"ping_interval"`
 }
 
+type AlphaSearchConfig struct {
+	MaxConcurrentPerUser int `mapstructure:"max_concurrent_per_user"`
+	WaitTimeoutSeconds   int `mapstructure:"wait_timeout_seconds"`
+}
+
 type ImageConcurrencyConfig struct {
 	// Enabled: 是否启用图片生成独立并发限制，默认关闭以保持现有行为
 	Enabled bool `mapstructure:"enabled"`

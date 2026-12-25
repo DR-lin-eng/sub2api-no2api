@@ -1,13 +1,46 @@
 package gateway
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
+	"github.com/gin-gonic/gin"
+	"net/http"
 )
+
+func (s *OpenAIGatewayService) newOpenAIStreamReadFailoverError(c *gin.Context, account *domain.Account, headers http.Header, requestID string, cause error) *domain.UpstreamFailoverError {
+	code, message := classifyOpenAIUpstreamStreamReadError(cause)
+	payload, _ := jsonx.Marshal(gin.H{"error": gin.H{"type": "upstream_error", "code": code, "message": message}})
+	failover := s.newOpenAIStreamFailoverError(c, account, false, requestID, payload, message, headers)
+	failover.ResponseBody = payload
+	failover.StreamReadErrorCode = code
+	failover.ClientMessage = message
+	return failover
+}
+
+func isOpenAIUpstreamStreamReadFailure(err error, contexts ...context.Context) bool {
+	return !errors.Is(err, bufio.ErrTooLong) && shouldClassifyOpenAIUpstreamStreamReadError(err, contexts...)
+}
+
+// recordOpenAIStreamReadErrorAfterOutput records the upstream failure after
+// downstream output has committed. It does not write another client event.
+func (s *OpenAIGatewayService) recordOpenAIStreamReadErrorAfterOutput(c *gin.Context, account *domain.Account, passthrough bool, requestID string, err error) {
+	var requestContext context.Context
+	if c != nil && c.Request != nil {
+		requestContext = c.Request.Context()
+	}
+	if !isOpenAIUpstreamStreamReadFailure(err, requestContext) {
+		return
+	}
+	s.recordOpenAIStreamUpstreamError(c, account, passthrough, requestID,
+		openAIStreamFailedAfterOutputKind, nil, "OpenAI stream disconnected before completion: "+err.Error())
+}
 
 const (
 	// OpenAIUpstreamHTTP2StreamErrorCode is returned to OpenAI-compatible clients

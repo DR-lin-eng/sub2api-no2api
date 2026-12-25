@@ -37,11 +37,12 @@ type OpenAITurnUsage struct {
 
 // OpenAIForwardResult represents the result of forwarding
 type OpenAIForwardResult struct {
-	TurnUsages []OpenAITurnUsage `json:"turn_usages,omitempty"`
-	RequestID  string
-	ResponseID string
-	Usage      OpenAIUsage
-	Model      string // 原始模型（用于响应和日志显示）
+	GeminiGroundingQueryCount int               `json:"-" yaml:"-"`
+	TurnUsages                []OpenAITurnUsage `json:"turn_usages,omitempty"`
+	RequestID                 string
+	ResponseID                string
+	Usage                     OpenAIUsage
+	Model                     string // 原始模型（用于响应和日志显示）
 	// BillingModel is the model used for cost calculation.
 	// When non-empty, CalculateCost uses this instead of Model.
 	// This is set by the Anthropic Messages conversion path where

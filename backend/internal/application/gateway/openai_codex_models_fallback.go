@@ -43,7 +43,7 @@ func (s *OpenAIGatewayService) BuildLocalCodexModelsFallbackManifest(ctx context
 	if len(modelIDs) == 0 {
 		return nil, false, nil
 	}
-	body, err := buildLocalCodexModelsManifestBody(modelIDs, openAIAccounts)
+	body, err := buildLocalCodexModelsManifestBody(modelIDs, openAIAccounts, group)
 	if err != nil {
 		return nil, false, fmt.Errorf("build local Codex models manifest: %w", err)
 	}
@@ -225,12 +225,17 @@ func localAstraCapabilities(ids []string, accounts []domain.Account) map[string]
 	return candidates
 }
 
-func buildLocalCodexModelsManifestBody(ids []string, accounts []domain.Account) ([]byte, error) {
+func buildLocalCodexModelsManifestBody(ids []string, accounts []domain.Account, groups ...*domain.Group) ([]byte, error) {
 	if len(ids) > modelcatalog.MaxModels {
 		return nil, nil
 	}
 	candidates := localAstraCapabilities(ids, accounts)
 	claudeImages := claudeImageCapabilities(ids, accounts)
+	var group *domain.Group
+	if len(groups) > 0 {
+		group = groups[0]
+	}
+	serviceTiers := localCodexServiceTiers(ids, accounts, group)
 	models := make([]modelcatalog.Descriptor, 0, len(ids))
 	for _, id := range ids {
 		if !modelcatalog.ValidID(id) {
@@ -261,6 +266,9 @@ func buildLocalCodexModelsManifestBody(ids []string, accounts []domain.Account) 
 			}
 		}
 		delete(entry, "id")
+		if tiers, declared := serviceTiers[id]; declared {
+			entry["service_tiers"] = tiers
+		}
 		entry["slug"], _ = json.Marshal(id)
 		normalizeCodexReasoningLevels(entry)
 		models = append(models, entry)

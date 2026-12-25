@@ -645,7 +645,7 @@ func (s *OpenAIGatewayService) selectLegacyStickyAccountBeforePoolScan(
 	preserveStickyBinding bool,
 ) (*scheduler.AccountSelectionResult, bool, bool, error) {
 	preserveStickyBinding = preserveStickyBinding || scheduler.OpenAIImageSizeSpilloverPass(ctx)
-	if accountID <= 0 || s.concurrencyService == nil {
+	if accountID <= 0 {
 		return nil, false, false, nil
 	}
 	if _, excluded := excludedIDs[accountID]; excluded {
@@ -661,6 +661,15 @@ func (s *OpenAIGatewayService) selectLegacyStickyAccountBeforePoolScan(
 		}
 		return nil, false, true, nil
 	}
+	if requestedModel != "" && !scheduler.SupportsOpenAIRequestModel(ctx, account, requestedModel, requireCompact) &&
+		s.preserveUnsupportedSticky(ctx, account, groupID, platform, requestedModel, requireCompact, requiredCapability, requiredImageCapability, requiredTransport) {
+		selection := &scheduler.AccountSelectionResult{}
+		selection.MarkPreserveStickyBinding()
+		return selection, false, false, nil
+	}
+	if s.concurrencyService == nil {
+		return nil, false, false, nil
+	}
 	if gatewayprotocol.ShouldClearStickySessionWithContext(ctx, account, requestedModel) || !IsOpenAICompatibleAccountEligibleForRequest(ctx, account, platform, requestedModel, false, requiredCapability) {
 		if !preserveStickyBinding {
 			_ = s.DeleteStickySessionAccountID(ctx, groupID, sessionHash)
@@ -671,7 +680,13 @@ func (s *OpenAIGatewayService) selectLegacyStickyAccountBeforePoolScan(
 		!s.IsOpenAIAccountTransportCompatible(account, requiredTransport) {
 		return nil, false, false, nil
 	}
+	original := account
 	account = s.RecheckSelectedOpenAIAccountFromDB(ctx, account, groupID, platform, requestedModel, requireCompact, requiredCapability)
+	if account == nil && s.preserveUnsupportedSticky(ctx, original, groupID, platform, requestedModel, requireCompact, requiredCapability, requiredImageCapability, requiredTransport) {
+		selection := &scheduler.AccountSelectionResult{}
+		selection.MarkPreserveStickyBinding()
+		return selection, false, false, nil
+	}
 	if account == nil || !s.OpenAIAccountMatchesSchedulingGroup(account, groupID) || s.IsOpenAIAccountRequestRuntimeBlocked(account, requestedModel) {
 		if !preserveStickyBinding {
 			_ = s.DeleteStickySessionAccountID(ctx, groupID, sessionHash)
@@ -782,7 +797,12 @@ func (s *OpenAIGatewayService) selectOpenAIContentSessionBurstCandidates(
 	return waitSelection, nil
 }
 
-func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Context, groupID *int64, platform string, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, requiredCapability domain.OpenAIEndpointCapability, useUpstreamTokenCost bool, contentSessionConcurrent bool, requiredTransport domain.OpenAIUpstreamTransport, requiredImageCapability domain.OpenAIImagesCapability) (*scheduler.AccountSelectionResult, error) {
+func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Context, groupID *int64, platform string, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, requiredCapability domain.OpenAIEndpointCapability, useUpstreamTokenCost bool, contentSessionConcurrent bool, requiredTransport domain.OpenAIUpstreamTransport, requiredImageCapability domain.OpenAIImagesCapability) (resultSelection *scheduler.AccountSelectionResult, resultErr error) {
+	defer func() {
+		if resultSelection != nil && openAIStickyFailoverPreservationEnabled(ctx) {
+			resultSelection.MarkPreserveStickyBinding()
+		}
+	}()
 	if requiredCapability == domain.OpenAIEndpointCapabilityCodexVideoRead {
 		ctx = s.withOpenAIVideoSchedulingChannelContext(ctx, groupID)
 	}
@@ -812,10 +832,14 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 	if !contentSessionConcurrent && sessionHash != "" {
 		selection, handled, invalidated, stickyErr := s.selectLegacyStickyAccountBeforePoolScan(
 			ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact,
-			requiredCapability, requiredImageCapability, requiredTransport, stickyAccountID, needsUpstreamCheck, cfg, contentSessionOverflow || preserveStickyBinding, false,
+			requiredCapability, requiredImageCapability, requiredTransport, stickyAccountID, needsUpstreamCheck, cfg, contentSessionOverflow || preserveStickyBinding, preserveStickyBinding,
 		)
 		if stickyErr != nil {
 			return nil, stickyErr
+		}
+		if selection.PreserveStickyBinding() {
+			preserveStickyBinding = true
+			ctx = WithOpenAIStickyFailoverPreservation(ctx)
 		}
 		if handled {
 			return selection, nil

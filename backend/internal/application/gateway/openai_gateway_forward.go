@@ -11,6 +11,9 @@ import (
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *domain.Account, body []byte) (*domain.OpenAIForwardResult, error) {
+	if s.invalidEncryptedLineage.Load() != nil {
+		body = s.stripKnownInvalidEncrypted(c, account, body, openaiws.InvalidEncryptedScope{})
+	}
 	if openaivideo.File(ctx) != nil {
 		return s.forwardOpenAICodexVideoRead(ctx, c, account, body)
 	}

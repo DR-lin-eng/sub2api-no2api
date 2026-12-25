@@ -92,6 +92,17 @@ func (h *OpenAIGatewayHandler) AlphaSearch(c *gin.Context) {
 	reqLog = reqLog.With(zap.String("model", requestedModel))
 	setOpsRequestContext(c, requestedModel, false)
 	setOpsEndpointContext(c, "", int16(domain.RequestTypeSync))
+	if h.alphaSearchLimiter != nil {
+		release := h.alphaSearchLimiter.acquire(c.Request.Context(), subject.UserID)
+		if release == nil {
+			if c.Request.Context().Err() == nil {
+				c.Header("Retry-After", "1")
+				h.errorResponse(c, http.StatusTooManyRequests, "rate_limit_error", "Alpha search queue full or wait timed out")
+			}
+			return
+		}
+		defer release()
+	}
 	pricingCtx, _ := h.gatewayService.WithOpenAIRequestPricingContext(c.Request.Context(), apiKey.GroupID)
 	c.Request = c.Request.WithContext(pricingCtx)
 	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, "openai_alpha_search", requestedModel, body); decision != nil && !decision.AllowNextStage {

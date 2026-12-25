@@ -9,3 +9,5 @@
 `claude_safeguard.go`、`openai_safety.go` 与 `upstream_policy_mark.go` 识别上游拒绝并保留单次请求或 WS 轮次的标记。记录、会话屏蔽与结算分别由内容审核、网关和原计费路径处理。
 
 `chat_history.go` 共享按目标协议清理可见历史推理的规则；`chat_stream_error.go` 为已提交的 Chat SSE 保持错误信封。`gemini_function_ids.go` 用现有 JSON 区间编辑器补齐工具 ID，按最新模型回合、工具名和显式 ID 对应结果，不重新编码媒体或工具参数。
+
+`openai_legacy_responses.go` 转换旧版 messages/prompt/commands，按最终模型处理历史推理，并保留工具、档位与输出限制。原生 input 始终优先。`chat_input_audio.go` 将转换层明确的音频校验错误映射为原协议的 400 或已提交 SSE 错误，具体音频转换留在 shared/apicompat。

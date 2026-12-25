@@ -50,6 +50,11 @@ func (s *GatewayService) ForwardAsResponses(
 	if err != nil {
 		return nil, fmt.Errorf("adapt responses client tools: %w", err)
 	}
+	if normalized, changed, err := gatewayprotocol.NormalizeLegacyResponsesIngress(s.cfg, adaptedBody, resolveClaudeForwardModel(account, gjson.GetBytes(adaptedBody, "model").String())); err == nil && changed {
+		adaptedBody = normalized
+	} else if err != nil {
+		return nil, fmt.Errorf("normalize legacy Responses ingress: %w", err)
+	}
 
 	// 2. Parse Responses request
 	var responsesReq apicompat.ResponsesRequest

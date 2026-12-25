@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -34,9 +35,11 @@ type QueuedHTTPUpstreamStub struct {
 
 func (s *QueuedHTTPUpstreamStub) Do(req *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
 	if req != nil && req.Body != nil {
-		body, _ := io.ReadAll(req.Body)
+		body, err := ReadUpstreamRequestBody(req)
+		if err != nil {
+			return nil, err
+		}
 		s.RequestBodies = append(s.RequestBodies, body)
-		req.Body = io.NopCloser(bytes.NewReader(body))
 	} else {
 		s.RequestBodies = append(s.RequestBodies, nil)
 	}
@@ -59,6 +62,26 @@ func (s *QueuedHTTPUpstreamStub) Do(req *http.Request, _ string, _ int64, _ int)
 		return nil, errors.New("unexpected upstream call")
 	}
 	return resp, err
+}
+
+func ReadUpstreamRequestBody(req *http.Request) ([]byte, error) {
+	wire, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	req.Body = io.NopCloser(bytes.NewReader(wire))
+	if req.Header.Get("Content-Encoding") != "gzip" {
+		return wire, nil
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(wire))
+	if err != nil {
+		return nil, err
+	}
+	body, readErr := io.ReadAll(reader)
+	if err := reader.Close(); readErr == nil {
+		readErr = err
+	}
+	return body, readErr
 }
 
 func (s *QueuedHTTPUpstreamStub) DoWithTLS(req *http.Request, proxyURL string, accountID int64, concurrency int, _ *tlsfingerprint.Profile) (*http.Response, error) {

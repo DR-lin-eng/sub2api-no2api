@@ -46,6 +46,9 @@ func (s *DefaultOpenAIAccountScheduler) Select(
 	ctx = WithOpenAIImageSizeStickyAccount(WithOpenAIImageSizeStickyAccount(ctx, req.StickyAccountID), req.StickyPreviousAccountID)
 	start := time.Now()
 	defer func() {
+		if selection != nil && req.PreserveStickyBinding {
+			selection.MarkPreserveStickyBinding()
+		}
 		decision.LatencyMs = time.Since(start).Milliseconds()
 		s.metrics.RecordSelect(decision)
 	}()
@@ -111,6 +114,12 @@ func (s *DefaultOpenAIAccountScheduler) Select(
 	}
 
 	contentSessionOverflow := OpenAIContentSessionRequestOverflow(ctx)
+	if req.StickyWeighted && req.StickyAccountID > 0 {
+		_, excluded := req.ExcludedIDs[req.StickyAccountID]
+		if account, lookupErr := s.service.GetSchedulableAccount(ctx, req.StickyAccountID); !excluded && lookupErr == nil && s.shouldPreserveUnsupportedSticky(ctx, account, req) {
+			req.PreserveStickyBinding = true
+		}
+	}
 	if !req.StickyWeighted && !req.ContentSessionConcurrent && !contentSessionOverflow {
 		selection, escapedStickyAccountID, err := s.SelectBySessionHash(ctx, req)
 		if err != nil {

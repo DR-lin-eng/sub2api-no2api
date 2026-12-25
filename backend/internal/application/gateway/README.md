@@ -52,3 +52,5 @@
 `openai_response_hints.go` 仅处理 Responses 协议允许清理的字段，同一请求的删除操作合并执行。`openai_responses_rejected_field_retry.go` 在 HTTP、Chat 与 Messages 转换路径共用响应判定及重试上限。空 SSE 心跳的有界前瞻位于 `openai_sse_json_documents.go`。
 
 `gateway_upstream_transport_error.go` 将 Anthropic/Bedrock 的无响应传输错误交给原 handler 换号，并复用共享的可达性/代理认证冷却。客户端取消保留原取消路径。流内额度耗尽、心跳和升级范围见[本次审查](../../../../docs/reviews/upstream-sync-20261223/README.md)。
+
+`openai_encrypted_content_lineage.go` 按上游明确拒绝的条目记录摘要，在当前 API Key 和目标账号内恢复请求；进程内 TTL 与容量由 `openaiws/invalid_encrypted_lineage.go` 管理。`openai_codex_service_tiers.go` 复用 `modelcatalog` 的按 ID 交集。`openai_gateway_runtime_bindings.go` 保存启动期运行依赖绑定。协议、缓存、计费与滚动边界见[本轮复审](../../../../docs/reviews/upstream-sync-20261225/README.md)。
