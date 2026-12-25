@@ -936,7 +936,7 @@
     }
   ],
   "validation": {
-    "state": "in_progress",
+    "state": "passed",
     "artifacts": "artifacts/upstream-sync-20261225-fe81",
     "backend_unit": {
       "status": "passed",
@@ -973,7 +973,12 @@
       "unsettled": 0,
       "dead_letters": 0,
       "migration_count": 350,
-      "migration_digest": "8c4dce4db64a6e56389fc578dfdfc3aa"
+      "migration_digest": "8c4dce4db64a6e56389fc578dfdfc3aa",
+      "source_git_sha": "6714b28126d7414c8b416d3eac3b79a1d1622a53",
+      "image_id": "sha256:4e042f9eb7a7e58c1c03f5de599b9892656fdc40ca3da2f376e628d2a33ce15a",
+      "matrix_log": "logs/rollout-final.log",
+      "capability_log": "logs/new-capabilities-final.log",
+      "remaining_concurrency_slots": 0
     },
     "dependency_audit": {
       "status": "passed",
@@ -981,7 +986,46 @@
       "moderate": 3,
       "high": 0,
       "critical": 0
-    }
+    },
+    "validated_source_git_sha": "6714b28126d7414c8b416d3eac3b79a1d1622a53",
+    "production_inputs": {
+      "count": 4816,
+      "sha256": "b3c894e663405cb3039913a86d6ea6933c05ad816baf9794a340a93781c1feb2",
+      "recipe": "SHA-256 of sorted tracked backend, frontend, deploy and Dockerfile path/NUL/file-SHA256 rows, excluding Markdown and tests"
+    },
+    "backend_lint": {
+      "status": "passed",
+      "issues": 0,
+      "concurrency": 1,
+      "log": "logs/backend-lint-final-serial.log"
+    },
+    "backend_race": {
+      "status": "passed",
+      "packages": 6,
+      "log": "logs/backend-race-final-serial.log"
+    },
+    "docker_image": {
+      "status": "passed",
+      "platform": "linux/arm64",
+      "image_id": "sha256:4e042f9eb7a7e58c1c03f5de599b9892656fdc40ca3da2f376e628d2a33ce15a",
+      "source_git_sha": "6714b28126d7414c8b416d3eac3b79a1d1622a53",
+      "log": "logs/build-candidate-final.log"
+    },
+    "repository_checks": {
+      "status": "passed",
+      "docs": true,
+      "hygiene": true,
+      "frozen_patches": 40,
+      "upstream_ancestry": true
+    },
+    "ci_code_snapshot": {
+      "head_sha": "6714b28126d7414c8b416d3eac3b79a1d1622a53",
+      "ci": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414945",
+      "security": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414932",
+      "docker_build": "https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414967",
+      "status": "passed"
+    },
+    "upstream_remote_last_checked": "5669c0e67ce0f38dbc25af166f516fc5519e3e2c"
   },
   "secondary_worktree_review": {
     "source": "/Users/lin/.codex/worktrees/fa20/sub2api-no2api",

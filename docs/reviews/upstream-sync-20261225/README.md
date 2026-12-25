@@ -84,3 +84,11 @@ make check-docs check-repository-hygiene
 完整仓储 PostgreSQL/Redis 集成通过，新增用例确认旧 usage 观察不能清除较新限流，匹配的代次可以恢复。生产依赖审计为 2 个低危和 3 个中危，无高危或严重告警，仓库例外规则通过。
 
 首次完整后端验证期间，静态检查与其他验证共用容器内存，静态检查收到 137；原有验证码并发测试出现长时间调度后返回数偏差。该文件及生产验证码逻辑在本轮未修改，隔离重复三轮通过。随后将完整单测、低内存静态检查和 race 改为串行，分别保存最终结果，不把该次失败覆盖。
+
+### 最终源码核对
+
+代码提交 `6714b28126d7414c8b416d3eac3b79a1d1622a53` 完成受限 Docker 复验。完整单测覆盖 147 个包，其中 service 为 619 项、handler 为 912 项。串行静态检查为 0 项问题，六个包的定向 race 通过。最后清理四个无引用辅助函数，并为 gzip 池类型断言补上检查。
+
+最终标准 Dockerfile 镜像为 `sha256:4e042f9eb7a7e58c1c03f5de599b9892656fdc40ca3da2f376e628d2a33ce15a`，运行版本确认指向该代码提交。重建后的镜像再次通过上述 39 笔同库矩阵及累计 46 笔新增能力检查。去除测试与 Markdown 的 4,816 个跟踪输入摘要为 `b3c894e663405cb3039913a86d6ea6933c05ad816baf9794a340a93781c1feb2`，本次证据更新没有改变生产源码。
+
+该代码提交的 [PR CI](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414945)、[安全检查](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414932)和 [PR 镜像构建](https://github.com/DR-lin-eng/sub2api-no2api/actions/runs/51817414967)均通过。文档证据提交继续按最终 head 核对，合并后的发布状态另以 main merge SHA 验证。最后读取上游 main 仍为本批冻结点。
