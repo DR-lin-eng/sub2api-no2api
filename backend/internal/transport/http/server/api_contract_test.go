@@ -359,6 +359,7 @@ func TestAPIContracts(t *testing.T) {
 						"peak_end": "",
 						"peak_rate_multiplier": 1,
 							"is_exclusive": false,
+								"is_image_generation_group": false,
 							"long_context_pricing_enabled": false,
 							"deepseek_peak_pricing_enabled": false,
 						"status": "active",

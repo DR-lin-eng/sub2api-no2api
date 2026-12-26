@@ -71,8 +71,34 @@ func (f *proxyAutoAssignmentIntegrationFixture) createShadow(t *testing.T, paren
 	return id
 }
 
+func (f *proxyAutoAssignmentIntegrationFixture) disableExistingProxies(t *testing.T) {
+	t.Helper()
+	_, err := f.tx.ExecContext(f.ctx, `UPDATE proxies SET status = $1 WHERE deleted_at IS NULL`, service.ProxyStatusInactive)
+	require.NoError(t, err)
+}
+
+func (f *proxyAutoAssignmentIntegrationFixture) countAccounts(t *testing.T) int64 {
+	t.Helper()
+	var count int64
+	require.NoError(t, scanSingleRow(f.ctx, f.tx, `SELECT COUNT(*) FROM accounts WHERE deleted_at IS NULL`, nil, &count))
+	return count
+}
+
+func (f *proxyAutoAssignmentIntegrationFixture) countParents(t *testing.T) int64 {
+	t.Helper()
+	var count int64
+	require.NoError(t, scanSingleRow(f.ctx, f.tx, `
+		SELECT COUNT(*) FROM accounts
+		WHERE deleted_at IS NULL AND parent_account_id IS NULL
+	`, nil, &count))
+	return count
+}
+
 func TestProxyAutoAssignmentRebalancesParentsAndKeepsShadowsTogether(t *testing.T) {
 	f := newProxyAutoAssignmentIntegrationFixture(t)
+	f.disableExistingProxies(t)
+	previousAccountCount := f.countAccounts(t)
+	previousParentCount := f.countParents(t)
 	proxyIDs := []int64{
 		f.createProxy(t, "pool-a"),
 		f.createProxy(t, "pool-b"),
@@ -82,12 +108,15 @@ func TestProxyAutoAssignmentRebalancesParentsAndKeepsShadowsTogether(t *testing.
 	for i := 0; i < 8; i++ {
 		parents = append(parents, f.createParentAccount(t, "parent-"+time.Now().Add(time.Duration(i)*time.Nanosecond).Format("150405.000000000"), nil))
 	}
-	wrongProxyID := proxyIDs[2]
+	// Parent slots continue after any fixture data already present in the
+	// shared integration database. Pick a proxy different from parent[0]'s
+	// expected slot so the shadow relationship necessarily needs rebalancing.
+	wrongProxyID := proxyIDs[(int(previousParentCount)+1)%len(proxyIDs)]
 	shadowID := f.createShadow(t, parents[0], &wrongProxyID)
 
 	changed, err := f.repo.RebalanceActiveProxyAccounts(f.ctx, time.Now())
 	require.NoError(t, err)
-	require.EqualValues(t, 9, changed)
+	require.EqualValues(t, previousAccountCount+9, changed)
 
 	counts := make([]int64, 0, len(proxyIDs))
 	for _, proxyID := range proxyIDs {
@@ -98,15 +127,17 @@ func TestProxyAutoAssignmentRebalancesParentsAndKeepsShadowsTogether(t *testing.
 		`, []any{proxyID}, &count))
 		counts = append(counts, count)
 	}
-	require.ElementsMatch(t, []int64{2, 3, 3}, counts)
+	totalParents := previousParentCount + int64(len(parents))
+	require.Equal(t, totalParents, counts[0]+counts[1]+counts[2])
+	require.LessOrEqual(t, max(counts[0], counts[1], counts[2])-min(counts[0], counts[1], counts[2]), int64(1))
 
 	var parentProxyID, shadowProxyID int64
 	require.NoError(t, scanSingleRow(f.ctx, f.tx, `SELECT proxy_id FROM accounts WHERE id = $1`, []any{parents[0]}, &parentProxyID))
 	require.NoError(t, scanSingleRow(f.ctx, f.tx, `SELECT proxy_id FROM accounts WHERE id = $1`, []any{shadowID}, &shadowProxyID))
 	require.Equal(t, parentProxyID, shadowProxyID)
 
-	wantRotation := []int64{proxyIDs[2], proxyIDs[0], proxyIDs[1], proxyIDs[2]}
-	for _, wantProxyID := range wantRotation {
+	for i := range 4 {
+		wantProxyID := proxyIDs[(int(totalParents)+i)%len(proxyIDs)]
 		selected, err := f.repo.SelectLeastLoadedActiveProxy(f.ctx, time.Now())
 		require.NoError(t, err)
 		require.Equal(t, wantProxyID, *selected)
@@ -115,14 +146,17 @@ func TestProxyAutoAssignmentRebalancesParentsAndKeepsShadowsTogether(t *testing.
 
 func TestProxyHealthThresholdDeactivatesAndMigrates(t *testing.T) {
 	f := newProxyAutoAssignmentIntegrationFixture(t)
+	f.disableExistingProxies(t)
+	previousAccountCount := f.countAccounts(t)
 	failedProxyID := f.createProxy(t, "failed")
 	healthyProxyID := f.createProxy(t, "healthy")
+	fixtureParents := make([]int64, 0, 4)
 	for i := 0; i < 4; i++ {
 		proxyID := failedProxyID
 		if i == 3 {
 			proxyID = healthyProxyID
 		}
-		f.createParentAccount(t, "health-parent-"+time.Now().Add(time.Duration(i)*time.Nanosecond).Format("150405.000000000"), &proxyID)
+		fixtureParents = append(fixtureParents, f.createParentAccount(t, "health-parent-"+time.Now().Add(time.Duration(i)*time.Nanosecond).Format("150405.000000000"), &proxyID))
 	}
 
 	deactivated, err := f.repo.RecordProxyHealthCheck(f.ctx, failedProxyID, time.Now(), false, "probe_failed", 2)
@@ -144,12 +178,17 @@ func TestProxyHealthThresholdDeactivatesAndMigrates(t *testing.T) {
 
 	changed, err := f.repo.RebalanceActiveProxyAccounts(f.ctx, time.Now())
 	require.NoError(t, err)
-	require.EqualValues(t, 3, changed)
+	require.EqualValues(t, previousAccountCount+3, changed)
 	var failedAssignments, healthyAssignments int64
-	require.NoError(t, scanSingleRow(f.ctx, f.tx, `SELECT COUNT(*) FROM accounts WHERE proxy_id = $1`, []any{failedProxyID}, &failedAssignments))
-	require.NoError(t, scanSingleRow(f.ctx, f.tx, `SELECT COUNT(*) FROM accounts WHERE proxy_id = $1`, []any{healthyProxyID}, &healthyAssignments))
+	require.NoError(t, scanSingleRow(f.ctx, f.tx, `SELECT COUNT(*) FROM accounts WHERE proxy_id = $1 AND deleted_at IS NULL`, []any{failedProxyID}, &failedAssignments))
+	require.NoError(t, scanSingleRow(f.ctx, f.tx, `SELECT COUNT(*) FROM accounts WHERE proxy_id = $1 AND deleted_at IS NULL`, []any{healthyProxyID}, &healthyAssignments))
 	require.Zero(t, failedAssignments)
-	require.EqualValues(t, 4, healthyAssignments)
+	require.EqualValues(t, previousAccountCount+4, healthyAssignments)
+	for _, parentID := range fixtureParents {
+		var assignedProxyID int64
+		require.NoError(t, scanSingleRow(f.ctx, f.tx, `SELECT proxy_id FROM accounts WHERE id = $1`, []any{parentID}, &assignedProxyID))
+		require.Equal(t, healthyProxyID, assignedProxyID)
+	}
 }
 
 func TestProxyHealthSuccessResetsFailureState(t *testing.T) {

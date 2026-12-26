@@ -95,7 +95,8 @@ func TestVideoBridgeRoutePriorityAndFallback(t *testing.T) {
 			} else {
 				require.Equal(t, "https://media.example"+videosPath, call.url)
 				require.Equal(t, "pan", wire.Get("prompt").Str)
-				require.Equal(t, "720x1280", wire.Get("size").Str)
+				require.Equal(t, "720p", wire.Get("resolution").Str)
+				require.False(t, wire.Get("size").Exists())
 				require.Equal(t, "6", wire.Get("seconds").Str)
 			}
 			result := gjson.ParseBytes(w.Body.Bytes())

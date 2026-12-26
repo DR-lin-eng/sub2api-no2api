@@ -20,7 +20,7 @@ func TestModelCatalogPostgresRefreshAndLegacyWrites(t *testing.T) {
 	repo := newAccountRepositoryWithSQL(client, nil, nil)
 	account := &service.Account{Name: "catalog-generation-fixture", Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth, Status: service.StatusActive, Credentials: map[string]any{"access_token": "fixture-only"}, Extra: map[string]any{"other": "preserve"}, Concurrency: 1, Priority: 50, Schedulable: true}
 	require.NoError(t, repo.Create(ctx, account))
-	t.Cleanup(func() { _ = repo.Delete(ctx, account.ID) })
+	t.Cleanup(func() { require.NoError(t, repo.Delete(ctx, account.ID)) })
 	staleEdit, err := repo.GetByID(ctx, account.ID)
 	require.NoError(t, err)
 	base := time.Now().Add(-time.Hour)
@@ -100,6 +100,7 @@ func TestMultimodalCatalogSurvivesMappingEditsAndClearsOnUpstreamChange(t *testi
 		Status: service.StatusActive, Credentials: map[string]any{"api_key": "fixture", "base_url": "https://provider.example", "media_protocol": "relay"},
 		Concurrency: 1, Priority: 50, Schedulable: true}
 	require.NoError(t, repo.Create(ctx, account))
+	t.Cleanup(func() { require.NoError(t, repo.Delete(context.Background(), account.ID)) })
 	catalog := &modelcatalog.Catalog{Models: []string{"provider image"}, Metadata: map[string]modelcatalog.Descriptor{"provider image": {"output_modalities": json.RawMessage(`["image"]`)}}}
 	snapshot, err := catalog.Snapshot(service.PlatformMultimodal, time.Now())
 	require.NoError(t, err)
