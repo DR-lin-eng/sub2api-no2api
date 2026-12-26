@@ -113,6 +113,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 		return nil, fmt.Errorf("restore OpenAI passthrough namespace response: %w", err)
 	}
 	body = restoreOpenAIResponsesInstructionsEchoInResponse(c, body)
+	body = filterOpenAIWhitespaceMessagesJSON(body)
 	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
 		c.Data(resp.StatusCode, contentType, body)
 	}
@@ -224,6 +225,7 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSONWithAccount(
 			contentType = "text/event-stream"
 		}
 	}
+	body = filterOpenAIWhitespaceMessagesJSON(body)
 	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
 		if ok {
 			c.Writer.Header().Set("Content-Type", contentType)

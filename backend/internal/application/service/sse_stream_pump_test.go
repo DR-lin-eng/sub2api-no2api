@@ -49,6 +49,24 @@ func TestSSELinePump_DeliversLinesInOrderAndClosesOnEOF(t *testing.T) {
 	require.GreaterOrEqual(t, pump.LastReadAt(), before)
 }
 
+func TestSSELinePump_DropsStandaloneNewlineKeepalives(t *testing.T) {
+	input := "\n\n" +
+		"data: first\n\n\n" +
+		": comment heartbeat\n\n\n" +
+		"data: second\r\n\r\n\r\n"
+	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader(input), 0)
+	pump := gatewayprotocol.StartSSELinePump(scanner, scanBuf, false)
+	defer pump.Stop()
+
+	lines, err := drainSSELinePump(t, pump)
+	require.NoError(t, err)
+	require.Equal(t, []string{
+		"data: first", "",
+		": comment heartbeat", "",
+		"data: second", "",
+	}, lines)
+}
+
 func TestSSELinePump_GrowsPastPooledBufferWithoutCorruptingLines(t *testing.T) {
 	long := strings.Repeat("x", 3*gatewayprotocol.SseScannerBuf64KSize)
 	scanner, scanBuf := gatewayprotocol.NewPooledSSEScanner(strings.NewReader("short\n"+long+"\ntail\n"), 4*gatewayprotocol.SseScannerBuf64KSize)

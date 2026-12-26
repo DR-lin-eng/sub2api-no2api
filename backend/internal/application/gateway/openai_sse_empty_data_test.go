@@ -22,8 +22,8 @@ func TestOpenAIResponsesEmptyDataFrames(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const delta = `data: {"type":"response.output_text.delta","delta":"hello"}` + "\n\n"
 	const done = `data: {"type":"response.completed","response":{"id":"resp_final","usage":{"input_tokens":7,"output_tokens":9}}}` + "\n\n"
-	const upstream = "data:\n\ndata: \t\r\n\r\nevent: keepalive\ndata:\n\n" +
-		delta + "event: ping\ndata:  \n\ndata\n\n" + done
+	const upstream = "\n\n\ndata:\n\ndata: \t\r\n\r\nevent: keepalive\ndata:\n\n" +
+		delta + "\n\n\nevent: ping\ndata:  \n\ndata\n\n" + "\n\n" + done
 	for _, tc := range []struct {
 		name        string
 		passthrough bool
@@ -55,6 +55,7 @@ func TestOpenAIResponsesEmptyDataFrames(t *testing.T) {
 			require.NotContains(t, rec.Body.String(), "event: ping")
 			require.NotContains(t, rec.Body.String(), "event: keepalive")
 			require.NotRegexp(t, "(?m)^data:?[ \\t]*$", rec.Body.String())
+			require.NotContains(t, rec.Body.String(), "\n\n\n", "upstream bare newline heartbeats must not reach the client")
 			assertOpenAISSEFrames(t, rec.Body.String(), []string{"response.output_text.delta", "response.completed"})
 		})
 	}

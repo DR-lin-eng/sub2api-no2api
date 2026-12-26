@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 )
@@ -86,6 +88,9 @@ type openAISSEJSONDocumentScanner struct {
 	currentDataValid bool
 	buffered         []string
 	inEvent          bool
+	outputFilter     gatewayprotocol.SSENoopBlankLineFilter
+	trackReadTime    bool
+	lastReadAt       atomic.Int64
 }
 
 func newOpenAISSEJSONDocumentScanner(scanner *bufio.Scanner) *openAISSEJSONDocumentScanner {
@@ -109,6 +114,9 @@ func (s *openAISSEJSONDocumentScanner) nextLine() (string, bool) {
 	size := 0
 	sawEmpty := false
 	for s.scanner.Scan() {
+		if s.trackReadTime {
+			s.lastReadAt.Store(time.Now().UnixNano())
+		}
 		line := s.scanner.Text()
 		if !s.inEvent {
 			if line == "" && sawEmpty {
@@ -144,21 +152,45 @@ func (s *openAISSEJSONDocumentScanner) nextLine() (string, bool) {
 	return "", false
 }
 
+// EnableReadTimeTracking is called before the pump starts scanning.
+func (s *openAISSEJSONDocumentScanner) EnableReadTimeTracking() {
+	s.trackReadTime = true
+}
+
+func (s *openAISSEJSONDocumentScanner) LastReadAt() int64 {
+	if s == nil {
+		return 0
+	}
+	return s.lastReadAt.Load()
+}
+
 func (s *openAISSEJSONDocumentScanner) Scan() bool {
-	if len(s.pending) > 0 {
-		s.current = s.pending[0]
-		s.pending = s.pending[1:]
-		s.currentDataValid = true
-		return true
-	}
-	if s.scanner == nil {
-		s.currentDataValid = false
-		return false
-	}
-	line, ok := s.nextLine()
-	if !ok {
-		s.currentDataValid = false
-		return false
+	var line string
+	for {
+		if len(s.pending) > 0 {
+			s.current = s.pending[0]
+			s.pending[0] = ""
+			s.pending = s.pending[1:]
+			if !s.outputFilter.KeepString(s.current) {
+				continue
+			}
+			s.currentDataValid = true
+			return true
+		}
+		if s.scanner == nil {
+			s.currentDataValid = false
+			return false
+		}
+		var ok bool
+		line, ok = s.nextLine()
+		if !ok {
+			s.currentDataValid = false
+			return false
+		}
+		if !s.outputFilter.KeepString(line) {
+			continue
+		}
+		break
 	}
 
 	data, ok := gatewayprotocol.ExtractOpenAISSEDataLine(line)

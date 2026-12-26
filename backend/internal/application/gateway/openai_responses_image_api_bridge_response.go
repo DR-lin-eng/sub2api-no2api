@@ -457,9 +457,11 @@ func (s *OpenAIGatewayService) handleOpenAIResponsesImageAPIStream(
 	go func() {
 		defer close(events)
 		reader := bufio.NewReader(resp.Body)
+		upstreamBlankLineFilter := gatewayprotocol.NewSSENoopBlankLineFilter()
 		for {
 			line, err := reader.ReadBytes('\n')
-			if len(line) > 0 {
+			keepLine := len(line) > 0 && upstreamBlankLineFilter.KeepLine(line)
+			if keepLine {
 				select {
 				case events <- readEvent{line: line}:
 				case <-done:

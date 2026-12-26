@@ -215,8 +215,12 @@ func openAIStreamStructureDataHasSemanticOutput(data, eventType string) bool {
 		}
 		switch itemType {
 		case "message":
-			return openAIStreamJSONValueHasSemanticValue(item.Get("content")) ||
-				openAIStreamJSONValueHasSemanticValue(item.Get("text"))
+			if strings.TrimSpace(item.Get("role").String()) == "assistant" &&
+				((eventType == "response.output_item.added" && openAIWhitespaceAssistantMessage(item, false)) ||
+					(eventType == "response.output_item.done" && openAIWhitespaceAssistantMessage(item, true))) {
+				return false
+			}
+			return true
 		case "reasoning":
 			return openAIStreamJSONValueHasSemanticValue(item.Get("summary")) ||
 				openAIStreamJSONValueHasSemanticValue(item.Get("encrypted_content")) ||

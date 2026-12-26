@@ -227,8 +227,12 @@ func (s *OpenAIGatewayService) forwardExcelBPS(ctx context.Context, c *gin.Conte
 	defer scanLease.release()
 	var completed []byte
 	terminal := ""
+	upstreamBlankLineFilter := gatewayprotocol.NewSSENoopBlankLineFilter()
 	for scanner.Scan() {
 		line := scanner.Text()
+		if !upstreamBlankLineFilter.KeepString(line) {
+			continue
+		}
 		if strings.HasPrefix(line, "data: ") {
 			payload := []byte(strings.TrimSpace(strings.TrimPrefix(line, "data: ")))
 			if len(payload) > 0 && string(payload) != "[DONE]" {

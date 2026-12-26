@@ -18,6 +18,7 @@ import (
 )
 
 type openAIWSClientFrameConn struct {
+	messageProjection    openAIResponsesMessageProjection
 	conn                 *coderws.Conn
 	account              *domain.Account
 	controlCtx           context.Context
@@ -194,6 +195,9 @@ func (c *openAIWSClientFrameConn) WriteFrame(ctx context.Context, msgType coderw
 		if c.restoreResponseModel != nil {
 			payload = c.restoreResponseModel(payload)
 		}
+		return c.messageProjection.Accept(openAIResponsesDeliveryEvent{data: payload}, func(ev openAIResponsesDeliveryEvent) error {
+			return c.conn.Write(ctx, msgType, ev.data)
+		})
 	}
 	return c.conn.Write(ctx, msgType, payload)
 }

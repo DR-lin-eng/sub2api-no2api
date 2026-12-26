@@ -1432,10 +1432,14 @@ func (s *OpenAIGatewayService) HandleOpenAIImagesStreamingResponseWithDirect(res
 
 	streamInterval := s.openAIImageStreamDataInterval()
 	keepaliveInterval := s.openAIImageStreamKeepaliveInterval()
+	upstreamBlankLineFilter := gatewayprotocol.NewSSENoopBlankLineFilter()
 	if streamInterval <= 0 && keepaliveInterval <= 0 {
 		reader := bufio.NewReader(resp.Body)
 		for {
 			line, err := reader.ReadBytes('\n')
+			if len(line) > 0 && !upstreamBlankLineFilter.KeepLine(line) {
+				line = nil
+			}
 			processLine(line)
 			if responseRewriteErr != nil {
 				return usage, imageCounter.Count(), imageCounter.Sizes(), firstTokenMs, responseRewriteErr
@@ -1483,7 +1487,8 @@ func (s *OpenAIGatewayService) HandleOpenAIImagesStreamingResponseWithDirect(res
 			if len(line) > 0 {
 				atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
 			}
-			if len(line) > 0 && !sendEvent(readEvent{line: line}) {
+			keepLine := len(line) > 0 && upstreamBlankLineFilter.KeepLine(line)
+			if keepLine && !sendEvent(readEvent{line: line}) {
 				return
 			}
 			if err == io.EOF {

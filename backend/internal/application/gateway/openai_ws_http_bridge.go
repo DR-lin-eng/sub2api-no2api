@@ -512,6 +512,13 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 	upstreamTerminalEvent := ""
 	sawDone := false
 	wroteDownstream := false
+	writeProjectedMessage, finishMessageProjection := projectOpenAIResponsesMessageWriter(writeClientMessage)
+	writeClientMessage = writeProjectedMessage
+	defer func() {
+		if wroteDownstream {
+			_ = finishMessageProjection()
+		}
+	}()
 	pendingClientMessages := make([][]byte, 0, 4)
 	pendingClientMessageBytes := int64(0)
 	capacityFailoverSuppressedLogged := false

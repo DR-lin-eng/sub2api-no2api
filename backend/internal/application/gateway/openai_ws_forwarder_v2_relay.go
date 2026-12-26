@@ -40,6 +40,7 @@ type openAIWSResponseRelay struct {
 	bufferedRateLimitsEventBytes int
 	bufferedEventCount           int
 	flushedBufferedEventCount    int
+	messageProjection            openAIResponsesMessageProjection
 
 	usage                 *domain.OpenAIUsage
 	imageCounter          *gatewayprotocol.OpenAIImageOutputCounter
@@ -90,6 +91,12 @@ func (r *openAIWSResponseRelay) run(reqBody map[string]any) (*domain.OpenAIForwa
 			return nil, openaiws.WrapOpenAIWSFallback("streaming_not_supported", errors.New("streaming not supported"))
 		}
 		r.flusher = f
+		defer func() {
+			if r.wroteDownstream {
+				_ = r.messageProjection.Finish(func(ev openAIResponsesDeliveryEvent) error { r.emitStreamMessageRaw(ev.data, false); return nil })
+				r.flushStreamWriter(true)
+			}
+		}()
 	}
 	// Upstream reads do not end on client cancellation: the pooled reader aborts
 	// the socket when its context ends, which would lose the terminal usage. The

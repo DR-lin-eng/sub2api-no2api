@@ -179,6 +179,7 @@ func ReadMultimodalSSEFrames(reader io.Reader, limit int64, consume func([]byte)
 		limit = config.DefaultUpstreamResponseReadMaxBytes
 	}
 	buffered := bufio.NewReader(io.LimitReader(reader, limit+1))
+	blankLineFilter := gatewayprotocol.NewSSENoopBlankLineFilter()
 	var frame bytes.Buffer
 	var total int64
 	for {
@@ -186,6 +187,15 @@ func ReadMultimodalSSEFrames(reader io.Reader, limit int64, consume func([]byte)
 		total += int64(len(line))
 		if total > limit {
 			return fmt.Errorf("%w: limit=%d", gatewayprotocol.ErrUpstreamResponseBodyTooLarge, limit)
+		}
+		if len(line) > 0 && !blankLineFilter.KeepLine(line) {
+			if readErr != nil {
+				if errors.Is(readErr, io.EOF) {
+					return nil
+				}
+				return readErr
+			}
+			continue
 		}
 		_, _ = frame.Write(line)
 		if len(line) > 0 && len(bytes.TrimSpace(line)) == 0 {

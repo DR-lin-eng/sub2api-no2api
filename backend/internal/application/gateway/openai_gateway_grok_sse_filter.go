@@ -80,6 +80,7 @@ func filterGrokResponsesBillingPings(
 	}
 	scanner.Buffer(scanBuf[:0:initialBufferSize], maxLineSize)
 	scanner.Split(scanSSELinesPreservingEndings)
+	blankLineFilter := gatewayprotocol.NewSSENoopBlankLineFilter()
 
 	// Only frames opened by an `event: ping` line are buffered (pingFrame);
 	// every other frame streams through line by line without copying.
@@ -120,6 +121,9 @@ func filterGrokResponsesBillingPings(
 
 	for scanner.Scan() {
 		line := scanner.Bytes()
+		if !blankLineFilter.KeepLine(line) {
+			continue
+		}
 		isBlank := len(trimSSELineEnding(line)) == 0
 
 		if inPassthroughFrame {

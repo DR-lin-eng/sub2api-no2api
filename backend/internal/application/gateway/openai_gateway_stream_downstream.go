@@ -44,7 +44,12 @@ func (f *openAIResponsesStream) prepareDownstream() error {
 		f.c.Header("x-request-id", v)
 	}
 
-	f.writer = f.c.Writer
+	maxLine := 0
+	if f.service.cfg != nil {
+		maxLine = f.service.cfg.Gateway.MaxLineSize
+	}
+	f.clientMessageWriter = newOpenAIResponsesSSEMessageWriter(f.c.Writer, maxLine)
+	f.writer = f.clientMessageWriter
 	flusher, ok := f.writer.(http.Flusher)
 	if !ok {
 		return errors.New("streaming not supported")
@@ -110,6 +115,11 @@ func (f *openAIResponsesStream) flushBuffered() error {
 		}
 	} else {
 		if err := f.bufferedWriter.Flush(); err != nil {
+			return err
+		}
+	}
+	if f.finishingOutput {
+		if err := f.clientMessageWriter.Finish(); err != nil {
 			return err
 		}
 	}
@@ -244,6 +254,7 @@ func (f *openAIResponsesStream) resultWithUsage() *openaiStreamingResult {
 }
 
 func (f *openAIResponsesStream) finalize() (*openaiStreamingResult, error) {
+	f.finishingOutput = true
 	if f.stageFirstOutput && f.event.inProgress {
 		// EOF dispatches the final SSE event even without a trailing blank line.
 		f.completeGuardedEvent(true)
@@ -282,6 +293,7 @@ func (f *openAIResponsesStream) handleScanErr(scanErr error) (*openaiStreamingRe
 	if scanErr == nil {
 		return nil, nil, false
 	}
+	f.finishingOutput = true
 	if errors.Is(scanErr, errOpenAIFirstOutputScannerLimit) && !f.firstOutputProgressObserved {
 		logger.LegacyPrintf("service.openai_gateway", "SSE token exceeded guarded first-output limit: account=%d limit=%d error=%v", f.account.ID, openAIFirstOutputStageMaxBytes+openAIFirstOutputScannerFramingAllowance, scanErr)
 		failoverErr := f.service.newOpenAIStreamFailoverError(

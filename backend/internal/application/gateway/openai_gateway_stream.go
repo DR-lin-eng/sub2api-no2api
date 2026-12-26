@@ -62,6 +62,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		return nil, err
 	}
 	defer stream.closeFirstOutputStage()
+	defer func() { _ = stream.clientMessageWriter.Finish() }()
 	stream.prepareUsage()
 	return stream.readResponse()
 }
@@ -82,6 +83,8 @@ type openAIResponsesStream struct {
 	modelObserver   *gatewayprotocol.UpstreamResponseModelObserver
 
 	writer                http.ResponseWriter
+	clientMessageWriter   *openAIResponsesSSEMessageWriter
+	finishingOutput       bool
 	flusher               http.Flusher
 	bufferedWriter        bufio.Writer
 	attemptHeaders        http.Header

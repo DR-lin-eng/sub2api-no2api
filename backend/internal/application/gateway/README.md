@@ -51,6 +51,12 @@
 
 `openai_response_hints.go` 仅处理 Responses 协议允许清理的字段，同一请求的删除操作合并执行。`openai_responses_rejected_field_retry.go` 在 HTTP、Chat 与 Messages 转换路径共用响应判定及重试上限。空 SSE 心跳的有界前瞻位于 `openai_sse_json_documents.go`。
 
+`openai_responses_empty_messages.go` 在 Responses 客户端下行移除已完整结束、仅含空白 `output_text` 的 assistant message，SSE 交付适配位于 `openai_responses_empty_messages_sse.go`。HTTP 原生与透传、非流式 JSON、WS 中继与 WS/HTTP 桥接共用该规则。候选消息按 64 KiB、256 个事件和每轮 1024 个跟踪项限制缓冲。首个非空白正文到达即释放原始前导空白，未完成、超限、重复字段或未知语义均保留。已交付的消息不再删除，正常段落、工具调用、reasoning 密文与原始用量保持完整。过滤后的事件序号和输出索引同步调整，计费及续传收集器仍使用原始事件。该过程不会清理客户端已经保存的历史消息。
+
+没有候选消息且尚未发生索引重排时，常见的 SSE 事件直接沿用原始帧；`output_index` 或 `item_id` 仍用于保护已交付的输出项。
+
+HTTP SSE 额外缓冲的单帧上限为配置的最大行长加 64 KiB。还没有删除项目时，超限帧原样透传并关闭本轮过滤。已有项目序号或索引改写后遇到超限帧时，返回下游写入错误，避免发出不一致的序号或索引。
+
 `gateway_upstream_transport_error.go` 将 Anthropic/Bedrock 的无响应传输错误交给原 handler 换号，并复用共享的可达性/代理认证冷却。客户端取消保留原取消路径。流内额度耗尽、心跳和升级范围见[本次审查](../../../../docs/reviews/upstream-sync-20261223/README.md)。
 
 `openai_encrypted_content_lineage.go` 按上游明确拒绝的条目记录摘要，在当前 API Key 和目标账号内恢复请求；进程内 TTL 与容量由 `openaiws/invalid_encrypted_lineage.go` 管理。`openai_codex_service_tiers.go` 复用 `modelcatalog` 的按 ID 交集。`openai_gateway_runtime_bindings.go` 保存启动期运行依赖绑定。协议、缓存、计费与滚动边界见[本轮复审](../../../../docs/reviews/upstream-sync-20261225/README.md)。

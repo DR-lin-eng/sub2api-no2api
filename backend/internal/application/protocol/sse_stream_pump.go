@@ -52,6 +52,9 @@ type SseStreamPumpConfig[S sseScanSource, T any] struct {
 	QueueSize int `json:"-" yaml:"-"`
 	// trackReadTime 供按上游读间隔计时的调用方使用。
 	TrackReadTime bool `json:"-" yaml:"-"`
+	// FilterNoopBlankLines keeps event boundaries and drops empty events.
+	// Source must expose Bytes() []byte when this option is enabled.
+	FilterNoopBlankLines bool `json:"-" yaml:"-"`
 	// event 在每次 Scan 成功后构造事件，必须拷贝所需数据。
 	Event func(source S) T `json:"-" yaml:"-"`
 	// errEvent 把扫描错误包装为事件。
@@ -68,6 +71,9 @@ type SseStreamPump[T any] struct {
 	// stop 可重复调用。已阻塞的上游 Read 仍由调用方关闭 Body 解除。
 	stop   context.CancelFunc `json:"-" yaml:"-"`
 	readAt atomic.Int64
+	// sourceReadAt includes bytes consumed by a source that filters lines
+	// internally and can still be blocked inside Scan.
+	sourceReadAt func() int64
 }
 
 // startSSEStreamPump 启动泵 goroutine；调用方 defer pump.stop()。
@@ -83,6 +89,16 @@ func StartSSEStreamPump[S sseScanSource, T any](cfg SseStreamPumpConfig[S, T]) *
 	p := &SseStreamPump[T]{events: events, stop: stop}
 	if cfg.TrackReadTime {
 		p.readAt.Store(time.Now().UnixNano())
+		if activity, ok := any(cfg.Source).(interface{ LastReadAt() int64 }); ok {
+			p.sourceReadAt = activity.LastReadAt
+			if tracking, ok := any(cfg.Source).(interface{ EnableReadTimeTracking() }); ok {
+				tracking.EnableReadTimeTracking()
+			}
+		}
+	}
+	var lineSource interface{ Bytes() []byte }
+	if cfg.FilterNoopBlankLines {
+		lineSource, _ = any(cfg.Source).(interface{ Bytes() []byte })
 	}
 	send := func(ev T) bool {
 		if cfg.Send != nil {
@@ -91,6 +107,7 @@ func StartSSEStreamPump[S sseScanSource, T any](cfg SseStreamPumpConfig[S, T]) *
 		return SendSSEStreamPumpEvent(events, done, ev)
 	}
 	go func() {
+		var lineFilter SSENoopBlankLineFilter
 		defer close(events)
 		defer PutSSEScannerBuf64K(cfg.ScanBuf)
 		defer func() {
@@ -108,8 +125,11 @@ func StartSSEStreamPump[S sseScanSource, T any](cfg SseStreamPumpConfig[S, T]) *
 			if !cfg.Source.Scan() {
 				break
 			}
-			if cfg.TrackReadTime {
+			if cfg.TrackReadTime && p.sourceReadAt == nil {
 				p.readAt.Store(time.Now().UnixNano())
+			}
+			if lineSource != nil && !lineFilter.KeepLine(lineSource.Bytes()) {
+				continue
 			}
 			if !send(cfg.Event(cfg.Source)) {
 				return
@@ -133,18 +153,23 @@ func SendSSEStreamPumpEvent[T any](events chan<- T, done <-chan struct{}, ev T) 
 
 // lastReadAt 返回最近一次成功读到上游数据的时间（UnixNano）。
 func (p *SseStreamPump[T]) LastReadAt() int64 {
-	return p.readAt.Load()
+	readAt := p.readAt.Load()
+	if p.sourceReadAt != nil {
+		readAt = max(readAt, p.sourceReadAt())
+	}
+	return readAt
 }
 
 // startSSELinePump 以默认队列泵送 scanner 的文本行。
 func StartSSELinePump(scanner *bufio.Scanner, scanBuf *SseScannerBuf64K, trackReadTime bool) *SseStreamPump[SseLineEvent] {
 	return StartSSEStreamPump(SseStreamPumpConfig[*bufio.Scanner, SseLineEvent]{
-		Source:        scanner,
-		ScanBuf:       scanBuf,
-		QueueSize:     SseStreamPumpDefaultQueueSize,
-		TrackReadTime: trackReadTime,
-		Event:         func(s *bufio.Scanner) SseLineEvent { return SseLineEvent{Line: s.Text()} },
-		ErrEvent:      func(err error) SseLineEvent { return SseLineEvent{Err: err} },
+		Source:               scanner,
+		ScanBuf:              scanBuf,
+		QueueSize:            SseStreamPumpDefaultQueueSize,
+		TrackReadTime:        trackReadTime,
+		FilterNoopBlankLines: true,
+		Event:                func(s *bufio.Scanner) SseLineEvent { return SseLineEvent{Line: s.Text()} },
+		ErrEvent:             func(err error) SseLineEvent { return SseLineEvent{Err: err} },
 	})
 }
 

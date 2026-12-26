@@ -119,6 +119,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 		c.Writer.Header().Set("Content-Type", contentType)
 	}
 
+	body = filterOpenAIWhitespaceMessagesJSON(body)
 	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
 		c.Data(resp.StatusCode, contentType, body)
 	}
@@ -256,6 +257,7 @@ func (s *OpenAIGatewayService) handleSSEToJSONWithAccount(
 			contentType = "text/event-stream"
 		}
 	}
+	body = filterOpenAIWhitespaceMessagesJSON(body)
 	if !writeOpenAICompactSSEBridge(c, resp.StatusCode, body) {
 		if ok {
 			c.Writer.Header().Set("Content-Type", contentType)

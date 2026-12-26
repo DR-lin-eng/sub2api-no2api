@@ -1634,10 +1634,14 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 
 	streamInterval := s.openAIImageStreamDataInterval()
 	keepaliveInterval := s.openAIImageStreamKeepaliveInterval()
+	upstreamBlankLineFilter := gatewayprotocol.NewSSENoopBlankLineFilter()
 	if streamInterval <= 0 && keepaliveInterval <= 0 {
 		reader := bufio.NewReader(resp.Body)
 		for {
 			line, err := reader.ReadBytes('\n')
+			if len(line) > 0 && !upstreamBlankLineFilter.KeepLine(line) {
+				line = nil
+			}
 			done, processErr := processLine(line)
 			if processErr != nil {
 				return usage, imageCount, imageOutputSizes, firstTokenMs, processErr
@@ -1695,7 +1699,8 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 			if len(line) > 0 {
 				atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
 			}
-			if len(line) > 0 && !sendEvent(readEvent{line: line}) {
+			keepLine := len(line) > 0 && upstreamBlankLineFilter.KeepLine(line)
+			if keepLine && !sendEvent(readEvent{line: line}) {
 				return
 			}
 			if err == io.EOF {

@@ -362,6 +362,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	refusalDetector := newOpenAIChatSilentRefusalDetector(requestBodyLen)
 	var terminal openAIRawStreamTerminalState
 	var policyFailure error
+	upstreamBlankLineFilter := gatewayprotocol.NewSSENoopBlankLineFilter()
 
 	flushPendingLines := func(logMessage string) bool {
 		if clientDisconnected || len(pendingLines) == 0 {
@@ -416,6 +417,9 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 
 	for scanner.Scan() {
 		line := scanner.Text()
+		if !upstreamBlankLineFilter.KeepString(line) {
+			continue
+		}
 		if payload, ok := gatewayprotocol.ExtractOpenAISSEDataLine(line); ok && strings.TrimSpace(payload) != "[DONE]" {
 			if strings.Contains(payload, "content_filter") || strings.Contains(payload, `"error"`) {
 				gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, []byte(payload), resp.Header.Get("x-request-id"))
