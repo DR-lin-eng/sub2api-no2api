@@ -10,7 +10,6 @@ import (
 
 	appaccounts "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounts"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
-	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -204,37 +203,28 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 		return
 	}
 
-	// Multimodal accounts expose the media model catalog. Explicit account
-	// mappings win; otherwise fall back to the built-in media model list.
+	// Multimodal accounts share the gateway's dynamic catalog. Fetching a
+	// relay's list here also supports accounts created before their first sync.
 	if account.IsMultimodal() {
-		mapping := account.GetModelMapping()
-		if account.IsThirdPartyVideoProvider() && len(mapping) == 0 {
+		ids := gatewaycore.MultimodalAccountModelIDs(account)
+		if len(ids) == 0 && !account.IsArkMediaAccount() {
 			if h.accountTestService == nil {
 				response.InternalError(c, "Account test service is not configured")
 				return
 			}
-			ids, fetchErr := h.accountTestService.FetchUpstreamSupportedModels(c.Request.Context(), account)
+			var fetchErr error
+			ids, fetchErr = h.accountTestService.FetchUpstreamSupportedModels(c.Request.Context(), account)
 			if fetchErr != nil {
-				response.Error(c, http.StatusBadGateway, "Failed to load video provider models")
+				var syncErr *openaiupstream.UpstreamModelSyncError
+				if errors.As(fetchErr, &syncErr) {
+					response.Error(c, http.StatusBadGateway, syncErr.SafeMessage())
+				} else {
+					response.Error(c, http.StatusBadGateway, "Failed to load multimodal models")
+				}
 				return
 			}
-			response.Success(c, multimodalAccountTestModels(ids))
-			return
 		}
-		if len(mapping) == 0 {
-			models := account.SeedanceModelDefaults()
-			if len(models) == 0 {
-				models = approuting.DefaultMultimodalModelIDs()
-			}
-			response.Success(c, multimodalAccountTestModels(models))
-			return
-		}
-		requestedModels := make([]string, 0, len(mapping))
-		for requestedModel := range mapping {
-			requestedModels = append(requestedModels, requestedModel)
-		}
-		sort.Strings(requestedModels)
-		response.Success(c, multimodalAccountTestModels(requestedModels))
+		response.Success(c, multimodalAccountTestModels(ids))
 		return
 	}
 

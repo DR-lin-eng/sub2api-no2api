@@ -4,6 +4,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/gin-gonic/gin"
 	gocache "github.com/patrickmn/go-cache"
@@ -33,7 +35,7 @@ func TestSeedanceModelDiscovery(t *testing.T) {
 	require.ElementsMatch(t, volc.SeedanceModelDefaults(), models(volc))
 	require.NotContains(t, models(volc), "dreamina-seedance-2-0-260128")
 	require.Len(t, models(volc, bytePlus, volc), 12)
-	require.Nil(t, models(relay, bytePlus))
+	require.ElementsMatch(t, bytePlus.SeedanceModelDefaults(), models(relay, bytePlus))
 	volc.Credentials["model_mapping"] = map[string]any{"public-seedance": "ep-example"}
 	require.Equal(t, []string{"public-seedance"}, models(volc))
 	require.True(t, volc.SupportsOpenAIEndpointCapability(domain.OpenAIEndpointCapabilityArkVideoGeneration))
@@ -216,4 +218,44 @@ func TestSeedanceAdminPricePrecedence(t *testing.T) {
 	group.CompileModelPricingIndex()
 	_, err := svc.CalculateOpenAIVideoCost(t.Context(), model, key, result, 1)
 	require.Error(t, err, "incomplete admin pricing must not silently fall back")
+}
+
+func TestMultimodalCatalogUsesSnapshotsAndMappedOutputCapabilities(t *testing.T) {
+	account := domain.Account{Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey,
+		Extra: map[string]any{modelcatalog.ExtraKey: &modelcatalog.Snapshot{Version: 1, Source: domain.PlatformMultimodal,
+			Models: map[string]modelcatalog.Descriptor{
+				"opaque image": {"output_modalities": json.RawMessage(`["image"]`)},
+				"opaque-video": {"output_modalities": json.RawMessage(`["video"]`)},
+			}}}}
+	svc := &GatewayService{}
+	require.Equal(t, []string{"opaque image", "opaque-video"}, svc.deriveAvailableModels([]domain.Account{account}, domain.PlatformMultimodal))
+	account.Credentials = map[string]any{"model_mapping": map[string]any{"standard-image": "opaque image"}}
+	require.Equal(t, []string{"standard-image"}, MultimodalAccountModelIDs(&account))
+	sources := multimodalVideoSources([]domain.Account{account})
+	modes, declared := sources.OutputModalities("standard-image")
+	require.True(t, declared)
+	require.Equal(t, []string{"image"}, modes)
+	modes[0] = "wrong"
+	modes, _ = sources.OutputModalities("standard-image")
+	require.Equal(t, []string{"image"}, modes)
+	require.Empty(t, svc.deriveAvailableModels([]domain.Account{{Platform: domain.PlatformMultimodal}}, domain.PlatformMultimodal))
+}
+
+func TestThirdPartyVideoCatalogKeepsProtocolLimitsWithoutSnapshot(t *testing.T) {
+	account := domain.Account{Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey,
+		Credentials: map[string]any{"media_protocol": "third_party_video", "model_mapping": map[string]any{
+			"Seedream-5.0-pro2k": "provider-image", "nano-banana-3": "provider-task", "opaque": "opaque",
+		}}}
+	sources := multimodalVideoSources([]domain.Account{account})
+	for _, name := range []string{"Seedream-5.0-pro2k", "nano-banana-3", "opaque"} {
+		modes, declared := sources.OutputModalities(name)
+		require.True(t, declared)
+		require.Equal(t, []string{"video"}, modes)
+	}
+	account.Extra = map[string]any{modelcatalog.ExtraKey: &modelcatalog.Snapshot{Version: 1, Source: domain.PlatformMultimodal,
+		Models: map[string]modelcatalog.Descriptor{"provider-image": {"output_modalities": json.RawMessage(`["image"]`)}}}}
+	sources = multimodalVideoSources([]domain.Account{account})
+	modes, declared := sources.OutputModalities("Seedream-5.0-pro2k")
+	require.True(t, declared)
+	require.Empty(t, modes)
 }

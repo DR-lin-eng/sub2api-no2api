@@ -24,7 +24,7 @@ func TestVideoBridgeArkToVideos(t *testing.T) {
 	fields["model"] = model
 	wire, err := (thirdPartyVideo{}).Encode(VideoGenerate, fields)
 	require.NoError(t, err)
-	require.JSONEq(t, `{"model":"doubao-seedance-2-6-261215","prompt":"pan\nright","aspect_ratio":"9:16","size":"720x1280","seconds":"24",
+	require.JSONEq(t, `{"model":"doubao-seedance-2-6-261215","prompt":"pan\nright","aspect_ratio":"9:16","resolution":"720p","seconds":"24",
 		"reference_image_urls":["https://ref.example/a"],"reference_videos":["https://ref.example/b"],"reference_audios":["https://ref.example/c"]}`, string(wire))
 
 	first, err := ArkToVideoInput([]byte(`{"model":"movie","prompt":"p","content":[{"type":"text","text":"p"},

@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"io"
 	"net/http"
@@ -288,7 +289,7 @@ func TestAccountHandlerGetAvailableModels_OpenAISparkShadowReturnsMappingModels(
 	}, ids, "影子可用模型由 model_mapping 派生（非写死）")
 }
 
-func TestAccountHandlerGetAvailableModels_MultimodalDefaultsToMediaCatalog(t *testing.T) {
+func TestAccountHandlerGetAvailableModels_MultimodalUsesStoredCatalog(t *testing.T) {
 	svc := &availableModelsAdminService{
 		stubAdminService: newStubAdminService(),
 		account: service.Account{
@@ -302,6 +303,7 @@ func TestAccountHandlerGetAvailableModels_MultimodalDefaultsToMediaCatalog(t *te
 			},
 		},
 	}
+	svc.account.Extra = map[string]any{modelcatalog.ExtraKey: &modelcatalog.Snapshot{Version: 1, Source: service.PlatformMultimodal, Models: map[string]modelcatalog.Descriptor{"upstream-image": {}, "upstream video": {}}}}
 	router := setupAvailableModelsRouter(svc)
 
 	rec := httptest.NewRecorder()
@@ -321,7 +323,7 @@ func TestAccountHandlerGetAvailableModels_MultimodalDefaultsToMediaCatalog(t *te
 		require.NotContains(t, strings.ToLower(model.ID), "claude")
 		ids = append(ids, model.ID)
 	}
-	require.ElementsMatch(t, service.DefaultMultimodalModelIDs(), ids)
+	require.ElementsMatch(t, []string{"upstream-image", "upstream video"}, ids)
 }
 
 func TestAccountHandlerGetAvailableModels_MultimodalUsesExplicitModelMapping(t *testing.T) {

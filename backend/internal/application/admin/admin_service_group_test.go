@@ -1788,3 +1788,24 @@ func TestAdminService_CompositeGroupPreservesLive(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, repo.updated.AllowLive)
 }
+
+func TestImageGenerationGroupCreateUpdateAndDuplicate(t *testing.T) {
+	repo := &groupRepoStubForAdmin{createID: 12}
+	svc := &adminServiceImpl{groupRepo: repo}
+	group, err := svc.CreateGroup(t.Context(), &CreateGroupInput{Name: "images", Platform: domain.PlatformMultimodal, RateMultiplier: 1, IsImageGenerationGroup: true})
+	require.NoError(t, err)
+	require.True(t, group.IsImageGenerationGroup())
+	require.Equal(t, domain.PlatformMultimodal, group.Platform)
+	repo.getByID = group
+	config := domain.GroupModelsListConfig{Enabled: true, Models: []string{"custom"}}
+	group, err = svc.UpdateGroup(t.Context(), group.ID, &UpdateGroupInput{ModelsListConfig: &config})
+	require.NoError(t, err)
+	require.True(t, group.IsImageGenerationGroup())
+	copy := CloneGroupForDuplicate(group, "operation")
+	require.True(t, copy.IsImageGenerationGroup())
+	no := false
+	group, err = svc.UpdateGroup(t.Context(), group.ID, &UpdateGroupInput{IsImageGenerationGroup: &no})
+	require.NoError(t, err)
+	require.False(t, group.IsImageGenerationGroup())
+	require.Equal(t, domain.PlatformMultimodal, group.Platform)
+}

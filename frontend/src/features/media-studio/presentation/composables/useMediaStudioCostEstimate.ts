@@ -1,5 +1,5 @@
 import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
-import { mediaStudioErrorMessage, type MediaStudioCostEstimate, type MediaStudioCostEstimateRequest } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
+import { mediaStudioErrorMessage, mediaStudioPriceNotConfigured, type MediaStudioCostEstimate, type MediaStudioCostEstimateRequest } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
 
 // Own the estimate request lifecycle, independently of browser media jobs and history.
 export function useMediaStudioCostEstimate(
@@ -36,7 +36,10 @@ export function useMediaStudioCostEstimate(
       if (disposed || current !== sequence) return
       estimatedCost.value = null
       estimatedCurrency.value = ''
-      estimateError.value = mediaStudioErrorMessage(error, 'cost estimate failed')
+      const message = mediaStudioErrorMessage(error, 'cost estimate failed')
+      estimateError.value = mediaStudioPriceNotConfigured(error) && !mediaStudioPriceNotConfigured(message)
+        ? `${payload.media_type} price is not configured`
+        : message
     } finally {
       if (!disposed && current === sequence) estimateLoading.value = false
     }
@@ -45,6 +48,9 @@ export function useMediaStudioCostEstimate(
   watch(signature, () => {
     if (disposed) return
     sequence += 1
+    estimateError.value = ''
+    estimatedCost.value = null
+    estimatedCurrency.value = ''
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => { timer = null; void refreshCostEstimate() }, 300)
   })
@@ -53,5 +59,6 @@ export function useMediaStudioCostEstimate(
     sequence += 1
     if (timer) clearTimeout(timer)
   })
-  return { estimatedCost, estimatedCurrency, estimateLoading, estimateError, refreshCostEstimate }
+  const priceNotConfigured = computed(() => mediaStudioPriceNotConfigured(estimateError.value))
+  return { priceNotConfigured, estimatedCost, estimatedCurrency, estimateLoading, estimateError, refreshCostEstimate }
 }

@@ -72,7 +72,8 @@ func TestVideoBridgeTaskLifecycle(t *testing.T) {
 					}
 					require.NotEmpty(t, wire.Get("client_request_id").Str)
 					require.Equal(t, "waves", wire.Get("prompt").Str)
-					require.Equal(t, "720x1280", wire.Get("size").Str)
+					require.Equal(t, "720p", wire.Get("resolution").Str)
+					require.False(t, wire.Get("size").Exists())
 					require.Equal(t, "8", wire.Get("seconds").Str)
 					return videoHTTPResponse(200, "application/json", `{"task_id":"task1","video_url":"https://cdn.example/secret"}`), nil
 				}

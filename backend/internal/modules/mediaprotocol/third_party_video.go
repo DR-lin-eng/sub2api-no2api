@@ -101,8 +101,8 @@ func ThirdPartyVideoModelRules(public, model string) ThirdPartyVideoRules {
 	rules.MinSeconds = 1
 	limit := ThirdPartyVideoMaxSeconds
 	switch {
-	case SeedanceVersion(strings.TrimSpace(model)) != "":
-		rules.MinSeconds, limit = 4, SeedanceMaxSeconds(strings.TrimSpace(model))
+	case rules.SeedanceModel != "":
+		rules.MinSeconds, limit = 4, SeedanceMaxSeconds(rules.SeedanceModel)
 	case strings.Contains(lower, "seedance"):
 		rules.MinSeconds = 4
 		if !strings.Contains(lower, "seedance2.5") && !strings.Contains(lower, "seedance-2.5") && !strings.Contains(lower, "seedance-2-5") {
@@ -121,13 +121,17 @@ func ThirdPartyVideoModelRules(public, model string) ThirdPartyVideoRules {
 	return rules
 }
 
-// Only an exact known release may supply a default rate. A channel name or
-// free-form provider suffix containing "seedance" is not a price identifier.
+// Known releases and validated provider aliases share the built-in price
+// matrix. Unknown versions and modifiers remain unpriced. The mapped model
+// takes precedence over the public request name without changing transport.
 func ThirdPartySeedancePriceModel(public, mapped string) string {
 	for _, id := range []string{mapped, public} {
-		id = strings.TrimSpace(id)
+		id = strings.ToLower(strings.TrimSpace(id))
 		if SeedanceVersion(id) != "" {
 			return id
+		}
+		if canonical := thirdPartySeedanceAlias(id); canonical != "" {
+			return canonical
 		}
 	}
 	return ""
@@ -178,9 +182,6 @@ func (thirdPartyVideo) Encode(op Operation, fields map[string]any) ([]byte, erro
 		return nil, err
 	}
 	out := map[string]any{"model": model, "prompt": prompt, "seconds": strconv.Itoa(duration)}
-	if rules.HasDurationToken {
-		out["seconds"], out["mySeconds"] = "1", strconv.Itoa(duration)
-	}
 	if err := encodeThirdPartyVideoSize(out, fields, rules); err != nil {
 		return nil, err
 	}
@@ -217,8 +218,9 @@ func (thirdPartyVideo) Encode(op Operation, fields map[string]any) ([]byte, erro
 	return json.Marshal(out)
 }
 
-// The provider takes a pixel size or a tier in the model name. Do not forward
-// the gateway's resolution field or let size override the priced tier.
+// The documented provider contract requires a resolution tier on every
+// submission. Client pixel sizes are validated against that priced tier and
+// aspect ratio, then omitted from the upstream request.
 func encodeThirdPartyVideoSize(out, fields map[string]any, rules ThirdPartyVideoRules) error {
 	aspect := "16:9"
 	if raw, exists := fields["aspect_ratio"]; exists {
@@ -230,9 +232,19 @@ func encodeThirdPartyVideoSize(out, fields map[string]any, rules ThirdPartyVideo
 		return unsupported("aspect_ratio must be a pair of positive integers")
 	}
 	out["aspect_ratio"] = aspect
-	tier, _ := fields["resolution"].(string)
-	if rules.Resolution != "" && tier != rules.Resolution {
-		return unsupported("resolution must match the model's " + rules.Resolution + " tier")
+	rawTier, _ := fields["resolution"].(string)
+	if strings.TrimSpace(rawTier) == "" {
+		rawTier = rules.Resolution
+		if rawTier == "" {
+			rawTier = "480p"
+			if rules.SeedanceModel != "" {
+				rawTier = "720p"
+			}
+		}
+	}
+	tier, valid := ClassifyVideoResolution(rawTier)
+	if !valid || (rules.Resolution != "" && tier != rules.Resolution) {
+		return unsupported("resolution must match the model's supported billing tier")
 	}
 	if fields["size"] != nil {
 		size, _ := fields["size"].(string)
@@ -240,14 +252,8 @@ func encodeThirdPartyVideoSize(out, fields map[string]any, rules ThirdPartyVideo
 		if !valid || strconv.Itoa(min(w, h))+"p" != tier || max(w, h) > 3*min(w, h) || w*height != h*width {
 			return unsupported("size must match resolution and aspect_ratio")
 		}
-		out["size"] = size
-	} else if rules.Resolution == "" && tier != "" && tier != "480p" {
-		short, ok := positiveToken(tier, "p")
-		if !ok || (tier != "720p" && tier != "1080p") || max(width, height) > 3*min(width, height) || short*max(width, height)%min(width, height) != 0 {
-			return unsupported("unsupported resolution and aspect_ratio combination")
-		}
-		out["size"] = fmt.Sprintf("%dx%d", short*width/min(width, height), short*height/min(width, height))
 	}
+	out["resolution"] = tier
 	return nil
 }
 

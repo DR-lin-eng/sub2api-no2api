@@ -89,6 +89,15 @@ describe('media studio datasource', () => {
     expect(() => normalizeMediaStudioVideoTask({ request_id: '../escape' })).toThrow(/invalid request id/)
   })
 
+  it('rejects a late JSON error after HTTP 200 keepalive without creating a polling task', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: { type: 'upstream_error', message: 'Upstream request failed' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(submitVideoGeneration('fixture', { model: 'seedance-2.0-15s', prompt: 'mountain' }, 'one-video'))
+      .rejects.toThrow('Upstream request failed')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(() => normalizeMediaStudioVideoTask({ status: 'queued' })).toThrow('invalid request id')
+  })
+
   it('keeps polling when the status payload omits the task id', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ request_id: 'video-task_1', status: 'queued' }))

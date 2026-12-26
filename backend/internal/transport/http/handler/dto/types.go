@@ -130,6 +130,7 @@ type Group struct {
 
 	// 图片生成权限与计费配置
 	AllowImageGeneration         bool    `json:"allow_image_generation"`
+	IsImageGenerationGroup       bool    `json:"is_image_generation_group"`
 	OpenAIForceImageTool         bool    `json:"openai_force_image_tool"`
 	AllowBatchImageGeneration    bool    `json:"allow_batch_image_generation"`
 	ImageCountBilling            bool    `json:"image_count_billing"`

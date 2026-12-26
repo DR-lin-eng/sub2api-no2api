@@ -77,6 +77,15 @@ const {
       </p>
     </div>
     <!-- 从分组复制账号 -->
+    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+      <input
+        v-model="form.is_image_generation_group"
+        data-testid="image-generation-group"
+        type="checkbox"
+        class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+      />
+      {{ t('admin.groups.imagePricing.imageGenerationGroup') }}
+    </label>
     <div v-if="copyAccountsOptions.length > 0">
       <div class="mb-1.5 flex items-center gap-1">
         <label class="text-sm font-medium text-gray-700 dark:text-gray-300">

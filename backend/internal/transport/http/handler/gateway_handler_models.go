@@ -100,7 +100,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 
 	// Get available models from account configurations for the selected group platform.
 	availableModels, videoSources := h.gatewayService.GetAvailableModelsWithVideoSources(c.Request.Context(), groupID, platform)
-	if platform == domain.PlatformMultimodal && availableModels != nil {
+	if platform == domain.PlatformMultimodal {
 		if apiKey != nil && apiKey.Group != nil && apiKey.Group.ModelAllowlistEnabled() {
 			availableModels = apiKey.Group.ModelAllowlist.FilterForListing(availableModels)
 		} else if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
@@ -412,7 +412,8 @@ func writeModelsWithVideoSources(c *gin.Context, modelIDs []string, ownedBy stri
 
 	type listedModel struct {
 		openai.Model
-		CreatedAt string `json:"created_at,omitempty"`
+		CreatedAt        string   `json:"created_at,omitempty"`
+		OutputModalities []string `json:"output_modalities,omitempty"`
 	}
 	createdAt := ""
 	if legacyCreatedAt {
@@ -420,11 +421,12 @@ func writeModelsWithVideoSources(c *gin.Context, modelIDs []string, ownedBy stri
 	}
 	models := make([]listedModel, 0, len(modelIDs))
 	for _, modelID := range modelIDs {
+		modes, _ := videoSources.OutputModalities(modelID)
 		source := ownedBy
 		if _, ok := videoSources.Rules(modelID); ok {
 			source = gatewaycore.ThirdPartyVideoSource
 		} else if model, ok := defaultsByID[modelID]; ok {
-			models = append(models, listedModel{Model: model, CreatedAt: createdAt})
+			models = append(models, listedModel{Model: model, CreatedAt: createdAt, OutputModalities: modes})
 			continue
 		}
 		models = append(models, listedModel{Model: openai.Model{
@@ -434,7 +436,7 @@ func writeModelsWithVideoSources(c *gin.Context, modelIDs []string, ownedBy stri
 			OwnedBy:     source,
 			Type:        "model",
 			DisplayName: modelID,
-		}, CreatedAt: createdAt})
+		}, CreatedAt: createdAt, OutputModalities: modes})
 	}
 	writeModelsListResponse(c, models)
 }

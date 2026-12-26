@@ -4,6 +4,7 @@ package admin
 
 import (
 	"context"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -17,6 +18,16 @@ type accountRepoStubForCompositeModelsList struct {
 
 func (s *accountRepoStubForCompositeModelsList) ListSchedulableByGroupID(_ context.Context, _ int64) ([]domain.Account, error) {
 	return s.accounts, nil
+}
+
+func (s *accountRepoStubForCompositeModelsList) ListSchedulableByPlatform(_ context.Context, platform string) ([]domain.Account, error) {
+	accounts := make([]domain.Account, 0, len(s.accounts))
+	for _, account := range s.accounts {
+		if account.Platform == platform {
+			accounts = append(accounts, account)
+		}
+	}
+	return accounts, nil
 }
 
 func TestAdminService_CreateCompositeGroupCopiesAccountsFromConcreteGroups(t *testing.T) {
@@ -212,4 +223,21 @@ func TestSystemOneModelCandidates(t *testing.T) {
 			require.NotContains(t, names, "stale")
 		}
 	}
+}
+
+func TestMultimodalGroupCandidatesUseObservedAndConfiguredModels(t *testing.T) {
+	svc := &adminServiceImpl{
+		groupRepo: &groupRepoStubForAdmin{getByIDByID: map[int64]*domain.Group{99: {ID: 99, Platform: domain.PlatformMultimodal}}},
+		accountRepo: &accountRepoStubForCompositeModelsList{accounts: []domain.Account{
+			{Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"public-image": "private-target"}}},
+			{Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, Extra: map[string]any{modelcatalog.ExtraKey: &modelcatalog.Snapshot{Version: 1, Source: domain.PlatformMultimodal, Models: map[string]modelcatalog.Descriptor{"observed video": {}}}}},
+		}},
+	}
+	models, err := svc.GetGroupModelsListCandidates(t.Context(), 0, domain.PlatformMultimodal)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"public-image", "observed video"}, models)
+	require.NotContains(t, models, "private-target")
+	models, err = svc.GetGroupModelsListCandidates(t.Context(), 99, domain.PlatformMultimodal)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"public-image", "observed video"}, models)
 }

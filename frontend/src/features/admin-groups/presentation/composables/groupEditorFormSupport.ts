@@ -29,6 +29,7 @@ const baseGroupFormState = () => {
     deepseek_peak_pricing_enabled: true,
     model_pricing: [] as GroupPricingFormEntry[],
     allow_image_generation: false,
+    is_image_generation_group: false,
     openai_force_image_tool: false,
     allow_batch_image_generation: false,
     image_count_billing: false,

@@ -103,6 +103,12 @@ func (s *adminServiceImpl) GetGroupModelsListCandidates(ctx context.Context, id 
 				candidates = append(candidates, model)
 			}
 		}
+		if acc.IsMultimodal() {
+			for _, model := range gatewaycore.MultimodalAccountModelIDs(&acc) {
+				add(model)
+			}
+			continue
+		}
 		mapping := acc.GetModelMapping()
 		for model := range mapping {
 			add(model)
@@ -546,6 +552,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	}
 	gatewaycore.SanitizeGroupReasoningEffortPolicy(group)
 	group.ModelsListConfig.Manifest = manifest
+	group.ModelsListConfig.ImageGenerationGroup = input.IsImageGenerationGroup
 	if err := s.groupRepo.Create(ctx, group); err != nil {
 		return nil, err
 	}
@@ -927,8 +934,13 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 		group.MessagesDispatchModelConfig = domain.NormalizeOpenAIMessagesDispatchModelConfig(*input.MessagesDispatchModelConfig)
 	}
 	manifest := group.ModelsListConfig.Manifest
+	imageGenerationGroup := group.IsImageGenerationGroup()
 	if input.ModelsListConfig != nil {
 		group.ModelsListConfig = domain.NormalizeGroupModelsListConfig(*input.ModelsListConfig)
+	}
+	group.ModelsListConfig.ImageGenerationGroup = imageGenerationGroup
+	if input.IsImageGenerationGroup != nil {
+		group.ModelsListConfig.ImageGenerationGroup = *input.IsImageGenerationGroup
 	}
 	if group.Platform != domain.PlatformOpenAI {
 		manifest = nil

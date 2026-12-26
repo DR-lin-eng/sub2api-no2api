@@ -1,0 +1,515 @@
+{
+  "data": [
+    {
+      "id": "cf-超分-720p-15s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "cf-超分-720p-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "clmm-gpt-image-2.5-sunburst",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "clmm-muse",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "clmm-nano-banana-3",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "cm-seedance2.0特价fast-720p-gz-15s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "gpt-image-2.5-flare-sync",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "openai",
+      "supported_endpoint_types": [
+        "image-generation",
+        "openai",
+        "openai-video"
+      ]
+    },
+    {
+      "id": "gpt-image-2.5-sunburst-sync",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "image-generation",
+        "openai-video"
+      ]
+    },
+    {
+      "id": "gpt-image-2.6-flare-sync",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "openai",
+      "supported_endpoint_types": [
+        "image-generation",
+        "openai"
+      ]
+    },
+    {
+      "id": "gpt-image-2.6-sunburst-sync",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "openai",
+      "supported_endpoint_types": [
+        "image-generation",
+        "openai"
+      ]
+    },
+    {
+      "id": "kling_4.5_preview",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "mg-seedance-2.0-720p",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "mg-seedance-2.5-480p",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "mg-seedance-2.5-4k",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "mg-seedance-2.5-720p",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "muse-2",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance-2.0-fast-720p",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance-2.5-1080p-nv",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance-2.5-480p-nv",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance-2.5-4k",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance-2.5-720p-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance-2.5-720p-nv",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance-2.5-720p-nv-sr",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance-2.6-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance2.5 720p-flash",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "ov-seedance2.5 720p-flash-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "pixverse_v7",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "seedance-2.6-flash-720p",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "seedance2.6-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "seedream-5.5-2k",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "wan 3.0-1080p-nsfw",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "wan 3.0-480p-nsfw",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "wan 3.0-720p-nsfw",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-happywan",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-happywan_prime",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.0",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.0-15s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.0-fast",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.0-fast-15s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.5",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.5-flash",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.5-flash-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.6",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.6-flash-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb-seedance-2.6_flash",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb2-happywan",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb2-happywan-Prime",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "yb2-seedance2.6-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "特价seedance-2.5",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "task plugin",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "特价seedance-2.5-480p-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "特价seedance-2.5-nv-480p",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "特价seedance-2.5-nv-720p-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "特价V2seedance-2.5-1080p-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "特价V2seedance-2.5-720p-30s",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "破甲图片-Seedream-5.0-pro",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    },
+    {
+      "id": "破甲图片-Seedream-5.0-pro2k",
+      "object": "model",
+      "created": 1626777600,
+      "owned_by": "sora",
+      "supported_endpoint_types": [
+        "openai-video"
+      ]
+    }
+  ],
+  "object": "list",
+  "success": true
+}

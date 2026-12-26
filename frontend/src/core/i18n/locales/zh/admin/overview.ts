@@ -1161,6 +1161,7 @@ export default {
         title: '图片生成计费',
         description: '配置图片生成能力和图片基础单价，留空则使用默认价格',
         allowImageGeneration: '允许当前分组生图',
+        imageGenerationGroup: '标记为生图分组（未知模型按图片归类）',
         forceImageTool: '强制 Responses 画图工具走 Images API',
         forceImageToolHint: '未声明时注入 image_generation，并将每张图片重新调度到同组强制 Images API 账号。',
         perImageBilling: '按实际出图张数计费',

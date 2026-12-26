@@ -543,6 +543,10 @@ func lockAndMergeAccountProbeExtra(
 				false
 			),
 			proxy_id IS NOT DISTINCT FROM $5,
+			platform = $2 AND type = $3 AND proxy_id IS NOT DISTINCT FROM $5
+			AND CASE WHEN platform = 'multimodal'
+				THEN (credentials - 'model_mapping') = ($4::jsonb - 'model_mapping')
+				ELSE credentials = $4::jsonb END,
 			extra -> 'upstream_billing_probe_enabled',
 			extra -> 'upstream_billing_rate_sync_enabled',
 			extra -> 'upstream_billing_group_sync_enabled',
@@ -570,25 +574,27 @@ func lockAndMergeAccountProbeExtra(
 	}
 
 	var (
-		identityUnchanged            bool
-		ollamaGroupIdentityUnchanged bool
-		ollamaProxyIdentityUnchanged bool
-		currentEnabled               []byte
-		currentRateSyncEnabled       []byte
-		currentGroupSyncEnabled      []byte
-		currentSnapshot              []byte
-		currentOllamaSession         []byte
-		currentOllamaAutoRefresh     []byte
-		currentOllamaSnapshot        []byte
-		currentModelMetadata         []byte
-		currentLocationOffset        []byte
-		currentLenovoAttribution     []byte
-		currentAutoResetState        []byte
+		identityUnchanged             bool
+		modelCatalogIdentityUnchanged bool
+		ollamaGroupIdentityUnchanged  bool
+		ollamaProxyIdentityUnchanged  bool
+		currentEnabled                []byte
+		currentRateSyncEnabled        []byte
+		currentGroupSyncEnabled       []byte
+		currentSnapshot               []byte
+		currentOllamaSession          []byte
+		currentOllamaAutoRefresh      []byte
+		currentOllamaSnapshot         []byte
+		currentModelMetadata          []byte
+		currentLocationOffset         []byte
+		currentLenovoAttribution      []byte
+		currentAutoResetState         []byte
 	)
 	if err := rows.Scan(
 		&identityUnchanged,
 		&ollamaGroupIdentityUnchanged,
 		&ollamaProxyIdentityUnchanged,
+		&modelCatalogIdentityUnchanged,
 		&currentEnabled,
 		&currentRateSyncEnabled,
 		&currentGroupSyncEnabled,
@@ -633,7 +639,7 @@ func lockAndMergeAccountProbeExtra(
 		}
 	}
 	delete(extra, modelcatalog.ExtraKey)
-	if identityUnchanged {
+	if modelCatalogIdentityUnchanged {
 		if value, ok, err := decodeAccountExtraJSON(currentModelMetadata); err != nil {
 			return nil, err
 		} else if ok {

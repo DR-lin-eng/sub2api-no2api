@@ -91,3 +91,32 @@ func TestModelCatalogPostgresRefreshAndLegacyWrites(t *testing.T) {
 	require.NotContains(t, loaded.Extra, modelcatalog.ExtraKey)
 	require.ErrorIs(t, repo.UpdateUpstreamModelCatalog(ctx, account, snapshot(time.Now(), "stale-identity")), service.ErrUpstreamModelCatalogChanged)
 }
+
+func TestMultimodalCatalogSurvivesMappingEditsAndClearsOnUpstreamChange(t *testing.T) {
+	ctx := t.Context()
+	client := testEntClient(t)
+	repo := newAccountRepositoryWithSQL(client, nil, nil)
+	account := &service.Account{Name: "multimodal-catalog-mapping", Platform: service.PlatformMultimodal, Type: service.AccountTypeAPIKey,
+		Status: service.StatusActive, Credentials: map[string]any{"api_key": "fixture", "base_url": "https://provider.example", "media_protocol": "relay"},
+		Concurrency: 1, Priority: 50, Schedulable: true}
+	require.NoError(t, repo.Create(ctx, account))
+	catalog := &modelcatalog.Catalog{Models: []string{"provider image"}, Metadata: map[string]modelcatalog.Descriptor{"provider image": {"output_modalities": json.RawMessage(`["image"]`)}}}
+	snapshot, err := catalog.Snapshot(service.PlatformMultimodal, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, repo.UpdateUpstreamModelCatalog(ctx, account, snapshot))
+	account.Credentials["model_mapping"] = map[string]any{"image": "provider image"}
+	require.NoError(t, repo.Update(ctx, account))
+	loaded, err := repo.GetByID(ctx, account.ID)
+	require.NoError(t, err)
+	require.NotNil(t, modelcatalog.ReadSnapshot(loaded.Extra))
+	_, err = client.ExecContext(ctx, `UPDATE accounts SET credentials = jsonb_set(credentials, '{model_mapping}', '{"legacy":"provider image"}'::jsonb), extra='{}'::jsonb WHERE id=$1`, account.ID)
+	require.NoError(t, err)
+	loaded, err = repo.GetByID(ctx, account.ID)
+	require.NoError(t, err)
+	require.Contains(t, modelcatalog.ReadSnapshot(loaded.Extra).Models, "provider image")
+	loaded.Credentials["media_protocol"] = "third_party_video"
+	require.NoError(t, repo.Update(ctx, loaded))
+	loaded, err = repo.GetByID(ctx, account.ID)
+	require.NoError(t, err)
+	require.NotContains(t, loaded.Extra, modelcatalog.ExtraKey)
+}

@@ -177,6 +177,31 @@ describe("group editor controllers", () => {
     expect(runtime.showUnsupportedLiveConfirm.value).toBe(false);
   });
 
+  it("persists an image generation group flag independently of platform and resets create drafts", async () => {
+    const groups = ref<AdminGroup[]>([]);
+    const loadGroups = vi.fn();
+    const create = scope.run(() => useCreateGroupController({ groups, loadGroups, runtime: useGroupEditorRuntime() }))!;
+    create.form.name = "Image group";
+    create.form.platform = "multimodal";
+    await nextTick();
+    create.form.is_image_generation_group = true;
+    createGroup.mockResolvedValue({ ...sourceGroup, platform: "multimodal", is_image_generation_group: true });
+    await create.dialogContext.submit();
+    expect(createGroup.mock.calls[0][0]).toMatchObject({ platform: "multimodal", is_image_generation_group: true });
+    create.dialogContext.close();
+    expect(create.form.is_image_generation_group).toBe(false);
+
+    const edit = scope.run(() => useEditGroupController({ groups, loadGroups, runtime: useGroupEditorRuntime() }))!;
+    await edit.handleEdit({ ...sourceGroup, is_image_generation_group: true });
+    expect(edit.form.is_image_generation_group).toBe(true);
+    edit.form.is_image_generation_group = false;
+    updateGroup.mockResolvedValue(sourceGroup);
+    await edit.dialogContext.submit();
+    expect(updateGroup.mock.calls[0][1]).toMatchObject({ platform: "openai", is_image_generation_group: false });
+    await edit.handleEdit(sourceGroup);
+    expect(edit.form.is_image_generation_group).toBe(false);
+  });
+
   it("keeps create payload normalization and refresh timing", async () => {
     const loadGroups = vi.fn();
     const groups = ref<AdminGroup[]>([]);

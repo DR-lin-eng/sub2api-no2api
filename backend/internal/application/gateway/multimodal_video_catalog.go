@@ -2,10 +2,12 @@ package gateway
 
 import (
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 )
 
 const ThirdPartyVideoSource = "第三方视频供应商"
@@ -17,9 +19,15 @@ type VideoSources struct {
 	models       map[string]mediaprotocol.ThirdPartyVideoRules
 	shared       map[string]bool
 	unrestricted bool
+	outputs      map[string][]string
 }
 
 func (s VideoSources) SeedanceModels() map[string]string { return maps.Clone(s.seedance) }
+
+func (s VideoSources) OutputModalities(model string) ([]string, bool) {
+	modes, ok := s.outputs[model]
+	return slices.Clone(modes), ok
+}
 
 type multimodalCatalog struct {
 	ids     []string
@@ -53,6 +61,39 @@ func multimodalVideoSources(accounts []domain.Account) VideoSources {
 	for i := range accounts {
 		acc := &accounts[i]
 		mapping := acc.GetModelMapping()
+		if snapshot := modelcatalog.ReadSnapshot(acc.Extra); snapshot != nil {
+			addOutputs := func(name, target string) {
+				if modes, ok := modelcatalog.OutputModalities(snapshot.Models[target]); ok {
+					if acc.IsThirdPartyVideoProvider() {
+						if slices.Contains(modes, "video") {
+							modes = []string{"video"}
+						} else {
+							modes = nil
+						}
+					}
+					if sources.outputs == nil {
+						sources.outputs = make(map[string][]string)
+					}
+					if _, exists := sources.outputs[name]; !exists {
+						sources.outputs[name] = []string{}
+					}
+					for _, mode := range modes {
+						if !slices.Contains(sources.outputs[name], mode) {
+							sources.outputs[name] = append(sources.outputs[name], mode)
+						}
+					}
+				}
+			}
+			if len(mapping) == 0 {
+				for name := range snapshot.Models {
+					addOutputs(name, name)
+				}
+			} else {
+				for name, target := range mapping {
+					addOutputs(name, target)
+				}
+			}
+		}
 		if !acc.IsThirdPartyVideoProvider() {
 			allVideo = false
 			for name := range mapping {
@@ -99,6 +140,20 @@ func multimodalVideoSources(accounts []domain.Account) VideoSources {
 			continue
 		}
 		markShared(name)
+	}
+	// Without a saved snapshot the protocol still limits this account to
+	// video operations. Model-family names must not expose image controls
+	// that this driver cannot serve. Explicit incompatible outputs stay empty.
+	for name := range sources.models {
+		if sources.shared[name] {
+			continue
+		}
+		if _, declared := sources.outputs[name]; !declared {
+			if sources.outputs == nil {
+				sources.outputs = make(map[string][]string)
+			}
+			sources.outputs[name] = []string{"video"}
+		}
 	}
 	return sources
 }

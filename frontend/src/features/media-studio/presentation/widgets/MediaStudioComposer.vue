@@ -142,6 +142,15 @@
         {{ submitError || groupLoadError || modelLoadError }}
       </div>
 
+      <p
+        v-if="selectedModeId !== 'chat' && missingPrice"
+        role="alert"
+        data-testid="composer-missing-price"
+        class="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+      >
+        {{ t(selectedModeId === 'video' ? 'mediaStudio.composer.estimate.videoPriceMissing' : 'mediaStudio.composer.estimate.imagePriceMissing') }}
+      </p>
+
       <!-- Layered compact toolbar -->
       <div class="relative mt-1.5 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2.5 dark:border-dark-800">
         <input
@@ -460,7 +469,7 @@
               {{ t('mediaStudio.composer.estimate.loading') }}
             </span>
             <span
-              v-else-if="estimateError"
+              v-else-if="estimateError && !missingPrice"
               class="max-w-52 truncate text-xs text-red-600 dark:text-red-300"
               :title="estimateError"
             >
@@ -614,6 +623,8 @@ const props = defineProps<{
   activeChatTurnCount: number
   isChatStreaming: boolean
 }>()
+
+const missingPrice = computed(() => /(?:image|video) price is not configured/i.test(props.estimateError))
 
 const emit = defineEmits<{
   'update:prompt': [value: string]

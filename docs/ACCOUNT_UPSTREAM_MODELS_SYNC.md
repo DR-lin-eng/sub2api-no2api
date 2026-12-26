@@ -6,7 +6,7 @@
 
 ## 同步规则
 
-多模态账号选择[第三方视频供应商](CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)后，创建预览、单账号同步、批量同步和账号连接测试均使用 `GET /v1/models`。保留完整模型 ID，过滤明确声明不输出视频的条目。没有模态声明时由管理员核对并筛选。连接测试不创建收费任务。
+多模态账号选择[第三方视频供应商](CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)后，创建预览、单账号同步、批量同步和账号连接测试均使用 `GET /v1/models`。保留中文、内部空格等完整模型 ID，结合 `output_modalities` 与 `supported_endpoint_types` 过滤明确声明不输出视频的条目。没有模态声明时由管理员核对并筛选。连接测试不创建收费任务。
 
 - 复用 `upstream_models.go` 的真实模型查询：OpenAI OAuth 使用 Codex manifest；OpenAI 兼容 API Key 使用 `/models`；Anthropic OAuth、setup-token、API Key、Gemini API Key/受支持 OAuth、Antigravity OAuth/兼容 API Key、Grok OAuth/API Key 及兼容国产渠道使用各自现有适配器。
 - 只将未配置的上游模型新增为 `credentials.model_mapping` 的同名映射。保留已有白名单、别名、自定义映射及其它凭据，不删除上游已移除的旧模型。与单账号白名单编辑器的“同步上游”一致。
@@ -15,6 +15,8 @@
 - 每请求并发 4 个账号，每账号最多 20 秒，总预算 2 分钟。查询失败、空模型列表或保存失败不清空原配置；一个账号失败不影响其它账号。
 - Gemini Code Assist、Bedrock/service account、没有模型列表适配器的平台会返回失败或跳过原因。凭据影子账号提示同步母账号。不使用静态目录冒充查询结果。
 - OAuth 账号手动保存显式映射后，后台 OAuth 能力同步仍遵循原有规则，不覆盖显式映射；可再次手动同步以增加后续上游模型。
+
+多模态批量同步还会保存成功的上游能力快照。别名编辑沿用原始上游 ID 对应的能力。单账号编辑器提供可手动应用的推荐模型映射，见[动态目录和生图分组](CUSTOM_MODELS_AND_MEDIA.md#动态多模态目录与生图分组)。
 
 批次请求中断时，页面无法确认该批已提交的账号，保留选中并提示重试。新增映射的合并是幂等的，重试不会覆盖已有映射。查询接口原始错误和凭据不进入批量结果。
 

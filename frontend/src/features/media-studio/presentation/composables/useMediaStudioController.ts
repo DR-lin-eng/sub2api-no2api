@@ -299,7 +299,31 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
     attachments.imageInputFiles.delete(messageId)
   }
 
-  // 5. 多模态提交（流式对话 / 并发图片 / 异步视频）、参数复用与重试
+  // 5. 费用预估（图片 / 视频）
+  const { priceNotConfigured, estimatedCost, estimatedCurrency, estimateLoading, estimateError, refreshCostEstimate } = useMediaStudioCostEstimate(() => {
+    const mode = selectedModeId.value
+    if (!ownerID || !routing.selectedGroup.value || !model.value || (mode !== 'image' && mode !== 'video')) return null
+    const request: MediaStudioCostEstimateRequest = { media_type: mode, group_id: selectedGroupId.value, model: model.value }
+    if (mode === 'video') {
+      request.resolution = resolution.value
+      request.duration = duration.value
+      if (attachments.referenceAttachments.value.some(item => item.kind === 'video' && item.status === 'ready')) {
+        request.has_video_input = true
+      }
+    } else {
+      request.size = size.value
+      request.count = routing.imageOutputSupported.value && imageOutput.value.output_format === 'svg'
+        ? 1
+        : normalizeCount(count.value)
+      if (routing.imageOutputSupported.value) {
+        request.output_format = imageOutput.value.output_format
+        request.frame_count = imageOutput.value.frame_count
+      }
+    }
+    return request
+  }, data.estimateCost)
+
+  // 6. 多模态提交、参数复用与重试
   const submission = useMediaStudioSubmission({
     ownerID,
     selectedModeId,
@@ -338,6 +362,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
     imageInputFiles: attachments.imageInputFiles,
     conversation: sessionsModule.conversation,
     submitError,
+    priceNotConfigured,
     isDisposed,
     selectMode: routing.selectMode,
     selectModelTarget: routing.selectModelTarget,
@@ -370,30 +395,6 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
       resolution.value = '720p'
     }
   })
-
-  // 6. 费用预估（图片 / 视频）
-  const { estimatedCost, estimatedCurrency, estimateLoading, estimateError, refreshCostEstimate } = useMediaStudioCostEstimate(() => {
-    const mode = selectedModeId.value
-    if (!ownerID || !routing.selectedGroup.value || !model.value || (mode !== 'image' && mode !== 'video')) return null
-    const request: MediaStudioCostEstimateRequest = { media_type: mode, group_id: selectedGroupId.value, model: model.value }
-    if (mode === 'video') {
-      request.resolution = resolution.value
-      request.duration = duration.value
-      if (attachments.referenceAttachments.value.some(item => item.kind === 'video' && item.status === 'ready')) {
-        request.has_video_input = true
-      }
-    } else {
-      request.size = size.value
-      request.count = routing.imageOutputSupported.value && imageOutput.value.output_format === 'svg'
-        ? 1
-        : normalizeCount(count.value)
-      if (routing.imageOutputSupported.value) {
-        request.output_format = imageOutput.value.output_format
-        request.frame_count = imageOutput.value.frame_count
-      }
-    }
-    return request
-  }, data.estimateCost)
 
   function addCustomImageAspectRatio(value: string) {
     const normalized = normalizeCustomImageAspectRatio(value)

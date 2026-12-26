@@ -213,6 +213,8 @@ export default {
         }
       },
       estimate: {
+        imagePriceMissing: 'Image pricing is missing for this model and size. Ask an administrator to configure model pricing for the group or channel before generating.',
+        videoPriceMissing: 'Video pricing is missing for this model and resolution. Ask an administrator to configure model pricing for the group or channel before generating.',
         reservation: 'Estimated hold {amount}',
         loading: 'Estimating cost…',
         value: 'Est. {amount}',

@@ -329,10 +329,10 @@ export function useCreateAccountEditorPolicy(context: CreateAccountEditorPolicyC
   watch(
     [modelRestrictionMode, () => form.platform],
     ([newMode]) => {
-      if (newMode === 'whitelist' && !(form.platform === 'multimodal' && context.mediaProtocol.value === 'third_party_video')) {
-        allowedModels.value = form.platform === 'multimodal' && context.mediaProtocol.value === 'ark'
-          ? [...seedanceModels(apiKeyBaseUrl.value)]
-          : [...getModelsByPlatform(form.platform)]
+      if (newMode === 'whitelist' && form.platform !== 'multimodal') {
+        allowedModels.value = [...getModelsByPlatform(form.platform)]
+      } else if (newMode === 'whitelist' && form.platform === 'multimodal' && context.mediaProtocol.value === 'ark') {
+        allowedModels.value = [...seedanceModels(apiKeyBaseUrl.value)]
       }
     },
     { immediate: true }

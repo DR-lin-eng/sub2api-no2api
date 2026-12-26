@@ -45,3 +45,39 @@ func TestSnapshotRemovesMissingModelsAndDoesNotMutateInput(t *testing.T) {
 	merged := Fill(Descriptor{"supports_reasoning": json.RawMessage(`false`)}, KnownFallback("gpt-6.1-sol"))
 	require.NotContains(t, merged, "supported_reasoning_levels")
 }
+
+func TestRecommendedMappingsRecognizeNonstandardSeedreamNames(t *testing.T) {
+	recommended := RecommendedMappings([]string{
+		"破甲图片-Seedream-5.0-pro",
+		"破甲图片-Seedream-5.0-pro2k",
+		"seedream5",
+	})
+	require.Equal(t, map[string]string{
+		"Seedream-5.0-pro":  "破甲图片-Seedream-5.0-pro",
+		"Seedream-5.0-pro2": "破甲图片-Seedream-5.0-pro2k",
+	}, recommended)
+}
+
+func TestRecommendedMappingsKeepVariantsAndOmitAmbiguity(t *testing.T) {
+	ids := []string{"a-seedance-2.5-720p", "b-seedance-2.5-720p", "a-seedance-2.5-fast-4k", "gpt-image-2.6-flare", "vendor-gpt-image-2.6-flare", "vendor-gpt-image-2.6-sunburst"}
+	mappings := RecommendedMappings(ids)
+	require.NotContains(t, mappings, "seedance-2.5-720p")
+	require.NotContains(t, mappings, "gpt-image-2.6-flare")
+	require.Equal(t, "a-seedance-2.5-fast-4k", mappings["seedance-2.5-fast-4k"])
+	require.Equal(t, "vendor-gpt-image-2.6-sunburst", mappings["gpt-image-2.6-sunburst"])
+}
+
+func TestEndpointModalitiesAndMediaIDValidation(t *testing.T) {
+	d := Normalize(Descriptor{"supported_endpoint_types": json.RawMessage(`["image-generation","openai","openai-video"]`)}, "opaque")
+	modes, present := OutputModalities(d)
+	require.True(t, present)
+	require.Equal(t, []string{"image", "video"}, modes)
+	d["output_modalities"] = json.RawMessage(`["text"]`)
+	modes, _ = OutputModalities(Normalize(d, "opaque"))
+	require.Equal(t, []string{"text"}, modes)
+	require.False(t, ValidID("wan 3.0"))
+	require.True(t, ValidMediaID("wan 3.0"))
+	for _, id := range []string{" model", "model ", "bad\nmodel", "model*"} {
+		require.False(t, ValidMediaID(id))
+	}
+}

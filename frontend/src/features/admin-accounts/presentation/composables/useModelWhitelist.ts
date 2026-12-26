@@ -1,5 +1,4 @@
 import { CLINE_MODELS, COMMAND_CODE_MODELS } from '../modelRoutedProviderCatalog'
-import { SEEDANCE_MODELS } from '../seedance'
 // =====================
 // 模型列表（硬编码，与 new-api 一致）
 // =====================
@@ -302,20 +301,6 @@ const perplexityModels = [
   'llama-3-sonar-small-32k-chat', 'llama-3-sonar-large-32k-chat'
 ]
 
-// 多模态（图片 + 视频）
-const multimodalModels = [
-  'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst',
-  'gpt-image-2.5', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2',
-  'seedream', 'seedream5',
-  'grok-imagine-image', 'grok-imagine-image-2.0', 'grok-imagine-image-lite',
-  'grok-imagine-image-quality', 'grok-imagine-image-edit',
-  'seedance', 'seedance2.0', 'seedance2.0-fast', 'seedance2.0-mini', 'seedance2.5',
-  'dreamina-seedance-2-0', 'dreamina-seedance-2-5',
-  ...SEEDANCE_MODELS,
-  'dreamina-seedance-2-0-hc', 'dreamina-seedance-2-5-hc',
-  'grok-imagine-video', 'grok-imagine-video-1.5'
-]
-
 // 所有模型（去重）
 const allModelsList: string[] = Array.from(new Set([
   ...openaiModels,
@@ -333,7 +318,6 @@ const allModelsList: string[] = Array.from(new Set([
   ...moonshotModels,
   ...doubaoModels,
   ...minimaxModels,
-  ...multimodalModels,
   ...baiduModels,
   ...sparkModels,
   ...hunyuanModels,
@@ -546,7 +530,7 @@ export function getModelsByPlatform(platform: string): string[] {
       case 'moonshot': return moonshotModels
     case 'doubao': return doubaoModels
     case 'minimax': return minimaxModels
-    case 'multimodal': return multimodalModels
+    case 'multimodal': return []
     case 'typesafe': return ['jev-latest', 'jev-preview', 'jev-1.16.0', 'jev-1.14.0', 'jev-1.13.0']
     case 'ollama_cloud': return [ 'nemotron-3-super', 'glm-5.3', 'gpt-oss:120b', 'glm-5.3-flash', 'kimi-k2.6', 'kimi-k3', 'deepseek-v4.1-flash', 'minimax-m2.7', 'mistral-large-3:675b', 'glm-5.1', 'glm-5.2', 'gpt-oss:20b', 'qwen3.5:397b', 'kimi-k2.7-code', 'nemotron-3-nano:30b', 'minimax-m3', 'gemma4:31b', 'nemotron-3-ultra', 'deepseek-v4-flash:0731', 'deepseek-v4-pro:0813']
     case 'opencode_go': return [

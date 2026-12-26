@@ -117,6 +117,7 @@ export interface Group {
   long_context_pricing_enabled?: boolean
   deepseek_peak_pricing_enabled?: boolean
   allow_image_generation: boolean
+  is_image_generation_group?: boolean
   openai_force_image_tool: boolean
   allow_batch_image_generation: boolean
   image_count_billing?: boolean

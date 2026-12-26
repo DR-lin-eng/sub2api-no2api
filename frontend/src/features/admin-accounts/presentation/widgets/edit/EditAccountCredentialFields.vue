@@ -435,6 +435,7 @@
         <div v-if="modelRestrictionMode === 'whitelist'">
           <ModelWhitelistSelector
             :model-mappings="modelMappings"
+            @apply-mappings="modelMappings.push(...$event)"
             v-model="allowedModels"
             :platform="account.type === 'bedrock' ? 'anthropic' : (account?.platform || 'anthropic')"
             :account-id="account.type === 'bedrock' || mediaProtocol === 'ark' ? undefined : account?.id"

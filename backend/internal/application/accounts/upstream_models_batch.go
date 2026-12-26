@@ -117,7 +117,16 @@ func (s *AccountTestService) syncUpstreamModelsForAccount(ctx context.Context, w
 		result.Status, result.ErrorKind, result.Error = "skipped", "unsupported", "Sync the parent account for a credential shadow"
 		return result
 	}
-	models, err := s.FetchUpstreamSupportedModels(ctx, account)
+	var models []string
+	if account.IsMultimodal() {
+		catalog, fetchErr := s.SyncUpstreamModelCatalog(ctx, account)
+		err = fetchErr
+		if catalog != nil {
+			models = catalog.Models
+		}
+	} else {
+		models, err = s.FetchUpstreamSupportedModels(ctx, account)
+	}
 	if err != nil {
 		result.ErrorKind, result.Error = "upstream", "Failed to request upstream model list"
 		var syncErr *openaiupstream.UpstreamModelSyncError

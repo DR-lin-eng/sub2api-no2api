@@ -23,9 +23,10 @@ const (
 type Descriptor map[string]json.RawMessage
 
 type Catalog struct {
-	Models         []string              `json:"models"`
-	Metadata       map[string]Descriptor `json:"metadata,omitempty"`
-	DiscoveryScope string                `json:"-"`
+	Models              []string              `json:"models"`
+	Metadata            map[string]Descriptor `json:"metadata,omitempty"`
+	RecommendedMappings map[string]string     `json:"recommended_mappings,omitempty"`
+	DiscoveryScope      string                `json:"-"`
 }
 
 type Snapshot struct {
@@ -39,11 +40,19 @@ type Snapshot struct {
 }
 
 func ValidID(id string) bool {
+	return ValidMediaID(id) && strings.IndexFunc(id, unicode.IsSpace) < 0
+}
+
+// ValidMediaID also accepts internal spaces used by media relay model names.
+func ValidMediaID(id string) bool {
 	if id == "" || len(id) > 256 || strings.TrimSpace(id) != id {
 		return false
 	}
 	for _, r := range id {
-		if unicode.IsControl(r) || unicode.IsSpace(r) || r == '*' {
+		// Several OpenAI-compatible media relays publish human-readable IDs
+		// containing internal spaces. They are valid JSON model identifiers, so
+		// only control characters and wildcard syntax are rejected here.
+		if unicode.IsControl(r) || r == '*' {
 			return false
 		}
 	}
@@ -56,7 +65,7 @@ func (c *Catalog) Snapshot(source string, started time.Time) (*Snapshot, error) 
 	}
 	out := &Snapshot{DiscoveryScope: c.DiscoveryScope, Version: Version, Source: source, StartedAt: started.UTC(), Generation: started.UnixMicro(), SyncedAt: time.Now().UTC(), Models: make(map[string]Descriptor, len(c.Models))}
 	for _, id := range c.Models {
-		if !ValidID(id) {
+		if !validSnapshotID(source, id) {
 			return nil, fmt.Errorf("invalid model ID")
 		}
 		out.Models[id] = Normalize(c.Metadata[id], id)
@@ -79,7 +88,7 @@ func ReadSnapshot(extra map[string]any) *Snapshot {
 	}
 	// Revalidate persisted input, including records created by an older writer.
 	for id, d := range snapshot.Models {
-		if !ValidID(id) {
+		if !validSnapshotID(snapshot.Source, id) {
 			return nil
 		}
 		snapshot.Models[id] = Normalize(d, id)
@@ -87,10 +96,25 @@ func ReadSnapshot(extra map[string]any) *Snapshot {
 	return &snapshot
 }
 
+func validSnapshotID(source, id string) bool {
+	if source == "multimodal" {
+		return ValidMediaID(id)
+	}
+	return ValidID(id)
+}
+
 // Parse reads OpenAI, Codex, Anthropic, Gemini and keyed Antigravity catalogs.
 // IDs are supplied by the transport's existing provider-specific selector, so
 // Grok _meta IDs and other account routing semantics stay unchanged.
 func Parse(body []byte, ids []string) (map[string]Descriptor, error) {
+	return parse(body, ids, ValidID)
+}
+
+func ParseMultimodal(body []byte, ids []string) (map[string]Descriptor, error) {
+	return parse(body, ids, ValidMediaID)
+}
+
+func parse(body []byte, ids []string, validID func(string) bool) (map[string]Descriptor, error) {
 	if len(body) > MaxBodyBytes || len(ids) > MaxModels {
 		return nil, fmt.Errorf("model catalog exceeds limit")
 	}
@@ -105,7 +129,7 @@ func Parse(body []byte, ids []string) (map[string]Descriptor, error) {
 	wanted := make(map[string]bool, len(ids))
 	out := make(map[string]Descriptor, len(ids))
 	for _, id := range ids {
-		if !ValidID(id) {
+		if !validID(id) {
 			return nil, fmt.Errorf("invalid model ID")
 		}
 		wanted[id] = true

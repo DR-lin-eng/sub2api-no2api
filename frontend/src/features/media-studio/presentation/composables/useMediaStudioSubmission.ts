@@ -102,6 +102,7 @@ export interface UseMediaStudioSubmissionOptions {
   imageInputFiles: Map<string, File[]>
   conversation: Ref<MediaStudioConversation>
   submitError: Ref<string>
+  priceNotConfigured?: Ref<boolean>
   isDisposed: () => boolean
   selectMode: (id: MediaStudioModeId) => Promise<void>
   selectModelTarget: (target: { groupId: number; mediaType: MediaStudioModeId; modelId: string }) => Promise<void>
@@ -163,6 +164,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     imageInputFiles,
     conversation,
     submitError,
+    priceNotConfigured,
     isDisposed,
     selectMode,
     persist,
@@ -201,6 +203,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     return true
   })
   const canSubmit = computed(() => (
+    !priceNotConfigured?.value &&
     !!ownerID &&
     !!selectedGroup.value &&
     !!mediaStudioApiKey.value &&
@@ -566,7 +569,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     const mode = selectedModeId.value
     submitError.value = ''
     if (
-      !ownerID || isDisposed() || activeRequestCount.value >= 4 || isChatStreaming.value ||
+      priceNotConfigured?.value || !ownerID || isDisposed() || activeRequestCount.value >= 4 || isChatStreaming.value ||
       !mediaStudioApiKey.value ||
       !selectedGroup.value ||
       (mode === 'video' && !videoReferencesReady.value) ||

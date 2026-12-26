@@ -4,12 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   createAccountMock,
+  syncUpstreamModelsMock,
+  showWarningMock,
   previewUpstreamGroupMock,
   probeUpstreamBillingMock,
   importCodexSessionMock,
   createOpenAICodexPATMock,
 } = vi.hoisted(() => ({
   createAccountMock: vi.fn(),
+  syncUpstreamModelsMock: vi.fn(),
+  showWarningMock: vi.fn(),
   previewUpstreamGroupMock: vi.fn(),
   probeUpstreamBillingMock: vi.fn(),
   importCodexSessionMock: vi.fn(),
@@ -21,7 +25,7 @@ vi.mock('@/core/stores/appStore', () => ({
     showError: vi.fn(),
     showInfo: vi.fn(),
     showSuccess: vi.fn(),
-    showWarning: vi.fn(),
+    showWarning: showWarningMock,
   }),
 }))
 
@@ -32,6 +36,7 @@ vi.mock('@/features/auth/presentation/stores/authStore', () => ({
 vi.mock('@/features/admin-accounts/data/datasources/adminAccountActions', () => ({
   checkMixedChannelRisk: vi.fn().mockResolvedValue({ has_risk: false }),
   createAccount: createAccountMock,
+  syncUpstreamModels: syncUpstreamModelsMock,
   createOpenAICodexPAT: createOpenAICodexPATMock,
   importCodexSession: importCodexSessionMock,
   previewUpstreamGroup: previewUpstreamGroupMock,
@@ -173,6 +178,8 @@ async function openCodexImportStep(toggleClicks = 0) {
 describe('CreateAccountModal OpenAI long-context billing', () => {
   beforeEach(() => {
     createAccountMock.mockReset().mockResolvedValue({ id: 42, platform: 'openai', type: 'apikey' })
+    syncUpstreamModelsMock.mockReset().mockResolvedValue({ models: [], metadata: {} })
+    showWarningMock.mockReset()
     previewUpstreamGroupMock.mockReset().mockResolvedValue({ group_name: '', group_description: '' })
     probeUpstreamBillingMock.mockReset().mockResolvedValue({})
     importCodexSessionMock.mockReset().mockResolvedValue({
@@ -232,6 +239,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
     expect(createAccountMock.mock.calls[0][0].credentials).not.toHaveProperty('media_protocol')
+    expect(createAccountMock.mock.calls[0][0].credentials).not.toHaveProperty('model_mapping')
   })
 
   it('creates a video provider without the default relay image and video whitelist', async () => {
@@ -251,6 +259,22 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
       credentials: { media_protocol: 'third_party_video', base_url: 'https://provider.example/v1', api_key: 'video-key' },
     })
     expect(createAccountMock.mock.calls[0][0].credentials.model_mapping).toBeUndefined()
+    expect(syncUpstreamModelsMock).toHaveBeenCalledWith(42)
+  })
+
+  it('keeps a created multimodal account when capability sync fails and warns about retry', async () => {
+    syncUpstreamModelsMock.mockRejectedValueOnce(new Error('upstream unavailable'))
+    const wrapper = mountModal()
+    await wrapper.get('[data-testid="account-platform-multimodal"]').trigger('click')
+    await wrapper.get('#create-account-name').setValue('Relay')
+    await wrapper.get('#create-account-base-url').setValue('https://media.example/v1')
+    await wrapper.get('#create-account-api-key').setValue('fixture')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock).toHaveBeenCalledTimes(1)
+    expect(syncUpstreamModelsMock).toHaveBeenCalledWith(42)
+    expect(showWarningMock).toHaveBeenCalledWith('admin.accounts.createdModelCatalogSyncFailed')
+    expect(wrapper.emitted('created')).toHaveLength(1)
   })
 
   it('clears the previous provider key and presets when switching from Seedance to third-party video', async () => {

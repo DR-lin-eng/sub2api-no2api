@@ -15,6 +15,7 @@ import (
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
@@ -807,8 +808,21 @@ func (s *MediaStudioService) classifyGroupModels(
 			}
 			continue
 		}
+		if modes, declared := sources.OutputModalities(model); declared {
+			for _, mode := range modes {
+				switch mode {
+				case "image", "video", "audio":
+					byModality[mode] = append(byModality[mode], model)
+				case "text":
+					if mediaStudioPlatformSupportsChat(group.Platform) {
+						byModality["chat"] = append(byModality["chat"], model)
+					}
+				}
+			}
+			continue
+		}
 
-		if _, thirdParty := sources.Rules(model); thirdParty || native[model] != "" || isBuiltInMediaStudioVideoModel(model) {
+		if native[model] != "" || isBuiltInMediaStudioVideoModel(model) {
 			if mediaStudioPlatformSupportsVideo(group.Platform) {
 				byModality["video"] = append(byModality["video"], model)
 			}
@@ -817,6 +831,22 @@ func (s *MediaStudioService) classifyGroupModels(
 		if isBuiltInMediaStudioImageModel(model) {
 			if mediaStudioPlatformSupportsImage(group.Platform) {
 				byModality["image"] = append(byModality["image"], model)
+			}
+			continue
+		}
+		if group.IsImageGenerationGroup() {
+			if len(modelcatalog.KnownFallback(model)) > 0 {
+				if mediaStudioPlatformSupportsChat(group.Platform) {
+					byModality["chat"] = append(byModality["chat"], model)
+				}
+				continue
+			}
+			byModality["image"] = append(byModality["image"], model)
+			continue
+		}
+		if _, thirdParty := sources.Rules(model); thirdParty {
+			if mediaStudioPlatformSupportsVideo(group.Platform) {
+				byModality["video"] = append(byModality["video"], model)
 			}
 			continue
 		}

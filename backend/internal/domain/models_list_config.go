@@ -7,6 +7,10 @@ type GroupModelsListConfig struct {
 	Manifest *GroupCodexModelsManifestConfig `json:"codex_manifest,omitempty"`
 	Enabled  bool                            `json:"enabled"`
 	Models   []string                        `json:"models,omitempty"`
+	// ImageGenerationGroup classifies unknown models in this group as images.
+	// It is stored in this existing JSONB column so older databases remain
+	// upgrade-safe and the group's platform stays unchanged.
+	ImageGenerationGroup bool `json:"image_generation_group,omitempty"`
 }
 
 const MaxManifestAccounts = 10

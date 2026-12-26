@@ -105,7 +105,7 @@
     <div class="mb-4 flex flex-wrap gap-2">
       <button
         type="button"
-        v-if="!videoProvider"
+        v-if="!videoProvider && (!isMultimodal || suggestedModels)"
         @click="fillRelated"
         class="rounded-lg border border-blue-200 px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/30"
       >
@@ -126,6 +126,19 @@
         class="rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-900/30"
       >
         {{ t('admin.accounts.clearAllModels') }}
+      </button>
+    </div>
+
+    <div v-if="pendingMappings.length > 0" class="mb-4 rounded-lg border border-purple-200 p-3 dark:border-purple-800">
+      <p class="mb-2 text-sm font-medium">{{ t('admin.accounts.recommendedMappings') }}</p>
+      <p class="mb-2 text-xs text-gray-500">{{ t('admin.accounts.recommendedMappingsHint') }}</p>
+      <div class="mb-3 max-h-40 space-y-1 overflow-y-auto text-xs">
+        <div v-for="mapping in pendingMappings" :key="mapping.from" class="break-all">
+          {{ mapping.from }} → {{ mapping.to }}
+        </div>
+      </div>
+      <button type="button" data-testid="apply-recommended-mappings" class="btn btn-sm btn-secondary" @click="applyRecommendedMappings">
+        {{ t('admin.accounts.applyRecommendedMappings') }}
       </button>
     </div>
 
@@ -193,6 +206,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: string[]]
+  'apply-mappings': [value: { from: string; to: string }[]]
 }>()
 
 const appStore = useAppStore()
@@ -248,17 +262,32 @@ const canSyncUpstream = computed(() => {
 })
 
 const observedModels = ref<string[]>([])
+const recommendedMappings = ref<{ from: string; to: string }[]>([])
+const pendingMappings = computed(() => recommendedMappings.value.filter(
+  suggestion => !props.modelMappings?.some(mapping => mapping.from.trim().toLowerCase() === suggestion.from.toLowerCase())
+))
+const isMultimodal = computed(() => normalizedPlatforms.value.length === 1 && normalizedPlatforms.value[0] === 'multimodal')
+
+const applyRecommendedMappings = () => {
+  const mappings = pendingMappings.value
+  if (mappings.length === 0) return
+  emit('apply-mappings', mappings.map(mapping => ({ ...mapping })))
+  const targets = new Set(mappings.map(mapping => mapping.to))
+  emit('update:modelValue', props.modelValue.filter(model => !targets.has(model)))
+}
+
 let syncGeneration = 0
 onBeforeUnmount(() => { syncGeneration += 1 })
 watch(() => [props.accountId, props.platform, props.platforms, props.syncCredentials, props.videoProvider], () => {
   observedModels.value = []
+  recommendedMappings.value = []
   syncGeneration += 1
   isSyncingUpstream.value = false
 })
 const isGrok = computed(() => normalizedPlatforms.value.length === 1 && normalizedPlatforms.value[0] === 'grok')
 
 const availableOptions = computed(() => {
-  if (props.videoProvider) {
+  if (props.videoProvider || (isMultimodal.value && !props.suggestedModels)) {
     return Array.from(new Set([...observedModels.value, ...props.modelValue]), id => ({ value: id, label: id }))
   }
   if (props.suggestedModels) {
@@ -380,7 +409,10 @@ const syncUpstreamModels = async () => {
       return
     }
 
-    if (props.videoProvider) observedModels.value = upstreamModels
+    if (isMultimodal.value) {
+      observedModels.value = upstreamModels
+      recommendedMappings.value = Object.entries(result.recommended_mappings ?? {}).map(([from, to]) => ({ from, to }))
+    }
     if (isGrok.value) {
       observedModels.value = upstreamModels
       appStore.showInfo(t('admin.accounts.grokCatalog.available', { count: upstreamModels.length }))

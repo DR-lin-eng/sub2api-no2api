@@ -37,6 +37,7 @@ func Normalize(raw Descriptor, id string) Descriptor {
 		"supported_reasoning_levels": {"supportedReasoningLevels"},
 		"default_reasoning_level":    {"defaultReasoningLevel"},
 		"input_modalities":           {"inputModalities"}, "output_modalities": {"outputModalities"},
+		"supported_endpoint_types":     {},
 		"supports_parallel_tool_calls": {}, "supports_image_detail_original": {},
 		"supports_verbosity": {}, "default_verbosity": {}, "apply_patch_tool_type": {},
 		"shell_type": {}, "supports_search_tool": {}, "supports_computer_use": {},
@@ -76,7 +77,51 @@ func Normalize(raw Descriptor, id string) Descriptor {
 		}
 	}
 	out["id"], _ = json.Marshal(id)
+	if _, exists := out["output_modalities"]; !exists {
+		if modes := endpointOutputModalities(out["supported_endpoint_types"]); len(modes) > 0 {
+			out["output_modalities"], _ = json.Marshal(modes)
+		}
+	}
 	return out
+}
+
+func endpointOutputModalities(raw json.RawMessage) []string {
+	var endpoints []string
+	if json.Unmarshal(raw, &endpoints) != nil {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var modes []string
+	for _, endpoint := range endpoints {
+		var mode string
+		switch strings.ToLower(strings.TrimSpace(endpoint)) {
+		case "image-generation", "image-edit", "openai-image", "images":
+			mode = "image"
+		case "openai-video", "video-generation", "videos":
+			mode = "video"
+		case "audio-generation", "text-to-speech":
+			mode = "audio"
+		}
+		if mode != "" && !seen[mode] {
+			seen[mode] = true
+			modes = append(modes, mode)
+		}
+	}
+	return modes
+}
+
+// OutputModalities returns explicit normalized output capabilities. A missing
+// field allows the caller's established model-family fallback.
+func OutputModalities(d Descriptor) ([]string, bool) {
+	var modes []string
+	raw, present := d["output_modalities"]
+	if !present || json.Unmarshal(raw, &modes) != nil {
+		return nil, false
+	}
+	for i := range modes {
+		modes[i] = strings.ToLower(strings.TrimSpace(modes[i]))
+	}
+	return modes, true
 }
 
 func normalizeInputModalities(raw json.RawMessage) json.RawMessage {
@@ -111,7 +156,7 @@ func validField(key string, raw json.RawMessage) bool {
 	case "context_window", "max_context_window", "max_output_tokens":
 		var n int64
 		return json.Unmarshal(raw, &n) == nil && n > 0 && n <= 1<<31
-	case "input_modalities", "output_modalities", "supported_reasoning_levels":
+	case "input_modalities", "output_modalities", "supported_reasoning_levels", "supported_endpoint_types":
 		var values []json.RawMessage
 		if json.Unmarshal(raw, &values) != nil || values == nil || len(values) > 16 {
 			return false

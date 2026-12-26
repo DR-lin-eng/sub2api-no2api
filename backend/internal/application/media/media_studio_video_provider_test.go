@@ -22,7 +22,7 @@ func (studioVideoAccounts) ListSchedulableByGroupID(context.Context, int64) ([]d
 		{ID: 1, Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
 			"media_protocol": "third_party_video", "model_mapping": map[string]any{
 				"movie": "provider/movie-24s-gz-2img-720p", "variable": "provider/movie", "hidden": "provider/private",
-				"via-provider": "doubao-seedance-2-6-261215", "dreamina-seedance-2-5-260628": "vendor/opaque-12s-gz-1080p",
+				"via-provider": "doubao-seedance-2-6-261215", "seedance-2.0-15s": "yb-seedance-2.0-15s", "dreamina-seedance-2-5-260628": "vendor/opaque-12s-gz-1080p",
 			},
 		}},
 		{ID: 2, Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey, Credentials: map[string]any{
@@ -108,4 +108,60 @@ func TestThirdPartyVideoStudioMixedCatalogAndEstimates(t *testing.T) {
 	require.Equal(t, "token", quote.BillingMode)
 	require.Equal(t, "1080p", quote.Resolution)
 	require.Equal(t, 12, quote.DurationSeconds)
+}
+
+type studioVideoOnlyAccounts struct{ ports.AccountRepository }
+
+func (studioVideoOnlyAccounts) ListSchedulableByGroupID(context.Context, int64) ([]domain.Account, error) {
+	return []domain.Account{{ID: 1, Platform: domain.PlatformMultimodal, Type: domain.AccountTypeAPIKey,
+		Credentials: map[string]any{"media_protocol": "third_party_video", "model_mapping": map[string]any{
+			"Seedream-5.0-pro2k": "provider-image", "gpt-image-2": "task-image", "nano-banana-3": "task-banana",
+		}}}}, nil
+}
+
+func TestThirdPartyVideoStudioDoesNotExposeUnsupportedImageControls(t *testing.T) {
+	catalog := gatewaycore.NewGatewayService(studioVideoOnlyAccounts{},
+		nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	groups := &mediaStudioGroupRepoStub{groups: []domain.Group{{ID: 3, Platform: domain.PlatformMultimodal,
+		Status: domain.StatusActive, RateMultiplier: 1, ModelsListConfig: domain.GroupModelsListConfig{ImageGenerationGroup: true}}}}
+	keys := identity.NewAPIKeyService(nil, &mediaStudioUserRepoStub{}, groups, &mediaStudioSubRepoStub{}, nil, nil, nil)
+	svc := NewMediaStudioService(&mediaStudioSettingRepoStub{}, groups, keys, nil, nil, catalog)
+	cfg, err := svc.GetAvailableGroups(t.Context(), 1)
+	require.NoError(t, err)
+	require.Len(t, cfg.Groups, 1)
+	require.Equal(t, "video", cfg.Groups[0].MediaType)
+	require.ElementsMatch(t, []string{"Seedream-5.0-pro2k", "gpt-image-2", "nano-banana-3"}, cfg.Groups[0].Models)
+}
+
+func TestThirdPartySeedanceAliasStudioUsesBuiltInPriceWithoutGroupPrice(t *testing.T) {
+	cfg := &config.Config{}
+	engine := appbilling.NewBillingService(cfg, nil)
+	cny := true
+	engine.SetCNYPricingSource(func() bool { return cny })
+	gateway := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{
+		cfg: cfg, billingService: engine, resolver: appbilling.NewModelPricingResolver(nil, engine),
+	})
+	catalog := gatewaycore.NewGatewayService(studioVideoAccounts{},
+		nil, nil, nil, nil, nil, nil, nil, cfg, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	groups := &mediaStudioGroupRepoStub{groups: []domain.Group{{
+		ID: 3, Platform: domain.PlatformMultimodal, Status: domain.StatusActive, RateMultiplier: 1,
+	}}}
+	keys := identity.NewAPIKeyService(nil, &mediaStudioUserRepoStub{}, groups, &mediaStudioSubRepoStub{}, nil, nil, nil)
+	svc := NewMediaStudioService(&mediaStudioSettingRepoStub{}, groups, keys, nil, gateway, catalog)
+	req := MediaStudioCostEstimateRequest{GroupID: 3, MediaType: "video", Model: "seedance-2.0-15s", Duration: 6, Resolution: "720p"}
+	estimate, err := svc.EstimateCost(t.Context(), 1, req)
+	require.NoError(t, err)
+	require.Equal(t, "CNY", estimate.Currency)
+	require.Positive(t, estimate.Amount)
+	require.Equal(t, 6, estimate.DurationSeconds)
+	require.Equal(t, "token", estimate.BillingMode)
+	price, _ := engine.SeedanceVideoPricing("doubao-seedance-2-0-260128", "720p", false)
+	require.InDelta(t, price.OutputPricePerToken*float64(gatewaycore.EstimateMultimodalVideoCompletionTokens("720p", 6)), estimate.Amount, 0.01)
+	cny = false
+	usd, err := svc.EstimateCost(t.Context(), 1, req)
+	require.NoError(t, err)
+	require.Equal(t, "USD", usd.Currency)
+	require.InDelta(t, 46.0/7.0, estimate.Amount/usd.Amount, 1e-4)
 }

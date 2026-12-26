@@ -103,3 +103,7 @@ extra 和模型来源名单仍由原 payload owner 保存。`OpenAIQuotaResetCel
 `AccountsDialogsHost.vue` 保持行操作菜单同步可用。检查抽屉和 11 个低频对话框直接按文件异步导入。风控页通过 `modelWhitelistSelector.ts` 使用模型选择器，模型数据与同步操作仍由账号模块持有。
 
 Seedance 厂商入口使用多模态分组和 `media_protocol=ark`。创建与编辑复用 `MultimodalProviderFields.vue`，区域地址和模型目录由 `seedance.ts` 维护。存量中转保持原协议，密钥只在创建或主动替换时提交。连接测试仅读取任务接口，不生成视频。参见[供应商设置与价格](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#seedance-价格和币种)。
+
+普通多模态中转的模型选择器从同步目录生成选项。同步后的推荐映射供管理员查看并手动应用，保存时同时保留白名单与别名。推荐的请求名指向完整上游 ID，已有映射优先，账号或凭据变化时清除旧预览。详情见[动态多模态目录](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#动态多模态目录与生图分组)。
+
+创建普通多模态或第三方视频账号后，通过已保存账号的同步接口拉取并持久化能力快照。同步失败仍保留创建成功的账号并显示重试提示，不修改已有模型映射。

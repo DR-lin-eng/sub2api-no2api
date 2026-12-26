@@ -19,8 +19,9 @@ var ErrUpstreamModelCatalogChanged = errors.New("upstream model catalog or accou
 type modelCatalogCaptureKey struct{}
 
 type modelCatalogCapture struct {
-	metadata map[string]modelcatalog.Descriptor
-	scope    string
+	metadata   map[string]modelcatalog.Descriptor
+	scope      string
+	multimodal bool
 }
 
 func captureUpstreamModelCatalog(ctx context.Context, body []byte, ids []string) error {
@@ -28,7 +29,11 @@ func captureUpstreamModelCatalog(ctx context.Context, body []byte, ids []string)
 	if capture == nil {
 		return nil
 	}
-	metadata, err := modelcatalog.Parse(body, ids)
+	parse := modelcatalog.Parse
+	if capture.multimodal {
+		parse = modelcatalog.ParseMultimodal
+	}
+	metadata, err := parse(body, ids)
 	if err != nil {
 		return newUpstreamModelSyncUpstreamError("Upstream model metadata is invalid or incomplete", err)
 	}
@@ -57,7 +62,7 @@ func (s *AccountTestService) FetchUpstreamModelCatalog(ctx context.Context, acco
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	capture := &modelCatalogCapture{metadata: map[string]modelcatalog.Descriptor{}}
+	capture := &modelCatalogCapture{metadata: map[string]modelcatalog.Descriptor{}, multimodal: account != nil && account.IsMultimodal()}
 	ids, err := s.fetchUpstreamSupportedModels(context.WithValue(ctx, modelCatalogCaptureKey{}, capture), account)
 	if err != nil {
 		return nil, err
@@ -80,8 +85,15 @@ func (s *AccountTestService) FetchUpstreamModelCatalog(ctx context.Context, acco
 			return nil, newUpstreamModelSyncUpstreamError("Video provider returned no video models", nil)
 		}
 	}
-	catalog := &modelcatalog.Catalog{Models: ids, Metadata: capture.metadata, DiscoveryScope: capture.scope}
-	if _, err := catalog.Snapshot("upstream", time.Now()); err != nil {
+	catalog := &modelcatalog.Catalog{
+		Models:         ids,
+		Metadata:       capture.metadata,
+		DiscoveryScope: capture.scope,
+	}
+	if account.IsMultimodal() {
+		catalog.RecommendedMappings = modelcatalog.RecommendedMappings(ids)
+	}
+	if _, err := catalog.Snapshot(account.Platform, time.Now()); err != nil {
 		return nil, newUpstreamModelSyncUpstreamError("Upstream model metadata exceeds limits", err)
 	}
 	return catalog, nil
@@ -107,13 +119,19 @@ func (s *AccountTestService) SyncUpstreamModelCatalog(ctx context.Context, accou
 		if err := repo.UpdateUpstreamModelCatalog(ctx, account, snapshot); err != nil {
 			return nil, err
 		}
-		if account.IsGrok() {
+		if account.IsGrok() || account.IsMultimodal() {
 			extra := make(map[string]any, len(account.Extra)+1)
 			for key, value := range account.Extra {
 				extra[key] = value
 			}
 			extra[modelcatalog.ExtraKey] = snapshot
 			account.Extra = extra
+		}
+		if account.IsMultimodal() && s.upstreamModelsCache != nil {
+			s.upstreamModelsCache.InvalidateAvailableModelsCache(nil, account.Platform)
+			for _, groupID := range account.GroupIDs {
+				s.upstreamModelsCache.InvalidateAvailableModelsCache(&groupID, account.Platform)
+			}
 		}
 	}
 	return catalog, nil

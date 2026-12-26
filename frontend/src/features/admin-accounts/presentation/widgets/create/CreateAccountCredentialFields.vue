@@ -429,6 +429,7 @@
         <div v-if="modelRestrictionMode === 'whitelist'">
           <ModelWhitelistSelector
             :model-mappings="modelMappings"
+            @apply-mappings="modelMappings.push(...$event)"
             v-model="allowedModels"
             :platform="form.platform === 'anthropic' && accountCategory === 'bedrock' ? 'anthropic' : form.platform"
             :sync-credentials="syncPreviewCredentials"

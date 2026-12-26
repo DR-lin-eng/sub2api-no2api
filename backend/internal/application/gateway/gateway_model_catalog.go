@@ -9,6 +9,7 @@ import (
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 )
 
@@ -146,15 +147,23 @@ func (s *GatewayService) GroupModelCatalog(ctx context.Context, groupID *int64) 
 }
 
 func (s *GatewayService) deriveAvailableModels(accounts []domain.Account, platform string) []string {
+	if platform == domain.PlatformMultimodal {
+		models := make(map[string]struct{})
+		for i := range accounts {
+			for _, id := range MultimodalAccountModelIDs(&accounts[i]) {
+				models[id] = struct{}{}
+			}
+		}
+		return sortedModelIDs(models)
+	}
+
 	// Collect unique models from all accounts
 	modelSet := make(map[string]struct{})
 	hasExplicitMapping := false
 	hasSnapshot := false
 	hasUnobservedOAuth := false
 
-	onlyVideoProviders := platform == domain.PlatformMultimodal && len(accounts) > 0
 	for _, acc := range accounts {
-		onlyVideoProviders = onlyVideoProviders && acc.IsThirdPartyVideoProvider()
 		if acc.IsOpenAIPassthroughEnabled() && !acc.IsOpenAIPassthroughModelFilterEnabled() {
 			for _, model := range openai.DefaultModelIDs() {
 				modelSet[model] = struct{}{}
@@ -203,24 +212,6 @@ func (s *GatewayService) deriveAvailableModels(accounts []domain.Account, platfo
 	// expose even while another unrestricted account is waiting for its first
 	// probe.
 	if !hasExplicitMapping && (!hasSnapshot || hasUnobservedOAuth) {
-		if onlyVideoProviders {
-			// The relay's built-in images and videos are not a provider catalog.
-			return []string{}
-		}
-		// Prefer regional Seedance IDs only when the entire group uses
-		// official Ark endpoints. Keep mixed and relay catalogs unchanged.
-		if platform == domain.PlatformMultimodal && len(accounts) > 0 {
-			for i := range accounts {
-				models := accounts[i].SeedanceModelDefaults()
-				if len(models) == 0 {
-					return nil
-				}
-				for _, model := range models {
-					modelSet[model] = struct{}{}
-				}
-			}
-			return sortedModelIDs(modelSet)
-		}
 		if platform == domain.PlatformOpenAI {
 			defaults := openai.DefaultModelIDs()
 			filtered := filterRetiredOpenAIModelIDs(accounts, defaults)
@@ -307,4 +298,32 @@ func (s *GatewayService) InvalidateAvailableModelsCache(groupID *int64, platform
 		}
 		s.modelsListCache.Delete(key)
 	}
+}
+
+// MultimodalAccountModelIDs lists explicit public mappings, the latest upstream
+// catalog, or the official Ark models when catalog discovery is unavailable.
+func MultimodalAccountModelIDs(account *domain.Account) []string {
+	if account == nil || !account.IsMultimodal() {
+		return []string{}
+	}
+	if mapping := account.GetModelMapping(); len(mapping) > 0 {
+		models := make(map[string]struct{}, len(mapping))
+		for id := range mapping {
+			if modelcatalog.ValidMediaID(id) {
+				models[id] = struct{}{}
+			}
+		}
+		return sortedModelIDs(models)
+	}
+	if snapshot := modelcatalog.ReadSnapshot(account.Extra); snapshot != nil {
+		models := make(map[string]struct{}, len(snapshot.Models))
+		for id := range snapshot.Models {
+			models[id] = struct{}{}
+		}
+		return sortedModelIDs(models)
+	}
+	if ids := account.SeedanceModelDefaults(); len(ids) > 0 {
+		return ids
+	}
+	return []string{}
 }

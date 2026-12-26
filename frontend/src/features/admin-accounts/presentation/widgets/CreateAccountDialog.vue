@@ -160,6 +160,7 @@ import { useAuthStore } from '@/features/auth'
 import {
   checkMixedChannelRisk,
   createAccount,
+  syncUpstreamModels,
   probeUpstreamBilling
 } from '@/features/admin-accounts/data/datasources/adminAccountActions'
 import {
@@ -917,6 +918,13 @@ const submitCreateAccount = async (payload: CreateAccountRequest) => {
   submitting.value = true
   try {
     const account = await createAccount(withAntigravityConfirmFlag(payload))
+    if (payload.platform === 'multimodal' && payload.credentials.media_protocol !== 'ark') {
+      try {
+        await syncUpstreamModels(account.id)
+      } catch {
+        appStore.showWarning(t('admin.accounts.createdModelCatalogSyncFailed'))
+      }
+    }
     if (
       isUpstreamBillingProbeEligible(payload.platform, payload.type) &&
       payload.upstream_billing_probe_enabled === true
@@ -1286,7 +1294,7 @@ const handleSubmit = async () => {
 
   // Add model mapping if configured（OpenAI 开启自动透传时不应用）
   if (!isOpenAIModelRestrictionDisabled.value) {
-    const modelMapping = buildModelMappingObject(modelRestrictionMode.value, allowedModels.value, modelMappings.value)
+    const modelMapping = buildModelMappingObject(form.platform === 'multimodal' ? 'combined' : modelRestrictionMode.value, allowedModels.value, modelMappings.value)
     if (modelMapping) {
       credentials.model_mapping = modelMapping
     }

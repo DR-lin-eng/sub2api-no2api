@@ -46,6 +46,7 @@ func TestThirdPartyVideoModelsSyncAndConnection(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, 1, batch.Success)
 			require.Equal(t, ids, repo.writes[12])
+			require.Len(t, repo.catalogs[12].Models, len(ids))
 			verify()
 			for _, model := range []string{"movie", "missing"} {
 				refresh()

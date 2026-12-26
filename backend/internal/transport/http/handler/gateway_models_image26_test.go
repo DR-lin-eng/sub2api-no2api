@@ -39,6 +39,10 @@ func TestGatewayModelsGPTImage26CatalogAndMapping(t *testing.T) {
 				var response gatewayModelsResponseForTest
 				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 				ids := modelIDsForTest(response.Data)
+				if platform == service.PlatformMultimodal && !mapped {
+					require.Empty(t, ids, "multimodal models require an account mapping or upstream snapshot")
+					return
+				}
 				require.Contains(t, ids, "gpt-image-2.6-flare")
 				if mapped {
 					require.NotContains(t, ids, "gpt-image-2.6-sunburst", "account mapping must remain authoritative")

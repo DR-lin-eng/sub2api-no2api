@@ -13,6 +13,7 @@ import (
 
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	domain "github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	ports "github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	tlsfingerprint "github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
 	require "github.com/stretchr/testify/require"
@@ -24,6 +25,20 @@ type batchModelsRepoStub struct {
 	accounts map[int64]*domain.Account
 	writes   map[int64][]string
 	writeErr error
+	catalogs map[int64]*modelcatalog.Snapshot
+}
+
+func (r *batchModelsRepoStub) UpdateUpstreamModelCatalog(_ context.Context, account *domain.Account, snapshot *modelcatalog.Snapshot) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.writeErr != nil {
+		return r.writeErr
+	}
+	if r.catalogs == nil {
+		r.catalogs = make(map[int64]*modelcatalog.Snapshot)
+	}
+	r.catalogs[account.ID] = snapshot
+	return nil
 }
 
 func (r *batchModelsRepoStub) GetByID(_ context.Context, id int64) (*domain.Account, error) {

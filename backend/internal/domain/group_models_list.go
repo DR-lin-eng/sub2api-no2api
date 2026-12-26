@@ -8,8 +8,14 @@ func (g *Group) CustomModelsListEnabled() bool {
 	return g != nil && g.ModelsListConfig.Enabled && len(g.ModelsListConfig.Models) > 0
 }
 
+// IsImageGenerationGroup supplies the classification for models without a
+// known output capability while preserving the group's transport platform.
+func (g *Group) IsImageGenerationGroup() bool {
+	return g != nil && g.ModelsListConfig.ImageGenerationGroup
+}
+
 func NormalizeGroupModelsListConfig(cfg GroupModelsListConfig) GroupModelsListConfig {
-	out := GroupModelsListConfig{Enabled: cfg.Enabled}
+	out := GroupModelsListConfig{Enabled: cfg.Enabled, ImageGenerationGroup: cfg.ImageGenerationGroup}
 	if len(cfg.Models) == 0 {
 		return out
 	}

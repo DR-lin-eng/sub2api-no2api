@@ -526,6 +526,9 @@ export function normalizeMediaStudioVideoTask(value: unknown, fallbackID = ''): 
   const video = recordValue(raw.video)
 
   const id = extractVideoTaskID(raw) || fallbackID
+  if (!id) {
+    throw new Error(extractVideoError(raw) || 'invalid request id')
+  }
 
   return {
     id,
@@ -827,6 +830,15 @@ export function mediaStudioErrorMessage(error: unknown, fallback: string): strin
     if (typeof candidate.reason === 'string' && candidate.reason.trim()) return candidate.reason
   }
   return fallback
+}
+
+export function mediaStudioPriceNotConfigured(error: unknown): boolean {
+  const candidate = error && typeof error === 'object'
+    ? error as { code?: unknown; reason?: unknown }
+    : undefined
+  return [candidate?.code, candidate?.reason, mediaStudioErrorMessage(error, '')].some(value => (
+    typeof value === 'string' && /(?:IMAGE|VIDEO)_PRICE_NOT_CONFIGURED|(?:image|video) price is not configured/i.test(value)
+  ))
 }
 
 export function mediaStudioErrorStatus(error: unknown): number | undefined {

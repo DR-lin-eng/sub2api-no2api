@@ -1,6 +1,8 @@
 package mediaprotocol
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -48,10 +50,10 @@ func TestThirdPartyVideoEncode(t *testing.T) {
 		seconds, mySeconds string
 	}{
 		{"channel/model-v2", 8, "8", ""},
-		{"channel/model-15s-gzip", 12, "1", "12"},
+		{"channel/model-15s-gzip", 12, "12", ""},
 		{"model15s-gz-5splus", 9, "9", ""},
-		{"channel/model 15s gz", 15, "1", "15"},
-		{"channel/seedance2.5-30s", 24, "1", "24"},
+		{"channel/model 15s gz", 15, "15", ""},
+		{"channel/seedance2.5-30s", 24, "24", ""},
 	} {
 		payload := map[string]any{
 			"model": tc.model, "duration": tc.duration, "prompt": "pond", "resolution": "720p",
@@ -61,14 +63,14 @@ func TestThirdPartyVideoEncode(t *testing.T) {
 		body, err := (thirdPartyVideo{}).Encode(VideoGenerate, payload)
 		require.NoError(t, err)
 		got := gjson.ParseBytes(body)
-		for key, want := range map[string]string{"model": tc.model, "prompt": "pond", "aspect_ratio": "9:16", "size": "720x1280",
+		for key, want := range map[string]string{"model": tc.model, "prompt": "pond", "aspect_ratio": "9:16", "resolution": "720p",
 			"seconds": tc.seconds, "mySeconds": tc.mySeconds, "reference_image_urls.0": "https://ref.example/1.png",
 			"reference_videos.0": "https://ref.example/in.mp4", "reference_audios.0": "https://ref.example/2.mp3"} {
 			require.Equal(t, want, got.Get(key).String(), key)
 		}
 		require.Equal(t, gjson.String, got.Get("seconds").Type)
 		require.Equal(t, tc.mySeconds != "", got.Get("mySeconds").Exists())
-		for _, name := range []string{"stream", "duration", "resolution", "persist", "bypass_face_check", "images", "videos", "audios"} {
+		for _, name := range []string{"stream", "duration", "size", "persist", "bypass_face_check", "images", "videos", "audios"} {
 			require.False(t, got.Get(name).Exists(), name)
 		}
 	}
@@ -170,5 +172,70 @@ func TestThirdPartyVideoSeedancePriceIdentityAndUsage(t *testing.T) {
 		task, err := (thirdPartyVideo{}).DecodeTask(VideoStatus, []byte(`{"status":"completed","url":"https://example.org/clip.mp4","usage":{"completion_tokens":`+raw+`}}`), "job")
 		require.NoError(t, err)
 		require.Equal(t, want, task.CompletionTokens, raw)
+	}
+}
+
+func TestThirdPartySeedanceProviderAliases(t *testing.T) {
+	for _, tc := range []struct{ public, mapped, want string }{
+		{"seedance-2.0-15s", "yb-seedance-2.0-15s", "doubao-seedance-2-0-260128"},
+		{"alias", "mg-seedance-2.0-720p", "doubao-seedance-2-0-260128"},
+		{"seedance-2.0-fast", "yb-seedance-2.0-fast-15s", "doubao-seedance-2-0-fast-260128"},
+		{"alias", "cm-seedance2.0特价fast-720p-gz-15s", "doubao-seedance-2-0-fast-260128"},
+		{"alias", "ov-seedance2.5 720p-flash-30s", "doubao-seedance-2-5-flash-261115"},
+		{"alias", "特价V2seedance-2.5-1080p-30s", "doubao-seedance-2-5-260628"},
+		{"alias", "ov-seedance-2.5-720p-nv-sr", "doubao-seedance-2-5-260628"},
+		{"alias", "yb2-seedance2.6-30s", "doubao-seedance-2-6-261215"},
+		{"alias", "vendor/seedance-2.0-mini-480p", "doubao-seedance-2-0-mini-260615"},
+		{" SEEDANCE-2.0-15S ", "opaque", "doubao-seedance-2-0-260128"},
+		{"doubao-seedance-2-6-261215", "yb-seedance-2.0-15s", "doubao-seedance-2-0-260128"},
+	} {
+		require.Equal(t, tc.want, ThirdPartySeedancePriceModel(tc.public, tc.mapped), tc.mapped)
+	}
+	for _, model := range []string{
+		"seedance", "seedance-3.0", "seedance-2.6-flash", "seedance-2.0-turbo", "seedance-2.0-pro",
+		"seedance-2.0-30s", "seedance-2.0-fast-1080p", "seedance-2.5-720p-480p",
+		"seedance-2.0-fast-mini", "seedance-2.0-15s-8s", "seedance-2.0-future", "notseedance-2.0",
+		"seedance-2.5-4k", "seedance-2.0-720p-720p", "seedance-2.0-261299", "other-seedance-2-0",
+	} {
+		require.Empty(t, ThirdPartySeedancePriceModel(model, model), model)
+	}
+	rules := ThirdPartyVideoModelRules("seedance-2.0-15s", "yb-seedance-2.0-15s")
+	require.Equal(t, "doubao-seedance-2-0-260128", rules.SeedanceModel)
+	seconds, tier, err := rules.Settings(6, "720p")
+	require.NoError(t, err)
+	require.Equal(t, 6, seconds)
+	require.Equal(t, "720p", tier)
+	encoded, err := (thirdPartyVideo{}).Encode(VideoGenerate, map[string]any{
+		"model": "yb-seedance-2.0-15s", "prompt": "clouds", "duration": 6, "resolution": "720p", "aspect_ratio": "16:9",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "yb-seedance-2.0-15s", gjson.GetBytes(encoded, "model").Str)
+	require.Equal(t, "6", gjson.GetBytes(encoded, "seconds").Str)
+	require.False(t, gjson.GetBytes(encoded, "mySeconds").Exists())
+	require.Equal(t, "720p", gjson.GetBytes(encoded, "resolution").Str)
+	rules = ThirdPartyVideoModelRules("seedance-2.6-30s", "yb2-seedance2.6-30s")
+	require.Equal(t, 30, rules.MaxSeconds)
+}
+
+func TestThirdPartyVideoDocumentedResolutionAndDurationContract(t *testing.T) {
+	for _, model := range []string{"yb-seedance-2.0-15s", "provider/movie-24s-gz-720p", "plain-model"} {
+		duration := 6
+		if strings.Contains(model, "24s-gz") {
+			duration = 24
+		}
+		body, err := (thirdPartyVideo{}).Encode(VideoGenerate, map[string]any{
+			"model": model, "prompt": "quiet mountain", "duration": duration, "resolution": "720p", "aspect_ratio": "16:9",
+		})
+		require.NoError(t, err)
+		require.Equal(t, "720p", gjson.GetBytes(body, "resolution").Str)
+		require.Equal(t, strconv.Itoa(duration), gjson.GetBytes(body, "seconds").Str)
+		require.False(t, gjson.GetBytes(body, "mySeconds").Exists())
+		require.False(t, gjson.GetBytes(body, "size").Exists())
+	}
+	for _, resolution := range []string{"unsupported"} {
+		_, err := (thirdPartyVideo{}).Encode(VideoGenerate, map[string]any{
+			"model": "plain-model", "prompt": "quiet mountain", "duration": 6, "resolution": resolution,
+		})
+		require.ErrorIs(t, err, ErrUnsupported)
 	}
 }

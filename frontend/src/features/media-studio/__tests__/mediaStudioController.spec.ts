@@ -814,6 +814,39 @@ describe('media studio controller', () => {
     expect(controller.estimateError.value).toContain('video price is not configured')
   })
 
+  it('blocks submission for a confirmed missing price and recovers after pricing is configured', async () => {
+    const submitImage = vi.fn()
+    const controller = useMediaStudioController({
+      storage: localStorage, getConfig: vi.fn().mockResolvedValue(config),
+      createSession: vi.fn().mockResolvedValue(session()),
+      listModels: vi.fn().mockResolvedValue({ object: 'list', data: [{ id: 'gpt-image-2' }] }), submitImage,
+    })
+    await controller.loadMediaGroups()
+    controller.prompt.value = 'a cat'
+    estimateMediaStudioCostMock.mockRejectedValueOnce({ code: 'IMAGE_PRICE_NOT_CONFIGURED', message: 'pricing unavailable' })
+    await controller.refreshCostEstimate()
+    expect(controller.estimateError.value).toBe('image price is not configured')
+    expect(controller.canSubmit.value).toBe(false)
+    await controller.submitPrompt()
+    expect(submitImage).not.toHaveBeenCalled()
+    await controller.refreshCostEstimate()
+    expect(controller.estimateError.value).toBe('')
+    expect(controller.canSubmit.value).toBe(true)
+  })
+
+  it('allows token-priced requests when only advance cost estimation is unavailable', async () => {
+    const controller = useMediaStudioController({
+      storage: localStorage, getConfig: vi.fn().mockResolvedValue(config),
+      createSession: vi.fn().mockResolvedValue(session()),
+      listModels: vi.fn().mockResolvedValue({ object: 'list', data: [{ id: 'gpt-image-2' }] }),
+    })
+    await controller.loadMediaGroups()
+    controller.prompt.value = 'a cat'
+    estimateMediaStudioCostMock.mockRejectedValueOnce({ code: 'MEDIA_STUDIO_COST_ESTIMATE_UNAVAILABLE', message: 'estimate unavailable' })
+    await controller.refreshCostEstimate()
+    expect(controller.canSubmit.value).toBe(true)
+  })
+
   it('persists configuration without prompt input', async () => {
     const controller = useMediaStudioController({ storage: localStorage })
     // Modes stay unavailable until group config loads, because each group serves one modality.

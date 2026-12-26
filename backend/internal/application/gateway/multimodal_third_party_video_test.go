@@ -74,8 +74,10 @@ func TestThirdPartyVideoLifecycle(t *testing.T) {
 						require.NoError(t, err)
 						json := gjson.ParseBytes(raw)
 						require.Equal(t, "vendor/movie-15s-720p", json.Get("model").Str)
-						require.Equal(t, "1", json.Get("seconds").Str)
-						require.Equal(t, "8", json.Get("mySeconds").Str)
+						require.Equal(t, "8", json.Get("seconds").Str)
+						require.False(t, json.Get("mySeconds").Exists())
+						require.Equal(t, "720p", json.Get("resolution").Str)
+						require.False(t, json.Get("size").Exists())
 						require.Equal(t, "https://inputs.example/frame.jpg", json.Get("reference_image_urls.0").Str)
 						require.False(t, json.Get("stream").Exists())
 						require.NotEmpty(t, json.Get("client_request_id").Str)
@@ -410,5 +412,44 @@ func TestThirdPartyVideoReservationChangesWithMappedDuration(t *testing.T) {
 	require.Equal(t, 18, *capture.UsageLog.VideoDurationSeconds)
 	input.TierBilling, input.Resolution = true, ""
 	_, err = svc.QuoteMultimodalVideoPricing(t.Context(), input)
+	require.Error(t, err)
+}
+
+func TestThirdPartySeedanceAliasReservationAndCaptureUsesSamePrice(t *testing.T) {
+	const public, mapped, canonical = "seedance-2.0-15s", "yb-seedance-2.0-15s", "doubao-seedance-2-0-260128"
+	account := fixtureVideoProvider()
+	account.Credentials["model_mapping"] = map[string]any{public: mapped}
+	group := &domain.Group{ID: 3, Platform: domain.PlatformMultimodal, RateMultiplier: 1}
+	key := &domain.APIKey{ID: 7, UserID: 42, GroupID: &group.ID, Group: group}
+	repo := newReproVideoBillingRepo()
+	engine := appbilling.NewBillingService(&config.Config{}, nil)
+	cny := true
+	engine.SetCNYPricingSource(func() bool { return cny })
+	service := &OpenAIGatewayService{usageBillingRepo: repo, billingService: engine, resolver: appbilling.NewModelPricingResolver(nil, engine)}
+	body := []byte(`{"model":"seedance-2.0-15s","prompt":"clouds","duration":6,"resolution":"720p"}`)
+	input, err := NewVideoBalanceHoldRequest(key, account, grokupstream.ParseGrokMediaRequest("application/json", body), body)
+	require.NoError(t, err)
+	require.Equal(t, canonical, input.SeedanceModel)
+	require.Equal(t, mapped, account.GetMappedModel(public))
+	quote, err := service.QuoteMultimodalVideoPricing(t.Context(), input)
+	require.NoError(t, err)
+	require.Equal(t, "CNY", quote.Currency)
+	hold, err := service.ReserveMultimodalVideoBalance(t.Context(), input)
+	require.NoError(t, err)
+	require.InDelta(t, quote.ActualCost, hold.HoldAmount, 1e-8)
+	require.Positive(t, hold.ReservedOutputTokens)
+	cny = false
+	capture, err := service.MultimodalVideoCapture(t.Context(), reproGinContext(), account, hold, 6, 12345)
+	require.NoError(t, err)
+	require.InDelta(t, 46e-6*12345, capture.UsageLog.ActualCost, 1e-8)
+	perSecond := .2
+	group.ModelPricing = []domain.ChannelModelPricing{{Models: []string{public}, BillingMode: domain.BillingModeVideo,
+		Intervals: []domain.PricingInterval{{TierLabel: "720p", PerRequestPrice: &perSecond}}}}
+	group.CompileModelPricingIndex()
+	explicit, err := service.QuoteMultimodalVideoPricing(t.Context(), input)
+	require.NoError(t, err)
+	require.InDelta(t, 1.2, explicit.ActualCost, 1e-8)
+	input.Resolution = "1080p"
+	_, err = service.QuoteMultimodalVideoPricing(t.Context(), input)
 	require.Error(t, err)
 }

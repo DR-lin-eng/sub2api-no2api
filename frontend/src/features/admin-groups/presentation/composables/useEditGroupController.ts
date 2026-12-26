@@ -243,6 +243,7 @@ export function useEditGroupController({
       group.deepseek_peak_pricing_enabled ?? true;
     editForm.model_pricing = groupPricingFromAPI(group.model_pricing);
     editForm.allow_image_generation = group.allow_image_generation ?? false;
+    editForm.is_image_generation_group = group.is_image_generation_group ?? false;
     editForm.openai_force_image_tool = group.openai_force_image_tool ?? false;
     editForm.allow_batch_image_generation =
       group.allow_batch_image_generation ?? false;

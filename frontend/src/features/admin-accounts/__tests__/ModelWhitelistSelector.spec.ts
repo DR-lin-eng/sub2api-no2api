@@ -97,7 +97,7 @@ describe('ModelWhitelistSelector', () => {
     expect(wrapper.text()).not.toContain('syncUpstreamModels')
   })
 
-  it.each(['openai', 'multimodal'])('lists both GPT Image 2.6 models for %s accounts', async (platform) => {
+  it.each(['openai'])('lists both GPT Image 2.6 models for %s accounts', async (platform) => {
     const wrapper = mountSelector({ platform })
     await wrapper.get('div.cursor-pointer').trigger('click')
     expect(findModelRow(wrapper, 'gpt-image-2.6-flare').exists()).toBe(true)
@@ -210,4 +210,25 @@ it('loads third-party video choices from the configured provider and retains exa
 it('offers upstream model sync for DeepSeek accounts', () => {
   const wrapper = mountSelector({ platform: 'deepseek', accountId: 1 })
   expect(wrapper.findAll('button').some(button => button.text() === 'admin.accounts.syncUpstreamModels')).toBe(true)
+})
+
+
+it('keeps multimodal choices dynamic and offers mapping recommendations for explicit application', async () => {
+  const mappings = [{ from: 'manual', to: 'manual-target' }]
+  const provider = '破甲图片-Seedream-5.0-pro2k'
+  syncMock.mockResolvedValueOnce({ models: [provider, 'opaque video'], recommended_mappings: { 'Seedream-5.0-pro2': provider, manual: 'different-target' } })
+  const wrapper = mountSelector({ platform: 'multimodal', accountId: 11, modelMappings: mappings })
+  await wrapper.get('div.cursor-pointer').trigger('click')
+  expect(wrapper.findAll('[data-testid="model-option"]')).toHaveLength(0)
+  await wrapper.findAll('button').find(button => button.text() === 'admin.accounts.syncUpstreamModels')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.emitted('update:modelValue')![0]).toEqual([[provider, 'opaque video']])
+  expect(wrapper.emitted('apply-mappings')).toBeUndefined()
+  await wrapper.setProps({ modelValue: [provider, 'opaque video'] })
+  await wrapper.get('[data-testid="apply-recommended-mappings"]').trigger('click')
+  expect(wrapper.emitted('apply-mappings')).toEqual([[[{ from: 'Seedream-5.0-pro2', to: provider }]]])
+  expect(wrapper.emitted('update:modelValue')!.at(-1)).toEqual([['opaque video']])
+  expect(mappings).toEqual([{ from: 'manual', to: 'manual-target' }])
+  await wrapper.setProps({ accountId: 12 })
+  expect(wrapper.find('[data-testid="apply-recommended-mappings"]').exists()).toBe(false)
 })

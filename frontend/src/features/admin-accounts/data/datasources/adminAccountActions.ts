@@ -121,6 +121,8 @@ export interface SyncUpstreamModelsResult {
   grok_model_diagnostics?: GrokModelDiagnostics
   models: string[]
   metadata?: Record<string, UpstreamModelDescriptor>
+  /** Request-side standard name -> provider model ID suggestions. */
+  recommended_mappings?: Record<string, string>
 }
 
 export interface SyncUpstreamPreviewParams {

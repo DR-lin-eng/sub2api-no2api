@@ -213,6 +213,8 @@ export default {
         }
       },
       estimate: {
+        imagePriceMissing: '该模型和当前尺寸尚未配置图片价格，请联系管理员在分组或渠道的模型定价中配置后再生成。',
+        videoPriceMissing: '该模型和当前分辨率尚未配置视频价格，请联系管理员在分组或渠道的模型定价中配置后再生成。',
         reservation: '预计预留 {amount}',
         loading: '正在预估消耗…',
         value: '预估 {amount}',

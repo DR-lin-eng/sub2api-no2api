@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/identity"
@@ -200,6 +201,7 @@ func TestMediaStudioAutoExposesUserAvailableGroupsAndClassifiesModalities(t *tes
 	}
 	catalog := &mediaStudioCatalogStub{
 		modelsByKey: map[string][]string{
+			fmtCatalogKey(3, domain.PlatformMultimodal): {"seedream", "seedance2.0"},
 			fmtCatalogKey(6, domain.PlatformOpenAI):     {"gpt-5.4", "gpt-image-2"},
 			fmtCatalogKey(6, domain.PlatformMultimodal): {"seedance2.0"},
 		},
@@ -414,4 +416,22 @@ func TestMediaStudioEnrichGroupOptionPricing(t *testing.T) {
 	svc.enrichGroupOptionPricing(context.Background(), 1, &chatOpt, group)
 	require.Equal(t, 0.5, chatOpt.RateMultiplier)
 	require.Empty(t, chatOpt.ImagePricing)
+}
+
+func TestMediaStudioImageGroupClassifiesUnknownModelsAndKeepsKnownCapabilities(t *testing.T) {
+	svc := &MediaStudioService{customModelCapabilities: &mediaStudioCustomCapStub{capabilities: map[string]map[string]bool{"custom-audio": {"audio": true}}}}
+	for _, platform := range []string{domain.PlatformMultimodal, domain.PlatformOpenAI} {
+		group := domain.Group{Platform: platform, ModelsListConfig: domain.GroupModelsListConfig{ImageGenerationGroup: true}}
+		models := []string{"unknown-image", "seedream5", "custom-audio", "gpt-5.6-sol"}
+		classified, err := svc.classifyGroupModels(t.Context(), group, models, nil, gatewaycore.VideoSources{})
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{"unknown-image", "seedream5"}, classified["image"])
+		require.Equal(t, []string{"custom-audio"}, classified["audio"])
+		require.NotContains(t, classified["image"], "gpt-5.6-sol")
+		group.ModelsListConfig.ImageGenerationGroup = false
+		classified, err = svc.classifyGroupModels(t.Context(), group, models, nil, gatewaycore.VideoSources{})
+		require.NoError(t, err)
+		require.NotContains(t, classified["image"], "unknown-image")
+		require.Equal(t, platform, group.Platform)
+	}
 }

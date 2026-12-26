@@ -101,6 +101,8 @@ func (s *AccountTestService) fetchUpstreamSupportedModels(ctx context.Context, a
 		extractModels := extractUpstreamModelIDs
 		if account.IsGrok() {
 			extractModels = extractGrokUpstreamModelIDs
+		} else if account.IsMultimodal() {
+			extractModels = extractMultimodalUpstreamModelIDs
 		}
 		ids, err := extractModels(body)
 		if err != nil {
@@ -605,6 +607,58 @@ func extractUpstreamModelIDs(body []byte) ([]string, error) {
 
 func extractGrokUpstreamModelIDs(body []byte) ([]string, error) {
 	return grokupstream.ParseGrokCatalogModelIDs(body)
+}
+
+func extractMultimodalUpstreamModelIDs(body []byte) ([]string, error) {
+	var envelope map[string]json.RawMessage
+	var entries []json.RawMessage
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		if err := json.Unmarshal(body, &entries); err != nil {
+			return nil, err
+		}
+	} else {
+		if raw := envelope["error"]; len(raw) > 0 && strings.TrimSpace(string(raw)) != "null" {
+			return nil, fmt.Errorf("upstream catalog error")
+		}
+		for _, key := range []string{"data", "models"} {
+			if raw, ok := envelope[key]; ok {
+				var page []json.RawMessage
+				if err := json.Unmarshal(raw, &page); err != nil {
+					return nil, err
+				}
+				entries = append(entries, page...)
+			}
+		}
+	}
+	if len(entries) == 0 || len(entries) > modelcatalog.MaxModels {
+		return nil, fmt.Errorf("invalid multimodal catalog model count")
+	}
+	models := make([]string, 0, len(entries))
+	for _, raw := range entries {
+		var id string
+		if json.Unmarshal(raw, &id) != nil {
+			var entry domain.UpstreamModelEntry
+			if err := json.Unmarshal(raw, &entry); err != nil {
+				return nil, err
+			}
+			id = upstreamModelEntryID(entry)
+			if id == "" {
+				id = strings.TrimSpace(entry.Model)
+			}
+			if id == "" {
+				id = strings.TrimSpace(entry.ModelID)
+			}
+			if id == "" {
+				id = strings.TrimSpace(entry.ModelIDSnake)
+			}
+		}
+		id = strings.TrimSpace(id)
+		if !modelcatalog.ValidMediaID(id) {
+			return nil, fmt.Errorf("invalid multimodal model ID")
+		}
+		models = append(models, id)
+	}
+	return gatewayprotocol.DedupeAndSortModelIDs(models), nil
 }
 
 func extractUpstreamModelIDsWithSelector(body []byte, selectID func(domain.UpstreamModelEntry) string) ([]string, error) {

@@ -240,6 +240,7 @@ export function useCreateGroupController({
     createForm.deepseek_peak_pricing_enabled = true;
     createForm.model_pricing = [];
     createForm.allow_image_generation = false;
+    createForm.is_image_generation_group = false;
     createForm.openai_force_image_tool = false;
     createForm.allow_batch_image_generation = false;
     createForm.image_count_billing = false;

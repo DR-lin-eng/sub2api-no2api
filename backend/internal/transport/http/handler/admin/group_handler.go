@@ -116,6 +116,7 @@ type CreateGroupRequest struct {
 	ModelPricing               []domain.ChannelModelPricing `json:"model_pricing"`
 	// 图片生成权限与计费配置（负数表示清除价格配置）
 	AllowImageGeneration            bool     `json:"allow_image_generation"`
+	IsImageGenerationGroup          bool     `json:"is_image_generation_group"`
 	OpenAIForceImageTool            bool     `json:"openai_force_image_tool"`
 	AllowBatchImageGeneration       bool     `json:"allow_batch_image_generation"`
 	ImageCountBilling               bool     `json:"image_count_billing"`
@@ -193,6 +194,7 @@ type UpdateGroupRequest struct {
 	ModelPricing               *[]domain.ChannelModelPricing `json:"model_pricing"`
 	// 图片生成权限与计费配置（负数表示清除价格配置）
 	AllowImageGeneration            *bool    `json:"allow_image_generation"`
+	IsImageGenerationGroup          *bool    `json:"is_image_generation_group"`
 	OpenAIForceImageTool            *bool    `json:"openai_force_image_tool"`
 	AllowBatchImageGeneration       *bool    `json:"allow_batch_image_generation"`
 	ImageCountBilling               *bool    `json:"image_count_billing"`
@@ -540,6 +542,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		DeepSeekPeakPricingEnabled:      req.DeepSeekPeakPricingEnabled,
 		ModelPricing:                    req.ModelPricing,
 		AllowImageGeneration:            req.AllowImageGeneration,
+		IsImageGenerationGroup:          req.IsImageGenerationGroup,
 		OpenAIForceImageTool:            req.OpenAIForceImageTool,
 		AllowBatchImageGeneration:       req.AllowBatchImageGeneration,
 		ImageCountBilling:               req.ImageCountBilling,
@@ -677,6 +680,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		DeepSeekPeakPricingEnabled:      req.DeepSeekPeakPricingEnabled,
 		ModelPricing:                    req.ModelPricing,
 		AllowImageGeneration:            req.AllowImageGeneration,
+		IsImageGenerationGroup:          req.IsImageGenerationGroup,
 		OpenAIForceImageTool:            req.OpenAIForceImageTool,
 		AllowBatchImageGeneration:       req.AllowBatchImageGeneration,
 		ImageCountBilling:               req.ImageCountBilling,
