@@ -54,16 +54,16 @@ func (w *openAIResponsesSSEMessageWriter) emit(ev openAIResponsesDeliveryEvent) 
 	// JSON transformations preserve the event type. Rebuild a complete SSE
 	// frame when output indices, sequence numbers or terminal output changed.
 	typ := gjson.GetBytes(ev.data, "type").Str
-	var frame bytes.Buffer
+	frame := make([]byte, 0, len(ev.data)+len(typ)+16)
 	if typ != "" && !strings.ContainsAny(typ, "\r\n") {
-		frame.WriteString("event: ")
-		frame.WriteString(typ)
-		frame.WriteByte('\n')
+		frame = append(frame, "event: "...)
+		frame = append(frame, typ...)
+		frame = append(frame, '\n')
 	}
-	frame.WriteString("data: ")
-	frame.Write(ev.data)
-	frame.WriteString("\n\n")
-	_, err := w.ResponseWriter.Write(frame.Bytes())
+	frame = append(frame, "data: "...)
+	frame = append(frame, ev.data...)
+	frame = append(frame, '\n', '\n')
+	_, err := w.ResponseWriter.Write(frame)
 	return err
 }
 
@@ -195,7 +195,7 @@ func (w *openAIResponsesSSEMessageWriter) Write(data []byte) (int, error) {
 				return 0, err
 			}
 			if len(w.projection.indices) > 0 || len(w.projection.removedSequences) > 0 {
-				w.err = errors.New("Responses SSE frame exceeds configured limit after client output projection")
+				w.err = errors.New("responses SSE frame exceeds configured limit after client output projection")
 				return 0, w.err
 			}
 			w.projection.disabled = true
@@ -222,7 +222,7 @@ func (w *openAIResponsesSSEMessageWriter) Write(data []byte) (int, error) {
 				w.opaqueLastByte = line[len(line)-1]
 			}
 			if part[len(part)-1] == '\n' {
-				w.opaqueFrame = !(w.opaqueLineLength == 0 || (w.opaqueLineLength == 1 && w.opaqueLastByte == '\r'))
+				w.opaqueFrame = w.opaqueLineLength != 0 && (w.opaqueLineLength != 1 || w.opaqueLastByte != '\r')
 				w.opaqueLineLength = 0
 			}
 			continue
@@ -267,7 +267,7 @@ func (w *openAIResponsesSSEMessageWriter) Finish() error {
 }
 
 func rewriteOpenAISSEMessagePayload(frame, data []byte) []byte {
-	var out bytes.Buffer
+	out := make([]byte, 0, len(frame)+len(data))
 	written := false
 	for len(frame) > 0 {
 		end := bytes.IndexByte(frame, '\n')
@@ -280,19 +280,19 @@ func rewriteOpenAISSEMessagePayload(frame, data []byte) []byte {
 			if written {
 				continue
 			}
-			out.WriteString("data: ")
-			out.Write(data)
+			out = append(out, "data: "...)
+			out = append(out, data...)
 			if bytes.HasSuffix(line, []byte("\r\n")) {
-				out.WriteString("\r\n")
+				out = append(out, '\r', '\n')
 			} else if bytes.HasSuffix(line, []byte("\n")) {
-				out.WriteByte('\n')
+				out = append(out, '\n')
 			}
 			written = true
 		} else {
-			out.Write(line)
+			out = append(out, line...)
 		}
 	}
-	return out.Bytes()
+	return out
 }
 
 func projectOpenAIResponsesMessageWriter(write func([]byte) error) (func([]byte) error, func() error) {

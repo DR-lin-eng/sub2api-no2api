@@ -167,7 +167,11 @@ func TestResponsesMessageProjectionPreservesUncertainOrMeaningfulMessages(t *tes
 	for name, mutate := range map[string]func(map[string]any){
 		"refusal": func(m map[string]any) { m["content"] = []any{map[string]any{"type": "refusal", "refusal": ""}} },
 		"annotations": func(m map[string]any) {
-			m["content"].([]any)[0].(map[string]any)["annotations"] = []any{map[string]any{"type": "url_citation", "url": "https://example.com"}}
+			m["content"] = []any{map[string]any{
+				"type": "output_text", "text": " ",
+				"annotations": []any{map[string]any{"type": "url_citation", "url": "https://example.com"}},
+				"logprobs":    []any{},
+			}}
 		},
 		"audio":             func(m map[string]any) { m["content"] = []any{map[string]any{"type": "output_audio", "data": "opaque"}} },
 		"encrypted message": func(m map[string]any) { m["encrypted_content"] = "opaque" },
