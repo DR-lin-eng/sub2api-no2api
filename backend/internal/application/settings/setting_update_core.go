@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 )
 
 func writeRegistrationSystemSettingUpdates(updates map[string]string, settings *SystemSettings) error {
@@ -20,6 +21,18 @@ func writeRegistrationSystemSettingUpdates(updates map[string]string, settings *
 	updates[domain.SettingKeyPromoCodeEnabled] = strconv.FormatBool(settings.PromoCodeEnabled)
 	updates[domain.SettingKeyPasswordResetEnabled] = strconv.FormatBool(settings.PasswordResetEnabled)
 	updates[domain.SettingKeyFrontendURL] = settings.FrontendURL
+	if settings.FrontendURLAllowlist != nil {
+		normalized, err := config.NormalizeFrontendURLAllowlist(settings.FrontendURLAllowlist)
+		if err != nil {
+			return fmt.Errorf("frontend_url_allowlist: %w", err)
+		}
+		settings.FrontendURLAllowlist = normalized
+		frontendURLAllowlistJSON, err := json.Marshal(normalized)
+		if err != nil {
+			return fmt.Errorf("marshal frontend URL allowlist: %w", err)
+		}
+		updates[domain.SettingKeyFrontendURLAllowlist] = string(frontendURLAllowlistJSON)
+	}
 	updates[domain.SettingKeyInvitationCodeEnabled] = strconv.FormatBool(settings.InvitationCodeEnabled)
 	updates[domain.SettingKeyTotpEnabled] = strconv.FormatBool(settings.TotpEnabled)
 	updates[domain.SettingKeyPasskeyEnabled] = strconv.FormatBool(settings.PasskeyEnabled)

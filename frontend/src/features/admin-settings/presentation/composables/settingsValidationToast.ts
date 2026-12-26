@@ -12,6 +12,9 @@ export function showSettingsSaveValidationError(
   { t, localText, showError }: SettingsValidationToastDeps,
 ): void {
   switch (error.kind) {
+    case "frontendURLAllowlist":
+      showError(t("admin.settings.registration.frontendUrlAllowlistInvalid", { line: error.line }));
+      return;
     case "tableDefaultPageSize":
       showError(
         t("admin.settings.site.tableDefaultPageSizeRangeError", {

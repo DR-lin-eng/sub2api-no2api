@@ -652,7 +652,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		if openaiws.OpenAIWSEventShouldParseUsage(eventType) {
 			openaiws.ParseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &usage)
 		}
-		if eventType == "response.incomplete" {
+		if eventType == "response.incomplete" || gatewayprotocol.IsOpenAIRefusalStreamEvent(eventType, upstreamMessage) {
 			gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, upstreamMessage, "")
 		}
 		if eventType == "error" || eventType == "response.failed" {

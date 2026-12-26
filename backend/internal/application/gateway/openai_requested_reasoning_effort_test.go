@@ -49,6 +49,25 @@ func TestRequestedReasoningEffortContextRoundTrip(t *testing.T) {
 	require.Nil(t, RequestedReasoningEffortFromContext(WithRequestedReasoningEffort(context.Background(), nil)))
 }
 
+func TestPendingPersistentReasoningEffortResolvesOnlyForMappedGPT63(t *testing.T) {
+	ctx := WithPendingPersistentReasoningEffort(WithRequestedReasoningEffort(context.Background(), stringPtrForTest("low")))
+	require.Equal(t, stringPtrForTest("persistent"), RequestedReasoningEffortFromContextForModels(ctx, "gpt-6.3-astra", "public"))
+	require.Equal(t, stringPtrForTest("low"), RequestedReasoningEffortFromContextForModels(ctx, "gpt-6.2-astra", "public"))
+
+	body := []byte(`{"model":"public","reasoning":{"effort":"disabled"}}`)
+	_, _, pending, err := ApplyOpenAIReasoningEffortPolicyWithPersistentInspection(body, "high", nil, "")
+	require.NoError(t, err)
+	require.True(t, pending)
+	require.Equal(t, stringPtrForTest("persistent"), resolvedWSRequestedEffort(body, "gpt-6.3-astra", nil))
+	require.Nil(t, resolvedWSRequestedEffort(body, "gpt-6.2-astra", nil))
+
+	olderUpdateThenLatestEffort := []byte(`{"model":"public","reasoning":{"experimental":{"persistent":{"deadline":"24h"}}},"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}},{"type":"configuration_update","reasoning":{"effort":"low"}}]}`)
+	_, _, pending, err = ApplyOpenAIReasoningEffortPolicyWithPersistentInspection(olderUpdateThenLatestEffort, "high", nil, "")
+	require.NoError(t, err)
+	require.False(t, pending)
+	require.Equal(t, stringPtrForTest("low"), RequestedReasoningEffortFromBody(olderUpdateThenLatestEffort))
+}
+
 func stringPtrForTest(value string) *string { return &value }
 
 func TestPendingRequestedReasoningEffortReportedOnlyAfterPolicyRewrite(t *testing.T) {

@@ -177,6 +177,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	compactModelFallbackRetried *bool,
 	replaySafe bool,
 ) (*domain.OpenAIForwardResult, error) {
+	compactModelRewritten := false
 	if !*compactModelFallbackRetried && gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
 		compactMappedModel := s.resolveOpenAICompactFallbackModel(account, reqModel)
 		if compactMappedModel != "" && compactMappedModel != reqModel {
@@ -185,6 +186,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 				return nil, fmt.Errorf("set compact passthrough model: %w", setErr)
 			}
 			body = nextBody
+			compactModelRewritten = true
 			attemptImageIntentInvalidated = true
 		}
 	}
@@ -268,9 +270,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 	if policyErr != nil {
 		return nil, policyErr
 	}
-	if len(checked) > 0 && &checked[0] != &body[0] {
+	if compactModelRewritten || (len(checked) > 0 && &checked[0] != &body[0]) {
 		body = checked
-		reasoningEffort = extractOpenAIReasoningEffortFromBody(body, policyModel, reqModel)
+		reasoningEffort = gatewayprotocol.ApplyThinkingEnabledFallback(extractOpenAIReasoningEffortFromBody(body, policyModel, reqModel), body, policyModel)
 	}
 	updatedBody, policyErr := s.ApplyOpenAIFastPolicyToBody(ctx, account, policyModel, body)
 	if policyErr != nil {

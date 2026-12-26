@@ -273,6 +273,7 @@ func (u *openAIWSIngressSession) parseClientPayload(turn int, raw []byte) (openA
 		}
 	}
 	upstreamModel := domain.NormalizeOpenAIModelForUpstream(u.account, u.account.GetMappedModel(requestModel))
+	requestedReasoningEffort = resolvedWSRequestedEffort(policyPayload, upstreamModel, requestedReasoningEffort)
 	normalized, policyErr = u.service.prepareGPT63WS(u.account, normalized, upstreamModel, u.hooks)
 	if policyErr != nil {
 		return openAIWSClientPayload{}, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)

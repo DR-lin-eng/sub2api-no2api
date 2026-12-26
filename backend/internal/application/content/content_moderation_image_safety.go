@@ -84,16 +84,20 @@ func (s *ContentModerationService) RecordImageSafetyEvent(ctx context.Context, i
 	if cfg == nil || !cfg.includesGroup(input.GroupID) || !cfg.includesModel(input.Model) {
 		return
 	}
-	// Keep this audit-only record out of violation counts on older nodes.
-	log := s.BuildLog(input, cfg, domain.ContentModerationActionImageSafety, false,
-		code, 0, nil, "", nil, nil, "")
-	log.Mode = "post_upstream"
-	log.InputExcerpt = trimRunes(redactContentModerationSecrets(input.Prompt), domain.MaxFlaggedModerationExcerptRunes)
-	log.Error = trimRunes(redactContentModerationSecrets(formatOpenAISafetyUpstreamDetail(OpenAISafetyRecordInput{
+	detail := formatOpenAISafetyUpstreamDetail(OpenAISafetyRecordInput{
 		UpstreamStatus: upstreamErr.StatusCode, UpstreamType: upstreamErr.ErrorType, UpstreamCode: upstreamErr.Code,
 		UpstreamMessage: upstreamErr.Message, UpstreamRequestID: upstreamErr.UpstreamRequestID,
-	})), domain.MaxFlaggedModerationExcerptRunes)
+	})
 	input.Body = nil
-	input.Prompt = ""
-	s.enqueueRecord(input, cfg, log, "", false, false)
+	s.recordImageSafetyEvidence(input, cfg, code, detail)
+}
+
+func (s *ContentModerationService) recordImageSafetyEvidence(input ContentModerationCheckInput, cfg *ContentModerationConfig, category, detail string) {
+	log := s.BuildLog(input, cfg, domain.ContentModerationActionImageSafety, true,
+		category, 1, nil, input.Prompt, nil, nil, "")
+	// This explicit mode remains safe during rolling upgrades even if an older
+	// node does not yet exclude image_safety by action in its violation query.
+	log.Mode = domain.ContentModerationModeRiskControlLogOnly
+	log.Error = trimRunes(redactContentModerationSecrets(detail), domain.MaxFlaggedModerationExcerptRunes)
+	s.enqueueRecord(ContentModerationCheckInput{UserID: input.UserID, Endpoint: input.Endpoint}, cfg, log, "", false, false)
 }

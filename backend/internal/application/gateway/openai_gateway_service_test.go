@@ -4080,3 +4080,23 @@ func (r *snapshotUpdateAccountRepo) UpdateExtra(ctx context.Context, id int64, u
 func (r *snapshotUpdateAccountRepo) GetByID(ctx context.Context, id int64) (*domain.Account, error) {
 	return r.stubOpenAIAccountRepo.GetByID(ctx, id)
 }
+
+func extractOpenAISSETerminalEvent(body string) (string, []byte, bool) {
+	var terminalType string
+	var terminalPayload []byte
+	gatewayprotocol.ForEachOpenAISSEDataPayload(body, func(data []byte) {
+		if terminalPayload != nil {
+			return
+		}
+		eventType := strings.TrimSpace(gjson.GetBytes(data, "type").String())
+		switch eventType {
+		case "response.completed", "response.done", "response.failed", "response.incomplete", "response.cancelled", "response.canceled":
+			terminalType = eventType
+			terminalPayload = append([]byte(nil), data...)
+		}
+	})
+	if terminalPayload != nil {
+		return terminalType, terminalPayload, true
+	}
+	return "", nil, false
+}

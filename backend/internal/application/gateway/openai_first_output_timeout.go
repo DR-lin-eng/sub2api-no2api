@@ -292,7 +292,7 @@ func (s *OpenAIGatewayService) openAIFirstOutputTimeoutWithContext(ctx context.C
 	}
 	seconds := settings.FirstOutputTimeoutSeconds
 	switch strings.ToLower(strings.TrimSpace(reasoningEffort)) {
-	case "high", "xhigh", "max":
+	case "high", "xhigh", "max", "persistent":
 		if override := settings.HighEffortFirstOutputSeconds; override > 0 {
 			seconds = override
 		}

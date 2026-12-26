@@ -2,6 +2,7 @@ package admin
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	appsettings "github.com/DR-lin-eng/sub2api-no2api/internal/application/settings"
@@ -20,6 +21,11 @@ func rejectDelegatedSMTPEndpointChange(
 	role, ok := middleware.GetUserRoleFromContext(c)
 	if !ok || role == domain.RoleAdmin || previous == nil || request == nil {
 		return false
+	}
+	if (fieldSent(sentFields, "frontend_url_allowlist") && request.FrontendURLAllowlist != nil && !slices.Equal(request.FrontendURLAllowlist, previous.FrontendURLAllowlist)) ||
+		(fieldSent(sentFields, "frontend_url") && strings.TrimSpace(request.FrontendURL) != strings.TrimSpace(previous.FrontendURL)) {
+		response.Forbidden(c, "Full administrator required to change password reset destinations")
+		return true
 	}
 	if fieldSent(sentFields, "smtp_host") && strings.TrimSpace(request.SMTPHost) != strings.TrimSpace(previous.SMTPHost) {
 		response.Forbidden(c, "Full administrator session required to change the SMTP server")

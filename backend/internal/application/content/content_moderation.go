@@ -87,9 +87,8 @@ type ContentModerationConfig struct {
 	BlockedKeywords      []string                                   `json:"blocked_keywords"`
 	KeywordBlockingMode  string                                     `json:"keyword_blocking_mode"`
 	ModelFilter          ContentModerationModelFilter               `json:"model_filter"`
-	// CyberPolicyExcludeFromBanCount 为 true 时，cyber_policy 命中不参与自动封号计数：
-	// 当次不判定封号，且历史 cyber 行在 CountFlaggedByUserSince 中被排除。
-	// 默认 false（计入，与历史行为一致；旧配置 JSON 无此字段时反序列化为 false）。
+	// Excludes cyber, Claude and ordinary text refusals from auto-ban counts.
+	// Image evidence and trusted-user logs are always excluded.
 	CyberPolicyExcludeFromBanCount bool `json:"cyber_policy_exclude_from_ban_count"`
 }
 

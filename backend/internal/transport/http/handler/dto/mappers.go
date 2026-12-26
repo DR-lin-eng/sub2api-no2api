@@ -1008,7 +1008,7 @@ func upstreamReasoningEffort(l *domain.UsageLog) *string {
 	if l.RequestedReasoningEffort == nil || strings.TrimSpace(*l.RequestedReasoningEffort) == "" {
 		return nil
 	}
-	if l.ReasoningEffort != nil && strings.EqualFold(strings.TrimSpace(*l.ReasoningEffort), strings.TrimSpace(*l.RequestedReasoningEffort)) {
+	if l.ReasoningEffort != nil && domain.ReasoningEffortsEqual(*l.ReasoningEffort, *l.RequestedReasoningEffort) {
 		return nil
 	}
 	if l.ReasoningEffort == nil {

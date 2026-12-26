@@ -859,7 +859,7 @@ func (s *GatewayService) HandleStreamingResponse(ctx context.Context, resp *http
 			}
 		}
 
-		if eventName == "error" {
+		if eventName == "error" || (eventName == "" && strings.HasPrefix(dataLine, "{") && strings.EqualFold(gjson.Get(dataLine, "type").Str, "error")) {
 			return nil, dataLine, nil, &sseStreamErrorEventError{RawData: dataLine, ObservedUsage: usage}
 		}
 

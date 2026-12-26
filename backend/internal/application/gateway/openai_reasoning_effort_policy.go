@@ -57,8 +57,9 @@ type requestedReasoningEffortContextKey struct{}
 // requestedReasoningEffortHolder lets a handler bind the client effort before
 // the service decides whether the bound policy actually rewrites it.
 type requestedReasoningEffortHolder struct {
-	value   string
-	applied atomic.Bool
+	value             string
+	applied           atomic.Bool
+	pendingPersistent bool
 }
 
 type openAIReasoningEffortPolicy struct {
@@ -325,12 +326,25 @@ func ApplyOpenAIReasoningEffortPolicy(body []byte, maxEffort string, mappings []
 	if len(body) == 0 || (maxEffort == "" && len(mappings) == 0) {
 		return body, false, nil
 	}
-	return applyResolvedEffortPolicy(body, "", maxEffort, mappings, overLimit, false)
+	return applyResolvedEffortPolicy(body, "", maxEffort, mappings, overLimit, false, nil)
+}
+
+// ApplyOpenAIReasoningEffortPolicyWithPersistentInspection applies the group
+// policy and returns a pending GPT-6.3 persistent marker from the same bounded
+// request traversal used for policy fields.
+func ApplyOpenAIReasoningEffortPolicyWithPersistentInspection(body []byte, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit string) ([]byte, bool, bool, error) {
+	if len(body) == 0 || (maxEffort == "" && len(mappings) == 0) {
+		// With no rewrite the final effort already represents the request.
+		return body, false, false, nil
+	}
+	var pendingPersistent bool
+	out, changed, err := applyResolvedEffortPolicy(body, "", maxEffort, mappings, overLimit, false, &pendingPersistent)
+	return out, changed, pendingPersistent, err
 }
 
 // A model alias can be resolved after ingress has applied mappings. At that
 // point only enforce the persistent ceiling, never map a second time.
-func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit string, persistentOnly bool) ([]byte, bool, error) {
+func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit string, persistentOnly bool, pendingPersistent *bool) ([]byte, bool, error) {
 	maxRank, hasMax := reasoningEffortRank(maxEffort)
 	if !hasMax && len(mappings) == 0 {
 		return body, false, nil
@@ -359,6 +373,10 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 		return true
 	})
 	astra := openai.IsGPT63AstraModelSpelling(model)
+	if pendingPersistent != nil {
+		*pendingPersistent = gatewayprotocol.HasPersistentReasoning(reasoning, topEffort)
+	}
+	inputIndex, inputSettings := gatewayprotocol.ActiveReasoningUpdate(input, astra, pendingPersistent)
 	deny := hasMax && NormalizeMaxReasoningEffortOverLimit(overLimit) == ReasoningEffortOverLimitDeny
 	ceiling := domain.NormalizeMaxReasoningEffort(maxEffort)
 	result := body
@@ -443,8 +461,8 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 	}
 	// Preserve historical configuration updates exactly, including the cache
 	// prefix. Empty or unknown trailing entries do not supersede an active one.
-	if idx, settings := latestInputReasoning(input, astra); idx >= 0 {
-		if err := rewriteReasoning(fmt.Sprintf("input.%d.reasoning", idx), settings); err != nil {
+	if inputIndex >= 0 {
+		if err := rewriteReasoning(fmt.Sprintf("input.%d.reasoning", inputIndex), inputSettings); err != nil {
 			return body, false, err
 		}
 	}
@@ -460,34 +478,7 @@ func activeEffortUpdate(body []byte, astra bool) (int, string) {
 }
 
 func latestInputReasoning(input gjson.Result, astra bool) (int, gjson.Result) {
-	last, settings := -1, gjson.Result{}
-	if input.IsArray() {
-		// Skip field lookups for history before the first possible update.
-		// Escaped names still take the full JSON path.
-		first := strings.Index(input.Raw, "_update")
-		if strings.Contains(input.Raw, "\\u00") {
-			first = 0
-		}
-		if first < 0 {
-			return last, settings
-		}
-		i := -1
-		input.ForEach(func(_, item gjson.Result) bool {
-			i++
-			if item.Index-input.Index+len(item.Raw) <= first {
-				return true
-			}
-			if item.Get("type").Str == "configuration_update" {
-				reasoning := item.Get("reasoning")
-				value := strings.TrimSpace(reasoning.Get("effort").Str)
-				if recognizedTurnEffort(value, astra) || (astra && reasoning.Get("experimental.persistent").IsObject()) {
-					last, settings = i, reasoning
-				}
-			}
-			return true
-		})
-	}
-	return last, settings
+	return gatewayprotocol.ActiveReasoningUpdate(input, astra, nil)
 }
 
 // applyOpenAIWSReasoningEffortPolicy also returns the client effort when the
@@ -552,7 +543,27 @@ func withRequestedReasoningEffort(ctx context.Context, effort *string, applied b
 		return ctx
 	}
 	holder := &requestedReasoningEffortHolder{value: strings.TrimSpace(*effort)}
+	if previous, ok := ctx.Value(requestedReasoningEffortContextKey{}).(*requestedReasoningEffortHolder); ok && previous != nil {
+		holder.pendingPersistent = previous.pendingPersistent
+	}
 	holder.applied.Store(applied)
+	return context.WithValue(ctx, requestedReasoningEffortContextKey{}, holder)
+}
+
+// WithPendingPersistentReasoningEffort defers an alias decision until the
+// accounting path has the effective upstream model.
+func WithPendingPersistentReasoningEffort(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	holder := &requestedReasoningEffortHolder{pendingPersistent: true}
+	if previous, ok := ctx.Value(requestedReasoningEffortContextKey{}).(*requestedReasoningEffortHolder); ok && previous != nil {
+		if previous.pendingPersistent {
+			return ctx
+		}
+		holder.value = previous.value
+		holder.applied.Store(previous.applied.Load())
+	}
 	return context.WithValue(ctx, requestedReasoningEffortContextKey{}, holder)
 }
 
@@ -568,6 +579,62 @@ func RequestedReasoningEffortFromContext(ctx context.Context) *string {
 	}
 	value := holder.value
 	return &value
+}
+
+// RequestedReasoningEffortFromContextForModels resolves a pending persistent
+// marker only against the effective upstream model. The first non-empty model
+// is authoritative so an intermediate candidate cannot make a non-GPT target
+// appear persistent.
+func RequestedReasoningEffortFromContextForModels(ctx context.Context, models ...string) *string {
+	if ctx == nil {
+		return nil
+	}
+	holder, _ := ctx.Value(requestedReasoningEffortContextKey{}).(*requestedReasoningEffortHolder)
+	if holder != nil && holder.pendingPersistent {
+		for _, model := range models {
+			if strings.TrimSpace(model) == "" {
+				continue
+			}
+			if openai.IsGPT63AstraModelSpelling(model) {
+				persistent := "persistent"
+				return &persistent
+			}
+			if holder.value == "persistent" {
+				return nil
+			}
+			break
+		}
+	}
+	return RequestedReasoningEffortFromContext(ctx)
+}
+
+// CopyRequestedReasoningEffort preserves only scalar state when handing off
+// to a billing worker. The original context and request body stay behind.
+func CopyRequestedReasoningEffort(base, parent context.Context) context.Context {
+	if parent == nil {
+		return base
+	}
+	holder, _ := parent.Value(requestedReasoningEffortContextKey{}).(*requestedReasoningEffortHolder)
+	if holder == nil || (!holder.pendingPersistent && !holder.applied.Load()) {
+		return base
+	}
+	snapshot := &requestedReasoningEffortHolder{value: holder.value, pendingPersistent: holder.pendingPersistent}
+	snapshot.applied.Store(holder.applied.Load())
+	return context.WithValue(base, requestedReasoningEffortContextKey{}, snapshot)
+}
+
+// For a WS alias, capture the original mode only after both channel and
+// account mappings. Use a fresh value on every accepted response.create.
+func resolvedWSRequestedEffort(body []byte, target string, requested *string) *string {
+	if openai.IsGPT63AstraModelSpelling(target) {
+		if usesGPT63PersistentReasoning(body, target) {
+			persistent := "persistent"
+			return &persistent
+		}
+	} else if requested != nil && *requested == "persistent" {
+		return nil
+	}
+	return requested
 }
 
 func markRequestedReasoningEffortApplied(ctx context.Context) {
@@ -595,7 +662,7 @@ func requestedReasoningEffortForUsage(requested, effective *string) *string {
 	if value == "" {
 		return nil
 	}
-	if effective != nil && strings.EqualFold(value, strings.TrimSpace(*effective)) {
+	if effective != nil && domain.ReasoningEffortsEqual(value, *effective) {
 		return nil
 	}
 	return &value
@@ -608,6 +675,9 @@ func recognizedTurnEffort(value string, astra bool) bool {
 func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel string) (value string, present bool) {
 	if reqBody == nil {
 		return "", false
+	}
+	if strings.TrimSpace(requestedModel) == "" {
+		requestedModel, _ = reqBody["model"].(string)
 	}
 
 	if items, ok := reqBody["input"].([]any); ok {
@@ -635,7 +705,7 @@ func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel 
 		if hasGPT63PublicPersistentReasoning(reasoning) && openai.IsGPT63AstraModelSpelling(requestedModel) {
 			return "persistent", true
 		}
-		if effort, ok := reasoning["effort"].(string); ok {
+		if effort, ok := reasoning["effort"].(string); ok && strings.TrimSpace(effort) != "" {
 			if openai.IsGPT63AstraModelSpelling(requestedModel) && isGPT63PersistentEffort(effort) {
 				return "persistent", true
 			}
@@ -644,7 +714,7 @@ func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel 
 	}
 
 	// Fallback: some clients may use a flat field.
-	if effort, ok := reqBody["reasoning_effort"].(string); ok {
+	if effort, ok := reqBody["reasoning_effort"].(string); ok && strings.TrimSpace(effort) != "" {
 		if openai.IsGPT63AstraModelSpelling(requestedModel) && isGPT63PersistentEffort(effort) {
 			return "persistent", true
 		}

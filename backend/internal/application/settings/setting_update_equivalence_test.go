@@ -98,7 +98,8 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 
 	updates, err := svc.BuildSystemSettingsUpdates(context.Background(), settings)
 	require.NoError(t, err)
-	require.Equal(t, 257, len(updates), "system setting key count")
+	require.Equal(t, 258, len(updates), "system setting key count")
+	require.JSONEq(t, `[]`, updates[domain.SettingKeyFrontendURLAllowlist])
 	require.JSONEq(t, `{"enabled":false,"china_origin":"https://sub2apicdnjs.linzefeng.top","global_origin":"https://sub2apiword.chatapi.dpdns.org","unknown_region":"local"}`, updates[domain.SettingKeyFrontendAssets])
 	require.NotContains(t, updates, SettingPaymentVisibleMethodAlipayEnabled)
 	require.NotContains(t, updates, SettingPaymentVisibleMethodWxpayEnabled)
@@ -154,6 +155,7 @@ func TestBuildSystemSettingsUpdatesGolden(t *testing.T) {
 		domain.SettingKeyOpenAIOAuthSchedulingUseAccountRate,
 		domain.SettingKeyOpenAISchedulingAccountRateFallbackEnabled,
 		domain.SettingKeyCyberPolicyUserAllowlist,
+		domain.SettingKeyFrontendURLAllowlist,
 		SettingKeyCNModelCNYPricingEnabled,
 	} {
 		delete(baselineUpdates, key)

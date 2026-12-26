@@ -218,3 +218,5 @@
 本轮 [2026-12-07 上游主线同步审查](reviews/upstream-sync-20261207/README.md)覆盖 `874e1b337..aa5d53fe8` 的 31 个 PR，包含组合池/Ollama、Gemini Responses、压缩、平滑升级与冻结台账。
 
 [2026-12-25 上游主线同步与独立复审](reviews/upstream-sync-20261225/README.md)覆盖 `54ca3c4359..5669c0e67c` 的 40 份首父补丁，记录另一个候选工作树的检查、功能补齐、性能与同库升级回退边界。
+
+[2026-12-26 上游主线同步](reviews/upstream-sync-20261226/README.md)覆盖三项功能 PR 和两次赞助更新，记录多域名密码重置、拒绝计次、持续推理用量及同库回退。

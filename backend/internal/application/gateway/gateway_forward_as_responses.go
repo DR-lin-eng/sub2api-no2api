@@ -735,6 +735,9 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 
 		observeAnthropicCompatibilityPayload(c, []byte(payload))
 		gatewayprotocol.MarkClaudeRefusalPayload(c, "", []byte(payload), &usage)
+		if event.Type == "error" {
+			gatewayprotocol.MarkClaudeSafeguardError(c, "", http.StatusOK, payload, &usage)
+		}
 		stream.observe(&event, payload)
 		if stream.upstreamErrType != "" {
 			break

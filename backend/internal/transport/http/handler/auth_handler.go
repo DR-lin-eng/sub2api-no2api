@@ -659,7 +659,11 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 		return
 	}
 
-	frontendBaseURL := strings.TrimSpace(h.settingSvc.GetFrontendURL(c.Request.Context()))
+	var origin string
+	if origins := c.Request.Header.Values("Origin"); len(origins) == 1 {
+		origin = origins[0]
+	}
+	frontendBaseURL := h.settingSvc.ResolvePasswordResetFrontendURL(c.Request.Context(), origin)
 	if frontendBaseURL == "" {
 		slog.Error("frontend_url not configured in settings or config; cannot build password reset link")
 		response.InternalError(c, "Password reset is not configured")

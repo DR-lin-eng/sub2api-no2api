@@ -108,8 +108,13 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 		Error:           trimRunes(redactContentModerationSecrets(errBody), domain.MaxFlaggedModerationExcerptRunes),
 		CreatedAt:       time.Now(),
 	}
-	// 开关开时 cyber_policy 不参与封号计数：当次不判定（此处跳过），
-	// 历史行由 CountFlaggedByUserSince 的 excludeCyberPolicy 排除。
+	s.persistUpstreamRejection(ctx, cfg, log)
+}
+
+// Save evidence before SMTP. The exclusion switch suppresses counting on
+// both the current hit and future window queries, without disabling notices.
+func (s *ContentModerationService) persistUpstreamRejection(ctx context.Context, cfg *ContentModerationConfig, log *domain.ContentModerationLog) {
+	logOnly := isContentModerationLogOnlyMode(log.Mode)
 	autoBanned := false
 	// 可信用户（log-only）只保留审计，不做封号计数/处罚，也不发送通知邮件。
 	if !cfg.CyberPolicyExcludeFromBanCount && !logOnly {
@@ -119,26 +124,31 @@ func (s *ContentModerationService) RecordCyberPolicyEvent(ctx context.Context, i
 	logPersisted := true
 	if err := s.repo.CreateLog(ctx, log); err != nil {
 		logPersisted = false
-		slog.Warn("content_moderation.cyber_create_log_failed", "user_id", in.UserID, "error", err)
+		slog.Warn("content_moderation.upstream_create_log_failed", "user_id", contentModerationEmailUserID(log), "error", err)
 	}
 	emailSent := false
 	if !logOnly && s.emailService != nil && strings.TrimSpace(log.UserEmail) != "" {
-		if err := s.sendCyberPolicyEmail(ctx, log); err != nil {
-			slog.Warn("content_moderation.cyber_email_failed", "user_id", in.UserID, "error", err)
+		if log.Action == domain.ContentModerationActionOpenAISafety {
+			s.sendFlaggedNotificationSideEffects(ctx, cfg, log, autoBanned)
+			emailSent = log.EmailSent
 		} else {
-			emailSent = true
-		}
-		if autoBanned {
-			if err := s.sendAccountDisabledEmail(ctx, cfg, log); err != nil {
-				slog.Warn("content_moderation.cyber_ban_email_failed", "user_id", in.UserID, "error", err)
+			if err := s.sendCyberPolicyEmail(ctx, log); err != nil {
+				slog.Warn("content_moderation.upstream_email_failed", "user_id", contentModerationEmailUserID(log), "error", err)
 			} else {
 				emailSent = true
+			}
+			if autoBanned {
+				if err := s.sendAccountDisabledEmail(ctx, cfg, log); err != nil {
+					slog.Warn("content_moderation.upstream_ban_email_failed", "user_id", contentModerationEmailUserID(log), "error", err)
+				} else {
+					emailSent = true
+				}
 			}
 		}
 	}
 	if logPersisted && emailSent {
 		if err := s.repo.UpdateLogEmailSent(ctx, log.ID, true); err != nil {
-			slog.Warn("content_moderation.cyber_update_email_sent_failed", "log_id", log.ID, "error", err)
+			slog.Warn("content_moderation.upstream_update_email_sent_failed", "log_id", log.ID, "error", err)
 		}
 	}
 }

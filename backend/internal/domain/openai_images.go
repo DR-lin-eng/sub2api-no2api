@@ -16,6 +16,20 @@ const (
 	OpenAIImagesCapabilityForcedAPI OpenAIImagesCapability = "images-forced-api"
 )
 
+func IsGeminiImageOutputModel(model string) bool {
+	model = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(model)), "models/")
+	return model == "gemini-nano-banana-3" || strings.HasPrefix(model, "gemini-nano-banana-3-") || strings.HasPrefix(model, "gemini-") && (strings.HasSuffix(model, "-image") || strings.Contains(model, "-image-"))
+}
+
+// IsImageGenerationSafetyModel only classifies safety evidence. This does
+// not authorize an image model or change provider routing.
+func IsImageGenerationSafetyModel(model string) bool {
+	m := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(model)), "models/")
+	return IsOpenAIImageGenerationModel(m) || IsGeminiImageOutputModel(m) ||
+		strings.HasPrefix(m, "dall-e-") || strings.HasPrefix(m, "chatgpt-image-") ||
+		strings.HasPrefix(m, "imagen-") || (strings.HasPrefix(m, "grok-") && strings.Contains(m, "-image"))
+}
+
 func IsOpenAIImageGenerationModel(model string) bool {
 	return IsGPTImageGenerationModel(model) || IsGrokImageGenerationModel(model)
 }

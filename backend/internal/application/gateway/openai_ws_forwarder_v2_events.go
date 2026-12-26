@@ -137,7 +137,7 @@ func (r *openAIWSResponseRelay) acceptEvent(message []byte) (terminal bool, err 
 		return false, err
 	}
 
-	if eventType == "response.incomplete" {
+	if eventType == "response.incomplete" || gatewayprotocol.IsOpenAIRefusalStreamEvent(eventType, message) {
 		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(r.c, 200, message, "")
 	}
 	if eventType == "error" || eventType == "response.failed" {

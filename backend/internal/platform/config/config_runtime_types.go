@@ -125,6 +125,7 @@ type ServerConfig struct {
 	LocalAssetMaxInflight        int       `mapstructure:"local_asset_max_inflight"`
 	FrontendAssetOrigins         []string  `mapstructure:"frontend_asset_origins"` // Additional deployment-approved static sites
 	FrontendURL                  string    `mapstructure:"frontend_url"`           // 前端基础 URL，用于生成邮件中的外部链接
+	FrontendURLAllowlist         []string  `mapstructure:"frontend_url_allowlist"` // 允许生成密码重置链接的前端基础 URL 白名单
 	ReadHeaderTimeout            int       `mapstructure:"read_header_timeout"`    // 读取请求头超时（秒）
 	MaxHeaderBytes               int       `mapstructure:"max_header_bytes"`       // 请求头最大字节数（HTTP/2 映射为 header-list 上限）
 	IdleTimeout                  int       `mapstructure:"idle_timeout"`           // 空闲连接超时（秒）

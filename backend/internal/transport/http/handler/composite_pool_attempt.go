@@ -161,7 +161,7 @@ func (h *GatewayHandler) submitDelegatedOpenAIUsage(c *gin.Context, in delegated
 	if in.Result == nil || h.openAIGatewayService == nil {
 		return
 	}
-	if requested := gatewaycore.RequestedReasoningEffortFromContext(c.Request.Context()); requested != nil {
+	if requested := gatewaycore.RequestedReasoningEffortFromContextForModels(c.Request.Context(), in.Result.UpstreamModel, in.Result.BillingModel, in.Result.Model); requested != nil {
 		in.Result.RequestedReasoningEffort = requested
 	}
 	input := &gatewaycore.OpenAIRecordUsageInput{Result: in.Result, APIKey: in.APIKey, User: in.APIKey.User, Account: in.Account, Subscription: in.Subscription, InboundEndpoint: GetInboundEndpoint(c), UpstreamEndpoint: resolveOpenAIUpstreamEndpoint(c, in.Account, in.Result), UserAgent: c.GetHeader("User-Agent"), IPAddress: ip.GetClientIP(c), SessionID: gatewaycore.ExtractClientSessionID(c), RequestPayloadHash: in.RequestPayloadHash, APIKeyService: h.apiKeyService, QuotaPlatform: in.QuotaPlatform, PricingAt: in.PricingAt, ChannelUsageFields: in.ChannelUsageFields, CyberBlocked: gatewaycore.GetOpsCyberPolicy(c) != nil}

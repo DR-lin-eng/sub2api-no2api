@@ -383,13 +383,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 		c.Writer.Flush()
 	}
 
-	scan := s.scanCCStream(c.Request.Context(), resp, "openai responses chat fallback", requestID, startTime, account, upstreamModel, func(chunk *apicompat.ChatCompletionsChunk) {
-		for _, choice := range chunk.Choices {
-			if choice.FinishReason != nil && *choice.FinishReason == "content_filter" {
-				gatewayprotocol.MarkOpsOpenAISafety(c, gatewayprotocol.OpenAISafetyMark{UpstreamStatus: 200, Code: "content_filter", Category: "openai_safety:content_filter", UpstreamRequestID: requestID, Message: "Response filtered by upstream content_filter"})
-				break
-			}
-		}
+	scan := s.scanCCStream(c, resp, "openai responses chat fallback", requestID, startTime, account, upstreamModel, func(chunk *apicompat.ChatCompletionsChunk) {
 		writeEvents(apicompat.ChatCompletionsChunkToResponsesEvents(chunk, state))
 	})
 

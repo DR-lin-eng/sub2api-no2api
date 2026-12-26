@@ -48,6 +48,7 @@ func buildSystemSettingsUpdate(prepared *preparedSettingsUpdate) *appsettings.Sy
 		PromoCodeEnabled:                 req.PromoCodeEnabled,
 		PasswordResetEnabled:             req.PasswordResetEnabled,
 		FrontendURL:                      req.FrontendURL,
+		FrontendURLAllowlist:             req.FrontendURLAllowlist,
 		InvitationCodeEnabled:            req.InvitationCodeEnabled,
 		TotpEnabled:                      req.TotpEnabled,
 		PasskeyEnabled:                   passkeyEnabled,

@@ -1058,35 +1058,9 @@ func extractOpenAIReasoningEffortFromBody(body []byte, modelCandidates ...string
 }
 
 func extractOpenAIReasoningEffortFromRequestBody(c *gin.Context, body []byte, modelCandidates ...string) *string {
-	model := appsettings.FirstNonEmpty(modelCandidates...)
-	if openai.IsGPT63AstraModelSpelling(model) && usesGPT63PersistentReasoning(body, model) {
-		persistent := "persistent"
-		return &persistent
-	}
-	var reasoningEffort string
-	// Check for the short ASCII suffix before touching a potentially huge
-	// input array. Escaped JSON is always parsed. The index is request-local.
-	if bytes.Contains(body, []byte("_update")) || bytes.Contains(body, []byte("\\u00")) {
-		var input gjson.Result
-		if c != nil {
-			input = gatewayprotocol.OpenAIRequestBodyIndexFor(c, body).Lookup("input")
-		} else {
-			input = jsonview.ParseRaw(body).Get("input")
-		}
-		idx, settings := latestInputReasoning(input, openai.IsGPT63AstraModelSpelling(model))
-		if idx >= 0 {
-			reasoningEffort = strings.TrimSpace(settings.Get("effort").Str)
-			if reasoningEffort == "" {
-				// A persistent configuration update supersedes an earlier fixed effort.
-				return nil
-			}
-		}
-	}
-	if reasoningEffort == "" {
-		reasoningEffort = strings.TrimSpace(gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning.effort").String())
-	}
-	if reasoningEffort == "" {
-		reasoningEffort = strings.TrimSpace(gatewayprotocol.OpenAIRequestBodyField(c, body, "reasoning_effort").String())
+	reasoningEffort, model := gatewayprotocol.ResponseEffort(c, body, appsettings.FirstNonEmpty(modelCandidates...))
+	if reasoningEffort == "persistent" && openai.IsGPT63AstraModelSpelling(model) {
+		return &reasoningEffort
 	}
 	if reasoningEffort != "" {
 		normalized := gatewayprotocol.NormalizeOpenAIReasoningEffortForModel(reasoningEffort, model)

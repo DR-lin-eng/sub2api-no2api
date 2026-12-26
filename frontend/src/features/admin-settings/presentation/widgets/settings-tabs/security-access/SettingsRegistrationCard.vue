@@ -160,7 +160,7 @@
       <!-- Frontend URL - Only show when password reset is enabled -->
       <div
         v-if="form.email_verify_enabled && form.password_reset_enabled"
-        class="border-t border-gray-100 pt-4 dark:border-dark-700"
+        class="border-t border-gray-100 pt-4 pr-4 sm:pr-0 dark:border-dark-700"
       >
         <label
           class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
@@ -177,6 +177,24 @@
         />
         <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
           {{ t("admin.settings.registration.frontendUrlHint") }}
+        </p>
+        <label
+          for="password-reset-frontend-url-allowlist"
+          class="mb-2 mt-4 block text-sm font-medium text-gray-700 dark:text-gray-300"
+        >
+          {{ t("admin.settings.registration.frontendUrlAllowlist") }}
+        </label>
+        <textarea
+          id="password-reset-frontend-url-allowlist"
+          data-testid="frontend-url-allowlist-input"
+          :value="(form.frontend_url_allowlist ?? []).join('\n')"
+          rows="3"
+          class="input min-h-24 resize-y font-mono text-sm"
+          :placeholder="t('admin.settings.registration.frontendUrlAllowlistPlaceholder')"
+          @input="updateFrontendURLAllowlist"
+        />
+        <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+          {{ t("admin.settings.registration.frontendUrlAllowlistHint") }}
         </p>
       </div>
 
@@ -332,4 +350,10 @@ const {
   removeRegistrationEmailSuffixWhitelistTag,
   t,
 } = useSettingsPageContext()
+
+function updateFrontendURLAllowlist(event: Event) {
+  const input = event.target
+  if (!(input instanceof HTMLTextAreaElement)) return
+  form.frontend_url_allowlist = input.value.split(/\r?\n/)
+}
 </script>

@@ -28,6 +28,9 @@ func appendAccessSettingChanges(changed []string, before, after *appsettings.Sys
 	if before.FrontendURL != after.FrontendURL {
 		changed = append(changed, "frontend_url")
 	}
+	if !slices.Equal(before.FrontendURLAllowlist, after.FrontendURLAllowlist) {
+		changed = append(changed, "frontend_url_allowlist")
+	}
 	if before.TotpEnabled != after.TotpEnabled {
 		changed = append(changed, "totp_enabled")
 	}

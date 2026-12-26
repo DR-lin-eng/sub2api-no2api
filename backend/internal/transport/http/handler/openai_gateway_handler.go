@@ -180,7 +180,7 @@ func usageRecordContext(parent context.Context, base context.Context) context.Co
 	if requestID, _ := parent.Value(ctxkey.UsageBillingRequestID).(string); strings.TrimSpace(requestID) != "" {
 		base = context.WithValue(base, ctxkey.UsageBillingRequestID, strings.TrimSpace(requestID))
 	}
-	return gatewaycore.WithRequestedReasoningEffort(base, gatewaycore.RequestedReasoningEffortFromContext(parent))
+	return gatewaycore.CopyRequestedReasoningEffort(base, parent)
 }
 
 func wrapUsageRecordTaskContext(parent context.Context, task appbilling.UsageRecordTask) appbilling.UsageRecordTask {

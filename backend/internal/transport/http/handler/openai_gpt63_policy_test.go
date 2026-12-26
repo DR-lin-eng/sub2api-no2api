@@ -3,13 +3,16 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -71,4 +74,39 @@ func TestOpenAIWSReasoningEffortPolicyForCompositePoolAccount(t *testing.T) {
 	require.Empty(t, maxEffort)
 	require.Empty(t, mappings)
 	require.Empty(t, overLimit)
+}
+
+func TestMappedPersistentSurvivesUsageHandoff(t *testing.T) {
+	for _, raw := range []string{
+		`{"model":"public","reasoning":{"effort":"DISABLED"}}`,
+		`{"model":"public","reasoning_effort":"dis\u0061bled"}`,
+		`{"model":"public","reasoning":{"effort":"low","experimental":{"persistent":{"deadline":"24h"}}}}`,
+		`{"model":"public","reasoning":{"effort":"low"},"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]}`,
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
+		_, _, err := applyReasoningEffortPolicyRecordingRequested(c, []byte(raw), "high", nil, "")
+		require.NoError(t, err)
+		task := wrapUsageRecordTaskContext(c.Request.Context(), func(ctx context.Context) {
+			actual := gatewaycore.RequestedReasoningEffortFromContextForModels(ctx, "gpt-6.3-astra", "public")
+			require.NotNil(t, actual, raw)
+			require.Equal(t, "persistent", *actual)
+			require.Nil(t, gatewaycore.RequestedReasoningEffortFromContextForModels(ctx, "gpt-6.2-astra", "gpt-6.3-astra"))
+		})
+		task(context.Background())
+	}
+}
+
+func TestPersistentWSPassthroughUsesEffectiveModelPerTurn(t *testing.T) {
+	got := runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
+		firstPayload:        `{"type":"response.create","model":"public","input":"first","reasoning":{"effort":"disabled"}}`,
+		secondPayload:       `{"type":"response.create","model":"public","input":"second","reasoning":{"effort":"low"}}`,
+		accountModelMapping: map[string]any{"public": "gpt-6.3-astra"},
+	})
+	require.Len(t, got.logs, 2)
+	require.NotNil(t, got.logs[0].ReasoningEffort)
+	require.Equal(t, "persistent", *got.logs[0].ReasoningEffort)
+	require.NotNil(t, got.logs[1].ReasoningEffort)
+	require.Equal(t, "low", *got.logs[1].ReasoningEffort)
+	require.Nil(t, got.logs[1].RequestedReasoningEffort)
 }

@@ -162,9 +162,12 @@ func (f *openAIResponsesStream) processDataLine(line, data string, queueDrained,
 		captureOpenAICodexTurnStateMetadata(f.upstreamHeaders, dataBytes)
 	}
 	eventType := strings.TrimSpace(eventTypeRaw)
-	markOpenAITerminalSafety(f.c, eventType, dataBytes, f.upstreamHeaders.Get("x-request-id"))
+	if !plainTextDelta {
+		markOpenAITerminalSafety(f.c, eventType, dataBytes, f.upstreamRequestID)
+		markClaudeStreamFailure(f.c, f.account, eventType, dataBytes, f.originalModel, f.mappedModel)
+	}
 	if !f.clientOutputStarted && (eventType == "error" || eventType == "") &&
-		!openAIStreamClientOutputStarted(f.c, false) && openAIHTTPToolResultRetry(f.c, f.account, dataBytes) {
+		!openAIStreamClientOutputStarted(f.c, false) && GetOpsCyberPolicy(f.c) == nil && openAIHTTPToolResultRetry(f.c, f.account, dataBytes) {
 		f.earlyErr = f.service.toolResultFailover(f.ctx, f.c, f.account, f.upstreamHeaders, dataBytes, f.mappedModel)
 		return
 	}

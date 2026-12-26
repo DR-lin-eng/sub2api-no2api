@@ -34,3 +34,13 @@ func NormalizeMaxReasoningEffort(raw string) string {
 		return ""
 	}
 }
+
+// ReasoningEffortsEqual compares recorded values, including non-ceiling
+// labels such as "persistent" and "none", without treating both as empty.
+func ReasoningEffortsEqual(a, b string) bool {
+	if strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b)) {
+		return true
+	}
+	left := NormalizeMaxReasoningEffort(a)
+	return left != "" && left == NormalizeMaxReasoningEffort(b)
+}

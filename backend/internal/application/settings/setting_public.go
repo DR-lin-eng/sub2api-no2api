@@ -15,6 +15,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/channelmonitor"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/timezone"
 )
 
@@ -148,13 +149,61 @@ func buildLoginAgreementRevision(updatedAt string, docs []LoginAgreementDocument
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// GetFrontendURL 获取前端基础URL（数据库优先，fallback 到配置文件）
+// GetFrontendURL is the single default used by callers outside password reset.
 func (s *SettingService) GetFrontendURL(ctx context.Context) string {
-	val, err := s.settingRepo.GetValue(ctx, domain.SettingKeyFrontendURL)
-	if err == nil && strings.TrimSpace(val) != "" {
-		return strings.TrimSpace(val)
+	if s == nil {
+		return ""
 	}
-	return s.cfg.Server.FrontendURL
+	if s.settingRepo != nil {
+		if val, err := s.settingRepo.GetValue(ctx, domain.SettingKeyFrontendURL); err == nil && strings.TrimSpace(val) != "" {
+			return strings.TrimSpace(val)
+		}
+	}
+	if s.cfg != nil {
+		return strings.TrimSpace(s.cfg.Server.FrontendURL)
+	}
+	return ""
+}
+
+// Read both settings in one snapshot. A read failure must not re-enable
+// deployment mirrors that a stored empty array may have revoked.
+func (s *SettingService) ResolvePasswordResetFrontendURL(ctx context.Context, origin string) string {
+	if s == nil {
+		return ""
+	}
+	var values map[string]string
+	if s.settingRepo != nil {
+		var err error
+		values, err = s.settingRepo.GetMultiple(ctx, []string{domain.SettingKeyFrontendURL, domain.SettingKeyFrontendURLAllowlist})
+		if err != nil {
+			if s.cfg == nil {
+				return ""
+			}
+			return strings.TrimRight(strings.TrimSpace(s.cfg.Server.FrontendURL), "/")
+		}
+	}
+	fallback := strings.TrimSpace(values[domain.SettingKeyFrontendURL])
+	if fallback == "" && s.cfg != nil {
+		fallback = s.cfg.Server.FrontendURL
+	}
+	if origin == "" {
+		return strings.TrimRight(strings.TrimSpace(fallback), "/")
+	}
+	return ResolveFrontendBaseURL(origin, fallback, parseFrontendURLAllowlist(values, s.cfg))
+}
+
+// ResolveFrontendBaseURL never interpolates client headers into an email.
+func ResolveFrontendBaseURL(origin, defaultURL string, allowed []string) string {
+	if len(allowed) > 0 {
+		if target := config.NormalizeFrontendOrigin(origin, true); target != "" {
+			for _, base := range allowed {
+				if config.NormalizeFrontendOrigin(base, false) == target {
+					return strings.TrimRight(strings.TrimSpace(base), "/")
+				}
+			}
+		}
+	}
+	return strings.TrimRight(strings.TrimSpace(defaultURL), "/")
 }
 
 // GetPublicSettings 获取公开设置（无需登录）

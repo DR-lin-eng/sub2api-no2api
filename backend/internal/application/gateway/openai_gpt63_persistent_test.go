@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	coderws "github.com/coder/websocket"
@@ -273,7 +274,7 @@ func TestGPT63PersistentChatBridge(t *testing.T) {
 			continue
 		}
 		require.NoError(t, err)
-		require.Nil(t, result.ReasoningEffort)
+		require.Equal(t, stringPtrForTest("persistent"), result.ReasoningEffort)
 		require.Equal(t, "/v1/responses", capture.LastReq.URL.Path)
 		require.JSONEq(t, `{"summary":"auto","experimental":{"persistent":{"deadline":"24h"}}}`, gjson.GetBytes(capture.LastBody, "reasoning").Raw)
 		require.JSONEq(t, `[{"type":"clock"}]`, gjson.GetBytes(capture.LastBody, "tools").Raw)
@@ -299,4 +300,25 @@ func TestGPT63PersistentWarmupAndBackground(t *testing.T) {
 	httpBody, err := svc.prepareGPT63HTTP(context.Background(), nil, account, background, astraPersistentModel, gpt63Responses, nil)
 	require.NoError(t, err)
 	require.True(t, gjson.GetBytes(httpBody, "background").Bool())
+}
+
+func TestPersistentMappedWSTurnAndFollowingFixedEffort(t *testing.T) {
+	account := rawChatCompletionsTestAccount()
+	account.Credentials["model_mapping"] = map[string]any{"public": astraPersistentModel}
+	session := &openAIWSIngressSession{ctx: context.Background(), c: astraTestContext("/v1/responses", nil), account: account, service: strictAstraTestGateway(), originalModel: "public", hooks: &openaiws.OpenAIWSIngressHooks{MaxReasoningEffort: "high"}}
+	for i, raw := range []string{
+		`{"type":"response.create","model":"public","input":"one","reasoning":{"effort":"disabled"}}`,
+		`{"type":"response.create","input":[{"type":"configuration_update","reasoning":{"experimental":{"persistent":{"deadline":"24h"}}}}]}`,
+		`{"type":"response.create","input":"next","reasoning":{"effort":"low"}}`,
+	} {
+		payload, err := session.parseClientPayload(i+1, []byte(raw))
+		require.NoError(t, err)
+		if i < 2 {
+			require.Equal(t, stringPtrForTest("persistent"), payload.requestedReasoningEffort)
+			require.Equal(t, stringPtrForTest("high"), extractOpenAIReasoningEffortFromBody(payload.payloadRaw, astraPersistentModel))
+		} else {
+			require.Nil(t, payload.requestedReasoningEffort)
+			require.Equal(t, stringPtrForTest("low"), extractOpenAIReasoningEffortFromBody(payload.payloadRaw, astraPersistentModel))
+		}
+	}
 }

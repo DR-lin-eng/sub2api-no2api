@@ -273,6 +273,10 @@ export default {
         frontendUrl: 'Frontend URL',
         frontendUrlPlaceholder: 'https://example.com',
         frontendUrlHint: 'Used to generate password reset links in emails. Example: https://example.com',
+        frontendUrlAllowlistInvalid: 'Invalid address on line {line}. Enter an HTTP or HTTPS URL without credentials, wildcards, query parameters or fragments.',
+        frontendUrlAllowlist: 'Additional frontend URLs',
+        frontendUrlAllowlistPlaceholder: 'https://secondary.example.com',
+        frontendUrlAllowlistHint: 'Enter one frontend base URL per line. A password reset link uses a configured URL only when the request Origin exactly matches it. Unmatched requests use the Frontend URL above.',
         totp: 'Two-Factor Authentication (2FA)',
         totpHint: 'Allow users to use authenticator apps like Google Authenticator',
         totpKeyNotConfigured:

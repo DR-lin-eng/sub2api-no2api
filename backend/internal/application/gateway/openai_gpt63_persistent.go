@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/tidwall/gjson"
@@ -25,21 +26,11 @@ func hasGPT63PublicPersistentReasoning(reasoning map[string]any) bool {
 
 // Inspect the current request, including any active in-band update.
 func usesGPT63PersistentReasoning(body []byte, model string) bool {
-	root := jsonview.ParseRaw(body)
-	if model == "" {
-		model = root.Get("model").Str
-	}
-	if !openai.IsGPT63AstraModelSpelling(model) {
+	if model != "" && !openai.IsGPT63AstraModelSpelling(model) {
 		return false
 	}
-	idx, settings := latestInputReasoning(root.Get("input"), true)
-	if idx < 0 {
-		settings = root.Get("reasoning")
-		if isGPT63PersistentEffort(root.Get("reasoning_effort").Str) {
-			return true
-		}
-	}
-	return settings.Get("experimental.persistent").IsObject() || isGPT63PersistentEffort(settings.Get("effort").Str)
+	raw, target := gatewayprotocol.ResponseEffort(nil, body, model)
+	return raw == "persistent" && openai.IsGPT63AstraModelSpelling(target)
 }
 
 // normalizeGPT63PersistentResponses runs only for API-key Astra Responses,

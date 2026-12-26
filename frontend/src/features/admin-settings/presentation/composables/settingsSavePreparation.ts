@@ -36,6 +36,7 @@ interface SettingsSavePreparationContext {
 }
 
 export type SettingsSaveValidationError =
+  | { kind: "frontendURLAllowlist"; line: number }
   | { kind: "tableDefaultPageSize" }
   | { kind: "tablePageSizeOptions" }
   | { kind: "loginAgreementDocumentRequired" }
@@ -176,6 +177,12 @@ export function prepareSettingsSave({
     };
   }
 
+  const urls = parseResetFrontends(form.frontend_url_allowlist ?? []);
+  if (typeof urls === "number") {
+    return { ok: false, error: { kind: "frontendURLAllowlist", line: urls } };
+  }
+  form.frontend_url_allowlist = urls;
+
   // These fields are optional, and the backend rejects invalid URL strings.
   if (!isValidHttpUrl(form.frontend_url)) form.frontend_url = "";
   if (!isValidHttpUrl(form.doc_url)) form.doc_url = "";
@@ -198,4 +205,25 @@ export function prepareSettingsSave({
     wechatStoredMode,
     claudeOAuthSystemPromptBlocksJSON,
   };
+}
+
+// Keep the raw lines editable until save, then report the first invalid line
+// without echoing credentials or URL parameters into a toast.
+export function parseResetFrontends(lines: readonly string[]): string[] | number {
+  const result = new Set<string>();
+  for (const [index, line] of lines.entries()) {
+    const value = line.trim();
+    if (!value) continue;
+    const host = /^https?:\/\/([^/]+)/i.exec(value)?.[1];
+    if (!host || /[?#\s\\]/.test(value) || /[@*%]/.test(host) || /:(?:0\d*)?$/.test(host)) {
+      return index + 1;
+    }
+    try {
+      if (!new URL(value).hostname) return index + 1;
+    } catch {
+      return index + 1;
+    }
+    result.add(value.replace(/\/+$/, ""));
+  }
+  return [...result];
 }

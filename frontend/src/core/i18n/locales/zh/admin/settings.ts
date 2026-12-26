@@ -273,6 +273,10 @@ export default {
         frontendUrl: '前端地址',
         frontendUrlPlaceholder: 'https://example.com',
         frontendUrlHint: '用于生成邮件中的密码重置链接，例如 https://example.com',
+        frontendUrlAllowlistInvalid: '第 {line} 行地址无效。请填写完整的 HTTP 或 HTTPS 地址，去掉凭据、通配符、查询参数和片段。',
+        frontendUrlAllowlist: '其他前端地址白名单',
+        frontendUrlAllowlistPlaceholder: 'https://secondary.example.com',
+        frontendUrlAllowlistHint: '每行填写一个前端基础地址。仅当请求 Origin 完全匹配时才使用对应地址生成重置链接，其他请求沿用上方的前端地址。',
         totp: '双因素认证 (2FA)',
         totpHint: '允许用户使用 Google Authenticator 等应用进行二次验证',
         totpKeyNotConfigured:

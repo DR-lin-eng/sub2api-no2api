@@ -357,8 +357,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			MarkOpenAIVerificationRecommendation(c, dataBytes, http.StatusOK)
 			rawEventType := strings.TrimSpace(gjson.GetBytes(dataBytes, "type").String())
 			markOpenAITerminalSafety(c, rawEventType, dataBytes, upstreamRequestID)
+			markClaudeStreamFailure(c, account, rawEventType, dataBytes, originalModel, mappedModel)
 			if !clientOutputStarted && (rawEventType == "error" || rawEventType == "") &&
-				!openAIStreamClientOutputStarted(c, false) && openAIHTTPToolResultRetry(c, account, dataBytes) {
+				!openAIStreamClientOutputStarted(c, false) && GetOpsCyberPolicy(c) == nil && openAIHTTPToolResultRetry(c, account, dataBytes) {
 				return resultWithUsage(), s.toolResultFailover(ctx, c, account, resp.Header, dataBytes, mappedModel)
 			}
 			skip, restoreKeepaliveName := upstreamKeepalive.consumeData(rawEventType, staging)

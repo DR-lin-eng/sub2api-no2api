@@ -16,6 +16,34 @@ describe("admin SettingsView security and human verification controls", () => {
     resetSettingsPageMocks();
   });
 
+  it("preserves configured reset mirrors until edited and validates before submission", async () => {
+    const settings = { ...baseSettingsResponse, email_verify_enabled: true, password_reset_enabled: true,
+      frontend_url_allowlist: ["https://one.example/path"] };
+    getSettings.mockResolvedValueOnce(settings);
+    updateSettings.mockResolvedValue(settings);
+    const wrapper = mountView();
+    await flushPromises();
+    await openSecurityTab(wrapper);
+    const input = wrapper.get('[data-testid="frontend-url-allowlist-input"]');
+    expect((input.element as HTMLTextAreaElement).value).toBe("https://one.example/path");
+    const save = async () => {
+      await wrapper.get("form").trigger("submit.prevent");
+      await flushPromises();
+    };
+    await save();
+    expect(updateSettings.mock.calls.at(-1)?.[0]).not.toHaveProperty("frontend_url_allowlist");
+    await input.setValue("https://bad.example/?redirect");
+    await save();
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+    await input.setValue(" https://two.example/ \nhttps://two.example\nhttps://three.example/app/");
+    await save();
+    expect(updateSettings.mock.calls.at(-1)?.[0].frontend_url_allowlist).toEqual(["https://two.example", "https://three.example/app"]);
+    await input.setValue("");
+    await save();
+    expect(updateSettings.mock.calls.at(-1)?.[0].frontend_url_allowlist).toEqual([]);
+    wrapper.unmount();
+  });
+
   it("keeps human verification provider switches mutually exclusive", async () => {
     const wrapper = mountView();
     await flushPromises();

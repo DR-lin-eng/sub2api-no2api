@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "project_baseline": "3698557a7724bd965d5601cd0933b0e39a802ed4",
+  "upstream_base": "5669c0e67ce0f38dbc25af166f516fc5519e3e2c",
+  "upstream_head": "c14f577e87fa1fcea28d9b4c1a88f17658d03ae6",
+  "upstream_commit_count": 9,
+  "upstream_first_parent_count": 5,
+  "upstream_range_diff_sha256": "85bcfe5e53def46ccf8ccf552beffad9eb4f511e555bef8a14a3c7cf3544d514",
+  "range_diff_args": [
+    "--no-ext-diff",
+    "--no-color",
+    "--abbrev=10"
+  ],
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261225/UPSTREAM_PRS.json",
+      "sha256": "420a7e1ca2f98ef747c26707e3590d64f3efddd9b7d446155e5904ef18d6f211"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261219-followup/UPSTREAM_PRS.json",
+      "sha256": "0cec2f18b27c5566d8a4ea2afa27a1dfe5411b33a76077530caa8120eeb065d6"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 9562,
+      "merge_sha": "c28cd949da0cdc5dea81ae3a0d3d8b71fbd2239d",
+      "diff_sha256": "f75298334d90cc2880da7750ab0a30283057d049cbada82ecc3c6f98110eae2d",
+      "scope": "仅重开 #9725 改变的拒绝分类、计次与通知。保留 #8549 的显式会话边界及 #9649 的协议映射。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父补丁、拒绝信号、计次 SQL、通知、可信名单、图片意图、流式终止或结算规则变化，或对应测试回归。",
+      "current_owners": [
+        "backend/internal/application/protocol/openai_safety.go",
+        "backend/internal/application/protocol/claude_safeguard.go",
+        "backend/internal/application/gateway/openai_cyber_policy.go",
+        "backend/internal/application/gateway/bedrock_stream.go",
+        "backend/internal/transport/http/handler/gateway_safety.go",
+        "backend/internal/transport/http/handler/openai_gateway_cyber_policy.go",
+        "backend/internal/application/content/content_moderation_cyber_policy.go",
+        "backend/internal/application/content/content_moderation_queue.go",
+        "backend/internal/infrastructure/repository/content_moderation_repo.go",
+        "frontend/src/features/admin-risk-control/presentation/widgets/RiskControlRecordsPanel.vue"
+      ]
+    }
+  ],
+  "counts": {
+    "retained-policy": 2,
+    "adapted-optimized": 2,
+    "adapted-reused": 1
+  },
+  "entries": [
+    {
+      "pr": null,
+      "merge_sha": "22ec8bd09cda4beae80cafcf7beba583101d705d",
+      "title": "chore: update sponsors",
+      "diff_sha256": "dd7a085251e7365e9feb81d0c5fc727b267f77e5abc5ae88c97cef46b87f8ac8",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "assets/partners/logos/apione.png"
+      ],
+      "status": "retained-policy",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "只涉及上游赞助展示，沿用三语首页的无广告约定，不带入宣传内容或素材。没有运行时功能。",
+      "evidence": "同目录 README 记录项目基线、复用范围、功能验证、微基准与同库升级。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首页宣传政策变化、补丁混入功能文件或本次净补丁发生变化时重开。",
+      "runtime_capability": "not-applicable"
+    },
+    {
+      "pr": 9722,
+      "merge_sha": "96879b722efa8f23c7c9d7b02ad1f58e7a14bf88",
+      "title": "Merge pull request #9722 from wucm667/feat/issue-9717-password-reset-frontend-url-allowlist",
+      "diff_sha256": "0678a8f054c975f739512191f0d2ac9a007b44f68dc41b86394287435cb80e4a",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/config/config_test.go",
+        "backend/internal/handler/admin/setting_handler.go",
+        "backend/internal/handler/admin/setting_handler_audit.go",
+        "backend/internal/handler/admin/setting_handler_frontend_url_allowlist_test.go",
+        "backend/internal/handler/admin/setting_handler_update.go",
+        "backend/internal/handler/auth_forgot_password_test.go",
+        "backend/internal/handler/auth_handler.go",
+        "backend/internal/handler/dto/settings.go",
+        "backend/internal/server/api_contract_test.go",
+        "backend/internal/service/domain_constants.go",
+        "backend/internal/service/setting_parse.go",
+        "backend/internal/service/setting_public.go",
+        "backend/internal/service/setting_service_frontend_url_test.go",
+        "backend/internal/service/setting_update.go",
+        "backend/internal/service/settings_view.go",
+        "frontend/src/api/admin/settings.ts",
+        "frontend/src/i18n/locales/en/admin/settings.ts",
+        "frontend/src/i18n/locales/zh/admin/settings.ts",
+        "frontend/src/views/admin/SettingsView.vue",
+        "frontend/src/views/admin/__tests__/SettingsView.spec.ts"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/platform/config/frontend_url_allowlist.go",
+        "backend/internal/application/settings/setting_public.go",
+        "backend/internal/application/settings/setting_parse_core.go",
+        "backend/internal/application/settings/setting_update_core.go",
+        "backend/internal/transport/http/handler/admin/setting_handler_partial_payload.go",
+        "backend/internal/transport/http/handler/auth_handler.go",
+        "frontend/src/features/admin-settings/presentation/widgets/settings-tabs/security-access/SettingsRegistrationCard.vue",
+        "frontend/src/features/admin-settings/presentation/composables/useSettingsPage.ts",
+        "deploy/config.example.yaml"
+      ],
+      "decision": "用一次 GetMultiple 读取默认重置地址与有序白名单。仅选择同源的已配置地址，保留子路径。补齐 YAML、环境变量、管理员读写、校验、审计、双语表单与旧客户端省略语义。读取失败时只用部署默认站点。",
+      "evidence": "同目录 README 记录项目基线、复用范围、功能验证、微基准与同库升级。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父补丁、Origin 匹配、默认值或持久化优先级、重置邮件、管理员权限或兼容测试发生变化。",
+      "upstream_url": "https://github.com/Wei-Shaw/sub2api/pull/9722"
+    },
+    {
+      "pr": null,
+      "merge_sha": "7851aa9f7d1e5995d893e9825194a8657703508e",
+      "title": "chore: update sponsors",
+      "diff_sha256": "892bf2db5d7ee8f42f7e1a82fa053d5769c1c3e44fa07de8d3811a0f18869298",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "status": "retained-policy",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "只涉及上游赞助展示，沿用三语首页的无广告约定，不带入宣传内容或素材。没有运行时功能。",
+      "evidence": "同目录 README 记录项目基线、复用范围、功能验证、微基准与同库升级。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首页宣传政策变化、补丁混入功能文件或本次净补丁发生变化时重开。",
+      "runtime_capability": "not-applicable"
+    },
+    {
+      "pr": 9725,
+      "merge_sha": "cc876da07908923be70ed176f136d100cdfea00c",
+      "title": "Merge pull request #9725 from Wei-Shaw/feat/risk-control-upstream-refusals-ban-policy",
+      "diff_sha256": "cdc114c7e7b443b2f095f3dfca5c8d14e25a0a3e4605bf686abf237f1f9a0b56",
+      "files": [
+        "backend/internal/handler/gateway_claude_safeguard.go",
+        "backend/internal/handler/gateway_claude_safeguard_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_images_safety_test.go",
+        "backend/internal/repository/content_moderation_repo.go",
+        "backend/internal/repository/content_moderation_repo_test.go",
+        "backend/internal/service/bedrock_stream.go",
+        "backend/internal/service/claude_safeguard.go",
+        "backend/internal/service/claude_safeguard_audit_test.go",
+        "backend/internal/service/content_moderation.go",
+        "backend/internal/service/content_moderation_image_safety_test.go",
+        "backend/internal/service/content_moderation_openai_safety.go",
+        "backend/internal/service/content_moderation_test.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gateway_forward_as_responses.go",
+        "backend/internal/service/gateway_upstream_response.go",
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_gateway_messages.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_forwarder_v2.go",
+        "backend/internal/service/openai_ws_http_bridge.go",
+        "backend/internal/service/openai_ws_v2_passthrough_adapter.go",
+        "frontend/src/i18n/locales/en/admin/channels.ts",
+        "frontend/src/i18n/locales/zh/admin/channels.ts",
+        "frontend/src/views/admin/RiskControlView.vue",
+        "frontend/src/views/admin/__tests__/RiskControlView.spec.ts"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/application/protocol/openai_safety.go",
+        "backend/internal/application/protocol/claude_safeguard.go",
+        "backend/internal/application/gateway/openai_cyber_policy.go",
+        "backend/internal/application/gateway/bedrock_stream.go",
+        "backend/internal/transport/http/handler/gateway_safety.go",
+        "backend/internal/transport/http/handler/openai_gateway_cyber_policy.go",
+        "backend/internal/application/content/content_moderation_cyber_policy.go",
+        "backend/internal/application/content/content_moderation_queue.go",
+        "backend/internal/infrastructure/repository/content_moderation_repo.go",
+        "frontend/src/features/admin-risk-control/presentation/widgets/RiskControlRecordsPanel.vue"
+      ],
+      "decision": "复用 #9562 的协议标记、按轮去重、脱敏、可信名单和计费。按 #9725 最终结果重开文字拒绝分类、计次和通知。兼容 JSON、SSE、WS、Bedrock 和协议转换。图片始终只留证。复用有界风控队列，普通文字拒绝队满限时回退，不为每个请求新增协程。",
+      "evidence": "同目录 README 记录项目基线、复用范围、功能验证、微基准与同库升级。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父补丁、拒绝信号、计次 SQL、通知、可信名单、图片意图、流式终止或结算规则变化，或对应测试回归。",
+      "upstream_url": "https://github.com/Wei-Shaw/sub2api/pull/9725"
+    },
+    {
+      "pr": 9736,
+      "merge_sha": "c14f577e87fa1fcea28d9b4c1a88f17658d03ae6",
+      "title": "Merge pull request #9736 from Wei-Shaw/fix/gpt63-persistent-reasoning-usage-log",
+      "diff_sha256": "ea3dcf391dcb43a43c3fb9c94b37a4ac7e505d8d434d8d6092858924d1183c30",
+      "files": [
+        "backend/internal/handler/composite_platform.go",
+        "backend/internal/handler/dto/mappers.go",
+        "backend/internal/handler/dto/mappers_usage_test.go",
+        "backend/internal/handler/gateway_compat_effort_policy_test.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gateway_forward_as_responses.go",
+        "backend/internal/service/openai_first_output_timeout.go",
+        "backend/internal/service/openai_first_output_timeout_test.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_reasoning_effort_policy.go",
+        "backend/internal/service/openai_reasoning_effort_policy_test.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_v2_passthrough_adapter.go",
+        "backend/internal/service/openai_ws_v2_passthrough_adapter_effort_test.go",
+        "frontend/src/__tests__/integration/usage-reasoning-effort.spec.ts",
+        "frontend/src/utils/__tests__/formatReasoningEffort.spec.ts",
+        "frontend/src/utils/format.ts"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/protocol/gateway_forward_as_responses.go",
+        "backend/internal/application/gateway/openai_reasoning_effort_policy.go",
+        "backend/internal/application/gateway/openai_gateway_request_body.go",
+        "backend/internal/application/gateway/openai_ws_v2_passthrough_adapter.go",
+        "backend/internal/application/gateway/openai_first_output_timeout.go",
+        "backend/internal/transport/http/handler/openai_gateway_handler.go",
+        "backend/internal/transport/http/handler/dto/mappers.go",
+        "frontend/src/core/utils/format.ts",
+        "frontend/src/features/admin-usage/presentation/widgets/UsageDetailDialog.vue"
+      ],
+      "decision": "复用项目 f62b26c068 的持续推理和 #6188 原始档位存储。共享最终模型、最新有效 configuration_update 及嵌套与平铺解析，补齐别名降档、异步上下文、Chat、compact、WS 逐轮、高强度首输出超时与展示。同值仍只存实际档位。",
+      "evidence": "同目录 README 记录项目基线、复用范围、功能验证、微基准与同库升级。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父补丁、目标型号、推理协议、分组限制、上下文复制、逐轮用量、超时或展示约定变化，或对应测试回归。",
+      "upstream_url": "https://github.com/Wei-Shaw/sub2api/pull/9736"
+    }
+  ],
+  "validation": {
+    "code_commit": "7b4b3971e3bba419f5a84f27a0c76a18613260d2",
+    "candidate_image": "sha256:f95b8779578d591db89dc6706fbde0d3d68236347b92f02b22ac850cb5402a25",
+    "docker_rollout": {
+      "phases": [
+        {
+          "name": "baseline",
+          "usage": 4,
+          "dedup": 4,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.984,
+          "cost": 0.016,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "mixed",
+          "usage": 13,
+          "dedup": 13,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.949,
+          "cost": 0.051,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "candidate",
+          "usage": 21,
+          "dedup": 21,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.917,
+          "cost": 0.083,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "new-behaviors",
+          "usage": 31,
+          "dedup": 31,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.831,
+          "cost": 0.169,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "excluded-refusal",
+          "usage": 32,
+          "dedup": 32,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.827,
+          "cost": 0.173,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "rollback",
+          "usage": 36,
+          "dedup": 36,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.811,
+          "cost": 0.189,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "reapply",
+          "usage": 45,
+          "dedup": 45,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.776,
+          "cost": 0.224,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        }
+      ],
+      "costs": [
+        {
+          "model": "claude-sonnet-5-6",
+          "requests": 4,
+          "min_cost": 0.003,
+          "max_cost": 0.003,
+          "cost": 0.012
+        },
+        {
+          "model": "gpt-5.4",
+          "requests": 35,
+          "min_cost": 0.004,
+          "max_cost": 0.004,
+          "cost": 0.14
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "requests": 2,
+          "min_cost": 0.012,
+          "max_cost": 0.012,
+          "cost": 0.024
+        },
+        {
+          "model": "public-astra",
+          "requests": 4,
+          "min_cost": 0.012,
+          "max_cost": 0.012,
+          "cost": 0.048
+        }
+      ],
+      "expected": 45
+    },
+    "unit_packages": 147,
+    "go_race_packages": 6,
+    "lint_issues": 0,
+    "postgres_redis_repository_integration": "passed",
+    "frontend_files": 505,
+    "frontend_tests": 3148,
+    "frontend_typecheck": "passed",
+    "frontend_lint": "passed",
+    "browser_viewports": [
+      "1440x960",
+      "390x844"
+    ],
+    "docker_rollout_identical_runs": 2,
+    "artifacts": "artifacts/upstream-sync-20261226-d7b6"
+  }
+}

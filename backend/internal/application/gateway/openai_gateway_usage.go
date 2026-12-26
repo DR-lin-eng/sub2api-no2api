@@ -391,7 +391,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		ServiceTier:           billingServiceTier,
 		ReasoningEffort:       result.ReasoningEffort,
 		RequestedReasoningEffort: requestedReasoningEffortForUsage(
-			firstNonNilString(result.RequestedReasoningEffort, RequestedReasoningEffortFromContext(ctx)),
+			firstNonNilString(result.RequestedReasoningEffort, RequestedReasoningEffortFromContextForModels(ctx, result.UpstreamModel, result.BillingModel, result.Model)),
 			result.ReasoningEffort,
 		),
 		InboundEndpoint:        appbilling.OptionalTrimmedStringPtr(input.InboundEndpoint),

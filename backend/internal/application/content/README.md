@@ -8,4 +8,4 @@
 
 验证：`go test -race -tags=unit ./internal/application/content/...`。
 
-上游安全拒绝的事后摘录在 `content_moderation_post_audit.go`，只在命中时读取本轮消息。普通安全拒绝由 `content_moderation_openai_safety.go` 仅记日志，Claude Safeguard 沿用 `content_moderation_cyber_policy.go` 的可信名单与处置规则。
+上游安全拒绝的事后摘录在 `content_moderation_post_audit.go`，只在命中时读取本轮消息。普通文字拒绝经现有有界审核队列，与 Claude Safeguard 和 cyber_policy 共用计次排除与可信名单。通知沿用各自模板。图片拒绝始终仅留证。

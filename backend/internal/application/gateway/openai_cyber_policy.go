@@ -10,6 +10,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 // errOpenAICyberPolicyForwarded 表示 cyber_policy 已按当前端点格式透传给客户端
@@ -56,8 +57,8 @@ func markOpenAICyberPolicyEvent(c *gin.Context, payload []byte, upstreamStatus i
 	return true
 }
 
-// Classify before account-policy handling. Generic compatible errors are
-// audit-only. Only a scoped Claude hit changes the retry decision here.
+// Classify before account-policy handling. Only a scoped Claude hit
+// changes the retry decision here.
 func markUpstreamSafety(c *gin.Context, a *domain.Account, status int, payload []byte, requestID string, models ...string) bool {
 	if status != 400 && status != 403 && status != 200 && status < 500 {
 		return false
@@ -76,24 +77,54 @@ func markUpstreamSafety(c *gin.Context, a *domain.Account, status int, payload [
 	return false
 }
 
+// Keep the existing cyber policy and billing path authoritative.
+func markClaudeStreamFailure(c *gin.Context, account *domain.Account, eventType string, payload []byte, original, mapped string) {
+	if eventType != "error" && eventType != "response.failed" {
+		return
+	}
+	markCompatSafeguard(c, account, payload, nil, original, mapped)
+}
+
+// A failed compatibility stream returns no normal result to the handler.
+// Preserve reported usage before that handoff, including bare error frames.
+func markCompatSafeguard(c *gin.Context, account *domain.Account, payload []byte, usage *domain.OpenAIUsage, models ...string) bool {
+	if hit, _, _ := detectOpenAICyberPolicy(payload); hit {
+		return false
+	}
+	if !gatewayprotocol.MarkClaudeSafeguardErrorForAccount(c, account, http.StatusOK, payload, nil, models...) {
+		return false
+	}
+	var observed domain.OpenAIUsage
+	if usage != nil {
+		observed = *usage
+	}
+	openaiws.ParseOpenAIWSResponseUsageFromCompletedEvent(payload, &observed)
+	gatewayprotocol.UpdateOpsCyberPolicyUsage(c, observed.InputTokens, observed.OutputTokens)
+	return true
+}
+
 func markOpenAITerminalSafety(c *gin.Context, eventType string, payload []byte, id string) {
-	switch eventType {
-	case "response.incomplete", "response.failed", "error":
-		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, payload, id)
+	if eventType == "response.incomplete" || eventType == "response.failed" || eventType == "error" ||
+		gatewayprotocol.IsOpenAIRefusalStreamEvent(eventType, payload) {
+		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, payload, id)
 	}
 }
 
-func markBufferedSafety(c *gin.Context, body []byte, id string) {
-	if !bytes.Contains(body, []byte("content_filter")) && !bytes.Contains(body, []byte("incomplete")) && !bytes.Contains(body, []byte("error")) {
+// Read only completed refusal events on buffered streams, even if a gateway
+// sends an empty terminal output. Do not copy or decode the entire stream.
+func markBufferedSafety(c *gin.Context, body []byte, id string, looksSSE bool) {
+	if !looksSSE {
+		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, body, id)
 		return
 	}
-	if bodyHasSSEFraming(body) {
-		if kind, payload, ok := extractOpenAISSETerminalEvent(string(body)); ok {
-			markOpenAITerminalSafety(c, kind, payload, id)
+	if !bytes.Contains(body, []byte("refusal")) && !bytes.Contains(body, []byte("incomplete")) && !bytes.Contains(body, []byte("error")) {
+		return
+	}
+	for line := range bytes.Lines(body) {
+		if data, ok := bytes.CutPrefix(line, []byte("data:")); ok && (bytes.Contains(data, []byte("refusal")) || bytes.Contains(data, []byte("incomplete")) || bytes.Contains(data, []byte("error"))) {
+			markOpenAITerminalSafety(c, gjson.GetBytes(data, "type").Str, bytes.TrimSpace(data), id)
 		}
-		return
 	}
-	gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, body, id)
 }
 
 // The two Anthropic protocol bridges share the same evidence and usage rules.

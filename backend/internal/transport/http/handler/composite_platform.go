@@ -122,10 +122,19 @@ func applyOpenAIReasoningEffortPolicyForRequest(c *gin.Context, apiKey *domain.A
 }
 
 func applyReasoningEffortPolicyRecordingRequested(c *gin.Context, body []byte, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit string) ([]byte, bool, error) {
-	capped, changed, err := gatewaycore.ApplyOpenAIReasoningEffortPolicy(body, maxEffort, mappings, overLimit)
-	if changed && err == nil && c != nil && c.Request != nil {
-		requested := gatewaycore.RequestedReasoningEffortFromBody(body)
-		c.Request = c.Request.WithContext(gatewaycore.WithRequestedReasoningEffort(c.Request.Context(), requested))
+	capped, changed, pendingPersistent, err := gatewaycore.ApplyOpenAIReasoningEffortPolicyWithPersistentInspection(body, maxEffort, mappings, overLimit)
+	if err == nil && c != nil && c.Request != nil {
+		ctx := c.Request.Context()
+		if changed {
+			requested := gatewaycore.RequestedReasoningEffortFromBody(body)
+			ctx = gatewaycore.WithRequestedReasoningEffort(ctx, requested)
+		}
+		if pendingPersistent {
+			ctx = gatewaycore.WithPendingPersistentReasoningEffort(ctx)
+		}
+		if changed || pendingPersistent {
+			c.Request = c.Request.WithContext(ctx)
+		}
 	}
 	return capped, changed, err
 }
