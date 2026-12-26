@@ -258,7 +258,7 @@ func (r *openAIWSIngressRelay) relayEvent(upstreamMessage []byte) (*domain.OpenA
 	if openaiws.OpenAIWSEventShouldParseUsage(eventType) {
 		openaiws.ParseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &r.usage)
 	}
-	if eventType == "response.incomplete" {
+	if eventType == "response.incomplete" || gatewayprotocol.IsOpenAIRefusalStreamEvent(eventType, upstreamMessage) {
 		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(r.c, 200, upstreamMessage, "")
 	}
 	if eventType == "error" || eventType == "response.failed" {

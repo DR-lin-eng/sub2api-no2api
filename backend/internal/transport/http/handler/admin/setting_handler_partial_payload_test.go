@@ -49,8 +49,9 @@ func TestOmittedUpdateSettingsMergeCoverage(t *testing.T) {
 		"AuthSourceGooglePlatformQuotas":   {},
 		"AuthSourceDingTalkPlatformQuotas": {},
 	}, omittedUpdateSettingsMergeExclusions)
-	require.Len(t, omittedUpdateSettingsFieldConverters, 5)
+	require.Len(t, omittedUpdateSettingsFieldConverters, 6)
 	require.Contains(t, omittedUpdateSettingsFieldConverters, "RegistrationEmailSuffixWhitelist")
+	require.Contains(t, omittedUpdateSettingsFieldConverters, "FrontendURLAllowlist")
 	require.Contains(t, omittedUpdateSettingsFieldConverters, "LoginAgreementDocuments")
 	require.Contains(t, omittedUpdateSettingsFieldConverters, "TablePageSizeOptions")
 	require.Contains(t, omittedUpdateSettingsFieldConverters, "DefaultSubscriptions")
@@ -96,6 +97,7 @@ func TestMergeOmittedUpdateSettingsRequestConvertsDTOFields(t *testing.T) {
 	dailyLimit := 12.5
 	previous := &service.SystemSettings{
 		RegistrationEmailSuffixWhitelist: []string{"@example.com"},
+		FrontendURLAllowlist:             []string{"https://mirror.example.com"},
 		LoginAgreementDocuments:          []service.LoginAgreementDocument{{ID: "terms", Title: "Terms", ContentMD: "Body"}},
 		TablePageSizeOptions:             []int{10, 20},
 		DefaultSubscriptions:             []service.DefaultSubscriptionSetting{{GroupID: 42, ValidityDays: 30}},
@@ -111,6 +113,7 @@ func TestMergeOmittedUpdateSettingsRequestConvertsDTOFields(t *testing.T) {
 	require.Equal(t, []dto.DefaultSubscriptionSetting{{GroupID: 42, ValidityDays: 30}}, req.DefaultSubscriptions)
 
 	req.RegistrationEmailSuffixWhitelist[0] = "@changed.example"
+	req.FrontendURLAllowlist[0] = "https://changed.example"
 	req.LoginAgreementDocuments[0].Title = "Changed"
 	req.TablePageSizeOptions[0] = 100
 	req.DefaultSubscriptions[0].ValidityDays = 60
@@ -118,6 +121,7 @@ func TestMergeOmittedUpdateSettingsRequestConvertsDTOFields(t *testing.T) {
 	delete(req.DefaultPlatformQuotas, "openai")
 
 	require.Equal(t, []string{"@example.com"}, previous.RegistrationEmailSuffixWhitelist)
+	require.Equal(t, []string{"https://mirror.example.com"}, previous.FrontendURLAllowlist)
 	require.Equal(t, "Terms", previous.LoginAgreementDocuments[0].Title)
 	require.Equal(t, []int{10, 20}, previous.TablePageSizeOptions)
 	require.Equal(t, 30, previous.DefaultSubscriptions[0].ValidityDays)

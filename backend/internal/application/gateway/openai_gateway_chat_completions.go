@@ -526,7 +526,9 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 			st := responsesReq.ServiceTier
 			result.ServiceTier = &st
 		}
-		if responsesReq.Reasoning != nil && responsesReq.Reasoning.Effort != "" {
+		if openai.IsGPT63AstraModelSpelling(upstreamModel) {
+			result.ReasoningEffort = extractOpenAIReasoningEffortFromBody(responsesBody, upstreamModel, billingModel, originalModel)
+		} else if responsesReq.Reasoning != nil && responsesReq.Reasoning.Effort != "" {
 			re := responsesReq.Reasoning.Effort
 			result.ReasoningEffort = &re
 		}
@@ -770,6 +772,7 @@ func (s *OpenAIGatewayService) HandleChatStreamingResponse(
 		if event.Type == "response.failed" || event.Type == "error" {
 			payloadBytes := []byte(payload)
 			message := extractOpenAISSEErrorMessage(payloadBytes)
+			safeguard := markCompatSafeguard(c, account, payloadBytes, &usage, originalModel, billingModel, upstreamModel)
 			if detail, policy := openAIUpstreamPolicyErrorDetails(payloadBytes); policy {
 				markOpenAICyberPolicyEvent(c, payloadBytes, http.StatusOK, &usage)
 				if !clientDisconnected {
@@ -784,8 +787,8 @@ func (s *OpenAIGatewayService) HandleChatStreamingResponse(
 				return true
 			}
 
-			accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payloadBytes, upstreamModel)
-			if !clientOutputStarted && openAIResponseFailureShouldFailover(payloadBytes, message) {
+			accountBlocked := !safeguard && s.applyCompatStreamTerminalAccountError(c, account, payloadBytes, upstreamModel)
+			if !clientOutputStarted && !safeguard && openAIResponseFailureShouldFailover(payloadBytes, message) {
 				streamFailoverErr = s.compatStreamFailover(c, account, requestID, payloadBytes, message, resp.Header, accountBlocked)
 				return true
 			}

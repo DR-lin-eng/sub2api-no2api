@@ -30,3 +30,19 @@ func BenchmarkUpstreamSync(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkPersistentUsageHistory(b *testing.B) {
+	for _, kind := range []string{"ordinary", "update"} {
+		input := strings.Repeat(`{"role":"user","content":"`+strings.Repeat("a", 1000)+`"},`, 1024)
+		if kind == "update" {
+			input += `{"type":"configuration_update","reasoning":{"effort":"disabled"}},`
+		}
+		body := []byte(`{"model":"gpt-6.3-astra","input":[` + input + `{"role":"user","content":"last"}],"reasoning":{"effort":"low"}}`)
+		b.Run(kind, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = extractOpenAIReasoningEffortFromBody(body, "gpt-6.3-astra")
+			}
+		})
+	}
+}

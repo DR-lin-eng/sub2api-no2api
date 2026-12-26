@@ -53,7 +53,7 @@ func (s *OpenAIGatewayService) prepareGPT63(body []byte, model, ceiling, overLim
 		}
 	}
 	if ceiling != "" {
-		capped, _, err := applyResolvedEffortPolicy(body, model, ceiling, nil, overLimit, true)
+		capped, _, err := applyResolvedEffortPolicy(body, model, ceiling, nil, overLimit, true, nil)
 		if err != nil {
 			return body, err
 		}

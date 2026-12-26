@@ -52,8 +52,7 @@ func IsGeminiImageGenerationIntent(geminiBody []byte, models ...string) bool {
 // isGeminiImageOutputModel 匹配以图片为输出的 Gemini 模型名，与图片接口共用
 // isGeminiCompatibleImageModel 判定。
 func IsGeminiImageOutputModel(model string) bool {
-	model = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(model)), "models/")
-	return model == "gemini-nano-banana-3" || strings.HasPrefix(model, "gemini-nano-banana-3-") || strings.HasPrefix(model, "gemini-") && (strings.HasSuffix(model, "-image") || strings.Contains(model, "-image-"))
+	return domain.IsGeminiImageOutputModel(model)
 }
 
 // geminiRequestAsksForImageOutput 判断请求是否显式要求图片输出：

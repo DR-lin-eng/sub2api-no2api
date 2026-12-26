@@ -374,7 +374,7 @@ Responses、Chat Completions 直转及其协议转换路径都识别没有顶层
 流内策略错误，终止当前请求并保留可用的错误码和消息；不合成成功终态、追加通用断流错误
 或向其他账号重放。错误体重建后不沿用上游的压缩和长度头，避免多层转发导致解码失败。
 
-Claude、Bedrock 和兼容转发识别明确的 Safeguard 错误与 `stop_reason=refusal`。拒答保留原响应，并入现有 cyber 处置和可信名单规则。会话屏蔽默认关闭，开启后只按 API Key 隔离的显式会话 ID 生效，包括 Claude Code 会话头和结构化 `metadata.user_id` 中的会话。普通 OpenAI 内容拒绝及未携带 Claude 特征的兼容模型拒绝使用 `openai_safety`，仅在风控范围内记录，不封禁、不计次、不通知。上游命中后才从本轮请求提取最近用户输入和工具输出，存储前脱敏。已返回部分用量时由原链路结算一次，硬拒绝且没有返回结果时才补记用量。细节见[上游安全拒绝审查](reviews/upstream-sync-20261219-followup/README.md)。
+Claude、Bedrock 和兼容转发识别明确的 Safeguard 错误与 `stop_reason=refusal`。拒答保留原响应，并入现有 cyber 处置和可信名单规则。会话屏蔽默认关闭，开启后只按 API Key 隔离的显式会话 ID 生效，包括 Claude Code 会话头和结构化 `metadata.user_id` 中的会话。普通 OpenAI 及兼容模型的结构化文字拒绝使用 `openai_safety`，在风控总开关和分组、模型范围内按现有策略计次，通知由命中邮件及封禁设置控制。`cyber_policy_exclude_from_ban_count` 同时排除三种上游文字拒绝的当次与历史计数。可信名单、历史仅留证及 `image_safety` 始终不计次。普通文字拒绝不写入哈希黑名单，不触发会话屏蔽。上游命中后才从本轮请求提取最近用户输入和工具输出，存储前脱敏。已返回部分用量时由原链路结算一次，硬拒绝且没有返回结果时才补记用量。细节见[上游安全拒绝审查](reviews/upstream-sync-20261219-followup/README.md)。
 
 普通透传请求的传输重试使用请求级总 attempt budget；上述流式号池恢复则按每个已尝试
 账号累计预算，两者都不因重选同账号而补充预算。显式
@@ -649,6 +649,8 @@ principal；若 `previous_response_id -> account_id` 或当前节点的原始连
 
 ## 浏览器管理请求
 
+忘记密码通过身份验证步骤后，由 settings 一次读取默认地址和备用列表。只接受单个、无路径的 Origin，比较标准端口后返回已配置的地址。读取失败时仅保留部署默认地址。邮件仍经原队列发送。详见[多域名密码重置](../deploy/README.md#多域名密码重置)。
+
 设置页保存时只提交已修改的四个安全开关。显式刷新 OpenAI 额度时，只有无资源范围限制的管理请求收到明确的 OAuth 撤销信号才会尝试修改账号。后端在同一条 SQL 中核实凭据、代理和账号状态，并写入调度事件。前端只根据返回的 `account_error_id` 更新对应凭据账号，额度查询和重置的上游 401 不触发站内会话刷新。
 
 ### OAuth 设备证明与完整性状态
@@ -730,6 +732,8 @@ EasyPay 的 `async` 选项通过服务端 `mapi.php` 创建订单，前端接收
 阅读顺序：`server/routes/auth.go` -> `handler/human_verification.go` 与 `handler/auth*` -> `application/identity/auth_service.go`、`turnstile_service.go`、`setting_features.go` -> `infrastructure/repository/*captcha*`。前端从 `features/auth/presentation/` 追到 `core/services/humanVerification.ts` 和同域 datasource。新增 proof 字段时还要同步审计脱敏、公开设置注入、CSP、API contract 和流转测试。
 
 ## 用量与计费
+
+GPT-6.3 Astra 的持续推理在用量中显示为 Persistent。最新有效的 configuration_update 优先，别名待目标模型确定后解析。改写时用户看到请求档位，管理员还能看到实际档位。未改写时沿用原有空列约定。WebSocket 按轮记录，持续推理沿用高推理强度首输出超时。计费仍取实际档位，不引入新的倍率。
 
 Anthropic 兼容和 OpenAI 兼容 handler 分别调用自己的 `RecordUsage` 入口，但最终共享统一成本计算和持久结算语义。
 

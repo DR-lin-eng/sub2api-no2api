@@ -140,6 +140,16 @@ describe('UsageDetailDialog audience boundary', () => {
     expect(text).not.toContain('1250 ms')
   })
 
+  it('shows the persistent downgrade only to administrators', async () => {
+    for (const role of ['user', 'admin'] as const) {
+      const wrapper = mountDialog(role)
+      await wrapper.setProps({ usage: { ...usage, reasoning_effort: 'persistent', upstream_reasoning_effort: 'high' } })
+      expect(wrapper.text()).toContain('Persistent')
+      expect(wrapper.text().includes('Persistent → High')).toBe(role === 'admin')
+      wrapper.unmount()
+    }
+  })
+
   it('shows administrator diagnostics for admin audiences', () => {
     const text = mountDialog('admin').text()
 

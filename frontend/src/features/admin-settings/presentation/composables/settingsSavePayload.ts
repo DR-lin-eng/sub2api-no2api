@@ -85,6 +85,7 @@ function buildGeneralSettingsPayload({
     custom_menu_items: form.custom_menu_items,
     custom_endpoints: form.custom_endpoints,
     frontend_url: form.frontend_url,
+    frontend_url_allowlist: form.frontend_url_allowlist,
   };
 }
 

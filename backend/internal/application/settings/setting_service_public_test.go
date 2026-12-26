@@ -66,6 +66,35 @@ func (s *settingPublicRepoStub) callCount() int {
 	return s.calls
 }
 
+func TestResolvePasswordResetFrontendURLUsesExactAllowlistedOrigin(t *testing.T) {
+	repo := &settingPublicRepoStub{values: map[string]string{
+		domain.SettingKeyFrontendURL:          "https://main.example.com/",
+		domain.SettingKeyFrontendURLAllowlist: `["https://mirror.example.com/reset"]`,
+	}}
+	svc := NewSettingService(repo, &config.Config{})
+
+	require.Equal(t, "https://mirror.example.com/reset", svc.ResolvePasswordResetFrontendURL(context.Background(), "HTTPS://MIRROR.EXAMPLE.COM:443"))
+	require.Equal(t, "https://main.example.com", svc.ResolvePasswordResetFrontendURL(context.Background(), "https://unknown.example.com"))
+	require.Equal(t, "https://main.example.com", svc.ResolvePasswordResetFrontendURL(context.Background(), "https://mirror.example.com/attacker"))
+	require.Equal(t, "https://main.example.com", svc.ResolvePasswordResetFrontendURL(context.Background(), "null"))
+	require.Equal(t, 4, repo.callCount(), "both URLs should be read in one settings query per reset request")
+}
+
+func TestResolvePasswordResetFrontendURLConfigFallbackAndExplicitEmpty(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Server.FrontendURL = "https://main.example.com"
+	cfg.Server.FrontendURLAllowlist = []string{"https://mirror.example.com"}
+	repo := &settingPublicRepoStub{values: map[string]string{}}
+	svc := NewSettingService(repo, cfg)
+	require.Equal(t, "https://mirror.example.com", svc.ResolvePasswordResetFrontendURL(context.Background(), "https://mirror.example.com"))
+
+	repo.setValues(map[string]string{
+		domain.SettingKeyFrontendURL:          "https://main.example.com",
+		domain.SettingKeyFrontendURLAllowlist: `[]`,
+	})
+	require.Equal(t, "https://main.example.com", svc.ResolvePasswordResetFrontendURL(context.Background(), "https://mirror.example.com"))
+}
+
 func TestSettingService_IsUserUsageDetailViewAllowed_DefaultsOffAndRequiresExplicitTrue(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -631,4 +660,233 @@ func TestSettingService_GetPublicSettings_FallsBackToConfigForWeChatOAuthCapabil
 	require.True(t, settings.WeChatOAuthOpenEnabled)
 	require.False(t, settings.WeChatOAuthMPEnabled)
 	require.False(t, settings.WeChatOAuthMobileEnabled)
+}
+
+func TestResolveFrontendBaseURL(t *testing.T) {
+	defaultURL := "https://main.example.com/"
+	allowed := []string{
+		"https://mirror.example.com/",
+		"http://local.example.com:80",
+		"https://port.example.com:8443/",
+		"https://subpath.example.com/portal/",
+		"https://[::1]:443/v6/",
+		"https://[::1]:8443",
+		"https://explicit-https.example.com:443",
+	}
+
+	tests := []struct {
+		name       string
+		origin     string
+		defaultURL string
+		allowed    []string
+		want       string
+	}{
+		{
+			name:       "exact allowlist match",
+			origin:     "https://mirror.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://mirror.example.com",
+		},
+		{
+			name:       "case insensitive origin returns configured item not raw origin",
+			origin:     "HTTPS://MIRROR.EXAMPLE.COM",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://mirror.example.com",
+		},
+		{
+			name:       "https default port 443 normalized on origin",
+			origin:     "https://mirror.example.com:443",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://mirror.example.com",
+		},
+		{
+			name:       "https default port 443 normalized on allowlist entry",
+			origin:     "https://explicit-https.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://explicit-https.example.com:443",
+		},
+		{
+			name:       "http default port 80 normalized",
+			origin:     "http://local.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "http://local.example.com:80",
+		},
+		{
+			name:       "non-default port match",
+			origin:     "https://port.example.com:8443",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://port.example.com:8443",
+		},
+		{
+			name:       "subpath allowlist entry matched by origin",
+			origin:     "https://subpath.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://subpath.example.com/portal",
+		},
+		{
+			name:       "ipv6 default port normalized",
+			origin:     "https://[::1]",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://[::1]:443/v6",
+		},
+		{
+			name:       "ipv6 non-default port match",
+			origin:     "https://[::1]:8443",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://[::1]:8443",
+		},
+		{
+			name:       "non-allowlisted origin falls back",
+			origin:     "https://evil.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "suffix spoofing rejected",
+			origin:     "https://evil-mirror.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "subdomain spoofing rejected",
+			origin:     "https://sub.mirror.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "prefix spoofing rejected",
+			origin:     "https://mirror.example.com.evil.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "scheme mismatch rejected",
+			origin:     "http://mirror.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "port mismatch rejected",
+			origin:     "https://mirror.example.com:8443",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "https with port 80 is not default port",
+			origin:     "https://mirror.example.com:80",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "missing origin falls back",
+			origin:     "",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "null origin falls back",
+			origin:     "null",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "malformed origin falls back",
+			origin:     "not-a-url",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "origin with slash path rejected",
+			origin:     "https://mirror.example.com/",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "origin with non-empty path rejected",
+			origin:     "https://mirror.example.com/path",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "origin with userinfo rejected",
+			origin:     "https://user:pass@mirror.example.com",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "origin with query rejected",
+			origin:     "https://mirror.example.com?a=1",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "origin with fragment rejected",
+			origin:     "https://mirror.example.com#frag",
+			defaultURL: defaultURL,
+			allowed:    allowed,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "empty allowlist falls back",
+			origin:     "https://mirror.example.com",
+			defaultURL: defaultURL,
+			allowed:    nil,
+			want:       "https://main.example.com",
+		},
+		{
+			name:       "invalid allowlist entry ignored safely",
+			origin:     "https://bad.example.com",
+			defaultURL: defaultURL,
+			allowed:    []string{"https://user:pass@bad.example.com", "https://bad.example.com?q=1"},
+			want:       "https://main.example.com",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ResolveFrontendBaseURL(tc.origin, tc.defaultURL, tc.allowed)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestPasswordResetAllowlistFailsClosed(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Server.FrontendURL = "https://main.example.com"
+	cfg.Server.FrontendURLAllowlist = []string{"https://mirror.example.com"}
+	repo := &settingPublicRepoStub{values: map[string]string{domain.SettingKeyFrontendURLAllowlist: "invalid"}}
+	svc := NewSettingService(repo, cfg)
+	for _, err := range []error{nil, errors.New("unavailable")} {
+		repo.err = err
+		require.Equal(t, cfg.Server.FrontendURL, svc.ResolvePasswordResetFrontendURL(context.Background(), "https://mirror.example.com"))
+	}
+	require.Empty(t, svc.ParseSettings(repo.values).FrontendURLAllowlist)
+	updates := &settingUpdateRepoStub{}
+	svc = NewSettingService(updates, cfg)
+	require.NoError(t, svc.UpdateSettings(context.Background(), &SystemSettings{FrontendURLAllowlist: []string{"https://one.example/", "https://one.example"}}))
+	require.JSONEq(t, `["https://one.example"]`, updates.updates[domain.SettingKeyFrontendURLAllowlist])
+	require.ErrorContains(t, svc.UpdateSettings(context.Background(), &SystemSettings{FrontendURLAllowlist: []string{"https://user@bad.example"}}), "userinfo")
 }

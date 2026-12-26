@@ -11,7 +11,7 @@ import (
 )
 
 // OpenAISafetyRecordInput carries fields for recording a non-cyber OpenAI model
-// upstream safety rejection in the risk control center (log-only evidence).
+// upstream safety rejection in the risk control center.
 type OpenAISafetyRecordInput struct {
 	RequestID         string
 	UserID            int64
@@ -23,6 +23,9 @@ type OpenAISafetyRecordInput struct {
 	Endpoint          string
 	Provider          string
 	Model             string
+	UpstreamModel     string
+	IsImageGeneration bool
+	LogOnly           bool
 	Prompt            string
 	Category          string
 	UpstreamStatus    int
@@ -33,11 +36,19 @@ type OpenAISafetyRecordInput struct {
 	UpstreamRequestID string
 }
 
-// RecordOpenAISafetyEvent writes a non-cyber OpenAI model upstream safety
-// rejection to content_moderation_logs as risk_control_log_only evidence
-// (parity with RecordImageSafetyEvent: no hash blacklist, no auto-ban count,
-// no email, client response unchanged).
+// RecordOpenAISafetyEvent applies the configured policy only to scoped text
+// refusals. The handler hands off a bounded snapshot once per request/turn.
 func (s *ContentModerationService) RecordOpenAISafetyEvent(ctx context.Context, in OpenAISafetyRecordInput) {
+	s.recordOpenAISafety(ctx, in, false)
+}
+
+// SubmitOpenAISafetyEvent keeps notification I/O off the settlement workers.
+// Queue only detached, redacted evidence. Never enqueue a Gin context or body.
+func (s *ContentModerationService) SubmitOpenAISafetyEvent(ctx context.Context, in OpenAISafetyRecordInput) {
+	s.recordOpenAISafety(ctx, in, true)
+}
+
+func (s *ContentModerationService) recordOpenAISafety(ctx context.Context, in OpenAISafetyRecordInput, async bool) {
 	if s == nil || s.repo == nil {
 		return
 	}
@@ -50,6 +61,17 @@ func (s *ContentModerationService) RecordOpenAISafetyEvent(ctx context.Context, 
 		return
 	}
 	if runtimeSnapshot.config == nil || !runtimeSnapshot.config.includesGroup(in.GroupID) || !runtimeSnapshot.config.includesModel(in.Model) {
+		return
+	}
+	if isImageSafetyOpenAIRecord(in) {
+		imageInput := ContentModerationCheckInput{
+			RequestID: in.RequestID, UserID: in.UserID, UserEmail: in.UserEmail,
+			APIKeyID: in.APIKeyID, APIKeyName: in.APIKeyName, GroupID: cloneInt64Ptr(in.GroupID),
+			GroupName: in.GroupName, Endpoint: in.Endpoint, Provider: in.Provider, Model: in.Model,
+			Prompt: in.Prompt,
+		}
+		s.recordImageSafetyEvidence(imageInput, runtimeSnapshot.config, domain.ContentModerationActionImageSafety,
+			formatOpenAISafetyUpstreamDetail(in))
 		return
 	}
 	var userID *int64
@@ -79,7 +101,7 @@ func (s *ContentModerationService) RecordOpenAISafetyEvent(ctx context.Context, 
 		Endpoint:        in.Endpoint,
 		Provider:        provider,
 		Model:           in.Model,
-		Mode:            domain.ContentModerationModeRiskControlLogOnly,
+		Mode:            "post_upstream",
 		Action:          domain.ContentModerationActionOpenAISafety,
 		Flagged:         true,
 		HighestCategory: category,
@@ -88,7 +110,42 @@ func (s *ContentModerationService) RecordOpenAISafetyEvent(ctx context.Context, 
 		Error:           trimRunes(redactContentModerationSecrets(formatOpenAISafetyUpstreamDetail(in)), domain.MaxFlaggedModerationExcerptRunes),
 		CreatedAt:       time.Now(),
 	}
-	s.enqueueRecord(ContentModerationCheckInput{UserID: in.UserID, Endpoint: in.Endpoint}, runtimeSnapshot.config, log, "", false, false)
+	if _, trusted := runtimeSnapshot.allowlistedUsers[in.UserID]; in.LogOnly || trusted {
+		log.Mode = domain.ContentModerationModeCyberLogOnly
+	}
+	if !async {
+		s.persistUpstreamRejection(ctx, runtimeSnapshot.config, log)
+		return
+	}
+	// Runtime snapshots are immutable. A later config refresh must not
+	// retroactively turn a log-only event into a penalty.
+	if s.pushAsyncTask(&contentModerationTask{log: log, config: runtimeSnapshot.config, enqueuedAt: time.Now()}, runtimeSnapshot.config.QueueSize) {
+		s.asyncEnqueued.Add(1)
+		return
+	}
+	// Apply backpressure instead of silently losing a count at capacity.
+	fallback, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	s.persistUpstreamRejection(fallback, runtimeSnapshot.config, log)
+}
+
+func isImageSafetyOpenAIRecord(in OpenAISafetyRecordInput) bool {
+	if strings.EqualFold(strings.TrimSpace(in.Category), domain.ContentModerationActionImageSafety) ||
+		strings.EqualFold(strings.TrimSpace(in.UpstreamType), domain.ContentModerationActionImageSafety) ||
+		strings.EqualFold(strings.TrimSpace(in.UpstreamType), "image_generation_user_error") ||
+		strings.EqualFold(strings.TrimSpace(in.UpstreamCode), "image_generation_user_error") {
+		return true
+	}
+	path, _, _ := strings.Cut(in.Endpoint, "?")
+	endpoint := strings.TrimRight(strings.TrimSpace(path), "/")
+	if endpoint == "/v1/images/generations" || endpoint == "/v1/images/edits" || endpoint == "/images/generations" || endpoint == "/images/edits" {
+		return true
+	}
+	if domain.IsImageGenerationSafetyModel(in.Model) || domain.IsImageGenerationSafetyModel(in.UpstreamModel) {
+		return true
+	}
+	return in.IsImageGeneration &&
+		(in.UpstreamStatus == 400 || !strings.EqualFold(strings.TrimSpace(in.UpstreamCode), "refusal"))
 }
 
 func formatOpenAISafetyUpstreamDetail(in OpenAISafetyRecordInput) string {

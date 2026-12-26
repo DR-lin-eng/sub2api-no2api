@@ -421,9 +421,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			continue
 		}
 		if payload, ok := gatewayprotocol.ExtractOpenAISSEDataLine(line); ok && strings.TrimSpace(payload) != "[DONE]" {
-			if strings.Contains(payload, "content_filter") || strings.Contains(payload, `"error"`) {
-				gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, []byte(payload), resp.Header.Get("x-request-id"))
-			}
+			gatewayprotocol.MarkChatStreamSafety(c, payload, requestID)
 			normalized := normalizeOllamaReasoningResponse(account, upstreamModel, []byte(payload))
 			if string(normalized) != payload {
 				line = line[:len(line)-len(payload)] + string(normalized)

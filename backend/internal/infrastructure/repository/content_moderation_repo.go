@@ -203,7 +203,7 @@ FROM content_moderation_logs
 WHERE user_id = $1
   AND flagged = TRUE
   AND action NOT IN ('hash_block', 'image_safety')
-  AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard'))
+  AND ($3::bool IS FALSE OR action NOT IN ('cyber_policy', 'claude_safeguard', 'openai_safety'))
   AND COALESCE(mode, '') NOT IN ('cyber_log_only', 'risk_control_log_only')
   AND created_at >= $2
   AND created_at > COALESCE((SELECT at FROM last_auto_ban), '-infinity'::timestamptz)

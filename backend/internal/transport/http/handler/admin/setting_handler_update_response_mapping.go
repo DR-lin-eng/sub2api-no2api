@@ -29,6 +29,7 @@ func buildSettingsUpdateResponsePayload(
 		PromoCodeEnabled:                                       updatedSettings.PromoCodeEnabled,
 		PasswordResetEnabled:                                   updatedSettings.PasswordResetEnabled,
 		FrontendURL:                                            updatedSettings.FrontendURL,
+		FrontendURLAllowlist:                                   updatedSettings.FrontendURLAllowlist,
 		InvitationCodeEnabled:                                  updatedSettings.InvitationCodeEnabled,
 		TotpEnabled:                                            updatedSettings.TotpEnabled,
 		TotpEncryptionKeyConfigured:                            totpEncryptionKeyConfigured,

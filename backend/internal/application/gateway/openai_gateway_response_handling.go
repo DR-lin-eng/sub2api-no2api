@@ -35,13 +35,14 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 		return nil, err
 	}
 	markOpenAIVerificationRecommendationFromBody(c, body, resp.StatusCode)
-	markBufferedSafety(c, body, resp.Header.Get("x-request-id"))
+	bodyLooksLikeSSE := bodyHasSSEFraming(body)
+	markBufferedSafety(c, body, resp.Header.Get("x-request-id"), bodyLooksLikeSSE)
 	observer := gatewayprotocol.UpstreamResponseModelObserverFromContext(c)
 	if observer == nil {
 		observer = gatewayprotocol.BeginUpstreamResponseModelObservation(c)
 	}
 	observeOpenAITimingBody(c, body)
-	if bodyHasSSEFraming(body) {
+	if bodyLooksLikeSSE {
 		ObserveOpenAISSEBody(observer, string(body))
 	} else {
 		observer.ObserveOpenAI(body, strings.TrimSpace(gjson.GetBytes(body, "type").String()))
@@ -50,7 +51,6 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 	// Prefer a complete JSON body over a mislabeled SSE content type. A line
 	// framing check prevents ordinary JSON strings containing "data:" from being
 	// mistaken for SSE, while real SSE retains the existing account-aware bridge.
-	bodyLooksLikeSSE := bodyHasSSEFraming(body)
 	if isEventStreamResponse(resp.Header) {
 		if _, jsonOK := gatewayprotocol.ExtractOpenAIUsageFromJSONBytes(body); bodyLooksLikeSSE || !jsonOK {
 			return s.handleSSEToJSONWithAccount(resp, c, body, originalModel, mappedModel, account, false)
@@ -146,8 +146,7 @@ func isEventStreamResponse(header http.Header) bool {
 // (e.g. "data: foo" quoted as part of an assistant text field), since such
 // occurrences never start a physical line in a valid JSON encoding.
 func bodyHasSSEFraming(body []byte) bool {
-	for _, line := range bytes.Split(body, []byte("\n")) {
-		line = bytes.TrimRight(line, "\r")
+	for line := range bytes.Lines(body) {
 		if bytes.HasPrefix(line, []byte("data:")) || bytes.HasPrefix(line, []byte("event:")) {
 			return true
 		}
@@ -175,7 +174,9 @@ func (s *OpenAIGatewayService) handleSSEToJSONWithAccount(
 		if denied := openAIEventWorkspaceIPFailure(account, failurePayload, resp.Header); denied != nil {
 			return nil, denied
 		}
-		markOpenAICyberPolicyEvent(c, failurePayload, http.StatusOK, s.parseSSEUsageFromBody(bodyText))
+		if !markOpenAICyberPolicyEvent(c, failurePayload, http.StatusOK, s.parseSSEUsageFromBody(bodyText)) {
+			markClaudeStreamFailure(c, account, "response.failed", failurePayload, originalModel, mappedModel)
+		}
 		if policyErr, handled := writeOpenAIUpstreamPolicyError(c, resp.StatusCode, failurePayload); handled {
 			return nil, policyErr
 		}
@@ -222,6 +223,7 @@ func (s *OpenAIGatewayService) handleSSEToJSONWithAccount(
 			}
 		}
 		finalResponse = supplementCompactionItemFromSSE(c, finalResponse, bodyText)
+		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, finalResponse, resp.Header.Get("x-request-id"))
 		body = finalResponse
 		if originalModel != mappedModel {
 			body = s.replaceModelInResponseBody(body, mappedModel, originalModel)
@@ -273,26 +275,6 @@ func (s *OpenAIGatewayService) handleSSEToJSONWithAccount(
 		imageOutputSizes: CollectOpenAIImageOutputSizesFromSSEBody(bodyText),
 		searchCount:      grokupstream.GrokSearchCountForAccount(account, grokupstream.CountGrokNativeSearchCallsFromSSEBody, bodyText),
 	}, nil
-}
-
-func extractOpenAISSETerminalEvent(body string) (string, []byte, bool) {
-	var terminalType string
-	var terminalPayload []byte
-	gatewayprotocol.ForEachOpenAISSEDataPayload(body, func(data []byte) {
-		if terminalPayload != nil {
-			return
-		}
-		eventType := strings.TrimSpace(gjson.GetBytes(data, "type").String())
-		switch eventType {
-		case "response.completed", "response.done", "response.failed", "response.incomplete", "response.cancelled", "response.canceled":
-			terminalType = eventType
-			terminalPayload = append([]byte(nil), data...)
-		}
-	})
-	if terminalPayload != nil {
-		return terminalType, terminalPayload, true
-	}
-	return "", nil, false
 }
 
 func extractOpenAISSEFailureEvent(body string) ([]byte, bool) {

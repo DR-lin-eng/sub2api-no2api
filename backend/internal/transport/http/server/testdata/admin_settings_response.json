@@ -227,6 +227,7 @@
       "unknown_region": "local"
     },
     "frontend_url": "",
+    "frontend_url_allowlist": [],
     "github_oauth_client_id": "",
     "github_oauth_client_secret_configured": false,
     "github_oauth_enabled": false,

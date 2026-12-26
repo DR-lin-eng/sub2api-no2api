@@ -982,7 +982,7 @@ func (s *GatewayService) BuildRecordUsageLog(
 		UpstreamModelMismatch:    UpstreamModelMismatch(sentModel, result.UpstreamResponseModel),
 		ReasoningEffort:          result.ReasoningEffort,
 		ServiceTier:              result.ServiceTier,
-		RequestedReasoningEffort: requestedReasoningEffortForUsage(RequestedReasoningEffortFromContext(ctx), result.ReasoningEffort),
+		RequestedReasoningEffort: requestedReasoningEffortForUsage(RequestedReasoningEffortFromContextForModels(ctx, result.UpstreamModel, result.Model), result.ReasoningEffort),
 		UpstreamRequestID:        UsageUpstreamRequestIDPtr(account, result.ResponseHeaders, false),
 		InboundEndpoint:          appbilling.OptionalTrimmedStringPtr(input.InboundEndpoint),
 		UpstreamEndpoint:         appbilling.OptionalTrimmedStringPtr(input.UpstreamEndpoint),

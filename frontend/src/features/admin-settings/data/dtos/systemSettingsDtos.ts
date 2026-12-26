@@ -382,6 +382,7 @@ export interface SystemSettings {
   promo_code_enabled: boolean;
   password_reset_enabled: boolean;
   frontend_url: string;
+  frontend_url_allowlist?: string[];
   frontend_assets?: FrontendAssetSettings;
   frontend_asset_origins?: string[];
   invitation_code_enabled: boolean;
@@ -798,6 +799,7 @@ export interface UpdateSettingsRequest {
   promo_code_enabled?: boolean;
   password_reset_enabled?: boolean;
   frontend_url?: string;
+  frontend_url_allowlist?: string[];
   frontend_assets?: Partial<FrontendAssetSettings>;
   invitation_code_enabled?: boolean;
   totp_enabled?: boolean; // TOTP 双因素认证

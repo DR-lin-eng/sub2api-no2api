@@ -21,6 +21,9 @@ func (s *OpenAIGatewayService) applyCompatStreamTerminalAccountError(c *gin.Cont
 }
 
 func (r *openAIStreamRuleState) apply(s *OpenAIGatewayService, c *gin.Context, account *domain.Account, payload []byte, model string) bool {
+	if GetOpsCyberPolicy(c) != nil {
+		return false
+	}
 	if r != nil && r.handled {
 		return r.blocked
 	}

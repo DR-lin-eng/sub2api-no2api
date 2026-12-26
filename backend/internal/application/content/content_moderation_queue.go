@@ -193,7 +193,16 @@ func (s *ContentModerationService) worker(workerCtx context.Context, id int) {
 				if taskCfg == nil {
 					taskCfg = cfg
 				}
-				s.persistContentModerationLog(ctx, taskCfg, task.log, task.inputHash, task.recordHash, task.applySideEffects)
+				if task.log.Action == domain.ContentModerationActionOpenAISafety {
+					if id := task.log.UserID; id != nil {
+						if _, trusted := runtimeSnapshot.allowlistedUsers[*id]; trusted {
+							task.log.Mode = domain.ContentModerationModeCyberLogOnly
+						}
+					}
+					s.persistUpstreamRejection(ctx, taskCfg, task.log)
+				} else {
+					s.persistContentModerationLog(ctx, taskCfg, task.log, task.inputHash, task.recordHash, task.applySideEffects)
+				}
 				s.asyncProcessed.Add(1)
 				return
 			}

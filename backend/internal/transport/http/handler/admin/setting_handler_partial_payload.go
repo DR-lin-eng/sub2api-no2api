@@ -47,6 +47,9 @@ var omittedUpdateSettingsFieldConverters = map[string]omittedUpdateSettingsField
 	"RegistrationEmailSuffixWhitelist": func(settings *appsettings.SystemSettings) any {
 		return slices.Clone(settings.RegistrationEmailSuffixWhitelist)
 	},
+	"FrontendURLAllowlist": func(settings *appsettings.SystemSettings) any {
+		return slices.Clone(settings.FrontendURLAllowlist)
+	},
 	"LoginAgreementDocuments": func(settings *appsettings.SystemSettings) any {
 		return loginAgreementDocumentsToDTO(settings.LoginAgreementDocuments)
 	},
@@ -182,7 +185,7 @@ func omittedSettingKeys(sentFields map[string]json.RawMessage) appsettings.Omitt
 	// These runtime switches also use presence at the persistence boundary:
 	// an unrelated save prepared before another admin's toggle must not write
 	// the earlier snapshot back over that toggle.
-	for _, key := range []string{domain.SettingKeyOpenAIOAuthAttestationEnabled, domain.SettingKeyOpenAILenovoAttributionEnabled} {
+	for _, key := range []string{domain.SettingKeyOpenAIOAuthAttestationEnabled, domain.SettingKeyOpenAILenovoAttributionEnabled, domain.SettingKeyFrontendURLAllowlist} {
 		if raw, sent := sentFields[key]; !sent || strings.TrimSpace(string(raw)) == "null" {
 			omitted[key] = struct{}{}
 		}

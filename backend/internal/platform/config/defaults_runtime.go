@@ -44,6 +44,7 @@ func setRuntimeDefaults() {
 	viper.SetDefault("server.mode", "release")
 	viper.SetDefault("server.enable_server_timing", false)
 	viper.SetDefault("server.frontend_url", "")
+	viper.SetDefault("server.frontend_url_allowlist", []string{})
 	viper.SetDefault("server.frontend_asset_origins", []string{})
 	viper.SetDefault("server.local_asset_kib_per_second", 0)
 	viper.SetDefault("server.local_asset_max_inflight", 0)

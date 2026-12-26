@@ -791,6 +791,7 @@ func (s *OpenAIGatewayService) handleAnthropicCompactStreamingResponse(
 
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
 		payload, _ := jsonx.Marshal(gin.H{"type": "response.failed", "response": finalResponse})
+		markCompatSafeguard(c, account, payload, &usage, originalModel, billingModel, upstreamModel)
 		gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, payload, requestID)
 		if hit, code, msg := detectOpenAICyberPolicy(payload); hit {
 			MarkOpsCyberPolicy(c, CyberPolicyMark{
@@ -812,6 +813,7 @@ func (s *OpenAIGatewayService) handleAnthropicCompactStreamingResponse(
 	}
 
 	acc.SupplementResponseOutput(finalResponse)
+	gatewayprotocol.MarkOpenAIResponsesStructRefusal(c, finalResponse, requestID)
 	return s.writeAnthropicBufferedFinalResponse(c, account, resp.Header, finalResponse, usage, originalModel, billingModel, upstreamModel, startTime, clientStream, requestID)
 }
 
@@ -869,8 +871,9 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 			return nil, fmt.Errorf("openai cyber_policy: %s", msg)
 		}
 		message := openAICompatFailedResponseMessage(finalResponse)
-		accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payload, upstreamModel)
-		if openAIResponseFailureShouldFailover(payload, message) {
+		safeguard := markCompatSafeguard(c, account, payload, &usage, originalModel, billingModel, upstreamModel)
+		accountBlocked := !safeguard && s.applyCompatStreamTerminalAccountError(c, account, payload, upstreamModel)
+		if !safeguard && openAIResponseFailureShouldFailover(payload, message) {
 			return nil, s.compatStreamFailover(c, account, requestID, payload, message, resp.Header, accountBlocked)
 		}
 		// 统一走语义状态推断 + body 归一化（与 /v1/responses 路径一致），
@@ -900,6 +903,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 	// When the terminal event has an empty output array, reconstruct from
 	// accumulated delta events so the client receives the full content.
 	acc.SupplementResponseOutput(finalResponse)
+	gatewayprotocol.MarkOpenAIResponsesStructRefusal(c, finalResponse, requestID)
 
 	return s.writeAnthropicBufferedFinalResponse(c, account, resp.Header, finalResponse, usage, originalModel, billingModel, upstreamModel, startTime, false, requestID)
 }
@@ -2476,8 +2480,9 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 				// Once Anthropic output has started, switching accounts would splice
 				// two model streams together. Surface a proper Anthropic error event
 				// instead of returning a failover error that the handler cannot retry.
-				accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payloadBytes, upstreamModel)
-				if !clientOutputStarted && openAIResponseFailureShouldFailover(payloadBytes, message) {
+				safeguard := markCompatSafeguard(c, account, payloadBytes, &usage, originalModel, billingModel, upstreamModel)
+				accountBlocked := !safeguard && s.applyCompatStreamTerminalAccountError(c, account, payloadBytes, upstreamModel)
+				if !clientOutputStarted && !safeguard && openAIResponseFailureShouldFailover(payloadBytes, message) {
 					streamFailoverErr = s.compatStreamFailover(c, account, requestID, payloadBytes, message, resp.Header, accountBlocked)
 					return true
 				}

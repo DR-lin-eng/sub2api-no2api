@@ -2,12 +2,46 @@ package settings
 
 import (
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 )
+
+func parseFrontendURLAllowlist(settings map[string]string, cfg *config.Config) []string {
+	if raw, exists := settings[domain.SettingKeyFrontendURLAllowlist]; exists && strings.TrimSpace(raw) != "" {
+		parsed, err := parseFrontendURLAllowlistValue(raw)
+		if err != nil {
+			slog.Warn("invalid persisted frontend_url_allowlist; ignoring persisted value", "error", err)
+			return []string{}
+		}
+		return parsed
+	}
+	if cfg != nil && len(cfg.Server.FrontendURLAllowlist) > 0 {
+		parsed, err := config.NormalizeFrontendURLAllowlist(cfg.Server.FrontendURLAllowlist)
+		if err != nil {
+			slog.Warn("invalid configured frontend_url_allowlist; ignoring configured value", "error", err)
+			return []string{}
+		}
+		return parsed
+	}
+	return []string{}
+}
+
+func parseFrontendURLAllowlistValue(raw string) ([]string, error) {
+	var entries []string
+	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
+		return nil, fmt.Errorf("parse frontend_url_allowlist: %w", err)
+	}
+	if entries == nil {
+		return nil, fmt.Errorf("parse frontend_url_allowlist: value must be a JSON array")
+	}
+	return config.NormalizeFrontendURLAllowlist(entries)
+}
 
 func (s *SettingService) parseCoreSystemSettings(settings map[string]string) *SystemSettings {
 	emailVerifyEnabled := settings[domain.SettingKeyEmailVerifyEnabled] == "true"
@@ -26,6 +60,7 @@ func (s *SettingService) parseCoreSystemSettings(settings map[string]string) *Sy
 			clientIPTrustedProxies = make([]string, 0)
 		}
 	}
+	frontendURLAllowlist := parseFrontendURLAllowlist(settings, s.cfg)
 	result := &SystemSettings{
 		FrontendAssets:                         s.parseFrontendAssets(settings),
 		FrontendAssetOrigins:                   s.frontendAssetOrigins(),
@@ -35,6 +70,7 @@ func (s *SettingService) parseCoreSystemSettings(settings map[string]string) *Sy
 		PromoCodeEnabled:                       settings[domain.SettingKeyPromoCodeEnabled] != "false", // 默认启用
 		PasswordResetEnabled:                   emailVerifyEnabled && settings[domain.SettingKeyPasswordResetEnabled] == "true",
 		FrontendURL:                            settings[domain.SettingKeyFrontendURL],
+		FrontendURLAllowlist:                   frontendURLAllowlist,
 		InvitationCodeEnabled:                  settings[domain.SettingKeyInvitationCodeEnabled] == "true",
 		TotpEnabled:                            settings[domain.SettingKeyTotpEnabled] == "true",
 		PasskeyEnabled:                         s.passkeySettingEnabled(settings),

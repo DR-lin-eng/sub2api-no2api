@@ -97,6 +97,8 @@ server:
   # 用于生成邮件中的外部链接（例如：重置密码链接）的前端基础地址
   # Example: "https://example.com"
   frontend_url: ""
+  # Optional extra frontends allowed to receive password-reset links based on an exact Origin match.
+  frontend_url_allowlist: []
   # Additional approved HTTPS origins for the administrator frontend asset selector.
   # 附加的静态资源域名，必须为可信 HTTPS 根地址。后台开关默认关闭。
   frontend_asset_origins: []

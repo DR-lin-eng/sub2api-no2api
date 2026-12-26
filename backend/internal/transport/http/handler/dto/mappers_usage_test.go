@@ -300,6 +300,27 @@ func TestUsageLogReasoningEffortShowsRequestedAndAdminUpstream(t *testing.T) {
 	require.Nil(t, UsageLogFromServiceAdmin(unchanged).UpstreamReasoningEffort)
 }
 
+func TestUsageLogReasoningEffortPreservesPersistent(t *testing.T) {
+	t.Parallel()
+
+	persistent := "persistent"
+	log := &service.UsageLog{RequestID: "req_persistent", Model: "gpt-6.3-astra", ReasoningEffort: &persistent}
+	user := UsageLogFromService(log)
+	admin := UsageLogFromServiceAdmin(log)
+	require.Equal(t, &persistent, user.ReasoningEffort)
+	require.Equal(t, &persistent, admin.ReasoningEffort)
+	require.Nil(t, admin.UpstreamReasoningEffort)
+	log.RequestedReasoningEffort = &persistent
+	high := "high"
+	log.ReasoningEffort = &high
+	require.Equal(t, &persistent, UsageLogFromService(log).ReasoningEffort)
+	require.Equal(t, &high, UsageLogFromServiceAdmin(log).UpstreamReasoningEffort)
+	xhigh, alias := "xhigh", "X-High"
+	log.ReasoningEffort = &xhigh
+	log.RequestedReasoningEffort = &alias
+	require.Nil(t, UsageLogFromServiceAdmin(log).UpstreamReasoningEffort)
+}
+
 func TestUsageLogFromService_PreservesNativeCompaction(t *testing.T) {
 	t.Parallel()
 

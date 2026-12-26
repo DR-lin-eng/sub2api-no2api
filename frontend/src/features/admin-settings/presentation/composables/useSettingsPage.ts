@@ -74,6 +74,7 @@ export function useSettingsPage() {
   const loadErrorMessage = ref("");
   const saving = ref(false);
   const form = reactive(createSettingsForm(localText));
+  let savedResetFrontends: string[] = [];
   let savedAssets: FrontendAssetSettings | undefined;
 
   const claudePrompt = useSettingsClaudePromptBlocks(form, t);
@@ -137,6 +138,8 @@ export function useSettingsPage() {
     try {
       const settings = await getSettings();
       savedAssets = settings.frontend_assets;
+      savedResetFrontends = [...(settings.frontend_url_allowlist ?? [])];
+      form.frontend_url_allowlist = [...savedResetFrontends];
       hydrateSettingsFormFromResponse({
         settings,
         form,
@@ -244,6 +247,10 @@ export function useSettingsPage() {
         authSourceDefaults: registrationDefaults.authSourceDefaults,
       });
 
+      const resetFrontends = form.frontend_url_allowlist;
+      if (JSON.stringify(resetFrontends) === JSON.stringify(savedResetFrontends)) {
+        delete payload.frontend_url_allowlist;
+      }
       const submitted = securityKeys.map(key => [key, form[key]] as const);
       for (const [key, value] of submitted) {
         if (!savedSecurity.has(key) || savedSecurity.get(key) === value) delete payload[key];
@@ -251,6 +258,8 @@ export function useSettingsPage() {
       const updated = await settingsStepUp.run(() => updateSettings(payload));
       const pending = submitted.filter(([key, value]) => form[key] !== value)
         .map(([key]) => [key, form[key]] as const);
+      const pendingResetFrontends = form.frontend_url_allowlist !== resetFrontends ? form.frontend_url_allowlist : undefined;
+      savedResetFrontends = [...(updated.frontend_url_allowlist ?? [])];
       savedAssets = updated.frontend_assets ? { ...updated.frontend_assets } : undefined;
       applySettingsSaveResponse({
         form,
@@ -274,6 +283,7 @@ export function useSettingsPage() {
         savedSecurity.set(key, updated[key] ?? value);
       }
       for (const [key, value] of pending) form[key] = value;
+      form.frontend_url_allowlist = pendingResetFrontends ?? [...savedResetFrontends];
 
       const wsOk = webSearch.webSearchConfigLoaded.value
         ? await webSearch.saveWebSearchConfig()

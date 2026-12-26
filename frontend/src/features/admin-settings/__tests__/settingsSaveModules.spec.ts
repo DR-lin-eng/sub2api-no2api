@@ -5,7 +5,7 @@ import {
 } from "@/features/admin-settings/data/dtos/systemSettingsDtos";
 import { createSettingsForm } from "@/features/admin-settings/presentation/composables/settingsForm";
 import { buildSettingsSavePayload } from "@/features/admin-settings/presentation/composables/settingsSavePayload";
-import { prepareSettingsSave } from "@/features/admin-settings/presentation/composables/settingsSavePreparation";
+import { parseResetFrontends, prepareSettingsSave } from "@/features/admin-settings/presentation/composables/settingsSavePreparation";
 import { useSettingsIdentityAccess } from "@/features/admin-settings/presentation/composables/useSettingsIdentityAccess";
 
 function createForm() {
@@ -24,6 +24,12 @@ function findDuplicateSubscription(
 }
 
 describe("settings save preparation", () => {
+  it("keeps the order of reset frontends and reports malformed lines before saving", () => {
+    expect(parseResetFrontends([" https://portal.example/path/ ", "", "https://portal.example/path", "http://[::1]:3000"])).toEqual(["https://portal.example/path", "http://[::1]:3000"]);
+    for (const value of ["https://x?", "https://x#", "https://*.example", "https://@x", "https://x:0", "https://x:0123", "/relative", "https://x:99999", "http://a\\b"]) {
+      expect(parseResetFrontends(["https://a", "", value])).toBe(3);
+    }
+  });
   it("stops at the first validation error before later normalization", () => {
     const form = createForm();
     form.table_default_page_size = 4;

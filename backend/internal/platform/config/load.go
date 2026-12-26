@@ -88,6 +88,9 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	if origins := strings.TrimSpace(os.Getenv("SERVER_FRONTEND_ASSET_ORIGINS")); origins != "" {
 		cfg.Server.FrontendAssetOrigins = normalizeStringSlice(strings.Split(origins, ","))
 	}
+	if origins, present := os.LookupEnv("SERVER_FRONTEND_URL_ALLOWLIST"); present {
+		cfg.Server.FrontendURLAllowlist = normalizeStringSlice(strings.Split(origins, ","))
+	}
 	if trustedProxiesEnvConfigured {
 		cfg.Server.TrustedProxies = normalizeStringSlice(strings.Split(trustedProxiesEnv, ","))
 	}

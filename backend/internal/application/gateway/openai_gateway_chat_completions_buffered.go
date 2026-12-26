@@ -54,13 +54,14 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	if strings.TrimSpace(finalResponse.Status) == "failed" {
 		payload := []byte(failedFrame)
 		markOpenAICyberPolicyEvent(c, payload, http.StatusOK, &usage)
+		safeguard := markCompatSafeguard(c, account, payload, &usage, originalModel, billingModel, upstreamModel)
 		if policyErr, handled := writeOpenAIUpstreamPolicyErrorForEndpoint(c, http.StatusOK, payload); handled {
 			return nil, policyErr
 		}
 
 		message := openAICompatFailedResponseMessage(finalResponse)
-		accountBlocked := s.applyCompatStreamTerminalAccountError(c, account, payload, upstreamModel)
-		if openAIResponseFailureShouldFailover(payload, message) {
+		accountBlocked := !safeguard && s.applyCompatStreamTerminalAccountError(c, account, payload, upstreamModel)
+		if !safeguard && openAIResponseFailureShouldFailover(payload, message) {
 			return nil, s.compatStreamFailover(c, account, requestID, payload, message, resp.Header, accountBlocked)
 		}
 		// response.failed 到达在 HTTP 200 SSE 流上，无真实 HTTP 错误码；统一走语义
@@ -95,6 +96,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	// When the terminal event has an empty output array, reconstruct from
 	// accumulated delta events so the client receives the full content.
 	acc.SupplementResponseOutput(finalResponse)
+	gatewayprotocol.MarkOpenAIResponsesStructRefusal(c, finalResponse, requestID)
 
 	chatResp := apicompat.ResponsesToChatCompletions(finalResponse, originalModel)
 

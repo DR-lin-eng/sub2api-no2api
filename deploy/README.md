@@ -74,6 +74,12 @@ Linux、macOS 和 FreeBSD 单实例可设置 `SERVER_GRACEFUL_RELOAD_ENABLED=tru
 
 管理端的前端加速默认关闭。两个文档站均可同时托管应用文件，主站保留内嵌资源。额外静态来源由 `SERVER_FRONTEND_ASSET_ORIGINS` 指定，本地哈希下载可通过 `SERVER_LOCAL_ASSET_KIB_PER_SECOND` 和 `SERVER_LOCAL_ASSET_MAX_INFLIGHT` 设置单实例预算。参见[发布和验收指南](../docs/FRONTEND_STATIC_ACCELERATION_PLAN.md)。
 
+## 多域名密码重置
+
+在管理端「安全与认证」启用邮箱验证及密码重置后，可填写默认前端地址与备用地址，每行一个。仅填由本站控制并能处理重置请求的完整 HTTP(S) 地址，生产环境使用 HTTPS。允许子路径，同源的多个条目按顺序取第一个。只匹配浏览器 Origin 的协议、主机和端口。缺少或不匹配时使用默认地址。
+
+部署默认列表可使用 `server.frontend_url_allowlist` 或逗号分隔的 `SERVER_FRONTEND_URL_ALLOWLIST`。显式空环境变量覆盖 YAML。数据库中已保存的列表优先，保存空列表会停用全部备用地址。此项不改变跨域访问、静态资源、OAuth 或其他邮件的配置。混跑期间旧节点仍使用默认地址，应保留默认站点可用。
+
 ## 应用运行时防护
 
 [RASP](../docs/RASP.md) 默认仅观察。通过 `SECURITY_RASP_MODE` 或 `security.rasp.mode` 选择 `audit`、`block` 或 `off`，重启应用生效。Compose 更改环境变量后需重建应用容器。运维监控设置显示当前实例模式和规则计数。

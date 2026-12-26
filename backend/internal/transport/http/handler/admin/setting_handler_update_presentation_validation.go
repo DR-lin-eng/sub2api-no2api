@@ -51,6 +51,12 @@ func validatePresentationSettingsUpdate(c *gin.Context, prepared *preparedSettin
 			return false
 		}
 	}
+	frontendURLAllowlist, err := config.NormalizeFrontendURLAllowlist(req.FrontendURLAllowlist)
+	if err != nil {
+		response.BadRequest(c, "Frontend URL allowlist invalid: "+err.Error())
+		return false
+	}
+	req.FrontendURLAllowlist = frontendURLAllowlist
 
 	// 自定义菜单项验证
 	const (

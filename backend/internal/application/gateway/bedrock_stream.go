@@ -117,7 +117,8 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, nil
 			}
 			if ev.err != nil {
-				if strings.Contains(strings.ToLower(ev.err.Error()), domain.BedrockContentFilterMarker) {
+				msg := strings.ToLower(ev.err.Error())
+				if strings.Contains(msg, domain.BedrockContentFilterMarker) || strings.Contains(msg, "guardrail intervened") || strings.Contains(msg, "blocked by guardrail") {
 					gatewayprotocol.MarkClaudeSafeguardError(c, account.Platform, http.StatusBadRequest, []byte(ev.err.Error()), usage)
 				}
 				if clientDisconnected {
@@ -146,10 +147,12 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 
 			// 解析 SSE 事件数据提取 usage
 			s.parseSSEUsagePassthrough(string(sseData), usage)
-			gatewayprotocol.MarkClaudeRefusalPayload(c, account.Platform, sseData, usage)
-
-			// 确定 SSE event type
 			eventType := gjson.GetBytes(sseData, "type").String()
+			if eventType == "error" {
+				gatewayprotocol.MarkClaudeSafeguardError(c, account.Platform, http.StatusOK, sseData, usage)
+			} else {
+				gatewayprotocol.MarkClaudeRefusalPayload(c, account.Platform, sseData, usage)
+			}
 
 			// 写入标准 SSE 格式
 			if !clientDisconnected {

@@ -52,6 +52,7 @@ func (s *OpenAIGatewayService) handleOpenAINonStreamingFailureEnvelope(
 	if policyErr, handled := writeOpenAIUpstreamPolicyError(c, resp.StatusCode, failurePayload); handled {
 		return policyErr
 	}
+	markClaudeStreamFailure(c, account, "response.failed", failurePayload, "", appscheduler.FirstRequestedModel(canonicalModel))
 	message := extractOpenAISSEErrorMessage(failurePayload)
 	if message == "" {
 		message = "Upstream response failed"

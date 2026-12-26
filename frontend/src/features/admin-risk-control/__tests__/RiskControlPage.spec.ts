@@ -592,10 +592,15 @@ describe('admin RiskControlView', () => {
     expect(wrapper.text()).not.toContain('ts-...runtime')
   })
 
-  it.each([['openai_safety', 'openaiSafety'], ['claude_safeguard', 'claudeSafeguard']])(
-    'shows separate prompt and rejection for %s', async (action, label) => {
+  it.each([
+    ['openai_safety', 'openaiSafety', 'post_upstream', 'bg-red-100'],
+    ['openai_safety', 'openaiSafety', 'risk_control_log_only', 'bg-pink-100'],
+    ['claude_safeguard', 'claudeSafeguard', 'cyber_log_only', 'bg-pink-100'],
+    ['image_safety', 'imageSafety', 'post_upstream', 'bg-pink-100'],
+  ])(
+    'shows separate prompt and rejection for %s (%s, %s)', async (action, label, mode, color) => {
       listLogs.mockResolvedValueOnce({
-        items: [{ id: 19, action, input_excerpt: 'latest prompt', error: 'upstream rejection',
+        items: [{ id: 19, action, mode, input_excerpt: 'latest prompt', error: 'upstream rejection',
           highest_category: 'example', highest_score: 1, created_at: '2026-12-19T00:00:00Z' }],
         total: 1, page: 1, page_size: 20, pages: 1,
       })
@@ -607,6 +612,7 @@ describe('admin RiskControlView', () => {
       })
       await flushPromises()
       expect(wrapper.text()).toContain('admin.riskControl.action.' + label)
+      expect(wrapper.findAll('.' + color).some(node => node.text().includes('admin.riskControl.action.' + label))).toBe(true)
       await wrapper.get('button[title="latest prompt"]').trigger('click')
       expect(wrapper.get('[data-test="input-detail-upstream-error"]').text()).toContain('upstream rejection')
       expect(wrapper.get('pre').text()).toBe('latest prompt')

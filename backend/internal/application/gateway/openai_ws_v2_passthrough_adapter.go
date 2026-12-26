@@ -199,6 +199,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	// 因此使用 atomic.Pointer[string] 在 filter（runClientToUpstream
 	// goroutine）和 OnTurnComplete / final result（runUpstreamToClient
 	// goroutine）之间同步当前 turn 的 usage metadata。
+	firstRequestedReasoningEffort = resolvedWSRequestedEffort(originalFirstMessage, capturedSessionModel, firstRequestedReasoningEffort)
 	usageMeta.initFromFirstFrame(firstClientMessage, capturedSessionModel, firstRequestedReasoningEffort)
 	promptCacheKey := strings.TrimSpace(gjson.GetBytes(firstClientMessage, "prompt_cache_key").String())
 
@@ -479,6 +480,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				s.notifyOpenAIUsageActivity(account)
 			}
 			var frameRequestedReasoningEffort *string
+			var frameReasoningPolicyInput []byte
 			if isResponseCreate {
 				// Route a repeated composite alias before model-scoped policies run,
 				// matching the first frame the handler already rewrote.
@@ -502,6 +504,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					}
 					payload = replayPayload
 				}
+				frameReasoningPolicyInput = payload
 				next, requestedEffort, policyErr := applyOpenAIWSReasoningEffortPolicy(payload, hooks)
 				if policyErr != nil {
 					return payload, nil, openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, policyErr.Error(), policyErr)
@@ -633,6 +636,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					out = prepared
 				}
 				responseTurnState.Store(nil)
+				frameRequestedReasoningEffort = resolvedWSRequestedEffort(frameReasoningPolicyInput, model, frameRequestedReasoningEffort)
 				usageMeta.updateFromResponseCreate(out, model, requestModelForThisFrame, frameRequestedReasoningEffort)
 				if account.IsOpenAI() {
 					toolHistory.begin(clientPayload, requestModelForThisFrame)
@@ -820,7 +824,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 						responseTurnState.Store(&captured)
 					}
 				}
-				if eventType == "response.incomplete" {
+				if eventType == "response.incomplete" || gatewayprotocol.IsOpenAIRefusalStreamEvent(eventType, payload) {
 					gatewayprotocol.MarkOpenAIUpstreamSafetyEvent(c, 200, payload, "")
 				}
 				if eventType == "error" || eventType == "response.failed" {

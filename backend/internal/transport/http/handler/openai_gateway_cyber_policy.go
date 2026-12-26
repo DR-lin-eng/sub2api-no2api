@@ -463,17 +463,30 @@ func (h *OpenAIGatewayHandler) recordOpenAISafetyIfMarked(c *gin.Context, apiKey
 	if cmSvc == nil {
 		return
 	}
+	requestCtx := context.Background()
+	if c.Request != nil {
+		requestCtx = c.Request.Context()
+	}
+	routeModel := model
 	model = clientRequestedModel(c, model)
 	requestID := c.Writer.Header().Get("X-Request-Id")
 	inboundEndpoint := GetInboundEndpoint(c)
+	upstreamModel := strings.TrimSpace(c.GetString(ops.OpsUpstreamModelKey))
+	if upstreamModel == "" && account != nil {
+		upstreamModel = account.GetMappedModel(routeModel)
+	}
+	imageGeneration := gatewaycore.IsExplicitImageGenerationIntent(inboundEndpoint, model, requestBody)
 	promptExcerpt := content.ExtractPostModerationAuditText(
 		content.InferContentModerationProtocol(inboundEndpoint, requestBody),
 		requestBody,
 	)
 	in := content.OpenAISafetyRecordInput{
 		RequestID:         requestID,
+		LogOnly:           h.gatewayService.CyberPolicyLogOnly(requestCtx, apiKey),
 		Endpoint:          inboundEndpoint,
 		Model:             model,
+		UpstreamModel:     upstreamModel,
+		IsImageGeneration: imageGeneration,
 		Prompt:            promptExcerpt,
 		Category:          mark.Category,
 		UpstreamStatus:    mark.UpstreamStatus,
@@ -484,9 +497,13 @@ func (h *OpenAIGatewayHandler) recordOpenAISafetyIfMarked(c *gin.Context, apiKey
 		UpstreamRequestID: mark.UpstreamRequestID,
 	}
 	if apiKey != nil {
+		in.UserID = apiKey.UserID
 		in.APIKeyID = apiKey.ID
 		in.APIKeyName = apiKey.Name
-		in.GroupID = apiKey.GroupID
+		if apiKey.GroupID != nil {
+			gid := *apiKey.GroupID
+			in.GroupID = &gid
+		}
 		if apiKey.User != nil {
 			in.UserID = apiKey.User.ID
 			in.UserEmail = apiKey.User.Email
@@ -498,5 +515,5 @@ func (h *OpenAIGatewayHandler) recordOpenAISafetyIfMarked(c *gin.Context, apiKey
 	if account != nil {
 		in.Provider = account.Platform
 	}
-	cmSvc.RecordOpenAISafetyEvent(c.Request.Context(), in)
+	cmSvc.SubmitOpenAISafetyEvent(requestCtx, in)
 }
