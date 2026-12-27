@@ -1,0 +1,810 @@
+{
+  "schema_version": 1,
+  "project_baseline": "6f5de4fbc278d0b599cafcec5daaab560a251d02",
+  "upstream_base": "c14f577e87fa1fcea28d9b4c1a88f17658d03ae6",
+  "upstream_head": "efc24fdc0bc22376cb0c5652960c4637269155b9",
+  "upstream_commit_count": 56,
+  "upstream_first_parent_count": 22,
+  "upstream_range_diff_sha256": "e131dc921f312b9e9fc9855692c91d4b3cecc63ab58391ae576202b8ab50cd8a",
+  "range_diff_args": [
+    "--no-ext-diff",
+    "--no-color",
+    "--abbrev=10"
+  ],
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261226/UPSTREAM_PRS.json",
+      "sha256": "8e48cac887e77f6c2471f554c6f1b8abc24c6bb7db4529f7068021ad27e367ff"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261225/UPSTREAM_PRS.json",
+      "sha256": "420a7e1ca2f98ef747c26707e3590d64f3efddd9b7d446155e5904ef18d6f211"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261112/UPSTREAM_PRS.json",
+      "sha256": "1597dea10b1d9361a8d49f59bfafee7a981968100d579ad8f7fddf9386386efa"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 6626,
+      "merge_sha": "63dc24b5e8a736279d60c8270b763c3e733c9688",
+      "diff_sha256": "53e08cb257c65387f8dc5ec073c6fdcb37920a72ace6ab4906e7948c79527b4a",
+      "scope": "none 作为显式映射来源",
+      "current_owners": [
+        "backend/internal/application/gateway/cn_reasoning_policy.go",
+        "backend/internal/application/gateway/openai_reasoning_effort_policy.go",
+        "backend/internal/transport/http/handler/composite_pool_policies.go",
+        "backend/internal/transport/http/handler/composite_platform.go",
+        "frontend/src/features/admin-groups/presentation/groupsReasoningEffort.ts"
+      ],
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "仅 #8309 依赖的范围，字段或对应测试变化时复核。"
+    },
+    {
+      "pr": 6726,
+      "merge_sha": "dc46daa690d8a9bfb3718772a7b6b29909ce3a24",
+      "diff_sha256": "e87db072ae570f1e3ff42296ddef262593ca6bffe7289035471bf7b724fb8a47",
+      "scope": "目标 deny 及原始请求诊断",
+      "current_owners": [
+        "backend/internal/application/gateway/cn_reasoning_policy.go",
+        "backend/internal/application/gateway/openai_reasoning_effort_policy.go",
+        "backend/internal/transport/http/handler/composite_pool_policies.go",
+        "backend/internal/transport/http/handler/composite_platform.go",
+        "frontend/src/features/admin-groups/presentation/groupsReasoningEffort.ts"
+      ],
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "仅 #8309 依赖的范围，字段或对应测试变化时复核。"
+    },
+    {
+      "pr": 8161,
+      "merge_sha": "5fe13c3c48e13472d1c474d1d2a4ed34c2501583",
+      "diff_sha256": "9889f8b227f83f9b7cc83ce7f846fd5aca2b6c93c3cb85ecadf7573336034131",
+      "scope": "Messages 省略档位与显式值边界",
+      "current_owners": [
+        "backend/internal/application/gateway/cn_reasoning_policy.go",
+        "backend/internal/application/gateway/openai_reasoning_effort_policy.go",
+        "backend/internal/transport/http/handler/composite_pool_policies.go",
+        "backend/internal/transport/http/handler/composite_platform.go",
+        "frontend/src/features/admin-groups/presentation/groupsReasoningEffort.ts"
+      ],
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "仅 #8309 依赖的范围，字段或对应测试变化时复核。"
+    }
+  ],
+  "counts": {
+    "adapted-reused": 5,
+    "adapted": 11,
+    "adapted-optimized": 4,
+    "reused": 1,
+    "retained-policy": 1
+  },
+  "entries": [
+    {
+      "pr": 9413,
+      "merge_sha": "ef6ec3cc089189a77fa03e890f16e723d845aeea",
+      "title": "Merge pull request #9413 from LagrangeQ/fix/multipart-quoted-filename",
+      "diff_sha256": "f465e052ab0dec3c35f1c36d0f995cda8ba49f4820d018e4adff381056375372",
+      "files": [
+        "backend/internal/pkg/requestmodel/conflict.go",
+        "backend/internal/pkg/requestmodel/conflict_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/shared/requestmodel/conflict.go"
+      ],
+      "decision": "沿用 #9659 的引号与转义解析，只补 MIME 参数前的 Unicode 空白。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、multipart 参数、文件名或 Go MIME 解析变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9729,
+      "merge_sha": "1486a39dde25ec95f89a3b7521504e0ba958d9f7",
+      "title": "Merge pull request #9729 from ryanchou1994/fix/recharge-half-cent-rounding",
+      "diff_sha256": "3c2aecf234251b8a0e3d77a43eba581a8fabef56c110aa5bb88785655fb307ab",
+      "files": [
+        "frontend/src/utils/__tests__/rechargeBonus.spec.ts",
+        "frontend/src/utils/rechargeBonus.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/billing/rechargeBonus.ts"
+      ],
+      "decision": "充值预览正负半分远离零，先规范折扣补数，服务端订单仍为准。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、计价精度、货币位数或折扣公式变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9724,
+      "merge_sha": "618f0a7724298f86031360cf55137026ddc4f4d8",
+      "title": "Merge pull request #9724 from feitianbubu/fix/claude-code-background-state-classifier",
+      "diff_sha256": "1f2d66f223586c3924bca5c457c520d733f8e2a93c9672b9df17f140d62ceb2d",
+      "files": [
+        "backend/internal/service/claude_code_validator.go",
+        "backend/internal/service/claude_code_validator_test.go",
+        "backend/internal/service/testdata/background_state_system_prompt.txt"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/claude_code_validator.go"
+      ],
+      "decision": "识别后台状态分类提示，保留 UA、必要头和元数据校验。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、官方分类结构、长度或鉴别条件变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9727,
+      "merge_sha": "56a5d599acf9a9e5e8a0e749bbeba2916a8805c0",
+      "title": "Merge pull request #9727 from twobirdsfly/fix/clearable-account-number-inputs",
+      "diff_sha256": "c8764244a3569c18c0e284cee285301d6f11ee53da13d2ae12bd9e4e866e8a26",
+      "files": [
+        "frontend/src/components/account/BulkEditAccountModal.vue",
+        "frontend/src/components/account/CreateAccountModal.vue",
+        "frontend/src/components/account/EditAccountModal.vue",
+        "frontend/src/components/account/__tests__/BulkEditAccountModal.spec.ts",
+        "frontend/src/utils/__tests__/numberInput.spec.ts",
+        "frontend/src/utils/numberInput.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-accounts/presentation/accountNumberFields.ts",
+        "frontend/src/features/admin-accounts/presentation/accountEditUpdatePayload.ts",
+        "frontend/src/features/admin-accounts/presentation/accountBulkUpdatePayload.ts",
+        "frontend/src/core/utils/numberInput.ts"
+      ],
+      "decision": "创建、OAuth、单改和批改允许清空数值。提交时规范负载、并发、优先级和倍率，保留显式零倍率及已有初始值。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、表单或负载清除语义变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9713,
+      "merge_sha": "366d01eed5f76dc846c850e90656ea33b2d80c86",
+      "title": "Merge pull request #9713 from Anankke/fix/reauth-keep-account-settings",
+      "diff_sha256": "31947cf3b49dc44cac5daa614c2c9a990ecbc16afe59159634bb4d6b823995c5",
+      "files": [
+        "frontend/src/components/admin/account/ReAuthAccountModal.vue",
+        "frontend/src/components/admin/account/__tests__/ReAuthAccountModal.google.spec.ts"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "frontend/src/features/admin-accounts/presentation/widgets/AdminReAuthAccountDialog.vue",
+        "frontend/src/features/admin-accounts/presentation/widgets/ReAuthAccountDialog.vue"
+      ],
+      "decision": "两个 Google 重新授权入口使用已有凭据合并 API，清理缺失的 Antigravity 旧身份字段，不覆盖调度配置。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、授权持久化或身份字段变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9702,
+      "merge_sha": "126fb3f19f840e1fe1e9a30f2e2d0077b5246fca",
+      "title": "Merge pull request #9702 from Zhong-Zhang/feat/scoped-claude-reset-read",
+      "diff_sha256": "2b8af4b845e1ffd6dee57d70dfde2be61b405cd6c955eeb18d7dd067b736b65d",
+      "files": [
+        "backend/internal/handler/admin/custom_admin_key_claude_reset_test.go",
+        "backend/internal/handler/admin/custom_admin_key_statistics.go",
+        "backend/internal/pkg/adminaccess/catalog.go",
+        "backend/internal/pkg/adminaccess/catalog_statistics_test.go",
+        "backend/internal/server/routes/custom_admin_key_claude_reset_test.go",
+        "backend/internal/service/claude_reset_credits.go",
+        "backend/internal/service/custom_admin_key_claude_reset_test.go",
+        "docs/admin-api-keys.md",
+        "frontend/src/i18n/locales/en/adminAccessKeys.ts",
+        "frontend/src/i18n/locales/zh/adminAccessKeys.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/accounts/claude_reset_credits.go",
+        "backend/internal/transport/http/server/middleware/admin_auth.go",
+        "backend/internal/application/settings/admin_api_keys.go",
+        "frontend/src/features/admin-settings/presentation/composables/useSettingsAdminApiKeys.ts"
+      ],
+      "decision": "新增 admin.claude.resets.read 独立查询授权，沿用账号资源目录，读令牌前重查范围。仅此权限不能兑换。兼容原管理员授权。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、资源投影、权限、路由或令牌读取变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9711,
+      "merge_sha": "662c27c3db7489f6527cd567e05e6c75408f4a09",
+      "title": "Merge pull request #9711 from Anankke/fix/reasoning-summary-paragraphs",
+      "diff_sha256": "0a084e4fb1f32da86ad90a4c75ec60714ee7df86cc0ca376ad9cc495c78c2ffc",
+      "files": [
+        "backend/internal/pkg/apicompat/responses_reasoning.go",
+        "backend/internal/pkg/apicompat/responses_reasoning_content_test.go",
+        "backend/internal/pkg/apicompat/responses_to_anthropic.go",
+        "backend/internal/pkg/apicompat/responses_to_chatcompletions.go",
+        "backend/internal/service/openai_gateway_buffered_hosted_items.go",
+        "backend/internal/service/openai_gateway_buffered_stream_parity_test.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/shared/apicompat/responses_reasoning.go",
+        "backend/internal/shared/apicompat/responses_to_chatcompletions.go",
+        "backend/internal/shared/apicompat/responses_to_anthropic.go"
+      ],
+      "decision": "不同摘要段或条目按空白边界分段。流式、聚合和 JSON 复用常量大小状态，保留原始 reasoning_text 的分片。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、摘要索引、回退或流事件变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9716,
+      "merge_sha": "62317820fab309986b354103a4c2952e351661a2",
+      "title": "Merge pull request #9716 from erywim/fix/antigravity-gemini-claude-signature",
+      "diff_sha256": "1653699fdaecd958f53f1e9da34548e268606138016fa35a4b20af8a9b5d90eb",
+      "files": [
+        "backend/internal/handler/gemini_v1beta_handler.go",
+        "backend/internal/handler/gemini_v1beta_signature_test.go",
+        "backend/internal/service/antigravity_gateway_gemini.go",
+        "backend/internal/service/antigravity_gateway_gemini_signature_test.go",
+        "backend/internal/service/gemini_messages_compat_service.go",
+        "backend/internal/service/gemini_messages_compat_service_test.go",
+        "backend/internal/service/gemini_native_signature_cleaner.go",
+        "backend/internal/service/gemini_native_signature_cleaner_test.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/transport/http/handler/gemini_v1beta_handler.go",
+        "backend/internal/application/upstream/antigravity/antigravity_gateway_gemini.go",
+        "backend/internal/application/upstream/gemini/gemini_native_forward.go"
+      ],
+      "decision": "按最终模型决定 Gemini 签名处理。Claude 保留原签名。跨账号尝试复用原请求和惰性清理副本，回退模型重新判断。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、模型映射、粘性切换或回退签名规则变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9301,
+      "merge_sha": "41a00d2179e2c8d98f790694767beaae8fb825ec",
+      "title": "Merge pull request #9301 from yichen11818/fix/responses-preserve-custom-reasoning-content",
+      "diff_sha256": "71a3fbeb56a9e7338e5a30a8f72af0393ae9074398f664b310badafb4dd86b00",
+      "files": [
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_gateway_request_body.go",
+        "backend/internal/service/openai_gateway_request_body_reasoning_test.go",
+        "backend/internal/service/openai_responses_rejected_field_retry_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_oauth_replay_history.go",
+        "backend/internal/application/gateway/openai_responses_rejected_field_retry.go",
+        "backend/internal/application/gateway/openai_gateway_forward.go"
+      ],
+      "decision": "HTTP 与 WS 自定义中继保留推理正文，官方目标沿用出站清理。明确数组上限为零的错误走已有受限重试。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、官方端点识别、WS 逐轮投影或字段拒绝变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9735,
+      "merge_sha": "390e9c4c569e2615a2b585a21fc88ded19532fed",
+      "title": "Merge pull request #9735 from Anankke/fix/stream-error-event",
+      "diff_sha256": "db2d6a7c2110308e5d48a42164773becfe4c9292b81932308c0449cb02adc4be",
+      "files": [
+        "backend/internal/handler/content_moderation_account_gate_test.go",
+        "backend/internal/handler/gateway_compat_stream_usage_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_error_fallback_test.go",
+        "backend/internal/handler/gateway_openai_queue_ping_test.go",
+        "backend/internal/handler/ops_error_logger.go",
+        "backend/internal/handler/stream_error_event_test.go",
+        "backend/internal/service/gateway_forward.go",
+        "backend/internal/service/gateway_upstream_response_sse_test.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/transport/http/handler/gateway_stream_error.go",
+        "backend/internal/transport/http/handler/ops_error_logger.go",
+        "backend/internal/application/gateway/gateway_forward.go"
+      ],
+      "decision": "Messages 启流后发命名 error 事件，正确转义控制字符。按完整帧判重，复用 Ops 标记，仅记事件名前缀。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、SSE 分帧、预检、心跳或错误记账变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9733,
+      "merge_sha": "5675593aae7e0921ff0707a94f6f56f0a63d1c5c",
+      "title": "Merge pull request #9733 from Anankke/fix/messages-read-failover",
+      "diff_sha256": "09cb1975733a218a55b74e14263b4d9f6a62790d77692c907b840cfdcc1474cd",
+      "files": [
+        "backend/internal/handler/openai_chat_stream_read_failover_test.go",
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_gateway_compat_buffered_read_failover_test.go",
+        "backend/internal/service/openai_gateway_messages.go",
+        "backend/internal/service/openai_gateway_messages_pre_content_test.go",
+        "backend/internal/service/openai_stream_read_failover_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_messages.go",
+        "backend/internal/application/gateway/openai_stream_read_error.go",
+        "backend/internal/application/gateway/openai_gateway_chat_completions_buffered.go"
+      ],
+      "decision": "聚合和流式 Messages 在输出前识别读故障，按出站模型复用 Chat 的故障分类和临时停调，心跳不作模型输出。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、流读取、取消、已输出或停调范围变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9708,
+      "merge_sha": "d1370ac6ec9884ddae11b9f390492531811e74b7",
+      "title": "Merge pull request #9708 from r266-tech/fix/openai-account-bound-history-retry",
+      "diff_sha256": "a2e9fd3685410d4d5a61baa8836b16fa6ebefbbdf942016c5ee2717faf86d795",
+      "files": [
+        "backend/internal/service/openai_account_bound_history.go",
+        "backend/internal/service/openai_account_bound_history_test.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_gateway_passthrough.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_account_bound_history.go",
+        "backend/internal/application/gateway/openai_gateway_forward_http.go",
+        "backend/internal/application/gateway/openai_gateway_passthrough.go"
+      ],
+      "decision": "对完整 400 校验账号绑定历史的消息前缀，原账号至多补发一次自包含正文。保留工具关联，拒绝跨文件、会话、容器等引用，不写失效密文缓存。透传仍脱敏。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、错误格式、原账号引用、已用量或重试边界变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9720,
+      "merge_sha": "52f1f86df903bbf94842830fa3e0a7137495cd91",
+      "title": "Merge pull request #9720 from erywim/fix/grok-remote-compaction-v2",
+      "diff_sha256": "4514487aa24ee6f270b0642bdbd7805662463128f3f41e9c7ff4c68bfaabb9ad",
+      "files": [
+        "backend/internal/service/openai_compact_stream_bridge.go",
+        "backend/internal/service/openai_gateway_grok.go",
+        "backend/internal/service/openai_gateway_grok_cache.go",
+        "backend/internal/service/openai_gateway_grok_compact.go",
+        "backend/internal/service/openai_gateway_grok_compact_test.go",
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_gateway_upstream_errors.go",
+        "backend/internal/service/openai_upstream_client_error.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_grok.go",
+        "backend/internal/application/gateway/openai_gateway_grok_compact.go",
+        "backend/internal/application/gateway/openai_gateway_response_handling.go"
+      ],
+      "decision": "Grok 支持远端压缩 v2。内部非流式请求隔离缓存和工具，JSON 与 SSE 上游均转换为压缩项。复用受控心跳、错误和下一轮还原。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、压缩触发、上游终态、缓存或流式桥变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 8809,
+      "merge_sha": "49f25c4f010b9f7cf7ca62de9949c613fc12d3f6",
+      "title": "Merge pull request #8809 from Anankke/feat/chat-bridge-thinking-replay",
+      "diff_sha256": "4575a88432f6fa0999be36de0db99bad8c0fc7c9ba23129d11c908bc036ced2c",
+      "files": [
+        "backend/internal/pkg/apicompat/anthropic_to_responses_response.go",
+        "backend/internal/pkg/apicompat/chatcompletions_reasoning_details_test.go",
+        "backend/internal/pkg/apicompat/chatcompletions_to_responses.go",
+        "backend/internal/pkg/apicompat/responses_to_anthropic_request.go",
+        "backend/internal/pkg/apicompat/responses_to_chatcompletions.go",
+        "backend/internal/pkg/apicompat/types.go",
+        "backend/internal/service/gateway_forward_as_chat_completions.go",
+        "backend/internal/service/gateway_forward_as_chat_completions_reasoning_details_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/shared/apicompat/chat_reasoning_details.go",
+        "backend/internal/shared/apicompat/anthropic_thinking_wire.go",
+        "backend/internal/application/gateway/gateway_forward_as_chat_completions.go"
+      ],
+      "decision": "Chat 与 Claude 桥仅对支持签名的目标传递 reasoning_details，复用有界签名解码、碎片收集及单次字节区间删除。拒绝签名时只允许一次恢复。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、签名模型、封装、工具名还原或重试条件变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9389,
+      "merge_sha": "9ff443cb3af8d850a14be0d6e314e277cdfbd5bf",
+      "title": "Merge pull request #9389 from r266-tech/feat/openai-request-filtered-failover",
+      "diff_sha256": "edd0c10c3f29db87bbdc6ad3a77f38d7cc731ea7651aff0adebf0463fb188b74",
+      "files": [
+        "backend/internal/config/config.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_request_filtered_test.go",
+        "backend/internal/service/openai_gateway_forward.go",
+        "backend/internal/service/openai_gateway_upstream_errors.go",
+        "backend/internal/service/openai_request_filtered.go",
+        "backend/internal/service/openai_request_filtered_test.go",
+        "deploy/config.example.yaml"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_request_filtered.go",
+        "backend/internal/application/gateway/openai_gateway_forward_http.go",
+        "backend/internal/transport/http/handler/openai_gateway_responses.go",
+        "deploy/config.example.yaml"
+      ],
+      "decision": "默认关闭。仅显式信任的 HTTPS 渠道、同组 API Key 池和无状态纯文本允许一次跨主机尝试。复核实际账号、模型、并发和授权，不重定向，不改粘性，不重试内容审核。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、渠道信号、重定向、最终准入或重放安全条件变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9744,
+      "merge_sha": "ee371269b49f2eca433a19540b790e6607729a1a",
+      "title": "Merge pull request #9744 from r266-tech/fix/usage-image-size-8k-9741",
+      "diff_sha256": "0535d87417bb89bb623372910a9cea32f11f38f0f61821e798ef4e06e04912f2",
+      "files": [
+        "backend/internal/repository/migrations_schema_integration_test.go",
+        "backend/migrations/254_allow_8k_image_usage.sql"
+      ],
+      "status": "reused",
+      "current_owners": [
+        "backend/migrations/391_image_price_8k.sql",
+        "backend/internal/domain/image_billing_size.go"
+      ],
+      "decision": "已有迁移 391 支持 8K，实库事务写入复核。保留视频和 mixed，避免重复变更大表及迁移编号冲突。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、用量约束、升级序列或分辨率枚举变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9743,
+      "merge_sha": "c449ae39a87ca4b304719489ed8dbc9e0cde2926",
+      "title": "Merge pull request #9743 from Richyyyyyyyyy/fix/responses-messages-refusals",
+      "diff_sha256": "56433d81c1d5ce47578ae3570c8448603593bb016f319fff290f2a2ae803f5b4",
+      "files": [
+        "backend/internal/pkg/apicompat/responses_to_anthropic.go",
+        "backend/internal/pkg/apicompat/responses_to_anthropic_refusal_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/shared/apicompat/responses_to_anthropic.go",
+        "backend/internal/application/gateway/openai_gateway_messages.go"
+      ],
+      "decision": "Responses 的拒绝正文和 content_filter 映射为 Messages refusal，支持分片、仅 done、仅终态及无说明拒绝，不重复正文。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、拒绝标志、终态或可见输出检查变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9740,
+      "merge_sha": "5562c0772cb8e7fbe0dfe8f7a4a0b862cbcdc105",
+      "title": "Merge pull request #9740 from ali-upgrade/fix/admin-usage-error-race",
+      "diff_sha256": "96dba09040d6fed112a70141f2406444f3f8d6edbbf6e97ba0a0b7173416c18c",
+      "files": [
+        "frontend/src/views/admin/UsageView.vue",
+        "frontend/src/views/admin/__tests__/UsageView.spec.ts"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "frontend/src/features/admin-usage/presentation/pages/UsagePage.vue"
+      ],
+      "decision": "按请求序号隔离错误页成功、失败及加载状态，筛选变化和卸载使旧请求失效。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、筛选、分页或标签生命周期变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9658,
+      "merge_sha": "97961b43669befc1e4f8eb8771405adcc60d889c",
+      "title": "Merge pull request #9658 from qitanda/fix/ws-bridge-compaction-history",
+      "diff_sha256": "3f976d6b020a0e03f1601688bc6b4d9dddbf724e2eb92ce3cf2ff480ef7f08f7",
+      "files": [
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_http_bridge_history.go",
+        "backend/internal/service/openai_ws_http_bridge_history_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_http_bridge.go",
+        "backend/internal/application/gateway/openai_ws_http_bridge_history.go"
+      ],
+      "decision": "仅成功后消费压缩命令。普通续接和换号历史都从最后一个有效压缩项开始，保留随后的配置，缺结果时保留上下文。回收已释放字节预算。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、WS 续接、压缩窗口、历史限额或失败恢复变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": 9755,
+      "merge_sha": "7d3bf64afbb4ed3bb3974e16c0e6ec28e23f6f82",
+      "title": "Merge pull request #9755 from Wei-Shaw/fix/pre-release-high-audit-fixes",
+      "diff_sha256": "650536106a7a7794f0349ebdeff380d1b6cbe68c2c6888f697029e4b21b36985",
+      "files": [
+        "backend/internal/handler/composite_pool_attempt_policy.go",
+        "backend/internal/handler/gateway_claude_safeguard.go",
+        "backend/internal/handler/gateway_claude_safeguard_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/gateway_helper.go",
+        "backend/internal/handler/gateway_openai_queue_ping_test.go",
+        "backend/internal/handler/openai_chat_completions.go",
+        "backend/internal/handler/openai_chat_keepalive_failover_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/service/claude_safeguard.go",
+        "backend/internal/service/claude_safeguard_audit_test.go",
+        "backend/internal/service/content_moderation_openai_safety.go",
+        "backend/internal/service/gemini_offline_pricing_test.go",
+        "backend/internal/service/grok_response_model_audit_test.go",
+        "backend/internal/service/image_output_accounting.go",
+        "backend/internal/service/image_output_accounting_test.go",
+        "backend/internal/service/openai_gateway_buffered_hosted_items_test.go",
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_gateway_chat_completions_raw.go",
+        "backend/internal/service/openai_gateway_messages.go",
+        "backend/internal/service/openai_gateway_messages_chat_fallback.go",
+        "backend/internal/service/openai_gateway_passthrough.go",
+        "backend/internal/service/openai_gateway_response_handling.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback.go",
+        "backend/internal/service/openai_gateway_service.go",
+        "backend/internal/service/openai_gateway_stream_failed_message_test.go",
+        "backend/internal/service/openai_gateway_upstream_errors.go",
+        "backend/internal/service/openai_gateway_usage.go",
+        "backend/internal/service/openai_gateway_zero_image_billing_test.go",
+        "backend/internal/service/openai_ws_http_bridge.go",
+        "backend/internal/service/openai_ws_v2_passthrough_adapter.go",
+        "backend/internal/service/pricing_service.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/application/protocol/image_output_accounting.go",
+        "backend/internal/application/protocol/openai_safety.go",
+        "backend/internal/application/gateway/openai_compat_images.go",
+        "backend/internal/application/gateway/openai_turn_billing.go",
+        "backend/internal/application/gateway/openai_ws_v2_passthrough_adapter.go",
+        "backend/internal/transport/http/handler/gateway_safety.go",
+        "backend/internal/application/billing/pricing_antigravity_aliases.go"
+      ],
+      "decision": "区分未测张数、真实零图和图片 token。转换和 WS 逐轮统计，结构化排除预览，补 Gemini 档位价别名。排除非内容拒绝、失败尝试标记及图片误罚。沿用本地心跳计数和协议错误写回。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、图片计数与结算、别名、拒绝分类、尝试边界或心跳变化或对应测试回归时重开。",
+      "evidence": "README.md、图片统计与兼容转换测试、TestOpenAIWSPassthroughImagesAreSettledPerTurn 和 TestOpenAIWSTurnImagesDrain。"
+    },
+    {
+      "pr": 8309,
+      "merge_sha": "466cf3305907e96411d318239500d9431dd3670b",
+      "title": "Merge pull request #8309 from wucm667/fix/issue-8308-composite-reasoning-mapping",
+      "diff_sha256": "8d881eb7c0c960287619abb96f21b0c8e47eba5495a133ad005123c7a1af7654",
+      "files": [
+        "backend/internal/handler/composite_platform.go",
+        "backend/internal/handler/composite_platform_pool_test.go",
+        "backend/internal/handler/composite_platform_test.go",
+        "backend/internal/handler/composite_pool_cn_reasoning_policy_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/messages_effort_policy_test.go",
+        "backend/internal/handler/openai_chat_completions.go",
+        "backend/internal/handler/openai_chat_completions_reasoning_policy_test.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/server/routes/gateway_composite_pool_policy_test.go",
+        "backend/internal/service/gateway_upstream_request.go",
+        "backend/internal/service/openai_gateway_chat_completions_anthropic_native.go",
+        "backend/internal/service/openai_gateway_chat_completions_raw.go",
+        "backend/internal/service/openai_gateway_converted_reasoning_pricing_test.go",
+        "backend/internal/service/openai_gateway_messages.go",
+        "backend/internal/service/openai_gateway_messages_anthropic_native.go",
+        "backend/internal/service/openai_gateway_messages_anthropic_native_test.go",
+        "backend/internal/service/openai_gateway_messages_chat_fallback.go",
+        "backend/internal/service/openai_gateway_messages_cn_policy_test.go",
+        "backend/internal/service/openai_gateway_responses_anthropic_native.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback.go",
+        "backend/internal/service/openai_gateway_responses_chat_fallback_test.go",
+        "backend/internal/service/openai_reasoning_effort_policy.go",
+        "backend/internal/service/openai_reasoning_effort_policy_test.go"
+      ],
+      "status": "adapted",
+      "current_owners": [
+        "backend/internal/application/gateway/cn_reasoning_policy.go",
+        "backend/internal/application/gateway/openai_reasoning_effort_policy.go",
+        "backend/internal/transport/http/handler/composite_pool_policies.go",
+        "backend/internal/transport/http/handler/composite_platform.go",
+        "frontend/src/features/admin-groups/presentation/groupsReasoningEffort.ts"
+      ],
+      "decision": "组合分组按公开模型和原始显式值匹配一次，逐次选择平台，转换后根据目标模型复核上限。GLM 无合法档位时拒绝，支持 none 来源与 deny 目标。保留 Persistent、Gemini 与其他平台边界。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、组合路由、出站协议、档位映射或计费字段变化或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。"
+    },
+    {
+      "pr": null,
+      "merge_sha": "efc24fdc0bc22376cb0c5652960c4637269155b9",
+      "title": "chore: release v0.2.33",
+      "diff_sha256": "57cb351ef1d152a0276fdb24c8b9f27034027071841fac8bc0e13549e3f64a16",
+      "files": [
+        "backend/cmd/server/VERSION"
+      ],
+      "status": "retained-policy",
+      "current_owners": [
+        "backend/cmd/server/VERSION"
+      ],
+      "decision": "上游 v0.2.33 仅有版本文件，保留本项目独立发布编号。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "首父净补丁变化、版本策略变化或提交包含运行时代码或对应测试回归时重开。",
+      "evidence": "README.md 和当前实现目录下的回归测试。",
+      "runtime_capability": "not-applicable"
+    }
+  ],
+  "validation": {
+    "functional_commit": "453efe570685fa2040068fce68fd7bcd0013a21f",
+    "image": "sha256:20ea7e0be65e975e24190c16e3ed23428a40eb4fb1056cfefcf25ef6e89be72f",
+    "rollout": {
+      "phases": [
+        {
+          "name": "baseline",
+          "usage": 4,
+          "dedup": 4,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.984,
+          "cost": 0.016,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "mixed",
+          "usage": 13,
+          "dedup": 13,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.949,
+          "cost": 0.051,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "candidate",
+          "usage": 21,
+          "dedup": 21,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.917,
+          "cost": 0.083,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "history",
+          "usage": 27,
+          "dedup": 27,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.895,
+          "cost": 0.105,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "new-behaviors",
+          "usage": 35,
+          "dedup": 35,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.815,
+          "cost": 0.185,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "excluded-refusal",
+          "usage": 36,
+          "dedup": 36,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.811,
+          "cost": 0.189,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "rollback",
+          "usage": 40,
+          "dedup": 40,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.795,
+          "cost": 0.205,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        },
+        {
+          "name": "reapply",
+          "usage": 49,
+          "dedup": 49,
+          "pending": 0,
+          "dead": 0,
+          "balance": 9.76,
+          "cost": 0.24,
+          "bad_tokens": 0,
+          "migrations": 351,
+          "digest": "dc6f6c32caa1f92da642a4f5e29728b0",
+          "occupied_slots": 0
+        }
+      ],
+      "costs": [
+        {
+          "model": "claude-sonnet-5-6",
+          "requests": 4,
+          "min_cost": 0.003,
+          "max_cost": 0.003,
+          "cost": 0.012
+        },
+        {
+          "model": "gpt-5.4",
+          "requests": 39,
+          "min_cost": 0.004,
+          "max_cost": 0.004,
+          "cost": 0.156
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "requests": 2,
+          "min_cost": 0.012,
+          "max_cost": 0.012,
+          "cost": 0.024
+        },
+        {
+          "model": "public-astra",
+          "requests": 4,
+          "min_cost": 0.012,
+          "max_cost": 0.012,
+          "cost": 0.048
+        }
+      ],
+      "expected": 49
+    },
+    "additional_http_checks": {
+      "reset_in_scope_non_oauth": 400,
+      "reset_out_of_scope": 403,
+      "unrelated_account_read": 403,
+      "redeem": 403,
+      "none_to_deny_json": 403,
+      "none_to_deny_stream": 403,
+      "deny_forwarded_requests": 0,
+      "new_settlements": 0
+    }
+  }
+}
