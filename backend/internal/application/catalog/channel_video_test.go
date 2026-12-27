@@ -39,11 +39,17 @@ func TestChannelVideoRulesValidateNotesAndExactNames(t *testing.T) {
 	require.Nil(t, rules.Limits(domain.PlatformGrok, "Movie 2 Fast"))
 	require.Equal(t, map[string]any{"note": "说明"}, rules.Limits(platform, "movie 2 FAST"))
 	first := rules.Limits(platform, "clip")
-	first["file_types"].([]any)[0] = "audio"
-	first["max_files"].(map[string]any)["image"] = 42
+	firstTypes, ok := first["file_types"].([]any)
+	require.True(t, ok)
+	firstTypes[0] = "audio"
+	firstCounts, ok := first["max_files"].(map[string]any)
+	require.True(t, ok)
+	firstCounts["image"] = 42
 	second := rules.Limits(platform, "clip")
+	secondCounts, ok := second["max_files"].(map[string]any)
+	require.True(t, ok)
 	require.Equal(t, []any{"image", "video"}, second["file_types"])
-	require.Equal(t, float64(1), second["max_files"].(map[string]any)["image"])
+	require.Equal(t, float64(1), secondCounts["image"])
 }
 
 func TestChannelVideoRulesRespectGlobalLimits(t *testing.T) {
