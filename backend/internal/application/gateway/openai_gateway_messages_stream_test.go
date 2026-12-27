@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
@@ -150,4 +151,60 @@ func TestOpenAIMessagesAnthropicStreamLocalTTFTUsesCodexFirstEvent(t *testing.T)
 	require.NotNil(t, result.FirstTokenMs)
 	require.Less(t, *result.FirstTokenMs, 100,
 		"local TTFT should use the first Codex control event while client output stays staged")
+}
+
+func TestMessagesPreOutputReadFailureAndImages(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		for _, broken := range []bool{true, false} {
+			s := &OpenAIGatewayService{cfg: &config.Config{}}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+			payload := "data: " + `{"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"gpt-5.4","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]},{"type":"image_generation_call","id":"img","result":"AAA","size":"1024x1024"}],"usage":{"input_tokens":10,"output_tokens":3}}}` + "\n\n"
+			resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(payload))}
+			if broken {
+				resp.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
+			}
+			account := &domain.Account{ID: 1, Platform: domain.PlatformOpenAI}
+			var result *domain.OpenAIForwardResult
+			var err error
+			if stream {
+				result, err = s.handleAnthropicStreamingResponse(resp, c, account, "gpt-5.4", "gpt-5.4", "gpt-5.4", time.Now(), 0)
+			} else {
+				result, err = s.handleAnthropicBufferedStreamingResponse(resp, c, account, "gpt-5.4", "gpt-5.4", "gpt-5.4", time.Now())
+			}
+			if broken {
+				var failure *domain.UpstreamFailoverError
+				require.ErrorAs(t, err, &failure)
+				require.Equal(t, OpenAIUpstreamStreamReadErrorCode, failure.StreamReadErrorCode)
+				require.Empty(t, rec.Body.String())
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, 1, result.ImageCount)
+				require.Equal(t, []string{"1024x1024"}, result.ImageOutputSizes)
+			}
+		}
+	}
+}
+
+func TestChatBackedImageSettlement(t *testing.T) {
+	for _, stream := range []bool{true, false} {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		body := "data: " + `{"type":"response.output_item.done","item":{"type":"image_generation_call","id":"i1","result":"img"}}` + "\n\ndata: " + `{"type":"response.completed","response":{"model":"gpt-5.4","id":"r1","status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]},{"id":"i1","type":"image_generation_call","size":"1024x1024","result":"img"}],"usage":{"input_tokens":1,"output_tokens":4}}}` + "\n\n"
+		resp := &http.Response{Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
+		s := &OpenAIGatewayService{cfg: &config.Config{}}
+		account := &domain.Account{ID: 1, Platform: domain.PlatformOpenAI}
+		var result *domain.OpenAIForwardResult
+		var err error
+		if stream {
+			result, err = s.HandleChatStreamingResponse(resp, c, account, "gpt-5.4", "gpt-5.4", "gpt-5.4", time.Now(), 0)
+		} else {
+			result, err = s.handleChatBufferedStreamingResponse(resp, c, account, "gpt-5.4", "gpt-5.4", "gpt-5.4", time.Now())
+		}
+		require.NoError(t, err)
+		require.Equal(t, 1, result.ImageCount)
+		require.Equal(t, []string{"1024x1024"}, result.ImageOutputSizes)
+	}
 }

@@ -246,6 +246,13 @@ func (h *OpenAIGatewayHandler) handleFailoverExhausted(c *gin.Context, failoverE
 		h.handleFailoverExhaustedSimple(c, http.StatusBadGateway, streamStarted)
 		return
 	}
+	if failoverErr.Reason == gatewaycore.OpenAIRequestFilteredReason {
+		if !ops.IsResponseCommitted(c) {
+			ops.MarkResponseCommitted(c)
+			h.handleStreamingAwareErrorWithCode(c, 400, "invalid_request_error", "request_filtered", "Request filtered by the upstream gateway", streamStarted || c.Writer.Written(), false)
+		}
+		return
+	}
 	if failoverErr.Reason == gatewaycore.OpenAIWorkspaceIPDeniedReason {
 		ops.SetOpsUpstreamError(c, failoverErr.StatusCode, gatewaycore.OpenAIWorkspaceIPDeniedMessage, "")
 		copyFailoverRetryAfter(c, failoverErr.ResponseHeaders)

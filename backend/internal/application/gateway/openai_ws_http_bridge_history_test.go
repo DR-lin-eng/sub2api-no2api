@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -44,4 +45,24 @@ func TestOpenAIWSBridgeReplayCollectorRejectsTruncatedHistory(t *testing.T) {
 	collector.AddEvent("response.output_item.done", []byte(strings.ReplaceAll(string(call), `"call"`, `"second"`)))
 	require.True(t, collector.toolOverflow)
 	require.Empty(t, collector.Items())
+}
+
+func TestBridgeConsumesOnlyCompletedCompactionCommand(t *testing.T) {
+	var budget openAIWSBridgeHistoryBudget
+	require.True(t, budget.reserve(9000))
+	defer budget.reset()
+	input := []json.RawMessage{[]byte(`{"role":"user","content":"hi"}`), []byte(`{"type":"compaction_trigger"}`)}
+	next, alt, ok := budget.compact(input, input, nil)
+	require.False(t, ok)
+	require.Equal(t, input[:1], next)
+	require.Equal(t, next, alt)
+	output := []json.RawMessage{input[0], []byte(`{"type":"compaction","encrypted_content":"sealed"}`), []byte(`{"type":"configuration_update"}`)}
+	next, alt, ok = budget.compact(input, input, output)
+	require.True(t, ok)
+	require.Equal(t, output[1:], next)
+	require.Equal(t, next, alt)
+	require.Less(t, budget.bytes, int64(9000))
+	next[0] = nil
+	require.NotNil(t, alt[0])
+	require.NotNil(t, output[1])
 }

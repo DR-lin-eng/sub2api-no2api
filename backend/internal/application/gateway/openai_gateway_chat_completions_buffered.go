@@ -15,7 +15,6 @@ import (
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 
 	"github.com/gin-gonic/gin"
@@ -37,9 +36,10 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 
 	// The typed compatibility response omits the upstream error status.
 	var failedFrame string
-	finalResponse, usage, acc, err := s.readOpenAICompatBufferedTerminalForAccount(account, resp, "openai chat_completions buffered", requestID, &failedFrame, c)
+	var images compatImages
+	finalResponse, usage, acc, err := s.readCompatTerminalImages(account, resp, "openai chat_completions buffered", requestID, &failedFrame, &images, c)
 	if err != nil {
-		return nil, s.newOpenAICompatBufferedReadFailoverError(c, account, resp, requestID, err)
+		return nil, s.newOpenAICompatBufferedReadFailoverError(c, account, resp, requestID, err, upstreamModel)
 	}
 
 	if finalResponse == nil {
@@ -111,8 +111,9 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	c.JSON(http.StatusOK, chatResp)
 
 	return &domain.OpenAIForwardResult{
-		ResponseHeaders:               resp.Header,
-		RequestID:                     requestID,
+		ResponseHeaders: resp.Header,
+		RequestID:       requestID,
+		ImageCount:      images.BillableCount(), ImageOutputSizes: images.Sizes(),
 		Usage:                         usage,
 		Model:                         originalModel,
 		BillingModel:                  billingModel,
@@ -131,7 +132,7 @@ func (s *OpenAIGatewayService) newOpenAICompatBufferedReadFailoverError(
 	account *domain.Account,
 	resp *http.Response,
 	requestID string,
-	err error,
+	err error, upstreamModel string,
 ) error {
 	var readErr *openAICompatBufferedReadError
 	if !errors.As(err, &readErr) || readErr == nil || errors.Is(readErr.cause, bufio.ErrTooLong) {
@@ -144,27 +145,9 @@ func (s *OpenAIGatewayService) newOpenAICompatBufferedReadFailoverError(
 	if !shouldClassifyOpenAIUpstreamStreamReadError(readErr.cause, requestContext) {
 		return err
 	}
-	classifiedErr := newOpenAIUpstreamStreamReadError(readErr.cause)
-	code, message, ok := OpenAIUpstreamStreamReadErrorDetails(classifiedErr)
-	if !ok {
-		return err
-	}
-	payload, _ := jsonx.Marshal(gin.H{
-		"error": gin.H{
-			"type":    "upstream_error",
-			"code":    code,
-			"message": message,
-		},
-	})
-	var responseHeaders http.Header
+	var headers http.Header
 	if resp != nil {
-		responseHeaders = resp.Header
+		headers = resp.Header
 	}
-	failoverErr := s.newOpenAIStreamFailoverError(c, account, false, requestID, payload, message, responseHeaders)
-	// Keep the stable code in the replay envelope so exhausted failover and
-	// error-passthrough rules can still distinguish transport interruptions.
-	failoverErr.ResponseBody = payload
-	failoverErr.StreamReadErrorCode = code
-	failoverErr.ClientMessage = message
-	return failoverErr
+	return s.newOpenAIStreamReadFailoverError(c, account, headers, requestID, readErr.cause, upstreamModel)
 }

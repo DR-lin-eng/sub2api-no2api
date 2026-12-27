@@ -673,9 +673,11 @@ func (h *ConcurrencyHelper) waitForSlotWithPingTimeout(c *gin.Context, slotType 
 				c.Header("X-Accel-Buffering", "no")
 				*streamStarted = true
 			}
-			if _, err := fmt.Fprint(c.Writer, string(pingFormat)); err != nil {
+			n, err := fmt.Fprint(c.Writer, string(pingFormat))
+			if err != nil {
 				return nil, err
 			}
+			gatewaycore.RecordOpenAIStreamKeepaliveBytes(c, n)
 			flusher.Flush()
 
 		case <-timer.C:
@@ -803,9 +805,11 @@ func (h *ConcurrencyHelper) waitForPrioritySlotWithPing(ctx context.Context, c *
 				c.Header("X-Accel-Buffering", "no")
 				*streamStarted = true
 			}
-			if _, writeErr := fmt.Fprint(c.Writer, string(pingFormat)); writeErr != nil {
+			n, writeErr := fmt.Fprint(c.Writer, string(pingFormat))
+			if writeErr != nil {
 				return nil, writeErr
 			}
+			gatewaycore.RecordOpenAIStreamKeepaliveBytes(c, n)
 			flusher.Flush()
 		case <-timer.C:
 			acquired, acquireErr := tryAcquire()

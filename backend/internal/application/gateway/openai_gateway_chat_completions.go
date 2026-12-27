@@ -94,12 +94,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	logCodexCLIOnlyDetection(ctx, c, account, gatewayprotocol.GetAPIKeyIDFromContext(c), restrictionResult, body)
 	if restrictionResult.Enabled && !restrictionResult.Matched {
 		ops.MarkOpsClientBusinessLimited(c, domain.OpsClientBusinessLimitedReasonLocalPolicyDenied)
-		c.JSON(http.StatusForbidden, gin.H{
-			"error": gin.H{
-				"type":    "forbidden_error",
-				"message": "This account only allows Codex official clients",
-			},
-		})
+		writeChatCompletionsError(c, http.StatusForbidden, "forbidden_error", "This account only allows Codex official clients")
 		return nil, errors.New("codex_cli_only restriction: only codex official clients are allowed")
 	}
 
@@ -376,6 +371,16 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		}
 	}
 
+	if account.IsCNProvider() {
+		normalized, capErr := finalCNEffort(ctx, c, account, responsesBody, upstreamModel, false, writeChatCompletionsError)
+		if capErr != nil {
+			return nil, capErr
+		}
+		responsesBody = normalized
+		if responsesReq.Reasoning != nil {
+			responsesReq.Reasoning.Effort = gjson.GetBytes(responsesBody, "reasoning.effort").Str
+		}
+	}
 	// 4b. Apply OpenAI fast policy (may filter service_tier or block the request).
 	updatedBody, policyErr := s.ApplyOpenAIFastPolicyToBody(ctx, account, upstreamModel, responsesBody)
 	if policyErr != nil {
@@ -666,6 +671,7 @@ func (s *OpenAIGatewayService) HandleChatStreamingResponse(
 		intervalCh = intervalTicker.C
 	}
 
+	var images compatImages
 	searchCounter := grokupstream.NewGrokSearchStreamCounter(account)
 	resultWithUsage := func() *domain.OpenAIForwardResult {
 		return &domain.OpenAIForwardResult{
@@ -682,6 +688,7 @@ func (s *OpenAIGatewayService) HandleChatStreamingResponse(
 			FirstTokenMs:                  firstTokenMs,
 			OpenAITiming:                  observedOpenAITiming(c),
 			SearchCount:                   searchCounter.Count(),
+			ImageCount:                    images.BillableCount(), ImageOutputSizes: images.Sizes(),
 		}
 	}
 	flushPendingSSE := func(logMessage string) bool {
@@ -727,6 +734,7 @@ func (s *OpenAIGatewayService) HandleChatStreamingResponse(
 
 	processDataLine := func(payload string) bool {
 		searchCounter.Observe(payload)
+		images.observe(payload)
 		// A plain text delta has no model, timing, usage or error member, so it
 		// is decoded once here instead of by each observer and encoding/json.
 		plainTextDelta, plainTextDeltaValue := false, ""
@@ -946,7 +954,7 @@ func (s *OpenAIGatewayService) HandleChatStreamingResponse(
 			return resultWithUsage(), fmt.Errorf("stream usage incomplete: %w", err)
 		}
 		if isOpenAIUpstreamStreamReadFailure(err, c.Request.Context()) && !openAIStreamClientOutputStarted(c, clientOutputStarted) {
-			return nil, s.newOpenAIStreamReadFailoverError(c, account, resp.Header, requestID, err)
+			return nil, s.newOpenAIStreamReadFailoverError(c, account, resp.Header, requestID, err, upstreamModel)
 		}
 		s.recordOpenAIStreamReadErrorAfterOutput(c, account, false, requestID, err)
 		return resultWithUsage(), newOpenAIUpstreamStreamReadError(err)

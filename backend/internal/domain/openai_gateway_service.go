@@ -80,6 +80,7 @@ type OpenAIForwardResult struct {
 	OpenAITiming          *openaitiming.Metrics
 	ClientDisconnect      bool
 	ImageCount            int
+	ImageCountUnmeasured  bool // Native Chat does not report structured image outputs.
 	// ImageEndpoint is set only by dedicated image endpoints, never by mixed text/image output.
 	ImageEndpoint      bool
 	ImageSize          string

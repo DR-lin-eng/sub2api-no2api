@@ -10,6 +10,7 @@ import {
   normalizeRechargeBonusMode,
   normalizeRechargeBonusTiers,
   quoteRechargeBonus,
+  roundRechargeAmount,
   sanitizeRechargeBonusTiersForSubmit,
 } from '../rechargeBonus'
 
@@ -80,6 +81,14 @@ describe('rechargeBonus helpers', () => {
     expect(calculateRechargeBonus(100, 20)).toBe(20)
     expect(calculateRechargeBonus(33.33, 15)).toBe(5)
     expect(calculateRechargeBonus(100, 0)).toBe(0)
+  })
+
+  it('rounds half a cent away from zero like the backend decimal arithmetic', () => {
+    expect(roundRechargeAmount((14.5 * 15) / 100)).toBe(2.18)
+    expect(roundRechargeAmount(1.38 * 7.25)).toBe(10.01)
+    expect(roundRechargeAmount(-2.175)).toBe(-2.18)
+    expect(quoteRechargeBonus([{ min_amount: 1, bonus_percent: 10 }], 2.65, { mode: 'discount' }).payBase).toBe(2.39)
+    expect(quoteRechargeBonus([{ min_amount: 1, bonus_percent: 97.45 }], 190, { mode: 'discount' }).payBase).toBe(4.85)
   })
 
   it('quotes threshold by payment amount and bonus by credited base', () => {

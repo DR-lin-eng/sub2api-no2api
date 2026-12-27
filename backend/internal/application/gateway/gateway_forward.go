@@ -133,7 +133,8 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *d
 	if account != nil && account.Platform == domain.PlatformAnthropic {
 		if err := validateClaude55Request(parsed.Body.Bytes(), resolveClaudeForwardModel(account, parsed.Model)); err != nil {
 			if c != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"type": "error", "error": gin.H{"type": "invalid_request_error", "message": err.Error()}})
+				ops.MarkResponseCommitted(c)
+				writeGatewayErrorResponse(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 			}
 			return nil, err
 		}

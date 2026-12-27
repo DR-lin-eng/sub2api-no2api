@@ -458,8 +458,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, respBody); denied != nil {
 			return nil, denied
 		}
-		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
-		if resp.StatusCode >= 500 && openAIToolResultRetryAllowed(c, account) && openAIToolResultTransientFailure(respBody) &&
+		markUpstreamSafety(c, account, resp.StatusCode, respBody, resp.Header.Get("x-request-id"), originalModel, gjson.GetBytes(body, "model").Str)
+		safety := GetOpsCyberPolicy(c) != nil || gatewayprotocol.GetOpsOpenAISafety(c) != nil
+		if !safety && resp.StatusCode >= 500 && openAIToolResultRetryAllowed(c, account) && openAIToolResultTransientFailure(respBody) &&
 			openAICompleteToolResultRequest(body) {
 			return nil, s.toolResultFailover(ctx, c, account, resp.Header, respBody, originalModel)
 		}
@@ -467,7 +468,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		if upstreamMsg == "" {
 			upstreamMsg = http.StatusText(resp.StatusCode)
 		}
-		shouldFailover := s.shouldFailoverOpenAIUpstreamResponse(resp.StatusCode, upstreamMsg, respBody)
+		shouldFailover := !safety && s.shouldFailoverOpenAIUpstreamResponse(resp.StatusCode, upstreamMsg, respBody)
 		if account.Platform == domain.PlatformGrok {
 			shouldFailover = s.shouldFailoverGrokUpstreamError(resp.StatusCode, respBody)
 			s.handleGrokAccountUpstreamError(modelCtx, account, resp.StatusCode, resp.Header, respBody)
@@ -477,7 +478,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurnWithFingerprint(
 		} else if shouldFailover && (turn == 1 || resp.StatusCode == http.StatusTooManyRequests || gatewayprotocol.IsOpenAIUpstreamCapacityShedEvent(respBody)) {
 			return nil, s.handleFailoverErrorResponsePassthrough(ctx, resp, c, account, body, respBody)
 		}
-		if account.Platform != domain.PlatformGrok && (shouldFailover || gatewayprotocol.ShouldCooldownOpenAITransientUpstreamError(resp.StatusCode, respBody)) {
+		if !safety && account.Platform != domain.PlatformGrok && (shouldFailover || gatewayprotocol.ShouldCooldownOpenAITransientUpstreamError(resp.StatusCode, respBody)) {
 			canonicalModel := canonicalOpenAIAccountSchedulingModel(account, originalModel)
 			s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody, canonicalModel)
 		}

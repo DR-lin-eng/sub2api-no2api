@@ -115,7 +115,15 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 	// OpenAI /responses/compact is not a native xAI endpoint. Convert it into a
 	// normal Grok Responses turn that asks for a structured summary, then map the
 	// reply back to an OpenAI compaction item on the way out.
-	if gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) {
+	compact := gatewayprotocol.InternalIsOpenAIResponsesCompactPath(c) || IsOpenAINativeCompactionV2(c) || HasCompactionTriggerInRequestInput(c, body)
+	if compact {
+		if reqStream && !openAICompactClientWantsStream(c) {
+			MarkOpenAICompactClientStream(c)
+			defer c.Set(openAICompactClientStreamKey, false)
+			if s.cfg != nil {
+				defer StartOpenAICompactSSEKeepalive(c, time.Duration(s.cfg.Gateway.StreamKeepaliveInterval)*time.Second)()
+			}
+		}
 		patchedBody, err = buildGrokCompactRequestBody(patchedBody)
 		if err != nil {
 			return nil, err
@@ -123,19 +131,21 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 	}
 	// Derive the identity from the request xAI will actually see. This makes
 	// Codex Responses Lite additional_tools part of the stable tool prefix.
-	cacheIdentity := gatewayprotocol.ResolveGrokCacheIdentity(c, patchedBody, "", upstreamModel)
-	mixedCacheIntent := inspectGrokFreeToolCacheIntent(patchedBody)
-	patchedBody, err = applyGrokResponsesCacheIdentityWithIntent(patchedBody, hasGrokResponsesToolIntent(body), cacheIdentity, account.IsGrokOAuth())
-	if err != nil {
-		return nil, fmt.Errorf("apply grok prompt cache identity: %w", err)
+	cacheIdentity := ""
+	if !compact {
+		cacheIdentity = gatewayprotocol.ResolveGrokCacheIdentity(c, patchedBody, "", upstreamModel)
+		mixedCacheIntent := inspectGrokFreeToolCacheIntent(patchedBody)
+		patchedBody, err = applyGrokResponsesCacheIdentityWithIntent(patchedBody, hasGrokResponsesToolIntent(body), cacheIdentity, account.IsGrokOAuth())
+		if err != nil {
+			return nil, fmt.Errorf("apply grok prompt cache identity: %w", err)
+		}
+		// Free OAuth + client function tools: reuse Messages mixed-tools cache route
+		// (append web_search/x_search so xAI does not force non-cacheable build-free).
+		patchedBody, err = applyGrokFreeRequestToolCacheRouteWithIntent(c, patchedBody, mixedCacheIntent, account, cacheIdentity)
+		if err != nil {
+			return nil, fmt.Errorf("apply grok Free function-tool cache route: %w", err)
+		}
 	}
-	// Free OAuth + client function tools: reuse Messages mixed-tools cache route
-	// (append web_search/x_search so xAI does not force non-cacheable build-free).
-	patchedBody, err = applyGrokFreeRequestToolCacheRouteWithIntent(c, patchedBody, mixedCacheIntent, account, cacheIdentity)
-	if err != nil {
-		return nil, fmt.Errorf("apply grok Free function-tool cache route: %w", err)
-	}
-
 	token, _, err := s.InternalGetRequestCredential(modelCtx, c, account)
 	if err != nil {
 		return nil, err
@@ -230,7 +240,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 	var firstTokenMs *int
 	responseID := ""
 	searchCount := 0
-	if reqStream {
+	if reqStream && !compact {
 		maxLineSize := appbilling.DefaultMaxLineSize
 		if s.cfg != nil && s.cfg.Gateway.MaxLineSize > 0 {
 			maxLineSize = s.cfg.Gateway.MaxLineSize
@@ -248,7 +258,7 @@ func (s *OpenAIGatewayService) forwardGrokResponses(
 		responseID = strings.TrimSpace(streamResult.responseID)
 		searchCount = streamResult.searchCount
 	} else {
-		nonStreamResult, err := s.handleNonStreamingResponse(ctx, resp, c, account, originalModel, upstreamModel)
+		nonStreamResult, err := s.handleNonStreamingResponse(withGrokCompact(ctx, compact), resp, c, account, originalModel, upstreamModel)
 		if err != nil {
 			return nil, err
 		}

@@ -19,6 +19,7 @@ import type {
   QuotaThresholdType,
 } from '@/core/constants/account'
 import type { OpenAIWSMode } from '@/core/utils/openaiWsMode'
+import type { NumericInputValue } from '@/core/utils/numberInput'
 import type { HeaderOverrideRow } from './credentialsBuilder'
 import type {
   CodexFingerprintMode,
@@ -51,10 +52,10 @@ export interface CreateAccountFormState {
   type: AccountType
   credentials: Record<string, unknown>
   proxy_id: number | null
-  concurrency: number
-  load_factor: number | null
-  priority: number
-  rate_multiplier: number
+  concurrency: NumericInputValue
+  load_factor: NumericInputValue
+  priority: NumericInputValue
+  rate_multiplier: NumericInputValue
   group_ids: number[]
   expires_at: number | null
 }
@@ -303,10 +304,10 @@ export interface EditAccountFormState {
   notes: string
   status: Account['status']
   proxy_id: number | null
-  concurrency: number
-  load_factor: number | null
-  priority: number
-  rate_multiplier: number
+  concurrency: NumericInputValue
+  load_factor: NumericInputValue
+  priority: NumericInputValue
+  rate_multiplier: NumericInputValue
   group_ids: number[]
   expires_at: number | null
 }

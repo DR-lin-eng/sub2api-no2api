@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	openaiupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/openai"
@@ -35,6 +36,8 @@ type openAIResponsesHTTPForward struct {
 	reasoningEffortValue string
 	firstOutputTimeout   time.Duration
 
+	filteredHost                string
+	filteredRetry               bool
 	encryptedContentRetryTried  bool
 	encryptedTargetedRetryTried bool
 	agentTaskRecoveryTried      bool
@@ -63,6 +66,10 @@ func (s *OpenAIGatewayService) forwardOpenAIResponsesHTTP(ctx context.Context, c
 		firstOutputTimeout: firstOutputTimeout, rejectedFields: newOpenAIResponsesRejectedFieldRetryState(p.body),
 		tlsRecovery: &openAITLSHandshakeRecovery{},
 	}
+	if retry, enabled := filteredAttempt(ctx); enabled {
+		forward.filteredHost = s.OpenAIRequestFilteredHost(account)
+		forward.filteredRetry = retry
+	}
 	return forward.run()
 }
 
@@ -76,6 +83,13 @@ func (f *openAIResponsesHTTPForward) run() (*domain.OpenAIForwardResult, error) 
 			continue
 		}
 		setOpenAIHTTPToolResultRetry(f.c, f.account, f.payload.body)
+		if f.filteredHost != "" && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			_ = resp.Body.Close()
+			if f.filteredRetry {
+				return nil, requestFilteredFailure()
+			}
+			return nil, &domain.UpstreamFailoverError{StatusCode: 502, Scope: domain.GatewayFailureScopeRequest, NextAccountAction: domain.NextAccountStop}
+		}
 		if resp.StatusCode >= http.StatusBadRequest {
 			result, retry, err := f.handleRejectedResponse(resp)
 			if retry {
@@ -90,6 +104,9 @@ func (f *openAIResponsesHTTPForward) run() (*domain.OpenAIForwardResult, error) 
 		response, err := f.collectResponse(resp)
 		_ = resp.Body.Close()
 		if err != nil {
+			if f.filteredRetry {
+				return nil, err
+			}
 			if signal, ok := asOpenAICompactFallbackSignal(err); ok && !openAIResponseHasReportedUsage(response.usage) &&
 				f.retryCompactModelFallback(http.StatusBadRequest, signal.message, signal.payload) {
 				continue
@@ -125,6 +142,24 @@ func (f *openAIResponsesHTTPForward) send() (resp *http.Response, retry bool, er
 		return nil, false, err
 	}
 
+	if f.filteredHost != "" || f.filteredRetry {
+		if f.filteredHost == "" || upstreamReq.URL.Scheme != "https" || !strings.EqualFold(strings.TrimSuffix(upstreamReq.URL.Hostname(), "."), f.filteredHost) ||
+			(f.filteredRetry && !OpenAIRequestFilteredReplaySafe(f.c, f.payload.body)) {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			if upstreamReq.Body != nil {
+				_ = upstreamReq.Body.Close()
+			}
+			e := requestFilteredFailure()
+			e.NextAccountAction = domain.NextAccountStop
+			return nil, false, e
+		}
+		upstreamReq = upstreamReq.WithContext(accounttransport.WithHTTPUpstreamRedirectsDisabled(upstreamReq.Context()))
+		if f.filteredRetry {
+			logger.WriteSinkEvent("info", requestFilteredAuditComponent, "alternate_attempt", nil)
+		}
+	}
 	// Get proxy URL
 	proxyURL := ""
 	if f.account.ProxyID != nil && f.account.Proxy != nil {
@@ -160,6 +195,9 @@ func (f *openAIResponsesHTTPForward) send() (resp *http.Response, retry bool, er
 		if headerGuard != nil {
 			headerGuard.close()
 		}
+		if f.filteredRetry {
+			return nil, false, f.service.handleOpenAIUpstreamTransportError(f.ctx, f.c, f.account, err, false)
+		}
 		if retry, retryErr := f.tlsRecovery.retry(f.ctx, f.c, f.account, err); retryErr != nil {
 			return nil, false, retryErr
 		} else if retry {
@@ -180,6 +218,14 @@ func (f *openAIResponsesHTTPForward) send() (resp *http.Response, retry bool, er
 func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response) (result *domain.OpenAIForwardResult, retry bool, err error) {
 	respBody, upstreamMsg, complete := f.service.readOpenAIUpstreamErrorWithCompleteness(resp)
 
+	if f.filteredHost != "" && resp.StatusCode == 400 && f.service.requestFilteredSignal(f.c, respBody) {
+		failure := requestFilteredFailure()
+		if !complete || !OpenAIRequestFilteredReplaySafe(f.c, f.payload.body) {
+			failure.NextAccountAction = domain.NextAccountStop
+		}
+		logger.WriteSinkEvent("info", requestFilteredAuditComponent, "rejected", nil)
+		return nil, false, failure
+	}
 	if denied := openAIWorkspaceIPFailure(f.account, resp.StatusCode, resp.Header, respBody); denied != nil {
 		return nil, false, denied
 	}
@@ -187,6 +233,10 @@ func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response)
 		return nil, false, f.service.toolResultFailover(f.ctx, f.c, f.account, resp.Header, respBody, f.payload.upstreamModel)
 	}
 	upstreamCode := gatewayprotocol.ExtractUpstreamErrorCode(respBody)
+	if f.filteredRetry {
+		result, err = f.service.HandleErrorResponse(f.ctx, resp, f.c, f.account, f.payload.body, f.payload.billingModel)
+		return result, false, err
+	}
 	if !f.authRecoveryTried && f.service.openAITokenProvider != nil &&
 		shouldRefreshOpenAIOAuth401(f.account, resp.StatusCode, respBody) {
 		f.authRecoveryTried = true
@@ -254,6 +304,13 @@ func (f *openAIResponsesHTTPForward) handleRejectedResponse(resp *http.Response)
 			return nil, true, nil
 		}
 		logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Skip non-WSv2 invalid_encrypted_content retry because encrypted reasoning items are missing (account: %s)", f.account.Name)
+	}
+	if next, retry, retryErr := retryAccountBoundHistory(f.ctx, f.c, resp.StatusCode, complete, f.payload.body, respBody); retryErr != nil {
+		return nil, false, retryErr
+	} else if retry {
+		f.payload.body, f.payload.view, f.payload.decoded = next, NewOpenAIRequestView(next), nil
+		f.rejectedFields.remember(next)
+		return nil, true, nil
 	}
 	if retryBody, reason, changed, retryErr := normalizeOpenAIResponsesRejectedFieldRetryBody(resp.StatusCode, f.payload.body, respBody); retryErr != nil {
 		return nil, false, fmt.Errorf("normalize rejected Responses field retry body: %w", retryErr)

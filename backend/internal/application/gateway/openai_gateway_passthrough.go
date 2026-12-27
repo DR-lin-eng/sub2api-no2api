@@ -527,6 +527,13 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthroughOnce(
 			}
 		}
 
+		if next, retry, retryErr := retryAccountBoundHistory(ctx, c, resp.StatusCode, complete, body, probeBody); retryErr != nil {
+			return nil, retryErr
+		} else if retry {
+			body = next
+			continue
+		}
+
 		// Retry account failures before committing downstream output. Deterministic
 		// request errors are returned directly without exhausting the account pool.
 		if !markUpstreamSafety(c, account, resp.StatusCode, probeBody, resp.Header.Get("x-request-id"), reqModel) && gatewayprotocol.GetOpsOpenAISafety(c) == nil && shouldFailoverOpenAIPassthroughResponse(account, resp.StatusCode, probeBody) {

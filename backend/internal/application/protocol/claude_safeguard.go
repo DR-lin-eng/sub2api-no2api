@@ -155,10 +155,8 @@ func DetectClaudeSafeguardError(statusCode int, payload []byte) (hit bool, categ
 
 	msg := strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(payload))
 	lowerMsg := strings.ToLower(msg)
-	for _, excluded := range claudeSafeguardExclusionMarkers {
-		if lowerMsg != "" && strings.Contains(lowerMsg, excluded) {
-			return false, "", ""
-		}
+	if isNonContentPolicyUpstreamError(lowerMsg) {
+		return false, "", ""
 	}
 
 	if bedrockFilter {
@@ -185,7 +183,7 @@ func DetectClaudeSafeguardError(statusCode int, payload []byte) (hit bool, categ
 		return true, domain.ContentModerationActionClaudeSafeguard + ":content_filter", msg
 	case lowerCode == "content_policy_violation" ||
 		lowerType == "content_policy_violation" ||
-		lowerType == "policy_error" ||
+		(lowerType == "policy_error" && isPolicyErrorContentSafetyMessage(lowerMsg)) ||
 		lowerCode == "safeguard" ||
 		lowerCode == "safeguards" ||
 		lowerCode == "refusal" ||
@@ -467,7 +465,11 @@ func MarkNativeAnthropicRefusalOrSafety(c *gin.Context, platform string, payload
 	hasClaudeStopDetails := gjson.GetBytes(payload, "stop_details").IsObject() ||
 		gjson.GetBytes(payload, "delta.stop_details").IsObject() ||
 		gjson.GetBytes(payload, "message.stop_details").IsObject()
-	if !hasImageGenerationSafetyModel(models...) && (IsClaudeModelName(models...) || strings.EqualFold(strings.TrimSpace(platform), domain.PlatformAnthropic) || hasClaudeStopDetails) {
+	if hasImageGenerationSafetyModel(models...) {
+		MarkOpsOpenAISafety(c, OpenAISafetyMark{UpstreamStatus: http.StatusOK, ErrorType: domain.ContentModerationActionImageSafety, Code: "refusal", Category: domain.ContentModerationActionImageSafety, Message: upstreamerror.SanitizeUpstreamErrorMessage(msg), Body: sanitizeClaudeSafeguardBodyForMark(payload)})
+		return true
+	}
+	if IsClaudeModelName(models...) || strings.EqualFold(strings.TrimSpace(platform), domain.PlatformAnthropic) || hasClaudeStopDetails {
 		return MarkClaudeRefusalPayload(c, platform, payload, usage)
 	}
 	MarkOpsOpenAISafety(c, OpenAISafetyMark{

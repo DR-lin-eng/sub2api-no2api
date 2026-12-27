@@ -325,7 +325,8 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			defaultMappedModel = ""
 		}
 
-		writerSizeBeforeForward := c.Writer.Size()
+		attemptCtx = bindAttemptEffort(attemptCtx, c, apiKey, account, body, true)
+		writerSizeBeforeForward := gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c)
 		result, err := func() (*domain.OpenAIForwardResult, error) {
 			defer func() {
 				if accountReleaseFunc != nil {
@@ -335,6 +336,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			return h.gatewayService.ForwardAsAnthropic(attemptCtx, c, account, forwardBody, promptCacheKey, defaultMappedModel)
 		}()
 		cyberBlockKeyMsg, cyberPayloadHash := "", ""
+		clearAttemptSafety(c, err)
 		if gatewaycore.GetOpsCyberPolicy(c) != nil {
 			updateMarkedOpenAIUsage(c, result)
 			cyberBlockKeyMsg = gatewaycore.CyberSessionBlockKey(apiKey.ID, c, body)
@@ -377,7 +379,10 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 						)
 						return
 					}
-					writerSizeAfterForward := c.Writer.Size()
+					if c.Writer.Written() {
+						streamStarted = true
+					}
+					writerSizeAfterForward := gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c)
 					if writerSizeAfterForward != writerSizeBeforeForward && result != nil && result.ClientOutputStarted {
 						h.handleAnthropicFailoverExhausted(c, failoverErr, true)
 						return

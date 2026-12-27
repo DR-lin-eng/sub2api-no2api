@@ -14,10 +14,11 @@ import (
 	"net/http"
 )
 
-func (s *OpenAIGatewayService) newOpenAIStreamReadFailoverError(c *gin.Context, account *domain.Account, headers http.Header, requestID string, cause error) *domain.UpstreamFailoverError {
+func (s *OpenAIGatewayService) newOpenAIStreamReadFailoverError(c *gin.Context, account *domain.Account, headers http.Header, requestID string, cause error, upstreamModel string) *domain.UpstreamFailoverError {
 	code, message := classifyOpenAIUpstreamStreamReadError(cause)
 	payload, _ := jsonx.Marshal(gin.H{"error": gin.H{"type": "upstream_error", "code": code, "message": message}})
 	failover := s.newOpenAIStreamFailoverError(c, account, false, requestID, payload, message, headers)
+	s.applyCompatStreamTerminalAccountError(c, account, payload, upstreamModel)
 	failover.ResponseBody = payload
 	failover.StreamReadErrorCode = code
 	failover.ClientMessage = message

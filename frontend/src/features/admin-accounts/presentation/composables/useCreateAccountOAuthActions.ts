@@ -1,3 +1,4 @@
+import { createAccountNumbers } from '../accountNumberFields'
 import { supportsAccountQuota } from '@/features/admin-accounts/presentation/accountQuota'
 import type { ComputedRef, Ref } from 'vue'
 import type { useI18n } from 'vue-i18n'
@@ -269,10 +270,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
       credentials,
       extra: finalExtra,
       proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      load_factor: form.load_factor ?? undefined,
-      priority: form.priority,
-      rate_multiplier: form.rate_multiplier,
+      ...createAccountNumbers(form),
       group_ids: form.group_ids,
       expires_at: form.expires_at,
       auto_pause_on_expired: autoPauseOnExpired.value
@@ -333,10 +331,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
             credentials,
             extra,
             proxy_id: form.proxy_id,
-            concurrency: form.concurrency,
-            load_factor: form.load_factor ?? undefined,
-            priority: form.priority,
-            rate_multiplier: form.rate_multiplier,
+            ...createAccountNumbers(form),
             group_ids: form.group_ids,
             expires_at: form.expires_at,
             auto_pause_on_expired: autoPauseOnExpired.value
@@ -401,10 +396,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
         proxy_id: form.proxy_id,
         group_ids: form.group_ids,
         credentials,
-        concurrency: form.concurrency,
-        load_factor: form.load_factor ?? undefined,
-        priority: form.priority,
-        rate_multiplier: form.rate_multiplier,
+        ...createAccountNumbers(form),
         expires_at: form.expires_at,
         auto_pause_on_expired: autoPauseOnExpired.value
       })
@@ -500,10 +492,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
           credentials,
           extra,
           proxy_id: form.proxy_id,
-          concurrency: form.concurrency,
-          load_factor: form.load_factor ?? undefined,
-          priority: form.priority,
-          rate_multiplier: form.rate_multiplier,
+          ...createAccountNumbers(form),
           group_ids: form.group_ids,
           expires_at: form.expires_at,
           auto_pause_on_expired: autoPauseOnExpired.value
@@ -605,10 +594,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
         name: form.name,
         notes: form.notes || null,
         proxy_id: form.proxy_id,
-        concurrency: form.concurrency,
-        load_factor: form.load_factor ?? undefined,
-        priority: form.priority,
-        rate_multiplier: form.rate_multiplier,
+        ...createAccountNumbers(form),
         group_ids: form.group_ids,
         expires_at: form.expires_at,
         auto_pause_on_expired: autoPauseOnExpired.value,
@@ -683,10 +669,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
         name: form.name,
         notes: form.notes || null,
         proxy_id: form.proxy_id,
-        concurrency: form.concurrency,
-        load_factor: form.load_factor ?? undefined,
-        priority: form.priority,
-        rate_multiplier: form.rate_multiplier,
+        ...createAccountNumbers(form),
         group_ids: form.group_ids,
         expires_at: form.expires_at,
         auto_pause_on_expired: autoPauseOnExpired.value,
@@ -782,10 +765,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
               credentials,
               extra,
               proxy_id: form.proxy_id,
-              concurrency: form.concurrency,
-              load_factor: form.load_factor ?? undefined,
-              priority: form.priority,
-              rate_multiplier: form.rate_multiplier,
+              ...createAccountNumbers(form),
               group_ids: form.group_ids,
               expires_at: form.expires_at,
               auto_pause_on_expired: autoPauseOnExpired.value
@@ -885,10 +865,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
             credentials,
             extra: applyUpstreamRequestIdHeaderExtra(buildAntigravityExtra() ?? {}) ?? {},
             proxy_id: form.proxy_id,
-            concurrency: form.concurrency,
-            load_factor: form.load_factor ?? undefined,
-            priority: form.priority,
-            rate_multiplier: form.rate_multiplier,
+            ...createAccountNumbers(form),
             group_ids: form.group_ids,
             expires_at: form.expires_at,
             auto_pause_on_expired: autoPauseOnExpired.value
@@ -1254,10 +1231,7 @@ export function useCreateAccountOAuthActions(context: CreateAccountOAuthActionsC
             credentials,
             extra: applyUpstreamRequestIdHeaderExtra(extra),
             proxy_id: form.proxy_id,
-            concurrency: form.concurrency,
-            load_factor: form.load_factor ?? undefined,
-            priority: form.priority,
-            rate_multiplier: form.rate_multiplier,
+            ...createAccountNumbers(form),
             group_ids: form.group_ids,
             expires_at: form.expires_at,
             auto_pause_on_expired: autoPauseOnExpired.value

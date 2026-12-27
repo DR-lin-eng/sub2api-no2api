@@ -25,8 +25,22 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if err != nil {
 		return nil, err
 	}
+	if retry, _ := filteredAttempt(ctx); retry {
+		_, forced := account.ForcedOpenAIResponsesImageModel(route.clientModel)
+		if forced || route.passthrough || route.compact || route.wsDecision.Transport == domain.OpenAIUpstreamTransportResponsesWebsocketV2 || s.OpenAIRequestFilteredHost(account) == "" || shouldForwardDeepSeekCompatViaChatCompletions(c, account, route.body) {
+			return nil, requestFilteredFailure()
+		}
+	}
 	if result, err, handled := s.forwardOpenAIResponsesAlternative(ctx, c, account, &route); handled {
 		return result, err
+	}
+	if officialResponsesKey(account) {
+		if normalized, changed, normalizeErr := stripOpenAIOAuthReasoningContent(route.body); normalizeErr != nil {
+			return nil, normalizeErr
+		} else if changed {
+			route.body = normalized
+			route.view = NewOpenAIRequestView(normalized)
+		}
 	}
 	protocol, err := s.configureOpenAIResponsesProtocol(c, account, &route)
 	if err != nil {

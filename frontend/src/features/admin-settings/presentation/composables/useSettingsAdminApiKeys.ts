@@ -275,6 +275,7 @@ export function useSettingsAdminApiKeys(
     { value: 'admin.users.write', label: t('admin.settings.adminApiKey.scopeLabels.usersWrite') },
     { value: 'admin.accounts.read', label: t('admin.settings.adminApiKey.scopeLabels.accountsRead') },
     { value: 'admin.accounts.write', label: t('admin.settings.adminApiKey.scopeLabels.accountsWrite') },
+    { value: 'admin.claude.resets.read', label: t('admin.settings.adminApiKey.scopeLabels.claudeResetsRead') },
     { value: 'admin.settings.read', label: t('admin.settings.adminApiKey.scopeLabels.settingsRead') },
     { value: 'admin.settings.write', label: t('admin.settings.adminApiKey.scopeLabels.settingsWrite') },
     { value: 'admin.backups.read', label: t('admin.settings.adminApiKey.scopeLabels.backupsRead') },

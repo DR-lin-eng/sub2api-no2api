@@ -421,6 +421,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		} else if changed {
 			forwardBody = policyBody
 		}
+		attemptCtx = bindAttemptEffort(attemptCtx, c, schedulingKey, account, body, false)
 		var result *domain.ForwardResult
 		setActualUpstreamEndpoint(c, "")
 		if (routing.CompositePoolActive(selectionCtx) || fallbackSelected) && compositePoolAccountDelegatesChatCompletionsToOpenAI(account) {
@@ -434,6 +435,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			}
 			delegatedResult, err = h.openAIGatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, "", "")
 			result = adaptOpenAIForwardResultToForwardResult(delegatedResult)
+			clearAttemptSafety(c, err)
 			h.recordDelegatedCyberPolicyIfMarked(attemptCtx, c, apiKey, account, subscription, reqModel, body, err != nil && delegatedResult == nil, billingChannelMapping)
 		} else if account.Platform == domain.PlatformGemini {
 			if h.geminiCompatService == nil {
@@ -459,6 +461,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		}
 
 		if !delegatedForward {
+			clearAttemptSafety(c, err)
 			result = h.recordGatewaySafety(c, apiKey, account, subscription, reqModel, body, billingChannelMapping, result, err, reqStream)
 		}
 		nonStreamDrain.noteForward(account, result, err)
@@ -568,6 +571,10 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 
 // chatCompletionsErrorResponse writes an error in OpenAI Chat Completions format.
 func (h *GatewayHandler) chatCompletionsErrorResponse(c *gin.Context, status int, errType, message string) {
+	if gatewayprotocol.SSEStarted(c) {
+		h.handleStreamingAwareError(c, status, errType, message, true)
+		return
+	}
 	markOpsLocalBusinessLimited429(c, status)
 	c.JSON(status, gin.H{
 		"error": gin.H{

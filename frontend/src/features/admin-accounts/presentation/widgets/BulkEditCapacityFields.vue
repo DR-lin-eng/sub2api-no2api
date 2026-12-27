@@ -40,11 +40,14 @@
         id="bulk-edit-concurrency"
         type="number"
         min="1"
+        inputmode="numeric"
+        step="1"
+        placeholder="1"
         :disabled="!enableConcurrency"
         class="input"
         :class="!enableConcurrency && 'cursor-not-allowed opacity-50'"
         aria-labelledby="bulk-edit-concurrency-label"
-        @input="concurrency = Math.max(1, concurrency || 1)"
+        @blur="concurrency = normalizePositiveIntOnBlur(concurrency)"
       />
     </div>
 
@@ -66,11 +69,14 @@
         id="bulk-edit-load-factor"
         type="number"
         min="1"
+        inputmode="numeric"
+        step="1"
+        placeholder="1"
         :disabled="!enableLoadFactor"
         class="input"
         :class="!enableLoadFactor && 'cursor-not-allowed opacity-50'"
         aria-labelledby="bulk-edit-load-factor-label"
-        @input="loadFactor = (loadFactor &amp;&amp; loadFactor >= 1) ? loadFactor : null"
+        @blur="loadFactor = resolveOptionalPositiveIntInput(loadFactor)"
       />
       <p class="input-hint">{{ t('admin.accounts.loadFactorHint') }}</p>
     </div>
@@ -93,10 +99,14 @@
         id="bulk-edit-priority"
         type="number"
         min="1"
+        inputmode="numeric"
+        step="1"
+        placeholder="1"
         :disabled="!enablePriority"
         class="input"
         :class="!enablePriority && 'cursor-not-allowed opacity-50'"
         aria-labelledby="bulk-edit-priority-label"
+        @blur="priority = normalizePositiveIntOnBlur(priority)"
       />
     </div>
 
@@ -116,13 +126,16 @@
       <input
         v-model.number="rateMultiplier"
         id="bulk-edit-rate-multiplier"
+        inputmode="decimal"
         type="number"
         min="0"
         step="0.01"
+        placeholder="1"
         :disabled="!enableRateMultiplier"
         class="input"
         :class="!enableRateMultiplier && 'cursor-not-allowed opacity-50'"
         aria-labelledby="bulk-edit-rate-multiplier-label"
+        @blur="rateMultiplier = normalizeNonNegativeNumberOnBlur(rateMultiplier)"
       />
       <p class="input-hint">{{ t('admin.accounts.billingRateMultiplierHint') }}</p>
       <p
@@ -141,6 +154,7 @@
 import type { Proxy as ProxyConfig } from '@/types'
 import ProxySelector from '@/common/widgets/data/ProxySelector.vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
+import { normalizeNonNegativeNumberOnBlur, normalizePositiveIntOnBlur, resolveOptionalPositiveIntInput } from '@/core/utils/numberInput'
 import type { BulkEditCapacityContext } from '../bulkEditAccountContext'
 
 const props = defineProps<{

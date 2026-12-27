@@ -184,7 +184,11 @@ func (c *OpenAIImageOutputCounter) AddImageOutputItem(item gjson.Result) {
 	if itemType != "" && itemType != "image_generation_call" && itemType != "image_generation.completed" && itemType != "image_edit.completed" {
 		return
 	}
-	if strings.Contains(strings.ToLower(item.Raw), "partial_image") {
+	switch strings.ToLower(strings.TrimSpace(item.Get("status").Str)) {
+	case "partial_image", "in_progress", "generating":
+		return
+	}
+	if item.Get("partial_image_b64").Exists() || item.Get("partial_image_index").Exists() {
 		return
 	}
 	result := strings.TrimSpace(item.Get("result").String())

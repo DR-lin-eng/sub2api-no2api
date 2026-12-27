@@ -18,7 +18,7 @@
       </span>
       <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300">
         <Icon name="bolt" size="xs" />
-        {{ t('admin.accounts.providerSetup.footerConcurrency', { count: form.concurrency }) }}
+        {{ t('admin.accounts.providerSetup.footerConcurrency', { count: resolvePositiveIntInput(form.concurrency) }) }}
       </span>
     </div>
     <div class="ml-auto flex items-center justify-end gap-3">
@@ -81,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import { resolvePositiveIntInput } from '@/core/utils/numberInput'
 import { computed } from 'vue'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import type { CreateAccountFooterContext } from '../../accountEditorContext'

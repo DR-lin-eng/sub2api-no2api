@@ -25,7 +25,7 @@ func IsGeminiImageOutputModel(model string) bool {
 // not authorize an image model or change provider routing.
 func IsImageGenerationSafetyModel(model string) bool {
 	m := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(model)), "models/")
-	return IsOpenAIImageGenerationModel(m) || IsGeminiImageOutputModel(m) ||
+	return IsOpenAIImageGenerationModel(m) || m == "grok-imagine-1" || IsGeminiImageOutputModel(m) ||
 		strings.HasPrefix(m, "dall-e-") || strings.HasPrefix(m, "chatgpt-image-") ||
 		strings.HasPrefix(m, "imagen-") || (strings.HasPrefix(m, "grok-") && strings.Contains(m, "-image"))
 }

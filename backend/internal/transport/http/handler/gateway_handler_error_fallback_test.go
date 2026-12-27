@@ -195,3 +195,32 @@ func TestGatewayForwardErrorAlreadyCommunicated(t *testing.T) {
 		require.False(t, reported)
 	})
 }
+
+func TestMessageErrorEventAcrossWrites(t *testing.T) {
+	for _, tc := range []struct {
+		frame string
+		sent  bool
+	}{
+		{"event: error\r\ndata: {}\r\n\r\n", true}, {"event:error\ndata: " + strings.Repeat("x", 70000) + "\n\n", true},
+		{"event:  error\n\n", false}, {"event: error\ndata: {}\n", false}, {"event: errors\n\n", false},
+		{"event: ping\n\nevent: error\ndata: {}\n\n", true},
+	} {
+		c, rec := newGinContextForEndpoint(t, EndpointMessages)
+		w := acquireOpsCaptureWriter(c.Writer)
+		w.ctx = c
+		c.Writer = w
+		c.Header("Content-Type", "text/event-stream")
+		for i := range len(tc.frame) {
+			_, err := w.WriteString(tc.frame[i : i+1])
+			require.NoError(t, err)
+		}
+		require.Equal(t, !tc.sent, (&GatewayHandler{}).ensureForwardErrorResponse(c, true))
+		if tc.sent {
+			require.Equal(t, tc.frame, rec.Body.String())
+		}
+		releaseOpsCaptureWriter(w)
+	}
+	c, w := newGinContextForEndpoint(t, EndpointMessages)
+	(&GatewayHandler{}).handleStreamingAwareError(c, 502, "error", "\x1b\v <>&", true)
+	require.True(t, json.Valid([]byte(strings.TrimPrefix(w.Body.String(), "event: error\ndata: "))))
+}

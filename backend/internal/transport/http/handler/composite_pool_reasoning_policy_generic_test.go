@@ -173,3 +173,36 @@ func TestCompositeCrossFamilyPoolResponsesEnforcesGroupImageGenerationGate(t *te
 	require.Contains(t, rec.Body.String(), service.ImageGenerationPermissionMessage())
 	require.Empty(t, h.openAIUpstream.snapshot())
 }
+
+func TestCompositeCNPublicEffortPolicyAppliedOnce(t *testing.T) {
+	for _, protocol := range []string{"messages", "chat/completions", "responses"} {
+		t.Run(protocol, func(t *testing.T) {
+			a := poolKimiAccount(44104, 41011, 0)
+			h := newCompositePoolMessagesHarness(t, []*service.Account{a})
+			h.group.ReasoningEffortMappings = []service.ReasoningEffortMapping{{From: "low", To: "high", Model: "my-model"}, {From: "high", To: "deny"}}
+			h.openAIUpstream.respond = func(compositePoolUpstreamCall, int) *http.Response {
+				return chatCompletionsOKResponse("kimi-k3", 11, 7)
+			}
+			body := `{"model":"my-model","stream":false,"messages":[{"role":"user","content":"hello"}],"reasoning_effort":"low"}`
+			if protocol == "responses" {
+				body = `{"model":"my-model","stream":false,"input":"hello","reasoning":{"effort":"low"}}`
+			}
+			if protocol == "messages" {
+				body = `{"model":"my-model","max_tokens":64,"stream":false,"messages":[{"role":"user","content":"hello"}],"output_config":{"effort":"low"}}`
+			}
+			c, rec := h.newRequest(t, "/v1/"+protocol, body, service.PlatformAnthropic, service.PlatformKimi)
+			switch protocol {
+			case "messages":
+				h.handler.Messages(c)
+			case "responses":
+				h.handler.Responses(c)
+			default:
+				h.handler.ChatCompletions(c)
+			}
+			require.Equal(t, 200, rec.Code, rec.Body.String())
+			calls := h.openAIUpstream.snapshot()
+			require.Len(t, calls, 1)
+			require.Equal(t, "high", gjson.GetBytes(calls[0].Body, "reasoning_effort").Str, string(calls[0].Body))
+		})
+	}
+}

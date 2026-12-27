@@ -204,7 +204,10 @@ func (h *GatewayHandler) retryMessagesAccount(c *gin.Context, req *messagesReque
 		return false
 	}
 	// 流式内容已写入客户端，无法撤销，禁止 failover 以防止流拼接腐化
-	if c.Writer.Size() != writerSizeBeforeForward {
+	if c.Writer.Written() {
+		req.streamStarted = true
+	}
+	if gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c) != writerSizeBeforeForward {
 		h.handleFailoverExhausted(c, failoverErr, errorPlatform, true)
 		return false
 	}

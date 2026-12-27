@@ -157,6 +157,8 @@ import {
   isValidWildcardPattern
 } from '@/features/admin-accounts/presentation/composables/useModelWhitelist'
 import { useAuthStore } from '@/features/auth'
+import { createAccountNumbers } from '../accountNumberFields'
+import type { NumericInputValue } from '@/core/utils/numberInput'
 import {
   checkMixedChannelRisk,
   createAccount,
@@ -742,10 +744,10 @@ const form = reactive({
   type: 'oauth' as AccountType, // Will be 'oauth', 'setup-token', or 'apikey'
   credentials: {} as Record<string, unknown>,
   proxy_id: null as number | null,
-  concurrency: 10,
-  load_factor: null as number | null,
-  priority: 1,
-  rate_multiplier: 1,
+  concurrency: 10 as NumericInputValue,
+  load_factor: null as NumericInputValue,
+  priority: 1 as NumericInputValue,
+  rate_multiplier: 1 as NumericInputValue,
   group_ids: [] as number[],
   expires_at: null as number | null
 })
@@ -1347,6 +1349,7 @@ const handleSubmit = async () => {
 
   await doCreateAccount({
     ...form,
+    ...createAccountNumbers(form),
     group_ids: form.group_ids,
     extra,
     upstream_billing_probe_enabled:

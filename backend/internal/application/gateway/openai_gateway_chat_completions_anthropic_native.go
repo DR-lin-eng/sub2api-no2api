@@ -19,6 +19,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
 
@@ -97,6 +98,13 @@ func (s *OpenAIGatewayService) forwardChatCompletionsViaNativeAnthropic(
 	}
 	anthropicBody = withChatCompletionsMetadataUserID(body, anthropicBody)
 
+	if account.IsCNProvider() {
+		normalized, capErr := finalCNEffort(ctx, c, account, anthropicBody, upstreamModel, true, writeChatCompletionsError)
+		if capErr != nil {
+			return nil, capErr
+		}
+		anthropicBody = normalized
+	}
 	if err := validateClaude55Request(anthropicBody, upstreamModel); err != nil {
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
@@ -154,6 +162,11 @@ func (s *OpenAIGatewayService) forwardChatCompletionsViaNativeAnthropic(
 	reasoningEffort := gatewayprotocol.ExtractCCReasoningEffortFromBody(body, upstreamModel, billingModel, originalModel)
 	reasoningEffort = gatewayprotocol.ApplyThinkingEnabledFallback(reasoningEffort, body, billingModel)
 
+	if account.IsCNProvider() {
+		if effective := NormalizeClaudeOutputEffort(gjson.GetBytes(anthropicBody, "output_config.effort").Str); effective != nil {
+			reasoningEffort = effective
+		}
+	}
 	if clientStream {
 		return s.handleCCStreamingFromNativeAnthropic(resp, c, originalModel, billingModel, upstreamModel, reasoningEffort, startTime, includeUsage)
 	}

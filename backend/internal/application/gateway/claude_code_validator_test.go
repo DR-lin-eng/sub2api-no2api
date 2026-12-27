@@ -110,6 +110,31 @@ func TestClaudeCodeValidator_MessagesPathFullValid(t *testing.T) {
 	require.True(t, ok)
 }
 
+func TestClaudeCodeValidator_BackgroundStateClassifier(t *testing.T) {
+	prompt := claudeCodeBackgroundStatePromptPrefix + "\n\nTHE FOUR STATES\n" + strings.Repeat("classifier guidance ", 450) +
+		"\nTHE HARD BOUNDARIES\nOTHER DISAMBIGUATION:\n\"output.result\""
+	req := httptest.NewRequest(http.MethodPost, "http://example.com/v1/messages", nil)
+	req.Header.Set("User-Agent", "claude-cli/2.1.351 (external, cli)")
+	req.Header.Set("X-App", "cli-bg")
+	req.Header.Set("anthropic-beta", "claude-code-20250219")
+	req.Header.Set("anthropic-version", "2023-06-01")
+
+	validator := NewClaudeCodeValidator()
+	body := map[string]any{
+		"model":    "claude-opus-4-8",
+		"metadata": map[string]any{"user_id": claudeCodeMetadataUserIDJSON},
+		"system":   []any{map[string]any{"type": "text", "text": prompt}},
+	}
+	require.True(t, validator.Validate(req, body))
+
+	for _, marker := range []string{"THE FOUR STATES", "THE HARD BOUNDARIES", "OTHER DISAMBIGUATION:", "\"output.result\""} {
+		require.False(t, isClaudeCodeBackgroundStatePrompt([]any{map[string]any{"type": "text", "text": strings.ReplaceAll(prompt, marker, "missing")}}))
+	}
+	require.False(t, isClaudeCodeBackgroundStatePrompt([]any{map[string]any{"type": "text", "text": prompt[:4000]}}))
+	req.Header.Set("User-Agent", "other")
+	require.False(t, validator.Validate(req, body))
+}
+
 func TestClaudeCodeValidator_BillingBlockRecognizedWithoutIdentityPrompt(t *testing.T) {
 	// 真实抓取的完整安全监视器 system prompt（不含身份 prose）。
 	monitorPrompt, err := os.ReadFile("testdata/security_monitor_system_prompt.txt")

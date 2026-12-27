@@ -178,9 +178,11 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 				return nil
 			}
 		}
+		attemptReq.forwardCtx = bindAttemptEffort(attemptReq.forwardCtx, c, schedulingKey, account, req.body, true)
 		sticky.Admit(c.Request.Context(), selection)
 		result, writerSizeBeforeForward, err, sent := h.sendMessagesAttempt(c, &attemptReq, session, account, attemptParsedReq, fs, accountRelease)
 		req.streamStarted = attemptReq.streamStarted
+		clearAttemptSafety(c, err)
 		if attemptReq.delegatedForward {
 			h.recordDelegatedCyberPolicyIfMarked(attemptReq.forwardCtx, c, group.key, account, group.subscription, req.model, req.body, err != nil && attemptReq.delegatedOpenAIResult == nil, attemptReq.mapping)
 		} else {
@@ -195,7 +197,7 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 			var betaBlockedErr *gatewaycore.BetaBlockedError
 			if errors.As(err, &betaBlockedErr) {
 				ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalPolicyDenied)
-				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", betaBlockedErr.Message)
+				h.handleStreamingAwareError(c, http.StatusBadRequest, "invalid_request_error", betaBlockedErr.Message, req.streamStarted)
 				return nil
 			}
 
@@ -309,7 +311,7 @@ func (h *GatewayHandler) forwardGeminiMessages(c *gin.Context, req *messagesRequ
 		if req.mapping.Mapped {
 			requestCtx = appscheduler.WithGatewaySchedulingModel(requestCtx, req.model)
 		}
-		writerSizeBeforeForward := c.Writer.Size()
+		writerSizeBeforeForward := gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c)
 		if account.Platform == domain.PlatformAntigravity {
 			result, err = h.antigravityGatewayService.ForwardGemini(
 				requestCtx,
@@ -392,7 +394,7 @@ func (h *GatewayHandler) sendMessagesAttempt(c *gin.Context, req *messagesReques
 		requestCtx = gatewaycore.WithForceCacheBilling(requestCtx)
 	}
 	// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
-	writerSizeBeforeForward := c.Writer.Size()
+	writerSizeBeforeForward := gatewaycore.OpenAICompactKeepaliveAdjustedWrittenSize(c)
 	if req.poolAttempt && compositePoolAccountDelegatesToOpenAI(account) {
 		req.delegatedForward = true
 		if h.openAIGatewayService == nil {

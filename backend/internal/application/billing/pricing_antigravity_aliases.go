@@ -7,10 +7,12 @@ import (
 )
 
 func NormalizeGeminiThinkingTierAlias(model string) string {
-	for _, baseModel := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-helium"} {
-		for _, tier := range []string{"-high", "-low", "-medium", "-xhigh", "-tiered"} {
-			if model == baseModel+tier {
-				return baseModel
+	if i := strings.LastIndexByte(model, '-'); i > 0 {
+		switch model[i+1:] {
+		case "minimal", "low", "medium", "high", "xhigh", "max", "tiered":
+			switch model[:i] {
+			case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium", "gemini-4-helium":
+				return model[:i]
 			}
 		}
 	}

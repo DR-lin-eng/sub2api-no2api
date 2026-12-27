@@ -264,13 +264,21 @@ func (u *openAIWSIngressSession) relayHTTP(firstPayload openAIWSClientPayload) e
 			if replayCollector.allOnly {
 				output = result.WsAccountFailoverReplayInput
 			}
+			alternateOutput := result.WsAccountFailoverReplayInput
+			if u.account.IsOpenAI() && (result.UpstreamTerminalEvent == "response.completed" || result.UpstreamTerminalEvent == "response.done") {
+				var compacted bool
+				turnReplayInput, turnAccountFailoverInput, compacted = historyBudget.compact(turnReplayInput, turnAccountFailoverInput, alternateOutput)
+				if compacted {
+					output, alternateOutput = nil, nil
+				}
+			}
 			bridgeReplayInput = append(turnReplayInput, output...)
 			bridgeReplayInputExists = turnReplayInputExists || result.WsReplayInputExists || len(output) > 0
 			failoverHistoryUnavailable = failoverHistoryUnavailable || replayCollector.allTruncated
 			if failoverHistoryUnavailable {
 				bridgeAccountFailoverInput, bridgeAccountFailoverInputExists = nil, false
 			} else {
-				bridgeAccountFailoverInput = append(turnAccountFailoverInput, result.WsAccountFailoverReplayInput...)
+				bridgeAccountFailoverInput = append(turnAccountFailoverInput, alternateOutput...)
 				bridgeAccountFailoverInputExists = turnAccountFailoverInputExists || len(result.WsAccountFailoverReplayInput) > 0
 			}
 		}

@@ -91,6 +91,19 @@ func (s *OpenAIGatewayService) forwardAnthropicViaNativeAnthropicEndpoint(
 	if normalized, changed := NormalizeGLM53AnthropicThinking(body, upstreamModel); changed {
 		body = normalized
 	}
+	if account.IsCNProvider() {
+		var capErr error
+		body, _, capErr = applyFinalOpenAIReasoningEffortCeiling(ctx, account, body, upstreamModel)
+		if capErr != nil {
+			ops.MarkOpsClientBusinessLimited(c, domain.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+			ops.MarkResponseCommitted(c)
+			writeAnthropicError(c, http.StatusForbidden, "forbidden_error", capErr.Error())
+			return nil, capErr
+		}
+		if effective := NormalizeClaudeOutputEffort(gjson.GetBytes(body, "output_config.effort").Str); effective != nil {
+			reasoningEffort = effective
+		}
+	}
 	apiKey := strings.TrimSpace(account.GetOpenAIProtocolAPIKey())
 	if apiKey == "" {
 		return nil, fmt.Errorf("account %d missing api_key", account.ID)

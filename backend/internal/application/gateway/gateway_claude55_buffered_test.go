@@ -39,6 +39,22 @@ func testBufferedSignedBridge(t *testing.T, model string) {
 		raw, _ := json.Marshal(event)
 		_, _ = wire.WriteString("event: " + event.Type + "\ndata: " + string(raw) + "\n\n")
 	}
+	for _, stream := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		resp := &http.Response{Header: http.Header{}, Body: io.NopCloser(strings.NewReader(wire.String()))}
+		svc := &GatewayService{}
+		var err error
+		if stream {
+			_, err = svc.handleCCStreamingFromAnthropic(resp, c, "alias", model, nil, time.Now(), true)
+		} else {
+			_, err = svc.handleCCBufferedFromAnthropic(resp, c, "alias", model, nil, time.Now())
+		}
+		require.NoError(t, err)
+		require.Contains(t, rec.Body.String(), "anthropic-claude-v1")
+		require.Equal(t, 1, strings.Count(rec.Body.String(), "reasoning_details"))
+	}
 	for _, native := range []bool{false, true} {
 		recorder := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(recorder)

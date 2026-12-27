@@ -69,9 +69,12 @@
         <input
           v-model.number="form.concurrency"
           type="number"
+          inputmode="numeric"
           min="1"
+          step="1"
+          placeholder="1"
           class="input"
-          @input="form.concurrency = Math.max(1, form.concurrency || 1)"
+          @blur="form.concurrency = normalizePositiveIntOnBlur(form.concurrency)"
         />
       </div>
       <div>
@@ -79,10 +82,12 @@
         <input
           v-model.number="form.load_factor"
           type="number"
+          inputmode="numeric"
           min="1"
+          step="1"
           class="input"
-          :placeholder="String(form.concurrency || 1)"
-          @input="form.load_factor = (form.load_factor && form.load_factor >= 1) ? form.load_factor : null"
+          :placeholder="String(resolvePositiveIntInput(form.concurrency, 1))"
+          @blur="form.load_factor = resolveOptionalPositiveIntInput(form.load_factor)"
         />
         <p class="input-hint">{{ t('admin.accounts.loadFactorHint') }}</p>
       </div>
@@ -91,9 +96,13 @@
         <input
           v-model.number="form.priority"
           type="number"
+          inputmode="numeric"
           min="1"
+          step="1"
+          placeholder="1"
           class="input"
           data-tour="account-form-priority"
+          @blur="form.priority = normalizePositiveIntOnBlur(form.priority)"
         />
         <p class="input-hint">{{ t('admin.accounts.priorityHint') }}</p>
       </div>
@@ -102,9 +111,12 @@
         <input
           v-model.number="form.rate_multiplier"
           type="number"
+          inputmode="decimal"
           min="0"
           step="0.001"
+          placeholder="1"
           class="input"
+          @blur="form.rate_multiplier = normalizeNonNegativeNumberOnBlur(form.rate_multiplier)"
         />
         <p class="input-hint">{{ t('admin.accounts.billingRateMultiplierHint') }}</p>
       </div>
@@ -217,6 +229,12 @@ import Toggle from '@/common/widgets/forms/Toggle.vue'
 import { defaultAPIKeyBaseURL } from '@/core/constants/account'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
+import {
+  normalizeNonNegativeNumberOnBlur,
+  normalizePositiveIntOnBlur,
+  resolveOptionalPositiveIntInput,
+  resolvePositiveIntInput,
+} from '@/core/utils/numberInput'
 import { getBrowserTimeZone } from '@/core/utils/format'
 import { previewUpstreamGroup } from '../../../data/datasources/adminAccountActions'
 import AccountSectionCard from '../AccountSectionCard.vue'

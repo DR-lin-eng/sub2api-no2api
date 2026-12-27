@@ -122,8 +122,8 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 	}
 
 	// 包装请求
-	injectedBody = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(injectedBody)
-	injectedBody = gatewayprotocol.EnsureGeminiFunctionCallIDs(injectedBody)
+	baseBody := gatewayprotocol.EnsureGeminiFunctionCallIDs(injectedBody)
+	injectedBody = geminiBodyForTarget(baseBody, mappedModel)
 	wrappedBody, err := s.wrapV1InternalRequest(projectID, mappedModel, injectedBody)
 	if err != nil {
 		return nil, s.writeGoogleError(c, http.StatusInternalServerError, "Failed to build upstream request")
@@ -184,7 +184,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 			if fallbackModel != "" && fallbackModel != mappedModel {
 				logger.LegacyPrintf("service.antigravity_gateway", "[Antigravity] Model not found (%s), retrying with fallback model %s (account: %s)", mappedModel, fallbackModel, account.Name)
 
-				fallbackWrapped, err := s.wrapV1InternalRequest(projectID, fallbackModel, injectedBody)
+				fallbackWrapped, err := s.wrapV1InternalRequest(projectID, fallbackModel, geminiBodyForTarget(baseBody, fallbackModel))
 				if err == nil {
 					fallbackReq, err := antigravity.NewAPIRequest(ctx, upstreamAction, accessToken, fallbackWrapped)
 					if err == nil {
@@ -208,6 +208,7 @@ func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Co
 			signatureCheckBody = unwrapped
 		}
 		if resp.StatusCode == http.StatusBadRequest &&
+			!gatewayprotocol.IsClaudeModelName(mappedModel) &&
 			s.settingService != nil &&
 			s.settingService.IsSignatureRectifierEnabled(ctx) &&
 			isSignatureRelatedError(signatureCheckBody) &&
@@ -516,4 +517,31 @@ func normalizeGeminiResponseSchema(payload map[string]any) bool {
 		}
 	}
 	return changed
+}
+
+func geminiBodyForTarget(body []byte, model string) []byte {
+	if gatewayprotocol.IsClaudeModelName(model) {
+		return body
+	}
+	return gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(body)
+}
+
+// GeminiNativeAllowsDummy reports the final account mapping, including implicit thinking tiers.
+func GeminiNativeAllowsDummy(a *domain.Account, requested string, body []byte) bool {
+	model := requested
+	if a != nil {
+		if a.Platform == domain.PlatformAntigravity && a.Type != domain.AccountTypeAPIKey {
+			if target, ok := resolveGeminiThinkingVariantForLevel(a, requested, geminiThinkingLevelFromBody(body)); ok {
+				model = target
+			} else {
+				model = domain.MapAntigravityModel(a, requested)
+			}
+		} else if a.Type == domain.AccountTypeAPIKey || a.Type == domain.AccountTypeServiceAccount {
+			model = a.GetMappedModel(requested)
+		}
+	}
+	if model == "" {
+		model = requested
+	}
+	return !gatewayprotocol.IsClaudeModelName(model)
 }

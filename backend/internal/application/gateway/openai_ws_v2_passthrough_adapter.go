@@ -496,7 +496,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					}
 					payload = litePayload
 				}
-				if account.IsOpenAIOAuth() {
+				if account.IsOpenAIOAuth() || officialResponsesKey(account) {
 					responsesLite := isOpenAIResponsesLiteHeader(c.GetHeader(gatewayprotocol.ResponsesLiteHeader)) || isOpenAIResponsesLiteWebSocketPayload(payload)
 					replayPayload, _, replayErr := normalizeOAuthReplay(payload, account, false, responsesLite, true)
 					if replayErr != nil {
@@ -690,6 +690,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		}
 	}
 
+	// Both callbacks run serially on the upstream reader. Completed turns are
+	// settled by finishHookTurn, so the close hook retains only the active turn.
+	var turnImages compatImages
 	relayResult, relayExit := openaiwsv2.RunEntry(openaiwsv2.EntryInput{
 		Ctx:                ctx,
 		ClientConn:         policyClientConn,
@@ -776,6 +779,8 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					turnResult.Usage.OutputTokens,
 					turnResult.Usage.CacheReadInputTokens,
 				)
+				turnImages.apply(turnResult)
+				turnImages = compatImages{}
 				finishHookTurn(turnNo, turnResult, nil)
 			},
 			BeforeClientWrite: func(msgType coderws.MessageType, payload []byte) {
@@ -804,6 +809,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					return nil
 				}
 				eventType, _, _ := openaiws.ParseOpenAIWSEventEnvelope(payload)
+				turnImages.observe(gatewayprotocol.RequestJSONReadOnlyString(payload))
 				if !wroteDownstream && (eventType == "" || eventType == "error" || eventType == "response.failed") &&
 					!isOpenAIWorkspaceIPEvent(account, payload) &&
 					toolHistory.isToolTurn() && openAIToolResultRetryAllowed(c, account) && openAIToolResultTransientFailure(payload) {
@@ -934,6 +940,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	}
 
 	result := usageMeta.finalResult(&relayResult, handshakeHeaders)
+	turnImages.apply(result)
 	turnCount := int(completedTurns.Load())
 	if relayExit == nil {
 		logOpenAIWSV2Passthrough(

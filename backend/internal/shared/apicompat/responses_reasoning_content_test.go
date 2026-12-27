@@ -114,5 +114,14 @@ func TestResponsesReasoningContentFallbackPerItem(t *testing.T) {
 			}
 		}
 	}
-	require.Equal(t, streamed.String(), chat.Choices[0].Message.ReasoningContent)
+	require.Equal(t, "summary raw reasoning", streamed.String())
+}
+
+func TestResponsesReasoningSummaryPartsPreserveParagraphBoundaries(t *testing.T) {
+	var response ResponsesResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"status":"completed","output":[{"type":"reasoning","summary":[{"type":"summary_text","text":"first"},{"type":"summary_text","text":"second"}]}]}`), &response))
+	chat := ResponsesToChatCompletions(&response, "reasoning-model")
+	require.Equal(t, "first\n\nsecond", chat.Choices[0].Message.ReasoningContent)
+	response.Output[0].Summary[0].Text = "first "
+	require.Equal(t, "first second", ResponsesToChatCompletions(&response, "reasoning-model").Choices[0].Message.ReasoningContent)
 }

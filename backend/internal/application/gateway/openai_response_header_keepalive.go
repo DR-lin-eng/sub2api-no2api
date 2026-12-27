@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
@@ -84,7 +85,7 @@ func (s *OpenAIGatewayService) doOpenAIResponsesUpstream(ctx context.Context, c 
 }
 
 func writeOpenAIResponsesErrorAfterKeepalive(c *gin.Context, status int, code, message string) bool {
-	if c == nil || c.Writer == nil || (!openAIStreamResponseMetadataTrailersActive(c) && !openAIStreamControlOnlyOutputCommitted(c)) || !c.Writer.Written() {
+	if c == nil || c.Writer == nil || !c.Writer.Written() || (!openAIStreamResponseMetadataTrailersActive(c) && !openAIStreamControlOnlyOutputCommitted(c) && !strings.HasPrefix(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream")) {
 		return false
 	}
 	StopOpenAICompactSSEKeepaliveCommitted(c)

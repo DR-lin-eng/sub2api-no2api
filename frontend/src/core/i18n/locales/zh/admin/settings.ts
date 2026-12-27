@@ -1069,6 +1069,7 @@ export default {
           usersRead: '用户读取',
           usersWrite: '用户修改',
           accountsRead: '账号读取',
+          claudeResetsRead: 'Claude 重置次数查询',
           accountsWrite: '账号修改',
           settingsRead: '设置读取',
           settingsWrite: '设置修改',

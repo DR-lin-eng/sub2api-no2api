@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
@@ -52,5 +53,16 @@ func settleMarkedOpenAIResult(c *gin.Context, result *domain.OpenAIForwardResult
 func updateMarkedOpenAIUsage(c *gin.Context, result *domain.OpenAIForwardResult) {
 	if result != nil {
 		gatewayprotocol.UpdateOpsCyberPolicyUsage(c, result.Usage.InputTokens, result.Usage.OutputTokens)
+	}
+}
+
+// A failed routing attempt is not a terminal content refusal.
+func clearAttemptSafety(c *gin.Context, err error) {
+	if err == nil || gatewayprotocol.GetOpsOpenAISafety(c) == nil {
+		return
+	}
+	var failure *domain.UpstreamFailoverError
+	if errors.As(err, &failure) {
+		gatewayprotocol.ClearOpsOpenAISafety(c)
 	}
 }

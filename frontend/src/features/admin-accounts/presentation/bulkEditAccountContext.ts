@@ -3,6 +3,7 @@ import type { useI18n } from 'vue-i18n'
 import type { AccountPlatform } from '@/types'
 import type { HeaderOverrideRow } from './credentialsBuilder'
 import type { ModelMapping } from './accountFormPolicy'
+import type { NumericInputValue } from '@/core/utils/numberInput'
 
 type Translate = ReturnType<typeof useI18n>['t']
 type ModelRestrictionMode = 'whitelist' | 'mapping'
@@ -65,15 +66,15 @@ export interface BulkEditCPAContext {
 }
 
 export interface BulkEditCapacityContext {
-  concurrency: Ref<number>
+  concurrency: Ref<NumericInputValue>
   enableConcurrency: Ref<boolean>
   enableLoadFactor: Ref<boolean>
   enablePriority: Ref<boolean>
   enableProxy: Ref<boolean>
   enableRateMultiplier: Ref<boolean>
-  loadFactor: Ref<number | null>
-  priority: Ref<number>
+  loadFactor: Ref<NumericInputValue>
+  priority: Ref<NumericInputValue>
   proxyId: Ref<number | null>
-  rateMultiplier: Ref<number>
+  rateMultiplier: Ref<NumericInputValue>
   t: Translate
 }

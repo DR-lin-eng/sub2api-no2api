@@ -61,14 +61,16 @@ func (s *GeminiMessagesCompatService) forwardGemini(ctx context.Context, c *gin.
 			return nil, s.writeGoogleError(c, http.StatusNotFound, "Unsupported action: "+action)
 		}
 
-		// Some Gemini upstreams validate tool call parts strictly; ensure any `functionCall` part includes a
-		// `thoughtSignature` to avoid frequent INVALID_ARGUMENT 400s.
-		body = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(body)
 	}
 
 	mappedModel := originalModel
 	if interactionID != nil || account.Type == domain.AccountTypeAPIKey || account.Type == domain.AccountTypeServiceAccount {
 		mappedModel = account.GetMappedModel(originalModel)
+	}
+	// Gemini validates tool-call signatures strictly. Claude targets reject the
+	// Gemini dummy signature, so preserve the request's original signature there.
+	if interactionID == nil && !gatewayprotocol.IsClaudeModelName(mappedModel) {
+		body = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(body)
 	}
 
 	if action != "countTokens" && gatewayprotocol.InternalGeminiImageGenerationDenied(c, body, originalModel, mappedModel) {

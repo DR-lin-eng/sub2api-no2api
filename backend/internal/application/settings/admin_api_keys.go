@@ -22,29 +22,31 @@ import (
 const AdminAPIKeysSetting = "admin_api_keys"
 
 const (
-	AdminAPIKeyScopeRead          = "admin.read"
-	AdminAPIKeyScopeWrite         = "admin.write"
-	AdminAPIKeyScopeUsersRead     = "admin.users.read"
-	AdminAPIKeyScopeUsersWrite    = "admin.users.write"
-	AdminAPIKeyScopeAccountsRead  = "admin.accounts.read"
-	AdminAPIKeyScopeAccountsWrite = "admin.accounts.write"
-	AdminAPIKeyScopeSettingsRead  = "admin.settings.read"
-	AdminAPIKeyScopeSettingsWrite = "admin.settings.write"
-	AdminAPIKeyScopeBackupsRead   = "admin.backups.read"
-	AdminAPIKeyScopeBackupsWrite  = "admin.backups.write"
-	AdminAPIKeyScopeSystemRead    = "admin.system.read"
-	AdminAPIKeyScopeSystemWrite   = "admin.system.write"
-	AdminAPIKeyScopeAuditRead     = "admin.audit.read"
-	AdminAPIKeyScopeAuditWrite    = "admin.audit.write"
-	AdminAPIKeyScopeOpsRead       = "admin.ops.read"
-	AdminAPIKeyScopeOpsWrite      = "admin.ops.write"
-	AdminAPIKeyScopeRedeemSecrets = "admin.redeem.secrets"
+	AdminAPIKeyScopeRead             = "admin.read"
+	AdminAPIKeyScopeWrite            = "admin.write"
+	AdminAPIKeyScopeUsersRead        = "admin.users.read"
+	AdminAPIKeyScopeUsersWrite       = "admin.users.write"
+	AdminAPIKeyScopeAccountsRead     = "admin.accounts.read"
+	AdminAPIKeyScopeAccountsWrite    = "admin.accounts.write"
+	AdminAPIKeyScopeClaudeResetsRead = "admin.claude.resets.read"
+	AdminAPIKeyScopeSettingsRead     = "admin.settings.read"
+	AdminAPIKeyScopeSettingsWrite    = "admin.settings.write"
+	AdminAPIKeyScopeBackupsRead      = "admin.backups.read"
+	AdminAPIKeyScopeBackupsWrite     = "admin.backups.write"
+	AdminAPIKeyScopeSystemRead       = "admin.system.read"
+	AdminAPIKeyScopeSystemWrite      = "admin.system.write"
+	AdminAPIKeyScopeAuditRead        = "admin.audit.read"
+	AdminAPIKeyScopeAuditWrite       = "admin.audit.write"
+	AdminAPIKeyScopeOpsRead          = "admin.ops.read"
+	AdminAPIKeyScopeOpsWrite         = "admin.ops.write"
+	AdminAPIKeyScopeRedeemSecrets    = "admin.redeem.secrets"
 )
 
 var AdminAPIKeyScopes = []string{
 	AdminAPIKeyScopeRead, AdminAPIKeyScopeWrite,
 	AdminAPIKeyScopeUsersRead, AdminAPIKeyScopeUsersWrite,
 	AdminAPIKeyScopeAccountsRead, AdminAPIKeyScopeAccountsWrite,
+	AdminAPIKeyScopeClaudeResetsRead,
 	AdminAPIKeyScopeSettingsRead, AdminAPIKeyScopeSettingsWrite,
 	AdminAPIKeyScopeBackupsRead, AdminAPIKeyScopeBackupsWrite,
 	AdminAPIKeyScopeSystemRead, AdminAPIKeyScopeSystemWrite,

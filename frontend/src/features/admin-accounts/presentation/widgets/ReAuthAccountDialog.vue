@@ -187,6 +187,7 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import {
+  applyOAuthCredentials,
   clearAccountError,
   updateAccount
 } from '@/features/admin-accounts/data/datasources/adminAccountActions'
@@ -420,11 +421,10 @@ const handleExchangeCode = async () => {
     const credentials = geminiOAuth.buildCredentials(tokenInfo)
 
     try {
-      await updateAccount(props.account.id, {
+      await applyOAuthCredentials(props.account.id, {
         type: 'oauth',
         credentials
       })
-      await clearAccountError(props.account.id)
       appStore.showSuccess(t('admin.accounts.reAuthorizedSuccess'))
       emit('reauthorized')
       handleClose()
@@ -449,14 +449,18 @@ const handleExchangeCode = async () => {
     })
     if (!tokenInfo) return
 
-    const credentials = antigravityOAuth.buildCredentials(tokenInfo)
+    const credentials = {
+      ...antigravityOAuth.buildCredentials(tokenInfo),
+      project_id: tokenInfo.project_id ?? '',
+      email: tokenInfo.email ?? '',
+      plan_type: tokenInfo.plan_type ?? ''
+    }
 
     try {
-      await updateAccount(props.account.id, {
+      await applyOAuthCredentials(props.account.id, {
         type: 'oauth',
         credentials
       })
-      await clearAccountError(props.account.id)
       appStore.showSuccess(t('admin.accounts.reAuthorizedSuccess'))
       emit('reauthorized')
       handleClose()

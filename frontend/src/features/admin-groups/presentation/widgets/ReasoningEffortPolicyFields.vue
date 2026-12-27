@@ -62,7 +62,7 @@
               <Select
                 :id="`${idPrefix}-${row.id}-from`"
                 :model-value="row.from"
-                :options="reasoningEffortOptions"
+                :options="sourceOptions"
                 :placeholder="t('admin.groups.form.reasoningEffortFromPlaceholder')"
                 :error="showValidation && !!validationErrors[row.id]?.from"
                 :aria-label="t('admin.groups.form.reasoningEffortFrom')"
@@ -92,7 +92,7 @@
               <Select
                 :id="`${idPrefix}-${row.id}-to`"
                 :model-value="row.to"
-                :options="reasoningEffortOptions"
+                :options="targetOptions"
                 :placeholder="t('admin.groups.form.reasoningEffortToPlaceholder')"
                 :error="showValidation && !!validationErrors[row.id]?.to"
                 :aria-label="t('admin.groups.form.reasoningEffortTo')"
@@ -180,6 +180,11 @@ const showValidation = ref(false);
 const reasoningEffortOptions = computed(() =>
   reasoningEffortOptionsForPlatform(props.platform),
 );
+const sourceOptions = computed(() => [{ value: "none", label: "none" }, ...reasoningEffortOptions.value]);
+const targetOptions = computed(() => [
+  ...reasoningEffortOptions.value,
+  { value: "deny", label: t("admin.groups.form.maxReasoningEffortOverLimitDeny") },
+]);
 const validationErrors = computed(() =>
   validateReasoningEffortMappings(props.mappings, props.platform),
 );

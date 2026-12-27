@@ -107,7 +107,7 @@ func openAIReasoningEffortPolicyForRequest(c *gin.Context, apiKey *domain.APIKey
 	if apiKey.Group.Platform != domain.PlatformOpenAI && apiKey.Group.Platform != domain.PlatformComposite {
 		return "", nil, "", false
 	}
-	if effectiveAPIKeyPlatform(c, apiKey) != domain.PlatformOpenAI {
+	if platform := effectiveAPIKeyPlatform(c, apiKey); platform != domain.PlatformOpenAI && !domain.IsCNProvider(platform) {
 		return "", nil, "", false
 	}
 	return apiKey.Group.MaxReasoningEffort, apiKey.Group.ReasoningEffortMappings, apiKey.Group.MaxReasoningEffortOverLimit, true
@@ -122,9 +122,16 @@ func applyOpenAIReasoningEffortPolicyForRequest(c *gin.Context, apiKey *domain.A
 }
 
 func applyReasoningEffortPolicyRecordingRequested(c *gin.Context, body []byte, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit string) ([]byte, bool, error) {
-	capped, changed, pendingPersistent, err := gatewaycore.ApplyOpenAIReasoningEffortPolicyWithPersistentInspection(body, maxEffort, mappings, overLimit)
+	if maxEffort == "" && len(mappings) == 0 {
+		return body, false, nil
+	}
+	model := ""
+	if c != nil && c.Request != nil {
+		model, _ = approuting.RequestedPublicModelFromContext(c.Request.Context())
+	}
+	capped, changed, pendingPersistent, err := gatewaycore.ApplyEffortForClientModel(body, model, maxEffort, mappings, overLimit)
 	if err == nil && c != nil && c.Request != nil {
-		ctx := c.Request.Context()
+		ctx := gatewaycore.WithRawRequestedReasoningEffort(c.Request.Context(), body)
 		if changed {
 			requested := gatewaycore.RequestedReasoningEffortFromBody(body)
 			ctx = gatewaycore.WithRequestedReasoningEffort(ctx, requested)
@@ -132,9 +139,7 @@ func applyReasoningEffortPolicyRecordingRequested(c *gin.Context, body []byte, m
 		if pendingPersistent {
 			ctx = gatewaycore.WithPendingPersistentReasoningEffort(ctx)
 		}
-		if changed || pendingPersistent {
-			c.Request = c.Request.WithContext(ctx)
-		}
+		c.Request = c.Request.WithContext(ctx)
 	}
 	return capped, changed, err
 }
@@ -143,20 +148,34 @@ func bindOpenAIReasoningEffortPolicyForMessagesRequest(c *gin.Context, apiKey *d
 	if c == nil || c.Request == nil {
 		return
 	}
-	// The Messages bridge synthesizes a default effort when output_config.effort
-	// is omitted. Bind a group policy only for an explicit client value.
-	effort := gjson.GetBytes(body, "output_config.effort")
-	if !effort.Exists() || effort.Type != gjson.String || strings.TrimSpace(effort.String()) == "" {
-		return
-	}
 	maxEffort, mappings, overLimit, ok := openAIReasoningEffortPolicyForRequest(c, apiKey)
 	if !ok {
 		return
 	}
-	// Reported in usage only if the bound policy later rewrites the effort.
+	if maxEffort == "" && len(mappings) == 0 {
+		return
+	}
+	// Do not map synthesized defaults. An explicit disable can still match none.
+	effort := gjson.GetBytes(body, "output_config.effort")
+	if strings.TrimSpace(effort.Str) == "" {
+		if domain.IsCNProvider(effectiveAPIKeyPlatform(c, apiKey)) || gjson.GetBytes(body, "thinking.type").Str != "disabled" {
+			return
+		}
+		var disabled []domain.ReasoningEffortMapping
+		for _, mapping := range mappings {
+			if strings.EqualFold(mapping.From, "none") {
+				disabled = append(disabled, mapping)
+			}
+		}
+		mappings = disabled
+	}
 	requested := gatewaycore.RequestedReasoningEffortFromBody(body)
-	ctx := gatewaycore.WithPendingRequestedReasoningEffort(c.Request.Context(), requested)
-	c.Request = c.Request.WithContext(gatewaycore.WithOpenAIReasoningEffortPolicy(ctx, maxEffort, mappings, overLimit))
+	ctx := gatewaycore.WithPendingRequestedReasoningEffort(gatewaycore.WithRawRequestedReasoningEffort(c.Request.Context(), body), requested)
+	if domain.IsCNProvider(effectiveAPIKeyPlatform(c, apiKey)) {
+		c.Set("cn_messages_bound", true)
+		_, mappings = anthropicCompatibleReasoningEffortPolicy(maxEffort, mappings)
+	}
+	c.Request = c.Request.WithContext(gatewaycore.WithOpenAIReasoningEffortPolicyForModel(ctx, maxEffort, mappings, overLimit, clientRequestedModel(c, gjson.GetBytes(body, "model").Str)))
 }
 
 func groupForcesOpenAIImageTool(c *gin.Context, apiKey *domain.APIKey) bool {
@@ -176,11 +195,11 @@ func anthropicReasoningEffortPolicyForRequest(c *gin.Context, apiKey *domain.API
 	if apiKey.Group.Platform != domain.PlatformAnthropic && apiKey.Group.Platform != domain.PlatformComposite {
 		return "", nil, "", false
 	}
-	if effectiveAPIKeyPlatform(c, apiKey) != domain.PlatformAnthropic {
+	if platform := effectiveAPIKeyPlatform(c, apiKey); platform != domain.PlatformAnthropic && !domain.IsCNProvider(platform) {
 		return "", nil, "", false
 	}
 	maxEffort := apiKey.Group.MaxReasoningEffort
-	if domain.NormalizeMaxReasoningEffort(maxEffort) == "minimal" {
+	if effectiveAPIKeyPlatform(c, apiKey) == domain.PlatformAnthropic && domain.NormalizeMaxReasoningEffort(maxEffort) == "minimal" {
 		maxEffort = "low"
 	}
 	mappings := apiKey.Group.ReasoningEffortMappings

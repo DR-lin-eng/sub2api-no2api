@@ -11,6 +11,14 @@ import {
 } from "../presentation/groupsReasoningEffort";
 
 describe("groupsReasoningEffort", () => {
+  it("limits none to the source and deny to the target", () => {
+    const rows = reasoningEffortMappingsToRows([{ from: "none", to: "deny" }], "composite");
+    expect(validateReasoningEffortMappings(rows, "composite")).toEqual({});
+    expect(reasoningEffortMappingsToAPI(rows)).toEqual([{ from: "none", to: "deny" }]);
+    expect(reasoningEffortMappingsToRows([{ from: "deny", to: "none" }])).toEqual([]);
+    expect(reasoningEffortMappingsToRows([{ from: "none", to: "deny" }], "gemini")).toEqual([]);
+  });
+
   it("provides fixed OpenAI choices to OpenAI and Composite groups", () => {
     const expected = [
       "minimal",

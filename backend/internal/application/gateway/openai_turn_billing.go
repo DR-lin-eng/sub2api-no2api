@@ -34,7 +34,7 @@ func (s *OpenAIGatewayService) calculateResultTokenCost(
 	if resolved == nil && s.resolver != nil && key.Group != nil {
 		resolved = s.resolver.Resolve(ctx, domain.PricingInput{Model: model, GroupID: &key.Group.ID, Group: key.Group})
 	}
-	if result != nil && result.ImageCount == 0 && resolved != nil && resolved.Mode == domain.BillingModeImage {
+	if result != nil && result.ImageCount == 0 && !result.ImageCountUnmeasured && tokens.ImageOutputTokens == 0 && resolved != nil && resolved.Mode == domain.BillingModeImage {
 		return &appbilling.CostBreakdown{BillingMode: string(domain.BillingModeImage)}, resolved, nil
 	}
 	if result == nil || len(result.TurnUsages) == 0 {

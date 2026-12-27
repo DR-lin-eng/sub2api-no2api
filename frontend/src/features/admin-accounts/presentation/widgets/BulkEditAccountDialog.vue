@@ -679,6 +679,7 @@ import { buildBulkAccountUpdatePayload } from '@/features/admin-accounts/present
 import { type CodexFingerprintMode, type ModelMapping } from '@/features/admin-accounts/presentation/accountFormPolicy'
 import type { BulkEditCPAContext, BulkEditCapacityContext, BulkEditRoutingPolicyContext } from '@/features/admin-accounts/presentation/bulkEditAccountContext'
 import { areUpstreamBillingProbeTargetsEligible } from '@/features/admin-accounts/presentation/upstreamBillingProbeEligibility'
+import type { NumericInputValue } from '@/core/utils/numberInput'
 import BulkEditRoutingPolicyFields from './BulkEditRoutingPolicyFields.vue'
 import BulkEditUpstreamRequestIDHeaderOption from './BulkEditUpstreamRequestIDHeaderOption.vue'
 import BulkEditCPAFields from './BulkEditCPAFields.vue'
@@ -884,10 +885,10 @@ const headerOverrideEnabled = ref(false)
 const headerOverrideRows = ref<HeaderOverrideRow[]>([])
 const upstreamRequestIdHeader = ref('')
 const proxyId = ref<number | null>(null)
-const concurrency = ref(1)
-const loadFactor = ref<number | null>(null)
-const priority = ref(1)
-const rateMultiplier = ref(1)
+const concurrency = ref<NumericInputValue>(1)
+const loadFactor = ref<NumericInputValue>(null)
+const priority = ref<NumericInputValue>(1)
+const rateMultiplier = ref<NumericInputValue>(1)
 const status = ref<'active' | 'inactive'>('active')
 const groupIds = ref<number[]>([])
 const openaiPassthroughEnabled = ref(false)

@@ -17,10 +17,10 @@ func ChatCompletionsToResponsesForGemini(req *ChatCompletionsRequest) (*Response
 }
 
 func ChatCompletionsToResponsesForGeminiWithMinOutputTokens(req *ChatCompletionsRequest, minOutputTokens int) (*ResponsesRequest, error) {
-	return chatCompletionsToResponsesWithAudio(req, true, minOutputTokens)
+	return chatCompletionsToResponsesWithAudio(req, true, ChatCompletionsToResponsesOptions{MinOutputTokens: minOutputTokens})
 }
 
-func chatCompletionsToResponsesWithAudio(req *ChatCompletionsRequest, allowAudio bool, minOutputTokens int) (*ResponsesRequest, error) {
+func chatCompletionsToResponsesWithAudio(req *ChatCompletionsRequest, allowAudio bool, opts ChatCompletionsToResponsesOptions) (*ResponsesRequest, error) {
 	if req.ambiguousInputAudio {
 		if !allowAudio {
 			return nil, newInputAudioValidationError("duplicate input_audio message or content fields: %w", ErrUnsupportedInputAudio)
@@ -91,7 +91,7 @@ func chatCompletionsToResponsesWithAudio(req *ChatCompletionsRequest, allowAudio
 		converted.Messages[index].Content = content
 		audioMessages[index] = audioParts
 	}
-	return chatCompletionsToResponsesBase(&converted, minOutputTokens, audioMessages)
+	return chatCompletionsToResponsesBase(&converted, opts, audioMessages)
 }
 
 func validateChatAudioParts(parts []json.RawMessage) error {
