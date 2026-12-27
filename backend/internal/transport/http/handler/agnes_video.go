@@ -132,6 +132,9 @@ func (h *OpenAIGatewayHandler) handleAgnesVideo(c *gin.Context, endpoint gateway
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "model is required")
 		return
 	}
+	if endpoint == gatewaycore.AgnesVideoEndpointGenerations && !h.videoInputAccepted(c, apiKey, requestModel, domain.PlatformOpenAI, body, nil) {
+		return
+	}
 	if (endpoint == gatewaycore.AgnesVideoEndpointStatus || endpoint == gatewaycore.AgnesVideoEndpointContent) && strings.TrimSpace(taskID) == "" {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "task_id is required")
 		return

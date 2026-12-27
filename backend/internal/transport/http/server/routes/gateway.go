@@ -19,7 +19,6 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/subscription"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
-	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openaivideo"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/handler"
@@ -176,16 +175,6 @@ func RegisterGatewayRoutes(
 			// 尝试解析模型名
 			modelName := gjson.GetBytes(bodyBytes, "model").String()
 			if modelName != "" {
-				if validateErr := h.OpenAIGateway.ValidateCustomModelVideoRequest(c.Request.Context(), modelName, bodyBytes); validateErr != nil {
-					c.JSON(infraerrors.Code(validateErr), gin.H{
-						"error": gin.H{
-							"type":    "invalid_request_error",
-							"code":    infraerrors.Reason(validateErr),
-							"message": infraerrors.Message(validateErr),
-						},
-					})
-					return
-				}
 				videoAPIType, configured, resolveErr := h.OpenAIGateway.ResolveCustomModelVideoAPIType(c.Request.Context(), modelName)
 				if resolveErr != nil {
 					c.JSON(http.StatusInternalServerError, gin.H{

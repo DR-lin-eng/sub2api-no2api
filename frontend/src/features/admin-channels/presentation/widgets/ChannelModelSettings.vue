@@ -1,5 +1,13 @@
 <template>
   <div class="space-y-4">
+    <ChannelVideoRules
+      v-if="section.videoRules && (['multimodal', 'grok', 'openai'].includes(section.platform) || section.videoRules.length)"
+      v-model="section.videoRules"
+      :platform="section.platform"
+      :group-ids="section.group_ids"
+      :models="[...Object.keys(section.model_mapping), ...section.model_pricing.flatMap(entry => entry.models)]"
+    />
+
     <section class="model-panel">
       <div class="mb-1 flex items-center justify-between">
         <label class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.channels.form.modelMapping', 'Model Mapping') }}</label>
@@ -95,6 +103,7 @@ import { platformTextClass } from '@/core/utils/platformColors'
 import { channelProviders } from '../channelProviders'
 import { newPricingEntry } from '../adminChannelSignals'
 import type { PlatformSection } from '../channelFormCodec'
+import ChannelVideoRules from './ChannelVideoRules.vue'
 import PricingEntryCard from './PricingEntryCard.vue'
 
 defineProps<{ syncing: boolean }>()

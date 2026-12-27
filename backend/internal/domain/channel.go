@@ -2,6 +2,7 @@ package domain
 
 import (
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -327,9 +328,20 @@ func (c *Channel) IsResponseModelExposed() bool {
 func deepCopyFeaturesConfig(src map[string]any) map[string]any {
 	dst := make(map[string]any, len(src))
 	for k, v := range src {
-		if inner, ok := v.(map[string]any); ok {
+		switch inner := v.(type) {
+		case map[string]any:
 			dst[k] = deepCopyFeaturesConfig(inner)
-		} else {
+		case []any:
+			items := slices.Clone(inner)
+			for i, item := range items {
+				if nested, ok := item.(map[string]any); ok {
+					items[i] = deepCopyFeaturesConfig(nested)
+				}
+			}
+			dst[k] = items
+		case []string:
+			dst[k] = slices.Clone(inner)
+		default:
 			dst[k] = v
 		}
 	}

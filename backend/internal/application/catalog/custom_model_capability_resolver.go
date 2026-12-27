@@ -3,16 +3,14 @@ package catalog
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
-	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
-	"github.com/tidwall/gjson"
 )
 
 const customModelRuntimeCacheTTL = 5 * time.Second
@@ -346,100 +344,6 @@ func (s *CustomModelConfigService) ResolveMediaLimits(
 	return config.MediaLimits, true, nil
 }
 
-// ValidateVideoRequest 按模型级媒体限制校验视频生成请求体。
-// 未配置限制时直接通过；duration 为负数（上游自动时长）时不参与区间校验。
-func (s *CustomModelConfigService) ValidateVideoRequest(
-	ctx context.Context,
-	modelName string,
-	body []byte,
-) error {
-	limits, configured, err := s.ResolveMediaLimits(ctx, modelName)
-	if err != nil || !configured {
-		return err
-	}
-	allowUpload, _ := limits["allow_upload"].(bool)
-	counts := mediaStudioVideoFileCounts(body)
-	for _, kind := range []string{"image", "video", "audio"} {
-		count := counts[kind]
-		if count == 0 {
-			continue
-		}
-		if !allowUpload {
-			return infraerrors.BadRequest(
-				"CUSTOM_MODEL_MEDIA_LIMIT_EXCEEDED",
-				fmt.Sprintf("model %s does not allow uploading %s files", modelName, kind),
-			)
-		}
-		if allowed, declared := mediaStudioLimitFileType(limits, kind); declared && !allowed {
-			return infraerrors.BadRequest(
-				"CUSTOM_MODEL_MEDIA_LIMIT_EXCEEDED",
-				fmt.Sprintf("model %s does not accept %s files", modelName, kind),
-			)
-		}
-		if maxFiles, ok := mediaStudioLimitCount(limits, "max_files", kind); ok {
-			if maxFiles <= 0 {
-				return infraerrors.BadRequest(
-					"CUSTOM_MODEL_MEDIA_LIMIT_EXCEEDED",
-					fmt.Sprintf("model %s does not accept %s files", modelName, kind),
-				)
-			}
-			if count > maxFiles {
-				return infraerrors.BadRequest(
-					"CUSTOM_MODEL_MEDIA_LIMIT_EXCEEDED",
-					fmt.Sprintf("model %s allows at most %d %s file(s), got %d", modelName, maxFiles, kind, count),
-				)
-			}
-		}
-	}
-	minDuration, maxDuration, hasDuration := customModelMediaDurationRange(limits)
-	if !hasDuration {
-		return nil
-	}
-	seconds := gjson.GetBytes(body, "duration").Int()
-	if seconds > 0 && (seconds < int64(minDuration) || seconds > int64(maxDuration)) {
-		return infraerrors.BadRequest(
-			"CUSTOM_MODEL_MEDIA_LIMIT_EXCEEDED",
-			fmt.Sprintf(
-				"model %s allows duration between %d and %d seconds, got %d",
-				modelName, minDuration, maxDuration, seconds,
-			),
-		)
-	}
-	return nil
-}
-
-// mediaStudioVideoFileCounts 统计请求体里各类参考文件的数量。
-// 同时兼容数组写法（images/videos/audios）与单值写法（image/video/audio/first_frame）。
-func mediaStudioVideoFileCounts(body []byte) map[string]int {
-	counts := map[string]int{}
-	add := func(path, kind string) {
-		value := gjson.GetBytes(body, path)
-		if !value.Exists() {
-			return
-		}
-		if value.IsArray() {
-			value.ForEach(func(_, item gjson.Result) bool {
-				if strings.TrimSpace(item.String()) != "" {
-					counts[kind]++
-				}
-				return true
-			})
-			return
-		}
-		if strings.TrimSpace(value.String()) != "" {
-			counts[kind]++
-		}
-	}
-	add("images", "image")
-	add("image", "image")
-	add("first_frame", "image")
-	add("videos", "video")
-	add("video", "video")
-	add("audios", "audio")
-	add("audio", "audio")
-	return counts
-}
-
 func customModelMediaDurationRange(limits map[string]any) (int, int, bool) {
 	raw, ok := limits["duration"].(map[string]any)
 	if !ok {
@@ -599,20 +503,34 @@ func normalizeCustomModelConfig(modelName string, capabilities []string, videoAP
 }
 
 const (
-	customModelMediaMaxFiles        = 32
-	customModelMediaMaxFileSizeMB   = 256
+	customModelMediaMaxFiles        = mediaprotocol.MaxVideoImages
+	customModelMediaMaxFileSizeMB   = 256 // Keep old saved limits editable. Inline video inputs have a separate cap.
 	customModelMediaMaxDurationSecs = 600
+	customModelMediaMaxTotalFiles   = mediaprotocol.MaxVideoReferences
+	customModelMediaMaxTotalMB      = 32
+	customModelMediaMaxPromptChars  = mediaprotocol.MaxVideoPromptChars
 )
 
 // normalizeCustomModelMediaLimits 归一化模型级媒体限制。
 // 空对象表示不做限制；非空时总是带上 allow_upload，其余键按需保留。
 func normalizeCustomModelMediaLimits(raw map[string]any) (map[string]any, error) {
+	for key := range raw {
+		switch key {
+		case "allow_upload", "file_types", "max_files", "max_file_size_mb", "duration":
+		default:
+			return nil, domain.ErrCustomModelConfigInvalid
+		}
+	}
+	return normalizeVideoLimits(raw, 32)
+}
+
+func normalizeVideoLimits(raw map[string]any, maxFilesLimit int) (map[string]any, error) {
 	if len(raw) == 0 {
 		return map[string]any{}, nil
 	}
 	for key := range raw {
 		switch key {
-		case "allow_upload", "file_types", "max_files", "max_file_size_mb", "duration":
+		case "allow_upload", "file_types", "mime_types", "min_files", "max_files", "max_file_size_mb", "max_total_files", "max_total_file_size_mb", "max_prompt_chars", "duration":
 		default:
 			return nil, domain.ErrCustomModelConfigInvalid
 		}
@@ -633,16 +551,31 @@ func normalizeCustomModelMediaLimits(raw map[string]any) (map[string]any, error)
 	if err != nil {
 		return nil, err
 	}
-	if len(fileTypes) > 0 {
+	if raw["file_types"] != nil {
 		normalized["file_types"] = fileTypes
 	}
+	mimeTypes, err := normalizeCustomModelMediaMIMETypes(raw["mime_types"])
+	if err != nil {
+		return nil, err
+	}
+	if len(mimeTypes) > 0 {
+		normalized["mime_types"] = mimeTypes
+	}
 
-	maxFiles, err := normalizeCustomModelMediaCountMap(raw["max_files"], 0, customModelMediaMaxFiles)
+	maxFiles, err := normalizeCustomModelMediaCountMap(raw["max_files"], 0, maxFilesLimit)
 	if err != nil {
 		return nil, err
 	}
 	if len(maxFiles) > 0 {
 		normalized["max_files"] = maxFiles
+	}
+
+	minimums, err := normalizeCustomModelMediaCountMap(raw["min_files"], 0, customModelMediaMaxFiles)
+	if err != nil {
+		return nil, err
+	}
+	if len(minimums) > 0 {
+		normalized["min_files"] = minimums
 	}
 
 	maxFileSize, err := normalizeCustomModelMediaCountMap(raw["max_file_size_mb"], 1, customModelMediaMaxFileSizeMB)
@@ -653,6 +586,35 @@ func normalizeCustomModelMediaLimits(raw map[string]any) (map[string]any, error)
 		normalized["max_file_size_mb"] = maxFileSize
 	}
 
+	for key, maximum := range map[string]int{
+		"max_total_files":        customModelMediaMaxTotalFiles,
+		"max_total_file_size_mb": customModelMediaMaxTotalMB,
+		"max_prompt_chars":       customModelMediaMaxPromptChars,
+	} {
+		if value, ok := raw[key]; ok && value != nil {
+			number, valid := customModelJSONInt(value)
+			if !valid || number < 1 || number > maximum {
+				return nil, domain.ErrCustomModelConfigInvalid
+			}
+			normalized[key] = number
+		}
+	}
+
+	sum := 0
+	for kind, n := range minimums {
+		if n == 0 {
+			continue
+		}
+		allowed, declared := mediaStudioLimitFileType(normalized, kind)
+		maxCount, set := maxFiles[kind]
+		if !allowUpload || (declared && !allowed) || (set && maxCount < n) || n > videoKindCap(kind) {
+			return nil, domain.ErrCustomModelConfigInvalid
+		}
+		sum += n
+	}
+	if total, ok := normalized["max_total_files"].(int); ok && sum > total {
+		return nil, domain.ErrCustomModelConfigInvalid
+	}
 	duration, err := normalizeCustomModelMediaDuration(raw["duration"])
 	if err != nil {
 		return nil, err

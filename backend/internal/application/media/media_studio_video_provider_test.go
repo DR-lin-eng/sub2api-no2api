@@ -4,6 +4,7 @@ package media
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
@@ -12,6 +13,7 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,9 +68,13 @@ func TestThirdPartyVideoStudioMixedCatalogAndEstimates(t *testing.T) {
 	require.Equal(t, map[string]any{
 		"reference_urls_only": true, "min_images": 2, "no_video_reference": false,
 		"min_duration": 24, "max_duration": 24, "resolution": "720p",
+		"max_images": 50, "max_videos": 10, "max_audios": 10,
+		"max_total_files": 70, "max_prompt_chars": 18000,
 	}, byID["movie"].Limits["video_provider"])
 	require.Empty(t, byID["native"].OwnedBy)
-	require.Empty(t, byID["native"].Limits)
+	native, ok := byID["native"].Limits["video_provider"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, 30, native["max_images"])
 	require.Contains(t, byID["native"].VideoResolutions, "4k")
 	require.Equal(t, "第三方视频供应商", byID["via-provider"].OwnedBy)
 	require.Empty(t, byID["via-provider"].VideoResolutions)
@@ -164,4 +170,54 @@ func TestThirdPartySeedanceAliasStudioUsesBuiltInPriceWithoutGroupPrice(t *testi
 	require.NoError(t, err)
 	require.Equal(t, "USD", usd.Currency)
 	require.InDelta(t, 46.0/7.0, estimate.Amount/usd.Amount, 1e-4)
+}
+
+func TestStudioChannelModelNotesAndLimits(t *testing.T) {
+	cfg := &config.Config{}
+	fixture := testutil.NewChannelFixture()
+	fixture.ChannelByGroupID[3] = &domain.Channel{ID: 8, Status: domain.StatusActive, FeaturesConfig: map[string]any{
+		"video_model_rules": map[string]any{"multimodal": map[string]any{
+			"movie":    map[string]any{"note": "private ops note", "limits": map[string]any{"max_files": map[string]any{"image": 2}}},
+			"variable": map[string]any{"note": "Two images only", "show_note": true, "limits": map[string]any{"duration": map[string]any{"min": 4, "max": 45}}},
+		}},
+	}}
+	fixture.GroupPlatform[3] = domain.PlatformMultimodal
+	channels := newTestChannelServiceFromFixture(fixture)
+	engine := appbilling.NewBillingService(cfg, nil)
+	gateway := newOpenAIGatewayForComposition(OpenAIGatewayCompositionFixture{cfg: cfg, channelService: channels, billingService: engine, resolver: appbilling.NewModelPricingResolver(channels, engine)})
+	catalog := gatewaycore.NewGatewayService(studioVideoAccounts{}, nil, nil, nil, nil, nil, nil, nil, cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	price := 0.1
+	groups := &mediaStudioGroupRepoStub{groups: []domain.Group{{
+		ID: 3, Platform: domain.PlatformMultimodal, Status: domain.StatusActive, RateMultiplier: 1,
+		ModelPricing: []domain.ChannelModelPricing{{
+			Models: []string{"variable"}, BillingMode: domain.BillingModeVideo, Intervals: []domain.PricingInterval{{TierLabel: "720p", PerRequestPrice: &price}},
+		}},
+	}}}
+	keys := identity.NewAPIKeyService(nil, &mediaStudioUserRepoStub{}, groups, &mediaStudioSubRepoStub{}, nil, nil, nil)
+	svc := NewMediaStudioService(&mediaStudioSettingRepoStub{}, groups, keys, nil, gateway, catalog)
+	items, err := svc.ListModels(t.Context(), 1, 3, "video")
+	require.NoError(t, err)
+	raw, err := json.Marshal(items)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "private ops note")
+	found := map[string]map[string]any{}
+	for _, item := range items {
+		found[item.ID] = item.Limits
+	}
+	require.Equal(t, "Two images only", found["variable"]["note"])
+	require.Equal(t, map[string]any{"image": float64(2)}, found["movie"]["max_files"])
+	require.NotContains(t, found["movie"], "note")
+	provider, ok := found["variable"]["video_provider"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, 45, provider["max_duration"])
+	req := MediaStudioCostEstimateRequest{GroupID: 3, MediaType: "video", Model: "variable", Resolution: "720p", Duration: 45}
+	quote, err := svc.EstimateCost(t.Context(), 1, req)
+	require.NoError(t, err)
+	require.Equal(t, 45, quote.DurationSeconds)
+	require.InDelta(t, 4.5, quote.Amount, 1e-8)
+	for _, duration := range []int{3, 46} {
+		req.Duration = duration
+		_, err = svc.EstimateCost(t.Context(), 1, req)
+		require.Error(t, err)
+	}
 }

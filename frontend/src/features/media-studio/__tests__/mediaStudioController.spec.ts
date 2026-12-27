@@ -562,6 +562,46 @@ describe('media studio controller', () => {
     expect(controller.conversation.value.messages.at(-1)?.status).toBe('completed')
   })
 
+  it('preserves long Unicode prompts and checks the current video model before submission', async () => {
+    const submitVideo = vi.fn().mockResolvedValue({ id: 'job', status: 'failed', raw: {} })
+    const controller = useMediaStudioController({
+      getConfig: vi.fn().mockResolvedValue(config),
+      createSession: vi.fn().mockResolvedValue(session()),
+      listModels: vi.fn().mockResolvedValue({ object: 'list', data: [
+        { id: 'movie', limits: { max_prompt_chars: 15000 } },
+        { id: 'no-refs', limits: { allow_upload: false, max_prompt_chars: 4 } },
+      ] }),
+      submitVideo,
+    })
+    await controller.loadMediaGroups()
+    await controller.selectMode('video')
+    await settle()
+    const text = '🌄'.repeat(15000)
+    controller.model.value = 'movie'
+    controller.prompt.value = text + '风'
+    expect(controller.canSubmit.value).toBe(false)
+    await controller.submitPrompt()
+    expect(controller.prompt.value).toBe(text + '风')
+    expect(submitVideo).not.toHaveBeenCalled()
+    controller.prompt.value = text
+    expect(controller.canSubmit.value).toBe(true)
+    await controller.submitPrompt()
+    expect(submitVideo.mock.calls[0][1].prompt).toBe(text)
+    controller.model.value = 'no-refs'
+    controller.prompt.value = 'sky'
+    controller.updateReferenceAttachments([{
+      id: 'img', kind: 'image', name: 'test.png', status: 'ready', mimeType: 'image/png', size: 8,
+      url: 'data:image/png;base64,iVBORw0KGgo=', previewUrl: '', error: '',
+    }])
+    await settle()
+    expect(controller.canSubmit.value).toBe(false)
+    await controller.submitPrompt()
+    expect(submitVideo).toHaveBeenCalledTimes(1)
+    expect(controller.referenceAttachments.value).toHaveLength(1)
+    controller.updateReferenceAttachments([])
+    expect(controller.canSubmit.value).toBe(true)
+  })
+
   it('retries a failed video task with its original reference attachments', async () => {
     const submitVideo = vi.fn()
       .mockRejectedValueOnce(new Error('temporary video failure'))

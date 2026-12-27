@@ -20,6 +20,50 @@
 
 `custom_model_config_enabled` 是运行时总开关。关闭时保留管理端配置，但网关运行时不使用它。管理端的 `runtime=1` 查询只返回当前启用的运行时配置，供媒体能力缓存按需加载。后端运行时缓存约 5 秒刷新；前端能力判定缓存 60 秒并合并并发刷新请求，保存或删除后应主动失效。
 
+全局自定义模型的 `media_limits` 继续支持上传开关、素材类别、分类数量与文件大小、生成时长。需要为不同供应商的同名视频模型配置不同要求时，请使用渠道规则。
+
+## 渠道视频模型规则
+
+进入 **渠道管理 → 编辑渠道 → 模型与映射 → 视频模型规则**。切换到具体平台，点击 **读取分组模型** 选择候选，或点击 **新增规则** 手填完整公开模型名。也可以从已有映射和定价中选择。即使多个模型共用价格，也可以逐个配置。保存渠道后生效。规则不会增加可用模型或改动价格。
+
+规则存放在渠道已有的 `features_config.video_model_rules` 中，按平台和客户端请求的完整模型名匹配，忽略大小写，保留内部空格，不支持通配。组合分组使用目标平台和改写前的公开名。下例允许 `movie` 接收 1 至 2 张图片，`movie fast` 只接受文字。
+
+```json
+{
+  "video_model_rules": {
+    "multimodal": {
+      "movie": {
+        "limits": {
+          "reference_source": "url",
+          "file_types": ["image"],
+          "min_files": {"image": 1},
+          "max_files": {"image": 2},
+          "mime_types": {"image": ["image/png", "image/jpeg"]},
+          "max_prompt_chars": 15000,
+          "duration": {"min": 4, "max": 15},
+          "resolutions": ["720p"],
+          "aspect_ratios": ["16:9", "9:16"]
+        },
+        "note": "请使用一至两张可公开访问的 PNG 或 JPEG 图片。",
+        "show_note": true
+      },
+      "movie fast": {
+        "limits": {"allow_upload": false},
+        "note": "仅供管理员记录供应商变更"
+      }
+    }
+  }
+}
+```
+
+- 每个字段均可省略。只写备注时，素材和时长沿用原有规则。备注最多 1000 个字符，默认仅管理员可见。勾选公开展示后，媒体工坊会在输入区展示这条备注。复制规则保留备注内容，并将展示开关重置为关闭。
+- `allow_upload: false` 会禁用全部参考素材，包括链接。取消勾选某一类或将其最大数量设为 0 可单独禁用。空的 `file_types` 禁用全部类别。可设置 `max_total_files` 限制三类总数。每次最多 50 张图片、10 段视频和 10 段音频，合计最多 70 个，提示词最多 18,000 个 Unicode 字符。
+- `reference_source` 省略时跟随协议，`url` 只接受公网链接，`inline` 只接受内嵌数据或协议支持的本地文件。内嵌素材按解码后的大小检查，`max_file_size_mb` 按类别指定单文件上限，最多 20 MiB，`max_total_file_size_mb` 最多 32 MiB。网关还检查声明的 MIME 和文件头。外部链接按数量和可识别的路径后缀检查，本站不会主动下载，实际格式、大小、时长和编码由供应商验证。
+- 时长的上下限同时填写，设为相同值可固定时长。支持长视频的通用第三方型号可在渠道明确配置后扩展到 45 秒。方舟原生、已识别的 Seedance 和明确标注时长的型号仍受协议和版本限制。
+- 渠道规则独立于 `custom_model_config_enabled`。同时启用全局模型限制时取更严格的范围。媒体工坊按可用范围展示并复查历史草稿。网关在创建任务时重新校验，已受理任务继续按原预留结算，查询和下载不要求重新提交素材。
+
+渠道 API 更新省略 `video_model_rules` 会保留已有规则。显式提交该字段时应传入完整的平台和模型集合，传 `{}` 会清空该渠道的全部视频规则。配置复用现有 JSONB，无需迁移。启用前请先升级全部网关节点，旧程序无法执行新规则。
+
 ## 媒体工坊
 
 用户页面为 `/media-studio`，由 `media_studio_enabled` 控制。用户端先读取媒体配置和模型列表，再创建会话；图片可以同步返回或转入异步任务，视频提交任务后轮询状态并通过 API Key 读取受保护内容。批量图片是独立页面 `/batch-image`，当前未内嵌在媒体工坊中，详见 [批量图片](BATCH_IMAGE_MVP.md)。
@@ -84,7 +128,7 @@
 }
 ```
 
-时长和分辨率按映射后的模型规则在冻结前确定。独立的 `-Ns` 标记限定最大秒数，网关发送 `seconds="1"` 并将实际值放入 `mySeconds`。同时带 `gz` 时固定生成 N 秒，也按 N 秒计价。无时长标记时直接发送字符串秒数。此来源最多 30 秒，实际可用范围受模型限制。独立的 `Nimg` 要求至少 N 张图片，`nv` 会拒绝视频参考。模型名带分辨率档位时，调用方填写的档位须一致。网关不会透传 `resolution`，无档位后缀时根据计价档位、画幅及指定的 `size` 确认尺寸。
+[渠道视频模型规则](#渠道视频模型规则)中可以选用 Seedance、HappyWAN、WAN、Kling、Muse 和超分等预设。预设只填入当前草稿，需核实供应商规格后保存。网关还会检查账号同步的 `input_modalities` 和映射目标中的独立标记。`-Ns` 限制最大秒数，同时带 `gz` 时固定为 N 秒。`Nimg` 要求至少 N 张图片，`nv` 禁止参考视频。分辨率须与型号标记一致。出站请求发送实际 `seconds`、`resolution` 和 `aspect_ratio`，不发送像素 `size` 或占位秒数。
 
 任务提交和查询方式见[视频接口示例](MEDIA_API.md#第三方视频供应商)。成片只通过原 Key 认证的内容端点交付，支持单段 Range 和最多 256 MiB 的视频。下载器复用生图公网地址策略，逐跳校验并固定 DNS 解析结果。默认只接受 HTTPS，HTTP 需显式开启 `security.url_allowlist.allow_insecure_http`。账号私网上游例外不会放宽下载地址限制。供应商任务接口可使用账号级请求头覆盖，下载请求不会携带这些请求头、Cookie 或 API Key。
 
@@ -176,16 +220,16 @@ Responses 编辑图片的 `input_image.image_url` 和 `input_image_mask.image_ur
 
 ## 事实源与验证
 
-- 前端 owner：[custom-model-config](../frontend/src/features/custom-model-config/README.md) 与 [media-studio](../frontend/src/features/media-studio/README.md)。
+- 前端入口见[渠道管理](../frontend/src/features/admin-channels/README.md)、[自定义模型](../frontend/src/features/custom-model-config/README.md)和[媒体工坊](../frontend/src/features/media-studio/README.md)。
 - 后端入口：`backend/internal/transport/http/handler/admin/custom_model_config_handler.go`、`media_studio_handler.go` 与对应 application service。
 - 异步图片接口：[异步图片任务](ASYNC_IMAGE_TASKS.md)；通用模型、账号和计费链路：[关键请求链路](REQUEST_LIFECYCLES.md)。
 
 从仓库根目录执行：
 
 ```sh
-cd backend && go test ./internal/application/service -run 'TestCustomModel|TestMediaStudio'
-cd backend && go test ./internal/transport/http/handler/admin -run 'TestCustomModel'
-cd frontend && pnpm exec vitest run src/features/custom-model-config src/features/media-studio
+(cd backend && go test -tags=unit ./internal/application/catalog ./internal/application/media ./internal/application/gateway ./internal/application/routing ./internal/transport/http/server/routes -run 'CustomModel|MediaStudio|Video|Channel')
+(cd backend && go test -tags=unit ./internal/transport/http/handler/admin -run 'TestCustomModel|TestChannel')
+(cd frontend && pnpm exec vitest run src/features/admin-channels src/features/custom-model-config src/features/media-studio)
 ```
 
 新增能力、模板字段或媒体模式时，同时更新 DTO、管理端设置、用户模型列表、错误处理、计费和流式/异步测试。

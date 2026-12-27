@@ -206,12 +206,31 @@ export function useMediaStudioRouting(options: UseMediaStudioRoutingOptions) {
     const limits = resolveMediaStudioModelLimits(option?.limits)
     if (selectedModeId.value === 'video' && option?.videoResolutions?.length && option.maxVideoSeconds) {
       limits.videoResolutions = option.videoResolutions
+      if (limits.providerResolutions) {
+        limits.providerResolutions = limits.providerResolutions.filter(tier => option.videoResolutions?.includes(tier))
+        if (!limits.providerResolutions.length) limits.unsupportedResolution = true
+        if (limits.providerResolutions.length === 1) limits.fixedResolution = limits.providerResolutions[0]
+      }
       const max = Math.min(option.maxVideoSeconds, option.limits?.duration?.max ?? 30, 30)
-      limits.duration = { min: Math.max(4, limits.duration.min), max }
+      const min = Math.max(4, limits.duration.min)
+      if (min > max) limits.invalidDuration = true
+      else limits.duration = { min, max }
       // Ark requires an HTTPS video reference. Browser files are sent as
       // data URLs, which it accepts only for images and WAV/MP3 audio.
-      limits.fileTypes = limits.fileTypes.filter(kind => kind !== 'video')
+      if (limits.referenceURLsOnly) return limits
+      limits.maxFiles.video = 0
+      limits.mimeTypes.audio = limits.mimeTypes.audio.filter(type => /^audio\/(?:mpeg|mp3|wav|x-wav)$/.test(type))
+      if (!limits.mimeTypes.audio.length) limits.maxFiles.audio = 0
+      limits.fileTypes = limits.fileTypes.filter(kind => limits.maxFiles[kind] > 0)
+      limits.maxTotalFiles = Math.min(limits.maxTotalFiles, limits.maxFiles.image + limits.maxFiles.audio)
       limits.maxFileSizeMB.audio = Math.min(15, limits.maxFileSizeMB.audio)
+    }
+    if (selectedModeId.value === 'video' && !limits.videoResolutions && limits.providerResolutions) {
+      limits.providerResolutions = limits.providerResolutions.filter(tier => tier !== '4k')
+      if (!limits.providerResolutions.length) {
+        limits.unsupportedResolution = true
+        limits.fixedResolution = undefined
+      }
     }
     return limits
   })
@@ -225,10 +244,18 @@ export function useMediaStudioRouting(options: UseMediaStudioRoutingOptions) {
   })
 
   const referenceLimits = computed<MediaStudioReferenceLimits>(() => ({
-    arkAudio: !!activeModelLimits.value.videoResolutions,
+    urlsOnly: activeModelLimits.value.referenceURLsOnly,
     enabled: MEDIA_STUDIO_MEDIA_KINDS.filter(kind => mediaStudioKindEnabled(activeModelLimits.value, kind)),
+    mimeTypes: {
+      image: activeModelLimits.value.mimeTypes.image,
+      video: activeModelLimits.value.mimeTypes.video,
+      audio: activeModelLimits.value.mimeTypes.audio,
+      chat: undefined,
+    },
     maxFiles: { ...activeModelLimits.value.maxFiles },
     maxFileSizeMB: { ...activeModelLimits.value.maxFileSizeMB },
+    maxTotalFiles: activeModelLimits.value.maxTotalFiles,
+    maxTotalFileSizeMB: activeModelLimits.value.maxTotalFileSizeMB,
   }))
 
   const storageAvailable = computed(() => groupConfig.value.storage_available !== false)

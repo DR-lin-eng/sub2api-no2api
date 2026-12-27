@@ -1,10 +1,9 @@
+import { acceptsVideoReferenceFormat as mediaStudioReferenceTypeAllowed } from '@/core/utils/videoReferenceFormats'
+
 export const MAX_MEDIA_STUDIO_REFERENCE_BYTES = 20 * 1024 * 1024
 export const MAX_MEDIA_STUDIO_REFERENCE_TOTAL_BYTES = 32 * 1024 * 1024
-const MEDIA_TYPES = /^(?:image\/(?:png|jpeg|webp|gif|avif)|video\/(?:mp4|webm|quicktime|ogg)|audio\/(?:mpeg|mp3|wav|x-wav|mp4|ogg|webm|aac|flac))$/i
-
-export function mediaStudioReferenceTypeAllowed(mimeType: string): boolean {
-  return MEDIA_TYPES.test(mimeType)
-}
+export const MAX_MEDIA_STUDIO_REFERENCE_TOTAL_FILES = 70
+export { mediaStudioReferenceTypeAllowed }
 
 export function readMediaStudioDataURL(file: Blob): Promise<string> {
   return new Promise((resolve) => {
@@ -40,7 +39,7 @@ export function safeMediaStudioReferenceSource(value: unknown): string {
     if (!body || body.length > Math.ceil(MAX_MEDIA_STUDIO_REFERENCE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) return ''
     return value
   }
-  if (value.length > 8_192) return ''
+  if (value.length > 16_384) return ''
   try {
     const parsed = new URL(value, typeof window === 'undefined' ? 'https://localhost/' : window.location.origin)
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : ''

@@ -410,6 +410,22 @@ func TestThirdPartyVideoReservationChangesWithMappedDuration(t *testing.T) {
 	require.NoError(t, err)
 	require.InDelta(t, 1.8, capture.UsageLog.ActualCost, 1e-8)
 	require.Equal(t, 18, *capture.UsageLog.VideoDurationSeconds)
+	// Long tasks must not use the previous 30-second settlement divisor.
+	video.Credentials["model_mapping"] = map[string]any{"movie": "yb-happywan"}
+	rules := mediaprotocol.ParseThirdPartyVideoRules("yb-happywan")
+	rules.MaxSeconds = 45
+	body, err = rules.PricedInput([]byte(`{"model":"movie","prompt":"clouds","duration":45,"resolution":"720p"}`))
+	require.NoError(t, err)
+	input, err = NewVideoBalanceHoldRequest(key, video, grokupstream.ParseGrokMediaRequest("application/json", body), body)
+	require.NoError(t, err)
+	require.Equal(t, 45, input.DurationSeconds)
+	long, err := svc.ReserveMultimodalVideoBalance(t.Context(), input)
+	require.NoError(t, err)
+	require.InDelta(t, 4.5, long.HoldAmount, 1e-8)
+	capture, err = svc.MultimodalVideoCapture(t.Context(), reproGinContext(), nil, long, 36, 0)
+	require.NoError(t, err)
+	require.Equal(t, 36, *capture.UsageLog.VideoDurationSeconds)
+	require.InDelta(t, 3.6, capture.UsageLog.ActualCost, 1e-8)
 	input.TierBilling, input.Resolution = true, ""
 	_, err = svc.QuoteMultimodalVideoPricing(t.Context(), input)
 	require.Error(t, err)

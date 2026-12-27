@@ -179,7 +179,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
   const count = ref(normalizeCount(persisted.count || 1))
   const resolution = ref<MediaStudioVideoResolution>(normalizeResolution(persisted.resolution))
   const videoAspectRatio = ref<MediaStudioVideoAspectRatio>(normalizeVideoAspectRatio(persisted.videoAspectRatio))
-  const duration = ref(normalizeDuration(persisted.duration || DEFAULT_VIDEO_DURATION, { min: 1, max: 30 }))
+  const duration = ref(normalizeDuration(persisted.duration || DEFAULT_VIDEO_DURATION, { min: 1, max: 45 }))
   const imageAttachments = ref<MediaStudioImageAttachment[]>([])
 
   const videoObjectURLs = new Set<string>()
@@ -255,9 +255,19 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
 
   // 3. 异步任务轮询与刷新恢复
   watch([routing.activeModelLimits, resolution], ([limits]) => {
-    if (selectedModeId.value === 'video' && limits.fixedResolution) resolution.value = limits.fixedResolution
+    if (selectedModeId.value !== 'video') return
+    if (limits.unsupportedResolution) return
+    if (limits.fixedResolution) resolution.value = limits.fixedResolution
+    else if (limits.providerResolutions?.length && !limits.providerResolutions.includes(resolution.value)) {
+      resolution.value = limits.providerResolutions.includes('720p') ? '720p' : limits.providerResolutions[0]
+    }
   })
 
+  watch([routing.activeModelLimits, videoAspectRatio], ([limits, ratio]) => {
+    if (selectedModeId.value === 'video' && limits.aspectRatios?.length && !limits.aspectRatios.includes(ratio)) {
+      videoAspectRatio.value = limits.aspectRatios[0]
+    }
+  })
   const jobsModule = useMediaStudioJobs({
     conversation: sessionsModule.conversation,
     ownerID,
@@ -390,7 +400,7 @@ export function useMediaStudioController(options: MediaStudioControllerOptions =
   }
 
   watch([routing.activeModelOption, resolution, selectedModeId], ([option, tier, mode]) => {
-    if (mode !== 'video' || !option) return
+    if (mode !== 'video' || !option || routing.activeModelLimits.value.providerResolutions?.length) return
     if (option.videoResolutions?.length ? !option.videoResolutions.includes(tier) : tier === '4k') {
       resolution.value = '720p'
     }

@@ -125,17 +125,11 @@ func arkVideoPrompt(content any, model string) (string, error) {
 	if first > 1 || last > first || (first != 0 && images+videos+audios != 0) {
 		return "", unsupported("use a first frame with an optional last frame, or reference media")
 	}
-	maxImages, maxClips := 30, 10
-	switch SeedanceVersion(model) {
-	case "2-5-flash":
-		maxImages, maxClips = 10, 5
-	case "2-0", "2-0-fast", "2-0-mini":
-		maxImages, maxClips = 9, 3
-		if audios > 0 && videos+images == 0 {
-			return "", unsupported("Seedance 2.0 audio requires a reference image or video")
-		}
+	limits := SeedanceReferenceLimits(model)
+	if limits.AudioRequiresVisual && audios > 0 && videos+images == 0 {
+		return "", unsupported("Seedance 2.0 audio requires a reference image or video")
 	}
-	if images > maxImages || videos > maxClips || audios > maxClips {
+	if images > limits.MaxImages || videos > limits.MaxVideos || audios > limits.MaxAudios {
 		return "", unsupported("too many reference media items")
 	}
 	return strings.Join(texts, "\n"), nil

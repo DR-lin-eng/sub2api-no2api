@@ -3,13 +3,16 @@ package handler
 import (
 	"errors"
 	"mime"
+	"net/http"
 	"slices"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
+	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -20,6 +23,7 @@ const thirdPartyVideoGenerationKey = "third_party_video_generation"
 type videoClient struct {
 	ark, videos, thirdPartyOnly bool
 	firstFrame                  bool
+	limits                      map[string]any
 }
 
 func videoClientForRequest(c *gin.Context) videoClient {
@@ -89,9 +93,6 @@ func (h *OpenAIGatewayHandler) prepareVideoSubmission(c *gin.Context, account *d
 				return nil, err
 			}
 		}
-		if err := h.ValidateCustomModelVideoRequest(c.Request.Context(), info.Model, body); err != nil {
-			return nil, err
-		}
 		return mediaprotocol.VideoInputToArk(body, client.firstFrame)
 	}
 	mapped := account.GetMappedModel(info.Model)
@@ -105,7 +106,8 @@ func (h *OpenAIGatewayHandler) prepareVideoSubmission(c *gin.Context, account *d
 	if err != nil {
 		return nil, err
 	}
-	body, err = mediaprotocol.PricedVideoInput(body, mapped)
+	rules := catalog.ApplyVideoDuration(client.limits, gatewaycore.ThirdPartyVideoAccountRules(account, info.Model))
+	body, err = rules.PricedInput(body)
 	if err != nil {
 		return nil, err
 	}
@@ -116,8 +118,30 @@ func (h *OpenAIGatewayHandler) prepareVideoSubmission(c *gin.Context, account *d
 		!slices.Equal(priced.InputImageURLs, info.InputImageURLs) {
 		return nil, errors.New("ambiguous video request fields")
 	}
-	if err := h.ValidateCustomModelVideoRequest(c.Request.Context(), info.Model, body); err != nil {
-		return nil, err
-	}
 	return body, nil
+}
+
+// Run after decoding the client protocol and before starting any SSE writer.
+// Both JSON and multipart paths preserve the existing gateway error envelope.
+func (h *OpenAIGatewayHandler) videoInputAccepted(c *gin.Context, key *domain.APIKey, model, platform string, body []byte, client *videoClient) bool {
+	limits, err := h.gatewayService.VideoInputLimits(c.Request.Context(), key, model, platform)
+	if err == nil {
+		err = catalog.ValidateVideoInput(limits, body, c.GetHeader("Content-Type"))
+	}
+	if err == nil && client == nil {
+		err = catalog.ValidateLegacyVideoDefaults(limits, body, c.GetHeader("Content-Type"))
+	}
+	if err == nil {
+		if client != nil {
+			client.limits = limits
+		}
+		return true
+	}
+	status := infraerrors.Code(err)
+	if status >= 500 {
+		h.errorResponse(c, http.StatusInternalServerError, "api_error", "Failed to resolve video model configuration")
+	} else {
+		c.JSON(status, gin.H{"error": gin.H{"type": "invalid_request_error", "code": infraerrors.Reason(err), "message": infraerrors.Message(err)}})
+	}
+	return false
 }

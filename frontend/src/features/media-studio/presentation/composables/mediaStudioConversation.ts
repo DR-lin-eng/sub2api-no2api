@@ -1,5 +1,5 @@
 import { normalizeGPTImageOutput, type GPTImageOutputOptions } from '@/core/utils/gptImageOutput'
-import { safeMediaStudioReferenceSource } from '@/features/media-studio/data/datasources/mediaStudioBrowserMedia'
+import { safeMediaStudioReferenceSource, MAX_MEDIA_STUDIO_REFERENCE_TOTAL_FILES } from '@/features/media-studio/data/datasources/mediaStudioBrowserMedia'
 import {
   MAX_CHAT_DOCUMENT_BYTES,
   MAX_CHAT_DOCUMENT_CHARS,
@@ -374,7 +374,7 @@ export function restorePersistedConversation(value: unknown): MediaStudioConvers
         aspectRatio: candidate.aspectRatio
           ? normalizeVideoAspectRatio(candidate.aspectRatio)
           : undefined,
-        duration: typeof candidate.duration === 'number' ? normalizeDuration(candidate.duration, { min: 1, max: 30 }) : undefined,
+        duration: typeof candidate.duration === 'number' ? normalizeDuration(candidate.duration, { min: 1, max: 45 }) : undefined,
         attributes: restoreModelAttributeValues(candidate.attributes),
         progress: typeof candidate.progress === 'number' && Number.isFinite(candidate.progress)
           ? candidate.progress
@@ -455,7 +455,7 @@ export function restorePersistedConversation(value: unknown): MediaStudioConvers
 
       if (candidate.mode === 'video' && Array.isArray(candidate.inputReferences)) {
         restored.inputReferences = candidate.inputReferences
-          .slice(0, 20)
+          .slice(0, MAX_MEDIA_STUDIO_REFERENCE_TOTAL_FILES)
           .flatMap((reference) => {
             if (!reference || typeof reference !== 'object') return []
             const item = reference as Partial<MediaStudioInputReferencePreview>
@@ -823,7 +823,7 @@ export function normalizeResolution(value: unknown): MediaStudioVideoResolution 
 }
 
 export function normalizeVideoAspectRatio(value: unknown): MediaStudioVideoAspectRatio {
-  return value === '9:16' || value === '1:1' || value === '4:3' || value === '3:4'
+  return value === '9:16' || value === '1:1' || value === '4:3' || value === '3:4' || value === '21:9' || value === '9:21'
     ? value
     : DEFAULT_VIDEO_ASPECT_RATIO
 }
