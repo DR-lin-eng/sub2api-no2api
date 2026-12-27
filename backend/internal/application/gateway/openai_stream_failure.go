@@ -178,7 +178,7 @@ func (s *OpenAIGatewayService) handleOpenAIResponseFailedBeforeOutput(
 	if GetOpsCyberPolicy(c) != nil {
 		return nil, false
 	}
-	if compactErr := s.newOpenAICompactFallbackSignal(c, payload, message); compactErr != nil {
+	if compactErr := s.newOpenAICompactFallbackSignal(c, payload, message); compactErr != nil && (account == nil || !account.IsGrok()) {
 		return compactErr, true
 	}
 	if openAIHTTPToolResultRetry(c, account, payload) {

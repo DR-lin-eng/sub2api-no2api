@@ -20,6 +20,7 @@ import (
 const maxOpenAIResponsesRejectedFieldRetries = 6
 
 var (
+	rejectedReasoningContent                        = regexp.MustCompile(`^input\[([0-9]+)\]\.content$`)
 	openAIResponsesRejectedNamespaceParamPattern    = regexp.MustCompile(`(?i)^input\[(\d+)\]\.namespace$`)
 	openAIResponsesRejectedStatusParamPattern       = regexp.MustCompile(`(?i)^input\[(\d+)\]\.status$`)
 	openAIResponsesRejectedCacheParamPattern        = regexp.MustCompile(`(?i)^input\[(\d+)\]\.prompt_cache_breakpoint$`)
@@ -121,6 +122,15 @@ func normalizeOpenAIResponsesRejectedFieldRetryBody(statusCode int, body, respon
 	code := strings.ToLower(strings.TrimSpace(gatewayprotocol.ExtractUpstreamErrorCode(responseBody)))
 	message := strings.ToLower(strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(responseBody)))
 	param := strings.ToLower(strings.TrimSpace(gjson.GetBytes(responseBody, "error.param").String()))
+	if code == "array_above_max_length" && strings.Contains(message, "maximum length 0") {
+		if match := rejectedReasoningContent.FindStringSubmatch(param); len(match) == 2 {
+			item := jsonview.ParseRaw(body).Get("input." + match[1])
+			if item.Get("type").Str == "reasoning" && item.Get("content").IsArray() && item.Get("content.#").Int() > 0 {
+				next, changed, err := stripOpenAIOAuthReasoningContent(body)
+				return next, "reasoning.content rejection", changed, err
+			}
+		}
+	}
 	explicit := isExplicitOpenAIResponsesFieldRejection(code, message)
 	cacheMessage := openAIResponsesCacheModelRejectionParamFromMessage(message)
 	if !explicit && code != "invalid_parameter" && cacheMessage == "" {

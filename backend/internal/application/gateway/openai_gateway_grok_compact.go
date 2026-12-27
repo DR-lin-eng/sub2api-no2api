@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -34,7 +35,7 @@ If the prior conversation contains a note about files at /tmp/compaction/segment
 
 func buildGrokCompactRequestBody(body []byte) ([]byte, error) {
 	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
+	if err := decodeOpenAIJSONUseNumber(body, &payload); err != nil {
 		return nil, fmt.Errorf("decode compact request: %w", err)
 	}
 
@@ -54,6 +55,10 @@ func buildGrokCompactRequestBody(body []byte) ([]byte, error) {
 	payload["include"] = []any{"reasoning.encrypted_content"}
 	payload["store"] = false
 	payload["stream"] = false
+	delete(payload, "stream_options")
+	delete(payload, "prompt_cache_key")
+	delete(payload, "prompt_cache_retention")
+	delete(payload, "tool_choice")
 	if tools, ok := payload["tools"].([]any); ok && len(tools) > 0 {
 		payload["tool_choice"] = "none"
 	}
@@ -70,7 +75,14 @@ func normalizeGrokCompactInput(value any) ([]any, error) {
 	case nil:
 		return []any{}, nil
 	case []any:
-		return input, nil
+		filtered := input[:0]
+		for _, raw := range input {
+			if item, ok := raw.(map[string]any); ok && gatewayprotocol.StringValue(item["type"]) == "compaction_trigger" {
+				continue
+			}
+			filtered = append(filtered, raw)
+		}
+		return filtered, nil
 	case string:
 		return []any{map[string]any{
 			"type": "message",
@@ -81,6 +93,9 @@ func normalizeGrokCompactInput(value any) ([]any, error) {
 			}},
 		}}, nil
 	case map[string]any:
+		if gatewayprotocol.StringValue(input["type"]) == "compaction_trigger" {
+			return []any{}, nil
+		}
 		return []any{input}, nil
 	default:
 		return nil, fmt.Errorf("compact input must be a string, object, or array")
@@ -89,8 +104,11 @@ func normalizeGrokCompactInput(value any) ([]any, error) {
 
 func convertGrokResponseToOpenAICompact(body []byte) ([]byte, error) {
 	var response map[string]any
-	if err := json.Unmarshal(body, &response); err != nil {
+	if err := decodeOpenAIJSONUseNumber(body, &response); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
+	}
+	if status := strings.TrimSpace(gatewayprotocol.StringValue(response["status"])); status != "" && status != "completed" {
+		return nil, fmt.Errorf("response status is %q, not completed", status)
 	}
 	output, ok := response["output"].([]any)
 	if !ok {
@@ -148,4 +166,13 @@ func convertGrokResponseToOpenAICompact(body []byte) ([]byte, error) {
 		return nil, fmt.Errorf("encode compact response: %w", err)
 	}
 	return encoded, nil
+}
+
+type grokCompactKey struct{}
+
+func withGrokCompact(ctx context.Context, compact bool) context.Context {
+	if !compact {
+		return ctx
+	}
+	return context.WithValue(ctx, grokCompactKey{}, true)
 }

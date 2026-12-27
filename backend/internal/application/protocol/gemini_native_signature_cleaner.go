@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bytes"
 	"encoding/json"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
@@ -19,13 +20,15 @@ import (
 // thoughtSignatures from the old account will cause validation failures on the new account.
 // By replacing with dummy signature, we skip signature validation.
 func CleanGeminiNativeThoughtSignatures(body []byte) []byte {
-	if len(body) == 0 {
+	if !bytes.Contains(body, []byte("thoughtSignature")) && !bytes.Contains(body, []byte("\\u")) {
 		return body
 	}
 
 	// 解析 JSON
 	var data any
-	if err := json.Unmarshal(body, &data); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+	if err := decoder.Decode(&data); err != nil || len(bytes.TrimSpace(body[decoder.InputOffset():])) > 0 {
 		// 如果解析失败，返回原始 body（可能不是 JSON 或格式不正确）
 		return body
 	}

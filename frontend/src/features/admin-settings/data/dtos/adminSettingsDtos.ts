@@ -81,6 +81,7 @@ export type AdminApiKeyScope =
   | "admin.users.write"
   | "admin.accounts.read"
   | "admin.accounts.write"
+  | "admin.claude.resets.read"
   | "admin.settings.read"
   | "admin.settings.write"
   | "admin.backups.read"

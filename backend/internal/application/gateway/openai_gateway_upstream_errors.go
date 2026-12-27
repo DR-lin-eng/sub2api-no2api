@@ -138,6 +138,9 @@ func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(statusCode i
 		// with a request-scoped 400 instead of retrying this prompt on other accounts.
 		return true
 	}
+	if hit, _, _, _, _ := gatewayprotocol.DetectOpenAIUpstreamSafetyRefusal(statusCode, upstreamBody); hit {
+		return false
+	}
 	if gatewayprotocol.IsClaudeSafeguardForAccount(nil, statusCode, upstreamBody) {
 		return false
 	}
@@ -261,6 +264,9 @@ func (s *OpenAIGatewayService) HandleErrorResponse(
 		clientMsg := grokupstream.GrokContentPolicyClientMessage(body)
 		gatewayprotocol.MarkOpsOpenAISafety(c, gatewayprotocol.OpenAISafetyMark{UpstreamStatus: resp.StatusCode, Code: "content_policy_violation", Category: "openai_safety:content_policy", Message: clientMsg, UpstreamRequestID: resp.Header.Get("x-request-id")})
 		ops.InternalSetOpsUpstreamError(c, resp.StatusCode, clientMsg, ops.TruncateString(string(body), 2048))
+		if writeOpenAIResponsesErrorAfterKeepalive(c, 403, "content_policy_violation", clientMsg) {
+			return nil, fmt.Errorf("grok content policy rejection")
+		}
 		gatewayprotocol.WriteOpenAIPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 		ops.MarkResponseCommitted(c)
 		c.JSON(http.StatusForbidden, gin.H{
@@ -379,7 +385,7 @@ func (s *OpenAIGatewayService) HandleErrorResponse(
 		reqModel, _, _ = extractOpenAIRequestMetaFromBody(requestBody)
 		reqModel = canonicalOpenAIAccountSchedulingModel(account, reqModel)
 	}
-	shouldDisable := s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, reqModel)
+	shouldDisable := gatewayprotocol.GetOpsOpenAISafety(c) == nil && GetOpsCyberPolicy(c) == nil && s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, reqModel)
 	kind := "http_error"
 	if shouldDisable {
 		kind = "failover"
@@ -409,7 +415,9 @@ func (s *OpenAIGatewayService) HandleErrorResponse(
 				if window := grokupstream.GrokContextWindowForClient(resp.Header, exceeded.Window); window > 0 {
 					c.Header(grokupstream.GrokContextWindowHeader, strconv.FormatInt(window, 10))
 				}
-				c.JSON(resp.StatusCode, gin.H{"error": gin.H{"type": "invalid_request_error", "code": "context_length_exceeded", "message": exceeded.Message}})
+				if !writeOpenAIResponsesErrorAfterKeepalive(c, resp.StatusCode, "context_length_exceeded", exceeded.Message) {
+					c.JSON(resp.StatusCode, gin.H{"error": gin.H{"type": "invalid_request_error", "code": "context_length_exceeded", "message": exceeded.Message}})
+				}
 				return nil, fmt.Errorf("upstream context length exceeded: %d", resp.StatusCode)
 			}
 		}
@@ -620,7 +628,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	if len(requestedModel) > 0 {
 		modelForCooldown = requestedModel[0]
 	}
-	shouldDisable := s.handleOpenAIAccountUpstreamError(
+	shouldDisable := gatewayprotocol.GetOpsOpenAISafety(c) == nil && GetOpsCyberPolicy(c) == nil && s.handleOpenAIAccountUpstreamError(
 		c.Request.Context(), account, resp.StatusCode, resp.Header, body, modelForCooldown,
 	)
 	kind := "http_error"

@@ -139,7 +139,7 @@ func IsOpenAIRefusalStreamEvent(eventType string, payload []byte) bool {
 // MarkChatStreamSafety uses the existing SSE line without a []byte allocation
 // for ordinary text deltas. A non-null finish reason can occur in any choice.
 func MarkChatStreamSafety(c *gin.Context, payload, id string) {
-	if !strings.Contains(payload, "refusal") && !strings.Contains(payload, "error") &&
+	if !hasRefusalValue(payload) && !strings.Contains(payload, "error") &&
 		!hasChatFinishReason(payload) {
 		return
 	}
@@ -165,9 +165,8 @@ func hasChatFinishReason(payload string) bool {
 
 // Structured checks below distinguish actual rejections from plain text.
 func payloadHasOpenAI200SafetyMarker(payload []byte) bool {
-	return bytes.Contains(payload, []byte("refusal")) || bytes.Contains(payload, []byte("error")) ||
-		bytes.Contains(payload, []byte("incomplete_details")) ||
-		bytes.Contains(payload, []byte("finish_reason"))
+	return hasRefusalValue(RequestJSONReadOnlyString(payload)) || bytes.Contains(payload, []byte("error")) ||
+		bytes.Contains(payload, []byte("incomplete_details")) || hasChatFinishReason(RequestJSONReadOnlyString(payload))
 }
 
 func extractResponsesMessageItemRefusal(item gjson.Result) (string, bool) {
@@ -418,13 +417,10 @@ func DetectOpenAIUpstreamSafetyRefusal(statusCode int, payload []byte) (hit bool
 		return true, rawType, cmp.Or(rawCode, "invalid_prompt"), domain.ContentModerationActionOpenAISafety + ":invalid_prompt", msg
 	case lowerCode == "moderation_blocked":
 		return true, rawType, rawCode, domain.ContentModerationActionOpenAISafety + ":moderation_blocked", msg
-	case lowerCode == "refusal" || lowerType == "refusal":
-		return true, rawType, "refusal", domain.ContentModerationActionOpenAISafety + ":refusal", msg
 	case lowerCode == "content_filter" || lowerCode == "contentfilter" || strings.Contains(lowerCode, "content_filter"):
 		return true, rawType, rawCode, domain.ContentModerationActionOpenAISafety + ":content_filter", msg
 	case lowerCode == "content_policy_violation" ||
 		lowerType == "content_policy_violation" ||
-		lowerType == "policy_error" ||
 		strings.Contains(lowerCode, "content_policy") ||
 		strings.Contains(lowerCode, "policy_violation") ||
 		strings.Contains(lowerCode, "safety_violation") ||
@@ -433,17 +429,21 @@ func DetectOpenAIUpstreamSafetyRefusal(statusCode int, payload []byte) (hit bool
 	}
 
 	// Conservative message fallback: only on 400 / response.failed / error without error.param.
-	if rawParam != "" || msg == "" {
+	lowerMsg := strings.ToLower(msg)
+	if rawParam != "" || isNonContentPolicyUpstreamError(lowerMsg) {
+		return false, "", "", "", ""
+	}
+	if lowerType == "refusal" || lowerCode == "refusal" {
+		return true, rawType, "refusal", domain.ContentModerationActionOpenAISafety + ":refusal", msg
+	}
+	if lowerType == "policy_error" && isPolicyErrorContentSafetyMessage(lowerMsg) {
+		return true, rawType, cmp.Or(rawCode, rawType), domain.ContentModerationActionOpenAISafety + ":content_policy", msg
+	}
+	if msg == "" {
 		return false, "", "", "", ""
 	}
 	if statusCode != http.StatusBadRequest && eventType != "response.failed" && eventType != "error" {
 		return false, "", "", "", ""
-	}
-	lowerMsg := strings.ToLower(msg)
-	for _, marker := range claudeSafeguardExclusionMarkers {
-		if strings.Contains(lowerMsg, marker) {
-			return false, "", "", "", ""
-		}
 	}
 	for _, marker := range openAISafetyRefusalMessageMarkers {
 		if strings.Contains(lowerMsg, marker) {
@@ -522,4 +522,95 @@ func upstreamSafetyMessage(payload []byte) string {
 		}
 	}
 	return upstreamerror.SanitizeUpstreamErrorMessage(strings.TrimSpace(upstreamerror.InternalExtractUpstreamErrorMessage(payload)))
+}
+
+var nonContentPolicyUpstreamErrorMarkers = []string{
+	"ip address",
+	"access policy",
+	"network policy",
+	"country, region, or territory not supported",
+	"unsupported_country_region_territory",
+	"region not supported",
+	"not available in your country",
+	"not available in your region",
+	"data retention policy",
+	"account policy",
+	"organization policy",
+}
+
+func isNonContentPolicyUpstreamError(lowerMsg string) bool {
+	if lowerMsg == "" {
+		return false
+	}
+	for _, marker := range claudeSafeguardExclusionMarkers {
+		if strings.Contains(lowerMsg, marker) {
+			return true
+		}
+	}
+	for _, marker := range nonContentPolicyUpstreamErrorMarkers {
+		if strings.Contains(lowerMsg, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+var policyErrorContentSafetyMarkers = []string{
+	"usage policy",
+	"acceptable use",
+	"content policy",
+	"content filter",
+	"content management",
+	"safety",
+	"safeguard",
+	"moderation",
+	"guardrail",
+	"harmful",
+	"prohibited content",
+	"illegal content",
+	"aup",
+}
+
+func isPolicyErrorContentSafetyMessage(lowerMsg string) bool {
+	if lowerMsg == "" {
+		return false
+	}
+	for _, marker := range openAISafetyRefusalMessageMarkers {
+		if strings.Contains(lowerMsg, marker) {
+			return true
+		}
+	}
+	for _, marker := range policyErrorContentSafetyMarkers {
+		if strings.Contains(lowerMsg, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// Null or empty refusal fields are common on every token. Keep scanning after
+// a placeholder because another choice may carry a real refusal.
+func hasRefusalValue(payload string) bool {
+	for {
+		_, tail, ok := strings.Cut(payload, "refusal")
+		if !ok {
+			return false
+		}
+		if !strings.HasPrefix(tail, "\"") {
+			return true
+		}
+		rest, field := strings.CutPrefix(strings.TrimLeft(tail[1:], " \r\t\n"), ":")
+		if !field {
+			return true
+		}
+		rest = strings.TrimLeft(rest, " \r\t\n")
+		switch {
+		case strings.HasPrefix(rest, "null"):
+			payload = rest[4:]
+		case strings.HasPrefix(rest, "\"\""):
+			payload = rest[2:]
+		default:
+			return true
+		}
+	}
 }

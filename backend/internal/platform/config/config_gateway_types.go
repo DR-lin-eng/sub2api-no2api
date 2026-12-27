@@ -171,7 +171,8 @@ type GatewayConfig struct {
 	InjectBetaForAPIKey bool `mapstructure:"inject_beta_for_apikey"`
 
 	// 是否允许对部分 400 错误触发 failover（默认关闭以避免改变语义）
-	FailoverOn400 bool `mapstructure:"failover_on_400"`
+	FailoverOn400              bool     `mapstructure:"failover_on_400"`
+	OpenAIRequestFilteredHosts []string `mapstructure:"openai_request_filtered_hosts"`
 
 	// 账户切换最大次数（遇到上游错误时切换到其他账户的次数上限）
 	MaxAccountSwitches int `mapstructure:"max_account_switches"`

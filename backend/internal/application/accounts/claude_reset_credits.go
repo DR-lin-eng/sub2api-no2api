@@ -13,6 +13,7 @@ import (
 	accounttransport "github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	claudeupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/claude"
 	domain "github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	config "github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	ports "github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	claude "github.com/DR-lin-eng/sub2api-no2api/internal/shared/claude"
@@ -109,6 +110,10 @@ func NewClaudeResetCreditService(accounts ports.AccountRepository, tokens *claud
 
 func (s *ClaudeResetCreditService) account(ctx context.Context, id int64) (*domain.Account, string, string, error) {
 	a, err := s.accounts.GetByID(ctx, id)
+	if policy := adminaccess.PolicyFromContext(ctx); policy != nil && (err != nil || a == nil || a.ID != id ||
+		!policy.AllowsAccount(adminaccess.Account{ID: a.ID, GroupIDs: a.GroupIDs, Platform: a.Platform, Type: a.Type})) {
+		return nil, "", "", infraerrors.NotFound("SCOPED_ACCOUNT_NOT_FOUND", "Account not found")
+	}
 	if err != nil {
 		return nil, "", "", err
 	}

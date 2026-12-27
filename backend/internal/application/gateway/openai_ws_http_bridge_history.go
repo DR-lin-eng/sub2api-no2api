@@ -1,7 +1,9 @@
 package gateway
 
 import (
+	"encoding/json"
 	"errors"
+	"slices"
 	"sync/atomic"
 
 	openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
@@ -80,4 +82,33 @@ func openAIWSBridgeHistoryCloseError() error {
 	return openaiws.NewOpenAIWSClientCloseError(coderws.StatusTryAgainLater,
 		"bridge replay history unavailable; reconnect and send full input",
 		errors.New("openai websocket HTTP bridge replay history exceeded"))
+}
+
+// Consume the command only after a successful turn. Both replay windows use
+// the final sealed summary and all following configuration updates.
+func (b *openAIWSBridgeHistoryBudget) compact(input, alternate, output []json.RawMessage) ([]json.RawMessage, []json.RawMessage, bool) {
+	trigger := func(items []json.RawMessage) bool {
+		return len(items) > 0 && gjson.Get(gatewayprotocol.RequestJSONReadOnlyString(items[len(items)-1]), "type").Str == "compaction_trigger"
+	}
+	if !trigger(input) {
+		return input, alternate, false
+	}
+	for i := len(output) - 1; i >= 0; i-- {
+		item := gjson.Parse(gatewayprotocol.RequestJSONReadOnlyString(output[i]))
+		if gatewayprotocol.IsOpenAICompactionType(item.Get("type").Str) && item.Get("encrypted_content").Str != "" {
+			window := slices.Clone(output[i:])
+			var retained int64
+			for _, raw := range window {
+				retained += int64(len(raw) + openAIWSBridgeHistoryItemOverhead)
+			}
+			if retained < b.bytes {
+				b.release(b.bytes - retained)
+			}
+			return window, slices.Clone(window), true
+		}
+	}
+	if trigger(alternate) {
+		alternate = alternate[: len(alternate)-1 : len(alternate)-1]
+	}
+	return input[: len(input)-1 : len(input)-1], alternate, false
 }

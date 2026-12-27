@@ -387,6 +387,11 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	var lastFailoverErr *domain.UpstreamFailoverError
 	var oauth429FailoverState gatewaycore.OpenAIOAuth429FailoverState
 	var passthroughFailoverState openAIPassthroughFailoverState
+	var filteredSource string
+	filteredSelections := 0
+	filteredEnabled := h.cfg != nil && len(h.cfg.Gateway.OpenAIRequestFilteredHosts) > 0 && c.Request.URL.Path == EndpointResponses &&
+		!imageIntent && !videoRead && !clientVideo && !compactionRoute.requiresResponses() && requestPlatform == domain.PlatformOpenAI &&
+		apiKey.GroupID != nil && apiKey.Group != nil && apiKey.Group.Platform == domain.PlatformOpenAI && apiKey.Group.ID == *apiKey.GroupID
 
 	// 生图意图的 /v1/responses 请求必须调度到确实支持 Responses API 的账号，否则
 	// 会在 forward 阶段被静默降级为无法生图的 Chat Completions 直转（#4417）。
@@ -422,6 +427,13 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		// account attempt so a canceled request never starts a failover replay.
 		if !openAIRequestAllowsFailoverReplay(c) {
 			return
+		}
+		if filteredSource != "" {
+			if filteredSelections >= maxProfitVetoAttempts {
+				h.handleFailoverExhausted(c, lastFailoverErr, streamStarted)
+				return
+			}
+			filteredSelections++
 		}
 		// Select account supporting the requested model
 		reqLog.Debug("openai.account_selecting", zap.Int("excluded_account_count", len(failedAccountIDs)))
@@ -517,6 +529,25 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			}
 			return
 		}
+		if filteredSource != "" {
+			if selection == nil || selection.Account == nil {
+				h.handleFailoverExhausted(c, lastFailoverErr, streamStarted)
+				return
+			}
+			host := h.gatewayService.OpenAIRequestFilteredHost(selection.Account)
+			_, skipped := failedAccountIDs[selection.Account.ID]
+			if !selection.Acquired || host == "" || host == filteredSource || skipped {
+				if selection.ReleaseFunc != nil {
+					selection.ReleaseFunc()
+				}
+				if skipped {
+					h.handleFailoverExhausted(c, lastFailoverErr, streamStarted)
+					return
+				}
+				addFailedAccountID(&failedAccountIDs, selection.Account.ID)
+				continue
+			}
+		}
 		if selection == nil || selection.Account == nil {
 			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, reqModel, reqModel, requestPlatform)
 			cls = customizeCompositeNoAccountResponse(c, apiKey, nil, cls)
@@ -547,7 +578,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			videoSkippedIncompatible = true
 			continue
 		}
-		sessionHash = ensureOpenAIPoolModeSessionHash(sessionHash, account)
+		if filteredSource == "" {
+			sessionHash = ensureOpenAIPoolModeSessionHash(sessionHash, account)
+		}
 		reqLog.Debug("openai.account_selected", zap.Int64("account_id", account.ID), zap.String("account_name", account.Name))
 		setOpsSelectedAccount(c, account.ID, account.Platform)
 
@@ -564,6 +597,13 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			continue
 		}
 		if acquireOutcome != accountSlotAcquireReady {
+			return
+		}
+		if filteredSource != "" && (!gatewaycore.OpenAIRequestFilteredReplaySafe(c, sessionHashBody) || !h.gatewayService.CanForwardOpenAIRequestFilteredRetry(c.Request.Context(), apiKey.Group, account, selection.Account, reqModel, requiredCapability)) {
+			if accountReleaseFunc != nil {
+				accountReleaseFunc()
+			}
+			h.handleFailoverExhausted(c, lastFailoverErr, streamStarted)
 			return
 		}
 		account = selection.Account
@@ -608,6 +648,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		} else if changed {
 			attemptForwardBody = policyBody
 		}
+		attemptCtx = bindAttemptEffort(attemptCtx, c, apiKey, account, body, false)
 		attemptBody := h.deriveOpenAIForwardAttemptBody(reqLog, attemptForwardBody, account, &passthroughFailoverState)
 		if h.gatewayService.CodexSimulationRequestEnabled(c) {
 			attemptBody, err = h.gatewayService.PrepareCodexSimulationAttempt(attemptCtx, c, account, attemptBody)
@@ -631,6 +672,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				}
 			}()
 			forwardCtx := attemptCtx
+			if filteredEnabled && !streamStarted {
+				forwardCtx = gatewaycore.WithOpenAIRequestFilteredFailover(forwardCtx, filteredSource != "")
+			}
 			if videoRead {
 				lease, leaseErr := h.gatewayService.VideoStore().AcquireWorkingLease()
 				if leaseErr != nil {
@@ -643,6 +687,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			return h.gatewayService.Forward(forwardCtx, c, account, attemptBody)
 		}()
 		cyberBlockKeyHTTP, cyberPayloadHash := "", ""
+		clearAttemptSafety(c, err)
 		if gatewaycore.GetOpsCyberPolicy(c) != nil {
 			updateMarkedOpenAIUsage(c, result)
 			cyberBlockKeyHTTP = gatewaycore.CyberSessionBlockKey(apiKey.ID, c, sessionHashBody)
@@ -713,6 +758,24 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 					}
 					if failoverErr.ShouldReportAccountScheduleFailure() {
 						h.gatewayService.ReportOpenAIAccountStreamScheduleResult(account.ID, account.GetMappedModel(reqModel), false, nil, llmStream)
+					}
+					if filteredSource != "" {
+						h.handleFailoverExhausted(c, failoverErr, streamStarted)
+						return
+					}
+					if failoverErr.Reason == gatewaycore.OpenAIRequestFilteredReason {
+						filteredSource = h.gatewayService.OpenAIRequestFilteredHost(account)
+						addFailedAccountID(&failedAccountIDs, account.ID)
+						if !filteredEnabled || !failoverErr.ShouldRetryNextAccount() || switchCount >= maxAccountSwitches || filteredSource == "" || streamStarted || !gatewaycore.OpenAIRequestFilteredReplaySafe(c, sessionHashBody) ||
+							!h.gatewayService.PrepareOpenAIRequestFilteredRetry(attemptCtx, apiKey.GroupID, filteredSource, failedAccountIDs) {
+							h.handleFailoverExhausted(c, failoverErr, streamStarted)
+							return
+						}
+						lastFailoverErr = failoverErr
+						sessionHash = ""
+						switchCount++
+						h.gatewayService.RecordOpenAIAccountSwitch()
+						continue
 					}
 					if !failoverErr.ShouldRetryNextAccount() {
 						h.handleFailoverExhausted(c, failoverErr, streamStarted)

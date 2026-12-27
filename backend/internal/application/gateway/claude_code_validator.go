@@ -194,6 +194,9 @@ func (v *ClaudeCodeValidator) hasClaudeCodeSystemPrompt(body map[string]any) boo
 	if isClaudeCodeSecurityMonitorPrompt(systemEntries) {
 		return true
 	}
+	if isClaudeCodeBackgroundStatePrompt(systemEntries) {
+		return true
+	}
 
 	// 检查每个 system entry
 	for _, entry := range systemEntries {
@@ -221,6 +224,33 @@ func (v *ClaudeCodeValidator) hasClaudeCodeSystemPrompt(body map[string]any) boo
 		}
 	}
 
+	return false
+}
+
+const (
+	claudeCodeBackgroundStatePromptPrefix = "A user kicked off a Claude Code agent to do a coding task and walked away."
+	claudeCodeBackgroundStatePromptMinLen = 8_000
+)
+
+// isClaudeCodeBackgroundStatePrompt recognizes the dedicated background-session
+// classifier request. It is intentionally signature-based and length-bounded so
+// ordinary user prompts cannot opt themselves into Claude Code routing.
+func isClaudeCodeBackgroundStatePrompt(systemEntries []any) bool {
+	for _, raw := range systemEntries {
+		entry, ok := raw.(map[string]any)
+		if !ok || entry["type"] != "text" {
+			continue
+		}
+		text, _ := entry["text"].(string)
+		if len(text) >= claudeCodeBackgroundStatePromptMinLen &&
+			strings.HasPrefix(text, claudeCodeBackgroundStatePromptPrefix) &&
+			strings.Contains(text, "THE FOUR STATES") &&
+			strings.Contains(text, "THE HARD BOUNDARIES") &&
+			strings.Contains(text, "OTHER DISAMBIGUATION:") &&
+			strings.Contains(text, `"output.result"`) {
+			return true
+		}
+	}
 	return false
 }
 

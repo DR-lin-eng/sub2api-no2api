@@ -10,19 +10,21 @@ import { buildModelMappingObject } from './composables/useModelWhitelist'
 import type { CodexFingerprintMode, ModelMapping } from './accountFormPolicy'
 import { isOpenAIWSModeEnabled, type OpenAIWSMode } from '@/core/utils/openaiWsMode'
 import type { OpenAICompactMode, OpenAIEndpointCapability, OpenAIResponsesMode } from '@/types'
+import { resolveNonNegativeNumberInput, resolveOptionalPositiveIntInput, resolvePositiveIntInput } from '@/core/utils/numberInput'
+import type { NumericInputValue } from '@/core/utils/numberInput'
 
 export interface BulkAccountUpdatePayloadState {
   openAIImageSizeTiersUpdate?: string[] | null
   enableProxy: boolean
   proxyId: number | null
   enableConcurrency: boolean
-  concurrency: number
+  concurrency: NumericInputValue
   enableLoadFactor: boolean
-  loadFactor: number | null
+  loadFactor: NumericInputValue
   enablePriority: boolean
-  priority: number
+  priority: NumericInputValue
   enableRateMultiplier: boolean
-  rateMultiplier: number
+  rateMultiplier: NumericInputValue
   enableStatus: boolean
   status: 'active' | 'inactive'
   enableGroups: boolean
@@ -113,14 +115,12 @@ export function buildBulkAccountUpdatePayload(
   }
 
   if (state.enableProxy) updates.proxy_id = state.proxyId === null ? 0 : state.proxyId
-  if (state.enableConcurrency) updates.concurrency = state.concurrency
+  if (state.enableConcurrency) updates.concurrency = resolvePositiveIntInput(state.concurrency, 1)
   if (state.enableLoadFactor) {
-    updates.load_factor = state.loadFactor != null && !Number.isNaN(state.loadFactor) && state.loadFactor > 0
-      ? state.loadFactor
-      : 0
+    updates.load_factor = resolveOptionalPositiveIntInput(state.loadFactor) ?? 0
   }
-  if (state.enablePriority) updates.priority = state.priority
-  if (state.enableRateMultiplier) updates.rate_multiplier = state.rateMultiplier
+  if (state.enablePriority) updates.priority = resolvePositiveIntInput(state.priority, 1)
+  if (state.enableRateMultiplier) updates.rate_multiplier = resolveNonNegativeNumberInput(state.rateMultiplier, 1)
   if (state.enableStatus) updates.status = state.status
   if (state.enableGroups) updates.group_ids = state.groupIds
 

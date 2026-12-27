@@ -726,6 +726,10 @@ gateway:
   # Allow failover on selected 400 errors (default: off)
   # 允许在特定 400 错误时进行故障转移（默认：关闭）
   failover_on_400: false
+  # 仅当两端均获准接收同一输入、且确认 request_filtered 只表示渠道不可用时，填写精确 HTTPS 主机名。
+  # 默认关闭，不接受通配、端口或同一网关的别名。内容审核或安全拒绝不可启用。
+  # 仅同组 OpenAI API Key 池的无状态文本 /v1/responses 可在输出前跨主机重试一次，两端禁用重定向。
+  openai_request_filtered_hosts: []
   # Gemini same-account retries before switching accounts (excluding the first request, 0-10)
   # Gemini 同账号重试次数（不含首次请求，0-10 次；默认 4）
   max_same_account_retries_gemini: 4

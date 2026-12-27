@@ -50,3 +50,25 @@ func TestImageCountBillingFallsBackFromTokenPricing(t *testing.T) {
 	require.Positive(t, want.TotalCost)
 	require.InDelta(t, want.TotalCost, cost.TotalCost, 1e-12)
 }
+
+func TestImageBillingSeparatesUnmeasuredAndZero(t *testing.T) {
+	gid := int64(712)
+	model := "gpt-image-1"
+	rate := 0.17
+	cache := testutil.NewChannelFixture()
+	cache.ChannelByGroupID[gid] = &domain.Channel{ID: gid, Status: domain.StatusActive}
+	cache.PricingByGroupModel[testutil.ChannelModelKey{GroupID: gid, Model: model}] = &domain.ChannelModelPricing{BillingMode: domain.BillingModeImage, PerRequestPrice: &rate}
+	resolver := appbilling.NewModelPricingResolver(newTestChannelServiceFromFixture(cache), appbilling.NewBillingService(&config.Config{}, nil))
+	key := &domain.APIKey{ID: 6, GroupID: &gid, Group: &domain.Group{ID: gid, Platform: domain.PlatformOpenAI, Hydrated: true, AllowImageGeneration: true}}
+	svc := &OpenAIGatewayService{billingService: nilcontract.Normalize[GatewayBillingEngine](resolver.BillingEngine()), resolver: nilcontract.Normalize[GatewayModelPricingResolver](resolver)}
+	for _, tc := range []struct {
+		unmeasured bool
+		tokens     int
+		want       float64
+	}{{false, 0, 0}, {true, 0, rate}, {false, 17, rate}} {
+		result := &domain.OpenAIForwardResult{Model: model, ImageCountUnmeasured: tc.unmeasured, Usage: domain.OpenAIUsage{InputTokens: 20, ImageOutputTokens: tc.tokens}}
+		cost, err := svc.CalculateOpenAIRecordUsageCostWithResolution(t.Context(), result, key, []string{model}, 1, 1, 1, 1, domain.UsageTokens{InputTokens: 20, ImageOutputTokens: tc.tokens}, "", false, false)
+		require.NoError(t, err)
+		require.InDelta(t, tc.want, cost.Cost.TotalCost, 1e-12)
+	}
+}

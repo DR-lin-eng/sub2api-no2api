@@ -84,13 +84,18 @@ export function createReasoningEffortMappingRow(
   };
 }
 
+function normalizeMappingField(platform: GroupPlatform, raw: string, special: "none" | "deny") {
+  if (supportsReasoningEffortPolicyPlatform(platform) && raw?.trim().toLowerCase() === special) return special;
+  return normalizeReasoningEffortForPlatform(platform, raw);
+}
+
 export function reasoningEffortMappingsToRows(
   mappings?: ReasoningEffortMapping[] | null,
   platform: GroupPlatform = "openai",
 ): ReasoningEffortMappingRow[] {
   return (mappings ?? []).flatMap((mapping) => {
-    const from = normalizeReasoningEffortForPlatform(platform, mapping.from);
-    const to = normalizeReasoningEffortForPlatform(platform, mapping.to);
+    const from = normalizeMappingField(platform, mapping.from, "none");
+    const to = normalizeMappingField(platform, mapping.to, "deny");
     return from && to
       ? [
           createReasoningEffortMappingRow({
@@ -132,7 +137,7 @@ export function validateReasoningEffortMappings(
     const to = row.to.trim();
     if (!from) {
       errors[row.id] = { ...errors[row.id], from: "fromRequired" };
-    } else if (!normalizeReasoningEffortForPlatform(platform, from)) {
+    } else if (!normalizeMappingField(platform, from, "none")) {
       errors[row.id] = { ...errors[row.id], from: "unsupportedFrom" };
     } else {
       const model = row.model?.trim().toLowerCase() ?? "";
@@ -143,7 +148,7 @@ export function validateReasoningEffortMappings(
     }
     if (!to) {
       errors[row.id] = { ...errors[row.id], to: "toRequired" };
-    } else if (!normalizeReasoningEffortForPlatform(platform, to)) {
+    } else if (!normalizeMappingField(platform, to, "deny")) {
       errors[row.id] = { ...errors[row.id], to: "unsupportedTo" };
     }
   });

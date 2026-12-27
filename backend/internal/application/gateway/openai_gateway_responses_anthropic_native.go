@@ -96,6 +96,13 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 		return nil, fmt.Errorf("marshal anthropic request: %w", err)
 	}
 
+	if account.IsCNProvider() {
+		normalized, capErr := finalCNEffort(ctx, c, account, anthropicBody, upstreamModel, true, writeResponsesError)
+		if capErr != nil {
+			return nil, capErr
+		}
+		anthropicBody = normalized
+	}
 	if err := validateClaude55Request(anthropicBody, upstreamModel); err != nil {
 		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
@@ -150,6 +157,11 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 		return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 	}
 
+	if account.IsCNProvider() {
+		if effective := NormalizeClaudeOutputEffort(gjson.GetBytes(anthropicBody, "output_config.effort").Str); effective != nil {
+			reasoningEffort = effective
+		}
+	}
 	if clientStream {
 		return s.handleResponsesStreamingFromNativeAnthropic(resp, c, originalModel, billingModel, upstreamModel, reasoningEffort, startTime, clientToolMapping)
 	}

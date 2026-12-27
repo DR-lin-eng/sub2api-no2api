@@ -69,6 +69,10 @@ func openAIStreamControlOnlyOutputCommitted(c *gin.Context) bool {
 }
 
 func recordOpenAIStreamKeepaliveBytes(c *gin.Context, written int) {
+	RecordOpenAIStreamKeepaliveBytes(c, written)
+}
+
+func RecordOpenAIStreamKeepaliveBytes(c *gin.Context, written int) {
 	if c == nil || written <= 0 {
 		return
 	}

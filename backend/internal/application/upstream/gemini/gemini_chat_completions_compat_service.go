@@ -117,7 +117,9 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsOpenAI(ctx context.Cont
 	if gatewayprotocol.InternalGeminiImageGenerationDenied(c, geminiReq, originalModel, req.Model, mappedModel) {
 		return nil, s.writeGeminiOpenAIError(c, opts.protocol, http.StatusBadRequest, "invalid_request_error", gatewayprotocol.ImageGenerationPermissionMessage())
 	}
-	geminiReq = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(geminiReq)
+	if !gatewayprotocol.IsClaudeModelName(mappedModel) {
+		geminiReq = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(geminiReq)
+	}
 	geminiReq = gatewayprotocol.ApplyGeminiCompatThinkingConfig(geminiReq, claudeBody, mappedModel, clientStream)
 	geminiReq = applyGeminiChatResponseFormat(geminiReq, responseFormat, mappedModel)
 

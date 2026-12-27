@@ -150,6 +150,16 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(ctx cont
 		upstreamBody = cleanedBody
 	}
 
+	if account.IsCNProvider() {
+		normalized, capErr := finalCNEffort(ctx, c, account, upstreamBody, upstreamModel, false, writeChatCompletionsError)
+		if capErr != nil {
+			return nil, capErr
+		}
+		upstreamBody = normalized
+		if effective := extractOpenAIReasoningEffortFromBody(upstreamBody, upstreamModel); effective != nil {
+			reasoningEffort = effective
+		}
+	}
 	// 4. Apply OpenAI fast policy on the CC body
 	updatedBody, policyErr := s.ApplyOpenAIFastPolicyToBody(ctx, account, upstreamModel, upstreamBody)
 	if policyErr != nil {
@@ -471,6 +481,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 
 	resultWithUsage := func() *domain.OpenAIForwardResult {
 		return &domain.OpenAIForwardResult{
+			ImageCountUnmeasured:          true,
 			ResponseHeaders:               resp.Header,
 			RequestID:                     requestID,
 			Usage:                         usage,
@@ -640,6 +651,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	_, _ = c.Writer.Write(s.replaceModelInResponseBody(respBody, upstreamModel, originalModel))
 
 	return &domain.OpenAIForwardResult{
+		ImageCountUnmeasured:          true,
 		ResponseHeaders:               resp.Header,
 		RequestID:                     requestID,
 		Usage:                         usage,

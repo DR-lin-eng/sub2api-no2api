@@ -182,6 +182,17 @@ func (s *OpenAIGatewayService) prepareOpenAIResponsesPayload(ctx context.Context
 	if err := p.commit(c); err != nil {
 		return openAIResponsesForwardPayload{}, err
 	}
+	if account.IsCNProvider() {
+		normalized, capErr := finalCNEffort(ctx, c, account, p.body, upstreamModel, false, writeResponsesError)
+		if capErr != nil {
+			return openAIResponsesForwardPayload{}, capErr
+		}
+		if len(normalized) > 0 && &normalized[0] != &p.body[0] {
+			p.body = normalized
+			p.view = NewOpenAIRequestView(normalized)
+			p.decoded = nil
+		}
+	}
 	canonicalTransportBody := p.body
 	if wsDecision.Transport == domain.OpenAIUpstreamTransportResponsesWebsocketV2 {
 		preparedBody, compressionResult := s.prepareOpenAIWSImagePayloadForAccount(account, p.body)

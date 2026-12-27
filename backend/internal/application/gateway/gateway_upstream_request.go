@@ -28,6 +28,13 @@ func (s *GatewayService) BuildUpstreamRequest(ctx context.Context, c *gin.Contex
 	if err := checkAnthropicMessagesCredential(account); err != nil {
 		return nil, nil, err
 	}
+	if account.IsCNProvider() {
+		var err error
+		body, err = finalCNEffort(ctx, c, account, body, modelID, true, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 	if account.Platform == domain.PlatformAnthropic && account.Type == domain.AccountTypeServiceAccount {
 		req, err := s.buildUpstreamRequestAnthropicVertex(ctx, c, account, body, token, modelID, reqStream)
 		return req, body, err

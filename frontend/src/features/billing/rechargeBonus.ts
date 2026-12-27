@@ -40,7 +40,11 @@ export interface RechargeBonusQuote {
 export function roundRechargeAmount(value: number, digits = 2): number {
   if (!Number.isFinite(value)) return 0
   const factor = 10 ** digits
-  return Math.round((value + Number.EPSILON) * factor) / factor
+  // Keep decimal half-cent rounding aligned with the backend. Converting the
+  // product to 15 significant digits removes binary tails such as 10.00499….
+  const scaled = Number((Number(value.toPrecision(15)) * factor).toPrecision(15))
+  const rounded = Math.round(Math.abs(scaled)) / factor
+  return scaled < 0 ? -rounded : rounded
 }
 
 function hasAtMostTwoDecimals(value: number): boolean {
@@ -170,7 +174,10 @@ export function quoteRechargeBonus(
   quote.tier = tier
   if (mode === 'discount') {
     if (tier.bonus_percent >= 100) return quote
-    const payBase = roundRechargeAmount((amount * (100 - tier.bonus_percent)) / 100, digits)
+    // Percentages have at most two decimal places. Round their complement first
+    // so binary subtraction cannot move a half-cent boundary.
+    const payPercent = roundRechargeAmount(100 - tier.bonus_percent)
+    const payBase = roundRechargeAmount((amount * payPercent) / 100, digits)
     if (payBase <= 0 || payBase >= amount) return quote
     const paidCredit = roundRechargeAmount(payBase * rate)
     quote.payBase = payBase

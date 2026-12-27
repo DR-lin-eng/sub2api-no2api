@@ -387,11 +387,13 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	// identify the admitted turn whose AfterTurn callback is still pending.
 	activeHookTurn := atomic.Int32{}
 	activeHookTurn.Store(1)
+	var turnImages wsTurnImages
 	turnHookGate := &openAIWSPassthroughTurnHookGate{}
 	finishHookTurn := func(turnNo int, result *domain.OpenAIForwardResult, turnErr error) {
 		if turnNo <= 0 || !activeHookTurn.CompareAndSwap(int32(turnNo), 0) {
 			return
 		}
+		turnImages.take(result)
 		if hooks != nil && hooks.AfterTurn != nil {
 			hooks.AfterTurn(turnNo, result, turnErr)
 		}
@@ -402,6 +404,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		if turnNo <= 0 {
 			return
 		}
+		turnImages.take(result)
 		if hooks != nil && hooks.AfterTurn != nil {
 			hooks.AfterTurn(int(turnNo), result, turnErr)
 		}
@@ -496,7 +499,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					}
 					payload = litePayload
 				}
-				if account.IsOpenAIOAuth() {
+				if account.IsOpenAIOAuth() || officialResponsesKey(account) {
 					responsesLite := isOpenAIResponsesLiteHeader(c.GetHeader(gatewayprotocol.ResponsesLiteHeader)) || isOpenAIResponsesLiteWebSocketPayload(payload)
 					replayPayload, _, replayErr := normalizeOAuthReplay(payload, account, false, responsesLite, true)
 					if replayErr != nil {
@@ -804,6 +807,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					return nil
 				}
 				eventType, _, _ := openaiws.ParseOpenAIWSEventEnvelope(payload)
+				turnImages.observe(gatewayprotocol.RequestJSONReadOnlyString(payload))
 				if !wroteDownstream && (eventType == "" || eventType == "error" || eventType == "response.failed") &&
 					!isOpenAIWorkspaceIPEvent(account, payload) &&
 					toolHistory.isToolTurn() && openAIToolResultRetryAllowed(c, account) && openAIToolResultTransientFailure(payload) {

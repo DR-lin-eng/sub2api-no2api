@@ -164,6 +164,9 @@ func TestOAuthReasoningContentWebSocketAllTurns(t *testing.T) {
 				account := passthroughLifecycleAccount()
 				account.Type = kind
 				account.Credentials = map[string]any{"access_token": "fixture", "api_key": "fixture"}
+				if kind == domain.AccountTypeAPIKey {
+					account.Credentials["base_url"] = "https://compat.example"
+				}
 				account.Extra = map[string]any{"openai_oauth_responses_websockets_v2_mode": mode, "openai_oauth_responses_websockets_v2_enabled": true, "openai_apikey_responses_websockets_v2_mode": mode, "openai_apikey_responses_websockets_v2_enabled": true}
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
@@ -197,4 +200,18 @@ func TestOAuthReasoningContentWebSocketAllTurns(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestOfficialKeyReasoningContentProjection(t *testing.T) {
+	a := newOpenAIRejectedFieldTestAccount()
+	a.Credentials["base_url"] = "https://api.openai.com/v1"
+	body := oauthReasoningContentFixture(false)
+	forwarded, changed, err := normalizeOAuthReplay(body, a, false, false, true)
+	require.NoError(t, err)
+	require.True(t, changed)
+	requireOAuthReasoningContentProjection(t, forwarded, true)
+	upstream := &testutil.HttpUpstreamRecorder{Resp: newOpenAIRejectedFieldTestResponse(200, `{"status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1}}`)}
+	_, err = newOpenAIRejectedFieldTestService(upstream).Forward(t.Context(), newOpenAIRejectedFieldTestContext(body), a, body)
+	require.NoError(t, err)
+	requireOAuthReasoningContentProjection(t, upstream.LastBody, true)
 }

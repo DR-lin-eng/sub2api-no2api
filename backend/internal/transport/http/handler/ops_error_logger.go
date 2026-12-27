@@ -21,6 +21,7 @@ import (
 
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	appops "github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -527,6 +528,8 @@ func isOpsNoAvailableAccountError(err error) bool {
 }
 
 type opsCaptureWriter struct {
+	messageError  messageErrorEvent
+	messageStream bool
 	gin.ResponseWriter
 	limit int
 	buf   bytes.Buffer
@@ -550,6 +553,8 @@ func acquireOpsCaptureWriter(rw gin.ResponseWriter) *opsCaptureWriter {
 		w = &opsCaptureWriter{}
 	}
 	w.ResponseWriter = rw
+	w.messageError = messageErrorEvent{}
+	w.messageStream = false
 	w.limit = opsCaptureWriterLimit
 	w.buf.Reset()
 	return w
@@ -661,7 +666,11 @@ func (w *opsCaptureWriter) Write(b []byte) (int, error) {
 			_, _ = w.buf.Write(b)
 		}
 	}
-	return w.ResponseWriter.Write(b)
+	n, err := w.ResponseWriter.Write(b)
+	if n > 0 {
+		w.observeMessageError(gatewayprotocol.RequestJSONReadOnlyString(b[:n]))
+	}
+	return n, err
 }
 
 func (w *opsCaptureWriter) WriteString(s string) (int, error) {
@@ -679,7 +688,11 @@ func (w *opsCaptureWriter) WriteString(s string) (int, error) {
 			_, _ = w.buf.WriteString(s)
 		}
 	}
-	return w.ResponseWriter.WriteString(s)
+	n, err := w.ResponseWriter.WriteString(s)
+	if n > 0 {
+		w.observeMessageError(s[:n])
+	}
+	return n, err
 }
 
 func (w *opsCaptureWriter) shouldCapture() bool {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain/adminaccess"
 	"github.com/stretchr/testify/require"
 )
 
@@ -120,4 +121,12 @@ func TestClaudeResetMalformedAndAbsent(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestClaudeResetQueryRechecksPolicyBeforeTokenLookup(t *testing.T) {
+	a := &domain.Account{ID: 7, Type: domain.AccountTypeOAuth, Platform: domain.PlatformAnthropic, GroupIDs: []int64{42}, Credentials: map[string]any{"scope": "user:profile"}}
+	s := &ClaudeResetCreditService{accounts: resetAccountStub{a}}
+	ctx := adminaccess.WithPolicy(t.Context(), &adminaccess.Policy{Rules: []adminaccess.Rule{{GroupIDs: []int64{84}}}})
+	_, err := s.Query(ctx, 7)
+	require.ErrorContains(t, err, "Account not found")
 }

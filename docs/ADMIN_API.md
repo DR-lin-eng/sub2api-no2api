@@ -77,6 +77,7 @@ curl -X POST "${BASE}/api/v1/admin/settings/admin-api-keys" \
 | `admin.users.read` | 用户管理读取接口 |
 | `admin.users.write` | 用户管理写入接口 |
 | `admin.accounts.read` | 上游账号管理读取接口 |
+| `admin.claude.resets.read` | 仅查询 `GET /api/v1/admin/accounts/:id/claude/reset-credits`，受账号资源范围约束，不授予兑换或其他账号读取权限 |
 | `admin.accounts.write` | 上游账号管理写入接口 |
 | `admin.settings.read` | 系统设置读取和 Admin API Key 列表 |
 | `admin.settings.write` | 系统设置修改；不包含管理员密钥管理 |

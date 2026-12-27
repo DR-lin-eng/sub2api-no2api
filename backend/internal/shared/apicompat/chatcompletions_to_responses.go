@@ -23,15 +23,25 @@ func ChatCompletionsToResponses(req *ChatCompletionsRequest) (*ResponsesRequest,
 
 // ChatCompletionsToResponsesWithMinOutputTokens applies a configured compatibility floor.
 func ChatCompletionsToResponsesWithMinOutputTokens(req *ChatCompletionsRequest, minOutputTokens int) (*ResponsesRequest, error) {
-	return chatCompletionsToResponsesWithAudio(req, false, minOutputTokens)
+	return ChatCompletionsToResponsesWithOptions(req, ChatCompletionsToResponsesOptions{MinOutputTokens: minOutputTokens})
 }
 
-func chatCompletionsToResponsesBase(req *ChatCompletionsRequest, minOutputTokens int, audioMessages map[int]map[int]string) (*ResponsesRequest, error) {
+type ChatCompletionsToResponsesOptions struct {
+	MinOutputTokens         int
+	ReplayAnthropicThinking bool
+}
+
+func ChatCompletionsToResponsesWithOptions(req *ChatCompletionsRequest, opts ChatCompletionsToResponsesOptions) (*ResponsesRequest, error) {
+	return chatCompletionsToResponsesWithAudio(req, false, opts)
+}
+
+func chatCompletionsToResponsesBase(req *ChatCompletionsRequest, opts ChatCompletionsToResponsesOptions, audioMessages map[int]map[int]string) (*ResponsesRequest, error) {
+	minOutputTokens := opts.MinOutputTokens
 	var audioInput map[int]map[int]string
 	if len(audioMessages) > 0 {
 		audioInput = make(map[int]map[int]string, len(audioMessages))
 	}
-	input, err := convertChatMessagesToResponsesInputObserved(req.Messages, audioMessages, audioInput)
+	input, err := convertChatMessagesToResponsesInputObserved(req.Messages, audioMessages, audioInput, opts.ReplayAnthropicThinking)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +127,7 @@ func chatCompletionsToResponsesBase(req *ChatCompletionsRequest, minOutputTokens
 	return out, nil
 }
 
-func convertChatMessagesToResponsesInputObserved(msgs []ChatMessage, audioMessages, audioInput map[int]map[int]string) ([]ResponsesInputItem, error) {
+func convertChatMessagesToResponsesInputObserved(msgs []ChatMessage, audioMessages, audioInput map[int]map[int]string, replay bool) ([]ResponsesInputItem, error) {
 	out := make([]ResponsesInputItem, 0, len(msgs))
 	legacyIDs := legacyFunctionCallIDs{msgs: msgs}
 	for index, m := range msgs {
@@ -133,6 +143,9 @@ func convertChatMessagesToResponsesInputObserved(msgs []ChatMessage, audioMessag
 			}}
 		case m.Role == "function" && m.ToolCallID == "":
 			m.ToolCallID = legacyIDs.claim(m.Name)
+		}
+		if replay && m.Role == "assistant" && len(m.ReasoningDetails) > 0 {
+			out = append(out, anthropicReasoningDetailsToResponsesItems(m.ReasoningDetails)...)
 		}
 		var err error
 		out, err = appendChatMessageToResponses(out, m)

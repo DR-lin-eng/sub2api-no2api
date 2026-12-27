@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go.uber.org/zap"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	approuting "github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonx"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/responseheaders"
@@ -25,7 +28,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
-	"go.uber.org/zap"
 )
 
 // ForwardAsChatCompletions accepts an OpenAI Chat Completions API request body,
@@ -58,7 +60,7 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	}
 
 	// 2. Convert CC → Responses → Anthropic (chained conversion)
-	responsesReq, err := gatewayprotocol.ChatCompletionsToResponses(s.cfg, &ccReq)
+	responsesReq, err := apicompat.ChatCompletionsToResponsesWithOptions(&ccReq, apicompat.ChatCompletionsToResponsesOptions{MinOutputTokens: gatewayprotocol.ConfiguredMinOutputTokens(s.cfg), ReplayAnthropicThinking: chatReplaysAnthropicThinking(mappedModel)})
 	if err != nil {
 		gatewayprotocol.WriteChatInputAudioValidationError(c, err)
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
@@ -134,23 +136,45 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		proxyURL = account.Proxy.URL()
 	}
 
-	// 10. Build upstream request
-	upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, reqStream)
-	upstreamReq, _, err := s.BuildUpstreamRequest(upstreamCtx, c, account, anthropicBody, token, tokenType, mappedModel, reqStream, shouldMimicClaudeCode)
-	releaseUpstreamCtx()
-	if err != nil {
-		return nil, fmt.Errorf("build upstream request: %w", err)
-	}
-
-	// 11. Send request
-	resp, err := accounttransport.DoAccountHTTPUpstreamWithTLS(s.httpUpstream, upstreamReq, proxyURL, account, ResolveGatewayTLSProfile(s.tlsFPProfileService, account))
-	if err != nil {
-		if resp != nil && resp.Body != nil {
-			_ = resp.Body.Close()
+	var resp *http.Response
+	for retried := false; ; {
+		// 10. Build upstream request
+		upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, reqStream)
+		upstreamReq, _, err := s.BuildUpstreamRequest(upstreamCtx, c, account, anthropicBody, token, tokenType, mappedModel, reqStream, shouldMimicClaudeCode)
+		releaseUpstreamCtx()
+		if err != nil {
+			return nil, fmt.Errorf("build upstream request: %w", err)
 		}
-		return nil, s.handleUpstreamTransportError(ctx, c, account, err, domain.OpsUpstreamErrorEvent{
-			UpstreamURL: ops.SafeUpstreamURL(upstreamReq.URL.String()),
-		})
+
+		// 11. Send request
+		resp, err = accounttransport.DoAccountHTTPUpstreamWithTLS(s.httpUpstream, upstreamReq, proxyURL, account, ResolveGatewayTLSProfile(s.tlsFPProfileService, account))
+		if err != nil {
+			if resp != nil && resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			return nil, s.handleUpstreamTransportError(ctx, c, account, err, domain.OpsUpstreamErrorEvent{
+				UpstreamURL: ops.SafeUpstreamURL(upstreamReq.URL.String()),
+			})
+		}
+		if retried || resp.StatusCode != http.StatusBadRequest || !chatReplaysAnthropicThinking(mappedModel) || ctx.Err() != nil {
+			break
+		}
+		edits := thinkingBlockDeletions(anthropicBody)
+		if len(edits) == 0 {
+			break
+		}
+		rejection, readErr := s.readUpstreamErrorBody(resp)
+		_ = resp.Body.Close()
+		resp.Body = io.NopCloser(bytes.NewReader(rejection))
+		if readErr != nil || !gjson.ValidBytes(rejection) || gjson.GetBytes(rejection, "usage").Exists() || ops.IsResponseCommitted(c) || openAIStreamClientOutputStarted(c, false) || (!s.isThinkingBlockSignatureError(rejection) && (s.settingService == nil || !s.isSignatureErrorPattern(ctx, account, rejection))) {
+			break
+		}
+		next, ok := jsonview.Apply(anthropicBody, edits)
+		if !ok || !gjson.ValidBytes(next) {
+			break
+		}
+		anthropicBody = next
+		retried = true
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -385,7 +409,7 @@ func (s *GatewayService) handleCCBufferedFromAnthropic(
 		responsesResp.Status = "failed"
 		responsesResp.Error = thinkingReplayError
 	}
-	ccResp := apicompat.ResponsesToChatCompletions(responsesResp, originalModel)
+	ccResp := apicompat.ResponsesToChatCompletionsWithOptions(responsesResp, originalModel, apicompat.ResponsesToChatCompletionsOptions{AnthropicReasoningDetails: chatReplaysAnthropicThinking(mappedModel)})
 
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
@@ -451,6 +475,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 	anthState.PreserveThinkingSignatures = approuting.IsClaude55SignedThinkingModel(mappedModel)
 	ccState := apicompat.NewResponsesEventToChatState()
 	ccState.Model = originalModel
+	ccState.AnthropicReasoningDetails = chatReplaysAnthropicThinking(mappedModel)
 	ccState.IncludeUsage = includeUsage
 
 	var usage domain.ClaudeUsage
@@ -648,4 +673,54 @@ func anthropicChatStreamHasUsage(event *apicompat.AnthropicStreamEvent, payload 
 	default:
 		return false
 	}
+}
+
+// chatReplaysAnthropicThinking reports whether Chat carries signed thinking blocks for the
+// upstream model: one that signs them, under a name /v1/messages also treats as Claude.
+// A prefixed spelling such as anthropic/claude-opus-5-5 passes the first test only.
+func chatReplaysAnthropicThinking(mappedModel string) bool {
+	return approuting.IsClaude55SignedThinkingModel(mappedModel) && ShouldPreFilterThinkingBlocks(mappedModel)
+}
+
+// thinkingBlockDeletions returns the edits that delete the thinking and redacted_thinking
+// blocks of an Anthropic request, and any message left empty, each with one adjacent comma.
+// It only reads body. Applying the edits leaves every other byte as first sent.
+func thinkingBlockDeletions(body []byte) []jsonview.Edit {
+	view := gatewayprotocol.RequestJSONReadOnlyString(body)
+	var edits []jsonview.Edit
+	deleteItems := func(items []gjson.Result, drop func(gjson.Result) bool) {
+		kept := false
+		for i, item := range items {
+			if !drop(item) {
+				kept = true
+				continue
+			}
+			start, end := item.Index, item.Index+len(item.Raw)
+			if kept {
+				start = items[i-1].Index + len(items[i-1].Raw)
+			} else if i+1 < len(items) {
+				end = items[i+1].Index
+			}
+			if edit, ok := jsonview.NewEdit(gjson.Result{Index: start, Raw: view[start:end]}, ""); ok {
+				edits = append(edits, edit)
+			}
+		}
+	}
+	isThinking := func(block gjson.Result) bool {
+		t := block.Get("type").String()
+		return t == "thinking" || t == "redacted_thinking"
+	}
+	deleteItems(gjson.Get(view, "messages").Array(), func(msg gjson.Result) bool {
+		content := msg.Get("content")
+		if !content.IsArray() {
+			return false
+		}
+		blocks := content.Array()
+		if len(blocks) > 0 && !slices.ContainsFunc(blocks, func(b gjson.Result) bool { return !isThinking(b) }) {
+			return true
+		}
+		deleteItems(blocks, isThinking)
+		return false
+	})
+	return edits
 }

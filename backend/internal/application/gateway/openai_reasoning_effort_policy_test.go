@@ -71,8 +71,8 @@ func TestNormalizeReasoningEffortMappings(t *testing.T) {
 		_, err = NormalizeReasoningEffortMappings(domain.PlatformAnthropic, []domain.ReasoningEffortMapping{{From: "minimal", To: "low"}})
 		require.Error(t, err)
 
-		_, err = NormalizeReasoningEffortMappings(domain.PlatformOpenAI, []domain.ReasoningEffortMapping{{From: "none", To: "low"}})
-		require.ErrorContains(t, err, "empty or unknown")
+		_, err = NormalizeReasoningEffortMappings(domain.PlatformOpenAI, []domain.ReasoningEffortMapping{{From: "none", To: "deny"}})
+		require.NoError(t, err)
 
 		_, err = NormalizeReasoningEffortMappings(domain.PlatformOpenAI, []domain.ReasoningEffortMapping{{From: "ultra", To: "high"}})
 		require.ErrorContains(t, err, "empty or unknown")

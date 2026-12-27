@@ -1073,6 +1073,7 @@ export default {
           usersRead: 'Users Read',
           usersWrite: 'Users Write',
           accountsRead: 'Accounts Read',
+          claudeResetsRead: 'Claude Reset Credits Read',
           accountsWrite: 'Accounts Write',
           settingsRead: 'Settings Read',
           settingsWrite: 'Settings Write',

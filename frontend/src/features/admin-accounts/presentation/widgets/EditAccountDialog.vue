@@ -68,7 +68,7 @@
         :group-count="state.form.group_ids.length"
         :proxy-id="state.form.proxy_id"
         :proxies="availableProxies"
-        :concurrency="state.form.concurrency"
+        :concurrency="resolvePositiveIntInput(state.form.concurrency)"
         @close="handleClose"
       />
     </template>
@@ -88,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import { resolvePositiveIntInput } from '@/core/utils/numberInput'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'

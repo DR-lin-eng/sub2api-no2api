@@ -58,7 +58,9 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 	if gatewayprotocol.InternalGeminiImageGenerationDenied(c, geminiReq, originalModel, mappedModel) {
 		return nil, s.writeClaudeError(c, http.StatusBadRequest, "invalid_request_error", gatewayprotocol.ImageGenerationPermissionMessage())
 	}
-	geminiReq = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(geminiReq)
+	if !gatewayprotocol.IsClaudeModelName(mappedModel) {
+		geminiReq = gatewayprotocol.EnsureGeminiFunctionCallThoughtSignatures(geminiReq)
+	}
 	includeThoughts := (req.Stream || renderWithAntigravity) && claudeRequestEnablesThinking(body)
 	geminiReq = gatewayprotocol.ApplyGeminiCompatThinkingConfig(geminiReq, body, mappedModel, includeThoughts)
 	originalClaudeBody := body

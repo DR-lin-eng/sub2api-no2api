@@ -113,16 +113,18 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 	if normalizedBody, normalized := NormalizeGLMOpenAIReasoningEffort(chatBody, upstreamModel); normalized {
 		chatBody = normalizedBody
 	}
-	if account.Platform == domain.PlatformOpenAI {
-		policyBody, changed, policyErr := ApplyOpenAIReasoningEffortPolicyFromContext(ctx, chatBody)
+	if account.Platform == domain.PlatformOpenAI || account.IsCNProvider() {
+		policyBody, changed, policyErr := convertedMessagesEffort(ctx, c, account, chatBody, upstreamModel)
 		if policyErr != nil {
 			if IsReasoningEffortPolicyDenied(policyErr) {
 				ops.MarkOpsClientBusinessLimited(c, domain.OpsClientBusinessLimitedReasonLocalPolicyDenied)
 				writeAnthropicError(c, http.StatusForbidden, "forbidden_error", policyErr.Error())
+			} else {
+				writeAnthropicError(c, 400, "invalid_request_error", policyErr.Error())
 			}
 			return nil, policyErr
 		}
-		if changed {
+		if changed || account.IsCNProvider() {
 			chatBody = policyBody
 			if effectiveEffort := strings.TrimSpace(gjson.GetBytes(chatBody, "reasoning_effort").String()); effectiveEffort != "" {
 				reasoningEffort = &effectiveEffort
@@ -204,6 +206,7 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsAnthropic(
 	c.JSON(http.StatusOK, anthropicResp)
 
 	return &domain.OpenAIForwardResult{
+		ImageCountUnmeasured:          true,
 		UpstreamResponseModel:         gatewayprotocol.ObservedUpstreamResponseModel(c),
 		UpstreamResponseModelConflict: gatewayprotocol.ObservedUpstreamResponseModelConflict(c),
 
@@ -275,6 +278,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 		markOpenAICyberPolicyEvent(c, scan.PolicyPayload, http.StatusOK, &scan.Usage)
 		policyErr, _ := writeOpenAIUpstreamPolicyErrorForEndpoint(c, http.StatusOK, scan.PolicyPayload)
 		return &domain.OpenAIForwardResult{
+			ImageCountUnmeasured:          true,
 			UpstreamResponseModel:         gatewayprotocol.ObservedUpstreamResponseModel(c),
 			UpstreamResponseModelConflict: gatewayprotocol.ObservedUpstreamResponseModelConflict(c),
 
@@ -289,6 +293,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 		// masks the truncation, and surface the error to flag usage incomplete
 		// (mirrors forwardResponsesViaRawChatCompletions).
 		return &domain.OpenAIForwardResult{
+			ImageCountUnmeasured:          true,
 			UpstreamResponseModel:         gatewayprotocol.ObservedUpstreamResponseModel(c),
 			UpstreamResponseModelConflict: gatewayprotocol.ObservedUpstreamResponseModelConflict(c),
 
@@ -327,6 +332,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsAnthropic(
 	}
 
 	return &domain.OpenAIForwardResult{
+		ImageCountUnmeasured:          true,
 		UpstreamResponseModel:         gatewayprotocol.ObservedUpstreamResponseModel(c),
 		UpstreamResponseModelConflict: gatewayprotocol.ObservedUpstreamResponseModelConflict(c),
 

@@ -955,6 +955,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				turnUsageFields := turnMapping.ToUsageFields(turnRequestedModel, turnUpstreamModel)
 				// 可信用户命中 cyber 仍记录审计，但不触发连接内后续 turn 屏蔽。
 				cyberMarked := gatewaycore.GetOpsCyberPolicy(c) != nil && !h.gatewayService.CyberPolicyLogOnly(c.Request.Context(), apiKey)
+				clearAttemptSafety(c, turnErr)
 				if frame := auditPayload.Swap(nil); frame != nil && (gatewaycore.GetOpsCyberPolicy(c) != nil || gatewayprotocol.GetOpsOpenAISafety(c) != nil) {
 					updateMarkedOpenAIUsage(c, result)
 					turnBody := *frame

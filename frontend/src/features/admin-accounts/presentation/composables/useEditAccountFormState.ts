@@ -27,6 +27,7 @@ import {
   type OpenAIWSMode,
 } from '@/core/utils/openaiWsMode'
 import { createStableObjectKeyResolver } from '@/core/utils/stableObjectKey'
+import type { NumericInputValue } from '@/core/utils/numberInput'
 import { computeAccountFormBadges } from '../accountFormBadges'
 import {
   DEFAULT_POOL_MODE_RETRY_COUNT,
@@ -404,10 +405,10 @@ const codexRequestCompressionEnabled = ref(true)
     name: '',
     notes: '',
     proxy_id: null as number | null,
-    concurrency: 1,
-    load_factor: null as number | null,
-    priority: 1,
-    rate_multiplier: 1,
+    concurrency: 1 as NumericInputValue,
+    load_factor: null as NumericInputValue,
+    priority: 1 as NumericInputValue,
+    rate_multiplier: 1 as NumericInputValue,
     status: 'active' as 'active' | 'inactive' | 'error',
     group_ids: [] as number[],
     expires_at: null as number | null,

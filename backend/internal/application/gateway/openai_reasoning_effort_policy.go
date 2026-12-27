@@ -10,6 +10,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/jsonview"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
@@ -45,7 +46,8 @@ func (e *ReasoningEffortOverLimitError) Error() string {
 // IsReasoningEffortPolicyDenied reports whether err is a local group policy rejection.
 func IsReasoningEffortPolicyDenied(err error) bool {
 	var overLimit *ReasoningEffortOverLimitError
-	return errors.As(err, &overLimit)
+	var denied *ReasoningEffortMappingDeniedError
+	return errors.As(err, &overLimit) || errors.As(err, &denied)
 }
 
 var openAIReasoningEffortValues = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
@@ -63,9 +65,11 @@ type requestedReasoningEffortHolder struct {
 }
 
 type openAIReasoningEffortPolicy struct {
+	mapped    bool // Mapping already applied to the inbound protocol.
 	maxEffort string
 	overLimit string
 	mappings  []domain.ReasoningEffortMapping
+	model     string
 }
 
 // anthropicReasoningEffortValues are the output_config.effort levels Claude accepts.
@@ -181,18 +185,21 @@ func NormalizeReasoningEffortMappings(platform string, raw []domain.ReasoningEff
 	normalized := make([]domain.ReasoningEffortMapping, 0, len(raw))
 	seen := make(map[string]struct{}, len(raw))
 	for i, mapping := range raw {
-		from := domain.NormalizeMaxReasoningEffort(mapping.From)
+		from := normalizeReasoningEffortMappingSource(mapping.From)
 		to := domain.NormalizeMaxReasoningEffort(mapping.To)
+		if strings.EqualFold(strings.TrimSpace(mapping.To), "deny") {
+			to = "deny"
+		}
 		if from == "" || to == "" {
 			return nil, fmt.Errorf("reasoning effort mapping %d contains an empty or unknown value", i+1)
 		}
 		if len(from) > maxReasoningEffortValueLen || len(to) > maxReasoningEffortValueLen {
 			return nil, fmt.Errorf("reasoning effort mapping %d values cannot exceed %d characters", i+1, maxReasoningEffortValueLen)
 		}
-		if _, err := NormalizeMaxReasoningEffortForPlatform(platform, from); err != nil {
+		if _, err := NormalizeMaxReasoningEffortForPlatform(platform, from); err != nil && (from != "none" || len(reasoningEffortValuesForPlatform(platform)) == 0) {
 			return nil, fmt.Errorf("reasoning effort mapping %d source: %w", i+1, err)
 		}
-		if _, err := NormalizeMaxReasoningEffortForPlatform(platform, to); err != nil {
+		if _, err := NormalizeMaxReasoningEffortForPlatform(platform, to); err != nil && (to != "deny" || len(reasoningEffortValuesForPlatform(platform)) == 0) {
 			return nil, fmt.Errorf("reasoning effort mapping %d target: %w", i+1, err)
 		}
 		model := strings.TrimSpace(mapping.Model)
@@ -220,10 +227,16 @@ func NormalizeReasoningEffortMappings(platform string, raw []domain.ReasoningEff
 // request target has been resolved to OpenAI. Copying mappings prevents retries
 // and asynchronous forwarding from observing later slice mutations.
 func WithOpenAIReasoningEffortPolicy(ctx context.Context, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit string) context.Context {
+	model, _ := routing.RequestedPublicModelFromContext(ctx)
+	return WithOpenAIReasoningEffortPolicyForModel(ctx, maxEffort, mappings, overLimit, model)
+}
+
+func WithOpenAIReasoningEffortPolicyForModel(ctx context.Context, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit, model string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	policy := openAIReasoningEffortPolicy{
+		model:     strings.TrimSpace(model),
 		maxEffort: maxEffort,
 		overLimit: overLimit,
 		mappings:  append([]domain.ReasoningEffortMapping(nil), mappings...),
@@ -241,7 +254,10 @@ func ApplyOpenAIReasoningEffortPolicyFromContext(ctx context.Context, body []byt
 	if !ok {
 		return body, false, nil
 	}
-	out, changed, err := ApplyOpenAIReasoningEffortPolicy(body, policy.maxEffort, policy.mappings, policy.overLimit)
+	out, changed, err := applyResolvedEffortPolicy(body, policy.model, policy.maxEffort, policy.mappings, policy.overLimit, false, nil)
+	if err != nil {
+		err = effortDiagnostic(ctx, err)
+	}
 	if changed && err == nil {
 		markRequestedReasoningEffortApplied(ctx)
 	}
@@ -252,14 +268,14 @@ func ApplyOpenAIReasoningEffortPolicyFromContext(ctx context.Context, body []byt
 // exact model > longest prefix/suffix > all-models, earlier rules win ties.
 func mapReasoningEffort(raw string, mappings []domain.ReasoningEffortMapping, requestModel string) (string, bool) {
 	value := strings.TrimSpace(raw)
-	canonical := domain.NormalizeMaxReasoningEffort(value)
+	canonical := normalizeReasoningEffortMappingSource(value)
 	if canonical == "" {
 		return value, false
 	}
 	bestIndex, bestStrength, bestLen := -1, 0, 0
 	for i := range mappings {
 		mapping := &mappings[i]
-		if canonical != domain.NormalizeMaxReasoningEffort(mapping.From) {
+		if canonical != normalizeReasoningEffortMappingSource(mapping.From) {
 			continue
 		}
 		strength, patternLen := 1, 0
@@ -337,8 +353,12 @@ func ApplyOpenAIReasoningEffortPolicyWithPersistentInspection(body []byte, maxEf
 		// With no rewrite the final effort already represents the request.
 		return body, false, false, nil
 	}
+	return ApplyEffortForClientModel(body, "", maxEffort, mappings, overLimit)
+}
+
+func ApplyEffortForClientModel(body []byte, model, maxEffort string, mappings []domain.ReasoningEffortMapping, overLimit string) ([]byte, bool, bool, error) {
 	var pendingPersistent bool
-	out, changed, err := applyResolvedEffortPolicy(body, "", maxEffort, mappings, overLimit, false, &pendingPersistent)
+	out, changed, err := applyResolvedEffortPolicy(body, model, maxEffort, mappings, overLimit, false, &pendingPersistent)
 	return out, changed, pendingPersistent, err
 }
 
@@ -354,11 +374,12 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 	if !bytes.Contains(body, []byte("effort")) && !bytes.Contains(body, []byte("persistent")) && !bytes.Contains(body, []byte("\\u00")) {
 		return body, false, nil
 	}
+	mappingModel := model
 	var reasoning, topEffort, outputEffort, input gjson.Result
 	jsonview.ParseRaw(body).ForEach(func(key, value gjson.Result) bool {
 		switch key.Str {
 		case "model":
-			if model == "" {
+			if !persistentOnly && value.Str != "" {
 				model = strings.TrimSpace(value.Str)
 			}
 		case "reasoning":
@@ -372,6 +393,9 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 		}
 		return true
 	})
+	if mappingModel == "" {
+		mappingModel = model
+	}
 	astra := openai.IsGPT63AstraModelSpelling(model)
 	if pendingPersistent != nil {
 		*pendingPersistent = gatewayprotocol.HasPersistentReasoning(reasoning, topEffort)
@@ -391,7 +415,11 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 			return nil
 		}
 		if !persistentOnly {
-			effective, _ = mapReasoningEffort(effective, mappings, model)
+			var mapped bool
+			effective, mapped = mapReasoningEffort(effective, mappings, mappingModel)
+			if mapped && strings.EqualFold(effective, "deny") {
+				return &ReasoningEffortMappingDeniedError{Requested: strings.Clone(original)}
+			}
 		}
 		exceeds := astra && hasMax && isGPT63PersistentEffort(effective)
 		if !persistentOnly {
@@ -402,7 +430,7 @@ func applyResolvedEffortPolicy(body []byte, model, maxEffort string, mappings []
 		}
 		if exceeds {
 			if deny {
-				return &ReasoningEffortOverLimitError{Requested: strings.Clone(effective), Max: ceiling}
+				return &ReasoningEffortOverLimitError{Requested: strings.Clone(original), Max: ceiling}
 			}
 			effective = ceiling
 		}
@@ -515,7 +543,7 @@ func RequestedReasoningEffortFromBody(body []byte) *string {
 		if field.Type != gjson.String {
 			continue
 		}
-		if canonical := domain.NormalizeMaxReasoningEffort(field.String()); canonical != "" {
+		if canonical := normalizeReasoningEffortMappingSource(field.String()); canonical != "" {
 			return &canonical
 		}
 	}

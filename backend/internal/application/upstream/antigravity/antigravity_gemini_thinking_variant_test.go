@@ -36,3 +36,18 @@ func TestAntigravityThinkingDepthIsConsistentAcrossProtocols(t *testing.T) {
 		require.Equal(t, tc.want, geminiThinkingLevelFromClaudeThinking(tc.claude))
 	}
 }
+
+func TestGeminiNativeSignaturesFollowMappedTarget(t *testing.T) {
+	body := []byte(`{"contents":[{"parts":[{"functionCall":{"name":"lookup","args":{}}}]}]}`)
+	for _, platform := range []string{domain.PlatformAntigravity, domain.PlatformGemini} {
+		for _, model := range []string{"claude-sonnet-5-6", "gemini-3.8-flash"} {
+			a := &domain.Account{Platform: platform, Type: domain.AccountTypeOAuth, Credentials: map[string]any{"model_mapping": map[string]any{"gemini-3.8-flash": model}}}
+			if platform == domain.PlatformGemini {
+				a.Type = domain.AccountTypeAPIKey
+			}
+			require.Equal(t, model == "gemini-3.8-flash", GeminiNativeAllowsDummy(a, "gemini-3.8-flash", body))
+		}
+	}
+	require.Contains(t, string(geminiBodyForTarget(body, "gemini-3.8-flash")), "thoughtSignature")
+	require.Equal(t, body, geminiBodyForTarget(body, "claude-sonnet-5-6"))
+}

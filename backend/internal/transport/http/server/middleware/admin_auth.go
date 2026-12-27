@@ -206,6 +206,15 @@ func adminAPIKeyRequestAllowed(c *gin.Context, scopes []string, fullAccess bool)
 		mode, _, _ := strings.Cut(strings.TrimPrefix(path, "/api/v1/admin/site-migration/"), "/")
 		return c.Request.Method == http.MethodPost && (mode == "export" || mode == "import") && (slices.Contains(scopes, "admin.migration."+mode) || slices.Contains(scopes, "admin.migration.users."+mode) || slices.Contains(scopes, "admin.migration.userkeys."+mode))
 	}
+	// A dedicated read-only grant adds no other account access. Existing
+	// account readers continue through the ordinary scope checks below.
+	if c.Request.Method == http.MethodGet && slices.Contains(scopes, appsettings.AdminAPIKeyScopeClaudeResetsRead) &&
+		strings.HasPrefix(path, "/api/v1/admin/accounts/") {
+		id, tail, ok := strings.Cut(strings.TrimPrefix(path, "/api/v1/admin/accounts/"), "/")
+		if ok && id != "" && tail == "claude/reset-credits" {
+			return true
+		}
+	}
 	required := adminAPIKeyRequiredScope(c.Request.Method, path)
 	// Confirmed full-access keys cover ordinary read/write families; secret
 	// material still requires its explicit scope.

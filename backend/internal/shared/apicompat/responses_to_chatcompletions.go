@@ -24,6 +24,13 @@ import (
 // choices[0].message.content, refusal parts into choices[0].message.refusal;
 // function_call items become tool_calls.
 func ResponsesToChatCompletions(resp *ResponsesResponse, model string) *ChatCompletionsResponse {
+	return ResponsesToChatCompletionsWithOptions(resp, model, ResponsesToChatCompletionsOptions{})
+}
+
+type ResponsesToChatCompletionsOptions struct{ AnthropicReasoningDetails bool }
+
+func ResponsesToChatCompletionsWithOptions(resp *ResponsesResponse, model string, opts ResponsesToChatCompletionsOptions) *ChatCompletionsResponse {
+	var details []ChatReasoningDetail
 	id := resp.ID
 	if id == "" {
 		id = generateChatCmplID()
@@ -39,11 +46,12 @@ func ResponsesToChatCompletions(resp *ResponsesResponse, model string) *ChatComp
 	var contentText string
 	var refusalText string
 	var contentBuffer, refusalBuffer, reasoningText strings.Builder
+	var reasoningJoiner ReasoningJoiner
 	var toolCalls []ChatToolCall
 	var annotations []ChatAnnotation
 	textRuneOffset := 0
 
-	for _, item := range resp.Output {
+	for index, item := range resp.Output {
 		switch item.Type {
 		case "message":
 			for _, part := range item.Content {
@@ -74,13 +82,21 @@ func ResponsesToChatCompletions(resp *ResponsesResponse, model string) *ChatComp
 				},
 			})
 		case "reasoning":
-			_, _ = reasoningText.WriteString(responsesReasoningText(item))
+			_, _ = reasoningText.WriteString(responsesReasoningText(&reasoningJoiner, index, item))
+			if opts.AnthropicReasoningDetails {
+				if detail, ok := anthropicThinkingReasoningDetail(item.EncryptedContent, len(details)); ok {
+					details = append(details, detail)
+				}
+			}
 		case "web_search_call":
 			// silently consumed — results already incorporated into text output
 		}
 	}
 
 	msg := ChatMessage{Role: "assistant", Refusal: refusalText}
+	if len(details) > 0 {
+		msg.ReasoningDetails, _ = jsonx.Marshal(details)
+	}
 	if len(toolCalls) > 0 {
 		msg.ToolCalls = toolCalls
 	}
@@ -137,19 +153,22 @@ func responsesStatusToChatFinishReason(status string, details *ResponsesIncomple
 // ResponsesEventToChatState tracks state for converting a sequence of Responses
 // SSE events into Chat Completions SSE chunks.
 type ResponsesEventToChatState struct {
-	ID                     string
-	Model                  string
-	Created                int64
-	SentRole               bool
-	SawToolCall            bool
-	SawText                bool
-	Finalized              bool        // true after finish chunk has been emitted
-	NextToolCallIndex      int         // next sequential tool_call index to assign
-	OutputIndexToToolIndex map[int]int // Responses output_index → Chat tool_calls index
-	arguments              map[int]*chatArgumentProgress
-	IncludeUsage           bool
-	Usage                  *ChatUsage
-	XAIServerSideSearch    bool
+	ID                        string
+	Model                     string
+	Created                   int64
+	SentRole                  bool
+	SawToolCall               bool
+	SawText                   bool
+	Finalized                 bool        // true after finish chunk has been emitted
+	NextToolCallIndex         int         // next sequential tool_call index to assign
+	OutputIndexToToolIndex    map[int]int // Responses output_index → Chat tool_calls index
+	arguments                 map[int]*chatArgumentProgress
+	IncludeUsage              bool
+	Usage                     *ChatUsage
+	XAIServerSideSearch       bool
+	reasoningJoiner           ReasoningJoiner
+	AnthropicReasoningDetails bool
+	NextReasoningIndex        int
 }
 
 // NewResponsesEventToChatState returns an initialised stream state.
@@ -173,7 +192,12 @@ func ResponsesEventToChatChunks(evt *ResponsesStreamEvent, state *ResponsesEvent
 		return resToChatHandleTextAnnotationAdded(evt, state)
 	case "response.refusal.delta":
 		return resToChatHandleRefusalDelta(evt, state)
+	case "response.output_item.done":
+		return resToChatHandleOutputItemDone(evt, state)
 	case "response.output_item.added":
+		if evt.OutputIndex == state.reasoningJoiner.item {
+			state.reasoningJoiner.item = -1
+		}
 		return resToChatHandleOutputItemAdded(evt, state)
 	case "response.function_call_arguments.delta",
 		// custom/freeform 工具（如新版 apply_patch）的输入增量与 function_call 参数增量同形，
@@ -251,7 +275,7 @@ func chatContentDeltaChunkToSSE(chunk *ChatCompletionsChunk) (string, bool) {
 	choice := &chunk.Choices[0]
 	delta := &choice.Delta
 	if choice.FinishReason != nil || delta.Content == nil || delta.Role != "" || delta.Refusal != nil ||
-		delta.ReasoningContent != nil || delta.Reasoning != nil || len(delta.ToolCalls) != 0 || len(delta.Annotations) != 0 {
+		delta.ReasoningContent != nil || len(delta.ReasoningDetails) != 0 || delta.Reasoning != nil || len(delta.ToolCalls) != 0 || len(delta.Annotations) != 0 {
 		return "", false
 	}
 	// Reserve space for the frame, both signed numbers, and the common
@@ -479,7 +503,7 @@ func resToChatHandleReasoningDelta(evt *ResponsesStreamEvent, state *ResponsesEv
 	if evt.Delta == "" {
 		return nil
 	}
-	reasoning := evt.Delta
+	reasoning := state.reasoningJoiner.Join(evt.OutputIndex, evt.SummaryIndex, evt.Delta)
 	return []ChatCompletionsChunk{makeChatDeltaChunk(state, ChatDelta{ReasoningContent: &reasoning})}
 }
 
@@ -652,6 +676,7 @@ type BufferedResponseAccumulator struct {
 	text                 strings.Builder
 	refusal              strings.Builder
 	reasoning            strings.Builder
+	reasoningJoiner      ReasoningJoiner
 	funcCalls            []*bufferedFuncCall
 	outputIndexToFuncIdx map[int]int
 }
@@ -677,6 +702,9 @@ func (a *BufferedResponseAccumulator) ProcessEvent(event *ResponsesStreamEvent) 
 			_, _ = a.refusal.WriteString(event.Delta)
 		}
 	case "response.output_item.added":
+		if event.OutputIndex == a.reasoningJoiner.item {
+			a.reasoningJoiner.item = -1
+		}
 		if event.Item != nil && (event.Item.Type == "function_call" || event.Item.Type == "custom_tool_call") {
 			if a.outputIndexToFuncIdx == nil {
 				a.outputIndexToFuncIdx = make(map[int]int)
@@ -724,7 +752,7 @@ func (a *BufferedResponseAccumulator) ProcessEvent(event *ResponsesStreamEvent) 
 		}
 	case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
 		if event.Delta != "" {
-			_, _ = a.reasoning.WriteString(event.Delta)
+			_, _ = a.reasoning.WriteString(a.reasoningJoiner.Join(event.OutputIndex, event.SummaryIndex, event.Delta))
 		}
 	}
 }
