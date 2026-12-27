@@ -265,7 +265,7 @@ func (s *OpenAIGatewayService) HandleErrorResponse(
 		gatewayprotocol.MarkOpsOpenAISafety(c, gatewayprotocol.OpenAISafetyMark{UpstreamStatus: resp.StatusCode, Code: "content_policy_violation", Category: "openai_safety:content_policy", Message: clientMsg, UpstreamRequestID: resp.Header.Get("x-request-id")})
 		ops.InternalSetOpsUpstreamError(c, resp.StatusCode, clientMsg, ops.TruncateString(string(body), 2048))
 		if writeOpenAIResponsesErrorAfterKeepalive(c, 403, "content_policy_violation", clientMsg) {
-			return nil, fmt.Errorf("Grok content policy rejection")
+			return nil, fmt.Errorf("grok content policy rejection")
 		}
 		gatewayprotocol.WriteOpenAIPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 		ops.MarkResponseCommitted(c)

@@ -20,7 +20,7 @@ import (
 const maxOpenAIResponsesRejectedFieldRetries = 6
 
 var (
-	rejectedReasoningContent                        = regexp.MustCompile("^input\\[([0-9]+)\\]\\.content$")
+	rejectedReasoningContent                        = regexp.MustCompile(`^input\[([0-9]+)\]\.content$`)
 	openAIResponsesRejectedNamespaceParamPattern    = regexp.MustCompile(`(?i)^input\[(\d+)\]\.namespace$`)
 	openAIResponsesRejectedStatusParamPattern       = regexp.MustCompile(`(?i)^input\[(\d+)\]\.status$`)
 	openAIResponsesRejectedCacheParamPattern        = regexp.MustCompile(`(?i)^input\[(\d+)\]\.prompt_cache_breakpoint$`)

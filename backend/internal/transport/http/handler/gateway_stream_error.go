@@ -66,7 +66,7 @@ func writeGatewayStreamError(c *gin.Context, typ, code, message string) {
 	}
 	// Encode each field with the JSON encoder: Go quoting can emit invalid JSON control escapes.
 	var data strings.Builder
-	data.WriteString("event: error\ndata: ")
+	_, _ = data.WriteString("event: error\ndata: ")
 	enc := json.NewEncoder(&data)
 	enc.SetEscapeHTML(false)
 	type detail struct {
@@ -82,7 +82,7 @@ func writeGatewayStreamError(c *gin.Context, typ, code, message string) {
 		_ = c.Error(err)
 		return
 	}
-	data.WriteByte('\n')
+	_ = data.WriteByte('\n')
 	if _, err := c.Writer.WriteString(data.String()); err != nil {
 		_ = c.Error(err)
 		return
