@@ -11,6 +11,7 @@ import {
   type PricingFormEntry,
 } from '@/features/admin-channels/presentation/adminChannelSignals'
 import type { AdminGroup, GroupPlatform } from '@/types'
+import { readVideoRules, serializeVideoRule, type VideoRuleDraft, type ChannelVideoRuleMap } from './channelVideoRules'
 import { channelPlatformOrder, supportsChannelOption, type ChannelPlatform } from './channelProviders'
 
 export interface FormPricingRule {
@@ -27,6 +28,7 @@ export interface PlatformSection {
   group_ids: number[]
   model_mapping: Record<string, string>
   model_pricing: PricingFormEntry[]
+  videoRules?: VideoRuleDraft[]
   web_search_emulation: boolean
   codex_video_read_bridge?: 'inherit' | 'enabled' | 'disabled'
   codex_image_generation_bridge: boolean
@@ -178,6 +180,17 @@ export function buildChannelAPIFields(
     }
   }
 
+  const videoRules: ChannelVideoRuleMap = { ...(existingFeaturesConfig?.video_model_rules as ChannelVideoRuleMap | undefined) }
+  for (const section of sections) {
+    if (section.enabled && section.videoRules?.length) {
+      videoRules[section.platform] = Object.fromEntries(section.videoRules.map(rule => [rule.model.trim(), serializeVideoRule(rule)]))
+    } else if (!section.enabled || section.videoRules) {
+      delete videoRules[section.platform]
+    }
+  }
+  // Explicit {} clears the last rule. Old clients omitting this key preserve it.
+  if (existingFeaturesConfig?.video_model_rules || Object.keys(videoRules).length) featuresConfig.video_model_rules = videoRules
+
   const existingWebSearchEmulation = existingFeaturesConfig?.web_search_emulation
   const webSearchEmulation: Record<string, unknown> =
     existingWebSearchEmulation && typeof existingWebSearchEmulation === 'object'
@@ -282,6 +295,7 @@ export function channelToPlatformSections(
       group_ids: groupIds,
       model_mapping: { ...(channel.model_mapping || {})[platform] },
       model_pricing: pricing,
+      videoRules: readVideoRules(featuresConfig, platform),
       web_search_emulation: webSearchEmulation?.[platform] === true,
       codex_video_read_bridge: override === true ? 'enabled' : override === false ? 'disabled' : 'inherit',
       codex_image_generation_bridge: codexImageGenerationBridge?.[platform] === true,

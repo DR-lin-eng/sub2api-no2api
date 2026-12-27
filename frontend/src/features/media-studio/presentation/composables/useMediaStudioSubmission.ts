@@ -24,6 +24,7 @@ import {
 import type { MediaStudioChatDocument } from '../../data/datasources/mediaStudioChatDocuments'
 import { buildChatRequestMessages, ChatFileReadError } from './mediaStudioChatRequest'
 import type { MediaStudioChatAttachments } from './useMediaStudioChatAttachments'
+import { videoDraftIssue } from './useMediaStudioAttachments'
 import type {
   MediaStudioImageAttachment,
   MediaStudioReferenceAttachment,
@@ -190,18 +191,8 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
 
   const hasChatFiles = computed(() => selectedModeId.value === 'chat' &&
     (imageAttachments.value.length > 0 || chatAttachments.documents.value.length > 0))
-  const videoReferencesReady = computed(() => {
-    const limits = activeModelLimits.value
-    const refs = referenceAttachments.value
-    if (limits.invalidDuration || refs.some(item => item.status !== 'ready')) return false
-    if (!limits.referenceURLsOnly) return true
-    if (refs.some(item => item.mimeType !== 'text/uri-list' || !limits.allowUpload || !limits.fileTypes.includes(item.kind))) return false
-    for (const kind of ['image', 'video', 'audio'] as const) {
-      const count = refs.filter(item => item.kind === kind).length
-      if (count > limits.maxFiles[kind] || (kind === 'image' && count < (limits.minImages ?? 0))) return false
-    }
-    return true
-  })
+  const videoReferencesReady = computed(() => !videoDraftIssue(activeModelLimits.value, referenceAttachments.value))
+  const videoPromptValid = computed(() => Array.from(prompt.value.trim()).length <= activeModelLimits.value.maxPromptChars)
   const canSubmit = computed(() => (
     !priceNotConfigured?.value &&
     !!ownerID &&
@@ -211,7 +202,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
     (!!prompt.value.trim() || hasChatFiles.value) &&
     !chatAttachments.preparing.value && !chatAttachments.limitError.value &&
     !submitting.value && !isChatStreaming.value && activeRequestCount.value < 4 &&
-    (selectedModeId.value !== 'video' || videoReferencesReady.value)
+    (selectedModeId.value !== 'video' || (videoReferencesReady.value && videoPromptValid.value))
   ))
 
   function stopChatStream() {
@@ -565,9 +556,11 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
   }
 
   async function submitPrompt(retry?: { message: MediaStudioMessage; images: MediaStudioImageAttachment[]; documents: MediaStudioChatDocument[] }) {
-    const text = (retry ? retry.message.prompt : prompt.value).trim().slice(0, 10_000)
     const mode = selectedModeId.value
+    const rawText = (retry ? retry.message.prompt : prompt.value).trim()
+    const text = mode === 'video' ? rawText : rawText.slice(0, 10_000)
     submitError.value = ''
+    if (mode === 'video' && Array.from(text).length > activeModelLimits.value.maxPromptChars) return
     if (
       priceNotConfigured?.value || !ownerID || isDisposed() || activeRequestCount.value >= 4 || isChatStreaming.value ||
       !mediaStudioApiKey.value ||
@@ -721,6 +714,7 @@ export function useMediaStudioSubmission(options: UseMediaStudioSubmissionOption
       updateReferenceAttachments(await restoreReferenceAttachments(message))
     }
     prompt.value = message.prompt
+    if (message.mode === 'video' && !canSubmit.value) return
     removeMessageWithPrompt(message.id)
     await submitPrompt()
   }

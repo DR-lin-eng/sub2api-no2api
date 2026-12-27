@@ -10,6 +10,7 @@ import (
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/errorpolicy"
 	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
@@ -19,11 +20,13 @@ import (
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
+	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/logger"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
 
@@ -172,6 +175,9 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 	routingModel := requestModel
 	if endpoint.IsGenerationRequest() && strings.TrimSpace(requestModel) == "" {
 		writeError(http.StatusBadRequest, "invalid_request_error", "model is required")
+		return
+	}
+	if endpoint.IsVideoGenerationRequest() && !h.videoInputAccepted(c, apiKey, requestModel, domain.PlatformMultimodal, body, &video) {
 		return
 	}
 	if endpoint.IsVideoTaskRequest() && strings.TrimSpace(requestID) == "" {
@@ -569,6 +575,16 @@ func (h *OpenAIGatewayHandler) handleMultimodalMedia(c *gin.Context, endpoint me
 				}
 				writeError(http.StatusBadRequest, "invalid_request_error", pricingErr.Error())
 				return
+			}
+			if pricingErr == nil && len(video.limits) > 0 {
+				ratio := attemptInfo.AspectRatio
+				if ratio == "" && video.ark {
+					ratio = gjson.GetBytes(attemptBody, "ratio").Str
+				}
+				if err := catalog.ValidateVideoDimensions(video.limits, req.DurationSeconds, req.Resolution, ratio); err != nil {
+					writeError(http.StatusBadRequest, "invalid_request_error", infraerrors.Message(err))
+					return
+				}
 			}
 			if pricingErr == nil && videoHold != nil && !heldRequest.SamePriceInputs(req) {
 				// Only unaccepted attempts can reach another selection. Never

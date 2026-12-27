@@ -461,8 +461,7 @@ const uploadBadge = computed(() => {
     const count = props.imageAttachments.length + props.chatDocuments.length
     return count ? `${count}/${props.imageAttachmentLimits.maxFiles}` : ''
   }
-  const capacity = props.referenceLimits.enabled
-    .reduce((total, kind) => total + props.referenceLimits.maxFiles[kind], 0)
+  const capacity = props.referenceLimits.maxTotalFiles
   return capacity > 0 && props.referenceAttachments.length > 0
     ? `${props.referenceAttachments.length}/${capacity}`
     : ''

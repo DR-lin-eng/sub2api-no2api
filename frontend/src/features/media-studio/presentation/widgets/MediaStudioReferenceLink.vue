@@ -39,6 +39,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MediaStudioMediaType } from '../../data/datasources/mediaStudioDatasource'
+import { videoLinkFormatAllowed } from '@/core/utils/videoReferenceFormats'
 import { makeId } from '../composables/mediaStudioConversation'
 import type { MediaStudioReferenceAttachment, MediaStudioReferenceLimits } from '../composables/useMediaStudioAttachments'
 
@@ -58,6 +59,7 @@ const kind = ref<MediaStudioMediaType>('image')
 const link = ref('')
 const error = ref('')
 watch(() => props.limits.enabled, types => {
+  error.value = ''
   if (!types.includes(kind.value) && types.length) kind.value = types[0]
 }, { immediate: true })
 
@@ -73,14 +75,23 @@ function add() {
     error.value = t('mediaStudio.composer.link.invalid')
     return
   }
+  if (kind.value === 'chat' || !videoLinkFormatAllowed(parsed, kind.value, props.limits.mimeTypes[kind.value])) {
+    error.value = t('mediaStudio.composer.link.wrongFormat')
+    return
+  }
   const existing = props.attachments.filter(item => item.kind === kind.value)
   if (existing.some(item => item.url === value)) {
     error.value = t('mediaStudio.composer.link.duplicate')
     return
   }
-  const limit = Math.min(9, props.limits.maxFiles[kind.value])
+  const limit = props.limits.maxFiles[kind.value]
   if (existing.length >= limit) {
     error.value = t('mediaStudio.composer.upload.rejections.count', { name: parsed.hostname, limit })
+    return
+  }
+  const totalLimit = props.limits.maxTotalFiles
+  if (props.attachments.length >= totalLimit) {
+    error.value = t('mediaStudio.composer.upload.rejections.count', { name: parsed.hostname, limit: totalLimit })
     return
   }
   // Do not load an arbitrary external source in the browser for a preview.

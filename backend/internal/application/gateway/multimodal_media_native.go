@@ -96,7 +96,12 @@ func encodeNativeMediaRequest(driver mediaprotocol.Driver, op mediaprotocol.Oper
 		fields["duration"] = duration
 		fields["resolution"] = info.Resolution
 	}
-	encoded, err := driver.Encode(op, fields)
+	var encoded []byte
+	if op == mediaprotocol.VideoGenerate && driver.Name() == mediaprotocol.ThirdPartyVideo && videoReq.DurationSeconds > 30 {
+		encoded, err = mediaprotocol.EncodeLongVideo(fields)
+	} else {
+		encoded, err = driver.Encode(op, fields)
+	}
 	if err == nil && videoReq.SeedanceModel != "" && seedanceHasVideoInput(encoded) != videoReq.VideoHasInput {
 		return nil, fmt.Errorf("%w: video input changed after pricing", mediaprotocol.ErrUnsupported)
 	}

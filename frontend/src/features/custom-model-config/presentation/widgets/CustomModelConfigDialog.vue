@@ -337,7 +337,7 @@ function toMediaLimitsForm(limits: CustomModelMediaLimits | null | undefined): M
   );
   return {
     allow_upload: limits.allow_upload !== false,
-    file_types: fileTypes.length > 0 ? fileTypes : [...mediaFileKinds],
+    file_types: Array.isArray(limits.file_types) ? fileTypes : [...mediaFileKinds],
     max_files: {
       image: toLimitNumber(limits.max_files?.image),
       video: toLimitNumber(limits.max_files?.video),

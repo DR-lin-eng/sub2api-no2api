@@ -1,10 +1,13 @@
 package gateway
 
 import (
+	"context"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
@@ -61,7 +64,8 @@ func multimodalVideoSources(accounts []domain.Account) VideoSources {
 	for i := range accounts {
 		acc := &accounts[i]
 		mapping := acc.GetModelMapping()
-		if snapshot := modelcatalog.ReadSnapshot(acc.Extra); snapshot != nil {
+		snapshot := modelcatalog.ReadSnapshot(acc.Extra)
+		if snapshot != nil {
 			addOutputs := func(name, target string) {
 				if modes, ok := modelcatalog.OutputModalities(snapshot.Models[target]); ok {
 					if acc.IsThirdPartyVideoProvider() {
@@ -87,6 +91,11 @@ func multimodalVideoSources(accounts []domain.Account) VideoSources {
 			if len(mapping) == 0 {
 				for name := range snapshot.Models {
 					addOutputs(name, name)
+					if acc.IsThirdPartyVideoProvider() {
+						sources.addVideoRules(name, name, snapshot)
+					} else {
+						shared[name] = true
+					}
 				}
 			} else {
 				for name, target := range mapping {
@@ -108,15 +117,7 @@ func multimodalVideoSources(accounts []domain.Account) VideoSources {
 			if strings.Contains(name, "*") {
 				continue
 			}
-			if sources.models == nil {
-				sources.models = make(map[string]mediaprotocol.ThirdPartyVideoRules)
-			}
-			rules := mediaprotocol.ThirdPartyVideoModelRules(name, target)
-			if previous, ok := sources.models[name]; ok && previous != rules {
-				// The exact profile is unknown until the account is scheduled.
-				rules = mediaprotocol.ParseThirdPartyVideoRules("")
-			}
-			sources.models[name] = rules
+			sources.addVideoRules(name, target, snapshot)
 		}
 	}
 	sources.unrestricted = sources.unrestricted && allVideo
@@ -163,4 +164,124 @@ func multimodalVideoSources(accounts []domain.Account) VideoSources {
 func (s VideoSources) ExplicitOnly() VideoSources {
 	s.unrestricted = false
 	return s
+}
+
+func (s *VideoSources) addVideoRules(public, target string, snapshot *modelcatalog.Snapshot) {
+	if s.models == nil {
+		s.models = make(map[string]mediaprotocol.ThirdPartyVideoRules)
+	}
+	r := mediaAccountRules(public, target, snapshot)
+	if other, exists := s.models[public]; exists && other != r {
+		// Studio cannot know which account will receive a task. Intersect
+		// mandatory inputs, maxima and tiers without inventing a price.
+		r.MinImages = max(r.MinImages, other.MinImages)
+		r.MaxImages = min(r.MaxImages, other.MaxImages)
+		r.MaxVideos = min(r.MaxVideos, other.MaxVideos)
+		r.MaxAudios = min(r.MaxAudios, other.MaxAudios)
+		r.MaxReferences = min(r.MaxReferences, other.MaxReferences, r.MaxImages+r.MaxVideos+r.MaxAudios)
+		r.NoVideo = r.MaxVideos == 0
+		r.MinSeconds = max(r.MinSeconds, other.MinSeconds)
+		r.MaxSeconds = min(r.MaxSeconds, other.MaxSeconds)
+		r.HasDurationToken = r.HasDurationToken || other.HasDurationToken
+		r.Fixed = r.MinSeconds == r.MaxSeconds
+		if r.SeedanceModel != other.SeedanceModel {
+			r.SeedanceModel = ""
+		}
+		if r.Resolution == "" {
+			r.Resolution = other.Resolution
+		} else if other.Resolution != "" && r.Resolution != other.Resolution {
+			r.Resolution = "conflict"
+		}
+	}
+	s.models[public] = r
+}
+
+func mediaAccountRules(public, target string, snapshot *modelcatalog.Snapshot) mediaprotocol.ThirdPartyVideoRules {
+	r := mediaprotocol.ThirdPartyVideoModelRules(public, target)
+	var modes []string
+	if snapshot == nil || json.Unmarshal(snapshot.Models[target]["input_modalities"], &modes) != nil || modes == nil {
+		return r
+	}
+	supported := map[string]bool{}
+	for _, m := range modes {
+		family, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(m)), "/")
+		supported[family] = true
+	}
+	if !supported["image"] {
+		r.MaxImages = 0
+	}
+	if !supported["video"] {
+		r.MaxVideos = 0
+		r.NoVideo = true
+	}
+	if !supported["audio"] {
+		r.MaxAudios = 0
+	}
+	r.MaxReferences = min(r.MaxReferences, r.MaxImages+r.MaxVideos+r.MaxAudios)
+	return r
+}
+
+// ThirdPartyVideoAccountRules uses the same mapped ID as the encoder.
+func ThirdPartyVideoAccountRules(account *domain.Account, public string) mediaprotocol.ThirdPartyVideoRules {
+	return mediaAccountRules(public, account.GetMappedModel(public), modelcatalog.ReadSnapshot(account.Extra))
+}
+
+// StudioVideoTargets resolves a list with one route snapshot and at most
+// one account query. Keep the public key even when a route rewrites the model.
+func (s *GatewayService) StudioVideoTargets(ctx context.Context, gid int64, models []string) (map[string]string, error) {
+	targets := make(map[string]string, len(models))
+	if s == nil || len(models) == 0 || s.compositeResolver == nil {
+		return targets, nil
+	}
+	reader, ok := s.compositeResolver.(listingRouteReader)
+	if !ok {
+		for _, model := range models {
+			decision, err := s.compositeResolver.Resolve(ctx, gid, model, routing.CompositeRouteEndpointVideos)
+			if err != nil {
+				return nil, err
+			}
+			if decision.Matched {
+				targets[model] = decision.TargetPlatform
+			}
+		}
+		return targets, nil
+	}
+	routes, err := reader.ListingRoutes(ctx, gid, routing.CompositeRouteEndpointVideos)
+	if err != nil {
+		return nil, err
+	}
+	var accounts []domain.Account
+	var claims []domain.CompositeClaims
+	for _, model := range models {
+		if routes != nil {
+			matched, _, _ := routes(model, func(platform, _ string) bool {
+				targets[model] = platform
+				return true
+			})
+			if matched {
+				continue
+			}
+		}
+		if claims == nil && s.accountRepo != nil {
+			accounts, err = s.accountRepo.ListModelAvailabilityCandidates(ctx, &gid, compositeOwnershipQueryPlatforms(), false)
+			if err != nil {
+				return nil, err
+			}
+			claims = make([]domain.CompositeClaims, len(accounts))
+			for i := range accounts {
+				claims[i] = domain.PrepareCompositeClaims(&accounts[i])
+			}
+		}
+		platforms := compositeAccountClaimPlatforms(accounts, claims, model)
+		switch len(platforms) {
+		case 0:
+			targets[model], _ = domain.DetectModelPlatform(model)
+		case 1:
+			targets[model] = platforms[0]
+		default:
+			// Pools do not choose a platform until dispatch.
+			targets[model] = ""
+		}
+	}
+	return targets, nil
 }

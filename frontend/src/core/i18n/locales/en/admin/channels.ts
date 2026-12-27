@@ -48,6 +48,22 @@ export default {
 
     // Channel Management
     channels: {
+      videoRules: {
+        title: 'Video model rules', add: 'Add rule', newRule: 'Unnamed model', copy: 'Copy rule',
+        load: 'Load group models', loadFailed: 'Some groups could not be loaded. You can still enter a name.', choose: 'Choose a model on this platform', configure: 'Configure model',
+        hint: 'Each public model name has its own rule. Blank values inherit existing settings. Saving the channel applies the rules without adding models or changing prices.',
+        model: 'Public model name', modelHint: 'Exact name, including spaces', template: 'Optional preset', templateHint: 'Replace settings and keep the note',
+        allow: 'Allow references', source: 'Reference source', auto: 'Follow the provider protocol', url: 'Public URLs only', inline: 'Local files or inline data only',
+        image: 'Images', video: 'Video clips', audio: 'Audio clips', min: 'Minimum', max: 'Maximum', default: 'Default',
+        size: 'Per file (MiB)', formats: 'Allowed formats', total: 'Maximum total references', totalMB: 'Total inline size (MiB)',
+        fileHint: 'Set a maximum of 0 or uncheck a type to disable it. Up to 50 images, 10 videos and 10 audio clips. Links count as references. The provider checks the actual file type and size of remote media.',
+        from: 'Minimum seconds', to: 'Maximum seconds', prompt: 'Prompt character limit',
+        resolutions: 'Allowed resolutions (optional)', ratios: 'Allowed aspect ratios (optional)',
+        note: 'Model note', noteHint: 'Visible only to admins by default. Up to 1,000 characters.', show: 'Show this note to users in Media Studio',
+        invalid: 'Review the highlighted video rules.', modelError: 'Enter the full model name without wildcards, up to 256 bytes.',
+        duplicate: 'A rule for this model already exists. Edit the existing entry.', bounds: 'Check the limits. Minimum counts must fit within the per-type and overall limits.',
+        durationError: 'Enter both durations from 1 to 45 seconds. Use equal values for a fixed duration.',
+      },
       wizard: {
         configureLater: 'Configure later',
         groupSearch: 'Search groups by name or ID',

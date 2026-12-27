@@ -239,3 +239,24 @@ func TestThirdPartyVideoDocumentedResolutionAndDurationContract(t *testing.T) {
 		require.ErrorIs(t, err, ErrUnsupported)
 	}
 }
+
+func TestThirdPartyVideoAdmissionLimits(t *testing.T) {
+	input := []byte("{\"model\":\"public\",\"duration\":45,\"videos\":[\"https://cdn.example/ref.mp4\"]}")
+	_, err := PricedVideoInput(input, "opaque")
+	require.ErrorIs(t, err, ErrUnsupported)
+	rules := ParseThirdPartyVideoRules("opaque")
+	require.True(t, rules.CanExtendDuration())
+	rules.MaxSeconds = 45
+	priced, err := rules.PricedInput(input)
+	require.NoError(t, err)
+	require.Equal(t, int64(45), gjson.GetBytes(priced, "duration").Int())
+	for _, id := range []string{"model-15s", "yb-seedance-2.6", "hailuo", "vendor-12s-gz"} {
+		require.False(t, ParseThirdPartyVideoRules(id).CanExtendDuration())
+	}
+	_, err = PricedVideoInput(input, "vendor/opaque-nv")
+	require.ErrorContains(t, err, "does not accept reference videos")
+	_, err = PricedVideoInput(input, "vendor/opaque-2img")
+	require.ErrorContains(t, err, "at least 2")
+	_, err = (thirdPartyVideo{}).Encode(VideoGenerate, map[string]any{"model": "opaque", "prompt": strings.Repeat("中", 18001), "duration": 8})
+	require.ErrorContains(t, err, "prompt")
+}

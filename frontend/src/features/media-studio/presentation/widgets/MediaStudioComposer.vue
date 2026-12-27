@@ -31,22 +31,31 @@
         </div>
       </div>
 
-      <template v-if="linkMode">
+      <template v-if="selectedModeId === 'video'">
+        <p v-if="modelLimits.note" class="mb-2 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-primary-50 px-3 py-2 text-xs leading-5 text-primary-900 dark:bg-primary-950/50 dark:text-primary-100" data-testid="video-model-note">{{ modelLimits.note }}</p>
         <MediaStudioReferenceLink
-          v-if="referenceLimits.enabled.length > 0"
+          v-if="linkMode && referenceLimits.enabled.length"
           :key="model"
           :limits="referenceLimits"
           :attachments="referenceAttachments"
           @add="emit('addReferenceLink', $event)"
         />
-        <p v-if="modelLimits.invalidDuration" class="mb-2 px-2 text-xs text-amber-600 dark:text-amber-400">
-          {{ t('mediaStudio.composer.link.invalidDuration') }}
-        </p>
-        <p v-if="incompatibleReference" class="mb-2 px-2 text-xs text-amber-600 dark:text-amber-400">
-          {{ t('mediaStudio.composer.link.incompatible') }}
-        </p>
-        <p v-else-if="modelLimits.minImages" class="mb-2 px-2 text-xs text-gray-500 dark:text-gray-400">
-          {{ t('mediaStudio.composer.link.minImages', { count: modelLimits.minImages }) }}
+        <div class="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-gray-500 dark:text-gray-400" data-testid="video-reference-rules">
+          <span v-if="!referenceLimits.enabled.length">{{ t('mediaStudio.composer.upload.disabled') }}</span>
+          <template v-else>
+            <span v-for="rule in referenceRules" :key="rule.kind" :title="rule.formats" class="tabular-nums">
+              {{ attachmentTypeLabel(rule.kind) }} {{ rule.used }}/{{ rule.max }}
+              <span v-if="rule.min">({{ t('mediaStudio.composer.link.minimum', { count: rule.min }) }})</span>
+            </span>
+            <span v-if="modelLimits.maxTotalFiles < referenceCapacity">{{ t('mediaStudio.composer.link.total', { count: modelLimits.maxTotalFiles }) }}</span>
+            <span v-if="!linkMode">{{ t('mediaStudio.composer.link.inlineTotal', { size: modelLimits.maxTotalFileSizeMB }) }}</span>
+          </template>
+          <span class="ml-auto tabular-nums" :class="{ 'text-red-600 dark:text-red-300': promptLength > modelLimits.maxPromptChars }">
+            {{ t('mediaStudio.composer.link.promptCounter', { used: promptLength, limit: modelLimits.maxPromptChars }) }}
+          </span>
+        </div>
+        <p v-if="limitWarning" role="alert" class="mb-2 px-2 text-xs text-amber-700 dark:text-amber-400">
+          {{ limitWarning }}
         </p>
       </template>
       <div
@@ -537,6 +546,8 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import MediaStudioDocumentCard from './MediaStudioDocumentCard.vue'
 import MediaStudioReferenceLink from './MediaStudioReferenceLink.vue'
+import { videoDraftIssue } from '../composables/useMediaStudioAttachments'
+import { MEDIA_STUDIO_MEDIA_KINDS } from '../../data/datasources/mediaStudioDatasource'
 import type { MediaStudioChatDocument } from '../../data/datasources/mediaStudioChatDocuments'
 import MediaStudioAdvancedParamsPopover from '@/features/media-studio/presentation/widgets/MediaStudioAdvancedParamsPopover.vue'
 import type { GPTImageOutputOptions } from '@/core/utils/gptImageOutput'
@@ -661,10 +672,34 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const linkMode = computed(() => props.selectedModeId === 'video' && props.modelLimits.referenceURLsOnly)
-const incompatibleReference = computed(() => props.referenceAttachments.some(item =>
-  item.mimeType !== 'text/uri-list' || !props.referenceLimits.enabled.includes(item.kind) ||
-  props.referenceAttachments.filter(other => other.kind === item.kind).length > props.referenceLimits.maxFiles[item.kind],
-))
+const referenceRules = computed(() => MEDIA_STUDIO_MEDIA_KINDS
+  .filter(kind => props.referenceLimits.enabled.includes(kind))
+  .map(kind => ({
+    kind,
+    used: props.referenceAttachments.filter(item => item.kind === kind).length,
+    max: props.modelLimits.maxFiles[kind],
+    min: props.modelLimits.minFiles[kind],
+    formats: props.modelLimits.mimeTypes[kind].join(', '),
+  })))
+const referenceCapacity = computed(() => referenceRules.value.reduce((count, rule) => count + rule.max, 0))
+const promptLength = computed(() => Array.from(props.prompt.trim()).length)
+const limitWarning = computed(() => {
+  const limits = props.modelLimits
+  if (promptLength.value > limits.maxPromptChars) return t('mediaStudio.composer.link.promptTooLong', { limit: limits.maxPromptChars })
+  switch (videoDraftIssue(limits, props.referenceAttachments)) {
+    case 'duration': return t('mediaStudio.composer.link.invalidDuration')
+    case 'resolution': return t('mediaStudio.composer.link.invalidResolution')
+    case 'visual': return t('mediaStudio.composer.link.visualRequired')
+    case 'conflict': return t('mediaStudio.composer.link.conflict')
+    case 'minimum': {
+      const rule = referenceRules.value.find(item => item.used < item.min)
+      if (!rule) return t('mediaStudio.composer.link.conflict')
+      return t('mediaStudio.composer.link.required', { kind: attachmentTypeLabel(rule.kind), count: rule.min })
+    }
+    case 'incompatible': return t('mediaStudio.composer.link.incompatible')
+    default: return ''
+  }
+})
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const openPopover = ref<'' | 'aspect' | 'resolution' | 'count' | 'video-aspect' | 'video-res' | 'duration' | 'reasoning'>('')
@@ -674,9 +709,9 @@ const reasoningEffortOptions: MediaStudioReasoningEffort[] = ['', 'low', 'medium
 const imageResolutionOptions: MediaStudioImageResolution[] = ['1K', '2K', '4K']
 const imageAspectRatioOptions: MediaStudioImageAspectRatio[] = ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16']
 const resolutionOptions = computed<MediaStudioVideoResolution[]>(() =>
-  props.modelLimits.videoResolutions ?? ['480p', '720p', '1080p']
+  props.modelLimits.providerResolutions ?? props.modelLimits.videoResolutions ?? ['480p', '720p', '1080p']
 )
-const videoAspectRatioOptions: MediaStudioVideoAspectRatio[] = ['16:9', '9:16', '1:1', '4:3', '3:4']
+const videoAspectRatioOptions = computed<MediaStudioVideoAspectRatio[]>(() => props.modelLimits.aspectRatios ?? ['16:9', '9:16', '1:1', '4:3', '3:4'])
 
 const durationOptions = computed(() => {
   const { min, max } = props.modelLimits.duration

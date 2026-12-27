@@ -4,6 +4,8 @@
 
 缓存发布代次、singleflight、跨实例失效及 Stop 由 ChannelService 私有持有。全局价格回落和人民币展示通过消费方接口注入。GetGroupByIDLite 读取同一权威分组仓储，供媒体计费补全使用。
 
+渠道保存及缓存重建时由 catalog 校验视频规则。`channel_video_rules.go` 与定价共用渠道快照和失效机制，读取时按绑定分组定位活跃渠道。旧版客户端省略 `video_model_rules` 时保留原值，显式传空对象时清空。
+
 ProviderSet 保留原构造和订阅时机。独立测试可检查包内缓存；网关与计费组合测试通过仓储输入和真实缓存装填路径验证，不访问运行中缓存字段。
 
 组合账号归属使用 domain 的统一声明强度；精确声明优先，只有没有精确声明时才使用通配账号。`composite_pool_context.go` 保存原始候选与每次尝试的拒绝平台，`composite_pool_scheduling.go` 对齐选号、粘性与重查的能力判定。显式路由、已解析平台和 pool 的 context 生命周期见[组合分组](../../../../docs/COMPOSITE_GROUPS.md)。

@@ -116,6 +116,9 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint grokupst
 
 	contentType := c.GetHeader("Content-Type")
 	requestInfo := grokupstream.ParseGrokMediaRequest(contentType, body)
+	if endpoint.IsVideoGenerationRequest() && !h.videoInputAccepted(c, apiKey, requestInfo.Model, domain.PlatformGrok, body, nil) {
+		return
+	}
 	requestModel := requestInfo.Model
 	routingModel := grokupstream.NormalizeGrokMediaModelForEndpoint(endpoint, requestModel, requestInfo.HasInputImage())
 	if endpoint.IsGenerationRequest() && strings.TrimSpace(requestModel) == "" {

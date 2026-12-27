@@ -63,7 +63,9 @@ curl -sS "https://api.example.com/v1/videos" \
   }'
 ```
 
-时长选用 `seconds` 或 `duration` 其中之一，按模型要求填写，最多 30 秒。可传 `images`、`videos`、`audios` 公网链接数组。也支持 `reference_image_urls`、`reference_videos`、`reference_audios`。本地文件和 Base64 请先自行转换成上游可访问的公网链接。可选 `stream:true` 从 SSE 事件中读取同一个任务号。
+时长选用 `seconds` 或 `duration` 其中之一，按模型要求填写，通用第三方型号默认最长 30 秒，渠道明确配置并且模型支持时最长 45 秒。可传 `images`、`videos`、`audios` 公网链接数组。也支持 `reference_image_urls`、`reference_videos`、`reference_audios`。可选 `stream:true` 从 SSE 事件中读取同一个任务号。
+
+可在媒体工坊选择分组和视频模型，查看素材数量、提示词和时长限制及管理员公开的说明。网关还会校验 API 请求。[渠道视频模型规则](/admin/channels#video-rules)可以进一步限制附件来源、允许的格式、各类数量、生成时长、分辨率和画幅。第三方视频供应商只接受公网直链，每个链接计为一个素材。网关检查可识别的文件后缀，远端文件的实际格式、大小和编码由供应商检查。
 
 转给方舟时，`size` 会拆成分辨率和画幅，例如 `1280x720` 对应 `720p`、`16:9`。`images` 和 `reference_image_urls` 作为参考图。指定单张首帧用 `first_frame`，不要同时传其他素材。参考视频和音频用 HTTPS。方舟不支持此入口的 `quality`、`client_request_id` 和 `Idempotency-Key`，提供这些参数时会返回字段错误。
 
@@ -71,7 +73,7 @@ curl -sS "https://api.example.com/v1/videos" \
 
 ## 图生视频与参考素材 {#references}
 
-如果素材只有本地文件，推荐使用 [file.sang.pub 图片和视频图床](https://file.sang.pub/)。仅上传允许公开的素材，复制能在无痕窗口直接访问原文件的 HTTPS 地址。文件大小、分辨率和时长还须符合模型要求。详细步骤见[图床使用与直链检查](/guide/studio#links)。
+如果素材只有本地文件，推荐使用 [file.sang.pub 图片和视频图床](https://file.sang.pub/)。仅上传允许公开的素材，复制能在无痕窗口直接访问原文件的 HTTPS 地址。文件大小、分辨率和时长还须符合模型要求。媒体工坊可直接选取的本地参考素材最多 20 MiB/个、总计 32 MiB，允许的扩展名/MIME 和数量由所选模型限制。详细步骤见[图床使用与直链检查](/guide/studio#links)。
 
 <DocShot name="add-link" width="1270" height="162" caption="工坊使用的「图片」直链对应 API 的 images 数组。不要直接填写图床首页、Markdown 语法或带登录验证的分享页。" />
 

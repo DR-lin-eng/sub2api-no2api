@@ -15,6 +15,7 @@ import (
 	"time"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	appcatalog "github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	clientidentity "github.com/DR-lin-eng/sub2api-no2api/internal/application/clientidentity"
 	openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
@@ -482,7 +483,7 @@ func (s *OpenAIGatewayService) ResolveCustomModelVideoAPIType(ctx context.Contex
 // ValidateCustomModelVideoRequest 按模型级媒体限制校验视频生成请求体。
 func (s *OpenAIGatewayService) ValidateCustomModelVideoRequest(ctx context.Context, model string, body []byte) error {
 	if s == nil || s.customModelCapabilities == nil {
-		return nil
+		return appcatalog.ValidateVideoInput(nil, body, "application/json")
 	}
 	return s.customModelCapabilities.ValidateVideoRequest(ctx, model, body)
 }

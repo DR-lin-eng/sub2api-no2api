@@ -7,8 +7,11 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
 const limits: MediaStudioReferenceLimits = {
   enabled: ['image', 'audio'],
+  mimeTypes: { image: undefined, video: undefined, audio: undefined, chat: undefined },
   maxFiles: { image: 1, video: 0, audio: 1, chat: 0 },
   maxFileSizeMB: { image: 20, video: 20, audio: 20, chat: 0 },
+  maxTotalFiles: 70,
+  maxTotalFileSizeMB: 32,
 }
 
 describe('video provider reference link', () => {
@@ -41,6 +44,28 @@ describe('video provider reference link', () => {
     })
     expect(wrapper.find('img,video,audio').exists()).toBe(false)
     expect(wrapper.get('input').element.value).toBe('')
+  })
+
+  it('allows the tenth link but rejects a format mismatch and a mixed total overflow', async () => {
+    const attachments = Array.from({ length: 9 }, (_, i) => ({
+      id: String(i), kind: 'image' as const, name: 'cdn.example', mimeType: 'text/uri-list', size: 0, previewUrl: '',
+      url: 'https://cdn.example/img' + i + '.png', status: 'ready' as const, error: '',
+    }))
+    const wrapper = mount(MediaStudioReferenceLink, { props: { limits: {
+      ...limits, maxTotalFiles: 10, maxFiles: { ...limits.maxFiles, image: 30 },
+    }, attachments } })
+    await wrapper.get('input').setValue('https://cdn.example/clip.mp4?name=pic.jpg')
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.get('[role="alert"]').text()).toContain('wrongFormat')
+    await wrapper.get('input').setValue('https://cdn.example/img10.png')
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('add')).toHaveLength(1)
+    await wrapper.setProps({ attachments: [...attachments, { ...attachments[0], id: '10' }] })
+    await wrapper.get('select').setValue('audio')
+    await wrapper.get('input').setValue('https://cdn.example/a.mp3')
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.get('[role="alert"]').text()).toContain('count')
+    expect(wrapper.emitted('add')).toHaveLength(1)
   })
 
   it.each(['data:text/plain,hi', 'http://localhost/clip', 'https://user:pass@example.org/file', '/private'])('rejects %s', async link => {

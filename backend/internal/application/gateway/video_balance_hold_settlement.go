@@ -21,11 +21,11 @@ func (s *OpenAIGatewayService) MultimodalVideoCapture(ctx context.Context, c *gi
 	if seconds <= 0 {
 		seconds = record.DurationSeconds
 	}
-	// The hold is the creation-time duration authority. Seedance 2.5/2.6
-	// permits up to 30 seconds, legacy media holds remain capped at 15.
+	// Retain the duration authorized when the task was submitted, even
+	// after the selected account or its mapping changes.
 	requestedSeconds := domain.NormalizeVideoBillingDurationSecondsOrDefault(record.DurationSeconds)
 	if record.DurationSeconds > domain.VideoBillingMaxDurationSeconds {
-		requestedSeconds = min(record.DurationSeconds, 30)
+		requestedSeconds = min(record.DurationSeconds, domain.ThirdPartyVideoMaxDurationSeconds)
 	}
 	seconds = min(max(seconds, 1), max(requestedSeconds, domain.VideoBillingMaxDurationSeconds))
 	// Per-request video prices are independent of generated duration. Older

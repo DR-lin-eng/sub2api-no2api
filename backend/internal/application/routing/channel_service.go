@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
@@ -67,6 +69,7 @@ type ChannelCache struct {
 	groupPlatform           map[int64]string                                    // groupID → platform
 
 	// 冷路径（CRUD 操作）
+	videoRules      map[int64]channelVideoRulesEntry
 	byID            map[int64]*domain.Channel
 	loadedAt        time.Time
 	isErrorFallback bool
@@ -301,12 +304,17 @@ func populateChannelCache(channels []domain.Channel, groupPlatforms map[int64]st
 	cache := NewEmptyChannelCache()
 	cache.groupPlatform = groupPlatforms
 	cache.byID = make(map[int64]*domain.Channel, len(channels))
+	cache.videoRules = make(map[int64]channelVideoRulesEntry)
 	cache.loadedAt = time.Now()
 
 	for i := range channels {
 		channels[i].NormalizeBillingModelSource()
 		ch := &channels[i]
 		cache.byID[ch.ID] = ch
+		if _, present := ch.FeaturesConfig[catalog.VideoRulesKey]; present {
+			rules, err := catalog.ParseChannelVideoRules(ch.FeaturesConfig)
+			cache.videoRules[ch.ID] = channelVideoRulesEntry{rules: rules, err: err}
+		}
 		for _, gid := range ch.GroupIDs {
 			cache.channelByGroupID[gid] = ch
 			platform := groupPlatforms[gid]
@@ -737,6 +745,9 @@ func (s *ChannelService) Create(ctx context.Context, input *CreateChannelInput) 
 	}
 	channel.NormalizeBillingModelSource()
 
+	if _, err := catalog.ParseChannelVideoRules(channel.FeaturesConfig); err != nil {
+		return nil, err
+	}
 	if err := validateChannelConfig(channel.ModelPricing, channel.ModelMapping); err != nil {
 		return nil, err
 	}
@@ -781,6 +792,9 @@ func (s *ChannelService) Update(ctx context.Context, id int64, input *UpdateChan
 		return nil, err
 	}
 
+	if _, err := catalog.ParseChannelVideoRules(channel.FeaturesConfig); err != nil {
+		return nil, err
+	}
 	if err := validateChannelConfig(channel.ModelPricing, channel.ModelMapping); err != nil {
 		return nil, err
 	}
@@ -847,7 +861,16 @@ func (s *ChannelService) applyUpdateInput(ctx context.Context, channel *domain.C
 		channel.BillingModelSource = input.BillingModelSource
 	}
 	if input.FeaturesConfig != nil {
-		channel.FeaturesConfig = mergeWebSearchEmulationDimensions(channel.FeaturesConfig, input.FeaturesConfig)
+		merged := mergeWebSearchEmulationDimensions(channel.FeaturesConfig, input.FeaturesConfig)
+		// An older client can replace the feature block without knowing about
+		// video rules. Only an explicitly supplied key (including {}) edits them.
+		if existing, ok := channel.FeaturesConfig[catalog.VideoRulesKey]; ok {
+			if _, present := merged[catalog.VideoRulesKey]; !present {
+				merged = maps.Clone(merged)
+				merged[catalog.VideoRulesKey] = existing
+			}
+		}
+		channel.FeaturesConfig = merged
 	}
 	if input.ApplyPricingToAccountStats != nil {
 		channel.ApplyPricingToAccountStats = *input.ApplyPricingToAccountStats

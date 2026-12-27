@@ -1,6 +1,7 @@
 import type { GPTImageOutputOptions } from '@/core/utils/gptImageOutput'
+import { acceptsVideoReferenceFormat, videoReferenceFormats, type MediaFileKind } from '@/core/utils/videoReferenceFormats'
 import { isMediaStudioAudioModel, isMediaStudioImageModel, isMediaStudioVideoModel } from '@/features/custom-model-config/domain/services/modelCapabilityService'
-import { mediaStudioBlobDataURL } from './mediaStudioBrowserMedia'
+import { mediaStudioBlobDataURL, MAX_MEDIA_STUDIO_REFERENCE_BYTES, MAX_MEDIA_STUDIO_REFERENCE_TOTAL_BYTES, MAX_MEDIA_STUDIO_REFERENCE_TOTAL_FILES } from './mediaStudioBrowserMedia'
 import { apiClient, buildGatewayUrl } from '@/core/networks/client'
 import type { ModelAttributeBlock, ModelAttributeValues } from '@/common/widgets/model-attributes/types'
 
@@ -73,11 +74,29 @@ export interface MediaStudioModelLimits {
     min_duration: number
     max_duration: number
     resolution: string
+    min_videos?: number
+    audio_formats?: string[]
+    audio_requires_visual?: boolean
+    resolutions?: MediaStudioVideoResolution[]
+    max_images?: number
+    max_videos?: number
+    max_audios?: number
+    max_total_files?: number
+    max_prompt_chars?: number
   }
+  note?: string
+  reference_source?: 'inline' | 'url'
+  resolutions?: MediaStudioVideoResolution[]
+  aspect_ratios?: MediaStudioVideoAspectRatio[]
   allow_upload?: boolean
   file_types?: MediaStudioMediaType[]
+  mime_types?: Partial<Record<'image' | 'video' | 'audio', string[]>>
+  min_files?: Partial<Record<MediaFileKind, number>>
   max_files?: Partial<Record<MediaStudioMediaType, number>>
   max_file_size_mb?: Partial<Record<MediaStudioMediaType, number>>
+  max_total_files?: number
+  max_total_file_size_mb?: number
+  max_prompt_chars?: number
   duration?: { min?: number; max?: number } | null
 }
 
@@ -85,18 +104,27 @@ export interface MediaStudioModelLimits {
 export interface MediaStudioResolvedLimits {
   videoResolutions?: MediaStudioVideoResolution[]
   referenceURLsOnly?: boolean
-  minImages?: number
+  note?: string
+  aspectRatios?: MediaStudioVideoAspectRatio[]
+  minFiles: Record<MediaFileKind, number>
+  audioRequiresVisual?: boolean
+  providerResolutions?: MediaStudioVideoResolution[]
+  unsupportedResolution?: boolean
   fixedResolution?: MediaStudioVideoResolution
   invalidDuration?: boolean
   configured: boolean
   allowUpload: boolean
   fileTypes: MediaStudioMediaType[]
+  mimeTypes: Record<MediaFileKind, string[]>
   maxFiles: Record<MediaStudioMediaType, number>
   maxFileSizeMB: Record<MediaStudioMediaType, number>
+  maxTotalFiles: number
+  maxTotalFileSizeMB: number
+  maxPromptChars: number
   duration: { min: number; max: number }
 }
 
-export const MEDIA_STUDIO_MEDIA_KINDS: MediaStudioMediaType[] = ['image', 'video', 'audio']
+export const MEDIA_STUDIO_MEDIA_KINDS: MediaFileKind[] = ['image', 'video', 'audio']
 
 // 未配置模型限制时沿用的默认值（与媒体工坊既有行为保持一致）。
 export const MEDIA_STUDIO_DEFAULT_MAX_FILES: Record<MediaStudioMediaType, number> = {
@@ -111,6 +139,9 @@ export const MEDIA_STUDIO_DEFAULT_MAX_FILE_SIZE_MB: Record<MediaStudioMediaType,
   audio: 50,
   chat: 20,
 }
+const videoFileCaps: Record<MediaFileKind, number> = { image: 50, video: 10, audio: 10 }
+export const MEDIA_STUDIO_MAX_VIDEO_SECONDS = 45
+export const MEDIA_STUDIO_DEFAULT_PROMPT_MAX_CHARS = 18000
 export const MEDIA_STUDIO_DEFAULT_DURATION_RANGE = { min: 1, max: 15 }
 
 function positiveInteger(value: unknown, fallback: number): number {
@@ -126,49 +157,78 @@ export function resolveMediaStudioModelLimits(
     configured: false,
     allowUpload: true,
     fileTypes: [...MEDIA_STUDIO_MEDIA_KINDS],
+    minFiles: { image: 0, video: 0, audio: 0 },
+    mimeTypes: {
+      image: [...videoReferenceFormats.image],
+      video: [...videoReferenceFormats.video],
+      audio: [...videoReferenceFormats.audio],
+    },
     maxFiles: { ...MEDIA_STUDIO_DEFAULT_MAX_FILES },
     maxFileSizeMB: { ...MEDIA_STUDIO_DEFAULT_MAX_FILE_SIZE_MB },
+    maxTotalFiles: MAX_MEDIA_STUDIO_REFERENCE_TOTAL_FILES,
+    maxTotalFileSizeMB: MAX_MEDIA_STUDIO_REFERENCE_TOTAL_BYTES / (1024 * 1024),
+    maxPromptChars: MEDIA_STUDIO_DEFAULT_PROMPT_MAX_CHARS,
     duration: { ...MEDIA_STUDIO_DEFAULT_DURATION_RANGE },
   }
-  if (!limits || typeof limits !== 'object') return resolved
-
-  resolved.configured = Object.keys(limits).length > 0
-  resolved.allowUpload = limits.allow_upload !== false
-  const declaredTypes = Array.isArray(limits.file_types)
-    ? limits.file_types.filter(kind => MEDIA_STUDIO_MEDIA_KINDS.includes(kind))
-    : []
-  // 未声明 file_types 表示三类素材都允许，与后端校验语义一致。
-  if (Array.isArray(limits.file_types)) resolved.fileTypes = declaredTypes
-
+  const config = limits ?? {}
+  const provider = config.video_provider
+  resolved.note = config.note
+  resolved.aspectRatios = config.aspect_ratios
+  resolved.referenceURLsOnly = provider?.reference_urls_only || config.reference_source === 'url'
+  const incompatibleSource = provider?.reference_urls_only && config.reference_source === 'inline'
+  resolved.configured = Object.keys(config).length > 0
+  resolved.allowUpload = config.allow_upload !== false
+  const providerMax = { image: provider?.max_images, video: provider?.max_videos, audio: provider?.max_audios }
+  const providerMin = { image: provider?.min_images, video: provider?.min_videos, audio: 0 }
   for (const kind of MEDIA_STUDIO_MEDIA_KINDS) {
-    const files = limits.max_files?.[kind]
-    // 0 是合法配置，表示该类型禁用，不能按缺省值回退。
-    if (typeof files === 'number' && Number.isFinite(files) && files >= 0) {
-      resolved.maxFiles[kind] = Math.trunc(files)
-    }
-    resolved.maxFileSizeMB[kind] = positiveInteger(
-      limits.max_file_size_mb?.[kind],
-      resolved.maxFileSizeMB[kind],
+    const declared = config.max_files?.[kind]
+    const cap = providerMax[kind]
+    const enabled = !incompatibleSource && resolved.allowUpload && (!Array.isArray(config.file_types) || config.file_types.includes(kind)) &&
+      !(kind === 'video' && provider?.no_video_reference)
+    const max = typeof cap === 'number' ? cap : declared ?? Math.max(resolved.maxFiles[kind], config.min_files?.[kind] ?? 0)
+    resolved.maxFiles[kind] = enabled ? Math.max(0, Math.min(videoFileCaps[kind], max, declared ?? max)) : 0
+    resolved.minFiles[kind] = Math.max(config.min_files?.[kind] ?? 0, providerMin[kind] ?? 0)
+    resolved.maxFileSizeMB[kind] = Math.min(
+      MAX_MEDIA_STUDIO_REFERENCE_BYTES / (1024 * 1024),
+      positiveInteger(config.max_file_size_mb?.[kind], resolved.maxFileSizeMB[kind]),
     )
+    resolved.mimeTypes[kind] = videoReferenceFormats[kind].filter(type =>
+      acceptsVideoReferenceFormat(type, config.mime_types?.[kind]) &&
+      (kind !== 'audio' || acceptsVideoReferenceFormat(type, provider?.audio_formats)),
+    )
+    if (!resolved.mimeTypes[kind].length) resolved.maxFiles[kind] = 0
   }
-
-  const min = Number(limits.duration?.min)
-  const max = Number(limits.duration?.max)
-  if (Number.isFinite(min) && Number.isFinite(max) && min >= 1 && max >= min) {
-    resolved.duration = { min: Math.trunc(min), max: Math.trunc(max) }
+  resolved.fileTypes = MEDIA_STUDIO_MEDIA_KINDS.filter(kind => resolved.maxFiles[kind] > 0)
+  resolved.maxTotalFiles = Math.min(
+    resolved.maxTotalFiles, config.max_total_files ?? Infinity, provider?.max_total_files ?? Infinity,
+    MEDIA_STUDIO_MEDIA_KINDS.reduce((sum, kind) => sum + resolved.maxFiles[kind], 0),
+  )
+  resolved.maxTotalFileSizeMB = Math.min(resolved.maxTotalFileSizeMB, positiveInteger(config.max_total_file_size_mb, Infinity))
+  resolved.maxPromptChars = Math.min(
+    resolved.maxPromptChars, positiveInteger(config.max_prompt_chars, Infinity), positiveInteger(provider?.max_prompt_chars, Infinity),
+  )
+  const min = Math.max(positiveInteger(config.duration?.min, 1), positiveInteger(provider?.min_duration, 1))
+  const max = Math.min(
+    positiveInteger(config.duration?.max, provider ? MEDIA_STUDIO_MAX_VIDEO_SECONDS : MEDIA_STUDIO_DEFAULT_DURATION_RANGE.max),
+    provider ? Math.min(MEDIA_STUDIO_MAX_VIDEO_SECONDS, positiveInteger(provider.max_duration, 15)) : 600,
+  )
+  if (min > max) resolved.invalidDuration = true
+  else resolved.duration = { min, max }
+  if (provider) {
+    resolved.audioRequiresVisual = provider.audio_requires_visual
+    resolved.providerResolutions = provider.resolutions
+    const tier = provider.resolution
+    if (tier === '480p' || tier === '720p' || tier === '1080p') resolved.fixedResolution = tier
+    else if (tier) resolved.unsupportedResolution = true
   }
-  const provider = limits.video_provider
-  if (provider?.reference_urls_only) {
-    resolved.referenceURLsOnly = true
-    resolved.minImages = positiveInteger(provider.min_images, 0)
-    if (provider.no_video_reference) resolved.maxFiles.video = 0
-    if (provider.resolution === '480p' || provider.resolution === '720p' || provider.resolution === '1080p') {
-      resolved.fixedResolution = provider.resolution
-    }
-    const lower = Math.max(resolved.duration.min, positiveInteger(provider.min_duration, 1))
-    const upper = Math.min(30, positiveInteger(provider.max_duration, 15), limits.duration ? resolved.duration.max : 30)
-    if (lower > upper) resolved.invalidDuration = true
-    else resolved.duration = { min: lower, max: upper }
+  if (config.resolutions?.length) {
+    resolved.providerResolutions = config.resolutions.filter(tier =>
+      (!provider?.reference_urls_only || tier !== '4k') &&
+      (!resolved.fixedResolution || tier === resolved.fixedResolution) &&
+      (!provider?.resolutions || provider.resolutions.includes(tier)),
+    )
+    if (!resolved.providerResolutions.length) resolved.unsupportedResolution = true
+    if (resolved.providerResolutions.length === 1) resolved.fixedResolution = resolved.providerResolutions[0]
   }
   return resolved
 }
@@ -183,7 +243,7 @@ export function mediaStudioKindEnabled(
 export function mediaStudioUploadAccept(limits: MediaStudioResolvedLimits): string {
   return MEDIA_STUDIO_MEDIA_KINDS
     .filter(kind => mediaStudioKindEnabled(limits, kind))
-    .map(kind => kind === 'audio' && limits.videoResolutions ? 'audio/mpeg,audio/mp3,audio/wav,audio/x-wav' : `${kind}/*`)
+    .flatMap(kind => limits.mimeTypes[kind])
     .join(',')
 }
 
@@ -325,7 +385,7 @@ export interface MediaStudioImageResult {
 }
 
 export type MediaStudioVideoResolution = '480p' | '720p' | '1080p' | '4k'
-export type MediaStudioVideoAspectRatio = '16:9' | '9:16' | '1:1' | '4:3' | '3:4'
+export type MediaStudioVideoAspectRatio = '16:9' | '9:16' | '1:1' | '4:3' | '3:4' | '21:9' | '9:21'
 
 export interface MediaStudioVideoSubmitRequest {
   model: string

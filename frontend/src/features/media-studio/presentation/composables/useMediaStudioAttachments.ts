@@ -4,7 +4,8 @@ import {
   mediaStudioReferenceTypeAllowed,
 } from '@/features/media-studio/data/datasources/mediaStudioBrowserMedia'
 
-import type { MediaStudioMediaType } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
+import { videoLinkFormatAllowed } from '@/core/utils/videoReferenceFormats'
+import type { MediaStudioMediaType, MediaStudioResolvedLimits } from '@/features/media-studio/data/datasources/mediaStudioDatasource'
 
 export interface MediaStudioImageAttachment {
   id: string
@@ -57,10 +58,13 @@ export const MEDIA_STUDIO_DEFAULT_IMAGE_ATTACHMENT_LIMITS: MediaStudioImageAttac
 }
 
 export interface MediaStudioReferenceLimits {
-  arkAudio?: boolean
+  urlsOnly?: boolean
   enabled: MediaStudioMediaType[]
+  mimeTypes: Record<MediaStudioMediaType, string[] | undefined>
   maxFiles: Record<MediaStudioMediaType, number>
   maxFileSizeMB: Record<MediaStudioMediaType, number>
+  maxTotalFiles: number
+  maxTotalFileSizeMB: number
 }
 
 export function attachmentID(file: File): string {
@@ -125,8 +129,8 @@ export async function addMediaStudioReferenceAttachments(
     const id = attachmentID(file)
     if (seen.has(id)) continue
     const kind = kindOf(file)
-    if (!kind || !limits.enabled.includes(kind) || !mediaStudioReferenceTypeAllowed(file.type) ||
-      (kind === 'audio' && limits.arkAudio && !/^audio\/(?:mpeg|mp3|wav|x-wav)$/i.test(file.type))) {
+    if (!file.size || limits.urlsOnly || !kind || kind === 'chat' || !limits.enabled.includes(kind) ||
+      !file.type.startsWith(kind + '/') || !mediaStudioReferenceTypeAllowed(file.type, limits.mimeTypes[kind])) {
       rejected.push({ name: file.name, reason: 'type', limit: 0 }); continue
     }
     const maxSize = Math.min(limits.maxFileSizeMB[kind] * 1024 * 1024, MAX_MEDIA_STUDIO_REFERENCE_BYTES)
@@ -134,12 +138,16 @@ export async function addMediaStudioReferenceAttachments(
       rejected.push({ name: file.name, reason: 'size', limit: Math.round(maxSize / (1024 * 1024)) }); continue
     }
     const kindCount = next.filter(attachment => attachment.kind === kind).length
-    const maxFiles = Math.min(limits.maxFiles[kind], 9)
+    const maxFiles = limits.maxFiles[kind]
     if (kindCount >= maxFiles) {
       rejected.push({ name: file.name, reason: 'count', limit: maxFiles }); continue
     }
-    if (totalBytes + file.size > MAX_MEDIA_STUDIO_REFERENCE_TOTAL_BYTES) {
-      rejected.push({ name: file.name, reason: 'total', limit: 32 }); continue
+    if (next.length >= limits.maxTotalFiles) {
+      rejected.push({ name: file.name, reason: 'count', limit: limits.maxTotalFiles }); continue
+    }
+    const maxTotalBytes = Math.min(limits.maxTotalFileSizeMB * 1024 * 1024, MAX_MEDIA_STUDIO_REFERENCE_TOTAL_BYTES)
+    if (totalBytes + file.size > maxTotalBytes) {
+      rejected.push({ name: file.name, reason: 'total', limit: Math.round(maxTotalBytes / (1024 * 1024)) }); continue
     }
     seen.add(id)
     totalBytes += file.size
@@ -160,4 +168,43 @@ export function revokeMediaStudioPreviewURLs(attachments: Array<{ previewUrl: st
 
 export function revokeMediaStudioImageAttachments(attachments: MediaStudioImageAttachment[]): void {
   revokeMediaStudioPreviewURLs(attachments)
+}
+
+// Re-evaluate the entire draft when a model changes or history is restored.
+// This never discards references and never loads external URLs.
+export function videoDraftIssue(limits: MediaStudioResolvedLimits, refs: MediaStudioReferenceAttachment[]) {
+  if (limits.invalidDuration) return 'duration'
+  if (limits.unsupportedResolution) return 'resolution'
+  const min = limits.minFiles
+  const max = limits.maxFiles
+  const visualNeeded = limits.audioRequiresVisual && min.audio > 0 && min.image + min.video === 0
+  if (min.image > max.image || min.video > max.video || min.audio > max.audio ||
+    min.image + min.video + min.audio + (visualNeeded ? 1 : 0) > limits.maxTotalFiles ||
+    (visualNeeded && max.image + max.video === 0)) return 'conflict'
+  const counts = { image: 0, video: 0, audio: 0 }
+  let totalBytes = 0
+  for (const item of refs) {
+    const kind = item.kind
+    if (kind === 'chat' || !limits.allowUpload || !limits.fileTypes.includes(kind) || ++counts[kind] > limits.maxFiles[kind]) return 'incompatible'
+    if (item.status !== 'ready' || !item.url) return 'pending'
+    const link = item.mimeType === 'text/uri-list'
+    if (!!limits.referenceURLsOnly !== link) return 'incompatible'
+    if (link) {
+      try {
+        const url = new URL(item.url)
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+          !videoLinkFormatAllowed(url, kind, limits.mimeTypes[kind])) return 'incompatible'
+      } catch { return 'incompatible' }
+    } else {
+      const size = item.file?.size ?? item.size
+      const type = item.file?.type || item.mimeType
+      if (!size || !mediaStudioReferenceTypeAllowed(type, limits.mimeTypes[kind]) ||
+        size > limits.maxFileSizeMB[kind] * 1024 * 1024) return 'incompatible'
+      totalBytes += size
+    }
+  }
+  if (refs.length > limits.maxTotalFiles || totalBytes > limits.maxTotalFileSizeMB * 1024 * 1024) return 'incompatible'
+  if (counts.image < limits.minFiles.image || counts.video < limits.minFiles.video || counts.audio < limits.minFiles.audio) return 'minimum'
+  if (limits.audioRequiresVisual && counts.audio > 0 && counts.image + counts.video === 0) return 'visual'
+  return ''
 }

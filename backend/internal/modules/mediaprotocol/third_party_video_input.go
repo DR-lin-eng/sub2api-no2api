@@ -94,7 +94,7 @@ func normalizeVideoFields(fields map[string]any) ([]byte, error) {
 // estimates and after account selection, before reserving any balance.
 func (rules ThirdPartyVideoRules) Settings(seconds int, tier string) (int, string, error) {
 	if seconds == 0 {
-		seconds = min(8, rules.MaxSeconds)
+		seconds = max(rules.MinSeconds, min(8, rules.MaxSeconds))
 	}
 	if rules.Fixed {
 		seconds = rules.MaxSeconds
@@ -121,6 +121,14 @@ func (rules ThirdPartyVideoRules) Settings(seconds int, tier string) (int, strin
 // PricedVideoInput adjusts only the two priceable fields on a normalized
 // request. The public model stays intact until the gateway applies its mapping.
 func PricedVideoInput(body []byte, model string) ([]byte, error) {
+	return ThirdPartyVideoModelRules(gjson.GetBytes(body, "model").Str, model).PricedInput(body)
+}
+
+func (rules ThirdPartyVideoRules) CanExtendDuration() bool {
+	return rules.SeedanceModel == "" && !rules.HasDurationToken && rules.MaxSeconds == 30 && rules.MinSeconds == 1
+}
+
+func (rules ThirdPartyVideoRules) PricedInput(body []byte) ([]byte, error) {
 	root := gjson.ParseBytes(body)
 	if !root.IsObject() || strings.TrimSpace(root.Get("model").Str) == "" {
 		return nil, unsupported("model is required")
@@ -129,7 +137,10 @@ func PricedVideoInput(body []byte, model string) ([]byte, error) {
 	if raw.Exists() && strings.TrimSpace(raw.String()) == "" {
 		return nil, unsupported("invalid video resolution")
 	}
-	duration, resolution, err := ThirdPartyVideoModelRules(root.Get("model").Str, model).Settings(int(root.Get("duration").Int()), raw.String())
+	if err := rules.validateNormalizedReferences(root); err != nil {
+		return nil, err
+	}
+	duration, resolution, err := rules.Settings(int(root.Get("duration").Int()), raw.String())
 	if err != nil {
 		return nil, err
 	}

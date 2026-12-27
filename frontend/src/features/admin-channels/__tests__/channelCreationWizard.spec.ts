@@ -92,3 +92,38 @@ it('preserves the draft while retrying a failed group lookup', async () => {
   expect(wrapper.get('fieldset input[value="1"]').exists()).toBe(true)
   expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
 })
+
+it('submits distinct multimodal rules from the channel form and rejects duplicate public names', async () => {
+  groups.mockResolvedValue([{ id: 3, name: 'Video group', platform: 'multimodal' }])
+  const { wrapper, button } = openPage()
+  await button('Create Channel').trigger('click')
+  await button('Multimodal').trigger('click')
+  await flushPromises()
+  await wrapper.get('#channel-name').setValue('Video channel')
+  await wrapper.get('fieldset input[value="3"]').setValue(true)
+  await button('Models & mapping').trigger('click')
+  await wrapper.get('[data-testid="add-video-rule"]').trigger('click')
+  const name = () => wrapper.get('[data-testid="video-model-name"]')
+  await name().setValue('电影 Fast')
+  await wrapper.get('[data-testid="video-rule-note"]').setValue('Per-model note')
+  await wrapper.get('[data-testid="show-video-note"]').setValue(true)
+  await button('Copy rule').trigger('click')
+  await name().setValue('电影 FAST')
+  await wrapper.get('form').trigger('submit')
+  expect(showError).toHaveBeenCalledWith(enChannels.channels.videoRules.invalid)
+  expect(create).not.toHaveBeenCalled()
+  await name().setValue('text-only')
+  await wrapper.get('[data-testid="allow-video-refs"]').setValue(false)
+  await wrapper.get('form').trigger('submit')
+  expect(create).toHaveBeenCalledTimes(1)
+  const data = create.mock.calls[0][0]
+  expect(data.group_ids).toEqual([3])
+  expect(data.model_pricing).toEqual([])
+  expect(data.model_mapping).toEqual({})
+  expect(data.features_config.video_model_rules).toEqual({
+    multimodal: {
+      '电影 Fast': { note: 'Per-model note', show_note: true, limits: {} },
+      'text-only': { note: 'Per-model note', show_note: false, limits: { allow_upload: false } },
+    },
+  })
+})

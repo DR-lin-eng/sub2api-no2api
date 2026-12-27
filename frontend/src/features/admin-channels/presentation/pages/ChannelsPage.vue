@@ -445,6 +445,7 @@ import {
 import { channelPlatformOrder, type ChannelPlatform } from '../channelProviders'
 import ModelProviderPicker from '@/common/widgets/forms/ModelProviderPicker.vue'
 import ChannelProviderSettings from '../widgets/ChannelProviderSettings.vue'
+import { videoRuleIssue } from '../channelVideoRules'
 import ChannelModelSettings from '../widgets/ChannelModelSettings.vue'
 import type { AdminGroup, GroupPlatform } from '@/types'
 import type { Column } from '@/common/types/uiTypes'
@@ -579,6 +580,7 @@ function addPlatformSection(platform: ChannelPlatform) {
     group_ids: [],
     model_mapping: {},
     model_pricing: [],
+    videoRules: [],
     web_search_emulation: false,
     codex_video_read_bridge: 'inherit',
     codex_image_generation_bridge: false,
@@ -964,6 +966,15 @@ async function handleSubmit() {
       appStore.showError(t('admin.channels.noGroupsSelected', { platform: platformLabel }))
       activePlatform.value = section.platform
       configTab.value = 'basic'
+      return
+    }
+    const rules = section.videoRules ?? []
+    if (rules.some(rule => videoRuleIssue(rule, rules))) {
+      configTab.value = 'models'
+      activePlatform.value = section.platform
+      appStore.showError(t('admin.channels.videoRules.invalid'))
+      await nextTick()
+      document.querySelector<HTMLElement>('[data-channel-platform="' + section.platform + '"] [data-video-invalid]')?.focus()
       return
     }
     for (const entry of section.model_pricing) {
