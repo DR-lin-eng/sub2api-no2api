@@ -387,11 +387,13 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	// identify the admitted turn whose AfterTurn callback is still pending.
 	activeHookTurn := atomic.Int32{}
 	activeHookTurn.Store(1)
+	var turnImages wsTurnImages
 	turnHookGate := &openAIWSPassthroughTurnHookGate{}
 	finishHookTurn := func(turnNo int, result *domain.OpenAIForwardResult, turnErr error) {
 		if turnNo <= 0 || !activeHookTurn.CompareAndSwap(int32(turnNo), 0) {
 			return
 		}
+		turnImages.take(result)
 		if hooks != nil && hooks.AfterTurn != nil {
 			hooks.AfterTurn(turnNo, result, turnErr)
 		}
@@ -402,6 +404,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		if turnNo <= 0 {
 			return
 		}
+		turnImages.take(result)
 		if hooks != nil && hooks.AfterTurn != nil {
 			hooks.AfterTurn(int(turnNo), result, turnErr)
 		}
@@ -690,9 +693,6 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		}
 	}
 
-	// Both callbacks run serially on the upstream reader. Completed turns are
-	// settled by finishHookTurn, so the close hook retains only the active turn.
-	var turnImages compatImages
 	relayResult, relayExit := openaiwsv2.RunEntry(openaiwsv2.EntryInput{
 		Ctx:                ctx,
 		ClientConn:         policyClientConn,
@@ -779,8 +779,6 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					turnResult.Usage.OutputTokens,
 					turnResult.Usage.CacheReadInputTokens,
 				)
-				turnImages.apply(turnResult)
-				turnImages = compatImages{}
 				finishHookTurn(turnNo, turnResult, nil)
 			},
 			BeforeClientWrite: func(msgType coderws.MessageType, payload []byte) {
@@ -940,7 +938,6 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	}
 
 	result := usageMeta.finalResult(&relayResult, handshakeHeaders)
-	turnImages.apply(result)
 	turnCount := int(completedTurns.Load())
 	if relayExit == nil {
 		logOpenAIWSV2Passthrough(

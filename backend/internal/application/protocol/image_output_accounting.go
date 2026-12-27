@@ -1,7 +1,6 @@
 package protocol
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
@@ -88,12 +87,19 @@ func (c *OpenAIImageOutputCounter) AddJSONResponse(body []byte) {
 }
 
 func (c *OpenAIImageOutputCounter) AddSSEData(data []byte) {
-	if c == nil || len(data) == 0 || bytes.Equal(bytes.TrimSpace(data), []byte("[DONE]")) || !gjson.ValidBytes(data) {
+	c.AddSSEPayload(RequestJSONReadOnlyString(data))
+}
+
+// AddSSEPayload also accepts a scanner's string without copying an image into
+// a new byte slice. Only the extracted metadata may outlive this call.
+func (c *OpenAIImageOutputCounter) AddSSEPayload(data string) {
+	if c == nil || len(data) == 0 || strings.TrimSpace(data) == "[DONE]" || !gjson.Valid(data) {
 		return
 	}
 	// Borrow the immutable payload only during this call. Projection visits each
 	// object once, without copying or scanning large text once per usage path.
-	root := ProjectOpenAIImageAccounting(jsonview.ParseRaw(data))
+	parsed := gjson.Parse(data)
+	root := ProjectOpenAIImageAccounting(parsed)
 	root = RestoreImageAccountingDuplicatePaths(root)
 	response := ProjectOpenAIImageAccounting(root.Response)
 	response = RestoreImageAccountingDuplicatePaths(response)
@@ -117,7 +123,7 @@ func (c *OpenAIImageOutputCounter) AddSSEData(data []byte) {
 			c.AddImageOutputItem(output)
 			return
 		}
-		c.AddImageOutputItem(jsonview.ParseRaw(data))
+		c.AddImageOutputItem(parsed)
 	}
 }
 

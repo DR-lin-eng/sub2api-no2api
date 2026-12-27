@@ -712,6 +712,79 @@ func TestPassthroughLifecycle_FollowUpTurnRunsHooksBeforeForward(t *testing.T) {
 	}, snapshotHooks())
 }
 
+func TestOpenAIWSPassthroughImagesAreSettledPerTurn(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	upstream := newStagedPassthroughConn()
+	type settlement struct {
+		turn   int
+		result *domain.OpenAIForwardResult
+		err    error
+	}
+	events := make(chan settlement, 4)
+	hooks := &openaiws.OpenAIWSIngressHooks{
+		AfterTurn: func(turn int, result *domain.OpenAIForwardResult, err error) {
+			events <- settlement{turn, result, err}
+		},
+	}
+	server, serverErr := startPassthroughLifecycleServer(t, ctx,
+		newPassthroughLifecycleService(passthroughLifecycleConfig(), upstream), passthroughLifecycleAccount(), hooks)
+	defer server.Close()
+	client := dialPassthroughLifecycleClient(t, server)
+	defer func() { _ = client.CloseNow() }()
+
+	frame := func(payload string) {
+		t.Helper()
+		upstream.Send(payload)
+		_, _, err := client.Read(ctx)
+		require.NoError(t, err)
+	}
+	assertTurn := func(turn, images int, sizes []string) {
+		t.Helper()
+		select {
+		case event := <-events:
+			require.NoError(t, event.err)
+			require.Equal(t, turn, event.turn)
+			require.NotNil(t, event.result)
+			require.Equal(t, images, event.result.ImageCount)
+			require.Equal(t, sizes, event.result.ImageOutputSizes)
+		case <-ctx.Done():
+			t.Fatal("missing turn settlement")
+		}
+	}
+	requirePassthroughUpstreamWrite(t, upstream, time.Second)
+	const image = `{"id":"img1","type":"image_generation_call","status":"completed","result":"aGVsbG8=","size":"1024x1024"}`
+	frame(`{"type":"response.output_item.done","response_id":"resp_one","item":` + image + `}`)
+	frame(`{"type":"response.completed","response":{"id":"resp_one","output":[` + image + `],"usage":{"input_tokens":2,"output_tokens":1}}}`)
+	assertTurn(1, 1, []string{"1024x1024"})
+
+	require.NoError(t, client.Write(ctx, coderws.MessageText, []byte(`{"type":"response.create","model":"gpt-5.1","previous_response_id":"resp_one"}`)))
+	requirePassthroughUpstreamWrite(t, upstream, time.Second)
+	frame(`{"type":"response.completed","response":{"id":"resp_two","output":[],"usage":{"input_tokens":3,"output_tokens":1}}}`)
+	assertTurn(2, 0, nil)
+	require.NoError(t, client.Close(coderws.StatusNormalClosure, "done"))
+	select {
+	case <-serverErr:
+	case <-ctx.Done():
+		t.Fatal("passthrough did not close")
+	}
+	require.Empty(t, events, "close must not settle either completed turn twice")
+}
+
+func TestOpenAIWSTurnImagesDrain(t *testing.T) {
+	var images wsTurnImages
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		images.observe(`{"type":"response.completed","response":{"tool_usage":{"image_gen":{"images":2}}}}`)
+	}()
+	var first, last domain.OpenAIForwardResult
+	images.take(&first)
+	<-done
+	images.take(&last)
+	require.Equal(t, 2, first.ImageCount+last.ImageCount)
+}
+
 func TestPassthroughLifecycle_BeforeTurnRejectionDoesNotForward(t *testing.T) {
 
 	controlCtx, cancelControl := context.WithCancelCause(context.Background())
