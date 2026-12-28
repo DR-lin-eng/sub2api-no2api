@@ -129,7 +129,7 @@
         </div>
 
         <!-- Modality tabs (only when group contains multiple billing modes) -->
-        <div v-if="availableModes.length > 1" class="inline-flex items-center rounded-lg bg-gray-100 p-0.5 text-xs dark:bg-dark-800">
+        <div v-if="availableModes.length > 1" class="inline-flex flex-wrap items-center rounded-lg bg-gray-100 p-0.5 text-xs dark:bg-dark-800">
           <button
             v-for="tab in modeTabs"
             :key="tab.value"
@@ -248,7 +248,7 @@ import type {
   PlazaHealthSnapshot,
   PlazaModel
 } from '../../data/datasources/modelPlazaDatasource'
-import { effectiveGroupDisplayRate, hasModelTimePricing, modelBillingMode } from '../utils/plazaPricing'
+import { effectiveGroupDisplayRate, hasModelTimePricing, matchesPlazaMode, modelBillingMode, supportsVideo } from '../utils/plazaPricing'
 import { lookupGroupHealth } from '../utils/plazaHealth'
 
 const props = defineProps<{
@@ -313,9 +313,14 @@ const hasModelTimePricingInGroup = computed(() =>
 const availableModes = computed(() => {
   const set = new Set<string>()
   for (const m of props.group.models) {
-    set.add(modelBillingMode(m))
+    if (m.pricing || !supportsVideo(m)) set.add(modelBillingMode(m))
+    if (supportsVideo(m)) set.add(BILLING_MODE_VIDEO)
   }
   return [...set]
+})
+
+watch(availableModes, (available) => {
+  if (!available.includes(localMode.value)) localMode.value = 'all'
 })
 
 const modeTabs = computed(() => {
@@ -340,7 +345,7 @@ const modeTabs = computed(() => {
 const filteredModels = computed(() => {
   let list = props.group.models
   if (localMode.value !== 'all') {
-    list = list.filter((m) => modelBillingMode(m) === localMode.value)
+    list = list.filter((m) => matchesPlazaMode(m, localMode.value))
   }
   const q = localSearch.value.trim().toLowerCase()
   if (q) {

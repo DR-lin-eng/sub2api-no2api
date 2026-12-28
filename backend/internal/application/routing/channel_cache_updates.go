@@ -5,14 +5,15 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
-
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
 )
 
-func ProvideChannelService(repo ports.ChannelRepository, groupRepo ports.GroupRepository, auth ports.APIKeyAuthCacheInvalidator, pricing ChannelFallbackPricingReader, bus ports.ChannelCachePubSub, billing ChannelCNYDisplayPricingReader) *ChannelService {
+func ProvideChannelService(repo ports.ChannelRepository, groupRepo ports.GroupRepository, auth ports.APIKeyAuthCacheInvalidator, pricing ChannelFallbackPricingReader, bus ports.ChannelCachePubSub, billing ChannelCNYDisplayPricingReader, customModels *catalog.CustomModelConfigService) *ChannelService {
 	s := NewChannelService(repo, groupRepo, auth, pricing)
+	s.plazaCustomModels = customModels
 	billing = nilcontract.Normalize(billing)
 	if billing != nil {
 		s.cnyDisplayPricing = billing.CNYOfficialPricing

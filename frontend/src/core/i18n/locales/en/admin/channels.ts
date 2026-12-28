@@ -49,6 +49,7 @@ export default {
     // Channel Management
     channels: {
       videoRules: {
+        test: 'Video test',
         title: 'Video model rules', add: 'Add rule', newRule: 'Unnamed model', copy: 'Copy rule',
         load: 'Load group models', loadFailed: 'Some groups could not be loaded. You can still enter a name.', choose: 'Choose a model on this platform', configure: 'Configure model',
         hint: 'Each public model name has its own rule. Blank values inherit existing settings. Saving the channel applies the rules without adding models or changing prices.',

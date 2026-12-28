@@ -32,6 +32,8 @@ export interface PlazaModelCapabilities {
 export interface PlazaModel {
   name: string
   platform: string
+  /** Per-group output capability. Video can be billed per second, request or token. */
+  supports_video?: boolean
   pricing: UserSupportedModelPricing | null
   official_pricing: PlazaOfficialPricing | null
   /** 'CNY' when pricing is the official RMB price billed as-is; absent = USD. */

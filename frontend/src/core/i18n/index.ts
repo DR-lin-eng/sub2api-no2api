@@ -66,7 +66,7 @@ export const localeLoaders: Record<LocaleCode, Record<LocaleScope, () => Promise
 // Include the routes that embed another domain's UI (model selector,
 // affiliate settings, ops time filters and usage error details).
 const ADMIN_ROUTE_SCOPES = {
-  adminAccounts: ['/admin/accounts', '/admin/risk-control'],
+  adminAccounts: ['/admin/accounts', '/admin/risk-control', '/admin/channels'],
   adminSettings: ['/admin/settings', '/admin/affiliates/settings'],
   adminOps: ['/admin/ops', '/admin/usage', '/admin/audit-logs'],
 } as const

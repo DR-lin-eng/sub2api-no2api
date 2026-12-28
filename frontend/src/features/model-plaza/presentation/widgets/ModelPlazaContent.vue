@@ -155,11 +155,11 @@ import { lookupGroupHealth, lookupModelHealth } from '../utils/plazaHealth'
 import { useAppStore } from '@/core/stores/appStore'
 import { useAuthStore } from '@/features/auth'
 import {
-  effectiveGroupDisplayRate,
+  effectiveModelRate,
   groupHasAnyPeakActiveNow,
   groupHasAnyPeakPricing,
   matchesRateBucket,
-  modelBillingMode,
+  matchesPlazaMode,
   type RateBucket
 } from '../utils/plazaPricing'
 
@@ -282,14 +282,12 @@ const filteredGroups = computed(() => {
     if (onlySubscription.value && g.subscription_type !== 'subscription') {
       continue
     }
-    const groupRate = effectiveGroupDisplayRate(g, peakOpts).rate
-    if (!matchesRateBucket(groupRate, selectedRateBucket.value)) {
-      continue
-    }
-
     let models = g.models
     if (selectedBillingMode.value !== 'all') {
-      models = models.filter((m) => modelBillingMode(m) === selectedBillingMode.value)
+      models = models.filter((m) => matchesPlazaMode(m, selectedBillingMode.value))
+    }
+    if (selectedRateBucket.value !== 'all') {
+      models = models.filter((m) => matchesRateBucket(effectiveModelRate(g, m, peakOpts).rate, selectedRateBucket.value))
     }
 
     if (onlyHealthy.value && hasHealthData.value) {

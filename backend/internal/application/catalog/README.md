@@ -8,4 +8,6 @@
 
 本包不导入网关或 `application/service`。图片请求到通用属性 map 的投影由网关 `model_attribute_endpoints.go` 完成。
 
+`multimodal_models.go` 提供多模态账号的公开模型名、视频系列识别和 Seedance 计价型号解析。模型广场按一次目录构建固定自定义能力快照，复用精确匹配和最长前缀匹配。
+
 验证：在 `backend/` 执行 `go test -race ./internal/application/catalog/...`。

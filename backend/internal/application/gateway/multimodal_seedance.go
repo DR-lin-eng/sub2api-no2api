@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	grokupstream "github.com/DR-lin-eng/sub2api-no2api/internal/application/upstream/grok"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/mediaprotocol"
@@ -41,13 +42,13 @@ func seedanceCatalog(accounts []domain.Account, models []string) map[string]stri
 				for _, public := range models {
 					if strings.HasPrefix(public, strings.TrimSuffix(id, "*")) {
 						if _, exact := mapping[public]; !exact {
-							set(public, seedanceTarget(account, public, mapped))
+							set(public, catalog.SeedanceTarget(account, public, mapped))
 						}
 					}
 				}
 				continue
 			}
-			set(id, seedanceTarget(account, id, mapped))
+			set(id, catalog.SeedanceTarget(account, id, mapped))
 		}
 	}
 	for id, target := range native {
@@ -64,24 +65,7 @@ func SeedanceModelForAccount(account *domain.Account, public string) string {
 	if !account.IsArkMediaAccount() && !account.IsThirdPartyVideoProvider() {
 		return ""
 	}
-	return seedanceTarget(account, public, account.GetMappedModel(public))
-}
-
-func seedanceTarget(account *domain.Account, public, mapped string) string {
-	if account.IsThirdPartyVideoProvider() {
-		return mediaprotocol.ThirdPartySeedancePriceModel(public, mapped)
-	}
-	if !account.IsArkMediaAccount() {
-		return ""
-	}
-	mapped = strings.TrimSpace(mapped)
-	if mediaprotocol.SeedanceVersion(mapped) != "" {
-		return mapped
-	}
-	if strings.HasPrefix(mapped, "ep-") && mediaprotocol.SeedanceVersion(public) != "" {
-		return public
-	}
-	return ""
+	return catalog.SeedanceTarget(account, public, account.GetMappedModel(public))
 }
 
 // SeedanceVideoDimensions normalizes the provider's default tier and reserves

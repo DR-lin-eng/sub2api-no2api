@@ -2,6 +2,8 @@
 
 管理端 HTTP 接口，负责权限已校验后的参数绑定、DTO 映射和 application 调用。
 
+`account_video_test_handler.go` 为多模态账号提供模型与规则、手动生成、原任务查询和视频下载。测试只接受完整管理员会话，创建时需确认可能产生的供应商费用。
+
 ## 文件索引
 
 文件按资源前缀组织：`account_*`, `user_*`, `group_*`, `setting_*`, `ops_*`, `usage_*`, `payment_*`, `channel_*`, `proxy_*`, `cluster_*`。`*_data.go` 只放请求/响应结构，`*_handler.go` 放端点实现，`*_test.go` 与对应前缀并排。

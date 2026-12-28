@@ -8,6 +8,7 @@ import (
 	"time"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
@@ -38,6 +39,13 @@ type PlazaModelCapabilities struct {
 	SupportsReasoning     bool
 }
 
+// The same public name may be billed as video in an exclusive group and
+// presented as a text model elsewhere. Never reuse another offer's card.
+type plazaCapabilityKey struct {
+	name    string
+	pricing *domain.ChannelModelPricing
+}
+
 // PlazaOfficialPricing 模型广场展示用的 LiteLLM 官方参考价（USD per token）。
 // 字段为 nil 表示官方数据中该项缺失（0 视为未配置）。
 type PlazaOfficialPricing struct {
@@ -56,6 +64,7 @@ const PlazaCurrencyCNY = "CNY"
 type PlazaModel struct {
 	Name            string
 	Platform        string
+	SupportsVideo   bool // Per offer, independent of the billing unit and other groups with the same alias.
 	Pricing         *domain.ChannelModelPricing
 	OfficialPricing *PlazaOfficialPricing
 	Capabilities    *PlazaModelCapabilities
@@ -64,8 +73,7 @@ type PlazaModel struct {
 
 // PlazaGroup 模型广场中以分组为顶层的条目。
 //
-// 与 AvailableGroupRef 相比多了 Description 与 Models；Models 来自该分组关联渠道的
-// 支持模型（按分组平台隔离，防跨平台泄漏），与「可用渠道」页口径一致。
+// Models 合并渠道配置和本分组的可调度模型。专属分组的可见性在每个请求上单独判断。
 type PlazaGroup struct {
 	ID                   int64
 	Name                 string
@@ -200,6 +208,13 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 	if err != nil {
 		return nil, fmt.Errorf("list active groups: %w", err)
 	}
+	var customVideo catalog.VideoCapabilityLookup
+	if s.plazaCustomModels != nil {
+		customVideo, err = s.plazaCustomModels.VideoCapabilities(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("load model plaza capabilities: %w", err)
+		}
+	}
 
 	sort.SliceStable(channels, func(i, j int) bool {
 		return strings.ToLower(channels[i].Name) < strings.ToLower(channels[j].Name)
@@ -247,6 +262,10 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 			return
 		}
 		group := groupByID[pg.ID]
+		if model.Platform == domain.PlatformGrok && model.SupportsVideo && pricingNeedsFallback(model.Pricing) {
+			model.Pricing = plazaGrokVideoPricing(group, model.Name)
+			model.Currency = ""
+		}
 		if fixed := group.ModelPricingFor(model.Name); fixed != nil &&
 			((fixed.BillingMode != "" && fixed.BillingMode != domain.BillingModeToken) ||
 				(model.Platform == domain.PlatformMultimodal && fixed.OutputPrice != nil)) {
@@ -256,6 +275,9 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 		} else {
 			model.Pricing = plazaImageDisplayPricing(model.Pricing, group)
 		}
+		if model.Pricing != nil && model.Pricing.BillingMode == domain.BillingModeVideo {
+			model.SupportsVideo = true
+		}
 		idx := modelIdx[pg.ID]
 		if idx == nil {
 			idx = make(map[string]int)
@@ -263,6 +285,7 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 		}
 		key := strings.ToLower(model.Platform) + "\x00" + strings.ToLower(model.Name)
 		if at, seen := idx[key]; seen {
+			pg.Models[at].SupportsVideo = pg.Models[at].SupportsVideo || model.SupportsVideo
 			// 先见者胜；仅当已存条目无定价而新条目有定价时升级。
 			if pg.Models[at].Pricing == nil && model.Pricing != nil {
 				pg.Models[at].Pricing = model.Pricing
@@ -306,9 +329,17 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 				if err != nil {
 					return nil, fmt.Errorf("list group %d model catalog accounts: %w", gid, err)
 				}
+				if isPlatformPricingMatch(pg.Platform, domain.PlatformMultimodal) {
+					newPlazaMediaCatalog(group, ch, customVideo).list(s, supported, groupAccounts, opts.AutoPublicModels, func(m PlazaModel) {
+						addModel(pg, m)
+					})
+				}
 			}
 			for j := range supported {
 				m := supported[j]
+				if accountCache != nil && m.Platform == domain.PlatformMultimodal {
+					continue // Already projected with its account-specific output and pricing.
+				}
 				if !isPlatformPricingMatch(pg.Platform, m.Platform) {
 					continue
 				}
@@ -327,37 +358,63 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 					}
 				}
 				pricing := plazaAttachDeepSeekOfficialTimePricing(m.Name, m.Pricing, group, fallbackFlags[j])
+				video := m.Platform == domain.PlatformGrok && (catalog.IsBuiltInVideoModel(m.Name) || catalog.IsBuiltInVideoModel(routedModel))
+				if video && accountCache != nil && !plazaGrokVideoEligible(groupAccounts, m.Name, routedModel) {
+					continue
+				}
 				addModel(pg, PlazaModel{
-					Name:     m.Name,
-					Platform: m.Platform,
-					Pricing:  pricing,
-					Currency: m.Currency,
+					Name:          m.Name,
+					Platform:      m.Platform,
+					SupportsVideo: video,
+					Pricing:       pricing,
+					Currency:      m.Currency,
 				})
 			}
 		}
 	}
 
-	if opts.AutoPublicModels {
-		for _, gid := range order {
-			pg := byGroup[gid]
-			if pg.IsExclusive {
-				continue
+	for _, gid := range order {
+		pg := byGroup[gid]
+		group := groupByID[gid]
+		groupChannel := channelByGroupID[gid]
+		if accountCache != nil && (pg.IsExclusive || opts.AutoPublicModels) &&
+			(isPlatformPricingMatch(pg.Platform, domain.PlatformGrok) ||
+				groupChannel == nil && isPlatformPricingMatch(pg.Platform, domain.PlatformMultimodal)) {
+			accounts, err := accountCache.accountsForGroup(ctx, gid)
+			if err != nil {
+				return nil, fmt.Errorf("list group %d model catalog accounts: %w", gid, err)
 			}
-			group := groupByID[gid]
-			groupChannel := channelByGroupID[gid]
+			if groupChannel == nil && isPlatformPricingMatch(pg.Platform, domain.PlatformMultimodal) {
+				newPlazaMediaCatalog(group, nil, customVideo).list(s, nil, accounts, opts.AutoPublicModels, func(m PlazaModel) {
+					addModel(pg, m)
+				})
+			}
+			if pg.IsExclusive && isPlatformPricingMatch(pg.Platform, domain.PlatformGrok) {
+				addExclusiveGrokVideos(group, pg, groupChannel, accounts, addModel)
+			}
+		}
+		if opts.AutoPublicModels && !pg.IsExclusive {
 			for _, platform := range plazaAutoPlatforms(pg.Platform) {
+				if accountCache != nil && platform == domain.PlatformMultimodal {
+					continue
+				}
 				candidates, err := resolvePlazaAutoCandidates(ctx, group, groupChannel, platform, accountCache, availableCache)
 				if err != nil {
 					return nil, fmt.Errorf("resolve plaza auto models for group %d: %w", gid, err)
 				}
 				for _, modelName := range candidates {
+					video := platform == domain.PlatformGrok && catalog.IsBuiltInVideoModel(modelName)
+					if video && accountCache != nil && !plazaGrokVideoEligible(accountCache.byGroup[gid], modelName, channelMappedTargetModel(groupChannel, platform, modelName)) {
+						continue
+					}
 					pricing, currency := s.plazaCNYOrPricing(modelName, s.plazaFallbackPricing(modelName))
 					pricing = plazaAttachDeepSeekOfficialTimePricing(modelName, pricing, group, true)
 					addModel(pg, PlazaModel{
-						Name:     modelName,
-						Platform: platform,
-						Pricing:  pricing,
-						Currency: currency,
+						Name:          modelName,
+						Platform:      platform,
+						SupportsVideo: video,
+						Pricing:       pricing,
+						Currency:      currency,
 					})
 				}
 			}
@@ -365,7 +422,7 @@ func (s *ChannelService) buildPlazaGroups(ctx context.Context, opts PlazaListOpt
 	}
 
 	officialMemo := make(map[string]*PlazaOfficialPricing)
-	capMemo := make(map[string]*PlazaModelCapabilities)
+	capMemo := make(map[plazaCapabilityKey]*PlazaModelCapabilities)
 	out := make([]PlazaGroup, 0, len(order))
 	for _, gid := range order {
 		pg := byGroup[gid]
@@ -555,12 +612,13 @@ func (s *ChannelService) lookupCatalogPricing(modelName string) *appbilling.Lite
 func (s *ChannelService) lookupModelCapabilities(
 	modelName string,
 	pricing *domain.ChannelModelPricing,
-	memo map[string]*PlazaModelCapabilities,
+	memo map[plazaCapabilityKey]*PlazaModelCapabilities,
 ) *PlazaModelCapabilities {
-	key := strings.ToLower(strings.TrimSpace(modelName))
-	if key == "" {
+	lower := strings.ToLower(strings.TrimSpace(modelName))
+	if lower == "" {
 		return nil
 	}
+	key := plazaCapabilityKey{lower, pricing}
 	if cached, ok := memo[key]; ok {
 		return cached
 	}
@@ -597,10 +655,10 @@ func (s *ChannelService) lookupModelCapabilities(
 			caps.SupportsVision = true
 		}
 	}
-	if inferModelSupportsVision(key) {
+	if inferModelSupportsVision(lower) {
 		caps.SupportsVision = true
 	}
-	if inferModelSupportsReasoning(key) {
+	if inferModelSupportsReasoning(lower) {
 		caps.SupportsReasoning = true
 	}
 	if caps.Mode == "" && !caps.SupportsPromptCaching && caps.LongContextThreshold == 0 &&

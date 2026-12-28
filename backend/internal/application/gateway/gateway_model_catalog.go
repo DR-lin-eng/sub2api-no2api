@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/catalog"
 	gatewayprotocol "github.com/DR-lin-eng/sub2api-no2api/internal/application/protocol"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
@@ -306,24 +307,10 @@ func MultimodalAccountModelIDs(account *domain.Account) []string {
 	if account == nil || !account.IsMultimodal() {
 		return []string{}
 	}
-	if mapping := account.GetModelMapping(); len(mapping) > 0 {
-		models := make(map[string]struct{}, len(mapping))
-		for id := range mapping {
-			if modelcatalog.ValidMediaID(id) {
-				models[id] = struct{}{}
-			}
-		}
-		return sortedModelIDs(models)
+	mapping := account.GetModelMapping()
+	var snapshot *modelcatalog.Snapshot
+	if len(mapping) == 0 {
+		snapshot = modelcatalog.ReadSnapshot(account.Extra)
 	}
-	if snapshot := modelcatalog.ReadSnapshot(account.Extra); snapshot != nil {
-		models := make(map[string]struct{}, len(snapshot.Models))
-		for id := range snapshot.Models {
-			models[id] = struct{}{}
-		}
-		return sortedModelIDs(models)
-	}
-	if ids := account.SeedanceModelDefaults(); len(ids) > 0 {
-		return ids
-	}
-	return []string{}
+	return catalog.MultimodalModelIDs(account, mapping, snapshot)
 }

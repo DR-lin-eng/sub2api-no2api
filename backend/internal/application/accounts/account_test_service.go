@@ -90,6 +90,7 @@ type AccountTestService struct {
 	agentIdentityWS           ports.AgentIdentityWSConnectionInvalidator
 	oauthGatewayLimiter       AccountOAuthGatewayLimiter
 	settingService            AccountTestSettingsReader
+	videoTestGateway          AccountVideoTestGateway
 }
 
 // SetSettingService wires the persisted gateway settings used by OpenAI OAuth
@@ -1959,6 +1960,9 @@ func (s *AccountTestService) ConfigureGatewayRuntime(gateway AccountTestGateway,
 	}
 	s.openAIModelsManifest = gateway
 	s.customModelCapabilities = capabilities
+	if reader, ok := gateway.(AccountVideoTestGateway); ok {
+		s.videoTestGateway = reader
+	}
 }
 
 // SetUpstreamModelsCacheInvalidator connects the shared model cache after wiring.

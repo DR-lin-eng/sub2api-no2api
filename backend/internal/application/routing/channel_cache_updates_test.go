@@ -34,8 +34,8 @@ func (b *channelUpdateBusStub) SubscribeUpdates(callback func()) func() {
 func TestChannelCacheUpdatesPropagateWithoutNotificationLoop(t *testing.T) {
 	bus := &channelUpdateBusStub{}
 	repo := &mockChannelRepository{}
-	first := ProvideChannelService(repo, nil, nil, nil, bus, nil)
-	second := ProvideChannelService(repo, nil, nil, nil, bus, nil)
+	first := ProvideChannelService(repo, nil, nil, nil, bus, nil, nil)
+	second := ProvideChannelService(repo, nil, nil, nil, bus, nil, nil)
 	t.Cleanup(first.Stop)
 	t.Cleanup(second.Stop)
 	old, err := second.LoadCache(context.Background())

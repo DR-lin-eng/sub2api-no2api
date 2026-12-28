@@ -87,7 +87,7 @@
           <!-- Left: Model ID + Copy + Capabilities + Platforms -->
           <div class="min-w-0 flex-1 space-y-1.5">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-mono text-sm font-semibold text-gray-900 dark:text-white">
+              <span class="break-all font-mono text-sm font-semibold text-gray-900 dark:text-white">
                 {{ entry.name }}
               </span>
               <button
@@ -109,6 +109,12 @@
               </span>
 
               <!-- Capability micro-badges -->
+              <span
+                v-if="entry.supportsVideo && entry.billingMode !== BILLING_MODE_VIDEO"
+                class="rounded-md bg-fuchsia-50 px-1.5 py-0.5 text-[10px] font-semibold text-fuchsia-700 dark:bg-fuchsia-900/30 dark:text-fuchsia-300"
+              >
+                {{ t('modelPlaza.modes.video') }}
+              </span>
               <span
                 v-if="entry.capabilities?.long_context_threshold"
                 class="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 dark:bg-dark-700 dark:text-dark-300"
@@ -217,7 +223,7 @@
           <div class="flex items-center justify-between gap-4 lg:justify-end">
             <div class="text-left lg:text-right">
               <div class="flex items-baseline gap-1.5 font-mono text-sm font-bold text-primary-700 tabular-nums dark:text-primary-300">
-                <span>{{ entry.bestOffer.displayPrice }}</span>
+                <span>{{ offerPrice(entry.bestOffer) }}</span>
                 <span
                   v-if="entry.bestOffer.displayPrice !== '-'"
                   class="font-sans text-[11px] font-medium text-primary-600/80 dark:text-primary-400/80"
@@ -237,7 +243,7 @@
                 <span class="font-sans font-medium text-amber-600 dark:text-amber-400">{{ t('modelPlaza.peak.peakLabel') }}</span>
                 {{ entry.bestOffer.peakDisplayPrice }}
               </div>
-              <div class="text-[11px] text-gray-400 tabular-nums dark:text-dark-400">
+              <div v-if="entry.bestOffer.comparablePrice != null || !entry.supportsVideo" class="text-[11px] text-gray-400 tabular-nums dark:text-dark-400">
                 <template v-if="entry.billingMode === BILLING_MODE_TOKEN">
                   {{ t('modelPlaza.table.input') }} / {{ t('modelPlaza.table.output') }} {{ t('modelPlaza.table.unitPerMillion') }}
                   <template v-if="officialCompactText(entry)">
@@ -380,7 +386,10 @@
 
                   <!-- Paid Price -->
                   <td class="px-3 py-2.5 font-mono font-semibold text-gray-900 dark:text-gray-100">
-                    <div>{{ offer.displayPrice }}</div>
+                    <div>{{ offerPrice(offer) }}</div>
+                    <span v-if="offer.billingMode === BILLING_MODE_TOKEN && entry.billingMode !== BILLING_MODE_TOKEN && offer.comparablePrice != null" class="font-sans text-[11px] text-gray-500 dark:text-dark-300">
+                      {{ t('modelPlaza.table.input') }} / {{ t('modelPlaza.table.output') }} {{ t('modelPlaza.table.unitPerMillion') }}
+                    </span>
                     <div
                       v-if="offer.hasPeakOffPeak && offer.offPeakDisplayPrice && offer.peakDisplayPrice"
                       data-testid="plaza-offer-valley-peak-price"
@@ -546,6 +555,8 @@ import {
   MIN_PRICE_DECIMALS,
   PER_MILLION,
   sortModelCatalog,
+  supportsVideo,
+  type CatalogGroupOffer,
   type CatalogSortMode,
   type CatalogVendor,
   type ModelCatalogEntry
@@ -715,6 +726,12 @@ function toggleExpand(key: string) {
     next.add(key)
   }
   expandedKeys.value = next
+}
+
+function offerPrice(offer: CatalogGroupOffer): string {
+  return supportsVideo(offer.model) && offer.comparablePrice == null
+    ? t('modelPlaza.detail.noQuote')
+    : offer.displayPrice
 }
 
 function billingModeLabel(mode: BillingMode): string {

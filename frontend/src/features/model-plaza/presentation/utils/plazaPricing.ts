@@ -73,6 +73,7 @@ export interface ModelCatalogEntry {
   key: string
   name: string
   vendor: CatalogVendor
+  supportsVideo: boolean
   billingMode: BillingMode
   platforms: string[]
   capabilities: PlazaModelCapabilities | null
@@ -113,6 +114,17 @@ export function modelBillingMode(model: PlazaModel): BillingMode {
   return (model.pricing?.billing_mode || BILLING_MODE_TOKEN) as BillingMode
 }
 
+export function supportsVideo(model: PlazaModel): boolean {
+  return model.supports_video === true || modelBillingMode(model) === BILLING_MODE_VIDEO
+}
+
+export function matchesPlazaMode(model: PlazaModel, mode: 'all' | BillingMode): boolean {
+  if (mode === 'all') return true
+  if (mode === BILLING_MODE_VIDEO) return supportsVideo(model)
+  if (supportsVideo(model) && !model.pricing) return false
+  return modelBillingMode(model) === mode
+}
+
 export function effectiveModelRate(
   group: ModelPlazaGroup,
   model: PlazaModel,
@@ -129,7 +141,10 @@ export function effectiveModelRate(
   peakSchedule: PeakOffPeakSchedule
 } {
   const mode = modelBillingMode(model)
-  const peakSchedule = resolvePeakOffPeakSchedule(group, model, options, weekdaysOnlyLabel)
+  const independentVideo = supportsVideo(model) && group.video_rate_independent === true
+  const peakSchedule = resolvePeakOffPeakSchedule(
+    independentVideo ? { ...group, peak_rate_enabled: false } : group, model, options, weekdaysOnlyLabel
+  )
   if (mode === BILLING_MODE_IMAGE && group.image_rate_independent === true) {
     const rate = Math.max(0, group.image_rate_multiplier ?? 1)
     return {
@@ -143,30 +158,16 @@ export function effectiveModelRate(
       peakSchedule
     }
   }
-  if (mode === BILLING_MODE_VIDEO && group.video_rate_independent === true) {
-    const rate = Math.max(0, group.video_rate_multiplier ?? 1)
-    return {
-      rate,
-      baseRate: rate,
-      offPeakRate: rate,
-      peakRate: rate,
-      isIndependent: true,
-      isPeakActive: false,
-      hasCustomRate: false,
-      peakSchedule
-    }
-  }
-
-  const baseRate = effectiveGroupBaseRate(group)
+  const baseRate = independentVideo ? Math.max(0, group.video_rate_multiplier ?? 1) : effectiveGroupBaseRate(group)
   const appliedFactor = options?.realtimePeak ? peakSchedule.liveFactor : 1
   const hasCustomRate =
-    group.user_rate_multiplier != null && group.user_rate_multiplier !== group.rate_multiplier
+    !independentVideo && group.user_rate_multiplier != null && group.user_rate_multiplier !== group.rate_multiplier
   return {
     rate: roundRate(baseRate * appliedFactor),
     baseRate,
     offPeakRate: roundRate(baseRate * peakSchedule.offPeakFactor),
     peakRate: roundRate(baseRate * peakSchedule.peakFactor),
-    isIndependent: false,
+    isIndependent: independentVideo,
     isPeakActive: peakSchedule.isPeakActiveNow,
     hasCustomRate,
     peakSchedule
@@ -178,7 +179,7 @@ export function inferModelVendor(model: PlazaModel): CatalogVendor {
   const lower = model.name.trim().toLowerCase()
   if (
     mode === BILLING_MODE_IMAGE ||
-    mode === BILLING_MODE_VIDEO ||
+    supportsVideo(model) ||
     lower.includes('image') ||
     lower.includes('dall-e') ||
     lower.includes('imagen') ||
@@ -311,7 +312,6 @@ export function buildModelCatalog(
     {
       name: string
       platforms: Set<string>
-      billingMode: BillingMode
       vendor: CatalogVendor
       officialPricing: PlazaOfficialPricing | null
       offers: CatalogGroupOffer[]
@@ -427,7 +427,6 @@ export function buildModelCatalog(
         bucket = {
           name: model.name,
           platforms: new Set<string>(),
-          billingMode: mode,
           vendor: inferModelVendor(model),
           officialPricing: model.official_pricing ?? null,
           offers: []
@@ -435,6 +434,7 @@ export function buildModelCatalog(
         bucketMap.set(key, bucket)
       }
       bucket.platforms.add(model.platform)
+      if (supportsVideo(model)) bucket.vendor = 'media'
       if (!bucket.officialPricing && model.official_pricing) {
         bucket.officialPricing = model.official_pricing
       }
@@ -450,12 +450,12 @@ export function buildModelCatalog(
 
   const entries: ModelCatalogEntry[] = []
   for (const [key, bucket] of bucketMap.entries()) {
-    // Sort offers: priced first, then by currency (USD before CNY or same-currency ascending),
-    // then comparablePrice ascending, then effectiveRate ascending, then group name.
+    // Keep like units together. A per-second price cannot undercut a token quote.
     bucket.offers.sort((a, b) => {
       const aPriced = a.comparablePrice != null
       const bPriced = b.comparablePrice != null
       if (aPriced !== bPriced) return aPriced ? -1 : 1
+      if (a.billingMode !== b.billingMode) return a.billingMode.localeCompare(b.billingMode)
       if (a.currency === b.currency && a.comparablePrice != null && b.comparablePrice != null) {
         if (Math.abs(a.comparablePrice - b.comparablePrice) > 1e-9) {
           return a.comparablePrice - b.comparablePrice
@@ -467,19 +467,15 @@ export function buildModelCatalog(
       return a.group.name.localeCompare(b.group.name)
     })
 
-    // Mark lowest offer per currency (so mixed CNY/USD models clearly highlight best in each currency)
+    // Only compare prices expressed in the same unit and currency.
     const lowestMarked = new Set<string>()
     for (const offer of bucket.offers) {
-      const curKey = offer.currency || 'USD'
+      const curKey = `${offer.billingMode}:${offer.currency || 'USD'}`
       if (offer.comparablePrice != null && !lowestMarked.has(curKey)) {
         offer.isLowest = true
         lowestMarked.add(curKey)
       }
     }
-    if (lowestMarked.size === 0 && bucket.offers.length > 0) {
-      bucket.offers[0].isLowest = true
-    }
-
     const bestOffer = bucket.offers[0]
     const minRate = Math.min(...bucket.offers.map((o) => o.effectiveRate))
     const uniqueGroupIds = new Set(bucket.offers.map((o) => o.group.id))
@@ -490,7 +486,8 @@ export function buildModelCatalog(
       key,
       name: bucket.name,
       vendor: bucket.vendor,
-      billingMode: bucket.billingMode,
+      supportsVideo: bucket.offers.some((offer) => supportsVideo(offer.model)),
+      billingMode: bestOffer.billingMode,
       platforms: [...bucket.platforms].sort(),
       capabilities: capabilitiesMap?.[key] ?? null,
       officialPricing: bucket.officialPricing,

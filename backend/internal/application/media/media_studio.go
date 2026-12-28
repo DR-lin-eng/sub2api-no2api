@@ -848,7 +848,7 @@ func (s *MediaStudioService) classifyGroupModels(
 			continue
 		}
 
-		if native[model] != "" || isBuiltInMediaStudioVideoModel(model) {
+		if native[model] != "" || appcatalog.IsBuiltInVideoModel(model) {
 			if mediaStudioPlatformSupportsVideo(group.Platform) {
 				byModality["video"] = append(byModality["video"], model)
 			}
@@ -903,14 +903,6 @@ func mediaStudioPlatformSupportsVideo(platform string) bool {
 
 func mediaStudioPlatformSupportsChat(platform string) bool {
 	return !domain.IsMultimodal(platform) && platform != domain.PlatformTypeSafe
-}
-
-func isBuiltInMediaStudioVideoModel(model string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(model))
-	return strings.HasPrefix(normalized, "grok-imagine-video") ||
-		strings.HasPrefix(normalized, "seedance") ||
-		strings.HasPrefix(normalized, "dreamina-seedance") ||
-		strings.Contains(normalized, "seedance")
 }
 
 func isBuiltInMediaStudioImageModel(model string) bool {
