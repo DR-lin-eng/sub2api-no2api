@@ -8,11 +8,15 @@ OpenAI OAuth 模型请求在发送时通知后台额度同步服务：active 账
 
 模型广场可选的被动健康度由后台读取既有网关日志。HTTP 健康接口从内存读取快照，按价目表的分组权限和模型目录裁剪。见 [模型广场健康度审查](reviews/model-plaza-health-20261204/README.md)。
 
+`GET /api/v1/model-plaza` 按活跃分组汇总渠道配置。专属组可从本组可调度的多模态账号和有媒体资格的 Grok 账号补充视频模型。多模态候选沿用账号映射公开名、已保存目录或官方方舟区域预设，遵守分组白名单、展示列表和渠道限制。公开组自动汇总仍由 `model_plaza_auto_public_models` 控制。视频能力通过每个分组模型的 `supports_video` 传递，价格单位沿用 `pricing.billing_mode`。同一别名的候选账号对应不同 Seedance 版本时不推测默认价。共享目录快照按请求裁剪，授权或有效订阅只对当前用户生效，登录响应使用 `private, no-store`。见[视频模型筛选](../docs-site/guide/models.md#查找专属视频模型)。
+
 网关在组合模型改写、调度和计费之前检查重复请求字段；Responses WebSocket 首帧和后续客户端帧共用读取校验。参见[协议和升级边界](UPSTREAM_SYNC_20261120.md)。
 
 网关实现入口在 `application/gateway`；`scheduler` 提供相同的账号快照、并发槽位和限流对象，`openaiws` 管理连接池与租约。入口转发和逐轮编排通过这些消费接口协作；用量继续交给 `billing` 的持久、幂等结算。OAuth 同步与定时刷新分别由 `upstream` 和 `tokenrefresh` 拥有；依赖装配保留原启动顺序。
 
 Anthropic 非流式转发在 `gateway.non_stream_client_disconnect_timeout` 大于零时保留已发出的上游请求和并发名额，断开后继续等待用量，直到转发结束或超时。取消后的新尝试仍受原请求取消约束。Chat SSE 的空闲超时只计算读取上游的等待时间。Responses、Chat 和 Messages 的流内错误用原始错误字段判断临时停调，已输出内容后不拼接其他账号的响应。压缩请求的模型回退同时检查当前账号的映射、错误状态、用量和输出边界。参见[复审与升级说明](reviews/upstream-sync-20261217/README.md)。
+
+[管理员视频生成测试](CUSTOM_MODELS_AND_MEDIA.md#管理员视频生成测试)通过独立管理路由提交。账号服务先验证绑定关系与规则，再持久化测试编号，最后向固定供应商发送一次创建请求。查询和取片按管理员、原账号和回执校验。默认连接检查与定时巡检不会进入生成路径。
 
 ## API Key 模型请求
 

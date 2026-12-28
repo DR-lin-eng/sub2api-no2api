@@ -12,6 +12,7 @@ import {
 } from '../data/datasources/modelPlazaDatasource'
 import {
   buildModelCatalog,
+  matchesPlazaMode,
   isPeakRateActiveNow
 } from '../presentation/utils/plazaPricing'
 
@@ -80,6 +81,41 @@ function makeGroup(id: number, name: string, platform: string, rate: number, mod
 }
 
 describe('plazaPricing & compact hydration', () => {
+  it('keeps video capabilities per offer without changing token or request prices', () => {
+    const token = makeModel('clip', 'multimodal', 0, 70e-6, { supports_video: true, currency: 'CNY' })
+    const request = makeModel('film', 'multimodal', 0, 0, {
+      supports_video: true,
+      pricing: { ...token.pricing!, billing_mode: 'per_request', per_request_price: 4 }
+    })
+    const seconds = makeModel('legacy', 'multimodal', 0, 0, {
+      pricing: { ...token.pricing!, billing_mode: 'video', per_request_price: 0.4 }
+    })
+    const other = makeModel('clip', 'openai')
+    const group = makeGroup(7, 'Studio', 'multimodal', 2, [token, request, seconds], {
+      video_rate_independent: true, video_rate_multiplier: 0.5, user_rate_multiplier: 0.1,
+      peak_rate_enabled: true, peak_rate_multiplier: 3, peak_start: '00:00', peak_end: '23:59'
+    })
+    const entries = buildModelCatalog([makeGroup(8, 'Other', 'openai', 1, [other]), group], null, {
+      realtimePeak: true, serverUtcOffset: '+00:00', now: new Date('2026-12-28T12:00:00Z')
+    })
+    const mixed = entries.find(e => e.key === 'clip')!
+    expect(mixed.vendor).toBe('media')
+    expect(mixed.supportsVideo).toBe(true)
+    const offer = mixed.offers.find(o => o.group.id === 7)!
+    expect(offer.displayPrice).toBe('¥0.00 / ¥35.00')
+    expect(offer.hasPeakOffPeak).toBe(false)
+    expect(offer.billingMode).toBe('token')
+    expect(entries.find(e => e.key === 'film')!.bestOffer.displayPrice).toBe('$2.00 /req')
+    expect(entries.find(e => e.key === 'legacy')!.bestOffer.displayPrice).toBe('$0.20 /s')
+    expect([token, request, seconds, other].filter(m => matchesPlazaMode(m, 'video'))).toEqual([token, request, seconds])
+    expect(matchesPlazaMode(token, 'token')).toBe(true)
+    expect(matchesPlazaMode(request, 'per_request')).toBe(true)
+    const unpriced = { ...token, pricing: null }
+    expect(matchesPlazaMode(unpriced, 'video')).toBe(true)
+    expect(matchesPlazaMode(unpriced, 'token')).toBe(false)
+    expect(buildModelCatalog([{ ...group, models: [unpriced] }])[0].bestOffer.isLowest).toBe(false)
+  })
+
   it('hydrates compact official_catalog into models O(1)', () => {
     const raw: ModelPlazaResponse = {
       description: 'hello',
@@ -104,6 +140,20 @@ describe('plazaPricing & compact hydration', () => {
     }
     const hydrated = hydrateModelPlazaResponse(raw)
     expect(hydrated.groups[0].models[0].official_pricing?.input_price).toBe(3e-6)
+  })
+
+  it('compares only like units when a video alias has multiple prices', () => {
+    const token = makeModel('clip', 'multimodal', 0, 7e-6, { supports_video: true })
+    const seconds = makeModel('clip', 'multimodal', 0, 0, {
+      pricing: { ...token.pricing!, billing_mode: 'video', per_request_price: 0.4 }
+    })
+    const [entry] = buildModelCatalog([
+      makeGroup(1, 'Token', 'multimodal', 1, [token]),
+      makeGroup(2, 'Per second', 'multimodal', 1, [seconds]),
+      makeGroup(3, 'Per second lower', 'multimodal', 0.5, [seconds])
+    ])
+    expect(entry.offers.filter(o => o.isLowest).map(o => o.group.id)).toEqual([1, 3])
+    expect(entry.billingMode).toBe(entry.bestOffer.billingMode)
   })
 
   it('deduplicates same-name models across 20 groups and ranks cheapest offer first', () => {
@@ -252,6 +302,39 @@ describe('ModelPlazaContent dual workbench & URL sync', () => {
     await flushPromises()
     return { wrapper, router }
   }
+
+  it('shows exclusive video aliases in the media tab and both workbench filters', async () => {
+    const { wrapper } = await mountPlaza('/model-plaza?exclusive=1&mode=video&vendor=media&rate=lte05')
+    const movie = makeModel('movie', 'multimodal', 0, 70e-6, { supports_video: true, currency: 'CNY' })
+    const poster = makeModel('poster', 'multimodal')
+    const group = makeGroup(7, 'VIP studio', 'multimodal', 1.2, [movie, poster], {
+      is_exclusive: true, video_rate_independent: true, video_rate_multiplier: 0.5
+    })
+    await wrapper.setProps({ response: { description: '', groups: [group] } })
+    const row = wrapper.get('[data-testid="plaza-catalog-row"]')
+    expect(row.text()).toContain('movie')
+    expect(row.text()).toContain('modelPlaza.modes.video')
+    expect(row.text()).toContain('¥35.00')
+    expect(wrapper.text()).not.toContain('poster')
+    await wrapper.get('[data-testid="plaza-catalog-expand-movie"]').trigger('click')
+    await wrapper.get('[data-testid="plaza-offer-create-key"]').trigger('click')
+    expect(document.body.querySelector('pre code')?.textContent).toContain('/v1/videos/generations')
+    expect(document.body.querySelector('pre code')?.textContent).toContain('"model": "movie"')
+    wrapper.unmount()
+
+    const { wrapper: workbench } = await mountPlaza('/model-plaza?view=groups&group=7')
+    await workbench.setProps({ response: { description: '', groups: [group] } })
+    await flushPromises()
+    const pane = workbench.get('[data-testid="plaza-group-detail-pane"]')
+    expect(pane.text()).toContain('poster')
+    await pane.findAll('button').find(btn => btn.text() === 'modelPlaza.modes.video')!.trigger('click')
+    expect(pane.text()).not.toContain('poster')
+    expect(pane.text()).toContain('movie')
+    expect(pane.text()).toContain('¥35.00')
+    expect(pane.text()).toContain('0.5x')
+    expect(pane.text()).not.toContain('modelPlaza.table.perVideo')
+    workbench.unmount()
+  })
 
   it('defaults to deduplicated model catalog, expands offers, and sanitizes markdown description', async () => {
     const { wrapper } = await mountPlaza()

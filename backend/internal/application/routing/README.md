@@ -13,3 +13,5 @@ ProviderSet 保留原构造和订阅时机。独立测试可检查包内缓存�
 验证：在 backend 执行 `go test -race -tags=unit ./internal/application/routing/...`。
 
 `channel_model_listing.go` 提供同一份渠道与组合路由快照上的目录判断。网关按请求准备账号声明并过滤最终目录，实际调用仍执行调度和计费检查。
+
+`channel_plaza_media.go` 从可调度账号、渠道及分组配置生成模型广场的视频条目。账号映射目标和上游目录仅在构建时使用。分组授权由 HTTP 层按请求裁剪，视频能力随分组内的具体条目返回。

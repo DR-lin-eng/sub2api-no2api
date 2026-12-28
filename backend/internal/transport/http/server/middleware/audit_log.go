@@ -111,29 +111,31 @@ func truncateAuditExtraString(value string, limit int) string {
 
 // auditSensitiveReads 需要审计的敏感 GET 读取（method+FullPath → 动作名）。
 var auditSensitiveReads = map[string]string{
-	"GET /api/v1/admin/migration-console/jobs/:id/report": "admin.migration.download_report",
-	"GET /api/v1/admin/accounts/data":                     "admin.accounts.export",
-	"GET /api/v1/admin/proxies/data":                      "admin.proxies.export",
-	"GET /api/v1/admin/redeem-codes/export":               "admin.redeem_codes.export",
-	"GET /api/v1/admin/backups/:id/download-url":          "admin.backups.download",
-	"GET /api/v1/admin/settings/admin-api-key":            "admin.admin_api_key.read",
-	"GET /api/v1/admin/settings/admin-api-keys":           "admin.admin_api_keys.read",
-	"GET /api/v1/admin/users/:id/api-keys":                "admin.users.api_keys.read",
-	"GET /api/v1/admin/groups/:id/api-keys":               "admin.groups.api_keys.read",
-	"GET /api/v1/admin/account-quality/degraded-accounts": "admin.account_quality.degraded_accounts.read",
-	"GET /api/v1/admin/backups/s3-config":                 "admin.backups.s3_config.read",
-	"GET /api/v1/admin/data-management/s3/config":         "admin.data_management.s3_config.read",
-	"GET /api/v1/admin/chat/conversations":                "admin.chat.conversations.read",
-	"GET /api/v1/admin/chat/unread-count":                 "admin.chat.unread_count.read",
-	"GET /api/v1/admin/chat/image-library":                "admin.chat.image_library.read",
-	"GET /api/v1/admin/chat/stickers":                     "admin.chat.stickers.read",
-	"GET /api/v1/admin/chat/assets/:id":                   "admin.chat.assets.read",
-	"GET /api/v1/admin/chat/conversations/:id/messages":   "admin.chat.messages.read",
-	"GET /api/v1/admin/chat/quick-replies":                "admin.chat.quick_replies.read",
+	"GET /api/v1/admin/accounts/:id/video-test/:test_id/content": "admin.accounts.video_test.download",
+	"GET /api/v1/admin/migration-console/jobs/:id/report":        "admin.migration.download_report",
+	"GET /api/v1/admin/accounts/data":                            "admin.accounts.export",
+	"GET /api/v1/admin/proxies/data":                             "admin.proxies.export",
+	"GET /api/v1/admin/redeem-codes/export":                      "admin.redeem_codes.export",
+	"GET /api/v1/admin/backups/:id/download-url":                 "admin.backups.download",
+	"GET /api/v1/admin/settings/admin-api-key":                   "admin.admin_api_key.read",
+	"GET /api/v1/admin/settings/admin-api-keys":                  "admin.admin_api_keys.read",
+	"GET /api/v1/admin/users/:id/api-keys":                       "admin.users.api_keys.read",
+	"GET /api/v1/admin/groups/:id/api-keys":                      "admin.groups.api_keys.read",
+	"GET /api/v1/admin/account-quality/degraded-accounts":        "admin.account_quality.degraded_accounts.read",
+	"GET /api/v1/admin/backups/s3-config":                        "admin.backups.s3_config.read",
+	"GET /api/v1/admin/data-management/s3/config":                "admin.data_management.s3_config.read",
+	"GET /api/v1/admin/chat/conversations":                       "admin.chat.conversations.read",
+	"GET /api/v1/admin/chat/unread-count":                        "admin.chat.unread_count.read",
+	"GET /api/v1/admin/chat/image-library":                       "admin.chat.image_library.read",
+	"GET /api/v1/admin/chat/stickers":                            "admin.chat.stickers.read",
+	"GET /api/v1/admin/chat/assets/:id":                          "admin.chat.assets.read",
+	"GET /api/v1/admin/chat/conversations/:id/messages":          "admin.chat.messages.read",
+	"GET /api/v1/admin/chat/quick-replies":                       "admin.chat.quick_replies.read",
 }
 
 // auditActionOverrides 变更类请求的动作名精确映射（未命中时自动推导）。
 var auditActionOverrides = map[string]string{
+	"POST /api/v1/admin/accounts/:id/video-test":              "admin.accounts.video_test",
 	"POST /api/v1/auth/login":                                 appauditlog.AuditActionLogin,
 	"POST /api/v1/auth/login/2fa":                             appauditlog.AuditActionLogin2FA,
 	"POST /api/v1/auth/passkey/login/finish":                  appauditlog.AuditActionLogin,
@@ -168,6 +170,7 @@ var auditActionOverrides = map[string]string{
 // binary-upload routes. These bodies either cannot be made safe by key-level
 // redaction or should not be duplicated into the audit store at all.
 var auditBodyOmittedRoutes = map[string]struct{}{
+	"POST /api/v1/admin/accounts/:id/video-test":                  {},
 	"PUT /api/v1/admin/settings/notifications":                    {},
 	"POST /api/v1/admin/settings/notifications/test":              {},
 	"POST /api/v1/admin/migration-console/jobs":                   {},

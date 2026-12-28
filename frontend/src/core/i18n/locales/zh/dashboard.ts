@@ -911,7 +911,7 @@ export default {
       filters: '筛选',
       filterTitle: '高级筛选',
       resetFilters: '重置筛选',
-      billingModeLabel: '计费模式',
+      billingModeLabel: '模型类型与计费方式',
       onlyExclusive: '仅看专属分组',
       onlySubscription: '仅看订阅分组',
       onlyHealthy: '仅看健康',
@@ -992,6 +992,8 @@ export default {
       loginToCreateKey: '登录后创建绑定此分组的 Key',
       createKeyHint: '跳转后将自动为您预选该分组，无需手动查找。',
       stepSnippet: '客户端接入示例',
+      videoPrompt: '夕阳下，镜头缓缓靠近海边的灯塔',
+      videoHint: '请按模型要求调整时长、分辨率和参考素材。执行示例会提交视频生成任务，可能产生费用。',
       shortAction: '接入',
       healthAlertTitle: '当前分组状态异常或存在波动',
       healthAlertDesc: '建议切换至同模型的健康分组以获得更稳定的响应。',
@@ -1032,6 +1034,7 @@ export default {
     },
     detail: {
       noModels: '该分组暂未配置模型',
+      noQuote: '暂无报价',
       noPricing: '未配置定价',
       peakNote: '高峰时段 {window} 计费倍率 ×{multiplier}'
     },

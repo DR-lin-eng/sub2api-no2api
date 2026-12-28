@@ -233,3 +233,10 @@ func TestOllamaCloudUsageSessionRouteOmitsAuditBody(t *testing.T) {
 	require.Equal(t, "<sensitive body omitted>", logs[0].RequestBody)
 	require.NotContains(t, logs[0].RequestBody, "audit-canary")
 }
+
+func TestAccountVideoTestAuditOmitsReferencesAndPrompt(t *testing.T) {
+	const route = "POST /api/v1/admin/accounts/:id/video-test"
+	require.Equal(t, "admin.accounts.video_test", auditActionOverrides[route])
+	require.Contains(t, auditBodyOmittedRoutes, route)
+	require.Equal(t, "admin.accounts.video_test.download", auditSensitiveReads["GET /api/v1/admin/accounts/:id/video-test/:test_id/content"])
+}

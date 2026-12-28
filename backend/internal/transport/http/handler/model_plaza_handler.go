@@ -25,7 +25,7 @@ import (
 // 广场路由挂 OptionalJWT 中间件：匿名可访问（除非 require_auth 开启），带 token 则
 // 识别用户。可见性规则（橱窗语义，与「可用渠道」的可绑定语义不同）：
 //   - 匿名：仅非专属分组（订阅型照常展示）；
-//   - 登录：非专属分组 + user_allowed_groups 授权的专属分组（不检查订阅有效性）。
+//   - 登录：专属分组需要显式授权或有效订阅，限制公开分组的用户也按授权裁剪公开分组。
 type ModelPlazaHandler struct {
 	channelService *approuting.ChannelService
 	gatewayService *gatewaycore.GatewayService
@@ -74,6 +74,7 @@ type modelPlazaCapabilities struct {
 type modelPlazaModel struct {
 	Name            string                     `json:"name"`
 	Platform        string                     `json:"platform"`
+	SupportsVideo   bool                       `json:"supports_video,omitempty"`
 	Pricing         *userSupportedModelPricing `json:"pricing"`
 	OfficialPricing *modelPlazaOfficialPricing `json:"official_pricing"`
 	Currency        string                     `json:"currency,omitempty"`
@@ -82,10 +83,11 @@ type modelPlazaModel struct {
 // compactModelPlazaModel 紧凑模式的模型条目：省略重复的 official_pricing，
 // 由顶层 official_catalog 按 lowercase(name) O(1) 查表还原。
 type compactModelPlazaModel struct {
-	Name     string                     `json:"name"`
-	Platform string                     `json:"platform"`
-	Pricing  *userSupportedModelPricing `json:"pricing"`
-	Currency string                     `json:"currency,omitempty"`
+	Name          string                     `json:"name"`
+	Platform      string                     `json:"platform"`
+	SupportsVideo bool                       `json:"supports_video,omitempty"`
+	Pricing       *userSupportedModelPricing `json:"pricing"`
+	Currency      string                     `json:"currency,omitempty"`
 }
 
 // modelPlazaGroup 广场分组条目（白名单字段）。
@@ -370,10 +372,11 @@ func buildCompactModelPlazaResponse(
 				}
 			}
 			models = append(models, compactModelPlazaModel{
-				Name:     m.Name,
-				Platform: m.Platform,
-				Pricing:  toUserPricing(m.Pricing),
-				Currency: m.Currency,
+				Name:          m.Name,
+				Platform:      m.Platform,
+				SupportsVideo: m.SupportsVideo,
+				Pricing:       toUserPricing(m.Pricing),
+				Currency:      m.Currency,
 			})
 		}
 
@@ -446,6 +449,7 @@ func toModelPlazaGroupDTO(g *approuting.PlazaGroup, userRates map[int64]float64)
 		models = append(models, modelPlazaModel{
 			Name:            m.Name,
 			Platform:        m.Platform,
+			SupportsVideo:   m.SupportsVideo,
 			Pricing:         toUserPricing(m.Pricing),
 			OfficialPricing: toModelPlazaOfficialPricing(m.OfficialPricing),
 			Currency:        m.Currency,

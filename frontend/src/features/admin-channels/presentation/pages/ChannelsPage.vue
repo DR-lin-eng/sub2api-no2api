@@ -105,6 +105,14 @@
                 <Icon name="edit" size="sm" />
                 <span class="text-xs">{{ t('common.edit', 'Edit') }}</span>
               </button>
+              <button v-if="canTestVideo(row)"
+                type="button"
+                data-testid="channel-video-test-open"
+                class="flex flex-col items-center gap-0.5 whitespace-nowrap rounded-lg p-1.5 text-gray-500 hover:bg-primary-50 hover:text-primary-700 dark:hover:bg-dark-700"
+                @click="testingVideoChannel = row"
+              >
+                <Icon name="play" size="sm" /><span class="text-xs">{{ t('admin.channels.videoRules.test') }}</span>
+              </button>
               <button
                 @click="handleDelete(row)"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
@@ -137,6 +145,8 @@
         />
       </template>
     </TablePageLayout>
+
+    <ChannelVideoTestDialog v-if="testingVideoChannel" :channel="testingVideoChannel" :show="true" @close="testingVideoChannel = null" />
 
     <BaseDialog
       :show="showDialog"
@@ -447,6 +457,7 @@ import ModelProviderPicker from '@/common/widgets/forms/ModelProviderPicker.vue'
 import ChannelProviderSettings from '../widgets/ChannelProviderSettings.vue'
 import { videoRuleIssue } from '../channelVideoRules'
 import ChannelModelSettings from '../widgets/ChannelModelSettings.vue'
+import ChannelVideoTestDialog from '../widgets/ChannelVideoTestDialog.vue'
 import type { AdminGroup, GroupPlatform } from '@/types'
 import type { Column } from '@/common/types/uiTypes'
 import { platformTextClass } from '@/core/utils/platformColors'
@@ -541,6 +552,24 @@ const pickerMode = ref<'add' | 'replace' | null>(null)
 const activePlatform = ref<ChannelPlatform | null>(null)
 
 // Groups
+const testingVideoChannel = ref<Channel | null>(null)
+const videoGroupIds = ref(new Set<number>())
+function canTestVideo(channel: Channel) {
+  return channel.status === 'active' && channel.group_ids?.some(id => videoGroupIds.value.has(id))
+}
+
+async function loadVideoGroupIds(ctrl: AbortController) {
+  try {
+    const groups = await getAllAdminGroups()
+    if (ctrl.signal.aborted || abortController !== ctrl) return
+    videoGroupIds.value = new Set(groups
+      .filter(group => group.platform === 'multimodal' || group.platform === 'composite')
+      .map(group => group.id))
+  } catch {
+    // Original channel list and edit controls remain available if group discovery fails.
+    if (!ctrl.signal.aborted && abortController === ctrl) videoGroupIds.value = new Set()
+  }
+}
 const allGroups = ref<AdminGroup[]>([])
 const choicesState = ref<'loading' | 'ready' | 'error'>('loading')
 
@@ -807,6 +836,9 @@ async function loadChannels() {
     if (ctrl.signal.aborted || abortController !== ctrl) return
     channels.value = response.items || []
     pagination.total = response.total
+    if (channels.value.some(row => row.status === 'active' && row.group_ids?.length)) {
+      await loadVideoGroupIds(ctrl)
+    }
   } catch (error: unknown) {
     const e = error as { name?: string; code?: string }
     if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return

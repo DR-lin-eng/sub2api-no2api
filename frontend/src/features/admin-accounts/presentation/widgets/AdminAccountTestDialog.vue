@@ -1,8 +1,8 @@
 <template>
   <BaseDialog
     :show="show"
-    :title="t('admin.accounts.testAccountConnection')"
-    width="normal"
+    :title="videoGeneration ? t('admin.accounts.videoGeneration.title') : t('admin.accounts.testAccountConnection')"
+    :width="videoGeneration ? 'medium' : 'normal'"
     @close="handleClose"
   >
     <div class="space-y-4">
@@ -41,6 +41,12 @@
         </span>
       </div>
 
+      <div v-if="mediaProbe" class="flex gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700" role="tablist">
+        <button type="button" role="tab" :aria-selected="!videoGeneration" :disabled="status === 'connecting'" class="flex-1 rounded-md px-3 py-2 text-sm" :class="!videoGeneration ? 'bg-white shadow-sm dark:bg-dark-600' : ''" @click="videoGeneration = false">{{ t('admin.accounts.videoGeneration.connection') }}</button>
+        <button type="button" role="tab" :aria-selected="videoGeneration" :disabled="status === 'connecting'" class="flex-1 rounded-md px-3 py-2 text-sm" :class="videoGeneration ? 'bg-white shadow-sm dark:bg-dark-600' : ''" data-testid="video-generation-tab" @click="videoGeneration = true">{{ t('admin.accounts.videoGeneration.title') }}</button>
+      </div>
+      <AccountVideoTestPanel v-if="show && mediaProbe && videoGeneration && account" :key="account.id" :account-id="account.id" />
+      <template v-if="!videoGeneration">
       <p v-if="mediaProbe" class="input-hint" data-testid="media-probe-hint">
         {{ mediaProtocolFromCredentials(account?.credentials) === 'ark' ? t('admin.accounts.multimodal.probeArk') : mediaProtocolFromCredentials(account?.credentials) === 'third_party_video' ? t('admin.accounts.multimodal.videoTestHint') : t('admin.accounts.multimodal.probeRelay') }}
       </p>
@@ -207,6 +213,7 @@
           }}
         </span>
       </div>
+      </template>
     </div>
 
     <template #footer>
@@ -218,7 +225,7 @@
           {{ t('common.close') }}
         </button>
         <button
-          v-if="!supportsVideoTest"
+          v-if="!supportsVideoTest && !videoGeneration"
           @click="startTest"
           :disabled="testDisabled"
           :class="[
@@ -261,6 +268,7 @@ import { computed, ref, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mediaProtocolFromCredentials } from '../seedance'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
+import AccountVideoTestPanel from './AccountVideoTestPanel.vue'
 import Select from '@/common/widgets/forms/Select.vue'
 import TextArea from '@/common/widgets/forms/TextArea.vue'
 import GPTImageOutputFields from '@/common/widgets/forms/GPTImageOutputFields.vue'
@@ -351,6 +359,7 @@ const supportsOpenAIImageTest = computed(() => {
 })
 
 const supportsImageTest = computed(() => supportsGeminiImageTest.value || supportsOpenAIImageTest.value)
+const videoGeneration = ref(false)
 const mediaProbe = computed(() => props.account?.platform === 'multimodal')
 const supportsVideoTest = computed(() => !mediaProbe.value && isMediaStudioVideoModel(selectedModelId.value))
 const testDisabled = computed(() => status.value === 'connecting' || (!mediaProbe.value && !selectedModelId.value))
@@ -417,6 +426,7 @@ watch(
   () => props.show,
   async (newVal, oldVal) => {
     if (newVal && props.account) {
+      videoGeneration.value = false
       testPrompt.value = ''
       testMode.value = 'default'
       resetState()
@@ -459,7 +469,7 @@ const scrollToBottom = async () => {
 }
 
 const startTest = async () => {
-  if (supportsVideoTest.value || !props.account || testDisabled.value) return
+  if (videoGeneration.value || supportsVideoTest.value || !props.account || testDisabled.value) return
 
   resetState()
   status.value = 'connecting'

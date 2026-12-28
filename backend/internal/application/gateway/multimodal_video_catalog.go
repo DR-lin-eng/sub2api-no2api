@@ -170,7 +170,7 @@ func (s *VideoSources) addVideoRules(public, target string, snapshot *modelcatal
 	if s.models == nil {
 		s.models = make(map[string]mediaprotocol.ThirdPartyVideoRules)
 	}
-	r := mediaAccountRules(public, target, snapshot)
+	r := VideoRulesFromSnapshot(public, target, snapshot)
 	if other, exists := s.models[public]; exists && other != r {
 		// Studio cannot know which account will receive a task. Intersect
 		// mandatory inputs, maxima and tiers without inventing a price.
@@ -196,7 +196,9 @@ func (s *VideoSources) addVideoRules(public, target string, snapshot *modelcatal
 	s.models[public] = r
 }
 
-func mediaAccountRules(public, target string, snapshot *modelcatalog.Snapshot) mediaprotocol.ThirdPartyVideoRules {
+// VideoRulesFromSnapshot applies explicit input modalities without decoding
+// the account's entire persisted catalog for every entry in a model picker.
+func VideoRulesFromSnapshot(public, target string, snapshot *modelcatalog.Snapshot) mediaprotocol.ThirdPartyVideoRules {
 	r := mediaprotocol.ThirdPartyVideoModelRules(public, target)
 	var modes []string
 	if snapshot == nil || json.Unmarshal(snapshot.Models[target]["input_modalities"], &modes) != nil || modes == nil {
@@ -223,7 +225,7 @@ func mediaAccountRules(public, target string, snapshot *modelcatalog.Snapshot) m
 
 // ThirdPartyVideoAccountRules uses the same mapped ID as the encoder.
 func ThirdPartyVideoAccountRules(account *domain.Account, public string) mediaprotocol.ThirdPartyVideoRules {
-	return mediaAccountRules(public, account.GetMappedModel(public), modelcatalog.ReadSnapshot(account.Extra))
+	return VideoRulesFromSnapshot(public, account.GetMappedModel(public), modelcatalog.ReadSnapshot(account.Extra))
 }
 
 // StudioVideoTargets resolves a list with one route snapshot and at most

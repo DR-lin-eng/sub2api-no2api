@@ -191,6 +191,9 @@
               </div>
             </div>
 
+            <p v-if="video" class="text-xs leading-5 text-gray-500 dark:text-dark-300">
+              {{ t('modelPlaza.quickConnect.videoHint') }}
+            </p>
             <div class="relative overflow-hidden rounded-xl border border-gray-200 bg-gray-950 text-gray-100 dark:border-dark-700">
               <div class="flex items-center justify-between border-b border-gray-800 px-3.5 py-2 text-[11px] text-gray-400">
                 <span class="font-mono">{{ activeSnippetMeta }}</span>
@@ -230,6 +233,7 @@ import type {
   PlazaModelHealth
 } from '../../data/datasources/modelPlazaDatasource'
 import { lookupGroupHealth, lookupModelHealth } from '../utils/plazaHealth'
+import { supportsVideo } from '../utils/plazaPricing'
 
 const props = defineProps<{
   show: boolean
@@ -255,10 +259,9 @@ const copied = ref(false)
 
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 
-const effectiveModelName = computed(() => {
-  if (props.model?.name) return props.model.name
-  return props.group?.models?.[0]?.name || ''
-})
+const selectedModel = computed(() => props.model ?? props.group?.models?.[0])
+const effectiveModelName = computed(() => selectedModel.value?.name || '')
+const video = computed(() => !!selectedModel.value && supportsVideo(selectedModel.value))
 
 const currentHealth = computed<PlazaModelHealth | null>(() => {
   if (!props.health || !props.group) return null
@@ -337,18 +340,21 @@ const createKeyRoute = computed(() => {
   }
 })
 
-const snippetTabs: Array<{ id: SnippetTab; label: string }> = [
+const tabs: Array<{ id: SnippetTab; label: string }> = [
   { id: 'curl', label: 'cURL' },
   { id: 'claude_code', label: 'Claude Code' },
   { id: 'codex', label: 'Codex / OpenAI' }
 ]
+const snippetTabs = computed(() => video.value ? tabs.slice(0, 1) : tabs)
 
 watch(
-  () => [props.show, effectivePlatform.value] as const,
-  ([visible, plat]) => {
+  () => [props.show, effectivePlatform.value, video.value] as const,
+  ([visible, plat, isVideo]) => {
     if (!visible) return
     copied.value = false
-    if (plat === 'anthropic') {
+    if (isVideo) {
+      activeTab.value = 'curl'
+    } else if (plat === 'anthropic') {
       activeTab.value = 'claude_code'
     } else if (plat === 'openai') {
       activeTab.value = 'codex'
@@ -359,6 +365,7 @@ watch(
 )
 
 const activeSnippetMeta = computed(() => {
+  if (video.value) return 'POST /v1/videos/generations'
   if (activeTab.value === 'claude_code') return 'Shell · Claude Code'
   if (activeTab.value === 'codex') return 'Shell · OpenAI / Codex'
   return effectivePlatform.value === 'anthropic' ? 'POST /v1/messages' : 'POST /v1/chat/completions'
@@ -367,6 +374,23 @@ const activeSnippetMeta = computed(() => {
 const activeSnippet = computed(() => {
   const modelId = effectiveModelName.value || 'claude-sonnet-4-6'
   const url = baseUrl.value
+
+  if (video.value) {
+    const payload = JSON.stringify({
+      model: modelId,
+      prompt: t('modelPlaza.quickConnect.videoPrompt'),
+      duration: 5,
+      resolution: '720p',
+      aspect_ratio: '16:9'
+    }, null, 2)
+    const quote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`
+    return [
+      `curl ${quote(url + '/v1/videos/generations')} \\`,
+      '  -H "Authorization: Bearer sk-your-api-key" \\',
+      '  -H "Content-Type: application/json" \\',
+      `  -d ${quote(payload)}`
+    ].join('\n')
+  }
 
   if (activeTab.value === 'claude_code') {
     return [

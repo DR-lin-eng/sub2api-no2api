@@ -20,7 +20,7 @@
               <Icon name="copy" size="xs" aria-hidden="true" />
             </button>
             <span
-              v-if="billingMode(m) !== BILLING_MODE_TOKEN"
+              v-if="supportsVideo(m) || billingMode(m) !== BILLING_MODE_TOKEN"
               class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 dark:bg-dark-700 dark:text-dark-300"
             >
               {{ billingModeLabel(m) }}
@@ -54,7 +54,8 @@
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div v-if="billingMode(m) === BILLING_MODE_TOKEN" class="flex flex-col gap-1 font-mono tabular-nums text-gray-800 dark:text-gray-100">
+          <span v-if="supportsVideo(m) && !m.pricing" class="text-gray-500 dark:text-dark-300">{{ t('modelPlaza.detail.noQuote') }}</span>
+          <div v-else-if="billingMode(m) === BILLING_MODE_TOKEN" class="flex flex-col gap-1 font-mono tabular-nums text-gray-800 dark:text-gray-100">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>
                 <span class="font-sans text-[11px] text-gray-400">{{ t('modelPlaza.table.input') }}</span>
@@ -63,6 +64,7 @@
               <span>
                 <span class="font-sans text-[11px] text-gray-400">{{ t('modelPlaza.table.output') }}</span>
                 {{ tokenIntervals(m).length ? paidPerMillionForRate(m, tokenIntervals(m)[0].output_price, rowEffectiveTokenRate(m)) : paidPerMillionForRate(m, m.pricing?.output_price, rowEffectiveTokenRate(m)) }}
+                <span v-if="supportsVideo(m)" class="font-sans text-[11px] text-gray-500 dark:text-dark-300">{{ t('modelPlaza.table.unitPerMillion') }}</span>
               </span>
               <span v-if="hasCachePricing(m)" class="text-[11px] text-gray-500 dark:text-dark-300">
                 {{ t('modelPlaza.table.cacheRead') }} {{ paidPerMillionForRate(m, m.pricing?.cache_read_price, rowEffectiveTokenRate(m)) }}
@@ -240,7 +242,7 @@
                   {{ platformLabel(m.platform) }}
                 </span>
                 <span
-                  v-if="billingMode(m) !== BILLING_MODE_TOKEN"
+                  v-if="supportsVideo(m) || billingMode(m) !== BILLING_MODE_TOKEN"
                   class="rounded-md bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 dark:bg-dark-700/70 dark:text-dark-300"
                 >
                   {{ billingModeLabel(m) }}
@@ -289,7 +291,10 @@
             </td>
 
             <!-- token 计费:输入 / 输出(阶梯内联)/ 缓存(写/读) -->
-            <template v-if="billingMode(m) === BILLING_MODE_TOKEN">
+            <td v-if="supportsVideo(m) && !m.pricing" colspan="3" class="pz-cell px-3 py-2.5 text-gray-500 dark:text-dark-300">
+              {{ t('modelPlaza.detail.noQuote') }}
+            </td>
+            <template v-else-if="billingMode(m) === BILLING_MODE_TOKEN">
               <td class="pz-cell px-3 py-2.5 align-middle font-mono font-semibold text-gray-900 dark:text-gray-50">
                 <template v-if="tokenIntervals(m).length">
                   <div
@@ -489,12 +494,12 @@ import Icon from '@/common/widgets/icons/Icon.vue'
 import PlazaHealthBadge from './PlazaHealthBadge.vue'
 import { useClipboard } from '@/common/composables/useClipboard'
 import { formatScaled } from '@/core/utils/pricing'
+import { modelBillingMode as billingMode, supportsVideo } from '../utils/plazaPricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/core/utils/platformColors'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
-  BILLING_MODE_VIDEO,
-  type BillingMode
+  BILLING_MODE_VIDEO
 } from '@/core/constants/channel'
 import type {
   PlazaHealthSnapshot,
@@ -612,7 +617,7 @@ function roundRate(n: number): number {
 function rowPeakSchedule(m: PlazaModel): PeakOffPeakSchedule {
   return resolvePeakOffPeakSchedule(
     {
-      peak_rate_enabled: props.peakRateEnabled,
+      peak_rate_enabled: props.peakRateEnabled && !usesIndependentMediaRate(m),
       peak_start: props.peakStart,
       peak_end: props.peakEnd,
       peak_rate_multiplier: props.peakRateMultiplier
@@ -627,6 +632,7 @@ function rowPeakSchedule(m: PlazaModel): PeakOffPeakSchedule {
 }
 
 function rowEffectiveTokenRate(m: PlazaModel): number {
+  if (usesIndependentMediaRate(m)) return requestRate(m)
   if (props.realtimePeak) {
     return roundRate(effectiveRate.value * rowPeakSchedule(m).liveFactor)
   }
@@ -634,11 +640,11 @@ function rowEffectiveTokenRate(m: PlazaModel): number {
 }
 
 function rowOffPeakTokenRate(m: PlazaModel): number {
-  return roundRate(effectiveRate.value * rowPeakSchedule(m).offPeakFactor)
+  return roundRate(rowBaseRate(m) * rowPeakSchedule(m).offPeakFactor)
 }
 
 function rowPeakTokenRate(m: PlazaModel): number {
-  return roundRate(effectiveRate.value * rowPeakSchedule(m).peakFactor)
+  return roundRate(rowBaseRate(m) * rowPeakSchedule(m).peakFactor)
 }
 
 function primaryTokenPrice(m: PlazaModel, kind: 'input' | 'output'): number | null | undefined {
@@ -678,12 +684,12 @@ const hasCustomRate = computed(
   () => props.userRateMultiplier != null && props.userRateMultiplier !== props.rateMultiplier
 )
 
-function billingMode(m: PlazaModel): BillingMode {
-  return (m.pricing?.billing_mode || BILLING_MODE_TOKEN) as BillingMode
-}
-
 function billingModeLabel(m: PlazaModel): string {
   if (billingMode(m) === BILLING_MODE_VIDEO) return t('modelPlaza.table.perVideo')
+  if (supportsVideo(m)) {
+    const unit = billingMode(m) === BILLING_MODE_TOKEN ? t('modelPlaza.modes.token') : t('modelPlaza.table.perRequest')
+    return m.pricing ? `${t('modelPlaza.modes.video')} · ${unit}` : t('modelPlaza.modes.video')
+  }
   return billingMode(m) === BILLING_MODE_IMAGE
     ? t('modelPlaza.table.perImage')
     : t('modelPlaza.table.perRequest')
@@ -700,15 +706,21 @@ function paidPerMillionForRate(m: PlazaModel, value: number | null | undefined, 
 
 function usesIndependentMediaRate(m: PlazaModel): boolean {
   return (billingMode(m) === BILLING_MODE_IMAGE && props.imageRateIndependent === true) ||
-    (billingMode(m) === BILLING_MODE_VIDEO && props.videoRateIndependent === true)
+    (supportsVideo(m) && props.videoRateIndependent === true)
+}
+
+function rowBaseRate(m: PlazaModel): number {
+  if (billingMode(m) === BILLING_MODE_IMAGE && props.imageRateIndependent === true) return props.imageRateMultiplier ?? 1
+  if (supportsVideo(m) && props.videoRateIndependent === true) {
+    return Math.max(0, props.videoRateMultiplier ?? 1)
+  }
+  return effectiveRate.value
 }
 
 function requestRate(m: PlazaModel): number {
-  if (billingMode(m) === BILLING_MODE_VIDEO && props.videoRateIndependent === true) {
-    return Math.max(0, props.videoRateMultiplier ?? 1)
-  }
-  return billingMode(m) === BILLING_MODE_IMAGE && props.imageRateIndependent === true
-    ? (props.imageRateMultiplier ?? 1) : effectiveTokenRate.value
+  if (!usesIndependentMediaRate(m)) return effectiveTokenRate.value
+  const factor = props.realtimePeak ? rowPeakSchedule(m).liveFactor : 1
+  return roundRate(rowBaseRate(m) * factor)
 }
 
 /** 按次 / 按图片单价(乘该行生效倍率,不换算 1M)。 */

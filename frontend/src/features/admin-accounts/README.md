@@ -2,6 +2,8 @@
 
 管理账号 feature 负责账号列表、创建/编辑、批量更新、授权和用量展示。
 
+[管理员视频生成测试](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#管理员视频生成测试)由 `AccountVideoTestPanel.vue` 和 `useAccountVideoTest.ts` 管理。账号和渠道入口共用 `accountVideoTestDatasource.ts`。只有确认费用后才创建任务，暂停、重开和下载均复用已有回执。
+
 多模态账号在创建和编辑时复用 `MultimodalProviderFields.vue`。选择[第三方视频供应商](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#第三方视频供应商)后，通过 `/v1/models` 获取模型，连接测试只核对目录。切换新建账号的来源时清理未修改的内置中转模型，保留手动映射。
 
 `AccountsPage.vue` 通过 `useAccountUsageCache.ts` 为列表和检查面板共享用量数据。同一版本和来源复用查询，手动刷新令牌变化时重新获取。缓存和进行中的请求索引各最多 512 项，数据有效期 5 分钟，管理员切换或页面销毁时清理。

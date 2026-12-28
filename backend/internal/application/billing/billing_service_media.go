@@ -160,7 +160,7 @@ func (s *BillingService) getVideoUnitPrice(model string, resolution string, grou
 		}
 	}
 
-	return getDefaultGrokImagineVideoPrice(model, resolution)
+	return DefaultGrokImagineVideoPrice(model, resolution)
 }
 
 // getDefaultImagePrice 获取 LiteLLM 默认图片价格
@@ -255,7 +255,8 @@ func getGrokImagineImageTierPrice(imageSize string, price1K float64, price2K flo
 	}
 }
 
-func getDefaultGrokImagineVideoPrice(model string, resolution string) (float64, bool) {
+// DefaultGrokImagineVideoPrice supplies the same per-second rates to billing and the plaza.
+func DefaultGrokImagineVideoPrice(model string, resolution string) (float64, bool) {
 	model = strings.ToLower(strings.TrimSpace(model))
 	switch {
 	case strings.HasPrefix(model, "grok-imagine-video-1.5"):

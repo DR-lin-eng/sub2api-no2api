@@ -49,6 +49,7 @@ export default {
     // Channel Management
     channels: {
       videoRules: {
+        test: '生成测试',
         title: '视频模型规则', add: '新增规则', newRule: '未填写模型名', copy: '复制规则',
         load: '读取分组模型', loadFailed: '部分分组的模型读取失败，仍可手动输入。', choose: '从当前平台选择模型', configure: '配置所选模型',
         hint: '每个公开模型名独立生效，留空沿用已有设置。规则不会添加模型或更改价格。保存渠道后生效。',
