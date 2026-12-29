@@ -727,6 +727,10 @@ EasyPay 的 `async` 选项通过服务端 `mapi.php` 创建订单，前端接收
 
 卡密读取由显式 `admin.redeem.secrets` 另行授权。管理端对兑换码、用户余额历史和支付订单采用同一脱敏规则；返回明文的导出、生成和创建兑换先验权限再进入幂等缓存。完整管理员可编辑原 scoped/legacy 密钥的权限而不改变集成密钥值，旧版附加权限绑定当前密钥摘要，重新生成不会继承。具体调用见 [Admin API](ADMIN_API.md)。
 
+### OpenAI 账号连接测试
+
+管理端读取单个账号的配置生成测试选项。OpenAI API Key 账号保留已配置的具体模型 ID 和图片别名，即使供应商目录只列文本模型。通配符规则的具体模型可以手输。前端按有效目标显示图片选项，提交公开模型 ID 供后端解析。常规模型映射使用目标模型，自动透传的测试请求使用公开模型 ID。测试结果仍通过 SSE 发送，显式同步供应商目录从独立的原有入口发起。见[上游主线审查](reviews/upstream-sync-20261229/README.md)。
+
 ### 认证人机验证
 
 登录、注册、邮箱验证码、密码找回和 OAuth 待完成注册统一通过 application 的人机验证入口。Turnstile、reCAPTCHA、CAP、Tencent Captcha、Aliyun Captcha 与本地验证码是互斥 provider；一次请求使用同一份设置快照选择 provider 和凭据，脏的多开状态必须失败关闭。旧版本允许的 Turnstile 与本地验证码组合仅保留读取兼容，管理员下一次保存会归一化。

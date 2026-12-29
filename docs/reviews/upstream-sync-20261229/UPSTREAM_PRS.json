@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "project_baseline": "b37ec66dac0cbf283270c7fb793d8fdebb52dc17",
+  "upstream_base": "efc24fdc0bc22376cb0c5652960c4637269155b9",
+  "upstream_head": "920c2868da79c98f035e1a8868cab4f971726c4c",
+  "upstream_commit_count": 4,
+  "upstream_first_parent_count": 2,
+  "upstream_range_diff_sha256": "5d759c40bb0f659aecc3565e95ba6ee5e493371c865e6921815bf67f29ca9621",
+  "range_diff_args": [
+    "--no-ext-diff",
+    "--no-color",
+    "--abbrev=10"
+  ],
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261227/UPSTREAM_PRS.json",
+      "sha256": "d2aefd5acd4d307d8b662d1bc90ab4425cef4f492f6e009f491f57d66900d160"
+    }
+  ],
+  "prerequisite_reopenings": [],
+  "counts": {
+    "adapted-reused": 1,
+    "retained-policy": 1
+  },
+  "entries": [
+    {
+      "pr": 9764,
+      "merge_sha": "9440458c153348ee9e2d71c0092ce9a3903f3fc8",
+      "title": "Merge pull request #9764 from Memorial-coder/fix/9763-openai-apikey-image-models",
+      "diff_sha256": "f2bb1f50839f340abf62797717a72a81a5f9b9f201e0c80f7ce6b54022df7f9e",
+      "files": [
+        "backend/internal/handler/admin/account_handler.go",
+        "backend/internal/handler/admin/account_handler_available_models_test.go",
+        "backend/internal/service/account_test_models_test.go",
+        "backend/internal/service/account_test_service.go",
+        "backend/internal/service/account_test_service_openai_image_test.go",
+        "backend/internal/service/openai_models_list.go",
+        "frontend/src/components/admin/account/AccountTestModal.vue",
+        "frontend/src/components/admin/account/__tests__/AccountTestModal.spec.ts",
+        "frontend/src/components/common/Select.vue",
+        "frontend/src/components/common/__tests__/Select.spec.ts",
+        "frontend/src/i18n/locales/en/admin/accounts.ts",
+        "frontend/src/i18n/locales/zh/admin/accounts.ts"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/accounts/account_test_models.go",
+        "backend/internal/application/accounts/account_test_service.go",
+        "backend/internal/transport/http/handler/admin/account_models.go",
+        "frontend/src/features/admin-accounts/presentation/openAIAccountTestModel.ts",
+        "frontend/src/features/admin-accounts/presentation/widgets/AccountTestDialog.vue",
+        "frontend/src/features/admin-accounts/presentation/widgets/AdminAccountTestDialog.vue",
+        "frontend/src/features/admin-accounts/presentation/widgets/ScheduledTestsPanel.vue",
+        "frontend/src/common/widgets/forms/Select.vue"
+      ],
+      "decision": "复用本地管理目录的显式映射和 OAuth 图片规则。API Key 测试中保留已配置的公开图片 ID 与别名，透传保留原模型，非透传按目标识别图片。模型选择器按名称和 ID 搜索，连接测试和定时计划可输入具体型号。配置中的通配符用于匹配具体型号，受限目录只提供可匹配的默认型号及精确配置。手动同步和公开目录继续使用各自的既有上游来源。",
+      "evidence": "同目录 README 汇总精确提交、模型列表、图片探测、共享组件、性能和 Docker 同库升级的证据。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "reopen_when": "上游首父补丁变化，或出现测试列表遗漏现有图片映射、透传改写图片名称、手动型号与后端协议不一致的回归。"
+    },
+    {
+      "pr": null,
+      "merge_sha": "920c2868da79c98f035e1a8868cab4f971726c4c",
+      "title": "chore: update sponsors",
+      "diff_sha256": "43930eb683533f24c5d1aaea388815a1c277167ae5abe314d123b39344c2cc7e",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "assets/partners/logos/voyageage.jpg"
+      ],
+      "status": "retained-policy",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "仅更新上游赞助展示及素材，沿用本项目三语首页的展示约定。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "runtime_capability": "not-applicable",
+      "reopen_when": "主页赞助展示约定变化，或同一补丁加入运行功能时重开。"
+    }
+  ]
+}

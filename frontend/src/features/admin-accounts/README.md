@@ -90,6 +90,8 @@ OpenAI 与 Anthropic API-key 的 WebSearch 模拟共用已有三态字段和全�
 
 `AdminAccountTestDialog.vue` 与 `AccountTestDialog.vue` 为原生 GPT Image 2.6 提供 SVG/GIF 输出测试，使用共享 `GPTImageOutputFields.vue`，结果按实际格式预览和下载。后端校验文件而非只看格式标签；ChatGPT App 账号的 GIF 测试走 conversation animation intent，SVG 测试自动回退到 Codex legacy Images 链路。
 
+两个连接测试入口均支持按模型 ID 搜索或手输。图片提示词和格式选项按实际映射目标展示，发起探测时提交公开模型 ID，由后端读取当前账号配置。
+
 `CNProviderUsageCell.vue` 保留手动探测结果直到供应商快照实际变化；账号/模式切换与卸载使旧响应失效，
 普通列表刷新不新增探测。Gemini refetch 有旧结果时继续展示进度条。Command Code/Cline 仅官方主机显示余额查询；
 `modelRoutedProviderCatalog.ts` 保存两者的内置模型目录，`ModelRoutedProviderSetup.vue` 是创建/编辑页的专用说明面板。
