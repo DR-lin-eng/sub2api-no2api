@@ -62,7 +62,7 @@ function mountModal(account: Record<string, unknown> = {
   platform: 'gemini',
   type: 'apikey',
   status: 'active'
-}) {
+}, realSelect = false) {
   return mount(AccountTestModal, {
     props: {
       show: false,
@@ -71,7 +71,7 @@ function mountModal(account: Record<string, unknown> = {
     global: {
       stubs: {
         BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' },
-        Select: { template: '<div class="select-stub"></div>' },
+        ...(realSelect ? {} : { Select: { template: '<div class="select-stub"></div>' } }),
         TextArea: {
           props: ['modelValue'],
           emits: ['update:modelValue'],
@@ -146,6 +146,55 @@ describe('AccountTestModal', () => {
     expect(JSON.parse(request.body)).toMatchObject({ model_id: 'gpt-image-2.6-sunburst', output_format: format, mode: 'default' })
     if (format === 'gif') expect(JSON.parse(request.body)).toMatchObject({ frame_count: 9, frame_duration_ms: 200 })
     wrapper.unmount()
+  })
+
+  it('submits a manually entered model when the catalog is empty and shows its mapped image options', async () => {
+    getAvailableModels.mockResolvedValue([])
+    const wrapper = mountModal({
+      id: 42,
+      name: 'Native Images',
+      platform: 'openai',
+      type: 'apikey',
+      status: 'active',
+      credentials: {
+        model_mapping: { 'paint-*': 'gpt-image-2.5-flare', 'paint-pro-*': '  gpt-image-2.6-sunburst  ' },
+      },
+      extra: { openai_passthrough: false, openai_oauth_passthrough: true },
+    }, true)
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(wrapper.text()).toContain('admin.accounts.emptyTestModelsHint')
+
+    const startButton = wrapper.findAll('button').find(button => button.text().includes('admin.accounts.startTest'))!
+    expect(startButton.attributes('disabled')).toBeDefined()
+    try {
+      await wrapper.get('button.select-trigger').trigger('click')
+      const input = document.body.querySelector<HTMLInputElement>('.select-search-input')!
+      input.value = ' paint-pro-natural '
+      input.dispatchEvent(new Event('input'))
+      await flushPromises()
+      const custom = document.body.querySelector<HTMLElement>('[role="option"]')!
+      expect(custom.textContent).toContain('"paint-pro-natural"')
+      custom.click()
+      await flushPromises()
+
+      expect(startButton.attributes('disabled')).toBeUndefined()
+      await wrapper.get('[data-testid="image-output-format"]').setValue('gif')
+      await wrapper.get('textarea.textarea-stub').setValue('draw a small green circle')
+      await startButton.trigger('click')
+      await flushPromises()
+
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+      const [, request] = vi.mocked(global.fetch).mock.calls[0]
+      expect(JSON.parse(String(request?.body))).toMatchObject({
+        model_id: 'paint-pro-natural',
+        prompt: 'draw a small green circle',
+        mode: 'default',
+        output_format: 'gif',
+      })
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('gemini 图片模型测试会携带提示词并渲染图片预览', async () => {

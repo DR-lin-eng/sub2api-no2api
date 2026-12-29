@@ -3,8 +3,6 @@ package admin
 import (
 	"context"
 	"encoding/json"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +10,10 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/antigravity"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/tlsfingerprint"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -245,6 +246,74 @@ func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyDefaultsToConcreteGPT56Sol
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	require.NotEmpty(t, resp.Data)
 	require.Equal(t, "gpt-5.6-sol", resp.Data[0].ID)
+}
+
+func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyUsesConfiguredImageOptions(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		mapping map[string]any
+		extra   map[string]any
+		want    []string
+	}{
+		{
+			name: "mapping keeps omitted images and aliases",
+			mapping: map[string]any{
+				"paint": "gpt-image-2", "gpt-image-2.6-sunburst": "gpt-image-2.6-sunburst",
+				"gpt-image-2": "gpt-image-2", "gpt-image-*": "gpt-image-2", " paint ": "gpt-image-1", "": "gpt-image-2",
+			},
+			want: []string{"gpt-image-2", "gpt-image-2.6-sunburst", "paint"},
+		},
+		{
+			name: "filtered passthrough uses public image names",
+			mapping: map[string]any{
+				"gpt-image-2.6-sunburst": "stale-text", "gpt-image-2": "gpt-image-2", "gpt-5.*": "gpt-5.6-sol",
+			},
+			extra: map[string]any{"openai_passthrough": true, "openai_passthrough_model_filter": true},
+			want:  []string{"gpt-image-2", "gpt-image-2.6-sunburst"},
+		},
+		{
+			name:    "wildcard only offers matching concrete defaults",
+			mapping: map[string]any{"gpt-image-2.6-*": "gpt-image-2.6-sunburst"},
+			want:    []string{"gpt-image-2.6-flare", "gpt-image-2.6-sunburst"},
+		},
+		{
+			name:    "provider-specific wildcard can be entered manually",
+			mapping: map[string]any{"private-image-*": "gpt-image-2"},
+			want:    []string{},
+		},
+		{
+			name:    "unfiltered passthrough ignores stale mappings",
+			mapping: map[string]any{"paint": "gpt-image-2"},
+			extra:   map[string]any{"openai_passthrough": true},
+			want:    openai.DefaultModelIDs(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &availableModelsAdminService{
+				stubAdminService: newStubAdminService(),
+				account: service.Account{
+					ID: 47, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey,
+					Credentials: map[string]any{"model_mapping": tc.mapping}, Extra: tc.extra,
+				},
+			}
+			rec := httptest.NewRecorder()
+			setupAvailableModelsRouter(svc).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/accounts/47/models", nil))
+			require.Equal(t, http.StatusOK, rec.Code)
+			var response struct {
+				Data []openai.Model `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+			require.NotNil(t, response.Data)
+			ids := make([]string, 0, len(response.Data))
+			for _, model := range response.Data {
+				ids = append(ids, model.ID)
+				if model.ID == "gpt-image-2.6-sunburst" {
+					require.Equal(t, "GPT Image 2.6 Sunburst", model.DisplayName)
+				}
+			}
+			require.Equal(t, tc.want, ids)
+		})
+	}
 }
 
 func TestAccountHandlerGetAvailableModels_OpenAISparkShadowReturnsMappingModels(t *testing.T) {

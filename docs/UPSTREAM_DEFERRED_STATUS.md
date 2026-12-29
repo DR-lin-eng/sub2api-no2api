@@ -133,3 +133,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-26 冻结 `5669c0e67c..c14f577e87`，共 9 个提交、3 个合并 PR 和 2 个赞助更新。见[审查与升级记录](reviews/upstream-sync-20261226/README.md)及[逐项台账](reviews/upstream-sync-20261226/UPSTREAM_PRS.json)。#9722 增加重置前端白名单，#9725 仅重开 #9562 的分类、计次和通知，#9736 复用本项目已有的持续推理并补齐别名和多轮用量。宣传内容沿用项目约定。下一批从 `c14f577e87` 继续，按 PR、冻结净差异和重开条件复用决策。
 
 2026-12-27 冻结 `c14f577e87..efc24fdc0b`，56 个提交、21 个合并 PR 和一次版本更新。见[审查与升级记录](reviews/upstream-sync-20261227/README.md)及[逐项台账](reviews/upstream-sync-20261227/UPSTREAM_PRS.json)。复用迁移 391 的 8K 用量约束及已有签名、缓存和可靠结算。#8309 的依赖只按本次范围重开。下一批从 `efc24fdc0b` 继续，按首父净补丁摘要与重开条件复用决定。
+
+2026-12-29 冻结 `efc24fdc0b..920c2868da`，4 个提交，首父链包括 #9764 和一次赞助更新。见[审查与升级记录](reviews/upstream-sync-20261229/README.md)及[逐项台账](reviews/upstream-sync-20261229/UPSTREAM_PRS.json)。OpenAI 账号测试复用本地目录和 OAuth 图片选项，补齐透传发送模型名和手动输入。下一批从 `920c2868da` 继续。

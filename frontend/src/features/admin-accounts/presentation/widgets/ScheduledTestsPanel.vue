@@ -37,7 +37,8 @@
               v-model="newPlan.model_id"
               :options="modelOptions"
               :placeholder="t('admin.scheduledTests.model')"
-              :searchable="modelOptions.length > 5"
+              creatable
+              :creatable-prefix="t('admin.accounts.useCustomTestModel')"
             />
           </div>
           <div>
@@ -247,7 +248,8 @@
                   v-model="editForm.model_id"
                   :options="modelOptions"
                   :placeholder="t('admin.scheduledTests.model')"
-                  :searchable="modelOptions.length > 5"
+                  creatable
+                  :creatable-prefix="t('admin.accounts.useCustomTestModel')"
                 />
               </div>
               <div>

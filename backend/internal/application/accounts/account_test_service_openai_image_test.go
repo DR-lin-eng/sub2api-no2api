@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
+	gatewaycore "github.com/DR-lin-eng/sub2api-no2api/internal/application/gateway"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
@@ -93,6 +95,56 @@ func TestAccountTestService_OpenAIImageAPIKeyUsesConfiguredV1BaseURL(t *testing.
 	require.Equal(t, "Bearer test-api-key", upstream.LastReq.Header.Get("Authorization"))
 	require.Contains(t, rec.Body.String(), "data:image/png;base64,aGVsbG8=")
 	require.Contains(t, rec.Body.String(), "\"success\":true")
+}
+
+func TestAccountTestService_OpenAIImageProbeUsesEffectiveModel(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name   string
+		model  string
+		target string
+		extra  map[string]any
+	}{
+		{name: "mapped alias", model: "paint", target: "  gpt-image-2.5-flare  "},
+		{name: "blank target", model: "gpt-image-2.5-flare", target: " "},
+		{name: "passthrough", model: "gpt-image-2.5-flare", target: "stale-text", extra: map[string]any{
+			"openai_passthrough": true,
+		}},
+		{name: "filtered passthrough", model: "gpt-image-2.5-flare", target: "stale-text", extra: map[string]any{
+			"openai_passthrough": true, "openai_passthrough_model_filter": true,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/accounts/1/test", nil)
+			upstream := &testutil.HttpUpstreamRecorder{Resp: &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"b64_json":"aGVsbG8="}]}`)),
+			}}
+			svc := &AccountTestService{httpUpstream: upstream, cfg: &config.Config{}}
+			account := &domain.Account{
+				Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Extra: tc.extra,
+				Credentials: map[string]any{
+					"api_key":       "test-api-key",
+					"base_url":      "https://image-upstream.example/v1",
+					"model_mapping": map[string]any{tc.model: tc.target},
+				},
+			}
+			require.NoError(t, svc.TestOpenAIAccountConnection(c, account, " "+tc.model+" ", "draw a cup", gatewaycore.AccountTestModeDefault))
+			require.NotNil(t, upstream.LastReq)
+			require.Equal(t, "/v1/images/generations", upstream.LastReq.URL.Path)
+			var payload struct {
+				Model  string `json:"model"`
+				Prompt string `json:"prompt"`
+			}
+			require.NoError(t, json.Unmarshal(upstream.LastBody, &payload))
+			require.Equal(t, "gpt-image-2.5-flare", payload.Model)
+			require.Equal(t, "draw a cup", payload.Prompt)
+			require.Contains(t, rec.Body.String(), `"success":true`)
+		})
+	}
 }
 
 func TestAccountTestService_OpenAIImageOAuthSurfacesSSEError(t *testing.T) {
