@@ -975,6 +975,8 @@ MCP requests pass fail-closed network rate limits, a fresh joined credential/gra
 
 ## 模型发现与渠道限制
 
+管理端的 `POST /api/v1/admin/channels/pricing/candidates` 接受编辑中各厂商的分组选择和渠道映射。后端检查分组归属，按组读取已启用调度的账号及保存的目录，忽略暂时限流，应用分组模型限制，全部读取成功才返回预览。按响应计费时先列渠道映射名，按最终上游计费时列各匹配账号的目标名。预览不调用供应商、不修改价格。前端跳过已有规则，批量添加到草稿，再通过原渠道创建或更新接口统一保存。详见[批量定价](../docs-site/admin/channels.md#sync-models)。
+
 分组启用固定目录后，普通和 Codex 列表复用相同来源顺序。先按当前账号绑定筛选，再映射每个来源、合并去重并执行分组白名单。默认仍使用原有目录。详见[同步与升级](reviews/upstream-sync-20261217-followup/README.md)。
 
 启用渠道模型限制后，`GET /v1/models`、单模型查询和 Codex 目录复用调度前的计费模型和渠道价格检查。先确定分组可见范围，再按渠道过滤，空交集不恢复默认目录。组合分组按路由和候选平台判断，Codex 使用 Responses 端点。按上游模型计费时，保留选号后才能确定的映射。共享目录不随分组修改，条件请求以过滤后的内容为准。

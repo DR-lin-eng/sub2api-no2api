@@ -5,7 +5,7 @@
 
 import { apiClient } from '@/core/networks/client'
 import type { ChannelStatus, BillingModelSource } from '@/core/constants/channel'
-import type { ChannelModelPricing } from '@/types'
+import type { AccountPlatform, ChannelModelPricing } from '@/types'
 
 export type { BillingMode } from '@/core/constants/channel'
 export type { ChannelModelPricing, ChannelTimePricing, ChannelTimePricingPeriod, PricingInterval } from '@/types'
@@ -158,5 +158,27 @@ export async function syncPricingModels(platform: string): Promise<SyncPricingMo
   return data
 }
 
-const channelsAPI = { list, getById, create, update, remove, getModelDefaultPricing, syncPricingModels }
+export interface PricingCandidatesRequest {
+  channel_id?: number
+  billing_model_source: BillingModelSource
+  sections: Array<{
+    platform: AccountPlatform
+    group_ids: number[]
+    model_mapping: Record<string, string>
+  }>
+}
+
+export interface PricingCandidate {
+  platform: AccountPlatform
+  model: string
+  group_ids: number[]
+  aliases?: string[]
+}
+
+export async function getPricingCandidates(draft: PricingCandidatesRequest, signal: AbortSignal): Promise<PricingCandidate[]> {
+  const { data } = await apiClient.post<{ models: PricingCandidate[] }>('/admin/channels/pricing/candidates', draft, { signal })
+  return data.models
+}
+
+const channelsAPI = { list, getById, create, update, remove, getModelDefaultPricing, syncPricingModels, getPricingCandidates }
 export default channelsAPI

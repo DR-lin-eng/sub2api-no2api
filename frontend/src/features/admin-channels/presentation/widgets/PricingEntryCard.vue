@@ -19,7 +19,7 @@
           <span
             v-for="(m, i) in entry.models.slice(0, 3)"
             :key="i"
-            class="inline-flex shrink-0 rounded px-1.5 py-0.5 text-xs"
+            class="inline-flex max-w-full break-all rounded px-1.5 py-0.5 text-xs"
             :class="getPlatformTagClass(props.platform || '')"
           >
             {{ m }}
@@ -54,6 +54,7 @@
       <!-- Remove button (always visible, stop propagation) -->
       <button
         type="button"
+        :aria-label="t('common.delete')"
         @click.stop="emit('remove')"
         class="flex-shrink-0 rounded p-1 text-gray-400 hover:text-red-500"
       >
@@ -63,16 +64,23 @@
 
     <!-- Expandable content with transition -->
     <div
+      v-if="!deferFields || !collapsed"
       class="collapsible-content"
       :class="{ 'collapsible-content--collapsed': collapsed }"
     >
       <div class="collapsible-inner">
         <!-- Header: Models + Billing Mode -->
-        <div class="mt-3 flex items-start gap-2">
-          <div class="flex-1">
-            <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
-              {{ t('admin.channels.form.models') }} <span class="text-red-500">*</span>
-            </label>
+        <div class="mt-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-start">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
+                {{ t('admin.channels.form.models') }} <span class="text-red-500">*</span>
+              </label>
+              <button v-if="allowPick" type="button" data-testid="pick-channel-models"
+                class="text-xs font-medium text-primary-700 dark:text-primary-400" @click="emit('pick')">
+                {{ t('admin.channels.pricingSync.pick') }}
+              </button>
+            </div>
             <ModelTagInput
               :models="entry.models"
               :platform="props.platform"
@@ -322,11 +330,14 @@ const props = withDefaults(defineProps<{
   platform?: string
   enableTimePricing?: boolean
   enableTierMultipliers?: boolean
+  allowPick?: boolean
+  deferFields?: boolean
 }>(), { enableTimePricing: false, enableTierMultipliers: true })
 
 const emit = defineEmits<{
   update: [entry: PricingFormEntry]
   remove: []
+  pick: []
 }>()
 
 // Collapse state: entries with existing models default to collapsed

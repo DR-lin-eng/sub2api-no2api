@@ -12,6 +12,7 @@
 
 ## 代码边界
 
+- `presentation/widgets/ChannelPricingSyncDialog.vue` 预览关联分组的模型，支持跨厂商筛选、跨页选择和追加到一条规则。`presentation/channelPricingSync.ts` 处理草稿快照、已有规则覆盖、单独或共用价格的批量追加。详见[操作说明](../../../../docs-site/admin/channels.md#sync-models)。
 - `presentation/pages/ChannelsPage.vue`：路由页状态、列表请求、对话框编排、校验、账号搜索和生命周期。
 - `presentation/channelProviders.ts`：渠道定价目录和厂商专属开关。账号与渠道共用 `core/constants/modelProviders.ts` 的厂商目录和分类。新增厂商时同步补齐中英文介绍和平台显示名称。
 - `presentation/channelFormCodec.ts`：渠道表单与 API 结构的纯双向转换，以及账号统计定价规则的平台分发。
