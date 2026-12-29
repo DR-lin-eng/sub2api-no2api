@@ -60,11 +60,16 @@
           :disabled="loadingModels || status === 'connecting'"
           value-key="id"
           label-key="display_name"
+          creatable
+          :creatable-prefix="t('admin.accounts.useCustomTestModel')"
           :placeholder="loadingModels ? t('common.loading') + '...' : t('admin.accounts.selectTestModel')"
         />
+        <p v-if="!loadingModels && availableModels.length === 0" class="text-xs text-amber-600 dark:text-amber-400">
+          {{ t('admin.accounts.emptyTestModelsHint') }}
+        </p>
       </div>
 
-      <GPTImageOutputFields v-if="supportsOpenAIImageTest && supportsGPTImage26Output(selectedModelId)" v-model="imageOutput" :disabled="status === 'connecting'" />
+      <GPTImageOutputFields v-if="supportsImageOutputOptions" v-model="imageOutput" :disabled="status === 'connecting'" />
 
       <div v-if="isOpenAIAccount && !supportsImageTest && !supportsVideoTest" class="space-y-1.5">
         <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -285,6 +290,7 @@ import {
 } from '@/features/custom-model-config/domain/services/modelCapabilityService'
 import type { Account } from '@/types'
 import type { ClaudeModel } from '@/features/admin-accounts/data/dtos/adminAccountDtos'
+import { resolveOpenAIAccountTestModel } from '../openAIAccountTestModel'
 
 const { t } = useI18n()
 const { copyToClipboard } = useClipboard()
@@ -351,12 +357,9 @@ const supportsGeminiImageTest = computed(() => {
   )
 })
 
-const supportsOpenAIImageTest = computed(() => {
-  return (
-    props.account?.platform === 'openai' &&
-    isMediaStudioImageModel(selectedModelId.value)
-  )
-})
+const openAITestModel = computed(() => resolveOpenAIAccountTestModel(props.account, selectedModelId.value))
+const supportsOpenAIImageTest = computed(() => isOpenAIAccount.value && isMediaStudioImageModel(openAITestModel.value))
+const supportsImageOutputOptions = computed(() => supportsOpenAIImageTest.value && supportsGPTImage26Output(openAITestModel.value))
 
 const supportsImageTest = computed(() => supportsGeminiImageTest.value || supportsOpenAIImageTest.value)
 const videoGeneration = ref(false)
@@ -487,9 +490,9 @@ const startTest = async () => {
       prompt: string
       mode?: OpenAITestMode
     } & GPTImageOutputOptions = {
-      ...(supportsOpenAIImageTest.value && supportsGPTImage26Output(selectedModelId.value) ? imageOutput.value : {}),
+      ...(supportsImageOutputOptions.value ? imageOutput.value : {}),
       model_id: selectedModelId.value,
-      prompt: testMode.value === 'compact' ? '' : testPrompt.value.trim()
+      prompt: testMode.value === 'compact' && !supportsImageTest.value ? '' : testPrompt.value.trim()
     }
     if (isOpenAIAccount.value) {
       requestBody.mode = supportsImageTest.value ? 'default' : testMode.value

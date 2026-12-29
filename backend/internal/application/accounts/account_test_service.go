@@ -68,11 +68,6 @@ func accountTestEffort(ctx context.Context) string {
 	return value
 }
 
-// isOpenAIImageModel checks if the model is an OpenAI image generation model (e.g. gpt-image-2).
-func isOpenAIImageModel(model string) bool {
-	return strings.HasPrefix(strings.ToLower(model), "gpt-image-")
-}
-
 // AccountTestService handles account testing operations
 type AccountTestService struct {
 	accountRepo               ports.AccountRepository
@@ -585,13 +580,13 @@ func (s *AccountTestService) testBedrockAccountConnection(c *gin.Context, ctx co
 	return nil
 }
 
-// testOpenAIAccountConnection tests an OpenAI account's connection
+// TestOpenAIAccountConnection tests an OpenAI account's connection.
 func (s *AccountTestService) TestOpenAIAccountConnection(c *gin.Context, account *domain.Account, modelID string, prompt string, mode string) error {
 	ctx := c.Request.Context()
 	mode = gatewaycore.NormalizeAccountTestMode(mode)
 
 	// Default to openai.DefaultTestModel for OpenAI testing
-	testModelID := modelID
+	testModelID := strings.TrimSpace(modelID)
 	if testModelID == "" {
 		testModelID = openai.DefaultTestModel
 		if !account.IsOpenCodeGo() {
@@ -601,10 +596,13 @@ func (s *AccountTestService) TestOpenAIAccountConnection(c *gin.Context, account
 		}
 	}
 
-	// Align test routing with gateway behavior. Native remote compaction v2 rides
-	// the ordinary /responses endpoint, so legacy compact-only model mappings do
-	// not apply to this probe.
-	testModelID = account.GetMappedModel(testModelID)
+	// Passthrough mapping keys can filter eligibility but do not rewrite the
+	// probe's model. Native compaction uses the normal Responses model, too.
+	if !account.IsOpenAIPassthroughEnabled() {
+		if mapped := strings.TrimSpace(account.GetMappedModel(testModelID)); mapped != "" {
+			testModelID = mapped
+		}
+	}
 	if account.IsOpenCodeGo() && gatewaycore.IsOpenCodeUnsupportedModel(testModelID) {
 		return s.sendErrorAndEnd(c, fmt.Sprintf("Model %q is not supported on OpenCode standard gateway; use its native Gemini or System One endpoint", testModelID))
 	}
@@ -612,7 +610,7 @@ func (s *AccountTestService) TestOpenAIAccountConnection(c *gin.Context, account
 		return s.testOpenAICompactConnection(c, account, testModelID)
 	}
 
-	isImageModel := isOpenAIImageModel(testModelID)
+	isImageModel := domain.IsGPTImageGenerationModel(testModelID)
 	if !isImageModel && s.customModelCapabilities != nil {
 		configured, err := s.customModelCapabilities.HasCapability(ctx, testModelID, "image")
 		if err != nil {

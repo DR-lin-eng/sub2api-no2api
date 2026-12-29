@@ -1356,6 +1356,8 @@ export default {
       startingTestForAccount: '开始测试账号：{name}',
       testAccountTypeLabel: '账号类型：{type}',
       selectTestModel: '选择测试模型',
+      useCustomTestModel: '使用模型',
+      emptyTestModelsHint: '未找到可选模型，可输入模型 ID 进行测试。',
       testModel: '测试模型',
       testPrompt: '提示词："{prompt}"',
       customPromptLabel: '自定义提示词',

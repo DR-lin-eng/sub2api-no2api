@@ -125,3 +125,36 @@ describe('Select dropdown viewport constraints', () => {
     expect(dropdown?.style.maxWidth).toBe('304px')
   })
 })
+
+describe('Select model IDs', () => {
+  it('searches string values and keeps the custom choice distinct from an exact match', async () => {
+    const wrapper = mount(Select, {
+      props: {
+        modelValue: '',
+        options: [{ id: 'gpt-image-2', display_name: 'GPT Image 2' }],
+        valueKey: 'id',
+        labelKey: 'display_name',
+        creatable: true,
+        creatablePrefix: 'Use model',
+      },
+    })
+    unmountWrapper = () => wrapper.unmount()
+    await wrapper.get('button').trigger('click')
+
+    const input = document.body.querySelector<HTMLInputElement>('.select-search-input')!
+    input.value = 'gpt-image'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect([...document.body.querySelectorAll('[role="option"]')].map(option => option.textContent)).toEqual([
+      'Use model "gpt-image"', 'GPT Image 2',
+    ])
+
+    input.value = 'gpt-image-2'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    const options = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+    expect(options.map(option => option.textContent)).toEqual(['Use model "gpt-image-2"', 'GPT Image 2'])
+    options[1].click()
+    expect(wrapper.emitted('update:modelValue')).toEqual([['gpt-image-2']])
+  })
+})

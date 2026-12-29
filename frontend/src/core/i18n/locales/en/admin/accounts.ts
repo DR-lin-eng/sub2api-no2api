@@ -1322,6 +1322,8 @@ export default {
       startingTestForAccount: 'Starting test for account: {name}',
       testAccountTypeLabel: 'Account type: {type}',
       selectTestModel: 'Select Test Model',
+      useCustomTestModel: 'Use model',
+      emptyTestModelsHint: 'No models are listed. Enter a model ID to run a test.',
       testModel: 'Test model',
       testPrompt: 'Prompt: "{prompt}"',
       customPromptLabel: 'Custom prompt',
