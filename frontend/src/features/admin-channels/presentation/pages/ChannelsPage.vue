@@ -246,6 +246,8 @@
           <ChannelModelSettings
             v-for="section in enabledSections" v-show="activePlatform === section.platform" :key="section.platform"
             :data-channel-platform="section.platform" :model-value="section"
+            :can-preview="enabledSections.some(s => s.group_ids.length > 0) && !syncingSections.size"
+            @preview="openPricingSync(section, $event)"
             :syncing="syncingSections.has(section)" @sync="syncLatestModels(section)"
           />
         </div>
@@ -418,6 +420,13 @@
       </template>
     </BaseDialog>
 
+    <ChannelPricingSyncDialog
+      v-if="showDialog && pricingSync"
+      :sections="enabledSections" :groups="allGroups" :channel-id="editingChannel?.id"
+      :target="pricingSync.target" :source="form.billing_model_source" :restrict-models="form.restrict_models"
+      @apply="applyPricingSync" @close="pricingSync = null"
+    />
+
     <!-- Delete Confirmation -->
     <ConfirmDialog
       :show="showDeleteDialog"
@@ -433,17 +442,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, reactive, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { extractApiErrorMessage } from '@/core/utils/apiError'
-import type { BillingModelSource } from '@/core/constants/channel'
+import type { BillingMode, BillingModelSource } from '@/core/constants/channel'
 import * as accountQueries from '@/features/admin-accounts/data/datasources/adminAccountQueries'
 import channelsAPI from '@/features/admin-channels/data/datasources/adminChannelsDatasource'
 import { getWebSearchEmulationConfig } from '@/features/admin-settings/data/datasources/adminSettingsQueries'
 import { getAll as getAllAdminGroups } from '@/features/admin-groups/data/datasources/adminGroupQueries'
 import { groupPlatformLabel } from '@/features/admin-groups/groupsLocale'
-import type { Channel, CreateChannelRequest, UpdateChannelRequest, AccountStatsPricingRule } from '@/features/admin-channels/data/datasources/adminChannelsDatasource'
+import type { Channel, CreateChannelRequest, UpdateChannelRequest, AccountStatsPricingRule, PricingCandidate } from '@/features/admin-channels/data/datasources/adminChannelsDatasource'
 import { findModelConflict, newPricingEntry, validateIntervals } from '@/features/admin-channels/presentation/adminChannelSignals'
 import type { PlatformSection } from '@/features/admin-channels/presentation/channelFormCodec'
 import {
@@ -457,6 +466,8 @@ import ModelProviderPicker from '@/common/widgets/forms/ModelProviderPicker.vue'
 import ChannelProviderSettings from '../widgets/ChannelProviderSettings.vue'
 import { videoRuleIssue } from '../channelVideoRules'
 import ChannelModelSettings from '../widgets/ChannelModelSettings.vue'
+import ChannelPricingSyncDialog from '../widgets/ChannelPricingSyncDialog.vue'
+import { applyPricingSelection, missingCatalogModels, MAX_RULE_MODELS, pricingKey, type PricingSelectionTarget } from '../channelPricingSync'
 import ChannelVideoTestDialog from '../widgets/ChannelVideoTestDialog.vue'
 import type { AdminGroup, GroupPlatform } from '@/types'
 import type { Column } from '@/common/types/uiTypes'
@@ -678,6 +689,23 @@ const deleteConfirmMessage = computed(() => {
 })
 
 const syncingSections = reactive(new Set<PlatformSection>())
+const pricingSync = shallowRef<{ target?: PricingSelectionTarget } | null>(null)
+
+function openPricingSync(section: PlatformSection, index?: number) {
+  if (submitting.value || syncingSections.size) return
+  pricingSync.value = index == null ? {} : { target: { section, index } }
+}
+
+function applyPricingSync(rows: PricingCandidate[], shared: boolean, mode: BillingMode) {
+  if (!pricingSync.value || submitting.value) return
+  const target = pricingSync.value.target
+  const count = applyPricingSelection(enabledSections.value, rows, shared, mode, target)
+  pricingSync.value = null
+  if (count && !target && !rows.some(row => row.platform === activePlatform.value)) {
+    activePlatform.value = rows[0].platform
+  }
+  appStore.showSuccess(count ? t('admin.channels.pricingSync.success', { count }) : t('admin.channels.pricingSync.done'))
+}
 
 async function syncLatestModels(section: PlatformSection) {
   if (syncingSections.has(section)) return
@@ -686,15 +714,14 @@ async function syncLatestModels(section: PlatformSection) {
     const result = await channelsAPI.syncPricingModels(section.platform)
     // The user can close the drawer or replace this provider while the catalog loads.
     if (!form.platforms.includes(section) || !section.enabled) return
-    const existingModels = new Set(section.model_pricing.flatMap(entry => entry.models))
-    const newModels = result.models.filter(model => !existingModels.has(model))
+    const newModels = missingCatalogModels(section.model_pricing, result.models)
     if (!newModels.length) {
       appStore.showSuccess(t('admin.channels.form.syncModelsAlreadyUpToDate'))
       return
     }
     // The channel API accepts up to 100 model names per pricing rule.
-    for (let start = 0; start < newModels.length; start += 100) {
-      section.model_pricing.push(newPricingEntry(newModels.slice(start, start + 100)))
+    for (let start = 0; start < newModels.length; start += MAX_RULE_MODELS) {
+      section.model_pricing.push(newPricingEntry(newModels.slice(start, start + MAX_RULE_MODELS)))
     }
     appStore.showSuccess(t('admin.channels.form.syncModelsSuccess', { count: newModels.length }))
   } catch (error) {
@@ -903,6 +930,7 @@ function handleSort(key: string, order: 'asc' | 'desc') {
 
 // ── Dialog ──
 function resetForm() {
+  pricingSync.value = null
   form.name = ''
   form.description = ''
   form.status = 'active'
@@ -983,7 +1011,7 @@ function closeDialog() {
 }
 
 async function handleSubmit() {
-  if (submitting.value || choicesState.value !== 'ready' || pickerMode.value) return
+  if (submitting.value || choicesState.value !== 'ready' || pickerMode.value || pricingSync.value) return
   if (!form.name.trim()) {
     configTab.value = 'basic'
     nextTick(() => document.getElementById('channel-name')?.focus())
@@ -1027,7 +1055,7 @@ async function handleSubmit() {
     for (const entry of section.model_pricing) {
       allModels.push(...entry.models)
     }
-    const pricingConflict = findModelConflict(allModels)
+    const pricingConflict = findModelConflict(allModels.map(pricingKey))
     if (pricingConflict) {
       appStore.showError(
         t('admin.channels.modelConflict',

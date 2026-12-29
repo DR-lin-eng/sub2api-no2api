@@ -20,11 +20,12 @@ type ChannelHandler struct {
 	channelService *approuting.ChannelService
 	billingService *appbilling.BillingService
 	pricingService *appbilling.PricingService
+	catalog        *approuting.ChannelPricingCatalog
 }
 
 // NewChannelHandler creates a new admin channel handler
-func NewChannelHandler(channelService *approuting.ChannelService, billingService *appbilling.BillingService, pricingService *appbilling.PricingService) *ChannelHandler {
-	return &ChannelHandler{channelService: channelService, billingService: billingService, pricingService: pricingService}
+func NewChannelHandler(channelService *approuting.ChannelService, billingService *appbilling.BillingService, pricingService *appbilling.PricingService, catalog *approuting.ChannelPricingCatalog) *ChannelHandler {
+	return &ChannelHandler{channelService: channelService, billingService: billingService, pricingService: pricingService, catalog: catalog}
 }
 
 // --- Request / Response types ---

@@ -6,11 +6,11 @@ import enChannels from '@/core/i18n/locales/en/admin/channels'
 import enOverview from '@/core/i18n/locales/en/admin/overview'
 import ChannelsPage from '../presentation/pages/ChannelsPage.vue'
 
-const { create, groups, syncModels, showError } = vi.hoisted(() => ({
-  create: vi.fn(), groups: vi.fn(), syncModels: vi.fn(), showError: vi.fn(),
+const { create, groups, syncModels, candidates, showError } = vi.hoisted(() => ({
+  create: vi.fn(), groups: vi.fn(), candidates: vi.fn(), syncModels: vi.fn(), showError: vi.fn(),
 }))
 vi.mock('@/features/admin-channels/data/datasources/adminChannelsDatasource', () => ({
-  default: { list: async () => ({ items: [], total: 0 }), create, syncPricingModels: syncModels },
+  default: { list: async () => ({ items: [], total: 0 }), create, syncPricingModels: syncModels, getPricingCandidates: candidates },
 }))
 vi.mock('@/features/admin-settings/data/datasources/adminSettingsQueries', () => ({
   getWebSearchEmulationConfig: async () => ({ enabled: true, providers: [{}] }),
@@ -126,4 +126,76 @@ it('submits distinct multimodal rules from the channel form and rejects duplicat
       'text-only': { note: 'Per-model note', show_note: false, limits: { allow_upload: false } },
     },
   })
+})
+
+it('previews every enabled provider, filters aliases and adds only checked models to the draft', async () => {
+  const { wrapper, button } = openPage()
+  const labels = enChannels.channels.pricingSync
+  await button('Create Channel').trigger('click')
+  await button('OpenAI').trigger('click')
+  await flushPromises()
+  await wrapper.get('fieldset input[value="1"]').setValue(true)
+  await button(enChannels.channels.wizard.addProvider).trigger('click')
+  await button('Zhipu GLM').trigger('click')
+  await wrapper.get('fieldset input[value="2"]').setValue(true)
+  await button('Models & mapping').trigger('click')
+  candidates.mockResolvedValue([
+    { platform: 'openai', group_ids: [1], model: 'gpt-real', aliases: ['team'] },
+    ...Array.from({ length: 108 }, (_, i) => ({ platform: 'zhipu', group_ids: [2], model: 'glm-' + i })),
+  ])
+  await button(labels.title).trigger('click')
+  await flushPromises()
+  expect(candidates).toHaveBeenCalledWith(expect.objectContaining({
+    billing_model_source: 'channel_mapped',
+    sections: [{ platform: 'openai', group_ids: [1], model_mapping: {} }, { platform: 'zhipu', group_ids: [2], model_mapping: {} }],
+  }), expect.any(AbortSignal))
+  expect(wrapper.findAll('[data-testid="pricing-sync-row"]')).toHaveLength(50)
+  await button(labels.next).trigger('click')
+  expect(wrapper.get('[data-testid="pricing-sync-dialog"]').text()).toContain('glm-55')
+  await button(labels.clear).trigger('click')
+  await wrapper.get('[data-testid="pricing-sync-search"]').setValue('team')
+  expect(wrapper.findAll('[data-testid="pricing-sync-row"]')).toHaveLength(1)
+  await wrapper.get('[data-testid="pricing-sync-select"]').setValue(true)
+  await wrapper.get('[data-testid="pricing-sync-add"]').trigger('click')
+  expect(create).not.toHaveBeenCalled()
+  await wrapper.get('#channel-form').trigger('submit')
+  await flushPromises()
+  expect(create.mock.calls[0][0].model_pricing).toEqual([
+    expect.objectContaining({ platform: 'openai', models: ['gpt-real'], input_price: null, output_price: null }),
+  ])
+})
+
+it('supports multimodal pricing, retry, cancel and choosing a batch for an existing card', async () => {
+  groups.mockResolvedValue([{ id: 5, name: 'Video', platform: 'multimodal' }])
+  const { wrapper, button } = openPage()
+  const labels = enChannels.channels.pricingSync
+  await button('Create Channel').trigger('click')
+  await button('Multimodal').trigger('click')
+  await flushPromises()
+  await wrapper.get('fieldset input[value="5"]').setValue(true)
+  await button('Models & mapping').trigger('click')
+  candidates.mockRejectedValueOnce(new Error('Group unavailable')).mockResolvedValue([
+    { platform: 'multimodal', group_ids: [5], model: '电影 2' },
+    { platform: 'multimodal', group_ids: [5], model: 'clip' },
+  ])
+  await button(labels.title).trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('Group unavailable')
+  await button('Retry').trigger('click')
+  await flushPromises()
+  expect(wrapper.findAll('[data-testid="pricing-sync-row"]')).toHaveLength(2)
+  await wrapper.findAll('button').filter(b => b.text() === 'Cancel').at(-1)!.trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[data-testid="pricing-sync-dialog"]').exists()).toBe(false)
+  await wrapper.get('[data-testid="sync-channel-pricing"]').element.parentElement!.querySelector('button:last-child')!.dispatchEvent(new MouseEvent('click'))
+  await flushPromises()
+  await wrapper.get('[data-testid="pick-channel-models"]').trigger('click')
+  await flushPromises()
+  await wrapper.get('[data-testid="pricing-sync-select"]').setValue(true)
+  await wrapper.get('[data-testid="pricing-sync-add"]').trigger('click')
+  await wrapper.get('#channel-form').trigger('submit')
+  await flushPromises()
+  expect(create.mock.calls[0][0].model_pricing).toEqual([
+    expect.objectContaining({ platform: 'multimodal', models: ['电影 2', 'clip'] }),
+  ])
 })

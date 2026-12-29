@@ -58,9 +58,14 @@
     </section>
 
     <section class="model-panel">
-      <div class="mb-1 flex items-center justify-between">
-        <label class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.channels.form.modelPricing', 'Model Pricing') }}</label>
-        <div class="flex items-center gap-2">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h4 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.channels.form.modelPricing') }} ({{ section.model_pricing.length }})</h4>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" data-testid="sync-channel-pricing" :disabled="!canPreview"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-primary-50 px-3 py-2 text-xs font-semibold text-primary-700 hover:bg-primary-100 disabled:opacity-50 dark:bg-primary-900/30 dark:text-primary-300"
+            @click="emit('preview')">
+            <Icon name="refresh" size="xs" />{{ t('admin.channels.pricingSync.title') }}
+          </button>
           <button
             type="button"
             v-if="channelProviders[section.platform].catalogSync"
@@ -70,33 +75,47 @@
           >
             {{ syncing ? t('admin.channels.form.syncingModels') : t('admin.channels.form.syncLatestModels') }}
           </button>
-          <button type="button" @click="section.model_pricing.push(newPricingEntry())" class="text-xs text-primary-600 hover:text-primary-700">
+          <button type="button" @click="addPricingEntry" class="text-xs text-primary-600 hover:text-primary-700">
             + {{ t('common.add', 'Add') }}
           </button>
         </div>
       </div>
+      <p v-if="!section.group_ids.length" class="mb-3 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.channels.form.noGroupsInChannel') }}</p>
+      <input v-if="section.model_pricing.length > 8 || search" v-model="search" type="search"
+        :placeholder="t('admin.channels.pricingSync.searchRules')" :aria-label="t('admin.channels.pricingSync.searchRules')"
+        @keydown.enter.prevent class="input mb-3 w-full text-sm" />
       <div
         v-if="section.model_pricing.length === 0"
         class="rounded-lg border border-dashed border-gray-300 px-3 py-5 text-center text-sm text-gray-500 dark:border-dark-500 dark:text-gray-400"
       >
         {{ t('admin.channels.form.noPricingRules', 'No pricing rules yet. Click "Add" to create one.') }}
       </div>
+      <p v-else-if="!visibleRules.length" class="text-sm text-gray-500">{{ t('admin.channels.pricingSync.noMatch') }}</p>
       <div v-else class="space-y-2">
         <PricingEntryCard
-          v-for="(entry, idx) in section.model_pricing"
+          v-for="{ entry, idx } in visibleRules"
           :key="idx"
           :entry="entry"
           :platform="section.platform"
+          :allow-pick="canPreview && !!section.group_ids.length"
+          :defer-fields="true"
           :enable-time-pricing="true"
+          @pick="emit('preview', idx)"
           @update="section.model_pricing.splice(idx, 1, $event)"
           @remove="section.model_pricing.splice(idx, 1)"
         />
+        <div v-if="pages > 1" class="flex items-center justify-end gap-3 pt-2 text-xs">
+          <button type="button" class="btn btn-secondary text-xs" :disabled="page <= 1" @click="page--">{{ t('admin.channels.pricingSync.prev') }}</button>
+          <span>{{ page }} / {{ pages }}</span>
+          <button type="button" class="btn btn-secondary text-xs" :disabled="page >= pages" @click="page++">{{ t('admin.channels.pricingSync.next') }}</button>
+        </div>
       </div>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/common/widgets/icons/Icon.vue'
 import { platformTextClass } from '@/core/utils/platformColors'
@@ -106,10 +125,32 @@ import type { PlatformSection } from '../channelFormCodec'
 import ChannelVideoRules from './ChannelVideoRules.vue'
 import PricingEntryCard from './PricingEntryCard.vue'
 
-defineProps<{ syncing: boolean }>()
-const emit = defineEmits<{ sync: [] }>()
+defineProps<{ syncing: boolean; canPreview: boolean }>()
+const emit = defineEmits<{ sync: []; preview: [index?: number] }>()
 const section = defineModel<PlatformSection>({ required: true })
 const { t } = useI18n()
+const search = ref('')
+const page = ref(1)
+const pageSize = 50
+const filteredRules = computed(() => {
+  const term = search.value.trim().toLowerCase()
+  return section.value.model_pricing.map((entry, idx) => ({ entry, idx }))
+    .filter(({ entry }) => !term || entry.models.some(model => model.toLowerCase().includes(term)))
+})
+const pages = computed(() => Math.max(1, Math.ceil(filteredRules.value.length / pageSize)))
+const visibleRules = computed(() => filteredRules.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+watch(search, () => { page.value = 1 }, { flush: 'sync' })
+watch(pages, n => { page.value = Math.min(page.value, n) })
+watch(() => section.value.model_pricing.length, (size, previous) => {
+  if (size > previous) {
+    search.value = ''
+    page.value = Math.floor(previous / pageSize) + 1
+  }
+})
+
+function addPricingEntry() {
+  section.value.model_pricing.push(newPricingEntry())
+}
 
 function addMappingEntry() {
   const mapping = section.value.model_mapping

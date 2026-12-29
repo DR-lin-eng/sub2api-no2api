@@ -5,7 +5,7 @@
       <span
         v-for="(model, idx) in models"
         :key="idx"
-        class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-sm"
+        class="inline-flex max-w-full items-center gap-1 break-all rounded-md px-2 py-0.5 text-sm"
         :class="getPlatformTagClass(props.platform || '')"
       >
         {{ model }}
